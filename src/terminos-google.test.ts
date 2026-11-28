@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { VIDA_CAMPANA_MS } from "../workers/sala/src/campana";
 import { codigosDeEntrega, lineaDePersona } from "../workers/sala/src/linea-persona";
-import { crearTablaDePerfiles } from "../workers/sala/src/perfiles";
-import type { Ejecutar } from "../workers/sala/src/registro";
+import { crearTablaDePerfiles, guardarPerfil } from "../workers/sala/src/perfiles";
+import type { Ejecutar, ValorSql } from "../workers/sala/src/registro";
 import { SIN_CUENTA, VIDA_MEMORIA_PERSONA_MS, guardarMemoria, leerMemoria } from "./campana/memoria";
 import { TEXTOS_DEL_PERFIL } from "./campana/textos-perfil";
 import { T } from "./i18n";
@@ -77,12 +78,32 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     expect(columnas).toEqual(["id", "correo", "nombre", "foto", "primera_ms", "ultima_ms", "veces"]);
     expect(texto("es", "tmGoogleB")).toContain(
       "Tinkazo guarda tu correo, tu nombre, la dirección de tu foto de perfil y el identificador de tu cuenta de Google, " +
-        "con la fecha de la primera y de la última vez que te anotaste y cuántas veces lo hiciste.",
+        "con la fecha de la primera vez que te anotaste, la de la última vez que entraste con Google a una campaña y en cuántas campañas te anotaste.",
     );
     expect(texto("en", "tmGoogleB")).toContain(
       "Tinkazo keeps your email, your name, the address of your profile photo and your Google account identifier, " +
-        "with the date of the first and of the last time you signed up and how many times you did.",
+        "with the date of the first time you signed up, the date of the last time you signed in with Google to a campaign and how many campaigns you signed up for.",
     );
+  });
+
+  it("la última fecha es la de la última vez que entró con Google a una campaña: volver a una donde ya estaba la mueve", () => {
+    // La misma tabla y la misma sentencia de la sala, en un SQLite de verdad en memoria.
+    const db = new DatabaseSync(":memory:");
+    const sql: Ejecutar = <T,>(consulta: string, ...parametros: ValorSql[]): T[] => db.prepare(consulta).all(...parametros) as unknown as T[];
+    crearTablaDePerfiles(sql);
+    const ana = { id: "google:108000000000000000003", correo: "ana@example.org", nombre: "Ana", foto: "" };
+    guardarPerfil(sql, ana, 1_000);
+    // Vuelve a la misma campaña desde otro celular: no se anota de nuevo, pero entró con Google y la sala verificó su token.
+    guardarPerfil(sql, ana, 5_000, false);
+    expect(db.prepare("SELECT primera_ms, ultima_ms, veces FROM perfiles").all()).toEqual([{ primera_ms: 1_000, ultima_ms: 5_000, veces: 1 }]);
+    // Por eso el recuadro no dice la última vez que te anotaste, y cuenta campañas, no veces.
+    for (const idioma of IDIOMAS) {
+      expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/la primera y de la última vez que te anotaste|the first and of the last time you signed up/u);
+    }
+    expect(texto("es", "tmGoogleB")).toContain("la de la última vez que entraste con Google a una campaña y en cuántas campañas te anotaste");
+    expect(texto("en", "tmGoogleB")).toContain("the date of the last time you signed in with Google to a campaign and how many campaigns you signed up for");
+    const legal = leer("docs/legal.md").replace(/\s+/gu, " ");
+    expect(legal).toContain("la de la última vez que entró con Google a una campaña (también al volver a una donde ya estaba) y en cuántas campañas se anotó");
   });
 
   it("se guarda solo cuando la pantalla lo dice, y la pantalla nombra lo mismo que el recuadro", () => {

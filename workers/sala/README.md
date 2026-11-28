@@ -440,7 +440,8 @@ Nace apagado, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.
 - **Cuándo se guarda.** Después de que el token de Google se verificó y el alta terminó bien: un alta nueva (`201`) o una persona
   que ya estaba y volvió con un token que la sala verificó (`200` con `ya`). En ese segundo caso la fila se pone al día con el
-  correo, el nombre y la foto del token nuevo, y `veces` y `primera_ms` no cambian: solo el alta nueva de una campaña suma una
+  correo, el nombre y la foto del token nuevo, `ultima_ms` pasa a ser la hora de esa vuelta (los términos la llaman la última vez
+  que entró con Google a una campaña), y `veces` y `primera_ms` no cambian: solo el alta nueva de una campaña suma una
   vez, así el reintento del celular y la vuelta desde otro celular no cuentan de más. El reingreso con una ficha de hace menos
   de un minuto no verifica el token y no guarda. Un alta rechazada no guarda.
 - **Sin frenar el alta.** El guardado sale aparte de la respuesta, que no lo espera, es la misma con él o sin él y nunca falla por
