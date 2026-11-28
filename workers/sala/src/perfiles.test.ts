@@ -193,12 +193,57 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
     expect(basesDicenQueNoSeGuarda(firmado({ es: "No compartimos tu correo, y lo guardamos para tu cuenta.", en: HOY_EN }))).toBe(true);
   });
 
+  it("una negación con palabras que nadie previó también frena, porque lo que se admite es una lista cerrada", () => {
+    const otras = [
+      "Tinkazo evita guardar tu correo.",
+      "Tinkazo deja de guardar tu correo.",
+      "Tinkazo se abstiene de guardar tu correo.",
+      "Tinkazo rehúsa guardar tu correo.",
+      "Tinkazo avoids storing your email.",
+      "Tinkazo stops keeping your email.",
+      "Tinkazo declines to store your email.",
+      "Tinkazo refrains from saving your email.",
+      "Tinkazo não guarda o seu e-mail.",
+      "Tinkazo ne garde pas votre courriel.",
+      "Tinkazo guarda tu correo? No.",
+      "Tinkazo guarda tu correo: jamás.",
+    ];
+    for (const frase of otras) {
+      expect(basesDicenQueNoSeGuarda(firmado({ es: frase, en: HOY_EN })), frase).toBe(true);
+      expect(basesDicenQueNoSeGuarda(firmado({ es: HOY_ES, en: frase })), frase).toBe(true);
+    }
+  });
+
+  it("una frase que niega guardar en general frena aunque no nombre el correo", () => {
+    const otras = [
+      "Tinkazo no guarda tus datos.",
+      "No se guarda nada.",
+      "Tinkazo no guarda ninguna información de quien se anota.",
+      "Tinkazo no guarda tu cuenta de Google.",
+      "Tinkazo no recopila tus datos.",
+      "Tus datos se borran al terminar.",
+      "Tinkazo evita almacenar información personal.",
+      "Tinkazo não armazena seus dados.",
+      "Tinkazo ne conserve aucune donnée.",
+      "Tinkazo does not keep any data.",
+      "Nothing is stored.",
+      "We never collect personal information.",
+      "Tinkazo keeps nothing about you.",
+    ];
+    for (const frase of otras) {
+      expect(basesDicenQueNoSeGuarda(firmado({ es: frase, en: HOY_EN })), frase).toBe(true);
+      expect(basesDicenQueNoSeGuarda(firmado({ es: HOY_ES, en: frase })), frase).toBe(true);
+    }
+  });
+
   it("una frase que no nombra el correo no lo frena, ni lo frenan dos frases distintas juntas", () => {
     const de_hoy = [
       "No hace falta comprar nada. Tinkazo guarda tu correo para tu cuenta.",
       "Nobody needs to buy anything. Tinkazo keeps your email for your account.",
       "Lo que guarda Tinkazo está en sus Términos. No hace falta nada más.",
       "Sin compras. Ningún pedido cambia quién gana.",
+      "Dado que es gratis, no hace falta comprar nada.",
+      "El personal del evento entrega el premio en mano.",
     ];
     for (const frase of de_hoy) expect(basesDicenQueNoSeGuarda(firmado({ es: frase, en: HOY_EN })), frase).toBe(false);
   });

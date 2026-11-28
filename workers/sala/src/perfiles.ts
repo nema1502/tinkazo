@@ -29,34 +29,58 @@ export function perfilesPrendido(env: VariablesDePerfiles & VariablesDePersonas)
 }
 
 /**
- * Cómo se leen las frases de las bases, en español o en inglés y ya en minúsculas. Una frase que nombra el correo frena el
- * guardado, diga lo que diga, salvo que diga sin vueltas que Tinkazo lo guarda: un verbo de guardar, ninguna negación y
- * nada que le ponga un límite o un final (Tinkazo guarda tu correo, your email is stored for your account). Así frenan las
- * bases de antes de que existiera el perfil (Tinkazo no guarda tu correo, Tinkazo doesn't store your email) y cualquier
- * otra redacción, también en unas bases escritas a mano: no se depende de una lista de las formas de negarlo. Ante la duda
- * vale más no guardar: también frena una frase que nombra el correo para otra cosa (tu correo se usa solo para avisarte).
- * Unas bases que no nombran el correo no lo frenan.
+ * Cómo se leen las frases de las bases, ya en minúsculas. Una frase habla de lo que se guarda si nombra el correo, si trae un
+ * verbo de guardar o de juntar datos, o si nombra los datos de la persona, en español, en inglés, en portugués o en francés.
+ * Una frase así frena el guardado salvo que esté hecha entera con las palabras de `SE_ADMITE`, una lista cerrada con la que
+ * solo se puede decir que Tinkazo guarda (Tinkazo guarda tu correo para tu cuenta, your email is stored for your account,
+ * lo que guarda Tinkazo está en sus Términos). Si nombra el correo, además tiene que traer un verbo de guardar. No se busca
+ * una lista de las formas de negarlo ni de ponerle un límite: cualquier otra palabra en esa frase la frena (no, tampoco,
+ * evita, deja de, se abstiene, avoids, stops, solo hasta, se borra) y así frena cualquier redacción, también en unas bases
+ * escritas a mano. Ante la duda vale más no guardar: también frena una frase que nombra el correo
+ * para otra cosa (tu correo se usa solo para avisarte). Unas bases que no hablan de lo que se guarda no lo frenan.
  */
-const CORREO = /correo|e-?mail|mail|electr[oó]nic/u;
-const GUARDAR = /(?:^|[^\p{L}\p{N}])(?:guard|almacen|conserv|stor|keep|kept|sav|retain)/u;
-const NIEGA =
-  /(?:^|[^\p{L}\p{N}])(?:no|nunca|jam[aá]s|ni|tampoco|nadie|ning[uú]n[oa]?s?|nada|sin|not|never|nor|neither|none|nobody|nothing|without|cannot|dont|doesnt|didnt|wont|isnt|arent|wasnt|werent)(?![\p{L}\p{N}])|n't(?![\p{L}\p{N}])/u;
-const LIMITA =
-  /(?:^|[^\p{L}\p{N}])(?:(?:s[oó]lo|solamente|[uú]nicamente|hasta|mientras|durante|despu[eé]s|luego|excepto|salvo|pero|only|just|until|till|while|during|after|once|except|but)(?![\p{L}\p{N}])|borr|elimin|olvid|delet|eras|remov|forg[eo]t|temporal|temporar)/u;
+const CORREO = /correo|e-?mail|mail|electr[oó]nic|courriel/u;
+const GUARDAR =
+  /(?:^|[^\p{L}\p{N}])(?:guard|almacen|conserv|stor|keep|kept|sav|retain|recopil|recolect|collect|armazen|gard|enregistr|stock)/u;
+const DATOS = /(?:^|[^\p{L}\p{N}])(?:dato|dados(?![\p{L}\p{N}])|data|donn[eé]e|informaci|informa[cç][aã]o|information|perfil|profil)/u;
+/** Las únicas palabras con que una frase que habla de lo que se guarda no lo frena. Ninguna niega ni pone un límite. */
+const SE_ADMITE = new Set(
+  (
+    "tinkazo guarda guardamos guardan guardar guardará guardaremos guardado guardada guardados guardadas almacena almacenamos " +
+    "almacenado almacenados conserva conservamos conservado conservados se queda quedan está están es son el la los las lo " +
+    "que de del en para y con su sus tu tus correo correos electrónico dirección nombre foto cuenta google perfil datos " +
+    "términos we keep keeps kept store stores stored save saves saved is are will be it your its the what in for and with " +
+    "of email e-mail mail address name photo picture account profile data terms"
+  ).split(" "),
+);
+/** Las palabras que solas, en una frase aparte, dan vuelta a la anterior (Tinkazo guarda tu correo? No). */
+const SOLO_NIEGA = new Set("no nunca jamás jamas ni nada not never nor nothing none nope non não nao".split(" "));
 
 /** Un texto para comparar: en minúsculas, con el apóstrofo recto y un solo espacio entre palabras. */
 const paraComparar = (texto: string): string => texto.toLowerCase().replace(/[\u2018\u2019\u02bc]/gu, "'").replace(/\s+/gu, " ");
 
+/** Las palabras de una frase ya comparable: e-mail y doesn't quedan enteras, sin los signos de los bordes. */
+const palabras = (dicho: string): string[] =>
+  dicho
+    .split(/[^\p{L}\p{N}'-]+/u)
+    .map((palabra) => palabra.replace(/^['-]+|['-]+$/gu, ""))
+    .filter((palabra) => palabra.length > 0);
+
 /**
- * Si alguna frase del texto nombra el correo sin decir sin vueltas que Tinkazo lo guarda (ver `CORREO`). Las frases se cortan
- * en cada punto o signo de cierre, y no en los saltos de línea: una frase partida en dos renglones sigue siendo una.
+ * Si alguna frase del texto habla de lo que se guarda sin decir solo que Tinkazo lo guarda (ver `CORREO`), o es una negación
+ * suelta. Las frases se cortan en cada punto o signo de cierre, y no en los saltos de línea: una frase partida en dos
+ * renglones sigue siendo una.
  */
 const frenaElCorreo = (texto: string): boolean =>
   texto.split(/[.!?]+/u).some((frase) => {
     const dicho = paraComparar(frase);
-    if (!CORREO.test(dicho)) return false;
-    const loGuardaSinVueltas = GUARDAR.test(dicho) && !NIEGA.test(dicho) && !LIMITA.test(dicho);
-    return !loGuardaSinVueltas;
+    const suyas = palabras(dicho);
+    if (suyas.length > 0 && suyas.every((palabra) => SOLO_NIEGA.has(palabra))) return true;
+    const nombraElCorreo = CORREO.test(dicho);
+    const hablaDeGuardar = GUARDAR.test(dicho);
+    if (!nombraElCorreo && !hablaDeGuardar && !DATOS.test(dicho)) return false;
+    const soloDiceQueSeGuarda = suyas.every((palabra) => SE_ADMITE.has(palabra)) && (!nombraElCorreo || hablaDeGuardar);
+    return !soloDiceQueSeGuarda;
   });
 
 /**
