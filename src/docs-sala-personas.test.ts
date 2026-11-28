@@ -60,12 +60,18 @@ describe("los documentos dicen lo que el comprobante muestra de una lista de per
     expect(operacion).not.toContain("la lista pública que cualquiera recalcula");
     expect(renglon).toContain("Ninguna pantalla muestra una línea `p1:`");
     expect(renglon).toContain("La lista sellada del comprobante también dice Lugar n en cada fila");
-    expect(renglon).toContain("La huella se recalcula con la lista sellada que tiene quien organiza");
+    // La huella la recalcula la página del comprobante, y sus pasos dicen que esa lista no se baja: quien organiza no es el único que puede.
+    expect(renglon).toContain("La huella la recalcula la página del comprobante con la lista sellada que trae el enlace");
+    expect(renglon).toContain("dicen que esa lista no se baja desde ahí");
+    expect(renglon).not.toContain("La huella se recalcula con la lista sellada que tiene quien organiza");
   });
 
   it("dice Lugar n donde el show y las tarjetas dicen Lugar n, y Lugar n de la lista donde se dice así", () => {
     expect(renglon).toContain("si esta pestaña no lo tiene, Lugar n (o Sin nombre, si la lista del cuadro no trae esa línea)");
-    expect(renglon).toContain("Mis sorteos, el evento, el comprobante y el celular de quien mira dicen Lugar n de la lista");
+    // Mis sorteos, el evento y el celular de quien mira ponen el nombre si la pestaña lo tiene: el comprobante, nunca.
+    expect(renglon).toContain("Mis sorteos, el evento y el celular de quien mira dicen el nombre si esa pestaña lo tiene, y Lugar n de la lista si no");
+    expect(renglon).toContain("Ese nombre queda guardado en Mis sorteos, en el navegador de quien sorteó, y viaja en el enlace del evento");
+    expect(renglon).toContain("El comprobante dice siempre Lugar n de la lista");
   });
 
   it("dice lo que el evento comprueba y que el comprobante no ofrece buscar por nombre", () => {
