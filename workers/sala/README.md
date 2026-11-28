@@ -6,7 +6,7 @@ Es un script aparte (`tinkazo-sala`) del de los enlaces (`tinkazo-enlaces`, en `
 
 - **Lo que guarda son bytes cifrados.** El navegador de la pantalla genera una clave (AES-GCM, 16 bytes) y la pone en el QR, después del `#`: `s.tinkazo.app/<id>#<clave>`. El fragmento no llega a ningún servidor. El celular cifra el nombre con esa clave antes de mandarlo, así que el servicio no puede leerlo.
 - **No guarda** nombres en claro, la clave del QR, la llave del celular, direcciones IP, navegador ni hora por persona. En las salas nuevas guarda una huella HMAC de cada nombre normalizado, calculada con una llave derivada de la clave del QR para rechazar repetidos sin poder probar candidatos, y solo la huella SHA-256 de la llave al azar del celular para reconocer sus correcciones. El celular sí recuerda localmente su llave y el nombre con que quedó, por sala y durante 12 horas como máximo. El token de la pantalla se guarda solo como huella SHA-256. Para contar las salas que arma cada dirección guarda, a lo sumo una hora, una huella de la dirección con una sal de esa hora (no se puede devolver a la dirección). Para el tope de altas de equipos por conexión, cada sala guarda una huella del grupo de dirección con una sal suya: queda hasta que se borra la sala, y las ventanas de 10 minutos que ya pasaron se limpian con cada envío.
-- **La excepción es el perfil de quien se anota con Google** en una campaña de personas. Nace apagado. Con el interruptor `PERFILES` prendido, y solo si el pedido del celular trae el permiso, el servicio guarda en claro el correo, el nombre y la dirección de la foto de esa persona, con la primera y la última hora en que se anotó, en un objeto que no se borra con las salas. Está en [El perfil de quien se anota con Google](#el-perfil-de-quien-se-anota-con-google).
+- **La excepción es el perfil de quien se anota con Google** en una campaña de personas. Nace apagado en el código, y en la red principal está prendido desde el 28 de noviembre de 2026. Con el interruptor `PERFILES` prendido, y solo si el pedido del celular trae el permiso, el servicio guarda en claro el correo, el nombre y la dirección de la foto de esa persona, con la hora de la primera vez que se anotó y la de la última vez que entró con Google a una campaña, en un objeto que no se borra con las salas. Está en [El perfil de quien se anota con Google](#el-perfil-de-quien-se-anota-con-google).
 - **Se borra solo:** una alarma a las 10 horas de creada hace `deleteAll()`; antes, «Cerrar la sala» hace lo mismo. Los nombres cifrados quedan en el objeto hasta entonces (no 5 minutos): una compu que se cuelga en una feria no puede perder la lista, y el servicio sigue sin poder leerlos.
 - **Quitar un nombre** con un toque lo saca también del objeto.
 - **El filtro de palabras corre en la pantalla** (`src/sala/filtro.ts`), no acá: ningún servidor lee los nombres. Lo que coincide queda en «Para revisar».
@@ -278,7 +278,8 @@ firmado. Solo el valor exacto `"persona"` la vuelve de personas. Sin el campo, c
 nulo, otro texto) la campaña es la de siempre y ninguna ruta cambia: la sala lee el texto como lo leía antes de que existiera el
 campo, y un campo que no conoce no lo cambia.
 
-Nacen apagadas. Hacen falta dos variables en `wrangler.toml`: `DIFERIDA` en `"1"` y un `GOOGLE_CLIENT_ID` (el identificador de
+Nacen apagadas en el código, y en la red principal están prendidas desde el 28 de noviembre de 2026. Hacen falta dos variables en
+`wrangler.toml`: `DIFERIDA` en `"1"` y un `GOOGLE_CLIENT_ID` (el identificador de
 cliente de Google de Tinkazo, que es público). Si falta una, crear una campaña de personas da `503 personas-apagadas` y el alta
 en una ya creada da lo mismo. Todo lo demás de una campaña en curso sigue andando para poder terminarla: la consulta propia (es de
 solo lectura: apagar el modo en pleno evento no deja a quien ya se anotó sin saber si ganó), quitar, cerrar, sellar, guardar el
@@ -354,7 +355,8 @@ el costo de mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 - **Comprobación antes de un evento.** `GET /v1/personas/estado` contesta `{"prendido","cliente"}`: si las dos variables están
   puestas y cuál es el `GOOGLE_CLIENT_ID` de la sala. Tiene que ser el mismo que `VITE_GOOGLE_CLIENT_ID` del sitio: si no, nadie
   entra. El identificador es público.
-- **Lo que se guarda del token.** Depende del interruptor `PERFILES`, que nace apagado. Apagado, no se guarda nada del token: ni
+- **Lo que se guarda del token.** Depende del interruptor `PERFILES`, que nace apagado en el código y en la red principal está
+  prendido desde el 28 de noviembre de 2026. Apagado, no se guarda nada del token: ni
   el correo, ni el identificador de Google, ni el nombre, ni la foto, ni el token mismo quedan en una tabla. Del token solo sale la
   línea, que viene de un HMAC con la sal de la sala. Prendido, y solo si el pedido trae `"perfil": true`, el objeto de cupos guarda
   además el identificador de la cuenta de Google, el correo, el nombre y la dirección de la foto (ver El perfil de quien se anota
@@ -390,7 +392,8 @@ contra un archivo grabado con la sala de antes de este modo. `src/sala/campana-p
 
 Al anotarse con Google en una campaña de personas, la sala puede guardar el perfil de esa persona: un registro con sus datos, que
 no es una cuenta, porque ninguna ruta deja entrar con él.
-Nace apagado, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta, ninguna tabla con datos y ningún registro cambian.
+Nace apagado en el código, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta, ninguna tabla con datos y ningún
+registro cambian. En la red principal está prendido desde el 28 de noviembre de 2026.
 
 - **Qué se guarda.** Una fila por cuenta de Google en la tabla `perfiles`: `id` (`google:` y el identificador de la cuenta, el
   mismo usuario que da la verificación), `correo` (el verificado), `nombre` y `foto` (los campos `name` y `picture` del token, ya
@@ -409,7 +412,8 @@ Nace apagado, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta
   bien formada, sin usuario ni clave, de hasta 600 caracteres, y si no queda vacía.
 - **Los dos interruptores.** En la sala, la variable `PERFILES` de `wrangler.toml`: solo el valor exacto `"1"` prende, y además
   hacen falta `DIFERIDA` en `"1"` y el `GOOGLE_CLIENT_ID`. En el sitio, la variable de construcción `VITE_GUARDAR_PERFIL`: solo
-  `1` prende, y además hace falta `VITE_ANOTARSE_SIN_BILLETERA`. Los dos nacen apagados.
+  `1` prende, y además hace falta `VITE_ANOTARSE_SIN_BILLETERA`. Los dos nacen apagados en el código, y en la red principal
+  están prendidos desde el 28 de noviembre de 2026.
 - **El permiso viaja con el pedido.** El celular manda `"perfil": true` en el cuerpo del alta solo si su página se construyó con
   `VITE_GUARDAR_PERFIL` en `1`, que es cuando mostró los textos que dicen que se guarda. La sala guarda solo si el cuerpo trae ese
   booleano exacto y `PERFILES` está prendida. Cualquier otro valor del campo se ignora y nunca hace fallar un alta. Así una página
