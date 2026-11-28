@@ -5,7 +5,7 @@ import { codigosDeEntrega, lineaDePersona } from "../workers/sala/src/linea-pers
 import { crearTablaDePerfiles } from "../workers/sala/src/perfiles";
 import type { Ejecutar } from "../workers/sala/src/registro";
 import { SIN_CUENTA, VIDA_MEMORIA_PERSONA_MS, guardarMemoria, leerMemoria } from "./campana/memoria";
-import { TEXTOS_CAMPANA } from "./campana/textos";
+import { TEXTOS_DEL_PERFIL } from "./campana/textos-perfil";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 
@@ -88,8 +88,11 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
   it("se guarda solo cuando la pantalla lo dice, y la pantalla nombra lo mismo que el recuadro", () => {
     expect(texto("es", "tmGoogleB")).toContain("Cuando la pantalla donde te anotás lo dice, Tinkazo guarda");
     expect(texto("en", "tmGoogleB")).toContain("When the screen where you sign up says so, Tinkazo keeps");
-    expect(TEXTOS_CAMPANA.es.cpEntrarNotaPerfil).toContain("Guardamos tu correo, tu nombre y tu foto.");
-    expect(TEXTOS_CAMPANA.en.cpEntrarNotaPerfil).toContain("We keep your email, name and photo.");
+    expect(TEXTOS_DEL_PERFIL.es.cpEntrarNotaPerfil).toContain("Guardamos tu correo, tu nombre y tu foto hasta que pidas borrarlos");
+    expect(TEXTOS_DEL_PERFIL.en.cpEntrarNotaPerfil).toContain("We keep your email, name and photo until you ask us to delete them");
+    // Y para qué: lo mismo que dice el recuadro, con menos palabras.
+    expect(TEXTOS_DEL_PERFIL.es.cpEntrarNotaPerfil).toContain("para saber quiénes usan Tinkazo y escribirte por tus sorteos o novedades");
+    expect(TEXTOS_DEL_PERFIL.en.cpEntrarNotaPerfil).toContain("to know who uses Tinkazo and to write to you about your draws or news");
   });
 
   it("dice para qué se usa, qué recibe quien organiza, dónde queda y cómo pedir que se borre, con el correo de contacto de la página", () => {
@@ -108,10 +111,10 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     );
     for (const dicho of [es, en]) expect(dicho).not.toMatch(/no recibe esos datos|does not receive this data/u);
     // La pantalla donde la persona se anota dice lo mismo, con las mismas palabras.
-    expect(TEXTOS_CAMPANA.es.cpQueGuardamosPerfil).toContain(
+    expect(TEXTOS_DEL_PERFIL.es.cpQueGuardamosPerfil).toContain(
       "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento.",
     );
-    expect(TEXTOS_CAMPANA.en.cpQueGuardamosPerfil).toContain(
+    expect(TEXTOS_DEL_PERFIL.en.cpQueGuardamosPerfil).toContain(
       "The organizer doesn't get your email or your photo. Your name may show on the event screen.",
     );
     expect(es).toContain("Quedan guardados en Cloudflare hasta que pidas borrarlos: escribinos a hola@tinkazo.app desde ese correo.");

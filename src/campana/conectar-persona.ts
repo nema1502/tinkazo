@@ -41,7 +41,8 @@ import {
   type BaseDelCelular,
 } from "./conectar";
 import { SIN_CUENTA } from "./memoria";
-import { claveConPerfil, permisoDePerfil } from "./persona-bandera";
+import { permisoDePerfil } from "./persona-bandera";
+import { TEXTOS_DEL_PERFIL, claveConPerfil, enlaceALosTerminos } from "./textos-perfil";
 
 export interface PiezasDeLaPersona {
   base: BaseDelCelular;
@@ -168,11 +169,12 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     ...p.base,
     // Los dos textos que dicen qué se guarda cambian por los del perfil si esta página se construyó para guardarlo Y la sala dijo que
     // lo guarda, y, después de entrar, si la persona entró con ese permiso. Acá y no en la pantalla: la entrada de la página del
-    // celular tiene un tope de peso y esto solo lo necesita una campaña de personas.
+    // celular tiene un tope de peso y esto solo lo necesita una campaña de personas. Por lo mismo, los textos del perfil vienen de
+    // su propio diccionario, que se baja con esta conexión.
     tx: (clave) => {
       const c = salaGuardaPerfil && permisoDeLaEntrada !== false ? claveConPerfil(clave) : clave;
       if (clave === "cpEntrarNotaPersona") pintarNota(c !== clave);
-      return p.base.tx(c);
+      return c === clave ? p.base.tx(c) : (TEXTOS_DEL_PERFIL[p.base.idioma()][c] ?? p.base.tx(clave));
     },
     // Las consultas de cada 15 segundos pasan a 30, y cada celular elige su propio ritmo: no pegan todos en el mismo segundo.
     cada: (f, ms, modo) => p.base.cada(f, modo === "exacta" ? ms : Math.round((modo === "azar" || ms !== 15_000 ? ms : CONSULTA_ESTIRADA_MS) * (0.8 + azar() * 0.4))),
@@ -201,6 +203,10 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
             },
           );
         },
+      },
+      // La nota que dice qué se guarda lleva el enlace al recuadro de los Términos que lo cuenta entero. La de siempre, no.
+      nota: (linea) => {
+        if (nota?.conPerfil === true) enlaceALosTerminos(linea, p.base.tx("navTerminos"));
       },
     },
     // El toque se cuenta desde que este celular tiene el candado: esperar a que otra pestaña termine no gasta el tiempo del toque.
