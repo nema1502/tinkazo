@@ -6,7 +6,7 @@
  * La descarga se frena a mano con una compuerta: el orden no depende de cuánto tarde en transformarse el módulo.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../idioma";
 import { AHORA, pasar, prepararCelular, propio, publico } from "./celular-falso";
 import type { BotonDeGoogle } from "./celular";
@@ -20,9 +20,9 @@ const compuerta = vi.hoisted(() => {
   return { abierta, abrir: (): void => soltar() };
 });
 
-vi.mock("./premio", async (original) => {
+vi.mock("./premio", async (importarOriginal) => {
   await compuerta.abierta;
-  return original<typeof import("./premio")>();
+  return importarOriginal<typeof import("./premio")>();
 });
 
 const SALA = "evento-ejemplo";
@@ -49,6 +49,11 @@ function almacenFalso(): Storage {
 
 /** Un botón de Google que no se usa: la persona ya está anotada y se reconoce por lo que recuerda su celular. */
 const google: BotonDeGoogle = { montar: () => () => undefined };
+
+beforeAll(async () => {
+  // El módulo de verdad queda bajado y transformado: al abrir la compuerta se entrega enseguida.
+  await vi.importActual("./premio");
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -85,7 +90,7 @@ describe("el festejo de Ganaste con lo de los dólares bajando tarde", () => {
     expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")).toBeNull();
 
     compuerta.abrir();
-    await pasar(50);
+    await vi.waitFor(() => expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")).not.toBeNull(), { timeout: 5000, interval: 20 });
     expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")?.textContent).toBe(DIRECCION);
     expect(mundo.raiz.querySelector("#cmp-estado .cmp-codigo-linea")?.nextElementSibling?.textContent).toBe(DIRECCION);
     expect(mundo.raiz.querySelectorAll("#cmp-estado details")).toHaveLength(1);
