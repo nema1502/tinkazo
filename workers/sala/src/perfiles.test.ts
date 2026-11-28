@@ -120,6 +120,38 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
     expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo guarda tu correo.", en: "Tinkazo keeps your email." }))).toBe(false);
   });
 
+  it("unas bases escritas a mano que lo niegan con otras palabras también frenan el guardado", () => {
+    const otras = [
+      "No guardamos tu email.",
+      "Tinkazo no guarda tu e-mail.",
+      "Tu correo no se comparte ni se guarda.",
+      "Nunca almacenamos tu correo electrónico.",
+      "6. Tinkazo no conserva\ntu correo.",
+      "Your email is never kept.",
+      "We don't store your e-mail address.",
+      "Tinkazo does not keep your email.",
+      "Your mail is not saved anywhere.",
+    ];
+    for (const frase of otras) {
+      expect(basesDicenQueNoSeGuarda(firmado({ es: frase, en: HOY_EN })), frase).toBe(true);
+      expect(basesDicenQueNoSeGuarda(firmado({ es: HOY_ES, en: frase })), frase).toBe(true);
+    }
+    // Ante la duda no se guarda: una frase que dice que se guarda pero no se comparte también lo frena.
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "No compartimos tu correo, y lo guardamos para tu cuenta.", en: HOY_EN }))).toBe(true);
+  });
+
+  it("una frase que no niega guardar el correo no lo frena, ni lo frenan dos frases distintas juntas", () => {
+    const de_hoy = [
+      "Quien organiza no recibe tu correo ni tu foto.",
+      "Tu correo se usa solo para avisarte si ganás.",
+      "No hace falta comprar nada. Tinkazo guarda tu correo para tu cuenta.",
+      "Nobody needs to buy anything. Tinkazo keeps your email for your account.",
+      "Lo que guarda Tinkazo está en sus Términos. No hace falta nada más.",
+      "La persona que gana no recibe un correo.",
+    ];
+    for (const frase of de_hoy) expect(basesDicenQueNoSeGuarda(firmado({ es: frase, en: HOY_EN })), frase).toBe(false);
+  });
+
   it("la encuentra en cualquier texto de las bases, con la forma que tengan", () => {
     expect(basesDicenQueNoSeGuarda(firmado(ANTES_ES))).toBe(true);
     expect(basesDicenQueNoSeGuarda(firmado([HOY_ES, ANTES_EN]))).toBe(true);
@@ -361,6 +393,60 @@ describe("limpiar lo que trae el token", () => {
     for (const [nombre, limpio] of casos) expect(limpiarPerfil(datos({ nombre }))?.nombre, JSON.stringify(nombre)).toBe(limpio);
   });
 
+  it("los emoji compuestos, las banderas y la unión de las letras que la usan quedan como vienen de Google", () => {
+    const enteros = [
+      // Una familia, una profesión con su tono de piel, una bandera con su color y un corazón en llamas: van unidos por un invisible.
+      "Ana \u{1F468}‍\u{1F469}‍\u{1F467}",
+      "Ana \u{1F469}\u{1F3FD}‍\u{1F4BB}",
+      "\u{1F3F3}️‍\u{1F308} Ana",
+      "Ana ❤️‍\u{1F525}",
+      // La bandera de una región: la base y sus etiquetas, hasta la que la cierra.
+      "Ana \u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+      // Un nombre persa con su separación entre letras, y uno en devanagari con su unión.
+      "محمد‌رضا",
+      "क्‍ष",
+    ];
+    for (const nombre of enteros) expect(limpiarPerfil(datos({ nombre }))?.nombre, JSON.stringify(nombre)).toBe(nombre);
+  });
+
+  it("los caracteres de uso privado, los sin asignar y las etiquetas sueltas se borran, y si no queda nada el nombre queda vacío", () => {
+    const casos: [string, string][] = [
+      ["", ""],
+      ["\u{F0000}\u{10FFFD}", ""],
+      ["Ana", "Ana"],
+      ["A͸na", "Ana"],
+      ["Ana￿", "Ana"],
+      ["Ana\u{E0041}\u{E007F}", "Ana"],
+      ["Ana \u{1F3F4}\u{E0067}\u{E0062}", "Ana \u{1F3F4}"],
+      // Entre letras latinas, o fuera de un emoji, la unión no cambia nada y se borra.
+      ["A‍na", "Ana"],
+      ["Ana‍", "Ana"],
+      ["‍\u{1F600}", "\u{1F600}"],
+      ["Ana‌ Nora", "Ana Nora"],
+    ];
+    for (const [nombre, limpio] of casos) expect(limpiarPerfil(datos({ nombre }))?.nombre, JSON.stringify(nombre)).toBe(limpio);
+  });
+
+  it("un correo con caracteres de uso privado o sin asignar no deja guardar nada", () => {
+    for (const correo of ["ana@example.org", "ana@example͸.org", "ana@example.org\u{F0000}"]) {
+      expect(limpiarPerfil(datos({ correo })), JSON.stringify(correo)).toBeNull();
+    }
+  });
+
+  it("una foto con usuario o clave en la dirección queda vacía, y el resto del perfil se guarda", () => {
+    for (const foto of [
+      "https://usuario:clave@fotos.example.org/a.jpg",
+      "https://usuario@fotos.example.org/a.jpg",
+      "https://:clave@fotos.example.org/a.jpg",
+      "https://ana%40example.org:x@fotos.example.org/a.jpg",
+    ]) {
+      const limpio = limpiarPerfil(datos({ foto }));
+      expect(limpio?.foto, foto).toBe("");
+      expect(limpio?.correo).toBe(CORREO);
+    }
+    expect(limpiarPerfil(datos({ foto: "https://fotos.example.org/a/ana@2x.jpg" }))?.foto).toBe("https://fotos.example.org/a/ana@2x.jpg");
+  });
+
   it("un nombre muy largo se corta a 120 puntos de código, sin partir un emoji ni dejar un espacio al final", () => {
     expect(limpiarPerfil(datos({ nombre: "a".repeat(500) }))?.nombre).toBe("a".repeat(120));
     expect(limpiarPerfil(datos({ nombre: "a".repeat(120) }))?.nombre).toBe("a".repeat(120));
@@ -448,6 +534,29 @@ describe("guardar un perfil", () => {
     expect(b.filas()).toEqual([{ ...ana, primera_ms: 1_000, ultima_ms: 9_000, veces: 3 }]);
   });
 
+  it("sin sumar pone al día el correo, el nombre, la foto y la última hora, y deja la cuenta como estaba", () => {
+    const b = banco();
+    guardarPerfil(b.sql, ana, 1_000);
+    const cambiada = { id: ID, correo: "ana.nueva@example.org", nombre: "Ana", foto: "" };
+    expect(guardarPerfil(b.sql, cambiada, 5_000, false)).toEqual({ nueva: false });
+    expect(b.filas()).toEqual([{ ...cambiada, primera_ms: 1_000, ultima_ms: 5_000, veces: 1 }]);
+    // Otra campaña sí suma.
+    expect(guardarPerfil(b.sql, ana, 9_000)).toEqual({ nueva: false });
+    expect(b.filas()).toEqual([{ ...ana, primera_ms: 1_000, ultima_ms: 9_000, veces: 2 }]);
+    expect(guardarPerfil(b.sql, ana, 12_000, false)).toEqual({ nueva: false });
+    expect(b.filas()).toEqual([{ ...ana, primera_ms: 1_000, ultima_ms: 12_000, veces: 2 }]);
+  });
+
+  it("sin sumar, la primera vez deja la fila con una vez: es la campaña donde se anotó, y dice que es nueva", () => {
+    const b = banco();
+    expect(guardarPerfil(b.sql, nora, 2_000, false)).toEqual({ nueva: true });
+    expect(b.filas()).toEqual([{ ...nora, primera_ms: 2_000, ultima_ms: 2_000, veces: 1 }]);
+    // Sigue siendo una sola sentencia, con los mismos seis datos aparte de su texto, y sin la suma.
+    expect(b.consultas).toHaveLength(1);
+    expect(b.consultas[0]?.consulta).not.toContain("veces = veces");
+    expect(b.consultas[0]?.parametros).toEqual([nora.id, nora.correo, nora.nombre, nora.foto, 2_000, 2_000]);
+  });
+
   it("dos personas son dos filas, y cada una lleva su cuenta", () => {
     const b = banco();
     expect(guardarPerfil(b.sql, ana, 1_000)).toEqual({ nueva: true });
@@ -470,8 +579,8 @@ describe("guardar un perfil", () => {
         "ON CONFLICT(id) DO UPDATE SET correo = excluded.correo, nombre = excluded.nombre, foto = excluded.foto, " +
           "ultima_ms = excluded.ultima_ms, veces = veces + 1",
       );
-      // La primera hora no está entre lo que se actualiza.
-      expect(consulta.slice(consulta.indexOf("DO UPDATE"))).not.toContain("primera_ms");
+      // La primera hora no está entre lo que se actualiza: solo vuelve en lo que devuelve la sentencia, para saber si la fila es nueva.
+      expect(consulta.slice(consulta.indexOf("DO UPDATE"), consulta.indexOf(" RETURNING"))).not.toContain("primera_ms");
       for (const valor of Object.values(ana)) expect(consulta).not.toContain(valor);
       expect(parametros.slice(0, 4)).toEqual([ana.id, ana.correo, ana.nombre, ana.foto]);
     }

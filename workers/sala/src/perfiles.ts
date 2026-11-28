@@ -29,16 +29,31 @@ export function perfilesPrendido(env: VariablesDePerfiles & VariablesDePersonas)
 }
 
 /**
- * La frase de las bases de antes, en español y en inglés, en minúsculas. Una campaña de personas armada antes de que
- * existiera el perfil la lleva firmada en sus bases.
+ * Lo que hace que una frase de las bases niegue que se guarda el correo, en español o en inglés, ya en minúsculas: una
+ * negación, un verbo de guardar y el correo, los tres en la misma frase y en cualquier orden. Así lo dicen las bases de antes
+ * de que existiera el perfil (Tinkazo no guarda tu correo, Tinkazo doesn't store your email), y también unas escritas a mano
+ * con otras palabras (no guardamos tu email, tu correo no se comparte ni se guarda, your email is never kept). Ante la duda
+ * vale más no guardar: una frase que dice que el correo se guarda pero no se comparte también cuenta.
  */
-const FRASES_DE_ANTES = ["tinkazo no guarda tu correo", "tinkazo doesn't store your email"];
+const NIEGA = /(?:^|[^\p{L}\p{N}])(?:no|nunca|jam[aá]s|ni|not|never|nor)(?![\p{L}\p{N}])|n't(?![\p{L}\p{N}])/u;
+const GUARDAR = /(?:^|[^\p{L}\p{N}])(?:guard|almacen|conserv|stor|keep|kept|sav|retain)/u;
+const CORREO = /correo|e-?mail|mail/u;
 
 /** Un texto para comparar: en minúsculas, con el apóstrofo recto y un solo espacio entre palabras. */
 const paraComparar = (texto: string): string => texto.toLowerCase().replace(/[\u2018\u2019\u02bc]/gu, "'").replace(/\s+/gu, " ");
 
 /**
- * Si las bases firmadas de una campaña dicen, en cualquiera de sus idiomas, que Tinkazo no guarda el correo. Recibe el texto
+ * Si alguna frase del texto niega que se guarde el correo (ver `NIEGA`). Las frases se cortan en cada punto o signo de cierre,
+ * y no en los saltos de línea: una frase partida en dos renglones sigue siendo una.
+ */
+const niegaElCorreo = (texto: string): boolean =>
+  texto.split(/[.!?]+/u).some((frase) => {
+    const dicho = paraComparar(frase);
+    return CORREO.test(dicho) && NIEGA.test(dicho) && GUARDAR.test(dicho);
+  });
+
+/**
+ * Si las bases firmadas de una campaña dicen, en cualquiera de sus idiomas, que no se guarda el correo. Recibe el texto
  * firmado entero y mira cada texto que haya dentro de su campo `bases`, sin importar mayúsculas. Una campaña así no guarda
  * perfiles ni le dice al celular que se guardan: se porta como con el perfil apagado. Un texto que no se puede leer cuenta
  * como si trajera la frase, porque ante la duda no se guarda. Nunca lanza.
@@ -52,8 +67,7 @@ export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
     while (pendientes.length > 0) {
       const parte = pendientes.pop();
       if (typeof parte === "string") {
-        const dicho = paraComparar(parte);
-        if (FRASES_DE_ANTES.some((frase) => dicho.includes(frase))) return true;
+        if (niegaElCorreo(parte)) return true;
       } else if (typeof parte === "object" && parte !== null) {
         for (const valor of Object.values(parte)) pendientes.push(valor);
       }
@@ -100,8 +114,21 @@ const MAX_CORREO = 254;
 const MAX_NOMBRE = 120;
 const MAX_FOTO = 600;
 
-/** Lo que no va en un correo ni en una dirección: espacios, controles, invisibles de formato y mitades sueltas de un par. */
-const NO_VA = /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
+/**
+ * Lo que no va en un correo ni en una dirección: espacios, controles, invisibles de formato, mitades sueltas de un par,
+ * caracteres de uso privado y los que Unicode todavía no asignó.
+ */
+const NO_VA = /[\s\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u;
+
+/**
+ * Lo que se borra del nombre, con lo que se queda aparte. Se borran los invisibles de formato, las mitades sueltas de un par,
+ * los caracteres de uso privado y los que Unicode no asignó: se dibujan como cuadros o no se ven. Se quedan, en el primer
+ * grupo, los invisibles que son parte de lo que se ve. La unión de un emoji compuesto (una familia, una profesión, una
+ * bandera con su color), las etiquetas de la bandera de una región y la unión o la separación entre letras de una escritura
+ * que las usa para dibujar la palabra (el árabe, el persa, las de la India). Entre letras latinas no cambian nada y se borran.
+ */
+const SE_BORRA_DEL_NOMBRE =
+  /(\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}|(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]?)‍(?=\p{Extended_Pictographic})|(?<=[\p{L}\p{M}])(?<!\p{Script=Latin})[‌‍](?=[\p{L}\p{M}])(?!\p{Script=Latin}))|[\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu;
 
 /** El correo sin espacios alrededor, o null si no tiene la forma mínima de un correo. */
 function limpiarCorreo(correo: unknown): string | null {
@@ -115,13 +142,14 @@ function limpiarCorreo(correo: unknown): string | null {
 }
 
 /**
- * El nombre para mostrar: sin controles ni invisibles de formato, con un solo espacio entre palabras, sin espacios alrededor
- * y de hasta 120 puntos de código. Lo que no es un texto, o no deja nada, queda vacío.
+ * El nombre para mostrar: sin controles ni invisibles de formato (salvo los que son parte de lo que se ve, ver
+ * `SE_BORRA_DEL_NOMBRE`), sin caracteres de uso privado ni sin asignar, con un solo espacio entre palabras, sin espacios
+ * alrededor y de hasta 120 puntos de código. Lo que no es un texto, o no deja nada, queda vacío.
  */
 function limpiarNombre(nombre: unknown): string {
   if (typeof nombre !== "string") return "";
   const limpio = nombre
-    .replace(/[\p{Cf}\p{Cs}]/gu, "")
+    .replace(SE_BORRA_DEL_NOMBRE, (_todo, seQueda: string | undefined) => seQueda ?? "")
     // Un salto de línea o una tabulación separan palabras: quedan como un espacio antes de sacar los demás controles.
     .replace(/\s+/gu, " ")
     .replace(/\p{Cc}/gu, "")
@@ -131,11 +159,12 @@ function limpiarNombre(nombre: unknown): string {
   return Array.from(limpio).slice(0, MAX_NOMBRE).join("").trimEnd();
 }
 
-/** La dirección de la foto si es https, bien formada y de hasta 600 caracteres. Si no, vacía. */
+/** La dirección de la foto si es https, bien formada, sin usuario ni clave y de hasta 600 caracteres. Si no, vacía. */
 function limpiarFoto(foto: unknown): string {
   if (typeof foto !== "string" || foto.length > MAX_FOTO || !foto.startsWith("https://") || NO_VA.test(foto)) return "";
   try {
-    return new URL(foto).protocol === "https:" ? foto : "";
+    const direccion = new URL(foto);
+    return direccion.protocol === "https:" && direccion.username === "" && direccion.password === "" ? foto : "";
   } catch {
     return "";
   }
@@ -155,16 +184,24 @@ export function limpiarPerfil(datos: DatosDePerfil): PerfilLimpio | null {
   return { id, correo, nombre: limpiarNombre(datos.nombre), foto: limpiarFoto(datos.foto) };
 }
 
+/** La sentencia que guarda, en tres partes: guardar o poner al día, sumar una vez y devolver cómo quedó la fila. */
+const GUARDAR_LA_FILA =
+  "INSERT INTO perfiles (id, correo, nombre, foto, primera_ms, ultima_ms, veces) VALUES (?, ?, ?, ?, ?, ?, 1) " +
+  "ON CONFLICT(id) DO UPDATE SET correo = excluded.correo, nombre = excluded.nombre, foto = excluded.foto, " +
+  "ultima_ms = excluded.ultima_ms";
+const Y_SUMAR_UNA_VEZ = ", veces = veces + 1";
+const Y_DEVOLVERLA = " RETURNING veces, primera_ms";
+
 /**
  * Guarda el perfil con una sola sentencia y con los datos como parámetros, nunca dentro de su texto. La primera vez deja la
- * fila con `ahora` en las dos horas. Las siguientes cambian el correo, el nombre, la foto y la última hora, y suman una vez:
- * la primera hora no cambia nunca. `nueva` dice si la fila no existía.
+ * fila con `ahora` en las dos horas y una vez. Las siguientes cambian el correo, el nombre, la foto y la última hora, y la
+ * primera hora no cambia nunca. `sumar` dice si esto es un alta nueva en una campaña: solo entonces se suma una vez. Así
+ * `veces` cuenta las campañas donde la persona se anotó, que es lo que dicen los Términos, y no los reintentos del celular
+ * ni las vueltas a la misma campaña desde otro celular. `nueva` dice si la fila no existía.
  */
-export function guardarPerfil(sql: Ejecutar, perfil: PerfilLimpio, ahora: number): { nueva: boolean } {
-  const fila = sql<{ veces: number }>(
-    "INSERT INTO perfiles (id, correo, nombre, foto, primera_ms, ultima_ms, veces) VALUES (?, ?, ?, ?, ?, ?, 1) " +
-      "ON CONFLICT(id) DO UPDATE SET correo = excluded.correo, nombre = excluded.nombre, foto = excluded.foto, " +
-      "ultima_ms = excluded.ultima_ms, veces = veces + 1 RETURNING veces",
+export function guardarPerfil(sql: Ejecutar, perfil: PerfilLimpio, ahora: number, sumar = true): { nueva: boolean } {
+  const fila = sql<{ veces: number; primera_ms: number }>(
+    `${GUARDAR_LA_FILA}${sumar ? Y_SUMAR_UNA_VEZ : ""}${Y_DEVOLVERLA}`,
     perfil.id,
     perfil.correo,
     perfil.nombre,
@@ -172,5 +209,6 @@ export function guardarPerfil(sql: Ejecutar, perfil: PerfilLimpio, ahora: number
     ahora,
     ahora,
   )[0];
-  return { nueva: fila?.veces === 1 };
+  // Recién creada: una vez y con la primera hora en este instante. Puesta al día sin sumar, la primera hora es la de antes.
+  return { nueva: fila?.veces === 1 && fila.primera_ms === ahora };
 }
