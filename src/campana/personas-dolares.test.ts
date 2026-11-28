@@ -180,6 +180,13 @@ describe("los textos del modo en el panel", () => {
       "Con esta sesión ya no se puede mandar el premio. Entrá de nuevo con Google.",
       "This session can't send the prize anymore. Sign in with Google again.",
     ],
+    // Lista y Pagando cuentan también lo que queda para mandar los premios.
+    [
+      "cpoCmListaEnvioL",
+      "Tenés {saldo}. Es el servicio. Los {premios} quedan para el premio y los {envios} para mandarlo.",
+      "You have {saldo}. That's the service. The {premios} stay for the prize and the {envios} to send it.",
+    ],
+    ["cpoCmPagandoEnvioL", "Los {premios} quedan para el premio y los {envios} para mandarlo.", "The {premios} stay for the prize and the {envios} to send it."],
   ];
 
   it.each(NUEVAS)("%s dice lo mismo en los dos idiomas", (clave, es, en) => {

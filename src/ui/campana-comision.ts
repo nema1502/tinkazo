@@ -594,7 +594,11 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
         const sale = loQueSale({ comision: n.comision, umbral: n.umbral, costo: cfg.costo }, llegado) ?? n.comision;
         return {
           titulo: fmt("cpoCmPagandoT", { c: montoSale(sale, idioma) }),
-          linea: fmt("cpoCmPagandoL", { premios: montoTiene(n.premios, idioma) }),
+          // Con el envío de los premios, lo que queda en la cuenta son los premios y su envío: la línea cuenta los dos.
+          linea:
+            n.envios > 0n
+              ? fmt("cpoCmPagandoEnvioL", { premios: montoTiene(n.premios, idioma), envios: montoTiene(n.envios, idioma) })
+              : fmt("cpoCmPagandoL", { premios: montoTiene(n.premios, idioma) }),
           principal: { texto: tx("cpoCmPagando"), accion: "pagar", apagado: true },
           secundario: null,
           plegado: null,
@@ -642,7 +646,11 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       case "lista":
         return {
           titulo: fmt("cpoCmListaT", { c: montoSale(e.sale, idioma) }),
-          linea: fmt("cpoCmListaL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma) }),
+          // Con el envío de los premios, de lo que hay en la cuenta quedan los premios y su envío: la línea cuenta los dos.
+          linea:
+            n.envios > 0n
+              ? fmt("cpoCmListaEnvioL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma), envios: montoTiene(n.envios, idioma) })
+              : fmt("cpoCmListaL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma) }),
           principal: revisandoEnLaRed
             ? { texto: tx("cpoCmRevisando"), accion: "pagar", apagado: true }
             : { texto: fmt("cpoCmPagar", { c: montoSale(e.sale, idioma) }), accion: "pagar", apagado: false },
