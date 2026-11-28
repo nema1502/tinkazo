@@ -4,7 +4,7 @@ import { VIDA_CAMPANA_MS } from "../workers/sala/src/campana";
 import { codigosDeEntrega, lineaDePersona } from "../workers/sala/src/linea-persona";
 import { crearTablaDePerfiles } from "../workers/sala/src/perfiles";
 import type { Ejecutar } from "../workers/sala/src/registro";
-import { VIDA_MEMORIA_PERSONA_MS } from "./campana/memoria";
+import { SIN_CUENTA, VIDA_MEMORIA_PERSONA_MS, guardarMemoria, leerMemoria } from "./campana/memoria";
 import { TEXTOS_CAMPANA } from "./campana/textos";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
@@ -19,6 +19,21 @@ import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 const IDIOMAS = ["es", "en"] as const;
 const texto = (idioma: (typeof IDIOMAS)[number], clave: string): string => String(T[idioma][clave] ?? "");
 const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
+
+/** Un almacenamiento del navegador de mentira, en memoria. */
+function almacenDePrueba(): Storage {
+  const datos = new Map<string, string>();
+  return {
+    getItem: (clave) => datos.get(clave) ?? null,
+    setItem: (clave, valor) => void datos.set(clave, valor),
+    removeItem: (clave) => void datos.delete(clave),
+    clear: () => datos.clear(),
+    key: (i) => [...datos.keys()][i] ?? null,
+    get length() {
+      return datos.size;
+    },
+  };
+}
 
 const INICIO_ES =
   "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la " +
@@ -142,17 +157,33 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     for (const idioma of IDIOMAS) expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/en persona|in person/iu);
   });
 
-  it("la sala vive 24 horas y el celular de una campaña de personas recuerda lo mismo: pasado ese tiempo la página ya no dice si ganaste", () => {
+  it("la sala vive 24 horas y después ya no da el código, y el celular repite que ganaste hasta un día después de la última vez que habló con la sala", () => {
     expect(VIDA_CAMPANA_MS).toBe(24 * 3_600_000);
-    // Lo que recuerda el celular en estas campañas dura lo que la sala: el texto no puede prometer más.
-    expect(VIDA_MEMORIA_PERSONA_MS).toBe(VIDA_CAMPANA_MS);
+    // Lo que recuerda el celular en estas campañas dura un día contado desde la última vez que lo guardó, que es cuando la página
+    // recibió de la sala cómo estaba la campaña. El texto dice eso y no más: ni que ya no lo ve, ni que lo ve para siempre.
+    expect(VIDA_MEMORIA_PERSONA_MS).toBe(24 * 3_600_000);
+    const guardadoMs = 1_800_000_000_000;
+    const almacen = almacenDePrueba();
+    guardarMemoria(almacen, "sala-de-prueba", {
+      cuenta: SIN_CUENTA,
+      fase: "sorteada",
+      resultado: "gano",
+      comprobante: null,
+      guardado: guardadoMs,
+      premio: "Auriculares de Casa Andina",
+    });
+    expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS)).toMatchObject({ resultado: "gano", premio: "Auriculares de Casa Andina" });
+    expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS + 1)).toBeNull();
     expect(texto("es", "tmGoogleB")).toMatch(
-      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo, la página ya no puede decirte si ganaste\.$/u,
+      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código\. Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala\.$/u,
     );
     expect(texto("en", "tmGoogleB")).toMatch(
-      /The campaign room lives 24 hours at most: after that, the page can no longer tell you whether you won\.$/u,
+      /The campaign room lives 24 hours at most: after that it can no longer give you your code\. If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room\.$/u,
     );
-    for (const idioma of IDIOMAS) expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/salvo que|unless you had/iu);
+    for (const idioma of IDIOMAS) {
+      expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/salvo que|unless you had/iu);
+      expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/ya no puede decirte si ganaste|can no longer tell you whether you won/iu);
+    }
   });
 
   it("no promete que no se guarda nada ni que no hay cuenta", () => {

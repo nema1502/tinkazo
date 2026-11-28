@@ -2534,7 +2534,8 @@ export const T: Record<Lang, Dict> = {
       "y tu nombre cifrado, igual que en las demás campañas. En la red queda sellada solo la huella de la lista de esas líneas. " +
       "Si ganás, lo ves al abrir la página desde tu celular, con un código para mostrarle a quien organiza, que te entrega el premio. " +
       "Si el premio es en dólares digitales, te los manda a la cuenta que le indiques después de ver tu código. " +
-      "La sala de la campaña vive 24 horas como máximo: pasado ese tiempo, la página ya no puede decirte si ganaste.",
+      "La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código. " +
+      "Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala.",
     prDuraLink: "Qué queda de tu sorteo y por cuánto tiempo →",
     sealed: "Lista sellada ✓", defaultMeta: "Sorteo de comunidad",
     noAnchor: "sin registrar", onChain: "verlo en el registro público",
@@ -5694,7 +5695,8 @@ export const T: Record<Lang, Dict> = {
       "and your encrypted name, as in other campaigns. Only a fingerprint of the list of those lines is sealed on the network. " +
       "If you win, you see it when you open the page on your phone, with a code to show the organizer, who gives you the prize. " +
       "If the prize is in digital dollars, they send it to the account you give them after checking your code. " +
-      "The campaign room lives 24 hours at most: after that, the page can no longer tell you whether you won.",
+      "The campaign room lives 24 hours at most: after that it can no longer give you your code. " +
+      "If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room.",
     prDuraLink: "What is left of your draw, and for how long →",
     sealed: "List sealed ✓", defaultMeta: "Community draw",
     noAnchor: "not recorded", onChain: "see it in the public record",
