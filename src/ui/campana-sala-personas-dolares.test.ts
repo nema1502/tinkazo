@@ -739,6 +739,9 @@ interface Cobro {
   /** Cuántas veces se preguntó por las personas, y qué contesta. */
   personas: boolean | "falla";
   preguntasPorPersonas: number;
+  /** Lo que recibió la ventana de cargar: la cuenta y lo que falta, ya escrito. */
+  cargas: { cuenta: string; falta: string | undefined }[];
+  alCerrarLaCarga: (() => void) | null;
 }
 
 /** El mundo con la cuenta de Google entrada, el cobro, la activación y las dos preguntas de antes de cobrar, todo de mentira. */
@@ -755,6 +758,8 @@ function conCobro(m: Mundo, cambios: Partial<Pick<Cobro, "saldo" | "red" | "sala
     preguntasALaSala: 0,
     personas: true,
     preguntasPorPersonas: 0,
+    cargas: [],
+    alCerrarLaCarga: null,
     ...cambios,
   };
   const deps: DepsDeComision = {
@@ -771,7 +776,10 @@ function conCobro(m: Mundo, cambios: Partial<Pick<Cobro, "saldo" | "red" | "sala
     },
     confirmar: async () => null,
     puedeVolverALista: async () => true,
-    cargar: () => undefined,
+    cargar: (cuenta, alCerrar, falta) => {
+      x.cargas.push({ cuenta, falta });
+      x.alCerrarLaCarga = alCerrar;
+    },
     candado: (_nombre, f) => f(),
   };
   m.deps.comision = deps;
@@ -979,6 +987,82 @@ describe("antes de cobrar un borrador de personas", () => {
     await eligiendo(m, p, borradorDe({ premios: new Array<string>(10).fill("400000000") }));
     expect(vistaDe(p)).toBe("previa");
     expect(texto(p, "#cpo-h")).toBe("Cargá 408,00 dólares digitales");
+  });
+});
+
+/* ------------------------------------------------------------ sin fondos, con el servicio ya pagado */
+
+describe("sin fondos con el servicio ya pagado, en una campaña de personas con dólares", () => {
+  const pagado = (m: Mundo): Cobro => conCobro(m, { red: { tipo: "pagada", suma: d(1.9) } });
+
+  it("dice cuánto falta y que incluye el envío de cada premio, y Cargar abre la ventana con eso", async () => {
+    const m = mundo();
+    const c = pagado(m);
+    c.respuestas.push({ ok: false, motivo: "sin-fondos", falta: d(1.5) });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe(CON_DOLARES));
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("Faltan dólares en tu cuenta"));
+    expect(texto(p, "#cpo-linea")).toBe("Faltan 1,50 dólares digitales para los premios y el envío de cada uno. Cargalos y se activa.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Cargar dólares digitales"]);
+    boton(p, "Cargar dólares digitales").click();
+    expect(c.cargas).toEqual([{ cuenta: ORIGEN, falta: "1,50" }]);
+    // Al cerrar la ventana vuelve a pedir sola, y no se paga nada de nuevo.
+    c.alCerrarLaCarga?.();
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    expect(c.activaciones).toHaveLength(2);
+    expect(c.hecho).not.toContain("pagar");
+  });
+
+  it("lo que falta se dice al centavo y hacia arriba: con un stroop de menos pide 0,01", async () => {
+    const m = mundo();
+    const c = pagado(m);
+    c.respuestas.push({ ok: false, motivo: "sin-fondos", falta: 1n });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe(CON_DOLARES));
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("Faltan dólares en tu cuenta"));
+    expect(texto(p, "#cpo-linea")).toBe("Faltan 0,01 dólares digitales para los premios y el envío de cada uno. Cargalos y se activa.");
+    boton(p, "Cargar dólares digitales").click();
+    expect(c.cargas).toEqual([{ cuenta: ORIGEN, falta: "0,01" }]);
+  });
+
+  it("si la sala no dijo cuánto falta, la línea igual nombra el envío de cada premio y la ventana abre sin monto", async () => {
+    const m = mundo();
+    const c = pagado(m);
+    c.respuestas.push({ ok: false, motivo: "sin-fondos" });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe(CON_DOLARES));
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("Faltan dólares en tu cuenta"));
+    expect(texto(p, "#cpo-linea")).toBe("Cargá lo que falta para los premios y el envío de cada uno, y se activa.");
+    boton(p, "Cargar dólares digitales").click();
+    expect(c.cargas).toEqual([{ cuenta: ORIGEN, falta: undefined }]);
+  });
+
+  it("en inglés lo dice en inglés", async () => {
+    const m = mundo();
+    m.idioma = "en";
+    const c = pagado(m);
+    c.respuestas.push({ ok: false, motivo: "sin-fondos", falta: d(1.5) }, { ok: false, motivo: "sin-fondos" });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe(CON_DOLARES));
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("Your account needs more dollars"));
+    expect(texto(p, "#cpo-linea")).toBe("You need 1.50 more digital dollars for the prizes and sending each one. Add them and it goes live.");
+    boton(p, "Add digital dollars").click();
+    expect(c.cargas).toEqual([{ cuenta: ORIGEN, falta: "1.50" }]);
+    c.alCerrarLaCarga?.();
+    await vi.waitFor(() => expect(c.activaciones).toHaveLength(2));
+    await vi.waitFor(() => expect(texto(p, "#cpo-linea")).toBe("Add what the prizes and sending each one still need, and it goes live."));
+  });
+
+  it("una campaña de cuentas dice lo de siempre y abre la ventana como siempre, aunque la sala diga cuánto falta", async () => {
+    const m = mundo();
+    const c = pagado(m);
+    c.respuestas.push({ ok: false, motivo: "sin-fondos", falta: d(1.5) });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe(DE_CUENTAS));
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("Faltan dólares en tu cuenta"));
+    expect(texto(p, "#cpo-linea")).toBe("Cargá lo que falta para el premio y se activa.");
+    boton(p, "Cargar dólares digitales").click();
+    expect(c.cargas).toEqual([{ cuenta: ORIGEN, falta: undefined }]);
   });
 });
 

@@ -239,6 +239,8 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoMandarSinCuenta: "Con esta sesión ya no se puede mandar el premio. Entrá de nuevo con Google.",
     cpoCmListaEnvioL: "Tenés {saldo}. Es el servicio. Los {premios} quedan para el premio y los {envios} para mandarlo.",
     cpoCmPagandoEnvioL: "Los {premios} quedan para el premio y los {envios} para mandarlo.",
+    cpoAcFondosEnvioL: "Faltan {falta} dólares digitales para los premios y el envío de cada uno. Cargalos y se activa.",
+    cpoAcFondosEnvioSinMontoL: "Cargá lo que falta para los premios y el envío de cada uno, y se activa.",
     // Las que siguen son de las campañas de personas: van juntas al final de cada idioma.
     cpoListaRara: "La lista de la sala no se puede sortear. Avisale a Tinkazo.",
     cpoEntregaEnMano: "Entregá cada premio en mano.",
@@ -486,6 +488,8 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoMandarSinCuenta: "This session can't send the prize anymore. Sign in with Google again.",
     cpoCmListaEnvioL: "You have {saldo}. That's the service. The {premios} stay for the prize and the {envios} to send it.",
     cpoCmPagandoEnvioL: "The {premios} stay for the prize and the {envios} to send it.",
+    cpoAcFondosEnvioL: "You need {falta} more digital dollars for the prizes and sending each one. Add them and it goes live.",
+    cpoAcFondosEnvioSinMontoL: "Add what the prizes and sending each one still need, and it goes live.",
     // These are for people campaigns: they stay together at the end of each language.
     cpoListaRara: "The list on the server can't be drawn. Let Tinkazo know.",
     cpoEntregaEnMano: "Hand each prize over in person.",

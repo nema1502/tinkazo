@@ -414,12 +414,13 @@ type Vista =
 
 /**
  * Cómo va la activación de un borrador: todavía no se pidió, se está pidiendo, la sala dijo que no, ya se firmó, o se firmó
- * pero falta para abrir y la sala se crea más cerca de la hora (`temprano`).
+ * pero falta para abrir y la sala se crea más cerca de la hora (`temprano`). Sin fondos, `falta` es lo que la sala dijo que
+ * falta en la cuenta, en stroops, si lo dijo.
  */
 type Activacion =
   | { tipo: "esperando" }
   | { tipo: "activando" }
-  | { tipo: "error"; motivo: MotivoDeActivar; campo?: string }
+  | { tipo: "error"; motivo: MotivoDeActivar; campo?: string; falta?: bigint }
   | { tipo: "hecha" }
   | { tipo: "temprano"; abreMs: number; sorteoMs: number };
 
@@ -1908,8 +1909,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   async function activar(): Promise<void> {
     const b = borrador;
     if (b === null || archivo !== null || activacion.tipo === "activando" || trabajando) return;
-    const fallo = (motivo: MotivoDeActivar, campo?: string): void => {
-      activacion = campo === undefined ? { tipo: "error", motivo } : { tipo: "error", motivo, campo };
+    const fallo = (motivo: MotivoDeActivar, campo?: string, falta?: bigint): void => {
+      activacion = { tipo: "error", motivo, ...(campo === undefined ? {} : { campo }), ...(falta === undefined ? {} : { falta }) };
       pintar();
       volverAProbarSola(motivo);
     };
@@ -1924,7 +1925,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (token === null || token === "") return fallo("sesion");
     const r = await deps.activar({ texto: JSON.stringify({ ...b, organizadora: cuenta }), sesion: token });
     if (borrador !== b) return;
-    if (!r.ok) return fallo(r.motivo, r.campo);
+    if (!r.ok) return fallo(r.motivo, r.campo, r.falta);
     // Lo que la sala firmó se lee con el mismo lector de siempre: si no se entiende, no se sigue.
     const { lectura } = leerDelTexto(r.archivo.texto);
     if (!lectura.ok) return fallo("forma", lectura.campo);
@@ -2066,8 +2067,19 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     switch (a.motivo) {
       case "no-pagada":
         return con("cpoAcNoPagadaT", "cpoAcNoPagadaL", "cpoCmMirar", "activar");
-      case "sin-fondos":
-        return con("cpoAcFondosT", "cpoAcFondosL", "cpoCmCargar", "cargar");
+      case "sin-fondos": {
+        const p = con("cpoAcFondosT", "cpoAcFondosL", "cpoCmCargar", "cargar");
+        // En una campaña de personas con dólares la sala pide además el envío de cada premio. La línea dice cuánto falta, como lo
+        // contó la sala, y que eso incluye el envío. Una campaña de cuentas dice lo de siempre.
+        if (!esDePersonasConDolares(campana)) return p;
+        return {
+          ...p,
+          linea:
+            a.falta === undefined
+              ? tx("cpoAcFondosEnvioSinMontoL")
+              : fmt("cpoAcFondosEnvioL", { falta: montoConCentavos(a.falta, deps.idioma(), "arriba") }),
+        };
+      }
       case "sesion":
       case "organizadora":
         return con("cpoAcSesionT", "cpoAcSesionL", "cpoCmEntrar", "entrar");
@@ -2092,6 +2104,16 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     }
   }
 
+  /**
+   * Lo que falta cargar para activar, según la sala, en una campaña de personas con dólares ya pagada: con eso la ventana de
+   * cargar dice cuánto mandar. En una campaña de cuentas, o si la sala no lo dijo, nada: la ventana es la de siempre.
+   */
+  function faltaParaActivar(): bigint | undefined {
+    const a = activacion;
+    if (a.tipo !== "error" || a.motivo !== "sin-fondos" || !esDePersonasConDolares(campana)) return undefined;
+    return a.falta;
+  }
+
   /** Entrar con Google, sin ofrecer el correo; sin esa dependencia, la ventana de siempre. */
   function entrarConGoogle(): void {
     (deps.entrar ?? deps.cambiarDeCuenta)?.();
@@ -2101,7 +2123,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (accion === "activar") void activar();
     else if (accion === "abrir-ya") abrirAntesDeTiempo();
     else if (accion === "preguntar") void preguntarALaSala();
-    else if (accion === "cargar") cm?.cargar(() => void activar());
+    else if (accion === "cargar") cm?.cargar(() => void activar(), faltaParaActivar());
     else if (accion === "entrar") entrarConGoogle();
     else {
       // Armarla de nuevo: el borrador que no sirvió no se guarda, y lo armado queda en esa página para corregirlo.
@@ -2891,7 +2913,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       JSON.stringify(paso),
       listaTrabada(),
       vista === "previa" ? (cm?.firma() ?? "") : "",
-      vista === "previa" && borrador !== null ? `${archivo === null ? "b" : "f"}${JSON.stringify(activacion)}${salaDeActivar}` : "",
+      // Lo que falta de una activación sin fondos es un número grande: va como texto.
+      vista === "previa" && borrador !== null
+        ? `${archivo === null ? "b" : "f"}${JSON.stringify(activacion, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v))}${salaDeActivar}`
+        : "",
       activandoLaSala,
       porActivarSinSesion(),
       vista === "elegir" && borradorGuardado(),
