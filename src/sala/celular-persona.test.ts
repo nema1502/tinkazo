@@ -202,6 +202,26 @@ describe("miEstadoDePersona", () => {
     expect(await miEstadoDePersona(SERVICIO, SALA, CUERPO.llave, { fetch: fetchFalso([error(400, "forma")]).f })).toBe("red");
     expect(await miEstadoDePersona(SERVICIO, SALA, CUERPO.llave, { fetch: fetchFalso(["corte"]).f })).toBe("red");
   });
+
+  it("si la sala contesta que el pedido no tiene forma, mira lo público: 404 ahí es que la sala terminó", async () => {
+    const borrada = fetchFalso({ yo: [error(400, "forma")], estado: [error(404, "no-existe")] });
+    expect(await miEstadoDePersona(SERVICIO, SALA, CUERPO.llave, { fetch: borrada.f })).toBe("terminada");
+    expect(borrada.llamadas.map((l) => l.ruta)).toEqual(["yo", "estado"]);
+    // Lo público va sin el pase ni la llave: es la misma consulta de cualquiera.
+    expect(borrada.llamadas[1]?.url).toBe(`${SERVICIO}/v1/sala/${SALA}/campana/estado`);
+    // Con la sala viva, o sin respuesta de lo público, sigue siendo una falla y se vuelve a preguntar en el turno siguiente.
+    const viva = fetchFalso({ yo: [error(400, "forma")], estado: [{ estado: 200, cuerpo: { fase: "abierta", total: 3, cierraMs: INICIO, pase: "vale" } }] });
+    expect(await miEstadoDePersona(SERVICIO, SALA, CUERPO.llave, { fetch: viva.f })).toBe("red");
+    expect(await miEstadoDePersona(SERVICIO, SALA, CUERPO.llave, { fetch: fetchFalso({ yo: [error(400, "forma")], estado: ["corte"] }).f })).toBe("red");
+  });
+
+  it("una consulta sin respuesta, o con otra falla, no pregunta nada más: con la conexión cargada no suma pedidos", async () => {
+    for (const paso of ["corte", error(500, "sin-codigos"), error(429, "rapido"), { estado: 200, texto: "no es json" }] as Paso[]) {
+      const { f, llamadas } = fetchFalso({ yo: [paso], estado: [error(404, "no-existe")] });
+      expect(await miEstadoDePersona(SERVICIO, SALA, CUERPO.llave, { fetch: f }), JSON.stringify(paso)).toBe("red");
+      expect(llamadas.map((l) => l.ruta), JSON.stringify(paso)).toEqual(["yo"]);
+    }
+  });
 });
 
 describe("resultadoDeCampanaDePersona", () => {

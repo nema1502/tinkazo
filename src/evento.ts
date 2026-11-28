@@ -19,9 +19,16 @@ import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { contarAperturaDeEvento, quitarMarca, refDe, viaDe } from "./contar";
 import { tomarLogoEntrante } from "./enlace-corto";
 import { pintarFranja } from "./ui/logo-franja";
-import { ganadoresDelEnlaceCoinciden, ganadoresRehechos, ganadorasPorLugar, htmlDeQuienGano, quienEnLaTarjeta } from "./evento-tarjeta";
+import {
+  esOrdenDeTurnos,
+  ganadoresDelEnlaceCoinciden,
+  ganadoresDelEnlaceVisibles,
+  ganadoresRehechos,
+  ganadorasPorLugar,
+  htmlDeQuienGano,
+  quienEnLaTarjeta,
+} from "./evento-tarjeta";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
-import { isTurnOrder } from "./modos/turnos";
 import { eventoEsDePrueba, veredictoConModo } from "./evento-modo";
 import { hayModoOficial } from "./stellar/config";
 
@@ -270,8 +277,9 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   const codigo = delHistorial && f && f.cadena === "ok" ? `, ${t("evSelloCodigo").replace("{c}", codigoDelSello(delHistorial))}` : "";
   const cuando = (fecha ? t("evSellado").replace("{f}", fechaLarga(fecha, getLang())) : "") + numero + codigo;
   const estado = (e: Estado | undefined): string => (e === "ok" ? t("evOk") : e === "bad" ? t("evMalo") : e === "sin-red" ? t("evSinRedCorto") : "");
-  // Un orden de turnos se muestra como orden, como en el resultado y en la verificación: nunca como «Ganaron».
-  const turnos = isTurnOrder(s.names.length, s.ganadores.length, s.prize ?? "");
+  // Un orden de turnos se muestra como orden, como en el resultado y en la verificación: nunca como «Ganaron». Una lista de personas
+  // nunca es un orden, también como en la verificación.
+  const turnos = esOrdenDeTurnos(s.names, s.ganadores.length, s.prize ?? "");
   const filasHtml = [
     fila(t("evChkLista"), f?.lista, f ? (f.lista === "ok" ? `${f.r.huella.slice(0, 16)}…` : t("evListaMal")) : "", true),
     fila(t("evChkFirma"), f?.firma, estado(f?.firma)),
@@ -300,7 +308,8 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   // Lo técnico, plegado y en el idioma de ahora: de quién y dónde, y lo que falló.
   const lineas = f ? detalleTecnico(f.r, comprobanteDe(s)) : [];
   if (f?.otrosNombres) {
-    lineas.push(t("evTechNombres").replace("{a}", s.ganadores.join(", ") || "—").replace("{b}", f.otrosNombres.join(", ") || "—"));
+    // Lo que dice el enlace lo escribió quien compartió: una línea de persona no se muestra ni acá.
+    lineas.push(t("evTechNombres").replace("{a}", ganadoresDelEnlaceVisibles(s.ganadores)).replace("{b}", f.otrosNombres.join(", ") || "—"));
   }
   if (sello && f?.r.ancla.tipo === "oficial") {
     lineas.unshift(`${f.r.ancla.contrato.red}, ${f.r.ancla.contrato.contractId}, #${sello.id}, ${sello.organizer}`);

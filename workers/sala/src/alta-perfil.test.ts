@@ -247,7 +247,8 @@ describe("el alta de una persona con Google y su perfil", () => {
     expect(await r.json()).toEqual({ anotada: true });
     await mundo.esperarSegundoPlano();
     const limpio = { id: `google:${sub(1)}`, correo: correo(1), nombre: nombre(1), foto: foto(1) };
-    expect(testigo.llamadas).toEqual([[limpio]]);
+    // El segundo dato dice que es un alta nueva en la campaña: cuenta una vez más.
+    expect(testigo.llamadas).toEqual([[limpio, true]]);
     expect(perfiles(mundo)).toEqual([{ ...limpio, primera_ms: AHORA, ultima_ms: AHORA, veces: 1 }]);
     expect(delPerfil(registrado(consola))).toEqual([GUARDADO(true)]);
   });
@@ -304,7 +305,7 @@ describe("el alta de una persona con Google y su perfil", () => {
     expect(apagado.map((f) => (JSON.parse(f) as [number])[0])).toEqual([201, 200, 200, 401]);
   });
 
-  it("otro token de la misma cuenta ya anotada vuelve a guardar: actualiza el perfil y suma una vez", async () => {
+  it("otro token de la misma cuenta ya anotada vuelve a guardar: actualiza el perfil sin contar otra vez la campaña", async () => {
     expect((await altaGoogle(mundo, sala, await tokenDeGoogle(1), CON_PERMISO)).status).toBe(201);
     await mundo.esperarSegundoPlano();
     vi.setSystemTime(AHORA + 120_000);
@@ -314,9 +315,48 @@ describe("el alta de una persona con Google y su perfil", () => {
     expect(await r.json()).toEqual({ anotada: true, ya: true });
     await mundo.esperarSegundoPlano();
     expect(perfiles(mundo)).toEqual([
-      { id: `google:${sub(1)}`, correo: "otra1@example.org", nombre: "Vecina1 Cambiada", foto: "", primera_ms: AHORA, ultima_ms: AHORA + 120_000, veces: 2 },
+      { id: `google:${sub(1)}`, correo: "otra1@example.org", nombre: "Vecina1 Cambiada", foto: "", primera_ms: AHORA, ultima_ms: AHORA + 120_000, veces: 1 },
     ]);
     expect(delPerfil(registrado(consola))).toEqual([GUARDADO(true), GUARDADO(false, true, false)]);
+  });
+
+  it("cuántas veces cuenta campañas: el alta, el mismo alta repetido y la vuelta desde otro celular suman 1, y otra campaña suma 2", async () => {
+    const t = await tokenDeGoogle(1);
+    expect((await altaGoogle(mundo, sala, t, CON_PERMISO)).status).toBe(201);
+    await mundo.esperarSegundoPlano();
+    // El celular repite el mismo alta porque perdió la respuesta: con la ficha reciente, y pasado su minuto, cuando se verifica de nuevo.
+    vi.setSystemTime(AHORA + 5_000);
+    expect((await altaGoogle(mundo, sala, t, CON_PERMISO)).status).toBe(200);
+    vi.setSystemTime(AHORA + 90_000);
+    expect((await altaGoogle(mundo, sala, t, CON_PERMISO)).status).toBe(200);
+    await mundo.esperarSegundoPlano();
+    // La misma persona desde otro celular, con otro token.
+    vi.setSystemTime(AHORA + 120_000);
+    const otroCelular = await altaGoogle(mundo, sala, await tokenDeGoogle(1, { iat: AHORA / 1000 + 100 }), { llave: llaveDe(1, 2), ...CON_PERMISO });
+    expect(otroCelular.status).toBe(200);
+    await mundo.esperarSegundoPlano();
+    expect(perfiles(mundo)).toMatchObject([{ id: `google:${sub(1)}`, primera_ms: AHORA, ultima_ms: AHORA + 120_000, veces: 1 }]);
+    // Otra campaña: es otra vez que se anota.
+    vi.setSystemTime(AHORA + 180_000);
+    const otra = await campanaAbierta(mundo, AHORA + 180_000, { identidad: "persona", evento: "feria-de-la-semana" });
+    expect((await altaGoogle(mundo, otra, await tokenDeGoogle(1, { iat: AHORA / 1000 + 170 }), CON_PERMISO)).status).toBe(201);
+    await mundo.esperarSegundoPlano();
+    expect(perfiles(mundo)).toMatchObject([{ id: `google:${sub(1)}`, primera_ms: AHORA, ultima_ms: AHORA + 180_000, veces: 2 }]);
+    expect(delPerfil(registrado(consola))).toEqual([GUARDADO(true), GUARDADO(false), GUARDADO(false), GUARDADO(false)]);
+  });
+
+  it("si no se puede pedir el segundo plano, el guardado no arranca, el alta contesta igual y queda el código inesperado", async () => {
+    mundo.fallas.segundoPlano = "lanza";
+    const r = await altaGoogle(mundo, sala, await tokenDeGoogle(1), CON_PERMISO);
+    expect(r.status).toBe(201);
+    expect(await r.json()).toEqual({ anotada: true });
+    mundo.fallas.segundoPlano = "no";
+    await mundo.esperarSegundoPlano();
+    // Nada quedó corriendo sin quien lo espere: el objeto de cupos nunca recibió el pedido.
+    expect(testigo.llamadas).toEqual([]);
+    expect(perfiles(mundo)).toEqual([]);
+    expect(delPerfil(registrado(consola))).toEqual([FALLO("inesperado")]);
+    expect(mundo.ejecutar(`sala:${sala.id}`, "SELECT COUNT(*) AS c FROM equipos")).toEqual([{ c: 1 }]);
   });
 
   it("el reingreso con la ficha reciente no vuelve a verificar y no guarda", async () => {
@@ -540,9 +580,10 @@ describe("el alta de una persona con Google y su perfil", () => {
       FALLO("guardar"),
       FALLO("forma"),
     ]);
-    // Los datos están en un solo lugar: la tabla de perfiles del objeto de cupos.
+    // Los datos están en un solo lugar: la tabla de perfiles del objeto de cupos. La persona 1 volvió desde otro celular a la
+    // misma campaña: su perfil se puso al día y la campaña cuenta una vez.
     expect(perfiles(mundo).map((p) => [p.id, p.correo, p.nombre, p.foto, p.veces])).toEqual([
-      [`google:${sub(1)}`, correo(1), nombre(1), foto(1), 2],
+      [`google:${sub(1)}`, correo(1), nombre(1), foto(1), 1],
       [`google:${sub(2)}`, correo(2), nombre(2), foto(2), 1],
       [`google:${sub(3)}`, correo(3), "", "", 1],
     ]);

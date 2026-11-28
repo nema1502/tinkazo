@@ -139,12 +139,28 @@ describe("campaña de personas: los códigos de entrega", () => {
     expect(sinCodigos()).toBe(false);
   });
 
-  it("los motivos de la sala (fase, token, no existe) también se reintentan y terminan con el enlace", async () => {
-    m.respuestasALosCodigos = ["fase", "token", "no-existe"];
+  it("un motivo pasajero de la sala (la fase) se reintenta y termina con el enlace", async () => {
+    m.respuestasALosCodigos = ["fase", "fase", "fase"];
     await revelar();
     await m.avanzar(4_000);
     expect(m.pedidosDeCodigos).toHaveLength(3);
     expect(sinCodigos()).toBe(true);
+  });
+
+  it("si otra compu tomó la campaña, no se repite: el panel dice que la campaña está en otra compu", async () => {
+    m.respuestasALosCodigos = ["token", ["0421", "7310"]];
+    await revelar();
+    await m.avanzar(4_000);
+    expect(m.pedidosDeCodigos).toHaveLength(1);
+    expect(pasoDelPuente().paso).toBe("tomada");
+  });
+
+  it("si la sala ya no existe, no se repite: el panel dice que la sala se borró", async () => {
+    m.respuestasALosCodigos = ["no-existe", ["0421", "7310"]];
+    await revelar();
+    await m.avanzar(4_000);
+    expect(m.pedidosDeCodigos).toHaveLength(1);
+    expect(pasoDelPuente().paso).toBe("sala-borrada");
   });
 
   it("el enlace Ver los códigos los vuelve a pedir: mientras tanto no se ofrece y al llegar la línea cambia", async () => {

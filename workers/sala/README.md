@@ -345,7 +345,12 @@ el costo de mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   fila. En una campaña de cuentas, un pedido sin `cuenta` sigue siendo `400 forma`. Lo mismo en una sala que no existe (cerrada,
   vencida o que nunca se creó): el alta con `google`, la consulta propia con la llave sola y el aviso por una línea dan `400 forma`,
   que es lo que daban en toda sala de hoy antes del modo. Desde afuera no se distingue una sala de personas que se cerró de una que
-  nunca existió, y el celular sale por el estado público, que da `404 no-existe`.
+  nunca existió. Cuando la consulta propia da `400`, el celular mira el estado público, que en una sala que ya no existe da
+  `404 no-existe`, y lo toma como que la campaña terminó: deja de preguntar y quien ganó ve que hable con quien organiza.
+  Una consulta sin respuesta no pregunta nada más. Si la misma llave anotó o sacó a más de una persona (un celular compartido),
+  la respuesta del sorteo no trae `gano`, `puesto`, `codigo` ni `avisado`: la sala no sabe cuál de las dos mira ese celular, y
+  a quien ganó no se le puede decir que no ganó, ni a quien no ganó que ganó. El celular dice que el sorteo ya se hizo y que
+  pregunte en el stand.
 - **Comprobación antes de un evento.** `GET /v1/personas/estado` contesta `{"prendido","cliente"}`: si las dos variables están
   puestas y cuál es el `GOOGLE_CLIENT_ID` de la sala. Tiene que ser el mismo que `VITE_GOOGLE_CLIENT_ID` del sitio: si no, nadie
   entra. El identificador es público.
@@ -388,37 +393,58 @@ Nace apagado, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta
 
 - **Qué se guarda.** Una fila por cuenta de Google en la tabla `perfiles`: `id` (`google:` y el identificador de la cuenta, el
   mismo usuario que da la verificación), `correo` (el verificado), `nombre` y `foto` (los campos `name` y `picture` del token, ya
-  limpios), `primera_ms` y `ultima_ms` (la primera y la última vez que se guardó) y `veces`. No se guarda el token, ni la campaña,
+  limpios), `primera_ms` y `ultima_ms` (la primera y la última vez que se guardó) y `veces` (en cuántas campañas se anotó). No se
+  guarda el token, ni la campaña,
   ni la sala, ni la línea, ni la dirección de red, ni el nombre que la persona escribió para la pantalla, que sigue cifrado en la
   sala.
 - **Dónde.** En el SQLite del objeto `Cupos`, que es uno solo para todo el servicio y no se borra con las salas. Por eso el perfil
   dura más que la sala: ni la alarma de las 24 horas ni Cerrar la sala lo tocan. Nada lo borra solo.
 - **La limpieza** (`perfiles.ts`). Sin un correo con forma de correo (de 3 a 254 caracteres, una sola arroba que no esté en una
-  punta, sin espacios ni caracteres de control o invisibles) no se guarda nada. El nombre queda sin caracteres de control ni
-  invisibles, con un solo espacio entre palabras y de hasta 120 puntos de código, y puede quedar vacío. La foto se guarda solo si
-  es una dirección `https://` bien formada de hasta 600 caracteres, y si no queda vacía.
+  punta, sin espacios ni caracteres de control, invisibles, de uso privado o sin asignar) no se guarda nada. El nombre queda sin
+  caracteres de control, invisibles, de uso privado ni sin asignar, con un solo espacio entre palabras y de hasta 120 puntos de
+  código, y puede quedar vacío. Se quedan los invisibles que son parte de lo que se ve: la unión de un emoji compuesto (una
+  familia, una profesión, una bandera con su color), las etiquetas de la bandera de una región y la unión o la separación entre
+  letras de una escritura que las usa (el árabe, el persa, las de la India). La foto se guarda solo si es una dirección `https://`
+  bien formada, sin usuario ni clave, de hasta 600 caracteres, y si no queda vacía.
 - **Los dos interruptores.** En la sala, la variable `PERFILES` de `wrangler.toml`: solo el valor exacto `"1"` prende, y además
   hacen falta `DIFERIDA` en `"1"` y el `GOOGLE_CLIENT_ID`. En el sitio, la variable de construcción `VITE_GUARDAR_PERFIL`: solo
   `1` prende, y además hace falta `VITE_ANOTARSE_SIN_BILLETERA`. Los dos nacen apagados.
 - **El permiso viaja con el pedido.** El celular manda `"perfil": true` en el cuerpo del alta solo si su página se construyó con
   `VITE_GUARDAR_PERFIL` en `1`, que es cuando mostró los textos que dicen que se guarda. La sala guarda solo si el cuerpo trae ese
   booleano exacto y `PERFILES` está prendida. Cualquier otro valor del campo se ignora y nunca hace fallar un alta. Así una página
-  vieja en la memoria de un celular, que mostró el texto de antes, no hace guardar nada.
+  vieja en la memoria de un celular, que mostró el texto de antes, no hace guardar nada. El permiso es el de la nota que la
+  persona tenía a la vista al tocar el botón de Google: el botón avisa del toque (`click_listener`) y el celular fija en ese
+  instante lo que decía la nota pintada junto a él. Si el botón no avisa, vale la nota de cuando llega el token, solo si nunca
+  cambió con la página abierta. Después de entrar los textos siguen a ese permiso, y el alta lo manda solo si la sala sigue
+  diciendo que guarda.
 - **La pantalla dice que se guarda solo si la sala lo confirma.** El estado público de una campaña de personas trae
   `"perfil": true` únicamente con `PERFILES` prendida y las campañas de personas prendidas. El celular cambia los dos textos y
-  manda el permiso solo si su página se construyó con `VITE_GUARDAR_PERFIL` y la sala lo confirmó en su última consulta. Con el
+  manda el permiso solo si su página se construyó con `VITE_GUARDAR_PERFIL` y la sala lo confirmó en su última consulta. Si la
+  sala cambia lo que dice con la pantalla de entrar a la vista, esa pantalla se pinta de nuevo en la consulta siguiente. Con el
   sitio prendido y la sala apagada el campo no existe y la pantalla dice lo de siempre. Apagada, el estado es el de siempre, letra
   por letra.
-- **Las bases firmadas mandan.** Una campaña de personas cuyas bases firmadas dicen, en español o en inglés, que Tinkazo no
-  guarda el correo (las armadas antes de este cambio) no guarda perfiles y su estado público no trae `"perfil"`, con los
-  interruptores como estén. Lo decide la sala de esa campaña en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
+- **Las bases firmadas mandan.** Una campaña de personas cuyas bases firmadas dicen, en español o en inglés, que no se guarda
+  el correo (las armadas antes de este cambio dicen que Tinkazo no guarda el correo) no guarda perfiles y su estado público no
+  trae `"perfil"`, con los interruptores como estén. No se busca una lista de las formas de negarlo: una frase que habla de lo que se guarda (nombra el
+  correo, trae un verbo de guardar o de juntar datos, o nombra los datos de la persona, en español, inglés, portugués o
+  francés) frena, también en unas bases escritas a mano, salvo que esté hecha entera con las palabras de una lista cerrada
+  con la que solo se puede decir que Tinkazo guarda (`SE_ADMITE`). Si nombra el correo, además trae un verbo de guardar. Una
+  frase suelta que solo niega también frena. Las bases se leen enteras, con todos sus idiomas juntos: si una frase dice con
+  sus palabras que Tinkazo guarda, todas las demás tienen que estar hechas con `SE_ADMITE`, y solo la frase que se escribe
+  sola y remite a los Términos convive con frases de otra cosa. Una palabra de borrar o de plazo (`BORRA_O_PLAZO`) en
+  cualquier parte de las bases también frena. Esa es una lista y no una lista cerrada: junto a la frase que remite a los
+  Términos, una promesa de borrar escrita sin ninguna de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
+  las que se escriben solas en una campaña de personas, no frenan. Lo decide la sala de esa campaña
+  en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.
 - **Cuándo se guarda.** Después de que el token de Google se verificó y el alta terminó bien: un alta nueva (`201`) o una persona
   que ya estaba y volvió con un token que la sala verificó (`200` con `ya`). En ese segundo caso la fila se pone al día con el
-  correo, el nombre y la foto del token nuevo, `veces` suma una y `primera_ms` no cambia. El reingreso con una ficha de hace menos
+  correo, el nombre y la foto del token nuevo, y `veces` y `primera_ms` no cambian: solo el alta nueva de una campaña suma una
+  vez, así el reintento del celular y la vuelta desde otro celular no cuentan de más. El reingreso con una ficha de hace menos
   de un minuto no verifica el token y no guarda. Un alta rechazada no guarda.
 - **Sin frenar el alta.** El guardado sale aparte de la respuesta, que no lo espera, es la misma con él o sin él y nunca falla por
-  él. Si el guardado falla, la persona queda anotada igual y su perfil no se guarda esa vez.
+  él. Si el guardado falla, la persona queda anotada igual y su perfil no se guarda esa vez. El segundo plano del pedido se pide
+  antes de arrancar el guardado: si no se puede pedir, el guardado no arranca y queda `inesperado`, que dice lo que pasó.
 - **Lo que queda en el registro.** `{"evento":"perfil-guardado","datos":{"nueva","nombre","foto"}}`, los tres en verdadero o
   falso: si la persona es nueva y si quedó con nombre y con foto. Si no se guardó, `{"evento":"perfil-error","datos":{"codigo"}}`
   con `forma` (lo verificado no deja un perfil que guardar, por ejemplo un correo sin forma de correo), `guardar` (falló la

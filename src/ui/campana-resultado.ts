@@ -638,7 +638,9 @@ async function mostrarGanadoras(d: DepsDelResultado, sala: SalaDeCampana, sorteo
 /**
  * Pide los códigos de entrega: hasta tres veces, con dos segundos entre una y otra y un tope por pedido, así que en el peor caso
  * tarda unos 34 segundos y termina. Con todos a la vista repinta las filas. Si ninguna vez se pudo, repinta con el aviso de que
- * no se leyeron, y el panel ofrece volver a pedirlos. Nunca deja la espera sin salida y nunca escribe un código en ningún lado.
+ * no se leyeron, y el panel ofrece volver a pedirlos. Si la sala dice que otra compu tomó la campaña o que ya no existe, no se
+ * repite: el panel pasa a ese paso, porque volver a pedirlos no lo arregla. Nunca deja la espera sin salida y nunca escribe un
+ * código en ningún lado.
  */
 async function pedirLosCodigos(d: DepsDelResultado, sala: SalaDeCampana, estado: CodigosEnMano): Promise<void> {
   estado.pidiendo = true;
@@ -665,6 +667,9 @@ async function pedirLosCodigos(d: DepsDelResultado, sala: SalaDeCampana, estado:
         repintarSiHaceFalta();
         return;
       }
+      // Otra compu tomó la campaña, o la sala ya no existe: es definitivo, y el panel lo dice como cuando avisa a una ganadora.
+      if (r === "token") return void ponerPaso({ paso: "tomada" });
+      if (r === "no-existe") return void ponerPaso({ paso: "sala-borrada" });
     }
     estado.fallaron = true;
     repintarSiHaceFalta();

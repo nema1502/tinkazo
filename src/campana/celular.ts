@@ -16,6 +16,7 @@ import {
   pintarOtra,
   pintarSalio,
   pintarTermino,
+  premioDeQuienGano,
 } from "./adentro";
 import type { TarjetaMontada } from "./confirmar";
 import type { Regresiva, Sorteo } from "./empieza";
@@ -1110,6 +1111,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         ? anterior?.comprobante ?? null
         : cambios.comprobante,
       guardado: deps.ahora(),
+      // Solo personas: el premio ya escrito, para que quien ganó lo siga viendo cuando la sala ya no esté.
+      ...(deps.persona ? { premio: premioDeQuienGano(deps) } : {}),
     };
     estado.memoria = memoria;
     guardarMemoria(deps.memoria, deps.sala, memoria);
@@ -1411,9 +1414,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         }
         const anterior = estado.publico;
         estado.publico = publico;
-        // El botón de Google no se vuelve a armar mientras alguien lo mira: con la previa a la vista solo cambia el número.
-        const enSuLugar = deps.persona && estado.pantalla === "previa" && anterior !== null
-          && anterior.cierraMs === publico.cierraMs && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
+        // El botón de Google no se vuelve a armar mientras alguien lo mira: con la previa a la vista solo cambia el número. Si la
+        // sala empezó o dejó de guardar el perfil, la previa se pinta de nuevo: lo que dice que se guarda es lo que se guarda.
+        const enSuLugar = deps.persona && estado.pantalla === "previa" && anterior !== null && anterior.cierraMs === publico.cierraMs
+          && anterior.perfil === publico.perfil && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
         if (publico.fase === "abierta") {
           if (!enSuLugar) pintar();
         } else await mostrarFase(publico.fase);

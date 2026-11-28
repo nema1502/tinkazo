@@ -21,11 +21,11 @@ const texto = (idioma: (typeof IDIOMAS)[number], clave: string): string => Strin
 const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
 
 const INICIO_ES =
-  "No hay publicidad ni rastreadores que te sigan de un sitio a otro. La lista de un sorteo, y los nombres que viajan cifrados con la " +
-  "clave del enlace, no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos " +
+  "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la " +
+  "clave del enlace no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos " +
   "tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba.";
 const INICIO_EN =
-  "No ads and no trackers that follow you from site to site. A draw's list, and the names that travel encrypted with the link's key, " +
+  "No ads and no trackers that follow you from site to site. In a regular draw, the list and the names that travel encrypted with the link's key " +
   "are not kept in any database we can read. If you sign up with your Google account and the screen says so, we keep your email, name " +
   "and photo, as the box If you sign up with your Google account above explains.";
 
@@ -246,8 +246,14 @@ describe("los Términos: la nota de los servicios remite al recuadro de quienes 
       expect(contenido.includes("Las listas y los nombres de un sorteo no quedan en ninguna base"), archivo).toBe(false);
       expect(contenido.includes("The lists and names of a draw are not kept in any database"), archivo).toBe(false);
     }
-    expect(texto("es", "tmMore1")).toContain("La lista de un sorteo, y los nombres que viajan cifrados con la clave del enlace, no quedan en ninguna base que podamos leer.");
-    expect(texto("en", "tmMore1")).toContain("A draw's list, and the names that travel encrypted with the link's key, are not kept in any database we can read.");
+    // La frase vale para un sorteo común: en una campaña la sala guarda la cuenta o la línea de cada persona, y lo cuentan sus recuadros.
+    expect(texto("es", "tmMore1")).toContain("En un sorteo común, la lista y los nombres que viajan cifrados con la clave del enlace no quedan en ninguna base que podamos leer.");
+    expect(texto("en", "tmMore1")).toContain("In a regular draw, the list and the names that travel encrypted with the link's key are not kept in any database we can read.");
+    for (const archivo of ["src/i18n.ts", "src/i18n-modo-oficial.ts", "terminos.html"]) {
+      const contenido = leer(archivo);
+      expect(contenido.includes("La lista de un sorteo, y los nombres que viajan cifrados"), archivo).toBe(false);
+      expect(contenido.includes("A draw's list, and the names that travel encrypted"), archivo).toBe(false);
+    }
   });
 
   it("terminos.html trae la nota con el mismo texto en español que el diccionario", () => {

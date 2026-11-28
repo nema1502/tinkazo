@@ -46,8 +46,17 @@ interface Montaje {
   deps: DepsDelCelular;
   llamadas: Llamada[];
   memoria: Storage;
-  /** Lo que el botón de Google entrega al entrar una persona. */
-  entrar: (credencial: string) => SesionDelCelular | null;
+  /**
+   * La persona toca el botón de Google que se acaba de montar y Google entrega su token. Con `sinToque`, Google no avisa del
+   * toque, como un botón que no tuviera ese aviso.
+   */
+  entrar: (credencial: string, o?: { sinToque?: boolean }) => SesionDelCelular | null;
+  /** Monta el botón de Google, como cuando se pinta la previa, sin que nadie lo toque todavía. */
+  montarBoton: () => void;
+  /** La persona toca el último botón montado. */
+  tocar: () => void;
+  /** Google entrega el token al último botón montado, como hace el de verdad. */
+  entregar: (credencial: string) => SesionDelCelular | null;
   bloqueos: string[];
   /** La línea provisoria que cada montaje del botón de Google recibió. */
   esperas: (string | undefined)[];
@@ -59,10 +68,12 @@ function montar(guion: Record<string, Paso[]>, o: { enLinea?: boolean; memoria?:
   const { f, llamadas } = fetchFalso(guion);
   const memoria = o.memoria ?? almacenFalso();
   let alEntrar: (credencial: string) => void = () => undefined;
+  let alTocar: (() => void) | undefined;
   const esperas: (string | undefined)[] = [];
   const google: BotonDeGoogleDeVerdad = {
-    montar: (_contenedor, entrar, _fallar, textoDeEspera) => {
+    montar: (_contenedor, entrar, _fallar, textoDeEspera, tocado) => {
       alEntrar = entrar;
+      alTocar = tocado;
       esperas.push(textoDeEspera);
       return () => undefined;
     },
@@ -99,15 +110,24 @@ function montar(guion: Record<string, Paso[]>, o: { enLinea?: boolean; memoria?:
     dep: { fetch: f, azar: () => 0.5, ...(o.congelado ? { ahora: () => AHORA } : {}) },
   };
   const deps = depsDePersona(piezas);
-  const entrar = (credencial: string): SesionDelCelular | null => {
-    let sesion: SesionDelCelular | null = null;
+  let sesion: SesionDelCelular | null = null;
+  const montarBoton = (): void => {
     deps.persona?.google.montar({} as HTMLElement, (s) => {
       sesion = s;
     }, () => undefined);
+  };
+  const tocar = (): void => alTocar?.();
+  const entregar = (credencial: string): SesionDelCelular | null => {
+    sesion = null;
     alEntrar(credencial);
     return sesion;
   };
-  return { deps, llamadas, memoria, entrar, bloqueos, cada, esperas };
+  const entrar = (credencial: string, e: { sinToque?: boolean } = {}): SesionDelCelular | null => {
+    montarBoton();
+    if (!e.sinToque) tocar();
+    return entregar(credencial);
+  };
+  return { deps, llamadas, memoria, entrar, montarBoton, tocar, entregar, bloqueos, cada, esperas };
 }
 
 /**
@@ -487,5 +507,122 @@ describe("depsDePersona: el permiso para guardar el perfil", () => {
     expect(crudos).toHaveLength(3);
     expect(new Set(crudos).size).toBe(1);
     expect(crudos[2]).toContain('"perfil":true');
+  });
+});
+
+describe("depsDePersona: el permiso es el de la nota que estaba a la vista cuando la persona tocó el botón", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const CON_PERFIL = { estado: 200, cuerpo: { ...ESTADO_BUENO, perfil: true } };
+  const SIN_PERFIL = { estado: 200, cuerpo: ESTADO_BUENO };
+  const prenderElSitio = (): void => {
+    vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "1");
+    vi.stubEnv("VITE_GUARDAR_PERFIL", "1");
+  };
+
+  /** La previa se pinta: pide la nota junto al botón y lo que se guarda, y arma el botón de Google. */
+  const pintarLaPrevia = (m: Montaje): void => {
+    m.deps.tx("cpEntrarNotaPersona");
+    m.deps.tx("cpQueGuardamosPersona");
+    m.montarBoton();
+  };
+
+  /** Lo que mandó el alta, ya leído. */
+  async function anotar(m: Montaje): Promise<Record<string, unknown>> {
+    const alta = m.deps.anotar("Ana P.", () => undefined);
+    await avanzarHasta(alta, 300_000);
+    return JSON.parse(String(m.llamadas.filter((l) => l.ruta === "alta").at(-1)?.init.body ?? "{}")) as Record<string, unknown>;
+  }
+
+  it("tocó con la nota de siempre y la sala empezó a guardar antes de que Google contestara: no manda el permiso", async () => {
+    prenderElSitio();
+    const m = montar({ estado: [SIN_PERFIL, CON_PERFIL], alta: [ALTA_OK] });
+    await m.deps.publico();
+    pintarLaPrevia(m);
+    m.tocar();
+    // Mientras la ventana de Google sigue abierta, la sala empieza a guardar y la previa se pinta de nuevo, con otro botón.
+    await m.deps.publico();
+    pintarLaPrevia(m);
+    expect(m.deps.tx("cpEntrarNotaPersona")).toBe("cpEntrarNotaPerfil");
+    m.entregar(tokenDe("Ana Pérez"));
+    // Después de entrar, la pantalla dice lo que se va a guardar, que es lo de siempre.
+    expect(m.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPersona");
+    const cuerpo = await anotar(m);
+    expect(cuerpo).not.toHaveProperty("perfil");
+  });
+
+  it("tocó con la nota del perfil a la vista: lo manda, aunque la previa se haya pintado de nuevo con la misma nota", async () => {
+    prenderElSitio();
+    const m = montar({ estado: [CON_PERFIL, CON_PERFIL], alta: [ALTA_OK] });
+    await m.deps.publico();
+    pintarLaPrevia(m);
+    m.tocar();
+    // La hora de cierre cambió y la previa se pintó entera otra vez, con la misma nota.
+    await m.deps.publico();
+    pintarLaPrevia(m);
+    m.entregar(tokenDe("Ana Pérez"));
+    expect(m.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPerfil");
+    expect((await anotar(m)).perfil).toBe(true);
+  });
+
+  it("tocó con la nota del perfil y la sala dejó de guardar antes del alta: no lo manda y la pantalla vuelve a lo de siempre", async () => {
+    prenderElSitio();
+    const m = montar({ estado: [CON_PERFIL, SIN_PERFIL], alta: [ALTA_OK] });
+    await m.deps.publico();
+    pintarLaPrevia(m);
+    m.tocar();
+    m.entregar(tokenDe("Ana Pérez"));
+    // En Hola, la consulta siguiente dice que la sala ya no guarda.
+    await m.deps.publico();
+    expect(m.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPersona");
+    expect(await anotar(m)).not.toHaveProperty("perfil");
+  });
+
+  it("sin el aviso del toque, vale la nota de cuando llega el token, y solo si nunca cambió con la página abierta", async () => {
+    prenderElSitio();
+    const quieta = montar({ estado: [CON_PERFIL], alta: [ALTA_OK] });
+    await quieta.deps.publico();
+    pintarLaPrevia(quieta);
+    quieta.entregar(tokenDe("Ana Pérez"));
+    expect((await anotar(quieta)).perfil).toBe(true);
+    // La nota cambió con la página abierta: la persona pudo tocar con el otro texto a la vista, y ante la duda no hay permiso.
+    const cambiada = montar({ estado: [SIN_PERFIL, CON_PERFIL], alta: [ALTA_OK] });
+    for (let i = 0; i < 2; i += 1) {
+      await cambiada.deps.publico();
+      pintarLaPrevia(cambiada);
+    }
+    cambiada.entregar(tokenDe("Ana Pérez"));
+    expect(cambiada.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPersona");
+    expect(await anotar(cambiada)).not.toHaveProperty("perfil");
+  });
+
+  it("quien dice No soy yo se lleva su permiso: la próxima persona decide con la nota que ve ella", async () => {
+    prenderElSitio();
+    const m = montar({ estado: [SIN_PERFIL, CON_PERFIL], alta: [ALTA_OK] });
+    await m.deps.publico();
+    pintarLaPrevia(m);
+    m.tocar();
+    m.entregar(tokenDe("Ana Pérez"));
+    expect(m.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPersona");
+    await m.deps.salir();
+    // La sala ya guarda: la previa de la próxima persona lo dice, y su toque lo decide.
+    await m.deps.publico();
+    expect(m.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPerfil");
+    pintarLaPrevia(m);
+    m.tocar();
+    m.entregar(tokenDe("Nora Díaz"));
+    expect((await anotar(m)).perfil).toBe(true);
+  });
+
+  it("sin la bandera del sitio no hay permiso ni textos del perfil, toque como toque", async () => {
+    const m = montar({ estado: [CON_PERFIL], alta: [ALTA_OK] });
+    await m.deps.publico();
+    pintarLaPrevia(m);
+    expect(m.deps.tx("cpEntrarNotaPersona")).toBe("cpEntrarNotaPersona");
+    m.tocar();
+    m.entregar(tokenDe("Ana Pérez"));
+    expect(await anotar(m)).not.toHaveProperty("perfil");
   });
 });
