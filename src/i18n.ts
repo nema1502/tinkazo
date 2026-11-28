@@ -2525,8 +2525,9 @@ export const T: Record<Lang, Dict> = {
       "En algunas campañas te anotás con tu cuenta de Google y no hace falta nada más. " +
       "El botón es de Google: al usarlo, Google sabe que entraste a Tinkazo, como en cualquier sitio donde entrás con Google. Google nos confirma quién sos. " +
       "Cuando la pantalla donde te anotás lo dice, Tinkazo guarda tu correo, tu nombre, la dirección de tu foto de perfil y el identificador de tu cuenta de Google, " +
-      "con la fecha de la primera y de la última vez que te anotaste y cuántas veces lo hiciste: es tu cuenta de Tinkazo. " +
-      "La usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. " +
+      "con la fecha de la primera vez que te anotaste, la de la última vez que entraste con Google a una campaña y en cuántas campañas te anotaste. " +
+      "Es un registro, no una cuenta: por ahora no hay dónde entrar con él. " +
+      "Lo usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. " +
       "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. " +
       "Fuera de eso, esos datos no se publican y no se venden. " +
       "Quedan guardados en Cloudflare hasta que pidas borrarlos: escribinos a hola@tinkazo.app desde ese correo. " +
@@ -2534,7 +2535,8 @@ export const T: Record<Lang, Dict> = {
       "y tu nombre cifrado, igual que en las demás campañas. En la red queda sellada solo la huella de la lista de esas líneas. " +
       "Si ganás, lo ves al abrir la página desde tu celular, con un código para mostrarle a quien organiza, que te entrega el premio. " +
       "Si el premio es en dólares digitales, te los manda a la cuenta que le indiques después de ver tu código. " +
-      "La sala de la campaña vive 24 horas como máximo: pasado ese tiempo, la página ya no puede decirte si ganaste.",
+      "La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código. " +
+      "Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala.",
     prDuraLink: "Qué queda de tu sorteo y por cuánto tiempo →",
     sealed: "Lista sellada ✓", defaultMeta: "Sorteo de comunidad",
     noAnchor: "sin registrar", onChain: "verlo en el registro público",
@@ -3041,6 +3043,7 @@ export const T: Record<Lang, Dict> = {
     saldoRetiroNoDisponible: "Retirar no está disponible en este momento. Tus dólares digitales siguen en tu cuenta.",
     saldoMandarPremioDe: "Premio de {nombre}",
     saldoMandarFaltaPremio: "Te faltan {n} dólares digitales para mandar este premio. No mandamos nada.",
+    saldoMandarPremioChico: "Este premio es menor a 1 dólar digital, lo menos que se puede mandar. No mandamos nada.",
     saldoMandarOcupado: "Hay otro envío en camino. Esperá unos minutos y probá de nuevo.",
     saldoActivandoEspera: "Se está activando. Puede tardar un poco.",
     saldoNoMandesTitulo: "No mandes dinero a esta cuenta",
@@ -5684,7 +5687,8 @@ export const T: Record<Lang, Dict> = {
       "In some campaigns you sign up with your Google account and nothing else is needed. " +
       "The button belongs to Google: when you use it, Google knows you signed in to Tinkazo, as on any site where you sign in with Google. Google confirms who you are. " +
       "When the screen where you sign up says so, Tinkazo keeps your email, your name, the address of your profile photo and your Google account identifier, " +
-      "with the date of the first and of the last time you signed up and how many times you did: that is your Tinkazo account. " +
+      "with the date of the first time you signed up, the date of the last time you signed in with Google to a campaign and how many campaigns you signed up for. " +
+      "It is a record, not an account: for now there is nowhere to sign in with it. " +
       "We use it to know who uses Tinkazo and to write to you about your draws or about news of the service. " +
       "The organizer doesn't get your email or your photo. Your name may show on the event screen. " +
       "Apart from that, this data is not published or sold. " +
@@ -5693,7 +5697,8 @@ export const T: Record<Lang, Dict> = {
       "and your encrypted name, as in other campaigns. Only a fingerprint of the list of those lines is sealed on the network. " +
       "If you win, you see it when you open the page on your phone, with a code to show the organizer, who gives you the prize. " +
       "If the prize is in digital dollars, they send it to the account you give them after checking your code. " +
-      "The campaign room lives 24 hours at most: after that, the page can no longer tell you whether you won.",
+      "The campaign room lives 24 hours at most: after that it can no longer give you your code. " +
+      "If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room.",
     prDuraLink: "What is left of your draw, and for how long →",
     sealed: "List sealed ✓", defaultMeta: "Community draw",
     noAnchor: "not recorded", onChain: "see it in the public record",
@@ -6190,6 +6195,7 @@ export const T: Record<Lang, Dict> = {
     saldoRetiroNoDisponible: "Withdrawing isn't available right now. Your digital dollars are still in your account.",
     saldoMandarPremioDe: "Prize for {nombre}",
     saldoMandarFaltaPremio: "You're {n} digital dollars short to send this prize. Nothing was sent.",
+    saldoMandarPremioChico: "This prize is less than 1 digital dollar, the least that can be sent. Nothing was sent.",
     saldoMandarOcupado: "Another transfer is on its way. Wait a few minutes and try again.",
     saldoActivandoEspera: "They're being turned on. It can take a little while.",
     saldoNoMandesTitulo: "Don't send money to this account",

@@ -6,8 +6,11 @@ import { depsDePersona, type PiezasDeLaPersona } from "./conectar-persona";
 import { campanaDeEjemplo } from "./ejemplo";
 import type { BotonDeGoogleDeVerdad } from "./google";
 import { SIN_CUENTA } from "./memoria";
+import { TEXTOS_DEL_PERFIL } from "./textos-perfil";
 
 const esperaReal = globalThis.setTimeout;
+/** Los textos del perfil en el idioma de la base de las pruebas: la conexión los saca de su propio diccionario. */
+const DEL_PERFIL = TEXTOS_DEL_PERFIL.es;
 
 const SERVICIO = "https://servicio.example.org";
 const SALA = "ABCDEFGH";
@@ -373,8 +376,8 @@ describe("depsDePersona: los textos que dicen qué se guarda", () => {
     prenderElSitio();
     const { deps } = montar({ estado: [CON_PERFIL] });
     await deps.publico();
-    expect(deps.tx("cpEntrarNotaPersona")).toBe("cpEntrarNotaPerfil");
-    expect(deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPerfil");
+    expect(deps.tx("cpEntrarNotaPersona")).toBe(DEL_PERFIL.cpEntrarNotaPerfil);
+    expect(deps.tx("cpQueGuardamosPersona")).toBe(DEL_PERFIL.cpQueGuardamosPerfil);
     for (const clave of OTRAS) expect(deps.tx(clave), clave).toBe(clave);
   });
 
@@ -391,7 +394,7 @@ describe("depsDePersona: los textos que dicen qué se guarda", () => {
     prenderElSitio();
     const { deps } = montar({ estado: [CON_PERFIL, SIN_PERFIL] });
     await deps.publico();
-    expect(deps.tx("cpEntrarNotaPersona")).toBe("cpEntrarNotaPerfil");
+    expect(deps.tx("cpEntrarNotaPersona")).toBe(DEL_PERFIL.cpEntrarNotaPerfil);
     await deps.publico();
     expect(deps.tx("cpEntrarNotaPersona")).toBe("cpEntrarNotaPersona");
   });
@@ -401,7 +404,7 @@ describe("depsDePersona: los textos que dicen qué se guarda", () => {
     const { deps } = montar({ estado: [CON_PERFIL, "corte"] });
     await deps.publico();
     expect(await deps.publico()).toBe("red");
-    expect(deps.tx("cpEntrarNotaPersona")).toBe("cpEntrarNotaPerfil");
+    expect(deps.tx("cpEntrarNotaPersona")).toBe(DEL_PERFIL.cpEntrarNotaPerfil);
   });
 });
 
@@ -545,7 +548,7 @@ describe("depsDePersona: el permiso es el de la nota que estaba a la vista cuand
     // Mientras la ventana de Google sigue abierta, la sala empieza a guardar y la previa se pinta de nuevo, con otro botón.
     await m.deps.publico();
     pintarLaPrevia(m);
-    expect(m.deps.tx("cpEntrarNotaPersona")).toBe("cpEntrarNotaPerfil");
+    expect(m.deps.tx("cpEntrarNotaPersona")).toBe(DEL_PERFIL.cpEntrarNotaPerfil);
     m.entregar(tokenDe("Ana Pérez"));
     // Después de entrar, la pantalla dice lo que se va a guardar, que es lo de siempre.
     expect(m.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPersona");
@@ -563,7 +566,7 @@ describe("depsDePersona: el permiso es el de la nota que estaba a la vista cuand
     await m.deps.publico();
     pintarLaPrevia(m);
     m.entregar(tokenDe("Ana Pérez"));
-    expect(m.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPerfil");
+    expect(m.deps.tx("cpQueGuardamosPersona")).toBe(DEL_PERFIL.cpQueGuardamosPerfil);
     expect((await anotar(m)).perfil).toBe(true);
   });
 
@@ -609,7 +612,7 @@ describe("depsDePersona: el permiso es el de la nota que estaba a la vista cuand
     await m.deps.salir();
     // La sala ya guarda: la previa de la próxima persona lo dice, y su toque lo decide.
     await m.deps.publico();
-    expect(m.deps.tx("cpQueGuardamosPersona")).toBe("cpQueGuardamosPerfil");
+    expect(m.deps.tx("cpQueGuardamosPersona")).toBe(DEL_PERFIL.cpQueGuardamosPerfil);
     pintarLaPrevia(m);
     m.tocar();
     m.entregar(tokenDe("Nora Díaz"));

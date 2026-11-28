@@ -11,6 +11,7 @@ import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
 import { pintarEstadoDeCarga, pintarLaCampana, pintarReglas, sustituir, type EstadoDeCarga } from "./previa";
 import { TEXTOS_CAMPANA } from "./textos";
+import { TERMINOS_DEL_PERFIL, TEXTOS_DEL_PERFIL } from "./textos-perfil";
 
 const html = readFileSync("participar.html", "utf8");
 const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
@@ -227,7 +228,9 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
    * Los textos como los pide el celular de una campaña de personas de verdad: los que cambia `depsDePersona` según la bandera y
    * según lo que la sala dijo en su estado público. `salaGuarda` es lo que la sala contesta en esa consulta.
    */
-  const txDePersona = async (salaGuarda = true): Promise<DepsDelCelular["tx"]> => {
+  const txDePersona = async (salaGuarda = true): Promise<DepsDelCelular["tx"]> => (await conexionDePersona(salaGuarda)).tx;
+  /** La conexión de personas de verdad, con la sala que contesta su estado público, ya consultada. */
+  const conexionDePersona = async (salaGuarda = true): Promise<DepsDelCelular> => {
     const estado = { fase: "abierta", total: 5, cierraMs: AHORA + 3_600_000, pase: "vale", ...(salaGuarda ? { perfil: true } : {}) };
     const deps = depsDePersona({
       base: {
@@ -254,14 +257,17 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
       dep: { fetch: fetchFalso({ estado: [{ estado: 200, cuerpo: estado }] }).f },
     });
     await deps.publico();
-    return deps.tx;
+    return deps;
   };
   const NOTA_DE_SIEMPRE = "Con Google confirmamos que sos vos. No te creamos ninguna cuenta.";
-  const NOTA_CON_PERFIL = "Con Google confirmamos que sos vos. Guardamos tu correo, tu nombre y tu foto.";
+  const NOTA_CON_PERFIL =
+    "Con Google confirmamos que sos vos. Guardamos tu correo, tu nombre y tu foto hasta que pidas borrarlos, para saber quiénes " +
+    "usan Tinkazo y escribirte por tus sorteos o novedades.";
   const REGLA_CON_PERFIL =
-    "Qué guardamos: tu correo, tu nombre y tu foto de Google, para tu cuenta de Tinkazo. " +
+    "Qué guardamos: tu correo, tu nombre y tu foto de Google, en un registro que no es una cuenta para entrar, hasta que pidas borrarlos. " +
+    "Los usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. " +
     "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. " +
-    "En la lista del sorteo queda un código que no dice quién sos, y el nombre con que salís en la pantalla, hasta mañana.";
+    "En la lista del sorteo queda un código que no dice quién sos. El nombre con que salís en la pantalla queda hasta mañana.";
 
   const prender = (): void => {
     vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "1");
@@ -307,12 +313,16 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
   it("con la bandera prendida y la página en inglés, las dos líneas salen en inglés", async () => {
     prender();
     const { raiz } = await previa(true, "en");
-    expect(raiz.querySelector(".cmp-accion .cmp-apoyo")?.textContent).toBe("Google confirms it's you. We keep your email, name and photo.");
+    expect(raiz.querySelector(".cmp-accion .cmp-apoyo")?.textContent).toBe(
+      "Google confirms it's you. We keep your email, name and photo until you ask us to delete them, to know who uses Tinkazo and " +
+        "to write to you about your draws or news.",
+    );
     const reglas = raiz.querySelector(".cmp-reglas")?.textContent ?? "";
     expect(reglas).toContain(
-      "What we keep: your Google email, name and photo, for your Tinkazo account. " +
+      "What we keep: your Google email, name and photo, in a record that isn't an account you can sign in to, until you ask us to delete them. " +
+        "We use them to know who uses Tinkazo and to write to you about your draws or about news of the service. " +
         "The organizer doesn't get your email or your photo. Your name may show on the event screen. " +
-        "The draw list only holds a code that doesn't say who you are, and the name you show up with on the screen, until tomorrow.",
+        "The draw list only holds a code that doesn't say who you are. The name you show up with on the screen stays until tomorrow.",
     );
     expect(raiz.textContent).not.toContain("we don't keep your email");
     expect(raiz.textContent).not.toContain("We don't create any account");
@@ -372,17 +382,109 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
     expect(seccion.textContent).not.toContain("no guardamos tu correo");
   });
 
+  describe("el enlace a los Términos junto al botón de Google", () => {
+    const CON_TERMINOS = { es: { ...TEXTOS_CAMPANA.es, navTerminos: "Términos" }, en: { ...TEXTOS_CAMPANA.en, navTerminos: "Terms" } };
+    afterEach(() => {
+      usarTextos(TEXTOS_CAMPANA);
+    });
+
+    /** Pinta la previa con la conexión de personas de verdad, que es la que suma el enlace. */
+    async function conLaConexion(idioma: "es" | "en", salaGuarda = true): Promise<HTMLElement> {
+      usarTextos(CON_TERMINOS);
+      const conexion = await conexionDePersona(salaGuarda);
+      const { raiz, deps, publico } = preparar({ persona: conexion.persona, tx: conexion.tx });
+      setLang(idioma);
+      pintarLaCampana(raiz, deps, publico, () => undefined);
+      return raiz.querySelector(".cmp-accion > .cmp-apoyo") as HTMLElement;
+    }
+
+    it("la nota que dice qué se guarda termina con el enlace al recuadro de los Términos, que abre en otra pestaña", async () => {
+      prender();
+      const nota = await conLaConexion("es");
+      expect(nota.textContent).toBe(`${NOTA_CON_PERFIL} Términos`);
+      const enlace = nota.querySelector("a");
+      expect(enlace?.getAttribute("href")).toBe("/terminos.html#campana-google");
+      expect(enlace?.getAttribute("href")).toBe(TERMINOS_DEL_PERFIL);
+      expect(enlace?.target).toBe("_blank");
+      expect(enlace?.rel).toBe("noopener");
+      expect(enlace?.textContent).toBe("Términos");
+      // El recuadro existe en la página de los Términos, con ese id, y la página del celular trae el texto del enlace.
+      expect(readFileSync("terminos.html", "utf8")).toContain('<article class="nota" id="campana-google">');
+      expect(html).toContain('data-i="navTerminos"');
+    });
+
+    it("en inglés el enlace dice Terms", async () => {
+      prender();
+      const nota = await conLaConexion("en");
+      expect(nota.querySelector("a")?.textContent).toBe("Terms");
+      expect(nota.textContent?.endsWith(" Terms")).toBe(true);
+    });
+
+    it("la nota de siempre no lleva enlace: sin la bandera, o con la sala que no guarda", async () => {
+      const sinBandera = await conLaConexion("es");
+      expect(sinBandera.textContent).toBe(NOTA_DE_SIEMPRE);
+      expect(sinBandera.querySelector("a")).toBeNull();
+      prender();
+      const salaQueNoGuarda = await conLaConexion("es", false);
+      expect(salaQueNoGuarda.textContent).toBe(NOTA_DE_SIEMPRE);
+      expect(salaQueNoGuarda.querySelector("a")).toBeNull();
+    });
+
+    it("pintar de nuevo no suma otro enlace: cada nota lleva uno solo", async () => {
+      prender();
+      usarTextos(CON_TERMINOS);
+      const conexion = await conexionDePersona();
+      const { raiz, deps, publico } = preparar({ persona: conexion.persona, tx: conexion.tx });
+      pintarLaCampana(raiz, deps, publico, () => undefined);
+      pintarLaCampana(raiz, deps, publico, () => undefined);
+      expect(raiz.querySelectorAll(".cmp-accion > .cmp-apoyo")).toHaveLength(1);
+      expect(raiz.querySelectorAll(".cmp-accion > .cmp-apoyo a")).toHaveLength(1);
+      // Probar de nuevo arma el botón de Google otra vez junto a la misma nota: el enlace sigue siendo uno.
+      const lugar = raiz.querySelector<HTMLElement>(".cmp-accion > .cmp-google") as HTMLElement;
+      conexion.persona?.google.montar(lugar, () => undefined, () => undefined);
+      expect(raiz.querySelectorAll(".cmp-accion > .cmp-apoyo a")).toHaveLength(1);
+    });
+
+    it("la página del celular no suma nada para el enlace: lo arma la conexión de personas, que se baja aparte", () => {
+      const pantalla = readFileSync("src/campana/previa.ts", "utf8");
+      expect(pantalla).not.toContain("terminos.html");
+      expect(pantalla).not.toContain("navTerminos");
+    });
+  });
+
+  it("la nota dice para qué se guarda el correo y hasta cuándo, y las reglas separan ese plazo del nombre de la pantalla", () => {
+    expect(TEXTOS_DEL_PERFIL.es.cpEntrarNotaPerfil).toContain("hasta que pidas borrarlos");
+    expect(TEXTOS_DEL_PERFIL.es.cpEntrarNotaPerfil).toContain("para saber quiénes usan Tinkazo y escribirte por tus sorteos o novedades");
+    expect(TEXTOS_DEL_PERFIL.en.cpEntrarNotaPerfil).toContain("until you ask us to delete them");
+    expect(TEXTOS_DEL_PERFIL.en.cpEntrarNotaPerfil).toContain("to know who uses Tinkazo and to write to you about your draws or news");
+    // Hasta mañana va en su propia frase, la del nombre de la pantalla: no queda pegado al correo.
+    for (const idioma of ["es", "en"] as const) {
+      const frases = (TEXTOS_DEL_PERFIL[idioma].cpQueGuardamosPerfil ?? "").split(". ");
+      const conMañana = frases.filter((f) => /hasta mañana|until tomorrow/u.test(f));
+      expect(conMañana, idioma).toHaveLength(1);
+      expect(conMañana[0], idioma).toMatch(/^(El nombre con que salís en la pantalla|The name you show up with on the screen)/u);
+      expect(conMañana[0], idioma).not.toMatch(/correo|email/u);
+      const conBorrar = frases.filter((f) => /hasta que pidas borrarlos|until you ask us to delete them/u.test(f));
+      expect(conBorrar, idioma).toHaveLength(1);
+      expect(conBorrar[0], idioma).toMatch(/correo|email/u);
+    }
+  });
+
   it("las dos líneas nuevas existen en los dos idiomas, con Google nombrado y sin prometer que no se guarda nada", () => {
     for (const idioma of ["es", "en"] as const) {
       for (const clave of ["cpEntrarNotaPerfil", "cpQueGuardamosPerfil"]) {
-        const dicho = TEXTOS_CAMPANA[idioma][clave] ?? "";
+        const dicho = TEXTOS_DEL_PERFIL[idioma][clave] ?? "";
         expect(dicho, `${idioma}.${clave}`).toContain("Google");
         expect(dicho, `${idioma}.${clave}`).not.toMatch(/no guardamos|don't keep|ninguna cuenta|any account/u);
+        // Lo que se ve tampoco lleva punto y coma, comillas angulares, rayas largas ni punto medio.
+        expect(dicho, `${idioma}.${clave}`).not.toMatch(/[;«»—–·]/u);
+        // Viven aparte: el diccionario de la página del celular ya no los trae.
+        expect(clave in TEXTOS_CAMPANA[idioma], `${idioma}.${clave}`).toBe(false);
       }
     }
     // El nombre de la cuenta de Google sí llega a quien organiza, en la pantalla del evento: el texto no dice que no recibe nada.
-    expect(TEXTOS_CAMPANA.es.cpQueGuardamosPerfil).not.toMatch(/no los recibe/u);
-    expect(TEXTOS_CAMPANA.en.cpQueGuardamosPerfil).not.toMatch(/doesn't get them/u);
+    expect(TEXTOS_DEL_PERFIL.es.cpQueGuardamosPerfil).not.toMatch(/no los recibe/u);
+    expect(TEXTOS_DEL_PERFIL.en.cpQueGuardamosPerfil).not.toMatch(/doesn't get them/u);
     // Las de siempre siguen como estaban, para la página construida sin la bandera.
     expect(TEXTOS_CAMPANA.es.cpEntrarNotaPersona).toBe(NOTA_DE_SIEMPRE);
     expect(TEXTOS_CAMPANA.en.cpEntrarNotaPersona).toBe("Google confirms it's you. We don't create any account for you.");

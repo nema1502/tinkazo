@@ -11,6 +11,7 @@
 import {
   CENTAVO,
   DOLAR,
+  LLEGA_MINIMO_DEL_RETIRO,
   comisionDe,
   notaDeLaComision,
   umbralPagado,
@@ -37,6 +38,11 @@ export const MAX_CUERPO_ACTIVAR = 24_000;
  * margen para un intento que falle. Una campaña de cuentas sigue llevando hasta 10.
  */
 export const PREMIOS_CON_ENVIO_MAXIMOS = 8;
+/**
+ * Lo menos que puede ser cada premio de una campaña de personas que se activa sola: lo menos que llega con un envío que paga su
+ * costo (1 dólar digital). Con un premio menor quien organiza pagaría el servicio y no podría mandar el premio.
+ */
+export const PREMIO_MINIMO_CON_ENVIO = LLEGA_MINIMO_DEL_RETIRO;
 /** Campañas distintas que una misma cuenta verificada puede activar por día (repetir el mismo evento no suma). */
 export const ACTIVACIONES_POR_DIA = 5;
 /** Pedidos de activación por conexión y por ventana de 10 minutos: cada uno cuesta una mirada a la red. */
@@ -143,7 +149,8 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "obj
  * del cierre, la cuenta de quien organiza escrita y un nombre de empresa que no imita a Tinkazo. `campo` dice cuál no sirvió.
  *
  * Una campaña de personas (`"identidad": "persona"`) con premios en dólares se lee igual, con hasta 8 premios
- * (`PREMIOS_CON_ENVIO_MAXIMOS`), y su lectura suma `identidad`. Con `premio_en_mano` no se activa sola: esa la firma Tinkazo a
+ * (`PREMIOS_CON_ENVIO_MAXIMOS`), ninguno menor a lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`), y su lectura suma
+ * `identidad`. Con `premio_en_mano` no se activa sola: esa la firma Tinkazo a
  * mano. Si la sala tiene las campañas de personas prendidas lo mira `activarCampana`, no este lector.
  */
 export function leerParaActivar(texto: string, ahora: number): LecturaParaActivar {
@@ -172,9 +179,11 @@ export function leerParaActivar(texto: string, ahora: number): LecturaParaActiva
     montos.push(BigInt(premio));
   }
   // En una campaña de personas cada premio es un envío desde la cuenta de quien organiza: no entran más de los que esa cuenta
-  // puede mandar en un día.
+  // puede mandar en un día, ni un premio menor a lo menos que llega con un envío. Las reglas de abajo ya piden 1 dólar por premio
+  // en todas las campañas, pero el piso de mandar es otro y no baja si ese baja.
   const dePersonas = base.identidad === "persona";
   if (dePersonas && montos.length > PREMIOS_CON_ENVIO_MAXIMOS) return forma("premios");
+  if (dePersonas && montos.some((p) => p < PREMIO_MINIMO_CON_ENVIO)) return forma("premios");
   const empresa = c.empresa;
   const nombre = esObjeto(empresa) ? empresa.nombre : null;
   const falla = reglaQueFalla({ premios: montos, cierraMs: base.cierraMs, sorteoMs: base.sorteoMs, nombre }, ahora);

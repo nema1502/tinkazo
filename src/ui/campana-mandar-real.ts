@@ -32,8 +32,15 @@ export function mandarPremioReal(): DepsDeMandarPremio {
       // Primero la marca: con un envío que todavía puede entrar no se abre nada, ni se lee el saldo.
       const viva = pollar.leerMarcaDeLaCuenta(pollar.MARCA_DEL_RETIRO);
       if (viva !== null && viva * 1000 > Date.now()) return "ocupada";
-      const cuenta = await cuentaQueManda().catch(() => null);
-      if (cuenta === null) return "sin-lectura";
+      let cuenta: string | null;
+      try {
+        cuenta = await cuentaQueManda();
+      } catch {
+        // No se pudo mirar la sesión (por ejemplo, un pedazo del sitio que no bajó): es como no poder leer el saldo.
+        return "sin-lectura";
+      }
+      // La sesión ya no es una que manda (venció, es de otra cuenta o no entró con Google): no es la conexión, y se dice aparte.
+      if (cuenta === null) return "sin-cuenta";
       // El saldo se lee ahora y no se supone: la ventana decide con él si el premio se puede mandar o cuánto falta.
       const saldo = await saldoDeLaCuenta(network.name, cuenta);
       if (saldo === null) return "sin-lectura";

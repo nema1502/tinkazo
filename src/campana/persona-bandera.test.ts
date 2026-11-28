@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  anotarseSinBilleteraActivo,
-  claveConPerfil,
-  clienteDeGoogleDelSitio,
-  guardarPerfilActivo,
-  permisoDePerfil,
-} from "./persona-bandera";
+import { anotarseSinBilleteraActivo, clienteDeGoogleDelSitio, guardarPerfilActivo, permisoDePerfil } from "./persona-bandera";
+import { claveConPerfil } from "./textos-perfil";
 
 describe("las banderas de anotarse sin billetera", () => {
   afterEach(() => {

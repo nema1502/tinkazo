@@ -47,6 +47,9 @@ vi.mock("../stellar/pollar-config", async (importarOriginal) => ({
 }));
 vi.mock("../idioma", async () => {
   const { TEXTOS_CAMPANA } = await import("./textos");
+  // El pie de participar.html trae el texto de Términos (data-i="navTerminos"), y el armado del sitio lo mete en los textos de
+  // la página: es el que usa el enlace a los Términos junto al botón de Google.
+  const DEL_PIE: Record<"es" | "en", Record<string, string>> = { es: { navTerminos: "Términos" }, en: { navTerminos: "Terms" } };
   return {
     getLang: () => h.lang,
     initialLang: () => h.lang,
@@ -54,7 +57,7 @@ vi.mock("../idioma", async () => {
     setLang: (lang: "es" | "en") => {
       h.lang = lang;
     },
-    texto: (clave: string) => TEXTOS_CAMPANA[h.lang][clave] ?? clave,
+    texto: (clave: string) => TEXTOS_CAMPANA[h.lang][clave] ?? DEL_PIE[h.lang][clave] ?? clave,
   };
 });
 
@@ -394,7 +397,10 @@ describe("participar.html: una campaña de personas", () => {
 });
 
 describe("participar.html: el perfil de quien se anota, con la página abierta", () => {
-  const CON_PERFIL = "Con Google confirmamos que sos vos. Guardamos tu correo, tu nombre y tu foto.";
+  // La nota del perfil, con el enlace a los Términos que le suma la conexión de personas al final.
+  const CON_PERFIL =
+    "Con Google confirmamos que sos vos. Guardamos tu correo, tu nombre y tu foto hasta que pidas borrarlos, para saber quiénes " +
+    "usan Tinkazo y escribirte por tus sorteos o novedades. Términos";
   const DE_SIEMPRE = "Con Google confirmamos que sos vos. No te creamos ninguna cuenta.";
   const estadoConPerfil = (): Paso => ({
     estado: 200,
@@ -419,9 +425,12 @@ describe("participar.html: el perfil de quien se anota, con la página abierta",
     await abrir();
     await hasta(() => gis.renderButton.mock.calls.length > 0);
     expect(nota()).toBe(CON_PERFIL);
+    expect(document.querySelector("#cmp-saber .cmp-accion > .cmp-apoyo a")?.getAttribute("href")).toBe("/terminos.html#campana-google");
     await asentar(40_000);
     await hasta(() => nota() === DE_SIEMPRE);
     expect(nota()).toBe(DE_SIEMPRE);
+    // La nota de siempre no lleva el enlace.
+    expect(document.querySelector("#cmp-saber .cmp-accion > .cmp-apoyo a")).toBeNull();
     await hasta(() => document.querySelector("#cmp-saber .cmp-google .gis-falso") !== null);
     expect(document.querySelector("#cmp-saber .cmp-google .gis-falso")).not.toBeNull();
   });

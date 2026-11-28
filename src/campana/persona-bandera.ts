@@ -43,25 +43,12 @@ export function clienteDeGoogleDelSitio(entorno: EntornoDePersonas = ENTORNO_DEL
  * Si el sitio se construyó para guardar el perfil de quien se anota con su cuenta de Google (el correo, el nombre y la foto).
  * Hacen falta anotarse sin billetera y este interruptor, que nace apagado y solo prende con el 1 exacto. De esto dependen dos
  * cosas que van siempre juntas: los textos que le dicen a la persona qué se guarda y el permiso que el celular manda en el
- * alta. Una página construida sin el interruptor no muestra esos textos y no manda el permiso.
+ * alta. Una página construida sin el interruptor no muestra esos textos y no manda el permiso. Esos textos, y la clave que
+ * elige entre ellos y los de siempre (`claveConPerfil`), viven en `textos-perfil.ts`: solo los usa la conexión de personas, que
+ * la página del celular baja aparte.
  */
 export function guardarPerfilActivo(entorno: EntornoDePersonas = ENTORNO_DEL_BUILD()): boolean {
   return anotarseSinBilleteraActivo(entorno) && entorno.VITE_GUARDAR_PERFIL === "1";
-}
-
-/**
- * Los dos textos de una campaña de personas que cambian cuando la página guarda el perfil, con la clave de siempre y la clave
- * del texto que dice qué se guarda. Van escritas enteras acá porque el armado de la página busca en el código las claves que
- * usa. La pantalla de la campaña no sabe nada de esto: pide la clave de siempre y el celular de personas la cambia al armarse.
- */
-const CLAVES_CON_PERFIL: ReadonlyMap<string, string> = new Map([
-  ["cpEntrarNotaPersona", "cpEntrarNotaPerfil"],
-  ["cpQueGuardamosPersona", "cpQueGuardamosPerfil"],
-]);
-
-/** La clave que se pide, o la de su texto con el perfil si la página se construyó para guardarlo y esa clave tiene uno. */
-export function claveConPerfil(clave: string, entorno?: EntornoDePersonas): string {
-  return guardarPerfilActivo(entorno) ? (CLAVES_CON_PERFIL.get(clave) ?? clave) : clave;
 }
 
 /**

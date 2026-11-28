@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DOLAR, comisionDe, notaDeLaComision, umbralPagado } from "../campana/comision";
-import { PREMIOS_CON_ENVIO_MAXIMOS, leerParaActivar } from "../../workers/sala/src/activar";
+import { PREMIOS_CON_ENVIO_MAXIMOS, PREMIO_MINIMO_CON_ENVIO, leerParaActivar } from "../../workers/sala/src/activar";
 import { verificarFirma } from "../../workers/sala/src/firma";
 import {
   HORA_DE_LA_PRUEBA,
@@ -265,6 +265,35 @@ describe("el tope de premios de una campaña de personas", () => {
   it("el pedido con nueve premios da 400 forma con el campo premios, sin mirar la sesión ni la red", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     const r = await m.activar(pedido({ ...DE_PERSONAS, premios: premiosDe(9) }));
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: "forma", campo: "premios" });
+    nadieFueConsultado();
+  });
+});
+
+describe("el premio más chico de una campaña de personas", () => {
+  // Cada premio se manda con un envío que paga su costo, y lo menos que llega así es 1 dólar digital: un premio menor se cobraría
+  // y no se podría mandar.
+  const NOVENTA_Y_NUEVE = (DOLAR - DOLAR / 100n).toString();
+
+  it("es lo menos que llega con un envío: 1 dólar digital", () => {
+    expect(PREMIO_MINIMO_CON_ENVIO).toBe(DOLAR);
+  });
+
+  it("el lector rechaza 0,99 por el campo premios y acepta 1 dólar justo", () => {
+    expect(leerParaActivar(texto({ ...DE_PERSONAS, premios: [NOVENTA_Y_NUEVE, NOVENTA_Y_NUEVE] }), HORA_DE_LA_PRUEBA)).toEqual({
+      ok: false,
+      error: "forma",
+      campo: "premios",
+    });
+    const justo = leerParaActivar(texto({ ...DE_PERSONAS, premios: [DOLAR.toString(), DOLAR.toString()] }), HORA_DE_LA_PRUEBA);
+    expect(justo).toMatchObject({ ok: true, identidad: "persona" });
+    if (justo.ok) expect(justo.premios).toEqual([DOLAR, DOLAR]);
+  });
+
+  it("el pedido con premios de 0,99 da 400 forma con el campo premios, antes de mirar la sesión, el pago o la red", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    const r = await m.activar(pedido({ ...DE_PERSONAS, premios: [NOVENTA_Y_NUEVE, NOVENTA_Y_NUEVE] }));
     expect(r.status).toBe(400);
     expect(await r.json()).toEqual({ error: "forma", campo: "premios" });
     nadieFueConsultado();

@@ -1,7 +1,8 @@
 /**
  * El perfil de quien se anota con Google en una campaña de personas: su correo, su nombre y la dirección de su foto de
- * perfil, tal como los trae el token que la sala ya verificó. Es la cuenta de Tinkazo de esa persona. Vive en la tabla
- * `perfiles` del objeto de cupos, que no se borra con las salas: por eso dura más que la sala donde se anotó.
+ * perfil, tal como los trae el token que la sala ya verificó. Es un registro de esa persona y no una cuenta: ninguna ruta deja
+ * entrar con él. Vive en la tabla `perfiles` del objeto de cupos, que no se borra con las salas: por eso dura más que la sala
+ * donde se anotó.
  *
  * Nace apagado y pide dos permisos a la vez. Uno es de la sala: la variable `PERFILES` en "1", con las campañas de personas
  * prendidas. El otro viaja en cada pedido: el celular manda `perfil: true` solo si su página mostró los textos que dicen que

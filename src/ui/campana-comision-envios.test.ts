@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CENTAVO, DOLAR } from "../campana/comision";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
@@ -46,6 +46,17 @@ interface Opciones {
   idioma?: "es" | "en";
   config?: ConfigDeComision | null;
   red?: LecturaDeComision;
+  /** Si viene, el pago del servicio espera a que esta promesa se cumpla: mientras tanto el estado es pagando. */
+  pago?: Promise<void>;
+}
+
+/** Una promesa que la prueba suelta cuando quiere. */
+function enEspera(): { promesa: Promise<void>; soltar: () => void } {
+  let soltar: () => void = () => undefined;
+  const promesa = new Promise<void>((r) => {
+    soltar = r;
+  });
+  return { promesa, soltar };
 }
 
 /** El control con la campaña ya mirada: la red, el saldo y el servicio contestaron. */
@@ -62,6 +73,7 @@ async function armar(campana: Campana, o: Opciones = {}): Promise<Armado> {
     portero: async () => "atiende",
     pagar: async (p) => {
       pedidos.push(p);
+      if (o.pago) await o.pago;
       return { tipo: "listo", hash: "a".repeat(64) };
     },
     confirmar: async () => null,
@@ -118,12 +130,37 @@ describe("lo que se pide cargar en una campaña de personas con premios en dóla
     expect(aMedias.cargas).toEqual([{ cuenta: ORIGEN, falta: "1,50" }]);
   });
 
-  it("con 123,90 justos ofrece pagar el servicio, y lo que sale es solo el servicio", async () => {
+  it("con 123,90 justos ofrece pagar el servicio, lo que sale es solo el servicio y la línea cuenta lo que queda para el envío", async () => {
     const a = await armar(conDolares(), { saldo: d(123.9) });
     expect(a.control.estado()).toEqual({ tipo: "lista", sale: d(2.4), saldo: d(123.9) });
     expect(titulo(a)).toBe("Pagá 2,40 a Tinkazo");
-    expect(linea(a)).toBe("Tenés 123,90. Es el servicio. Los 120,00 quedan para el premio.");
+    expect(linea(a)).toBe("Tenés 123,90. Es el servicio. Los 120,00 quedan para el premio y los 1,50 para mandarlo.");
     expect(a.control.descripcion().principal?.texto).toBe("Pagar 2,40");
+  });
+
+  it("mientras se paga, la línea también cuenta lo que queda para el premio y para mandarlo", async () => {
+    // El pago queda en el aire hasta que la prueba lo suelte: mientras tanto el estado es pagando.
+    const enVuelo = enEspera();
+    const a = await armar(conDolares(), { saldo: d(123.9), pago: enVuelo.promesa });
+    const pagando = a.control.pagar();
+    await vi.waitFor(() => expect(a.control.estado()).toEqual({ tipo: "pagando" }));
+    expect(titulo(a)).toBe("Pagando 2,40 a Tinkazo");
+    expect(linea(a)).toBe("Los 120,00 quedan para el premio y los 1,50 para mandarlo.");
+    enVuelo.soltar();
+    await pagando;
+    expect(a.control.estado()).toEqual({ tipo: "pagada" });
+    expect(a.pedidos).toHaveLength(1);
+  });
+
+  it("en inglés, Lista y Pagando dicen lo mismo con sus palabras", async () => {
+    const enVuelo = enEspera();
+    const a = await armar(conDolares(), { saldo: d(123.9), idioma: "en", pago: enVuelo.promesa });
+    expect(linea(a)).toBe("You have 123.90. That's the service. The 120.00 stay for the prize and the 1.50 to send it.");
+    const pagando = a.control.pagar();
+    await vi.waitFor(() => expect(a.control.estado()).toEqual({ tipo: "pagando" }));
+    expect(linea(a)).toBe("The 120.00 stay for the prize and the 1.50 to send it.");
+    enVuelo.soltar();
+    await pagando;
   });
 
   it("un borrador sin cuenta entrada dice cuánto va a poner en total, con el envío aparte", async () => {
@@ -198,6 +235,17 @@ describe("una campaña de cuentas dice exactamente lo de hoy", () => {
     const a = await armar(deCuentas(), { saldo: d(122.4) });
     expect(a.control.estado()).toEqual({ tipo: "lista", sale: d(2.4), saldo: d(122.4) });
     expect(titulo(a)).toBe("Pagá 2,40 a Tinkazo");
+    expect(linea(a)).toBe("Tenés 122,40. Es el servicio. Los 120,00 quedan para el premio.");
+  });
+
+  it("mientras se paga, la línea es la de siempre y no nombra ningún envío", async () => {
+    const enVuelo = enEspera();
+    const a = await armar(deCuentas(), { saldo: d(122.4), pago: enVuelo.promesa });
+    const pagando = a.control.pagar();
+    await vi.waitFor(() => expect(a.control.estado()).toEqual({ tipo: "pagando" }));
+    expect(linea(a)).toBe("Los 120,00 quedan para el premio.");
+    enVuelo.soltar();
+    await pagando;
   });
 
   it("un borrador sin cuenta entrada dice 122,40, con el premio y el servicio", async () => {

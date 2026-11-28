@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { VIDA_CAMPANA_MS } from "../workers/sala/src/campana";
 import { codigosDeEntrega, lineaDePersona } from "../workers/sala/src/linea-persona";
-import { crearTablaDePerfiles } from "../workers/sala/src/perfiles";
-import type { Ejecutar } from "../workers/sala/src/registro";
-import { VIDA_MEMORIA_PERSONA_MS } from "./campana/memoria";
-import { TEXTOS_CAMPANA } from "./campana/textos";
+import { crearTablaDePerfiles, guardarPerfil } from "../workers/sala/src/perfiles";
+import type { Ejecutar, ValorSql } from "../workers/sala/src/registro";
+import { SIN_CUENTA, VIDA_MEMORIA_PERSONA_MS, guardarMemoria, leerMemoria } from "./campana/memoria";
+import { TEXTOS_DEL_PERFIL } from "./campana/textos-perfil";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 
@@ -19,6 +20,21 @@ import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 const IDIOMAS = ["es", "en"] as const;
 const texto = (idioma: (typeof IDIOMAS)[number], clave: string): string => String(T[idioma][clave] ?? "");
 const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
+
+/** Un almacenamiento del navegador de mentira, en memoria. */
+function almacenDePrueba(): Storage {
+  const datos = new Map<string, string>();
+  return {
+    getItem: (clave) => datos.get(clave) ?? null,
+    setItem: (clave, valor) => void datos.set(clave, valor),
+    removeItem: (clave) => void datos.delete(clave),
+    clear: () => datos.clear(),
+    key: (i) => [...datos.keys()][i] ?? null,
+    get length() {
+      return datos.size;
+    },
+  };
+}
 
 const INICIO_ES =
   "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la " +
@@ -62,25 +78,48 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     expect(columnas).toEqual(["id", "correo", "nombre", "foto", "primera_ms", "ultima_ms", "veces"]);
     expect(texto("es", "tmGoogleB")).toContain(
       "Tinkazo guarda tu correo, tu nombre, la dirección de tu foto de perfil y el identificador de tu cuenta de Google, " +
-        "con la fecha de la primera y de la última vez que te anotaste y cuántas veces lo hiciste: es tu cuenta de Tinkazo.",
+        "con la fecha de la primera vez que te anotaste, la de la última vez que entraste con Google a una campaña y en cuántas campañas te anotaste.",
     );
     expect(texto("en", "tmGoogleB")).toContain(
       "Tinkazo keeps your email, your name, the address of your profile photo and your Google account identifier, " +
-        "with the date of the first and of the last time you signed up and how many times you did: that is your Tinkazo account.",
+        "with the date of the first time you signed up, the date of the last time you signed in with Google to a campaign and how many campaigns you signed up for.",
     );
+  });
+
+  it("la última fecha es la de la última vez que entró con Google a una campaña: volver a una donde ya estaba la mueve", () => {
+    // La misma tabla y la misma sentencia de la sala, en un SQLite de verdad en memoria.
+    const db = new DatabaseSync(":memory:");
+    const sql: Ejecutar = <T,>(consulta: string, ...parametros: ValorSql[]): T[] => db.prepare(consulta).all(...parametros) as unknown as T[];
+    crearTablaDePerfiles(sql);
+    const ana = { id: "google:108000000000000000003", correo: "ana@example.org", nombre: "Ana", foto: "" };
+    guardarPerfil(sql, ana, 1_000);
+    // Vuelve a la misma campaña desde otro celular: no se anota de nuevo, pero entró con Google y la sala verificó su token.
+    guardarPerfil(sql, ana, 5_000, false);
+    expect(db.prepare("SELECT primera_ms, ultima_ms, veces FROM perfiles").all()).toEqual([{ primera_ms: 1_000, ultima_ms: 5_000, veces: 1 }]);
+    // Por eso el recuadro no dice la última vez que te anotaste, y cuenta campañas, no veces.
+    for (const idioma of IDIOMAS) {
+      expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/la primera y de la última vez que te anotaste|the first and of the last time you signed up/u);
+    }
+    expect(texto("es", "tmGoogleB")).toContain("la de la última vez que entraste con Google a una campaña y en cuántas campañas te anotaste");
+    expect(texto("en", "tmGoogleB")).toContain("the date of the last time you signed in with Google to a campaign and how many campaigns you signed up for");
+    const legal = leer("docs/legal.md").replace(/\s+/gu, " ");
+    expect(legal).toContain("la de la última vez que entró con Google a una campaña (también al volver a una donde ya estaba) y en cuántas campañas se anotó");
   });
 
   it("se guarda solo cuando la pantalla lo dice, y la pantalla nombra lo mismo que el recuadro", () => {
     expect(texto("es", "tmGoogleB")).toContain("Cuando la pantalla donde te anotás lo dice, Tinkazo guarda");
     expect(texto("en", "tmGoogleB")).toContain("When the screen where you sign up says so, Tinkazo keeps");
-    expect(TEXTOS_CAMPANA.es.cpEntrarNotaPerfil).toContain("Guardamos tu correo, tu nombre y tu foto.");
-    expect(TEXTOS_CAMPANA.en.cpEntrarNotaPerfil).toContain("We keep your email, name and photo.");
+    expect(TEXTOS_DEL_PERFIL.es.cpEntrarNotaPerfil).toContain("Guardamos tu correo, tu nombre y tu foto hasta que pidas borrarlos");
+    expect(TEXTOS_DEL_PERFIL.en.cpEntrarNotaPerfil).toContain("We keep your email, name and photo until you ask us to delete them");
+    // Y para qué: lo mismo que dice el recuadro, con menos palabras.
+    expect(TEXTOS_DEL_PERFIL.es.cpEntrarNotaPerfil).toContain("para saber quiénes usan Tinkazo y escribirte por tus sorteos o novedades");
+    expect(TEXTOS_DEL_PERFIL.en.cpEntrarNotaPerfil).toContain("to know who uses Tinkazo and to write to you about your draws or news");
   });
 
   it("dice para qué se usa, qué recibe quien organiza, dónde queda y cómo pedir que se borre, con el correo de contacto de la página", () => {
     const es = texto("es", "tmGoogleB");
     const en = texto("en", "tmGoogleB");
-    expect(es).toContain("La usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio.");
+    expect(es).toContain("Lo usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio.");
     expect(en).toContain("We use it to know who uses Tinkazo and to write to you about your draws or about news of the service.");
     // El nombre de la cuenta de Google viaja cifrado con la clave del enlace y quien organiza lo ve en la pantalla del evento.
     expect(es).toContain(
@@ -93,10 +132,10 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     );
     for (const dicho of [es, en]) expect(dicho).not.toMatch(/no recibe esos datos|does not receive this data/u);
     // La pantalla donde la persona se anota dice lo mismo, con las mismas palabras.
-    expect(TEXTOS_CAMPANA.es.cpQueGuardamosPerfil).toContain(
+    expect(TEXTOS_DEL_PERFIL.es.cpQueGuardamosPerfil).toContain(
       "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento.",
     );
-    expect(TEXTOS_CAMPANA.en.cpQueGuardamosPerfil).toContain(
+    expect(TEXTOS_DEL_PERFIL.en.cpQueGuardamosPerfil).toContain(
       "The organizer doesn't get your email or your photo. Your name may show on the event screen.",
     );
     expect(es).toContain("Quedan guardados en Cloudflare hasta que pidas borrarlos: escribinos a hola@tinkazo.app desde ese correo.");
@@ -142,23 +181,50 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     for (const idioma of IDIOMAS) expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/en persona|in person/iu);
   });
 
-  it("la sala vive 24 horas y el celular de una campaña de personas recuerda lo mismo: pasado ese tiempo la página ya no dice si ganaste", () => {
+  it("la sala vive 24 horas y después ya no da el código, y el celular repite que ganaste hasta un día después de la última vez que habló con la sala", () => {
     expect(VIDA_CAMPANA_MS).toBe(24 * 3_600_000);
-    // Lo que recuerda el celular en estas campañas dura lo que la sala: el texto no puede prometer más.
-    expect(VIDA_MEMORIA_PERSONA_MS).toBe(VIDA_CAMPANA_MS);
+    // Lo que recuerda el celular en estas campañas dura un día contado desde la última vez que lo guardó, que es cuando la página
+    // recibió de la sala cómo estaba la campaña. El texto dice eso y no más: ni que ya no lo ve, ni que lo ve para siempre.
+    expect(VIDA_MEMORIA_PERSONA_MS).toBe(24 * 3_600_000);
+    const guardadoMs = 1_800_000_000_000;
+    const almacen = almacenDePrueba();
+    guardarMemoria(almacen, "sala-de-prueba", {
+      cuenta: SIN_CUENTA,
+      fase: "sorteada",
+      resultado: "gano",
+      comprobante: null,
+      guardado: guardadoMs,
+      premio: "Auriculares de Casa Andina",
+    });
+    expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS)).toMatchObject({ resultado: "gano", premio: "Auriculares de Casa Andina" });
+    expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS + 1)).toBeNull();
     expect(texto("es", "tmGoogleB")).toMatch(
-      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo, la página ya no puede decirte si ganaste\.$/u,
+      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código\. Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala\.$/u,
     );
     expect(texto("en", "tmGoogleB")).toMatch(
-      /The campaign room lives 24 hours at most: after that, the page can no longer tell you whether you won\.$/u,
+      /The campaign room lives 24 hours at most: after that it can no longer give you your code\. If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room\.$/u,
     );
-    for (const idioma of IDIOMAS) expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/salvo que|unless you had/iu);
+    for (const idioma of IDIOMAS) {
+      expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/salvo que|unless you had/iu);
+      expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/ya no puede decirte si ganaste|can no longer tell you whether you won/iu);
+    }
   });
 
-  it("no promete que no se guarda nada ni que no hay cuenta", () => {
+  it("no promete que no se guarda nada, y lo que se guarda lo llama un registro: no hay ninguna pantalla para entrar con él", () => {
     for (const idioma of IDIOMAS) {
       expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/no guardamos|no se guarda nada|don't keep|nothing is kept|ninguna cuenta|any account/iu);
+      // Ni en el recuadro ni en la pantalla se le llama cuenta de Tinkazo: con esa fila no se entra a ningún lado.
+      expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/cuenta de Tinkazo|Tinkazo account/u);
+      expect(TEXTOS_DEL_PERFIL[idioma].cpQueGuardamosPerfil, idioma).not.toMatch(/cuenta de Tinkazo|Tinkazo account/u);
     }
+    expect(texto("es", "tmGoogleB")).toContain("Es un registro, no una cuenta: por ahora no hay dónde entrar con él.");
+    expect(texto("en", "tmGoogleB")).toContain("It is a record, not an account: for now there is nowhere to sign in with it.");
+    expect(TEXTOS_DEL_PERFIL.es.cpQueGuardamosPerfil).toContain("en un registro que no es una cuenta para entrar");
+    expect(TEXTOS_DEL_PERFIL.en.cpQueGuardamosPerfil).toContain("in a record that isn't an account you can sign in to");
+    // Lo que la sala tiene para ese registro: guardarlo, y ninguna función que lo lea, lo liste o deje entrar con él.
+    const sala = leer("workers/sala/src/perfiles.ts");
+    expect(sala).not.toMatch(/export function (leer|listar|buscar|entrar|ingresar)\w*Perfil/u);
+    expect(leer("docs/legal.md").replace(/\s+/gu, " ")).toContain("Es un registro y no una cuenta: por ahora no hay dónde entrar con él");
   });
 
   it("sin palabras de la cadena ni signos que el sitio no usa, porque el recuadro está a la vista", () => {

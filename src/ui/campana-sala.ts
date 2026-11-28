@@ -21,6 +21,7 @@ import { clienteDeGoogleDelSitio } from "../campana/persona-bandera";
 import { reglaQueFalla } from "../campana/reglas-de-activar";
 import {
   PREMIOS_CON_ENVIO_MAXIMOS,
+  PREMIO_MINIMO_CON_ENVIO,
   enviosDe,
   esDePersonasConDolares,
   esResultadoEnDolares,
@@ -142,7 +143,7 @@ export interface DepsDeTus {
 }
 
 /** Cómo terminó el pedido de abrir Mandar con un premio puesto. */
-export type ResultadoDeAbrirMandar = "abierta" | "ocupada" | "sin-lectura";
+export type ResultadoDeAbrirMandar = "abierta" | "ocupada" | "sin-lectura" | "sin-cuenta";
 
 /**
  * Lo de afuera de mandar un premio desde el resultado de una campaña de personas con premios en dólares: si esta sesión puede
@@ -154,7 +155,8 @@ export interface DepsDeMandarPremio {
   puede: () => Promise<boolean>;
   /**
    * Abre la ventana con lo que tiene que llegar (`llega`, en stroops) y de quién es el premio (`para`). `ocupada` es que hay otro
-   * envío en camino y `sin-lectura` que no se pudo leer el saldo: en los dos casos no se abrió nada.
+   * envío en camino, `sin-lectura` que no se pudo leer el saldo y `sin-cuenta` que esta sesión ya no puede mandar (venció, es de
+   * otra cuenta o no entró con Google): en los tres casos no se abrió nada.
    */
   abrir: (premio: { llega: bigint; para: string }) => Promise<ResultadoDeAbrirMandar>;
 }
@@ -413,12 +415,13 @@ type Vista =
 
 /**
  * Cómo va la activación de un borrador: todavía no se pidió, se está pidiendo, la sala dijo que no, ya se firmó, o se firmó
- * pero falta para abrir y la sala se crea más cerca de la hora (`temprano`).
+ * pero falta para abrir y la sala se crea más cerca de la hora (`temprano`). Sin fondos, `falta` es lo que la sala dijo que
+ * falta en la cuenta, en stroops, si lo dijo.
  */
 type Activacion =
   | { tipo: "esperando" }
   | { tipo: "activando" }
-  | { tipo: "error"; motivo: MotivoDeActivar; campo?: string }
+  | { tipo: "error"; motivo: MotivoDeActivar; campo?: string; falta?: bigint }
   | { tipo: "hecha" }
   | { tipo: "temprano"; abreMs: number; sorteoMs: number };
 
@@ -1836,9 +1839,13 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (regla === "sorteo_ms") return tx("cpoAcSorteoLejos");
     if (regla === "empresa.nombre") return tx("cpoAcNombre");
     if (regla === "premios") return revisa("premios");
-    // En una campaña de personas con premios en dólares cada premio se manda desde la cuenta de quien organiza, y la sala no
-    // activa más de ocho: se dice acá, antes de cobrar.
-    if (esDePersonasConDolares(c) && c.premios.length > PREMIOS_CON_ENVIO_MAXIMOS) return revisa("premios");
+    // En una campaña de personas con premios en dólares cada premio se manda desde la cuenta de quien organiza: la sala no activa
+    // más de ocho, ni un premio menor a lo menos que se puede mandar. Se dice acá, antes de cobrar: nadie paga por premios que
+    // después no se pueden mandar. La regla de arriba ya pide 1 dólar por premio, pero ese es el piso de todas las campañas y el
+    // de mandar es otro: si uno bajara, este no baja con él.
+    const conDolares = esDePersonasConDolares(c);
+    if (conDolares && c.premios.length > PREMIOS_CON_ENVIO_MAXIMOS) return revisa("premios");
+    if (conDolares && c.premios.some((p) => p < PREMIO_MINIMO_CON_ENVIO)) return revisa("premios");
     const v = await deps.validar(texto, deps.ahora());
     if (!v.ok) return v.motivo === "vencida" ? tx("cpoVencida") : revisa(v.campo);
     if (c.cierraMs <= deps.ahora()) return tx("cpoVencida");
@@ -1907,8 +1914,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   async function activar(): Promise<void> {
     const b = borrador;
     if (b === null || archivo !== null || activacion.tipo === "activando" || trabajando) return;
-    const fallo = (motivo: MotivoDeActivar, campo?: string): void => {
-      activacion = campo === undefined ? { tipo: "error", motivo } : { tipo: "error", motivo, campo };
+    const fallo = (motivo: MotivoDeActivar, campo?: string, falta?: bigint): void => {
+      activacion = { tipo: "error", motivo, ...(campo === undefined ? {} : { campo }), ...(falta === undefined ? {} : { falta }) };
       pintar();
       volverAProbarSola(motivo);
     };
@@ -1923,7 +1930,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (token === null || token === "") return fallo("sesion");
     const r = await deps.activar({ texto: JSON.stringify({ ...b, organizadora: cuenta }), sesion: token });
     if (borrador !== b) return;
-    if (!r.ok) return fallo(r.motivo, r.campo);
+    if (!r.ok) return fallo(r.motivo, r.campo, r.falta);
     // Lo que la sala firmó se lee con el mismo lector de siempre: si no se entiende, no se sigue.
     const { lectura } = leerDelTexto(r.archivo.texto);
     if (!lectura.ok) return fallo("forma", lectura.campo);
@@ -2065,8 +2072,19 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     switch (a.motivo) {
       case "no-pagada":
         return con("cpoAcNoPagadaT", "cpoAcNoPagadaL", "cpoCmMirar", "activar");
-      case "sin-fondos":
-        return con("cpoAcFondosT", "cpoAcFondosL", "cpoCmCargar", "cargar");
+      case "sin-fondos": {
+        const p = con("cpoAcFondosT", "cpoAcFondosL", "cpoCmCargar", "cargar");
+        // En una campaña de personas con dólares la sala pide además el envío de cada premio. La línea dice cuánto falta, como lo
+        // contó la sala, y que eso incluye el envío. Una campaña de cuentas dice lo de siempre.
+        if (!esDePersonasConDolares(campana)) return p;
+        return {
+          ...p,
+          linea:
+            a.falta === undefined
+              ? tx("cpoAcFondosEnvioSinMontoL")
+              : fmt("cpoAcFondosEnvioL", { falta: montoConCentavos(a.falta, deps.idioma(), "arriba") }),
+        };
+      }
       case "sesion":
       case "organizadora":
         return con("cpoAcSesionT", "cpoAcSesionL", "cpoCmEntrar", "entrar");
@@ -2091,6 +2109,16 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     }
   }
 
+  /**
+   * Lo que falta cargar para activar, según la sala, en una campaña de personas con dólares ya pagada: con eso la ventana de
+   * cargar dice cuánto mandar. En una campaña de cuentas, o si la sala no lo dijo, nada: la ventana es la de siempre.
+   */
+  function faltaParaActivar(): bigint | undefined {
+    const a = activacion;
+    if (a.tipo !== "error" || a.motivo !== "sin-fondos" || !esDePersonasConDolares(campana)) return undefined;
+    return a.falta;
+  }
+
   /** Entrar con Google, sin ofrecer el correo; sin esa dependencia, la ventana de siempre. */
   function entrarConGoogle(): void {
     (deps.entrar ?? deps.cambiarDeCuenta)?.();
@@ -2100,7 +2128,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (accion === "activar") void activar();
     else if (accion === "abrir-ya") abrirAntesDeTiempo();
     else if (accion === "preguntar") void preguntarALaSala();
-    else if (accion === "cargar") cm?.cargar(() => void activar());
+    else if (accion === "cargar") cm?.cargar(() => void activar(), faltaParaActivar());
     else if (accion === "entrar") entrarConGoogle();
     else {
       // Armarla de nuevo: el borrador que no sirvió no se guarda, y lo armado queda en esa página para corregirlo.
@@ -2890,7 +2918,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       JSON.stringify(paso),
       listaTrabada(),
       vista === "previa" ? (cm?.firma() ?? "") : "",
-      vista === "previa" && borrador !== null ? `${archivo === null ? "b" : "f"}${JSON.stringify(activacion)}${salaDeActivar}` : "",
+      // Lo que falta de una activación sin fondos es un número grande: va como texto.
+      vista === "previa" && borrador !== null
+        ? `${archivo === null ? "b" : "f"}${JSON.stringify(activacion, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v))}${salaDeActivar}`
+        : "",
       activandoLaSala,
       porActivarSinSesion(),
       vista === "elegir" && borradorGuardado(),
@@ -3278,7 +3309,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
 
   /**
    * Abre Mandar con el premio de esa fila ya puesto. El panel no manda nada: abre la ventana, que es donde se confirma. Con otro
-   * envío en camino, o sin poder leer el saldo, no se abre nada y el aviso lo dice.
+   * envío en camino, sin poder leer el saldo o con una sesión que ya no puede mandar, no se abre nada y el aviso lo dice. En el
+   * último caso no es la conexión: el aviso pide entrar de nuevo con Google y se vuelve a preguntar si se puede mandar, así los
+   * botones se van si la respuesta es que no.
    */
   async function mandarElPremio(llega: bigint, para: string): Promise<void> {
     const mandar = deps.mandarPremio;
@@ -3291,9 +3324,14 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     abriendoMandar = false;
     // Si mientras tanto se dejó la campaña o cambió la pantalla, ya no hay dónde decirlo.
     if (sala !== s || vista !== "sorteada") return;
-    const dicho = r === "ocupada" ? tx("cpoCmOcupada") : r === "sin-lectura" ? tx("cpoSinConexion") : "";
+    const dicho =
+      r === "ocupada" ? tx("cpoCmOcupada") : r === "sin-lectura" ? tx("cpoSinConexion") : r === "sin-cuenta" ? tx("cpoMandarSinCuenta") : "";
     // Sin nada nuevo que decir no se pinta de nuevo: la fila que se tocó sigue siendo la misma.
     if (dicho !== mensaje) aviso(dicho);
+    if (r === "sin-cuenta") {
+      mandarPorPreguntar = true;
+      mirarSiPuedeMandar();
+    }
   }
 
   /**

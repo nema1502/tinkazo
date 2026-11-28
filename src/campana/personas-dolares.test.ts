@@ -174,6 +174,30 @@ describe("los textos del modo en el panel", () => {
       "Sign in with Google and put in {total} digital dollars: {premios} for the prize, {envios} to send it and {servicio} for the service.",
     ],
     ["cpoMandarPara", "{nombre}, código {codigo}", "{nombre}, code {codigo}"],
+    // Mandar no culpa a la conexión cuando es la sesión la que ya no manda.
+    [
+      "cpoMandarSinCuenta",
+      "Con esta sesión ya no se puede mandar el premio. Entrá de nuevo con Google.",
+      "This session can't send the prize anymore. Sign in with Google again.",
+    ],
+    // Lista y Pagando cuentan también lo que queda para mandar los premios.
+    [
+      "cpoCmListaEnvioL",
+      "Tenés {saldo}. Es el servicio. Los {premios} quedan para el premio y los {envios} para mandarlo.",
+      "You have {saldo}. That's the service. The {premios} stay for the prize and the {envios} to send it.",
+    ],
+    ["cpoCmPagandoEnvioL", "Los {premios} quedan para el premio y los {envios} para mandarlo.", "The {premios} stay for the prize and the {envios} to send it."],
+    // Sin fondos con el servicio ya pagado: cuánto falta, con el envío de cada premio.
+    [
+      "cpoAcFondosEnvioL",
+      "Faltan {falta} dólares digitales para los premios y el envío de cada uno. Cargalos y se activa.",
+      "You need {falta} more digital dollars for the prizes and sending each one. Add them and it goes live.",
+    ],
+    [
+      "cpoAcFondosEnvioSinMontoL",
+      "Cargá lo que falta para los premios y el envío de cada uno, y se activa.",
+      "Add what the prizes and sending each one still need, and it goes live.",
+    ],
   ];
 
   it.each(NUEVAS)("%s dice lo mismo en los dos idiomas", (clave, es, en) => {

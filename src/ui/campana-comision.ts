@@ -154,8 +154,12 @@ export interface ControlDeComision {
   /** En qué va el pago mientras se manda: armándolo, o ya mandado y esperando que la red lo confirme. */
   etapaDelPago: () => "armando" | "mandado" | null;
   pagar: () => Promise<void>;
-  /** Abre la ventana de los dólares. Al cerrarla vuelve a mirar y después avisa con `despues`. */
-  cargar: (despues?: () => void) => void;
+  /**
+   * Abre la ventana de los dólares. Al cerrarla vuelve a mirar y después avisa con `despues`. `falta`, en stroops, es lo que hay
+   * que cargar cuando lo sabe otro (la sala, con el servicio ya pagado): la ventana lo dice. Sin eso dice lo que falta según el
+   * cobro, si falta algo.
+   */
+  cargar: (despues?: () => void, falta?: bigint) => void;
   descripcion: () => DescripcionDeComision;
   /** Todo lo que cambia lo que se dibuja, para saber si hay que repintar los botones. */
   firma: () => string;
@@ -552,12 +556,18 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     ctx.aviso(ctx.tx(salida.tipo === "recargar" ? "cpoCmRecargar" : "cpoCmNoSalio"));
   }
 
-  function cargar(despues?: () => void): void {
+  function cargar(despues?: () => void, faltaDicha?: bigint): void {
     const cuenta = ctx.cuenta();
     if (cuenta !== null) {
-      // Lo que falta mandar, si ya se sabe: la ventana de la dirección lo dice en su título.
+      // Lo que falta mandar, si ya se sabe: la ventana de la dirección lo dice en su título. Lo que dijo la sala va primero: con
+      // el servicio ya pagado, el cobro no sabe que faltan los premios o su envío.
       const e = estado();
-      const falta = e.tipo === "falta-cargar" ? montoSale(e.falta, ctx.idioma()) : undefined;
+      const falta =
+        faltaDicha !== undefined && faltaDicha > 0n
+          ? montoSale(faltaDicha, ctx.idioma())
+          : e.tipo === "falta-cargar"
+            ? montoSale(e.falta, ctx.idioma())
+            : undefined;
       deps.cargar(
         cuenta,
         () => {
@@ -594,7 +604,11 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
         const sale = loQueSale({ comision: n.comision, umbral: n.umbral, costo: cfg.costo }, llegado) ?? n.comision;
         return {
           titulo: fmt("cpoCmPagandoT", { c: montoSale(sale, idioma) }),
-          linea: fmt("cpoCmPagandoL", { premios: montoTiene(n.premios, idioma) }),
+          // Con el envío de los premios, lo que queda en la cuenta son los premios y su envío: la línea cuenta los dos.
+          linea:
+            n.envios > 0n
+              ? fmt("cpoCmPagandoEnvioL", { premios: montoTiene(n.premios, idioma), envios: montoTiene(n.envios, idioma) })
+              : fmt("cpoCmPagandoL", { premios: montoTiene(n.premios, idioma) }),
           principal: { texto: tx("cpoCmPagando"), accion: "pagar", apagado: true },
           secundario: null,
           plegado: null,
@@ -642,7 +656,11 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       case "lista":
         return {
           titulo: fmt("cpoCmListaT", { c: montoSale(e.sale, idioma) }),
-          linea: fmt("cpoCmListaL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma) }),
+          // Con el envío de los premios, de lo que hay en la cuenta quedan los premios y su envío: la línea cuenta los dos.
+          linea:
+            n.envios > 0n
+              ? fmt("cpoCmListaEnvioL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma), envios: montoTiene(n.envios, idioma) })
+              : fmt("cpoCmListaL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma) }),
           principal: revisandoEnLaRed
             ? { texto: tx("cpoCmRevisando"), accion: "pagar", apagado: true }
             : { texto: fmt("cpoCmPagar", { c: montoSale(e.sale, idioma) }), accion: "pagar", apagado: false },

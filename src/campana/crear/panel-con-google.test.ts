@@ -525,6 +525,37 @@ describe("un archivo abierto manda sobre el modo", () => {
     }
   });
 
+  // Cada premio se manda con un envío, y lo menos que llega así es 1 dólar digital. El armado no arma uno menor: sus montos son
+  // dólares enteros desde 5, y un archivo con centavos se abre sin monto y pide elegirlo antes de bajarlo o de activarlo.
+  it("uno de personas con premios de 50 centavos se abre sin monto: no se activa ni se baja hasta elegir uno", async () => {
+    const deCentavos: Record<string, unknown> = { ...(await bajarUna({ modo: CON_DOLARES, ...COBRO }, 2)), premios: ["5000000", "5000000"] };
+    expect(deCentavos.identidad).toBe("persona");
+    const creador = crear({ modo: CON_DOLARES, ...COBRO });
+    elegirArchivo(JSON.stringify(deCentavos));
+    await asentar();
+    expect(creador.formulario().monto).toBeNull();
+    clic("ccp-ir-6");
+    clic("ccp-activar");
+    await asentar();
+    expect(activadas).toEqual([]);
+    expect(titulo()).toBe("El premio");
+    expect(texto(".ccp-lineas")).toBe("Elegí cuánto se lleva cada persona.");
+    clic("ccp-ir-6");
+    clic("ccp-descargar");
+    await asentar();
+    expect(bajadas).toEqual([]);
+    // Con un monto elegido, el más chico es de 5, ya se activa, y cada premio llega entero.
+    clic("ccp-ir-2");
+    clic("ccp-monto-5");
+    clic("ccp-ir-6");
+    clic("ccp-activar");
+    await asentar();
+    expect(activadas).toHaveLength(1);
+    const activada = JSON.parse(activadas[0] ?? "{}") as Record<string, unknown>;
+    expect(activada.identidad).toBe("persona");
+    expect(activada.premios).toEqual(["50000000", "50000000"]);
+  });
+
   it("uno de la etapa anterior, de cuentas con la identidad agregada, tampoco se convierte y se puede activar", async () => {
     const viejo = { ...(await bajarUna({})), identidad: "persona" };
     crear({ modo: CON_DOLARES, ...COBRO });

@@ -210,6 +210,19 @@ describe("los interruptores", () => {
     expect(lineas.filter((l) => /^\s*GOOGLE_CLIENT_ID\s*=/.test(l))).toEqual(['GOOGLE_CLIENT_ID = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com"']);
   });
 
+  it("el archivo de la sala sigue exigiendo el pase del QR: con las personas prendidas, los eventos siguen siendo presenciales", async () => {
+    const toml = readFileSync(join(process.cwd(), "workers", "sala", "wrangler.toml"), "utf8");
+    const lineas = toml.split(/\r?\n/);
+    expect(lineas.filter((l) => /^\s*PASE\s*=/.test(l))).toEqual(['PASE = "1"']);
+    // Con el valor del archivo la sala pide el pase al anotar: sin él, una persona con un token bueno no entra.
+    const valor = /^PASE = "([^"]*)"$/mu.exec(toml.replace(/\r\n/gu, "\n"))?.[1] ?? "";
+    const { mundo } = await montarPersonas({ PASE: valor });
+    const sala = await campanaAbierta(mundo, AHORA, { identidad: "persona" });
+    const sinPase = await altaGoogle(mundo, sala, await tokenDeGoogle(1));
+    expect(sinPase.status).toBe(409);
+    expect(await sinPase.json()).toEqual({ error: "pase" });
+  });
+
   it("antes de un evento se puede preguntar a la sala si está prendida y con qué identificador de Google, que es público", async () => {
     const apagada = await montarMundo();
     const a = await apagada.pedir("/v1/personas/estado");
