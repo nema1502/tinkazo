@@ -142,7 +142,7 @@ export interface DepsDeTus {
 }
 
 /** Cómo terminó el pedido de abrir Mandar con un premio puesto. */
-export type ResultadoDeAbrirMandar = "abierta" | "ocupada" | "sin-lectura";
+export type ResultadoDeAbrirMandar = "abierta" | "ocupada" | "sin-lectura" | "sin-cuenta";
 
 /**
  * Lo de afuera de mandar un premio desde el resultado de una campaña de personas con premios en dólares: si esta sesión puede
@@ -154,7 +154,8 @@ export interface DepsDeMandarPremio {
   puede: () => Promise<boolean>;
   /**
    * Abre la ventana con lo que tiene que llegar (`llega`, en stroops) y de quién es el premio (`para`). `ocupada` es que hay otro
-   * envío en camino y `sin-lectura` que no se pudo leer el saldo: en los dos casos no se abrió nada.
+   * envío en camino, `sin-lectura` que no se pudo leer el saldo y `sin-cuenta` que esta sesión ya no puede mandar (venció, es de
+   * otra cuenta o no entró con Google): en los tres casos no se abrió nada.
    */
   abrir: (premio: { llega: bigint; para: string }) => Promise<ResultadoDeAbrirMandar>;
 }
@@ -3278,7 +3279,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
 
   /**
    * Abre Mandar con el premio de esa fila ya puesto. El panel no manda nada: abre la ventana, que es donde se confirma. Con otro
-   * envío en camino, o sin poder leer el saldo, no se abre nada y el aviso lo dice.
+   * envío en camino, sin poder leer el saldo o con una sesión que ya no puede mandar, no se abre nada y el aviso lo dice. En el
+   * último caso no es la conexión: el aviso pide entrar de nuevo con Google y se vuelve a preguntar si se puede mandar, así los
+   * botones se van si la respuesta es que no.
    */
   async function mandarElPremio(llega: bigint, para: string): Promise<void> {
     const mandar = deps.mandarPremio;
@@ -3291,9 +3294,14 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     abriendoMandar = false;
     // Si mientras tanto se dejó la campaña o cambió la pantalla, ya no hay dónde decirlo.
     if (sala !== s || vista !== "sorteada") return;
-    const dicho = r === "ocupada" ? tx("cpoCmOcupada") : r === "sin-lectura" ? tx("cpoSinConexion") : "";
+    const dicho =
+      r === "ocupada" ? tx("cpoCmOcupada") : r === "sin-lectura" ? tx("cpoSinConexion") : r === "sin-cuenta" ? tx("cpoMandarSinCuenta") : "";
     // Sin nada nuevo que decir no se pinta de nuevo: la fila que se tocó sigue siendo la misma.
     if (dicho !== mensaje) aviso(dicho);
+    if (r === "sin-cuenta") {
+      mandarPorPreguntar = true;
+      mirarSiPuedeMandar();
+    }
   }
 
   /**

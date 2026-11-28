@@ -174,6 +174,12 @@ describe("los textos del modo en el panel", () => {
       "Sign in with Google and put in {total} digital dollars: {premios} for the prize, {envios} to send it and {servicio} for the service.",
     ],
     ["cpoMandarPara", "{nombre}, código {codigo}", "{nombre}, code {codigo}"],
+    // Mandar no culpa a la conexión cuando es la sesión la que ya no manda.
+    [
+      "cpoMandarSinCuenta",
+      "Con esta sesión ya no se puede mandar el premio. Entrá de nuevo con Google.",
+      "This session can't send the prize anymore. Sign in with Google again.",
+    ],
   ];
 
   it.each(NUEVAS)("%s dice lo mismo en los dos idiomas", (clave, es, en) => {

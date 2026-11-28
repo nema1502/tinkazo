@@ -98,7 +98,7 @@ async function enSorteada(m: Mundo, cambios: Record<string, unknown> = CON_DOLAR
   return p;
 }
 
-type Abierta = "abierta" | "ocupada" | "sin-lectura";
+type Abierta = "abierta" | "ocupada" | "sin-lectura" | "sin-cuenta";
 
 interface Mandar {
   /** Lo que contesta si esta sesión puede mandar. */
@@ -321,6 +321,40 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     await suelta(3);
     expect(texto(p, "#cpo-aviso")).toBe("Sin conexión. Probá de nuevo.");
     expect(mandar.abiertas).toHaveLength(2);
+  });
+
+  it("si la sesión ya no puede mandar no culpa a la conexión: pide entrar de nuevo con Google y, si ya no se puede, saca los botones", async () => {
+    const m = mundo();
+    const mandar = conMandar(m);
+    mandar.respuestas.push("sin-cuenta");
+    const p = await enSorteada(m);
+    ponerPaso(resultado(TRES_CON_CODIGO()));
+    await suelta(3);
+    const antes = mandar.preguntas;
+    // La sesión venció entre que se pintaron los botones y el toque.
+    mandar.puede = false;
+    botonDeLaFila(p, 0, "Mandar 40,00").click();
+    await suelta(3);
+    expect(texto(p, "#cpo-aviso")).toBe("Con esta sesión ya no se puede mandar el premio. Entrá de nuevo con Google.");
+    expect(texto(p, "#cpo-aviso")).not.toContain("Sin conexión");
+    // Se volvió a preguntar, y con un no los botones de mandar se van. El código y el monto siguen a la vista.
+    expect(mandar.preguntas).toBeGreaterThan(antes);
+    expect(deMandar(p)).toEqual([]);
+    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Código 0421", "40,00 dólares digitales"]);
+    expect(mandar.abiertas).toHaveLength(1);
+  });
+
+  it("en inglés lo dice en inglés", async () => {
+    const m = mundo();
+    m.idioma = "en";
+    const mandar = conMandar(m);
+    mandar.respuestas.push("sin-cuenta");
+    const p = await enSorteada(m);
+    ponerPaso(resultado(TRES_CON_CODIGO()));
+    await suelta(3);
+    botonDeLaFila(p, 0, "Send 40.00").click();
+    await suelta(3);
+    expect(texto(p, "#cpo-aviso")).toBe("This session can't send the prize anymore. Sign in with Google again.");
   });
 
   it("un segundo toque mientras se abre no abre otra ventana, ni la de otra fila", async () => {

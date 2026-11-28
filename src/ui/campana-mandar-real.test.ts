@@ -153,14 +153,22 @@ describe("abrir Mandar con el premio puesto", () => {
     expect(h.abiertas).toEqual([{ address: CUENTA, saldo: 0n, llega: CUARENTA, para: "Ana P." }]);
   });
 
+  // Una sesión que ya no manda no es una falta de conexión: el panel lo dice de otra forma y pide entrar de nuevo con Google.
   it.each<[string, () => void]>([
     ["en la red de prueba", () => void (h.red = "testnet")],
     ["con Mandar apagado en el sitio", () => void (h.permitido = false)],
     ["sin sesión", () => void (h.billetera = null)],
     ["con una cuenta que entró con correo", () => void (h.billetera = { ...deGoogle(), label: "Email" })],
-    ["si mirar la billetera falla", () => void (h.billeteraRota = true)],
-  ])("%s no lee el saldo ni abre nada", async (_nombre, preparar) => {
+    ["con una cuenta de Google que no vota a mano", () => void (h.billetera = { ...deGoogle(), votaPorContenido: () => false })],
+  ])("%s dice que la sesión ya no puede mandar, y no lee el saldo ni abre nada", async (_nombre, preparar) => {
     preparar();
+    expect(await mandarPremioReal().abrir({ llega: CUARENTA, para: "Ana P." })).toBe("sin-cuenta");
+    expect(h.llamadas.filter((l) => l.startsWith("saldo") || l === "abrir")).toEqual([]);
+    expect(h.abiertas).toEqual([]);
+  });
+
+  it("si mirar la billetera falla no se sabe de quién es la sesión: es como no poder leer, y no abre nada", async () => {
+    h.billeteraRota = true;
     expect(await mandarPremioReal().abrir({ llega: CUARENTA, para: "Ana P." })).toBe("sin-lectura");
     expect(h.llamadas.filter((l) => l.startsWith("saldo") || l === "abrir")).toEqual([]);
     expect(h.abiertas).toEqual([]);
