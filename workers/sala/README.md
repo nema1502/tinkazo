@@ -425,8 +425,11 @@ Nace apagado, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta
   por letra.
 - **Las bases firmadas mandan.** Una campaña de personas cuyas bases firmadas dicen, en español o en inglés, que no se guarda
   el correo (las armadas antes de este cambio dicen que Tinkazo no guarda el correo) no guarda perfiles y su estado público no
-  trae `"perfil"`, con los interruptores como estén. Basta una frase con una negación, un verbo de guardar y el correo, en
-  cualquier orden y con cualquier redacción, también en unas bases escritas a mano. Ante la duda no se guarda. Lo decide la sala de esa campaña en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
+  trae `"perfil"`, con los interruptores como estén. No se busca una lista de frases: cualquier frase que nombre el correo
+  frena, con cualquier redacción y también en unas bases escritas a mano, salvo la que dice sin vueltas que Tinkazo lo guarda
+  (un verbo de guardar, ninguna negación y nada que le ponga un límite o un final). Ante la duda no se guarda. Unas bases que
+  no nombran el correo, como las que se escriben solas en una campaña de personas, no frenan. Lo decide la sala de esa campaña
+  en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.
 - **Cuándo se guarda.** Después de que el token de Google se verificó y el alta terminó bien: un alta nueva (`201`) o una persona
   que ya estaba y volvió con un token que la sala verificó (`200` con `ya`). En ese segundo caso la fila se pone al día con el

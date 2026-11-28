@@ -116,8 +116,61 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
     expect(basesDicenQueNoSeGuarda(firmado(undefined))).toBe(false);
     expect(basesDicenQueNoSeGuarda(firmado(null))).toBe(false);
     expect(basesDicenQueNoSeGuarda(firmado({ es: "", en: "" }))).toBe(false);
-    // Otra frase que habla del correo no es la de antes.
+    // Una frase que dice sin vueltas que Tinkazo guarda el correo no lo frena.
     expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo guarda tu correo.", en: "Tinkazo keeps your email." }))).toBe(false);
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo guarda tu correo para tu cuenta.", en: "Your email is stored for your account." }))).toBe(false);
+  });
+
+  it("las bases que se escriben solas en una campaña de personas no lo frenan, en ningún idioma", () => {
+    const textos = readFileSync(fileURLToPath(new URL("../../../src/campana/textos-crear.ts", import.meta.url)), "utf8");
+    const claves = ["ccBase1", "ccBase2Redes", "ccBase2Sin", "ccBase3ManoUno", "ccBase3ManoVarios", "ccBase4Mano", "ccBase5", "ccBase6Mano", "ccBase7", "ccBase8"];
+    const valores: Record<string, string> = { marca: "Café Nora", premio: "una taza pintada a mano", hora: "19:00", n: "3" };
+    const renglones = (idioma: 0 | 1): string =>
+      claves
+        .map((clave) => {
+          const hallados = [...textos.matchAll(new RegExp(`\\b${clave}: "([^"]*)"`, "gu"))].map((m) => m[1] ?? "");
+          expect(hallados, clave).toHaveLength(2);
+          return (hallados[idioma] ?? "").replace(/\{(\w+)\}/gu, (_todo, nombre: string) => valores[nombre] ?? nombre);
+        })
+        .join("\n");
+    const es = renglones(0);
+    const en = renglones(1);
+    expect(es).toContain("Lo que guarda Tinkazo está en sus Términos.");
+    expect(en).toContain("What Tinkazo keeps is in its Terms.");
+    expect(basesDicenQueNoSeGuarda(firmado({ es, en }))).toBe(false);
+  });
+
+  it("cualquier otra frase que nombre el correo lo frena, aunque no traiga una palabra conocida", () => {
+    const otras = [
+      "Tampoco guardamos tu correo.",
+      "Nadie guarda tu correo.",
+      "Ningún correo queda guardado.",
+      "Tinkazo no recopila tu correo.",
+      "Tinkazo no recolecta ni registra tu correo.",
+      "Tu correo se usa sin guardarlo.",
+      "Tinkazo tampoco trata tu correo.",
+      "Tu correo se borra al terminar el sorteo.",
+      "Tinkazo se olvida de tu correo cuando termina el evento.",
+      "Tinkazo guarda tu correo solo hasta el sorteo.",
+      "Tinkazo retiene tu correo durante el evento.",
+      "Tu correo queda fuera de Tinkazo.",
+      "Quien organiza no recibe tu correo ni tu foto.",
+      "Tu correo se usa solo para avisarte si ganás.",
+      "La persona que gana no recibe un correo.",
+      "Tinkazo does not collect your email.",
+      "Your email is never recorded.",
+      "Nobody keeps your email.",
+      "Your email is deleted after the draw.",
+      "Tinkazo keeps your email only until the draw.",
+      "Taking part without giving away your email.",
+      "Tinkazo doesnt store your email.",
+      "We forget your e-mail once the event ends.",
+      "Tu dirección de correo electrónico se usa una vez y listo.",
+    ];
+    for (const frase of otras) {
+      expect(basesDicenQueNoSeGuarda(firmado({ es: frase, en: HOY_EN })), frase).toBe(true);
+      expect(basesDicenQueNoSeGuarda(firmado({ es: HOY_ES, en: frase })), frase).toBe(true);
+    }
   });
 
   it("unas bases escritas a mano que lo niegan con otras palabras también frenan el guardado", () => {
@@ -140,14 +193,12 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
     expect(basesDicenQueNoSeGuarda(firmado({ es: "No compartimos tu correo, y lo guardamos para tu cuenta.", en: HOY_EN }))).toBe(true);
   });
 
-  it("una frase que no niega guardar el correo no lo frena, ni lo frenan dos frases distintas juntas", () => {
+  it("una frase que no nombra el correo no lo frena, ni lo frenan dos frases distintas juntas", () => {
     const de_hoy = [
-      "Quien organiza no recibe tu correo ni tu foto.",
-      "Tu correo se usa solo para avisarte si ganás.",
       "No hace falta comprar nada. Tinkazo guarda tu correo para tu cuenta.",
       "Nobody needs to buy anything. Tinkazo keeps your email for your account.",
       "Lo que guarda Tinkazo está en sus Términos. No hace falta nada más.",
-      "La persona que gana no recibe un correo.",
+      "Sin compras. Ningún pedido cambia quién gana.",
     ];
     for (const frase of de_hoy) expect(basesDicenQueNoSeGuarda(firmado({ es: frase, en: HOY_EN })), frase).toBe(false);
   });

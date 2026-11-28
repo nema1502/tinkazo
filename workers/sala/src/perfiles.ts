@@ -29,32 +29,40 @@ export function perfilesPrendido(env: VariablesDePerfiles & VariablesDePersonas)
 }
 
 /**
- * Lo que hace que una frase de las bases niegue que se guarda el correo, en español o en inglés, ya en minúsculas: una
- * negación, un verbo de guardar y el correo, los tres en la misma frase y en cualquier orden. Así lo dicen las bases de antes
- * de que existiera el perfil (Tinkazo no guarda tu correo, Tinkazo doesn't store your email), y también unas escritas a mano
- * con otras palabras (no guardamos tu email, tu correo no se comparte ni se guarda, your email is never kept). Ante la duda
- * vale más no guardar: una frase que dice que el correo se guarda pero no se comparte también cuenta.
+ * Cómo se leen las frases de las bases, en español o en inglés y ya en minúsculas. Una frase que nombra el correo frena el
+ * guardado, diga lo que diga, salvo que diga sin vueltas que Tinkazo lo guarda: un verbo de guardar, ninguna negación y
+ * nada que le ponga un límite o un final (Tinkazo guarda tu correo, your email is stored for your account). Así frenan las
+ * bases de antes de que existiera el perfil (Tinkazo no guarda tu correo, Tinkazo doesn't store your email) y cualquier
+ * otra redacción, también en unas bases escritas a mano: no se depende de una lista de las formas de negarlo. Ante la duda
+ * vale más no guardar: también frena una frase que nombra el correo para otra cosa (tu correo se usa solo para avisarte).
+ * Unas bases que no nombran el correo no lo frenan.
  */
-const NIEGA = /(?:^|[^\p{L}\p{N}])(?:no|nunca|jam[aá]s|ni|not|never|nor)(?![\p{L}\p{N}])|n't(?![\p{L}\p{N}])/u;
+const CORREO = /correo|e-?mail|mail|electr[oó]nic/u;
 const GUARDAR = /(?:^|[^\p{L}\p{N}])(?:guard|almacen|conserv|stor|keep|kept|sav|retain)/u;
-const CORREO = /correo|e-?mail|mail/u;
+const NIEGA =
+  /(?:^|[^\p{L}\p{N}])(?:no|nunca|jam[aá]s|ni|tampoco|nadie|ning[uú]n[oa]?s?|nada|sin|not|never|nor|neither|none|nobody|nothing|without|cannot|dont|doesnt|didnt|wont|isnt|arent|wasnt|werent)(?![\p{L}\p{N}])|n't(?![\p{L}\p{N}])/u;
+const LIMITA =
+  /(?:^|[^\p{L}\p{N}])(?:(?:s[oó]lo|solamente|[uú]nicamente|hasta|mientras|durante|despu[eé]s|luego|excepto|salvo|pero|only|just|until|till|while|during|after|once|except|but)(?![\p{L}\p{N}])|borr|elimin|olvid|delet|eras|remov|forg[eo]t|temporal|temporar)/u;
 
 /** Un texto para comparar: en minúsculas, con el apóstrofo recto y un solo espacio entre palabras. */
 const paraComparar = (texto: string): string => texto.toLowerCase().replace(/[\u2018\u2019\u02bc]/gu, "'").replace(/\s+/gu, " ");
 
 /**
- * Si alguna frase del texto niega que se guarde el correo (ver `NIEGA`). Las frases se cortan en cada punto o signo de cierre,
- * y no en los saltos de línea: una frase partida en dos renglones sigue siendo una.
+ * Si alguna frase del texto nombra el correo sin decir sin vueltas que Tinkazo lo guarda (ver `CORREO`). Las frases se cortan
+ * en cada punto o signo de cierre, y no en los saltos de línea: una frase partida en dos renglones sigue siendo una.
  */
-const niegaElCorreo = (texto: string): boolean =>
+const frenaElCorreo = (texto: string): boolean =>
   texto.split(/[.!?]+/u).some((frase) => {
     const dicho = paraComparar(frase);
-    return CORREO.test(dicho) && NIEGA.test(dicho) && GUARDAR.test(dicho);
+    if (!CORREO.test(dicho)) return false;
+    const loGuardaSinVueltas = GUARDAR.test(dicho) && !NIEGA.test(dicho) && !LIMITA.test(dicho);
+    return !loGuardaSinVueltas;
   });
 
 /**
- * Si las bases firmadas de una campaña dicen, en cualquiera de sus idiomas, que no se guarda el correo. Recibe el texto
- * firmado entero y mira cada texto que haya dentro de su campo `bases`, sin importar mayúsculas. Una campaña así no guarda
+ * Si las bases firmadas de una campaña dicen, en cualquiera de sus idiomas, que no se guarda el correo, o hablan de él sin
+ * decir sin vueltas que se guarda (ver `CORREO`). Recibe el texto firmado entero y mira cada texto que haya dentro de su campo
+ * `bases`, sin importar mayúsculas. Una campaña así no guarda
  * perfiles ni le dice al celular que se guardan: se porta como con el perfil apagado. Un texto que no se puede leer cuenta
  * como si trajera la frase, porque ante la duda no se guarda. Nunca lanza.
  */
@@ -67,7 +75,7 @@ export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
     while (pendientes.length > 0) {
       const parte = pendientes.pop();
       if (typeof parte === "string") {
-        if (niegaElCorreo(parte)) return true;
+        if (frenaElCorreo(parte)) return true;
       } else if (typeof parte === "object" && parte !== null) {
         for (const valor of Object.values(parte)) pendientes.push(valor);
       }
