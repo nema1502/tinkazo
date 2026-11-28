@@ -235,3 +235,13 @@ describe("la tarjeta de confirmar el correo", () => {
     expect(css.slice(inicio, css.indexOf("}", inicio))).toMatch(/font-size:\s*var\(--letra-sec\)\s*;/u);
   });
 });
+
+describe("el enlace dentro de una nota", () => {
+  // El de los Términos junto al botón de Google: va al final de la nota, con el mismo color que ella en los dos temas (y no el azul
+  // del navegador) y subrayado, para que se vea que es un enlace aunque el texto de la nota ya va en negrita.
+  it("lleva el color de la nota y va subrayado", () => {
+    const regla = /\.cmp-apoyo a\s*\{([^}]+)\}/u.exec(css)?.[1] ?? "";
+    expect(regla).toMatch(/color:\s*inherit\s*;/u);
+    expect(regla).toMatch(/text-decoration:\s*underline\s*;/u);
+  });
+});

@@ -281,6 +281,13 @@
   font-size: 17px;
 }
 
+/* Un enlace dentro de la nota, como el de los Términos junto al botón de Google: el color de la nota, subrayado. */
+.cmp-apoyo a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .cmp-error {
   padding: 8px 10px;
   background: var(--paper);
