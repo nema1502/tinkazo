@@ -6,6 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { premioDeQuienGano } from "./adentro";
 import { asentar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
@@ -170,6 +171,14 @@ describe("una campaña de personas: la previa", () => {
     expect(recuerdo?.cuenta).toBe(SIN_CUENTA);
     expect(recuerdo?.fase).toBe("abierta");
     expect(memoria?.getItem(`tinkazo.campana.${SALA}`) ?? "").not.toMatch(/G[A-Z2-7]{55}/u);
+  });
+
+  it("recuerda también el premio ya escrito, para que quien gane lo vea cuando la sala ya no esté", async () => {
+    const { mundo, g, memoria } = await montarPersona({ sala: SALA });
+    await entrarYAceptar(mundo, g);
+    const premio = leerMemoria(memoria, SALA, AHORA)?.premio ?? "";
+    expect(premio).toBe(premioDeQuienGano(mundo.deps));
+    expect(premio).toContain(mundo.deps.campana.empresa.nombre);
   });
 
   it("mientras se anota muestra Anotando y el botón no responde", async () => {
