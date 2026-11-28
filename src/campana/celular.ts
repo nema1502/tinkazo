@@ -462,7 +462,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     import("./premio").then((modulo) => {
       premio = modulo;
       cargandoElPremio = false;
-      if (!desmontado && estado.pantalla === "gano") pintar();
+      if (desmontado || estado.pantalla !== "gano") return;
+      // En una campaña de personas lo bajado solo suma lo de los dólares a Ganaste: se completa en su lugar, sin repintar, y el
+      // papel picado de quien llegó a Ganaste antes que la descarga no se corta.
+      if (deps.persona) modulo.completarEnDolares(raiz, deps);
+      else pintar();
     }, () => {
       // Sin red para bajarlo queda la línea de siempre, que es verdad en cualquier caso.
       cargandoElPremio = false;
