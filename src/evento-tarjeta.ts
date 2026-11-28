@@ -1,6 +1,8 @@
 import { esc } from "./dom";
 import { type Lang, textos } from "./idioma";
 import { esLineaDePersona } from "./campana/forma-persona";
+import { hayLineasDePersona } from "./campana/forma-de-lista";
+import { isTurnOrder } from "./modos/turnos";
 import { contar, nombreDePersona, seCuentaPorPersona } from "./participaciones";
 import { filaVisible, lugarDeLaLista } from "./ui/ganadores-de-la-verificacion";
 import { withRepeatCounts } from "./ui/repeated-names";
@@ -57,6 +59,22 @@ const LLEVA_UNA_LINEA = /p1:[a-z2-7]{26}/;
 function dichoVisible(dicho: string | undefined): string {
   const limpio = (dicho ?? "").trim();
   return LLEVA_UNA_LINEA.test(limpio) ? "" : limpio;
+}
+
+/**
+ * Los ganadores que dice el enlace, como se pueden mostrar en lo técnico de la tarjeta: separados por coma y sin ninguno que
+ * lleve una línea de persona. Sin nada que mostrar, una raya corta, como hoy con un enlace vacío.
+ */
+export function ganadoresDelEnlaceVisibles(delEnlace: readonly string[]): string {
+  return delEnlace.map(dichoVisible).filter((dicho) => dicho !== "").join(", ") || "—";
+}
+
+/**
+ * Si la tarjeta muestra un orden de turnos. Igual que en la verificación: una lista con líneas de persona nunca es un orden,
+ * aunque ganen todas y el premio empiece con Turnos, porque ese premio lo escribió quien organiza.
+ */
+export function esOrdenDeTurnos(nombres: readonly string[], cuantosGanan: number, premio: string): boolean {
+  return !hayLineasDePersona(nombres) && isTurnOrder(nombres.length, cuantosGanan, premio);
 }
 
 /** Si el texto del enlace es ese mismo lugar, en cualquiera de los dos idiomas y en su forma larga o corta. */

@@ -372,3 +372,28 @@ describe("los textos del comprobante de personas", () => {
     expect(T.en.vLugarDeLaLista).toBe("Spot {n} on the list");
   });
 });
+
+describe("el comprobante: los pasos para rehacer el sorteo con otras herramientas", () => {
+  const HUELLA = "ab".repeat(32);
+  const pasos = (): string => document.getElementById("v-steps")?.textContent ?? "";
+
+  it("con una lista de personas no piden un archivo que la página no da: dicen que la huella la calculó la página", async () => {
+    const v = await montar();
+    v.renderSteps(7, HUELLA, "cd".repeat(32), 5, [2], true);
+    expect(pasos()).not.toContain("lista.txt");
+    expect(pasos()).toContain("esta lista es de personas y no se baja desde acá");
+    expect(pasos()).toContain(HUELLA);
+  });
+
+  it("con una lista de nombres o de cuentas son los de siempre, con el comando de la huella", async () => {
+    const v = await montar();
+    v.renderSteps(7, HUELLA, "cd".repeat(32), 5, [2]);
+    expect(pasos()).toContain(`printf '%s' "$(cat lista.txt)" | sha256sum`);
+    expect(pasos()).not.toContain("no se baja");
+  });
+
+  it("la página los pinta según lo que trae la lista sellada", () => {
+    const codigo = readFileSync(join(process.cwd(), "src/verify.ts"), "utf8");
+    expect(codigo).toContain("renderSteps(r.ronda, r.huella, r.semilla, r.nombres.length, r.ganadores, hayLineasDePersona(r.nombres))");
+  });
+});

@@ -2630,6 +2630,8 @@ export const T: Record<Lang, Dict> = {
     vSealsPeople: "personas",
     vSealsRound: "ronda",
     vStep1: "la huella de la lista (los nombres unidos por saltos de línea)",
+    // Una lista de personas no se baja: la página no muestra sus líneas, así que el paso no pide un archivo que no se tiene.
+    vStep1Personas: "esta lista es de personas y no se baja desde acá: la huella la calculó esta página con la lista sellada que trae el enlace",
     vStep2: "la firma de la ronda, del faro público",
     vStepPublished: "publicada el",
     vStep3: "la semilla sale de la firma",
@@ -5783,6 +5785,7 @@ export const T: Record<Lang, Dict> = {
     vSealsPeople: "people",
     vSealsRound: "round",
     vStep1: "the list fingerprint (the names joined by line breaks)",
+    vStep1Personas: "this is a list of people and it can't be downloaded from here: this page computed the fingerprint from the sealed list in the link",
     vStep2: "the round signature, from the public beacon",
     vStepPublished: "published on",
     vStep3: "the seed comes from the signature",
