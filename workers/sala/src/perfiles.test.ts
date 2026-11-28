@@ -298,16 +298,19 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
 });
 
 describe("el archivo de la sala", () => {
-  it("trae el interruptor apagado, justo debajo del identificador de Google", () => {
+  it("trae el interruptor prendido, justo debajo del identificador de Google", () => {
     const toml = readFileSync(fileURLToPath(new URL("../wrangler.toml", import.meta.url)), "utf8");
     const lineas = toml.split(/\r?\n/);
-    expect(lineas.filter((l) => /^\s*PERFILES\s*=/.test(l))).toEqual(['PERFILES = "0"']);
+    expect(lineas.filter((l) => /^\s*PERFILES\s*=/.test(l))).toEqual(['PERFILES = "1"']);
     const variables = lineas.filter((l) => /^[A-Z_]+\s*=/.test(l));
-    expect(variables[variables.indexOf('PERFILES = "0"') - 1]).toBe('GOOGLE_CLIENT_ID = ""');
-    // Tal como está escrito, el archivo no prende nada: ni las campañas de personas ni los perfiles.
+    // El valor del identificador lo fija la prueba de las campañas de personas (src/sala/campana-persona.test.ts).
+    expect(variables[variables.indexOf('PERFILES = "1"') - 1]).toMatch(/^GOOGLE_CLIENT_ID = "[^"\s]+"$/);
+    // Tal como está escrito, el archivo prende las campañas de personas y los perfiles.
     const vars = Object.fromEntries(variables.map((l) => /^([A-Z_]+)\s*=\s*"([^"]*)"/.exec(l)?.slice(1, 3) ?? []));
-    expect(perfilesPrendido(vars)).toBe(false);
-    expect(perfilesPrendido({ ...vars, DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE })).toBe(false);
+    expect(perfilesPrendido(vars)).toBe(true);
+    // Con las campañas de personas apagadas, el mismo archivo no guarda ningún perfil.
+    expect(perfilesPrendido({ ...vars, DIFERIDA: "0" })).toBe(false);
+    expect(perfilesPrendido({ ...vars, GOOGLE_CLIENT_ID: "" })).toBe(false);
   });
 });
 
