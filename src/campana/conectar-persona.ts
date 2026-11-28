@@ -103,6 +103,17 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   }
 
   /**
+   * La nota que dice qué se guarda termina con el enlace al recuadro de los Términos que lo cuenta entero. La pantalla la pinta
+   * en la misma barra que el lugar del botón de Google, justo antes, y arma el botón después: se busca ahí al armarlo. Se suma
+   * acá y no en la pantalla porque la entrada de la página del celular tiene un tope de peso. Una sola vez por nota: probar de
+   * nuevo arma el botón otra vez junto a la misma nota.
+   */
+  function sumarLosTerminos(lugarDelBoton: HTMLElement): void {
+    const linea = lugarDelBoton.parentElement?.querySelector<HTMLElement>(":scope > .cmp-apoyo");
+    if (linea && !linea.querySelector("a")) enlaceALosTerminos(linea, p.base.tx("navTerminos"));
+  }
+
+  /**
    * El permiso de quien acaba de entrar con Google. Con el aviso del toque, lo que decía la nota de ese botón cuando lo tocó. Sin
    * el aviso, la nota de ahora, y solo si nunca cambió: si cambió, la persona pudo tocar con el otro texto a la vista.
    */
@@ -189,6 +200,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
         montar: (contenedor, alEntrar, alFallar, textoDeEspera) => {
           // La nota que se pintó junto a este botón. Cambia solo con una pintura nueva de la previa, que arma otro botón.
           const conPerfil = nota?.conPerfil === true;
+          if (conPerfil) sumarLosTerminos(contenedor);
           return p.google.montar(
             contenedor,
             (token) => {
@@ -203,10 +215,6 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
             },
           );
         },
-      },
-      // La nota que dice qué se guarda lleva el enlace al recuadro de los Términos que lo cuenta entero. La de siempre, no.
-      nota: (linea) => {
-        if (nota?.conPerfil === true) enlaceALosTerminos(linea, p.base.tx("navTerminos"));
       },
     },
     // El toque se cuenta desde que este celular tiene el candado: esperar a que otra pestaña termine no gasta el tiempo del toque.

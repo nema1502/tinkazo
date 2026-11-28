@@ -439,6 +439,16 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
       pintarLaCampana(raiz, deps, publico, () => undefined);
       expect(raiz.querySelectorAll(".cmp-accion > .cmp-apoyo")).toHaveLength(1);
       expect(raiz.querySelectorAll(".cmp-accion > .cmp-apoyo a")).toHaveLength(1);
+      // Probar de nuevo arma el botón de Google otra vez junto a la misma nota: el enlace sigue siendo uno.
+      const lugar = raiz.querySelector<HTMLElement>(".cmp-accion > .cmp-google") as HTMLElement;
+      conexion.persona?.google.montar(lugar, () => undefined, () => undefined);
+      expect(raiz.querySelectorAll(".cmp-accion > .cmp-apoyo a")).toHaveLength(1);
+    });
+
+    it("la página del celular no suma nada para el enlace: lo arma la conexión de personas, que se baja aparte", () => {
+      const pantalla = readFileSync("src/campana/previa.ts", "utf8");
+      expect(pantalla).not.toContain("terminos.html");
+      expect(pantalla).not.toContain("navTerminos");
     });
   });
 

@@ -149,10 +149,9 @@ export interface DepsDelCelular {
   /**
    * Solo en una campaña de personas (anotarse sin billetera): la entrada es el botón de Google del sitio. Al entrar sigue la
    * pantalla Hola de siempre, con el nombre, los pedidos de quien organiza y No soy yo, y la persona se anota con un toque en
-   * Acepto. No hay cuenta que leer ni confirmar. Sin esto (todas las demás campañas) la página es la de siempre. `nota` recibe la
-   * línea que se pintó junto al botón de Google, recién pintada, para sumarle lo que solo sabe la conexión de personas.
+   * Acepto. No hay cuenta que leer ni confirmar. Sin esto (todas las demás campañas) la página es la de siempre.
    */
-  persona?: { google: BotonDeGoogle; nota?: (linea: HTMLElement) => void };
+  persona?: { google: BotonDeGoogle };
   /** El nombre de quien entró cuando el perfil llegó después de la sesión, o null. Sin esto el saludo queda como estaba. */
   nombreTardio?: () => Promise<string | null>;
   /**
