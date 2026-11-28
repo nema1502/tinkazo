@@ -80,7 +80,7 @@ export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
 
 /**
  * La tabla de perfiles: una fila por cuenta de Google. `primera_ms` es la primera vez que se guardó, `ultima_ms` la última
- * y `veces` cuántas. Se crea junto con las demás tablas del objeto de cupos.
+ * y `veces` en cuántas campañas se anotó la persona. Se crea junto con las demás tablas del objeto de cupos.
  */
 export function crearTablaDePerfiles(sql: Ejecutar): void {
   sql(

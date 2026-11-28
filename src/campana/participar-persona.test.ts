@@ -393,6 +393,63 @@ describe("participar.html: una campaña de personas", () => {
   });
 });
 
+describe("participar.html: el perfil de quien se anota, con la página abierta", () => {
+  const CON_PERFIL = "Con Google confirmamos que sos vos. Guardamos tu correo, tu nombre y tu foto.";
+  const DE_SIEMPRE = "Con Google confirmamos que sos vos. No te creamos ninguna cuenta.";
+  const estadoConPerfil = (): Paso => ({
+    estado: 200,
+    cuerpo: { fase: "abierta", total: 37, cierraMs: AHORA + 3_600_000, pase: "vale", quitadas: {}, correo: false, perfil: true },
+  });
+  const nota = (): string | undefined => texto("#cmp-saber .cmp-accion > .cmp-apoyo");
+  /** La persona toca el último botón de Google armado: el botón avisa del toque antes de abrir la ventana de Google. */
+  const tocarElBoton = (): void => {
+    const opciones = (gis.renderButton.mock.calls.at(-1) as unknown[] | undefined)?.[1] as { click_listener?: () => void } | undefined;
+    expect(typeof opciones?.click_listener).toBe("function");
+    opciones?.click_listener?.();
+  };
+  const conLaSala = (estados: Paso[]): void =>
+    ponerSala({ campana: [PERSONA], estado: estados, yo: [yoDeSala(false)], alta: [{ estado: 201, cuerpo: { anotada: true } }], resultado: [noEsta] });
+
+  beforeEach(() => {
+    vi.stubEnv("VITE_GUARDAR_PERFIL", "1");
+  });
+
+  it("con la pantalla de entrar a la vista, la nota sigue a la sala en la consulta siguiente y el botón de Google vuelve", async () => {
+    conLaSala([estadoConPerfil(), estadoDeSala()]);
+    await abrir();
+    await hasta(() => gis.renderButton.mock.calls.length > 0);
+    expect(nota()).toBe(CON_PERFIL);
+    await asentar(40_000);
+    await hasta(() => nota() === DE_SIEMPRE);
+    expect(nota()).toBe(DE_SIEMPRE);
+    await hasta(() => document.querySelector("#cmp-saber .cmp-google .gis-falso") !== null);
+    expect(document.querySelector("#cmp-saber .cmp-google .gis-falso")).not.toBeNull();
+  });
+
+  it("el alta lleva el permiso cuando la persona tocó el botón con la nota del perfil a la vista", async () => {
+    conLaSala([estadoConPerfil()]);
+    await abrir();
+    await hasta(() => gis.renderButton.mock.calls.length > 0);
+    tocarElBoton();
+    await entrarYAceptar();
+    expect(cuerpoDe("alta").perfil).toBe(true);
+  });
+
+  it("tocó con la nota de siempre y la sala empezó a guardar mientras Google contestaba: el alta no lleva el permiso", async () => {
+    conLaSala([estadoDeSala(), estadoConPerfil()]);
+    await abrir();
+    await hasta(() => gis.renderButton.mock.calls.length > 0);
+    expect(nota()).toBe(DE_SIEMPRE);
+    tocarElBoton();
+    // Con la ventana de Google abierta llega la consulta siguiente: la sala ya guarda y la pantalla se pinta de nuevo.
+    await asentar(40_000);
+    await hasta(() => nota() === CON_PERFIL);
+    await entrarYAceptar();
+    expect(llamadas.some((l) => l.ruta === "alta")).toBe(true);
+    expect(cuerpoDe("alta")).not.toHaveProperty("perfil");
+  });
+});
+
 describe("participar.html: una campaña de personas en un sitio sin la entrada nueva", () => {
   it("con el interruptor apagado dice que todavía no se puede abrir, sin guion de Google ni más pedidos que la campaña", async () => {
     vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "");
