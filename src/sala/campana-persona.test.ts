@@ -203,11 +203,11 @@ describe("los interruptores", () => {
     expect(clienteDeGoogle({ GOOGLE_CLIENT_ID: ` ${CLIENTE} ` })).toBe(CLIENTE);
   });
 
-  it("el archivo de la sala los trae apagados", () => {
+  it("el archivo de la sala los trae prendidos con el identificador público de Tinkazo", () => {
     const toml = readFileSync(join(process.cwd(), "workers", "sala", "wrangler.toml"), "utf8");
     const lineas = toml.split(/\r?\n/);
-    expect(lineas.filter((l) => /^\s*DIFERIDA\s*=/.test(l))).toEqual(['DIFERIDA = "0"']);
-    expect(lineas.filter((l) => /^\s*GOOGLE_CLIENT_ID\s*=/.test(l))).toEqual(['GOOGLE_CLIENT_ID = ""']);
+    expect(lineas.filter((l) => /^\s*DIFERIDA\s*=/.test(l))).toEqual(['DIFERIDA = "1"']);
+    expect(lineas.filter((l) => /^\s*GOOGLE_CLIENT_ID\s*=/.test(l))).toEqual(['GOOGLE_CLIENT_ID = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com"']);
   });
 
   it("antes de un evento se puede preguntar a la sala si está prendida y con qué identificador de Google, que es público", async () => {
