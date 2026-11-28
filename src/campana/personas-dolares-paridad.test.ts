@@ -1,21 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PREMIOS_CON_ENVIO_MAXIMOS as TOPE_DE_LA_SALA, leerParaActivar } from "../../workers/sala/src/activar";
+import {
+  PREMIOS_CON_ENVIO_MAXIMOS as TOPE_DE_LA_SALA,
+  PREMIO_MINIMO_CON_ENVIO as MINIMO_DE_LA_SALA,
+  leerParaActivar,
+} from "../../workers/sala/src/activar";
 import { HORA_DE_LA_PRUEBA, VARIABLES_DE_ACTIVAR, montarMundoDeActivar, type MundoDeActivar } from "../sala/activar-mundo";
 import { validarCampanaParaElFirmador } from "../sala/validar-campana";
 import type { ConfigDeComision } from "../stellar/comision-config";
 import { network } from "../stellar/config";
 import { type ContextoDeComision, type DepsDeComision, crearControlDeComision } from "../ui/campana-comision";
-import { CENTAVO, DOLAR } from "./comision";
+import { CENTAVO, DOLAR, LLEGA_MINIMO_DEL_RETIRO } from "./comision";
 import { armarCampana } from "./crear/armar";
 import { basesAutomaticas, basesFinales } from "./crear/bases";
 import { UNIDADES_POR_DOLAR } from "./crear/constantes";
 import { comisionDelArmado, costoDeLaCampana } from "./crear/costo";
-import { type FormularioDeCampana, formularioInicial } from "./crear/estado";
+import { type FormularioDeCampana, MONTOS, OTRO_MONTO, formularioInicial } from "./crear/estado";
 import { instanteDe } from "./crear/horas";
 import { GANAN_MAXIMO_CON_ENVIO } from "./crear/modo";
 import { cuentaDePrueba } from "./cuentas-de-prueba";
 import { type Campana, leerCampana } from "./modelo";
-import { PREMIOS_CON_ENVIO_MAXIMOS as TOPE_DEL_PANEL } from "./personas-dolares";
+import { PREMIOS_CON_ENVIO_MAXIMOS as TOPE_DEL_PANEL, PREMIO_MINIMO_CON_ENVIO as MINIMO_DEL_PANEL } from "./personas-dolares";
+import { PREMIO_MINIMO } from "./reglas-de-activar";
 import { TEXTOS_CREAR_CAMPANA } from "./textos-crear";
 import { TEXTOS_SALA_CAMPANA } from "./textos-sala";
 
@@ -146,6 +151,29 @@ describe("el tope de premios de una campaña de personas con dólares", () => {
     expect(TOPE_DE_LA_SALA).toBe(8);
     expect(GANAN_MAXIMO_CON_ENVIO).toBe(TOPE_DE_LA_SALA);
     expect(TOPE_DEL_PANEL).toBe(TOPE_DE_LA_SALA);
+  });
+});
+
+describe("el premio más chico de una campaña de personas con dólares", () => {
+  // Cada premio se manda con un envío que paga su costo, y lo menos que llega así es 1 dólar digital (la ventana de Mandar no arma
+  // uno menor). Si el armado, el panel o la sala dejaran pasar un premio menor, quien organiza pagaría el servicio y no podría
+  // mandarlo.
+  it("es el mismo en el panel y en la sala, y es lo menos que llega con un envío", () => {
+    expect(MINIMO_DE_LA_SALA).toBe(LLEGA_MINIMO_DEL_RETIRO);
+    expect(MINIMO_DEL_PANEL).toBe(MINIMO_DE_LA_SALA);
+    expect(LLEGA_MINIMO_DEL_RETIRO).toBe(DOLAR);
+  });
+
+  it("el piso de los premios de todas las campañas no queda por debajo: lo que se activa siempre se puede mandar", () => {
+    expect(PREMIO_MINIMO >= LLEGA_MINIMO_DEL_RETIRO).toBe(true);
+  });
+
+  it("el armado no puede armar uno menor: sus montos son dólares enteros, desde 5", () => {
+    expect(Math.min(...MONTOS, OTRO_MONTO.minimo)).toBe(5);
+    for (const monto of [...MONTOS, OTRO_MONTO.minimo, OTRO_MONTO.maximo]) {
+      expect(Number.isInteger(monto), String(monto)).toBe(true);
+      expect(BigInt(monto) * UNIDADES_POR_DOLAR >= LLEGA_MINIMO_DEL_RETIRO, String(monto)).toBe(true);
+    }
   });
 });
 

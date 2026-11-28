@@ -980,6 +980,30 @@ describe("antes de cobrar un borrador de personas", () => {
     expect(texto(p, "#cpo-linea")).toBe("320,00 de premio, 4,00 de envío y 6,40 del servicio de Tinkazo.");
   });
 
+  it("con premios menores a 1 dólar, lo menos que se puede mandar, dice que se revise el campo premios y no llega a mirar el cobro", async () => {
+    const m = mundo();
+    const c = conCobro(m);
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ identidad: "persona", premios: ["9900000", "9900000"] }));
+    expect(vistaDe(p)).toBe("elegir");
+    expect(texto(p, "#cpo-aviso")).toBe("Revisá el campo premios.");
+    expect(c.preguntasALaSala).toBe(0);
+    expect(c.preguntasPorPersonas).toBe(0);
+    expect(c.hecho).toEqual([]);
+    expect(c.activaciones).toEqual([]);
+  });
+
+  it("con premios de 1 dólar justo sigue al cobro: se pueden mandar", async () => {
+    const m = mundo();
+    conCobro(m, { saldo: 0n });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ identidad: "persona", premios: ["10000000", "10000000"] }));
+    expect(vistaDe(p)).toBe("previa");
+    // 2 de premios, 1,00 de envío y 1,50 de servicio (el mínimo).
+    expect(texto(p, "#cpo-h")).toBe("Cargá 4,50 dólares digitales");
+    expect(texto(p, "#cpo-linea")).toBe("2,00 de premio, 1,00 de envío y 1,50 del servicio de Tinkazo.");
+  });
+
   it("un borrador de cuentas con 10 premios sigue como siempre", async () => {
     const m = mundo();
     conCobro(m, { saldo: 0n });

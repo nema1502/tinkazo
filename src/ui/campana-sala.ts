@@ -21,6 +21,7 @@ import { clienteDeGoogleDelSitio } from "../campana/persona-bandera";
 import { reglaQueFalla } from "../campana/reglas-de-activar";
 import {
   PREMIOS_CON_ENVIO_MAXIMOS,
+  PREMIO_MINIMO_CON_ENVIO,
   enviosDe,
   esDePersonasConDolares,
   esResultadoEnDolares,
@@ -1838,9 +1839,13 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (regla === "sorteo_ms") return tx("cpoAcSorteoLejos");
     if (regla === "empresa.nombre") return tx("cpoAcNombre");
     if (regla === "premios") return revisa("premios");
-    // En una campaña de personas con premios en dólares cada premio se manda desde la cuenta de quien organiza, y la sala no
-    // activa más de ocho: se dice acá, antes de cobrar.
-    if (esDePersonasConDolares(c) && c.premios.length > PREMIOS_CON_ENVIO_MAXIMOS) return revisa("premios");
+    // En una campaña de personas con premios en dólares cada premio se manda desde la cuenta de quien organiza: la sala no activa
+    // más de ocho, ni un premio menor a lo menos que se puede mandar. Se dice acá, antes de cobrar: nadie paga por premios que
+    // después no se pueden mandar. La regla de arriba ya pide 1 dólar por premio, pero ese es el piso de todas las campañas y el
+    // de mandar es otro: si uno bajara, este no baja con él.
+    const conDolares = esDePersonasConDolares(c);
+    if (conDolares && c.premios.length > PREMIOS_CON_ENVIO_MAXIMOS) return revisa("premios");
+    if (conDolares && c.premios.some((p) => p < PREMIO_MINIMO_CON_ENVIO)) return revisa("premios");
     const v = await deps.validar(texto, deps.ahora());
     if (!v.ok) return v.motivo === "vencida" ? tx("cpoVencida") : revisa(v.campo);
     if (c.cierraMs <= deps.ahora()) return tx("cpoVencida");

@@ -345,6 +345,59 @@ describe("con el premio puesto y el saldo corto", () => {
   });
 });
 
+describe("con el premio puesto menor a lo menos que se puede mandar", () => {
+  // Con el costo del envío, lo menos que llega es 1 dólar digital. La sala y el panel no activan una campaña con un premio menor:
+  // si llega una, la ventana lo dice en lugar de dejar Mandar apagado sin una palabra.
+  const CHICO = "Este premio es menor a 1 dólar digital, lo menos que se puede mandar. No mandamos nada.";
+
+  it("con costo y un premio de 0,50 lo dice, no ofrece a dónde mandarlo y no arma nada", async () => {
+    const m = conCosto();
+    abrirConPremio(m, { llega: D / 2n, para: "Ana P." });
+    await vi.waitFor(() => expect(estado()).toBe(CHICO));
+    expect(document.querySelector(".dlg-estado")?.classList.contains("bad")).toBe(true);
+    expect(principal().disabled).toBe(true);
+    expect(cifra("para")).toBe("Premio de Ana P.");
+    expect(document.querySelector('[data-mandar="pegar-dir"]')).toBeNull();
+    expect(tresNumeros()).toEqual([null, null, null]);
+    principal().click();
+    await Promise.resolve();
+    expect(m.preparados).toEqual([]);
+    expect(m.enviados).toEqual([]);
+  });
+
+  it("lo dice antes que lo que falta: un premio que no se puede mandar no pide cargar", async () => {
+    abrirConPremio(conCosto(), { llega: D / 2n, saldo: 0n });
+    await vi.waitFor(() => expect(estado()).toBe(CHICO));
+    expect(estado()).not.toContain("Te faltan");
+  });
+
+  it("con 1 dólar justo se manda: sale el dólar más el costo y llega el dólar entero", async () => {
+    const m = conCosto();
+    abrirConPremio(m, { llega: D });
+    await pegarLaDireccion();
+    expect(tresNumeros()).toEqual(["1,50 dólares digitales", "0,50 dólares digitales", "1,00 dólares digitales"]);
+    principal().click();
+    await vi.waitFor(() => expect(m.enviados).toHaveLength(1));
+    expect(m.preparados[0]?.monto).toBe(D + COSTO.stroops);
+  });
+
+  it("sin costo, el mismo premio se manda como cualquier otro: el piso es del envío con costo", async () => {
+    const m = mundo();
+    abrirConPremio(m, { llega: D / 2n });
+    await pegarLaDireccion();
+    expect(estado()).not.toBe(CHICO);
+    principal().click();
+    await vi.waitFor(() => expect(m.enviados).toHaveLength(1));
+    expect(m.preparados[0]?.monto).toBe(D / 2n);
+  });
+
+  it("en inglés", async () => {
+    setLang("en");
+    abrirConPremio(conCosto(), { llega: D / 2n });
+    await vi.waitFor(() => expect(estado()).toBe("This prize is less than 1 digital dollar, the least that can be sent. Nothing was sent."));
+  });
+});
+
 describe("de quién es el premio", () => {
   const cuerpo = (): Element | null => document.querySelector(".dlg-cuerpo");
 
@@ -493,6 +546,10 @@ describe("los textos del premio puesto", () => {
       es: "Hay otro envío en camino. Esperá unos minutos y probá de nuevo.",
       en: "Another transfer is on its way. Wait a few minutes and try again.",
     },
+    saldoMandarPremioChico: {
+      es: "Este premio es menor a 1 dólar digital, lo menos que se puede mandar. No mandamos nada.",
+      en: "This prize is less than 1 digital dollar, the least that can be sent. Nothing was sent.",
+    },
   };
   const idiomas = ["es", "en"] as const;
   const delIdioma = (lang: "es" | "en", clave: string): string => {
@@ -500,7 +557,7 @@ describe("los textos del premio puesto", () => {
     return typeof valor === "string" ? valor : "";
   };
 
-  it("los tres están en español y en inglés, con el texto acordado", () => {
+  it("todos están en español y en inglés, con el texto acordado", () => {
     for (const [clave, texto] of Object.entries(TEXTOS)) {
       for (const lang of idiomas) expect(delIdioma(lang, clave), `${lang}.${clave}`).toBe(texto[lang]);
     }

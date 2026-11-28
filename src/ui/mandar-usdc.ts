@@ -501,6 +501,12 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
   const montoDePartida = (): bigint => (premio === null ? o.saldo : premio + (costoVigente()?.stroops ?? 0n));
   /** Con el premio puesto, cuánto le falta al saldo para mandarlo entero, o `null` si alcanza. El monto nunca se baja para que alcance. */
   const faltaParaElPremio = (): bigint | null => (premio !== null && !estado.fin && estado.monto > o.saldo ? estado.monto - o.saldo : null);
+  /**
+   * Con el premio puesto y el costo del envío, un premio menor a lo menos que llega con un retiro (1 dólar digital) no se puede
+   * mandar. El panel y la sala no activan una campaña así, pero si llega una, la ventana lo dice en lugar de dejar Mandar apagado
+   * sin decir por qué.
+   */
+  const premioChico = (): boolean => premio !== null && !estado.fin && costoVigente() !== null && premio < LLEGA_MINIMO;
   /** Lo que llega al destino con el monto elegido: lo mismo sin costo, y el monto menos el costo con costo. */
   const llegaAhora = (): bigint => {
     const costo = costoVigente();
@@ -584,6 +590,14 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
     const total = estado.fin ? "" : `<p class="saldo-total">${esc(con(t("saldoTenes"), { n: formato(o.saldo) }))}</p>`;
     // De quién es el premio, arriba de todo y en cada estado de la ventana: también cuando el saldo no alcanza y ya mandado.
     const paraQuien = deQuien === "" ? "" : `<h3 class="saldo-titulo" data-mandar="para">${esc(con(t("saldoMandarPremioDe"), { nombre: deQuien }))}</h3>`;
+    if (premioChico()) {
+      // Un premio que con el costo del envío no se puede mandar: no se arma nada y la pantalla dice por qué, antes que cuánto falta.
+      d.cuerpo.innerHTML = paraQuien + total;
+      boton.disabled = true;
+      linea.classList.remove("ok");
+      decir(t("saldoMandarPremioChico"), true);
+      return;
+    }
     const faltaPremio = faltaParaElPremio();
     if (faltaPremio !== null) {
       // Con el premio puesto y el saldo corto no se baja el monto ni se arma nada: la pantalla dice cuánto falta.

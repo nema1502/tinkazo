@@ -6,6 +6,7 @@
  *
  * Una campaña de cuentas y una de premio en mano no son de este modo: para ellas todo lo de este archivo dice que no, o cero.
  */
+import { LLEGA_MINIMO_DEL_RETIRO } from "./comision";
 import type { Campana } from "./modelo";
 import type { PasoDelPuente } from "./puente";
 
@@ -15,6 +16,13 @@ import type { PasoDelPuente } from "./puente";
  * intento que falle. La sala exige el mismo tope al activar, así que el panel lo dice antes de cobrar.
  */
 export const PREMIOS_CON_ENVIO_MAXIMOS = 8;
+
+/**
+ * Lo menos que puede ser cada premio de una campaña de personas con dólares: lo menos que llega con un envío que paga su costo
+ * (1 dólar digital). Un premio menor no se podría mandar, así que la sala no activa una campaña así y el panel lo dice antes de
+ * cobrar: nunca queda plata cobrada por un premio que no se puede mandar.
+ */
+export const PREMIO_MINIMO_CON_ENVIO = LLEGA_MINIMO_DEL_RETIRO;
 
 /** El paso del resultado, con sus filas. */
 export type PasoDeResultado = Extract<PasoDelPuente, { paso: "resultado" }>;
