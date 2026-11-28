@@ -350,16 +350,46 @@ describe("participar.html: una campaña de personas", () => {
     expect(guiones).toHaveLength(0);
   });
 
-  it("la sala que ya no existe y un recuerdo de que ganó dicen que el premio se entrega con quien organiza", async () => {
+  it("la sala que ya no existe y un recuerdo de que ganó dicen Ganaste, el premio y que hable con quien organiza", async () => {
     ponerSala({ campana: [noEsta] });
     localStorage.setItem(
       `tinkazo.campana.${SALA}`,
-      JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA }),
+      JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA, premio: "Auriculares de Alcancía Andina" }),
     );
     await abrir();
-    expect(texto("#cmp-estado .cmp-grande")).toBe("Tu premio te lo da quien organiza");
+    expect(texto("#cmp-estado h1")).toBe("Ganaste");
+    const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
+    expect(apoyo).toEqual(["Auriculares de Alcancía Andina", "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio."]);
+    // Desde el celular no se recibe nada: no hay ningún botón.
     expect(document.querySelector("#cmp-estado .primary")).toBeNull();
     expect(guiones).toHaveLength(0);
+  });
+
+  it("con un recuerdo de antes, sin el premio, dice igual Ganaste y con quién hablar, y lleva al comprobante si lo recuerda", async () => {
+    ponerSala({ campana: [noEsta] });
+    localStorage.setItem(
+      `tinkazo.campana.${SALA}`,
+      JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "gano", comprobante: "/verificar.html?x=1", guardado: AHORA }),
+    );
+    await abrir();
+    expect(texto("#cmp-estado h1")).toBe("Ganaste");
+    expect([...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent)).toEqual([
+      "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio.",
+    ]);
+    const enlace = document.querySelector<HTMLAnchorElement>("#cmp-estado a.primary");
+    expect(enlace?.textContent).toBe("Ver cómo se eligió");
+    expect(enlace?.getAttribute("href")).toBe("/verificar.html?x=1");
+  });
+
+  it("la sala que ya no existe y un recuerdo de que no ganó dicen que terminó, sin Ganaste", async () => {
+    ponerSala({ campana: [noEsta] });
+    localStorage.setItem(
+      `tinkazo.campana.${SALA}`,
+      JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "otra", comprobante: null, guardado: AHORA, premio: "Auriculares de Alcancía Andina" }),
+    );
+    await abrir();
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este sorteo ya terminó");
+    expect(texto("#cmp-estado")).not.toContain("Ganaste");
   });
 });
 

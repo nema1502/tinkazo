@@ -404,6 +404,16 @@ export function pintarAdentro(
 }
 
 /**
+ * Lo que se lleva quien ganó y quién se lo da (Auriculares de Casa Andina): un premio, y con premio en mano el texto solo, sin el
+ * para cuántas personas. Lo dicen Ganaste y el cierre, y una campaña de personas lo recuerda para cuando la sala ya no esté.
+ */
+export const premioDeQuienGano = (deps: DepsDelCelular): string =>
+  sustituir(deps.tx("cpPremioDe"), {
+    premio: textoDelPremio({ ...deps.campana, premios: deps.campana.premios.slice(0, 1) }, deps.idioma()),
+    empresa: deps.campana.empresa.nombre,
+  });
+
+/**
  * El resultado favorable y el camino para recibir el primer premio. La línea de siempre pide dejar la cuenta lista; con la
  * variante de `premio.ts` (cuando la cuenta de este navegador es de las que cambian algo) dice lo que de verdad corresponde, y
  * con una cuenta que se usó en otro navegador la principal pasa a llevar el enlace allá y Recibir queda de texto.
@@ -425,12 +435,7 @@ export function pintarGano(
   const izq = caja("cmp-izq cmp-hero");
   izq.append(marcaDeTilde());
   titulo(izq, deps.tx("cpGanaste"));
-  // Quien ganó se lleva un premio: con premio en mano es el texto solo, sin el para cuántas personas.
-  const premio = textoDelPremio({ ...deps.campana, premios: deps.campana.premios.slice(0, 1) }, deps.idioma());
-  parrafo(izq, sustituir(deps.tx("cpPremioDe"), {
-    premio,
-    empresa: deps.campana.empresa.nombre,
-  }), "cmp-premio-resultado");
+  parrafo(izq, premioDeQuienGano(deps), "cmp-premio-resultado");
   // En una campaña de personas no hay nada que recibir desde el celular: la misma pantalla trae el código y, mientras no llegó,
   // dice dónde se entrega el premio. Con la sala ya terminada, con código o sin él, dice que hable con quien organiza.
   if (deps.persona && (!lineaDelCodigo(izq, deps, datos.codigo) || datos.termino)) {
@@ -469,7 +474,7 @@ function lineaDelCodigo(destino: HTMLElement, deps: DepsDelCelular, codigo: stri
 }
 
 /** Las líneas de un aviso grande, con el botón de abajo cuando hay un comprobante para ver. */
-function pintarResultado(
+export function pintarResultado(
   raizPrincipal: HTMLElement,
   clase: string,
   lineas: { titulo: string; rotulos?: string[]; apoyo: string[]; problema?: boolean },
@@ -543,13 +548,7 @@ export function pintarTermino(
   // En una campaña de personas la sala ya no existe: desde el celular no se puede recibir nada. Quien ganó sigue sabiéndolo, y
   // se le dice con quién hablar.
   const apoyo = gano
-    ? [
-        sustituir(deps.tx("cpPremioDe"), {
-          premio: textoDelPremio({ ...deps.campana, premios: deps.campana.premios.slice(0, 1) }, deps.idioma()),
-          empresa: deps.campana.empresa.nombre,
-        }),
-        deps.tx("cpTerminoGanaste"),
-      ]
+    ? [premioDeQuienGano(deps), deps.tx("cpTerminoGanaste")]
     : memoria?.resultado === "otra"
       ? [deps.tx("cpOtraPersona"), deps.tx("cpGracias")]
       : [deps.tx("cpPreguntaEnStand")];

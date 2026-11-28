@@ -31,6 +31,8 @@ interface OpcionesDelBoton {
   logo_alignment: "left";
   width: number;
   locale: string;
+  /** Lo que Google llama cuando la persona toca el botón, antes de abrir su ventana. */
+  click_listener?: () => void;
 }
 
 interface RespuestaDeGoogle {
@@ -117,13 +119,15 @@ export interface BotonDeGoogleDeVerdad {
   /**
    * Pone el botón en `contenedor` (baja el guion si hace falta). Cada vez que la persona entra con Google llama a `alEntrar` con
    * el token de identidad. Si el guion no baja, el botón no termina de aparecer en `ESPERA_DEL_BOTON_MS` o Google no entrega nada,
-   * llama a `alFallar`. Con `textoDeEspera` deja esa línea en el lugar del botón hasta que aparece. Devuelve cómo sacar el botón.
+   * llama a `alFallar`. Con `textoDeEspera` deja esa línea en el lugar del botón hasta que aparece. `alTocar` se llama en el
+   * instante en que la persona toca este botón, si Google lo avisa. Devuelve cómo sacar el botón.
    */
   montar: (
     contenedor: HTMLElement,
     alEntrar: (credencial: string) => void,
     alFallar: (falla: FallaDeEntrada) => void,
     textoDeEspera?: string,
+    alTocar?: () => void,
   ) => () => void;
 }
 
@@ -140,7 +144,7 @@ export function botonDeGoogle(o: {
   /** Quien recibe lo que entregue Google: el último botón montado. Google se inicia una sola vez por página. */
   let receptor: ((respuesta: RespuestaDeGoogle) => void) | null = null;
   return {
-    montar: (contenedor, alEntrar, alFallar, textoDeEspera) => {
+    montar: (contenedor, alEntrar, alFallar, textoDeEspera, alTocar) => {
       let vivo = true;
       let aparecio = false;
       const cargados = new WeakSet<Element>();
@@ -208,6 +212,14 @@ export function botonDeGoogle(o: {
             // Google acepta de 200 a 400 píxeles.
             width: Math.max(200, Math.min(320, contenedor.clientWidth || 280)),
             locale: o.idioma(),
+            // El toque de la persona, antes de que se abra la ventana de Google: lo que tenía a la vista en ese instante es lo que vale.
+            ...(alTocar
+              ? {
+                  click_listener: () => {
+                    if (vivo) alTocar();
+                  },
+                }
+              : {}),
           });
           revisar();
         },

@@ -14,6 +14,11 @@ export interface MemoriaDeCampana {
   resultado: "gano" | "otra" | null;
   comprobante: string | null;
   guardado: number;
+  /**
+   * Solo en una campaña de personas: el premio y quién lo da, ya escrito (Auriculares de Casa Andina). Cuando la sala se borra, la
+   * página no tiene la campaña de dónde leerlo, y quien ganó lo sigue viendo con su Ganaste. Las demás campañas no lo guardan.
+   */
+  premio?: string;
 }
 
 export const VIDA_MEMORIA_MS = 7 * 24 * 3_600_000;
@@ -33,7 +38,8 @@ function esMemoria(valor: unknown): valor is MemoriaDeCampana {
     && (m.resultado === "gano" || m.resultado === "otra" || m.resultado === null)
     && (typeof m.comprobante === "string" || m.comprobante === null)
     && typeof m.guardado === "number"
-    && Number.isFinite(m.guardado);
+    && Number.isFinite(m.guardado)
+    && (m.premio === undefined || (m.cuenta === SIN_CUENTA && typeof m.premio === "string"));
 }
 
 /** Lee solo recuerdos íntegros y vigentes. Un recuerdo vencido se borra para no revivir una sala vieja. */
@@ -59,13 +65,17 @@ export function leerMemoria(almacen: Storage | null, sala: string, ahora: number
       resultado: valor.resultado,
       comprobante: valor.comprobante,
       guardado: valor.guardado,
+      ...(valor.premio !== undefined ? { premio: valor.premio } : {}),
     };
   } catch {
     return null;
   }
 }
 
-/** Guarda una copia con los cinco campos permitidos, aunque quien llama tenga un objeto más amplio. */
+/**
+ * Guarda una copia con los cinco campos permitidos, aunque quien llama tenga un objeto más amplio, y el premio solo en una
+ * campaña de personas.
+ */
 export function guardarMemoria(almacen: Storage | null, sala: string, m: MemoriaDeCampana): void {
   if (!almacen) return;
   const recuerdo: MemoriaDeCampana = {
@@ -74,6 +84,7 @@ export function guardarMemoria(almacen: Storage | null, sala: string, m: Memoria
     resultado: m.resultado,
     comprobante: m.comprobante,
     guardado: m.guardado,
+    ...(m.cuenta === SIN_CUENTA && m.premio !== undefined ? { premio: m.premio } : {}),
   };
   try {
     almacen.setItem(claveDeMemoria(sala), JSON.stringify(recuerdo));

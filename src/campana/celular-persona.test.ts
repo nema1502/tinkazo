@@ -286,6 +286,33 @@ describe("una campaña de personas: la previa", () => {
     expect(texto(mundo, "#cmp-saber .cmp-contador")).toBe("52 personas ya se anotaron");
   });
 
+  it("con la previa a la vista, si la sala empieza o deja de guardar el perfil, la previa se pinta de nuevo y dice lo que se guarda", async () => {
+    let perfil = true;
+    // Los dos textos los cambia el celular de personas según lo que dijo la sala (conectar-persona.ts): acá, según el estado público.
+    const DEL_PERFIL: Record<string, string> = { cpEntrarNotaPersona: "nota del perfil", cpQueGuardamosPersona: "guardamos el perfil" };
+    const { mundo, g } = await montarPersona({
+      publico: async () => ({ ...publico(), ...(perfil ? { perfil: true } : {}) }),
+      tx: (clave) => (perfil ? DEL_PERFIL[clave] : undefined) ?? TEXTOS_CAMPANA.es[clave] ?? clave,
+    });
+    const nota = (): string | undefined => texto(mundo, "#cmp-saber .cmp-accion > .cmp-apoyo");
+    const reglas = (): string => texto(mundo, "#cmp-saber .cmp-reglas") ?? "";
+    expect(nota()).toBe("nota del perfil");
+    expect(reglas()).toContain("guardamos el perfil");
+    perfil = false;
+    await mundo.disparar(15_000);
+    expect(nota()).toBe(TEXTOS_CAMPANA.es.cpEntrarNotaPersona);
+    expect(reglas()).toContain(TEXTOS_CAMPANA.es.cpQueGuardamosPersona);
+    expect(reglas()).not.toContain("guardamos el perfil");
+    expect(g.montajes).toHaveLength(2);
+    perfil = true;
+    await mundo.disparar(15_000);
+    expect(nota()).toBe("nota del perfil");
+    expect(g.montajes).toHaveLength(3);
+    // Sin cambio en lo que dice la sala, el botón de Google no se vuelve a armar.
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(3);
+  });
+
   it("al volver a abrir el enlace ya anotada no pide Google: la reconoce la llave del celular", async () => {
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });

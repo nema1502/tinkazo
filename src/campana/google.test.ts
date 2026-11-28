@@ -143,6 +143,29 @@ describe("botonDeGoogle", () => {
     expect(viejo).not.toHaveBeenCalled();
   });
 
+  it("avisa el toque de cada botón con el aviso de clics de Google, y un botón que ya se sacó no avisa", async () => {
+    const { api, boton } = await armar();
+    const tocarA = vi.fn();
+    const tocarB = vi.fn();
+    const sacarA = boton.montar(document.createElement("div"), () => undefined, () => undefined, undefined, tocarA);
+    boton.montar(document.createElement("div"), () => undefined, () => undefined, undefined, tocarB);
+    await vi.advanceTimersByTimeAsync(0);
+    const avisoDe = (n: number): (() => void) | undefined => (api.renderButton.mock.calls[n]?.[1] as { click_listener?: () => void }).click_listener;
+    avisoDe(1)?.();
+    expect(tocarB).toHaveBeenCalledTimes(1);
+    expect(tocarA).not.toHaveBeenCalled();
+    sacarA();
+    avisoDe(0)?.();
+    expect(tocarA).not.toHaveBeenCalled();
+  });
+
+  it("sin quien escuche el toque, el botón se arma como siempre, sin el aviso de clics", async () => {
+    const { api, boton } = await armar();
+    boton.montar(document.createElement("div"), () => undefined, () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.renderButton.mock.calls[0]?.[1]).not.toHaveProperty("click_listener");
+  });
+
   it("sin credencial avisa la falla y no entra nadie", async () => {
     const { api, boton } = await armar();
     const entrar = vi.fn();
