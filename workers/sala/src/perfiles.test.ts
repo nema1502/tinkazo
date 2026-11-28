@@ -236,10 +236,37 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
     }
   });
 
-  it("una frase que no nombra el correo no lo frena, ni lo frenan dos frases distintas juntas", () => {
-    const de_hoy = [
+  it("una frase que dice que se guarda no se salva si otra frase de las bases le pone un límite o la borra", () => {
+    const de_a_dos = [
+      "Tinkazo guarda tu correo. Se borra al terminar el sorteo.",
+      "Tinkazo guarda tu correo. Solo hasta el sorteo.",
+      "Tinkazo guarda tu correo. Un día y listo.",
+      "Tinkazo guarda tu correo para tu cuenta. Después del evento, nunca más.",
+      "Tinkazo keeps your email. It is deleted after the draw.",
+      "Your email is stored for your account. Only until the draw.",
+      "Tinkazo keeps your email. For one day, then it is gone.",
       "No hace falta comprar nada. Tinkazo guarda tu correo para tu cuenta.",
       "Nobody needs to buy anything. Tinkazo keeps your email for your account.",
+      // La frase que se escribe sola remite a los Términos: una frase que promete borrar o un plazo la contradice.
+      "Lo que guarda Tinkazo está en sus Términos. Todo se borra al terminar el sorteo.",
+      "Lo que guarda Tinkazo está en sus Términos. Se elimina todo después del evento.",
+      "What Tinkazo keeps is in its Terms. Everything is deleted after the draw.",
+      "What Tinkazo keeps is in its Terms. It is all gone until the next event, and erased after.",
+      "Todo se borra al terminar el sorteo.",
+    ];
+    for (const frase of de_a_dos) {
+      expect(basesDicenQueNoSeGuarda(firmado({ es: frase, en: HOY_EN })), frase).toBe(true);
+      expect(basesDicenQueNoSeGuarda(firmado({ es: HOY_ES, en: frase })), frase).toBe(true);
+    }
+    // El límite puede estar en el texto del otro idioma: las bases se leen enteras.
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo guarda tu correo.", en: "It is gone after the draw." }))).toBe(true);
+    expect(basesDicenQueNoSeGuarda(firmado({ es: HOY_ES, en: "What Tinkazo keeps is in its Terms. It is deleted after the draw." }))).toBe(true);
+    // Varias frases que solo dicen que se guarda siguen sin frenarlo.
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo guarda tu correo. Tinkazo guarda tu nombre y tu foto.", en: "Tinkazo keeps your email. Your name and photo are stored." }))).toBe(false);
+  });
+
+  it("una frase que no nombra el correo no lo frena, tampoco junto a la que remite a los Términos", () => {
+    const de_hoy = [
       "Lo que guarda Tinkazo está en sus Términos. No hace falta nada más.",
       "Sin compras. Ningún pedido cambia quién gana.",
       "Dado que es gratis, no hace falta comprar nada.",
@@ -365,6 +392,14 @@ describe("lo que dicen los documentos de la sala", () => {
     expect(borrar).toEqual([]);
     expect(despues).toEqual([{ "count(*)": 0 }]);
     expect(b.filas().map((f) => f.nombre)).toEqual(["Beto"]);
+  });
+
+  it("ninguno promete que se frena cualquier redacción, y los dos dicen que las bases se leen enteras", () => {
+    for (const [nombre, texto] of documentos) {
+      expect(dice(texto, "cualquier redacción"), `${nombre}: cualquier redacción`).toBe(false);
+      expect(dice(texto, /bases se leen enteras/), `${nombre}: se leen enteras`).toBe(true);
+      expect(dice(texto, /de borrar o de plazo/), `${nombre}: las palabras de borrar o de plazo`).toBe(true);
+    }
   });
 
   it("ninguno sigue diciendo, sin más, que del token no se guarda nada", () => {

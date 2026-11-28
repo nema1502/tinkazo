@@ -427,9 +427,13 @@ Nace apagado, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta
   el correo (las armadas antes de este cambio dicen que Tinkazo no guarda el correo) no guarda perfiles y su estado público no
   trae `"perfil"`, con los interruptores como estén. No se busca una lista de las formas de negarlo: una frase que habla de lo que se guarda (nombra el
   correo, trae un verbo de guardar o de juntar datos, o nombra los datos de la persona, en español, inglés, portugués o
-  francés) frena, con cualquier redacción y también en unas bases escritas a mano, salvo que esté hecha entera con las palabras de una lista cerrada
+  francés) frena, también en unas bases escritas a mano, salvo que esté hecha entera con las palabras de una lista cerrada
   con la que solo se puede decir que Tinkazo guarda (`SE_ADMITE`). Si nombra el correo, además trae un verbo de guardar. Una
-  frase suelta que solo niega también frena. Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
+  frase suelta que solo niega también frena. Las bases se leen enteras, con todos sus idiomas juntos: si una frase dice con
+  sus palabras que Tinkazo guarda, todas las demás tienen que estar hechas con `SE_ADMITE`, y solo la frase que se escribe
+  sola y remite a los Términos convive con frases de otra cosa. Una palabra de borrar o de plazo (`BORRA_O_PLAZO`) en
+  cualquier parte de las bases también frena. Esa es una lista y no una lista cerrada: junto a la frase que remite a los
+  Términos, una promesa de borrar escrita sin ninguna de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
   las que se escriben solas en una campaña de personas, no frenan. Lo decide la sala de esa campaña
   en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.

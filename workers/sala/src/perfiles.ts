@@ -35,9 +35,10 @@ export function perfilesPrendido(env: VariablesDePerfiles & VariablesDePersonas)
  * solo se puede decir que Tinkazo guarda (Tinkazo guarda tu correo para tu cuenta, your email is stored for your account,
  * lo que guarda Tinkazo está en sus Términos). Si nombra el correo, además tiene que traer un verbo de guardar. No se busca
  * una lista de las formas de negarlo ni de ponerle un límite: cualquier otra palabra en esa frase la frena (no, tampoco,
- * evita, deja de, se abstiene, avoids, stops, solo hasta, se borra) y así frena cualquier redacción, también en unas bases
- * escritas a mano. Ante la duda vale más no guardar: también frena una frase que nombra el correo
- * para otra cosa (tu correo se usa solo para avisarte). Unas bases que no hablan de lo que se guarda no lo frenan.
+ * evita, deja de, se abstiene, avoids, stops, solo hasta, se borra), también en unas bases escritas a mano. Lo que pasa
+ * con las demás frases de las bases lo dice `frenanElCorreo`. Ante la duda vale más no guardar: también frena una frase que
+ * nombra el correo para otra cosa (tu correo se usa solo para avisarte). Unas bases que no hablan de lo que se guarda no lo
+ * frenan.
  */
 const CORREO = /correo|e-?mail|mail|electr[oó]nic|courriel/u;
 const GUARDAR =
@@ -67,26 +68,60 @@ const palabras = (dicho: string): string[] =>
     .filter((palabra) => palabra.length > 0);
 
 /**
- * Si alguna frase del texto habla de lo que se guarda sin decir solo que Tinkazo lo guarda (ver `CORREO`), o es una negación
- * suelta. Las frases se cortan en cada punto o signo de cierre, y no en los saltos de línea: una frase partida en dos
- * renglones sigue siendo una.
+ * La frase que se escribe sola en las bases de una campaña de personas, en sus dos idiomas, ya en palabras: no dice qué se
+ * guarda, remite a los Términos. Es la única frase sobre lo que se guarda que convive con frases de cualquier otra cosa.
  */
-const frenaElCorreo = (texto: string): boolean =>
-  texto.split(/[.!?]+/u).some((frase) => {
-    const dicho = paraComparar(frase);
-    const suyas = palabras(dicho);
+const REMITE_A_LOS_TERMINOS = new Set(["lo que guarda tinkazo está en sus términos", "what tinkazo keeps is in its terms"]);
+/**
+ * Las palabras de borrar o de plazo, en los cuatro idiomas, al comienzo de una palabra. Una sola en cualquier parte de las
+ * bases frena el guardado, hable o no esa frase del correo: contradice lo que dice la pantalla. Es una lista, y no una lista
+ * cerrada: después de la frase que remite a los Términos, una promesa de borrar escrita sin ninguna de estas palabras no se
+ * detecta. Las bases que se escriben solas no usan ninguna.
+ */
+const BORRA_O_PLAZO = new RegExp(
+  "(?:^|[^\\p{L}\\p{N}])(?:" +
+    [
+      "borr", "elimin", "suprim", "destru", "descart", "purg", "olvid", "anonim", "expir", "caduc", "venc", "hasta", "durante",
+      "mientras", "tempor", "delet", "eras", "remov", "destroy", "discard", "forget", "forgot", "anonym", "until", "till",
+      "during", "while", "apag", "exclu", "até", "efface", "oubli", "jusqu", "pendant",
+    ].join("|") +
+    ")",
+  "u",
+);
+
+/**
+ * Si las bases frenan el guardado. Se leen enteras: todos sus textos, en todos sus idiomas, cortados en frases en cada punto
+ * o signo de cierre y no en los saltos de línea (una frase partida en dos renglones sigue siendo una). Frenan si una frase es
+ * una negación suelta, si una frase habla de lo que se guarda sin decir solo que Tinkazo lo guarda (ver `CORREO`), o si
+ * aparece una palabra de borrar o de plazo (`BORRA_O_PLAZO`). Y si una frase dice con sus palabras que Tinkazo guarda, y no es
+ * la que remite a los Términos, todas las demás frases de las bases tienen que estar hechas con las palabras de `SE_ADMITE`:
+ * una frase de otra cosa podría ponerle un límite sin nombrar el correo (Tinkazo guarda tu correo. Solo un día.).
+ */
+function frenanElCorreo(textos: readonly string[]): boolean {
+  const frases = textos
+    .flatMap((texto) => texto.split(/[.!?]+/u))
+    .map((frase) => {
+      const dicho = paraComparar(frase);
+      return { dicho, suyas: palabras(dicho) };
+    });
+  let diceQueGuardaConSusPalabras = false;
+  for (const { dicho, suyas } of frases) {
     if (suyas.length > 0 && suyas.every((palabra) => SOLO_NIEGA.has(palabra))) return true;
+    if (BORRA_O_PLAZO.test(dicho)) return true;
     const nombraElCorreo = CORREO.test(dicho);
     const hablaDeGuardar = GUARDAR.test(dicho);
-    if (!nombraElCorreo && !hablaDeGuardar && !DATOS.test(dicho)) return false;
+    if (!nombraElCorreo && !hablaDeGuardar && !DATOS.test(dicho)) continue;
     const soloDiceQueSeGuarda = suyas.every((palabra) => SE_ADMITE.has(palabra)) && (!nombraElCorreo || hablaDeGuardar);
-    return !soloDiceQueSeGuarda;
-  });
+    if (!soloDiceQueSeGuarda) return true;
+    if (!REMITE_A_LOS_TERMINOS.has(suyas.join(" "))) diceQueGuardaConSusPalabras = true;
+  }
+  return diceQueGuardaConSusPalabras && !frases.every(({ suyas }) => suyas.every((palabra) => SE_ADMITE.has(palabra)));
+}
 
 /**
  * Si las bases firmadas de una campaña dicen, en cualquiera de sus idiomas, que no se guarda el correo, o hablan de él sin
- * decir sin vueltas que se guarda (ver `CORREO`). Recibe el texto firmado entero y mira cada texto que haya dentro de su campo
- * `bases`, sin importar mayúsculas. Una campaña así no guarda
+ * decir sin vueltas que se guarda (ver `frenanElCorreo`). Recibe el texto firmado entero y lee juntos todos los textos que haya
+ * dentro de su campo `bases`, sin importar mayúsculas. Una campaña así no guarda
  * perfiles ni le dice al celular que se guardan: se porta como con el perfil apagado. Un texto que no se puede leer cuenta
  * como si trajera la frase, porque ante la duda no se guarda. Nunca lanza.
  */
@@ -96,15 +131,16 @@ export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
     if (typeof campana !== "object" || campana === null || Array.isArray(campana)) return true;
     // Las bases son un texto por idioma. Se recorren con una pila y no con llamadas, para que ninguna forma rara las frene.
     const pendientes: unknown[] = [(campana as Record<string, unknown>).bases];
+    const textos: string[] = [];
     while (pendientes.length > 0) {
       const parte = pendientes.pop();
       if (typeof parte === "string") {
-        if (frenaElCorreo(parte)) return true;
+        textos.push(parte);
       } else if (typeof parte === "object" && parte !== null) {
         for (const valor of Object.values(parte)) pendientes.push(valor);
       }
     }
-    return false;
+    return frenanElCorreo(textos);
   } catch {
     return true;
   }
