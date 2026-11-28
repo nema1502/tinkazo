@@ -18,20 +18,20 @@ export const TEXTOS_DEL_PERFIL: Record<Lang, Record<string, string>> = {
       "Con Google confirmamos que sos vos. Guardamos tu correo, tu nombre y tu foto hasta que pidas borrarlos, para saber quiénes " +
       "usan Tinkazo y escribirte por tus sorteos o novedades.",
     cpQueGuardamosPerfil:
-      "Qué guardamos: tu correo, tu nombre y tu foto de Google, para tu cuenta de Tinkazo, hasta que pidas borrarlos. Los usamos " +
-      "para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. Quien organiza no recibe tu " +
-      "correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. En la lista del sorteo queda un código que no dice " +
-      "quién sos. El nombre con que salís en la pantalla queda hasta mañana.",
+      "Qué guardamos: tu correo, tu nombre y tu foto de Google, en un registro que no es una cuenta para entrar, hasta que pidas " +
+      "borrarlos. Los usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. Quien " +
+      "organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. En la lista del sorteo queda " +
+      "un código que no dice quién sos. El nombre con que salís en la pantalla queda hasta mañana.",
   },
   en: {
     cpEntrarNotaPerfil:
       "Google confirms it's you. We keep your email, name and photo until you ask us to delete them, to know who uses Tinkazo and " +
       "to write to you about your draws or news.",
     cpQueGuardamosPerfil:
-      "What we keep: your Google email, name and photo, for your Tinkazo account, until you ask us to delete them. We use them to " +
-      "know who uses Tinkazo and to write to you about your draws or about news of the service. The organizer doesn't get your " +
-      "email or your photo. Your name may show on the event screen. The draw list only holds a code that doesn't say who you are. " +
-      "The name you show up with on the screen stays until tomorrow.",
+      "What we keep: your Google email, name and photo, in a record that isn't an account you can sign in to, until you ask us to " +
+      "delete them. We use them to know who uses Tinkazo and to write to you about your draws or about news of the service. The " +
+      "organizer doesn't get your email or your photo. Your name may show on the event screen. The draw list only holds a code that " +
+      "doesn't say who you are. The name you show up with on the screen stays until tomorrow.",
   },
 };
 

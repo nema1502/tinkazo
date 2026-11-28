@@ -388,7 +388,8 @@ contra un archivo grabado con la sala de antes de este modo. `src/sala/campana-p
 
 #### El perfil de quien se anota con Google
 
-Al anotarse con Google en una campaña de personas, la sala puede guardar el perfil de esa persona, que es su cuenta de Tinkazo.
+Al anotarse con Google en una campaña de personas, la sala puede guardar el perfil de esa persona: un registro con sus datos, que
+no es una cuenta, porque ninguna ruta deja entrar con él.
 Nace apagado, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta, ninguna tabla con datos y ningún registro cambian.
 
 - **Qué se guarda.** Una fila por cuenta de Google en la tabla `perfiles`: `id` (`google:` y el identificador de la cuenta, el

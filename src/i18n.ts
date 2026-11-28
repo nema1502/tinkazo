@@ -2525,8 +2525,9 @@ export const T: Record<Lang, Dict> = {
       "En algunas campañas te anotás con tu cuenta de Google y no hace falta nada más. " +
       "El botón es de Google: al usarlo, Google sabe que entraste a Tinkazo, como en cualquier sitio donde entrás con Google. Google nos confirma quién sos. " +
       "Cuando la pantalla donde te anotás lo dice, Tinkazo guarda tu correo, tu nombre, la dirección de tu foto de perfil y el identificador de tu cuenta de Google, " +
-      "con la fecha de la primera y de la última vez que te anotaste y cuántas veces lo hiciste: es tu cuenta de Tinkazo. " +
-      "La usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. " +
+      "con la fecha de la primera y de la última vez que te anotaste y cuántas veces lo hiciste. " +
+      "Es un registro, no una cuenta: por ahora no hay dónde entrar con él. " +
+      "Lo usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. " +
       "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. " +
       "Fuera de eso, esos datos no se publican y no se venden. " +
       "Quedan guardados en Cloudflare hasta que pidas borrarlos: escribinos a hola@tinkazo.app desde ese correo. " +
@@ -5686,7 +5687,8 @@ export const T: Record<Lang, Dict> = {
       "In some campaigns you sign up with your Google account and nothing else is needed. " +
       "The button belongs to Google: when you use it, Google knows you signed in to Tinkazo, as on any site where you sign in with Google. Google confirms who you are. " +
       "When the screen where you sign up says so, Tinkazo keeps your email, your name, the address of your profile photo and your Google account identifier, " +
-      "with the date of the first and of the last time you signed up and how many times you did: that is your Tinkazo account. " +
+      "with the date of the first and of the last time you signed up and how many times you did. " +
+      "It is a record, not an account: for now there is nowhere to sign in with it. " +
       "We use it to know who uses Tinkazo and to write to you about your draws or about news of the service. " +
       "The organizer doesn't get your email or your photo. Your name may show on the event screen. " +
       "Apart from that, this data is not published or sold. " +

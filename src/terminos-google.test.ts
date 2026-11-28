@@ -77,11 +77,11 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     expect(columnas).toEqual(["id", "correo", "nombre", "foto", "primera_ms", "ultima_ms", "veces"]);
     expect(texto("es", "tmGoogleB")).toContain(
       "Tinkazo guarda tu correo, tu nombre, la dirección de tu foto de perfil y el identificador de tu cuenta de Google, " +
-        "con la fecha de la primera y de la última vez que te anotaste y cuántas veces lo hiciste: es tu cuenta de Tinkazo.",
+        "con la fecha de la primera y de la última vez que te anotaste y cuántas veces lo hiciste.",
     );
     expect(texto("en", "tmGoogleB")).toContain(
       "Tinkazo keeps your email, your name, the address of your profile photo and your Google account identifier, " +
-        "with the date of the first and of the last time you signed up and how many times you did: that is your Tinkazo account.",
+        "with the date of the first and of the last time you signed up and how many times you did.",
     );
   });
 
@@ -98,7 +98,7 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
   it("dice para qué se usa, qué recibe quien organiza, dónde queda y cómo pedir que se borre, con el correo de contacto de la página", () => {
     const es = texto("es", "tmGoogleB");
     const en = texto("en", "tmGoogleB");
-    expect(es).toContain("La usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio.");
+    expect(es).toContain("Lo usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio.");
     expect(en).toContain("We use it to know who uses Tinkazo and to write to you about your draws or about news of the service.");
     // El nombre de la cuenta de Google viaja cifrado con la clave del enlace y quien organiza lo ve en la pantalla del evento.
     expect(es).toContain(
@@ -189,10 +189,21 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     }
   });
 
-  it("no promete que no se guarda nada ni que no hay cuenta", () => {
+  it("no promete que no se guarda nada, y lo que se guarda lo llama un registro: no hay ninguna pantalla para entrar con él", () => {
     for (const idioma of IDIOMAS) {
       expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/no guardamos|no se guarda nada|don't keep|nothing is kept|ninguna cuenta|any account/iu);
+      // Ni en el recuadro ni en la pantalla se le llama cuenta de Tinkazo: con esa fila no se entra a ningún lado.
+      expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/cuenta de Tinkazo|Tinkazo account/u);
+      expect(TEXTOS_DEL_PERFIL[idioma].cpQueGuardamosPerfil, idioma).not.toMatch(/cuenta de Tinkazo|Tinkazo account/u);
     }
+    expect(texto("es", "tmGoogleB")).toContain("Es un registro, no una cuenta: por ahora no hay dónde entrar con él.");
+    expect(texto("en", "tmGoogleB")).toContain("It is a record, not an account: for now there is nowhere to sign in with it.");
+    expect(TEXTOS_DEL_PERFIL.es.cpQueGuardamosPerfil).toContain("en un registro que no es una cuenta para entrar");
+    expect(TEXTOS_DEL_PERFIL.en.cpQueGuardamosPerfil).toContain("in a record that isn't an account you can sign in to");
+    // Lo que la sala tiene para ese registro: guardarlo, y ninguna función que lo lea, lo liste o deje entrar con él.
+    const sala = leer("workers/sala/src/perfiles.ts");
+    expect(sala).not.toMatch(/export function (leer|listar|buscar|entrar|ingresar)\w*Perfil/u);
+    expect(leer("docs/legal.md").replace(/\s+/gu, " ")).toContain("Es un registro y no una cuenta: por ahora no hay dónde entrar con él");
   });
 
   it("sin palabras de la cadena ni signos que el sitio no usa, porque el recuadro está a la vista", () => {
