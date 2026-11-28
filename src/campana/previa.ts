@@ -253,8 +253,10 @@ export function pintarLaCampana(
   }
   if (deps.persona) {
     // Una campaña de personas: el botón de Google del sitio en lugar de Entrar. Al entrar sigue Hola, como en las demás. La nota
-    // pasa por la conexión de personas, que le suma el enlace a los Términos cuando dice qué se guarda.
-    deps.persona.nota?.(parrafo(accion, deps.tx("cpEntrarNotaPersona"), "cmp-apoyo"));
+    // pasa por la conexión de personas, que le suma el enlace a los Términos cuando dice qué se guarda. Se pinta antes: sin esa
+    // conexión la llamada no corre, y la nota tiene que estar igual.
+    const nota = parrafo(accion, deps.tx("cpEntrarNotaPersona"), "cmp-apoyo");
+    deps.persona.nota?.(nota);
     const falla = parrafo(accion, "", "cmp-error");
     falla.hidden = true;
     const sitio = caja("cmp-google");
