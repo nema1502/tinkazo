@@ -8,6 +8,16 @@
  * también los tipos: lo que no está en la lista no compila). El Worker guarda
  * solo la suma de cada día, y la publica.
  *
+ * En Oficial salen además dos más, cada uno una vez por pestaña:
+ * - `oficial_step`, las etapas del paso para dejar la cuenta lista, solo en la
+ *   red principal (`contarPasoOficial` en `ui/contadores.ts`): `abrio` (se
+ *   abrió), `cupon` (se canjeó un cupón nuevo, un repetido no cuenta),
+ *   `activada`, `protegida`, `lista` y `prueba` (el cambio a Prueba se pidió y
+ *   salió).
+ * - `cupon_llegada`, que se abrió un enlace con un cupón con la forma correcta
+ *   (`ui/cupon-enlace.ts`), con `donde`: `app` dentro del navegador de una app
+ *   y `oficial` en cualquier otro. Nunca el código.
+ *
  * Lo que nunca sale: nombres, la lista, su huella, la cuenta, la hora, ni nada
  * que una un paso con el siguiente. Al conectar la cuenta y al sellar va además
  * de qué enlace se llegó (`?o=`: portada, aula, meetup, ruleta, eventos, un
