@@ -129,4 +129,30 @@ describe("el recuerdo de una campaña de personas", () => {
     guardarMemoria(a, SALA, recuerdo());
     expect(leerMemoria(a, SALA, AHORA)?.cuenta).toBe(CUENTA);
   });
+
+  it("guarda el premio ya escrito, para cuando la sala ya no esté, y lo lee", () => {
+    const a = almacen();
+    guardarMemoria(a, SALA, { ...recuerdo(), cuenta: SIN_CUENTA, resultado: "gano", premio: "Auriculares de Casa Andina" });
+    expect(leerMemoria(a, SALA, AHORA)).toMatchObject({ cuenta: SIN_CUENTA, resultado: "gano", premio: "Auriculares de Casa Andina" });
+    const crudo = a.getItem(claveDeMemoria(SALA)) ?? "";
+    expect(Object.keys(JSON.parse(crudo) as object).sort()).toEqual(["comprobante", "cuenta", "fase", "guardado", "premio", "resultado"]);
+  });
+
+  it("una campaña de cuentas no guarda el premio aunque lo traiga, y un recuerdo de cuentas con premio no se lee", () => {
+    const a = almacen();
+    guardarMemoria(a, SALA, { ...recuerdo(), premio: "Auriculares de Casa Andina" });
+    expect(Object.keys(JSON.parse(a.getItem(claveDeMemoria(SALA)) ?? "{}") as object)).not.toContain("premio");
+    a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), premio: "Auriculares" }));
+    expect(leerMemoria(a, SALA, AHORA)).toBeNull();
+  });
+
+  it("un premio que no es un texto no se lee, y uno de antes, sin premio, se lee sin él", () => {
+    const a = almacen();
+    for (const premio of [7, null, { es: "Auriculares" }, ["Auriculares"]]) {
+      a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), cuenta: SIN_CUENTA, premio }));
+      expect(leerMemoria(a, SALA, AHORA), JSON.stringify(premio)).toBeNull();
+    }
+    a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), cuenta: SIN_CUENTA }));
+    expect(leerMemoria(a, SALA, AHORA)).not.toHaveProperty("premio");
+  });
 });

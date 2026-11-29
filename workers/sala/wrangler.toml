@@ -52,15 +52,15 @@ CORREO_VERSION = "1"
 # sale la versión que dice CORREO_VERSION. Con "1", quien confirmó su correo recibe la versión 2 aunque la general sea la 1.
 CORREO_MARCA = "0"
 # Anotarse sin billetera: campañas con "identidad": "persona" en su texto firmado. La persona entra con el botón de Google, la sala
-# verifica sola su token y la lista sella una línea por persona en lugar de una cuenta. Nacen apagadas: con DIFERIDA en "0", o con
-# GOOGLE_CLIENT_ID vacío, la sala no crea ni usa esas campañas y todo sigue como siempre. GOOGLE_CLIENT_ID es el identificador de
-# cliente de Google de Tinkazo, que es público (no es un secreto).
-DIFERIDA = "0"
-GOOGLE_CLIENT_ID = ""
+# verifica sola su token y la lista sella una línea por persona en lugar de una cuenta. Con DIFERIDA en "0", o con GOOGLE_CLIENT_ID
+# vacío, la sala no crea ni usa esas campañas y todo sigue como siempre. GOOGLE_CLIENT_ID es el identificador de cliente de Google
+# de Tinkazo, que es público (no es un secreto). En la red principal están prendidas desde el 28 de noviembre de 2026.
+DIFERIDA = "1"
+GOOGLE_CLIENT_ID = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com"
 # El perfil de quien se anota con Google en una campaña de personas: su correo, su nombre y la dirección de su foto, en la tabla
-# perfiles del objeto de cupos. Nace apagado: solo con "1", con las dos variables de arriba puestas y si el pedido del celular
-# trae el permiso, la sala lo guarda. Con "0" no se guarda nada del token.
-PERFILES = "0"
+# perfiles del objeto de cupos. Solo con "1", con las dos variables de arriba puestas y si el pedido del celular trae el permiso,
+# la sala lo guarda. Con "0" no se guarda nada del token. En la red principal está prendido desde el 28 de noviembre de 2026.
+PERFILES = "1"
 
 # Tus campañas (POST /v1/mis-campanas y POST /v1/campana/recuperar, ver README.md): quien organiza ve sus campañas desde cualquier
 # navegador y usa una en esta compu. Solo con "1" atienden, y cambiarlo es publicar otra vez con el mismo corte de sockets: no es un

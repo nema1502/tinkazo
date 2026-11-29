@@ -2,6 +2,7 @@ import type { EstadoPropio } from "../campana/celular";
 import {
   anotarConLector,
   consultarYo,
+  estadoPublico,
   leerAlta,
   resultadoDeCampana,
   type AltaEnCampana,
@@ -84,14 +85,31 @@ export async function anotarPersonaEnCampana(
   return anotarConLector(servicio, sala, cuerpoJson, leerAltaDePersona, dep, alReintentar, opciones);
 }
 
-/** Lo que la sala sabe de este celular, por su llave sola: el celular de una campaña de personas no tiene cuenta que mandar. */
-export function miEstadoDePersona(
+/**
+ * Lo que la sala sabe de este celular, por su llave sola: el celular de una campaña de personas no tiene cuenta que mandar.
+ *
+ * Una sala que ya no existe (se borró a las 24 horas, o la cerró quien organiza) contesta esta consulta como contestaba antes de
+ * que existieran las campañas de personas, con un pedido sin forma (400), y no con el 404 de la consulta de una cuenta: así lo
+ * fija la sala para que una sala de cuentas, una borrada y una que nunca existió no se distingan por esta ruta. Por eso, solo
+ * cuando la sala contesta 400, se mira lo público, que sí dice si la sala existe: 404 ahí es que terminó. Una consulta que no
+ * tuvo respuesta no pregunta nada más, para no sumar pedidos cuando la conexión está cargada.
+ */
+export async function miEstadoDePersona(
   servicio: string,
   sala: string,
   llave: string,
   dep: Dependencias = {},
 ): Promise<EstadoPropio | "red" | "terminada"> {
-  return consultarYo(servicio, sala, JSON.stringify({ llave }), dep);
+  let sinForma = false;
+  const pedir = dep.fetch ?? fetch;
+  const mirar: typeof fetch = async (url, init) => {
+    const r = await pedir(url, init);
+    if (r.status === 400) sinForma = true;
+    return r;
+  };
+  const propio = await consultarYo(servicio, sala, JSON.stringify({ llave }), { ...dep, fetch: mirar });
+  if (propio !== "red" || !sinForma) return propio;
+  return (await estadoPublico(servicio, sala, null, dep)) === "terminada" ? "terminada" : "red";
 }
 
 /** Las líneas elegidas y el enlace al comprobante. `null` es que todavía no hay resultado. */

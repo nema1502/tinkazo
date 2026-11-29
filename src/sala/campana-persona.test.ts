@@ -203,11 +203,24 @@ describe("los interruptores", () => {
     expect(clienteDeGoogle({ GOOGLE_CLIENT_ID: ` ${CLIENTE} ` })).toBe(CLIENTE);
   });
 
-  it("el archivo de la sala los trae apagados", () => {
+  it("el archivo de la sala los trae prendidos con el identificador público de Tinkazo", () => {
     const toml = readFileSync(join(process.cwd(), "workers", "sala", "wrangler.toml"), "utf8");
     const lineas = toml.split(/\r?\n/);
-    expect(lineas.filter((l) => /^\s*DIFERIDA\s*=/.test(l))).toEqual(['DIFERIDA = "0"']);
-    expect(lineas.filter((l) => /^\s*GOOGLE_CLIENT_ID\s*=/.test(l))).toEqual(['GOOGLE_CLIENT_ID = ""']);
+    expect(lineas.filter((l) => /^\s*DIFERIDA\s*=/.test(l))).toEqual(['DIFERIDA = "1"']);
+    expect(lineas.filter((l) => /^\s*GOOGLE_CLIENT_ID\s*=/.test(l))).toEqual(['GOOGLE_CLIENT_ID = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com"']);
+  });
+
+  it("el archivo de la sala sigue exigiendo el pase del QR: con las personas prendidas, los eventos siguen siendo presenciales", async () => {
+    const toml = readFileSync(join(process.cwd(), "workers", "sala", "wrangler.toml"), "utf8");
+    const lineas = toml.split(/\r?\n/);
+    expect(lineas.filter((l) => /^\s*PASE\s*=/.test(l))).toEqual(['PASE = "1"']);
+    // Con el valor del archivo la sala pide el pase al anotar: sin él, una persona con un token bueno no entra.
+    const valor = /^PASE = "([^"]*)"$/mu.exec(toml.replace(/\r\n/gu, "\n"))?.[1] ?? "";
+    const { mundo } = await montarPersonas({ PASE: valor });
+    const sala = await campanaAbierta(mundo, AHORA, { identidad: "persona" });
+    const sinPase = await altaGoogle(mundo, sala, await tokenDeGoogle(1));
+    expect(sinPase.status).toBe(409);
+    expect(await sinPase.json()).toEqual({ error: "pase" });
   });
 
   it("antes de un evento se puede preguntar a la sala si está prendida y con qué identificador de Google, que es público", async () => {
@@ -850,17 +863,17 @@ describe("activar una campaña de personas", () => {
     vi.setSystemTime(HORA_DE_LA_PRUEBA);
     m.horizon.pagos = [m.pagoCompleto("casa-andina-k7p2")];
     const r = await m.activar({ texto: JSON.stringify(m.campana({ identidad: "persona" })), sesion: m.organizadora.token });
-    expect(r.status).toBe(400);
-    expect(await r.json()).toMatchObject({ error: "forma", campo: "identidad" });
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "personas-apagadas" });
   });
 
-  it("con los interruptores tampoco: las campañas de personas las firma solo Tinkazo", async () => {
+  it("con los interruptores, la sala firma sola una de personas con premios en dólares", async () => {
     const m = await montarMundoDeActivar({ DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE });
     vi.setSystemTime(HORA_DE_LA_PRUEBA);
     m.horizon.pagos = [m.pagoCompleto("casa-andina-k7p2")];
     const r = await m.activar({ texto: JSON.stringify(m.campana({ identidad: "persona" })), sesion: m.organizadora.token });
-    expect(r.status).toBe(400);
-    expect(await r.json()).toMatchObject({ error: "forma", campo: "identidad" });
+    expect(r.status).toBe(200);
+    expect(JSON.parse(((await r.json()) as { texto: string }).texto)).toMatchObject({ identidad: "persona" });
   });
 
   it("un valor de identidad que no es persona se activa como la campaña de siempre, con los interruptores como estén", async () => {

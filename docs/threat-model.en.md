@@ -9,7 +9,7 @@ The product promises that **anyone can check a draw**. This document says what b
 | Asset | Why it matters |
 |---|---|
 | The draw result | It is the product |
-| The participant list | Real people's names; they never need to reach a server in readable form. The only stored copy is the short link's, encrypted in the browser |
+| The participant list | Real people's names. In a regular draw they never reach a server in readable form: the only stored copy is the short link's, encrypted in the browser. In a company campaign the room keeps each person's account or line and their encrypted name until it is deleted after 24 hours. With the profile switched on, Tinkazo also keeps the readable email, name and photo of whoever signs up with Google in a people campaign (see Open, and said out loud) |
 | The receipt | It lets a third party redo the draw years later |
 | The organizer's account | It signs the transactions and pays the fees |
 
@@ -54,6 +54,8 @@ The product promises that **anyone can check a draw**. This document says what b
 
 **Short links.** Anyone with the link, the photo or the QR code sees the whole list, as with the long link, and the short link's QR scans easily from the back of the room. The copy doesn't expire, so the draw can be checked again; the interface doesn't delete it (that cut verification for everyone who had it), and Tinkazo deletes it on request at hola@tinkazo.app with the Worker's secret. If the service is down, sharing falls back to the long link within five seconds, but a short link already shared won't open until it's back. Creating links is rate-limited (256 KB each, 60 per hour per IP address, 2,000 a day), which doesn't stop someone from spending the daily quota or, since nothing expires, filling the free plan's 5 GB (at 512 MB a day, about ten days of sustained abuse; the previous cap of 20,000 a day did it in one).
 
+**The profile table.** It is off by default. With its switches on and the permission the phone sends when its screen said so, the sala Worker keeps, readable and with no expiry, the email, name, photo address and Google account identifier of whoever signs up with Google in a people campaign, until the person asks for it to be deleted at hola@tinkazo.app. No route, screen or log returns a profile. Whoever has edit access to the Worker in the Cloudflare account can read it from the dashboard, where every query lands in the account's audit log, and so could Cloudflare as the provider. The queries to count and delete a profile are in the Spanish operations sheet ([operacion.md](operacion.md)).
+
 **drand's long-term operation.** Randamu, drand's corporate steward, closed in February 2026. The network is run by the League of Entropy, the four relays answer, and the risk is watched, not solved.
 
 ## Decided not to do
@@ -61,7 +63,7 @@ The product promises that **anyone can check a draw**. This document says what b
 | Decision | Why |
 |---|---|
 | Encrypt the list in the receipt | Without the names nobody can recompute, and recomputing is the product |
-| Keep anything readable on a server | A server is something you'd have to trust. Since October 21, 2026 there is one, for short links, and it only holds encrypted copies without the key and decides nothing |
+| Keep anything readable on a server | A server is something you'd have to trust. Since October 21, 2026 there is one, for short links, and it only holds encrypted copies without the key and decides nothing. Company campaigns have their room, deleted after 24 hours. The exception, decided on November 27, 2026 and off by default, is the profile of whoever signs up with Google in a people campaign (see The profile table) |
 | Offer a button to delete a short link | Deleting it leaves everyone who got it without a receipt and can look like hiding a result. It is deleted on request |
 | Make the contract upgradable | An upgradable contract has an admin who can change the rules later |
 | Use the ledger hash as seed | A validator can influence it, and it leaves no signature a third party can check years later |

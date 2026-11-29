@@ -197,7 +197,8 @@ export type MotivoDeActivar =
 
 export type ResultadoDeActivar =
   | { ok: true; archivo: { texto: string; firma: string }; evento: string; organizadora: string }
-  | { ok: false; motivo: MotivoDeActivar; campo?: string };
+  /** `falta` viene solo sin fondos, si la sala dijo cuánto falta en la cuenta: stroops, más que cero. */
+  | { ok: false; motivo: MotivoDeActivar; campo?: string; falta?: bigint };
 
 /**
  * La sala lee la red de a tres páginas de a 8 segundos antes de contestar: este pedido espera más que los demás. Pasado el
@@ -220,6 +221,8 @@ const DE_ACTIVAR: Record<string, MotivoDeActivar> = {
   "503:sin-llave": "sin-llave",
   "503:sin-pollar": "sin-pollar",
   "503:sin-portero": "apagada",
+  // Una campaña de personas con la sala sin las personas prendidas: no se arregla reintentando enseguida, igual que apagada.
+  "503:personas-apagadas": "apagada",
 };
 
 /** Cuánto espera la pregunta de si la sala puede activar: la sala le pregunta al portero, de a 8 segundos. */
@@ -267,7 +270,11 @@ export async function activarCampana(
     // El tope por día o por conexión es un 429 con cualquier código: el texto es el mismo.
     const motivo = r.status === 429 ? "limite" : (DE_ACTIVAR[`${r.status}:${error}`] ?? "sin-respuesta");
     const campo = motivo === "forma" && x && typeof x.campo === "string" ? x.campo.slice(0, 40) : undefined;
-    return campo === undefined ? { ok: false, motivo } : { ok: false, motivo, campo };
+    if (campo !== undefined) return { ok: false, motivo, campo };
+    // Sin fondos la sala dice cuánto falta, en stroops: el panel lo dice y la ventana de cargar lo muestra. Lo que no es un número
+    // entero mayor que cero no se usa.
+    const falta = motivo === "sin-fondos" && x && typeof x.falta === "string" && /^\d{1,20}$/u.test(x.falta) ? BigInt(x.falta) : 0n;
+    return falta > 0n ? { ok: false, motivo, falta } : { ok: false, motivo };
   }
   const { texto, firma, evento, organizadora } = x ?? {};
   if (typeof texto !== "string" || typeof firma !== "string" || !ES_FIRMA_ACTIVADA.test(firma)) return { ok: false, motivo: "sin-respuesta" };

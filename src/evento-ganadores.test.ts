@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import "./i18n";
 import { cuentaDePrueba, lineaDePrueba } from "./campana/cuentas-de-prueba";
-import { ganadoresDelEnlaceCoinciden, ganadoresRehechos, ganadorasPorLugar, htmlDeQuienGano, quienEnLaTarjeta } from "./evento-tarjeta";
+import {
+  esOrdenDeTurnos,
+  ganadoresDelEnlaceCoinciden,
+  ganadoresDelEnlaceVisibles,
+  ganadoresRehechos,
+  ganadorasPorLugar,
+  htmlDeQuienGano,
+  quienEnLaTarjeta,
+} from "./evento-tarjeta";
 
 /**
  * Quién salió y entre cuántos en la tarjeta de cada sorteo del evento (`quienEnLaTarjeta`): la cuenta y los nombres
@@ -160,5 +168,34 @@ describe("el renglón de quién ganó en la tarjeta del evento", () => {
     expect(codigo).toContain('ganadorasPorLugar(f?.r.nombres.length ? f.r.nombres : s.names, f?.ganador === "ok" ? f.r.ganadores : null, s.ganadores)');
     expect(codigo).toContain("htmlDeQuienGano(");
     expect(codigo).not.toContain('<p class="ev-gana">');
+  });
+});
+
+/**
+ * Lo técnico de la tarjeta y el rótulo de un orden, con una lista de personas. Lo que dice el enlace lo escribió quien compartió:
+ * una línea de persona no se muestra en ningún lado de la tarjeta, tampoco en lo técnico. Y una lista de personas nunca es un
+ * orden de turnos, como en la verificación, aunque ganen todas y el premio empiece con Turnos.
+ */
+describe("la tarjeta del evento con una lista de personas: lo técnico y los turnos", () => {
+  const lineas = [1, 2, 3].map((n) => lineaDePrueba(n));
+
+  it("lo técnico dice los ganadores del enlace sin ninguna línea de persona", () => {
+    expect(ganadoresDelEnlaceVisibles(["Ana", "Beto"])).toBe("Ana, Beto");
+    expect(ganadoresDelEnlaceVisibles([lineas[0] as string, "Nora", `Beto ${lineas[1] as string}`])).toBe("Nora");
+    expect(ganadoresDelEnlaceVisibles([lineas[0] as string])).toBe("—");
+    expect(ganadoresDelEnlaceVisibles([])).toBe("—");
+  });
+
+  it("una lista de personas no es un orden de turnos, con todas ganadoras y el premio de un orden", () => {
+    expect(esOrdenDeTurnos(lineas, 3, "Turnos para exponer")).toBe(false);
+    expect(esOrdenDeTurnos(["Ana", "Beto", "Nora"], 3, "Turnos para exponer")).toBe(true);
+    expect(esOrdenDeTurnos(["Ana", "Beto", "Nora"], 1, "Turnos para exponer")).toBe(false);
+  });
+
+  it("la página del evento usa las dos", () => {
+    const codigo = readFileSync("src/evento.ts", "utf8");
+    expect(codigo).toContain('esOrdenDeTurnos(s.names, s.ganadores.length, s.prize ?? "")');
+    expect(codigo).toContain("ganadoresDelEnlaceVisibles(s.ganadores)");
+    expect(codigo).not.toContain('s.ganadores.join(", ")');
   });
 });

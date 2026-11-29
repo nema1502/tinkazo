@@ -14,6 +14,11 @@
  *    Eso pide dos cosas: que esta página se construyó para guardarlo (`permisoDePerfil`) y que la sala, en su estado público,
  *    dijo que lo guarda. Sin eso la pantalla dice lo de siempre y el cuerpo del alta es el de siempre, letra por letra: una
  *    página vieja en la memoria de un celular, o una sala apagada, nunca hacen guardar nada ni prometen que se guarda.
+ *  - El permiso es el de la nota que la persona tenía a la vista cuando tocó el botón de Google, y no el de la última vez que se
+ *    pintó la nota. El botón avisa del toque (`click_listener` del botón de Google) y en ese instante se fija lo que decía la nota
+ *    pintada junto a él. Si el botón no avisa, vale la nota de cuando llega el token, y solo si no cambió nunca con esta página
+ *    abierta: ante la duda no hay permiso. Después de entrar, los dos textos siguen a ese permiso, para que la pantalla no diga
+ *    que se guarda lo que no se va a guardar, y el alta lo manda solo si la sala sigue diciendo que guarda.
  */
 
 import { cifrarEquipo } from "../equipos/datos";
@@ -36,7 +41,8 @@ import {
   type BaseDelCelular,
 } from "./conectar";
 import { SIN_CUENTA } from "./memoria";
-import { claveConPerfil, permisoDePerfil } from "./persona-bandera";
+import { permisoDePerfil } from "./persona-bandera";
+import { TEXTOS_DEL_PERFIL, claveConPerfil, enlaceALosTerminos } from "./textos-perfil";
 
 export interface PiezasDeLaPersona {
   base: BaseDelCelular;
@@ -80,8 +86,43 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   let primeraConsulta = true;
   /** Si la sala dijo, en su última consulta, que guarda el perfil. Mientras no lo diga, la pantalla no promete nada. */
   let salaGuardaPerfil = false;
-  /** Si la última vez que la pantalla pidió la nota junto al botón de Google fue con el texto que dice que se guarda. */
-  let notaConPerfil = false;
+  /**
+   * La nota junto al botón de Google, como quedó pintada: si dice que se guarda el perfil, y si alguna vez cambió con esta página
+   * abierta. Null mientras no se pintó.
+   */
+  let nota: { conPerfil: boolean; cambio: boolean } | null = null;
+  /** El último toque en el botón de Google: lo que decía la nota pintada junto a ese botón en ese instante. */
+  let toque: { conPerfil: boolean } | null = null;
+  /** El permiso de quien entró por esta página, fijado cuando llegó su token. Null mientras nadie entró, o desde que salió. */
+  let permisoDeLaEntrada: boolean | null = null;
+
+  /** La pantalla pintó la nota: se anota qué dice y si cambió desde la vez anterior. */
+  function pintarNota(conPerfil: boolean): void {
+    if (nota === null) nota = { conPerfil, cambio: false };
+    else if (nota.conPerfil !== conPerfil) nota = { conPerfil, cambio: true };
+  }
+
+  /**
+   * La nota que dice qué se guarda termina con el enlace al recuadro de los Términos que lo cuenta entero. La pantalla la pinta
+   * en la misma barra que el lugar del botón de Google, justo antes, y arma el botón después: se busca ahí al armarlo. Se suma
+   * acá y no en la pantalla porque la entrada de la página del celular tiene un tope de peso. Una sola vez por nota: probar de
+   * nuevo arma el botón otra vez junto a la misma nota.
+   */
+  function sumarLosTerminos(lugarDelBoton: HTMLElement): void {
+    const linea = lugarDelBoton.parentElement?.querySelector<HTMLElement>(":scope > .cmp-apoyo");
+    if (linea && !linea.querySelector("a")) enlaceALosTerminos(linea, p.base.tx("navTerminos"));
+  }
+
+  /**
+   * El permiso de quien acaba de entrar con Google. Con el aviso del toque, lo que decía la nota de ese botón cuando lo tocó. Sin
+   * el aviso, la nota de ahora, y solo si nunca cambió: si cambió, la persona pudo tocar con el otro texto a la vista.
+   */
+  function permisoAlEntrar(): boolean {
+    const tocado = toque;
+    toque = null;
+    if (tocado !== null) return tocado.conPerfil;
+    return nota !== null && nota.conPerfil && !nota.cambio;
+  }
   /** La llave se lee de nuevo cada vez: con dos pestañas abiertas, las dos usan la que quedó guardada. */
   const llave = (): string => llaveDelCelular(p.sala, almacenDeLlaves);
 
@@ -113,9 +154,9 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
       d,
       llave: llave(),
       p: p.pase,
-      // El permiso va con el pedido, y solo si la pantalla dijo qué se guarda: sitio construido para guardar, sala que lo confirmó y
-      // nota pintada con ese texto. Sin él queda sin definir y no viaja.
-      perfil: notaConPerfil ? permisoDePerfil() : undefined,
+      // El permiso va con el pedido, y solo si la pantalla dijo qué se guarda: sitio construido para guardar, nota con ese texto a
+      // la vista cuando la persona tocó el botón de Google y sala que lo sigue confirmando. Sin él queda sin definir y no viaja.
+      perfil: permisoDeLaEntrada === true && salaGuardaPerfil ? permisoDePerfil() : undefined,
     };
     const opciones = { inicio, sosiego };
     let r = await anotarPersonaEnCampana(p.servicio, p.sala, cuerpo, dep, alReintentar, opciones);
@@ -138,12 +179,13 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   return {
     ...p.base,
     // Los dos textos que dicen qué se guarda cambian por los del perfil si esta página se construyó para guardarlo Y la sala dijo que
-    // lo guarda. Acá y no en la pantalla: la entrada de la página del celular tiene un tope de peso y esto solo lo necesita una
-    // campaña de personas.
+    // lo guarda, y, después de entrar, si la persona entró con ese permiso. Acá y no en la pantalla: la entrada de la página del
+    // celular tiene un tope de peso y esto solo lo necesita una campaña de personas. Por lo mismo, los textos del perfil vienen de
+    // su propio diccionario, que se baja con esta conexión.
     tx: (clave) => {
-      const c = salaGuardaPerfil ? claveConPerfil(clave) : clave;
-      if (clave === "cpEntrarNotaPersona") notaConPerfil = c !== clave;
-      return p.base.tx(c);
+      const c = salaGuardaPerfil && permisoDeLaEntrada !== false ? claveConPerfil(clave) : clave;
+      if (clave === "cpEntrarNotaPersona") pintarNota(c !== clave);
+      return c === clave ? p.base.tx(c) : (TEXTOS_DEL_PERFIL[p.base.idioma()][c] ?? p.base.tx(clave));
     },
     // Las consultas de cada 15 segundos pasan a 30, y cada celular elige su propio ritmo: no pegan todos en el mismo segundo.
     cada: (f, ms, modo) => p.base.cada(f, modo === "exacta" ? ms : Math.round((modo === "azar" || ms !== 15_000 ? ms : CONSULTA_ESTIRADA_MS) * (0.8 + azar() * 0.4))),
@@ -155,16 +197,24 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     entrar: () => Promise.reject(new Error("google")),
     persona: {
       google: {
-        montar: (contenedor, alEntrar, alFallar, textoDeEspera) =>
-          p.google.montar(
+        montar: (contenedor, alEntrar, alFallar, textoDeEspera) => {
+          // La nota que se pintó junto a este botón. Cambia solo con una pintura nueva de la previa, que arma otro botón.
+          const conPerfil = nota?.conPerfil === true;
+          if (conPerfil) sumarLosTerminos(contenedor);
+          return p.google.montar(
             contenedor,
             (token) => {
               credencial = token;
+              permisoDeLaEntrada = permisoAlEntrar();
               alEntrar({ cuenta: SIN_CUENTA, nombre: nombreDeLaCredencial(token) });
             },
             alFallar,
             textoDeEspera,
-          ),
+            () => {
+              toque = { conPerfil };
+            },
+          );
+        },
       },
     },
     // El toque se cuenta desde que este celular tiene el candado: esperar a que otra pestaña termine no gasta el tiempo del toque.
@@ -179,9 +229,12 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     },
     // En una campaña de personas el premio se entrega en mano: la página no ofrece recibir nada.
     recibir: () => undefined,
-    // Quien dice que este celular no es suyo suelta también su llave: la próxima persona no hereda lo que anotó la anterior.
+    // Quien dice que este celular no es suyo suelta también su llave: la próxima persona no hereda lo que anotó la anterior, ni
+    // el permiso que dio. Decide con la nota que vea ella.
     salir: async () => {
       credencial = null;
+      permisoDeLaEntrada = null;
+      toque = null;
       olvidarLlaveDelCelular(p.sala, almacenDeLlaves);
     },
     // Sin cuenta que mover no hay costo de retiro que decir.

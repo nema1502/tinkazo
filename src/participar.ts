@@ -8,6 +8,7 @@ import { enNavegadorDeApp } from "./navegador";
 import { getLang, initialLang, onLangChange, setLang, texto } from "./idioma";
 import { leerEnlaceDeCampana } from "./campana/enlace";
 import { campanasActivo } from "./campana/bandera";
+import { pintarResultado } from "./campana/adentro";
 import { montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
 import { cargarConUnReintento, depsConectadas, type BaseDelCelular } from "./campana/conectar";
 import { leerMemoria, SIN_CUENTA } from "./campana/memoria";
@@ -94,21 +95,24 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar: () => void):
 
 /**
  * La sala ya no está (se borra a las 24 horas) pero este celular recuerda la campaña: quien ganó ve de nuevo Recibir mi
- * premio y quien no, el comprobante. Sin esto, la ganadora que vuelve al otro día vería que el QR no es del stand.
+ * premio y quien no, el comprobante. Sin esto, la ganadora que vuelve al otro día vería que el QR no es del stand. En una
+ * campaña de personas no hay cuenta con que recibir: quien ganó ve Ganaste, el premio que recuerda este celular y que hable con
+ * quien organiza, como en el cierre de la página abierta.
  */
 function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
   const recuerdo = leerMemoria(leerMemoriaDeCampana(), sala, Date.now());
   if (!recuerdo) return false;
-  // Quien se anotó en una campaña de personas no tiene cuenta con que recibir: si ganó, el premio se entrega con quien organiza.
-  const entregaConQuienOrganiza = recuerdo.cuenta === SIN_CUENTA && recuerdo.resultado === "gano";
-  const accion = recuerdo.resultado === "gano"
-    ? entregaConQuienOrganiza ? null : { clave: "cpRecibir", alHacer: recibir }
-    : recuerdo.comprobante
-      ? { clave: "cpComoSeEligio", enlace: recuerdo.comprobante }
-      : null;
+  const comprobante = recuerdo.comprobante;
   repintarAviso = () => {
     if (!estado) return;
-    pintarAviso(estado, texto(entregaConQuienOrganiza ? "cpEntregaT" : "cpTermino"), accion && { texto: texto(accion.clave), ...accion });
+    const comoSeEligio = comprobante ? { texto: texto("cpComoSeEligio"), enlace: comprobante } : null;
+    if (recuerdo.resultado !== "gano") pintarAviso(estado, texto("cpTermino"), comoSeEligio);
+    else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: recibir });
+    else {
+      const apoyo = [texto("cpTerminoGanaste")];
+      if (recuerdo.premio) apoyo.unshift(recuerdo.premio);
+      pintarResultado(estado, "cmp-estado cmp-termino", { titulo: texto("cpGanaste"), apoyo }, comoSeEligio);
+    }
   };
   pintarUltimoAviso();
   return true;

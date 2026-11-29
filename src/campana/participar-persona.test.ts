@@ -47,6 +47,9 @@ vi.mock("../stellar/pollar-config", async (importarOriginal) => ({
 }));
 vi.mock("../idioma", async () => {
   const { TEXTOS_CAMPANA } = await import("./textos");
+  // El pie de participar.html trae el texto de Términos (data-i="navTerminos"), y el armado del sitio lo mete en los textos de
+  // la página: es el que usa el enlace a los Términos junto al botón de Google.
+  const DEL_PIE: Record<"es" | "en", Record<string, string>> = { es: { navTerminos: "Términos" }, en: { navTerminos: "Terms" } };
   return {
     getLang: () => h.lang,
     initialLang: () => h.lang,
@@ -54,7 +57,7 @@ vi.mock("../idioma", async () => {
     setLang: (lang: "es" | "en") => {
       h.lang = lang;
     },
-    texto: (clave: string) => TEXTOS_CAMPANA[h.lang][clave] ?? clave,
+    texto: (clave: string) => TEXTOS_CAMPANA[h.lang][clave] ?? DEL_PIE[h.lang][clave] ?? clave,
   };
 });
 
@@ -350,16 +353,109 @@ describe("participar.html: una campaña de personas", () => {
     expect(guiones).toHaveLength(0);
   });
 
-  it("la sala que ya no existe y un recuerdo de que ganó dicen que el premio se entrega con quien organiza", async () => {
+  it("la sala que ya no existe y un recuerdo de que ganó dicen Ganaste, el premio y que hable con quien organiza", async () => {
     ponerSala({ campana: [noEsta] });
     localStorage.setItem(
       `tinkazo.campana.${SALA}`,
-      JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA }),
+      JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA, premio: "Auriculares de Alcancía Andina" }),
     );
     await abrir();
-    expect(texto("#cmp-estado .cmp-grande")).toBe("Tu premio te lo da quien organiza");
+    expect(texto("#cmp-estado h1")).toBe("Ganaste");
+    const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
+    expect(apoyo).toEqual(["Auriculares de Alcancía Andina", "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio."]);
+    // Desde el celular no se recibe nada: no hay ningún botón.
     expect(document.querySelector("#cmp-estado .primary")).toBeNull();
     expect(guiones).toHaveLength(0);
+  });
+
+  it("con un recuerdo de antes, sin el premio, dice igual Ganaste y con quién hablar, y lleva al comprobante si lo recuerda", async () => {
+    ponerSala({ campana: [noEsta] });
+    localStorage.setItem(
+      `tinkazo.campana.${SALA}`,
+      JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "gano", comprobante: "/verificar.html?x=1", guardado: AHORA }),
+    );
+    await abrir();
+    expect(texto("#cmp-estado h1")).toBe("Ganaste");
+    expect([...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent)).toEqual([
+      "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio.",
+    ]);
+    const enlace = document.querySelector<HTMLAnchorElement>("#cmp-estado a.primary");
+    expect(enlace?.textContent).toBe("Ver cómo se eligió");
+    expect(enlace?.getAttribute("href")).toBe("/verificar.html?x=1");
+  });
+
+  it("la sala que ya no existe y un recuerdo de que no ganó dicen que terminó, sin Ganaste", async () => {
+    ponerSala({ campana: [noEsta] });
+    localStorage.setItem(
+      `tinkazo.campana.${SALA}`,
+      JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "otra", comprobante: null, guardado: AHORA, premio: "Auriculares de Alcancía Andina" }),
+    );
+    await abrir();
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este sorteo ya terminó");
+    expect(texto("#cmp-estado")).not.toContain("Ganaste");
+  });
+});
+
+describe("participar.html: el perfil de quien se anota, con la página abierta", () => {
+  // La nota del perfil, con el enlace a los Términos que le suma la conexión de personas al final.
+  const CON_PERFIL =
+    "Con Google confirmamos que sos vos. Guardamos tu correo, tu nombre y tu foto hasta que pidas borrarlos, para saber quiénes " +
+    "usan Tinkazo y escribirte por tus sorteos o novedades. Términos";
+  const DE_SIEMPRE = "Con Google confirmamos que sos vos. No te creamos ninguna cuenta.";
+  const estadoConPerfil = (): Paso => ({
+    estado: 200,
+    cuerpo: { fase: "abierta", total: 37, cierraMs: AHORA + 3_600_000, pase: "vale", quitadas: {}, correo: false, perfil: true },
+  });
+  const nota = (): string | undefined => texto("#cmp-saber .cmp-accion > .cmp-apoyo");
+  /** La persona toca el último botón de Google armado: el botón avisa del toque antes de abrir la ventana de Google. */
+  const tocarElBoton = (): void => {
+    const opciones = (gis.renderButton.mock.calls.at(-1) as unknown[] | undefined)?.[1] as { click_listener?: () => void } | undefined;
+    expect(typeof opciones?.click_listener).toBe("function");
+    opciones?.click_listener?.();
+  };
+  const conLaSala = (estados: Paso[]): void =>
+    ponerSala({ campana: [PERSONA], estado: estados, yo: [yoDeSala(false)], alta: [{ estado: 201, cuerpo: { anotada: true } }], resultado: [noEsta] });
+
+  beforeEach(() => {
+    vi.stubEnv("VITE_GUARDAR_PERFIL", "1");
+  });
+
+  it("con la pantalla de entrar a la vista, la nota sigue a la sala en la consulta siguiente y el botón de Google vuelve", async () => {
+    conLaSala([estadoConPerfil(), estadoDeSala()]);
+    await abrir();
+    await hasta(() => gis.renderButton.mock.calls.length > 0);
+    expect(nota()).toBe(CON_PERFIL);
+    expect(document.querySelector("#cmp-saber .cmp-accion > .cmp-apoyo a")?.getAttribute("href")).toBe("/terminos.html#campana-google");
+    await asentar(40_000);
+    await hasta(() => nota() === DE_SIEMPRE);
+    expect(nota()).toBe(DE_SIEMPRE);
+    // La nota de siempre no lleva el enlace.
+    expect(document.querySelector("#cmp-saber .cmp-accion > .cmp-apoyo a")).toBeNull();
+    await hasta(() => document.querySelector("#cmp-saber .cmp-google .gis-falso") !== null);
+    expect(document.querySelector("#cmp-saber .cmp-google .gis-falso")).not.toBeNull();
+  });
+
+  it("el alta lleva el permiso cuando la persona tocó el botón con la nota del perfil a la vista", async () => {
+    conLaSala([estadoConPerfil()]);
+    await abrir();
+    await hasta(() => gis.renderButton.mock.calls.length > 0);
+    tocarElBoton();
+    await entrarYAceptar();
+    expect(cuerpoDe("alta").perfil).toBe(true);
+  });
+
+  it("tocó con la nota de siempre y la sala empezó a guardar mientras Google contestaba: el alta no lleva el permiso", async () => {
+    conLaSala([estadoDeSala(), estadoConPerfil()]);
+    await abrir();
+    await hasta(() => gis.renderButton.mock.calls.length > 0);
+    expect(nota()).toBe(DE_SIEMPRE);
+    tocarElBoton();
+    // Con la ventana de Google abierta llega la consulta siguiente: la sala ya guarda y la pantalla se pinta de nuevo.
+    await asentar(40_000);
+    await hasta(() => nota() === CON_PERFIL);
+    await entrarYAceptar();
+    expect(llamadas.some((l) => l.ruta === "alta")).toBe(true);
+    expect(cuerpoDe("alta")).not.toHaveProperty("perfil");
   });
 });
 

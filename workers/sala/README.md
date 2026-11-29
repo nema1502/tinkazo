@@ -6,7 +6,7 @@ Es un script aparte (`tinkazo-sala`) del de los enlaces (`tinkazo-enlaces`, en `
 
 - **Lo que guarda son bytes cifrados.** El navegador de la pantalla genera una clave (AES-GCM, 16 bytes) y la pone en el QR, después del `#`: `s.tinkazo.app/<id>#<clave>`. El fragmento no llega a ningún servidor. El celular cifra el nombre con esa clave antes de mandarlo, así que el servicio no puede leerlo.
 - **No guarda** nombres en claro, la clave del QR, la llave del celular, direcciones IP, navegador ni hora por persona. En las salas nuevas guarda una huella HMAC de cada nombre normalizado, calculada con una llave derivada de la clave del QR para rechazar repetidos sin poder probar candidatos, y solo la huella SHA-256 de la llave al azar del celular para reconocer sus correcciones. El celular sí recuerda localmente su llave y el nombre con que quedó, por sala y durante 12 horas como máximo. El token de la pantalla se guarda solo como huella SHA-256. Para contar las salas que arma cada dirección guarda, a lo sumo una hora, una huella de la dirección con una sal de esa hora (no se puede devolver a la dirección). Para el tope de altas de equipos por conexión, cada sala guarda una huella del grupo de dirección con una sal suya: queda hasta que se borra la sala, y las ventanas de 10 minutos que ya pasaron se limpian con cada envío.
-- **La excepción es el perfil de quien se anota con Google** en una campaña de personas. Nace apagado. Con el interruptor `PERFILES` prendido, y solo si el pedido del celular trae el permiso, el servicio guarda en claro el correo, el nombre y la dirección de la foto de esa persona, con la primera y la última hora en que se anotó, en un objeto que no se borra con las salas. Está en [El perfil de quien se anota con Google](#el-perfil-de-quien-se-anota-con-google).
+- **La excepción es el perfil de quien se anota con Google** en una campaña de personas. Nace apagado en el código, y en la red principal está prendido desde el 28 de noviembre de 2026. Con el interruptor `PERFILES` prendido, y solo si el pedido del celular trae el permiso, el servicio guarda en claro el correo, el nombre y la dirección de la foto de esa persona, con la hora de la primera vez que se anotó y la de la última vez que entró con Google a una campaña, en un objeto que no se borra con las salas. Está en [El perfil de quien se anota con Google](#el-perfil-de-quien-se-anota-con-google).
 - **Se borra solo:** una alarma a las 10 horas de creada hace `deleteAll()`; antes, «Cerrar la sala» hace lo mismo. Los nombres cifrados quedan en el objeto hasta entonces (no 5 minutos): una compu que se cuelga en una feria no puede perder la lista, y el servicio sigue sin poder leerlos.
 - **Quitar un nombre** con un toque lo saca también del objeto.
 - **El filtro de palabras corre en la pantalla** (`src/sala/filtro.ts`), no acá: ningún servidor lee los nombres. Lo que coincide queda en «Para revisar».
@@ -278,20 +278,27 @@ firmado. Solo el valor exacto `"persona"` la vuelve de personas. Sin el campo, c
 nulo, otro texto) la campaña es la de siempre y ninguna ruta cambia: la sala lee el texto como lo leía antes de que existiera el
 campo, y un campo que no conoce no lo cambia.
 
-Nacen apagadas. Hacen falta dos variables en `wrangler.toml`: `DIFERIDA` en `"1"` y un `GOOGLE_CLIENT_ID` (el identificador de
+Nacen apagadas en el código, y en la red principal están prendidas desde el 28 de noviembre de 2026. Hacen falta dos variables en
+`wrangler.toml`: `DIFERIDA` en `"1"` y un `GOOGLE_CLIENT_ID` (el identificador de
 cliente de Google de Tinkazo, que es público). Si falta una, crear una campaña de personas da `503 personas-apagadas` y el alta
 en una ya creada da lo mismo. Todo lo demás de una campaña en curso sigue andando para poder terminarla: la consulta propia (es de
 solo lectura: apagar el modo en pleno evento no deja a quien ya se anotó sin saber si ganó), quitar, cerrar, sellar, guardar el
 resultado y avisar. La sala guarda el modo en la clave `identidad` de la sala, solo en esas campañas.
 
-La activación al pagar nunca las firma, con los interruptores como estén: `POST /v1/activar` con `identidad` da `400 forma` con
-el campo `identidad`. Las campañas de personas las firma Tinkazo a mano.
+La activación al pagar firma las campañas de personas con premios en dólares, cuando las personas están prendidas: es el mismo
+`POST /v1/activar` de una campaña de cuentas, con el mismo costo del servicio. Con las personas apagadas contesta
+`503 personas-apagadas` antes de mirar la sesión o la red, así nadie gasta un tope ni paga por una campaña que la sala después no
+puede crear. El premio en mano sigue sin activarse solo: un texto con `premio_en_mano` da `400 forma` con el campo
+`premio_en_mano`, con los interruptores como estén, y esas campañas las firma Tinkazo a mano. En una campaña de personas con
+premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
+gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan hasta 8 premios y la activación exige en la cuenta
+el costo de mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 
 - **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 caracteres, de una sola
   línea, con algo escrito y sin caracteres invisibles. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
-  `premio_en_mano` se sigue aceptando al leerla. La activación al pagar tampoco acepta `premio_en_mano`.
+  `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. La activación al pagar no acepta `premio_en_mano`.
 
 - **El alta** es `POST /v1/sala/<id>/campana/alta` con `{"google","d","llave","p"?,"perfil"?}`. `google` es el token de identidad que
   entrega el botón de Google, y la sala lo verifica sola con `identidad-google.ts`: firma contra las llaves públicas de Google,
@@ -339,11 +346,17 @@ el campo `identidad`. Las campañas de personas las firma Tinkazo a mano.
   fila. En una campaña de cuentas, un pedido sin `cuenta` sigue siendo `400 forma`. Lo mismo en una sala que no existe (cerrada,
   vencida o que nunca se creó): el alta con `google`, la consulta propia con la llave sola y el aviso por una línea dan `400 forma`,
   que es lo que daban en toda sala de hoy antes del modo. Desde afuera no se distingue una sala de personas que se cerró de una que
-  nunca existió, y el celular sale por el estado público, que da `404 no-existe`.
+  nunca existió. Cuando la consulta propia da `400`, el celular mira el estado público, que en una sala que ya no existe da
+  `404 no-existe`, y lo toma como que la campaña terminó: deja de preguntar y quien ganó ve que hable con quien organiza.
+  Una consulta sin respuesta no pregunta nada más. Si la misma llave anotó o sacó a más de una persona (un celular compartido),
+  la respuesta del sorteo no trae `gano`, `puesto`, `codigo` ni `avisado`: la sala no sabe cuál de las dos mira ese celular, y
+  a quien ganó no se le puede decir que no ganó, ni a quien no ganó que ganó. El celular dice que el sorteo ya se hizo y que
+  pregunte en el stand.
 - **Comprobación antes de un evento.** `GET /v1/personas/estado` contesta `{"prendido","cliente"}`: si las dos variables están
   puestas y cuál es el `GOOGLE_CLIENT_ID` de la sala. Tiene que ser el mismo que `VITE_GOOGLE_CLIENT_ID` del sitio: si no, nadie
   entra. El identificador es público.
-- **Lo que se guarda del token.** Depende del interruptor `PERFILES`, que nace apagado. Apagado, no se guarda nada del token: ni
+- **Lo que se guarda del token.** Depende del interruptor `PERFILES`, que nace apagado en el código y en la red principal está
+  prendido desde el 28 de noviembre de 2026. Apagado, no se guarda nada del token: ni
   el correo, ni el identificador de Google, ni el nombre, ni la foto, ni el token mismo quedan en una tabla. Del token solo sale la
   línea, que viene de un HMAC con la sal de la sala. Prendido, y solo si el pedido trae `"perfil": true`, el objeto de cupos guarda
   además el identificador de la cuenta de Google, el correo, el nombre y la dirección de la foto (ver El perfil de quien se anota
@@ -377,42 +390,67 @@ contra un archivo grabado con la sala de antes de este modo. `src/sala/campana-p
 
 #### El perfil de quien se anota con Google
 
-Al anotarse con Google en una campaña de personas, la sala puede guardar el perfil de esa persona, que es su cuenta de Tinkazo.
-Nace apagado, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta, ninguna tabla con datos y ningún registro cambian.
+Al anotarse con Google en una campaña de personas, la sala puede guardar el perfil de esa persona: un registro con sus datos, que
+no es una cuenta, porque ninguna ruta deja entrar con él.
+Nace apagado en el código, y con todo apagado no pasa nada de lo que sigue: ninguna respuesta, ninguna tabla con datos y ningún
+registro cambian. En la red principal está prendido desde el 28 de noviembre de 2026.
 
 - **Qué se guarda.** Una fila por cuenta de Google en la tabla `perfiles`: `id` (`google:` y el identificador de la cuenta, el
   mismo usuario que da la verificación), `correo` (el verificado), `nombre` y `foto` (los campos `name` y `picture` del token, ya
-  limpios), `primera_ms` y `ultima_ms` (la primera y la última vez que se guardó) y `veces`. No se guarda el token, ni la campaña,
+  limpios), `primera_ms` y `ultima_ms` (la primera y la última vez que se guardó) y `veces` (en cuántas campañas se anotó). No se
+  guarda el token, ni la campaña,
   ni la sala, ni la línea, ni la dirección de red, ni el nombre que la persona escribió para la pantalla, que sigue cifrado en la
   sala.
 - **Dónde.** En el SQLite del objeto `Cupos`, que es uno solo para todo el servicio y no se borra con las salas. Por eso el perfil
   dura más que la sala: ni la alarma de las 24 horas ni Cerrar la sala lo tocan. Nada lo borra solo.
 - **La limpieza** (`perfiles.ts`). Sin un correo con forma de correo (de 3 a 254 caracteres, una sola arroba que no esté en una
-  punta, sin espacios ni caracteres de control o invisibles) no se guarda nada. El nombre queda sin caracteres de control ni
-  invisibles, con un solo espacio entre palabras y de hasta 120 puntos de código, y puede quedar vacío. La foto se guarda solo si
-  es una dirección `https://` bien formada de hasta 600 caracteres, y si no queda vacía.
+  punta, sin espacios ni caracteres de control, invisibles, de uso privado o sin asignar) no se guarda nada. El nombre queda sin
+  caracteres de control, invisibles, de uso privado ni sin asignar, con un solo espacio entre palabras y de hasta 120 puntos de
+  código, y puede quedar vacío. Se quedan los invisibles que son parte de lo que se ve: la unión de un emoji compuesto (una
+  familia, una profesión, una bandera con su color), las etiquetas de la bandera de una región y la unión o la separación entre
+  letras de una escritura que las usa (el árabe, el persa, las de la India). La foto se guarda solo si es una dirección `https://`
+  bien formada, sin usuario ni clave, de hasta 600 caracteres, y si no queda vacía.
 - **Los dos interruptores.** En la sala, la variable `PERFILES` de `wrangler.toml`: solo el valor exacto `"1"` prende, y además
   hacen falta `DIFERIDA` en `"1"` y el `GOOGLE_CLIENT_ID`. En el sitio, la variable de construcción `VITE_GUARDAR_PERFIL`: solo
-  `1` prende, y además hace falta `VITE_ANOTARSE_SIN_BILLETERA`. Los dos nacen apagados.
+  `1` prende, y además hace falta `VITE_ANOTARSE_SIN_BILLETERA`. Los dos nacen apagados en el código, y en la red principal
+  están prendidos desde el 28 de noviembre de 2026.
 - **El permiso viaja con el pedido.** El celular manda `"perfil": true` en el cuerpo del alta solo si su página se construyó con
   `VITE_GUARDAR_PERFIL` en `1`, que es cuando mostró los textos que dicen que se guarda. La sala guarda solo si el cuerpo trae ese
   booleano exacto y `PERFILES` está prendida. Cualquier otro valor del campo se ignora y nunca hace fallar un alta. Así una página
-  vieja en la memoria de un celular, que mostró el texto de antes, no hace guardar nada.
+  vieja en la memoria de un celular, que mostró el texto de antes, no hace guardar nada. El permiso es el de la nota que la
+  persona tenía a la vista al tocar el botón de Google: el botón avisa del toque (`click_listener`) y el celular fija en ese
+  instante lo que decía la nota pintada junto a él. Si el botón no avisa, vale la nota de cuando llega el token, solo si nunca
+  cambió con la página abierta. Después de entrar los textos siguen a ese permiso, y el alta lo manda solo si la sala sigue
+  diciendo que guarda.
 - **La pantalla dice que se guarda solo si la sala lo confirma.** El estado público de una campaña de personas trae
   `"perfil": true` únicamente con `PERFILES` prendida y las campañas de personas prendidas. El celular cambia los dos textos y
-  manda el permiso solo si su página se construyó con `VITE_GUARDAR_PERFIL` y la sala lo confirmó en su última consulta. Con el
+  manda el permiso solo si su página se construyó con `VITE_GUARDAR_PERFIL` y la sala lo confirmó en su última consulta. Si la
+  sala cambia lo que dice con la pantalla de entrar a la vista, esa pantalla se pinta de nuevo en la consulta siguiente. Con el
   sitio prendido y la sala apagada el campo no existe y la pantalla dice lo de siempre. Apagada, el estado es el de siempre, letra
   por letra.
-- **Las bases firmadas mandan.** Una campaña de personas cuyas bases firmadas dicen, en español o en inglés, que Tinkazo no
-  guarda el correo (las armadas antes de este cambio) no guarda perfiles y su estado público no trae `"perfil"`, con los
-  interruptores como estén. Lo decide la sala de esa campaña en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
+- **Las bases firmadas mandan.** Una campaña de personas cuyas bases firmadas dicen, en español o en inglés, que no se guarda
+  el correo (las armadas antes de este cambio dicen que Tinkazo no guarda el correo) no guarda perfiles y su estado público no
+  trae `"perfil"`, con los interruptores como estén. No se busca una lista de las formas de negarlo: una frase que habla de lo que se guarda (nombra el
+  correo, trae un verbo de guardar o de juntar datos, o nombra los datos de la persona, en español, inglés, portugués o
+  francés) frena, también en unas bases escritas a mano, salvo que esté hecha entera con las palabras de una lista cerrada
+  con la que solo se puede decir que Tinkazo guarda (`SE_ADMITE`). Si nombra el correo, además trae un verbo de guardar. Una
+  frase suelta que solo niega también frena. Las bases se leen enteras, con todos sus idiomas juntos: si una frase dice con
+  sus palabras que Tinkazo guarda, todas las demás tienen que estar hechas con `SE_ADMITE`, y solo la frase que se escribe
+  sola y remite a los Términos convive con frases de otra cosa. Una palabra de borrar o de plazo (`BORRA_O_PLAZO`) en
+  cualquier parte de las bases también frena. Esa es una lista y no una lista cerrada: junto a la frase que remite a los
+  Términos, una promesa de borrar escrita sin ninguna de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
+  las que se escriben solas en una campaña de personas, no frenan. Lo decide la sala de esa campaña
+  en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.
 - **Cuándo se guarda.** Después de que el token de Google se verificó y el alta terminó bien: un alta nueva (`201`) o una persona
   que ya estaba y volvió con un token que la sala verificó (`200` con `ya`). En ese segundo caso la fila se pone al día con el
-  correo, el nombre y la foto del token nuevo, `veces` suma una y `primera_ms` no cambia. El reingreso con una ficha de hace menos
+  correo, el nombre y la foto del token nuevo, `ultima_ms` pasa a ser la hora de esa vuelta (los términos la llaman la última vez
+  que entró con Google a una campaña), y `veces` y `primera_ms` no cambian: solo el alta nueva de una campaña suma una
+  vez, así el reintento del celular y la vuelta desde otro celular no cuentan de más. El reingreso con una ficha de hace menos
   de un minuto no verifica el token y no guarda. Un alta rechazada no guarda.
 - **Sin frenar el alta.** El guardado sale aparte de la respuesta, que no lo espera, es la misma con él o sin él y nunca falla por
-  él. Si el guardado falla, la persona queda anotada igual y su perfil no se guarda esa vez.
+  él. Si el guardado falla, la persona queda anotada igual y su perfil no se guarda esa vez. El segundo plano del pedido se pide
+  antes de arrancar el guardado: si no se puede pedir, el guardado no arranca y queda `inesperado`, que dice lo que pasó.
 - **Lo que queda en el registro.** `{"evento":"perfil-guardado","datos":{"nueva","nombre","foto"}}`, los tres en verdadero o
   falso: si la persona es nueva y si quedó con nombre y con foto. Si no se guardó, `{"evento":"perfil-error","datos":{"codigo"}}`
   con `forma` (lo verificado no deja un perfil que guardar, por ejemplo un correo sin forma de correo), `guardar` (falló la
@@ -464,7 +502,13 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    10 premios del mismo monto (cada uno de 1 a 10.000 dólares digitales, en centavos justos), cierre dentro de los próximos 7
    días, sorteo entre el cierre y un día después, y un nombre de empresa sin la palabra Tinkazo (sin mayúsculas, acentos, signos,
    letras anchas o parecidas ni cifras en lugar de letras). Estas reglas viven en `src/campana/reglas-de-activar.ts`, que el panel
-   también mira antes de cobrar. Si no, `400 {"error":"forma","campo"}`.
+   también mira antes de cobrar. Si no, `400 {"error":"forma","campo"}`. Una campaña de personas (`"identidad": "persona"`) lleva
+   hasta 8 premios y no 10 (`PREMIOS_CON_ENVIO_MAXIMOS`, en `activar.ts`): con más, `400 forma` con el campo `premios`. Cada
+   premio es un envío desde la cuenta de quien organiza, y el servicio de comisiones acepta 10 por cuenta y por día contando el
+   pago del costo del servicio. Con `premio_en_mano`, `400 forma` con el campo `premio_en_mano`.
+2b. Las personas prendidas: si el texto es de una campaña de personas y la sala no tiene `DIFERIDA` en `"1"` y su
+   `GOOGLE_CLIENT_ID`, `503 {"error":"personas-apagadas"}`, antes de los topes, de la sesión y de la red. Una campaña de cuentas
+   no pasa por acá.
 3. Los topes: los de rechazos por conexión (300) y por sesión (5) de la lista de la sala, 60 pedidos por conexión cada 10 minutos
    y 5 campañas distintas por cuenta y por día (`429` con `Retry-After`: `rechazos`, `cupo-conexion`, `cupo-cuenta`). Repetir un
    evento que ya se activó hoy no gasta lugar. Viven en el objeto `Cupos`: ni la sesión ni la dirección se guardan en claro, y los
@@ -483,7 +527,9 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    `502 red` y no firma. Sin pagar, `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el
    umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no
-   `402 {"error":"sin-fondos","falta"}`.
+   `402 {"error":"sin-fondos","falta"}`. En una campaña de personas tiene que ser el total de los premios más el costo del retiro
+   (`COSTO_RETIRO`) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
+   entero. Con dos premios de 50 y el costo en 0,50 son 101, y `falta` es lo que falta para llegar a eso.
 7. La nota: la primera activación pagada se queda con la nota de su evento por 31 días. Otro evento con la misma nota (dos
    nombres con la misma huella) no se activa con ese pago: `402 no-pagada`.
 8. El acceso: la sala le pide al portero (`PORTERO_URL`) `POST /v1/alta/organizadora` con la cabecera `x-sala-secreto` y

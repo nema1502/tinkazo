@@ -1255,10 +1255,24 @@ export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string): E
  * Lo que ve un celular de sí mismo en una campaña de personas, con la huella de su llave sola: no tiene cuenta que mandar. La
  * sala busca la línea que ese celular anotó (o la que quitó) y contesta lo mismo que `estadoDeCelular`. Una llave que no es de
  * nadie ve solo lo público y `anotada: false`, igual que una llave ajena en una campaña de cuentas. Si la misma llave aparece en
- * varias filas (una sola compu usada por varias personas) vale la última que se anotó.
+ * varias filas (un solo celular usado por varias personas) vale la última que se anotó, y el resultado no se dice: con dos
+ * personas en el mismo celular la sala no sabe cuál de las dos lo mira, y a quien ganó no se le puede decir que no ganó, ni a
+ * quien no ganó que ganó. Sin `gano` el celular dice que el sorteo ya se hizo y que se pregunte en el stand.
  */
 export function estadoDeCelularPorLlave(sql: Ejecutar, llave: string): EstadoDeCelular {
   const equipo = sql<{ cuenta: string }>("SELECT cuenta FROM equipos WHERE llave = ? ORDER BY n DESC LIMIT 1", llave)[0];
   const salida = sql<{ cuenta: string }>("SELECT cuenta FROM campana_quitadas WHERE llave = ? LIMIT 1", llave)[0];
-  return estadoDeCelular(sql, equipo?.cuenta ?? salida?.cuenta ?? "", llave);
+  const estado = estadoDeCelular(sql, equipo?.cuenta ?? salida?.cuenta ?? "", llave);
+  if (estado.gano === undefined || personasDeLaLlave(sql, llave) < 2) return estado;
+  delete estado.gano;
+  delete estado.puesto;
+  delete estado.avisado;
+  return estado;
+}
+
+/** Cuántas personas anotó o sacó la sala con esta llave: las filas de la lista y las de las quitadas. */
+function personasDeLaLlave(sql: Ejecutar, llave: string): number {
+  const anotadas = sql<{ c: number }>("SELECT COUNT(*) AS c FROM equipos WHERE llave = ?", llave)[0]?.c ?? 0;
+  const quitadas = sql<{ c: number }>("SELECT COUNT(*) AS c FROM campana_quitadas WHERE llave = ?", llave)[0]?.c ?? 0;
+  return anotadas + quitadas;
 }

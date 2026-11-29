@@ -649,10 +649,11 @@ export class Cupos extends DurableObject<Env> {
   /**
    * Guarda el perfil, ya limpio, de quien se anotó con Google en una campaña de personas (ver `perfiles.ts`). Vive en este
    * objeto, que es uno solo y no se borra con las salas: por eso el perfil dura más que la sala donde la persona se anotó. Dice
-   * si la persona es nueva. Este objeto no tiene ningún método que lea, liste ni borre perfiles.
+   * si la persona es nueva. `sumar` va en falso cuando la persona ya estaba anotada en esa campaña: se pone al día sin contar
+   * otra vez. Este objeto no tiene ningún método que lea, liste ni borre perfiles.
    */
-  async guardarPerfil(perfil: PerfilLimpio): Promise<{ nueva: boolean }> {
-    return guardarPerfilEnTabla(this.sql, perfil, Date.now());
+  async guardarPerfil(perfil: PerfilLimpio, sumar = true): Promise<{ nueva: boolean }> {
+    return guardarPerfilEnTabla(this.sql, perfil, Date.now(), sumar);
   }
 }
 
@@ -1948,7 +1949,7 @@ async function altaDePersona(
   cuerpo: { google?: unknown; d?: unknown; llave?: unknown; p?: unknown; perfil?: unknown },
   ip: string,
   h: Record<string, string>,
-  enSegundoPlano: (trabajo: Promise<unknown>) => void,
+  enSegundoPlano: (trabajo: () => Promise<unknown>) => void,
 ): Promise<Response> {
   const google = cuerpo.google;
   const d = cuerpo.d;
@@ -1997,14 +1998,15 @@ async function altaDePersona(
   if (!anterior.ok) return falla(anterior, h);
   if (anterior.cuenta !== null) {
     medirAzp(quien.azp);
-    // Ya estaba anotada y su token se acaba de verificar: el perfil se pone al día.
-    dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, enSegundoPlano);
+    // Ya estaba anotada y su token se acaba de verificar: el perfil se pone al día, sin contar otra vez esta campaña.
+    dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, false, enSegundoPlano);
     return json({ anotada: true, ya: true }, 200, h);
   }
   const r = await sala.anotarPersonaDeGoogle({ usuario: quien.usuario, d, llave, ip, p, exigirPase, token: google, vence });
   if (!r.ok) return falla(r, h);
   medirAzp(quien.azp);
-  dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, enSegundoPlano);
+  // Solo el alta nueva cuenta una vez más: el reintento del celular y la vuelta desde otro celular contestan `ya`.
+  dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, !r.ya, enSegundoPlano);
   return r.ya ? json({ anotada: true, ya: true }, 200, h) : json({ anotada: true }, 201, h);
 }
 
@@ -2026,15 +2028,18 @@ type CodigoDePerfil = "forma" | "guardar" | "inesperado";
  * pedido traiga `perfil` en verdadero (el booleano exacto: cualquier otro valor se ignora y nunca es un error de forma), que la
  * sala de esa campaña diga que guarda el perfil (`campanaGuarda`: no lo dice si sus bases firmadas niegan que se guarde el
  * correo) y que la sala tenga los perfiles prendidos. Así una página vieja, que mostró el texto de antes, nunca hace guardar
- * nada. El alta no espera el guardado y nunca falla por él: lo que salga mal deja solo un código de una lista fija. Ni el
- * correo, ni el nombre, ni la foto, ni el usuario van a un registro.
+ * nada. `sumar` dice si es un alta nueva en la campaña, la única que cuenta una vez más. El alta no espera el guardado y nunca
+ * falla por él: lo que salga mal deja solo un código de una lista fija. Ni el correo, ni el nombre, ni la foto, ni el usuario
+ * van a un registro. El guardado se le da a `enSegundoPlano` sin arrancar: si el segundo plano no se puede pedir, no arranca, y
+ * el código `inesperado` dice la verdad.
  */
 function dejarPerfil(
   env: Env,
   pedido: unknown,
   campanaGuarda: boolean,
   quien: DatosDePerfil,
-  enSegundoPlano: (trabajo: Promise<unknown>) => void,
+  sumar: boolean,
+  enSegundoPlano: (trabajo: () => Promise<unknown>) => void,
 ): void {
   try {
     if (pedido !== true || !campanaGuarda || !perfilesPrendido(env)) return;
@@ -2043,16 +2048,16 @@ function dejarPerfil(
       perfilSinGuardar("forma");
       return;
     }
-    enSegundoPlano(guardarPerfilDePersona(env, perfil));
+    enSegundoPlano(() => guardarPerfilDePersona(env, perfil, sumar));
   } catch {
     perfilSinGuardar("inesperado");
   }
 }
 
 /** Guarda el perfil en el objeto de cupos y deja dicho cómo salió, sin nada de la persona. Nunca lanza. */
-async function guardarPerfilDePersona(env: Env, perfil: PerfilLimpio): Promise<void> {
+async function guardarPerfilDePersona(env: Env, perfil: PerfilLimpio, sumar: boolean): Promise<void> {
   try {
-    const r = await env.CUPOS.get(env.CUPOS.idFromName("cupos")).guardarPerfil(perfil);
+    const r = await env.CUPOS.get(env.CUPOS.idFromName("cupos")).guardarPerfil(perfil, sumar);
     registrar("perfil-guardado", { nueva: r.nueva, nombre: perfil.nombre !== "", foto: perfil.foto !== "" });
   } catch {
     perfilSinGuardar("guardar");
@@ -2062,6 +2067,20 @@ async function guardarPerfilDePersona(env: Env, perfil: PerfilLimpio): Promise<v
 /** Deja dicho que un perfil no se guardó, solo con su código: nunca el motivo que dio el error, que podría nombrar a la persona. */
 function perfilSinGuardar(codigo: CodigoDePerfil): void {
   registrar("perfil-error", { codigo });
+}
+
+/**
+ * Pide el segundo plano del pedido y recién después arranca el trabajo, que lo suelta al terminar. Si pedirlo lanza, el trabajo
+ * no arranca y el error sube a quien llama: nada queda corriendo sin quien lo espere, y lo que se registra dice lo que pasó.
+ */
+function trabajoEnSegundoPlano(ctx: Pick<ExecutionContext, "waitUntil">, trabajo: () => Promise<unknown>): void {
+  let soltar: () => void = () => undefined;
+  ctx.waitUntil(
+    new Promise<void>((listo) => {
+      soltar = listo;
+    }),
+  );
+  void trabajo().then(soltar, soltar);
 }
 
 /**
@@ -2497,7 +2516,7 @@ export default {
         // Con el token de Google y sin el del proveedor es el alta de una campaña de personas. Todo lo que trae el pedido de una
         // campaña de cuentas sigue por el camino de siempre, que no mira el campo del perfil y nunca guarda uno.
         if (typeof cuerpo.google === "string" && cuerpo.token === undefined) {
-          const enSegundoPlano = (trabajo: Promise<unknown>): void => ctx.waitUntil(trabajo);
+          const enSegundoPlano = (trabajo: () => Promise<unknown>): void => trabajoEnSegundoPlano(ctx, trabajo);
           return altaDePersona(env, id, salaDe(id), cuerpo, req.headers.get("CF-Connecting-IP") ?? "sin-ip", h, enSegundoPlano);
         }
         const token = cuerpo.token;
