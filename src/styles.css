@@ -2013,7 +2013,7 @@
   .precios-numero { font-size: clamp(36px, 4vw, 48px); font-weight: 900; line-height: 1.1; }
   .precios-texto { max-width: 680px; color: var(--ink2); font-size: var(--letra-sec); margin-top: 8px; }
   .precios-tarjeta .precios-texto { margin-top: 0; }
-  .precios-tarjeta .sec-link { margin-top: auto; padding-top: 14px; }
+  .precios-tarjeta .sec-link { margin-top: auto; }
   .precios-seccion { padding: 14px 0 0; }
   .precios-paquetes { max-width: 900px; list-style: none; padding-left: 0; margin-top: 12px; }
   .precios-notas { font-size: var(--letra-sec); }

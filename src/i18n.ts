@@ -2510,7 +2510,7 @@ export const T: Record<Lang, Dict> = {
     // Lo que cobra Tinkazo a una campaña de empresa, dicho en precios y en los términos. {p} es el porcentaje, {m} el mínimo y
     // {e} lo que carga una empresa que reparte 120 (src/comision-texto.ts). Solo entran con la comisión configurada.
     prComisionT: "Lo que cuesta una campaña de empresa",
-    prComisionLink: "Armá la campaña de tu empresa →",
+    prComisionLink: "Armá tu campaña →",
     prComision:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción. " +
       "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio: para repartir 120, carga {e}. Quien gana recibe el premio entero y anotarse es gratis.",
@@ -5687,7 +5687,7 @@ export const T: Record<Lang, Dict> = {
     // What Tinkazo charges a company campaign, said on pricing and in the terms. {p} is the percentage, {m} the minimum and {e}
     // what a company giving away 120 loads (src/comision-texto.ts). They only appear with the charge configured.
     prComisionT: "What a company campaign costs",
-    prComisionLink: "Build your company's campaign →",
+    prComisionLink: "Build your campaign →",
     prComision:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, before sign-up opens. " +
       "It pays it straight from its own account, added to what the company loads and never out of the prize: to give away 120, it loads {e}. " +
