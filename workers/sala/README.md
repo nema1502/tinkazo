@@ -833,7 +833,15 @@ El almacén y las salidas quedan en `.wrangler/prueba-local/`, que git ignora.
 
 ## Desplegar y encender
 
-Para esta actualización de la sala de nombres, hay que publicar **primero el sitio y después el Worker**. Un sitio viejo que haya quedado consultando sin WebSocket puede mostrar el nombre anterior junto al corregido contra el servicio nuevo. Recargar esa pantalla lo resuelve, y publicar en ese orden evita la combinación.
+### En qué orden se publican el sitio y la sala
+
+Unir un pedido a `main` publica el sitio en el momento. La sala, en cambio, se publica a mano, en una ventana sin campañas abiertas, porque publicarla reinicia los objetos y corta los sockets de las pantallas. Por eso hay un solo orden, y una excepción.
+
+1. **Primero el sitio, después la sala.** Es el orden de siempre. El sitio nuevo tiene que andar contra la sala que está publicada: si usa algo que la sala todavía no tiene, primero le pregunta si lo tiene y, si no, no lo muestra (como hace Tus campañas). La sala se publica después, en su ventana.
+2. **Primero la sala, después el sitio**, solo cuando el sitio nuevo necesita la sala nueva y no puede preguntarle: por ejemplo, cuando la pantalla promete algo que solo la sala nueva cumple, como guardar el perfil de quien se anota. En ese caso la sala nueva tiene que andar igual con el sitio que está publicado, con lo nuevo apagado por su variable. Se publica la sala, se comprueba, se prende la variable y recién después se une el pedido del sitio.
+3. **Para apagar algo, al revés:** primero el sitio deja de usarlo o de prometerlo, y después se apaga en la sala.
+
+En los dos órdenes, antes de publicar la sala: la palabra expresa del dueño, `node workers/sala/prueba-local/correr.mjs --completo`, `node workers/sala/prueba-local/almacen-viejo.mjs --desde <lo publicado>` y `npx wrangler@4 deploy --dry-run`. Cada paso que sigue dice qué orden usó.
 
 Con el sitio ya publicado, los pasos del Worker son:
 
