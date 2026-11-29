@@ -54,7 +54,17 @@ Un `hotfix/` lleva el cambio más chico que arregla el problema y nada más. Sig
    git rebase origin/main
    ```
 
-5. Abrir el pedido contra `main`, en borrador mientras se trabaja, con la plantilla completa.
+5. Abrir el pedido contra `main`, en borrador mientras se trabaja, con la plantilla completa (ver [El pedido](#el-pedido)).
+
+## El pedido
+
+Con la rama subida, el pedido se abre contra `main` con tres cosas:
+
+- **El título:** la primera línea del commit, o la frase que resume la rama si tiene varios. En español, de 72 caracteres o menos, desde quien usa lo que cambia.
+- **El cuerpo:** la plantilla de [.github/pull_request_template.md](../../.github/pull_request_template.md) completa, sin sus comentarios. Se marca solo lo que de verdad se comprobó. `Closes #N` va solo si el issue queda hecho entero; si queda algo, `Refs #N`.
+- **El enlace:** `https://github.com/nema1502/tinkazo/compare/main...<rama>?expand=1`. Si se le suman `&title=` y `&body=`, con el texto codificado para una dirección, el formulario de GitHub abre ya completo.
+
+Con Claude Code y el skill `pedido` instalado, `/pedido` arma las tres cosas a partir de la rama y sus commits.
 
 ## Subir después de un rebase
 
