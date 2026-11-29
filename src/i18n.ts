@@ -2434,7 +2434,8 @@ export const T: Record<Lang, Dict> = {
     prTitle: "Precios", prNote: "Hoy Tinkazo es gratis. Los precios para quien organiza los vamos a publicar acá muy pronto, y te avisamos antes de cobrar. Participar en un sorteo y comprobarlo es gratis, siempre.",
     prCardFree: "Gratis",
     prCardOrganize: "Organizar",
-    // Lo gratis de quien organiza son sus primeros 3 sorteos oficiales, lo mismo que dice prNote: el número grande no dice más.
+    // Lo gratis de quien organiza son sus primeros 3 sorteos oficiales, lo mismo que dicen prNote del modo Oficial
+    // (i18n-modo-oficial.ts) y prNoteComision: el número grande no dice más. Con la compra cambia (alta-textos-con-cobro.ts).
     prCardOrganizeFree: "3 gratis",
     // Una línea por tarjeta, distinta de la nota de arriba y de la lista de lo que nunca se cobra: la página no repite una frase.
     prCardOrganizeLine: "Tus primeros sorteos oficiales, y después con un cupón.",
@@ -5610,7 +5611,8 @@ export const T: Record<Lang, Dict> = {
     prTitle: "Pricing", prNote: "Today Tinkazo is free. We will publish pricing for organizers here very soon, and we will tell you before we charge. Taking part in a draw and checking it are always free.",
     prCardFree: "Free",
     prCardOrganize: "Organize",
-    // What is free for organizers is their first 3 Live draws, as prNote says: the big number says no more than that.
+    // What is free for organizers is their first 3 Live draws, as Live mode's prNote (i18n-modo-oficial.ts) and
+    // prNoteComision say: the big number says no more than that. It changes with buying (alta-textos-con-cobro.ts).
     prCardOrganizeFree: "3 free",
     // One line per card, different from the note above and from the list of what is never charged: the page repeats no sentence.
     prCardOrganizeLine: "Your first Live draws, and after that with a coupon.",
