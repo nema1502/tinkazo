@@ -45,7 +45,8 @@ import { pideElPremioAqui } from "./premio-pide";
  * - el paso abierto para el sello, el sorteo, el error y el cupón lleva `aPedido: "sorteo"` (Volver en todo estado y los
  *   textos de ese momento), y el de Tus dólares, `aPedido: "otro"`. El del premio y el del pago, nada;
  * - la cuenta que terminó el paso en esta carga de la página no lo vuelve a ver al sellar.
- * Lo que la cuenta necesita para firmar no cambia: las compuertas del sello, del sorteo y del error son las mismas.
+ * Lo que la cuenta necesita para firmar no cambia: lo que se mira antes de sellar, antes de sortear y cuando el sello
+ * falla es lo mismo.
  */
 
 /** Lo que el flujo le mira a la billetera de Pollar sin cargar su módulo (ya está cargado si es la activa). */
@@ -459,8 +460,8 @@ export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o
 }
 
 /**
- * La compuerta del sello con la variable prendida. Como siempre, lee la cuenta con tope de 4 segundos y abre el paso con lo
- * que leyó, aunque la memoria diga que la cuenta se está creando (en otra pestaña pudo quedar lista). Lo distinto:
+ * Lo que se mira antes de sellar, con la variable prendida. Como siempre, lee la cuenta con tope de 4 segundos y abre el
+ * paso con lo que leyó, aunque la memoria diga que la cuenta se está creando (en otra pestaña pudo quedar lista). Lo distinto:
  * - la cuenta que ya terminó el paso en esta carga sigue sin leer;
  * - el paso se empieza a bajar mientras se lee, porque ya no viene bajado desde la entrada, y el botón dice «Revisando tu
  *   cuenta…» hasta que el paso está abierto, no se pudo bajar o se supo que no hace falta;

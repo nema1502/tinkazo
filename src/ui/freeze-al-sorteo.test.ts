@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * El orden de las compuertas del sello en Oficial (`freeze.ts`) según `VITE_CUENTA_AL_SORTEO`. Apagada, el de siempre:
+ * El orden de lo que se mira antes de sellar en Oficial (`freeze.ts`) según `VITE_CUENTA_AL_SORTEO`. Apagada, el de siempre:
  * primero el acceso (el portero) y después la cuenta lista. Prendida, primero la cuenta lista, porque el paso de la cuenta
  * se abre ahí por primera vez y consigue él mismo el acceso. Si la persona sale del paso con Volver, no se pregunta el
  * acceso, no se sella, se suelta la pantalla completa, la lista queda abierta, el botón vuelve a su texto y no sale
@@ -24,13 +24,13 @@ const h = vi.hoisted(() => ({
   frenadas: 0,
   /** Cómo contesta `frenarPorOtraRed`, si no es enseguida: la billetera tarda en decir su red. */
   frenarCon: null as null | (() => Promise<boolean>),
-  /** Lo que devuelve la compuerta, y lo que hace con las opciones que recibe antes de devolverlo. */
+  /** Lo que devuelve la revisión de la cuenta, y lo que hace con las opciones que recibe antes de devolverlo. */
   gate: vi.fn(),
   /** La billetera activa, para saber si el paso aplica cuando el flujo no bajó. */
   billetera: { submitsItself: true } as unknown,
   /** El flujo del paso no baja (`romperFlujo`). */
   flujoRoto: false,
-  /** La compuerta del acceso (`sin-sorteos.ts`): lo que devuelve. */
+  /** La revisión del acceso (`sin-sorteos.ts`): lo que devuelve. */
   acceso: vi.fn(),
   /** Las cajas de la red que se mostraron. */
   cajas: [] as string[],
@@ -181,7 +181,7 @@ beforeEach(() => {
   h.flujoRoto = false;
   h.gate.mockReset();
   h.gate.mockImplementation(async () => {
-    h.orden.push("compuerta");
+    h.orden.push("cuenta");
     return true;
   });
   h.acceso.mockReset();
@@ -192,7 +192,7 @@ beforeEach(() => {
   h.cajas = [];
   armarPagina();
   vi.spyOn(performance, "now").mockReturnValue(10_000);
-  // Fuera de los modos que cuida la puerta del premio (`freeze-premio.test.ts`): esto mira la compuerta de la cuenta.
+  // Fuera de los modos que cuida la puerta del premio (`freeze-premio.test.ts`): esto mira la revisión de la cuenta.
   vi.stubEnv("VITE_RAMPA", "pollar");
 });
 
@@ -204,13 +204,13 @@ afterEach(() => {
 describe("prendida, la cuenta lista va antes que el acceso", () => {
   beforeEach(() => vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1"));
 
-  it("la compuerta de la cuenta corre una vez, antes que la del acceso, y después se sella", async () => {
+  it("la cuenta se revisa una vez, antes que el acceso, y después se sella", async () => {
     const { freeze } = await import("./freeze");
     await freeze().catch(() => undefined);
     expect(h.gate).toHaveBeenCalledTimes(1);
     expect(h.gate.mock.calls[0]?.[0]).toBe("sello");
     expect(h.acceso).toHaveBeenCalledTimes(1);
-    expect(h.orden.indexOf("compuerta")).toBeLessThan(h.orden.indexOf("acceso"));
+    expect(h.orden.indexOf("cuenta")).toBeLessThan(h.orden.indexOf("acceso"));
     expect(h.orden.indexOf("acceso")).toBeLessThan(h.orden.indexOf("confirmar"));
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
   });
@@ -276,11 +276,11 @@ describe.each([
     await freeze().catch(() => undefined);
     expect(h.acceso).toHaveBeenCalledTimes(1);
     expect(h.gate).toHaveBeenCalledTimes(1);
-    expect(h.orden.indexOf("acceso")).toBeLessThan(h.orden.indexOf("compuerta"));
+    expect(h.orden.indexOf("acceso")).toBeLessThan(h.orden.indexOf("cuenta"));
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
   });
 
-  it("si el acceso no deja seguir, la compuerta de la cuenta ni se mira", async () => {
+  it("si el acceso no deja seguir, la cuenta ni se mira", async () => {
     h.acceso.mockResolvedValue(false);
     const { freeze } = await import("./freeze");
     await freeze().catch(() => undefined);

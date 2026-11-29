@@ -1311,7 +1311,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
     soltarLoPedido();
     return;
   }
-  // Con `VITE_CUENTA_AL_SORTEO` el paso de la cuenta se abre acá por primera vez, y va antes que la compuerta del acceso: así
+  // Con `VITE_CUENTA_AL_SORTEO` el paso de la cuenta se abre acá por primera vez, y se mira antes que el acceso: así
   // se abre con lo que ya se sabe de la cuenta y con el pedido de pantalla completa del botón del final, consigue él mismo
   // el acceso (el regalo o el cupón), y Volver deja la lista abierta, sin la caja que pide un cupón. Apagada, el orden de
   // siempre.
