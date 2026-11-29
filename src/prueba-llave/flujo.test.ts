@@ -428,7 +428,7 @@ describe("sellar la lista", () => {
 
   it("un sello sin respuesta que la red da por fallado o vencido deja sellar de nuevo, y solo entonces", async () => {
     // La segunda lectura es una red que ya pasó la vida de cualquier sobre armado hoy.
-    for (const leida of [{ status: "FAILED" }, { status: "NOT_FOUND", latestLedgerCloseTime: 4_000_000_000 }]) {
+    for (const leida of [{ status: "FAILED" }, { status: "NOT_FOUND", latestLedgerCloseTime: 4_000_000_000, oldestLedgerCloseTime: 1_000_000_000 }]) {
       let sinRed = true;
       const m = await conCuenta({
         simulaciones: [simulacionDeSello(), {}, simulacionDeSello(), {}],
@@ -449,6 +449,33 @@ describe("sellar la lista", () => {
       expect(m.f.estado).toBe("esperando");
       expect(new Set(m.enviados).size).toBe(2);
     }
+  });
+
+  it("un sello que la red ya olvidó no se da por vencido: queda guardado y nunca se arma otro", async () => {
+    const m = await conCuenta({
+      simulaciones: [simulacionDeSello(), {}, simulacionDeSello(), {}],
+      consulta: async () => {
+        throw new Error("sin red");
+      },
+    });
+    await m.f.sellar();
+    expect(m.f.estado).toBe("lento");
+    const mandado = leerSelloMandado(m.almacen);
+    const vence = mandado?.vence ?? 0;
+    // Se vuelve meses después: la red pasó el vencimiento, pero el ledger más viejo que guarda el RPC es posterior.
+    for (const leida of [
+      { status: "NOT_FOUND", latestLedgerCloseTime: vence + 9_000_000, oldestLedgerCloseTime: vence + 8_000_000 },
+      { status: "NOT_FOUND", latestLedgerCloseTime: vence + 10 },
+    ]) {
+      m.rpc.consultarCruda = async () => leida;
+      await m.f.mirar();
+      expect(m.f.estado).toBe("lento");
+      expect(leerSelloMandado(m.almacen)).toEqual(mandado);
+      await m.f.sellar();
+      expect(m.f.estado).toBe("lento");
+    }
+    expect(new Set(m.enviados).size).toBe(1);
+    expect(m.simulados).toHaveLength(2);
   });
 
   it("al abrir la página con un sello mandado sin saber si entró, abre en Mirar de nuevo y no ofrece sellar", async () => {

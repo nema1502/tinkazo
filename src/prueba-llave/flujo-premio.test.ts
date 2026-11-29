@@ -273,6 +273,32 @@ describe("recibir el premio", () => {
     expect(leerRegistroDePremio(CUENTA, m.almacen)?.estado).toBe("pagado");
   });
 
+  it("un pago que la red ya olvidó no se da por vencido: queda guardado y no se paga otro", async () => {
+    const m = montar({ premio: { destino: null }, consulta: sinRespuestaLuegoDelPrimero });
+    await m.f.crear();
+    expect(m.f.estado).toBe("lento");
+    const pago = leerPremioPendiente(m.almacen);
+    const vence = pago?.vence ?? 0;
+    const mandados = m.enviados.length;
+    for (const leida of [
+      { status: "NOT_FOUND", latestLedgerCloseTime: vence + 9_000_000, oldestLedgerCloseTime: vence + 8_000_000 },
+      { status: "NOT_FOUND", latestLedgerCloseTime: vence + 10 },
+    ]) {
+      m.rpc.consultarCruda = async () => leida;
+      await m.f.mirar();
+      expect(m.f.estado).toBe("lento");
+      expect(leerPremioPendiente(m.almacen)).toEqual(pago);
+      await m.f.recibir();
+      expect(m.f.estado).toBe("lento");
+    }
+    expect(m.enviados).toHaveLength(mandados);
+    // Con el RPC guardando esos ledgers, sí se sabe que no entró: el registro sigue por pagar y se ofrece probar de nuevo.
+    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 10, oldestLedgerCloseTime: vence - 86_400 });
+    await m.f.mirar();
+    expect(m.f.estado).toBe("no-llego-premio");
+    expect(leerPremioPendiente(m.almacen)).toBeNull();
+  });
+
   it("si leer el saldo falla después de que entró, termina en las monedas con lo pagado y sin otro sobre", async () => {
     const m = montar({ premio: { destino: null } });
     m.rpc.saldoDeContrato = async () => {
@@ -507,7 +533,15 @@ describe("mandar las monedas", () => {
     await m.f.mirar();
     expect(m.f.estado).toBe("lento");
     expect(leerEnvioPendiente(m.almacen)).not.toBeNull();
-    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 10 });
+    // Pasada la hora, pero con un RPC que ya olvidó los ledgers en que pudo entrar: no se sabe y el envío queda guardado.
+    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 9_000_000, oldestLedgerCloseTime: vence + 8_000_000 });
+    await m.f.mirar();
+    expect(m.f.estado).toBe("lento");
+    expect(leerEnvioPendiente(m.almacen)).not.toBeNull();
+    await m.f.mandar();
+    expect(m.f.estado).toBe("lento");
+    expect(leerEnvioPendiente(m.almacen)).not.toBeNull();
+    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 10, oldestLedgerCloseTime: vence - 86_400 });
     await m.f.mirar();
     await new Promise((r) => setTimeout(r, 0));
     expect(m.f.estado).toBe("premio-listo");

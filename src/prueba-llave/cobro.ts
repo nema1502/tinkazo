@@ -22,6 +22,8 @@ export interface RespuestaCruda {
   events?: { transactionEventsXdr?: string[]; contractEventsXdr?: string[][] };
   /** La hora de cierre del último ledger que conoce el RPC, en segundos. */
   latestLedgerCloseTime?: number | string;
+  /** La hora de cierre del ledger más viejo que todavía guarda el RPC, en segundos: lo anterior ya no lo encuentra. */
+  oldestLedgerCloseTime?: number | string;
 }
 
 export interface EventosDeComision {

@@ -46,6 +46,7 @@ import type { CreacionDeLlave, LlaveGuardada, PuenteKit } from "./puente-tipos";
 import { RED_DE_PRUEBA } from "./red";
 import { elegirRonda, MINIMO_ANTES_DEL_DESBLOQUEO_S, MINIMO_DESPUES_DEL_DESBLOQUEO_S, quedaTiempo, vencimientoDeLaFirma } from "./ronda";
 import { codigoDeContrato, type ResultadoDeSimulacion, type SaldoLeido } from "./rpc";
+import { noEntroNiVaAEntrar, vencidaSinSaber } from "./vencimiento";
 import {
   armarConOperacion,
   armarCreacion,
@@ -969,15 +970,15 @@ export class Flujo {
       await this.alEntrarElSello(g, m, undefined, cruda);
       return;
     }
-    const cierre = Number(cruda.latestLedgerCloseTime);
-    if (cruda.status === "FAILED" || (Number.isFinite(cierre) && cierre > m.vence)) {
-      // Falló adentro, o la red ya pasó la vida de la transacción sin verla: no entró ni va a entrar.
+    if (cruda.status === "FAILED" || noEntroNiVaAEntrar(cruda, m.vence)) {
+      // Falló adentro, o la red ya pasó la vida de la transacción sin verla y guarda los ledgers en que pudo entrar.
       borrarSelloMandado(this.e.almacen);
       this.falla("mirar", cruda.status === "FAILED" ? "fallo" : "vencida");
       this.ir("no-se-sello", { codigo: this.error });
       return;
     }
-    this.falla("mirar", "sin-respuesta");
+    // Todavía puede entrar, o el RPC ya no guarda esos ledgers: no se sabe, el sello queda guardado y no se arma otro.
+    this.falla("mirar", vencidaSinSaber(cruda, m.vence) ? "fuera-de-la-ventana" : "sin-respuesta");
     this.ir("lento", { codigo: this.error });
   }
 
@@ -1378,8 +1379,7 @@ export class Flujo {
       this.ir("no-llego-premio", { codigo: this.error });
       return;
     }
-    const cierre = Number(cruda.latestLedgerCloseTime);
-    if (Number.isFinite(cierre) && cierre > p.vence) {
+    if (noEntroNiVaAEntrar(cruda, p.vence)) {
       // La red ya pasó la vida de la transacción sin verla: no entró ni va a entrar. El registro sigue diciendo por pagar.
       borrarPremioPendiente(this.e.almacen);
       this.falla("mirar", "vencida");
@@ -1387,7 +1387,8 @@ export class Flujo {
       else this.alComienzo();
       return;
     }
-    this.falla("mirar", "sin-respuesta");
+    // Todavía puede entrar, o el RPC ya no guarda esos ledgers: el pago queda guardado y no se manda otro.
+    this.falla("mirar", vencidaSinSaber(cruda, p.vence) ? "fuera-de-la-ventana" : "sin-respuesta");
     this.ir("lento", { codigo: this.error });
   }
 
@@ -1696,15 +1697,15 @@ export class Flujo {
       this.ir("no-se-envio", { codigo: this.error });
       return;
     }
-    const cierre = Number(cruda.latestLedgerCloseTime);
-    if (Number.isFinite(cierre) && cierre > e.vence) {
+    if (noEntroNiVaAEntrar(cruda, e.vence)) {
       borrarEnvioPendiente(this.e.almacen);
       this.falla("mirar", "vencida");
       if (this.conexion) await this.trasLaConexion(g, { recienCreada: false });
       else this.alComienzo();
       return;
     }
-    this.falla("mirar", "sin-respuesta");
+    // Todavía puede entrar, o el RPC ya no guarda esos ledgers: el envío queda guardado y no se arma otro.
+    this.falla("mirar", vencidaSinSaber(cruda, e.vence) ? "fuera-de-la-ventana" : "sin-respuesta");
     this.ir("lento", { codigo: this.error });
   }
 }
