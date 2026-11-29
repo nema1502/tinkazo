@@ -76,6 +76,17 @@ El nombre del equipo en el show sigue figurando como "próximamente" en el sitio
 
 Del lado del portero (`workers/patrocinio/src/plan.ts`): espera como máximo 1,5 segundos, guarda la respuesta en memoria (5 minutos si hay plan, nunca más allá de `vence`; 1 minuto si no hay) y, ante cualquier falla de este Worker (corte, tiempo, error, respuesta rota), **usa el cupo de siempre y sigue**. El plan solo puede subir un cupo, nunca bajarlo. El portero sabe de este Worker solo por su variable `CUENTA_URL`; vacía, no pregunta nada. Como el KV puede tardar hasta un minuto en verse desde otro lugar, un plan recién activado puede demorar un poco en notarse en el portero.
 
+## Cabeceras de seguridad
+
+Toda respuesta, buena o de error, sale con las mismas cabeceras que los demás servicios (`workers/cabeceras.ts`, las pone `servir`):
+
+| Cabecera | Valor |
+| --- | --- |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (dos años, con los subdominios, sin la lista de precarga) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `no-referrer` |
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'`, en las respuestas JSON |
+
 ## Cómo se guarda
 
 KV `CUENTAS`: `c:<cuenta>` con `{saldo, hechos, historial (20), canjes (20), ids, refs, plan}` y `t:<hash>` por cada pago de plan usado. **Una escritura por operación.** Nada de nombres, correos ni IP: solo la dirección pública de la cuenta, que ya es pública en la cadena (los términos lo dicen).
