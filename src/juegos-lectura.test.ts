@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
 
@@ -36,10 +36,32 @@ describe("la página de juegos", () => {
 
   it("lleva el color de cada juego en el borde de la tarjeta, no detrás del nombre", () => {
     for (const [i, card] of cards.entries()) {
+      expect(card.classList.contains("juego-franja")).toBe(true);
       expect(card.getAttribute("style")).toBe(`--juego-color: var(--${games[i]?.[2]})`);
       expect(card.querySelector(".juego-txt [style]")).toBeNull();
     }
-    expect(declarations(".juego")).toMatch(/border-top:\s*6px solid var\(--juego-color\)/);
+    expect(declarations(".juego.juego-franja")).toMatch(/border-top:\s*6px solid var\(--juego-color, var\(--ink\)\)/);
+  });
+
+  it("las tarjetas de juego de las otras páginas conservan su borde de tinta de arriba", () => {
+    // La clase .juego es compartida: la franja de color vive aparte, y solo la
+    // llevan las tarjetas que declaran su color.
+    expect(declarations(".juego")).toMatch(/border:\s*var\(--bw\) solid var\(--ink\)/);
+    expect(declarations(".juego")).not.toMatch(/border-top/);
+    for (const rule of rules.filter((r) => /--juego-color/.test(r[2] ?? ""))) {
+      expect(rule[1]?.trim()).toBe(".juego.juego-franja");
+    }
+    const pages = readdirSync(".").filter((file) => file.endsWith(".html"));
+    let shared = 0;
+    for (const file of pages) {
+      const doc = new DOMParser().parseFromString(readFileSync(file, "utf8"), "text/html");
+      for (const card of doc.querySelectorAll(".juego")) {
+        const declares = /--juego-color/.test(card.getAttribute("style") ?? "");
+        expect(card.classList.contains("juego-franja"), file).toBe(declares);
+        if (file !== "juegos.html") shared++;
+      }
+    }
+    expect(shared).toBeGreaterThan(0);
   });
 
   it("la regla de todos usa la letra secundaria sin estilos en línea", () => {
