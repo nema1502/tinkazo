@@ -85,5 +85,16 @@ COSTO_RETIRO = "0.50"
 COMISION_CUENTA = "GDJFIZCMUKQM3GHSIJXZ5CR7S2HRJB5GO5NUA2I55HVUV54FW32M2HYM"
 # El portero de la red principal: la sala le pide que dé acceso a quien organiza antes de firmar.
 PORTERO_URL = "https://pm.tinkazo.app"
+# El costo del evento de una campaña de personas (ver README.md): viaja en el mismo pago que la comisión, a la misma cuenta. Los
+# dos interruptores nacen en "0" y los precios vacíos: así cada campaña se activa como siempre. Solo con "1" prende cada uno, y
+# solo con los dos precios bien escritos (dólares digitales con punto y hasta dos decimales, cada uno de al menos el costo del
+# retiro más 1, y el grande no menor que el chico). Son los mismos números que el sitio (VITE_EVENTO_*).
+# EVENTO_AL_PAGAR: la campaña de personas con premio en mano se activa sola al pagar el evento.
+EVENTO_AL_PAGAR = "0"
+# EVENTO_CON_DOLARES: la campaña de personas con premios en dólares paga también el evento.
+EVENTO_CON_DOLARES = "0"
+# Lo que cuesta el evento de hasta 150 personas y el de hasta 300.
+EVENTO_PRECIO_CHICO = ""
+EVENTO_PRECIO_GRANDE = ""
 # Secretos (se cargan con `npx wrangler@4 secret put`, nunca en este archivo): CAMPANAS_LLAVE_AUTO (la llave privada Ed25519
 # de la activación automática, 32 bytes en hexadecimal), SALA_SECRETO (el mismo que el portero) y POLLAR_SECRETO.

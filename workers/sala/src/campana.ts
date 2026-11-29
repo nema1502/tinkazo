@@ -81,6 +81,11 @@ export interface CampanaFirmada {
    * por persona). Una campaña sin este campo, o con `cuenta`, es la de siempre y el lector no agrega nada a su lectura.
    */
   identidad?: "persona";
+  /**
+   * Hasta cuántas personas se anotan: solo viene en una campaña de personas cuyo texto lo trae, un entero de 2 a 300. Sin el
+   * campo la sala deja anotarse hasta `CAMPANA_MAX`, como siempre, y la lectura no suma la clave.
+   */
+  aforo?: number;
 }
 export type LecturaFirmada = ({ ok: true } & CampanaFirmada) | { ok: false; motivo: "forma" | "firma" | "vencida" };
 
@@ -151,6 +156,10 @@ export function leerTextoDeCampana(texto: string, ahora: number): LecturaDelText
     if (!esPremioEnMano(enMano) || identidad !== "persona") return forma("premio_en_mano");
     if (premios.some((premio) => premio !== "0")) return forma("premios");
   }
+  // Hasta cuántas personas se anotan: solo en una campaña de personas y entre 2 y el tope de la sala. Un texto sin el campo se lee
+  // como siempre y deja anotarse hasta `CAMPANA_MAX`.
+  const aforo = c.aforo;
+  if (aforo !== undefined && (identidad !== "persona" || !esAforoDeTexto(aforo))) return forma("aforo");
   if (cierraMs <= ahora) return { ok: false, motivo: "vencida", campo: "cierra_ms" };
   return {
     ok: true,
@@ -161,7 +170,25 @@ export function leerTextoDeCampana(texto: string, ahora: number): LecturaDelText
     premios: premios.length,
     organizadora,
     ...(identidad === "persona" ? { identidad: "persona" as const } : {}),
+    // La clave va solo cuando el texto la trae: la lectura de una campaña sin el campo tiene las claves de siempre.
+    ...(aforo !== undefined ? { aforo } : {}),
   };
+}
+
+/** Lo menos que puede decir el `aforo` de un texto firmado. El máximo es `CAMPANA_MAX`. */
+export const AFORO_MINIMO_DE_TEXTO = 2;
+const esAforoDeTexto = (x: unknown): x is number =>
+  typeof x === "number" && Number.isSafeInteger(x) && x >= AFORO_MINIMO_DE_TEXTO && x <= CAMPANA_MAX;
+
+/**
+ * Hasta cuántas personas se anotan en esta sala: el `aforo` que guardó al crearla, sin pasar de `CAMPANA_MAX`. Una sala sin la
+ * clave (todas las de antes, y las que no la trajeron en su texto) deja anotarse hasta `CAMPANA_MAX`, como siempre.
+ */
+export function aforoDeLaSala(sql: Ejecutar): number {
+  const crudo = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'aforo'")[0]?.v;
+  if (crudo === undefined || !/^\d{1,4}$/.test(crudo)) return CAMPANA_MAX;
+  const aforo = Number(crudo);
+  return aforo >= 1 && aforo < CAMPANA_MAX ? aforo : CAMPANA_MAX;
 }
 
 /** Lo más largo que se guarda del nombre de la empresa en la lista de Tus campañas. */
@@ -1011,7 +1038,9 @@ export function anotarPersona(
   }
   // El cupo antes que los topes de ritmo (issue #168, en este orden): con la sala llena la respuesta es «llena», no una
   // espera que nunca la va a abrir. Contar el envío de la conexión igual: el alta costó su llamada al proveedor.
-  if ((sql<{ c: number }>("SELECT COUNT(*) AS c FROM equipos")[0]?.c ?? 0) >= CAMPANA_MAX) {
+  // El tope es el `aforo` firmado de la sala, o `CAMPANA_MAX` sin él: se mira en este mismo bloque sin esperas, así dos altas a
+  // la vez no lo pasan.
+  if ((sql<{ c: number }>("SELECT COUNT(*) AS c FROM equipos")[0]?.c ?? 0) >= aforoDeLaSala(sql)) {
     contarEnvio(sql, alta.grupo, ritmo.ventana, false);
     return { ok: false, motivo: "llena" };
   }

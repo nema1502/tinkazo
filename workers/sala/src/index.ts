@@ -67,6 +67,9 @@
  *
  *   GET    /v1/personas/estado             contesta 200 {"prendido","cliente"}: si las campañas de personas están prendidas y con qué identificador de
  *                                           Google (público). Sirve para comprobar antes de un evento que es el mismo que el del sitio.
+ *                                           Con algún cobro del evento prendido (EVENTO_AL_PAGAR o EVENTO_CON_DOLARES) suma
+ *                                           "evento": {"en_mano","con_dolares","chico","grande"}, los precios en stroops: el panel lo
+ *                                           compara con su cuenta antes de cobrar. Apagados, el cuerpo es el de siempre.
  *
  * Las campañas de personas (anotarse sin billetera) nacen apagadas: hacen falta la variable DIFERIDA en "1" y un GOOGLE_CLIENT_ID.
  * Sin ellas, crear una campaña con "identidad": "persona" da 503 {"error":"personas-apagadas"} y el alta de una ya creada da lo
@@ -216,7 +219,7 @@ import type { SelloEnLaRed } from "./cadena";
 import { crearSalaDeCampana } from "./creacion";
 import { llaveDeCampanas, llavePublicaAuto } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
-import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar } from "./activar";
+import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento } from "./activar";
 import type { VariablesDeActivar } from "./activar";
 import {
   anotarActivacion,
@@ -836,6 +839,10 @@ export class Sala extends DurableObject<Env> {
     // Solo una campaña de personas deja esta clave: las demás quedan exactamente como siempre.
     if (c.identidad === "persona") {
       this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES ('identidad', 'persona')");
+    }
+    // Hasta cuántas personas se anotan, solo si el texto firmado lo dice: el alta lo hace cumplir (`aforoDeLaSala`).
+    if (c.aforo !== undefined) {
+      this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES ('aforo', ?)", String(c.aforo));
     }
     this.personasRecordado = null;
     this.basesSinPerfilRecordado = null;
@@ -2247,7 +2254,19 @@ export default {
       const h = cors(origen, "GET, OPTIONS");
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
       if (req.method !== "GET") return json({ error: "no-existe" }, 404, h);
-      return json({ prendido: personasPrendido(env), cliente: clienteDeGoogle(env) }, 200, h);
+      // Con algún cobro del evento prendido suma `evento`, para que el panel compare con su cuenta antes de cobrar. Apagado, el
+      // cuerpo es el de siempre.
+      const cobro = configDelEvento(env);
+      const estado: Record<string, unknown> = { prendido: personasPrendido(env), cliente: clienteDeGoogle(env) };
+      if (cobro !== null) {
+        estado.evento = {
+          en_mano: cobro.enMano,
+          con_dolares: cobro.conDolares,
+          chico: cobro.precios[150].toString(),
+          grande: cobro.precios[300].toString(),
+        };
+      }
+      return json(estado, 200, h);
     }
 
     if (partes[0] === "v1" && partes[1] === "sala") {
