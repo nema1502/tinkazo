@@ -132,28 +132,32 @@ describe("los moldes de una página", () => {
 });
 
 describe.each([
-  { pagina: "terminos.html", titulo: "tmComisionT", texto: "tmComisionB", enlaces: [] as string[] },
-  // En precios, el bloque lleva además el enlace a armar la campaña de la empresa.
-  { pagina: "precios.html", titulo: "prComisionT", texto: "prComision", enlaces: ["prComisionLink"] },
-])("$pagina", ({ pagina, titulo, texto, enlaces }) => {
+  { pagina: "terminos.html", texto: "tmComisionB", moldes: [["tmComisionT", "tmComisionB"]] },
+  // En precios, la tarjeta de la campaña (el porcentaje, una línea y el enlace a armarla) y, debajo, el detalle con su título.
+  {
+    pagina: "precios.html",
+    texto: "prComision",
+    moldes: [
+      ["prCardCompany", "prCardPercentage", "prCardCompanyLine", "prComisionLink"],
+      ["prComisionT", "prComision"],
+    ],
+  },
+])("$pagina", ({ pagina, texto, moldes }) => {
   const montar = (): void => {
     document.body.innerHTML = cuerpo(pagina);
   };
 
-  it("trae un solo molde de la comisión, con un bloque de título y texto", () => {
+  it("trae sus moldes de la comisión, cada uno con sus claves en orden", () => {
     montar();
-    const moldes = document.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]");
-    expect(moldes).toHaveLength(1);
-    const claves = [...(moldes[0]?.content.querySelectorAll<HTMLElement>("[data-i]") ?? [])].map((el) => el.dataset.i);
-    expect(claves).toEqual(pagina === "precios.html"
-      ? ["prCardCompany", "prCardPercentage", titulo, texto, ...enlaces]
-      : [titulo, texto, ...enlaces]);
+    const encontrados = [...document.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]")];
+    expect(encontrados.map((m) => [...m.content.querySelectorAll<HTMLElement>("[data-i]")].map((el) => el.dataset.i))).toEqual(moldes);
   });
 
   it("el molde trae el texto en español del diccionario, con marcadores y sin el porcentaje ni el mínimo escritos", () => {
     montar();
-    const molde = document.querySelector<HTMLTemplateElement>("template[data-con-comision]");
-    expect(dicho(molde?.content.querySelector(`[data-i="${texto}"]`) ?? null)).toBe(T.es[texto]);
+    const moldes = [...document.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]")];
+    const el = moldes.map((m) => m.content.querySelector(`[data-i="${texto}"]`)).find((e) => e !== null) ?? null;
+    expect(dicho(el)).toBe(T.es[texto]);
     expect(T.es[texto]).toContain("{p}");
     expect(T.es[texto]).toContain("{m}");
     expect(String(T.es[texto])).not.toMatch(/%|\d[,.]\d/);
@@ -219,7 +223,7 @@ describe("la página de precios y la respuesta de hoy", () => {
 });
 
 describe("los textos nuevos", () => {
-  const CLAVES = ["prComisionT", "prComision", "prNoteComision", "tmComisionT", "tmComisionB"];
+  const CLAVES = ["prComisionT", "prComision", "prNoteComision", "prCardCompanyLine", "tmComisionT", "tmComisionB"];
 
   it("están en los dos idiomas", () => {
     for (const k of CLAVES) {

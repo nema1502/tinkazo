@@ -2010,7 +2010,6 @@
   }
   .precios-tarjeta > h2 { font-size: 22px; line-height: 1.25; }
   .precios-numero { font-size: clamp(36px, 4vw, 48px); font-weight: 900; line-height: 1.1; }
-  .precios-subtitulo { font-size: 16px; font-weight: 800; color: var(--ink2); }
   .precios-texto { max-width: 680px; color: var(--ink2); font-size: 16px; margin-top: 8px; }
   .precios-tarjeta .precios-texto { margin-top: 0; }
   .precios-tarjeta .sec-link { margin-top: auto; padding-top: 14px; }

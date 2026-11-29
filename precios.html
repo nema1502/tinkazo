@@ -65,24 +65,21 @@
     <article class="precios-tarjeta">
       <h2 data-i="prCardOrganize">Organizar</h2>
       <p class="precios-numero" data-i="prCardOrganizeFree">3 gratis</p>
-      <p class="precios-texto" data-i="prNote">Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.</p>
+      <p class="precios-texto" data-i="prCardOrganizeLine">Tus primeros sorteos oficiales, y después con un cupón.</p>
       <a class="sec-link" href="/" data-i="backHome">Volver a sortear</a>
     </article>
     <article class="precios-tarjeta">
       <h2 data-i="prCardParticipate">Participar y comprobar</h2>
       <p class="precios-numero" data-i="prCardFree">Gratis</p>
-      <p class="precios-texto" data-i="prNever3">Comprobar un sorteo es gratis, siempre.</p>
+      <p class="precios-texto" data-i="prCardParticipateLine">Siempre, para quien entra a un sorteo y para quien lo comprueba.</p>
     </article>
 
-  <!-- Lo que cuesta una campaña de empresa: entra solo con la comisión configurada (src/comision-texto.ts), que cambia {p}, {m} y {e} por los números. -->
+  <!-- La tarjeta de la campaña de empresa: entra solo con la comisión configurada (src/comision-texto.ts), que cambia {p} y {m} por los números. -->
   <template data-con-comision>
   <article class="precios-tarjeta" data-comision>
     <h2 data-i="prCardCompany">Campaña de empresa</h2>
     <p class="precios-numero" data-i="prCardPercentage">{p}</p>
-    <h3 class="precios-subtitulo" data-i="prComisionT">Lo que cuesta una campaña de empresa</h3>
-    <p class="precios-texto" data-i="prComision">
-      Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción.
-      Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio: para repartir 120, carga {e}. Quien gana recibe el premio entero y anotarse es gratis.</p>
+    <p class="precios-texto" data-i="prCardCompanyLine">Del total de los premios, y al menos {m} dólares digitales.</p>
     <a class="sec-link" href="/crear-campana.html" data-i="prComisionLink">Armá la campaña de tu empresa →</a>
   </article>
   </template>
@@ -106,6 +103,16 @@
     <p class="precios-texto" data-i="prRetiro">
       Recibir un premio es gratis, e ingresar dólares digitales a tu cuenta también.
       Retirarlos a otra cuenta cuesta {c} dólares digitales por retiro, sea cual sea el monto.</p>
+  </section>
+  </template>
+
+  <!-- El detalle de lo que cuesta una campaña de empresa: entra con la misma comisión configurada que su tarjeta (src/comision-texto.ts), que cambia {p}, {m} y {e} por los números. -->
+  <template data-con-comision>
+  <section class="precios-seccion" data-comision>
+    <h2 class="kicker" data-i="prComisionT">Lo que cuesta una campaña de empresa</h2>
+    <p class="precios-texto" data-i="prComision">
+      Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción.
+      Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio: para repartir 120, carga {e}. Quien gana recibe el premio entero y anotarse es gratis.</p>
   </section>
   </template>
 

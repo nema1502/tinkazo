@@ -2436,10 +2436,15 @@ export const T: Record<Lang, Dict> = {
     prCardOrganize: "Organizar",
     // Lo gratis de quien organiza son sus primeros 3 sorteos oficiales, lo mismo que dice prNote: el número grande no dice más.
     prCardOrganizeFree: "3 gratis",
+    // Una línea por tarjeta, distinta de la nota de arriba y de la lista de lo que nunca se cobra: la página no repite una frase.
+    prCardOrganizeLine: "Tus primeros sorteos oficiales, y después con un cupón.",
     prCardParticipate: "Participar y comprobar",
+    prCardParticipateLine: "Siempre, para quien entra a un sorteo y para quien lo comprueba.",
     prCardCompany: "Campaña de empresa",
     // Solo presentación: el porcentaje lo pone comision-texto.ts desde la configuración.
     prCardPercentage: "{p}",
+    // {m} es el mínimo, como en prComision, que sigue debajo con el detalle entero.
+    prCardCompanyLine: "Del total de los premios, y al menos {m} dólares digitales.",
     // La tabla de planes: precios de Bolivia en bolivianos y del resto de Latinoamérica en dólares.
     // Fuera de la página de precios desde el 8 de noviembre de 2026, mientras se definen los precios: las claves
     // prCol*, prP*, prTablaNota, prSponsorNota, prPatrocinioNota y prPay* se quedan acá. Volver a ponerlas es pegar la tabla de nuevo.
@@ -5607,10 +5612,15 @@ export const T: Record<Lang, Dict> = {
     prCardOrganize: "Organize",
     // What is free for organizers is their first 3 Live draws, as prNote says: the big number says no more than that.
     prCardOrganizeFree: "3 free",
+    // One line per card, different from the note above and from the list of what is never charged: the page repeats no sentence.
+    prCardOrganizeLine: "Your first Live draws, and after that with a coupon.",
     prCardParticipate: "Take part and check",
+    prCardParticipateLine: "Always, for anyone who joins a draw or checks one.",
     prCardCompany: "Company campaign",
     // Presentation only: comision-texto.ts fills the percentage from configuration.
     prCardPercentage: "{p}",
+    // {m} is the minimum, as in prComision, which follows below with the full detail.
+    prCardCompanyLine: "Of the prize total, and at least {m} digital dollars.",
     // The plans table: Bolivia's prices in bolivianos, the rest of Latin America's in dollars.
     // Off the pricing page since November 8, 2026, while the prices are being defined: the prCol*, prP*, prTablaNota,
     // prSponsorNota, prPatrocinioNota and prPay* keys stay here. Putting the table back is pasting it again.

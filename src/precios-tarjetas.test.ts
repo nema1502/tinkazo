@@ -63,11 +63,31 @@ describe("las tarjetas de precios", () => {
     expect(cards).toHaveLength(2);
     expect(cards[0]?.querySelector('[data-i="prCardOrganizeFree"]')?.textContent).toBe(T[lang].prCardOrganizeFree);
     expect(cards[0]?.querySelector('[data-i="prCardFree"]')).toBeNull();
-    expect(cards[0]?.querySelector('[data-i="prNote"]')?.textContent).toBe(T[lang].prNote);
+    expect(cards[0]?.querySelector('[data-i="prCardOrganizeLine"]')?.textContent).toBe(T[lang].prCardOrganizeLine);
     expect(cards[0]?.querySelector('a[data-i="backHome"]')?.getAttribute("href")).toBe("/");
     expect(cards[1]?.querySelector('[data-i="prCardFree"]')?.textContent).toBe(T[lang].prCardFree);
-    expect(cards[1]?.querySelector('[data-i="prNever3"]')?.textContent).toBe(T[lang].prNever3);
+    expect(cards[1]?.querySelector('[data-i="prCardParticipateLine"]')?.textContent).toBe(T[lang].prCardParticipateLine);
     expect(text(".lead")).toBe(T[lang].prNote);
+  });
+
+  it("cada tarjeta lleva un título, su número, una sola línea y como mucho un enlace, sin subtítulo", () => {
+    setLang("es");
+    pintarLaComision(document, comisionTexto("es", configured));
+    for (const card of document.querySelectorAll(".precios-tarjetas > .precios-tarjeta")) {
+      expect([...card.children].map((el) => `${el.tagName.toLowerCase()}.${el.className}`)).toEqual(
+        [
+          "h2.",
+          "p.precios-numero",
+          "p.precios-texto",
+          ...(card.querySelector("a") ? ["a.sec-link"] : []),
+        ],
+      );
+    }
+    // El detalle largo de la campaña va debajo de las tarjetas, con el resto del detalle.
+    const detalle = document.querySelector('section[data-comision] [data-i="prComision"]');
+    expect(detalle).not.toBeNull();
+    expect(document.querySelector(".precios-tarjetas")!.compareDocumentPosition(detalle!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.precios-tarjetas [data-i="prComision"], .precios-tarjetas [data-i="prComisionT"], .precios-tarjetas h3')).toBeNull();
   });
 
   it.each([false, true])("el retiro sigue independiente de la tarjeta de campaña (comisión: %s)", (commission) => {
