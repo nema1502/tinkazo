@@ -192,6 +192,32 @@ describe("crear la llave", () => {
     expect(leerCreacionPendiente(m.almacen)?.credentialId).toBe("cred");
   });
 
+  it("si después de entrar la creación no se puede leer con su ledger, no se anota, queda en Mirar de nuevo y después se cierra", async () => {
+    const lecturas: Array<(hash: string) => Promise<RespuestaCruda>> = [
+      async (hash) => ({ status: "NOT_FOUND", hash }),
+      async (hash) => ({ status: "SUCCESS", hash }),
+      async () => {
+        throw new Error("se cortó");
+      },
+    ];
+    for (const leer of lecturas) {
+      const m = montar({ llaves: [{ credentialId: "cred", contractId: CUENTA, estado: "pending" }] });
+      const anotadas: number[] = [];
+      m.puente.anotarCreacion = async (_id, _hash, ledger) => void anotadas.push(ledger);
+      m.rpc.consultarCruda = leer;
+      await m.f.crear();
+      expect(m.f.estado).toBe("lento");
+      expect(anotadas).toEqual([]);
+      expect(leerCreacionPendiente(m.almacen)?.hashCreacion).toMatch(/^[0-9a-f]{64}$/);
+      m.rpc.consultarCruda = async (hash) => ({ status: "SUCCESS", hash, ledger: 7 });
+      await m.f.mirar();
+      expect(m.f.estado).toBe("cuenta-lista");
+      expect(anotadas).toEqual([7]);
+      expect(m.enviados).toHaveLength(1);
+      expect(leerCreacionPendiente(m.almacen)).toBeNull();
+    }
+  });
+
   it("una creación que no pasa la revisión no se paga", async () => {
     const m = montar({ revision: { ok: false, motivo: "otro-codigo" } });
     await m.f.crear();

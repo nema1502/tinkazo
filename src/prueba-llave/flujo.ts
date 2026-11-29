@@ -152,6 +152,16 @@ type Escucha = (estado: Estado, datos: DatosDeEstado) => void;
 const INTENTOS_DE_CONEXION = 5;
 const ESPERA_DE_CONEXION_MS = 3_000;
 
+/** Cuántas veces se lee una creación que ya entró hasta tener su ledger, y cada cuánto: un nodo atrasado puede no tenerla. */
+const LECTURAS_DE_LA_CREACION = 3;
+const ESPERA_DE_LECTURA_MS = 2_000;
+
+/** El ledger de una transacción que la red da por entrada, o `null` si la respuesta no dice que entró o no trae el ledger. */
+function ledgerDeLaEntrada(c: RespuestaCruda): number | null {
+  const n = Number(c.ledger);
+  return c.status === "SUCCESS" && Number.isSafeInteger(n) && n >= 1 ? n : null;
+}
+
 /** Lo que se espera el sorteo después de que la ronda nace, en segundos. */
 const TOPE_DEL_SORTEO_S = 120;
 
@@ -559,7 +569,14 @@ export class Flujo {
       const r = await this.confirmar(firmada, hash);
       if (!this.vigente(g)) return;
       if (r.estado === "entro") {
-        const cruda = await this.e.rpc.consultarCruda(hash);
+        // La cuenta se anota solo con el ledger leído de una respuesta que dice que entró. Sin él, queda el hash para mirar.
+        const cruda = await this.leerCreacionEntrada(hash);
+        if (!this.vigente(g)) return;
+        if (!cruda) {
+          this.falla("crear", "sin-ledger");
+          this.ir("lento", { codigo: this.error });
+          return;
+        }
         await this.cerrarCreacion(g, c.credentialId, c.contractId, hash, cruda, inicio);
         return;
       }
@@ -591,10 +608,31 @@ export class Flujo {
     this.ir(estado, { codigo, ...(conLlaveLista ? { conLlaveLista } : {}) });
   }
 
-  /** La creación entró: se anota en el aparato, se conecta la cuenta y se mide. */
+  /** Lee una creación que ya entró hasta que la respuesta trae su ledger, unas pocas veces. Sin él, `null`. */
+  private async leerCreacionEntrada(hash: string): Promise<RespuestaCruda | null> {
+    for (let i = 0; i < LECTURAS_DE_LA_CREACION; i++) {
+      if (i > 0) await this.e.dormir(ESPERA_DE_LECTURA_MS);
+      try {
+        const c = await this.e.rpc.consultarCruda(hash);
+        if (ledgerDeLaEntrada(c) !== null) return c;
+      } catch {
+        /* se vuelve a leer */
+      }
+    }
+    return null;
+  }
+
+  /** La creación entró: se anota en el aparato, se conecta la cuenta y se mide. Sin el ledger no se anota nada. */
   private async cerrarCreacion(g: number, credentialId: string, contractId: string, hash: string, cruda: RespuestaCruda, inicioMs: number): Promise<void> {
+    const ledger = ledgerDeLaEntrada(cruda);
+    if (ledger === null) {
+      if (!this.vigente(g)) return;
+      this.falla("crear", "sin-ledger");
+      this.ir("lento", { codigo: this.error });
+      return;
+    }
     const cobro = leerCobro(cruda);
-    await this.e.puente.anotarCreacion(credentialId, hash, cobro.ledger);
+    await this.e.puente.anotarCreacion(credentialId, hash, ledger);
     let ultimo: unknown = null;
     for (let i = 0; i < INTENTOS_DE_CONEXION; i++) {
       try {
@@ -613,7 +651,7 @@ export class Flujo {
       return;
     }
     borrarCreacionPendiente(this.e.almacen);
-    this.medidas.cuenta = { contractId, hash, ledger: cobro.ledger, segundos: Math.round((this.e.ahoraMs() - inicioMs) / 1000), cobro };
+    this.medidas.cuenta = { contractId, hash, ledger, segundos: Math.round((this.e.ahoraMs() - inicioMs) / 1000), cobro };
     await this.trasLaConexion(g, { recienCreada: true });
   }
 

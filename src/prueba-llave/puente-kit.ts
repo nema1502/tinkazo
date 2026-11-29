@@ -103,6 +103,8 @@ export function abrirKit(o: OpcionesDelPuente): PuenteKit {
     },
 
     async anotarCreacion(credentialId, hash, ledger) {
+      // Una llave se da por lista con estos datos: sin un hash y un ledger de verdad no se anota nada y sigue a medias.
+      if (!/^[0-9a-f]{64}$/i.test(hash) || !Number.isSafeInteger(ledger) || ledger < 1) throw new Error("creacion-sin-confirmar");
       await storage.update(credentialId, {
         deploymentStatus: "deployed",
         deploymentTransactionHash: hash,

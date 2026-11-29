@@ -204,6 +204,20 @@ describe("las llaves guardadas en este aparato", () => {
   });
 });
 
+describe("anotar la creación", () => {
+  it("sin un ledger de verdad o sin hash no anota nada y la llave sigue a medias", async () => {
+    mundo.filas.set("cred", { credentialId: "cred", contractId: "CCUENTA", deploymentStatus: "pending" });
+    const puente = abrir(async () => PISTA_OK);
+    for (const [hash, ledger] of [["ab".repeat(32), 0], ["ab".repeat(32), -3], ["ab".repeat(32), Number.NaN], ["", 7]] as const) {
+      await expect(puente.anotarCreacion("cred", hash, ledger)).rejects.toThrow();
+    }
+    expect(mundo.filas.get("cred")?.["deploymentStatus"]).toBe("pending");
+    expect((await puente.llavesGuardadas())[0]?.estado).toBe("pending");
+    await puente.anotarCreacion("cred", "ab".repeat(32), 7);
+    expect((await puente.llavesGuardadas())[0]?.estado).toBe("deployed");
+  });
+});
+
 describe("los desbloqueos que pidió el navegador", () => {
   it("el puente devuelve el contador del envoltorio: sube con cada vez que se pide la llave", async () => {
     const puente = abrir(async () => PISTA_OK);
