@@ -92,3 +92,28 @@ describe("hoja de operación: el orden de la clave de solo lectura", () => {
     expect(orden).toMatch(/evento/);
   });
 });
+
+// El piso de créditos de mainnet corre con `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` en "0": el piso queda en la base de
+// 300. Ni la hoja de operación ni el README del portero pueden presentar los 40 por sorteo o los 30 por alta como lo que
+// sube el piso, y lo que deja de frenar con el 0 (las órdenes abiertas) tiene que estar dicho.
+describe("el piso de créditos en mainnet: los documentos dicen lo que corre", () => {
+  const wrangler = leer("workers/patrocinio/wrangler.toml");
+  const mainnet = wrangler.slice(wrangler.indexOf("[env.mainnet.vars]"));
+  const variable = (nombre: string) => new RegExp(`^${nombre} = "([^"]*)"$`, "m").exec(mainnet)?.[1];
+  const oraciones = (texto: string) => texto.split(/(?<=[.:])\s+|\n/);
+  const VIEJO = /\b(40|30)\b (créditos (más )?(al|del) piso|al piso|por (cada )?sorteo|por alta|por la activación)|\((40|30) por|a 40 créditos cada uno|de 40 a 20/;
+  const FRASES_VIEJAS = ["reserva el peor caso", "reserva siempre el peor caso", "Con los valores de mainnet (40", "aparta 150 créditos", "el `piso` subió"];
+
+  it("el archivo de mainnet tiene las dos variables en 0", () => {
+    expect(variable("CREDITOS_POR_SORTEO")).toBe("0");
+    expect(variable("CREDITOS_POR_ALTA")).toBe("0");
+  });
+
+  for (const [nombre, texto] of [["docs/operacion.md", hoja]] as const) {
+    it(`${nombre} no dice que un sorteo o un alta suben el piso en 40 o 30`, () => {
+      const viejas = oraciones(texto).filter((o) => /piso/.test(o) && VIEJO.test(o));
+      expect(viejas).toEqual([]);
+      for (const f of FRASES_VIEJAS) expect(texto, f).not.toContain(f);
+    });
+  }
+});
