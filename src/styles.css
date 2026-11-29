@@ -1994,6 +1994,50 @@
   body:not([data-vista="app"]) main :is(p, li) { text-wrap: pretty; }
   .sec-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 14px; font-weight: 800; color: var(--ink); }
 
+  /* Precios: dos tarjetas, o tres cuando el mismo molde de comisión se abre.
+     Las columnas implícitas evitan un hueco cuando la campaña no está configurada. */
+  .precios-hero { padding: 48px 0 8px; grid-template-columns: minmax(0, 1fr); }
+  .precios-hero h1 { font-size: clamp(32px, 4.6vw, 48px); }
+  .precios-hero .lead { max-width: 780px; }
+  .precios-tarjetas {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch;
+    gap: 22px; margin: 26px 0 32px;
+  }
+  .precios-tarjeta {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0;
+    padding: 24px; background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh);
+    overflow-wrap: anywhere;
+  }
+  /* Un título de tarjeta es un título de la marca: 900 y apretado (docs/marca.md, "Tipografía"). */
+  .precios-tarjeta > h2 { font-size: var(--letra-prin); font-weight: 900; letter-spacing: -0.02em; line-height: 1.25; }
+  .precios-numero { font-size: clamp(36px, 4vw, 48px); font-weight: 900; line-height: 1.1; }
+  .precios-texto { max-width: 680px; color: var(--ink2); font-size: var(--letra-sec); margin-top: 8px; }
+  .precios-tarjeta .precios-texto { margin-top: 0; }
+  .precios-tarjeta .sec-link { margin-top: auto; }
+  .precios-seccion { padding: 14px 0 0; }
+  .precios-paquetes { max-width: 900px; list-style: none; padding-left: 0; margin-top: 12px; }
+  .precios-notas { font-size: var(--letra-sec); }
+  .precios-nunca { max-width: 680px; color: var(--ink2); font-size: var(--letra-sec); margin-top: 8px; padding-left: 0; list-style: none; display: grid; gap: 8px; }
+  .precios-nunca li { display: flex; gap: 10px; }
+  .precios-nunca [aria-hidden] { color: var(--teal-ink); font-weight: 800; }
+  .precios-detalle { padding: 14px 0 30px; }
+  .precios-volver { padding: 0 0 40px; }
+  /* El piso de lectura alcanza la página, solo en esta: los rótulos, el plegado y el pie.
+     La cabecera queda afuera (el chip de la cuenta y los botones de idioma) y mide lo mismo que en las demás
+     páginas, para que no salte al cambiar de página. Los componentes compartidos conservan sus reglas en las otras. */
+  .precios-pagina .kicker, .precios-pagina details.tecnico summary,
+  .precios-pagina footer .bar, .precios-pagina .pies a { font-size: var(--letra-sec); }
+  /* De 761 a 1000 px, tres columnas quedaban apretadas: dos tarjetas por fila, y la de la campaña debajo, a lo ancho
+     (como .como-tarjetas, que pasa de cuatro a dos columnas en el mismo tramo). */
+  @media (min-width: 761px) and (max-width: 1000px) {
+    .precios-tarjetas { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .precios-tarjeta[data-comision] { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    .precios-tarjetas { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+    .precios-tarjeta { padding: 20px; }
+  }
+
   /* Preguntas frecuentes. */
   .faq { margin-top: 18px; display: grid; gap: 10px; max-width: 820px; }
   .faq details { background: var(--card); border: 2px solid var(--ink); box-shadow: var(--sh-sm); }
@@ -2147,7 +2191,7 @@
   }
   @media (prefers-reduced-motion: reduce) { .cmp-espera .cortina-puntos i { animation: none; } }
   /* Los enlaces de texto, del color de la casa y no del azul del navegador. */
-  .note a, .txstatus a, .entity a, main > section > a.sec-link { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; }
+  .note a, .txstatus a, .entity a, main > section > a.sec-link, .precios-tarjeta > a.sec-link { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; }
 
   /* El hero muestra el producto: una partida de verdad, con la llama encima. */
   .hero-portada { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 24px 40px; }
