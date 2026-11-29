@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { errorKey } from "../stellar/errores";
-import { ESPERAS_DEL_SORTEO_MS, SORTEO_REINTENTABLE, avisoDelReintento, sorteoReintentable, sortearConReintentos } from "./sorteo-seguro";
+import { ErrorPortero } from "../stellar/patrocinador";
+import { ESPERAS_DEL_SORTEO_MS, PRESUPUESTO_DEL_SORTEO_MS, PRESUPUESTO_MINIMO_DEL_SORTEO_MS, SORTEO_REINTENTABLE, avisoDelReintento, sorteoReintentable, sortearConReintentos } from "./sorteo-seguro";
 
 /** Un reloj de mentira: `dormir` lo adelanta en el acto. */
 function reloj() {
@@ -27,6 +28,27 @@ describe("sortearConReintentos: el sorteo reintenta", () => {
     expect(fin.ok).toBe(false);
     expect(intentar).toHaveBeenCalledTimes(5);
     expect(r.dormir.mock.calls.map((c) => c[0])).toEqual([...ESPERAS_DEL_SORTEO_MS]);
+  });
+
+  it("con lo ya gastado en otro camino, deja de esperar antes: se descuenta del presupuesto", async () => {
+    const r = reloj();
+    const intentar = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    const fin = await sortearConReintentos({ intentar, yaEsta: async () => null, reintentable, yaGastadoMs: 90_000 - 25_000, ...r });
+    expect(fin.ok).toBe(false);
+    // 2, 4 y 8 segundos caben en 25, los 16 siguientes ya no.
+    expect(intentar).toHaveBeenCalledTimes(4);
+    expect(r.dormir.mock.calls.map((c) => c[0])).toEqual([2000, 4000, 8000]);
+  });
+
+  it("con todo el presupuesto gastado en otro camino, le queda un mínimo para reintentar", async () => {
+    const r = reloj();
+    const intentar = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    const fin = await sortearConReintentos({ intentar, yaEsta: async () => null, reintentable, yaGastadoMs: 200_000, ...r });
+    expect(fin.ok).toBe(false);
+    // Con 20 segundos de mínimo caben las esperas de 2, 4 y 8: un fallo de la red no deja un solo intento.
+    expect(intentar).toHaveBeenCalledTimes(4);
+    expect(r.dormir.mock.calls.map((c) => c[0])).toEqual([2000, 4000, 8000]);
+    expect(PRESUPUESTO_MINIMO_DEL_SORTEO_MS).toBe(20_000);
   });
 
   it("la red ocupada, la ronda que la cadena todavía no ve y lo que no se sabe también se reintentan", async () => {
@@ -68,8 +90,11 @@ describe("sortearConReintentos: el sorteo reintenta", () => {
   });
 
   it("no espera más de 90 segundos en total: la sala está mirando", async () => {
+    expect(PRESUPUESTO_DEL_SORTEO_MS).toBe(90_000);
     let t = 0;
+    const empezo: number[] = [];
     const intentar = vi.fn(async () => {
+      empezo.push(t);
       t += 25_000; // cada intento tarda en rendirse
       throw new TypeError("Load failed");
     });
@@ -77,6 +102,8 @@ describe("sortearConReintentos: el sorteo reintenta", () => {
     expect(fin.ok).toBe(false);
     expect(intentar.mock.calls.length).toBeLessThan(5);
     expect(t).toBeLessThanOrEqual(90_000 + 25_000);
+    // Ningún intento empieza pasados los 90 segundos desde el primero: es el tope que el sorteo por el servicio también respeta.
+    expect(Math.max(...empezo) - (empezo[0] as number)).toBeLessThanOrEqual(PRESUPUESTO_DEL_SORTEO_MS);
   });
 
   it("avisa cada reintento con su número, para la línea de estado", async () => {
@@ -197,5 +224,11 @@ describe("la puerta del premio y el sorteo", () => {
 
   it("el aviso del reintento es el de siempre para lo que no se sabe", () => {
     expect(avisoDelReintento("premioSinSaber")).toBe("drawTryOtra");
+  });
+});
+
+describe("el tope de sorteos del mes", () => {
+  it("no se reintenta solo: sin reserva del servicio es un no definitivo", () => {
+    expect(sorteoReintentable(new ErrorPortero("cupo-cuenta", 429, { que: "sorteos" }))).toBe(false);
   });
 });

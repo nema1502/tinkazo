@@ -40,6 +40,16 @@ export function mismosGanadores(a: readonly number[], b: readonly number[]): boo
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
+/**
+ * Si el error es el tope de sorteos del mes que el servicio de comisiones le puso a la cuenta (`cupo-cuenta` de los
+ * sorteos). Por el nombre y la forma, como `esErrorDelPortero`: el módulo del portero se baja aparte.
+ */
+function esTopeDeSorteos(e: unknown): boolean {
+  if (!e || typeof e !== "object") return false;
+  const x = e as { name?: unknown; motivo?: unknown; que?: unknown };
+  return x.name === "ErrorPortero" && x.motivo === "cupo-cuenta" && x.que === "sorteos";
+}
+
 const dormirDeVerdad = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const ahoraDeLaRondaMs = (): number => horaDeLaRonda() * 1000;
 
@@ -90,16 +100,88 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   const falta = msHasta(arranqueDelShow(p.round).grabable, (p.ahora ?? ahoraDeLaRondaMs)());
   if (falta > 0) await dormir(falta);
   const [{ decompressG1 }, { sortearConReintentos, sorteoReintentable }] = await Promise.all([import("../protocol/drand"), import("./sorteo-seguro")]);
+  // Apagado en el build, la condición es una constante falsa y todo este bloque desaparece: el camino de siempre, sin
+  // cargar nada de más. Prendido, el servicio de comisiones manda el sorteo de una cuenta de Google en la red principal
+  // (`sorteo-del-servicio.ts`) y, si asegura que no lo manda, sigue el camino de abajo. Lo que se esperó al servicio se
+  // descuenta de los reintentos de ese camino, con un mínimo (`sorteo-seguro.ts`): la etapa del servicio tiene sus propios
+  // topes y la sala puede esperar ese tiempo de más antes de que arranque el camino de siempre, pero nunca se queda sin
+  // reintentos. Si ni siquiera se puede preparar el servicio (un módulo que no baja, una configuración que no se lee),
+  // todavía no se pidió nada y se sigue por el camino de siempre.
+  let yaGastadoMs: number | undefined;
+  let reservaPosible = false;
+  if (import.meta.env.VITE_SORTEO_SERVIDOR === "1") {
+    let servicio: typeof import("./sorteo-del-servicio") | null = null;
+    let modulo: typeof import("./sorteo-del-servicio") | null = null;
+    try {
+      const [{ sorteoPorServidor }, m] = await Promise.all([import("../stellar/alta-config"), import("./sorteo-del-servicio")]);
+      modulo = m;
+      if (sorteoPorServidor() && m.loTomaElServicio(p.raffleId, !!p.pagarConMiCuenta, p.ahora)) servicio = m;
+    } catch {
+      servicio = null;
+    }
+    if (servicio) {
+      const ahora = p.ahora ?? Date.now;
+      const desde = ahora();
+      const r = await servicio.sortearPorElServicio({
+        raffleId: p.raffleId,
+        firma96: decompressG1(p.signature),
+        ...(p.alPaso ? { alPaso: p.alPaso } : {}),
+        ...(p.ahora ? { ahora: p.ahora } : {}),
+        dormir,
+      });
+      if (r.estado === "listo") return comparar(p.esperados, r.valor, r.yaEstaba);
+      if (r.estado === "error") return { estado: "fallo", error: r.error };
+      yaGastadoMs = Math.max(0, ahora() - desde);
+    }
+    // La reserva se mira siempre que el módulo se pudo cargar, también si esta vez ya no se le pidió al servicio: un sorteo que
+    // quedó por el camino de siempre (marcado) y se vuelve a guardar en la misma pestaña conserva la reserva de su pedido
+    // anterior, y un tope de sorteos que aparece ahora puede ser de ella. Sin pedido anterior no hay reserva y es falso.
+    if (modulo) reservaPosible = modulo.reservaDelServicioViva(p.raffleId, p.ahora);
+  }
+  // Si el servicio pudo dejar reservado este sorteo en el cupo de la cuenta sin que se sepa cómo terminó (se cierra solo en
+  // unos catorce minutos), un tope de sorteos del mes que aparece ahora puede ser de esa reserva: el sorteo quizás ya está o
+  // está por entrar. No se da por definitivo ni se firma de nuevo: se sigue mirando la red con las esperas de siempre.
+  let esperandoAlServicio: unknown = null;
   const fin = await sortearConReintentos<{ winners: number[]; randomness: string; txHash?: string }>({
-    intentar: () => drawOnChain(p.raffleId, decompressG1(p.signature), p.alPaso ?? (() => undefined), { pagarConMiCuenta: !!p.pagarConMiCuenta }),
+    intentar: async () => {
+      if (esperandoAlServicio) throw esperandoAlServicio;
+      try {
+        return await drawOnChain(p.raffleId, decompressG1(p.signature), p.alPaso ?? (() => undefined), { pagarConMiCuenta: !!p.pagarConMiCuenta });
+      } catch (e) {
+        if (reservaPosible && esTopeDeSorteos(e)) esperandoAlServicio = e;
+        throw e;
+      }
+    },
     yaEsta: () => readDraw(p.raffleId),
-    reintentable: sorteoReintentable,
+    reintentable: (e) => (esperandoAlServicio !== null && e === esperandoAlServicio) || sorteoReintentable(e),
     alReintentar: p.alReintentar ?? (() => undefined),
     ...(p.ahora ? { ahora: p.ahora } : {}),
+    ...(yaGastadoMs !== undefined ? { yaGastadoMs } : {}),
     dormir,
   });
-  if (!fin.ok) return { estado: "fallo", error: fin.error };
-  const grabados = [...fin.valor.winners];
-  if (!mismosGanadores(p.esperados, grabados)) return { estado: "no-coincide", esperados: [...p.esperados], grabados };
-  return { estado: "guardado", ...(fin.valor.txHash ? { txHash: fin.valor.txHash } : {}), yaEstaba: fin.yaEstaba };
+  if (!fin.ok) {
+    // El tope de sorteos que se esperaba por la reserva del servicio y nunca se confirmó como real: si el envío del servicio no
+    // llegó, la fecha del mes que viene sería falsa (el tope vuelve a aceptarse cuando el servicio cierra su reserva, unos
+    // catorce minutos). Se dice lo que es verdad con el texto de siempre: no se pudo cubrir el sorteo ahora y queda en Mis sorteos.
+    if (import.meta.env.VITE_SORTEO_SERVIDOR === "1" && esperandoAlServicio !== null && fin.error === esperandoAlServicio) return { estado: "fallo", error: await sinCubrirPorAhora(fin.error) };
+    return { estado: "fallo", error: fin.error };
+  }
+  return comparar(p.esperados, fin.valor, fin.yaEstaba);
+}
+
+/** El no del portero que dice lo que es verdad mientras la reserva del servicio siga viva. Si el módulo no baja, el de antes. */
+async function sinCubrirPorAhora(e: unknown): Promise<unknown> {
+  try {
+    const { ErrorPortero } = await import("../stellar/patrocinador");
+    return new ErrorPortero("fondo", 503, { detalle: "reserva-del-servicio" });
+  } catch {
+    return e;
+  }
+}
+
+/** Compara los ganadores que dice el contrato con los que la sala ya vio. */
+function comparar(esperados: readonly number[], valor: { winners: readonly number[]; txHash?: string }, yaEstaba: boolean): FinDeLaGrabacion {
+  const grabados = [...valor.winners];
+  if (!mismosGanadores(esperados, grabados)) return { estado: "no-coincide", esperados: [...esperados], grabados };
+  return { estado: "guardado", ...(valor.txHash ? { txHash: valor.txHash } : {}), yaEstaba };
 }

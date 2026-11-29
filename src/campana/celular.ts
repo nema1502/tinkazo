@@ -16,6 +16,7 @@ import {
   pintarOtra,
   pintarSalio,
   pintarTermino,
+  premioDeQuienGano,
 } from "./adentro";
 import type { TarjetaMontada } from "./confirmar";
 import type { Regresiva, Sorteo } from "./empieza";
@@ -31,6 +32,7 @@ import {
 } from "./memoria";
 import { pintarAviso } from "./piezas";
 import {
+  actualizarElContadorDeLaPrevia,
   COLORES,
   motivoDeEntrada,
   pintarEstadoDeCarga,
@@ -58,6 +60,8 @@ export interface EstadoPublico extends DatosDeLaRonda {
   pase: "vale" | "vencido" | "sin";
   /** Si la sala le avisa por correo a quien gana. Una sala que no lo dice cuenta como que no. */
   correo?: boolean;
+  /** Si la sala guarda el perfil de quien se anota con Google. Una sala que no lo dice cuenta como que no. */
+  perfil?: boolean;
 }
 export interface EstadoPropio extends DatosDeLaRonda {
   fase: Fase;
@@ -67,6 +71,8 @@ export interface EstadoPropio extends DatosDeLaRonda {
   quitada?: MotivoDeSalida;
   gano?: boolean;
   avisado?: boolean;
+  /** Solo en una campaña de personas y solo a quien ganó: cuatro cifras que se le muestran a quien organiza para recibir el premio. */
+  codigo?: string;
 }
 export type MotivoDeAlta =
   | "llena"
@@ -84,12 +90,29 @@ export type MotivoDeAlta =
   | "solo-google"
   | "red"
   | "quitada"
+  /** Solo en una campaña de personas: la sala todavía no la tiene prendida. Repetir no lo arregla. */
+  | "apagada"
   | "otro";
 export type ResultadoDelAlta = { ok: true; ya: boolean } | { ok: false; motivo: MotivoDeAlta; segundos?: number };
 export type FallaDeEntrada = "ventana" | "cerrada" | "google" | "cuentas" | "limite";
 export interface SesionDelCelular {
   cuenta: string;
   nombre: string | null;
+}
+
+/**
+ * El botón de entrar con Google de una campaña de personas. Se monta en el contenedor que se le da y, cada vez que la persona
+ * entra, avisa con su sesión (sin cuenta, solo el nombre). Si Google no baja o no entrega nada, avisa con la falla. Devuelve
+ * cómo sacar el botón.
+ */
+export interface BotonDeGoogle {
+  montar: (
+    contenedor: HTMLElement,
+    alEntrar: (sesion: SesionDelCelular) => void,
+    alFallar: (falla: FallaDeEntrada) => void,
+    /** La línea que se ve en el lugar del botón mientras Google no lo termina de armar. */
+    textoDeEspera?: string,
+  ) => () => void;
 }
 
 /**
@@ -123,6 +146,12 @@ export interface DepsDelCelular {
   sesion: () => Promise<SesionDelCelular | null>;
   /** Entrar con Google desde el toque. Rechaza con un Error cuyo message es una FallaDeEntrada. */
   entrar: () => Promise<SesionDelCelular>;
+  /**
+   * Solo en una campaña de personas (anotarse sin billetera): la entrada es el botón de Google del sitio. Al entrar sigue la
+   * pantalla Hola de siempre, con el nombre, los pedidos de quien organiza y No soy yo, y la persona se anota con un toque en
+   * Acepto. No hay cuenta que leer ni confirmar. Sin esto (todas las demás campañas) la página es la de siempre.
+   */
+  persona?: { google: BotonDeGoogle };
   /** El nombre de quien entró cuando el perfil llegó después de la sesión, o null. Sin esto el saludo queda como estaba. */
   nombreTardio?: () => Promise<string | null>;
   /**
@@ -146,6 +175,11 @@ export interface DepsDelCelular {
   ) => Promise<ResultadoDelAlta>;
   /** Lo que la sala sabe de este celular. */
   yo: (conMarcaDeCorreo?: boolean) => Promise<EstadoPropio | "red" | "terminada">;
+  /**
+   * Solo en una campaña de personas: si este navegador guarda la llave del celular para esta campaña, sin crearla. Con la llave,
+   * quien ya se anotó se reconoce aunque no recuerde nada y no tenga sesión.
+   */
+  llaveGuardada?: () => boolean;
   /**
    * Si la sala acepta la marca de correo confirmado. Con esto en true, la consulta propia lleva `conMarcaDeCorreo` una vez por
    * carga, cuando la lectura de la cuenta dice que el correo de la sesión está confirmado, y enseguida después de confirmar. Sin
@@ -211,7 +245,9 @@ type Pantalla =
   | "sorteada"
   | "sin-red"
   | "pase"
-  | "llena";
+  | "llena"
+  /** Solo en una campaña de personas: la sala todavía no tiene el modo prendido y repetir el pedido no lo arregla. */
+  | "apagada";
 
 interface EstadoInterno {
   pantalla: Pantalla;
@@ -228,6 +264,8 @@ interface EstadoInterno {
   comprobante: string | null;
   avisado: boolean;
   motivoSalida: MotivoDeSalida;
+  /** El último código de entrega que dio la sala: se conserva si una consulta siguiente no lo trae. */
+  codigo: string | null;
   festejoGrandeHecho: boolean;
 }
 
@@ -242,6 +280,12 @@ const ESPERA_DEL_REFRESCO_MS = 1000;
 export const ESPERAS_DE_LA_LECTURA_MS: readonly number[] = [5_000, 10_000, 20_000, 40_000, ...Array.from({ length: 8 }, () => 60_000)];
 /** Si el servicio de cuentas frenó el pedido por límite, la próxima lectura espera al menos esto. */
 export const ESPERA_TRAS_LIMITE_MS = 30_000;
+/**
+ * Solo en una campaña de personas: cuántas veces seguidas puede quedar sin respuesta la consulta propia de quien se reconoce
+ * por la llave de su celular antes de pintar la pantalla pública. Las repeticiones van con el ritmo de las consultas de siempre,
+ * nunca más seguido, y agotadas queda Probar de nuevo: con 150 celulares en la misma conexión, una consulta perdida es esperable.
+ */
+export const INTENTOS_POR_LA_LLAVE = 4;
 
 /**
  * Qué línea de apoyo lleva la espera: la de siempre (seguir en este navegador), la de quien no tiene nada que hacer con su
@@ -303,10 +347,26 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     comprobante: null,
     avisado: false,
     motivoSalida: "otro",
+    codigo: null,
     festejoGrandeHecho: false,
   };
   let desmontado = false;
   let consultando = false;
+  /**
+   * Cambia cada vez que la pantalla pasa a ser otra y cuando la página olvida a la persona. Cada pedido a la sala anota la de su
+   * salida: si al volver ya es otra (la persona se anotó, tocó No soy yo o la pantalla cambió), la respuesta es vieja y se descarta.
+   * Solo en una campaña de personas: en una de cuentas cada respuesta se aplica como siempre.
+   */
+  let generacion = 0;
+  /** Se llama al salir un pedido a la sala. Lo que devuelve dice, al llegar la respuesta, si todavía vale para esta pantalla. */
+  const alSalir = (): (() => boolean) => {
+    const salio = generacion;
+    return () => !desmontado && (!deps.persona || salio === generacion);
+  };
+  /** Solo personas: cuántas veces seguidas quedó sin respuesta la consulta propia por la llave de este celular. */
+  let sinRespuesta = 0;
+  /** Solo personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo esa, con el código que la página ya tenía. */
+  let ganabaAlTerminar = false;
   /** La línea del límite del servicio de cuentas, bajada solo si hizo falta. */
   let limite: typeof import("./limite") | null = null;
   let cancelarIntervalo: (() => void) | null = null;
@@ -389,11 +449,13 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
 
   /**
    * Baja lo que Ganaste necesita para decir lo que corresponde, apenas se sabe que la cuenta lo pide: así, al llegar el
-   * resultado, ya está. Con la cuenta sin protección o sin saberse, la línea de siempre alcanza y no se baja nada.
+   * resultado, ya está. Con la cuenta sin protección o sin saberse, la línea de siempre alcanza y no se baja nada. En una campaña
+   * de personas con el premio en dólares se baja siempre: Ganaste dice a quién pasarle la dirección donde se reciben.
    */
   function prepararElPremio(): void {
     const dicho = lecturaVigente();
-    const quiere = dicho !== null && dicho.estado !== "naciendo" && dicho.estado !== "no-se-sabe" && !(dicho.estado === "falta" && !dicho.protegida);
+    const quiere = (deps.persona && !deps.campana.premioEnMano)
+      || (dicho !== null && dicho.estado !== "naciendo" && dicho.estado !== "no-se-sabe" && !(dicho.estado === "falta" && !dicho.protegida));
     // Solo quien ya está adentro puede llegar a Ganaste: antes no se baja nada.
     const adentro = estado.pantalla === "adentro" || estado.pantalla === "gano";
     if (premio !== null || cargandoElPremio || !quiere || !adentro) return;
@@ -401,7 +463,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     import("./premio").then((modulo) => {
       premio = modulo;
       cargandoElPremio = false;
-      if (!desmontado && estado.pantalla === "gano") pintar();
+      if (desmontado || estado.pantalla !== "gano") return;
+      // En una campaña de personas lo bajado solo suma lo de los dólares a Ganaste: se completa en su lugar, sin repintar, y el
+      // papel picado de quien llegó a Ganaste antes que la descarga no se corta.
+      if (deps.persona) modulo.completarEnDolares(raiz, deps);
+      else pintar();
     }, () => {
       // Sin red para bajarlo queda la línea de siempre, que es verdad en cualquier caso.
       cargandoElPremio = false;
@@ -656,10 +722,13 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (desmontado || consultando || !deps.visible() || estado.pantalla !== "adentro") return;
     consultando = true;
     try {
+      const vale = alSalir();
       const resultado = await pedirResultado();
-      if (desmontado || resultado === "red") return;
+      if (!vale() || resultado === "red") return;
       huboRespuesta();
-      if (resultado !== null) await aplicarResultado(resultado, null);
+      // En una campaña de personas la lista de elegidas no dice si esta persona ganó (son líneas, no cuentas): solo lo sabe la
+      // sala por la llave de este celular. Se le pregunta a ella, y no se concluye nada de la lista.
+      if (resultado !== null) await (deps.persona ? consultarPropio() : aplicarResultado(resultado, null));
     } finally {
       consultando = false;
     }
@@ -823,7 +892,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   const avisoPublico = (texto: string, comprobante: string | null = null, conHoraDelSorteo = false): void => {
     const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
     if (!seccion) return;
-    const accion = comprobante ? { texto: deps.tx("cpComoSeEligio"), enlace: comprobante } : null;
+    // Solo personas: la consulta propia por la llave de este celular quedó sin respuesta, y el botón vuelve a consultar.
+    const accion = sinRespuesta > 0 && (estado.pantalla === "cerrada" || estado.pantalla === "sorteada")
+      ? { texto: deps.tx("cpProbarDeNuevo"), alHacer: () => void preguntar() }
+      : comprobante ? { texto: deps.tx("cpComoSeEligio"), enlace: comprobante } : null;
     // Un aviso a pantalla completa dice de quién es el sorteo, y cuándo es si ayuda a quien espera.
     const rotulos = [sustituir(deps.tx("cpTitulo"), { empresa: deps.campana.empresa.nombre })];
     if (conHoraDelSorteo) {
@@ -833,14 +905,21 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     pintarAviso(seccion, texto, accion, false, rotulos);
   };
 
+  /** Solo en una campaña de personas: No soy yo sale de la sesión y olvida lo que este celular recordaba de la persona. */
+  const olvidar = deps.persona ? () => void salir() : undefined;
+
   const intervaloDe = (pantalla: Pantalla): number | null => {
     if (pantalla === "previa" || pantalla === "hola" || pantalla === "adentro") return 15_000;
-    if (pantalla === "gano" || pantalla === "otra") return 60_000;
-    return null;
+    // Ganaste, en una campaña de personas, sigue pidiendo el código mientras no llega: quien recargó no queda sin él.
+    if (pantalla === "gano") return deps.persona && estado.codigo === null ? 15_000 : 60_000;
+    if (pantalla === "otra") return 60_000;
+    // Solo personas: antes de la primera pantalla, la consulta propia por la llave que quedó sin respuesta se repite a este ritmo.
+    return pantalla === "inicial" && sinRespuesta > 0 ? 15_000 : null;
   };
 
   const pintar = (): void => {
-    if (desmontado) return;
+    // Mientras se repite la consulta por la llave todavía no hay pantalla propia: queda a la vista la espera de la carga.
+    if (desmontado || (estado.pantalla === "inicial" && sinRespuesta > 0)) return;
     pintarLaPantalla();
     // Después de cada pintura: la tarjeta repinta sus textos (cambió el idioma) o aparece o se va según la pantalla.
     tarjeta?.pintar();
@@ -909,6 +988,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
             conTarjeta: linea === "con-tarjeta",
             salta: saltarLaFase,
             respuestaDesde,
+            // Solo con la lista abierta: después del cierre la sala no deja volver a entrar y el código no se recuperaría.
+            alOlvidar: datos.fase === "abierta" ? olvidar : undefined,
           });
         }
         pintadoAdentro = pintado;
@@ -921,7 +1002,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         avisado: estado.avisado,
         comprobante: estado.comprobante,
         variante: premio?.varianteDeGanaste(deps, cuentaParaGanar()) ?? null,
+        codigo: estado.codigo,
       });
+      // En una campaña de personas con el premio en dólares: a quién pasarle la dirección, y qué hacer si no se tiene dónde recibir.
+      premio?.completarEnDolares(raiz, deps);
       if (!estado.festejoGrandeHecho) {
         estado.festejoGrandeHecho = true;
         const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
@@ -944,7 +1028,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       return;
     }
     if (estado.pantalla === "termino") {
-      pintarTermino(raiz, depsDeRecibir, estado.memoria);
+      pintarTermino(raiz, depsDeRecibir, estado.memoria, ganabaAlTerminar ? { codigo: estado.codigo, comprobante: estado.comprobante } : null);
       return;
     }
     if (estado.pantalla === "sin-red") {
@@ -957,8 +1041,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (seccion) pintarEstadoDeCarga(seccion, deps.tx, "pase-vencido", () => undefined);
       return;
     }
-    if (estado.pantalla === "llena") {
-      avisoPublico(deps.tx("cpErrLlena"), null, true);
+    if (estado.pantalla === "llena" || estado.pantalla === "apagada") {
+      avisoPublico(deps.tx(estado.pantalla === "llena" ? "cpErrLlena" : "cpPersonaNoAbre"), null, true);
       return;
     }
     if (estado.pantalla === "lista") {
@@ -972,7 +1056,16 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       avisoPublico(deps.tx("cpCerro"), null, true);
       return;
     }
-    if (estado.pantalla === "sorteada") avisoPublico(deps.tx("cpSorteado"), estado.comprobante);
+    if (estado.pantalla === "sorteada") {
+      avisoPublico(deps.tx("cpSorteado"), estado.comprobante);
+      // Quien se anotó y abre el enlace en otro navegador después del sorteo no recupera su código: se le dice con quién hablar.
+      if (deps.persona) {
+        const apoyo = document.createElement("p");
+        apoyo.className = "cmp-apoyo";
+        apoyo.textContent = deps.tx("cpPreguntaEnStand");
+        raiz.querySelector("#cmp-estado .cmp-hero")?.append(apoyo);
+      }
+    }
   };
 
   /**
@@ -992,6 +1085,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   function ir(pantalla: Pantalla): void {
     if (desmontado) return;
     const llega = estado.pantalla !== pantalla;
+    if (llega) generacion += 1;
     estado.pantalla = pantalla;
     if (pantalla === "hola" && estado.sesion) buscarElNombre(estado.sesion);
     if (pantalla === "hola") ajustarElAviso();
@@ -1017,6 +1111,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         ? anterior?.comprobante ?? null
         : cambios.comprobante,
       guardado: deps.ahora(),
+      // Solo personas: el premio ya escrito, para que quien ganó lo siga viendo cuando la sala ya no esté.
+      ...(deps.persona ? { premio: premioDeQuienGano(deps) } : {}),
     };
     estado.memoria = memoria;
     guardarMemoria(deps.memoria, deps.sala, memoria);
@@ -1031,7 +1127,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   }
 
   async function mostrarSorteoPublico(): Promise<void> {
+    const vale = alSalir();
     const resultado = await pedirResultado();
+    if (!vale()) return;
     if (resultado && resultado !== "red") estado.comprobante = resultado.comprobante;
     ir("sorteada");
   }
@@ -1041,6 +1139,45 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     else if (fase === "abierta") ir("previa");
     else if (fase === "cerrada" || fase === "sellada") ir("cerrada");
     else await mostrarSorteoPublico();
+  }
+
+  /**
+   * Solo personas: después del cierre, si este celular guarda su llave, antes de pintar lo público se le pregunta a la sala por lo
+   * propio. Así se reconoce a quien se anotó aunque el recuerdo venciera, el enlace se abriera en otro lugar de este celular o la
+   * respuesta de su alta se perdiera. El pase es para anotarse, y quien ya está anotada no lo necesita.
+   */
+  const conLlave = (fase: Fase): boolean => !!deps.persona && !!deps.llaveGuardada?.() && fase !== "lista" && fase !== "abierta";
+
+  /**
+   * La pantalla de quien no tiene recuerdo ni sesión. Con la llave, primero lo propio. Si esa consulta queda sin respuesta no
+   * se pinta una pantalla final: se repite en el turno siguiente de las consultas, con tope. Agotados los intentos queda la
+   * pantalla pública de siempre con Probar de nuevo.
+   */
+  async function mostrarFase(fase: Fase): Promise<void> {
+    if (conLlave(fase)) {
+      const vale = alSalir();
+      const propio = await pedirPropio();
+      if (!vale()) return;
+      if (propio === "terminada") {
+        ir("termino");
+        return;
+      }
+      if (propio === "red") {
+        sinRespuesta += 1;
+        if (sinRespuesta < INTENTOS_POR_LA_LLAVE) {
+          programar();
+          return;
+        }
+      } else {
+        sinRespuesta = 0;
+        if (propio.anotada || propio.quitada !== undefined) {
+          if (!estado.sesion) estado.ya = true;
+          await aplicarPropio(propio);
+          return;
+        }
+      }
+    }
+    await mostrarFasePublica(fase);
   }
 
   /**
@@ -1056,6 +1193,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     const avisadoAntes = estado.avisado;
     estado.comprobante = resultado.comprobante;
     if (propio) estado.avisado = propio.avisado === true;
+    // En una campaña de personas solo la sala sabe si esta persona ganó, y solo si la llave de este celular sigue siendo la de su
+    // fila (anotada desde otro celular, la fila pasó a la llave del otro). Sin esa certeza nunca se dice que no ganó: quien ya
+    // vio Ganaste lo conserva, y quien no, ve que el sorteo ya se hizo y no se recuerda ningún resultado.
+    if (deps.persona && !propio?.gano && !(propio?.anotada && propio.gano === false)) {
+      if (estado.memoria?.resultado === "gano") return;
+      ir("sorteada");
+      return;
+    }
     const cuenta = estado.sesion?.cuenta ?? estado.memoria?.cuenta;
     const gano = propio?.gano === true || (cuenta !== undefined && resultado.ganadoras.includes(cuenta));
     guardar({
@@ -1075,6 +1220,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (desmontado) return;
     const avisadoAntes = estado.avisado;
     estado.propio = propio;
+    estado.codigo = propio.codigo ?? estado.codigo;
     estado.publico = {
       fase: propio.fase,
       total: propio.total,
@@ -1088,9 +1234,12 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       return;
     }
     if (propio.fase === "sorteada") {
+      const vale = alSalir();
       const resultado = await pedirResultado();
-      if (desmontado || resultado === "red" || resultado === null) return;
-      await aplicarResultado(resultado, propio);
+      const sinLista = resultado === "red" || resultado === null;
+      // En una campaña de personas la lista de elegidas no decide nada: ya dijo la sala si esta persona ganó. Sin ella la pantalla sale igual.
+      if (!vale() || (sinLista && !deps.persona)) return;
+      await aplicarResultado(sinLista ? { ganadoras: [], comprobante: estado.comprobante } : resultado, propio);
       return;
     }
     anotarLaRonda(propio);
@@ -1131,10 +1280,13 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   }
 
   async function consultarPropio(): Promise<void> {
+    const vale = alSalir();
     const propio = await pedirPropio();
-    if (desmontado || propio === "red") return;
+    if (!vale() || propio === "red") return;
     huboRespuesta();
     if (propio === "terminada") {
+      // En una campaña de personas, quien miraba Ganaste no lo pierde, ni su código, porque la sala ya no exista.
+      ganabaAlTerminar = !!deps.persona && estado.pantalla === "gano";
       ir("termino");
       return;
     }
@@ -1165,13 +1317,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (desmontado) return;
     const memoria = leerMemoria(deps.memoria, deps.sala, deps.ahora());
     estado.memoria = memoria;
+    const vale = alSalir();
     let publico: EstadoPublico | "red" | "terminada";
     try {
       publico = await deps.publico();
     } catch {
       publico = "red";
     }
-    if (desmontado) return;
+    if (!vale()) return;
     if (publico === "red") {
       ir("sin-red");
       return;
@@ -1181,7 +1334,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       return;
     }
     estado.publico = publico;
-    if (publico.pase === "vencido" && !memoria) {
+    if (publico.pase === "vencido" && !memoria && !conLlave(publico.fase)) {
       ir("pase");
       return;
     }
@@ -1196,7 +1349,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         sesion = null;
       }
     }
-    if (desmontado) return;
+    if (!vale()) return;
     estado.sesion = sesion;
     // La lectura de la cuenta sale en paralelo: ni Hola ni la alta la esperan.
     if (sesion) arrancarLaLectura(sesion.cuenta);
@@ -1212,7 +1365,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         return;
       }
       const propio = await pedirPropio();
-      if (desmontado) return;
+      if (!vale()) return;
       if (propio === "terminada") {
         ir("termino");
         return;
@@ -1226,36 +1379,48 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       else await mostrarFasePublica(publico.fase);
       return;
     }
-    await mostrarFasePublica(publico.fase);
+    // Con la llave de este celular (personas) quien ya estaba anotada se reconoce sin sesión.
+    await mostrarFase(publico.fase);
   }
 
   async function preguntar(): Promise<void> {
     if (desmontado || consultando || !deps.visible()) return;
-    if (estado.pantalla !== "previa" && estado.pantalla !== "hola" && estado.pantalla !== "adentro"
+    // Solo personas: la consulta propia por la llave quedó sin respuesta, antes de la primera pantalla o ya con la pantalla pública
+    // y su Probar de nuevo. Se empieza otra vez: lo público y, con la llave, lo propio.
+    const porLaLlave = sinRespuesta > 0 && (estado.pantalla === "inicial" || estado.pantalla === "cerrada" || estado.pantalla === "sorteada");
+    if (!porLaLlave && estado.pantalla !== "previa" && estado.pantalla !== "hola" && estado.pantalla !== "adentro"
       && estado.pantalla !== "gano" && estado.pantalla !== "otra") return;
     // En la ventana del resultado, al volver a la pestaña se pregunta por el resultado y no por la consulta propia.
-    if (sorteo?.consulta()?.cadaMs != null) {
+    if (!porLaLlave && sorteo?.consulta()?.cadaMs != null) {
       await preguntarResultado();
       return;
     }
     consultando = true;
     try {
-      if (estado.pantalla === "previa" || estado.pantalla === "hola") {
+      if (porLaLlave) await iniciar();
+      else if (estado.pantalla === "previa" || estado.pantalla === "hola") {
+        const vale = alSalir();
         let publico: EstadoPublico | "red" | "terminada";
         try {
           publico = await deps.publico();
         } catch {
           publico = "red";
         }
-        if (desmontado || publico === "red") return;
+        if (!vale() || publico === "red") return;
         ultimaRespuesta = deps.ahora();
         if (publico === "terminada") {
           ir("termino");
           return;
         }
+        const anterior = estado.publico;
         estado.publico = publico;
-        if (publico.fase === "abierta") pintar();
-        else await mostrarFasePublica(publico.fase);
+        // El botón de Google no se vuelve a armar mientras alguien lo mira: con la previa a la vista solo cambia el número. Si la
+        // sala empezó o dejó de guardar el perfil, la previa se pinta de nuevo: lo que dice que se guarda es lo que se guarda.
+        const enSuLugar = deps.persona && estado.pantalla === "previa" && anterior !== null && anterior.cierraMs === publico.cierraMs
+          && anterior.perfil === publico.perfil && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
+        if (publico.fase === "abierta") {
+          if (!enSuLugar) pintar();
+        } else await mostrarFase(publico.fase);
       } else {
         await consultarPropio();
       }
@@ -1294,6 +1459,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     estado.tardando = false;
     if (resultado.ok) {
       estado.errorAlta = null;
+      sinRespuesta = 0;
       estado.ya = resultado.ya;
       // La persona que se acaba de anotar ya cuenta: la confirmación no repite el número de antes.
       estado.propio = {
@@ -1340,8 +1506,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       ir("cerrada");
       return;
     }
-    if (resultado.motivo === "llena") {
-      ir("llena");
+    // En una campaña de personas, repetir el pedido a una sala sin el modo prendido (apagada) no lo arregla: pantalla final, sin Acepto.
+    if (resultado.motivo === "llena" || resultado.motivo === "apagada") {
+      ir(resultado.motivo);
       return;
     }
     estado.errorAlta = resultado.motivo;
@@ -1354,10 +1521,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
 
   /** La página olvida a quien recordaba: la memoria de la sala, la sesión de la pantalla y todo lo que se sabía de su cuenta. */
   function olvidarALaPersona(): void {
+    // Lo que la sala conteste a un pedido que salió con la persona anterior ya no cuenta.
+    generacion += 1;
+    sinRespuesta = 0;
     borrarMemoria(deps.memoria, deps.sala);
     estado.sesion = null;
     estado.memoria = null;
     estado.propio = null;
+    estado.codigo = null;
     estado.errorAlta = null;
     estado.festejoGrandeHecho = false;
     entrada.desde = null;

@@ -149,8 +149,11 @@ export interface MundoDeSala {
   agregarSocket(id: string, presentado: boolean): SocketFalso;
   /** Corre una consulta SQL directo en el almacén de un objeto ("cupos" o "sala:<id>"): para mirar o dejar un estado de antes. */
   ejecutar(objeto: string, consulta: string, ...parametros: Valor[]): Record<string, Valor>[];
-  /** Hace fallar la creación de salas: `ocupado` da siempre un id ya usado y `corte` lanza un error, como un corte de red. */
-  fallas: { crearCampana: "no" | "ocupado" | "corte" };
+  /**
+   * Hace fallar la creación de salas: `ocupado` da siempre un id ya usado y `corte` lanza un error, como un corte de red. Con
+   * `segundoPlano` en `lanza`, pedir el segundo plano del pedido (`ctx.waitUntil`) lanza un error y no deja nada pendiente.
+   */
+  fallas: { crearCampana: "no" | "ocupado" | "corte"; segundoPlano?: "no" | "lanza" };
 }
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString("hex");
@@ -212,8 +215,13 @@ export async function montarMundo(extra: Record<string, string> = {}): Promise<M
   });
 
   const pendientes: Promise<unknown>[] = [];
-  const ctx = { waitUntil: (p: Promise<unknown>): void => void pendientes.push(p) };
-  const fallas: MundoDeSala["fallas"] = { crearCampana: "no" };
+  const fallas: MundoDeSala["fallas"] = { crearCampana: "no", segundoPlano: "no" };
+  const ctx = {
+    waitUntil: (p: Promise<unknown>): void => {
+      if (fallas.segundoPlano === "lanza") throw new Error("segundo plano de prueba");
+      pendientes.push(p);
+    },
+  };
   const objetos = new Map<string, { objeto: object; estado: ReturnType<typeof estadoFalso> }>();
   const env: Record<string, unknown> = {
     VIDA_PRUEBA_MS: "600000",

@@ -479,9 +479,11 @@ export const T: Record<Lang, Dict> = {
     s1t: "Traé tu lista",
     s1b: "Pegás los nombres, o subís el CSV de Luma o de una hoja de cálculo. Tu gente no instala nada ni crea cuenta, y para comprobar el resultado tampoco hace falta nada. Solamente el registro de equipos de un evento con cupón pide una cuenta: quien anota a su equipo entra con Google, porque el cupón va a esa cuenta.",
     s2t: "Sellá la lista",
-    s2b: "Queda cerrada: si después se agrega o se saca a alguien, se nota.",
-    s3t: "Elegí el juego y sorteá",
-    s3b: "Elegí uno de los diez juegos para el show: quién gana lo decide un número que nadie puede elegir.",
+    s2b: "Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.",
+    s3t: "Elegí el juego",
+    s3b: "Gana quien sale de un número que nadie elige.",
+    s1c: "Pegá los nombres o subí el CSV de Luma.",
+    pasoMas: "Más detalle",
     p1: "Participantes", p2: "Lista sellada", p3: "El sorteo",
     // Se siguió sin sello (la red no dejó sellar): ni el título ni la línea de la espera dicen "sellada" (ui/sin-sello-textos.ts).
     p2SinSello: "Lista cerrada, sin sello",
@@ -1565,7 +1567,7 @@ export const T: Record<Lang, Dict> = {
     titPrecios: "Precios de Tinkazo: participar y comprobar es gratis",
     descPrecios: "Hoy Tinkazo es gratis. Los precios para quien organiza los publicamos muy pronto y te avisamos antes de cobrar. Participar y comprobar es gratis, siempre.",
     titTerminos: "Términos y privacidad de Tinkazo, cortos y sin letra chica",
-    descTerminos: "Participar es gratis, quien organiza responde por su sorteo y los nombres no se publican: Tinkazo no los puede leer. Los términos y la privacidad, en corto.",
+    descTerminos: "Participar es gratis, quien organiza responde por su sorteo y los nombres de su lista no se publican. Los términos y la privacidad de Tinkazo, en corto.",
     titRuleta: "Ruleta de nombres gratis y verificable para sortear",
     descRuleta: "Ruleta de nombres para sortear en un evento o en clase: gira en pantalla grande, elige con justicia y cualquiera comprueba el resultado. Participar es gratis.",
     titEventos: "Sorteo para eventos y stands: pantalla grande y QR",
@@ -1733,6 +1735,7 @@ export const T: Record<Lang, Dict> = {
     navSortear: "Sortear",
     navComo: "Cómo funciona",
     navEmpresas: "Para empresas",
+    navEmpresasC: "Empresas",
     navMis: "Mis sorteos",
     // En el celular, lo que no entra en la fila de la cabecera (Juegos, Cómo funciona, Seguridad, Precios).
     navMas: "Más",
@@ -1772,6 +1775,23 @@ export const T: Record<Lang, Dict> = {
     faq5a: 'Los nombres nunca se publican: quedan en tu equipo y en el comprobante que compartís. De cada sorteo solo queda un registro público, a nombre de tu cuenta y sin nombres. <a href="/como-funciona.html#que-se-guarda">Qué se guarda, en Cómo funciona</a>.',
     finT: "¿Lo usamos en tu próximo evento?",
     ctaEmpresa: "¿Sos una empresa? Armá tu campaña",
+    ptListaT: "Mirá cómo es",
+    ptListaB: "Un sorteo de ejemplo en pantalla grande.",
+    ptStandT: "Para tu stand o tu feria",
+    ptStandB: "La gente se suma con el celular y mira la ronda.",
+    ptEmpresaT: "Para tu empresa",
+    ptEmpresaB: "Un premio en dólares digitales entre tu gente. Participar es gratis.",
+    ptEmpresaA: "Armar una campaña",
+    peRotulo: "Ejemplo",
+    peMarca: "Tu marca",
+    peLugar: "Tu evento",
+    pePremioN: "3 premios de",
+    pePremioM: "40 dólares digitales",
+    peEstado: "Abierta",
+    peGente: "Participar es gratis",
+    plEnlace: "¿El premio es en dólares digitales? Armá una campaña.",
+    plAviso: "¿El premio es dinero? Con una campaña, quien gana lo recibe en dólares digitales.",
+    plCerrar: "Cerrar aviso",
     appTitle: "Tu sorteo",
     histNoAcct: "Entrá con tu cuenta para ver tus sorteos. Los que registraste aparecen en cualquier equipo donde entres.",
     histNone: "Todavía no hay sorteos con esta cuenta. El primero aparece acá en cuanto sellás una lista.",
@@ -2375,7 +2395,7 @@ export const T: Record<Lang, Dict> = {
     tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto, fácil de mandar y con un QR que se lee desde lejos. Para eso queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no tiene esa clave y no la puede leer, y la abre quien tenga el enlace o su QR. La copia no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Borrarla hace que el enlace corto deje de abrir para todos los que lo recibieron, y no le quita la lista a quien ya la abrió.",
     tmMoreT: "Y además",
     tmMasDet: "Servicios que usamos, estadísticas y cambios",
-    tmMore1: "No hay publicidad ni rastreadores que te sigan de un sitio a otro, ni una base de datos de participantes que podamos leer. Durante un sorteo el sitio pide afuera el número que publica un faro público y, si tenés cuenta, lo que hace falta de la red Stellar, de Pollar y de nuestro servicio que cubre la comisión, que corre en Cloudflare: para cuidar el saldo con que Tinkazo la paga, cuenta cuántos sellos hizo cada cuenta y no guarda nombres, listas ni direcciones IP. Al compartir o mostrar en grande, guarda en Cloudflare la copia del enlace corto. En una campaña de empresa, lo que se guarda de cada persona (una huella, la cuenta y el nombre cifrado hasta que se cierran los premios) está en el recuadro Lo que se guarda en una campaña, más arriba, y Tinkazo cobra un costo del servicio, que paga la empresa antes de abrir la inscripción y que nunca sale de quien participa.",
+    tmMore1: "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la clave del enlace no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba. Durante un sorteo el sitio pide afuera el número que publica un faro público y, si tenés cuenta, lo que hace falta de la red Stellar, de Pollar y de nuestro servicio que cubre la comisión, que corre en Cloudflare: para cuidar el saldo con que Tinkazo la paga, cuenta cuántos sellos hizo cada cuenta y no guarda nombres, listas ni direcciones IP. Al compartir o mostrar en grande, guarda en Cloudflare la copia del enlace corto. En una campaña de empresa, lo que se guarda de cada persona (una huella, la cuenta y el nombre cifrado hasta que se cierran los premios) está en el recuadro Lo que se guarda en una campaña, más arriba, y Tinkazo cobra un costo del servicio, que paga la empresa antes de abrir la inscripción y que nunca sale de quien participa.",
     tmMore2: "El sitio está en Vercel, que como todo alojamiento anota las visitas: dirección IP y navegador. También contamos visitas con la analítica de Vercel: qué página se abrió, desde qué país y en qué tipo de equipo, sin cookies y sin guardar quién sos. Si tu navegador pide que no te sigan, no te contamos. Los nombres no llegan a ninguno de los dos: van después del # de la dirección, que el navegador no le manda al servidor, y esa parte se corta antes de contar. El enlace corto pasa por Cloudflare, que también ve la dirección IP y el navegador de quien lo arma o lo abre. Nosotros usamos la dirección solo para contar cuántos enlaces arma cada una por hora, y no la guardamos. Desde el 4 de noviembre de 2026 contamos, sin saber quién es, cuántas veces se usa cada paso (abrir la ayuda, entrar, armar la lista, mostrarla, sellar, sortear, compartir, y abrir o comprobar un resultado), con unos pocos datos de una lista cerrada: por dónde se entró, en cuál de los dos modos (Oficial o Prueba) y, si el enlace trae esa marca, de qué página llegaste (la portada, el aula, un encuentro, la ruleta, los eventos, la tarjeta de un cupón, o el comprobante o el video de otra persona), de dónde salió la lista y su tamaño aproximado, por qué falló algo, qué etapa del paso para dejar la cuenta lista del modo Oficial se alcanzó (abrirlo, activar la cuenta, protegerla y dejarla lista), por dónde se compartió y, al compartir, abrir o comprobar, el número público del sorteo, que ya está en Stellar. Nunca nombres, la lista, tu cuenta ni la hora: se guarda solo el total de cada día, y esos totales son públicos. Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse. Si tu navegador pide que no te sigan, tampoco lo contamos. De la demo o de un ensayo, solo contamos que llegó al ganador y si se abrió la ayuda. Cuando sumemos un paso nuevo, esta nota lo va a nombrar.",
     tmMoreSala: "En un stand, quien atiende puede mostrar un código QR para que la gente sume su nombre o apodo a una ronda de ejemplo. El nombre se cifra en tu celular con una clave que va solo en el QR, después del #, y que nunca llega a nuestro servicio: Cloudflare guarda los bytes cifrados, sin poder leerlos, hasta que quien atiende cierra la sala o pasan 10 horas, lo que ocurra primero, y después se borran. Solo se ven en la pantalla del stand y sirven para rondas de ejemplo que no se pueden comprobar: nunca entran a un sorteo sellado ni a un comprobante. Nosotros no guardamos tu dirección ni tu navegador junto al nombre, y de la dirección guardamos solo una huella, una hora, para contar cuántas salas se arman. Cloudflare, que presta el servicio, ve la dirección de cada pedido como cualquier proveedor de internet. Quien atiende puede quitar un nombre en cualquier momento. Si preferís no salir en la pantalla, no escribas tu nombre: participar en un sorteo es gratis y no depende de esto.",
     tmMoreCampanas: "Si organizás una campaña de una empresa con tu cuenta, para que la encuentres desde otra compu guardamos en Cloudflare, junto a tu cuenta, el texto firmado de tu campaña, su firma y si su evento ya se selló. Se guardan hasta 30 días después de la hora del sorteo, también antes de que se abra la inscripción, y como mucho 50 campañas por cuenta. Tu cuenta es pública a propósito, porque ya figura en el archivo de la campaña. No guardamos tu sesión de Google, ni cuándo ni desde dónde mirás tus campañas, ni la clave que abre los nombres de quienes se anotan: esa clave nunca llega a nuestros servidores.",
@@ -2489,13 +2509,34 @@ export const T: Record<Lang, Dict> = {
       "antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. Participar es gratis, siempre.",
     tmCampDatosT: "Lo que se guarda en una campaña",
     tmCampDatosB:
-      "Si te anotás en una campaña de empresa, queda esto, y solo esto: una huella de la persona, que se calcula con una clave propia de la sala y nunca es su identificador, " +
+      "Si te anotás en una campaña de empresa, en la sala queda esto: una huella de la persona, que se calcula con una clave propia de la sala y nunca es su identificador, " +
       "su cuenta, y su nombre cifrado con la clave que va solo en el enlace, en el servicio de la sala, que corre en Cloudflare y no lo puede leer. " +
       "El nombre queda cifrado hasta que se cierran los premios, y se borra con la sala del evento, que vive 24 horas como máximo o se cierra antes. " +
       "También queda cuántas personas se quitaron por cada motivo, sin decir quiénes. " +
-      "Para el sorteo, en la red queda sellada solo la huella de la lista de cuentas (cada cuenta que se anotó y no fue quitada, sin nombres). La lista misma va en el comprobante del sorteo, que se comparte con un enlace.",
+      "Para el sorteo, en la red queda sellada solo la huella de la lista de cuentas (cada cuenta que se anotó y no fue quitada, sin nombres). La lista misma va en el comprobante del sorteo, que se comparte con un enlace. Si te anotás con tu cuenta de Google, leé también el recuadro de abajo.",
     tmCampSella:
       "Quién sella la lista: la cuenta de quien organiza la campaña. El servicio de la sala solo da por buena la lista de las personas anotadas, sin las quitadas, que es la que se ve en la pantalla. Un sello de otra cuenta o de otra lista no cuenta para esta campaña.",
+    // Las campañas donde la persona se anota con el botón de Google. Lo que dice que se guarda es lo que guarda la tabla de
+    // perfiles de la sala (workers/sala/src/perfiles.ts), y solo pasa con los dos interruptores prendidos: el de la sala y el
+    // del sitio, que es el que muestra en la pantalla que se guarda. Una prueba compara este texto con esa tabla
+    // (src/terminos-google.test.ts): si se guarda algo más, el texto lo tiene que decir en el mismo cambio.
+    tmGoogleT: "Si te anotás con tu cuenta de Google",
+    tmGoogleB:
+      "En algunas campañas te anotás con tu cuenta de Google y no hace falta nada más. " +
+      "El botón es de Google: al usarlo, Google sabe que entraste a Tinkazo, como en cualquier sitio donde entrás con Google. Google nos confirma quién sos. " +
+      "Cuando la pantalla donde te anotás lo dice, Tinkazo guarda tu correo, tu nombre, la dirección de tu foto de perfil y el identificador de tu cuenta de Google, " +
+      "con la fecha de la primera vez que te anotaste, la de la última vez que entraste con Google a una campaña y en cuántas campañas te anotaste. " +
+      "Es un registro, no una cuenta: por ahora no hay dónde entrar con él. " +
+      "Lo usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. " +
+      "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. " +
+      "Fuera de eso, esos datos no se publican y no se venden. " +
+      "Quedan guardados en Cloudflare hasta que pidas borrarlos: escribinos a hola@tinkazo.app desde ese correo. " +
+      "En la lista del sorteo no va nada de eso. Va una línea que te representa en esa campaña, que no es tu correo ni tu identificador y es distinta en cada campaña, " +
+      "y tu nombre cifrado, igual que en las demás campañas. En la red queda sellada solo la huella de la lista de esas líneas. " +
+      "Si ganás, lo ves al abrir la página desde tu celular, con un código para mostrarle a quien organiza, que te entrega el premio. " +
+      "Si el premio es en dólares digitales, te los manda a la cuenta que le indiques después de ver tu código. " +
+      "La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código. " +
+      "Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala.",
     prDuraLink: "Qué queda de tu sorteo y por cuánto tiempo →",
     sealed: "Lista sellada ✓", defaultMeta: "Sorteo de comunidad",
     noAnchor: "sin registrar", onChain: "verlo en el registro público",
@@ -2591,6 +2632,8 @@ export const T: Record<Lang, Dict> = {
     vSealsPeople: "personas",
     vSealsRound: "ronda",
     vStep1: "la huella de la lista (los nombres unidos por saltos de línea)",
+    // Una lista de personas no se baja: la página no muestra sus líneas, así que el paso no pide un archivo que no se tiene.
+    vStep1Personas: "esta lista es de personas y no se baja desde acá: la huella la calculó esta página con la lista sellada que trae el enlace",
     vStep2: "la firma de la ronda, del faro público",
     vStepPublished: "publicada el",
     vStep3: "la semilla sale de la firma",
@@ -2998,6 +3041,10 @@ export const T: Record<Lang, Dict> = {
     saldoRetiroNoAlcanza: "Cada retiro cuesta {c} dólares digitales. Todavía no te alcanza.",
     saldoRetiroMinimo: "Necesitás al menos {m} dólares digitales: llega 1 y el costo es {c}.",
     saldoRetiroNoDisponible: "Retirar no está disponible en este momento. Tus dólares digitales siguen en tu cuenta.",
+    saldoMandarPremioDe: "Premio de {nombre}",
+    saldoMandarFaltaPremio: "Te faltan {n} dólares digitales para mandar este premio. No mandamos nada.",
+    saldoMandarPremioChico: "Este premio es menor a 1 dólar digital, lo menos que se puede mandar. No mandamos nada.",
+    saldoMandarOcupado: "Hay otro envío en camino. Esperá unos minutos y probá de nuevo.",
     saldoActivandoEspera: "Se está activando. Puede tardar un poco.",
     saldoNoMandesTitulo: "No mandes dinero a esta cuenta",
     saldoNoPuedeApp: "Por ahora no puede recibir dólares digitales. Volvé a mirar más adelante.",
@@ -3634,6 +3681,11 @@ export const T: Record<Lang, Dict> = {
     sortearPropio: "Sortear pagando con mi cuenta",
     sorteoMasTarde: "Tu sorteo queda en Mis sorteos: podés retomarlo desde ahí más tarde.",
     txCubriendo: "Estamos cubriendo el costo de la red por vos…",
+    // Las campañas de personas: el comprobante, el show y el espectador de una lista de líneas de persona.
+    vListaDePersonas: "Hay líneas que no dicen a quién pertenecen. Se muestran como su lugar en la lista.",
+    vLugarDeLaLista: "Lugar {n} de la lista",
+    vLugar: "Lugar {n}",
+    vPersonaAnotada: "Sin nombre",
   },
   en: {
     badge: 'Draw for your <span class="rotating" data-words="meetup|class|event|workshop|talk|conference">meetup</span>',
@@ -3646,9 +3698,11 @@ export const T: Record<Lang, Dict> = {
     s1t: "Bring your list",
     s1b: "Paste the names, or upload a CSV from Luma or a spreadsheet. Your people install nothing and sign up for nothing, and checking the result needs nothing either: the link is enough. Only an event's team registration with a coupon needs an account: whoever signs up their team signs in with Google, because the coupon goes to that account.",
     s2t: "Seal the list",
-    s2b: "It gets locked: if anyone is added or removed later, everybody can tell.",
-    s3t: "Pick a game and draw",
-    s3b: "Pick one of the ten games for the show: who wins is decided by a number nobody can choose.",
+    s2b: "It is locked before the draw: nobody can change it without it showing.",
+    s3t: "Pick a game",
+    s3b: "The winner comes from a number nobody picks.",
+    s1c: "Paste the names or upload the Luma CSV.",
+    pasoMas: "More detail",
     p1: "Participants", p2: "Sealed list", p3: "The draw",
     // Continued without a seal (the network wouldn't let it seal): neither the title nor the wait line say "sealed" (ui/sin-sello-textos.ts).
     p2SinSello: "List closed, no seal",
@@ -4680,7 +4734,7 @@ export const T: Record<Lang, Dict> = {
     titPrecios: "Tinkazo pricing: taking part and checking are free",
     descPrecios: "Tinkazo is free today. We will publish pricing for organizers very soon, and we will tell you before we charge. Taking part and checking a draw are always free.",
     titTerminos: "Tinkazo terms and privacy, short and with no fine print",
-    descTerminos: "Taking part is free, whoever runs a draw answers for it, and names are not published: Tinkazo cannot read them. The terms and privacy, kept short.",
+    descTerminos: "Taking part is free, whoever runs a draw answers for it, and names on their list are not published. The terms and privacy of Tinkazo, kept short.",
     titRuleta: "Free, verifiable name wheel to draw a winner fairly",
     descRuleta: "A name wheel for your event or class: it spins on the big screen, picks fairly and anyone can check the result. Taking part is free, with nothing to install.",
     titEventos: "Draws for events and stands: big screen and QR code",
@@ -4848,6 +4902,7 @@ export const T: Record<Lang, Dict> = {
     navSortear: "Draw",
     navComo: "How it works",
     navEmpresas: "For companies",
+    navEmpresasC: "Companies",
     navMis: "My draws",
     // On a phone, what does not fit in the header row (Games, How it works, Security, Pricing).
     navMas: "More",
@@ -4887,6 +4942,23 @@ export const T: Record<Lang, Dict> = {
     faq5a: 'Names are never published: they stay on your device and in the receipt you share. Each draw leaves only a public record, under your account and without names. <a href="/como-funciona.html#que-se-guarda">What is kept, in How it works</a>.',
     finT: "Use it at your next event.",
     ctaEmpresa: "Are you a company? Build your campaign",
+    ptListaT: "See how it works",
+    ptListaB: "A sample draw on the big screen.",
+    ptStandT: "For your booth or fair",
+    ptStandB: "People join from their phones and watch the round.",
+    ptEmpresaT: "For your company",
+    ptEmpresaB: "A prize in digital dollars for your people. Joining is free.",
+    ptEmpresaA: "Build a campaign",
+    peRotulo: "Example",
+    peMarca: "Your brand",
+    peLugar: "Your event",
+    pePremioN: "3 prizes of",
+    pePremioM: "40 digital dollars",
+    peEstado: "Open",
+    peGente: "Joining is free",
+    plEnlace: "Is the prize in digital dollars? Build a campaign.",
+    plAviso: "Is the prize money? With a campaign, the winner gets it in digital dollars.",
+    plCerrar: "Close notice",
     appTitle: "Your draw",
     histNoAcct: "Sign in to see your draws. The ones you recorded show up on any device you sign in from.",
     histNone: "No draws with this account yet. The first one shows up here as soon as you seal a list.",
@@ -5487,7 +5559,7 @@ export const T: Record<Lang, Dict> = {
     tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link, easy to send and with a QR code that scans from a distance. For that, Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo doesn't have that key and can't read it, and anyone with the link or its QR code can open it. The copy doesn't expire, so the draw can be checked again. If it needs to be deleted, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. The part before the # is enough, and without the rest not even we can open it. Deleting it makes the short link stop opening for everyone who got it, and doesn't take the list back from those who already opened it.",
     tmMoreT: "Also",
     tmMasDet: "Services we use, statistics and changes",
-    tmMore1: "No ads, no trackers that follow you from site to site, no database of participants we can read. During a draw the site fetches the number a public beacon publishes and, if you have an account, what it needs from the Stellar network, from Pollar and from our service that covers the network charge, which runs on Cloudflare: to protect the balance Tinkazo pays it from, it counts how many seals each account has made and stores no names, lists or IP addresses. When you share or show it big, it stores the short link's copy on Cloudflare. In a company campaign, what is kept about each person (a fingerprint, the account and the name encrypted until the prizes are closed) is in the box What a campaign keeps above, and Tinkazo charges a service fee: the company pays it before sign-up opens and it never comes out of the people taking part.",
+    tmMore1: "No ads and no trackers that follow you from site to site. In a regular draw, the list and the names that travel encrypted with the link's key are not kept in any database we can read. If you sign up with your Google account and the screen says so, we keep your email, name and photo, as the box If you sign up with your Google account above explains. During a draw the site fetches the number a public beacon publishes and, if you have an account, what it needs from the Stellar network, from Pollar and from our service that covers the network charge, which runs on Cloudflare: to protect the balance Tinkazo pays it from, it counts how many seals each account has made and stores no names, lists or IP addresses. When you share or show it big, it stores the short link's copy on Cloudflare. In a company campaign, what is kept about each person (a fingerprint, the account and the name encrypted until the prizes are closed) is in the box What a campaign keeps above, and Tinkazo charges a service fee: the company pays it before sign-up opens and it never comes out of the people taking part.",
     tmMore2: "The site is hosted on Vercel, which like any host logs visits: IP address and browser. We also count visits with Vercel's analytics: which page was opened, from which country and on what kind of device, with no cookies and without keeping who you are. If your browser asks not to be tracked, we don't count you. Names reach neither: they go after the # in the address, which the browser does not send to the server, and that part is cut off before counting. The short link goes through Cloudflare, which also sees the IP address and browser of whoever makes or opens one. We use the address only to count how many links each one makes per hour, and we don't store it. Since November 4, 2026 we count, without knowing who anyone is, how often each step is used (opening the help, signing in, putting the list together, showing it, sealing, drawing, sharing, and opening or checking a result), with a few details from a closed list: how someone signed in, in which of the two modes (Live or Test) and, if the link carries that mark, which page they came from (the home page, the classroom, a meetup, the wheel, events, a coupon card, or someone else's proof or video), where the list came from and its rough size, why something failed, which stage of the get-your-account-ready step in Live mode was reached (opening it, activating the account, protecting it and getting it ready), how it was shared and, when sharing, opening or checking, the draw's public number, which is already on Stellar. Never names, the list, your account or the time: only each day's total is kept, and those totals are public. This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored. If your browser asks not to be tracked, we don't count this either. From the demo or a rehearsal, we only count that it reached the winner and whether the help was opened. When we add a new step, this note will name it.",
     tmMoreSala: "At a booth, whoever is running it can show a QR code so people can add their name or nickname to a sample round. The name is encrypted on your phone with a key that travels only in the QR, after the #, and never reaches our service: Cloudflare keeps the encrypted bytes, unable to read them, until whoever runs the booth closes the room or 10 hours pass, whichever comes first, and then they are deleted. They only show on the booth screen and are used for sample rounds that cannot be checked: they never go into a sealed draw or a proof. We do not keep your address or browser next to the name, and from the address we keep only a fingerprint, for one hour, to count how many rooms are set up. Cloudflare, which provides the service, sees the address of each request like any internet provider does. Whoever runs the booth can remove a name at any time. If you would rather not appear on the screen, do not type your name: taking part in a draw is free and does not depend on this.",
     tmMoreCampanas: "If you run a company campaign with your account, so you can find it from another computer we keep on Cloudflare, next to your account, the signed text of your campaign, its signature and whether its event was already sealed. They are kept for up to 30 days after the draw time, also before sign-ups open, and for at most 50 campaigns per account. Your account is public on purpose, because it is already written in the campaign file. We don't keep your Google session, when or from where you look at your campaigns, or the key that opens the names of the people who sign up: that key never reaches our servers.",
@@ -5601,13 +5673,32 @@ export const T: Record<Lang, Dict> = {
       "before sign-up opens. The company pays it straight from its own account. It is added to the prizes and never comes out of them. Taking part is always free.",
     tmCampDatosT: "What a campaign keeps",
     tmCampDatosB:
-      "If you sign up for a company campaign, here is what is kept, and only this: a fingerprint of the person, computed with a key unique to the room and never their identifier, " +
+      "If you sign up for a company campaign, here is what the room keeps: a fingerprint of the person, computed with a key unique to the room and never their identifier, " +
       "their account, and their name encrypted with the key that travels only in the link, in the room's service, which runs on Cloudflare and cannot read it. " +
       "The name stays encrypted until the prizes close, and is deleted with the event room, which lives 24 hours at most or is closed earlier. " +
       "There is also a count of how many people were removed, by reason, without saying who. " +
-      "For the draw, only a fingerprint of the list of accounts is sealed on the network (every account that signed up and was not removed, with no names). The list itself goes in the draw's receipt, which is shared with a link.",
+      "For the draw, only a fingerprint of the list of accounts is sealed on the network (every account that signed up and was not removed, with no names). The list itself goes in the draw's receipt, which is shared with a link. If you sign up with your Google account, read the box below too.",
     tmCampSella:
       "Who seals the list: the account of whoever runs the campaign. The room's service only accepts the list of signed-up people, without the removed ones, which is the one shown on the screen. A seal from another account or of another list does not count for this campaign.",
+    // Campaigns where people sign up with the Google button. What it says is kept is what the room's profile table keeps
+    // (workers/sala/src/perfiles.ts), and only with both switches on. A test compares this text with that table.
+    tmGoogleT: "If you sign up with your Google account",
+    tmGoogleB:
+      "In some campaigns you sign up with your Google account and nothing else is needed. " +
+      "The button belongs to Google: when you use it, Google knows you signed in to Tinkazo, as on any site where you sign in with Google. Google confirms who you are. " +
+      "When the screen where you sign up says so, Tinkazo keeps your email, your name, the address of your profile photo and your Google account identifier, " +
+      "with the date of the first time you signed up, the date of the last time you signed in with Google to a campaign and how many campaigns you signed up for. " +
+      "It is a record, not an account: for now there is nowhere to sign in with it. " +
+      "We use it to know who uses Tinkazo and to write to you about your draws or about news of the service. " +
+      "The organizer doesn't get your email or your photo. Your name may show on the event screen. " +
+      "Apart from that, this data is not published or sold. " +
+      "It is stored on Cloudflare until you ask us to delete it: write to hola@tinkazo.app from that email address. " +
+      "None of that goes into the draw list. The list holds a line that stands for you in that campaign, which is not your email or your identifier and is different in every campaign, " +
+      "and your encrypted name, as in other campaigns. Only a fingerprint of the list of those lines is sealed on the network. " +
+      "If you win, you see it when you open the page on your phone, with a code to show the organizer, who gives you the prize. " +
+      "If the prize is in digital dollars, they send it to the account you give them after checking your code. " +
+      "The campaign room lives 24 hours at most: after that it can no longer give you your code. " +
+      "If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room.",
     prDuraLink: "What is left of your draw, and for how long →",
     sealed: "List sealed ✓", defaultMeta: "Community draw",
     noAnchor: "not recorded", onChain: "see it in the public record",
@@ -5699,6 +5790,7 @@ export const T: Record<Lang, Dict> = {
     vSealsPeople: "people",
     vSealsRound: "round",
     vStep1: "the list fingerprint (the names joined by line breaks)",
+    vStep1Personas: "this is a list of people and it can't be downloaded from here: this page computed the fingerprint from the sealed list in the link",
     vStep2: "the round signature, from the public beacon",
     vStepPublished: "published on",
     vStep3: "the seed comes from the signature",
@@ -6101,6 +6193,10 @@ export const T: Record<Lang, Dict> = {
     saldoRetiroNoAlcanza: "Each withdrawal costs {c} digital dollars. You don't have enough yet.",
     saldoRetiroMinimo: "You need at least {m} digital dollars: 1 arrives and the cost is {c}.",
     saldoRetiroNoDisponible: "Withdrawing isn't available right now. Your digital dollars are still in your account.",
+    saldoMandarPremioDe: "Prize for {nombre}",
+    saldoMandarFaltaPremio: "You're {n} digital dollars short to send this prize. Nothing was sent.",
+    saldoMandarPremioChico: "This prize is less than 1 digital dollar, the least that can be sent. Nothing was sent.",
+    saldoMandarOcupado: "Another transfer is on its way. Wait a few minutes and try again.",
     saldoActivandoEspera: "They're being turned on. It can take a little while.",
     saldoNoMandesTitulo: "Don't send money to this account",
     saldoNoPuedeApp: "For now it can't receive digital dollars. Check again later.",
@@ -6723,6 +6819,11 @@ export const T: Record<Lang, Dict> = {
     sortearPropio: "Draw paying with my account",
     sorteoMasTarde: "Your draw stays in My draws: you can pick it up from there later.",
     txCubriendo: "We're covering the network cost for you…",
+    // People campaigns: the receipt, the show and the viewer of a list of person lines.
+    vListaDePersonas: "Some lines don't say who they belong to. They show as their spot on the list.",
+    vLugarDeLaLista: "Spot {n} on the list",
+    vLugar: "Spot {n}",
+    vPersonaAnotada: "No name",
   },
 };
 

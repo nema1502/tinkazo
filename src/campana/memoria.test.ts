@@ -6,7 +6,9 @@ import {
   claveDeMemoria,
   guardarMemoria,
   leerMemoria,
+  SIN_CUENTA,
   VIDA_MEMORIA_MS,
+  VIDA_MEMORIA_PERSONA_MS,
   type MemoriaDeCampana,
 } from "./memoria";
 
@@ -45,6 +47,21 @@ describe("la memoria de una campaña", () => {
     expect(leerMemoria(valores, SALA, AHORA + VIDA_MEMORIA_MS)).toEqual(recuerdo());
     expect(leerMemoria(valores, SALA, AHORA + VIDA_MEMORIA_MS + 1)).toBeNull();
     expect(valores.getItem(claveDeMemoria(SALA))).toBeNull();
+  });
+
+  it("en una campaña de personas vive lo que vive la sala, 24 horas, y no siete días", () => {
+    const valores = almacen();
+    guardarMemoria(valores, SALA, { ...recuerdo(), cuenta: SIN_CUENTA });
+    expect(VIDA_MEMORIA_PERSONA_MS).toBe(24 * 3_600_000);
+    expect(leerMemoria(valores, SALA, AHORA + VIDA_MEMORIA_PERSONA_MS)?.cuenta).toBe(SIN_CUENTA);
+    expect(leerMemoria(valores, SALA, AHORA + VIDA_MEMORIA_PERSONA_MS + 1)).toBeNull();
+    expect(valores.getItem(claveDeMemoria(SALA))).toBeNull();
+  });
+
+  it("una campaña de cuentas sigue recordando siete días aunque pasen 24 horas", () => {
+    const valores = almacen();
+    guardarMemoria(valores, SALA, recuerdo());
+    expect(leerMemoria(valores, SALA, AHORA + VIDA_MEMORIA_PERSONA_MS + 1)?.cuenta).toBe(CUENTA);
   });
 
   it("rechaza una cuenta con otra forma y un contenido que no sea JSON", () => {
@@ -86,5 +103,56 @@ describe("la memoria de una campaña", () => {
     expect(leerMemoria(bloqueado, SALA, AHORA)).toBeNull();
     expect(() => guardarMemoria(bloqueado, SALA, recuerdo())).not.toThrow();
     expect(() => borrarMemoria(bloqueado, SALA)).not.toThrow();
+  });
+});
+
+describe("el recuerdo de una campaña de personas", () => {
+  it("guarda y lee la marca sin cuenta, y no escribe ninguna cuenta ni nada de la persona", () => {
+    const a = almacen();
+    guardarMemoria(a, SALA, { ...recuerdo(), cuenta: SIN_CUENTA });
+    expect(leerMemoria(a, SALA, AHORA)?.cuenta).toBe(SIN_CUENTA);
+    const crudo = a.getItem(claveDeMemoria(SALA)) ?? "";
+    expect(Object.keys(JSON.parse(crudo) as object).sort()).toEqual(["comprobante", "cuenta", "fase", "guardado", "resultado"]);
+    expect(crudo).not.toMatch(/G[A-Z2-7]{55}/u);
+  });
+
+  it("solo vale la marca exacta: otra palabra o una cuenta mal escrita no se lee", () => {
+    const a = almacen();
+    for (const cuenta of ["Persona", "personas", "", "G123", "p1:aaaaaaaaaaaaaaaaaaaaaaaaaa"]) {
+      a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), cuenta }));
+      expect(leerMemoria(a, SALA, AHORA), cuenta).toBeNull();
+    }
+  });
+
+  it("la memoria de siempre con su cuenta se lee como antes", () => {
+    const a = almacen();
+    guardarMemoria(a, SALA, recuerdo());
+    expect(leerMemoria(a, SALA, AHORA)?.cuenta).toBe(CUENTA);
+  });
+
+  it("guarda el premio ya escrito, para cuando la sala ya no esté, y lo lee", () => {
+    const a = almacen();
+    guardarMemoria(a, SALA, { ...recuerdo(), cuenta: SIN_CUENTA, resultado: "gano", premio: "Auriculares de Casa Andina" });
+    expect(leerMemoria(a, SALA, AHORA)).toMatchObject({ cuenta: SIN_CUENTA, resultado: "gano", premio: "Auriculares de Casa Andina" });
+    const crudo = a.getItem(claveDeMemoria(SALA)) ?? "";
+    expect(Object.keys(JSON.parse(crudo) as object).sort()).toEqual(["comprobante", "cuenta", "fase", "guardado", "premio", "resultado"]);
+  });
+
+  it("una campaña de cuentas no guarda el premio aunque lo traiga, y un recuerdo de cuentas con premio no se lee", () => {
+    const a = almacen();
+    guardarMemoria(a, SALA, { ...recuerdo(), premio: "Auriculares de Casa Andina" });
+    expect(Object.keys(JSON.parse(a.getItem(claveDeMemoria(SALA)) ?? "{}") as object)).not.toContain("premio");
+    a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), premio: "Auriculares" }));
+    expect(leerMemoria(a, SALA, AHORA)).toBeNull();
+  });
+
+  it("un premio que no es un texto no se lee, y uno de antes, sin premio, se lee sin él", () => {
+    const a = almacen();
+    for (const premio of [7, null, { es: "Auriculares" }, ["Auriculares"]]) {
+      a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), cuenta: SIN_CUENTA, premio }));
+      expect(leerMemoria(a, SALA, AHORA), JSON.stringify(premio)).toBeNull();
+    }
+    a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), cuenta: SIN_CUENTA }));
+    expect(leerMemoria(a, SALA, AHORA)).not.toHaveProperty("premio");
   });
 });

@@ -19,9 +19,16 @@ import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { contarAperturaDeEvento, quitarMarca, refDe, viaDe } from "./contar";
 import { tomarLogoEntrante } from "./enlace-corto";
 import { pintarFranja } from "./ui/logo-franja";
-import { quienEnLaTarjeta } from "./evento-tarjeta";
+import {
+  esOrdenDeTurnos,
+  ganadoresDelEnlaceCoinciden,
+  ganadoresDelEnlaceVisibles,
+  ganadoresRehechos,
+  ganadorasPorLugar,
+  htmlDeQuienGano,
+  quienEnLaTarjeta,
+} from "./evento-tarjeta";
 import { modesFlagOn, requestedMode } from "./modos/bandera";
-import { isTurnOrder } from "./modos/turnos";
 import { eventoEsDePrueba, veredictoConModo } from "./evento-modo";
 import { hayModoOficial } from "./stellar/config";
 
@@ -146,8 +153,8 @@ async function revisar(s: SorteoDelEvento, leer: (c: ContratoOficial, id: string
     r.firma === null && r.falta === "sin-ronda" ? "sin-red" : r.firmaOk && !tiene("ronda", "ronda-temprana", "firma-registro") ? "ok" : "bad";
   // La semilla sale de la firma: sin firma válida, la selección no prueba nada.
   // Y el ganador que dice el enlace tiene que ser el que sale, con el nombre exacto.
-  const rehechos = r.ganadores.map((i) => r.nombres[i] ?? "");
-  const mismosNombres = rehechos.length > 0 && JSON.stringify(rehechos) === JSON.stringify(ganadoresDelEnlace);
+  // En una lista de personas el nombre del enlace no está atado a nada sellado: no decide nada, y lo comprobado es el lugar.
+  const mismosNombres = ganadoresDelEnlaceCoinciden(r.nombres, r.ganadores, ganadoresDelEnlace);
   const ganador: Estado = firma !== "ok" ? firma : !tiene("semilla", "ganadores") && mismosNombres ? "ok" : "bad";
   const cadena: EstadoCadena =
     r.ancla.tipo === "libre"
@@ -165,7 +172,7 @@ async function revisar(s: SorteoDelEvento, leer: (c: ContratoOficial, id: string
                 : r.veredicto === "verde"
                   ? "ok"
                   : "sin-red";
-  const otrosNombres = firma === "ok" && !mismosNombres && !tiene("ganadores") ? rehechos : null;
+  const otrosNombres = firma === "ok" && !mismosNombres && !tiene("ganadores") ? ganadoresRehechos(r.nombres, r.ganadores) : null;
   return {
     lista,
     firma,
@@ -251,9 +258,6 @@ function filaCadena(c: EstadoCadena, delHistorial = false, sinHistorial = false)
   return fila(t("evChkCadena"), estado, texto);
 }
 
-/** Cada nombre aislado: uno con caracteres que invierten la escritura no da vuelta a los demás. */
-const nombresAislados = (nombres: readonly string[]): string => nombres.map((n) => `<bdi>${esc(n)}</bdi>`).join(", ");
-
 function tarjeta(s: SorteoDelEvento, i: number): string {
   const f = filas[i];
   const sello = f?.r.registro?.sello ?? null;
@@ -273,8 +277,9 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   const codigo = delHistorial && f && f.cadena === "ok" ? `, ${t("evSelloCodigo").replace("{c}", codigoDelSello(delHistorial))}` : "";
   const cuando = (fecha ? t("evSellado").replace("{f}", fechaLarga(fecha, getLang())) : "") + numero + codigo;
   const estado = (e: Estado | undefined): string => (e === "ok" ? t("evOk") : e === "bad" ? t("evMalo") : e === "sin-red" ? t("evSinRedCorto") : "");
-  // Un orden de turnos se muestra como orden, como en el resultado y en la verificación: nunca como «Ganaron».
-  const turnos = isTurnOrder(s.names.length, s.ganadores.length, s.prize ?? "");
+  // Un orden de turnos se muestra como orden, como en el resultado y en la verificación: nunca como «Ganaron». Una lista de personas
+  // nunca es un orden, también como en la verificación.
+  const turnos = esOrdenDeTurnos(s.names, s.ganadores.length, s.prize ?? "");
   const filasHtml = [
     fila(t("evChkLista"), f?.lista, f ? (f.lista === "ok" ? `${f.r.huella.slice(0, 16)}…` : t("evListaMal")) : "", true),
     fila(t("evChkFirma"), f?.firma, estado(f?.firma)),
@@ -303,7 +308,8 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   // Lo técnico, plegado y en el idioma de ahora: de quién y dónde, y lo que falló.
   const lineas = f ? detalleTecnico(f.r, comprobanteDe(s)) : [];
   if (f?.otrosNombres) {
-    lineas.push(t("evTechNombres").replace("{a}", s.ganadores.join(", ") || "—").replace("{b}", f.otrosNombres.join(", ") || "—"));
+    // Lo que dice el enlace lo escribió quien compartió: una línea de persona no se muestra ni acá.
+    lineas.push(t("evTechNombres").replace("{a}", ganadoresDelEnlaceVisibles(s.ganadores)).replace("{b}", f.otrosNombres.join(", ") || "—"));
   }
   if (sello && f?.r.ancla.tipo === "oficial") {
     lineas.unshift(`${f.r.ancla.contrato.red}, ${f.r.ancla.contrato.contractId}, #${sello.id}, ${sello.organizer}`);
@@ -319,6 +325,10 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   // Quien ganó, por persona solo cuando la cuenta también es por persona: la marca (k/m) es interna, la tarjeta nombra.
   // Quien salió más de una vez va una sola vez, con su cuenta; en un orden de turnos no se junta a nadie.
   const { personas, participaciones, ganadores } = quienEnLaTarjeta(getLang(), s, requestedMode() === "varias" || modesFlagOn(), turnos);
+  // Con una lista de personas, lo comprobado es el lugar de cada ganadora en la lista sellada, y solo con el ganador en verde.
+  // El nombre que trae el enlace va al lado, como dato de quien compartió.
+  const porLugar = ganadorasPorLugar(f?.r.nombres.length ? f.r.nombres : s.names, f?.ganador === "ok" ? f.r.ganadores : null, s.ganadores);
+  const cuantas = porLugar ? s.ganadores.length : ganadores.length;
   const cuenta =
     personas === participaciones
       ? t("evPersonas").replace("{n}", String(personas))
@@ -327,7 +337,7 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
     `<section class="block ev-sorteo">` +
     `<div class="head"><h2>${esc(premio)}</h2><span class="kicker">${esc(cuando)}</span></div>` +
     `<div class="body">` +
-    `<p class="ev-gana"><span class="kicker">${esc(t(turnos ? "turnsResultTitle" : ganadores.length > 1 ? "evGanaron" : "evGano"))}</span> <b>${nombresAislados(ganadores)}</b></p>` +
+    htmlDeQuienGano(t(turnos ? "turnsResultTitle" : cuantas > 1 ? "evGanaron" : "evGano"), ganadores, porLugar) +
     `<p class="note">${esc(cuenta)}</p>` +
     // Un sorteo que se hizo sin sello (el comprobante lo marca) lo dice con la frase, además de su estado de siempre.
     (esSinSello(s) ? `<p class="note sin-sello">${esc(t("redSinSelloEtiqueta"))}</p>` : "") +

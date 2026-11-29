@@ -3,6 +3,7 @@ import { type EstadoDeComision, type PorteroDeComision, RECHAZOS_QUE_SE_AGUANTAN
 import type { BusquedaDeComision, LecturaDeComision } from "../campana/comision-red";
 import { horaTexto, montoConCentavos } from "../campana/formato";
 import type { Campana } from "../campana/modelo";
+import { enviosDe } from "../campana/personas-dolares";
 import type { Lang } from "../idioma";
 import type { ConfigDeComision } from "../stellar/comision-config";
 import { USDC_MAINNET } from "../stellar/pagos";
@@ -153,8 +154,12 @@ export interface ControlDeComision {
   /** En qué va el pago mientras se manda: armándolo, o ya mandado y esperando que la red lo confirme. */
   etapaDelPago: () => "armando" | "mandado" | null;
   pagar: () => Promise<void>;
-  /** Abre la ventana de los dólares. Al cerrarla vuelve a mirar y después avisa con `despues`. */
-  cargar: (despues?: () => void) => void;
+  /**
+   * Abre la ventana de los dólares. Al cerrarla vuelve a mirar y después avisa con `despues`. `falta`, en stroops, es lo que hay
+   * que cargar cuando lo sabe otro (la sala, con el servicio ya pagado): la ventana lo dice. Sin eso dice lo que falta según el
+   * cobro, si falta algo.
+   */
+  cargar: (despues?: () => void, falta?: bigint) => void;
   descripcion: () => DescripcionDeComision;
   /** Todo lo que cambia lo que se dibuja, para saber si hay que repintar los botones. */
   firma: () => string;
@@ -261,7 +266,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
 
   /* --- lo que se cobra --- */
 
-  function numeros(cfg: ConfigDeComision, c: Campana): { premios: bigint; comision: bigint; umbral: bigint; nota: string; desde: number } {
+  function numeros(cfg: ConfigDeComision, c: Campana): { premios: bigint; comision: bigint; umbral: bigint; nota: string; desde: number; envios: bigint } {
     const comision = comisionDe(c.premios, cfg.pb, cfg.minimo);
     return {
       premios: premiosDe(c),
@@ -269,13 +274,20 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       umbral: umbralPagado(comision, cfg.costo),
       nota: notaDeLaComision(c.evento),
       desde: Math.floor(c.abreMs / 1000) - MARGEN_DE_LA_BUSQUEDA_S,
+      // En una campaña de personas con premios en dólares quien organiza manda cada premio, y cada envío cuesta lo que un retiro.
+      envios: enviosDe(c, cfg.costo),
     };
   }
 
-  const activo = (): boolean => deps.comision() !== null;
+  /**
+   * Lo que se cobra por la campaña de ahora. Una campaña con el premio en mano (de personas) no cobra nada: no hay premio en
+   * dólares que mover ni a quién pagarle, así que es como si el cobro estuviera apagado, esté como esté el sitio.
+   */
+  const config = (): ConfigDeComision | null => (ctx.campana()?.premioEnMano !== undefined ? null : deps.comision());
+  const activo = (): boolean => config() !== null;
 
   function estado(): EstadoDeComision {
-    const cfg = deps.comision();
+    const cfg = config();
     const c = ctx.campana();
     if (!cfg || !c) return { tipo: "pagada" };
     const n = numeros(cfg, c);
@@ -291,6 +303,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       puedeEntrar: ctx.puedeEntrar(),
       saldo,
       premios: n.premios,
+      // Solo cuando hay envíos: una campaña de cuentas entra exactamente como siempre.
+      ...(n.envios > 0n ? { envios: n.envios } : {}),
       comision: n.comision,
       umbral: n.umbral,
       costo: cfg.costo,
@@ -339,7 +353,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
 
   /** `callado`: la mirada que corre sola en la duda no borra lo que se sabía, así la pantalla no parpadea en Un momento. */
   async function mirar(callado = false): Promise<void> {
-    const cfg = deps.comision();
+    const cfg = config();
     const c = ctx.campana();
     if (!cfg || !c || !ctx.enPrevia() || pagando) return;
     const n = numeros(cfg, c);
@@ -414,7 +428,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
   /* --- pagar --- */
 
   async function pagar(): Promise<void> {
-    const cfg = deps.comision();
+    const cfg = config();
     const c = ctx.campana();
     const origen = ctx.cuenta();
     if (!cfg || !c || !origen || estado().tipo !== "lista" || revisandoLaCuenta) return;
@@ -542,12 +556,18 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     ctx.aviso(ctx.tx(salida.tipo === "recargar" ? "cpoCmRecargar" : "cpoCmNoSalio"));
   }
 
-  function cargar(despues?: () => void): void {
+  function cargar(despues?: () => void, faltaDicha?: bigint): void {
     const cuenta = ctx.cuenta();
     if (cuenta !== null) {
-      // Lo que falta mandar, si ya se sabe: la ventana de la dirección lo dice en su título.
+      // Lo que falta mandar, si ya se sabe: la ventana de la dirección lo dice en su título. Lo que dijo la sala va primero: con
+      // el servicio ya pagado, el cobro no sabe que faltan los premios o su envío.
       const e = estado();
-      const falta = e.tipo === "falta-cargar" ? montoSale(e.falta, ctx.idioma()) : undefined;
+      const falta =
+        faltaDicha !== undefined && faltaDicha > 0n
+          ? montoSale(faltaDicha, ctx.idioma())
+          : e.tipo === "falta-cargar"
+            ? montoSale(e.falta, ctx.idioma())
+            : undefined;
       deps.cargar(
         cuenta,
         () => {
@@ -561,7 +581,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
   /* --- lo que se dibuja --- */
 
   function descripcion(): DescripcionDeComision {
-    const cfg = deps.comision();
+    const cfg = config();
     const c = ctx.campana();
     const vacia: DescripcionDeComision = { titulo: null, linea: null, principal: null, secundario: null, plegado: null };
     if (!cfg || !c || !ctx.enPrevia()) return vacia;
@@ -584,7 +604,11 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
         const sale = loQueSale({ comision: n.comision, umbral: n.umbral, costo: cfg.costo }, llegado) ?? n.comision;
         return {
           titulo: fmt("cpoCmPagandoT", { c: montoSale(sale, idioma) }),
-          linea: fmt("cpoCmPagandoL", { premios: montoTiene(n.premios, idioma) }),
+          // Con el envío de los premios, lo que queda en la cuenta son los premios y su envío: la línea cuenta los dos.
+          linea:
+            n.envios > 0n
+              ? fmt("cpoCmPagandoEnvioL", { premios: montoTiene(n.premios, idioma), envios: montoTiene(n.envios, idioma) })
+              : fmt("cpoCmPagandoL", { premios: montoTiene(n.premios, idioma) }),
           principal: { texto: tx("cpoCmPagando"), accion: "pagar", apagado: true },
           secundario: null,
           plegado: null,
@@ -607,13 +631,23 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
         const premios = montoTiene(n.premios, idioma);
         const servicio = montoSale(e.sale, idioma);
         const sinSaldo = e.saldo === 0n;
+        // Con el envío de los premios, la línea lo cuenta aparte: el premio, el envío y el servicio suman lo que dice el título.
+        const envios = n.envios > 0n ? montoSale(n.envios, idioma) : null;
+        const conEnvio =
+          envios === null
+            ? null
+            : sinSaldo
+              ? fmt("cpoCmCargarEnvioL", { premios, envios, servicio })
+              : fmt("cpoCmCargarFaltaEnvio", { saldo: montoTiene(e.saldo, idioma), premios, envios, servicio });
         return {
           titulo: sinSaldo
             ? fmt("cpoCmCargarT", { total: montoSale(e.cargar, idioma) })
             : fmt("cpoCmCargarFaltaT", { falta: montoSale(e.falta, idioma) }),
-          linea: sinSaldo
-            ? fmt("cpoCmCargarL", { premios, servicio })
-            : fmt("cpoCmCargarFalta", { saldo: montoTiene(e.saldo, idioma), premios, servicio }),
+          linea:
+            conEnvio ??
+            (sinSaldo
+              ? fmt("cpoCmCargarL", { premios, servicio })
+              : fmt("cpoCmCargarFalta", { saldo: montoTiene(e.saldo, idioma), premios, servicio })),
           principal: { texto: tx("cpoCmCargar"), accion: "cargar", apagado: false },
           secundario: null,
           plegado: borrador ? null : "cerrado",
@@ -622,7 +656,11 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       case "lista":
         return {
           titulo: fmt("cpoCmListaT", { c: montoSale(e.sale, idioma) }),
-          linea: fmt("cpoCmListaL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma) }),
+          // Con el envío de los premios, de lo que hay en la cuenta quedan los premios y su envío: la línea cuenta los dos.
+          linea:
+            n.envios > 0n
+              ? fmt("cpoCmListaEnvioL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma), envios: montoTiene(n.envios, idioma) })
+              : fmt("cpoCmListaL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma) }),
           principal: revisandoEnLaRed
             ? { texto: tx("cpoCmRevisando"), accion: "pagar", apagado: true }
             : { texto: fmt("cpoCmPagar", { c: montoSale(e.sale, idioma) }), accion: "pagar", apagado: false },
@@ -634,13 +672,21 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
           titulo: tx("cpoCmOtraT"),
           // Si se puede entrar con Google, la línea dice lo mismo que el botón y pagar a mano queda plegado.
           // Con un borrador, antes de entrar: lo que va a poner en total, premios y servicio, como lo dijo el armado.
+          // Con el envío de los premios, el total los suma y la línea los cuenta aparte.
           linea:
             e.entrar && borrador
-              ? fmt("cpoCmBorradorEntrarL", {
-                  total: montoSale(n.premios + e.monto, idioma),
-                  premios: montoTiene(n.premios, idioma),
-                  servicio: montoSale(e.monto, idioma),
-                })
+              ? n.envios > 0n
+                ? fmt("cpoCmBorradorEntrarEnvioL", {
+                    total: montoSale(n.premios + n.envios + e.monto, idioma),
+                    premios: montoTiene(n.premios, idioma),
+                    envios: montoSale(n.envios, idioma),
+                    servicio: montoSale(e.monto, idioma),
+                  })
+                : fmt("cpoCmBorradorEntrarL", {
+                    total: montoSale(n.premios + e.monto, idioma),
+                    premios: montoTiene(n.premios, idioma),
+                    servicio: montoSale(e.monto, idioma),
+                  })
               : fmt(e.entrar ? "cpoCmOtraEntrarL" : "cpoCmOtraL", { c: montoSale(e.monto, idioma) }),
           principal: e.entrar ? { texto: tx("cpoCmEntrar"), accion: "entrar", apagado: false } : mirarBoton(),
           secundario: e.entrar ? { texto: tx("cpoCmMirar"), accion: "mirar" } : null,
@@ -677,7 +723,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
   }
 
   function datosDelPlegado(): { cuenta: string; monto: bigint; nota: string; enlace: string } | null {
-    const cfg = deps.comision();
+    const cfg = config();
     const c = ctx.campana();
     if (!cfg || !c) return null;
     const e = estado();

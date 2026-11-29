@@ -38,7 +38,7 @@
  *
  * Las salas de campaña, creadas solo con un archivo firmado por Tinkazo:
  *   GET    /v1/sala/<id>/campana           el texto firmado y su firma → 200 {"texto","firma"}
- *   GET    /v1/sala/<id>/campana/estado?p=P  sin token: fase, total, cierre, si el pase vale (siempre, con PASE en 0) y si hay aviso por correo;
+ *   GET    /v1/sala/<id>/campana/estado?p=P  sin token: fase, total, cierre, si el pase vale (siempre, con PASE en 0), si hay aviso por correo y, en una campaña de personas con PERFILES prendida, "perfil": true;
  *                                           con la lista sellada o sorteada, también "sorteo" (el número) y "ronda" (la del sello, si se guardó);
  *                                           con el token de la sala: "tuya" (true si es el vigente, false si ya lo tomó otra compu).
  *                                           Sin pase y sin token se recuerda 2 segundos en el borde (cache.ts)
@@ -47,10 +47,43 @@
  *   PUT    /v1/sala/<id>/campana/resultado Authorization: Bearer <token> JSON {"sorteo","comprobante"} → 204
  *                                           (con el correo prendido, además le avisa a quien ganó, sin que la respuesta lo espere)
  *   GET    /v1/sala/<id>/campana/resultado sin token → 200 {"sorteo","ganadoras","comprobante"} (se recuerda 2 segundos en el borde)
+ *   GET    /v1/sala/<id>/campana/entrega   Authorization: Bearer <token>, contesta 200 {"codigos"}: el código de entrega de cuatro
+ *                                           cifras de cada ganadora, en orden de puesto (solo en una campaña de personas ya sorteada: 409 no-es-de-personas
+ *                                           en una de cuentas y 409 fase antes del sorteo). Se calcula en cada pedido, no se guarda y nunca
+ *                                           se recuerda en el borde: Cache-Control: no-store
  *   POST   /v1/sala/<id>/campana/quitar    Authorization: Bearer <token> JSON {"n","motivo"} → 204
  *   POST   /v1/sala/<id>/campana/avisar    Authorization: Bearer <token> JSON {"cuenta"} → 204
  *   POST   /v1/sala/<id>/campana/alta      JSON {"token","d","llave","p"?} → 201 {"cuenta"} o 200 {"cuenta","ya"}
+ *   POST   /v1/sala/<id>/campana/alta      JSON {"google","d","llave","p"?,"perfil"?}: contesta 201 {"anotada":true} o 200 {"anotada":true,"ya":true}
+ *                                           (solo en una campaña de personas, con "identidad": "persona" en su texto firmado: "google" es el
+ *                                           token de identidad que entrega el botón de Google, que la sala verifica sola, sin preguntarle al
+ *                                           proveedor de cuentas. La respuesta no lleva la línea de la persona ni nada que la identifique.
+ *                                           "perfil" en true es el permiso del celular para guardar el perfil, y vale solo con PERFILES
+ *                                           prendida: cualquier otro valor se ignora y la respuesta es la misma con él o sin él.
+ *                                           En una campaña de cuentas, o en una sala que no existe, un pedido con "google" y sin "token" es un 400 forma, como siempre)
  *   POST   /v1/sala/<id>/campana/yo        JSON {"cuenta","llave"} → 200 {"fase","total","cierraMs","anotada"} más "sorteo" y "ronda" con la lista sellada o sorteada
+ *   POST   /v1/sala/<id>/campana/yo        JSON {"llave"}: lo mismo, para una campaña de personas. El celular no tiene cuenta que mandar y la
+ *                                           sala busca su fila por la llave. En una campaña de cuentas, o en una sala que no existe, es un 400 forma, como siempre
+ *
+ *   GET    /v1/personas/estado             contesta 200 {"prendido","cliente"}: si las campañas de personas están prendidas y con qué identificador de
+ *                                           Google (público). Sirve para comprobar antes de un evento que es el mismo que el del sitio.
+ *
+ * Las campañas de personas (anotarse sin billetera) nacen apagadas: hacen falta la variable DIFERIDA en "1" y un GOOGLE_CLIENT_ID.
+ * Sin ellas, crear una campaña con "identidad": "persona" da 503 {"error":"personas-apagadas"} y el alta de una ya creada da lo
+ * mismo. Todo lo demás de una campaña en curso sigue andando, para poder terminarla: la consulta propia del celular (solo lee),
+ * quitar, cerrar, sellar, guardar el resultado y avisar. La lista que se sella lleva una línea de persona por fila donde una campaña
+ * de cuentas lleva una cuenta, y quitar, cerrar, sellar y el resultado andan igual. El aviso por correo a quien gana no se manda en
+ * esas campañas: la línea no dice a quién escribir y la sala de la campaña no guarda ningún dato que lo diga.
+ *
+ * El perfil de quien se anota con Google también nace apagado. Con la variable PERFILES en "1" y las campañas de personas
+ * prendidas, y solo si el pedido del alta trae "perfil" en true, el objeto de cupos guarda de esa persona el identificador de su
+ * cuenta de Google, el correo, el nombre y la dirección de la foto, con la primera y la última vez que se anotó (`perfiles.ts`).
+ * Ese objeto no se borra con las salas, así que el perfil dura más que la sala. Ninguna ruta lee, lista ni borra perfiles, y nada
+ * de un perfil va a una respuesta ni a un registro. Con PERFILES apagada no se guarda nada del token. Una campaña de cuentas
+ * nunca guarda un perfil. El estado público de una campaña de personas dice `"perfil": true` solo con la sala prendida: así el
+ * celular muestra que se guarda y manda el permiso únicamente cuando es verdad. Apagada, ese campo no existe. Una campaña de
+ * personas cuyas bases firmadas dicen que Tinkazo no guarda el correo (las armadas antes de que existiera el perfil) se porta
+ * como con PERFILES apagada: su estado no trae el campo y su alta no guarda, pida lo que pida el celular.
  *
  * Un Durable Object por sala, con SQLite: guarda los nombres CIFRADOS (la clave
  * viaja en el fragmento del QR y nunca llega acá), sus huellas HMAC para no
@@ -65,7 +98,9 @@
  * por conexión, cada sala guarda una huella con una sal suya, que queda hasta
  * que se borra la sala (las ventanas de 10 minutos que ya pasaron se limpian con
  * cada envío), y de la llave del celular que anotó cada equipo guarda solo su
- * huella SHA-256). Los topes viven en el objeto, que es donde son exactos.
+ * huella SHA-256). Los topes viven en el objeto, que es donde son exactos. El perfil de más arriba es aparte: no vive en la
+ * sala sino en el objeto de cupos, lleva en claro el correo, el nombre y la foto con dos horas por persona, y solo se guarda con
+ * PERFILES prendida.
  *
  * El WebSocket hacia la pantalla usa la API de hibernación: un socket quieto
  * no cobra tiempo. Si se corta, la pantalla reconecta y consulta cada 3 s.
@@ -118,11 +153,14 @@ import {
   cambioValido,
   cierreValido,
   confirmarEventoSql,
+  conexionDePersonasApurada,
   contarRechazo,
+  contarRechazoDePersona,
   crearTablaDeEventos,
   crearTablasDeCampana,
   esFase,
   esMotivoDeSalida,
+  finDeVentanaDeRechazos,
   estadoDeCelular as leerEstadoDeCelular,
   ganadorasGuardadas,
   grupoDeConexion,
@@ -131,6 +169,8 @@ import {
   huellaDeFicha,
   huellaDeLlave,
   huellaDePersona,
+  esCampanaDePersonas,
+  estadoDeCelularPorLlave,
   eventoYSorteoDelTexto,
   leerCampanaFirmada,
   leerDatosDeLista,
@@ -145,6 +185,7 @@ import {
   reingresoDeCampana,
   reservarAvisosPorCorreo,
   reservarEventoSql,
+  salDeCampana,
   salaDelIntentoSql,
   selloPublico,
   sellar as sellarEnCampana,
@@ -219,11 +260,27 @@ import {
 } from "./tus-campanas";
 import type { AvisoDeToma, DepsDeTus, ResumenDeSala } from "./tus-campanas";
 import { Pollar, formaDeToken, pollarDe } from "../../patrocinio/src/pollar";
+import { verificarIdentidadDeGoogle } from "./identidad-google";
+import type { AzpDelToken } from "./identidad-google";
+import { codigosDeEntrega, esLineaDePersona, lineaDePersona } from "./linea-persona";
+import { clavePorConexion, clienteDeGoogle, personasPrendido, venceDelToken } from "./personas";
+import type { VariablesDePersonas } from "./personas";
+import {
+  basesDicenQueNoSeGuarda,
+  crearTablaDePerfiles,
+  guardarPerfil as guardarPerfilEnTabla,
+  limpiarPerfil,
+  perfilesPrendido,
+} from "./perfiles";
+import type { DatosDePerfil, PerfilLimpio, VariablesDePerfiles } from "./perfiles";
 import deployments from "../../../src/stellar/deployments.json";
 
-export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto {
+export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, VariablesDePersonas, VariablesDePerfiles {
   SALA: DurableObjectNamespace<Sala>;
-  /** Un solo objeto, "cupos": cuenta las salas nuevas por dirección y por día. */
+  /**
+   * Un solo objeto, "cupos": cuenta las salas nuevas por dirección y por día. Como no se borra con las salas, también lleva la
+   * tabla de perfiles (`perfiles.ts`).
+   */
   CUPOS: DurableObjectNamespace<Cupos>;
   /** Solo para probar la alarma en local: `wrangler dev --var VIDA_PRUEBA_MS:3000`. En producción no existe. */
   VIDA_PRUEBA_MS?: string;
@@ -263,7 +320,7 @@ export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto {
 }
 
 /** Solo códigos fijos del proveedor: nunca una sesión, un id, un nombre, un correo ni una cuenta. */
-function registrar(evento: string, datos: Record<string, string | number> = {}): void {
+function registrar(evento: string, datos: Record<string, string | number | boolean> = {}): void {
   console.log(JSON.stringify({ evento, datos }));
 }
 
@@ -359,6 +416,9 @@ export class Cupos extends DurableObject<Env> {
     // La tabla de eventos (con sus columnas nuevas) y las de Tus campañas nacen con el objeto, no la primera vez que alguien las usa.
     crearTablaDeEventos(this.sql);
     crearTablasDeActivar(this.sql);
+    // Los perfiles de quienes se anotan con Google en una campaña de personas (`perfiles.ts`). La tabla nace vacía y así queda
+    // mientras el interruptor PERFILES esté apagado.
+    crearTablaDePerfiles(this.sql);
   }
 
   /** La sal de esta hora: se inventa la primera vez que se pide. */
@@ -585,6 +645,16 @@ export class Cupos extends DurableObject<Env> {
   async soltarCampana(evento: string, reserva: string): Promise<void> {
     soltarEventoSql(this.sql, evento, reserva);
   }
+
+  /**
+   * Guarda el perfil, ya limpio, de quien se anotó con Google en una campaña de personas (ver `perfiles.ts`). Vive en este
+   * objeto, que es uno solo y no se borra con las salas: por eso el perfil dura más que la sala donde la persona se anotó. Dice
+   * si la persona es nueva. `sumar` va en falso cuando la persona ya estaba anotada en esa campaña: se pone al día sin contar
+   * otra vez. Este objeto no tiene ningún método que lea, liste ni borre perfiles.
+   */
+  async guardarPerfil(perfil: PerfilLimpio, sumar = true): Promise<{ nueva: boolean }> {
+    return guardarPerfilEnTabla(this.sql, perfil, Date.now(), sumar);
+  }
 }
 
 /* ------------------------------------------------------------------- la sala */
@@ -626,7 +696,10 @@ export type Resultado<T = object> =
         | "distinto"
         | "sin-resultado"
         | "no-esta"
-        | "no-gano";
+        | "no-gano"
+        | "no-es-de-personas"
+        | "sin-codigos"
+        | "personas-apagadas";
     }
   | { ok: false; motivo: "cupo-conexion" | "rechazos"; esperaS: number };
 
@@ -690,6 +763,28 @@ export class Sala extends DurableObject<Env> {
     return this.dato("campana") !== null;
   }
 
+  /** Si es una campaña de personas (anotarse sin billetera). Una sala sin la clave es de cuentas. */
+  private esDePersonas(): boolean {
+    // Nunca cambia en la vida de la sala: se lee una vez (la creación y el borrado la sueltan) y no en cada lectura del estado.
+    if (this.personasRecordado === null) this.personasRecordado = esCampanaDePersonas(this.sql);
+    return this.personasRecordado;
+  }
+  private personasRecordado: boolean | null = null;
+
+  /**
+   * Si esta campaña guarda el perfil de quien se anota con Google. Hacen falta las tres cosas: que sea de personas, que la sala
+   * tenga los perfiles prendidos y que sus bases firmadas no digan que Tinkazo no guarda el correo, como dicen las de una campaña
+   * armada antes de que existiera el perfil (`basesDicenQueNoSeGuarda`). Es el único lugar donde se decide por campaña: el
+   * estado público y el alta preguntan acá, así la pantalla y el guardado no pueden decir cosas distintas.
+   */
+  private guardaPerfil(): boolean {
+    if (!this.esDePersonas() || !perfilesPrendido(this.env)) return false;
+    // El texto firmado nunca cambia en la vida de la sala: se lee una vez (la creación y el borrado lo sueltan).
+    if (this.basesSinPerfilRecordado === null) this.basesSinPerfilRecordado = basesDicenQueNoSeGuarda(this.dato("campana") ?? "");
+    return !this.basesSinPerfilRecordado;
+  }
+  private basesSinPerfilRecordado: boolean | null = null;
+
   /** La red queda dentro del texto firmado: no la puede cambiar un pedido posterior. */
   private red(): "mainnet" | "testnet" | null {
     const texto = this.dato("campana");
@@ -738,6 +833,12 @@ export class Sala extends DurableObject<Env> {
     if (c.organizadora !== null) {
       this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES ('organizadora', ?)", c.organizadora);
     }
+    // Solo una campaña de personas deja esta clave: las demás quedan exactamente como siempre.
+    if (c.identidad === "persona") {
+      this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES ('identidad', 'persona')");
+    }
+    this.personasRecordado = null;
+    this.basesSinPerfilRecordado = null;
     await this.ctx.storage.setAlarm(ahora + vida);
     return true;
   }
@@ -784,6 +885,8 @@ export class Sala extends DurableObject<Env> {
       tuya?: boolean;
       sorteo?: string;
       ronda?: number;
+      identidad?: "persona";
+      perfil?: true;
     }>
   > {
     if (!this.esCampana()) return { ok: false, motivo: "no-existe" };
@@ -809,6 +912,10 @@ export class Sala extends DurableObject<Env> {
       ...(token !== null && token !== "" ? { tuya: conToken } : {}),
       // El número del sorteo y la ronda, solo con la lista sellada o sorteada.
       ...selloPublico(this.sql, fase),
+      // Solo una campaña de personas lo dice: el Worker lo usa para no prometer el aviso por correo.
+      ...(this.esDePersonas() ? { identidad: "persona" as const } : {}),
+      // Solo una campaña de personas que guarda el perfil lo dice (`guardaPerfil`). En las demás el campo no existe.
+      ...(this.guardaPerfil() ? { perfil: true as const } : {}),
     };
   }
 
@@ -827,6 +934,8 @@ export class Sala extends DurableObject<Env> {
     d?: string,
   ): Promise<Resultado<{ cuenta: string | null }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
+    // Una campaña de personas no entra por el proveedor de cuentas: ni se le pregunta ni se espera una billetera.
+    if (this.esDePersonas()) return { ok: false, motivo: "forma" };
     const ahora = Date.now();
     const grupo = await grupoDeConexion(this.sql, ip);
     const ficha = await huellaDeFicha(this.sql, token);
@@ -938,6 +1047,122 @@ export class Sala extends DurableObject<Env> {
     return { ok: true, cuenta: r.cuenta, ya: r.ya, v: r.v, n: r.n };
   }
 
+  /**
+   * Las dos primeras comprobaciones de toda ruta que anota a las campañas de personas, antes de gastar nada: tiene que ser una
+   * sala de campaña de personas y la sala tiene que tenerlas prendidas.
+   */
+  private sinPersonas(): { ok: false; motivo: "forma" | "personas-apagadas" } | null {
+    const no = this.sinSalaDePersonas();
+    if (no) return no;
+    if (!personasPrendido(this.env)) return { ok: false, motivo: "personas-apagadas" };
+    return null;
+  }
+
+  /**
+   * Lo que piden las rutas de personas aunque el modo se haya apagado después: que la sala exista y sea de personas. Quien no lo
+   * es contesta `forma`, que es lo que estos pedidos contestaban en toda sala de hoy antes de que existiera el modo: sin la llave
+   * o el token de Google, una sala de cuentas, una que se cerró o venció y una que nunca existió no se distinguen desde afuera.
+   */
+  private sinSalaDePersonas(): { ok: false; motivo: "forma" } | null {
+    if (!this.dato("huella") || !this.esCampana() || !this.esDePersonas()) return { ok: false, motivo: "forma" };
+    return null;
+  }
+
+  /**
+   * Lo mismo que `prealta` para una campaña de personas: fase, pase y topes de rechazos, y si la ficha ya se verificó hace poco y
+   * su persona sigue anotada, es un reingreso y `ya` viene en verdadero. No devuelve la línea de la persona. `perfil` viene en
+   * verdadero solo si esta campaña guarda el perfil (`guardaPerfil`): sin él, el Worker no guarda aunque el celular lo pida.
+   */
+  async prealtaDePersona(
+    ip: string,
+    p: string | null,
+    exigirPase: boolean,
+    token: string,
+    llave: string,
+    d?: string,
+  ): Promise<Resultado<{ ya: boolean; apurada: boolean; perfil?: true }>> {
+    const no = this.sinPersonas();
+    if (no) return no;
+    // Sin pase la respuesta es la misma que en una campaña de cuentas: no depende de la fase.
+    if (exigirPase && p === null) return { ok: false, motivo: "pase" };
+    const ahora = Date.now();
+    const grupo = await grupoDeConexion(this.sql, ip);
+    const ficha = await huellaDeFicha(this.sql, token);
+    const huella = await huellaDeLlave(llave);
+    const paseVale = !exigirPase || (await paseValido(this.dato("pase") ?? "", p, ahora));
+    const r = prealtaDeCampana(this.sql, this.fichasVerificadas, {
+      grupo,
+      ficha,
+      llave: huella,
+      paseVale,
+      ahora,
+      ...(d !== undefined ? { d } : {}),
+    });
+    if (r.ok && r.nombre) this.avisarNombre(r.cuenta, r.nombre);
+    // Si la conexión ya mandó demasiados tokens falsos: el Worker verifica primero y deja de gastar llamadas con los que no valen.
+    if (!r.ok) return r;
+    return {
+      ok: true,
+      ya: r.cuenta !== null,
+      apurada: conexionDePersonasApurada(this.sql, grupo, ahora),
+      ...(this.guardaPerfil() ? { perfil: true as const } : {}),
+    };
+  }
+
+  /**
+   * Un token de Google que el Worker verificó y no sirvió (firma, emisor, caducidad, correo). Cuenta para su ficha y para el tope
+   * propio de personas de la conexión, que no frena a nadie con un token bueno.
+   */
+  async rechazoDePersona(ip: string, token: string): Promise<Resultado> {
+    const no = this.sinSalaDePersonas();
+    if (no) return no;
+    const grupo = await grupoDeConexion(this.sql, ip);
+    const ficha = await huellaDeFicha(this.sql, token);
+    contarRechazoDePersona(this.sql, grupo, ficha, Date.now());
+    return { ok: true };
+  }
+
+  /**
+   * El alta de una persona que entró con Google. Igual que `anotarPersona`, con una diferencia: no hay cuenta. Lo que se anota en
+   * la fila es la línea de la persona, que la sala arma con la sal de la campaña y el usuario ya verificado. Primero todas las
+   * esperas y después un único bloque de lecturas y escrituras SQL.
+   */
+  async anotarPersonaDeGoogle(alta: {
+    usuario: string;
+    d: string;
+    llave: string;
+    ip: string;
+    p: string | null;
+    exigirPase: boolean;
+    token: string;
+    vence: number;
+  }): Promise<Resultado<{ ya: boolean }>> {
+    const no = this.sinPersonas();
+    if (no) return no;
+    const ahora = Date.now();
+    const persona = await huellaDePersona(this.sql, alta.usuario);
+    const linea = await lineaDePersona(salDeCampana(this.sql), alta.usuario);
+    const llave = await huellaDeLlave(alta.llave);
+    const grupo = await grupoDeConexion(this.sql, alta.ip);
+    const ficha = await huellaDeFicha(this.sql, alta.token);
+    if (alta.exigirPase && !(await paseValido(this.dato("pase") ?? "", alta.p, ahora))) {
+      return { ok: false, motivo: "pase" };
+    }
+    const r = anotarEnCampana(
+      this.sql,
+      { persona, cuenta: linea, d: alta.d, llave, grupo, ahora, via: "google" },
+      () => this.campanaPorMinuto.intentar(ahora),
+    );
+    if (!r.ok && r.motivo === "quitada") this.fichasVerificadas.recordar(ficha, persona, ahora, alta.vence);
+    if (!r.ok) return r;
+    this.fichasVerificadas.recordar(ficha, persona, ahora, alta.vence);
+    if (!r.ya) {
+      anotarAltaDeCampana(this.sql, diaUtc(ahora));
+      this.avisar({ t: "equipo", v: r.v, n: r.n, cuenta: r.cuenta, d: alta.d, estado: "aceptado" });
+    } else if (r.nombre) this.avisarNombre(r.cuenta, { n: r.n, v: r.v, ...r.nombre });
+    return { ok: true, ya: r.ya };
+  }
+
   /** Saca a una persona antes del sello y avisa a la pantalla con el mensaje que ya entiende. */
   async quitarPersona(token: string, n: number, motivo: MotivoDeSalida): Promise<Resultado> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
@@ -962,6 +1187,60 @@ export class Sala extends DurableObject<Env> {
     // La marca de correo confirmado: solo si el Worker la acepta, con la llave del propio celular y si hay algo nuevo que escribir.
     if (confirmo && marcaDeCorreoPrendida(this.env)) marcarCorreoConfirmado(this.sql, cuenta, huella);
     return { ok: true, ...leerEstadoDeCelular(this.sql, cuenta, huella) };
+  }
+
+  /** Marca el aviso para una ganadora de una campaña de personas, por su línea. */
+  async avisarGanadoraDePersona(token: string, linea: string): Promise<Resultado> {
+    // Antes que el token, como la forma de una cuenta en una campaña de cuentas: la línea solo vale donde hay líneas.
+    const no = this.sinSalaDePersonas();
+    if (no) return no;
+    if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    return avisarEnCampana(this.sql, linea);
+  }
+
+  /**
+   * El celular de una campaña de personas pregunta por sí mismo con su llave sola. La respuesta es la de `estadoDeCelular` más,
+   * para quien ganó, su código de entrega: quien no tiene la llave de una fila no ve nada de esa fila.
+   */
+  async estadoDePersona(llave: string): Promise<Resultado<EstadoDeCelular>> {
+    // Es de solo lectura: con el modo apagado después de crear la campaña, quien ya se anotó sigue viendo su estado.
+    const no = this.sinSalaDePersonas();
+    if (no) return no;
+    const huella = await huellaDeLlave(llave);
+    const estado = estadoDeCelularPorLlave(this.sql, huella);
+    // Quien ganó ve su código de entrega, el de su puesto, y nadie más ve ninguno. Sin poder calcularlo, el resto de la respuesta sigue igual.
+    if (estado.anotada && estado.gano === true && estado.puesto !== undefined) {
+      const codigo = (await this.codigosDe(ganadorasGuardadas(this.sql)))?.[estado.puesto];
+      if (codigo !== undefined) estado.codigo = codigo;
+    }
+    return { ok: true, ...estado };
+  }
+
+  /**
+   * Los códigos de entrega de las ganadoras de una campaña de personas, en orden de puesto: solo quien tiene el token de la sala.
+   * No escribe nada y no mira los interruptores de las personas: una campaña en curso se termina igual. Se calculan con la sal de
+   * la sala cada vez que se piden y nunca se guardan ni se registran.
+   */
+  async codigosDeEntrega(token: string): Promise<Resultado<{ codigos: string[] }>> {
+    if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
+    if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    if (!this.esDePersonas()) return { ok: false, motivo: "no-es-de-personas" };
+    const ganadoras = ganadorasGuardadas(this.sql);
+    if (this.dato("fase") !== "sorteada" || ganadoras.length === 0) return { ok: false, motivo: "fase" };
+    const codigos = await this.codigosDe(ganadoras);
+    return codigos === null ? { ok: false, motivo: "sin-codigos" } : { ok: true, codigos };
+  }
+
+  /** Los códigos de esas ganadoras con la sal de la sala, o nada si no se pueden calcular. La sal se lee: acá nunca se inventa. */
+  private async codigosDe(ganadoras: string[]): Promise<string[] | null> {
+    const sal = this.dato("sal-campana");
+    if (sal === null) return null;
+    try {
+      return await codigosDeEntrega(sal, ganadoras);
+    } catch {
+      // Una sal o una línea que no sirven no pueden pasar en una sala sana. Sin códigos, la pantalla sigue con la entrega en mano.
+      return null;
+    }
   }
 
   /** Cuántas altas de campaña explican firmas, por día: solo cifras, sin ningún dato de persona. Lo lee la vigilancia. */
@@ -1078,7 +1357,8 @@ export class Sala extends DurableObject<Env> {
     // Cada una sale con la versión del correo que le toca: la B para todas con CORREO_VERSION en "2", o para quien mandó su marca
     // de correo confirmado si la marca está prendida. Sin nada de eso, la A, que es cierta siempre.
     const paraTodas = versionDelCorreo(this.env) === "2";
-    const cuentas = correoPrendido(this.env)
+    // En una campaña de personas no hay a quién escribir: la línea no dice quién es y la sala no guarda su correo.
+    const cuentas = correoPrendido(this.env) && !this.esDePersonas()
       ? reservarAvisosPorCorreo(this.sql, Date.now(), { marca: marcaDeCorreoPrendida(this.env) }).map((c) =>
           paraTodas ? { ...c, confirmo: true as const } : c,
         )
@@ -1092,7 +1372,8 @@ export class Sala extends DurableObject<Env> {
    * pedido de afuera, y solo cambia una reserva que ya existe: no crea marcas ni guarda nada de la persona.
    */
   async cerrarAvisoDeCorreo(cuenta: string): Promise<void> {
-    if (!esCuentaValida(cuenta)) return;
+    const vale = esCuentaValida(cuenta) || (esLineaDePersona(cuenta) && this.esDePersonas());
+    if (!vale) return;
     cerrarAvisoPorCorreo(this.sql, cuenta);
   }
 
@@ -1344,6 +1625,8 @@ export class Sala extends DurableObject<Env> {
     }
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    this.personasRecordado = null;
+    this.basesSinPerfilRecordado = null;
   }
 
   /** Al vencer la vida de la sala no queda nada: 10 h en una sala común y 24 h en una campaña. */
@@ -1598,7 +1881,12 @@ const MOTIVOS: Record<string, number> = {
   distinto: 409,
   "no-esta": 404,
   "no-gano": 400,
+  "no-es-de-personas": 409,
+  "sin-codigos": 500,
   "sin-billetera": 409,
+  "personas-apagadas": 503,
+  "personas-configuracion": 503,
+  google: 502,
   rechazos: 429,
   sesion: 401,
   "otra-app": 403,
@@ -1616,6 +1904,218 @@ function falla(r: { motivo: string; esperaS?: number }, h: Record<string, string
         ? { ...h, "Retry-After": String(r.esperaS ?? 600) }
         : h;
   return json({ error: r.motivo }, MOTIVOS[r.motivo] ?? 400, extra);
+}
+
+/** Lo que el celular ve de sí mismo: lo mismo en las campañas de cuentas y en las de personas. */
+function cuerpoDeEstadoDeCelular(r: EstadoDeCelular): Record<string, unknown> {
+  return {
+    fase: r.fase,
+    total: r.total,
+    cierraMs: r.cierraMs,
+    anotada: r.anotada,
+    ...(r.sorteo !== undefined ? { sorteo: r.sorteo } : {}),
+    ...(r.ronda !== undefined ? { ronda: r.ronda } : {}),
+    ...(r.quitada ? { quitada: r.quitada } : {}),
+    ...(r.gano !== undefined ? { gano: r.gano } : {}),
+    ...(r.puesto !== undefined ? { puesto: r.puesto } : {}),
+    ...(r.avisado ? { avisado: true } : {}),
+    ...(r.codigo !== undefined ? { codigo: r.codigo } : {}),
+  };
+}
+
+/**
+ * El alta de una campaña de personas: el celular manda el token de identidad de Google, la sala lo verifica sola (firma, emisor,
+ * audiencia, caducidad y correo verificado) y anota la línea de esa persona donde una campaña de cuentas anota su cuenta. No le
+ * pregunta nada al proveedor de cuentas y no depende de que alguien tenga billetera. La respuesta no lleva la línea ni nada que
+ * identifique a la persona: solo que quedó anotada. Valen los mismos topes, el mismo pase, el mismo cupo, la misma fase y el mismo
+ * cierre por hora que en una campaña de cuentas, y una misma cuenta de Google entra una sola vez, desde cualquier celular.
+ *
+ * Qué se guarda del token. La sala de la campaña no guarda nada de él: ni el correo, ni el identificador de la cuenta de Google,
+ * ni el token mismo. Con el interruptor `PERFILES` apagado, que es como nace, eso es todo. Con el interruptor prendido, y solo si
+ * el pedido trae `perfil` en verdadero (el celular lo manda cuando su página dijo que se guarda), el alta que terminó bien después
+ * de verificar el token deja en segundo plano (`enSegundoPlano`, el `waitUntil` del pedido) el guardado del perfil en el objeto de
+ * cupos: el identificador de la cuenta de Google, el correo, el nombre y la dirección de la foto (`perfiles.ts`). La respuesta no
+ * lo espera ni cambia por él. El reingreso con una ficha reciente no verifica el token y no guarda. Tampoco guarda una campaña
+ * cuyas bases firmadas dicen que Tinkazo no guarda el correo: lo dice la sala en su comprobación previa (`antes.perfil`).
+ *
+ * Quién no entra. El token de una cuenta de servicio de Google se rechaza en la verificación, con los interruptores como estén:
+ * la persona lee lo de siempre, entrar de nuevo (`identidad-google.ts`). El campo `azp` del token no rechaza a nadie: el alta
+ * que termina bien deja en el registro cómo vino (`google-azp`), sin ningún dato de la persona.
+ */
+async function altaDePersona(
+  env: Env,
+  id: string,
+  sala: ReturnType<Env["SALA"]["get"]>,
+  cuerpo: { google?: unknown; d?: unknown; llave?: unknown; p?: unknown; perfil?: unknown },
+  ip: string,
+  h: Record<string, string>,
+  enSegundoPlano: (trabajo: () => Promise<unknown>) => void,
+): Promise<Response> {
+  const google = cuerpo.google;
+  const d = cuerpo.d;
+  const llave = cuerpo.llave;
+  if (!formaDeToken(google, Date.now()) || !equipoCifradoValido(d) || typeof llave !== "string" || !ES_LLAVE.test(llave)) {
+    return json({ error: "forma" }, 400, h);
+  }
+  let p: string | null = null;
+  if (cuerpo.p !== undefined && cuerpo.p !== null) {
+    if (typeof cuerpo.p !== "string" || !ES_PASE.test(cuerpo.p)) return json({ error: "forma" }, 400, h);
+    p = cuerpo.p;
+  }
+  const exigirPase = env.PASE !== "0";
+  const clave = await clavePorConexion(salDelWorker(), id, ip);
+  const opciones = { clienteId: clienteDeGoogle(env) };
+  // Una conexión que ya mandó mil tokens falsos: se verifica primero, que es local y no cuesta ninguna llamada a la sala. Un token
+  // falso, o hecho para otra aplicación, se contesta acá, sin llamar a nadie ni escribir nada. Uno bueno sigue por el camino de
+  // siempre, así que nadie de su misma red queda afuera.
+  let quien: Awaited<ReturnType<typeof verificarIdentidadDeGoogle>> | null = null;
+  if (conexionApurada(clave, Date.now())) {
+    quien = await verificarIdentidadDeGoogle(google, opciones);
+    if (!quien.ok && quien.motivo === "audiencia") return falla({ motivo: "personas-configuracion" }, h);
+    if (!quien.ok && quien.motivo !== "llaves-no-disponibles") return falla({ motivo: "sesion" }, h);
+  }
+  // Antes de verificar nada: que sea una campaña de personas prendida, la fase, el pase, los topes y el reingreso con una ficha reciente.
+  const antes = await sala.prealtaDePersona(ip, p, exigirPase, google, llave, d);
+  if (!antes.ok) return falla(antes, h);
+  if (antes.apurada) apurarConexion(clave, finDeVentanaDeRechazos(Date.now()));
+  if (antes.ya) return json({ anotada: true, ya: true }, 200, h);
+  quien ??= await verificarIdentidadDeGoogle(google, opciones);
+  if (!quien.ok) {
+    // Google no contestó: no es un rechazo de la sesión, y repetir sirve.
+    if (quien.motivo === "llaves-no-disponibles") return falla({ motivo: "google" }, h);
+    // Solo el motivo, de una lista fija: nunca el token ni nada de la persona.
+    registrar("google-rechazado", { motivo: quien.motivo });
+    // La verificación es local y no cuesta una llamada: el rechazo frena a quien repite esa ficha y suma al tope propio de
+    // personas de la conexión (mil por ventana), nunca al de cuentas, que es de todo el salón detrás de la misma red.
+    await sala.rechazoDePersona(ip, google);
+    // Un token de Google bien firmado pero hecho para otra aplicación: el identificador de la sala y el del sitio no son el mismo.
+    // El celular lo lee como que no abre desde acá. Una persona de verdad nunca manda uno, así que cuenta como cualquier otro
+    // token que no sirve: quien los fabrica con una aplicación propia se frena solo y nadie con un token bueno queda afuera.
+    return falla({ motivo: quien.motivo === "audiencia" ? "personas-configuracion" : "sesion" }, h);
+  }
+  const vence = venceDelToken(google, Date.now());
+  const anterior = await sala.yaEsta(quien.usuario, llave, ip, google, vence, d);
+  if (!anterior.ok) return falla(anterior, h);
+  if (anterior.cuenta !== null) {
+    medirAzp(quien.azp);
+    // Ya estaba anotada y su token se acaba de verificar: el perfil se pone al día, sin contar otra vez esta campaña.
+    dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, false, enSegundoPlano);
+    return json({ anotada: true, ya: true }, 200, h);
+  }
+  const r = await sala.anotarPersonaDeGoogle({ usuario: quien.usuario, d, llave, ip, p, exigirPase, token: google, vence });
+  if (!r.ok) return falla(r, h);
+  medirAzp(quien.azp);
+  // Solo el alta nueva cuenta una vez más: el reintento del celular y la vuelta desde otro celular contestan `ya`.
+  dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, !r.ya, enSegundoPlano);
+  return r.ya ? json({ anotada: true, ya: true }, 200, h) : json({ anotada: true }, 201, h);
+}
+
+/**
+ * Deja medido cómo vino el campo `azp` del token de un alta que terminó bien: igual al identificador de cliente, distinto o sin
+ * el campo. Es una línea por pedido con el token verificado, con uno de esos tres textos fijos y nada más: ni el valor que
+ * traía el campo, ni el correo, ni el usuario, ni el token. El campo no decide quién entra. Con estas líneas se cuenta después
+ * cuántas personas de verdad lo traen de cada forma.
+ */
+function medirAzp(azp: AzpDelToken): void {
+  registrar("google-azp", { azp });
+}
+
+/** Los códigos de `perfil-error`: lo verificado no deja un perfil que guardar, el guardado falló, o algo que no se esperaba. */
+type CodigoDePerfil = "forma" | "guardar" | "inesperado";
+
+/**
+ * Deja en segundo plano el guardado del perfil de quien se acaba de anotar, si corresponde. Hacen falta las tres cosas: que el
+ * pedido traiga `perfil` en verdadero (el booleano exacto: cualquier otro valor se ignora y nunca es un error de forma), que la
+ * sala de esa campaña diga que guarda el perfil (`campanaGuarda`: no lo dice si sus bases firmadas niegan que se guarde el
+ * correo) y que la sala tenga los perfiles prendidos. Así una página vieja, que mostró el texto de antes, nunca hace guardar
+ * nada. `sumar` dice si es un alta nueva en la campaña, la única que cuenta una vez más. El alta no espera el guardado y nunca
+ * falla por él: lo que salga mal deja solo un código de una lista fija. Ni el correo, ni el nombre, ni la foto, ni el usuario
+ * van a un registro. El guardado se le da a `enSegundoPlano` sin arrancar: si el segundo plano no se puede pedir, no arranca, y
+ * el código `inesperado` dice la verdad.
+ */
+function dejarPerfil(
+  env: Env,
+  pedido: unknown,
+  campanaGuarda: boolean,
+  quien: DatosDePerfil,
+  sumar: boolean,
+  enSegundoPlano: (trabajo: () => Promise<unknown>) => void,
+): void {
+  try {
+    if (pedido !== true || !campanaGuarda || !perfilesPrendido(env)) return;
+    const perfil = limpiarPerfil(quien);
+    if (perfil === null) {
+      perfilSinGuardar("forma");
+      return;
+    }
+    enSegundoPlano(() => guardarPerfilDePersona(env, perfil, sumar));
+  } catch {
+    perfilSinGuardar("inesperado");
+  }
+}
+
+/** Guarda el perfil en el objeto de cupos y deja dicho cómo salió, sin nada de la persona. Nunca lanza. */
+async function guardarPerfilDePersona(env: Env, perfil: PerfilLimpio, sumar: boolean): Promise<void> {
+  try {
+    const r = await env.CUPOS.get(env.CUPOS.idFromName("cupos")).guardarPerfil(perfil, sumar);
+    registrar("perfil-guardado", { nueva: r.nueva, nombre: perfil.nombre !== "", foto: perfil.foto !== "" });
+  } catch {
+    perfilSinGuardar("guardar");
+  }
+}
+
+/** Deja dicho que un perfil no se guardó, solo con su código: nunca el motivo que dio el error, que podría nombrar a la persona. */
+function perfilSinGuardar(codigo: CodigoDePerfil): void {
+  registrar("perfil-error", { codigo });
+}
+
+/**
+ * Pide el segundo plano del pedido y recién después arranca el trabajo, que lo suelta al terminar. Si pedirlo lanza, el trabajo
+ * no arranca y el error sube a quien llama: nada queda corriendo sin quien lo espere, y lo que se registra dice lo que pasó.
+ */
+function trabajoEnSegundoPlano(ctx: Pick<ExecutionContext, "waitUntil">, trabajo: () => Promise<unknown>): void {
+  let soltar: () => void = () => undefined;
+  ctx.waitUntil(
+    new Promise<void>((listo) => {
+      soltar = listo;
+    }),
+  );
+  void trabajo().then(soltar, soltar);
+}
+
+/**
+ * Las conexiones (una sala y el bloque de red de quien llama) que ya pasaron el tope de tokens falsos de la ventana, hasta cuándo.
+ * Solo vive en la memoria de este Worker, que nunca se escribe en ningún lado, y la clave es una huella con una sal que el Worker
+ * inventa al arrancar (`clavePorConexion`): no queda ninguna dirección. Sirve para no llamar a la sala por cada token falso. Si el
+ * Worker se recicla se vuelve a enterar con la próxima respuesta de la sala.
+ */
+const conexionesApuradas = new Map<string, number>();
+let salDeConexiones: string | null = null;
+
+/** La sal de las claves de `conexionesApuradas`: se inventa la primera vez que hace falta y desaparece con el Worker. */
+function salDelWorker(): string {
+  salDeConexiones ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  return salDeConexiones;
+}
+const MAX_CONEXIONES_APURADAS = 200;
+
+function conexionApurada(clave: string, ahora: number): boolean {
+  const hasta = conexionesApuradas.get(clave);
+  if (hasta === undefined) return false;
+  if (hasta > ahora) return true;
+  conexionesApuradas.delete(clave);
+  return false;
+}
+
+function apurarConexion(clave: string, hasta: number): void {
+  if (conexionesApuradas.size >= MAX_CONEXIONES_APURADAS && !conexionesApuradas.has(clave)) {
+    const ahora = Date.now();
+    for (const [otra, vence] of conexionesApuradas) if (vence <= ahora) conexionesApuradas.delete(otra);
+    // Si quedan todas vigentes, se suelta la más vieja: quien siga mandando falsos la vuelve a marcar con la próxima respuesta.
+    const masVieja = conexionesApuradas.keys().next();
+    if (conexionesApuradas.size >= MAX_CONEXIONES_APURADAS && !masVieja.done) conexionesApuradas.delete(masVieja.value);
+  }
+  conexionesApuradas.set(clave, hasta);
 }
 
 export default {
@@ -1673,6 +2173,8 @@ export default {
         const estado = c.motivo === "forma" ? 400 : c.motivo === "firma" ? 403 : 409;
         return json({ error: c.motivo }, estado, h);
       }
+      // Una campaña de personas solo se crea con el interruptor y el identificador de Google puestos. Las de cuentas no pasan por acá.
+      if (c.identidad === "persona" && !personasPrendido(env)) return json({ error: "personas-apagadas" }, 503, h);
       const vida = vidaDeCampana(env, req.url);
       // El token lo puede traer quien organiza (`intento`): así, si la respuesta se pierde, repetir el pedido devuelve la misma sala.
       const propuesto = (cuerpo as { intento?: unknown } | null)?.intento;
@@ -1737,6 +2239,15 @@ export default {
         registrar,
       });
       return json(r.cuerpo, r.estado, r.esperaS === undefined ? h : { ...h, "Retry-After": String(r.esperaS) });
+    }
+
+    // Para comprobar antes de un evento que las campañas de personas están prendidas y que la sala y el sitio hablan del mismo
+    // identificador de Google: si no coinciden, nadie entra. El identificador es público, el mismo que lleva la página del sitio.
+    if (partes[0] === "v1" && partes[1] === "personas" && partes[2] === "estado" && partes.length === 3) {
+      const h = cors(origen, "GET, OPTIONS");
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
+      if (req.method !== "GET") return json({ error: "no-existe" }, 404, h);
+      return json({ prendido: personasPrendido(env), cliente: clienteDeGoogle(env) }, 200, h);
     }
 
     if (partes[0] === "v1" && partes[1] === "sala") {
@@ -1834,7 +2345,12 @@ export default {
           pase: r.pase,
           quitadas: r.quitadas,
           // Si la sala le avisa por correo a quien gana: la pantalla de quien se anota lo dice solo si es verdad.
-          correo: correoPrendido(env),
+          // En una campaña de personas no se promete: la sala no sabe a quién escribir.
+          correo: correoPrendido(env) && r.identidad !== "persona",
+          // Si la sala guarda el perfil de quien se anota con Google: la pantalla de quien se anota dice que se guarda solo si es
+          // verdad. Solo una campaña de personas con la sala prendida lo trae, y nunca una cuyas bases firmadas dicen que no se
+          // guarda el correo (`r.perfil`, que decide la sala de esa campaña). Con todo apagado el cuerpo es el de siempre.
+          ...(r.identidad === "persona" && r.perfil === true && perfilesPrendido(env) ? { perfil: true } : {}),
           ...(r.vias ? { vias: r.vias } : {}),
           // `tuya` solo llega si el pedido trajo un token, y entonces la respuesta nunca se guarda en la caché.
           ...(r.tuya !== undefined ? { tuya: r.tuya } : {}),
@@ -1951,6 +2467,12 @@ export default {
         return json(cuerpoDelResultado, 200, { ...h, "Cache-Control": CABECERA_DE_CACHE });
       }
 
+      // Los códigos de entrega: solo quien organiza, siempre al día y nunca en la caché del borde ni del navegador.
+      if (partes[3] === "campana" && partes[4] === "entrega" && partes.length === 5 && req.method === "GET") {
+        const r = await salaDe(id).codigosDeEntrega(bearer(req));
+        return r.ok ? json({ codigos: r.codigos }, 200, { ...h, "Cache-Control": "no-store" }) : falla(r, { ...h, "Cache-Control": "no-store" });
+      }
+
       // Quitar deja constancia del motivo y avisar marca a una ganadora. Las dos escrituras piden el token.
       if (partes[3] === "campana" && partes[4] === "quitar" && partes.length === 5 && req.method === "POST") {
         const cuerpo = (await leerJson(req, 200)) as { n?: unknown; motivo?: unknown } | null;
@@ -1968,8 +2490,14 @@ export default {
       }
       if (partes[3] === "campana" && partes[4] === "avisar" && partes.length === 5 && req.method === "POST") {
         const cuerpo = (await leerJson(req, 200)) as { cuenta?: unknown } | null;
-        if (!cuerpo || !esCuentaValida(cuerpo.cuenta)) return json({ error: "forma" }, 400, h);
-        const r = await salaDe(id).avisarGanadora(bearer(req), cuerpo.cuenta);
+        if (!cuerpo) return json({ error: "forma" }, 400, h);
+        // Una cuenta de la red, como siempre. O la línea de una persona, que solo vale en una campaña de personas (lo decide la sala).
+        const r = esCuentaValida(cuerpo.cuenta)
+          ? await salaDe(id).avisarGanadora(bearer(req), cuerpo.cuenta)
+          : esLineaDePersona(cuerpo.cuenta)
+            ? await salaDe(id).avisarGanadoraDePersona(bearer(req), cuerpo.cuenta)
+            : null;
+        if (r === null) return json({ error: "forma" }, 400, h);
         return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
       }
 
@@ -1978,11 +2506,19 @@ export default {
         if (!origenPermitido(origen)) return json({ error: "origen" }, 403, h);
         const cuerpo = (await leerJson(req, MAX_CUERPO_ALTA)) as {
           token?: unknown;
+          google?: unknown;
           d?: unknown;
           llave?: unknown;
           p?: unknown;
+          perfil?: unknown;
         } | null;
         if (!cuerpo) return json({ error: "forma" }, 400, h);
+        // Con el token de Google y sin el del proveedor es el alta de una campaña de personas. Todo lo que trae el pedido de una
+        // campaña de cuentas sigue por el camino de siempre, que no mira el campo del perfil y nunca guarda uno.
+        if (typeof cuerpo.google === "string" && cuerpo.token === undefined) {
+          const enSegundoPlano = (trabajo: () => Promise<unknown>): void => trabajoEnSegundoPlano(ctx, trabajo);
+          return altaDePersona(env, id, salaDe(id), cuerpo, req.headers.get("CF-Connecting-IP") ?? "sin-ip", h, enSegundoPlano);
+        }
         const token = cuerpo.token;
         const d = cuerpo.d;
         const llave = cuerpo.llave;
@@ -2058,6 +2594,11 @@ export default {
       // Consulta de solo lectura: no exige origen, pero sin la llave del celular no dice si la cuenta está anotada.
       if (partes[3] === "campana" && partes[4] === "yo" && partes.length === 5 && req.method === "POST") {
         const cuerpo = (await leerJson(req, 300)) as { cuenta?: unknown; llave?: unknown; c?: unknown } | null;
+        // Sin cuenta, con la llave del celular sola: es la consulta de una campaña de personas. En una de cuentas, la sala contesta forma.
+        if (cuerpo && cuerpo.cuenta === undefined && typeof cuerpo.llave === "string" && ES_LLAVE.test(cuerpo.llave)) {
+          const propio = await salaDe(id).estadoDePersona(cuerpo.llave);
+          return propio.ok ? json(cuerpoDeEstadoDeCelular(propio), 200, h) : falla(propio, h);
+        }
         if (!cuerpo || !esCuentaValida(cuerpo.cuenta) || typeof cuerpo.llave !== "string" || !ES_LLAVE.test(cuerpo.llave)) {
           return json({ error: "forma" }, 400, h);
         }
@@ -2069,24 +2610,7 @@ export default {
           confirmo = true;
         }
         const r = await salaDe(id).estadoDeCelular(cuerpo.cuenta, cuerpo.llave, confirmo);
-        return r.ok
-          ? json(
-              {
-                fase: r.fase,
-                total: r.total,
-                cierraMs: r.cierraMs,
-                anotada: r.anotada,
-                ...(r.sorteo !== undefined ? { sorteo: r.sorteo } : {}),
-                ...(r.ronda !== undefined ? { ronda: r.ronda } : {}),
-                ...(r.quitada ? { quitada: r.quitada } : {}),
-                ...(r.gano !== undefined ? { gano: r.gano } : {}),
-                ...(r.puesto !== undefined ? { puesto: r.puesto } : {}),
-                ...(r.avisado ? { avisado: true } : {}),
-              },
-              200,
-              h,
-            )
-          : falla(r, h);
+        return r.ok ? json(cuerpoDeEstadoDeCelular(r), 200, h) : falla(r, h);
       }
 
       if (partes[3] === "equipos") {

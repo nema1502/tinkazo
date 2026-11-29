@@ -76,6 +76,28 @@ describe("activar la campaña", () => {
     expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "limite" });
   });
 
+  it("sin fondos trae lo que la sala dijo que falta, en stroops", async () => {
+    const x = conRespuesta(402, { error: "sin-fondos", falta: "15000000" });
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "sin-fondos", falta: 15_000_000n });
+  });
+
+  it.each<[string, unknown]>([
+    ["en cero", "0"],
+    ["con signo", "-5"],
+    ["con decimales", "1.5"],
+    ["como número", 15_000_000],
+    ["con letras", "mucho"],
+    ["demasiado largo", "1".repeat(21)],
+  ])("sin fondos con lo que falta %s no lo usa, y el motivo sigue siendo sin fondos", async (_nombre, falta) => {
+    const x = conRespuesta(402, { error: "sin-fondos", falta });
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "sin-fondos" });
+  });
+
+  it("lo que falta solo se lee sin fondos: con otro motivo no viaja", async () => {
+    const x = conRespuesta(402, { error: "no-pagada", falta: "15000000", nota: "123" });
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "no-pagada" });
+  });
+
   it("la forma trae el campo que la sala dijo", async () => {
     const x = conRespuesta(400, { error: "forma", campo: "premios" });
     expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "forma", campo: "premios" });
@@ -116,6 +138,11 @@ describe("activar la campaña", () => {
 
   it("el 503 sin-portero se cuenta como apagada", async () => {
     const x = conRespuesta(503, { error: "sin-portero" });
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "apagada" });
+  });
+
+  it("el 503 personas-apagadas de una campaña de personas se cuenta como apagada", async () => {
+    const x = conRespuesta(503, { error: "personas-apagadas" });
     expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "apagada" });
   });
 });

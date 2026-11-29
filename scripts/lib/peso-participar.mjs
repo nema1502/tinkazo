@@ -3,7 +3,7 @@
  *
  * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con tres números:
  *
- *  - `entrada`: el trozo de código de la página (participar-*.js). Es lo que el diseño llama "participar" y su tope es 15 KB.
+ *  - `entrada`: el trozo de código de la página (participar-*.js). Es lo que el diseño llama "participar" y su tope es 15,5 KB.
  *  - `celular`: la suma de todos los trozos que la página carga al abrir y que son solo del celular, o sea los que no
  *    traen nada de la herramienta ni de otras páginas. El armado reparte los textos y el cliente de la sala en trozos
  *    propios, y sin esta suma lo que se agregue ahí no se vería en la entrada.
@@ -42,10 +42,30 @@ const KB = 1024;
  * del margen es para los arreglos de la revisión de la página: que la sesión del proveedor no se pierda por un error pasajero
  * y que la página no le vuelva a pedir nada al proveedor después de anotarse. Lo que se puede bajar a pedido se baja a pedido.
  * El tope que manda es el de la entrada, lo que baja un celular antes de mostrar nada, y ese no se mueve de 15 KB.
+ *
+ * Pasó de 28,5 a 29 KB (28,8 medidos en la revisión de la rama) al sumar lo que necesita quien gana en una campaña de personas:
+ * su código de entrega en Ganaste y en la pantalla de entrega, el motivo de persona repetida, el texto de una campaña ya
+ * terminada para quien recuerda que ganó y el aviso de demasiados intentos. Es código y textos de la página, sin nada de la
+ * herramienta. La entrada sigue en 14,9 de 15 KB.
+ *
+ * Pasó de 29 a 29,2 KB al sumar lo que la pantalla dice cuando se guarda el perfil de quien se anota con Google: dos textos, en
+ * español y en inglés, la bandera que los prende y las dos líneas de la previa que eligen entre ellos y los de siempre. Son unos
+ * 160 bytes comprimidos (104 en el trozo de textos, 33 en el de la bandera y 25 en la entrada), contados sobre el código y sin
+ * construir el sitio. Con los 28,8 KB medidos antes, la suma queda a la altura del tope de 29 y no se puede saber de qué lado
+ * cae: por eso sube lo mínimo. La entrada suma esos 25 bytes y su tope no se mueve. El HTML con sus textos suma unos 100 bytes
+ * y queda cerca de 7 KB de 8.
+ *
+ * El de la entrada pasó de 15 a 15,5 KB y el del código del celular de 29 a 30 KB al corregir tres defectos de la página en una
+ * campaña de personas, que suman unos 0,3 KB y no se pueden bajar a pedido porque deciden qué pantalla se pinta: cada pedido a
+ * la sala lleva la generación de la pantalla desde la que salió, para que una respuesta vieja no pise la pantalla nueva. La
+ * consulta por la llave del celular que queda sin respuesta se repite con tope antes de pintar una pantalla final, y agotada
+ * deja Probar de nuevo. Y quien miraba Ganaste conserva su código cuando la sala termina. Son los topes más altos que se
+ * aceptaron para esta página: lo que se sume después se baja a pedido o reemplaza a algo que salga.
+ * Los textos del perfil caben dentro de estos topes, que ya los suman.
  */
 export const TOPES = {
-  entrada: 15 * KB,
-  celular: 28.5 * KB,
+  entrada: 15.5 * KB,
+  celular: 30 * KB,
   html: 8 * KB,
   hoja: 5 * KB,
 };
@@ -141,6 +161,6 @@ export function informe(medida, topes = TOPES) {
     "Trozos del celular:",
     ...medida.detalle.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}  (${enKb(d.crudo)} sin comprimir)`),
   ];
-  for (const e of excesos(medida, topes)) renglones.push("", `PASA EL TOPE: ${e.nombre} pesa ${enKb(e.medida)} y el tope es ${enKb(e.tope)}.`);
+  for (const e of excesos(medida, topes)) renglones.push("", `PASA EL TOPE: ${e.nombre} pesa ${enKb(e.medida)} y el tope es ${enKb(e.tope)} (${e.medida} bytes contra ${Math.round(e.tope)}).`);
   return renglones.join("\n");
 }

@@ -8,9 +8,11 @@ import { enNavegadorDeApp } from "./navegador";
 import { getLang, initialLang, onLangChange, setLang, texto } from "./idioma";
 import { leerEnlaceDeCampana } from "./campana/enlace";
 import { campanasActivo } from "./campana/bandera";
+import { pintarResultado } from "./campana/adentro";
 import { montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
 import { cargarConUnReintento, depsConectadas, type BaseDelCelular } from "./campana/conectar";
-import { leerMemoria } from "./campana/memoria";
+import { leerMemoria, SIN_CUENTA } from "./campana/memoria";
+import { clienteDeGoogleDelSitio } from "./campana/persona-bandera";
 import { destinoDeRecibir } from "./campana/recibir";
 import { pintarAviso } from "./campana/piezas";
 import { pintarEstadoDeCarga, type EstadoDeCarga } from "./campana/previa";
@@ -93,19 +95,24 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar: () => void):
 
 /**
  * La sala ya no está (se borra a las 24 horas) pero este celular recuerda la campaña: quien ganó ve de nuevo Recibir mi
- * premio y quien no, el comprobante. Sin esto, la ganadora que vuelve al otro día vería que el QR no es del stand.
+ * premio y quien no, el comprobante. Sin esto, la ganadora que vuelve al otro día vería que el QR no es del stand. En una
+ * campaña de personas no hay cuenta con que recibir: quien ganó ve Ganaste, el premio que recuerda este celular y que hable con
+ * quien organiza, como en el cierre de la página abierta.
  */
 function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
   const recuerdo = leerMemoria(leerMemoriaDeCampana(), sala, Date.now());
   if (!recuerdo) return false;
-  const accion = recuerdo.resultado === "gano"
-    ? { clave: "cpRecibir", alHacer: recibir }
-    : recuerdo.comprobante
-      ? { clave: "cpComoSeEligio", enlace: recuerdo.comprobante }
-      : null;
+  const comprobante = recuerdo.comprobante;
   repintarAviso = () => {
     if (!estado) return;
-    pintarAviso(estado, texto("cpTermino"), accion && { texto: texto(accion.clave), ...accion });
+    const comoSeEligio = comprobante ? { texto: texto("cpComoSeEligio"), enlace: comprobante } : null;
+    if (recuerdo.resultado !== "gano") pintarAviso(estado, texto("cpTermino"), comoSeEligio);
+    else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: recibir });
+    else {
+      const apoyo = [texto("cpTerminoGanaste")];
+      if (recuerdo.premio) apoyo.unshift(recuerdo.premio);
+      pintarResultado(estado, "cmp-estado cmp-termino", { titulo: texto("cpGanaste"), apoyo }, comoSeEligio);
+    }
   };
   pintarUltimoAviso();
   return true;
@@ -123,6 +130,11 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
     void import("./campana/demostracion").then(({ depsDeDemostracion }) => {
       if (montaje === montajes) vista = montarCelular(raiz, depsDeDemostracion(base, campana, parametros.get("estado")));
     });
+    return;
+  }
+  // Una campaña de personas se anota sin billetera: lo suyo se baja solo para ella, y las demás no cambian en nada.
+  if (campana.identidad === "persona") {
+    void montarDePersona(campana, enlace, montaje);
     return;
   }
   // Recién acá, con la campaña cargada, se arma lo que habla con la sala y con Google.
@@ -169,6 +181,66 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
       : {}),
   });
   vista = montarCelular(raiz, deps);
+}
+
+/**
+ * Monta el celular de una campaña de personas: la persona entra con el botón de Google del sitio y la sala la anota sin
+ * billetera. Hace falta que el sitio se haya construido con esa entrada (`persona-bandera.ts`): si no, la página lo dice y no
+ * abre nada. Lo de Google se baja solo acá, y el guion de Google recién cuando la pantalla necesita el botón.
+ */
+async function montarDePersona(
+  campana: Campana,
+  enlace: { sala: string; clave: string; pase: string | null },
+  montaje: number,
+): Promise<void> {
+  const clienteId = clienteDeGoogleDelSitio();
+  if (clienteId === null) {
+    mostrarCarga("persona-apagada", () => undefined);
+    return;
+  }
+  let piezas: [typeof import("./campana/conectar-persona"), typeof import("./campana/google"), typeof import("./campana/aislar")];
+  try {
+    piezas = await Promise.all([import("./campana/conectar-persona"), import("./campana/google"), import("./campana/aislar")]);
+  } catch {
+    mostrarCarga("sin-red", () => void cargar());
+    return;
+  }
+  if (!raiz || montaje !== montajes) return;
+  const [{ depsDePersona }, { botonDeGoogle, cargarElGuionDeGoogle }, { aislarDelGuion }] = piezas;
+  const deps = depsDePersona({
+    base,
+    campana,
+    servicio: servicioDeSala(),
+    sala: enlace.sala,
+    clave: enlace.clave,
+    pase: enlace.pase,
+    google: botonDeGoogle({
+      clienteId,
+      idioma: getLang,
+      oscuro: temaOscuro,
+      // Antes de que el guion de Google entre a la página: sin referencia (ver `aislar.ts`).
+      cargar: () => {
+        aislarDelGuion();
+        return cargarElGuionDeGoogle();
+      },
+    }),
+    memoria: leerMemoriaDeCampana(),
+    red: network.name,
+    enLinea: () => navigator.onLine !== false,
+    enlace: () => location.href,
+    ...(typeof navigator.locks?.request === "function"
+      ? { bloquear: <T>(nombre: string, trabajo: () => Promise<T>): Promise<T> => navigator.locks.request(nombre, trabajo) }
+      : {}),
+  });
+  vista = montarCelular(raiz, deps);
+}
+
+/** Si la página está en tema oscuro: el de la dirección, o el del sistema si la dirección no fuerza ninguno. */
+function temaOscuro(): boolean {
+  const forzado = document.documentElement.dataset.theme;
+  if (forzado === "dark") return true;
+  if (forzado === "light") return false;
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 /** El almacenamiento de esta pestaña, o null si el navegador lo bloquea. */
