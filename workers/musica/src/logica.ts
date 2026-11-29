@@ -1,11 +1,14 @@
 /**
  * La música de los juegos, solo para el sitio.
  *
- *   GET  /<juego>.mp3   → 200 (o 206 con Range) el archivo, si el pedido viene de tinkazo.app
- *   HEAD /<juego>.mp3   → lo mismo, sin cuerpo
+ *   GET  /<pista>.mp3   → 200 (o 206 con Range) el archivo, si el pedido viene de tinkazo.app
+ *   HEAD /<pista>.mp3   → lo mismo, sin cuerpo
  *
- * Todo lo demás es 404 (otra ruta) o 405 (otro método). No hay listado ni subida por
- * HTTP: los archivos se suben con `wrangler r2 object put` (ver `subir.mjs`).
+ * Una pista es una sección de la música de un juego: `<juego>-<versión>-<sección>.mp3`,
+ * como `race-d2-cuerpo.mp3` (ver README.md, "Las pistas"). La ruta acepta cualquier nombre
+ * de minúsculas, números y guiones de hasta 32 caracteres; los que se suben los controla
+ * `subir.mjs`. Todo lo demás es 404 (otra ruta) o 405 (otro método). No hay listado ni
+ * subida por HTTP: los archivos se suben con `wrangler r2 object put` o se copian a `camas/`.
  *
  * Esta lógica no importa nada de Cloudflare para que las pruebas la corran con una
  * fuente de mentira (R2 o archivos propios). `index.ts` solo la enchufa al Worker.
