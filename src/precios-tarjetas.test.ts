@@ -225,18 +225,20 @@ describe("las tarjetas de precios", () => {
     expect(enlaces?.declaraciones).toContain("text-underline-offset: 2px");
   });
 
-  it("el piso de 16 px alcanza la página, el pie y los botones de idioma, sin el chip de la cuenta, y sale de la variable de letra", () => {
+  it("el piso de 16 px alcanza la página y el pie, sin el chip de la cuenta ni los botones de idioma, y sale de la variable de letra", () => {
     expect(letra("var(--letra-sec)")).toBe(16);
     const piso = [
       ".precios-pagina .kicker", ".precios-pagina details.tecnico summary",
-      ".precios-pagina .langs button", ".precios-pagina footer .bar", ".precios-pagina .pies a",
+      ".precios-pagina footer .bar", ".precios-pagina .pies a",
       ".precios-texto", ".precios-notas", ".precios-nunca",
     ];
     for (const selector of piso) expect(tamanos(selector), selector).toEqual(["var(--letra-sec)"]);
-    // El chip de la cuenta mide lo mismo que en las demás páginas: ninguna regla propia de Precios lo toca.
+    // El chip de la cuenta y los botones de idioma miden lo mismo que en las demás páginas: ninguna regla propia de
+    // Precios los toca, para que la cabecera no cambie de ancho al pasar de una página a otra.
     for (const { selectores } of reglas().filter(({ selectores }) => selectores.some((s) => s.includes(".precios-")))) {
-      for (const s of selectores) expect(s).not.toMatch(/\.cc-/);
+      for (const s of selectores) expect(s).not.toMatch(/\.cc-|\.langs/);
     }
+    expect(tamanos(".langs button")).toEqual(["14px"]);
     // Lo demás de la cabecera ya está en 16 px o más en sus reglas comunes: los enlaces, Más, el botón del chip y su inicial.
     for (const selector of [".topnav a", ".topnav .mas-btn", ".cuenta-chip", ".cuenta-chip .hello-face.cc-letra"]) {
       expect(tamanos(selector).length, selector).toBeGreaterThan(0);

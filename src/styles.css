@@ -2022,11 +2022,10 @@
   .precios-nunca [aria-hidden] { color: var(--teal-ink); font-weight: 800; }
   .precios-detalle { padding: 14px 0 30px; }
   .precios-volver { padding: 0 0 40px; }
-  /* El piso de lectura alcanza la página, solo en esta: los rótulos, el plegado, el pie y los botones de idioma.
-     El chip de la cuenta queda afuera y mide lo mismo que en las demás páginas, para que la cabecera no salte al
-     cambiar de página. Los componentes compartidos conservan sus reglas en las otras páginas. */
+  /* El piso de lectura alcanza la página, solo en esta: los rótulos, el plegado y el pie.
+     La cabecera queda afuera (el chip de la cuenta y los botones de idioma) y mide lo mismo que en las demás
+     páginas, para que no salte al cambiar de página. Los componentes compartidos conservan sus reglas en las otras. */
   .precios-pagina .kicker, .precios-pagina details.tecnico summary,
-  .precios-pagina .langs button,
   .precios-pagina footer .bar, .precios-pagina .pies a { font-size: var(--letra-sec); }
   /* De 761 a 1000 px, tres columnas quedaban apretadas: dos tarjetas por fila, y la de la campaña debajo, a lo ancho
      (como .como-tarjetas, que pasa de cuatro a dos columnas en el mismo tramo). */
