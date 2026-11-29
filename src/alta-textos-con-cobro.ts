@@ -76,6 +76,13 @@ const DEPLOYMENTS = '<a href="https://github.com/nema1502/tinkazo/blob/main/docs
 const CON_COBRO: Textos = {
   es: {
     prNote: "El modo Prueba es gratis. En el modo Oficial, usás el cupón de tu evento o comprás sorteos oficiales. Participar en un sorteo y comprobarlo es gratis, siempre.",
+    // precios.html: la nota de arriba con la comisión de las campañas (`data-i-con-comision`) y la tarjeta Organizar dicen
+    // lo mismo que prNote, para que con la compra y la comisión a la vez el encabezado y la tarjeta no se contradigan.
+    prNoteComision:
+      "El modo Prueba es gratis. En el modo Oficial, usás el cupón de tu evento o comprás sorteos oficiales. " +
+      "Las campañas de empresa con premios pagan un porcentaje. Participar en un sorteo y comprobarlo es gratis, siempre.",
+    prCardOrganizeFree: "Gratis en Prueba",
+    prCardOrganizeLine: "En el modo Oficial, con un cupón o comprando sorteos oficiales.",
     descPrecios: "El modo Prueba es gratis. En el modo Oficial, el cupón de tu evento o un paquete de sorteos oficiales. Participar y comprobar es gratis, siempre.",
     faq3a:
       "Participar y comprobar son gratis siempre. Para quien organiza, el modo Prueba es gratis. En el modo Oficial, con el cupón de tu evento o un paquete de sorteos oficiales, Tinkazo cubre la comisión de la red. Quien entra con su propia billetera la paga de su cuenta. Los precios están en la página Precios.",
@@ -89,6 +96,11 @@ const CON_COBRO: Textos = {
   },
   en: {
     prNote: "Test mode is free. In Live mode, you use a coupon from your event or buy Live draws. Joining a draw and checking it are always free.",
+    prNoteComision:
+      "Test mode is free. In Live mode, you use a coupon from your event or buy Live draws. " +
+      "Company campaigns with prizes pay a percentage. Joining a draw and checking it are always free.",
+    prCardOrganizeFree: "Free in Test",
+    prCardOrganizeLine: "In Live mode, with a coupon or by buying Live draws.",
     descPrecios: "Test mode is free. In Live mode, a coupon from your event or a pack of Live draws. Taking part and checking a draw are always free.",
     faq3a:
       "Taking part and checking are always free. For organizers, Test mode is free. In Live mode, with a coupon from your event or a pack of Live draws, Tinkazo covers the network's charge. If you sign in with your own wallet, you pay it from your account. Prices are on the Pricing page.",

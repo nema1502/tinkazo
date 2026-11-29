@@ -48,7 +48,19 @@ describe("los números", () => {
   });
 
   it("con la configuración, en español: 2 %, 1,50 y 122,40", () => {
-    expect(comisionTexto("es", CONFIGURADA)).toEqual({ p: "2 %", m: "1,50", e: "122,40" });
+    expect(comisionTexto("es", CONFIGURADA)).toEqual({ p: "2\u00a0%", m: "1,50", e: "122,40" });
+  });
+
+  it("en español el número y el signo van con un espacio que no se parte, para que el signo no quede solo en otro renglón", () => {
+    const p = comisionTexto("es", CONFIGURADA)?.p ?? "";
+    expect(p).toBe("2\u00a0%");
+    expect(p).not.toMatch(/ /);
+    expect(comisionTexto("es", { ...CONFIGURADA, VITE_COMISION_PB: "250" })?.p).toBe("2,5\u00a0%");
+    // Y al pintarla queda igual en el texto, también el del número grande.
+    document.body.innerHTML = `<template data-con-comision><div data-comision><p data-i="prCardPercentage">{p}</p><p data-i="prComision">x</p></div></template>`;
+    pintarLaComision(document, comisionTexto("es", CONFIGURADA));
+    expect(document.querySelector('[data-i="prCardPercentage"]')?.textContent).toBe("2\u00a0%");
+    expect(document.querySelector('[data-i="prComision"]')?.textContent).toContain("paga a Tinkazo 2\u00a0% del total");
   });
 
   it("con la configuración, en inglés: 2%, 1.50 y 122.40", () => {
@@ -57,7 +69,7 @@ describe("los números", () => {
 
   it("con otro porcentaje y otro mínimo, otros números", () => {
     const c = comisionTexto("es", { ...CONFIGURADA, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2" });
-    expect(c).toEqual({ p: "2,5 %", m: "2,00", e: "123,00" });
+    expect(c).toEqual({ p: "2,5\u00a0%", m: "2,00", e: "123,00" });
   });
 
   it("con una variable de menos no se dice nada", () => {
@@ -132,26 +144,32 @@ describe("los moldes de una página", () => {
 });
 
 describe.each([
-  { pagina: "terminos.html", titulo: "tmComisionT", texto: "tmComisionB", enlaces: [] as string[] },
-  // En precios, el bloque lleva además el enlace a armar la campaña de la empresa.
-  { pagina: "precios.html", titulo: "prComisionT", texto: "prComision", enlaces: ["prComisionLink"] },
-])("$pagina", ({ pagina, titulo, texto, enlaces }) => {
+  { pagina: "terminos.html", texto: "tmComisionB", moldes: [["tmComisionT", "tmComisionB"]] },
+  // En precios, la tarjeta de la campaña (el porcentaje, una línea y el enlace a armarla) y, debajo, el detalle con su título.
+  {
+    pagina: "precios.html",
+    texto: "prComision",
+    moldes: [
+      ["prCardCompany", "prCardPercentage", "prCardCompanyLine", "prComisionLink"],
+      ["prComisionT", "prComision"],
+    ],
+  },
+])("$pagina", ({ pagina, texto, moldes }) => {
   const montar = (): void => {
     document.body.innerHTML = cuerpo(pagina);
   };
 
-  it("trae un solo molde de la comisión, con un bloque de título y texto", () => {
+  it("trae sus moldes de la comisión, cada uno con sus claves en orden", () => {
     montar();
-    const moldes = document.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]");
-    expect(moldes).toHaveLength(1);
-    const claves = [...(moldes[0]?.content.querySelectorAll<HTMLElement>("[data-i]") ?? [])].map((el) => el.dataset.i);
-    expect(claves).toEqual([titulo, texto, ...enlaces]);
+    const encontrados = [...document.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]")];
+    expect(encontrados.map((m) => [...m.content.querySelectorAll<HTMLElement>("[data-i]")].map((el) => el.dataset.i))).toEqual(moldes);
   });
 
   it("el molde trae el texto en español del diccionario, con marcadores y sin el porcentaje ni el mínimo escritos", () => {
     montar();
-    const molde = document.querySelector<HTMLTemplateElement>("template[data-con-comision]");
-    expect(dicho(molde?.content.querySelector(`[data-i="${texto}"]`) ?? null)).toBe(T.es[texto]);
+    const moldes = [...document.querySelectorAll<HTMLTemplateElement>("template[data-con-comision]")];
+    const el = moldes.map((m) => m.content.querySelector(`[data-i="${texto}"]`)).find((e) => e !== null) ?? null;
+    expect(dicho(el)).toBe(T.es[texto]);
     expect(T.es[texto]).toContain("{p}");
     expect(T.es[texto]).toContain("{m}");
     expect(String(T.es[texto])).not.toMatch(/%|\d[,.]\d/);
@@ -217,7 +235,7 @@ describe("la página de precios y la respuesta de hoy", () => {
 });
 
 describe("los textos nuevos", () => {
-  const CLAVES = ["prComisionT", "prComision", "prNoteComision", "tmComisionT", "tmComisionB"];
+  const CLAVES = ["prComisionT", "prComision", "prNoteComision", "prCardCompanyLine", "tmComisionT", "tmComisionB"];
 
   it("están en los dos idiomas", () => {
     for (const k of CLAVES) {

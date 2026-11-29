@@ -2432,6 +2432,20 @@ export const T: Record<Lang, Dict> = {
     sgReportB: "Escribinos a hola@tinkazo.app con el asunto Seguridad antes de contarlo en público. Es el reporte que más sirve, y el proyecto es código abierto justamente para eso: el protocolo completo, el contrato y las amenazas conocidas están escritos y se pueden auditar sin pedirle permiso a nadie.",
     sgLinkProto: "El protocolo ↗", sgLinkAmen: "Las amenazas ↗", sgLinkAviso: "Cómo avisar ↗", sgLinkIssue: "Abrir un issue ↗",
     prTitle: "Precios", prNote: "Hoy Tinkazo es gratis. Los precios para quien organiza los vamos a publicar acá muy pronto, y te avisamos antes de cobrar. Participar en un sorteo y comprobarlo es gratis, siempre.",
+    prCardFree: "Gratis",
+    prCardOrganize: "Organizar",
+    // Lo gratis de quien organiza son sus primeros 3 sorteos oficiales, lo mismo que dicen prNote del modo Oficial
+    // (i18n-modo-oficial.ts) y prNoteComision: el número grande no dice más. Con la compra cambia (alta-textos-con-cobro.ts).
+    prCardOrganizeFree: "3 gratis",
+    // Una línea por tarjeta, distinta de la nota de arriba y de la lista de lo que nunca se cobra: la página no repite una frase.
+    prCardOrganizeLine: "Tus primeros sorteos oficiales, y después con un cupón.",
+    prCardParticipate: "Participar y comprobar",
+    prCardParticipateLine: "Siempre, para quien entra a un sorteo y para quien lo comprueba.",
+    prCardCompany: "Campaña de empresa",
+    // Solo presentación: el porcentaje lo pone comision-texto.ts desde la configuración.
+    prCardPercentage: "{p}",
+    // {m} es el mínimo, como en prComision, que sigue debajo con el detalle entero.
+    prCardCompanyLine: "Del total de los premios, y al menos {m} dólares digitales.",
     // La tabla de planes: precios de Bolivia en bolivianos y del resto de Latinoamérica en dólares.
     // Fuera de la página de precios desde el 8 de noviembre de 2026, mientras se definen los precios: las claves
     // prCol*, prP*, prTablaNota, prSponsorNota, prPatrocinioNota y prPay* se quedan acá. Volver a ponerlas es pegar la tabla de nuevo.
@@ -2496,7 +2510,7 @@ export const T: Record<Lang, Dict> = {
     // Lo que cobra Tinkazo a una campaña de empresa, dicho en precios y en los términos. {p} es el porcentaje, {m} el mínimo y
     // {e} lo que carga una empresa que reparte 120 (src/comision-texto.ts). Solo entran con la comisión configurada.
     prComisionT: "Lo que cuesta una campaña de empresa",
-    prComisionLink: "Armá la campaña de tu empresa →",
+    prComisionLink: "Armá tu campaña →",
     prComision:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción. " +
       "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio: para repartir 120, carga {e}. Quien gana recibe el premio entero y anotarse es gratis.",
@@ -5595,6 +5609,20 @@ export const T: Record<Lang, Dict> = {
     sgReportB: "Email hola@tinkazo.app with the subject Security before making it public. That is the most useful report there is, and the project is open source precisely for that: the full protocol, the contract and the known threats are written down and can be audited without asking anyone.",
     sgLinkProto: "The protocol ↗", sgLinkAmen: "The threats ↗", sgLinkAviso: "How to report ↗", sgLinkIssue: "Open an issue ↗",
     prTitle: "Pricing", prNote: "Today Tinkazo is free. We will publish pricing for organizers here very soon, and we will tell you before we charge. Taking part in a draw and checking it are always free.",
+    prCardFree: "Free",
+    prCardOrganize: "Organize",
+    // What is free for organizers is their first 3 Live draws, as Live mode's prNote (i18n-modo-oficial.ts) and
+    // prNoteComision say: the big number says no more than that. It changes with buying (alta-textos-con-cobro.ts).
+    prCardOrganizeFree: "3 free",
+    // One line per card, different from the note above and from the list of what is never charged: the page repeats no sentence.
+    prCardOrganizeLine: "Your first Live draws, and after that with a coupon.",
+    prCardParticipate: "Take part and check",
+    prCardParticipateLine: "Always, for anyone who joins a draw or checks one.",
+    prCardCompany: "Company campaign",
+    // Presentation only: comision-texto.ts fills the percentage from configuration.
+    prCardPercentage: "{p}",
+    // {m} is the minimum, as in prComision, which follows below with the full detail.
+    prCardCompanyLine: "Of the prize total, and at least {m} digital dollars.",
     // The plans table: Bolivia's prices in bolivianos, the rest of Latin America's in dollars.
     // Off the pricing page since November 8, 2026, while the prices are being defined: the prCol*, prP*, prTablaNota,
     // prSponsorNota, prPatrocinioNota and prPay* keys stay here. Putting the table back is pasting it again.
@@ -5659,7 +5687,7 @@ export const T: Record<Lang, Dict> = {
     // What Tinkazo charges a company campaign, said on pricing and in the terms. {p} is the percentage, {m} the minimum and {e}
     // what a company giving away 120 loads (src/comision-texto.ts). They only appear with the charge configured.
     prComisionT: "What a company campaign costs",
-    prComisionLink: "Build your company's campaign →",
+    prComisionLink: "Build your campaign →",
     prComision:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, before sign-up opens. " +
       "It pays it straight from its own account, added to what the company loads and never out of the prize: to give away 120, it loads {e}. " +
