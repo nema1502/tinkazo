@@ -679,7 +679,8 @@ export class Cobros {
    * a esa compra. Una abierta que no lleva este mismo recargo no se devuelve: se reemplaza por una nueva, y lo mismo las
    * otras sin pagar atadas a la misma compra, para que el recargo se cobre una sola vez. Si alguna de esas
    * ya recibió algo, `compra-en-curso` y no se escribe nada. Sin `recargo`, una abierta con recargo se reemplaza igual:
-   * su compra ya se pagó por otra orden. `sinFrenos` (el permiso de terminar) no mira la venta pausada ni el piso.
+   * su compra ya se pagó por otra orden. `sinFrenos` (el permiso de terminar, que quien llama pasa solo
+   * mientras la compra cargada reserva) no mira la venta pausada ni el piso.
    */
   crearOrden(
     p: { usuario: string; producto: Producto; freno?: (c: { sorteos: number; altaNueva: boolean }) => "altas-pausadas" | "fuera-del-piloto" | null; recargo?: RecargoDeOrden | null; sinFrenos?: boolean },

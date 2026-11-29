@@ -351,6 +351,30 @@ describe("los comentarios dicen lo que corre con el piso en 0", () => {
     expect(comentarioDe(cobros, "  sorteosEnOrdenesVivas(")).toContain('Con `CREDITOS_POR_SORTEO` en "0" solo informa');
   });
 
+  it("reservasCompras no dice que toda reserva de compra frena los canjes y las órdenes", () => {
+    const c = comentarioDe(rutas, "  reservasCompras(ahora: number)");
+    expect(c).not.toContain("para todo lo nuevo");
+    expect(c).toContain("cargadas o no");
+    expect(c).toContain("Van encima del piso para la carga y para empezar otra compra");
+    expect(c).toContain("cuentan solo las de las compras cargadas (`pausa`)");
+  });
+
+  it("los plazos de la reserva distinguen la hora sin cargar de los 7 días cargada, y el permiso de terminar vale mientras reserva", () => {
+    const reserva = readme.split("\n").find((l) => l.startsWith("  - **La reserva**:")) ?? "";
+    expect(reserva).toContain("sin cargar, una hora desde el permiso o su renovación");
+    expect(reserva).not.toContain("Cuenta mientras la compra sigue y no pasaron 7 días");
+    const aviso = readme.split("\n").find((l) => l.startsWith("  - **El aviso de carga**")) ?? "";
+    expect(aviso).toContain("sin cargar, pasada la hora del permiso o de su renovación");
+    expect(aviso).not.toContain("cuando la compra ya no reserva, pasados los 7 días");
+    const terminar = readme.split("\n").find((l) => l.startsWith("  - **El permiso de terminar**")) ?? "";
+    expect(terminar).not.toContain("**El permiso de terminar** no vence");
+    expect(terminar).toContain("Pasado eso, la orden pasa por la pausa y el piso como cualquier otra");
+    expect(rutas).not.toContain("Mientras reserva (7 días desde el permiso o desde la carga)");
+    expect(rutas).not.toContain("reserve (7 días desde el permiso o desde el primer aviso)");
+    expect(rutas).not.toContain("el permiso de terminar, que no vence)");
+    expect(comentarioDe(compras, "  tuvo(usuario: string)")).toContain("sale solo mientras su compra cargada reserva");
+  });
+
   it("el regalo y activar no dicen que el piso protege a quienes ya tienen sorteos ni que guardan diez altas de premio con el 0", () => {
     const freno = comentarioDe(rutas, "  private frenoDelRegalo(");
     expect(freno).not.toContain("protege a quienes ya tienen sorteos");

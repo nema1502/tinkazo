@@ -462,9 +462,10 @@ export class PuertaAltas {
   }
 
   /**
-   * Los créditos reservados por las compras con QR en curso (`ComprasQr.reservas`): lo que su carga puede gastar y lo
-   * que su paquete promete (con las dos variables en "0", solo lo de la carga: 380 o 150 por compra). Van encima del piso
-   * para todo lo nuevo, así un canje o una orden no se comen lo que necesita alguien con su dinero en camino.
+   * Los créditos reservados por las compras con QR en curso, cargadas o no (`ComprasQr.reservas`): lo que su carga puede
+   * gastar y lo que su paquete promete (con las dos variables en "0", solo lo de la carga: 380 o 150 por compra). Van
+   * encima del piso para la carga y para empezar otra compra. Los canjes, las órdenes, el regalo y el alta de quien ganó
+   * cuentan solo las de las compras cargadas (`pausa`), así no se comen lo que necesita alguien con su dinero en camino.
    */
   reservasCompras(ahora: number): number {
     return this.d.compras?.reservas(ahora) ?? 0;
@@ -973,7 +974,8 @@ export class PuertaAltas {
       Number.isFinite(creditos.disponibles) &&
       creditos.disponibles > this.piso(ahora) + this.reservasCompras(ahora) - seLibera + cfg.reservaCargaCreditos + reserva;
     if (activa && activa.producto === producto.id) {
-      // Mientras reserva (7 días desde el permiso o desde la carga) se devuelve la misma: renovarla la contaría dos veces.
+      // Mientras reserva (sin cargar, una hora desde el permiso, y cargada, 7 días desde el permiso o desde la carga) se
+      // devuelve la misma: renovarla la contaría dos veces.
       if (compras.reservando(activa, ahora)) return { ok: true, accion: "devolver", compra: activa };
       const reserva = reservaDe(activa.primera);
       return hayLugar(reserva) ? { ok: true, accion: "renovar", compra: activa, reserva } : { ok: false, motivo: "sin-lugar" };
@@ -992,7 +994,8 @@ export class PuertaAltas {
    * Lo que `/v1/alta/estado` dice de la compra con QR: si podría empezar una ahora (`puede`, la lectura en vivo del
    * permiso de empezar, sin reservar nada, para el producto de su compra en curso o el que le toca: el primer paquete sin
    * acceso, el de diez con acceso), por qué no (`motivo`), la compra en curso (`abierta`), si alguna vez tuvo una
-   * (`terminar`, el permiso de terminar, que no vence) y lo mínimo en bolivianos de una carga (`minimoBs`).
+   * (`terminar`, la marca del permiso de terminar, que no vence: la orden que se salta la pausa y el piso sale solo
+   * mientras la compra cargada reserva) y lo mínimo en bolivianos de una carga (`minimoBs`).
    */
   private compraQrDe(usuario: string, cuenta: string | null, creditos: Creditos, ahora: number): Record<string, unknown> {
     const compras = this.d.compras as ComprasQr;
@@ -1071,7 +1074,8 @@ export class PuertaAltas {
    * viva (sin vencer), no se reemplaza sin preguntar: la persona pudo haberla pagado desde otra app y el pago todavía no
    * llegó. Sin `reemplazar: true` en el cuerpo, `409 orden-abierta {orden}` (la más nueva, como la muestra `/estado`), y
    * no se carga. Pide la compra con QR abierta, la persona en el piloto y su permiso abierto de ese producto, que todavía
-   * reserve (7 días desde el permiso o desde el primer aviso). Avisar otra vez es lo mismo, pasados `AVISO_ESPERA_MS`
+   * reserve (sin cargar, una hora desde el permiso o su renovación, y cargada, 7 días desde el permiso o desde el primer
+   * aviso). Avisar otra vez es lo mismo, pasados `AVISO_ESPERA_MS`
    * desde el último aviso que dio el sí: antes, `409 cargando {permiso, reintentarEn}` (otro equipo o pestaña ya está
    * creando la orden de carga). Como mucho `AVISOS_POR_COMPRA` avisos que dan el sí por compra en 7 días: después,
    * `409 tope-de-avisos {permiso}` (la persona puede pagar su orden con el recargo por otro medio, o la anula quien
@@ -1550,7 +1554,8 @@ export class PuertaAltas {
    *
    * Con una compra con QR cargada y sin pagar, la orden lleva su recargo, del producto que sea, y `precio` y `recargo`
    * además de `usdc` (el total): el medio no lo dice el sitio, sale del aviso de carga. Para el producto de esa compra
-   * vale el permiso de terminar: la orden sale aunque la venta esté pausada y sin mirar el piso: la compra ya pasó el
+   * vale el permiso de terminar mientras la compra reserva (7 días desde el permiso o desde el aviso de carga): la orden
+   * sale aunque la venta esté pausada y sin mirar el piso, y pasado eso pasa por la pausa y el piso. La compra ya pasó el
    * piso al dar el permiso (con las dos variables en "0" su reserva es solo la de la carga, y los sorteos del paquete se
    * pagan cuando se usan). El pago apagado o el producto fuera de venta la frenan igual. Con una compra cargada sin pagar
    * la lista del piloto no se mira: es el permiso de terminar. `409 compra-en-curso` si para llevar el recargo hay que

@@ -187,7 +187,10 @@ export class ComprasQr {
     return f ? fila(f) : null;
   }
 
-  /** Si esta persona tuvo alguna vez una compra con QR: es el permiso de terminar, que no vence. */
+  /**
+   * Si esta persona tuvo alguna vez una compra con QR: la marca del permiso de terminar, que no vence. La orden que se salta
+   * la pausa y el piso sale solo mientras su compra cargada reserva (`reservando`).
+   */
   tuvo(usuario: string): boolean {
     return this.filas("SELECT 1 AS n FROM compras_qr WHERE usuario = ? LIMIT 1", usuario).length > 0;
   }
