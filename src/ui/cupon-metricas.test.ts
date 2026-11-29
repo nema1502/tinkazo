@@ -72,6 +72,31 @@ describe("la llegada anónima del cupón", () => {
     expect(enviados).toHaveLength(1);
   });
 
+  it.each([false, true])("cuenta una sola llegada por pestaña (app: %s): tres recargas con el cupón en la dirección suman una", (enApp) => {
+    // Cada carga de la página arranca de nuevo con el mismo almacén de la pestaña: así es recargar, volver de Prueba a
+    // Oficial con el cupón conservado o abrir otra vez la misma dirección. En una app la dirección nunca se limpia.
+    for (let carga = 0; carga < 3; carga++) {
+      const { control, env } = iniciar({ enApp });
+      expect(cuponGuardado(env.almacen)).toBe(CODIGO);
+      control.detener();
+    }
+    expect(enviados).toEqual([{ e: "cupon_llegada", p: { donde: enApp ? "app" : "oficial" } }]);
+    // La marca de la pestaña es la del contador de siempre y no lleva el código.
+    expect(sessionStorage.getItem("tinkazo.contados")).toBe(JSON.stringify(["cupon_llegada"]));
+  });
+
+  it("otro cupón en la misma pestaña no suma otra llegada, y una pestaña nueva sí", () => {
+    iniciar().control.detener();
+    iniciar({}, "#cupon=Q4ZT7KM29XAH").control.detener();
+    expect(enviados).toHaveLength(1);
+    sessionStorage.clear();
+    iniciar();
+    expect(enviados).toEqual([
+      { e: "cupon_llegada", p: { donde: "oficial" } },
+      { e: "cupon_llegada", p: { donde: "oficial" } },
+    ]);
+  });
+
   it.each(["", "#cupon=mal", "#cupon=%", `#cupon=${CODIGO}&otro=1`])("sin cupón válido (%s), no cuenta ni reemplaza el guardado", (fragmento) => {
     guardarCupon(CODIGO, sessionStorage);
     const { env } = iniciar({}, fragmento);
