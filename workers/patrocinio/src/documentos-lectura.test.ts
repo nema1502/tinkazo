@@ -127,3 +127,60 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
     expect(readme).not.toMatch(/bajar `CREDITOS_POR_SORTEO`/);
   });
 });
+
+// Con las dos variables en "0", el canje (`pausa` en rutas-altas.ts) solo se frena con los créditos por debajo de 300 más
+// lo reservado por las compras con QR: `margen` por debajo de la cuenta de las tarjetas no pausa nada. Ningún documento
+// puede prometer ese freno, ni pedir una cuenta con un dato que `estado` no trae (lo que le queda por gastar a una tarjeta
+// ya canjeada). La regla práctica es la misma en la hoja de operación y en el README del portero.
+describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
+  const REGLA = "cada tarjeta del evento cuenta 165, canjeada o no, hasta que el evento termine";
+  const CUENTA =
+    "**`margen` ≥ 165 × tarjetas del evento, canjeadas o no, + 15 × curiosos esperados + 20 × reintentos esperados + 40 × sorteos admitidos a mano**";
+  const SOLO_300 = "solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR";
+  const ALERTA = "300 + 165 × tarjetas del evento, canjeadas o no";
+  const cuantoCargar = readme.slice(readme.indexOf("- **Cuánto cargar y qué mirar el día de un evento.**")).split("\n")[0];
+  const antes = hoja.slice(hoja.indexOf("## Antes del evento"), hoja.indexOf("## Durante el evento"));
+  const durante = hoja.slice(hoja.indexOf("## Durante el evento, cada hora"), hoja.indexOf("**Si a alguien le sale"));
+  const fila = (inicio: string) => durante.split("\n").find((l) => l.startsWith(inicio)) ?? "";
+
+  it("el README no promete que `margen` corta los canjes cuando no alcanza para las tarjetas", () => {
+    expect(cuantoCargar.length).toBeGreaterThan(0);
+    expect(cuantoCargar).not.toContain("Si `margen` no alcanza, cada canje nuevo da `503 altas-pausadas`");
+    expect(cuantoCargar).toContain(SOLO_300);
+    expect(cuantoCargar).toContain("`margen` por debajo de la cuenta no pausa nada");
+  });
+
+  it("ninguno de los dos pide lo que todavía pueden gastar las tarjetas ya canjeadas, que `estado` no trae", () => {
+    for (const [nombre, texto] of [["hoja", hoja], ["README", readme]] as const) {
+      expect(texto, nombre).not.toMatch(/lo que (todavía )?pueden gastar las (tarjetas )?ya canjeadas/);
+    }
+  });
+
+  it("la regla y la cuenta de cada hora son las mismas en la hoja y en el README", () => {
+    for (const [nombre, texto] of [["README", cuantoCargar], ["hoja, antes", antes], ["hoja, durante", durante]] as const) {
+      expect(texto, nombre).toContain(REGLA);
+    }
+    expect(cuantoCargar).toContain(CUENTA);
+    expect(durante).toContain(CUENTA);
+    expect(durante).toContain(SOLO_300);
+  });
+
+  it("la alerta de créditos bajos cuenta todas las tarjetas del evento y dice que el aviso del vigilante llega tarde", () => {
+    const paso3 = antes.split("\n").find((l) => l.startsWith("3. ")) ?? "";
+    expect(paso3).toContain(ALERTA);
+    expect(paso3).not.toContain("piso + 165");
+    expect(paso3).toContain("menos de 1.000 de margen");
+    expect(cuantoCargar).toContain(ALERTA);
+    expect(cuantoCargar).not.toContain("piso + 165");
+  });
+
+  it("la tabla de cada hora dice que `margen` bajo la cuenta no pausa nada y que la pausa llega tarde", () => {
+    expect(fila("| `margen` por debajo de la cuenta |")).toContain("no pausa nada");
+    expect(fila("| `altasPausadas: true` o `margen` cerca de 0 |")).toContain("tampoco le queda con qué firmar");
+  });
+
+  it("el regalo no dice que el piso protege a quienes ya tienen sorteos sin aclarar que en mainnet no guarda nada", () => {
+    expect(readme).not.toContain("Protege a quienes ya tienen sorteos.");
+    expect(readme).toContain("no guarda nada para quienes ya tienen sorteos");
+  });
+});
