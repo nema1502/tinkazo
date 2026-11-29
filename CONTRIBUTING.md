@@ -26,7 +26,7 @@ La lista completa de carpetas y archivos de cada zona está en el issue 277.
 ## Ramas
 
 - La rama nace de `main` al día y el pedido apunta a `main`. No se apilan pedidos sobre otra rama.
-- El nombre lleva el tipo de cambio, el número del issue y de qué trata, por ejemplo `fix/issue-231-cierre-de-sala`. Los tipos y cuándo se usa cada uno están en [docs/git/workflow.md](docs/git/workflow.md).
+- El nombre lleva el tipo de cambio, el número del issue y de qué trata, por ejemplo `fix/issue-123-cierre-de-sala`. Los tipos y cuándo se usa cada uno están en [docs/git/workflow.md](docs/git/workflow.md).
 - Si `main` avanzó mientras trabajabas, traé los cambios a tu rama con rebase antes de pedir la revisión. La rama principal exige estar al día y no acepta commits de unión. Para subir la rama después de un rebase se usa `git push --force-with-lease --force-if-includes`, nunca `--force` a secas.
 
 ## Commits

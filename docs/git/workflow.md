@@ -10,9 +10,9 @@ Lo esencial: una rama por issue que cambia código, que nace de `main` al día, 
 <tipo>/issue-<número>-<de-qué-se-trata>
 ```
 
-Por ejemplo, `fix/issue-231-cierre-de-sala` o `feature/issue-258-nombres-de-juegos`.
+Por ejemplo, `fix/issue-123-cierre-de-sala`. El número de los ejemplos de esta guía es inventado: en tu rama va el de tu issue.
 
-- El tipo va en inglés, porque es la convención que reconocen GitHub y las herramientas. Lo que sigue va en español, como el resto del repositorio.
+- El tipo va en inglés, como en la convención más usada para nombrar ramas. Lo que sigue va en español, como el resto del repositorio.
 - Minúsculas, palabras separadas con guiones, sin tildes ni eñes, y corto: de tres a cinco palabras después del número.
 - El número es el del issue. Si el cambio no tiene issue, primero se abre uno con el formulario que corresponda.
 
@@ -20,51 +20,58 @@ Por ejemplo, `fix/issue-231-cierre-de-sala` o `feature/issue-258-nombres-de-jueg
 
 | Tipo | Cuándo se usa | Ejemplo |
 |---|---|---|
-| `feature/` | Algo nuevo para quien usa Tinkazo: una pantalla, un juego, una opción | `feature/issue-258-nombres-de-juegos` |
-| `fix/` | Algo que anda mal y puede esperar el ciclo normal de revisión | `fix/issue-231-cierre-de-sala` |
-| `hotfix/` | Algo roto en producción (tinkazo.app, la red principal, un servicio desplegado) o en la semana de un evento, que no puede esperar | `hotfix/issue-301-sello-no-entra` |
-| `refactor/` | Cambia cómo está escrito el código sin cambiar lo que hace: las mismas pruebas pasan y no hay texto visible nuevo | `refactor/issue-290-partir-campana-sala` |
-| `docs/` | Solo documentos, guías o comentarios | `docs/issue-277-guia-de-ramas` |
-| `chore/` | Dependencias, integración continua, guiones y configuración | `chore/issue-280-vitest-5-1` |
+| `feature/` | Algo nuevo para quien usa Tinkazo: una pantalla, un juego, una opción | `feature/issue-123-nombres-de-juegos` |
+| `fix/` | Algo que anda mal y puede esperar el ciclo normal de revisión | `fix/issue-123-cierre-de-sala` |
+| `hotfix/` | Algo roto en producción (tinkazo.app, la red principal, un servicio desplegado) o en la semana de un evento, que no puede esperar | `hotfix/issue-123-sello-no-entra` |
+| `refactor/` | Cambia cómo está escrito el código sin cambiar lo que hace: las mismas pruebas pasan y no hay texto visible nuevo | `refactor/issue-123-partir-campana-sala` |
+| `docs/` | Solo documentos, guías o comentarios | `docs/issue-123-guia-de-ramas` |
+| `chore/` | Dependencias, integración continua, guiones y configuración | `chore/issue-123-subir-vitest` |
 
 Un `hotfix/` lleva el cambio más chico que arregla el problema y nada más. Sigue el mismo camino que cualquier rama (nace de `main`, pedido contra `main`, revisión de la dirección), y se avisa en el issue que es urgente. Lo que haga falta ordenar después va en otro issue con su propia rama.
 
 ## Paso a paso
 
-1. Partir de `main` al día:
+1. Partir de `main` al día. Con `--ff-only`, tu `main` solo avanza: si tiene algo propio, la orden se niega y no mezcla nada.
 
    ```bash
    git switch main
    git pull --ff-only
-   git switch -c fix/issue-231-cierre-de-sala
+   git switch -c fix/issue-123-cierre-de-sala
    ```
 
 2. Trabajar con commits chicos, una idea por commit y el mensaje en español (la forma está en [CONTRIBUTING.md](../../CONTRIBUTING.md#commits)). Antes de cada commit, mirar `git status` y `git diff --staged`, y agregar los archivos por su nombre, nunca con `git add .`.
 
-3. La primera vez, subir la rama:
+3. La primera vez, subir la rama. Las veces siguientes alcanza con `git push`.
 
    ```bash
-   git push -u origin fix/issue-231-cierre-de-sala
+   git push -u origin fix/issue-123-cierre-de-sala
    ```
 
-4. Si `main` avanzó, traer los cambios con rebase, nunca con merge: `main` exige historia lineal y no acepta commits de unión.
+4. Abrir el pedido contra `main`, en borrador mientras se trabaja, con la plantilla completa (ver [El pedido](#el-pedido)).
+
+5. Antes de pedir la revisión, poner la rama al día. Primero se trae lo que haya llegado a tu rama en GitHub, porque la dirección a veces suma un arreglo en un commit aparte. Después se trae lo nuevo de `main` con rebase, que deja tus commits encima de lo último de `main`. Nunca con merge.
 
    ```bash
+   git pull --rebase
    git fetch origin
    git rebase origin/main
    ```
 
-5. Abrir el pedido contra `main`, en borrador mientras se trabaja, con la plantilla completa (ver [El pedido](#el-pedido)).
+   Si el rebase se frena por un conflicto, git dice en qué archivos. Se resuelven, se agregan con `git add` y se sigue con `git rebase --continue`. Con `git rebase --abort` la rama vuelve a como estaba antes de empezar.
+
+6. Correr de nuevo lo que pide [CONTRIBUTING.md](../../CONTRIBUTING.md) en la sección Qué se corre antes de pedir la revisión. Un rebase puede romper lo que antes pasaba.
+
+7. Subir la rama como dice [Subir después de un rebase](#subir-después-de-un-rebase) y pasar el pedido a listo.
+
+Desde una copia propia del repositorio, `origin` es tu copia y su `main` puede estar viejo. Agregá una vez el repositorio original con `git remote add upstream https://github.com/nema1502/tinkazo.git`. La rama nace con `git fetch upstream` y `git switch -c <rama> upstream/main`, y se pone al día con `git rebase upstream/main`. Se sigue subiendo a `origin`.
 
 ## El pedido
 
 Con la rama subida, el pedido se abre contra `main` con tres cosas:
 
 - **El título:** la primera línea del commit, o la frase que resume la rama si tiene varios. En español, de 72 caracteres o menos, desde quien usa lo que cambia.
-- **El cuerpo:** la plantilla de [.github/pull_request_template.md](../../.github/pull_request_template.md) completa, sin sus comentarios. Se marca solo lo que de verdad se comprobó. `Closes #N` va solo si el issue queda hecho entero; si queda algo, `Refs #N`.
+- **El cuerpo:** la plantilla de [.github/pull_request_template.md](../../.github/pull_request_template.md) completa, sin sus comentarios. Se marca solo lo que de verdad se comprobó. `Closes #N` va solo si el issue queda hecho entero. Si queda algo, va `Refs #N`.
 - **El enlace:** `https://github.com/nema1502/tinkazo/compare/main...<rama>?expand=1`. Si se le suman `&title=` y `&body=`, con el texto codificado para una dirección, el formulario de GitHub abre ya completo.
-
-Con Claude Code y el skill `pedido` instalado, `/pedido` arma las tres cosas a partir de la rama y sus commits.
 
 ## Subir después de un rebase
 
@@ -81,20 +88,37 @@ Reglas que no cambian:
 
 - Nunca `git push --force` a secas: pisa lo que haya sin mirar.
 - Nunca en `main` (GitHub además lo bloquea) y nunca en la rama de otra persona.
-- Si no querés reescribir nada, el botón *Update branch* del pedido en GitHub, con la opción de rebase, trae `main` a la rama sin forzar desde tu máquina. Después, antes de seguir trabajando, traé la rama con `git pull --rebase`.
+- La rama se pone al día antes de pedir la revisión. Si el pedido ya estaba aprobado, cualquier subida nueva descarta la aprobación y hay que pedirla otra vez: avisá en el pedido.
+- Si el issue lleva la etiqueta `en integración`, la rama queda quieta: la está integrando la dirección.
+- Otra forma, sin forzar desde tu máquina: el botón *Update branch* del pedido en GitHub, con la opción de rebase. Después, antes de seguir trabajando, traé la rama con `git pull --rebase`.
+
+### Si la subida se niega
+
+No la destrabes con `--force`. Quiere decir que en GitHub hay commits que tu rama no tiene, casi siempre un arreglo que la dirección sumó a tu pedido. Traelos, volvé a poner la rama al día y repetí la subida:
+
+```bash
+git pull --rebase
+git rebase origin/main
+```
+
+Después corré otra vez las pruebas y la misma orden de subida. Si aparece un conflicto que no sabés resolver, `git rebase --abort` deja la rama como estaba. Si no queda claro por qué se niega, preguntá en el pedido antes de hacer nada más.
 
 ## Cuando el pedido se une
 
-La dirección une con squash o con rebase. Después:
+La dirección une con squash, que deja todos los commits del pedido en uno solo en `main`, o con rebase. Después:
 
 ```bash
 git switch main
 git pull --ff-only
-git branch -D fix/issue-231-cierre-de-sala
+git branch -d fix/issue-123-cierre-de-sala
 ```
 
-Con squash, git no reconoce la rama como unida y `git branch -d` se niega: por eso va `-D`, recién después de comprobar en GitHub que el pedido quedó unido. La rama de GitHub se borra desde el pedido.
+`git branch -d` borra la rama solo si todo lo que tiene ya está en GitHub, y avisa que todavía no la ve unida a `main`: con squash o con rebase los commits de `main` son otros, así que ese aviso es normal.
+
+Si se niega, no la fuerces sin mirar. Puede ser que te quede un commit sin subir, o que la rama de GitHub ya se haya borrado y git no tenga con qué comparar. Comprobá en GitHub que el pedido figura como unido y que su último commit es el mismo que muestra `git log -1 fix/issue-123-cierre-de-sala`. Recién entonces va `git branch -D`, que borra sin comprobar nada.
+
+La rama de GitHub la borra quien abrió el pedido, con el botón *Delete branch* del pedido ya unido.
 
 ## Las ramas de antes
 
-Las ramas abiertas antes de esta guía (las `candidata-…`, `guido/…`, `subida-…` y otras) no siguen este formato y no se renombran: un pedido abierto se cerraría. Cada quien decide si borra las suyas. Las nuevas siguen esta guía.
+Las ramas abiertas antes de esta guía no siguen este formato y no se renombran: un pedido abierto se cerraría. Cada quien decide si borra las suyas. Las nuevas siguen esta guía.

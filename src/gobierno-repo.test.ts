@@ -32,6 +32,7 @@ const plantilla = perezoso(() => leer(".github/pull_request_template.md"));
 const config = perezoso(() => leer(".github/ISSUE_TEMPLATE/config.yml"));
 const ci = perezoso(() => leer(".github/workflows/ci.yml"));
 const paquete = perezoso(() => JSON.parse(leer("package.json")) as { scripts: Record<string, string> });
+const guiaRamas = perezoso(() => leer("docs/git/workflow.md"));
 
 const URL_REPARTO = "https://github.com/nema1502/tinkazo/issues/277";
 const REPO = "https://github.com/nema1502/tinkazo";
@@ -172,11 +173,81 @@ describe("SECURITY.md", () => {
   });
 });
 
+describe("docs/git/workflow.md", () => {
+  /** Los tipos de rama de la tabla, cada uno con su ejemplo. */
+  const tipos = (): { tipo: string; ejemplo: string }[] =>
+    [...seccion(guiaRamas(), "Los tipos").matchAll(/^\| `([a-z]+)\/` \|.*\| `([^`]+)` \|$/gm)].map((m) => ({ tipo: m[1]!, ejemplo: m[2]! }));
+  const FORMATO = /^[a-z]+\/issue-\d+-[a-z0-9]+(-[a-z0-9]+)*$/;
+
+  /** Las órdenes de los bloques de código, una por renglón. */
+  const ordenes = (): string[] =>
+    [...guiaRamas().matchAll(/```bash\n([\s\S]*?)```/g)].flatMap((m) =>
+      m[1]!
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l !== ""),
+    );
+
+  /** El ancla que GitHub le pone a un encabezado. */
+  const ancla = (titulo: string): string =>
+    titulo
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N} -]/gu, "")
+      .replace(/ /g, "-");
+
+  it("cada tipo de la tabla trae un ejemplo con su prefijo y con el formato del nombre", () => {
+    expect(tipos().length).toBeGreaterThan(0);
+    expect(tipos().filter((t) => !t.ejemplo.startsWith(`${t.tipo}/`) || !FORMATO.test(t.ejemplo))).toEqual([]);
+  });
+
+  it("el ejemplo de rama de CONTRIBUTING.md usa un tipo de la guía y su formato", () => {
+    const ejemplo = /por ejemplo `([^`]+)`/.exec(seccion(contribuir(), "Ramas"));
+    expect(ejemplo).not.toBeNull();
+    expect(ejemplo![1]).toMatch(FORMATO);
+    expect(tipos().map((t) => t.tipo)).toContain(ejemplo![1]!.split("/")[0]);
+  });
+
+  it("los enlaces relativos apuntan a archivos que existen", () => {
+    const enlaces = enlacesRelativos(guiaRamas());
+    expect(enlaces.length).toBeGreaterThan(0);
+    expect(enlaces.filter((r) => !existsSync(new URL(r, raiz("docs/git/workflow.md"))))).toEqual([]);
+  });
+
+  it("los enlaces a sus propias secciones llevan a un encabezado que existe", () => {
+    const anclas = new Set([...guiaRamas().matchAll(/^#{2,3} (.+)$/gm)].map((m) => ancla(m[1]!)));
+    const internos = [...guiaRamas().matchAll(/\]\(#([^)\s]+)\)/g)].map((m) => m[1]!);
+    expect(internos.length).toBeGreaterThan(0);
+    expect(internos.filter((a) => !anclas.has(a))).toEqual([]);
+  });
+
+  it("la única subida forzada lleva las dos comprobaciones, y es la misma que nombra CONTRIBUTING.md", () => {
+    const forzadas = ordenes().filter((o) => o.startsWith("git push") && o.includes("--force"));
+    expect(forzadas.length).toBeGreaterThan(0);
+    expect(forzadas.filter((o) => !(o.includes("--force-with-lease") && o.includes("--force-if-includes")))).toEqual([]);
+    expect(seccion(contribuir(), "Ramas")).toContain(forzadas[0]!);
+  });
+
+  it("ninguna orden para copiar borra ni pisa sin comprobar", () => {
+    const peligrosas = /^git (branch -D|reset --hard|clean\b|checkout -- |add \.|push (-f\b|--force( |$)))/;
+    expect(ordenes().length).toBeGreaterThan(0);
+    expect(ordenes().filter((o) => peligrosas.test(o))).toEqual([]);
+  });
+
+  it("el texto no lleva punto y coma, comillas angulares ni rayas largas", () => {
+    const prosa = guiaRamas()
+      .replace(/```[\s\S]*?```/g, "")
+      .replace(/`[^`\n]*`/g, "");
+    expect(prosa).not.toMatch(/[;«»—–]/);
+  });
+});
+
 describe("textos públicos de gobierno", () => {
   const todos = (): { archivo: string; texto: string }[] => [
     { archivo: "CONTRIBUTING.md", texto: contribuir() },
     { archivo: "SECURITY.md", texto: seguridad() },
     { archivo: ".github/pull_request_template.md", texto: plantilla() },
+    { archivo: "docs/git/workflow.md", texto: guiaRamas() },
     ...archivosDeFormularios().map((n) => ({ archivo: n, texto: leer(`.github/ISSUE_TEMPLATE/${n}`) })),
   ];
 
