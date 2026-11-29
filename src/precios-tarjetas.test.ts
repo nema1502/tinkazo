@@ -15,6 +15,8 @@ const configured = {
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
   VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
+/** El espacio que no se parte, entre el número y el signo del porcentaje. */
+const DURO = String.fromCharCode(0xa0);
 // Junta los espacios del HTML pero no el espacio duro, que es parte del texto (2 %).
 const text = (selector: string): string => document.querySelector(selector)?.textContent?.replace(/[ \t\r\n]+/g, " ").trim() ?? "";
 const rule = (selector: string): string => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
@@ -58,22 +60,42 @@ describe("las tarjetas de precios", () => {
     expect(document.body.textContent).not.toMatch(/\{[pme]\}|\d[,.]\d|%/);
   });
 
-  it.each(["es", "en"] as const)("muestra tres títulos y el porcentaje de la configuración en %s, también al volver de otro idioma", (lang) => {
+  it.each(["es", "en"] as const)("con la comisión, como en producción, cada una de las tres tarjetas dice lo suyo en %s, también al volver de otro idioma", (lang) => {
     for (const idioma of [lang, lang === "es" ? "en" : "es", lang] as const) {
       setLang(idioma);
       const commission = comisionTexto(idioma, configured)!;
       pintarLaComision(document, commission);
-      expect(document.querySelectorAll(".precios-tarjetas > .precios-tarjeta")).toHaveLength(3);
-      expect([...document.querySelectorAll(".precios-tarjeta > h2")].map((el) => el.textContent)).toEqual([
-        T[idioma].prCardOrganize, T[idioma].prCardParticipate, T[idioma].prCardCompany,
+      const d = T[idioma];
+      const tarjeta = (card: Element): Record<string, unknown> => {
+        const a = card.querySelector("a");
+        return {
+          titulo: card.querySelector("h2")?.textContent,
+          numero: card.querySelector(".precios-numero")?.textContent,
+          linea: card.querySelector(".precios-texto")?.textContent,
+          enlace: a ? [a.textContent, a.getAttribute("href")] : null,
+        };
+      };
+      expect([...document.querySelectorAll(".precios-tarjetas > .precios-tarjeta")].map(tarjeta)).toEqual([
+        { titulo: d.prCardOrganize, numero: d.prCardOrganizeFree, linea: d.prCardOrganizeLine, enlace: [d.ctaGo, "/#sortear"] },
+        { titulo: d.prCardParticipate, numero: d.prCardFree, linea: d.prCardParticipateLine, enlace: null },
+        {
+          titulo: d.prCardCompany,
+          numero: commission.p,
+          linea: conLaComision(String(d.prCardCompanyLine), commission),
+          enlace: [d.prComisionLink, "/crear-campana.html"],
+        },
       ]);
-      expect(text('[data-i="prCardPercentage"]')).toBe(idioma === "es" ? "2,5\u00a0%" : "2.5%");
-      expect(text('[data-i="prComisionT"]')).toBe(T[idioma].prComisionT);
-      expect(text('[data-i="prComision"]')).toBe(conLaComision(String(T[idioma].prComision), commission));
-      expect(document.querySelector('[data-comision] a[data-i="prComisionLink"]')?.getAttribute("href")).toBe("/crear-campana.html");
+      // Los números de la configuración, ya puestos: 2,5 % con su espacio que no se parte, y el mínimo de 2.
+      expect(commission.p).toBe(idioma === "es" ? `2,5${DURO}%` : "2.5%");
+      expect(text('.precios-tarjeta [data-i="prCardCompanyLine"]')).toBe(
+        idioma === "es" ? "Del total de los premios, y al menos 2,00 dólares digitales." : "Of the prize total, and at least 2.00 digital dollars.",
+      );
+      expect(text(".lead")).toBe(d.prNoteComision);
+      // El detalle de la campaña va debajo de las tarjetas, con sus números.
+      expect(text('section[data-comision] [data-i="prComisionT"]')).toBe(d.prComisionT);
+      expect(document.querySelector('section[data-comision] [data-i="prComision"]')?.textContent).toBe(conLaComision(String(d.prComision), commission));
       expect(document.querySelector("template[data-con-comision]")).toBeNull();
       expect(document.body.textContent).not.toMatch(/\{[pme]\}/);
-      expect(text(".lead")).toBe(T[idioma].prNoteComision);
     }
   });
 
@@ -232,9 +254,16 @@ describe("las tarjetas de precios", () => {
     }
   });
 
-  it("no quedan estilos en línea en el contenido de precios", () => {
-    expect(document.querySelector("main [style]")).toBeNull();
+  it("no quedan estilos en línea en el contenido de precios, tampoco adentro de las plantillas", () => {
     expect(html).toContain('class="precios-pagina"');
+    expect(document.querySelector("main [style]")).toBeNull();
+    // querySelector no entra en el contenido de un <template>: se mira cada molde, y el HTML crudo de main entero.
+    const moldes = [...document.querySelectorAll("main template")];
+    expect(moldes.map((m) => [...m.attributes].map((a) => a.name).join(" "))).toEqual(["data-con-comision", "data-con-cobro", "data-con-retiro", "data-con-comision"]);
+    for (const m of moldes) expect((m as HTMLTemplateElement).content.querySelector("[style]")).toBeNull();
+    const main = /<main>([\s\S]*)<\/main>/.exec(html)?.[1] ?? "";
+    expect(main).toContain("<template data-con-cobro>");
+    expect(main).not.toMatch(/\sstyle\s*=/i);
   });
 });
 
