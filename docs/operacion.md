@@ -769,7 +769,7 @@ Lo que el código no resuelve y resuelve la operación:
 
 1. **Apagar un cobro con campañas pagadas sin activar.** Con `EVENTO_AL_PAGAR` de vuelta en `"0"` la sala rechaza el premio en mano como antes, y con la bandera del sitio apagada el panel deja de tomar ese borrador. Por eso se apaga primero el sitio, y la sala recién cuando no queda ninguna campaña pagada sin activar. La que ya se activó sigue abriendo desde Tus campañas, con su archivo firmado. En una emergencia se apaga igual, y a quien pagó sin llegar a activar se le firma a mano la misma campaña, sin cobrarle nada más.
 2. **Cambiar un precio, o prender el segundo cobro, con campañas pagadas o activadas sin abrir.** La sala pasa a pedir más. Se hace sin ninguna en ese estado. La tabla `campanas_de_cuenta` del objeto de cupos trae las activadas con su hora de sorteo, y `activar_nota` las notas ya usadas. Una campaña ya activada tiene además su salida sin pagar de nuevo: Tus campañas entrega el archivo que la sala firmó ese día (`POST /v1/campana/recuperar`), y un archivo firmado se cobra como siempre.
-3. **Cambiar el día o la hora de abrir después de pagar.** Es otro evento y otra nota: el pago no pasa solo. Lo devuelve Tinkazo a mano, con la regla de devolución que fije quien dirige el proyecto. Hoy no hay una escrita.
+3. **Cambiar el día o la hora de abrir después de pagar.** Es otro evento y otra nota: el pago no pasa solo. Tinkazo devuelve el total a mano, a la cuenta que pagó.
 4. **Achicar el tamaño después de pagar.** Activa con el tamaño menor, y lo pagado de más no vuelve solo.
 
 **La firma a mano sigue valiendo** para cualquier campaña, con el firmador de siempre: es la salida que evita que alguien haya pagado algo que no puede usar.
@@ -805,7 +805,7 @@ El build no sale con una sola o con dos de las tres, con la cuenta repetida, sin
 - **El ensayo** es una campaña firmada en Oficial con un premio de 1, fuera del modo ensayo y del stand: paga 1,50, carga 2,50, llegan 1,00 a la cuenta que cobra y 0,50 a la de cobros.
 - Antes de abrir: `node scripts/campana-comision.mjs <archivo> --portero <url> --sitio <url>` dice el monto, la nota, si ya está pagada, cada pago que cuenta (para devolver lo de más), si la cuenta que cobra existe con su línea, si el portero atiende retiros con ese costo y si la cuenta de quien organiza tiene los premios más el cobro. Sale con 0 pagada, 3 sin pagar, 2 sin poder mirar, 1 uso o desacuerdo con el sitio y 4 solo cálculo.
 - **El plan B de los planes B:** vaciar las tres variables y volver a publicar deja el panel como hoy, y el guion confirma a mano si se pagó. Quien activa la campaña también puede pagar el cobro desde su propia billetera con el enlace y el código que imprime el guion: quién paga no importa y eso destraba el panel.
-- Si se paga y la inscripción no llega a abrirse, hoy no hay una regla escrita de devolución: la decide quien dirige el proyecto.
+- Si se paga y la inscripción no llega a abrirse, Tinkazo devuelve el total a mano, a la cuenta que pagó.
 
 ## La venta de paquetes, día a día
 
