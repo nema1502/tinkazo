@@ -233,6 +233,13 @@ describe("las pantallas de recibir y mandar monedas de prueba", () => {
     for (const e of ["no-se-envio", "no-llego-premio", "saldo-sin-leer"] as const) expect(P(e).principal?.accion, e).toBe("reintentar");
   });
 
+  it("lo que ya no se puede mirar tiene una salida, y la línea avisa que puede quedar hecho dos veces", () => {
+    expect(P("sin-saber").principal?.accion).toBe("seguir-sin-saber");
+    expect(P("sin-saber").secundario).toBeUndefined();
+    expect(TEXTOS.es.sinSaberLinea).toContain("dos veces");
+    expect(TEXTOS.en.sinSaberLinea).toContain("twice");
+  });
+
   it("los textos nunca prometen un ganador ni hablan de exchanges", () => {
     for (const l of LENGUAS) {
       for (const [k, v] of Object.entries(TEXTOS[l])) {

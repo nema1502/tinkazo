@@ -28,6 +28,7 @@ export type Estado =
   | "sin-fondos"
   | "cuenta-sin-armar"
   | "lento"
+  | "sin-saber"
   | "no-se-armo"
   | "no-se-sello"
   | "sorteo-trabado"
@@ -70,6 +71,7 @@ export const ESTADOS: readonly Estado[] = [
   "sin-fondos",
   "cuenta-sin-armar",
   "lento",
+  "sin-saber",
   "no-se-armo",
   "no-se-sello",
   "sorteo-trabado",
@@ -168,6 +170,7 @@ const CLAVES: Partial<Record<Estado, Claves>> = {
   "no-se-comprobo": { titulo: "noSeComproboTitulo", linea: "noSeComproboLinea", principal: ["noSeComproboPrincipal", "crear-otra"] },
   "sin-fondos": { titulo: "sinFondosTitulo", linea: "sinFondosLinea", principal: ["sinFondosPrincipal", "reintentar"] },
   lento: { titulo: "lentoTitulo", linea: "lentoLinea", principal: ["lentoPrincipal", "mirar"] },
+  "sin-saber": { titulo: "sinSaberTitulo", linea: "sinSaberLinea", principal: ["sinSaberPrincipal", "seguir-sin-saber"] },
   "no-se-sello": { titulo: "noSeSelloTitulo", linea: "noSeSelloLinea", principal: ["noSeSelloPrincipal", "sellar"] },
   "sorteo-trabado": { titulo: "sorteoTrabadoTitulo", linea: "sorteoTrabadoLinea", principal: ["sorteoTrabadoPrincipal", "sortear"], secundario: ["sorteoTrabadoSecundario", "comprobante"] },
   falla: { titulo: "fallaTitulo", linea: "fallaLinea", principal: ["fallaPrincipal", "empezar"] },

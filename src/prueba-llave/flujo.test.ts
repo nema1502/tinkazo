@@ -473,13 +473,38 @@ describe("sellar la lista", () => {
     ]) {
       m.rpc.consultarCruda = async () => leida;
       await m.f.mirar();
-      expect(m.f.estado).toBe("lento");
+      expect(m.f.estado).toBe("sin-saber");
       expect(leerSelloMandado(m.almacen)).toEqual(mandado);
       await m.f.sellar();
-      expect(m.f.estado).toBe("lento");
+      expect(m.f.estado).toBe("sin-saber");
     }
     expect(new Set(m.enviados).size).toBe(1);
     expect(m.simulados).toHaveLength(2);
+  });
+
+  it("un sello que la red ya olvidó tiene salida: Seguir lo deja de lado y se puede sellar otra vez", async () => {
+    const m = await conCuenta({
+      simulaciones: [simulacionDeSello(), {}, simulacionDeSello(), {}],
+      consulta: async () => {
+        throw new Error("sin red");
+      },
+    });
+    await m.f.sellar();
+    const vence = leerSelloMandado(m.almacen)?.vence ?? 0;
+    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 9_000_000, oldestLedgerCloseTime: vence + 8_000_000 });
+    await m.f.mirar();
+    expect(m.f.estado).toBe("sin-saber");
+    await m.f.seguirSinSaber();
+    expect(m.f.estado).toBe("cuenta-lista");
+    expect(leerSelloMandado(m.almacen)).toBeNull();
+    // Mientras la red todavía puede verlo, no hay salida: sigue en Mirar de nuevo.
+    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence - 5, oldestLedgerCloseTime: vence - 86_400 });
+    guardarSelloMandado({ hash: "cd".repeat(32), ronda: 5, vence, credentialId: "cred", contractId: CUENTA, desdeMs: INICIO_S * 1000 }, m.almacen);
+    await m.f.mirar();
+    expect(m.f.estado).toBe("lento");
+    await m.f.seguirSinSaber();
+    expect(m.f.estado).toBe("lento");
+    expect(leerSelloMandado(m.almacen)).not.toBeNull();
   });
 
   it("al abrir la página con un sello mandado sin saber si entró, abre en Mirar de nuevo y no ofrece sellar", async () => {
@@ -488,6 +513,21 @@ describe("sellar la lista", () => {
     const m = montar({ almacen, llaves: [{ credentialId: "cred", contractId: CUENTA, estado: "deployed" }] });
     await m.f.iniciar(OPCIONES);
     expect(m.f.estado).toBe("lento");
+  });
+
+  it("al abrir la página con un sello que la red ya olvidó, Seguir lo deja de lado y vuelve a la pantalla de siempre", async () => {
+    const almacen = almacenDeMemoria();
+    const vence = INICIO_S - 9_000_000;
+    guardarSelloMandado({ hash: "cd".repeat(32), ronda: 5, vence, credentialId: "cred", contractId: CUENTA, desdeMs: INICIO_S * 1000 }, almacen);
+    const m = montar({ almacen, llaves: [{ credentialId: "cred", contractId: CUENTA, estado: "deployed" }] });
+    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: INICIO_S, oldestLedgerCloseTime: INICIO_S - 86_400 });
+    await m.f.iniciar(OPCIONES);
+    expect(m.f.estado).toBe("lento");
+    await m.f.mirar();
+    expect(m.f.estado).toBe("sin-saber");
+    await m.f.seguirSinSaber();
+    expect(m.f.estado).toBe("ya-hay-llave");
+    expect(leerSelloMandado(almacen)).toBeNull();
   });
 
   it("con la red rechazando la transacción se dice, sin reintentar con otra", async () => {

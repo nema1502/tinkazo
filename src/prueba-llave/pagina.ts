@@ -243,6 +243,8 @@ async function hacer(accion: string): Promise<void> {
       return f.reintentar();
     case "mirar":
       return f.mirar();
+    case "seguir-sin-saber":
+      return f.seguirSinSaber();
     case "mandar":
       return f.mandar();
     case "costos":

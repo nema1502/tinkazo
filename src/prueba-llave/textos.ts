@@ -96,6 +96,10 @@ const ES = {
   lentoLinea: "Puede que haya salido igual. Tocá para mirar.",
   lentoPrincipal: "Mirar de nuevo",
 
+  sinSaberTitulo: "No se puede saber si salió",
+  sinSaberLinea: "Pasó demasiado tiempo para mirarlo. Si seguís, puede quedar hecho dos veces.",
+  sinSaberPrincipal: "Seguir",
+
   noSeArmoTitulo: "No se pudo armar la cuenta",
   noSeArmoLinea: "No se gastó nada tuyo. Probá de nuevo.",
   noSeArmoPrincipal: "Probar de nuevo",
@@ -288,6 +292,10 @@ const EN: Record<ClaveDePrueba, string> = {
   lentoTitulo: "This is taking a while",
   lentoLinea: "It may have worked anyway. Tap to check.",
   lentoPrincipal: "Check again",
+
+  sinSaberTitulo: "We can't tell if it went through",
+  sinSaberLinea: "Too much time has passed to check. If you go on, it may end up done twice.",
+  sinSaberPrincipal: "Continue",
 
   noSeArmoTitulo: "The account couldn't be set up",
   noSeArmoLinea: "Nothing of yours was spent. Try again.",

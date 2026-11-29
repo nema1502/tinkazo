@@ -287,10 +287,10 @@ describe("recibir el premio", () => {
     ]) {
       m.rpc.consultarCruda = async () => leida;
       await m.f.mirar();
-      expect(m.f.estado).toBe("lento");
+      expect(m.f.estado).toBe("sin-saber");
       expect(leerPremioPendiente(m.almacen)).toEqual(pago);
       await m.f.recibir();
-      expect(m.f.estado).toBe("lento");
+      expect(m.f.estado).toBe("sin-saber");
     }
     expect(m.enviados).toHaveLength(mandados);
     // Con el RPC guardando esos ledgers, sí se sabe que no entró: el registro sigue por pagar y se ofrece probar de nuevo.
@@ -298,6 +298,18 @@ describe("recibir el premio", () => {
     await m.f.mirar();
     expect(m.f.estado).toBe("no-llego-premio");
     expect(leerPremioPendiente(m.almacen)).toBeNull();
+  });
+
+  it("un pago que la red ya olvidó tiene salida: Seguir lo deja de lado y el premio se puede pedir de nuevo", async () => {
+    const m = montar({ premio: { destino: null }, consulta: sinRespuestaLuegoDelPrimero });
+    await m.f.crear();
+    const vence = leerPremioPendiente(m.almacen)?.vence ?? 0;
+    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 9_000_000, oldestLedgerCloseTime: vence + 8_000_000 });
+    await m.f.mirar();
+    expect(m.f.estado).toBe("sin-saber");
+    await m.f.seguirSinSaber();
+    expect(leerPremioPendiente(m.almacen)).toBeNull();
+    expect(m.f.estado).toBe("no-llego-premio");
   });
 
   it("si leer el saldo falla después de que entró, termina en las monedas con lo pagado y sin otro sobre", async () => {
@@ -537,16 +549,31 @@ describe("mandar las monedas", () => {
     // Pasada la hora, pero con un RPC que ya olvidó los ledgers en que pudo entrar: no se sabe y el envío queda guardado.
     m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 9_000_000, oldestLedgerCloseTime: vence + 8_000_000 });
     await m.f.mirar();
-    expect(m.f.estado).toBe("lento");
+    expect(m.f.estado).toBe("sin-saber");
     expect(leerEnvioPendiente(m.almacen)).not.toBeNull();
     await m.f.mandar();
-    expect(m.f.estado).toBe("lento");
+    expect(m.f.estado).toBe("sin-saber");
     expect(leerEnvioPendiente(m.almacen)).not.toBeNull();
     m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 10, oldestLedgerCloseTime: vence - 86_400 });
     await m.f.mirar();
     await new Promise((r) => setTimeout(r, 0));
     expect(m.f.estado).toBe("premio-listo");
     expect(leerEnvioPendiente(m.almacen)).toBeNull();
+  });
+
+  it("un envío que la red ya olvidó tiene salida: Seguir lo deja de lado y vuelve a lo que hay en la billetera", async () => {
+    const m = await conMonedas({ consulta: sinRespuestaLuegoDelPrimero });
+    const op = operacionDeLaPagina(m);
+    let n = 0;
+    m.rpc.simular = async () => ({ ok: true, authB64: n++ === 0 ? [entradaDeTransferencia(CUENTA, op, "direccion")] : [], latestLedger: 1000, simulacion: {} });
+    await m.f.mandar();
+    const vence = leerEnvioPendiente(m.almacen)?.vence ?? 0;
+    m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 9_000_000, oldestLedgerCloseTime: vence + 8_000_000 });
+    await m.f.mirar();
+    expect(m.f.estado).toBe("sin-saber");
+    await m.f.seguirSinSaber();
+    expect(leerEnvioPendiente(m.almacen)).toBeNull();
+    expect(m.f.estado).toBe("premio-listo");
   });
 
   it("un sobre vencido se rearma una vez con otro desbloqueo, y nunca se mandan dos distintos sin saber", async () => {

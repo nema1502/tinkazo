@@ -237,6 +237,10 @@ export class Flujo {
   private destinoListo: Destino | null = null;
   /** Lo último que mostró la pantalla con las monedas, para volver a ella si se cancela el desbloqueo. */
   private ultimoPremio: DatosDeEstado | null = null;
+  /** Lo mandado que la red ya no deja mirar: Seguir lo deja de lado. Solo se anota en la pantalla sin-saber. */
+  private sinSaber: { que: "sello" | "premio" | "envio"; hash: string } | null = null;
+  /** Con qué se abrió la página, para volver a esa pantalla. */
+  private opcionesDeInicio: OpcionesDeInicio | null = null;
 
   constructor(entorno: EntornoDelFlujo) {
     this.e = entorno;
@@ -249,6 +253,7 @@ export class Flujo {
 
   /** Cambia de pantalla. Cada cambio nuevo deja sin efecto lo que quedó esperando de uno anterior. */
   private ir(estado: Estado, datos: DatosDeEstado = {}): void {
+    if (estado !== "sin-saber") this.sinSaber = null;
     this.estado = estado;
     this.datos = datos;
     for (const fn of this.escuchas) fn(estado, datos);
@@ -262,6 +267,7 @@ export class Flujo {
 
   /** La pantalla con que abre la página, mirando el aparato y lo que quedó guardado. */
   async iniciar(o: OpcionesDeInicio): Promise<void> {
+    this.opcionesDeInicio = o;
     const pendiente = leerSelloPendiente(this.e.almacen);
     let llaves: LlaveGuardada[] = [];
     try {
@@ -1037,8 +1043,7 @@ export class Flujo {
       return;
     }
     // Todavía puede entrar, o el RPC ya no guarda esos ledgers: no se sabe, el sello queda guardado y no se arma otro.
-    this.falla("mirar", vencidaSinSaber(cruda, m.vence) ? "fuera-de-la-ventana" : "sin-respuesta");
-    this.ir("lento", { codigo: this.error });
+    this.trasNoSaber("sello", m.hash, vencidaSinSaber(cruda, m.vence));
   }
 
   private async cerrarSello(o: {
@@ -1447,8 +1452,7 @@ export class Flujo {
       return;
     }
     // Todavía puede entrar, o el RPC ya no guarda esos ledgers: el pago queda guardado y no se manda otro.
-    this.falla("mirar", vencidaSinSaber(cruda, p.vence) ? "fuera-de-la-ventana" : "sin-respuesta");
-    this.ir("lento", { codigo: this.error });
+    this.trasNoSaber("premio", p.hash, vencidaSinSaber(cruda, p.vence));
   }
 
   /** La cuenta de prueba que pide nota y recibe las monedas cuando el enlace no trae un destino. */
@@ -1764,7 +1768,45 @@ export class Flujo {
       return;
     }
     // Todavía puede entrar, o el RPC ya no guarda esos ledgers: el envío queda guardado y no se arma otro.
-    this.falla("mirar", vencidaSinSaber(cruda, e.vence) ? "fuera-de-la-ventana" : "sin-respuesta");
-    this.ir("lento", { codigo: this.error });
+    this.trasNoSaber("envio", e.hash, vencidaSinSaber(cruda, e.vence));
+  }
+
+  /**
+   * Lo mandado sigue sin aparecer. Si todavía puede entrar, Mirar de nuevo. Si la red ya pasó su vencimiento y no guarda los
+   * ledgers en que pudo entrar, mirar otra vez da siempre lo mismo: la pantalla sin-saber ofrece Seguir, que lo deja de lado.
+   */
+  private trasNoSaber(que: "sello" | "premio" | "envio", hash: string, olvidada: boolean): void {
+    this.falla("mirar", olvidada ? "fuera-de-la-ventana" : "sin-respuesta");
+    if (!olvidada) {
+      this.ir("lento", { codigo: this.error });
+      return;
+    }
+    this.ir("sin-saber", { codigo: this.error });
+    this.sinSaber = { que, hash };
+  }
+
+  /**
+   * Seguir desde sin-saber: se borra lo guardado de eso que ya no se puede mirar (solo si sigue siendo lo mismo) y se vuelve a
+   * lo que corresponde, con la cuenta conectada o desde la pantalla de inicio. Si había entrado, puede quedar hecho dos veces:
+   * la pantalla lo avisa. Fuera de esa pantalla no hace nada.
+   */
+  async seguirSinSaber(): Promise<void> {
+    const s = this.sinSaber;
+    if (this.estado !== "sin-saber" || !s) return;
+    this.sinSaber = null;
+    if (s.que === "sello" && leerSelloMandado(this.e.almacen)?.hash === s.hash) borrarSelloMandado(this.e.almacen);
+    if (s.que === "premio" && leerPremioPendiente(this.e.almacen)?.hash === s.hash) borrarPremioPendiente(this.e.almacen);
+    if (s.que === "envio" && leerEnvioPendiente(this.e.almacen)?.hash === s.hash) borrarEnvioPendiente(this.e.almacen);
+    this.error = "";
+    if (this.conexion) {
+      await this.trasLaConexion(++this.generacion, { recienCreada: false });
+      return;
+    }
+    if (this.opcionesDeInicio) {
+      ++this.generacion;
+      await this.iniciar(this.opcionesDeInicio);
+      return;
+    }
+    this.alComienzo();
   }
 }
