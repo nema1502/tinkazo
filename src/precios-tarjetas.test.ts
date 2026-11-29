@@ -65,7 +65,10 @@ describe("las tarjetas de precios", () => {
     expect(cards[0]?.querySelector('[data-i="prCardOrganizeFree"]')?.textContent).toBe(T[lang].prCardOrganizeFree);
     expect(cards[0]?.querySelector('[data-i="prCardFree"]')).toBeNull();
     expect(cards[0]?.querySelector('[data-i="prCardOrganizeLine"]')?.textContent).toBe(T[lang].prCardOrganizeLine);
-    expect(cards[0]?.querySelector('a[data-i="backHome"]')?.getAttribute("href")).toBe("/");
+    // Dice lo que hace, empezar a sortear, y no Volver a sortear, que es el enlace del final de la página.
+    expect(cards[0]?.querySelector('a[data-i="ctaGo"]')?.textContent).toBe(T[lang].ctaGo);
+    expect(cards[0]?.querySelector('a[data-i="ctaGo"]')?.getAttribute("href")).toBe("/#sortear");
+    expect(cards[0]?.querySelector('a[data-i="backHome"]')).toBeNull();
     expect(cards[1]?.querySelector('[data-i="prCardFree"]')?.textContent).toBe(T[lang].prCardFree);
     expect(cards[1]?.querySelector('[data-i="prCardParticipateLine"]')?.textContent).toBe(T[lang].prCardParticipateLine);
     expect(text(".lead")).toBe(T[lang].prNote);
@@ -89,6 +92,20 @@ describe("las tarjetas de precios", () => {
     expect(detalle).not.toBeNull();
     expect(document.querySelector(".precios-tarjetas")!.compareDocumentPosition(detalle!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelector('.precios-tarjetas [data-i="prComision"], .precios-tarjetas [data-i="prComisionT"], .precios-tarjetas h3')).toBeNull();
+  });
+
+  it.each(["es", "en"] as const)("fuera del plegado ninguna frase se repite, con comisión y sin ella, en %s", (lang) => {
+    for (const env of [{}, configured]) {
+      document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(html)?.[1]?.replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
+      setLang(lang);
+      pintarLaComision(document, comisionTexto(lang, env));
+      const frases = [...document.querySelectorAll("main [data-i]")]
+        .filter((el) => !el.closest("details"))
+        .flatMap((el) => (el.textContent ?? "").replace(/\s+/g, " ").trim().split(/(?<=\.) /))
+        .filter(Boolean);
+      expect(frases.length).toBeGreaterThan(12);
+      expect(frases.filter((f, i) => frases.indexOf(f) !== i), JSON.stringify(env)).toEqual([]);
+    }
   });
 
   it.each([false, true])("el retiro sigue independiente de la tarjeta de campaña (comisión: %s)", (commission) => {
