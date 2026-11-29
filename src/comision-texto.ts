@@ -11,7 +11,7 @@ import { entornoDelBuild } from "./stellar/venta-piloto";
  * donde van los números y este archivo los pone: el porcentaje, el mínimo y el ejemplo se escriben en un solo lugar, la
  * configuración del build (`stellar/comision-config.ts`), y ningún texto los repite.
  *
- * - `{p}`: el porcentaje (`2 %` o `2%`).
+ * - `{p}`: el porcentaje (`2 %` o `2%`), en español con un espacio que no se parte entre el número y el signo.
  * - `{m}`: el mínimo, con dos decimales (`1,50` o `1.50`).
  * - `{e}`: lo que carga una empresa que reparte 120 dólares digitales (`122,40` o `122.40`): el ejemplo del texto.
  *
@@ -22,6 +22,9 @@ import { entornoDelBuild } from "./stellar/venta-piloto";
 
 /** Lo que se reparte en el ejemplo de los textos: 120 dólares digitales. */
 const EJEMPLO = 120n * DOLAR;
+
+/** El espacio entre el número y el signo (`2 %`) no se parte: el signo nunca queda solo en el renglón de abajo. */
+const ESPACIO_DURO = "\u00a0";
 
 export interface TextoDeLaComision {
   p: string;
@@ -35,7 +38,7 @@ export function comisionTexto(idioma: Lang = getLang(), env: Record<string, unkn
   if (c === null) return null;
   const comision = comisionDe([EJEMPLO], c.pb, c.minimo);
   return {
-    p: porcentajeEnTexto(c.pb, idioma),
+    p: porcentajeEnTexto(c.pb, idioma).replace(" ", ESPACIO_DURO),
     m: dolaresEnTexto(c.minimo, idioma),
     e: dolaresEnTexto(totalACargar([EJEMPLO], comision), idioma),
   };

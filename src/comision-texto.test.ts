@@ -48,7 +48,19 @@ describe("los números", () => {
   });
 
   it("con la configuración, en español: 2 %, 1,50 y 122,40", () => {
-    expect(comisionTexto("es", CONFIGURADA)).toEqual({ p: "2 %", m: "1,50", e: "122,40" });
+    expect(comisionTexto("es", CONFIGURADA)).toEqual({ p: "2\u00a0%", m: "1,50", e: "122,40" });
+  });
+
+  it("en español el número y el signo van con un espacio que no se parte, para que el signo no quede solo en otro renglón", () => {
+    const p = comisionTexto("es", CONFIGURADA)?.p ?? "";
+    expect(p).toBe("2\u00a0%");
+    expect(p).not.toMatch(/ /);
+    expect(comisionTexto("es", { ...CONFIGURADA, VITE_COMISION_PB: "250" })?.p).toBe("2,5\u00a0%");
+    // Y al pintarla queda igual en el texto, también el del número grande.
+    document.body.innerHTML = `<template data-con-comision><div data-comision><p data-i="prCardPercentage">{p}</p><p data-i="prComision">x</p></div></template>`;
+    pintarLaComision(document, comisionTexto("es", CONFIGURADA));
+    expect(document.querySelector('[data-i="prCardPercentage"]')?.textContent).toBe("2\u00a0%");
+    expect(document.querySelector('[data-i="prComision"]')?.textContent).toContain("paga a Tinkazo 2\u00a0% del total");
   });
 
   it("con la configuración, en inglés: 2%, 1.50 y 122.40", () => {
@@ -57,7 +69,7 @@ describe("los números", () => {
 
   it("con otro porcentaje y otro mínimo, otros números", () => {
     const c = comisionTexto("es", { ...CONFIGURADA, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2" });
-    expect(c).toEqual({ p: "2,5 %", m: "2,00", e: "123,00" });
+    expect(c).toEqual({ p: "2,5\u00a0%", m: "2,00", e: "123,00" });
   });
 
   it("con una variable de menos no se dice nada", () => {

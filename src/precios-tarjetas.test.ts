@@ -15,7 +15,8 @@ const configured = {
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
   VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
-const text = (selector: string): string => document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+// Junta los espacios del HTML pero no el espacio duro, que es parte del texto (2 %).
+const text = (selector: string): string => document.querySelector(selector)?.textContent?.replace(/[ \t\r\n]+/g, " ").trim() ?? "";
 const rule = (selector: string): string => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
 
 beforeEach(() => {
@@ -48,7 +49,7 @@ describe("las tarjetas de precios", () => {
       expect([...document.querySelectorAll(".precios-tarjeta > h2")].map((el) => el.textContent)).toEqual([
         T[idioma].prCardOrganize, T[idioma].prCardParticipate, T[idioma].prCardCompany,
       ]);
-      expect(text('[data-i="prCardPercentage"]')).toBe(idioma === "es" ? "2,5 %" : "2.5%");
+      expect(text('[data-i="prCardPercentage"]')).toBe(idioma === "es" ? "2,5\u00a0%" : "2.5%");
       expect(text('[data-i="prComisionT"]')).toBe(T[idioma].prComisionT);
       expect(text('[data-i="prComision"]')).toBe(conLaComision(String(T[idioma].prComision), commission));
       expect(document.querySelector('[data-comision] a[data-i="prComisionLink"]')?.getAttribute("href")).toBe("/crear-campana.html");
