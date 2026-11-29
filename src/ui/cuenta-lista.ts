@@ -93,11 +93,12 @@ export interface CuentaDelPaso {
 /** Las dos salidas, y volver a entrar cuando la sesión se cerró. */
 export interface SalidasDelPaso {
   cerrarSesion(): Promise<void>;
-  pasarAPrueba(): void;
+  /** Pasa a Prueba (recarga la página). Devuelve si el cambio se pidió: con la guarda cerrada o sin poder recargar, `false`. */
+  pasarAPrueba(): boolean;
   puedePasarAPrueba(): boolean;
   entrarDeNuevo(): void | Promise<void>;
-  /** «Sortear en Prueba»: pasa a Prueba y entra solo con la cuenta de prueba. Sin esto, como «Pasar a Prueba». */
-  practicarEnPrueba?(): void;
+  /** «Sortear en Prueba»: pasa a Prueba y entra solo con la cuenta de prueba. Sin esto, como «Pasar a Prueba». Devuelve lo mismo. */
+  practicarEnPrueba?(): boolean;
   /** Volver a cargar, con una espera pasada de tiempo: recarga la página. Sin esto, la recarga del navegador. */
   recargar?(): void;
 }
@@ -2217,18 +2218,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
         return;
       case "confirmar-codigo":
         return confirmarCodigo();
+      // La etapa de salir a Prueba se cuenta cuando el cambio de modo se pidió y salió. La recarga empieza después de este
+      // toque, así que el conteo todavía sale de esta página.
       case "pasar-a-prueba":
-        if (salidas.puedePasarAPrueba()) {
-          contarPasoOficial("prueba", network.name);
-          salidas.pasarAPrueba();
-        }
+        if (salidas.puedePasarAPrueba() && salidas.pasarAPrueba()) contarPasoOficial("prueba", network.name);
         return;
-      case "practicar":
+      case "practicar": {
         if (!salidas.puedePasarAPrueba()) return;
-        contarPasoOficial("prueba", network.name);
-        if (salidas.practicarEnPrueba) salidas.practicarEnPrueba();
-        else salidas.pasarAPrueba();
+        const salio = salidas.practicarEnPrueba ? salidas.practicarEnPrueba() : salidas.pasarAPrueba();
+        if (salio) contarPasoOficial("prueba", network.name);
         return;
+      }
       case "salir-y-entrar":
       case "entrar-de-nuevo":
         return salir("entrar");

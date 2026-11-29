@@ -261,22 +261,38 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     expect(enviados).toEqual([]);
   });
 
-  it("cuenta antes de salir a Prueba una sola vez, conservando el cambio de modo", async () => {
+  it("cuenta la salida a Prueba cuando el cambio de modo se pidió y salió, una sola vez", async () => {
     const { salidas } = await abrir({}, { acceso: "libre" });
     const alSalir: unknown[][] = [];
-    salidas.pasarAPrueba.mockImplementation(() => { alSalir.push([...enviados]); });
+    salidas.pasarAPrueba.mockImplementation(() => {
+      alSalir.push([...enviados]);
+      return true;
+    });
     boton(t("modeSwitchToTest")).click();
     boton(t("modeSwitchToTest")).click();
     expect(salidas.pasarAPrueba).toHaveBeenCalledTimes(2);
-    expect(alSalir).toEqual([
-      [{ e: "oficial_step", p: { paso: "prueba" } }],
-      [{ e: "oficial_step", p: { paso: "prueba" } }],
-    ]);
-    expect(enviados).toHaveLength(1);
+    // Cuando se pide el cambio todavía no se contó nada: el conteo sale recién con la respuesta.
+    expect(alSalir).toEqual([[], [{ e: "oficial_step", p: { paso: "prueba" } }]]);
+    expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "prueba" } }]);
+    expect(validarConteo(enviados[0])).toMatchObject({ ok: true });
+  });
+
+  it("un cambio de modo que no salió no cuenta ni gasta la etapa, y el que sale después sí", async () => {
+    const { salidas } = await abrir({}, { acceso: "libre" });
+    salidas.pasarAPrueba.mockReturnValue(false);
+    boton(t("modeSwitchToTest")).click();
+    expect(salidas.pasarAPrueba).toHaveBeenCalledTimes(1);
+    expect(enviados).toEqual([]);
+    expect(sessionStorage.getItem("tinkazo.contados")).toBeNull();
+    salidas.pasarAPrueba.mockReturnValue(true);
+    boton(t("modeSwitchToTest")).click();
+    expect(salidas.pasarAPrueba).toHaveBeenCalledTimes(2);
+    expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "prueba" } }]);
   });
 
   it("una salida bloqueada o un clic no confiable no cambia el modo ni consume el conteo", async () => {
     const { salidas } = await abrir({}, { acceso: "libre" });
+    salidas.pasarAPrueba.mockReturnValue(true);
     aceptarClicsDePrueba(false);
     boton(t("modeSwitchToTest")).click();
     aceptarClicsDePrueba(true);
@@ -290,7 +306,17 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "prueba" } }]);
   });
 
-  it.each([true, false])("Sortear en Prueba cuenta antes de la salida (salida propia: %s)", async (propia) => {
+  it("en la red de prueba el cambio de modo sale igual, pero no cuenta una etapa de Oficial", async () => {
+    network.name = "testnet";
+    const { salidas } = await abrir({}, { acceso: "libre" });
+    salidas.pasarAPrueba.mockReturnValue(true);
+    boton(t("modeSwitchToTest")).click();
+    expect(salidas.pasarAPrueba).toHaveBeenCalledTimes(1);
+    expect(enviados).toEqual([]);
+  });
+
+  /** El final con el regalo lleno, donde está Sortear en Prueba. La salida que devuelve `salio`, propia o la de siempre. */
+  async function abrirConSortearEnPrueba(propia: boolean, salio: boolean[]) {
     const { acceso, datos } = accesoSimulado();
     acceso.cuponGuardado = () => null;
     datos.bienvenida = { estado: "lista", sorteos: 3 };
@@ -299,8 +325,11 @@ describe("las métricas del cupón y de salir a Prueba", () => {
       return { ok: true, datos: { ok: true, repetido: false, sorteosSumados: 0, sorteos: { quedan: 0, proximoVence: null }, sigue: "lista", regalo: "lleno" } };
     });
     const sim = cuentaSimulada({ activacion: "lista", proteccion: "lista" });
-    let alSalir: unknown[] = [];
-    const salida = vi.fn(() => { alSalir = [...enviados]; });
+    const alSalir: unknown[][] = [];
+    const salida = vi.fn((): boolean => {
+      alSalir.push([...enviados]);
+      return salio[alSalir.length - 1] ?? false;
+    });
     const salidas = { ...salidasSimuladas(), ...(propia ? { practicarEnPrueba: salida } : { pasarAPrueba: salida }) };
     const promesa = abrirCuentaLista(sim.cuenta, salidas, { para: "entrada", celular: false, acceso });
     await pasa();
@@ -308,10 +337,27 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     principal().click();
     await pasa();
     expect(enviados).toEqual([]);
+    return { salida, alSalir, promesa };
+  }
+
+  it.each([true, false])("Sortear en Prueba cuenta cuando la salida salió, no antes ni si falla (salida propia: %s)", async (propia) => {
+    const { salida, alSalir, promesa } = await abrirConSortearEnPrueba(propia, [false, true]);
+    boton(t("pagoSortearEnPrueba")).click();
+    expect(enviados).toEqual([]);
+    boton(t("pagoSortearEnPrueba")).click();
+    expect(salida).toHaveBeenCalledTimes(2);
+    expect(alSalir).toEqual([[], []]);
+    expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "prueba" } }]);
+    principal().click();
+    await expect(promesa).resolves.toBe(true);
+  });
+
+  it.each([true, false])("Sortear en Prueba desde la red de prueba no cuenta (salida propia: %s)", async (propia) => {
+    network.name = "testnet";
+    const { salida, promesa } = await abrirConSortearEnPrueba(propia, [true]);
     boton(t("pagoSortearEnPrueba")).click();
     expect(salida).toHaveBeenCalledTimes(1);
-    expect(alSalir).toEqual([{ e: "oficial_step", p: { paso: "prueba" } }]);
-    expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "prueba" } }]);
+    expect(enviados).toEqual([]);
     principal().click();
     await expect(promesa).resolves.toBe(true);
   });
