@@ -6,6 +6,8 @@ Una prueba, solo en la red de prueba, de que una persona puede crear una llave c
 
 La persona crea una llave (una passkey) con su huella, su cara o la clave de su aparato. De esa llave nace una cuenta de contrato en la red de prueba, con la llave como único firmante: Tinkazo no queda como firmante ni como administrador. Con esa cuenta se sella una lista de ejemplo en el contrato vigente de la red de prueba (`docs/deployments.md`) y, cuando nace la ronda, se sortea.
 
+La lista es la de ejemplo del sitio (`src/state.ts`), copiada en `src/prueba-llave/lista.ts`. Cada corrida la sella con una cuenta nueva, y el verificador avisa cuando la misma lista la selló otra cuenta: con una lista propia de la prueba, el comprobante salía con ese aviso cada vez que la búsqueda de sellos terminaba antes de que el recorrido leyera el veredicto. La del sitio la sella cualquiera que prueba el sitio, y el verificador ya la reconoce como de ejemplo.
+
 Paga todo una cuenta descartable que se crea en el navegador y fondea el grifo de la red de prueba. No hay servidor nuestro, ni retransmisor, ni llaves nuestras. La llave solo firma la entrada de autorización de `seal`.
 
 La prueba mide, en cada paso (crear la cuenta, sellar, sortear), lo que cobró la red y lo que escribió, leído de lo que contesta la red y sin estimar nada: total, inclusión, recursos, alquiler, instrucciones y bytes escritos. Las cifras son de la red de prueba. No son el precio de la red principal: en la red de prueba las entradas nacen con la vida mínima (120.960 ledgers) y no con los 2.073.600 publicados para la principal. Lo que se traslada son los bytes y las entradas, no los XLM.

@@ -8,6 +8,7 @@ import type { RespuestaConsulta, RespuestaEnvio } from "../stellar/envio";
 import { entradaDe } from "./ayuda-de-pruebas";
 import type { RespuestaCruda } from "./cobro";
 import { ErrorDeEntrada } from "./error-de-entrada";
+import { datosDeLaLista } from "./lista";
 import type { Estado } from "./estados";
 import { Flujo, type EntornoDelFlujo, type OpcionesDeInicio, type RpcDelFlujo } from "./flujo";
 import type { Pagador } from "./pagador";
@@ -20,8 +21,8 @@ import { armarLectura } from "./transacciones";
 const CUENTA = RED_DE_PRUEBA.verificador;
 const FIRMA48 = "ab".repeat(48);
 const INICIO_S = 1_800_000_000;
-const NOMBRES = ["Ana", "Nora", "Beto"];
-const GANADOR = select(randomnessOf(FIRMA48), listHash(canonicalList(NOMBRES.join("\n"))), 3, 1)[0] ?? 0;
+const NOMBRES = datosDeLaLista().nombres;
+const GANADOR = select(randomnessOf(FIRMA48), listHash(canonicalList(NOMBRES.join("\n"))), NOMBRES.length, 1)[0] ?? 0;
 
 const DOM = (name: string): Error => Object.assign(new Error(name), { name });
 

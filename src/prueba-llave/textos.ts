@@ -46,7 +46,7 @@ const ES = {
   armandoLinea: "Tarda unos segundos.",
 
   cuentaListaTitulo: "Tu cuenta está lista",
-  cuentaListaLinea: "Ahora sellá una lista de ejemplo con Ana, Nora y Beto. Tu llave la aprueba.",
+  cuentaListaLinea: "Ahora sellá la lista de ejemplo del sitio. Tu llave la aprueba.",
   cuentaListaPrincipal: "Sellar la lista",
 
   sellandoTitulo: "Sellando la lista",
@@ -239,7 +239,7 @@ const EN: Record<ClaveDePrueba, string> = {
   armandoLinea: "It takes a few seconds.",
 
   cuentaListaTitulo: "Your account is ready",
-  cuentaListaLinea: "Now seal a sample list with Ana, Nora and Beto. Your key approves it.",
+  cuentaListaLinea: "Now seal the site's sample list. Your key approves it.",
   cuentaListaPrincipal: "Seal the list",
 
   sellandoTitulo: "Sealing the list",
