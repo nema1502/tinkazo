@@ -120,7 +120,7 @@ PRECIOS = "alta:4:3:90,p10:10:10:365"
 # - Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de
 #   bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.
 # - Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.
-# - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: unos 40 al activarse y abrir la línea.
+# - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: unos 40 al activarse y abrir la línea, con los 30 de la activación adentro.
 # - Cada pago de un premio o retiro firmado con una cuenta de Google: 20.
 # - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la
 #   cuenta es nueva.

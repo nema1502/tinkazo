@@ -23,7 +23,7 @@ curl -fsS -H "Authorization: Bearer $T" $P/v1/patrocinio/estado
    - Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).
    - Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.
    - Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.
-   - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: unos 40 al activarse y abrir la línea.
+   - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: unos 40 al activarse y abrir la línea, con los 30 de la activación adentro.
    - Cada pago de un premio o retiro firmado con una cuenta de Google: 20.
    - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la cuenta es nueva.
    - Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `"0"`): 40 por sorteo del paquete, más 30 si la cuenta es nueva.
@@ -190,7 +190,7 @@ Todo lo demás queda como en la tabla de arriba. Después de cada despliegue, pa
 4. Mientras están prendidas, mirar `estado` al empezar y al terminar: `firmasSinExplicar` tiene que seguir en 0 o cerca. Cada persona con una compra cargada explica hasta 9 firmas por día durante 7 días aunque no haga nada, así que el aviso de cobros sin explicar puede llegar tarde.
 5. Con la venta cerrada la vigilancia espera todo apagado: si el aviso Patrocinio de la app prendido en Pollar llega con la venta cerrada, apagarlas ya.
 
-**Créditos de más por cada compra cargada.** Una compra cargada reserva lo que se fijó al darla (530 el primer paquete) hasta que se paga o pasan 7 días, aunque la carga ya haya gastado parte. Con los créditos cargados justo para las tarjetas (la cuenta de Antes del evento), cada compra cargada sin pagar deja sin margen a unas 2 tarjetas. Durante el piloto, cargar en Pollar 400 créditos de más por cada compra cargada sin pagar (`recargosPendientes` en `estado`), o anularla con `compra anular` si nunca tuvo QR.
+**Créditos de más por cada compra cargada.** Una compra cargada reserva lo que se fijó al darla hasta que se paga o pasan 7 días, aunque la carga ya haya gastado parte. Con el piso en 0 son 380 la primera compra de cada persona y 150 las siguientes, sin nada del paquete. Con los créditos cargados justo para las tarjetas (la cuenta de Antes del evento), cada compra cargada sin pagar deja sin margen a unas 2 tarjetas. Durante el piloto, cargar en Pollar 400 créditos de más por cada compra cargada sin pagar (`recargosPendientes` en `estado`), o anularla con `compra anular` si nunca tuvo QR.
 
 - **Pausar la venta sin desplegar**: `POST /v1/admin/ventas/pausar` con la clave de operar (y `reanudar` para volver). No empieza ninguna compra ni nace ninguna orden nueva, y lo que ya está en camino se termina. Cerrarla del todo es desplegar otra vez con las variables del despliegue 1.
 - **Soltar las reservas**: `node scripts/cupones.mjs compra soltar --ref pausa-0001` (la ruta `POST /v1/admin/compras/soltar` `{ref}`, con la clave de operar) cierra de una vez todas las compras sin cargar (motivo `soltada`) y dice cuántas y cuántos créditos volvieron. Las cargadas no se tocan: tienen su dinero en camino. Una cargada se suelta de a una con `compra anular`, que suelta también su recargo. Una compra sin cargar suelta su reserva sola a la hora.
