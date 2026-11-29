@@ -1,6 +1,13 @@
-/** Los tipos de Cloudflare Workers que usa el servicio de la sala (Durable Objects y runtime). Sin el paquete
- * `@cloudflare/workers-types` instalado, este es el mínimo que el typecheck necesita; si algún día entra
- * el paquete, este archivo se reemplaza por `"types": ["@cloudflare/workers-types"]` en el tsconfig. */
+/** Los tipos de Cloudflare Workers que usan los servicios de `workers/` (Durable Objects y runtime). Lo incluye el
+ * `tsconfig.json` de cada servicio. Sin el paquete `@cloudflare/workers-types` instalado, este es el mínimo que el
+ * typecheck necesita; si algún día entra el paquete, este archivo se reemplaza por
+ * `"types": ["@cloudflare/workers-types"]` en cada tsconfig. */
+
+/** `crypto.subtle.timingSafeEqual`: una extensión de Cloudflare para comparar secretos en tiempo constante. */
+interface SubtleCrypto {
+  timingSafeEqual(a: ArrayBuffer | ArrayBufferView, b: ArrayBuffer | ArrayBufferView): boolean;
+}
+
 declare module "cloudflare:workers" {
   export class DurableObject<Env = unknown, State = unknown> {
     ctx: DurableObjectState;
