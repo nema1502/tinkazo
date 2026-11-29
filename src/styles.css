@@ -2008,23 +2008,32 @@
     padding: 24px; background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh);
     overflow-wrap: anywhere;
   }
-  .precios-tarjeta > h2 { font-size: 22px; line-height: 1.25; }
+  /* Un título de tarjeta es un título de la marca: 900 y apretado (docs/marca.md, "Tipografía"). */
+  .precios-tarjeta > h2 { font-size: var(--letra-prin); font-weight: 900; letter-spacing: -0.02em; line-height: 1.25; }
   .precios-numero { font-size: clamp(36px, 4vw, 48px); font-weight: 900; line-height: 1.1; }
-  .precios-texto { max-width: 680px; color: var(--ink2); font-size: 16px; margin-top: 8px; }
+  .precios-texto { max-width: 680px; color: var(--ink2); font-size: var(--letra-sec); margin-top: 8px; }
   .precios-tarjeta .precios-texto { margin-top: 0; }
   .precios-tarjeta .sec-link { margin-top: auto; padding-top: 14px; }
   .precios-seccion { padding: 14px 0 0; }
   .precios-paquetes { max-width: 900px; list-style: none; padding-left: 0; margin-top: 12px; }
-  .precios-notas { font-size: 16px; }
-  .precios-nunca { max-width: 680px; color: var(--ink2); font-size: 16px; margin-top: 8px; padding-left: 0; list-style: none; display: grid; gap: 8px; }
+  .precios-notas { font-size: var(--letra-sec); }
+  .precios-nunca { max-width: 680px; color: var(--ink2); font-size: var(--letra-sec); margin-top: 8px; padding-left: 0; list-style: none; display: grid; gap: 8px; }
   .precios-nunca li { display: flex; gap: 10px; }
   .precios-nunca [aria-hidden] { color: var(--teal-ink); font-weight: 800; }
   .precios-detalle { padding: 14px 0 30px; }
   .precios-volver { padding: 0 0 40px; }
-  /* El piso de lectura también alcanza los rótulos, el plegado y la navegación,
-     solo en esta página: los componentes compartidos conservan sus reglas. */
+  /* El piso de lectura alcanza toda la página, solo en esta: los rótulos, el plegado, el pie entero y la cabecera
+     entera, con el chip de la cuenta de quien tiene una sesión guardada (su nombre y por dónde entró). Lo demás de
+     la cabecera y del pie ya está en 16 px o más. Los componentes compartidos conservan sus reglas en las otras páginas. */
   .precios-pagina .kicker, .precios-pagina details.tecnico summary,
-  .precios-pagina .langs button, .precios-pagina footer .bar, .precios-pagina .pies a { font-size: 16px; }
+  .precios-pagina .langs button, .precios-pagina .cc-nombre, .precios-pagina .cc-via,
+  .precios-pagina footer .bar, .precios-pagina .pies a { font-size: var(--letra-sec); }
+  /* De 761 a 1000 px, tres columnas quedaban apretadas: dos tarjetas por fila, y la de la campaña debajo, a lo ancho
+     (como .como-tarjetas, que pasa de cuatro a dos columnas en el mismo tramo). */
+  @media (min-width: 761px) and (max-width: 1000px) {
+    .precios-tarjetas { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .precios-tarjeta[data-comision] { grid-column: 1 / -1; }
+  }
   @media (max-width: 760px) {
     .precios-tarjetas { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
     .precios-tarjeta { padding: 20px; }
@@ -2183,7 +2192,7 @@
   }
   @media (prefers-reduced-motion: reduce) { .cmp-espera .cortina-puntos i { animation: none; } }
   /* Los enlaces de texto, del color de la casa y no del azul del navegador. */
-  .note a, .txstatus a, .entity a, main > section > a.sec-link { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; }
+  .note a, .txstatus a, .entity a, main > section > a.sec-link, .precios-tarjeta > a.sec-link { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 2px; }
 
   /* El hero muestra el producto: una partida de verdad, con la llama encima. */
   .hero-portada { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 24px 40px; }

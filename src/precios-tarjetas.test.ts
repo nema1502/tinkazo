@@ -18,6 +18,24 @@ const configured = {
 // Junta los espacios del HTML pero no el espacio duro, que es parte del texto (2 %).
 const text = (selector: string): string => document.querySelector(selector)?.textContent?.replace(/[ \t\r\n]+/g, " ").trim() ?? "";
 const rule = (selector: string): string => css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
+/** Las reglas del CSS, sin comentarios: cada lista de selectores con sus declaraciones, dentro o fuera de un @media. */
+const reglas = (): { selectores: string[]; declaraciones: string }[] =>
+  [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, s, d]) => ({
+    selectores: (s ?? "").split(",").map((x) => x.trim()),
+    declaraciones: d ?? "",
+  }));
+/** Los tamaños de letra que declaran las reglas de un selector, tal como están escritos. */
+const tamanos = (selector: string): string[] =>
+  reglas()
+    .filter(({ selectores }) => selectores.includes(selector))
+    .flatMap(({ declaraciones }) => [...declaraciones.matchAll(/font-size:\s*([^;]+)/g)].map((m) => (m[1] ?? "").trim()));
+/** Las variables de letra de :root (--letra-sec y --letra-prin), en px. */
+const variables = new Map([...css.matchAll(/(--letra-[a-z-]+):\s*(\d+)px/g)].map((m) => [m[1] ?? "", Number(m[2])]));
+/** Un tamaño de letra en px: el escrito, el de una variable de letra o el mínimo de un clamp. */
+const letra = (valor: string): number => {
+  const variable = /^var\((--[a-z-]+)\)$/.exec(valor)?.[1];
+  return variable !== undefined ? (variables.get(variable) ?? Number.NaN) : Number(/(\d+(?:\.\d+)?)px/.exec(valor)?.[1]);
+};
 
 beforeEach(() => {
   document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(html)?.[1]?.replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
@@ -166,20 +184,57 @@ describe("las tarjetas de precios", () => {
     expect(css).toMatch(/@media \(max-width: 760px\)\s*\{\s*\.precios-tarjetas \{[^}]*grid-auto-flow: row;[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   });
 
-  it("no quedan letras menores de 16 px ni estilos en línea en el contenido de precios", () => {
-    expect(document.querySelector("main [style]")).toBeNull();
-    expect(html).toContain('class="precios-pagina"');
-    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => selector?.includes(".precios-"));
-    expect(rules.length).toBeGreaterThan(5);
-    for (const [, selector, declarations] of rules) {
-      for (const [, size] of (declarations ?? "").matchAll(/font-size:\s*(\d+)px/g)) {
-        expect(Number(size), selector).toBeGreaterThanOrEqual(16);
+  it("de 761 a 1000 px van dos tarjetas por fila y la de la campaña debajo, a lo ancho", () => {
+    const tramo = /@media \(min-width: 761px\) and \(max-width: 1000px\)\s*\{\s*(\.precios-tarjetas \{[^}]*\})\s*(\.precios-tarjeta\[data-comision\] \{[^}]*\})\s*\}/.exec(css);
+    expect(tramo?.[1]).toContain("grid-auto-flow: row");
+    expect(tramo?.[1]).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+    expect(tramo?.[2]).toContain("grid-column: 1 / -1");
+  });
+
+  it("el título de cada tarjeta lleva el peso de los títulos de la marca y la letra principal", () => {
+    expect(tamanos(".precios-tarjeta > h2")).toEqual(["var(--letra-prin)"]);
+    expect(rule(".precios-tarjeta > h2")).toContain("font-weight: 900");
+  });
+
+  it("los enlaces de las tarjetas llevan el mismo subrayado que los enlaces de texto de la página", () => {
+    const enlaces = reglas().find(({ selectores }) => selectores.includes(".precios-tarjeta > a.sec-link"));
+    expect(enlaces?.selectores).toContain("main > section > a.sec-link");
+    expect(enlaces?.declaraciones).toContain("text-decoration-thickness: 2px");
+    expect(enlaces?.declaraciones).toContain("text-underline-offset: 2px");
+  });
+
+  it("el piso de 16 px alcanza la página entera, con la cabecera y el pie completos, y sale de la variable de letra", () => {
+    expect(letra("var(--letra-sec)")).toBe(16);
+    const piso = [
+      ".precios-pagina .kicker", ".precios-pagina details.tecnico summary",
+      // La cabecera entera: es y en, y el chip de una sesión guardada (su nombre y por dónde entró).
+      ".precios-pagina .langs button", ".precios-pagina .cc-nombre", ".precios-pagina .cc-via",
+      ".precios-pagina footer .bar", ".precios-pagina .pies a",
+      ".precios-texto", ".precios-notas", ".precios-nunca",
+    ];
+    for (const selector of piso) expect(tamanos(selector), selector).toEqual(["var(--letra-sec)"]);
+    // Lo demás de la cabecera ya está en 16 px o más en sus reglas comunes: los enlaces, Más, el chip y su inicial.
+    for (const selector of [".topnav a", ".topnav .mas-btn", ".cuenta-chip", ".cuenta-chip .hello-face.cc-letra"]) {
+      expect(tamanos(selector).length, selector).toBeGreaterThan(0);
+      for (const t of tamanos(selector)) expect(letra(t), selector).toBeGreaterThanOrEqual(16);
+    }
+  });
+
+  it("ninguna regla de precios baja de 16 px ni escribe a mano los tamaños que ya son variables", () => {
+    const dePrecios = reglas().filter(({ selectores }) => selectores.some((s) => s.includes(".precios-")));
+    expect(dePrecios.length).toBeGreaterThan(5);
+    for (const { selectores, declaraciones } of dePrecios) {
+      for (const [, valor] of declaraciones.matchAll(/font-size:\s*([^;]+)/g)) {
+        const v = (valor ?? "").trim();
+        expect(letra(v), selectores.join(", ")).toBeGreaterThanOrEqual(16);
+        expect(v, selectores.join(", ")).not.toMatch(/^(16|22)px$/);
       }
     }
-    expect(rule(".precios-notas")).toContain("font-size: 16px");
-    for (const selector of [".precios-pagina .kicker", ".precios-pagina details.tecnico summary", ".precios-pagina .langs button", ".precios-pagina footer .bar", ".precios-pagina .pies a"]) {
-      expect(css, selector).toContain(selector);
-    }
+  });
+
+  it("no quedan estilos en línea en el contenido de precios", () => {
+    expect(document.querySelector("main [style]")).toBeNull();
+    expect(html).toContain('class="precios-pagina"');
   });
 });
 
