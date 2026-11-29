@@ -35,13 +35,21 @@ describe("la página de juegos", () => {
     expect(title).not.toMatch(/background/);
   });
 
-  it("lleva el color de cada juego en el borde de la tarjeta, no detrás del nombre", () => {
+  it("lleva el color de cada juego en una franja dentro del borde de la tarjeta, no detrás del nombre", () => {
     for (const [i, card] of cards.entries()) {
       expect(card.classList.contains("juego-franja")).toBe(true);
       expect(card.getAttribute("style")).toBe(`--juego-color: var(--${games[i]?.[2]})`);
       expect(card.querySelector(".juego-txt [style]")).toBeNull();
     }
-    expect(declarations(".juego.juego-franja")).toMatch(/border-top:\s*6px solid var\(--juego-color, var\(--ink\)\)/);
+    const stripe = declarations(".juego.juego-franja::before");
+    expect(stripe).toMatch(/content:\s*""/);
+    expect(stripe).toMatch(/display:\s*block/);
+    expect(stripe).toMatch(/height:\s*6px/);
+    expect(stripe).toMatch(/background:\s*var\(--juego-color, var\(--ink\)\)/);
+    // La franja no reemplaza el borde de tinta: ninguna regla de la franja toca el borde.
+    for (const rule of rules.filter((r) => /juego-franja/.test(r[1] ?? ""))) {
+      expect(rule[2]).not.toMatch(/border/);
+    }
   });
 
   it("las tarjetas de juego de las otras páginas conservan su borde de tinta de arriba", () => {
@@ -52,7 +60,7 @@ describe("la página de juegos", () => {
     const colored = rules.filter((r) => /--juego-color/.test(r[2] ?? ""));
     expect(colored.length).toBeGreaterThan(0);
     for (const rule of colored) {
-      expect(rule[1]?.trim()).toBe(".juego.juego-franja");
+      expect(rule[1]?.trim()).toBe(".juego.juego-franja::before");
     }
     const pages = readdirSync(".").filter((file) => file.endsWith(".html"));
     let shared = 0;
