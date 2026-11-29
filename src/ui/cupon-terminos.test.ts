@@ -1,22 +1,26 @@
-import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { T } from "../i18n";
 
-it("los términos describen la llegada, el canje aceptado y el paso a Prueba sin cambiar la privacidad del conteo", () => {
+/**
+ * Lo que los Términos dicen de los conteos del cupón, en los dos idiomas. Que terminos.html lleve el mismo texto que el
+ * diccionario en español lo vigila `src/contar.test.ts`, con los espacios normalizados.
+ */
+
+it("los términos describen la llegada, el canje y el paso a Prueba tal como se cuentan, sin cambiar la privacidad del conteo", () => {
   const disclosures = {
     es: [
-      "llegar con un cupón",
-      "si el cupón llegó en Oficial o dentro de una app",
-      "abrirlo, que se acepte el canje de un cupón, activar la cuenta, protegerla, dejarla lista y pasar a Prueba",
+      "abrir el enlace de un cupón",
+      "si el enlace del cupón se abrió en un navegador común o dentro del navegador de otra aplicación, como una red social",
+      "abrirlo, canjear un cupón sin usar, activar la cuenta, protegerla, dejarla lista y pasar a Prueba",
       "con unos pocos datos de una lista cerrada",
       "Nunca nombres, la lista, tu cuenta ni la hora: se guarda solo el total de cada día, y esos totales son públicos.",
       "Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse.",
       "Si tu navegador pide que no te sigan, tampoco lo contamos.",
     ],
     en: [
-      "arriving with a coupon",
-      "whether the coupon arrived in Live mode or inside an app",
-      "opening it, having a coupon redemption accepted, activating the account, protecting it, getting it ready and switching to Test",
+      "opening a coupon link",
+      "whether the coupon link was opened in a regular browser or in the browser built into another app, like a social network",
+      "opening it, redeeming an unused coupon, activating the account, protecting it, getting it ready and switching to Test",
       "with a few details from a closed list",
       "Never names, the list, your account or the time: only each day's total is kept, and those totals are public.",
       "This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored.",
@@ -28,7 +32,7 @@ it("los términos describen la llegada, el canje aceptado y el paso a Prueba sin
       expect.soft(T[language].tmMore2, `${language}: ${disclosure}`).toContain(disclosure);
     }
   }
-  const html = readFileSync(new URL("../../terminos.html", import.meta.url), "utf8");
-  const fallback = /<li data-i="tmMore2">([^<]*)<\/li>/u.exec(html)?.[1];
-  expect(fallback, "el respaldo público coincide con el diccionario en español").toBe(T.es.tmMore2);
+  // Lo de antes mezclaba el modo Oficial con el lugar, y decía aceptado también para un cupón repetido.
+  expect(T.es.tmMore2).not.toMatch(/llegó en Oficial|que se acepte el canje/);
+  expect(T.en.tmMore2).not.toMatch(/arrived in Live mode|redemption accepted/);
 });
