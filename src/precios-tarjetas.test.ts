@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { problemasDeLasPaginasConCobro, textosConCobro } from "./alta-textos-con-cobro";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
 import { comisionTexto, conLaComision, pintarLaComision } from "./comision-texto";
 import { costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
@@ -161,5 +162,34 @@ describe("las tarjetas de precios", () => {
     for (const selector of [".precios-pagina .kicker", ".precios-pagina details.tecnico summary", ".precios-pagina .langs button", ".precios-pagina footer .bar", ".precios-pagina .pies a"]) {
       expect(css, selector).toContain(selector);
     }
+  });
+});
+
+describe("con la compra a la vista", () => {
+  // La venta abierta para todos en la publicación de producción: es cuando el freno mira las páginas.
+  const PRODUCCION = { VERCEL_ENV: "production", VITE_ALTA: "1", VITE_ALTA_PAGO: "1", VITE_VENTA_ABIERTA: "1", VITE_PATROCINIO_URL_MAINNET: "https://portero.example" };
+
+  it.each(["es", "en"] as const)("la nota de arriba, con comisión o sin ella, y la tarjeta Organizar dicen lo mismo en %s", (lang) => {
+    const conCompra = { ...T[lang], ...textosConCobro()[lang] };
+    for (const d of [T[lang], conCompra]) {
+      // El regalo de los primeros 3 sorteos oficiales lo dicen las dos notas y el número grande, o ninguno de los tres.
+      const conRegalo = [d.prNote, d.prNoteComision, d.prCardOrganizeFree].map((t) => /\b3\b/.test(String(t)));
+      expect(new Set(conRegalo).size, JSON.stringify(conRegalo)).toBe(1);
+    }
+    // Con la compra: el modo Prueba es gratis, y en el Oficial va un cupón o se compran sorteos oficiales.
+    const prueba = lang === "es" ? /^El modo Prueba es gratis\. En el modo Oficial, usás el cupón de tu evento o comprás sorteos oficiales\./ : /^Test mode is free\. In Live mode, you use a coupon from your event or buy Live draws\./;
+    for (const k of ["prNote", "prNoteComision"]) expect(conCompra[k], k).toMatch(prueba);
+    expect(conCompra.prNoteComision).toContain(String(T[lang].prNoteComision).match(lang === "es" ? /Las campañas de empresa[^.]*\./ : /Company campaigns[^.]*\./)?.[0]);
+    expect(conCompra.prCardOrganizeFree).toBe(lang === "es" ? "Gratis en Prueba" : "Free in Test");
+    expect(conCompra.prCardOrganizeLine).toMatch(lang === "es" ? /^En el modo Oficial, con un cupón o comprando sorteos oficiales\.$/ : /^In Live mode, with a coupon or by buying Live draws\.$/);
+    // Participar y comprobar no cambia: es gratis siempre, con la compra o sin ella.
+    for (const k of ["prCardFree", "prCardParticipateLine"]) expect(conCompra[k], k).toBe(T[lang][k]);
+  });
+
+  it("el freno de la compra vigila también los textos de las tarjetas, y cada clave suya está escrita una sola vez", () => {
+    const problemas = problemasDeLasPaginasConCobro(PRODUCCION, { "precios.html": html }, "2026-11-18").join("\n");
+    for (const k of ["prNote", "prCardOrganizeFree", "prCardOrganizeLine"]) expect(problemas, k).toContain(`data-i="${k}"`);
+    // Con la misma clave en dos lugares, el freno pasaría con uno solo de los dos al día.
+    for (const k of Object.keys(textosConCobro().es)) expect(html.split(`data-i="${k}"`).length - 1, k).toBeLessThanOrEqual(1);
   });
 });

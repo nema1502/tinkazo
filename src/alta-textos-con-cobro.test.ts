@@ -84,7 +84,9 @@ describe("lo que cambia con la compra", () => {
     const { T } = await import("./i18n");
     for (const k of Object.keys(CON_FECHA.es)) {
       for (const l of IDIOMAS) expect(typeof T[l][k], `${l} ${k}`).toBe("string");
-      expect(paginas.some((p) => leer(p).includes(`data-i="${k}"`) || leer(p).includes(`data-i-html="${k}"`) || leer(p).includes(`data-desc-clave="${k}"`)), k).toBe(true);
+      // `data-i-con-comision`: la clave que toma un elemento cuando hay comisión (la nota de arriba de precios).
+      const atributos = ["data-i", "data-i-html", "data-desc-clave", "data-i-con-comision"];
+      expect(paginas.some((p) => atributos.some((a) => leer(p).includes(`${a}="${k}"`))), k).toBe(true);
     }
   });
 
