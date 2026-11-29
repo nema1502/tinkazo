@@ -238,7 +238,9 @@ describe("las tarjetas de precios", () => {
     for (const { selectores } of reglas().filter(({ selectores }) => selectores.some((s) => s.includes(".precios-")))) {
       for (const s of selectores) expect(s).not.toMatch(/\.cc-|\.langs/);
     }
-    expect(tamanos(".langs button")).toEqual(["14px"]);
+    // La regla común de los botones de idioma sigue en 14 px. Otra página puede subirlos con una regla propia: acá
+    // importa que la común esté y que Precios no tenga la suya.
+    expect(tamanos(".langs button")).toContain("14px");
     // Lo demás de la cabecera ya está en 16 px o más en sus reglas comunes: los enlaces, Más, el botón del chip y su inicial.
     for (const selector of [".topnav a", ".topnav .mas-btn", ".cuenta-chip", ".cuenta-chip .hello-face.cc-letra"]) {
       expect(tamanos(selector).length, selector).toBeGreaterThan(0);
