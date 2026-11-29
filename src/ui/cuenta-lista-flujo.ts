@@ -222,6 +222,8 @@ function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
 
 export const TOPE_AL_ENTRAR_MS = 8_000;
 export const TOPE_AL_SELLAR_MS = 4_000;
+/** Con la variable prendida, lo que el botón de sellar espera la pantalla del paso después de la lectura. */
+const TOPE_DEL_BOTON_MS = 4_000;
 
 type Extra = Pick<OpcionesDelPaso, "inicial" | "volverA" | "alSeguir" | "alAbrir" | "cupon" | "aPedido">;
 
@@ -464,7 +466,8 @@ export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o
  * paso con lo que leyó, aunque la memoria diga que la cuenta se está creando (en otra pestaña pudo quedar lista). Lo distinto:
  * - la cuenta que ya terminó el paso en esta carga sigue sin leer;
  * - el paso se empieza a bajar mientras se lee, porque ya no viene bajado desde la entrada, y el botón dice «Revisando tu
- *   cuenta…» hasta que el paso está abierto, no se pudo bajar o se supo que no hace falta;
+ *   cuenta…» hasta que el paso está abierto, no se pudo bajar o se supo que no hace falta, y como mucho 4 segundos después
+ *   de la lectura;
  * - se abre con `aPedido: "sorteo"` y se cuenta la etapa «se abrió» del embudo.
  */
 async function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
@@ -485,9 +488,22 @@ async function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Pro
     o.alRevisar?.(false);
     return true;
   }
-  await bajada;
-  // El botón vuelve a su texto recién con el paso abierto (o si no se pudo bajar): el toque nunca queda mudo.
-  const a = await prepararPaso("sello", { ...o, inicial: e, aPedido: "sorteo" }).finally(() => o.alRevisar?.(false));
+  // El botón vuelve a su texto con el paso abierto o si no se pudo bajar: el toque nunca queda mudo. Si la descarga sigue
+  // en vuelo 4 segundos después de la lectura (el wifi de un evento), vuelve igual, como con la variable apagada, y el paso
+  // se abre cuando llegue: la descarga no se corta.
+  let devuelto = false;
+  const devolverElBoton = (): void => {
+    if (devuelto) return;
+    devuelto = true;
+    o.alRevisar?.(false);
+  };
+  const reloj = setTimeout(devolverElBoton, TOPE_DEL_BOTON_MS);
+  const a = await bajada
+    .then(() => prepararPaso("sello", { ...o, inicial: e, aPedido: "sorteo" }))
+    .finally(() => {
+      clearTimeout(reloj);
+      devolverElBoton();
+    });
   if (!a.abrio) return false;
   void import("./contadores").then(
     ({ contarPasoOficial }) => contarPasoOficial("abrio", network.name),
