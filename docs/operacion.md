@@ -36,7 +36,7 @@ Mirar `estado` y anotar la hora, `creditos`, `piso`, `margen`, `altasPausadas`, 
 
 Con alguna forma de pago prendida, o con alguna pausa puesta, `estado` trae además el bloque `pagos` (la sección Los pagos de premios, los retiros y el alta de quien ganó, más abajo). Anotar `pagos.gasto24h` contra `pagos.topeStroops`, `pagos.premio.fallo24h` y `pagos.retiro.fallo24h` contra `pagos.rechazosPorDia`, `pagos.altaPremio.hoy` contra `pagos.altasPremioDia`, `firmasPagos` y `costosRetiro24h`.
 
-**La cuenta: `margen` tiene que ser al menos 165 × tarjetas sin canjear + 15 × curiosos esperados + 20 × reintentos esperados.**
+**La cuenta: `margen` tiene que ser al menos 165 × tarjetas sin canjear + 15 × curiosos esperados + 20 × reintentos esperados, más lo que todavía pueden gastar las tarjetas ya canjeadas, que con el piso en 300 no se cuenta en él.**
 
 | Qué se ve | Qué quiere decir | Qué se hace |
 |---|---|---|
