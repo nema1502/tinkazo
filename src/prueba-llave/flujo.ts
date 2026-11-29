@@ -1364,6 +1364,12 @@ export class Flujo {
         }
         const desbloqueos = this.e.puente.desbloqueosHechos() - antes;
         if (!this.vigente(g)) return;
+        // La llave firmó lo mismo que se mostró: si no, la firma no sale de la página y no se pide nada a la red.
+        if (!firmoLoMismo(firmada, c.contractId, operacion, raiz)) {
+          this.falla("mandar", "firma-cambiada");
+          this.ir("no-se-envio", { codigo: this.error });
+          return;
+        }
         this.ir("enviando");
 
         // 3. El sobre final se arma ahora, con su vida de 30 s, y se simula exigiendo la firma.

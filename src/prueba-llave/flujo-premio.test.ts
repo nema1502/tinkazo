@@ -1,7 +1,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import type { RespuestaConsulta, RespuestaEnvio } from "../stellar/envio";
-import { entradaDe, entradaDeTransferencia, eventoDeTransferencia } from "./ayuda-de-pruebas";
+import { comoFirmada, entradaDe, entradaDeTransferencia, eventoDeTransferencia } from "./ayuda-de-pruebas";
 import type { RespuestaCruda } from "./cobro";
 import { destinoDeLaPagina, type OpcionesDePremio } from "./destino";
 import type { Estado } from "./estados";
@@ -69,11 +69,11 @@ function montar(a: Ajustes = {}) {
       return { credentialId: "cred", contractId: CUENTA, entrada: { fuente: "historial", ledgerDeNacimiento: 99, segundosBuscando: 1.2, desbloqueos: 1 } };
     },
     llavesGuardadas: async () => a.llaves ?? [],
-    firmarEntrada: async (entrada) => {
+    firmarEntrada: async (entrada, vence) => {
       if (a.firmarFalla) throw a.firmarFalla;
       desbloqueos++;
       firmadas.push(entrada);
-      return entradaDe(CUENTA, 555);
+      return comoFirmada(entrada, vence);
     },
     desbloqueosHechos: () => desbloqueos,
   };
@@ -359,9 +359,9 @@ describe("mandar las monedas", () => {
     m.rpc.simular = async () => ({ ok: true, authB64: sim++ === 0 ? [entradaDeTransferencia(CUENTA, op, "direccion")] : [], latestLedger: 1000, simulacion: {} });
     let n = 0;
     m.puente.desbloqueosHechos = () => n;
-    m.puente.firmarEntrada = async () => {
+    m.puente.firmarEntrada = async (entrada, vence) => {
       n += 2;
-      return entradaDe(CUENTA, 555);
+      return comoFirmada(entrada, vence);
     };
     await m.f.mandar();
     expect(m.f.estado).toBe("enviado");
@@ -377,6 +377,23 @@ describe("mandar las monedas", () => {
     expect(m.f.datos.cancelada).toBe(true);
     expect(leerEnvioPendiente(m.almacen)).toBeNull();
     expect(m.f.medidas.envios).toHaveLength(0);
+    // Solo se mandó la cuenta de prueba que pide nota: ninguna moneda salió.
+    expect(m.enviados).toHaveLength(1);
+  });
+
+  it("si la llave devuelve firmada otra llamada que la que se mostró, no se simula ni se manda", async () => {
+    const m = await conMonedas();
+    const op = operacionDeLaPagina(m);
+    m.rpc.simular = async (tx) => {
+      m.simulados.push(tx);
+      return { ok: true, authB64: [entradaDeTransferencia(CUENTA, op, "direccion")], latestLedger: 1000, simulacion: {} };
+    };
+    m.puente.firmarEntrada = async () => entradaDe(CUENTA, 555);
+    await m.f.mandar();
+    expect(m.f.estado).toBe("no-se-envio");
+    expect(m.f.error).toBe("firma-cambiada");
+    expect(m.simulados).toHaveLength(1);
+    expect(leerEnvioPendiente(m.almacen)).toBeNull();
     // Solo se mandó la cuenta de prueba que pide nota: ninguna moneda salió.
     expect(m.enviados).toHaveLength(1);
   });
