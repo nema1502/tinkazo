@@ -7,7 +7,7 @@ import { destinoDeLaPagina, type OpcionesDePremio } from "./destino";
 import type { Estado } from "./estados";
 import { Flujo, type EntornoDelFlujo, type OpcionesDeInicio, type RpcDelFlujo } from "./flujo";
 import type { Pagador } from "./pagador";
-import { anotarRegistroDePremio, guardarEnvioPendiente, leerEnvioPendiente, leerPremioPendiente, leerRegistroDePremio, type Almacen } from "./pendiente";
+import { anotarRegistroDePremio, guardarCreacionPendiente, guardarEnvioPendiente, leerEnvioPendiente, leerPremioPendiente, leerRegistroDePremio, type Almacen } from "./pendiente";
 import { MONTO_DEL_PREMIO, NOTA_DE_PRUEBA } from "./premio";
 import type { PuenteKit } from "./puente-tipos";
 import { RED_DE_PRUEBA } from "./red";
@@ -208,6 +208,22 @@ describe("recibir el premio", () => {
     expect(leerRegistroDePremio(CUENTA, m.almacen)).toMatchObject({ estado: "pagado" });
     expect(leerPremioPendiente(m.almacen)).toBeNull();
     expect(m.f.medidas.premio).toMatchObject({ monto: "100000000" });
+  });
+
+  it("una billetera creada que no se llegó a conectar recibe el premio una vez al terminarla con Probar de nuevo", async () => {
+    const almacen = almacenDeMemoria();
+    guardarCreacionPendiente({ credentialId: "cred", hashCreacion: "ab".repeat(32) }, almacen);
+    const m = montar({ premio: { destino: null }, almacen, llaves: [{ credentialId: "cred", contractId: CUENTA, estado: "deployed" }] });
+    await m.f.iniciar(OPCIONES);
+    expect(m.f.estado).toBe("cuenta-sin-armar");
+    await m.f.rehacerCuenta();
+    expect(m.f.estado).toBe("premio-listo");
+    expect(m.f.datos).toMatchObject({ recibido: true });
+    // Solo el pago del premio: ninguna creación se armó otra vez.
+    expect(m.enviados).toHaveLength(1);
+    expect(leerRegistroDePremio(CUENTA, m.almacen)).toMatchObject({ estado: "pagado" });
+    await m.f.rehacerCuenta();
+    expect(m.enviados).toHaveLength(1);
   });
 
   it("con el registro en pagado no se manda otro premio, sea cual sea el saldo", async () => {

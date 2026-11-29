@@ -280,7 +280,9 @@ export class Flujo {
     if ((estado === "inicio" || estado === "premio-inicio" || estado === "ya-hay-llave") && (creacion || llaves.some((l) => l.estado !== "deployed"))) {
       this.credencialPendiente = creacion?.credentialId ?? llaves.find((l) => l.estado !== "deployed")?.credentialId ?? null;
       if (this.credencialPendiente) {
-        this.ir("cuenta-sin-armar", llaves.some((l) => l.estado === "deployed") ? { conLlaveLista: true } : {});
+        // La llave que quedó a medias no cuenta como la otra lista aunque su cuenta ya esté creada: Probar de nuevo la termina.
+        const otraLista = llaves.some((l) => l.estado === "deployed" && l.credentialId !== this.credencialPendiente);
+        this.ir("cuenta-sin-armar", otraLista ? { conLlaveLista: true } : {});
         return;
       }
     }
@@ -456,7 +458,21 @@ export class Flujo {
       this.alComienzo();
       return;
     }
+    this.credencialPendiente = id;
     this.ir("armando");
+    // Si la cuenta de esta llave ya está creada, se conecta esa. Otra creación de una cuenta que existe no puede entrar.
+    let guardadas: LlaveGuardada[] = [];
+    try {
+      guardadas = await this.e.puente.llavesGuardadas();
+    } catch {
+      guardadas = [];
+    }
+    if (!this.vigente(g)) return;
+    const lista = guardadas.find((l) => l.credentialId === id && l.estado === "deployed");
+    if (lista) {
+      await this.conectarLaQueYaEsta(g, lista);
+      return;
+    }
     // Si ya había una creación mandada, primero se mira si entró.
     const previa = leerCreacionPendiente(this.e.almacen);
     if (previa?.hashCreacion) {
@@ -481,6 +497,30 @@ export class Flujo {
       if (!this.vigente(g)) return;
       this.falla("crear", "rehacer", e instanceof Error ? e.message : "desconocido");
       await this.irSinCuenta(g, "no-se-armo");
+    }
+  }
+
+  /**
+   * La llave ya tiene su cuenta creada: se conecta sin armar nada. Si ahora no se puede leer, se prueba de nuevo después.
+   * Si la creación de esa llave se hizo en esta página y no se llegó a cerrar, se cierra ahora como recién creada.
+   */
+  private async conectarLaQueYaEsta(g: number, llave: LlaveGuardada): Promise<void> {
+    try {
+      const conexion = await this.e.puente.conectar(llave.credentialId, llave.contractId);
+      if (!this.vigente(g)) return;
+      this.conexion = conexion;
+      const sinCerrar = leerCreacionPendiente(this.e.almacen)?.credentialId === llave.credentialId;
+      if (sinCerrar) borrarCreacionPendiente(this.e.almacen);
+      this.credencialPendiente = null;
+      await this.trasLaConexion(g, { recienCreada: sinCerrar });
+    } catch (e) {
+      if (!this.vigente(g)) return;
+      if (e instanceof ErrorDeEntrada) {
+        this.irPorErrorDeEntrada("crear", e);
+        return;
+      }
+      this.falla("crear", "conectar", e instanceof Error ? e.message : "desconocido");
+      await this.irSinCuenta(g, "cuenta-sin-armar");
     }
   }
 
@@ -542,7 +582,8 @@ export class Flujo {
     const codigo = this.error;
     let conLlaveLista = false;
     try {
-      conLlaveLista = (await this.e.puente.llavesGuardadas()).some((l) => l.estado === "deployed");
+      const aMedias = this.credencialPendiente;
+      conLlaveLista = (await this.e.puente.llavesGuardadas()).some((l) => l.estado === "deployed" && l.credentialId !== aMedias);
     } catch {
       conLlaveLista = false;
     }

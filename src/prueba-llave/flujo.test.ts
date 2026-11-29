@@ -13,7 +13,7 @@ import { datosDeLaLista } from "./lista";
 import type { Estado } from "./estados";
 import { Flujo, type EntornoDelFlujo, type OpcionesDeInicio, type RpcDelFlujo } from "./flujo";
 import type { Pagador } from "./pagador";
-import { guardarSelloMandado, guardarSelloPendiente, leerCreacionPendiente, leerSelloMandado, leerSelloPendiente, type Almacen, type SelloPendiente } from "./pendiente";
+import { guardarCreacionPendiente, guardarSelloMandado, guardarSelloPendiente, leerCreacionPendiente, leerSelloMandado, leerSelloPendiente, type Almacen, type SelloPendiente } from "./pendiente";
 import type { PuenteKit } from "./puente-tipos";
 import { RED_DE_PRUEBA } from "./red";
 import type { ResultadoDeSimulacion } from "./rpc";
@@ -578,6 +578,68 @@ describe("al abrir la página", () => {
     await sola.f.crear();
     expect(sola.f.estado).toBe("no-se-armo");
     expect(sola.f.datos.conLlaveLista).toBeUndefined();
+  });
+
+  it("una creación sin cerrar cuya cuenta ya existe se termina con Probar de nuevo, sin armar otra", async () => {
+    const almacen = almacenDeMemoria();
+    guardarCreacionPendiente({ credentialId: "cred", hashCreacion: "ab".repeat(32) }, almacen);
+    const m = montar({ almacen, llaves: [{ credentialId: "cred", contractId: CUENTA, estado: "deployed" }] });
+    let consultadas = 0;
+    m.rpc.consultarCruda = async () => {
+      consultadas++;
+      throw new Error("se cortó");
+    };
+    await m.f.iniciar(OPCIONES);
+    expect(m.f.estado).toBe("cuenta-sin-armar");
+    // La misma llave no se ofrece como otra lista: Probar de nuevo es lo que la termina.
+    expect(m.f.datos.conLlaveLista).toBeUndefined();
+    await m.f.rehacerCuenta();
+    expect(m.f.estado).toBe("cuenta-lista");
+    expect(consultadas).toBe(0);
+    expect(m.simulados).toHaveLength(0);
+    expect(m.enviados).toHaveLength(0);
+    expect(leerCreacionPendiente(m.almacen)).toBeNull();
+  });
+
+  it("probar de nuevo con una llave cuya cuenta ya existe conecta esa cuenta y nunca arma otra creación", async () => {
+    const almacen = almacenDeMemoria();
+    guardarCreacionPendiente({ credentialId: "cred", hashCreacion: "" }, almacen);
+    const m = montar({ almacen, llaves: [{ credentialId: "cred", contractId: CUENTA, estado: "deployed" }] });
+    let rehechas = 0;
+    m.puente.rehacerCreacion = async () => {
+      rehechas++;
+      return { contractId: CUENTA, funcB64: "func", authB64: ["auth"] };
+    };
+    await m.f.rehacerCuenta();
+    expect(m.f.estado).toBe("cuenta-lista");
+    expect(m.f.contractId).toBe(CUENTA);
+    expect(rehechas).toBe(0);
+    expect(m.simulados).toHaveLength(0);
+    expect(m.enviados).toHaveLength(0);
+    expect(leerCreacionPendiente(m.almacen)).toBeNull();
+  });
+
+  it("si esa cuenta no se puede leer ahora, probar de nuevo la conecta cuando vuelve, y nunca se arma otra creación", async () => {
+    const m = montar({ llaves: [{ credentialId: "cred", contractId: CUENTA, estado: "deployed" }] });
+    const conectarDeVerdad = m.puente.conectar;
+    m.puente.conectar = async () => {
+      throw new Error("se cortó");
+    };
+    let rehechas = 0;
+    m.puente.rehacerCreacion = async () => {
+      rehechas++;
+      return { contractId: CUENTA, funcB64: "func", authB64: ["auth"] };
+    };
+    guardarCreacionPendiente({ credentialId: "cred", hashCreacion: "" }, m.almacen);
+    await m.f.rehacerCuenta();
+    expect(m.f.estado).toBe("cuenta-sin-armar");
+    expect(m.f.error).toBe("conectar:se cortó");
+    m.puente.conectar = conectarDeVerdad;
+    await m.f.rehacerCuenta();
+    expect(m.f.estado).toBe("cuenta-lista");
+    expect(rehechas).toBe(0);
+    expect(m.simulados).toHaveLength(0);
+    expect(m.enviados).toHaveLength(0);
   });
 
   it("en un anfitrión fuera de la lista no ofrece nada", async () => {
