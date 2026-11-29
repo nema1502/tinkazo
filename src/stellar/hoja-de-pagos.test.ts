@@ -84,10 +84,12 @@ describe("la parte de pagos de la hoja de operación", () => {
     expect(pagos).toContain("72 horas");
     expect(cobros).toContain("export const ORDEN_CON_PAGO_VIVE_MS = 30 * 24 * 3_600_000;");
     expect(pagos).toContain("hasta 30 días");
-    expect(wrangler).toMatch(/^CREDITOS_POR_SORTEO = "40"$/m);
-    expect(wrangler).toMatch(/^CREDITOS_POR_ALTA = "30"$/m);
-    expect(pagos).toContain("40 créditos por cada sorteo");
-    expect(pagos).toContain("30 más mientras la cuenta no se active");
+    // El piso de mainnet corre en 0 por sorteo y por alta: la hoja nombra las dos variables y dice que hoy valen 0.
+    expect(wrangler).toMatch(/^CREDITOS_POR_SORTEO = "0"$/m);
+    expect(wrangler).toMatch(/^CREDITOS_POR_ALTA = "0"$/m);
+    expect(pagos).toContain("`CREDITOS_POR_SORTEO` créditos por cada sorteo");
+    expect(pagos).toContain("`CREDITOS_POR_ALTA` más mientras la cuenta no se active");
+    expect(pagos).toContain('los dos están en `"0"` y el piso queda en la base de 300');
     expect(herramienta).toContain("const FORMA_REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;");
     expect(pagos).toContain("hasta 64, empezando por una letra o un número");
   });
