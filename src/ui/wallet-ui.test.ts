@@ -11,8 +11,9 @@ import { contarEntradaConRed, contarPasoOficial } from "./contadores";
  *   se suman por separado (issue #83). Retomar una sesión no pasa por acá: lo cuida el contador de siempre.
  * - El paso «Dejá tu cuenta lista» cuenta cada etapa una vez por pestaña y por etapa, solo en la red principal.
  *
- * Todo anónimo, como el contador: sin token, sin id, sin cuenta, sin nombre. Las etapas `cupon` y `prueba` se prueban
- * desde `cuenta-lista.test.ts`, y la lectura del cupón en `cupon-metricas.test.ts`.
+ * Todo anónimo, como el contador: sin token, sin id, sin cuenta, sin nombre. Lo que hacen las etapas `cupon` y `prueba` se
+ * prueba en `cuenta-lista.test.ts`, y la lectura del cupón en `cupon-metricas.test.ts`. Acá se vigila por texto dónde se
+ * cuentan y que lleven la red de config.
  */
 
 const DESTINO = "https://c.tinkazo.app/v1/contar";
@@ -137,5 +138,30 @@ describe("los ganchos quedan puestos donde el consejo vive", () => {
     expect(pollar).toMatch(/contarPasoOficial\("activada",\s*network\.name\)/);
     expect(pollar).toMatch(/contarPasoOficial\("protegida",\s*network\.name\)/);
     expect(pollar).toMatch(/contarPasoOficial\("lista",\s*network\.name\)/);
+  });
+
+  it("el canje nuevo y la salida a Prueba los cuenta cuenta-lista.ts, con la red de config y después de saber el resultado", () => {
+    const lista = fuente("./cuenta-lista.ts");
+    // El canje: solo si no es repetido, con la respuesta del servicio en la mano.
+    expect(lista).toMatch(/if \(!r\.datos\.repetido\) contarPasoOficial\("cupon",\s*network\.name\)/);
+    // La salida: recién cuando el cambio de modo se pidió y salió, en los dos botones.
+    expect(lista).toMatch(/salidas\.puedePasarAPrueba\(\) && salidas\.pasarAPrueba\(\)\) contarPasoOficial\("prueba",\s*network\.name\)/);
+    expect(lista).toMatch(/const salio = salidas\.practicarEnPrueba \? salidas\.practicarEnPrueba\(\) : salidas\.pasarAPrueba\(\);\s*if \(salio\) contarPasoOficial\("prueba",\s*network\.name\)/);
+    expect(lista.match(/contarPasoOficial\(/g)).toHaveLength(3);
+  });
+
+  it("ninguna etapa se cuenta con una red fija: todas llevan la de config", () => {
+    for (const ruta of ["./wallet-ui.ts", "./cuenta-lista.ts", "../stellar/wallet-pollar.ts"]) {
+      const texto = fuente(ruta);
+      const llamadas = texto.match(/contarPasoOficial\([^)]*\)/g) ?? [];
+      expect(llamadas.length, ruta).toBeGreaterThan(0);
+      for (const llamada of llamadas) expect(llamada, ruta).toMatch(/^contarPasoOficial\("[a-z]+",\s*network\.name\)$/);
+    }
+  });
+
+  it("la llegada con cupón se cuenta una vez por pestaña, con una clave que no lleva el código", () => {
+    const cupon = fuente("./cupon-enlace.ts");
+    expect(cupon).toMatch(/contarUnaVez\("cupon_llegada",\s*"cupon_llegada",\s*\{ donde: env\.enApp \? "app" : "oficial" \}\)/);
+    expect(cupon).not.toMatch(/[^a-zA-Z]contar\(/);
   });
 });
