@@ -85,16 +85,8 @@ describe("los textos del paso antes del primer sello oficial", () => {
     for (const k of ["csTitulo", "csTenes", "csTenes1", "csSinForma"]) expect(TEXTOS_AL_SORTEO.en[k], k).toMatch(/\bLive draws?\b/);
   });
 
-  it("los títulos tienen cinco palabras o menos, con una excepción decidida: el título en español tiene seis", () => {
-    // «Antes de tu primer sorteo oficial» es el título de la tabla propuesta y pasa el tope por una palabra: queda como
-    // excepción decidida. La alternativa de cuatro palabras es «Tu primer sorteo oficial».
-    for (const k of TITULOS) {
-      for (const l of IDIOMAS) {
-        const tope = k === "csTitulo" && l === "es" ? 6 : 5;
-        expect(palabras(TEXTOS_AL_SORTEO[l][k] as string), `${l} ${k}`).toBeLessThanOrEqual(tope);
-      }
-    }
-    expect(palabras(TEXTOS_AL_SORTEO.es.csTitulo as string)).toBe(6);
+  it("los títulos tienen cinco palabras o menos", () => {
+    for (const k of TITULOS) for (const l of IDIOMAS) expect(palabras(TEXTOS_AL_SORTEO[l][k] as string), `${l} ${k}`).toBeLessThanOrEqual(5);
   });
 
   it("las líneas a la vista tienen nueve palabras o menos, y los botones seis o menos", () => {
@@ -106,7 +98,7 @@ describe("los textos del paso antes del primer sello oficial", () => {
   it("cada texto, palabra por palabra", () => {
     expect(TEXTOS_AL_SORTEO).toEqual({
       es: {
-        csTitulo: "Antes de tu primer sorteo oficial",
+        csTitulo: "Tu primer sorteo oficial",
         csLinea: "Preparamos tu cuenta una sola vez. No pagás nada.",
         csBoton: "Preparar mi cuenta",
         csHaciendo: "Preparando tu cuenta…",
@@ -125,7 +117,7 @@ describe("los textos del paso antes del primer sello oficial", () => {
         csSinForma: "Ahí preparás tu cuenta con tu primer sorteo oficial.",
       },
       en: {
-        csTitulo: "Before your first Live draw",
+        csTitulo: "Your first Live draw",
         csLinea: "We set up your account once. You pay nothing.",
         csBoton: "Set up my account",
         csHaciendo: "Setting up your account…",

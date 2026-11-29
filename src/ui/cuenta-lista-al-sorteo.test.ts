@@ -490,7 +490,7 @@ describe("con aPedido: sorteo, las reglas sobre toda la matriz", () => {
     for (const { s, v } of todas()) if (s.e.para !== "premio" && s.e.para !== "pago") expect(portadaDe(v).forma, `${s.grupo} ${s.nombre}`).not.toBe("dos");
   });
 
-  it("Antes de tu primer sorteo oficial solo si la cuenta no existe en la red", () => {
+  it("Tu primer sorteo oficial solo si la cuenta no existe en la red", () => {
     let vistos = 0;
     for (const { s, v } of todas()) {
       if (!clavesDe(v).includes("csTitulo")) continue;

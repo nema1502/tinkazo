@@ -9,7 +9,7 @@ import type { Boton, CajaVista, EntradaVista, Texto, Vista } from "./cuenta-list
  * - Con `otro` (Tus dólares), lo de siempre más Volver en todo estado que no es el final.
  * - Con `sorteo` (el sello, el sorteo, el error del sello y los dos caminos del cupón), además: siempre la forma de un
  *   solo paso, y los textos nuevos, cada uno solo cuando la pantalla sabe lo que afirma:
- *   - «Antes de tu primer sorteo oficial» solo si la cuenta no existe en la red (una cuenta que no existe nunca selló).
+ *   - «Tu primer sorteo oficial» solo si la cuenta no existe en la red (una cuenta que no existe nunca selló).
  *     Sin saber si existe, «Dejá tu cuenta lista», que no afirma nada;
  *   - la línea y el botón que preparan la cuenta, solo si la pantalla no sabe que ya está en la red;
  *   - «Último paso» solo con la primera parte lista;

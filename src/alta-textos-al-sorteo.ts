@@ -18,7 +18,7 @@
  */
 export const TEXTOS_AL_SORTEO: { es: Record<string, string>; en: Record<string, string> } = {
   es: {
-    csTitulo: "Antes de tu primer sorteo oficial",
+    csTitulo: "Tu primer sorteo oficial",
     csLinea: "Preparamos tu cuenta una sola vez. No pagás nada.",
     csBoton: "Preparar mi cuenta",
     csHaciendo: "Preparando tu cuenta…",
@@ -37,7 +37,7 @@ export const TEXTOS_AL_SORTEO: { es: Record<string, string>; en: Record<string, 
     csSinForma: "Ahí preparás tu cuenta con tu primer sorteo oficial.",
   },
   en: {
-    csTitulo: "Before your first Live draw",
+    csTitulo: "Your first Live draw",
     csLinea: "We set up your account once. You pay nothing.",
     csBoton: "Set up my account",
     csHaciendo: "Setting up your account…",
