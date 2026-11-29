@@ -2434,6 +2434,8 @@ export const T: Record<Lang, Dict> = {
     prTitle: "Precios", prNote: "Hoy Tinkazo es gratis. Los precios para quien organiza los vamos a publicar acá muy pronto, y te avisamos antes de cobrar. Participar en un sorteo y comprobarlo es gratis, siempre.",
     prCardFree: "Gratis",
     prCardOrganize: "Organizar",
+    // Lo gratis de quien organiza son sus primeros 3 sorteos oficiales, lo mismo que dice prNote: el número grande no dice más.
+    prCardOrganizeFree: "3 gratis",
     prCardParticipate: "Participar y comprobar",
     prCardCompany: "Campaña de empresa",
     // Solo presentación: el porcentaje lo pone comision-texto.ts desde la configuración.
@@ -5603,6 +5605,8 @@ export const T: Record<Lang, Dict> = {
     prTitle: "Pricing", prNote: "Today Tinkazo is free. We will publish pricing for organizers here very soon, and we will tell you before we charge. Taking part in a draw and checking it are always free.",
     prCardFree: "Free",
     prCardOrganize: "Organize",
+    // What is free for organizers is their first 3 Live draws, as prNote says: the big number says no more than that.
+    prCardOrganizeFree: "3 free",
     prCardParticipate: "Take part and check",
     prCardCompany: "Company campaign",
     // Presentation only: comision-texto.ts fills the percentage from configuration.

@@ -61,7 +61,8 @@ describe("las tarjetas de precios", () => {
     setLang(lang);
     const cards = document.querySelectorAll(".precios-tarjeta");
     expect(cards).toHaveLength(2);
-    expect(cards[0]?.querySelector('[data-i="prCardFree"]')?.textContent).toBe(T[lang].prCardFree);
+    expect(cards[0]?.querySelector('[data-i="prCardOrganizeFree"]')?.textContent).toBe(T[lang].prCardOrganizeFree);
+    expect(cards[0]?.querySelector('[data-i="prCardFree"]')).toBeNull();
     expect(cards[0]?.querySelector('[data-i="prNote"]')?.textContent).toBe(T[lang].prNote);
     expect(cards[0]?.querySelector('a[data-i="backHome"]')?.getAttribute("href")).toBe("/");
     expect(cards[1]?.querySelector('[data-i="prCardFree"]')?.textContent).toBe(T[lang].prCardFree);
@@ -103,6 +104,15 @@ describe("las tarjetas de precios", () => {
       expect([T[lang].prCardOrganize, T[lang].prCardParticipate, T[lang].prCardCompany]).toEqual(labels);
       expect(T[lang].prCardPercentage).toBe("{p}");
     }
+  });
+
+  it("el número grande de organizar dice lo mismo que la nota de arriba: los primeros 3 sorteos oficiales, no gratis a secas", () => {
+    expect(T.es.prCardOrganizeFree).toBe("3 gratis");
+    expect(T.en.prCardOrganizeFree).toBe("3 free");
+    expect(T.es.prNote).toContain("primeros 3 sorteos oficiales gratis");
+    expect(T.en.prNote).toContain("first 3 Live draws for free");
+    // Gratis a secas queda para participar y comprobar, que sí es gratis siempre.
+    expect(html.match(/data-i="prCardFree"/g)).toHaveLength(1);
   });
 
   it("la fila estira las tarjetas por igual y pasa a una columna en celular, sin altura fija", () => {
