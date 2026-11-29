@@ -13,10 +13,12 @@
 #     cantidad de partes es el largo de la lista `parte`; el `n` sale de `strategy.job-total`,
 #     así que cambiar la cantidad es agregar o quitar un número ahí. Una parte que falla no
 #     corta a las demás (`fail-fast: false`): se ven todas las fallas en una sola corrida.
-#   - `calidad`: tipos, construcción y las tres comprobaciones (fuentes de las tarjetas,
-#     español neutral y páginas de lectura).
+#   - `calidad`: tipos (los del sitio y los de cada servicio de `workers/`), construcción y
+#     las tres comprobaciones (fuentes de las tarjetas, español neutral y páginas de lectura).
+#   - `sala`: la prueba local del servicio de la sala, solo si el cambio toca `workers/sala`.
+#     Si no lo toca, termina en verde sin correrla.
 #   - `web`, «Sitio (Vite + TypeScript)»: el único nombre que exige la rama principal. No
-#     hace nada propio: da verde solo si `pruebas` y `calidad` terminaron en `success`.
+#     hace nada propio: da verde solo si `pruebas`, `calidad` y `sala` terminaron en `success`.
 #     Corre siempre (`if: always()`) porque un trabajo salteado cuenta como aprobado para
 #     GitHub: sin eso, una parte que falla dejaría a este saltearse y la rama principal
 #     lo daría por bueno.
@@ -95,6 +97,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # `pnpm typecheck` mira solo `src/`. Cada servicio tiene su tsconfig.json, con los tipos de
+      # Cloudflare de workers/tipos-cf.d.ts y sin sus pruebas, que ya corren en `pruebas`. Se miran
+      # todos aunque falle uno, para ver todos los errores en una sola corrida. Falta patrocinio:
+      # todavía no pasa `tsc` y sus tipos se arreglan aparte.
+      - name: Tipos de los servicios
+        run: |
+          fallo=0
+          for servicio in sala cuenta enlaces musica vigilante; do
+            echo "::group::workers/$servicio"
+            if ! pnpm exec tsc -p "workers/$servicio"; then
+              echo "::error::workers/$servicio tiene errores de tipos"
+              fallo=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$fallo"
       - run: pnpm build
       # La página del celular la abren 150 teléfonos con datos: su peso tiene tope (scripts/lib/peso-participar.mjs).
       - name: Peso de la página del celular
@@ -124,13 +142,59 @@ jobs:
           npx wait-on@9.5.1 http://localhost:4173 --timeout 60000
           node scripts/check-paginas.mjs --base http://localhost:4173
 
+  # La prueba local de la sala (workers/sala/prueba-local/correr.mjs): levanta el servicio con
+  # `wrangler dev`, sin red ni secretos, y lo recorre entero. Tarda unos minutos, así que corre
+  # solo si el cambio toca `workers/sala`. Si no lo toca, termina en verde sin correrla: así `web`
+  # la exige siempre y un trabajo salteado nunca cuenta como aprobado.
+  sala:
+    name: Prueba local de la sala
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: ¿El cambio toca la sala?
+        id: cambio
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Sin una base que se pueda leer (la primera subida de una rama), se corre por las dudas.
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- workers/sala; then
+            echo "toca=no" >> "$GITHUB_OUTPUT"
+            echo "El cambio no toca workers/sala: la prueba local no corre."
+          else
+            echo "toca=si" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.cambio.outputs.toca == 'si'
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11
+      - if: steps.cambio.outputs.toca == 'si'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: steps.cambio.outputs.toca == 'si'
+        run: pnpm install --frozen-lockfile
+      # La prueba busca wrangler en la memoria de npx: se baja una versión fija antes de correrla.
+      - if: steps.cambio.outputs.toca == 'si'
+        run: npx --yes wrangler@4.168.0 --version
+      - name: Prueba local de la sala
+        if: steps.cambio.outputs.toca == 'si'
+        run: |
+          inicio=$SECONDS
+          node workers/sala/prueba-local/correr.mjs
+          echo "Prueba local de la sala: $((SECONDS - inicio)) s" >> "$GITHUB_STEP_SUMMARY"
+
   # La comprobación que exige la rama principal con este nombre exacto. Resume a las otras
-  # dos: solo da verde si las pruebas (todas sus partes) y la calidad terminaron bien.
+  # tres: solo da verde si las pruebas (todas sus partes), la calidad y la prueba de la sala
+  # terminaron bien.
   # `needs.<trabajo>.result` de un trabajo con matriz es `success` solo si TODAS sus partes
   # lo fueron; si alguna falló, se canceló o se salteó, es otra cosa y esto falla.
   web:
     name: Sitio (Vite + TypeScript)
-    needs: [pruebas, calidad]
+    needs: [pruebas, calidad, sala]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -139,10 +203,12 @@ jobs:
         env:
           PRUEBAS: ${{ needs.pruebas.result }}
           CALIDAD: ${{ needs.calidad.result }}
+          SALA: ${{ needs.sala.result }}
         run: |
           echo "Pruebas (todas las partes): $PRUEBAS"
           echo "Tipos, construcción y comprobaciones: $CALIDAD"
-          if [ "$PRUEBAS" != "success" ] || [ "$CALIDAD" != "success" ]; then
+          echo "Prueba local de la sala: $SALA"
+          if [ "$PRUEBAS" != "success" ] || [ "$CALIDAD" != "success" ] || [ "$SALA" != "success" ]; then
             echo "::error::El sitio no está en verde: alguna parte no terminó bien."
             exit 1
           fi
