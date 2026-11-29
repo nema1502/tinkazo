@@ -4,6 +4,7 @@
  * junta. La firma no es de esta página: la pone Tinkazo.
  */
 
+import { aforoDelArchivo } from "../cobro-evento";
 import type { Bilingue, ColorDeCampana, TipoDePaso } from "../modelo";
 import { leerCampana, leerUrl } from "../modelo";
 import { SIETE_DIAS_MS, UNIDADES_POR_DOLAR } from "./constantes";
@@ -153,8 +154,21 @@ const CLAVE_DE_HORA = {
   "sorteo-lejos": "ccSorteoLejos",
 } as const;
 
-/** Lo que falta en un paso. `automaticas` son las bases de ahora, para saber si las escritas quedaron desfasadas. */
-export function faltasDelPaso(f: FormularioDeCampana, paso: NumeroDePaso, ahora: number, automaticas: Bilingue): Falta[] {
+/** Los tamaños que se eligen con los botones del paso 3. */
+const TAMANOS_ELEGIBLES: readonly number[] = [150, 300];
+
+/**
+ * Lo que falta en un paso. `automaticas` son las bases de ahora, para saber si las escritas quedaron desfasadas. Con `pideAforo`
+ * (una campaña que paga el evento y todavía no está firmada), el paso 3 pide además elegir cuánta gente se anota. Sin él, las
+ * faltas de siempre.
+ */
+export function faltasDelPaso(
+  f: FormularioDeCampana,
+  paso: NumeroDePaso,
+  ahora: number,
+  automaticas: Bilingue,
+  pideAforo = false,
+): Falta[] {
   if (paso === 1) return f.nombre.trim() === "" ? [{ paso, clave: "ccFaltaNombre", donde: "ccp-nombre" }] : [];
   if (paso === 2) {
     // Una campaña de personas no lleva montos: se escribe qué se lleva cada persona.
@@ -166,6 +180,7 @@ export function faltasDelPaso(f: FormularioDeCampana, paso: NumeroDePaso, ahora:
     const hora = revisarHoras(f, ahora);
     if (hora) faltas.push({ paso, clave: CLAVE_DE_HORA[hora.problema], donde: hora.donde });
     if (f.lugar.trim() === "") faltas.push({ paso, clave: "ccFaltaLugar", donde: "ccp-lugar" });
+    if (pideAforo && !TAMANOS_ELEGIBLES.includes(f.aforo ?? 0)) faltas.push({ paso, clave: "ccFaltaTamano", donde: "ccp-aforo" });
     return faltas;
   }
   if (paso === 4) return faltasDelPaso4(f);
@@ -178,9 +193,9 @@ export function faltasDelPaso(f: FormularioDeCampana, paso: NumeroDePaso, ahora:
   return [];
 }
 
-/** Lo que falta en todos los pasos, en orden. */
-export function faltas(f: FormularioDeCampana, ahora: number, automaticas: Bilingue): Falta[] {
-  return ([1, 2, 3, 4, 5] as const).flatMap((paso) => faltasDelPaso(f, paso, ahora, automaticas));
+/** Lo que falta en todos los pasos, en orden. `pideAforo` como en `faltasDelPaso`. */
+export function faltas(f: FormularioDeCampana, ahora: number, automaticas: Bilingue, pideAforo = false): Falta[] {
+  return ([1, 2, 3, 4, 5] as const).flatMap((paso) => faltasDelPaso(f, paso, ahora, automaticas, pideAforo));
 }
 
 /** El pedido tal como viaja en el archivo. Uno que venía en el archivo abierto y no se tocó sale con su dirección y su texto. */
@@ -245,6 +260,8 @@ export function armarCampana(f: FormularioDeCampana, o: { bases: Bilingue; ident
       archivo.premio_en_mano = { es: premio, en: abierto && abierto.es.trim() === premio ? abierto.en : premio };
       archivo.premios = Array.from({ length: f.ganan }, () => "0");
     }
+    // Hasta cuántas personas se anotan: va siempre que el formulario lo tenga, al final. Sin él el archivo es el de siempre.
+    if (f.aforo !== undefined) archivo.aforo = f.aforo;
   }
   return archivo;
 }
@@ -315,7 +332,7 @@ export function campanaParaLaVista(
 export function pasoDelFallo(campo: string, conLogo: boolean): NumeroDePaso {
   if (["evento", "empresa", "empresa.nombre", "empresa.logo"].includes(campo)) return 1;
   if (campo === "premios" || campo === "premio_en_mano") return 2;
-  if (["lugar", "zona", "abre_ms", "cierra_ms", "sorteo_ms", "recibir_hasta_ms", "horas"].includes(campo)) return 3;
+  if (["lugar", "zona", "abre_ms", "cierra_ms", "sorteo_ms", "recibir_hasta_ms", "horas", "aforo"].includes(campo)) return 3;
   if (["pasos", "pasos.url", "pasos.texto"].includes(campo)) return 4;
   if (campo === "bases") return 5;
   if (campo === "texto") return conLogo ? 1 : 5;
@@ -445,6 +462,8 @@ export function formularioDesdeTexto(crudo: string, o: OpcionesDeApertura): { ok
   const primero = c.premios[0] ?? 0n;
   const iguales = c.premios.every((p) => p === primero) && primero % UNIDADES_POR_DOLAR === 0n;
   const color: ColorDeCampana | null = COLORES_EN_ORDEN.find((x) => x === c.empresa.color) ?? null;
+  // El lector del sitio no lee el tamaño: sale del archivo crudo, y solo en una campaña de personas.
+  const aforo = c.identidad === "persona" ? aforoDelArchivo(datos) : undefined;
   const base: FormularioDeCampana = {
     v: 1,
     paso: 1,
@@ -457,6 +476,7 @@ export function formularioDesdeTexto(crudo: string, o: OpcionesDeApertura): { ok
     color,
     monto: iguales && c.premioEnMano === undefined ? Number(primero / UNIDADES_POR_DOLAR) : null,
     ...(c.premioEnMano !== undefined ? { premioEnMano: c.premioEnMano.es } : {}),
+    ...(aforo !== undefined ? { aforo } : {}),
     otroMonto: false,
     ganan: c.premios.length,
     fecha: abre.fecha,

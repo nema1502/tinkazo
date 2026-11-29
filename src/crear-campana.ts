@@ -19,7 +19,8 @@ import { entornoDelBuild } from "./stellar/venta-piloto";
 import { anotarseSinBilleteraActivo } from "./campana/persona-bandera";
 import { campanasConGoogleActivo } from "./campana/con-google-bandera";
 import { UNIDADES_POR_DOLAR } from "./campana/crear/constantes";
-import { pedidoDeModo } from "./campana/crear/modo";
+import { depsDelEvento, pedidoDeModo } from "./campana/crear/modo";
+import { eventoDelBuild } from "./stellar/evento-config";
 
 const raiz = document.querySelector<HTMLElement>("#ccp");
 const aviso = document.querySelector<HTMLElement>("#ccp-aviso");
@@ -124,6 +125,9 @@ function depsReales(): DepsDelCreador {
           envio: cobro === null ? null : Number(cobro.costo) / Number(UNIDADES_POR_DOLAR),
         }
       : {}),
+    // El costo del evento de una campaña de personas: el cobro del sitio y, con el del premio en mano, los enlaces para pasar de
+    // modo. Sin las variables del cobro no va ninguna de las dos claves y la página es la de siempre.
+    ...depsDelEvento(eventoDelBuild(entornoDelBuild()), { consulta: location.search, sinBilletera: anotarseSinBilleteraActivo(), demo }),
     cuadro: (f) => {
       if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => f());
       else window.setTimeout(f, 16);

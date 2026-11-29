@@ -31,6 +31,11 @@ export interface DatosDeLasBases {
    * recibirlo ni de retirar. Con el premio escrito mandan las de premio en mano.
    */
   personas?: true;
+  /**
+   * Solo en una campaña de personas que dice hasta cuántas personas se anotan: las bases lo dicen en un renglón propio, el
+   * tercero. Sin él, los renglones de siempre.
+   */
+  aforo?: number;
 }
 
 /** Busca el texto de una clave en un idioma: la página pasa el de su diccionario. */
@@ -54,9 +59,21 @@ export const CLAVES_DE_LAS_BASES = [
   "ccBase4Mano",
   "ccBase6Mano",
   "ccBase4Persona",
+  "ccBaseTamano",
 ] as const;
 
+/**
+ * Los renglones de las bases. Con el tamaño de la campaña, el renglón que lo dice va tercero y son nueve. Sin él, los ocho de
+ * siempre.
+ */
 function renglones(d: DatosDeLasBases, dic: Diccionario, idioma: Lang): string {
+  const lista = renglonesSinTamano(d, dic, idioma);
+  if (d.aforo === undefined) return lista.join("\n");
+  const tamano = sustituir(dic(idioma, "ccBaseTamano"), { aforo: String(d.aforo) });
+  return [...lista.slice(0, 2), tamano, ...lista.slice(2)].join("\n");
+}
+
+function renglonesSinTamano(d: DatosDeLasBases, dic: Diccionario, idioma: Lang): string[] {
   const valores = {
     marca: d.marca,
     n: String(d.ganan),
@@ -75,7 +92,7 @@ function renglones(d: DatosDeLasBases, dic: Diccionario, idioma: Lang): string {
       dicho("ccBase6Mano"),
       dicho("ccBase7"),
       dicho("ccBase8"),
-    ].join("\n");
+    ];
   }
   // Personas con el premio en dólares: el premio llega entero a la dirección que indique quien gana, así que recibirlo es gratis y
   // no hay costo de retirar que decir. Lo que guarda Tinkazo es lo mismo que en toda campaña de personas.
@@ -89,7 +106,7 @@ function renglones(d: DatosDeLasBases, dic: Diccionario, idioma: Lang): string {
       dicho("ccBase6Mano"),
       dicho("ccBase7"),
       dicho("ccBase8"),
-    ].join("\n");
+    ];
   }
   const costo = idioma === "es" ? d.costo.es : d.costo.en;
   const quinto = costo === null ? dicho("ccBase5") : `${dicho("ccBase5")} ${dicho("ccBase5Costo", { costo })}`;
@@ -102,7 +119,7 @@ function renglones(d: DatosDeLasBases, dic: Diccionario, idioma: Lang): string {
     dicho("ccBase6"),
     dicho("ccBase7"),
     dicho("ccBase8"),
-  ].join("\n");
+  ];
 }
 
 /** Las bases que se escriben solas, en los dos idiomas. */
