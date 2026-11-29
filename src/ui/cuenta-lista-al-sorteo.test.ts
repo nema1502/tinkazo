@@ -235,9 +235,13 @@ function clavesDe(v: Vista): string[] {
   return k;
 }
 
+/** Los Volver de adentro de una caja, que no se repiten con Volver a la página a la vista. */
+const VOLVER_DE_LA_CAJA = new Set(["volver-cupon", "volver-pago"]);
+const sinVolverPropio = (v: Vista): Vista => ({ ...v, cajas: v.cajas.map((c) => ({ ...c, secundarios: c.secundarios.filter((b) => !VOLVER_DE_LA_CAJA.has(b.accion)) })) });
+
 const acciones = (v: Vista): unknown => ({
   principal: v.principal ? { accion: v.principal.accion, apagado: v.principal.apagado, ocupado: v.principal.ocupado ?? false } : null,
-  secundarios: v.cajas.map((c) => c.secundarios.map((b) => [b.accion, b.apagado, b.forma])),
+  secundarios: v.cajas.map((c) => c.secundarios.filter((b) => !VOLVER_DE_LA_CAJA.has(b.accion)).map((b) => [b.accion, b.apagado, b.forma])),
   errores: v.cajas.map((c) => c.error),
   notas: v.cajas.map((c) => c.nota),
   campos: v.cajas.map((c) => c.campo),
@@ -255,7 +259,7 @@ describe("con aPedido: otro, lo de siempre más Volver", () => {
       const antes = vistaDe(s.e);
       const ahora = vistaDe(conPedido(s.e, "otro"));
       const premioOPago = s.e.para === "premio" || s.e.para === "pago";
-      const esperada = premioOPago || antes.final || antes.volver ? antes : { ...antes, volver: VOLVER };
+      const esperada = premioOPago || antes.final || antes.volver ? antes : { ...sinVolverPropio(antes), volver: VOLVER };
       expect(ahora, `${s.grupo} ${s.nombre}`).toEqual(esperada);
     }
   });
@@ -317,6 +321,9 @@ describe("con aPedido: sorteo, cada estado del paso abierto para sellar", () => 
     expect(enMano.p.linea?.clave).toBe("altaCuponListo");
     expect(enMano.v.principal?.clave).toBe("altaActivarConCupon");
     const escribiendo = ver({ activacion: "falta" }, "esc");
+    // Con Volver a la página a la vista, el campo no repite su propio Volver.
+    expect(escribiendo.caja?.secundarios.map((b) => b.accion)).not.toContain("volver-cupon");
+    expect(escribiendo.v.volver).toEqual(VOLVER);
     expect(escribiendo.p.titulo).toBe("csTitulo");
     expect(escribiendo.v.principal?.clave).toBe("altaActivarConCupon");
   });
@@ -468,6 +475,14 @@ describe("con aPedido: sorteo, las reglas sobre toda la matriz", () => {
       if (s.e.para === "premio" || s.e.para === "pago") continue;
       if (v.final) expect(v.volver, `${s.grupo} ${s.nombre}`).toEqual(antes.volver);
       else expect(v.volver, `${s.grupo} ${s.nombre}`).toEqual(VOLVER);
+    }
+  });
+
+  it("nunca dos Volver a la vista: el de la página y el de una caja", () => {
+    for (const { s, v } of todas()) {
+      if (v.final) continue;
+      const deLasCajas = v.cajas.flatMap((c) => c.secundarios).filter((b) => b.clave === "clVolver").length;
+      expect(deLasCajas + (v.volver ? 1 : 0), `${s.grupo} ${s.nombre}`).toBeLessThanOrEqual(1);
     }
   });
 

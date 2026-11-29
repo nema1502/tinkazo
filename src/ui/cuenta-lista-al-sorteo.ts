@@ -18,13 +18,24 @@ import type { Boton, CajaVista, EntradaVista, Texto, Vista } from "./cuenta-list
  *   - «Te vamos a mandar un código a…» solo con el correo de la cuenta confirmado y conocido.
  *
  * Solo cambia claves de texto y suma Volver: las acciones, lo que está apagado y lo que gira son los de siempre. La
- * principal y la línea del pie cambian juntas, así el pie nunca repite el botón con otras palabras.
+ * principal y la línea del pie cambian juntas, así el pie nunca repite el botón con otras palabras. Con Volver a la página
+ * a la vista, el campo del cupón y la compra no repiten su propio Volver (como ya pasa con el cupón de la cuenta lista):
+ * dos botones con el mismo nombre que hacen cosas distintas confunden.
  */
 
 /** Lo que dice el kit cuando la cuenta todavía no existe en la red. */
 const NO_EXISTE: ReadonlySet<string> = new Set(["falta", "preparando", "fallo"]);
 
 const VOLVER: Readonly<Boton> = Object.freeze({ accion: "volver", clave: "clVolver", apagado: false });
+
+/** Los Volver de adentro de una caja: del campo del cupón y de la compra, a la caja del acceso. */
+const VOLVER_DE_LA_CAJA: ReadonlySet<string> = new Set(["volver-cupon", "volver-pago"]);
+
+/** La caja sin su propio Volver, cuando lo hay: Volver a la página ya está en el pie. */
+function sinVolverPropio(c: CajaVista): CajaVista {
+  if (!c.secundarios.some((b) => VOLVER_DE_LA_CAJA.has(b.accion))) return c;
+  return { ...c, secundarios: c.secundarios.filter((b) => !VOLVER_DE_LA_CAJA.has(b.accion)) };
+}
 
 /** La caja que dibuja la portada (la misma elección que `portadaDe`). */
 function cajaActual(v: Vista): CajaVista | undefined {
@@ -50,7 +61,7 @@ const LINEA_DEL_FINAL: Readonly<Record<string, string>> = {
 
 export function vistaAPedido(e: EntradaVista, v: Vista): Vista {
   if (e.aPedido === undefined || e.para === "premio" || e.para === "pago") return v;
-  if (e.aPedido === "otro") return v.final || v.volver ? v : { ...v, volver: { ...VOLVER } };
+  if (e.aPedido === "otro") return v.final || v.volver ? v : { ...v, cajas: v.cajas.map(sinVolverPropio), volver: { ...VOLVER } };
 
   const noExiste = NO_EXISTE.has(e.activacion);
   const sinLista = e.activacion !== "lista";
@@ -83,10 +94,11 @@ export function vistaAPedido(e: EntradaVista, v: Vista): Vista {
   };
 
   const actual = v.final ? undefined : cajaActual(v);
-  const cajas = v.cajas.map((c): CajaVista => {
+  const cajas = v.cajas.map((caja): CajaVista => {
+    const c = v.final ? caja : sinVolverPropio(caja);
     const nueva: CajaVista = { ...c, titulo: titulo(c.titulo), textos: c.textos.map(texto), secundarios: c.secundarios.map(boton) };
     // Siempre la forma de un solo paso: un título, una línea y un botón.
-    return c === actual ? { ...nueva, sola: true } : nueva;
+    return caja === actual ? { ...nueva, sola: true } : nueva;
   });
 
   if (v.final) {
