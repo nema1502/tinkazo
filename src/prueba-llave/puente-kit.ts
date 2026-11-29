@@ -31,6 +31,19 @@ export interface OpcionesDelPuente {
   ahoraMs?: () => number;
 }
 
+/**
+ * El estado de una llave guardada. El kit marca `pending` una cuenta que ya estaba creada cada vez que no puede leerla en la
+ * red (un corte, un límite, un atraso), y eso no prueba que falte la cuenta. El hash y el ledger de la creación solo se
+ * escriben en este aparato con la creación confirmada: los anota la página cuando la red dice que entró, y el kit cuando
+ * verificó el nacimiento al conectar. Con ellos la llave se da por lista. Conectarla sigue pasando por la verificación
+ * entera del kit, así que esto solo decide qué pantalla se ofrece.
+ */
+function estadoDeLaLlave(c: StoredCredential): string {
+  const estado = c.deploymentStatus ?? "desconocido";
+  const creada = Boolean(c.contractId) && Boolean(c.creationTransactionHash) && Number.isSafeInteger(c.creationLedger) && (c.creationLedger ?? 0) >= 1;
+  return estado === "pending" && creada ? "deployed" : estado;
+}
+
 /** Abre el kit con la configuración fija de la prueba. */
 export function abrirKit(o: OpcionesDelPuente): PuenteKit {
   const base = new IndexedDBStorage(BASE_DE_LA_LLAVE);
@@ -148,7 +161,7 @@ export function abrirKit(o: OpcionesDelPuente): PuenteKit {
 
     async llavesGuardadas(): Promise<LlaveGuardada[]> {
       const todas = await storage.getAll();
-      return todas.map((c) => ({ credentialId: c.credentialId, contractId: c.contractId, estado: c.deploymentStatus ?? "desconocido" }));
+      return todas.map((c) => ({ credentialId: c.credentialId, contractId: c.contractId, estado: estadoDeLaLlave(c) }));
     },
 
     async firmarEntrada(entradaB64, vence) {

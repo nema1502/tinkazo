@@ -183,6 +183,27 @@ describe("entrar con una llave de otro aparato", () => {
   });
 });
 
+describe("las llaves guardadas en este aparato", () => {
+  const NACIMIENTO = { creationTransactionHash: "ab".repeat(32), creationLedger: 4242 };
+
+  it("una cuenta que quedó anotada como creada sigue lista aunque una lectura que falló la haya marcado a medias", async () => {
+    // El kit escribe pending cuando no puede leer la cuenta en la red, aunque ya estuviera creada.
+    mundo.filas.set("cred", { credentialId: "cred", contractId: "CCUENTA", deploymentStatus: "pending", birthWasmHash: "cd".repeat(32), ...NACIMIENTO });
+    const puente = abrir(async () => PISTA_OK);
+    expect(await puente.llavesGuardadas()).toEqual([{ credentialId: "cred", contractId: "CCUENTA", estado: "deployed" }]);
+  });
+
+  it("sin el hash y el ledger de la creación, una llave a medias sigue a medias", async () => {
+    // Así deja el kit una llave recién creada: con el código de nacimiento pero sin la creación confirmada.
+    mundo.filas.set("a", { credentialId: "a", contractId: "CA", deploymentStatus: "pending", birthWasmHash: "cd".repeat(32) });
+    mundo.filas.set("b", { credentialId: "b", contractId: "CB", deploymentStatus: "pending", creationTransactionHash: "ab".repeat(32), creationLedger: 0 });
+    mundo.filas.set("c", { credentialId: "c", contractId: "", deploymentStatus: "pending", ...NACIMIENTO });
+    mundo.filas.set("d", { credentialId: "d", contractId: "CD", deploymentStatus: "failed", ...NACIMIENTO });
+    const puente = abrir(async () => PISTA_OK);
+    expect((await puente.llavesGuardadas()).map((l) => l.estado)).toEqual(["pending", "pending", "pending", "failed"]);
+  });
+});
+
 describe("los desbloqueos que pidió el navegador", () => {
   it("el puente devuelve el contador del envoltorio: sube con cada vez que se pide la llave", async () => {
     const puente = abrir(async () => PISTA_OK);
