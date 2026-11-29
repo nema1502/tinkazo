@@ -10,6 +10,12 @@ La lista es la de ejemplo del sitio (`src/state.ts`), copiada en `src/prueba-lla
 
 Paga todo una cuenta descartable que se crea en el navegador y fondea el grifo de la red de prueba. No hay servidor nuestro, ni retransmisor, ni llaves nuestras. La llave solo firma la entrada de autorización de `seal`.
 
+Cómo se cuida el sello:
+
+- Antes de pedir el desbloqueo, la entrada que devuelve la simulación tiene que ser una sola, de la cuenta, y exactamente la llamada a `seal` con la lista, la cantidad, los ganadores y la ronda pedidos, sin subllamadas. Después de firmar se comprueba que la llave devolvió esa misma llamada, antes de que la firma salga de la página. Después de ensamblar se comprueba la operación, la autorización firmada y un tope a la comisión por recursos.
+- El sello se guarda en el aparato con su hash antes de mandarlo. Desde ahí, lo que falle (leer la transacción que entró, un número que no llegó, un error cualquiera) lleva a Mirar de nuevo y nunca a No se pudo sellar. Mientras ese registro está, ni Probar de nuevo ni una recarga arman otro sello con la misma lista. Solo cuando la red dice que falló o que venció se puede sellar otra vez. Si entró y el número del sorteo no se puede leer, la página se queda en Mirar de nuevo.
+- Si en el aparato hay una llave con su cuenta lista y otra que quedó a medias, la pantalla de la cuenta a medias deja usar la lista. Sin otra llave lista, No se pudo armar la cuenta deja crear otra.
+
 La prueba mide, en cada paso (crear la cuenta, sellar, sortear), lo que cobró la red y lo que escribió, leído de lo que contesta la red y sin estimar nada: total, inclusión, recursos, alquiler, instrucciones y bytes escritos. Las cifras son de la red de prueba. No son el precio de la red principal: en la red de prueba las entradas nacen con la vida mínima (120.960 ledgers) y no con los 2.073.600 publicados para la principal. Lo que se traslada son los bytes y las entradas, no los XLM.
 
 ## Lo que hay que saber del kit
@@ -121,7 +127,7 @@ Fuentes leídas el 27 de noviembre de 2026: la página del contrato de activo de
 ### Cómo se cuida
 
 - El premio se paga por un registro que se anota una sola vez, al crear la billetera en ese aparato. Nunca se paga por leer un saldo en cero. Recargar, volver a entrar o mandar no pagan otro premio. Si el saldo es cero y no hay registro (otro aparato), la pantalla dice que no hay monedas y ofrece crear otra billetera.
-- Antes de pedir el desbloqueo, la página comprueba que lo que va a firmar la llave es exactamente la transferencia pedida: el contrato, la función, el origen, el destino, el monto y ninguna llamada de más. Después de ensamblar la transacción comprueba de nuevo la operación, la autorización firmada y un tope a la comisión por recursos.
+- Antes de pedir el desbloqueo, la página comprueba que lo que va a firmar la llave es exactamente la transferencia pedida: el contrato, la función, el origen, el destino, el monto y ninguna llamada de más. Después del desbloqueo comprueba que la llave devolvió esa misma transferencia, antes de que la firma salga de la página. Después de ensamblar la transacción comprueba de nuevo la operación, la autorización firmada y un tope a la comisión por recursos.
 - El pago y el envío se guardan con su hash antes de mandarse. Solo se arma otro sobre cuando la red dijo que el anterior no entró ni puede entrar.
 - Después de mandar hay solo dos salidas: se sabe que entró o queda Mirar de nuevo. Ninguna lectura posterior (saldos, cobro, evento) lleva a una pantalla de falla ni arma otra transferencia.
 - Un destino del enlace que es una G sin nota se mira en el historial. Si pide nota, no se manda sin ella. Si el historial no contesta, tampoco se manda.
