@@ -130,6 +130,8 @@ export interface DatosDeLaPantalla {
   notaEnvio?: NotaDelEnvio;
   /** El registro de este aparato dice que las monedas ya se mandaron. */
   yaEnviadas?: boolean;
+  /** En este aparato hay una llave con su cuenta lista, además de la que quedó a medias. */
+  conLlaveLista?: boolean;
 }
 
 /** Los 60 s del desbloqueo más 5. */
@@ -165,9 +167,7 @@ const CLAVES: Partial<Record<Estado, Claves>> = {
   vencida: { titulo: "vencidaTitulo", linea: "vencidaLinea", principal: ["vencidaPrincipal", "crear-otra"] },
   "no-se-comprobo": { titulo: "noSeComproboTitulo", linea: "noSeComproboLinea", principal: ["noSeComproboPrincipal", "crear-otra"] },
   "sin-fondos": { titulo: "sinFondosTitulo", linea: "sinFondosLinea", principal: ["sinFondosPrincipal", "reintentar"] },
-  "cuenta-sin-armar": { titulo: "cuentaSinArmarTitulo", linea: "cuentaSinArmarLinea", principal: ["cuentaSinArmarPrincipal", "rehacer-cuenta"] },
   lento: { titulo: "lentoTitulo", linea: "lentoLinea", principal: ["lentoPrincipal", "mirar"] },
-  "no-se-armo": { titulo: "noSeArmoTitulo", linea: "noSeArmoLinea", principal: ["noSeArmoPrincipal", "rehacer-cuenta"] },
   "no-se-sello": { titulo: "noSeSelloTitulo", linea: "noSeSelloLinea", principal: ["noSeSelloPrincipal", "sellar"] },
   "sorteo-trabado": { titulo: "sorteoTrabadoTitulo", linea: "sorteoTrabadoLinea", principal: ["sorteoTrabadoPrincipal", "sortear"], secundario: ["sorteoTrabadoSecundario", "comprobante"] },
   falla: { titulo: "fallaTitulo", linea: "fallaLinea", principal: ["fallaPrincipal", "empezar"] },
@@ -274,6 +274,17 @@ export function pantallaDe(estado: Estado, datos: DatosDeLaPantalla, lang: Lang)
       linea: texto(lang, datos.yaEnviadas ? "sinMonedasLineaEnviadas" : "sinMonedasLinea"),
       principal: { texto: texto(lang, "sinMonedasPrincipal"), accion: "crear-otra" },
     };
+  }
+  if (estado === "cuenta-sin-armar" || estado === "no-se-armo") {
+    // Una cuenta a medias nunca deja sin salida: con una llave lista, usarla. Si no, crear otra cuando probar de nuevo no sirvió.
+    const pantalla: Pantalla = {
+      titulo: texto(lang, estado === "cuenta-sin-armar" ? "cuentaSinArmarTitulo" : "noSeArmoTitulo"),
+      linea: texto(lang, estado === "cuenta-sin-armar" ? "cuentaSinArmarLinea" : "noSeArmoLinea"),
+      principal: { texto: texto(lang, estado === "cuenta-sin-armar" ? "cuentaSinArmarPrincipal" : "noSeArmoPrincipal"), accion: "rehacer-cuenta" },
+    };
+    if (datos.conLlaveLista) pantalla.secundario = { texto: texto(lang, "yaHayLlavePrincipal"), accion: "usar" };
+    else if (estado === "no-se-armo") pantalla.secundario = { texto: texto(lang, "yaHayLlaveSecundario"), accion: "crear-otra" };
+    return pantalla;
   }
   const c = CLAVES[estado];
   if (!c) throw new Error(`estado sin pantalla: ${estado}`);

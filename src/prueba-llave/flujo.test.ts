@@ -549,6 +549,37 @@ describe("al abrir la página", () => {
     expect(m.f.estado).toBe("cuenta-sin-armar");
   });
 
+  it("con una llave lista y otra a medias, ofrece terminar la otra o usar la lista, y usarla entra", async () => {
+    const m = montar({
+      llaves: [
+        { credentialId: "lista", contractId: CUENTA, estado: "deployed" },
+        { credentialId: "a-medias", contractId: RED_DE_PRUEBA.contrato, estado: "pending" },
+      ],
+    });
+    await m.f.iniciar(OPCIONES);
+    expect(m.f.estado).toBe("cuenta-sin-armar");
+    expect(m.f.datos.conLlaveLista).toBe(true);
+    m.puente.volver = async () => null;
+    await m.f.usarLlave();
+    expect(m.f.estado).toBe("cuenta-lista");
+    expect(m.f.contractId).toBe(CUENTA);
+    expect(m.enviados).toHaveLength(0);
+  });
+
+  it("si crear otra llave falla después de guardarla, la pantalla deja usar la que ya estaba", async () => {
+    const lista = { credentialId: "lista", contractId: CUENTA, estado: "deployed" };
+    for (const a of [{ grifoFalla: true }, { revision: { ok: false as const, motivo: "otro-codigo" } }]) {
+      const m = montar({ ...a, llaves: [lista] });
+      await m.f.crear();
+      expect(["cuenta-sin-armar", "no-se-armo"]).toContain(m.f.estado);
+      expect(m.f.datos.conLlaveLista).toBe(true);
+    }
+    const sola = montar({ revision: { ok: false, motivo: "otro-codigo" } });
+    await sola.f.crear();
+    expect(sola.f.estado).toBe("no-se-armo");
+    expect(sola.f.datos.conLlaveLista).toBeUndefined();
+  });
+
   it("en un anfitrión fuera de la lista no ofrece nada", async () => {
     const m = montar();
     await m.f.iniciar({ ...OPCIONES, host: "tinkazo.app" });

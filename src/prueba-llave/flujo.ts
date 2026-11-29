@@ -134,6 +134,8 @@ export interface DatosDeEstado {
   destinoDelEnlace?: boolean;
   notaEnvio?: NotaDelEnvio;
   yaEnviadas?: boolean;
+  /** Hay en este aparato una llave con su cuenta lista: la pantalla de una cuenta a medias deja usarla. */
+  conLlaveLista?: boolean;
 }
 
 export interface OpcionesDeInicio {
@@ -277,7 +279,10 @@ export class Flujo {
     }
     if ((estado === "inicio" || estado === "premio-inicio" || estado === "ya-hay-llave") && (creacion || llaves.some((l) => l.estado !== "deployed"))) {
       this.credencialPendiente = creacion?.credentialId ?? llaves.find((l) => l.estado !== "deployed")?.credentialId ?? null;
-      if (this.credencialPendiente) estado = "cuenta-sin-armar";
+      if (this.credencialPendiente) {
+        this.ir("cuenta-sin-armar", llaves.some((l) => l.estado === "deployed") ? { conLlaveLista: true } : {});
+        return;
+      }
     }
     this.ir(estado);
   }
@@ -475,7 +480,7 @@ export class Flujo {
     } catch (e) {
       if (!this.vigente(g)) return;
       this.falla("crear", "rehacer", e instanceof Error ? e.message : "desconocido");
-      this.ir("no-se-armo", { codigo: this.error });
+      await this.irSinCuenta(g, "no-se-armo");
     }
   }
 
@@ -485,7 +490,7 @@ export class Flujo {
     const nac = (this.e.revisarNacimiento ?? revisarNacimiento)(c.funcB64, c.authB64);
     if (!nac.ok) {
       this.falla("crear", "nacimiento", nac.motivo);
-      this.ir("no-se-armo", { codigo: this.error });
+      await this.irSinCuenta(g, "no-se-armo");
       return;
     }
     let pagador: Pagador;
@@ -494,7 +499,7 @@ export class Flujo {
     } catch (e) {
       if (!this.vigente(g)) return;
       this.falloDeGrifo("crear", e);
-      this.ir("cuenta-sin-armar", { codigo: this.error });
+      await this.irSinCuenta(g, "cuenta-sin-armar");
       return;
     }
     if (!this.vigente(g)) return;
@@ -505,7 +510,7 @@ export class Flujo {
       const sim = await this.e.rpc.simular(armada);
       if (!sim.ok) {
         this.falla("crear", "simulacion", sim.error ?? "sin-detalle");
-        this.ir("no-se-armo", { codigo: this.error });
+        await this.irSinCuenta(g, "no-se-armo");
         return;
       }
       const firmada = pagador.firmar(this.e.rpc.ensamblar(armada, sim.simulacion));
@@ -524,12 +529,25 @@ export class Flujo {
         return;
       }
       this.falla("crear", r.estado, r.estado === "rechazada" ? r.codigo : undefined);
-      this.ir("no-se-armo", { codigo: this.error });
+      await this.irSinCuenta(g, "no-se-armo");
     } catch (e) {
       if (!this.vigente(g)) return;
       this.falla("crear", "error", e instanceof Error ? e.message : "desconocido");
-      this.ir("no-se-armo", { codigo: this.error });
+      await this.irSinCuenta(g, "no-se-armo");
     }
+  }
+
+  /** Una cuenta que quedó a medias. Si en el aparato hay otra llave con su cuenta lista, la pantalla deja usarla. */
+  private async irSinCuenta(g: number, estado: "no-se-armo" | "cuenta-sin-armar"): Promise<void> {
+    const codigo = this.error;
+    let conLlaveLista = false;
+    try {
+      conLlaveLista = (await this.e.puente.llavesGuardadas()).some((l) => l.estado === "deployed");
+    } catch {
+      conLlaveLista = false;
+    }
+    if (!this.vigente(g)) return;
+    this.ir(estado, { codigo, ...(conLlaveLista ? { conLlaveLista } : {}) });
   }
 
   /** La creación entró: se anota en el aparato, se conecta la cuenta y se mide. */
@@ -550,7 +568,7 @@ export class Flujo {
     if (!this.vigente(g)) return;
     if (!this.conexion) {
       this.falla("crear", "conectar", ultimo instanceof Error ? ultimo.message : "desconocido");
-      this.ir("cuenta-sin-armar", { codigo: this.error });
+      await this.irSinCuenta(g, "cuenta-sin-armar");
       return;
     }
     borrarCreacionPendiente(this.e.almacen);

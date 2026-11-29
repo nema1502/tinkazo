@@ -160,6 +160,7 @@ function pintar(estado: Estado, datos: DatosDeEstado = {}): void {
       ...(datos.destinoDelEnlace !== undefined ? { destinoDelEnlace: datos.destinoDelEnlace } : {}),
       ...(datos.notaEnvio !== undefined ? { notaEnvio: datos.notaEnvio } : {}),
       ...(datos.yaEnviadas !== undefined ? { yaEnviadas: datos.yaEnviadas } : {}),
+      ...(datos.conLlaveLista !== undefined ? { conLlaveLista: datos.conLlaveLista } : {}),
     },
     lang,
   );

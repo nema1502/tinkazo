@@ -116,6 +116,18 @@ describe("las pantallas", () => {
     expect(pantallaDe("sellando", { aparato: "cel" }, "es").topeMs).toBe(90_000);
   });
 
+  it("una cuenta a medias deja usar la llave lista si hay una, y si no, crear otra", () => {
+    for (const lang of LENGUAS) {
+      for (const estado of ["cuenta-sin-armar", "no-se-armo"] as const) {
+        const con = pantallaDe(estado, { aparato: "cel", conLlaveLista: true }, lang);
+        expect(con.principal?.accion, estado).toBe("rehacer-cuenta");
+        expect(con.secundario, estado).toEqual({ texto: TEXTOS[lang].yaHayLlavePrincipal, accion: "usar" });
+      }
+      expect(pantallaDe("cuenta-sin-armar", { aparato: "cel" }, lang).secundario).toBeUndefined();
+      expect(pantallaDe("no-se-armo", { aparato: "cel" }, lang).secundario).toEqual({ texto: TEXTOS[lang].yaHayLlaveSecundario, accion: "crear-otra" });
+    }
+  });
+
   it("las pantallas de entrar desde otro aparato dicen lo que pasó, en las dos lenguas, con un botón principal", () => {
     expect(pantallaDe("buscando", { aparato: "cel" }, "es")).toMatchObject({ titulo: "Buscando tu cuenta", linea: "Tarda unos segundos." });
     expect(pantallaDe("buscando", { aparato: "cel" }, "en").titulo).toBe("Finding your account");
