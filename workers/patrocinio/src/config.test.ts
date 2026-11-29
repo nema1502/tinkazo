@@ -530,7 +530,7 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     ]);
   });
 
-  it("ningún precio de mainnet pierde en el peor caso con la persona firmando el sorteo, y el piso guarda sus dos firmas", () => {
+  it("ningún precio de mainnet pierde en el peor caso con la persona firmando el sorteo, y el piso dice lo que corre", () => {
     const vars = varsDeMainnet();
     const precios = leerPrecios(vars.PRECIOS ?? "");
     expect(precios).not.toBeNull();
@@ -544,9 +544,11 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     };
     for (const p of precios ?? []) expect(deja(p), p.id).toBeGreaterThanOrEqual(0);
     expect(Object.fromEntries((precios ?? []).map((p) => [p.id, deja(p)]))).toEqual({ alta: 1_182_000, p10: 1_590_000 });
-    // Mientras la persona firme el sorteo, el piso guarda 40 créditos por sorteo prometido: el sello y el sorteo.
+    // El piso por sorteo prometido y por alta lo decide la dirección. Desde el 28 de noviembre de 2026 corre en 0 y el piso
+    // queda en la base: el archivo tiene que decir eso, para que un despliegue no lo suba sin que nadie lo decida.
     expect(vars.SORTEO_SERVIDOR).toBe("0");
-    expect(Number(vars.CREDITOS_POR_SORTEO)).toBeGreaterThanOrEqual(40);
+    expect(vars.CREDITOS_POR_SORTEO).toBe("0");
+    expect(vars.CREDITOS_POR_ALTA).toBe("0");
   });
 
   it("mainnet paga el draw solo de los sellos del portero desde el primer despliegue; testnet no tiene la variable", () => {

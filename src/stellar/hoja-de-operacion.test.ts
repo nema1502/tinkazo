@@ -149,7 +149,8 @@ describe("el acceso que quedó en otra cuenta", () => {
     expect(comando).toBeGreaterThan(admitir);
     expect(durante.match(/node scripts\/cupones\.mjs admitir/g)).toHaveLength(1);
     expect(durante).toContain("sigue en el modo Prueba");
-    expect(durante).toContain("aparta créditos sin servir");
+    // Con el piso de mainnet en 0 lo admitido no aparta créditos: lo que se pierde es que la cuenta no puede usar sus sorteos.
+    expect(durante).toContain("la cuenta admitida queda con sorteos que no puede usar");
   });
 
   it("lo que dice el orden es lo que hace el sitio: el acceso en otra cuenta no tiene arreglo en el paso, y sellar no lo abre si la cuenta está lista", () => {

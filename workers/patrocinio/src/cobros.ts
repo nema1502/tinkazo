@@ -98,8 +98,9 @@ export const VIGILAR_PRIMERO_MS = 30 * 60_000;
 export const VIGILAR_CADA_MS = 20_000;
 export const VIGILAR_DESPUES_MS = 5 * 60_000;
 /**
- * Con la venta por unidad, una orden sin pagar reserva sus sorteos en el piso mientras tenga menos de esto: es cuando se paga
- * casi siempre (la pantalla mira sola esa media hora). Pasado eso deja de reservar, así una orden olvidada no frena la venta.
+ * Con la venta por unidad, una orden sin pagar reserva sus sorteos encima del piso, a `CREDITOS_POR_SORTEO` cada uno (con la
+ * variable en "0", nada), mientras tenga menos de esto: es cuando se paga casi siempre (la pantalla mira sola esa media
+ * hora). Pasado eso deja de reservar, así una orden olvidada no frena la venta.
  */
 export const RESERVA_ORDEN_MS = VIGILAR_PRIMERO_MS;
 /** Cuando una lectura termina con todas sus páginas llenas, se lee otra enseguida, sin pasar de estas páginas por minuto. */
@@ -568,9 +569,10 @@ export class Cobros {
 
   /**
    * Los sorteos que prometen las órdenes vivas (sin pagar, sin cerrar y sin vencer) nacidas hace menos de `RESERVA_ORDEN_MS`,
-   * menos los que ya dieron por unidad (esos ya cuentan en el piso como derechos). Sin las de `excluirUsuario`: su orden nueva
-   * reemplaza a la abierta. Para que muchas órdenes abiertas a la vez no prometan más de lo que Pollar puede patrocinar.
-   * Síncrono: se llama adentro de la transacción que crea la orden.
+   * menos los que ya dieron por unidad (esos ya son derechos, y el piso los cuenta a `CREDITOS_POR_SORTEO`). Sin las de
+   * `excluirUsuario`: su orden nueva reemplaza a la abierta. La venta los reserva a `CREDITOS_POR_SORTEO` cada uno
+   * (`PuertaAltas.reservaDeVenta`), para que muchas órdenes abiertas a la vez no prometan más de lo que Pollar puede
+   * patrocinar. Con `CREDITOS_POR_SORTEO` en "0" solo informa. Síncrono: se llama adentro de la transacción que crea la orden.
    */
   sorteosEnOrdenesVivas(ahora: number, excluirUsuario: string | null = null): number {
     const dados = "COALESCE((SELECT SUM(d.sorteos) FROM derechos d WHERE d.ref LIKE 'orden:' || o.id || ':%'), 0)";
@@ -677,7 +679,8 @@ export class Cobros {
    * a esa compra. Una abierta que no lleva este mismo recargo no se devuelve: se reemplaza por una nueva, y lo mismo las
    * otras sin pagar atadas a la misma compra, para que el recargo se cobre una sola vez. Si alguna de esas
    * ya recibió algo, `compra-en-curso` y no se escribe nada. Sin `recargo`, una abierta con recargo se reemplaza igual:
-   * su compra ya se pagó por otra orden. `sinFrenos` (el permiso de terminar) no mira la venta pausada ni el piso.
+   * su compra ya se pagó por otra orden. `sinFrenos` (el permiso de terminar, que quien llama pasa solo
+   * mientras la compra cargada reserva) no mira la venta pausada ni el piso.
    */
   crearOrden(
     p: { usuario: string; producto: Producto; freno?: (c: { sorteos: number; altaNueva: boolean }) => "altas-pausadas" | "fuera-del-piloto" | null; recargo?: RecargoDeOrden | null; sinFrenos?: boolean },

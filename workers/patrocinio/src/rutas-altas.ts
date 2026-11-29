@@ -11,7 +11,8 @@
  *        activa la cuenta (si no tiene alta) y suma el regalo de bienvenida una vez por persona; si el regalo no entra, activa
  *        igual y contesta regalo "lleno"   409 cuenta-de-otro   503 altas-pausadas | bienvenida-llena (ni se pudo activar)
  *        El regalo deja su margen (`RESERVA_REGALO_CREDITOS`) por encima del piso. Activar deja solo el lugar de unas pocas
- *        altas de premio (`ALTAS_PREMIO_GUARDADAS`), nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
+ *        altas de premio (`ALTAS_PREMIO_GUARDADAS` por `CREDITOS_POR_ALTA`: con `CREDITOS_POR_ALTA` en "0" no guarda ninguno),
+ *        nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
  *   POST /v1/alta/abrir    {}         200 {estado:"pedido"|"abierta"|"no-hace-falta"}   (fase 2, fondeo diferido)
  *        403 sin-acceso   409 sin-billetera   503 sin-creditos   429 espera {reintentarEn} (una vez por minuto)
  *   POST /v1/alta/orden    {producto} 200 {orden:{id, producto, usdc, sorteos, destino, nota, memoId, enlace, vence}}
@@ -43,9 +44,11 @@
  * haya un `await`, así que dos pedidos a la vez no se pisan. La persona es el `userId` que dio Pollar, nunca lo que
  * diga el navegador.
  *
- * El piso de créditos: un canje nuevo (y, cuando exista, una orden nueva) pasa solo si los créditos de Pollar, menos lo
- * que suma, no quedan por debajo de lo ya prometido (`piso`). Si no, `503 altas-pausadas` sin gastar el cupón. Lo ya
- * canjeado nunca se frena: el canje repetido, el estado y el sello no miran el piso.
+ * El piso de créditos: un canje nuevo y una orden nueva pasan solo si los créditos de Pollar, menos lo que suman, no
+ * quedan por debajo del piso (`piso`: lo prometido a `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` más la base de 300, y
+ * con las dos en "0", como en mainnet, solo la base) más lo reservado por las compras con QR cargadas (y, para la orden,
+ * `RESERVA_CARGA_CREDITOS`). Si no, `503 altas-pausadas` sin gastar el cupón. Lo ya canjeado nunca se frena: el canje
+ * repetido, el estado y el sello no miran el piso.
  *
  * Solo en mainnet con `ALTAS=1`: en testnet las rutas no existen (`atenderAlta` devuelve null) y con `ALTAS=0` dan
  * `503 apagado`. La bitácora nunca lleva el token, el id de la persona, el código ni la cuenta.
@@ -122,7 +125,7 @@ export const PISO_BASE = 300;
 /**
  * Las altas de premio que activar sin cupón deja libres encima del piso: el piso no cuenta las que quien organiza todavía
  * no nombró. Es un lugar chico y fijo, nunca el margen entero del regalo, así una sala que activa sin regalo no se queda
- * afuera a las pocas personas.
+ * afuera a las pocas personas. Se cuenta a `CREDITOS_POR_ALTA` cada una: con `CREDITOS_POR_ALTA` en "0" no guarda nada.
  */
 export const ALTAS_PREMIO_GUARDADAS = 10;
 /** El ajuste con el que se pausan las altas a mano (`"1"`). */
@@ -459,9 +462,10 @@ export class PuertaAltas {
   }
 
   /**
-   * Los créditos reservados por las compras con QR en curso (`ComprasQr.reservas`): lo que su carga puede gastar y lo
-   * que su paquete promete. Van encima del piso para todo lo nuevo, así un canje o una orden no se comen lo que necesita
-   * alguien con su dinero en camino.
+   * Los créditos reservados por las compras con QR en curso, cargadas o no (`ComprasQr.reservas`): lo que su carga puede
+   * gastar y lo que su paquete promete (con las dos variables en "0", solo lo de la carga: 380 o 150 por compra). Van
+   * encima del piso para la carga y para empezar otra compra. Los canjes, las órdenes, el regalo y el alta de quien ganó
+   * cuentan solo las de las compras cargadas (`pausa`), así no se comen lo que necesita alguien con su dinero en camino.
    */
   reservasCompras(ahora: number): number {
     return this.d.compras?.reservas(ahora) ?? 0;
@@ -519,9 +523,10 @@ export class PuertaAltas {
 
   /**
    * Lo que la venta guarda encima del piso: la reserva del evento (`RESERVA_CARGA_CREDITOS`) y, con la venta por unidad, lo que
-   * prometen las órdenes vivas de la última media hora (`Cobros.sorteosEnOrdenesVivas`) sin las de `excluirUsuario`. Así muchas
-   * órdenes abiertas a la vez no venden más sorteos de los que Pollar puede patrocinar: lo pagado en dólares se acredita sin
-   * volver a mirar el piso. Sin la venta por unidad, solo la reserva del evento, como siempre. Síncrono.
+   * prometen las órdenes vivas de la última media hora (`Cobros.sorteosEnOrdenesVivas`) sin las de `excluirUsuario`, a
+   * `CREDITOS_POR_SORTEO` cada sorteo. Así muchas órdenes abiertas a la vez no venden más sorteos de los que Pollar puede
+   * patrocinar: lo pagado en dólares se acredita sin volver a mirar el piso. Con `CREDITOS_POR_SORTEO` en "0" las órdenes no
+   * reservan nada y queda solo la reserva del evento. Sin la venta por unidad, solo la reserva del evento, como siempre. Síncrono.
    */
   private reservaDeVenta(ahora: number, excluirUsuario: string | null): number {
     const { cfg, cobros } = this.d;
@@ -813,8 +818,9 @@ export class PuertaAltas {
 
   /**
    * Por qué el regalo no entraría ahora, o null si entra. En orden: el interruptor, los frenos de emergencia (solo si están
-   * puestos), el piso general de créditos (el mismo del canje de un cupón: protege a quienes ya tienen sorteos) y, encima del
-   * piso, el margen del regalo (`reservaRegalo`): después de darlo tiene que quedar ese margen, así el regalo no se come lo
+   * puestos), el piso general de créditos (el mismo del canje de un cupón, que con las variables por encima de 0 guarda lo de
+   * quienes ya tienen sorteos: con las dos variables en "0" el piso no guarda los sorteos ya dados) y, encima del piso, el
+   * margen del regalo (`reservaRegalo`): después de darlo tiene que quedar ese margen, así el regalo no se come lo
    * que necesitan los cupones, los premios y las órdenes, que miran el piso solo. `costoExtra` suma lo que el piso todavía no
    * cuenta (el alta que nacería con el regalo, cuando `/estado` pregunta). Síncrono: se llama en la misma jugada que escribe,
    * así dos pedidos a la vez no se apoyan en el mismo margen.
@@ -890,10 +896,11 @@ export class PuertaAltas {
     const ahora = this.reloj();
     const grupo = grupoDeIp(p.ip);
     const { cfg } = this.d;
-    // Activar sin cupón pide su alta por encima del piso, que ya cuenta los sorteos sin usar y las altas sin abrir de quienes
-    // ya están, más el lugar de unas pocas altas de premio que todavía no se nombraron (el piso no las cuenta). Nunca el
-    // margen entero del regalo: cuando el regalo frena por el margen o está cerrado, la sala se sigue activando. Ese lugar
-    // tampoco pasa del margen del regalo, así activar nunca pide más que regalar.
+    // Activar sin cupón pide su alta por encima del piso (que cuenta los sorteos sin usar y las altas sin abrir de quienes
+    // ya están a `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA`), más el lugar de unas pocas altas de premio que todavía no se
+    // nombraron, que el piso no cuenta: con `CREDITOS_POR_ALTA` en "0" ese lugar es 0. Nunca el margen entero del regalo:
+    // cuando el regalo frena por el margen o está cerrado, la sala se sigue activando. Ese lugar tampoco pasa del margen del
+    // regalo, así activar nunca pide más que regalar.
     const reserva = Math.min(this.reservaRegalo(), ALTAS_PREMIO_GUARDADAS * cfg.creditosPorAlta);
     const res = this.d.altas.darBienvenida(
       {
@@ -967,7 +974,8 @@ export class PuertaAltas {
       Number.isFinite(creditos.disponibles) &&
       creditos.disponibles > this.piso(ahora) + this.reservasCompras(ahora) - seLibera + cfg.reservaCargaCreditos + reserva;
     if (activa && activa.producto === producto.id) {
-      // Mientras reserva (7 días desde el permiso o desde la carga) se devuelve la misma: renovarla la contaría dos veces.
+      // Mientras reserva (sin cargar, una hora desde el permiso, y cargada, 7 días desde el permiso o desde la carga) se
+      // devuelve la misma: renovarla la contaría dos veces.
       if (compras.reservando(activa, ahora)) return { ok: true, accion: "devolver", compra: activa };
       const reserva = reservaDe(activa.primera);
       return hayLugar(reserva) ? { ok: true, accion: "renovar", compra: activa, reserva } : { ok: false, motivo: "sin-lugar" };
@@ -986,7 +994,8 @@ export class PuertaAltas {
    * Lo que `/v1/alta/estado` dice de la compra con QR: si podría empezar una ahora (`puede`, la lectura en vivo del
    * permiso de empezar, sin reservar nada, para el producto de su compra en curso o el que le toca: el primer paquete sin
    * acceso, el de diez con acceso), por qué no (`motivo`), la compra en curso (`abierta`), si alguna vez tuvo una
-   * (`terminar`, el permiso de terminar, que no vence) y lo mínimo en bolivianos de una carga (`minimoBs`).
+   * (`terminar`, la marca del permiso de terminar, que no vence: la orden que se salta la pausa y el piso sale solo
+   * mientras la compra cargada reserva) y lo mínimo en bolivianos de una carga (`minimoBs`).
    */
   private compraQrDe(usuario: string, cuenta: string | null, creditos: Creditos, ahora: number): Record<string, unknown> {
     const compras = this.d.compras as ComprasQr;
@@ -1065,7 +1074,8 @@ export class PuertaAltas {
    * viva (sin vencer), no se reemplaza sin preguntar: la persona pudo haberla pagado desde otra app y el pago todavía no
    * llegó. Sin `reemplazar: true` en el cuerpo, `409 orden-abierta {orden}` (la más nueva, como la muestra `/estado`), y
    * no se carga. Pide la compra con QR abierta, la persona en el piloto y su permiso abierto de ese producto, que todavía
-   * reserve (7 días desde el permiso o desde el primer aviso). Avisar otra vez es lo mismo, pasados `AVISO_ESPERA_MS`
+   * reserve (sin cargar, una hora desde el permiso o su renovación, y cargada, 7 días desde el permiso o desde el primer
+   * aviso). Avisar otra vez es lo mismo, pasados `AVISO_ESPERA_MS`
    * desde el último aviso que dio el sí: antes, `409 cargando {permiso, reintentarEn}` (otro equipo o pestaña ya está
    * creando la orden de carga). Como mucho `AVISOS_POR_COMPRA` avisos que dan el sí por compra en 7 días: después,
    * `409 tope-de-avisos {permiso}` (la persona puede pagar su orden con el recargo por otro medio, o la anula quien
@@ -1535,16 +1545,19 @@ export class PuertaAltas {
   /**
    * `POST /v1/alta/orden` `{producto}`: la orden abierta de la persona para ese producto o una nueva, con a qué cuenta
    * pagar, cuánto, la nota y el enlace de pago. Quien ya tiene acceso no compra el primer paquete (le toca uno de 10 o de
-   * 50). Una orden nueva no nace con el pago apagado, con la venta pausada ni bajo el piso de créditos más la reserva del
-   * evento (`RESERVA_CARGA_CREDITOS`: la respetan todos los caminos de la venta). Con una lista del piloto puesta para
+   * 50). Una orden nueva no nace con el pago apagado, con la venta pausada ni bajo el piso de créditos más lo reservado
+   * por las compras con QR cargadas y la reserva del evento (`RESERVA_CARGA_CREDITOS`: la respetan todos los caminos de
+   * la venta). Con una lista del piloto puesta para
    * la orden (en `ORDEN_USDC_PILOTO`, o con esa variable vacía en el piloto de la compra con QR, sus cuentas de
    * `COMPRAS_QR_PILOTO` y las sumadas por administración), una orden nueva pide además la cuenta en
    * la lista: si no, `503 fuera-del-piloto` (una que ya existe se sigue devolviendo).
    *
    * Con una compra con QR cargada y sin pagar, la orden lleva su recargo, del producto que sea, y `precio` y `recargo`
    * además de `usdc` (el total): el medio no lo dice el sitio, sale del aviso de carga. Para el producto de esa compra
-   * vale el permiso de terminar: la orden sale aunque la venta esté pausada y sin mirar el piso, porque su reserva ya
-   * cubrió esa promesa. El pago apagado o el producto fuera de venta la frenan igual. Con una compra cargada sin pagar
+   * vale el permiso de terminar mientras la compra reserva (7 días desde el permiso o desde el aviso de carga): la orden
+   * sale aunque la venta esté pausada y sin mirar el piso, y pasado eso pasa por la pausa y el piso. La compra ya pasó el
+   * piso al dar el permiso (con las dos variables en "0" su reserva es solo la de la carga, y los sorteos del paquete se
+   * pagan cuando se usan). El pago apagado o el producto fuera de venta la frenan igual. Con una compra cargada sin pagar
    * la lista del piloto no se mira: es el permiso de terminar. `409 compra-en-curso` si para llevar el recargo hay que
    * reemplazar una orden que ya recibió algo.
    */

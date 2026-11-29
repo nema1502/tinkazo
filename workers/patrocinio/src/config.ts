@@ -523,8 +523,9 @@ export const AJUSTE_BIENVENIDA_CERRADA = "bienvenida_cerrada";
 /** Los frenos en caliente: un número desde 1 es el tope; `0` lo saca y vuelve a valer el de la variable. */
 export const AJUSTES_BIENVENIDA_TOPE = { dia: "bienvenida_dia", hora: "bienvenida_hora", ip: "bienvenida_ip" } as const;
 /**
- * El margen del regalo: lo que tiene que quedar por encima del piso después de darlo, para que el regalo no deje sin firma a
- * quienes ya tienen sorteos (sus cupones, sus premios y sus órdenes miran el piso solo). 3.000 créditos por defecto.
+ * El margen del regalo: lo que tiene que quedar por encima del piso y de lo reservado por las compras con QR cargadas
+ * después de darlo, para que los regalos nuevos no se coman los últimos créditos. Cuida los créditos que hay, no los
+ * sorteos ya dados (sus cupones, sus premios y sus órdenes miran el piso solo). 3.000 créditos por defecto.
  */
 export const RESERVA_REGALO_POR_DEFECTO = 3_000;
 /** Lo más que puede valer el margen, en la variable y en caliente: más es un error de tipeo. */
