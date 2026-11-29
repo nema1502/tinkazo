@@ -135,7 +135,7 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
 describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
   const REGLA = "cada tarjeta del evento cuenta 165, canjeada o no, hasta que el evento termine";
   const CUENTA =
-    "**`margen` ≥ 165 × tarjetas del evento, canjeadas o no, + 15 × curiosos esperados + 20 × reintentos esperados + 40 × sorteos admitidos a mano**";
+    "**`margen` ≥ 165 × (tarjetas del evento, canjeadas o no, + personas esperadas con el regalo) + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × (sorteos admitidos a mano + ganadores con cuenta nueva) + lo que sumen las campañas, los paquetes y las compras con QR**";
   const SOLO_300 = "solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR";
   const ALERTA = "300 + 165 × tarjetas del evento, canjeadas o no";
   const cuantoCargar = readme.slice(readme.indexOf("- **Cuánto cargar y qué mirar el día de un evento.**")).split("\n")[0];
@@ -182,5 +182,159 @@ describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
   it("el regalo no dice que el piso protege a quienes ya tienen sorteos sin aclarar que en mainnet no guarda nada", () => {
     expect(readme).not.toContain("Protege a quienes ya tienen sorteos.");
     expect(readme).toContain("no guarda nada para quienes ya tienen sorteos");
+  });
+});
+
+// Todo lo que gasta créditos de Pollar, con su costo por unidad, leído del código: los canjes y el ingreso (`rutas-altas.ts`),
+// el regalo de bienvenida (`BIENVENIDA_SORTEOS`), lo admitido a mano, el alta de quien ganó, las campañas
+// (`ORGANIZADORA_SORTEOS`), los paquetes y la compra con QR (`compras.ts`, `RESERVA_QR_PRIMERA` y `RESERVA_QR_SIGUIENTE`).
+// Con las dos variables en "0" el piso no reserva nada de eso: la lista es la misma, palabra por palabra, en la hoja de
+// operación, en el README del portero y en el comentario del piso de `wrangler.toml`.
+describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares", () => {
+  const LISTA = [
+    "Cada ingreso con Google en Oficial (la billetera se crea al entrar): 15.",
+    "Cada cuenta que se activa (con tarjeta, con el regalo, admitida a mano o por una campaña): 30.",
+    "Cada sorteo que se usa (el sello y el sorteo, dos firmas de 20): 40.",
+    "Cada reintento de una firma: 20.",
+    "Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).",
+    "Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.",
+    "Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.",
+    "Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: unos 40 al activarse y abrir la línea.",
+    "Cada pago de un premio o retiro firmado con una cuenta de Google: 20.",
+    "Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la cuenta es nueva.",
+    'Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `"0"`): 40 por sorteo del paquete, más 30 si la cuenta es nueva.',
+    'Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): 380 de la carga la primera vez de la persona o 150 las siguientes, más lo del paquete.',
+  ];
+  const NO_RESERVA =
+    'Con `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` en `"0"` el servicio no reserva nada de esto, salvo la carga de cada compra con QR en curso (380 o 150): el piso queda en 300 y lo ya dado se paga con lo que haya cuando se usa.';
+  const FRENOS =
+    "El margen del regalo (`RESERVA_REGALO_CREDITOS`, 3.000) frena solo los regalos nuevos y `RESERVA_CARGA_CREDITOS` solo la venta: ninguno de los dos guarda lo ya dado.";
+
+  const wrangler = leer("workers/patrocinio/wrangler.toml");
+  /** El comentario pegado encima de `CREDITOS_POR_SORTEO` en mainnet, en una sola línea. */
+  const comentarioDelPiso = (() => {
+    const lineas = wrangler.slice(wrangler.indexOf("[env.mainnet.vars]")).split("\n");
+    const fin = lineas.findIndex((l) => l.startsWith("CREDITOS_POR_SORTEO = "));
+    let inicio = fin;
+    while (inicio > 0 && lineas[inicio - 1].startsWith("#")) inicio--;
+    return lineas
+      .slice(inicio, fin)
+      .map((l) => l.replace(/^#\s?/, "").trim())
+      .join(" ");
+  })();
+  const antes = hoja.slice(hoja.indexOf("## Antes del evento"), hoja.indexOf("## Durante el evento"));
+  const durante = hoja.slice(hoja.indexOf("## Durante el evento, cada hora"), hoja.indexOf("**Si a alguien le sale"));
+  /** El punto del README con sus subpuntos, hasta el punto siguiente del mismo nivel. */
+  const cuantoCargar = (() => {
+    const resto = readme.slice(readme.indexOf("- **Cuánto cargar y qué mirar el día de un evento.**")).split("\n");
+    const fin = resto.findIndex((l, i) => i > 0 && !l.startsWith("  "));
+    return resto.slice(0, fin).join("\n");
+  })();
+
+  for (const [nombre, texto] of [
+    ["docs/operacion.md, Antes del evento", antes],
+    ["workers/patrocinio/README.md, Cuánto cargar", cuantoCargar],
+    ["workers/patrocinio/wrangler.toml, el piso", comentarioDelPiso],
+  ] as const) {
+    it(`${nombre} trae la lista entera, el costo de cada cosa y que el piso en 0 no reserva nada de eso`, () => {
+      expect(texto.length, nombre).toBeGreaterThan(0);
+      for (const cosa of LISTA) expect(texto, `${nombre}: ${cosa}`).toContain(cosa);
+      expect(texto, nombre).toContain(NO_RESERVA);
+      expect(texto, nombre).toContain(FRENOS);
+    });
+  }
+
+  it("en los dos documentos la lista va de a un punto por cosa, en el orden de la lista", () => {
+    for (const [nombre, texto, sangria] of [
+      ["hoja", antes, "   - "],
+      ["README", cuantoCargar, "  - "],
+    ] as const) {
+      const puntos = texto
+        .split("\n")
+        .filter((l) => l.startsWith(sangria))
+        .map((l) => l.slice(sangria.length));
+      expect(puntos, nombre).toEqual(LISTA);
+    }
+  });
+
+  it("la cuenta de cada hora de la hoja manda a la lista y dice que el piso en 0 no reserva nada de eso", () => {
+    expect(durante).toContain("con los costos de la lista de Antes del evento");
+    expect(durante).toContain(NO_RESERVA);
+  });
+
+  it("el regalo se puede cerrar antes de abrir el stand, y la hoja dice con qué ajuste", () => {
+    const paso2 = antes.slice(antes.indexOf("2. **Los créditos de Pollar.**"), antes.indexOf("\n3. "));
+    expect(paso2).toContain('{"clave":"bienvenida_cerrada","valor":1}');
+    expect(paso2).toContain("antes de abrir el stand");
+  });
+});
+
+// Los comentarios del código y de `wrangler.toml` dicen lo que hace cada reserva con las dos variables en "0", sin prometer
+// que el piso o el margen del regalo guardan lo ya dado.
+describe("los comentarios dicen lo que corre con el piso en 0", () => {
+  const compras = leer("workers/patrocinio/src/compras.ts");
+  const rutas = leer("workers/patrocinio/src/rutas-altas.ts");
+  const cobros = leer("workers/patrocinio/src/cobros.ts");
+  const wrangler = leer("workers/patrocinio/wrangler.toml");
+  /** El comentario JSDoc que termina justo antes de `firma`, en una sola línea. */
+  const comentarioDe = (codigo: string, firma: string) => {
+    const hasta = codigo.indexOf(firma);
+    expect(hasta, firma).toBeGreaterThan(-1);
+    const desde = codigo.lastIndexOf("/**", hasta);
+    return codigo
+      .slice(desde, hasta)
+      .replace(/\s*\n\s*\*\s?/g, " ")
+      .replace(/\s+/g, " ");
+  };
+  const comentarioToml = (variable: string) => {
+    const lineas = wrangler.slice(wrangler.indexOf("[env.mainnet.vars]")).split("\n");
+    const fin = lineas.findIndex((l) => l.startsWith(`${variable} = `));
+    let inicio = fin;
+    while (inicio > 0 && lineas[inicio - 1].startsWith("#")) inicio--;
+    return lineas
+      .slice(inicio, fin)
+      .map((l) => l.replace(/^#\s?/, "").trim())
+      .join(" ");
+  };
+
+  it("reservaDe dice que con las dos variables en 0 una compra reserva solo la carga, 380 o 150", () => {
+    const c = comentarioDe(compras, "  reservaDe(p:");
+    expect(c).not.toContain("como el piso");
+    expect(c).toContain('Con las dos en "0", como en mainnet, reserva solo lo de la carga: 380 la primera vez o 150 las siguientes');
+  });
+
+  it("las reservas de las compras y de las órdenes dicen qué guardan con el 0", () => {
+    expect(comentarioDe(rutas, "  reservasCompras(ahora: number)")).toContain('con las dos variables en "0", solo lo de la carga');
+    expect(comentarioDe(rutas, "  private reservaDeVenta(")).toContain('Con `CREDITOS_POR_SORTEO` en "0" las órdenes no reservan nada');
+    expect(comentarioDe(cobros, "  sorteosEnOrdenesVivas(")).toContain('Con `CREDITOS_POR_SORTEO` en "0" solo informa');
+  });
+
+  it("el regalo y activar no dicen que el piso protege a quienes ya tienen sorteos ni que guardan diez altas de premio con el 0", () => {
+    const freno = comentarioDe(rutas, "  private frenoDelRegalo(");
+    expect(freno).not.toContain("protege a quienes ya tienen sorteos");
+    expect(freno).toContain('con las dos variables en "0" el piso no guarda los sorteos ya dados');
+    expect(comentarioDe(rutas, "export const ALTAS_PREMIO_GUARDADAS")).toContain('con `CREDITOS_POR_ALTA` en "0" no guarda nada');
+    const gratis = rutas.slice(rutas.indexOf("// Activar sin cupón pide su alta"), rutas.indexOf("const reserva = Math.min(this.reservaRegalo()"));
+    expect(gratis.length).toBeGreaterThan(0);
+    expect(gratis).not.toContain("que ya cuenta los sorteos sin usar");
+    expect(gratis).toContain('con `CREDITOS_POR_ALTA` en "0" ese lugar es 0');
+    const cabecera = rutas.slice(0, rutas.indexOf("*/"));
+    expect(cabecera).toContain('con `CREDITOS_POR_ALTA` en "0" no guarda ninguno');
+  });
+
+  it("wrangler.toml no dice que el margen del regalo cuida los sorteos ya dados ni que activar guarda diez altas de premio", () => {
+    const margen = comentarioToml("RESERVA_REGALO_CREDITOS");
+    expect(margen).not.toContain("así no deja sin firma a quienes ya tienen sorteos");
+    expect(margen).toContain("Cuida los créditos que hay, no los sorteos ya dados");
+    expect(margen).toContain('con CREDITOS_POR_ALTA en "0" no guarda ninguno');
+    const regalo = comentarioToml("BIENVENIDA");
+    expect(regalo).not.toContain("Si el piso de créditos no deja pasar el regalo");
+    expect(regalo).toContain("la cuenta se activa igual, sin el regalo");
+  });
+
+  it("el README no dice que activar choca con el lugar de diez altas de premio cuando ese lugar es 0", () => {
+    const fila = readme.split("\n").find((l) => l.startsWith("| 503 | `bienvenida-llena` |")) ?? "";
+    expect(fila).not.toContain("el piso y el lugar de diez altas de premio no dejan otra alta");
+    expect(fila).toContain('con `CREDITOS_POR_ALTA` en `"0"`, como en mainnet, ese lugar es 0');
   });
 });

@@ -568,9 +568,10 @@ export class Cobros {
 
   /**
    * Los sorteos que prometen las órdenes vivas (sin pagar, sin cerrar y sin vencer) nacidas hace menos de `RESERVA_ORDEN_MS`,
-   * menos los que ya dieron por unidad (esos ya cuentan en el piso como derechos). Sin las de `excluirUsuario`: su orden nueva
-   * reemplaza a la abierta. Para que muchas órdenes abiertas a la vez no prometan más de lo que Pollar puede patrocinar.
-   * Síncrono: se llama adentro de la transacción que crea la orden.
+   * menos los que ya dieron por unidad (esos ya son derechos, y el piso los cuenta a `CREDITOS_POR_SORTEO`). Sin las de
+   * `excluirUsuario`: su orden nueva reemplaza a la abierta. La venta los reserva a `CREDITOS_POR_SORTEO` cada uno
+   * (`PuertaAltas.reservaDeVenta`), para que muchas órdenes abiertas a la vez no prometan más de lo que Pollar puede
+   * patrocinar. Con `CREDITOS_POR_SORTEO` en "0" solo informa. Síncrono: se llama adentro de la transacción que crea la orden.
    */
   sorteosEnOrdenesVivas(ahora: number, excluirUsuario: string | null = null): number {
     const dados = "COALESCE((SELECT SUM(d.sorteos) FROM derechos d WHERE d.ref LIKE 'orden:' || o.id || ':%'), 0)";

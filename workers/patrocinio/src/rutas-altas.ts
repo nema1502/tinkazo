@@ -11,7 +11,8 @@
  *        activa la cuenta (si no tiene alta) y suma el regalo de bienvenida una vez por persona; si el regalo no entra, activa
  *        igual y contesta regalo "lleno"   409 cuenta-de-otro   503 altas-pausadas | bienvenida-llena (ni se pudo activar)
  *        El regalo deja su margen (`RESERVA_REGALO_CREDITOS`) por encima del piso. Activar deja solo el lugar de unas pocas
- *        altas de premio (`ALTAS_PREMIO_GUARDADAS`), nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
+ *        altas de premio (`ALTAS_PREMIO_GUARDADAS` por `CREDITOS_POR_ALTA`: con `CREDITOS_POR_ALTA` en "0" no guarda ninguno),
+ *        nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
  *   POST /v1/alta/abrir    {}         200 {estado:"pedido"|"abierta"|"no-hace-falta"}   (fase 2, fondeo diferido)
  *        403 sin-acceso   409 sin-billetera   503 sin-creditos   429 espera {reintentarEn} (una vez por minuto)
  *   POST /v1/alta/orden    {producto} 200 {orden:{id, producto, usdc, sorteos, destino, nota, memoId, enlace, vence}}
@@ -122,7 +123,7 @@ export const PISO_BASE = 300;
 /**
  * Las altas de premio que activar sin cupón deja libres encima del piso: el piso no cuenta las que quien organiza todavía
  * no nombró. Es un lugar chico y fijo, nunca el margen entero del regalo, así una sala que activa sin regalo no se queda
- * afuera a las pocas personas.
+ * afuera a las pocas personas. Se cuenta a `CREDITOS_POR_ALTA` cada una: con `CREDITOS_POR_ALTA` en "0" no guarda nada.
  */
 export const ALTAS_PREMIO_GUARDADAS = 10;
 /** El ajuste con el que se pausan las altas a mano (`"1"`). */
@@ -460,8 +461,8 @@ export class PuertaAltas {
 
   /**
    * Los créditos reservados por las compras con QR en curso (`ComprasQr.reservas`): lo que su carga puede gastar y lo
-   * que su paquete promete. Van encima del piso para todo lo nuevo, así un canje o una orden no se comen lo que necesita
-   * alguien con su dinero en camino.
+   * que su paquete promete (con las dos variables en "0", solo lo de la carga: 380 o 150 por compra). Van encima del piso
+   * para todo lo nuevo, así un canje o una orden no se comen lo que necesita alguien con su dinero en camino.
    */
   reservasCompras(ahora: number): number {
     return this.d.compras?.reservas(ahora) ?? 0;
@@ -519,9 +520,10 @@ export class PuertaAltas {
 
   /**
    * Lo que la venta guarda encima del piso: la reserva del evento (`RESERVA_CARGA_CREDITOS`) y, con la venta por unidad, lo que
-   * prometen las órdenes vivas de la última media hora (`Cobros.sorteosEnOrdenesVivas`) sin las de `excluirUsuario`. Así muchas
-   * órdenes abiertas a la vez no venden más sorteos de los que Pollar puede patrocinar: lo pagado en dólares se acredita sin
-   * volver a mirar el piso. Sin la venta por unidad, solo la reserva del evento, como siempre. Síncrono.
+   * prometen las órdenes vivas de la última media hora (`Cobros.sorteosEnOrdenesVivas`) sin las de `excluirUsuario`, a
+   * `CREDITOS_POR_SORTEO` cada sorteo. Así muchas órdenes abiertas a la vez no venden más sorteos de los que Pollar puede
+   * patrocinar: lo pagado en dólares se acredita sin volver a mirar el piso. Con `CREDITOS_POR_SORTEO` en "0" las órdenes no
+   * reservan nada y queda solo la reserva del evento. Sin la venta por unidad, solo la reserva del evento, como siempre. Síncrono.
    */
   private reservaDeVenta(ahora: number, excluirUsuario: string | null): number {
     const { cfg, cobros } = this.d;
@@ -813,8 +815,9 @@ export class PuertaAltas {
 
   /**
    * Por qué el regalo no entraría ahora, o null si entra. En orden: el interruptor, los frenos de emergencia (solo si están
-   * puestos), el piso general de créditos (el mismo del canje de un cupón: protege a quienes ya tienen sorteos) y, encima del
-   * piso, el margen del regalo (`reservaRegalo`): después de darlo tiene que quedar ese margen, así el regalo no se come lo
+   * puestos), el piso general de créditos (el mismo del canje de un cupón, que con las variables por encima de 0 guarda lo de
+   * quienes ya tienen sorteos: con las dos variables en "0" el piso no guarda los sorteos ya dados) y, encima del piso, el
+   * margen del regalo (`reservaRegalo`): después de darlo tiene que quedar ese margen, así el regalo no se come lo
    * que necesitan los cupones, los premios y las órdenes, que miran el piso solo. `costoExtra` suma lo que el piso todavía no
    * cuenta (el alta que nacería con el regalo, cuando `/estado` pregunta). Síncrono: se llama en la misma jugada que escribe,
    * así dos pedidos a la vez no se apoyan en el mismo margen.
@@ -890,10 +893,11 @@ export class PuertaAltas {
     const ahora = this.reloj();
     const grupo = grupoDeIp(p.ip);
     const { cfg } = this.d;
-    // Activar sin cupón pide su alta por encima del piso, que ya cuenta los sorteos sin usar y las altas sin abrir de quienes
-    // ya están, más el lugar de unas pocas altas de premio que todavía no se nombraron (el piso no las cuenta). Nunca el
-    // margen entero del regalo: cuando el regalo frena por el margen o está cerrado, la sala se sigue activando. Ese lugar
-    // tampoco pasa del margen del regalo, así activar nunca pide más que regalar.
+    // Activar sin cupón pide su alta por encima del piso (que cuenta los sorteos sin usar y las altas sin abrir de quienes
+    // ya están a `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA`), más el lugar de unas pocas altas de premio que todavía no se
+    // nombraron, que el piso no cuenta: con `CREDITOS_POR_ALTA` en "0" ese lugar es 0. Nunca el margen entero del regalo:
+    // cuando el regalo frena por el margen o está cerrado, la sala se sigue activando. Ese lugar tampoco pasa del margen del
+    // regalo, así activar nunca pide más que regalar.
     const reserva = Math.min(this.reservaRegalo(), ALTAS_PREMIO_GUARDADAS * cfg.creditosPorAlta);
     const res = this.d.altas.darBienvenida(
       {

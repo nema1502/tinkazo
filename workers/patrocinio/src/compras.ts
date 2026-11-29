@@ -248,7 +248,8 @@ export class ComprasQr {
 
   /**
    * Lo que reserva una compra: lo que puede gastar la carga (la primera vez de la persona o las siguientes) más lo que
-   * promete el paquete, como el piso (los sorteos y, si la persona todavía no tiene alta, la activación).
+   * promete el paquete, a `CREDITOS_POR_SORTEO` por sorteo y, si la persona todavía no tiene alta, `CREDITOS_POR_ALTA` por
+   * la activación. Con las dos en "0", como en mainnet, reserva solo lo de la carga: 380 la primera vez o 150 las siguientes.
    */
   reservaDe(p: { producto: Producto; primera: boolean; altaNueva: boolean; creditosPorSorteo: number; creditosPorAlta: number }): number {
     return (p.primera ? RESERVA_QR_PRIMERA : RESERVA_QR_SIGUIENTE) + p.creditosPorSorteo * p.producto.sorteos + (p.altaNueva ? p.creditosPorAlta : 0);
