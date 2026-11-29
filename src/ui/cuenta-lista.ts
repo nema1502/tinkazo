@@ -238,7 +238,9 @@ function canjearUnaVez(a: AccesoDelPaso, codigo: string): Promise<ResultadoDeAlt
     .catch((): ResultadoDeAlta<CanjeDeCupon> => sinServicio)
     .then((r) => {
       if (r.ok) {
-        contarPasoOficial("cupon", network.name);
+        // La etapa es el canje nuevo. Un repetido (el mismo cupón otra vez) no gastó otro uso: no cuenta, le queden o no
+        // sorteos, y menos el ya gastado, que la pantalla muestra como un cupón que ya se usó.
+        if (!r.datos.repetido) contarPasoOficial("cupon", network.name);
         // Un cupón ya canjeado no queda guardado; el de otra persona que entró después en la misma pestaña, sí.
         if (cuponDelAcceso(a) === codigo) a.olvidarCupon();
         if (cuentaDelAcceso(a) === cuenta) a.refrescarCupo();

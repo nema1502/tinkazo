@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T, setLang, t } from "../i18n";
 import type { EstadoOficial } from "../stellar/wallet-pollar";
+import { validarConteo } from "../../workers/enlaces/src/conteo";
 import { probarCon } from "../contar";
 import { network } from "../stellar/config";
 import type { CanjeDeCupon, EstadoDeAlta, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
@@ -199,6 +200,7 @@ describe("las métricas del cupón y de salir a Prueba", () => {
       expect(acceso.refrescarCupo).toHaveBeenCalled();
       expect(cuenta.activarCuenta).not.toHaveBeenCalled();
       expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
+      expect(validarConteo(enviados[0])).toMatchObject({ ok: true });
       boton(t("acctSignOut")).click();
       await pasa();
       await expect(promesa).resolves.toBe(false);
@@ -220,6 +222,32 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     await pasa();
     expect(canjear).toHaveBeenCalledTimes(2);
     expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
+  });
+
+  it("el mismo cupón otra vez y ya gastado no cuenta: la pantalla dice que ese cupón ya se usó", async () => {
+    const { acceso, canjear } = accesoSimulado();
+    canjear.mockResolvedValueOnce({ ok: true, datos: { ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 0, proximoVence: null }, sigue: "lista" } });
+    await abrir({ activacion: "lista" }, { acceso });
+    principal().click();
+    await pasa();
+    expect(canjear).toHaveBeenCalledExactlyOnceWith(CODIGO);
+    expect(alerta()).toContain(t("altaErrUsado"));
+    expect(enviados).toEqual([]);
+    expect(sessionStorage.getItem("tinkazo.contados")).toBeNull();
+  });
+
+  it("el mismo cupón otra vez con sorteos que quedan sigue como siempre, pero no cuenta otro canje", async () => {
+    const { acceso, canjear } = accesoSimulado();
+    canjear.mockResolvedValueOnce({ ok: true, datos: { ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 2, proximoVence: null }, sigue: "lista" } });
+    const { cuenta } = await abrir({ activacion: "lista" }, { acceso });
+    principal().click();
+    await pasa();
+    expect(canjear).toHaveBeenCalledExactlyOnceWith(CODIGO);
+    expect(alerta()).not.toContain(t("altaErrUsado"));
+    expect(acceso.cuponGuardado()).toBeNull();
+    expect(acceso.refrescarCupo).toHaveBeenCalled();
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+    expect(enviados).toEqual([]);
   });
 
   it("en Prueba el canje sigue funcionando pero no cuenta una etapa de Oficial", async () => {
