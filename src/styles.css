@@ -1661,6 +1661,8 @@
   .juegos-regla { max-width: 680px; color: var(--ink2); font-size: var(--letra-sec); margin-top: 8px; }
   /* El piso de Juegos incluye la cabecera y el pie, sin agrandar otras páginas. */
   html[data-titulo-clave="titJuegos"] :is(.kicker, .sticker, .langs button, footer .bar, .pies a) { font-size: var(--letra-sec); }
+  /* La bajada de Juegos reparte parejo sus renglones: sin esto, el segundo quedaba con dos palabras solas. */
+  html[data-titulo-clave="titJuegos"] .hero .lead { text-wrap: balance; }
   /* Notas sueltas: párrafos cortos con título, en dos columnas cuando entra. */
   /* Cuatro en una fila en pantalla ancha: con 300 px de mínimo quedaba una sola abajo. */
   .notas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; margin: 18px 0 10px; }

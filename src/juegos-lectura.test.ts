@@ -93,6 +93,13 @@ describe("la página de juegos", () => {
     if (lang === "es") expect(page.querySelector('[data-i="jgLead"]')?.textContent).toBe(lead);
   });
 
+  it("la bajada reparte parejo sus renglones con una regla, sin estilo en línea", () => {
+    const lead = page.querySelector('[data-i="jgLead"]');
+    expect(lead?.hasAttribute("style")).toBe(false);
+    expect(page.querySelector(".hero .lead")).toBe(lead);
+    expect(declarations('html[data-titulo-clave="titJuegos"] .hero .lead')).toMatch(/text-wrap:\s*balance/);
+  });
+
   it("cada clave de la página tiene texto en ambos idiomas", () => {
     const keys = [...html.matchAll(/data-(?:i|titulo-clave|desc-clave)="([^"]+)"/g)].map((m) => m[1]!);
     expect(keys).toContain("jgLead");
