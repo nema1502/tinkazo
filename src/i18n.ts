@@ -17,6 +17,7 @@ import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-p
 import { altaPagoActivo } from "./stellar/alta-config";
 import { TEXTOS_ALTA_CUENTA } from "./alta-textos-cuenta";
 import { TEXTOS_ALTA_PASO } from "./alta-textos-paso";
+import { TEXTOS_AL_SORTEO } from "./alta-textos-al-sorteo";
 import { TEXTOS_COMPRA } from "./compra-textos";
 import { cuadroEsDeEquipos } from "./equipos/etiquetas";
 
@@ -6893,6 +6894,10 @@ Object.assign(T.es, TEXTOS_ALTA_CUENTA.es);
 Object.assign(T.en, TEXTOS_ALTA_CUENTA.en);
 Object.assign(T.es, TEXTOS_ALTA_PASO.es);
 Object.assign(T.en, TEXTOS_ALTA_PASO.en);
+// El paso de la cuenta antes del primer sello oficial (`alta-textos-al-sorteo.ts`): claves propias, que ninguna pantalla
+// muestra mientras `VITE_CUENTA_AL_SORTEO` esté apagada.
+Object.assign(T.es, TEXTOS_AL_SORTEO.es);
+Object.assign(T.en, TEXTOS_AL_SORTEO.en);
 // La compra con el QR del banco (`compra-textos.ts`): claves propias, que ninguna pantalla muestra mientras la compra
 // con QR esté apagada.
 Object.assign(T.es, TEXTOS_COMPRA.es);

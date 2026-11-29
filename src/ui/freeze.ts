@@ -61,6 +61,7 @@ import { pintarVer3D } from "./ver3d";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora } from "./modo-ui";
 import { frenarSinElPaso } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
+import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { PUERTA_DEL_PREMIO_EN, modoDeRampa } from "../stellar/cuenta-config";
 import { avisoTrasFallarEnLaCadena, entroYFalloEnLaCadena } from "./sello-tarde-aviso";
 
@@ -1310,6 +1311,15 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
     soltarLoPedido();
     return;
   }
+  // Con `VITE_CUENTA_AL_SORTEO` el paso de la cuenta se abre acá por primera vez, y se mira antes que el acceso: así
+  // se abre con lo que ya se sabe de la cuenta y con el pedido de pantalla completa del botón del final, consigue él mismo
+  // el acceso (el regalo o el cupón), y Volver deja la lista abierta, sin la caja que pide un cupón. Apagada, el orden de
+  // siempre.
+  const laCuentaPrimero = anchoring && network.name === "mainnet" && cuentaAlSorteo(network.name);
+  if (laCuentaPrimero && !(await cuentaListaParaSellar(btn))) {
+    soltarLoPedido();
+    return;
+  }
   // Con el cobro por uso, antes que nada el acceso al modo Oficial y los sorteos que alcancen: sin eso no se firma nada,
   // y el paso de la cuenta, que se abre para conseguirlo, va antes que su compuerta de siempre.
   if (anchoring && network.name === "mainnet" && cobroPorUso() && !(await hayUnSelloPendiente(names)) && !(await accesoOficialParaSellar(btn, Math.min(ganadoresPedidos(), names.length), opciones.conCupon === true))) {
@@ -1319,7 +1329,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   // En modo Oficial con una cuenta de Google o de correo, la cuenta tiene que estar activada y protegida antes de sellar:
   // si falta algo, el paso «Dejá tu cuenta lista» a pantalla completa (`cuenta-lista-flujo.ts`). Va antes de la
   // confirmación del primer sello y de cerrar la lista, así sus salidas funcionan. Fuera del modo Oficial no se baja nada.
-  if (anchoring && network.name === "mainnet" && !(await cuentaListaParaSellar(btn))) {
+  if (anchoring && network.name === "mainnet" && !laCuentaPrimero && !(await cuentaListaParaSellar(btn))) {
     soltarLoPedido();
     return;
   }

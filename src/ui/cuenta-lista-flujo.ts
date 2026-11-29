@@ -3,6 +3,7 @@ import { campanasActivo } from "../campana/bandera";
 import { VIDA_PREMIO_MS, esInvitada, leerPremio, marcarPremio, soltarInvitada, soltarPremio } from "../campana/invitada";
 import { compraQrActiva } from "../stellar/alta-config";
 import { network } from "../stellar/config";
+import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { enPractica, sinGrabar } from "../ensayo-modo";
 import { activeWallet } from "../stellar/wallet-lite";
 import type { EstadoOficial } from "../stellar/wallet-pollar";
@@ -35,6 +36,17 @@ import { pideElPremioAqui } from "./premio-pide";
  * abre solo (al entrar y al retomar la sesión) se queda cerrado, salvo la entrada de quien ganó, que lo pide con su
  * permiso (`permitirPasoDelPremio`). Lo que pide un toque (sellar, sortear, arreglar el error, Tus dólares) sigue
  * abriéndose: sellar, sortear o arreglar el error es organizar, y suelta la marca.
+ *
+ * Con `VITE_CUENTA_AL_SORTEO` (`src/stellar/cuenta-al-sorteo.ts`), el paso espera al primer sello oficial:
+ * - al entrar y al retomar la sesión no se abre nada ni se baja la pantalla del paso. Con la cuenta ya creada se lee de
+ *   fondo, sin abrir nada, para que Sellar no espere. Dos excepciones: el pedido de cupón hecho con un toque (Tengo un
+ *   cupón) y el cupón guardado en la pestaña en el momento de entrar, porque la persona vino a usarlo;
+ * - al sellar, el paso se baja mientras se lee la cuenta y el botón dice «Revisando tu cuenta…» hasta que se abre;
+ * - el paso abierto para el sello, el sorteo, el error y el cupón lleva `aPedido: "sorteo"` (Volver en todo estado y los
+ *   textos de ese momento), y el de Tus dólares, `aPedido: "otro"`. El del premio y el del pago, nada;
+ * - la cuenta que terminó el paso en esta carga de la página no lo vuelve a ver al sellar.
+ * Lo que la cuenta necesita para firmar no cambia: lo que se mira antes de sellar, antes de sortear y cuando el sello
+ * falla es lo mismo.
  */
 
 /** Lo que el flujo le mira a la billetera de Pollar sin cargar su módulo (ya está cargado si es la activa). */
@@ -190,6 +202,16 @@ function cedeAlPremio(): boolean {
   return ventanaAtendida || pasoDelPremio() || pideElPremioAqui();
 }
 
+/** El paso espera al primer sello oficial (`VITE_CUENTA_AL_SORTEO`). Apagada, todo como siempre. */
+const alSorteo = (): boolean => cuentaAlSorteo(network.name);
+
+/**
+ * La cuenta que terminó el paso con el botón del final en esta carga de la página, con la variable prendida: el próximo
+ * sello de esa cuenta no lo vuelve a abrir aunque la lectura no conteste. Solo deja seguir: si la cuenta no estuviera
+ * lista, el sello falla con su error de cuenta y el paso se abre por ahí (`proteger-flujo.ts`).
+ */
+let listaEnEstaCarga: string | null = null;
+
 function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
   let reloj: ReturnType<typeof setTimeout> | undefined;
   const tope = new Promise<never>((_, no) => {
@@ -200,8 +222,10 @@ function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
 
 export const TOPE_AL_ENTRAR_MS = 8_000;
 export const TOPE_AL_SELLAR_MS = 4_000;
+/** Con la variable prendida, lo que el botón de sellar espera la pantalla del paso después de la lectura. */
+const TOPE_DEL_BOTON_MS = 4_000;
 
-type Extra = Pick<OpcionesDelPaso, "inicial" | "volverA" | "alSeguir" | "alAbrir" | "cupon">;
+type Extra = Pick<OpcionesDelPaso, "inicial" | "volverA" | "alSeguir" | "alAbrir" | "cupon" | "aPedido">;
 
 /** Cómo terminó el intento de abrir el paso: se abrió (y la promesa dice qué eligió la persona) o no se pudo bajar. */
 type Apertura = { abrio: true; eleccion: Promise<boolean> } | { abrio: false };
@@ -238,6 +262,7 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
     return { abrio: false };
   }
   const [{ abrirCuentaLista }, wp, ui, modo, { fuenteDelAcceso }] = mods;
+  const cuentaQueAbre = billetera()?.address ?? null;
   // La activación lee la transacción con el SDK de Stellar: se baja mientras la persona mira el paso.
   void import("@stellar/stellar-sdk").catch(() => undefined);
   try {
@@ -275,8 +300,14 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
         alSeguir,
         acceso,
         cupon: extra.cupon,
+        ...(extra.aPedido ? { aPedido: extra.aPedido } : {}),
       },
     );
+    if (extra.aPedido === "sorteo" && cuentaQueAbre) {
+      void eleccion.then((siguio) => {
+        if (siguio) listaEnEstaCarga = cuentaQueAbre;
+      });
+    }
     return { abrio: true, eleccion };
   } catch (e) {
     console.warn("[tinkazo] no se pudo abrir el paso de la cuenta", e);
@@ -319,12 +350,19 @@ export async function revisarCuentaOficial(origen: "entrada" | "retomar"): Promi
   if (hayPedidoDePasoDelCupon()) {
     // Lo pidió un toque (Tengo un cupón): quien lo pidió organiza, y la marca de invitada ya no va.
     soltarLaMarca();
-    const a = await prepararPaso("entrada", { cupon: "escribir" });
+    const a = await prepararPaso("entrada", { cupon: "escribir", ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
     if (a.abrio) consumirPasoDelCupon();
     return a.abrio;
   }
   // Quien participó no organiza: lo que se abre solo se queda cerrado.
   if (invitada()) return false;
+  const prendida = alSorteo();
+  // Con la variable, nada se abre solo: el paso espera al primer sello. Solo quien entra con un cupón guardado en la pestaña
+  // lo ve enseguida, porque vino a usarlo. Al retomar, tampoco: el cupón sigue guardado y el paso lo trae al sellar.
+  if (prendida && !(origen === "entrada" && (await hayCuponGuardado()))) {
+    leerDeFondo(w);
+    return false;
+  }
   let inicial: Partial<EstadoOficial> | null;
   const local = w.estadoOficialLocal();
   if (local.activacion === "falta") inicial = { activacion: "falta" };
@@ -342,12 +380,38 @@ export async function revisarCuentaOficial(origen: "entrada" | "retomar"): Promi
   }
   const para: Para = origen === "entrada" && (await hayListaLista()) ? "entrada-con-lista" : "entrada";
   // Devuelve si se abrió de verdad (después de bajarlo), no si la persona ya terminó.
-  return (await prepararPaso(para, { inicial })).abrio;
+  return (await prepararPaso(para, { inicial, ...(prendida ? { aPedido: "sorteo" as const } : {}) })).abrio;
+}
+
+/** Hay un cupón guardado en la pestaña (llegó por un enlace con el cupón). Si no se puede saber, no. */
+async function hayCuponGuardado(): Promise<boolean> {
+  try {
+    const { cuponGuardado } = await import("../stellar/cupon-guardado");
+    return cuponGuardado() !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Con la variable prendida, al entrar y al retomar: si la memoria dice que la cuenta ya existe en la red y no dice que
+ * está protegida, la lectura de siempre, de fondo y sin abrir nada con lo que diga. Deja la memoria al día para que
+ * Sellar no espere. Con la cuenta todavía sin crear no se lee nada.
+ */
+function leerDeFondo(w: BilleteraOficial): void {
+  let local: ReturnType<BilleteraOficial["estadoOficialLocal"]>;
+  try {
+    local = w.estadoOficialLocal();
+  } catch {
+    return;
+  }
+  if (local.activacion !== "lista" || local.proteccion === "lista") return;
+  void w.estadoOficial(true).catch(() => undefined);
 }
 
 /** Sabe decir, sin red, si el paso se va a abrir apenas entra: así la página no anuncia la entrada dos veces. */
 export function vaAAbrirseAlEntrar(): boolean {
-  if (!aplica() || cedeAlPremio() || invitada()) return false;
+  if (!aplica() || cedeAlPremio() || invitada() || alSorteo()) return false;
   try {
     return billetera()?.estadoOficialLocal().activacion === "falta";
   } catch {
@@ -380,9 +444,10 @@ export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o
   const local = w.estadoOficialLocal();
   if (para === "sorteo") {
     if (local.activacion !== "falta") return true;
-    return abrirPaso("sorteo", { ...o, inicial: { activacion: "falta" } });
+    return abrirPaso("sorteo", { ...o, inicial: { activacion: "falta" }, ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
   }
   if (local.activacion === "lista" && local.proteccion === "lista") return true;
+  if (para === "sello" && alSorteo()) return selloConLaCuentaAlSorteo(w, o);
   o.alRevisar?.(true);
   let e: EstadoOficial | null = null;
   try {
@@ -397,6 +462,57 @@ export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o
 }
 
 /**
+ * Lo que se mira antes de sellar, con la variable prendida. Como siempre, lee la cuenta con tope de 4 segundos y abre el
+ * paso con lo que leyó, aunque la memoria diga que la cuenta se está creando (en otra pestaña pudo quedar lista). Lo distinto:
+ * - la cuenta que ya terminó el paso en esta carga sigue sin leer;
+ * - el paso se empieza a bajar mientras se lee, porque ya no viene bajado desde la entrada, y el botón dice «Revisando tu
+ *   cuenta…» hasta que el paso está abierto, no se pudo bajar o se supo que no hace falta, y como mucho 4 segundos después
+ *   de la lectura;
+ * - se abre con `aPedido: "sorteo"` y se cuenta la etapa «se abrió» del embudo.
+ */
+async function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
+  if (w.address && listaEnEstaCarga === w.address) return true;
+  o.alRevisar?.(true);
+  // La descarga empieza con la lectura. El paso la espera antes de pedir sus piezas: una sola descarga en vuelo.
+  const bajada = import("./cuenta-lista").then(
+    () => undefined,
+    () => undefined,
+  );
+  let e: EstadoOficial | null = null;
+  try {
+    e = await conTope(w.estadoOficial(true), TOPE_AL_SELLAR_MS);
+  } catch {
+    e = null;
+  }
+  if (e && e.activacion === "lista" && e.proteccion === "lista") {
+    o.alRevisar?.(false);
+    return true;
+  }
+  // El botón vuelve a su texto con el paso abierto o si no se pudo bajar: el toque nunca queda mudo. Si la descarga sigue
+  // en vuelo 4 segundos después de la lectura (el wifi de un evento), vuelve igual, como con la variable apagada, y el paso
+  // se abre cuando llegue: la descarga no se corta.
+  let devuelto = false;
+  const devolverElBoton = (): void => {
+    if (devuelto) return;
+    devuelto = true;
+    o.alRevisar?.(false);
+  };
+  const reloj = setTimeout(devolverElBoton, TOPE_DEL_BOTON_MS);
+  const a = await bajada
+    .then(() => prepararPaso("sello", { ...o, inicial: e, aPedido: "sorteo" }))
+    .finally(() => {
+      clearTimeout(reloj);
+      devolverElBoton();
+    });
+  if (!a.abrio) return false;
+  void import("./contadores").then(
+    ({ contarPasoOficial }) => contarPasoOficial("abrio", network.name),
+    () => undefined,
+  );
+  return a.eleccion;
+}
+
+/**
  * «Tus dólares digitales» con una cuenta de Google o de correo a la que le falta algo para recibir (crearse o
  * protegerse): el paso, abierto por el toque de la persona. Se abre como al entrar, con Seguir al final. `true` si siguió
  * con la cuenta lista. Solo con el permiso de la entrada del premio se abre para recibir (`premio`): sin cupón, sin compra y
@@ -406,7 +522,8 @@ export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o
 export async function abrirDesdeTusDolares(): Promise<boolean> {
   if (!aplica()) return false;
   const recibe = pasoDelPremio();
-  const siguio = await abrirPaso(recibe ? "premio" : "entrada");
+  // Con la variable prendida, Volver en todo estado y los textos de siempre. Quien recibe un premio, el paso de siempre.
+  const siguio = await abrirPaso(recibe ? "premio" : "entrada", !recibe && alSorteo() ? { aPedido: "otro" } : {});
   // Con la cuenta lista el permiso ya no hace falta: se apaga, y la marca de la pestaña con él.
   if (recibe && siguio) permitirPasoDelPremio(null);
   return siguio;
@@ -419,7 +536,7 @@ export async function abrirDesdeTusDolares(): Promise<boolean> {
 export async function abrirParaElError(para: "sello" | "sorteo", volverA: HTMLElement | null, o: Pick<OpcionesDelPaso, "cupon"> = {}): Promise<boolean> {
   if (!aplica()) return false;
   soltarLaMarca();
-  return abrirPaso(para, { volverA, ...(o.cupon ? { cupon: o.cupon } : {}) });
+  return abrirPaso(para, { volverA, ...(o.cupon ? { cupon: o.cupon } : {}), ...(alSorteo() ? { aPedido: "sorteo" as const } : {}) });
 }
 
 /**

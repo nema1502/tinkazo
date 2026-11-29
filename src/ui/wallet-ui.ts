@@ -20,6 +20,7 @@ import { enPractica, sinGrabar } from "../ensayo-modo";
 import { enNavegadorDeApp as esDeApp } from "../navegador";
 import { clearSessionKind, loadSessionKind, pickRestore, saveSessionKind } from "../stellar/session-store";
 import { hayCuentaGuardada } from "../stellar/cuenta-guardada";
+import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "./contadores";
 import { crearChip } from "./cuenta-chip";
@@ -629,6 +630,8 @@ let entradaCallada = false;
  */
 function pasoAlEntrar(wallet: import("../stellar/wallet-lite").WalletAdapter): boolean {
   if (network.name !== "mainnet" || sinGrabar()) return false;
+  // Con `VITE_CUENTA_AL_SORTEO` el paso espera al primer sello: la página anuncia la entrada como con cualquier cuenta.
+  if (cuentaAlSorteo(network.name)) return false;
   try {
     return (wallet as { estadoOficialLocal?: () => { activacion: string } }).estadoOficialLocal?.().activacion === "falta";
   } catch {

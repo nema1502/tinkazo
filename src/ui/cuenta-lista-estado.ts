@@ -4,6 +4,7 @@ import type { MotivoDelPago } from "../stellar/pago-con-saldo";
 import type { EstadoDeActivacion, EstadoDeProteccionOficial } from "../stellar/wallet-pollar";
 import { type FaseDelSaldo, type SaldoCorto, lineaDelSaldo, textoDelCorto, vistaDelSaldo } from "./pago-saldo";
 import { MEDIOS_DE_PAGO, type MedioDePago, type PanelDePago, lineaDelPago, panelDe, vencidaSinPagar } from "./pago-vista";
+import { vistaAPedido } from "./cuenta-lista-al-sorteo";
 
 export type { PanelDePago } from "./pago-vista";
 
@@ -29,7 +30,10 @@ export type { PanelDePago } from "./pago-vista";
  *   una cuenta sin activar, y sin él la parte 1 espera (`premioActual`);
  * - con el regalo de quien entra con su cuenta (`acceso.bienvenida`, solo si el servidor lo ofrece), la principal de la
  *   caja del acceso es «Activar mi cuenta», que lo pide y sigue la cadena del cupón (`regaloActual`). Sin el regalo, la
- *   caja de siempre.
+ *   caja de siempre;
+ * - con `aPedido` (solo con `VITE_CUENTA_AL_SORTEO`), el paso se abrió antes del primer sello oficial: la vista de siempre
+ *   pasa por `vistaAPedido` (`cuenta-lista-al-sorteo.ts`), que suma Volver y, para el sello, cambia lo que dice. Sin
+ *   `aPedido`, la vista de siempre, el mismo objeto.
  */
 
 /**
@@ -353,6 +357,10 @@ export interface Vista {
   /** La línea de estado del pie (`role="status"`). */
   estado: Texto | null;
   notas: string[];
+  /** El título mientras se revisa la cuenta. Sin esto, `clTitulo`. Solo lo pone `vistaAPedido`. */
+  tituloRevisando?: string;
+  /** El resumen del pliegue que explica el desbloqueo. Sin esto, `clQueEsDesbloqueo`. Solo lo pone `vistaAPedido`. */
+  resumenAyuda?: string;
   /** Las dos salidas. Sin ellas, al final. `prueba` falta cuando «Pasar a Prueba» ya es la principal. */
   salidas: { prueba: { apagado: boolean } | null; cerrar: { apagado: boolean } } | null;
 }
@@ -383,11 +391,11 @@ export function portadaDe(v: Vista): Portada {
     return { forma: "final", titulo: v.titulo, linea, filas: [] };
   }
   if (v.cajas.some((c) => c.estado === "revisando")) {
-    return { forma: "revisando", titulo: "clTitulo", linea: null, filas: [] };
+    return { forma: "revisando", titulo: v.tituloRevisando ?? "clTitulo", linea: null, filas: [] };
   }
   const pendientes = v.cajas.filter((c) => c.estado !== "lista");
   const actual = v.cajas.find((c) => c.abierta) ?? pendientes[0] ?? v.cajas[0];
-  if (!actual) return { forma: "revisando", titulo: "clTitulo", linea: null, filas: [] };
+  if (!actual) return { forma: "revisando", titulo: v.tituloRevisando ?? "clTitulo", linea: null, filas: [] };
   const sola = pendientes.length <= 1 || actual.campo !== null || !!actual.error?.length || actual.nota !== null || actual.sola === true;
   if (sola) {
     // Con un error a la vista, la primera línea de la caja sigue ahí: el error va debajo y no la reemplaza.
@@ -448,6 +456,11 @@ export interface EntradaVista {
    * cuenta, sin recargar, y sigue la falla de hoy. Sin decirlo, no hay salida.
    */
   demora?: "recargar" | "pedido";
+  /**
+   * El paso se abrió antes del primer sello oficial (`VITE_CUENTA_AL_SORTEO`): `sorteo` suma Volver en todo estado que no
+   * es el final y cambia lo que dice; `otro` (Tus dólares) suma Volver y nada más. Sin decirlo, el paso de siempre.
+   */
+  aPedido?: "sorteo" | "otro";
 }
 
 /** El acceso de siempre: activar no pide nada. */
@@ -1118,8 +1131,17 @@ function parte1Actual(e: EntradaVista, caja: CajaVista): Armado {
   return activarActual(e, caja);
 }
 
-/** La vista del paso para lo que se sabe ahora. */
+/**
+ * La vista del paso para lo que se sabe ahora. Con `aPedido`, la de siempre pasada por `vistaAPedido`; sin él, la de
+ * siempre tal cual, el mismo objeto.
+ */
 export function vistaDe(entrada: EntradaVista): Vista {
+  const v = vistaDeSiempre(entrada);
+  return entrada.aPedido === undefined ? v : vistaAPedido(entrada, v);
+}
+
+/** La vista del paso como se arma sin `aPedido`. */
+function vistaDeSiempre(entrada: EntradaVista): Vista {
   // Quien vino a recibir un premio, o a pagar el servicio de una campaña oficial, no tiene nada que hacer en Prueba: ninguna caja
   // lo ofrece y no hay salida a Prueba. Sin forma de dejar la cuenta lista en esta compu, queda la explicación y Cerrar sesión.
   const premio = entrada.para === "premio";

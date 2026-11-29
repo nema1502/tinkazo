@@ -67,6 +67,8 @@ import { SIN_RESPUESTA, cancelo, codigoMalo, conTope, mailOk, noPermitido } from
  * Obligatorio no es trampa: «Pasar a Prueba» y «Cerrar sesión» están siempre a la vista en el pie, también mientras algo
  * corre. No hay «Ahora no», ni X, ni Escape ni clic afuera que deje seguir en Oficial con la cuenta a medias. Si se abrió
  * para usar un cupón con la cuenta ya activada y protegida, no hay nada a medias: «Volver» (y Escape) vuelven a la página.
+ * Con `aPedido` (solo con `VITE_CUENTA_AL_SORTEO`, cuando se abre al sellar y no al entrar), «Volver» y Escape están en
+ * todo estado y devuelven `false`: la persona vuelve a su lista, sin sellar. Volver no corta lo que corre.
  *
  * Es el único lugar que llama a la activación (`activarCuenta`, una prueba lo fija): cada voto cuesta, y sale solo del
  * toque de la persona en Activar mi cuenta. Lo automático solo lee. Qué se ve en cada estado lo deciden `vistaDe` y
@@ -152,6 +154,12 @@ export interface OpcionesDelPaso {
     copiar?: ((enlace: string) => Promise<void>) | null;
     origen?: string;
   } | undefined;
+  /**
+   * El paso se abrió antes del primer sello oficial y no al entrar (`VITE_CUENTA_AL_SORTEO`): «Volver» en todo estado, y con
+   * `sorteo` los textos de ese momento (`cuenta-lista-al-sorteo.ts`). Vale la de quien lo abrió primero. Sin decirlo, el paso
+   * de siempre.
+   */
+  aPedido?: "sorteo" | "otro" | undefined;
 }
 
 /**
@@ -733,6 +741,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       ...(acc.cupo ? { cupo: sorteosParaLaVista(acc.cupo) } : {}),
     },
     ...demoraEnLaEntrada(),
+    ...(op.aPedido ? { aPedido: op.aPedido } : {}),
   });
 
   /** Los sorteos del regalo como los dice la línea del final: la fecha, ya en el idioma de la persona. */
@@ -942,9 +951,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
             void hacer(sec.accion);
           });
           cuerpo.append(b);
-          if (sec.ayuda) cuerpo.append(pliegue([sec.ayuda], "clQueEsDesbloqueo"));
+          if (sec.ayuda) cuerpo.append(pliegue([sec.ayuda], v.resumenAyuda ?? "clQueEsDesbloqueo"));
         }
-        if (c.ayuda) cuerpo.append(pliegue([c.ayuda], "clQueEsDesbloqueo"));
+        if (c.ayuda) cuerpo.append(pliegue([c.ayuda], v.resumenAyuda ?? "clQueEsDesbloqueo"));
         if (c.cierre?.length) cuerpo.append(pliegue(c.cierre, "altaNoTengoResumen"));
         if (c.detalles?.length) cuerpo.append(pliegue(c.detalles));
         if (cuerpo.childNodes.length > 0) s.append(cuerpo);
@@ -2438,8 +2447,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       ev.stopPropagation();
       if (vistaActual?.final || vistaActual?.volver) {
         // Al final, Escape es «Volver» (o «Seguir», si se abrió al entrar o para recibir un premio). Nunca sella ni sortea.
-        // Antes del final, solo cuando el paso se abrió para usar un cupón con la cuenta ya lista: ahí también es «Volver».
-        cerrar(comoEntrada(op.para));
+        // Antes del final, cuando el paso se abrió para usar un cupón con la cuenta ya lista o con `aPedido`: ahí es «Volver»
+        // y nunca dice que la cuenta quedó lista.
+        cerrar(vistaActual?.final === true && comoEntrada(op.para));
         return;
       }
       (aPrueba.hidden || aPrueba.disabled ? cerrarSes : aPrueba).focus({ preventScroll: true });
@@ -2501,6 +2511,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   function cerrar(valor: boolean, sinFoco = false): void {
     if (cerrado) return;
     cerrado = true;
+    // Con `aPedido` el paso se vuelve a abrir sin recargar: la marca del código mandado diría que se recargó, y no sería cierto.
+    if (op.aPedido) marcarCodigo(false);
     sondeoDelPago?.parar();
     sondeoDelPago = null;
     for (const r of relojes) clearTimeout(r);
