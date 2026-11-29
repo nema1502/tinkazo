@@ -130,7 +130,9 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     if (emblema) logo.src = `data:${emblema.tipo};base64,${emblema.datos}`;
     // La cuenta la dice una sola vez, con el número enorme. Al cerrar, el cartel pasa a decir que la lista cerró.
     numero.textContent = String(d.total);
-    etiqueta.textContent = tx(d.total === 1 ? "cpoEnLaLista1" : "cpoEnLaListaN");
+    // Con el tope firmado, la cuenta lo dice: de 150 personas en la lista. Sin él, lo de siempre.
+    const aforo = d.campana.aforo;
+    etiqueta.textContent = aforo !== undefined ? rellenar(tx("cpoEnLaListaDe"), { aforo }) : tx(d.total === 1 ? "cpoEnLaLista1" : "cpoEnLaListaN");
     if (d.total > ultimoTotal && ultimoTotal >= 0) saltar();
     ultimoTotal = d.total;
     cerro.hidden = !d.cerrada;

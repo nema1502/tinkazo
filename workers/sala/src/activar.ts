@@ -12,12 +12,14 @@ import {
   CENTAVO,
   DOLAR,
   LLEGA_MINIMO_DEL_RETIRO,
-  comisionDe,
   notaDeLaComision,
   umbralPagado,
 } from "../../../src/campana/comision";
+import { eventoDeLaCampana, servicioDeLaCampana } from "../../../src/campana/cobro-evento";
+import type { CobroDelEvento } from "../../../src/campana/cobro-evento";
 import { reglaQueFalla } from "../../../src/campana/reglas-de-activar";
 import { leerMinimo, leerPb, minimoPosible } from "../../../src/stellar/comision-config";
+import { leerElCobroDelEvento } from "../../../src/stellar/evento-config";
 import { leerElCosto, leerLaCuenta } from "../../../src/stellar/retiro-config";
 import { formaDeToken } from "../../patrocinio/src/pollar";
 import type { Pollar } from "../../patrocinio/src/pollar";
@@ -87,6 +89,14 @@ export interface VariablesDeActivar {
   PORTERO_URL?: string;
   /** El secreto compartido con el portero. Se carga con `wrangler secret put`, nunca en el archivo. */
   SALA_SECRETO?: string;
+  /** Solo con "1": la campaña de personas con premio en mano se activa sola al pagar el evento. */
+  EVENTO_AL_PAGAR?: string;
+  /** Solo con "1": la campaña de personas con premios en dólares paga también el evento. */
+  EVENTO_CON_DOLARES?: string;
+  /** Lo que cuesta el evento de hasta 150 personas, en dólares digitales con punto y hasta dos decimales. */
+  EVENTO_PRECIO_CHICO?: string;
+  /** Lo mismo, hasta 300 personas. */
+  EVENTO_PRECIO_GRANDE?: string;
 }
 
 /** Lo que se cobra y a quién, ya leído y comprobado. */
@@ -115,6 +125,21 @@ export function configDeActivar(env: VariablesDeActivar): ConfigDeActivar | null
   return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, cuenta: cuenta.cuenta, portero };
 }
 
+/**
+ * El cobro del evento de una campaña de personas (`src/campana/cobro-evento.ts`), o null si está apagado: hace falta la
+ * activación configurada (el pago viaja a la misma cuenta y con el mismo costo que la comisión), algún interruptor en "1" y los
+ * dos precios bien escritos. Con los mismos lectores que el sitio. Un precio que no cuadra deja el cobro apagado: nunca se cobra
+ * con un monto dudoso, y cada campaña se activa como hoy.
+ */
+export function configDelEvento(env: VariablesDeActivar): CobroDelEvento | null {
+  const config = configDeActivar(env);
+  if (config === null) return null;
+  return leerElCobroDelEvento(
+    { enMano: env.EVENTO_AL_PAGAR, conDolares: env.EVENTO_CON_DOLARES, chico: env.EVENTO_PRECIO_CHICO, grande: env.EVENTO_PRECIO_GRANDE },
+    config.costo,
+  );
+}
+
 /** Las reglas de la campaña que se activa sola viven en el sitio: el panel las mira antes de cobrar con el mismo archivo. */
 export { DIAS_PARA_CERRAR, nombreImita } from "../../../src/campana/reglas-de-activar";
 
@@ -134,6 +159,10 @@ export interface CampanaParaActivar {
    * premio a cada persona que gana. Una campaña de cuentas no trae la clave.
    */
   identidad?: "persona";
+  /** Solo viene en una campaña con premio en mano que se activa sola: paga el evento, no tiene premios en dólares ni envíos. */
+  enMano?: true;
+  /** Solo viene cuando la campaña paga el evento: su precio, en stroops, que se suma al costo del servicio en un solo pago. */
+  precioDelEvento?: bigint;
 }
 
 export type LecturaParaActivar =
@@ -152,17 +181,25 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "obj
  * (`PREMIOS_CON_ENVIO_MAXIMOS`), ninguno menor a lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`), y su lectura suma
  * `identidad`. Con `premio_en_mano` no se activa sola: esa la firma Tinkazo a
  * mano. Si la sala tiene las campañas de personas prendidas lo mira `activarCampana`, no este lector.
+ *
+ * `cobro` es el cobro del evento (`configDelEvento`). Sin él, o en null, el lector es el de siempre. Con su interruptor
+ * prendido, el premio en mano se activa solo si su texto trae un `aforo` con precio (hasta 10 premios, todos en "0"), y la
+ * lectura suma `enMano` y `precioDelEvento`. Con el de dólares prendido, una campaña de personas con dólares pide lo mismo y suma
+ * `precioDelEvento`. Sin el `aforo`, o con uno sin precio, es forma con el campo `aforo`.
  */
-export function leerParaActivar(texto: string, ahora: number): LecturaParaActivar {
+export function leerParaActivar(texto: string, ahora: number, cobro: CobroDelEvento | null = null): LecturaParaActivar {
   const forma = (campo: string): LecturaParaActivar => ({ ok: false, error: "forma", campo });
   const base = leerTextoDeCampana(texto, ahora);
   if (!base.ok) return forma(base.campo);
   if (base.red !== "mainnet") return { ok: false, error: "red", campo: "red" };
   const c = JSON.parse(texto) as unknown;
   if (!esObjeto(c)) return forma("texto");
-  // El premio en mano no se activa solo ni se cobra: lo firma Tinkazo a mano. El lector de la sala ya lo rechaza sin identidad
-  // de persona, y acá se rechaza también con ella.
-  if (c.premio_en_mano !== undefined) return forma("premio_en_mano");
+  // El premio en mano no se activa solo ni se cobra, salvo con el cobro del evento prendido: sin él lo firma Tinkazo a mano. El
+  // lector de la sala ya lo rechaza sin identidad de persona. Lo que paga cada campaña por el evento se decide acá, en el mismo
+  // lugar, con la misma cuenta que el panel.
+  const enMano = c.premio_en_mano !== undefined;
+  const evento = eventoDeLaCampana({ identidad: base.identidad, enMano, aforo: base.aforo }, cobro);
+  if (evento.tipo === "no-se-activa") return forma(evento.campo);
   if (c.entrada !== "google") return forma("entrada");
   if (c.estado !== "abierta") return forma("estado");
   if (c.anotadas !== 0) return forma("anotadas");
@@ -181,12 +218,17 @@ export function leerParaActivar(texto: string, ahora: number): LecturaParaActiva
   // En una campaña de personas cada premio es un envío desde la cuenta de quien organiza: no entran más de los que esa cuenta
   // puede mandar en un día, ni un premio menor a lo menos que llega con un envío. Las reglas de abajo ya piden 1 dólar por premio
   // en todas las campañas, pero el piso de mandar es otro y no baja si ese baja.
+  // Con premio en mano no hay envíos: estos topes son solo de las campañas de personas con dólares.
   const dePersonas = base.identidad === "persona";
-  if (dePersonas && montos.length > PREMIOS_CON_ENVIO_MAXIMOS) return forma("premios");
-  if (dePersonas && montos.some((p) => p < PREMIO_MINIMO_CON_ENVIO)) return forma("premios");
+  const conEnvios = dePersonas && !enMano;
+  if (conEnvios && montos.length > PREMIOS_CON_ENVIO_MAXIMOS) return forma("premios");
+  if (conEnvios && montos.some((p) => p < PREMIO_MINIMO_CON_ENVIO)) return forma("premios");
   const empresa = c.empresa;
   const nombre = esObjeto(empresa) ? empresa.nombre : null;
-  const falla = reglaQueFalla({ premios: montos, cierraMs: base.cierraMs, sorteoMs: base.sorteoMs, nombre }, ahora);
+  const falla = reglaQueFalla(
+    { premios: montos, cierraMs: base.cierraMs, sorteoMs: base.sorteoMs, nombre, ...(enMano ? { enMano: true as const } : {}) },
+    ahora,
+  );
   if (falla !== null) return forma(falla);
   const compacto = JSON.stringify(c);
   return {
@@ -200,6 +242,9 @@ export function leerParaActivar(texto: string, ahora: number): LecturaParaActiva
     lista: leerDatosDeLista(compacto),
     // La clave va solo en una campaña de personas: la lectura de una de cuentas tiene las claves de siempre.
     ...(dePersonas ? { identidad: "persona" as const } : {}),
+    // Las dos claves del evento van solo cuando la campaña lo paga: con el cobro apagado la lectura es la de siempre.
+    ...(enMano ? { enMano: true as const } : {}),
+    ...(evento.tipo === "evento" ? { precioDelEvento: evento.precio } : {}),
   };
 }
 
@@ -546,6 +591,7 @@ export async function verificarCuentaDeCampanas(
 export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise<RespuestaDeActivar> {
   const config = configDeActivar(d.env);
   if (config === null) return error(503, "apagada");
+  const cobroDelEvento = configDelEvento(d.env);
   if (llavePublicaAuto(d.env) === null) return error(503, "sin-llave");
   const secreto = d.env.SALA_SECRETO;
   // Sin el secreto compartido no hay forma de darle acceso a quien organiza: tampoco se firma. El mismo largo mínimo que el
@@ -561,7 +607,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   }
   if (typeof texto !== "string") return error(400, "forma", { campo: "texto" });
   if (typeof sesion !== "string") return error(400, "forma", { campo: "sesion" });
-  const campana = leerParaActivar(texto, d.ahora);
+  const campana = leerParaActivar(texto, d.ahora, cobroDelEvento);
   if (!campana.ok) return error(400, campana.error, { campo: campana.campo });
   // Una campaña de personas se firma solo si la sala la va a poder crear. Se dice antes de mirar la sesión, los topes o la red:
   // así nadie gasta un tope ni paga por una campaña que después no abre.
@@ -580,9 +626,11 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   const cupo = await d.topes.cuenta(cuenta, campana.evento);
   if (!cupo.ok) return { ...error(429, "cupo-cuenta"), esperaS: cupo.esperaS };
 
-  // La comisión de este texto y su nota, con las mismas funciones que el panel.
-  const comision = comisionDe(campana.premios, config.pb, config.minimo);
-  const umbral = umbralPagado(comision, config.costo);
+  // El costo del servicio de este texto (la comisión, más el evento si lo paga) y su nota, con las mismas funciones que el panel.
+  // Viaja en un solo pago, con la misma nota y a la misma cuenta.
+  const enMano = campana.enMano === true;
+  const servicio = servicioDeLaCampana({ premios: campana.premios, enMano }, config.pb, config.minimo, campana.precioDelEvento ?? 0n);
+  const umbral = umbralPagado(servicio, config.costo);
   const nota = notaDeLaComision(campana.evento);
   const pagos = await sumarLaComision(d.f, {
     cuenta: config.cuenta,
@@ -595,12 +643,15 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
 
   // Los premios que se van a pagar tienen que estar en la cuenta. En una campaña de personas, además, el costo de mandar cada
-  // uno: lo pone quien organiza, y así a quien gana le llega el premio entero.
-  const saldo = await saldoDeDolares(d.f, cuenta);
-  if (saldo.tipo === "red") return error(502, "red");
-  const premios = campana.premios.reduce((a, p) => a + p, 0n);
-  const fondos = dePersonas ? premios + config.costo * BigInt(campana.premios.length) : premios;
-  if (saldo.saldo < fondos) return error(402, "sin-fondos", { falta: (fondos - saldo.saldo).toString() });
+  // uno: lo pone quien organiza, y así a quien gana le llega el premio entero. Con premio en mano no hay nada que mandar y no se
+  // mira el saldo.
+  if (!enMano) {
+    const saldo = await saldoDeDolares(d.f, cuenta);
+    if (saldo.tipo === "red") return error(502, "red");
+    const premios = campana.premios.reduce((a, p) => a + p, 0n);
+    const fondos = dePersonas ? premios + config.costo * BigInt(campana.premios.length) : premios;
+    if (saldo.saldo < fondos) return error(402, "sin-fondos", { falta: (fondos - saldo.saldo).toString() });
+  }
 
   // Un pago sirve a un solo evento: si otro evento con la misma nota ya se activó con ella, para este no hay pago.
   if (!(await d.topes.nota(nota, campana.evento))) return error(402, "no-pagada", { falta: umbral.toString(), nota });

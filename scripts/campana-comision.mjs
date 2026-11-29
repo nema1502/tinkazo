@@ -27,12 +27,19 @@
  * tres cosas que rompen el día: si la cuenta que recibe existe con la línea del dólar digital, si el servicio de comisiones
  * atiende retiros con ese costo, y si la cuenta de quien organiza tiene los premios más el cobro. Y deja el enlace de pago y su
  * código para el plan B: pagar el cobro desde otra billetera.
+ *
+ * Con un archivo que trae `aforo` (hasta cuántas personas se anotan) sale con 1 y no calcula nada: esa campaña puede pagar
+ * también el costo del evento, y este guion no lo sabe calcular.
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SALIDA = { pagada: 0, uso: 1, noSePudo: 2, sinPagar: 3, soloCalculo: 4 };
+
+/** Lo que dice el guion con un archivo que trae `aforo`: esa campaña puede pagar el costo del evento y acá no se calcula. */
+export const MENSAJE_DEL_AFORO =
+  "el archivo trae aforo: esa campaña puede pagar también el costo del evento y este guion no lo calcula (mirá lo que dice el panel)";
 
 const HORIZON = "https://horizon.stellar.org";
 const ES_CUENTA = /^G[A-Z2-7]{55}$/;
@@ -137,6 +144,9 @@ function leerConfiguracion(config, m) {
  * `fetch` se pasa aparte para probarlo sin red. Lanza con lo que está mal en el archivo o en la configuración.
  */
 export async function informeDeComision(datos, config, { fetch: fetchF = fetch, modulos: m, sinRed = false }) {
+  // Una campaña que dice hasta cuántas personas se anotan puede pagar también el costo del evento, y este guion no lo calcula:
+  // con la cuenta de siempre diría un pago de menos, o uno de más. Se niega antes de mirar nada.
+  if (datos && typeof datos === "object" && Object.hasOwn(datos, "aforo")) throw new Error(MENSAJE_DEL_AFORO);
   const campana = m.comision.loQueCobra(datos);
   if (campana === null) throw new Error("el archivo no tiene la forma de una campaña (evento, premios y apertura)");
   const c = leerConfiguracion(config, m);
@@ -339,6 +349,10 @@ async function principal() {
   }
   if (datos === null) {
     console.error("el archivo no es una campaña (JSON)");
+    return SALIDA.uso;
+  }
+  if (Object.hasOwn(datos, "aforo")) {
+    console.error(MENSAJE_DEL_AFORO);
     return SALIDA.uso;
   }
   const modulos = await cargarModulos();

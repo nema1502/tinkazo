@@ -365,6 +365,10 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_COMISION_PB` | no se cobra a las campañas | `definida` | Los puntos básicos que se cobran a una campaña |
 | `VITE_COMISION_MINIMO` | no se cobra a las campañas | `definida` | Lo menos que se cobra a una campaña |
 | `VITE_COMISION_CUENTA` | no se cobra a las campañas | `definida` | La cuenta que recibe el cobro a las campañas |
+| `VITE_EVENTO_AL_PAGAR` | apagada, solo con `1` | `sin definir` | El armador cobra y activa la campaña de personas con premio en mano, con su tamaño, y el panel cobra ese borrador |
+| `VITE_EVENTO_CON_DOLARES` | apagada, solo con `1` | `sin definir` | El armador y el panel suman el evento a la campaña de personas con dólares |
+| `VITE_EVENTO_PRECIO_CHICO` | no se cobra el evento | `sin definir` | El precio del evento de hasta 150 personas |
+| `VITE_EVENTO_PRECIO_GRANDE` | no se cobra el evento | `sin definir` | El precio del evento de hasta 300 personas |
 
 ## La campaña de una empresa
 
@@ -375,6 +379,7 @@ Es el sorteo de una empresa por QR: la empresa pone el premio, la gente se anota
 La campaña es un archivo JSON que firma Tinkazo. La sala no crea nada que no venga firmado, y el sitio solo muestra lo que la sala le entrega tal como lo firmó.
 
 - **Qué lleva.** Lo que leen `leerCampana` (`src/campana/modelo.ts`) y la sala (`leerTextoDeCampana`, `workers/sala/src/campana.ts`): `v` en 1, `evento` (de 3 a 40 letras minúsculas, números y guiones), `red` (`mainnet` o `testnet`), `estado`, `empresa` (nombre de hasta 40 letras, logo o `null`, color o `null`), `lugar` y `bases` en español y en inglés, `zona` horaria, `premios` (de 1 a 10 montos enteros escritos como texto, en unidades de siete decimales: `"10000000"` es un dólar digital y el mínimo es un centavo, salvo en una campaña de personas con premio en dólares, donde es 1 dólar digital, como se dice al final de este punto), las horas `abre_ms`, `cierra_ms`, `sorteo_ms` y `recibir_hasta_ms` (en ese orden, con `cierra_ms` igual o menor que `sorteo_ms`), `entrada` (`google` o `google-correo`), hasta 8 `pasos` (los pedidos de la empresa: una red social, un enlace o un texto), `anotadas` (un entero, en 0 al firmar) y `contrato`, `promo` y `comprobante` en `null`. Puede traer `organizadora`, una cuenta G: con ella, solo esa cuenta puede sellar la lista. El archivo se arma a mano, fuera del repositorio. En una campaña de personas con premio en dólares cada premio es un envío desde la cuenta de quien organiza, y ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. Al activarla al pagar lo frenan el panel y la sala (ver La campaña de personas con premio en dólares, más abajo). Estos dos lectores no lo miran, así que una que firme Tinkazo a mano con el firmador se arma con cada premio de 1 dólar digital para arriba.
+- **El tamaño.** Una campaña de personas puede traer `aforo`, un entero de 2 a 300: hasta cuántas personas se anotan. La sala lo guarda al crear su sala y no anota a nadie más allá. Sin el campo se anotan hasta 300, como siempre. Lo arma el armador cuando la campaña paga el evento (El cobro del evento, más abajo), y lo revisa el lector de la sala: con otra cosa, o en una campaña sin la identidad de persona, no se firma.
 - **El plazo para recibir.** `recibir_hasta_ms` es un dato del archivo y nada lo hace cumplir: ni el sitio ni la sala cierran la entrada de quien ganó cuando pasa. Quien organiza decide qué hacer con un premio que no se recibió (ver Después del evento, más abajo).
 - **Cómo se firma.** Con `scripts/campana-firmar.mjs`, desde la raíz del repositorio y con sus tres opciones:
 
@@ -416,6 +421,10 @@ La sala y el conteo se despliegan cada uno desde su carpeta, con la sesión de `
 | `SOLO_GOOGLE` | `"estricto"` | Deja entrar solo a quien el proveedor dice que es de Google. Cualquier otro valor, o ninguno, también es estricto. `"suave"` es una salida de emergencia que además deja entrar, y cuenta aparte, a quien el proveedor no dice por dónde entró. `"suave"` solo abre el alta de las personas: quien organiza, para activar o recuperar una campaña, sigue necesitando entrar con Google. Una vía que no es Google no entra en ningún modo. |
 | `CORREO_GANADORAS` | `"1"` | El aviso por correo a quien gana nace apagado en el código y hoy está prendido. Solo `"1"` lo prende, y hace falta además `CORREO` (el enlace `[[send_email]]` del archivo), `CORREO_DE` (una dirección del dominio ya habilitado para el envío) y `POLLAR_SECRETO`. Si falta algo, la sala no reserva ni manda nada y su estado público dice `"correo": false`, y el celular no promete el aviso. |
 | `PERFILES` | `"1"` | El perfil de quien se anota con Google en una campaña de personas nace apagado en el código y en la red principal está prendido desde el 28 de noviembre de 2026. Solo `"1"` lo prende, y hacen falta además `DIFERIDA = "1"` y el `GOOGLE_CLIENT_ID` de las campañas de personas. Prendido, y solo si el pedido del celular trae el permiso, la sala guarda el correo, el nombre y la dirección de la foto en la tabla `perfiles` del objeto de cupos, que no se borra con la sala. Con `"0"` no se guarda nada del token. Prendida, el estado público de una campaña de personas trae `"perfil": true`, y así la pantalla dice que se guarda solo cuando es verdad. Qué se guarda y en qué orden se prende está en El perfil de quien se anota, más abajo. |
+| `EVENTO_AL_PAGAR` | `"0"` | El cobro del evento de la campaña de personas con premio en mano. Solo `"1"` lo prende, y con él esa campaña se activa sola al pagar el evento de su tamaño. Nace apagado. Ver El cobro del evento, más abajo. |
+| `EVENTO_CON_DOLARES` | `"0"` | El cobro del evento de la campaña de personas con premios en dólares: solo `"1"` lo prende, y con él esa campaña suma el evento al costo del servicio. Nace apagado. |
+| `EVENTO_PRECIO_CHICO` | `""` | Lo que cuesta el evento de hasta 150 personas, en dólares digitales con punto y hasta dos decimales. Vacío, no se cobra el evento. |
+| `EVENTO_PRECIO_GRANDE` | `""` | Lo mismo, hasta 300 personas. Vacío, no se cobra el evento. |
 | `VIDA_PRUEBA_MS` y `LLAVE_CAMPANAS_PRUEBA` | no están | Solo para probar en local. En una campaña solo valen para pedidos que llegan a `localhost`: en un Worker desplegado se ignoran, para que un valor olvidado no le corte la vida a la sala de un evento. |
 
 **Las variables del sitio**, en Vercel, que se leen al construir. Se escriben sin salto de línea (con `printf`): varias solo prenden con un `1` exacto y se apagan sin aviso con cualquier otra cosa.
@@ -433,6 +442,9 @@ La sala y el conteo se despliegan cada uno desde su carpeta, con la sesión de `
 | `VITE_PATROCINIO_URL_MAINNET` | La dirección del portero de la red principal: https, sin ruta ni consulta, y la oficial: con pagar con Google, el build no deja que mande lo firmado a otra. |
 | `VITE_RETIRO_COSTO` y `VITE_RETIRO_CUENTA` | El costo del retiro y la cuenta que lo recibe. Van juntas. El build exige que la cuenta sea la `CUENTA_COBROS` del portero, letra por letra, y con el costo prendido exige también el voto y la dirección del portero. No compara el costo con `COSTO_RETIRO` del portero: se miran a ojo, y si no son iguales el portero rechaza todo retiro. En la publicación de producción, además, la respuesta de la portada sobre cuánto cuesta tiene que decir ya el costo, en el mismo commit que lo prende. |
 | `VITE_PAGOS_CUENTAS` | Direcciones G, separadas por coma, de cuentas que pagan premios sin ser la que selló. Un pago mandado desde una de ellas con la nota `tk:premio:<sorteo>:<puesto>` figura como pagado en el comprobante. |
+| `VITE_EVENTO_AL_PAGAR` | `1`: el armador cobra y activa la campaña de personas con premio en mano, que elige su tamaño con botones, y el panel cobra ese borrador. Solo el `1` exacto la prende. Pide las tres `VITE_COMISION_*` y los dos precios, y la sala con los mismos valores. Ver El cobro del evento, más abajo. |
+| `VITE_EVENTO_CON_DOLARES` | `1`: el armador y el panel suman el evento a la campaña de personas con premios en dólares. Solo el `1` exacto la prende. |
+| `VITE_EVENTO_PRECIO_CHICO` y `VITE_EVENTO_PRECIO_GRANDE` | Lo que cuesta el evento de hasta 150 y de hasta 300 personas, con la misma forma que `VITE_COMISION_MINIMO`. Son montos: la tabla de banderas no escribe su valor. Vacías, o con una mal escrita, no se cobra el evento. |
 
 **Para una campaña con pagos**, las banderas del sitio van en dos lotes. Primero `VITE_CAMPANAS=1`, `VITE_PAGOS=1` y `VITE_RAMPA=premios`, sin `VITE_PAGO_CON_SALDO` ni `VITE_COMPRA_QR`: el build no sale con ellas junto al modo premios. Después `VITE_VOTO_POR_CONTENIDO=1`, `VITE_PAGAR_CON_GOOGLE=1`, `VITE_RETIRO_COSTO`, `VITE_RETIRO_CUENTA` (la cuenta de cobros) y `VITE_PAGOS_CUENTAS` (la billetera de respaldo). El segundo lote va en el mismo commit que cambia la respuesta `faq3a` de `index.html` por el texto de `src/costo-del-retiro-portada.ts`: la publicación de producción con el costo del retiro prendido no sale mientras la portada diga otra cosa, y tampoco sale con la venta abierta a todos (`VITE_VENTA_ABIERTA` junto con `VITE_ALTA_PAGO`), porque ese texto no se puede publicar así. Conviene hacer antes un build en seco con `VERCEL_ENV=production` y esas variables.
 
@@ -595,13 +607,13 @@ Si la primera cuenta da 0, esa persona no tiene perfil guardado: se le contesta 
 
 1. En el paso del premio, la marca Premio en mano y un campo de texto, de hasta 60 caracteres, donde se escribe qué se lleva cada persona que gana. No hay botones de monto ni total, y sin el texto no se sigue.
 2. En las bases, los renglones propios del premio en mano: dicen que el premio se entrega en mano en el evento y que, si quien ganó no está, decide quien organiza.
-3. En el último paso no hay costos, ni comisión, ni Activar. El único botón es Descargar mi campaña y el título es Mandala a Tinkazo. Quien arma manda ese archivo a quien firma.
+3. Con el cobro del evento apagado, que es como nace, en el último paso no hay costos, ni comisión, ni Activar. El único botón es Descargar mi campaña y el título es Mandala a Tinkazo. Quien arma manda ese archivo a quien firma. Con el cobro prendido, el paso 3 pide el tamaño y el último paso dice el servicio del evento y ofrece Activar (El cobro del evento, más abajo).
 
 El archivo trae `identidad` en `persona`, el `premio_en_mano` en español y en inglés (el inglés repite el español) y los `premios` en `"0"`, uno por persona que gana.
 
-**Cómo se firma.** Con `scripts/campana-firmar.mjs`, como dice El archivo de la campaña y su firma, más arriba. El firmador firma las dos formas de una campaña de personas, la de premio en mano y la de premios en dólares (La campaña de personas con premio en dólares, más abajo): valida lo mismo que la sala y el sitio. La activación al pagar firma sola la de dólares y nunca la de premio en mano: `POST /v1/activar` con `premio_en_mano` da `400 forma`, estén los interruptores como estén. Cada evento sigue pidiendo dos archivos con eventos distintos.
+**Cómo se firma.** Con `scripts/campana-firmar.mjs`, como dice El archivo de la campaña y su firma, más arriba. El firmador firma las dos formas de una campaña de personas, la de premio en mano y la de premios en dólares (La campaña de personas con premio en dólares, más abajo): valida lo mismo que la sala y el sitio. La activación al pagar firma sola la de dólares. Con `EVENTO_AL_PAGAR` apagada, que es como nace, nunca firma la de premio en mano: `POST /v1/activar` con `premio_en_mano` da `400 forma`. Con ella prendida la firma sola al ver el pago del evento de su tamaño (El cobro del evento, más abajo). Cada evento sigue pidiendo dos archivos con eventos distintos.
 
-**Sin comisión.** No se cobra nada a quien organiza ni a quien se anota, y el panel no ofrece cobrarlo ni pagarlo. Con el premio en mano, el control de la comisión queda apagado aunque el build la traiga prendida: no hay pantallas de Cargá ni de Pagá a Tinkazo, y Abrir la inscripción está disponible desde el primer momento. Tampoco aparece Pagar premio (el panel de pagos no se monta con ganadoras que son líneas de persona, aunque `VITE_PAGOS` esté en `1`), ni se pide el alta de nadie al portero: no hay 40 créditos por ganadora que sumar al margen. El sello y el sorteo pasan por el portero como en cualquier campaña, así que la cuenta que sella sigue necesitando sus sorteos (Antes del evento, punto 6).
+**Sin comisión.** Con el cobro del evento apagado, que es como nace, no se cobra nada a quien organiza ni a quien se anota, y el panel no ofrece cobrarlo ni pagarlo. Con él prendido, un borrador con premio en mano paga el evento y nada más, y un archivo firmado a mano sigue abriendo sin ningún cobro. Con el premio en mano, el control de la comisión queda apagado aunque el build la traiga prendida: no hay pantallas de Cargá ni de Pagá a Tinkazo, y Abrir la inscripción está disponible desde el primer momento. Tampoco aparece Pagar premio (el panel de pagos no se monta con ganadoras que son líneas de persona, aunque `VITE_PAGOS` esté en `1`), ni se pide el alta de nadie al portero: no hay 40 créditos por ganadora que sumar al margen. El sello y el sorteo pasan por el portero como en cualquier campaña, así que la cuenta que sella sigue necesitando sus sorteos (Antes del evento, punto 6).
 
 **El día.** El recorrido es el de El día de la campaña, con estas diferencias:
 
@@ -699,6 +711,71 @@ Ese enlace no es la entrada de quien ganó (`?premio=1`), que en una campaña de
 
 Si algo de esto no sale, `VITE_CAMPANAS_CON_GOOGLE` no se prende.
 
+### El cobro del evento
+
+Una campaña de personas puede pagar el evento según su tamaño: hasta 150 o hasta 300 personas. Con premio en mano es el único costo, y quien organiza la arma, la paga y la abre sola, sin que nadie de Tinkazo la firme. Con premios en dólares se suma al costo del servicio de siempre. El tamaño va en el texto firmado, en el campo `aforo`, y la sala no anota a nadie más allá: quien llega con la lista completa lee La lista está completa. Nunca lo paga quien participa. El contrato de la sala está en [workers/sala/README.md](../workers/sala/README.md), en El costo del evento.
+
+**Las variables.** Cuatro en la sala y sus cuatro pares en el sitio, con los mismos nombres y `VITE_` delante. Nacen apagadas y vacías: así cada campaña se cobra como siempre.
+
+| Sala | Sitio | Qué es |
+|---|---|---|
+| `EVENTO_AL_PAGAR` | `VITE_EVENTO_AL_PAGAR` | Solo con `1`: la campaña de personas con premio en mano paga el evento y se activa sola |
+| `EVENTO_CON_DOLARES` | `VITE_EVENTO_CON_DOLARES` | Solo con `1`: la campaña de personas con premios en dólares paga también el evento |
+| `EVENTO_PRECIO_CHICO` | `VITE_EVENTO_PRECIO_CHICO` | Lo que cuesta el evento de hasta 150 personas, en dólares digitales con punto y hasta dos decimales |
+| `EVENTO_PRECIO_GRANDE` | `VITE_EVENTO_PRECIO_GRANDE` | Lo mismo, hasta 300 personas |
+
+Cada precio tiene que ser al menos el costo del retiro más 1, y el grande no menor que el chico. Con uno vacío o mal escrito no se cobra el evento, y todo queda como si no existiera. En el sitio pide además la comisión configurada (`VITE_COMISION_*`), porque el pago viaja a su cuenta y con su costo, y en la sala la activación al pagar. Cada cobro depende de lo que ya está prendido: `ACTIVAR_AL_PAGAR`, `DIFERIDA` y `GOOGLE_CLIENT_ID` en la sala, y `VITE_ANOTARSE_SIN_BILLETERA`, `VITE_GOOGLE_CLIENT_ID` y las de la comisión en el sitio.
+
+**La cuenta.** Un solo pago por campaña, por el camino del retiro de siempre, con la nota del evento y a `COMISION_CUENTA`. Con premio en mano el servicio es el precio del evento, sin la comisión mínima. Con dólares es la comisión más el evento. La sala exige ver llegar el servicio menos el costo del retiro. Con los precios en 7 y 12, que son números de ejemplo y no un precio, y el costo del retiro en 0,50:
+
+| Campaña | Servicio | Envíos | Premios | Total a poner | La sala exige ver llegar |
+|---|---|---|---|---|---|
+| Premio en mano, hasta 150 | 7,00 | | | 7,00 | 6,50 |
+| Premio en mano, hasta 300 | 12,00 | | | 12,00 | 11,50 |
+| 3 premios de 40, hasta 150, con el segundo cobro | 9,40 | 1,50 | 120,00 | 130,90 | 8,90 |
+
+La cuenta la hace el mismo archivo en el armador, el panel y la sala (`src/campana/cobro-evento.ts`). Lo único que puede diferir es la configuración.
+
+**La pregunta del panel a la sala.** Antes de ofrecer el pago de un borrador de personas, el panel le pide a la sala `GET /v1/personas/estado`, como siempre. Con algún cobro prendido en la sala, la respuesta trae `"evento"` con lo que cobra. El panel compara lo que cobran la sala y el sitio por esa campaña, y si no dicen lo mismo, o no hay respuesta, dice Todavía no se puede activar, con Probar de nuevo, y no ofrece pagar. Mientras el sitio y la sala tengan números distintos, nadie puede activar una campaña que paga el evento, y no se cobra nada.
+
+**El orden para prender el primero**, con la palabra de quien mantiene el proyecto, fuera de evento, y cada paso comprobado antes de seguir:
+
+1. La página de precios y los Términos dicen el precio del evento, listos para salir en el mismo cambio que la bandera del sitio.
+2. La sala: un commit que escribe `EVENTO_AL_PAGAR = "1"` y los dos precios en `workers/sala/wrangler.toml`, y el despliegue. Se comprueba con `curl -s https://s.tinkazo.app/v1/personas/estado`, que tiene que traer `evento` con `en_mano` en verdadero y los dos precios.
+3. El sitio: `VITE_EVENTO_AL_PAGAR=1` y los dos precios en Vercel, escritos sin salto de línea, una publicación nueva y, en el mismo cambio, sus filas de la tabla de banderas. Se comprueba abriendo el armador en el modo en mano: el paso 3 tiene que mostrar los botones del tamaño con sus precios.
+4. El ensayo con plata, una vez: un evento de hasta 150 personas, pagado, abierto, con dos personas anotadas, sorteado y entregado con el código.
+
+Con la sala prendida y el sitio todavía apagado, el primero no cambia nada para nadie: el panel sigue sin tomar borradores con premio en mano, y las campañas con dólares se cobran como siempre.
+
+**El orden para prender el segundo** no es el mismo. Entre el paso de la sala y el del sitio, en el orden que sea, el panel no ofrece pagar ninguna campaña de personas con dólares nueva: la sala y el sitio cobran distinto por el evento, y el panel no cobra sin que digan lo mismo. Por eso los dos pasos van en la misma ventana corta, fuera de evento y sin ninguna campaña de personas con dólares pagada o activada sin abrir, y primero el sitio:
+
+1. El sitio: `VITE_EVENTO_CON_DOLARES=1` en Vercel, con los dos precios iguales a los de la sala, escrita sin salto de línea, una publicación nueva y, en el mismo cambio, su fila de la tabla de banderas. Se comprueba abriendo el armador de una campaña de personas con dólares: el paso 3 tiene que mostrar los botones del tamaño con sus precios. Desde ahí, hasta el paso siguiente, un borrador de personas con dólares dice Todavía no se puede activar.
+2. La sala, apenas la publicación del sitio está en línea: un commit que escribe `EVENTO_CON_DOLARES = "1"` en `workers/sala/wrangler.toml`, con los dos precios si todavía no están, y el despliegue. Se comprueba con el mismo `curl`, que tiene que traer `evento` con `con_dolares` en verdadero y los mismos precios. Desde ahí, Probar de nuevo en el panel sigue al cobro, con el evento sumado.
+
+Va primero el sitio porque así los borradores que se arman en la ventana ya traen su tamaño y quedan andando apenas se prende la sala. Con la sala primero, los que se arman en la ventana salen sin tamaño y, con los dos prendidos, dicen Revisá el campo aforo y hay que armarlos de nuevo. Con el segundo prendido, una campaña de personas con dólares sin tamaño no se activa sola: la sala contesta `400 forma` con el campo `aforo` y el panel lo dice antes de cobrar.
+
+**Si un paso sale mal.** Ningún error de orden cobra de más ni de menos, porque el panel compara con la sala antes de ofrecer el pago. Lo que pasa es que una campaña deja de ofrecerse pagar hasta que se corrige.
+
+- **El sitio antes que la sala, con el primero.** El borrador con premio en mano dice Todavía no se puede activar, con Probar de nuevo, hasta que la sala se prende. Las campañas con dólares siguen como siempre. Se corrige con el paso de la sala, comprobado con el `curl`.
+- **La sala sola, con el segundo.** Ninguna campaña de personas con dólares nueva llega a pagarse: dice Todavía no se puede activar. Se corrige con el paso del sitio, o apagando otra vez la sala.
+- **Un precio distinto en el sitio y en la sala.** Las campañas de ese tamaño dicen Todavía no se puede activar, y las del otro tamaño se cobran. El `curl` trae los precios en stroops, con siete ceros más que el dólar: 7 es `"70000000"`. Tienen que dar lo mismo que los precios que muestra el paso 3 del armador. Se corrige el lado que está mal, con su publicación o su despliegue.
+- **Una variable con un salto de línea o un espacio.** Un interruptor se prende solo con el `1` exacto: con cualquier otra cosa queda apagado, en el sitio y en la sala, y se ve como el paso que no se hizo (el armador sin los botones del tamaño, o el `curl` sin el interruptor en verdadero). Un precio se lee sin los espacios de sus costados, así que un salto de línea al final no lo cambia. Se corrige escribiéndola de nuevo y publicando o desplegando otra vez.
+
+**Para apagar**, primero el sitio y la sala recién cuando no queda ninguna campaña pagada sin activar. Con el segundo, mientras el sitio está apagado y la sala no, ninguna campaña de personas con dólares nueva llega a pagarse, como al prenderlo: la sala va en la misma ventana corta. Nunca con una campaña en curso, ni en las tres horas antes de un evento.
+
+**Si el pago entra y la activación falla, la campaña se activa después.** No hay devolución automática. El pago queda atado al evento por su nota y la sala lo cuenta 30 días hacia atrás, desde la cuenta de quien organiza. Activar de nuevo no cobra: la sala suma lo que ya llegó, y la firma de un mismo texto es siempre la misma. El panel nunca ofrece pagar de nuevo: dice qué pasó, que el pago está a salvo, y vuelve a pedir la activación. Si la sala firmó y crear la sala falla, el panel queda con la campaña firmada y Abrir la inscripción, sin cobrar de nuevo. Si lo que llegó no alcanza (se agrandó el tamaño después de pagar), la sala dice cuánto falta y el panel pide la diferencia más el costo de un pago más.
+
+Lo que el código no resuelve y resuelve la operación:
+
+1. **Apagar un cobro con campañas pagadas sin activar.** Con `EVENTO_AL_PAGAR` de vuelta en `"0"` la sala rechaza el premio en mano como antes, y con la bandera del sitio apagada el panel deja de tomar ese borrador. Por eso se apaga primero el sitio, y la sala recién cuando no queda ninguna campaña pagada sin activar. La que ya se activó sigue abriendo desde Tus campañas, con su archivo firmado. En una emergencia se apaga igual, y a quien pagó sin llegar a activar se le firma a mano la misma campaña, sin cobrarle nada más.
+2. **Cambiar un precio, o prender el segundo cobro, con campañas pagadas o activadas sin abrir.** La sala pasa a pedir más. Se hace sin ninguna en ese estado. La tabla `campanas_de_cuenta` del objeto de cupos trae las activadas con su hora de sorteo, y `activar_nota` las notas ya usadas. Una campaña ya activada tiene además su salida sin pagar de nuevo: Tus campañas entrega el archivo que la sala firmó ese día (`POST /v1/campana/recuperar`), y un archivo firmado se cobra como siempre.
+3. **Cambiar el día o la hora de abrir después de pagar.** Es otro evento y otra nota: el pago no pasa solo. Tinkazo devuelve el total a mano, a la cuenta que pagó.
+4. **Achicar el tamaño después de pagar.** Activa con el tamaño menor, y lo pagado de más no vuelve solo.
+
+**La firma a mano sigue valiendo** para cualquier campaña, con el firmador de siempre: es la salida que evita que alguien haya pagado algo que no puede usar.
+
+**Los topes de cada día.** La sala crea como mucho 20 salas de campaña por día, y el portero tiene su propio tope de cuentas que organizan por día (`ORGANIZADORAS_DIA`): la campaña que pasa de un tope ya está pagada y abre cuando se libera un lugar, sin pagar de nuevo. Antes de un día con muchos eventos se mira cuántas hay.
+
 ## El cobro a las campañas de empresa
 
 Una empresa que sortea premios en dólares digitales paga a Tinkazo un porcentaje del total de los premios, con un mínimo, **antes de abrir la inscripción**. Se suma a lo que la empresa carga (para repartir 120, carga 122,40) y nunca sale del premio. Participar sigue siendo gratis. Viaja por el camino del retiro: una transacción con dos pagos, el cobro menos el costo del retiro a la cuenta que cobra y el costo exacto a `CUENTA_COBROS`. Con el costo de 0,50 el **mínimo real es 1,50**, no 1: el retiro pide que lleguen al menos 1 dólar digital a su destino. Un premio de 1 paga 1,50 y se cargan 2,50.
@@ -728,7 +805,7 @@ El build no sale con una sola o con dos de las tres, con la cuenta repetida, sin
 - **El ensayo** es una campaña firmada en Oficial con un premio de 1, fuera del modo ensayo y del stand: paga 1,50, carga 2,50, llegan 1,00 a la cuenta que cobra y 0,50 a la de cobros.
 - Antes de abrir: `node scripts/campana-comision.mjs <archivo> --portero <url> --sitio <url>` dice el monto, la nota, si ya está pagada, cada pago que cuenta (para devolver lo de más), si la cuenta que cobra existe con su línea, si el portero atiende retiros con ese costo y si la cuenta de quien organiza tiene los premios más el cobro. Sale con 0 pagada, 3 sin pagar, 2 sin poder mirar, 1 uso o desacuerdo con el sitio y 4 solo cálculo.
 - **El plan B de los planes B:** vaciar las tres variables y volver a publicar deja el panel como hoy, y el guion confirma a mano si se pagó. Quien activa la campaña también puede pagar el cobro desde su propia billetera con el enlace y el código que imprime el guion: quién paga no importa y eso destraba el panel.
-- Si se paga y la inscripción no llega a abrirse, hoy no hay una regla escrita de devolución: la decide quien dirige el proyecto.
+- Si se paga y la inscripción no llega a abrirse, Tinkazo devuelve el total a mano, a la cuenta que pagó.
 
 ## La venta de paquetes, día a día
 

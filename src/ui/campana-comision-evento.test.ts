@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest";
+import type { CobroDelEvento } from "../campana/cobro-evento";
+import { CENTAVO, DOLAR } from "../campana/comision";
+import type { LecturaDeComision } from "../campana/comision-red";
+import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
+import { campanaDeEjemplo } from "../campana/ejemplo";
+import type { Campana } from "../campana/modelo";
+import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
+import type { ConfigDeComision } from "../stellar/comision-config";
+import {
+  type ContextoDeComision,
+  type ControlDeComision,
+  type DepsDeComision,
+  type PedidoDePagoDeComision,
+  crearControlDeComision,
+} from "./campana-comision";
+
+/**
+ * El cobro del evento en el control del panel. Un borrador con premio en mano por activar, con el cobro del sitio prendido, paga
+ * el evento y nada más: cada estado con su título, su línea y su botón, en los dos idiomas. Un archivo firmado con premio en mano
+ * nunca pasa por el cobro, y uno firmado con dólares y tamaño paga la comisión de hoy. Sin la dependencia el control es el de
+ * hoy. Los precios de estas pruebas (7 y 12) son números de ejemplo de la configuración, no un precio.
+ */
+const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
+const AHORA = Date.UTC(2026, 10, 21, 18, 0);
+const ORIGEN = cuentaDePrueba(5);
+const CONFIG: ConfigDeComision = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
+const TRES_DE_40 = [40n * DOLAR, 40n * DOLAR, 40n * DOLAR];
+const precios = { 150: 70_000_000n, 300: 120_000_000n } as const;
+const PRIMERO: CobroDelEvento = { enMano: true, conDolares: false, precios };
+const AMBOS: CobroDelEvento = { enMano: true, conDolares: true, precios };
+
+const deCuentas = (): Campana => ({ ...campanaDeEjemplo(AHORA), premios: TRES_DE_40 });
+const conDolares = (aforo?: number): Campana => ({ ...deCuentas(), identidad: "persona", ...(aforo === undefined ? {} : { aforo }) });
+const enMano = (aforo: number | null = 150): Campana => ({
+  ...deCuentas(),
+  premios: [0n, 0n, 0n],
+  identidad: "persona",
+  premioEnMano: { es: "Auriculares", en: "Headphones" },
+  ...(aforo === null ? {} : { aforo }),
+});
+
+interface Armado {
+  control: ControlDeComision;
+  pedidos: PedidoDePagoDeComision[];
+  cargas: { cuenta: string; falta: string | undefined }[];
+}
+
+interface Opciones {
+  saldo?: bigint;
+  cuenta?: string | null;
+  idioma?: "es" | "en";
+  red?: LecturaDeComision;
+  /** Si el borrador está por activar. Sin decirlo, sí. */
+  porActivar?: boolean;
+  /** El cobro del evento del sitio. `undefined` deja la dependencia afuera. */
+  evento?: CobroDelEvento | null | undefined;
+  sinEvento?: boolean;
+  pago?: Promise<void>;
+}
+
+async function armar(campana: Campana, o: Opciones = {}): Promise<Armado> {
+  const idioma = o.idioma ?? "es";
+  const cuenta = o.cuenta === undefined ? ORIGEN : o.cuenta;
+  const pedidos: PedidoDePagoDeComision[] = [];
+  const cargas: Armado["cargas"] = [];
+  const deps: DepsDeComision = {
+    comision: () => CONFIG,
+    billetera: async () => "google",
+    mirarRed: async () => o.red ?? { tipo: "no-pagada", suma: 0n },
+    saldo: async () => o.saldo ?? 0n,
+    portero: async () => "atiende",
+    pagar: async (p) => {
+      pedidos.push(p);
+      if (o.pago) await o.pago;
+      return { tipo: "listo", hash: "a".repeat(64) };
+    },
+    confirmar: async () => null,
+    puedeVolverALista: async () => true,
+    cargar: (cual, _alCerrar, falta) => void cargas.push({ cuenta: cual, falta }),
+    candado: (_nombre, f) => f(),
+    ...(o.sinEvento ? {} : { evento: () => (o.evento === undefined ? PRIMERO : o.evento) }),
+  };
+  const ctx: ContextoDeComision = {
+    campana: () => campana,
+    pide: () => null,
+    cuenta: () => cuenta,
+    enPrevia: () => true,
+    crearSala: async () => null,
+    alCambiar: () => undefined,
+    aviso: () => undefined,
+    tx: (clave) => TEXTOS_SALA_CAMPANA[idioma][clave] ?? clave,
+    idioma: () => idioma,
+    ahora: () => AHORA,
+    esperar: () => () => undefined,
+    almacen: null,
+    puedeEntrar: () => true,
+    conBorrador: () => o.porActivar !== false,
+    porActivar: () => o.porActivar !== false,
+  };
+  const control = crearControlDeComision(deps, ctx);
+  await control.mirar();
+  return { control, pedidos, cargas };
+}
+
+/** Lo que se dibuja: el título, la línea y el botón principal. */
+const pantalla = (a: Armado): [string | null, string | null, string | null] => {
+  const x = a.control.descripcion();
+  return [x.titulo, x.linea, x.principal?.texto ?? null];
+};
+
+describe("un borrador con premio en mano que paga el evento", () => {
+  it("con la cuenta en cero pide cargar el servicio y nada más", async () => {
+    const a = await armar(enMano(150), { saldo: 0n });
+    expect(a.control.activo()).toBe(true);
+    expect(a.control.estado()).toEqual({ tipo: "falta-cargar", cargar: d(7), saldo: 0n, falta: d(7), sale: d(7), monto: d(7) });
+    expect(pantalla(a)).toEqual(["Cargá 7,00 dólares digitales", "Es el servicio de Tinkazo para tu evento, hasta 150 personas.", "Cargar dólares digitales"]);
+    a.control.cargar();
+    expect(a.cargas).toEqual([{ cuenta: ORIGEN, falta: "7,00" }]);
+  });
+
+  it("con algo en la cuenta pide lo que falta", async () => {
+    const a = await armar(enMano(150), { saldo: d(4) });
+    expect(pantalla(a)).toEqual(["Cargá 3,00 dólares digitales más", "Tenés 4,00. El servicio de tu evento son 7,00.", "Cargar dólares digitales"]);
+  });
+
+  it("con lo justo ofrece pagar el servicio, y lo que sale es el evento", async () => {
+    const a = await armar(enMano(150), { saldo: d(7) });
+    expect(a.control.estado()).toEqual({ tipo: "lista", sale: d(7), saldo: d(7) });
+    expect(pantalla(a)).toEqual(["Pagá 7,00 a Tinkazo", "Es el servicio de Tinkazo para tu evento, hasta 150 personas.", "Pagar 7,00"]);
+  });
+
+  it("con 300 cobra el grande", async () => {
+    const a = await armar(enMano(300), { saldo: d(12) });
+    expect(pantalla(a)).toEqual(["Pagá 12,00 a Tinkazo", "Es el servicio de Tinkazo para tu evento, hasta 300 personas.", "Pagar 12,00"]);
+  });
+
+  it("mientras paga dice lo mismo, y paga el evento", async () => {
+    let soltar: () => void = () => undefined;
+    const pago = new Promise<void>((r) => {
+      soltar = r;
+    });
+    const a = await armar(enMano(150), { saldo: d(7), pago });
+    const pagando = a.control.pagar();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pantalla(a)).toEqual(["Pagando 7,00 a Tinkazo", "Es el servicio de Tinkazo para tu evento, hasta 150 personas.", "Pagando…"]);
+    soltar();
+    await pagando;
+    expect(a.pedidos.map((p) => p.sale)).toEqual([d(7)]);
+    expect(a.control.estado()).toEqual({ tipo: "pagada" });
+  });
+
+  it("sin sesión, la línea dice cuánto poner y para qué", async () => {
+    const a = await armar(enMano(150), { cuenta: null });
+    expect(a.control.estado()).toMatchObject({ tipo: "otra-billetera", monto: d(7), entrar: true });
+    expect(pantalla(a)[1]).toBe("Entrá con Google y poné 7,00 dólares digitales. Es el servicio de tu evento.");
+    expect(a.control.descripcion().plegado).toBeNull();
+  });
+
+  it("en inglés, los textos son los suyos", async () => {
+    expect(pantalla(await armar(enMano(150), { saldo: 0n, idioma: "en" }))).toEqual([
+      "Load 7.00 digital dollars",
+      "It's Tinkazo's service for your event, up to 150 people.",
+      "Add digital dollars",
+    ]);
+    expect(pantalla(await armar(enMano(150), { saldo: d(4), idioma: "en" }))[1]).toBe("You have 4.00. The service for your event is 7.00.");
+    expect(pantalla(await armar(enMano(150), { saldo: d(7), idioma: "en" }))[1]).toBe("It's Tinkazo's service for your event, up to 150 people.");
+    expect(pantalla(await armar(enMano(150), { cuenta: null, idioma: "en" }))[1]).toBe(
+      "Sign in with Google and put in 7.00 digital dollars. It's the service for your event.",
+    );
+  });
+
+  it("con parte ya llegada pide lo que falta más el costo de un pago más", async () => {
+    // Pagó el chico (llegaron 6,50) y lo agrandó a 300: faltan 5,00 por llegar, y salen 5,50.
+    const a = await armar(enMano(300), { saldo: d(20), red: { tipo: "no-pagada", suma: d(6.5) } });
+    expect(a.control.estado()).toEqual({ tipo: "lista", sale: d(5.5), saldo: d(20) });
+  });
+});
+
+describe("lo que no pasa por el cobro del evento", () => {
+  it("un archivo firmado con premio en mano no cobra aunque el cobro esté prendido", async () => {
+    for (const aforo of [150, 300, null]) {
+      const a = await armar(enMano(aforo), { porActivar: false, evento: AMBOS });
+      expect(a.control.activo(), String(aforo)).toBe(false);
+      expect(a.control.bloqueaElAbrir()).toBe(false);
+      expect(a.control.estado()).toEqual({ tipo: "pagada" });
+    }
+  });
+
+  it("un borrador con premio en mano no cobra sin el cobro, con su interruptor apagado o sin tamaño con precio", async () => {
+    for (const [nombre, o, campana] of [
+      ["sin la dependencia", { sinEvento: true }, enMano(150)],
+      ["con el cobro en null", { evento: null }, enMano(150)],
+      ["con el primer cobro apagado", { evento: { ...AMBOS, enMano: false } }, enMano(150)],
+      ["sin tamaño", {}, enMano(null)],
+      ["con un tamaño sin precio", {}, enMano(200)],
+    ] as [string, Opciones, Campana][]) {
+      const a = await armar(campana, o);
+      expect(a.control.activo(), nombre).toBe(false);
+    }
+  });
+
+  it("un archivo firmado con dólares y tamaño cobra la comisión de hoy, con el segundo cobro prendido o apagado", async () => {
+    for (const evento of [AMBOS, PRIMERO, null]) {
+      const a = await armar(conDolares(150), { porActivar: false, evento, saldo: d(200) });
+      expect(a.control.estado(), JSON.stringify(evento && { enMano: evento.enMano, conDolares: evento.conDolares })).toEqual({
+        tipo: "lista",
+        sale: d(2.4),
+        saldo: d(200),
+      });
+    }
+  });
+
+  it("un borrador de dólares con el segundo cobro suma el evento al servicio, en un solo pago", async () => {
+    const a = await armar(conDolares(150), { evento: AMBOS, saldo: d(200) });
+    expect(a.control.estado()).toEqual({ tipo: "lista", sale: d(9.4), saldo: d(200) });
+    expect(pantalla(a)[0]).toBe("Pagá 9,40 a Tinkazo");
+    // Las líneas de cobro de una campaña con dólares son las de hoy: premio, envío y servicio.
+    expect(pantalla(a)[1]).toBe("Tenés 200,00. Es el servicio. Los 120,00 quedan para el premio y los 1,50 para mandarlo.");
+    const faltando = await armar(conDolares(150), { evento: AMBOS, saldo: 0n });
+    expect(faltando.control.estado()).toMatchObject({ tipo: "falta-cargar", cargar: d(130.9) });
+  });
+
+  it("sin la dependencia, una campaña de dólares con tamaño cobra lo de hoy", async () => {
+    const hoy = await armar(conDolares(), { sinEvento: true, saldo: d(200) });
+    const conTamano = await armar(conDolares(150), { sinEvento: true, saldo: d(200) });
+    expect(conTamano.control.estado()).toEqual(hoy.control.estado());
+    expect(conTamano.control.descripcion()).toEqual(hoy.control.descripcion());
+  });
+
+  it("una campaña de cuentas cobra lo de hoy con el cobro como esté", async () => {
+    const hoy = await armar(deCuentas(), { sinEvento: true, saldo: d(200) });
+    for (const evento of [AMBOS, PRIMERO, null]) {
+      const a = await armar(deCuentas(), { evento, saldo: d(200) });
+      expect(a.control.estado()).toEqual(hoy.control.estado());
+      expect(a.control.descripcion()).toEqual(hoy.control.descripcion());
+    }
+  });
+});

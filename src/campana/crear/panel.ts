@@ -7,6 +7,7 @@
 import type { Lang } from "../../idioma";
 import { network } from "../../stellar/config";
 import type { ValidacionDeCampana } from "../../sala/validar-campana";
+import { AFOROS_CON_PRECIO, eventoDeLaCampana, type CobroDelEvento, type EventoDeLaCampana } from "../cobro-evento";
 import { fechaTexto, horaTexto, premiosTexto, textoDelPremio } from "../formato";
 import type { ColorDeCampana, TipoDePaso } from "../modelo";
 import { direccionDelPanel } from "../direccion-del-panel";
@@ -49,7 +50,14 @@ import {
 } from "./estado";
 import { hoyEn, instantesDe, nombreCortoDeZona, sumarDias } from "./horas";
 import { blobDeLogo, type LogoAchicado } from "./logo";
-import { GANAN_MAXIMO_CON_ENVIO, modoDelFormulario, pedidoDeModo, type ModoDelArmado, type PedidoDeModo } from "./modo";
+import {
+  GANAN_MAXIMO_CON_ENVIO,
+  modoDelFormulario,
+  pedidoDeModo,
+  type ModoDelArmado,
+  type PasarDeModo,
+  type PedidoDeModo,
+} from "./modo";
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
 
 /** Lo que la página necesita de afuera: todo se inyecta para probarla sin navegador de verdad. */
@@ -112,6 +120,17 @@ export interface DepsDelCreador {
    * panel). Sin esto, el resumen no tiene renglón del servicio ni del total.
    */
   comision?: ComisionDelArmado | null;
+  /**
+   * El cobro del evento del sitio (`eventoDelBuild`). Con el interruptor de su modo prendido, una campaña de personas que lo paga
+   * elige en el paso 3 cuánta gente se anota, ve el precio y se activa desde acá, también con el premio en mano. Sin esto, o en
+   * null, la página es la de siempre.
+   */
+  evento?: CobroDelEvento | null;
+  /**
+   * Las dos direcciones de esta página para pasar al modo de premio en mano y volver al de siempre. Solo con el cobro del premio
+   * en mano prendido. Sin esto no hay enlaces.
+   */
+  pasarDeModo?: PasarDeModo;
   /** Agenda un envío al próximo cuadro: varios cambios en el mismo cuadro salen en un solo mensaje. */
   cuadro: (f: () => void) => void;
   /** Espera antes de guardar: devuelve cómo cancelar. */
@@ -224,12 +243,50 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const modoDe = (g: FormularioDeCampana): ModoDelArmado => modoDelFormulario(g, pedido, deps.demo);
   /** Una campaña de personas con el premio en dólares: la gente se anota con Google y quien organiza manda cada premio. */
   const conDolares = (g: FormularioDeCampana): boolean => modoDe(g) === "personas-dolares";
+  /** El cobro del evento del sitio, o null: sin él, nada de lo del tamaño aparece. */
+  const cobroDelEvento: CobroDelEvento | null = deps.evento ?? null;
+  /** Si el modo de un formulario paga el evento: premio en mano con el primer cobro, o personas con dólares con el segundo. */
+  const pagaEvento = (g: FormularioDeCampana): boolean => {
+    if (cobroDelEvento === null || deps.demo) return false;
+    const modo = modoDe(g);
+    if (modo === "personas-en-mano") return cobroDelEvento.enMano;
+    return modo === "personas-dolares" && cobroDelEvento.conDolares;
+  };
+  /** El tamaño se pide en una campaña nueva y en un archivo sin firma. Uno firmado se puede bajar tal cual. */
+  const pideAforo = (g: FormularioDeCampana): boolean => pagaEvento(g) && (g.origen === null || g.origen.firma === null);
+  /** Lo que paga por el evento lo que se arma, con la misma cuenta que el panel y la sala. */
+  const cobraEvento = (g: FormularioDeCampana): EventoDeLaCampana => {
+    const modo = modoDe(g);
+    return eventoDeLaCampana(
+      { ...(modo === "cuentas" ? {} : { identidad: "persona" as const }), enMano: modo === "personas-en-mano", aforo: g.aforo },
+      cobroDelEvento,
+    );
+  };
+  /** El precio del evento en dólares digitales, o cero si lo que se arma no lo paga. */
+  const eventoEnDolares = (g: FormularioDeCampana): number => {
+    const evento = cobraEvento(g);
+    return evento.tipo === "evento" ? Number(evento.precio) / Number(UNIDADES_POR_DOLAR) : 0;
+  };
+  /** Un monto en dólares digitales: entero sin decimales, y con centavos siempre dos (1,50 y no 1,5). */
+  const dinero = (valor: number): string => {
+    const escrito = Number.isInteger(valor) ? String(valor) : valor.toFixed(2);
+    return deps.idioma() === "es" ? escrito.replace(".", ",") : escrito;
+  };
   /**
    * El modo de la campaña que se arma. Con el premio en mano, una campaña nueva escribe lo que se lleva cada persona en lugar de
    * montos. Un archivo abierto manda: uno de cuentas sigue siendo de cuentas aunque la dirección pida personas, y un borrador de
-   * personas abierto sin pedirlas deja de serlo. La demostración queda como está.
+   * personas abierto sin pedirlas deja de serlo. La demostración queda como está. Nadie queda con un tope que no eligió a la vista:
+   * sin el selector del tamaño y sin un archivo abierto, el tamaño se saca, y en una campaña de cuentas se saca siempre.
    */
   const alModo = (g: FormularioDeCampana): FormularioDeCampana => {
+    const h = alModoSinTamano(g);
+    if (h.aforo === undefined) return h;
+    const abierto = h.conservado !== null || h.origen !== null;
+    if (modoDe(h) !== "cuentas" && (pagaEvento(h) || abierto)) return h;
+    const { aforo: _sacado, ...resto } = h;
+    return resto;
+  };
+  function alModoSinTamano(g: FormularioDeCampana): FormularioDeCampana {
     if (deps.demo) return g;
     const modo = modoDe(g);
     // Un archivo de personas con montos y sin premio escrito también lo pide, salvo donde se arman campañas de personas con dólares.
@@ -269,8 +326,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    * Lo decide la campaña que se arma o se abre, no la dirección: un archivo de premio en mano abierto sin pedirlo no cobra, y uno
    * de cuentas abierto pidiendo personas sigue cobrando como siempre. La dirección solo manda cuando no hay archivo abierto. Una
    * campaña de personas con el premio en dólares cobra y se activa como una de cuentas.
+   *
+   * Con el cobro del premio en mano prendido, esa campaña sí se cobra y se activa cuando paga el evento: una nueva o un archivo sin
+   * firma (que piden el tamaño), o uno firmado al que se le eligió un tamaño con precio. Un archivo firmado sin tamaño se baja como
+   * siempre.
    */
-  const sinCobro = (): boolean => modoDe(f) === "personas-en-mano";
+  const sinCobro = (): boolean =>
+    modoDe(f) === "personas-en-mano" && !(pagaEvento(f) && (pideAforo(f) || cobraEvento(f).tipo === "evento"));
   /** Se puede activar desde esta página: hay con qué guardar el borrador, no es la demostración (no guarda nada) y hay cobro. */
   const puedeActivar = (): boolean => deps.activar !== undefined && !deps.demo && !sinCobro();
   const clavePaso = (n: NumeroDePaso): string => (n === 6 && puedeActivar() ? CLAVE_DEL_ULTIMO_PASO_CON_ACTIVAR : (CLAVE_DE_PASO[n - 1] ?? "ccPaso1"));
@@ -291,6 +353,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     costo: { es: deps.costo("es"), en: deps.costo("en") },
     ...(g.premioEnMano !== undefined ? { premioEnMano: g.premioEnMano.trim() || tx("ccMuestraPremio") } : {}),
     ...(personas ? { personas: true as const } : {}),
+    ...(g.aforo !== undefined ? { aforo: g.aforo } : {}),
   });
   const automaticasDe = (g: FormularioDeCampana): { es: string; en: string } => basesAutomaticas(datosDeLasBases(g), deps.dic);
   /**
@@ -303,7 +366,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const deCuentas = basesAutomaticas(datosDeLasBases(f, false), deps.dic);
     return (f.bases.es !== null && f.bases.moldeEs === deCuentas.es) || (f.bases.en !== null && f.bases.moldeEn === deCuentas.en);
   };
-  const faltasDe = (): Falta[] => faltas(f, deps.ahora(), automaticasDe(f));
+  const faltasDe = (): Falta[] => faltas(f, deps.ahora(), automaticasDe(f), pideAforo(f));
   const premios = (): bigint[] => Array.from({ length: f.ganan }, () => BigInt(f.monto ?? 40) * UNIDADES_POR_DOLAR);
 
   /* --- guardar lo cargado --- */
@@ -699,7 +762,45 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     );
     b.append(el("p", "ccp-linea ccp-mano-linea", tx("ccManoLinea")));
     b.append(cuantosGanan());
+    const pasar = enlaceDeModo();
+    if (pasar) b.append(pasar);
     return b;
+  }
+
+  /**
+   * El enlace para pasar de modo: del premio en dólares al premio en mano, o al revés. Solo con las direcciones del cobro del
+   * premio en mano, fuera de la demostración y sin un archivo abierto, que manda sobre la dirección.
+   */
+  function enlaceDeModo(): HTMLAnchorElement | null {
+    const pasar = deps.pasarDeModo;
+    if (!pasar || deps.demo || f.conservado !== null || f.origen !== null) return null;
+    const enMano = modoDe(f) === "personas-en-mano";
+    const a = el("a", "ccp-enlace ccp-pasar-modo", enMano ? tx("ccPasarADolares") : tx("ccPasarAEnMano"));
+    a.href = enMano ? pasar.aDolares : pasar.aEnMano;
+    a.id = "ccp-pasar-modo";
+    // Lo cargado se guarda antes de salir: la página del otro modo lo abre tal cual.
+    a.addEventListener("click", guardarYa);
+    return a;
+  }
+
+  /** Cuánta gente se anota, con botones: solo cuando lo que se arma paga el evento. Dice lo que cuesta cada tamaño. */
+  function selectorDeTamano(cobro: CobroDelEvento): HTMLElement {
+    const bloque = el("div", "ccp-campo ccp-tamano");
+    bloque.append(el("p", "ccp-rotulo", tx("ccTamano")));
+    const botones = el("div", "ccp-dias");
+    botones.id = "ccp-aforo";
+    botones.tabIndex = -1;
+    botones.setAttribute("role", "group");
+    botones.setAttribute("aria-label", tx("ccTamano"));
+    for (const n of AFOROS_CON_PRECIO) {
+      const b1 = boton(fmt("ccTamanoHasta", { n: String(n) }), "ccp-monto ccp-dia", () => cambiar({ t: "aforo", valor: n }), `ccp-aforo-${n}`);
+      b1.setAttribute("aria-pressed", String(f.aforo === n));
+      botones.append(b1);
+    }
+    const precio = (n: (typeof AFOROS_CON_PRECIO)[number]): string => dinero(Number(cobro.precios[n]) / Number(UNIDADES_POR_DOLAR));
+    const linea = el("p", "ccp-linea ccp-tamano-linea", fmt("ccTamanoLinea", { chico: "150", grande: "300", a: precio(150), b: precio(300) }));
+    bloque.append(botones, linea);
+    return bloque;
   }
 
   function paso2(): HTMLElement {
@@ -742,6 +843,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         el("p", "ccp-total", fmt("ccTotal", { total: String(costo.premios), n: String(f.ganan), monto: String(f.monto) })),
       );
     }
+    const pasar = enlaceDeModo();
+    if (pasar) b.append(pasar);
     return b;
   }
 
@@ -803,6 +906,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
     b.append(el("p", "ccp-linea ccp-zona", fmt("ccZona", { zona: nombreCortoDeZona(f.zona) })));
     b.append(campo(tx("ccLugar"), "ccp-lugar", entrada("ccp-lugar", f.lugar, MAXIMO_DEL_LUGAR, (v) => cambiar({ t: "lugar", valor: v }, false))));
+    if (cobroDelEvento !== null && pagaEvento(f)) b.append(selectorDeTamano(cobroDelEvento));
     return b;
   }
 
@@ -952,19 +1056,20 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       const escrito = f.premioEnMano.trim();
       const premiosEnCero = Array.from({ length: f.ganan }, () => 0n);
       premio.append(el("strong", "", textoDelPremio({ premios: premiosEnCero, premioEnMano: { es: escrito, en: escrito } }, idioma)));
+      // Con el evento que se paga, el único costo es el servicio: el precio del tamaño elegido, en su renglón.
+      const evento = eventoEnDolares(f);
+      if (!sinCobro() && evento > 0) premio.append(el("span", "ccp-total", `${tx("ccCostoComision")}: ${dinero(evento)} ${tx("ccDolares")}`));
     } else premio.append(el("strong", "", premiosTexto(premios(), idioma)));
     if (f.monto !== null && f.premioEnMano === undefined) {
       const premiosElegidos = { monto: f.monto, ganan: f.ganan };
       // Con dólares cada premio se manda desde la cuenta de quien organiza: lo que cuestan esos envíos va en su renglón y en el total.
       const envios = conDolares(f) && typeof deps.envio === "number" && deps.envio > 0 ? deps.envio * f.ganan : 0;
-      const costo = costoDeLaCampana({ premios: premiosElegidos, comision: sinCobro() ? null : (deps.comision?.(premiosElegidos) ?? null), envios });
+      // Si lo que se arma paga el evento y todavía no tiene su tamaño, el servicio no se dice: sería un número que no se cobra.
+      const sinTamano = pideAforo(f) && cobraEvento(f).tipo !== "evento";
+      const comision = sinCobro() || sinTamano ? null : (deps.comision?.(premiosElegidos) ?? null);
+      const costo = costoDeLaCampana({ premios: premiosElegidos, comision, envios, ...(comision !== null ? { evento: eventoEnDolares(f) } : {}) });
       premio.append(el("span", "ccp-total", fmt("ccTotal", { total: String(costo.premios), n: String(f.ganan), monto: String(f.monto) })));
       if (costo.comision !== null) {
-        // Con centavos, siempre dos decimales: 1,50 y no 1,5.
-        const dinero = (valor: number): string => {
-          const escrito = Number.isInteger(valor) ? String(valor) : valor.toFixed(2);
-          return idioma === "es" ? escrito.replace(".", ",") : escrito;
-        };
         const renglon = (clave: string, valor: number): HTMLElement => el("span", "ccp-total", `${tx(clave)}: ${dinero(valor)} ${tx("ccDolares")}`);
         premio.append(renglon("ccCostoComision", costo.comision));
         if (costo.envios !== undefined) premio.append(renglon("ccCostoEnvios", costo.envios));
@@ -986,9 +1091,15 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const lugar = el("div", "ccp-resumen", fmt(clavePedidos, { lugar: f.lugar.trim(), n: String(pedidos) }));
     b.append(nombre, premio, cuando, lugar);
     // En el modo de personas, un renglón dice cómo se anota la gente y cómo se entrega el premio. Sin el modo no hay renglón.
-    if (f.premioEnMano !== undefined) b.append(el("div", "ccp-resumen ccp-resumen-modo", tx("ccResumenEnMano")));
+    // Con el tamaño en el formulario, el renglón lo dice, se vea o no el selector: así el tope de un archivo abierto está a la vista.
+    const aforo = f.aforo === undefined ? null : { aforo: String(f.aforo) };
+    if (f.premioEnMano !== undefined) {
+      b.append(el("div", "ccp-resumen ccp-resumen-modo", aforo ? fmt("ccResumenEnManoTamano", aforo) : tx("ccResumenEnMano")));
+    }
     // Con dólares, que quien organiza sepa antes de pagar que después del sorteo manda cada premio.
-    else if (conDolares(f)) b.append(el("div", "ccp-resumen ccp-resumen-modo", tx("ccResumenConGoogle")));
+    else if (conDolares(f)) {
+      b.append(el("div", "ccp-resumen ccp-resumen-modo", aforo ? fmt("ccResumenConGoogleTamano", aforo) : tx("ccResumenConGoogle")));
+    }
     b.append(botonVerVista());
     return b;
   }
@@ -1067,6 +1178,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /** Activar: la campaña se guarda como borrador y el panel de la portada cobra, activa y abre la inscripción. */
   async function activarCampana(): Promise<void> {
+    // Lo que paga el evento no se activa sin un tamaño con precio, tampoco un archivo firmado: la sala no lo activaría.
+    if (pagaEvento(f) && cobraEvento(f).tipo !== "evento") return mostrar({ paso: 3, clave: "ccFaltaTamano", donde: "ccp-aforo" });
     const hecho = await campanaLista();
     if (!hecho || desmontado) return;
     const pesada = faltaDeTamanoParaActivar(hecho.texto);
@@ -1245,7 +1358,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   function seguirPaso(): void {
-    const falta = faltasDelPaso(f, f.paso, deps.ahora(), automaticasDe(f))[0];
+    const falta = faltasDelPaso(f, f.paso, deps.ahora(), automaticasDe(f), pideAforo(f))[0];
     if (falta) {
       mostrar(falta);
       return;

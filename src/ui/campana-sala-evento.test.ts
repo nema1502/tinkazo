@@ -1,0 +1,329 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * El panel de quien organiza con el cobro del evento prendido. Un borrador con premio en mano y su tamaño se toma, se cobra el
+ * evento, se activa y abre la inscripción. Antes de cobrar compara con la sala lo que cobran los dos por el evento: si no dicen
+ * lo mismo, no hay respuesta o la sala no puede activar, no se ofrece pagar. Si la activación falla después del pago, no se
+ * vuelve a ofrecer pagar y el reintento activa. La cuenta de anotadas dice el tope firmado. Los precios de estas pruebas (7 y 12)
+ * son números de ejemplo de la configuración, no un precio.
+ */
+
+vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
+
+import type { CobroDelEvento } from "../campana/cobro-evento";
+import { CENTAVO } from "../campana/comision";
+import type { LecturaDeComision } from "../campana/comision-red";
+import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
+import type { ResultadoDeActivar } from "../sala/campana-org";
+import type { ConfigDeComision } from "../stellar/comision-config";
+import type { DepsDeComision } from "./campana-comision";
+import {
+  type Mundo,
+  type Panel,
+  archivoDe,
+  boton,
+  botones,
+  campanaDeArchivo,
+  cerrarTodos,
+  elegirArchivo,
+  mundo,
+  nuevoPanel,
+  principales,
+  suelta,
+  texto,
+  vistaDe,
+} from "./campana-sala-mundo";
+
+const d = (dolares: number): bigint => BigInt(Math.round(dolares * 100)) * CENTAVO;
+const ORIGEN = cuentaDePrueba(5);
+const CONFIG: ConfigDeComision = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
+const FIRMA = "F".repeat(86);
+const precios = { 150: 70_000_000n, 300: 120_000_000n } as const;
+const PRIMERO: CobroDelEvento = { enMano: true, conDolares: false, precios };
+const AMBOS: CobroDelEvento = { enMano: true, conDolares: true, precios };
+
+const TRES_DE_40 = ["400000000", "400000000", "400000000"];
+const EN_MANO = { identidad: "persona", premios: ["0", "0", "0"], premio_en_mano: { es: "Auriculares", en: "Headphones" } };
+const CON_DOLARES = { identidad: "persona", premios: TRES_DE_40 };
+const SERVICIO_150 = "Es el servicio de Tinkazo para tu evento, hasta 150 personas.";
+
+type Estado = { listas: boolean; evento: CobroDelEvento | null } | null | "falla";
+
+interface Cobro {
+  hecho: string[];
+  activaciones: { texto: string; sesion: string }[];
+  respuestas: ResultadoDeActivar[];
+  red: LecturaDeComision;
+  saldo: bigint;
+  salaLista: boolean;
+  /** Lo que cobra el sitio por el evento. */
+  sitio: CobroDelEvento | null;
+  /** Lo que contesta la sala al preguntarle por las personas y el evento. */
+  estado: Estado;
+  preguntasDeEstado: number;
+  preguntasPorPersonas: number;
+}
+
+function conCobro(m: Mundo, cambios: Partial<Cobro> = {}): Cobro {
+  m.cuenta = ORIGEN;
+  m.deps.cambiarDeCuenta = () => undefined;
+  const x: Cobro = {
+    hecho: [],
+    activaciones: [],
+    respuestas: [],
+    red: { tipo: "no-pagada", suma: 0n },
+    saldo: d(7),
+    salaLista: true,
+    sitio: PRIMERO,
+    estado: { listas: true, evento: PRIMERO },
+    preguntasDeEstado: 0,
+    preguntasPorPersonas: 0,
+    ...cambios,
+  };
+  const deps: DepsDeComision = {
+    comision: () => CONFIG,
+    billetera: async () => "google",
+    mirarRed: async () => x.red,
+    saldo: async () => x.saldo,
+    portero: async () => "atiende",
+    pagar: async (pedido) => {
+      x.hecho.push(`pagar ${pedido.sale}`);
+      pedido.alMandar("1001", "b".repeat(64));
+      x.red = { tipo: "pagada", suma: pedido.sale };
+      return { tipo: "listo", hash: "a".repeat(64) };
+    },
+    confirmar: async () => null,
+    puedeVolverALista: async () => true,
+    cargar: () => undefined,
+    candado: (_nombre, f) => f(),
+    evento: () => x.sitio,
+  };
+  m.deps.comision = deps;
+  m.deps.sesion = async () => "token-de-prueba";
+  m.deps.activar = async (pedido) => {
+    x.hecho.push("activar");
+    x.activaciones.push(pedido);
+    const dada = x.respuestas.shift();
+    if (dada) return dada;
+    const datos = JSON.parse(pedido.texto) as { evento: string; organizadora: string };
+    return { ok: true, archivo: { texto: pedido.texto, firma: FIRMA }, evento: datos.evento, organizadora: datos.organizadora };
+  };
+  m.deps.salaLista = async () => x.salaLista;
+  m.deps.personasParaCobrar = async () => {
+    x.preguntasPorPersonas++;
+    return true;
+  };
+  m.deps.estadoParaCobrar = async () => {
+    x.preguntasDeEstado++;
+    if (x.estado === "falla") throw new Error("sin red");
+    return x.estado;
+  };
+  return x;
+}
+
+const borradorDe = (cambios: Record<string, unknown>): string => JSON.stringify(campanaDeArchivo({ anotadas: 0, ...cambios }));
+const botonesDe = (p: Panel): string[] => botones(p).map((b) => (b.textContent ?? "").trim());
+
+async function eligiendo(m: Mundo, p: Panel, contenido: string): Promise<void> {
+  await elegirArchivo(m, p, contenido);
+  await suelta(8);
+}
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+  Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+});
+afterEach(() => {
+  cerrarTodos();
+  vi.restoreAllMocks();
+});
+
+describe("un borrador con premio en mano y su tamaño", () => {
+  it("se toma, se cobra el evento, se activa y abre la inscripción", async () => {
+    const m = mundo();
+    const c = conCobro(m);
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+    expect(vistaDe(p)).toBe("previa");
+    expect(c.preguntasDeEstado).toBe(1);
+    expect(c.preguntasPorPersonas).toBe(0);
+    expect(texto(p, "#cpo-h")).toBe("Pagá 7,00 a Tinkazo");
+    expect(texto(p, "#cpo-linea")).toBe(SERVICIO_150);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Pagar 7,00"]);
+    boton(p, "Pagar 7,00").click();
+    await vi.waitFor(() => expect(c.hecho).toEqual([`pagar ${d(7)}`, "activar"]));
+    const mandado = JSON.parse(c.activaciones[0]?.texto ?? "{}") as Record<string, unknown>;
+    expect(mandado).toMatchObject({ identidad: "persona", aforo: 150, premios: ["0", "0", "0"], organizadora: ORIGEN });
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    expect(m.creadas).toHaveLength(1);
+    expect(texto(p, "#cpo-n-etiqueta")).toBe("de 150 personas en la lista");
+  });
+
+  it("con la cuenta en cero pide cargar el servicio del evento", async () => {
+    const m = mundo();
+    conCobro(m, { saldo: 0n });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+    expect(texto(p, "#cpo-h")).toBe("Cargá 7,00 dólares digitales");
+    expect(texto(p, "#cpo-linea")).toBe(SERVICIO_150);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Cargar dólares digitales"]);
+  });
+
+  it("sin sesión, el título la nombra y la línea dice cuánto poner", async () => {
+    const m = mundo();
+    conCobro(m);
+    m.cuenta = null;
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+    expect(texto(p, "#cpo-h")).toBe("La campaña de Alcancía Andina está lista");
+    expect(texto(p, "#cpo-linea")).toBe("Entrá con Google y poné 7,00 dólares digitales. Es el servicio de tu evento.");
+  });
+
+  it("sin tamaño, o con uno sin precio, dice que se revise el campo aforo y no llega a mirar el cobro", async () => {
+    for (const cambios of [EN_MANO, { ...EN_MANO, aforo: 200 }]) {
+      const m = mundo();
+      const c = conCobro(m);
+      const p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(cambios));
+      expect(vistaDe(p), JSON.stringify(cambios)).toBe("elegir");
+      expect(texto(p, "#cpo-aviso")).toBe("Revisá el campo aforo.");
+      expect(c.preguntasDeEstado).toBe(0);
+      expect(c.hecho).toEqual([]);
+      cerrarTodos();
+      document.body.innerHTML = "";
+    }
+  });
+});
+
+describe("sin un sí de la sala que diga lo mismo, no se ofrece pagar", () => {
+  const casos: [string, Partial<Cobro>][] = [
+    ["la sala no cobra el evento", { estado: { listas: true, evento: null } }],
+    ["la sala cobra otro precio", { estado: { listas: true, evento: { ...PRIMERO, precios: { 150: 80_000_000n, 300: 120_000_000n } } } }],
+    ["la sala tiene el cobro del premio en mano apagado", { estado: { listas: true, evento: { ...PRIMERO, enMano: false, conDolares: true } } }],
+    ["la sala no tiene las personas listas", { estado: { listas: false, evento: PRIMERO } }],
+    ["la sala no contesta", { estado: null }],
+    ["la pregunta falla", { estado: "falla" }],
+    ["la sala no puede activar", { salaLista: false }],
+  ];
+  for (const [nombre, cambios] of casos) {
+    it(nombre, async () => {
+      const m = mundo();
+      const c = conCobro(m, cambios);
+      const p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+      expect(texto(p, "#cpo-h")).toBe("Todavía no se puede activar");
+      expect(texto(p, "#cpo-linea")).toBe("Probá de nuevo en unos minutos. Si ya pagaste, tu pago sigue valiendo.");
+      expect(principales(p).map((b) => b.textContent)).toEqual(["Probar de nuevo"]);
+      expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/u);
+      expect(c.hecho).toEqual([]);
+      expect(m.creadas).toEqual([]);
+    });
+  }
+
+  it("Probar de nuevo, con la sala ya de acuerdo, sigue al cobro", async () => {
+    const m = mundo();
+    const c = conCobro(m, { estado: { listas: true, evento: null } });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+    c.estado = { listas: true, evento: PRIMERO };
+    boton(p, "Probar de nuevo").click();
+    await suelta(8);
+    expect(texto(p, "#cpo-h")).toBe("Pagá 7,00 a Tinkazo");
+  });
+
+  it("sin la pregunta con el evento, un borrador que paga el evento no llega a pagarse", async () => {
+    const m = mundo();
+    const c = conCobro(m);
+    delete m.deps.estadoParaCobrar;
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+    expect(texto(p, "#cpo-h")).toBe("Todavía no se puede activar");
+    expect(c.hecho).toEqual([]);
+  });
+});
+
+describe("si la activación falla después del pago", () => {
+  it("no se vuelve a ofrecer pagar, y Probar de nuevo activa con el mismo pago", async () => {
+    const m = mundo();
+    const c = conCobro(m);
+    c.respuestas.push({ ok: false, motivo: "acceso" });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+    boton(p, "Pagar 7,00").click();
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("No pudimos activarla"));
+    expect(texto(p, "#cpo-linea")).toBe("Tu pago está a salvo. Probá de nuevo.");
+    expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/u);
+    boton(p, "Probar de nuevo").click();
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    expect(c.hecho).toEqual([`pagar ${d(7)}`, "activar", "activar"]);
+  });
+
+  it("si la sala no ve todo el pago, pide la diferencia y no el evento entero", async () => {
+    const m = mundo();
+    // Llegaron 6,50 (el chico) y el borrador es de 300: faltan 5,00 por llegar, que salen 5,50.
+    const c = conCobro(m, { red: { tipo: "no-pagada", suma: d(6.5) }, saldo: d(20), estado: { listas: true, evento: PRIMERO } });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 300 }));
+    expect(texto(p, "#cpo-h")).toBe("Pagá 5,50 a Tinkazo");
+    boton(p, "Pagar 5,50").click();
+    await vi.waitFor(() => expect(c.hecho).toEqual([`pagar ${d(5.5)}`, "activar"]));
+  });
+
+  it("si la sala firmó y crearla falla, queda Abrir la inscripción y no se cobra de nuevo", async () => {
+    const m = mundo();
+    const c = conCobro(m);
+    m.respuestasAlCrear.push("red");
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+    boton(p, "Pagar 7,00").click();
+    await vi.waitFor(() => expect(c.hecho).toEqual([`pagar ${d(7)}`, "activar"]));
+    await vi.waitFor(() => expect(principales(p).map((b) => b.textContent)).toEqual(["Abrir la inscripción"]));
+    expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/u);
+    boton(p, "Abrir la inscripción").click();
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    expect(c.hecho).toEqual([`pagar ${d(7)}`, "activar"]);
+    expect(texto(p, "#cpo-n-etiqueta")).toBe("de 150 personas en la lista");
+  });
+});
+
+describe("lo demás con el cobro prendido", () => {
+  it("un archivo firmado con premio en mano y tamaño abre sin pasar por el cobro", async () => {
+    const m = mundo();
+    const c = conCobro(m, { sitio: AMBOS });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, archivoDe({ ...EN_MANO, aforo: 150 }));
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Abrir la inscripción"]);
+    expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/u);
+    expect(c.preguntasDeEstado).toBe(0);
+    boton(p, "Abrir la inscripción").click();
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    expect(c.hecho).toEqual([]);
+    expect(texto(p, "#cpo-n-etiqueta")).toBe("de 150 personas en la lista");
+  });
+
+  it("un borrador de dólares con el segundo cobro suma el evento al servicio", async () => {
+    const m = mundo();
+    conCobro(m, { sitio: AMBOS, estado: { listas: true, evento: AMBOS }, saldo: d(200) });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...CON_DOLARES, aforo: 150 }));
+    expect(texto(p, "#cpo-h")).toBe("Pagá 9,40 a Tinkazo");
+  });
+
+  it("un borrador de dólares sin tamaño, con el segundo cobro, dice que se revise el campo aforo", async () => {
+    const m = mundo();
+    const c = conCobro(m, { sitio: AMBOS, estado: { listas: true, evento: AMBOS } });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe(CON_DOLARES));
+    expect(texto(p, "#cpo-aviso")).toBe("Revisá el campo aforo.");
+    expect(c.hecho).toEqual([]);
+  });
+
+  it("un borrador de dólares con solo el primer cobro paga la comisión de hoy, con la sala de acuerdo", async () => {
+    const m = mundo();
+    conCobro(m, { sitio: PRIMERO, estado: { listas: true, evento: PRIMERO }, saldo: d(200) });
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...CON_DOLARES, aforo: 150 }));
+    expect(texto(p, "#cpo-h")).toBe("Pagá 2,40 a Tinkazo");
+  });
+});

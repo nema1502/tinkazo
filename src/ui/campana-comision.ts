@@ -1,4 +1,5 @@
-import { comisionDe, enlaceDePago, notaDeLaComision, totalDePremios, umbralPagado } from "../campana/comision";
+import { eventoDeLaCampana, servicioDeLaCampana, type CobroDelEvento } from "../campana/cobro-evento";
+import { enlaceDePago, notaDeLaComision, totalDePremios, umbralPagado } from "../campana/comision";
 import { type EstadoDeComision, type PorteroDeComision, RECHAZOS_QUE_SE_AGUANTAN, estadoDeComision, loQueSale } from "../campana/comision-panel";
 import type { BusquedaDeComision, LecturaDeComision } from "../campana/comision-red";
 import { horaTexto, montoConCentavos } from "../campana/formato";
@@ -85,6 +86,12 @@ export interface DepsDeComision {
    * `alRevisar` avisa mientras se revisa la cuenta en la red (hasta 4 segundos): el botón queda apagado y lo dice.
    */
   cuentaLista?: (alRevisar?: (revisando: boolean) => void) => Promise<"lista" | "paso" | "no">;
+  /**
+   * El cobro del evento del sitio (`eventoDelBuild`), o `null` si está apagado. Con él, un borrador por activar de una campaña de
+   * personas que paga el evento suma su precio al servicio, en el mismo pago, y el premio en mano se cobra. Sin esto, el control
+   * es el de siempre.
+   */
+  evento?: () => CobroDelEvento | null;
 }
 
 /** Lo que el controlador le pide al panel. */
@@ -116,6 +123,11 @@ export interface ContextoDeComision {
    * en la red. Pagar desde otra billetera no sirve, así que no se ofrece el plegado. Sin esto, la campaña viene firmada.
    */
   conBorrador?: () => boolean;
+  /**
+   * La campaña está por activar: el borrador sin archivo, y también mientras la sala firmada se crea y se abre. Solo así se cobra
+   * el evento: un archivo firmado se cobra exactamente como siempre. Sin esto, nada está por activar.
+   */
+  porActivar?: () => boolean;
 }
 
 /**
@@ -266,8 +278,25 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
 
   /* --- lo que se cobra --- */
 
+  /**
+   * Lo que paga esta campaña por el evento: solo un borrador por activar, con el cobro del sitio prendido para su modo y un tamaño
+   * con precio. Una campaña que la sala ya activó, o un archivo firmado, pagó lo que valía ese día y no se le pide más.
+   */
+  function eventoDeAhora(c: Campana): ReturnType<typeof eventoDeLaCampana> {
+    if (ctx.porActivar?.() !== true) return { tipo: "sin-evento" };
+    const enMano = c.premioEnMano !== undefined;
+    return eventoDeLaCampana({ ...(c.identidad === "persona" ? { identidad: "persona" as const } : {}), enMano, aforo: c.aforo }, deps.evento?.() ?? null);
+  }
+
   function numeros(cfg: ConfigDeComision, c: Campana): { premios: bigint; comision: bigint; umbral: bigint; nota: string; desde: number; envios: bigint } {
-    const comision = comisionDe(c.premios, cfg.pb, cfg.minimo);
+    const evento = eventoDeAhora(c);
+    // El servicio entero en un pago: la comisión de siempre, más el evento si lo paga. Con premio en mano, el evento y nada más.
+    const comision = servicioDeLaCampana(
+      { premios: c.premios, enMano: c.premioEnMano !== undefined },
+      cfg.pb,
+      cfg.minimo,
+      evento.tipo === "evento" ? evento.precio : 0n,
+    );
     return {
       premios: premiosDe(c),
       comision,
@@ -281,9 +310,21 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
 
   /**
    * Lo que se cobra por la campaña de ahora. Una campaña con el premio en mano (de personas) no cobra nada: no hay premio en
-   * dólares que mover ni a quién pagarle, así que es como si el cobro estuviera apagado, esté como esté el sitio.
+   * dólares que mover ni a quién pagarle, así que es como si el cobro estuviera apagado, esté como esté el sitio. La única
+   * excepción es un borrador por activar que paga el evento, con el cobro del premio en mano prendido en el sitio: ese paga el
+   * evento. Un archivo firmado con premio en mano nunca pasa por el cobro.
    */
-  const config = (): ConfigDeComision | null => (ctx.campana()?.premioEnMano !== undefined ? null : deps.comision());
+  const config = (): ConfigDeComision | null => {
+    const c = ctx.campana();
+    if (c?.premioEnMano !== undefined && eventoDeAhora(c).tipo !== "evento") return null;
+    return deps.comision();
+  };
+  /** Un borrador con premio en mano que paga el evento: sus líneas dicen que es el servicio del evento. */
+  const esEventoEnMano = (c: Campana): boolean => c.premioEnMano !== undefined && eventoDeAhora(c).tipo === "evento";
+  const aforoDe = (c: Campana): string => {
+    const e = eventoDeAhora(c);
+    return e.tipo === "evento" ? String(e.aforo) : "";
+  };
   const activo = (): boolean => config() !== null;
 
   function estado(): EstadoDeComision {
@@ -604,9 +645,11 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
         const sale = loQueSale({ comision: n.comision, umbral: n.umbral, costo: cfg.costo }, llegado) ?? n.comision;
         return {
           titulo: fmt("cpoCmPagandoT", { c: montoSale(sale, idioma) }),
-          // Con el envío de los premios, lo que queda en la cuenta son los premios y su envío: la línea cuenta los dos.
-          linea:
-            n.envios > 0n
+          // Con el envío de los premios, lo que queda en la cuenta son los premios y su envío: la línea cuenta los dos. Con premio
+          // en mano no queda nada: es el servicio del evento.
+          linea: esEventoEnMano(c)
+            ? fmt("cpoEvServicioL", { aforo: aforoDe(c) })
+            : n.envios > 0n
               ? fmt("cpoCmPagandoEnvioL", { premios: montoTiene(n.premios, idioma), envios: montoTiene(n.envios, idioma) })
               : fmt("cpoCmPagandoL", { premios: montoTiene(n.premios, idioma) }),
           principal: { texto: tx("cpoCmPagando"), accion: "pagar", apagado: true },
@@ -639,11 +682,18 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
             : sinSaldo
               ? fmt("cpoCmCargarEnvioL", { premios, envios, servicio })
               : fmt("cpoCmCargarFaltaEnvio", { saldo: montoTiene(e.saldo, idioma), premios, envios, servicio });
+        // Con premio en mano no hay premio en dólares: lo que se carga es el servicio del evento.
+        const delEvento = !esEventoEnMano(c)
+          ? null
+          : sinSaldo
+            ? fmt("cpoEvServicioL", { aforo: aforoDe(c) })
+            : fmt("cpoEvCargarFaltaL", { saldo: montoTiene(e.saldo, idioma), servicio: servicio });
         return {
           titulo: sinSaldo
             ? fmt("cpoCmCargarT", { total: montoSale(e.cargar, idioma) })
             : fmt("cpoCmCargarFaltaT", { falta: montoSale(e.falta, idioma) }),
           linea:
+            delEvento ??
             conEnvio ??
             (sinSaldo
               ? fmt("cpoCmCargarL", { premios, servicio })
@@ -656,9 +706,11 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       case "lista":
         return {
           titulo: fmt("cpoCmListaT", { c: montoSale(e.sale, idioma) }),
-          // Con el envío de los premios, de lo que hay en la cuenta quedan los premios y su envío: la línea cuenta los dos.
-          linea:
-            n.envios > 0n
+          // Con el envío de los premios, de lo que hay en la cuenta quedan los premios y su envío: la línea cuenta los dos. Con premio
+          // en mano no queda nada para el premio: es el servicio del evento.
+          linea: esEventoEnMano(c)
+            ? fmt("cpoEvServicioL", { aforo: aforoDe(c) })
+            : n.envios > 0n
               ? fmt("cpoCmListaEnvioL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma), envios: montoTiene(n.envios, idioma) })
               : fmt("cpoCmListaL", { saldo: montoTiene(e.saldo, idioma), premios: montoTiene(n.premios, idioma) }),
           principal: revisandoEnLaRed
@@ -674,7 +726,9 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
           // Con un borrador, antes de entrar: lo que va a poner en total, premios y servicio, como lo dijo el armado.
           // Con el envío de los premios, el total los suma y la línea los cuenta aparte.
           linea:
-            e.entrar && borrador
+            e.entrar && borrador && esEventoEnMano(c)
+              ? fmt("cpoEvBorradorEntrarL", { total: montoSale(e.monto, idioma) })
+              : e.entrar && borrador
               ? n.envios > 0n
                 ? fmt("cpoCmBorradorEntrarEnvioL", {
                     total: montoSale(n.premios + n.envios + e.monto, idioma),

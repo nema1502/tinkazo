@@ -54,11 +54,19 @@ export interface CostoDeLaCampana {
 
 /**
  * Los renglones de lo que la empresa pone: los premios, la comisión si hay, el envío de los premios si hay y el total. `envios` es
- * la suma de todos los envíos, en dólares digitales: sin él, o en cero, la cuenta es la de siempre.
+ * la suma de todos los envíos, en dólares digitales: sin él, o en cero, la cuenta es la de siempre. `evento` es el costo del evento
+ * de una campaña de personas, en dólares digitales: se suma al servicio de Tinkazo, que viaja en un solo pago. Sin él, o en cero,
+ * la cuenta es la de siempre.
  */
-export function costoDeLaCampana(o: { premios: PremiosDeLaCampana; comision: ComisionDeLaCampana | null; envios?: number }): CostoDeLaCampana {
+export function costoDeLaCampana(o: {
+  premios: PremiosDeLaCampana;
+  comision: ComisionDeLaCampana | null;
+  envios?: number;
+  evento?: number;
+}): CostoDeLaCampana {
   const premios = o.premios.monto * o.premios.ganan;
-  const comision = o.comision ? o.comision.dolares : null;
+  const evento = o.evento !== undefined && o.evento > 0 ? o.evento : 0;
+  const comision = o.comision || evento > 0 ? (o.comision?.dolares ?? 0) + evento : null;
   const total = premios + (comision ?? 0);
   const envios = o.envios;
   if (envios === undefined || !(envios > 0)) return { premios, comision, total };
