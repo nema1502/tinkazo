@@ -107,9 +107,11 @@ describe("la página de juegos", () => {
     const scope = 'html[data-titulo-clave="titJuegos"]';
     const floor = rules.find((r) => r[1]?.includes(`${scope} :is(`));
     expect(floor?.[2]).toMatch(/font-size:\s*var\(--letra-sec\)/);
-    for (const selector of [".kicker", ".sticker", ".langs button", "footer .bar", ".pies a", ".cc-nombre", ".cc-via"]) {
+    for (const selector of [".kicker", ".sticker", ".langs button", "footer .bar", ".pies a"]) {
       expect(floor?.[1]).toContain(selector);
     }
+    // El chip de la cuenta mide lo mismo que en las demás páginas.
+    for (const rule of rules.filter((r) => r[1]?.includes(scope))) expect(rule[1]).not.toMatch(/\.cc-/);
   });
 
   it("conserva las imágenes, el orden, el relato de la carrera y las insignias de la portada", () => {

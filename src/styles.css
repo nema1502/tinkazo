@@ -1660,7 +1660,7 @@
   .juego-txt p { font-size: 16px; color: var(--ink2); margin-top: 10px; }
   .juegos-regla { max-width: 680px; color: var(--ink2); font-size: var(--letra-sec); margin-top: 8px; }
   /* El piso de Juegos incluye la cabecera y el pie, sin agrandar otras páginas. */
-  html[data-titulo-clave="titJuegos"] :is(.kicker, .sticker, .langs button, footer .bar, .pies a, .cc-nombre, .cc-via) { font-size: var(--letra-sec); }
+  html[data-titulo-clave="titJuegos"] :is(.kicker, .sticker, .langs button, footer .bar, .pies a) { font-size: var(--letra-sec); }
   /* Notas sueltas: párrafos cortos con título, en dos columnas cuando entra. */
   /* Cuatro en una fila en pantalla ancha: con 300 px de mínimo quedaba una sola abajo. */
   .notas { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; margin: 18px 0 10px; }
