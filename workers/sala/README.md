@@ -288,8 +288,9 @@ resultado y avisar. La sala guarda el modo en la clave `identidad` de la sala, s
 La activación al pagar firma las campañas de personas con premios en dólares, cuando las personas están prendidas: es el mismo
 `POST /v1/activar` de una campaña de cuentas, con el mismo costo del servicio. Con las personas apagadas contesta
 `503 personas-apagadas` antes de mirar la sesión o la red, así nadie gasta un tope ni paga por una campaña que la sala después no
-puede crear. El premio en mano sigue sin activarse solo: un texto con `premio_en_mano` da `400 forma` con el campo
-`premio_en_mano`, con los interruptores como estén, y esas campañas las firma Tinkazo a mano. En una campaña de personas con
+puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace, el premio en mano no se activa solo: un texto con `premio_en_mano`
+da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
+evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
 gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
@@ -299,7 +300,16 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   línea, con algo escrito y sin caracteres invisibles. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
-  `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. La activación al pagar no acepta `premio_en_mano`.
+  `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. Con `EVENTO_AL_PAGAR` apagada, la activación al
+  pagar no acepta `premio_en_mano`.
+
+- **El tamaño.** El texto firmado de una campaña de personas puede traer `"aforo"`: hasta cuántas personas se anotan, un entero
+  de 2 a 300. Con otra cosa, o en una campaña sin `"identidad": "persona"`, da `400 forma` con el campo `aforo`, también al crear
+  la sala. Sin el campo la lectura es la de siempre, clave por clave. Al crear la sala se guarda en la clave `aforo` de la sala, solo
+  si el texto la trae, y el alta no anota a nadie más allá: quien llega con la lista completa recibe `429 {"error":"llena"}`, la
+  misma respuesta que con 300, y su celular dice La lista está completa. Quien ya estaba anotada vuelve a entrar igual, y si quien
+  organiza quita a alguien queda un lugar. Sin la clave (todas las salas de antes) el tope es 300, como siempre. El tope se mira en
+  el mismo bloque sin esperas que el resto del alta, así dos altas a la vez no lo pasan.
 
 - **El alta** es `POST /v1/sala/<id>/campana/alta` con `{"google","d","llave","p"?,"perfil"?}`. `google` es el token de identidad que
   entrega el botón de Google, y la sala lo verifica sola con `identidad-google.ts`: firma contra las llaves públicas de Google,
@@ -508,8 +518,11 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    premio es un envío desde la cuenta de quien organiza, y el servicio de comisiones acepta 10 por cuenta y por día contando el
    pago del costo del servicio. Desde el 28 de noviembre de 2026, además, ninguno de esos premios puede ser menor a 1 dólar
    digital, lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`, en `activar.ts`): con uno así, `400 forma` con el campo
-   `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Con `premio_en_mano`, `400 forma` con el
-   campo `premio_en_mano`.
+   `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Con `premio_en_mano` y
+   `EVENTO_AL_PAGAR` apagada, que es como nace, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
+   su modo (El costo del evento, más abajo), una campaña de personas sin `aforo`, o con uno que no es 150 ni 300, da `400 forma` con
+   el campo `aforo`. El premio en mano que paga el evento lleva de 1 a 10 premios, todos en `"0"`, y los topes de 8 premios y de 1
+   dólar no le tocan.
 2b. Las personas prendidas: si el texto es de una campaña de personas y la sala no tiene `DIFERIDA` en `"1"` y su
    `GOOGLE_CLIENT_ID`, `503 {"error":"personas-apagadas"}`, antes de los topes, de la sesión y de la red. Una campaña de cuentas
    no pasa por acá.
@@ -527,13 +540,15 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    de la cuenta de la sesión (la de Tinkazo la puede llenar cualquiera con pagos chicos): pagos de USDC de Circle a
    `COMISION_CUENTA`, exitosos, de una transacción con nota `id` igual a la nota del evento (`notaDeLaComision`), que salgan de
    la cuenta de la sesión y de los últimos 30 días. Se suman. Pagada cuando la suma llega a la comisión menos el costo del retiro
-   (`umbralPagado`). Mira hasta 3 páginas de 200; si Horizon no contesta o quedan páginas sin mirar antes de llegar al umbral,
+   (`umbralPagado`). Una campaña que paga el evento suma su precio a la comisión, en el mismo pago y con la misma nota, y con
+   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200; si Horizon no contesta o quedan páginas sin mirar antes de llegar al umbral,
    `502 red` y no firma. Sin pagar, `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el
    umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no
    `402 {"error":"sin-fondos","falta"}`. En una campaña de personas tiene que ser el total de los premios más el costo del retiro
    (`COSTO_RETIRO`) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
-   entero. Con dos premios de 50 y el costo en 0,50 son 101, y `falta` es lo que falta para llegar a eso.
+   entero. Con dos premios de 50 y el costo en 0,50 son 101, y `falta` es lo que falta para llegar a eso. Con premio en mano no
+   hay premios que mandar y el saldo no se mira.
 7. La nota: la primera activación pagada se queda con la nota de su evento por 31 días. Otro evento con la misma nota (dos
    nombres con la misma huella) no se activa con ese pago: `402 no-pagada`.
 8. El acceso: la sala le pide al portero (`PORTERO_URL`) `POST /v1/alta/organizadora` con la cabecera `x-sala-secreto` y
@@ -559,6 +574,31 @@ del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangl
 privada Ed25519 de la activación automática, 32 bytes en hexadecimal), `SALA_SECRETO` (el mismo secreto que carga el portero, de 32 caracteres o más) y
 `POLLAR_SECRETO` (ya existe). Quien tenga la llave automática puede firmar campañas: vive solo como secreto de Cloudflare, y lo único que la
 mueve es una comisión pagada.
+
+#### El costo del evento
+
+Una campaña de personas puede pagar también el evento, según su tamaño (`aforo`, en Campañas de personas): hasta 150 o hasta 300
+personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`, y nacen apagadas y vacías:
+
+- `EVENTO_AL_PAGAR = "0"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
+- `EVENTO_CON_DOLARES = "0"`: solo con `"1"`, la campaña de personas con premios en dólares paga también el evento.
+- `EVENTO_PRECIO_CHICO = ""` y `EVENTO_PRECIO_GRANDE = ""`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en dólares
+  digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
+
+`configDelEvento` (`activar.ts`) exige la activación configurada y los dos precios bien escritos, cada uno de al menos el costo del
+retiro más 1 dólar, y el grande no menor que el chico. Si algo no cuadra devuelve `null` y todo queda como si no existiera: nunca se
+cobra con un monto dudoso. Lo que paga cada campaña lo decide `eventoDeLaCampana` (`src/campana/cobro-evento.ts`), el mismo archivo
+que usan el panel y el armador. Por ejemplo, con los precios en 7 y 12 (números de ejemplo, no un precio) y el costo del retiro en
+0,50, un premio en mano de hasta 150 personas tiene que ver llegar 6,50, y con tres premios de 40, hasta 150 y el segundo cobro, el
+servicio es 9,40 y tiene que ver llegar 8,90.
+
+Con algún cobro prendido, `GET /v1/personas/estado` suma `"evento": {"en_mano","con_dolares","chico","grande"}`, con los precios
+en stroops como texto: el panel lo compara con lo que cobra el sitio antes de ofrecer el pago, y si no dicen lo mismo no cobra. Con
+los dos apagados el cuerpo es el de siempre, letra por letra.
+
+Si el pago entra y la activación falla, la campaña se activa después con el mismo pago: la sala lo cuenta 30 días y la firma de un
+mismo texto es siempre la misma. No hay devolución automática. El orden para prender y apagar, y lo que no se hace con campañas
+pagadas sin activar, están en [docs/operacion.md](../../docs/operacion.md), en El cobro del evento.
 
 ### Tus campañas: lo que el servidor guarda de cada cuenta
 
