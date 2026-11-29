@@ -109,11 +109,21 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
     expect(variable("CREDITOS_POR_ALTA")).toBe("0");
   });
 
-  for (const [nombre, texto] of [["docs/operacion.md", hoja]] as const) {
+  for (const [nombre, texto] of [["docs/operacion.md", hoja], ["workers/patrocinio/README.md", readme]] as const) {
     it(`${nombre} no dice que un sorteo o un alta suben el piso en 40 o 30`, () => {
       const viejas = oraciones(texto).filter((o) => /piso/.test(o) && VIEJO.test(o));
       expect(viejas).toEqual([]);
       for (const f of FRASES_VIEJAS) expect(texto, f).not.toContain(f);
     });
   }
+
+  it("el README dice que con el 0 las órdenes abiertas dejan de reservar y que se pueden vender más sorteos de los que cubren los créditos", () => {
+    const ordenes = readme.slice(readme.indexOf("**Las órdenes abiertas reservan**"));
+    expect(ordenes).toMatch(/^\*\*Las órdenes abiertas reservan\*\*[^\n]*Con `CREDITOS_POR_SORTEO` en `"0"`[^\n]*las órdenes abiertas no reservan nada/);
+    expect(ordenes.split("\n")[0]).toContain("más sorteos de los que los créditos cubren");
+  });
+
+  it("el README no manda bajar a 20 un valor que ya es 0", () => {
+    expect(readme).not.toMatch(/bajar `CREDITOS_POR_SORTEO`/);
+  });
 });
