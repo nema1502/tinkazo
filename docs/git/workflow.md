@@ -2,7 +2,7 @@
 
 Cómo se nombra, se trabaja y se sube una rama en Tinkazo. Lo demás del pedido (qué trae, cómo se revisa y quién une) está en [CONTRIBUTING.md](../../CONTRIBUTING.md), y el reparto de zonas en el [issue 277](https://github.com/nema1502/tinkazo/issues/277).
 
-Lo esencial: una rama por issue que cambia código, que nace de `main` al día, y un pedido que apunta a `main`. Nada se sube directo a `main`, y unir un pedido a `main` publica tinkazo.app de inmediato.
+Lo esencial: una rama por issue, que nace de `main` al día, y un pedido que apunta a `main`. Nada se sube directo a `main`, y unir un pedido a `main` publica tinkazo.app de inmediato.
 
 ## El nombre
 
@@ -30,6 +30,8 @@ Por ejemplo, `fix/issue-123-cierre-de-sala`. El número de los ejemplos de esta 
 Un `hotfix/` lleva el cambio más chico que arregla el problema y nada más. Sigue el mismo camino que cualquier rama (nace de `main`, pedido contra `main`, revisión de la dirección), y se avisa en el issue que es urgente. Lo que haga falta ordenar después va en otro issue con su propia rama.
 
 ## Paso a paso
+
+Estos pasos son para quien trabaja en el repositorio original. Desde una copia propia, `origin` es tu copia y su `main` puede estar viejo. Agregá una vez el repositorio original con `git remote add upstream https://github.com/nema1502/tinkazo.git` y, en todo lo que sigue, `main` se trae de ahí: la rama nace con `git fetch upstream` y `git switch -c <rama> upstream/main`, y donde dice `origin/main` va `upstream/main`. La rama se sube siempre a `origin`, la primera vez con `-u` como en el paso 3.
 
 1. Partir de `main` al día. Con `--ff-only`, tu `main` solo avanza: si tiene algo propio, la orden se niega y no mezcla nada.
 
@@ -63,15 +65,13 @@ Un `hotfix/` lleva el cambio más chico que arregla el problema y nada más. Sig
 
 7. Subir la rama como dice [Subir después de un rebase](#subir-después-de-un-rebase) y pasar el pedido a listo.
 
-Desde una copia propia del repositorio, `origin` es tu copia y su `main` puede estar viejo. Agregá una vez el repositorio original con `git remote add upstream https://github.com/nema1502/tinkazo.git`. La rama nace con `git fetch upstream` y `git switch -c <rama> upstream/main`, y se pone al día con `git rebase upstream/main`. Se sigue subiendo a `origin`.
-
 ## El pedido
 
 Con la rama subida, el pedido se abre contra `main` con tres cosas:
 
 - **El título:** la primera línea del commit, o la frase que resume la rama si tiene varios. En español, de 72 caracteres o menos, desde quien usa lo que cambia.
 - **El cuerpo:** la plantilla de [.github/pull_request_template.md](../../.github/pull_request_template.md) completa, sin sus comentarios. Se marca solo lo que de verdad se comprobó. `Closes #N` va solo si el issue queda hecho entero. Si queda algo, va `Refs #N`.
-- **El enlace:** `https://github.com/nema1502/tinkazo/compare/main...<rama>?expand=1`. Si se le suman `&title=` y `&body=`, con el texto codificado para una dirección, el formulario de GitHub abre ya completo.
+- **El enlace:** `https://github.com/nema1502/tinkazo/compare/main...<rama>?expand=1`. Si se le suman `&title=` y `&body=`, con el texto codificado para una dirección, el formulario de GitHub abre ya completo. Desde una copia propia, la rama va con tu usuario delante: `main...<usuario>:<rama>`.
 
 ## Subir después de un rebase
 
@@ -82,7 +82,7 @@ git push --force-with-lease --force-if-includes
 ```
 
 - `--force-with-lease` primero comprueba que la rama en GitHub siga como estaba cuando la trajiste por última vez. Si alguien subió algo mientras tanto, se niega y no pisa nada.
-- `--force-if-includes` cubre el caso que el anterior deja pasar: si hiciste `git fetch` y no trajiste a tu rama lo que llegó, también se niega.
+- `--force-if-includes` cubre el caso que el anterior deja pasar: si hiciste `git fetch` y no trajiste a tu rama lo que llegó, también se niega. Pide git 2.30 o más nuevo.
 
 Reglas que no cambian:
 
@@ -94,14 +94,16 @@ Reglas que no cambian:
 
 ### Si la subida se niega
 
-No la destrabes con `--force`. Quiere decir que en GitHub hay commits que tu rama no tiene, casi siempre un arreglo que la dirección sumó a tu pedido. Traelos, volvé a poner la rama al día y repetí la subida:
+No la destrabes con `--force`. Quiere decir que en GitHub hay commits que tu rama no tiene, casi siempre un arreglo que la dirección sumó a tu pedido. Traelos, volvé a poner la rama al día (con `upstream/main` si trabajás desde una copia propia) y repetí la subida:
 
 ```bash
 git pull --rebase
 git rebase origin/main
 ```
 
-Después corré otra vez las pruebas y la misma orden de subida. Si aparece un conflicto que no sabés resolver, `git rebase --abort` deja la rama como estaba. Si no queda claro por qué se niega, preguntá en el pedido antes de hacer nada más.
+Después corré otra vez las pruebas y la misma orden de subida.
+
+Si tu rebase anterior tuvo un conflicto que resolviste a mano, esta receta puede volver a pedirlo, a veces en un commit que no es tuyo. En ese caso, o si no queda claro por qué se niega, `git rebase --abort` deja la rama como estaba. No fuerces: pedí ayuda en el pedido.
 
 ## Cuando el pedido se une
 
@@ -115,7 +117,7 @@ git branch -d fix/issue-123-cierre-de-sala
 
 `git branch -d` borra la rama solo si todo lo que tiene ya está en GitHub, y avisa que todavía no la ve unida a `main`: con squash o con rebase los commits de `main` son otros, así que ese aviso es normal.
 
-Si se niega, no la fuerces sin mirar. Puede ser que te quede un commit sin subir, o que la rama de GitHub ya se haya borrado y git no tenga con qué comparar. Comprobá en GitHub que el pedido figura como unido y que su último commit es el mismo que muestra `git log -1 fix/issue-123-cierre-de-sala`. Recién entonces va `git branch -D`, que borra sin comprobar nada.
+Si se niega, no la fuerces sin mirar. Puede ser que te quede un commit sin subir, o que la rama de GitHub ya se haya borrado y git no tenga con qué comparar. Comprobá en GitHub que el pedido figura como unido y que el último commit de tu rama, el que muestra `git log -1 fix/issue-123-cierre-de-sala`, está entre los commits del pedido. Compará por el mensaje, porque una puesta al día les cambia el identificador. Si está, no te queda nada sin subir, aunque después del tuyo haya commits de la dirección. Recién entonces va `git branch -D`, que borra sin comprobar nada.
 
 La rama de GitHub la borra quien abrió el pedido, con el botón *Delete branch* del pedido ya unido.
 

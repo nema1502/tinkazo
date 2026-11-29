@@ -179,14 +179,28 @@ describe("docs/git/workflow.md", () => {
     [...seccion(guiaRamas(), "Los tipos").matchAll(/^\| `([a-z]+)\/` \|.*\| `([^`]+)` \|$/gm)].map((m) => ({ tipo: m[1]!, ejemplo: m[2]! }));
   const FORMATO = /^[a-z]+\/issue-\d+-[a-z0-9]+(-[a-z0-9]+)*$/;
 
-  /** Las órdenes de los bloques de código, una por renglón. */
+  /** Las filas de datos de la tabla de tipos: sin el encabezado ni el renglón que lo separa. */
+  const filasDeTipos = (): string[] =>
+    seccion(guiaRamas(), "Los tipos")
+      .split("\n")
+      .filter((l) => l.startsWith("|"))
+      .slice(2);
+
+  /** Las órdenes de los bloques para copiar, una por una: un renglón con varias encadenadas cuenta por cada una. */
   const ordenes = (): string[] =>
-    [...guiaRamas().matchAll(/```bash\n([\s\S]*?)```/g)].flatMap((m) =>
-      m[1]!
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l !== ""),
-    );
+    [...guiaRamas().matchAll(/```([a-z]*)\n([\s\S]*?)```/g)]
+      .filter((m) => ["", "bash", "sh", "shell", "console"].includes(m[1]!))
+      .flatMap((m) => m[2]!.split("\n"))
+      .flatMap((l) => l.split(/&&|\|\||;/))
+      .map((l) => l.trim())
+      .filter((l) => l !== "");
+
+  /** Una orden de git que borra o pisa sin comprobar, se escriba con la carpeta delante (`-C`) o sin ella. */
+  const peligrosa = (orden: string): boolean => {
+    const resto = /^git(?: -C \S+)? (.*)$/.exec(orden)?.[1];
+    if (resto === undefined) return false;
+    return /^(branch\b.*\s-D\b|reset\b.*--hard\b|clean\b|checkout -- |add (\.|-A|--all)(\s|$)|push\b.*\s(-f|--force)(\s|$))/.test(resto);
+  };
 
   /** El ancla que GitHub le pone a un encabezado. */
   const ancla = (titulo: string): string =>
@@ -198,6 +212,8 @@ describe("docs/git/workflow.md", () => {
 
   it("cada tipo de la tabla trae un ejemplo con su prefijo y con el formato del nombre", () => {
     expect(tipos().length).toBeGreaterThan(0);
+    // Una fila mal armada no puede quedar afuera sin que se note: se leen todas las que hay.
+    expect(tipos().length).toBe(filasDeTipos().length);
     expect(tipos().filter((t) => !t.ejemplo.startsWith(`${t.tipo}/`) || !FORMATO.test(t.ejemplo))).toEqual([]);
   });
 
@@ -212,6 +228,18 @@ describe("docs/git/workflow.md", () => {
     const enlaces = enlacesRelativos(guiaRamas());
     expect(enlaces.length).toBeGreaterThan(0);
     expect(enlaces.filter((r) => !existsSync(new URL(r, raiz("docs/git/workflow.md"))))).toEqual([]);
+  });
+
+  it("los enlaces a una sección de otro documento llevan a un encabezado que existe", () => {
+    const conAncla = [...guiaRamas().matchAll(/\]\((?!https?:|mailto:|#)([^)\s#]+)#([^)\s]+)\)/g)].map((m) => ({ ruta: m[1]!, destino: m[2]! }));
+    expect(conAncla.length).toBeGreaterThan(0);
+    const rotos = conAncla.filter(({ ruta, destino }) => {
+      const archivo = new URL(ruta, raiz("docs/git/workflow.md"));
+      if (!existsSync(archivo)) return true;
+      const texto = readFileSync(archivo, "utf8").split(String.fromCharCode(13)).join("");
+      return ![...texto.matchAll(/^#{1,6} (.+)$/gm)].some((m) => ancla(m[1]!) === destino);
+    });
+    expect(rotos).toEqual([]);
   });
 
   it("los enlaces a sus propias secciones llevan a un encabezado que existe", () => {
@@ -229,9 +257,34 @@ describe("docs/git/workflow.md", () => {
   });
 
   it("ninguna orden para copiar borra ni pisa sin comprobar", () => {
-    const peligrosas = /^git (branch -D|reset --hard|clean\b|checkout -- |add \.|push (-f\b|--force( |$)))/;
     expect(ordenes().length).toBeGreaterThan(0);
-    expect(ordenes().filter((o) => peligrosas.test(o))).toEqual([]);
+    expect(ordenes().filter(peligrosa)).toEqual([]);
+  });
+
+  it("la lista de órdenes que borran o pisan reconoce las que tiene que reconocer", () => {
+    const malas = [
+      "git branch -D una-rama",
+      "git -C otra/carpeta branch -D una-rama",
+      "git reset --hard origin/main",
+      "git clean -fd",
+      "git checkout -- archivo.ts",
+      "git add .",
+      "git add -A",
+      "git push --force",
+      "git push -f origin una-rama",
+      "git push origin una-rama --force",
+      "git -C . push -f",
+    ];
+    const buenas = [
+      "git branch -d una-rama",
+      "git push --force-with-lease --force-if-includes",
+      "git push -u origin una-rama",
+      "git add .github/CODEOWNERS",
+      "git rebase --abort",
+      "git pull --ff-only",
+    ];
+    expect(malas.filter((o) => !peligrosa(o))).toEqual([]);
+    expect(buenas.filter(peligrosa)).toEqual([]);
   });
 
   it("el texto no lleva punto y coma, comillas angulares ni rayas largas", () => {
