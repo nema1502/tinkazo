@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getLang, setLang, texto, usarTextos } from "../idioma";
+import { getLang, initialLang, setLang, texto, usarTextos } from "../idioma";
 import type { BotonDeGoogle, DepsDelCelular, EstadoPublico, FallaDeEntrada } from "./celular";
 import { fetchFalso } from "../sala/fetch-falso";
 import { depsDePersona } from "./conectar-persona";
@@ -11,7 +11,7 @@ import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
 import { pintarEstadoDeCarga, pintarLaCampana, pintarReglas, sustituir, type EstadoDeCarga } from "./previa";
 import { TEXTOS_CAMPANA } from "./textos";
-import { TERMINOS_DEL_PERFIL, TEXTOS_DEL_PERFIL } from "./textos-perfil";
+import { TEXTOS_DEL_PERFIL, terminosDelPerfil } from "./textos-perfil";
 
 const html = readFileSync("participar.html", "utf8");
 const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
@@ -403,8 +403,8 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
       const nota = await conLaConexion("es");
       expect(nota.textContent).toBe(`${NOTA_CON_PERFIL} Términos`);
       const enlace = nota.querySelector("a");
-      expect(enlace?.getAttribute("href")).toBe("/terminos.html#campana-google");
-      expect(enlace?.getAttribute("href")).toBe(TERMINOS_DEL_PERFIL);
+      expect(enlace?.getAttribute("href")).toBe("/terminos.html?lang=es#campana-google");
+      expect(enlace?.getAttribute("href")).toBe(terminosDelPerfil("es"));
       expect(enlace?.target).toBe("_blank");
       expect(enlace?.rel).toBe("noopener");
       expect(enlace?.textContent).toBe("Términos");
@@ -413,11 +413,45 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
       expect(html).toContain('data-i="navTerminos"');
     });
 
-    it("en inglés el enlace dice Terms", async () => {
+    it("en inglés el enlace dice Terms y abre los Términos en inglés", async () => {
       prender();
       const nota = await conLaConexion("en");
       expect(nota.querySelector("a")?.textContent).toBe("Terms");
       expect(nota.textContent?.endsWith(" Terms")).toBe(true);
+      expect(nota.querySelector("a")?.getAttribute("href")).toBe("/terminos.html?lang=en#campana-google");
+    });
+
+    it("el enlace sigue al idioma de la pantalla: al cambiarlo, la nota pintada de nuevo lleva el idioma nuevo", async () => {
+      prender();
+      usarTextos(CON_TERMINOS);
+      const conexion = await conexionDePersona();
+      const { raiz, deps, publico } = preparar({ persona: conexion.persona, tx: conexion.tx });
+      const enlace = (): HTMLAnchorElement | null => raiz.querySelector<HTMLAnchorElement>(".cmp-accion > .cmp-apoyo a");
+      pintarLaCampana(raiz, deps, publico, () => undefined);
+      expect(enlace()?.getAttribute("href")).toBe("/terminos.html?lang=es#campana-google");
+      // Como la página del celular cuando la persona cambia el idioma: pinta la pantalla otra vez.
+      setLang("en");
+      pintarLaCampana(raiz, deps, publico, () => undefined);
+      expect(raiz.querySelectorAll(".cmp-accion > .cmp-apoyo a")).toHaveLength(1);
+      expect(enlace()?.textContent).toBe("Terms");
+      expect(enlace()?.getAttribute("href")).toBe("/terminos.html?lang=en#campana-google");
+    });
+
+    it("la página de los Términos abre en el idioma del enlace, aunque la memoria del navegador diga el otro", () => {
+      // terminos.html arranca con la página de lectura, que toma el idioma con initialLang().
+      expect(readFileSync("terminos.html", "utf8")).toContain('<script type="module" src="/src/pagina.ts"></script>');
+      expect(readFileSync("src/pagina.ts", "utf8")).toContain("setLang(initialLang())");
+      try {
+        for (const [idioma, otro] of [["en", "es"], ["es", "en"]] as const) {
+          localStorage.setItem("tinkazo.lang", otro);
+          window.history.replaceState(null, "", terminosDelPerfil(idioma));
+          expect(location.hash).toBe("#campana-google");
+          expect(initialLang()).toBe(idioma);
+        }
+      } finally {
+        localStorage.removeItem("tinkazo.lang");
+        window.history.replaceState(null, "", "/");
+      }
     });
 
     it("la nota de siempre no lleva enlace: sin la bandera, o con la sala que no guarda", async () => {

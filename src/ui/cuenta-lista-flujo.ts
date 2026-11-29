@@ -253,8 +253,8 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
           permitirPasoDelPremio(null);
           return ui.cerrarSesion();
         },
-        pasarAPrueba: () => void modo.pasarAModo("testnet"),
-        practicarEnPrueba: () => void modo.practicarEnPrueba(),
+        pasarAPrueba: () => modo.pasarAModo("testnet"),
+        practicarEnPrueba: () => modo.practicarEnPrueba(),
         puedePasarAPrueba: () => modo.puedeCambiarDeModo(),
         // Con el correo, la ventana abre con el correo a la vista (detrás de Otras formas de entrar, desplegado).
         entrarDeNuevo: () => (porCorreo ? ui.openPicker({ otras: true }) : ui.entrar()),

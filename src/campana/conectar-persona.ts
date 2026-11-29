@@ -106,11 +106,12 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
    * La nota que dice qué se guarda termina con el enlace al recuadro de los Términos que lo cuenta entero. La pantalla la pinta
    * en la misma barra que el lugar del botón de Google, justo antes, y arma el botón después: se busca ahí al armarlo. Se suma
    * acá y no en la pantalla porque la entrada de la página del celular tiene un tope de peso. Una sola vez por nota: probar de
-   * nuevo arma el botón otra vez junto a la misma nota.
+   * nuevo arma el botón otra vez junto a la misma nota. El enlace lleva el idioma de la pantalla, así los Términos abren en el
+   * mismo idioma que la nota. Cambiar el idioma pinta otra nota y arma otro botón, y con ellos otro enlace.
    */
   function sumarLosTerminos(lugarDelBoton: HTMLElement): void {
     const linea = lugarDelBoton.parentElement?.querySelector<HTMLElement>(":scope > .cmp-apoyo");
-    if (linea && !linea.querySelector("a")) enlaceALosTerminos(linea, p.base.tx("navTerminos"));
+    if (linea && !linea.querySelector("a")) enlaceALosTerminos(linea, p.base.tx("navTerminos"), p.base.idioma());
   }
 
   /**
