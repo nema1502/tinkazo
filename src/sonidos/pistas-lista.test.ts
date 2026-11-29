@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { JUEGOS_CON_MUSICA } from "./musica-remota";
 import { leerPista, SECCIONES } from "./pistas";
 import { PISTAS } from "./pistas-lista";
 
@@ -39,7 +38,6 @@ describe("la lista de pistas del sitio", () => {
 describe("las pistas armadas", () => {
   it("siguen en su carpeta las de los nueve juegos con pista, y la chovena no tiene", () => {
     expect(ARMADAS).toEqual(["guajojo", "oruro", "pinata", "race", "sapo", "teleferico", "toborochi", "trompo", "wheel"]);
-    for (const j of ARMADAS) expect((JUEGOS_CON_MUSICA as readonly string[]).includes(j)).toBe(true);
     expect(ARMADAS).not.toContain("chovena");
   });
 

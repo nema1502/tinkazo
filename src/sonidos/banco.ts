@@ -1,6 +1,5 @@
 import type { Game } from "../state";
 import { ARCHIVOS, type Archivo } from "./archivos";
-import { urlMusica } from "./musica-remota";
 
 /**
  * El banco de sonidos de archivo.
@@ -411,7 +410,6 @@ export function elegirJuego(g: Game, ctx: BaseAudioContext | null, reinicia = tr
       else buffers.delete(id);
     });
   }
-  pedirCama(ctx);
 }
 
 /** El juego elegido, o `null`. */
@@ -525,36 +523,11 @@ export function ambiente(cual: "viento" | "colibri"): { buffer: AudioBuffer; id:
 }
 
 /**
- * La cama de música de archivo del juego, si existe y está cargada. Es opcional: los
- * archivos de música no viajan con el repo (`public/sonidos/LICENCIA.md`); sin el
- * archivo suena la música de osciladores, sin error ni hueco.
+ * La cama de música de archivo del juego, si existe y está cargada. Hoy no se carga ninguna: la música de archivo
+ * llega por pistas por secciones (`pistas-enganche.ts`), y las camas de 24 segundos ya no existen en el servicio.
+ * Queda porque `src/music.ts` la consulta y devuelve `null`, que es la música de osciladores de siempre. Se va
+ * junto con ese uso.
  */
 export function camaDeMusica(): AudioBuffer | null {
   return juego ? (buffers.get(`${juego}/musica`)?.[0] ?? null) : null;
-}
-
-/**
- * Intenta bajar la cama de música del juego: de nuestro servicio si el sitio es tinkazo.app, o de
- * `public/sonidos/<juego>/musica.mp3` si el archivo está declarado en `ARCHIVOS` o la dirección
- * trae `?musicaarchivo=1` (para escucharla en local).
- */
-export function pedirCama(ctx: BaseAudioContext): void {
-  if (!juego || ahorraDatos()) return;
-  const id = `${juego}/musica`;
-  if (buffers.has(id)) return;
-  let quiere = !!ARCHIVOS[id];
-  try {
-    quiere ||= new URLSearchParams(location.search).has("musicaarchivo");
-  } catch {
-    /* sin dirección */
-  }
-  // En tinkazo.app la música baja de nuestro servicio (`musica-remota.ts`); en cualquier otro lado, solo si se pide.
-  const remota = urlMusica(juego);
-  if (!remota && !quiere) return;
-  buffers.set(id, []);
-  void fetch(remota ?? `${base()}sonidos/${id}.mp3`)
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-    .then((ab) => ctx.decodeAudioData(ab))
-    .then((b) => void buffers.set(id, [b]))
-    .catch(() => void buffers.delete(id));
 }
