@@ -1,11 +1,12 @@
-import { Keypair, nativeToScVal } from "@stellar/stellar-sdk";
+import { Keypair, SorobanDataBuilder, TransactionBuilder, nativeToScVal } from "@stellar/stellar-sdk";
+import type { Transaction } from "@stellar/stellar-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { randomnessOf } from "../protocol/quicknet";
 import { roundTime } from "../protocol/quicknet-hora";
 import { select } from "../protocol/select";
 import type { RespuestaConsulta, RespuestaEnvio } from "../stellar/envio";
-import { entradaDe } from "./ayuda-de-pruebas";
+import { comoFirmada, entradaDe, entradaDeTransferencia, operacionDelSobre } from "./ayuda-de-pruebas";
 import type { RespuestaCruda } from "./cobro";
 import { ErrorDeEntrada } from "./error-de-entrada";
 import { datosDeLaLista } from "./lista";
@@ -16,7 +17,7 @@ import { guardarSelloPendiente, leerCreacionPendiente, leerSelloPendiente, type 
 import type { PuenteKit } from "./puente-tipos";
 import { RED_DE_PRUEBA } from "./red";
 import type { ResultadoDeSimulacion } from "./rpc";
-import { armarLectura } from "./transacciones";
+import { armarConOperacion, armarLectura, conEntradasFirmadas, operacionDeTransferencia } from "./transacciones";
 
 const CUENTA = RED_DE_PRUEBA.verificador;
 const FIRMA48 = "ab".repeat(48);
@@ -47,7 +48,8 @@ interface Ajustes {
   /** Cuántos segundos tarda la persona en desbloquear, por cada vez. */
   desbloqueoS?: number[];
   firmarFalla?: Error;
-  simulaciones?: Array<Partial<ResultadoDeSimulacion>>;
+  /** Una simulación puede depender del sobre que se simula: así trae la entrada de esa misma llamada. */
+  simulaciones?: Array<Partial<ResultadoDeSimulacion> | ((tx: string) => Partial<ResultadoDeSimulacion>)>;
   consulta?: (n: number, hash: string) => RespuestaConsulta | Promise<RespuestaConsulta>;
   llaves?: Array<{ credentialId: string; contractId: string; estado: string }>;
   crearLlaveFalla?: Error;
@@ -90,7 +92,7 @@ function montar(a: Ajustes = {}): Montaje {
       reloj.s += a.desbloqueoS?.[desbloqueos] ?? 0;
       desbloqueos++;
       firmadas.push({ entrada, vence });
-      return entradaDe(CUENTA, 555);
+      return comoFirmada(entrada, vence);
     },
     desbloqueosHechos: () => desbloqueos,
   };
@@ -101,7 +103,8 @@ function montar(a: Ajustes = {}): Montaje {
     simular: async (tx) => {
       simulados.push(tx);
       const base: ResultadoDeSimulacion = { ok: true, authB64: [], latestLedger: 1000, simulacion: {} };
-      return { ...base, ...(a.simulaciones?.[simulaciones++] ?? {}) };
+      const s = a.simulaciones?.[simulaciones++] ?? {};
+      return { ...base, ...(typeof s === "function" ? s(tx) : s) };
     },
     ensamblar: (tx) => tx,
     enviar: async (tx) => {
@@ -145,7 +148,10 @@ function montar(a: Ajustes = {}): Montaje {
   return { f, estados, reloj, enviados, simulados, almacen, firmadas, puente, rpc };
 }
 
-const simulacionDeSello = (ledger = 1000): Partial<ResultadoDeSimulacion> => ({ authB64: [entradaDe(CUENTA)], latestLedger: ledger });
+/** La simulación de grabar del sello: trae la entrada de la cuenta para exactamente la llamada que lleva el sobre. */
+const simulacionDeSello =
+  (ledger = 1000) =>
+  (tx: string): Partial<ResultadoDeSimulacion> => ({ authB64: [entradaDeTransferencia(CUENTA, operacionDelSobre(tx), "direccion")], latestLedger: ledger });
 const registroDeSorteo = { winners: [GANADOR] };
 const esperar = (f: Flujo, estado: Estado): Promise<void> => vi.waitFor(() => expect(f.estado).toBe(estado), { timeout: 5_000 });
 
@@ -259,6 +265,83 @@ describe("sellar la lista", () => {
     expect(m.f.estado).toBe("no-se-sello");
     expect(m.firmadas).toHaveLength(0);
     expect(m.enviados).toHaveLength(0);
+  });
+
+  it("una entrada de la cuenta que autoriza otra llamada, como mover sus monedas, no se firma ni se manda", async () => {
+    const transferencia = operacionDeTransferencia({ desde: CUENTA, hacia: Keypair.random().publicKey(), monto: 5n });
+    const m = await conCuenta({ simulaciones: [{ authB64: [entradaDeTransferencia(CUENTA, transferencia, "direccion")] }] });
+    await m.f.sellar();
+    expect(m.f.estado).toBe("no-se-sello");
+    expect(m.f.error).toBe("entrada-ajena");
+    expect(m.firmadas).toHaveLength(0);
+    expect(m.simulados).toHaveLength(1);
+    expect(m.enviados).toHaveLength(0);
+  });
+
+  it("un sello con otros datos o con una subllamada adentro no se firma", async () => {
+    const conOtrosGanadores = (tx: string): Partial<ResultadoDeSimulacion> => {
+      const op = operacionDelSobre(tx);
+      const args = [...op.args];
+      args[3] = nativeToScVal(2, { type: "u32" });
+      return { authB64: [entradaDeTransferencia(CUENTA, { ...op, args }, "direccion")] };
+    };
+    const conSubllamada = (tx: string): Partial<ResultadoDeSimulacion> => ({ authB64: [entradaDeTransferencia(CUENTA, operacionDelSobre(tx), "direccion", 1)] });
+    for (const simulacion of [conOtrosGanadores, conSubllamada]) {
+      const m = await conCuenta({ simulaciones: [simulacion] });
+      await m.f.sellar();
+      expect(m.f.estado).toBe("no-se-sello");
+      expect(m.f.error).toBe("entrada-ajena");
+      expect(m.firmadas).toHaveLength(0);
+      expect(m.enviados).toHaveLength(0);
+    }
+  });
+
+  it("dos entradas, aunque las dos sean el sello de la cuenta, no se firman", async () => {
+    const doble = (tx: string): Partial<ResultadoDeSimulacion> => {
+      const e = entradaDeTransferencia(CUENTA, operacionDelSobre(tx), "direccion");
+      return { authB64: [e, e] };
+    };
+    const m = await conCuenta({ simulaciones: [doble] });
+    await m.f.sellar();
+    expect(m.f.estado).toBe("no-se-sello");
+    expect(m.firmadas).toHaveLength(0);
+    expect(m.enviados).toHaveLength(0);
+  });
+
+  it("si la llave devuelve firmada otra llamada que la que se mostró, no se simula ni se manda", async () => {
+    const m = await conCuenta({ simulaciones: [simulacionDeSello()] });
+    m.puente.firmarEntrada = async () => entradaDe(CUENTA, 555);
+    await m.f.sellar();
+    expect(m.f.estado).toBe("no-se-sello");
+    expect(m.f.error).toBe("firma-cambiada");
+    expect(m.simulados).toHaveLength(1);
+    expect(m.enviados).toHaveLength(0);
+  });
+
+  it("si el ensamblado cambia la operación o declara una comisión absurda, no se manda", async () => {
+    const otraOperacion = (tx: string): string => {
+      const t = TransactionBuilder.fromXDR(tx, RED_DE_PRUEBA.passphrase) as Transaction;
+      const op = t.operations[0] as unknown as { auth?: Array<{ toXDR: (f: "base64") => string }> };
+      const sobre = operacionDelSobre(tx);
+      const args = [...sobre.args];
+      args[3] = nativeToScVal(2, { type: "u32" });
+      return armarConOperacion({ origen: t.source, secuencia: "100", operacion: conEntradasFirmadas({ ...sobre, args }, (op.auth ?? []).map((a) => a.toXDR("base64"))) });
+    };
+    const comisionAbsurda = (tx: string): string =>
+      TransactionBuilder.cloneFrom(TransactionBuilder.fromXDR(tx, RED_DE_PRUEBA.passphrase) as Transaction, {
+        fee: "100",
+        sorobanData: new SorobanDataBuilder().setResourceFee(200_000_000).build(),
+      })
+        .build()
+        .toXDR();
+    for (const ensamblar of [otraOperacion, comisionAbsurda]) {
+      const m = await conCuenta({ simulaciones: [simulacionDeSello(), {}] });
+      m.rpc.ensamblar = ensamblar;
+      await m.f.sellar();
+      expect(m.f.estado).toBe("no-se-sello");
+      expect(m.f.error).toBe("autorizacion-cambiada");
+      expect(m.enviados).toHaveLength(0);
+    }
   });
 
   it("si el contrato rechaza el sello con la firma puesta, se dice y no se manda", async () => {

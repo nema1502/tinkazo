@@ -1,6 +1,7 @@
-import { Address, StrKey, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, StrKey, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import type { Transaction } from "@stellar/stellar-sdk";
 import { RED_DE_PRUEBA } from "./red";
-import type { OperacionDeContrato } from "./transacciones";
+import { credencialDe, type OperacionDeContrato } from "./transacciones";
 
 /** Ayudas para las pruebas: nada de esto se importa desde la página. */
 
@@ -43,6 +44,30 @@ export function entradaDeTransferencia(cuenta: string, operacion: OperacionDeCon
           new xdr.SorobanAddressCredentials({ address: new Address(cuenta).toScAddress(), nonce: 0n, signatureExpirationLedger: 100, signature: xdr.ScVal.scvVoid() }),
         );
   return new xdr.SorobanAuthorizationEntry({ credentials: credenciales, rootInvocation: raiz }).toXDR("base64");
+}
+
+/**
+ * La misma entrada como la devuelve la llave al firmarla: la misma raíz, el mismo dueño, el vencimiento pedido y una firma
+ * puesta. Sirve para imitar al kit, que solo cambia las credenciales.
+ */
+export function comoFirmada(entradaB64: string, vence: number): string {
+  const entrada = xdr.SorobanAuthorizationEntry.fromXDR(entradaB64, "base64");
+  const credencial = credencialDe(entradaB64);
+  if (credencial.tipo !== "direccion") throw new Error("entrada-sin-direccion");
+  const credenciales = xdr.SorobanCredentials.sorobanCredentialsAddress(
+    new xdr.SorobanAddressCredentials({ address: new Address(credencial.direccion).toScAddress(), nonce: 7n, signatureExpirationLedger: vence, signature: xdr.ScVal.scvVec([]) }),
+  );
+  return new xdr.SorobanAuthorizationEntry({ credentials: credenciales, rootInvocation: entrada.rootInvocation }).toXDR("base64");
+}
+
+/** La invocación que lleva un sobre armado, para imitar una simulación que devuelve la entrada de esa misma llamada. */
+export function operacionDelSobre(txXdr: string): OperacionDeContrato {
+  const tx = TransactionBuilder.fromXDR(txXdr, RED_DE_PRUEBA.passphrase) as Transaction;
+  const op = tx.operations[0];
+  if (!op || op.type !== "invokeHostFunction") throw new Error("sin-invocacion");
+  const llamada = (op.func as unknown as { invokeContract?: xdr.InvokeContractArgs }).invokeContract;
+  if (!llamada) throw new Error("sin-invocacion");
+  return { contract: Address.fromScAddress(llamada.contractAddress).toString(), function: llamada.functionName.toString(), args: llamada.args };
 }
 
 /**

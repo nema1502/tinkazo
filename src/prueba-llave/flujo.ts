@@ -58,6 +58,7 @@ import {
   operacionDeTransferencia,
   raizDeLaEntrada,
   recursoDeclarado,
+  type OperacionDeContrato,
 } from "./transacciones";
 
 /**
@@ -162,6 +163,16 @@ const SIN_EXTRA: Omit<ExtraDelEnvio, "inicioMs"> = { desbloqueos: null, raiz: nu
 const textoDeError = (e: unknown): string => (e instanceof Error ? e.message : "desconocido");
 
 const valorDeBase64 = (b64: string): unknown => scValToNative(xdr.ScVal.fromXDR(b64, "base64"));
+
+/**
+ * La entrada que devolvió la llave autoriza lo mismo que se mostró antes del desbloqueo: es de esta cuenta y trae la misma
+ * raíz frente a la operación pedida. El kit solo tiene que cambiar las credenciales.
+ */
+function firmoLoMismo(firmada: string | undefined, cuenta: string, operacion: OperacionDeContrato, raiz: "exacta" | "normalizada"): boolean {
+  if (firmada === undefined) return false;
+  const c = credencialDe(firmada);
+  return c.tipo === "direccion" && c.direccion === cuenta && raizDeLaEntrada(firmada, operacion) === raiz;
+}
 
 /** La pantalla que corresponde a cada motivo por el que no se pudo entrar. */
 function pantallaDeEntrada(motivo: string): Estado {
@@ -693,7 +704,14 @@ export class Flujo {
           this.ir("no-se-sello", { codigo: this.error });
           return;
         }
+        // Lo que se firma es lo que se ve: una sola entrada, de esta cuenta, y exactamente esta llamada a `seal`, sin subllamadas.
         const entradas = entradasPorFirmar(sim.authB64, conexion.contractId);
+        const entrada = entradas.length === 1 ? entradas[0] : undefined;
+        if (entrada === undefined || raizDeLaEntrada(entrada, operacion) !== "exacta") {
+          this.falla("sellar", "entrada-ajena");
+          this.ir("no-se-sello", { codigo: this.error });
+          return;
+        }
         if (!quedaTiempo(ronda, this.e.ahoraS(), MINIMO_ANTES_DEL_DESBLOQUEO_S)) {
           if (otraVez()) continue;
           this.falla("sellar", "sin-tiempo");
@@ -701,14 +719,14 @@ export class Flujo {
           return;
         }
 
-        // 2. La llave aprueba. Un desbloqueo por entrada: con la cuenta sola es uno.
+        // 2. La llave aprueba, con un desbloqueo.
         this.ir("mira-sellar");
         this.conFoco = this.e.hayFoco();
         const vence = vencimientoDeLaFirma(sim.latestLedger);
         const firmadas: string[] = [];
         const antes = this.e.puente.desbloqueosHechos();
         try {
-          for (const entrada of entradas) firmadas.push(await this.e.puente.firmarEntrada(entrada, vence));
+          firmadas.push(await this.e.puente.firmarEntrada(entrada, vence));
           this.desbloqueos += this.e.puente.desbloqueosHechos() - antes;
         } catch (e) {
           if (!this.vigente(g)) return;
@@ -719,6 +737,12 @@ export class Flujo {
           return;
         }
         if (!this.vigente(g)) return;
+        // La llave firmó lo mismo que se mostró: la misma llamada y de esta cuenta. Si no, la firma no sale de la página.
+        if (!firmoLoMismo(firmadas[0], conexion.contractId, operacion, "exacta")) {
+          this.falla("sellar", "firma-cambiada");
+          this.ir("no-se-sello", { codigo: this.error });
+          return;
+        }
         this.ir("sellando");
         if (!quedaTiempo(ronda, this.e.ahoraS(), MINIMO_DESPUES_DEL_DESBLOQUEO_S)) {
           if (otraVez()) continue;
@@ -739,7 +763,7 @@ export class Flujo {
           return;
         }
         const ensamblada = this.e.rpc.ensamblar(final, sim2.simulacion);
-        if (!mismaAutorizacion(ensamblada, firmadas)) {
+        if (!mismaAutorizacion(ensamblada, firmadas) || !mismaOperacion(ensamblada, operacion) || recursoDeclarado(ensamblada) > TOPE_DE_RECURSOS_STROOPS) {
           this.falla("sellar", "autorizacion-cambiada");
           this.ir("no-se-sello", { codigo: this.error });
           return;
