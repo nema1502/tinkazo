@@ -25,7 +25,8 @@ export interface PasoDeSello {
   hash: string;
   segundos: number;
   desbloqueos: number;
-  cobro: Cobro;
+  /** `null` si la transacción no se pudo leer después de que entró. */
+  cobro: Cobro | null;
 }
 
 export interface PasoDeSorteo {

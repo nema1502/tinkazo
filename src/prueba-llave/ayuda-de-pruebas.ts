@@ -70,6 +70,20 @@ export function operacionDelSobre(txXdr: string): OperacionDeContrato {
   return { contract: Address.fromScAddress(llamada.contractAddress).toString(), function: llamada.functionName.toString(), args: llamada.args };
 }
 
+/** El resultado de una invocación que devolvió `valor`, en base64, como lo trae la transacción leída de la red. */
+export function metaConRetorno(valor: xdr.ScVal): string {
+  const v4 = new xdr.TransactionMetaV4({
+    ext: xdr.ExtensionPoint.v0(),
+    txChangesBefore: [],
+    operations: [],
+    txChangesAfter: [],
+    sorobanMeta: new xdr.SorobanTransactionMetaV2({ ext: xdr.SorobanTransactionMetaExt.v0(), returnValue: valor }),
+    events: [],
+    diagnosticEvents: [],
+  });
+  return xdr.TransactionMeta.v4(v4).toXDR("base64");
+}
+
 /**
  * El evento de contrato que deja una transferencia de monedas, en base64, tal como lo devuelve la red. Con `nota`, el dato
  * es el mapa con el monto y el número de nota; sin ella, solo el monto.

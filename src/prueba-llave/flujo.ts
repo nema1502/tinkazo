@@ -22,20 +22,24 @@ import {
   borrarCreacionPendiente,
   borrarEnvioPendiente,
   borrarPremioPendiente,
+  borrarSelloMandado,
   borrarSelloPendiente,
   guardarCreacionPendiente,
   guardarEnvioPendiente,
   guardarPremioPendiente,
+  guardarSelloMandado,
   guardarSelloPendiente,
   leerCreacionPendiente,
   leerEnvioPendiente,
   leerPremioPendiente,
   leerRegistroDePremio,
+  leerSelloMandado,
   leerSelloPendiente,
   type Almacen,
   type EnvioPendiente,
   type PremioPendiente,
   type RegistroDePremio,
+  type SelloMandado,
   type SelloPendiente,
 } from "./pendiente";
 import type { CreacionDeLlave, LlaveGuardada, PuenteKit } from "./puente-tipos";
@@ -266,6 +270,11 @@ export class Flujo {
       await this.retomarSello();
       return;
     }
+    // Un sello mandado sin saber si entró: la página abre en Mirar de nuevo y no ofrece sellar otra vez.
+    if ((estado === "inicio" || estado === "premio-inicio" || estado === "ya-hay-llave") && leerSelloMandado(this.e.almacen)) {
+      this.ir("lento");
+      return;
+    }
     if ((estado === "inicio" || estado === "premio-inicio" || estado === "ya-hay-llave") && (creacion || llaves.some((l) => l.estado !== "deployed"))) {
       this.credencialPendiente = creacion?.credentialId ?? llaves.find((l) => l.estado !== "deployed")?.credentialId ?? null;
       if (this.credencialPendiente) estado = "cuenta-sin-armar";
@@ -277,6 +286,7 @@ export class Flujo {
   private async retomarSello(): Promise<void> {
     const s = this.sello;
     if (!s) return;
+    if (leerSelloMandado(this.e.almacen)?.hash === s.hashSello) borrarSelloMandado(this.e.almacen);
     this.enlace = await this.enlaceSinFirma(s);
     this.ir("esperando");
     this.seguirConElSorteo();
@@ -563,6 +573,11 @@ export class Flujo {
         return;
       }
     }
+    const mandado = leerSelloMandado(this.e.almacen);
+    if (mandado) {
+      await this.mirarSello(++this.generacion, mandado);
+      return;
+    }
     const previa = leerCreacionPendiente(this.e.almacen);
     if (previa?.hashCreacion) {
       await this.rehacerCuenta();
@@ -672,6 +687,12 @@ export class Flujo {
       this.alComienzo();
       return;
     }
+    // Un sello mandado sin saber si entró: antes de armar otro, se pregunta por ese.
+    const previo = leerSelloMandado(this.e.almacen);
+    if (previo) {
+      await this.mirarSello(g, previo);
+      return;
+    }
     const inicio = this.e.ahoraMs();
     this.desbloqueos = 0;
     this.ir("sellando");
@@ -686,6 +707,7 @@ export class Flujo {
     }
     const lista = datosDeLaLista();
     let vueltas = 0;
+    let enviado = false;
     const otraVez = (): boolean => vueltas++ < 1;
     try {
       for (;;) {
@@ -770,17 +792,14 @@ export class Flujo {
         }
         const firmada = pagador.firmar(ensamblada);
         const hash = hashDeTransaccion(firmada);
+        // Se guarda antes de mandarlo: desde acá, lo que falle lleva a Mirar de nuevo con este hash y nunca a otro sello.
+        const mandado: SelloMandado = { hash, ronda, vence: maxTimeDe(firmada), credentialId: conexion.credentialId, contractId: conexion.contractId, desdeMs: inicio };
+        guardarSelloMandado(mandado, this.e.almacen);
+        enviado = true;
         const r = await this.confirmar(firmada, hash, retornoDe);
         if (!this.vigente(g)) return;
         if (r.estado === "entro") {
-          const cruda = await this.e.rpc.consultarCruda(hash);
-          const id = String(r.valor ?? retornoDe(cruda) ?? "");
-          if (!/^\d+$/.test(id)) {
-            this.falla("sellar", "sin-numero");
-            this.ir("no-se-sello", { codigo: this.error });
-            return;
-          }
-          await this.cerrarSello({ id, ronda, hash, cruda, inicio, conexion });
+          await this.alEntrarElSello(g, mandado, r.valor);
           return;
         }
         if (r.estado === "sin-respuesta") {
@@ -789,6 +808,8 @@ export class Flujo {
           return;
         }
         // Entró y falló, la red lo rechazó o venció: no entró ni va a entrar, y se puede rearmar una vez.
+        borrarSelloMandado(this.e.almacen);
+        enviado = false;
         if (r.estado === "vencida" && otraVez()) continue;
         this.falla("sellar", r.estado, r.estado === "rechazada" ? r.codigo : undefined);
         this.ir("no-se-sello", { codigo: this.error });
@@ -797,15 +818,86 @@ export class Flujo {
     } catch (e) {
       if (!this.vigente(g)) return;
       this.falla("sellar", "error", e instanceof Error ? e.message : "desconocido");
-      this.ir("no-se-sello", { codigo: this.error });
+      // Después de mandarlo nunca se dice que no se selló: no se sabe, y Mirar de nuevo lo resuelve con el hash guardado.
+      this.ir(enviado ? "lento" : "no-se-sello", { codigo: this.error });
     }
   }
 
-  private async cerrarSello(o: { id: string; ronda: number; hash: string; cruda: RespuestaCruda; inicio: number; conexion: { credentialId: string; contractId: string } }): Promise<void> {
-    const cobro = leerCobro(o.cruda);
+  /**
+   * El sello entró. El número del sorteo sale de lo que devolvió la confirmación o, si no vino, de la transacción leída. Si
+   * leerla falla, se anota y se sigue. Sin número no se sabe con qué sortear: queda en Mirar de nuevo con el hash guardado.
+   */
+  private async alEntrarElSello(g: number, m: SelloMandado, valor: unknown, leida?: RespuestaCruda): Promise<void> {
+    let cruda: RespuestaCruda | null = leida ?? null;
+    if (!cruda) {
+      try {
+        cruda = await this.e.rpc.consultarCruda(m.hash);
+      } catch (e) {
+        this.falla("sellar", "lectura-cobro", textoDeError(e));
+      }
+    }
+    if (!this.vigente(g)) return;
+    const id = String(valor ?? (cruda ? retornoDe(cruda) : undefined) ?? "");
+    if (!/^\d+$/.test(id)) {
+      this.falla("sellar", "sin-numero");
+      this.ir("lento", { codigo: this.error });
+      return;
+    }
+    const creada = Number(cruda?.createdAt);
+    await this.cerrarSello({
+      id,
+      ronda: m.ronda,
+      hash: m.hash,
+      cruda,
+      inicio: m.desdeMs,
+      conexion: { credentialId: m.credentialId, contractId: m.contractId },
+      ...(leida && Number.isFinite(creada) && creada > 0 ? { selladoEn: creada } : {}),
+    });
+  }
+
+  /** Mirar de nuevo un sello mandado: si entró se sigue con el sorteo, y solo si se sabe que no entró se puede sellar otra vez. */
+  private async mirarSello(g: number, m: SelloMandado): Promise<void> {
+    this.ir("sellando");
+    let cruda: RespuestaCruda;
+    try {
+      cruda = await this.e.rpc.consultarCruda(m.hash);
+    } catch (e) {
+      if (!this.vigente(g)) return;
+      this.falla("mirar", "sin-respuesta", textoDeError(e));
+      this.ir("lento", { codigo: this.error });
+      return;
+    }
+    if (!this.vigente(g)) return;
+    if (cruda.status === "SUCCESS") {
+      await this.alEntrarElSello(g, m, undefined, cruda);
+      return;
+    }
+    const cierre = Number(cruda.latestLedgerCloseTime);
+    if (cruda.status === "FAILED" || (Number.isFinite(cierre) && cierre > m.vence)) {
+      // Falló adentro, o la red ya pasó la vida de la transacción sin verla: no entró ni va a entrar.
+      borrarSelloMandado(this.e.almacen);
+      this.falla("mirar", cruda.status === "FAILED" ? "fallo" : "vencida");
+      this.ir("no-se-sello", { codigo: this.error });
+      return;
+    }
+    this.falla("mirar", "sin-respuesta");
+    this.ir("lento", { codigo: this.error });
+  }
+
+  private async cerrarSello(o: {
+    id: string;
+    ronda: number;
+    hash: string;
+    cruda: RespuestaCruda | null;
+    inicio: number;
+    conexion: { credentialId: string; contractId: string };
+    selladoEn?: number;
+  }): Promise<void> {
+    const cobro = o.cruda ? leerCobro(o.cruda) : null;
     const lista = datosDeLaLista();
-    this.sello = { id: o.id, ronda: o.ronda, nombres: lista.nombres, hashSello: o.hash, selladoEn: this.e.ahoraS(), credentialId: o.conexion.credentialId };
+    this.sello = { id: o.id, ronda: o.ronda, nombres: lista.nombres, hashSello: o.hash, selladoEn: o.selladoEn ?? this.e.ahoraS(), credentialId: o.conexion.credentialId };
     guardarSelloPendiente(this.sello, this.e.almacen);
+    borrarSelloMandado(this.e.almacen);
     this.medidas.sello = { id: o.id, ronda: o.ronda, hash: o.hash, segundos: Math.round((this.e.ahoraMs() - o.inicio) / 1000), desbloqueos: this.desbloqueos, cobro };
     this.enlace = await this.enlaceSinFirma(this.sello);
     this.ir("esperando");

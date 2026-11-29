@@ -17,6 +17,20 @@ export interface SelloPendiente {
   credentialId: string;
 }
 
+/**
+ * Un sello mandado y todavía sin confirmar. Se guarda antes de mandarlo: mientras está, la página no arma otro sello y
+ * Mirar de nuevo pregunta por este hash. Se borra cuando se sabe si entró.
+ */
+export interface SelloMandado {
+  hash: string;
+  ronda: number;
+  /** Hasta qué segundo de la red vale la transacción. */
+  vence: number;
+  credentialId: string;
+  contractId: string;
+  desdeMs: number;
+}
+
 export interface CreacionPendiente {
   credentialId: string;
   hashCreacion: string;
@@ -64,7 +78,8 @@ export interface Almacen {
 }
 
 export const CLAVE_DEL_SELLO = "tinkazo.prueba-llave.sello";
-export const CLAVE_DE_LA_CREACION = "tinkazo.prueba-llave.creacion";
+export const CLAVE_DEL_SELLO_MANDADO = "tinkazo.prueba-llave.sello-mandado";
+export const CLAVE_DE_LA_CREACION ="tinkazo.prueba-llave.creacion";
 export const CLAVE_DEL_PREMIO = "tinkazo.prueba-llave.premio";
 export const CLAVE_DEL_ENVIO = "tinkazo.prueba-llave.envio";
 export const CLAVE_DE_LOS_PREMIOS = "tinkazo.prueba-llave.premios";
@@ -139,6 +154,30 @@ export function leerSelloPendiente(almacen: Almacen | null = almacenDelNavegador
 }
 export function borrarSelloPendiente(almacen: Almacen | null = almacenDelNavegador()): void {
   borrar(CLAVE_DEL_SELLO, almacen);
+}
+
+function esSelloMandado(x: unknown): x is SelloMandado {
+  if (typeof x !== "object" || x === null) return false;
+  const o = x as Record<string, unknown>;
+  return (
+    esTexto(o["hash"]) &&
+    Number.isInteger(o["ronda"]) &&
+    Number.isFinite(o["vence"]) &&
+    esTexto(o["credentialId"]) &&
+    esTexto(o["contractId"]) &&
+    Number.isFinite(o["desdeMs"])
+  );
+}
+
+/** Se guarda antes de mandar el sello: si la página se cierra o algo falla después, se pregunta por ese hash. */
+export function guardarSelloMandado(s: SelloMandado, almacen: Almacen | null = almacenDelNavegador()): void {
+  guardar(CLAVE_DEL_SELLO_MANDADO, s, almacen);
+}
+export function leerSelloMandado(almacen: Almacen | null = almacenDelNavegador()): SelloMandado | null {
+  return leer(CLAVE_DEL_SELLO_MANDADO, esSelloMandado, almacen);
+}
+export function borrarSelloMandado(almacen: Almacen | null = almacenDelNavegador()): void {
+  borrar(CLAVE_DEL_SELLO_MANDADO, almacen);
 }
 
 /** Se guarda antes de esperar que la creación se confirme: si la página se cierra, se puede preguntar por ese hash. */

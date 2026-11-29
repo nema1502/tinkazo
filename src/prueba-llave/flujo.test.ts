@@ -6,14 +6,14 @@ import { randomnessOf } from "../protocol/quicknet";
 import { roundTime } from "../protocol/quicknet-hora";
 import { select } from "../protocol/select";
 import type { RespuestaConsulta, RespuestaEnvio } from "../stellar/envio";
-import { comoFirmada, entradaDe, entradaDeTransferencia, operacionDelSobre } from "./ayuda-de-pruebas";
+import { comoFirmada, entradaDe, entradaDeTransferencia, metaConRetorno, operacionDelSobre } from "./ayuda-de-pruebas";
 import type { RespuestaCruda } from "./cobro";
 import { ErrorDeEntrada } from "./error-de-entrada";
 import { datosDeLaLista } from "./lista";
 import type { Estado } from "./estados";
 import { Flujo, type EntornoDelFlujo, type OpcionesDeInicio, type RpcDelFlujo } from "./flujo";
 import type { Pagador } from "./pagador";
-import { guardarSelloPendiente, leerCreacionPendiente, leerSelloPendiente, type Almacen, type SelloPendiente } from "./pendiente";
+import { guardarSelloMandado, guardarSelloPendiente, leerCreacionPendiente, leerSelloMandado, leerSelloPendiente, type Almacen, type SelloPendiente } from "./pendiente";
 import type { PuenteKit } from "./puente-tipos";
 import { RED_DE_PRUEBA } from "./red";
 import type { ResultadoDeSimulacion } from "./rpc";
@@ -363,6 +363,74 @@ describe("sellar la lista", () => {
     expect(m.f.estado).toBe("lento");
     expect(new Set(m.enviados).size).toBe(1);
     expect(m.simulados).toHaveLength(2);
+  });
+
+  it("si leer la transacción falla después de que entró, sigue con el número que dio la confirmación y sin otro sello", async () => {
+    const m = await conCuenta({ simulaciones: [simulacionDeSello(), {}] });
+    m.rpc.consultarCruda = async () => {
+      throw new Error("sin red");
+    };
+    await m.f.sellar();
+    expect(m.f.estado).toBe("esperando");
+    expect(m.enviados).toHaveLength(1);
+    expect(m.f.medidas.sello).toMatchObject({ id: "12", cobro: null });
+    expect(m.f.medidas.fallas.some((f) => f.motivo === "lectura-cobro")).toBe(true);
+    expect(leerSelloPendiente(m.almacen)?.id).toBe("12");
+    expect(leerSelloMandado(m.almacen)).toBeNull();
+  });
+
+  it("si entró y no se sabe con qué número, queda en Mirar de nuevo, nunca arma otro sello, y al leerlo sigue", async () => {
+    const m = await conCuenta({ simulaciones: [simulacionDeSello(), {}], consulta: async () => ({ status: "SUCCESS", cierre: 1 }) });
+    m.rpc.consultarCruda = async () => {
+      throw new Error("sin red");
+    };
+    await m.f.sellar();
+    expect(m.f.estado).toBe("lento");
+    expect(leerSelloMandado(m.almacen)?.hash).toMatch(/^[0-9a-f]{64}$/);
+    // Volver a sellar pregunta por el que se mandó y no arma otro.
+    await m.f.sellar();
+    expect(m.f.estado).toBe("lento");
+    expect(m.enviados).toHaveLength(1);
+    expect(m.simulados).toHaveLength(2);
+    m.rpc.consultarCruda = async (hash) => ({ status: "SUCCESS", hash, ledger: 7, createdAt: INICIO_S + 4, resultMetaXdr: metaConRetorno(nativeToScVal(12n, { type: "u64" })) });
+    await m.f.mirar();
+    expect(m.f.estado).toBe("esperando");
+    expect(leerSelloPendiente(m.almacen)).toMatchObject({ id: "12", selladoEn: INICIO_S + 4 });
+    expect(leerSelloMandado(m.almacen)).toBeNull();
+    expect(m.enviados).toHaveLength(1);
+  });
+
+  it("un sello sin respuesta que la red da por fallado o vencido deja sellar de nuevo, y solo entonces", async () => {
+    // La segunda lectura es una red que ya pasó la vida de cualquier sobre armado hoy.
+    for (const leida of [{ status: "FAILED" }, { status: "NOT_FOUND", latestLedgerCloseTime: 4_000_000_000 }]) {
+      let sinRed = true;
+      const m = await conCuenta({
+        simulaciones: [simulacionDeSello(), {}, simulacionDeSello(), {}],
+        consulta: async () => {
+          if (sinRed) throw new Error("sin red");
+          return { status: "SUCCESS", cierre: 1, valor: 13n };
+        },
+      });
+      await m.f.sellar();
+      expect(m.f.estado).toBe("lento");
+      m.rpc.consultarCruda = async () => leida;
+      await m.f.mirar();
+      expect(m.f.estado, leida.status).toBe("no-se-sello");
+      expect(leerSelloMandado(m.almacen)).toBeNull();
+      sinRed = false;
+      m.rpc.consultarCruda = async (hash) => ({ status: "SUCCESS", hash, ledger: 7 });
+      await m.f.reintentar();
+      expect(m.f.estado).toBe("esperando");
+      expect(new Set(m.enviados).size).toBe(2);
+    }
+  });
+
+  it("al abrir la página con un sello mandado sin saber si entró, abre en Mirar de nuevo y no ofrece sellar", async () => {
+    const almacen = almacenDeMemoria();
+    guardarSelloMandado({ hash: "cd".repeat(32), ronda: 5, vence: INICIO_S + 30, credentialId: "cred", contractId: CUENTA, desdeMs: INICIO_S * 1000 }, almacen);
+    const m = montar({ almacen, llaves: [{ credentialId: "cred", contractId: CUENTA, estado: "deployed" }] });
+    await m.f.iniciar(OPCIONES);
+    expect(m.f.estado).toBe("lento");
   });
 
   it("con la red rechazando la transacción se dice, sin reintentar con otra", async () => {
