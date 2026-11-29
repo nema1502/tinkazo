@@ -4,6 +4,11 @@
 # (y la revisión de que no llega a producción) sí frena, y está en ci.yml.
 #
 # Las acciones de terceros van fijadas por el SHA completo de su commit, los mismos de ci.yml.
+#
+# Arranca solo por cambios de la prueba: cada corrida crea una cuenta y sella en el contrato de la red de prueba que usa el
+# sitio, y un pedido que no toca la prueba no tiene por qué hacerlo. package.json, el lock y vite.config.ts los toca casi
+# cualquier pedido y no la disparan: el armado con la prueba ya corre en ci.yml en todo pedido. Para probar una subida del kit,
+# se corre a mano (workflow_dispatch).
 name: Prueba de la llave
 
 on:
@@ -17,18 +22,15 @@ on:
       - "scripts/lib/previo-llave.mjs"
       - "scripts/lib/premio-llave.mjs"
       - "scripts/lib/recorrido-llave.mjs"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "vite.config.ts"
       - ".github/workflows/prueba-llave.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Dos corridas a la vez le pedirían dos veces al grifo.
+# Una corrida nueva del mismo pedido (o de la misma rama, a mano) cancela la anterior. Las de otros pedidos no se tocan.
 concurrency:
-  group: prueba-llave
+  group: prueba-llave-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

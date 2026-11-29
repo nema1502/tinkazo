@@ -160,6 +160,17 @@ describe("la revisión automática", () => {
     expect(flujo).toContain("retention-days: 14");
     expect(ci).not.toContain("recorrido-llave");
   });
+
+  it("el recorrido solo arranca por cambios de la prueba, y una corrida solo cancela otra del mismo pedido", () => {
+    const flujo = leer(".github", "workflows", "prueba-llave.yml");
+    const rutas = [...(flujo.match(/paths:\n((?:\s+- .*\n)+)/)?.[1] ?? "").matchAll(/- "([^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(rutas.length).toBeGreaterThan(3);
+    // Los archivos que toca cualquier pedido no lo disparan: un pedido ajeno no sella en la red de prueba.
+    for (const ajeno of ["package.json", "pnpm-lock.yaml", "vite.config.ts"]) expect(rutas, ajeno).not.toContain(ajeno);
+    for (const r of rutas) expect(r, r).toMatch(/^(src\/prueba-llave\/|prueba\/llave\/|scripts\/(lib\/)?[a-z-]*llave[a-z-]*\.mjs$|\.github\/workflows\/prueba-llave\.yml$)/);
+    expect(flujo).toMatch(/group: prueba-llave-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}/);
+    expect(flujo).not.toMatch(/group: prueba-llave\s*\n/);
+  });
 });
 
 describe("las dependencias de la prueba", () => {
