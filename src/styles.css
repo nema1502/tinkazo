@@ -2022,11 +2022,11 @@
   .precios-nunca [aria-hidden] { color: var(--teal-ink); font-weight: 800; }
   .precios-detalle { padding: 14px 0 30px; }
   .precios-volver { padding: 0 0 40px; }
-  /* El piso de lectura alcanza toda la página, solo en esta: los rótulos, el plegado, el pie entero y la cabecera
-     entera, con el chip de la cuenta de quien tiene una sesión guardada (su nombre y por dónde entró). Lo demás de
-     la cabecera y del pie ya está en 16 px o más. Los componentes compartidos conservan sus reglas en las otras páginas. */
+  /* El piso de lectura alcanza la página, solo en esta: los rótulos, el plegado, el pie y los botones de idioma.
+     El chip de la cuenta queda afuera y mide lo mismo que en las demás páginas, para que la cabecera no salte al
+     cambiar de página. Los componentes compartidos conservan sus reglas en las otras páginas. */
   .precios-pagina .kicker, .precios-pagina details.tecnico summary,
-  .precios-pagina .langs button, .precios-pagina .cc-nombre, .precios-pagina .cc-via,
+  .precios-pagina .langs button,
   .precios-pagina footer .bar, .precios-pagina .pies a { font-size: var(--letra-sec); }
   /* De 761 a 1000 px, tres columnas quedaban apretadas: dos tarjetas por fila, y la de la campaña debajo, a lo ancho
      (como .como-tarjetas, que pasa de cuatro a dos columnas en el mismo tramo). */
