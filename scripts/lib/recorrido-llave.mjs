@@ -30,6 +30,7 @@ export const ESTADOS_DE_FALLA = [
   "sin-fondos",
   "cuenta-sin-armar",
   "lento",
+  "sin-saber",
   "no-aparece",
   "sin-cuenta",
   "vencida",

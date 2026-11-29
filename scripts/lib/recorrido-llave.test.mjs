@@ -204,7 +204,7 @@ describe("los checks de entrar desde otro aparato", () => {
   });
 
   it("las pantallas nuevas cuentan como cortes de la espera", () => {
-    for (const e of ["sin-cuenta", "vencida", "no-se-comprobo"]) expect(ESTADOS_DE_FALLA).toContain(e);
+    for (const e of ["sin-cuenta", "vencida", "no-se-comprobo", "sin-saber"]) expect(ESTADOS_DE_FALLA).toContain(e);
   });
 
   it("las pantallas de falla de recibir y mandar cuentan como cortes, y las que el recorrido pide a propósito no", () => {
