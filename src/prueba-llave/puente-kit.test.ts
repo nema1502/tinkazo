@@ -218,6 +218,16 @@ describe("anotar la creación", () => {
   });
 });
 
+describe("buscar la cuenta de una llave de este aparato", () => {
+  it("busca por la llave con la fuente pedida, sin pedir desbloqueo ni tocar lo guardado", async () => {
+    const puente = abrir(async () => PISTA_OK, "historial");
+    expect(await puente.buscarCuenta("cred")).toEqual(PISTA_OK);
+    expect(puente.pedidos).toEqual([{ id: "cred", fuente: "historial" }]);
+    expect(puente.desbloqueosHechos()).toBe(0);
+    expect(mundo.filas.size).toBe(0);
+  });
+});
+
 describe("los desbloqueos que pidió el navegador", () => {
   it("el puente devuelve el contador del envoltorio: sube con cada vez que se pide la llave", async () => {
     const puente = abrir(async () => PISTA_OK);

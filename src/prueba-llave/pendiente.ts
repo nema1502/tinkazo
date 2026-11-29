@@ -31,9 +31,18 @@ export interface SelloMandado {
   desdeMs: number;
 }
 
+/** Una creación de la cuenta mandada a la red, con el segundo de la red hasta el que vale (0 si no se sabe). */
+export interface CreacionEnviada {
+  hash: string;
+  vence: number;
+}
+
 export interface CreacionPendiente {
   credentialId: string;
+  /** La última creación mandada, o vacío si todavía no se mandó ninguna. */
   hashCreacion: string;
+  /** Todas las creaciones mandadas de esta llave, en orden: si una anterior entra tarde, igual se reconoce. */
+  enviadas?: CreacionEnviada[];
 }
 
 /** Un pago de monedas de prueba mandado y no confirmado: se guarda antes de mandar para poder preguntar por su hash. */
@@ -143,7 +152,29 @@ function esCreacionPendiente(x: unknown): x is CreacionPendiente {
   if (typeof x !== "object" || x === null) return false;
   const o = x as Record<string, unknown>;
   // El hash queda vacío hasta que se manda la creación.
-  return esTexto(o["credentialId"]) && typeof o["hashCreacion"] === "string";
+  const enviadas = o["enviadas"];
+  const listaValida = enviadas === undefined || (Array.isArray(enviadas) && enviadas.every(esCreacionEnviada));
+  return esTexto(o["credentialId"]) && typeof o["hashCreacion"] === "string" && listaValida;
+}
+
+function esCreacionEnviada(x: unknown): x is CreacionEnviada {
+  if (typeof x !== "object" || x === null) return false;
+  const o = x as Record<string, unknown>;
+  return esTexto(o["hash"]) && typeof o["vence"] === "number" && Number.isFinite(o["vence"]);
+}
+
+/** Las creaciones mandadas de lo guardado. Lo guardado con un solo hash cuenta como una, de vencimiento desconocido. */
+export function creacionesEnviadas(c: CreacionPendiente | null): CreacionEnviada[] {
+  if (!c) return [];
+  const lista = [...(c.enviadas ?? [])];
+  if (c.hashCreacion && !lista.some((e) => e.hash === c.hashCreacion)) lista.push({ hash: c.hashCreacion, vence: 0 });
+  return lista;
+}
+
+/** Lo que se guarda al mandar otra creación de una llave: se suma a las anteriores de esa misma llave, sin perder ninguna. */
+export function sumarCreacionEnviada(previa: CreacionPendiente | null, credentialId: string, nueva: CreacionEnviada): CreacionPendiente {
+  const anteriores = previa?.credentialId === credentialId ? creacionesEnviadas(previa).filter((e) => e.hash !== nueva.hash) : [];
+  return { credentialId, hashCreacion: nueva.hash, enviadas: [...anteriores, nueva] };
 }
 
 export function guardarSelloPendiente(s: SelloPendiente, almacen: Almacen | null = almacenDelNavegador()): void {

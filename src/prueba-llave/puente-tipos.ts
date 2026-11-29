@@ -1,4 +1,4 @@
-import type { Fuente } from "./buscar-cuenta";
+import type { Fuente, ResultadoDeBusqueda } from "./buscar-cuenta";
 
 /**
  * Lo que el flujo necesita del kit, sin importar el kit: solo cadenas y números cruzan. Lo implementa `puente-kit.ts`, el
@@ -55,6 +55,8 @@ export interface PuenteKit {
   /** Entra con una llave que no está en este aparato: pide un desbloqueo y busca la cuenta en la red. */
   entrarConLlave(avisos?: AvisosDeEntrada): Promise<Conexion & { entrada?: DatosDeEntrada }>;
   llavesGuardadas(): Promise<LlaveGuardada[]>;
+  /** Busca en la red la cuenta que nace de una llave de este aparato y su nacimiento. No pide desbloqueo. */
+  buscarCuenta(credentialId: string): Promise<ResultadoDeBusqueda>;
   /** La llave firma una entrada de autorización. Pide el desbloqueo. */
   firmarEntrada(entradaB64: string, vence: number): Promise<string>;
   /** Cuántas veces pidió el navegador el desbloqueo desde que se abrió el puente: la diferencia entre dos lecturas es lo que costó un paso. */

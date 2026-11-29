@@ -7,13 +7,14 @@ import { roundTime } from "../protocol/quicknet-hora";
 import { select } from "../protocol/select";
 import type { RespuestaConsulta, RespuestaEnvio } from "../stellar/envio";
 import { comoFirmada, entradaDe, entradaDeTransferencia, metaConRetorno, operacionDelSobre } from "./ayuda-de-pruebas";
+import type { ResultadoDeBusqueda } from "./buscar-cuenta";
 import type { RespuestaCruda } from "./cobro";
 import { ErrorDeEntrada } from "./error-de-entrada";
 import { datosDeLaLista } from "./lista";
 import type { Estado } from "./estados";
 import { Flujo, type EntornoDelFlujo, type OpcionesDeInicio, type RpcDelFlujo } from "./flujo";
 import type { Pagador } from "./pagador";
-import { guardarCreacionPendiente, guardarSelloMandado, guardarSelloPendiente, leerCreacionPendiente, leerSelloMandado, leerSelloPendiente, type Almacen, type SelloPendiente } from "./pendiente";
+import { creacionesEnviadas, guardarCreacionPendiente, guardarSelloMandado, guardarSelloPendiente, leerCreacionPendiente, leerSelloMandado, leerSelloPendiente, type Almacen, type SelloPendiente } from "./pendiente";
 import type { PuenteKit } from "./puente-tipos";
 import { RED_DE_PRUEBA } from "./red";
 import type { ResultadoDeSimulacion } from "./rpc";
@@ -72,6 +73,7 @@ function montar(a: Ajustes = {}): Montaje {
   let desbloqueos = 0;
   let consultas = 0;
   let simulaciones = 0;
+  let creaciones = 0;
 
   const puente: PuenteKit = {
     crearLlave: async () => {
@@ -87,6 +89,7 @@ function montar(a: Ajustes = {}): Montaje {
       return { credentialId: "cred", contractId: CUENTA, entrada: { fuente: "historial", ledgerDeNacimiento: 99, segundosBuscando: 1.2, desbloqueos: 1 } };
     },
     llavesGuardadas: async () => a.llaves ?? [],
+    buscarCuenta: async () => ({ ok: false, motivo: "sin-cuenta", detalle: "" }),
     firmarEntrada: async (entrada, vence) => {
       if (a.firmarFalla) throw a.firmarFalla;
       reloj.s += a.desbloqueoS?.[desbloqueos] ?? 0;
@@ -141,7 +144,8 @@ function montar(a: Ajustes = {}): Montaje {
     origen: "https://ejemplo.org",
     revisarNacimiento: () => a.revision ?? { ok: true },
     esperarSorteo: a.esperarSorteo ?? true,
-    armarCreacion: ({ origen }) => armarLectura({ origen, secuencia: "1", id: 1n }),
+    // Cada creación armada es otra transacción, con su propio hash.
+    armarCreacion: ({ origen }) => armarLectura({ origen, secuencia: "1", id: BigInt(++creaciones) }),
   };
   const f = new Flujo(entorno);
   f.onEstado((e) => estados.push(e));
@@ -693,6 +697,106 @@ describe("al abrir la página", () => {
     expect(rehechas).toBe(0);
     expect(m.simulados).toHaveLength(0);
     expect(m.enviados).toHaveLength(0);
+  });
+
+  describe("una creación mandada sin saber si entró", () => {
+    const PENDIENTE = { credentialId: "cred", contractId: CUENTA, estado: "pending" };
+    const RED_LEJOS = 1_000_000_000;
+
+    /** Una llave nueva cuya creación se mandó y quedó sin respuesta: la pantalla de que tarda, con su hash guardado. */
+    async function sinRespuesta(): Promise<Montaje & { rehechas: () => number; anotadas: Array<{ hash: string; ledger: number }> }> {
+      const m = montar({
+        llaves: [PENDIENTE],
+        consulta: async () => {
+          throw new Error("sin red");
+        },
+      });
+      let rehechas = 0;
+      const rehacer = m.puente.rehacerCreacion;
+      m.puente.rehacerCreacion = async (id) => {
+        rehechas++;
+        return rehacer(id);
+      };
+      const anotadas: Array<{ hash: string; ledger: number }> = [];
+      m.puente.anotarCreacion = async (_id, hash, ledger) => void anotadas.push({ hash, ledger });
+      await m.f.crear();
+      expect(m.f.estado).toBe("lento");
+      return Object.assign(m, { rehechas: () => rehechas, anotadas });
+    }
+
+    it("no se rehace mientras la primera todavía puede entrar, y si entra después se reconoce", async () => {
+      const m = await sinRespuesta();
+      const h1 = leerCreacionPendiente(m.almacen)?.hashCreacion ?? "";
+      const vence = creacionesEnviadas(leerCreacionPendiente(m.almacen))[0]?.vence ?? 0;
+      m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence - 5, oldestLedgerCloseTime: RED_LEJOS });
+      await m.f.rehacerCuenta();
+      expect(m.f.estado).toBe("lento");
+      await m.f.mirar();
+      expect(m.f.estado).toBe("lento");
+      expect(m.rehechas()).toBe(0);
+      expect(new Set(m.enviados).size).toBe(1);
+      m.rpc.consultarCruda = async (hash) => ({ status: "SUCCESS", hash, ledger: 9 });
+      await m.f.mirar();
+      expect(m.f.estado).toBe("cuenta-lista");
+      expect(m.anotadas).toEqual([{ hash: h1, ledger: 9 }]);
+      expect(leerCreacionPendiente(m.almacen)).toBeNull();
+    });
+
+    it("si la primera entra después de rehacerla, se reconoce por su hash aunque haya una segunda", async () => {
+      const m = await sinRespuesta();
+      const h1 = leerCreacionPendiente(m.almacen)?.hashCreacion ?? "";
+      const vence = creacionesEnviadas(leerCreacionPendiente(m.almacen))[0]?.vence ?? 0;
+      // Un nodo atrasado contesta que no la encuentra pasada su hora: se rehace una vez y la segunda también queda sin respuesta.
+      m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 10, oldestLedgerCloseTime: RED_LEJOS });
+      await m.f.rehacerCuenta();
+      expect(m.f.estado).toBe("lento");
+      expect(m.rehechas()).toBe(1);
+      const enviadas = creacionesEnviadas(leerCreacionPendiente(m.almacen));
+      expect(enviadas.map((e) => e.hash)[0]).toBe(h1);
+      expect(enviadas).toHaveLength(2);
+      m.rpc.consultarCruda = async (hash) => (hash === h1 ? { status: "SUCCESS", hash, ledger: 9 } : { status: "NOT_FOUND", hash });
+      await m.f.mirar();
+      expect(m.f.estado).toBe("cuenta-lista");
+      expect(m.anotadas).toEqual([{ hash: h1, ledger: 9 }]);
+      expect(m.rehechas()).toBe(1);
+    });
+
+    it("si la cuenta ya está en la red aunque ninguna lectura lo confirme, se conecta con su nacimiento y no se rehace", async () => {
+      const m = await sinRespuesta();
+      const vence = creacionesEnviadas(leerCreacionPendiente(m.almacen))[0]?.vence ?? 0;
+      // El RPC ya olvidó esos ledgers: por el hash no se sabe.
+      m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 9_000_000, oldestLedgerCloseTime: vence + 8_000_000 });
+      const buscadas: string[] = [];
+      m.puente.buscarCuenta = async (id) => {
+        buscadas.push(id);
+        return { ok: true, pista: { contractId: CUENTA, creationTransactionHash: "ef".repeat(32), creationLedger: 4242, birthWasmHash: "cd".repeat(32), fuente: "historial" } };
+      };
+      await m.f.rehacerCuenta();
+      expect(buscadas).toEqual(["cred"]);
+      expect(m.f.estado).toBe("cuenta-lista");
+      expect(m.anotadas).toEqual([{ hash: "ef".repeat(32), ledger: 4242 }]);
+      expect(m.rehechas()).toBe(0);
+      expect(leerCreacionPendiente(m.almacen)).toBeNull();
+    });
+
+    it("si la red no deja buscar la cuenta, o la encuentra sin poder comprobarla, no se rehace", async () => {
+      const casos: Array<[ResultadoDeBusqueda, Estado]> = [
+        [{ ok: false, motivo: "red", detalle: "salud" }, "lento"],
+        [{ ok: false, motivo: "sin-nacimiento", detalle: "ledger 9" }, "no-se-armo"],
+        [{ ok: true, pista: { contractId: RED_DE_PRUEBA.contrato, creationTransactionHash: "ef".repeat(32), creationLedger: 9, birthWasmHash: "cd".repeat(32), fuente: "rpc" } }, "no-se-armo"],
+      ];
+      for (const [busqueda, pantalla] of casos) {
+        const m = await sinRespuesta();
+        const vence = creacionesEnviadas(leerCreacionPendiente(m.almacen))[0]?.vence ?? 0;
+        m.rpc.consultarCruda = async (hash) => ({ status: "NOT_FOUND", hash, latestLedgerCloseTime: vence + 10, oldestLedgerCloseTime: RED_LEJOS });
+        m.puente.buscarCuenta = async () => busqueda;
+        await m.f.rehacerCuenta();
+        expect(m.f.estado, pantalla).toBe(pantalla);
+        expect(m.rehechas()).toBe(0);
+        expect(m.anotadas).toEqual([]);
+        expect(creacionesEnviadas(leerCreacionPendiente(m.almacen))).toHaveLength(1);
+      }
+    });
   });
 
   it("en un anfitrión fuera de la lista no ofrece nada", async () => {

@@ -69,6 +69,7 @@ function montar(a: Ajustes = {}) {
       return { credentialId: "cred", contractId: CUENTA, entrada: { fuente: "historial", ledgerDeNacimiento: 99, segundosBuscando: 1.2, desbloqueos: 1 } };
     },
     llavesGuardadas: async () => a.llaves ?? [],
+    buscarCuenta: async () => ({ ok: false, motivo: "sin-cuenta", detalle: "" }),
     firmarEntrada: async (entrada, vence) => {
       if (a.firmarFalla) throw a.firmarFalla;
       desbloqueos++;

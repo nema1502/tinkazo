@@ -6,6 +6,7 @@ import {
   borrarEnvioPendiente,
   borrarPremioPendiente,
   borrarSelloPendiente,
+  creacionesEnviadas,
   guardarCreacionPendiente,
   guardarEnvioPendiente,
   guardarPremioPendiente,
@@ -15,6 +16,7 @@ import {
   leerPremioPendiente,
   leerRegistroDePremio,
   leerSelloPendiente,
+  sumarCreacionEnviada,
   TOPE_DE_REGISTROS,
   type Almacen,
   type EnvioPendiente,
@@ -194,5 +196,42 @@ describe("el registro del premio de cada billetera", () => {
     a.setItem("tinkazo.prueba-llave.premios", JSON.stringify([{ contractId: "C1", estado: "raro" }, reg("C9", "enviado")]));
     expect(leerRegistroDePremio("C1", a)).toBeNull();
     expect(leerRegistroDePremio("C9", a)?.estado).toBe("enviado");
+  });
+});
+
+describe("las creaciones mandadas de una llave", () => {
+  const H1 = "a1".repeat(32);
+  const H2 = "b2".repeat(32);
+
+  it("cada creación nueva de la misma llave se suma a las anteriores y ninguna se pierde", () => {
+    const a = almacenDeMemoria();
+    guardarCreacionPendiente({ credentialId: "cred", hashCreacion: "" }, a);
+    guardarCreacionPendiente(sumarCreacionEnviada(leerCreacionPendiente(a), "cred", { hash: H1, vence: 100 }), a);
+    guardarCreacionPendiente(sumarCreacionEnviada(leerCreacionPendiente(a), "cred", { hash: H2, vence: 200 }), a);
+    const leida = leerCreacionPendiente(a);
+    expect(leida?.hashCreacion).toBe(H2);
+    expect(creacionesEnviadas(leida)).toEqual([
+      { hash: H1, vence: 100 },
+      { hash: H2, vence: 200 },
+    ]);
+    // La misma no se repite.
+    expect(creacionesEnviadas(sumarCreacionEnviada(leida, "cred", { hash: H2, vence: 200 }))).toHaveLength(2);
+  });
+
+  it("una llave nueva empieza su propia lista", () => {
+    const previa = sumarCreacionEnviada(null, "vieja", { hash: H1, vence: 100 });
+    expect(creacionesEnviadas(sumarCreacionEnviada(previa, "nueva", { hash: H2, vence: 200 }))).toEqual([{ hash: H2, vence: 200 }]);
+  });
+
+  it("lo guardado con un solo hash se lee como una creación de vencimiento desconocido, y sin hash no hay ninguna", () => {
+    expect(creacionesEnviadas({ credentialId: "cred", hashCreacion: H1 })).toEqual([{ hash: H1, vence: 0 }]);
+    expect(creacionesEnviadas({ credentialId: "cred", hashCreacion: "" })).toEqual([]);
+    expect(creacionesEnviadas(null)).toEqual([]);
+  });
+
+  it("una lista que no tiene la forma esperada no se lee", () => {
+    const a = almacenDeMemoria();
+    a.datos.set("tinkazo.prueba-llave.creacion", JSON.stringify({ credentialId: "cred", hashCreacion: H1, enviadas: [{ hash: H1 }] }));
+    expect(leerCreacionPendiente(a)).toBeNull();
   });
 });

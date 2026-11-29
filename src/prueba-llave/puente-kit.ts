@@ -166,6 +166,8 @@ export function abrirKit(o: OpcionesDelPuente): PuenteKit {
       return todas.map((c) => ({ credentialId: c.credentialId, contractId: c.contractId, estado: estadoDeLaLlave(c) }));
     },
 
+    buscarCuenta: (credentialId) => buscar(credentialId, { fuente: o.fuente ?? null }),
+
     async firmarEntrada(entradaB64, vence) {
       return kit.signAuthEntry(entradaB64, { contextRuleIds: [0], expiration: vence });
     },

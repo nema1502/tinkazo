@@ -4,6 +4,7 @@ import { randomnessOf } from "../protocol/quicknet";
 import { roundTime } from "../protocol/quicknet-hora";
 import { select } from "../protocol/select";
 import { enviarYConfirmar, type Desenlace, type RespuestaConsulta, type RespuestaEnvio } from "../stellar/envio";
+import type { ResultadoDeBusqueda } from "./buscar-cuenta";
 import { leerCobro, retornoDe, type Cobro, type RespuestaCruda } from "./cobro";
 import { armarComprobante, enlaceDeComprobante } from "./comprobante";
 import { armarCuentaQuePideNota, destinoDeLaPagina, destinoDelEnlace, llaveDeDestinoNueva, type Destino, type LlaveDeDestino, type OpcionesDePremio } from "./destino";
@@ -24,6 +25,7 @@ import {
   borrarPremioPendiente,
   borrarSelloMandado,
   borrarSelloPendiente,
+  creacionesEnviadas,
   guardarCreacionPendiente,
   guardarEnvioPendiente,
   guardarPremioPendiente,
@@ -35,7 +37,9 @@ import {
   leerRegistroDePremio,
   leerSelloMandado,
   leerSelloPendiente,
+  sumarCreacionEnviada,
   type Almacen,
+  type CreacionEnviada,
   type EnvioPendiente,
   type PremioPendiente,
   type RegistroDePremio,
@@ -484,23 +488,10 @@ export class Flujo {
       await this.conectarLaQueYaEsta(g, lista);
       return;
     }
-    // Si ya había una creación mandada, primero se mira si entró.
+    // Si ya se mandaron creaciones de esta llave, no se arma otra hasta saber que ninguna entró ni puede entrar.
     const previa = leerCreacionPendiente(this.e.almacen);
-    if (previa?.hashCreacion) {
-      try {
-        const cruda = await this.e.rpc.consultarCruda(previa.hashCreacion);
-        if (cruda.status === "SUCCESS") {
-          const llaves = await this.e.puente.llavesGuardadas();
-          const k = llaves.find((l) => l.credentialId === id);
-          if (k) {
-            await this.cerrarCreacion(g, id, k.contractId, previa.hashCreacion, cruda, this.e.ahoraMs());
-            return;
-          }
-        }
-      } catch {
-        /* si no se puede mirar, se rehace */
-      }
-    }
+    const enviadas = previa?.credentialId === id ? creacionesEnviadas(previa) : [];
+    if (enviadas.length > 0 && !(await this.ningunaCreacionEntro(g, id, enviadas, guardadas))) return;
     try {
       const r = await this.e.puente.rehacerCreacion(id);
       await this.armarYMandarCreacion(g, { credentialId: id, ...r }, this.obtenerPagador());
@@ -509,6 +500,60 @@ export class Flujo {
       this.falla("crear", "rehacer", e instanceof Error ? e.message : "desconocido");
       await this.irSinCuenta(g, "no-se-armo");
     }
+  }
+
+  /**
+   * Mira cada creación mandada de una llave y, si ninguna se puede dar por entrada, busca la cuenta en la red por la dirección
+   * que nace de la llave. Devuelve `true` solo si se sabe que la cuenta no existe y que ninguna creación puede entrar todavía:
+   * recién ahí se puede armar otra. En los demás casos ya dejó la pantalla que corresponde.
+   */
+  private async ningunaCreacionEntro(g: number, id: string, enviadas: CreacionEnviada[], guardadas: LlaveGuardada[]): Promise<boolean> {
+    const llave = guardadas.find((l) => l.credentialId === id);
+    let sinSaber = false;
+    for (const e of enviadas) {
+      let cruda: RespuestaCruda;
+      try {
+        cruda = await this.e.rpc.consultarCruda(e.hash);
+      } catch {
+        sinSaber = true;
+        continue;
+      }
+      if (!this.vigente(g)) return false;
+      if (llave && ledgerDeLaEntrada(cruda) !== null) {
+        await this.cerrarCreacion(g, id, llave.contractId, e.hash, cruda, this.e.ahoraMs());
+        return false;
+      }
+      if (cruda.status === "FAILED") continue;
+      if (!noEntroNiVaAEntrar(cruda, e.vence)) sinSaber = true;
+    }
+    let busqueda: ResultadoDeBusqueda;
+    try {
+      busqueda = await this.e.puente.buscarCuenta(id);
+    } catch (e) {
+      busqueda = { ok: false, motivo: "red", detalle: textoDeError(e) };
+    }
+    if (!this.vigente(g)) return false;
+    if (busqueda.ok) {
+      // La cuenta está en la red: se anota con su nacimiento, que el kit vuelve a verificar entero al conectar.
+      if (!llave || busqueda.pista.contractId !== llave.contractId) {
+        this.falla("crear", "otra-direccion");
+        await this.irSinCuenta(g, "no-se-armo");
+        return false;
+      }
+      await this.terminarCreacion(g, id, llave.contractId, busqueda.pista.creationTransactionHash, busqueda.pista.creationLedger, null, this.e.ahoraMs());
+      return false;
+    }
+    if (busqueda.motivo === "sin-cuenta" && !sinSaber) return true;
+    if (busqueda.motivo === "sin-cuenta" || busqueda.motivo === "red") {
+      // Una creación todavía puede entrar, o la red no deja mirar ahora: Mirar de nuevo vuelve a preguntar.
+      this.falla("crear", sinSaber ? "sin-saber" : "busqueda", busqueda.detalle || undefined);
+      this.ir("lento", { codigo: this.error });
+      return false;
+    }
+    // La cuenta existe y no se pudo comprobar su nacimiento: otra creación no entraría.
+    this.falla("crear", busqueda.motivo, busqueda.detalle || undefined);
+    await this.irSinCuenta(g, "no-se-armo");
+    return false;
   }
 
   /**
@@ -566,7 +611,8 @@ export class Flujo {
       }
       const firmada = pagador.firmar(this.e.rpc.ensamblar(armada, sim.simulacion));
       const hash = hashDeTransaccion(firmada);
-      guardarCreacionPendiente({ credentialId: c.credentialId, hashCreacion: hash }, this.e.almacen);
+      // Se suma a las creaciones anteriores de esta llave: si una de ellas entra tarde, igual se reconoce.
+      guardarCreacionPendiente(sumarCreacionEnviada(leerCreacionPendiente(this.e.almacen), c.credentialId, { hash, vence: maxTimeDe(firmada) }), this.e.almacen);
       const r = await this.confirmar(firmada, hash);
       if (!this.vigente(g)) return;
       if (r.estado === "entro") {
@@ -632,12 +678,24 @@ export class Flujo {
       this.ir("lento", { codigo: this.error });
       return;
     }
-    const cobro = leerCobro(cruda);
-    await this.e.puente.anotarCreacion(credentialId, hash, ledger);
+    await this.terminarCreacion(g, credentialId, contractId, hash, ledger, leerCobro(cruda), inicioMs);
+  }
+
+  /** Con el hash y el ledger de la creación: se anota, se conecta la cuenta y, si hay cobro leído, se mide. */
+  private async terminarCreacion(g: number, credentialId: string, contractId: string, hash: string, ledger: number, cobro: Cobro | null, inicioMs: number): Promise<void> {
+    try {
+      await this.e.puente.anotarCreacion(credentialId, hash, ledger);
+    } catch (e) {
+      if (!this.vigente(g)) return;
+      this.falla("crear", "anotar", textoDeError(e));
+      await this.irSinCuenta(g, "cuenta-sin-armar");
+      return;
+    }
+    let conexion: { credentialId: string; contractId: string } | null = null;
     let ultimo: unknown = null;
     for (let i = 0; i < INTENTOS_DE_CONEXION; i++) {
       try {
-        this.conexion = await this.e.puente.conectar(credentialId, contractId);
+        conexion = await this.e.puente.conectar(credentialId, contractId);
         ultimo = null;
         break;
       } catch (e) {
@@ -646,13 +704,15 @@ export class Flujo {
       }
     }
     if (!this.vigente(g)) return;
-    if (!this.conexion) {
+    if (!conexion) {
       this.falla("crear", "conectar", ultimo instanceof Error ? ultimo.message : "desconocido");
       await this.irSinCuenta(g, "cuenta-sin-armar");
       return;
     }
+    this.conexion = conexion;
+    this.credencialPendiente = null;
     borrarCreacionPendiente(this.e.almacen);
-    this.medidas.cuenta = { contractId, hash, ledger, segundos: Math.round((this.e.ahoraMs() - inicioMs) / 1000), cobro };
+    if (cobro) this.medidas.cuenta = { contractId, hash, ledger, segundos: Math.round((this.e.ahoraMs() - inicioMs) / 1000), cobro };
     await this.trasLaConexion(g, { recienCreada: true });
   }
 
@@ -676,8 +736,7 @@ export class Flujo {
       await this.mirarSello(++this.generacion, mandado);
       return;
     }
-    const previa = leerCreacionPendiente(this.e.almacen);
-    if (previa?.hashCreacion) {
+    if (creacionesEnviadas(leerCreacionPendiente(this.e.almacen)).length > 0) {
       await this.rehacerCuenta();
       return;
     }
