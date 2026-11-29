@@ -216,7 +216,7 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     const lineas = wrangler.slice(wrangler.indexOf("[env.mainnet.vars]")).split("\n");
     const fin = lineas.findIndex((l) => l.startsWith("CREDITOS_POR_SORTEO = "));
     let inicio = fin;
-    while (inicio > 0 && lineas[inicio - 1].startsWith("#")) inicio--;
+    while (inicio > 0 && (lineas[inicio - 1] ?? "").startsWith("#")) inicio--;
     return lineas
       .slice(inicio, fin)
       .map((l) => l.replace(/^#\s?/, "").trim())
@@ -290,7 +290,7 @@ describe("los comentarios dicen lo que corre con el piso en 0", () => {
     const lineas = wrangler.slice(wrangler.indexOf("[env.mainnet.vars]")).split("\n");
     const fin = lineas.findIndex((l) => l.startsWith(`${variable} = `));
     let inicio = fin;
-    while (inicio > 0 && lineas[inicio - 1].startsWith("#")) inicio--;
+    while (inicio > 0 && (lineas[inicio - 1] ?? "").startsWith("#")) inicio--;
     return lineas
       .slice(inicio, fin)
       .map((l) => l.replace(/^#\s?/, "").trim())
