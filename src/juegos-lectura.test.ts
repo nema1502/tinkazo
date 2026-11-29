@@ -6,7 +6,8 @@ import { T } from "./i18n";
 const html = readFileSync("juegos.html", "utf8");
 const css = readFileSync("src/styles.css", "utf8");
 const page = new DOMParser().parseFromString(html, "text/html");
-const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+// Sin comentarios, para que un comentario encima de una regla no se pegue a su selector.
+const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
 const declarations = (selector: string): string => rules.find((r) => r[1]?.trim() === selector)?.[2] ?? "";
 const cards = [...page.querySelectorAll(".juego")];
 const games = [
@@ -48,7 +49,9 @@ describe("la página de juegos", () => {
     // llevan las tarjetas que declaran su color.
     expect(declarations(".juego")).toMatch(/border:\s*var\(--bw\) solid var\(--ink\)/);
     expect(declarations(".juego")).not.toMatch(/border-top/);
-    for (const rule of rules.filter((r) => /--juego-color/.test(r[2] ?? ""))) {
+    const colored = rules.filter((r) => /--juego-color/.test(r[2] ?? ""));
+    expect(colored.length).toBeGreaterThan(0);
+    for (const rule of colored) {
       expect(rule[1]?.trim()).toBe(".juego.juego-franja");
     }
     const pages = readdirSync(".").filter((file) => file.endsWith(".html"));
