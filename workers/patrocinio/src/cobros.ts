@@ -98,8 +98,9 @@ export const VIGILAR_PRIMERO_MS = 30 * 60_000;
 export const VIGILAR_CADA_MS = 20_000;
 export const VIGILAR_DESPUES_MS = 5 * 60_000;
 /**
- * Con la venta por unidad, una orden sin pagar reserva sus sorteos en el piso mientras tenga menos de esto: es cuando se paga
- * casi siempre (la pantalla mira sola esa media hora). Pasado eso deja de reservar, así una orden olvidada no frena la venta.
+ * Con la venta por unidad, una orden sin pagar reserva sus sorteos encima del piso, a `CREDITOS_POR_SORTEO` cada uno (con la
+ * variable en "0", nada), mientras tenga menos de esto: es cuando se paga casi siempre (la pantalla mira sola esa media
+ * hora). Pasado eso deja de reservar, así una orden olvidada no frena la venta.
  */
 export const RESERVA_ORDEN_MS = VIGILAR_PRIMERO_MS;
 /** Cuando una lectura termina con todas sus páginas llenas, se lee otra enseguida, sin pasar de estas páginas por minuto. */

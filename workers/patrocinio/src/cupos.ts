@@ -143,9 +143,9 @@ export type OrigenDerecho = "cupon" | "alta" | "paquete" | "admin" | "gratis" | 
 const ORIGENES: readonly OrigenDerecho[] = ["cupon", "alta", "paquete", "admin", "gratis", "campana"];
 
 /**
- * Pasados estos días sin abrir, un alta autorizada o pedida deja de apartar créditos en el piso, ella y sus sorteos: quien
- * entró y nunca activó no frena a los demás para siempre. Si vuelve y activa, su firma sale del margen: el piso es un
- * colchón, no una cuenta exacta.
+ * Pasados estos días sin abrir, un alta autorizada o pedida deja de contar en el piso, ella y sus sorteos (con las
+ * variables por encima de 0, deja de apartar créditos): quien entró y nunca activó no frena a los demás para siempre.
+ * Si vuelve y activa, su firma sale del margen: el piso es un colchón, no una cuenta exacta.
  */
 export const ALTA_SIN_ABRIR_DIAS = 7;
 

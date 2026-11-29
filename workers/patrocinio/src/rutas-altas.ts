@@ -44,9 +44,11 @@
  * haya un `await`, así que dos pedidos a la vez no se pisan. La persona es el `userId` que dio Pollar, nunca lo que
  * diga el navegador.
  *
- * El piso de créditos: un canje nuevo (y, cuando exista, una orden nueva) pasa solo si los créditos de Pollar, menos lo
- * que suma, no quedan por debajo de lo ya prometido (`piso`). Si no, `503 altas-pausadas` sin gastar el cupón. Lo ya
- * canjeado nunca se frena: el canje repetido, el estado y el sello no miran el piso.
+ * El piso de créditos: un canje nuevo y una orden nueva pasan solo si los créditos de Pollar, menos lo que suman, no
+ * quedan por debajo del piso (`piso`: lo prometido a `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` más la base de 300, y
+ * con las dos en "0", como en mainnet, solo la base) más lo reservado por las compras con QR cargadas (y, para la orden,
+ * `RESERVA_CARGA_CREDITOS`). Si no, `503 altas-pausadas` sin gastar el cupón. Lo ya canjeado nunca se frena: el canje
+ * repetido, el estado y el sello no miran el piso.
  *
  * Solo en mainnet con `ALTAS=1`: en testnet las rutas no existen (`atenderAlta` devuelve null) y con `ALTAS=0` dan
  * `503 apagado`. La bitácora nunca lleva el token, el id de la persona, el código ni la cuenta.
@@ -1539,16 +1541,18 @@ export class PuertaAltas {
   /**
    * `POST /v1/alta/orden` `{producto}`: la orden abierta de la persona para ese producto o una nueva, con a qué cuenta
    * pagar, cuánto, la nota y el enlace de pago. Quien ya tiene acceso no compra el primer paquete (le toca uno de 10 o de
-   * 50). Una orden nueva no nace con el pago apagado, con la venta pausada ni bajo el piso de créditos más la reserva del
-   * evento (`RESERVA_CARGA_CREDITOS`: la respetan todos los caminos de la venta). Con una lista del piloto puesta para
+   * 50). Una orden nueva no nace con el pago apagado, con la venta pausada ni bajo el piso de créditos más lo reservado
+   * por las compras con QR cargadas y la reserva del evento (`RESERVA_CARGA_CREDITOS`: la respetan todos los caminos de
+   * la venta). Con una lista del piloto puesta para
    * la orden (en `ORDEN_USDC_PILOTO`, o con esa variable vacía en el piloto de la compra con QR, sus cuentas de
    * `COMPRAS_QR_PILOTO` y las sumadas por administración), una orden nueva pide además la cuenta en
    * la lista: si no, `503 fuera-del-piloto` (una que ya existe se sigue devolviendo).
    *
    * Con una compra con QR cargada y sin pagar, la orden lleva su recargo, del producto que sea, y `precio` y `recargo`
    * además de `usdc` (el total): el medio no lo dice el sitio, sale del aviso de carga. Para el producto de esa compra
-   * vale el permiso de terminar: la orden sale aunque la venta esté pausada y sin mirar el piso, porque su reserva ya
-   * cubrió esa promesa. El pago apagado o el producto fuera de venta la frenan igual. Con una compra cargada sin pagar
+   * vale el permiso de terminar: la orden sale aunque la venta esté pausada y sin mirar el piso: la compra ya pasó el
+   * piso al dar el permiso (con las dos variables en "0" su reserva es solo la de la carga, y los sorteos del paquete se
+   * pagan cuando se usan). El pago apagado o el producto fuera de venta la frenan igual. Con una compra cargada sin pagar
    * la lista del piloto no se mira: es el permiso de terminar. `409 compra-en-curso` si para llevar el recargo hay que
    * reemplazar una orden que ya recibió algo.
    */

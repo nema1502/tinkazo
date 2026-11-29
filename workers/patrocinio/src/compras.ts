@@ -6,8 +6,9 @@
  * - **Una compra por persona a la vez.** `compras_qr` tiene una fila por compra: el producto, la reserva, el recargo que
  *   se fijó al darla y si el sitio ya avisó la carga (`cargada`).
  * - **La reserva** de una compra sin cargar dura una hora desde que se dio (o se renovó), y no frena los canjes de
- *   cupones: solo otras compras. Cargada, cuenta mientras no pasaron 7 días desde que se dio (o se renovó) o desde que
- *   se cargó, y frena todo lo nuevo, también los canjes: protege a quien tiene su dinero en camino.
+ *   cupones ni las órdenes: solo otras compras y la carga. Cargada, cuenta mientras no pasaron 7 días desde que se dio
+ *   (o se renovó) o desde que se cargó, y frena todo lo nuevo, también los canjes: protege a quien tiene su dinero en
+ *   camino.
  * - **Los topes del día**: `COMPRAS_QR_DIA` compras dadas por día entre todos y `COMPRAS_POR_PERSONA_DIA` por persona,
  *   contando cada cambio de producto. Renovar la misma compra no cuenta.
  * - **El recargo** se ata a la persona desde que el sitio avisa la carga (`POST /v1/compra/cargar`): desde ahí toda orden
@@ -48,8 +49,9 @@ export const AVISOS_POR_COMPRA = 3;
 /** Lo más que la vigilancia de firmas explica por la compra con QR en un día: personas con una compra cargada. */
 export const TECHO_PERSONAS_FIRMAS = 20;
 /**
- * Lo que puede gastar la primera compra con QR de una persona, en créditos de Pollar: la verificación, la línea, la
- * cuenta de paso, los tramos, las aprobaciones y el pago con el saldo. Las siguientes, sin la verificación ni la línea.
+ * Lo que puede gastar una compra con QR, en créditos de Pollar, mientras la persona no pagó su primera: la verificación,
+ * la línea, la cuenta de paso, los tramos, las aprobaciones y el pago con el saldo. Desde que la pagó, sin la
+ * verificación ni la línea.
  */
 export const RESERVA_QR_PRIMERA = 380;
 export const RESERVA_QR_SIGUIENTE = 150;
@@ -247,9 +249,9 @@ export class ComprasQr {
   }
 
   /**
-   * Lo que reserva una compra: lo que puede gastar la carga (la primera vez de la persona o las siguientes) más lo que
-   * promete el paquete, a `CREDITOS_POR_SORTEO` por sorteo y, si la persona todavía no tiene alta, `CREDITOS_POR_ALTA` por
-   * la activación. Con las dos en "0", como en mainnet, reserva solo lo de la carga: 380 la primera vez o 150 las siguientes.
+   * Lo que reserva una compra: lo que puede gastar la carga (380 mientras la persona no pagó su primera compra con QR,
+   * 150 desde ahí) más lo que promete el paquete, a `CREDITOS_POR_SORTEO` por sorteo y, si la persona todavía no tiene
+   * alta, `CREDITOS_POR_ALTA` por la activación. Con las dos en "0", como en mainnet, reserva solo lo de la carga: 380 o 150.
    */
   reservaDe(p: { producto: Producto; primera: boolean; altaNueva: boolean; creditosPorSorteo: number; creditosPorAlta: number }): number {
     return (p.primera ? RESERVA_QR_PRIMERA : RESERVA_QR_SIGUIENTE) + p.creditosPorSorteo * p.producto.sorteos + (p.altaNueva ? p.creditosPorAlta : 0);

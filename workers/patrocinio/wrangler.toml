@@ -113,21 +113,26 @@ PRECIOS = "alta:4:3:90,p10:10:10:365"
 # alta sin activar, sobre la base de 300. En "0" desde el 28 de noviembre de 2026: el piso queda en la base. Lo que
 # gasta créditos de Pollar, por unidad (la misma lista de docs/operacion.md y del README):
 # - Cada ingreso con Google en Oficial (la billetera se crea al entrar): 15.
-# - Cada cuenta que se activa (con tarjeta, con el regalo, admitida a mano o por una campaña): 30.
+# - Cada cuenta que se activa (con tarjeta, con el regalo, admitida a mano, por una campaña o con el alta de quien
+#   ganó): 30.
 # - Cada sorteo que se usa (el sello y el sorteo, dos firmas de 20): 40.
 # - Cada reintento de una firma: 20.
 # - Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).
 # - Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de
 #   bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.
 # - Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.
-# - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: unos 40 al activarse y abrir la línea, con los 30 de la activación adentro.
+# - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de
+#   la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca
+#   entró a Oficial.
 # - Cada pago de un premio o retiro firmado con una cuenta de Google: 20.
 # - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la
 #   cuenta es nueva.
 # - Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `"0"`): 40 por sorteo del paquete, más 30 si la cuenta
 #   es nueva.
-# - Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): 380 de la carga la primera vez de la persona o 150 las
-#   siguientes, más lo del paquete.
+# - Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy, `ALTAS_PAGO` en
+#   `"0"`): 20 de la firma del pago, más lo del paquete.
+# - Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): hasta 380 de la carga mientras la persona no pagó su primera
+#   compra con QR y hasta 150 desde ahí, más lo del paquete.
 # Con `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` en `"0"` el servicio no reserva nada de esto, salvo la carga de cada
 # compra con QR en curso (380 o 150): el piso queda en 300 y lo ya dado se paga con lo que haya cuando se usa.
 # El margen del regalo (`RESERVA_REGALO_CREDITOS`, 3.000) frena solo los regalos nuevos y `RESERVA_CARGA_CREDITOS` solo
@@ -137,8 +142,9 @@ PRECIOS = "alta:4:3:90,p10:10:10:365"
 CREDITOS_POR_SORTEO = "0"
 CREDITOS_POR_ALTA = "0"
 # La carga con QR: con "1", GET /v1/carga/cupo dice abierta mientras las altas no estén pausadas y los créditos de Pollar
-# pasen el piso más RESERVA_CARGA_CREDITOS. Cerrada hasta que se pruebe. La reserva va en 8400 la semana del evento (lo
-# que piden las tarjetas sin canjear, encima del piso): ninguna compra empieza si se come eso. El lunes vuelve a 400.
+# pasen el piso, lo reservado por las compras con QR en curso y RESERVA_CARGA_CREDITOS. Cerrada hasta que se pruebe. La
+# reserva va en 8400 la semana del evento (lo que piden las tarjetas sin canjear, encima del piso): ninguna compra
+# empieza ni nace una orden si se come eso. El lunes vuelve a 400.
 CARGAS = "0"
 RESERVA_CARGA_CREDITOS = "8400"
 # La compra de un paquete pagando con QR (POST /v1/compra/empezar, /cargar y /anular). Cerrada con el código de la venta
@@ -188,8 +194,8 @@ PAGOS_RECHAZADOS_DIA = "20"
 ALTAS_PREMIO_DIA = "100"
 # El regalo de bienvenida (POST /v1/alta/gratis): quien entra con su cuenta activa y organiza sus primeros sorteos
 # oficiales gratis, una vez por persona. Abierto: solo "0" lo cierra (en caliente, el ajuste bienvenida_cerrada en 1).
-# Si no pasa (cerrado, un freno o el margen de abajo), la cuenta se activa igual, sin el regalo. Con el piso en "0", dar
-# el regalo no aparta nada: sus sorteos se pagan cuando se usan.
+# Si no pasa (cerrado, un freno o el margen de abajo), la cuenta se activa igual, sin el regalo. Con CREDITOS_POR_SORTEO
+# y CREDITOS_POR_ALTA en "0", dar el regalo no aparta nada: sus sorteos se pagan cuando se usan.
 BIENVENIDA = "1"
 # Los sorteos del regalo (de 1 a 10) y los días que valen (de 1 a 365).
 BIENVENIDA_SORTEOS = "3"
@@ -201,7 +207,7 @@ BIENVENIDA_HORA = ""
 BIENVENIDA_POR_IP = ""
 # El margen del regalo, en créditos de Pollar (no es un tope de personas): el regalo nuevo pasa solo si después quedan
 # estos créditos por encima del piso y de lo reservado por las compras con QR cargadas. Cuida los créditos que hay, no
-# los sorteos ya dados: con el piso en "0" nada los guarda. Sin el regalo, la cuenta se activa igual: activar deja
+# los sorteos ya dados: con las dos variables en "0" nada los guarda. Sin el regalo, la cuenta se activa igual: activar deja
 # encima del piso el lugar de diez altas de premio (ALTAS_PREMIO_GUARDADAS por CREDITOS_POR_ALTA), y con
 # CREDITOS_POR_ALTA en "0" no guarda ninguno. Los cupones, los premios y las órdenes miran el piso solo. Hasta 50000. En
 # caliente: reserva_regalo (de 1 a 50000, y 0 vuelve a este valor).

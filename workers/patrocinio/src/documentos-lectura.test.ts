@@ -129,14 +129,14 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
 });
 
 // Con las dos variables en "0", el canje (`pausa` en rutas-altas.ts) solo se frena con los créditos por debajo de 300 más
-// lo reservado por las compras con QR: `margen` por debajo de la cuenta de las tarjetas no pausa nada. Ningún documento
+// lo reservado por las compras con QR cargadas: `margen` por debajo de la cuenta de las tarjetas no pausa nada. Ningún documento
 // puede prometer ese freno, ni pedir una cuenta con un dato que `estado` no trae (lo que le queda por gastar a una tarjeta
 // ya canjeada). La regla práctica es la misma en la hoja de operación y en el README del portero.
 describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
   const REGLA = "cada tarjeta del evento cuenta 165, canjeada o no, hasta que el evento termine";
   const CUENTA =
-    "**`margen` ≥ 165 × (tarjetas del evento, canjeadas o no, + personas esperadas con el regalo) + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × (sorteos admitidos a mano + ganadores con cuenta nueva) + lo que sumen las campañas, los paquetes y las compras con QR**";
-  const SOLO_300 = "solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR";
+    "**`margen` ≥ 165 × (tarjetas del evento, canjeadas o no, + personas esperadas con el regalo) + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**";
+  const SOLO_300 = "solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR cargadas";
   const ALERTA = "300 + 165 × tarjetas del evento, canjeadas o no";
   const cuantoCargar = readme.slice(readme.indexOf("- **Cuánto cargar y qué mirar el día de un evento.**")).split("\n")[0];
   const antes = hoja.slice(hoja.indexOf("## Antes del evento"), hoja.indexOf("## Durante el evento"));
@@ -186,24 +186,27 @@ describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
 });
 
 // Todo lo que gasta créditos de Pollar, con su costo por unidad, leído del código: los canjes y el ingreso (`rutas-altas.ts`),
-// el regalo de bienvenida (`BIENVENIDA_SORTEOS`), lo admitido a mano, el alta de quien ganó, las campañas
-// (`ORGANIZADORA_SORTEOS`), los paquetes y la compra con QR (`compras.ts`, `RESERVA_QR_PRIMERA` y `RESERVA_QR_SIGUIENTE`).
+// el regalo de bienvenida (`BIENVENIDA_SORTEOS`), lo admitido a mano, el alta de quien ganó (la activación y el voto de la
+// línea, dos firmas distintas como en `FIRMAS_POR_COMPRA`), las campañas (`ORGANIZADORA_SORTEOS`), los paquetes, el pago con
+// el saldo de la cuenta de Google (una firma, como en `ComprasQr.firmas`) y la compra con QR (`compras.ts`,
+// `RESERVA_QR_PRIMERA` hasta que la persona paga su primera compra, `pagoLaPrimera`, y `RESERVA_QR_SIGUIENTE` desde ahí).
 // Con las dos variables en "0" el piso no reserva nada de eso: la lista es la misma, palabra por palabra, en la hoja de
 // operación, en el README del portero y en el comentario del piso de `wrangler.toml`.
 describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares", () => {
   const LISTA = [
     "Cada ingreso con Google en Oficial (la billetera se crea al entrar): 15.",
-    "Cada cuenta que se activa (con tarjeta, con el regalo, admitida a mano o por una campaña): 30.",
+    "Cada cuenta que se activa (con tarjeta, con el regalo, admitida a mano, por una campaña o con el alta de quien ganó): 30.",
     "Cada sorteo que se usa (el sello y el sorteo, dos firmas de 20): 40.",
     "Cada reintento de una firma: 20.",
     "Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).",
     "Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.",
     "Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.",
-    "Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: unos 40 al activarse y abrir la línea, con los 30 de la activación adentro.",
+    "Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca entró a Oficial.",
     "Cada pago de un premio o retiro firmado con una cuenta de Google: 20.",
     "Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la cuenta es nueva.",
     'Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `"0"`): 40 por sorteo del paquete, más 30 si la cuenta es nueva.',
-    'Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): 380 de la carga la primera vez de la persona o 150 las siguientes, más lo del paquete.',
+    'Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy, `ALTAS_PAGO` en `"0"`): 20 de la firma del pago, más lo del paquete.',
+    'Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): hasta 380 de la carga mientras la persona no pagó su primera compra con QR y hasta 150 desde ahí, más lo del paquete.',
   ];
   const NO_RESERVA =
     'Con `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` en `"0"` el servicio no reserva nada de esto, salvo la carga de cada compra con QR en curso (380 o 150): el piso queda en 300 y lo ya dado se paga con lo que haya cuando se usa.';
@@ -262,6 +265,43 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     expect(durante).toContain(NO_RESERVA);
   });
 
+  // Lo que se reserva por una compra con QR lleva lo del paquete solo con las variables por encima de 0: donde una copia
+  // diga que suma lo que promete el paquete, lo que sigue aclara que con las dos en "0" no se reserva.
+  for (const [nombre, texto] of [
+    ["docs/operacion.md", hoja],
+    ["workers/patrocinio/README.md", readme],
+    ["workers/patrocinio/wrangler.toml", wrangler.split("\n").map((l) => l.replace(/^#\s?/, "").trim()).join(" ")],
+  ] as const) {
+    it(`${nombre} no dice que una compra reserva lo que promete el paquete sin aclarar el 0`, () => {
+      const frase = "más lo que promete el paquete";
+      for (let i = texto.indexOf(frase); i >= 0; i = texto.indexOf(frase, i + 1)) {
+        const resto = texto.slice(i, i + 400);
+        expect(resto, `${nombre}: ${texto.slice(i, i + 120)}`).toMatch(/en `?"0"`?, como en mainnet, (la reserva es )?solo (la|lo de la|la de la) carga/);
+      }
+    });
+  }
+
+  it("ninguna de las tres copias deja los costos viejos del ganador, de la compra con QR o del piso en 0", () => {
+    const VIEJAS = [
+      "unos 40 al activarse",
+      "con los 30 de la activación adentro",
+      "unos 40 por cada ganador",
+      "40 créditos por ganadora",
+      "ganadora con cuenta nueva como 40",
+      "la primera vez de la persona o 150",
+      "380 la primera compra",
+      "Con el piso en 0",
+      'con el piso en "0"',
+      'Con el piso en "0"',
+      "`margen` no alcanza para un paquete",
+      "Cualquiera que entre a Oficial y toque",
+      "deja sin margen a unas 2 tarjetas.",
+    ];
+    for (const [nombre, texto] of [["hoja", hoja], ["README", readme], ["wrangler.toml", wrangler]] as const) {
+      for (const v of VIEJAS) expect(texto, `${nombre}: ${v}`).not.toContain(v);
+    }
+  });
+
   it("el regalo se puede cerrar antes de abrir el stand, y la hoja dice con qué ajuste", () => {
     const paso2 = antes.slice(antes.indexOf("2. **Los créditos de Pollar.**"), antes.indexOf("\n3. "));
     expect(paso2).toContain('{"clave":"bienvenida_cerrada","valor":1}');
@@ -300,7 +340,9 @@ describe("los comentarios dicen lo que corre con el piso en 0", () => {
   it("reservaDe dice que con las dos variables en 0 una compra reserva solo la carga, 380 o 150", () => {
     const c = comentarioDe(compras, "  reservaDe(p:");
     expect(c).not.toContain("como el piso");
-    expect(c).toContain('Con las dos en "0", como en mainnet, reserva solo lo de la carga: 380 la primera vez o 150 las siguientes');
+    expect(c).toContain("380 mientras la persona no pagó su primera compra con QR, 150 desde ahí");
+    expect(c).not.toContain("la primera vez de la persona");
+    expect(c).toContain('Con las dos en "0", como en mainnet, reserva solo lo de la carga: 380 o 150');
   });
 
   it("las reservas de las compras y de las órdenes dicen qué guardan con el 0", () => {
