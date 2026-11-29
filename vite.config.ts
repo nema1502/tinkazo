@@ -304,21 +304,27 @@ function pruebaDeLlave(): Plugin {
       if (!incluida) return;
       return { build: { rollupOptions: { input: { "prueba-llave": resolve(__dirname, "prueba/llave/index.html") } } } };
     },
+    // Los dos ganchos llevan filtro: el armado los llama solo por el par opcional del kit y no por cada módulo del sitio, y
+    // con la prueba apagada no devuelven nada.
     resolveId: {
       order: "pre",
+      filter: { id: /^@creit-tech\/stellar-wallets-kit/ },
       handler(source, importer) {
         if (!incluida || !source.startsWith("@creit-tech/stellar-wallets-kit")) return null;
         if (!importer || !/\/smart-account-kit@|\/node_modules\/smart-account-kit\//.test(rutaNormal(importer))) return null;
         return SIN_WALLETS_KIT;
       },
     },
-    load(id) {
-      if (id !== SIN_WALLETS_KIT) return null;
-      return [
-        'const falla = () => { throw new Error("stellar-wallets-kit no se usa en la prueba de la llave"); };',
-        "export const StellarWalletsKit = { init: falla };",
-        "export const sep43Modules = falla;",
-      ].join("\n");
+    load: {
+      filter: { id: /^\0tinkazo-sin-wallets-kit$/ },
+      handler(id) {
+        if (!incluida || id !== SIN_WALLETS_KIT) return null;
+        return [
+          'const falla = () => { throw new Error("stellar-wallets-kit no se usa en la prueba de la llave"); };',
+          "export const StellarWalletsKit = { init: falla };",
+          "export const sep43Modules = falla;",
+        ].join("\n");
+      },
     },
     generateBundle(_salida, bundle) {
       const trozos = Object.values(bundle).filter((t) => t.type === "chunk");

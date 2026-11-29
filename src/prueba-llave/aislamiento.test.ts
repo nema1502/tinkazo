@@ -85,6 +85,15 @@ describe("el plugin del armado", () => {
     expect(bloque.slice(0, incluida)).not.toContain("esModuloQueTraeElKit");
   });
 
+  it("resolveId y load llevan filtro: el armado no los llama por cada módulo, y con la prueba apagada no hacen nada", () => {
+    const bloque = config.slice(config.indexOf("function pruebaDeLlave"), config.indexOf("Las páginas de lectura se adelantan"));
+    expect(bloque).toMatch(/resolveId:\s*\{\s*order:\s*"pre",[\s\S]*?filter:\s*\{\s*id:\s*\/\^@creit-tech\\\/stellar-wallets-kit\/\s*\}/);
+    expect(bloque).toMatch(/load:\s*\{[\s\S]*?filter:\s*\{\s*id:\s*\/\^\\0tinkazo-sin-wallets-kit\$\/\s*\}/);
+    expect(bloque).not.toMatch(/\bload\(id\)/);
+    // El filtro de load tiene que coincidir con el módulo que devuelve resolveId.
+    expect(config).toContain('const SIN_WALLETS_KIT = "\\0tinkazo-sin-wallets-kit";');
+  });
+
   it("solo actúa al construir y no toca la configuración general de external ni de dedupe", () => {
     const bloque = config.slice(config.indexOf("function pruebaDeLlave"), config.indexOf("Las páginas de lectura se adelantan"));
     expect(bloque).toContain('apply: "build"');
