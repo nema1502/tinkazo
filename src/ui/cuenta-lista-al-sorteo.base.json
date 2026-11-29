@@ -1,0 +1,602 @@
+{
+ "lista|lista|entrada": {
+  "n": 104,
+  "huella": "41ce89145c2d2a39be2a9bd57d41edd5"
+ },
+ "lista|lista|entrada-con-lista": {
+  "n": 104,
+  "huella": "1e86df05a8a810e334f333f73ed34862"
+ },
+ "lista|lista|sello": {
+  "n": 104,
+  "huella": "1e86df05a8a810e334f333f73ed34862"
+ },
+ "lista|lista|sorteo": {
+  "n": 104,
+  "huella": "6ca5d8661836cf795943086678453ec0"
+ },
+ "lista|lista|premio": {
+  "n": 104,
+  "huella": "1338319e31fad489557690ced8d23100"
+ },
+ "lista|lista|pago": {
+  "n": 104,
+  "huella": "83817b9ae92508ca49192fa16a1043dd"
+ },
+ "lista|falta|entrada": {
+  "n": 104,
+  "huella": "94535691c33493359c3640de4b8b66c0"
+ },
+ "lista|falta|entrada-con-lista": {
+  "n": 104,
+  "huella": "94535691c33493359c3640de4b8b66c0"
+ },
+ "lista|falta|sello": {
+  "n": 104,
+  "huella": "94535691c33493359c3640de4b8b66c0"
+ },
+ "lista|falta|sorteo": {
+  "n": 104,
+  "huella": "94535691c33493359c3640de4b8b66c0"
+ },
+ "lista|falta|premio": {
+  "n": 104,
+  "huella": "6c7d196ba54c62fa20953a2fa64c73e7"
+ },
+ "lista|falta|pago": {
+  "n": 104,
+  "huella": "c17fea7a132b8b6f1195158638c4a65f"
+ },
+ "lista|aparato-nuevo|entrada": {
+  "n": 104,
+  "huella": "97a56ae7f55cb7931b1e06c66e7dc6c2"
+ },
+ "lista|aparato-nuevo|entrada-con-lista": {
+  "n": 104,
+  "huella": "97a56ae7f55cb7931b1e06c66e7dc6c2"
+ },
+ "lista|aparato-nuevo|sello": {
+  "n": 104,
+  "huella": "97a56ae7f55cb7931b1e06c66e7dc6c2"
+ },
+ "lista|aparato-nuevo|sorteo": {
+  "n": 104,
+  "huella": "97a56ae7f55cb7931b1e06c66e7dc6c2"
+ },
+ "lista|aparato-nuevo|premio": {
+  "n": 104,
+  "huella": "d41db5868508cca4aff8d1bfec63e639"
+ },
+ "lista|aparato-nuevo|pago": {
+  "n": 104,
+  "huella": "e2e33c26883288cb5f5fb060a7b1f577"
+ },
+ "lista|sin-forma|entrada": {
+  "n": 104,
+  "huella": "bc0aa277ecf6982a4610c0dbd674a2ab"
+ },
+ "lista|sin-forma|entrada-con-lista": {
+  "n": 104,
+  "huella": "bc0aa277ecf6982a4610c0dbd674a2ab"
+ },
+ "lista|sin-forma|sello": {
+  "n": 104,
+  "huella": "bc0aa277ecf6982a4610c0dbd674a2ab"
+ },
+ "lista|sin-forma|sorteo": {
+  "n": 104,
+  "huella": "bc0aa277ecf6982a4610c0dbd674a2ab"
+ },
+ "lista|sin-forma|premio": {
+  "n": 104,
+  "huella": "bf8eea44a9fca2a39beb7c5cc3e0b66c"
+ },
+ "lista|sin-forma|pago": {
+  "n": 104,
+  "huella": "9c5e12ba12afe796b43d03fae9f4577f"
+ },
+ "lista|no-se-sabe|entrada": {
+  "n": 104,
+  "huella": "84ea0846f16322ce93596b3d7f071828"
+ },
+ "lista|no-se-sabe|entrada-con-lista": {
+  "n": 104,
+  "huella": "84ea0846f16322ce93596b3d7f071828"
+ },
+ "lista|no-se-sabe|sello": {
+  "n": 104,
+  "huella": "84ea0846f16322ce93596b3d7f071828"
+ },
+ "lista|no-se-sabe|sorteo": {
+  "n": 104,
+  "huella": "84ea0846f16322ce93596b3d7f071828"
+ },
+ "lista|no-se-sabe|premio": {
+  "n": 104,
+  "huella": "7609672916aae57ee76daf817a140429"
+ },
+ "lista|no-se-sabe|pago": {
+  "n": 104,
+  "huella": "8a6654cc3d14daa06ace7f2f8459b7b6"
+ },
+ "falta|lista|entrada": {
+  "n": 104,
+  "huella": "7655b8c695b9b0262a5fbb2b48cded93"
+ },
+ "falta|lista|entrada-con-lista": {
+  "n": 104,
+  "huella": "7655b8c695b9b0262a5fbb2b48cded93"
+ },
+ "falta|lista|sello": {
+  "n": 104,
+  "huella": "7655b8c695b9b0262a5fbb2b48cded93"
+ },
+ "falta|lista|sorteo": {
+  "n": 104,
+  "huella": "7655b8c695b9b0262a5fbb2b48cded93"
+ },
+ "falta|lista|premio": {
+  "n": 104,
+  "huella": "a8b0731d95088f52720e4d056ad176b4"
+ },
+ "falta|lista|pago": {
+  "n": 104,
+  "huella": "090091d7024dc0c7d0a119baa274bba5"
+ },
+ "falta|falta|entrada": {
+  "n": 104,
+  "huella": "ec132c63cf3cf840fc161f05069b1dcb"
+ },
+ "falta|falta|entrada-con-lista": {
+  "n": 104,
+  "huella": "ec132c63cf3cf840fc161f05069b1dcb"
+ },
+ "falta|falta|sello": {
+  "n": 104,
+  "huella": "ec132c63cf3cf840fc161f05069b1dcb"
+ },
+ "falta|falta|sorteo": {
+  "n": 104,
+  "huella": "ec132c63cf3cf840fc161f05069b1dcb"
+ },
+ "falta|falta|premio": {
+  "n": 104,
+  "huella": "cec9e06ece6ba5ab0cf7143f2731ff9e"
+ },
+ "falta|falta|pago": {
+  "n": 104,
+  "huella": "321a15d4a66b38f3fa8778cfdb53b64b"
+ },
+ "falta|aparato-nuevo|entrada": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "falta|aparato-nuevo|entrada-con-lista": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "falta|aparato-nuevo|sello": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "falta|aparato-nuevo|sorteo": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "falta|aparato-nuevo|premio": {
+  "n": 104,
+  "huella": "464526d5a8dbf767ddbb653d186643c7"
+ },
+ "falta|aparato-nuevo|pago": {
+  "n": 104,
+  "huella": "dc85679c5bbc748d323e824418b53398"
+ },
+ "falta|sin-forma|entrada": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "falta|sin-forma|entrada-con-lista": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "falta|sin-forma|sello": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "falta|sin-forma|sorteo": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "falta|sin-forma|premio": {
+  "n": 104,
+  "huella": "094436147b460771cff0bd0ffa5f9d8b"
+ },
+ "falta|sin-forma|pago": {
+  "n": 104,
+  "huella": "681583216cbb1bebe790ca5cfd36078b"
+ },
+ "falta|no-se-sabe|entrada": {
+  "n": 104,
+  "huella": "ec132c63cf3cf840fc161f05069b1dcb"
+ },
+ "falta|no-se-sabe|entrada-con-lista": {
+  "n": 104,
+  "huella": "ec132c63cf3cf840fc161f05069b1dcb"
+ },
+ "falta|no-se-sabe|sello": {
+  "n": 104,
+  "huella": "ec132c63cf3cf840fc161f05069b1dcb"
+ },
+ "falta|no-se-sabe|sorteo": {
+  "n": 104,
+  "huella": "ec132c63cf3cf840fc161f05069b1dcb"
+ },
+ "falta|no-se-sabe|premio": {
+  "n": 104,
+  "huella": "cec9e06ece6ba5ab0cf7143f2731ff9e"
+ },
+ "falta|no-se-sabe|pago": {
+  "n": 104,
+  "huella": "321a15d4a66b38f3fa8778cfdb53b64b"
+ },
+ "preparando|lista|entrada": {
+  "n": 104,
+  "huella": "3704a9723beef5f38061908d89ef06c9"
+ },
+ "preparando|lista|entrada-con-lista": {
+  "n": 104,
+  "huella": "3704a9723beef5f38061908d89ef06c9"
+ },
+ "preparando|lista|sello": {
+  "n": 104,
+  "huella": "3704a9723beef5f38061908d89ef06c9"
+ },
+ "preparando|lista|sorteo": {
+  "n": 104,
+  "huella": "3704a9723beef5f38061908d89ef06c9"
+ },
+ "preparando|lista|premio": {
+  "n": 104,
+  "huella": "e606ded3a05fea4edb1400942bac76a0"
+ },
+ "preparando|lista|pago": {
+  "n": 104,
+  "huella": "3a7c726ccc516527c524e9a547f21aa2"
+ },
+ "preparando|falta|entrada": {
+  "n": 104,
+  "huella": "dae59457ddbd582dcb4cf75e5aa4db00"
+ },
+ "preparando|falta|entrada-con-lista": {
+  "n": 104,
+  "huella": "dae59457ddbd582dcb4cf75e5aa4db00"
+ },
+ "preparando|falta|sello": {
+  "n": 104,
+  "huella": "dae59457ddbd582dcb4cf75e5aa4db00"
+ },
+ "preparando|falta|sorteo": {
+  "n": 104,
+  "huella": "dae59457ddbd582dcb4cf75e5aa4db00"
+ },
+ "preparando|falta|premio": {
+  "n": 104,
+  "huella": "f35f8391351dd17160643ebcca522150"
+ },
+ "preparando|falta|pago": {
+  "n": 104,
+  "huella": "2ee7130b971a0901f677087fb9cbfc80"
+ },
+ "preparando|aparato-nuevo|entrada": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "preparando|aparato-nuevo|entrada-con-lista": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "preparando|aparato-nuevo|sello": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "preparando|aparato-nuevo|sorteo": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "preparando|aparato-nuevo|premio": {
+  "n": 104,
+  "huella": "464526d5a8dbf767ddbb653d186643c7"
+ },
+ "preparando|aparato-nuevo|pago": {
+  "n": 104,
+  "huella": "dc85679c5bbc748d323e824418b53398"
+ },
+ "preparando|sin-forma|entrada": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "preparando|sin-forma|entrada-con-lista": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "preparando|sin-forma|sello": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "preparando|sin-forma|sorteo": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "preparando|sin-forma|premio": {
+  "n": 104,
+  "huella": "094436147b460771cff0bd0ffa5f9d8b"
+ },
+ "preparando|sin-forma|pago": {
+  "n": 104,
+  "huella": "681583216cbb1bebe790ca5cfd36078b"
+ },
+ "preparando|no-se-sabe|entrada": {
+  "n": 104,
+  "huella": "dae59457ddbd582dcb4cf75e5aa4db00"
+ },
+ "preparando|no-se-sabe|entrada-con-lista": {
+  "n": 104,
+  "huella": "dae59457ddbd582dcb4cf75e5aa4db00"
+ },
+ "preparando|no-se-sabe|sello": {
+  "n": 104,
+  "huella": "dae59457ddbd582dcb4cf75e5aa4db00"
+ },
+ "preparando|no-se-sabe|sorteo": {
+  "n": 104,
+  "huella": "dae59457ddbd582dcb4cf75e5aa4db00"
+ },
+ "preparando|no-se-sabe|premio": {
+  "n": 104,
+  "huella": "f35f8391351dd17160643ebcca522150"
+ },
+ "preparando|no-se-sabe|pago": {
+  "n": 104,
+  "huella": "2ee7130b971a0901f677087fb9cbfc80"
+ },
+ "fallo|lista|entrada": {
+  "n": 104,
+  "huella": "bb87f5e49e787986b8ac19c02cfed90f"
+ },
+ "fallo|lista|entrada-con-lista": {
+  "n": 104,
+  "huella": "bb87f5e49e787986b8ac19c02cfed90f"
+ },
+ "fallo|lista|sello": {
+  "n": 104,
+  "huella": "bb87f5e49e787986b8ac19c02cfed90f"
+ },
+ "fallo|lista|sorteo": {
+  "n": 104,
+  "huella": "bb87f5e49e787986b8ac19c02cfed90f"
+ },
+ "fallo|lista|premio": {
+  "n": 104,
+  "huella": "0883c96c9c7d3c9bb71ce66736b80a9b"
+ },
+ "fallo|lista|pago": {
+  "n": 104,
+  "huella": "9965a9ae77d6257d503b89a719ea5cd3"
+ },
+ "fallo|falta|entrada": {
+  "n": 104,
+  "huella": "33ce452c18cbcdb7e6af42fabd066b52"
+ },
+ "fallo|falta|entrada-con-lista": {
+  "n": 104,
+  "huella": "33ce452c18cbcdb7e6af42fabd066b52"
+ },
+ "fallo|falta|sello": {
+  "n": 104,
+  "huella": "33ce452c18cbcdb7e6af42fabd066b52"
+ },
+ "fallo|falta|sorteo": {
+  "n": 104,
+  "huella": "33ce452c18cbcdb7e6af42fabd066b52"
+ },
+ "fallo|falta|premio": {
+  "n": 104,
+  "huella": "662657eac2359206af4c3d64a506c4b1"
+ },
+ "fallo|falta|pago": {
+  "n": 104,
+  "huella": "3800209e39eef8c262cb4de646b7a021"
+ },
+ "fallo|aparato-nuevo|entrada": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "fallo|aparato-nuevo|entrada-con-lista": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "fallo|aparato-nuevo|sello": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "fallo|aparato-nuevo|sorteo": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "fallo|aparato-nuevo|premio": {
+  "n": 104,
+  "huella": "464526d5a8dbf767ddbb653d186643c7"
+ },
+ "fallo|aparato-nuevo|pago": {
+  "n": 104,
+  "huella": "dc85679c5bbc748d323e824418b53398"
+ },
+ "fallo|sin-forma|entrada": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "fallo|sin-forma|entrada-con-lista": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "fallo|sin-forma|sello": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "fallo|sin-forma|sorteo": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "fallo|sin-forma|premio": {
+  "n": 104,
+  "huella": "094436147b460771cff0bd0ffa5f9d8b"
+ },
+ "fallo|sin-forma|pago": {
+  "n": 104,
+  "huella": "681583216cbb1bebe790ca5cfd36078b"
+ },
+ "fallo|no-se-sabe|entrada": {
+  "n": 104,
+  "huella": "33ce452c18cbcdb7e6af42fabd066b52"
+ },
+ "fallo|no-se-sabe|entrada-con-lista": {
+  "n": 104,
+  "huella": "33ce452c18cbcdb7e6af42fabd066b52"
+ },
+ "fallo|no-se-sabe|sello": {
+  "n": 104,
+  "huella": "33ce452c18cbcdb7e6af42fabd066b52"
+ },
+ "fallo|no-se-sabe|sorteo": {
+  "n": 104,
+  "huella": "33ce452c18cbcdb7e6af42fabd066b52"
+ },
+ "fallo|no-se-sabe|premio": {
+  "n": 104,
+  "huella": "662657eac2359206af4c3d64a506c4b1"
+ },
+ "fallo|no-se-sabe|pago": {
+  "n": 104,
+  "huella": "3800209e39eef8c262cb4de646b7a021"
+ },
+ "no-se-sabe|lista|entrada": {
+  "n": 104,
+  "huella": "243a42c7326c2f97a51acf713bcf0128"
+ },
+ "no-se-sabe|lista|entrada-con-lista": {
+  "n": 104,
+  "huella": "243a42c7326c2f97a51acf713bcf0128"
+ },
+ "no-se-sabe|lista|sello": {
+  "n": 104,
+  "huella": "243a42c7326c2f97a51acf713bcf0128"
+ },
+ "no-se-sabe|lista|sorteo": {
+  "n": 104,
+  "huella": "243a42c7326c2f97a51acf713bcf0128"
+ },
+ "no-se-sabe|lista|premio": {
+  "n": 104,
+  "huella": "070e2efd24749f80cd1d7897794bd86e"
+ },
+ "no-se-sabe|lista|pago": {
+  "n": 104,
+  "huella": "65e4b581b51a9d328d84aaf615ea8f1c"
+ },
+ "no-se-sabe|falta|entrada": {
+  "n": 104,
+  "huella": "5de7c766eb5c7184e1183ddcf3825a84"
+ },
+ "no-se-sabe|falta|entrada-con-lista": {
+  "n": 104,
+  "huella": "5de7c766eb5c7184e1183ddcf3825a84"
+ },
+ "no-se-sabe|falta|sello": {
+  "n": 104,
+  "huella": "5de7c766eb5c7184e1183ddcf3825a84"
+ },
+ "no-se-sabe|falta|sorteo": {
+  "n": 104,
+  "huella": "5de7c766eb5c7184e1183ddcf3825a84"
+ },
+ "no-se-sabe|falta|premio": {
+  "n": 104,
+  "huella": "5303b1e033751f2f9e7b0df2a012b5a8"
+ },
+ "no-se-sabe|falta|pago": {
+  "n": 104,
+  "huella": "d09ebbab425220209c05298a3a647a35"
+ },
+ "no-se-sabe|aparato-nuevo|entrada": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "no-se-sabe|aparato-nuevo|entrada-con-lista": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "no-se-sabe|aparato-nuevo|sello": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "no-se-sabe|aparato-nuevo|sorteo": {
+  "n": 104,
+  "huella": "32867987f236c030b5044e43a27a9033"
+ },
+ "no-se-sabe|aparato-nuevo|premio": {
+  "n": 104,
+  "huella": "464526d5a8dbf767ddbb653d186643c7"
+ },
+ "no-se-sabe|aparato-nuevo|pago": {
+  "n": 104,
+  "huella": "dc85679c5bbc748d323e824418b53398"
+ },
+ "no-se-sabe|sin-forma|entrada": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "no-se-sabe|sin-forma|entrada-con-lista": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "no-se-sabe|sin-forma|sello": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "no-se-sabe|sin-forma|sorteo": {
+  "n": 104,
+  "huella": "c2f4d082f22863dfa8d1bea5686955ec"
+ },
+ "no-se-sabe|sin-forma|premio": {
+  "n": 104,
+  "huella": "094436147b460771cff0bd0ffa5f9d8b"
+ },
+ "no-se-sabe|sin-forma|pago": {
+  "n": 104,
+  "huella": "681583216cbb1bebe790ca5cfd36078b"
+ },
+ "no-se-sabe|no-se-sabe|entrada": {
+  "n": 104,
+  "huella": "5de7c766eb5c7184e1183ddcf3825a84"
+ },
+ "no-se-sabe|no-se-sabe|entrada-con-lista": {
+  "n": 104,
+  "huella": "5de7c766eb5c7184e1183ddcf3825a84"
+ },
+ "no-se-sabe|no-se-sabe|sello": {
+  "n": 104,
+  "huella": "5de7c766eb5c7184e1183ddcf3825a84"
+ },
+ "no-se-sabe|no-se-sabe|sorteo": {
+  "n": 104,
+  "huella": "5de7c766eb5c7184e1183ddcf3825a84"
+ },
+ "no-se-sabe|no-se-sabe|premio": {
+  "n": 104,
+  "huella": "5303b1e033751f2f9e7b0df2a012b5a8"
+ },
+ "no-se-sabe|no-se-sabe|pago": {
+  "n": 104,
+  "huella": "d09ebbab425220209c05298a3a647a35"
+ }
+}
