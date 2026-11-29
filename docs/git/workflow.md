@@ -25,13 +25,13 @@ Por ejemplo, `fix/issue-123-cierre-de-sala`. El número de los ejemplos de esta 
 | `hotfix/` | Algo roto en producción (tinkazo.app, la red principal, un servicio desplegado) o en la semana de un evento, que no puede esperar | `hotfix/issue-123-sello-no-entra` |
 | `refactor/` | Cambia cómo está escrito el código sin cambiar lo que hace: las mismas pruebas pasan y no hay texto visible nuevo | `refactor/issue-123-partir-campana-sala` |
 | `docs/` | Solo documentos, guías o comentarios | `docs/issue-123-guia-de-ramas` |
-| `chore/` | Dependencias, integración continua, guiones y configuración | `chore/issue-123-subir-vitest` |
+| `chore/` | Dependencias, integración continua, guiones y configuración | `chore/issue-123-subir-version-de-vitest` |
 
 Un `hotfix/` lleva el cambio más chico que arregla el problema y nada más. Sigue el mismo camino que cualquier rama (nace de `main`, pedido contra `main`, revisión de la dirección), y se avisa en el issue que es urgente. Lo que haga falta ordenar después va en otro issue con su propia rama.
 
 ## Paso a paso
 
-Estos pasos son para quien trabaja en el repositorio original. Desde una copia propia, `origin` es tu copia y su `main` puede estar viejo. Agregá una vez el repositorio original con `git remote add upstream https://github.com/nema1502/tinkazo.git` y, en todo lo que sigue, `main` se trae de ahí: la rama nace con `git fetch upstream` y `git switch -c <rama> upstream/main`, y donde dice `origin/main` va `upstream/main`. La rama se sube siempre a `origin`, la primera vez con `-u` como en el paso 3.
+Estos pasos son para quien trabaja en el repositorio original. Desde una copia propia, `origin` es tu copia y su `main` puede estar viejo. Agregá una vez el repositorio original con `git remote add upstream https://github.com/nema1502/tinkazo.git` y, en todo lo que sigue, `main` se trae de ahí: la rama nace con `git fetch upstream` y `git switch -c <rama> upstream/main`, donde dice `git fetch origin` va `git fetch upstream`, donde dice `origin/main` va `upstream/main`, y tu `main` local se pone al día con `git pull --ff-only upstream main`. La rama se sube siempre a `origin`, la primera vez con `-u` como en el paso 3.
 
 1. Partir de `main` al día. Con `--ff-only`, tu `main` solo avanza: si tiene algo propio, la orden se niega y no mezcla nada.
 
@@ -94,12 +94,14 @@ Reglas que no cambian:
 
 ### Si la subida se niega
 
-No la destrabes con `--force`. Quiere decir que en GitHub hay commits que tu rama no tiene, casi siempre un arreglo que la dirección sumó a tu pedido. Traelos, volvé a poner la rama al día (con `upstream/main` si trabajás desde una copia propia) y repetí la subida:
+No la destrabes con `--force`. Quiere decir que en GitHub hay commits que tu rama no tiene, casi siempre un arreglo que la dirección sumó a tu pedido. Traelos, volvé a poner la rama al día y repetí la subida:
 
 ```bash
 git pull --rebase
 git rebase origin/main
 ```
+
+Desde una copia propia, entre las dos órdenes va `git fetch upstream` y el rebase es sobre `upstream/main`.
 
 Después corré otra vez las pruebas y la misma orden de subida.
 
@@ -118,6 +120,8 @@ git branch -d fix/issue-123-cierre-de-sala
 `git branch -d` borra la rama solo si todo lo que tiene ya está en GitHub, y avisa que todavía no la ve unida a `main`: con squash o con rebase los commits de `main` son otros, así que ese aviso es normal.
 
 Si se niega, no la fuerces sin mirar. Puede ser que te quede un commit sin subir, o que la rama de GitHub ya se haya borrado y git no tenga con qué comparar. Comprobá en GitHub que el pedido figura como unido y que el último commit de tu rama, el que muestra `git log -1 fix/issue-123-cierre-de-sala`, está entre los commits del pedido. Compará por el mensaje, porque una puesta al día les cambia el identificador. Si está, no te queda nada sin subir, aunque después del tuyo haya commits de la dirección. Recién entonces va `git branch -D`, que borra sin comprobar nada.
+
+Si la dirección unió tu pedido dentro de un paquete con otros, el tuyo figura como cerrado y no como unido. En ese caso esperá a que lo confirme en el issue antes de borrar la rama.
 
 La rama de GitHub la borra quien abrió el pedido, con el botón *Delete branch* del pedido ya unido.
 

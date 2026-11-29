@@ -178,6 +178,8 @@ describe("docs/git/workflow.md", () => {
   const tipos = (): { tipo: string; ejemplo: string }[] =>
     [...seccion(guiaRamas(), "Los tipos").matchAll(/^\| `([a-z]+)\/` \|.*\| `([^`]+)` \|$/gm)].map((m) => ({ tipo: m[1]!, ejemplo: m[2]! }));
   const FORMATO = /^[a-z]+\/issue-\d+-[a-z0-9]+(-[a-z0-9]+)*$/;
+  /** Cuántas palabras lleva un nombre de rama después del número. */
+  const palabras = (rama: string): number => rama.replace(/^[a-z]+\/issue-\d+-/, "").split("-").length;
 
   /** Las filas de datos de la tabla de tipos: sin el encabezado ni el renglón que lo separa. */
   const filasDeTipos = (): string[] =>
@@ -186,11 +188,13 @@ describe("docs/git/workflow.md", () => {
       .filter((l) => l.startsWith("|"))
       .slice(2);
 
-  /** Las órdenes de los bloques para copiar, una por una: un renglón con varias encadenadas cuenta por cada una. */
+  /**
+   * Las órdenes de los bloques para copiar, una por una: un renglón con varias encadenadas cuenta por cada una.
+   * Se leen todos los bloques, lleven la etiqueta que lleven: un renglón que no es una orden no molesta.
+   */
   const ordenes = (): string[] =>
-    [...guiaRamas().matchAll(/```([a-z]*)\n([\s\S]*?)```/g)]
-      .filter((m) => ["", "bash", "sh", "shell", "console"].includes(m[1]!))
-      .flatMap((m) => m[2]!.split("\n"))
+    [...guiaRamas().matchAll(/```[^\n]*\n([\s\S]*?)```/g)]
+      .flatMap((m) => m[1]!.split("\n"))
       .flatMap((l) => l.split(/&&|\|\||;/))
       .map((l) => l.trim())
       .filter((l) => l !== "");
@@ -199,7 +203,7 @@ describe("docs/git/workflow.md", () => {
   const peligrosa = (orden: string): boolean => {
     const resto = /^git(?: -C \S+)? (.*)$/.exec(orden)?.[1];
     if (resto === undefined) return false;
-    return /^(branch\b.*\s-D\b|reset\b.*--hard\b|clean\b|checkout -- |add (\.|-A|--all)(\s|$)|push\b.*\s(-f|--force)(\s|$))/.test(resto);
+    return /^(branch\b.*\s-D\b|reset\b.*--hard\b|clean\b|checkout -- |add (\.|-A|--all)(\s|$)|push\b.*\s(-f|--force|-d|--delete|--mirror)(\s|$)|push\b.*\s[+:]\S)/.test(resto);
   };
 
   /** El ancla que GitHub le pone a un encabezado. */
@@ -214,6 +218,8 @@ describe("docs/git/workflow.md", () => {
     expect(tipos().length).toBeGreaterThan(0);
     // Una fila mal armada no puede quedar afuera sin que se note: se leen todas las que hay.
     expect(tipos().length).toBe(filasDeTipos().length);
+    // La guía pide de tres a cinco palabras después del número, y sus ejemplos lo cumplen.
+    expect(tipos().filter((t) => palabras(t.ejemplo) < 3 || palabras(t.ejemplo) > 5)).toEqual([]);
     expect(tipos().filter((t) => !t.ejemplo.startsWith(`${t.tipo}/`) || !FORMATO.test(t.ejemplo))).toEqual([]);
   });
 
@@ -252,6 +258,7 @@ describe("docs/git/workflow.md", () => {
   it("la única subida forzada lleva las dos comprobaciones, y es la misma que nombra CONTRIBUTING.md", () => {
     const forzadas = ordenes().filter((o) => o.startsWith("git push") && o.includes("--force"));
     expect(forzadas.length).toBeGreaterThan(0);
+    expect(new Set(forzadas).size).toBe(1);
     expect(forzadas.filter((o) => !(o.includes("--force-with-lease") && o.includes("--force-if-includes")))).toEqual([]);
     expect(seccion(contribuir(), "Ramas")).toContain(forzadas[0]!);
   });
@@ -274,6 +281,9 @@ describe("docs/git/workflow.md", () => {
       "git push -f origin una-rama",
       "git push origin una-rama --force",
       "git -C . push -f",
+      "git push origin +una-rama",
+      "git push origin :una-rama",
+      "git push origin --delete una-rama",
     ];
     const buenas = [
       "git branch -d una-rama",
