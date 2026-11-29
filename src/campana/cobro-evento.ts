@@ -96,7 +96,7 @@ export function aforoDelArchivo(datos: unknown): number | undefined {
 /** La misma campaña con su `aforo` si el archivo lo trae. Sin él, la misma campaña sin tocar. */
 export function conAforo<T extends object>(campana: T, datos: unknown): T & { aforo?: number } {
   const aforo = aforoDelArchivo(datos);
-  return aforo === undefined ? campana : { ...campana, aforo };
+  return aforo === undefined ? (campana as T & { aforo?: number }) : { ...campana, aforo };
 }
 
 /** ¿Dos respuestas de `eventoDeLaCampana` dicen lo mismo? El tipo, y el tamaño y el precio, o el campo. */
