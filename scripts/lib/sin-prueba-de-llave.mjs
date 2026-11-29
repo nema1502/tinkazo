@@ -6,7 +6,9 @@
  * la revisión no está vacía (un armado donde las marcas nunca coinciden pasaría siempre).
  *
  * Las marcas son las mismas de `src/prueba-llave/en-el-build.ts`: la forma real del almacén de pnpm, sobre rutas con barras
- * normales. Una prueba las compara con las de ese archivo.
+ * normales, y solo lo que es exclusivo de la prueba. Una prueba las compara con las de ese archivo. El SDK 16 y base64url no
+ * son marcas (los puede traer otra dependencia del sitio): con `presente` se mira que el SDK 16 esté, como señal de que las
+ * rutas tienen la forma esperada.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -15,8 +17,6 @@ export const MARCAS = [
   /\/\.pnpm\/smart-account-kit@/,
   /\/\.pnpm\/smart-account-kit-bindings@/,
   /\/\.pnpm\/@simplewebauthn\+browser@/,
-  /\/\.pnpm\/@stellar\+stellar-sdk@16\./,
-  /\/\.pnpm\/base64url@/,
   /\/node_modules\/smart-account-kit(-bindings)?\//,
   /\/node_modules\/@simplewebauthn\//,
   /\/src\/prueba-llave\//,

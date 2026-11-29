@@ -77,6 +77,14 @@ describe("el plugin del armado", () => {
     expect(config).toContain('loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV", "GITHUB_ACTIONS"])');
   });
 
+  it("sin la prueba, solo lo exclusivo de la prueba frena el armado: lo que trae el kit se mira solo con la prueba incluida", () => {
+    const bloque = config.slice(config.indexOf("function pruebaDeLlave"), config.indexOf("Las páginas de lectura se adelantan"));
+    const incluida = bloque.indexOf("// Con la prueba incluida");
+    expect(incluida).toBeGreaterThan(0);
+    expect(bloque.indexOf("esModuloQueTraeElKit")).toBeGreaterThan(incluida);
+    expect(bloque.slice(0, incluida)).not.toContain("esModuloQueTraeElKit");
+  });
+
   it("solo actúa al construir y no toca la configuración general de external ni de dedupe", () => {
     const bloque = config.slice(config.indexOf("function pruebaDeLlave"), config.indexOf("Las páginas de lectura se adelantan"));
     expect(bloque).toContain('apply: "build"');

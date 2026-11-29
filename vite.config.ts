@@ -9,7 +9,7 @@ import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, ret
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { problemasDeLasPaginasConCobro, problemasDeLasPaginasEnOficial, problemasDelRegaloSinDar } from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
-import { esModuloDeLaPrueba, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
+import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 
 type Dict = Record<string, unknown>;
 
@@ -283,8 +283,8 @@ const SIN_WALLETS_KIT = "\0tinkazo-sin-wallets-kit";
  * su SDK y su librería de passkeys) entran al armado solo con `VITE_PRUEBA_LLAVE=1` en una vista previa de Vercel o en la
  * revisión automática de GitHub (`src/prueba-llave/en-el-build.ts`). Con la variable en una publicación de producción, la
  * construcción falla. Sin la variable, y en cualquier armado que no la pida, `generateBundle` falla si algún trozo trae un
- * módulo de la prueba. Con la prueba incluida, ninguna otra entrada puede alcanzar un módulo de la prueba, ni por imports
- * estáticos ni por `import()`.
+ * módulo que es solo de la prueba. Con la prueba incluida, ninguna otra entrada puede alcanzar un módulo de la prueba ni lo
+ * que trae el kit (el SDK 16, base64url), ni por imports estáticos ni por `import()`.
  *
  * El kit trae un `import()` de un par opcional que la prueba no instala: acá se resuelve a un módulo que falla al usarse,
  * solo para los imports que hace el kit. No se toca nada global.
@@ -345,6 +345,13 @@ function pruebaDeLlave(): Plugin {
           if (!t || t.type !== "chunk") continue;
           const marcados = conMarcas(t);
           if (marcados.length) this.error(`La entrada ${entrada.fileName} alcanza un módulo de la prueba de la llave: ${marcados[0] ?? ""}`);
+          const delKit = Object.keys(t.modules).filter(esModuloQueTraeElKit);
+          if (delKit.length) {
+            this.error(
+              `La entrada ${entrada.fileName} alcanza ${delKit[0] ?? ""}, que trae el kit de la prueba de la llave. Si ahora lo trae también ` +
+                "otra dependencia del sitio, se saca de MARCAS_DE_LO_QUE_TRAE_EL_KIT en src/prueba-llave/en-el-build.ts.",
+            );
+          }
           pendientes.push(...t.imports, ...t.dynamicImports);
         }
       }

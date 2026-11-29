@@ -87,7 +87,7 @@ Queda fuera de esta prueba. Un iPhone y una computadora con Windows, por ejemplo
 
 ## La revisión automática
 
-- `ci.yml`, trabajo de calidad (el que exige la rama principal): después del armado del sitio, `scripts/check-sin-prueba-de-llave.mjs dist` comprueba que no trae nada de la prueba. Después se arma con la prueba (`dist-llave`) y `--presente` comprueba que trae la página, el kit y las marcas: es el control de que la revisión no está vacía.
+- `ci.yml`, trabajo de calidad (el que exige la rama principal): después del armado del sitio, `scripts/check-sin-prueba-de-llave.mjs dist` comprueba que no trae nada de la prueba. Las marcas son solo lo exclusivo de la prueba (el kit, sus enlaces, la librería de passkeys y `src/prueba-llave/`): el SDK 16 y base64url, que el kit trae pero puede traer otra dependencia del sitio, no frenan un armado sin la prueba. Con la prueba incluida, el armado sí falla si una entrada del sitio los alcanza, con un mensaje que dice qué hacer si ahora los trae otra dependencia. Después se arma con la prueba (`dist-llave`) y `--presente` comprueba que trae la página, el kit y las marcas: es el control de que la revisión no está vacía.
 - `scripts/lib/sin-prueba-de-llave.test.mjs` corre en `pnpm test` con rutas de la forma real del almacén de pnpm, con barras y con contrabarras.
 - `prueba-llave.yml`, aparte y sin frenar nada: corre el recorrido automático de verdad contra la red de prueba, con Chrome sin pantalla y un autenticador virtual, y deja `medidas-llave.json` como artefacto durante 14 días. Depende del grifo, de la red de prueba y del servicio de azar público, y por eso puede fallar sin que el sitio tenga nada roto.
 

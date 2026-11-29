@@ -25,6 +25,7 @@ const mapa = (...fuentes) => JSON.stringify({ version: 3, sources: fuentes, mapp
 
 const KIT = "../../node_modules/.pnpm/smart-account-kit@0.10.0/node_modules/smart-account-kit/dist/index.js";
 const SDK16 = "../../node_modules/.pnpm/@stellar+stellar-sdk@16.4.1/node_modules/@stellar/stellar-sdk/lib/index.js";
+const BASE64URL = "../../node_modules/.pnpm/base64url@3.0.1/node_modules/base64url/index.js";
 const SDK17 = "../../node_modules/.pnpm/@stellar+stellar-sdk@17.3.0_debug@4.4.3/node_modules/@stellar/stellar-sdk/lib/index.js";
 
 function distLimpio() {
@@ -50,9 +51,13 @@ describe("las marcas de la revisión de la carpeta", () => {
 
   it("reconocen rutas de mapas de fuentes, relativas y con contrabarras", () => {
     expect(esMarcaDeLaPrueba(KIT)).toBe(true);
-    expect(esMarcaDeLaPrueba(SDK16)).toBe(true);
     expect(esMarcaDeLaPrueba("src/prueba-llave/flujo.ts")).toBe(true);
-    expect(esMarcaDeLaPrueba("..\\..\\node_modules\\.pnpm\\@stellar+stellar-sdk@16.4.1\\node_modules\\@stellar\\stellar-sdk\\lib\\index.js")).toBe(true);
+    expect(esMarcaDeLaPrueba("..\\..\\node_modules\\.pnpm\\smart-account-kit@0.10.0\\node_modules\\smart-account-kit\\dist\\index.js")).toBe(true);
+  });
+
+  it("no reconocen el SDK 16 ni base64url, que puede traer otra dependencia del sitio", () => {
+    expect(esMarcaDeLaPrueba(SDK16)).toBe(false);
+    expect(esMarcaDeLaPrueba(BASE64URL)).toBe(false);
   });
 
   it("no reconocen el SDK 17 del sitio ni el resto de lo suyo", () => {
@@ -77,12 +82,20 @@ describe("una carpeta construida sin la prueba", () => {
     expect(r.problemas.join("\n")).toContain("prueba/");
   });
 
-  it("un mapa de fuentes que nombra al kit o al SDK 16 no pasa", () => {
-    for (const fuente of [KIT, SDK16, "../../src/prueba-llave/pagina.ts"]) {
+  it("un mapa de fuentes que nombra al kit o el código de la prueba no pasa", () => {
+    for (const fuente of [KIT, "../../src/prueba-llave/pagina.ts"]) {
       const d = distLimpio();
       escribir(d, "assets/otro.js.map", mapa(fuente));
       expect(revisarCarpeta(d).ok, fuente).toBe(false);
     }
+  });
+
+  it("un mapa que nombra el SDK 16 o base64url sin nada del kit pasa: los puede traer otra dependencia", () => {
+    const d = distLimpio();
+    escribir(d, "assets/otro.js.map", mapa(SDK16, BASE64URL));
+    const r = revisarCarpeta(d);
+    expect(r.problemas).toEqual([]);
+    expect(r.ok).toBe(true);
   });
 
   it("una dirección o un texto de la prueba en cualquier archivo no pasa", () => {

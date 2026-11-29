@@ -37,21 +37,26 @@ export function problemasDePruebaDeLlave(env: EntornoDelBuild): string[] {
 }
 
 /**
- * Las marcas de lo que trae la prueba, sobre rutas con barras normales (`id.replace(/\\/g, "/")`). Son la forma real del
- * almacén de pnpm: Vite resuelve los enlaces a su ruta real, y el SDK 16 del kit vive en `.pnpm/@stellar+stellar-sdk@16.x`,
- * no dentro de la carpeta del kit. Un sufijo de pares (`smart-account-kit-bindings@0.5.0_@stellar+...`) también coincide.
- * El SDK 17 del sitio no coincide.
+ * Las marcas de lo que es solo de la prueba, sobre rutas con barras normales (`id.replace(/\\/g, "/")`). Son la forma real
+ * del almacén de pnpm: Vite resuelve los enlaces a su ruta real. Un sufijo de pares (`smart-account-kit-bindings@0.5.0_@stellar+...`)
+ * también coincide. Un armado sin la prueba falla si trae alguna de estas, y nada más: lo que el kit trae pero no es solo suyo
+ * (el SDK 16, base64url) puede llegar mañana con otra dependencia del sitio, y eso no es la prueba colándose.
  */
 export const MARCAS_DE_LA_PRUEBA: readonly RegExp[] = [
   /\/\.pnpm\/smart-account-kit@/,
   /\/\.pnpm\/smart-account-kit-bindings@/,
   /\/\.pnpm\/@simplewebauthn\+browser@/,
-  /\/\.pnpm\/@stellar\+stellar-sdk@16\./,
-  /\/\.pnpm\/base64url@/,
   /\/node_modules\/smart-account-kit(-bindings)?\//,
   /\/node_modules\/@simplewebauthn\//,
   /\/src\/prueba-llave\//,
 ];
+
+/**
+ * Lo que trae el kit y no es solo suyo: el SDK 16 (vive en `.pnpm/@stellar+stellar-sdk@16.x`, no dentro de la carpeta del
+ * kit) y base64url. Se mira solo con la prueba incluida: ninguna entrada del sitio puede alcanzarlos. El SDK 17 del sitio no
+ * coincide.
+ */
+export const MARCAS_DE_LO_QUE_TRAE_EL_KIT: readonly RegExp[] = [/\/\.pnpm\/@stellar\+stellar-sdk@16\./, /\/\.pnpm\/base64url@/];
 
 /** La ruta con barras normales, que es sobre la que corren las marcas. */
 export function rutaNormal(id: string): string {
@@ -62,6 +67,12 @@ export function rutaNormal(id: string): string {
 export function esModuloDeLaPrueba(id: string): boolean {
   const ruta = rutaNormal(id);
   return MARCAS_DE_LA_PRUEBA.some((m) => m.test(ruta));
+}
+
+/** ¿Este módulo es de lo que trae el kit sin ser solo suyo? */
+export function esModuloQueTraeElKit(id: string): boolean {
+  const ruta = rutaNormal(id);
+  return MARCAS_DE_LO_QUE_TRAE_EL_KIT.some((m) => m.test(ruta));
 }
 
 /** Los módulos de la prueba entre los que se pasan. */

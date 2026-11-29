@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANFITRIONES_PERMITIDOS, incluirPruebaDeLlave, MARCAS_DE_LA_PRUEBA, modulosDeLaPrueba, problemasDePruebaDeLlave, rutaNormal } from "./en-el-build";
+import { ANFITRIONES_PERMITIDOS, esModuloQueTraeElKit, incluirPruebaDeLlave, MARCAS_DE_LA_PRUEBA, MARCAS_DE_LO_QUE_TRAE_EL_KIT, modulosDeLaPrueba, problemasDePruebaDeLlave, rutaNormal } from "./en-el-build";
 
 describe("cuándo entra la prueba de la llave al armado", () => {
   it("sin la variable no entra nunca, en ningún entorno", () => {
@@ -51,8 +51,6 @@ describe("las marcas de la prueba, contra rutas con la forma real del almacén d
     "/repo/node_modules/.pnpm/smart-account-kit@0.10.0/node_modules/smart-account-kit/dist/index.js",
     "/repo/node_modules/.pnpm/smart-account-kit-bindings@0.5.0_@stellar+stellar-sdk@16.4.1/node_modules/smart-account-kit-bindings/dist/index.js",
     "/repo/node_modules/.pnpm/@simplewebauthn+browser@13.3.0/node_modules/@simplewebauthn/browser/esm/index.js",
-    "/repo/node_modules/.pnpm/@stellar+stellar-sdk@16.4.1/node_modules/@stellar/stellar-sdk/lib/index.js",
-    "/repo/node_modules/.pnpm/base64url@3.0.1/node_modules/base64url/index.js",
     "/repo/node_modules/smart-account-kit/dist/kit.js",
     "/repo/node_modules/smart-account-kit-bindings/dist/index.js",
     "/repo/node_modules/@simplewebauthn/browser/esm/index.js",
@@ -65,6 +63,11 @@ describe("las marcas de la prueba, contra rutas con la forma real del almacén d
     "/repo/src/protocol/canonical.ts",
     "/repo/prueba-llave-no-es-esto.ts",
   ];
+  // Lo trae el kit, pero no es solo de la prueba: mañana lo puede traer otra dependencia del sitio.
+  const delKit = [
+    "/repo/node_modules/.pnpm/@stellar+stellar-sdk@16.4.1/node_modules/@stellar/stellar-sdk/lib/index.js",
+    "/repo/node_modules/.pnpm/base64url@3.0.1/node_modules/base64url/index.js",
+  ];
 
   it("cada ruta de la prueba coincide con alguna marca", () => {
     for (const ruta of dentro) expect(MARCAS_DE_LA_PRUEBA.some((m) => m.test(ruta)), ruta).toBe(true);
@@ -74,14 +77,24 @@ describe("las marcas de la prueba, contra rutas con la forma real del almacén d
     for (const ruta of fuera) expect(MARCAS_DE_LA_PRUEBA.some((m) => m.test(ruta)), ruta).toBe(false);
   });
 
+  it("el SDK 16 y base64url no son marcas de la prueba: un armado sin ella no se frena porque otra dependencia los traiga", () => {
+    for (const ruta of delKit) expect(MARCAS_DE_LA_PRUEBA.some((m) => m.test(ruta)), ruta).toBe(false);
+  });
+
+  it("con la prueba incluida, el SDK 16 y base64url se reconocen como lo que trae el kit, y nada del sitio de hoy coincide", () => {
+    for (const ruta of delKit) expect(esModuloQueTraeElKit(ruta), ruta).toBe(true);
+    for (const ruta of [...dentro, ...fuera]) expect(MARCAS_DE_LO_QUE_TRAE_EL_KIT.some((m) => m.test(ruta)), ruta).toBe(false);
+    expect(esModuloQueTraeElKit("C:\\repo\\node_modules\\.pnpm\\base64url@3.0.1\\node_modules\\base64url\\index.js")).toBe(true);
+  });
+
   it("con contrabarras de Windows coinciden igual, una vez normalizadas", () => {
-    const win = "C:\\repo\\node_modules\\.pnpm\\@stellar+stellar-sdk@16.4.1\\node_modules\\@stellar\\stellar-sdk\\lib\\index.js";
+    const win = "C:\\repo\\node_modules\\.pnpm\\smart-account-kit@0.10.0\\node_modules\\smart-account-kit\\dist\\index.js";
     expect(modulosDeLaPrueba([win, "C:\\repo\\src\\stellar\\envio.ts"])).toEqual([win]);
     expect(rutaNormal(win)).not.toContain("\\");
   });
 
   it("modulosDeLaPrueba deja solo los de la prueba", () => {
-    expect(modulosDeLaPrueba([...dentro, ...fuera])).toEqual(dentro);
+    expect(modulosDeLaPrueba([...dentro, ...delKit, ...fuera])).toEqual(dentro);
   });
 });
 
