@@ -102,11 +102,17 @@ export const EVENTOS = {
   account_connected: { p: { kind: ["google", "email", "freighter", "test"] }, o: { from: ORIGENES, network: REDES }, ref: "no" },
   /**
    * El paso «Dejá tu cuenta lista» de una cuenta de Google o de correo (solo en la red principal), una vez por pestaña
-   * y por etapa: `abrio` se abrió, `cupon` canjeó el cupón, `activada` activó la cuenta, `protegida` la protegió,
-   * `lista` quedó lista y `prueba` salió a Prueba. Solo que pasó, nunca quién.
+   * y por etapa: `abrio` se abrió, `cupon` canjeó un cupón nuevo (el mismo cupón otra vez no gasta otro uso y no cuenta),
+   * `activada` activó la cuenta, `protegida` la protegió, `lista` quedó lista y `prueba` pidió el cambio a Prueba y el
+   * cambio salió. Solo que pasó, nunca quién.
    */
   oficial_step: { p: { paso: ["abrio", "cupon", "activada", "protegida", "lista", "prueba"] }, o: {}, ref: "no" },
-  /** Llegó el cupón en el enlace (`#cupon=`): en el navegador en modo Oficial (`oficial`) o dentro de la app de otra (`app`). */
+  /**
+   * Se abrió un enlace con un cupón con la forma correcta (`#cupon=`), una vez por pestaña. Solo en Oficial, que es donde
+   * vive el acceso por cupón: `app` dentro del navegador de otra aplicación (una red social, por ejemplo) y `oficial` en
+   * cualquier otro navegador. Cuenta la forma del código, no si el cupón sirve. Quien lo abre en una app y después copia
+   * el enlace afuera suma las dos, así que `app` y `oficial` no se suman como personas distintas.
+   */
   cupon_llegada: { p: { donde: ["oficial", "app"] }, o: {}, ref: "no" },
   /** Prepara: la primera lista de dos o más de la pestaña: pegada, escrita a mano, de un archivo o de Luma. */
   list_ready: { p: { source: ["paste", "typed", "csv", "luma"], size: TAMANOS }, o: {}, ref: "no" },

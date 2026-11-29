@@ -521,6 +521,7 @@ describe("los términos dicen lo que hace el contador", () => {
       [/probar con tu lista|con una lista propia/, /with your own list/, ["preview_own_list"]],
       [/hacer o mandar un video/, /making or sending a video/, ["video_made", "video_shared"]],
       [/etapa del paso para dejar la cuenta lista/, /stage of the get-your-account-ready step/, ["oficial_step"]],
+      [/abrir el enlace de un cupón/, /opening a coupon link/, ["cupon_llegada"]],
     ];
     const fuentes = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
