@@ -425,7 +425,7 @@ describe("participar.html: el perfil de quien se anota, con la página abierta",
     await abrir();
     await hasta(() => gis.renderButton.mock.calls.length > 0);
     expect(nota()).toBe(CON_PERFIL);
-    expect(document.querySelector("#cmp-saber .cmp-accion > .cmp-apoyo a")?.getAttribute("href")).toBe("/terminos.html#campana-google");
+    expect(document.querySelector("#cmp-saber .cmp-accion > .cmp-apoyo a")?.getAttribute("href")).toBe("/terminos.html?lang=es#campana-google");
     await asentar(40_000);
     await hasta(() => nota() === DE_SIEMPRE);
     expect(nota()).toBe(DE_SIEMPRE);
@@ -433,6 +433,16 @@ describe("participar.html: el perfil de quien se anota, con la página abierta",
     expect(document.querySelector("#cmp-saber .cmp-accion > .cmp-apoyo a")).toBeNull();
     await hasta(() => document.querySelector("#cmp-saber .cmp-google .gis-falso") !== null);
     expect(document.querySelector("#cmp-saber .cmp-google .gis-falso")).not.toBeNull();
+  });
+
+  it("en inglés el enlace a los Términos lleva el idioma de la pantalla", async () => {
+    h.lang = "en";
+    conLaSala([estadoConPerfil()]);
+    await abrir();
+    await hasta(() => gis.renderButton.mock.calls.length > 0);
+    const enlace = document.querySelector("#cmp-saber .cmp-accion > .cmp-apoyo a");
+    expect(enlace?.textContent).toBe("Terms");
+    expect(enlace?.getAttribute("href")).toBe("/terminos.html?lang=en#campana-google");
   });
 
   it("el alta lleva el permiso cuando la persona tocó el botón con la nota del perfil a la vista", async () => {

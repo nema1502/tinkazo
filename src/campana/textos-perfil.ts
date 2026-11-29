@@ -49,16 +49,22 @@ export function claveConPerfil(clave: string, entorno?: EntornoDePersonas): stri
   return guardarPerfilActivo(entorno) ? (CLAVES_CON_PERFIL.get(clave) ?? clave) : clave;
 }
 
-/** El recuadro de los Términos que cuenta qué se guarda de quien se anota con Google. */
-export const TERMINOS_DEL_PERFIL = "/terminos.html#campana-google";
+/**
+ * El recuadro de los Términos que cuenta qué se guarda de quien se anota con Google, en el idioma de la pantalla. La página de
+ * los Términos toma el idioma de `?lang=` antes que el de la memoria del navegador o el del celular: sin él, quien lee la nota en
+ * un idioma podría abrir los Términos en el otro.
+ */
+export function terminosDelPerfil(idioma: Lang): string {
+  return `/terminos.html?lang=${idioma}#campana-google`;
+}
 
 /**
- * Suma a la nota el enlace a ese recuadro, con el texto que se le pasa. Abre en otra pestaña: quien lo lee no pierde la página
- * donde se está anotando, ni el botón de Google.
+ * Suma a la nota el enlace a ese recuadro, con el texto que se le pasa y en el idioma de la pantalla. Abre en otra pestaña: quien
+ * lo lee no pierde la página donde se está anotando, ni el botón de Google.
  */
-export function enlaceALosTerminos(nota: HTMLElement, texto: string): void {
+export function enlaceALosTerminos(nota: HTMLElement, texto: string, idioma: Lang): void {
   const enlace = document.createElement("a");
-  enlace.href = TERMINOS_DEL_PERFIL;
+  enlace.href = terminosDelPerfil(idioma);
   enlace.target = "_blank";
   enlace.rel = "noopener";
   enlace.textContent = texto;

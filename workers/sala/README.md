@@ -291,8 +291,9 @@ La activación al pagar firma las campañas de personas con premios en dólares,
 puede crear. El premio en mano sigue sin activarse solo: un texto con `premio_en_mano` da `400 forma` con el campo
 `premio_en_mano`, con los interruptores como estén, y esas campañas las firma Tinkazo a mano. En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
-gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan hasta 8 premios y la activación exige en la cuenta
-el costo de mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
+gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
+ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
+mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 
 - **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 caracteres, de una sola
   línea, con algo escrito y sin caracteres invisibles. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
@@ -505,7 +506,10 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    también mira antes de cobrar. Si no, `400 {"error":"forma","campo"}`. Una campaña de personas (`"identidad": "persona"`) lleva
    hasta 8 premios y no 10 (`PREMIOS_CON_ENVIO_MAXIMOS`, en `activar.ts`): con más, `400 forma` con el campo `premios`. Cada
    premio es un envío desde la cuenta de quien organiza, y el servicio de comisiones acepta 10 por cuenta y por día contando el
-   pago del costo del servicio. Con `premio_en_mano`, `400 forma` con el campo `premio_en_mano`.
+   pago del costo del servicio. Desde el 28 de noviembre de 2026, además, ninguno de esos premios puede ser menor a 1 dólar
+   digital, lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`, en `activar.ts`): con uno así, `400 forma` con el campo
+   `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Con `premio_en_mano`, `400 forma` con el
+   campo `premio_en_mano`.
 2b. Las personas prendidas: si el texto es de una campaña de personas y la sala no tiene `DIFERIDA` en `"1"` y su
    `GOOGLE_CLIENT_ID`, `503 {"error":"personas-apagadas"}`, antes de los topes, de la sesión y de la red. Una campaña de cuentas
    no pasa por acá.
