@@ -276,7 +276,8 @@ export function pantallaDe(estado: Estado, datos: DatosDeLaPantalla, lang: Lang)
     };
   }
   if (estado === "cuenta-sin-armar" || estado === "no-se-armo") {
-    // Una cuenta a medias nunca deja sin salida: con una llave lista, usarla. Si no, crear otra cuando probar de nuevo no sirvió.
+    // Una cuenta a medias nunca deja sin salida: con una llave lista, usarla. Si no, entrar con la llave que la persona ya
+    // tiene, o crear otra cuando probar de nuevo no sirvió.
     const pantalla: Pantalla = {
       titulo: texto(lang, estado === "cuenta-sin-armar" ? "cuentaSinArmarTitulo" : "noSeArmoTitulo"),
       linea: texto(lang, estado === "cuenta-sin-armar" ? "cuentaSinArmarLinea" : "noSeArmoLinea"),
@@ -284,6 +285,7 @@ export function pantallaDe(estado: Estado, datos: DatosDeLaPantalla, lang: Lang)
     };
     if (datos.conLlaveLista) pantalla.secundario = { texto: texto(lang, "yaHayLlavePrincipal"), accion: "usar" };
     else if (estado === "no-se-armo") pantalla.secundario = { texto: texto(lang, "yaHayLlaveSecundario"), accion: "crear-otra" };
+    else pantalla.secundario = { texto: texto(lang, "inicioSecundario"), accion: "ya-tengo" };
     return pantalla;
   }
   const c = CLAVES[estado];

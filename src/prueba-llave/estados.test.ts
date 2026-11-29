@@ -116,6 +116,12 @@ describe("las pantallas", () => {
     expect(pantallaDe("sellando", { aparato: "cel" }, "es").topeMs).toBe(90_000);
   });
 
+  it("una cuenta a medias sin otra llave lista deja entrar con la llave que la persona ya tiene", () => {
+    for (const lang of LENGUAS) {
+      expect(pantallaDe("cuenta-sin-armar", { aparato: "cel" }, lang).secundario).toEqual({ texto: TEXTOS[lang].inicioSecundario, accion: "ya-tengo" });
+    }
+  });
+
   it("una cuenta a medias deja usar la llave lista si hay una, y si no, crear otra", () => {
     for (const lang of LENGUAS) {
       for (const estado of ["cuenta-sin-armar", "no-se-armo"] as const) {
@@ -123,7 +129,6 @@ describe("las pantallas", () => {
         expect(con.principal?.accion, estado).toBe("rehacer-cuenta");
         expect(con.secundario, estado).toEqual({ texto: TEXTOS[lang].yaHayLlavePrincipal, accion: "usar" });
       }
-      expect(pantallaDe("cuenta-sin-armar", { aparato: "cel" }, lang).secundario).toBeUndefined();
       expect(pantallaDe("no-se-armo", { aparato: "cel" }, lang).secundario).toEqual({ texto: TEXTOS[lang].yaHayLlaveSecundario, accion: "crear-otra" });
     }
   });
