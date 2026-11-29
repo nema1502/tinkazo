@@ -164,7 +164,8 @@ function pintar(estado: Estado, datos: DatosDeEstado = {}): void {
     lang,
   );
   elTitulo.textContent = p.titulo;
-  // Las líneas son constantes de textos.ts: nunca llevan texto de afuera.
+  // Las líneas son constantes de textos.ts. Los datos de afuera que llevan (dirección, nota, monto, final de la cuenta)
+  // entran escapados por `conDatos` en estados.ts.
   elLinea.innerHTML = p.linea;
   const boton = (el: HTMLButtonElement, b: { texto: string; accion: string } | undefined): void => {
     el.hidden = !b;
