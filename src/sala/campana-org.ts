@@ -9,6 +9,7 @@
  */
 import type { MotivoDeSalida } from "../../workers/sala/src/campana";
 import { seVeDesde } from "../campana/de-quien";
+import { conAforo } from "../campana/cobro-evento";
 import { type Campana, leerCampana } from "../campana/modelo";
 import { generarClave } from "./cifra";
 import { esCuentaValida } from "../../workers/sala/src/logica";
@@ -372,7 +373,8 @@ export async function leerCampanaDeSala(s: Sala, dep: DependenciasOrg = {}): Pro
     return "rechazo";
   }
   const lectura = leerCampana(datos);
-  return lectura.ok ? lectura.campana : "rechazo";
+  // El tope firmado de la sala lo lee el lado de quien organiza: el lector del sitio no lo completa.
+  return lectura.ok ? conAforo(lectura.campana, datos) : "rechazo";
 }
 
 /** Cierra y borra una sala que no llegó a tener a nadie, para que el evento quede libre. `true` si quedó cerrada. */

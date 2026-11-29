@@ -14,6 +14,7 @@ import {
   seVanLosCodigos,
 } from "../campana/puente";
 import { anotarDuenaDelBorrador, borradorEsDeOtra, borrarBorrador, leerBorrador } from "../campana/borrador";
+import { conAforo, eventoDeLaCampana, mismoEvento, type CobroDelEvento, type EventoDeLaCampana } from "../campana/cobro-evento";
 import { DOLAR, dolaresEnTexto, esDeCentavosJustos, totalDePremios } from "../campana/comision";
 import { fechaTexto, horaTexto, montoConCentavos, premiosTexto, textoDelPremio } from "../campana/formato";
 import { type Campana, type LecturaDeCampana, leerCampana } from "../campana/modelo";
@@ -279,6 +280,12 @@ export interface DepsDelPanelDeCampana {
    */
   personasParaCobrar?: () => Promise<boolean>;
   /**
+   * La misma pregunta a la sala, con lo que ella cobra por el evento (`sala/personas-estado.ts`, `estadoDePersonas`): un solo
+   * pedido. `null` es sin respuesta. Con esto, antes de cobrar un borrador de personas el panel compara lo que cobran la sala y el
+   * sitio por el evento, y si no dicen lo mismo no cobra. Sin esto se pregunta con `personasParaCobrar`, como siempre.
+   */
+  estadoParaCobrar?: () => Promise<{ listas: boolean; evento: CobroDelEvento | null } | null>;
+  /**
    * Mandar el premio de una ganadora desde el resultado de una campaña de personas con premios en dólares. Sin esto, cada fila
    * dice el monto de su premio y no lleva botón.
    */
@@ -360,6 +367,8 @@ export function depsReales(): DepsDelPanelDeCampana {
     ...(network.name === "mainnet" ? { deposito: depsDeDepositoReales() } : {}),
     // Lo trae recién con un borrador de personas a la vista: el resto del sitio no lo usa.
     personasParaCobrar: () => import("../sala/personas-estado").then((m) => m.personasListas()),
+    // El mismo pedido, con lo que la sala cobra por el evento: el panel lo compara con el sitio antes de cobrar.
+    estadoParaCobrar: () => import("../sala/personas-estado").then((m) => m.estadoDePersonas()),
     // La ventana de Mandar y la billetera bajan recién con un resultado en dólares a la vista: el resto del panel no las usa.
     mandarPremio: {
       puede: () => import("./campana-mandar-real").then((m) => m.mandarPremioReal().puede()),
@@ -579,8 +588,10 @@ function leerDelTexto(texto: string): { lectura: LecturaDeCampana; red: string |
     return { lectura: { ok: false, campo: "texto", motivo: "inválido" }, red: null, organizadora: null };
   }
   const objeto = esObjeto(datos) ? datos : {};
+  const lectura = leerCampana(datos);
   return {
-    lectura: leerCampana(datos),
+    // El tope firmado (`aforo`) lo completa este lector, del lado de quien organiza: el del sitio no lo lee.
+    lectura: lectura.ok ? { ...lectura, campana: conAforo(lectura.campana, datos) } : lectura,
     red: typeof objeto.red === "string" ? objeto.red : null,
     organizadora: typeof objeto.organizadora === "string" ? objeto.organizadora : null,
   };
@@ -863,6 +874,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
           quizasActivar();
         },
         conBorrador: () => borrador !== null && archivo === null,
+        // El evento se cobra solo en un borrador por activar: un archivo firmado se cobra como siempre.
+        porActivar: () => esDeBorrador(),
         aviso: (texto) => aviso(texto),
         tx,
         idioma: () => deps.idioma(),
@@ -1826,15 +1839,28 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     }
     const c = lectura.campana;
     const revisa = (campo: string): string => fmt("cpoRevisaCampo", { campo });
+    // Lo que paga la campaña por el evento, con la cuenta del sitio, antes que nada: con premio en mano y el cobro apagado es lo de
+    // siempre (no se toma), y sin un tamaño con precio no se toma. Lo que se rechaza acá no llega a pagarse.
+    const enMano = c.premioEnMano !== undefined;
+    const delEvento = eventoDelSitio(c);
+    if (delEvento.tipo === "no-se-activa") return revisa(delEvento.campo === "aforo" ? "aforo" : "premios");
     if (!c.premios.every((p) => p === c.premios[0])) return tx("cpoPremiosIguales");
-    if (c.premios.length > 10 || !c.premios.every((p) => esDeCentavosJustos(p) && p >= DOLAR && p <= 10_000n * DOLAR)) return revisa("premios");
+    if (enMano) {
+      // El premio en mano lleva de 1 a 10 premios, todos en cero: lo que se cobra es el evento.
+      if (c.premios.length > 10 || c.premios.some((p) => p !== 0n)) return revisa("premios");
+    } else if (c.premios.length > 10 || !c.premios.every((p) => esDeCentavosJustos(p) && p >= DOLAR && p <= 10_000n * DOLAR)) {
+      return revisa("premios");
+    }
     // La red ya la comprobó el lector contra la del sitio, y el cobro solo existe en la red principal.
     if (c.estado !== "abierta") return revisa("estado");
     if (c.entrada !== "google") return revisa("entrada");
     if (c.anotadas !== 0) return revisa("anotadas");
     if (c.contrato !== null || c.promo !== null || c.comprobante !== null) return revisa("contrato");
     // Las mismas reglas con que la sala firma, antes de cobrar: una campaña que la sala no activa no llega a pagarse.
-    const regla = reglaQueFalla({ premios: c.premios, cierraMs: c.cierraMs, sorteoMs: c.sorteoMs, nombre: c.empresa.nombre }, deps.ahora());
+    const regla = reglaQueFalla(
+      { premios: c.premios, cierraMs: c.cierraMs, sorteoMs: c.sorteoMs, nombre: c.empresa.nombre, ...(enMano ? { enMano: true as const } : {}) },
+      deps.ahora(),
+    );
     if (regla === "cierra_ms") return tx(MUY_LEJOS);
     if (regla === "sorteo_ms") return tx("cpoAcSorteoLejos");
     if (regla === "empresa.nombre") return tx("cpoAcNombre");
@@ -1885,12 +1911,52 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     pintar();
     const lista = await deps.salaLista().catch(() => false);
     if (borrador !== b) return;
-    // Un borrador de personas pide además que la sala tenga las personas listas. Uno de cuentas no pregunta nada más.
-    const sinPersonas = lista && b.identidad === "persona" && !(await personasListasEnLaSala());
+    // Un borrador de personas pide además que la sala tenga las personas listas y que cobre por el evento lo mismo que el sitio.
+    // Uno de cuentas no pregunta nada más.
+    const sinPersonas = lista && b.identidad === "persona" && !(await personasYEventoEnLaSala());
     if (borrador !== b) return;
     salaDeActivar = lista ? "lista" : "no";
     if (sinPersonas) salaDeActivar = "no";
     pintar();
+  }
+
+  /** El cobro del evento del sitio, o null: el mismo que usa el control del cobro. */
+  function cobroDelEventoDelSitio(): CobroDelEvento | null {
+    return deps.comision?.evento?.() ?? null;
+  }
+
+  /** Lo que paga una campaña por el evento con la cuenta de un cobro (el del sitio o el de la sala). */
+  function eventoCon(c: Campana, cobro: CobroDelEvento | null): EventoDeLaCampana {
+    const de = { ...(c.identidad === "persona" ? { identidad: "persona" as const } : {}), enMano: c.premioEnMano !== undefined, aforo: c.aforo };
+    return eventoDeLaCampana(de, cobro);
+  }
+
+  /** Lo que paga por el evento una campaña según el sitio. */
+  function eventoDelSitio(c: Campana): EventoDeLaCampana {
+    return eventoCon(c, cobroDelEventoDelSitio());
+  }
+
+  /** ¿El borrador a la vista paga el evento, según el sitio? */
+  function borradorPagaEvento(): boolean {
+    return campana !== null && esDeBorrador() && eventoDelSitio(campana).tipo === "evento";
+  }
+
+  /**
+   * Si la sala tiene las personas listas y si cobra por el evento de esta campaña lo mismo que el sitio. Con la pregunta nueva es
+   * un solo pedido. Sin ella, la de siempre, y un borrador que paga el evento según el sitio no se cobra: no hay con qué comparar.
+   * Sin respuesta, o con una que no se entiende, es un no.
+   */
+  async function personasYEventoEnLaSala(): Promise<boolean> {
+    const c = campana;
+    const preguntar = deps.estadoParaCobrar;
+    if (!preguntar) return c !== null && eventoDelSitio(c).tipo === "evento" ? false : personasListasEnLaSala();
+    try {
+      const e = await preguntar();
+      if (e === null || !e.listas || c === null) return false;
+      return mismoEvento(eventoDelSitio(c), eventoCon(c, e.evento));
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -2048,7 +2114,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // Sin pagar todavía, el pago se ofrece solo si la sala dijo que puede activar. Mientras pregunta, un botón apagado.
     if (cm.estado().tipo !== "pagada" && salaDeActivar !== "lista") {
       if (salaDeActivar === "preguntando") return { titulo: tx("cpoCargando"), linea: "", principal: { texto: tx("cpoCargando"), accion: "preguntar", apagado: true } };
-      return con("cpoAcApagadaT", "cpoAcAntesL", "cpoReintentar", "preguntar");
+      // En un borrador que paga el evento la línea no dice que todavía no se cobró nada: la cuenta pudo haber pagado ya una parte.
+      return con("cpoAcApagadaT", borradorPagaEvento() ? "cpoEvAntesL" : "cpoAcAntesL", "cpoReintentar", "preguntar");
     }
     if (cm.estado().tipo !== "pagada") return null;
     const a = activacion;
@@ -3675,7 +3742,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (verLista) {
       const total = visibles().length;
       numeroEl.textContent = String(total);
-      etiquetaEl.textContent = tx(total === 1 ? "cpoEnLaLista1" : "cpoEnLaListaN");
+      // Con el tope firmado, la cuenta lo dice: de 150 personas en la lista. Sin él, lo de siempre.
+      const aforo = campana?.aforo;
+      etiquetaEl.textContent = aforo !== undefined ? fmt("cpoEnLaListaDe", { aforo }) : tx(total === 1 ? "cpoEnLaLista1" : "cpoEnLaListaN");
     }
     listaBloque.hidden = !verLista;
     pieEl.hidden = vista !== "cerrada" || !sala || !campana;

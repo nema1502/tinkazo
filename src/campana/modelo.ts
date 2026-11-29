@@ -54,6 +54,12 @@ export interface Campana {
    * él los montos de `premios` van en cero y no se muestran. Falta en las demás campañas.
    */
   premioEnMano?: Bilingue;
+  /**
+   * Solo en una campaña de personas que dice hasta cuántas personas se anotan (el campo `aforo` del texto firmado, que la sala
+   * hace cumplir). `leerCampana` no lo completa a propósito: la carga la página del celular, que no lo usa y tiene tope de peso.
+   * Lo completan los lectores del lado de quien organiza (`conAforo` de `cobro-evento.ts`). Falta en las demás campañas.
+   */
+  aforo?: number;
   pasos: PasoDeCampana[];
   bases: Bilingue;
   anotadas: number;

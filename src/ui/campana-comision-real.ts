@@ -1,6 +1,7 @@
 import { mirarLaComisionEnLaRed, estadoPorRpc, pruebaDeSecuencia } from "../campana/comision-red";
 import { network } from "../stellar/config";
 import { comisionDelBuild } from "../stellar/comision-config";
+import { eventoDelBuild } from "../stellar/evento-config";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { DepsDeComision, PedidoDePagoDeComision, ResultadoDelPagoDeComision } from "./campana-comision";
 
@@ -105,6 +106,8 @@ export async function entrarConGoogleReal(): Promise<void> {
 export function depsDeComisionReales(): DepsDeComision {
   return {
     comision: () => (network.name === "mainnet" ? comisionDelBuild(entornoDelBuild()) : null),
+    // El costo del evento de una campaña de personas, con la misma regla: solo en la red principal y con sus variables del build.
+    evento: () => (network.name === "mainnet" ? eventoDelBuild(entornoDelBuild()) : null),
     billetera: async () => {
       const [{ activeWallet }, { submitsItself }] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
       const w = activeWallet();

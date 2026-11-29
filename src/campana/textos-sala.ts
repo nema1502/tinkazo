@@ -254,6 +254,12 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoPersonasNoT: "Todavía no se puede abrir",
     cpoPersonasNoL: "Este modo todavía no está prendido. Avisale a Tinkazo.",
     cpoCodigosAlDejar: "Si la dejás, ya no vas a poder ver los códigos de entrega desde esta compu.",
+    // Las que siguen son del costo del evento de una campaña de personas: van juntas al final de cada idioma.
+    cpoEvServicioL: "Es el servicio de Tinkazo para tu evento, hasta {aforo} personas.",
+    cpoEvCargarFaltaL: "Tenés {saldo}. El servicio de tu evento son {servicio}.",
+    cpoEvBorradorEntrarL: "Entrá con Google y poné {total} dólares digitales. Es el servicio de tu evento.",
+    cpoEvAntesL: "Probá de nuevo en unos minutos. Si ya pagaste, tu pago sigue valiendo.",
+    cpoEnLaListaDe: "de {aforo} personas en la lista",
   },
   en: {
     cpoTitulo: "Company campaign",
@@ -503,5 +509,11 @@ export const TEXTOS_SALA_CAMPANA: { es: Record<string, string>; en: Record<strin
     cpoPersonasNoT: "It can't be opened yet",
     cpoPersonasNoL: "This mode isn't turned on yet. Let Tinkazo know.",
     cpoCodigosAlDejar: "If you leave it, you won't be able to see the handover codes on this computer.",
+    // These are for the event cost of a people campaign: they stay together at the end of each language.
+    cpoEvServicioL: "It's Tinkazo's service for your event, up to {aforo} people.",
+    cpoEvCargarFaltaL: "You have {saldo}. The service for your event is {servicio}.",
+    cpoEvBorradorEntrarL: "Sign in with Google and put in {total} digital dollars. It's the service for your event.",
+    cpoEvAntesL: "Try again in a few minutes. If you already paid, your payment still counts.",
+    cpoEnLaListaDe: "of {aforo} people on the list",
   },
 };
