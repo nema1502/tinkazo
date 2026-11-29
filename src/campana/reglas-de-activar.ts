@@ -66,17 +66,23 @@ export interface LoQueSeActiva {
   cierraMs: number;
   sorteoMs: number;
   nombre: unknown;
+  /** Solo en una campaña con premio en mano que paga el evento: sus premios van todos en cero. */
+  enMano?: true;
 }
 
 /**
  * El primer campo que no cumple, o null si la campaña se puede activar: de 1 a 10 premios del mismo monto, cada uno de 1 a
- * 10.000 dólares digitales en centavos justos; cierre dentro de los próximos 7 días; sorteo hasta un día después del cierre, y
- * un nombre de empresa que no imita a Tinkazo.
+ * 10.000 dólares digitales en centavos justos (con premio en mano, de 1 a 10 premios y todos en cero); cierre dentro de los
+ * próximos 7 días; sorteo hasta un día después del cierre, y un nombre de empresa que no imita a Tinkazo.
  */
 export function reglaQueFalla(c: LoQueSeActiva, ahora: number): CampoDeActivar | null {
   const primero = c.premios[0];
   if (primero === undefined || c.premios.length > PREMIOS_MAXIMOS) return "premios";
-  if (c.premios.some((p) => p !== primero || p < PREMIO_MINIMO || p > PREMIO_MAXIMO || p % CENTAVO !== 0n)) return "premios";
+  if (c.enMano === true) {
+    if (c.premios.some((p) => p !== 0n)) return "premios";
+  } else if (c.premios.some((p) => p !== primero || p < PREMIO_MINIMO || p > PREMIO_MAXIMO || p % CENTAVO !== 0n)) {
+    return "premios";
+  }
   if (c.cierraMs > ahora + DIAS_PARA_CERRAR * DIA_MS) return "cierra_ms";
   if (c.sorteoMs < c.cierraMs || c.sorteoMs > c.cierraMs + DIA_MS) return "sorteo_ms";
   if (typeof c.nombre !== "string" || nombreImita(c.nombre)) return "empresa.nombre";
