@@ -169,11 +169,13 @@ describe("comparar", () => {
     }
   });
 
-  it("la lista fija de reservadas trae las ocho variables de montos, cuentas y llaves", () => {
+  it("la lista fija de reservadas trae las diez variables de montos, cuentas y llaves", () => {
     expect([...RESERVADAS].sort()).toEqual([
       "VITE_COMISION_CUENTA",
       "VITE_COMISION_MINIMO",
       "VITE_COMISION_PB",
+      "VITE_EVENTO_PRECIO_CHICO",
+      "VITE_EVENTO_PRECIO_GRANDE",
       "VITE_PATROCINIO_URL_MAINNET",
       "VITE_POLLAR_PUBLISHABLE_KEY",
       "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET",
