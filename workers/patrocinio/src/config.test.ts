@@ -635,15 +635,17 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     expect(texto).not.toMatch(/sec_|pollar\.xyz|horizon\.stellar\.org/);
   });
 
-  it("el gratis por mes nace apagado en las dos redes, con su tope de 100, y el regalo sigue como hoy", () => {
+  it("el gratis por mes está prendido en la red principal con 5 sorteos y su tope de 100, y apagado en la de prueba", () => {
+    expect(valor("vars", "GRATIS_MES")).toBe('"0"');
+    expect(valor("vars", "BIENVENIDA_SORTEOS")).toBe('"3"');
+    expect(valor("env.mainnet.vars", "GRATIS_MES")).toBe('"1"');
+    expect(valor("env.mainnet.vars", "BIENVENIDA_SORTEOS")).toBe('"5"');
     for (const s of ["vars", "env.mainnet.vars"]) {
-      expect(valor(s, "GRATIS_MES"), s).toBe('"0"');
       expect(valor(s, "GRATIS_MES_TOPE"), s).toBe('"100"');
-      expect(valor(s, "BIENVENIDA_SORTEOS"), s).toBe('"3"');
       expect(valor(s, "BIENVENIDA_DIAS"), s).toBe('"60"');
     }
     const cfg = leerConfig(varsDeMainnet());
-    expect(cfg).toMatchObject({ gratisMes: false, gratisMesTope: 100, bienvenida: true, bienvenidaSorteos: 3, bienvenidaDias: 60, faltaAltas: [] });
+    expect(cfg).toMatchObject({ gratisMes: true, gratisMesTope: 100, bienvenida: true, bienvenidaSorteos: 5, bienvenidaDias: 60, faltaAltas: [] });
   });
 });
 

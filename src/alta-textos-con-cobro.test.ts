@@ -298,10 +298,11 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     const delPortero = variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
     expect(delPortero).toEqual({ GRATIS_MES: "0", BIENVENIDA_SORTEOS: "3" });
     expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", ...CON_NUMERO }, delPortero)).toHaveLength(2);
-    // El archivo de hoy nace apagado: con la compuerta, la publicación de producción no sale.
+    // El archivo de hoy da 5 por mes en la red principal: con la compuerta y el 5, la publicación de producción sale, y con otro número no.
     const hoy = variablesDelPorteroEnElToml(leer("workers/patrocinio/wrangler.toml"), VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
-    expect(hoy.GRATIS_MES).toBe("0");
-    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", ...CON_NUMERO }, hoy).length).toBeGreaterThan(0);
+    expect(hoy).toEqual({ GRATIS_MES: "1", BIENVENIDA_SORTEOS: "5" });
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", ...CON_NUMERO }, hoy)).toEqual([]);
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", ...CON_NUMERO, VITE_GRATIS_MES_SORTEOS: "3" }, hoy)).toHaveLength(1);
   });
 
   it("el número de las páginas es el de la variable", () => {
