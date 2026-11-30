@@ -159,14 +159,17 @@ describe("los textos del regalo de las páginas de lectura", () => {
     expect(texto("en", "tmPatrocinio")).toContain("In Test mode, Tinkazo covers the charge the network makes for sealing and drawing.");
     expect(texto("es", "cfCostoB")).toContain("En el modo Prueba lo paga Tinkazo.");
     expect(texto("en", "cfCostoB")).toContain("In Test mode Tinkazo pays it.");
+    // La respuesta de cuánto cuesta abre con el regalo y dice lo que paga hoy una campaña con premios (issue 339).
     expect(
       texto("es", "faq3a").startsWith(
-        `Hoy Tinkazo no cobra nada. Muy pronto publicamos los precios para quien organiza, y te avisamos antes de cobrar. ${REGALO.es}`,
+        `${REGALO.es} Si organizás una campaña con premios en dólares digitales, pagás a Tinkazo el 2 % de los premios, ` +
+          "con un mínimo de 1,50 dólares digitales, y 0,50 por cada envío.",
       ),
     ).toBe(true);
     expect(
       texto("en", "faq3a").startsWith(
-        `Tinkazo charges nothing for now. We'll publish pricing for organizers very soon, and we'll tell you before we charge. ${REGALO.en}`,
+        `${REGALO.en} If you run a campaign with prizes in digital dollars, you pay Tinkazo 2% of the prizes, ` +
+          "with a minimum of 1.50 digital dollars, and 0.50 for each transfer.",
       ),
     ).toBe(true);
   });
@@ -216,8 +219,12 @@ describe("los textos del regalo de las páginas de lectura", () => {
 
   it("no prometen lo que todavía no existe: ni paquetes ni precios del modo Oficial, ni una sola forma de entrar", () => {
     for (const k of [...CLAVES, "prNoteComision"]) {
-      expect(texto("es", k), k).not.toMatch(/paquete|Bs\s?\d|US\$|d[oó]lar/i);
-      expect(texto("en", k), k).not.toMatch(/package|bundle|US\$|dollar/i);
+      expect(texto("es", k), k).not.toMatch(/paquete|Bs\s?\d|US\$/i);
+      expect(texto("en", k), k).not.toMatch(/package|bundle|US\$/i);
+      // faq3a es la única que nombra dólares: lo que paga hoy una campaña con premios, que ya se cobra (issue 339).
+      if (k === "faq3a") continue;
+      expect(texto("es", k), k).not.toMatch(/d[oó]lar/i);
+      expect(texto("en", k), k).not.toMatch(/dollar/i);
     }
     // El regalo es para quien entra con su cuenta, sea cual sea la forma: ninguna de estas frases nombra Google.
     for (const k of DEL_REGALO) for (const l of IDIOMAS) expect(texto(l, k), `${l} ${k}`).not.toMatch(/Google/);

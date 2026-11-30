@@ -35,7 +35,7 @@ function prendidas(): Record<string, string> {
     // Lo que no pasa por el diccionario: la descripción y los datos para buscadores, en cada página donde están.
     for (const k of ["descPrecios", "rulF3B"]) html = html.split(viejos[k] as string).join(nuevos[k] as string);
     html = html.split("Herramienta gratuita para elegir con justicia en eventos y clases. No vende participaciones ni paquetes de sorteos.").join((ESTATICOS_CON_COBRO["index.html"] as string[])[0] as string);
-    html = html.split("Taking part and checking a result are free, always. Pricing for organizers is coming very soon, and we will tell you before we charge.").join((ESTATICOS_CON_COBRO["precios.html"] as string[])[1] as string);
+    html = html.split("Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. Here you can see what it costs to run more.").join((ESTATICOS_CON_COBRO["precios.html"] as string[])[1] as string);
     salida[pagina] = html;
   }
   return salida;

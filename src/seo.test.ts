@@ -775,16 +775,16 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
     expect(leer("precios.html")).toContain(`data-i="prNote">${T.es.prNote as string}</p>`);
   });
 
-  it("dice lo mismo del cobro en la portada, la ruleta y precios, y no queda el 'si algún día'", () => {
-    const muyPronto = {
-      faq3a: ["Muy pronto publicamos los precios para quien organiza", "We'll publish pricing for organizers very soon"],
-      rulF3B: ["se publican muy pronto", "will be published very soon"],
-    } as const;
+  it("dice lo que se cobra hoy en la portada, la ruleta y precios, y no queda el 'si algún día'", () => {
+    // Desde el 26 de noviembre de 2026 las campañas con premios en dólares digitales pagan (issue 339): ya no se dice
+    // que los precios se publican pronto ni que avisamos antes de cobrar.
+    expect(T.es.faq3a).toContain("pagás a Tinkazo el 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 0,50 por cada envío");
+    expect(T.en.faq3a).toContain("you pay Tinkazo 2% of the prizes, with a minimum of 1.50 digital dollars, and 0.50 for each transfer");
+    expect(T.es.rulF3B).toContain("Las campañas de empresa con premios pagan un porcentaje, como dice la página Precios.");
+    expect(T.en.rulF3B).toContain("Company campaigns with prizes pay a percentage, as the Pricing page says.");
     for (const clave of ["faq3a", "rulF3B"] as const) {
-      expect(T.es[clave]).toContain(muyPronto[clave][0]);
-      expect(T.es[clave]).toContain("te avisamos antes de cobrar");
-      expect(T.en[clave]).toContain(muyPronto[clave][1]);
-      expect(T.en[clave]).toContain("before we charge");
+      expect(T.es[clave]).not.toMatch(/muy pronto|antes de cobrar/);
+      expect(T.en[clave]).not.toMatch(/very soon|before we charge/);
       expect(T.es[clave]).not.toMatch(/algún día/);
       expect(T.en[clave]).not.toMatch(/ever charge/);
     }
