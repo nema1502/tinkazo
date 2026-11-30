@@ -294,7 +294,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
 
   /**
    * El bloque `cobros` de `/estado`, con la venta por unidad: órdenes vivas, los sorteos que prometen las órdenes (reservan a
-   * `CREDITOS_POR_SORTEO` encima del piso: con la variable en "0", solo informan), pagos chicos de hoy y el atraso. Solo cifras.
+   * `CREDITOS_POR_SORTEO` encima del piso: con la variable en "0", solo informan), pagos chicos de hoy, los sueltos nuevos de hoy y el atraso. Solo cifras.
    */
   private estadoDeCobros(): Record<string, unknown> | null {
     try {
@@ -305,6 +305,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         ordenesVivas: cobros.ordenesVivas(ahora),
         sorteosEnOrdenes: cobros.sorteosEnOrdenesVivas(ahora),
         pagosChicosHoy: cobros.pagosChicosHoy(ahora),
+        sueltosHoy: cobros.sueltosHoy(ahora),
         ...(this.lector?.atraso() ?? {}),
       };
     } catch (e) {

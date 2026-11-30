@@ -160,7 +160,7 @@ describe("con la venta por unidad", () => {
     vi.setSystemTime(new Date(T0 + VIGILAR_CADA_MS));
     await m.disparar();
     expect(m.sorteos()).toBe(10);
-    expect((await m.objeto.administrar("estado")).cuerpo.cobros).toMatchObject({ ordenesVivas: 0, pagosChicosHoy: 0, atrasado: false });
+    expect((await m.objeto.administrar("estado")).cuerpo.cobros).toMatchObject({ ordenesVivas: 0, pagosChicosHoy: 0, sueltosHoy: 0, atrasado: false });
     // Sin órdenes vivas, la vuelta siguiente no lee y no pide otra.
     const lecturas = lecturasDeHorizon();
     vi.setSystemTime(new Date(T0 + 2 * VIGILAR_CADA_MS));

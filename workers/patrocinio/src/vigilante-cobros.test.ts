@@ -2,12 +2,14 @@ import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import {
   AJUSTE_PAGOS_CHICOS,
+  AJUSTE_RECLASIFICAR,
   Cobros,
   LectorDeCobros,
   PAGINAS,
   PAGINAS_POR_MINUTO,
   POR_PAGINA,
   RECLASIFICAR_MS,
+  RECLASIFICAR_POR_VUELTA,
   VIGILAR_CADA_MS,
   VIGILAR_DESPUES_MS,
   VIGILAR_PRIMERO_MS,
@@ -126,21 +128,50 @@ describe("ponerse al día y los pagos chicos", () => {
     expect(m.cobros.pagosChicosHoy(m.hora())).toBe(5000);
   });
 
-  it("0,01 justos sin orden siguen escribiendo su fila, y 0,0099999 no", async () => {
+  it("0,10 justos sin orden siguen escribiendo su fila, y 0,0999999 no", async () => {
     const m = montar();
     const ana = await conOrden(m);
     const [justo] = m.h.sumar(
+      { monto: "0.1000000" },
+      { monto: "0.0999999" },
       { monto: "0.0100000" },
-      { monto: "0.0099999" },
       { monto: "0.9999999", nativo: true },
       { monto: "1.0000000", nativo: true },
     );
     await m.pago(ana.token, ana.id);
     expect(m.sueltos().map((s) => [s.operacion === justo ? "justo" : s.activo, s.motivo, s.monto])).toEqual([
-      ["justo", "sin-nota", 100_000],
+      ["justo", "sin-nota", 1_000_000],
       ["XLM", "otro-activo", 10_000_000],
     ]);
-    expect(m.cobros.pagosChicosHoy(m.hora())).toBe(2);
+    expect(m.cobros.pagosChicosHoy(m.hora())).toBe(3);
+  });
+
+  it("500 pagos de 0,10 sin nota no tapan un pago de 0,48 sin nota en la lista de administración, y estado los cuenta", async () => {
+    const m = montarPagos({ PRECIOS: "sorteo:0.50:1:365" }, { porUnidad: true });
+    const ana = await conOrden(m as M, 1);
+    for (let i = 0; i < 500; i++) m.h.sumar({ monto: "0.1000000", ms: m.hora() });
+    const [real] = m.h.sumar({ monto: "0.4800000", ms: m.hora() });
+    m.h.sumar({ monto: "0.0500000", ms: m.hora() });
+    await m.pago(ana.token, ana.id);
+    // El pago de verdad va primero aunque llegó último, y la lista no pasa de 500.
+    const lista = (await m.admin.atender("sueltos-lista", {})).cuerpo as { sueltos: Array<{ operacion: string; monto: number }> };
+    expect(lista.sueltos).toHaveLength(500);
+    expect(lista.sueltos[0]).toMatchObject({ operacion: real, monto: 4_800_000 });
+    expect(m.cobros.sueltosHoy(m.hora())).toBe(501);
+    expect(m.cobros.pagosChicosHoy(m.hora())).toBe(1);
+    // Al otro día, los sueltos nuevos empiezan de cero (los de ayer siguen en la lista).
+    m.mover(24 * 3_600_000);
+    expect(m.cobros.sueltosHoy(m.hora())).toBe(0);
+    expect(m.cobros.sueltosSinResolver()).toBe(501);
+  });
+
+  it("sin la venta por unidad, la lista de los sueltos sigue del más viejo al más nuevo", async () => {
+    const m = montarPagos();
+    const ana = m.persona("usr_ana");
+    const id = idDe(await m.orden(ana.token, "alta"));
+    const [chico, grande] = m.h.sumar({ monto: "0.1000000" }, { monto: "5.0000000" });
+    await m.pago(ana.token, id);
+    expect(m.cobros.sueltos().map((s) => s.operacion)).toEqual([chico, grande]);
   });
 
   it("con 0,50 por sorteo, un pago de 0,40 sin nota o con la nota mal copiada queda suelto y se puede devolver", async () => {
@@ -200,6 +231,7 @@ describe("ponerse al día y los pagos chicos", () => {
 describe("el costo de un retiro, con la lectura nueva", () => {
   const CUENTA_RETIRO = Keypair.random().publicKey();
   const INTERNA = "a".repeat(64);
+  const PAGADOR_OTRO = Keypair.random().publicKey();
 
   function conCostos(m: M) {
     const uso = new UsoDePagos(m.sql);
@@ -245,6 +277,27 @@ describe("el costo de un retiro, con la lectura nueva", () => {
       ["2", "suelto"],
       ["1", "cobrado"],
     ]);
+  });
+
+  it("recorre los sueltos por páginas: 500 que no son costos no tapan un costo que quedó detrás", async () => {
+    const m = montar();
+    const { lector } = conCostos(m);
+    const fila = [
+      "INSERT INTO pagos_sueltos (operacion, tx, de, activo, monto, nota, motivo, estado, orden, ref, ms)",
+      "VALUES (?, ?, ?, 'USDC', ?, NULL, 'sin-nota', 'suelto', NULL, NULL, ?)",
+    ].join(" ");
+    const desde = m.hora() - 3_600_000;
+    for (let i = 0; i < RECLASIFICAR_POR_VUELTA; i++) m.sql.exec(fila, `b${String(i).padStart(4, "0")}`, `tx${i}`, PAGADOR_OTRO, 1_000_000, desde + i);
+    m.sql.exec(fila, "costo", INTERNA, CUENTA_RETIRO, 5_000_000, desde + RECLASIFICAR_POR_VUELTA);
+    const estadoDelCosto = () => m.sql.exec("SELECT estado FROM pagos_sueltos WHERE operacion = 'costo'").toArray()[0]?.estado;
+    // La primera vuelta mira los primeros 500 y anota por dónde sigue.
+    await lector.leer();
+    expect(estadoDelCosto()).toBe("suelto");
+    expect(m.cupos.ajuste(AJUSTE_RECLASIFICAR)).toBe(`${desde + RECLASIFICAR_POR_VUELTA - 1}:b0499`);
+    // La segunda sigue desde ahí, encuentra el costo y, con la página corta, la próxima empieza de nuevo.
+    await lector.leer();
+    expect(estadoDelCosto()).toBe("cobrado");
+    expect(m.cupos.ajuste(AJUSTE_RECLASIFICAR)).toBe("");
   });
 });
 
