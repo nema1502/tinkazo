@@ -62,14 +62,21 @@ describe("pedidoDeModo: la tabla de los interruptores y la dirección", () => {
     [true, true, "otra", "personas-dolares", true],
     [true, true, "", "personas-dolares", true],
     [true, true, "persona", "personas-en-mano", true],
-    [true, true, "cuenta", "cuentas", true],
+    // Desde el 30 de noviembre de 2026 `cuenta` ya no arma una campaña de cuentas: la sala no la activaría sola.
+    [true, true, "cuenta", "personas-dolares", true],
   ];
 
   it.each(FILAS)("sin billetera %s, con Google %s e identidad %s: una campaña nueva es de %s", (sinBilletera, conGoogle, identidad, nueva, archivoConDolares) => {
     expect(pedidoDeModo({ sinBilletera, conGoogle, identidad })).toEqual({ nueva, archivoConDolares });
   });
 
-  it("solo los valores exactos persona y cuenta cuentan en la dirección", () => {
+  it("con los dos interruptores una campaña nueva nunca es de cuentas, diga lo que diga la dirección", () => {
+    for (const identidad of [null, "", "cuenta", "cuentas", "Cuenta", "otra", "persona"]) {
+      expect(pedidoDeModo({ sinBilletera: true, conGoogle: true, identidad }).nueva, String(identidad)).not.toBe("cuentas");
+    }
+  });
+
+  it("solo el valor exacto persona cuenta en la dirección", () => {
     for (const identidad of ["Persona", "persona ", " persona", "PERSONA", "personas"]) {
       expect(pedidoDeModo({ sinBilletera: true, conGoogle: false, identidad }).nueva, identidad).toBe("cuentas");
       expect(pedidoDeModo({ sinBilletera: true, conGoogle: true, identidad }).nueva, identidad).toBe("personas-dolares");

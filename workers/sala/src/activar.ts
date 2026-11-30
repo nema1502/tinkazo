@@ -17,7 +17,7 @@ import {
 } from "../../../src/campana/comision";
 import { eventoDeLaCampana, servicioDeLaCampana } from "../../../src/campana/cobro-evento";
 import type { CobroDelEvento } from "../../../src/campana/cobro-evento";
-import { reglaQueFalla } from "../../../src/campana/reglas-de-activar";
+import { esDeCuentasConDolares, reglaQueFalla } from "../../../src/campana/reglas-de-activar";
 import { leerMinimo, leerPb, minimoPosible } from "../../../src/stellar/comision-config";
 import { leerElCobroDelEvento } from "../../../src/stellar/evento-config";
 import { leerElCosto, leerLaCuenta } from "../../../src/stellar/retiro-config";
@@ -442,6 +442,8 @@ export interface TopesDeActivar {
   anotar(cuenta: string, evento: string): Promise<void>;
   /** Toma la nota de la comisión para este evento: `false` si ya es de otro evento (ver `tomarNota`). */
   nota(nota: string, evento: string): Promise<boolean>;
+  /** Si la nota ya es de este evento, sin tomarla: el evento ya se activó con su pago (ver `notaEsDelEvento`). */
+  notaDelEvento(nota: string, evento: string): Promise<boolean>;
   /** Si este evento no tiene otra dueña. Antes de esto se mira, si hace falta, las salas anteriores a la dueña. */
   eventoLibre(cuenta: string, evento: string): Promise<boolean>;
   /** Guarda la campaña de la cuenta para Tus campañas. Dice `ajeno` si el evento ya es de otra cuenta. */
@@ -583,7 +585,11 @@ export async function verificarCuentaDeCampanas(
  * Activa una campaña: comprueba la sesión, el texto, el pago de la comisión y los fondos, le da acceso a quien organiza en el
  * portero y recién entonces firma. El orden va del más barato al más caro, y nada se firma si algún paso duda.
  *
- * Una campaña de personas con premios en dólares se activa igual que una de cuentas, con dos diferencias: la sala tiene que
+ * Una campaña de cuentas (sin `"identidad": "persona"`) ya no se activa sola: con la sesión verificada contesta
+ * `409 cuentas-con-dolares`, sin gastar un lugar del día ni mirar la red. Crea una cuenta por cada persona que se anota, y eso
+ * cuesta por persona. La excepción es la que ya se activó con su pago, cuya nota ya es de su evento: sigue como estaba.
+ *
+ * Una campaña de personas con premios en dólares se activa así, con dos condiciones propias: la sala tiene que
  * tener las campañas de personas prendidas (si no, `503 personas-apagadas`, porque después no podría crear su sala) y en la
  * cuenta de quien organiza tienen que estar los premios más el costo de mandar cada uno, que pone quien organiza para que el
  * premio llegue entero. No se pide el acceso de ninguna ganadora: en esas campañas nadie recibe una cuenta al anotarse.
@@ -619,6 +625,13 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   if (!quien.ok) return quien.respuesta;
   const cuenta = quien.cuenta;
   if (cuenta === null || cuenta !== campana.organizadora) return error(403, "organizadora");
+
+  // Una campaña de cuentas con premios en dólares ya no se activa sola: crea una cuenta por cada persona que se anota, y eso
+  // cuesta por persona. Se dice antes de gastar un lugar del día y de mirar la red. La que ya se activó con su pago (su nota ya es
+  // de este evento) se sigue activando como siempre: el panel la vuelve a pedir para crear la sala más cerca de la hora.
+  if (esDeCuentasConDolares(campana) && !(await d.topes.notaDelEvento(notaDeLaComision(campana.evento), campana.evento))) {
+    return error(409, "cuentas-con-dolares");
+  }
 
   // Un evento tiene una sola dueña: si ya es de otra cuenta, ni se mira la red. Con la misma respuesta aunque la sala no exista.
   if (!(await d.topes.eventoLibre(cuenta, campana.evento))) return error(409, "evento-ajeno");

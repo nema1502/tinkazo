@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * crear-campana.html y las campañas con Google: con los dos interruptores del sitio en 1 el armador recibe el pedido de modo
- * (personas con dólares por defecto, premio en mano con `?identidad=persona` y cuentas con `?identidad=cuenta`) y lo que cuesta
+ * (personas con dólares por defecto y con `?identidad=cuenta`, y premio en mano con `?identidad=persona`) y lo que cuesta
  * mandar un premio. Con el interruptor nuevo solo, o sin ninguno, las dependencias son las de siempre, sin esas dos claves.
  */
 
@@ -88,11 +88,11 @@ describe("crear-campana.html con los dos interruptores prendidos", () => {
     expect(deps.identidad).toBe("persona");
   });
 
-  it("con identidad=cuenta el modo es cuentas", async () => {
+  it("con identidad=cuenta ya no se arma una campaña de cuentas: es personas con dólares, como sin nada", async () => {
     conLosDos();
     conCobro();
     const deps = await depsAl("?identidad=cuenta");
-    expect(deps.modo).toEqual({ nueva: "cuentas", archivoConDolares: true });
+    expect(deps.modo).toEqual({ nueva: "personas-dolares", archivoConDolares: true });
     expect("identidad" in deps).toBe(false);
   });
 

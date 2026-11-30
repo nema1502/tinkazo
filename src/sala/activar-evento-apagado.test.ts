@@ -74,9 +74,11 @@ for (const [nombre, variables] of APAGADOS) {
       }
     });
 
-    it("una campaña de cuentas cobra lo de hoy", async () => {
+    it("una campaña de cuentas ya no se activa sola: 409 cuentas-con-dolares", async () => {
       m.horizon.pagos = [m.pagoCompleto(EVENTO)];
-      expect((await m.activar(pedido({}))).status).toBe(200);
+      const r = await m.activar(pedido({}));
+      expect(r.status).toBe(409);
+      expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
     });
 
     it("el lector con dos argumentos da lo mismo que con el cobro en null", () => {

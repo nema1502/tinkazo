@@ -243,6 +243,7 @@ import {
   prepararToma,
   reescribirHuellaDeEvento,
   reservarCorreoDeToma,
+  notaEsDelEvento,
   tomarNota,
   topeDeCuenta,
 } from "./activar-cupos";
@@ -574,6 +575,11 @@ export class Cupos extends DurableObject<Env> {
   /** Toma la nota de la comisión para este evento: un pago sirve a un solo evento (ver `tomarNota`). */
   async activarNota(nota: string, evento: string): Promise<boolean> {
     return tomarNota(this.sql, { nota, evento, ahora: Date.now() });
+  }
+
+  /** Si la nota de la comisión ya es de este evento, sin tomarla (ver `notaEsDelEvento`). */
+  async activarNotaDelEvento(nota: string, evento: string): Promise<boolean> {
+    return notaEsDelEvento(this.sql, { nota, evento, ahora: Date.now() });
   }
 
   async permitir(ip: string): Promise<Permiso> {
@@ -2239,6 +2245,7 @@ const rutas = {
           cuenta: (cuenta, evento) => cupos.activarCuenta(cuenta, evento),
           anotar: (cuenta, evento) => cupos.activarAnotar(cuenta, evento),
           nota: (nota, evento) => cupos.activarNota(nota, evento),
+          notaDelEvento: (nota, evento) => cupos.activarNotaDelEvento(nota, evento),
           // Antes de decir de quién es un evento, se mira de quién son las salas anteriores a la dueña (hasta 10 por pedido).
           eventoLibre: async (cuenta, evento) => {
             await barrerSalasViejas(puertoDeBarrido(env, cupos));

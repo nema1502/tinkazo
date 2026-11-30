@@ -81,7 +81,10 @@ export interface MundoDeActivar {
   portero: PorteroFalso;
   /** Una persona con sesión de Google y su cuenta. */
   organizadora: PersonaDePrueba;
-  /** El texto de una campaña de empresa que esa cuenta puede activar. */
+  /**
+   * El texto de una campaña de empresa de esa cuenta: de cuentas, o de personas con premios en dólares si el mundo se armó con
+   * `{ campana: "personas" }`. Desde el 30 de noviembre de 2026 la sala ya no activa sola una de cuentas.
+   */
   campana(cambios?: Record<string, unknown>): Record<string, unknown>;
   /** El pago que deja pagada la comisión de una campaña de dos premios. */
   pagoCompleto(evento: string, cambios?: Partial<Registro>): Registro;
@@ -100,9 +103,22 @@ export const VARIABLES_DE_ACTIVAR = {
   CAMPANAS_LLAVE_AUTO: LLAVE_AUTO_HEX,
 };
 
-/** Arma el Worker con la activación prendida, un Horizon vacío y un portero que dice que sí. `extra` pisa variables. */
-export async function montarMundoDeActivar(extra: Record<string, string> = {}): Promise<MundoDeActivar> {
-  const mundo = await montarMundo({ ...VARIABLES_DE_ACTIVAR, ...extra });
+/** El identificador de Google de la prueba: con él y `DIFERIDA` en "1" la sala tiene las campañas de personas prendidas. */
+export const CLIENTE_DE_GOOGLE = "cliente-de-prueba.apps.example.org";
+/** Las campañas de personas prendidas en la sala, como en producción. */
+export const PERSONAS_PRENDIDAS = { DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE_DE_GOOGLE };
+
+/**
+ * Arma el Worker con la activación prendida, un Horizon vacío y un portero que dice que sí. `extra` pisa variables. Con
+ * `{ campana: "personas" }` la campaña de la prueba es de personas con premios en dólares (la que se activa sola) y la sala tiene
+ * las personas prendidas, salvo que `extra` diga otra cosa. Sin eso, la de cuentas de siempre, que la sala ya no activa sola.
+ */
+export async function montarMundoDeActivar(
+  extra: Record<string, string> = {},
+  opciones: { campana?: "cuentas" | "personas" } = {},
+): Promise<MundoDeActivar> {
+  const dePersonas = opciones.campana === "personas";
+  const mundo = await montarMundo({ ...VARIABLES_DE_ACTIVAR, ...(dePersonas ? PERSONAS_PRENDIDAS : {}), ...extra });
   const horizon: HorizonFalso = { pagos: [], saldo: "1000.0000000", caido: false, paginasPedidas: 0, cuentasMiradas: [], pagosSinCuenta: false };
   const portero: PorteroFalso = { modo: "ok", llamadas: [] };
   const organizadora = personaDePrueba(mundo, 1);
@@ -168,6 +184,7 @@ export async function montarMundoDeActivar(extra: Record<string, string> = {}): 
         v: 1,
         evento: "casa-andina-k7p2",
         red: "mainnet",
+        ...(dePersonas ? { identidad: "persona" } : {}),
         estado: "abierta",
         empresa: { nombre: "Casa Andina", logo: null, color: "verde" },
         lugar: { es: "Feria del libro", en: "Book fair" },

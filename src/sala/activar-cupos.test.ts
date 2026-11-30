@@ -8,6 +8,7 @@ import {
   contarRechazoDeActivar,
   crearTablasDeActivar,
   cupoDeCuenta,
+  notaEsDelEvento,
   tomarNota,
 } from "../../workers/sala/src/activar-cupos";
 import { RECHAZOS_POR_CONEXION, RECHAZOS_POR_FICHA, VENTANA_CAMPANA_MS } from "../../workers/sala/src/campana";
@@ -86,6 +87,31 @@ describe("la nota de la comisión", () => {
     const despues = AHORA + DIAS_DE_LA_NOTA * 86_400_000 + 1;
     expect(tomar("1234567890123", "evento-b", despues)).toBe(true);
     expect(sql<{ evento: string }>("SELECT evento FROM activar_nota")).toEqual([{ evento: "evento-b" }]);
+  });
+});
+
+describe("si la nota ya es de un evento, sin tomarla", () => {
+  const tomar = (nota: string, evento: string, ahora = AHORA) => tomarNota(sql, { nota, evento, ahora });
+  const esDe = (nota: string, evento: string, ahora = AHORA) => notaEsDelEvento(sql, { nota, evento, ahora });
+
+  it("sin activación no es de nadie, y mirarla no la toma ni escribe nada", () => {
+    expect(esDe("1234567890123", "evento-a")).toBe(false);
+    expect(sql("SELECT 1 FROM activar_nota")).toEqual([]);
+    expect(tomar("1234567890123", "evento-b")).toBe(true);
+  });
+
+  it("tomada es del evento que la tomó y no de otro con la misma nota", () => {
+    tomar("1234567890123", "evento-a");
+    expect(esDe("1234567890123", "evento-a")).toBe(true);
+    expect(esDe("1234567890123", "evento-b")).toBe(false);
+    expect(esDe("9999999999999", "evento-a")).toBe(false);
+  });
+
+  it("pasados los 31 días ya no es de nadie, aunque la fila siga escrita", () => {
+    tomar("1234567890123", "evento-a");
+    const despues = AHORA + DIAS_DE_LA_NOTA * 86_400_000 + 1;
+    expect(esDe("1234567890123", "evento-a", despues)).toBe(false);
+    expect(esDe("1234567890123", "evento-a", AHORA + DIAS_DE_LA_NOTA * 86_400_000)).toBe(true);
   });
 });
 

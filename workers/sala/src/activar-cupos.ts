@@ -71,6 +71,16 @@ export function tomarNota(sql: Ejecutar, a: { nota: string; evento: string; ahor
   return true;
 }
 
+/**
+ * Si la nota de la comisión ya es de este evento, sin tomarla ni borrar nada: el evento ya pasó por una activación pagada en los
+ * últimos 31 días. Con eso una campaña de cuentas que ya se activó se puede volver a activar (la sala se crea más cerca de la
+ * hora con el mismo pedido), aunque las nuevas ya no se activen solas.
+ */
+export function notaEsDelEvento(sql: Ejecutar, a: { nota: string; evento: string; ahora: number }): boolean {
+  const duena = sql<{ evento: string }>("SELECT evento FROM activar_nota WHERE nota = ? AND hasta >= ?", a.nota, a.ahora)[0];
+  return duena !== undefined && duena.evento === a.evento;
+}
+
 /** Cuántos segundos faltan para que termine la ventana. */
 function esperaDeVentana(ahora: number, ventana: number): number {
   return Math.max(1, Math.ceil(((ventana + 1) * VENTANA_CAMPANA_MS - ahora) / 1000));

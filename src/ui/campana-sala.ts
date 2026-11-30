@@ -19,7 +19,7 @@ import { DOLAR, dolaresEnTexto, esDeCentavosJustos, totalDePremios } from "../ca
 import { fechaTexto, horaTexto, montoConCentavos, premiosTexto, textoDelPremio } from "../campana/formato";
 import { type Campana, type LecturaDeCampana, leerCampana } from "../campana/modelo";
 import { clienteDeGoogleDelSitio } from "../campana/persona-bandera";
-import { reglaQueFalla } from "../campana/reglas-de-activar";
+import { esDeCuentasConDolares, reglaQueFalla } from "../campana/reglas-de-activar";
 import {
   PREMIOS_CON_ENVIO_MAXIMOS,
   PREMIO_MINIMO_CON_ENVIO,
@@ -676,7 +676,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   let borrador: Record<string, unknown> | null = null;
   let activacion: Activacion = { tipo: "esperando" };
   /** Si la sala puede activar el borrador: se pregunta antes de ofrecer el pago, y con un no, no se cobra. */
-  let salaDeActivar: "preguntando" | "lista" | "no" = "lista";
+  let salaDeActivar: "preguntando" | "lista" | "no" | "cuentas" = "lista";
   /** Para la espera hasta la hora de crear la sala de un borrador activado antes de tiempo. */
   let pararTemprano: (() => void) | null = null;
   /** Quien organiza pidió abrir ya una campaña activada antes de tiempo. Vale hasta que se abre o cambia el borrador. */
@@ -1887,6 +1887,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     salaDeActivar = deps.salaLista ? "preguntando" : "lista";
     // Un borrador de personas no se cobra sin preguntarle a la sala: sin la forma de preguntar, no se ofrece el pago.
     if (c.identidad === "persona" && !deps.salaLista) salaDeActivar = "no";
+    // Una campaña de cuentas con premios en dólares ya no se activa sola: la sala no la firma. El pago no se ofrece y la pantalla
+    // lo dice antes de cobrar. Se toma igual, sin preguntarle nada a la sala: si ya se pagó (una que ya se activó y vuelve para
+    // crear su sala), sigue como siempre y la sala decide.
+    if (esDeCuentasConDolares({ ...(c.identidad === "persona" ? { identidad: "persona" as const } : {}), enMano })) salaDeActivar = "cuentas";
     cm?.reiniciar();
     mensaje = "";
     vista = "previa";
@@ -1906,7 +1910,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
    */
   async function preguntarALaSala(): Promise<void> {
     const b = borrador;
-    if (b === null || !deps.salaLista) return;
+    // Una campaña de cuentas con premios en dólares no se pregunta: la sala no la activa sola.
+    if (b === null || !deps.salaLista || salaDeActivar === "cuentas") return;
     salaDeActivar = "preguntando";
     pintar();
     const lista = await deps.salaLista().catch(() => false);
@@ -2113,6 +2118,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     });
     // Sin pagar todavía, el pago se ofrece solo si la sala dijo que puede activar. Mientras pregunta, un botón apagado.
     if (cm.estado().tipo !== "pagada" && salaDeActivar !== "lista") {
+      // Una campaña de cuentas con premios en dólares no se cobra: se dice por qué y se ofrece armarla de nuevo.
+      // Mientras se mira si ya se pagó, un botón apagado: una que ya se activó y vuelve para crear su sala sigue sin ese aviso.
+      if (salaDeActivar === "cuentas") {
+        if (cm.estado().tipo === "mirando") return { titulo: tx("cpoCargando"), linea: "", principal: { texto: tx("cpoCargando"), accion: "preguntar", apagado: true } };
+        return con("cpoAcCuentasT", "cpoAcCuentasL", "cpoAcArmar", "armar");
+      }
       if (salaDeActivar === "preguntando") return { titulo: tx("cpoCargando"), linea: "", principal: { texto: tx("cpoCargando"), accion: "preguntar", apagado: true } };
       // En un borrador que paga el evento la línea no dice que todavía no se cobró nada: la cuenta pudo haber pagado ya una parte.
       return con("cpoAcApagadaT", borradorPagaEvento() ? "cpoEvAntesL" : "cpoAcAntesL", "cpoReintentar", "preguntar");
@@ -2170,6 +2181,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         return con("cpoAcApagadaT", "cpoAcApagadaL", "cpoReintentar", "activar");
       case "sin-respuesta":
         return con("cpoSinConexionT", "cpoAcRedL", "cpoReintentar", "activar");
+      case "cuentas-con-dolares":
+        // La sala ya no activa sola una campaña de cuentas con premios en dólares: reintentar no la arregla. El panel lo dice antes
+        // de cobrar, así que acá solo llega un pago anterior al cambio.
+        return con("cpoAcCuentasT", "cpoAcCuentasPagadaL", "cpoAcArmar", "armar");
       case "red":
       case "acceso":
         return con("cpoAcRedT", "cpoAcRedL", "cpoReintentar", "activar");

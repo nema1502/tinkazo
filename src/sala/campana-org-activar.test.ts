@@ -66,6 +66,7 @@ describe("activar la campaña", () => {
     [503, "apagada", "apagada"],
     [503, "sin-llave", "sin-llave"],
     [503, "sin-pollar", "sin-pollar"],
+    [409, "cuentas-con-dolares", "cuentas-con-dolares"],
   ])("el %i con %s se cuenta como %s", async (estado, error, motivo) => {
     const x = conRespuesta(estado, { error });
     expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo });
@@ -144,6 +145,18 @@ describe("activar la campaña", () => {
   it("el 503 personas-apagadas de una campaña de personas se cuenta como apagada", async () => {
     const x = conRespuesta(503, { error: "personas-apagadas" });
     expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "apagada" });
+  });
+});
+
+describe("una campaña de cuentas con premios en dólares", () => {
+  it("el 409 cuentas-con-dolares no es sin respuesta ni se reintenta como la red: tiene su propio motivo", async () => {
+    const x = conRespuesta(409, { error: "cuentas-con-dolares" });
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "cuentas-con-dolares" });
+  });
+
+  it("el mismo código con otro estado es sin respuesta", async () => {
+    const x = conRespuesta(400, { error: "cuentas-con-dolares" });
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "sin-respuesta" });
   });
 });
 

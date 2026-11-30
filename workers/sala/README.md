@@ -534,6 +534,14 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    (siempre en modo estricto, aunque `SOLO_GOOGLE` diga `suave`; también cuenta como rechazo), `403 organizadora` si la cuenta de
    la sesión no es la que nombra el archivo, `502 red` si el proveedor no contesta y `503 sin-pollar` si falta `POLLAR_SECRETO`.
    Estos pasos viven en `verificarQuienOrganiza` (`activar.ts`), que usan también las rutas de Tus campañas.
+4a. Las campañas de cuentas ya no se activan solas. Desde el 30 de noviembre de 2026, una campaña sin `"identidad": "persona"`
+   (de cuentas, que tiene siempre premios en dólares y le crea una cuenta a cada persona que se anota) contesta
+   `409 {"error":"cuentas-con-dolares"}`, después de la sesión y antes de los topes por cuenta, de la red y del portero: no gasta un
+   lugar del día ni mira nada. La única que sigue es una que ya se activó con su pago, la que tiene la nota de su evento tomada
+   (paso 7): el panel vuelve a pedirla para crear la sala más cerca de la hora de abrir, y sigue como siempre. Lo mira
+   `notaEsDelEvento` (`activar-cupos.ts`), que solo lee. El panel no cobra un borrador de cuentas (ver Lo que dice el panel,
+   abajo), y una campaña de cuentas que necesite Tinkazo se firma a mano con la llave de siempre. La regla vive en
+   `esDeCuentasConDolares` (`src/campana/reglas-de-activar.ts`), la misma que mira el panel.
 4b. El evento tiene una sola dueña (ver Tus campañas, abajo): si ya es de otra cuenta, `409 {"error":"evento-ajeno"}` sin mirar
    la red.
 5. El pago, en Horizon de la red principal (solo lectura, sin llave, 8 segundos por pedido y 1 MB por respuesta), en la historia
@@ -563,6 +571,12 @@ un tope. Con todo listo contesta `400 {"error":"forma","campo":"texto"}`. Antes 
 arriba, y `503 sin-portero` si el portero no la atiende con su secreto: la sala le manda `{}` a `/v1/alta/organizadora` y espera
 `400 forma`, que no escribe nada (apagado contesta `503`, con otro secreto `401`, y el de antes no tiene la ruta). Que sí atiende
 se recuerda un minuto. Con cualquier otra respuesta el panel no ofrece pagar.
+
+**Lo que dice el panel con un borrador de cuentas.** El panel de quien organiza toma el borrador, pero no ofrece pagar ni le
+pregunta nada a la sala: dice Esta campaña ya no se activa sola, con la línea Armala de nuevo y la gente se anota con Google, y el
+botón Armarla de nuevo, que suelta el borrador y lleva al armador. Si el borrador ya está pagado (una campaña que ya se activó y
+vuelve para crear su sala) sigue como siempre, y si la sala igual contesta `409 cuentas-con-dolares` el panel dice Tu pago está a
+salvo. Avisale a Tinkazo, sin reintentar solo.
 
 Las cuentas, los montos, el emisor y la nota se calculan con las funciones puras del sitio (`src/campana/comision.ts`,
 `src/stellar/comision-config.ts`, `src/stellar/retiro-config.ts`), importadas con ruta relativa y no copiadas: el panel y la sala

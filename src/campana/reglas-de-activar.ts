@@ -57,6 +57,15 @@ function comoSeLee(texto: string): string {
 /** Si el nombre de la empresa dice Tinkazo: nadie se hace pasar por el servicio, ni con acentos, signos o letras parecidas. */
 export const nombreImita = (nombre: string): boolean => comoSeLee(nombre).includes("tinkazo");
 
+/**
+ * Si es una campaña de cuentas con premios en dólares: sin la identidad de personas y sin premio en mano. Esas campañas crean una
+ * cuenta por cada persona que se anota, y desde el 30 de noviembre de 2026 no se activan solas al pagar: la sala contesta
+ * `409 cuentas-con-dolares` y el panel lo dice antes de cobrar. Las que ya se activaron siguen como están. Una campaña de cuentas
+ * no puede llevar premio en mano, así que toda campaña de cuentas que se quiere activar sola cae acá.
+ */
+export const esDeCuentasConDolares = (c: { identidad?: "persona"; enMano?: boolean }): boolean =>
+  c.identidad !== "persona" && c.enMano !== true;
+
 /** El campo que no cumple las reglas, con el nombre que usa el archivo de la campaña. */
 export type CampoDeActivar = "premios" | "cierra_ms" | "sorteo_ms" | "empresa.nombre";
 
