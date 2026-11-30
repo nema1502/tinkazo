@@ -6,8 +6,8 @@
  * oficial de la cuenta. El reintento encontró la cuenta en cero y la pantalla abrió Se te acabaron los sorteos oficiales,
  * como si la persona los hubiera usado. El portero nuevo devuelve ese sorteo solo, después de comprobar en la cadena que
  * fue por la ronda (`workers/patrocinio/src/sello-tarde.ts`), y lo anuncia en `/cupo`. Con ese anuncio la pantalla dice
- * qué pasó, que no fue un error de la persona, que el sorteo vuelve y a dónde escribir si no lo ve. Sin el anuncio no
- * promete nada. Lo técnico queda en el detalle plegado de siempre.
+ * qué pasó, que no fue un error de la persona, que el sorteo vuelve y a dónde escribir si no lo ve. Sin el anuncio dice
+ * lo mismo sin prometer que vuelve. Lo técnico queda en el detalle plegado de siempre.
  *
  * Solo cuenta lo que entró a un ledger. Un sello que se frenó antes de mandarlo (`RondaMuyCerca` en `anchor.ts`) no dejó
  * nada en la cadena ni gastó ningún sorteo: después de ese, con cero sorteos, Se te acabaron sigue siendo cierto.
@@ -44,16 +44,24 @@ function sinSorteosDelPortero(e: unknown): boolean {
  * ninguna devolución: el sitio puede estar delante de un portero que no la hace, o de uno que ya sabe que no la va a hacer.
  *
  * - `"sin-sorteos"`: con `devuelve`, el último intento encontró la cuenta sin sorteos. En lugar de Se te acabaron,
- *   `selloTardeSinSorteos`. Sin `devuelve`, `null`: Se te acabaron, como siempre, que es verdad con ese portero.
+ *   `selloTardeSinSorteos`.
+ * - `"sin-sorteos-sin-devolucion"`: lo mismo sin `devuelve`. Tampoco Se te acabaron: un intento que entró a la cadena y
+ *   falló usó ese sorteo, y no fue la persona. Pasa con un portero de antes y con el portero nuevo con un tope lleno,
+ *   que con una devolución por cuenta al día llega con dos intentos tardíos del mismo clic. Ese sorteo queda para
+ *   devolverlo a mano: `selloTardeSinSorteosSinDevolucion` dice que no fue su error y a dónde escribir, sin prometer que
+ *   vuelve solo.
  * - `"aviso"`: otro error, con `devuelve`. Va el mensaje de siempre y, a continuación, `selloTardeAviso`.
  * - `"aviso-sin-devolucion"`: otro error, sin `devuelve`. El mensaje de siempre y `selloTardeAvisoSinDevolucion`, que
  *   no promete nada. Los dos avisos, solo con el cobro por uso: sin él (la billetera propia, la cuenta de prueba, la red
  *   de prueba) no hay sorteos oficiales que nombrar.
  * - `null`: ningún intento entró a la cadena. Todo como siempre.
  */
-export function avisoTrasFallarEnLaCadena(e: unknown, o: { fallosEnLaCadena: number; cobroPorUso: boolean; devuelve: boolean }): "sin-sorteos" | "aviso" | "aviso-sin-devolucion" | null {
+export function avisoTrasFallarEnLaCadena(
+  e: unknown,
+  o: { fallosEnLaCadena: number; cobroPorUso: boolean; devuelve: boolean },
+): "sin-sorteos" | "sin-sorteos-sin-devolucion" | "aviso" | "aviso-sin-devolucion" | null {
   if (o.fallosEnLaCadena <= 0) return null;
-  if (sinSorteosDelPortero(e)) return o.devuelve ? "sin-sorteos" : null;
+  if (sinSorteosDelPortero(e)) return o.devuelve ? "sin-sorteos" : "sin-sorteos-sin-devolucion";
   if (!o.cobroPorUso) return null;
   return o.devuelve ? "aviso" : "aviso-sin-devolucion";
 }
