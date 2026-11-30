@@ -22,7 +22,6 @@ import { type PanelArmado, panelDeLaOrden } from "./pago-panel";
 import { type FaseDelSaldo, type PagoConSaldo, type SaldoCorto, lineaDelSaldo, mediosConSaldo, textoDelCorto, trasPagar, vistaDelSaldo } from "./pago-saldo";
 import { DURANTE_SOLO_MS, PRIMEROS_MS, type Sondeo, pestanaDelNavegador, ritmoSolo, vigilarPago } from "./pago-sondeo";
 import {
-  COMO_PAGAR,
   MEDIOS_DE_PAGO,
   type MedioDePago,
   NO_SE_VENDE,
@@ -133,6 +132,8 @@ export interface EstadoDelPaquete {
    * eso, lo que llegó de menos dice cuántos ya se sumaron, y no solo que falta.
    */
   dados: number;
+  /** Se puede pagar con el saldo de la cuenta en este sitio (`CompraDePaquetes.saldo`). Sin eso, se dice que todavía no sirve. */
+  conSaldo: boolean;
 }
 
 export type AccionDelPaquete =
@@ -208,13 +209,23 @@ const VACIA = {
 /**
  * La línea de arriba de los datos mirando solo: el error, lo que llegó, que tarda (y que se puede cerrar) o la red
  * equivocada tras «No llegó». Que todavía no se ve el pago no se dice: se mira solo desde que aparece la orden, antes de
- * que la persona haya podido pagar. Si no, cómo se paga.
+ * que la persona haya podido pagar. Si no, cuánto tiene que llegar, el total de la orden tal cual, y que desde un exchange
+ * se manda ese monto más su comisión: con un sorteo de 0,50, una comisión fija descontada no deja llegar el pago.
  */
-function lineaSola(e: EstadoDelPaquete, hayError: boolean): { textos: Texto[]; nota: Texto | null } {
+function lineaSola(e: EstadoDelPaquete, o: OrdenDePago, hayError: boolean): { textos: Texto[]; nota: Texto | null } {
   if (hayError) return { textos: [], nota: null };
   const nota = conDados(e, notaDelPago({ ...e, noVisto: false }));
   if (nota?.clave === "pagoTarda") return { textos: [], nota: { clave: "pagoTardaSolo" } };
-  return nota ? { textos: [], nota } : { textos: [COMO_PAGAR], nota: null };
+  return nota ? { textos: [], nota } : { textos: [{ clave: "pagoLlegar", vars: { total: precioVisible(o.usdc, e.idioma) } }], nota: null };
+}
+
+/**
+ * Lo plegado en Más detalles pagando por unidad desde afuera: para compras chicas, una billetera sin comisión fija, y,
+ * sin pagar con el saldo en este sitio, que el saldo de la cuenta todavía no sirve para comprar sorteos. Después, lo de
+ * siempre.
+ */
+function detallesPorUnidad(e: EstadoDelPaquete, detalles: Texto[]): Texto[] {
+  return [{ clave: "pagoChicas" }, ...(e.conSaldo ? [] : [{ clave: "pagoSaldoTodaviaNo" }]), ...detalles];
 }
 
 /**
@@ -237,7 +248,8 @@ function conDados(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
  * mirando, el de siempre.
  */
 function vistaMirandoSola(e: EstadoDelPaquete, o: OrdenDePago, error: Texto | null, cerrar: BotonDelPaquete): VistaDelPaquete {
-  const linea = lineaSola(e, !!error);
+  const linea = lineaSola(e, o, !!error);
+  const panel = panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, false, e.noLlego);
   const texto = (accion: AccionDelPaquete, clave: string): BotonDelPaquete => boton(accion, clave, { forma: "texto" });
   const tras30 = e.tarda && !error ? [texto("ya-pague", "pagoYaPague"), ...(e.noLlego ? [] : [texto("no-llego", "pagoNoLlegoBoton")])] : [];
   const secundarios = e.buscando ? (e.yaPague ? [texto("mirar-ya", "pagoYaPague")] : []) : tras30;
@@ -248,7 +260,7 @@ function vistaMirandoSola(e: EstadoDelPaquete, o: OrdenDePago, error: Texto | nu
   return {
     ...VACIA,
     textos: linea.textos,
-    panel: panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, false, e.noLlego),
+    panel: { ...panel, detalles: detallesPorUnidad(e, panel.detalles) },
     nota: linea.nota,
     error,
     secundarios,
@@ -384,6 +396,7 @@ export function paqueteInicial(idioma: "es" | "en", correo: string): EstadoDelPa
     solo: false,
     yaPague: false,
     dados: 0,
+    conSaldo: false,
   };
 }
 
@@ -447,6 +460,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
   abierta = promesa;
   const e = paqueteInicial(getLang(), o.correo ?? "");
   e.cambio = !!o.alQr;
+  e.conSaldo = !!c.saldo;
   let cerrada = false;
   let sondeo: Sondeo | null = null;
   let pedidos = 0;

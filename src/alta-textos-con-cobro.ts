@@ -2,43 +2,43 @@ import { parseModeValue } from "./stellar/modo-valor";
 import { banderasDeVenta, entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
 
 /**
- * Lo que dicen las páginas públicas el día que se prende la compra de sorteos oficiales (`VITE_ALTA_PAGO`), con el
- * mismo patrón que los textos con cupón: el diccionario cambia solo en un build con la compra prendida, y el HTML de
- * cada página (lo que se ve antes de que cargue el JavaScript y lo que leen los buscadores) pasa a decir esto en el
- * mismo commit que la prende en producción. Hasta ese commit el HTML dice lo de hoy, y la publicación de producción con
- * la compra prendida no sale (`problemasDeLasPaginasConCobro`, que mira `vite.config.ts`).
+ * Lo que dicen las páginas públicas con la compra de sorteos oficiales abierta (`VITE_ALTA_PAGO=1` con
+ * `VITE_VENTA_ABIERTA=1`): cada sorteo que organizás se paga, de 1 a 50 por compra, con el precio que da el servidor.
+ * El diccionario cambia solo en un build con la compra prendida, y el HTML de cada página (lo que se ve antes de que cargue
+ * el JavaScript y lo que leen los buscadores) cambia al construir, con `conCobroEnLaPagina`, solo con la venta abierta a
+ * todos. El HTML de origen no cambia: apagadas las dos banderas, el sitio sale igual que siempre.
  *
- * Tres partes:
+ * Cuatro partes:
  *
- * - `textosConCobro()`: las claves que ya existen y cambian con la compra. Ninguna promete que es gratis para siempre
- *   ni que los precios se publican pronto, y todas dicen que con un paquete de sorteos oficiales también cubre la
- *   comisión Tinkazo. `tmMore4` (la fecha de los términos) entra solo con `FECHA_DEL_COBRO` puesta.
- * - `TEXTOS_COBRO`: las claves nuevas, que están siempre en el diccionario y se ven solo con la compra: la lista de
- *   precios de `precios.html` y lo que se compra en `terminos.html`. En el HTML van adentro de un
- *   `<template data-con-cobro>`, que `paginas-cobro.ts` pone en la página solo con la compra prendida.
- * - `ESTATICOS_CON_COBRO`: lo que no pasa por el diccionario (los datos para buscadores y la vista previa al compartir).
+ * - `textosConCobro()`: las claves que ya existen y cambian con la compra. Ninguna promete que es gratis para siempre ni
+ *   que los precios se publican pronto, ninguna pide el cupón de tu evento, y todas nombran lo gratis con la misma frase
+ *   que el resto del sitio (los primeros 3 sorteos oficiales), así el gratis por mes la cambia igual (`conGratisMes`).
+ *   `tmMore4` (la fecha de los términos) entra solo con `FECHA_DEL_COBRO` puesta.
+ * - `TEXTOS_COBRO`: las claves nuevas, que están siempre en el diccionario y se ven solo con la compra: la fila de precios
+ *   de `precios.html` y lo que se compra en `terminos.html`. En el HTML de origen van adentro de un
+ *   `<template data-con-cobro>`: con la venta en piloto lo pone `paginas-cobro.ts` en la pestaña con la marca, y con la venta
+ *   abierta sale del template al construir.
+ * - `ESTATICOS_CON_COBRO`: lo que no pasa por el diccionario (los datos para buscadores y la vista previa al compartir),
+ *   que `CAMBIOS_ESTATICOS_CON_COBRO` cambia al construir.
+ * - `FRASES_SIN_COBRO`: lo que dicen hoy las páginas y deja de ser cierto con la compra. La publicación de producción con la
+ *   venta abierta no sale si una página, ya construida, todavía dice alguna (`problemasDeLasPaginasConCobro`).
  *
- * Ningún texto tiene un precio: los montos salen siempre del servidor (`/v1/alta/precios`), los mismos que usa el panel
- * de la compra (`stellar/alta-oferta.ts`). Importa solo la puerta del piloto (`stellar/venta-piloto.ts`), que no importa
- * nada: lo lee también `vite.config.ts`.
+ * Ningún texto tiene un precio: los montos, el mínimo y el máximo salen siempre del servidor (`/v1/alta/precios`), los
+ * mismos que usa el panel de la compra (`stellar/alta-oferta.ts`). Importa solo la puerta del piloto
+ * (`stellar/venta-piloto.ts`), que no importa nada: lo lee también `vite.config.ts`.
  *
  * Con la venta en piloto (sin `VITE_VENTA_ABIERTA=1`), el diccionario cambia solo en una pestaña con la marca del
  * piloto, y el HTML queda el de hoy: nadie sin la marca ve la compra.
  *
- * El commit que prende la compra en producción, en este orden:
- * 1. `FECHA_DEL_COBRO` con el día en que se prende (AAAA-MM-DD).
- * 2. En el HTML, cada `<template data-con-cobro>` se cambia por lo que tiene adentro, cada clave de `textosConCobro()`
- *    lleva su texto nuevo en español, y van los textos de `ESTATICOS_CON_COBRO` donde dicen.
- * 3. Los textos de `textosConCobro()` pasan al diccionario (`i18n.ts` o `i18n-modo-oficial.ts`) y este archivo queda
- *    con las claves nuevas. Las pruebas que fijan los textos de antes cambian a conciencia.
- * 4. La publicación de producción pasa a pedir `VITE_ALTA_PAGO=1` y `VITE_VENTA_ABIERTA=1`, como hoy pide
- *    `VITE_ALTA=1` para los textos con cupón. Para volver atrás, primero se revierte ese commit y después se vacían las
- *    variables.
+ * El commit que abre la venta en el sitio pone `FECHA_DEL_COBRO` con el día en que se publica (AAAA-MM-DD), como
+ * `FECHA_DEL_GRATIS_MES`, y sus filas de la tabla de banderas. Sin la fecha la publicación de producción con la venta
+ * abierta no sale. Para volver atrás alcanza con vaciar las dos variables: el HTML de origen nunca cambió.
  */
 
 /**
- * El día en que se prende la compra, que es desde cuando valen los términos con la compra. `null` mientras no se sabe:
- * la fecha de los términos queda la de hoy y la publicación de producción con la compra no sale.
+ * El día en que se abre la compra en el sitio, que es desde cuando valen los términos con la compra (AAAA-MM-DD). `null`
+ * mientras no se decide: la fecha de los términos queda la de hoy y la publicación de producción con la venta abierta no
+ * sale. La pone el commit que abre la venta, nunca antes.
  */
 export const FECHA_DEL_COBRO: string | null = null;
 
@@ -72,46 +72,68 @@ export function fechaDeLosTerminos(fecha: string | null): { es: string; en: stri
 
 const DEPLOYMENTS = '<a href="https://github.com/nema1502/tinkazo/blob/main/docs/deployments.md" target="_blank" rel="noopener">docs/deployments.md</a>';
 
-/** Las claves que ya existen y cambian con la compra prendida. */
+/**
+ * Las claves que ya existen y cambian con la compra prendida. Son las del modo Oficial de hoy (`i18n-modo-oficial.ts`) con
+ * la frase de Para más cambiada por lo que se paga (`PARA_MAS_CON_COBRO`), y el título y las descripciones de la portada y
+ * de la página para meetups sin decir que todo es gratis. La tarjeta Organizar de precios sigue diciendo 3 gratis: eso no
+ * cambia.
+ */
 const CON_COBRO: Textos = {
   es: {
-    prNote: "El modo Prueba es gratis. En el modo Oficial, usás el cupón de tu evento o comprás sorteos oficiales. Participar en un sorteo y comprobarlo es gratis, siempre.",
-    // precios.html: la nota de arriba con la comisión de las campañas (`data-i-con-comision`) y la tarjeta Organizar dicen
-    // lo mismo que prNote, para que con la compra y la comisión a la vez el encabezado y la tarjeta no se contradigan.
+    prNote: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre.",
+    // precios.html: la nota de arriba con la comisión de las campañas (`data-i-con-comision`) dice lo mismo que prNote, más la comisión.
     prNoteComision:
-      "El modo Prueba es gratis. En el modo Oficial, usás el cupón de tu evento o comprás sorteos oficiales. " +
-      "Las campañas de empresa con premios pagan un porcentaje. Participar en un sorteo y comprobarlo es gratis, siempre.",
-    prCardOrganizeFree: "Gratis en Prueba",
-    prCardOrganizeLine: "En el modo Oficial, con un cupón o comprando sorteos oficiales.",
-    descPrecios: "El modo Prueba es gratis. En el modo Oficial, el cupón de tu evento o un paquete de sorteos oficiales. Participar y comprobar es gratis, siempre.",
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. " +
+      "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
+    prCardOrganizeLine: "Tus primeros sorteos oficiales. Después, pagás cada uno.",
+    // La descripción de precios.html, para buscadores: de 140 a 160 caracteres, también con el gratis por mes.
+    descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, paga cada uno que organiza.",
     faq3a:
-      "Participar y comprobar son gratis siempre. Para quien organiza, el modo Prueba es gratis. En el modo Oficial, con el cupón de tu evento o un paquete de sorteos oficiales, Tinkazo cubre la comisión de la red. Quien entra con su propia billetera la paga de su cuenta. Los precios están en la página Precios.",
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios. En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta.",
     rulF3B:
-      "Participar y comprobar un sorteo es gratis, siempre. Para quien sortea, el modo Prueba es gratis. En el modo Oficial se usa el cupón de tu evento o un paquete de sorteos oficiales, con los precios en la página Precios.",
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. " +
+      "Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.",
     nextBody:
-      "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial si usás el cupón de tu evento o un paquete de sorteos oficiales. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026.",
-    cfCostoB: `Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. En el modo Prueba lo paga Tinkazo. En el modo Oficial lo paga Tinkazo si usás el cupón de tu evento o un paquete de sorteos oficiales, y quien entra con su propia billetera lo paga de su cuenta. Las cifras medidas, con su fecha, están en ${DEPLOYMENTS}.`,
+      "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026.",
+    cfCostoB: `Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. En el modo Prueba lo paga Tinkazo. En el modo Oficial lo paga Tinkazo mientras te queden sorteos oficiales, y quien entra con su propia billetera lo paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Las cifras medidas, con su fecha, están en ${DEPLOYMENTS}.`,
     tmPatrocinio:
-      "En el modo Prueba, Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas. En el modo Oficial, con el cupón de tu evento o un paquete de sorteos oficiales, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. Quien entra con su propia billetera la paga de su cuenta.",
+      "En el modo Prueba, Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas. En el modo Oficial, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
+    // La portada y la página para meetups: el título y la descripción dicen que participar es gratis, no que todo lo es.
+    titPortada: "Tinkazo: sorteo verificable para tus eventos y clases",
+    descPortada: "Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado. Participar es gratis, siempre.",
+    descMeetup: "Sorteá en tu meetup en pantalla grande, con un resultado que cualquiera comprueba desde su celular. Pegá la lista o subí el CSV de Luma. Participar es gratis.",
   },
   en: {
-    prNote: "Test mode is free. In Live mode, you use a coupon from your event or buy Live draws. Joining a draw and checking it are always free.",
+    prNote: "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free.",
     prNoteComision:
-      "Test mode is free. In Live mode, you use a coupon from your event or buy Live draws. " +
-      "Company campaigns with prizes pay a percentage. Joining a draw and checking it are always free.",
-    prCardOrganizeFree: "Free in Test",
-    prCardOrganizeLine: "In Live mode, with a coupon or by buying Live draws.",
-    descPrecios: "Test mode is free. In Live mode, a coupon from your event or a pack of Live draws. Taking part and checking a draw are always free.",
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. " +
+      "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
+    prCardOrganizeLine: "Your first Live draws. After that, you pay for each one.",
+    descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. For more, they pay for each one they run.",
     faq3a:
-      "Taking part and checking are always free. For organizers, Test mode is free. In Live mode, with a coupon from your event or a pack of Live draws, Tinkazo covers the network's charge. If you sign in with your own wallet, you pay it from your account. Prices are on the Pricing page.",
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page. In Live mode, Tinkazo covers the network's charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account.",
     rulF3B:
-      "Taking part in a draw and checking it are always free. For whoever runs the draw, Test mode is free. Live mode takes a coupon from your event or a pack of Live draws, with prices on the Pricing page.",
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. " +
+      "If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.",
     nextBody:
-      "When you close the list, it is sealed before the number that decides exists, and any later change shows. Tinkazo pays the cost of sealing in Test mode, and in Live mode too if you use a coupon from your event or a pack of Live draws. In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents. In Test mode, keep the receipts of your draws, because they let anyone check them again even after the record resets on December 16, 2026.",
-    cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it if you use a coupon from your event or a pack of Live draws, and if you sign in with your own wallet, you pay it from your account. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
+      "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Tinkazo pays the cost of sealing in Test mode, and in Live mode too while you have Live draws left. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents. In Test mode, keep the receipts of your draws, because they let anyone check them again even after the record resets on December 16, 2026.",
+    cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it while you have Live draws left, and if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
     tmPatrocinio:
-      "In Test mode, Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists. In Live mode, with a coupon from your event or a pack of Live draws, Tinkazo covers that charge while you have Live draws left. If you sign in with your own wallet, you pay it from your account.",
+      "In Test mode, Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists. In Live mode, Tinkazo covers that charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The 3 free Live draws are given only once per person and last 60 days from when you get them.",
+    titPortada: "Tinkazo: verifiable draws for your events and classes",
+    descPortada: "Run a draw at your event or class with a name wheel and other big-screen games. The result comes from a public number and anyone can check it. Free to enter.",
+    descMeetup: "Run the draw at your meetup on a big screen, with a result anyone can check from their phone. Paste the list or upload the Luma CSV. Taking part is free.",
   },
+};
+
+/**
+ * La frase del modo Oficial de hoy que la compra cambia en cada texto, y la que la reemplaza. La usan `CON_COBRO` (sus
+ * pruebas lo fijan contra `i18n-modo-oficial.ts`) y la respuesta de la portada con el costo del retiro
+ * (`costo-del-retiro-portada.ts`).
+ */
+export const PARA_MAS_CON_COBRO: { es: readonly [string, string]; en: readonly [string, string] } = {
+  es: ["Para más, usá un cupón.", "Para más, pagás cada sorteo que organizás."],
+  en: ["For more, use a coupon.", "For more, you pay for each draw you run."],
 };
 
 /** La fecha de los términos con la compra: la de hoy pasa a ser la anterior. `{fecha}` es `FECHA_DEL_COBRO`. */
@@ -141,7 +163,9 @@ export function textosConCobro(fecha: string | null = FECHA_DEL_COBRO): Textos {
 /**
  * Las claves nuevas de la compra, siempre en el diccionario. Se ven solo con la compra prendida: van en los
  * `<template data-con-cobro>` de `precios.html` y `terminos.html` y en la lista que arma `paginas-cobro.ts`.
- * En la lista, el monto y los sorteos de cada fila salen del servidor (`{sorteos}`, `{precio}`, `{dias}`).
+ * En la lista, el monto, los sorteos, el mínimo y el máximo de cada fila salen del servidor (`{sorteos}`, `{precio}`,
+ * `{dias}`, `{usdc}`, `{minimo}`, `{maximo}`, `{paso}`). Lo del QR del banco (`tmCompraPagoQr` y `tmCompraDatosQr`) va en el
+ * HTML con `data-con-qr` y escondido: se ve solo con la compra con QR en el build.
  */
 export const TEXTOS_COBRO: Textos = {
   es: {
@@ -151,23 +175,33 @@ export const TEXTOS_COBRO: Textos = {
     prPaqPrecio: "{sorteos} por {precio}",
     prPaqDias: "Para usar en {dias} días.",
     prPaqDia1: "Para usar en 1 día.",
-    prPaqNada: "Ahora no hay paquetes a la venta.",
+    prPaqNada: "Ahora no hay sorteos oficiales a la venta.",
     prPaqSinRespuesta: "Ahora no podemos mostrar los precios. Probá de nuevo más tarde.",
     prPaqTerminos: "Qué comprás y cómo pedir una devolución",
+    // La fila de la venta por unidad: el precio de cada sorteo y cuántos se compran de una vez, como los da el servidor.
+    prPaqUnidadT: "Cada sorteo que organizás",
+    prPaqUnidadPrecio: "{usdc} dólares digitales",
+    prPaqUnidadPrecio1: "Un dólar digital",
+    prPaqRango: "Comprás de {minimo} a {maximo}.",
+    prPaqRangoPaso: "Comprás de {minimo} a {maximo}, de a {paso}.",
     // Con la compra con QR a la vista: lo que se suma pagando con QR, con los dos montos del servidor (`recargoQr`).
     prPaqQr: "Pagando con el QR de tu banco, en bolivianos, se suman {primera} la primera vez y {siguientes} las siguientes. La primera vez incluye verificar tu identidad.",
     // terminos.html: qué se compra, a la vista, y lo demás plegado.
     tmCompraT: "Si comprás sorteos oficiales",
     tmCompraB:
-      "Lo que comprás son sorteos oficiales, para sellar en el modo Oficial. Antes de pagar, cada paquete dice cuántos trae y por cuántos días valen, contados desde que llega tu pago. El primero también activa tu cuenta. No son saldo: no se retiran, no se transfieren y no se cambian por dinero. Participar en un sorteo sigue siendo gratis, siempre.",
+      "Lo que comprás son sorteos oficiales, para sellar en el modo Oficial. Antes de pagar, la pantalla dice cuántos son, cuánto cuestan y por cuántos días valen, contados desde que llega tu pago. Si tu cuenta todavía no estaba activada, tu primera compra también la activa. Cada sorteo oficial cubre un sorteo de hasta 50 ganadores, y uno de más ganadores usa 2. Si la red se encarece mucho, ese tope puede bajar a 20 ganadores, y lo decimos en esta página. No son saldo: no se retiran, no se transfieren y no se cambian por dinero. Participar en un sorteo sigue siendo gratis, siempre.",
     tmCompraEscribir: 'Para pedir una devolución o preguntar por un pago, escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> con la nota o el número de tu compra.',
     tmCompraMas: "Pagos, devoluciones y datos",
     tmCompraPago:
-      "Pagás en dólares digitales (USDC), con los datos que te da la pantalla de pago, o con el QR de tu banco, en bolivianos. Pagando con QR se suma lo que cuesta ese pago, y la pantalla lo dice antes de pagar: la primera vez es más, porque incluye verificar tu identidad. La compra queda hecha cuando llega al menos el 95 % del precio del paquete, porque algunas apps descuentan su comisión, y si pagaste con QR, también lo que se suma por el QR. Podemos cambiar los precios o pausar la venta, y lo que ya compraste se respeta, con sus días.",
+      "Pagás en dólares digitales (USDC), con los datos que te da la pantalla de pago. Lo que cuenta es lo que llega: si pagás desde un exchange, mandá el monto más su comisión. Si llega una parte, te damos los sorteos que alcanza a pagar y el resto lo completás con la misma nota. La compra queda completa cuando llega al menos el 95 % del total, porque algunas apps descuentan su comisión. Podemos cambiar los precios o pausar la venta, y lo que ya compraste se respeta, con sus días.",
+    tmCompraPagoQr:
+      "También podés pagar con el QR de tu banco, en bolivianos. Pagando con QR se suma lo que cuesta ese pago, y la pantalla lo dice antes de pagar: la primera vez es más, porque incluye verificar tu identidad. Esa compra queda hecha cuando llega también lo que se suma por el QR.",
     tmCompraDevolver:
-      "Si mandaste de más, sin la nota o dos veces, o si dejaste un pago a medias que no vas a completar, te lo devolvemos a la cuenta desde la que pagaste. Si pagaste desde un exchange, te pedimos los datos para que llegue. Lo que ya compraste no se devuelve, salvo que algo falle de nuestro lado.",
+      "Si mandaste sin la nota o con otra, te lo devolvemos a la cuenta desde la que pagaste. Lo que llega de más o dos veces se suma como sorteos, hasta 50 por pago, y lo que no alcanza para un sorteo o no se pudo sumar te lo devolvemos. Si preferís la devolución de lo que se sumó y no lo usaste, también. Si dejaste a medias una compra que todavía no te dio ningún sorteo y no la vas a completar, te lo devolvemos. Si pagaste desde un exchange, te pedimos los datos para que llegue. Lo que ya compraste no se devuelve, salvo que algo falle de nuestro lado.",
     tmCompraDatos:
-      "Al comprar, nuestro servicio guarda tu compra (el paquete, el monto, la nota y cuándo vence) junto al identificador que Pollar le da a tu cuenta. De cada pago que llega guarda el monto, la cuenta desde la que se mandó y cuándo, para reconocerlo y poder devolverlo. Esos pagos quedan en Stellar, que es público. Si pagás con QR, para verificar tu identidad y cambiar tus bolivianos, tu carnet, una foto de tu cara y tus datos van a Pollar, la empresa que mueve tu dinero, a Didit, que mira tu carnet y tu cara, y a Stereum, la casa de cambio. Tinkazo no los guarda ni los usa. De esa compra, nuestro servicio guarda el paquete, lo que se suma por el QR y en qué paso está.",
+      "Al comprar, nuestro servicio guarda tu compra (cuántos sorteos, el monto, la nota y cuándo vence) junto al identificador que Pollar le da a tu cuenta. De cada pago que llega guarda el monto, la cuenta desde la que se mandó y cuándo, para reconocerlo y poder devolverlo. Esos pagos quedan en Stellar, que es público.",
+    tmCompraDatosQr:
+      "Si pagás con QR, para verificar tu identidad y cambiar tus bolivianos, tu carnet, una foto de tu cara y tus datos van a Pollar, la empresa que mueve tu dinero, a Didit, que mira tu carnet y tu cara, y a Stereum, la casa de cambio. Tinkazo no los guarda ni los usa. De esa compra, nuestro servicio guarda lo que compraste, lo que se suma por el QR y en qué paso está.",
   },
   en: {
     prPaqT: "Live draws",
@@ -175,39 +209,86 @@ export const TEXTOS_COBRO: Textos = {
     prPaqPrecio: "{sorteos} for {precio}",
     prPaqDias: "To use within {dias} days.",
     prPaqDia1: "To use within 1 day.",
-    prPaqNada: "No packs are on sale right now.",
+    prPaqNada: "No Live draws are on sale right now.",
     prPaqSinRespuesta: "We can't show the prices right now. Try again later.",
     prPaqTerminos: "What you buy and how to ask for a refund",
+    prPaqUnidadT: "Each draw you run",
+    prPaqUnidadPrecio: "{usdc} digital dollars",
+    prPaqUnidadPrecio1: "One digital dollar",
+    prPaqRango: "You buy from {minimo} to {maximo}.",
+    prPaqRangoPaso: "You buy from {minimo} to {maximo}, in steps of {paso}.",
     prPaqQr: "Paying with your bank's QR, in bolivianos, adds {primera} the first time and {siguientes} after that. The first time includes verifying your identity.",
     tmCompraT: "If you buy Live draws",
     tmCompraB:
-      "What you buy are Live draws, to seal in Live mode. Before you pay, each pack says how many it has and for how many days they last, counted from when your payment arrives. The first one also activates your account. They aren't a balance: they can't be withdrawn, transferred or exchanged for money. Joining a draw is still always free.",
+      "What you buy are Live draws, to seal in Live mode. Before you pay, the screen says how many they are, what they cost and for how many days they last, counted from when your payment arrives. If your account wasn't activated yet, your first purchase activates it too. Each Live draw covers a draw of up to 50 winners, and one with more winners uses 2. If the network gets much more expensive, that cap may drop to 20 winners, and we'll say so on this page. They aren't a balance: they can't be withdrawn, transferred or exchanged for money. Joining a draw is still always free.",
     tmCompraEscribir: 'To ask for a refund or about a payment, write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> with the memo or the number of your purchase.',
     tmCompraMas: "Payments, refunds and data",
     tmCompraPago:
-      "You pay in digital dollars (USDC), with the details the payment screen gives you, or with your bank's QR, in bolivianos. Paying by QR adds what that payment costs, and the screen shows it before you pay: the first time it is more, because it includes verifying your identity. The purchase is done once at least 95% of the pack price arrives, because some apps take a fee, plus, if you paid by QR, what the QR adds. We may change prices or pause sales, and what you already bought is kept, with its days.",
+      "You pay in digital dollars (USDC), with the details the payment screen gives you. What counts is what arrives: if you pay from an exchange, send the amount plus its fee. If part of it arrives, we give you the draws it pays for and you complete the rest with the same memo. The purchase is complete once at least 95% of the total arrives, because some apps take a fee. We may change prices or pause sales, and what you already bought is kept, with its days.",
+    tmCompraPagoQr:
+      "You can also pay with your bank's QR, in bolivianos. Paying by QR adds what that payment costs, and the screen shows it before you pay: the first time it is more, because it includes verifying your identity. That purchase is done once what the QR adds arrives too.",
     tmCompraDevolver:
-      "If you sent too much, sent it without the memo or paid twice, or if you left a payment half done that you won't complete, we send it back to the account you paid from. If you paid from an exchange, we'll ask for the details so it arrives. What you already bought isn't refunded, unless something fails on our side.",
+      "If you sent it without the memo or with a different one, we send it back to the account you paid from. What arrives on top or twice is added as draws, up to 50 per payment, and whatever doesn't reach a draw or couldn't be added, we send back. If you'd rather have a refund of what was added and you haven't used it, that too. If you left a purchase half done that hasn't given you any draw yet and you won't complete it, we send it back. If you paid from an exchange, we'll ask for the details so it arrives. What you already bought isn't refunded, unless something fails on our side.",
     tmCompraDatos:
-      "When you buy, our service stores your purchase (the pack, the amount, the memo and when it expires) with the identifier Pollar gives your account. For each payment that arrives it stores the amount, the account it came from and when, to recognize it and be able to refund it. Those payments are on Stellar, which is public. If you pay by QR, to verify your identity and exchange your bolivianos, your ID card, a photo of your face and your details go to Pollar, the company that moves your money, to Didit, which checks your ID card and face, and to Stereum, the currency exchange. Tinkazo doesn't keep or use them. For that purchase, our service stores the pack, what the QR adds and which step it is at.",
+      "When you buy, our service stores your purchase (how many draws, the amount, the memo and when it expires) with the identifier Pollar gives your account. For each payment that arrives it stores the amount, the account it came from and when, to recognize it and be able to refund it. Those payments are on Stellar, which is public.",
+    tmCompraDatosQr:
+      "If you pay by QR, to verify your identity and exchange your bolivianos, your ID card, a photo of your face and your details go to Pollar, the company that moves your money, to Didit, which checks your ID card and face, and to Stereum, the currency exchange. Tinkazo doesn't keep or use them. For that purchase, our service stores what you bought, what the QR adds and which step it is at.",
   },
 };
 
 /**
  * Lo que no pasa por el diccionario y cambia con la compra: los datos para buscadores y la vista previa al compartir.
- * Cada página de la lista tiene que traer sus textos en el commit que prende la compra.
+ * Cada página de la lista tiene que traerlos ya construida con la venta abierta (`CAMBIOS_ESTATICOS_CON_COBRO`).
  */
 export const ESTATICOS_CON_COBRO: Readonly<Record<string, readonly string[]>> = {
-  // `disambiguatingDescription` de la organización y de la aplicación, en los datos estructurados.
-  "index.html": ["Herramienta para elegir con justicia en eventos y clases. No vende participaciones: participar es gratis, siempre."],
+  // `disambiguatingDescription` de la organización y de la aplicación, el título y la descripción.
+  "index.html": [
+    "Herramienta para elegir con justicia en eventos y clases. No vende participaciones: participar es gratis, siempre.",
+    CON_COBRO.es.titPortada as string,
+    CON_COBRO.es.descPortada as string,
+  ],
   // La descripción en español (la de `descPrecios`) y la de la vista previa al compartir, en inglés.
-  "precios.html": [CON_COBRO.es.descPrecios as string, "Taking part and checking a result are free, always. Test mode is free, and Live mode takes a coupon from your event or a pack of Live draws."],
+  "precios.html": [CON_COBRO.es.descPrecios as string, CON_COBRO.en.descPrecios as string],
+  // La descripción y el pedido del final, en los dos idiomas.
+  "sorteo-para-meetup.html": [CON_COBRO.es.descMeetup as string, "Nos ayudan a mejorar Tinkazo:", "They help us improve Tinkazo:"],
 };
 
 /**
+ * Lo que el HTML de origen dice hoy y cambia al construir con la venta abierta, en todas las páginas donde esté: cada par es
+ * lo de hoy y lo nuevo, que es lo de `ESTATICOS_CON_COBRO`. Lo de hoy es el diccionario de hoy (sus pruebas lo fijan): si
+ * cambia una página, el par se revisa.
+ */
+export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string]> = [
+  [
+    "Herramienta gratuita para elegir con justicia en eventos y clases. No vende participaciones ni paquetes de sorteos.",
+    (ESTATICOS_CON_COBRO["index.html"] as readonly string[])[0] as string,
+  ],
+  ["Tinkazo: sorteo verificable y gratis para eventos y clases", CON_COBRO.es.titPortada as string],
+  [
+    "Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado, que sale de un número público. Gratis.",
+    CON_COBRO.es.descPortada as string,
+  ],
+  [
+    "Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
+    CON_COBRO.es.descPrecios as string,
+  ],
+  [
+    "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
+    CON_COBRO.en.descPrecios as string,
+  ],
+  [
+    "Sorteá en tu meetup con pantalla grande y un resultado que cualquiera puede comprobar desde su celular. Pegá la lista o subí el CSV de Luma. Es gratis.",
+    CON_COBRO.es.descMeetup as string,
+  ],
+  ["Nos ayudan a seguir ofreciendo Tinkazo gratis:", "Nos ayudan a mejorar Tinkazo:"],
+  ["They help us keep Tinkazo free:", "They help us improve Tinkazo:"],
+];
+
+/**
  * Lo que dicen hoy las páginas y deja de ser cierto con la compra: que es gratis para todos, que los precios se
- * publican pronto, que avisamos antes de cobrar y que no se venden paquetes. La nota del logo («te avisamos antes de
- * cobrarlos») habla de los planes que todavía no existen, y sigue valiendo.
+ * publican pronto, que avisamos antes de cobrar y que no se venden paquetes, y el título y las descripciones que dicen que
+ * Tinkazo es gratis sin decir para quién. La nota del logo (te avisamos antes de cobrarlos) habla de los planes que todavía
+ * no existen, y sigue valiendo.
  */
 export const FRASES_SIN_COBRO: readonly RegExp[] = [
   /muy pronto/,
@@ -217,7 +298,31 @@ export const FRASES_SIN_COBRO: readonly RegExp[] = [
   /ni paquetes de sorteos/,
   /Hoy (Tinkazo )?es gratis|Hoy Tinkazo no cobra/,
   /Today Tinkazo is free|Tinkazo is free today|free for everyone today|charges nothing for now/i,
+  /Herramienta gratuita/,
+  /sorteo verificable y gratis/,
+  /número público\. Gratis\./,
+  /CSV de Luma\. Es gratis\./,
+  /seguir ofreciendo Tinkazo gratis/,
+  /keep Tinkazo free/i,
 ];
+
+/**
+ * El HTML de una página con la compra abierta, como sale al construir (`vite.config.ts`, solo con la venta abierta a todos):
+ * lo de cada `<template data-con-cobro>` fuera del template, cada clave de `textos` con su texto nuevo en español (por
+ * defecto, `textosConCobro(fecha)`), y lo que no pasa por el diccionario cambiado (`CAMBIOS_ESTATICOS_CON_COBRO`). Lo del
+ * QR del banco (`data-con-qr`) queda escondido salvo con `qr`. Sin nada de eso, igual. Aplicarlo dos veces no cambia nada.
+ */
+export function conCobroEnLaPagina(html: string, o: { textos?: Readonly<Record<string, string>>; fecha?: string | null; qr?: boolean } = {}): string {
+  const textos = o.textos ?? textosConCobro(o.fecha === undefined ? FECHA_DEL_COBRO : o.fecha).es;
+  let t = html.replace(/<template data-con-cobro>([\s\S]*?)<\/template>/g, "$1");
+  for (const [k, v] of Object.entries(textos)) {
+    t = t.replace(new RegExp(`(data-i="${k}">)[^<]*(<)`, "g"), (_m, a: string, b: string) => `${a}${v}${b}`);
+    t = t.replace(new RegExp(`(data-i-html="${k}">)[\\s\\S]*?(</(?:p|li|span|div)>)`, "g"), (_m, a: string, b: string) => `${a}${v}${b}`);
+  }
+  for (const [antes, despues] of CAMBIOS_ESTATICOS_CON_COBRO) t = t.split(antes).join(despues);
+  if (o.qr) t = t.replace(/\bdata-con-qr hidden\b/g, "data-con-qr");
+  return t;
+}
 
 /**
  * Lo que dicen hoy las páginas y deja de ser cierto cuando el sitio abre en Oficial para todos: que el modo Oficial es
@@ -286,7 +391,7 @@ export function problemasDelRegaloSinDar(env: Record<string, string | undefined>
  *   al diccionario (`aplicarGratisMes`, al final de `i18n.ts`) y al HTML de las páginas al construir (`vite.config.ts`), así
  *   lo que se ve antes de que cargue el JavaScript y lo que leen los buscadores dice lo mismo. El HTML de origen no cambia.
  * - `valoresDelGratisMes(n)`: los textos que cambian enteros, solo si dicen exactamente lo de hoy (la tarjeta Organizar de
- *   precios.html). Con la compra prendida dicen otra cosa y no se tocan.
+ *   precios.html). Con la compra prendida el número dice lo mismo y cambia igual, y su línea la cambia `cambiosDelGratisMes`.
  * - La fecha de los términos (`tmMore4`), con `FECHA_DEL_GRATIS_MES`. Sin ella la publicación de producción con la compuerta
  *   no sale (`problemasDelGratisMes`). Con la compra prendida y su fecha puesta, los términos nombran las dos fechas.
  *
@@ -410,6 +515,8 @@ export function cambiosDelGratisMes(n: number): Cambios {
         "Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
         `Quien organiza recibe hasta ${n} sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión.`,
       ],
+      // La tarjeta Organizar con la compra (`CON_COBRO.prCardOrganizeLine`).
+      ["Tus primeros sorteos oficiales. Después, pagás cada uno.", "Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pagás cada uno."],
     ],
     en: [
       ["Run your first 3 Live draws for free.", `Run ${n} Live draws for free every month, while there's room.`],
@@ -423,6 +530,7 @@ export function cambiosDelGratisMes(n: number): Cambios {
         "Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
         `Organizers get up to ${n} free Live draws a month, and campaigns with prizes pay a fee.`,
       ],
+      ["Your first Live draws. After that, you pay for each one.", "Live draws you ask for each month, while there's room. For more, you pay for each one."],
     ],
   };
 }
@@ -538,7 +646,7 @@ export function aplicarGratisMes(T: Record<"es" | "en", Record<string, unknown>>
       const nuevo = cambiar(desc.value);
       if (nuevo !== desc.value && desc.writable) d[clave] = nuevo;
     }
-    // La tarjeta Organizar: solo si dice exactamente lo de hoy (con la compra dice otra cosa y no se toca).
+    // La tarjeta Organizar: solo si dice exactamente lo de hoy (con la compra, la línea la cambia `cambiosDelGratisMes`).
     for (const [clave, [antes, despues]] of Object.entries(valores[idioma])) {
       const desc = Object.getOwnPropertyDescriptor(d, clave);
       if (desc?.value === antes && desc.writable) d[clave] = despues;
@@ -598,18 +706,24 @@ export function problemasDelGratisMes(
 }
 
 /**
- * Lo que frena la publicación de producción con la compra abierta para todos: que el HTML todavía diga lo de antes.
- * Recibe el entorno del build (`VITE_*` y `VERCEL_ENV`) y las páginas de la raíz (nombre y HTML). Vacío: puede salir.
- * Fuera de producción, con la compra apagada o con la venta en piloto (sin `VITE_VENTA_ABIERTA=1`), nunca frena: las
- * vistas previas sirven para la prueba de la compra, y en piloto nadie sin la marca ve la compra.
+ * Lo que frena la publicación de producción con la compra abierta para todos: que el HTML, como sale construido
+ * (`conCobroEnLaPagina`), todavía diga lo de antes. Recibe el entorno del build (`VITE_*` y `VERCEL_ENV`), las páginas de
+ * la raíz ya construidas (nombre y HTML) y, si no son los de `textosConCobro(fecha)`, los textos nuevos de cada clave (la
+ * respuesta de la portada con el costo del retiro). Vacío: puede salir. Fuera de producción, con la compra apagada o con
+ * la venta en piloto (sin `VITE_VENTA_ABIERTA=1`), nunca frena: las vistas previas sirven para la prueba de la compra, y en
+ * piloto nadie sin la marca ve la compra.
  */
-export function problemasDeLasPaginasConCobro(env: Record<string, string | undefined>, paginas: Readonly<Record<string, string>>, fecha: string | null = FECHA_DEL_COBRO): string[] {
+export function problemasDeLasPaginasConCobro(
+  env: Record<string, string | undefined>,
+  paginas: Readonly<Record<string, string>>,
+  fecha: string | null = FECHA_DEL_COBRO,
+  nuevos: Readonly<Record<string, string>> = textosConCobro(fecha).es,
+): string[] {
   if (env.VERCEL_ENV !== "production" || env.VITE_ALTA !== "1" || !banderasDeVenta(env).pago || !ventaAbiertaATodos(env)) return [];
   const problemas: string[] = [];
   if (!fechaDeLosTerminos(fecha)) problemas.push("Falta FECHA_DEL_COBRO en src/alta-textos-con-cobro.ts: los términos con la compra dicen desde qué día valen.");
-  const nuevos = textosConCobro(fecha).es;
   for (const [pagina, html] of Object.entries(paginas)) {
-    if (/<template\b[^>]*\bdata-con-cobro\b/.test(html)) problemas.push(`${pagina} todavía trae lo de la compra adentro de <template data-con-cobro>: se saca del template en el mismo commit que prende la compra.`);
+    if (/<template\b[^>]*\bdata-con-cobro\b/.test(html)) problemas.push(`${pagina} todavía trae lo de la compra adentro de <template data-con-cobro>: sale del template al construir (conCobroEnLaPagina).`);
     for (const [clave, texto] of Object.entries(nuevos)) {
       for (const atributo of ["data-i", "data-i-html"]) {
         if (html.includes(`${atributo}="${clave}"`) && !html.includes(`${atributo}="${clave}">${texto}<`)) problemas.push(`${pagina}: ${atributo}="${clave}" tiene que traer el texto de textosConCobro().`);

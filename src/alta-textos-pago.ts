@@ -43,6 +43,11 @@ export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, 
     pagoCuantos: "Cuántos sorteos oficiales",
     pagoMenos: "Menos sorteos",
     pagoMas: "Más sorteos",
+    // Por unidad, pagando desde afuera: la línea de arriba dice cuánto tiene que llegar (el total de la orden) y que desde un
+    // exchange se suma su comisión. Plegado, la billetera para compras chicas y que el saldo todavía no sirve para comprar.
+    pagoLlegar: "Tiene que llegar {total} con esta nota. Desde un exchange, sumá su comisión.",
+    pagoChicas: "Para compras chicas conviene una billetera sin comisión fija.",
+    pagoSaldoTodaviaNo: "Si tenés saldo en tu cuenta de Tinkazo, todavía no sirve para comprar sorteos.",
 
     // Antes de la orden: cómo pagar, solo si hay más de un medio (hoy hay uno y no se pregunta).
     pagoComoPagar: "¿Cómo querés pagar?",
@@ -137,6 +142,9 @@ export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, 
     pagoCuantos: "How many Live draws",
     pagoMenos: "Fewer draws",
     pagoMas: "More draws",
+    pagoLlegar: "{total} has to arrive with this memo. From an exchange, add its fee.",
+    pagoChicas: "For small purchases, a wallet with no fixed fee works best.",
+    pagoSaldoTodaviaNo: "If you have a balance in your Tinkazo account, it can't buy draws yet.",
 
     pagoComoPagar: "How do you want to pay?",
     pagoMedioApp: "From a payments app",

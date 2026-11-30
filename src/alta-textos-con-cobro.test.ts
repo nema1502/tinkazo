@@ -6,6 +6,7 @@ import {
   FECHA_DEL_GRATIS_MES,
   FRASES_DEL_GRATIS_MES,
   FRASES_SIN_COBRO,
+  PARA_MAS_CON_COBRO,
   TEXTOS_COBRO,
   TEXTOS_GRATIS_MES,
   VIGENCIA_GRATIS_MES,
@@ -114,7 +115,7 @@ describe("lo que cambia con la compra", () => {
     for (const k of Object.keys(CON_FECHA.es)) {
       for (const l of IDIOMAS) expect(typeof T[l][k], `${l} ${k}`).toBe("string");
       // `data-i-con-comision`: la clave que toma un elemento cuando hay comisión (la nota de arriba de precios).
-      const atributos = ["data-i", "data-i-html", "data-desc-clave", "data-i-con-comision"];
+      const atributos = ["data-i", "data-i-html", "data-desc-clave", "data-titulo-clave", "data-i-con-comision"];
       expect(paginas.some((p) => atributos.some((a) => leer(p).includes(`${a}="${k}"`))), k).toBe(true);
     }
   });
@@ -127,19 +128,75 @@ describe("lo que cambia con la compra", () => {
     for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraB, l).toMatch(l === "es" ? /gratis, siempre/ : /always free/);
   });
 
-  it("con un paquete también cubre la comisión Tinkazo, y con la billetera propia la paga quien entra", () => {
+  it("dicen que para más se paga cada sorteo que organizás, y con la billetera propia la comisión la paga quien entra", () => {
+    for (const k of ["prNote", "prNoteComision", "faq3a", "rulF3B", "nextBody", "cfCostoB", "tmPatrocinio"]) {
+      expect(CON_FECHA.es[k], k).toContain("Para más, pagás cada sorteo que organizás.");
+      expect(CON_FECHA.en[k], k).toContain("For more, you pay for each draw you run.");
+    }
     for (const k of ["faq3a", "nextBody", "cfCostoB", "tmPatrocinio"]) {
-      expect(CON_FECHA.es[k], k).toContain("el cupón de tu evento o un paquete de sorteos oficiales");
       expect(CON_FECHA.es[k], k).toContain("propia billetera");
-      expect(CON_FECHA.en[k], k).toContain("a coupon from your event or a pack of Live draws");
       expect(CON_FECHA.en[k], k).toContain("own wallet");
+    }
+  });
+
+  it("son los del modo Oficial de hoy con la frase de Para más cambiada: nada más cambia", async () => {
+    const { TEXTOS_MODO_OFICIAL } = await import("./i18n-modo-oficial");
+    for (const l of IDIOMAS) {
+      const [antes, despues] = PARA_MAS_CON_COBRO[l];
+      for (const k of ["prNote", "faq3a", "rulF3B", "nextBody", "cfCostoB", "tmPatrocinio"]) {
+        const hoy = TEXTOS_MODO_OFICIAL[l][k] as string;
+        expect(hoy, `${l} ${k}`).toContain(antes);
+        expect(CON_FECHA[l][k], `${l} ${k}`).toBe(hoy.split(antes).join(despues));
+      }
+    }
+  });
+
+  it("ninguno pide el cupón de tu evento ni habla de paquetes: se compra por sorteo", () => {
+    for (const t of todos()) {
+      expect(t, t.slice(0, 60)).not.toMatch(/cup[oó]n de tu evento|coupon from your event/i);
+      expect(t, t.slice(0, 60)).not.toMatch(/\bpaquetes?\b|\bpacks?\b/i);
+    }
+  });
+
+  it("nombran lo gratis con las mismas frases que el gratis por mes cambia", () => {
+    const frases = cambiosDelGratisMes(5);
+    for (const l of IDIOMAS) {
+      for (const k of ["prNote", "prNoteComision", "prCardOrganizeLine", "descPrecios", "faq3a", "rulF3B", "nextBody", "cfCostoB", "tmPatrocinio"]) {
+        const v = CON_FECHA[l][k] as string;
+        expect(frases[l].some(([antes]) => v.includes(antes)), `${l} ${k}`).toBe(true);
+        expect(FRASES_DEL_GRATIS_MES.some((f) => f.test(conGratisMes(v, l, 5))) || /cada mes|each month|a month/.test(conGratisMes(v, l, 5)), `${l} ${k}`).toBe(true);
+      }
+    }
+  });
+
+  it("el título y las descripciones caben donde las muestra el buscador, también con el gratis por mes", () => {
+    const largo = (x: string): number => [...x].length;
+    for (const l of IDIOMAS) {
+      expect(largo(CON_FECHA[l].titPortada as string), l).toBeGreaterThanOrEqual(50);
+      expect(largo(CON_FECHA[l].titPortada as string), l).toBeLessThanOrEqual(60);
+      for (const k of ["descPrecios", "descPortada", "descMeetup"]) {
+        for (const v of [CON_FECHA[l][k] as string, conGratisMes(CON_FECHA[l][k] as string, l, 5)]) {
+          expect(largo(v), `${l} ${k}: ${v}`).toBeGreaterThanOrEqual(140);
+          expect(largo(v), `${l} ${k}: ${v}`).toBeLessThanOrEqual(160);
+        }
+      }
     }
   });
 
   it("los términos dicen qué se compra, que no es saldo, cómo se pide una devolución y a dónde se escribe", () => {
     const es = TEXTOS_COBRO.es;
     const en = TEXTOS_COBRO.en;
-    expect(es.tmCompraB).toContain("cuántos trae y por cuántos días valen");
+    expect(es.tmCompraB).toContain("cuántos son, cuánto cuestan y por cuántos días valen");
+    // Cuántos ganadores cubre cada sorteo, y que el tope puede bajar a 20 si la red se encarece.
+    expect(es.tmCompraB).toContain("hasta 50 ganadores, y uno de más ganadores usa 2");
+    expect(es.tmCompraB).toContain("puede bajar a 20 ganadores");
+    expect(en.tmCompraB).toContain("up to 50 winners, and one with more winners uses 2");
+    expect(en.tmCompraB).toContain("may drop to 20 winners");
+    // Lo que cuenta es lo que llega: desde un exchange, el monto más su comisión, y lo que llega de menos da lo que paga.
+    expect(es.tmCompraPago).toContain("si pagás desde un exchange, mandá el monto más su comisión");
+    expect(en.tmCompraPago).toContain("if you pay from an exchange, send the amount plus its fee");
+    expect(es.tmCompraPago).toContain("te damos los sorteos que alcanza a pagar");
+    expect(es.tmCompraDevolver).toContain("se suma como sorteos, hasta 50 por pago");
     expect(es.tmCompraB).toContain("No son saldo");
     expect(en.tmCompraB).toContain("They aren't a balance");
     expect(es.tmCompraDevolver).toContain("te lo devolvemos");
@@ -150,11 +207,13 @@ describe("lo que cambia con la compra", () => {
     expect(en.tmCompraDatos).toContain("the account it came from");
     // La compra con QR: en bolivianos, con lo que se suma y cuándo queda hecha, a quién van los datos de la verificación,
     // y el número de compra para escribir, sin prometer un plazo.
-    expect(es.tmCompraPago).toContain("con el QR de tu banco, en bolivianos");
-    expect(en.tmCompraPago).toContain("with your bank's QR, in bolivianos");
-    expect(es.tmCompraPago).toContain("95 % del precio del paquete");
-    expect(en.tmCompraPago).toContain("95% of the pack price");
-    for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraDatos, l).toMatch(/Pollar[\s\S]*Didit[\s\S]*Stereum/);
+    expect(es.tmCompraPagoQr).toContain("con el QR de tu banco, en bolivianos");
+    expect(en.tmCompraPagoQr).toContain("with your bank's QR, in bolivianos");
+    expect(es.tmCompraPago).toContain("95 % del total");
+    expect(en.tmCompraPago).toContain("95% of the total");
+    for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraDatosQr, l).toMatch(/Pollar[\s\S]*Didit[\s\S]*Stereum/);
+    // Lo del QR va aparte, para que sin la compra con QR ningún texto lo prometa.
+    for (const l of IDIOMAS) for (const k of ["tmCompraB", "tmCompraPago", "tmCompraDevolver", "tmCompraDatos"]) expect(TEXTOS_COBRO[l][k], `${l} ${k}`).not.toMatch(/\bQR\b|Didit|Stereum/);
     expect(es.tmCompraEscribir).toContain("con la nota o el número de tu compra");
     expect(en.tmCompraEscribir).toContain("with the memo or the number of your purchase");
     for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraEscribir, l).not.toMatch(/en el día|same day/);

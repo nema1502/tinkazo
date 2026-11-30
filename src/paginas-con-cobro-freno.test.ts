@@ -1,12 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
-import { ESTATICOS_CON_COBRO, problemasDeLasPaginasConCobro, textosConCobro } from "./alta-textos-con-cobro";
+import { ESTATICOS_CON_COBRO, FRASES_SIN_COBRO, conCobroEnLaPagina, problemasDeLasPaginasConCobro, textosConCobro } from "./alta-textos-con-cobro";
+import { paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./paginas-con-cobro-build";
+import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 
 /**
- * La publicación de producción con la compra prendida no sale mientras el HTML diga lo de antes: que es gratis para
- * todos, que los precios se publican pronto o que no se venden paquetes, o con lo de la compra todavía en un template.
- * Las páginas se leen tal como están escritas, y se arman también como quedarían en el commit que prende la compra.
+ * La publicación de producción con la venta abierta no sale mientras el HTML, como sale construido, diga lo de antes: que
+ * es gratis para todos, que los precios se publican pronto o que no se venden paquetes, o con lo de la compra todavía en un
+ * template. Las páginas se leen tal como están escritas y se arman como las construye `vite.config.ts` con la venta
+ * abierta (`paginasConCobro`). Con la venta cerrada o en piloto salen tal cual: el sitio de hoy.
  */
 
 const raiz = new URL("../", import.meta.url);
@@ -19,27 +22,8 @@ const HOY: Readonly<Record<string, string>> = Object.fromEntries(
 const PRODUCCION = { VERCEL_ENV: "production", VITE_ALTA: "1", VITE_ALTA_PAGO: "1", VITE_VENTA_ABIERTA: "1", VITE_PATROCINIO_URL_MAINNET: "https://pm.tinkazo.app" };
 const FECHA = "2026-11-18";
 
-const escapar = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Las páginas como quedarían en el commit que prende la compra: es lo que la regla deja salir. */
-function prendidas(): Record<string, string> {
-  const nuevos = textosConCobro(FECHA).es;
-  const viejos = T.es;
-  const salida: Record<string, string> = {};
-  for (const [pagina, original] of Object.entries(HOY)) {
-    let html = original.replace(/<template data-con-cobro>([\s\S]*?)<\/template>/g, "$1");
-    for (const [k, v] of Object.entries(nuevos)) {
-      html = html.replace(new RegExp(`(data-i="${k}">)[^<]*(<)`, "g"), (_m, a: string, b: string) => `${a}${v}${b}`);
-      html = html.replace(new RegExp(`(data-i-html="${k}">)[\\s\\S]*?(</p>)`, "g"), (_m, a: string, b: string) => `${a}${v}${b}`);
-    }
-    // Lo que no pasa por el diccionario: la descripción y los datos para buscadores, en cada página donde están.
-    for (const k of ["descPrecios", "rulF3B"]) html = html.split(viejos[k] as string).join(nuevos[k] as string);
-    html = html.split("Herramienta gratuita para elegir con justicia en eventos y clases. No vende participaciones ni paquetes de sorteos.").join((ESTATICOS_CON_COBRO["index.html"] as string[])[0] as string);
-    html = html.split("Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.").join((ESTATICOS_CON_COBRO["precios.html"] as string[])[1] as string);
-    salida[pagina] = html;
-  }
-  return salida;
-}
+/** Las páginas como las construye `vite.config.ts` con la venta abierta y la fecha puesta. */
+const prendidas = (): Record<string, string> => paginasConCobro(PRODUCCION, HOY, FECHA);
 
 describe("problemasDeLasPaginasConCobro", () => {
   it("fuera de la publicación de producción, o sin la compra, nunca frena: las vistas previas sirven para la prueba", () => {
@@ -76,8 +60,65 @@ describe("problemasDeLasPaginasConCobro", () => {
     expect(problemasDeLasPaginasConCobro(PRODUCCION, prendidas(), null)).toEqual([expect.stringMatching(/^Falta FECHA_DEL_COBRO/)]);
   });
 
-  it("con el HTML como queda en el commit que prende la compra, sale", () => {
+  it("con el HTML como sale construido con la venta abierta, sale", () => {
     expect(problemasDeLasPaginasConCobro(PRODUCCION, prendidas(), FECHA)).toEqual([]);
+  });
+
+  it("construidas con la venta abierta: sin templates de la compra, sin frases de antes y con lo de ESTATICOS_CON_COBRO", () => {
+    const p = prendidas();
+    for (const [pagina, html] of Object.entries(p)) {
+      expect(html, pagina).not.toMatch(/<template\b[^>]*\bdata-con-cobro\b/);
+      for (const f of FRASES_SIN_COBRO) expect(html, `${pagina} ${f.source}`).not.toMatch(f);
+    }
+    for (const [pagina, textos] of Object.entries(ESTATICOS_CON_COBRO)) for (const t of textos) expect(p[pagina], pagina).toContain(t);
+    // Las claves de textosConCobro() con su texto en español, y la fecha de los términos.
+    const nuevos = textosConCobro(FECHA).es;
+    expect(p["precios.html"]).toContain(`data-i="prNote">${nuevos.prNote}<`);
+    expect(p["terminos.html"]).toContain(`data-i="tmPatrocinio">${nuevos.tmPatrocinio}<`);
+    expect(p["terminos.html"]).toContain(`data-i="tmMore4">${nuevos.tmMore4}<`);
+    expect(p["index.html"]).toContain(`data-i="faq3a">${nuevos.faq3a}<`);
+    expect(p["como-funciona.html"]).toContain(`data-i-html="cfCostoB">${nuevos.cfCostoB}<`);
+    // La lista de precios y los términos de la compra, fuera del template.
+    expect(p["precios.html"]).toContain("data-paquetes");
+    expect(p["terminos.html"]).toContain('id="compras"');
+    // Lo del QR del banco, escondido: la compra con QR no está en el build.
+    expect(p["terminos.html"]).toContain('data-con-qr hidden data-i="tmCompraPagoQr">');
+    // El título y las descripciones dicen que participar es gratis, no que todo lo es.
+    expect(p["index.html"]).toContain(`<title>${nuevos.titPortada}</title>`);
+    expect(p["index.html"]).toContain(`<meta name="description" content="${nuevos.descPortada}" />`);
+    expect(p["sorteo-para-meetup.html"]).toContain(`<meta name="description" content="${nuevos.descMeetup}" />`);
+    expect(p["precios.html"]).toContain(`<meta name="description" content="${nuevos.descPrecios}" />`);
+    // Aplicarlo dos veces no cambia nada.
+    for (const [pagina, html] of Object.entries(p)) expect(conCobroEnLaPagina(html, { fecha: FECHA }), pagina).toBe(html);
+  });
+
+  it("con la compra con QR en el build, lo del QR se ve", () => {
+    const html = paginaConCobro({ ...PRODUCCION, VITE_COMPRA_QR: "1" }, HOY["terminos.html"] as string, FECHA);
+    expect(html).toContain('data-con-qr data-i="tmCompraPagoQr">');
+    expect(html).not.toContain("data-con-qr hidden");
+  });
+
+  it("con la venta cerrada o en piloto, cada página sale tal cual: el sitio de hoy", () => {
+    for (const env of [
+      {},
+      { VERCEL_ENV: "production" },
+      { ...PRODUCCION, VITE_VENTA_ABIERTA: undefined },
+      { ...PRODUCCION, VITE_VENTA_ABIERTA: "0" },
+      { ...PRODUCCION, VITE_ALTA_PAGO: undefined },
+      { ...PRODUCCION, VITE_ALTA: undefined },
+      { ...PRODUCCION, VITE_PATROCINIO_URL_MAINNET: undefined },
+    ]) {
+      expect(textosDeLasPaginasConCobro(env, FECHA), JSON.stringify(env)).toBeNull();
+      expect(paginasConCobro(env, HOY, FECHA), JSON.stringify(env)).toEqual(HOY);
+    }
+  });
+
+  it("con el costo del retiro, la portada construida dice la respuesta de la compra con el costo, y sale", () => {
+    const env = { ...PRODUCCION, VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: "GDALL7OBL7A44KEXQJPQPKUFMS4A56UXWLTHNB3VIARSEJ65ILAZCFIT" };
+    const p = paginasConCobro(env, HOY, FECHA);
+    const faq = textoDeLaPortadaConRetiro(5_000_000n, null, true).es;
+    expect(p["index.html"]).toContain(`data-i="faq3a">${faq}<`);
+    expect(problemasDeLasPaginasConCobro(env, p, FECHA, textosDeLasPaginasConCobro(env, FECHA) ?? undefined)).toEqual([]);
   });
 
   it("un solo texto de antes alcanza para frenarla, y el problema nombra la página", () => {
@@ -98,7 +139,10 @@ describe("problemasDeLasPaginasConCobro", () => {
 
   it("vite.config.ts frena el build con esta regla y le pasa el entorno de la publicación", () => {
     const config = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8");
-    expect(config).toMatch(/problemasDeLasPaginasConCobro\(loadEnv\(mode, __dirname, \["VITE_", "VERCEL_ENV"\]\), paginas\)/);
+    expect(config).toMatch(/const entorno = loadEnv\(mode, __dirname, \["VITE_", "VERCEL_ENV"\]\);\s+\/\/[^\n]*\n\s+const paginas = paginasConCobro\(\s*entorno,/);
+    expect(config).toMatch(/problemasDeLasPaginasConCobro\(entorno, paginas, undefined, textosDeLasPaginasConCobro\(entorno\) \?\? undefined\)/);
     expect(config).toMatch(/plugins: \[[^\]]*validarPaginasConCobro\(\)/);
+    // La compra en el HTML va antes que el gratis por mes, como en el diccionario.
+    expect(config).toMatch(/plugins: \[[^\]]*compraEnLasPaginas\(\),\s*gratisPorMesEnLasPaginas\(\)/);
   });
 });

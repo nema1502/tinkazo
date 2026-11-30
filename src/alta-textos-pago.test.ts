@@ -54,7 +54,8 @@ describe("los textos del pago", () => {
     const tecnico = /\b(USDC|Stellar|exchange|memo)\b/i;
     const conTecnico = CLAVES.filter((k) => IDIOMAS.some((l) => tecnico.test((TEXTOS_ALTA_PAGO[l][k] as string).replace(/\{\w+\}/g, "")))).sort();
     const lineasDelPago = ["pagoComo", "pagoFalta", "pagoFaltaDados", "pagoNota", "pagoNotaImporta", "pagoOtraNotaEnviada", "pagoRedEquivocada"];
-    expect(conTecnico).toEqual([...lineasDelPago, "pagoSirve", "pagoVence", "pagoVencida", "pagoUnidad", "pagoUnidadDias"].sort());
+    // Y la que dice cuánto tiene que llegar pagando por unidad, con el exchange y su comisión.
+    expect(conTecnico).toEqual([...lineasDelPago, "pagoSirve", "pagoVence", "pagoVencida", "pagoUnidad", "pagoUnidadDias", "pagoLlegar"].sort());
   });
 
   it("solo medios automáticos: ningún texto manda a escribir para pagar ni promete un QR del banco", () => {

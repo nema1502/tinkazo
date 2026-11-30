@@ -416,57 +416,68 @@ describe("sumar sorteos", () => {
   });
 });
 
-/** El producto por unidad como lo deja `ofertaDe`: 1 dólar por sorteo, de 5 a 50 de a 5, que valen un año. */
-const SORTEO: ProductoALaVenta = { id: "sorteo", usdc: "1", sorteos: 1, dias: 365, unidad: { minimo: 5, maximo: 50, paso: 5 } };
+/** El producto por unidad como lo deja `ofertaDe`: 0,50 por sorteo, de 1 a 50 de a uno, que valen un año. */
+const SORTEO: ProductoALaVenta = { id: "sorteo", usdc: "0.50", sorteos: 1, dias: 365, unidad: { minimo: 1, maximo: 50, paso: 1 } };
 const cantidad = (): string => card()?.querySelector('[data-dato="cantidad"]')?.textContent ?? "";
 const lado = (accion: "menos" | "mas"): HTMLButtonElement | null =>
   card()?.querySelector<HTMLButtonElement>(`.pago-contador button[data-accion="${accion}"]`) ?? null;
 const lineas = (): (string | null)[] => [...(card()?.querySelectorAll(".dlg-cuerpo > p, .dlg-cuerpo > .cl-error") ?? [])].map((p) => p.textContent);
 
 describe("el contador del producto por unidad", () => {
-  it("abre en cuántos: la línea del precio, el contador en 10 y Seguir con el total, sin pedir ninguna orden", async () => {
+  it("abre en cuántos: la línea del precio, el contador en 1 y Seguir con el total, sin pedir ninguna orden", async () => {
     const srv = servidorFalso([SORTEO]);
     await abrir(srv);
     expect(card()?.querySelector(".dlg-h")?.textContent).toBe(t("cupoOfSumar"));
-    expect(lineas()).toEqual(["Cada sorteo que organizás, 1 dólar en USDC. Valen un año."]);
-    expect(cantidad()).toBe("10");
-    expect(principal().textContent).toBe("Seguir con 10 dólares");
+    expect(lineas()).toEqual(["Cada sorteo que organizás, 0,50 dólares en USDC. Valen un año."]);
+    expect(cantidad()).toBe("1");
+    expect(principal().textContent).toBe("Seguir con 0,50 dólares");
     expect(card()?.querySelectorAll(".dlg-main").length).toBe(1);
     expect(panel()).toBeNull();
     expect(srv.compra.orden).not.toHaveBeenCalled();
     expect(srv.compra.pago).not.toHaveBeenCalled();
   });
 
-  it("más suma de a 5 y el total del botón cambia con la cantidad", async () => {
+  it("más suma de a uno y el total del botón cambia con la cantidad", async () => {
     const srv = servidorFalso([SORTEO]);
     await abrir(srv);
     await tocar(lado("mas"));
-    expect(cantidad()).toBe("15");
-    expect(principal().textContent).toBe("Seguir con 15 dólares");
+    expect(cantidad()).toBe("2");
+    expect(principal().textContent).toBe("Seguir con 1 dólar");
+    await tocar(lado("mas"));
+    expect(cantidad()).toBe("3");
+    expect(principal().textContent).toBe("Seguir con 1,50 dólares");
     await tocar(lado("menos"));
     await tocar(lado("menos"));
-    expect(cantidad()).toBe("5");
-    expect(principal().textContent).toBe("Seguir con 5 dólares");
+    expect(cantidad()).toBe("1");
+    expect(principal().textContent).toBe("Seguir con 0,50 dólares");
   });
 
-  it("no baja de 5: en el mínimo, menos queda apagado y la cantidad no se mueve", async () => {
+  it("no baja de 1: en el mínimo, menos queda apagado y la cantidad no se mueve", async () => {
     const srv = servidorFalso([SORTEO]);
     await abrir(srv);
-    await tocar(lado("menos"));
-    expect(cantidad()).toBe("5");
+    expect(cantidad()).toBe("1");
     expect(lado("menos")?.disabled).toBe(true);
     expect(lado("mas")?.disabled).toBe(false);
     lado("menos")?.click();
     await pasa();
+    expect(cantidad()).toBe("1");
+  });
+
+  it("con el mínimo y el paso de antes (de 5 a 50, de a 5), abre en el mínimo del servidor", async () => {
+    const srv = servidorFalso([{ ...SORTEO, usdc: "1", unidad: { minimo: 5, maximo: 50, paso: 5 } }]);
+    await abrir(srv);
     expect(cantidad()).toBe("5");
+    expect(principal().textContent).toBe("Seguir con 5 dólares");
+    await tocar(lado("mas"));
+    expect(cantidad()).toBe("10");
   });
 
   it("no pasa de 50: en el máximo, más queda apagado y la cantidad no se mueve", async () => {
     const srv = servidorFalso([SORTEO]);
     await abrir(srv);
-    for (let i = 0; i < 8; i++) await tocar(lado("mas"));
+    for (let i = 0; i < 49; i++) await tocar(lado("mas"));
     expect(cantidad()).toBe("50");
-    expect(principal().textContent).toBe("Seguir con 50 dólares");
+    expect(principal().textContent).toBe("Seguir con 25 dólares");
     expect(lado("mas")?.disabled).toBe(true);
     lado("mas")?.click();
     await pasa();
@@ -491,7 +502,7 @@ describe("el contador del producto por unidad", () => {
     await tocar(lado("mas"));
     await tocar(principal());
     expect(srv.compra.orden).toHaveBeenCalledTimes(1);
-    expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 15);
+    expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 2);
     expect(panel()?.querySelector('[data-dato="nota"]')?.textContent).toBe("tk:o:ABCD2345");
     expect(card()?.querySelector(".pago-contador")).toBeNull();
   });
@@ -505,16 +516,18 @@ describe("el contador del producto por unidad", () => {
     expect(alerta()).toBe(t("altaErrServicio"));
     expect(principal().textContent).toBe(t("clProbarDeNuevo"));
     await tocar(principal());
-    expect(srv.compra.orden).toHaveBeenLastCalledWith("sorteo", 15);
+    expect(srv.compra.orden).toHaveBeenLastCalledWith("sorteo", 2);
     expect(panel()).not.toBeNull();
   });
 
   it("el foco queda en el contador al tocarlo, y en el borde pasa al otro lado", async () => {
-    const srv = servidorFalso([{ ...SORTEO, unidad: { minimo: 5, maximo: 15, paso: 5 } }]);
+    const srv = servidorFalso([{ ...SORTEO, unidad: { minimo: 1, maximo: 3, paso: 1 } }]);
     await abrir(srv);
     lado("mas")?.focus();
     await tocar(lado("mas"));
-    expect(cantidad()).toBe("15");
+    expect(document.activeElement).toBe(lado("mas"));
+    await tocar(lado("mas"));
+    expect(cantidad()).toBe("3");
     expect(document.activeElement).toBe(lado("menos"));
     await tocar(lado("menos"));
     expect(document.activeElement).toBe(lado("menos"));
@@ -533,14 +546,14 @@ describe("el contador del producto por unidad", () => {
     setLang("en");
     const srv = servidorFalso([SORTEO]);
     await abrir(srv);
-    expect(lineas()).toEqual(["Each draw you run, US$1 in USDC. Valid for a year."]);
-    expect(principal().textContent).toBe("Continue with US$10");
+    expect(lineas()).toEqual(["Each draw you run, US$0.50 in USDC. Valid for a year."]);
+    expect(principal().textContent).toBe("Continue with US$0.50");
   });
 
   it("con otros días que un año, la línea dice los días del servidor", async () => {
     const srv = servidorFalso([{ ...SORTEO, dias: 180 }]);
     await abrir(srv);
-    expect(lineas()).toEqual(["Cada sorteo que organizás, 1 dólar en USDC. Valen 180 días."]);
+    expect(lineas()).toEqual(["Cada sorteo que organizás, 0,50 dólares en USDC. Valen 180 días."]);
   });
 
   it("con el medio deducido en el QR, el producto por unidad sigue por el contador y sin Estoy en Bolivia", async () => {
@@ -548,10 +561,10 @@ describe("el contador del producto por unidad", () => {
     const alQr = vi.fn();
     void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", alQr, medio: "qr", almacenDelMedio: null });
     await pasa();
-    expect(cantidad()).toBe("10");
+    expect(cantidad()).toBe("1");
     await tocar(principal());
     expect(alQr).not.toHaveBeenCalled();
-    expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 10);
+    expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 1);
     expect(panel()?.querySelector('[data-pago="cambio"]')).toBeNull();
   });
 
@@ -564,7 +577,7 @@ describe("el contador del producto por unidad", () => {
 });
 
 describe("mirar el pago solo, por unidad", () => {
-  /** Abre la ventana, deja el contador en 10 y toca Seguir: la orden se muestra y se empieza a mirar. */
+  /** Abre la ventana, deja el contador en 1 y toca Seguir: la orden se muestra y se empieza a mirar. */
   async function aPagar(srv: ReturnType<typeof servidorFalso>): Promise<{ resultado: Promise<boolean> }> {
     const abierta = await abrir(srv);
     await tocar(principal());
@@ -579,9 +592,28 @@ describe("mirar el pago solo, por unidad", () => {
     expect(principal().disabled).toBe(true);
     expect(boton("mirar-ya")).toBeUndefined();
     expect(boton("ya-pague")).toBeUndefined();
-    // Todavía no pudo pagar: no se dice que no se ve el pago, se dice cómo pagar.
-    expect(lineas()).toEqual([t("compraAppLinea")]);
+    // Todavía no pudo pagar: no se dice que no se ve el pago, se dice cuánto tiene que llegar (el total de la orden) y que
+    // desde un exchange se suma su comisión.
+    expect(lineas()).toEqual(["Tiene que llegar 9 dólares con esta nota. Desde un exchange, sumá su comisión."]);
     expect(texto()).not.toContain(t("pagoNoLlego"));
+  });
+
+  it("plegado en Más detalles: la billetera para compras chicas y que el saldo todavía no sirve para comprar, antes de lo de siempre", async () => {
+    const srv = servidorFalso([SORTEO]);
+    await aPagar(srv);
+    const mas = panel()?.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]');
+    expect(mas?.open).toBe(false);
+    for (const k of ["pagoChicas", "pagoSaldoTodaviaNo", "compraNotaMemo", "compraSinDolares"]) expect(mas?.textContent, k).toContain(t(k));
+  });
+
+  it("con el pago con el saldo en el sitio, no dice que el saldo todavía no sirve", () => {
+    const base: EstadoDelPaquete = { ...paqueteInicial("es", ""), fase: "pagando", solo: true, paquetes: [SORTEO], elegido: SORTEO, orden: orden("ABCD2345", "sorteo", "1.5") };
+    const claves = (e: EstadoDelPaquete): string[] => vistaDelPaquete(e).panel?.detalles.map((x) => x.clave) ?? [];
+    expect(claves(base).slice(0, 2)).toEqual(["pagoChicas", "pagoSaldoTodaviaNo"]);
+    expect(claves({ ...base, conSaldo: true })).not.toContain("pagoSaldoTodaviaNo");
+    expect(claves({ ...base, conSaldo: true })[0]).toBe("pagoChicas");
+    // La línea de arriba dice el total de la orden, tal cual.
+    expect(vistaDelPaquete(base).textos).toEqual([{ clave: "pagoLlegar", vars: { total: "1,50 dólares" } }]);
   });
 
   it("llega sin tocar nada: Recibimos tu pago de título, cuántos quedan y Cerrar, y el cupo se refresca", async () => {
