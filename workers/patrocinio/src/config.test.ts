@@ -605,8 +605,12 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
   it("con las tres apagadas, la configuración es la misma que sin las siete líneas, salvo los campos nuevos", () => {
     const vars = varsDeMainnet();
     const sinLasSiete = Object.fromEntries(Object.entries(vars).filter(([k]) => !VARIABLES_DE_PAGOS.includes(k)));
-    const sinCamposNuevos = (cfg: object) => Object.fromEntries(Object.entries(cfg).filter(([k]) => !CAMPOS_DE_PAGOS.includes(k)));
+    // La lista del patrocinio permitido también depende de los pagos: con alguno prendido vale (issue 363).
+    const dependenDePagos = [...CAMPOS_DE_PAGOS, "patrocinioPermitido"];
+    const sinCamposNuevos = (cfg: object) => Object.fromEntries(Object.entries(cfg).filter(([k]) => !dependenDePagos.includes(k)));
     expect(sinCamposNuevos(leerConfig(vars))).toEqual(sinCamposNuevos(leerConfig(sinLasSiete)));
+    expect(leerConfig(vars).patrocinioPermitido).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
+    expect(leerConfig(sinLasSiete).patrocinioPermitido).toEqual([]);
   });
 
   it("prender las tres es cambiar variables: con los tres interruptores en 1 se prenden sin que falte nada", () => {

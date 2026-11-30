@@ -1,3 +1,4 @@
+import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { type Env, leerConfig } from "./config";
 import { patrocinioEsperado } from "./vigilancia";
@@ -26,6 +27,33 @@ describe("PATROCINIO_PERMITIDO y la venta", () => {
       expect(cfg.faltaAltas).toEqual([]);
       expect(patrocinioEsperado({ sponsor_trustlines: true, sponsor_transfer_cosigned: true }, cfg.patrocinioPermitido).esperado, JSON.stringify(env)).toBe(true);
     }
+  });
+
+  it("con la venta cerrada y alguna forma de pago prendida, la lista vale: sponsor_trustlines paga la línea del USDC de las cuentas de Google", () => {
+    const cobros = Keypair.random().publicKey();
+    for (const env of [{ PAGOS_PREMIO: "1" }, { RETIROS: "1", CUENTA_COBROS: cobros, COSTO_RETIRO: "0.50" }, { ALTAS_PREMIO: "1" }]) {
+      const cfg = leerConfig({ ...BASE, PATROCINIO_PERMITIDO: LISTA, ...env });
+      expect(cfg.cargas || cfg.comprasQr, JSON.stringify(env)).toBe(false);
+      expect(cfg.patrocinioPermitido, JSON.stringify(env)).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
+      expect(cfg.faltaAltas, JSON.stringify(env)).toEqual([]);
+      expect(patrocinioEsperado({ sponsor_trustlines: true, sponsor_transfer_cosigned: false }, cfg.patrocinioPermitido).esperado, JSON.stringify(env)).toBe(true);
+      // Una bandera fuera de la lista sigue siendo un problema.
+      expect(patrocinioEsperado({ sponsor_trustlines: true, sponsor_all_contracts: true }, cfg.patrocinioPermitido), JSON.stringify(env)).toEqual({ esperado: false, prendidos: ["sponsor_all_contracts"] });
+    }
+  });
+
+  it("con la venta cerrada y los pagos apagados o sin prender de verdad, la lista queda vacía y sponsor_trustlines prendido es un problema", () => {
+    for (const env of [{ PAGOS_PREMIO: "0", RETIROS: "0", ALTAS_PREMIO: "0" }, { PAGOS_PREMIO: "true" }, { RETIROS: "1" }, { ALTAS: "0", PAGOS_PREMIO: "1", ALTAS_PREMIO: "1" }]) {
+      const cfg = leerConfig({ ...BASE, PATROCINIO_PERMITIDO: LISTA, ...env });
+      expect(cfg.patrocinioPermitido, JSON.stringify(env)).toEqual([]);
+      expect(patrocinioEsperado({ sponsor_trustlines: true }, cfg.patrocinioPermitido), JSON.stringify(env)).toEqual({ esperado: false, prendidos: ["sponsor_trustlines"] });
+      expect(patrocinioEsperado({ sponsor_trustlines: false, sponsor_all_contracts: true }, cfg.patrocinioPermitido).esperado, JSON.stringify(env)).toBe(false);
+    }
+  });
+
+  it("los pagos prendidos no valen en testnet ni con la lista mal escrita", () => {
+    expect(leerConfig({ RED: "testnet", ALTAS: "1", POLLAR_APP_ID: "app", PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: LISTA }).patrocinioPermitido).toEqual([]);
+    expect(leerConfig({ ...BASE, PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: "sponsor_trustlines;x" }).patrocinioPermitido).toEqual([]);
   });
 
   it("mal escrita se anota igual con la venta cerrada: así se ve antes de abrir", () => {

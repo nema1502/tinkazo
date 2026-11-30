@@ -162,7 +162,7 @@ Las dos nacen apagadas en `[env.mainnet.vars]` de `workers/patrocinio/wrangler.t
 | `ORDEN_USDC_TODOS` | no está | Solo `"1"` deja que `"todos"` en `ORDEN_USDC_PILOTO` abra la orden a cualquier cuenta. Es la confirmación explícita de abrir la orden a todos |
 | `CARGA_MINIMO_BS` | `"0"` | Lo mínimo en bolivianos de una carga, para que el sitio no cotice menos. `"0"` mientras no se sepa |
 | `RECARGO_QR` | `"4:0.50"` | Lo que suma pagar con QR, en USDC: la primera vez de cada persona (su verificación y su primera carga) y las siguientes. Mal escrito, la compra con QR no se abre y el registro dice `faltaAltas: ["recargo-qr"]` |
-| `PATROCINIO_PERMITIDO` | `"sponsor_transfer_cosigned,sponsor_trustlines"` | Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR, las líneas y los envíos de cuentas co-firmadas. Solo cambia lo que espera la vigilancia, no lo que paga el portero. Lo demás prendido sigue dando aviso. Vacía, se espera todo apagado. Vale solo con `CARGAS` o `COMPRAS_QR` en `"1"`: con la venta cerrada se espera todo apagado aunque la lista esté puesta, así que las banderas se prenden en Pollar después del despliegue que abre la venta y se apagan antes del que la cierra |
+| `PATROCINIO_PERMITIDO` | `"sponsor_transfer_cosigned,sponsor_trustlines"` | Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR, las líneas y los envíos de cuentas co-firmadas. Solo cambia lo que espera la vigilancia, no lo que paga el portero. Lo demás prendido sigue dando aviso. Vacía, se espera todo apagado. Vale con `CARGAS` o `COMPRAS_QR` en `"1"`, o con alguna forma de pago prendida (`PAGOS_PREMIO`, `RETIROS` o `ALTAS_PREMIO` en `"1"` y bien configurada): con la venta cerrada y los pagos apagados se espera todo apagado aunque la lista esté puesta, así que las banderas de la venta se prenden en Pollar después del despliegue que la abre y se apagan antes del que la cierra |
 
 Antes de desplegar con `CUENTA_COBROS` cargada, mirar en la red principal que esa cuenta exista, tenga la línea del USDC de Circle (emisor `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`) autorizada y no sea ninguna de las cuentas del portero. Sin la línea, la app de quien paga rechaza el envío.
 
@@ -181,7 +181,7 @@ Antes de desplegar con `CUENTA_COBROS` cargada, mirar en la red principal que es
 | `CUENTA_COBROS` | la cuenta de cobros | la misma |
 | `RESERVA_CARGA_CREDITOS` | `"400"` | `"400"` |
 | `RECARGO_QR` | `"4:0.50"` | `"4:0.50"` |
-| `PATROCINIO_PERMITIDO` | la de la tabla (no vale con la venta cerrada) | la misma (vale) |
+| `PATROCINIO_PERMITIDO` | la de la tabla (no vale con la venta cerrada y los pagos apagados) | la misma (vale) |
 
 Todo lo demás queda como en la tabla de arriba. Después de cada despliegue, pasados 5 minutos, mirar `estado`: sin `faltaAltas`, y en el piloto con `reservasCompras` en 0 y `margenLibre` igual a `margen`. Si aparece `faltaAltas`, lo que nombra quedó cerrado: corregir la variable y desplegar otra vez. Con el piloto, el primer paquete por QR sale 8 dólares (4 del paquete y 4 de recargo) y el de diez, después, 10,50. La orden queda pagada desde el 95 % del precio del paquete más el recargo entero: 7,80 el primer paquete por QR y 10 el de diez con el recargo de 0,50. Una orden sin recargo, desde el 95 % de siempre.
 
@@ -191,7 +191,7 @@ Todo lo demás queda como en la tabla de arriba. Después de cada despliegue, pa
 2. **Se apagan enseguida** que la compra terminó (el paquete se dio) o se cortó, aunque la otra persona vaya a comprar más tarde: para ella se prenden de nuevo.
 3. **Nunca el día de un evento**, ni la víspera a la noche: ese día la venta no se abre.
 4. Mientras están prendidas, mirar `estado` al empezar y al terminar: `firmasSinExplicar` tiene que seguir en 0 o cerca. Cada persona con una compra cargada explica hasta 9 firmas por día durante 7 días aunque no haga nada, así que el aviso de cobros sin explicar puede llegar tarde.
-5. Con la venta cerrada la vigilancia espera todo apagado: si el aviso Patrocinio de la app prendido en Pollar llega con la venta cerrada, apagarlas ya.
+5. Con la venta cerrada y los pagos prendidos (`PAGOS_PREMIO`, `RETIROS` o `ALTAS_PREMIO`), la vigilancia acepta las dos de `PATROCINIO_PERMITIDO`: `sponsor_trustlines` es lo que paga la línea del USDC de las cuentas de Google que tocan Activar dólares digitales. Con todo cerrado (venta y pagos) espera todo apagado: si el aviso Patrocinio de la app prendido en Pollar llega en ese caso, apagarlas ya.
 
 **Créditos de más por cada compra cargada.** Una compra cargada reserva lo que se fijó al darla hasta que se paga o pasan 7 días, aunque la carga ya haya gastado parte. Con `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA` en `"0"` son 380 hasta que la persona paga su primera compra con QR y 150 desde ahí, sin nada del paquete. Con los créditos cargados justo para las tarjetas (la cuenta de Antes del evento), cada compra cargada sin pagar de 380 deja sin margen a unas 2 tarjetas, y una de 150 a casi una. Durante el piloto, cargar en Pollar 400 créditos de más por cada compra cargada sin pagar (`recargosPendientes` en `estado`), o anularla con `compra anular` si nunca tuvo QR.
 
