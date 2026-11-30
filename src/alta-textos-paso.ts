@@ -12,6 +12,7 @@
  *   de siempre (`altaErrIntentos`) hablan de cupones, y quien pide el regalo no usó ninguno;
  * - `cupoOfRegaloListo` y `cupoOfRecibir`: la línea del cupo y su botón, con la cuenta activa y el regalo sin recibir;
  * - `cupoOfRegaloError`: «Recibirlos» no se supo cómo salió (sin red, el servicio), en la línea y en Se te acabaron;
+ * - `cupoOfRegaloYa`: se tocó Recibirlos y el servidor dijo que ya los había recibido (otra pestaña), en la línea y en Se te acabaron;
  * - `modeOfficialBodyRegalo`: lo que dice de Oficial la hoja de cambio de modo cuando el servidor da el regalo.
  * No llevan el prefijo `cl`: esas claves las fija en cantidad `cuenta-lista-textos.test.ts`.
  */
@@ -27,6 +28,7 @@ export const TEXTOS_ALTA_PASO: { es: Record<string, string>; en: Record<string, 
     cupoOfRegaloListo: "Ya podés recibir tus {n} sorteos gratis.",
     cupoOfRecibir: "Recibirlos",
     cupoOfRegaloError: "No se pudieron recibir tus sorteos gratis, probá de nuevo.",
+    cupoOfRegaloYa: "Tus sorteos gratis ya los recibiste.",
     modeOfficialBodyRegalo: "Para los sorteos que cuentan. Organizás {n} gratis.",
   },
   en: {
@@ -40,6 +42,7 @@ export const TEXTOS_ALTA_PASO: { es: Record<string, string>; en: Record<string, 
     cupoOfRegaloListo: "Your {n} free Live draws are ready.",
     cupoOfRecibir: "Get them",
     cupoOfRegaloError: "We couldn't get your free Live draws, try again.",
+    cupoOfRegaloYa: "You already got your free Live draws.",
     modeOfficialBodyRegalo: "For the draws that count. Run {n} for free.",
   },
 };

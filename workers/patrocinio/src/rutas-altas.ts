@@ -213,10 +213,15 @@ export interface PedidoAlta {
 
 export type AccionAlta = "estado" | "cupon" | "abrir" | "premio" | "gratis";
 
-/** Lo que dice `/v1/alta/estado` del regalo de bienvenida cuando todavía no lo recibió y está abierto. */
+/**
+ * Lo que dice `/v1/alta/estado` del regalo de bienvenida cuando todavía no lo recibió y está abierto. `renovacion`, solo con el
+ * gratis por mes y en `true`: la persona ya recibió su primer regalo y estos son los de un mes siguiente. Así el sitio no le
+ * dice que nunca tuvo sorteos. Sin el campo, la primera vez (como el servicio de antes).
+ */
 export interface VistaBienvenida {
   estado: "lista" | "llena";
   sorteos: number;
+  renovacion?: true;
 }
 
 /**
@@ -885,10 +890,13 @@ export class PuertaAltas {
   private bienvenidaDe(usuario: string, cuenta: string | null, grupo: string, creditos: Creditos, ahora: number): VistaBienvenida | null {
     if (this.yaLoRecibio(usuario, ahora)) return null;
     const sorteos = this.d.cfg.bienvenidaSorteos;
-    if (!this.regaloAbierto() || this.d.cupos.ajuste(AJUSTE_PAUSA) === "1") return { estado: "llena", sorteos };
-    const costoAlta = this.altaQueVale(usuario, cuenta) ? 0 : this.d.cfg.creditosPorAlta;
-    const freno = this.frenoDelRegalo(creditos, grupo, ahora, costoAlta, this.esRenovacion(usuario));
-    return { estado: freno === null ? "lista" : "llena", sorteos };
+    const renovado = this.esRenovacion(usuario);
+    const vista = (estado: "lista" | "llena"): VistaBienvenida => ({ estado, sorteos, ...(renovado ? { renovacion: true as const } : {}) });
+    if (!this.regaloAbierto() || this.d.cupos.ajuste(AJUSTE_PAUSA) === "1") return vista("llena");
+    // Una renovación nunca crea un alta (`Altas.darBienvenida`): no suma su costo.
+    const costoAlta = renovado || this.altaQueVale(usuario, cuenta) ? 0 : this.d.cfg.creditosPorAlta;
+    const freno = this.frenoDelRegalo(creditos, grupo, ahora, costoAlta, renovado);
+    return vista(freno === null ? "lista" : "llena");
   }
 
   /** Le avisa al objeto que se dio un regalo, para el correo de bienvenida. Lo que lance queda anotado y la respuesta sigue igual. */

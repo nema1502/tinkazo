@@ -19,8 +19,11 @@ const h = vi.hoisted(() => ({
   refrescos: 0,
   /** Cómo contesta el estado: bien, con un error del servicio, o lanzando (sin red). */
   estadoFalla: null as null | "servicio" | "lanza",
-  /** Cómo contesta el pedido del regalo: con los sorteos, sin sorteos (lleno), con un error o lanzando. */
-  reclamo: "dado" as "dado" | "lleno" | "servicio" | "lanza",
+  /**
+   * Cómo contesta el pedido del regalo: con los sorteos, sin sorteos (lleno), lleno o ya con sorteos que ya tenía la cuenta,
+   * sin decir qué pasó con el regalo (el servicio de antes), con un error o lanzando.
+   */
+  reclamo: "dado" as "dado" | "lleno" | "lleno-con-sorteos" | "ya-con-sorteos" | "sin-decir" | "servicio" | "lanza",
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -64,6 +67,9 @@ vi.mock("./cuenta-lista-acceso", () => ({
         const cero = { quedan: 0, proximoVence: null };
         return { ok: true, datos: { ok: true, repetido: false, sorteosSumados: 0, sorteos: cero, regalo: "lleno", sigue: "lista" } };
       }
+      if (h.reclamo === "lleno-con-sorteos") return { ok: true, datos: { ok: true, repetido: false, sorteosSumados: 0, sorteos, regalo: "lleno", sigue: "lista" } };
+      if (h.reclamo === "ya-con-sorteos") return { ok: true, datos: { ok: true, repetido: true, sorteosSumados: 0, sorteos, regalo: "ya", sigue: "lista" } };
+      if (h.reclamo === "sin-decir") return { ok: true, datos: { ok: true, repetido: false, sorteosSumados: 0, sorteos: { quedan: 0, proximoVence: null }, regalo: null, sigue: "lista" } };
       return { ok: true, datos: { ok: true, repetido: false, sorteosSumados: 3, sorteos, regalo: "dado", sigue: "lista" } };
     };
     return {
@@ -103,6 +109,7 @@ describe("con el gratis por mes (VITE_GRATIS_MES=1), lo sabido vale en su mes de
 
   it("al cambiar el mes con la página abierta, se vuelve a preguntar", async () => {
     vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-01T03:59:00.000Z"));
     h.bienvenida = null;
@@ -121,6 +128,7 @@ describe("con el gratis por mes (VITE_GRATIS_MES=1), lo sabido vale en su mes de
 
   it("después de recibirlo, el mes siguiente se vuelve a ofrecer si el servidor lo da", async () => {
     vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-20T12:00:00.000Z"));
     const f = await flujo();
@@ -129,6 +137,22 @@ describe("con el gratis por mes (VITE_GRATIS_MES=1), lo sabido vale en su mes de
     expect(await f.regaloDisponible()).toBeNull();
     vi.setSystemTime(new Date("2026-12-01T04:00:00.000Z"));
     expect(await f.regaloDisponible()).toBe(3);
+  });
+
+  it("un Recibirlos pedido antes del cambio de mes que contesta después no tapa el ofrecimiento del mes nuevo", async () => {
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T03:59:59.000Z"));
+    const f = await flujo();
+    expect(await f.regaloDisponible()).toBe(3);
+    const pedido = f.recibirRegalo();
+    // Contesta ya en diciembre: lo sabido queda con el mes de noviembre, y en diciembre se vuelve a preguntar.
+    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    expect(await pedido).toBe("dado");
+    h.bienvenida = { estado: "lista", sorteos: 5 };
+    expect(await f.regaloDisponible()).toBe(5);
+    expect(h.estados).toBe(2);
   });
 
   it("sin la compuerta, el cambio de mes no cambia nada: una sola lectura por cuenta", async () => {
@@ -222,13 +246,31 @@ describe("el regalo fuera del paso", () => {
     expect(h.reclamos).toBe(0);
   });
 
-  it("si el servidor contestó sin sorteos, dice sin-sorteos y no se vuelve a ofrecer en esta carga", async () => {
+  it("si el servidor contestó lleno, dice lleno y no se vuelve a ofrecer en esta carga", async () => {
     h.reclamo = "lleno";
     const f = await flujo();
     expect(await f.regaloDisponible()).toBe(3);
-    expect(await f.recibirRegalo()).toBe("sin-sorteos");
+    expect(await f.recibirRegalo()).toBe("lleno");
     expect(await f.regaloDisponible()).toBeNull();
     expect(h.estados).toBe(1);
+  });
+
+  it.each([
+    ["lleno-con-sorteos", "lleno"],
+    ["ya-con-sorteos", "ya"],
+  ] as const)("con sorteos en la cuenta, un %s del servidor no se toma por recibido: dice %s", async (reclamo, como) => {
+    h.reclamo = reclamo;
+    const f = await flujo();
+    expect(await f.regaloDisponible()).toBe(3);
+    expect(await f.recibirRegalo()).toBe(como);
+    expect(await f.regaloDisponible()).toBeNull();
+    expect(h.estados).toBe(1);
+  });
+
+  it("un servidor que no dice qué pasó con el regalo y deja cero sorteos: sin-sorteos, como antes", async () => {
+    h.reclamo = "sin-decir";
+    const f = await flujo();
+    expect(await f.recibirRegalo()).toBe("sin-sorteos");
   });
 
   it("si el pedido no salió, dice error y la próxima lectura vuelve a preguntar", async () => {
@@ -280,6 +322,10 @@ describe("si la cuenta nunca tuvo sorteos oficiales, de la misma lectura", () =>
     ["admin", { estado: "lista", sorteos: 3 }, true],
     ["admin", { estado: "llena", sorteos: 3 }, true],
     ["premio", { estado: "llena", sorteos: 3 }, true],
+    // Con el gratis por mes, quien ya los recibió un mes anterior: tuvo, aunque el servidor le ofrezca los de este mes.
+    ["admin", { estado: "lista", sorteos: 5, renovacion: true }, false],
+    ["admin", { estado: "llena", sorteos: 5, renovacion: true }, false],
+    ["premio", { estado: "llena", sorteos: 5, renovacion: true }, false],
     // Con el regalo ya recibido (o el servicio de antes, sin el campo), no se sabe.
     ["admin", null, null],
     // El cupón y la compra traen sorteos: tuvo, aunque el regalo siga sin recibir.
@@ -316,7 +362,14 @@ describe("si la cuenta nunca tuvo sorteos oficiales, de la misma lectura", () =>
     h.reclamo = "lleno";
     const g = await flujo();
     expect((await g.leerElRegalo()).nuncaTuvo).toBe(true);
-    expect(await g.recibirRegalo()).toBe("sin-sorteos");
+    expect(await g.recibirRegalo()).toBe("lleno");
     expect(await g.leerElRegalo()).toEqual({ disponible: null, nuncaTuvo: true });
+    // Si el servidor dice que ya los había recibido, tuvo.
+    vi.resetModules();
+    h.reclamo = "ya-con-sorteos";
+    const k = await flujo();
+    expect((await k.leerElRegalo()).nuncaTuvo).toBe(true);
+    expect(await k.recibirRegalo()).toBe("ya");
+    expect(await k.leerElRegalo()).toEqual({ disponible: null, nuncaTuvo: false });
   });
 });

@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   regalo: null as number | null,
   /** Lo que dice la misma lectura de si la cuenta nunca tuvo sorteos oficiales. */
   nunca: null as boolean | null,
-  recibe: "dado" as "dado" | "sin-sorteos" | "error",
+  recibe: "dado" as "dado" | "lleno" | "ya" | "sin-sorteos" | "error",
   recibidos: 0,
   accesos: [] as unknown[],
 }));
@@ -242,6 +242,37 @@ describe("la compuerta del sello con el regalo", () => {
     cerrarLaVentana();
     await expect(sigue).resolves.toBe(false);
     expect(h.recibidos).toBe(1);
+  });
+});
+
+describe("Recibirlos que el servidor no da: lleno o ya", () => {
+  const sinSorteos: Acceso = { que: "sin-sorteos", quedan: 0, hacenFalta: 1 };
+
+  it.each([
+    ["lleno", "altaBienvenidaLlena"],
+    ["ya", "cupoOfRegaloYa"],
+  ] as const)("con %s, la ventana vuelve diciéndolo y sin Recibirlos: no lo da por recibido", async (recibe, clave) => {
+    h.regalo = 3;
+    h.recibe = recibe;
+    h.accesos = [sinSorteos, { que: "sigue" }];
+    const sigue = accesoParaSellar(1);
+    await esperar();
+    await esperar();
+    pie()[0]?.click();
+    await esperar();
+    await esperar();
+    expect(textoDeLaVentana()).toBe(t(clave));
+    expect(pie().some((b) => b.dataset.accion === "regalo")).toBe(false);
+    cerrarLaVentana();
+    await expect(sigue).resolves.toBe(false);
+    expect(h.recibidos).toBe(1);
+  });
+
+  it("el texto de ya, en los dos idiomas", () => {
+    expect(t("cupoOfRegaloYa")).toBe("Tus sorteos gratis ya los recibiste.");
+    setLang("en");
+    expect(t("cupoOfRegaloYa")).toBe("You already got your free Live draws.");
+    setLang("es");
   });
 });
 

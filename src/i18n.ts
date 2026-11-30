@@ -11,7 +11,7 @@ import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { network } from "./stellar/config";
 import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
-import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, textosConCobro } from "./alta-textos-con-cobro";
+import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
@@ -2437,7 +2437,7 @@ export const T: Record<Lang, Dict> = {
     prCardOrganize: "Organizar",
     // Lo gratis de quien organiza son sus primeros 3 sorteos oficiales, lo mismo que dicen prNote del modo Oficial
     // (i18n-modo-oficial.ts) y prNoteComision: el número grande no dice más. Con la compra cambia, y con el gratis por mes
-    // dice 5 por mes (`VALORES_GRATIS_MES`), los dos en alta-textos-con-cobro.ts.
+    // dice los de cada mes (`valoresDelGratisMes`), los dos en alta-textos-con-cobro.ts.
     prCardOrganizeFree: "3 gratis",
     // Una línea por tarjeta, distinta de la nota de arriba y de la lista de lo que nunca se cobra: la página no repite una frase.
     prCardOrganizeLine: "Tus primeros sorteos oficiales, y después con un cupón.",
@@ -6946,8 +6946,9 @@ if (faqConRetiro) {
 
 // Con el gratis por mes a la vista (`VITE_GRATIS_MES=1`, `alta-textos-con-cobro.ts`), el paso, el cupo, la hoja del modo,
 // las páginas y los términos dicen que los sorteos oficiales gratis son de cada mes. Va al final: cambia las frases
-// donde estén, también en la respuesta de la portada. Apagado, nada cambia.
-if (gratisMesEnElBuild()) aplicarGratisMes(T);
+// donde estén, también en la respuesta de la portada, con el número de `VITE_GRATIS_MES_SORTEOS`. Apagado, nada cambia.
+const sorteosGratisMes = gratisMesEnElBuild() ? sorteosDelGratisMes() : null;
+if (sorteosGratisMes !== null) aplicarGratisMes(T, sorteosGratisMes);
 
 // El diccionario entero, para la herramienta: `setLang` pinta con este, y los
 // juegos leen `T[getLang()]` y `t()` como siempre.

@@ -152,11 +152,13 @@ export interface EstadoDeAlta {
 
 /**
  * Lo que `/v1/alta/estado` dice del regalo: `lista`, se puede recibir ahora; `llena`, no lo recibió y ahora no se da.
- * `sorteos`: cuántos trae, como lo dice el servidor.
+ * `sorteos`: cuántos trae, como lo dice el servidor. `renovacion`: con el gratis por mes, la persona ya recibió sus sorteos
+ * gratis alguna vez y estos son los de un mes siguiente. Sin el campo (el servicio de antes), no se sabe.
  */
 export interface Bienvenida {
   estado: "lista" | "llena";
   sorteos: number;
+  renovacion?: boolean;
 }
 
 /**
@@ -613,7 +615,8 @@ const esCantidadDeRegalo = (x: unknown): x is number => esEnteroPositivo(x) && x
 function leerBienvenida(x: unknown): Bienvenida | null {
   const o = objeto(x);
   if (!o || (o.estado !== "lista" && o.estado !== "llena") || !esCantidadDeRegalo(o.sorteos)) return null;
-  return { estado: o.estado, sorteos: o.sorteos };
+  // La renovación es un dato de más: solo un `true` dice que ya los tuvo.
+  return { estado: o.estado, sorteos: o.sorteos, ...(o.renovacion === true ? { renovacion: true } : {}) };
 }
 const SIGUE: readonly string[] = ["crear-billetera", "abrir", "activar", "lista"];
 

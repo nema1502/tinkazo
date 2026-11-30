@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
   preguntasDelRegalo: 0,
   recibidos: 0,
   /** Cómo sale «Recibirlos». */
-  recibe: "dado" as "dado" | "sin-sorteos" | "error",
+  recibe: "dado" as "dado" | "lleno" | "ya" | "sin-sorteos" | "error",
   paquetes: [] as { id: string; usdc: string; sorteos: number; dias: number }[],
   puede: true,
   practicar: vi.fn(),
@@ -471,6 +471,7 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
   /** Los módulos otra vez, con la compuerta prendida: el diccionario se arma al importarlo. */
   const conGratisMes = async (): Promise<void> => {
     vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
     vi.resetModules();
     ({ app } = await import("../state"));
     ({ iniciarCupo, anotarSellosDeAUno } = await import("./cupo-patrocinio"));
@@ -555,6 +556,79 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
     await esperar();
     await esperar();
     expect(h.preguntasDelRegalo).toBeGreaterThan(mismoMes);
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("con Sumar sorteos y el ofrecimiento, los botones quedan siempre en el mismo orden al volver a pintar", async () => {
+    await conGratisMes();
+    h.pago = true;
+    h.paquetes = [{ id: "p10", usdc: "9", sorteos: 10, dias: 365 }];
+    h.estados = [portero(2)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    const orden = (): (string | undefined)[] => {
+      const linea = document.getElementById("cupo-linea");
+      const sumar = linea?.nextElementSibling;
+      const ofrecimiento = sumar?.nextElementSibling;
+      return [sumar?.id, ofrecimiento?.id, ofrecimiento?.nextElementSibling?.id];
+    };
+    expect(orden()).toEqual(["cupo-sumar", "cupo-regalo", "cupo-recibir"]);
+    ganan(2);
+    expect(orden()).toEqual(["cupo-sumar", "cupo-regalo", "cupo-recibir"]);
+    ganan(1);
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(2) } }));
+    expect(orden()).toEqual(["cupo-sumar", "cupo-regalo", "cupo-recibir"]);
+  });
+
+  it.each([
+    ["lleno", "Ahora no hay sorteos gratis para dar."],
+    ["ya", "Los sorteos gratis de este mes ya los recibiste."],
+  ] as const)("con sorteos, si Recibirlos contesta %s, la línea lo dice y deja de ofrecerlo", async (recibe, dice) => {
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    h.recibe = recibe;
+    h.estados = [portero(13)];
+    (document.getElementById("cupo-recibir") as HTMLButtonElement).click();
+    await esperar();
+    await esperar();
+    await esperar();
+    expect(h.recibidos).toBe(1);
+    expect(texto("cupo-linea")).toBe("Te quedan 13 sorteos oficiales. 3 vencen el 14 de enero.");
+    expect(texto("cupo-regalo")).toBe(dice);
+    expect(texto("cupo-recibir")).toBeNull();
+    // Al volver a pintar sigue igual, sin volver a preguntar.
+    const preguntas = h.preguntasDelRegalo;
+    ganan(2);
+    await esperar();
+    expect(texto("cupo-regalo")).toBe(dice);
+    expect(texto("cupo-recibir")).toBeNull();
+    expect(h.preguntasDelRegalo).toBe(preguntas);
+  });
+
+  it("con la pestaña abierta en el cambio de mes, al volver a ella se pregunta otra vez y aparece Recibirlos", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T03:00:00.000Z"));
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = null;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(texto("cupo-recibir")).toBeNull();
+    const antes = h.preguntasDelRegalo;
+    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    h.regalo = 5;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBeGreaterThan(antes);
     expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
     expect(texto("cupo-recibir")).toBe("Recibirlos");
   });

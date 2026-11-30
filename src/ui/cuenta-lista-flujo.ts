@@ -8,7 +8,7 @@ import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { enPractica, sinGrabar } from "../ensayo-modo";
 import { activeWallet } from "../stellar/wallet-lite";
 import type { EstadoOficial } from "../stellar/wallet-pollar";
-import type { Acceso, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
+import type { Acceso, Bienvenida, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
 import type { Para } from "./cuenta-lista-estado";
 import type { OpcionesDelPaso } from "./cuenta-lista";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
@@ -625,13 +625,15 @@ const LLEGAN_CON_SORTEOS: readonly Acceso[] = ["cupon", "pago"];
 const NACEN_SIN_SORTEOS: readonly Acceso[] = ["admin", "premio"];
 
 /**
- * Si la cuenta tuvo sorteos oficiales alguna vez, por el acceso y el regalo. Con el cupón o la compra, sí. Con un alta
- * que nace sin sorteos y el regalo todavía sin recibir (`bienvenida` en el estado, que el servidor manda hasta que lo
- * recibe), nunca. Lo demás no se sabe.
+ * Si la cuenta tuvo sorteos oficiales alguna vez, por el acceso y el regalo. Con el cupón o la compra, sí. Con el gratis
+ * por mes, el servidor manda `bienvenida` también a quien ya los recibió un mes anterior, y lo dice con `renovacion`: tuvo.
+ * Con un alta que nace sin sorteos y el regalo de la primera vez todavía sin recibir (`bienvenida` sin `renovacion`),
+ * nunca. Lo demás no se sabe.
  */
-function nuncaTuvoSorteos(acceso: Acceso, sinRecibirElRegalo: boolean): boolean | null {
+function nuncaTuvoSorteos(acceso: Acceso, bienvenida: Bienvenida | undefined): boolean | null {
   if (LLEGAN_CON_SORTEOS.includes(acceso)) return false;
-  return sinRecibirElRegalo && NACEN_SIN_SORTEOS.includes(acceso) ? true : null;
+  if (bienvenida?.renovacion === true) return false;
+  return bienvenida !== undefined && NACEN_SIN_SORTEOS.includes(acceso) ? true : null;
 }
 
 /**
@@ -663,7 +665,7 @@ export async function leerElRegalo(): Promise<LecturaDelRegalo> {
     if (!r.ok) return olvidar();
     if (r.datos.acceso === "ninguno") return SIN_LECTURA;
     const b = r.datos.bienvenida;
-    return { disponible: b?.estado === "lista" ? b.sorteos : null, nuncaTuvo: nuncaTuvoSorteos(r.datos.acceso, b !== undefined) };
+    return { disponible: b?.estado === "lista" ? b.sorteos : null, nuncaTuvo: nuncaTuvoSorteos(r.datos.acceso, b) };
   }, olvidar);
   regaloSabido = sabido;
   return sabido.promesa;
@@ -675,24 +677,30 @@ export async function regaloDisponible(): Promise<number | null> {
 }
 
 /**
- * Cómo salió «Recibirlos»: `dado` con sorteos para sellar, `sin-sorteos` si el servidor contestó pero no quedaron (hoy
- * no se da, o ya lo había recibido), y `error` si no se supo (sin red, el servicio, o no hay cómo pedirlo).
+ * Cómo salió Recibirlos, por lo que dijo el servidor del regalo: `dado`, se sumaron. `lleno`, ahora no hay sorteos
+ * gratis para dar (el tope del mes, el margen, un freno). `ya`, ya los había recibido (otra pestaña, otro equipo).
+ * `sin-sorteos` si el servidor no dijo qué pasó con el regalo y no quedaron sorteos, y `error` si no se supo (sin red, el
+ * servicio, o no hay cómo pedirlo). Con sorteos en la cuenta, que queden sorteos no dice que llegó: manda lo que dijo el
+ * servidor.
  */
-export type ReciboDelRegalo = "dado" | "sin-sorteos" | "error";
+export type ReciboDelRegalo = "dado" | "lleno" | "ya" | "sin-sorteos" | "error";
 
 /**
  * «Recibirlos»: pide el regalo para la cuenta que ya tiene el acceso y vuelve a preguntar el cupo (la línea se entera
- * sola). Si el servidor contestó, en esta carga no se vuelve a ofrecer: lo da una vez por persona, y si hoy no se da, la
- * línea vuelve a la de siempre. Si no se supo, se puede ofrecer otra vez (la próxima lectura pregunta). Nunca lanza.
+ * sola). Si el servidor contestó, en esta carga (y en este mes, con el gratis por mes) no se vuelve a ofrecer: lo da una
+ * vez, y si ahora no se da, quien llama lo dice. Si no se supo, se puede ofrecer otra vez (la próxima lectura pregunta).
+ * Nunca lanza.
  */
 export async function recibirRegalo(): Promise<ReciboDelRegalo> {
+  // El mes en que se pidió: si contesta ya en el mes siguiente, lo sabido queda en el de antes y el mes nuevo se pregunta.
+  const mes = mesDelRegalo();
   const a = await accesoConRegalo();
   if (!a?.acceso.reclamar) return "error";
   // Mientras se pide, no se ofrece. Si nunca tuvo sorteos, se sigue sabiendo hasta que lleguen.
   const antes = regaloSabido?.cuenta === a.cuenta ? regaloSabido.promesa : Promise.resolve(SIN_LECTURA);
   const pedido: { cuenta: string; mes: string; promesa: Promise<LecturaDelRegalo> } = {
     cuenta: a.cuenta,
-    mes: mesDelRegalo(),
+    mes,
     promesa: antes.then((l) => ({ disponible: null, nuncaTuvo: l.nuncaTuvo }), () => SIN_LECTURA),
   };
   regaloSabido = pedido;
@@ -704,8 +712,20 @@ export async function recibirRegalo(): Promise<ReciboDelRegalo> {
     r = null;
   }
   if (r?.ok) {
-    if (r.datos.sorteos.quedan <= 0) return "sin-sorteos";
-    if (regaloSabido === pedido) pedido.promesa = Promise.resolve({ disponible: null, nuncaTuvo: false });
+    const { regalo, sorteos } = r.datos;
+    // Lleno: no llegó, y lo que se sabía de si tuvo sorteos sigue valiendo.
+    if (regalo === "lleno") return "lleno";
+    // Ya: los había recibido, así que tuvo.
+    const tuvo = (): void => {
+      if (regaloSabido === pedido) pedido.promesa = Promise.resolve({ disponible: null, nuncaTuvo: false });
+    };
+    if (regalo === "ya") {
+      tuvo();
+      return "ya";
+    }
+    // Un servidor que no dice qué pasó con el regalo: como antes, por los sorteos que quedan.
+    if (regalo !== "dado" && sorteos.quedan <= 0) return "sin-sorteos";
+    tuvo();
     return "dado";
   }
   if (regaloSabido === pedido) regaloSabido = null;

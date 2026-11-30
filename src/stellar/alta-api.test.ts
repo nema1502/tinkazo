@@ -363,6 +363,19 @@ describe("el regalo de quien entra con su cuenta", () => {
     expect(await estado(TOKEN, { url: URL, fetch: f })).toMatchObject({ ok: true, datos: { bienvenida: { estado: "llena", sorteos: 3 } } });
   });
 
+  it("con el gratis por mes, la renovación llega solo si el servidor dice true", async () => {
+    const leer = async (b: unknown) => {
+      const { f } = falso(() => responder(200, { ...estadoSinAcceso, acceso: "admin", bienvenida: b }));
+      const r = await estado(TOKEN, { url: URL, fetch: f });
+      return r.ok ? r.datos.bienvenida : undefined;
+    };
+    expect(await leer({ estado: "lista", sorteos: 5, renovacion: true })).toEqual({ estado: "lista", sorteos: 5, renovacion: true });
+    expect(await leer({ estado: "llena", sorteos: 5, renovacion: true })).toEqual({ estado: "llena", sorteos: 5, renovacion: true });
+    for (const otro of [false, "true", 1, null]) {
+      expect(await leer({ estado: "lista", sorteos: 5, renovacion: otro }), String(otro)).toEqual({ estado: "lista", sorteos: 5 });
+    }
+  });
+
   it("el estado con el regalo en null se lee igual y sin regalo", async () => {
     const { f } = falso(() => responder(200, { ...estadoSinAcceso, bienvenida: null }));
     const r = await estado(TOKEN, { url: URL, fetch: f });
