@@ -10,6 +10,7 @@ import {
   corteDeCuentas,
   cupoDeCuenta,
   formaDeLaNota,
+  leerCorteDeCuentas,
   tomarNota,
 } from "../../workers/sala/src/activar-cupos";
 import { RECHAZOS_POR_CONEXION, RECHAZOS_POR_FICHA, VENTANA_CAMPANA_MS } from "../../workers/sala/src/campana";
@@ -155,6 +156,16 @@ describe("con qué forma ya se activó un evento, sin tomar la nota", () => {
     expect(forma("3333333333333", "evento-s")).toBe("cuentas");
   });
 
+  it("un Worker de antes, que no dice la forma, deja la nota sin decirla: la dice el texto guardado y no queda de personas", () => {
+    expect(tomarNota(sql, { nota: "4444444444444", evento: "evento-v", ahora: AHORA })).toBe(true);
+    expect(sql("SELECT cuentas FROM activar_nota WHERE nota = '4444444444444'")).toEqual([{ cuentas: null }]);
+    guardada("evento-v", { evento: "evento-v" });
+    expect(forma("4444444444444", "evento-v")).toBe("cuentas");
+    // La de cuentas que vuelve después la deja dicha.
+    expect(tomar("4444444444444", "evento-v", true)).toBe(true);
+    expect(sql("SELECT cuentas FROM activar_nota WHERE nota = '4444444444444'")).toEqual([{ cuentas: 1 }]);
+  });
+
   it("la tabla de antes, sin la columna, la recibe sin perder sus filas", () => {
     const db = new DatabaseSync(":memory:");
     const viejo: Ejecutar = (consulta, ...parametros) => db.prepare(consulta).all(...parametros) as never;
@@ -173,6 +184,43 @@ describe("el corte de las campañas de cuentas", () => {
     crearTablasDeActivar(otro, AHORA);
     crearTablasDeActivar(otro, AHORA + 86_400_000);
     expect(corteDeCuentas(otro, AHORA + 2 * 86_400_000)).toBe(AHORA);
+  });
+
+  /** Después del día del cambio, que es lo menos que acepta el corte que se pasa al desplegar. */
+  const DESPLIEGUE = Date.UTC(2026, 11, 1, 12, 0, 0);
+  const nueva = (): Ejecutar => {
+    const db = new DatabaseSync(":memory:");
+    return (consulta, ...parametros) => db.prepare(consulta).all(...parametros) as never;
+  };
+
+  it("con la hora del despliegue, es esa y no la del primer despertar del objeto", () => {
+    const otro = nueva();
+    crearTablasDeActivar(otro, DESPLIEGUE + 3 * 3_600_000, DESPLIEGUE);
+    expect(corteDeCuentas(otro, DESPLIEGUE + 4 * 3_600_000)).toBe(DESPLIEGUE);
+  });
+
+  it("la hora del despliegue adelanta un corte guardado posterior, y nunca lo atrasa", () => {
+    const otro = nueva();
+    crearTablasDeActivar(otro, DESPLIEGUE + 3 * 3_600_000);
+    crearTablasDeActivar(otro, DESPLIEGUE + 4 * 3_600_000, DESPLIEGUE);
+    expect(corteDeCuentas(otro, DESPLIEGUE + 5 * 3_600_000)).toBe(DESPLIEGUE);
+    // Otro despliegue con una hora posterior, o sin ninguna, no lo mueve.
+    crearTablasDeActivar(otro, DESPLIEGUE + 6 * 3_600_000, DESPLIEGUE + 5 * 3_600_000);
+    crearTablasDeActivar(otro, DESPLIEGUE + 7 * 3_600_000);
+    expect(corteDeCuentas(otro, DESPLIEGUE + 8 * 3_600_000)).toBe(DESPLIEGUE);
+  });
+
+  it("la variable vale solo en milisegundos de 13 cifras, desde el día del cambio y no en el futuro", () => {
+    const ahora = DESPLIEGUE + 60_000;
+    expect(leerCorteDeCuentas(String(DESPLIEGUE), ahora)).toBe(DESPLIEGUE);
+    expect(leerCorteDeCuentas(undefined, ahora)).toBeUndefined();
+    expect(leerCorteDeCuentas("", ahora)).toBeUndefined();
+    // En segundos, por error: no vale.
+    expect(leerCorteDeCuentas(String(Math.floor(DESPLIEGUE / 1000)), ahora)).toBeUndefined();
+    expect(leerCorteDeCuentas(`${DESPLIEGUE}.5`, ahora)).toBeUndefined();
+    expect(leerCorteDeCuentas(` ${DESPLIEGUE}`, ahora)).toBeUndefined();
+    expect(leerCorteDeCuentas(String(Date.UTC(2026, 10, 29)), ahora)).toBeUndefined();
+    expect(leerCorteDeCuentas(String(ahora + 1), ahora)).toBeUndefined();
   });
 });
 

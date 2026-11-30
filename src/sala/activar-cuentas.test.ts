@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notaDeLaComision } from "../campana/comision";
-import { activarCampana } from "../../workers/sala/src/activar";
+import { PAGOS_POR_PAGINA, activarCampana } from "../../workers/sala/src/activar";
 import { verificarFirma } from "../../workers/sala/src/firma";
 import {
   CORTE_DE_LA_PRUEBA,
@@ -81,6 +81,22 @@ describe("una campaña de cuentas en el Worker entero", () => {
     const r = await m.activar(pedido());
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
+  });
+
+  it("con muchos pagos de después del corte, igual llega al de antes: mira más páginas que las 3 de siempre", async () => {
+    const despues = Array.from({ length: 3 * PAGOS_POR_PAGINA + 50 }, () => m.pagoCompleto("otro-evento-k7p2", { monto: "1.0000000" }));
+    m.horizon.pagos = [...despues, m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+    const r = await m.activar(pedido());
+    expect(r.status).toBe(200);
+    expect(m.horizon.paginasPedidas).toBe(4);
+  });
+
+  it("una campaña sin corte sigue mirando 3 páginas: una de personas con el pago más atrás es 502 red, como siempre", async () => {
+    const otros = Array.from({ length: 3 * PAGOS_POR_PAGINA + 50 }, () => m.pagoCompleto("otro-evento-k7p2", { monto: "1.0000000" }));
+    m.horizon.pagos = [...otros, m.pagoCompleto(EVENTO)];
+    const r = await m.activar(pedido({}));
+    expect(r.status).toBe(502);
+    expect(m.horizon.paginasPedidas).toBe(3);
   });
 
   it("con la red caída es 502 red, como siempre: con la duda no se dice que no se abre", async () => {

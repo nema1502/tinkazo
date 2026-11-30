@@ -180,6 +180,8 @@ export interface ControlDeComision {
   detener: () => void;
   /** Los datos del plegado del respaldo, o `null` si no corresponde mostrarlo. */
   datosDelPlegado: () => { cuenta: string; monto: bigint; nota: string; enlace: string } | null;
+  /** Lo que la red ya vio llegar con la nota del evento, aunque no alcance: 0 si todavía no se miró o no se pudo ver. */
+  llegado: () => bigint;
 }
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -787,11 +789,15 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     return { cuenta: cfg.cuenta, monto, nota, enlace: enlaceDePagoDeLaComision(cfg.cuenta, monto, nota) };
   }
 
+  function llegado(): bigint {
+    return red !== null && red.tipo !== "sin-consulta" ? red.suma : 0n;
+  }
+
   function firma(): string {
     const e = estado();
     const c = ctx.campana();
     const hasta = c ? (marcaViva(c.evento)?.hasta ?? 0) : 0;
-    return [activo(), JSON.stringify(e, (_k, v) => (typeof v === "bigint" ? v.toString() : v)), hasta, ctx.idioma(), ctx.puedeEntrar(), etapaDelPago, revisandoEnLaRed].join("|");
+    return [activo(), JSON.stringify(e, (_k, v) => (typeof v === "bigint" ? v.toString() : v)), hasta, ctx.idioma(), ctx.puedeEntrar(), etapaDelPago, revisandoEnLaRed, llegado()].join("|");
   }
 
   function reiniciar(): void {
@@ -834,5 +840,6 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       pararDuda = null;
     },
     datosDelPlegado,
+    llegado,
   };
 }

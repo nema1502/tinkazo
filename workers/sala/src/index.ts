@@ -240,6 +240,7 @@ import {
   eventoLibre,
   formaDeLaNota,
   guardarCampanaDeCuenta,
+  leerCorteDeCuentas,
   marcarEventoSellado,
   pendientesDeBarrido,
   prepararToma,
@@ -421,7 +422,8 @@ export class Cupos extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS sal_dia (dia TEXT PRIMARY KEY, v TEXT NOT NULL)");
     // La tabla de eventos (con sus columnas nuevas) y las de Tus campañas nacen con el objeto, no la primera vez que alguien las usa.
     crearTablaDeEventos(this.sql);
-    crearTablasDeActivar(this.sql);
+    // El corte de las campañas de cuentas: la hora del despliegue si se pasó, y si no, este primer despertar.
+    crearTablasDeActivar(this.sql, Date.now(), leerCorteDeCuentas(env.CORTE_CUENTAS_MS, Date.now()));
     // Los perfiles de quienes se anotan con Google en una campaña de personas (`perfiles.ts`). La tabla nace vacía y así queda
     // mientras el interruptor PERFILES esté apagado.
     crearTablaDePerfiles(this.sql);
@@ -574,7 +576,7 @@ export class Cupos extends DurableObject<Env> {
   }
 
   /** Toma la nota de la comisión para este evento: un pago sirve a un solo evento (ver `tomarNota`). */
-  async activarNota(nota: string, evento: string, cuentas: boolean): Promise<boolean> {
+  async activarNota(nota: string, evento: string, cuentas?: boolean): Promise<boolean> {
     return tomarNota(this.sql, { nota, evento, ahora: Date.now(), cuentas });
   }
 

@@ -15,7 +15,7 @@ import {
 } from "../campana/puente";
 import { anotarDuenaDelBorrador, borradorEsDeOtra, borrarBorrador, leerBorrador } from "../campana/borrador";
 import { conAforo, eventoDeLaCampana, mismoEvento, type CobroDelEvento, type EventoDeLaCampana } from "../campana/cobro-evento";
-import { DOLAR, dolaresEnTexto, esDeCentavosJustos, totalDePremios } from "../campana/comision";
+import { DOLAR, dolaresEnTexto, esDeCentavosJustos, notaDeLaComision, totalDePremios } from "../campana/comision";
 import { fechaTexto, horaTexto, montoConCentavos, premiosTexto, textoDelPremio } from "../campana/formato";
 import { type Campana, type LecturaDeCampana, leerCampana } from "../campana/modelo";
 import { clienteDeGoogleDelSitio } from "../campana/persona-bandera";
@@ -499,8 +499,11 @@ const MUY_LEJOS = "cpoAcMuyLejos";
 interface PasoDeActivar {
   titulo: string;
   linea: string;
-  principal: { texto: string; accion: "activar" | "cargar" | "entrar" | "armar" | "preguntar" | "abrir-ya"; apagado: boolean };
+  principal: { texto: string; accion: "activar" | "cargar" | "entrar" | "armar" | "preguntar" | "abrir-ya" | "escribir"; apagado: boolean };
 }
+
+/** El correo al que se escribe por un pago de una campaña de cuentas que ya no se activa sola. */
+const CORREO_DE_TINKAZO = "hola@tinkazo.app";
 
 const TEXTO_DE_FALLA_AL_CREAR: Record<FallaAlCrear, string> = {
   forma: "cpoNoEsCampana",
@@ -2125,6 +2128,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       if (salaDeActivar === "cuentas") {
         const t = cm.estado().tipo;
         if (t === "mirando" || t === "sin-mirar" || t === "duda" || t === "pagando") return null;
+        // Con una parte ya pagada (antes del cambio) no se ofrece armarla de nuevo: lo pagado está a salvo, se dice cuánto y a
+        // quién escribir, y que no pague más.
+        const parte = cm.llegado();
+        if (parte > 0n) return pagoDeCuentas(parte);
         return con("cpoAcCuentasT", "cpoAcCuentasL", "cpoAcArmar", "armar");
       }
       if (salaDeActivar === "preguntando") return { titulo: tx("cpoCargando"), linea: "", principal: { texto: tx("cpoCargando"), accion: "preguntar", apagado: true } };
@@ -2186,12 +2193,33 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         return con("cpoSinConexionT", "cpoAcRedL", "cpoReintentar", "activar");
       case "cuentas-con-dolares":
         // La sala ya no activa sola una campaña de cuentas con premios en dólares: reintentar no la arregla. El panel lo dice antes
-        // de cobrar, así que acá solo llega un pago anterior al cambio.
-        return con("cpoAcCuentasT", "cpoAcCuentasPagadaL", "cpoAcArmar", "armar");
+        // de cobrar, así que acá solo llega un pago anterior al cambio, o uno hecho a mano. No se ofrece armarla de nuevo, que
+        // soltaría el borrador: se dice a quién escribir y con qué nota.
+        return pagoDeCuentas(null);
       case "red":
       case "acceso":
         return con("cpoAcRedT", "cpoAcRedL", "cpoReintentar", "activar");
     }
+  }
+
+  /**
+   * La pantalla de una campaña de cuentas con un pago que no la abre: entero (`null`, la sala contestó `409 cuentas-con-dolares`)
+   * o una parte (`parte`, lo que la red ya vio llegar). Dice que el pago está a salvo, a qué correo escribir y con qué nota, y el
+   * botón es Escribir a Tinkazo: nunca Armarla de nuevo, que suelta el borrador con el evento que identifica el pago.
+   */
+  function pagoDeCuentas(parte: bigint | null): PasoDeActivar {
+    const nota = campana !== null ? notaDeLaComision(campana.evento) : "";
+    return {
+      titulo: tx("cpoAcCuentasT"),
+      linea: parte === null ? fmt("cpoAcCuentasPagadaL", { nota }) : fmt("cpoAcCuentasParteL", { nota, monto: montoConCentavos(parte, deps.idioma()) }),
+      principal: { texto: tx("cpoAcEscribir"), accion: "escribir", apagado: false },
+    };
+  }
+
+  /** El correo a Tinkazo por el pago de una campaña de cuentas, con el evento y la nota en el asunto. */
+  function correoPorElPago(): string {
+    const asunto = campana !== null ? `${campana.evento} ${notaDeLaComision(campana.evento)}` : "";
+    return `mailto:${CORREO_DE_TINKAZO}?subject=${encodeURIComponent(asunto)}`;
   }
 
   /**
@@ -2215,6 +2243,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     else if (accion === "preguntar") void preguntarALaSala();
     else if (accion === "cargar") cm?.cargar(() => void activar(), faltaParaActivar());
     else if (accion === "entrar") entrarConGoogle();
+    else if (accion === "escribir") deps.ir?.(correoPorElPago());
     else {
       // Armarla de nuevo: el borrador que no sirvió no se guarda, y lo armado queda en esa página para corregirlo.
       soltarElBorrador();

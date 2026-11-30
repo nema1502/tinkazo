@@ -67,6 +67,12 @@ export const ESPERA_RED_MS = 8_000;
 export const MAX_RESPUESTA_RED = 1_000_000;
 /** Páginas de pagos que se miran como mucho, y pagos por página (el máximo de Horizon). */
 export const PAGINAS_DE_PAGOS = 3;
+/**
+ * Páginas que se miran como mucho cuando solo cuenta lo pagado antes del corte de las campañas de cuentas: los pagos de después
+ * se saltan pero gastan páginas, y con 3 una cuenta con muchos pagos nuevos no llegaría a los de antes. Son las mismas 10 que
+ * mira el panel (`src/campana/comision-red.ts`).
+ */
+export const PAGINAS_CON_CORTE = 10;
 export const PAGOS_POR_PAGINA = 200;
 /** Lo más corto que puede ser el secreto compartido con el portero: el mismo mínimo que exige el portero. */
 export const SALA_SECRETO_MINIMO = 32;
@@ -97,6 +103,11 @@ export interface VariablesDeActivar {
   EVENTO_PRECIO_CHICO?: string;
   /** Lo mismo, hasta 300 personas. */
   EVENTO_PRECIO_GRANDE?: string;
+  /**
+   * El corte de las campañas de cuentas, en milisegundos Unix: la hora del despliegue de la sala que ya no las activa solas. Se
+   * pasa una vez al desplegar (`--var`). Solo adelanta el corte guardado, nunca lo atrasa (ver `leerCorteDeCuentas`).
+   */
+  CORTE_CUENTAS_MS?: string;
 }
 
 /** Lo que se cobra y a quién, ya leído y comprobado. */
@@ -321,14 +332,16 @@ export type LecturaDelPago = { tipo: "ok"; suma: bigint } | { tipo: "red" };
  * Suma lo que recibió la cuenta de Tinkazo desde la de quien organiza, con la nota del evento, en los últimos 30 días. Se
  * miran los pagos de la cuenta de quien organiza y no los de la cuenta de Tinkazo: todo pago que sale de ella está en su
  * historia, y la de Tinkazo la puede llenar cualquiera con pagos chicos hasta dejar el de una empresa fuera de las páginas que
- * se miran. Mira hasta 3 páginas de 200, de lo más nuevo a lo más viejo. Corta apenas la suma llega al umbral (ya está pagada).
+ * se miran. Mira hasta 3 páginas de 200, de lo más nuevo a lo más viejo, y hasta 10 con `hastaS`. Corta apenas la suma llega al
+ * umbral (ya está pagada).
  * Si Horizon no contesta, contesta algo raro o quedan páginas sin mirar sin haber llegado al umbral, es `red`: no se firma
  * con la duda. Una cuenta que no existe no mandó nada.
  */
 export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<LecturaDelPago> {
   let suma = 0n;
   let cursor = "";
-  for (let pagina = 0; pagina < PAGINAS_DE_PAGOS; pagina++) {
+  const paginas = b.hastaS !== undefined ? PAGINAS_CON_CORTE : PAGINAS_DE_PAGOS;
+  for (let pagina = 0; pagina < paginas; pagina++) {
     const ruta =
       `/accounts/${encodeURIComponent(b.origen)}/payments?join=transactions&order=desc&limit=${PAGOS_POR_PAGINA}` +
       `&include_failed=false${cursor ? `&cursor=${cursor}` : ""}`;

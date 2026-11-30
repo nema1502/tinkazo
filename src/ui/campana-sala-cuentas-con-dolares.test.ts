@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
 
 import { CLAVE_DEL_BORRADOR } from "../campana/borrador";
-import { CENTAVO } from "../campana/comision";
+import { CENTAVO, notaDeLaComision } from "../campana/comision";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
@@ -30,6 +30,9 @@ const deCuentas = (cambios: Record<string, unknown> = {}): string =>
   JSON.stringify(campanaDeArchivo({ premios: ["1200000000"], anotadas: 0, ...cambios }));
 /** El mismo borrador, de personas con premios en dólares. */
 const dePersonas = (): string => deCuentas({ identidad: "persona" });
+/** El evento del borrador y la nota con que se paga. */
+const EVENTO = (JSON.parse(deCuentas()) as { evento: string }).evento;
+const NOTA = notaDeLaComision(EVENTO);
 
 interface Mundillo {
   m: Mundo;
@@ -113,7 +116,11 @@ describe("un borrador de cuentas sin pagar", () => {
   it("en inglés dice lo mismo", async () => {
     expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasT).toBe("This campaign no longer activates on its own");
     expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasL).toBe("This campaign no longer activates on its own. Build it again and people sign up with Google.");
-    expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasPagadaL).toBe("Your payment is safe. Let Tinkazo know.");
+    expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasPagadaL).toBe("Your payment is safe. Email us at hola@tinkazo.app with the code {nota}.");
+    expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasParteL).toBe(
+      "You already paid {monto} digital dollars and they're safe. Don't pay more: email us at hola@tinkazo.app with the code {nota}.",
+    );
+    expect(TEXTOS_SALA_CAMPANA.en.cpoAcEscribir).toBe("Email Tinkazo");
   });
 
   it("Armarla de nuevo suelta el borrador y lleva al armador", async () => {
@@ -181,17 +188,45 @@ describe("un borrador de cuentas ya pagado", () => {
     expect(x.hecho).toEqual(["activar"]);
   });
 
-  it("si la sala igual dice cuentas-con-dolares, el pago está a salvo, lleva a armarla de nuevo y no reintenta solo", async () => {
+  it("si la sala igual dice cuentas-con-dolares, el pago está a salvo con el correo y la nota, y no suelta el borrador", async () => {
     const x = armar(pagada);
     x.respuestas.push({ ok: false, motivo: "cuentas-con-dolares" });
+    x.m.almacen.setItem(CLAVE_DEL_BORRADOR, deCuentas());
     const p = nuevoPanel(x.m);
-    await eligiendo(x, p, deCuentas());
-    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola");
-    expect(texto(p, "#cpo-linea")).toBe("Tu pago está a salvo. Avisale a Tinkazo.");
-    expect(principales(p).map((b) => b.textContent)).toEqual(["Armarla de nuevo"]);
+    await suelta(10);
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola"));
+    expect(texto(p, "#cpo-linea")).toBe(`Tu pago está a salvo. Escribinos a hola@tinkazo.app con el código ${NOTA}.`);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Escribir a Tinkazo"]);
+    expect(botonesDe(p)).not.toContain("Armarla de nuevo");
     expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Probar de nuevo/);
     await suelta(20);
     expect(x.hecho).toEqual(["activar"]);
+    // Escribir a Tinkazo abre un correo con el evento y la nota, y el borrador que identifica el pago se queda.
+    boton(p, "Escribir a Tinkazo").click();
+    expect(x.irA).toEqual([`mailto:hola@tinkazo.app?subject=${encodeURIComponent(`${EVENTO} ${NOTA}`)}`]);
+    expect(x.m.almacen.getItem(CLAVE_DEL_BORRADOR)).not.toBeNull();
+  });
+});
+
+describe("un borrador de cuentas con una parte pagada antes del cambio", () => {
+  it("dice cuánto llegó, que está a salvo y que no pague más, sin ofrecer pagar ni armarla de nuevo", async () => {
+    const x = armar({ tipo: "no-pagada", suma: d(1) });
+    x.m.almacen.setItem(CLAVE_DEL_BORRADOR, deCuentas());
+    const p = nuevoPanel(x.m);
+    await suelta(10);
+    expect(vistaDe(p)).toBe("previa");
+    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola");
+    expect(texto(p, "#cpo-linea")).toBe(
+      `Ya pagaste 1,00 dólares digitales y están a salvo. No pagues más: escribinos a hola@tinkazo.app con el código ${NOTA}.`,
+    );
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Escribir a Tinkazo"]);
+    expect(botonesDe(p)).not.toContain("Armarla de nuevo");
+    expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/);
+    expect(x.hecho).toEqual([]);
+    boton(p, "Escribir a Tinkazo").click();
+    expect(x.irA).toHaveLength(1);
+    expect(x.irA[0]).toMatch(/^mailto:hola@tinkazo\.app\?subject=/);
+    expect(x.m.almacen.getItem(CLAVE_DEL_BORRADOR)).not.toBeNull();
   });
 });
 

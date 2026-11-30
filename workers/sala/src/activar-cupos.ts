@@ -27,12 +27,27 @@ import {
 } from "./campana";
 import type { Ejecutar } from "./registro";
 
+/** El día del cambio de las campañas de cuentas: un corte anterior no puede ser (sería un número en segundos, o un error). */
+export const PRIMER_CORTE_POSIBLE_MS = Date.UTC(2026, 10, 30);
+
+/**
+ * El corte de las campañas de cuentas que se pasó al desplegar (`CORTE_CUENTAS_MS`), o undefined si no está o no tiene forma:
+ * milisegundos Unix enteros, desde el día del cambio y no en el futuro.
+ */
+export function leerCorteDeCuentas(valor: string | undefined, ahora: number): number | undefined {
+  if (valor === undefined || !/^\d{13}$/.test(valor)) return undefined;
+  const ms = Number(valor);
+  return Number.isSafeInteger(ms) && ms >= PRIMER_CORTE_POSIBLE_MS && ms <= ahora ? ms : undefined;
+}
+
 /**
  * Las tablas de los topes y de la lista de Tus campañas. Se crean junto con las demás del objeto. `ahora` es el instante en que
  * el objeto las crea: la primera vez que corre la sala que ya no activa sola las campañas de cuentas queda escrito como el corte
- * (ver `corteDeCuentas`), y después no se mueve.
+ * (ver `corteDeCuentas`). `corteFijo` es la hora del despliegue, si se pasó (`leerCorteDeCuentas`): se escribe en lugar de
+ * `ahora`, y si el corte guardado es posterior lo adelanta. Así un pago hecho entre el despliegue y el primer despertar del objeto
+ * no cuenta como anterior. Nunca lo atrasa: un pago que ya no abría una de cuentas no la abre después.
  */
-export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now()): void {
+export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now(), corteFijo?: number): void {
   // La tabla de eventos, con sus columnas nuevas, antes que nada: el listado y la activación nunca tocan una que no existe.
   crearTablaDeEventos(sql);
   // Tus campañas: una fila por cuenta y evento, y un evento tiene una sola cuenta (el índice único lo hace imposible de otra forma).
@@ -60,7 +75,8 @@ export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now()):
   if (!deLaNota.includes("cuentas")) sql("ALTER TABLE activar_nota ADD COLUMN cuentas INTEGER");
   // El corte de las campañas de cuentas: la primera vez que corrió esta sala. Un pago de antes todavía activa una de cuentas.
   sql("CREATE TABLE IF NOT EXISTS activar_corte (clave TEXT PRIMARY KEY, ms INTEGER NOT NULL)");
-  sql("INSERT OR IGNORE INTO activar_corte (clave, ms) VALUES ('cuentas', ?)", ahora);
+  sql("INSERT OR IGNORE INTO activar_corte (clave, ms) VALUES ('cuentas', ?)", corteFijo ?? ahora);
+  if (corteFijo !== undefined) sql("UPDATE activar_corte SET ms = ? WHERE clave = 'cuentas' AND ms > ?", corteFijo, corteFijo);
   // Los listados y las tomas de cada cuenta por ventana de 10 minutos, para las rutas de Tus campañas.
   sql(`CREATE TABLE IF NOT EXISTS cuenta_ritmo ${porVentana}`);
 }
@@ -76,7 +92,8 @@ export const DIAS_DE_LA_NOTA = 31;
  *
  * Guarda también la forma de la campaña que la tomó (`cuentas`), y no la cambia después: así una campaña de cuentas sigue
  * activándose solo si su evento ya se activó de cuentas (ver `formaDeLaNota`). Una fila de antes del cambio, que no la dice, la
- * toma de una campaña de cuentas que se vuelve a activar.
+ * toma de una campaña de cuentas que se vuelve a activar. Sin `cuentas` (un Worker de antes del cambio, durante el despliegue)
+ * la fila queda sin decirlo, como las de antes: nunca se escribe que es de personas si no se sabe.
  */
 export function tomarNota(sql: Ejecutar, a: { nota: string; evento: string; ahora: number; cuentas?: boolean }): boolean {
   sql("DELETE FROM activar_nota WHERE hasta < ?", a.ahora);
@@ -91,7 +108,7 @@ export function tomarNota(sql: Ejecutar, a: { nota: string; evento: string; ahor
     a.nota,
     a.evento,
     a.ahora + DIAS_DE_LA_NOTA * 86_400_000,
-    a.cuentas === true ? 1 : 0,
+    a.cuentas === undefined ? null : a.cuentas ? 1 : 0,
   );
   return true;
 }
