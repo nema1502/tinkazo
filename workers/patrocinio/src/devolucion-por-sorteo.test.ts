@@ -12,7 +12,7 @@ import { Administracion } from "./admin";
 import { Altas } from "./altas";
 import { armar } from "./armar";
 import { DIA_MS, leerConfig } from "./config";
-import { Cupos } from "./cupos";
+import { Cupos, PURGA_USO_MS, VENTANA_MISMO_SORTEO_MS } from "./cupos";
 import { CONTRATO, RONDA, escena } from "./devolucion-prueba";
 import { DEVOLUCIONES_POR_DIA, DEVOLUCIONES_POR_DIA_EN_TOTAL, type Portero } from "./servicio";
 import { sqlDePrueba } from "./sqlite-prueba";
@@ -113,6 +113,73 @@ describe("cada sorteo se devuelve una sola vez", () => {
   });
 });
 
+/** Un `Cupos` con una cuenta con `sorteos`, y cómo dejar un sello suyo en `fallo` a una hora. */
+function cuposConCuenta(sorteos: number) {
+  const cupos = new Cupos(sqlDePrueba());
+  const inicio = Date.now();
+  const g = Keypair.random().publicKey();
+  cupos.admitir(g, "cupon", inicio);
+  cupos.otorgar({ usuario: `u-${g}`, cuenta: g, origen: "cupon", ref: `cupon:x:${g}`, sorteos, dias: 60 }, inicio);
+  const lim = { maxSellos: 100, maxSorteos: 100, topeGeneral: 150_000_000, reservaSorteo: 82_000, porSorteos: true };
+  const fallido = (hash: string, cuando: number) => {
+    cupos.reservar({ hash, cuenta: g, metodo: "seal", estimado: 100_000, vence: Math.floor(cuando / 1000) + 240, ganadores: 1 }, cuando, lim);
+    cupos.cerrar(hash, "fallo", 6_000);
+  };
+  const d = { ronda: RONDA, faltaban: 25, tope: DEVOLUCIONES_POR_DIA, topeGeneral: DEVOLUCIONES_POR_DIA_EN_TOTAL };
+  return { cupos, inicio, g, fallido, d };
+}
+
+describe("el sorteo dura unos días", () => {
+  it("la huella es solo la de la lista: pasada la ventana, la misma lista de la misma cuenta es otro sorteo y vuelve", () => {
+    const { cupos, inicio, g, fallido, d } = cuposConCuenta(2);
+    const lista = "ac".repeat(32);
+    fallido("a".repeat(64), inicio);
+    expect(cupos.devolverSelloTardio("a".repeat(64), inicio, { ...d, huellaLista: lista })).toEqual({ que: "devuelto", sorteos: 1 });
+    // Justo al borde todavía es el mismo sorteo.
+    const borde = inicio + VENTANA_MISMO_SORTEO_MS - 1;
+    fallido("b".repeat(64), borde);
+    expect(cupos.devolverSelloTardio("b".repeat(64), borde, { ...d, huellaLista: lista })).toEqual({ que: "mismo-sorteo" });
+    // La semana siguiente, la misma lista es el sorteo de esa semana.
+    const semana = inicio + 7 * DIA_MS;
+    fallido("c".repeat(64), semana);
+    expect(cupos.devolverSelloTardio("c".repeat(64), semana, { ...d, huellaLista: lista })).toEqual({ que: "devuelto", sorteos: 1 });
+    expect(cupos.exportar(true).sorteos_devueltos).toEqual([{ cuenta: g, huella_lista: lista, hash: "c".repeat(64), ms: semana }]);
+    expect(VENTANA_MISMO_SORTEO_MS).toBe(3 * DIA_MS);
+  });
+
+  it("lo de más de 35 días se purga, como las devoluciones", () => {
+    const { cupos, inicio, fallido, d } = cuposConCuenta(1);
+    fallido("a".repeat(64), inicio);
+    cupos.devolverSelloTardio("a".repeat(64), inicio, { ...d, huellaLista: "ad".repeat(32) });
+    cupos.purgar(inicio + PURGA_USO_MS - 1);
+    expect(cupos.exportar(true).sorteos_devueltos).toHaveLength(1);
+    cupos.purgar(inicio + PURGA_USO_MS + 1);
+    expect(cupos.exportar(true).sorteos_devueltos).toEqual([]);
+  });
+});
+
+describe("un sorteo apartado por un tope del día ya tuvo su devolución", () => {
+  it("la que se hace a mano: otro sello del mismo sorteo que entra tarde después no vuelve solo", () => {
+    const { cupos, inicio, g, fallido, d } = cuposConCuenta(3);
+    fallido("a".repeat(64), inicio);
+    expect(cupos.devolverSelloTardio("a".repeat(64), inicio, { ...d, huellaLista: "a1".repeat(32) })).toMatchObject({ que: "devuelto" });
+    // Otro sorteo el mismo día: el tope de la cuenta lo aparta para devolverlo a mano, y queda anotado como ese sorteo.
+    fallido("b".repeat(64), inicio + 1);
+    expect(cupos.devolverSelloTardio("b".repeat(64), inicio + 1, { ...d, huellaLista: "B2".repeat(32) })).toEqual({ que: "tope" });
+    cupos.anotarPorDevolver("b".repeat(64), g, inicio + 1, "tope", "B2".repeat(32));
+    expect(cupos.exportar(true).sorteos_devueltos).toContainEqual({ cuenta: g, huella_lista: "b2".repeat(32), hash: "b".repeat(64), ms: inicio + 1 });
+    // Al otro día ese mismo sorteo vuelve a entrar tarde: ya tuvo su devolución, la de a mano.
+    const manana = inicio + DIA_MS + 2;
+    fallido("c".repeat(64), manana);
+    expect(cupos.devolverSelloTardio("c".repeat(64), manana, { ...d, huellaLista: "b2".repeat(32) })).toEqual({ que: "mismo-sorteo" });
+    cupos.anotarPorDevolver("c".repeat(64), g, manana, "mismo-sorteo", "b2".repeat(32));
+    // La de mismo-sorteo no corre la ventana: sigue la del sello apartado.
+    expect(cupos.exportar(true).sorteos_devueltos).toContainEqual({ cuenta: g, huella_lista: "b2".repeat(32), hash: "b".repeat(64), ms: inicio + 1 });
+    // El mismo sello apartado, si se vuelve a probar con el día libre, es el mismo intento y no otro sorteo: vuelve.
+    expect(cupos.devolverSelloTardio("b".repeat(64), manana, { ...d, huellaLista: "b2".repeat(32) })).toMatchObject({ que: "devuelto" });
+  });
+});
+
 describe("una devolución por cuenta en 24 horas", () => {
   it("la segunda del día de una cuenta, de otro sorteo, queda pendiente con el motivo tope", async () => {
     const s = escena();
@@ -126,6 +193,8 @@ describe("una devolución por cuenta en 24 horas", () => {
     expect(s.quedan(org)).toBe(1);
     expect(s.e.cupos.exportar(true).devoluciones_pendientes).toMatchObject([{ hash: segunda.hash, cuenta: org.publicKey(), motivo: "tope" }]);
     expect(s.e.cupos.resumen(s.e.ahora)).toMatchObject({ devueltos24h: 1, porDevolver24h: 1 });
+    // Ese sorteo queda con su devolución, la de a mano.
+    expect(s.e.cupos.exportar(true).sorteos_devueltos).toContainEqual(expect.objectContaining({ cuenta: org.publicKey(), huella_lista: "33".repeat(32), hash: segunda.hash }));
   });
 });
 

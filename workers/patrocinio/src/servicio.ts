@@ -754,8 +754,9 @@ export class Portero {
       if (d.aNuevo) this.registrar("vencido-al-devolver", { hash: corto(hash), sorteos: d.aNuevo });
     } else if (d.que === "tope" || d.que === "tope-general" || d.que === "mismo-sorteo") {
       this.registrar("devolucion-negada", { hash: corto(hash), motivo: d.que });
-      // Queda para devolverlo a mano: en el exporte y en `porDevolver24h` del estado.
-      this.cupos.anotarPorDevolver(hash, f.cuenta, this.reloj(), d.que);
+      // Queda para devolverlo a mano: en el exporte y en `porDevolver24h` del estado. Con un tope del día, esa devolución
+      // a mano es la de este sorteo (`sorteos_devueltos`).
+      this.cupos.anotarPorDevolver(hash, f.cuenta, this.reloj(), d.que, t.huellaLista);
     }
     return d.que === "devuelto";
   }
