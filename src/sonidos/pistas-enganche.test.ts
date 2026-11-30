@@ -7,8 +7,8 @@ const entorno = vi.hoisted(() => ({ ahorraDatos: false }));
 /** La lista de pistas del sitio: vacía en cada prueba, para no depender de las pistas de verdad. */
 const listaDelSitio = vi.hoisted(() => ({ PISTAS: {} as Record<string, unknown> }));
 vi.mock("./pistas-lista", () => listaDelSitio);
-vi.mock("./musica-remota", async (original) => ({
-  ...(await original<typeof import("./musica-remota")>()),
+vi.mock("./entorno", async (original) => ({
+  ...(await original<typeof import("./entorno")>()),
   leerEntorno: () => ({ hostname: "", ahorraDatos: entorno.ahorraDatos }),
 }));
 
