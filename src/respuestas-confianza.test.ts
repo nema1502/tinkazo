@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { crearRespuestas } from "./respuestas-confianza";
 import { SERVICIO_CONFIANZA } from "./confianza-activacion";
-import { CONTADOR } from "./contar";
+import { CONTADOR, refDe } from "./contar";
 import deployments from "./stellar/deployments.json";
 const ref = { net: "testnet", contract: deployments.testnet.contractId, id: "278" } as const;
 const url = "https://simulado.example/v1/contar";
@@ -15,10 +15,30 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
 });
 afterEach(() => vi.unstubAllGlobals());
-it("el servicio de respuestas sigue apagado y no depende del contador del embudo", () => {
-  // El contador se prende aparte (src/contar.ts); este servicio no se prende con él.
-  expect(typeof CONTADOR).toBe("string"); expect(SERVICIO_CONFIANZA).toBe("");
-  expect(crearRespuestas().disponible(ref)).toBe(false);
+it("el servicio de respuestas está prendido con su propia dirección, aparte del contador del embudo", () => {
+  // El contador se prende aparte (src/contar.ts); este servicio tiene su propia constante.
+  expect(typeof CONTADOR).toBe("string");
+  expect(SERVICIO_CONFIANZA).toBe("https://c.tinkazo.app/v1/contar");
+  expect(crearRespuestas().disponible(ref)).toBe(true);
+});
+it("prendido, la pregunta sigue sin aparecer en localhost, en la demo, en un ensayo ni sin un sorteo anclado", () => {
+  const sender = crearRespuestas();
+  vi.stubGlobal("location", { hostname: "localhost", search: "" });
+  expect(sender.disponible(ref)).toBe(false);
+  vi.stubGlobal("location", { hostname: "tinkazo.app", search: "?demo=wheel" });
+  expect(sender.disponible(ref)).toBe(false);
+  vi.stubGlobal("location", { hostname: "tinkazo.app", search: "" });
+  vi.stubGlobal("sessionStorage", { getItem: (k: string) => k === "tinkazo.ensayo" ? "1" : null });
+  expect(sender.disponible(ref)).toBe(false);
+  vi.stubGlobal("sessionStorage", { getItem: () => null });
+  expect(sender.disponible({ ...ref, contract: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" })).toBe(false);
+  expect(sender.disponible(ref)).toBe(true);
+});
+
+it("un comprobante sin anclar no llega a montar la pregunta", () => {
+  // verificar.html monta la pregunta solo si refDe da una referencia: sin red, contrato y número no hay.
+  expect(refDe({})).toBeUndefined();
+  expect(refDe({ net: "testnet", contract: deployments.testnet.contractId })).toBeUndefined();
 });
 it.each(["yes", "no", "unsure"] as const)("solo transmite la respuesta %s y la referencia, con CORS legible", async (answer) => {
   const sender = crearRespuestas(url);
@@ -83,6 +103,7 @@ it("respeta privacidad, práctica, demo, host, prerender y referencia", async ()
   expect(await sender.enviar(ref, "yes")).toBe("bloqueada");
   vi.stubGlobal("document", {});
   expect(await sender.enviar({ ...ref, id: "0" }, "yes")).toBe("bloqueada");
-  expect(await crearRespuestas().enviar(ref, "yes")).toBe("bloqueada");
+  // Sin dirección (la pregunta apagada) no sale nada.
+  expect(await crearRespuestas("").enviar(ref, "yes")).toBe("bloqueada");
   expect(fetcher).not.toHaveBeenCalled();
 });
