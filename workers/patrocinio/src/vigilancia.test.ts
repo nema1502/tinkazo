@@ -171,6 +171,25 @@ describe("PuertaAltas.vigilancia, para /v1/patrocinio/estado", () => {
     expect(n.anotado.filter(([e]) => e === "error-firmas")).toHaveLength(0);
   });
 
+  it("con la venta cerrada y los pagos prendidos, la vigilancia acepta la lista; con todo cerrado, espera todo apagado", async () => {
+    const permitido = "sponsor_trustlines,sponsor_transfer_cosigned";
+    const conPagos = montarAltas({ PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido });
+    conPagos.pm.patrocinio = { sponsor_trustlines: true, sponsor_transfer_cosigned: false, sponsor_all_contracts: false };
+    expect(await conPagos.puerta.vigilancia()).toMatchObject({ patrocinioPollar: { esperado: true, prendidos: [] } });
+    expect(conPagos.anotado.filter(([e]) => e === "error-patrocinio")).toEqual([]);
+    // Una bandera fuera de la lista sigue siendo un problema.
+    conPagos.pm.patrocinio = { sponsor_trustlines: true, sponsor_all_contracts: true };
+    expect(await conPagos.puerta.vigilancia()).toMatchObject({ patrocinioPollar: { esperado: false, prendidos: ["sponsor_all_contracts"] } });
+    expect(conPagos.anotado).toContainEqual(["error-patrocinio", { prendidos: 1 }]);
+    // Sin venta y sin pagos, la lista no vale: sponsor_trustlines prendido es un problema, y lo otro también.
+    const cerrada = montarAltas({ PATROCINIO_PERMITIDO: permitido });
+    cerrada.pm.patrocinio = { sponsor_trustlines: true, sponsor_all_contracts: false };
+    expect(await cerrada.puerta.vigilancia()).toMatchObject({ patrocinioPollar: { esperado: false, prendidos: ["sponsor_trustlines"] } });
+    expect(cerrada.anotado).toContainEqual(["error-patrocinio", { prendidos: 1 }]);
+    cerrada.pm.patrocinio = { sponsor_trustlines: false, sponsor_all_contracts: true };
+    expect(await cerrada.puerta.vigilancia()).toMatchObject({ patrocinioPollar: { esperado: false, prendidos: ["sponsor_all_contracts"] } });
+  });
+
   it("con Pollar caído, sin lectura: null, nunca cero", async () => {
     const m = montarAltas();
     m.pm.caido = true;

@@ -112,6 +112,8 @@ describe("las variables de la compra con QR", () => {
     // Con la venta cerrada del archivo, la lista no vale: la vigilancia espera todo apagado.
     expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", PATROCINIO_PERMITIDO: permitido }).patrocinioPermitido).toEqual([]);
     expect(cfg.faltaAltas).toEqual([]);
+    // Con la venta cerrada y un pago prendido (los premios en dólares), la lista vale: paga la línea del USDC de las cuentas de Google.
+    expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido }).patrocinioPermitido).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
     // Con todas las variables del archivo: nada se vende, nada se carga y ninguna compra con QR empieza.
     const fin = mainnet.indexOf("\n[", 1);
     const vars = Object.fromEntries([...mainnet.slice(0, fin > 0 ? fin : undefined).matchAll(/^([A-Z_]+) = "([^"]*)"$/gm)].map((m) => [m[1]!, m[2]!]));

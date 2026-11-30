@@ -699,7 +699,8 @@ export function leerConfig(env: Partial<Env>): Config {
   const altasPago = pideCobros && precios !== null && cuentaCobros !== null && ventaBienEscrita;
   if (altasPago && pilotoOrden === null) faltaAltas.push("orden-usdc-piloto");
   const cargas = altas && prende(env.CARGAS) && ventaBienEscrita;
-  // El patrocinio permitido es el de la venta: con la carga y la compra con QR apagadas, se espera todo apagado.
+  // El patrocinio permitido es el de la venta o el de los pagos: con la carga, la compra con QR y los pagos apagados, se
+  // espera todo apagado. Los pagos lo necesitan porque `sponsor_trustlines` paga la línea del USDC de las cuentas de Google.
   const conVenta = comprasQr || cargas;
   // Los pagos de premios, los retiros y el alta de quien ganó: cerrados salvo un "1" con el libro. Los topes se leen solo con
   // dígitos y el costo con su regla (`leerCostoRetiro`). Lo mal escrito apaga lo suyo y se anota aunque la forma esté
@@ -811,7 +812,7 @@ export function leerConfig(env: Partial<Env>): Config {
     ordenUsdcTodos: pilotoOrden?.todos ?? false,
     ordenUsdcEnVariable: !enMainnet || lista(env.ORDEN_USDC_PILOTO).length === 0 || pilotoOrden?.todos ? "ninguna" : pilotoOrden === null ? "mal" : "lista",
     cargaMinimoBs: entero(env.CARGA_MINIMO_BS, 0),
-    patrocinioPermitido: enMainnet && permitidoBien && conVenta ? [...new Set(permitido)].sort() : [],
+    patrocinioPermitido: enMainnet && permitidoBien && (conVenta || pagosPremio || retiros || altasPremio) ? [...new Set(permitido)].sort() : [],
     recargoQr,
     pagosPremio,
     retiros,
