@@ -200,7 +200,7 @@ ALTAS_PREMIO_DIA = "100"
 # y CREDITOS_POR_ALTA en "0", dar el regalo no aparta nada: sus sorteos se pagan cuando se usan.
 BIENVENIDA = "1"
 # Los sorteos del regalo (de 1 a 10) y los días que valen (de 1 a 365).
-BIENVENIDA_SORTEOS = "3"
+BIENVENIDA_SORTEOS = "5"
 BIENVENIDA_DIAS = "60"
 # Frenos de emergencia, todos sueltos: vacíos o en "0" no hay tope. Regalos por día y por hora entre todos, y por conexión
 # en 24 horas (en un evento todos salen por la misma: no se pone). En caliente: bienvenida_dia, bienvenida_hora y bienvenida_ip.
@@ -219,7 +219,7 @@ RESERVA_REGALO_CREDITOS = "3000"
 # valen hasta el último instante de su mes y no pasan al siguiente (pedidos en las últimas 24 horas del mes, son los del mes
 # siguiente). Los frenos por día, hora y conexión cuentan solo personas nuevas, y el margen de arriba frena también a quien
 # renueva. En "0" o vacía, el regalo de siempre: una sola vez por persona.
-GRATIS_MES = "0"
+GRATIS_MES = "1"
 # Cuántas personas renuevan el gratis en un mes, entre todas: de 0 a 100000. El primer regalo no cuenta ni se frena por
 # este tope. Lleno, quien renueva no recibe los sorteos (causa "mes"). En caliente: gratis_mes_tope (de 1 a 100000, y 0
 # vuelve a este valor). Solo se lee con GRATIS_MES en "1".
