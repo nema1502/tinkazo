@@ -415,12 +415,13 @@ const PRODUCTOS: readonly IdProducto[] = ["alta", "p10", "p50", "sorteo"];
 const MAX_SORTEOS_PRODUCTO = 1000;
 const MAX_DIAS_PRODUCTO = 3650;
 /**
- * El producto por unidad (`sorteo:1:1:365`): cuántos sorteos se pueden pedir en un pago, de `UNIDAD_MINIMO` a `UNIDAD_MAXIMO`
- * y de a `UNIDAD_PASO`. Fijos en el código: el sitio los lee de `GET /v1/alta/precios` y nunca los inventa.
+ * El producto por unidad (`sorteo:0.50:1:365`): cuántos sorteos se pueden pedir en un pago, de `UNIDAD_MINIMO` a
+ * `UNIDAD_MAXIMO` y de a `UNIDAD_PASO`: de 1 a 50, de a uno (la lista de precios del 30 de noviembre de 2026). Fijos en el
+ * código: el sitio los lee de `GET /v1/alta/precios` y nunca los inventa.
  */
-export const UNIDAD_MINIMO = 5;
+export const UNIDAD_MINIMO = 1;
 export const UNIDAD_MAXIMO = 50;
-export const UNIDAD_PASO = 5;
+export const UNIDAD_PASO = 1;
 
 /** El producto por unidad de la configuración, o null si `PRECIOS` no lo trae: entonces la venta es la de los paquetes. */
 export const unidadDe = (cfg: Pick<Config, "precios">): Producto | null => cfg.precios?.find((p) => p.id === "sorteo") ?? null;

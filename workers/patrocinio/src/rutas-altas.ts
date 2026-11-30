@@ -23,7 +23,7 @@
  *        403 sin-acceso   409 sin-billetera   503 sin-creditos   429 espera {reintentarEn} (una vez por minuto)
  *   POST /v1/alta/orden    {producto} 200 {orden:{id, producto, usdc, sorteos, destino, nota, memoId, enlace, vence}}
  *        503 pago-apagado | venta-pausada | altas-pausadas | fuera-del-piloto   400 producto   409 ya-tiene-acceso
- *        Por unidad (con `sorteo` en `PRECIOS`): {producto:"sorteo", cantidad} con la cantidad de 5 a 50 de a 5, si no 400 forma.
+ *        Por unidad (con `sorteo` en `PRECIOS`): {producto:"sorteo", cantidad} con la cantidad de 1 a 50 de a 1, si no 400 forma.
  *        `/pago` de una orden por unidad sin completar suma `sorteosDados`, y `/precios` suma `unidad`.
  *   POST /v1/alta/pago     {orden}    200 {pagada:true, sorteos, sigue} | {pagada:false, recibido, total, minimo}
  *        400 forma   404 orden   410 orden-cerrada (cerrada para devolver o reemplazada; contesta después de leer)   502 red
@@ -1651,7 +1651,7 @@ export class PuertaAltas {
     const pedido = cuerpo.producto;
     const elegido = typeof pedido === "string" ? cfg.precios?.find((x) => x.id === pedido) : undefined;
     if (!elegido) return r(400, { motivo: "producto" });
-    // Por unidad, el monto lo arma el servidor con la cantidad: de 5 a 50, de a 5. Lo demás es `400 forma`.
+    // Por unidad, el monto lo arma el servidor con la cantidad: de `UNIDAD_MINIMO` a `UNIDAD_MAXIMO`, de a `UNIDAD_PASO` (hoy de 1 a 50, de a uno). Lo demás es `400 forma`.
     const producto = elegido.id === "sorteo" ? productoPorUnidad(elegido, cuerpo.cantidad) : elegido;
     if (!producto) return r(400, { motivo: "forma" });
     // Un pago que todavía no se leyó no tiene que terminar en una orden nueva.
