@@ -465,6 +465,7 @@ describe("«Recibirlos» en la línea del cupo", () => {
 describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   /** Los módulos otra vez, con la compuerta prendida: el diccionario se arma al importarlo. */
@@ -472,11 +473,11 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
     vi.stubEnv("VITE_GRATIS_MES", "1");
     vi.resetModules();
     ({ app } = await import("../state"));
-    ({ iniciarCupo } = await import("./cupo-patrocinio"));
+    ({ iniciarCupo, anotarSellosDeAUno } = await import("./cupo-patrocinio"));
     app.frozen = null;
   };
 
-  it("con sorteos que quedan y los de este mes sin recibir, la línea los ofrece con el botón Recibirlos", async () => {
+  it("con sorteos que quedan y los de este mes sin recibir: la línea sigue diciendo cuántos quedan, y el ofrecimiento va debajo con Recibirlos", async () => {
     await conGratisMes();
     h.estados = [portero(13)];
     h.regalo = 5;
@@ -484,7 +485,77 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
     await esperar();
     await esperar();
     expect(h.preguntasDelRegalo).toBe(1);
+    expect(texto("cupo-linea")).toBe("Te quedan 13 sorteos oficiales. 3 vencen el 14 de enero.");
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+    expect(document.getElementById("cupo-regalo")?.nextElementSibling?.id).toBe("cupo-recibir");
+  });
+
+  it("con sorteos que no alcanzan para los premios de a uno, el aviso sigue a la vista junto al ofrecimiento", async () => {
+    await conGratisMes();
+    h.estados = [portero(3)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    anotarSellosDeAUno([1, 1, 1, 1, 1]);
+    expect(texto("cupo-linea")).toBe("Te quedan 3 sorteos oficiales. Vencen el 14 de enero.");
+    expect(texto("cupo-premios")).toBe("Tu sorteo tiene 5 premios y te quedan 3.");
+    expect(texto("cupo-premios-prueba")).toBe("Sortear en Prueba");
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("con pocos sorteos y la venta abierta, Sumar sorteos sigue a la vista junto al ofrecimiento", async () => {
+    await conGratisMes();
+    h.pago = true;
+    h.paquetes = [{ id: "p10", usdc: "9", sorteos: 10, dias: 365 }];
+    h.estados = [portero(2)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(texto("cupo-sumar")).toBe("Sumar sorteos");
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("con cero sorteos, como siempre: el ofrecimiento va en lugar de la línea, sin línea aparte", async () => {
+    await conGratisMes();
+    h.estados = [portero(0)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
     expect(texto("cupo-linea")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-regalo")).toBeNull();
+    expect(document.getElementById("cupo-linea")?.nextElementSibling?.id).toBe("cupo-recibir");
+  });
+
+  it("si cambia el mes de Bolivia con la página abierta, la próxima vez que se pinta se vuelve a preguntar", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T03:00:00.000Z"));
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = null;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    const antes = h.preguntasDelRegalo;
+    expect(antes).toBeGreaterThanOrEqual(1);
+    expect(texto("cupo-recibir")).toBeNull();
+    // En el mismo mes, pintar otra vez no pregunta.
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(13) } }));
+    await esperar();
+    const mismoMes = h.preguntasDelRegalo;
+    // El 1 de diciembre a las 00:00 de La Paz: lo sabido de noviembre ya no vale.
+    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    h.regalo = 5;
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(13) } }));
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBeGreaterThan(mismoMes);
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
     expect(texto("cupo-recibir")).toBe("Recibirlos");
   });
 

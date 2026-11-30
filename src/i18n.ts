@@ -2436,7 +2436,8 @@ export const T: Record<Lang, Dict> = {
     prCardFree: "Gratis",
     prCardOrganize: "Organizar",
     // Lo gratis de quien organiza son sus primeros 3 sorteos oficiales, lo mismo que dicen prNote del modo Oficial
-    // (i18n-modo-oficial.ts) y prNoteComision: el número grande no dice más. Con la compra cambia (alta-textos-con-cobro.ts).
+    // (i18n-modo-oficial.ts) y prNoteComision: el número grande no dice más. Con la compra cambia, y con el gratis por mes
+    // dice 5 por mes (`VALORES_GRATIS_MES`), los dos en alta-textos-con-cobro.ts.
     prCardOrganizeFree: "3 gratis",
     // Una línea por tarjeta, distinta de la nota de arriba y de la lista de lo que nunca se cobra: la página no repite una frase.
     prCardOrganizeLine: "Tus primeros sorteos oficiales, y después con un cupón.",

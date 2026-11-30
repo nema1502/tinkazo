@@ -15,6 +15,7 @@
  *        nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
  *        Con `GRATIS_MES=1`, el regalo es una vez por persona y por mes de Bolivia (la primera vez `gratis:<persona>`, después
  *        `mes:<AAAA-MM>:<persona>`), con el tope del mes (`GRATIS_MES_TOPE`, causa "mes"). Hay que pedirlo: no se renueva solo.
+ *        La primera vez vale `BIENVENIDA_DIAS` días, como siempre; cada renovación, hasta el último instante de su mes.
  *   POST /v1/alta/abrir    {}         200 {estado:"pedido"|"abierta"|"no-hace-falta"}   (fase 2, fondeo diferido)
  *        403 sin-acceso   409 sin-billetera   503 sin-creditos   429 espera {reintentarEn} (una vez por minuto)
  *   POST /v1/alta/orden    {producto} 200 {orden:{id, producto, usdc, sorteos, destino, nota, memoId, enlace, vence}}

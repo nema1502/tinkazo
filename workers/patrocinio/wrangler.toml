@@ -215,8 +215,8 @@ BIENVENIDA_POR_IP = ""
 # caliente: reserva_regalo (de 1 a 50000, y 0 vuelve a este valor).
 RESERVA_REGALO_CREDITOS = "3000"
 # El gratis por mes: solo "1" lo prende. Prendido, cada persona puede pedir BIENVENIDA_SORTEOS sorteos oficiales gratis una
-# vez por mes de Bolivia (UTC-4), que valen hasta el último instante de ese mes y no pasan al siguiente, y BIENVENIDA_DIAS no
-# se usa. Los frenos por día, hora y conexión cuentan solo personas nuevas, y el margen de arriba frena también a quien
+# vez por mes de Bolivia (UTC-4). Los de la primera vez valen BIENVENIDA_DIAS días, como siempre. Los de cada renovación
+# valen hasta el último instante de su mes y no pasan al siguiente. Los frenos por día, hora y conexión cuentan solo personas nuevas, y el margen de arriba frena también a quien
 # renueva. En "0" o vacía, el regalo de siempre: una sola vez por persona.
 GRATIS_MES = "0"
 # Cuántas personas reciben el gratis por mes (nuevas y renovadas), entre todas: de 0 a 100000. Lleno, la cuenta se activa

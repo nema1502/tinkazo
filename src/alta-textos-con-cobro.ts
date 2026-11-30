@@ -275,8 +275,9 @@ export function problemasDelRegaloSinDar(env: Record<string, string | undefined>
 }
 
 /**
- * El gratis por mes (issue 358): cada cuenta puede recibir sus sorteos oficiales gratis una vez por mes de Bolivia, y los que
- * no usa no pasan al mes siguiente. El portero lo da con `GRATIS_MES=1`. El sitio lo dice solo con su propia compuerta,
+ * El gratis por mes (issue 358): cada cuenta puede recibir sus sorteos oficiales gratis una vez por mes de Bolivia. Los de la
+ * primera vez valen 60 días, como siempre. Los de cada mes siguiente hay que pedirlos, valen hasta fin de mes y los que no se
+ * usan no pasan al mes siguiente. El portero lo da con `GRATIS_MES=1`. El sitio lo dice solo con su propia compuerta,
  * `VITE_GRATIS_MES=1`, que se pone recién con el portero desplegado y probado. Apagada, el sitio dice lo de hoy (los primeros
  * 3 sorteos, que valen 60 días). Prendida, dice el gratis por mes en todo:
  *
@@ -284,9 +285,28 @@ export function problemasDelRegaloSinDar(env: Record<string, string | undefined>
  * - `CAMBIOS_GRATIS_MES`: las frases de las páginas y de los términos, cambiadas donde estén (`conGratisMes`). Se aplican
  *   al diccionario (`aplicarGratisMes`, al final de `i18n.ts`) y al HTML de las páginas al construir (`vite.config.ts`), así
  *   lo que se ve antes de que cargue el JavaScript y lo que leen los buscadores dice lo mismo. El HTML de origen no cambia.
+ * - `VALORES_GRATIS_MES`: los textos que cambian enteros, solo si dicen exactamente lo de hoy (la tarjeta Organizar de
+ *   precios.html). Con la compra prendida dicen otra cosa y no se tocan.
+ * - La fecha de los términos (`tmMore4`), con `FECHA_DEL_GRATIS_MES`. Sin ella la publicación de producción con la compuerta
+ *   no sale (`problemasDelGratisMes`).
  *
  * Ningún texto nuevo nombra el regalo ni la bienvenida, y en las páginas el número es el que da el portero prendido (5).
  */
+
+/**
+ * El día en que se prende el gratis por mes en el sitio, que es desde cuando valen los términos con él (AAAA-MM-DD). `null`
+ * mientras no se decide: la fecha de los términos queda la de hoy y la publicación de producción con `VITE_GRATIS_MES=1` no sale.
+ */
+export const FECHA_DEL_GRATIS_MES: string | null = null;
+
+/** Bolivia está en UTC-4 todo el año, sin horario de verano. */
+const DESFASE_BOLIVIA_MS = 4 * 3_600_000;
+
+/** El mes de Bolivia de un instante, `AAAA-MM`: el mismo con que el portero cuenta el gratis por mes. */
+export function mesDeBolivia(ms: number): string {
+  return new Date(ms - DESFASE_BOLIVIA_MS).toISOString().slice(0, 7);
+}
+
 export function gratisMesEnElBuild(env?: Record<string, unknown>): boolean {
   const e = env ?? entornoDelBuild();
   return e.VITE_GRATIS_MES === "1";
@@ -298,16 +318,12 @@ export const TEXTOS_GRATIS_MES: Textos = {
     altaBienvenida: "Organizá {n} sorteos oficiales gratis cada mes.",
     altaBienvenidaLlena: "Ahora no hay sorteos gratis para dar.",
     cupoOfRegaloListo: "Ya podés recibir tus {n} sorteos gratis de este mes.",
-    cupoOfRegalo: "Tenés {n} sorteos oficiales gratis este mes.",
-    cupoOfRegalo1: "Tenés 1 sorteo oficial gratis este mes.",
     modeOfficialBodyRegalo: "Para los sorteos que cuentan. Organizás {n} gratis cada mes.",
   },
   en: {
     altaBienvenida: "Run {n} Live draws for free every month.",
     altaBienvenidaLlena: "There are no free draws to give right now.",
     cupoOfRegaloListo: "Your {n} free Live draws for this month are ready.",
-    cupoOfRegalo: "You have {n} free Live draws this month.",
-    cupoOfRegalo1: "You have 1 free Live draw this month.",
     modeOfficialBodyRegalo: "For the draws that count. Run {n} for free every month.",
   },
 };
@@ -318,7 +334,7 @@ export const CAMBIOS_GRATIS_MES: { es: ReadonlyArray<readonly [string, string]>;
     ["Organizá tus primeros 3 sorteos oficiales gratis.", "Organizá 5 sorteos oficiales gratis cada mes."],
     [
       "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
-      "Cada mes podés recibir 5 sorteos oficiales gratis, a la hora de Bolivia. Los que no usás no pasan al mes siguiente.",
+      "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia.",
     ],
     ["Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio", "Para darte tus 5 sorteos oficiales gratis de cada mes, ese servicio"],
   ],
@@ -326,15 +342,58 @@ export const CAMBIOS_GRATIS_MES: { es: ReadonlyArray<readonly [string, string]>;
     ["Run your first 3 Live draws for free.", "Run 5 Live draws for free every month."],
     [
       "The 3 free Live draws are given only once per person and last 60 days from when you get them.",
-      "Each month you can get 5 free Live draws, Bolivia time. The ones you don't use don't carry over.",
+      "Your first 5 free Live draws last 60 days. After that, each month you can get 5 more, which last until the end of the month, Bolivia time.",
     ],
     ["To give you your 3 free Live draws only once, that service", "To give you your 5 free Live draws each month, that service"],
   ],
 };
 
-/** Un texto con las frases del gratis por mes en lugar de las de hoy. Sin ninguna frase de hoy, igual. Aplicarlo dos veces no cambia nada. */
-export function conGratisMes(texto: string, idioma: "es" | "en"): string {
-  return CAMBIOS_GRATIS_MES[idioma].reduce((t, [antes, despues]) => t.split(antes).join(despues), texto);
+/**
+ * Los textos de la tarjeta Organizar de precios.html con el gratis por mes: cambian enteros, solo si dicen exactamente lo de
+ * hoy. Así el número grande y su línea dicen lo mismo que `prNote`, sin repetir su frase.
+ */
+export const VALORES_GRATIS_MES: { es: Readonly<Record<string, readonly [string, string]>>; en: Readonly<Record<string, readonly [string, string]>> } = {
+  es: {
+    prCardOrganizeFree: ["3 gratis", "5 gratis por mes"],
+    prCardOrganizeLine: ["Tus primeros sorteos oficiales, y después con un cupón.", "Sorteos oficiales que pedís cada mes, y para más, un cupón."],
+  },
+  en: {
+    prCardOrganizeFree: ["3 free", "5 free a month"],
+    prCardOrganizeLine: ["Your first Live draws, and after that with a coupon.", "Live draws you ask for each month, and for more, a coupon."],
+  },
+};
+
+/**
+ * La fecha de los términos con el gratis por mes (`tmMore4`): la frase de hoy y la nueva, con `{fecha}` en lugar del día. La
+ * de hoy es la del modo Oficial (`i18n-modo-oficial.ts` y terminos.html).
+ */
+export const VIGENCIA_GRATIS_MES: { es: readonly [string, string]; en: readonly [string, string] } = {
+  es: [
+    "Vigentes desde el 11 de noviembre de 2026, cuando sumamos el modo Oficial y,",
+    "Vigentes desde el {fecha}, cuando sumamos los sorteos oficiales gratis de cada mes. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,",
+  ],
+  en: [
+    "In effect since November 11, 2026, when we added Live mode and,",
+    "In effect since {fecha}, when we added free Live draws each month. On November 11, 2026 we had added Live mode and,",
+  ],
+};
+
+/**
+ * Un texto con las frases del gratis por mes en lugar de las de hoy: las de `CAMBIOS_GRATIS_MES`, la tarjeta Organizar en el
+ * HTML (`data-i="clave">texto<`) y, con `fecha` (AAAA-MM-DD), la fecha de los términos. Sin ninguna frase de hoy, igual.
+ * Aplicarlo dos veces no cambia nada.
+ */
+export function conGratisMes(texto: string, idioma: "es" | "en", fecha: string | null = FECHA_DEL_GRATIS_MES): string {
+  let t = CAMBIOS_GRATIS_MES[idioma].reduce((acc, [antes, despues]) => acc.split(antes).join(despues), texto);
+  for (const [clave, [antes, despues]] of Object.entries(VALORES_GRATIS_MES[idioma])) {
+    t = t.split(`data-i="${clave}">${antes}<`).join(`data-i="${clave}">${despues}<`);
+  }
+  const f = fechaDeLosTerminos(fecha);
+  if (f) {
+    const [antes, despues] = VIGENCIA_GRATIS_MES[idioma];
+    t = t.split(antes).join(despues.replace("{fecha}", f[idioma]));
+  }
+  return t;
 }
 
 /**
@@ -342,29 +401,35 @@ export function conGratisMes(texto: string, idioma: "es" | "en"): string {
  * toca lo que cambia. Un texto que se arma al leerlo (un `get`, como `yaEntraste`) no se puede escribir: si dice una frase
  * de hoy, se envuelve para que la cambie cada vez que se lee, y si no, queda como está.
  */
-export function aplicarGratisMes(T: Record<"es" | "en", Record<string, unknown>>): void {
+export function aplicarGratisMes(T: Record<"es" | "en", Record<string, unknown>>, fecha: string | null = FECHA_DEL_GRATIS_MES): void {
   for (const idioma of ["es", "en"] as const) {
     const d = T[idioma];
+    const cambiar = (v: string): string => conGratisMes(v, idioma, fecha);
     for (const clave of Object.keys(d)) {
       const desc = Object.getOwnPropertyDescriptor(d, clave);
       if (!desc) continue;
       if (desc.get) {
         const leer = desc.get;
         const ahora: unknown = leer.call(d);
-        if (typeof ahora !== "string" || conGratisMes(ahora, idioma) === ahora || !desc.configurable) continue;
+        if (typeof ahora !== "string" || cambiar(ahora) === ahora || !desc.configurable) continue;
         Object.defineProperty(d, clave, {
           configurable: true,
           enumerable: desc.enumerable ?? true,
           get: () => {
             const v: unknown = leer.call(d);
-            return typeof v === "string" ? conGratisMes(v, idioma) : v;
+            return typeof v === "string" ? cambiar(v) : v;
           },
         });
         continue;
       }
       if (typeof desc.value !== "string") continue;
-      const nuevo = conGratisMes(desc.value, idioma);
+      const nuevo = cambiar(desc.value);
       if (nuevo !== desc.value && desc.writable) d[clave] = nuevo;
+    }
+    // La tarjeta Organizar: solo si dice exactamente lo de hoy (con la compra dice otra cosa y no se toca).
+    for (const [clave, [antes, despues]] of Object.entries(VALORES_GRATIS_MES[idioma])) {
+      const desc = Object.getOwnPropertyDescriptor(d, clave);
+      if (desc?.value === antes && desc.writable) d[clave] = despues;
     }
     for (const [clave, texto] of Object.entries(TEXTOS_GRATIS_MES[idioma])) {
       const desc = Object.getOwnPropertyDescriptor(d, clave);
@@ -379,13 +444,23 @@ export const FRASES_DEL_GRATIS_MES: readonly RegExp[] = [/sorteos oficiales grat
 
 /**
  * Lo que frena la publicación de producción del gratis por mes a medio poner: `VITE_GRATIS_MES=1` sin `VITE_REGALO=1` (los
- * sorteos gratis se reciben en el paso de la cuenta, con el regalo ya dado), o una frase del gratis por mes escrita en
+ * sorteos gratis se reciben en el paso de la cuenta, con el regalo ya dado) o sin `FECHA_DEL_GRATIS_MES` (los términos
+ * cambian y tienen que decir desde qué día valen), o una frase del gratis por mes escrita en
  * `textos` (las páginas de la raíz y las fuentes de los diccionarios) sin `VITE_GRATIS_MES=1`. Fuera de producción nunca frena.
  */
-export function problemasDelGratisMes(env: Record<string, string | undefined>, textos: Readonly<Record<string, string>>): string[] {
+export function problemasDelGratisMes(
+  env: Record<string, string | undefined>,
+  textos: Readonly<Record<string, string>>,
+  fecha: string | null = FECHA_DEL_GRATIS_MES,
+): string[] {
   if (env.VERCEL_ENV !== "production") return [];
   if (gratisMesEnElBuild(env)) {
-    return env.VITE_REGALO === "1" ? [] : ["VITE_GRATIS_MES=1 pide VITE_REGALO=1: los sorteos gratis se reciben en el paso de la cuenta."];
+    const problemas: string[] = [];
+    if (env.VITE_REGALO !== "1") problemas.push("VITE_GRATIS_MES=1 pide VITE_REGALO=1: los sorteos gratis se reciben en el paso de la cuenta.");
+    if (!fechaDeLosTerminos(fecha)) {
+      problemas.push("Falta FECHA_DEL_GRATIS_MES en src/alta-textos-con-cobro.ts (AAAA-MM-DD): los términos con el gratis por mes dicen desde qué día valen.");
+    }
+    return problemas;
   }
   const problemas: string[] = [];
   for (const [nombre, texto] of Object.entries(textos)) {

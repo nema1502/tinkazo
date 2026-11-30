@@ -1,4 +1,5 @@
 import { app } from "../state";
+import { gratisMesEnElBuild, mesDeBolivia } from "../alta-textos-con-cobro";
 import { campanasActivo } from "../campana/bandera";
 import { VIDA_PREMIO_MS, esInvitada, leerPremio, marcarPremio, soltarInvitada, soltarPremio } from "../campana/invitada";
 import { compraQrActiva } from "../stellar/alta-config";
@@ -633,20 +634,27 @@ function nuncaTuvoSorteos(acceso: Acceso, sinRecibirElRegalo: boolean): boolean 
   return sinRecibirElRegalo && NACEN_SIN_SORTEOS.includes(acceso) ? true : null;
 }
 
-/** Lo que se supo del regalo en esta carga de la página, por cuenta: una sola lectura del estado por sesión. */
-let regaloSabido: { cuenta: string; promesa: Promise<LecturaDelRegalo> } | null = null;
+/**
+ * El mes en que vale lo que se supo del regalo: con el gratis por mes (`VITE_GRATIS_MES=1`), el mes de Bolivia de ahora, así
+ * al cambiar el mes con la página abierta se vuelve a preguntar. Sin él, siempre el mismo: el regalo es uno por persona.
+ */
+const mesDelRegalo = (): string => (gratisMesEnElBuild() ? mesDeBolivia(Date.now()) : "");
+
+/** Lo que se supo del regalo en esta carga de la página, por cuenta y por mes: una sola lectura del estado por sesión. */
+let regaloSabido: { cuenta: string; mes: string; promesa: Promise<LecturaDelRegalo> } | null = null;
 
 /**
  * Lo que dice del regalo el servidor para la persona de esta sesión. Lo pregunta una sola vez por cuenta en esta carga
- * de la página (lo llaman la línea del cupo con cero sorteos y «Se te acabaron»). Sin el regalo en el servidor (el de
+ * de la página, y con el gratis por mes una vez por cuenta y por mes de Bolivia (lo llaman la línea del cupo y la ventana Se te acabaron). Sin el regalo en el servidor (el de
  * antes, que no lo manda), sin respuesta o con cualquier duda, nada se sabe. Una lectura que no salió (sin red, el
  * servicio) no se recuerda: la próxima vez se pregunta de nuevo. Nunca lanza.
  */
 export async function leerElRegalo(): Promise<LecturaDelRegalo> {
   const a = await accesoConRegalo();
   if (!a) return SIN_LECTURA;
-  if (regaloSabido?.cuenta === a.cuenta) return regaloSabido.promesa;
-  const sabido: { cuenta: string; promesa: Promise<LecturaDelRegalo> } = { cuenta: a.cuenta, promesa: Promise.resolve(SIN_LECTURA) };
+  const mes = mesDelRegalo();
+  if (regaloSabido?.cuenta === a.cuenta && regaloSabido.mes === mes) return regaloSabido.promesa;
+  const sabido: { cuenta: string; mes: string; promesa: Promise<LecturaDelRegalo> } = { cuenta: a.cuenta, mes, promesa: Promise.resolve(SIN_LECTURA) };
   const olvidar = (): LecturaDelRegalo => {
     if (regaloSabido === sabido) regaloSabido = null;
     return SIN_LECTURA;
@@ -682,8 +690,9 @@ export async function recibirRegalo(): Promise<ReciboDelRegalo> {
   if (!a?.acceso.reclamar) return "error";
   // Mientras se pide, no se ofrece. Si nunca tuvo sorteos, se sigue sabiendo hasta que lleguen.
   const antes = regaloSabido?.cuenta === a.cuenta ? regaloSabido.promesa : Promise.resolve(SIN_LECTURA);
-  const pedido: { cuenta: string; promesa: Promise<LecturaDelRegalo> } = {
+  const pedido: { cuenta: string; mes: string; promesa: Promise<LecturaDelRegalo> } = {
     cuenta: a.cuenta,
+    mes: mesDelRegalo(),
     promesa: antes.then((l) => ({ disponible: null, nuncaTuvo: l.nuncaTuvo }), () => SIN_LECTURA),
   };
   regaloSabido = pedido;

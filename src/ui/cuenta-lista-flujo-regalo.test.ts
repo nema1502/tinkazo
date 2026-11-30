@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bienvenida, EstadoDeAlta, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
 
 /**
@@ -94,6 +94,55 @@ beforeEach(() => {
 });
 
 const flujo = () => import("./cuenta-lista-flujo");
+
+describe("con el gratis por mes (VITE_GRATIS_MES=1), lo sabido vale en su mes de Bolivia", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  it("al cambiar el mes con la página abierta, se vuelve a preguntar", async () => {
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T03:59:00.000Z"));
+    h.bienvenida = null;
+    const f = await flujo();
+    expect(await f.regaloDisponible()).toBeNull();
+    expect(await f.regaloDisponible()).toBeNull();
+    expect(h.estados).toBe(1);
+    // El 1 de diciembre a las 00:00 de La Paz: lo de noviembre ya no vale.
+    vi.setSystemTime(new Date("2026-12-01T04:00:00.000Z"));
+    h.bienvenida = { estado: "lista", sorteos: 5 };
+    expect(await f.regaloDisponible()).toBe(5);
+    expect(h.estados).toBe(2);
+    expect(await f.regaloDisponible()).toBe(5);
+    expect(h.estados).toBe(2);
+  });
+
+  it("después de recibirlo, el mes siguiente se vuelve a ofrecer si el servidor lo da", async () => {
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-20T12:00:00.000Z"));
+    const f = await flujo();
+    expect(await f.regaloDisponible()).toBe(3);
+    expect(await f.recibirRegalo()).toBe("dado");
+    expect(await f.regaloDisponible()).toBeNull();
+    vi.setSystemTime(new Date("2026-12-01T04:00:00.000Z"));
+    expect(await f.regaloDisponible()).toBe(3);
+  });
+
+  it("sin la compuerta, el cambio de mes no cambia nada: una sola lectura por cuenta", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T03:59:00.000Z"));
+    h.bienvenida = null;
+    const f = await flujo();
+    expect(await f.regaloDisponible()).toBeNull();
+    vi.setSystemTime(new Date("2026-12-01T04:00:00.000Z"));
+    h.bienvenida = { estado: "lista", sorteos: 3 };
+    expect(await f.regaloDisponible()).toBeNull();
+    expect(h.estados).toBe(1);
+  });
+});
 
 describe("el regalo fuera del paso", () => {
   it("listo: cuántos sorteos trae, con una sola lectura del estado por cuenta", async () => {

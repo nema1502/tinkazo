@@ -801,7 +801,7 @@ export class Cupos {
    * Le da sorteos oficiales a una persona (`usuario`, el id de Pollar, o `cuenta:G…` si la admitió administración),
    * con su cuenta si ya se sabe. Vencen `dias` días después de `ahora`. El `ref` dice de dónde salen (`cupon:<huella>:<usuario>`,
    * `orden:<id>`, `admin:<ref>`) y es único: el mismo `ref` otra vez no suma nada (`repetido`), aunque lo demás cambie. Con
-   * `vence` (un instante en ms, después de `ahora` y a menos de `dias` días), vencen ahí: el gratis por mes vence a fin de mes.
+   * `vence` (un instante en ms, después de `ahora` y a menos de `dias` días), vencen ahí: la renovación del gratis por mes vence a fin de mes.
    */
   otorgar(d: { usuario: string; cuenta: string | null; origen: OrigenDerecho; ref: string; sorteos: number; dias: number; vence?: number }, ahora: number): { repetido: boolean } {
     if (!texto(d.usuario, 200) || !texto(d.ref, 400)) throw new Error("derecho-forma");

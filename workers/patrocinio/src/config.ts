@@ -162,8 +162,9 @@ export interface Env {
   RESERVA_REGALO_CREDITOS?: string;
   /**
    * El gratis por mes: solo `1` lo prende (y solo en mainnet con `ALTAS`). Prendido, cada persona puede recibir
-   * `BIENVENIDA_SORTEOS` sorteos oficiales gratis una vez por mes de Bolivia, que valen hasta el último instante de ese mes,
-   * y `BIENVENIDA_DIAS` no se usa. `0` o vacía: el regalo de siempre, una sola vez por persona.
+   * `BIENVENIDA_SORTEOS` sorteos oficiales gratis una vez por mes de Bolivia. Los de la primera vez valen `BIENVENIDA_DIAS`
+   * días, como siempre; los de cada renovación, hasta el último instante de su mes. `0` o vacía: el regalo de siempre, una
+   * sola vez por persona.
    */
   GRATIS_MES?: string;
   /**
@@ -917,4 +918,12 @@ export function inicioDelMesBolivia(ms: number): number {
 export function inicioDelMesQueVieneBolivia(ms: number): number {
   const d = new Date(ms - DESFASE_BOLIVIA_MS);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) + DESFASE_BOLIVIA_MS;
+}
+
+/**
+ * El instante con que se cuenta el mes del gratis por mes: el mismo, salvo el último milisegundo del mes de Bolivia, que ya
+ * cuenta como el mes que empieza. Ahí una renovación del mes que termina vencería en ese mismo instante y no valdría nada.
+ */
+export function instanteDelGratisMes(ms: number): number {
+  return inicioDelMesQueVieneBolivia(ms) - 1 <= ms ? ms + 1 : ms;
 }

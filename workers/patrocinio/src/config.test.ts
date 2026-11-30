@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it, vi } from "vitest";
-import { PRECIOS_POR_DEFECTO, inicioDelMesBolivia, inicioDelMesQueVieneBolivia, leerConfig, leerPrecios, mesBolivia, unidadDe } from "./config";
+import {
+  PRECIOS_POR_DEFECTO,
+  inicioDelMesBolivia,
+  inicioDelMesQueVieneBolivia,
+  instanteDelGratisMes,
+  leerConfig,
+  leerPrecios,
+  mesBolivia,
+  unidadDe,
+} from "./config";
 import { PorIp } from "./por-ip";
 import { HORIZON_MAINNET, POLLAR_SERVIDOR, ServidorAjeno, haciaHorizon, haciaPollar } from "./servidores";
 
@@ -666,6 +675,17 @@ describe("el mes de Bolivia (UTC-4, sin horario de verano)", () => {
     expect(inicioDelMesQueVieneBolivia(ms("2026-12-01T03:59:59.999Z"))).toBe(ms("2026-12-01T04:00:00.000Z"));
     expect(inicioDelMesBolivia(ms("2026-12-01T04:00:00.000Z"))).toBe(ms("2026-12-01T04:00:00.000Z"));
     expect(inicioDelMesQueVieneBolivia(ms("2026-12-01T04:00:00.000Z"))).toBe(ms("2027-01-01T04:00:00.000Z"));
+  });
+
+  it("el último milisegundo del mes ya cuenta como el mes que empieza para el gratis por mes", () => {
+    const ultimo = ms("2026-12-01T03:59:59.999Z");
+    expect(instanteDelGratisMes(ultimo)).toBe(ms("2026-12-01T04:00:00.000Z"));
+    expect(mesBolivia(instanteDelGratisMes(ultimo))).toBe("2026-12");
+    // Un milisegundo antes sigue siendo noviembre, y el vencimiento de su renovación queda después de ahora.
+    expect(instanteDelGratisMes(ultimo - 1)).toBe(ultimo - 1);
+    expect(inicioDelMesQueVieneBolivia(instanteDelGratisMes(ultimo - 1)) - 1).toBeGreaterThan(ultimo - 1);
+    expect(inicioDelMesQueVieneBolivia(instanteDelGratisMes(ultimo)) - 1).toBeGreaterThan(ultimo);
+    expect(instanteDelGratisMes(ms("2026-12-01T04:00:00.000Z"))).toBe(ms("2026-12-01T04:00:00.000Z"));
   });
 });
 
