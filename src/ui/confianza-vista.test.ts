@@ -13,14 +13,21 @@ function servicioFalso(marca: Marca = "nada") {
   let m = marca;
   let avisar: () => void = () => undefined;
   const enviar = vi.fn<(r: Ref, a: Respuesta, reintento?: boolean) => Promise<EstadoRespuesta>>().mockResolvedValue("recibida");
+  const disponible = vi.fn(() => true);
   const servicio = {
-    disponible: () => true,
+    disponible,
     confirmada: () => m === "1",
     enDuda: () => m === "saliendo",
     alCambiar: (_r: Ref, fn: () => void) => { avisar = fn; },
     enviar,
   };
-  return { servicio, enviar, otraPestana: (v: Marca) => { m = v; avisar(); } };
+  return {
+    servicio, enviar, disponible,
+    /** Otra pestaña cambia la marca y el aviso llega. */
+    otraPestana: (v: Marca) => { m = v; avisar(); },
+    /** Otra pestaña cambia la marca y el aviso todavía no llegó a esta. */
+    sinAvisoTodavia: (v: Marca) => { m = v; },
+  };
 }
 let box: HTMLElement;
 beforeEach(() => {
@@ -84,6 +91,97 @@ it("se entera de lo que pasa en otra pestaña del mismo sorteo", () => {
   otraPestana("1");
   expect(estado()).toBe(T.es.trustReceived);
   expect(boton().disabled).toBe(true);
+});
+it("un reintento rechazado después de una duda sigue avisando la duda, no dice que no se guardó", async () => {
+  const { servicio, enviar } = servicioFalso("saliendo");
+  enviar.mockResolvedValue("rechazada");
+  montarConfianza(box, ref, servicio);
+  responder("yes");
+  await esperar();
+  expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "yes", true);
+  expect(estado()).toBe(T.es.trustUnknown);
+  expect(boton().textContent).toBe(T.es.trustRetry);
+});
+it("después de una duda propia, un rechazo tampoco dice que no se guardó, aunque ya no se lea la marca", async () => {
+  const { servicio, enviar, otraPestana } = servicioFalso();
+  enviar.mockResolvedValue("incierta");
+  montarConfianza(box, ref, servicio);
+  responder("no");
+  await esperar();
+  enviar.mockResolvedValue("rechazada");
+  responder("no");
+  await esperar();
+  expect(enviar).toHaveBeenLastCalledWith(ref, "no", true);
+  expect(estado()).toBe(T.es.trustUnknown);
+  otraPestana("nada");
+  expect(estado()).toBe(T.es.trustUnknown);
+  expect(boton().textContent).toBe(T.es.trustRetry);
+});
+it("si la otra pestaña deshace su marca porque se la rechazaron, esta vuelve a estar lista sin aviso", () => {
+  const { servicio, otraPestana } = servicioFalso();
+  montarConfianza(box, ref, servicio);
+  otraPestana("saliendo");
+  expect(estado()).toBe(T.es.trustUnknown);
+  otraPestana("nada");
+  expect(estado()).toBe("");
+  expect(boton().textContent).toBe(T.es.trustSend);
+  expect(boton().disabled).toBe(false);
+});
+it("con el botón en Enviar respuesta, si otra pestaña empezó a mandar y el aviso no llegó, no manda y repinta con la duda", async () => {
+  const { servicio, enviar, sinAvisoTodavia } = servicioFalso();
+  montarConfianza(box, ref, servicio);
+  expect(boton().textContent).toBe(T.es.trustSend);
+  sinAvisoTodavia("saliendo");
+  responder("yes");
+  await esperar();
+  expect(enviar).not.toHaveBeenCalled();
+  expect(estado()).toBe(T.es.trustUnknown);
+  expect(boton().textContent).toBe(T.es.trustRetry);
+  // Con el aviso a la vista, el siguiente clic sí manda, como reintento.
+  responder("yes");
+  await esperar();
+  expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "yes", true);
+});
+it("con el botón en Enviar respuesta, si otra pestaña ya confirmó y el aviso no llegó, no manda y muestra la confirmación", async () => {
+  const { servicio, enviar, sinAvisoTodavia } = servicioFalso();
+  montarConfianza(box, ref, servicio);
+  sinAvisoTodavia("1");
+  responder("no");
+  await esperar();
+  expect(enviar).not.toHaveBeenCalled();
+  expect(estado()).toBe(T.es.trustReceived);
+  expect(boton().disabled).toBe(true);
+});
+it("con el aviso a la vista, si la duda se deshizo antes del clic, no manda y vuelve a Enviar respuesta", async () => {
+  const { servicio, enviar, sinAvisoTodavia } = servicioFalso("saliendo");
+  montarConfianza(box, ref, servicio);
+  sinAvisoTodavia("nada");
+  responder("yes");
+  await esperar();
+  expect(enviar).not.toHaveBeenCalled();
+  expect(boton().textContent).toBe(T.es.trustSend);
+  responder("yes");
+  await esperar();
+  expect(enviar).toHaveBeenCalledExactlyOnceWith(ref, "yes", false);
+});
+it("la prueba de guardar se hace una vez al montar, y después la caja no se esconde", async () => {
+  const { servicio, enviar, disponible, otraPestana } = servicioFalso();
+  enviar.mockResolvedValue("incierta");
+  montarConfianza(box, ref, servicio);
+  responder("yes");
+  await esperar();
+  disponible.mockReturnValue(false);
+  otraPestana("saliendo");
+  expect(disponible).toHaveBeenCalledTimes(1);
+  expect(box.hidden).toBe(false);
+  expect(estado()).toBe(T.es.trustUnknown);
+});
+it("si la prueba de guardar falla al montar, la pregunta no se ofrece", () => {
+  const { servicio, disponible } = servicioFalso();
+  disponible.mockReturnValue(false);
+  montarConfianza(box, ref, servicio);
+  expect(box.hidden).toBe(true);
+  expect(box.innerHTML).toBe("");
 });
 it("con la respuesta ya confirmada arranca recibida y no deja mandar", () => {
   const { servicio, enviar } = servicioFalso("1");

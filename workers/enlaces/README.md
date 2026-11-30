@@ -147,7 +147,15 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 
 ### Respuestas de confianza: prendidas desde el 29 de noviembre de 2026
 
-El emisor explícito (`src/respuestas-confianza.ts`) reutiliza las guardas del embudo, pero **no usa beacon**: usa fetch CORS legible, sin credenciales ni referente. Solo confirma POST 204; sin confirmación no reintenta solo y advierte que reintentar podría contar dos veces. Una marca de confirmación por sorteo se guarda en el navegador (`localStorage`), una respuesta por navegador y por sorteo, y nunca viaja en la solicitud. No representa una identidad.
+El emisor explícito (`src/respuestas-confianza.ts`) reutiliza las guardas del embudo, pero **no usa beacon**: usa fetch CORS legible, sin credenciales ni referente, con un plazo de 10 segundos. Nunca reintenta solo. La pregunta se ofrece solo si el navegador deja escribir y volver a leer en `localStorage`, y eso se prueba una vez, al montarla.
+
+Hay una marca por sorteo en el navegador, que nunca guarda la respuesta ni viaja en la solicitud, y no representa una identidad. Antes de mandar se escribe `saliendo:<código>`, con un código al azar propio de ese envío, y se vuelve a leer: si no quedó, no sale nada. Con 204 la marca pasa a `1`. Los estados que ve quien responde:
+
+- **Recibida**, con 204, o si la marca ya dice `1` (también si la puso otra pestaña).
+- **En duda**, sin red, con 5xx, con otra respuesta inesperada o con el plazo vencido: la marca `saliendo:` queda, también al recargar y en otras pestañas, y solo un reintento pedido después de avisar que podría contar dos veces vuelve a mandar.
+- **No se guardó**, con 400, 403, 411, 413 o 429, y solo si no queda otro envío de ese sorteo en duda. El envío rechazado deshace solo su propia marca (devuelve la que había antes) y nunca toca la de otra pestaña ni una confirmación. Si queda una duda anterior o de otra pestaña, el estado sigue siendo de duda, con su aviso.
+
+La vista (`src/ui/confianza.ts`) decide con lo que mostró: si la marca cambió entre el último repintado y el clic, repinta y no manda nada en ese clic. Cuando otra pestaña confirma, manda o deshace su marca, se entera por el evento `storage` y se repinta.
 
 El POST existente espera `Contador.sumar` y devuelve 204 solo con `ok`, sin cambiar SQL ni desactivar output gates. La [documentación de SQLite Durable Objects](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) describe que las salidas de red esperan las escrituras anteriores; un fallo reinicia el objeto y descarta salidas. No se usa `allowUnconfirmed`. El booleano de beacon no prueba almacenamiento.
 

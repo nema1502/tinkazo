@@ -3,12 +3,16 @@ import { expect, it } from "vitest";
 import { T } from "../i18n";
 import { SERVICIO_CONFIANZA } from "../confianza-activacion";
 import { TEXTOS_MODO_OFICIAL } from "../i18n-modo-oficial";
-it("incluye un lugar oculto justo debajo del veredicto y antes del resultado", () => {
+it("incluye un lugar oculto después del resultado, del botón de comprobar y del logo, antes de los premios", () => {
   const html = readFileSync("verificar.html", "utf8");
   expect(html).toContain('<aside id="confianza" hidden');
-  // Justo debajo del veredicto, no al final de la página: poca gente llega a 1.900 px de scroll.
-  expect(html.indexOf('id="confianza"')).toBeGreaterThan(html.indexOf('id="verdict"'));
-  expect(html.indexOf('id="confianza"')).toBeLessThan(html.indexOf('id="sec-result"'));
+  const lugar = html.indexOf('id="confianza"');
+  // Debajo de Quién ganó y de Quiero comprobarlo: en el celular no corre al ganador hacia abajo.
+  for (const antes of ['id="verdict"', 'id="logo-franja"', 'id="sec-result"', 'id="btn-comprobar"']) {
+    expect(lugar).toBeGreaterThan(html.indexOf(antes));
+  }
+  // Y no al final de la página: poca gente llega a 1.900 px de scroll.
+  expect(lugar).toBeLessThan(html.indexOf('id="sec-pagos"'));
 });
 it("pregunta, confirmación e incertidumbre ES/EN, con la pregunta prendida y los términos en presente y con su fecha", () => {
   expect(T.es.trustQuestion).toBe("¿Confiaste en el resultado?");
@@ -32,6 +36,12 @@ it("terminos.html trae el mismo texto de la pregunta y la misma vigencia que el 
   const html = readFileSync("terminos.html", "utf8");
   expect(html).toContain(`<li data-i="tmTrust">${T.es.tmTrust as string}</li>`);
   expect(html).toContain(`<li data-i="tmMore4">${T.es.tmMore4 as string}</li>`);
+});
+it("los términos dicen qué se publica del sorteo, sin prometer que el número ya está en Stellar", () => {
+  expect(T.es.tmTrust).toContain("el sorteo al que se refiere (la red, el contrato y el número del sorteo)");
+  expect(T.en.tmTrust).toContain("the draw it refers to (the network, the contract and the draw number)");
+  expect(T.es.tmTrust).not.toMatch(/ya está en Stellar/);
+  expect(T.en.tmTrust).not.toMatch(/already on Stellar/);
 });
 it("los términos hablan sin tecnicismos y dicen que la marca queda en el navegador", () => {
   for (const lang of ["es", "en"] as const) {

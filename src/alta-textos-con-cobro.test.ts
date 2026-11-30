@@ -141,8 +141,8 @@ describe("la fecha de los términos", () => {
 
   it("con la fecha del día en que se prende, dicen desde cuándo valen y lo de antes queda como antes", () => {
     // La pregunta de si confiaste (29 de noviembre) sigue nombrada antes del modo Oficial (11 de noviembre).
-    expect(CON_FECHA.es.tmMore4).toMatch(/^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\. El 29 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 11 de noviembre de 2026/);
-    expect(CON_FECHA.en.tmMore4).toMatch(/^In effect since December 3, 2026, when we added buying Live draws\. On November 29, 2026 we had added the question about whether you trusted the result, after checking it\. On November 11, 2026/);
+    expect(CON_FECHA.es.tmMore4).toMatch(/^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\. El 29 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial/);
+    expect(CON_FECHA.en.tmMore4).toMatch(/^In effect since December 3, 2026, when we added buying Live draws\. On November 29, 2026 we had added the question about whether you trusted the result, after checking it\. On November 11, 2026 we had added Live mode/);
     for (const l of IDIOMAS) expect(CON_FECHA[l].tmMore4, l).not.toContain("{fecha}");
   });
 

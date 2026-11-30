@@ -118,7 +118,7 @@ const CON_COBRO: Textos = {
 const VIGENCIA: { es: { tmMore4: string }; en: { tmMore4: string } } = {
   es: {
     tmMore4:
-      "Vigentes desde el {fecha}, cuando sumamos la compra de sorteos oficiales. El 29 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El 11 de noviembre de 2026 se había sumado el modo Oficial y, en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. Antes se habían sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, el conteo sin saber quién es de los pasos del sorteo, el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
+      "Vigentes desde el {fecha}, cuando sumamos la compra de sorteos oficiales. El 29 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y, en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. Antes se habían sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, el conteo sin saber quién es de los pasos del sorteo, el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
   },
   en: {
     tmMore4:

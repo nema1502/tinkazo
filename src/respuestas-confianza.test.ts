@@ -83,7 +83,7 @@ it("marca el envío antes de mandarlo, bloquea doble clic y recuerda la confirma
   fetcher.mockImplementation(() => new Promise<Response>((r) => { resolve = r; }));
   const sender = crearRespuestas(url);
   const first = sender.enviar(ref, "yes");
-  expect(almacen.getItem(MARCA)).toBe("saliendo");
+  expect(almacen.getItem(MARCA)).toMatch(/^saliendo:./);
   expect(await sender.enviar(ref, "no")).toBe("pendiente");
   resolve(new Response(null, { status: 204 }));
   expect(await first).toBe("recibida");
@@ -124,7 +124,7 @@ it.each([500, 503, 200, "perdida", "plazo"])("con %s queda en duda, también al 
   const sender = crearRespuestas(url);
   expect(await sender.enviar(ref, "no")).toBe("incierta");
   expect(sender.confirmada(ref)).toBe(false);
-  expect(almacen.getItem(MARCA)).toBe("saliendo");
+  expect(almacen.getItem(MARCA)).toMatch(/^saliendo:./);
   // Sin pedir el reintento no sale nada, ni en esta página ni después de recargar.
   expect(await sender.enviar(ref, "no")).toBe("incierta");
   const recargada = crearRespuestas(url);
@@ -136,12 +136,77 @@ it.each([500, 503, 200, "perdida", "plazo"])("con %s queda en duda, también al 
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(almacen.getItem(MARCA)).toBe("1");
 });
-it("un reintento rechazado no borra la duda del envío anterior", async () => {
+it.each([400, 403, 411, 413, 429])("un reintento rechazado con %s después de una duda sigue en duda y deja la marca de antes", async (status) => {
   almacen.setItem(MARCA, "saliendo");
-  fetcher.mockResolvedValue(new Response(null, { status: 429 }));
+  fetcher.mockResolvedValue(new Response(null, { status }));
   const sender = crearRespuestas(url);
-  expect(await sender.enviar(ref, "yes", true)).toBe("rechazada");
+  expect(await sender.enviar(ref, "yes", true)).toBe("incierta");
   expect(sender.enDuda(ref)).toBe(true);
+  expect(almacen.getItem(MARCA)).toBe("saliendo");
+});
+/** Un fetch que no contesta hasta que la prueba lo decide, uno por envío, en orden. */
+function colgados(): Array<(x: Response) => void> {
+  const resolvers: Array<(x: Response) => void> = [];
+  fetcher.mockImplementation(() => new Promise<Response>((r) => { resolvers.push(r); }));
+  return resolvers;
+}
+it("un rechazo en una pestaña no borra la confirmación que dejó otra", async () => {
+  const resolvers = colgados();
+  const una = crearRespuestas(url);
+  const otra = crearRespuestas(url);
+  const primero = una.enviar(ref, "yes");
+  const segundo = otra.enviar(ref, "yes", true);
+  resolvers[1]!(new Response(null, { status: 204 }));
+  expect(await segundo).toBe("recibida");
+  resolvers[0]!(new Response(null, { status: 429 }));
+  expect(await primero).toBe("recibida");
+  expect(almacen.getItem(MARCA)).toBe("1");
+  expect(crearRespuestas(url).confirmada(ref)).toBe(true);
+});
+it("un rechazo en una pestaña no toca la marca del envío en camino de otra, y no dice que no se guardó", async () => {
+  const resolvers = colgados();
+  const una = crearRespuestas(url);
+  const otra = crearRespuestas(url);
+  const primero = una.enviar(ref, "yes");
+  const marcaDeUna = almacen.getItem(MARCA);
+  const segundo = otra.enviar(ref, "no", true);
+  const marcaDeOtra = almacen.getItem(MARCA);
+  expect(marcaDeOtra).toMatch(/^saliendo:./);
+  expect(marcaDeOtra).not.toBe(marcaDeUna);
+  resolvers[0]!(new Response(null, { status: 400 }));
+  expect(await primero).toBe("incierta");
+  expect(almacen.getItem(MARCA)).toBe(marcaDeOtra);
+  // El envío de la otra se queda sin confirmar: al recargar, la duda sigue.
+  resolvers[1]!(new Response(null, { status: 503 }));
+  expect(await segundo).toBe("incierta");
+  expect(crearRespuestas(url).enDuda(ref)).toBe(true);
+});
+it("si los dos envíos se rechazan, cada uno deshace solo lo suyo y queda sin marca", async () => {
+  const resolvers = colgados();
+  const una = crearRespuestas(url);
+  const otra = crearRespuestas(url);
+  const primero = una.enviar(ref, "yes");
+  const marcaDeUna = almacen.getItem(MARCA);
+  const segundo = otra.enviar(ref, "no", true);
+  resolvers[1]!(new Response(null, { status: 429 }));
+  // La otra devuelve la marca de la primera, que sigue en camino.
+  expect(await segundo).toBe("incierta");
+  expect(almacen.getItem(MARCA)).toBe(marcaDeUna);
+  resolvers[0]!(new Response(null, { status: 429 }));
+  expect(await primero).toBe("rechazada");
+  expect(almacen.getItem(MARCA)).toBeNull();
+});
+it("si no se puede escribir la marca después de una duda, no sale nada y sigue en duda", async () => {
+  vi.stubGlobal("localStorage", { getItem: (k: string) => k === MARCA ? "saliendo" : null, setItem: () => { throw Error("lleno"); }, removeItem: () => undefined });
+  expect(await crearRespuestas(url).enviar(ref, "yes", true)).toBe("incierta");
+  expect(fetcher).not.toHaveBeenCalled();
+});
+it("la prueba de escritura queda para disponible: enviar no la repite", async () => {
+  const escritas: string[] = [];
+  const setItem = almacen.setItem;
+  almacen.setItem = (k: string, v: string) => { escritas.push(k); setItem(k, v); };
+  expect(await crearRespuestas(url).enviar(ref, "yes")).toBe("recibida");
+  expect(escritas).toEqual([MARCA, MARCA]);
 });
 it("si el navegador no deja escribir y leer, la pregunta no se ofrece y no sale nada", async () => {
   vi.stubGlobal("localStorage", { getItem: () => { throw Error(); }, setItem: () => { throw Error(); }, removeItem: () => { throw Error(); } });
