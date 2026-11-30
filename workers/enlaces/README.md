@@ -111,7 +111,7 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 | `share` | Se copia o se comparte el mensaje, se avisa al ganador o se muestra el QR en grande | `channel`: `copy`, `native`, `whatsapp`, `email`, `qr_big`, `event`; `ref` si el sorteo está anclado (un evento va sin `ref`) |
 | `proof_open` | Se abre un comprobante anclado (con `ref`) o un enlace de evento (sin `ref`) | `via`: `long`, `short`, `qr`, `video` |
 | `proof_verdict` | Termina la verificación de un comprobante anclado | `verdict`: `green`, `yellow`, `red`, `error`; `ref` siempre |
-| `proof_trust` | Respuesta opcional después de comprobar, incluso si la comprobación queda roja o incompleta; servicio del sitio aún apagado | `answer`: `yes`, `no`, `unsure`; `ref` siempre |
+| `proof_trust` | Respuesta opcional después de comprobar, incluso si la comprobación queda roja o incompleta. El sitio la manda desde el 29 de noviembre de 2026 | `answer`: `yes`, `no`, `unsure`; `ref` siempre |
 | `reveal_next` | Quien sortea pasa al siguiente en la revelación de a uno | — |
 | `absent_marked` | Quien sortea marca "No está" y se saca a otra persona | — |
 | `list_saved` | Se guarda una lista para volver a usarla en el mismo navegador | — |
@@ -145,13 +145,13 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 
 **Del lado del sitio** (`src/contar.ts`): solo en `tinkazo.app` (ni localhost, ni las vistas previas, ni los auditores), ni desde un navegador automatizado (`navigator.webdriver`), ni si el navegador pide que no lo sigan (`globalPrivacyControl` o `doNotTrack`). En la demo (`?demo=`) y en el ensayo salen solo `practice_done`, `tutorial_open` y `preview_own_list`. Un verde de un contrato que no es oficial se cuenta como `red` (y el Worker, igual, no lo suma). Se manda con `navigator.sendBeacon` y un cuerpo de texto: sin consulta previa (CORS), sin esperar respuesta y sin frenar nada; si falla, no pasa nada. El QR de un comprobante lleva `?o=qr` antes del `#`, y la página del enlace corto pasa `?o=short`, para saber por dónde se abrió; la página lo saca de la dirección al abrir. Los términos lo cuentan (`tmMore2`, en `terminos.html` y `src/i18n.ts`).
 
-### Respuestas de confianza: preparadas y apagadas
+### Respuestas de confianza: prendidas desde el 29 de noviembre de 2026
 
 El emisor explícito (`src/respuestas-confianza.ts`) reutiliza las guardas del embudo, pero **no usa beacon**: usa fetch CORS legible, sin credenciales ni referente. Solo confirma POST 204; sin confirmación no reintenta solo y advierte que reintentar podría contar dos veces. Una marca de confirmación por sorteo se guarda en el navegador (`localStorage`), una respuesta por navegador y por sorteo, y nunca viaja en la solicitud. No representa una identidad.
 
 El POST existente espera `Contador.sumar` y devuelve 204 solo con `ok`, sin cambiar SQL ni desactivar output gates. La [documentación de SQLite Durable Objects](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) describe que las salidas de red esperan las escrituras anteriores; un fallo reinicia el objeto y descarta salidas. No se usa `allowUnconfirmed`. El booleano de beacon no prueba almacenamiento.
 
-`SERVICIO_CONFIANZA` en `src/confianza-activacion.ts` está vacío, independiente de `CONTADOR`, que se enciende aparte. Los términos ES/EN describen el servicio en futuro, apagado y sin fecha nueva. Activarlo espera la protección de cuota **y** el despliegue del Worker; esta implementación no autoriza ninguno.
+`SERVICIO_CONFIANZA` en `src/confianza-activacion.ts` apunta a `https://c.tinkazo.app/v1/contar` desde el 29 de noviembre de 2026, independiente de `CONTADOR`, que se enciende aparte. Los términos ES/EN lo describen en presente, con esa vigencia. Antes de prenderlo se comprobó que `/v1/conteos` contesta 200 y que una respuesta inválida da 400 sin sumar nada. Para apagarlo, `SERVICIO_CONFIANZA` vuelve a vacío y los términos a su texto de antes, en el mismo cambio.
 
 Totales de solo lectura: `node scripts/conteos-confianza.mjs --desde AAAA-MM-DD --hasta AAAA-MM-DD` desde la raíz. Ambas fechas son obligatorias, reales e inclusivas UTC. Ventanas disjuntas de hasta 92 días; solo se subdivide 413 `muchas`, sin cambiar el GET de fechas ni el rechazo de más de 5.000 filas. Un error cancela stdout entero (exit 1). Publica red, contrato, número, Sí/No/No sé y respuestas recibidas, nunca personas únicas. El día actual puede retrasarse cinco minutos por caché. Ver `--help`. Las pruebas del script corren con `pnpm exec vitest run scripts/lib/conteos-confianza.test.mjs`.
 
