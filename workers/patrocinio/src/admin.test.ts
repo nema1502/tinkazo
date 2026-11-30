@@ -235,6 +235,7 @@ describe("estado y exportar", () => {
       "pagos_sueltos",
       "reserva",
       "sellos_portero",
+      "sorteos_devueltos",
       "uso",
     ]);
     expect(todo.cupones).toHaveLength(1);

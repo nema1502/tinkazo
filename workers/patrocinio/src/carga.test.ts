@@ -26,8 +26,8 @@ describe("las variables de la carga", () => {
     const mainnet = texto.slice(texto.indexOf("[env.mainnet.vars]"));
     const arriba = texto.slice(0, texto.indexOf("[env.mainnet]"));
     expect(mainnet).toMatch(/^CARGAS = "0"$/m);
-    // La semana del evento: lo que piden las tarjetas sin canjear, encima del piso. El lunes vuelve a 400.
-    expect(mainnet).toMatch(/^RESERVA_CARGA_CREDITOS = "8400"$/m);
+    // El margen de siempre encima del piso, el mismo que trae el código por defecto.
+    expect(mainnet).toMatch(/^RESERVA_CARGA_CREDITOS = "400"$/m);
     expect(arriba).not.toMatch(/^CARGAS\b/m);
     expect(arriba).not.toMatch(/^RESERVA_CARGA_CREDITOS\b/m);
   });

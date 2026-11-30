@@ -48,7 +48,9 @@ describe("la respuesta real de la red por el sello de la noche del 13", () => {
 
   it("prueba que entró tarde: su ronda, 25 s antes, por el hash interno (el que guarda el portero) y por el del fee-bump", async () => {
     const c = await consultaReal();
-    for (const h of [dato.hashInterno, dato.hashFeeBump]) expect(selloQueEntroTarde(h, c, PRINCIPAL), h).toEqual({ ok: true, ronda: 33_939_006, cierreS: 1_794_620_357, faltaban: 25 });
+    // La huella es la de la lista de ese sorteo (el argumento 1 del sello), la que lo identifica para devolverlo una sola vez.
+    const esperado = { ok: true, ronda: 33_939_006, huellaLista: "0c7e7966942eb9217c5e11b5d052031058db89f55c341e85cde38172dc4efcd2", cierreS: 1_794_620_357, faltaban: 25 };
+    for (const h of [dato.hashInterno, dato.hashFeeBump]) expect(selloQueEntroTarde(h, c, PRINCIPAL), h).toEqual(esperado);
   });
 
   it("con otro hash, otro contrato u otra red, no", async () => {

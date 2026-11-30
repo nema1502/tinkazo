@@ -155,7 +155,7 @@ describe("una sola vez por intento, aunque el pedido se repita", () => {
     await m.cupoDe(org.publicKey());
     expect(quedan(org)).toBe(2);
     expect(sellosDelMes(org)).toBe(0);
-    expect(cupos.devolverSelloTardio(a.hash, ahora, { ronda: RONDA, faltaban: 25, tope: DEVOLUCIONES_POR_DIA })).toEqual({ que: "repetido" });
+    expect(cupos.devolverSelloTardio(a.hash, ahora, { ronda: RONDA, huellaLista: "d".repeat(64), faltaban: 25, tope: DEVOLUCIONES_POR_DIA })).toEqual({ que: "repetido" });
     expect(anotado.filter((x) => x.evento === "sorteo-devuelto")).toHaveLength(1);
   });
 
@@ -177,7 +177,7 @@ describe("una sola vez por intento, aunque el pedido se repita", () => {
     expect((cupo.cuerpo as { oficial: { sorteos: { quedan: number } } }).oficial.sorteos.quedan).toBe(1);
   });
 
-  it("nadie gana sorteos provocando rechazos: después de tres en un día, el cuarto no vuelve", async () => {
+  it("pasado el tope del día de la cuenta, el sello tardío que sigue no vuelve solo", async () => {
     const org = admitida(10);
     const m = await portero();
     for (let i = 0; i < DEVOLUCIONES_POR_DIA; i++) {
@@ -188,13 +188,13 @@ describe("una sola vez por intento, aunque el pedido se repita", () => {
     pasaLaEspera();
     await m.reconciliar();
     expect(quedan(org)).toBe(10);
-    const cuarto = sello(org);
-    await m.procesar(cuarto.xdr);
-    entroTarde(cuarto);
+    const siguiente = sello(org);
+    await m.procesar(siguiente.xdr);
+    entroTarde(siguiente);
     pasaLaEspera();
     await m.reconciliar();
     expect(quedan(org)).toBe(9);
-    expect(anotado).toContainEqual({ evento: "devolucion-negada", datos: { hash: cuarto.hash.slice(0, 8), motivo: "tope" } });
+    expect(anotado).toContainEqual({ evento: "devolucion-negada", datos: { hash: siguiente.hash.slice(0, 8), motivo: "tope" } });
     // Pasado el día, el tope vuelve a empezar.
     ahora += DIA_MS;
     const otro = sello(org);
@@ -365,7 +365,7 @@ describe("Cupos.devolverSelloTardio, sin el portero", () => {
   it("solo un sello en fallo: lo que está en el aire, salió bien, ya se devolvió o es un sorteo, no", () => {
     const org = admitida(3);
     const lim = { maxSellos: 100, maxSorteos: 100, topeGeneral: 150_000_000, reservaSorteo: 82_000, porSorteos: true };
-    const d = { ronda: RONDA, faltaban: 25, tope: DEVOLUCIONES_POR_DIA };
+    const d = { ronda: RONDA, huellaLista: "d".repeat(64), faltaban: 25, tope: DEVOLUCIONES_POR_DIA };
     const reservar = (hash: string, metodo: "seal" | "draw" = "seal") => cupos.reservar({ hash, cuenta: org.publicKey(), metodo, estimado: 100_000, vence: Math.floor(ahora / 1000) + 240, ganadores: 1 }, ahora, lim);
     reservar("a".repeat(64));
     expect(cupos.devolverSelloTardio("a".repeat(64), ahora, d)).toEqual({ que: "no-aplica" });

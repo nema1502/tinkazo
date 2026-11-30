@@ -402,19 +402,19 @@ describe("después de un sello que entró a la cadena y falló", () => {
     expect(status()).toBe(t("selloTardeSinSorteos"));
   });
 
-  it("con un portero de antes, que no anuncia la devolución, no se la promete: Se te acabaron como siempre", async () => {
+  it("con un portero de antes, que no anuncia la devolución, no se la promete, y tampoco sale Se te acabaron", async () => {
     portero(cupo(conSorteos(1), 1));
     h.sealOnChain.mockRejectedValueOnce(enLaCadena()).mockRejectedValueOnce(errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 }));
     const { freeze } = await import("./freeze");
-    const p = freeze();
-    await esperar(() => ventana() !== null);
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(2);
+    expect(ventana()).toBeNull();
+    expect(status()).toBe(t("selloTardeSinSorteosSinDevolucion"));
     expect(status()).not.toMatch(/vuelve solo|comes back/);
-    ventana()?.querySelector<HTMLButtonElement>('[data-accion="prueba"]')?.click();
-    await p.catch(() => undefined);
   });
 
-  it("con el portero nuevo y el tope del día lleno, /cupo ya no promete la devolución: Se te acabaron como siempre", async () => {
+  it("con el portero nuevo y el tope del día lleno, /cupo ya no promete la devolución: no fue su error y a dónde escribir", async () => {
     // Antes del primer sello la cuenta estaba por debajo del tope. El intento entra tarde y falla, y el tope lo deja para
     // devolver a mano. El candado de antes de la firma del reintento vuelve a preguntar (la firma lenta tardó más que lo
     // que se guarda una respuesta de /cupo) y ahora el portero dice cero sorteos y devuelve:false.
@@ -425,13 +425,12 @@ describe("después de un sello que entró a la cadena y falló", () => {
       throw new Error("el candado tenía que frenar la firma");
     });
     const { freeze } = await import("./freeze");
-    const p = freeze();
-    await esperar(() => ventana() !== null);
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(2);
+    expect(ventana()).toBeNull();
+    expect(status()).toBe(t("selloTardeSinSorteosSinDevolucion"));
     expect(status()).not.toMatch(/vuelve solo|comes back/);
-    expect(status()).not.toContain("hola@tinkazo.app");
-    ventana()?.querySelector<HTMLButtonElement>('[data-accion="prueba"]')?.click();
-    await p.catch(() => undefined);
   });
 
   it("con un portero de antes y otro error al final: el de siempre y que no fue su error, sin prometer que vuelve", async () => {

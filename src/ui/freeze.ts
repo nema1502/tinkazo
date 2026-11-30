@@ -1522,13 +1522,13 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
       // La devolución se promete solo si el portero la anunció en `/cupo`: el sitio puede estar delante de uno que no la hace.
       const devuelve = fallosEnLaCadena > 0 && (await import("../stellar/patrocinador").then((m) => m.porteroDevuelveLosSellosTardios()).catch(() => false));
       const tarde = avisoTrasFallarEnLaCadena(e, { fallosEnLaCadena, cobroPorUso: cobroPorUso(), devuelve });
-      if (tarde === "sin-sorteos") {
+      if (tarde === "sin-sorteos" || tarde === "sin-sorteos-sin-devolucion") {
         const status = $("seal-status");
         status.style.display = "block";
         status.className = "txstatus bad";
         // El detalle plegado de siempre, y arriba lo que se lee.
         await escribirError(status, e, "sello", numWinners);
-        status.textContent = t("selloTardeSinSorteos");
+        status.textContent = t(tarde === "sin-sorteos" ? "selloTardeSinSorteos" : "selloTardeSinSorteosSinDevolucion");
         verError(status);
         return;
       }

@@ -10,7 +10,7 @@
  *
  * 1. la transacción entró y falló (`FAILED`);
  * 2. el sobre que guardó la red es el de ese hash (el fee-bump del portero, o la transacción sola) y su única operación
- *    es un `seal` del contrato oficial, del que se lee la ronda (el argumento 4);
+ *    es un `seal` del contrato oficial, del que se lee la ronda (el argumento 4) y la huella de la lista (el argumento 1);
  * 3. el resultado es la operación atrapada (`invokeHostFunctionTrapped`): el contrato devolvió un error, no faltaron
  *    recursos ni había entradas archivadas;
  * 4. la ronda nace menos de 30 s después del cierre del ledger en que entró (`createdAt`), que es la hora con que el
@@ -40,7 +40,11 @@ export function horaDeLaRonda(ronda: number): number {
 /** Por qué un sello fallido no se devuelve. Nombres fijos, para el registro del portero. */
 export type SinDevolucion = "no-fallo" | "sin-datos" | "otro-sobre" | "no-es-sello" | "otra-falla" | "otro-error" | "a-tiempo";
 
-export type Tarde = { ok: true; ronda: number; cierreS: number; faltaban: number } | { ok: false; motivo: SinDevolucion };
+/**
+ * `huellaLista` es la huella de la lista del sello (el argumento 1, en hexadecimal y en minúsculas): con la cuenta, dice
+ * de qué sorteo era el sello, porque volver a sellar la misma lista da la misma huella.
+ */
+export type Tarde = { ok: true; ronda: number; huellaLista: string; cierreS: number; faltaban: number } | { ok: false; motivo: SinDevolucion };
 
 const no = (motivo: SinDevolucion): Tarde => ({ ok: false, motivo });
 
@@ -62,10 +66,11 @@ function iguales(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * La ronda del `seal` del contrato oficial que lleva el sobre, si el sobre es el de `hash` (el de la transacción interna
- * o el del fee-bump). `"otro-sobre"` si el hash no coincide, `"no-es-sello"` si no es un `seal` del contrato oficial.
+ * La ronda y la huella de la lista del `seal` del contrato oficial que lleva el sobre, si el sobre es el de `hash` (el de
+ * la transacción interna o el del fee-bump). `"otro-sobre"` si el hash no coincide, `"no-es-sello"` si no es un `seal`
+ * del contrato oficial o la huella no son 32 bytes.
  */
-function rondaDelSobre(hash: string, sobre: string, o: { passphrase: string; contractId: string }): number | "otro-sobre" | "no-es-sello" {
+function rondaDelSobre(hash: string, sobre: string, o: { passphrase: string; contractId: string }): { ronda: number; huellaLista: string } | "otro-sobre" | "no-es-sello" {
   const leida = TransactionBuilder.fromXDR(sobre, o.passphrase) as Transaction | FeeBumpTransaction;
   const interna = "innerTransaction" in leida ? leida.innerTransaction : leida;
   const hashes = [hex(interna.hash()), hex(leida.hash())];
@@ -87,7 +92,10 @@ function rondaDelSobre(hash: string, sobre: string, o: { passphrase: string; con
   const v = r.value as unknown;
   const ronda = typeof v === "bigint" ? v : BigInt(String(v));
   if (ronda < 1n || ronda > BigInt(Number.MAX_SAFE_INTEGER)) return "no-es-sello";
-  return Number(ronda);
+  const lista = llamada.args[1];
+  const huella = lista && lista.type === "scvBytes" ? bytesDe(lista.value) : null;
+  if (!huella || huella.length !== 32) return "no-es-sello";
+  return { ronda: Number(ronda), huellaLista: hex(huella) };
 }
 
 /** El resultado dice que la única operación quedó atrapada: el contrato devolvió un error (o entró en pánico). */
@@ -125,18 +133,19 @@ function nombraOtroError(diagnosticos: readonly string[]): boolean {
 export function selloQueEntroTarde(hash: string, c: Consulta, o: { passphrase: string; contractId: string }): Tarde {
   if (c.status !== "FAILED") return no("no-fallo");
   if (!c.sobre || !c.resultado || typeof c.cierreS !== "number" || !Number.isFinite(c.cierreS) || c.cierreS <= 0) return no("sin-datos");
-  let ronda: number | "otro-sobre" | "no-es-sello";
+  let leido: { ronda: number; huellaLista: string } | "otro-sobre" | "no-es-sello";
   let quedoAtrapada: boolean;
   try {
-    ronda = rondaDelSobre(hash, c.sobre, o);
+    leido = rondaDelSobre(hash, c.sobre, o);
     quedoAtrapada = atrapada(c.resultado);
   } catch {
     return no("sin-datos");
   }
-  if (typeof ronda !== "number") return no(ronda);
+  if (typeof leido === "string") return no(leido);
   if (!quedoAtrapada) return no("otra-falla");
   if (c.diagnosticos?.length && nombraOtroError(c.diagnosticos)) return no("otro-error");
+  const { ronda, huellaLista } = leido;
   const faltaban = horaDeLaRonda(ronda) - Math.floor(c.cierreS);
   if (faltaban >= MARGEN_DEL_CONTRATO_S) return no("a-tiempo");
-  return { ok: true, ronda, cierreS: Math.floor(c.cierreS), faltaban };
+  return { ok: true, ronda, huellaLista, cierreS: Math.floor(c.cierreS), faltaban };
 }
