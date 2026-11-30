@@ -34,6 +34,13 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
  * los fines de línea. El 25 de noviembre de 2026 se regrabó así desde el estado actual de la rama principal (691885bd) y desde el
  * punto donde nació esta rama (e7ab071d): las dos veces salió igual, byte por byte, a este archivo (SHA-256
  * 6a85d381191d35a0c58ec40f48de284d2409065bc6c2b6ee17ffb2c81a1dfd9a, con fines de línea LF). Por eso no depende de esta rama.
+ *
+ * El 29 de noviembre de 2026 se regrabó con el cambio del issue 269, que suma las cabeceras de seguridad de los servicios
+ * (`workers/cabeceras.ts`) a toda respuesta de la sala. Antes de aceptarlo se comparó línea por línea con el archivo anterior:
+ * 268 respuestas cambian solo porque suman `strict-transport-security`, `referrer-policy`, `x-content-type-options` o, en las
+ * JSON, `content-security-policy`, con los valores de ese archivo; ninguna otra cabecera, ningún estado y ningún cuerpo
+ * cambian, y las otras 9 líneas quedan iguales. SHA-256 del archivo nuevo, con fines de línea LF:
+ * 4127aa3189d3ff4145249a48f14430d294eb3ebd0b5db9602d03693ad49c07c5.
  */
 const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const RONDA = 40_000_000;
