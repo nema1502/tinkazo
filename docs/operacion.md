@@ -64,7 +64,7 @@ La cuenta, hasta que el evento termine, con los costos de la lista de Antes del 
 | `creditos: null` | Pollar no contesta. Diez minutos se usa el último saldo; después, los canjes nuevos se pausan solos | Esperar y avisar. Quien ya canjeó sigue sellando |
 | `cuponesHoy` sube sin tarjetas repartidas | Alguien está usando códigos que no se dieron (una foto de la pila) | `pausar` y anular el lote |
 | `error-config` o `error-interno` en el registro del Worker | Algo de configuración o del objeto | `pausar` y revisar, sin desplegar |
-| `porDevolver24h` por encima de 0 | Sellos que entraron tarde y no se devolvieron solos. Cada sorteo se devuelve una sola vez, una vez por cuenta en 24 horas y cinco veces en total en 24 horas: lo que pasa de ahí queda pendiente, igual que una falla que no se pudo probar | Nada durante el evento. Después, devolverlos a mano con el exporte (`workers/patrocinio/README.md`, El sello que entró tarde) |
+| `porDevolver24h` por encima de 0 | Sellos que entraron tarde y no se devolvieron solos. Cada sorteo se devuelve una sola vez, una vez por cuenta en 24 horas y cinco veces en total en 24 horas: lo que pasa de ahí queda pendiente, igual que una falla que no se pudo probar. Con una devolución por cuenta al día, dos intentos tardíos del mismo clic alcanzan para dejar una cuenta en cero | Si una cuenta quedó sin sorteos o escribe, darle el sorteo en el momento con `node scripts/cupones.mjs dar` (no hace falta desplegar ni pausar). El resto, después del evento (`workers/patrocinio/README.md`, El sello que entró tarde) |
 | `pagos.gasto24h` pasa el 80 % de `pagos.topeStroops` | El portero va a dejar de pagar premios y retiros al llegar al tope de sus comisiones (el de los sellos es otro) | Subir el tope en caliente (hasta 10 XLM) o pausar la forma que más gasta |
 | `pagos.premio.fallo24h` o `pagos.retiro.fallo24h` cerca de `pagos.rechazosPorDia` | Los pagos que la red rechazó al aplicarse se acercan al tope de esa forma: pasado, da `503 fondo` hasta que el día corra | Mirar el registro del Worker, pausar esa forma y ver por qué la red los rechaza (una línea sacada, un saldo gastado) |
 | `faltaAltas` con `pagos-premio`, `retiros`, `costo-retiro`, `alta-premio`, `tablas-pagos` o `tablas-alta-premio` | Esa forma quedó apagada: variable mal escrita, sin su configuración o sin su tabla | Sin desplegar: lo demás, los sellos y los sorteos siguen. Avisar a quien mantiene el proyecto |
@@ -89,9 +89,10 @@ Durante el evento no se toca Pollar ni ninguna bandera del sitio o del portero, 
 2. **El estado de cada lote**, para el informe: `node scripts/cupones.mjs estado --lote <evento> --json`.
 3. **Exportar todo**, fuera del repositorio:
    `curl -fsS -H "Authorization: Bearer $T" $P/v1/patrocinio/exportar -o exporte-AAAA-MM-DD.json`
-4. **Bajar el tope general** a 15 XLM y sumar a mano los sorteos que falten a la cuenta de quien organiza.
-5. Anotar créditos y XLM gastados contra lo cargado.
-6. **Volver la regla de límite de Cloudflare a 60 pedidos en 10 segundos**, con el valor anotado antes, si se subió o se apagó para el evento. La misma ráfaga de Antes del evento tiene que mostrar algún `429`.
+4. **Los sellos que no se devolvieron solos**: en el exporte, las filas de `devoluciones_pendientes` con motivo `tope`, `tope-general`, `mismo-sorteo` o `sin-probar` que todavía no se dieron. Con el hash se mira el sello y, si fue por la ronda, se le da el sorteo a esa cuenta con `node scripts/cupones.mjs dar` (`workers/patrocinio/README.md`, El sello que entró tarde). No esperar: `porDevolver24h` del estado cuenta solo el último día y esas filas se borran a los 35 días.
+5. **Bajar el tope general** a 15 XLM y sumar a mano los sorteos que falten a la cuenta de quien organiza.
+6. Anotar créditos y XLM gastados contra lo cargado.
+7. **Volver la regla de límite de Cloudflare a 60 pedidos en 10 segundos**, con el valor anotado antes, si se subió o se apagó para el evento. La misma ráfaga de Antes del evento tiene que mostrar algún `429`.
 
 ## Cómo cortar, de menos a más
 
