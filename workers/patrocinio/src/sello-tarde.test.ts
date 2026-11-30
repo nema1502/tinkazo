@@ -33,7 +33,7 @@ describe("un sello que entró tarde y el contrato rechazó", () => {
   it("la noche del 13 de noviembre: entró con 25 s por delante y se comprueba con lo que guardó la red", () => {
     const t = sello();
     const r = selloQueEntroTarde(t.hash, selloQueEntro({ xdr: t.xdr, ronda: RONDA, faltaban: 25 }), O);
-    expect(r).toEqual({ ok: true, ronda: RONDA, cierreS: horaDeLaRonda(RONDA) - 25, faltaban: 25 });
+    expect(r).toEqual({ ok: true, ronda: RONDA, huellaLista: "07".repeat(32), cierreS: horaDeLaRonda(RONDA) - 25, faltaban: 25 });
   });
 
   it("con 29 s todavía es tarde; con 30 el contrato lo aceptaba, así que la falla fue otra", () => {
