@@ -81,10 +81,13 @@ export const AJUSTE_VENTA_PAUSADA = "venta_pausada";
 /** Lo más que se convierte en sorteos de un solo pago que llegó de más o dos veces: el resto queda suelto, para devolverlo. */
 export const CONVERSION_MAXIMA = 50;
 /**
- * Con la venta por unidad, un pago chico sin orden no escribe fila: USDC por debajo de 0,50 (estricto: el costo de un retiro de
- * 0,50 se sigue anotando) y otra moneda por debajo de 1 unidad. Suma al contador del día y el cursor pasa por encima.
+ * Con la venta por unidad, un pago chico sin orden no escribe fila: USDC por debajo de 0,01 y otra moneda por debajo de 1
+ * unidad. Suma al contador del día y el cursor pasa por encima. El umbral del USDC queda muy por debajo del precio de un
+ * sorteo (0,50): todo pago que alguien manda para organizar, aunque llegue sin la nota, con la nota mal copiada o con lo que
+ * descontó un exchange, queda en los sueltos y se puede asignar o devolver. Lo de abajo son centavos que nadie manda para
+ * comprar, y mandar mil filas cuesta diez dólares de verdad.
  */
-export const CHICO_USDC = 5_000_000;
+export const CHICO_USDC = 100_000;
 export const CHICO_OTRO = 10_000_000;
 /** El ajuste con los pagos chicos sin fila del día (UTC): `{"dia":"AAAA-MM-DD","n":…}`. Solo cifras. */
 export const AJUSTE_PAGOS_CHICOS = "cobros_chicos_dia";

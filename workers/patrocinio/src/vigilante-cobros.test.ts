@@ -126,21 +126,44 @@ describe("ponerse al día y los pagos chicos", () => {
     expect(m.cobros.pagosChicosHoy(m.hora())).toBe(5000);
   });
 
-  it("0,50 justos sin orden siguen escribiendo su fila, y 0,4999999 no", async () => {
+  it("0,01 justos sin orden siguen escribiendo su fila, y 0,0099999 no", async () => {
     const m = montar();
     const ana = await conOrden(m);
     const [justo] = m.h.sumar(
-      { monto: "0.5000000" },
-      { monto: "0.4999999" },
+      { monto: "0.0100000" },
+      { monto: "0.0099999" },
       { monto: "0.9999999", nativo: true },
       { monto: "1.0000000", nativo: true },
     );
     await m.pago(ana.token, ana.id);
     expect(m.sueltos().map((s) => [s.operacion === justo ? "justo" : s.activo, s.motivo, s.monto])).toEqual([
-      ["justo", "sin-nota", 5_000_000],
+      ["justo", "sin-nota", 100_000],
       ["XLM", "otro-activo", 10_000_000],
     ]);
     expect(m.cobros.pagosChicosHoy(m.hora())).toBe(2);
+  });
+
+  it("con 0,50 por sorteo, un pago de 0,40 sin nota o con la nota mal copiada queda suelto y se puede devolver", async () => {
+    const m = montarPagos({ PRECIOS: "sorteo:0.50:1:365" }, { porUnidad: true });
+    const ana = await conOrden(m as M, 1);
+    const [sinNota, malCopiada, menosDelMinimo] = m.h.sumar(
+      { monto: "0.4000000" },
+      { monto: "0.4000000", nota: `tk:o:${ana.id.slice(0, -1)}` },
+      { monto: "0.4750000" },
+    );
+    expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { pagada: false } });
+    expect(m.sueltos().map((s) => [s.operacion, s.motivo, s.monto, s.estado])).toEqual([
+      [sinNota, "sin-nota", 4_000_000, "suelto"],
+      [malCopiada, "nota-desconocida", 4_000_000, "suelto"],
+      [menosDelMinimo, "sin-nota", 4_750_000, "suelto"],
+    ]);
+    expect(m.cobros.pagosChicosHoy(m.hora())).toBe(0);
+    // Administración lo ve en la lista y lo puede marcar devuelto.
+    const lista = await m.admin.atender("sueltos-lista", {});
+    expect(JSON.stringify(lista.cuerpo)).toContain(sinNota);
+    expect(await m.admin.atender("sueltos-asignar", { operacion: sinNota, devuelto: true, ref: "devolucion-0001" })).toEqual({ estado: 200, cuerpo: { ok: true, repetido: false } });
+    expect(m.sueltos().find((s) => s.operacion === sinNota)).toMatchObject({ estado: "devuelto" });
+    expect(quedan(m as M)).toBe(0);
   });
 
   it("un pago chico con la nota de una orden sí se ata a ella", async () => {

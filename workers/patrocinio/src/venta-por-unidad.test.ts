@@ -500,12 +500,13 @@ describe("el renglón que dice cómo prender la venta por unidad en la red princ
   const hoy = /^PRECIOS = "([^"]*)"/m.exec(mainnet)?.[1];
 
   it("deja únicamente el producto por unidad, sin el primer paquete ni paquetes fijos", () => {
-    expect(sugerido).toBe("sorteo:1:1:365");
+    // El precio aprobado el 30 de noviembre de 2026: 0,50 por sorteo, de 1 a 50 de a uno.
+    expect(sugerido).toBe("sorteo:0.50:1:365");
     const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", ALTAS_PAGO: "1", CUENTA_COBROS: COBROS, PRECIOS: sugerido ?? "" });
     const p = preciosPublicos(cfg);
     expect(p.alta).toBeNull();
     expect(p.paquetes).toEqual([]);
-    expect(p.unidad).toMatchObject({ producto: "sorteo", usdc: "1", dias: 365 });
+    expect(p.unidad).toMatchObject({ producto: "sorteo", usdc: "0.50", dias: 365, minimo: 1, maximo: 50, paso: 1 });
   });
 
   it("los precios de hoy no traen el producto sorteo: la venta por unidad sigue apagada", () => {

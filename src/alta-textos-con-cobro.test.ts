@@ -6,6 +6,7 @@ import {
   FECHA_DEL_GRATIS_MES,
   FRASES_DEL_GRATIS_MES,
   FRASES_SIN_COBRO,
+  MAX_SORTEOS_GRATIS_MES,
   PARA_MAS_CON_COBRO,
   TEXTOS_COBRO,
   TEXTOS_GRATIS_MES,
@@ -175,7 +176,14 @@ describe("lo que cambia con la compra", () => {
       expect(largo(CON_FECHA[l].titPortada as string), l).toBeGreaterThanOrEqual(50);
       expect(largo(CON_FECHA[l].titPortada as string), l).toBeLessThanOrEqual(60);
       for (const k of ["descPrecios", "descPortada", "descMeetup"]) {
-        for (const v of [CON_FECHA[l][k] as string, conGratisMes(CON_FECHA[l][k] as string, l, 5)]) {
+        // Con cada número que el build permite en el gratis por mes, de 1 a MAX_SORTEOS_GRATIS_MES.
+        const n = Array.from({ length: MAX_SORTEOS_GRATIS_MES }, (_x, i) => i + 1);
+        if (l === "en" && k === "descPrecios") {
+          expect(conGratisMes(CON_FECHA.en.descPrecios as string, "en", 10)).toBe(
+            "Taking part and checking a draw are always free. Organizers get 10 free Live draws a month, while there's room. For more, they pay for each one they run.",
+          );
+        }
+        for (const v of [CON_FECHA[l][k] as string, ...n.map((x) => conGratisMes(CON_FECHA[l][k] as string, l, x))]) {
           expect(largo(v), `${l} ${k}: ${v}`).toBeGreaterThanOrEqual(140);
           expect(largo(v), `${l} ${k}: ${v}`).toBeLessThanOrEqual(160);
         }
@@ -192,6 +200,9 @@ describe("lo que cambia con la compra", () => {
     expect(es.tmCompraB).toContain("puede bajar a 20 ganadores");
     expect(en.tmCompraB).toContain("up to 50 winners, and one with more winners uses 2");
     expect(en.tmCompraB).toContain("may drop to 20 winners");
+    // La venta por unidad no vende el primer paquete: una cuenta sin activar no tiene dónde comprar, así que los términos no
+    // prometen que la primera compra la activa.
+    for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraB, l).not.toMatch(/activ/i);
     // Lo que cuenta es lo que llega: desde un exchange, el monto más su comisión, y lo que llega de menos da lo que paga.
     expect(es.tmCompraPago).toContain("si pagás desde un exchange, mandá el monto más su comisión");
     expect(en.tmCompraPago).toContain("if you pay from an exchange, send the amount plus its fee");

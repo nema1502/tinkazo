@@ -189,7 +189,7 @@ export const TEXTOS_COBRO: Textos = {
     // terminos.html: qué se compra, a la vista, y lo demás plegado.
     tmCompraT: "Si comprás sorteos oficiales",
     tmCompraB:
-      "Lo que comprás son sorteos oficiales, para sellar en el modo Oficial. Antes de pagar, la pantalla dice cuántos son, cuánto cuestan y por cuántos días valen, contados desde que llega tu pago. Si tu cuenta todavía no estaba activada, tu primera compra también la activa. Cada sorteo oficial cubre un sorteo de hasta 50 ganadores, y uno de más ganadores usa 2. Si la red se encarece mucho, ese tope puede bajar a 20 ganadores, y lo decimos en esta página. No son saldo: no se retiran, no se transfieren y no se cambian por dinero. Participar en un sorteo sigue siendo gratis, siempre.",
+      "Lo que comprás son sorteos oficiales, para sellar en el modo Oficial. Antes de pagar, la pantalla dice cuántos son, cuánto cuestan y por cuántos días valen, contados desde que llega tu pago. Cada sorteo oficial cubre un sorteo de hasta 50 ganadores, y uno de más ganadores usa 2. Si la red se encarece mucho, ese tope puede bajar a 20 ganadores, y lo decimos en esta página. No son saldo: no se retiran, no se transfieren y no se cambian por dinero. Participar en un sorteo sigue siendo gratis, siempre.",
     tmCompraEscribir: 'Para pedir una devolución o preguntar por un pago, escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> con la nota o el número de tu compra.',
     tmCompraMas: "Pagos, devoluciones y datos",
     tmCompraPago:
@@ -220,7 +220,7 @@ export const TEXTOS_COBRO: Textos = {
     prPaqQr: "Paying with your bank's QR, in bolivianos, adds {primera} the first time and {siguientes} after that. The first time includes verifying your identity.",
     tmCompraT: "If you buy Live draws",
     tmCompraB:
-      "What you buy are Live draws, to seal in Live mode. Before you pay, the screen says how many they are, what they cost and for how many days they last, counted from when your payment arrives. If your account wasn't activated yet, your first purchase activates it too. Each Live draw covers a draw of up to 50 winners, and one with more winners uses 2. If the network gets much more expensive, that cap may drop to 20 winners, and we'll say so on this page. They aren't a balance: they can't be withdrawn, transferred or exchanged for money. Joining a draw is still always free.",
+      "What you buy are Live draws, to seal in Live mode. Before you pay, the screen says how many they are, what they cost and for how many days they last, counted from when your payment arrives. Each Live draw covers a draw of up to 50 winners, and one with more winners uses 2. If the network gets much more expensive, that cap may drop to 20 winners, and we'll say so on this page. They aren't a balance: they can't be withdrawn, transferred or exchanged for money. Joining a draw is still always free.",
     tmCompraEscribir: 'To ask for a refund or about a payment, write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> with the memo or the number of your purchase.',
     tmCompraMas: "Payments, refunds and data",
     tmCompraPago:
@@ -510,6 +510,11 @@ export function cambiosDelGratisMes(n: number): Cambios {
         `La primera vez, tus ${n} sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir ${n} más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.`,
       ],
       ["Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio", `Para darte tus ${n} sorteos oficiales gratis de cada mes, ese servicio`],
+      // La descripción de Precios con la compra, como en inglés: en español la frase general ya cabe en los 160 caracteres.
+      [
+        "Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, paga cada uno que organiza.",
+        `Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar. Para más, paga cada uno que organiza.`,
+      ],
       ["Quien organiza tiene sus primeros 3 sorteos oficiales gratis.", `Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar.`],
       [
         "Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
@@ -525,6 +530,12 @@ export function cambiosDelGratisMes(n: number): Cambios {
         `Your first ${n} free Live draws last 60 days. After that, each month, while there's room, you can get ${n} more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.`,
       ],
       ["To give you your 3 free Live draws only once, that service", `To give you your ${n} free Live draws each month, that service`],
+      // La descripción de Precios con la compra (`CON_COBRO.descPrecios`), antes que la frase general: con ella pasaría de 160
+      // caracteres con 10 sorteos. Esta frase está solo ahí, así que sin la compra nada cambia.
+      [
+        "Organizers run their first 3 Live draws for free. For more, they pay for each one they run.",
+        `Organizers get ${n} free Live draws a month, while there's room. For more, they pay for each one they run.`,
+      ],
       ["Organizers run their first 3 Live draws for free.", `Organizers run ${n} Live draws for free every month, while there's room.`],
       [
         "Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",

@@ -26,18 +26,20 @@ export const TEXTOS_ALTA_SIN_PAGO: { es: Record<string, string>; en: Record<stri
 
 /**
  * Las de la caja del acceso y la de «Se te acabaron», con nombre propio y siempre en el diccionario: con la compra en el
- * build, la pantalla las pide cuando el servidor no vende nada ahora (o con un cupón en mano, en la caja), para no
- * nombrar un paquete sin su botón (`cuenta-lista-estado.ts`, `ui/sin-sorteos.ts`). Son las mismas de arriba.
+ * build, la pantalla las pide cuando el servidor no vende el primer paquete (la venta por unidad no lo vende, o no se
+ * vende nada ahora) o con un cupón en mano, en la caja, para no nombrar un paquete sin su botón (`cuenta-lista-estado.ts`,
+ * `ui/sin-sorteos.ts`). Las de la caja no nombran el cupón de tu evento: con la compra abierta, Oficial no se pide con el
+ * cupón de un evento, y la caja ofrece solo el campo del cupón. La de «Se te acabaron» es la de arriba.
  */
 export const TEXTOS_ALTA_SIN_VENTA: { es: Record<string, string>; en: Record<string, string> } = {
   es: {
-    altaTextoSinVenta: TEXTOS_ALTA_SIN_PAGO.es.altaTexto as string,
-    altaYaActivadaSinVenta: TEXTOS_ALTA_SIN_PAGO.es.altaYaActivada as string,
+    altaTextoSinVenta: "Si tenés un cupón, usalo acá.",
+    altaYaActivadaSinVenta: "Si tenés un cupón, usalo acá.",
     cupoOfCeroTextoSinVenta: TEXTOS_ALTA_SIN_PAGO.es.cupoOfCeroTexto as string,
   },
   en: {
-    altaTextoSinVenta: TEXTOS_ALTA_SIN_PAGO.en.altaTexto as string,
-    altaYaActivadaSinVenta: TEXTOS_ALTA_SIN_PAGO.en.altaYaActivada as string,
+    altaTextoSinVenta: "If you have a coupon, use it here.",
+    altaYaActivadaSinVenta: "If you have a coupon, use it here.",
     cupoOfCeroTextoSinVenta: TEXTOS_ALTA_SIN_PAGO.en.cupoOfCeroTexto as string,
   },
 };
