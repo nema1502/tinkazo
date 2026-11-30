@@ -139,6 +139,37 @@ describe("un borrador de cuentas sin pagar", () => {
   });
 });
 
+describe("un borrador de cuentas sin poder ver la red", () => {
+  it("dice lo de siempre sin conexión y no que no se abre: con la red de vuelta y pagada, se activa", async () => {
+    const x = armar({ tipo: "sin-consulta" });
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p, deCuentas());
+    expect(vistaDe(p)).toBe("previa");
+    expect(texto(p, "#cpo-h")).toBe("Sin conexión");
+    expect(texto(p, "#cpo-linea")).toBe("No pudimos ver si ya se pagó.");
+    expect(botonesDe(p)).not.toContain("Armarla de nuevo");
+    expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Volver a mirar"]);
+    // Ya estaba pagada (una que ya se activó y vuelve para crear su sala): al volver a mirar con la red de vuelta, se activa.
+    x.red = { tipo: "pagada", suma: d(1.9) };
+    boton(p, "Volver a mirar").click();
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    expect(x.hecho).toEqual(["activar"]);
+  });
+
+  it("con la red de vuelta y sin pagar, recién ahí dice que no se abre, sin ofrecer pagar", async () => {
+    const x = armar({ tipo: "sin-consulta" });
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p, deCuentas());
+    expect(texto(p, "#cpo-h")).toBe("Sin conexión");
+    x.red = { tipo: "no-pagada", suma: 0n };
+    boton(p, "Volver a mirar").click();
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola"));
+    expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/);
+    expect(x.hecho).toEqual([]);
+  });
+});
+
 describe("un borrador de cuentas ya pagado", () => {
   const pagada: LecturaDeComision = { tipo: "pagada", suma: d(1.9) };
 

@@ -7,8 +7,9 @@ import {
   antesDeActivar,
   contarRechazoDeActivar,
   crearTablasDeActivar,
+  corteDeCuentas,
   cupoDeCuenta,
-  notaEsDelEvento,
+  formaDeLaNota,
   tomarNota,
 } from "../../workers/sala/src/activar-cupos";
 import { RECHAZOS_POR_CONEXION, RECHAZOS_POR_FICHA, VENTANA_CAMPANA_MS } from "../../workers/sala/src/campana";
@@ -90,28 +91,88 @@ describe("la nota de la comisión", () => {
   });
 });
 
-describe("si la nota ya es de un evento, sin tomarla", () => {
-  const tomar = (nota: string, evento: string, ahora = AHORA) => tomarNota(sql, { nota, evento, ahora });
-  const esDe = (nota: string, evento: string, ahora = AHORA) => notaEsDelEvento(sql, { nota, evento, ahora });
+describe("con qué forma ya se activó un evento, sin tomar la nota", () => {
+  const tomar = (nota: string, evento: string, cuentas: boolean, ahora = AHORA) => tomarNota(sql, { nota, evento, ahora, cuentas });
+  const forma = (nota: string, evento: string, ahora = AHORA) => formaDeLaNota(sql, { nota, evento, ahora });
+  /** Lo que Tus campañas guardó de una activación: solo importa el texto. */
+  const guardada = (evento: string, texto: Record<string, unknown>) =>
+    sql(
+      "INSERT INTO campanas_de_cuenta (cuenta, evento, texto, firma, empresa, zona, abre_ms, cierra_ms, sorteo_ms, en_ms, hasta_ms) " +
+        "VALUES ('G', ?, ?, 'f', 'e', 'UTC', 0, 0, 0, 0, ?)",
+      evento,
+      JSON.stringify(texto),
+      AHORA + 86_400_000,
+    );
+  /** Una nota tomada por la sala de antes del cambio: sin decir su forma. */
+  const deAntes = (nota: string, evento: string) =>
+    sql("INSERT INTO activar_nota (nota, evento, hasta) VALUES (?, ?, ?)", nota, evento, AHORA + DIAS_DE_LA_NOTA * 86_400_000);
 
   it("sin activación no es de nadie, y mirarla no la toma ni escribe nada", () => {
-    expect(esDe("1234567890123", "evento-a")).toBe(false);
+    expect(forma("1234567890123", "evento-a")).toBeNull();
     expect(sql("SELECT 1 FROM activar_nota")).toEqual([]);
-    expect(tomar("1234567890123", "evento-b")).toBe(true);
+    expect(tomar("1234567890123", "evento-b", false)).toBe(true);
   });
 
-  it("tomada es del evento que la tomó y no de otro con la misma nota", () => {
-    tomar("1234567890123", "evento-a");
-    expect(esDe("1234567890123", "evento-a")).toBe(true);
-    expect(esDe("1234567890123", "evento-b")).toBe(false);
-    expect(esDe("9999999999999", "evento-a")).toBe(false);
+  it("tomada por una de cuentas es cuentas, y por una de personas es otra", () => {
+    tomar("1234567890123", "evento-a", true);
+    tomar("9999999999999", "evento-b", false);
+    expect(forma("1234567890123", "evento-a")).toBe("cuentas");
+    expect(forma("9999999999999", "evento-b")).toBe("otra");
+    // Otro evento con la misma nota no ve ninguna forma: la nota no es suya.
+    expect(forma("1234567890123", "evento-c")).toBeNull();
+  });
+
+  it("la forma no cambia con la misma nota: personas primero y cuentas después sigue siendo otra", () => {
+    tomar("1234567890123", "evento-a", false);
+    expect(tomar("1234567890123", "evento-a", true)).toBe(true);
+    expect(forma("1234567890123", "evento-a")).toBe("otra");
+    tomar("9999999999999", "evento-b", true);
+    expect(tomar("9999999999999", "evento-b", false)).toBe(true);
+    expect(forma("9999999999999", "evento-b")).toBe("cuentas");
   });
 
   it("pasados los 31 días ya no es de nadie, aunque la fila siga escrita", () => {
-    tomar("1234567890123", "evento-a");
+    tomar("1234567890123", "evento-a", true);
     const despues = AHORA + DIAS_DE_LA_NOTA * 86_400_000 + 1;
-    expect(esDe("1234567890123", "evento-a", despues)).toBe(false);
-    expect(esDe("1234567890123", "evento-a", AHORA + DIAS_DE_LA_NOTA * 86_400_000)).toBe(true);
+    expect(forma("1234567890123", "evento-a", despues)).toBeNull();
+    expect(forma("1234567890123", "evento-a", AHORA + DIAS_DE_LA_NOTA * 86_400_000)).toBe("cuentas");
+  });
+
+  it("una nota de antes del cambio la dice el texto guardado: de personas es otra, de cuentas es cuentas, sin texto null", () => {
+    deAntes("1111111111111", "evento-p");
+    guardada("evento-p", { evento: "evento-p", identidad: "persona" });
+    deAntes("2222222222222", "evento-c");
+    guardada("evento-c", { evento: "evento-c" });
+    deAntes("3333333333333", "evento-s");
+    expect(forma("1111111111111", "evento-p")).toBe("otra");
+    expect(forma("2222222222222", "evento-c")).toBe("cuentas");
+    expect(forma("3333333333333", "evento-s")).toBeNull();
+  });
+
+  it("una de cuentas que vuelve a tomar una nota de antes del cambio la deja dicha", () => {
+    deAntes("3333333333333", "evento-s");
+    expect(tomar("3333333333333", "evento-s", true)).toBe(true);
+    expect(forma("3333333333333", "evento-s")).toBe("cuentas");
+  });
+
+  it("la tabla de antes, sin la columna, la recibe sin perder sus filas", () => {
+    const db = new DatabaseSync(":memory:");
+    const viejo: Ejecutar = (consulta, ...parametros) => db.prepare(consulta).all(...parametros) as never;
+    viejo("CREATE TABLE activar_nota (nota TEXT PRIMARY KEY, evento TEXT NOT NULL, hasta INTEGER NOT NULL)");
+    viejo("INSERT INTO activar_nota (nota, evento, hasta) VALUES ('1234567890123', 'evento-a', ?)", AHORA + 86_400_000);
+    crearTablasDeActivar(viejo, AHORA);
+    crearTablasDeActivar(viejo, AHORA + 1);
+    expect(viejo("SELECT nota, evento, cuentas FROM activar_nota")).toEqual([{ nota: "1234567890123", evento: "evento-a", cuentas: null }]);
+  });
+});
+
+describe("el corte de las campañas de cuentas", () => {
+  it("es la primera vez que corrió la sala y no se mueve después", () => {
+    const db = new DatabaseSync(":memory:");
+    const otro: Ejecutar = (consulta, ...parametros) => db.prepare(consulta).all(...parametros) as never;
+    crearTablasDeActivar(otro, AHORA);
+    crearTablasDeActivar(otro, AHORA + 86_400_000);
+    expect(corteDeCuentas(otro, AHORA + 2 * 86_400_000)).toBe(AHORA);
   });
 });
 

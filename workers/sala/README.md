@@ -536,12 +536,24 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    Estos pasos viven en `verificarQuienOrganiza` (`activar.ts`), que usan también las rutas de Tus campañas.
 4a. Las campañas de cuentas ya no se activan solas. Desde el 30 de noviembre de 2026, una campaña sin `"identidad": "persona"`
    (de cuentas, que tiene siempre premios en dólares y le crea una cuenta a cada persona que se anota) contesta
-   `409 {"error":"cuentas-con-dolares"}`, después de la sesión y antes de los topes por cuenta, de la red y del portero: no gasta un
-   lugar del día ni mira nada. La única que sigue es una que ya se activó con su pago, la que tiene la nota de su evento tomada
-   (paso 7): el panel vuelve a pedirla para crear la sala más cerca de la hora de abrir, y sigue como siempre. Lo mira
-   `notaEsDelEvento` (`activar-cupos.ts`), que solo lee. El panel no cobra un borrador de cuentas (ver Lo que dice el panel,
-   abajo), y una campaña de cuentas que necesite Tinkazo se firma a mano con la llave de siempre. La regla vive en
-   `esDeCuentasConDolares` (`src/campana/reglas-de-activar.ts`), la misma que mira el panel.
+   `409 {"error":"cuentas-con-dolares"}`, después de la sesión y antes de los topes por cuenta y del portero: no gasta un lugar del
+   día ni da ningún acceso. Siguen dos, que la sala de antes ya activaba:
+   - La que ya se activó de cuentas con su pago: la nota de su evento (paso 7) la tomó una campaña de cuentas. El panel vuelve a
+     pedirla para crear la sala más cerca de la hora de abrir, y sigue como siempre, con su pago de los últimos 30 días.
+   - La que pagó su comisión antes del corte, aunque no haya llegado a activarse (la sala o el portero estaban caídos, se cerró la
+     pestaña o el panel esperaba la hora). El corte es la primera vez que corrió esta sala: queda escrito en la tabla
+     `activar_corte` del objeto `Cupos` y no se mueve. En el paso 5 solo suma lo pagado antes del corte. Si alcanza, se activa y la
+     nota queda de cuentas. Si no alcanza (no pagó, o pagó después del corte), `409 cuentas-con-dolares` y no `402`: pagar ahora
+     no la abre. Con Horizon caído es `502 red`, como siempre.
+
+   Si la nota de su evento la tomó una campaña de personas, es `409` sin mirar la red: activar primero una de personas no abre
+   después una de cuentas con el mismo evento. La forma la guarda la nota al tomarse (columna `cuentas` de `activar_nota`: 1 de
+   cuentas, 0 de personas). Una nota tomada antes del cambio no la dice: la dice el texto que quedó guardado en Tus campañas, y
+   sin texto cuenta el pago de antes del corte. Lo miran `formaDeLaNota` y `corteDeCuentas` (`activar-cupos.ts`), que solo leen.
+   Pasados los 31 días la nota se libera, como antes, y para entonces el pago ya no cuenta (paso 5): una campaña de cuentas
+   activada hace más de 30 días tampoco se volvía a activar con la sala de antes. El panel no cobra un borrador de cuentas (ver Lo
+   que dice el panel, abajo), y una campaña de cuentas que necesite Tinkazo se firma a mano con la llave de siempre. La regla vive
+   en `esDeCuentasConDolares` (`src/campana/reglas-de-activar.ts`), la misma que mira el panel.
 4b. El evento tiene una sola dueña (ver Tus campañas, abajo): si ya es de otra cuenta, `409 {"error":"evento-ajeno"}` sin mirar
    la red.
 5. El pago, en Horizon de la red principal (solo lectura, sin llave, 8 segundos por pedido y 1 MB por respuesta), en la historia
@@ -557,8 +569,9 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    (`COSTO_RETIRO`) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
    entero. Con dos premios de 50 y el costo en 0,50 son 101, y `falta` es lo que falta para llegar a eso. Con premio en mano no
    hay premios que mandar y el saldo no se mira.
-7. La nota: la primera activación pagada se queda con la nota de su evento por 31 días. Otro evento con la misma nota (dos
-   nombres con la misma huella) no se activa con ese pago: `402 no-pagada`.
+7. La nota: la primera activación pagada se queda con la nota de su evento por 31 días, y guarda si era de cuentas o de personas
+   (no cambia después). Otro evento con la misma nota (dos nombres con la misma huella) no se activa con ese pago:
+   `402 no-pagada`.
 8. El acceso: la sala le pide al portero (`PORTERO_URL`) `POST /v1/alta/organizadora` con la cabecera `x-sala-secreto` y
    `{"cuenta","evento"}`. Es idempotente. Con el tope del día del portero lleno (`429 cupo`), `429 cupo-portero` con
    `Retry-After` hasta que se libera el lugar más viejo. Si no contesta o rechaza de otra forma (también con `409 evento-usado`,
@@ -573,10 +586,12 @@ arriba, y `503 sin-portero` si el portero no la atiende con su secreto: la sala 
 se recuerda un minuto. Con cualquier otra respuesta el panel no ofrece pagar.
 
 **Lo que dice el panel con un borrador de cuentas.** El panel de quien organiza toma el borrador, pero no ofrece pagar ni le
-pregunta nada a la sala: dice Esta campaña ya no se activa sola, con la línea Armala de nuevo y la gente se anota con Google, y el
-botón Armarla de nuevo, que suelta el borrador y lleva al armador. Si el borrador ya está pagado (una campaña que ya se activó y
-vuelve para crear su sala) sigue como siempre, y si la sala igual contesta `409 cuentas-con-dolares` el panel dice Tu pago está a
-salvo. Avisale a Tinkazo, sin reintentar solo.
+pregunta nada a la sala. Cuando la red dice que no está pagado, dice Esta campaña ya no se activa sola, con la línea Armala de
+nuevo y la gente se anota con Google, y el botón Armarla de nuevo, que suelta el borrador y lleva al armador. Mientras mira, si no
+puede ver la red o si hay un pago en el aire o en duda, muestra el cobro de siempre (su espera, Sin conexión o la duda, con Volver
+a mirar) sin ofrecer pagar: con la red lenta, una que ya se pagó no ve que no se abre. Si el borrador ya está pagado (una campaña
+que ya se activó y vuelve para crear su sala, o una pagada antes del corte) sigue como siempre y decide la sala. Si la sala igual
+contesta `409 cuentas-con-dolares`, el panel dice Tu pago está a salvo. Avisale a Tinkazo, sin reintentar solo.
 
 Las cuentas, los montos, el emisor y la nota se calculan con las funciones puras del sitio (`src/campana/comision.ts`,
 `src/stellar/comision-config.ts`, `src/stellar/retiro-config.ts`), importadas con ruta relativa y no copiadas: el panel y la sala

@@ -233,17 +233,18 @@ import {
   confirmarToma,
   contarRechazoDeActivar,
   contarRechazoDeCuenta,
+  corteDeCuentas,
   crearTablasDeActivar,
   cupoDeCuenta,
   duenaDelEvento,
   eventoLibre,
+  formaDeLaNota,
   guardarCampanaDeCuenta,
   marcarEventoSellado,
   pendientesDeBarrido,
   prepararToma,
   reescribirHuellaDeEvento,
   reservarCorreoDeToma,
-  notaEsDelEvento,
   tomarNota,
   topeDeCuenta,
 } from "./activar-cupos";
@@ -573,13 +574,18 @@ export class Cupos extends DurableObject<Env> {
   }
 
   /** Toma la nota de la comisión para este evento: un pago sirve a un solo evento (ver `tomarNota`). */
-  async activarNota(nota: string, evento: string): Promise<boolean> {
-    return tomarNota(this.sql, { nota, evento, ahora: Date.now() });
+  async activarNota(nota: string, evento: string, cuentas: boolean): Promise<boolean> {
+    return tomarNota(this.sql, { nota, evento, ahora: Date.now(), cuentas });
   }
 
-  /** Si la nota de la comisión ya es de este evento, sin tomarla (ver `notaEsDelEvento`). */
-  async activarNotaDelEvento(nota: string, evento: string): Promise<boolean> {
-    return notaEsDelEvento(this.sql, { nota, evento, ahora: Date.now() });
+  /** Con qué forma ya se activó este evento con su pago, sin tomar la nota (ver `formaDeLaNota`). */
+  async activarFormaDeLaNota(nota: string, evento: string): Promise<"cuentas" | "otra" | null> {
+    return formaDeLaNota(this.sql, { nota, evento, ahora: Date.now() });
+  }
+
+  /** El corte de las campañas de cuentas (ver `corteDeCuentas`). */
+  async activarCorteDeCuentas(): Promise<number> {
+    return corteDeCuentas(this.sql, Date.now());
   }
 
   async permitir(ip: string): Promise<Permiso> {
@@ -2244,8 +2250,9 @@ const rutas = {
           rechazo: (ip, ficha) => cupos.activarRechazo(ip, ficha),
           cuenta: (cuenta, evento) => cupos.activarCuenta(cuenta, evento),
           anotar: (cuenta, evento) => cupos.activarAnotar(cuenta, evento),
-          nota: (nota, evento) => cupos.activarNota(nota, evento),
-          notaDelEvento: (nota, evento) => cupos.activarNotaDelEvento(nota, evento),
+          nota: (nota, evento, cuentas) => cupos.activarNota(nota, evento, cuentas),
+          formaDeLaNota: (nota, evento) => cupos.activarFormaDeLaNota(nota, evento),
+          corteDeCuentas: () => cupos.activarCorteDeCuentas(),
           // Antes de decir de quién es un evento, se mira de quién son las salas anteriores a la dueña (hasta 10 por pedido).
           eventoLibre: async (cuenta, evento) => {
             await barrerSalasViejas(puertoDeBarrido(env, cupos));

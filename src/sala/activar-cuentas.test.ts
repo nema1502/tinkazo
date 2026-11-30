@@ -3,6 +3,7 @@ import { notaDeLaComision } from "../campana/comision";
 import { activarCampana } from "../../workers/sala/src/activar";
 import { verificarFirma } from "../../workers/sala/src/firma";
 import {
+  CORTE_DE_LA_PRUEBA,
   HORA_DE_LA_PRUEBA,
   LLAVE_AUTO_PUBLICA,
   PERSONAS_PRENDIDAS,
@@ -16,8 +17,9 @@ vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 /**
  * Desde el 30 de noviembre de 2026 `POST /v1/activar` no firma una campaña de cuentas: tiene siempre premios en dólares y le crea
  * una cuenta a cada persona que se anota. Contesta `409 cuentas-con-dolares` con la sesión verificada y antes de gastar un lugar
- * del día, de mirar la red y de pedir el acceso al portero. La única que sigue es la que ya se activó con su pago (su nota ya es
- * de su evento). Las de personas, con dólares o con premio en mano, no cambian.
+ * del día y de pedir el acceso al portero. Siguen dos, que la sala de antes ya activaba: la que ya se activó de cuentas con su
+ * pago, y la que pagó antes del corte (la primera vez que corrió esta sala) aunque no haya llegado a activarse. Una nota tomada
+ * por una campaña de personas no deja pasar a una de cuentas con el mismo evento. Las de personas no cambian.
  */
 const EVENTO = "casa-andina-k7p2";
 /** Sin la identidad de personas: una campaña de cuentas. */
@@ -43,16 +45,63 @@ afterEach(() => {
 });
 
 describe("una campaña de cuentas en el Worker entero", () => {
-  it("pagada y con fondos, no se firma: 409 cuentas-con-dolares sin mirar la red ni pedir el acceso al portero", async () => {
+  it("pagada después del corte y con fondos, no se firma: 409 cuentas-con-dolares sin pedir el acceso al portero", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     const texto = JSON.stringify(m.campana(DE_CUENTAS));
     expect(JSON.parse(texto)).not.toHaveProperty("identidad");
     const r = await m.activar({ texto, sesion: m.organizadora.token });
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
-    expect(m.horizon.paginasPedidas).toBe(0);
-    expect(m.horizon.cuentasMiradas).toEqual([]);
     expect(m.portero.llamadas).toEqual([]);
+  });
+
+  it("sin ningún pago también es 409 y no pide pagar: pagar ahora no la abre", async () => {
+    m.horizon.pagos = [];
+    const r = await m.activar(pedido());
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
+  });
+
+  it("pagada antes del corte y sin activar todavía, se firma como con la sala de antes, y después sigue como ya activada", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+    const r = await m.activar(pedido());
+    expect(r.status).toBe(200);
+    const c = (await r.json()) as { texto: string; firma: string };
+    expect(JSON.parse(c.texto)).not.toHaveProperty("identidad");
+    expect(verificarFirma(c.texto, c.firma, LLAVE_AUTO_PUBLICA)).toBe(true);
+    expect(m.mundo.ejecutar("cupos", "SELECT cuentas FROM activar_nota WHERE evento = ?", EVENTO)).toEqual([{ cuentas: 1 }]);
+    // Ya activada de cuentas: vuelve a activarse aunque el pago que alcanza sea de después del corte.
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    expect((await m.activar(pedido())).status).toBe(200);
+  });
+
+  it("con una parte pagada antes del corte y el resto después, es 409: solo cuenta lo de antes", async () => {
+    const antes = Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60;
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { monto: "1.0000000" }), m.pagoCompleto(EVENTO, { monto: "1.0000000", cuandoS: antes })];
+    const r = await m.activar(pedido());
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
+  });
+
+  it("con la red caída es 502 red, como siempre: con la duda no se dice que no se abre", async () => {
+    m.horizon.caido = true;
+    const r = await m.activar(pedido());
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "red" });
+  });
+
+  it("personas primero y cuentas después con el mismo evento: la de cuentas es 409 sin mirar la red", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+    expect((await m.activar(pedido({}))).status).toBe(200);
+    const miradas = m.horizon.paginasPedidas;
+    const r = await m.activar(pedido());
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
+    expect(m.horizon.paginasPedidas).toBe(miradas);
+    expect(m.portero.llamadas).toHaveLength(1);
+    // Lo guardado en Tus campañas sigue siendo la de personas.
+    const guardado = m.mundo.ejecutar("cupos", "SELECT texto FROM campanas_de_cuenta WHERE evento = ?", EVENTO);
+    expect(JSON.parse(String(guardado[0]?.texto))).toMatchObject({ identidad: "persona" });
   });
 
   it("con un valor de identidad que no es persona también: es de cuentas", async () => {
@@ -98,10 +147,14 @@ describe("una campaña de cuentas en el Worker entero", () => {
 });
 
 describe("una campaña de cuentas que ya se activó con su pago", () => {
-  /** La activación directa, con topes de mentira: `yaActivada` dice si la nota del evento ya es suya. */
-  async function activarConNotaDelEvento(yaActivada: boolean): Promise<{ estado: number; cuerpo: Record<string, unknown>; miradas: string[] }> {
+  /** La activación directa, con topes de mentira: `forma` es con qué forma ya se activó el evento. */
+  async function activarConForma(
+    forma: "cuentas" | "otra" | null,
+    cambios: Record<string, unknown> = DE_CUENTAS,
+  ): Promise<{ estado: number; cuerpo: Record<string, unknown>; miradas: string[]; tomadas: string[] }> {
     const miradas: string[] = [];
-    const r = await activarCampana(pedido(), {
+    const tomadas: string[] = [];
+    const r = await activarCampana(pedido(cambios), {
       env: { ...VARIABLES_DE_ACTIVAR, ...PERSONAS_PRENDIDAS },
       ahora: HORA_DE_LA_PRUEBA,
       ip: "190.129.10.20",
@@ -115,31 +168,62 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
         rechazo: async () => undefined,
         cuenta: async () => ({ ok: true }),
         anotar: async () => undefined,
-        nota: async () => true,
-        notaDelEvento: async (nota, evento) => {
-          miradas.push(`${nota}:${evento}`);
-          return yaActivada;
+        nota: async (nota, evento, cuentas) => {
+          tomadas.push(`${nota}:${evento}:${cuentas}`);
+          return true;
         },
+        formaDeLaNota: async (nota, evento) => {
+          miradas.push(`${nota}:${evento}`);
+          return forma;
+        },
+        corteDeCuentas: async () => CORTE_DE_LA_PRUEBA,
         eventoLibre: async () => true,
         guardarCampana: async () => ({ ok: true }),
       },
     });
-    return { ...r, miradas };
+    return { ...r, miradas, tomadas };
   }
 
-  it("con la nota ya de su evento se vuelve a firmar como siempre: las ya activadas siguen como están", async () => {
+  const NOTA = (): string => notaDeLaComision(EVENTO);
+
+  it("ya activada de cuentas se vuelve a firmar como siempre, con un pago de después del corte: las ya activadas siguen como están", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
-    const r = await activarConNotaDelEvento(true);
+    const r = await activarConForma("cuentas");
     expect(r.estado).toBe(200);
-    expect(r.miradas).toEqual([`${notaDeLaComision(EVENTO)}:${EVENTO}`]);
+    expect(r.miradas).toEqual([`${NOTA()}:${EVENTO}`]);
+    expect(r.tomadas).toEqual([`${NOTA()}:${EVENTO}:true`]);
     expect(JSON.parse(String(r.cuerpo.texto))).not.toHaveProperty("identidad");
   });
 
-  it("sin la nota tomada es 409 cuentas-con-dolares", async () => {
+  it("con la nota tomada por una de personas es 409 cuentas-con-dolares sin mirar la red", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
-    const r = await activarConNotaDelEvento(false);
+    const r = await activarConForma("otra");
     expect(r.estado).toBe(409);
     expect(r.cuerpo).toEqual({ error: "cuentas-con-dolares" });
     expect(m.horizon.paginasPedidas).toBe(0);
+    expect(r.tomadas).toEqual([]);
+  });
+
+  it("sin la nota tomada y con el pago de después del corte es 409 cuentas-con-dolares", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    const r = await activarConForma(null);
+    expect(r.estado).toBe(409);
+    expect(r.cuerpo).toEqual({ error: "cuentas-con-dolares" });
+    expect(r.tomadas).toEqual([]);
+  });
+
+  it("sin la nota tomada y con el pago de antes del corte se firma, y la nota queda de cuentas", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 1 })];
+    const r = await activarConForma(null);
+    expect(r.estado).toBe(200);
+    expect(r.tomadas).toEqual([`${NOTA()}:${EVENTO}:true`]);
+  });
+
+  it("una de personas no mira la forma de la nota y la toma como de personas", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    const r = await activarConForma(null, {});
+    expect(r.estado).toBe(200);
+    expect(r.miradas).toEqual([]);
+    expect(r.tomadas).toEqual([`${NOTA()}:${EVENTO}:false`]);
   });
 });

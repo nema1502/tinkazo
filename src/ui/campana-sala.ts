@@ -2118,10 +2118,13 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     });
     // Sin pagar todavía, el pago se ofrece solo si la sala dijo que puede activar. Mientras pregunta, un botón apagado.
     if (cm.estado().tipo !== "pagada" && salaDeActivar !== "lista") {
-      // Una campaña de cuentas con premios en dólares no se cobra: se dice por qué y se ofrece armarla de nuevo.
-      // Mientras se mira si ya se pagó, un botón apagado: una que ya se activó y vuelve para crear su sala sigue sin ese aviso.
+      // Una campaña de cuentas con premios en dólares no se cobra: se dice por qué y se ofrece armarla de nuevo. Solo cuando la
+      // red ya dijo que no está pagada. Mientras se mira, sin poder ver la red, o con un pago en el aire o en duda, queda el cobro
+      // de siempre (su espera, su aviso de sin conexión o de duda y su Volver a mirar, sin ofrecer pagar): una que ya se pagó y
+      // vuelve para crear su sala, con la red lenta o caída, no ve que no se abre ni se la empuja a armarla de nuevo.
       if (salaDeActivar === "cuentas") {
-        if (cm.estado().tipo === "mirando") return { titulo: tx("cpoCargando"), linea: "", principal: { texto: tx("cpoCargando"), accion: "preguntar", apagado: true } };
+        const t = cm.estado().tipo;
+        if (t === "mirando" || t === "sin-mirar" || t === "duda" || t === "pagando") return null;
         return con("cpoAcCuentasT", "cpoAcCuentasL", "cpoAcArmar", "armar");
       }
       if (salaDeActivar === "preguntando") return { titulo: tx("cpoCargando"), linea: "", principal: { texto: tx("cpoCargando"), accion: "preguntar", apagado: true } };

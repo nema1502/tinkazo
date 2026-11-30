@@ -311,6 +311,8 @@ export interface BusquedaDeComision {
   umbral: bigint;
   /** Los pagos anteriores a este instante (segundos Unix) no cuentan. */
   desdeS: number;
+  /** Si está, los pagos de este instante (segundos Unix) en adelante no cuentan: solo suma lo pagado antes. */
+  hastaS?: number;
 }
 
 export type LecturaDelPago = { tipo: "ok"; suma: bigint } | { tipo: "red" };
@@ -340,6 +342,8 @@ export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<
       // Un registro sin fecha no se puede ubicar: no cuenta, pero tampoco corta la mirada.
       if (creado === null) continue;
       if (creado < b.desdeS) return { tipo: "ok", suma };
+      // Un pago de después del corte no suma, pero la mirada sigue hacia los más viejos.
+      if (b.hastaS !== undefined && creado >= b.hastaS) continue;
       const aporte = aporteDelPago(rec, b);
       if (aporte !== null) suma += aporte;
       if (suma >= b.umbral) return { tipo: "ok", suma };
@@ -440,10 +444,18 @@ export interface TopesDeActivar {
   rechazo(ip: string, ficha: string): Promise<void>;
   cuenta(cuenta: string, evento: string): Promise<{ ok: true } | { ok: false; esperaS: number }>;
   anotar(cuenta: string, evento: string): Promise<void>;
-  /** Toma la nota de la comisión para este evento: `false` si ya es de otro evento (ver `tomarNota`). */
-  nota(nota: string, evento: string): Promise<boolean>;
-  /** Si la nota ya es de este evento, sin tomarla: el evento ya se activó con su pago (ver `notaEsDelEvento`). */
-  notaDelEvento(nota: string, evento: string): Promise<boolean>;
+  /**
+   * Toma la nota de la comisión para este evento: `false` si ya es de otro evento (ver `tomarNota`). `cuentas` dice si la toma
+   * una campaña de cuentas.
+   */
+  nota(nota: string, evento: string, cuentas: boolean): Promise<boolean>;
+  /**
+   * Con qué forma ya se activó este evento con su pago, sin tomar la nota: `cuentas`, `otra` (de personas) o null si la nota no
+   * es de este evento (ver `formaDeLaNota`).
+   */
+  formaDeLaNota(nota: string, evento: string): Promise<"cuentas" | "otra" | null>;
+  /** El corte de las campañas de cuentas, en milisegundos: la primera vez que corrió esta sala (ver `corteDeCuentas`). */
+  corteDeCuentas(): Promise<number>;
   /** Si este evento no tiene otra dueña. Antes de esto se mira, si hace falta, las salas anteriores a la dueña. */
   eventoLibre(cuenta: string, evento: string): Promise<boolean>;
   /** Guarda la campaña de la cuenta para Tus campañas. Dice `ajeno` si el evento ya es de otra cuenta. */
@@ -585,9 +597,12 @@ export async function verificarCuentaDeCampanas(
  * Activa una campaña: comprueba la sesión, el texto, el pago de la comisión y los fondos, le da acceso a quien organiza en el
  * portero y recién entonces firma. El orden va del más barato al más caro, y nada se firma si algún paso duda.
  *
- * Una campaña de cuentas (sin `"identidad": "persona"`) ya no se activa sola: con la sesión verificada contesta
- * `409 cuentas-con-dolares`, sin gastar un lugar del día ni mirar la red. Crea una cuenta por cada persona que se anota, y eso
- * cuesta por persona. La excepción es la que ya se activó con su pago, cuya nota ya es de su evento: sigue como estaba.
+ * Una campaña de cuentas (sin `"identidad": "persona"`) ya no se activa sola: contesta `409 cuentas-con-dolares`. Crea una
+ * cuenta por cada persona que se anota, y eso cuesta por persona. Siguen dos, que la sala de antes ya activaba: la que ya se
+ * activó de cuentas con su pago (su nota la tomó una campaña de cuentas) y la que pagó su comisión antes del corte, la primera
+ * vez que corrió esta sala, aunque no haya llegado a activarse. Si la nota de su evento la tomó una campaña de personas, es
+ * `409` sin mirar la red. Si no, se mira la red: con un pago de después del corte, o sin pago, también es `409`, porque pagar
+ * ahora no la abre.
  *
  * Una campaña de personas con premios en dólares se activa así, con dos condiciones propias: la sala tiene que
  * tener las campañas de personas prendidas (si no, `503 personas-apagadas`, porque después no podría crear su sala) y en la
@@ -627,10 +642,16 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   if (cuenta === null || cuenta !== campana.organizadora) return error(403, "organizadora");
 
   // Una campaña de cuentas con premios en dólares ya no se activa sola: crea una cuenta por cada persona que se anota, y eso
-  // cuesta por persona. Se dice antes de gastar un lugar del día y de mirar la red. La que ya se activó con su pago (su nota ya es
-  // de este evento) se sigue activando como siempre: el panel la vuelve a pedir para crear la sala más cerca de la hora.
-  if (esDeCuentasConDolares(campana) && !(await d.topes.notaDelEvento(notaDeLaComision(campana.evento), campana.evento))) {
-    return error(409, "cuentas-con-dolares");
+  // cuesta por persona. La que ya se activó de cuentas con su pago se sigue activando como siempre: el panel la vuelve a pedir
+  // para crear la sala más cerca de la hora. Si la nota de su evento la tomó una de personas, no se mira nada más. Si nadie la
+  // tomó, solo cuenta lo pagado antes del corte (`corteS`): un pago de antes del cambio todavía la abre, uno de después no.
+  const deCuentas = esDeCuentasConDolares(campana);
+  const nota = notaDeLaComision(campana.evento);
+  let corteS: number | undefined;
+  if (deCuentas) {
+    const forma = await d.topes.formaDeLaNota(nota, campana.evento);
+    if (forma === "otra") return error(409, "cuentas-con-dolares");
+    if (forma === null) corteS = Math.floor((await d.topes.corteDeCuentas()) / 1000);
   }
 
   // Un evento tiene una sola dueña: si ya es de otra cuenta, ni se mira la red. Con la misma respuesta aunque la sala no exista.
@@ -644,15 +665,17 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   const enMano = campana.enMano === true;
   const servicio = servicioDeLaCampana({ premios: campana.premios, enMano }, config.pb, config.minimo, campana.precioDelEvento ?? 0n);
   const umbral = umbralPagado(servicio, config.costo);
-  const nota = notaDeLaComision(campana.evento);
   const pagos = await sumarLaComision(d.f, {
     cuenta: config.cuenta,
     origen: cuenta,
     nota,
     umbral,
     desdeS: Math.floor(d.ahora / 1000) - DIAS_DEL_PAGO * 86_400,
+    ...(corteS !== undefined ? { hastaS: corteS } : {}),
   });
   if (pagos.tipo === "red") return error(502, "red");
+  // Una campaña de cuentas sin lo pagado antes del corte no se abre: pagar ahora no la arregla, y no se pide un pago.
+  if (pagos.suma < umbral && corteS !== undefined) return error(409, "cuentas-con-dolares");
   if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
 
   // Los premios que se van a pagar tienen que estar en la cuenta. En una campaña de personas, además, el costo de mandar cada
@@ -667,7 +690,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   }
 
   // Un pago sirve a un solo evento: si otro evento con la misma nota ya se activó con ella, para este no hay pago.
-  if (!(await d.topes.nota(nota, campana.evento))) return error(402, "no-pagada", { falta: umbral.toString(), nota });
+  if (!(await d.topes.nota(nota, campana.evento, deCuentas))) return error(402, "no-pagada", { falta: umbral.toString(), nota });
 
   const acceso = await darAcceso(d.f, { portero: config.portero, secreto, cuenta, evento: campana.evento, ahora: d.ahora });
   if (acceso.tipo === "cupo") return { ...error(429, "cupo-portero"), esperaS: acceso.esperaS };
