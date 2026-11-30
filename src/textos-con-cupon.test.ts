@@ -24,6 +24,20 @@ const REGALO = {
   en: "Run your first 3 Live draws for free. For more, use a coupon. Taking part and checking are always free.",
 } as const;
 const texto = (l: (typeof IDIOMAS)[number], k: string): string => String(T[l][k]);
+/**
+ * Las únicas frases que pueden nombrar dólares: lo que paga hoy quien organiza una campaña con premios en dólares
+ * digitales, que ya se cobra (issue 339). Sin montos: los pone la configuración del build.
+ */
+const FRASE_COMISION: Readonly<Record<string, { es: string; en: string }>> = {
+  faq3a: {
+    es: "Si organizás una campaña con premios en dólares digitales, pagás una comisión.",
+    en: "If you run a campaign with prizes in digital dollars, you pay a fee.",
+  },
+  rulF3B: {
+    es: "Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.",
+    en: "If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.",
+  },
+};
 
 /** La publicación de producción que abre en Oficial, con todo lo que pide. */
 const OFICIAL = {
@@ -159,15 +173,13 @@ describe("los textos del regalo de las páginas de lectura", () => {
     expect(texto("en", "tmPatrocinio")).toContain("In Test mode, Tinkazo covers the charge the network makes for sealing and drawing.");
     expect(texto("es", "cfCostoB")).toContain("En el modo Prueba lo paga Tinkazo.");
     expect(texto("en", "cfCostoB")).toContain("In Test mode Tinkazo pays it.");
+    // La respuesta de cuánto cuesta abre con el regalo y dice que paga quien organiza una campaña con premios en
+    // dólares digitales, sin montos, y que los precios están en Precios (issue 339).
     expect(
-      texto("es", "faq3a").startsWith(
-        `Hoy Tinkazo no cobra nada. Muy pronto publicamos los precios para quien organiza, y te avisamos antes de cobrar. ${REGALO.es}`,
-      ),
+      texto("es", "faq3a").startsWith(`${REGALO.es} ${FRASE_COMISION.faq3a?.es} Los precios están en la página Precios.`),
     ).toBe(true);
     expect(
-      texto("en", "faq3a").startsWith(
-        `Tinkazo charges nothing for now. We'll publish pricing for organizers very soon, and we'll tell you before we charge. ${REGALO.en}`,
-      ),
+      texto("en", "faq3a").startsWith(`${REGALO.en} ${FRASE_COMISION.faq3a?.en} The prices are on the Pricing page.`),
     ).toBe(true);
   });
 
@@ -216,8 +228,16 @@ describe("los textos del regalo de las páginas de lectura", () => {
 
   it("no prometen lo que todavía no existe: ni paquetes ni precios del modo Oficial, ni una sola forma de entrar", () => {
     for (const k of [...CLAVES, "prNoteComision"]) {
-      expect(texto("es", k), k).not.toMatch(/paquete|Bs\s?\d|US\$|d[oó]lar/i);
-      expect(texto("en", k), k).not.toMatch(/package|bundle|US\$|dollar/i);
+      expect(texto("es", k), k).not.toMatch(/paquete|Bs\s?\d|US\$/i);
+      expect(texto("en", k), k).not.toMatch(/package|bundle|US\$/i);
+      // Solo la frase de la comisión de hoy puede nombrar dólares: se saca y el resto se revisa entero.
+      const permitida = FRASE_COMISION[k];
+      if (permitida) {
+        expect(texto("es", k), k).toContain(permitida.es);
+        expect(texto("en", k), k).toContain(permitida.en);
+      }
+      expect(texto("es", k).replace(permitida?.es ?? "", ""), k).not.toMatch(/d[oó]lar/i);
+      expect(texto("en", k).replace(permitida?.en ?? "", ""), k).not.toMatch(/dollar/i);
     }
     // El regalo es para quien entra con su cuenta, sea cual sea la forma: ninguna de estas frases nombra Google.
     for (const k of DEL_REGALO) for (const l of IDIOMAS) expect(texto(l, k), `${l} ${k}`).not.toMatch(/Google/);

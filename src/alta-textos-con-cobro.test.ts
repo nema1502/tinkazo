@@ -69,8 +69,10 @@ describe("lo que cambia con la compra", () => {
     for (const t of todos()) for (const f of FRASES_SIN_COBRO) expect(t, `${f.source}: ${t.slice(0, 60)}`).not.toMatch(f);
     // Y lo que hoy dicen las páginas sí cae en esas frases: si el texto de hoy cambia, la lista se revisa.
     expect(FRASES_SIN_COBRO.some((f) => f.test(leer("index.html")))).toBe(true);
-    expect(FRASES_SIN_COBRO.some((f) => f.test(leer("precios.html")))).toBe(true);
-    expect(FRASES_SIN_COBRO.some((f) => f.test(leer("ruleta-de-nombres.html")))).toBe(true);
+    // Precios y la ruleta ya dicen lo que se cobra hoy (issue 339): ni que es gratis para todos ni que los precios se
+    // publican pronto.
+    expect(FRASES_SIN_COBRO.filter((f) => f.test(leer("precios.html"))).map((f) => f.source)).toEqual([]);
+    expect(FRASES_SIN_COBRO.filter((f) => f.test(leer("ruleta-de-nombres.html"))).map((f) => f.source)).toEqual([]);
   });
 
   it("la nota del logo sobre los planes que todavía no existen no cae en esas frases", () => {
