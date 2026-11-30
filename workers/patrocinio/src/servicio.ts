@@ -64,22 +64,23 @@ export const MARGEN_VENCIMIENTO_S = 600;
 
 /**
  * Cuántas veces en 24 horas móviles se le devuelve a una cuenta lo que gastó un sello que entró tarde (`sello-tarde.ts`).
- * Una cuenta de verdad lo ve una vez en una noche mala: el 13 de noviembre de 2026 fue una. Más que esto se parece a
- * alguien que manda sellos con la ronda justa para hacernos pagar comisiones sin gastar nada, y deja de devolverse.
+ * Cada devolución es una firma que ya se pagó y se vuelve a pagar en el reintento: una por cuenta y por día acota lo que
+ * se paga dos veces. Una cuenta de verdad lo ve una vez en una noche mala, como el 13 de noviembre de 2026. Además, cada
+ * sorteo se devuelve una sola vez (`Cupos.devolverSelloTardio`, `mismo-sorteo`). Lo que pasa los topes no se pierde:
+ * queda para devolverlo a mano (`devoluciones_pendientes`).
  */
-export const DEVOLUCIONES_POR_DIA = 3;
+export const DEVOLUCIONES_POR_DIA = 1;
 /**
- * Cuántas devoluciones de sellos que entraron tarde hace el portero en 24 horas móviles, sumando todas las cuentas. El
- * tope de arriba es por cuenta: con muchas cuentas del libro, alguien podría provocar sellos tardíos sin perder nada y
- * que la red nos cobre la comisión de cada uno. Pasado este número no se devuelve solo: queda para devolverlo a mano
- * (`tope-general` en `devoluciones_pendientes`), así quien de verdad lo perdió no lo pierde.
+ * Cuántas devoluciones de sellos que entraron tarde hace el portero en 24 horas móviles, sumando todas las cuentas. Es el
+ * mismo límite que el de arriba, para todo el portero: acota lo que se paga dos veces en un día aunque sean muchas
+ * cuentas. Pasado este número no se devuelve solo: queda para devolverlo a mano (`tope-general` en
+ * `devoluciones_pendientes`), así quien de verdad lo perdió no lo pierde.
  *
- * De dónde sale: la noche del 13 de noviembre de 2026 hubo un sello tardío en toda la red principal. Veinte cubren una
- * noche mala con un evento entero (varias mesas sellando a la vez con la red lenta) y acotan lo que se regala: el sello
- * fallido de esa noche cobró 5.478 stroops, así que veinte son unos 110.000 stroops por día, menos del 0,1 % del tope
- * general de 15 XLM (`TOPE_GENERAL_STROOPS`).
+ * De dónde sale: la noche del 13 de noviembre de 2026 hubo un sello tardío en toda la red principal. Cinco cubren una
+ * noche mala con varias mesas sellando a la vez con la red lenta, y lo que pase de ahí se mira a mano. El sello fallido
+ * de esa noche cobró 5.478 stroops, así que cinco son unos 27.000 stroops por día.
  */
-export const DEVOLUCIONES_POR_DIA_EN_TOTAL = 20;
+export const DEVOLUCIONES_POR_DIA_EN_TOTAL = 5;
 /** Los dos topes de arriba, como los piden `Cupos.devolverSelloTardio` y `Cupos.topeDeDevoluciones`. */
 const TOPES_DE_DEVOLUCION = { tope: DEVOLUCIONES_POR_DIA, topeGeneral: DEVOLUCIONES_POR_DIA_EN_TOTAL } as const;
 /**
@@ -731,7 +732,7 @@ export class Portero {
   /**
    * Un sello que entró a un ledger y falló: si lo que guardó la red prueba que el contrato lo rechazó por la ronda muy
    * cerca (`sello-tarde.ts`), la cuenta vuelve a como estaba antes del intento (`Cupos.devolverSelloTardio`), una sola
-   * vez y dentro de los dos topes del día (el de la cuenta y el de todo el portero). Nunca por lo que diga la página: la
+   * vez por sorteo y dentro de los dos topes del día (el de la cuenta y el de todo el portero). Nunca por lo que diga la página: la
    * consulta es del portero a su RPC. Queda en el registro (`sorteo-devuelto`, `devolucion-negada` o `sello-fallido` con
    * su motivo) y en `devueltos24h` del estado. Lo que niega un tope queda para devolverlo a mano.
    */
@@ -746,15 +747,16 @@ export class Portero {
       else this.cupos.soltarPendiente(hash);
       return false;
     }
-    const d = this.cupos.devolverSelloTardio(hash, this.reloj(), { ronda: t.ronda, faltaban: t.faltaban, ...TOPES_DE_DEVOLUCION });
+    const d = this.cupos.devolverSelloTardio(hash, this.reloj(), { ronda: t.ronda, huellaLista: t.huellaLista, faltaban: t.faltaban, ...TOPES_DE_DEVOLUCION });
     if (d.que === "devuelto") {
       this.registrar("sorteo-devuelto", { hash: corto(hash), motivo: "ronda-cerca", faltaban: t.faltaban, sorteos: d.sorteos });
       // Su derecho había vencido (o estaba por vencer): volvió en uno nuevo, para que se pueda usar de verdad.
       if (d.aNuevo) this.registrar("vencido-al-devolver", { hash: corto(hash), sorteos: d.aNuevo });
-    } else if (d.que === "tope" || d.que === "tope-general") {
+    } else if (d.que === "tope" || d.que === "tope-general" || d.que === "mismo-sorteo") {
       this.registrar("devolucion-negada", { hash: corto(hash), motivo: d.que });
-      // Queda para devolverlo a mano: en el exporte y en `porDevolver24h` del estado.
-      this.cupos.anotarPorDevolver(hash, f.cuenta, this.reloj(), d.que);
+      // Queda para devolverlo a mano: en el exporte y en `porDevolver24h` del estado. Con un tope del día, esa devolución
+      // a mano es la de este sorteo (`sorteos_devueltos`).
+      this.cupos.anotarPorDevolver(hash, f.cuenta, this.reloj(), d.que, t.huellaLista);
     }
     return d.que === "devuelto";
   }

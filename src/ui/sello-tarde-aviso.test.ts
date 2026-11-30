@@ -59,8 +59,12 @@ describe("qué se dice con un portero de antes (no anunció la devolución)", ()
   const sinSorteos = errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 });
   const viejo = { cobroPorUso: true, devuelve: false };
 
-  it("con cero sorteos, Se te acabaron como antes: ese portero no devuelve nada y no se promete", () => {
-    expect(avisoTrasFallarEnLaCadena(sinSorteos, { fallosEnLaCadena: 1, ...viejo })).toBeNull();
+  it("con cero sorteos, tampoco Se te acabaron: no fue la persona, y se dice a dónde escribir sin prometer que vuelve", () => {
+    expect(avisoTrasFallarEnLaCadena(sinSorteos, { fallosEnLaCadena: 1, ...viejo })).toBe("sin-sorteos-sin-devolucion");
+  });
+
+  it("lo mismo con el portero nuevo y un tope lleno: dos intentos tardíos del mismo clic, el primero vuelve y el segundo no", () => {
+    expect(avisoTrasFallarEnLaCadena(sinSorteos, { fallosEnLaCadena: 2, ...viejo })).toBe("sin-sorteos-sin-devolucion");
   });
 
   it("con otro error, el de siempre y que no fue su error, con a dónde escribir, sin prometer que vuelve", () => {
@@ -90,9 +94,15 @@ describe("los textos", () => {
     for (const l of ["es", "en"] as const) expect(T[l].selloTardeAvisoSinDevolucion, l).not.toMatch(/vuelve solo|comes back/);
   });
 
+  it("sin sorteos y sin el anuncio: que no fue un error de la persona y a dónde escribir, sin prometer que vuelve", () => {
+    expect(T.es.selloTardeSinSorteosSinDevolucion).toBe("La lista no quedó sellada a tiempo, y no fue un error tuyo. Un intento usó un sorteo oficial. Si te hace falta, escribinos a hola@tinkazo.app.");
+    expect(T.en.selloTardeSinSorteosSinDevolucion).toBe("Your list wasn't sealed in time, and it wasn't your fault. An attempt used a Live draw. If you need it back, write to us at hola@tinkazo.app.");
+    for (const l of ["es", "en"] as const) expect(T[l].selloTardeSinSorteosSinDevolucion, l).not.toMatch(/vuelve|comes back/);
+  });
+
   it("sin palabras técnicas, sin comillas angulares ni punto y coma", () => {
     for (const l of ["es", "en"] as const) {
-      for (const k of ["selloTardeSinSorteos", "selloTardeAviso", "selloTardeAvisoSinDevolucion"]) {
+      for (const k of ["selloTardeSinSorteos", "selloTardeAviso", "selloTardeAvisoSinDevolucion", "selloTardeSinSorteosSinDevolucion"]) {
         const s = T[l][k] ?? "";
         expect(s, `${l}.${k}`).not.toBe("");
         expect(s, `${l}.${k}`).not.toMatch(/[«»;]/);

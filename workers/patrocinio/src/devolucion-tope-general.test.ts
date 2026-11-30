@@ -49,7 +49,7 @@ describe("el tope de devoluciones por día de todo el portero", () => {
       const hash = (i + 1).toString(16).padStart(64, "0");
       s.e.cupos.reservar({ hash, cuenta: Keypair.random().publicKey(), metodo: "seal", estimado: 100_000, vence: Math.floor(ayer / 1000) + 240, ganadores: 1 }, ayer, lim);
       s.e.cupos.cerrar(hash, "fallo", 6_000);
-      expect(s.e.cupos.devolverSelloTardio(hash, ayer, { ronda: 1, faltaban: 25, tope: DEVOLUCIONES_POR_DIA, topeGeneral: DEVOLUCIONES_POR_DIA_EN_TOTAL })).toMatchObject({ que: "devuelto" });
+      expect(s.e.cupos.devolverSelloTardio(hash, ayer, { ronda: 1, huellaLista: "d".repeat(64), faltaban: 25, tope: DEVOLUCIONES_POR_DIA, topeGeneral: DEVOLUCIONES_POR_DIA_EN_TOTAL })).toMatchObject({ que: "devuelto" });
     }
     const m = await s.portero();
     const org = s.admitida(1);

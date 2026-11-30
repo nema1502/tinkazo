@@ -64,6 +64,7 @@ La cuenta, hasta que el evento termine, con los costos de la lista de Antes del 
 | `creditos: null` | Pollar no contesta. Diez minutos se usa el último saldo; después, los canjes nuevos se pausan solos | Esperar y avisar. Quien ya canjeó sigue sellando |
 | `cuponesHoy` sube sin tarjetas repartidas | Alguien está usando códigos que no se dieron (una foto de la pila) | `pausar` y anular el lote |
 | `error-config` o `error-interno` en el registro del Worker | Algo de configuración o del objeto | `pausar` y revisar, sin desplegar |
+| `porDevolver24h` por encima de 0 | Sellos que entraron tarde y no se devolvieron solos. Cada sorteo se devuelve una sola vez, una vez por cuenta en 24 horas y cinco veces en total en 24 horas: lo que pasa de ahí queda pendiente, igual que una falla que no se pudo probar. Con una devolución por cuenta al día, dos intentos tardíos del mismo clic alcanzan para dejar una cuenta en cero | Si una cuenta quedó sin sorteos o escribe, darle el sorteo en el momento con `node scripts/cupones.mjs dar` (no hace falta desplegar ni pausar). El resto, después del evento (`workers/patrocinio/README.md`, El sello que entró tarde) |
 | `pagos.gasto24h` pasa el 80 % de `pagos.topeStroops` | El portero va a dejar de pagar premios y retiros al llegar al tope de sus comisiones (el de los sellos es otro) | Subir el tope en caliente (hasta 10 XLM) o pausar la forma que más gasta |
 | `pagos.premio.fallo24h` o `pagos.retiro.fallo24h` cerca de `pagos.rechazosPorDia` | Los pagos que la red rechazó al aplicarse se acercan al tope de esa forma: pasado, da `503 fondo` hasta que el día corra | Mirar el registro del Worker, pausar esa forma y ver por qué la red los rechaza (una línea sacada, un saldo gastado) |
 | `faltaAltas` con `pagos-premio`, `retiros`, `costo-retiro`, `alta-premio`, `tablas-pagos` o `tablas-alta-premio` | Esa forma quedó apagada: variable mal escrita, sin su configuración o sin su tabla | Sin desplegar: lo demás, los sellos y los sorteos siguen. Avisar a quien mantiene el proyecto |
@@ -88,9 +89,10 @@ Durante el evento no se toca Pollar ni ninguna bandera del sitio o del portero, 
 2. **El estado de cada lote**, para el informe: `node scripts/cupones.mjs estado --lote <evento> --json`.
 3. **Exportar todo**, fuera del repositorio:
    `curl -fsS -H "Authorization: Bearer $T" $P/v1/patrocinio/exportar -o exporte-AAAA-MM-DD.json`
-4. **Bajar el tope general** a 15 XLM y sumar a mano los sorteos que falten a la cuenta de quien organiza.
-5. Anotar créditos y XLM gastados contra lo cargado.
-6. **Volver la regla de límite de Cloudflare a 60 pedidos en 10 segundos**, con el valor anotado antes, si se subió o se apagó para el evento. La misma ráfaga de Antes del evento tiene que mostrar algún `429`.
+4. **Los sellos que no se devolvieron solos**: en el exporte, las filas de `devoluciones_pendientes` con motivo `tope`, `tope-general`, `mismo-sorteo` o `sin-probar` que todavía no se dieron. Con el hash se mira el sello y, si fue por la ronda, se le da el sorteo a esa cuenta con `node scripts/cupones.mjs dar` (`workers/patrocinio/README.md`, El sello que entró tarde). No esperar: `porDevolver24h` del estado cuenta solo el último día y esas filas se borran a los 35 días.
+5. **Bajar el tope general** a 15 XLM y sumar a mano los sorteos que falten a la cuenta de quien organiza.
+6. Anotar créditos y XLM gastados contra lo cargado.
+7. **Volver la regla de límite de Cloudflare a 60 pedidos en 10 segundos**, con el valor anotado antes, si se subió o se apagó para el evento. La misma ráfaga de Antes del evento tiene que mostrar algún `429`.
 
 ## Cómo cortar, de menos a más
 
@@ -151,7 +153,7 @@ Las dos nacen apagadas en `[env.mainnet.vars]` de `workers/patrocinio/wrangler.t
 | `PRECIOS` | `"alta:4:3:90,p10:10:10:365"` | El primer paquete, 3 sorteos por 4 USDC para 90 días, y 10 sorteos por 10 USDC para un año. Sin el de 50. Vacía, valen estos mismos |
 | `SORTEO_SERVIDOR` | `"0"` | Sigue apagado: la persona firma su sorteo. El sitio lo usa solo con `VITE_SORTEO_SERVIDOR=1` en su build. Con el servicio apagado, el sitio sigue por el camino de siempre sin que nadie lo note |
 | `CARGAS` | `"0"` | Con `"1"`, la carga con QR, mientras las altas no estén pausadas y los créditos pasen el piso, lo reservado por las compras con QR en curso y `RESERVA_CARGA_CREDITOS` |
-| `RESERVA_CARGA_CREDITOS` | `"8400"` | Los créditos libres por encima del piso que tiene que haber para que la carga siga abierta, para que empiece una compra y para que nazca una orden nueva. La semana del evento va en 8400, lo que piden las tarjetas sin canjear: ninguna compra ni orden se come eso, y el canje de una tarjeta sí puede usarlo. El lunes vuelve a `"400"`. **Solo dígitos**, sin punto ni espacio: `"8400"`. Mal escrita (`"8.400"`, `"8 400"`, `"8,400"`) cierra la venta entera (ni orden nueva, ni carga, ni compra) y el estado dice `faltaAltas: ["reserva-carga-creditos"]`, también con la venta cerrada |
+| `RESERVA_CARGA_CREDITOS` | `"400"` | Los créditos libres por encima del piso que tiene que haber para que la carga siga abierta, para que empiece una compra y para que nazca una orden nueva. Va en 400: ninguna compra ni orden se come ese margen, y el canje de una tarjeta sí puede usarlo. Un valor mucho más alto que lo cargado cierra la venta sin que el sitio diga por qué, así que se sube solo si se carga de más. **Solo dígitos**, sin punto ni espacio: `"400"`. Mal escrita (`"4.000"`, `"4 000"`, `"4,000"`) cierra la venta entera (ni orden nueva, ni carga, ni compra) y el estado dice `faltaAltas: ["reserva-carga-creditos"]`, también con la venta cerrada |
 | `COMPRAS_QR` | `"0"` | Con `"1"`, la compra de un paquete pagando con QR. Pide además `ALTAS_PAGO` y `CARGAS` en `"1"`, `POLLAR_FONDEO` en `"inmediato"` y `RECARGO_QR` bien escrito. Con `"0"` no empieza ni carga ninguna compra nueva, y lo que ya está en camino se termina igual |
 | `COMPRAS_QR_DIA` | `"0"` | Cuántas compras con QR se pueden empezar por día (UTC) entre todas las personas. Cuenta cada compra que se da, también un cambio de producto. Renovar la misma no cuenta. Además, cada persona empieza como mucho 3 por día. Con `"0"`, ninguna. **Solo dígitos**: mal escrita (`"6.0"`, `"seis"`) cierra la venta entera y el estado dice `faltaAltas: ["compras-qr-dia"]` |
 | `COMPRAS_QR_PILOTO` | `""` | Las cuentas G del piloto, separadas por coma, además de las que se suman con `cupones.mjs piloto`. Vacía, nadie más que las sumadas a mano. Una mal escrita o mal copiada, o cualquier otra palabra, cierra la compra con QR entera (`503 compras-cerradas`, también para las sumadas a mano) y el estado dice `faltaAltas: ["compras-qr-piloto"]`. `"todos"` también la cierra, salvo que se pida además con `COMPRAS_QR_TODOS = "1"`: no va antes del evento. Mientras `ORDEN_USDC_PILOTO` no esté puesta, la lista vale también para la orden en dólares digitales: con cuentas en la variable, o con la variable vacía y una sola cuenta sumada a mano, una orden nueva pide la cuenta en la lista (la de la variable o una sumada a mano) y, si la variable está mal escrita, no nace para nadie (`503 fuera-del-piloto`). Con la variable vacía y nadie sumado a mano, la orden no mira la lista. Quien ya tiene una compra cargada saca su orden igual |
@@ -177,7 +179,7 @@ Antes de desplegar con `CUENTA_COBROS` cargada, mirar en la red principal que es
 | `ORDEN_USDC_TODOS` | no va | no va |
 | `ORDEN_USDC_PILOTO` | no va | no va: sin ella, la orden mira el piloto de la compra con QR |
 | `CUENTA_COBROS` | la cuenta de cobros | la misma |
-| `RESERVA_CARGA_CREDITOS` | `"8400"` | `"8400"` |
+| `RESERVA_CARGA_CREDITOS` | `"400"` | `"400"` |
 | `RECARGO_QR` | `"4:0.50"` | `"4:0.50"` |
 | `PATROCINIO_PERMITIDO` | la de la tabla (no vale con la venta cerrada) | la misma (vale) |
 

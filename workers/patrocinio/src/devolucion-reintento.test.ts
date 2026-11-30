@@ -96,7 +96,7 @@ describe("una falla que no se pudo probar se vuelve a mirar", () => {
 });
 
 describe("lo que el tope niega queda anotado para devolverlo a mano", () => {
-  it("la cuarta del día de una cuenta: no vuelve sola, queda en el exporte y en el estado", async () => {
+  it("la que pasa el tope del día de una cuenta: no vuelve sola, queda en el exporte y en el estado", async () => {
     const s = escena();
     const org = s.admitida(10);
     const m = await s.portero();
@@ -107,13 +107,13 @@ describe("lo que el tope niega queda anotado para devolverlo a mano", () => {
     }
     s.pasaLaEspera();
     await m.reconciliar();
-    const cuarto = s.sello(org);
-    await m.procesar(cuarto.xdr);
-    s.entroTarde(cuarto);
+    const siguiente = s.sello(org);
+    await m.procesar(siguiente.xdr);
+    s.entroTarde(siguiente);
     s.pasaLaEspera();
     expect(await m.reconciliar()).toBe(false);
     expect(s.quedan(org)).toBe(9);
-    expect(s.e.cupos.exportar(true).devoluciones_pendientes).toMatchObject([{ hash: cuarto.hash, cuenta: org.publicKey(), motivo: "tope" }]);
+    expect(s.e.cupos.exportar(true).devoluciones_pendientes).toMatchObject([{ hash: siguiente.hash, cuenta: org.publicKey(), motivo: "tope" }]);
     expect(s.e.cupos.resumen(s.e.ahora)).toMatchObject({ devueltos24h: DEVOLUCIONES_POR_DIA, porDevolver24h: 1 });
   });
 });
