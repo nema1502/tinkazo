@@ -1,6 +1,6 @@
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
-import { DIA_MS } from "./config";
+import { DIA_MS, inicioDelMesQueVieneBolivia } from "./config";
 import { Cupos, type Limites, sorteosDeUnSello } from "./cupos";
 import { sqlDePrueba } from "./sqlite-prueba";
 
@@ -338,5 +338,72 @@ describe("a qué sorteo respalda cada sello del portero", () => {
     expect(conSello(c, g, s).ok).toBe(true);
     expect(atar(c, s, "7")).toBe(false);
     expect(c.selloDelSorteo(CONTRATO, "7", enRed(g))).toBeNull();
+  });
+});
+
+describe("el gratis por mes en el gasto", () => {
+  /** El 1 de diciembre a las 00:00 de La Paz: el primer instante del mes que sigue a T0. */
+  const DICIEMBRE = Date.parse("2026-12-01T04:00:00.000Z");
+  /** El gratis del mes de `ahora`, como lo da la bienvenida mensual: vence el último instante de ese mes de Bolivia. */
+  const gratisDelMes = (c: Cupos, g: string, sorteos: number, ahora = T0) =>
+    c.otorgar({ usuario: `cuenta:${g}`, cuenta: g, origen: "gratis", ref: `mes:2026-11:${g}`, sorteos, dias: 60, vence: inicioDelMesQueVieneBolivia(ahora) - 1 }, ahora);
+  const usadosPorRef = (sql: ReturnType<typeof sqlDePrueba>) => Object.fromEntries(sql.exec("SELECT ref, usados FROM derechos").toArray().map((f) => [f.ref, f.usados]));
+
+  it("vence el último instante del mes de Bolivia y no pasa al siguiente", () => {
+    const { c } = nuevo();
+    const g = cuenta();
+    gratisDelMes(c, g, 5);
+    expect(c.quedan({ cuenta: g }, T0)).toMatchObject({ quedan: 5, proximoVence: { fecha: DICIEMBRE - 1, cuantos: 5 } });
+    expect(c.quedan({ cuenta: g }, DICIEMBRE - 2).quedan).toBe(5);
+    expect(c.quedan({ cuenta: g }, DICIEMBRE - 1).quedan).toBe(0);
+    expect(c.quedan({ cuenta: g }, DICIEMBRE).quedan).toBe(0);
+  });
+
+  it("un vencimiento que no es posterior a ahora no se escribe", () => {
+    const { c, sql } = nuevo();
+    const g = cuenta();
+    const base = { usuario: `cuenta:${g}`, cuenta: g, origen: "gratis" as const, ref: `mes:2026-11:${g}`, sorteos: 5, dias: 60 };
+    for (const vence of [T0, T0 - 1, T0 + 0.5, T0 + 3651 * DIA_MS]) expect(() => c.otorgar({ ...base, vence }, T0), String(vence)).toThrow();
+    expect(cuantasFilas(sql, "derechos")).toBe(0);
+  });
+
+  it("se gasta primero el del mes, después un cupón de 60 días y al final uno comprado de un año", () => {
+    const { c, sql } = nuevo();
+    const g = cuenta();
+    dar(c, g, 2, 365, "orden:COMPRADO");
+    dar(c, g, 2, 60, "cupon:CUPON");
+    gratisDelMes(c, g, 1);
+    sello(c, g);
+    expect(usadosPorRef(sql)).toEqual({ "orden:COMPRADO": 0, "cupon:CUPON": 0, [`mes:2026-11:${g}`]: 1 });
+    sello(c, g);
+    sello(c, g);
+    expect(usadosPorRef(sql)).toEqual({ "orden:COMPRADO": 0, "cupon:CUPON": 2, [`mes:2026-11:${g}`]: 1 });
+    sello(c, g);
+    expect(usadosPorRef(sql)).toEqual({ "orden:COMPRADO": 1, "cupon:CUPON": 2, [`mes:2026-11:${g}`]: 1 });
+  });
+
+  it("el sello del 30 a las 23:59 de La Paz gasta uno del mes, y el sorteo del 1 no gasta nada", () => {
+    const { c, sql } = nuevo();
+    const g = cuenta();
+    gratisDelMes(c, g, 1);
+    const alCierre = Date.parse("2026-12-01T03:59:00.000Z");
+    expect(sello(c, g, alCierre)).toMatchObject({ ok: true });
+    expect(usadosPorRef(sql)).toEqual({ [`mes:2026-11:${g}`]: 1 });
+    const elUno = DICIEMBRE + 30_000;
+    const sorteo = c.reservar({ hash: hash(), cuenta: g, metodo: "draw", estimado: 80_000, vence: Math.floor(elUno / 1000) + 240 }, elUno, LIM);
+    expect(sorteo).toMatchObject({ ok: true });
+    expect(usadosPorRef(sql)).toEqual({ [`mes:2026-11:${g}`]: 1 });
+    expect(c.quedan({ cuenta: g }, elUno).quedan).toBe(0);
+  });
+
+  it("un sello del 30 que vuelve después del cambio de mes vuelve a su derecho, que ya venció", () => {
+    const { c, sql } = nuevo();
+    const g = cuenta();
+    gratisDelMes(c, g, 1);
+    const h = hash();
+    expect(sello(c, g, Date.parse("2026-12-01T03:59:00.000Z"), { hash: h })).toMatchObject({ ok: true });
+    c.devolver(h);
+    expect(usadosPorRef(sql)).toEqual({ [`mes:2026-11:${g}`]: 0 });
+    expect(c.quedan({ cuenta: g }, DICIEMBRE + 1000).quedan).toBe(0);
   });
 });

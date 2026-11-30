@@ -45,6 +45,8 @@ BIENVENIDA_DIA = ""
 BIENVENIDA_HORA = ""
 BIENVENIDA_POR_IP = ""
 RESERVA_REGALO_CREDITOS = "3000"
+GRATIS_MES = "0"
+GRATIS_MES_TOPE = "100"
 
 # ---------- El portero de mainnet: otro Worker, en pm.tinkazo.app ----------
 # `npx wrangler@4 deploy --env mainnet`, con la palabra de quien mantiene el proyecto. Las variables y el objeto NO se
@@ -212,6 +214,14 @@ BIENVENIDA_POR_IP = ""
 # CREDITOS_POR_ALTA en "0" no guarda ninguno. Los cupones, los premios y las órdenes miran el piso solo. Hasta 50000. En
 # caliente: reserva_regalo (de 1 a 50000, y 0 vuelve a este valor).
 RESERVA_REGALO_CREDITOS = "3000"
+# El gratis por mes: solo "1" lo prende. Prendido, cada persona puede pedir BIENVENIDA_SORTEOS sorteos oficiales gratis una
+# vez por mes de Bolivia (UTC-4), que valen hasta el último instante de ese mes y no pasan al siguiente, y BIENVENIDA_DIAS no
+# se usa. Los frenos por día, hora y conexión cuentan solo personas nuevas, y el margen de arriba frena también a quien
+# renueva. En "0" o vacía, el regalo de siempre: una sola vez por persona.
+GRATIS_MES = "0"
+# Cuántas personas reciben el gratis por mes (nuevas y renovadas), entre todas: de 0 a 100000. Lleno, la cuenta se activa
+# igual, sin los sorteos (causa "mes"). En caliente: gratis_mes_tope (de 1 a 100000, y 0 vuelve a este valor).
+GRATIS_MES_TOPE = "100"
 # El acceso automático de quien organiza una campaña (POST /v1/alta/organizadora, que llama la sala con su secreto SALA_SECRETO
 # cuando comprueba que la comisión del evento se pagó): cuántos sorteos recibe por campaña, por cuántos días valen y cuántas
 # cuentas se admiten en 24 horas entre todas. Sin SALA_SECRETO cargado la ruta contesta 503 apagada. Los días son 10 y no 7: una

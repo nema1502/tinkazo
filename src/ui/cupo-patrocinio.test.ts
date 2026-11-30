@@ -461,3 +461,43 @@ describe("«Recibirlos» en la línea del cupo", () => {
     expect(texto("cupo-recibir")).toBeNull();
   });
 });
+
+describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** Los módulos otra vez, con la compuerta prendida: el diccionario se arma al importarlo. */
+  const conGratisMes = async (): Promise<void> => {
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.resetModules();
+    ({ app } = await import("../state"));
+    ({ iniciarCupo } = await import("./cupo-patrocinio"));
+    app.frozen = null;
+  };
+
+  it("con sorteos que quedan y los de este mes sin recibir, la línea los ofrece con el botón Recibirlos", async () => {
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBe(1);
+    expect(texto("cupo-linea")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("si ya recibió los de este mes, la línea de siempre y sin el botón Recibirlos", async () => {
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = null;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBe(1);
+    expect(texto("cupo-linea")).not.toBeNull();
+    expect(texto("cupo-linea")).not.toContain("Ya podés recibir");
+    expect(document.getElementById("cupo-recibir")).toBeNull();
+  });
+});

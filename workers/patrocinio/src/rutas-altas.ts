@@ -13,6 +13,8 @@
  *        El regalo deja su margen (`RESERVA_REGALO_CREDITOS`) por encima del piso. Activar deja solo el lugar de unas pocas
  *        altas de premio (`ALTAS_PREMIO_GUARDADAS` por `CREDITOS_POR_ALTA`: con `CREDITOS_POR_ALTA` en "0" no guarda ninguno),
  *        nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
+ *        Con `GRATIS_MES=1`, el regalo es una vez por persona y por mes de Bolivia (la primera vez `gratis:<persona>`, después
+ *        `mes:<AAAA-MM>:<persona>`), con el tope del mes (`GRATIS_MES_TOPE`, causa "mes"). Hay que pedirlo: no se renueva solo.
  *   POST /v1/alta/abrir    {}         200 {estado:"pedido"|"abierta"|"no-hace-falta"}   (fase 2, fondeo diferido)
  *        403 sin-acceso   409 sin-billetera   503 sin-creditos   429 espera {reintentarEn} (una vez por minuto)
  *   POST /v1/alta/orden    {producto} 200 {orden:{id, producto, usdc, sorteos, destino, nota, memoId, enlace, vence}}
@@ -74,6 +76,7 @@ import {
 import { AVISOS_POR_COMPRA, COMPRAS_POR_PERSONA_DIA, type ComprasQr, FIRMAS_POR_COMPRA, type FilaCompra } from "./compras";
 import {
   AJUSTE_BIENVENIDA_CERRADA,
+  AJUSTE_GRATIS_MES_TOPE,
   AJUSTE_RESERVA_REGALO,
   AJUSTES_BIENVENIDA_TOPE,
   type Config,
@@ -81,6 +84,7 @@ import {
   type Producto,
   TECHO_ALTAS_PREMIO_DIA,
   TECHO_BIENVENIDA_TOPE,
+  TECHO_GRATIS_MES_TOPE,
   TECHO_RESERVA_REGALO,
   UNIDAD_MAXIMO,
   UNIDAD_MINIMO,
@@ -559,7 +563,15 @@ export class PuertaAltas {
       ...(falta.length ? { faltaAltas: falta } : {}),
       // Las compras cargadas sin pagar: cada una lleva su recargo en las órdenes de esa persona hasta que se pague o se anule.
       ...(this.d.cfg.comprasQr || pendientes > 0 ? { recargosPendientes: pendientes } : {}),
+      // El gratis por mes, solo prendido: cuántas personas lo recibieron este mes de Bolivia, el tope y cuántos se usaron.
+      ...(this.d.cfg.gratisMes ? { gratisMes: this.gratisMesResumen(ahora) } : {}),
     };
+  }
+
+  /** Lo que dice `/v1/patrocinio/estado` del gratis por mes: el mes, cuántas personas lo recibieron, el tope y los usados. */
+  private gratisMesResumen(ahora: number): { mes: string; dados: number; tope: number; usados: number } {
+    const g = this.d.altas.gratisDelMes(ahora);
+    return { mes: g.mes, dados: g.dados, tope: this.topeGratisMes(), usados: g.usados };
   }
 
   /**
@@ -739,7 +751,7 @@ export class PuertaAltas {
     const conCompra = this.d.compras && (this.d.cfg.comprasQr || this.d.compras.tuvo(usuario));
     const creditos = conCompra && this.compraCerrada() === null && this.d.compras?.enPiloto(cuenta) && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
     // El regalo de bienvenida: los créditos se leen solo si todavía podría recibirlo (con su memoria de 60 s).
-    const podriaRecibir = this.regaloAbierto() && !this.d.altas.recibioBienvenida(usuario);
+    const podriaRecibir = this.regaloAbierto() && !this.yaLoRecibio(usuario, this.reloj());
     const creditosRegalo = podriaRecibir && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
 
     // Desde acá, sin await: leer y escribir es una sola jugada.
@@ -777,6 +789,27 @@ export class PuertaAltas {
   /** El regalo abierto: por la variable (`BIENVENIDA`) y sin el interruptor en caliente (`bienvenida_cerrada` en `1`). */
   private regaloAbierto(): boolean {
     return this.d.cfg.bienvenida && this.d.cupos.ajuste(AJUSTE_BIENVENIDA_CERRADA) !== "1";
+  }
+
+  /**
+   * Si la persona ya recibió lo que le toca: con el gratis por mes (`GRATIS_MES=1`), el de este mes de Bolivia; si no, el regalo
+   * de siempre, una vez por persona. Solo lee.
+   */
+  private yaLoRecibio(usuario: string, ahora: number): boolean {
+    return this.d.cfg.gratisMes ? this.d.altas.recibioEsteMes(usuario, ahora) : this.d.altas.recibioBienvenida(usuario);
+  }
+
+  /** Si darle el gratis ahora sería renovarlo: con el gratis por mes, a quien ya lo recibió alguna vez. */
+  private esRenovacion(usuario: string): boolean {
+    return this.d.cfg.gratisMes && this.d.altas.recibioBienvenida(usuario);
+  }
+
+  /**
+   * Cuántas personas reciben el gratis por mes, entre todas: el ajuste en caliente (`gratis_mes_tope`, de 1 al techo) o, sin
+   * poner o en `0`, el de la variable (`GRATIS_MES_TOPE`, 100 por defecto).
+   */
+  topeGratisMes(): number {
+    return topeEnCaliente(this.d.cupos.ajuste(AJUSTE_GRATIS_MES_TOPE), this.d.cfg.gratisMesTope, TECHO_GRATIS_MES_TOPE);
   }
 
   /** Lo que dice `GET /v1/alta/precios` en `bienvenida`: los sorteos del regalo si está abierto y sin la pausa a mano, y 0 si no. */
@@ -818,19 +851,24 @@ export class PuertaAltas {
 
   /**
    * Por qué el regalo no entraría ahora, o null si entra. En orden: el interruptor, los frenos de emergencia (solo si están
-   * puestos), el piso general de créditos (el mismo del canje de un cupón, que con las variables por encima de 0 guarda lo de
+   * puestos, y nunca para una renovación del gratis por mes), el tope del gratis por mes (solo prendido), el piso general de créditos (el mismo del canje de un cupón, que con las variables por encima de 0 guarda lo de
    * quienes ya tienen sorteos: con las dos variables en "0" el piso no guarda los sorteos ya dados) y, encima del piso, el
    * margen del regalo (`reservaRegalo`): después de darlo tiene que quedar ese margen, así el regalo no se come lo
    * que necesitan los cupones, los premios y las órdenes, que miran el piso solo. `costoExtra` suma lo que el piso todavía no
    * cuenta (el alta que nacería con el regalo, cuando `/estado` pregunta). Síncrono: se llama en la misma jugada que escribe,
    * así dos pedidos a la vez no se apoyan en el mismo margen.
    */
-  private frenoDelRegalo(creditos: Creditos, grupo: string, ahora: number, costoExtra = 0): CausaRegalo | null {
+  private frenoDelRegalo(creditos: Creditos, grupo: string, ahora: number, costoExtra = 0, renovado = false): CausaRegalo | null {
     if (!this.regaloAbierto()) return "cerrado";
-    const f = this.frenosDelRegalo();
-    if (f.dia !== null && this.d.altas.regalosDesde(ahora - DIA_MS) >= f.dia) return "dia";
-    if (f.hora !== null && this.d.altas.regalosDesde(ahora - HORA_MS) >= f.hora) return "hora";
-    if (f.ip !== null && this.regalosDeConexion(grupo, ahora) >= f.ip) return "conexion";
+    // Los frenos por día, hora y conexión cuentan personas nuevas: no frenan a quien renueva el gratis del mes.
+    if (!renovado) {
+      const f = this.frenosDelRegalo();
+      if (f.dia !== null && this.d.altas.regalosDesde(ahora - DIA_MS) >= f.dia) return "dia";
+      if (f.hora !== null && this.d.altas.regalosDesde(ahora - HORA_MS) >= f.hora) return "hora";
+      if (f.ip !== null && this.regalosDeConexion(grupo, ahora) >= f.ip) return "conexion";
+    }
+    // El tope del gratis por mes: personas que lo recibieron este mes de Bolivia, nuevas y renovadas.
+    if (this.d.cfg.gratisMes && this.d.altas.gratisDelMes(ahora).dados >= this.topeGratisMes()) return "mes";
     const costo = this.d.cfg.creditosPorSorteo * this.d.cfg.bienvenidaSorteos + costoExtra;
     const m = this.pausa(creditos, costo, ahora);
     if (m !== null) return m === "creditos" ? "creditos" : "piso";
@@ -844,11 +882,12 @@ export class PuertaAltas {
    * activa con `regalo: "lleno"`.
    */
   private bienvenidaDe(usuario: string, cuenta: string | null, grupo: string, creditos: Creditos, ahora: number): VistaBienvenida | null {
-    if (this.d.altas.recibioBienvenida(usuario)) return null;
+    if (this.yaLoRecibio(usuario, ahora)) return null;
     const sorteos = this.d.cfg.bienvenidaSorteos;
     if (!this.regaloAbierto() || this.d.cupos.ajuste(AJUSTE_PAUSA) === "1") return { estado: "llena", sorteos };
     const costoAlta = this.altaQueVale(usuario, cuenta) ? 0 : this.d.cfg.creditosPorAlta;
-    return { estado: this.frenoDelRegalo(creditos, grupo, ahora, costoAlta) === null ? "lista" : "llena", sorteos };
+    const freno = this.frenoDelRegalo(creditos, grupo, ahora, costoAlta, this.esRenovacion(usuario));
+    return { estado: freno === null ? "lista" : "llena", sorteos };
   }
 
   /** Le avisa al objeto que se dio un regalo, para el correo de bienvenida. Lo que lance queda anotado y la respuesta sigue igual. */
@@ -890,7 +929,7 @@ export class PuertaAltas {
     const cuenta = c.cuenta;
     const abierta = await this.abierta(cuenta, suya ?? (cuenta ? this.d.cupos.altaDe(`cuenta:${cuenta}`) : null));
     // El saldo se lee antes (con su memoria de 60 s); si ya recibió el regalo, ni se mira.
-    const creditos = this.d.altas.recibioBienvenida(usuario) ? ({ ok: false } as const) : await (this.d.pollar as Pollar).creditos();
+    const creditos = this.yaLoRecibio(usuario, this.reloj()) ? ({ ok: false } as const) : await (this.d.pollar as Pollar).creditos();
 
     // Desde acá, sin await: mirar los frenos y el piso, activar y regalar es una sola jugada.
     const ahora = this.reloj();
@@ -909,8 +948,9 @@ export class PuertaAltas {
         sorteos: cfg.bienvenidaSorteos,
         dias: cfg.bienvenidaDias,
         pausada: this.d.cupos.ajuste(AJUSTE_PAUSA) === "1",
+        mensual: cfg.gratisMes,
         activar: () => this.pausa(creditos, cfg.creditosPorAlta, ahora, reserva) === null,
-        regalar: () => this.frenoDelRegalo(creditos, grupo, ahora),
+        regalar: ({ renovado }) => this.frenoDelRegalo(creditos, grupo, ahora, 0, renovado),
       },
       ahora,
     );
@@ -920,13 +960,17 @@ export class PuertaAltas {
       if (res.motivo === "bienvenida-llena") this.anotarRegaloLleno("activar", ahora);
       return r(ESTADO_DEL_ERROR[res.motivo] ?? 503, { motivo: res.motivo });
     }
-    if (res.regalo === "dado") this.contarRegaloDeConexion(grupo, ahora);
-    if (res.regalo === "dado") this.avisarRegalo();
+    // El freno por conexión y el correo de bienvenida cuentan solo personas nuevas: una renovación del mes no los toca.
+    if (res.regalo === "dado" && !res.renovado) this.contarRegaloDeConexion(grupo, ahora);
+    if (res.regalo === "dado" && !res.renovado) this.avisarRegalo();
     if (res.causa) this.anotarRegaloLleno(res.causa, ahora);
     const alta = this.altaQueVale(usuario, cuenta);
     if (abierta && alta) this.d.cupos.marcarAbierta(alta.usuario, ahora);
     // Cuando se activó o se regaló algo, solo cifras: ni la persona ni la cuenta.
-    if (res.altaNueva || res.regalo === "dado") this.registrar("alta-bienvenida", { altaNueva: res.altaNueva ? 1 : 0, sorteos: res.sorteosSumados });
+    if (res.altaNueva || res.regalo === "dado") {
+      const renovado = cfg.gratisMes ? { renovado: res.renovado ? 1 : 0 } : {};
+      this.registrar("alta-bienvenida", { altaNueva: res.altaNueva ? 1 : 0, sorteos: res.sorteosSumados, ...renovado });
+    }
     return r(200, {
       ok: true,
       repetido: res.regalo === "ya",

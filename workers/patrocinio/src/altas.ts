@@ -13,7 +13,7 @@
  * y la herramienta, y las tres pasan el mismo vector (`cupon-vectores.json`).
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { DIA_MS } from "./config";
+import { DIA_MS, inicioDelMesBolivia, inicioDelMesQueVieneBolivia, mesBolivia } from "./config";
 import { MAX_SORTEOS_POR_CUPON, normalizar } from "./cupon-codigo";
 import { type Cupos, type Sql, entre, texto } from "./cupos";
 
@@ -93,11 +93,14 @@ export type Canje =
  * Por qué no se dio el regalo de bienvenida aunque la cuenta quedó activada: un freno puesto a mano, el piso, el margen del
  * regalo por encima del piso o Pollar sin saldo.
  */
-export type CausaRegalo = "cerrado" | "dia" | "hora" | "conexion" | "piso" | "margen" | "creditos";
+export type CausaRegalo = "cerrado" | "dia" | "hora" | "conexion" | "mes" | "piso" | "margen" | "creditos";
 
-/** Cómo terminó la bienvenida: `dado` (se sumaron los sorteos), `lleno` (activada, sin regalo) o `ya` (ya los había recibido). */
+/**
+ * Cómo terminó la bienvenida: `dado` (se sumaron los sorteos), `lleno` (activada, sin regalo) o `ya` (ya los había recibido).
+ * `renovado` dice si es el gratis de un mes siguiente (la persona ya lo había recibido alguna vez): solo con el gratis por mes.
+ */
 export type Bienvenida =
-  | { ok: true; regalo: "dado" | "lleno" | "ya"; sorteosSumados: number; altaNueva: boolean; causa: CausaRegalo | null }
+  | { ok: true; regalo: "dado" | "lleno" | "ya"; sorteosSumados: number; altaNueva: boolean; causa: CausaRegalo | null; renovado?: boolean }
   | { ok: false; motivo: "cuenta-de-otro" | "altas-pausadas" | "bienvenida-llena" };
 
 /**
@@ -106,6 +109,19 @@ export type Bienvenida =
  */
 const PREFIJO_BIENVENIDA = "gratis:";
 export const refDeBienvenida = (usuario: string): string => `${PREFIJO_BIENVENIDA}${usuario}`;
+/**
+ * La referencia del gratis de un mes siguiente, con el gratis por mes: `mes:<AAAA-MM>:<persona>`, con el mes de Bolivia. La
+ * primera vez sigue siendo `gratis:<persona>`, así los frenos por día, hora y conexión y el correo cuentan solo personas nuevas,
+ * y el código de antes ve `gratis:` y contesta `ya`. Única: uno por persona y por mes. Nunca se anota.
+ */
+export const refDelMes = (usuario: string, mes: string): string => `mes:${mes}:${usuario}`;
+
+/** Lo que mira el tope del gratis por mes: cuántas personas lo recibieron en el mes y cuántos de esos sorteos se usaron. */
+export interface GratisDelMes {
+  mes: string;
+  dados: number;
+  usados: number;
+}
 
 /** Un regalo de bienvenida, como lo mira el correo: nunca se anota, lleva el id de la persona. */
 export interface RegaloParaCorreo {
@@ -231,6 +247,10 @@ export class Altas {
    *   los sorteos van al alta que vale (la nueva, la suya de antes o la de su cuenta) con la referencia `gratis:<usuario>`;
    *   si no, `lleno` y la cuenta queda activada igual. No mira si tuvo sorteos de otro origen: es uno por persona.
    * - La cuenta se ata al alta de la persona y entra al libro. Una cuenta que es de otra persona: `cuenta-de-otro`.
+   *
+   * Con `mensual` (el gratis por mes), `ya` es haberlo recibido este mes de Bolivia (`recibioEsteMes`), los sorteos valen hasta
+   * el último instante del mes y no hasta `dias`, y la referencia es `gratis:<usuario>` la primera vez y `mes:<AAAA-MM>:<usuario>`
+   * los meses siguientes. `regalar` recibe si es una renovación, para que los frenos de personas nuevas no la cuenten.
    */
   darBienvenida(
     p: {
@@ -239,8 +259,9 @@ export class Altas {
       sorteos: number;
       dias: number;
       pausada: boolean;
+      mensual?: boolean;
       activar: () => boolean;
-      regalar: () => CausaRegalo | null;
+      regalar: (c: { renovado: boolean }) => CausaRegalo | null;
     },
     ahora: number,
   ): Bienvenida {
@@ -248,16 +269,21 @@ export class Altas {
     if (p.cuenta !== null && !StrKey.isValidEd25519PublicKey(p.cuenta)) throw new Error("bienvenida-cuenta");
     if (!entre(p.sorteos, 1, 1000) || !entre(p.dias, 1, 3650)) throw new Error("bienvenida-forma");
     const { usuario, cuenta } = p;
-    const ref = refDeBienvenida(usuario);
+    const mensual = p.mensual === true;
+    // El alta que nace por acá lleva siempre `gratis:<usuario>`, que dice que nació por la bienvenida.
+    const refAlta = refDeBienvenida(usuario);
     return this.cupos.transaccion((): Bienvenida => {
       if (cuenta && this.cupos.cuentaDeOtro(usuario, cuenta)) return { ok: false, motivo: "cuenta-de-otro" };
       const suya = this.cupos.altaDe(usuario);
       // Sin alta propia, la de su cuenta: la que le dio quien organizó un sorteo que ganó, o un alta a mano.
       const deSuCuenta = !suya && cuenta ? this.cupos.altaDe(`cuenta:${cuenta}`) : null;
-      if (this.recibioBienvenida(usuario)) {
+      const ya = mensual ? this.recibioEsteMes(usuario, ahora) : this.recibioBienvenida(usuario);
+      if (ya) {
         if (suya && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") return { ok: false, motivo: "cuenta-de-otro" };
-        return { ok: true, regalo: "ya", sorteosSumados: 0, altaNueva: false, causa: null };
+        return { ok: true, regalo: "ya", sorteosSumados: 0, altaNueva: false, causa: null, ...(mensual ? { renovado: false } : {}) };
       }
+      const renovado = mensual && this.recibioBienvenida(usuario);
+      const ref = renovado ? refDelMes(usuario, mesBolivia(ahora)) : refAlta;
       if (p.pausada) return { ok: false, motivo: "altas-pausadas" };
       const altaNueva = !suya && !deSuCuenta;
       if (altaNueva) {
@@ -266,27 +292,66 @@ export class Altas {
           "INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) " +
             "VALUES (?, 'admin', ?, NULL, NULL, 'autorizada', ?, ?)",
           usuario,
-          ref,
+          refAlta,
           ahora,
           ahora,
         );
       }
-      const causa = p.regalar();
+      const causa = p.regalar({ renovado });
       if (causa === null) {
         // A la de su cuenta, con esa cuenta (como el alta a mano); a la suya, sin cuenta: la pone `atar`, enseguida.
         const dueno = deSuCuenta ? { usuario: deSuCuenta.usuario, cuenta: deSuCuenta.cuenta ?? cuenta } : { usuario, cuenta: null };
-        this.cupos.otorgar({ ...dueno, origen: "gratis", ref, sorteos: p.sorteos, dias: p.dias }, ahora);
+        // Con el gratis por mes, vale hasta el último instante del mes de Bolivia: `quedan` lo cuenta mientras `vence > ahora`.
+        const vence = mensual ? { vence: inicioDelMesQueVieneBolivia(ahora) - 1 } : {};
+        this.cupos.otorgar({ ...dueno, origen: "gratis", ref, sorteos: p.sorteos, dias: p.dias, ...vence }, ahora);
       }
       // Ya se comprobó que no choca: si igual no ata, se deshace todo.
       if (!deSuCuenta && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") throw new Error("bienvenida-atar");
-      if (causa !== null) return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva, causa };
-      return { ok: true, regalo: "dado", sorteosSumados: p.sorteos, altaNueva, causa: null };
+      const extra = mensual ? { renovado } : {};
+      if (causa !== null) return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva, causa, ...extra };
+      return { ok: true, regalo: "dado", sorteosSumados: p.sorteos, altaNueva, causa: null, ...extra };
     });
   }
 
-  /** Si la persona ya recibió el regalo de bienvenida. Solo lee. */
+  /** Si la persona ya recibió el regalo de bienvenida alguna vez. Solo lee. */
   recibioBienvenida(usuario: string): boolean {
     return this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDeBienvenida(usuario)).length > 0;
+  }
+
+  /**
+   * Si la persona ya recibió el gratis del mes de Bolivia de `ahora`: su `mes:<AAAA-MM>:<persona>`, o su primer regalo
+   * (`gratis:<persona>`) dado en este mismo mes. Así el regalo de antes cuenta como el gratis del mes en que se dio. Solo lee.
+   */
+  recibioEsteMes(usuario: string, ahora: number): boolean {
+    if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDelMes(usuario, mesBolivia(ahora))).length > 0) return true;
+    const primero = this.filas("SELECT creado FROM derechos WHERE ref = ?", refDeBienvenida(usuario))[0];
+    return primero !== undefined && mesBolivia(Number(primero.creado)) === mesBolivia(ahora);
+  }
+
+  /**
+   * El gratis del mes de Bolivia de `ahora`, entre todas las personas: cuántas lo recibieron (las renovaciones `mes:<mes>:` y
+   * los primeros regalos `gratis:` dados dentro del mes) y cuántos de esos sorteos se usaron. Lo que mira el tope del mes. Por
+   * el rango de `ref`, para usar el índice de su clave única. Solo lee.
+   */
+  gratisDelMes(ahora: number): GratisDelMes {
+    const mes = mesBolivia(ahora);
+    const desde = inicioDelMesBolivia(ahora);
+    const hasta = inicioDelMesQueVieneBolivia(ahora);
+    const renovados = this.filas(
+      "SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE ref >= ? AND ref < ?",
+      `mes:${mes}:`,
+      `mes:${mes};`,
+    )[0];
+    const nuevos = this.filas(
+      "SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE ref >= 'gratis:' AND ref < 'gratis;' AND creado >= ? AND creado < ?",
+      desde,
+      hasta,
+    )[0];
+    return {
+      mes,
+      dados: Number(renovados?.n ?? 0) + Number(nuevos?.n ?? 0),
+      usados: Number(renovados?.u ?? 0) + Number(nuevos?.u ?? 0),
+    };
   }
 
   /**

@@ -17,12 +17,14 @@ import {
   AJUSTE_BIENVENIDA_CERRADA,
   AJUSTE_CORREO_CERRADO,
   AJUSTE_CORREO_DIA,
+  AJUSTE_GRATIS_MES_TOPE,
   AJUSTE_RESERVA_REGALO,
   AJUSTES_BIENVENIDA_TOPE,
   type Config,
   DIA_MS,
   TECHO_BIENVENIDA_TOPE,
   TECHO_CORREO_DIA,
+  TECHO_GRATIS_MES_TOPE,
   TECHO_RESERVA_REGALO,
   sorteosDelMes,
   topesDeCuenta,
@@ -843,11 +845,14 @@ export class Portero {
     // El margen del regalo, en créditos: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
     const esReserva = clave === AJUSTE_RESERVA_REGALO;
     if (esReserva && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_RESERVA_REGALO)) return false;
+    // El tope del gratis por mes, en personas: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
+    const esTopeMes = clave === AJUSTE_GRATIS_MES_TOPE;
+    if (esTopeMes && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_GRATIS_MES_TOPE)) return false;
     // El correo de bienvenida: su freno (0 lo deja salir, 1 lo apaga) y su tope por día (0 vuelve al de por defecto), sin desplegar.
     const deCorreo = clave === AJUSTE_CORREO_CERRADO || clave === AJUSTE_CORREO_DIA;
     const techoCorreo = clave === AJUSTE_CORREO_CERRADO ? 1 : TECHO_CORREO_DIA;
     if (deCorreo && !(Number.isInteger(valor) && valor >= 0 && valor <= techoCorreo)) return false;
-    if (!deBienvenida && !esReserva && !deCorreo && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    if (!deBienvenida && !esReserva && !esTopeMes && !deCorreo && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
     if (clave === "tope_general_stroops" && valor > TECHO_TOPE_GENERAL_STROOPS) return false;

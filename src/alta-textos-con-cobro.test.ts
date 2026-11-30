@@ -1,6 +1,21 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ESTATICOS_CON_COBRO, FECHA_DEL_COBRO, FRASES_SIN_COBRO, TEXTOS_COBRO, cobroEnElBuild, fechaDeLosTerminos, textosConCobro } from "./alta-textos-con-cobro";
+import {
+  CAMBIOS_GRATIS_MES,
+  ESTATICOS_CON_COBRO,
+  FECHA_DEL_COBRO,
+  FRASES_DEL_GRATIS_MES,
+  FRASES_SIN_COBRO,
+  TEXTOS_COBRO,
+  TEXTOS_GRATIS_MES,
+  aplicarGratisMes,
+  cobroEnElBuild,
+  conGratisMes,
+  fechaDeLosTerminos,
+  gratisMesEnElBuild,
+  problemasDelGratisMes,
+  textosConCobro,
+} from "./alta-textos-con-cobro";
 import { banderasDeAlta } from "./stellar/alta-config";
 
 /**
@@ -203,5 +218,125 @@ describe("cuál llega al diccionario", () => {
       const conCobro = textosConCobro();
       for (const l of IDIOMAS) for (const [k, v] of Object.entries(conCobro[l])) expect(T[l][k], `${red} ${l} ${k}`).toBe(v);
     }
+  });
+});
+
+describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
+  /** El diccionario armado de nuevo con la compuerta en `valor`: se arma al importarlo. */
+  async function diccionario(valor: string) {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    vi.stubEnv("VITE_GRATIS_MES", valor);
+    return (await import("./i18n")).T;
+  }
+  const nuevos = (): string[] => IDIOMAS.flatMap((l) => [...Object.values(TEXTOS_GRATIS_MES[l]), ...CAMBIOS_GRATIS_MES[l].map(([, d]) => d)]);
+  const PRNOTE_HOY = "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.";
+
+  it("solo un 1 la prende", () => {
+    expect(gratisMesEnElBuild({ VITE_GRATIS_MES: "1" })).toBe(true);
+    for (const v of [undefined, "", "0", " 1", "true"]) expect(gratisMesEnElBuild({ VITE_GRATIS_MES: v }), String(v)).toBe(false);
+  });
+
+  it("en un diccionario con textos que se arman al leerlos: los que no cambian siguen vivos, y los que dicen una frase de hoy la cambian", () => {
+    let equipos = false;
+    const es: Record<string, unknown> = {
+      prNote: PRNOTE_HOY,
+      get lista() {
+        return equipos ? "Sellá tu lista de equipos." : "Sellá tu lista de personas.";
+      },
+      get nota() {
+        return equipos ? "Equipos. Organizá tus primeros 3 sorteos oficiales gratis." : "Organizá tus primeros 3 sorteos oficiales gratis.";
+      },
+      lista2: ["a", "b"],
+    };
+    const T = { es, en: {} as Record<string, unknown> };
+    expect(() => aplicarGratisMes(T)).not.toThrow();
+    expect(es.prNote).toBe("Organizá 5 sorteos oficiales gratis cada mes. Para más, usá un cupón. Participar y comprobar es gratis, siempre.");
+    expect(es.lista).toBe("Sellá tu lista de personas.");
+    expect(es.nota).toBe("Organizá 5 sorteos oficiales gratis cada mes.");
+    equipos = true;
+    expect(es.lista).toBe("Sellá tu lista de equipos.");
+    expect(es.nota).toBe("Equipos. Organizá 5 sorteos oficiales gratis cada mes.");
+    expect(es.lista2).toEqual(["a", "b"]);
+    expect(es.altaBienvenida).toBe(TEXTOS_GRATIS_MES.es.altaBienvenida);
+    expect(T.en.altaBienvenida).toBe(TEXTOS_GRATIS_MES.en.altaBienvenida);
+    // Aplicarlo dos veces no cambia nada.
+    aplicarGratisMes(T);
+    expect(es.nota).toBe("Equipos. Organizá 5 sorteos oficiales gratis cada mes.");
+  });
+
+  it("los textos nuevos: las mismas claves y variables en los dos idiomas, sin signos prohibidos ni palabras que no van", () => {
+    expect(Object.keys(TEXTOS_GRATIS_MES.en).sort()).toEqual(Object.keys(TEXTOS_GRATIS_MES.es).sort());
+    const variables = (t: string): string[] => [...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string).sort();
+    for (const k of Object.keys(TEXTOS_GRATIS_MES.es)) expect(variables(TEXTOS_GRATIS_MES.en[k] as string), k).toEqual(variables(TEXTOS_GRATIS_MES.es[k] as string));
+    expect(CAMBIOS_GRATIS_MES.en.length).toBe(CAMBIOS_GRATIS_MES.es.length);
+    for (const t of nuevos()) {
+      // Comillas angulares, punto y coma, punto medio, rayas y exclamaciones, escritos por su código.
+      expect(t, t).not.toMatch(/[\u00ab\u00bb;\u00b7\u2014\u2013!\u00a1]/);
+      expect(t, t).not.toMatch(/\b(rifas?|loter[ií]as?|raffles?|tickets?|boletos?|apuestas?|bonos?|regalos?|bienvenidas?|gifts?|welcome)\b/i);
+      expect(t, t).not.toMatch(/\b(token|hash|transacci[oó]n|transaction|firma|signature|blockchain|XLM|drand)\b/i);
+      expect(t, t).not.toMatch(/se renuevan solos|renew on their own/i);
+    }
+  });
+
+  it("apagada o en 0, el sitio dice lo de hoy: los primeros 3 sorteos y los 60 días", async () => {
+    for (const v of ["", "0"]) {
+      const T = await diccionario(v);
+      expect(T.es.prNote, v).toBe(PRNOTE_HOY);
+      expect(T.es.tmPatrocinio, v).toContain("Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.");
+      expect(T.es.altaBienvenida, v).toBe("Organizá {n} sorteos oficiales gratis.");
+      expect(T.en.cupoOfRegaloListo, v).toBe("Your {n} free Live draws are ready.");
+      for (const l of IDIOMAS) for (const [k, nuevo] of Object.entries(TEXTOS_GRATIS_MES[l])) expect(T[l][k], `${v} ${l} ${k}`).not.toBe(nuevo);
+    }
+  });
+
+  it("prendida, dice 5 por mes en el paso, el cupo, la hoja del modo, las páginas y los términos", async () => {
+    const T = await diccionario("1");
+    for (const l of IDIOMAS) for (const [k, v] of Object.entries(TEXTOS_GRATIS_MES[l])) expect(T[l][k], `${l} ${k}`).toBe(v);
+    expect(T.es.prNote).toBe("Organizá 5 sorteos oficiales gratis cada mes. Para más, usá un cupón. Participar y comprobar es gratis, siempre.");
+    expect(T.en.prNote).toBe("Run 5 Live draws for free every month. For more, use a coupon. Taking part and checking are always free.");
+    for (const k of ["nextBody", "cfCostoB", "rulF3B", "prNoteComision"]) {
+      expect(T.es[k], k).toContain("Organizá 5 sorteos oficiales gratis cada mes.");
+      expect(T.en[k], k).toContain("Run 5 Live draws for free every month.");
+    }
+    expect(T.es.tmPatrocinio).toContain("Cada mes podés recibir 5 sorteos oficiales gratis, a la hora de Bolivia. Los que no usás no pasan al mes siguiente.");
+    expect(T.en.tmPatrocinio).toContain("Each month you can get 5 free Live draws, Bolivia time. The ones you don't use don't carry over.");
+    expect(T.es.tmMore1).toContain("Para darte tus 5 sorteos oficiales gratis de cada mes, ese servicio confirma tu sesión con Pollar");
+    expect(T.en.tmMore1).toContain("To give you your 5 free Live draws each month, that service checks your session with Pollar");
+    // Ninguna frase de hoy queda en ningún texto del diccionario.
+    for (const l of IDIOMAS) {
+      for (const [antes] of CAMBIOS_GRATIS_MES[l]) {
+        for (const [k, v] of Object.entries(T[l])) if (typeof v === "string") expect(v, `${l} ${k}`).not.toContain(antes);
+      }
+    }
+  });
+
+  it("las páginas traen hoy las frases que se cambian, y al construir con la compuerta dicen lo mismo que el diccionario", () => {
+    for (const p of ["precios.html", "como-funciona.html", "ruleta-de-nombres.html", "terminos.html", "index.html"]) {
+      const html = leer(p);
+      expect(html, p).toContain("Organizá tus primeros 3 sorteos oficiales gratis.");
+      const con = conGratisMes(html, "es");
+      expect(con, p).not.toMatch(/primeros 3 sorteos oficiales gratis/);
+      expect(FRASES_DEL_GRATIS_MES.some((f) => f.test(con)), p).toBe(true);
+      // Aplicarlo dos veces no cambia nada.
+      expect(conGratisMes(con, "es"), p).toBe(con);
+    }
+    expect(conGratisMes(leer("precios.html"), "es")).toContain('data-i="prNote">Organizá 5 sorteos oficiales gratis cada mes. Para más, usá un cupón. Participar y comprobar es gratis, siempre.<');
+    const terminos = conGratisMes(leer("terminos.html"), "es");
+    expect(terminos).toContain("Cada mes podés recibir 5 sorteos oficiales gratis, a la hora de Bolivia. Los que no usás no pasan al mes siguiente.");
+    expect(terminos).not.toContain("valen 60 días");
+    expect(terminos).not.toContain("una sola vez, ese servicio");
+  });
+
+  it("la publicación de producción: con la compuerta pide el paso del regalo, y sin ella no sale una frase del gratis por mes", () => {
+    const PRODUCCION = { VERCEL_ENV: "production" };
+    const hoy = { "precios.html": leer("precios.html") };
+    const conFrase = { "precios.html": conGratisMes(leer("precios.html"), "es") };
+    expect(problemasDelGratisMes(PRODUCCION, hoy)).toEqual([]);
+    expect(problemasDelGratisMes(PRODUCCION, conFrase)).toHaveLength(1);
+    expect(problemasDelGratisMes({ ...PRODUCCION, VITE_GRATIS_MES: "1", VITE_REGALO: "1" }, conFrase)).toEqual([]);
+    expect(problemasDelGratisMes({ ...PRODUCCION, VITE_GRATIS_MES: "1" }, hoy)[0]).toContain("VITE_REGALO=1");
+    // Fuera de producción nunca frena: las vistas previas sirven para probarlo.
+    expect(problemasDelGratisMes({ VERCEL_ENV: "preview" }, conFrase)).toEqual([]);
   });
 });

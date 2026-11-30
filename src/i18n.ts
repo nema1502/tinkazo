@@ -11,7 +11,7 @@ import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { network } from "./stellar/config";
 import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
-import { TEXTOS_COBRO, cobroEnElBuild, textosConCobro } from "./alta-textos-con-cobro";
+import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
@@ -6942,6 +6942,11 @@ if (faqConRetiro) {
   T.es.faq3a = faqConRetiro.es;
   T.en.faq3a = faqConRetiro.en;
 }
+
+// Con el gratis por mes a la vista (`VITE_GRATIS_MES=1`, `alta-textos-con-cobro.ts`), el paso, el cupo, la hoja del modo,
+// las páginas y los términos dicen que los sorteos oficiales gratis son de cada mes. Va al final: cambia las frases
+// donde estén, también en la respuesta de la portada. Apagado, nada cambia.
+if (gratisMesEnElBuild()) aplicarGratisMes(T);
 
 // El diccionario entero, para la herramienta: `setLang` pinta con este, y los
 // juegos leen `T[getLang()]` y `t()` como siempre.

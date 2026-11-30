@@ -800,13 +800,15 @@ export class Cupos {
   /**
    * Le da sorteos oficiales a una persona (`usuario`, el id de Pollar, o `cuenta:G…` si la admitió administración),
    * con su cuenta si ya se sabe. Vencen `dias` días después de `ahora`. El `ref` dice de dónde salen (`cupon:<huella>:<usuario>`,
-   * `orden:<id>`, `admin:<ref>`) y es único: el mismo `ref` otra vez no suma nada (`repetido`), aunque lo demás cambie.
+   * `orden:<id>`, `admin:<ref>`) y es único: el mismo `ref` otra vez no suma nada (`repetido`), aunque lo demás cambie. Con
+   * `vence` (un instante en ms, después de `ahora` y a menos de `dias` días), vencen ahí: el gratis por mes vence a fin de mes.
    */
-  otorgar(d: { usuario: string; cuenta: string | null; origen: OrigenDerecho; ref: string; sorteos: number; dias: number }, ahora: number): { repetido: boolean } {
+  otorgar(d: { usuario: string; cuenta: string | null; origen: OrigenDerecho; ref: string; sorteos: number; dias: number; vence?: number }, ahora: number): { repetido: boolean } {
     if (!texto(d.usuario, 200) || !texto(d.ref, 400)) throw new Error("derecho-forma");
     if (d.cuenta !== null && !StrKey.isValidEd25519PublicKey(d.cuenta)) throw new Error("derecho-cuenta");
     if (!ORIGENES.includes(d.origen)) throw new Error("derecho-origen");
     if (!entre(d.sorteos, 1, 1000) || !entre(d.dias, 1, 3650)) throw new Error("derecho-cantidad");
+    if (d.vence !== undefined && !entre(d.vence, ahora + 1, ahora + 3650 * DIA_MS)) throw new Error("derecho-vence");
     if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", d.ref).length) return { repetido: true };
     this.sql.exec(
       "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
@@ -816,7 +818,7 @@ export class Cupos {
       d.ref,
       d.sorteos,
       ahora,
-      ahora + d.dias * DIA_MS,
+      d.vence ?? ahora + d.dias * DIA_MS,
     );
     return { repetido: false };
   }

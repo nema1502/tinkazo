@@ -7,7 +7,15 @@ import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
-import { problemasDeLasPaginasConCobro, problemasDeLasPaginasEnOficial, problemasDelRegaloSinDar } from "./src/alta-textos-con-cobro";
+import {
+  aplicarGratisMes,
+  conGratisMes,
+  gratisMesEnElBuild,
+  problemasDeLasPaginasConCobro,
+  problemasDeLasPaginasEnOficial,
+  problemasDelGratisMes,
+  problemasDelRegaloSinDar,
+} from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 
@@ -36,11 +44,15 @@ function textosPorPagina(): Plugin {
   const raiz = __dirname;
   const i18n = resolve(raiz, "src/i18n.ts");
   let cache: { cuando: number; T: Record<"es" | "en", Dict> } | null = null;
+  /** El gratis por mes en este build (`VITE_GRATIS_MES=1`): los textos de cada página dicen lo mismo que su HTML. */
+  let gratisMes = false;
 
   const diccionario = async (): Promise<Record<"es" | "en", Dict>> => {
     const cuando = Math.max(statSync(i18n).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
     if (cache?.cuando !== cuando) {
       const { module } = await runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
+      if (gratisMes) aplicarGratisMes(module.T);
       cache = { cuando, T: module.T };
     }
     return cache.T;
@@ -74,6 +86,9 @@ function textosPorPagina(): Plugin {
 
   return {
     name: "tinkazo:textos-por-pagina",
+    configResolved(c) {
+      gratisMes = gratisMesEnElBuild(loadEnv(c.mode, __dirname, ["VITE_"]));
+    },
     transformIndexHtml: {
       order: "post",
       async handler(_html, ctx) {
@@ -190,6 +205,28 @@ function validarPaginasConCobro(): Plugin {
       );
       const regalo = problemasDelRegaloSinDar(loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), { ...paginas, ...diccionarios });
       if (regalo.length) throw new Error(`Las páginas prometen el regalo antes de que se dé:\n- ${regalo.join("\n- ")}`);
+      const gratisMes = problemasDelGratisMes(loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), { ...paginas, ...diccionarios });
+      if (gratisMes.length) throw new Error(`El gratis por mes está a medio poner:\n- ${gratisMes.join("\n- ")}`);
+    },
+  };
+}
+
+/**
+ * El gratis por mes en el HTML de las páginas (`src/alta-textos-con-cobro.ts`): con `VITE_GRATIS_MES=1`, las frases de hoy
+ * (los primeros 3 sorteos, que valen 60 días) se cambian al construir por las del gratis por mes, las mismas que pone el
+ * diccionario. Así lo que se ve antes de que cargue el JavaScript y lo que leen los buscadores dice lo mismo que la página ya
+ * cargada. Sin la compuerta, el HTML sale tal cual. El HTML de origen nunca cambia: apagar la compuerta vuelve a lo de hoy.
+ */
+function gratisPorMesEnLasPaginas(): Plugin {
+  let prendido = false;
+  return {
+    name: "tinkazo:gratis-por-mes",
+    configResolved(c) {
+      prendido = gratisMesEnElBuild(loadEnv(c.mode, __dirname, ["VITE_"]));
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) => (prendido ? conGratisMes(html, "es") : html),
     },
   };
 }
@@ -484,6 +521,7 @@ export default defineConfig({
     validarCostoDelRetiro(),
     validarComision(),
     validarPaginasConCobro(),
+    gratisPorMesEnLasPaginas(),
     textosPorPagina(),
     adelantarLectura(),
     enlacesCortos(),

@@ -1,3 +1,4 @@
+import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
 import { sinGrabar } from "../ensayo-modo";
 import { getLang, onLangChange, t } from "../i18n";
 import { app } from "../state";
@@ -27,7 +28,8 @@ import { currentSession } from "./wallet-ui";
  *
  * Con cero sorteos y el regalo de quien entra con su cuenta todavía sin recibir, la línea lo ofrece con «Recibirlos» en
  * lugar de sumar (`cuenta-lista-flujo.ts`, `regaloDisponible` y `recibirRegalo`). Sin el regalo en el servidor, como
- * siempre.
+ * siempre. Con el gratis por mes (`VITE_GRATIS_MES=1`, `alta-textos-con-cobro.ts`) se ofrece aunque le queden sorteos: los
+ * de cada mes hay que pedirlos, y quien tiene sorteos de un cupón no tiene que gastarlos para ver los del mes.
  *
  * Antes de sellar, si los premios que se van a sortear de a uno piden más sorteos oficiales de los que quedan, el aviso
  * «Tu sorteo tiene 5 premios y te quedan 3.» va en lugar de la nota de cuánto gasta cada premio: con la venta abierta,
@@ -84,6 +86,12 @@ const pocosOficiales = (e: EstadoDelPatrocinio | null): boolean => !!e && e.rige
 
 /** El portero dice que la cuenta tiene acceso y cuántos sorteos oficiales le quedan, sean los que sean. */
 const conSorteosOficiales = (e: EstadoDelPatrocinio | null): boolean => !!e && e.rige !== "cerrado" && !!e.oficial?.acceso && !!e.oficial.sorteos;
+
+/**
+ * Si se pregunta por los sorteos gratis para ofrecer el botón Recibirlos: con cero sorteos oficiales y, con el gratis por mes, con
+ * los que sean, porque los de cada mes hay que pedirlos aunque queden otros.
+ */
+const puedeOfrecerElGratis = (e: EstadoDelPatrocinio | null): boolean => (gratisMesEnElBuild() ? conSorteosOficiales(e) : sinSorteosOficiales(e));
 
 /**
  * Si va Sumar sorteos: con pocos o ninguno. Con la marca del piloto de la venta en esta pestaña (`venta-piloto.ts`),
@@ -256,7 +264,8 @@ export function iniciarCupo(): void {
     const venta = hayPaquete && altaPagoActivo();
     // Sin sorteos y con el regalo sin recibir: la línea lo ofrece con «Recibirlos», en lugar de sumar. Para saberlo se
     // pregunta una sola vez por cuenta (sin el acceso por el servidor en el build, el flujo contesta que no sin preguntar).
-    const cero = antesDeSellar && sinSorteosOficiales(ultimo);
+    // Con el gratis por mes, también con sorteos: los de este mes se ofrecen mientras no se hayan recibido.
+    const cero = antesDeSellar && puedeOfrecerElGratis(ultimo);
     if (cero && de && regalo?.cuenta !== de) void preguntarElRegalo(de);
     const regaloListo = cero && regalo?.cuenta === de && regalo.n !== null && !recibiendo ? regalo.n : null;
     const sumar = regaloListo === null && antesDeSellar && venta && ofrecerSumar(ultimo);

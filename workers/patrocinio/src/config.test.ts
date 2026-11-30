@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it, vi } from "vitest";
-import { PRECIOS_POR_DEFECTO, leerConfig, leerPrecios, unidadDe } from "./config";
+import { PRECIOS_POR_DEFECTO, inicioDelMesBolivia, inicioDelMesQueVieneBolivia, leerConfig, leerPrecios, mesBolivia, unidadDe } from "./config";
 import { PorIp } from "./por-ip";
 import { HORIZON_MAINNET, POLLAR_SERVIDOR, ServidorAjeno, haciaHorizon, haciaPollar } from "./servidores";
 
@@ -624,5 +624,73 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
       expect(valor("env.mainnet.vars", s), s).toBeUndefined();
     }
     expect(texto).not.toMatch(/sec_|pollar\.xyz|horizon\.stellar\.org/);
+  });
+
+  it("el gratis por mes nace apagado en las dos redes, con su tope de 100, y el regalo sigue como hoy", () => {
+    for (const s of ["vars", "env.mainnet.vars"]) {
+      expect(valor(s, "GRATIS_MES"), s).toBe('"0"');
+      expect(valor(s, "GRATIS_MES_TOPE"), s).toBe('"100"');
+      expect(valor(s, "BIENVENIDA_SORTEOS"), s).toBe('"3"');
+      expect(valor(s, "BIENVENIDA_DIAS"), s).toBe('"60"');
+    }
+    const cfg = leerConfig(varsDeMainnet());
+    expect(cfg).toMatchObject({ gratisMes: false, gratisMesTope: 100, bienvenida: true, bienvenidaSorteos: 3, bienvenidaDias: 60, faltaAltas: [] });
+  });
+});
+
+describe("el mes de Bolivia (UTC-4, sin horario de verano)", () => {
+  const ms = (iso: string) => Date.parse(iso);
+
+  it("el mes cambia el 1 a las 00:00 de La Paz, que son las 04:00 UTC", () => {
+    expect(mesBolivia(ms("2026-12-01T03:59:59.999Z"))).toBe("2026-11");
+    expect(mesBolivia(ms("2026-12-01T04:00:00.000Z"))).toBe("2026-12");
+    expect(mesBolivia(ms("2026-11-14T12:00:00.000Z"))).toBe("2026-11");
+  });
+
+  it("el cambio de año", () => {
+    expect(mesBolivia(ms("2027-01-01T03:59:59.999Z"))).toBe("2026-12");
+    expect(mesBolivia(ms("2027-01-01T04:00:00.000Z"))).toBe("2027-01");
+    expect(inicioDelMesQueVieneBolivia(ms("2026-12-31T23:00:00.000Z"))).toBe(ms("2027-01-01T04:00:00.000Z"));
+  });
+
+  it("febrero, también en un año bisiesto", () => {
+    expect(inicioDelMesQueVieneBolivia(ms("2027-02-10T12:00:00.000Z"))).toBe(ms("2027-03-01T04:00:00.000Z"));
+    expect(mesBolivia(ms("2028-02-29T23:59:59.999Z"))).toBe("2028-02");
+    expect(mesBolivia(ms("2028-03-01T03:59:59.999Z"))).toBe("2028-02");
+    expect(inicioDelMesQueVieneBolivia(ms("2028-02-29T12:00:00.000Z"))).toBe(ms("2028-03-01T04:00:00.000Z"));
+  });
+
+  it("el inicio del mes en curso y el del que viene", () => {
+    // El 1 a las 03:59 UTC todavía es el mes anterior en La Paz.
+    expect(inicioDelMesBolivia(ms("2026-12-01T03:59:59.999Z"))).toBe(ms("2026-11-01T04:00:00.000Z"));
+    expect(inicioDelMesQueVieneBolivia(ms("2026-12-01T03:59:59.999Z"))).toBe(ms("2026-12-01T04:00:00.000Z"));
+    expect(inicioDelMesBolivia(ms("2026-12-01T04:00:00.000Z"))).toBe(ms("2026-12-01T04:00:00.000Z"));
+    expect(inicioDelMesQueVieneBolivia(ms("2026-12-01T04:00:00.000Z"))).toBe(ms("2027-01-01T04:00:00.000Z"));
+  });
+});
+
+describe("las variables del gratis por mes", () => {
+  const base = { RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1" };
+
+  it("solo un 1 lo prende, y solo en mainnet con las altas", () => {
+    expect(leerConfig({ ...base, GRATIS_MES: "1" }).gratisMes).toBe(true);
+    for (const v of [undefined, "", "0", "si", " 1"]) expect(leerConfig({ ...base, GRATIS_MES: v }).gratisMes, String(v)).toBe(false);
+    expect(leerConfig({ RED: "testnet", ALTAS: "1", GRATIS_MES: "1" }).gratisMes).toBe(false);
+    expect(leerConfig({ RED: "mainnet", ALTAS: "0", GRATIS_MES: "1" }).gratisMes).toBe(false);
+  });
+
+  it("el tope: 100 vacío, de 0 a 100.000, y mal escrito cierra el gratis por mes y se anota", () => {
+    expect(leerConfig({ ...base, GRATIS_MES: "1" })).toMatchObject({ gratisMesTope: 100, bienvenida: true, faltaAltas: [] });
+    expect(leerConfig({ ...base, GRATIS_MES: "1", GRATIS_MES_TOPE: "0" })).toMatchObject({ gratisMesTope: 0, bienvenida: true, faltaAltas: [] });
+    expect(leerConfig({ ...base, GRATIS_MES: "1", GRATIS_MES_TOPE: "100000" })).toMatchObject({ gratisMesTope: 100_000, faltaAltas: [] });
+    for (const mal of ["1.0", "100001", "cien", "-1"]) {
+      const cfg = leerConfig({ ...base, GRATIS_MES: "1", GRATIS_MES_TOPE: mal });
+      expect(cfg, mal).toMatchObject({ bienvenida: false, faltaAltas: ["gratis-mes"] });
+    }
+  });
+
+  it("con el gratis por mes apagado, un tope mal escrito se anota pero no cierra el regalo de siempre", () => {
+    const cfg = leerConfig({ ...base, GRATIS_MES: "0", GRATIS_MES_TOPE: "1.0" });
+    expect(cfg).toMatchObject({ gratisMes: false, bienvenida: true, faltaAltas: ["gratis-mes"] });
   });
 });

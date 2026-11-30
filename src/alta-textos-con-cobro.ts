@@ -275,6 +275,127 @@ export function problemasDelRegaloSinDar(env: Record<string, string | undefined>
 }
 
 /**
+ * El gratis por mes (issue 358): cada cuenta puede recibir sus sorteos oficiales gratis una vez por mes de Bolivia, y los que
+ * no usa no pasan al mes siguiente. El portero lo da con `GRATIS_MES=1`. El sitio lo dice solo con su propia compuerta,
+ * `VITE_GRATIS_MES=1`, que se pone recién con el portero desplegado y probado. Apagada, el sitio dice lo de hoy (los primeros
+ * 3 sorteos, que valen 60 días). Prendida, dice el gratis por mes en todo:
+ *
+ * - `TEXTOS_GRATIS_MES`: las claves del paso de la cuenta, del cupo y de la hoja del modo, con el número del servidor en `{n}`.
+ * - `CAMBIOS_GRATIS_MES`: las frases de las páginas y de los términos, cambiadas donde estén (`conGratisMes`). Se aplican
+ *   al diccionario (`aplicarGratisMes`, al final de `i18n.ts`) y al HTML de las páginas al construir (`vite.config.ts`), así
+ *   lo que se ve antes de que cargue el JavaScript y lo que leen los buscadores dice lo mismo. El HTML de origen no cambia.
+ *
+ * Ningún texto nuevo nombra el regalo ni la bienvenida, y en las páginas el número es el que da el portero prendido (5).
+ */
+export function gratisMesEnElBuild(env?: Record<string, unknown>): boolean {
+  const e = env ?? entornoDelBuild();
+  return e.VITE_GRATIS_MES === "1";
+}
+
+/** Las claves del paso, del cupo y de la hoja del modo con el gratis por mes. `{n}` es el número que manda el servidor. */
+export const TEXTOS_GRATIS_MES: Textos = {
+  es: {
+    altaBienvenida: "Organizá {n} sorteos oficiales gratis cada mes.",
+    altaBienvenidaLlena: "Ahora no hay sorteos gratis para dar.",
+    cupoOfRegaloListo: "Ya podés recibir tus {n} sorteos gratis de este mes.",
+    cupoOfRegalo: "Tenés {n} sorteos oficiales gratis este mes.",
+    cupoOfRegalo1: "Tenés 1 sorteo oficial gratis este mes.",
+    modeOfficialBodyRegalo: "Para los sorteos que cuentan. Organizás {n} gratis cada mes.",
+  },
+  en: {
+    altaBienvenida: "Run {n} Live draws for free every month.",
+    altaBienvenidaLlena: "There are no free draws to give right now.",
+    cupoOfRegaloListo: "Your {n} free Live draws for this month are ready.",
+    cupoOfRegalo: "You have {n} free Live draws this month.",
+    cupoOfRegalo1: "You have 1 free Live draw this month.",
+    modeOfficialBodyRegalo: "For the draws that count. Run {n} for free every month.",
+  },
+};
+
+/** Las frases de hoy y las del gratis por mes, en el orden en que se cambian. Las de hoy están tal cual en el diccionario y en el HTML. */
+export const CAMBIOS_GRATIS_MES: { es: ReadonlyArray<readonly [string, string]>; en: ReadonlyArray<readonly [string, string]> } = {
+  es: [
+    ["Organizá tus primeros 3 sorteos oficiales gratis.", "Organizá 5 sorteos oficiales gratis cada mes."],
+    [
+      "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
+      "Cada mes podés recibir 5 sorteos oficiales gratis, a la hora de Bolivia. Los que no usás no pasan al mes siguiente.",
+    ],
+    ["Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio", "Para darte tus 5 sorteos oficiales gratis de cada mes, ese servicio"],
+  ],
+  en: [
+    ["Run your first 3 Live draws for free.", "Run 5 Live draws for free every month."],
+    [
+      "The 3 free Live draws are given only once per person and last 60 days from when you get them.",
+      "Each month you can get 5 free Live draws, Bolivia time. The ones you don't use don't carry over.",
+    ],
+    ["To give you your 3 free Live draws only once, that service", "To give you your 5 free Live draws each month, that service"],
+  ],
+};
+
+/** Un texto con las frases del gratis por mes en lugar de las de hoy. Sin ninguna frase de hoy, igual. Aplicarlo dos veces no cambia nada. */
+export function conGratisMes(texto: string, idioma: "es" | "en"): string {
+  return CAMBIOS_GRATIS_MES[idioma].reduce((t, [antes, despues]) => t.split(antes).join(despues), texto);
+}
+
+/**
+ * Pone el gratis por mes en un diccionario entero: las frases en cada texto y las claves de `TEXTOS_GRATIS_MES` encima. Solo
+ * toca lo que cambia. Un texto que se arma al leerlo (un `get`, como `yaEntraste`) no se puede escribir: si dice una frase
+ * de hoy, se envuelve para que la cambie cada vez que se lee, y si no, queda como está.
+ */
+export function aplicarGratisMes(T: Record<"es" | "en", Record<string, unknown>>): void {
+  for (const idioma of ["es", "en"] as const) {
+    const d = T[idioma];
+    for (const clave of Object.keys(d)) {
+      const desc = Object.getOwnPropertyDescriptor(d, clave);
+      if (!desc) continue;
+      if (desc.get) {
+        const leer = desc.get;
+        const ahora: unknown = leer.call(d);
+        if (typeof ahora !== "string" || conGratisMes(ahora, idioma) === ahora || !desc.configurable) continue;
+        Object.defineProperty(d, clave, {
+          configurable: true,
+          enumerable: desc.enumerable ?? true,
+          get: () => {
+            const v: unknown = leer.call(d);
+            return typeof v === "string" ? conGratisMes(v, idioma) : v;
+          },
+        });
+        continue;
+      }
+      if (typeof desc.value !== "string") continue;
+      const nuevo = conGratisMes(desc.value, idioma);
+      if (nuevo !== desc.value && desc.writable) d[clave] = nuevo;
+    }
+    for (const [clave, texto] of Object.entries(TEXTOS_GRATIS_MES[idioma])) {
+      const desc = Object.getOwnPropertyDescriptor(d, clave);
+      if (desc && !desc.writable && !desc.set) Object.defineProperty(d, clave, { configurable: true, enumerable: true, writable: true, value: texto });
+      else d[clave] = texto;
+    }
+  }
+}
+
+/** Lo que dicen las páginas con el gratis por mes. No puede salir a producción sin `VITE_GRATIS_MES=1`. */
+export const FRASES_DEL_GRATIS_MES: readonly RegExp[] = [/sorteos oficiales gratis cada mes/i, /Live draws for free every month/i];
+
+/**
+ * Lo que frena la publicación de producción del gratis por mes a medio poner: `VITE_GRATIS_MES=1` sin `VITE_REGALO=1` (los
+ * sorteos gratis se reciben en el paso de la cuenta, con el regalo ya dado), o una frase del gratis por mes escrita en
+ * `textos` (las páginas de la raíz y las fuentes de los diccionarios) sin `VITE_GRATIS_MES=1`. Fuera de producción nunca frena.
+ */
+export function problemasDelGratisMes(env: Record<string, string | undefined>, textos: Readonly<Record<string, string>>): string[] {
+  if (env.VERCEL_ENV !== "production") return [];
+  if (gratisMesEnElBuild(env)) {
+    return env.VITE_REGALO === "1" ? [] : ["VITE_GRATIS_MES=1 pide VITE_REGALO=1: los sorteos gratis se reciben en el paso de la cuenta."];
+  }
+  const problemas: string[] = [];
+  for (const [nombre, texto] of Object.entries(textos)) {
+    const frase = FRASES_DEL_GRATIS_MES.find((f) => f.test(texto));
+    if (frase) problemas.push(`${nombre} promete el gratis por mes (${frase.source}) sin VITE_GRATIS_MES=1, que va con el portero ya desplegado.`);
+  }
+  return problemas;
+}
+
+/**
  * Lo que frena la publicación de producción con la compra abierta para todos: que el HTML todavía diga lo de antes.
  * Recibe el entorno del build (`VITE_*` y `VERCEL_ENV`) y las páginas de la raíz (nombre y HTML). Vacío: puede salir.
  * Fuera de producción, con la compra apagada o con la venta en piloto (sin `VITE_VENTA_ABIERTA=1`), nunca frena: las
