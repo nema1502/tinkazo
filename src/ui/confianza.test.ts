@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { T } from "../i18n";
 import { SERVICIO_CONFIANZA } from "../confianza-activacion";
+import { TEXTOS_MODO_OFICIAL } from "../i18n-modo-oficial";
 it("incluye un lugar oculto justo debajo del veredicto y antes del resultado", () => {
   const html = readFileSync("verificar.html", "utf8");
   expect(html).toContain('<aside id="confianza" hidden');
@@ -38,4 +39,28 @@ it("los términos hablan sin tecnicismos y dicen que la marca queda en el navega
   }
   expect(T.es.tmTrust).toMatch(/Este navegador recuerda/);
   expect(T.en.tmTrust).toMatch(/This browser remembers/);
+});
+it("los términos dicen que los totales son públicos y lo que pasa si no se puede guardar la marca o no llega la confirmación", () => {
+  expect(T.es.tmTrust).toContain("Esos totales por día y por sorteo son públicos.");
+  expect(T.en.tmTrust).toContain("Those totals per day and per draw are public.");
+  expect(T.es.tmTrust).toContain("Si el navegador no deja guardar esa marca, la pregunta no aparece.");
+  expect(T.en.tmTrust).toContain("If the browser does not let the site keep that mark, the question does not appear.");
+  expect(T.es.tmTrust).toMatch(/el sitio te avisa, también si recargás/);
+  expect(T.en.tmTrust).toMatch(/the site tells you, also if you reload/);
+  expect(T.es.tmTrust).toMatch(/no la guardó, el sitio te lo dice y podés probar más tarde/);
+  expect(T.en.tmTrust).toMatch(/did not save it, the site tells you and you can try again later/);
+});
+it("el texto chico habla en presente y dice persona distinta, como los términos", () => {
+  expect(T.es.trustOptional).toMatch(/Se cuenta una respuesta, no una persona distinta\.$/);
+  expect(T.en.trustOptional).toMatch(/This counts a response, not a distinct person\.$/);
+  expect(T.es.trustOptional).not.toMatch(/contará|única/);
+});
+it("lo que queda en el navegador nombra la marca de qué sorteos ya respondiste, sin la respuesta", () => {
+  const es = "la marca de qué sorteos ya respondiste en la pregunta de si confiaste en el resultado, sin tu respuesta";
+  const en = "the mark of which draws you already answered in the question about whether you trusted the result, without your answer";
+  expect(T.es.tmQ4B).toContain(es);
+  expect(T.en.tmQ4B).toContain(en);
+  expect(TEXTOS_MODO_OFICIAL.es.tmQ4B).toContain(es);
+  expect(TEXTOS_MODO_OFICIAL.en.tmQ4B).toContain(en);
+  expect(readFileSync("terminos.html", "utf8")).toContain(es);
 });

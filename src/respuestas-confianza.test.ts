@@ -1,20 +1,36 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { crearRespuestas } from "./respuestas-confianza";
+import { PLAZO_MS, crearRespuestas } from "./respuestas-confianza";
 import { SERVICIO_CONFIANZA } from "./confianza-activacion";
 import { CONTADOR, refDe } from "./contar";
 import deployments from "./stellar/deployments.json";
 const ref = { net: "testnet", contract: deployments.testnet.contractId, id: "278" } as const;
 const url = "https://simulado.example/v1/contar";
+const MARCA = `tinkazo.confianza:testnet:${deployments.testnet.contractId}:278`;
+/** Un almacenamiento en memoria, compartido por las instancias como el de un navegador entre pestañas y recargas. */
+function memoria(): Storage & { datos: Map<string, string> } {
+  const datos = new Map<string, string>();
+  return {
+    datos,
+    getItem: (k: string) => datos.get(k) ?? null,
+    setItem: (k: string, v: string) => { datos.set(k, String(v)); },
+    removeItem: (k: string) => { datos.delete(k); },
+    clear: () => datos.clear(),
+    key: (i: number) => [...datos.keys()][i] ?? null,
+    get length() { return datos.size; },
+  };
+}
 let fetcher = vi.fn();
+let almacen = memoria();
 beforeEach(() => {
   fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  almacen = memoria();
   vi.stubGlobal("fetch", fetcher);
   vi.stubGlobal("location", { hostname: "tinkazo.app", search: "" });
   vi.stubGlobal("navigator", { doNotTrack: null });
   vi.stubGlobal("document", { prerendering: false });
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
+  vi.stubGlobal("localStorage", almacen);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 it("el servicio de respuestas está prendido con su propia dirección, aparte del contador del embudo", () => {
   // El contador se prende aparte (src/contar.ts); este servicio tiene su propia constante.
   expect(typeof CONTADOR).toBe("string");
@@ -40,47 +56,114 @@ it("un comprobante sin anclar no llega a montar la pregunta", () => {
   expect(refDe({})).toBeUndefined();
   expect(refDe({ net: "testnet", contract: deployments.testnet.contractId })).toBeUndefined();
 });
-it.each(["yes", "no", "unsure"] as const)("solo transmite la respuesta %s y la referencia, con CORS legible", async (answer) => {
+it.each(["yes", "no", "unsure"] as const)("solo transmite la respuesta %s y la referencia, con CORS legible y un plazo", async (answer) => {
   const sender = crearRespuestas(url);
   expect(await sender.enviar(ref, answer)).toBe("recibida");
   expect(fetcher).toHaveBeenCalledExactlyOnceWith(url, {
     method: "POST", mode: "cors", credentials: "omit", referrerPolicy: "no-referrer",
     headers: { "Content-Type": "text/plain;charset=UTF-8" },
     body: JSON.stringify({ e: "proof_trust", p: { answer }, ref }),
+    signal: expect.any(AbortSignal),
   });
   expect(await sender.enviar(ref, answer)).toBe("recibida");
   expect(fetcher).toHaveBeenCalledTimes(1);
+  // La marca dice solo que ya respondiste, nunca la respuesta.
+  expect([...almacen.datos.entries()]).toEqual([[MARCA, "1"]]);
 });
-it("bloquea doble clic mientras espera y recuerda la confirmación en este navegador", async () => {
+it("el envío lleva un plazo de diez segundos", async () => {
+  const signal = new AbortController().signal;
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(signal);
+  await crearRespuestas(url).enviar(ref, "yes");
+  expect(PLAZO_MS).toBe(10_000);
+  expect(timeout).toHaveBeenCalledWith(10_000);
+  expect(fetcher.mock.calls[0]![1].signal).toBe(signal);
+});
+it("marca el envío antes de mandarlo, bloquea doble clic y recuerda la confirmación en este navegador", async () => {
   let resolve!: (x: Response) => void;
   fetcher.mockImplementation(() => new Promise<Response>((r) => { resolve = r; }));
   const sender = crearRespuestas(url);
   const first = sender.enviar(ref, "yes");
+  expect(almacen.getItem(MARCA)).toBe("saliendo");
   expect(await sender.enviar(ref, "no")).toBe("pendiente");
   resolve(new Response(null, { status: 204 }));
   expect(await first).toBe("recibida");
-  const mark = vi.mocked(localStorage.setItem).mock.calls[0]!;
-  vi.stubGlobal("localStorage", { getItem: () => mark[1], setItem: vi.fn() });
+  expect(almacen.getItem(MARCA)).toBe("1");
   expect(crearRespuestas(url).confirmada(ref)).toBe(true);
+  expect(crearRespuestas(url).enDuda(ref)).toBe(false);
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
-it.each([200, 429, 500, "perdida"])("no confirma %s ni reintenta automáticamente", async (status) => {
-  if (typeof status === "number") fetcher.mockResolvedValue(new Response(null, { status }));
-  else fetcher.mockRejectedValue(new Error("red"));
-  const sender = crearRespuestas(url);
-  expect(await sender.enviar(ref, "no")).toBe("incierta");
-  expect(sender.confirmada(ref)).toBe(false);
+it("otra pestaña con un envío en camino: esta no manda y queda en duda", async () => {
+  let resolve!: (x: Response) => void;
+  fetcher.mockImplementation(() => new Promise<Response>((r) => { resolve = r; }));
+  const unaPestana = crearRespuestas(url);
+  const otraPestana = crearRespuestas(url);
+  const first = unaPestana.enviar(ref, "yes");
+  expect(otraPestana.enDuda(ref)).toBe(true);
+  expect(await otraPestana.enviar(ref, "no")).toBe("incierta");
   expect(fetcher).toHaveBeenCalledTimes(1);
+  resolve(new Response(null, { status: 204 }));
+  await first;
+  expect(await otraPestana.enviar(ref, "no")).toBe("recibida");
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it.each([400, 403, 411, 413, 429])("con %s seguro no se guardó: da rechazada, borra la marca y se puede probar de nuevo sin aviso", async (status) => {
+  fetcher.mockResolvedValue(new Response(null, { status }));
+  const sender = crearRespuestas(url);
+  expect(await sender.enviar(ref, "no")).toBe("rechazada");
+  expect(sender.confirmada(ref)).toBe(false);
+  expect(sender.enDuda(ref)).toBe(false);
+  expect(almacen.getItem(MARCA)).toBeNull();
   fetcher.mockResolvedValue(new Response(null, { status: 204 }));
   expect(await sender.enviar(ref, "no")).toBe("recibida");
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
-it("con almacenamiento inaccesible conserva la confirmación en memoria", async () => {
-  vi.stubGlobal("localStorage", { getItem: () => { throw Error(); }, setItem: () => { throw Error(); } });
+it.each([500, 503, 200, "perdida", "plazo"])("con %s queda en duda, también al recargar, y solo un reintento pedido vuelve a mandar", async (caso) => {
+  if (typeof caso === "number") fetcher.mockResolvedValue(new Response(null, { status: caso }));
+  else if (caso === "plazo") fetcher.mockRejectedValue(new DOMException("plazo vencido", "TimeoutError"));
+  else fetcher.mockRejectedValue(new Error("red"));
   const sender = crearRespuestas(url);
-  expect(await sender.enviar(ref, "unsure")).toBe("recibida");
-  expect(await sender.enviar(ref, "yes")).toBe("recibida");
+  expect(await sender.enviar(ref, "no")).toBe("incierta");
+  expect(sender.confirmada(ref)).toBe(false);
+  expect(almacen.getItem(MARCA)).toBe("saliendo");
+  // Sin pedir el reintento no sale nada, ni en esta página ni después de recargar.
+  expect(await sender.enviar(ref, "no")).toBe("incierta");
+  const recargada = crearRespuestas(url);
+  expect(recargada.enDuda(ref)).toBe(true);
+  expect(await recargada.enviar(ref, "yes")).toBe("incierta");
   expect(fetcher).toHaveBeenCalledTimes(1);
+  fetcher.mockResolvedValue(new Response(null, { status: 204 }));
+  expect(await recargada.enviar(ref, "yes", true)).toBe("recibida");
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(almacen.getItem(MARCA)).toBe("1");
+});
+it("un reintento rechazado no borra la duda del envío anterior", async () => {
+  almacen.setItem(MARCA, "saliendo");
+  fetcher.mockResolvedValue(new Response(null, { status: 429 }));
+  const sender = crearRespuestas(url);
+  expect(await sender.enviar(ref, "yes", true)).toBe("rechazada");
+  expect(sender.enDuda(ref)).toBe(true);
+});
+it("si el navegador no deja escribir y leer, la pregunta no se ofrece y no sale nada", async () => {
+  vi.stubGlobal("localStorage", { getItem: () => { throw Error(); }, setItem: () => { throw Error(); }, removeItem: () => { throw Error(); } });
+  expect(crearRespuestas(url).disponible(ref)).toBe(false);
+  expect(await crearRespuestas(url).enviar(ref, "unsure")).toBe("bloqueada");
+  // Uno que acepta escribir pero no guarda nada tampoco sirve para recordar.
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+  expect(crearRespuestas(url).disponible(ref)).toBe(false);
+  expect(await crearRespuestas(url).enviar(ref, "unsure")).toBe("bloqueada");
+  expect(fetcher).not.toHaveBeenCalled();
+});
+it("avisa cuando otra pestaña cambia la marca de este sorteo, y no por otras claves", () => {
+  const oyentes: Array<(e: { key: string | null }) => void> = [];
+  vi.stubGlobal("addEventListener", (tipo: string, fn: (e: { key: string | null }) => void) => { if (tipo === "storage") oyentes.push(fn); });
+  const fn = vi.fn();
+  crearRespuestas(url).alCambiar(ref, fn);
+  expect(oyentes).toHaveLength(1);
+  oyentes[0]!({ key: "tinkazo.lang" });
+  expect(fn).not.toHaveBeenCalled();
+  oyentes[0]!({ key: MARCA });
+  oyentes[0]!({ key: null });
+  expect(fn).toHaveBeenCalledTimes(2);
 });
 it("respeta privacidad, práctica, demo, host, prerender y referencia", async () => {
   const sender = crearRespuestas(url);
@@ -106,4 +189,5 @@ it("respeta privacidad, práctica, demo, host, prerender y referencia", async ()
   // Sin dirección (la pregunta apagada) no sale nada.
   expect(await crearRespuestas("").enviar(ref, "yes")).toBe("bloqueada");
   expect(fetcher).not.toHaveBeenCalled();
+  expect(almacen.datos.size).toBe(0);
 });
