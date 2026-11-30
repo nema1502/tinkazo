@@ -347,7 +347,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_REGALO` | apagada, solo con `1` | `1` | Los primeros 3 sorteos oficiales gratis |
 | `VITE_CUENTA_AL_SORTEO` | apagada, solo con `1` | `sin definir` | El paso de la cuenta se abre antes del primer sello oficial y no al entrar |
 | `VITE_CAMPANAS` | apagada, con `1` o `true` | `1` | La campaña de una empresa: panel, página del celular y entrada de quien ganó |
-| `VITE_CAMPANAS_CON_GOOGLE` | apagada, solo con `1` | `sin definir` | El armador arma de personas y con premio en dólares toda campaña nueva. Pide `VITE_ANOTARSE_SIN_BILLETERA` en `1` |
+| `VITE_CAMPANAS_CON_GOOGLE` | apagada, solo con `1` | `1` | El armador arma de personas y con premio en dólares toda campaña nueva. Pide `VITE_ANOTARSE_SIN_BILLETERA` en `1` |
 | `VITE_ANOTARSE_SIN_BILLETERA` | apagada, solo con `1` | `1` | Las campañas de personas: la página del celular las abre y el armador las ofrece con `?identidad=persona` |
 | `VITE_GOOGLE_CLIENT_ID` | sin identificador | `definida` | El identificador de cliente de Google con que se abre el botón de las campañas de personas. Es público |
 | `VITE_GUARDAR_PERFIL` | apagada, solo con `1` | `1` | La página del celular de una campaña de personas dice que se guardan el correo, el nombre y la foto de quien se anota con Google, y manda el permiso en el alta. Exige `VITE_ANOTARSE_SIN_BILLETERA` |
@@ -670,6 +670,8 @@ Es la campaña de personas que reparte dólares digitales, y la arma y la activa
 2. **El sitio**, con `VITE_ANOTARSE_SIN_BILLETERA=1` y `VITE_GOOGLE_CLIENT_ID`, y una publicación nueva. Todavía sin `VITE_CAMPANAS_CON_GOOGLE`.
 3. **El ensayo con plata**, una vez y en la red principal. Está al final de este apartado. Si algo del ensayo no sale, la bandera nueva no se prende y las campañas son de cuentas o de premio en mano.
 4. **`VITE_CAMPANAS_CON_GOOGLE=1`**, una publicación nueva y, en el mismo cambio, su fila de la tabla de banderas.
+
+El 30 de noviembre de 2026 se prendió el paso 4 sin el ensayo con plata, con la palabra de quien mantiene el proyecto: la primera campaña de verdad hace de ensayo. Si una activación pagada no abre, se devuelve el total a mano a la cuenta que pagó, como dice El cobro del evento.
 
 **La bandera nueva solo cambia el armador.** No es un candado de la sala. Con las personas prendidas, la sala activa cualquier borrador de personas con premios en dólares que se pague, venga del armador o de un archivo armado a mano, si cumple sus reglas. Una de ellas, desde el 28 de noviembre de 2026, es que ningún premio puede ser menor a 1 dólar digital, lo menos que llega con un envío: el panel no cobra un borrador con un premio así (dice Revisá el campo premios) y la sala no lo activa (`400 forma` con el campo `premios`). Es un piso propio de estas campañas, que no baja si algún día baja el de todas las campañas. Para que el armador deje de armarlas se saca `VITE_CAMPANAS_CON_GOOGLE` y se publica. Para que la sala deje de activarlas todas se apaga `DIFERIDA`, que también corta crear las campañas de premio en mano y anotar gente nueva en las que están en curso. Con campañas ya pagadas eso las deja sin poder abrir: ver Lo que no se hace con campañas activadas, más abajo.
 
