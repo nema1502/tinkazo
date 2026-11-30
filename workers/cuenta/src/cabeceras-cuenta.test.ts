@@ -1,0 +1,26 @@
+import { Keypair } from "@stellar/stellar-sdk/base";
+import { describe, expect, it } from "vitest";
+import { CABECERAS_DE_SEGURIDAD, POLITICA_DE_JSON } from "../../cabeceras";
+import { BASE, mundoFalso } from "./mundo-falso";
+
+const CUENTA = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 7)).publicKey();
+const deSeguridad = (r: Response): Record<string, string | null> =>
+  Object.fromEntries(Object.keys(CABECERAS_DE_SEGURIDAD).map((n) => [n, r.headers.get(n)]));
+
+describe("las cabeceras de seguridad de la cuenta (issue 269)", () => {
+  it("una respuesta buena lleva las tres y la política que no carga nada", async () => {
+    const mundo = await mundoFalso();
+    const r = await mundo.fetch(`${BASE}/v1/monedas/${CUENTA}`);
+    expect(r.status).toBe(200);
+    expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
+    expect(r.headers.get("Content-Security-Policy")).toBe(POLITICA_DE_JSON);
+  });
+
+  it("una de error también", async () => {
+    const mundo = await mundoFalso();
+    const r = await mundo.fetch(`${BASE}/v1/no-existe`);
+    expect(r.status).toBe(404);
+    expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
+    expect(r.headers.get("Content-Security-Policy")).toBe(POLITICA_DE_JSON);
+  });
+});

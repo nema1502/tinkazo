@@ -19,6 +19,7 @@
  * - un canje lo pide solo quien organiza (su token, guardado como huella SHA-256), nunca el navegador de quien participa;
  * - ningún camino compra monedas, las transfiere, las cambia por dinero ni da más probabilidades en un sorteo.
  */
+import { conSeguridad } from "../../cabeceras";
 import { type ContextoHorizon, buscarCarga, buscarPagosDePlan, cuentaExiste } from "./pagos";
 import type { PorIp } from "./por-ip";
 import { type Cuenta, type Red, acreditar, activarPlan, canjear, esCuenta, esTipoDeEvento, leerCanjes, leerCuenta, planParaElPortero, planVigente, vistaDe } from "./reglas";
@@ -140,7 +141,12 @@ async function leerCuerpo(req: Request, h: Record<string, string>): Promise<Cuer
   }
 }
 
+/** Atiende un pedido y le pone a la respuesta las cabeceras de seguridad de todos los servicios (`workers/cabeceras.ts`). */
 export async function servir(req: Request, env: Entorno, dep: Dependencias): Promise<Response> {
+  return conSeguridad(await atender(req, env, dep));
+}
+
+async function atender(req: Request, env: Entorno, dep: Dependencias): Promise<Response> {
   const url = new URL(req.url);
   const origen = req.headers.get("Origin");
   const partes = url.pathname.split("/").filter(Boolean);

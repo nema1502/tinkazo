@@ -62,7 +62,8 @@ describe("las salas de campaña en el Worker", () => {
     const finSala = fuente.indexOf("/* --------------------------------------------------------------- el Worker */", inicioSala);
     const clase = fuente.slice(inicioSala, finSala);
     expect(clase).not.toContain("leerSorteoEnLaRed");
-    expect(fuente.slice(fuente.indexOf("export default"))).toContain("leerSorteoEnLaRed(");
+    // Las rutas del Worker viven después de la clase (`rutas`, que el `export default` envuelve con las cabeceras).
+    expect(fuente.slice(finSala)).toContain("leerSorteoEnLaRed(");
   });
 });
 
