@@ -109,6 +109,7 @@
  * no cobra tiempo. Si se corta, la pantalla reconecta y consulta cada 3 s.
  */
 import { DurableObject } from "cloudflare:workers";
+import { conSeguridad } from "../../cabeceras";
 import {
   ES_ID,
   ES_TOKEN,
@@ -702,7 +703,8 @@ export type Resultado<T = object> =
         | "no-gano"
         | "no-es-de-personas"
         | "sin-codigos"
-        | "personas-apagadas";
+        | "personas-apagadas"
+        | "cupon";
     }
   | { ok: false; motivo: "cupo-conexion" | "rechazos"; esperaS: number };
 
@@ -1251,7 +1253,7 @@ export class Sala extends DurableObject<Env> {
   }
 
   /** Cuántas altas de campaña explican firmas, por día: solo cifras, sin ningún dato de persona. Lo lee la vigilancia. */
-  async activacionesDeCampana(): Promise<Resultado<Record<string, number>>> {
+  async activacionesDeCampana(): Promise<Resultado<{ [dia: string]: number | true }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     return { ok: true, ...activacionesDeCampana(this.sql) };
   }
@@ -2125,7 +2127,8 @@ function apurarConexion(clave: string, hasta: number): void {
   conexionesApuradas.set(clave, hasta);
 }
 
-export default {
+/** Las rutas del servicio, sin las cabeceras de seguridad: las pone el `fetch` que exporta el Worker. */
+const rutas = {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const origen = req.headers.get("Origin");
@@ -2705,5 +2708,15 @@ export default {
     }
     if (req.method === "GET" && partes.length === 0) return Response.redirect(SITIO, 302);
     return new Response("No existe.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  },
+};
+
+/**
+ * Toda respuesta sale con las cabeceras de seguridad de los servicios (`workers/cabeceras.ts`). La página del celular
+ * conserva su propia política, y el 101 de un WebSocket pasa tal cual.
+ */
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return conSeguridad(await rutas.fetch(req, env, ctx));
   },
 } satisfies ExportedHandler<Env>;

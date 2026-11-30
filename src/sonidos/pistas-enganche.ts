@@ -1,4 +1,4 @@
-import { leerEntorno } from "./musica-remota";
+import { leerEntorno } from "./entorno";
 import { buffersAlcanzan, leerPista, Reproductor, SECCIONES, type Buffers, type Corrimientos, type NombreSeccion, type Pista } from "./pistas";
 import { PISTAS } from "./pistas-lista";
 import { corrimientoDeDecodificacion, leerCabeceraMp3 } from "./pistas-mp3";

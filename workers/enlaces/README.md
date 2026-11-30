@@ -22,6 +22,17 @@ Un Worker de Cloudflare en `c.tinkazo.app` que guarda el comprobante de un sorte
 
 Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en memoria, sin guardar la IP) y 2.000 altas por día en total (`POR_DIA` en `src/index.ts`). El tope del día era de 20.000, y 20.000 × 256 KB llenan los 5 GB gratis de la cuenta en un día; con 2.000 son 512 MB por día y llenarlos lleva unos diez. Si el uso real pasa de 2.000 enlaces por día, se sube `POR_DIA` a la vez que se pasa a Workers Paid.
 
+### Cabeceras de seguridad
+
+Toda respuesta que arma el servicio, buena, de error o una redirección, sale con las mismas cabeceras que cuenta y sala (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas. La lectura de un enlace sigue abierta a cualquier origen, como está pensada: lo que guarda está cifrado.
+
+| Cabecera | Valor |
+| --- | --- |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (dos años, con los subdominios, sin la lista de precarga) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `no-referrer` |
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'`, en las respuestas JSON |
+
 ## Reescribir el enlace del QR de espectadores
 
 Desde el 16 de noviembre de 2026 (escrito y probado con `wrangler dev`, todavía sin desplegar). Con el QR de espectadores de la espera en grande a la vista, quien organiza puede cambiar el juego. La sala reescribe su propio enlace con el juego nuevo, cifrado con la misma clave, y los celulares que ya escanearon lo vuelven a leer antes del show (`src/enlace-corto.ts`, `actualizarCorto` y `releerCorto`). El QR no cambia y el servicio sigue sin ver nada:

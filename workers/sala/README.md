@@ -759,6 +759,17 @@ Los topes de los objetos frenan a una dirección y a una sala, no a quien repart
 
 Cloudflare tiene un binding `[[ratelimits]]`, pero solo admite ventanas de 10 o 60 segundos y sus conteos son aproximados, por ubicación. No puede decir 30 por hora ni 400 por día, así que **no se usa** para esto. La documentación que leí el 1-nov-2026 no dice si corre en el plan gratis. Si hiciera falta cuidar la cuenta de un abuso de pedidos, la regla de límite de Cloudflare (WAF) delante de `s.tinkazo.app` es lo que sirve, y es la misma decisión que sigue pendiente para el contador.
 
+### Cabeceras de seguridad
+
+Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que cuenta y enlaces (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas. La página del celular conserva su propia política (`CABECERAS_PAGINA`), y el `101` del WebSocket de la pantalla pasa tal cual.
+
+| Cabecera | Valor |
+| --- | --- |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (dos años, con los subdominios, sin la lista de precarga) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `no-referrer` |
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'`, en las respuestas JSON |
+
 ## Plan y gasto
 
 Corre con `wrangler dev` y entra en el plan gratis: Durable Objects con SQLite (100.000 pedidos, 5 millones de filas leídas y 100.000 escritas por día en la cuenta; 13.000 GB-s de duración). Con WebSocket con hibernación un socket quieto no cobra tiempo; los mensajes entrantes cuentan 20 a 1 contra los pedidos, y los salientes no se cobran.
@@ -833,9 +844,19 @@ El almacén y las salidas quedan en `.wrangler/prueba-local/`, que git ignora.
 
 ## Desplegar y encender
 
-Para esta actualización de la sala de nombres, hay que publicar **primero el sitio y después el Worker**. Un sitio viejo que haya quedado consultando sin WebSocket puede mostrar el nombre anterior junto al corregido contra el servicio nuevo. Recargar esa pantalla lo resuelve, y publicar en ese orden evita la combinación.
+### En qué orden se publican el sitio y la sala
 
-Con el sitio ya publicado, los pasos del Worker son:
+Unir un pedido a `main` publica el sitio en el momento. La sala, en cambio, se publica a mano, en una ventana sin campañas abiertas, porque publicarla reinicia los objetos y corta los sockets de las pantallas. Por eso hay un solo orden, y una excepción.
+
+1. **Primero el sitio, después la sala.** Es el orden general. El sitio nuevo tiene que andar contra la sala que está publicada: si usa algo que la sala todavía no tiene, primero le pregunta si lo tiene y, si no, no lo muestra (como hace Tus campañas). La sala se publica después, en su ventana.
+2. **Primero la sala, después el sitio**, solo cuando el sitio nuevo necesita la sala nueva y no puede preguntarle: por ejemplo, cuando la pantalla promete algo que solo la sala nueva cumple, como guardar el perfil de quien se anota. En ese caso la sala nueva tiene que andar igual con el sitio que está publicado, con lo nuevo apagado por su variable. Se publica la sala, se comprueba, se prende la variable y recién después se une el pedido del sitio.
+3. **Para apagar algo, al revés:** primero el sitio deja de usarlo o de prometerlo, y después se apaga en la sala.
+
+Una función que ya tiene su orden escrito lo sigue: los perfiles (más arriba, en esta guía) y el cobro del evento (`docs/operacion.md`) se prenden primero en la sala y después en el sitio. En el sitio, prender algo puede ser unir un pedido o poner su variable en Vercel y publicar de nuevo: los dos cuentan como publicar el sitio. Una pestaña que ya estaba abierta sigue con el sitio viejo hasta que se recarga.
+
+En los dos órdenes, antes de publicar la sala: la palabra expresa del dueño, `node workers/sala/prueba-local/correr.mjs --completo`, `node workers/sala/prueba-local/almacen-viejo.mjs --desde <lo publicado>` y `npx wrangler@4 deploy --dry-run`. Cada paso que sigue dice qué orden usó.
+
+Los pasos del Worker, en cualquiera de los dos órdenes, son:
 
 ```bash
 # 1. El Worker, desde esta carpeta, con la sesión de wrangler login de la cuenta de Tinkazo.

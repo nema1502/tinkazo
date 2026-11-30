@@ -3,12 +3,22 @@
     "target": "es2022",
     "module": "es2022",
     "moduleResolution": "bundler",
-    "lib": ["es2022", "webworker"],
+    "lib": [
+      "es2022",
+      "webworker"
+    ],
     "types": [],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "../tipos-cf.d.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*-falso.ts"
+  ]
 }
