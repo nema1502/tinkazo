@@ -143,10 +143,10 @@ CREDITOS_POR_SORTEO = "0"
 CREDITOS_POR_ALTA = "0"
 # La carga con QR: con "1", GET /v1/carga/cupo dice abierta mientras las altas no estén pausadas y los créditos de Pollar
 # pasen el piso, lo reservado por las compras con QR en curso y RESERVA_CARGA_CREDITOS. Cerrada hasta que se pruebe. La
-# reserva va en 8400 la semana del evento (lo que piden las tarjetas sin canjear, encima del piso): ninguna compra
-# empieza ni nace una orden si se come eso. El lunes vuelve a 400.
+# reserva aparta 400 créditos libres encima del piso: ninguna compra empieza ni nace una orden si se come ese margen.
+# Son 400 para que la venta no se cierre sola con lo que hay cargado.
 CARGAS = "0"
-RESERVA_CARGA_CREDITOS = "8400"
+RESERVA_CARGA_CREDITOS = "400"
 # La compra de un paquete pagando con QR (POST /v1/compra/empezar, /cargar y /anular). Cerrada con el código de la venta
 # recién desplegado: se abre en el despliegue del piloto, con "1" acá y en ALTAS_PAGO y CARGAS, COMPRAS_QR_DIA con las
 # compras por día entre todos y la lista del piloto con las dos cuentas. "todos" cierra la compra entera salvo que se

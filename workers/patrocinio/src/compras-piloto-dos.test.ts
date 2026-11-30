@@ -9,7 +9,7 @@ import { compraCerradaDe } from "./rutas-altas";
  * El piloto de esta semana: la compra con QR se abre con una LISTA de dos cuentas, nunca con el valor que la abre a
  * todos. Con la lista, solo esas dos empiezan una compra. Un valor vacío no abre a nadie, y uno mal escrito o con una
  * cuenta mal copiada CIERRA la compra entera. `todos` queda rechazado (cierra) salvo que se pida además con
- * `COMPRAS_QR_TODOS = "1"`. Los números de la semana: `RESERVA_CARGA_CREDITOS = "8400"` y `RECARGO_QR = "4:0.50"`.
+ * `COMPRAS_QR_TODOS = "1"`. Los números de la semana: `RESERVA_CARGA_CREDITOS = "400"` y `RECARGO_QR = "4:0.50"`.
  */
 
 const cuenta = (n: number) => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n));
@@ -72,8 +72,8 @@ describe("los números de esta semana en el archivo de la red principal", () => 
   const mainnet = texto.slice(texto.indexOf("[env.mainnet.vars]"));
   const vars = Object.fromEntries([...mainnet.matchAll(/^([A-Z_]+)\s*=\s*"([^"]*)"$/gm)].map((x) => [x[1] as string, x[2] as string]));
 
-  it("RESERVA_CARGA_CREDITOS en 8400, RECARGO_QR en 4:0.50, la venta cerrada y sin todos", () => {
-    expect(vars.RESERVA_CARGA_CREDITOS).toBe("8400");
+  it("RESERVA_CARGA_CREDITOS en 400, RECARGO_QR en 4:0.50, la venta cerrada y sin todos", () => {
+    expect(vars.RESERVA_CARGA_CREDITOS).toBe("400");
     expect(vars.RECARGO_QR).toBe("4:0.50");
     expect(vars.COMPRAS_QR).toBe("0");
     expect(vars.COMPRAS_QR_PILOTO).toBe("");
@@ -83,7 +83,7 @@ describe("los números de esta semana en el archivo de la red principal", () => 
     // La cuenta de cobros nueva, propia y con su suma de control: con ALTAS_PAGO en "0" no vende, solo se lee.
     expect(vars.CUENTA_COBROS).toBe("GDMIGGM2J7GL24JL3UB5DLSTMMWFP5XTE3SDTTDZSPUFH7VMKFINKAO6");
     expect(vars.ALTAS_PAGO).toBe("0");
-    expect(leerConfig(vars)).toMatchObject({ reservaCargaCreditos: 8400, recargoQr: { primera: 40_000_000, siguientes: 5_000_000 }, comprasQr: false, comprasQrTodos: false, altasPago: false, cuentaCobros: vars.CUENTA_COBROS, faltaAltas: [] });
+    expect(leerConfig(vars)).toMatchObject({ reservaCargaCreditos: 400, recargoQr: { primera: 40_000_000, siguientes: 5_000_000 }, comprasQr: false, comprasQrTodos: false, altasPago: false, cuentaCobros: vars.CUENTA_COBROS, faltaAltas: [] });
   });
 
   it("con esos números, el primer paquete por QR sale 8 dólares: 4 del paquete y 4 de recargo; el de diez, 10,50 después", async () => {
