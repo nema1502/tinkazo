@@ -595,8 +595,26 @@ export const VIGENCIA_GRATIS_MES_CON_COMPRA: { es: readonly [RegExp, string]; en
   ],
 };
 
-/** Lo que dice la fecha de los términos cuando ya nombra el gratis por mes, en cada idioma. */
-const VIGENCIA_NUEVA = { es: "cuando sumamos los sorteos oficiales gratis de cada mes", en: "when we added free Live draws each month" } as const;
+/**
+ * La misma fecha de los términos cuando la compra se abre después del gratis por mes (el gratis por mes está en producción
+ * desde el 30 de noviembre de 2026, así que la compra casi seguro llega después): la compra va primero, con su día, y el
+ * gratis por mes queda como lo que se había sumado antes. `$1` es la fecha de la compra y `{fecha}` la del gratis por mes.
+ */
+export const VIGENCIA_COMPRA_DESPUES_DEL_GRATIS_MES: { es: string; en: string } = {
+  es: "Vigentes desde el $1, cuando sumamos la compra de sorteos oficiales. El {fecha} habíamos sumado los sorteos oficiales gratis de cada mes, y el 11 de noviembre de 2026, el modo Oficial y,",
+  en: "In effect since $1, when we added buying Live draws. On {fecha} we had added free Live draws each month, and on November 11, 2026, Live mode and,",
+};
+
+/** Lo que dice la fecha de los términos cuando ya nombra el gratis por mes, en cada idioma, en cualquiera de los dos órdenes. */
+const VIGENCIA_NUEVA = { es: "los sorteos oficiales gratis de cada mes", en: "free Live draws each month" } as const;
+
+/** Una fecha como la escriben los términos («1 de diciembre de 2026», «December 1, 2026») en AAAA-MM-DD, o `null`. */
+function fechaEscrita(texto: string, idioma: "es" | "en"): string | null {
+  const m = idioma === "es" ? /^(\d{1,2}) de ([a-z]+) de (\d{4})$/.exec(texto) : /^([A-Z][a-z]+) (\d{1,2}), (\d{4})$/.exec(texto);
+  if (!m) return null;
+  const [d, mes, a] = idioma === "es" ? [m[1], MESES_ES.indexOf(m[2] as string), m[3]] : [m[2], MESES_EN.indexOf(m[1] as string), m[3]];
+  return mes < 0 ? null : `${a}-${String(mes + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
 
 /**
  * Un texto con las frases del gratis por mes de `n` sorteos en lugar de las de hoy: las de `cambiosDelGratisMes`, la tarjeta
@@ -612,8 +630,13 @@ export function conGratisMes(texto: string, idioma: "es" | "en", n: number, fech
   if (f) {
     const [antes, despues] = VIGENCIA_GRATIS_MES[idioma];
     t = t.split(antes).join(despues.replace("{fecha}", f[idioma]));
+    // Con la compra: si se abrió después del gratis por mes, la compra va primero, así la fecha de arriba es la más nueva.
     const [conCompra, nueva] = VIGENCIA_GRATIS_MES_CON_COMPRA[idioma];
-    t = t.replace(conCompra, nueva.replace("{fecha}", f[idioma]));
+    t = t.replace(conCompra, (todo: string, deLaCompra: string) => {
+      const despues = (fechaEscrita(deLaCompra, idioma) ?? "") > (fecha as string);
+      const molde = despues ? VIGENCIA_COMPRA_DESPUES_DEL_GRATIS_MES[idioma] : nueva;
+      return molde.replace("{fecha}", f[idioma]).replace("$1", deLaCompra);
+    });
   }
   return t;
 }

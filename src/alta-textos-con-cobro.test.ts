@@ -556,6 +556,28 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(T.en.tmMore4).toBe(en);
   });
 
+  it("si la compra se abre después del gratis por mes, la compra va primero y la fecha de arriba es la más nueva", () => {
+    const conCompra = textosConCobro("2026-12-03");
+    const es = conGratisMes(conCompra.es.tmMore4 as string, "es", 5, "2026-11-30");
+    const en = conGratisMes(conCompra.en.tmMore4 as string, "en", 5, "2026-11-30");
+    expect(es).toMatch(
+      /^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes, y el 11 de noviembre de 2026, el modo Oficial y, en ese modo,/,
+    );
+    expect(en).toMatch(
+      /^In effect since December 3, 2026, when we added buying Live draws\. On November 30, 2026 we had added free Live draws each month, and on November 11, 2026, Live mode and, in that mode,/,
+    );
+    // Aplicarlo dos veces no cambia nada, también en el diccionario.
+    expect(conGratisMes(es, "es", 5, "2026-11-30")).toBe(es);
+    expect(conGratisMes(en, "en", 5, "2026-11-30")).toBe(en);
+    const T = { es: { tmMore4: conCompra.es.tmMore4 } as Record<string, unknown>, en: { tmMore4: conCompra.en.tmMore4 } as Record<string, unknown> };
+    aplicarGratisMes(T, 5, "2026-11-30");
+    expect(T.es.tmMore4).toBe(es);
+    expect(T.en.tmMore4).toBe(en);
+    // Con la fecha del gratis por mes de producción, la publicación sale.
+    const env = { VERCEL_ENV: "production", ...CON_COMPRA, ...CON_NUMERO, VITE_REGALO: "1" };
+    expect(problemasDelGratisMes(env, {}, "2026-11-30", "2026-12-03")).toEqual([]);
+  });
+
   it("la publicación con la compra y el gratis por mes pide las dos fechas, y sale con las dos", () => {
     const env = { VERCEL_ENV: "production", ...CON_COMPRA, ...CON_NUMERO, VITE_REGALO: "1" };
     const conFrase = { "precios.html": conGratisMes(leer("precios.html"), "es", 5) };
