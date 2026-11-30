@@ -54,6 +54,9 @@ const TABLAS_ALTAS = [
   "CREATE TABLE IF NOT EXISTS derechos (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL, cuenta TEXT, origen TEXT NOT NULL, ref TEXT NOT NULL UNIQUE, sorteos INTEGER NOT NULL, usados INTEGER NOT NULL DEFAULT 0, creado INTEGER NOT NULL, vence INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS derechos_cuenta ON derechos (cuenta, vence)",
   "CREATE INDEX IF NOT EXISTS derechos_usuario ON derechos (usuario)",
+  // Las inscripciones de campaña que Tinkazo devolvió (`Altas.devolverOrganizadora`): cuántos sorteos se habían dado y usado
+  // cuando se devolvió, y el `ref` de quien opera. Un evento devuelto no vuelve a dar acceso.
+  "CREATE TABLE IF NOT EXISTS campanas_devueltas (evento TEXT PRIMARY KEY, cuenta TEXT NOT NULL, dados INTEGER NOT NULL, usados INTEGER NOT NULL, ref TEXT NOT NULL, ms INTEGER NOT NULL)",
   // Un sello de más de 50 ganadores gasta dos sorteos y los puede tomar de dos derechos: una fila por derecho.
   "CREATE TABLE IF NOT EXISTS consumos (hash TEXT NOT NULL, derecho INTEGER NOT NULL, cuantos INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (hash, derecho))",
   "CREATE TABLE IF NOT EXISTS sellos_portero (hash TEXT PRIMARY KEY, organizador TEXT NOT NULL, huella_lista TEXT NOT NULL, ronda INTEGER NOT NULL, ms INTEGER NOT NULL)",

@@ -7,6 +7,8 @@
  *     POST /v1/admin/cupones/anular   {lote} | {codigo}                                         200 {anulados}
  *     POST /v1/admin/altas            {cuenta, sorteos, dias, ref}                              200 {ok, repetido, altaNueva, sorteos}
  *     POST /v1/admin/derechos         {cuenta, sorteos, dias, ref}                              200 {ok, repetido, sorteos}   409 fuera-del-libro
+ *     POST /v1/admin/campanas/devolver {cuenta, evento, ref}                                   200 {ok, repetido, dados, usados, quitados}
+ *          409 otra-cuenta   (se hace ANTES de devolver a mano la inscripción de una campaña: quita sus sorteos sin usar)
  *     POST /v1/admin/ordenes/pagada   {orden, metodo:"a-mano"|"qr-bs", ref}                     200 {ok, repetido}   404 orden
  *     POST /v1/admin/ordenes/cerrar   {orden, ref}                                              200 {ok, repetido, recibido, devolver}
  *          409 orden-pagada | sin-pagos   404 orden   502 red   (se cierra ANTES de devolver a mano lo recibido)
@@ -60,6 +62,8 @@ export const CLAVE_MINIMA = 32;
 const MAX_CUERPO = 64 * 1024;
 /** El `ref` de un alta a mano: lo que la explica (`pruebas-internas`, `venta-qr-0001`). */
 const FORMA_REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** La forma del id de un evento de campaña: la misma que exigen el sitio, la sala y el acceso de quien organiza. */
+const FORMA_EVENTO = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/u;
 /** El id que Pollar le da a una persona, como lo muestra la exportación (`compras_qr.usuario`). */
 const FORMA_USUARIO = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/;
 
@@ -71,6 +75,7 @@ export type AccionAdmin =
   | "altas-pausar"
   | "altas-reanudar"
   | "derechos-dar"
+  | "campanas-devolver"
   | "ordenes-pagada"
   | "ordenes-cerrar"
   | "sueltos-lista"
@@ -149,6 +154,8 @@ export class Administracion {
       }
       case "derechos-dar":
         return this.dar(o);
+      case "campanas-devolver":
+        return this.devolverCampana(o);
       case "sueltos-lista":
         return this.sueltosLista();
       case "ordenes-cerrar":
@@ -394,6 +401,21 @@ export class Administracion {
   }
 
   /**
+   * La inscripción de una campaña que se va a devolver (`scripts/devolver-inscripcion.mjs`): quita los sorteos sin usar que dio
+   * su acceso, deja el evento sin volver a dar acceso, y dice cuántos se dieron y cuántos se usaron, para descontarlos de lo que
+   * se devuelve. Repetirlo no cambia nada.
+   */
+  private devolverCampana(o: Record<string, unknown>): Respuesta {
+    const { cuenta, evento, ref } = o;
+    if (typeof cuenta !== "string" || !StrKey.isValidEd25519PublicKey(cuenta)) return r(400, { motivo: "cuerpo" });
+    if (typeof evento !== "string" || !FORMA_EVENTO.test(evento) || typeof ref !== "string" || !FORMA_REF.test(ref)) return r(400, { motivo: "cuerpo" });
+    const res = this.d.altas.devolverOrganizadora({ cuenta, evento, ref }, this.reloj());
+    if (!res.ok) return r(409, { motivo: res.motivo });
+    if (!res.repetido) this.registrar("admin-campana-devuelta", { dados: res.dados, usados: res.usados });
+    return r(200, { ok: true, repetido: res.repetido, dados: res.dados, usados: res.usados, quitados: res.quitados });
+  }
+
+  /**
    * `GET /v1/admin/sueltos`: primero lee los pagos nuevos (nadie tiene que haber tocado «Ya pagué»), y después los pagos
    * sueltos sin resolver y, si hay, las órdenes pagadas a medias (`parciales`, vencidas o no, sin la persona), que no
    * están en los sueltos porque lo que llegó ya está atado a su orden. Si Horizon no contestó, `horizon: false` y lo que
@@ -498,6 +520,7 @@ const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Reco
   "/v1/admin/altas/pausar": { clave: "operar", metodos: { POST: "altas-pausar" } },
   "/v1/admin/altas/reanudar": { clave: "operar", metodos: { POST: "altas-reanudar" } },
   "/v1/admin/derechos": { clave: "cupones", metodos: { POST: "derechos-dar" } },
+  "/v1/admin/campanas/devolver": { clave: "cupones", metodos: { POST: "campanas-devolver" } },
   "/v1/admin/ordenes/pagada": { clave: "cupones", metodos: { POST: "ordenes-pagada" } },
   "/v1/admin/ordenes/cerrar": { clave: "cupones", metodos: { POST: "ordenes-cerrar" } },
   "/v1/admin/sueltos": { clave: "cupones", metodos: { GET: "sueltos-lista" } },
