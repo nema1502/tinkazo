@@ -32,6 +32,7 @@
  * cupos.
  */
 import { DurableObject } from "cloudflare:workers";
+import { conSeguridad } from "../../cabeceras";
 import { CONTEOS_POR_IP_POR_HORA, type ConteoValido, type Fila, MAX_CUERPO, claveDeProps, claveDeRef, diaUtc, filaDe, grupoDeIp, rangoDeDias, validarConteo } from "./conteo";
 import { type Decision, decidirReescritura, etiqueta } from "./reescribir";
 
@@ -434,7 +435,8 @@ async function publicarConteos(req: Request, env: Env, url: URL): Promise<Respon
   return json(r.filas, 200, { ...h, "Cache-Control": "public, max-age=300" });
 }
 
-export default {
+/** Las rutas del servicio, sin las cabeceras de seguridad: las pone el `fetch` que exporta el Worker. */
+const rutas = {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const origen = req.headers.get("Origin");
@@ -534,5 +536,12 @@ export default {
     }
     if (req.method === "GET" && partes.length === 0) return Response.redirect(SITIO, 302);
     return new Response("No existe.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  },
+};
+
+/** Toda respuesta sale con las cabeceras de seguridad de los servicios (`workers/cabeceras.ts`). */
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    return conSeguridad(await rutas.fetch(req, env));
   },
 } satisfies ExportedHandler<Env>;
