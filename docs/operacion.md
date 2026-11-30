@@ -343,7 +343,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_PAGO_CON_SALDO` | apagada, solo con `1` | `sin definir` | Pagar un paquete con el saldo de la cuenta |
 | `VITE_COMPRA_QR` | apagada, solo con `1` | `sin definir` | Comprar un paquete con el QR del banco |
 | `VITE_VENTA_ABIERTA` | apagada, solo con `1` | `sin definir` | La venta a la vista de todos. Sin ella, las tres anteriores valen solo en el piloto |
-| `VITE_SORTEO_SERVIDOR` | apagada, solo con `1` | `sin definir` | El sorteo lo manda el servidor |
+| `VITE_SORTEO_SERVIDOR` | apagada, solo con `1` | `1` | El sorteo lo manda el servidor |
 | `VITE_REGALO` | apagada, solo con `1` | `1` | Los primeros 3 sorteos oficiales gratis |
 | `VITE_CUENTA_AL_SORTEO` | apagada, solo con `1` | `sin definir` | El paso de la cuenta se abre antes del primer sello oficial y no al entrar |
 | `VITE_CAMPANAS` | apagada, con `1` o `true` | `1` | La campaña de una empresa: panel, página del celular y entrada de quien ganó |
