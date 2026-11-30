@@ -216,6 +216,19 @@ describe("el estado dice si es una renovación", () => {
     const r = await m.estado(ana.token);
     expect(r).toMatchObject({ cuerpo: { bienvenida: { estado: "lista", sorteos: 3 } } });
     expect((r.cuerpo as Record<string, unknown>).bienvenida).not.toHaveProperty("renovacion");
+    expect(r.cuerpo).not.toHaveProperty("gratisMes");
+  });
+
+  it("dice el mes del regalo con el reloj del portero y cuánto le falta, también a quien ya lo recibió", async () => {
+    const m = montarAltas(MENSUAL);
+    const ana = m.persona("usr_ana");
+    irA(m, DICIEMBRE - 60_000);
+    expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { gratisMes: { mes: "2026-11", faltaMs: 60_000 - 1 } } });
+    await m.gratis(ana.token);
+    expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { bienvenida: null, gratisMes: { mes: "2026-11" } } });
+    // En el último milisegundo ya es el mes que empieza, como el regalo.
+    irA(m, FIN_DE_NOVIEMBRE);
+    expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { gratisMes: { mes: "2026-12", faltaMs: ENERO - DICIEMBRE } } });
   });
 });
 
@@ -251,6 +264,27 @@ describe("la renovación nunca crea un alta", () => {
     expect(m.anotado).toContainEqual(["alta-bienvenida", { altaNueva: 0, sorteos: 5, renovado: 1 }]);
   });
 
+  it("si hoy llega con otra cuenta, no la pone en la del primer regalo: lleno con sin-alta, nada escrito, y el estado no la ofrece", async () => {
+    const { m, gana } = await conPrimerRegaloEnSuCuenta();
+    irA(m, DICIEMBRE);
+    // Hoy la sesión llega con otra cuenta, que no tiene alta.
+    m.pm.billeteras.set("usr_gana", Keypair.random().publicKey());
+    expect(await m.estado(gana.token)).toMatchObject({ cuerpo: { bienvenida: { estado: "llena", sorteos: 5, renovacion: true } } });
+    expect(await m.gratis(gana.token)).toMatchObject({ estado: 200, cuerpo: { regalo: "lleno", sorteosSumados: 0 } });
+    expect(cuantasAltas(m)).toBe(1);
+    expect(gratisDe(m, "usr_gana").map((d) => d.ref)).toEqual(["gratis:usr_gana"]);
+    expect(m.anotado).toContainEqual(["alta-bienvenida-llena", { causa: "sin-alta" }]);
+    expect(await m.puerta.resumen()).toMatchObject({ gratisMes: { mes: "2026-12", dados: 0 } });
+  });
+
+  it("si hoy llega con la misma cuenta del primer regalo, la renovación va ahí", async () => {
+    const { m, gana, g } = await conPrimerRegaloEnSuCuenta();
+    irA(m, DICIEMBRE);
+    expect(await m.estado(gana.token)).toMatchObject({ cuerpo: { bienvenida: { estado: "lista", renovacion: true } } });
+    expect(await m.gratis(gana.token)).toMatchObject({ estado: 200, cuerpo: { regalo: "dado", sorteosSumados: 5 } });
+    expect(m.sql.exec("SELECT cuenta FROM derechos WHERE ref = ?", "mes:2026-12:usr_gana").toArray()).toEqual([{ cuenta: g }]);
+  });
+
   it("sin ningún alta donde ponerla, lleno con la causa sin-alta y nada escrito", async () => {
     const { m, gana, g } = await conPrimerRegaloEnSuCuenta();
     irA(m, DICIEMBRE);
@@ -278,6 +312,14 @@ describe("el tope del mes", () => {
     // Con el tope en caliente por encima de lo ya dado, como dice la guía, entra.
     m.cupos.fijarAjuste("gratis_mes_tope", "3", m.hora());
     expect(regaloDe(await m.gratis(carla.token))).toBe("dado");
+  });
+
+  it("los primeros regalos del mes se leen por el índice del origen y la fecha, no recorriendo toda la historia", () => {
+    const m = montarAltas(MENSUAL);
+    const plan = m.sql.db
+      .prepare("EXPLAIN QUERY PLAN SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE origen = 'gratis' AND creado >= ? AND creado < ? AND ref >= 'gratis:' AND ref < 'gratis;'")
+      .all(1, 2) as Array<{ detail: string }>;
+    expect(plan.map((p) => p.detail).join(" ")).toContain("derechos_origen_creado");
   });
 
   it("lleno, la cuenta se activa igual sin los sorteos y la causa es mes", async () => {

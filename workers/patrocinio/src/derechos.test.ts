@@ -396,14 +396,53 @@ describe("el gratis por mes en el gasto", () => {
     expect(c.quedan({ cuenta: g }, elUno).quedan).toBe(0);
   });
 
-  it("un sello del 30 que vuelve después del cambio de mes vuelve a su derecho, que ya venció", () => {
+  it("un sello del 30 que se devuelve después del cambio de mes vuelve en un derecho nuevo de un día, no al vencido", () => {
     const { c, sql } = nuevo();
     const g = cuenta();
     gratisDelMes(c, g, 1);
     const h = hash();
     expect(sello(c, g, Date.parse("2026-12-01T03:59:00.000Z"), { hash: h })).toMatchObject({ ok: true });
+    const despues = DICIEMBRE + 5 * 60_000;
+    c.devolver(h, despues);
+    // El de noviembre queda como estaba (vencido) y el sorteo vuelve en uno nuevo, del mismo dueño y origen.
+    expect(usadosPorRef(sql)).toEqual({ [`mes:2026-11:${g}`]: 1, [`devuelto:${h}:1`]: 0 });
+    const nuevoDerecho = sql.exec("SELECT usuario, cuenta, origen, sorteos, vence FROM derechos WHERE ref LIKE 'devuelto:%'").toArray();
+    expect(nuevoDerecho).toEqual([{ usuario: `cuenta:${g}`, cuenta: g, origen: "gratis", sorteos: 1, vence: despues + DIA_MS }]);
+    expect(c.quedan({ cuenta: g }, despues).quedan).toBe(1);
+    expect(c.quedan({ cuenta: g }, despues + DIA_MS).quedan).toBe(0);
+    expect(cuantasFilas(sql, "consumos")).toBe(0);
+  });
+
+  it("en el borde del mes: con menos de media hora vuelve en uno nuevo, con más vuelve a su derecho", () => {
+    const { c, sql } = nuevo();
+    const g = cuenta();
+    gratisDelMes(c, g, 2);
+    const [a, b] = [hash(), hash()];
+    sello(c, g, T0, { hash: a });
+    sello(c, g, T0, { hash: b });
+    // Faltan 31 minutos para el cambio de mes: vuelve al suyo.
+    c.devolver(a, DICIEMBRE - 31 * 60_000);
+    expect(usadosPorRef(sql)).toEqual({ [`mes:2026-11:${g}`]: 1 });
+    // Falta un minuto: no alcanza para volver a sellar, va a uno nuevo.
+    c.devolver(b, DICIEMBRE - 60_000);
+    expect(usadosPorRef(sql)).toEqual({ [`mes:2026-11:${g}`]: 1, [`devuelto:${b}:1`]: 0 });
+    expect(c.quedan({ cuenta: g }, DICIEMBRE + 1000).quedan).toBe(1);
+  });
+
+  it("sin el reloj, o con un derecho que no es del gratis por mes, vuelve al suyo como siempre aunque haya vencido", () => {
+    const { c, sql } = nuevo();
+    const g = cuenta();
+    gratisDelMes(c, g, 1);
+    const h = hash();
+    sello(c, g, T0, { hash: h });
     c.devolver(h);
     expect(usadosPorRef(sql)).toEqual({ [`mes:2026-11:${g}`]: 0 });
-    expect(c.quedan({ cuenta: g }, DICIEMBRE + 1000).quedan).toBe(0);
+
+    const otra = cuenta();
+    dar(c, otra, 1, 1, "cupon:CORTO");
+    const k = hash();
+    sello(c, otra, T0, { hash: k });
+    c.devolver(k, T0 + 2 * DIA_MS);
+    expect(sql.exec("SELECT ref, usados FROM derechos WHERE cuenta = ?", otra).toArray()).toEqual([{ ref: "cupon:CORTO", usados: 0 }]);
   });
 });

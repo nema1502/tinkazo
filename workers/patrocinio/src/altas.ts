@@ -255,7 +255,8 @@ export class Altas {
    * milisegundo del mes la renovación ya es del mes que empieza (`instanteDelGratisMes`). `regalar` recibe si es una renovación, para que los frenos de personas nuevas no la cuenten.
    *
    * Una renovación nunca crea un alta (que cuesta créditos): va a la suya, a la de su cuenta o, si no tiene ninguna de las dos
-   * (su primer regalo fue al alta `cuenta:G…` y hoy llega con otra cuenta o sin cuenta), a la que recibió su primer regalo. Sin
+   * (su primer regalo fue al alta `cuenta:G…` y hoy llega sin cuenta o con esa misma), a la que recibió su primer regalo. Si hoy
+   * llega con otra cuenta, esa alta no sirve: los sorteos irían a una cuenta que ya no usa y no los vería al sellar. Sin
    * ninguna, `lleno` con la causa `sin-alta`, sin escribir nada.
    */
   darBienvenida(
@@ -292,8 +293,8 @@ export class Altas {
       const delMes = instanteDelGratisMes(ahora);
       const ref = renovado ? refDelMes(usuario, mesBolivia(delMes)) : refAlta;
       if (p.pausada) return { ok: false, motivo: "altas-pausadas" };
-      // La renovación no crea un alta: sin la suya ni la de su cuenta, la que recibió su primer regalo.
-      const delPrimero = renovado && !suya && !deSuCuenta ? this.altaDelPrimerRegalo(usuario) : null;
+      // La renovación no crea un alta: sin la suya ni la de su cuenta, la que recibió su primer regalo, si es la de su cuenta de hoy.
+      const delPrimero = renovado && !suya && !deSuCuenta ? this.altaParaRenovar(usuario, cuenta) : null;
       if (renovado && !suya && !deSuCuenta && !delPrimero) {
         return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva: false, causa: "sin-alta", renovado: true };
       }
@@ -344,6 +345,28 @@ export class Altas {
   }
 
   /**
+   * El alta del primer regalo, solo si sirve para la renovación de hoy: la sesión llega sin cuenta o con la misma cuenta de esa
+   * alta. Con otra cuenta, `null`: los sorteos quedarían en una cuenta que la persona ya no usa. Solo lee.
+   */
+  private altaParaRenovar(usuario: string, cuenta: string | null): ReturnType<Cupos["altaDe"]> {
+    const primera = this.altaDelPrimerRegalo(usuario);
+    if (!primera || cuenta === null) return primera;
+    const suCuenta = primera.cuenta ?? (primera.usuario.startsWith("cuenta:") ? primera.usuario.slice("cuenta:".length) : null);
+    return suCuenta === cuenta ? primera : null;
+  }
+
+  /**
+   * Si una renovación del gratis por mes de esta persona, con esta cuenta, no tendría un alta donde ir (`darBienvenida` la
+   * contestaría `lleno` con la causa `sin-alta`): ni la suya, ni la de su cuenta, ni la de su primer regalo que sirva. Lo mira
+   * el estado, para no ofrecer lo que no se puede dar. Solo lee.
+   */
+  renovacionSinAlta(usuario: string, cuenta: string | null): boolean {
+    if (this.cupos.altaDe(usuario)) return false;
+    if (cuenta && this.cupos.altaDe(`cuenta:${cuenta}`)) return false;
+    return this.altaParaRenovar(usuario, cuenta) === null;
+  }
+
+  /**
    * Si la persona ya recibió el gratis del mes de Bolivia de `ahora`: su `mes:<AAAA-MM>:<persona>`, o su primer regalo
    * (`gratis:<persona>`) dado en este mismo mes. Así el regalo de antes cuenta como el gratis del mes en que se dio. El mes del
    * primer regalo se cuenta con el mismo reloj que el de ahora (`instanteDelGratisMes`): uno dado en el último milisegundo del
@@ -358,8 +381,9 @@ export class Altas {
 
   /**
    * El gratis del mes de Bolivia de `ahora`, entre todas las personas: cuántas lo recibieron (las renovaciones `mes:<mes>:` y
-   * los primeros regalos `gratis:` dados dentro del mes) y cuántos de esos sorteos se usaron. Lo que mira el tope del mes. Por
-   * el rango de `ref`, para usar el índice de su clave única. Los primeros regalos se cuentan con el mismo reloj que
+   * los primeros regalos `gratis:` dados dentro del mes) y cuántos de esos sorteos se usaron. Lo que mira el tope del mes. Las
+   * renovaciones, por el rango de `ref` (el índice de su clave única). Los primeros regalos, por el origen y el rango de
+   * `creado` (el índice `derechos_origen_creado`): se leen solo las filas del mes, no las de toda la historia. Los primeros regalos se cuentan con el mismo reloj que
    * `recibioEsteMes` (`instanteDelGratisMes`): el rango va de un milisegundo antes del inicio del mes a un milisegundo antes
    * del inicio del siguiente, así el último milisegundo de un mes cuenta en el que empieza. Solo lee.
    */
@@ -374,7 +398,7 @@ export class Altas {
       `mes:${mes};`,
     )[0];
     const nuevos = this.filas(
-      "SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE ref >= 'gratis:' AND ref < 'gratis;' AND creado >= ? AND creado < ?",
+      "SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE origen = 'gratis' AND creado >= ? AND creado < ? AND ref >= 'gratis:' AND ref < 'gratis;'",
       desde - 1,
       hasta - 1,
     )[0];

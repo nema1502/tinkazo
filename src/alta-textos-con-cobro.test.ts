@@ -19,13 +19,16 @@ import {
   gratisMesEnElBuild,
   inicioDelMesQueVieneDeBolivia,
   mesDeBolivia,
+  VARIABLES_DEL_PORTERO_DEL_GRATIS_MES,
   problemasDelGratisMes,
+  problemasDelGratisMesConElPortero,
   problemasDelNumeroDelGratisMes,
   sorteosDelGratisMes,
   textosConCobro,
   valoresDelGratisMes,
 } from "./alta-textos-con-cobro";
 import { banderasDeAlta } from "./stellar/alta-config";
+import { variablesDelPorteroEnElToml } from "./stellar/comision-config";
 
 /**
  * Los textos de las páginas públicas con la compra de sorteos prendida: las reglas de escritura, que ningún texto trae
@@ -274,6 +277,31 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
       expect(problemasDelNumeroDelGratisMes({ VERCEL_ENV })).toEqual([]);
       expect(problemasDelNumeroDelGratisMes({ VERCEL_ENV, VITE_GRATIS_MES_SORTEOS: "cinco" })).toEqual([]);
     }
+  });
+
+  it("la publicación de producción con la compuerta no sale si el portero del toml no da lo mismo", () => {
+    const prod = { VERCEL_ENV: "production", ...CON_NUMERO };
+    expect(problemasDelGratisMesConElPortero(prod, { GRATIS_MES: "1", BIENVENIDA_SORTEOS: "5" })).toEqual([]);
+    expect(problemasDelGratisMesConElPortero(prod, { GRATIS_MES: "0", BIENVENIDA_SORTEOS: "5" })).toEqual([expect.stringContaining('GRATIS_MES = "1"')]);
+    expect(problemasDelGratisMesConElPortero(prod, { GRATIS_MES: "1", BIENVENIDA_SORTEOS: "3" })).toEqual([expect.stringContaining("BIENVENIDA_SORTEOS")]);
+    expect(problemasDelGratisMesConElPortero(prod, { GRATIS_MES: "0", BIENVENIDA_SORTEOS: "3" })).toHaveLength(2);
+    expect(problemasDelGratisMesConElPortero(prod, {})).toHaveLength(2);
+    expect(problemasDelGratisMesConElPortero(prod, null)).toEqual([expect.stringContaining("wrangler.toml")]);
+    // Sin la compuerta, o fuera de producción, nunca frena: así el sitio apagado sale como siempre.
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production" }, { GRATIS_MES: "0", BIENVENIDA_SORTEOS: "3" })).toEqual([]);
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", VITE_GRATIS_MES: "0", VITE_GRATIS_MES_SORTEOS: "5" }, null)).toEqual([]);
+    for (const VERCEL_ENV of ["preview", undefined]) expect(problemasDelGratisMesConElPortero({ VERCEL_ENV, ...CON_NUMERO }, { GRATIS_MES: "0" })).toEqual([]);
+  });
+
+  it("lee las variables del portero de [env.mainnet.vars], no las de testnet", () => {
+    const toml = '[vars]\nGRATIS_MES = "1"\nBIENVENIDA_SORTEOS = "5"\n\n[env.mainnet.vars]\nGRATIS_MES = "0"\nBIENVENIDA_SORTEOS = "3"\n';
+    const delPortero = variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
+    expect(delPortero).toEqual({ GRATIS_MES: "0", BIENVENIDA_SORTEOS: "3" });
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", ...CON_NUMERO }, delPortero)).toHaveLength(2);
+    // El archivo de hoy nace apagado: con la compuerta, la publicación de producción no sale.
+    const hoy = variablesDelPorteroEnElToml(leer("workers/patrocinio/wrangler.toml"), VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
+    expect(hoy.GRATIS_MES).toBe("0");
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", ...CON_NUMERO }, hoy).length).toBeGreaterThan(0);
   });
 
   it("el número de las páginas es el de la variable", () => {

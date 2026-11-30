@@ -54,6 +54,9 @@ const TABLAS_ALTAS = [
   "CREATE TABLE IF NOT EXISTS derechos (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL, cuenta TEXT, origen TEXT NOT NULL, ref TEXT NOT NULL UNIQUE, sorteos INTEGER NOT NULL, usados INTEGER NOT NULL DEFAULT 0, creado INTEGER NOT NULL, vence INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS derechos_cuenta ON derechos (cuenta, vence)",
   "CREATE INDEX IF NOT EXISTS derechos_usuario ON derechos (usuario)",
+  // Los regalos de un mes (el tope del gratis por mes, `Altas.gratisDelMes`): así se leen solo las filas del mes, no las de
+  // toda la historia. Solo es un índice: con `GRATIS_MES` en "0" nada lo usa para decidir distinto.
+  "CREATE INDEX IF NOT EXISTS derechos_origen_creado ON derechos (origen, creado)",
   // Un sello de más de 50 ganadores gasta dos sorteos y los puede tomar de dos derechos: una fila por derecho.
   "CREATE TABLE IF NOT EXISTS consumos (hash TEXT NOT NULL, derecho INTEGER NOT NULL, cuantos INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (hash, derecho))",
   "CREATE TABLE IF NOT EXISTS sellos_portero (hash TEXT PRIMARY KEY, organizador TEXT NOT NULL, huella_lista TEXT NOT NULL, ronda INTEGER NOT NULL, ms INTEGER NOT NULL)",
@@ -504,8 +507,14 @@ export class Cupos {
    * La red la rechazó sin que entrara a ningún ledger: no se pagó nada, el cupo vuelve.
    * Lo guardado para su sorteo se suelta (un sello) o se devuelve al sello que lo tenía (un sorteo). Los sorteos
    * oficiales que gastó un sello vuelven a sus derechos.
+   *
+   * Con `ahora`: un sorteo que salió de una renovación del gratis por mes (`mes:<AAAA-MM>:<persona>`, que vence el último
+   * instante de su mes) que ya venció, o a la que le queda menos que `MINIMO_PARA_USAR_MS`, no vuelve a ella: vuelve en un
+   * derecho nuevo del mismo dueño y el mismo origen que vence `VIGENCIA_DEVUELTO_MS` después, como en `devolverSelloTardio`.
+   * Así el sello del último día que se devuelve después del cambio de mes no pierde su sorteo. Los demás derechos, como
+   * siempre: sin renovaciones (con `GRATIS_MES` en "0") nada cambia.
    */
-  devolver(hash: string): void {
+  devolver(hash: string, ahora?: number): void {
     const f = this.buscar(hash);
     if (!f || f.estado === "devuelto") return;
     this.sql.transaccion(() => {
@@ -513,8 +522,28 @@ export class Cupos {
       this.sql.exec(`UPDATE cuentas SET ${f.metodo === "seal" ? "sellos = MAX(0, sellos - 1)" : "sorteos = MAX(0, sorteos - 1)"} WHERE cuenta = ? AND mes = ?`, f.cuenta, f.mes);
       if (f.metodo === "seal") {
         this.sql.exec("DELETE FROM reserva WHERE hash = ?", hash);
-        for (const c of this.filas("SELECT derecho, cuantos FROM consumos WHERE hash = ?", hash)) {
-          this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", Number(c.cuantos), Number(c.derecho));
+        const consumos = this.filas(
+          "SELECT c.derecho AS derecho, c.cuantos AS cuantos, d.vence AS vence, d.usuario AS usuario, d.cuenta AS cuenta, d.origen AS origen, d.ref AS ref FROM consumos c LEFT JOIN derechos d ON d.id = c.derecho WHERE c.hash = ?",
+          hash,
+        );
+        for (const c of consumos) {
+          const cuantos = Number(c.cuantos);
+          const deUnaRenovacion = typeof c.ref === "string" && c.ref.startsWith("mes:");
+          if (ahora !== undefined && deUnaRenovacion && c.vence !== null && c.vence !== undefined && Number(c.vence) - ahora < MINIMO_PARA_USAR_MS) {
+            const origen = ORIGENES.includes(String(c.origen) as OrigenDerecho) ? String(c.origen) : "gratis";
+            this.sql.exec(
+              "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+              c.usuario === null || c.usuario === undefined ? `cuenta:${f.cuenta}` : String(c.usuario),
+              c.cuenta === null || c.cuenta === undefined ? f.cuenta : String(c.cuenta),
+              origen,
+              `devuelto:${hash}:${Number(c.derecho)}`,
+              cuantos,
+              ahora,
+              ahora + VIGENCIA_DEVUELTO_MS,
+            );
+            continue;
+          }
+          this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
         }
         this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
         this.sql.exec("DELETE FROM sellos_portero WHERE hash = ?", hash);

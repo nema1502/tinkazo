@@ -376,6 +376,20 @@ describe("el regalo de quien entra con su cuenta", () => {
     }
   });
 
+  it("con el gratis por mes, el mes del servidor llega solo si se entiende", async () => {
+    const leer = async (g: unknown) => {
+      const { f } = falso(() => responder(200, { ...estadoSinAcceso, gratisMes: g }));
+      const r = await estado(TOKEN, { url: URL, fetch: f });
+      expect(r.ok).toBe(true);
+      return r.ok ? r.datos.gratisMes : undefined;
+    };
+    expect(await leer({ mes: "2026-12", faltaMs: 60_000 })).toEqual({ mes: "2026-12", faltaMs: 60_000 });
+    expect(await leer({ mes: "2026-12", faltaMs: 0 })).toEqual({ mes: "2026-12", faltaMs: 0 });
+    for (const malo of [undefined, null, "2026-12", { mes: "2026-13", faltaMs: 1 }, { mes: "2026-12" }, { mes: "2026-12", faltaMs: -1 }, { mes: "2026-12", faltaMs: 40 * 24 * 3_600_000 }]) {
+      expect(await leer(malo), JSON.stringify(malo)).toBeUndefined();
+    }
+  });
+
   it("el estado con el regalo en null se lee igual y sin regalo", async () => {
     const { f } = falso(() => responder(200, { ...estadoSinAcceso, bienvenida: null }));
     const r = await estado(TOKEN, { url: URL, fetch: f });

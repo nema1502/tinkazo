@@ -1,4 +1,4 @@
-import { gratisMesEnElBuild, inicioDelMesQueVieneDeBolivia, mesDeBolivia } from "../alta-textos-con-cobro";
+import { gratisMesEnElBuild, inicioDelMesQueVieneDeBolivia } from "../alta-textos-con-cobro";
 import { sinGrabar } from "../ensayo-modo";
 import { getLang, onLangChange, t } from "../i18n";
 import { app } from "../state";
@@ -27,13 +27,14 @@ import { currentSession } from "./wallet-ui";
  * Como el portero no dice cuántos sorteos oficiales gasta un sello, al sellar se vuelve a preguntar.
  *
  * Con cero sorteos y el regalo de quien entra con su cuenta todavía sin recibir, la línea lo ofrece con «Recibirlos» en
- * lugar de sumar (`cuenta-lista-flujo.ts`, `regaloDisponible` y `recibirRegalo`). Sin el regalo en el servidor, como
+ * lugar de sumar (`cuenta-lista-flujo.ts`, `leerElRegalo` y `recibirRegalo`). Sin el regalo en el servidor, como
  * siempre. Con el gratis por mes (`VITE_GRATIS_MES=1`, `alta-textos-con-cobro.ts`) se ofrece aunque le queden sorteos: los
  * de cada mes hay que pedirlos, y quien tiene sorteos de un cupón no tiene que gastarlos para ver los del mes. Con sorteos,
  * el ofrecimiento va en una línea propia debajo, con el botón Recibirlos: la línea de siempre sigue diciendo cuántos quedan,
  * y el aviso de premios y el botón Sumar sorteos siguen como sin el ofrecimiento, siempre en el mismo orden: la línea, Sumar
  * sorteos, el ofrecimiento y Recibirlos. Si cambia el mes de Bolivia con la página abierta, se vuelve a preguntar al llegar
- * el mes nuevo, al volver a la pestaña y la próxima vez que se pinta.
+ * el mes nuevo, al volver a la pestaña y la próxima vez que se pinta. El mes nuevo llega cuando lo dice el servidor
+ * (`gratisMes` del estado), no el reloj del aparato.
  *
  * Si Recibirlos no lo da (el servidor contesta que ahora no hay para dar, o que ya los recibió), la línea propia lo dice y
  * deja de ofrecerlo en esa carga y en ese mes.
@@ -178,6 +179,16 @@ const lineaDelRegalo = (n: number): string => t("cupoOfRegaloListo").replace("{n
 /** Lo que dice la línea cuando Recibirlos no lo dio: ahora no hay para dar, o ya los había recibido. */
 const lineaDelAviso = (aviso: "lleno" | "ya"): string => t(aviso === "ya" ? "cupoOfRegaloYa" : "altaBienvenidaLlena");
 
+/**
+ * Lo que no llegó de Recibirlos, para decirlo en la línea propia: solo con el gratis por mes. Sin él, nada: la línea es la de
+ * siempre, como antes del gratis por mes.
+ */
+function avisoDe(como: ReciboDelRegalo | "no-cargo"): "lleno" | "ya" | null {
+  if (!gratisMesEnElBuild()) return null;
+  if (como === "lleno" || como === "lleno-con-sorteos") return "lleno";
+  return como === "ya" || como === "ya-con-sorteos" ? "ya" : null;
+}
+
 /** Pone `el` justo después de `ancla`, si no está ahí. */
 function ponerDespues(el: HTMLElement, ancla: HTMLElement): void {
   if (ancla.nextElementSibling !== el) ancla.after(el);
@@ -215,27 +226,50 @@ export function iniciarCupo(): void {
   let hayPaquete = false;
   /**
    * El regalo que esta cuenta puede recibir, como lo dijo el servidor (`n`, o `null` si no o todavía no se sabe). Se
-   * pregunta una sola vez por cuenta (con el gratis por mes, una vez por cuenta y por mes de Bolivia, `mes`), y solo cuando
+   * pregunta una sola vez por cuenta (con el gratis por mes, una vez por cuenta hasta `hasta`, el fin del mes para el servidor), y solo cuando
    * le quedan cero sorteos oficiales o, con el gratis por mes, los que sean. `fallo`: el último toque de Recibirlos no se supo
    * cómo salió (sin red, el servicio), y la línea lo dice con el botón a la vista para probar de nuevo.
    */
-  let regalo: { cuenta: string; mes: string; n: number | null; fallo: boolean; aviso?: "lleno" | "ya" } | null = null;
+  let regalo: { cuenta: string; hasta: number | null; n: number | null; fallo: boolean; aviso?: "lleno" | "ya" } | null = null;
   let recibiendo = false;
-  /** El mes en que vale lo que se sabe del regalo: con el gratis por mes, el de Bolivia de ahora; sin él, siempre el mismo. */
-  const mesDeAhora = (): string => (gratisMesEnElBuild() ? mesDeBolivia(Date.now()) : "");
+  /**
+   * Hasta cuándo vale lo que se sabe del regalo mientras el servidor no dice su plazo: con el gratis por mes, el fin del mes
+   * de Bolivia con el reloj del aparato. Sin él, `null`: siempre el mismo.
+   */
+  const hastaDeAhora = (): number | null => (gratisMesEnElBuild() ? inicioDelMesQueVieneDeBolivia(Date.now()) : null);
+  /** El temporizador que mira el cambio de mes, solo con el gratis por mes. */
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Con el gratis por mes, vuelve a pintar un segundo después de que vence lo sabido del regalo (o, sin nada sabido, el fin
+   * del mes con el reloj del aparato), con un tope de un día. Cada lectura nueva lo vuelve a armar con su plazo.
+   */
+  const mirarElMes = (): void => {
+    if (!gratisMesEnElBuild()) return;
+    clearTimeout(temporizador);
+    const hasta = regalo?.hasta ?? inicioDelMesQueVieneDeBolivia(Date.now());
+    temporizador = setTimeout(() => {
+      pintar();
+      mirarElMes();
+    }, Math.min(Math.max(hasta - Date.now(), 0) + 1000, MIRAR_EL_MES_MS));
+  };
 
   /** Pregunta el regalo de esta cuenta, una vez: hasta que conteste, la línea es la de siempre. */
   const preguntarElRegalo = async (para: string): Promise<void> => {
-    const mes = mesDeAhora();
-    regalo = { cuenta: para, mes, n: null, fallo: false };
+    const pregunta = { cuenta: para, hasta: hastaDeAhora(), n: null, fallo: false };
+    regalo = pregunta;
     let n: number | null = null;
+    let hasta = pregunta.hasta;
     try {
-      n = await (await import("./cuenta-lista-flujo")).regaloDisponible();
+      const l = await (await import("./cuenta-lista-flujo")).leerElRegalo();
+      n = l.disponible;
+      // Con el gratis por mes, el plazo que dijo el servidor: el mes termina cuando termina para él.
+      if (hasta !== null && typeof l.hasta === "number") hasta = l.hasta;
     } catch {
       n = null;
     }
-    if (currentSession()?.address !== para || regalo?.cuenta !== para || regalo.mes !== mes) return;
-    regalo = { cuenta: para, mes, n, fallo: false };
+    if (currentSession()?.address !== para || regalo !== pregunta) return;
+    regalo = { cuenta: para, hasta, n, fallo: false };
+    mirarElMes();
     pintar();
   };
 
@@ -247,8 +281,8 @@ export function iniciarCupo(): void {
     if (recibiendo) return;
     recibiendo = true;
     const para = de;
-    // El mes en que se pidió: si contesta ya en el mes siguiente, lo sabido queda en el de antes y el mes nuevo se pregunta.
-    const mes = mesDeAhora();
+    // El plazo del mes en que se pidió: si contesta ya en el mes siguiente, lo sabido vence y el mes nuevo se pregunta.
+    const hasta = regalo?.cuenta === para ? regalo.hasta : hastaDeAhora();
     const antes = regalo?.cuenta === para ? regalo.n : null;
     const b = document.getElementById(ID_RECIBIR) as HTMLButtonElement | null;
     if (b) b.disabled = true;
@@ -262,9 +296,10 @@ export function iniciarCupo(): void {
       recibiendo = false;
       if (b) b.disabled = false;
     }
-    // Lleno o ya: no llegó, la línea lo dice y no se vuelve a ofrecer.
-    const aviso = como === "lleno" || como === "ya" ? { aviso: como } : {};
-    regalo = como === "error" && antes !== null ? { cuenta: para, mes, n: antes, fallo: true } : { cuenta: para, mes, n: null, fallo: false, ...aviso };
+    // Con el gratis por mes, lleno o ya: no llegó, la línea lo dice y no se vuelve a ofrecer. Sin él, como siempre.
+    const queDijo = avisoDe(como);
+    const aviso = queDijo ? { aviso: queDijo } : {};
+    regalo = como === "error" && antes !== null ? { cuenta: para, hasta, n: antes, fallo: true } : { cuenta: para, hasta, n: null, fallo: false, ...aviso };
     pintar();
     void actualizar(true);
   };
@@ -294,7 +329,7 @@ export function iniciarCupo(): void {
     // pregunta una sola vez por cuenta (sin el acceso por el servidor en el build, el flujo contesta que no sin preguntar).
     // Con el gratis por mes, también con sorteos: los de este mes se ofrecen mientras no se hayan recibido, en una línea
     // propia, y lo sabido vale solo en su mes de Bolivia: al cambiar el mes con la página abierta, se pregunta de nuevo.
-    if (regalo && !recibiendo && regalo.mes !== mesDeAhora()) regalo = null;
+    if (regalo && !recibiendo && regalo.hasta !== null && Date.now() >= regalo.hasta) regalo = null;
     const ofrecer = antesDeSellar && puedeOfrecerElGratis(ultimo);
     if (ofrecer && de && regalo?.cuenta !== de) void preguntarElRegalo(de);
     const regaloListo = ofrecer && regalo?.cuenta === de && regalo.n !== null && !recibiendo ? regalo.n : null;
@@ -306,7 +341,7 @@ export function iniciarCupo(): void {
     const delRegalo = (n: number): string => (regalo?.fallo ? t("cupoOfRegaloError") : lineaDelRegalo(n));
     const texto = !pollar || sellada || caja ? null : enLugar && regaloListo !== null ? delRegalo(regaloListo) : deSiempre();
     // Si Recibirlos no lo dio, la línea propia lo dice mientras se podría ofrecer.
-    const noLlego = ofrecer && regalo?.cuenta === de && regalo.aviso && !recibiendo ? lineaDelAviso(regalo.aviso) : null;
+    const noLlego = gratisMesEnElBuild() && ofrecer && regalo?.cuenta === de && regalo.aviso && !recibiendo ? lineaDelAviso(regalo.aviso) : null;
     const aparte = texto === null ? null : regaloListo !== null && !enLugar ? delRegalo(regaloListo) : noLlego;
     if (texto === null) {
       linea.style.display = "none";
@@ -380,16 +415,9 @@ export function iniciarCupo(): void {
     pintar();
   });
   onLangChange(pintar);
-  // Con el gratis por mes, la página abierta se entera del mes nuevo sola: al llegar el 1 a las 00:00 de La Paz y al volver a
-  // la pestaña. Pintar descarta lo sabido de otro mes y vuelve a preguntar.
+  // Con el gratis por mes, la página abierta se entera del mes nuevo sola: al vencer el plazo de lo sabido (el fin del mes
+  // para el servidor) y al volver a la pestaña. Pintar descarta lo sabido vencido y vuelve a preguntar.
   if (gratisMesEnElBuild()) {
-    const mirarElMes = (): void => {
-      const falta = inicioDelMesQueVieneDeBolivia(Date.now()) - Date.now();
-      setTimeout(() => {
-        pintar();
-        mirarElMes();
-      }, Math.min(Math.max(falta, 0) + 1000, MIRAR_EL_MES_MS));
-    };
     mirarElMes();
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState !== "hidden") pintar();

@@ -1,5 +1,5 @@
 import { app } from "../state";
-import { gratisMesEnElBuild, mesDeBolivia } from "../alta-textos-con-cobro";
+import { gratisMesEnElBuild, inicioDelMesQueVieneDeBolivia } from "../alta-textos-con-cobro";
 import { campanasActivo } from "../campana/bandera";
 import { VIDA_PREMIO_MS, esInvitada, leerPremio, marcarPremio, soltarInvitada, soltarPremio } from "../campana/invitada";
 import { compraQrActiva } from "../stellar/alta-config";
@@ -615,6 +615,11 @@ async function accesoConRegalo(): Promise<{ cuenta: string; acceso: import("./cu
 export interface LecturaDelRegalo {
   disponible: number | null;
   nuncaTuvo: boolean | null;
+  /**
+   * Solo con el gratis por mes: hasta cuándo vale lo leído, en ms del reloj de este aparato (cuando termina el mes del regalo
+   * para el servidor). Sin el campo, vale toda la carga.
+   */
+  hasta?: number;
 }
 
 const SIN_LECTURA: LecturaDelRegalo = { disponible: null, nuncaTuvo: null };
@@ -637,13 +642,18 @@ function nuncaTuvoSorteos(acceso: Acceso, bienvenida: Bienvenida | undefined): b
 }
 
 /**
- * El mes en que vale lo que se supo del regalo: con el gratis por mes (`VITE_GRATIS_MES=1`), el mes de Bolivia de ahora, así
- * al cambiar el mes con la página abierta se vuelve a preguntar. Sin él, siempre el mismo: el regalo es uno por persona.
+ * Hasta cuándo vale lo que se supo del regalo antes de que el servidor diga su mes: con el gratis por mes
+ * (`VITE_GRATIS_MES=1`), el fin del mes de Bolivia con el reloj de este aparato. Al leer el estado se cambia por el plazo que
+ * dice el servidor (`gratisMes.faltaMs`), así un reloj adelantado no guarda la respuesta del mes que termina como la del mes
+ * nuevo. Sin el gratis por mes, `null`: el regalo es uno por persona y lo sabido vale toda la carga.
  */
-const mesDelRegalo = (): string => (gratisMesEnElBuild() ? mesDeBolivia(Date.now()) : "");
+const hastaDelAparato = (): number | null => (gratisMesEnElBuild() ? inicioDelMesQueVieneDeBolivia(Date.now()) : null);
 
-/** Lo que se supo del regalo en esta carga de la página, por cuenta y por mes: una sola lectura del estado por sesión. */
-let regaloSabido: { cuenta: string; mes: string; promesa: Promise<LecturaDelRegalo> } | null = null;
+/** Si lo sabido todavía vale: sin plazo, siempre. */
+const vigente = (hasta: number | null): boolean => hasta === null || Date.now() < hasta;
+
+/** Lo que se supo del regalo en esta carga de la página, por cuenta y, con el gratis por mes, hasta que termina su mes. */
+let regaloSabido: { cuenta: string; hasta: number | null; promesa: Promise<LecturaDelRegalo> } | null = null;
 
 /**
  * Lo que dice del regalo el servidor para la persona de esta sesión. Lo pregunta una sola vez por cuenta en esta carga
@@ -654,18 +664,23 @@ let regaloSabido: { cuenta: string; mes: string; promesa: Promise<LecturaDelRega
 export async function leerElRegalo(): Promise<LecturaDelRegalo> {
   const a = await accesoConRegalo();
   if (!a) return SIN_LECTURA;
-  const mes = mesDelRegalo();
-  if (regaloSabido?.cuenta === a.cuenta && regaloSabido.mes === mes) return regaloSabido.promesa;
-  const sabido: { cuenta: string; mes: string; promesa: Promise<LecturaDelRegalo> } = { cuenta: a.cuenta, mes, promesa: Promise.resolve(SIN_LECTURA) };
+  if (regaloSabido?.cuenta === a.cuenta && vigente(regaloSabido.hasta)) return regaloSabido.promesa;
+  const sabido: { cuenta: string; hasta: number | null; promesa: Promise<LecturaDelRegalo> } = { cuenta: a.cuenta, hasta: hastaDelAparato(), promesa: Promise.resolve(SIN_LECTURA) };
   const olvidar = (): LecturaDelRegalo => {
     if (regaloSabido === sabido) regaloSabido = null;
     return SIN_LECTURA;
   };
   sabido.promesa = a.acceso.estado().then((r) => {
     if (!r.ok) return olvidar();
-    if (r.datos.acceso === "ninguno") return SIN_LECTURA;
+    // Con el gratis por mes, el plazo del servidor: termina cuando termina su mes, no el del reloj del aparato.
+    const g = r.datos.gratisMes;
+    if (sabido.hasta !== null && g) sabido.hasta = Date.now() + g.faltaMs + 1;
+    const plazo = sabido.hasta === null ? {} : { hasta: sabido.hasta };
+    if (r.datos.acceso === "ninguno") return { ...SIN_LECTURA, ...plazo };
     const b = r.datos.bienvenida;
-    return { disponible: b?.estado === "lista" ? b.sorteos : null, nuncaTuvo: nuncaTuvoSorteos(r.datos.acceso, b) };
+    // Sin el gratis por mes en el sitio, los sorteos de un mes siguiente no se ofrecen: el sitio promete un solo regalo.
+    const seOfrece = b?.estado === "lista" && (sabido.hasta !== null || b.renovacion !== true);
+    return { disponible: seOfrece && b ? b.sorteos : null, nuncaTuvo: nuncaTuvoSorteos(r.datos.acceso, b), ...plazo };
   }, olvidar);
   regaloSabido = sabido;
   return sabido.promesa;
@@ -677,13 +692,15 @@ export async function regaloDisponible(): Promise<number | null> {
 }
 
 /**
- * Cómo salió Recibirlos, por lo que dijo el servidor del regalo: `dado`, se sumaron. `lleno`, ahora no hay sorteos
- * gratis para dar (el tope del mes, el margen, un freno). `ya`, ya los había recibido (otra pestaña, otro equipo).
- * `sin-sorteos` si el servidor no dijo qué pasó con el regalo y no quedaron sorteos, y `error` si no se supo (sin red, el
- * servicio, o no hay cómo pedirlo). Con sorteos en la cuenta, que queden sorteos no dice que llegó: manda lo que dijo el
- * servidor.
+ * Cómo salió Recibirlos. Sin el gratis por mes en el sitio, como siempre, por los sorteos que quedan: `dado` con sorteos y
+ * `sin-sorteos` sin ellos, diga lo que diga el servidor del regalo. Con el gratis por mes (`VITE_GRATIS_MES=1`), por lo que
+ * dijo el servidor: `dado`, se sumaron. `lleno`, ahora no hay sorteos gratis para dar (el tope del mes, el margen, un
+ * freno). `ya`, ya los había recibido (otra pestaña, otro equipo). Si la cuenta igual tiene sorteos, `lleno-con-sorteos` y
+ * `ya-con-sorteos`: la línea del cupo dice que no llegó, pero el sello sigue como con `dado`. `sin-sorteos` si el servidor
+ * no dijo qué pasó y no quedaron sorteos. En los dos casos, `error` si no se supo (sin red, el servicio, o no hay cómo
+ * pedirlo).
  */
-export type ReciboDelRegalo = "dado" | "lleno" | "ya" | "sin-sorteos" | "error";
+export type ReciboDelRegalo = "dado" | "lleno" | "ya" | "lleno-con-sorteos" | "ya-con-sorteos" | "sin-sorteos" | "error";
 
 /**
  * «Recibirlos»: pide el regalo para la cuenta que ya tiene el acceso y vuelve a preguntar el cupo (la línea se entera
@@ -692,16 +709,21 @@ export type ReciboDelRegalo = "dado" | "lleno" | "ya" | "sin-sorteos" | "error";
  * Nunca lanza.
  */
 export async function recibirRegalo(): Promise<ReciboDelRegalo> {
-  // El mes en que se pidió: si contesta ya en el mes siguiente, lo sabido queda en el de antes y el mes nuevo se pregunta.
-  const mes = mesDelRegalo();
+  // El plazo del mes en que se pidió: si contesta ya en el mes siguiente, lo sabido vence y el mes nuevo se pregunta.
+  // Se mira antes de cualquier espera: es el momento en que la persona tocó Recibirlos, como el mes de antes.
+  const previo = regaloSabido;
+  const previoVigente = previo !== null && previo.hasta !== null && vigente(previo.hasta);
+  const delAparato = hastaDelAparato();
   const a = await accesoConRegalo();
   if (!a?.acceso.reclamar) return "error";
+  const hasta = !gratisMesEnElBuild() ? null : previo?.cuenta === a.cuenta && previoVigente ? previo.hasta : delAparato;
+  const plazo = hasta === null ? {} : { hasta };
   // Mientras se pide, no se ofrece. Si nunca tuvo sorteos, se sigue sabiendo hasta que lleguen.
   const antes = regaloSabido?.cuenta === a.cuenta ? regaloSabido.promesa : Promise.resolve(SIN_LECTURA);
-  const pedido: { cuenta: string; mes: string; promesa: Promise<LecturaDelRegalo> } = {
+  const pedido: { cuenta: string; hasta: number | null; promesa: Promise<LecturaDelRegalo> } = {
     cuenta: a.cuenta,
-    mes,
-    promesa: antes.then((l) => ({ disponible: null, nuncaTuvo: l.nuncaTuvo }), () => SIN_LECTURA),
+    hasta,
+    promesa: antes.then((l) => ({ disponible: null, nuncaTuvo: l.nuncaTuvo, ...plazo }), () => SIN_LECTURA),
   };
   regaloSabido = pedido;
   let r: ResultadoDeAlta<ReclamoDelRegalo> | null = null;
@@ -713,18 +735,30 @@ export async function recibirRegalo(): Promise<ReciboDelRegalo> {
   }
   if (r?.ok) {
     const { regalo, sorteos } = r.datos;
-    // Lleno: no llegó, y lo que se sabía de si tuvo sorteos sigue valiendo.
-    if (regalo === "lleno") return "lleno";
-    // Ya: los había recibido, así que tuvo.
+    const conSorteos = sorteos.quedan > 0;
+    // Tuvo sorteos: ya no se dice que nunca los tuvo.
     const tuvo = (): void => {
-      if (regaloSabido === pedido) pedido.promesa = Promise.resolve({ disponible: null, nuncaTuvo: false });
+      if (regaloSabido === pedido) pedido.promesa = Promise.resolve({ disponible: null, nuncaTuvo: false, ...plazo });
     };
+    // Sin el gratis por mes en el sitio, como siempre: con sorteos en la cuenta llegó y el sello sigue, sin ellos no.
+    if (hasta === null) {
+      if (!conSorteos) return "sin-sorteos";
+      tuvo();
+      return "dado";
+    }
+    // Lleno: no llegó. Sin sorteos, lo que se sabía de si tuvo sigue valiendo.
+    if (regalo === "lleno") {
+      if (!conSorteos) return "lleno";
+      tuvo();
+      return "lleno-con-sorteos";
+    }
+    // Ya: los había recibido, así que tuvo.
     if (regalo === "ya") {
       tuvo();
-      return "ya";
+      return conSorteos ? "ya-con-sorteos" : "ya";
     }
     // Un servidor que no dice qué pasó con el regalo: como antes, por los sorteos que quedan.
-    if (regalo !== "dado" && sorteos.quedan <= 0) return "sin-sorteos";
+    if (regalo !== "dado" && !conSorteos) return "sin-sorteos";
     tuvo();
     return "dado";
   }

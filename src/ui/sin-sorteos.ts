@@ -109,7 +109,8 @@ async function recibirElRegalo(): Promise<ReciboDelRegalo | "no-cargo"> {
  * ventana vuelve a abrirse con lo que pasó, nunca se cierra callada. Sin red o sin servicio dice que no se pudo (y, si el
  * regalo sigue disponible, Recibirlos vuelve a estar para probar de nuevo); si el servidor contestó que ahora no se da
  * (o sin sorteos), que ahora no hay para dar, y si contestó que ya los había recibido, eso. Cada vuelta espera a que la
- * persona elija: cerrar la ventana termina. `recibido`: llegó el regalo.
+ * persona elija: cerrar la ventana termina. `recibido`: llegó el regalo o, aunque no llegó, la cuenta tiene sorteos (los
+ * recibió en otra pestaña o en otro equipo): se vuelve a mirar el sello, como siempre.
  */
 async function elegirSinSorteos(): Promise<Exclude<EleccionSinSorteos, "regalo"> | "recibido"> {
   let aviso: string | undefined;
@@ -117,7 +118,7 @@ async function elegirSinSorteos(): Promise<Exclude<EleccionSinSorteos, "regalo">
     const eleccion = await abrirSeAcabaron(aviso ? { aviso } : {});
     if (eleccion !== "regalo") return eleccion;
     const r = await recibirElRegalo();
-    if (r === "dado") return "recibido";
+    if (r === "dado" || r === "lleno-con-sorteos" || r === "ya-con-sorteos") return "recibido";
     if (r === "no-cargo") return "cerrar";
     aviso = r === "error" ? "cupoOfRegaloError" : r === "ya" ? "cupoOfRegaloYa" : "altaBienvenidaLlena";
   }

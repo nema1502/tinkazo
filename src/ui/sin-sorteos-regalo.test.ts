@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   regalo: null as number | null,
   /** Lo que dice la misma lectura de si la cuenta nunca tuvo sorteos oficiales. */
   nunca: null as boolean | null,
-  recibe: "dado" as "dado" | "lleno" | "ya" | "sin-sorteos" | "error",
+  recibe: "dado" as "dado" | "lleno" | "ya" | "lleno-con-sorteos" | "ya-con-sorteos" | "sin-sorteos" | "error",
   recibidos: 0,
   accesos: [] as unknown[],
 }));
@@ -267,6 +267,22 @@ describe("Recibirlos que el servidor no da: lleno o ya", () => {
     await expect(sigue).resolves.toBe(false);
     expect(h.recibidos).toBe(1);
   });
+
+  it.each(["lleno-con-sorteos", "ya-con-sorteos"] as const)(
+    "con %s la cuenta igual tiene sorteos: se vuelve a mirar y, si alcanzan, se sella, como siempre",
+    async (recibe) => {
+      h.regalo = 3;
+      h.recibe = recibe;
+      h.accesos = [sinSorteos, { que: "sigue" }];
+      const sigue = accesoParaSellar(1);
+      await esperar();
+      await esperar();
+      pie()[0]?.click();
+      await expect(sigue).resolves.toBe(true);
+      expect(h.recibidos).toBe(1);
+      expect(document.querySelector(".sin-sorteos")).toBeNull();
+    },
+  );
 
   it("el texto de ya, en los dos idiomas", () => {
     expect(t("cupoOfRegaloYa")).toBe("Tus sorteos gratis ya los recibiste.");

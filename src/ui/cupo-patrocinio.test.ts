@@ -17,10 +17,12 @@ const h = vi.hoisted(() => ({
   consultas: 0,
   /** Lo que dice el flujo del regalo: cuántos sorteos puede recibir la cuenta ahora, o `null`. */
   regalo: null as number | null,
+  /** Hasta cuándo vale lo leído del regalo, como lo dice el flujo con el plazo del servidor, o `null` si no lo dice. */
+  hasta: null as number | null,
   preguntasDelRegalo: 0,
   recibidos: 0,
   /** Cómo sale «Recibirlos». */
-  recibe: "dado" as "dado" | "lleno" | "ya" | "sin-sorteos" | "error",
+  recibe: "dado" as "dado" | "lleno" | "ya" | "lleno-con-sorteos" | "ya-con-sorteos" | "sin-sorteos" | "error",
   paquetes: [] as { id: string; usdc: string; sorteos: number; dias: number }[],
   puede: true,
   practicar: vi.fn(),
@@ -40,6 +42,10 @@ vi.mock("./cuenta-lista-flujo", () => ({
   regaloDisponible: async () => {
     h.preguntasDelRegalo++;
     return h.regalo;
+  },
+  leerElRegalo: async () => {
+    h.preguntasDelRegalo++;
+    return { disponible: h.regalo, nuncaTuvo: null, ...(h.hasta === null ? {} : { hasta: h.hasta }) };
   },
   recibirRegalo: async () => {
     h.recibidos++;
@@ -104,6 +110,7 @@ beforeEach(async () => {
   h.estados = [portero(13)];
   h.consultas = 0;
   h.regalo = null;
+  h.hasta = null;
   h.preguntasDelRegalo = 0;
   h.recibidos = 0;
   h.recibe = "dado";
@@ -445,6 +452,26 @@ describe("«Recibirlos» en la línea del cupo", () => {
     expect(texto("cupo-premios-prueba")).toBe("Sortear en Prueba");
   });
 
+  it.each(["lleno", "ya", "lleno-con-sorteos", "ya-con-sorteos"] as const)(
+    "sin el gratis por mes, si Recibirlos contesta %s no se suma ninguna línea: la de cero, como siempre",
+    async (recibe) => {
+      h.estados = [portero(0)];
+      h.regalo = 3;
+      h.recibe = recibe;
+      iniciarCupo();
+      await esperar();
+      await esperar();
+      h.estados = [portero(0)];
+      (document.getElementById("cupo-recibir") as HTMLButtonElement).click();
+      await esperar();
+      await esperar();
+      await esperar();
+      expect(texto("cupo-linea")).toBe("Se te acabaron los sorteos oficiales. Usá otro cupón o seguí gratis en Prueba.");
+      expect(document.getElementById("cupo-regalo")).toBeNull();
+      expect(texto("cupo-recibir")).toBeNull();
+    },
+  );
+
   it("si el servidor contestó sin sorteos, no se ofrece más y la línea vuelve a la de cero", async () => {
     h.estados = [portero(0)];
     h.regalo = 3;
@@ -586,6 +613,8 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
   it.each([
     ["lleno", "Ahora no hay sorteos gratis para dar."],
     ["ya", "Los sorteos gratis de este mes ya los recibiste."],
+    ["lleno-con-sorteos", "Ahora no hay sorteos gratis para dar."],
+    ["ya-con-sorteos", "Los sorteos gratis de este mes ya los recibiste."],
   ] as const)("con sorteos, si Recibirlos contesta %s, la línea lo dice y deja de ofrecerlo", async (recibe, dice) => {
     await conGratisMes();
     h.estados = [portero(13)];
@@ -625,6 +654,32 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
     const antes = h.preguntasDelRegalo;
     vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
     h.regalo = 5;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBeGreaterThan(antes);
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("con el reloj del aparato adelantado, lo leído vale hasta el fin del mes del servidor y después se pregunta otra vez", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Para el aparato ya es diciembre, para el servidor faltan 2 segundos de noviembre.
+    const ahora = Date.parse("2026-12-01T04:00:01.000Z");
+    vi.setSystemTime(new Date(ahora));
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = null;
+    h.hasta = ahora + 2_000;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(texto("cupo-recibir")).toBeNull();
+    const antes = h.preguntasDelRegalo;
+    // Vencido el plazo del servidor, ya es diciembre para él: se pregunta y aparece Recibirlos.
+    vi.setSystemTime(new Date(ahora + 3_000));
+    h.regalo = 5;
+    h.hasta = Date.parse("2027-01-01T04:00:00.000Z");
     document.dispatchEvent(new Event("visibilitychange"));
     await esperar();
     await esperar();

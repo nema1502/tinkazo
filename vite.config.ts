@@ -5,7 +5,7 @@ import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
-import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml } from "./src/stellar/comision-config";
+import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import {
   aplicarGratisMes,
@@ -13,7 +13,9 @@ import {
   gratisMesEnElBuild,
   problemasDeLasPaginasConCobro,
   problemasDeLasPaginasEnOficial,
+  VARIABLES_DEL_PORTERO_DEL_GRATIS_MES,
   problemasDelGratisMes,
+  problemasDelGratisMesConElPortero,
   problemasDelNumeroDelGratisMes,
   problemasDelRegaloSinDar,
   sorteosDelGratisMes,
@@ -193,7 +195,9 @@ const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src
  * antes de que el portero dé el regalo.
  *
  * Y frena todo build (no solo el de producción) con `VITE_GRATIS_MES=1` sin `VITE_GRATIS_MES_SORTEOS` de 1 a 10, el número
- * que dicen las páginas (`problemasDelNumeroDelGratisMes`).
+ * que dicen las páginas (`problemasDelNumeroDelGratisMes`). La publicación de producción con `VITE_GRATIS_MES=1` tampoco
+ * sale si el portero de la red principal, como está en `workers/patrocinio/wrangler.toml`, no tiene `GRATIS_MES = "1"` y
+ * `BIENVENIDA_SORTEOS` igual a `VITE_GRATIS_MES_SORTEOS` (`problemasDelGratisMesConElPortero`).
  */
 function validarPaginasConCobro(): Plugin {
   return {
@@ -215,7 +219,13 @@ function validarPaginasConCobro(): Plugin {
       const regalo = problemasDelRegaloSinDar(loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), { ...paginas, ...diccionarios });
       if (regalo.length) throw new Error(`Las páginas prometen el regalo antes de que se dé:\n- ${regalo.join("\n- ")}`);
       const envGratisMes = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
-      const gratisMes = [...problemasDelNumeroDelGratisMes(envGratisMes), ...problemasDelGratisMes(envGratisMes, { ...paginas, ...diccionarios })];
+      const toml = wranglerDelPortero();
+      const delPortero = toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
+      const gratisMes = [
+        ...problemasDelNumeroDelGratisMes(envGratisMes),
+        ...problemasDelGratisMes(envGratisMes, { ...paginas, ...diccionarios }),
+        ...problemasDelGratisMesConElPortero(envGratisMes, delPortero),
+      ];
       if (gratisMes.length) throw new Error(`El gratis por mes está a medio poner:\n- ${gratisMes.join("\n- ")}`);
     },
   };

@@ -348,6 +348,29 @@ export function problemasDelNumeroDelGratisMes(env: Record<string, string | unde
   ];
 }
 
+/** Las variables del portero de la red principal que mira el gratis por mes, en `[env.mainnet.vars]` de su `wrangler.toml`. */
+export const VARIABLES_DEL_PORTERO_DEL_GRATIS_MES: readonly string[] = ["GRATIS_MES", "BIENVENIDA_SORTEOS"];
+
+/**
+ * Lo que frena la publicación de producción con el gratis por mes si el portero de la red principal, como está en
+ * `workers/patrocinio/wrangler.toml` (`[env.mainnet.vars]`), no da lo que dicen las páginas: `GRATIS_MES` tiene que ser
+ * `"1"` y `BIENVENIDA_SORTEOS` igual a `VITE_GRATIS_MES_SORTEOS`. `portero` son esas variables leídas del archivo, o `null`
+ * si no se pudo leer. Sin la compuerta o fuera de producción nunca frena: las vistas previas prueban el sitio antes.
+ */
+export function problemasDelGratisMesConElPortero(env: Record<string, string | undefined>, portero: Readonly<Record<string, string>> | null): string[] {
+  if (env.VERCEL_ENV !== "production" || !gratisMesEnElBuild(env)) return [];
+  const donde = "[env.mainnet.vars] de workers/patrocinio/wrangler.toml";
+  if (portero === null) return [`VITE_GRATIS_MES=1 pide comparar con el portero en ${donde}, y el archivo no se pudo leer.`];
+  const problemas: string[] = [];
+  if (portero.GRATIS_MES !== "1") {
+    problemas.push(`VITE_GRATIS_MES=1 pide GRATIS_MES = "1" en ${donde}: el portero tiene que dar los sorteos de cada mes antes de que el sitio los prometa.`);
+  }
+  if (portero.BIENVENIDA_SORTEOS !== String(sorteosDelGratisMes(env))) {
+    problemas.push(`VITE_GRATIS_MES_SORTEOS tiene que ser igual a BIENVENIDA_SORTEOS en ${donde}: es el número que dicen las páginas.`);
+  }
+  return problemas;
+}
+
 /** Las claves del paso, del cupo y de la hoja del modo con el gratis por mes. `{n}` es el número que manda el servidor. */
 export const TEXTOS_GRATIS_MES: Textos = {
   es: {

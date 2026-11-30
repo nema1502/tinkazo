@@ -381,7 +381,7 @@ export class Portero {
     try {
       envuelta = await this.envolver(xdrBase64);
     } catch (e) {
-      if (esElPrimero) this.cupos.devolver(tx.hash);
+      if (esElPrimero) this.cupos.devolver(tx.hash, this.reloj());
       this.registrar("error-interno", { donde: "envolver", hash: corto(tx.hash), error: String(e).slice(0, 120) });
       return r(500, { motivo: "interno" });
     }
@@ -410,7 +410,7 @@ export class Portero {
       return r(200, { hash: tx.hash, status: "DUPLICATE", quedan: c.quedan, quedanSorteos: c.quedanSorteos });
     }
     // La red no la tomó: no entró a ningún ledger, no se pagó nada, el cupo vuelve.
-    if (esElPrimero) this.cupos.devolver(tx.hash);
+    if (esElPrimero) this.cupos.devolver(tx.hash, this.reloj());
     this.registrar("rechazada-por-la-red", { hash: corto(tx.hash), codigo: envio.codigo ?? envio.status });
     if (envio.status === "TRY_AGAIN_LATER") return r(502, { motivo: "red", detalle: "TRY_AGAIN_LATER" });
     if (envio.codigo && /InsufficientBalance|InsufficientFee/.test(envio.codigo)) return r(503, { motivo: "fondo", codigo: envio.codigo });
@@ -548,7 +548,7 @@ export class Portero {
         try {
           envuelta = await this.envolver(firmada.xdr);
         } catch (e) {
-          this.cupos.devolver(firmada.hash);
+          this.cupos.devolver(firmada.hash, this.reloj());
           this.registrar("error-interno", { donde: "envolver-sorteo", hash: corto(firmada.hash), error: String(e).slice(0, 120) });
           // Falló antes de mandar y lo reservado ya se devolvió: es el único error interno que dice que no mandó nada.
           return r(500, { motivo: "interno", detalle: "sin-mandar" });
@@ -583,7 +583,7 @@ export class Portero {
           return r(200, { hash, status: "PENDING" });
         }
         // La red no la tomó: no se pagó nada, el sorteo del mes y lo guardado vuelven.
-        this.cupos.devolver(firmada.hash);
+        this.cupos.devolver(firmada.hash, this.reloj());
         s.olvidar();
         this.registrar("rechazada-por-la-red", { hash: corto(firmada.hash), codigo: envio.codigo ?? envio.status });
         if (envio.codigo && /txBadSeq/.test(envio.codigo)) {
@@ -684,7 +684,7 @@ export class Portero {
         if (c.status === "SUCCESS" || c.status === "FAILED") {
           this.cerrarConLaRed(f.hash, c);
         } else if (Math.floor(ahora / 1000) > f.vence + MARGEN_VENCIMIENTO_S) {
-          this.cupos.devolver(f.hash);
+          this.cupos.devolver(f.hash, ahora);
           this.registrar("devuelto", { hash: corto(f.hash), motivo: "vencida-sin-aparecer" });
         }
       } catch (e) {

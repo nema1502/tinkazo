@@ -5,6 +5,7 @@
  *   POST /v1/alta/estado   {}         200 {acceso, cuenta, abierta, pedido, sorteos:{quedan, proximoVence}, orden, fondeo, bienvenida}
  *        bienvenida: {estado:"lista"|"llena", sorteos} | null (null solo si ya lo recibió: con el regalo cerrado, llena).
  *        acceso es siempre el motivo guardado: el alta nacida por la bienvenida dice "admin", nunca "gratis".
+ *        Solo con GRATIS_MES="1", también gratisMes: {mes:"AAAA-MM", faltaMs}, el mes del regalo con el reloj del portero.
  *   POST /v1/alta/cupon    {cupon}    200 {ok, repetido, sorteosSumados, sorteos, sigue}
  *        400 forma   404 cupon-no-existe   410 cupon-vencido {vence} | cupon-anulado   409 cupon-usado | lote-usado
  *   POST /v1/alta/gratis   {}         200 {ok, repetido, sorteosSumados, sorteos, regalo:"dado"|"lleno"|"ya", sigue}
@@ -91,6 +92,9 @@ import {
   UNIDAD_MINIMO,
   UNIDAD_PASO,
   grupoDeIp,
+  inicioDelMesQueVieneBolivia,
+  instanteDelGratisMes,
+  mesBolivia,
   unidadDe,
 } from "./config";
 import { type Cupos, type FilaAlta, type Quedan } from "./cupos";
@@ -787,7 +791,18 @@ export class PuertaAltas {
       fondeo: this.d.cfg.pollarFondeo,
       ...(conCompra ? { compraQr: this.compraQrDe(usuario, cuenta, creditos, ahora) } : {}),
       bienvenida: this.bienvenidaDe(usuario, cuenta, grupoDeIp(p.ip), creditosRegalo, ahora),
+      // El mes del gratis por mes con el reloj del portero, solo prendido: el sitio no depende del reloj del aparato.
+      ...(this.d.cfg.gratisMes ? { gratisMes: this.mesDelGratis(ahora) } : {}),
     });
+  }
+
+  /**
+   * El mes del gratis por mes para el portero (`AAAA-MM`, de Bolivia, con el mismo reloj que el regalo) y cuántos ms le faltan
+   * para terminar. El sitio guarda lo que sabe del regalo con este mes y vuelve a preguntar cuando se cumple ese plazo.
+   */
+  private mesDelGratis(ahora: number): { mes: string; faltaMs: number } {
+    const delMes = instanteDelGratisMes(ahora);
+    return { mes: mesBolivia(delMes), faltaMs: Math.max(0, inicioDelMesQueVieneBolivia(delMes) - 1 - ahora) };
   }
 
   // ---------- la bienvenida ----------
@@ -893,6 +908,8 @@ export class PuertaAltas {
     const renovado = this.esRenovacion(usuario);
     const vista = (estado: "lista" | "llena"): VistaBienvenida => ({ estado, sorteos, ...(renovado ? { renovacion: true as const } : {}) });
     if (!this.regaloAbierto() || this.d.cupos.ajuste(AJUSTE_PAUSA) === "1") return vista("llena");
+    // Una renovación sin un alta donde ir (`/gratis` daría `lleno` con `sin-alta`): no se ofrece.
+    if (renovado && this.d.altas.renovacionSinAlta(usuario, cuenta)) return vista("llena");
     // Una renovación nunca crea un alta (`Altas.darBienvenida`): no suma su costo.
     const costoAlta = renovado || this.altaQueVale(usuario, cuenta) ? 0 : this.d.cfg.creditosPorAlta;
     const freno = this.frenoDelRegalo(creditos, grupo, ahora, costoAlta, renovado);

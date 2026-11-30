@@ -148,6 +148,17 @@ export interface EstadoDeAlta {
    * Sin el campo (el servicio de antes), con `null` o con algo que no se entiende, no viene: el paso de siempre.
    */
   bienvenida?: Bienvenida;
+  /**
+   * Con el gratis por mes prendido en el servidor: el mes del regalo con el reloj del servidor (`AAAA-MM`, de Bolivia) y cuántos
+   * ms le faltan para terminar. Sin el campo o con algo que no se entiende, no viene.
+   */
+  gratisMes?: MesDelGratis;
+}
+
+/** El mes del gratis por mes, como lo dice el servidor: `mes` (`AAAA-MM`) y `faltaMs`, cuánto le falta para terminar. */
+export interface MesDelGratis {
+  mes: string;
+  faltaMs: number;
 }
 
 /**
@@ -620,6 +631,17 @@ function leerBienvenida(x: unknown): Bienvenida | null {
 }
 const SIGUE: readonly string[] = ["crear-billetera", "abrir", "activar", "lista"];
 
+/** Lo más que puede faltar para que termine un mes: 32 días. Un plazo mayor no es un mes y no se acepta. */
+const FALTA_MAXIMA_MS = 32 * 24 * 60 * 60 * 1000;
+
+/** El mes del gratis del estado, o `null` si no viene o no se entiende. */
+function leerMesDelGratis(x: unknown): MesDelGratis | null {
+  const o = objeto(x);
+  if (!o || !esTexto(o.mes) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(o.mes)) return null;
+  if (!esNumero(o.faltaMs) || o.faltaMs < 0 || o.faltaMs > FALTA_MAXIMA_MS) return null;
+  return { mes: o.mes, faltaMs: o.faltaMs };
+}
+
 function leerEstado(x: Record<string, unknown>): EstadoDeAlta | null {
   const sorteos = leerSorteos(x.sorteos);
   const orden = leerOrden(x.orden);
@@ -634,6 +656,8 @@ function leerEstado(x: Record<string, unknown>): EstadoDeAlta | null {
   const compraQr = x.compraQr === undefined ? null : leerCompraQr(x.compraQr);
   // El regalo también: sin él, o sin entenderlo, el paso es el de siempre.
   const bienvenida = leerBienvenida(x.bienvenida);
+  // El mes del gratis, igual: sin él, el sitio usa el reloj del aparato.
+  const gratisMes = leerMesDelGratis(x.gratisMes);
   return {
     acceso: x.acceso as Acceso,
     cuenta: x.cuenta,
@@ -644,6 +668,7 @@ function leerEstado(x: Record<string, unknown>): EstadoDeAlta | null {
     fondeo: x.fondeo,
     ...(compraQr ? { compraQr } : {}),
     ...(bienvenida ? { bienvenida } : {}),
+    ...(gratisMes ? { gratisMes } : {}),
   };
 }
 
