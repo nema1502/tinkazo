@@ -703,7 +703,8 @@ export type Resultado<T = object> =
         | "no-gano"
         | "no-es-de-personas"
         | "sin-codigos"
-        | "personas-apagadas";
+        | "personas-apagadas"
+        | "cupon";
     }
   | { ok: false; motivo: "cupo-conexion" | "rechazos"; esperaS: number };
 
@@ -1252,7 +1253,7 @@ export class Sala extends DurableObject<Env> {
   }
 
   /** Cuántas altas de campaña explican firmas, por día: solo cifras, sin ningún dato de persona. Lo lee la vigilancia. */
-  async activacionesDeCampana(): Promise<Resultado<Record<string, number>>> {
+  async activacionesDeCampana(): Promise<Resultado<{ [dia: string]: number | true }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     return { ok: true, ...activacionesDeCampana(this.sql) };
   }

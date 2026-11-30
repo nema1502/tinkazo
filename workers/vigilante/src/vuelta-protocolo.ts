@@ -49,7 +49,7 @@ export interface OpcionesDelPaso {
   dormir?: (ms: number) => Promise<void>;
 }
 
-const dormirPorDefecto = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const dormirPorDefecto = (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const hostDe = (url: string): string => {
   try {
