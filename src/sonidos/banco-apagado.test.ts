@@ -1,7 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("./musica-remota", () => ({ urlMusica: (): string | null => "https://m.tinkazo.app/race.mp3" }));
-
 import { ARCHIVOS_PRENDIDOS, archivosPrendidos, elegirJuego, juegoElegido, prender, reiniciar } from "./banco";
 
 const ctx = { decodeAudioData: vi.fn(async () => ({ duration: 1 }) as AudioBuffer) } as unknown as BaseAudioContext;
@@ -37,14 +34,14 @@ describe("los archivos de sonido están apagados hasta que alguien los elija con
     expect(archivosPrendidos()).toBe(false);
   });
 
-  it("con `?sonidoarchivo=1` se prende: elige el juego, baja los efectos y pide la música", () => {
+  it("con `?sonidoarchivo=1` se prende: elige el juego y baja los efectos, sin pedir ninguna cama de música", () => {
     vi.stubGlobal("location", { search: "?demo=race&sonidoarchivo=1" });
     expect(archivosPrendidos()).toBe(true);
     elegirJuego("race", ctx);
     expect(juegoElegido()).toBe("race");
     const pedidos = fetchFalso.mock.calls.map((c) => String(c[0]));
     expect(pedidos.some((u) => u.includes("sonidos/race/"))).toBe(true);
-    expect(pedidos).toContain("https://m.tinkazo.app/race.mp3");
+    expect(pedidos.filter((u) => u.endsWith("/race.mp3") || u.includes("/musica."))).toEqual([]);
   });
 
   it("`prender` manda sobre la dirección, en los dos sentidos", () => {
