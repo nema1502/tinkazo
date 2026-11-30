@@ -118,11 +118,11 @@ const CON_COBRO: Textos = {
 const VIGENCIA: { es: { tmMore4: string }; en: { tmMore4: string } } = {
   es: {
     tmMore4:
-      "Vigentes desde el {fecha}, cuando sumamos la compra de sorteos oficiales. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y, en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. Antes se habían sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, el conteo sin saber quién es de los pasos del sorteo, el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
+      "Vigentes desde el {fecha}, cuando sumamos la compra de sorteos oficiales. El 30 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y, en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. Antes se habían sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, el conteo sin saber quién es de los pasos del sorteo, el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
   },
   en: {
     tmMore4:
-      "In effect since {fecha}, when we added buying Live draws. On November 11, 2026 we had added Live mode and, in that mode, the key of accounts that sign in with Google became protected by Turnkey. Before that came the service that covers the network charge and counts each account's seals, counting the steps of a draw without knowing who takes them, the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
+      "In effect since {fecha}, when we added buying Live draws. On November 30, 2026 we had added the question about whether you trusted the result, after checking it. On November 11, 2026 we had added Live mode and, in that mode, the key of accounts that sign in with Google became protected by Turnkey. Before that came the service that covers the network charge and counts each account's seals, counting the steps of a draw without knowing who takes them, the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
   },
 };
 

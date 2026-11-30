@@ -13,7 +13,7 @@ const raiz = new URL("../", import.meta.url);
 const paginas = readdirSync(raiz).filter((f) => f.endsWith(".html"));
 const leer = (f: string): string => readFileSync(new URL(f, raiz), "utf8");
 
-const CON_FECHA = textosConCobro("2026-11-18");
+const CON_FECHA = textosConCobro("2026-12-03");
 const todos = (): string[] => [
   ...IDIOMAS.flatMap((l) => [...Object.values(CON_FECHA[l]), ...Object.values(TEXTOS_COBRO[l])]),
   ...Object.values(ESTATICOS_CON_COBRO).flat(),
@@ -142,8 +142,9 @@ describe("la fecha de los términos", () => {
   });
 
   it("con la fecha del día en que se prende, dicen desde cuándo valen y lo de antes queda como antes", () => {
-    expect(CON_FECHA.es.tmMore4).toMatch(/^Vigentes desde el 18 de noviembre de 2026, cuando sumamos la compra de sorteos oficiales\. El 11 de noviembre de 2026/);
-    expect(CON_FECHA.en.tmMore4).toMatch(/^In effect since November 18, 2026, when we added buying Live draws\. On November 11, 2026/);
+    // La pregunta de si confiaste (30 de noviembre) sigue nombrada antes del modo Oficial (11 de noviembre).
+    expect(CON_FECHA.es.tmMore4).toMatch(/^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\. El 30 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial/);
+    expect(CON_FECHA.en.tmMore4).toMatch(/^In effect since December 3, 2026, when we added buying Live draws\. On November 30, 2026 we had added the question about whether you trusted the result, after checking it\. On November 11, 2026 we had added Live mode/);
     for (const l of IDIOMAS) expect(CON_FECHA[l].tmMore4, l).not.toContain("{fecha}");
   });
 

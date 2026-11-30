@@ -88,9 +88,9 @@ describe("textos del logo", () => {
     expect(precios).toContain(`data-i="prLogoNota">${T.es.prLogoNota as string}</p>`);
   });
 
-  it("el sitemap tiene la fecha de los términos y la del cambio de precios (29 de noviembre de 2026, issue 339)", () => {
+  it("el sitemap tiene la fecha de los términos (30 de noviembre de 2026) y la del cambio de precios (29 de noviembre de 2026, issue 339)", () => {
     const mapa = readFileSync("public/sitemap.xml", "utf8");
-    expect(mapa).toMatch(/terminos\.html<\/loc><lastmod>2026-11-11/);
+    expect(mapa).toMatch(/terminos\.html<\/loc><lastmod>2026-11-30/);
     expect(mapa).toMatch(/precios\.html<\/loc><lastmod>2026-11-29/);
   });
 
