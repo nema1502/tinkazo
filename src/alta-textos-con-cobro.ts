@@ -402,7 +402,7 @@ export function cambiosDelGratisMes(n: number): Cambios {
       ["Organizá tus primeros 3 sorteos oficiales gratis.", `Organizá ${n} sorteos oficiales gratis cada mes, mientras haya lugar.`],
       [
         "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
-        `La primera vez, tus ${n} sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir ${n} más, que valen hasta fin de mes, a la hora de Bolivia.`,
+        `La primera vez, tus ${n} sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir ${n} más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.`,
       ],
       ["Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio", `Para darte tus ${n} sorteos oficiales gratis de cada mes, ese servicio`],
       ["Quien organiza tiene sus primeros 3 sorteos oficiales gratis.", `Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar.`],
@@ -415,7 +415,7 @@ export function cambiosDelGratisMes(n: number): Cambios {
       ["Run your first 3 Live draws for free.", `Run ${n} Live draws for free every month, while there's room.`],
       [
         "The 3 free Live draws are given only once per person and last 60 days from when you get them.",
-        `Your first ${n} free Live draws last 60 days. After that, each month, while there's room, you can get ${n} more, which last until the end of the month, Bolivia time.`,
+        `Your first ${n} free Live draws last 60 days. After that, each month, while there's room, you can get ${n} more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.`,
       ],
       ["To give you your 3 free Live draws only once, that service", `To give you your ${n} free Live draws each month, that service`],
       ["Organizers run their first 3 Live draws for free.", `Organizers run ${n} Live draws for free every month, while there's room.`],

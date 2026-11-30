@@ -13,7 +13,7 @@
  * y la herramienta, y las tres pasan el mismo vector (`cupon-vectores.json`).
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { DIA_MS, inicioDelMesBolivia, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia } from "./config";
+import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia } from "./config";
 import { MAX_SORTEOS_POR_CUPON, normalizar } from "./cupon-codigo";
 import { type Cupos, type Sql, entre, texto } from "./cupos";
 
@@ -117,7 +117,7 @@ export const refDeBienvenida = (usuario: string): string => `${PREFIJO_BIENVENID
  */
 export const refDelMes = (usuario: string, mes: string): string => `mes:${mes}:${usuario}`;
 
-/** Lo que mira el tope del gratis por mes: cuántas personas lo recibieron en el mes y cuántos de esos sorteos se usaron. */
+/** Lo que mira el tope del gratis por mes: cuántas personas lo renovaron en el mes y cuántos de esos sorteos se usaron. */
 export interface GratisDelMes {
   mes: string;
   dados: number;
@@ -251,8 +251,9 @@ export class Altas {
    *
    * Con `mensual` (el gratis por mes), `ya` es haberlo recibido este mes de Bolivia (`recibioEsteMes`), y la referencia es
    * `gratis:<usuario>` la primera vez y `mes:<AAAA-MM>:<usuario>` los meses siguientes. La primera vez vale `dias`, como siempre,
-   * así el sitio nunca promete menos de lo que se da. Cada renovación vale hasta el último instante de su mes; en el último
-   * milisegundo del mes la renovación ya es del mes que empieza (`instanteDelGratisMes`). `regalar` recibe si es una renovación, para que los frenos de personas nuevas no la cuenten.
+   * así el sitio nunca promete menos de lo que se da. Cada renovación vale hasta el último instante de su mes; en las últimas
+   * 24 horas del mes la renovación ya es la del mes que empieza y vence al final de ese (`instanteDelGratisMes`). `regalar`
+   * recibe si es una renovación: los frenos de personas nuevas no la cuentan, y el tope del mes cuenta y frena solo a ellas.
    *
    * Una renovación nunca crea un alta (que cuesta créditos): va a la suya, a la de su cuenta o, si no tiene ninguna de las dos
    * (su primer regalo fue al alta `cuenta:G…` y hoy llega sin cuenta o con esa misma), a la que recibió su primer regalo. Si hoy
@@ -369,7 +370,7 @@ export class Altas {
   /**
    * Si la persona ya recibió el gratis del mes de Bolivia de `ahora`: su `mes:<AAAA-MM>:<persona>`, o su primer regalo
    * (`gratis:<persona>`) dado en este mismo mes. Así el regalo de antes cuenta como el gratis del mes en que se dio. El mes del
-   * primer regalo se cuenta con el mismo reloj que el de ahora (`instanteDelGratisMes`): uno dado en el último milisegundo del
+   * primer regalo se cuenta con el mismo reloj que el de ahora (`instanteDelGratisMes`): uno dado en las últimas 24 horas del
    * mes es del mes que empieza, como la renovación y el tope. Solo lee.
    */
   recibioEsteMes(usuario: string, ahora: number): boolean {
@@ -380,33 +381,19 @@ export class Altas {
   }
 
   /**
-   * El gratis del mes de Bolivia de `ahora`, entre todas las personas: cuántas lo recibieron (las renovaciones `mes:<mes>:` y
-   * los primeros regalos `gratis:` dados dentro del mes) y cuántos de esos sorteos se usaron. Lo que mira el tope del mes. Las
-   * renovaciones, por el rango de `ref` (el índice de su clave única). Los primeros regalos, por el origen y el rango de
-   * `creado` (el índice `derechos_origen_creado`): se leen solo las filas del mes, no las de toda la historia. Los primeros regalos se cuentan con el mismo reloj que
-   * `recibioEsteMes` (`instanteDelGratisMes`): el rango va de un milisegundo antes del inicio del mes a un milisegundo antes
-   * del inicio del siguiente, así el último milisegundo de un mes cuenta en el que empieza. Solo lee.
+   * Las renovaciones del gratis del mes de Bolivia de `ahora` (con el reloj de `instanteDelGratisMes`), entre todas las
+   * personas: cuántas se dieron (`mes:<mes>:`) y cuántos de esos sorteos se usaron. Lo que mira el tope del mes, que acota
+   * solo lo que se repite cada mes: los primeros regalos (`gratis:`) no cuentan, tienen sus frenos de siempre. Por el rango de
+   * `ref` (el índice de su clave única): se leen solo las filas del mes. Solo lee.
    */
   gratisDelMes(ahora: number): GratisDelMes {
-    const delMes = instanteDelGratisMes(ahora);
-    const mes = mesBolivia(delMes);
-    const desde = inicioDelMesBolivia(delMes);
-    const hasta = inicioDelMesQueVieneBolivia(delMes);
+    const mes = mesBolivia(instanteDelGratisMes(ahora));
     const renovados = this.filas(
       "SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE ref >= ? AND ref < ?",
       `mes:${mes}:`,
       `mes:${mes};`,
     )[0];
-    const nuevos = this.filas(
-      "SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE origen = 'gratis' AND creado >= ? AND creado < ? AND ref >= 'gratis:' AND ref < 'gratis;'",
-      desde - 1,
-      hasta - 1,
-    )[0];
-    return {
-      mes,
-      dados: Number(renovados?.n ?? 0) + Number(nuevos?.n ?? 0),
-      usados: Number(renovados?.u ?? 0) + Number(nuevos?.u ?? 0),
-    };
+    return { mes, dados: Number(renovados?.n ?? 0), usados: Number(renovados?.u ?? 0) };
   }
 
   /**

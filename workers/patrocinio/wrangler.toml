@@ -216,11 +216,13 @@ BIENVENIDA_POR_IP = ""
 RESERVA_REGALO_CREDITOS = "3000"
 # El gratis por mes: solo "1" lo prende. Prendido, cada persona puede pedir BIENVENIDA_SORTEOS sorteos oficiales gratis una
 # vez por mes de Bolivia (UTC-4). Los de la primera vez valen BIENVENIDA_DIAS días, como siempre. Los de cada renovación
-# valen hasta el último instante de su mes y no pasan al siguiente. Los frenos por día, hora y conexión cuentan solo personas nuevas, y el margen de arriba frena también a quien
+# valen hasta el último instante de su mes y no pasan al siguiente (pedidos en las últimas 24 horas del mes, son los del mes
+# siguiente). Los frenos por día, hora y conexión cuentan solo personas nuevas, y el margen de arriba frena también a quien
 # renueva. En "0" o vacía, el regalo de siempre: una sola vez por persona.
 GRATIS_MES = "0"
-# Cuántas personas reciben el gratis por mes (nuevas y renovadas), entre todas: de 0 a 100000. Lleno, la cuenta se activa
-# igual, sin los sorteos (causa "mes"). En caliente: gratis_mes_tope (de 1 a 100000, y 0 vuelve a este valor).
+# Cuántas personas renuevan el gratis en un mes, entre todas: de 0 a 100000. El primer regalo no cuenta ni se frena por
+# este tope. Lleno, quien renueva no recibe los sorteos (causa "mes"). En caliente: gratis_mes_tope (de 1 a 100000, y 0
+# vuelve a este valor). Solo se lee con GRATIS_MES en "1".
 GRATIS_MES_TOPE = "100"
 # El acceso automático de quien organiza una campaña (POST /v1/alta/organizadora, que llama la sala con su secreto SALA_SECRETO
 # cuando comprueba que la comisión del evento se pagó): cuántos sorteos recibe por campaña, por cuántos días valen y cuántas

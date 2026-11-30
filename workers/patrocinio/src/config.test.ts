@@ -677,15 +677,26 @@ describe("el mes de Bolivia (UTC-4, sin horario de verano)", () => {
     expect(inicioDelMesQueVieneBolivia(ms("2026-12-01T04:00:00.000Z"))).toBe(ms("2027-01-01T04:00:00.000Z"));
   });
 
-  it("el último milisegundo del mes ya cuenta como el mes que empieza para el gratis por mes", () => {
-    const ultimo = ms("2026-12-01T03:59:59.999Z");
-    expect(instanteDelGratisMes(ultimo)).toBe(ms("2026-12-01T04:00:00.000Z"));
-    expect(mesBolivia(instanteDelGratisMes(ultimo))).toBe("2026-12");
-    // Un milisegundo antes sigue siendo noviembre, y el vencimiento de su renovación queda después de ahora.
-    expect(instanteDelGratisMes(ultimo - 1)).toBe(ultimo - 1);
-    expect(inicioDelMesQueVieneBolivia(instanteDelGratisMes(ultimo - 1)) - 1).toBeGreaterThan(ultimo - 1);
-    expect(inicioDelMesQueVieneBolivia(instanteDelGratisMes(ultimo)) - 1).toBeGreaterThan(ultimo);
-    expect(instanteDelGratisMes(ms("2026-12-01T04:00:00.000Z"))).toBe(ms("2026-12-01T04:00:00.000Z"));
+  it("las últimas 24 horas del mes ya cuentan como el mes que empieza para el gratis por mes", () => {
+    const dia = 24 * 3_600_000;
+    const diciembre = ms("2026-12-01T04:00:00.000Z");
+    // El 30 a las 00:00 de La Paz quedan 24 horas justas: todavía es noviembre, y su renovación vale un día.
+    const borde = diciembre - dia;
+    expect(instanteDelGratisMes(borde)).toBe(borde);
+    expect(mesBolivia(instanteDelGratisMes(borde))).toBe("2026-11");
+    expect(inicioDelMesQueVieneBolivia(instanteDelGratisMes(borde)) - 1 - borde).toBe(dia - 1);
+    // Un milisegundo después, y hasta el último milisegundo del mes, ya es diciembre, que vence al final de diciembre.
+    for (const t of [borde + 1, diciembre - 3_600_000, diciembre - 1]) {
+      expect(mesBolivia(instanteDelGratisMes(t)), String(t)).toBe("2026-12");
+      expect(inicioDelMesQueVieneBolivia(instanteDelGratisMes(t)), String(t)).toBe(ms("2027-01-01T04:00:00.000Z"));
+    }
+    // El resto del mes, el mismo instante.
+    expect(instanteDelGratisMes(diciembre)).toBe(diciembre);
+    expect(instanteDelGratisMes(ms("2026-11-14T12:00:00.000Z"))).toBe(ms("2026-11-14T12:00:00.000Z"));
+    // Febrero, también en un año bisiesto: el 28 (o el 29) ya es marzo.
+    expect(mesBolivia(instanteDelGratisMes(ms("2027-02-28T04:00:00.001Z")))).toBe("2027-03");
+    expect(mesBolivia(instanteDelGratisMes(ms("2028-02-29T04:00:00.000Z")))).toBe("2028-02");
+    expect(mesBolivia(instanteDelGratisMes(ms("2028-02-29T04:00:00.001Z")))).toBe("2028-03");
   });
 });
 
@@ -699,18 +710,23 @@ describe("las variables del gratis por mes", () => {
     expect(leerConfig({ RED: "mainnet", ALTAS: "0", GRATIS_MES: "1" }).gratisMes).toBe(false);
   });
 
-  it("el tope: 100 vacío, de 0 a 100.000, y mal escrito cierra el gratis por mes y se anota", () => {
+  it("el tope: 100 vacío, de 0 a 100.000, y mal escrito vale 0 (nadie renueva), se anota y no cierra el primer regalo", () => {
     expect(leerConfig({ ...base, GRATIS_MES: "1" })).toMatchObject({ gratisMesTope: 100, bienvenida: true, faltaAltas: [] });
     expect(leerConfig({ ...base, GRATIS_MES: "1", GRATIS_MES_TOPE: "0" })).toMatchObject({ gratisMesTope: 0, bienvenida: true, faltaAltas: [] });
     expect(leerConfig({ ...base, GRATIS_MES: "1", GRATIS_MES_TOPE: "100000" })).toMatchObject({ gratisMesTope: 100_000, faltaAltas: [] });
     for (const mal of ["1.0", "100001", "cien", "-1"]) {
       const cfg = leerConfig({ ...base, GRATIS_MES: "1", GRATIS_MES_TOPE: mal });
-      expect(cfg, mal).toMatchObject({ bienvenida: false, faltaAltas: ["gratis-mes"] });
+      expect(cfg, mal).toMatchObject({ gratisMesTope: 0, bienvenida: true, faltaAltas: ["gratis-mes"] });
     }
   });
 
-  it("con el gratis por mes apagado, un tope mal escrito se anota pero no cierra el regalo de siempre", () => {
-    const cfg = leerConfig({ ...base, GRATIS_MES: "0", GRATIS_MES_TOPE: "1.0" });
-    expect(cfg).toMatchObject({ gratisMes: false, bienvenida: true, faltaAltas: ["gratis-mes"] });
+  it("con el gratis por mes apagado, un tope mal escrito ni se anota ni cierra nada: como sin el gratis por mes", () => {
+    for (const GRATIS_MES of ["0", "", undefined]) {
+      for (const mal of ["1.0", "100001", "cien", "-1"]) {
+        const cfg = leerConfig({ ...base, GRATIS_MES, GRATIS_MES_TOPE: mal });
+        expect(cfg, `${GRATIS_MES} ${mal}`).toMatchObject({ gratisMes: false, bienvenida: true, faltaAltas: [] });
+        expect(cfg, `${GRATIS_MES} ${mal}`).toEqual({ ...leerConfig({ ...base, GRATIS_MES }), gratisMesTope: cfg.gratisMesTope });
+      }
+    }
   });
 });

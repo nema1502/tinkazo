@@ -385,6 +385,9 @@ describe("el regalo de quien entra con su cuenta", () => {
     };
     expect(await leer({ mes: "2026-12", faltaMs: 60_000 })).toEqual({ mes: "2026-12", faltaMs: 60_000 });
     expect(await leer({ mes: "2026-12", faltaMs: 0 })).toEqual({ mes: "2026-12", faltaMs: 0 });
+    // El último día de noviembre el portero ya dice diciembre, con lo que le falta a diciembre: 31 días más casi uno.
+    const casi32 = 32 * 24 * 3_600_000 - 2;
+    expect(await leer({ mes: "2026-12", faltaMs: casi32 })).toEqual({ mes: "2026-12", faltaMs: casi32 });
     for (const malo of [undefined, null, "2026-12", { mes: "2026-13", faltaMs: 1 }, { mes: "2026-12" }, { mes: "2026-12", faltaMs: -1 }, { mes: "2026-12", faltaMs: 40 * 24 * 3_600_000 }]) {
       expect(await leer(malo), JSON.stringify(malo)).toBeUndefined();
     }

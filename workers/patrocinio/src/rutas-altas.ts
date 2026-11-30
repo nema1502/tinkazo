@@ -15,8 +15,10 @@
  *        altas de premio (`ALTAS_PREMIO_GUARDADAS` por `CREDITOS_POR_ALTA`: con `CREDITOS_POR_ALTA` en "0" no guarda ninguno),
  *        nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
  *        Con `GRATIS_MES=1`, el regalo es una vez por persona y por mes de Bolivia (la primera vez `gratis:<persona>`, después
- *        `mes:<AAAA-MM>:<persona>`), con el tope del mes (`GRATIS_MES_TOPE`, causa "mes"). Hay que pedirlo: no se renueva solo.
- *        La primera vez vale `BIENVENIDA_DIAS` días, como siempre; cada renovación, hasta el último instante de su mes.
+ *        `mes:<AAAA-MM>:<persona>`). Hay que pedirlo: no se renueva solo. El tope del mes (`GRATIS_MES_TOPE`, causa "mes")
+ *        cuenta y frena solo las renovaciones: la primera vez sigue con sus frenos de siempre. La primera vez vale
+ *        `BIENVENIDA_DIAS` días, como siempre; cada renovación, hasta el último instante de su mes. Pedida en las últimas
+ *        24 horas del mes, la renovación es la del mes siguiente y vence al final de ese.
  *   POST /v1/alta/abrir    {}         200 {estado:"pedido"|"abierta"|"no-hace-falta"}   (fase 2, fondeo diferido)
  *        403 sin-acceso   409 sin-billetera   503 sin-creditos   429 espera {reintentarEn} (una vez por minuto)
  *   POST /v1/alta/orden    {producto} 200 {orden:{id, producto, usdc, sorteos, destino, nota, memoId, enlace, vence}}
@@ -578,7 +580,10 @@ export class PuertaAltas {
     };
   }
 
-  /** Lo que dice `/v1/patrocinio/estado` del gratis por mes: el mes, cuántas personas lo recibieron, el tope y los usados. */
+  /**
+   * Lo que dice `/v1/patrocinio/estado` del gratis por mes: el mes, cuántas personas lo renovaron (`dados`, lo que cuenta el
+   * tope: los primeros regalos no están), el tope y cuántos de esos sorteos se usaron.
+   */
   private gratisMesResumen(ahora: number): { mes: string; dados: number; tope: number; usados: number } {
     const g = this.d.altas.gratisDelMes(ahora);
     return { mes: g.mes, dados: g.dados, tope: this.topeGratisMes(), usados: g.usados };
@@ -826,8 +831,8 @@ export class PuertaAltas {
   }
 
   /**
-   * Cuántas personas reciben el gratis por mes, entre todas: el ajuste en caliente (`gratis_mes_tope`, de 1 al techo) o, sin
-   * poner o en `0`, el de la variable (`GRATIS_MES_TOPE`, 100 por defecto).
+   * Cuántas personas renuevan el gratis por mes en un mes, entre todas: el ajuste en caliente (`gratis_mes_tope`, de 1 al
+   * techo) o, sin poner o en `0`, el de la variable (`GRATIS_MES_TOPE`, 100 por defecto). El primer regalo no cuenta.
    */
   topeGratisMes(): number {
     return topeEnCaliente(this.d.cupos.ajuste(AJUSTE_GRATIS_MES_TOPE), this.d.cfg.gratisMesTope, TECHO_GRATIS_MES_TOPE);
@@ -872,7 +877,8 @@ export class PuertaAltas {
 
   /**
    * Por qué el regalo no entraría ahora, o null si entra. En orden: el interruptor, los frenos de emergencia (solo si están
-   * puestos, y nunca para una renovación del gratis por mes), el tope del gratis por mes (solo prendido), el piso general de créditos (el mismo del canje de un cupón, que con las variables por encima de 0 guarda lo de
+   * puestos, y nunca para una renovación del gratis por mes), el tope del gratis por mes (solo para una renovación: el primer
+   * regalo no lo cuenta ni lo frena), el piso general de créditos (el mismo del canje de un cupón, que con las variables por encima de 0 guarda lo de
    * quienes ya tienen sorteos: con las dos variables en "0" el piso no guarda los sorteos ya dados) y, encima del piso, el
    * margen del regalo (`reservaRegalo`): después de darlo tiene que quedar ese margen, así el regalo no se come lo
    * que necesitan los cupones, los premios y las órdenes, que miran el piso solo. `costoExtra` suma lo que el piso todavía no
@@ -888,8 +894,9 @@ export class PuertaAltas {
       if (f.hora !== null && this.d.altas.regalosDesde(ahora - HORA_MS) >= f.hora) return "hora";
       if (f.ip !== null && this.regalosDeConexion(grupo, ahora) >= f.ip) return "conexion";
     }
-    // El tope del gratis por mes: personas que lo recibieron este mes de Bolivia, nuevas y renovadas.
-    if (this.d.cfg.gratisMes && this.d.altas.gratisDelMes(ahora).dados >= this.topeGratisMes()) return "mes";
+    // El tope del gratis por mes acota solo lo que se repite cada mes: las renovaciones de este mes de Bolivia. El primer
+    // regalo no lo cuenta ni lo frena, como sin el gratis por mes: así nadie nuevo se queda sin lo que el sitio le promete.
+    if (renovado && this.d.cfg.gratisMes && this.d.altas.gratisDelMes(ahora).dados >= this.topeGratisMes()) return "mes";
     const costo = this.d.cfg.creditosPorSorteo * this.d.cfg.bienvenidaSorteos + costoExtra;
     const m = this.pausa(creditos, costo, ahora);
     if (m !== null) return m === "creditos" ? "creditos" : "piso";

@@ -309,7 +309,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(con3).toContain('data-i="prNote">Organizá 3 sorteos oficiales gratis cada mes, mientras haya lugar.');
     expect(con3).toContain('data-i="prCardOrganizeFree">3 gratis por mes<');
     expect(conGratisMes("The 3 free Live draws are given only once per person and last 60 days from when you get them.", "en", 7)).toBe(
-      "Your first 7 free Live draws last 60 days. After that, each month, while there's room, you can get 7 more, which last until the end of the month, Bolivia time.",
+      "Your first 7 free Live draws last 60 days. After that, each month, while there's room, you can get 7 more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.",
     );
   });
 
@@ -388,10 +388,10 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(T.en.descPrecios).toBe("Taking part and checking a draw are always free. Organizers get up to 5 free Live draws a month, and campaigns with prizes pay a fee.");
     for (const l of IDIOMAS) expect([...String(T[l].descPrecios)].length, l).toBeLessThanOrEqual(160);
     expect(T.es.tmPatrocinio).toContain(
-      "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia.",
+      "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.",
     );
     expect(T.en.tmPatrocinio).toContain(
-      "Your first 5 free Live draws last 60 days. After that, each month, while there's room, you can get 5 more, which last until the end of the month, Bolivia time.",
+      "Your first 5 free Live draws last 60 days. After that, each month, while there's room, you can get 5 more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.",
     );
     // La tarjeta Organizar de precios dice 5 por mes, como prNote, sin repetir su frase.
     expect(T.es.prCardOrganizeFree).toBe("5 gratis por mes");
@@ -440,7 +440,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(precios).toContain("Organizers get up to 5 free Live draws a month, and campaigns with prizes pay a fee.");
     const terminos = conGratisMesEnLaPagina(leer("terminos.html"), 5);
     expect(terminos).toContain(
-      "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia.",
+      "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.",
     );
     expect(terminos).not.toContain("una sola vez por persona");
     expect(terminos).not.toContain("una sola vez, ese servicio");
