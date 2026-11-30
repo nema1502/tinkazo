@@ -241,8 +241,12 @@ export class Cupos {
       "CREATE TABLE IF NOT EXISTS devoluciones (hash TEXT PRIMARY KEY, cuenta TEXT NOT NULL, ms INTEGER NOT NULL, sorteos INTEGER NOT NULL, ronda INTEGER NOT NULL, faltaban INTEGER NOT NULL)",
       "CREATE INDEX IF NOT EXISTS devoluciones_cuenta ON devoluciones (cuenta, ms)",
       // Los sellos fallidos que no se devolvieron solos (`anotarSinProbar`, `anotarPorDevolver`): `sin-datos`, que la alarma
-      // vuelve a probar, y los que quedan para devolver a mano (`sin-probar`, `tope`, `tope-general`). Nace vacía.
+      // vuelve a probar, y los que quedan para devolver a mano (`sin-probar`, `tope`, `tope-general`, `mismo-sorteo`). Nace vacía.
       "CREATE TABLE IF NOT EXISTS devoluciones_pendientes (hash TEXT PRIMARY KEY, cuenta TEXT NOT NULL, ms INTEGER NOT NULL, motivo TEXT NOT NULL, intentos INTEGER NOT NULL DEFAULT 0, ultimo INTEGER NOT NULL)",
+      // Los sorteos que ya se devolvieron por un sello que entró tarde: la cuenta y la huella de la lista del sello (volver
+      // a sellar la misma lista da la misma huella), con el sello que se devolvió. Una fila por sorteo: es lo que hace que
+      // cada sorteo se devuelva una sola vez (`devolverSelloTardio`). Nace vacía en un portero ya desplegado y no se purga.
+      "CREATE TABLE IF NOT EXISTS sorteos_devueltos (cuenta TEXT NOT NULL, huella_lista TEXT NOT NULL, hash TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (cuenta, huella_lista))",
       ...TABLAS_ALTAS,
     ]) {
       this.sql.exec(q);
@@ -515,11 +519,11 @@ export class Cupos {
    * que gastó (los de `consumos`, a sus derechos) y el sello del mes. La comisión que cobró la red sigue contada en el
    * gasto (la fila queda en `fallo` con lo real), y la fila de `devoluciones` lo deja anotado.
    *
-   * Una sola vez por intento: con la fila de `devoluciones` de ese hash, `repetido`. Y a lo sumo `tope` por cuenta en 24
-   * horas móviles (`tope`): más que eso se parece a alguien que provoca rechazos a propósito. Con `topeGeneral`, además, a
-   * lo sumo eso entre todas las cuentas en 24 horas (`tope-general`): con muchas cuentas tampoco. Solo un `seal` en `fallo`;
-   * lo demás es `no-aplica`. Todo en una transacción, sin `await`: un reintento que reserva en el medio no puede tomar
-   * un sorteo a medio devolver.
+   * Una sola vez por intento: con la fila de `devoluciones` de ese hash, `repetido`. Una sola vez por sorteo: si la cuenta
+   * ya tuvo devuelto un sello de la misma lista (`huellaLista`, en `sorteos_devueltos`), `mismo-sorteo`. Y a lo sumo `tope`
+   * por cuenta en 24 horas móviles (`tope`) y, con `topeGeneral`, a lo sumo eso entre todas las cuentas en 24 horas
+   * (`tope-general`): así lo que se paga dos veces queda acotado. Solo un `seal` en `fallo`; lo demás es `no-aplica`. Todo
+   * en una transacción, sin `await`: un reintento que reserva en el medio no puede tomar un sorteo a medio devolver.
    *
    * Si el derecho del que salió un sorteo ya venció, o le queda menos que `MINIMO_PARA_USAR_MS`, volver a él no serviría:
    * la cuenta seguiría sin sorteo aunque el registro dijera devuelto. Entonces ese sorteo vuelve en un derecho nuevo, del
@@ -529,11 +533,13 @@ export class Cupos {
   devolverSelloTardio(
     hash: string,
     ahora: number,
-    d: { ronda: number; faltaban: number; tope: number; topeGeneral?: number },
-  ): { que: "devuelto"; sorteos: number; aNuevo?: number } | { que: "repetido" | "tope" | "tope-general" | "no-aplica" } {
+    d: { ronda: number; huellaLista: string; faltaban: number; tope: number; topeGeneral?: number },
+  ): { que: "devuelto"; sorteos: number; aNuevo?: number } | { que: "repetido" | "mismo-sorteo" | "tope" | "tope-general" | "no-aplica" } {
     const f = this.buscar(hash);
     if (!f || f.metodo !== "seal" || f.estado !== "fallo") return { que: "no-aplica" };
     if (this.filas("SELECT 1 AS n FROM devoluciones WHERE hash = ?", hash).length) return { que: "repetido" };
+    const huella = d.huellaLista.toLowerCase();
+    if (this.filas("SELECT 1 AS n FROM sorteos_devueltos WHERE cuenta = ? AND huella_lista = ?", f.cuenta, huella).length) return { que: "mismo-sorteo" };
     const lleno = this.topeDeDevoluciones(f.cuenta, ahora, d);
     if (lleno) return { que: lleno };
     return this.sql.transaccion(() => {
@@ -567,6 +573,7 @@ export class Cupos {
       this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
       this.sql.exec("UPDATE cuentas SET sellos = MAX(0, sellos - 1) WHERE cuenta = ? AND mes = ?", f.cuenta, f.mes);
       this.sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, ?, ?, ?)", hash, f.cuenta, ahora, sorteos, d.ronda, Math.round(d.faltaban));
+      this.sql.exec("INSERT INTO sorteos_devueltos (cuenta, huella_lista, hash, ms) VALUES (?, ?, ?, ?)", f.cuenta, huella, hash, ahora);
       this.sql.exec("DELETE FROM devoluciones_pendientes WHERE hash = ?", hash);
       return { que: "devuelto" as const, sorteos, ...(aNuevo ? { aNuevo } : {}) };
     });
@@ -605,8 +612,11 @@ export class Cupos {
     return { intentos, agotado };
   }
 
-  /** Un sello que entró tarde y no se devolvió solo por un tope (`tope` o `tope-general`): queda para devolverlo a mano. */
-  anotarPorDevolver(hash: string, cuenta: string, ahora: number, motivo: "tope" | "tope-general"): void {
+  /**
+   * Un sello que entró tarde y no se devolvió solo por un tope (`tope`, `tope-general` o `mismo-sorteo`): queda para
+   * devolverlo a mano.
+   */
+  anotarPorDevolver(hash: string, cuenta: string, ahora: number, motivo: "tope" | "tope-general" | "mismo-sorteo"): void {
     this.sql.exec("INSERT INTO devoluciones_pendientes (hash, cuenta, ms, motivo, intentos, ultimo) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(hash) DO UPDATE SET motivo = excluded.motivo, ultimo = excluded.ultimo", hash, cuenta, ahora, motivo, ahora);
   }
 
@@ -948,6 +958,8 @@ export class Cupos {
             devoluciones: this.filas("SELECT * FROM devoluciones ORDER BY ms, hash"),
             // Los que no se devolvieron solos: los que la alarma vuelve a probar y los que hay que devolver a mano.
             devoluciones_pendientes: this.filas("SELECT * FROM devoluciones_pendientes ORDER BY ms, hash"),
+            // Los sorteos que ya se devolvieron una vez, con la huella de su lista.
+            sorteos_devueltos: this.filas("SELECT * FROM sorteos_devueltos ORDER BY ms, cuenta"),
             sellos_portero: this.filas("SELECT * FROM sellos_portero ORDER BY ms"),
             ordenes: this.filas("SELECT * FROM ordenes ORDER BY creada"),
             pagos: this.filas("SELECT * FROM pagos ORDER BY ms"),

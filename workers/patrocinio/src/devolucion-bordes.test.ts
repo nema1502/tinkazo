@@ -10,7 +10,7 @@ import { DEVOLUCIONES_POR_DIA, DEVOLUCIONES_POR_DIA_EN_TOTAL } from "./servicio"
 import { sqlDePrueba } from "./sqlite-prueba";
 
 const lim = { maxSellos: 100, maxSorteos: 100, topeGeneral: 150_000_000, reservaSorteo: 82_000, porSorteos: true };
-const d = { ronda: 33_939_006, faltaban: 25, tope: DEVOLUCIONES_POR_DIA, topeGeneral: DEVOLUCIONES_POR_DIA_EN_TOTAL };
+const d = { ronda: 33_939_006, huellaLista: "d".repeat(64), faltaban: 25, tope: DEVOLUCIONES_POR_DIA, topeGeneral: DEVOLUCIONES_POR_DIA_EN_TOTAL };
 const H = "e".repeat(64);
 
 /** Una cuenta del libro con un derecho de `sorteos` por cada número de la lista. */
@@ -80,7 +80,7 @@ describe("una devolución que se corta a la mitad", () => {
     cupos.cerrar(H, "fallo", 6_000);
     const foto = () => {
       const t = cupos.exportar(true);
-      return { derechos: t.derechos, consumos: t.consumos, cuentas: t.cuentas, devoluciones: t.devoluciones };
+      return { derechos: t.derechos, consumos: t.consumos, cuentas: t.cuentas, devoluciones: t.devoluciones, sorteos_devueltos: t.sorteos_devueltos };
     };
     const antes = foto();
     cortar = true;

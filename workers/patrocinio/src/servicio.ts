@@ -731,7 +731,7 @@ export class Portero {
   /**
    * Un sello que entró a un ledger y falló: si lo que guardó la red prueba que el contrato lo rechazó por la ronda muy
    * cerca (`sello-tarde.ts`), la cuenta vuelve a como estaba antes del intento (`Cupos.devolverSelloTardio`), una sola
-   * vez y dentro de los dos topes del día (el de la cuenta y el de todo el portero). Nunca por lo que diga la página: la
+   * vez por sorteo y dentro de los dos topes del día (el de la cuenta y el de todo el portero). Nunca por lo que diga la página: la
    * consulta es del portero a su RPC. Queda en el registro (`sorteo-devuelto`, `devolucion-negada` o `sello-fallido` con
    * su motivo) y en `devueltos24h` del estado. Lo que niega un tope queda para devolverlo a mano.
    */
@@ -746,12 +746,12 @@ export class Portero {
       else this.cupos.soltarPendiente(hash);
       return false;
     }
-    const d = this.cupos.devolverSelloTardio(hash, this.reloj(), { ronda: t.ronda, faltaban: t.faltaban, ...TOPES_DE_DEVOLUCION });
+    const d = this.cupos.devolverSelloTardio(hash, this.reloj(), { ronda: t.ronda, huellaLista: t.huellaLista, faltaban: t.faltaban, ...TOPES_DE_DEVOLUCION });
     if (d.que === "devuelto") {
       this.registrar("sorteo-devuelto", { hash: corto(hash), motivo: "ronda-cerca", faltaban: t.faltaban, sorteos: d.sorteos });
       // Su derecho había vencido (o estaba por vencer): volvió en uno nuevo, para que se pueda usar de verdad.
       if (d.aNuevo) this.registrar("vencido-al-devolver", { hash: corto(hash), sorteos: d.aNuevo });
-    } else if (d.que === "tope" || d.que === "tope-general") {
+    } else if (d.que === "tope" || d.que === "tope-general" || d.que === "mismo-sorteo") {
       this.registrar("devolucion-negada", { hash: corto(hash), motivo: d.que });
       // Queda para devolverlo a mano: en el exporte y en `porDevolver24h` del estado.
       this.cupos.anotarPorDevolver(hash, f.cuenta, this.reloj(), d.que);
