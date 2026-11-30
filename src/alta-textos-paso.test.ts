@@ -21,6 +21,7 @@ describe("el título del paso cuando solo falta el acceso", () => {
       "cupoOfRecibir",
       "cupoOfRegaloError",
       "cupoOfRegaloListo",
+      "cupoOfRegaloYa",
       "modeOfficialBodyRegalo",
     ]);
     for (const k of CLAVES) for (const l of IDIOMAS) {
@@ -64,6 +65,7 @@ describe("el título del paso cuando solo falta el acceso", () => {
       "altaRegaloEspera1",
       "cupoOfRecibir",
       "cupoOfRegaloError",
+      "cupoOfRegaloYa",
     ];
     for (const k of sinNumero)
       for (const l of IDIOMAS) expect(TEXTOS_ALTA_PASO[l][k], `${l} ${k}`).not.toContain("{");

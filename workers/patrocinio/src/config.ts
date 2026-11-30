@@ -160,6 +160,19 @@ export interface Env {
    * piso. Vacía: 3.000. Hasta 50.000. Mal escrita: vale la de por defecto y se anota. No es un tope de personas.
    */
   RESERVA_REGALO_CREDITOS?: string;
+  /**
+   * El gratis por mes: solo `1` lo prende (y solo en mainnet con `ALTAS`). Prendido, cada persona puede recibir
+   * `BIENVENIDA_SORTEOS` sorteos oficiales gratis una vez por mes de Bolivia. Los de la primera vez valen `BIENVENIDA_DIAS`
+   * días, como siempre; los de cada renovación, hasta el último instante de su mes (pedida en las últimas 24 horas del mes,
+   * es la del mes siguiente). `0` o vacía: el regalo de siempre, una sola vez por persona.
+   */
+  GRATIS_MES?: string;
+  /**
+   * Cuántas personas renuevan el gratis por mes en un mes, entre todas: solo dígitos, de 0 a 100.000. Vacía: 100. El primer
+   * regalo no cuenta ni se frena por este tope (tiene sus frenos de siempre). Mal escrita: no se renueva a nadie y se anota.
+   * Solo se lee con `GRATIS_MES=1`.
+   */
+  GRATIS_MES_TOPE?: string;
   /** Los sorteos oficiales que recibe quien organiza una campaña al pagar su comisión (de 1 a 10). Vacía: 3. */
   ORGANIZADORA_SORTEOS?: string;
   /** Cuántos días valen esos sorteos (de 1 a 30). Vacía: 7. */
@@ -334,6 +347,13 @@ export interface Config {
   bienvenidaPorIp: number | null;
   /** El margen del regalo por encima del piso, en créditos (3.000 por defecto). Un ajuste en caliente lo reemplaza. */
   reservaRegalo: number;
+  /** El gratis por mes prendido (`GRATIS_MES=1`, en mainnet con `ALTAS`). Apagado, el regalo es el de siempre. */
+  gratisMes: boolean;
+  /**
+   * Cuántas personas renuevan el gratis por mes en un mes, entre todas (100 por defecto, y 0 si la variable está mal escrita). El
+   * primer regalo no cuenta. Un ajuste en caliente lo reemplaza.
+   */
+  gratisMesTope: number;
   /**
    * Lo que da el acceso automático de quien organiza una campaña (`POST /v1/alta/organizadora`): cuántos sorteos, por cuántos días,
    * y cuántas cuentas se admiten en 24 horas. Null fuera de mainnet, sin ALTAS o con una variable mal escrita: la ruta no atiende.
@@ -532,6 +552,11 @@ export const RESERVA_REGALO_POR_DEFECTO = 3_000;
 export const TECHO_RESERVA_REGALO = 50_000;
 /** El margen en caliente: un número de 1 al techo manda; `0` lo saca y vuelve a valer el de la variable. */
 export const AJUSTE_RESERVA_REGALO = "reserva_regalo";
+/** Cuántas personas renuevan el gratis por mes si `GRATIS_MES_TOPE` queda vacía, y lo más que puede valer (más es un error de tipeo). */
+export const GRATIS_MES_TOPE_POR_DEFECTO = 100;
+export const TECHO_GRATIS_MES_TOPE = 100_000;
+/** El tope del gratis por mes en caliente: un número de 1 al techo manda; `0` lo saca y vuelve a valer el de la variable. */
+export const AJUSTE_GRATIS_MES_TOPE = "gratis_mes_tope";
 /** Lo que vale cada variable del acceso de quien organiza si queda vacía, y lo más que puede valer. */
 export const ORGANIZADORA_SORTEOS_POR_DEFECTO = 3;
 export const ORGANIZADORA_DIAS_POR_DEFECTO = 7;
@@ -760,6 +785,12 @@ export function leerConfig(env: Partial<Env>): Config {
   // El margen del regalo mal escrito vale el de por defecto y se anota: ni cierra el regalo ni lo deja sin margen.
   const reservaRegalo = digitosEnMainnet(env.RESERVA_REGALO_CREDITOS, RESERVA_REGALO_POR_DEFECTO, TECHO_RESERVA_REGALO);
   anotar(altas && reservaRegalo.mal, "reserva-regalo");
+  // El gratis por mes: solo un "1" lo prende. Su tope acota solo las renovaciones del mes. Mal escrito, y solo con el gratis
+  // por mes prendido, se anota y vale 0: no se renueva a nadie (no se adivina a cuántas personas dar), y el primer regalo
+  // sigue con sus frenos de siempre. Apagado, la variable no se lee: todo queda como sin el gratis por mes.
+  const gratisMes = altas && prende(env.GRATIS_MES);
+  const gratisMesTope = digitosEnMainnet(env.GRATIS_MES_TOPE, GRATIS_MES_TOPE_POR_DEFECTO, TECHO_GRATIS_MES_TOPE);
+  anotar(gratisMes && gratisMesTope.mal, "gratis-mes");
   anotar(altas && organizadorasMal, "organizadoras");
   // El correo de bienvenida: solo un "1" con el libro, y con un remitente que tenga forma de correo. Sin remitente bueno no
   // sale y se anota. Apagado, nada de esto cambia lo que corre.
@@ -828,6 +859,8 @@ export function leerConfig(env: Partial<Env>): Config {
     bienvenidaHora: frenoHora ?? null,
     bienvenidaPorIp: frenoIp ?? null,
     reservaRegalo: reservaRegalo.valor,
+    gratisMes,
+    gratisMesTope: gratisMes && gratisMesTope.mal ? 0 : gratisMesTope.valor,
     organizadoras: altas && !organizadorasMal ? { sorteos: orgSorteos.valor, dias: orgDias.valor, porDia: orgPorDia.valor } : null,
     correoBienvenida: pideCorreo && correoDe !== null,
     correoDe,
@@ -870,4 +903,40 @@ export function mesUtc(ms: number): string {
 export function inicioDelMesQueViene(ms: number): number {
   const d = new Date(ms);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+}
+
+/** Bolivia está en UTC-4 todo el año, sin horario de verano. */
+export const DESFASE_BOLIVIA_MS = 4 * 3_600_000;
+
+/** El mes de Bolivia de un instante, `AAAA-MM`: el del gratis por mes. */
+export function mesBolivia(ms: number): string {
+  return new Date(ms - DESFASE_BOLIVIA_MS).toISOString().slice(0, 7);
+}
+
+/** El primer instante (ms UTC) del mes de Bolivia en curso: el 1 a las 00:00 de La Paz, o sea las 04:00 UTC. */
+export function inicioDelMesBolivia(ms: number): number {
+  const d = new Date(ms - DESFASE_BOLIVIA_MS);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) + DESFASE_BOLIVIA_MS;
+}
+
+/** El primer instante (ms UTC) del mes de Bolivia que sigue. El gratis del mes vale hasta un milisegundo antes. */
+export function inicioDelMesQueVieneBolivia(ms: number): number {
+  const d = new Date(ms - DESFASE_BOLIVIA_MS);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) + DESFASE_BOLIVIA_MS;
+}
+
+/**
+ * Desde cuánto antes del fin del mes de Bolivia el gratis por mes ya es el del mes siguiente: con menos de esto por delante, una
+ * renovación del mes que termina valdría horas o minutos.
+ */
+export const ANTICIPO_GRATIS_MES_MS = 24 * 3_600_000;
+
+/**
+ * El instante con que se cuenta el mes del gratis por mes: el mismo, salvo en las últimas 24 horas del mes de Bolivia (le
+ * queda menos que `ANTICIPO_GRATIS_MES_MS`), que ya cuentan como el mes que empieza. Ahí una renovación del mes que termina
+ * vencería enseguida: se da la del mes siguiente, que vence al final de ese mes, y la de ese mes ya no se pierde. Es un solo
+ * reloj para todo el gratis por mes: el mes de la renovación, si ya lo recibió, el tope y lo que se le dice al sitio.
+ */
+export function instanteDelGratisMes(ms: number): number {
+  return inicioDelMesQueVieneBolivia(ms) - ms < ANTICIPO_GRATIS_MES_MS ? ms + ANTICIPO_GRATIS_MES_MS : ms;
 }

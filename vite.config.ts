@@ -5,9 +5,21 @@ import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
-import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml } from "./src/stellar/comision-config";
+import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
-import { problemasDeLasPaginasConCobro, problemasDeLasPaginasEnOficial, problemasDelRegaloSinDar } from "./src/alta-textos-con-cobro";
+import {
+  aplicarGratisMes,
+  conGratisMesEnLaPagina,
+  gratisMesEnElBuild,
+  problemasDeLasPaginasConCobro,
+  problemasDeLasPaginasEnOficial,
+  VARIABLES_DEL_PORTERO_DEL_GRATIS_MES,
+  problemasDelGratisMes,
+  problemasDelGratisMesConElPortero,
+  problemasDelNumeroDelGratisMes,
+  problemasDelRegaloSinDar,
+  sorteosDelGratisMes,
+} from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 
@@ -36,11 +48,18 @@ function textosPorPagina(): Plugin {
   const raiz = __dirname;
   const i18n = resolve(raiz, "src/i18n.ts");
   let cache: { cuando: number; T: Record<"es" | "en", Dict> } | null = null;
+  /**
+   * El gratis por mes en este build (`VITE_GRATIS_MES=1`), con su número (`VITE_GRATIS_MES_SORTEOS`), o `null`: los textos de
+   * cada página dicen lo mismo que su HTML.
+   */
+  let gratisMes: number | null = null;
 
   const diccionario = async (): Promise<Record<"es" | "en", Dict>> => {
     const cuando = Math.max(statSync(i18n).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
     if (cache?.cuando !== cuando) {
       const { module } = await runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
+      if (gratisMes !== null) aplicarGratisMes(module.T, gratisMes);
       cache = { cuando, T: module.T };
     }
     return cache.T;
@@ -74,6 +93,10 @@ function textosPorPagina(): Plugin {
 
   return {
     name: "tinkazo:textos-por-pagina",
+    configResolved(c) {
+      const env = loadEnv(c.mode, __dirname, ["VITE_"]);
+      gratisMes = gratisMesEnElBuild(env) ? sorteosDelGratisMes(env) : null;
+    },
     transformIndexHtml: {
       order: "post",
       async handler(_html, ctx) {
@@ -170,6 +193,11 @@ const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src
  * Y frena toda publicación de producción cuyas páginas o diccionarios prometan los primeros 3 sorteos oficiales gratis
  * sin `VITE_REGALO=1` (`problemasDelRegaloSinDar`): esas frases se leen aunque el sitio abra en Prueba, y no pueden salir
  * antes de que el portero dé el regalo.
+ *
+ * Y frena todo build (no solo el de producción) con `VITE_GRATIS_MES=1` sin `VITE_GRATIS_MES_SORTEOS` de 1 a 10, el número
+ * que dicen las páginas (`problemasDelNumeroDelGratisMes`). La publicación de producción con `VITE_GRATIS_MES=1` tampoco
+ * sale si el portero de la red principal, como está en `workers/patrocinio/wrangler.toml`, no tiene `GRATIS_MES = "1"` y
+ * `BIENVENIDA_SORTEOS` igual a `VITE_GRATIS_MES_SORTEOS` (`problemasDelGratisMesConElPortero`).
  */
 function validarPaginasConCobro(): Plugin {
   return {
@@ -190,6 +218,36 @@ function validarPaginasConCobro(): Plugin {
       );
       const regalo = problemasDelRegaloSinDar(loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), { ...paginas, ...diccionarios });
       if (regalo.length) throw new Error(`Las páginas prometen el regalo antes de que se dé:\n- ${regalo.join("\n- ")}`);
+      const envGratisMes = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
+      const toml = wranglerDelPortero();
+      const delPortero = toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
+      const gratisMes = [
+        ...problemasDelNumeroDelGratisMes(envGratisMes),
+        ...problemasDelGratisMes(envGratisMes, { ...paginas, ...diccionarios }),
+        ...problemasDelGratisMesConElPortero(envGratisMes, delPortero),
+      ];
+      if (gratisMes.length) throw new Error(`El gratis por mes está a medio poner:\n- ${gratisMes.join("\n- ")}`);
+    },
+  };
+}
+
+/**
+ * El gratis por mes en el HTML de las páginas (`src/alta-textos-con-cobro.ts`): con `VITE_GRATIS_MES=1`, las frases de hoy
+ * (los primeros 3 sorteos, que valen 60 días) se cambian al construir por las del gratis por mes, las mismas que pone el
+ * diccionario. Así lo que se ve antes de que cargue el JavaScript y lo que leen los buscadores dice lo mismo que la página ya
+ * cargada. Sin la compuerta, el HTML sale tal cual. El HTML de origen nunca cambia: apagar la compuerta vuelve a lo de hoy.
+ */
+function gratisPorMesEnLasPaginas(): Plugin {
+  let sorteos: number | null = null;
+  return {
+    name: "tinkazo:gratis-por-mes",
+    configResolved(c) {
+      const env = loadEnv(c.mode, __dirname, ["VITE_"]);
+      sorteos = gratisMesEnElBuild(env) ? sorteosDelGratisMes(env) : null;
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) => (sorteos !== null ? conGratisMesEnLaPagina(html, sorteos) : html),
     },
   };
 }
@@ -484,6 +542,7 @@ export default defineConfig({
     validarCostoDelRetiro(),
     validarComision(),
     validarPaginasConCobro(),
+    gratisPorMesEnLasPaginas(),
     textosPorPagina(),
     adelantarLectura(),
     enlacesCortos(),

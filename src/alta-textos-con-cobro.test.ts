@@ -1,7 +1,34 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ESTATICOS_CON_COBRO, FECHA_DEL_COBRO, FRASES_SIN_COBRO, TEXTOS_COBRO, cobroEnElBuild, fechaDeLosTerminos, textosConCobro } from "./alta-textos-con-cobro";
+import {
+  ESTATICOS_CON_COBRO,
+  FECHA_DEL_COBRO,
+  FECHA_DEL_GRATIS_MES,
+  FRASES_DEL_GRATIS_MES,
+  FRASES_SIN_COBRO,
+  TEXTOS_COBRO,
+  TEXTOS_GRATIS_MES,
+  VIGENCIA_GRATIS_MES,
+  VIGENCIA_GRATIS_MES_CON_COMPRA,
+  aplicarGratisMes,
+  cambiosDelGratisMes,
+  cobroEnElBuild,
+  conGratisMes,
+  conGratisMesEnLaPagina,
+  fechaDeLosTerminos,
+  gratisMesEnElBuild,
+  inicioDelMesQueVieneDeBolivia,
+  mesDeBolivia,
+  VARIABLES_DEL_PORTERO_DEL_GRATIS_MES,
+  problemasDelGratisMes,
+  problemasDelGratisMesConElPortero,
+  problemasDelNumeroDelGratisMes,
+  sorteosDelGratisMes,
+  textosConCobro,
+  valoresDelGratisMes,
+} from "./alta-textos-con-cobro";
 import { banderasDeAlta } from "./stellar/alta-config";
+import { variablesDelPorteroEnElToml } from "./stellar/comision-config";
 
 /**
  * Los textos de las páginas públicas con la compra de sorteos prendida: las reglas de escritura, que ningún texto trae
@@ -203,5 +230,308 @@ describe("cuál llega al diccionario", () => {
       const conCobro = textosConCobro();
       for (const l of IDIOMAS) for (const [k, v] of Object.entries(conCobro[l])) expect(T[l][k], `${red} ${l} ${k}`).toBe(v);
     }
+  });
+});
+
+describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
+  /** El diccionario armado de nuevo con la compuerta en `valor`: se arma al importarlo. */
+  /** El diccionario armado de nuevo con la compuerta en `valor` y el número de las páginas en `sorteos`: se arma al importarlo. */
+  async function diccionario(valor: string, sorteos = "5") {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    vi.stubEnv("VITE_GRATIS_MES", valor);
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", sorteos);
+    return (await import("./i18n")).T;
+  }
+  const nuevos = (): string[] =>
+    IDIOMAS.flatMap((l) => [
+      ...Object.values(TEXTOS_GRATIS_MES[l]),
+      ...cambiosDelGratisMes(5)[l].map(([, d]) => d),
+      ...Object.values(valoresDelGratisMes(5)[l]).map(([, d]) => d),
+      VIGENCIA_GRATIS_MES[l][1],
+      VIGENCIA_GRATIS_MES_CON_COMPRA[l][1],
+    ]);
+  const PRNOTE_HOY = "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.";
+  /** La frase de arriba con el gratis por mes de 5, que dice que es mientras haya lugar. */
+  const CADA_MES_ES = "Organizá 5 sorteos oficiales gratis cada mes, mientras haya lugar.";
+  const CADA_MES_EN = "Run 5 Live draws for free every month, while there's room.";
+  const CON_NUMERO = { VITE_GRATIS_MES: "1", VITE_GRATIS_MES_SORTEOS: "5" };
+
+  it("solo un 1 la prende, y con su número de 1 a 10", () => {
+    expect(gratisMesEnElBuild(CON_NUMERO)).toBe(true);
+    for (const v of [undefined, "", "0", " 1", "true"]) expect(gratisMesEnElBuild({ ...CON_NUMERO, VITE_GRATIS_MES: v }), String(v)).toBe(false);
+    // Sin el número, o mal escrito, queda apagada.
+    for (const v of [undefined, "", "0", "11", "05", " 5", "5.0", "cinco", "-1"]) {
+      expect(sorteosDelGratisMes({ VITE_GRATIS_MES_SORTEOS: v }), String(v)).toBeNull();
+      expect(gratisMesEnElBuild({ VITE_GRATIS_MES: "1", VITE_GRATIS_MES_SORTEOS: v }), String(v)).toBe(false);
+    }
+    for (const n of [1, 3, 5, 10]) expect(sorteosDelGratisMes({ VITE_GRATIS_MES_SORTEOS: String(n) })).toBe(n);
+  });
+
+  it("el build no sale con la compuerta y sin su número, en cualquier entorno", () => {
+    for (const VERCEL_ENV of ["production", "preview", undefined]) {
+      expect(problemasDelNumeroDelGratisMes({ VERCEL_ENV, VITE_GRATIS_MES: "1" }), String(VERCEL_ENV)).toEqual([expect.stringContaining("VITE_GRATIS_MES_SORTEOS")]);
+      expect(problemasDelNumeroDelGratisMes({ VERCEL_ENV, VITE_GRATIS_MES: "1", VITE_GRATIS_MES_SORTEOS: "11" })).toHaveLength(1);
+      expect(problemasDelNumeroDelGratisMes({ VERCEL_ENV, ...CON_NUMERO })).toEqual([]);
+      // Sin la compuerta, el número no importa.
+      expect(problemasDelNumeroDelGratisMes({ VERCEL_ENV })).toEqual([]);
+      expect(problemasDelNumeroDelGratisMes({ VERCEL_ENV, VITE_GRATIS_MES_SORTEOS: "cinco" })).toEqual([]);
+    }
+  });
+
+  it("la publicación de producción con la compuerta no sale si el portero del toml no da lo mismo", () => {
+    const prod = { VERCEL_ENV: "production", ...CON_NUMERO };
+    expect(problemasDelGratisMesConElPortero(prod, { GRATIS_MES: "1", BIENVENIDA_SORTEOS: "5" })).toEqual([]);
+    expect(problemasDelGratisMesConElPortero(prod, { GRATIS_MES: "0", BIENVENIDA_SORTEOS: "5" })).toEqual([expect.stringContaining('GRATIS_MES = "1"')]);
+    expect(problemasDelGratisMesConElPortero(prod, { GRATIS_MES: "1", BIENVENIDA_SORTEOS: "3" })).toEqual([expect.stringContaining("BIENVENIDA_SORTEOS")]);
+    expect(problemasDelGratisMesConElPortero(prod, { GRATIS_MES: "0", BIENVENIDA_SORTEOS: "3" })).toHaveLength(2);
+    expect(problemasDelGratisMesConElPortero(prod, {})).toHaveLength(2);
+    expect(problemasDelGratisMesConElPortero(prod, null)).toEqual([expect.stringContaining("wrangler.toml")]);
+    // Sin la compuerta, o fuera de producción, nunca frena: así el sitio apagado sale como siempre.
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production" }, { GRATIS_MES: "0", BIENVENIDA_SORTEOS: "3" })).toEqual([]);
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", VITE_GRATIS_MES: "0", VITE_GRATIS_MES_SORTEOS: "5" }, null)).toEqual([]);
+    for (const VERCEL_ENV of ["preview", undefined]) expect(problemasDelGratisMesConElPortero({ VERCEL_ENV, ...CON_NUMERO }, { GRATIS_MES: "0" })).toEqual([]);
+  });
+
+  it("lee las variables del portero de [env.mainnet.vars], no las de testnet", () => {
+    const toml = '[vars]\nGRATIS_MES = "1"\nBIENVENIDA_SORTEOS = "5"\n\n[env.mainnet.vars]\nGRATIS_MES = "0"\nBIENVENIDA_SORTEOS = "3"\n';
+    const delPortero = variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
+    expect(delPortero).toEqual({ GRATIS_MES: "0", BIENVENIDA_SORTEOS: "3" });
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", ...CON_NUMERO }, delPortero)).toHaveLength(2);
+    // El archivo de hoy nace apagado: con la compuerta, la publicación de producción no sale.
+    const hoy = variablesDelPorteroEnElToml(leer("workers/patrocinio/wrangler.toml"), VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
+    expect(hoy.GRATIS_MES).toBe("0");
+    expect(problemasDelGratisMesConElPortero({ VERCEL_ENV: "production", ...CON_NUMERO }, hoy).length).toBeGreaterThan(0);
+  });
+
+  it("el número de las páginas es el de la variable", () => {
+    const con3 = conGratisMes(leer("precios.html"), "es", 3);
+    expect(con3).toContain('data-i="prNote">Organizá 3 sorteos oficiales gratis cada mes, mientras haya lugar.');
+    expect(con3).toContain('data-i="prCardOrganizeFree">3 gratis por mes<');
+    expect(conGratisMes("The 3 free Live draws are given only once per person and last 60 days from when you get them.", "en", 7)).toBe(
+      "Your first 7 free Live draws last 60 days. After that, each month, while there's room, you can get 7 more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.",
+    );
+  });
+
+  it("en un diccionario con textos que se arman al leerlos: los que no cambian siguen vivos, y los que dicen una frase de hoy la cambian", () => {
+    let equipos = false;
+    const es: Record<string, unknown> = {
+      prNote: PRNOTE_HOY,
+      get lista() {
+        return equipos ? "Sellá tu lista de equipos." : "Sellá tu lista de personas.";
+      },
+      get nota() {
+        return equipos ? "Equipos. Organizá tus primeros 3 sorteos oficiales gratis." : "Organizá tus primeros 3 sorteos oficiales gratis.";
+      },
+      lista2: ["a", "b"],
+    };
+    const T = { es, en: {} as Record<string, unknown> };
+    expect(() => aplicarGratisMes(T, 5)).not.toThrow();
+    expect(es.prNote).toBe(`${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.`);
+    expect(es.lista).toBe("Sellá tu lista de personas.");
+    expect(es.nota).toBe(CADA_MES_ES);
+    equipos = true;
+    expect(es.lista).toBe("Sellá tu lista de equipos.");
+    expect(es.nota).toBe(`Equipos. ${CADA_MES_ES}`);
+    expect(es.lista2).toEqual(["a", "b"]);
+    expect(es.altaBienvenida).toBe(TEXTOS_GRATIS_MES.es.altaBienvenida);
+    expect(T.en.altaBienvenida).toBe(TEXTOS_GRATIS_MES.en.altaBienvenida);
+    // Aplicarlo dos veces no cambia nada.
+    aplicarGratisMes(T, 5);
+    expect(es.nota).toBe(`Equipos. ${CADA_MES_ES}`);
+  });
+
+  it("los textos nuevos: las mismas claves y variables en los dos idiomas, sin signos prohibidos ni palabras que no van", () => {
+    expect(Object.keys(TEXTOS_GRATIS_MES.en).sort()).toEqual(Object.keys(TEXTOS_GRATIS_MES.es).sort());
+    const variables = (t: string): string[] => [...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string).sort();
+    for (const k of Object.keys(TEXTOS_GRATIS_MES.es)) expect(variables(TEXTOS_GRATIS_MES.en[k] as string), k).toEqual(variables(TEXTOS_GRATIS_MES.es[k] as string));
+    expect(cambiosDelGratisMes(5).en.length).toBe(cambiosDelGratisMes(5).es.length);
+    expect(Object.keys(valoresDelGratisMes(5).en).sort()).toEqual(Object.keys(valoresDelGratisMes(5).es).sort());
+    for (const t of nuevos()) {
+      // Comillas angulares, punto y coma, punto medio, rayas y exclamaciones, escritos por su código.
+      expect(t, t).not.toMatch(/[\u00ab\u00bb;\u00b7\u2014\u2013!\u00a1]/);
+      expect(t, t).not.toMatch(/\b(rifas?|loter[ií]as?|raffles?|tickets?|boletos?|apuestas?|bonos?|regalos?|bienvenidas?|gifts?|welcome)\b/i);
+      expect(t, t).not.toMatch(/\b(token|hash|transacci[oó]n|transaction|firma|signature|blockchain|XLM|drand)\b/i);
+      expect(t, t).not.toMatch(/se renuevan solos|renew on their own/i);
+    }
+  });
+
+  it("apagada, en 0 o sin su número, el sitio dice lo de hoy: los primeros 3 sorteos y los 60 días", async () => {
+    for (const [v, n] of [
+      ["", "5"],
+      ["0", "5"],
+      ["1", ""],
+      ["1", "11"],
+    ] as const) {
+      const T = await diccionario(v, n);
+      expect(T.es.prNote, v).toBe(PRNOTE_HOY);
+      expect(T.es.tmPatrocinio, v).toContain("Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.");
+      expect(T.es.altaBienvenida, v).toBe("Organizá {n} sorteos oficiales gratis.");
+      expect(T.en.cupoOfRegaloListo, v).toBe("Your {n} free Live draws are ready.");
+      for (const l of IDIOMAS) for (const [k, nuevo] of Object.entries(TEXTOS_GRATIS_MES[l])) expect(T[l][k], `${v} ${l} ${k}`).not.toBe(nuevo);
+    }
+  });
+
+  it("prendida, dice 5 por mes en el paso, el cupo, la hoja del modo, las páginas y los términos", async () => {
+    const T = await diccionario("1");
+    for (const l of IDIOMAS) for (const [k, v] of Object.entries(TEXTOS_GRATIS_MES[l])) expect(T[l][k], `${l} ${k}`).toBe(v);
+    expect(T.es.prNote).toBe(`${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.`);
+    expect(T.en.prNote).toBe(`${CADA_MES_EN} For more, use a coupon. Taking part and checking are always free.`);
+    for (const k of ["nextBody", "cfCostoB", "rulF3B", "prNoteComision", "faq3a"]) {
+      expect(T.es[k], k).toContain(CADA_MES_ES);
+      expect(T.en[k], k).toContain(CADA_MES_EN);
+    }
+    // Lo que dice Precios en la portada y en su descripción, también con el gratis por mes.
+    expect(T.es.masPreciosB).toBe("Participar y comprobar un sorteo es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar.");
+    expect(T.en.masPreciosB).toBe("Taking part in a draw and checking it are always free. Organizers run 5 Live draws for free every month, while there's room.");
+    expect(T.es.descPrecios).toBe("Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión.");
+    expect(T.en.descPrecios).toBe("Taking part and checking a draw are always free. Organizers get up to 5 free Live draws a month, and campaigns with prizes pay a fee.");
+    for (const l of IDIOMAS) expect([...String(T[l].descPrecios)].length, l).toBeLessThanOrEqual(160);
+    expect(T.es.tmPatrocinio).toContain(
+      "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.",
+    );
+    expect(T.en.tmPatrocinio).toContain(
+      "Your first 5 free Live draws last 60 days. After that, each month, while there's room, you can get 5 more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.",
+    );
+    // La tarjeta Organizar de precios dice 5 por mes, como prNote, sin repetir su frase.
+    expect(T.es.prCardOrganizeFree).toBe("5 gratis por mes");
+    expect(T.en.prCardOrganizeFree).toBe("5 free a month");
+    expect(T.es.prCardOrganizeLine).toBe("Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, un cupón.");
+    expect(T.en.prCardOrganizeLine).toBe("Live draws you ask for each month, while there's room. For more, a coupon.");
+    // Lo que se ve al tener sorteos dice su fecha de vencimiento al lado: no promete que vencen este mes.
+    expect(T.es.cupoOfRegalo).toBe("Tenés {n} sorteos oficiales gratis.");
+    // Sin FECHA_DEL_GRATIS_MES, la fecha de los términos queda la de hoy (y la publicación de producción no sale).
+    expect(FECHA_DEL_GRATIS_MES).toBeNull();
+    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 11 de noviembre de 2026, cuando sumamos el modo Oficial/);
+    // Ningún texto del diccionario dice 3 sorteos gratis, los primeros, ni que se dan una sola vez.
+    for (const l of IDIOMAS) {
+      for (const [k, v] of Object.entries(T[l])) {
+        if (typeof v !== "string") continue;
+        expect(v, `${l} ${k}`).not.toMatch(/3 sorteos oficiales gratis|primeros 3|first 3 Live draws|3 free Live draws|una sola vez por persona y valen|only once per person and last/);
+      }
+    }
+    expect(T.es.tmMore1).toContain("Para darte tus 5 sorteos oficiales gratis de cada mes, ese servicio confirma tu sesión con Pollar");
+    expect(T.en.tmMore1).toContain("To give you your 5 free Live draws each month, that service checks your session with Pollar");
+    // Ninguna frase de hoy queda en ningún texto del diccionario.
+    for (const l of IDIOMAS) {
+      for (const [antes] of cambiosDelGratisMes(5)[l]) {
+        for (const [k, v] of Object.entries(T[l])) if (typeof v === "string") expect(v, `${l} ${k}`).not.toContain(antes);
+      }
+    }
+  });
+
+  it("las páginas traen hoy las frases que se cambian, y al construir con la compuerta dicen lo mismo que el diccionario", () => {
+    for (const p of ["precios.html", "como-funciona.html", "ruleta-de-nombres.html", "terminos.html", "index.html"]) {
+      const html = leer(p);
+      expect(html, p).toContain("Organizá tus primeros 3 sorteos oficiales gratis.");
+      const con = conGratisMesEnLaPagina(html, 5);
+      expect(con, p).not.toMatch(/primeros 3 sorteos oficiales gratis|first 3 Live draws|3 sorteos oficiales gratis/);
+      expect(FRASES_DEL_GRATIS_MES.some((f) => f.test(con)), p).toBe(true);
+      // Aplicarlo dos veces no cambia nada.
+      expect(conGratisMesEnLaPagina(con, 5), p).toBe(con);
+    }
+    const precios = conGratisMesEnLaPagina(leer("precios.html"), 5);
+    expect(precios).toContain(`data-i="prNote">${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.<`);
+    expect(precios).toContain('data-i="prCardOrganizeFree">5 gratis por mes<');
+    expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, un cupón.<');
+    expect(precios).not.toMatch(/primeros|3 gratis|first 3/);
+    // La descripción de precios.html y su vista previa al compartir, en inglés, dicen lo mismo que descPrecios.
+    expect(precios).toContain('<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión." />');
+    expect(precios).toContain("Organizers get up to 5 free Live draws a month, and campaigns with prizes pay a fee.");
+    const terminos = conGratisMesEnLaPagina(leer("terminos.html"), 5);
+    expect(terminos).toContain(
+      "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.",
+    );
+    expect(terminos).not.toContain("una sola vez por persona");
+    expect(terminos).not.toContain("una sola vez, ese servicio");
+  });
+
+  it("con la fecha del gratis por mes, los términos la nombran, en el diccionario y en la página", () => {
+    const terminos = conGratisMes(leer("terminos.html"), "es", 5, "2026-12-01");
+    expect(terminos).toContain(
+      'data-i="tmMore4">Vigentes desde el 1 de diciembre de 2026, cuando sumamos los sorteos oficiales gratis de cada mes. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,',
+    );
+    expect(conGratisMes(terminos, "es", 5, "2026-12-01")).toBe(terminos);
+    // Sin fecha, o mal escrita, la de hoy.
+    expect(conGratisMes(leer("terminos.html"), "es", 5, null)).toContain('data-i="tmMore4">Vigentes desde el 11 de noviembre de 2026, cuando sumamos el modo Oficial');
+    expect(conGratisMes(leer("terminos.html"), "es", 5, "2026-13-01")).not.toContain("cuando sumamos los sorteos oficiales gratis de cada mes");
+    const T = {
+      es: { tmMore4: `${VIGENCIA_GRATIS_MES.es[0]} la llave.` } as Record<string, unknown>,
+      en: { tmMore4: `${VIGENCIA_GRATIS_MES.en[0]} the key.` } as Record<string, unknown>,
+    };
+    aplicarGratisMes(T, 5, "2026-12-01");
+    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 1 de diciembre de 2026, cuando sumamos los sorteos oficiales gratis de cada mes\. El 11 de noviembre/);
+    expect(T.en.tmMore4).toMatch(/^In effect since December 1, 2026, when we added free Live draws each month\. On November 11, 2026/);
+  });
+
+  it("con la compra prendida y su fecha, los términos nombran las dos fechas, y aplicarlo dos veces no cambia nada", () => {
+    const conCompra = textosConCobro("2026-11-18");
+    const es = conGratisMes(conCompra.es.tmMore4 as string, "es", 5, "2026-12-01");
+    const en = conGratisMes(conCompra.en.tmMore4 as string, "en", 5, "2026-12-01");
+    expect(es).toMatch(
+      /^Vigentes desde el 1 de diciembre de 2026, cuando sumamos los sorteos oficiales gratis de cada mes\. El 18 de noviembre de 2026 habíamos sumado la compra de sorteos oficiales, y el 11 de noviembre de 2026, el modo Oficial y, en ese modo,/,
+    );
+    expect(en).toMatch(
+      /^In effect since December 1, 2026, when we added free Live draws each month\. On November 18, 2026 we had added buying Live draws, and on November 11, 2026, Live mode and, in that mode,/,
+    );
+    expect(conGratisMes(es, "es", 5, "2026-12-01")).toBe(es);
+    expect(conGratisMes(en, "en", 5, "2026-12-01")).toBe(en);
+    // Sin la fecha del gratis por mes, la de la compra queda como está.
+    expect(conGratisMes(conCompra.es.tmMore4 as string, "es", 5, null)).toBe(conCompra.es.tmMore4);
+    // En el diccionario, igual.
+    const T = { es: { tmMore4: conCompra.es.tmMore4 } as Record<string, unknown>, en: { tmMore4: conCompra.en.tmMore4 } as Record<string, unknown> };
+    aplicarGratisMes(T, 5, "2026-12-01");
+    expect(T.es.tmMore4).toBe(es);
+    expect(T.en.tmMore4).toBe(en);
+  });
+
+  it("la publicación con la compra y el gratis por mes pide las dos fechas, y sale con las dos", () => {
+    const env = { VERCEL_ENV: "production", ...CON_COMPRA, ...CON_NUMERO, VITE_REGALO: "1" };
+    const conFrase = { "precios.html": conGratisMes(leer("precios.html"), "es", 5) };
+    expect(problemasDelGratisMes(env, conFrase, "2026-12-01", "2026-11-18")).toEqual([]);
+    // Sin la fecha del gratis por mes, la pide aunque la compra tenga la suya.
+    expect(problemasDelGratisMes(env, conFrase, null, "2026-11-18")).toEqual([expect.stringContaining("FECHA_DEL_GRATIS_MES")]);
+    // Con la compra sin su fecha, los términos son los del modo Oficial y alcanza con la del gratis por mes.
+    expect(problemasDelGratisMes(env, conFrase, "2026-12-01", null)).toEqual([]);
+  });
+
+  it("la tarjeta Organizar cambia solo si dice lo de hoy: con la compra dice otra cosa y no se toca", () => {
+    const T = {
+      es: { prCardOrganizeFree: "Gratis en Prueba", prCardOrganizeLine: "En el modo Oficial, con un cupón o comprando sorteos oficiales." } as Record<string, unknown>,
+      en: { prCardOrganizeFree: "3 free" } as Record<string, unknown>,
+    };
+    aplicarGratisMes(T, 5);
+    expect(T.es.prCardOrganizeFree).toBe("Gratis en Prueba");
+    expect(T.es.prCardOrganizeLine).toBe("En el modo Oficial, con un cupón o comprando sorteos oficiales.");
+    expect(T.en.prCardOrganizeFree).toBe("5 free a month");
+  });
+
+  it("el mes de Bolivia cambia el 1 a las 00:00 de La Paz, que son las 04:00 UTC", () => {
+    expect(mesDeBolivia(Date.parse("2026-12-01T03:59:59.999Z"))).toBe("2026-11");
+    expect(mesDeBolivia(Date.parse("2026-12-01T04:00:00.000Z"))).toBe("2026-12");
+    expect(mesDeBolivia(Date.parse("2027-01-01T03:59:59.999Z"))).toBe("2026-12");
+    // El mes que viene empieza el 1 a las 04:00 UTC, también al cambiar de año.
+    expect(inicioDelMesQueVieneDeBolivia(Date.parse("2026-11-20T12:00:00.000Z"))).toBe(Date.parse("2026-12-01T04:00:00.000Z"));
+    expect(inicioDelMesQueVieneDeBolivia(Date.parse("2026-12-01T03:59:59.999Z"))).toBe(Date.parse("2026-12-01T04:00:00.000Z"));
+    expect(inicioDelMesQueVieneDeBolivia(Date.parse("2026-12-01T04:00:00.000Z"))).toBe(Date.parse("2027-01-01T04:00:00.000Z"));
+  });
+
+  it("la publicación de producción: con la compuerta pide el paso del regalo, y sin ella no sale una frase del gratis por mes", () => {
+    const PRODUCCION = { VERCEL_ENV: "production" };
+    const hoy = { "precios.html": leer("precios.html") };
+    const conFrase = { "precios.html": conGratisMes(leer("precios.html"), "es", 5) };
+    expect(problemasDelGratisMes(PRODUCCION, hoy)).toEqual([]);
+    expect(problemasDelGratisMes(PRODUCCION, conFrase)).toHaveLength(1);
+    expect(problemasDelGratisMes({ ...PRODUCCION, ...CON_NUMERO, VITE_REGALO: "1" }, conFrase, "2026-12-01")).toEqual([]);
+    expect(problemasDelGratisMes({ ...PRODUCCION, ...CON_NUMERO }, hoy, "2026-12-01")).toEqual([expect.stringContaining("VITE_REGALO=1")]);
+    // Sin la fecha del gratis por mes (o mal escrita), con la compuerta no sale: los términos cambian y dicen desde cuándo.
+    for (const fecha of [null, "2026-12", "2026-02-30"]) {
+      expect(problemasDelGratisMes({ ...PRODUCCION, ...CON_NUMERO, VITE_REGALO: "1" }, conFrase, fecha), String(fecha)).toEqual([
+        expect.stringContaining("FECHA_DEL_GRATIS_MES"),
+      ]);
+    }
+    expect(problemasDelGratisMes({ ...PRODUCCION, ...CON_NUMERO, VITE_REGALO: "1" }, conFrase)).toEqual([expect.stringContaining("FECHA_DEL_GRATIS_MES")]);
+    // Fuera de producción nunca frena: las vistas previas sirven para probarlo.
+    expect(problemasDelGratisMes({ VERCEL_ENV: "preview" }, conFrase)).toEqual([]);
   });
 });
