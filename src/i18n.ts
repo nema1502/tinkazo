@@ -1566,7 +1566,7 @@ export const T: Record<Lang, Dict> = {
     titSeguridad: "Seguridad de un sorteo verificable: qué impide y qué no",
     descSeguridad: "Qué impide el protocolo de Tinkazo, qué ataques siguen abiertos y qué límites tiene la herramienta. Un sorteo verificable dice también dónde no llega.",
     titPrecios: "Precios de Tinkazo: participar y comprobar es gratis",
-    descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Acá ves cuánto cuesta organizar más.",
+    descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
     titTerminos: "Términos y privacidad de Tinkazo, cortos y sin letra chica",
     descTerminos: "Participar es gratis, quien organiza responde por su sorteo y los nombres de su lista no se publican. Los términos y la privacidad de Tinkazo, en corto.",
     titRuleta: "Ruleta de nombres gratis y verificable para sortear",
@@ -4747,9 +4747,8 @@ export const T: Record<Lang, Dict> = {
     titSeguridad: "Verifiable draw security: what it stops and what it doesn't",
     descSeguridad: "What the Tinkazo protocol prevents, which attacks are still open and what limits the tool has. A verifiable draw also has to say where it falls short.",
     titPrecios: "Tinkazo pricing: taking part and checking are free",
-    // La de la vista previa al compartir de precios.html, con and after that they en vez de then, para llegar a los 140
-    // caracteres que pide seo-paginas.test.ts.
-    descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. Here you can see what it costs to run more.",
+    // La misma cadena de og:description y twitter:description de precios.html (158 caracteres).
+    descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
     titTerminos: "Tinkazo terms and privacy, short and with no fine print",
     descTerminos: "Taking part is free, whoever runs a draw answers for it, and names on their list are not published. The terms and privacy of Tinkazo, kept short.",
     titRuleta: "Free, verifiable name wheel to draw a winner fairly",

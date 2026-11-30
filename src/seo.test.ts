@@ -778,10 +778,15 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
   it("dice lo que se cobra hoy en la portada, la ruleta y precios, y no queda el 'si algún día'", () => {
     // Desde el 26 de noviembre de 2026 las campañas con premios en dólares digitales pagan (issue 339): ya no se dice
     // que los precios se publican pronto ni que avisamos antes de cobrar.
-    expect(T.es.faq3a).toContain("pagás a Tinkazo el 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 0,50 por cada envío");
-    expect(T.en.faq3a).toContain("you pay Tinkazo 2% of the prizes, with a minimum of 1.50 digital dollars, and 0.50 for each transfer");
-    expect(T.es.rulF3B).toContain("Las campañas de empresa con premios pagan un porcentaje, como dice la página Precios.");
-    expect(T.en.rulF3B).toContain("Company campaigns with prizes pay a percentage, as the Pricing page says.");
+    // Los montos de faq3a los pone la configuración del build (costo-del-retiro-portada.ts): el diccionario no los escribe.
+    expect(T.es.faq3a).toContain("Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios.");
+    expect(T.en.faq3a).toContain("If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page.");
+    expect(T.es.rulF3B).toContain("Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.");
+    expect(T.en.rulF3B).toContain("If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.");
+    // La ruleta trae la misma frase en el HTML visible y en los datos para buscadores (FAQPage).
+    const ruleta = leer("ruleta-de-nombres.html");
+    expect(ruleta).toContain(`data-i="rulF3B">${T.es.rulF3B as string}</p>`);
+    expect(ruleta).toContain(`"text":"${T.es.rulF3B as string}"`);
     for (const clave of ["faq3a", "rulF3B"] as const) {
       expect(T.es[clave]).not.toMatch(/muy pronto|antes de cobrar/);
       expect(T.en[clave]).not.toMatch(/very soon|before we charge/);

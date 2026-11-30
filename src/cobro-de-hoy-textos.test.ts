@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
+import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 
@@ -23,16 +25,30 @@ const YA_NO_ES_CIERTO = [
 ];
 
 const DESCRIPCION = {
-  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Acá ves cuánto cuesta organizar más.",
-  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. Here you can see what it costs to run more.",
+  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
+  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
 };
+
+/** El costo del retiro y la comisión como están en producción (docs/operacion.md): retirar 0,50 y el 2 % con mínimo de 1,50. */
+const PRODUCCION = {
+  VITE_RETIRO_COSTO: "0.50",
+  VITE_RETIRO_CUENTA: "GDALL7OBL7A44KEXQJPQPKUFMS4A56UXWLTHNB3VIARSEJ65ILAZCFIT",
+  VITE_COMISION_PB: "200",
+  VITE_COMISION_MINIMO: "1.50",
+  VITE_COMISION_CUENTA: cuentaDePrueba(2),
+};
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
 
 describe("lo que se cobra hoy, en precios y en la respuesta de cuánto cuesta", () => {
   it("precios.html no dice que Tinkazo es gratis para todos ni que no cobra nada", () => {
     for (const frase of YA_NO_ES_CIERTO) expect(precios, frase.source).not.toMatch(frase);
   });
 
-  it("faq3a no lo dice en ningún idioma, ni en el diccionario del modo Oficial ni en el que se usa", () => {
+  it("faq3a no lo dice en ningún idioma, ni en el diccionario del modo Oficial ni en el del build sin costo del retiro", () => {
     for (const l of IDIOMAS) {
       for (const texto of [String(T[l].faq3a), TEXTOS_MODO_OFICIAL[l].faq3a as string]) {
         for (const frase of YA_NO_ES_CIERTO) expect(texto, `${l} ${frase.source}`).not.toMatch(frase);
@@ -40,26 +56,49 @@ describe("lo que se cobra hoy, en precios y en la respuesta de cuánto cuesta", 
     }
   });
 
-  it("la descripción de precios dice que participar y comprobar es gratis y que quien organiza paga después de sus 3 sorteos oficiales", () => {
+  it("la faq3a que ve producción, con el costo del retiro y la comisión configurados, tampoco lo dice", async () => {
+    vi.resetModules();
+    vi.unstubAllEnvs();
+    for (const k of ["VITE_ALTA", "VITE_ALTA_PAGO", "VITE_VENTA_ABIERTA", "VITE_PATROCINIO_URL_MAINNET"]) vi.stubEnv(k, "");
+    for (const [k, v] of Object.entries(PRODUCCION)) vi.stubEnv(k, v);
+    const { T: deProduccion } = await import("./i18n");
+    // Es la respuesta que arma la configuración, con lo que paga una campaña con premios en dólares digitales.
+    expect({ es: deProduccion.es.faq3a, en: deProduccion.en.faq3a }).toEqual(textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, minimo: 15_000_000n }));
+    for (const l of IDIOMAS) {
+      const texto = String(deProduccion[l].faq3a);
+      for (const frase of YA_NO_ES_CIERTO) expect(texto, `${l} ${frase.source}`).not.toMatch(frase);
+    }
+    expect(String(deProduccion.es.faq3a)).toContain("2 % de los premios");
+    expect(String(deProduccion.en.faq3a)).toContain("2% of the prizes");
+  });
+
+  it("la descripción de precios dice que participar y comprobar es gratis, el regalo de quien organiza y que una campaña con premios en dólares paga", () => {
     const meta = (atributo: string): string => new RegExp(`<meta ${atributo} content="([^"]*)"`).exec(precios)?.[1] ?? "";
     expect(meta('name="description"')).toBe(DESCRIPCION.es);
     expect(precios).toContain(`"description":"${DESCRIPCION.es}"`);
     expect(meta('property="og:description"')).toBe(DESCRIPCION.en);
     expect(meta('name="twitter:description"')).toBe(DESCRIPCION.en);
     expect(T.es.descPrecios).toBe(DESCRIPCION.es);
-    expect(String(T.en.descPrecios)).toMatch(/^Taking part and checking a draw are always free\. Organizers run their first 3 Live draws for free/);
+    expect(T.en.descPrecios).toBe(DESCRIPCION.en);
     for (const frase of YA_NO_ES_CIERTO) expect(String(T.en.descPrecios), frase.source).not.toMatch(frase);
   });
 
-  it("faq3a dice el regalo, lo que paga una campaña con premios en dólares digitales y que participar y comprobar es gratis", () => {
-    expect(T.es.faq3a).toContain("Organizá tus primeros 3 sorteos oficiales gratis.");
+  it("faq3a del diccionario dice el regalo, que una campaña con premios en dólares digitales paga y que participar y comprobar es gratis, sin montos", () => {
+    expect(T.es.faq3a).toContain("Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón.");
     expect(T.es.faq3a).toContain("Participar y comprobar es gratis, siempre.");
-    expect(T.es.faq3a).toContain("el 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 0,50 por cada envío.");
-    expect(T.en.faq3a).toContain("Run your first 3 Live draws for free.");
+    expect(T.es.faq3a).toContain("Los precios están en la página Precios.");
+    expect(T.en.faq3a).toContain("Run your first 3 Live draws for free. For more, use a coupon.");
     expect(T.en.faq3a).toContain("Taking part and checking are always free.");
-    expect(T.en.faq3a).toContain("2% of the prizes, with a minimum of 1.50 digital dollars, and 0.50 for each transfer.");
+    expect(T.en.faq3a).toContain("The prices are on the Pricing page.");
     // Con el verbo de quien organiza: el precio lo paga quien arma la campaña, nunca quien participa.
-    expect(String(T.es.faq3a)).toMatch(/Si organizás una campaña [^.]*, pagás a Tinkazo/);
-    expect(String(T.en.faq3a)).toMatch(/If you run a campaign [^.]*, you pay Tinkazo/);
+    expect(String(T.es.faq3a)).toMatch(/Si organizás una campaña con premios en dólares digitales, pagás una comisión\./);
+    expect(String(T.en.faq3a)).toMatch(/If you run a campaign with prizes in digital dollars, you pay a fee\./);
+    // Los montos salen de la configuración (costo-del-retiro-portada.ts): escritos a mano, un build sin comisión
+    // anunciaría un cobro que no hace.
+    for (const l of IDIOMAS) {
+      for (const texto of [String(T[l].faq3a), TEXTOS_MODO_OFICIAL[l].faq3a as string]) {
+        expect(texto, l).not.toMatch(/\d\s?%|\d+[,.]\d+|centavos|cents/);
+      }
+    }
   });
 });
