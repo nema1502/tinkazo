@@ -160,9 +160,11 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           # Sin una base que se pueda leer (la primera subida de una rama), se corre por las dudas.
-          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- workers/sala; then
+          # Cuenta como tocar la sala cambiar la sala o lo que ella usa de afuera: el código del sitio que importa,
+          # los tipos compartidos, las dependencias y este mismo archivo.
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- workers/sala workers/tipos-cf.d.ts src/campana src/invisibles src/protocol src/sala src/stellar src/index.ts package.json pnpm-lock.yaml .github/workflows/ci.yml; then
             echo "toca=no" >> "$GITHUB_OUTPUT"
-            echo "El cambio no toca workers/sala: la prueba local no corre."
+            echo "El cambio no toca la sala ni lo que ella usa: la prueba local no corre."
           else
             echo "toca=si" >> "$GITHUB_OUTPUT"
           fi
