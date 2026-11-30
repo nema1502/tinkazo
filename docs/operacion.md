@@ -372,8 +372,8 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_VENTA_ABIERTA` | apagada, solo con `1` | `sin definir` | La venta a la vista de todos. Sin ella, las tres anteriores valen solo en el piloto |
 | `VITE_SORTEO_SERVIDOR` | apagada, solo con `1` | `1` | El sorteo lo manda el servidor |
 | `VITE_REGALO` | apagada, solo con `1` | `1` | Los primeros 3 sorteos oficiales gratis |
-| `VITE_GRATIS_MES` | apagada, solo con `1` | `sin definir` | Los sorteos oficiales gratis de cada mes: el sitio dice los de cada mes, mientras haya lugar, en lugar de los primeros 3. Pide `VITE_GRATIS_MES_SORTEOS`, `VITE_REGALO`, `FECHA_DEL_GRATIS_MES` y el portero con `GRATIS_MES` en `1` |
-| `VITE_GRATIS_MES_SORTEOS` | sin valor, de 1 a 10 | `sin definir` | Cuántos sorteos gratis por mes dicen las páginas. Igual a `BIENVENIDA_SORTEOS` del portero. Con `VITE_GRATIS_MES=1`, sin ella o fuera de 1 a 10 el build no sale |
+| `VITE_GRATIS_MES` | apagada, solo con `1` | `1` | Los sorteos oficiales gratis de cada mes: el sitio dice los de cada mes, mientras haya lugar, en lugar de los primeros 3. Pide `VITE_GRATIS_MES_SORTEOS`, `VITE_REGALO`, `FECHA_DEL_GRATIS_MES` y el portero con `GRATIS_MES` en `1` |
+| `VITE_GRATIS_MES_SORTEOS` | sin valor, de 1 a 10 | `5` | Cuántos sorteos gratis por mes dicen las páginas. Igual a `BIENVENIDA_SORTEOS` del portero. Con `VITE_GRATIS_MES=1`, sin ella o fuera de 1 a 10 el build no sale |
 | `VITE_CUENTA_AL_SORTEO` | apagada, solo con `1` | `sin definir` | El paso de la cuenta se abre antes del primer sello oficial y no al entrar |
 | `VITE_CAMPANAS` | apagada, con `1` o `true` | `1` | La campaña de una empresa: panel, página del celular y entrada de quien ganó |
 | `VITE_CAMPANAS_CON_GOOGLE` | apagada, solo con `1` | `1` | El armador arma de personas y con premio en dólares toda campaña nueva. Pide `VITE_ANOTARSE_SIN_BILLETERA` en `1` |

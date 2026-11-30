@@ -300,7 +300,7 @@ export function problemasDelRegaloSinDar(env: Record<string, string | undefined>
  * El día en que se prende el gratis por mes en el sitio, que es desde cuando valen los términos con él (AAAA-MM-DD). `null`
  * mientras no se decide: la fecha de los términos queda la de hoy y la publicación de producción con `VITE_GRATIS_MES=1` no sale.
  */
-export const FECHA_DEL_GRATIS_MES: string | null = null;
+export const FECHA_DEL_GRATIS_MES: string | null = "2026-11-30";
 
 /** Bolivia está en UTC-4 todo el año, sin horario de verano. */
 const DESFASE_BOLIVIA_MS = 4 * 3_600_000;
