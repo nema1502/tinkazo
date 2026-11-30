@@ -403,7 +403,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(T.es.cupoOfRegalo).toBe("Tenés {n} sorteos oficiales gratis.");
     // El gratis por mes se prendió en el sitio el 30 de noviembre de 2026: desde ese día valen los términos con él.
     expect(FECHA_DEL_GRATIS_MES).toBe("2026-11-30");
-    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 11 de noviembre de 2026, cuando sumamos el modo Oficial/);
+    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 30 de noviembre de 2026/);
     // Ningún texto del diccionario dice 3 sorteos gratis, los primeros, ni que se dan una sola vez.
     for (const l of IDIOMAS) {
       for (const [k, v] of Object.entries(T[l])) {
@@ -531,7 +531,8 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
         expect.stringContaining("FECHA_DEL_GRATIS_MES"),
       ]);
     }
-    expect(problemasDelGratisMes({ ...PRODUCCION, ...CON_NUMERO, VITE_REGALO: "1" }, conFrase)).toEqual([expect.stringContaining("FECHA_DEL_GRATIS_MES")]);
+    // Con la fecha de hoy en el archivo (la del 30 de noviembre de 2026), la publicación sale.
+    expect(problemasDelGratisMes({ ...PRODUCCION, ...CON_NUMERO, VITE_REGALO: "1" }, conFrase)).toEqual([]);
     // Fuera de producción nunca frena: las vistas previas sirven para probarlo.
     expect(problemasDelGratisMes({ VERCEL_ENV: "preview" }, conFrase)).toEqual([]);
   });
