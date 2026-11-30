@@ -17,7 +17,7 @@ import {
 } from "../../../src/campana/comision";
 import { eventoDeLaCampana, servicioDeLaCampana } from "../../../src/campana/cobro-evento";
 import type { CobroDelEvento } from "../../../src/campana/cobro-evento";
-import { reglaQueFalla } from "../../../src/campana/reglas-de-activar";
+import { esDeCuentasConDolares, reglaQueFalla } from "../../../src/campana/reglas-de-activar";
 import { leerMinimo, leerPb, minimoPosible } from "../../../src/stellar/comision-config";
 import { leerElCobroDelEvento } from "../../../src/stellar/evento-config";
 import { leerElCosto, leerLaCuenta } from "../../../src/stellar/retiro-config";
@@ -67,6 +67,12 @@ export const ESPERA_RED_MS = 8_000;
 export const MAX_RESPUESTA_RED = 1_000_000;
 /** Páginas de pagos que se miran como mucho, y pagos por página (el máximo de Horizon). */
 export const PAGINAS_DE_PAGOS = 3;
+/**
+ * Páginas que se miran como mucho cuando solo cuenta lo pagado antes del corte de las campañas de cuentas: los pagos de después
+ * se saltan pero gastan páginas, y con 3 una cuenta con muchos pagos nuevos no llegaría a los de antes. Son las mismas 10 que
+ * mira el panel (`src/campana/comision-red.ts`).
+ */
+export const PAGINAS_CON_CORTE = 10;
 export const PAGOS_POR_PAGINA = 200;
 /** Lo más corto que puede ser el secreto compartido con el portero: el mismo mínimo que exige el portero. */
 export const SALA_SECRETO_MINIMO = 32;
@@ -97,6 +103,11 @@ export interface VariablesDeActivar {
   EVENTO_PRECIO_CHICO?: string;
   /** Lo mismo, hasta 300 personas. */
   EVENTO_PRECIO_GRANDE?: string;
+  /**
+   * El corte de las campañas de cuentas, en milisegundos Unix: la hora del despliegue de la sala que ya no las activa solas. Se
+   * pasa una vez al desplegar (`--var`). Solo adelanta el corte guardado, nunca lo atrasa (ver `leerCorteDeCuentas`).
+   */
+  CORTE_CUENTAS_MS?: string;
 }
 
 /** Lo que se cobra y a quién, ya leído y comprobado. */
@@ -311,6 +322,8 @@ export interface BusquedaDeComision {
   umbral: bigint;
   /** Los pagos anteriores a este instante (segundos Unix) no cuentan. */
   desdeS: number;
+  /** Si está, los pagos de este instante (segundos Unix) en adelante no cuentan: solo suma lo pagado antes. */
+  hastaS?: number;
 }
 
 export type LecturaDelPago = { tipo: "ok"; suma: bigint } | { tipo: "red" };
@@ -319,14 +332,16 @@ export type LecturaDelPago = { tipo: "ok"; suma: bigint } | { tipo: "red" };
  * Suma lo que recibió la cuenta de Tinkazo desde la de quien organiza, con la nota del evento, en los últimos 30 días. Se
  * miran los pagos de la cuenta de quien organiza y no los de la cuenta de Tinkazo: todo pago que sale de ella está en su
  * historia, y la de Tinkazo la puede llenar cualquiera con pagos chicos hasta dejar el de una empresa fuera de las páginas que
- * se miran. Mira hasta 3 páginas de 200, de lo más nuevo a lo más viejo. Corta apenas la suma llega al umbral (ya está pagada).
+ * se miran. Mira hasta 3 páginas de 200, de lo más nuevo a lo más viejo, y hasta 10 con `hastaS`. Corta apenas la suma llega al
+ * umbral (ya está pagada).
  * Si Horizon no contesta, contesta algo raro o quedan páginas sin mirar sin haber llegado al umbral, es `red`: no se firma
  * con la duda. Una cuenta que no existe no mandó nada.
  */
 export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<LecturaDelPago> {
   let suma = 0n;
   let cursor = "";
-  for (let pagina = 0; pagina < PAGINAS_DE_PAGOS; pagina++) {
+  const paginas = b.hastaS !== undefined ? PAGINAS_CON_CORTE : PAGINAS_DE_PAGOS;
+  for (let pagina = 0; pagina < paginas; pagina++) {
     const ruta =
       `/accounts/${encodeURIComponent(b.origen)}/payments?join=transactions&order=desc&limit=${PAGOS_POR_PAGINA}` +
       `&include_failed=false${cursor ? `&cursor=${cursor}` : ""}`;
@@ -340,6 +355,8 @@ export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<
       // Un registro sin fecha no se puede ubicar: no cuenta, pero tampoco corta la mirada.
       if (creado === null) continue;
       if (creado < b.desdeS) return { tipo: "ok", suma };
+      // Un pago de después del corte no suma, pero la mirada sigue hacia los más viejos.
+      if (b.hastaS !== undefined && creado >= b.hastaS) continue;
       const aporte = aporteDelPago(rec, b);
       if (aporte !== null) suma += aporte;
       if (suma >= b.umbral) return { tipo: "ok", suma };
@@ -440,8 +457,18 @@ export interface TopesDeActivar {
   rechazo(ip: string, ficha: string): Promise<void>;
   cuenta(cuenta: string, evento: string): Promise<{ ok: true } | { ok: false; esperaS: number }>;
   anotar(cuenta: string, evento: string): Promise<void>;
-  /** Toma la nota de la comisión para este evento: `false` si ya es de otro evento (ver `tomarNota`). */
-  nota(nota: string, evento: string): Promise<boolean>;
+  /**
+   * Toma la nota de la comisión para este evento: `false` si ya es de otro evento (ver `tomarNota`). `cuentas` dice si la toma
+   * una campaña de cuentas.
+   */
+  nota(nota: string, evento: string, cuentas: boolean): Promise<boolean>;
+  /**
+   * Con qué forma ya se activó este evento con su pago, sin tomar la nota: `cuentas`, `otra` (de personas) o null si la nota no
+   * es de este evento (ver `formaDeLaNota`).
+   */
+  formaDeLaNota(nota: string, evento: string): Promise<"cuentas" | "otra" | null>;
+  /** El corte de las campañas de cuentas, en milisegundos: la primera vez que corrió esta sala (ver `corteDeCuentas`). */
+  corteDeCuentas(): Promise<number>;
   /** Si este evento no tiene otra dueña. Antes de esto se mira, si hace falta, las salas anteriores a la dueña. */
   eventoLibre(cuenta: string, evento: string): Promise<boolean>;
   /** Guarda la campaña de la cuenta para Tus campañas. Dice `ajeno` si el evento ya es de otra cuenta. */
@@ -583,7 +610,14 @@ export async function verificarCuentaDeCampanas(
  * Activa una campaña: comprueba la sesión, el texto, el pago de la comisión y los fondos, le da acceso a quien organiza en el
  * portero y recién entonces firma. El orden va del más barato al más caro, y nada se firma si algún paso duda.
  *
- * Una campaña de personas con premios en dólares se activa igual que una de cuentas, con dos diferencias: la sala tiene que
+ * Una campaña de cuentas (sin `"identidad": "persona"`) ya no se activa sola: contesta `409 cuentas-con-dolares`. Crea una
+ * cuenta por cada persona que se anota, y eso cuesta por persona. Siguen dos, que la sala de antes ya activaba: la que ya se
+ * activó de cuentas con su pago (su nota la tomó una campaña de cuentas) y la que pagó su comisión antes del corte, la primera
+ * vez que corrió esta sala, aunque no haya llegado a activarse. Si la nota de su evento la tomó una campaña de personas, es
+ * `409` sin mirar la red. Si no, se mira la red: con un pago de después del corte, o sin pago, también es `409`, porque pagar
+ * ahora no la abre.
+ *
+ * Una campaña de personas con premios en dólares se activa así, con dos condiciones propias: la sala tiene que
  * tener las campañas de personas prendidas (si no, `503 personas-apagadas`, porque después no podría crear su sala) y en la
  * cuenta de quien organiza tienen que estar los premios más el costo de mandar cada uno, que pone quien organiza para que el
  * premio llegue entero. No se pide el acceso de ninguna ganadora: en esas campañas nadie recibe una cuenta al anotarse.
@@ -620,6 +654,19 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   const cuenta = quien.cuenta;
   if (cuenta === null || cuenta !== campana.organizadora) return error(403, "organizadora");
 
+  // Una campaña de cuentas con premios en dólares ya no se activa sola: crea una cuenta por cada persona que se anota, y eso
+  // cuesta por persona. La que ya se activó de cuentas con su pago se sigue activando como siempre: el panel la vuelve a pedir
+  // para crear la sala más cerca de la hora. Si la nota de su evento la tomó una de personas, no se mira nada más. Si nadie la
+  // tomó, solo cuenta lo pagado antes del corte (`corteS`): un pago de antes del cambio todavía la abre, uno de después no.
+  const deCuentas = esDeCuentasConDolares(campana);
+  const nota = notaDeLaComision(campana.evento);
+  let corteS: number | undefined;
+  if (deCuentas) {
+    const forma = await d.topes.formaDeLaNota(nota, campana.evento);
+    if (forma === "otra") return error(409, "cuentas-con-dolares");
+    if (forma === null) corteS = Math.floor((await d.topes.corteDeCuentas()) / 1000);
+  }
+
   // Un evento tiene una sola dueña: si ya es de otra cuenta, ni se mira la red. Con la misma respuesta aunque la sala no exista.
   if (!(await d.topes.eventoLibre(cuenta, campana.evento))) return error(409, "evento-ajeno");
 
@@ -631,15 +678,17 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   const enMano = campana.enMano === true;
   const servicio = servicioDeLaCampana({ premios: campana.premios, enMano }, config.pb, config.minimo, campana.precioDelEvento ?? 0n);
   const umbral = umbralPagado(servicio, config.costo);
-  const nota = notaDeLaComision(campana.evento);
   const pagos = await sumarLaComision(d.f, {
     cuenta: config.cuenta,
     origen: cuenta,
     nota,
     umbral,
     desdeS: Math.floor(d.ahora / 1000) - DIAS_DEL_PAGO * 86_400,
+    ...(corteS !== undefined ? { hastaS: corteS } : {}),
   });
   if (pagos.tipo === "red") return error(502, "red");
+  // Una campaña de cuentas sin lo pagado antes del corte no se abre: pagar ahora no la arregla, y no se pide un pago.
+  if (pagos.suma < umbral && corteS !== undefined) return error(409, "cuentas-con-dolares");
   if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
 
   // Los premios que se van a pagar tienen que estar en la cuenta. En una campaña de personas, además, el costo de mandar cada
@@ -654,7 +703,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   }
 
   // Un pago sirve a un solo evento: si otro evento con la misma nota ya se activó con ella, para este no hay pago.
-  if (!(await d.topes.nota(nota, campana.evento))) return error(402, "no-pagada", { falta: umbral.toString(), nota });
+  if (!(await d.topes.nota(nota, campana.evento, deCuentas))) return error(402, "no-pagada", { falta: umbral.toString(), nota });
 
   const acceso = await darAcceso(d.f, { portero: config.portero, secreto, cuenta, evento: campana.evento, ahora: d.ahora });
   if (acceso.tipo === "cupo") return { ...error(429, "cupo-portero"), esperaS: acceso.esperaS };

@@ -110,12 +110,12 @@ describe("el armador con una campaña de personas y el cobro prendido", () => {
     expect(activadas).toEqual([]);
   });
 
-  it("una campaña de cuentas con el mismo cobro muestra el servicio, el total y Activar", () => {
+  it("una campaña de cuentas con el mismo cobro muestra el servicio y el total, sin Activar: ya no se activa sola", () => {
     crear();
     llenarHastaElFinal();
     expect(document.body.textContent).toContain("Servicio de Tinkazo: 2,40 dólares digitales");
     expect(document.body.textContent).toContain("Total a poner: 122,40 dólares digitales");
-    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-activar", "ccp-descargar"]);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
   });
 });
 
@@ -171,14 +171,14 @@ describe("el cobro sigue a la campaña abierta y no a la dirección", () => {
     expect(activadas).toEqual([]);
   });
 
-  it("un archivo de cuentas abierto pidiendo personas en la dirección conserva el servicio, el total y Activar", async () => {
+  it("un archivo de cuentas abierto pidiendo personas en la dirección conserva el servicio y el total, sin Activar", async () => {
     const deCuentas = await bajarUna({});
     expect(deCuentas).not.toContain('"identidad"');
     crear({ ...cambiosDeArchivo, identidad: "persona" });
     elegirArchivo(deCuentas);
     await asentar();
     clic("ccp-ir-6");
-    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-activar", "ccp-descargar"]);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
     expect(document.body.textContent).toContain("Servicio de Tinkazo: 2,40 dólares digitales");
     expect(document.body.textContent).toContain("Total a poner: 122,40 dólares digitales");
   });

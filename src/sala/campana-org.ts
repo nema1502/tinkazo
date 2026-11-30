@@ -194,7 +194,8 @@ export type MotivoDeActivar =
   | "apagada"
   | "sin-llave"
   | "sin-pollar"
-  | "sin-respuesta";
+  | "sin-respuesta"
+  | "cuentas-con-dolares";
 
 export type ResultadoDeActivar =
   | { ok: true; archivo: { texto: string; firma: string }; evento: string; organizadora: string }
@@ -224,6 +225,8 @@ const DE_ACTIVAR: Record<string, MotivoDeActivar> = {
   "503:sin-portero": "apagada",
   // Una campaña de personas con la sala sin las personas prendidas: no se arregla reintentando enseguida, igual que apagada.
   "503:personas-apagadas": "apagada",
+  // Una campaña de cuentas con premios en dólares: la sala ya no la activa sola. Reintentar no la arregla.
+  "409:cuentas-con-dolares": "cuentas-con-dolares",
 };
 
 /** Cuánto espera la pregunta de si la sala puede activar: la sala le pregunta al portero, de a 8 segundos. */

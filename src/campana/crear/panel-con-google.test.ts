@@ -210,10 +210,13 @@ afterEach(() => {
 });
 
 describe("los pasos de una campaña nueva con las campañas con Google", () => {
-  it("son los de una campaña de cuentas, con los mismos títulos y los mismos controles en cada uno", () => {
+  it("son los de una campaña de cuentas, con los mismos títulos y los mismos controles en cada uno, salvo Activar", () => {
     const deCuentas = recorrido({});
     const conGoogle = recorrido({ modo: CON_DOLARES, ...COBRO });
-    expect(conGoogle).toEqual(deCuentas);
+    expect(conGoogle.slice(0, 6)).toEqual(deCuentas.slice(0, 6));
+    // Desde el 30 de noviembre de 2026 una campaña de cuentas no se ofrece activar: solo se baja.
+    expect(deCuentas[6]?.[0]).toBe("Mandala a Tinkazo");
+    expect(deCuentas[6]).not.toContain("button#ccp-activar");
     expect(conGoogle.map((paso) => paso[0])).toEqual(["Tu marca", "El premio", "El premio", "Cuándo", "Tus redes", "Las bases", "Activá tu campaña"]);
     expect(conGoogle[6]).toContain("button#ccp-activar");
   });
@@ -606,7 +609,8 @@ describe("un archivo abierto manda sobre el modo", () => {
     ]);
     expect(renglones()).toHaveLength(4);
     expect(existe(".ccp-resumen-modo")).toBe(false);
-    expect(botones()).toEqual(["ccp-activar", "ccp-descargar"]);
+    // Sigue de cuentas, y una campaña de cuentas ya no se ofrece activar: solo se baja.
+    expect(botones()).toEqual(["ccp-descargar"]);
     expect("identidad" in ultimoMensaje().campana).toBe(false);
     clic("ccp-descargar");
     await asentar();
@@ -652,11 +656,13 @@ describe("lo que pide la dirección con los dos interruptores prendidos", () => 
     clic("ccp-ir-5");
     expect(q<HTMLTextAreaElement>("#ccp-bases").value).toContain("El premio llega a tu cuenta de Tinkazo. Tenés 7 días para recibirlo.");
     clic("ccp-ir-6");
-    clic("ccp-activar");
+    // Una campaña de cuentas ya no se ofrece activar: se baja.
+    expect(existe("#ccp-activar")).toBe(false);
+    clic("ccp-descargar");
     await asentar();
-    const borrador = JSON.parse(activadas[0] ?? "{}") as Record<string, unknown>;
-    expect("identidad" in borrador).toBe(false);
-    expect("premio_en_mano" in borrador).toBe(false);
+    const archivo = JSON.parse(bajadas[0] ?? "{}") as Record<string, unknown>;
+    expect("identidad" in archivo).toBe(false);
+    expect("premio_en_mano" in archivo).toBe(false);
   });
 
   it("con el pedido de premio en mano se escribe el premio y no hay cobro ni Activar", async () => {
@@ -762,8 +768,42 @@ describe("sin el pedido de modo el armador es el de siempre", () => {
     ]);
     expect(renglones()).toHaveLength(4);
     expect("identidad" in ultimoMensaje().campana).toBe(false);
-    clic("ccp-activar");
+    // Una campaña de cuentas ya no se ofrece activar: se baja.
+    expect(existe("#ccp-activar")).toBe(false);
+    clic("ccp-descargar");
     await asentar();
-    expect("identidad" in (JSON.parse(activadas[0] ?? "{}") as Record<string, unknown>)).toBe(false);
+    expect("identidad" in (JSON.parse(bajadas[0] ?? "{}") as Record<string, unknown>)).toBe(false);
+  });
+});
+
+describe("una campaña de cuentas no se ofrece activar", () => {
+  // Desde el 30 de noviembre de 2026 la sala no activa sola una campaña de cuentas: tiene premios en dólares y le crea una cuenta
+  // a cada persona que se anota. El armador la deja bajar, para que la firme Tinkazo, pero no ofrece Activar mi campaña.
+  it("armada de cuentas, el último paso solo ofrece Descargar", () => {
+    crear({ modo: DE_CUENTAS, ...COBRO });
+    llenar();
+    expect(existe("#ccp-activar")).toBe(false);
+    expect(botones()).toEqual(["ccp-descargar"]);
+    expect(activadas).toEqual([]);
+  });
+
+  it("un archivo de cuentas abierto con las campañas con Google sigue de cuentas y solo se baja", async () => {
+    const deCuentas = await bajarUna({});
+    expect("identidad" in deCuentas).toBe(false);
+    crear({ modo: CON_DOLARES, ...COBRO });
+    elegirArchivo(JSON.stringify(deCuentas));
+    await asentar();
+    clic("ccp-ir-6");
+    expect(existe("#ccp-activar")).toBe(false);
+    expect(botones()).toEqual(["ccp-descargar"]);
+  });
+
+  it("uno de personas con montos abierto igual sigue ofreciendo Activar mi campaña", async () => {
+    const dePersonas: Record<string, unknown> = { ...(await bajarUna({})), identidad: "persona" };
+    crear({ modo: CON_DOLARES, ...COBRO });
+    elegirArchivo(JSON.stringify(dePersonas));
+    await asentar();
+    clic("ccp-ir-6");
+    expect(botones()).toEqual(["ccp-activar", "ccp-descargar"]);
   });
 });

@@ -16,7 +16,7 @@ import { LISTADOS_POR_CUENTA } from "../../workers/sala/src/activar";
 import { confirmarEventoSql, reservarEventoSql } from "../../workers/sala/src/campana";
 import type { Ejecutar } from "../../workers/sala/src/registro";
 import { MAX_CAMPANAS_EN_LA_LISTA, leerPedidoDeTus, tusCampanasPrendido } from "../../workers/sala/src/tus-campanas";
-import { HORA_DE_LA_PRUEBA, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
+import { HORA_DE_LA_PRUEBA, PERSONAS_PRENDIDAS, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
 import { altaDe, firmarParaLaPrueba, personaDePrueba, sesionDePrueba, type PersonaDePrueba } from "./mundo-sala";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
@@ -39,7 +39,7 @@ let b: PersonaDePrueba;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(AHORA);
-  m = await montarMundoDeActivar({ TUS_CAMPANAS: "1" });
+  m = await montarMundoDeActivar({ ...PERSONAS_PRENDIDAS, TUS_CAMPANAS: "1" });
   b = personaDePrueba(m.mundo, 2);
 });
 afterEach(() => {
@@ -57,11 +57,14 @@ const delListado = async (sesion: string): Promise<{ evento: string; estado: str
   return ((await r.json()) as { campanas: { evento: string; estado: string; fase?: string; total?: number }[] }).campanas;
 };
 
-/** Activa una campaña de la organizadora: paga la comisión de la prueba y firma. */
+/**
+ * Activa una campaña de la organizadora: paga la comisión de la prueba y firma. Es de personas con premios en dólares: desde el 30
+ * de noviembre de 2026 una de cuentas ya no se activa sola. Las salas creadas con un archivo firmado a mano siguen de cuentas.
+ */
 async function activar(cambios: Record<string, unknown> = {}): Promise<{ texto: string; firma: string }> {
   const evento = (cambios.evento as string | undefined) ?? EVENTO;
   m.horizon.pagos = [m.pagoCompleto(evento)];
-  const r = await m.activar({ texto: JSON.stringify(m.campana(cambios)), sesion: m.organizadora.token });
+  const r = await m.activar({ texto: JSON.stringify(m.campana({ identidad: "persona", ...cambios })), sesion: m.organizadora.token });
   expect(r.status).toBe(200);
   return (await r.json()) as { texto: string; firma: string };
 }

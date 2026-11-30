@@ -876,14 +876,15 @@ describe("activar una campaña de personas", () => {
     expect(JSON.parse(((await r.json()) as { texto: string }).texto)).toMatchObject({ identidad: "persona" });
   });
 
-  it("un valor de identidad que no es persona se activa como la campaña de siempre, con los interruptores como estén", async () => {
+  it("un valor de identidad que no es persona es una campaña de cuentas, que ya no se activa sola, con los interruptores como estén", async () => {
     const interruptores: Record<string, string>[] = [{}, { DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE }];
     for (const extra of interruptores) {
       const m = await montarMundoDeActivar(extra);
       vi.setSystemTime(HORA_DE_LA_PRUEBA);
       m.horizon.pagos = [m.pagoCompleto("casa-andina-k7p2")];
       const r = await m.activar({ texto: JSON.stringify(m.campana({ identidad: "otra" })), sesion: m.organizadora.token });
-      expect(r.status, JSON.stringify(extra)).toBe(200);
+      expect(r.status, JSON.stringify(extra)).toBe(409);
+      expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
     }
   });
 });

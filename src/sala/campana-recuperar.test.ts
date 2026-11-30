@@ -11,7 +11,7 @@ import { TOMAS_POR_CUENTA } from "../../workers/sala/src/activar";
 import { horaDeLaToma, textoDelCorreoDeToma } from "../../workers/sala/src/correo";
 import type { EnlaceDeCorreo } from "../../workers/sala/src/correo";
 import { recuperarCampana, type DepsDeTus } from "../../workers/sala/src/tus-campanas";
-import { HORA_DE_LA_PRUEBA, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
+import { HORA_DE_LA_PRUEBA, PERSONAS_PRENDIDAS, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
 import { firmarParaLaPrueba, personaDePrueba, sesionDePrueba, type PersonaDePrueba } from "./mundo-sala";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
@@ -67,7 +67,7 @@ const CON_EL_AVISO_DE_TOMA = { CORREO_GANADORAS: "1", CORREO_DE: "sorteos@exampl
 async function armar(extra: Record<string, string> = {}): Promise<void> {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(AHORA);
-  m = await montarMundoDeActivar({ TUS_CAMPANAS: "1", ...CON_EL_AVISO_DE_TOMA, ...extra });
+  m = await montarMundoDeActivar({ ...PERSONAS_PRENDIDAS, TUS_CAMPANAS: "1", ...CON_EL_AVISO_DE_TOMA, ...extra });
   m.mundo.env.CORREO = { send: async () => ({ messageId: "m0" }) };
   b = personaDePrueba(m.mundo, 2);
 }
@@ -323,7 +323,8 @@ describe("la campaña activada que todavía no tiene sala", () => {
   beforeEach(async () => {
     await armar();
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
-    const r = await m.activar({ texto: JSON.stringify(m.campana()), sesion: m.organizadora.token });
+    // Lo que se activa al pagar es de personas con premios en dólares: una de cuentas ya no se activa sola.
+    const r = await m.activar({ texto: JSON.stringify(m.campana({ identidad: "persona" })), sesion: m.organizadora.token });
     expect(r.status).toBe(200);
     activada = (await r.json()) as { texto: string; firma: string };
   });
