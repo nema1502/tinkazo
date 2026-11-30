@@ -78,6 +78,8 @@ Lo despliega quien mantiene el proyecto. Las comprobaciones del final valen para
 
 **Camino B, archivos propios (no pide R2):**
 
+El despliegue reemplaza todo lo publicado por lo que hay en `camas/`. Antes de desplegar, `camas/` tiene que tener todas las pistas que hoy suenan, no solo la nueva: las que nombran los JSON de `src/sonidos/pistas/` (hoy `race-d2` y `pinata-v1`, con sus cinco secciones). Una que falte deja de servirse y ese juego vuelve a los osciladores. `--copiar` solo suma archivos: si en `camas/` quedó una cama vieja (`<juego>.mp3`), se borra a mano antes de desplegar.
+
 ```bash
 # 1. Copiar las pistas a camas/ (fuera del repositorio).
 node subir.mjs --desde <carpeta con los mp3> --copiar
