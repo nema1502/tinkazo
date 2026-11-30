@@ -1,11 +1,13 @@
 /**
- * Las cabeceras de seguridad que mandan todos los servicios de `workers/`, en un solo lugar (issue 269).
+ * Las cabeceras de seguridad de los servicios de `workers/`, en un solo lugar (issue 269). Hoy las mandan cuenta, enlaces
+ * y sala. Musica, vigilante y patrocinio todavía no.
  *
  * Los servicios atienden celulares en redes de eventos que nadie controla. Tres defensas baratas van en cada respuesta:
  * forzar HTTPS en el subdominio, no adivinar el tipo de un archivo y no mandarle a nadie de afuera la dirección de
  * donde se viene. Las respuestas JSON suman una política que no deja cargar nada ni meterlas en un marco.
  *
- * `conSeguridad` se aplica a la salida de cada servicio, así ninguna ruta se queda sin ellas. Lo que una respuesta ya
+ * `conSeguridad` se aplica a la salida de cada servicio, así ninguna ruta que devuelve una respuesta se queda sin ellas. Una
+ * excepción sin atrapar no llega a esa salida: la contesta Cloudflare con su propio error, sin estas cabeceras. Lo que una respuesta ya
  * trae no se pisa: la página del celular de la sala conserva su propia política (`CABECERAS_PAGINA`).
  */
 

@@ -78,7 +78,7 @@ Del lado del portero (`workers/patrocinio/src/plan.ts`): espera como máximo 1,5
 
 ## Cabeceras de seguridad
 
-Toda respuesta, buena o de error, sale con las mismas cabeceras que los demás servicios (`workers/cabeceras.ts`, las pone `servir`):
+Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que enlaces y sala (`workers/cabeceras.ts`, las pone `servir`). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas:
 
 | Cabecera | Valor |
 | --- | --- |

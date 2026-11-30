@@ -24,7 +24,7 @@ Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en 
 
 ### Cabeceras de seguridad
 
-Toda respuesta, buena, de error o una redirección, sale con las mismas cabeceras que los demás servicios (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). La lectura de un enlace sigue abierta a cualquier origen, como está pensada: lo que guarda está cifrado.
+Toda respuesta que arma el servicio, buena, de error o una redirección, sale con las mismas cabeceras que cuenta y sala (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas. La lectura de un enlace sigue abierta a cualquier origen, como está pensada: lo que guarda está cifrado.
 
 | Cabecera | Valor |
 | --- | --- |
