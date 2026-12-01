@@ -1,7 +1,10 @@
 /** Los tipos de Cloudflare Workers que usan los servicios de `workers/` (Durable Objects y runtime). Lo incluye el
- * `tsconfig.json` de cada servicio. Sin el paquete `@cloudflare/workers-types` instalado, este es el mínimo que el
- * typecheck necesita; si algún día entra el paquete, este archivo se reemplaza por
- * `"types": ["@cloudflare/workers-types"]` en cada tsconfig. */
+ * `tsconfig.json` de cada servicio, que lo revisa como cualquier otro archivo (`skipLibCheck: false`). Sin el paquete
+ * `@cloudflare/workers-types` instalado, este es el mínimo que el typecheck necesita; si algún día entra el paquete, este
+ * archivo se reemplaza por `"types": ["@cloudflare/workers-types"]` en cada tsconfig.
+ *
+ * Los stubs de los Durable Objects sí tienen tipos: `env.SALA.get(id).anotarEquipo(...)` se comprueba contra el método
+ * de verdad de `Sala`, con lo que devuelve envuelto en una promesa, porque por RPC todo llega así. */
 
 /** `crypto.subtle.timingSafeEqual`: una extensión de Cloudflare para comparar secretos en tiempo constante. */
 interface SubtleCrypto {
@@ -9,9 +12,9 @@ interface SubtleCrypto {
 }
 
 declare module "cloudflare:workers" {
-  export class DurableObject<Env = unknown, State = unknown> {
-    ctx: DurableObjectState;
-    env: Env;
+  export class DurableObject<Env = unknown> {
+    protected ctx: DurableObjectState;
+    protected env: Env;
     constructor(state: DurableObjectState, env: Env);
     fetch(request: Request): Promise<Response>;
     alarm(): Promise<void>;
@@ -30,60 +33,72 @@ interface ExecutionContext {
 interface ExportedHandler<Env = unknown> {
   fetch?(request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void; passThroughOnException(): void }): Response | Promise<Response>;
 }
-interface DurableObjectNamespace<BindT = unknown> {
-  newId(name: string): string;
-  idFromName(name: string): string;
-  idFromString(name: string): string;
-  get<T extends DurableObjectBranded = DurableObjectBranded>(idOrName: string): DurableObjectStub<T>;
+
+/** El identificador de un Durable Object: sale de `idFromName` o `idFromString` y se pasa a `get`. */
+interface DurableObjectId {
+  toString(): string;
+  equals(other: DurableObjectId): boolean;
+  readonly name?: string;
 }
-interface DurableObjectBranded {
-  readonly __doBrand: unique symbol;
-}
-interface DurableObjectStub {
+
+/** Lo que se ve de un objeto por RPC: sus métodos públicos, cada uno devolviendo una promesa. */
+type Rpc<T> = {
+  [K in keyof T as T[K] extends (...args: never[]) => unknown ? K : never]: T[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never;
+};
+
+/** El stub de un Durable Object de la clase `T`: sus métodos por RPC, más `fetch` y su identificador. */
+type DurableObjectStub<T = unknown> = Rpc<T> & {
   fetch(request: Request): Promise<Response>;
-  idFromString(name: string): string;
+  readonly id: DurableObjectId;
+};
+
+interface DurableObjectNamespace<T = unknown> {
+  newUniqueId(): DurableObjectId;
+  idFromName(name: string): DurableObjectId;
+  idFromString(id: string): DurableObjectId;
+  get(id: DurableObjectId): DurableObjectStub<T>;
 }
+
 interface DurableObjectState {
+  readonly id: DurableObjectId;
   storage: DurableObjectStorage;
-  setWebSocketAutoResponse(pair: WebSocketRequestResponsePair): void;
+  setWebSocketAutoResponse(pair?: WebSocketRequestResponsePair): void;
   getWebSocketAutoResponse(): WebSocketRequestResponsePair | null;
-  acceptWebSocket(ws: WebSocket): void;
-  getWebSockets(): WebSocket[];
-  getWebSockets(tag: string): WebSocket[];
+  acceptWebSocket(ws: WebSocket, tags?: string[]): void;
+  getWebSockets(tag?: string): WebSocket[];
 }
+
 interface DurableObjectStorage {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
   delete(key: string): Promise<boolean>;
+  delete(keys: string[]): Promise<number>;
   deleteAll(): Promise<void>;
-  list<T>(options?: { start?: string; end?: string; limit?: number }): Promise<Map<string, T>>;
-  deleteAll(options?: unknown): Promise<unknown>;
-  delete(options: unknown): Promise<unknown>;
-  setAlarm(time: number): Promise<void>;
+  list<T>(options?: { start?: string; end?: string; prefix?: string; limit?: number }): Promise<Map<string, T>>;
+  setAlarm(time: number | Date): Promise<void>;
   getAlarm(): Promise<number | null>;
   deleteAlarm(): Promise<void>;
   sql: {
-    exec<T = Record<string, unknown>>(query: string, ...params: unknown[]): {
-      rows: Array<T>;
+    exec<T = Record<string, unknown>>(
+      query: string,
+      ...params: unknown[]
+    ): {
       rowsWritten: number;
-      toArray(): Array<T>;
+      toArray(): T[];
       one(): T;
-      raw(): Array<unknown[]>;
+      raw(): unknown[][];
     };
   };
-  sync(): Promise<void>;
-  serializationGainHint(): number;
-  setWsAutoResponse?(): void;
-  serializeAttachment(value: unknown): void;
-  deserializeAttachment<T = unknown>(): T;
-  setWebSocketAutoResponsePair?(pair: WebSocketRequestResponsePair): void;
 }
-declare const WebSocketRequestResponsePair: { new(requestTag: string, responseTag: string): WebSocketRequestResponsePairRec };
-interface WebSocketRequestResponsePairRec {
-  request: { url: string; headers: Record<string, string> } | null;
-  response: { status: number; webSocket: unknown } | null;
+
+/** El par de pedido y respuesta que el objeto contesta solo, sin despertarse (el `ping` y el `pong` de la pantalla). */
+declare class WebSocketRequestResponsePair {
+  constructor(request: string, response: string);
+  readonly request: string;
+  readonly response: string;
 }
-declare const WebSocketPair: { new(): { 0: WebSocket; 1: WebSocket } };
+
+declare const WebSocketPair: { new (): { 0: WebSocket; 1: WebSocket } };
 interface WebSocket {
   accept(): void;
   send(data: string): void;
