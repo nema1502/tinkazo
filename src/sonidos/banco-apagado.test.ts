@@ -40,8 +40,10 @@ describe("los archivos de sonido están apagados hasta que alguien los elija con
     elegirJuego("race", ctx);
     expect(juegoElegido()).toBe("race");
     const pedidos = fetchFalso.mock.calls.map((c) => String(c[0]));
-    expect(pedidos.some((u) => u.includes("sonidos/race/"))).toBe(true);
-    expect(pedidos.filter((u) => u.endsWith("/race.mp3") || u.includes("/musica."))).toEqual([]);
+    expect(pedidos.length).toBeGreaterThan(0);
+    // Solo los efectos del juego y los comunes: ni el servicio de música ni una cama, se llame como se llame.
+    expect(pedidos.filter((u) => u.includes("m.tinkazo.app"))).toEqual([]);
+    expect(pedidos.filter((u) => !/^\/sonidos\/(race|comun)\/(?!musica)[^/]+\.mp3$/.test(u))).toEqual([]);
   });
 
   it("`prender` manda sobre la dirección, en los dos sentidos", () => {
