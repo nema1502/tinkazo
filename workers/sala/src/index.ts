@@ -218,9 +218,9 @@ import {
 import type { AvisoDeLaSala, EnlaceDeCorreo } from "./correo";
 import type { SelloEnLaRed } from "./cadena";
 import { crearSalaDeCampana } from "./creacion";
-import { llaveDeCampanas, llavePublicaAuto } from "./firma";
+import { llaveDeCampanas, llavePublicaAuto, verificarFirma } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
-import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento } from "./activar";
+import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, eventoDevueltoDeLaSala } from "./activar";
 import type { VariablesDeActivar } from "./activar";
 import {
   anotarActivacion,
@@ -1842,6 +1842,8 @@ function depsDeTus(env: Env, ip: string, ahora: number): DepsDeTus {
     nuevoToken: () => base64url(crypto.getRandomValues(new Uint8Array(16))),
     huellaDe: sha256Hex,
     avisoDeTomaPrendido: correoDeTomaPrendido(env),
+    // Una inscripción que Tinkazo devolvió no entrega su archivo: se le pregunta al portero (solo lectura, falla abierta).
+    devuelto: (evento, texto) => eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, evento, texto),
   };
 }
 
@@ -2199,6 +2201,15 @@ const rutas = {
       }
       // Una campaña de personas solo se crea con el interruptor y el identificador de Google puestos. Las de cuentas no pasan por acá.
       if (c.identidad === "persona" && !personasPrendido(env)) return json({ error: "personas-apagadas" }, 503, h);
+      // Una campaña que firmó la activación automática pasó por el portero al pagarse. Si Tinkazo devolvió después la inscripción de su
+      // evento, no se crea su sala (409 evento-devuelto). Solo se pregunta por una de cuentas o de personas con tamaño (la que paga la
+      // inscripción): con el cobro del evento apagado, una de personas sin tamaño no pregunta nada, y una de cuentas hace la consulta, que
+      // falla abierta. La que firma Tinkazo a mano no se mira: es la salida cuando se vuelve al mismo día y hora a propósito. Si el portero
+      // no contesta, contesta mal o no tiene la ruta, se crea como siempre.
+      const firmaAuto = llavePublicaAuto(env);
+      if (verificarFirma(c.texto, c.firma, firmaAuto) && (await eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, c.evento, c.texto))) {
+        return json({ error: "evento-devuelto" }, 409, h);
+      }
       const vida = vidaDeCampana(env, req.url);
       // El token lo puede traer quien organiza (`intento`): así, si la respuesta se pierde, repetir el pedido devuelve la misma sala.
       const propuesto = (cuerpo as { intento?: unknown } | null)?.intento;

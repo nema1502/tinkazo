@@ -1324,7 +1324,7 @@ export class PuertaAltas {
    * admite la cuenta de quien organiza en el libro con sus sorteos de `ORGANIZADORA_SORTEOS` por `ORGANIZADORA_DIAS` días. El mismo
    * evento con la misma cuenta es lo mismo (`ya`), sin sumar. Mira el mismo piso de créditos y la misma pausa que el canje de un
    * cupón: `503 apagada` si frenan, sin escribir nada. `429 cupo` pasado el tope de cuentas del día, `409 evento-usado` si ese
-   * evento ya dio su acceso a otra cuenta.
+   * evento ya dio su acceso a otra cuenta, y `409 evento-devuelto` si Tinkazo devolvió su inscripción.
    */
   async organizadora(p: PedidoDeOrganizadora): Promise<Respuesta> {
     const { cfg } = this.d;
@@ -1351,11 +1351,22 @@ export class PuertaAltas {
         return r(503, { motivo: "apagada", detalle: "pausa" });
       }
       if (res.motivo === "evento-usado") return r(409, { motivo: "evento-usado" });
+      // La inscripción de ese evento se devolvió: la sala no recibe acceso y no firma.
+      if (res.motivo === "evento-devuelto") return r(409, { motivo: "evento-devuelto" });
       return r(429, { motivo: "cupo", liberaEn: res.liberaEn });
     }
     // Sin la cuenta ni el evento: nada de esto vuelve al registro.
     if (!res.ya) this.registrar("alta-organizadora", { altaNueva: res.altaNueva ? 1 : 0 });
     return r(200, { ok: true, ya: res.ya });
+  }
+
+  /**
+   * `POST /v1/alta/organizadora/devuelto` (lo llama la sala con su secreto, que ya miró el Worker): dice si Tinkazo devolvió la
+   * inscripción de ese evento. Solo lee: no da acceso, no cuenta contra ningún tope, no mira el piso de créditos ni la pausa, y no
+   * escribe nada. Que esté prendida lo decide la puerta del Worker, con la misma regla de la ruta del acceso.
+   */
+  eventoDevuelto(evento: string): Respuesta {
+    return r(200, { devuelto: this.d.altas.eventoDevuelto(evento) });
   }
 
   private fallido(usuario: string, ip: string): void {

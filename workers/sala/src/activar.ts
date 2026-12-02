@@ -326,7 +326,11 @@ export interface BusquedaDeComision {
   hastaS?: number;
 }
 
-export type LecturaDelPago = { tipo: "ok"; suma: bigint } | { tipo: "red" };
+/**
+ * `paginas` solo sale con `hastaS`: ya se llegó a los pagos de antes del corte, ninguno alcanzó, y las páginas que se miran se
+ * acabaron antes de llegar al límite de los 30 días. No es una falla de la red: reintentar no cambia nada.
+ */
+export type LecturaDelPago = { tipo: "ok"; suma: bigint } | { tipo: "red" } | { tipo: "paginas" };
 
 /**
  * Suma lo que recibió la cuenta de Tinkazo desde la de quien organiza, con la nota del evento, en los últimos 30 días. Se
@@ -335,12 +339,15 @@ export type LecturaDelPago = { tipo: "ok"; suma: bigint } | { tipo: "red" };
  * se miran. Mira hasta 3 páginas de 200, de lo más nuevo a lo más viejo, y hasta 10 con `hastaS`. Corta apenas la suma llega al
  * umbral (ya está pagada).
  * Si Horizon no contesta, contesta algo raro o quedan páginas sin mirar sin haber llegado al umbral, es `red`: no se firma
- * con la duda. Una cuenta que no existe no mandó nada.
+ * con la duda. La única excepción es con `hastaS`: si ya se llegó a los pagos de antes del corte y las páginas se acaban sin que
+ * alguno alcance, es `paginas` (no es la red: mirar de nuevo no los achica). Una cuenta que no existe no mandó nada.
  */
 export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<LecturaDelPago> {
   let suma = 0n;
   let cursor = "";
   const paginas = b.hastaS !== undefined ? PAGINAS_CON_CORTE : PAGINAS_DE_PAGOS;
+  // Con corte, si ya se pasó a los pagos de antes del corte: lo que sigue sin alcanzar no se arregla mirando de nuevo.
+  let pasoElCorte = false;
   for (let pagina = 0; pagina < paginas; pagina++) {
     const ruta =
       `/accounts/${encodeURIComponent(b.origen)}/payments?join=transactions&order=desc&limit=${PAGOS_POR_PAGINA}` +
@@ -357,6 +364,7 @@ export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<
       if (creado < b.desdeS) return { tipo: "ok", suma };
       // Un pago de después del corte no suma, pero la mirada sigue hacia los más viejos.
       if (b.hastaS !== undefined && creado >= b.hastaS) continue;
+      pasoElCorte = true;
       const aporte = aporteDelPago(rec, b);
       if (aporte !== null) suma += aporte;
       if (suma >= b.umbral) return { tipo: "ok", suma };
@@ -367,8 +375,9 @@ export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<
     if (typeof ficha !== "string" || !ES_FICHA.test(ficha)) return { tipo: "red" };
     cursor = ficha;
   }
-  // Quedaron páginas sin mirar y la suma no llegó: no se puede decir que no está pagada, ni darla por pagada.
-  return { tipo: "red" };
+  // Quedaron páginas sin mirar y la suma no llegó: no se puede decir que no está pagada, ni darla por pagada. Con corte y ya en los
+  // pagos de antes, no es la red: son más pagos de los que se miran, y reintentar no los achica.
+  return b.hastaS !== undefined && pasoElCorte ? { tipo: "paginas" } : { tipo: "red" };
 }
 
 export type LecturaDelSaldo = { tipo: "ok"; saldo: bigint } | { tipo: "red" };
@@ -387,8 +396,11 @@ export async function saldoDeDolares(f: Pedir, cuenta: string): Promise<LecturaD
   return { tipo: "ok", saldo: 0n };
 }
 
-/** Lo que dijo el portero al pedirle acceso: dado, el tope del día lleno (con cuántos segundos faltan) o cualquier otra cosa. */
-export type AccesoDelPortero = { tipo: "dado" } | { tipo: "cupo"; esperaS: number } | { tipo: "no" };
+/**
+ * Lo que dijo el portero al pedirle acceso: dado, el tope del día lleno (con cuántos segundos faltan), la inscripción de ese evento
+ * devuelta (`409 evento-devuelto`: no se arregla reintentando) o cualquier otra cosa.
+ */
+export type AccesoDelPortero = { tipo: "dado" } | { tipo: "cupo"; esperaS: number } | { tipo: "devuelto" } | { tipo: "no" };
 
 /** Lo más que se le dice a quien organiza que espere por el tope del día del portero: el día entero. */
 const ESPERA_MAXIMA_S = 86_400;
@@ -396,7 +408,8 @@ const ESPERA_MAXIMA_S = 86_400;
 /**
  * Le pide al portero que le dé acceso a quien organiza. Es idempotente: repetir el mismo pedido es inofensivo. Con cualquier
  * cosa que no sea un 200 (no contesta, rechaza, tarda de más) no hay acceso y la sala no firma. Un 429 con su hora es el tope
- * del día del portero: se devuelve aparte para que el panel diga que espere, y no que pruebe de nuevo enseguida.
+ * del día del portero: se devuelve aparte para que el panel diga que espere, y no que pruebe de nuevo enseguida. Un 409 que dice
+ * `evento-devuelto` también se devuelve aparte: Tinkazo devolvió la inscripción de ese evento y reintentar no la reabre.
  */
 export async function darAcceso(
   f: Pedir,
@@ -410,6 +423,10 @@ export async function darAcceso(
       signal: AbortSignal.timeout(ESPERA_RED_MS),
     });
     if (r.status === 200) return { tipo: "dado" };
+    if (r.status === 409) {
+      const dicho = (await r.json().catch(() => null)) as unknown;
+      return esObjeto(dicho) && dicho.motivo === "evento-devuelto" ? { tipo: "devuelto" } : { tipo: "no" };
+    }
     if (r.status !== 429) return { tipo: "no" };
     const x = (await r.json().catch(() => null)) as unknown;
     const libera = esObjeto(x) ? x.liberaEn : undefined;
@@ -418,6 +435,59 @@ export async function darAcceso(
   } catch {
     return { tipo: "no" };
   }
+}
+
+/** Cuánto espera la pregunta de si un evento se devolvió: es una consulta chica y, si tarda, la sala sigue sin ella. */
+export const ESPERA_DEVUELTO_MS = 3_000;
+
+/**
+ * Si Tinkazo devolvió la inscripción de ese evento, según el portero (`POST /v1/alta/organizadora/devuelto`, de solo lectura, con el
+ * mismo secreto de la sala). Solo un `200` con `{"devuelto": true}` dice que sí. Todo lo demás (el portero no contesta, tarda, contesta
+ * mal, es uno de antes sin la ruta, está apagado o rechaza el secreto) es `false`: la sala sigue como siempre, porque un corte del
+ * portero nunca tiene que frenar un evento en vivo. Nunca lanza.
+ */
+export async function eventoDevueltoEnElPortero(f: Pedir, o: { portero: string; secreto: string; evento: string }): Promise<boolean> {
+  try {
+    const r = await f(`${o.portero}/v1/alta/organizadora/devuelto`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-sala-secreto": o.secreto },
+      body: JSON.stringify({ evento: o.evento }),
+      signal: AbortSignal.timeout(ESPERA_DEVUELTO_MS),
+    });
+    if (r.status !== 200) return false;
+    const x = (await r.json().catch(() => null)) as unknown;
+    return esObjeto(x) && x.devuelto === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Si el texto firmado de una campaña es de una que puede tener su inscripción devuelta: una de cuentas (pasó por el portero al pagar
+ * su comisión) o una de personas con tamaño (`aforo`), que es la que paga la inscripción del evento. Una de personas sin tamaño, que
+ * es como se activa hoy con el cobro del evento apagado, no pregunta nada: con ese cobro apagado la sala se porta como siempre. Un
+ * texto que no se lee, tampoco.
+ */
+export function conInscripcionDelEvento(texto: string): boolean {
+  try {
+    const c = JSON.parse(texto) as unknown;
+    return esObjeto(c) && (c.identidad !== "persona" || c.aforo !== undefined);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lo mismo con la configuración de la sala y el texto firmado de la campaña: sin la activación configurada (la dirección del portero)
+ * o sin su secreto no hay a quién preguntarle, y con un texto que no puede tener su inscripción devuelta no hace falta: es `false`.
+ * Lo usan recuperar una campaña y crear su sala, que ya no pasan por `activarCampana`.
+ */
+export function eventoDevueltoDeLaSala(f: Pedir, env: VariablesDeActivar, evento: string, texto: string): Promise<boolean> {
+  const config = configDeActivar(env);
+  const secreto = env.SALA_SECRETO;
+  if (config === null || typeof secreto !== "string" || secreto.length < SALA_SECRETO_MINIMO) return Promise.resolve(false);
+  if (!conInscripcionDelEvento(texto)) return Promise.resolve(false);
+  return eventoDevueltoEnElPortero(f, { portero: config.portero, secreto, evento });
 }
 
 /** Cuánto se recuerda que el portero atiende a la sala, para no preguntarle en cada consulta del panel. */
@@ -660,6 +730,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   // tomó, solo cuenta lo pagado antes del corte (`corteS`): un pago de antes del cambio todavía la abre, uno de después no.
   const deCuentas = esDeCuentasConDolares(campana);
   const nota = notaDeLaComision(campana.evento);
+  const desdeS = Math.floor(d.ahora / 1000) - DIAS_DEL_PAGO * 86_400;
   let corteS: number | undefined;
   if (deCuentas) {
     const forma = await d.topes.formaDeLaNota(nota, campana.evento);
@@ -670,8 +741,22 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   // Un evento tiene una sola dueña: si ya es de otra cuenta, ni se mira la red. Con la misma respuesta aunque la sala no exista.
   if (!(await d.topes.eventoLibre(cuenta, campana.evento))) return error(409, "evento-ajeno");
 
-  const cupo = await d.topes.cuenta(cuenta, campana.evento);
-  if (!cupo.ok) return { ...error(429, "cupo-cuenta"), esperaS: cupo.esperaS };
+  // Con el corte a 30 días o más (`corteS <= desdeS`, también justo a los 30) ningún pago de antes cuenta: sería un pago de antes del
+  // corte y de después de `desdeS`, y no hay ninguno. Es 409 sin mirar el tope por cuenta ni la red, que con muchos pagos daría 502 y
+  // mandaría a probar de nuevo una campaña que no va a abrir. Un segundo menos (`desdeS + 1`) todavía deja la ventana de un segundo.
+  if (corteS !== undefined && corteS <= desdeS) return error(409, "cuentas-con-dolares");
+
+  // El tope por cuenta va antes de mirar la red, salvo en una campaña de cuentas que solo abre con un pago de antes del corte
+  // (`corteS` definido, o sea sin su nota tomada por una de cuentas): ahí se mira primero el pago, así un 409 no queda escondido
+  // detrás de un 429 que manda a esperar. Una de cuentas que ya se activó (con su nota) y una de personas pasan por el tope primero.
+  const mirarElCupo = async (): Promise<RespuestaDeActivar | null> => {
+    const cupo = await d.topes.cuenta(cuenta, campana.evento);
+    return cupo.ok ? null : { ...error(429, "cupo-cuenta"), esperaS: cupo.esperaS };
+  };
+  if (corteS === undefined) {
+    const lleno = await mirarElCupo();
+    if (lleno !== null) return lleno;
+  }
 
   // El costo del servicio de este texto (la comisión, más el evento si lo paga) y su nota, con las mismas funciones que el panel.
   // Viaja en un solo pago, con la misma nota y a la misma cuenta.
@@ -683,13 +768,20 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
     origen: cuenta,
     nota,
     umbral,
-    desdeS: Math.floor(d.ahora / 1000) - DIAS_DEL_PAGO * 86_400,
+    desdeS,
     ...(corteS !== undefined ? { hastaS: corteS } : {}),
   });
   if (pagos.tipo === "red") return error(502, "red");
+  // Con muchos pagos en la cuenta y ninguno de antes del corte que alcance en lo que se miró: tampoco se abre, y no es un motivo de
+  // reintento. Si el pago existe más atrás, se firma a mano como cualquier campaña de cuentas.
+  if (pagos.tipo === "paginas") return error(409, "cuentas-con-dolares");
   // Una campaña de cuentas sin lo pagado antes del corte no se abre: pagar ahora no la arregla, y no se pide un pago.
   if (pagos.suma < umbral && corteS !== undefined) return error(409, "cuentas-con-dolares");
   if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
+  if (corteS !== undefined) {
+    const lleno = await mirarElCupo();
+    if (lleno !== null) return lleno;
+  }
 
   // Los premios que se van a pagar tienen que estar en la cuenta. En una campaña de personas, además, el costo de mandar cada
   // uno: lo pone quien organiza, y así a quien gana le llega el premio entero. Con premio en mano no hay nada que mandar y no se
@@ -707,6 +799,8 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
 
   const acceso = await darAcceso(d.f, { portero: config.portero, secreto, cuenta, evento: campana.evento, ahora: d.ahora });
   if (acceso.tipo === "cupo") return { ...error(429, "cupo-portero"), esperaS: acceso.esperaS };
+  // Tinkazo devolvió la inscripción de este evento: no se firma, y reintentar no lo arregla. Es un 409, no un 502 que se reintenta solo.
+  if (acceso.tipo === "devuelto") return error(409, "evento-devuelto");
   if (acceso.tipo !== "dado") return error(502, "acceso");
 
   const firma = firmarConLlaveAuto(d.env, campana.compacto);

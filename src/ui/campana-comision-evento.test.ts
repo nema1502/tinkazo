@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CobroDelEvento } from "../campana/cobro-evento";
 import { CENTAVO, DOLAR } from "../campana/comision";
+import { ENVIOS_POR_DIA } from "../campana/comision-panel";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { campanaDeEjemplo } from "../campana/ejemplo";
@@ -175,6 +176,83 @@ describe("un borrador con premio en mano que paga el evento", () => {
     // Pagó el chico (llegaron 6,50) y lo agrandó a 300: faltan 5,00 por llegar, y salen 5,50.
     const a = await armar(enMano(300), { saldo: d(20), red: { tipo: "no-pagada", suma: d(6.5) } });
     expect(a.control.estado()).toEqual({ tipo: "lista", sale: d(5.5), saldo: d(20) });
+  });
+
+  it("con parte ya llegada y poco saldo, la línea no dice un servicio que no es el precio (issue 347)", async () => {
+    // Pagó el chico (llegaron 6,50) y lo agrandó a 300: faltan 5,00 por llegar y salen 5,50. Con 2 en la cuenta, faltan 3,50.
+    const a = await armar(enMano(300), { saldo: d(2), red: { tipo: "no-pagada", suma: d(6.5) } });
+    expect(a.control.estado()).toMatchObject({ tipo: "falta-cargar", sale: d(5.5) });
+    const [titulo, linea] = pantalla(a);
+    expect(titulo).toBe("Cargá 3,50 dólares digitales más");
+    expect(linea).toBe("Es el servicio de Tinkazo para tu evento, hasta 300 personas.");
+    expect(linea).not.toContain("5,50");
+    // Sin nada pagado, la línea de siempre sigue diciendo el precio del servicio.
+    expect(pantalla(await armar(enMano(300), { saldo: d(2) }))[1]).toBe("Tenés 2,00. El servicio de tu evento son 12,00.");
+    // Y en inglés, lo mismo.
+    expect(pantalla(await armar(enMano(300), { saldo: d(2), idioma: "en", red: { tipo: "no-pagada", suma: d(6.5) } }))[1]).toBe(
+      "It's Tinkazo's service for your event, up to 300 people.",
+    );
+  });
+});
+
+describe("agrandar después de pagar con 8 premios en dólares (issue 347)", () => {
+  const conPremios = (cuantos: number): Campana => ({ ...conDolares(300), premios: Array.from({ length: cuantos }, () => 5n * DOLAR) });
+  // Pagó el chico (1,50 de comisión y 7 del evento, llegan 8,00) y lo agranda: faltan 5,00.
+  const PAGO_EL_CHICO = { tipo: "no-pagada", suma: d(8) } as const;
+
+  it("con 8 premios no ofrece pagar la diferencia con la cuenta: dos pagos y ocho envíos no dejan margen", async () => {
+    const a = await armar(conPremios(8), { evento: AMBOS, saldo: d(200), red: PAGO_EL_CHICO });
+    expect(a.control.estado()).toMatchObject({ tipo: "otra-billetera", entrar: false, sinMargen: true });
+    expect(a.control.descripcion().principal?.accion).not.toBe("pagar");
+  });
+
+  it("y no deja a nadie sin salida: lo dice claro, sin pedir un pago sin cuenta ni nota, y ofrece cambiar el tamaño o los premios", async () => {
+    const a = await armar(conPremios(8), { evento: AMBOS, saldo: d(200), red: PAGO_EL_CHICO });
+    const x = a.control.descripcion();
+    expect(x.titulo).toBe("No se puede agrandar así");
+    expect(x.linea).toBe("Con 8 premios o más no se puede pagar lo que falta del evento. Volvé al tamaño y los premios que ya pagaste, o bajá a 7 premios.");
+    expect(x.principal).toEqual({ texto: "Cambiar el tamaño o los premios", accion: "armar", apagado: false });
+    // Un borrador no ofrece pagar desde otra billetera, así que ni el plegado ni el aviso de Falta pagar a Tinkazo aparecen.
+    expect(x.plegado).toBeNull();
+    expect(x.titulo).not.toBe("Falta pagar a Tinkazo");
+    expect(x.linea).not.toContain("billetera");
+    expect(a.pedidos).toEqual([]);
+  });
+
+  it("en inglés dice lo mismo, con los mismos números", async () => {
+    const a = await armar(conPremios(8), { evento: AMBOS, saldo: d(200), red: PAGO_EL_CHICO, idioma: "en" });
+    const x = a.control.descripcion();
+    expect(x.titulo).toBe("It can't be made bigger like this");
+    expect(x.linea).toBe("With 8 prizes or more, what's still owed for the event can't be paid. Go back to the size and prizes you already paid for, or drop to 7 prizes.");
+    expect(x.principal?.texto).toBe("Change the size or the prizes");
+  });
+
+  it("los números del mensaje salen del tope de envíos: 8 es el primero sin margen y 7 el último con margen", () => {
+    expect(2 + (ENVIOS_POR_DIA - 2)).toBeGreaterThanOrEqual(ENVIOS_POR_DIA);
+    expect(2 + (ENVIOS_POR_DIA - 3)).toBeLessThan(ENVIOS_POR_DIA);
+    for (const idioma of ["es", "en"] as const) {
+      const linea = TEXTOS_SALA_CAMPANA[idioma].cpoCmSinMargenL ?? "";
+      expect(linea).toContain(String(ENVIOS_POR_DIA - 2));
+      expect(linea).toContain(String(ENVIOS_POR_DIA - 3));
+      expect(linea).not.toMatch(/[;«»—·]/u);
+    }
+  });
+
+  it("con 7 premios queda un envío de margen y se paga con la cuenta como siempre", async () => {
+    const a = await armar(conPremios(7), { evento: AMBOS, saldo: d(200), red: PAGO_EL_CHICO });
+    expect(a.control.estado()).toMatchObject({ tipo: "lista" });
+  });
+
+  it("con 8 premios y nada pagado todavía, el primer pago va con la cuenta: uno más ocho deja uno de margen", async () => {
+    const a = await armar(conPremios(8), { evento: AMBOS, saldo: d(200) });
+    expect(a.control.estado()).toMatchObject({ tipo: "lista" });
+  });
+
+  it("sin el evento en el pago (una campaña de cuentas) nada cambia: con una parte pagada se completa con la cuenta", async () => {
+    // Ocho premios de 50: la comisión es 8,00 y el umbral 7,50. Con 5 ya llegados faltan 2,50 y salen 3,00.
+    const cuentas: Campana = { ...deCuentas(), premios: Array.from({ length: 8 }, () => 50n * DOLAR) };
+    const a = await armar(cuentas, { evento: AMBOS, saldo: d(500), red: { tipo: "no-pagada", suma: d(5) } });
+    expect(a.control.estado()).toEqual({ tipo: "lista", sale: d(3), saldo: d(500) });
   });
 });
 

@@ -138,6 +138,92 @@ describe("la ruta de quien organiza, por el Worker", () => {
   });
 });
 
+describe("la pregunta de solo lectura: si la inscripción de un evento se devolvió", () => {
+  const RUTA = "/v1/alta/organizadora/devuelto";
+  const CUPONES = "q".repeat(40);
+  const preguntar = (m: Montaje, evento: string = EVENTO) => correr(m, pedido({ ruta: RUTA, cuerpo: { evento } }));
+  /** Lo que el portero guarda, sin ningún valor que cambie con la hora: para comprobar que preguntar no escribe nada. */
+  const foto = (m: Montaje) => ({
+    derechos: m.sql.exec("SELECT * FROM derechos").toArray(),
+    cuentas: m.sql.exec("SELECT * FROM cuenta_app").toArray(),
+    devueltas: m.sql.exec("SELECT * FROM campanas_devueltas").toArray(),
+    ajustes: m.sql.exec("SELECT * FROM ajustes").toArray(),
+  });
+  const devolver = async (m: Montaje, cuenta: string, evento: string = EVENTO) => {
+    const r = await trabajador.fetch(
+      new Request("https://pm.tinkazo.app/v1/admin/campanas/devolver", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${CUPONES}` },
+        body: JSON.stringify({ cuenta, evento, ref: "devolucion-0001" }),
+      }),
+      m.env as never,
+    );
+    return { estado: r.status, cuerpo: (await r.json()) as Record<string, unknown> };
+  };
+
+  it("un evento que nadie devolvió dice false, y un evento que no existe también", async () => {
+    const m = montar();
+    expect(await preguntar(m)).toEqual({ estado: 200, cuerpo: { devuelto: false } });
+    await correr(m, pedido({ cuerpo: { cuenta: Keypair.random().publicKey(), evento: EVENTO } }));
+    expect(await preguntar(m)).toEqual({ estado: 200, cuerpo: { devuelto: false } });
+    expect(await preguntar(m, "otra-campana-cd34")).toEqual({ estado: 200, cuerpo: { devuelto: false } });
+  });
+
+  it("un evento devuelto con la herramienta dice true, solo ese, y el acceso de ese evento da 409 evento-devuelto", async () => {
+    const m = montar({ CUPONES_TOKEN: CUPONES });
+    const cuenta = Keypair.random().publicKey();
+    await correr(m, pedido({ cuerpo: { cuenta, evento: EVENTO } }));
+    expect((await devolver(m, cuenta)).estado).toBe(200);
+    expect(await preguntar(m)).toEqual({ estado: 200, cuerpo: { devuelto: true } });
+    expect(await preguntar(m, "otra-campana-cd34")).toEqual({ estado: 200, cuerpo: { devuelto: false } });
+    expect(await correr(m, pedido({ cuerpo: { cuenta, evento: EVENTO } }))).toEqual({ estado: 409, cuerpo: { motivo: "evento-devuelto" } });
+  });
+
+  it("solo lee: ni da acceso ni escribe, con el evento devuelto o sin devolver", async () => {
+    const m = montar({ CUPONES_TOKEN: CUPONES });
+    const cuenta = Keypair.random().publicKey();
+    await correr(m, pedido({ cuerpo: { cuenta, evento: EVENTO } }));
+    const antes = foto(m);
+    await preguntar(m);
+    await preguntar(m, "otra-campana-cd34");
+    expect(foto(m)).toEqual(antes);
+    await devolver(m, cuenta);
+    const despues = foto(m);
+    await preguntar(m);
+    expect(foto(m)).toEqual(despues);
+  });
+
+  it("no cuenta contra el tope de cuentas del día ni mira el piso de créditos", async () => {
+    const m = montar({ ORGANIZADORAS_DIA: "1" });
+    for (let i = 0; i < 5; i++) expect((await preguntar(m, `campana-nueva-${i}x`)).estado).toBe(200);
+    expect(m.sql.exec("SELECT COUNT(*) AS n FROM derechos").toArray()).toEqual([{ n: 0 }]);
+    // El tope de un solo acceso sigue disponible para quien organiza de verdad.
+    expect((await correr(m, pedido())).estado).toBe(200);
+  });
+
+  it("con un secreto malo da 401, sin secreto cargado 503 apagada, con un evento mal escrito 400 forma y con otro método 405", async () => {
+    const m = montar();
+    expect(await correr(m, pedido({ ruta: RUTA, secreto: "x".repeat(40), cuerpo: { evento: EVENTO } }))).toEqual({ estado: 401, cuerpo: { motivo: "secreto" } });
+    expect(await correr(m, pedido({ ruta: RUTA, secreto: null, cuerpo: { evento: EVENTO } }))).toEqual({ estado: 401, cuerpo: { motivo: "secreto" } });
+    expect(await correr(montar({ SALA_SECRETO: undefined }), pedido({ ruta: RUTA, cuerpo: { evento: EVENTO } }))).toEqual({ estado: 503, cuerpo: { motivo: "apagada" } });
+    expect(await correr(m, pedido({ ruta: RUTA, cuerpo: { evento: "Con Mayúsculas" } }))).toEqual({ estado: 400, cuerpo: { motivo: "forma" } });
+    expect(await correr(m, pedido({ ruta: RUTA, cuerpo: {} }))).toEqual({ estado: 400, cuerpo: { motivo: "forma" } });
+    expect(await correr(m, pedido({ ruta: RUTA, metodo: "GET" }))).toEqual({ estado: 405, cuerpo: { motivo: "metodo" } });
+  });
+
+  it("con las altas apagadas contesta 503 apagada, y en la red de prueba la ruta no existe", async () => {
+    expect((await preguntar(montar({ ALTAS: "0" }))).cuerpo).toEqual({ motivo: "apagada" });
+    expect((await correr(montar({ RED: "testnet" }), pedido({ ruta: RUTA, cuerpo: { evento: EVENTO } }))).estado).toBe(404);
+  });
+
+  it("no cambia lo que contesta la ruta del acceso: sin devolver nada, 200 como antes", async () => {
+    const m = montar();
+    const cuerpo = { cuenta: Keypair.random().publicKey(), evento: EVENTO };
+    expect(await correr(m, pedido({ cuerpo }))).toEqual({ estado: 200, cuerpo: { ok: true, ya: false } });
+    expect(await correr(m, pedido({ cuerpo }))).toEqual({ estado: 200, cuerpo: { ok: true, ya: true } });
+  });
+});
+
 describe("con todo lo demás apagado el portero contesta igual que hoy", () => {
   it("sin SALA_SECRETO la ruta nueva no cambia lo que contestan las otras rutas", async () => {
     const m = montar({ SALA_SECRETO: undefined });

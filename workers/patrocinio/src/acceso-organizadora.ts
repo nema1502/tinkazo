@@ -9,7 +9,12 @@
  * atiende y contesta `503 apagada`, y en testnet no existe.
  *
  *   POST /v1/alta/organizadora   {cuenta, evento}   cabecera x-sala-secreto
- *        200 {ok:true, ya}    400 forma    401 secreto    409 evento-usado    429 cupo {liberaEn}    503 apagada
+ *        200 {ok:true, ya}    400 forma    401 secreto    409 evento-usado    409 evento-devuelto    429 cupo {liberaEn}    503 apagada
+ *
+ *   POST /v1/alta/organizadora/devuelto   {evento}   cabecera x-sala-secreto   SOLO LECTURA: no da acceso ni escribe nada
+ *        200 {devuelto:boolean}    400 forma    401 secreto    405 metodo    503 apagada
+ *        Dice si Tinkazo devolvió la inscripción de ese evento (`POST /v1/admin/campanas/devolver`). La sala lo pregunta al
+ *        recuperar una campaña y al crear su sala, y sigue como siempre si el portero no contesta bien (falla abierta).
  *
  * Nunca anota la cuenta ni el evento en el registro.
  */
@@ -55,6 +60,28 @@ export async function esLaSala(dado: string | null, secreto: string | undefined)
 }
 
 /**
+ * Lo que las dos rutas de la sala piden antes de mirar el cuerpo: que estén prendidas (apagada, con el mismo orden de siempre), el
+ * método, el secreto y un cuerpo JSON de poco peso. Devuelve la respuesta que corta, o el cuerpo ya leído.
+ */
+async function leerPedidoDeLaSala(
+  request: Request,
+  cfg: Config,
+  secreto: string | undefined,
+): Promise<{ respuesta: Response } | { cuerpo: unknown }> {
+  if (!cfg.altas || !cfg.organizadoras || !secreto || secreto.length < SALA_SECRETO_MINIMO) return { respuesta: json({ motivo: "apagada" }, 503) };
+  if (request.method !== "POST") return { respuesta: json({ motivo: "metodo" }, 405) };
+  if (!(await esLaSala(request.headers.get("x-sala-secreto"), secreto))) return { respuesta: json({ motivo: "secreto" }, 401) };
+  if (Number(request.headers.get("Content-Length") ?? "0") > MAX_CUERPO) return { respuesta: json({ motivo: "forma" }, 400) };
+  const texto = await request.text();
+  if (texto.length > MAX_CUERPO) return { respuesta: json({ motivo: "forma" }, 400) };
+  try {
+    return { cuerpo: JSON.parse(texto) as unknown };
+  } catch {
+    return { respuesta: json({ motivo: "forma" }, 400) };
+  }
+}
+
+/**
  * La puerta del Worker para `/v1/alta/organizadora`. Null si la ruta no existe (no es esa ruta, o no es mainnet). Orden de las
  * respuestas: apagada (sin ALTAS, sin las variables bien escritas o sin el secreto cargado), método, secreto, forma y, por último,
  * el objeto, que mira topes y escribe.
@@ -66,25 +93,46 @@ export async function atenderOrganizadora(
   llamar: (pedido: PedidoDeOrganizadora) => Promise<Respuesta>,
 ): Promise<Response | null> {
   if (cfg.red !== "mainnet" || new URL(request.url).pathname !== "/v1/alta/organizadora") return null;
-  if (!cfg.altas || !cfg.organizadoras || !secreto || secreto.length < SALA_SECRETO_MINIMO) return json({ motivo: "apagada" }, 503);
-  if (request.method !== "POST") return json({ motivo: "metodo" }, 405);
-  if (!(await esLaSala(request.headers.get("x-sala-secreto"), secreto))) return json({ motivo: "secreto" }, 401);
-  if (Number(request.headers.get("Content-Length") ?? "0") > MAX_CUERPO) return json({ motivo: "forma" }, 400);
-  const texto = await request.text();
-  if (texto.length > MAX_CUERPO) return json({ motivo: "forma" }, 400);
-  let cuerpo: unknown;
-  try {
-    cuerpo = JSON.parse(texto);
-  } catch {
-    return json({ motivo: "forma" }, 400);
-  }
-  const pedido = leerPedidoDeOrganizadora(cuerpo);
+  const leido = await leerPedidoDeLaSala(request, cfg, secreto);
+  if ("respuesta" in leido) return leido.respuesta;
+  const pedido = leerPedidoDeOrganizadora(leido.cuerpo);
   if (!pedido) return json({ motivo: "forma" }, 400);
   try {
     const res = await llamar(pedido);
     return json(res.cuerpo, res.estado);
   } catch {
     // Sin el error en el registro: podría llevar algo del pedido. El objeto anota lo suyo.
+    return json({ motivo: "interno" }, 500);
+  }
+}
+
+/** Lee `{evento}`: un id de evento con la forma de siempre. Todo lo demás, null. */
+export function leerEventoDelPedido(cuerpo: unknown): string | null {
+  if (!cuerpo || typeof cuerpo !== "object" || Array.isArray(cuerpo)) return null;
+  const { evento } = cuerpo as Record<string, unknown>;
+  return typeof evento === "string" && FORMA_EVENTO.test(evento) ? evento : null;
+}
+
+/**
+ * La puerta de `POST /v1/alta/organizadora/devuelto`: la misma puerta de la sala (el mismo secreto, sin secretos nuevos) para una
+ * pregunta de solo lectura. Null si la ruta no existe (no es esa ruta, o no es mainnet). No da acceso, no cuenta contra ningún tope
+ * y no escribe nada: dice `{devuelto}` y nada más.
+ */
+export async function atenderEventoDevuelto(
+  request: Request,
+  cfg: Config,
+  secreto: string | undefined,
+  consultar: (evento: string) => Promise<Respuesta>,
+): Promise<Response | null> {
+  if (cfg.red !== "mainnet" || new URL(request.url).pathname !== "/v1/alta/organizadora/devuelto") return null;
+  const leido = await leerPedidoDeLaSala(request, cfg, secreto);
+  if ("respuesta" in leido) return leido.respuesta;
+  const evento = leerEventoDelPedido(leido.cuerpo);
+  if (evento === null) return json({ motivo: "forma" }, 400);
+  try {
+    const res = await consultar(evento);
+    return json(res.cuerpo, res.estado);
+  } catch {
     return json({ motivo: "interno" }, 500);
   }
 }

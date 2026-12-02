@@ -13,6 +13,7 @@ import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
 import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
+import { faqConElEvento } from "./evento-texto";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
 import { TEXTOS_ALTA_CUENTA } from "./alta-textos-cuenta";
@@ -2519,6 +2520,34 @@ export const T: Record<Lang, Dict> = {
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
+    // La inscripción en tu evento, dicha en precios, en los términos y en la tarjeta de la campaña de empresa. {chico} y {grande}
+    // son los precios hasta 150 y hasta 300 personas, y {x} lo que se pone para repartir 120 en 3 premios de 40
+    // (src/evento-texto.ts). Solo entran con el cobro del evento prendido. Con solo el primer cobro (premio en mano) valen los textos
+    // sin sufijo; con el segundo (premios en dólares) cada uno se cambia por su variante `...Dolares` (`data-i-con-evento`), porque
+    // una campaña con dólares solo paga la inscripción con ese segundo cobro.
+    prEventoT: "La inscripción en tu evento",
+    prEvento:
+      "Si organizás un evento con premio en mano y querés que la gente se anote sola desde su celular, pagás {chico} dólares digitales por todo el evento hasta 150 personas, y {grande} hasta 300. " +
+      "Lo paga quien organiza, una vez por evento y desde su cuenta. Anotarse es gratis, siempre.",
+    prEventoDolares:
+      "Si organizás un evento y querés que la gente se anote sola desde su celular, pagás {chico} dólares digitales por todo el evento hasta 150 personas, y {grande} hasta 300. " +
+      "Lo paga quien organiza, una vez por evento y desde su cuenta. Anotarse es gratis, siempre.",
+    prCardCompanyLineEvento:
+      "Del total de los premios, y al menos {m} dólares digitales, más la inscripción de tu evento y el envío de cada premio. " +
+      "Para repartir 120 en 3 premios de 40, con la inscripción de hasta 150 personas, ponés {x}.",
+    prComisionEvento:
+      "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, y el precio del evento según el tamaño que elijas, hasta 150 o hasta 300 personas, " +
+      "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Quien gana recibe el premio entero y anotarse es gratis.",
+    tmEventoT: "Si organizás un evento con inscripción",
+    tmEventoB:
+      "Si querés que la gente se anote sola desde su celular en un evento con premio en mano, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
+      "Se paga una vez por evento, desde la cuenta de quien organiza. La inscripción incluye los sorteos oficiales de ese evento. Anotarse es gratis, siempre: nunca paga quien participa.",
+    tmEventoBDolares:
+      "Si querés que la gente se anote sola desde su celular, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
+      "Se paga una vez por evento, desde la cuenta de quien organiza, y si la campaña reparte premios en dólares va en el mismo pago que la comisión. La inscripción incluye los sorteos oficiales de ese evento. Anotarse es gratis, siempre: nunca paga quien participa.",
+    tmEventoDia:
+      'Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo. Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> y te devolvemos el pago anterior, ' +
+      "menos la parte del pago que corresponde a los sorteos que ya usaste. Los que no usaste se quitan.",
     tmComisionT: "Si tu empresa sortea premios",
     tmComisionB:
       "Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, " +
@@ -5699,6 +5728,34 @@ export const T: Record<Lang, Dict> = {
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
+    // The sign-up for your event, said on pricing, in the terms and on the company campaign card. {chico} and {grande} are the
+    // prices for up to 150 and up to 300 people, and {x} what you put in to give away 120 in 3 prizes of 40
+    // (src/evento-texto.ts). They only appear with the event charge on. With only the first charge (prize handed over in person) the
+    // texts without a suffix apply; with the second (prizes in dollars) each one is swapped for its `...Dolares` variant
+    // (`data-i-con-evento`), because a campaign with dollars only pays the sign-up with that second charge.
+    prEventoT: "Sign-up at your event",
+    prEvento:
+      "If you run an event with a prize handed over in person and want people to sign up on their own from their phones, you pay {chico} digital dollars for the whole event for up to 150 people, and {grande} for up to 300. " +
+      "The organizer pays it once per event, from their own account. Signing up is always free.",
+    prEventoDolares:
+      "If you run an event and want people to sign up on their own from their phones, you pay {chico} digital dollars for the whole event for up to 150 people, and {grande} for up to 300. " +
+      "The organizer pays it once per event, from their own account. Signing up is always free.",
+    prCardCompanyLineEvento:
+      "Of the prize total, and at least {m} digital dollars, plus the sign-up for your event and sending each prize. " +
+      "To give away 120 in 3 prizes of 40, with the sign-up for up to 150 people, you put in {x}.",
+    prComisionEvento:
+      "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, and the price of the event according to the size you choose, up to 150 or up to 300 people, " +
+      "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. The winner gets the full prize and signing up is free.",
+    tmEventoT: "If you run an event with sign-up",
+    tmEventoB:
+      "If you want people to sign up on their own from their phones at an event with a prize handed over in person, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
+      "It is paid once per event, from the organizer's account. The sign-up includes the Live draws for that event. Signing up is always free: people taking part never pay.",
+    tmEventoBDolares:
+      "If you want people to sign up on their own from their phones, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
+      "It is paid once per event, from the organizer's account, and if the campaign gives away prizes in dollars it goes in the same payment as the percentage of the prizes. The sign-up includes the Live draws for that event. Signing up is always free: people taking part never pay.",
+    tmEventoDia:
+      'If you change the day or the opening time after paying, it is a different event and you pay again. Write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> and we refund the earlier payment, ' +
+      "minus the part of the payment that corresponds to the Live draws you already used. The ones you did not use are removed.",
     tmComisionT: "If your company gives away prizes",
     tmComisionB:
       "A company campaign with prizes in digital dollars pays Tinkazo {p} of the prize total, with a minimum of {m}, " +
@@ -6949,6 +7006,14 @@ if (faqConRetiro) {
 // donde estén, también en la respuesta de la portada, con el número de `VITE_GRATIS_MES_SORTEOS`. Apagado, nada cambia.
 const sorteosGratisMes = gratisMesEnElBuild() ? sorteosDelGratisMes() : null;
 if (sorteosGratisMes !== null) aplicarGratisMes(T, sorteosGratisMes);
+
+// Con el cobro del evento prendido (`VITE_EVENTO_*`, `evento-texto.ts`), la respuesta de la portada sobre cuánto cuesta suma lo que
+// paga quien organiza por la inscripción de su evento, y que anotarse es gratis. Apagado, nada cambia.
+const faqEvento = faqConElEvento();
+if (faqEvento) {
+  T.es.faq3a = `${String(T.es.faq3a)} ${faqEvento.es}`;
+  T.en.faq3a = `${String(T.en.faq3a)} ${faqEvento.en}`;
+}
 
 // El diccionario entero, para la herramienta: `setLang` pinta con este, y los
 // juegos leen `T[getLang()]` y `t()` como siempre.

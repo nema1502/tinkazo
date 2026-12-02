@@ -17,7 +17,7 @@ const COMISION = {
   VITE_RETIRO_CUENTA: cuentaDePrueba(1),
 };
 const PRECIOS = { VITE_EVENTO_PRECIO_CHICO: "7", VITE_EVENTO_PRECIO_GRANDE: "12" };
-const PAGINA = { consulta: "?lang=en&theme=dark", sinBilletera: true, demo: false };
+const PAGINA = { consulta: "?lang=en&theme=dark", sinBilletera: true, demo: false, red: "mainnet" };
 
 describe("las dependencias del cobro del evento", () => {
   it("con el primer cobro llegan el cobro y las dos direcciones", () => {
@@ -39,6 +39,14 @@ describe("las dependencias del cobro del evento", () => {
     const cobro = eventoDelBuild({ ...COMISION, ...PRECIOS, VITE_EVENTO_AL_PAGAR: "1" });
     expect("pasarDeModo" in depsDelEvento(cobro, { ...PAGINA, sinBilletera: false })).toBe(false);
     expect("pasarDeModo" in depsDelEvento(cobro, { ...PAGINA, demo: true })).toBe(false);
+  });
+
+  it("fuera de la red principal, o sin decir la red, faltan las dos claves aunque el cobro esté configurado (issue 347)", () => {
+    const cobro = eventoDelBuild({ ...COMISION, ...PRECIOS, VITE_EVENTO_AL_PAGAR: "1", VITE_EVENTO_CON_DOLARES: "1" });
+    expect(cobro).not.toBeNull();
+    expect(depsDelEvento(cobro, { ...PAGINA, red: "testnet" })).toEqual({});
+    const { red: _sin, ...sinRed } = PAGINA;
+    expect(depsDelEvento(cobro, sinRed)).toEqual({});
   });
 
   it("sin las variables, con ellas vacías o sin la comisión, faltan las dos claves", () => {
@@ -66,5 +74,6 @@ describe("la entrada de la página", () => {
   it("pasa las dependencias del cobro del evento leídas del build", () => {
     const codigo = readFileSync("src/crear-campana.ts", "utf8");
     expect(codigo).toContain("...depsDelEvento(eventoDelBuild(entornoDelBuild()), {");
+    expect(codigo).toContain("red: network.name");
   });
 });

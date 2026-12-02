@@ -54,6 +54,9 @@ const TABLAS_ALTAS = [
   "CREATE TABLE IF NOT EXISTS derechos (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL, cuenta TEXT, origen TEXT NOT NULL, ref TEXT NOT NULL UNIQUE, sorteos INTEGER NOT NULL, usados INTEGER NOT NULL DEFAULT 0, creado INTEGER NOT NULL, vence INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS derechos_cuenta ON derechos (cuenta, vence)",
   "CREATE INDEX IF NOT EXISTS derechos_usuario ON derechos (usuario)",
+  // Las inscripciones de campaña que Tinkazo devolvió (`Altas.devolverOrganizadora`): cuántos sorteos se habían dado y usado
+  // cuando se devolvió, y el `ref` de quien opera. Un evento devuelto no vuelve a dar acceso.
+  "CREATE TABLE IF NOT EXISTS campanas_devueltas (evento TEXT PRIMARY KEY, cuenta TEXT NOT NULL, dados INTEGER NOT NULL, usados INTEGER NOT NULL, ref TEXT NOT NULL, ms INTEGER NOT NULL)",
   // Un sello de más de 50 ganadores gasta dos sorteos y los puede tomar de dos derechos: una fila por derecho.
   "CREATE TABLE IF NOT EXISTS consumos (hash TEXT NOT NULL, derecho INTEGER NOT NULL, cuantos INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (hash, derecho))",
   "CREATE TABLE IF NOT EXISTS sellos_portero (hash TEXT PRIMARY KEY, organizador TEXT NOT NULL, huella_lista TEXT NOT NULL, ronda INTEGER NOT NULL, ms INTEGER NOT NULL)",
@@ -1000,7 +1003,8 @@ export class Cupos {
 
   /**
    * Todo lo que hay, para el exporte semanal (con la clave de administración). Con `conAltas` (el portero de mainnet),
-   * también las tablas de las altas: huellas de cupones, canjes, altas, derechos, consumos, sellos, órdenes y pagos.
+   * también las tablas de las altas: huellas de cupones, canjes, altas, derechos, las inscripciones de campaña devueltas,
+   * consumos, sellos, órdenes y pagos.
    */
   exportar(conAltas = false): Record<string, Array<Record<string, unknown>>> {
     return {
@@ -1015,6 +1019,8 @@ export class Cupos {
             canjes: this.filas("SELECT * FROM canjes ORDER BY creado"),
             altas: this.filas("SELECT * FROM altas ORDER BY creada"),
             derechos: this.filas("SELECT * FROM derechos ORDER BY id"),
+            // Las inscripciones de campaña que Tinkazo devolvió (`devolverOrganizadora`): lo que decide que un evento no vuelva a dar acceso.
+            campanas_devueltas: this.filas("SELECT * FROM campanas_devueltas ORDER BY ms, evento"),
             consumos: this.filas("SELECT * FROM consumos ORDER BY hash, derecho"),
             // Los sellos que entraron tarde y se devolvieron (`devolverSelloTardio`): van con los consumos que devolvieron.
             devoluciones: this.filas("SELECT * FROM devoluciones ORDER BY ms, hash"),

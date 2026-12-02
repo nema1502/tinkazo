@@ -137,7 +137,8 @@ export interface ContextoDeComision {
 const montoTiene = (unidades: bigint, idioma: Lang): string => montoConCentavos(unidades, idioma, "abajo");
 const montoSale = (unidades: bigint, idioma: Lang): string => montoConCentavos(unidades, idioma, "arriba");
 
-export type AccionDeComision = "cargar" | "pagar" | "mirar" | "entrar";
+/** `armar` lleva al armador a cambiar el tamaño o los premios, sin soltar el borrador: lo pagado sigue atado a su evento. */
+export type AccionDeComision = "cargar" | "pagar" | "mirar" | "entrar" | "armar";
 
 /** Lo que se dibuja de un estado. `null` en una parte es lo de siempre. */
 export interface DescripcionDeComision {
@@ -348,6 +349,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       premios: n.premios,
       // Solo cuando hay envíos: una campaña de cuentas entra exactamente como siempre.
       ...(n.envios > 0n ? { envios: n.envios } : {}),
+      // Con el evento pagado en el mismo pago, cuántos premios se mandan: un segundo pago al agrandar no los deja sin margen.
+      ...(n.envios > 0n && eventoDeAhora(c).tipo === "evento" ? { cuantosEnvios: c.premios.length } : {}),
       comision: n.comision,
       umbral: n.umbral,
       costo: cfg.costo,
@@ -684,10 +687,12 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
             : sinSaldo
               ? fmt("cpoCmCargarEnvioL", { premios, envios, servicio })
               : fmt("cpoCmCargarFaltaEnvio", { saldo: montoTiene(e.saldo, idioma), premios, envios, servicio });
-        // Con premio en mano no hay premio en dólares: lo que se carga es el servicio del evento.
+        // Con premio en mano no hay premio en dólares: lo que se carga es el servicio del evento. Con una parte ya pagada (se
+        // agrandó después de pagar), lo que sale no es el precio del servicio: la línea no lo nombra.
+        const llegado = red !== null && red.tipo !== "sin-consulta" ? red.suma : 0n;
         const delEvento = !esEventoEnMano(c)
           ? null
-          : sinSaldo
+          : sinSaldo || llegado > 0n
             ? fmt("cpoEvServicioL", { aforo: aforoDe(c) })
             : fmt("cpoEvCargarFaltaL", { saldo: montoTiene(e.saldo, idioma), servicio: servicio });
         return {
@@ -722,6 +727,17 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
           plegado: null,
         };
       case "otra-billetera":
+        // Un borrador al que se le agrandó el evento con 8 premios o más: no se puede pagar la diferencia ni con la cuenta (dos pagos y
+        // ocho envíos no entran en el día) ni desde otra billetera (un borrador no la ofrece). Se dice claro y se ofrece cambiarlo.
+        if (e.sinMargen && borrador) {
+          return {
+            titulo: tx("cpoCmSinMargenT"),
+            linea: tx("cpoCmSinMargenL"),
+            principal: { texto: tx("cpoCmSinMargenBoton"), accion: "armar", apagado: false },
+            secundario: null,
+            plegado: null,
+          };
+        }
         return {
           titulo: tx("cpoCmOtraT"),
           // Si se puede entrar con Google, la línea dice lo mismo que el botón y pagar a mano queda plegado.

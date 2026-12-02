@@ -487,7 +487,7 @@ describe("pagar y activarse sola", () => {
   });
 
   it("lo que pide una acción de la persona no se reintenta solo", async () => {
-    for (const motivo of ["sesion", "sin-fondos", "no-google", "limite"] as const) {
+    for (const motivo of ["sesion", "sin-fondos", "no-google", "limite", "evento-devuelto"] as const) {
       document.body.innerHTML = "";
       const x = armar();
       const p = nuevoPanel(x.m);
@@ -759,6 +759,31 @@ describe("cuando la sala dice que no", () => {
     expect(principales(p).map((b) => b.textContent)).toEqual(["Probar de nuevo"]);
     boton(p, "Probar de nuevo").click();
     await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+  });
+
+  it("evento-devuelto: dice que ese evento se devolvió y ofrece armar la campaña con el día nuevo, sin Probar de nuevo", async () => {
+    const x = pagado();
+    x.respuestas.push(falla("evento-devuelto"));
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    expect(texto(p, "#cpo-h")).toBe("Este evento se devolvió");
+    expect(texto(p, "#cpo-linea")).toBe("Este evento se devolvió. Si cambió el día, armá la campaña con el día nuevo.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Armarla de nuevo"]);
+    expect(botonesDe(p)).not.toContain("Probar de nuevo");
+    expect(x.activaciones).toHaveLength(1);
+    boton(p, "Armarla de nuevo").click();
+    expect(x.irA).toContain("/crear-campana.html");
+  });
+
+  it("evento-devuelto en inglés dice lo mismo, sin reintentar", async () => {
+    const x = pagado();
+    x.m.idioma = "en";
+    x.respuestas.push(falla("evento-devuelto"));
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    expect(texto(p, "#cpo-h")).toBe("This event was refunded");
+    expect(texto(p, "#cpo-linea")).toBe("This event was refunded. If the day changed, build the campaign with the new day.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Build it again"]);
   });
 
   it("sin fondos: ofrece cargar y, al cerrar la ventana, vuelve a pedir sola", async () => {

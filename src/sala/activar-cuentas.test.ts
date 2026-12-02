@@ -91,6 +91,26 @@ describe("una campaña de cuentas en el Worker entero", () => {
     expect(m.horizon.paginasPedidas).toBe(4);
   });
 
+  it("con tantos pagos que las 10 páginas se acaban ya en los de antes del corte y ninguno alcanza, es 409 y no 502 (issue 376)", async () => {
+    const antes = Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60;
+    const otros = (cuandoS?: number, cuantos = 10 * PAGOS_POR_PAGINA + 5) =>
+      Array.from({ length: cuantos }, () => m.pagoCompleto("otro-evento-k7p2", { monto: "1.0000000", ...(cuandoS === undefined ? {} : { cuandoS }) }));
+    m.horizon.pagos = [...otros(undefined, 30), ...otros(antes)];
+    const r = await m.activar(pedido());
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
+    expect(m.horizon.paginasPedidas).toBe(10);
+    expect(m.portero.llamadas).toEqual([]);
+  });
+
+  it("con las 10 páginas llenas de pagos de después del corte todavía no se sabe: sigue siendo 502 red", async () => {
+    m.horizon.pagos = Array.from({ length: 10 * PAGOS_POR_PAGINA + 5 }, () => m.pagoCompleto("otro-evento-k7p2", { monto: "1.0000000" }));
+    const r = await m.activar(pedido());
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "red" });
+    expect(m.horizon.paginasPedidas).toBe(10);
+  });
+
   it("una campaña sin corte sigue mirando 3 páginas: una de personas con el pago más atrás es 502 red, como siempre", async () => {
     const otros = Array.from({ length: 3 * PAGOS_POR_PAGINA + 50 }, () => m.pagoCompleto("otro-evento-k7p2", { monto: "1.0000000" }));
     m.horizon.pagos = [...otros, m.pagoCompleto(EVENTO)];
@@ -167,9 +187,11 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
   async function activarConForma(
     forma: "cuentas" | "otra" | null,
     cambios: Record<string, unknown> = DE_CUENTAS,
-  ): Promise<{ estado: number; cuerpo: Record<string, unknown>; miradas: string[]; tomadas: string[] }> {
+    o: { corte?: number; cupoLleno?: boolean } = {},
+  ): Promise<{ estado: number; cuerpo: Record<string, unknown>; miradas: string[]; tomadas: string[]; cupos: number }> {
     const miradas: string[] = [];
     const tomadas: string[] = [];
+    let cupos = 0;
     const r = await activarCampana(pedido(cambios), {
       env: { ...VARIABLES_DE_ACTIVAR, ...PERSONAS_PRENDIDAS },
       ahora: HORA_DE_LA_PRUEBA,
@@ -182,7 +204,10 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
       topes: {
         antes: async () => ({ ok: true }),
         rechazo: async () => undefined,
-        cuenta: async () => ({ ok: true }),
+        cuenta: async () => {
+          cupos++;
+          return o.cupoLleno === true ? { ok: false, esperaS: 600 } : { ok: true };
+        },
         anotar: async () => undefined,
         nota: async (nota, evento, cuentas) => {
           tomadas.push(`${nota}:${evento}:${cuentas}`);
@@ -192,12 +217,12 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
           miradas.push(`${nota}:${evento}`);
           return forma;
         },
-        corteDeCuentas: async () => CORTE_DE_LA_PRUEBA,
+        corteDeCuentas: async () => o.corte ?? CORTE_DE_LA_PRUEBA,
         eventoLibre: async () => true,
         guardarCampana: async () => ({ ok: true }),
       },
     });
-    return { ...r, miradas, tomadas };
+    return { ...r, miradas, tomadas, cupos };
   }
 
   const NOTA = (): string => notaDeLaComision(EVENTO);
@@ -241,5 +266,78 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
     expect(r.estado).toBe(200);
     expect(r.miradas).toEqual([]);
     expect(r.tomadas).toEqual([`${NOTA()}:${EVENTO}:false`]);
+  });
+
+  it("pasados los 30 días del corte es 409 sin mirar la red ni el tope por cuenta: ningún pago de antes cuenta ya", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+    const corte = HORA_DE_LA_PRUEBA - 31 * 86_400_000;
+    const r = await activarConForma(null, DE_CUENTAS, { corte, cupoLleno: true });
+    expect(r.estado).toBe(409);
+    expect(r.cuerpo).toEqual({ error: "cuentas-con-dolares" });
+    expect(m.horizon.paginasPedidas).toBe(0);
+    expect(r.cupos).toBe(0);
+  });
+
+  it("con el tope por cuenta lleno y sin pago de antes del corte es 409, no 429: no se manda a esperar una que no abre", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    const r = await activarConForma(null, DE_CUENTAS, { cupoLleno: true });
+    expect(r.estado).toBe(409);
+    expect(r.cuerpo).toEqual({ error: "cuentas-con-dolares" });
+  });
+
+  it("con el tope por cuenta lleno y el pago de antes del corte es 429, como siempre", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+    const r = await activarConForma(null, DE_CUENTAS, { cupoLleno: true });
+    expect(r.estado).toBe(429);
+    expect(r.cuerpo).toEqual({ error: "cupo-cuenta" });
+    expect(r.tomadas).toEqual([]);
+  });
+
+  it("una de personas con el tope lleno sigue siendo 429 antes de mirar la red", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    const r = await activarConForma(null, {}, { cupoLleno: true });
+    expect(r.estado).toBe(429);
+    expect(m.horizon.paginasPedidas).toBe(0);
+  });
+
+  it("ya activada de cuentas (con su nota) y con el tope lleno es 429 sin pedirle ninguna página a Horizon: el tope va antes del pago", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO)];
+    const r = await activarConForma("cuentas", DE_CUENTAS, { cupoLleno: true });
+    expect(r.estado).toBe(429);
+    expect(r.cuerpo).toEqual({ error: "cupo-cuenta" });
+    expect(r.cupos).toBe(1);
+    expect(m.horizon.paginasPedidas).toBe(0);
+    expect(m.horizon.cuentasMiradas).toEqual([]);
+    expect(r.tomadas).toEqual([]);
+    expect(m.portero.llamadas).toEqual([]);
+  });
+
+  /** Los segundos Unix desde donde cuenta un pago: 30 días antes de la hora de la prueba. */
+  const DESDE_S = Math.floor(HORA_DE_LA_PRUEBA / 1000) - 30 * 86_400;
+
+  it("el borde del corte: justo a los 30 días (corteS === desdeS) es 409 sin mirar el tope ni la red, aunque haya un pago de ese segundo", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: DESDE_S })];
+    const r = await activarConForma(null, DE_CUENTAS, { corte: DESDE_S * 1000 });
+    expect(r.estado).toBe(409);
+    expect(r.cuerpo).toEqual({ error: "cuentas-con-dolares" });
+    expect(r.cupos).toBe(0);
+    expect(m.horizon.paginasPedidas).toBe(0);
+    expect(r.tomadas).toEqual([]);
+  });
+
+  it("el borde del corte: un segundo después (desdeS + 1) todavía queda la ventana del pago de ese segundo, y se firma", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: DESDE_S })];
+    const r = await activarConForma(null, DE_CUENTAS, { corte: (DESDE_S + 1) * 1000 });
+    expect(r.estado).toBe(200);
+    expect(r.cupos).toBe(1);
+    expect(m.horizon.paginasPedidas).toBe(1);
+    expect(r.tomadas).toEqual([`${NOTA()}:${EVENTO}:true`]);
+  });
+
+  it("el borde del corte: con desdeS + 1 un pago de un segundo antes de la ventana no cuenta, y es 409", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: DESDE_S - 1 })];
+    const r = await activarConForma(null, DE_CUENTAS, { corte: (DESDE_S + 1) * 1000 });
+    expect(r.estado).toBe(409);
+    expect(r.cuerpo).toEqual({ error: "cuentas-con-dolares" });
   });
 });

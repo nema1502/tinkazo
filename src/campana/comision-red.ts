@@ -92,8 +92,27 @@ export function pagoDeLaComision(rec: unknown, b: BusquedaDeComision): bigint | 
 }
 
 /**
+ * El monto que un registro aporta a una devolución de la comisión, o `null` si no cuenta: un pago que SALE de la cuenta de Tinkazo
+ * (`b.cuenta`) hacia otra, de dólares digitales de Circle, que salió bien, con la nota del evento y de al menos un centavo. Es lo que
+ * hace quien opera al devolver una inscripción a mano, a la cuenta que pagó y con la misma nota. Puro.
+ */
+export function devolucionDeLaComision(rec: unknown, b: BusquedaDeComision): bigint | null {
+  if (!esObjeto(rec)) return null;
+  if (rec.type !== "payment" && rec.type !== "path_payment_strict_send" && rec.type !== "path_payment_strict_receive") return null;
+  const tx = rec.transaction;
+  if (rec.transaction_successful === false || !esObjeto(tx) || tx.successful === false) return null;
+  if (rec.from !== b.cuenta || typeof rec.to !== "string" || rec.to === b.cuenta || rec.asset_type !== "credit_alphanum4") return null;
+  if (rec.asset_code !== USDC_MAINNET.code || rec.asset_issuer !== USDC_MAINNET.issuer) return null;
+  if (!esLaNota(tx, b.nota)) return null;
+  const monto = rec.amount;
+  if (typeof monto !== "string" || !ES_MONTO.test(monto)) return null;
+  const stroops = stroopsDe(monto);
+  return stroops >= CENTAVO ? stroops : null;
+}
+
+/**
  * Recorre los pagos de una cuenta de los más nuevos a los más viejos, de a páginas, y le muestra a `ver` cada uno que cuenta (con
- * su monto). `ver` devuelve `true` para cortar. Termina en `fin` (se miró todo lo que había desde `desde`), `cortado` (`ver` cortó),
+ * su monto). Lo que cuenta lo decide `cuenta`, que por defecto son los pagos que recibió (`pagoDeLaComision`). `ver` devuelve `true` para cortar. Termina en `fin` (se miró todo lo que había desde `desde`), `cortado` (`ver` cortó),
  * `larga` (la red contestó bien pero quedaron páginas sin mirar: el tope de páginas, o el del tiempo después de una página entera)
  * o `sin-consulta` (la red no contestó o contestó algo raro). Las dos últimas no dicen que no está pagada.
  */
@@ -101,6 +120,7 @@ async function recorrer(
   b: BusquedaDeComision,
   op: OpcionesDeLectura,
   ver: (registro: Record<string, unknown>, monto: bigint) => boolean,
+  cuenta: (rec: unknown, b: BusquedaDeComision) => bigint | null = pagoDeLaComision,
 ): Promise<"fin" | "cortado" | "larga" | "sin-consulta"> {
   const base = op.horizon ?? HORIZON_URLS.mainnet;
   const duena = b.origen ?? b.cuenta;
@@ -124,7 +144,7 @@ async function recorrer(
       // Un registro sin fecha no se puede ubicar: no cuenta, pero tampoco corta la mirada.
       if (creado === null || !esObjeto(rec)) continue;
       if (creado < b.desde) return "fin";
-      const monto = pagoDeLaComision(rec, b);
+      const monto = cuenta(rec, b);
       if (monto !== null && ver(rec, monto)) return "cortado";
     }
     if (registros.length < porPagina) return "fin";
@@ -178,6 +198,44 @@ export async function listarLosPagosDeLaComision(
     return false;
   });
   return { pagos, completa: fin === "fin" };
+}
+
+/** Un pago que salió de la cuenta de Tinkazo hacia quien había pagado, con la misma nota: una devolución ya hecha a mano. */
+export interface DevolucionHecha {
+  hash: string;
+  monto: bigint;
+  /** Segundos Unix. */
+  cuando: number;
+  /** La cuenta que recibió la devolución. */
+  a: string;
+}
+
+/**
+ * Los pagos que llegaron con una nota y las devoluciones que salieron con ella, en una sola mirada a la historia de la cuenta que
+ * cobra. Lo usa la herramienta de devolver una inscripción (`scripts/devolver-inscripcion.mjs`): lo que ya se devolvió se resta de
+ * lo que falta devolver. `completa` es si se miró todo lo que había desde `desde`: sin eso, ni los pagos ni las devoluciones están todos.
+ */
+export async function listarLosMovimientosDeLaComision(
+  b: BusquedaDeComision,
+  op: OpcionesDeLectura = {},
+): Promise<{ pagos: PagoDeLaComision[]; devueltos: DevolucionHecha[]; completa: boolean }> {
+  const pagos: PagoDeLaComision[] = [];
+  const devueltos: DevolucionHecha[] = [];
+  const cuenta = (rec: unknown, busqueda: BusquedaDeComision): bigint | null => pagoDeLaComision(rec, busqueda) ?? devolucionDeLaComision(rec, busqueda);
+  const fin = await recorrer(
+    { ...b, origen: null },
+    op,
+    (rec, monto) => {
+      const cuando = hora(rec.created_at);
+      const hash = rec.transaction_hash;
+      if (cuando === null || typeof hash !== "string") return false;
+      if (rec.to === b.cuenta && typeof rec.from === "string") pagos.push({ hash, monto, cuando, de: rec.from });
+      else if (rec.from === b.cuenta && typeof rec.to === "string") devueltos.push({ hash, monto, cuando, a: rec.to });
+      return false;
+    },
+    cuenta,
+  );
+  return { pagos, devueltos, completa: fin === "fin" };
 }
 
 /**

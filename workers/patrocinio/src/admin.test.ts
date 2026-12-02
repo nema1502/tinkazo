@@ -217,6 +217,7 @@ describe("estado y exportar", () => {
     expect(Object.keys(todo).sort()).toEqual([
       "ajustes",
       "altas",
+      "campanas_devueltas",
       "canjes",
       "compras_anulaciones",
       "compras_avisos",

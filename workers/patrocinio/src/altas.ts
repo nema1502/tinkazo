@@ -72,11 +72,20 @@ export type DadoAMano = { ok: true; repetido: boolean } | { ok: false; motivo: "
 /** Cómo terminó el acceso de quien organiza una campaña. `liberaEn` es cuándo se libera el lugar más viejo del tope del día. */
 export type AccesoOrganizadora =
   | { ok: true; ya: boolean; altaNueva: boolean }
-  | { ok: false; motivo: "evento-usado" | MotivoFreno }
+  | { ok: false; motivo: "evento-usado" | "evento-devuelto" | MotivoFreno }
   | { ok: false; motivo: "cupo"; liberaEn: number };
 
 /** El prefijo del `ref` de los sorteos de quien organiza: `campana:<evento>`. Con el evento, cada campaña da sus sorteos una sola vez. */
 export const REF_CAMPANA = "campana:";
+
+/**
+ * Lo que queda de la inscripción de una campaña que Tinkazo devuelve (`devolverOrganizadora`): los sorteos que dio (`dados`, cero si
+ * la sala nunca le dio el acceso), los que ya se usaron y los que se quitaron. `repetido` si ese evento ya se había devuelto: los
+ * números son los de la primera vez.
+ */
+export type CampanaDevuelta =
+  | { ok: true; repetido: boolean; dados: number; usados: number; quitados: number }
+  | { ok: false; motivo: "otra-cuenta" };
 
 /** El día UTC de un instante, `AAAA-MM-DD`: la clave de los techos diarios. */
 const diaUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -518,6 +527,9 @@ export class Altas {
     }
     const ref = `${REF_CAMPANA}${p.evento}`;
     return this.cupos.transaccion((): AccesoOrganizadora => {
+      // Una inscripción que Tinkazo devolvió no vuelve a dar acceso: el pago sigue a la vista en la red, y sin esto la sala lo
+      // contaría otra vez y firmaría la campaña con sus sorteos.
+      if (this.filas("SELECT 1 AS n FROM campanas_devueltas WHERE evento = ?", p.evento).length > 0) return { ok: false, motivo: "evento-devuelto" };
       const previo = this.filas("SELECT cuenta FROM derechos WHERE ref = ?", ref)[0];
       if (previo) {
         if (previo.cuenta !== p.cuenta) return { ok: false, motivo: "evento-usado" };
@@ -552,6 +564,55 @@ export class Altas {
       this.cupos.admitir(p.cuenta, "admin", ahora);
       this.cupos.otorgar({ usuario, cuenta: p.cuenta, origen: "campana", ref, sorteos: p.sorteos, dias: p.dias }, ahora);
       return { ok: true, ya: false, altaNueva };
+    });
+  }
+
+  /** Si Tinkazo devolvió la inscripción de ese evento (`devolverOrganizadora`). Solo lee. */
+  eventoDevuelto(evento: string): boolean {
+    return this.filas("SELECT 1 AS n FROM campanas_devueltas WHERE evento = ?", evento).length > 0;
+  }
+
+  /**
+   * Antes de devolver la inscripción de una campaña (`POST /v1/admin/campanas/devolver`): quita los sorteos sin usar que dio su
+   * acceso y deja el evento marcado, así no vuelve a dar acceso aunque su pago siga a la vista en la red. Todo en una transacción.
+   *
+   * - Los usados quedan como están: quien opera descuenta su parte de lo que devuelve. Lo que queda del derecho vence ahora, así que
+   *   un sorteo que vuelva a él ya no se puede usar. Un sello que entró tarde y se devuelve después (`Cupos.devolverSelloTardio`)
+   *   no vuelve a ese derecho: su sorteo vuelve en uno nuevo del mismo dueño que dura un día. Un sello que la red rechazó sin entrar
+   *   a ningún ledger (`Cupos.devolver`) sí vuelve al derecho vencido y no se puede usar: quien opera lo da a mano.
+   * - `usados` cuenta solo los sorteos de ESTE derecho. Un evento que sorteó con sorteos de otro derecho de la cuenta sale con cero
+   *   usados: antes de devolver se mira que el evento no haya sorteado (`docs/operacion.md`).
+   * - Sin acceso dado (la sala nunca activó ese evento), `dados` es cero y el evento queda marcado igual.
+   * - El mismo evento otra vez: `repetido`, con los números de la primera vez y sin tocar nada. Con otra cuenta que la del acceso:
+   *   `otra-cuenta`, sin escribir.
+   */
+  devolverOrganizadora(p: { cuenta: string; evento: string; ref: string }, ahora: number): CampanaDevuelta {
+    if (!StrKey.isValidEd25519PublicKey(p.cuenta)) throw new Error("devolver-cuenta");
+    if (!texto(p.evento, 64) || !texto(p.ref, 64)) throw new Error("devolver-forma");
+    return this.cupos.transaccion((): CampanaDevuelta => {
+      const antes = this.filas("SELECT cuenta, dados, usados FROM campanas_devueltas WHERE evento = ?", p.evento)[0];
+      if (antes) {
+        if (antes.cuenta !== p.cuenta) return { ok: false, motivo: "otra-cuenta" };
+        const dados = Number(antes.dados);
+        const usados = Number(antes.usados);
+        return { ok: true, repetido: true, dados, usados, quitados: dados - usados };
+      }
+      const fila = this.filas("SELECT id, cuenta, sorteos, usados FROM derechos WHERE ref = ?", `${REF_CAMPANA}${p.evento}`)[0];
+      if (fila && fila.cuenta !== p.cuenta) return { ok: false, motivo: "otra-cuenta" };
+      const dados = fila ? Number(fila.sorteos) : 0;
+      // Un sorteo de más que se usó (no debería pasar) no da un número negativo.
+      const usados = fila ? Math.min(Number(fila.usados), dados) : 0;
+      if (fila) this.sql.exec("UPDATE derechos SET sorteos = ?, vence = MIN(vence, ?) WHERE id = ?", usados, ahora, Number(fila.id));
+      this.sql.exec(
+        "INSERT INTO campanas_devueltas (evento, cuenta, dados, usados, ref, ms) VALUES (?, ?, ?, ?, ?, ?)",
+        p.evento,
+        p.cuenta,
+        dados,
+        usados,
+        p.ref,
+        ahora,
+      );
+      return { ok: true, repetido: false, dados, usados, quitados: dados - usados };
     });
   }
 
