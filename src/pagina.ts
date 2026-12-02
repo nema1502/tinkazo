@@ -3,6 +3,7 @@ import { cargaOpcional } from "./version-nueva";
 import { chooseLang, initialLang, onLangChange, setLang, texto, textosDeLaPagina } from "./idioma";
 import { pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { pintarLaComision } from "./comision-texto";
+import { pintarElEvento } from "./evento-texto";
 import { contractUrl, network } from "./stellar/config";
 import { enlazarContrato } from "./enlace-contrato";
 import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
@@ -98,6 +99,8 @@ iniciarFeedback();
 onLangChange(() => pintarElCostoDelRetiro(document));
 // Lo que cobra Tinkazo a una campaña de empresa, igual: dentro de un molde que solo se abre con la comisión configurada (src/comision-texto.ts).
 onLangChange(() => pintarLaComision(document));
+// La inscripción en tu evento, igual y después de la comisión: solo con el cobro del evento prendido (src/evento-texto.ts).
+onLangChange(() => pintarElEvento(document));
 setLang(initialLang());
 // El botón de entrar del final dice lo mismo que el de la portada (`cta-de-la-pagina.ts`).
 pintarLaCtaDeLaPagina(
