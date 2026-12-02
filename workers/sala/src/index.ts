@@ -2203,8 +2203,9 @@ const rutas = {
       if (c.identidad === "persona" && !personasPrendido(env)) return json({ error: "personas-apagadas" }, 503, h);
       // Una campaña que firmó la activación automática pasó por el portero al pagarse. Si Tinkazo devolvió después la inscripción de su
       // evento, no se crea su sala (409 evento-devuelto). Solo se pregunta por una de cuentas o de personas con tamaño (la que paga la
-      // inscripción): con el cobro del evento apagado, la sala no pregunta nada. La que firma Tinkazo a mano no se mira: es la salida
-      // cuando se vuelve al mismo día y hora a propósito. Si el portero no contesta, contesta mal o no tiene la ruta, se crea como siempre.
+      // inscripción): con el cobro del evento apagado, una de personas sin tamaño no pregunta nada, y una de cuentas hace la consulta, que
+      // falla abierta. La que firma Tinkazo a mano no se mira: es la salida cuando se vuelve al mismo día y hora a propósito. Si el portero
+      // no contesta, contesta mal o no tiene la ruta, se crea como siempre.
       const firmaAuto = llavePublicaAuto(env);
       if (verificarFirma(c.texto, c.firma, firmaAuto) && (await eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, c.evento, c.texto))) {
         return json({ error: "evento-devuelto" }, 409, h);

@@ -187,7 +187,11 @@ describe("la regla que manda: con el cobro apagado, las páginas son las de siem
     expect(document.body.textContent).not.toMatch(/\{(?:chico|grande|x)\}/);
     expect(document.body.textContent).not.toContain("por todo el evento");
     expect(document.body.textContent).not.toContain("126,90");
-    expect(document.querySelector('[data-i-con-evento]')?.getAttribute("data-i") ?? "").not.toMatch(/Evento$/);
+    // Los elementos con `data-i-con-evento` viven dentro de moldes cerrados, y `document.querySelector` no entra a un `<template>`: se
+    // mira el contenido del molde. Ninguno pasó a usar la clave del evento, y hay al menos uno para que la comprobación valga.
+    const enLosMoldes = [...document.querySelectorAll<HTMLTemplateElement>("template")].flatMap((t) => [...t.content.querySelectorAll<HTMLElement>("[data-i-con-evento]")]);
+    expect(enLosMoldes.length).toBeGreaterThan(0);
+    for (const el of enLosMoldes) expect(el.dataset.i).not.toBe(el.dataset.iConEvento);
   });
 
   it("la respuesta de la portada del diccionario no dice nada del evento", () => {

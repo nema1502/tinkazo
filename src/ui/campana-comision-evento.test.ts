@@ -210,7 +210,7 @@ describe("agrandar después de pagar con 8 premios en dólares (issue 347)", () 
     const a = await armar(conPremios(8), { evento: AMBOS, saldo: d(200), red: PAGO_EL_CHICO });
     const x = a.control.descripcion();
     expect(x.titulo).toBe("No se puede agrandar así");
-    expect(x.linea).toBe("Con 8 premios o más no se puede pagar la diferencia del evento. Volvé al tamaño que ya pagaste, o bajá a 7 premios.");
+    expect(x.linea).toBe("Con 8 premios o más no se puede pagar lo que falta del evento. Volvé al tamaño y los premios que ya pagaste, o bajá a 7 premios.");
     expect(x.principal).toEqual({ texto: "Cambiar el tamaño o los premios", accion: "armar", apagado: false });
     // Un borrador no ofrece pagar desde otra billetera, así que ni el plegado ni el aviso de Falta pagar a Tinkazo aparecen.
     expect(x.plegado).toBeNull();
@@ -223,7 +223,7 @@ describe("agrandar después de pagar con 8 premios en dólares (issue 347)", () 
     const a = await armar(conPremios(8), { evento: AMBOS, saldo: d(200), red: PAGO_EL_CHICO, idioma: "en" });
     const x = a.control.descripcion();
     expect(x.titulo).toBe("It can't be made bigger like this");
-    expect(x.linea).toBe("With 8 prizes or more, the difference for the event can't be paid. Go back to the size you already paid for, or drop to 7 prizes.");
+    expect(x.linea).toBe("With 8 prizes or more, what's still owed for the event can't be paid. Go back to the size and prizes you already paid for, or drop to 7 prizes.");
     expect(x.principal?.texto).toBe("Change the size or the prizes");
   });
 

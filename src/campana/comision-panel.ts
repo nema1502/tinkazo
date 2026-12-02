@@ -26,9 +26,9 @@ export type EstadoDeComision =
   | { tipo: "lista"; sale: bigint; saldo: bigint }
   /**
    * Se paga desde otra billetera: `monto` es lo que se pide. Con `entrar`, el camino principal es entrar con Google. Con
-   * `sinMargen`, es la diferencia de un evento que se agrandó después de pagar, con tantos premios que un segundo pago con la
-   * cuenta no deja envíos para mandarlos todos el mismo día: un borrador no puede pagar desde otra billetera, así que el panel lo dice
-   * y manda a cambiar el tamaño o los premios en lugar de pedir un pago que no tiene a dónde ir.
+   * `sinMargen`, es lo que falta de un evento que se agrandó o de premios que subieron después de pagar, con tantos premios
+   * que un segundo pago con la cuenta no deja envíos para mandarlos todos el mismo día: un borrador no puede pagar desde otra
+   * billetera, así que el panel lo dice y manda a cambiar el tamaño o los premios en lugar de pedir un pago que no tiene a dónde ir.
    */
   | { tipo: "otra-billetera"; monto: bigint; entrar: boolean; sinMargen?: true }
   /** La campaña pide sellar con otra cuenta que la de esta sesión. */
