@@ -3,7 +3,7 @@ import { cargaOpcional } from "./version-nueva";
 import { chooseLang, initialLang, onLangChange, setLang, texto, textosDeLaPagina } from "./idioma";
 import { pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { pintarLaComision } from "./comision-texto";
-import { pintarElEvento } from "./evento-texto";
+import { cargaElEvento } from "./evento-en-la-pagina";
 import { contractUrl, network } from "./stellar/config";
 import { enlazarContrato } from "./enlace-contrato";
 import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
@@ -99,8 +99,13 @@ iniciarFeedback();
 onLangChange(() => pintarElCostoDelRetiro(document));
 // Lo que cobra Tinkazo a una campaña de empresa, igual: dentro de un molde que solo se abre con la comisión configurada (src/comision-texto.ts).
 onLangChange(() => pintarLaComision(document));
-// La inscripción en tu evento, igual y después de la comisión: solo con el cobro del evento prendido (src/evento-texto.ts).
-onLangChange(() => pintarElEvento(document));
+// La inscripción en tu evento, igual y después de la comisión: solo con el cobro del evento prendido (src/evento-texto.ts). Se baja
+// con import() y solo en las páginas que traen su bloque (precios y términos): la del celular de quien se anota, que también
+// importa este archivo, no carga nada del cobro del evento. Sin el archivo (falla la carga) la página queda como estaba.
+if (cargaElEvento(document)) {
+  const evento = cargaOpcional(import("./evento-texto"));
+  onLangChange(() => void evento.then((m) => m?.pintarElEvento(document)));
+}
 setLang(initialLang());
 // El botón de entrar del final dice lo mismo que el de la portada (`cta-de-la-pagina.ts`).
 pintarLaCtaDeLaPagina(
