@@ -785,6 +785,12 @@ describe("cuando no se puede usar acá", () => {
     expect(filasTus(p)[0]).toMatchObject({ linea: "Esta campaña ya terminó.", botones: [] });
   });
 
+  it("evento-devuelto dice que ese evento se devolvió y qué hacer, sin botón: el mismo texto que al activar y al crear la sala", async () => {
+    const { p } = await fallando("evento-devuelto", fila());
+    expect(vistaDe(p)).toBe("tus");
+    expect(filasTus(p)[0]).toMatchObject({ linea: "Este evento se devolvió. Si cambió el día, armá la campaña con el día nuevo.", botones: [] });
+  });
+
   it("sellada vuelve a pintar la fila como sellada, con su ayuda", async () => {
     const { p } = await fallando("sellada");
     expect(filasTus(p)[0]?.linea).toBe("Se sortea en la compu donde se selló.");

@@ -110,7 +110,7 @@ describe("usar la campaña en esta compu con la inscripción devuelta", () => {
 
   it("un evento terminado sigue siendo 409 terminada y ni se le pregunta al portero", async () => {
     m.portero.devueltos.add(EVENTO);
-    vi.setSystemTime(HORA_DE_LA_PRUEBA + 3 * HORA);
+    vi.setSystemTime(HORA_DE_LA_PRUEBA + HORA + 1);
     const r = await recuperar();
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ error: "terminada" });
