@@ -348,6 +348,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       premios: n.premios,
       // Solo cuando hay envíos: una campaña de cuentas entra exactamente como siempre.
       ...(n.envios > 0n ? { envios: n.envios } : {}),
+      // Con el evento pagado en el mismo pago, cuántos premios se mandan: un segundo pago al agrandar no los deja sin margen.
+      ...(n.envios > 0n && eventoDeAhora(c).tipo === "evento" ? { cuantosEnvios: c.premios.length } : {}),
       comision: n.comision,
       umbral: n.umbral,
       costo: cfg.costo,
@@ -684,10 +686,12 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
             : sinSaldo
               ? fmt("cpoCmCargarEnvioL", { premios, envios, servicio })
               : fmt("cpoCmCargarFaltaEnvio", { saldo: montoTiene(e.saldo, idioma), premios, envios, servicio });
-        // Con premio en mano no hay premio en dólares: lo que se carga es el servicio del evento.
+        // Con premio en mano no hay premio en dólares: lo que se carga es el servicio del evento. Con una parte ya pagada (se
+        // agrandó después de pagar), lo que sale no es el precio del servicio: la línea no lo nombra.
+        const llegado = red !== null && red.tipo !== "sin-consulta" ? red.suma : 0n;
         const delEvento = !esEventoEnMano(c)
           ? null
-          : sinSaldo
+          : sinSaldo || llegado > 0n
             ? fmt("cpoEvServicioL", { aforo: aforoDe(c) })
             : fmt("cpoEvCargarFaltaL", { saldo: montoTiene(e.saldo, idioma), servicio: servicio });
         return {

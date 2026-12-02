@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CENTAVO } from "./comision";
-import { type EntradaDeComision, estadoDeComision } from "./comision-panel";
+import { ENVIOS_POR_DIA, type EntradaDeComision, estadoDeComision } from "./comision-panel";
 
 /**
  * El envío de los premios en lo que se pide cargar. En una campaña de personas con premios en dólares, quien organiza le manda
@@ -104,5 +105,40 @@ describe("sin envío, lo de siempre", () => {
       monto: d(2.4),
     });
     expect(estadoDeComision(con({ saldo: 0n }))).toMatchObject({ tipo: "falta-cargar", cargar: d(122.4), falta: d(122.4) });
+  });
+});
+
+describe("la diferencia al agrandar con 8 premios (issue 347)", () => {
+  /** El evento chico ya pagado y el grande pide 2 más: 8 premios de 5 con el evento en el mismo pago. */
+  const OCHO = con({ red: { tipo: "no-pagada", suma: d(5) }, comision: d(9), umbral: d(8.5), envios: d(4), premios: d(40), cuantosEnvios: 8 });
+
+  it("con 8 premios y una parte ya pagada, la diferencia va desde otra billetera: dos pagos y ocho envíos no dejan margen", () => {
+    expect(estadoDeComision(OCHO)).toEqual({ tipo: "otra-billetera", monto: d(4), entrar: false });
+  });
+
+  it("con 7 premios queda un envío de margen y se paga con la cuenta como siempre", () => {
+    expect(estadoDeComision({ ...OCHO, cuantosEnvios: 7 }).tipo).toBe("lista");
+  });
+
+  it("con 8 premios y nada pagado todavía, el primer pago va con la cuenta: uno más ocho deja uno de margen", () => {
+    expect(estadoDeComision({ ...OCHO, red: { tipo: "no-pagada", suma: 0n } }).tipo).toBe("lista");
+  });
+
+  it("sin cuantosEnvios (sin el evento en el pago) todo queda como antes", () => {
+    const { cuantosEnvios: _fuera, ...sin } = OCHO;
+    expect(estadoDeComision(sin).tipo).toBe("lista");
+  });
+});
+
+describe("el tope de envíos por día del panel es el del portero", () => {
+  it("ENVIOS_POR_DIA dice lo mismo que RETIROS_POR_CUENTA_DIA del portero (issue 347)", () => {
+    const portero = readFileSync("workers/patrocinio/src/pagos-uso.ts", "utf8");
+    expect(Number(/RETIROS_POR_CUENTA_DIA = (\d+)/.exec(portero)?.[1])).toBe(ENVIOS_POR_DIA);
+  });
+
+  it("el margen: un pago único con 8 premios gasta 9 de 10, y dos pagos con 8 premios gastan 10 de 10", () => {
+    expect(1 + 8).toBeLessThan(ENVIOS_POR_DIA);
+    expect(2 + 8).toBeGreaterThanOrEqual(ENVIOS_POR_DIA);
+    expect(2 + 7).toBeLessThan(ENVIOS_POR_DIA);
   });
 });

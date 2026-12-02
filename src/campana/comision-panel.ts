@@ -65,6 +65,12 @@ export interface EntradaDeComision {
    * en cero, no se pide nada más que lo de siempre.
    */
   envios?: bigint;
+  /**
+   * Cuántos premios se mandan después, uno por envío, en una campaña de personas con dólares que paga el evento. Solo con esto se
+   * mira si un segundo pago con la cuenta (la diferencia al agrandar) deja lugar para mandarlos todos el mismo día. Sin esto, todo
+   * como siempre.
+   */
+  cuantosEnvios?: number;
   comision: bigint;
   /** Lo que tiene que llegar a la cuenta de Tinkazo para dar por pagado: la comisión menos el costo del retiro. */
   umbral: bigint;
@@ -76,6 +82,9 @@ export interface EntradaDeComision {
 
 /** Cuántos intentos seguidos que no salen se aguantan antes de dejar solo el pago desde otra billetera. */
 export const RECHAZOS_QUE_SE_AGUANTAN = 2;
+
+/** Los envíos que el servicio de comisiones acepta por cuenta y por día: el pago con la cuenta gasta uno, y cada premio otro. */
+export const ENVIOS_POR_DIA = 10;
 
 /**
  * Lo que sale de la cuenta con un pago nuevo. Sin nada llegado, la comisión entera. Con una parte ya llegada, lo que falta
@@ -105,6 +114,9 @@ export function estadoDeComision(e: EntradaDeComision): EstadoDeComision {
   const sale = loQueSale(e, llegado);
   // Un resto de menos de 1 dólar no se puede pagar con la cuenta: queda el pago desde otra billetera.
   if (sale === null) return { tipo: "otra-billetera", monto, entrar: false };
+  // Un segundo pago con la cuenta gasta otro envío del día: con los dos pagos y un envío por premio, tiene que quedar uno de margen
+  // para un intento que falle. Si no queda (8 premios), la diferencia se paga desde otra billetera, que no gasta envíos.
+  if (llegado > 0n && e.cuantosEnvios !== undefined && 2 + e.cuantosEnvios >= ENVIOS_POR_DIA) return { tipo: "otra-billetera", monto, entrar: false };
   if (e.portero === null) return { tipo: "mirando" };
   if (e.portero === "sin-respuesta") return { tipo: "sin-mirar" };
   if (e.portero === "no" || e.rechazos >= RECHAZOS_QUE_SE_AGUANTAN) return { tipo: "ahora-no", monto };
