@@ -18,6 +18,7 @@ import {
   vistaDelPaquete,
 } from "./pago-paquete";
 import { CADA_MS, DURANTE_MS, DURANTE_SOLO_MS, PRIMEROS_MS } from "./pago-sondeo";
+import { textoDelErrorDeLaOrden } from "./pago-vista";
 
 /**
  * «Sumar sorteos» con la cuenta ya lista: la ventana de los paquetes. Lo que se vende sale del servidor y los datos para
@@ -300,7 +301,8 @@ describe("sumar sorteos", () => {
     const srv = servidorFalso([]);
     await abrir(srv);
     expect(srv.compra.orden).not.toHaveBeenCalled();
-    expect(texto()).toContain(t("pagoNoALaVenta"));
+    expect(texto()).toContain(t("pagoNoVendemos"));
+    expect(texto()).not.toContain(t("pagoNoALaVenta"));
     expect(principal().textContent).toBe(t("acctClose"));
     expect(boton("elegir")).toBeUndefined();
   });
@@ -574,6 +576,52 @@ describe("el contador del producto por unidad", () => {
     expect(srv.compra.orden).toHaveBeenCalledWith("p10");
     expect(panel()).not.toBeNull();
   });
+
+  it("la venta por unidad que no se vende no habla de un paquete: dice que ahora no vendemos sorteos oficiales, y nada más", async () => {
+    // Cualquier motivo con el que la orden por unidad dice que no se vende, también la pausa.
+    for (const motivo of ["pago-apagado", "venta-pausada", "altas-pausadas", "producto", "fuera-del-piloto"]) {
+      document.body.innerHTML = "";
+      const srv = servidorFalso([SORTEO]);
+      srv.s.ordenes = [err(motivo === "venta-pausada" ? "pagoPausado" : "pagoNoALaVenta", motivo, 503)];
+      const { resultado } = await abrir(srv);
+      await tocar(principal());
+      expect(alerta(), motivo).toContain(t("pagoNoVendemos"));
+      expect(alerta(), motivo).not.toMatch(/paquete|pack|volver|vuelve|comes back/i);
+      expect(texto(), motivo).not.toContain(t("pagoPausado"));
+      expect(texto(), motivo).not.toContain(t("pagoNoALaVenta"));
+      expect(panel(), motivo).toBeNull();
+      expect(principal().textContent, motivo).toBe(t("acctClose"));
+      await tocar(principal());
+      await expect(resultado).resolves.toBe(false);
+    }
+  });
+
+  it("en inglés lo mismo, y la frase no nombra un paquete", async () => {
+    setLang("en");
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [err("pagoPausado", "venta-pausada", 503)];
+    await abrir(srv);
+    await tocar(principal());
+    expect(alerta()).toBe("We aren't selling Live draws right now. What you already bought is still yours.");
+    expect(alerta()).not.toMatch(/pack/i);
+  });
+
+  it("pagoPausado no llega a ninguna pantalla: ningún motivo de la orden, por unidad o no, lo muestra", () => {
+    for (const motivo of ["pago-apagado", "venta-pausada", "altas-pausadas", "producto", "fuera-del-piloto"]) {
+      for (const porUnidad of [false, true]) {
+        const texto = textoDelErrorDeLaOrden({ clave: "pagoPausado", vars: {}, motivo }, porUnidad);
+        expect(texto.clave, `${motivo} ${porUnidad}`).toBe(porUnidad ? "pagoNoVendemos" : "pagoNoALaVenta");
+      }
+    }
+  });
+
+  it("un paquete fijo que no se vende sigue diciendo que ese paquete no se vende", async () => {
+    const srv = servidorFalso([P10]);
+    srv.s.ordenes = [err("pagoPausado", "venta-pausada", 503)];
+    await abrir(srv);
+    expect(alerta()).toContain(t("pagoNoALaVenta"));
+    expect(alerta()).not.toContain(t("pagoNoVendemos"));
+  });
 });
 
 describe("mirar el pago solo, por unidad", () => {
@@ -604,6 +652,20 @@ describe("mirar el pago solo, por unidad", () => {
     const mas = panel()?.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]');
     expect(mas?.open).toBe(false);
     for (const k of ["pagoChicas", "pagoSaldoTodaviaNo", "compraNotaMemo", "compraSinDolares"]) expect(mas?.textContent, k).toContain(t(k));
+  });
+
+  it("un paquete fijo pagado desde afuera no trae lo de las compras chicas ni lo del saldo: es solo de la venta por unidad", async () => {
+    const srv = servidorFalso([P10]);
+    await abrir(srv);
+    const mas = panel()?.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]');
+    expect(mas, "el panel de pago con sus detalles").toBeTruthy();
+    for (const k of ["pagoChicas", "pagoSaldoTodaviaNo"]) expect(mas?.textContent, k).not.toContain(t(k));
+    expect(mas?.textContent).toContain(t("compraNotaMemo"));
+    // Y sin el producto por unidad, la vista de pagar no los suma aunque la orden se mire sola.
+    const base: EstadoDelPaquete = { ...paqueteInicial("es", ""), fase: "pagando", paquetes: [P10], elegido: P10, orden: orden("ABCD2345", "p10", "9") };
+    const claves = (e: EstadoDelPaquete): string[] => vistaDelPaquete(e).panel?.detalles.map((x) => x.clave) ?? [];
+    expect(claves(base)).not.toContain("pagoChicas");
+    expect(claves(base)).not.toContain("pagoSaldoTodaviaNo");
   });
 
   it("con el pago con el saldo en el sitio, no dice que el saldo todavía no sirve", () => {

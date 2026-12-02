@@ -102,6 +102,10 @@ const CON_COBRO: Textos = {
     titPortada: "Tinkazo: sorteo verificable para tus eventos y clases",
     descPortada: "Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado. Participar es gratis, siempre.",
     descMeetup: "Sorteá en tu meetup en pantalla grande, con un resultado que cualquiera comprueba desde su celular. Pegá la lista o subí el CSV de Luma. Participar es gratis.",
+    // El no del portero a una cuenta que todavía no se activó (la caja de la red, el error al sellar, Siguiente premio). Solo
+    // del diccionario: no está en ninguna página. Con la compra abierta no se pide el cupón de un evento: la cuenta se
+    // deja lista en su paso, con lo que dé en ese momento (el regalo de bienvenida, o un cupón si lo tiene).
+    "errAnchor.porteroSinAlta": "Tu cuenta todavía no tiene acceso al modo Oficial. Dejala lista para organizar sorteos oficiales.",
   },
   en: {
     prNote: "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free.",
@@ -123,6 +127,7 @@ const CON_COBRO: Textos = {
     titPortada: "Tinkazo: verifiable draws for your events and classes",
     descPortada: "Run a draw at your event or class with a name wheel and other big-screen games. The result comes from a public number and anyone can check it. Free to enter.",
     descMeetup: "Run the draw at your meetup on a big screen, with a result anyone can check from their phone. Paste the list or upload the Luma CSV. Taking part is free.",
+    "errAnchor.porteroSinAlta": "Your account doesn't have access to Live mode yet. Get it ready to run Live draws.",
   },
 };
 
@@ -197,7 +202,7 @@ export const TEXTOS_COBRO: Textos = {
     tmCompraPagoQr:
       "También podés pagar con el QR de tu banco, en bolivianos. Pagando con QR se suma lo que cuesta ese pago, y la pantalla lo dice antes de pagar: la primera vez es más, porque incluye verificar tu identidad. Esa compra queda hecha cuando llega también lo que se suma por el QR.",
     tmCompraDevolver:
-      "Si mandaste sin la nota o con otra, te lo devolvemos a la cuenta desde la que pagaste. Lo que llega de más o dos veces se suma como sorteos, hasta 50 por pago, y lo que no alcanza para un sorteo o no se pudo sumar te lo devolvemos. Si preferís la devolución de lo que se sumó y no lo usaste, también. Si dejaste a medias una compra que todavía no te dio ningún sorteo y no la vas a completar, te lo devolvemos. Si pagaste desde un exchange, te pedimos los datos para que llegue. Lo que ya compraste no se devuelve, salvo que algo falle de nuestro lado.",
+      "Si mandaste sin la nota o con otra, te lo devolvemos a la cuenta desde la que pagaste. Lo que llega de más o dos veces se suma como sorteos, hasta 50 por pago, y lo que no alcanza para un sorteo o no se pudo sumar te lo devolvemos. Si dejaste a medias una compra que todavía no te dio ningún sorteo y no la vas a completar, te lo devolvemos. Si pagaste desde un exchange, te pedimos los datos para que llegue. Lo que ya compraste no se devuelve, salvo que algo falle de nuestro lado.",
     tmCompraDatos:
       "Al comprar, nuestro servicio guarda tu compra (cuántos sorteos, el monto, la nota y cuándo vence) junto al identificador que Pollar le da a tu cuenta. De cada pago que llega guarda el monto, la cuenta desde la que se mandó y cuándo, para reconocerlo y poder devolverlo. Esos pagos quedan en Stellar, que es público.",
     tmCompraDatosQr:
@@ -228,7 +233,7 @@ export const TEXTOS_COBRO: Textos = {
     tmCompraPagoQr:
       "You can also pay with your bank's QR, in bolivianos. Paying by QR adds what that payment costs, and the screen shows it before you pay: the first time it is more, because it includes verifying your identity. That purchase is done once what the QR adds arrives too.",
     tmCompraDevolver:
-      "If you sent it without the memo or with a different one, we send it back to the account you paid from. What arrives on top or twice is added as draws, up to 50 per payment, and whatever doesn't reach a draw or couldn't be added, we send back. If you'd rather have a refund of what was added and you haven't used it, that too. If you left a purchase half done that hasn't given you any draw yet and you won't complete it, we send it back. If you paid from an exchange, we'll ask for the details so it arrives. What you already bought isn't refunded, unless something fails on our side.",
+      "If you sent it without the memo or with a different one, we send it back to the account you paid from. What arrives on top or twice is added as draws, up to 50 per payment, and whatever doesn't reach a draw or couldn't be added, we send back. If you left a purchase half done that hasn't given you any draw yet and you won't complete it, we send it back. If you paid from an exchange, we'll ask for the details so it arrives. What you already bought isn't refunded, unless something fails on our side.",
     tmCompraDatos:
       "When you buy, our service stores your purchase (how many draws, the amount, the memo and when it expires) with the identifier Pollar gives your account. For each payment that arrives it stores the amount, the account it came from and when, to recognize it and be able to refund it. Those payments are on Stellar, which is public.",
     tmCompraDatosQr:
@@ -251,7 +256,14 @@ export const ESTATICOS_CON_COBRO: Readonly<Record<string, readonly string[]>> = 
   "precios.html": [CON_COBRO.es.descPrecios as string, CON_COBRO.en.descPrecios as string],
   // La descripción y el pedido del final, en los dos idiomas.
   "sorteo-para-meetup.html": [CON_COBRO.es.descMeetup as string, "Nos ayudan a mejorar Tinkazo:", "They help us improve Tinkazo:"],
+  // La respuesta de ¿Cuesta algo usarla? en los datos para buscadores (FAQPage), que repite la que se ve (`rulF3B`).
+  "ruleta-de-nombres.html": [`"text":"${CON_COBRO.es.rulF3B as string}"`],
 };
+
+/** La respuesta de `rulF3B` como está hoy en el HTML de la ruleta: en el párrafo de la página y en el FAQPage de los datos para buscadores. */
+const RULF3B_DE_HOY =
+  "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre. " +
+  "Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.";
 
 /**
  * Lo que el HTML de origen dice hoy y cambia al construir con la venta abierta, en todas las páginas donde esté: cada par es
@@ -282,13 +294,21 @@ export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string
   ],
   ["Nos ayudan a seguir ofreciendo Tinkazo gratis:", "Nos ayudan a mejorar Tinkazo:"],
   ["They help us keep Tinkazo free:", "They help us improve Tinkazo:"],
+  // El FAQPage de la ruleta: el diccionario cambia el párrafo, pero los datos para buscadores no pasan por él.
+  [RULF3B_DE_HOY, CON_COBRO.es.rulF3B as string],
 ];
 
 /**
+ * El cupón como forma de pasar de los primeros sorteos oficiales a más: con la compra se paga cada sorteo. Está en el modo
+ * Oficial de hoy (`PARA_MAS_CON_COBRO`), en el párrafo de cada página y también en los datos para buscadores de la ruleta.
+ */
+export const FRASES_DEL_CUPON_PARA_MAS: readonly RegExp[] = [/Para más, usá un cupón/, /For more, use a coupon/i];
+
+/**
  * Lo que dicen hoy las páginas y deja de ser cierto con la compra: que es gratis para todos, que los precios se
- * publican pronto, que avisamos antes de cobrar y que no se venden paquetes, y el título y las descripciones que dicen que
- * Tinkazo es gratis sin decir para quién. La nota del logo (te avisamos antes de cobrarlos) habla de los planes que todavía
- * no existen, y sigue valiendo.
+ * publican pronto, que avisamos antes de cobrar y que no se venden paquetes, que para más se usa un cupón, y el título y las
+ * descripciones que dicen que Tinkazo es gratis sin decir para quién. La nota del logo (te avisamos antes de cobrarlos)
+ * habla de los planes que todavía no existen, y sigue valiendo.
  */
 export const FRASES_SIN_COBRO: readonly RegExp[] = [
   /muy pronto/,
@@ -304,6 +324,7 @@ export const FRASES_SIN_COBRO: readonly RegExp[] = [
   /CSV de Luma\. Es gratis\./,
   /seguir ofreciendo Tinkazo gratis/,
   /keep Tinkazo free/i,
+  ...FRASES_DEL_CUPON_PARA_MAS,
 ];
 
 /**
@@ -765,6 +786,46 @@ export function problemasDeLasPaginasConCobro(
     }
     for (const frase of FRASES_SIN_COBRO) if (frase.test(html)) problemas.push(`${pagina} todavía dice algo que deja de ser cierto con la compra (${frase.source}).`);
     for (const texto of ESTATICOS_CON_COBRO[pagina] ?? []) if (!html.includes(texto)) problemas.push(`${pagina} no trae el texto de ESTATICOS_CON_COBRO: ${texto.slice(0, 60)}`);
+  }
+  return problemas;
+}
+
+/** Las variables del portero de la red principal que mira la venta por unidad, en `[env.mainnet.vars]` de su `wrangler.toml`. */
+export const VARIABLES_DEL_PORTERO_DE_LA_VENTA: readonly string[] = ["PRECIOS", "ALTAS_PAGO"];
+
+/**
+ * ¿`PRECIOS` del portero es exactamente un producto, el de la venta por unidad (`sorteo:<monto>:1:<días>`), escrito como lo
+ * lee `leerPrecios` de `workers/patrocinio/src/config.ts`? Sin `alta` ni `p10`: las páginas dicen que cada sorteo se paga y
+ * vale un año, y con paquetes mezclados eso sería falso. El monto no se compara: sale siempre del servidor.
+ */
+function soloLaVentaPorUnidad(precios: string | undefined): boolean {
+  const m = /^sorteo:(\d{1,6})(?:\.(\d{1,7}))?:(\d{1,4}):(\d{1,4})$/.exec((precios ?? "").trim());
+  if (!m) return false;
+  const monto = Number(m[1]) * 10_000_000 + Number((m[2] ?? "").padEnd(7, "0"));
+  const dias = Number(m[4]);
+  return monto > 0 && Number(m[3]) === 1 && dias >= 1 && dias <= 3650;
+}
+
+/**
+ * Lo que frena la publicación de producción con la venta abierta a todos (las mismas condiciones que
+ * `problemasDeLasPaginasConCobro`) si el portero de la red principal, como está en `workers/patrocinio/wrangler.toml`
+ * (`[env.mainnet.vars]`), todavía no vende por unidad: `PRECIOS` tiene que ser el producto por unidad solo, y `ALTAS_PAGO`
+ * tiene que ser `"1"`. Así el sitio no promete la venta antes de que el portero la haga. `portero` son esas variables leídas
+ * del archivo, o `null` si no se pudo leer. Fuera de producción, sin la compra o con la venta en piloto nunca frena: las
+ * vistas previas y la CI sirven para probarla, y el sitio de hoy sale igual. Ningún mensaje escribe el valor de una variable.
+ */
+export function problemasDeLaVentaConElPortero(env: Record<string, string | undefined>, portero: Readonly<Record<string, string>> | null): string[] {
+  if (env.VERCEL_ENV !== "production" || env.VITE_ALTA !== "1" || !banderasDeVenta(env).pago || !ventaAbiertaATodos(env)) return [];
+  const donde = "[env.mainnet.vars] de workers/patrocinio/wrangler.toml";
+  if (portero === null) return [`La venta abierta pide comparar con el portero en ${donde}, y el archivo no se pudo leer.`];
+  const problemas: string[] = [];
+  if (!soloLaVentaPorUnidad(portero.PRECIOS)) {
+    problemas.push(
+      `La venta abierta pide PRECIOS con el producto por unidad solo (sorteo:<monto>:1:<días>, sin alta ni p10) en ${donde}: el portero tiene que vender por unidad antes de que el sitio lo prometa.`,
+    );
+  }
+  if (portero.ALTAS_PAGO !== "1") {
+    problemas.push(`La venta abierta pide ALTAS_PAGO = "1" en ${donde}: el portero tiene que cobrar antes de que el sitio venda.`);
   }
   return problemas;
 }

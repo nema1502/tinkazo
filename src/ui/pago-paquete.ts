@@ -308,12 +308,13 @@ export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
     const linea: Texto = n === null ? { clave: "pagoListo" } : n === 1 ? { clave: "pagoListoQueda1" } : { clave: "pagoListoQuedan", vars: { n: String(n) } };
     return { ...VACIA, textos: [linea], principal: cerrar };
   }
-  if (e.fase === "sin-venta") return { ...VACIA, textos: error ? [] : [{ clave: "pagoNoALaVenta" }], error, principal: cerrar };
+  // Sin nada a la venta no hay un paquete del que hablar: puede ser el producto por unidad, que no tiene paquetes.
+  if (e.fase === "sin-venta") return { ...VACIA, textos: error ? [] : [{ clave: "pagoNoVendemos" }], error, principal: cerrar };
   if (e.fase === "elegir") {
     // Pedir la orden no salió (sin red): el motivo, y la principal la vuelve a pedir.
     if (error && e.elegido) return { ...VACIA, textos: [], error, principal: e.arreglo === "probar" ? boton("pedir", "clProbarDeNuevo") : cerrar };
     const [primero, ...otros] = e.paquetes;
-    if (!primero) return { ...VACIA, textos: [{ clave: "pagoNoALaVenta" }], principal: cerrar };
+    if (!primero) return { ...VACIA, textos: [{ clave: "pagoNoVendemos" }], principal: cerrar };
     // El producto por unidad va primero y es lo único que se ofrece: cuántos, con el contador.
     if (primero.unidad) return vistaDeCuantos(e, primero, primero.unidad, error);
     return { ...VACIA, textos: [], error, secundarios: otros.map((p) => ofrecer(p, e.idioma, "elegir", "boton")), principal: ofrecer(primero, e.idioma, "elegir") };
@@ -797,7 +798,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
       }
       return pintar();
     }
-    e.error = textoDelErrorDeLaOrden(r);
+    e.error = textoDelErrorDeLaOrden(r, !!p.unidad);
     e.arreglo = r.clave === "clErrSesion" || r.clave === "altaErrCuentaDeOtro" ? "ninguno" : "probar";
     if (NO_SE_VENDE.has(r.motivo)) {
       // Ese paquete dejó de venderse: no se ofrece más, y se dice por qué.

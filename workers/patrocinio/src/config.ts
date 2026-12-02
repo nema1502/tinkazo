@@ -429,7 +429,7 @@ export const unidadDe = (cfg: Pick<Config, "precios">): Producto | null => cfg.p
 /**
  * Lee `PRECIOS`: `producto:usdc:sorteos:dias` separados por coma, por ejemplo `alta:2:3:365,p10:5:10:365`.
  * El producto es `alta`, `p10`, `p50` o `sorteo`, sin repetir, y `alta` o `sorteo` tiene que estar. `sorteo` es el precio
- * de un sorteo y por eso lleva 1 en sorteos (`sorteo:1:1:365`). El monto es positivo, con punto y hasta 7 decimales.
+ * de un sorteo y por eso lleva 1 en sorteos (`sorteo:0.50:1:365`). El monto es positivo, con punto y hasta 7 decimales.
  * Sorteos de 1 a 1.000 y días de 1 a 3.650, enteros. **Cualquier cosa mal escrita rechaza todo** (devuelve null): un
  * precio a medias no se vende.
  */

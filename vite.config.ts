@@ -13,8 +13,10 @@ import {
   gratisMesEnElBuild,
   problemasDeLasPaginasConCobro,
   problemasDeLasPaginasEnOficial,
+  VARIABLES_DEL_PORTERO_DE_LA_VENTA,
   VARIABLES_DEL_PORTERO_DEL_GRATIS_MES,
   problemasDelGratisMes,
+  problemasDeLaVentaConElPortero,
   problemasDelGratisMesConElPortero,
   problemasDelNumeroDelGratisMes,
   problemasDelRegaloSinDar,
@@ -204,6 +206,10 @@ const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src
  * que dicen las páginas (`problemasDelNumeroDelGratisMes`). La publicación de producción con `VITE_GRATIS_MES=1` tampoco
  * sale si el portero de la red principal, como está en `workers/patrocinio/wrangler.toml`, no tiene `GRATIS_MES = "1"` y
  * `BIENVENIDA_SORTEOS` igual a `VITE_GRATIS_MES_SORTEOS` (`problemasDelGratisMesConElPortero`).
+ *
+ * Y la publicación de producción con la venta abierta a todos tampoco sale si el portero de la red principal, como está en el
+ * mismo archivo, todavía no vende por unidad: `PRECIOS` tiene que ser el producto por unidad solo y `ALTAS_PAGO` tiene que ser
+ * `"1"` (`problemasDeLaVentaConElPortero`). Así el sitio no promete la venta antes de que el portero la haga.
  */
 function validarPaginasConCobro(): Plugin {
   return {
@@ -238,6 +244,9 @@ function validarPaginasConCobro(): Plugin {
         ...problemasDelGratisMesConElPortero(envGratisMes, delPortero),
       ];
       if (gratisMes.length) throw new Error(`El gratis por mes está a medio poner:\n- ${gratisMes.join("\n- ")}`);
+      const delPorteroVenta = toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DE_LA_VENTA);
+      const venta = problemasDeLaVentaConElPortero(envGratisMes, delPorteroVenta);
+      if (venta.length) throw new Error(`La venta por unidad está a medio poner:\n- ${venta.join("\n- ")}`);
     },
   };
 }

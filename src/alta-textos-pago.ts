@@ -5,7 +5,8 @@
  * detalles (`pagoMasDetalles`).
  *
  * Suma los que el servidor pide y el diseño no trae: el paquete que no está a la venta (`pagoNoALaVenta`, que vale para
- * el pago apagado, la venta pausada, el piso de créditos y un producto que el servidor no vende), quien ya tiene acceso
+ * el pago apagado, la venta pausada, el piso de créditos y un producto que el servidor no vende, y habla de un paquete) y
+ * su par de la venta por unidad, donde no hay paquetes (`pagoNoVendemos`, que dice lo mismo sin nombrar uno), quien ya tiene acceso
  * (`pagoYaTenes`), la orden que no es de esta cuenta (`pagoErrOrden`), mientras se pide la orden (`pagoPreparando`), la
  * nota vencida (`pagoVencida` y `pagoOtraNota`), cómo pagar cuando haya más de un medio (`pagoComoPagar`, y el nombre de
  * cada medio), las piezas con las que se dice un precio y pagar con el saldo de la cuenta (`pagoMedioSaldo`, `pagoSaldo…`,
@@ -25,6 +26,7 @@
 export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, string> } = {
   es: {
     pagoNoALaVenta: "Este paquete no se vende ahora. Lo que ya compraste sigue siendo tuyo.",
+    pagoNoVendemos: "Ahora no vendemos sorteos oficiales. Lo que ya compraste sigue siendo tuyo.",
     pagoYaTenes: "Tu cuenta ya tiene acceso al modo Oficial: no hace falta este paquete.",
     pagoErrOrden: "No encontramos esa compra en esta cuenta. Si ya pagaste, escribinos a hola@tinkazo.app.",
     pagoErrRed: "No pudimos buscar tu pago ahora. Probá de nuevo en un momento.",
@@ -127,6 +129,7 @@ export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, 
   },
   en: {
     pagoNoALaVenta: "This pack isn't on sale right now. What you already bought is still yours.",
+    pagoNoVendemos: "We aren't selling Live draws right now. What you already bought is still yours.",
     pagoYaTenes: "Your account already has access to Live mode, so you don't need this pack.",
     pagoErrOrden: "That purchase isn't on this account. If you already paid, email hola@tinkazo.app.",
     pagoErrRed: "We couldn't look for your payment right now. Try again in a moment.",

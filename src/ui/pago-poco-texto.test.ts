@@ -54,6 +54,7 @@ const ERRORES: [Texto | null, AccesoEnLaVista["arreglo"]][] = [
   [{ clave: "pagoErrRed" }, "probar"],
   [{ clave: "altaErrServicio" }, "probar"],
   [{ clave: "pagoNoALaVenta" }, "probar"],
+  [{ clave: "pagoNoVendemos" }, "probar"],
   [{ clave: "pagoErrOrden" }, "ninguno"],
   [{ clave: "clErrSesion" }, "entrar"],
   [{ clave: "altaErrCuentaDeOtro" }, "ninguno"],
