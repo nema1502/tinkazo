@@ -1003,7 +1003,8 @@ export class Cupos {
 
   /**
    * Todo lo que hay, para el exporte semanal (con la clave de administración). Con `conAltas` (el portero de mainnet),
-   * también las tablas de las altas: huellas de cupones, canjes, altas, derechos, consumos, sellos, órdenes y pagos.
+   * también las tablas de las altas: huellas de cupones, canjes, altas, derechos, las inscripciones de campaña devueltas,
+   * consumos, sellos, órdenes y pagos.
    */
   exportar(conAltas = false): Record<string, Array<Record<string, unknown>>> {
     return {
@@ -1018,6 +1019,8 @@ export class Cupos {
             canjes: this.filas("SELECT * FROM canjes ORDER BY creado"),
             altas: this.filas("SELECT * FROM altas ORDER BY creada"),
             derechos: this.filas("SELECT * FROM derechos ORDER BY id"),
+            // Las inscripciones de campaña que Tinkazo devolvió (`devolverOrganizadora`): lo que decide que un evento no vuelva a dar acceso.
+            campanas_devueltas: this.filas("SELECT * FROM campanas_devueltas ORDER BY ms, evento"),
             consumos: this.filas("SELECT * FROM consumos ORDER BY hash, derecho"),
             // Los sellos que entraron tarde y se devolvieron (`devolverSelloTardio`): van con los consumos que devolvieron.
             devoluciones: this.filas("SELECT * FROM devoluciones ORDER BY ms, hash"),

@@ -1360,6 +1360,15 @@ export class PuertaAltas {
     return r(200, { ok: true, ya: res.ya });
   }
 
+  /**
+   * `POST /v1/alta/organizadora/devuelto` (lo llama la sala con su secreto, que ya miró el Worker): dice si Tinkazo devolvió la
+   * inscripción de ese evento. Solo lee: no da acceso, no cuenta contra ningún tope, no mira el piso de créditos ni la pausa, y no
+   * escribe nada. Que esté prendida lo decide la puerta del Worker, con la misma regla de la ruta del acceso.
+   */
+  eventoDevuelto(evento: string): Respuesta {
+    return r(200, { devuelto: this.d.altas.eventoDevuelto(evento) });
+  }
+
   private fallido(usuario: string, ip: string): void {
     this.porUsuario.fallo(usuario);
     this.codigosPorIp.fallo(grupoDeIp(ip));

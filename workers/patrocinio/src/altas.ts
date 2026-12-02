@@ -567,12 +567,21 @@ export class Altas {
     });
   }
 
+  /** Si Tinkazo devolvió la inscripción de ese evento (`devolverOrganizadora`). Solo lee. */
+  eventoDevuelto(evento: string): boolean {
+    return this.filas("SELECT 1 AS n FROM campanas_devueltas WHERE evento = ?", evento).length > 0;
+  }
+
   /**
    * Antes de devolver la inscripción de una campaña (`POST /v1/admin/campanas/devolver`): quita los sorteos sin usar que dio su
    * acceso y deja el evento marcado, así no vuelve a dar acceso aunque su pago siga a la vista en la red. Todo en una transacción.
    *
-   * - Los usados quedan como están: quien opera descuenta su parte de lo que devuelve. Lo que queda del derecho vence ahora, y un
-   *   sello tardío que devuelve un sorteo a ese derecho no lo revive.
+   * - Los usados quedan como están: quien opera descuenta su parte de lo que devuelve. Lo que queda del derecho vence ahora, así que
+   *   un sorteo que vuelva a él ya no se puede usar. Un sello que entró tarde y se devuelve después (`Cupos.devolverSelloTardio`)
+   *   no vuelve a ese derecho: su sorteo vuelve en uno nuevo del mismo dueño que dura un día. Un sello que la red rechazó sin entrar
+   *   a ningún ledger (`Cupos.devolver`) sí vuelve al derecho vencido y no se puede usar: quien opera lo da a mano.
+   * - `usados` cuenta solo los sorteos de ESTE derecho. Un evento que sorteó con sorteos de otro derecho de la cuenta sale con cero
+   *   usados: antes de devolver se mira que el evento no haya sorteado (`docs/operacion.md`).
    * - Sin acceso dado (la sala nunca activó ese evento), `dados` es cero y el evento queda marcado igual.
    * - El mismo evento otra vez: `repetido`, con los números de la primera vez y sin tocar nada. Con otra cuenta que la del acceso:
    *   `otra-cuenta`, sin escribir.
