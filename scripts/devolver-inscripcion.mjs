@@ -130,7 +130,7 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
       falta: null,
       completa: false,
       salida: SALIDA.noSePudo,
-      problema: o.mirar ? "no se pudo mirar toda la red: probá de nuevo" : "no se pudo mirar toda la red: no se tocó el portero. Probá de nuevo",
+      problema: o.mirar ? "no se pudo mirar toda la red: probá de nuevo" : "no se pudo mirar toda la red. No se tocó el portero: probá de nuevo",
     };
   }
   if (!o.mirar && lectura.pagos.length === 0) {
