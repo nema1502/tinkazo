@@ -64,9 +64,6 @@
     </div>
   </section>
 
-  <!-- La pregunta, justo debajo del veredicto: secundaria y opcional, también si no pudo verificarse (src/ui/confianza.ts). Apagada hasta activar SERVICIO_CONFIANZA. -->
-  <aside id="confianza" hidden></aside>
-
   <!-- El logo que agregó quien armó el enlace corto, debajo del veredicto y solo en verde o amarillo (src/ui/logo-franja.ts). -->
   <aside class="logo-franja" id="logo-franja" role="note" hidden></aside>
 
@@ -86,6 +83,9 @@
       </div>
     </div>
   </section>
+
+  <!-- La pregunta, después del resultado: debajo de Quién ganó, de Quiero comprobarlo y del logo de la franja, para que en el celular no corra al ganador hacia abajo. Secundaria y opcional, solo con el resultado comprobado, en verde o en rojo: mientras se espera el sorteo no aparece (src/verify.ts y src/ui/confianza.ts). Prendida desde el 30 de noviembre de 2026 con SERVICIO_CONFIANZA (src/confianza-activacion.ts): no aparece en la demo, en un comprobante sin anclar ni fuera de tinkazo.app. -->
+  <aside id="confianza" hidden></aside>
 
   <!-- Ganadores y premios: quién ganó qué y cómo está cada pago, leído de la red. Detrás de la bandera VITE_PAGOS (src/verify.ts). -->
   <section class="block" id="sec-pagos" style="display:none">

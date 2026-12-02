@@ -280,9 +280,18 @@ async function main(): Promise<void> {
   actual = { proof, r: revision };
   pintarComprobaciones(proof, revision);
   contar(proof, revision);
-  if (ref) montarConfianza($("confianza"), ref);
+  if (ref && preguntaConResultado(revision)) montarConfianza($("confianza"), ref);
   // Después del resultado y de las comprobaciones, la leyenda del juego (si el enlace trae `?juego=`).
   pintarLaLeyenda();
+}
+
+/**
+ * La pregunta ¿Confiaste en el resultado? va solo con el resultado comprobado, en verde o en rojo. Mientras se espera
+ * el sorteo (la ronda no salió o el resultado no se grabó), si no se pudo leer la cadena o si la ronda no llega, no
+ * hay resultado sobre el que opinar: no aparece ni se manda nada, y aparece cuando se vuelve a abrir con el resultado.
+ */
+export function preguntaConResultado(r: Pick<Revision, "veredicto">): boolean {
+  return r.veredicto === "verde" || r.veredicto === "mal";
 }
 
 /** Cada comprobación, con lo que se vio. */
