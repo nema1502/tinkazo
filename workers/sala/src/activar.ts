@@ -424,8 +424,8 @@ export async function darAcceso(
     });
     if (r.status === 200) return { tipo: "dado" };
     if (r.status === 409) {
-      const motivo = (await r.json().catch(() => null)) as unknown;
-      return esObjeto(motivo) && motivo.motivo === "evento-devuelto" ? { tipo: "devuelto" } : { tipo: "no" };
+      const dicho = (await r.json().catch(() => null)) as unknown;
+      return esObjeto(dicho) && dicho.motivo === "evento-devuelto" ? { tipo: "devuelto" } : { tipo: "no" };
     }
     if (r.status !== 429) return { tipo: "no" };
     const x = (await r.json().catch(() => null)) as unknown;
@@ -463,13 +463,30 @@ export async function eventoDevueltoEnElPortero(f: Pedir, o: { portero: string; 
 }
 
 /**
- * Lo mismo con la configuración de la sala: sin la activación configurada (la dirección del portero) o sin su secreto no hay a quién
- * preguntarle, y es `false`. Lo usan recuperar una campaña y crear su sala, que ya no pasan por `activarCampana`.
+ * Si el texto firmado de una campaña es de una que puede tener su inscripción devuelta: una de cuentas (pasó por el portero al pagar
+ * su comisión) o una de personas con tamaño (`aforo`), que es la que paga la inscripción del evento. Una de personas sin tamaño, que
+ * es como se activa hoy con el cobro del evento apagado, no pregunta nada: con ese cobro apagado la sala se porta como siempre. Un
+ * texto que no se lee, tampoco.
  */
-export function eventoDevueltoDeLaSala(f: Pedir, env: VariablesDeActivar, evento: string): Promise<boolean> {
+export function conInscripcionDelEvento(texto: string): boolean {
+  try {
+    const c = JSON.parse(texto) as unknown;
+    return esObjeto(c) && (c.identidad !== "persona" || c.aforo !== undefined);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lo mismo con la configuración de la sala y el texto firmado de la campaña: sin la activación configurada (la dirección del portero)
+ * o sin su secreto no hay a quién preguntarle, y con un texto que no puede tener su inscripción devuelta no hace falta: es `false`.
+ * Lo usan recuperar una campaña y crear su sala, que ya no pasan por `activarCampana`.
+ */
+export function eventoDevueltoDeLaSala(f: Pedir, env: VariablesDeActivar, evento: string, texto: string): Promise<boolean> {
   const config = configDeActivar(env);
   const secreto = env.SALA_SECRETO;
   if (config === null || typeof secreto !== "string" || secreto.length < SALA_SECRETO_MINIMO) return Promise.resolve(false);
+  if (!conInscripcionDelEvento(texto)) return Promise.resolve(false);
   return eventoDevueltoEnElPortero(f, { portero: config.portero, secreto, evento });
 }
 

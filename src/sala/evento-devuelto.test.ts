@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { eventoDevueltoDeLaSala, eventoDevueltoEnElPortero } from "../../workers/sala/src/activar";
+import { conInscripcionDelEvento, eventoDevueltoDeLaSala, eventoDevueltoEnElPortero } from "../../workers/sala/src/activar";
 import { HORA_DE_LA_PRUEBA, PERSONAS_PRENDIDAS, SECRETO_DE_SALA, VARIABLES_DE_ACTIVAR, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
 import { firmarParaLaPrueba } from "./mundo-sala";
 
@@ -20,7 +20,9 @@ let activada: { texto: string; firma: string };
 const recuperar = (): Promise<Response> => m.mundo.pedir("/v1/campana/recuperar", { cuerpo: { sesion: m.organizadora.token, evento: EVENTO } });
 const crear = (archivo: { texto: string; firma: string }): Promise<Response> => m.mundo.pedir("/v1/campana", { cuerpo: archivo });
 const salaDelEvento = (): unknown[] => m.mundo.ejecutar("cupos", "SELECT sala FROM eventos_campana WHERE evento = ?", EVENTO);
-const firmadoAMano = (): { texto: string; firma: string } => firmarParaLaPrueba(m.mundo.llavePrivada, m.campana());
+/** Una campaña de personas con tamaño: la que paga la inscripción del evento. Sin `aforo` no tiene inscripción que devolver. */
+const CON_TAMANO = { aforo: 150 };
+const firmadoAMano = (): { texto: string; firma: string } => firmarParaLaPrueba(m.mundo.llavePrivada, m.campana(CON_TAMANO));
 
 async function armar(extra: Record<string, string> = {}): Promise<void> {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -30,9 +32,9 @@ async function armar(extra: Record<string, string> = {}): Promise<void> {
 }
 
 /** Deja pagada y activada la campaña de la prueba: el texto y la firma que la sala entregó. */
-async function activarLaCampana(): Promise<void> {
+async function activarLaCampana(cambios: Record<string, unknown> = CON_TAMANO): Promise<void> {
   m.horizon.pagos = [m.pagoCompleto(EVENTO)];
-  const r = await m.activar({ texto: JSON.stringify(m.campana()), sesion: m.organizadora.token });
+  const r = await m.activar({ texto: JSON.stringify(m.campana(cambios)), sesion: m.organizadora.token });
   expect(r.status).toBe(200);
   activada = (await r.json()) as { texto: string; firma: string };
 }
@@ -144,6 +146,27 @@ describe("usar la campaña en esta compu con la inscripción devuelta", () => {
   });
 });
 
+describe("con el cobro del evento apagado la sala no pregunta nada", () => {
+  beforeEach(async () => {
+    await armar();
+    // Una campaña de personas sin tamaño: como se activa hoy, sin inscripción que devolver.
+    await activarLaCampana({});
+    m.portero.devueltos.add(EVENTO);
+  });
+
+  it("usar la campaña en esta compu la entrega y no le pregunta al portero", async () => {
+    const r = await recuperar();
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ estado: "activada", texto: activada.texto, firma: activada.firma });
+    expect(m.portero.consultas).toEqual([]);
+  });
+
+  it("crear su sala no le pregunta al portero", async () => {
+    expect((await crear(activada)).status).toBe(201);
+    expect(m.portero.consultas).toEqual([]);
+  });
+});
+
 describe("crear la sala con la inscripción devuelta", () => {
   beforeEach(async () => {
     await armar();
@@ -200,6 +223,15 @@ describe("crear la sala con la inscripción devuelta", () => {
   });
 });
 
+describe("qué campañas pueden tener una inscripción devuelta", () => {
+  it("una de cuentas y una de personas con tamaño sí, y una de personas sin tamaño o un texto que no se lee, no", () => {
+    expect(conInscripcionDelEvento(JSON.stringify({ evento: EVENTO }))).toBe(true);
+    expect(conInscripcionDelEvento(JSON.stringify({ evento: EVENTO, identidad: "persona", aforo: 150 }))).toBe(true);
+    expect(conInscripcionDelEvento(JSON.stringify({ evento: EVENTO, identidad: "persona" }))).toBe(false);
+    for (const malo of ["no es json", "", "null", "[]", "7"]) expect(conInscripcionDelEvento(malo), malo).toBe(false);
+  });
+});
+
 describe("la pregunta, sola", () => {
   const sala = { portero: "https://pm.tinkazo.app", secreto: SECRETO_DE_SALA, evento: EVENTO };
 
@@ -240,11 +272,13 @@ describe("la pregunta, sola", () => {
   it("sin la activación configurada, sin dirección o con un secreto corto, no pregunta", async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ devuelto: true })));
     const env = { ...VARIABLES_DE_ACTIVAR, ...PERSONAS_PRENDIDAS };
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, ACTIVAR_AL_PAGAR: "0" }, EVENTO)).toBe(false);
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, PORTERO_URL: "" }, EVENTO)).toBe(false);
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, SALA_SECRETO: "corto" }, EVENTO)).toBe(false);
+    const texto = JSON.stringify({ evento: EVENTO, identidad: "persona", aforo: 150 });
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, ACTIVAR_AL_PAGAR: "0" }, EVENTO, texto)).toBe(false);
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, PORTERO_URL: "" }, EVENTO, texto)).toBe(false);
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, SALA_SECRETO: "corto" }, EVENTO, texto)).toBe(false);
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, JSON.stringify({ evento: EVENTO, identidad: "persona" }))).toBe(false);
     expect(f).not.toHaveBeenCalled();
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO)).toBe(true);
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, texto)).toBe(true);
     expect(f).toHaveBeenCalledTimes(1);
   });
 });

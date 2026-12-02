@@ -1843,7 +1843,7 @@ function depsDeTus(env: Env, ip: string, ahora: number): DepsDeTus {
     huellaDe: sha256Hex,
     avisoDeTomaPrendido: correoDeTomaPrendido(env),
     // Una inscripción que Tinkazo devolvió no entrega su archivo: se le pregunta al portero (solo lectura, falla abierta).
-    devuelto: (evento) => eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, evento),
+    devuelto: (evento, texto) => eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, evento, texto),
   };
 }
 
@@ -2202,10 +2202,11 @@ const rutas = {
       // Una campaña de personas solo se crea con el interruptor y el identificador de Google puestos. Las de cuentas no pasan por acá.
       if (c.identidad === "persona" && !personasPrendido(env)) return json({ error: "personas-apagadas" }, 503, h);
       // Una campaña que firmó la activación automática pasó por el portero al pagarse. Si Tinkazo devolvió después la inscripción de su
-      // evento, no se crea su sala (409 evento-devuelto). La que firma Tinkazo a mano no se mira: es la salida cuando se vuelve al mismo
-      // día y hora a propósito. Si el portero no contesta, contesta mal o no tiene la ruta, la sala se crea como siempre.
+      // evento, no se crea su sala (409 evento-devuelto). Solo se pregunta por una de cuentas o de personas con tamaño (la que paga la
+      // inscripción): con el cobro del evento apagado, la sala no pregunta nada. La que firma Tinkazo a mano no se mira: es la salida
+      // cuando se vuelve al mismo día y hora a propósito. Si el portero no contesta, contesta mal o no tiene la ruta, se crea como siempre.
       const firmaAuto = llavePublicaAuto(env);
-      if (verificarFirma(c.texto, c.firma, firmaAuto) && (await eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, c.evento))) {
+      if (verificarFirma(c.texto, c.firma, firmaAuto) && (await eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, c.evento, c.texto))) {
         return json({ error: "evento-devuelto" }, 409, h);
       }
       const vida = vidaDeCampana(env, req.url);

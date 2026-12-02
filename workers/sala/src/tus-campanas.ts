@@ -75,10 +75,11 @@ export interface DepsDeTus {
   avisoDeTomaPrendido: boolean;
   /**
    * Si Tinkazo devolvió la inscripción de este evento, según el portero (solo lectura). Se mira antes de entregar el texto y la
-   * firma de una campaña activada. Cualquier falla del portero es `false`: un corte nunca frena un evento en vivo. Sin esta
-   * dependencia (las pruebas viejas, una sala sin portero), nada se pregunta.
+   * firma de una campaña activada, y lleva ese texto: solo una campaña con inscripción (de cuentas, o de personas con tamaño)
+   * pregunta. Cualquier falla del portero es `false`: un corte nunca frena un evento en vivo. Sin esta dependencia (las pruebas
+   * viejas, una sala sin portero), nada se pregunta.
    */
-  devuelto?: (evento: string) => Promise<boolean>;
+  devuelto?: (evento: string, texto: string) => Promise<boolean>;
 }
 
 /** El pedido de quien organiza: la sesión y, para usar una campaña, el evento. */
@@ -202,7 +203,7 @@ export async function recuperarCampana(sesion: string, evento: string, d: DepsDe
 
   if (!ficha.hayFila || (ficha.sala === null && ahora - (ficha.enMs ?? 0) >= ESPERA_RESERVA_MS)) {
     if (terminada) return sinAviso(error(409, "terminada"));
-    if (await d.devuelto?.(evento)) return sinAviso(error(409, "evento-devuelto"));
+    if (await d.devuelto?.(evento, ficha.texto)) return sinAviso(error(409, "evento-devuelto"));
     return sinAviso({ estado: 200, cuerpo: { estado: "activada", texto: ficha.texto, firma: ficha.firma } });
   }
   if (ficha.sala === null) return sinAviso(error(409, "ocupado"));
@@ -223,7 +224,7 @@ async function ofrecerSalaMuerta(
   if (terminada) return error(409, "terminada");
   if (ficha.duena !== cuenta) return error(404, "no-existe");
   // Antes de reescribir la huella: una inscripción devuelta no entrega el texto ni deja la sala lista para reemplazar.
-  if (await d.devuelto?.(evento)) return error(409, "evento-devuelto");
+  if (await d.devuelto?.(evento, ficha.texto)) return error(409, "evento-devuelto");
   const anterior = d.nuevoToken();
   if (!(await d.cupos.reescribirHuella(evento, sala, await d.huellaDe(anterior)))) return error(409, "ocupado");
   return { estado: 200, cuerpo: { estado: "activada", texto: ficha.texto, firma: ficha.firma, anterior } };
