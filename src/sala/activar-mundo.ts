@@ -75,9 +75,19 @@ export interface HorizonFalso {
 }
 
 export interface PorteroFalso {
-  /** Dice que sí, rechaza el secreto, no contesta, está apagado o tiene lleno el tope del día. */
-  modo: "ok" | "rechaza" | "corte" | "apagado" | "cupo";
+  /**
+   * Dice que sí, rechaza el secreto, no contesta, está apagado, tiene lleno el tope del día o dice que Tinkazo devolvió la
+   * inscripción del evento (`409 evento-devuelto` al pedir el acceso).
+   */
+  modo: "ok" | "rechaza" | "corte" | "apagado" | "cupo" | "devuelto";
+  /** Los pedidos de acceso (`POST /v1/alta/organizadora`), con la pregunta del panel. No incluye la pregunta de solo lectura. */
   llamadas: { cabeceras: Record<string, string>; cuerpo: unknown }[];
+  /** Los eventos que la pregunta de solo lectura (`POST /v1/alta/organizadora/devuelto`) dice que se devolvieron. */
+  devueltos: Set<string>;
+  /** Cómo contesta esa pregunta: bien, con una respuesta que no se entiende, o como el portero de antes, sin la ruta. */
+  consulta: "ok" | "basura" | "sin-ruta";
+  /** Las preguntas de solo lectura que llegaron, con sus cabeceras. */
+  consultas: { cabeceras: Record<string, string>; cuerpo: unknown }[];
 }
 
 export interface MundoDeActivar {
@@ -125,7 +135,7 @@ export async function montarMundoDeActivar(
   const dePersonas = opciones.campana === "personas";
   const mundo = await montarMundo({ ...VARIABLES_DE_ACTIVAR, ...(dePersonas ? PERSONAS_PRENDIDAS : {}), ...extra });
   const horizon: HorizonFalso = { pagos: [], saldo: "1000.0000000", caido: false, paginasPedidas: 0, cuentasMiradas: [], pagosSinCuenta: false };
-  const portero: PorteroFalso = { modo: "ok", llamadas: [] };
+  const portero: PorteroFalso = { modo: "ok", llamadas: [], devueltos: new Set(), consulta: "ok", consultas: [] };
   const organizadora = personaDePrueba(mundo, 1);
   const delProveedor = globalThis.fetch;
   // El corte queda fijo, sin depender de la hora en que se montó el mundo.
@@ -169,12 +179,23 @@ export async function montarMundoDeActivar(
         cabeceras[nombre] = valor;
       });
       const cuerpo = JSON.parse(String(init?.body)) as unknown;
-      portero.llamadas.push({ cabeceras, cuerpo });
       const responder = (estado: number, x: unknown): Response => new Response(JSON.stringify(x), { status: estado });
+      // La pregunta de solo lectura: no da acceso ni se cuenta entre los pedidos de acceso.
+      if (u.pathname === "/v1/alta/organizadora/devuelto") {
+        portero.consultas.push({ cabeceras, cuerpo });
+        if (portero.consulta === "sin-ruta") return responder(404, { motivo: "no-existe" });
+        if (portero.modo === "rechaza") return responder(401, { motivo: "secreto" });
+        if (portero.modo === "apagado") return responder(503, { motivo: "apagada" });
+        if (portero.consulta === "basura") return new Response("no es json", { status: 200 });
+        const evento = typeof cuerpo === "object" && cuerpo !== null && "evento" in cuerpo ? String((cuerpo as { evento: unknown }).evento) : "";
+        return responder(200, { devuelto: portero.devueltos.has(evento) });
+      }
+      portero.llamadas.push({ cabeceras, cuerpo });
       if (portero.modo === "rechaza") return responder(401, { motivo: "secreto" });
       if (portero.modo === "apagado") return responder(503, { motivo: "apagada" });
       // Como el portero de verdad: con el secreto bien, un cuerpo sin cuenta es 400 forma y no escribe nada.
       if (typeof cuerpo !== "object" || cuerpo === null || !("cuenta" in cuerpo)) return responder(400, { motivo: "forma" });
+      if (portero.modo === "devuelto") return responder(409, { motivo: "evento-devuelto" });
       if (portero.modo === "cupo") return responder(429, { motivo: "cupo", liberaEn: Date.now() + 2 * 3_600_000 });
       return responder(200, { ok: true, ya: false });
     }
