@@ -24,8 +24,13 @@ export type EstadoDeComision =
   | { tipo: "falta-cargar"; cargar: bigint; saldo: bigint; falta: bigint; sale: bigint; monto: bigint }
   /** Todo listo: `sale` es lo que de verdad sale de la cuenta con este pago, y `saldo` lo que tiene, para decírselo. */
   | { tipo: "lista"; sale: bigint; saldo: bigint }
-  /** Se paga desde otra billetera: `monto` es lo que se pide. Con `entrar`, el camino principal es entrar con Google. */
-  | { tipo: "otra-billetera"; monto: bigint; entrar: boolean }
+  /**
+   * Se paga desde otra billetera: `monto` es lo que se pide. Con `entrar`, el camino principal es entrar con Google. Con
+   * `sinMargen`, es la diferencia de un evento que se agrandó después de pagar, con tantos premios que un segundo pago con la
+   * cuenta no deja envíos para mandarlos todos el mismo día: un borrador no puede pagar desde otra billetera, así que el panel lo dice
+   * y manda a cambiar el tamaño o los premios en lugar de pedir un pago que no tiene a dónde ir.
+   */
+  | { tipo: "otra-billetera"; monto: bigint; entrar: boolean; sinMargen?: true }
   /** La campaña pide sellar con otra cuenta que la de esta sesión. */
   | { tipo: "otra-cuenta" }
   /**
@@ -116,7 +121,9 @@ export function estadoDeComision(e: EntradaDeComision): EstadoDeComision {
   if (sale === null) return { tipo: "otra-billetera", monto, entrar: false };
   // Un segundo pago con la cuenta gasta otro envío del día: con los dos pagos y un envío por premio, tiene que quedar uno de margen
   // para un intento que falle. Si no queda (8 premios), la diferencia se paga desde otra billetera, que no gasta envíos.
-  if (llegado > 0n && e.cuantosEnvios !== undefined && 2 + e.cuantosEnvios >= ENVIOS_POR_DIA) return { tipo: "otra-billetera", monto, entrar: false };
+  if (llegado > 0n && e.cuantosEnvios !== undefined && 2 + e.cuantosEnvios >= ENVIOS_POR_DIA) {
+    return { tipo: "otra-billetera", monto, entrar: false, sinMargen: true };
+  }
   if (e.portero === null) return { tipo: "mirando" };
   if (e.portero === "sin-respuesta") return { tipo: "sin-mirar" };
   if (e.portero === "no" || e.rechazos >= RECHAZOS_QUE_SE_AGUANTAN) return { tipo: "ahora-no", monto };

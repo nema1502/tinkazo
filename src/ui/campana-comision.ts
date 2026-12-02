@@ -137,7 +137,8 @@ export interface ContextoDeComision {
 const montoTiene = (unidades: bigint, idioma: Lang): string => montoConCentavos(unidades, idioma, "abajo");
 const montoSale = (unidades: bigint, idioma: Lang): string => montoConCentavos(unidades, idioma, "arriba");
 
-export type AccionDeComision = "cargar" | "pagar" | "mirar" | "entrar";
+/** `armar` lleva al armador a cambiar el tamaño o los premios, sin soltar el borrador: lo pagado sigue atado a su evento. */
+export type AccionDeComision = "cargar" | "pagar" | "mirar" | "entrar" | "armar";
 
 /** Lo que se dibuja de un estado. `null` en una parte es lo de siempre. */
 export interface DescripcionDeComision {
@@ -726,6 +727,17 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
           plegado: null,
         };
       case "otra-billetera":
+        // Un borrador al que se le agrandó el evento con 8 premios o más: no se puede pagar la diferencia ni con la cuenta (dos pagos y
+        // ocho envíos no entran en el día) ni desde otra billetera (un borrador no la ofrece). Se dice claro y se ofrece cambiarlo.
+        if (e.sinMargen && borrador) {
+          return {
+            titulo: tx("cpoCmSinMargenT"),
+            linea: tx("cpoCmSinMargenL"),
+            principal: { texto: tx("cpoCmSinMargenBoton"), accion: "armar", apagado: false },
+            secundario: null,
+            plegado: null,
+          };
+        }
         return {
           titulo: tx("cpoCmOtraT"),
           // Si se puede entrar con Google, la línea dice lo mismo que el botón y pagar a mano queda plegado.

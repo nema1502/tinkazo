@@ -3099,6 +3099,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         if (accion === "cargar") cm?.cargar();
         else if (accion === "pagar") void cm?.pagar();
         else if (accion === "mirar") void cm?.mirar();
+        // Cambiar el tamaño o los premios: al armador, sin soltar el borrador (lo pagado sigue atado a su evento).
+        else if (accion === "armar") deps.ir?.("/crear-campana.html");
         // Con el correo abierto, la campaña pide Google: ahí no se ofrece el selector con el correo. Con otra billetera, sí.
         else if (cm?.estado().tipo === "solo-google") entrarConGoogle();
         else deps.cambiarDeCuenta?.();
