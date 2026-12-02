@@ -93,7 +93,8 @@ PORTERO_URL = "https://pm.tinkazo.app"
 EVENTO_AL_PAGAR = "0"
 # EVENTO_CON_DOLARES: la campaña de personas con premios en dólares paga también el evento.
 EVENTO_CON_DOLARES = "0"
-# Lo que cuesta el evento de hasta 150 personas y el de hasta 300.
+# Lo que cuesta el evento de hasta 150 personas y el de hasta 300. Se ponen "3" y "5" al prender, con el ensayo de 3 dólares antes de
+# abrirlo a todos (docs/operacion.md, El cobro del evento).
 EVENTO_PRECIO_CHICO = ""
 EVENTO_PRECIO_GRANDE = ""
 # Secretos (se cargan con `npx wrangler@4 secret put`, nunca en este archivo): CAMPANAS_LLAVE_AUTO (la llave privada Ed25519
