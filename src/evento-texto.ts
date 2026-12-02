@@ -1,4 +1,5 @@
-import { DOLAR, comisionDe, dolaresEnTexto, totalACargar } from "./campana/comision";
+import { servicioDeLaCampana } from "./campana/cobro-evento";
+import { DOLAR, dolaresEnTexto, totalACargar } from "./campana/comision";
 import { type TextoDeLaComision, comisionTexto, conLaComision } from "./comision-texto";
 import { type Lang, getLang, textos } from "./idioma";
 import { comisionDelBuild } from "./stellar/comision-config";
@@ -44,7 +45,8 @@ export function eventoTexto(idioma: Lang = getLang(), env: Record<string, unknow
   let x: string | null = null;
   if (cobro.conDolares) {
     const premios = Array.from({ length: PREMIOS_DEL_EJEMPLO }, () => PREMIO_DEL_EJEMPLO);
-    const servicio = comisionDe(premios, comision.pb, comision.minimo) + chico;
+    // El mismo servicio que arma el panel y exige la sala: la comisión de los premios más la inscripción de hasta 150.
+    const servicio = servicioDeLaCampana({ premios, enMano: false }, comision.pb, comision.minimo, chico);
     x = dolaresEnTexto(totalACargar(premios, servicio) + comision.costo * BigInt(PREMIOS_DEL_EJEMPLO), idioma);
   }
   return { chico: monto(chico, idioma), grande: monto(cobro.precios[300], idioma), x };

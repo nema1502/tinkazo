@@ -215,9 +215,11 @@ describe("agrandar después de pagar con 8 premios en dólares (issue 347)", () 
     expect(a.control.estado()).toMatchObject({ tipo: "lista" });
   });
 
-  it("sin el evento en el pago (una campaña de cuentas) nada cambia", async () => {
-    const a = await armar({ ...deCuentas(), premios: Array.from({ length: 8 }, () => 5n * DOLAR) }, { evento: AMBOS, saldo: d(200), red: PAGO_EL_CHICO });
-    expect(a.control.estado().tipo).not.toBe("otra-billetera");
+  it("sin el evento en el pago (una campaña de cuentas) nada cambia: con una parte pagada se completa con la cuenta", async () => {
+    // Ocho premios de 50: la comisión es 8,00 y el umbral 7,50. Con 5 ya llegados faltan 2,50 y salen 3,00.
+    const cuentas: Campana = { ...deCuentas(), premios: Array.from({ length: 8 }, () => 50n * DOLAR) };
+    const a = await armar(cuentas, { evento: AMBOS, saldo: d(500), red: { tipo: "no-pagada", suma: d(5) } });
+    expect(a.control.estado()).toEqual({ tipo: "lista", sale: d(3), saldo: d(500) });
   });
 });
 
