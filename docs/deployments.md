@@ -72,7 +72,7 @@ Testnet y mainnet comparten los parámetros de renta (al 4 de noviembre de 2026,
 Notas:
 - La verificación BLS es barata: la parte no reembolsable de `draw` (CPU, lectura, tamaño) fue de 29 672 stroops, 0,003 XLM. Es posible gracias a las funciones nativas de BLS12-381 del host, incorporadas por [CAP-0059](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0059.md) en el protocolo 22. Casi todo el fee de `seal` y `draw` es renta de las dos entradas persistentes por 120 días.
 - La renta del código depende del tamaño del módulo compilado, no del WASM crudo: un contrato de 11,4 KB paga como si ocupara unos 110 KB. Mantenerlo chico importa.
-- `extend` puede llamarlo cualquiera; el mantenedor lo corre cuando el TTL baja de 60 días. Si nadie lo hace y las entradas se archivan, la siguiente transacción las restaura pagando la renta (protocolo 23+).
+- `extend` puede llamarlo cualquiera; el mantenedor lo corre cuando el TTL baja de 60 días. Desde el 2 de diciembre de 2026 lo mira cada día `.github/workflows/vigilar-renta.yml` (`scripts/check-renta.mjs --red mainnet --dias 60`): la corrida falla, y GitHub avisa por correo, cuando a la instancia o al código les quedan menos de 60 días, y vuelve a fallar cada día hasta que alguien extienda. Si nadie lo hace y las entradas se archivan, la siguiente transacción las restaura pagando la renta (protocolo 23+).
 
 ## Costo según la cantidad de ganadores
 
