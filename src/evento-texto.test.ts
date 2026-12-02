@@ -240,6 +240,24 @@ describe("el diccionario del sitio con el cobro prendido", () => {
     expect((await faq(SOLO_CON_DOLARES)).en).toContain("you pay 3 digital dollars for the whole event");
   });
 
+  it("con solo el premio en mano dice que es para los eventos con premio en mano: una campaña con dólares no paga la inscripción", async () => {
+    const hoy = await faq(COMISION);
+    const solo = await faq(SOLO_EN_MANO);
+    expect(solo.es.slice(hoy.es.length).trim()).toBe(
+      "Si organizás un evento con premio en mano y querés que la gente se anote sola, pagás 3 dólares digitales por todo el evento hasta 150 personas y 5 hasta 300. Anotarse es gratis.",
+    );
+    expect(solo.en.slice(hoy.en.length).trim()).toBe(
+      "If you run an event with a prize handed over in person and want people to sign up on their own, you pay 3 digital dollars for the whole event for up to 150 people and 5 for up to 300. Signing up is free.",
+    );
+    // Con los dos cobros (o con el de los dólares) la frase es la general.
+    for (const env of [AMBOS, SOLO_CON_DOLARES]) {
+      const con = await faq(env);
+      expect(con.es.slice(hoy.es.length).trim()).toMatch(/^Si organizás un evento y querés/);
+      expect(con.es).not.toContain("con premio en mano y querés");
+      expect(con.en).not.toContain("handed over in person");
+    }
+  });
+
   it("la portada y su respuesta salen de los mismos números que el resto", () => {
     expect(faqConElEvento(AMBOS)).toEqual({
       es: expect.stringContaining("3 dólares digitales por todo el evento hasta 150 personas y 5 hasta 300"),
@@ -319,13 +337,15 @@ describe("Términos y la devolución si cambia el día", () => {
     const t = dicho(document.querySelector("#inscripcion"));
     expect(t).toContain("Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo");
     expect(t).toContain("te devolvemos el pago anterior");
-    expect(t).toContain("menos la parte de los sorteos oficiales que esa inscripción te dio y ya usaste");
+    expect(t).toContain("menos la parte del pago que corresponde a los sorteos que ya usaste");
+    expect(t).not.toContain("que esa inscripción te dio");
     expect(t).toContain("Los que no usaste se quitan");
     expect(t).toContain("nunca paga quien participa");
     setLang("en");
     const e = dicho(document.querySelector("#inscripcion"));
     expect(e).toContain("it is a different event and you pay again");
     expect(e).toContain("we refund the earlier payment");
+    expect(e).toContain("minus the part of the payment that corresponds to the Live draws you already used");
     expect(e).toContain("people taking part never pay");
   });
 });
@@ -357,9 +377,17 @@ describe("la tarjeta y el detalle de la campaña de empresa", () => {
   it("el detalle de más abajo no repite el ejemplo de antes (122,40) junto al nuevo, ni deja marcadores", () => {
     abrir(AMBOS);
     const detalle = dicho(document.querySelector('[data-i="prComisionEvento"]'));
-    expect(detalle).toContain("2 % del total de los premios, con un mínimo de 1,50, y el precio del evento según cuánta gente se anota");
+    expect(detalle).toContain("2 % del total de los premios, con un mínimo de 1,50, y el precio del evento según el tamaño que elijas, hasta 150 o hasta 300 personas");
+    expect(detalle).not.toContain("según cuánta gente se anota");
     expect(document.body.textContent).not.toContain("122,40");
     expect(detalle).not.toMatch(/\{[a-z]+\}/);
+  });
+
+  it("en inglés, el detalle dice el tamaño que se elige y no cuánta gente se anota", () => {
+    abrir(AMBOS, "en");
+    const detalle = dicho(document.querySelector('[data-i="prComisionEvento"]'));
+    expect(detalle).toContain("according to the size you choose, up to 150 or up to 300 people");
+    expect(detalle).not.toContain("how many people sign up");
   });
 
   it("con solo el premio en mano, la tarjeta y el detalle quedan como están (no hay campaña con dólares que cobrar)", () => {
@@ -380,7 +408,19 @@ describe("la tarjeta y el detalle de la campaña de empresa", () => {
 });
 
 describe("los textos nuevos", () => {
-  const CLAVES = ["prEventoT", "prEvento", "prCardCompanyLineEvento", "prComisionEvento", "tmEventoT", "tmEventoB", "tmEventoDia"];
+  const CLAVES = [
+    "prEventoT",
+    "prEvento",
+    "prEventoDolares",
+    "prCardCompanyLineEvento",
+    "prComisionEvento",
+    "tmEventoT",
+    "tmEventoB",
+    "tmEventoBDolares",
+    "tmEventoDia",
+  ];
+  /** Un texto sin su marcado: el que lleva un enlace (`tmEventoDia`) tiene comillas en el atributo y no son del texto. */
+  const sinMarcado = (t: unknown): string => String(t).replace(/<[^>]+>/g, "");
 
   it("están en los dos idiomas", () => {
     for (const k of CLAVES) {
@@ -397,7 +437,7 @@ describe("los textos nuevos", () => {
   it("sin punto y coma, comillas, rayas largas, punto medio ni exclamaciones, y sin palabras de azar", () => {
     for (const idioma of ["es", "en"] as const) {
       for (const k of CLAVES) {
-        const t = String(T[idioma][k]);
+        const t = sinMarcado(T[idioma][k]);
         expect(t, `${idioma}.${k}`).not.toMatch(/[;«»"“”—–·¡!]/u);
         expect(t, `${idioma}.${k}`).not.toMatch(/\b(?:rifa|loter[ií]a|boleto|ticket|apuesta|raffle|lottery|bet|fee)\b/iu);
       }
@@ -405,17 +445,30 @@ describe("los textos nuevos", () => {
   });
 
   it("los que dicen el precio dicen quién paga y que anotarse es gratis, y ninguno escribe un precio", () => {
-    for (const k of ["prEvento", "tmEventoB"]) {
+    for (const k of ["prEvento", "prEventoDolares", "tmEventoB", "tmEventoBDolares"]) {
       expect(String(T.es[k]), `es.${k}`).toMatch(/quien organiza/);
       expect(String(T.es[k]), `es.${k}`).toMatch(/gratis/);
       expect(String(T.en[k]), `en.${k}`).toMatch(/organizer/);
       expect(String(T.en[k]), `en.${k}`).toMatch(/free/);
     }
     // Los únicos números escritos son los topes de personas: los precios salen de la configuración.
-    for (const k of ["prEvento", "tmEventoB"]) {
+    for (const k of ["prEvento", "prEventoDolares", "tmEventoB", "tmEventoBDolares"]) {
       for (const idioma of ["es", "en"] as const) {
         expect(String(T[idioma][k]).replace(/\b(?:150|300)\b/g, ""), `${idioma}.${k}`).not.toMatch(/\d/);
       }
+    }
+  });
+
+  it("dicen que se paga una vez por evento y no una sola vez, y que la inscripción incluye los sorteos oficiales del evento", () => {
+    for (const k of ["prEvento", "prEventoDolares", "tmEventoB", "tmEventoBDolares"]) {
+      expect(String(T.es[k]), `es.${k}`).toContain("una vez por evento");
+      expect(String(T.es[k]), `es.${k}`).not.toContain("una sola vez");
+      expect(String(T.en[k]), `en.${k}`).toContain("once per event");
+      expect(String(T.en[k]), `en.${k}`).not.toMatch(/\bonce, from\b/);
+    }
+    for (const k of ["tmEventoB", "tmEventoBDolares"]) {
+      expect(String(T.es[k]), `es.${k}`).toContain("La inscripción incluye los sorteos oficiales de ese evento");
+      expect(String(T.en[k]), `en.${k}`).toContain("The sign-up includes the Live draws for that event");
     }
   });
 
@@ -423,5 +476,100 @@ describe("los textos nuevos", () => {
     for (const k of CLAVES) {
       expect(String(T.es[k]), k).not.toMatch(/\b(?:tienes|quieres|organizas|pagas|escríbenos|cambias)\b/i);
     }
+  });
+});
+
+describe("Precios y Términos con solo el primer cobro o con los dos", () => {
+  const abrir = (pagina: string, env: Record<string, unknown>, idioma: "es" | "en" = "es"): void => {
+    document.body.innerHTML = cuerpo(pagina);
+    entorno = env;
+    setLang(idioma === "es" ? "en" : "es");
+    setLang(idioma);
+  };
+  const DOLARES = /premios? en dólares|prizes in dollars/i;
+
+  it("Términos con solo el premio en mano no dice que una campaña con premios en dólares paga la inscripción", () => {
+    abrir("terminos.html", SOLO_EN_MANO);
+    const t = dicho(document.querySelector("#inscripcion"));
+    expect(t).toContain("en un evento con premio en mano");
+    expect(t).toContain("una vez por evento");
+    expect(t).toContain("La inscripción incluye los sorteos oficiales de ese evento");
+    expect(t).not.toMatch(DOLARES);
+    expect(t).not.toContain("mismo pago que la comisión");
+    expect(document.querySelector('[data-i="tmEventoBDolares"]')).toBeNull();
+    setLang("en");
+    const e = dicho(document.querySelector("#inscripcion"));
+    expect(e).toContain("at an event with a prize handed over in person");
+    expect(e).not.toMatch(DOLARES);
+    expect(e).not.toContain("same payment");
+  });
+
+  it("Términos con los dos cobros suma que con premios en dólares va en el mismo pago que la comisión", () => {
+    abrir("terminos.html", AMBOS);
+    const t = dicho(document.querySelector("#inscripcion"));
+    expect(document.querySelector('[data-i="tmEventoBDolares"]')).not.toBeNull();
+    expect(t).toContain("si la campaña reparte premios en dólares va en el mismo pago que la comisión");
+    expect(t).toContain("La inscripción incluye los sorteos oficiales de ese evento");
+    expect(t).not.toContain("en un evento con premio en mano");
+    setLang("en");
+    expect(dicho(document.querySelector("#inscripcion"))).toContain("if the campaign gives away prizes in dollars it goes in the same payment as the percentage of the prizes");
+    // Y de vuelta en español sigue siendo el de los dos cobros.
+    setLang("es");
+    expect(dicho(document.querySelector("#inscripcion"))).toContain("mismo pago que la comisión");
+  });
+
+  it("Términos con solo los premios en dólares dice lo de los dos cobros, porque ese es el que cobra la inscripción de esas campañas", () => {
+    abrir("terminos.html", SOLO_CON_DOLARES);
+    expect(dicho(document.querySelector("#inscripcion"))).toContain("mismo pago que la comisión");
+  });
+
+  it("Precios con solo el premio en mano dice que es para los eventos con premio en mano", () => {
+    abrir("precios.html", SOLO_EN_MANO);
+    const t = dicho(document.querySelector("[data-evento]"));
+    expect(t).toContain("Si organizás un evento con premio en mano y querés que la gente se anote sola");
+    expect(t).toContain("una vez por evento");
+    expect(document.querySelector('[data-i="prEventoDolares"]')).toBeNull();
+    setLang("en");
+    expect(dicho(document.querySelector("[data-evento]"))).toContain("If you run an event with a prize handed over in person");
+  });
+
+  it("Precios con los dos cobros dice lo general: si organizás un evento y querés que la gente se anote sola", () => {
+    abrir("precios.html", AMBOS);
+    const t = dicho(document.querySelector("[data-evento]"));
+    expect(t).toContain("Si organizás un evento y querés que la gente se anote sola desde su celular, pagás 3 dólares digitales");
+    expect(t).not.toContain("con premio en mano");
+    expect(document.querySelector('[data-i="prEventoDolares"]')).not.toBeNull();
+    setLang("en");
+    expect(dicho(document.querySelector("[data-evento]"))).toContain("If you run an event and want people to sign up on their own from their phones");
+  });
+
+  it("Términos: el cambio de día lleva el mismo enlace de correo que la devolución de una compra, en los dos idiomas", () => {
+    for (const idioma of ["es", "en"] as const) {
+      abrir("terminos.html", AMBOS, idioma);
+      const enlace = document.querySelector<HTMLAnchorElement>("#inscripcion a");
+      expect(enlace?.getAttribute("href"), idioma).toBe("mailto:hola@tinkazo.app");
+      expect(enlace?.textContent, idioma).toBe("hola@tinkazo.app");
+      // No sobra otro texto con el enlace a la vista: el párrafo sigue siendo uno solo.
+      expect(document.querySelectorAll("#inscripcion a"), idioma).toHaveLength(1);
+      expect(dicho(document.querySelector("#inscripcion")), idioma).not.toMatch(/\{[a-z]+\}/);
+    }
+  });
+
+  it("el correo de Términos se pinta aunque el molde se abra después del cambio de idioma", () => {
+    document.body.innerHTML = cuerpo("terminos.html");
+    setLang("en");
+    entorno = AMBOS;
+    // El molde se abre ahora, ya en inglés: el párrafo con enlace tiene que salir en inglés y no en el español del HTML.
+    pintarElEvento(document, eventoTexto("en", AMBOS), comisionTexto("en", AMBOS));
+    expect(dicho(document.querySelector("#inscripcion"))).toContain("Write to us at hola@tinkazo.app");
+  });
+
+  it("sin el cobro, la página de Términos no trae ni el correo de la devolución ni la variante de los dólares a la vista", () => {
+    document.body.innerHTML = cuerpo("terminos.html");
+    entorno = null;
+    setLang("en");
+    setLang("es");
+    expect(document.querySelector("#inscripcion")).toBeNull();
+    expect(document.body.textContent).not.toContain("Escribinos a hola@tinkazo.app y te devolvemos");
   });
 });

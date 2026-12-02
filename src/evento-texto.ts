@@ -76,6 +76,12 @@ export function pintarElEvento(raiz: ParentNode, e: TextoDelEvento | null = even
     const v = dict[el.dataset.i ?? ""];
     el.textContent = conElEvento(typeof v === "string" ? v : (el.textContent ?? ""), e);
   }
+  // Un texto con enlace (`data-i-html`, como el correo de Términos) no lo pinta el cambio de idioma mientras está en el molde: se
+  // pinta acá, con el diccionario del idioma de la página.
+  for (const el of raiz.querySelectorAll<HTMLElement>("[data-evento] [data-i-html], [data-evento][data-i-html]")) {
+    const v = dict[el.dataset.iHtml ?? ""];
+    if (typeof v === "string") el.innerHTML = conElEvento(v, e);
+  }
   if (e.x === null) return;
   for (const el of raiz.querySelectorAll<HTMLElement>("[data-i-con-evento]")) {
     const clave = el.dataset.iConEvento ?? "";
@@ -86,13 +92,19 @@ export function pintarElEvento(raiz: ParentNode, e: TextoDelEvento | null = even
   }
 }
 
-/** Lo que se suma a la respuesta de la portada sobre cuánto cuesta, en los dos idiomas, o `null` con el cobro apagado. */
+/**
+ * Lo que se suma a la respuesta de la portada sobre cuánto cuesta, en los dos idiomas, o `null` con el cobro apagado. Con solo el
+ * cobro del premio en mano, dice que es para los eventos con premio en mano.
+ */
 export function faqConElEvento(env: Record<string, unknown> = entornoDelBuild()): { es: string; en: string } | null {
   const es = eventoTexto("es", env);
   const en = eventoTexto("en", env);
   if (es === null || en === null) return null;
+  // Con solo el primer cobro (premio en mano) una campaña con premios en dólares también se anota sola y no paga la inscripción: la
+  // frase dice que es para los eventos con premio en mano. Con el segundo cobro dice lo de siempre.
+  const conDolares = es.x !== null;
   return {
-    es: `Si organizás un evento y querés que la gente se anote sola, pagás ${es.chico} dólares digitales por todo el evento hasta 150 personas y ${es.grande} hasta 300. Anotarse es gratis.`,
-    en: `If you run an event and want people to sign up on their own, you pay ${en.chico} digital dollars for the whole event for up to 150 people and ${en.grande} for up to 300. Signing up is free.`,
+    es: `Si organizás un evento${conDolares ? "" : " con premio en mano"} y querés que la gente se anote sola, pagás ${es.chico} dólares digitales por todo el evento hasta 150 personas y ${es.grande} hasta 300. Anotarse es gratis.`,
+    en: `If you run an event${conDolares ? "" : " with a prize handed over in person"} and want people to sign up on their own, you pay ${en.chico} digital dollars for the whole event for up to 150 people and ${en.grande} for up to 300. Signing up is free.`,
   };
 }
