@@ -3,7 +3,9 @@ import * as comision from "../src/campana/comision.ts";
 import * as red from "../src/campana/comision-red.ts";
 import { cuentaDePrueba } from "../src/campana/cuentas-de-prueba.ts";
 import * as pagos from "../src/stellar/pagos.ts";
-import { SALIDA, aDevolver, informe, leerCampana, leerOpciones, textoDelInforme } from "./devolver-inscripcion.mjs";
+import { AVISO_DE_USADOS, SALIDA, aDevolver, informe, leerCampana, leerOpciones, textoDelInforme } from "./devolver-inscripcion.mjs";
+
+const aTextoJson = (x) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
 
 /**
  * La herramienta para devolver una inscripción sin perder: primero el portero quita los sorteos sin usar, después dice cuánto
@@ -34,10 +36,19 @@ const pago = (monto, de = ORGANIZADORA, ficha = "10", cuando = "2026-11-30T15:00
   transaction: { successful: true, memo_type: "id", memo: NOTA },
 });
 
-function mundo(registros, portero = { estado: 200, cuerpo: { ok: true, repetido: false, dados: 3, usados: 0, quitados: 3 } }) {
+/** Un pago que salió de la cuenta que cobra hacia quien había pagado, con la misma nota: una devolución ya hecha a mano. */
+const devolucion = (monto, a = ORGANIZADORA, ficha = "20", nota = NOTA, cuando = "2026-12-01T10:00:00Z") => ({
+  ...pago(monto, RECIBE, ficha, cuando),
+  to: a,
+  from: RECIBE,
+  transaction: { successful: true, memo_type: "id", memo: nota },
+});
+
+function mundo(registros, portero = { estado: 200, cuerpo: { ok: true, repetido: false, dados: 3, usados: 0, quitados: 3 } }, { redCaida = false } = {}) {
   const llamadas = [];
   const fetch = vi.fn(async (url) => {
     const u = String(url);
+    if (redCaida) return new Response("{}", { status: 503 });
     if (u.includes(`/accounts/${RECIBE}/payments`)) return new Response(JSON.stringify({ _embedded: { records: registros } }));
     return new Response("{}", { status: 404 });
   });
@@ -96,17 +107,107 @@ describe("el informe", () => {
     expect(textoDelInforme(i)).toContain("ya se había devuelto");
   });
 
-  it("con el portero caído no se mira la red ni se dice cuánto devolver", async () => {
+  it("con el portero caído no se dice cuánto devolver", async () => {
     const m = mundo([pago("3.0000000")], "caido");
     const i = await correr(m);
     expect(i.salida).toBe(SALIDA.noSePudo);
     expect(i.devolver).toBeUndefined();
-    expect(m.fetch).not.toHaveBeenCalled();
+    expect(textoDelInforme(i)).not.toContain("A devolver");
+  });
+
+  it("mira la red ANTES de llamar al portero: marcarlo no se deshace", async () => {
+    const orden = [];
+    const m = mundo([pago("3.0000000")]);
+    m.fetch.mockImplementationOnce(async () => {
+      orden.push("red");
+      return new Response(JSON.stringify({ _embedded: { records: [pago("3.0000000")] } }));
+    });
+    m.pedirPortero.mockImplementationOnce(async () => {
+      orden.push("portero");
+      return { estado: 200, cuerpo: { ok: true, repetido: false, dados: 3, usados: 0, quitados: 3 } };
+    });
+    await correr(m);
+    expect(orden).toEqual(["red", "portero"]);
+  });
+
+  it("sin ningún pago de ese evento no llama al portero: sale con 1 y no marca nada", async () => {
+    const otro = { ...pago("3.0000000"), transaction: { successful: true, memo_type: "id", memo: "123" } };
+    for (const registros of [[], [otro]]) {
+      const m = mundo(registros);
+      const i = await correr(m);
+      expect(m.pedirPortero).not.toHaveBeenCalled();
+      expect(i.salida).toBe(SALIDA.uso);
+      expect(i.devolver).toBeNull();
+      expect(textoDelInforme(i)).toContain("No se tocó el portero");
+    }
+  });
+
+  it("con la lectura de la red a medias no llama al portero ni dice ningún monto a devolver", async () => {
+    const m = mundo([pago("3.0000000")], undefined, { redCaida: true });
+    const i = await correr(m);
+    expect(m.pedirPortero).not.toHaveBeenCalled();
+    expect(i.completa).toBe(false);
+    expect(i.salida).toBe(SALIDA.noSePudo);
+    expect(i.devolver).toBeNull();
+    expect(i.falta).toBeNull();
+    const t = textoDelInforme(i);
+    expect(t).toContain("no se pudo mirar toda la red");
+    expect(t).toContain("No se tocó el portero");
+    expect(t).not.toMatch(/A devolver|devolver \d|Falta devolver/);
+    expect(aTextoJson(i)).not.toMatch(/"devolver": "\d/);
+  });
+
+  it("con --mirar y la red a medias tampoco dice ningún monto a devolver", async () => {
+    const i = await correr(mundo([pago("3.0000000")], undefined, { redCaida: true }), { ...O, mirar: true, ref: null });
+    expect(i.salida).toBe(SALIDA.noSePudo);
+    expect(textoDelInforme(i)).not.toMatch(/A devolver|Falta devolver/);
   });
 
   it("con otra cuenta en el portero es 3 y no se devuelve nada", async () => {
     const m = mundo([pago("3.0000000")], { estado: 409, cuerpo: { motivo: "otra-cuenta" } });
     expect((await correr(m)).salida).toBe(SALIDA.rechazada);
+  });
+
+  it("lo que ya se devolvió se resta: repetir dice cuánto falta, no el total otra vez", async () => {
+    const base = { estado: 200, cuerpo: { ok: true, repetido: true, dados: 3, usados: 0, quitados: 3 } };
+    const completa = await correr(mundo([devolucion("3.0000000"), pago("3.0000000")], base));
+    expect(completa.devolver).toBe(30_000_000n);
+    expect(completa.yaDevuelto).toBe(30_000_000n);
+    expect(completa.falta).toBe(0n);
+    expect(textoDelInforme(completa)).toContain("Ya devuelto: 3,00. Falta devolver: 0,00");
+    expect(textoDelInforme(completa)).toContain("ya devuelto 3,00 a");
+
+    const parcial = await correr(mundo([devolucion("1.0000000"), pago("3.0000000")], base));
+    expect(parcial.yaDevuelto).toBe(10_000_000n);
+    expect(parcial.falta).toBe(20_000_000n);
+    expect(parcial.porCuenta).toEqual([{ de: ORGANIZADORA, devolver: 30_000_000n, yaDevuelto: 10_000_000n, falta: 20_000_000n }]);
+  });
+
+  it("lo ya devuelto se resta por cuenta: lo que salió hacia una no cubre a la otra, y de más no deja un número negativo", async () => {
+    const base = { estado: 200, cuerpo: { ok: true, repetido: false, dados: 3, usados: 0, quitados: 3 } };
+    const registros = [devolucion("9.0000000", ORGANIZADORA, "22"), pago("2.0000000", ORGANIZADORA, "11"), pago("2.5000000", OTRA, "10")];
+    const i = await correr(mundo(registros, base));
+    expect(i.porCuenta).toEqual([
+      { de: ORGANIZADORA, devolver: 20_000_000n, yaDevuelto: 90_000_000n, falta: 0n },
+      { de: OTRA, devolver: 25_000_000n, yaDevuelto: 0n, falta: 25_000_000n },
+    ]);
+    expect(i.falta).toBe(25_000_000n);
+  });
+
+  it("un pago que sale con otra nota, o que no sale de la cuenta que cobra, no cuenta como devuelto", async () => {
+    const otraNota = devolucion("3.0000000", ORGANIZADORA, "21", "123");
+    const deOtra = { ...devolucion("3.0000000", ORGANIZADORA, "22"), from: OTRA };
+    const i = await correr(mundo([otraNota, deOtra, pago("3.0000000")]));
+    expect(i.devueltos).toEqual([]);
+    expect(i.falta).toBe(30_000_000n);
+  });
+
+  it("avisa que el portero cuenta solo los usados de este acceso, con --mirar y con --ref", async () => {
+    const mirar = await correr(mundo([pago("3.0000000")]), { ...O, mirar: true, ref: null });
+    expect(textoDelInforme(mirar)).toContain("mirá que el evento no haya sorteado");
+    const ref = await correr(mundo([pago("3.0000000")]));
+    expect(textoDelInforme(ref)).toContain("mirá que el evento no haya sorteado");
+    expect(ref.aviso).toBe(AVISO_DE_USADOS);
   });
 
   it("--mirar no llama al portero: lista quién pagó y cuánto", async () => {
