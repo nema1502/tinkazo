@@ -488,7 +488,8 @@ const ESPERA_MINIMA_DEL_REINTENTO_MS = 30_000;
 /**
  * Los fallos de la activación que pueden pasar solos: la red o la sala sin contestar. Los que piden algo a la persona (entrar de
  * nuevo, cargar dólares, armar la campaña otra vez) o que son de la sala misma (apagada, sin cupo) no se vuelven a probar solos:
- * cada intento es un pedido a la sala, que lleva su cuenta de rechazos.
+ * cada intento es un pedido a la sala, que lleva su cuenta de rechazos. Un evento devuelto (`evento-devuelto`) tampoco: Tinkazo
+ * devolvió su inscripción y repetir el pedido no la reabre.
  */
 const SE_REINTENTA_SOLO: ReadonlySet<MotivoDeActivar> = new Set<MotivoDeActivar>(["red", "acceso", "sin-respuesta"]);
 
@@ -514,6 +515,8 @@ const TEXTO_DE_FALLA_AL_CREAR: Record<FallaAlCrear, string> = {
   origen: "cpoSinConexion",
   // No es una falta de conexión: repetir el pedido no lo arregla. Al abrir la inscripción lo dicen el título y la línea.
   "personas-apagadas": "cpoPersonasNoL",
+  // Tinkazo devolvió la inscripción de ese evento: el mismo texto que al activarla y al usarla en otra compu.
+  "evento-devuelto": "cpoEventoDevueltoL",
   red: "cpoSinConexion",
 };
 const TEXTO_DEL_MOTIVO: Record<MotivoDeSalida, string> = {
@@ -1419,6 +1422,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         return { clave: "cpoSeBorro", boton: null };
       case "sellada":
         return { clave: "cpoTusSelladaL", boton: null };
+      case "evento-devuelto":
+        return { clave: "cpoEventoDevueltoL", boton: null };
       case "limite":
         return { clave: "cpoAcLimiteL", boton: "usar" };
       case "sesion":
@@ -2196,6 +2201,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         // de cobrar, así que acá solo llega un pago anterior al cambio, o uno hecho a mano. No se ofrece armarla de nuevo, que
         // soltaría el borrador: se dice a quién escribir y con qué nota.
         return pagoDeCuentas(null);
+      case "evento-devuelto":
+        // Tinkazo devolvió la inscripción de este evento: reintentar no la reabre, así que no se reintenta ni sola ni a mano. Se
+        // ofrece armar la campaña con el día nuevo, que es otro evento.
+        return con("cpoAcDevueltoT", "cpoEventoDevueltoL", "cpoAcArmar", "armar");
       case "red":
       case "acceso":
         return con("cpoAcRedT", "cpoAcRedL", "cpoReintentar", "activar");

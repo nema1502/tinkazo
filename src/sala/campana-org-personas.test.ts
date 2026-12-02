@@ -26,6 +26,15 @@ function conRespuesta(estado: number, cuerpo?: unknown): { fetch: typeof fetch; 
   return { fetch: f, llamadas };
 }
 
+describe("crear la sala de un evento cuya inscripción Tinkazo devolvió", () => {
+  it("el 409 evento-devuelto vuelve con su motivo y no se confunde con ya-existe ni con falta de conexión", async () => {
+    const r = await crearCampanaEnSala(ARCHIVO, { evento: "evento-uno", red: "mainnet" }, { fetch: conRespuesta(409, { error: "evento-devuelto" }).fetch }, SERVICIO);
+    expect(r).toEqual({ ok: false, motivo: "evento-devuelto" });
+    const ya = await crearCampanaEnSala(ARCHIVO, { evento: "evento-uno", red: "mainnet" }, { fetch: conRespuesta(409, { error: "ya-existe" }).fetch }, SERVICIO);
+    expect(ya).toEqual({ ok: false, motivo: "ya-existe" });
+  });
+});
+
 describe("crear una campaña de personas en una sala que no las tiene prendidas", () => {
   it.each(["personas-apagadas", "personas-configuracion"])("el 503 %s vuelve con su motivo, nunca como falta de conexión", async (error) => {
     const x = conRespuesta(503, { error });

@@ -248,6 +248,7 @@ describe("usar una campaña en esta compu: el pedido", () => {
     [409, "terminada", "terminada"],
     [409, "sellada", "sellada"],
     [409, "ocupado", "ocupado"],
+    [409, "evento-devuelto", "evento-devuelto"],
     [409, "sin-billetera", "sin-billetera"],
     [429, "pausa", "limite"],
     [429, "cupo-cuenta", "limite"],

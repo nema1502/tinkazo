@@ -67,6 +67,7 @@ describe("activar la campaña", () => {
     [503, "sin-llave", "sin-llave"],
     [503, "sin-pollar", "sin-pollar"],
     [409, "cuentas-con-dolares", "cuentas-con-dolares"],
+    [409, "evento-devuelto", "evento-devuelto"],
   ])("el %i con %s se cuenta como %s", async (estado, error, motivo) => {
     const x = conRespuesta(estado, { error });
     expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo });
@@ -157,6 +158,19 @@ describe("una campaña de cuentas con premios en dólares", () => {
   it("el mismo código con otro estado es sin respuesta", async () => {
     const x = conRespuesta(400, { error: "cuentas-con-dolares" });
     expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "sin-respuesta" });
+  });
+});
+
+describe("un evento cuya inscripción Tinkazo devolvió", () => {
+  it("el 409 evento-devuelto tiene su propio motivo: ni red ni sin respuesta, porque reintentar no lo reabre", async () => {
+    const x = conRespuesta(409, { error: "evento-devuelto" });
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo: "evento-devuelto" });
+    expect(x.llamadas).toHaveLength(1);
+  });
+
+  it("el mismo código con otro estado es sin respuesta, y el 502 acceso sigue siendo acceso", async () => {
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: conRespuesta(400, { error: "evento-devuelto" }).fetch }, SERVICIO)).toEqual({ ok: false, motivo: "sin-respuesta" });
+    expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: conRespuesta(502, { error: "acceso" }).fetch }, SERVICIO)).toEqual({ ok: false, motivo: "acceso" });
   });
 });
 
