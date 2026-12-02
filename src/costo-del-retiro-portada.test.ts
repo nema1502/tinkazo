@@ -101,8 +101,23 @@ describe("cuándo va encima del diccionario", () => {
     expect(faqConElRetiro({})).toBeNull();
   });
 
-  it("con la compra de sorteos a la vista, la portada se queda con su texto", () => {
-    expect(faqConElRetiro({ ...CON_COSTO, ...CON_COMPRA })).toBeNull();
+  it("con la compra de sorteos a la vista, la respuesta de la compra, que sigue diciendo el costo", () => {
+    expect(faqConElRetiro({ ...CON_COSTO, ...CON_COMPRA })).toEqual(textoDeLaPortadaConRetiro(5_000_000n, null, true));
+  });
+
+  it("con la compra, dice lo que se paga en lugar del cupón, y lo demás igual", () => {
+    const comision = { pb: 200n, minimo: 15_000_000n };
+    const con = textoDeLaPortadaConRetiro(5_000_000n, comision, true);
+    expect(con.es).toBe(
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta 50 centavos.",
+    );
+    expect(con.en).toBe(
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. If your company gives away prizes in digital dollars, it pays 2% of the prizes, with a minimum of 1.50 digital dollars. Taking part, checking and receiving a prize are always free. Withdrawing costs 50 cents.",
+    );
+    for (const t of [con, textoDeLaPortadaConRetiro(5_000_000n, null, true)]) {
+      expect(t.es).not.toMatch(/cup[oó]n/);
+      expect(t.en).not.toMatch(/coupon/);
+    }
   });
 });
 
@@ -132,9 +147,11 @@ describe("el diccionario del sitio", () => {
     expect(await faq({ VITE_RETIRO_COSTO: "0.50" })).toEqual(await faq({}));
   });
 
-  it("con la compra abierta a todos, queda el texto de la compra", async () => {
+  it("con la compra abierta a todos, el texto de la compra con el costo del retiro", async () => {
     const sola = await faq(CON_COMPRA);
-    expect(await faq({ ...CON_COSTO, ...CON_COMPRA })).toEqual(sola);
+    const con = await faq({ ...CON_COSTO, ...CON_COMPRA });
+    expect(con).toEqual(textoDeLaPortadaConRetiro(5_000_000n, null, true));
+    expect(con).not.toEqual(sola);
   });
 
   it("con la compra en piloto, sin la marca del piloto en esta pestaña, la portada dice el costo", async () => {
@@ -185,10 +202,11 @@ describe("la publicación de producción", () => {
     ]) expect(problemasDeLaPortadaConRetiro(env, { "index.html": HOY }), JSON.stringify(env)).toEqual([]);
   });
 
-  it("con la compra abierta a todos y el costo prendido, no sale: las dos juntas no tienen su frase", () => {
-    const p = problemasDeLaPortadaConRetiro({ ...PRODUCCION, ...CON_COMPRA }, { "index.html": prendida(5_000_000n) });
-    expect(p).toHaveLength(1);
-    expect(p[0]).toContain("compra de sorteos");
+  it("con la compra abierta a todos y el costo prendido, pide la respuesta de la compra con el costo", () => {
+    const env = { ...PRODUCCION, ...CON_COMPRA };
+    expect(problemasDeLaPortadaConRetiro(env, { "index.html": prendida(5_000_000n) })).toHaveLength(1);
+    const conCompra = HOY.replace(/(data-i="faq3a">)[^<]*(<)/, `$1${textoDeLaPortadaConRetiro(5_000_000n, null, true).es}$2`);
+    expect(problemasDeLaPortadaConRetiro(env, { "index.html": conCompra })).toEqual([]);
   });
 
   it("con la compra en piloto y el costo prendido, sale con la portada del costo", () => {

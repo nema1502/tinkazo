@@ -1,11 +1,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  CAMBIOS_ESTATICOS_CON_COBRO,
   ESTATICOS_CON_COBRO,
   FECHA_DEL_COBRO,
   FECHA_DEL_GRATIS_MES,
+  FRASES_CUPON_DE_ENTRADA,
+  FRASES_DEL_CUPON_PARA_MAS,
   FRASES_DEL_GRATIS_MES,
   FRASES_SIN_COBRO,
+  MAX_SORTEOS_GRATIS_MES,
+  PARA_MAS_CON_COBRO,
   TEXTOS_COBRO,
   TEXTOS_GRATIS_MES,
   VIGENCIA_GRATIS_MES,
@@ -13,13 +18,16 @@ import {
   aplicarGratisMes,
   cambiosDelGratisMes,
   cobroEnElBuild,
+  conCobroEnLaPagina,
   conGratisMes,
   conGratisMesEnLaPagina,
   fechaDeLosTerminos,
   gratisMesEnElBuild,
   inicioDelMesQueVieneDeBolivia,
   mesDeBolivia,
+  VARIABLES_DEL_PORTERO_DE_LA_VENTA,
   VARIABLES_DEL_PORTERO_DEL_GRATIS_MES,
+  problemasDeLaVentaConElPortero,
   problemasDelGratisMes,
   problemasDelGratisMesConElPortero,
   problemasDelNumeroDelGratisMes,
@@ -28,6 +36,7 @@ import {
   valoresDelGratisMes,
 } from "./alta-textos-con-cobro";
 import { banderasDeAlta } from "./stellar/alta-config";
+import { banderasDeVenta } from "./stellar/venta-piloto";
 import { variablesDelPorteroEnElToml } from "./stellar/comision-config";
 
 /**
@@ -47,6 +56,11 @@ const todos = (): string[] => [
 ];
 /** El texto que lee la persona, sin las etiquetas de un enlace. */
 const visible = (t: string): string => t.replace(/<[^>]+>/g, "");
+
+/** Lo único del diccionario con la venta abierta que nombra el cupón de un evento: el rechazo de la compra con QR, cerrada con la venta por unidad. */
+const SOLO_DE_LA_COMPRA_CON_QR = ["compraRechazoLinea"];
+/** Las claves de `CON_COBRO` que no están en ninguna página: cambian solo en el diccionario. */
+const SOLO_DEL_DICCIONARIO = ["errAnchor.porteroSinAlta"];
 
 const PORTERO = "https://pm.tinkazo.app";
 // Con la venta abierta para todos: sin ella, la compra está en piloto y el diccionario cambia solo con su marca.
@@ -97,9 +111,50 @@ describe("lo que cambia con la compra", () => {
     // Y lo que hoy dicen las páginas sí cae en esas frases: si el texto de hoy cambia, la lista se revisa.
     expect(FRASES_SIN_COBRO.some((f) => f.test(leer("index.html")))).toBe(true);
     // Precios y la ruleta ya dicen lo que se cobra hoy (issue 339): ni que es gratis para todos ni que los precios se
-    // publican pronto.
-    expect(FRASES_SIN_COBRO.filter((f) => f.test(leer("precios.html"))).map((f) => f.source)).toEqual([]);
-    expect(FRASES_SIN_COBRO.filter((f) => f.test(leer("ruleta-de-nombres.html"))).map((f) => f.source)).toEqual([]);
+    // publican pronto. Dicen que para más se usa un cupón, que es lo de hoy y deja de ser cierto con la compra.
+    const sinElCupon = FRASES_SIN_COBRO.filter((f) => !FRASES_DEL_CUPON_PARA_MAS.includes(f));
+    expect(sinElCupon.filter((f) => f.test(leer("precios.html"))).map((f) => f.source)).toEqual([]);
+    expect(sinElCupon.filter((f) => f.test(leer("ruleta-de-nombres.html"))).map((f) => f.source)).toEqual([]);
+  });
+
+  it("que para más se usa un cupón deja de ser cierto con la compra: lo dicen hoy las páginas y la lista lo frena", () => {
+    expect(FRASES_DEL_CUPON_PARA_MAS.every((f) => FRASES_SIN_COBRO.includes(f))).toBe(true);
+    for (const l of IDIOMAS) {
+      const [antes] = PARA_MAS_CON_COBRO[l];
+      expect(FRASES_DEL_CUPON_PARA_MAS.some((f) => f.test(antes)), l).toBe(true);
+    }
+    for (const pagina of ["precios.html", "ruleta-de-nombres.html", "index.html", "como-funciona.html", "terminos.html"]) {
+      expect(FRASES_DEL_CUPON_PARA_MAS.some((f) => f.test(leer(pagina))), pagina).toBe(true);
+    }
+    // Y ningún texto de la compra la dice.
+    for (const t of todos()) for (const f of FRASES_DEL_CUPON_PARA_MAS) expect(t, `${f.source}: ${t.slice(0, 60)}`).not.toMatch(f);
+  });
+
+  it("la respuesta de ¿Cuesta algo usarla? de la ruleta, en el FAQPage, cambia igual que la que se ve", async () => {
+    const { TEXTOS_MODO_OFICIAL } = await import("./i18n-modo-oficial");
+    const hoy = leer("ruleta-de-nombres.html");
+    const respuestaHoy = TEXTOS_MODO_OFICIAL.es.rulF3B as string;
+    // Hoy el FAQPage repite el párrafo de la página, y los dos son la respuesta del diccionario de hoy.
+    expect(hoy).toContain(`"text":"${respuestaHoy}"`);
+    expect(hoy).toContain(`data-i="rulF3B">${respuestaHoy}<`);
+    expect(CAMBIOS_ESTATICOS_CON_COBRO).toContainEqual([respuestaHoy, CON_FECHA.es.rulF3B]);
+    // Con la venta abierta, el HTML construido dice la nueva en los dos lugares, y ninguna frase de antes.
+    const nuevo = conCobroEnLaPagina(hoy, { fecha: "2026-11-18" });
+    expect(nuevo).toContain(`"text":"${CON_FECHA.es.rulF3B}"`);
+    expect(nuevo).toContain(`data-i="rulF3B">${CON_FECHA.es.rulF3B}<`);
+    expect(nuevo).not.toContain(respuestaHoy);
+    for (const f of FRASES_SIN_COBRO) expect(nuevo, f.source).not.toMatch(f);
+    // El FAQPage sigue siendo JSON válido, y su respuesta es la que se ve.
+    const nodos = [...nuevo.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => {
+      const b = JSON.parse(m[1] ?? "{}") as Record<string, unknown>;
+      return Array.isArray(b["@graph"]) ? (b["@graph"] as Array<Record<string, unknown>>) : [b];
+    });
+    const faq = nodos.find((n) => n["@type"] === "FAQPage") as { mainEntity: Array<{ acceptedAnswer: { text: string } }> };
+    expect(faq.mainEntity.map((q) => q.acceptedAnswer.text)).toContain(CON_FECHA.es.rulF3B);
+    // Con el gratis por mes también: el FAQPage y el párrafo dicen lo mismo.
+    const conMes = conGratisMesEnLaPagina(nuevo, 5, "2026-12-01");
+    expect(conMes).toContain(`"text":"${conGratisMes(CON_FECHA.es.rulF3B as string, "es", 5, "2026-12-01")}"`);
+    expect(conMes).toContain(`data-i="rulF3B">${conGratisMes(CON_FECHA.es.rulF3B as string, "es", 5, "2026-12-01")}<`);
   });
 
   it("la nota del logo sobre los planes que todavía no existen no cae en esas frases", () => {
@@ -113,9 +168,15 @@ describe("lo que cambia con la compra", () => {
     const { T } = await import("./i18n");
     for (const k of Object.keys(CON_FECHA.es)) {
       for (const l of IDIOMAS) expect(typeof T[l][k], `${l} ${k}`).toBe("string");
+      // Las que no están en ninguna página son solo del diccionario (la caja de la red y el error al sellar).
+      if (SOLO_DEL_DICCIONARIO.includes(k)) continue;
       // `data-i-con-comision`: la clave que toma un elemento cuando hay comisión (la nota de arriba de precios).
-      const atributos = ["data-i", "data-i-html", "data-desc-clave", "data-i-con-comision"];
+      const atributos = ["data-i", "data-i-html", "data-desc-clave", "data-titulo-clave", "data-i-con-comision"];
       expect(paginas.some((p) => atributos.some((a) => leer(p).includes(`${a}="${k}"`))), k).toBe(true);
+    }
+    for (const k of SOLO_DEL_DICCIONARIO) {
+      expect(k in CON_FECHA.es && k in CON_FECHA.en, k).toBe(true);
+      expect(paginas.some((p) => leer(p).includes(k)), k).toBe(false);
     }
   });
 
@@ -127,19 +188,85 @@ describe("lo que cambia con la compra", () => {
     for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraB, l).toMatch(l === "es" ? /gratis, siempre/ : /always free/);
   });
 
-  it("con un paquete también cubre la comisión Tinkazo, y con la billetera propia la paga quien entra", () => {
+  it("dicen que para más se paga cada sorteo que organizás, y con la billetera propia la comisión la paga quien entra", () => {
+    for (const k of ["prNote", "prNoteComision", "faq3a", "rulF3B", "nextBody", "cfCostoB", "tmPatrocinio"]) {
+      expect(CON_FECHA.es[k], k).toContain("Para más, pagás cada sorteo que organizás.");
+      expect(CON_FECHA.en[k], k).toContain("For more, you pay for each draw you run.");
+    }
     for (const k of ["faq3a", "nextBody", "cfCostoB", "tmPatrocinio"]) {
-      expect(CON_FECHA.es[k], k).toContain("el cupón de tu evento o un paquete de sorteos oficiales");
       expect(CON_FECHA.es[k], k).toContain("propia billetera");
-      expect(CON_FECHA.en[k], k).toContain("a coupon from your event or a pack of Live draws");
       expect(CON_FECHA.en[k], k).toContain("own wallet");
+    }
+  });
+
+  it("son los del modo Oficial de hoy con la frase de Para más cambiada: nada más cambia", async () => {
+    const { TEXTOS_MODO_OFICIAL } = await import("./i18n-modo-oficial");
+    for (const l of IDIOMAS) {
+      const [antes, despues] = PARA_MAS_CON_COBRO[l];
+      for (const k of ["prNote", "faq3a", "rulF3B", "nextBody", "cfCostoB", "tmPatrocinio"]) {
+        const hoy = TEXTOS_MODO_OFICIAL[l][k] as string;
+        expect(hoy, `${l} ${k}`).toContain(antes);
+        expect(CON_FECHA[l][k], `${l} ${k}`).toBe(hoy.split(antes).join(despues));
+      }
+    }
+  });
+
+  it("ninguno pide el cupón de tu evento ni habla de paquetes: se compra por sorteo", () => {
+    for (const t of todos()) {
+      expect(t, t.slice(0, 60)).not.toMatch(/cup[oó]n de tu evento|coupon from your event/i);
+      expect(t, t.slice(0, 60)).not.toMatch(/\bpaquetes?\b|\bpacks?\b/i);
+    }
+  });
+
+  it("nombran lo gratis con las mismas frases que el gratis por mes cambia", () => {
+    const frases = cambiosDelGratisMes(5);
+    for (const l of IDIOMAS) {
+      for (const k of ["prNote", "prNoteComision", "prCardOrganizeLine", "descPrecios", "faq3a", "rulF3B", "nextBody", "cfCostoB", "tmPatrocinio"]) {
+        const v = CON_FECHA[l][k] as string;
+        expect(frases[l].some(([antes]) => v.includes(antes)), `${l} ${k}`).toBe(true);
+        expect(FRASES_DEL_GRATIS_MES.some((f) => f.test(conGratisMes(v, l, 5))) || /cada mes|each month|a month/.test(conGratisMes(v, l, 5)), `${l} ${k}`).toBe(true);
+      }
+    }
+  });
+
+  it("el título y las descripciones caben donde las muestra el buscador, también con el gratis por mes", () => {
+    const largo = (x: string): number => [...x].length;
+    for (const l of IDIOMAS) {
+      expect(largo(CON_FECHA[l].titPortada as string), l).toBeGreaterThanOrEqual(50);
+      expect(largo(CON_FECHA[l].titPortada as string), l).toBeLessThanOrEqual(60);
+      for (const k of ["descPrecios", "descPortada", "descMeetup"]) {
+        // Con cada número que el build permite en el gratis por mes, de 1 a MAX_SORTEOS_GRATIS_MES.
+        const n = Array.from({ length: MAX_SORTEOS_GRATIS_MES }, (_x, i) => i + 1);
+        if (l === "en" && k === "descPrecios") {
+          expect(conGratisMes(CON_FECHA.en.descPrecios as string, "en", 10)).toBe(
+            "Taking part and checking a draw are always free. Organizers get 10 free Live draws a month, while there's room. For more, they pay for each one they run.",
+          );
+        }
+        for (const v of [CON_FECHA[l][k] as string, ...n.map((x) => conGratisMes(CON_FECHA[l][k] as string, l, x))]) {
+          expect(largo(v), `${l} ${k}: ${v}`).toBeGreaterThanOrEqual(140);
+          expect(largo(v), `${l} ${k}: ${v}`).toBeLessThanOrEqual(160);
+        }
+      }
     }
   });
 
   it("los términos dicen qué se compra, que no es saldo, cómo se pide una devolución y a dónde se escribe", () => {
     const es = TEXTOS_COBRO.es;
     const en = TEXTOS_COBRO.en;
-    expect(es.tmCompraB).toContain("cuántos trae y por cuántos días valen");
+    expect(es.tmCompraB).toContain("cuántos son, cuánto cuestan y por cuántos días valen");
+    // Cuántos ganadores cubre cada sorteo, y que el tope puede bajar a 20 si la red se encarece.
+    expect(es.tmCompraB).toContain("hasta 50 ganadores, y uno de más ganadores usa 2");
+    expect(es.tmCompraB).toContain("puede bajar a 20 ganadores");
+    expect(en.tmCompraB).toContain("up to 50 winners, and one with more winners uses 2");
+    expect(en.tmCompraB).toContain("may drop to 20 winners");
+    // La venta por unidad no vende el primer paquete: una cuenta sin activar no tiene dónde comprar, así que los términos no
+    // prometen que la primera compra la activa.
+    for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraB, l).not.toMatch(/activ/i);
+    // Lo que cuenta es lo que llega: desde un exchange, el monto más su comisión, y lo que llega de menos da lo que paga.
+    expect(es.tmCompraPago).toContain("si pagás desde un exchange, mandá el monto más su comisión");
+    expect(en.tmCompraPago).toContain("if you pay from an exchange, send the amount plus its fee");
+    expect(es.tmCompraPago).toContain("te damos los sorteos que alcanza a pagar");
+    expect(es.tmCompraDevolver).toContain("se suma como sorteos, hasta 50 por pago");
     expect(es.tmCompraB).toContain("No son saldo");
     expect(en.tmCompraB).toContain("They aren't a balance");
     expect(es.tmCompraDevolver).toContain("te lo devolvemos");
@@ -150,11 +277,13 @@ describe("lo que cambia con la compra", () => {
     expect(en.tmCompraDatos).toContain("the account it came from");
     // La compra con QR: en bolivianos, con lo que se suma y cuándo queda hecha, a quién van los datos de la verificación,
     // y el número de compra para escribir, sin prometer un plazo.
-    expect(es.tmCompraPago).toContain("con el QR de tu banco, en bolivianos");
-    expect(en.tmCompraPago).toContain("with your bank's QR, in bolivianos");
-    expect(es.tmCompraPago).toContain("95 % del precio del paquete");
-    expect(en.tmCompraPago).toContain("95% of the pack price");
-    for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraDatos, l).toMatch(/Pollar[\s\S]*Didit[\s\S]*Stereum/);
+    expect(es.tmCompraPagoQr).toContain("con el QR de tu banco, en bolivianos");
+    expect(en.tmCompraPagoQr).toContain("with your bank's QR, in bolivianos");
+    expect(es.tmCompraPago).toContain("95 % del total");
+    expect(en.tmCompraPago).toContain("95% of the total");
+    for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraDatosQr, l).toMatch(/Pollar[\s\S]*Didit[\s\S]*Stereum/);
+    // Lo del QR va aparte, para que sin la compra con QR ningún texto lo prometa.
+    for (const l of IDIOMAS) for (const k of ["tmCompraB", "tmCompraPago", "tmCompraDevolver", "tmCompraDatos"]) expect(TEXTOS_COBRO[l][k], `${l} ${k}`).not.toMatch(/\bQR\b|Didit|Stereum/);
     expect(es.tmCompraEscribir).toContain("con la nota o el número de tu compra");
     expect(en.tmCompraEscribir).toContain("with the memo or the number of your purchase");
     for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraEscribir, l).not.toMatch(/en el día|same day/);
@@ -214,6 +343,37 @@ describe("cuál llega al diccionario", () => {
       const T = await diccionario(env);
       for (const l of IDIOMAS) for (const [k, v] of Object.entries(TEXTOS_COBRO[l])) expect(T[l][k], `${l} ${k}`).toBe(v);
     }
+  });
+
+  it("con la venta abierta, ninguna frase del diccionario manda a buscar el cupón de un evento, y el no del portero a una cuenta sin activar dice cómo seguir", async () => {
+    // Lo de hoy, sin la compra: la cuenta sin acceso se activa con el cupón de un evento.
+    const hoy = await diccionario({});
+    expect(hoy.es["errAnchor.porteroSinAlta"]).toBe("Tu cuenta todavía no tiene acceso al modo Oficial. Activala con el cupón de tu evento.");
+    expect(hoy.en["errAnchor.porteroSinAlta"]).toBe("Your account doesn't have access to Live mode yet. Activate it with your event's coupon.");
+    const T = await diccionario(CON_COMPRA);
+    for (const l of IDIOMAS) expect(T[l]["errAnchor.porteroSinAlta"], l).toBe(CON_FECHA[l]["errAnchor.porteroSinAlta"]);
+    expect(T.es["errAnchor.porteroSinAlta"]).toBe("Tu cuenta todavía no tiene acceso al modo Oficial. Dejala lista para organizar sorteos oficiales.");
+    expect(T.en["errAnchor.porteroSinAlta"]).toBe("Your account doesn't have access to Live mode yet. Get it ready to run Live draws.");
+    // Recorre el diccionario entero, en los dos idiomas: ni «cupón de tu evento» ni «your event's coupon» ni «coupon from your event».
+    const CUPON_DE_UN_EVENTO = [...FRASES_CUPON_DE_ENTRADA, /event(?:'|’)s coupon/i];
+    const hallados: string[] = [];
+    for (const l of IDIOMAS) {
+      for (const k of Object.keys(T[l])) {
+        let v: unknown;
+        try {
+          v = T[l][k];
+        } catch {
+          continue; // un texto que se arma al leerlo y todavía no tiene de dónde
+        }
+        for (const x of Array.isArray(v) ? v : [v]) if (typeof x === "string" && CUPON_DE_UN_EVENTO.some((f) => f.test(x))) hallados.push(`${l} ${k}`);
+      }
+    }
+    // El rechazo de la verificación de la compra con QR del banco, que con la venta por unidad está cerrada (no se ve).
+    expect(hallados.sort()).toEqual(SOLO_DE_LA_COMPRA_CON_QR.flatMap((k) => IDIOMAS.map((l) => `${l} ${k}`)).sort());
+    expect(banderasDeVenta(CON_COMPRA).qr).toBe(false);
+    // Y el mismo recorrido sobre lo de hoy encuentra el no del portero: la prueba sirve.
+    const deHoy = IDIOMAS.flatMap((l) => Object.keys(hoy[l]).filter((k) => typeof hoy[l][k] === "string" && CUPON_DE_UN_EVENTO.some((f) => f.test(hoy[l][k] as string))));
+    expect(deHoy).toContain("errAnchor.porteroSinAlta");
   });
 
   it("sin la compra en el build (el de hoy, solo con cupones, o la compra sin el acceso), las páginas dicen lo de hoy", async () => {
@@ -486,6 +646,28 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(T.en.tmMore4).toBe(en);
   });
 
+  it("si la compra se abre después del gratis por mes, la compra va primero y la fecha de arriba es la más nueva", () => {
+    const conCompra = textosConCobro("2026-12-03");
+    const es = conGratisMes(conCompra.es.tmMore4 as string, "es", 5, "2026-11-30");
+    const en = conGratisMes(conCompra.en.tmMore4 as string, "en", 5, "2026-11-30");
+    expect(es).toMatch(
+      /^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes, y el 11 de noviembre de 2026, el modo Oficial y, en ese modo,/,
+    );
+    expect(en).toMatch(
+      /^In effect since December 3, 2026, when we added buying Live draws\. On November 30, 2026 we had added free Live draws each month, and on November 11, 2026, Live mode and, in that mode,/,
+    );
+    // Aplicarlo dos veces no cambia nada, también en el diccionario.
+    expect(conGratisMes(es, "es", 5, "2026-11-30")).toBe(es);
+    expect(conGratisMes(en, "en", 5, "2026-11-30")).toBe(en);
+    const T = { es: { tmMore4: conCompra.es.tmMore4 } as Record<string, unknown>, en: { tmMore4: conCompra.en.tmMore4 } as Record<string, unknown> };
+    aplicarGratisMes(T, 5, "2026-11-30");
+    expect(T.es.tmMore4).toBe(es);
+    expect(T.en.tmMore4).toBe(en);
+    // Con la fecha del gratis por mes de producción, la publicación sale.
+    const env = { VERCEL_ENV: "production", ...CON_COMPRA, ...CON_NUMERO, VITE_REGALO: "1" };
+    expect(problemasDelGratisMes(env, {}, "2026-11-30", "2026-12-03")).toEqual([]);
+  });
+
   it("la publicación con la compra y el gratis por mes pide las dos fechas, y sale con las dos", () => {
     const env = { VERCEL_ENV: "production", ...CON_COMPRA, ...CON_NUMERO, VITE_REGALO: "1" };
     const conFrase = { "precios.html": conGratisMes(leer("precios.html"), "es", 5) };
@@ -535,5 +717,104 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(problemasDelGratisMes({ ...PRODUCCION, ...CON_NUMERO, VITE_REGALO: "1" }, conFrase)).toEqual([]);
     // Fuera de producción nunca frena: las vistas previas sirven para probarlo.
     expect(problemasDelGratisMes({ VERCEL_ENV: "preview" }, conFrase)).toEqual([]);
+  });
+});
+
+describe("la venta por unidad y el portero", () => {
+  const PROD = { VERCEL_ENV: "production", ...CON_COMPRA };
+  const TOML = (precios: string, pago: string): string =>
+    `[vars]\nPRECIOS = "sorteo:0.50:1:365"\nALTAS_PAGO = "1"\n\n[env.mainnet.vars]\nPRECIOS = "${precios}"\nALTAS_PAGO = "${pago}"\n`;
+  const delToml = (toml: string): Record<string, string> => variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DE_LA_VENTA);
+
+  it("con el wrangler de hoy (con los paquetes y el pago apagado) y la venta abierta, la publicación de producción no sale", () => {
+    const hoy = delToml(leer("workers/patrocinio/wrangler.toml"));
+    expect(hoy.PRECIOS).toContain("alta:");
+    expect(hoy.ALTAS_PAGO).toBe("0");
+    const p = problemasDeLaVentaConElPortero(PROD, hoy);
+    expect(p).toHaveLength(2);
+    expect(p.join("\n")).toMatch(/PRECIOS/);
+    expect(p.join("\n")).toMatch(/ALTAS_PAGO/);
+    // Ningún mensaje escribe el valor de una variable.
+    expect(p.join("\n")).not.toContain("alta:4:3:90");
+  });
+
+  it("con el producto por unidad solo y el pago prendido, sale", () => {
+    expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML("sorteo:0.50:1:365", "1")))).toEqual([]);
+    // El monto sale del servidor: cualquiera bien escrito sirve.
+    for (const precios of ["sorteo:1:1:365", "sorteo:0.5:1:30", "sorteo:0.0000001:1:3650"]) {
+      expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML(precios, "1"))), precios).toEqual([]);
+    }
+  });
+
+  it("frena cada cosa por separado: los paquetes mezclados, otro producto, algo mal escrito y el pago apagado", () => {
+    for (const precios of [
+      "alta:4:3:90,p10:10:10:365",
+      "sorteo:0.50:1:365,p10:10:10:365",
+      "sorteo:0.50:1:365,alta:4:3:90",
+      "alta:4:3:90",
+      "p10:10:10:365",
+      "sorteo:0.50:3:365",
+      "sorteo:0:1:365",
+      "sorteo:0.50:1:0",
+      "sorteo:0.50:1:3651",
+      "sorteo:0.50:1",
+      "sorteo:uno:1:365",
+      "sorteo:0.50:1:365,",
+      "SORTEO:0.50:1:365",
+      "",
+    ]) {
+      expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML(precios, "1"))), precios).toEqual([expect.stringContaining("PRECIOS")]);
+    }
+    for (const pago of ["0", "", "true", "2"]) {
+      expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML("sorteo:0.50:1:365", pago))), pago).toEqual([expect.stringContaining("ALTAS_PAGO")]);
+    }
+    // Sin las variables en el archivo: lo de hoy, sin vender por unidad.
+    expect(problemasDeLaVentaConElPortero(PROD, {})).toHaveLength(2);
+  });
+
+  it("sin poder leer el wrangler, frena", () => {
+    expect(problemasDeLaVentaConElPortero(PROD, null)).toEqual([expect.stringContaining("wrangler.toml")]);
+  });
+
+  it("lee las variables de [env.mainnet.vars], no las de testnet", () => {
+    const toml = '[vars]\nPRECIOS = "sorteo:0.50:1:365"\nALTAS_PAGO = "1"\n\n[env.mainnet.vars]\nPRECIOS = "alta:4:3:90,p10:10:10:365"\nALTAS_PAGO = "0"\n';
+    expect(problemasDeLaVentaConElPortero(PROD, delToml(toml))).toHaveLength(2);
+  });
+
+  it("con la venta cerrada, en piloto, sin la compra o fuera de producción da [] siempre: el sitio de hoy sale igual", () => {
+    const hoy = delToml(leer("workers/patrocinio/wrangler.toml"));
+    for (const env of [
+      {},
+      { VERCEL_ENV: "production" },
+      { ...PROD, VITE_VENTA_ABIERTA: undefined },
+      { ...PROD, VITE_VENTA_ABIERTA: "" },
+      { ...PROD, VITE_VENTA_ABIERTA: "0" },
+      { ...PROD, VITE_ALTA_PAGO: undefined },
+      { ...PROD, VITE_ALTA_PAGO: "0" },
+      { ...PROD, VITE_ALTA: undefined },
+      { ...PROD, VITE_ALTA: "0" },
+      { ...PROD, VERCEL_ENV: "preview" },
+      { ...PROD, VERCEL_ENV: undefined },
+    ]) {
+      expect(problemasDeLaVentaConElPortero(env, hoy), JSON.stringify(env)).toEqual([]);
+      expect(problemasDeLaVentaConElPortero(env, null), JSON.stringify(env)).toEqual([]);
+      expect(problemasDeLaVentaConElPortero(env, {}), JSON.stringify(env)).toEqual([]);
+    }
+  });
+
+  it("vite.config.ts lo conecta en validarPaginasConCobro con el wrangler que ya lee, y el build no sale", () => {
+    const config = leer("vite.config.ts");
+    const plugin = config.slice(config.indexOf("function validarPaginasConCobro"), config.indexOf("function compraEnLasPaginas"));
+    expect(plugin).toMatch(/const toml = wranglerDelPortero\(\);/);
+    expect(plugin).toMatch(/variablesDelPorteroEnElToml\(toml, VARIABLES_DEL_PORTERO_DE_LA_VENTA\)/);
+    expect(plugin).toMatch(/problemasDeLaVentaConElPortero\(envGratisMes, delPorteroVenta\)/);
+    expect(plugin).toMatch(/if \(venta\.length\) throw new Error/);
+    expect(plugin.match(/wranglerDelPortero\(\)/g)).toHaveLength(1);
+  });
+
+  it("el comentario de leerPrecios da el ejemplo del precio de hoy, no el de un dólar", () => {
+    const config = leer("workers/patrocinio/src/config.ts");
+    expect(config).toContain("(`sorteo:0.50:1:365`)");
+    expect(config).not.toContain("(`sorteo:1:1:365`)");
   });
 });

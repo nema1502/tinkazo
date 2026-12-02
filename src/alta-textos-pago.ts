@@ -5,7 +5,8 @@
  * detalles (`pagoMasDetalles`).
  *
  * Suma los que el servidor pide y el diseño no trae: el paquete que no está a la venta (`pagoNoALaVenta`, que vale para
- * el pago apagado, la venta pausada, el piso de créditos y un producto que el servidor no vende), quien ya tiene acceso
+ * el pago apagado, la venta pausada, el piso de créditos y un producto que el servidor no vende, y habla de un paquete) y
+ * su par de la venta por unidad, donde no hay paquetes (`pagoNoVendemos`, que dice lo mismo sin nombrar uno), quien ya tiene acceso
  * (`pagoYaTenes`), la orden que no es de esta cuenta (`pagoErrOrden`), mientras se pide la orden (`pagoPreparando`), la
  * nota vencida (`pagoVencida` y `pagoOtraNota`), cómo pagar cuando haya más de un medio (`pagoComoPagar`, y el nombre de
  * cada medio), las piezas con las que se dice un precio y pagar con el saldo de la cuenta (`pagoMedioSaldo`, `pagoSaldo…`,
@@ -25,6 +26,7 @@
 export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, string> } = {
   es: {
     pagoNoALaVenta: "Este paquete no se vende ahora. Lo que ya compraste sigue siendo tuyo.",
+    pagoNoVendemos: "Ahora no vendemos sorteos oficiales. Lo que ya compraste sigue siendo tuyo.",
     pagoYaTenes: "Tu cuenta ya tiene acceso al modo Oficial: no hace falta este paquete.",
     pagoErrOrden: "No encontramos esa compra en esta cuenta. Si ya pagaste, escribinos a hola@tinkazo.app.",
     pagoErrRed: "No pudimos buscar tu pago ahora. Probá de nuevo en un momento.",
@@ -43,6 +45,11 @@ export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, 
     pagoCuantos: "Cuántos sorteos oficiales",
     pagoMenos: "Menos sorteos",
     pagoMas: "Más sorteos",
+    // Por unidad, pagando desde afuera: la línea de arriba dice cuánto tiene que llegar (el total de la orden) y que desde un
+    // exchange se suma su comisión. Plegado, la billetera para compras chicas y que el saldo todavía no sirve para comprar.
+    pagoLlegar: "Tiene que llegar {total} con esta nota. Desde un exchange, sumá su comisión.",
+    pagoChicas: "Para compras chicas conviene una billetera sin comisión fija.",
+    pagoSaldoTodaviaNo: "Si tenés saldo en tu cuenta de Tinkazo, todavía no sirve para comprar sorteos.",
 
     // Antes de la orden: cómo pagar, solo si hay más de un medio (hoy hay uno y no se pregunta).
     pagoComoPagar: "¿Cómo querés pagar?",
@@ -122,6 +129,7 @@ export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, 
   },
   en: {
     pagoNoALaVenta: "This pack isn't on sale right now. What you already bought is still yours.",
+    pagoNoVendemos: "We aren't selling Live draws right now. What you already bought is still yours.",
     pagoYaTenes: "Your account already has access to Live mode, so you don't need this pack.",
     pagoErrOrden: "That purchase isn't on this account. If you already paid, email hola@tinkazo.app.",
     pagoErrRed: "We couldn't look for your payment right now. Try again in a moment.",
@@ -137,6 +145,9 @@ export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, 
     pagoCuantos: "How many Live draws",
     pagoMenos: "Fewer draws",
     pagoMas: "More draws",
+    pagoLlegar: "{total} has to arrive with this memo. From an exchange, add its fee.",
+    pagoChicas: "For small purchases, a wallet with no fixed fee works best.",
+    pagoSaldoTodaviaNo: "If you have a balance in your Tinkazo account, it can't buy draws yet.",
 
     pagoComoPagar: "How do you want to pay?",
     pagoMedioApp: "From a payments app",

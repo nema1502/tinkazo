@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { problemasDeLasPaginasConCobro, textosConCobro } from "./alta-textos-con-cobro";
+import { conCobroEnLaPagina, problemasDeLasPaginasConCobro, textosConCobro } from "./alta-textos-con-cobro";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
 import { comisionTexto, conLaComision, pintarLaComision } from "./comision-texto";
 import { costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
@@ -284,19 +284,22 @@ describe("con la compra a la vista", () => {
       const conRegalo = [d.prNote, d.prNoteComision, d.prCardOrganizeFree].map((t) => /\b3\b/.test(String(t)));
       expect(new Set(conRegalo).size, JSON.stringify(conRegalo)).toBe(1);
     }
-    // Con la compra: el modo Prueba es gratis, y en el Oficial va un cupón o se compran sorteos oficiales.
-    const prueba = lang === "es" ? /^El modo Prueba es gratis\. En el modo Oficial, usás el cupón de tu evento o comprás sorteos oficiales\./ : /^Test mode is free\. In Live mode, you use a coupon from your event or buy Live draws\./;
-    for (const k of ["prNote", "prNoteComision"]) expect(conCompra[k], k).toMatch(prueba);
+    // Con la compra: los primeros 3 sorteos oficiales gratis y, para más, se paga cada sorteo que se organiza.
+    const conCobro = lang === "es" ? /^Organizá tus primeros 3 sorteos oficiales gratis\. Para más, pagás cada sorteo que organizás\./ : /^Run your first 3 Live draws for free\. For more, you pay for each draw you run\./;
+    for (const k of ["prNote", "prNoteComision"]) expect(conCompra[k], k).toMatch(conCobro);
     expect(conCompra.prNoteComision).toContain(String(T[lang].prNoteComision).match(lang === "es" ? /Las campañas de empresa[^.]*\./ : /Company campaigns[^.]*\./)?.[0]);
-    expect(conCompra.prCardOrganizeFree).toBe(lang === "es" ? "Gratis en Prueba" : "Free in Test");
-    expect(conCompra.prCardOrganizeLine).toMatch(lang === "es" ? /^En el modo Oficial, con un cupón o comprando sorteos oficiales\.$/ : /^In Live mode, with a coupon or by buying Live draws\.$/);
+    // El número grande no cambia (3 gratis), y su línea dice que después se paga cada uno.
+    expect(conCompra.prCardOrganizeFree).toBe(T[lang].prCardOrganizeFree);
+    expect(conCompra.prCardOrganizeLine).toBe(lang === "es" ? "Tus primeros sorteos oficiales. Después, pagás cada uno." : "Your first Live draws. After that, you pay for each one.");
     // Participar y comprobar no cambia: es gratis siempre, con la compra o sin ella.
     for (const k of ["prCardFree", "prCardParticipateLine"]) expect(conCompra[k], k).toBe(T[lang][k]);
   });
 
   it("el freno de la compra vigila también los textos de las tarjetas, y cada clave suya está escrita una sola vez", () => {
     const problemas = problemasDeLasPaginasConCobro(PRODUCCION, { "precios.html": html }, "2026-11-18").join("\n");
-    for (const k of ["prNote", "prCardOrganizeFree", "prCardOrganizeLine"]) expect(problemas, k).toContain(`data-i="${k}"`);
+    for (const k of ["prNote", "prCardOrganizeLine"]) expect(problemas, k).toContain(`data-i="${k}"`);
+    // Construida con la venta abierta (`conCobroEnLaPagina`), sale.
+    expect(problemasDeLasPaginasConCobro(PRODUCCION, { "precios.html": conCobroEnLaPagina(html, { fecha: "2026-11-18" }) }, "2026-11-18")).toEqual([]);
     // Con la misma clave en dos lugares, el freno pasaría con uno solo de los dos al día.
     for (const k of Object.keys(textosConCobro().es)) expect(html.split(`data-i="${k}"`).length - 1, k).toBeLessThanOrEqual(1);
   });

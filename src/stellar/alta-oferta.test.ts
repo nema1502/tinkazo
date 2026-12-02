@@ -4,6 +4,7 @@ import { TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
 import {
   CACHE_OFERTA_MS,
   SIN_OFERTA,
+  CANTIDAD_INICIAL,
   cantidadInicial,
   cantidadesDe,
   claveDelProducto,
@@ -325,8 +326,12 @@ describe("el producto por unidad", () => {
     expect(cantidadesDe({ minimo: 7, maximo: 7, paso: 5 })).toEqual([7]);
   });
 
-  it("abre en 10 si se puede pedir, y si no en el mínimo", () => {
-    expect(cantidadInicial(U)).toBe(10);
+  it("abre en 1 si se puede pedir, y si no en el mínimo", () => {
+    expect(CANTIDAD_INICIAL).toBe(1);
+    expect(cantidadInicial({ minimo: 1, maximo: 50, paso: 1 })).toBe(1);
+    expect(cantidadesDe({ minimo: 1, maximo: 50, paso: 1 })).toHaveLength(50);
+    // Con el mínimo y el paso de antes (de 5 a 50, de a 5), el 1 no se puede pedir: abre en el mínimo.
+    expect(cantidadInicial(U)).toBe(5);
     expect(cantidadInicial({ minimo: 20, maximo: 50, paso: 5 })).toBe(20);
     expect(cantidadInicial({ minimo: 3, maximo: 30, paso: 3 })).toBe(3);
   });
@@ -336,7 +341,11 @@ describe("el producto por unidad", () => {
     expect(moverCantidad(U, 5, -1)).toBe(5);
     expect(moverCantidad(U, 45, 1)).toBe(50);
     expect(moverCantidad(U, 50, 1)).toBe(50);
-    expect(moverCantidad(U, 12, 1)).toBe(10);
+    // Una cantidad que no se puede pedir vuelve a la inicial: con el mínimo de 5, el mínimo.
+    expect(moverCantidad(U, 12, 1)).toBe(5);
+    expect(moverCantidad({ minimo: 1, maximo: 50, paso: 1 }, 1, -1)).toBe(1);
+    expect(moverCantidad({ minimo: 1, maximo: 50, paso: 1 }, 1, 1)).toBe(2);
+    expect(moverCantidad({ minimo: 1, maximo: 50, paso: 1 }, 50, 1)).toBe(50);
   });
 
   it("el total es el precio por la cantidad, sin redondear", () => {
