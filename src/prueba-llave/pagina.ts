@@ -40,6 +40,8 @@ let estadoActual: Estado = "cargando";
 /** La página abrió con `?modo=premio`: el plegado de costos muestra recibir y mandar, no sellar y sortear. */
 let modoPremio = false;
 let temporizador: ReturnType<typeof setTimeout> | undefined;
+/** El tope de la carga venció y la falla ya está en pantalla: si los módulos llegan tarde, el flujo no arranca. */
+let cargaVencida = false;
 
 const aparato = (): Aparato => (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "cel" : "compu");
 
@@ -188,8 +190,12 @@ function pintar(estado: Estado, datos: DatosDeEstado = {}): void {
   if (p.topeMs !== undefined) {
     temporizador = setTimeout(() => {
       if (flujo) flujo.alTope(estado);
-      // Sin flujo todavía, la carga de los módulos se colgó: se ofrece empezar de nuevo (recarga la página).
-      else if (estado === "cargando") pintar("falla", { codigo: "carga" });
+      // Sin flujo todavía, la carga de los módulos se dio por colgada: se ofrece empezar de nuevo (recarga la página) y
+      // se marca vencida para que, si los módulos llegan tarde, no arranquen debajo de la falla.
+      else if (estado === "cargando") {
+        cargaVencida = true;
+        pintar("falla", { codigo: "carga" });
+      }
     }, p.topeMs);
   }
 }
@@ -326,6 +332,7 @@ async function arrancar(): Promise<void> {
   try {
     // El modo premio se lee de la dirección antes de bajar el kit: un enlace mal escrito no pide nada.
     const { leerPedidoDePremio, pideNota } = await import("./destino");
+    if (cargaVencida) return;
     const pedido = leerPedidoDePremio(location.search);
     if (!pedido.ok) {
       pintar("enlace-mal", { codigo: pedido.motivo });
@@ -340,6 +347,7 @@ async function arrancar(): Promise<void> {
       import("../protocol/quicknet"),
       import("../protocol/drand"),
     ]);
+    if (cargaVencida) return;
     const rpc = new RpcDePrueba();
     const f = new Flujo({
       puente: abrirKit({ nombreVisible: texto(lang, "nombreDeLaLlave"), fuente: fuenteDeLaBusqueda() }),
@@ -360,6 +368,7 @@ async function arrancar(): Promise<void> {
     await iniciarFlujo(f);
   } catch (e) {
     console.error("prueba-llave: no se pudo cargar", e);
+    if (cargaVencida) return;
     pintar("falla", { codigo: "carga" });
   }
 }

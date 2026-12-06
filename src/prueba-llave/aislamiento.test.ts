@@ -145,7 +145,9 @@ describe("la página de la prueba", () => {
   it("la página fija el título según la lengua y sale de Preparando la prueba si la carga se cuelga", () => {
     const pagina = leer("src", "prueba-llave", "pagina.ts");
     expect(pagina).toContain('document.title = texto(lang, "tituloPagina");');
-    expect(pagina).toContain('else if (estado === "cargando") pintar("falla", { codigo: "carga" });');
+    expect(pagina).toContain('else if (estado === "cargando") {');
+    expect(pagina).toContain("cargaVencida = true;");
+    expect(pagina).toContain('pintar("falla", { codigo: "carga" });');
     expect(pagina).not.toContain("XLM");
   });
 });

@@ -70,6 +70,8 @@ Lo que nunca se hace: dar por aprobada una cuenta guardando la huella de los arg
 
 Qué ve la persona: una pantalla por estado, con un título, una línea y un botón principal, en español y en inglés. Elige la llave y ve Buscando tu cuenta. Si todo sale bien llega a Tu cuenta está lista. Si no, ve una de cuatro pantallas: no hay una cuenta con esa llave, la cuenta ya terminó, la cuenta no se pudo comprobar (por cuidado no se usa) o no se pudo llegar a la red ahora (se prueba de nuevo). El motivo técnico no sale en el título ni en la línea. Cuando una pantalla trae un código de la falla, aparece dentro del plegable de costos, sin traducir y pensado para quien depura, y además queda en las medidas.
 
+Mientras los módulos de la página bajan se ve Preparando la prueba. Con la red lenta puede tardar, así que la página espera hasta 60 segundos antes de darla por colgada. Si un módulo falla en bajar, la falla sale enseguida. Si pasan los 60 segundos sin que lleguen, sale la falla con su botón de empezar de nuevo, que recarga la página, y ese intento queda descartado: si los módulos llegan después, el flujo no arranca debajo de la falla. Si llegan antes de los 60 segundos, la prueba sigue normal y no se ve ninguna falla.
+
 Con `?fuente=historial` o `?fuente=rpc` en la dirección de la página, la cuenta se busca solo en esa fuente. Sirve para probar las dos con la misma llave. Cualquier otro valor se ignora, y eso no afloja nada de lo que verifica el kit.
 
 ### Límites
@@ -168,7 +170,7 @@ Los diez pasos son `premio-crear`, `premio-recibir`, `premio-pide-nota`, `premio
 
 Los diez pasos dieron bien en la primera corrida (27 de noviembre de 2026, red de prueba, Chrome sin pantalla con autenticador virtual). Cifras en la unidad mínima, que son 7 decimales de la moneda de prueba. No se proyectan a otra red.
 
-| Paso | Total | Inclusión | Recursos | Alquiler | Instrucciones | Bytes escritos | Segundos |
+| Paso | Total | Inclusión | Recursos | Alquiler | Instrucciones declaradas | Bytes escritos declarados | Segundos |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Crear la cuenta | 173.166 | 100 | 14.002 | 159.064 | 3.051.892 | 1.040 | 10 |
 | Recibir el premio | 159.616 | 100 | 6.204 | 153.312 | 242.286 | 368 | 5 |
@@ -183,6 +185,7 @@ Los diez pasos dieron bien en la primera corrida (27 de noviembre de 2026, red d
 
 ### Límites y lo que no se comprobó
 
+- La llave se crea con el nombre Tinkazo prueba, igual en las dos lenguas, y las pantallas piden elegir ese nombre. Una llave creada antes de este cambio figura en el aparato con el nombre de antes (Llave de prueba de Tinkazo o Tinkazo test key), así que quien la tenga no verá el nombre nuevo en su selector. No se arregla: la prueba es de la red de prueba y sus cuentas duran una semana.
 - Las monedas que llegan a la cuenta de destino que arma la página quedan ahí: su llave vive solo en la memoria de esa carga. Son de prueba.
 - La vida de la entrada de saldo y de la cuenta en la red de prueba es la mínima. Pasada una semana, entrar da la pantalla de cuenta terminada. Restaurar no entra en esta prueba.
 - No se prueban las notas de texto (desde un contrato no se pueden), los destinos de otro tipo, mandar a un contrato en vivo ni mandar desde otro aparato en vivo. Lo cubren las pruebas de unidad.

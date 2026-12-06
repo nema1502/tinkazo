@@ -165,11 +165,11 @@ Lo pendiente no espera: `porDevolver24h` cuenta solo las filas del último día,
 
 | Combinación | Qué pasa con el sorteo | Qué ve la persona |
 |---|---|---|
-| Sitio nuevo, portero de antes | Queda gastado, como hasta ahora | Si el reintento encontró la cuenta en cero, en lugar de Se te acabaron, que no fue un error suyo y, si le hace falta el sorteo, a dónde escribir (`selloTardeSinSorteosSinDevolucion`). Con otro error, el mensaje de siempre y lo mismo. Ninguna promesa |
+| Sitio nuevo, portero de antes | Queda gastado, como hasta ahora | Si el reintento encontró la cuenta en cero, en lugar de Se te acabaron, que la lista no quedó sellada, que un intento alcanzó a enviarse y usó un sorteo oficial y, si le hace falta, a dónde escribir (`selloTardeSinSorteosSinDevolucion`). No afirma la causa. Con otro error, el mensaje de siempre y lo mismo. Ninguna promesa |
 | Sitio de antes, portero nuevo | Vuelve solo: el reintento del sitio lo encuentra devuelto y el sello sigue, o vuelve a lo sumo con la alarma, en menos de un minuto | Lo de antes. Si el reintento llegó antes de que la red lo tuviera, Se te acabaron, que por un rato no es cierto, pero a favor de la persona: el sorteo le aparece en el contador |
 | Los dos nuevos | Vuelve solo, igual que arriba | Si el reintento encontró la cuenta en cero, que no fue un error suyo, que ese sorteo vuelve solo en unos minutos, que toque Sellar la lista otra vez y, si no lo ve de vuelta, a dónde escribir. Con otro error, el mensaje de siempre más lo mismo |
 
-Con el tope de la cuenta o el de todo el portero lleno, `/cupo` manda `devuelve:false` y el sitio no promete nada, como con un portero de antes: si la cuenta quedó en cero, que no fue un error suyo y a dónde escribir, nunca Se te acabaron. El tope de cada sorteo no lo anticipa, porque `/cupo` no sabe qué lista se va a sellar. Lo que puede quedar sin devolver aunque se haya prometido queda para devolver a mano, y por eso el texto con la devolución dice a dónde escribir si no vuelve:
+Con el tope de la cuenta o el de todo el portero lleno, `/cupo` manda `devuelve:false` y el sitio no promete nada, como con un portero de antes: si la cuenta quedó en cero, que la lista no quedó sellada, que un intento alcanzó a enviarse y usó un sorteo oficial y a dónde escribir, sin afirmar la causa y nunca Se te acabaron. El tope de cada sorteo no lo anticipa, porque `/cupo` no sabe qué lista se va a sellar. Lo que puede quedar sin devolver aunque se haya prometido queda para devolver a mano, y por eso el texto con la devolución dice a dónde escribir si no vuelve:
 
 - un tope que se llenó entre la respuesta de `/cupo` y el cierre del sello,
 - un sorteo que ya se había devuelto,

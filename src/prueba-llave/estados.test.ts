@@ -144,7 +144,7 @@ describe("las pantallas", () => {
     expect(pantallaDe("mira-sellar", { aparato: "cel" }, "es").topeMs).toBe(65_000);
     expect(pantallaDe("entrando", { aparato: "cel" }, "es").topeMs).toBe(65_000);
     expect(pantallaDe("buscando", { aparato: "cel" }, "es").topeMs).toBe(30_000);
-    expect(pantallaDe("cargando", { aparato: "cel" }, "es").topeMs).toBe(15_000);
+    expect(pantallaDe("cargando", { aparato: "cel" }, "es").topeMs).toBe(60_000);
     expect(pantallaDe("armando", { aparato: "cel" }, "es").topeMs).toBe(90_000);
     expect(pantallaDe("sellando", { aparato: "cel" }, "es").topeMs).toBe(90_000);
   });

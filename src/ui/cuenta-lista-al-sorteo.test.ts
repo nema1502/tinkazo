@@ -343,10 +343,12 @@ describe("con aPedido: sorteo, cada estado del paso abierto para sellar", () => 
     expect(v.estado?.clave).toBe("csHaciendo");
   });
 
-  it("sin la cadena, la cuenta ya creada no cambia lo que gira", () => {
-    const { v } = ver({ activacion: "lista", proteccion: "falta", corre: "desbloqueo" }, "adm");
-    expect(v.principal?.clave).toBe("csHaciendo");
-    expect(v.estado?.clave).not.toBe("csHaciendo");
+  it("sin la cadena, la cuenta ya lista que recibe el regalo sigue diciendo Activando, en el botón y en el pie", () => {
+    // Es la escena que distingue la guarda (sinLista || enCadena) de un true fijo: con la cuenta lista y sin cadena,
+    // los dos textos de activar tienen que quedar como están.
+    const { v } = ver({ activacion: "lista", proteccion: "falta", corre: "reclamando" }, "reg");
+    expect(v.principal?.clave).toBe("clActivarHaciendo");
+    expect(v.estado?.clave).toBe("clActivarHaciendo");
   });
 
   it("una falla de la parte 1: el error de siempre, palabra por palabra", () => {
