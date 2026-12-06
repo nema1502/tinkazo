@@ -199,7 +199,7 @@ describe("docs/git/workflow.md", () => {
   const ordenesDe = (texto: string): string[] =>
     [...texto.matchAll(/(```|~~~)[^\n]*\n([\s\S]*?)\1/g)]
       .flatMap((m) => m[2]!.split("\n"))
-      .map((l) => l.trim().replace(/^(\$|>|PS[^>]*>)\s+/, ""))
+      .map((l) => l.trim().replace(/^(\$|>|PS[^>]*>)\s*/, ""))
       .flatMap((l) => l.split(/&&|\|\||;/))
       .map((l) => l.trim())
       .filter((l) => l !== "");
@@ -363,6 +363,11 @@ describe("docs/git/workflow.md", () => {
         esperado: ["git branch -D rama"],
       },
       {
+        que: "los signos de la consola pegados a la orden, sin espacio",
+        texto: `${CERCA}powershell\nPS>git branch -D rama\n$git reset --hard\n${CERCA}`,
+        esperado: ["git branch -D rama", "git reset --hard"],
+      },
+      {
         que: "las órdenes encadenadas",
         texto: `${CERCA}bash\ngit fetch origin && git branch -D rama\n${CERCA}`,
         esperado: ["git fetch origin", "git branch -D rama"],
@@ -421,7 +426,7 @@ describe("docs/git/workflow.md", () => {
 
   it("el texto no lleva punto y coma, comillas angulares ni rayas largas", () => {
     const prosa = guiaRamas()
-      .replace(/```[\s\S]*?```/g, "")
+      .replace(/(```|~~~)[\s\S]*?\1/g, "")
       .replace(/`[^`\n]*`/g, "");
     expect(prosa).not.toMatch(/[;«»—–]/);
   });

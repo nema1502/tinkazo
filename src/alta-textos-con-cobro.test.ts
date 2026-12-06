@@ -740,6 +740,12 @@ describe("la venta por unidad y el portero", () => {
     expect(p.join("\n")).not.toContain("alta:4:3:90");
   });
 
+  it("el wrangler.toml del repositorio trae PRECIOS y ALTAS_PAGO en [env.mainnet.vars], sea cual sea su valor", () => {
+    const real = delToml(leer("workers/patrocinio/wrangler.toml"));
+    expect(typeof real.PRECIOS).toBe("string");
+    expect(typeof real.ALTAS_PAGO).toBe("string");
+  });
+
   it("con el producto por unidad solo y el pago prendido, sale", () => {
     expect(problemasDeLaVentaConElPortero(PROD, delToml(TOML("sorteo:0.50:1:365", "1")))).toEqual([]);
     // El monto sale del servidor: cualquiera bien escrito sirve.

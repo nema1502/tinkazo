@@ -932,7 +932,7 @@ Los diez del selector, en su orden: los ocho de la auditoría de juegos, de las 
 
 | Juego | `?demo=` | Tipo | Hasta | Documento |
 |---|---|---|---|---|
-| Carrera de llamas | `race` | Kit de juegos (`crearJuego`), motor PixiJS | 200: hasta 30 corren todas y se van echando de a una; con más, por tandas; ocho en la final (y hasta ocho premios) | [carrera.md](juegos/carrera.md), el plan, las tandas, la recta y lo que mide el auditor de delatores. El motor de respaldo tiene la carrera de antes (ver el párrafo que sigue a la tabla) |
+| Carrera de llamas | `race` | Kit de juegos (`crearJuego`), motor PixiJS | 200: hasta 30 corren todas y se van echando de a una. Con más, por tandas. Ocho en la final (y hasta ocho premios) | [carrera.md](juegos/carrera.md), el plan, las tandas, la recta y lo que mide el auditor de delatores. El motor de respaldo tiene la carrera de antes (ver el párrafo que sigue a la tabla) |
 | Sapo | `sapo` | Módulo propio (solo motor nuevo) | 200, con clasificatoria a 12 | [sapo.md](juegos/sapo.md) |
 | Trompo | `trompo` | Módulo propio (solo motor nuevo) | 200 | [trompo.md](juegos/trompo.md) |
 | Chovena | `chovena` | Módulo propio (solo motor nuevo), con su propia música | 200, mejor de 12 a 80 | [chovena.md](juegos/chovena.md) |

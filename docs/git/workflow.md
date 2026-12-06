@@ -131,7 +131,7 @@ Desde una copia propia, la segunda orden es `git pull --ff-only upstream main`.
 
 `git branch -d` borra la rama solo si todo lo que tiene ya está en GitHub, y avisa que todavía no la ve unida a `main`: con squash o con rebase los commits de `main` son otros, así que ese aviso es normal.
 
-Si se niega, no la fuerces sin mirar. Puede ser que te quede un commit sin subir, o que la rama de GitHub ya se haya borrado y git no tenga con qué comparar. Comprobá en GitHub que el pedido figura como unido y que el último commit de tu rama, el que muestra `git log -1 fix/issue-123-cierre-de-sala`, está entre los commits del pedido. Compará por el mensaje, porque una puesta al día les cambia el identificador. Si está, no te queda nada sin subir, aunque después del tuyo haya commits de la dirección. Recién entonces va `git branch -D`, que borra sin comprobar nada.
+Si se niega, no la fuerces sin mirar. Puede ser que te quede un commit sin subir, o que la rama de GitHub ya se haya borrado y git no tenga con qué comparar. Comprobá en GitHub que el pedido figura como unido y que el último commit de tu rama, el que muestra `git log -1 fix/issue-123-cierre-de-sala`, está entre los commits del pedido. Compará por el mensaje, porque una puesta al día les cambia el identificador. Si está, no te queda nada sin subir, aunque después del tuyo haya commits de la dirección. Si tu pedido figura cerrado dentro de un paquete y no unido, alcanza con que la dirección haya confirmado en el issue que tu cambio ya está en `main`. Recién entonces va `git branch -D`, que borra sin comprobar nada.
 
 La rama de GitHub la borra quien abrió el pedido, con el botón *Delete branch* del pedido ya unido, o cerrado y confirmado en el issue.
 
