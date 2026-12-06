@@ -2031,11 +2031,11 @@
   .precios-pagina footer .bar, .precios-pagina .pies a { font-size: var(--letra-sec); }
   /* De 761 a 1000 px, tres columnas quedaban apretadas: dos tarjetas por fila, y la de la campaña debajo, a lo ancho
      (como .como-tarjetas, que pasa de cuatro a dos columnas en el mismo tramo). */
-  @media (min-width: 761px) and (max-width: 1000px) {
+  @media (width > 760px) and (width <= 1000px) {
     .precios-tarjetas { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .precios-tarjeta[data-comision] { grid-column: 1 / -1; }
   }
-  @media (max-width: 760px) {
+  @media (width <= 760px) {
     .precios-tarjetas { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
     .precios-tarjeta { padding: 20px; }
   }

@@ -125,6 +125,10 @@ describe("con la compra en el build", () => {
       return p && !p.hidden ? (p.textContent ?? "") : null;
     };
     expect(qr()).toBe("Pagando con el QR de tu banco, en bolivianos, se suman 4 dólares la primera vez y 0,50 dólares las siguientes. La primera vez incluye verificar tu identidad.");
+    // Usa la clase de las demás notas de la página y no lleva estilo en línea.
+    const linea = document.querySelector<HTMLElement>("[data-paquetes-qr]");
+    expect(linea?.className).toBe("precios-texto");
+    expect(linea?.hasAttribute("style")).toBe(false);
     setLang("en");
     expect(qr()).toBe("Paying with your bank's QR, in bolivianos, adds US$4 the first time and US$0.50 after that. The first time includes verifying your identity.");
     setLang("es");
