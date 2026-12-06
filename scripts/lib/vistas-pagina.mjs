@@ -104,8 +104,8 @@ export const IMAGENES = { esperaMs: 10_000, pantallasMax: 90, pasoMs: 120 };
  * imágenes diferidas solo se piden al acercarse) y vuelve arriba. Después espera, hasta `esperaMs`, a que todas
  * las imágenes que se dibujan estén completas (las de toda la página, o las de la pantalla si la foto es de una
  * sola) y a las tipografías, y devuelve cuántas había, cuántas quedaron sin completar y cuántas están rotas (una
- * imagen terminada pero sin ancho propio), con las direcciones de hasta tres de las rotas. Las que no se dibujan
- * (escondidas por el tema, por ejemplo) no se esperan: el navegador no las pide nunca.
+ * imagen terminada, sin ancho propio y que `decode()` no logra decodificar), con las direcciones de hasta tres de
+ * las rotas. Las que no se dibujan (escondidas por el tema, por ejemplo) no se esperan: el navegador no las pide nunca.
  */
 export function guionDeImagenes(entera, { esperaMs = IMAGENES.esperaMs, pasoMs = IMAGENES.pasoMs } = {}) {
   return `(async () => {
@@ -125,17 +125,25 @@ export function guionDeImagenes(entera, { esperaMs = IMAGENES.esperaMs, pasoMs =
     const r = i.getBoundingClientRect();
     return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
   });
-  const esSvg = (i) => {
-    const sin = String(i.currentSrc || '').toLowerCase().split(/[?#]/)[0];
-    return sin.endsWith('.svg') || sin.startsWith('data:image/svg');
+  // Rota: el navegador la dio por terminada, tiene dirección y no tiene ancho propio. Una imagen vectorial sana sin
+  // tamaño propio también da ancho 0, y una vectorial que no cargó también: no se decide por la extensión sino
+  // con decode(), que se cumple si la imagen se pudo decodificar y se rechaza si no.
+  const rota = async (i) => {
+    if (!i.complete || !i.currentSrc || i.naturalWidth !== 0) return false;
+    if (typeof i.decode !== 'function') return true;
+    try {
+      await i.decode();
+      return false;
+    } catch (e) {
+      return true;
+    }
   };
-  // Rota: el navegador la dio por terminada, tiene dirección y no tiene ancho propio. Un SVG sin tamaño propio no cuenta.
-  const rota = (i) => i.complete && Boolean(i.currentSrc) && i.naturalWidth === 0 && !esSvg(i);
   const fin = Date.now() + ${Number(esperaMs)};
   while (dibujadas().some((i) => !i.complete) && Date.now() < fin) await dormir(100);
   await Promise.race([document.fonts.ready, dormir(5000)]);
   const lista = dibujadas();
-  const rotas = lista.filter(rota);
+  const veredictos = await Promise.all(lista.map(rota));
+  const rotas = lista.filter((i, k) => veredictos[k]);
   const ejemplos = rotas.slice(0, 3).map((i) => {
     try {
       const u = new URL(i.currentSrc);
@@ -376,31 +384,32 @@ export async function puntoDelClicEn(page, selector) {
 
 /**
  * Corre DENTRO de la página (se manda como texto, por eso no puede usar nada de afuera). Deja un vigilante que anota
- * el primer clic que llegue a la página: si llegó y si cayó dentro del elemento de `selector` (o en algo que cumple el
- * mismo selector, por si la página lo volvió a dibujar). Si cayó afuera, anota el nombre del elemento que lo recibió.
+ * el primer clic de confianza que llegue a la página (el que genera el navegador a partir del ratón: un clic que
+ * despacha el código de la página no cuenta ni gasta el vigilante): si llegó y si cayó dentro del elemento de
+ * `selector` (o en algo que cumple el mismo selector, por si la página lo volvió a dibujar). Si cayó afuera, anota
+ * el nombre del elemento que lo recibió.
  */
 export function vigilarClic(selector) {
   const elemento = document.querySelector(selector);
   const vigilante = { llego: false, dentro: false, destino: "" };
   window.__tinkazoClic = vigilante;
-  window.addEventListener(
-    "click",
-    (ev) => {
-      vigilante.llego = true;
-      const t = ev.target;
-      const esElemento = Boolean(elemento) && t instanceof Node && elemento.contains(t);
-      const mismoSelector = t instanceof Element && t.closest(selector) !== null;
-      vigilante.dentro = esElemento || mismoSelector;
-      if (vigilante.dentro) return;
-      let destino = "otro elemento";
-      if (t instanceof Element) {
-        const clase = typeof t.className === "string" ? t.className.trim().split(/\s+/)[0] : "";
-        destino = `${t.tagName.toLowerCase()}${t.id ? `#${t.id}` : ""}${clase ? `.${clase}` : ""}`;
-      }
-      vigilante.destino = destino;
-    },
-    { capture: true, once: true },
-  );
+  const alHacerClic = (ev) => {
+    if (!ev.isTrusted) return;
+    window.removeEventListener("click", alHacerClic, true);
+    vigilante.llego = true;
+    const t = ev.target;
+    const esElemento = Boolean(elemento) && t instanceof Node && elemento.contains(t);
+    const mismoSelector = t instanceof Element && t.closest(selector) !== null;
+    vigilante.dentro = esElemento || mismoSelector;
+    if (vigilante.dentro) return;
+    let destino = "otro elemento";
+    if (t instanceof Element) {
+      const clase = typeof t.className === "string" ? t.className.trim().split(/\s+/)[0] : "";
+      destino = `${t.tagName.toLowerCase()}${t.id ? `#${t.id}` : ""}${clase ? `.${clase}` : ""}`;
+    }
+    vigilante.destino = destino;
+  };
+  window.addEventListener("click", alHacerClic, true);
   return true;
 }
 
@@ -429,6 +438,23 @@ export async function problemaDelClicEn(page, selector) {
     return "";
   }
   return problemaDelClicHecho(selector, lectura);
+}
+
+/**
+ * Un clic de verdad, en el centro del elemento, ya a la vista (`esperarVisible(page, selector, ms)` lo espera).
+ * Falla con `ClicNoPosible` si está apagado, si otro elemento lo tapa o si el clic, que genera el navegador
+ * a partir del ratón, no cayó en el elemento. `clicHasta` reintenta ese fallo y un clic suelto lo deja pasar con su motivo.
+ */
+export async function hacerClic(page, selector, esperarVisible) {
+  await esperarVisible(page, selector, 10_000);
+  const p = await puntoDelClicEn(page, selector);
+  await vigilarClicEn(page, selector);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 });
+  }
+  const mal = await problemaDelClicEn(page, selector);
+  if (mal) throw new ClicNoPosible(mal);
 }
 
 /**

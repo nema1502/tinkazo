@@ -115,7 +115,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch, sleep } from "./lib/browser.mjs";
 import {
-  ClicNoPosible,
   clicHasta,
   conTope,
   correrConPlazo,
@@ -126,14 +125,12 @@ import {
   describirGraficos,
   estadoDeLaPagina,
   evidenciaDelFallo,
+  hacerClic,
   prepararFoto,
   problemaAlTerminar,
   problemaDeImagenesRotas,
-  problemaDelClicEn,
   problemaDelDocumento,
-  puntoDelClicEn,
   recorrerVistas,
-  vigilarClicEn,
   vigilarDocumentos,
 } from "./lib/vistas-pagina.mjs";
 import { leerOrigenDeLaRama, problemaDeCommitDelRepositorio } from "./lib/vistas-rama.mjs";
@@ -211,22 +208,8 @@ async function esperarVisible(page, sel, ms) {
 /** Lo mismo sin lanzar: dice si se vio a tiempo. */
 const estaVisible = async (page, sel, ms) => (await page.waitFor(visible(sel), ms)).ok;
 
-/**
- * Un clic de verdad, en el centro del elemento, ya a la vista. Falla con el motivo si está apagado o si otro
- * elemento lo tapa, y después de hacerlo comprueba que el clic cayó en el elemento.
- */
-async function clic(page, sel) {
-  await esperarVisible(page, sel, 10_000);
-  const p = await puntoDelClicEn(page, sel);
-  await vigilarClicEn(page, sel);
-  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
-  for (const type of ["mousePressed", "mouseReleased"]) {
-    await page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 });
-  }
-  // Un clic que no cayó en el elemento cuenta como uno que no se pudo hacer: clicHasta lo reintenta y un clic suelto falla con el motivo.
-  const mal = await problemaDelClicEn(page, sel);
-  if (mal) throw new ClicNoPosible(mal);
-}
+/** Un clic de verdad en el centro del elemento (ver `hacerClic`). */
+const clic = (page, sel) => hacerClic(page, sel, esperarVisible);
 
 /** Escribe en un campo de texto como si se pegara: reemplaza lo que hubiera y dispara los eventos de siempre. */
 async function escribir(page, sel, texto) {

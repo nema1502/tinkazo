@@ -3,12 +3,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  ClicNoPosible,
   comandosDeLimpieza,
   conTope,
   correrConPlazo,
   crearComprobadorDeRutas,
   dejarPerfilLimpio,
   describirGraficos,
+  hacerClic,
   problemaAlTerminar,
   problemaDeTemaEIdioma,
   problemaDelDocumento,
@@ -453,9 +455,68 @@ describe("problemaAlTerminar: la página terminó donde se pidió, con el estado
     expect(guion).toContain("comprobarRuta(v.terminaEn)");
     expect(guion).toContain("problemaDeTerminaEn: terminaMala");
     expect(guion).toContain("dejarPerfilLimpio(page, base)");
-    expect(guion).toContain("vigilarClicEn(page, sel)");
-    expect(guion).toContain("problemaDelClicEn(page, sel)");
+    expect(guion).toContain("hacerClic(page, sel, esperarVisible)");
     expect(guion).toContain("problemaDeImagenesRotas(listas)");
+  });
+});
+
+describe("hacerClic: el clic del guion, con una página de mentira", () => {
+  /** Una página que contesta lo que el guion le pregunta: el punto del clic y lo que anotó el vigilante después. */
+  function paginaDeMentira({ vigilante }) {
+    const enviados = [];
+    const consultas = [];
+    const page = {
+      async eval(expr) {
+        consultas.push(expr);
+        if (expr.includes("__tinkazoClic ?? null")) return JSON.stringify(vigilante);
+        if (expr.includes("window.__tinkazoClic = vigilante")) return undefined;
+        return JSON.stringify({ x: 40, y: 60 });
+      },
+      async send(metodo, params) {
+        enviados.push([metodo, params]);
+      },
+    };
+    return { page, enviados, consultas };
+  }
+  const esperarVisible = async () => undefined;
+
+  it("mueve el ratón, aprieta y suelta en el punto del elemento, y si el clic cayó adentro no lanza", async () => {
+    const { page, enviados } = paginaDeMentira({ vigilante: { llego: true, dentro: true, destino: "" } });
+    await hacerClic(page, "#btn", esperarVisible);
+    expect(enviados.map(([m, p]) => `${m}:${p.type}`)).toEqual([
+      "Input.dispatchMouseEvent:mouseMoved",
+      "Input.dispatchMouseEvent:mousePressed",
+      "Input.dispatchMouseEvent:mouseReleased",
+    ]);
+    expect(enviados[1][1]).toMatchObject({ x: 40, y: 60, button: "left", clickCount: 1 });
+  });
+
+  it("si el clic cayó en otro elemento lanza ClicNoPosible con su nombre", async () => {
+    const { page } = paginaDeMentira({ vigilante: { llego: true, dentro: false, destino: "div#cortina.capa" } });
+    const e = await hacerClic(page, "#btn", esperarVisible).catch((x) => x);
+    expect(e).toBeInstanceOf(ClicNoPosible);
+    expect(e.message).toContain("div#cortina.capa");
+  });
+
+  it("si el clic no llegó a la página lanza ClicNoPosible", async () => {
+    const { page } = paginaDeMentira({ vigilante: { llego: false, dentro: false, destino: "" } });
+    const e = await hacerClic(page, "#btn", esperarVisible).catch((x) => x);
+    expect(e).toBeInstanceOf(ClicNoPosible);
+    expect(e.message).toContain("no llegó a la página");
+  });
+
+  it("si la página cambió con el clic y no se puede leer el vigilante, no inventa un fallo", async () => {
+    const { page } = paginaDeMentira({ vigilante: null });
+    await expect(hacerClic(page, "#btn", esperarVisible)).resolves.toBeUndefined();
+  });
+
+  it("espera al elemento antes de apuntar y si no se ve no hace nada", async () => {
+    const { page, enviados } = paginaDeMentira({ vigilante: { llego: true, dentro: true, destino: "" } });
+    const e = await hacerClic(page, "#btn", async () => {
+      throw new Error("no se vio #btn");
+    }).catch((x) => x);
+    expect(e.message).toBe("no se vio #btn");
+    expect(enviados).toEqual([]);
   });
 });
 

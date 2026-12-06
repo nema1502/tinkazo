@@ -125,8 +125,8 @@ describe("la documentación del modo de capturas", () => {
   it("no se acepta un commit pedido por su SHA que no esté en una rama ni en una etiqueta, y la cabecera lo dice", () => {
     expect(decision).toMatch(/commit pedido por su SHA que no esté en una rama ni en una etiqueta de este repositorio/);
     const cabecera = flujo.split("\nname:")[0];
-    expect(cabecera).toMatch(/SHA/);
-    expect(cabecera).toMatch(/etiqueta/);
+    expect(cabecera).toMatch(/Un commit pedido por su SHA tampoco se acepta si no está en una/);
+    expect(cabecera).toMatch(/se baja con todo el historial/);
   });
 
   /** Los renglones de comando de un comentario: sin la marca de comentario y con la barra de continuación. */

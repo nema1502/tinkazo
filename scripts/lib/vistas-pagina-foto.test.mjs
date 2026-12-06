@@ -52,7 +52,7 @@ function paginaConImagenes({ alto = 3000, ventana = 900, imagenes }) {
     },
     llamadasDeScroll: 0,
   };
-  const lista = imagenes.map(({ arriba, oculta = false, rota = false, svg = false, sinDireccion = false }, k) => ({
+  const lista = imagenes.map(({ arriba, oculta = false, rota = false, svg = false, sinDireccion = false, decodifica }, k) => ({
     get complete() {
       return cargadas.has(k);
     },
@@ -64,6 +64,8 @@ function paginaConImagenes({ alto = 3000, ventana = 900, imagenes }) {
       if (svg) return "http://localhost:4173/img/rota.svg";
       return `http://localhost:4173/img/${k}.webp?clave=1`;
     },
+    // Sin `decodifica` la imagen no trae decode() (como en las pruebas viejas). Con él, se cumple (true) o se rechaza (false).
+    ...(decodifica === undefined ? {} : { decode: () => (decodifica ? Promise.resolve() : Promise.reject(new Error("EncodingError"))) }),
     getClientRects: () => (oculta ? [] : [{}]),
     getBoundingClientRect: () => ({ top: arriba - win.scrollY, bottom: arriba + 100 - win.scrollY, left: 0, right: 100 }),
   }));
@@ -126,11 +128,36 @@ describe("prepararFoto: las imágenes y las letras llegan antes de la foto", () 
     expect(r.ejemplosRotas).toEqual(["http://localhost:4173/img/0.webp"]);
   });
 
-  it("un SVG sin tamaño propio no es una imagen rota", async () => {
-    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true, svg: true }] });
+  it("una vectorial sana sin tamaño propio (ancho 0 pero se decodifica) no es una imagen rota", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true, svg: true, decodifica: true }] });
     const r = await prepararFoto(page, true, rapido);
     expect(r.rotas).toBe(0);
     expect(r.ejemplosRotas).toEqual([]);
+  });
+
+  it("una vectorial que no se pudo decodificar (por ejemplo un 404) sí es una imagen rota", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true, svg: true, decodifica: false }] });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(1);
+    expect(r.ejemplosRotas).toEqual(["http://localhost:4173/img/rota.svg"]);
+  });
+
+  it("no se decide por la extensión: una imagen raster con ancho 0 que se decodifica no cuenta, y una que no, sí", async () => {
+    const { page } = paginaConImagenes({
+      imagenes: [
+        { arriba: 100, rota: true, decodifica: true },
+        { arriba: 110, rota: true, decodifica: false },
+      ],
+    });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(1);
+    expect(r.ejemplosRotas).toEqual(["http://localhost:4173/img/1.webp"]);
+  });
+
+  it("una imagen con ancho propio no se decodifica ni cuenta como rota", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, decodifica: false }] });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(0);
   });
 
   it("una imagen sin dirección no es rota", async () => {

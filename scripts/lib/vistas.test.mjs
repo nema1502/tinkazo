@@ -369,16 +369,15 @@ describe("el guion de línea de comandos, sin abrir el navegador", () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("la rama no vale");
     expect(r.stderr).toMatch(/principal/);
-    // Desde otra rama vale pedir otra, siempre que exista en este repositorio: acá se pide main, que existe.
-    const ok = correr({ VISTAS_JSON: buena, RAMA: "main", GITHUB_REF: "refs/heads/capturas", RAMA_PRINCIPAL: "main" }, "--validar");
-    expect(ok.status).toBe(0);
+    // El caso feliz (otra rama que sí existe en este repositorio) depende de git: se prueba en vistas-rama.test.mjs con un git de mentira.
     const sinRama = correr({ VISTAS_JSON: buena, GITHUB_REF: "refs/heads/main", RAMA_PRINCIPAL: "main" }, "--validar");
     expect(sinRama.status).toBe(0);
   });
 
   it("una rama que no existe en este repositorio se corta aunque la corrida no salga de la principal", () => {
     const buena = JSON.stringify([vista()]);
-    const r = correr({ VISTAS_JSON: buena, RAMA: "otra", GITHUB_REF: "refs/heads/capturas", RAMA_PRINCIPAL: "main" }, "--validar");
+    const entorno = { VISTAS_JSON: buena, RAMA: "rama-inexistente-zz9", GITHUB_REF: "refs/heads/capturas", RAMA_PRINCIPAL: "main" };
+    const r = correr(entorno, "--validar");
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("la rama no vale");
     expect(r.stderr).toMatch(/no encuentro/);
