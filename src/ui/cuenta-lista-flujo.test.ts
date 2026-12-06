@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   cargoPaso: false,
   /** La descarga del paso falla: la importación se rechaza, como con el wifi de un evento cortado. */
   pasoRoto: false,
+  modo: { sale: true, puede: true } as { sale: boolean; puede: boolean },
   abrir: vi.fn(),
   billetera: null as unknown,
   /** El correo de la sesión: una sesión retomada de Google lo trae después de la dirección. */
@@ -63,7 +64,7 @@ vi.mock("./wallet-ui", () => ({
   entrar: async () => undefined,
   openPicker: async () => undefined,
 }));
-vi.mock("./modo-ui", () => ({ pasarAModo: () => true, puedeCambiarDeModo: () => true, haceFaltaConfirmar: () => false, yaConfirmoPrimerOficial: () => true, marcarPrimerOficial: () => undefined }));
+vi.mock("./modo-ui", () => ({ pasarAModo: () => h.modo.sale, puedeCambiarDeModo: () => h.modo.puede, haceFaltaConfirmar: () => false, yaConfirmoPrimerOficial: () => true, marcarPrimerOficial: () => undefined }));
 vi.mock("./participants", () => ({ parseNames: () => h.nombres }));
 vi.mock("./freeze", () => ({ freeze: async () => undefined }));
 vi.mock("@stellar/stellar-sdk", () => ({}));
@@ -90,6 +91,8 @@ beforeEach(() => {
   h.estado.mockResolvedValue({ ...TODO });
   h.billetera = pollar({ activacion: "lista", proteccion: "lista" });
   h.mail = "ana@mail.com";
+  h.modo.sale = true;
+  h.modo.puede = true;
   document.body.innerHTML = "";
   sessionStorage.clear();
 });
@@ -167,6 +170,23 @@ describe("el sello en modo Oficial", () => {
     aviso.mockRestore();
     expect(location.hash).toBe("#sortear");
     history.replaceState(null, "", "/");
+  });
+
+  it("las salidas a Prueba del paso devuelven lo que contesta el módulo del modo", async () => {
+    h.billetera = pollar({ activacion: "lista", proteccion: "no-se-sabe" });
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    h.abrir.mockResolvedValue(false);
+    const f = await flujo();
+    await f.cuentaListaParaGrabar("sello");
+    const salidas = h.abrir.mock.calls[0]?.[1] as { pasarAPrueba: () => boolean; puedePasarAPrueba: () => boolean };
+    h.modo.sale = false;
+    expect(salidas.pasarAPrueba()).toBe(false);
+    h.modo.sale = true;
+    expect(salidas.pasarAPrueba()).toBe(true);
+    h.modo.puede = false;
+    expect(salidas.puedePasarAPrueba()).toBe(false);
+    h.modo.puede = true;
+    expect(salidas.puedePasarAPrueba()).toBe(true);
   });
 
   it("el correo de la sesión se lee cuando el paso lo necesita: una sesión retomada lo trae después de abrirse", async () => {

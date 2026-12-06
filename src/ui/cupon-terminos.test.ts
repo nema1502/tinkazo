@@ -10,8 +10,8 @@ it("los términos describen la llegada, el canje y el paso a Prueba tal como se 
   const disclosures = {
     es: [
       "abrir el enlace de un cupón",
-      "si el enlace del cupón se abrió en un navegador común o dentro del navegador de otra aplicación, como una red social",
-      "abrirlo, canjear un cupón sin usar, activar la cuenta, protegerla, dejarla lista y pasar a Prueba",
+      "si el enlace del cupón se abrió en un navegador común o en el de una aplicación (una red social, por ejemplo)",
+      "abrirlo, canjear un cupón por primera vez, activar la cuenta, protegerla, dejarla lista y pasar a Prueba",
       "con unos pocos datos de una lista cerrada",
       "Nunca nombres, la lista, tu cuenta ni la hora: se guarda solo el total de cada día, y esos totales son públicos.",
       "Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse.",
@@ -19,8 +19,8 @@ it("los términos describen la llegada, el canje y el paso a Prueba tal como se 
     ],
     en: [
       "opening a coupon link",
-      "whether the coupon link was opened in a regular browser or in the browser built into another app, like a social network",
-      "opening it, redeeming an unused coupon, activating the account, protecting it, getting it ready and switching to Test",
+      "whether the coupon link was opened in a regular browser or in an app's built-in browser (a social network, for example)",
+      "opening it, redeeming a coupon for the first time, activating the account, protecting it, getting it ready and switching to Test",
       "with a few details from a closed list",
       "Never names, the list, your account or the time: only each day's total is kept, and those totals are public.",
       "This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored.",
