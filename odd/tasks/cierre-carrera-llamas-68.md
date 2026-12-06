@@ -1,0 +1,19 @@
+# Issue #68: Auditar el cierre de la carrera de llamas antes de portar código
+Carril de la ronda de issues de GuidoSV7. Rama chore/issue-68-cierre-carrera-llamas.
+La especificación es el cuerpo del issue tal cual: `gh issue view 68 --repo nema1502/tinkazo --comments`.
+
+## Specs
+- S1 Todo lo que pide el cuerpo del issue #68 (y sus comentarios), literal, sin agregar requisitos.
+- S2 "Los agentes corren solo pruebas enfocadas y revisión de tipos."
+
+## Tasks
+- T1 · S1–S2 · worker · en curso · 2D portado y en verde en lo geométrico; 3D y comprobaciones del relator esperan decisión (L5) · commit pendiente
+
+## Log
+- L1 (usuario, literal): "Forma de trabajo, desde ahora y hasta terminar todos los issues. Te autorizo a hacer commit, push, pull request, unir y desplegar sin pedirme permiso cada vez. [...] Los agentes corren solo pruebas enfocadas y revisión de tipos. [...] hacelo con issues sin asignar a nadie, o asignadas a guido salazar"
+- L2 (worker): sin dependencia pendiente a la vista. Obstáculos con valla en main desde fb6e56eb (4-nov); ningún PR abierto ni rama remota con cambios de `src/games/llamas` posteriores al 16-nov.
+- L3 (worker): el auditor usa WebKit y en este host no arranca (faltan bibliotecas). Se corrió con un shim local de `PLAYWRIGHT_PATH` (fuera del repo, en /tmp) que lanza el Chromium de `$CHROME`, y que multiplica por 4 solo los plazos de espera de la página (host con carga 18 y WebGL por software: la carrera llegaba a la corona a ~10 cuadros/s). Comando: `heavy -- exclusive vite-5268 -- matriz.sh` con `--fase estadio-lista --juegos race --vistas 844x390,390x844 --comprobar --relator original --lang es --movimiento normal`, `--nombres cortos|largos`, `--motor 2d|3d`.
+- L4 (worker): sin instrumentar, la carrera no le daba al auditor `cuerpoGanador` ni `estadoGanador` (0 muestras, la espera `placa` vencía en las 8). Se agregó solo eso (`carrera-cierre-auditor.ts`, existe solo con `?auditar=camara`). Medición antes del cambio (fallos geométricos por cuadro): 2D 844x390 cortos 0, 2D 390x844 cortos 60 (`cuerpo separado del cartel`, la cabeza 3 a 19 px debajo del cartel), 2D 844x390 largos 2 (0,3 y 0,7 px del cartel al entrar), 2D 390x844 largos 12 (`cuerpo entero en viewport`, 2 px afuera a la derecha antes del cartel), 3D 844x390 cortos 9 y largos 10 (`cuerpo separado del cartel`, hasta 22 y 57 px al entrar el cartel y 2 a 3 px después), 3D 390x844 cortos y largos 0. En las 8 fallan además `relator medible`, `frase exacta`, `fixture original aplicado sin azar` (la carrera vacía el relator al coronar con `sinAnuncio`), y `relator no mutado…`, `nombre presente` y `nombre completo legible` (sin `despejarGanador` no hay encuadre ni chip puente).
+- L5 (worker): portado el cierre en 2D (`carrera-zoom-final.ts`, `trasCorona` → `S.despejarGanador` con el cuerpo y la ficha visibles de la ganadora). Después: 0 fallos geométricos, de encuadre y de nombre en las 4 combinaciones 2D; quedan solo `relator medible`, `frase exacta` y `fixture original aplicado sin azar`, que vienen de `sinAnuncio` y no de la cámara. El 3D no se tocó: su cámara la lleva `carrera-camara.ts` (`bajoElCartel`), el despeje del estadio no le llega, y portar el de 7fc29c25 pide cambiar `carrera-3d.ts` y `carrera-3d-mapa.ts`. `trasCorona` queda en uso: no se borra. Capturas en `docs/capturas/68/` (ignoradas por `.gitignore`, `docs/capturas/*`).
+
+- L6 (decisión del coordinador): 3D apaisado queda fuera de este pedido (el issue prohíbe cambiar la cámara de la carrera; arreglarlo pide tocar carrera-3d.ts / carrera-camara.ts). Las tres comprobaciones del relator (relator medible, frase exacta, fixture sin azar) quedan como excepción conocida: la carrera vacía el relator a propósito en la corona (sinAnuncio). El PR va con Refs #68 y lo dice. docs/juegos.md:48 actualizado: la carrera usa trasCorona.
