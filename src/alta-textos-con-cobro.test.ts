@@ -726,8 +726,10 @@ describe("la venta por unidad y el portero", () => {
     `[vars]\nPRECIOS = "sorteo:0.50:1:365"\nALTAS_PAGO = "1"\n\n[env.mainnet.vars]\nPRECIOS = "${precios}"\nALTAS_PAGO = "${pago}"\n`;
   const delToml = (toml: string): Record<string, string> => variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DE_LA_VENTA);
 
-  it("con el wrangler de hoy (con los paquetes y el pago apagado) y la venta abierta, la publicación de producción no sale", () => {
-    const hoy = delToml(leer("workers/patrocinio/wrangler.toml"));
+  it("con el wrangler de antes de abrir la venta (con los paquetes y el pago apagado) y la venta abierta, la publicación de producción no sale", () => {
+    // Un texto fijo y no el wrangler.toml del repositorio: el commit que abre la venta en el portero cambia ese archivo, y esta
+    // prueba tiene que seguir diciendo lo mismo, que con los paquetes y el pago apagado la publicación no sale.
+    const hoy = delToml(TOML("alta:4:3:90,p10:10:10:365", "0"));
     expect(hoy.PRECIOS).toContain("alta:");
     expect(hoy.ALTAS_PAGO).toBe("0");
     const p = problemasDeLaVentaConElPortero(PROD, hoy);
