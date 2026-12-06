@@ -745,7 +745,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
             titulo: tx("cpoCmRestoChicoT"),
             linea: tx("cpoCmRestoChicoL"),
             principal: { texto: tx("cpoCmSinMargenBoton"), accion: "armar", apagado: false },
-            secundario: null,
+            // Si completa lo que falta por otro lado, vuelve a mirar sin recargar.
+            secundario: { texto: tx("cpoCmMirar"), accion: "mirar" },
             plegado: null,
           };
         }

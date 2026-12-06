@@ -475,7 +475,14 @@ export async function eventoDevueltoEnElPortero(
       registrar("evento-devuelto-consulta", { codigo: codigoDeEstado(r.status) });
       return false;
     }
-    const x = (await r.json().catch(() => null)) as unknown;
+    let x: unknown = null;
+    try {
+      x = await r.json();
+    } catch (e) {
+      // El cuerpo que no se lee es `cuerpo`, y el que se cortó por la espera mientras llegaba es `tiempo`.
+      registrar("evento-devuelto-consulta", { codigo: esDeTiempo(e) ? "tiempo" : "cuerpo" });
+      return false;
+    }
     if (esObjeto(x) && typeof x.devuelto === "boolean") return x.devuelto;
     registrar("evento-devuelto-consulta", { codigo: "cuerpo" });
     return false;

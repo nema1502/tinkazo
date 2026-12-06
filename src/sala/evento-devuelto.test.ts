@@ -25,6 +25,21 @@ const salaDelEvento = (): unknown[] => m.mundo.ejecutar("cupos", "SELECT sala FR
 const CON_TAMANO = { aforo: 150 };
 const firmadoAMano = (): { texto: string; firma: string } => firmarParaLaPrueba(m.mundo.llavePrivada, m.campana(CON_TAMANO));
 
+/** Los códigos de las líneas evento-devuelto-consulta que dejó el Worker en el registro (lo que recibió console.log). */
+const codigosDelRegistro = (calls: unknown[][]): string[] =>
+  calls
+    .map((args) => args[0])
+    .filter((a): a is string => typeof a === "string")
+    .map((a) => {
+      try {
+        return JSON.parse(a) as { evento?: string; datos?: { codigo?: string } };
+      } catch {
+        return null;
+      }
+    })
+    .filter((x): x is { evento: string; datos: { codigo: string } } => x !== null && x.evento === "evento-devuelto-consulta")
+    .map((x) => x.datos.codigo);
+
 async function armar(extra: Record<string, string> = {}): Promise<void> {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(HORA_DE_LA_PRUEBA);
@@ -114,19 +129,6 @@ describe("usar la campaña en esta compu con la inscripción devuelta", () => {
 
   it("cada falla de la consulta deja una línea evento-devuelto-consulta con su código, y la normal no deja nada", async () => {
     const lineas = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const codigosDelRegistro = (calls: unknown[][]): string[] =>
-      calls
-        .map((args) => args[0])
-        .filter((a): a is string => typeof a === "string")
-        .map((a) => {
-          try {
-            return JSON.parse(a) as { evento?: string; datos?: { codigo?: string } };
-          } catch {
-            return null;
-          }
-        })
-        .filter((x): x is { evento: string; datos: { codigo: string } } => x !== null && x.evento === "evento-devuelto-consulta")
-        .map((x) => x.datos.codigo);
     const casos: [string, () => void, string][] = [
       ["corte", () => void (m.portero.modo = "corte"), "red"],
       ["rechaza", () => void (m.portero.modo = "rechaza"), "secreto"],
@@ -247,6 +249,36 @@ describe("crear la sala con la inscripción devuelta", () => {
     }
   });
 
+  it("cada falla de la consulta al crear la sala deja su línea con su código, y la normal no deja nada", async () => {
+    const lineas = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    m.portero.devueltos.add(EVENTO);
+    const casos: [string, () => void, string][] = [
+      ["corte", () => void (m.portero.modo = "corte"), "red"],
+      ["rechaza", () => void (m.portero.modo = "rechaza"), "secreto"],
+      ["apagado", () => void (m.portero.modo = "apagado"), "apagado"],
+      ["sin-ruta", () => void ((m.portero.modo = "ok"), (m.portero.consulta = "sin-ruta")), "sin-ruta"],
+    ];
+    let anterior: string | null = null;
+    for (const [nombre, preparar, codigo] of casos) {
+      preparar();
+      const antes = lineas.mock.calls.length;
+      const cabeceras = anterior === null ? {} : { cabeceras: { Authorization: `Bearer ${anterior}` } };
+      const r = await m.mundo.pedir("/v1/campana", { cuerpo: activada, ...cabeceras });
+      expect(r.status, nombre).toBe(201);
+      expect(codigosDelRegistro(lineas.mock.calls.slice(antes)), nombre).toEqual([codigo]);
+      const sala = (await r.json()) as { id: string; token: string };
+      const cierre = { metodo: "DELETE", cabeceras: { Authorization: `Bearer ${sala.token}` } } as const;
+      expect((await m.mundo.pedir(`/v1/sala/${sala.id}`, cierre)).status, nombre).toBe(204);
+      anterior = sala.token;
+    }
+    m.portero.consulta = "ok";
+    m.portero.devueltos.delete(EVENTO);
+    const antes = lineas.mock.calls.length;
+    const r = await m.mundo.pedir("/v1/campana", { cuerpo: activada, cabeceras: { Authorization: `Bearer ${anterior}` } });
+    expect(r.status).toBe(201);
+    expect(codigosDelRegistro(lineas.mock.calls.slice(antes))).toEqual([]);
+  });
+
   it("el texto que Tinkazo firmó a mano con la llave de siempre no se mira: es la salida para volver al mismo día a propósito", async () => {
     m.portero.devueltos.add(EVENTO);
     const r = await crear(firmadoAMano());
@@ -338,6 +370,18 @@ describe("la pregunta, sola", () => {
     }
   });
 
+  it("un 200 cuyo cuerpo se corta por el tope de espera deja tiempo, una sola vez", async () => {
+    const lineas: [string, Record<string, string | number>][] = [];
+    const cuerpoCortado = (async () => ({
+      status: 200,
+      json: async () => {
+        throw new DOMException("The operation timed out.", "TimeoutError");
+      },
+    })) as unknown as typeof fetch;
+    expect(await eventoDevueltoEnElPortero(cuerpoCortado, sala, registroDe(lineas))).toBe(false);
+    expect(lineas).toEqual([["evento-devuelto-consulta", { codigo: "tiempo" }]]);
+  });
+
   it("un pedido que falla deja red", async () => {
     const lineas: [string, Record<string, string | number>][] = [];
     const cae = (async () => {
@@ -417,7 +461,8 @@ describe("la pregunta, sola", () => {
     expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, ACTIVAR_AL_PAGAR: "0" }, EVENTO, texto, registrar)).toBe(false);
     expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, PORTERO_URL: "" }, EVENTO, texto, registrar)).toBe(false);
     expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, SALA_SECRETO: "corto" }, EVENTO, texto, registrar)).toBe(false);
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, JSON.stringify({ evento: EVENTO, identidad: "persona" }), registrar)).toBe(false);
+    const sinAforo = JSON.stringify({ evento: EVENTO, identidad: "persona" });
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, sinAforo, registrar)).toBe(false);
     expect(f).not.toHaveBeenCalled();
     expect(registrar).not.toHaveBeenCalled();
     expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, texto, registrar)).toBe(true);

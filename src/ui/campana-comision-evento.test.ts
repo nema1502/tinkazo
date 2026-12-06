@@ -234,7 +234,7 @@ describe("agrandar después de pagar con 8 premios en dólares (issue 347)", () 
       const linea = TEXTOS_SALA_CAMPANA[idioma].cpoCmSinMargenL ?? "";
       expect(linea).toContain(String(ENVIOS_POR_DIA - 2));
       expect(linea).toContain(String(ENVIOS_POR_DIA - 3));
-      expect(linea).not.toMatch(/[;\u00ab\u00bb\u2014\u00b7]/u);
+      expect(linea).not.toMatch(/[;«»—·]/u);
     }
   });
 
@@ -274,6 +274,7 @@ describe("un resto de menos de 1 dólar en un borrador con una parte ya pagada (
       "Cambiar el tamaño o los premios",
     ]);
     expect(x.principal).toEqual({ texto: "Cambiar el tamaño o los premios", accion: "armar", apagado: false });
+    expect(x.secundario).toEqual({ texto: "Volver a mirar", accion: "mirar" });
     expect(x.plegado).toBeNull();
     expect(x.titulo).not.toBe("Falta pagar a Tinkazo");
     expect(x.linea).not.toContain("billetera");
@@ -287,6 +288,7 @@ describe("un resto de menos de 1 dólar en un borrador con una parte ya pagada (
       "Less than 1 dollar is left for the event and it can't be paid on its own. Go back to the size and prizes you already paid for, or change them.",
       "Change the size or the prizes",
     ]);
+    expect(a.control.descripcion().secundario).toEqual({ texto: "Check again", accion: "mirar" });
   });
 
   it("los textos nuevos no llevan punto y coma, comillas angulares, raya larga ni punto medio", () => {

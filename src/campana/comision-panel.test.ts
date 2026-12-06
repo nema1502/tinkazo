@@ -173,6 +173,17 @@ describe("el pago a medias", () => {
     expect(e).toEqual({ tipo: "otra-billetera", monto: d(1.4), entrar: false, restoChico: true });
   });
 
+  it("el borde del resto: con exactamente 1,00 se paga con la cuenta, y con 0,99 queda el resto chico", () => {
+    // El umbral de la base es 1,90: llegado 0,90 deja un resto de 1,00 y llegado 0,91 deja uno de 0,99.
+    expect(loQueSale(BASE, d(0.9))).toBe(d(1.0) + d(0.5));
+    const justo = estadoDeComision(con({ red: { tipo: "no-pagada", suma: d(0.9) }, saldo: d(500) }));
+    expect(justo).toEqual({ tipo: "lista", sale: d(1.5), saldo: d(500) });
+    expect(justo).not.toHaveProperty("restoChico");
+    expect(loQueSale(BASE, d(0.91))).toBeNull();
+    const chico = estadoDeComision(con({ red: { tipo: "no-pagada", suma: d(0.91) }, saldo: d(500) }));
+    expect(chico).toEqual({ tipo: "otra-billetera", monto: d(1.49), entrar: false, restoChico: true });
+  });
+
   it("el botón pide premios más lo que de verdad sale", () => {
     const e = estadoDeComision(con({ red: { tipo: "no-pagada", suma: d(0.8) }, saldo: d(120) }));
     expect(e).toMatchObject({ tipo: "falta-cargar", cargar: d(121.6), sale: d(1.6) });
