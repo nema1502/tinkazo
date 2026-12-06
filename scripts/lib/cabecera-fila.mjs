@@ -40,7 +40,8 @@ export const ANCHO_NOMBRE_LARGO_PX = 1440;
 /**
  * Lo que se mide en la página. Las campañas se fuerzan abiertas (el atributo data-campanas del elemento html, que decide la
  * hoja de estilos): con ellas cerradas la fila lleva una entrada menos y la medida no sería la del peor caso. Devuelve el
- * texto JSON de las cajas del logo, de la fila de enlaces (hasta el último que se ve) y del grupo de la derecha.
+ * texto JSON de las cajas del logo, de la fila de enlaces (hasta el último que se ve) y del grupo de la derecha, y de lo que dice
+ * la consulta de ancho de la hoja (`largoPorCss`) para el nombre largo de Empresas.
  */
 export const SONDA_FILA_CABECERA = `JSON.stringify((() => {
   document.documentElement.setAttribute('data-campanas', '1');
@@ -66,6 +67,7 @@ export const SONDA_FILA_CABECERA = `JSON.stringify((() => {
     marca: !!document.querySelector('header .auth .netbadge'),
     ladoTexto: lado ? (lado.textContent || '').replace(/\\s+/g, ' ').trim() : '',
     ancho: document.documentElement.clientWidth,
+    largoPorCss: matchMedia('(min-width: ${ANCHO_NOMBRE_LARGO_PX}px)').matches,
   };
 })())`;
 
@@ -210,7 +212,9 @@ export function evaluarFilaCabecera(m, margen = MARGEN_FILA_PX, aireMinimo = AIR
         `(Sortear, Mis sorteos, Juegos, Cómo funciona y Para empresas): no se midió el caso de cinco entradas`,
     };
   }
-  const esperado = m.ancho >= ANCHO_NOMBRE_LARGO_PX ? "largo" : "corto";
+  // Lo que decide qué nombre se esperaba es la misma consulta de la hoja, que mide el ancho de la ventana con su barra de
+  // desplazamiento. `ancho` (clientWidth) no la cuenta y solo se informa.
+  const esperado = m.largoPorCss ? "largo" : "corto";
   if (m.empresas !== esperado) {
     if (m.empresas === "ausente" || m.empresas === undefined) {
       return { ok: false, detalle: `el enlace de las empresas no está en la cabecera con ${m.ancho} px de ancho: no se midió el nombre` };

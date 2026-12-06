@@ -25,19 +25,28 @@ import {
 } from "./cabecera-fila.mjs";
 
 const caja = (arriba, abajo, izquierda, derecha) => ({ arriba, abajo, izquierda, derecha });
-/** Una cabecera de una sola fila: el logo a la izquierda, los enlaces en el medio y el grupo a la derecha. */
-const enUnaFila = (extra = {}) => ({
-  logo: caja(20, 68, 20, 140),
-  ultimoEnlace: caja(22, 66, 700, 860),
-  ultimoTexto: "Empresas",
-  entradas: 5,
-  empresas: "corto",
-  lado: caja(20, 68, 900, 1081),
-  marca: true,
-  ladoTexto: "es en Oficial Entrar",
-  ancho: 1101,
-  ...extra,
+/** Lo que la página le da a la sonda: el documento y la consulta de ancho, que acá se resuelve con el ancho del documento. */
+const contextoDeLaSonda = (documento) => ({
+  document: documento,
+  matchMedia: (consulta) => ({ matches: consulta === "(min-width: 1440px)" && documento.documentElement.clientWidth >= 1440 }),
 });
+/** Una cabecera de una sola fila: el logo a la izquierda, los enlaces en el medio y el grupo a la derecha. */
+const enUnaFila = (extra = {}) => {
+  const medida = {
+    logo: caja(20, 68, 20, 140),
+    ultimoEnlace: caja(22, 66, 700, 860),
+    ultimoTexto: "Empresas",
+    entradas: 5,
+    empresas: "corto",
+    lado: caja(20, 68, 900, 1081),
+    marca: true,
+    ladoTexto: "es en Oficial Entrar",
+    ancho: 1101,
+    ...extra,
+  };
+  // Salvo que la prueba lo diga, la consulta de la hoja da lo mismo que el ancho medido.
+  return { largoPorCss: medida.ancho >= 1440, ...medida };
+};
 
 describe("la cabecera de escritorio en una sola fila", () => {
   it("mira los cuatro saltos de la cabecera: 1101, 1200, 1280 y 1440 px", () => {
@@ -158,6 +167,12 @@ describe("la cabecera de escritorio en una sola fila", () => {
     expect(evaluarFilaCabecera(enUnaFila({ ancho: 1439, empresas: "largo" })).ok).toBe(false);
   });
 
+  it("el nombre que se espera sale de la consulta de la hoja y no del ancho medido sin la barra de desplazamiento", () => {
+    // Con la barra de desplazamiento el ancho medido es menor que 1440 y la ventana ya los cumple: la consulta dice que sí.
+    expect(evaluarFilaCabecera(enUnaFila({ ancho: 1425, largoPorCss: true, empresas: "largo" })).ok).toBe(true);
+    expect(evaluarFilaCabecera(enUnaFila({ ancho: 1425, largoPorCss: true, empresas: "corto" })).ok).toBe(false);
+  });
+
   it("falla si se ven los dos nombres o ninguno", () => {
     expect(evaluarFilaCabecera(enUnaFila({ empresas: "los dos" })).ok).toBe(false);
     expect(evaluarFilaCabecera(enUnaFila({ empresas: "ninguno" })).ok).toBe(false);
@@ -209,12 +224,13 @@ describe("la cabecera de escritorio en una sola fila", () => {
         el([22, 66, 700, 860], " Empresas "),
       ],
     };
-    const medido = JSON.parse(vm.runInNewContext(SONDA_FILA_CABECERA, { document: documento }));
+    const medido = JSON.parse(vm.runInNewContext(SONDA_FILA_CABECERA, contextoDeLaSonda(documento)));
     expect(atributos["data-campanas"]).toBe("1");
     expect(medido.entradas).toBe(5);
     expect(medido.empresas).toBe("corto");
     expect(medido.ultimoTexto).toBe("Empresas");
     expect(medido.ancho).toBe(1101);
+    expect(medido.largoPorCss).toBe(false);
     expect(medido.marca).toBe(true);
     expect(evaluarFilaCabecera(medido).ok).toBe(true);
   });
@@ -241,7 +257,7 @@ describe("la cabecera de escritorio en una sola fila", () => {
         el([22, 66, 700, 860], " Empresas "),
       ],
     };
-    const medido = JSON.parse(vm.runInNewContext(SONDA_FILA_CABECERA, { document: documento }));
+    const medido = JSON.parse(vm.runInNewContext(SONDA_FILA_CABECERA, contextoDeLaSonda(documento)));
     expect(medido.empresas).toBe("ausente");
     expect(evaluarFilaCabecera(medido).ok).toBe(false);
   });

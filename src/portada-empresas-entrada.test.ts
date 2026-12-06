@@ -180,7 +180,7 @@ describe("el enlace de escritorio dice Empresas de 1101 a 1439 px y Para empresa
     expect(css.match(/\.nav-emp-c \{/g)?.length).toBe(2);
   });
 
-  it("ninguna regla de la cabecera usa 1439px: el tramo llega hasta 1439.98px y no deja un hueco con los 1440 px", () => {
+  it("ninguna regla de la cabecera usa 1439px: el tramo llega hasta 1439.98px y deja un hueco de dos centésimas de píxel con los 1440 px", () => {
     expect(css).not.toMatch(/max-width: 1439px/);
     expect(css.match(/max-width: 1439\.98px/g)?.length).toBe(4);
   });

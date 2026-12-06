@@ -63,13 +63,13 @@ function dichoVisible(dicho: string | undefined): string {
 
 /**
  * Los ganadores que dice el enlace, como se pueden mostrar en lo técnico de la tarjeta: separados por coma y, sin nada que
- * mostrar, una raya corta, como hoy con un enlace vacío. El filtro que recorta lo vacío y esconde lo que lleva una línea de
+ * mostrar, la raya de siempre, como hoy con un enlace vacío. El filtro que recorta lo vacío y esconde lo que lleva una línea de
  * persona vale solo cuando la lista sellada trae líneas de persona: en cualquier otra lista se muestra lo que trajo el enlace
  * sin tocarlo.
  */
 export function ganadoresDelEnlaceVisibles(delEnlace: readonly string[], nombres: readonly string[]): string {
   const visibles = hayLineasDePersona(nombres) ? delEnlace.map(dichoVisible).filter((dicho) => dicho !== "") : [...delEnlace];
-  return visibles.join(", ") || "-";
+  return visibles.join(", ") || "—";
 }
 
 /**

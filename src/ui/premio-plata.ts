@@ -37,10 +37,15 @@ const MONEDA_AJENA = /\b(?!(?:us|usd)\$)[a-z]{1,4}\$/gi;
 /**
  * Un número que no es un monto: los de dos o más separadores (puntos de miles, una fecha, una versión) y los de diez dígitos o
  * más seguidos (un teléfono, un código, una tarjeta). Se reemplazan por un espacio antes de mirar el monto, como las monedas
- * ajenas. Un premio con puntos de miles de varios grupos ("1.500.000 USD") deja de avisar a propósito: el aviso es solo una pista
- * y no hay premios así en una lista de sorteo.
+ * ajenas. Se deja pasar el que tiene la forma de un monto con miles y decimales: grupos de tres dígitos con un separador y una
+ * cola de uno o dos decimales con el otro ("1.250,00" o "1,250.50"), que es como se escribe un premio en dinero. Un monto de
+ * miles de varios grupos sin decimales ("1.500.000 USD") deja de avisar a propósito, igual que un ticket "1.234.567 $", una
+ * fecha con puntos, una versión o un teléfono de diez dígitos: no se pueden distinguir de un número que no es plata, y el
+ * aviso es solo una pista.
  */
 const NUMERO_LARGO = /\d+(?:[.,]\d+){2,}|\d{10,}/g;
+const MONTO_CON_MILES = /^(?:\d{1,3}(?:\.\d{3})+,\d{1,2}|\d{1,3}(?:,\d{3})+\.\d{1,2})$/;
+const sacarSiNoEsMonto = (numero: string): string => (MONTO_CON_MILES.test(numero) ? numero : " ");
 
 /**
  * "U$S" es como se escribe US$ en Bolivia y en otros países de la región. Se normaliza a "US$", que `montoDelPremio` ya entiende,
@@ -53,7 +58,7 @@ const DOLAR_U_S = /\bu\$s(?![a-z])/gi;
  * sacan los números largos.
  */
 export const parecePremioEnPlata = (texto: string): boolean =>
-  montoDelPremio(texto.replace(DOLAR_U_S, "US$").replace(MONEDA_AJENA, " ").replace(NUMERO_LARGO, " ")) !== null;
+  montoDelPremio(texto.replace(DOLAR_U_S, "US$").replace(MONEDA_AJENA, " ").replace(NUMERO_LARGO, sacarSiNoEsMonto)) !== null;
 
 let montado = false;
 let activo = false;

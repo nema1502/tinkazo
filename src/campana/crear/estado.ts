@@ -221,10 +221,14 @@ export function limpiarTexto(texto: string, conSaltos = false): string {
   return sinInvisibles.replace(controles, "");
 }
 
+/** Un indicador regional: dos de ellos seguidos forman una bandera. */
+const esIndicadorRegional = (punto: number | undefined): boolean => punto !== undefined && punto >= 0x1f1e6 && punto <= 0x1f1ff;
+
 /**
  * Corta el texto a `maximo` unidades de UTF-16 sin dejar medio emoji. Si el corte cae entre las dos mitades de un carácter,
- * esa mitad se descarta. Después se vuelven a sacar los invisibles: un corte dentro de una secuencia con unión deja la unión
- * colgando al final, y la sala rechaza un texto que cambia al sacarle los invisibles.
+ * esa mitad se descarta, y si deja un indicador regional sin su pareja (media bandera), también. Después se vuelven a sacar
+ * los invisibles: un corte dentro de una secuencia con unión deja la unión colgando al final, y la sala rechaza un texto que
+ * cambia al sacarle los invisibles.
  */
 export function cortarSinPartirEmoji(texto: string, maximo: number): string {
   if (texto.length <= maximo) return texto;
@@ -232,7 +236,11 @@ export function cortarSinPartirEmoji(texto: string, maximo: number): string {
   const ultimo = corte.charCodeAt(corte.length - 1);
   const siguiente = texto.charCodeAt(maximo);
   const partido = ultimo >= 0xd800 && ultimo <= 0xdbff && siguiente >= 0xdc00 && siguiente <= 0xdfff;
-  return stripInvisibles(partido ? corte.slice(0, -1) : corte);
+  const entero = partido ? corte.slice(0, -1) : corte;
+  const puntos = Array.from(entero);
+  let regionales = 0;
+  while (esIndicadorRegional(puntos[puntos.length - 1 - regionales]?.codePointAt(0))) regionales += 1;
+  return stripInvisibles(regionales % 2 === 1 ? puntos.slice(0, -1).join("") : entero);
 }
 
 /** Lo que no se ve: espacios de cualquier clase, caracteres que Unicode marca como ignorables al dibujar y el espacio braille. */
@@ -287,9 +295,10 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
     }
     case "premio-mano": {
       // Un premio sin nada que se vea queda vacío, así lo ve igual toda comprobación de que falta el premio (trim() no saca
-      // el braille ni el U+FE0F).
-      const escrito = limpiarTexto(a.valor);
-      return { ...f, premioEnMano: sinNadaQueSeVea(escrito) ? "" : cortarSinPartirEmoji(escrito, MAXIMO_DEL_PREMIO_EN_MANO) };
+      // el braille ni el U+FE0F). Se mira después de cortar: un texto con muchos invisibles adelante y algo escrito pasado el
+      // tope queda, ya cortado, con solo invisibles.
+      const cortado = cortarSinPartirEmoji(limpiarTexto(a.valor), MAXIMO_DEL_PREMIO_EN_MANO);
+      return { ...f, premioEnMano: sinNadaQueSeVea(cortado) ? "" : cortado };
     }
     case "aforo":
       return esAforo(a.valor) ? { ...f, aforo: a.valor } : f;

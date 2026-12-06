@@ -100,6 +100,38 @@ describe("qué es un premio en plata", () => {
     }
   });
 
+  it("avisa con un monto de miles y decimales con coma: 1.250,00 USD", () => {
+    expect(parecePremioEnPlata("1.250,00 USD")).toBe(true);
+  });
+
+  it("avisa con un monto de miles y decimales con punto: 1,250.50 USD", () => {
+    expect(parecePremioEnPlata("1,250.50 USD")).toBe(true);
+  });
+
+  it("avisa con la moneda adelante: USD 1.250,00", () => {
+    expect(parecePremioEnPlata("USD 1.250,00")).toBe(true);
+  });
+
+  it("avisa con varios grupos de miles y decimales: 1.234.567,89 USD", () => {
+    expect(parecePremioEnPlata("1.234.567,89 USD")).toBe(true);
+  });
+
+  it("no avisa con miles de varios grupos sin decimales: 1.500.000 USD", () => {
+    expect(parecePremioEnPlata("1.500.000 USD")).toBe(false);
+  });
+
+  it("no avisa con un ticket de varios grupos: Ticket 1.234.567 $", () => {
+    expect(parecePremioEnPlata("Ticket 1.234.567 $")).toBe(false);
+  });
+
+  it("no avisa con una fecha con puntos pegada a USD", () => {
+    expect(parecePremioEnPlata("2026.12.05 USD")).toBe(false);
+  });
+
+  it("no avisa con un teléfono de diez dígitos o más pegado a USD", () => {
+    expect(parecePremioEnPlata("70123456789 USD")).toBe(false);
+  });
+
   it("un número largo escrito aparte no tapa un monto en dólares", () => {
     expect(parecePremioEnPlata("Tel 70123456789 y 20 USD")).toBe(true);
   });

@@ -104,6 +104,27 @@ describe("el estado: escribir el premio", () => {
     expect(stripInvisibles(f.premioEnMano ?? "")).toBe(esperado);
   });
 
+  it("una bandera que cae justo en el corte no deja media", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(58) + "\u{1F1E7}\u{1F1F4}" + "cola" });
+    expect(f.premioEnMano).toBe("x".repeat(58));
+  });
+
+  it("una bandera que entra completa en el tope se conserva", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(56) + "\u{1F1E7}\u{1F1F4}" + "cola" });
+    expect(f.premioEnMano).toBe("x".repeat(56) + "\u{1F1E7}\u{1F1F4}");
+  });
+
+  it("dos banderas seguidas con el corte en el medio de la segunda dejan la primera entera", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(54) + "\u{1F1E7}\u{1F1F4}\u{1F1E6}\u{1F1F7}" });
+    expect(f.premioEnMano).toBe("x".repeat(54) + "\u{1F1E7}\u{1F1F4}");
+  });
+
+  it("un texto con sesenta espacios braille y una palabra después queda vacío y falta el premio", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "\u{2800}".repeat(60) + "Auriculares" });
+    expect(f.premioEnMano).toBe("");
+    expect(faltasDelPaso(f, 2, AHORA, automaticas(f))).toEqual([{ paso: 2, clave: "ccFaltaPremioMano", donde: "ccp-premio-mano" }]);
+  });
+
   it("un texto que ya entra no se toca", () => {
     expect(reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(60) }).premioEnMano).toBe("x".repeat(60));
     expect(reducir(lleno(""), { t: "premio-mano", valor: "Auriculares" }).premioEnMano).toBe("Auriculares");

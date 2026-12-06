@@ -1881,8 +1881,8 @@
      abierta el grupo caía a una segunda fila, debajo del logo, el mismo defecto del 26 de octubre. Ahí dice Empresas. Por
      debajo de 1101 px la fila va en su propia línea y desde 1440 px sobra lugar: dice Para empresas. El nombre que no se ve va con
      display none, así el lector de pantalla lee uno solo. La fila del celular (nav-empresas-cel) tiene su propio nombre corto.
-     El tope es 1439.98px y no 1439px, para que un ancho con decimales entre 1439 y 1440 no caiga en el hueco entre este tramo
-     y el de 1440 px. */
+     El tope es 1439.98px y no 1439px, para que un ancho con decimales entre 1439 y 1440 caiga en este tramo. Entre 1439.98 y
+     1440 px queda un hueco de dos centésimas de píxel, que es lo que deja la sintaxis de siempre. */
   .topnav a .nav-emp-c { display: none; }
   @media (min-width: 1101px) and (max-width: 1439.98px) {
     .topnav a .nav-emp-l { display: none; }
@@ -2030,12 +2030,15 @@
   .precios-pagina .kicker, .precios-pagina details.tecnico summary,
   .precios-pagina footer .bar, .precios-pagina .pies a { font-size: var(--letra-sec); }
   /* De 761 a 1000 px, tres columnas quedaban apretadas: dos tarjetas por fila, y la de la campaña debajo, a lo ancho
-     (como .como-tarjetas, que pasa de cuatro a dos columnas en el mismo tramo). */
-  @media (width > 760px) and (width <= 1000px) {
+     (como .como-tarjetas, que pasa de cuatro a dos columnas en el mismo tramo). El piso es 760.02px y no 761px, para que un
+     ancho con decimales por encima de 760 caiga en este tramo. Entre 760 y 760.02 px queda un hueco de dos centésimas, que es
+     lo que deja la sintaxis de siempre: cerrarlo del todo pide la sintaxis de rango, que los navegadores viejos no entienden
+     y que descarta la regla entera. */
+  @media (min-width: 760.02px) and (max-width: 1000px) {
     .precios-tarjetas { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .precios-tarjeta[data-comision] { grid-column: 1 / -1; }
   }
-  @media (width <= 760px) {
+  @media (max-width: 760px) {
     .precios-tarjetas { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
     .precios-tarjeta { padding: 20px; }
   }

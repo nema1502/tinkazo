@@ -223,21 +223,28 @@ describe("las tarjetas de precios", () => {
     expect(rule(".precios-tarjeta")).toContain("box-shadow: var(--sh)");
     expect(rule(".precios-tarjeta")).toContain("min-width: 0");
     expect(rule(".precios-tarjeta")).not.toMatch(/(?:^|;)\s*(?:min-|max-)?height:/);
-    expect(css).toMatch(/@media \(width <= 760px\)\s*\{\s*\.precios-tarjetas \{[^}]*grid-auto-flow: row;[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@media \(max-width: 760px\)\s*\{\s*\.precios-tarjetas \{[^}]*grid-auto-flow: row;[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   });
 
   it("por encima de 760 y hasta 1000 px van dos tarjetas por fila y la de la campaña debajo, a lo ancho", () => {
-    const tramo = /@media \(width > 760px\) and \(width <= 1000px\)\s*\{\s*(\.precios-tarjetas \{[^}]*\})\s*(\.precios-tarjeta\[data-comision\] \{[^}]*\})\s*\}/.exec(css);
+    const tramo = /@media \(min-width: 760\.02px\) and \(max-width: 1000px\)\s*\{\s*(\.precios-tarjetas \{[^}]*\})\s*(\.precios-tarjeta\[data-comision\] \{[^}]*\})\s*\}/.exec(css);
     expect(tramo?.[1]).toContain("grid-auto-flow: row");
     expect(tramo?.[1]).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
     expect(tramo?.[2]).toContain("grid-column: 1 / -1");
   });
 
-  it("los dos cortes de las tarjetas se tocan en 760 px, sin un tramo sin regla", () => {
-    // Un ancho fraccionario entre 760 y 761 px no entraba en ninguno de los dos cortes viejos.
-    expect(css.match(/@media \(width <= 760px\)\s*\{\s*\.precios-tarjetas \{[^}]*grid-auto-flow: row;[^}]*grid-template-columns: minmax\(0, 1fr\)/g)).toHaveLength(1);
-    expect(css.match(/@media \(width > 760px\) and \(width <= 1000px\)/g)).toHaveLength(1);
+  it("los dos cortes de las tarjetas dejan solo un hueco de dos centésimas de píxel, entre 760 y 760.02 px", () => {
+    // Un ancho fraccionario entre 760 y 761 px no entraba en ninguno de los dos cortes viejos. La sintaxis de rango lo cerraba del
+    // todo, pero los navegadores viejos la descartan: el piso 760.02px deja un hueco de dos centésimas, que es la convención.
+    expect(css.match(/@media \(max-width: 760px\)\s*\{\s*\.precios-tarjetas \{[^}]*grid-auto-flow: row;[^}]*grid-template-columns: minmax\(0, 1fr\)/g)).toHaveLength(1);
+    expect(css.match(/@media \(min-width: 760\.02px\) and \(max-width: 1000px\)/g)).toHaveLength(1);
     expect(css.match(/@media \(min-width: 761px\) and \(max-width: 1000px\)/g)).toBeNull();
+  });
+
+  it("la hoja no usa la sintaxis de rango en ninguna consulta de ancho: los navegadores viejos la descartan entera", () => {
+    const consultas = css.match(/@media[^{]*\{/g) ?? [];
+    expect(consultas.length).toBeGreaterThan(0);
+    expect(consultas.filter((c) => /width\s*(?:<=|>=|<|>)|(?:<=|>=|<|>)\s*\d+(?:\.\d+)?px\s*\)/.test(c))).toEqual([]);
   });
 
   it("el título de cada tarjeta lleva el peso de los títulos de la marca y la letra principal", () => {
