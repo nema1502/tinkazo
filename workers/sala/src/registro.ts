@@ -8,8 +8,10 @@
  *    mandar esa cuenta (corregir los nombres, reintentar) hay que presentar la misma llave: sin ella, el pedido se
  *    rechaza con `ajena` y el registro que estaba queda igual. Quien organiza la libera quitando al equipo con su token
  *    (la fila se borra, con la huella). La página también puede avisar que corrige la cuenta del equipo (lleva la
- *    cuenta anterior): con la misma llave, la fila se mueve a la cuenta nueva en vez de sumar otra; sin el aviso, el
- *    alta suma un equipo nuevo, que es como una tableta anota a varios equipos de la misma sala.
+ *    cuenta anterior): con la misma llave, la fila se mueve a la cuenta nueva en vez de sumar otra. Si la cuenta nueva
+ *    ya tenía fila de ese mismo celular, se queda esa y se quita la de la cuenta anterior, para que no sobre un equipo.
+ *    Sin el aviso de corrección, el alta suma un equipo nuevo, que es como una tableta anota a varios equipos de la
+ *    misma sala.
  *  - **Un tope por conexión.** Las altas nuevas y los envíos se cuentan por grupo de dirección (`grupoDeIp`: la IPv4
  *    entera o el bloque /64 de IPv6) en ventanas fijas de 10 minutos. Generoso, porque en un evento decenas de
  *    celulares salen por la misma red del lugar: 60 equipos nuevos y 300 envíos por ventana dejan anotarse y corregir
@@ -76,7 +78,14 @@ export interface AltaDeEquipo {
 }
 
 export type ResultadoDeAlta =
-  | { ok: true; n: number; estado: EstadoEquipo; v: number }
+  | {
+      ok: true;
+      n: number;
+      estado: EstadoEquipo;
+      v: number;
+      /** El número de la fila de la cuenta anterior que se quitó porque la corrección cayó en una cuenta que ya tenía fila. */
+      quitado?: number;
+    }
   | { ok: false; motivo: "ajena" | "rapido" | "llena" | "cupon" }
   | { ok: false; motivo: "cupo-conexion"; esperaS: number };
 
@@ -119,14 +128,28 @@ export async function anotarEquipo(sql: Ejecutar, alta: AltaDeEquipo, porMinuto:
   if (hay) {
     contar(false);
     if (!iguales(hay.llave, llave)) return { ok: false, motivo: "ajena" };
+    // Todo lo que sigue corre sin esperas, así que en el Durable Object dos pedidos no se cruzan. La versión se pide
+    // antes de quitar la fila de la cuenta anterior: si no, el máximo podría bajar y la versión nueva repetir una vieja.
     const v = siguienteVersion(sql);
+    let quitado: number | undefined;
+    // Corrección hacia una cuenta que ya tenía fila de este mismo celular (issue 381): la fila de la cuenta anterior sobraría,
+    // así que se quita. Se mira antes de escribir: la fila de otro celular no se toca, y el cupón entregado no se cambia.
+    if (alta.correccion && alta.correccion !== alta.cuenta) {
+      const antes = sql<{ n: number; estado: EstadoEquipo; llave: string }>("SELECT n, estado, llave FROM equipos WHERE cuenta = ?", alta.correccion)[0];
+      if (antes) {
+        if (!iguales(antes.llave, llave)) return { ok: false, motivo: "ajena" };
+        if (antes.estado === "cupon") return { ok: false, motivo: "cupon" };
+        sql("DELETE FROM equipos WHERE n = ?", antes.n);
+        quitado = antes.n;
+      }
+    }
     sql("UPDATE equipos SET d = ?, v = ? WHERE n = ?", alta.d, v, hay.n);
-    return { ok: true, n: hay.n, estado: hay.estado, v };
+    return { ok: true, n: hay.n, estado: hay.estado, v, ...(quitado !== undefined ? { quitado } : {}) };
   }
   // Corrección de cuenta: la página avisa con la cuenta anterior. Solo la llave del mismo celular mueve la fila, y el
   // cupón ya entregado no se cambia (quien organiza lo resuelve). Con la cuenta anterior ausente (la quitaron) el
-  // pedido sigue como alta nueva. Si la cuenta nueva ya tenía fila, el `hay` de arriba la actualizó: el reintento de
-  // una corrección que ya entró no suma nada.
+  // pedido sigue como alta nueva. Si la cuenta nueva ya tenía fila, el `hay` de arriba la actualiza y quita la fila de
+  // la cuenta anterior: el reintento de una corrección que ya entró no suma nada.
   if (alta.correccion) {
     const antes = sql<{ n: number; estado: EstadoEquipo; llave: string }>("SELECT n, estado, llave FROM equipos WHERE cuenta = ?", alta.correccion)[0];
     if (antes) {

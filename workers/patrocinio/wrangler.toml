@@ -164,8 +164,10 @@ CARGA_MINIMO_BS = "0"
 # las siguientes.
 RECARGO_QR = "4:0.50"
 # Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR (las líneas y
-# los envíos de cuentas co-firmadas). Van antes de prenderlas en Pollar, así la vigilancia no avisa. Solo cambian lo que
-# espera la vigilancia: el portero no paga nada distinto. Vacía: se espera todo apagado.
+# los envíos de cuentas co-firmadas). La lista rige con la venta, los pagos de premios, los retiros o las altas de
+# premio prendidos, y sponsor_trustlines paga la línea del USDC de las cuentas de Google. Van antes de prenderlas en
+# Pollar, así la vigilancia no avisa. Solo cambian lo que espera la vigilancia: el portero no paga nada distinto. Vacía,
+# o con la venta, los pagos de premios, los retiros y las altas de premio cerrados: se espera todo apagado.
 PATROCINIO_PERMITIDO = "sponsor_transfer_cosigned,sponsor_trustlines"
 # Sellos oficiales por cuenta y por mes; en mainnet los sorteos del mes son tantos como los sellos.
 MAX_SELLOS_MES = "100"

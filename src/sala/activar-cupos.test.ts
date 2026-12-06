@@ -11,6 +11,7 @@ import {
   cupoDeCuenta,
   formaDeLaNota,
   leerCorteDeCuentas,
+  motivoDeCorteDescartado,
   tomarNota,
 } from "../../workers/sala/src/activar-cupos";
 import { RECHAZOS_POR_CONEXION, RECHAZOS_POR_FICHA, VENTANA_CAMPANA_MS } from "../../workers/sala/src/campana";
@@ -221,6 +222,49 @@ describe("el corte de las campañas de cuentas", () => {
     expect(leerCorteDeCuentas(` ${DESPLIEGUE}`, ahora)).toBeUndefined();
     expect(leerCorteDeCuentas(String(Date.UTC(2026, 10, 29)), ahora)).toBeUndefined();
     expect(leerCorteDeCuentas(String(ahora + 1), ahora)).toBeUndefined();
+  });
+
+  const ahora = DESPLIEGUE + 60_000;
+
+  it("sin variable no hay motivo", () => {
+    expect(motivoDeCorteDescartado(undefined, ahora)).toBeNull();
+  });
+
+  it("una hora buena no tiene motivo", () => {
+    expect(motivoDeCorteDescartado(String(DESPLIEGUE), ahora)).toBeNull();
+  });
+
+  it("la cadena vacía, los segundos, un decimal y un espacio son mal-formado", () => {
+    expect(motivoDeCorteDescartado("", ahora)).toBe("mal-formado");
+    expect(motivoDeCorteDescartado(String(Math.floor(DESPLIEGUE / 1000)), ahora)).toBe("mal-formado");
+    expect(motivoDeCorteDescartado(`${DESPLIEGUE}.5`, ahora)).toBe("mal-formado");
+    expect(motivoDeCorteDescartado(` ${DESPLIEGUE}`, ahora)).toBe("mal-formado");
+  });
+
+  it("un corte anterior al 30 de noviembre es anterior", () => {
+    expect(motivoDeCorteDescartado(String(Date.UTC(2026, 10, 29)), ahora)).toBe("anterior");
+  });
+
+  it("un corte en el futuro es futuro", () => {
+    expect(motivoDeCorteDescartado(String(ahora + 1), ahora)).toBe("futuro");
+  });
+
+  it("coincide con leerCorteDeCuentas", () => {
+    const valores: (string | undefined)[] = [
+      undefined,
+      "",
+      String(DESPLIEGUE),
+      String(Math.floor(DESPLIEGUE / 1000)),
+      `${DESPLIEGUE}.5`,
+      ` ${DESPLIEGUE}`,
+      String(Date.UTC(2026, 10, 29)),
+      String(ahora + 1),
+    ];
+    for (const valor of valores) {
+      const motivo = motivoDeCorteDescartado(valor, ahora);
+      const corte = leerCorteDeCuentas(valor, ahora);
+      expect(motivo === null).toBe(corte !== undefined || valor === undefined);
+    }
   });
 });
 

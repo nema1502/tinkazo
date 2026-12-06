@@ -23,7 +23,10 @@
  * - las altas pausadas a mano (`altasPausadas`);
  * - firmas sin explicar en las últimas 24 horas por encima del tope, por tramos gruesos (más de 10, de 50 y de 200), o
  *   sin la vigilancia;
- * - el patrocinio de la app en Pollar que no está todo apagado (o sin leer);
+ * - el patrocinio de la app en Pollar con algo prendido que no se espera (o sin leer). Lo que se acepta prendido es
+ *   `PATROCINIO_PERMITIDO` del portero: las banderas de la lista valen con la venta, los pagos de premios, los retiros
+ *   o las altas de premio prendidos, y sin nada de eso se espera todo apagado. `sponsor_trustlines` queda prendida
+ *   porque paga la línea del USDC de las cuentas de Google,
  * - las variables mal escritas y los secretos que faltan (`faltaAltas`, por su nombre fijo): lo que dependía de ellos
  *   quedó cerrado sin que nadie lo note;
  * - y que no sea el portero de mainnet: no se da por bueno el portero equivocado.
@@ -145,7 +148,7 @@ export function revisarPortero(e) {
   if (!pat || typeof pat !== "object") hay("patrocinio-sin-leer", "no se pudo leer el patrocinio de la app en Pollar");
   else if (pat.esperado !== true) {
     const prendidos = prendidosLimpios(pat.prendidos);
-    hay(`patrocinio-prendido:${prendidos.join(",")}`, `el patrocinio de la app en Pollar no está todo apagado: ${prendidos.length ? prendidos.join(", ") : "sin detalle"}`);
+    hay(`patrocinio-prendido:${prendidos.join(",")}`, `el patrocinio de la app en Pollar tiene algo prendido que no se esperaba: ${prendidos.length ? prendidos.join(", ") : "sin detalle"}`);
   }
   // Una variable mal escrita o un secreto que falta: lo que depende de eso quedó cerrado. Sin el campo, nada.
   if (Array.isArray(e.faltaAltas) && e.faltaAltas.length > 0) {
