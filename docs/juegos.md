@@ -69,7 +69,16 @@ La lista y la ronda llegan con cada sorteo, y los momentos dependen de las dos: 
 2. **Kit.** `node scripts/nuevo-juego.mjs <id> [--nombre "El Guajojó"]` crea el juego, y primero se escribe el plan con sus pruebas, después la escena, las tomas y el guion en es y en. Pasa con `pnpm typecheck` y `pnpm test`.
 3. **Batería.** `audit-game` 20/20, `rigor`, `identidad` (con 8, todos; con 18, nueve de cada diez), `emocion`, `sound`, `mezcla`, `pantalla`, `delatores` y la de física si hay choques. Pasa con todo APROBADO y los JSON guardados.
 4. **Revisión visual.** Capturas en escritorio y celular, en los dos temas; cada hallazgo se verifica antes de arreglarlo. Pasa sin nada grave.
-5. **Selector.** `node scripts/nuevo-juego.mjs --encender <id>`: pide la captura de la página de juegos (`capturas-juegos.mjs <id> --en 6.5`), las dos imágenes del selector y de la portada (`public/juegos/selector/<id>.webp` y `-light.webp`, 320x180, y `public/juegos/portada/<id>.webp` y `-light.webp`, 640x360, con `--limpia`, el mejor momento del juego y un `--recorte` si hace falta; ver la cabecera de `capturas-juegos.mjs`), la historia sin borrador y con fuente primaria verificada, el rango y la batería guardada en JSON; después se suman su botón con las dos imágenes en `index.html`, su tarjeta de El show en la portada, la ficha de `juegos.html` y la fila de la tabla de abajo. Con `pnpm check:paginas`, `pnpm check:lore` y la aprobación de quien mantiene el proyecto.
+5. **Selector.** `node scripts/nuevo-juego.mjs --encender <id>` pide la captura de la página de juegos (`capturas-juegos.mjs <id> --en 6.5`).
+   También pide las dos imágenes del selector (`public/juegos/selector/<id>.webp` y `-light.webp`, 320x180), las dos de la portada
+   (`public/juegos/portada/<id>.webp` y `-light.webp`, 640x360) y las dos chicas de la portada
+   (`public/juegos/portada/<id>-360.webp` y `public/juegos/portada/<id>-360-light.webp`, 360x203).
+   Todas van con `--limpia`, el mejor momento del juego y un `--recorte` si hace falta, como explica la cabecera de
+   `capturas-juegos.mjs`. Las chicas salen de las de 640 con
+   `node scripts/capturas-juegos.mjs <id> --desde public/juegos/portada --tam 360x203 --out public/juegos/portada`.
+   Además pide la historia sin borrador y con fuente primaria verificada, el rango y la batería guardada en JSON. Después se suman
+   su botón con las dos imágenes en `index.html`, su tarjeta de El show en la portada, la ficha de `juegos.html` y la fila de la
+   tabla de abajo. Con `pnpm check:paginas`, `pnpm check:lore` y la aprobación de quien mantiene el proyecto.
 
 ### El generador
 

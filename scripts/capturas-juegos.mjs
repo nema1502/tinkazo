@@ -43,12 +43,13 @@
  *
  * `--desde <carpeta>` no abre el navegador: toma las fotos que ya están en la
  * carpeta (`<juego>.webp` y `<juego>-light.webp`) y saca de ellas los tamaños de
- * `--tam`, todos con su ancho en el nombre. Sirve para sumar un tamaño a una foto
- * ya elegida sin rehacerla, con su momento y su recorte:
+ * `--tam`, todos con su ancho en el nombre. Pide `--tam` y `--out` de forma
+ * explícita. Sirve para sumar un tamaño a una foto ya elegida sin rehacerla, con
+ * su momento y su recorte:
  *   node scripts/capturas-juegos.mjs pinata --desde public/juegos/portada --tam 360x203 --out public/juegos/portada
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
@@ -95,12 +96,25 @@ function aWebp(entrada, en, tema, conPrincipal, conRecorte) {
 }
 
 if (desde) {
+  // Sin tamaño y salida explícitos, el achicado podría escribir en un lugar y con un nombre que no corresponden.
+  const faltan = [!opt("--tam", "") ? "--tam" : "", !opt("--out", "") ? "--out" : ""].filter(Boolean);
+  if (faltan.length) {
+    console.error(`--desde necesita --tam y --out. ${faltan.length === 1 ? "Falta" : "Faltan"} ${faltan.join(" y ")}`);
+    console.error("Ejemplo: node scripts/capturas-juegos.mjs pinata --desde public/juegos/portada --tam 360x203 --out public/juegos/portada");
+    process.exit(1);
+  }
   // Las fotos ya tienen su momento y su recorte: solo se achican.
   if (recorte) {
     console.error("--desde toma las fotos ya recortadas: no lleva --recorte");
     process.exit(2);
   }
-  for (const tema of temas) aWebp(join(desde, `${juego}${tema === "light" ? "-light" : ""}.webp`), ens[0], tema, false, false);
+  const entradas = temas.map((tema) => ({ tema, ruta: join(desde, `${juego}${tema === "light" ? "-light" : ""}.webp`) }));
+  const ausente = entradas.find(({ ruta }) => !existsSync(ruta));
+  if (ausente) {
+    console.error(`Falta la foto de entrada ${ausente.ruta}`);
+    process.exit(1);
+  }
+  for (const { tema, ruta } of entradas) aWebp(ruta, ens[0], tema, false, false);
   process.exit(0);
 }
 
