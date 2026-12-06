@@ -45,6 +45,39 @@ describe("los textos de la prueba", () => {
       }
     }
   });
+
+  it("la tabla de costos no usa XLM, bytes, instrucciones ni red, y rotula lo declarado", () => {
+    const prohibidas = /\b(XLM|bytes?|instrucciones|red|network|instructions|principal|main)\b/i;
+    for (const lengua of LENGUAS) {
+      for (const clave of ["costosMoneda", "costosInstrucciones", "costosBytes", "costosNota"] as const) {
+        expect(TEXTOS[lengua][clave], `${lengua}.${clave}`).not.toMatch(prohibidas);
+      }
+      expect(TEXTOS[lengua].costosInstrucciones, `${lengua}.costosInstrucciones`).toMatch(/declarad|declared/i);
+      expect(TEXTOS[lengua].costosBytes, `${lengua}.costosBytes`).toMatch(/declarad|declared/i);
+    }
+  });
+
+  it("la nota de costos y la unidad dicen lo de las pruebas", () => {
+    expect(TEXTOS.es.costosNota).toBe("Son cifras de la prueba, no precios reales.");
+    expect(TEXTOS.en.costosNota).toBe("These are test figures, not real prices.");
+    expect(TEXTOS.es.costosMoneda).toBe("monedas de prueba");
+    expect(TEXTOS.en.costosMoneda).toBe("test coins");
+  });
+
+  it("la llave se llama igual en las dos lenguas y las líneas que la nombran dicen ese nombre", () => {
+    expect(TEXTOS.es.nombreDeLaLlave).toBe("Tinkazo prueba");
+    expect(TEXTOS.en.nombreDeLaLlave).toBe("Tinkazo prueba");
+    for (const lengua of LENGUAS) {
+      for (const clave of ["entrandoLinea", "sinCuentaLinea"] as const) {
+        expect(TEXTOS[lengua][clave], `${lengua}.${clave}`).toContain("<strong>Tinkazo prueba</strong>");
+      }
+    }
+  });
+
+  it("el título de la pestaña está en las dos lenguas", () => {
+    expect(TEXTOS.es.tituloPagina).toBe("Prueba de la llave");
+    expect(TEXTOS.en.tituloPagina).toBe("Key test");
+  });
 });
 
 describe("las pantallas", () => {

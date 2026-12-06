@@ -20,6 +20,7 @@ import { texto } from "./textos";
 
 const lang: Lang = initialLang();
 document.documentElement.lang = lang;
+document.title = texto(lang, "tituloPagina");
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -70,8 +71,9 @@ Object.defineProperty(window, "__pruebaLlave", {
 
 /* ------------------------------------------------------------------ el plegado de costos */
 
-function xlm(stroops: number): string {
-  return `${(stroops / 10_000_000).toFixed(7)} XLM`;
+/** Una cifra en la unidad mínima de la moneda de prueba, con el nombre de la moneda en la lengua de la página. */
+function monedas(stroops: number): string {
+  return `${(stroops / 10_000_000).toFixed(7)} ${texto(lang, "costosMoneda")}`;
 }
 
 function fila(tabla: HTMLTableSectionElement, etiqueta: string, valor: string): void {
@@ -123,10 +125,10 @@ function pintarCostos(m: Medidas | null, codigo: string | undefined): void {
     const c = paso.cobro;
     const tabla = document.createElement("table");
     const cuerpo = document.createElement("tbody");
-    fila(cuerpo, texto(lang, "costosTotal"), xlm(c.totalStroops));
-    fila(cuerpo, texto(lang, "costosInclusion"), xlm(c.inclusionStroops));
-    fila(cuerpo, texto(lang, "costosRecursos"), xlm(c.recursosNoReembolsables + c.recursosReembolsables - c.alquiler));
-    fila(cuerpo, texto(lang, "costosAlquiler"), xlm(c.alquiler));
+    fila(cuerpo, texto(lang, "costosTotal"), monedas(c.totalStroops));
+    fila(cuerpo, texto(lang, "costosInclusion"), monedas(c.inclusionStroops));
+    fila(cuerpo, texto(lang, "costosRecursos"), monedas(c.recursosNoReembolsables + c.recursosReembolsables - c.alquiler));
+    fila(cuerpo, texto(lang, "costosAlquiler"), monedas(c.alquiler));
     fila(cuerpo, texto(lang, "costosInstrucciones"), String(c.declarado.instrucciones));
     fila(cuerpo, texto(lang, "costosBytes"), String(c.declarado.bytesEscritos));
     tabla.append(cuerpo);
@@ -186,6 +188,8 @@ function pintar(estado: Estado, datos: DatosDeEstado = {}): void {
   if (p.topeMs !== undefined) {
     temporizador = setTimeout(() => {
       if (flujo) flujo.alTope(estado);
+      // Sin flujo todavía, la carga de los módulos se colgó: se ofrece empezar de nuevo (recarga la página).
+      else if (estado === "cargando") pintar("falla", { codigo: "carga" });
     }, p.topeMs);
   }
 }
