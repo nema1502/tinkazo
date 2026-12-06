@@ -867,13 +867,18 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     panel?.classList.remove("pase");
     for (const t of tarjetasPase()) t.classList.remove("pase-viva", "pase-atras");
   };
-  /** La tarjeta `i` adelante y la anterior yéndose hacia atrás: el bucle da la vuelta sola. */
+  /**
+   * La tarjeta `i` adelante y la anterior yéndose hacia atrás: el bucle da la vuelta sola. La elegida (`aria-pressed`)
+   * nunca va hacia atrás: en Mostrar en grande, frente a la sala, se apagaba a la mitad de cada vuelta y parecía que
+   * el juego cambió solo.
+   */
   const marcarPase = (i: number): void => {
     const tarjetas = tarjetasPase();
     for (const t of tarjetas) t.classList.remove("pase-viva", "pase-atras");
     const viva = tarjetas[i % Math.max(1, tarjetas.length)];
     viva?.classList.add("pase-viva");
-    tarjetas[(i + tarjetas.length - 1) % Math.max(1, tarjetas.length)]?.classList.add("pase-atras");
+    const atras = tarjetas[(i + tarjetas.length - 1) % Math.max(1, tarjetas.length)];
+    if (atras && atras.getAttribute("aria-pressed") !== "true") atras.classList.add("pase-atras");
   };
   const pasoPase = (i: number): void => {
     paseIndice = i;

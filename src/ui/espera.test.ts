@@ -164,17 +164,25 @@ function temporizadoresAsentados(): number {
 const SEMILLAS = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 144, 12345, 2147483647, 4294967295];
 
 /**
- * El pase entra apagado: en Mostrar en grande la tarjeta elegida se apagaba a la mitad cada vuelta, frente a la sala, y
- * se podía leer como si el juego cambiara solo. Apagado, ni con el panel quieto ni después de un toque arranca.
+ * El pase entró apagado el 13 de noviembre de 2026: en Mostrar en grande la tarjeta elegida se apagaba a la mitad cada
+ * vuelta, frente a la sala, y se podía leer como si el juego cambiara solo. Arreglado eso (issue 71), vuelve prendido;
+ * el interruptor sigue y, apagado, ni con el panel quieto ni después de un toque arranca.
  */
-describe("el pase de tarjetas entra apagado", () => {
-  it("el interruptor viene apagado", async () => {
-    const { ATENCION_PRENDIDA, atencionPrendida } = await import("../estilos-atencion");
-    expect(ATENCION_PRENDIDA.pase).toBe(false);
-    expect(atencionPrendida("pase")).toBe(false);
+describe("el interruptor del pase de tarjetas", () => {
+  afterEach(async () => {
+    const { forzarAtencion } = await import("../estilos-atencion");
+    forzarAtencion("pase", null);
   });
 
-  it("con el panel quieto no arranca, y un toque dentro del panel tampoco lo arma", async () => {
+  it("el interruptor viene prendido", async () => {
+    const { ATENCION_PRENDIDA, atencionPrendida } = await import("../estilos-atencion");
+    expect(ATENCION_PRENDIDA.pase).toBe(true);
+    expect(atencionPrendida("pase")).toBe(true);
+  });
+
+  it("apagado, con el panel quieto no arranca, y un toque dentro del panel tampoco lo arma", async () => {
+    const { forzarAtencion } = await import("../estilos-atencion");
+    forzarAtencion("pase", false);
     const { panel } = await abrirEspera();
     vi.advanceTimersByTime(12000);
     expect(panel.classList.contains("pase")).toBe(false);
@@ -224,11 +232,32 @@ describe("el pase de tarjetas del selector", () => {
     expect(primera).toBeGreaterThanOrEqual(0);
     expect(panel.querySelectorAll(".pase-viva")).toHaveLength(1);
     expect(panel.querySelectorAll(".pase-atras")).toHaveLength(1);
-    // ~1,5 s por paso, en bucle: la siguiente adelante y la que estaba, hacia atrás.
+    // ~1,5 s por paso, en bucle: la siguiente adelante y la que estaba, hacia atrás (la elegida no: ver abajo).
     vi.advanceTimersByTime(1500);
     const tarjetas = [...panel.querySelectorAll<HTMLElement>("[data-game]")];
     expect(viva(panel)).toBe((primera + 1) % tarjetas.length);
-    expect(tarjetas[primera]?.classList.contains("pase-atras")).toBe(true);
+    vi.advanceTimersByTime(1500);
+    expect(viva(panel)).toBe((primera + 2) % tarjetas.length);
+    const anterior = tarjetas[(primera + 1) % tarjetas.length];
+    if (anterior?.getAttribute("aria-pressed") !== "true") expect(anterior?.classList.contains("pase-atras")).toBe(true);
+  });
+
+  it("en Mostrar en grande, la tarjeta elegida nunca se apaga durante el pase, vuelta tras vuelta", async () => {
+    const { panel } = await abrirEspera();
+    // El panel es el de la espera en grande: la vista de Mostrar en grande.
+    expect(panel.closest(".espera")).not.toBeNull();
+    vi.advanceTimersByTime(6000);
+    expect(panel.classList.contains("pase")).toBe(true);
+    const tarjetas = [...panel.querySelectorAll<HTMLElement>("[data-game]")];
+    const elegida = panel.querySelector<HTMLElement>("[data-game][aria-pressed='true']");
+    expect(elegida?.dataset.game).toBe("race");
+    // Tres vueltas completas, mirando cada paso y la mitad de cada paso: la elegida nunca va hacia atrás (la que se apaga).
+    for (let paso = 0; paso < tarjetas.length * 3 * 2; paso++) {
+      expect(panel.classList.contains("pase")).toBe(true);
+      expect(elegida?.classList.contains("pase-atras")).toBe(false);
+      expect(resaltadas(panel)).toEqual(["race"]);
+      vi.advanceTimersByTime(750);
+    }
   });
 
   it("una interacción corta el pase y el panel vuelve al estado normal", async () => {
@@ -624,6 +653,16 @@ describe("al volver a abrir el panel, el juego elegido se ve", () => {
 });
 
 describe("si nace el número con la ruleta andando", () => {
+  // Se cuentan los temporizadores de la ruleta: el del pase (armado al abrir el panel, cortado por la ruleta) no entra.
+  beforeEach(async () => {
+    const { forzarAtencion } = await import("../estilos-atencion");
+    forzarAtencion("pase", false);
+  });
+  afterEach(async () => {
+    const { forzarAtencion } = await import("../estilos-atencion");
+    forzarAtencion("pase", null);
+  });
+
   it("a mitad de la ruleta: no elige nada, no queda ningún temporizador suyo y el show sigue con el juego de partida", async () => {
     h.semilla = 5;
     const { nacioElNumero } = await import("./espera");
