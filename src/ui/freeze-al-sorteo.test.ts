@@ -261,6 +261,18 @@ describe("prendida, la cuenta lista va antes que el acceso", () => {
     expect(h.gate).toHaveBeenCalledTimes(1);
     expect(h.sealOnChain).not.toHaveBeenCalled();
   });
+
+  it("Usar un cupón le pide al paso el campo del cupón", async () => {
+    const { freeze } = await import("./freeze");
+    await freeze({ saltarChequeo: true, conCupon: true }).catch(() => undefined);
+    expect(h.gate.mock.calls[0]?.[1]).toMatchObject({ cupon: "escribir" });
+  });
+
+  it("sin el pedido del cupón, el paso no lo pide", async () => {
+    const { freeze } = await import("./freeze");
+    await freeze().catch(() => undefined);
+    expect((h.gate.mock.calls[0]?.[1] as { cupon?: string }).cupon).toBeUndefined();
+  });
 });
 
 describe.each([
@@ -286,5 +298,12 @@ describe.each([
     await freeze().catch(() => undefined);
     expect(h.gate).not.toHaveBeenCalled();
     expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+
+  it("Usar un cupón sigue pasando por el acceso y no por la cuenta", async () => {
+    const { freeze } = await import("./freeze");
+    await freeze({ saltarChequeo: true, conCupon: true }).catch(() => undefined);
+    expect(h.acceso.mock.calls[0]?.[1]).toMatchObject({ cupon: true });
+    expect((h.gate.mock.calls[0]?.[1] as { cupon?: string }).cupon).toBeUndefined();
   });
 });

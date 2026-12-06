@@ -337,6 +337,18 @@ describe("con aPedido: sorteo, cada estado del paso abierto para sellar", () => 
     expect(v.estado?.clave).toBe("csHaciendo");
   });
 
+  it("con la cuenta recién creada y la cadena en curso: la principal y el pie dicen Preparando", () => {
+    const { v } = ver({ activacion: "lista", proteccion: "falta", corre: "activando" }, "cad");
+    expect(v.principal).toMatchObject({ clave: "csHaciendo", ocupado: true });
+    expect(v.estado?.clave).toBe("csHaciendo");
+  });
+
+  it("sin la cadena, la cuenta ya creada no cambia lo que gira", () => {
+    const { v } = ver({ activacion: "lista", proteccion: "falta", corre: "desbloqueo" }, "adm");
+    expect(v.principal?.clave).toBe("csHaciendo");
+    expect(v.estado?.clave).not.toBe("csHaciendo");
+  });
+
   it("una falla de la parte 1: el error de siempre, palabra por palabra", () => {
     const { v, p, caja } = ver({ activacion: "falta", falla: "fallo" }, "adm");
     expect(p.titulo).toBe("csTitulo");
@@ -380,9 +392,9 @@ describe("con aPedido: sorteo, cada estado del paso abierto para sellar", () => 
     expect(caja?.secundarios.map((b) => b.clave)).toEqual(["clOtroCorreo", "csBloqueoCompu"]);
   });
 
-  it("la protección sin leer: Último paso con el error de siempre", () => {
+  it("la protección sin leer: el título de siempre y el error de siempre", () => {
     const { v, p } = ver({ activacion: "lista", proteccion: "no-se-sabe" }, "adm");
-    expect(p.titulo).toBe("csUltimo");
+    expect(p.titulo).toBe("clProtegerTitulo");
     expect(v.principal?.clave).toBe("clProbarDeNuevo");
   });
 
@@ -517,6 +529,7 @@ describe("con aPedido: sorteo, las reglas sobre toda la matriz", () => {
       if (!clavesDe(v).includes("csUltimo")) continue;
       vistos++;
       expect(v.cajas[0], `${s.grupo} ${s.nombre}`).toMatchObject({ parte: "activar", estado: "lista" });
+      expect(s.e.proteccion, `${s.grupo} ${s.nombre}`).not.toBe("no-se-sabe");
     }
     expect(vistos).toBeGreaterThan(0);
   });
