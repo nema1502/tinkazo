@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { ClicNoPosible, clicHasta, estadoDeLaPagina, puntoDelClic, puntoDelClicEn } from "./vistas-pagina.mjs";
+import {
+  ClicNoPosible,
+  clicHasta,
+  estadoDeLaPagina,
+  problemaDelClicEn,
+  problemaDelClicHecho,
+  puntoDelClic,
+  puntoDelClicEn,
+  vigilarClic,
+  vigilarClicEn,
+} from "./vistas-pagina.mjs";
 
 /**
  * Las funciones que corren DENTRO de la página (se mandan como texto al navegador) se prueban acá contra
@@ -232,5 +242,93 @@ describe("estadoDeLaPagina: lo que la página dice de sí misma", () => {
       throw new Error("sin gráficos");
     };
     expect(estadoDeLaPagina()).toMatchObject({ webgl2: false, renderizador: null });
+  });
+});
+
+describe("vigilarClic y problemaDelClicHecho", () => {
+  it("un clic en el botón vigilado queda anotado como dentro", () => {
+    const el = montar();
+    vigilarClic("#btn");
+    el.click();
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("un clic en un hijo del botón cuenta como dentro", () => {
+    const el = montar('<button id="btn"><span id="icono">+</span></button>');
+    vigilarClic("#btn");
+    el.querySelector("#icono").click();
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("un clic en otro elemento anota su nombre", () => {
+    montar();
+    vigilarClic("#btn");
+    const cortina = document.createElement("div");
+    cortina.id = "cortina";
+    cortina.className = "capa oscura";
+    document.body.append(cortina);
+    cortina.click();
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: false, destino: "div#cortina.capa" });
+  });
+
+  it("sin clic no hay nada anotado", () => {
+    montar();
+    vigilarClic("#btn");
+    expect(window.__tinkazoClic).toEqual({ llego: false, dentro: false, destino: "" });
+  });
+
+  it("solo anota el primer clic", () => {
+    const el = montar();
+    vigilarClic("#btn");
+    el.click();
+    const otra = document.createElement("div");
+    otra.id = "otra";
+    document.body.append(otra);
+    otra.click();
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("si el botón se reemplaza por otro con el mismo selector, el clic en el nuevo cuenta como dentro", () => {
+    const el = montar();
+    vigilarClic("#btn");
+    const nuevo = document.createElement("button");
+    nuevo.id = "btn";
+    el.replaceWith(nuevo);
+    nuevo.click();
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("no depende de nada de afuera: sirve como texto dentro del navegador", () => {
+    const texto = String(vigilarClic);
+    expect(texto.startsWith("function vigilarClic(")).toBe(true);
+    expect(texto).not.toMatch(/\bClicNoPosible\b|\bTOPES\b/);
+  });
+
+  it("problemaDelClicHecho dice si no llegó, si cayó afuera o si cayó en el elemento", () => {
+    expect(problemaDelClicHecho("#btn", null)).toBe("");
+    expect(problemaDelClicHecho("#btn", { llego: false, dentro: false, destino: "" })).toBe("#btn: el clic no llegó a la página");
+    expect(problemaDelClicHecho("#btn", { llego: true, dentro: false, destino: "div#cortina.capa" })).toBe("#btn: el clic cayó en div#cortina.capa y no en el elemento");
+    expect(problemaDelClicHecho("#btn", { llego: true, dentro: false, destino: "" })).toBe("#btn: el clic cayó en otro elemento y no en el elemento");
+    expect(problemaDelClicHecho("#btn", { llego: true, dentro: true, destino: "" })).toBe("");
+  });
+
+  it("problemaDelClicEn lee el vigilante y no inventa un fallo si la página cambió", async () => {
+    const page = {
+      async eval() {
+        return JSON.stringify({ llego: true, dentro: false, destino: "div#x" });
+      },
+    };
+    expect(await problemaDelClicEn(page, "#btn")).toBe("#btn: el clic cayó en div#x y no en el elemento");
+    const queLanza = { async eval() { throw new Error("la página cambió"); } };
+    expect(await problemaDelClicEn(queLanza, "#btn")).toBe("");
+    const queDevuelveNull = { async eval() { return "null"; } };
+    expect(await problemaDelClicEn(queDevuelveNull, "#btn")).toBe("");
+  });
+
+  it("vigilarClicEn manda el selector como texto JSON", async () => {
+    const expresiones = [];
+    const page = { async eval(expr) { expresiones.push(expr); } };
+    await vigilarClicEn(page, '#a"b');
+    expect(expresiones[0]).toContain(JSON.stringify('#a"b'));
   });
 });

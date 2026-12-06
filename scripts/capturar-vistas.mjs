@@ -9,7 +9,8 @@
  * Abre cada vista en Chrome (por el protocolo de DevTools, con `scripts/lib/browser.mjs`),
  * corre sus pasos, espera lo que haga falta y saca un PNG. La lista es solo datos: no
  * hay forma de pasarle JavaScript para que corra en la página. Se valida entera antes de
- * abrir nada (`scripts/lib/vistas.mjs`).
+ * abrir nada (`scripts/lib/vistas.mjs`). Cada vista parte de un perfil limpio: sin cookies
+ * ni almacenamiento del sitio.
  *
  * Uso: primero se construye el sitio, que es lo que se sirve.
  *   pnpm build
@@ -32,13 +33,14 @@
  * que sí salió queda escrito) y con 2 si la lista o los argumentos no valen.
  *
  * Una vista falla, con su foto, si el servidor no contesta 2xx, si la ruta no es una página del sitio (el servidor
- * de vista previa contesta la portada a un camino que no existe, como /seguridad sin .html), si la página no
- * terminó en el camino pedido (se comprueba al cargar y otra vez después de los pasos, antes de la foto: un
- * clic que lleva a otra página no deja una captura con el nombre de la ruta pedida), si no se pudo comprobar
- * que la ruta exista (el servidor no contesta o no se pudo leer la portada para compararla), si un clic es a un elemento apagado o tapado por otro (el error nombra al que lo tapa),
- * o si se pidió un tema o un idioma y la página salió con otro. Una vista que se pasó de su plazo no puede
- * terminar después y quedar como bien. Si el navegador deja de contestar, la que falla queda con su error y las que
- * faltan quedan como no hechas, con ese motivo.
+ * de vista previa contesta la portada a un camino que no existe, como /seguridad sin .html) y lo mismo vale para la
+ * página donde la vista tiene que terminar (terminaEn), si la página no terminó en el camino pedido (se comprueba
+ * al cargar y otra vez después de los pasos, antes de la foto: un clic que lleva a otra página no deja una captura
+ * con el nombre de la ruta pedida), si no se pudo comprobar que la ruta exista (el servidor no contesta o no se pudo
+ * leer la portada para compararla), si un clic es a un elemento apagado o tapado por otro (el error nombra al que lo
+ * tapa), o si el clic no cayó en el elemento (el error nombra al que lo recibió), o si se pidió un tema o un idioma
+ * y la página salió con otro. Una vista que se pasó de su plazo no puede terminar después y quedar como bien. Si el
+ * navegador deja de contestar, la que falla queda con su error y las que faltan quedan como no hechas, con ese motivo.
  *
  * El guion entero tiene un tope de 35 minutos (el trabajo de GitHub corta a los 40): lo que no
  * llegó a hacerse queda en el informe como `sinHacer`, con el motivo, y el código de salida es 1.
@@ -65,7 +67,8 @@
  *
  * Antes de cada foto el guion espera las tipografías y las imágenes que se dibujan (con paginaEntera
  * recorre la página de a una pantalla para que carguen las diferidas y vuelve arriba). El informe dice
- * cuántas imágenes había (`imagenesEnLaFoto`) y cuántas quedaron sin completar (`imagenesSinCompletar`).
+ * cuántas imágenes había (`imagenesEnLaFoto`), cuántas quedaron sin completar (`imagenesSinCompletar`) y
+ * cuántas estaban rotas (`imagenesRotas`), y una imagen rota hace fallar la vista con su dirección sin la consulta.
  *
  * La pestaña no sale del sitio servido: navegar a otro origen se corta, y un enlace externo que abre
  * ventana nueva (target="_blank", window.open, un formulario) se frena antes de abrirse. La vista falla
@@ -108,9 +111,32 @@
  *     {"nombre":"prueba-con-error","ruta":"/","pausaMs":0,"esperar":"#no-existe"}
  */
 import { mkdirSync, readFileSync, appendFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { launch, sleep } from "./lib/browser.mjs";
-import { clicHasta, conTope, correrConPlazo, cortarFueraDelOrigen, crearComprobadorDeRutas, desplazar, describirGraficos, estadoDeLaPagina, evidenciaDelFallo, prepararFoto, problemaAlTerminar, problemaDelDocumento, puntoDelClicEn, recorrerVistas, vigilarDocumentos } from "./lib/vistas-pagina.mjs";
+import {
+  ClicNoPosible,
+  clicHasta,
+  conTope,
+  correrConPlazo,
+  cortarFueraDelOrigen,
+  crearComprobadorDeRutas,
+  dejarPerfilLimpio,
+  desplazar,
+  describirGraficos,
+  estadoDeLaPagina,
+  evidenciaDelFallo,
+  prepararFoto,
+  problemaAlTerminar,
+  problemaDeImagenesRotas,
+  problemaDelClicEn,
+  problemaDelDocumento,
+  puntoDelClicEn,
+  recorrerVistas,
+  vigilarClicEn,
+  vigilarDocumentos,
+} from "./lib/vistas-pagina.mjs";
+import { leerOrigenDeLaRama, problemaDeCommitDelRepositorio } from "./lib/vistas-rama.mjs";
 import { TECLAS, TOPES, direccionDeVista, generarNombres, leerEntorno, leerVistas, plazoDeLaVista, problemaDeBase, problemaDeOrigen, problemaDeRama } from "./lib/vistas.mjs";
 
 const args = process.argv.slice(2);
@@ -118,6 +144,9 @@ const opt = (name, def) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith("--") ? args[i + 1] : def;
 };
+
+/** La carpeta de este repositorio donde vive la herramienta: de acá se comprueba de dónde viene la rama pedida. */
+const raizDeLaHerramienta = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function salirConErrores(titulo, errores) {
   console.error(`${titulo}:`);
@@ -146,6 +175,12 @@ if (args.includes("--validar")) {
   if (rama) salirConErrores("la rama no vale", [rama]);
   const origen = problemaDeOrigen({ ref: process.env.GITHUB_REF, ramaPorDefecto: process.env.RAMA_PRINCIPAL, rama: process.env.RAMA });
   if (origen) salirConErrores("la rama no vale", [origen]);
+  // Fuera de GitHub (sin GITHUB_REF) no hay bifurcaciones de las que cuidarse, igual que en `problemaDeOrigen`.
+  if (process.env.GITHUB_REF && process.env.RAMA) {
+    const lectura = leerOrigenDeLaRama(process.env.RAMA, { raiz: raizDeLaHerramienta });
+    const ajena = problemaDeCommitDelRepositorio(process.env.RAMA, lectura);
+    if (ajena) salirConErrores("la rama no vale", [ajena]);
+  }
   const entorno = leerEntorno(process.env.ENTORNO);
   if (entorno.errores.length) salirConErrores("las variables de construcción no valen", entorno.errores);
   const destino = opt("--entorno-en", "");
@@ -176,14 +211,21 @@ async function esperarVisible(page, sel, ms) {
 /** Lo mismo sin lanzar: dice si se vio a tiempo. */
 const estaVisible = async (page, sel, ms) => (await page.waitFor(visible(sel), ms)).ok;
 
-/** Un clic de verdad, en el centro del elemento, ya a la vista. Falla con el motivo si está apagado o si otro elemento lo tapa. */
+/**
+ * Un clic de verdad, en el centro del elemento, ya a la vista. Falla con el motivo si está apagado o si otro
+ * elemento lo tapa, y después de hacerlo comprueba que el clic cayó en el elemento.
+ */
 async function clic(page, sel) {
   await esperarVisible(page, sel, 10_000);
   const p = await puntoDelClicEn(page, sel);
+  await vigilarClicEn(page, sel);
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
   for (const type of ["mousePressed", "mouseReleased"]) {
     await page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 });
   }
+  // Un clic que no cayó en el elemento cuenta como uno que no se pudo hacer: clicHasta lo reintenta y un clic suelto falla con el motivo.
+  const mal = await problemaDelClicEn(page, sel);
+  if (mal) throw new ClicNoPosible(mal);
 }
 
 /** Escribe en un campo de texto como si se pegara: reemplaza lo que hubiera y dispara los eventos de siempre. */
@@ -267,7 +309,33 @@ const CERRAR_PESTANA_MS = 5_000;
 async function capturar(browser, v, { plazoMs, porElTotal }, comprobarRuta) {
   const url = direccionDeVista(v, base);
   const caminoPedido = new URL(url).pathname;
-  const fila = { nombre: v.nombre, ok: false, archivo: null, error: null, direccion: url, direccionFinal: null, estadoHttp: null, idiomaDeLaPagina: null, temaDeLaPagina: null, graficos: null, pantalla: `${v.ancho}x${v.alto}`, tema: v.tema, idioma: v.idioma, paginaEntera: v.paginaEntera, truncada: false, imagenesEnLaFoto: null, imagenesSinCompletar: null, scrollHorizontal: null, anchoDelContenido: null, anchoDeLaPantalla: null, erroresDeConsola: [], archivoDelFallo: null, direccionEnElFallo: null, textoVisible: null };
+  const fila = {
+    nombre: v.nombre,
+    ok: false,
+    archivo: null,
+    error: null,
+    direccion: url,
+    direccionFinal: null,
+    estadoHttp: null,
+    idiomaDeLaPagina: null,
+    temaDeLaPagina: null,
+    graficos: null,
+    pantalla: `${v.ancho}x${v.alto}`,
+    tema: v.tema,
+    idioma: v.idioma,
+    paginaEntera: v.paginaEntera,
+    truncada: false,
+    imagenesEnLaFoto: null,
+    imagenesSinCompletar: null,
+    imagenesRotas: null,
+    scrollHorizontal: null,
+    anchoDelContenido: null,
+    anchoDeLaPantalla: null,
+    erroresDeConsola: [],
+    archivoDelFallo: null,
+    direccionEnElFallo: null,
+    textoVisible: null,
+  };
   let page;
   try {
     page = await conTope(browser.open("about:blank"), ABRIR_PESTANA_MS);
@@ -297,6 +365,8 @@ async function capturar(browser, v, { plazoMs, porElTotal }, comprobarRuta) {
       const ua = await page.eval("navigator.userAgent");
       await page.send("Emulation.setUserAgentOverride", { userAgent: ua, acceptLanguage: "es-BO,es" });
       await page.send("Emulation.setLocaleOverride", { locale: "es-BO" }).catch(() => undefined);
+      // Cada vista parte de un perfil limpio: lo que guardó la anterior (cookies, almacenamiento) no puede cambiar esta.
+      await dejarPerfilLimpio(page, base);
       errores = vigilarErrores(page);
       // La pestaña no sale del sitio servido: un enlace externo se corta antes de visitarlo.
       const corte = await cortarFueraDelOrigen(page, base);
@@ -329,6 +399,7 @@ async function capturar(browser, v, { plazoMs, porElTotal }, comprobarRuta) {
       const listas = await motivoReal(() => prepararFoto(page, v.paginaEntera));
       d.imagenesEnLaFoto = listas.imagenes;
       d.imagenesSinCompletar = listas.sinCompletar;
+      d.imagenesRotas = listas.rotas;
       const e = JSON.parse(await page.eval(`JSON.stringify((${estadoDeLaPagina.toString()})())`));
       d.direccionFinal = e.href;
       d.idiomaDeLaPagina = e.idioma;
@@ -338,8 +409,19 @@ async function capturar(browser, v, { plazoMs, porElTotal }, comprobarRuta) {
       d.anchoDeLaPantalla = e.iw;
       d.scrollHorizontal = e.sw > e.iw + 1;
       if (new URL(e.href).origin !== new URL(base).origin) throw new Error(`la página terminó en otro sitio: ${e.href}`);
-      const malaDespues = problemaAlTerminar({ respuestas: documentos.respuestas, caminoPedido, terminaEn: v.terminaEn, estado: e, pedido: v });
+      // La página donde la vista tiene que terminar a propósito se comprueba igual que la ruta pedida: tiene que existir de verdad.
+      const terminaMala = v.terminaEn ? await comprobarRuta(v.terminaEn) : "";
+      const malaDespues = problemaAlTerminar({
+        respuestas: documentos.respuestas,
+        caminoPedido,
+        terminaEn: v.terminaEn,
+        problemaDeTerminaEn: terminaMala,
+        estado: e,
+        pedido: v,
+      });
       if (malaDespues) throw new Error(malaDespues);
+      const malasImagenes = problemaDeImagenesRotas(listas);
+      if (malasImagenes) throw new Error(malasImagenes);
       const archivo = `${v.nombre}.png`;
       d.truncada = await fotografiar(page, join(out, archivo), v.paginaEntera, vigente);
       if (!vigente()) throw new Error("la vista se pasó de su plazo");

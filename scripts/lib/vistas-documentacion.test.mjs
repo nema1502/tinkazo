@@ -122,6 +122,13 @@ describe("la documentación del modo de capturas", () => {
     expect(decision).not.toMatch(/donde lo leería después la revisión de esa rama/);
   });
 
+  it("no se acepta un commit pedido por su SHA que no esté en una rama ni en una etiqueta, y la cabecera lo dice", () => {
+    expect(decision).toMatch(/commit pedido por su SHA que no esté en una rama ni en una etiqueta de este repositorio/);
+    const cabecera = flujo.split("\nname:")[0];
+    expect(cabecera).toMatch(/SHA/);
+    expect(cabecera).toMatch(/etiqueta/);
+  });
+
   /** Los renglones de comando de un comentario: sin la marca de comentario y con la barra de continuación. */
   function comandosDeComentario(texto, desde, marca) {
     const renglones = texto.split("\n");

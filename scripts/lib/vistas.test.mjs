@@ -369,10 +369,19 @@ describe("el guion de línea de comandos, sin abrir el navegador", () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("la rama no vale");
     expect(r.stderr).toMatch(/principal/);
-    const ok = correr({ VISTAS_JSON: buena, RAMA: "otra", GITHUB_REF: "refs/heads/capturas", RAMA_PRINCIPAL: "main" }, "--validar");
+    // Desde otra rama vale pedir otra, siempre que exista en este repositorio: acá se pide main, que existe.
+    const ok = correr({ VISTAS_JSON: buena, RAMA: "main", GITHUB_REF: "refs/heads/capturas", RAMA_PRINCIPAL: "main" }, "--validar");
     expect(ok.status).toBe(0);
     const sinRama = correr({ VISTAS_JSON: buena, GITHUB_REF: "refs/heads/main", RAMA_PRINCIPAL: "main" }, "--validar");
     expect(sinRama.status).toBe(0);
+  });
+
+  it("una rama que no existe en este repositorio se corta aunque la corrida no salga de la principal", () => {
+    const buena = JSON.stringify([vista()]);
+    const r = correr({ VISTAS_JSON: buena, RAMA: "otra", GITHUB_REF: "refs/heads/capturas", RAMA_PRINCIPAL: "main" }, "--validar");
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("la rama no vale");
+    expect(r.stderr).toMatch(/no encuentro/);
   });
 
   it("una referencia de pedido se corta en la validación", () => {

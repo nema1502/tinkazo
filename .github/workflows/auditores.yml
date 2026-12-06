@@ -61,7 +61,9 @@
 # esa es la rama principal, lo guardado lo lee después la revisión de la principal. Por eso desde la rama
 # principal no se construye otra rama: la validación lo corta. Se lanza desde otra rama (--ref MI-RAMA) o
 # sin `rama`, que construye la principal misma. Tampoco se acepta una referencia de pedido (pull/N/head,
-# refs/...): sería código de una bifurcación.
+# refs/...): sería código de una bifurcación. Un commit pedido por su SHA tampoco se acepta si no está en una
+# rama ni en una etiqueta de este repositorio: la copia de la herramienta se baja con todo el historial para
+# poder comprobarlo, y sin eso un commit de una bifurcación se construiría.
 #
 # Para ver andar este archivo antes de que esté en la rama principal, se dispara también en
 # un pedido que lo cambie (el botón «Run workflow» solo aparece cuando el archivo ya está en
@@ -274,6 +276,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: herramienta
+          fetch-depth: 0
           persist-credentials: false
       # Los datos de entrada se validan antes de construir nada. Llegan por variables de entorno
       # y no se escriben dentro del comando. Las variables válidas pasan a las del resto del trabajo.
