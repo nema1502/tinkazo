@@ -31,15 +31,16 @@ describe("leerOrigenDeLaRama: qué es lo pedido dentro de este repositorio", () 
     expect(problemaDeCommitDelRepositorio("main", lectura)).toBe("");
   });
 
-  it("un commit que está en una rama y en una etiqueta a la vez no tiene problema y cuenta las dos", () => {
+  it("un commit pedido por su SHA que está en una rama de este repositorio no tiene problema", () => {
     const { git, pedidos } = gitDeMentira({
-      "rev-parse --verify --quiet refs/remotes/origin/lanzamiento^{commit}": "lanz1",
-      "for-each-ref --contains lanz1 --format=%(refname) refs/remotes/origin refs/tags": "refs/remotes/origin/lanzamiento\nrefs/tags/v2",
+      [`rev-parse --verify --quiet ${SHA}^{commit}`]: SHA,
+      [`for-each-ref --contains ${SHA} --format=%(refname) refs/remotes/origin refs/tags`]: "refs/remotes/origin/capturas",
     });
-    const lectura = leerOrigenDeLaRama("lanzamiento", { raiz: "/repo", git });
-    expect(lectura).toEqual({ existe: true, commit: "lanz1", ramasQueLaContienen: 2 });
-    expect(problemaDeCommitDelRepositorio("lanzamiento", lectura)).toBe("");
-    expect(pedidos).toHaveLength(2);
+    const lectura = leerOrigenDeLaRama(SHA, { raiz: "/repo", git });
+    expect(lectura).toEqual({ existe: true, commit: SHA, ramasQueLaContienen: 1 });
+    expect(problemaDeCommitDelRepositorio(SHA, lectura)).toBe("");
+    // Ni una rama ni una etiqueta se llaman como el SHA: se prueban los tres candidatos y recién el tercero es un commit.
+    expect(pedidos).toHaveLength(4);
   });
 
   it("una etiqueta de este repositorio vale igual que una rama", () => {

@@ -128,7 +128,7 @@ describe("prepararFoto: las imágenes y las letras llegan antes de la foto", () 
     expect(r.ejemplosRotas).toEqual(["http://localhost:4173/img/0.webp"]);
   });
 
-  it("una vectorial sana sin tamaño propio (ancho 0 pero se decodifica) no es una imagen rota", async () => {
+  it("una imagen con ancho 0 que se puede decodificar no es una imagen rota, sea vectorial o no", async () => {
     const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true, svg: true, decodifica: true }] });
     const r = await prepararFoto(page, true, rapido);
     expect(r.rotas).toBe(0);
