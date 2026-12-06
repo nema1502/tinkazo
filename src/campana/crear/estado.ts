@@ -221,6 +221,28 @@ export function limpiarTexto(texto: string, conSaltos = false): string {
   return sinInvisibles.replace(controles, "");
 }
 
+/**
+ * Corta el texto a `maximo` unidades de UTF-16 sin dejar medio emoji. Si el corte cae entre las dos mitades de un carácter,
+ * esa mitad se descarta. Después se vuelven a sacar los invisibles: un corte dentro de una secuencia con unión deja la unión
+ * colgando al final, y la sala rechaza un texto que cambia al sacarle los invisibles.
+ */
+export function cortarSinPartirEmoji(texto: string, maximo: number): string {
+  if (texto.length <= maximo) return texto;
+  const corte = texto.slice(0, maximo);
+  const ultimo = corte.charCodeAt(corte.length - 1);
+  const siguiente = texto.charCodeAt(maximo);
+  const partido = ultimo >= 0xd800 && ultimo <= 0xdbff && siguiente >= 0xdc00 && siguiente <= 0xdfff;
+  return stripInvisibles(partido ? corte.slice(0, -1) : corte);
+}
+
+/** Lo que no se ve: espacios de cualquier clase, caracteres que Unicode marca como ignorables al dibujar y el espacio braille. */
+const SIN_NADA_QUE_SE_VEA = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}\u{2800}]*$/u;
+
+/** Verdadero si el texto está vacío o solo trae caracteres que no se ven. */
+export function sinNadaQueSeVea(texto: string): boolean {
+  return SIN_NADA_QUE_SE_VEA.test(texto);
+}
+
 const entre = (n: number, minimo: number, maximo: number): number => Math.min(maximo, Math.max(minimo, n));
 
 function conPaso(f: FormularioDeCampana, indice: number, cambio: (p: PasoDelFormulario) => PasoDelFormulario): FormularioDeCampana {
@@ -263,8 +285,12 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
       const actual = f.monto ?? OTRO_MONTO.inicial;
       return { ...f, monto: entre(actual - saltoDeBajada(actual), OTRO_MONTO.minimo, OTRO_MONTO.maximo) };
     }
-    case "premio-mano":
-      return { ...f, premioEnMano: limpiarTexto(a.valor).slice(0, MAXIMO_DEL_PREMIO_EN_MANO) };
+    case "premio-mano": {
+      // Un premio sin nada que se vea queda vacío, así lo ve igual toda comprobación de que falta el premio (trim() no saca
+      // el braille ni el U+FE0F).
+      const escrito = limpiarTexto(a.valor);
+      return { ...f, premioEnMano: sinNadaQueSeVea(escrito) ? "" : cortarSinPartirEmoji(escrito, MAXIMO_DEL_PREMIO_EN_MANO) };
+    }
     case "aforo":
       return esAforo(a.valor) ? { ...f, aforo: a.valor } : f;
     case "ganan-mas":
