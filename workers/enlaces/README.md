@@ -111,7 +111,7 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 | `share` | Se copia o se comparte el mensaje, se avisa al ganador o se muestra el QR en grande | `channel`: `copy`, `native`, `whatsapp`, `email`, `qr_big`, `event`; `ref` si el sorteo está anclado (un evento va sin `ref`) |
 | `proof_open` | Se abre un comprobante anclado (con `ref`) o un enlace de evento (sin `ref`) | `via`: `long`, `short`, `qr`, `video` |
 | `proof_verdict` | Termina la verificación de un comprobante anclado | `verdict`: `green`, `yellow`, `red`, `error`; `ref` siempre |
-| `proof_trust` | Respuesta opcional después de comprobar, solo con el resultado comprobado, en verde o en rojo (mientras se espera el sorteo, o si no se pudo terminar de comprobar, la pregunta no aparece). El sitio la manda desde el 30 de noviembre de 2026 | `answer`: `yes`, `no`, `unsure`; `ref` siempre |
+| `proof_trust` | Respuesta opcional después de comprobar, solo si hay un resultado sobre el que opinar: en verde, o en rojo cuando el sorteo se hizo y lo que no cuadra es el comprobante (mientras se espera el sorteo, si no se pudo terminar de comprobar, o si el rojo es de un sorteo que no se hizo o que no existe, la pregunta no aparece). El sitio la manda desde el 30 de noviembre de 2026 | `answer`: `yes`, `no`, `unsure`; `ref` siempre |
 | `reveal_next` | Quien sortea pasa al siguiente en la revelación de a uno | — |
 | `absent_marked` | Quien sortea marca "No está" y se saca a otra persona | — |
 | `list_saved` | Se guarda una lista para volver a usarla en el mismo navegador | — |
@@ -147,7 +147,7 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 
 ### Respuestas de confianza: prendidas desde el 30 de noviembre de 2026
 
-La pregunta aparece en `verificar.html` solo cuando el comprobante tiene su resultado comprobado, en verde o en rojo (`preguntaConResultado` en `src/verify.ts`). Mientras se espera el sorteo, si no se pudo leer la cadena o si la ronda no llega, no aparece y no sale nada: aparece cuando se vuelve a abrir el comprobante con el resultado.
+La pregunta aparece en `verificar.html` solo cuando hay un resultado sobre el que opinar (`preguntaConResultado` en `src/verify.ts`): en verde siempre, y en rojo solo si el sorteo se hizo, es decir, si el contrato oficial tiene grabado el resultado de ese número y lo que no cuadra es el comprobante. Un rojo de un sorteo que todavía no se hizo, de un número que nunca existió o de un contrato que no es el de Tinkazo no la muestra. Mientras se espera el sorteo, si no se pudo leer la cadena o si la ronda no llega, tampoco aparece y no sale nada: aparece cuando se vuelve a abrir el comprobante con el resultado.
 
 El emisor explícito (`src/respuestas-confianza.ts`) reutiliza las guardas del embudo, pero **no usa beacon**: usa fetch CORS legible, sin credenciales ni referente, con un plazo de 10 segundos. Nunca reintenta solo. La pregunta se ofrece solo si el navegador deja escribir y volver a leer en `localStorage` una clave y un valor del largo de la marca real, y eso se prueba una vez, al montarla. Si después el navegador no deja escribir la marca al responder, no sale nada y la pregunta dice que este navegador no deja recordar que respondiste, sin culpar al servicio.
 

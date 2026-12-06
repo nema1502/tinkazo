@@ -286,12 +286,34 @@ async function main(): Promise<void> {
 }
 
 /**
- * La pregunta ¿Confiaste en el resultado? va solo con el resultado comprobado, en verde o en rojo. Mientras se espera
- * el sorteo (la ronda no salió o el resultado no se grabó), si no se pudo leer la cadena o si la ronda no llega, no
- * hay resultado sobre el que opinar: no aparece ni se manda nada, y aparece cuando se vuelve a abrir con el resultado.
+ * Los motivos de un rojo que dicen que el comprobante no apunta a un sorteo oficial que exista: el contrato no es el de
+ * Tinkazo, el número nunca se dio, o lo que cita no es el sello de ese sorteo. Ahí no hay un resultado de este sorteo
+ * sobre el que opinar.
  */
-export function preguntaConResultado(r: Pick<Revision, "veredicto">): boolean {
-  return r.veredicto === "verde" || r.veredicto === "mal";
+const SIN_ESTE_SORTEO: ReadonlySet<Revision["motivos"][number]> = new Set([
+  "contrato-ajeno",
+  "codigo-ajeno",
+  "contrato-retirado",
+  "sello-invalido",
+  "historial-distinto",
+  "ancla-deforme",
+  "numero-inexistente",
+  "registro-incoherente",
+]);
+
+/**
+ * La pregunta ¿Confiaste en el resultado? va solo si hay un resultado sobre el que opinar. En verde, siempre. En rojo,
+ * solo si el sorteo se hizo de verdad: el contrato oficial tiene grabado el resultado de ese número y lo que no cuadra
+ * es el comprobante. Un rojo de un sorteo que todavía no se hizo, de un número que nunca existió o de un contrato que
+ * no es el de Tinkazo no la muestra. Tampoco va mientras se espera el sorteo (la ronda no salió o el resultado no se
+ * grabó), si no se pudo leer la cadena o si la ronda no llega: no aparece ni se manda nada, y aparece cuando se vuelve
+ * a abrir con el resultado.
+ */
+export function preguntaConResultado(r: Pick<Revision, "veredicto" | "motivos" | "registro">): boolean {
+  if (r.veredicto === "verde") return true;
+  if (r.veredicto !== "mal") return false;
+  const seHizo = r.registro !== null && r.registro.resultado !== null;
+  return seHizo && !r.motivos.some((m) => SIN_ESTE_SORTEO.has(m));
 }
 
 /** Cada comprobación, con lo que se vio. */
