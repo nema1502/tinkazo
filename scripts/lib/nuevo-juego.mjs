@@ -213,6 +213,13 @@ export function encender({ raiz = RAIZ, id, dryRun = false }) {
       if (!existsSync(join(raiz, `public/juegos/${dir}/${id}${sufijo}.webp`))) faltan.push(`falta la imagen public/juegos/${dir}/${id}${sufijo}.webp (node scripts/capturas-juegos.mjs ${id} --limpia --out public/juegos/${dir} --tam ${dir === "selector" ? "320x180" : "640x360"})`);
     }
   }
+  for (const sufijo of ["", "-light"]) {
+    const imagen = `public/juegos/portada/${id}-360${sufijo}.webp`;
+    if (!existsSync(join(raiz, imagen))) {
+      const comando = `node scripts/capturas-juegos.mjs ${id} --desde public/juegos/portada`;
+      faltan.push(`falta la imagen ${imagen} (${comando} --tam 360x203 --out public/juegos/portada)`);
+    }
+  }
   if (/borrador:\s*true/.test(bloque)) faltan.push("la historia sigue en borrador: escribila con una fuente primaria verificada y sacale borrador: true");
   if (!/rango:\s*\{[^}]*(?:maximo|minimo)/.test(bloque)) faltan.push("falta el rango de personas");
   if (!hayBateria(raiz, id)) faltan.push("falta la batería guardada en JSON en docs/capturas/auditorias (node scripts/audit-todo.mjs --json)");
@@ -222,7 +229,8 @@ export function encender({ raiz = RAIZ, id, dryRun = false }) {
   return {
     id,
     siguientes: [
-      `Sumá su botón (con las dos imágenes del selector) en index.html, su tarjeta de El show en la portada, la ficha de ${id} en juegos.html (con la captura) y la fila de docs/juegos.md.`,
+      `Sumá su botón (con las dos imágenes del selector) en index.html, su tarjeta de El show en la portada ` +
+        `(con srcset y sizes como las demás), la ficha de ${id} en juegos.html (con la captura) y la fila de docs/juegos.md.`,
       "Corré pnpm check:paginas y pnpm check:lore, y pedí la aprobación de quien mantiene el proyecto antes de subirlo.",
     ],
   };

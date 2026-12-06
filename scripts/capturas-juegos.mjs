@@ -34,9 +34,22 @@
  * chica el dibujo sale más grande dentro del cuadro, que es lo que hace falta
  * cuando la imagen se va a ver chica. `--recorte x,y,ancho,alto` se queda con
  * un pedazo de la foto (en píxeles de la pantalla fotografiada) antes de achicarla.
+ *
+ * `--tam` acepta varios tamaños separados por coma: de la misma foto sale uno por
+ * tamaño, con el mismo momento y el mismo recorte. El primero lleva el nombre de
+ * siempre y los demás suman su ancho (`<juego>-360.webp`, `<juego>-360-light.webp`).
+ * Las tarjetas de la portada van en dos (issue #267), la de 640 y la chica para el celular:
+ *   node scripts/capturas-juegos.mjs pinata --en 6 --limpia --tam 640x360,360x203 --out public/juegos/portada
+ *
+ * `--desde <carpeta>` no abre el navegador: toma las fotos que ya están en la
+ * carpeta (`<juego>.webp` y `<juego>-light.webp`) y saca de ellas los tamaños de
+ * `--tam`, todos con su ancho en el nombre. Pide `--tam` y `--out` de forma
+ * explícita. Sirve para sumar un tamaño a una foto ya elegida sin rehacerla, con
+ * su momento y su recorte:
+ *   node scripts/capturas-juegos.mjs pinata --desde public/juegos/portada --tam 360x203 --out public/juegos/portada
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
@@ -55,7 +68,8 @@ const ens = opt("--en", "6").split(",").map(Number);
 const varias = ens.length > 1;
 const limpia = args.includes("--limpia");
 const sinNombres = args.includes("--sin-nombres");
-const [anchoOut, altoOut] = opt("--tam", "900x506").split("x").map(Number);
+const tams = opt("--tam", "900x506").split(",").map((t) => t.split("x").map(Number));
+const desde = opt("--desde", "");
 const [vistaW, vistaH] = opt("--vista", "1600x900").split("x").map(Number);
 const recorte = opt("--recorte", "");
 const temas = opt("--temas", "dark,light").split(",");
@@ -64,6 +78,51 @@ const outDir = opt("--out", join("public", "juegos"));
 // El motor nuevo, con la placa de video; `--motor clasico` fotografía el anterior.
 const motor = opt("--motor", "pixi");
 if (motor !== "clasico") process.env.TINKAZO_GPU = "1";
+
+/** El nombre de cada imagen: los tamaños que no son el principal llevan su ancho. */
+const nombre = (en, tema, ancho, principal) =>
+  `${juego}${varias ? `-${String(en).replace(".", "_")}s` : ""}${principal ? "" : `-${ancho}`}${tema === "light" ? "-light" : ""}.webp`;
+
+/** Pasa una foto (la captura o una imagen ya hecha) a WebP en cada tamaño de `--tam`, con el recorte si lo hay. */
+function aWebp(entrada, en, tema, conPrincipal, conRecorte) {
+  tams.forEach(([ancho, alto], i) => {
+    const out = join(outDir, nombre(en, tema, ancho, conPrincipal && i === 0));
+    mkdirSync(dirname(out), { recursive: true });
+    const corte = conRecorte && recorte ? `crop=${recorte.split(",")[2]}:${recorte.split(",")[3]}:${recorte.split(",")[0]}:${recorte.split(",")[1]},` : "";
+    const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-i", entrada, "-vf", `${corte}scale=${ancho}:${alto}:flags=lanczos`, "-c:v", "libwebp", "-quality", "80", "-compression_level", "6", out]);
+    if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr}`);
+    console.log(`  ✓ ${out}`);
+  });
+}
+
+if (desde) {
+  // Sin tamaño y salida explícitos, el achicado podría escribir en un lugar y con un nombre que no corresponden.
+  // Un valor que en realidad es otra opción (por ejemplo --tam --out) tampoco vale.
+  const tamPedido = opt("--tam", "");
+  const outPedido = opt("--out", "");
+  const faltan = [
+    /^\d+x\d+(,\d+x\d+)*$/.test(tamPedido) ? "" : "--tam",
+    outPedido && !outPedido.startsWith("--") ? "" : "--out",
+  ].filter(Boolean);
+  if (faltan.length) {
+    console.error(`--desde necesita --tam y --out. ${faltan.length === 1 ? "Falta" : "Faltan"} ${faltan.join(" y ")}`);
+    console.error("Ejemplo: node scripts/capturas-juegos.mjs pinata --desde public/juegos/portada --tam 360x203 --out public/juegos/portada");
+    process.exit(2);
+  }
+  // Las fotos ya tienen su momento y su recorte: solo se achican.
+  if (recorte) {
+    console.error("--desde toma las fotos ya recortadas: no lleva --recorte");
+    process.exit(2);
+  }
+  const entradas = temas.map((tema) => ({ tema, ruta: join(desde, `${juego}${tema === "light" ? "-light" : ""}.webp`) }));
+  const ausente = entradas.find(({ ruta }) => !existsSync(ruta));
+  if (ausente) {
+    console.error(`Falta la foto de entrada ${ausente.ruta}`);
+    process.exit(1);
+  }
+  for (const { tema, ruta } of entradas) aWebp(ruta, ens[0], tema, false, false);
+  process.exit(0);
+}
 
 /**
  * Se inyecta antes que cualquier script de la página: `requestAnimationFrame`
@@ -158,12 +217,7 @@ try {
       await sleep(300);
       const png = join(tmp, `${juego}-${en}-${tema}.png`);
       await page.screenshot(png);
-      const nombre = `${juego}${varias ? `-${String(en).replace(".", "_")}s` : ""}${tema === "light" ? "-light" : ""}.webp`;
-      const out = join(outDir, nombre);
-      mkdirSync(dirname(out), { recursive: true });
-      const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-i", png, "-vf", `${recorte ? `crop=${recorte.split(",")[2]}:${recorte.split(",")[3]}:${recorte.split(",")[0]}:${recorte.split(",")[1]},` : ""}scale=${anchoOut}:${altoOut}:flags=lanczos`, "-c:v", "libwebp", "-quality", "80", "-compression_level", "6", out]);
-      if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr}`);
-      console.log(`  ✓ ${out}`);
+      aWebp(png, en, tema, true, true);
     }
     try {
       await page.send("Page.close");
