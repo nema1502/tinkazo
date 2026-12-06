@@ -120,6 +120,19 @@ describe("qué es un premio en plata", () => {
     expect(parecePremioEnPlata("30,20,10 USD")).toBe(true);
   });
 
+  it("avisa con una lista de montos de tres cifras pegados por comas: 100,200,300 USD", () => {
+    expect(parecePremioEnPlata("100,200,300 USD")).toBe(true);
+  });
+
+  it("avisa con una lista de montos donde uno tiene cuatro cifras: 20,10,5000 USD y 1000,50,25 USD", () => {
+    expect(parecePremioEnPlata("20,10,5000 USD")).toBe(true);
+    expect(parecePremioEnPlata("1000,50,25 USD")).toBe(true);
+  });
+
+  it("avisa con un monto de millones escrito con comas: 1,500,000 USD", () => {
+    expect(parecePremioEnPlata("1,500,000 USD")).toBe(true);
+  });
+
   it("no avisa con una fecha que termina en el año: 05.12.2026 USD", () => {
     expect(parecePremioEnPlata("05.12.2026 USD")).toBe(false);
   });
