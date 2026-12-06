@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   AIRE_BORDE_CELULAR_PX,
   AIRE_MINIMO_PX,
+  ANCHO_NOMBRE_LARGO_PX,
   ANCHOS_CABECERA,
   ANCHOS_CELULAR,
   AGRANDAR_LETRA,
+  ENTRADAS_ESCRITORIO,
   ESCALA_LETRA_SISTEMA,
   FORZAR_LETRA_ANCHA,
   LETRA_ANCHA,
@@ -29,6 +31,7 @@ const enUnaFila = (extra = {}) => ({
   ultimoEnlace: caja(22, 66, 700, 860),
   ultimoTexto: "Empresas",
   entradas: 5,
+  empresas: "corto",
   lado: caja(20, 68, 900, 1081),
   marca: true,
   ladoTexto: "es en Oficial Entrar",
@@ -41,6 +44,11 @@ describe("la cabecera de escritorio en una sola fila", () => {
     // 1101 es el más angosto de la fila de una línea, 1200 y 1280 son donde el chip de la cuenta abierta gana el nombre y las
     // ocho letras más, y 1440 es donde el enlace vuelve a decir Para empresas y el chip, la frase entera.
     expect(ANCHOS_CABECERA).toEqual([1101, 1200, 1280, 1440]);
+  });
+
+  it("las constantes: cinco entradas y el nombre largo desde 1440 px", () => {
+    expect(ENTRADAS_ESCRITORIO).toBe(5);
+    expect(ANCHO_NOMBRE_LARGO_PX).toBe(1440);
   });
 
   it("pasa cuando el grupo de la derecha está en la fila del logo y no lo pisa la fila de enlaces", () => {
@@ -114,6 +122,47 @@ describe("la cabecera de escritorio en una sola fila", () => {
     expect(r.detalle).toMatch(/modo Oficial/);
   });
 
+  it("falla si la fila lleva cuatro entradas: falta la de las empresas", () => {
+    const r = evaluarFilaCabecera(enUnaFila({ entradas: 4 }));
+    expect(r.ok).toBe(false);
+    expect(r.detalle).toContain("4 entradas");
+    expect(r.detalle).toContain("debería llevar 5");
+  });
+
+  it("falla si la fila lleva seis entradas", () => {
+    expect(evaluarFilaCabecera(enUnaFila({ entradas: 6 })).ok).toBe(false);
+  });
+
+  it("falla si el enlace de las empresas no está", () => {
+    for (const empresas of ["ausente", undefined]) {
+      const r = evaluarFilaCabecera(enUnaFila({ empresas }));
+      expect(r.ok).toBe(false);
+      expect(r.detalle).toContain("no se midió el nombre");
+    }
+  });
+
+  it("con 1101 px pide el nombre corto", () => {
+    const r = evaluarFilaCabecera(enUnaFila({ empresas: "largo" }));
+    expect(r.ok).toBe(false);
+    expect(r.detalle).toContain('"largo"');
+    expect(r.detalle).toContain("1101 px");
+  });
+
+  it("con 1440 px pide el nombre largo", () => {
+    expect(evaluarFilaCabecera(enUnaFila({ ancho: 1440, empresas: "largo" })).ok).toBe(true);
+    expect(evaluarFilaCabecera(enUnaFila({ ancho: 1440, empresas: "corto" })).ok).toBe(false);
+  });
+
+  it("con 1439 px todavía pide el corto", () => {
+    expect(evaluarFilaCabecera(enUnaFila({ ancho: 1439, empresas: "corto" })).ok).toBe(true);
+    expect(evaluarFilaCabecera(enUnaFila({ ancho: 1439, empresas: "largo" })).ok).toBe(false);
+  });
+
+  it("falla si se ven los dos nombres o ninguno", () => {
+    expect(evaluarFilaCabecera(enUnaFila({ empresas: "los dos" })).ok).toBe(false);
+    expect(evaluarFilaCabecera(enUnaFila({ empresas: "ninguno" })).ok).toBe(false);
+  });
+
   it("la cuenta abierta reemplaza al chip de Entrar por el de adentro, con un nombre de pila largo y la frase de la vía en cada idioma", () => {
     for (const [idioma, via, corta] of [["es", "Entraste con Google", "Google"], ["en", "Signed in with Google", "Google"]]) {
       document.body.innerHTML = '<div class="auth" id="wallet-box"><button class="cuenta-chip fuera mini" data-estado="fuera"><span class="cc-t">Entrar</span></button></div>';
@@ -145,16 +194,56 @@ describe("la cabecera de escritorio en una sola fila", () => {
     const atributos = {};
     const documento = {
       documentElement: { setAttribute: (k, v) => (atributos[k] = v), clientWidth: 1101 },
-      querySelector: (s) => (s === "header .auth .netbadge" ? el([30, 58, 800, 880], "Oficial") : s === "header .wordmark" ? el([20, 68, 20, 140]) : s === "header .header-lado" ? el([20, 68, 900, 1081], " es en Oficial ") : null),
-      querySelectorAll: () => [el([22, 66, 300, 400], "Sortear"), el([22, 66, 600, 700], "Para empresas", false), el([22, 66, 700, 860], " Empresas ")],
+      querySelector: (s) =>
+        s === "header .auth .netbadge" ? el([30, 58, 800, 880], "Oficial")
+        : s === "header .wordmark" ? el([20, 68, 20, 140])
+        : s === "header .header-lado" ? el([20, 68, 900, 1081], " es en Oficial ")
+        : s === "header .topnav .nav-emp-l" ? el([22, 66, 600, 700], "Para empresas", false)
+        : s === "header .topnav .nav-emp-c" ? el([22, 66, 700, 760], "Empresas", true)
+        : null,
+      querySelectorAll: () => [
+        el([22, 66, 300, 400], "Sortear"),
+        el([22, 66, 410, 500], "Mis sorteos"),
+        el([22, 66, 510, 570], "Juegos"),
+        el([22, 66, 580, 690], "Cómo funciona"),
+        el([22, 66, 700, 860], " Empresas "),
+      ],
     };
     const medido = JSON.parse(vm.runInNewContext(SONDA_FILA_CABECERA, { document: documento }));
     expect(atributos["data-campanas"]).toBe("1");
-    expect(medido.entradas).toBe(2);
+    expect(medido.entradas).toBe(5);
+    expect(medido.empresas).toBe("corto");
     expect(medido.ultimoTexto).toBe("Empresas");
     expect(medido.ancho).toBe(1101);
     expect(medido.marca).toBe(true);
     expect(evaluarFilaCabecera(medido).ok).toBe(true);
+  });
+
+  it("la sonda dice ausente si faltan los dos nombres de Empresas", () => {
+    const el = (r, texto = "", visible = true) => ({
+      getBoundingClientRect: () => ({ top: r[0], bottom: r[1], left: r[2], right: r[3] }),
+      getClientRects: () => (visible ? [1] : []),
+      textContent: texto,
+    });
+    const atributos = {};
+    const documento = {
+      documentElement: { setAttribute: (k, v) => (atributos[k] = v), clientWidth: 1101 },
+      querySelector: (s) =>
+        s === "header .auth .netbadge" ? el([30, 58, 800, 880], "Oficial")
+        : s === "header .wordmark" ? el([20, 68, 20, 140])
+        : s === "header .header-lado" ? el([20, 68, 900, 1081], " es en Oficial ")
+        : null,
+      querySelectorAll: () => [
+        el([22, 66, 300, 400], "Sortear"),
+        el([22, 66, 410, 500], "Mis sorteos"),
+        el([22, 66, 510, 570], "Juegos"),
+        el([22, 66, 580, 690], "Cómo funciona"),
+        el([22, 66, 700, 860], " Empresas "),
+      ],
+    };
+    const medido = JSON.parse(vm.runInNewContext(SONDA_FILA_CABECERA, { document: documento }));
+    expect(medido.empresas).toBe("ausente");
+    expect(evaluarFilaCabecera(medido).ok).toBe(false);
   });
 });
 

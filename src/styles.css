@@ -1875,14 +1875,16 @@
   /* En la fila quedan cinco: Sortear, Mis sorteos, Juegos, Cómo funciona y Para empresas (la quinta se sumó el 25 de noviembre
      de 2026; Seguridad y Precios bajaron al pie el 8 de noviembre). Con siete, entre 1101 y 1279 px y con la cuenta abierta,
      se apretaban contra el nombre. Un poco menos de aire en cada una alcanza. */
-  @media (min-width: 1101px) and (max-width: 1439px) { .topnav a { padding: 0 8px; } }
+  @media (min-width: 1101px) and (max-width: 1439.98px) { .topnav a { padding: 0 8px; } }
   /* El enlace de las empresas lleva los dos nombres y se ve uno. Con cinco entradas, entre 1101 y 1439 px la fila de una línea no
      deja lugar al grupo de la derecha (idioma, marca del modo y cuenta) si dice Para empresas: con la marca Oficial y la cuenta
      abierta el grupo caía a una segunda fila, debajo del logo, el mismo defecto del 26 de octubre. Ahí dice Empresas. Por
      debajo de 1101 px la fila va en su propia línea y desde 1440 px sobra lugar: dice Para empresas. El nombre que no se ve va con
-     display none, así el lector de pantalla lee uno solo. La fila del celular (nav-empresas-cel) tiene su propio nombre corto. */
+     display none, así el lector de pantalla lee uno solo. La fila del celular (nav-empresas-cel) tiene su propio nombre corto.
+     El tope es 1439.98px y no 1439px, para que un ancho con decimales entre 1439 y 1440 no caiga en el hueco entre este tramo
+     y el de 1440 px. */
   .topnav a .nav-emp-c { display: none; }
-  @media (min-width: 1101px) and (max-width: 1439px) {
+  @media (min-width: 1101px) and (max-width: 1439.98px) {
     .topnav a .nav-emp-l { display: none; }
     .topnav a .nav-emp-c { display: inline; }
   }
@@ -3691,7 +3693,7 @@
      ve en todos los anchos, porque confundir Prueba con Oficial es lo peor que puede pasar. La excepción es la de la
      billetera en la otra red, en 460 px o menos: ahí la marca queda para el lector de pantalla y en pantalla la dice el
      borde doble del chip (más abajo). */
-  @media (max-width: 760px), (min-width: 1101px) and (max-width: 1439px) {
+  @media (max-width: 760px), (min-width: 1101px) and (max-width: 1439.98px) {
     .auth span.netbadge:not(.bad) { display: none; }
     .auth .netbadge:not(.main):not(.bad) + .hello { border-left: 7px solid var(--orange); }
     .auth .netbadge.main + .hello { border-left: 7px solid var(--teal); }
@@ -3747,7 +3749,7 @@
      cuenta no repite el color del modo, que ya dice el botón; hasta 700 px el idioma muestra solo el botón del otro,
      el que se puede elegir, y la cuenta queda en su cara o en su silueta, como en el celular; y debajo de 350 px el
      logo es la llama sola (la palabra sigue para el lector de pantalla en el aria-label del enlace). */
-  @media (max-width: 760px), (min-width: 1101px) and (max-width: 1439px) {
+  @media (max-width: 760px), (min-width: 1101px) and (max-width: 1439.98px) {
     header .auth:has(> button.netbadge:not(.bad)) .netbadge + .hello { border-left: 2px solid var(--ink); }
   }
   @media (max-width: 700px) {

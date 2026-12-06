@@ -75,6 +75,34 @@ describe("qué es un premio en plata", () => {
       expect(parecePremioEnPlata(texto), texto).toBe(false);
     }
   });
+
+  it("reconoce U$S como dólar, escrito antes o después del monto", () => {
+    for (const texto of ["U$S 50", "u$s 50", "50 U$S", "U$S50", "Entrada U$S 10"]) {
+      expect(parecePremioEnPlata(texto), texto).toBe(true);
+    }
+  });
+
+  it("U$S no cuenta si está pegado a otras letras", () => {
+    for (const texto of ["MU$S 50", "U$Sx 50"]) {
+      expect(parecePremioEnPlata(texto), texto).toBe(false);
+    }
+  });
+
+  it("un monto dentro de un número largo no cuenta", () => {
+    for (const texto of ["Código 12345678901 USD", "Tel 70123456789 $", "Ticket 1.234.567 $", "Pedido 2026.12.05 USD", "$ 12345678901"]) {
+      expect(parecePremioEnPlata(texto), texto).toBe(false);
+    }
+  });
+
+  it("los montos normales siguen contando con la regla de los números largos", () => {
+    for (const texto of ["$5000", "100000 USD", "12,5 dólares", "USD 1.5", "Premio 2026 de 50 USD"]) {
+      expect(parecePremioEnPlata(texto), texto).toBe(true);
+    }
+  });
+
+  it("un número largo escrito aparte no tapa un monto en dólares", () => {
+    expect(parecePremioEnPlata("Tel 70123456789 y 20 USD")).toBe(true);
+  });
 });
 
 describe("el aviso debajo del campo del premio", () => {

@@ -34,8 +34,26 @@ const CLAVE_CERRADO = "tinkazo.aviso-plata-cerrado";
  */
 const MONEDA_AJENA = /\b(?!(?:us|usd)\$)[a-z]{1,4}\$/gi;
 
-/** ¿Lo escrito parece un monto de dinero? */
-export const parecePremioEnPlata = (texto: string): boolean => montoDelPremio(texto.replace(MONEDA_AJENA, " ")) !== null;
+/**
+ * Un número que no es un monto: los de dos o más separadores (puntos de miles, una fecha, una versión) y los de diez dígitos o
+ * más seguidos (un teléfono, un código, una tarjeta). Se reemplazan por un espacio antes de mirar el monto, como las monedas
+ * ajenas. Un premio con puntos de miles de varios grupos ("1.500.000 USD") deja de avisar a propósito: el aviso es solo una pista
+ * y no hay premios así en una lista de sorteo.
+ */
+const NUMERO_LARGO = /\d+(?:[.,]\d+){2,}|\d{10,}/g;
+
+/**
+ * "U$S" es como se escribe US$ en Bolivia y en otros países de la región. Se normaliza a "US$", que `montoDelPremio` ya entiende,
+ * antes de mirar el monto.
+ */
+const DOLAR_U_S = /\bu\$s(?![a-z])/gi;
+
+/**
+ * ¿Lo escrito parece un monto de dinero? Antes de mirar el monto se normaliza "U$S" a "US$", se sacan las monedas ajenas y se
+ * sacan los números largos.
+ */
+export const parecePremioEnPlata = (texto: string): boolean =>
+  montoDelPremio(texto.replace(DOLAR_U_S, "US$").replace(MONEDA_AJENA, " ").replace(NUMERO_LARGO, " ")) !== null;
 
 let montado = false;
 let activo = false;

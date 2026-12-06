@@ -31,6 +31,12 @@ export const LETRA_MONO_ANCHA = '"DejaVu Sans Mono", "Courier New", monospace';
  */
 export const ANCHOS_CABECERA = [1101, 1200, 1280, 1440];
 
+/** Cuántas entradas lleva la fila de escritorio con las campañas abiertas: Sortear, Mis sorteos, Juegos, Cómo funciona y Para empresas. */
+export const ENTRADAS_ESCRITORIO = 5;
+
+/** El ancho desde el que el enlace de las empresas dice el nombre largo. Por debajo, y desde 1101 px, dice el corto. */
+export const ANCHO_NOMBRE_LARGO_PX = 1440;
+
 /**
  * Lo que se mide en la página. Las campañas se fuerzan abiertas (el atributo data-campanas del elemento html, que decide la
  * hoja de estilos): con ellas cerradas la fila lleva una entrada menos y la medida no sería la del peor caso. Devuelve el
@@ -46,11 +52,16 @@ export const SONDA_FILA_CABECERA = `JSON.stringify((() => {
   const visibles = [...document.querySelectorAll('header .topnav a')].filter((a) => a.getClientRects().length > 0);
   const ultimo = visibles[visibles.length - 1] || null;
   const lado = document.querySelector('header .header-lado');
+  const visibleEmp = (sel) => { const e = document.querySelector(sel); return e ? e.getClientRects().length > 0 : null; };
+  const largo = visibleEmp('header .topnav .nav-emp-l');
+  const corto = visibleEmp('header .topnav .nav-emp-c');
+  const empresas = largo === null || corto === null ? 'ausente' : largo && corto ? 'los dos' : largo ? 'largo' : corto ? 'corto' : 'ninguno';
   return {
     logo: caja(document.querySelector('header .wordmark')),
     ultimoEnlace: caja(ultimo),
     ultimoTexto: ultimo ? (ultimo.textContent || '').trim() : '',
     entradas: visibles.length,
+    empresas,
     lado: caja(lado),
     marca: !!document.querySelector('header .auth .netbadge'),
     ladoTexto: lado ? (lado.textContent || '').replace(/\\s+/g, ' ').trim() : '',
@@ -180,7 +191,8 @@ const centro = (c) => (c.arriba + c.abajo) / 2;
 
 /**
  * Evalúa lo medido. Falla, con el motivo en claro, si falta una pieza, si el grupo de la derecha no está en la misma fila que el
- * logo (el centro a más de `margen` píxeles) si la fila de enlaces llega hasta pisarlo o si deja menos de `aireMinimo` píxeles de aire.
+ * logo (el centro a más de `margen` píxeles), si la fila de enlaces llega hasta pisarlo o si deja menos de `aireMinimo` píxeles de
+ * aire, si la fila no lleva cinco entradas o si Empresas muestra el nombre que no corresponde al ancho.
  * @returns {{ ok: boolean, detalle: string }}
  */
 export function evaluarFilaCabecera(m, margen = MARGEN_FILA_PX, aireMinimo = AIRE_MINIMO_PX) {
@@ -189,6 +201,26 @@ export function evaluarFilaCabecera(m, margen = MARGEN_FILA_PX, aireMinimo = AIR
   }
   if (m.marca === false) {
     return { ok: false, detalle: "la marca del modo no aparece en la cabecera: la medida no es la del modo Oficial, que es el caso más ancho" };
+  }
+  if (m.entradas !== ENTRADAS_ESCRITORIO) {
+    return {
+      ok: false,
+      detalle:
+        `la fila de enlaces lleva ${m.entradas} entradas con ${m.ancho} px de ancho y debería llevar ${ENTRADAS_ESCRITORIO} ` +
+        `(Sortear, Mis sorteos, Juegos, Cómo funciona y Para empresas): no se midió el caso de cinco entradas`,
+    };
+  }
+  const esperado = m.ancho >= ANCHO_NOMBRE_LARGO_PX ? "largo" : "corto";
+  if (m.empresas !== esperado) {
+    if (m.empresas === "ausente" || m.empresas === undefined) {
+      return { ok: false, detalle: `el enlace de las empresas no está en la cabecera con ${m.ancho} px de ancho: no se midió el nombre` };
+    }
+    return {
+      ok: false,
+      detalle:
+        `el enlace de las empresas muestra el nombre "${m.empresas}" con ${m.ancho} px de ancho y debería mostrar el "${esperado}" ` +
+        `(el largo, Para empresas, desde ${ANCHO_NOMBRE_LARGO_PX} px y el corto, Empresas, por debajo)`,
+    };
   }
   const caida = Math.round(centro(m.lado) - centro(m.logo));
   if (Math.abs(caida) > margen) {
