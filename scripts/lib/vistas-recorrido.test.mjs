@@ -461,28 +461,42 @@ describe("problemaAlTerminar: la página terminó donde se pidió, con el estado
 });
 
 describe("hacerClic: el clic del guion, con una página de mentira", () => {
-  /** Una página que contesta lo que el guion le pregunta: el punto del clic y lo que anotó el vigilante después. */
+  /**
+   * Una página que contesta lo que el guion le pregunta: el punto del clic y lo que anotó el vigilante después.
+   * `orden` junta, en el orden en que pasaron, las evaluaciones ("eval:punto", "eval:instala", "eval:lee") y los envíos.
+   */
   function paginaDeMentira({ vigilante }) {
     const enviados = [];
-    const consultas = [];
+    const orden = [];
     const page = {
       async eval(expr) {
-        consultas.push(expr);
+        if (expr.includes("__tinkazoClic ?? null")) orden.push("eval:lee");
+        else if (expr.includes("window.__tinkazoClic = vigilante")) orden.push("eval:instala");
+        else orden.push("eval:punto");
         if (expr.includes("__tinkazoClic ?? null")) return JSON.stringify(vigilante);
         if (expr.includes("window.__tinkazoClic = vigilante")) return undefined;
         return JSON.stringify({ x: 40, y: 60 });
       },
       async send(metodo, params) {
         enviados.push([metodo, params]);
+        orden.push(`${metodo}:${params.type}`);
       },
     };
-    return { page, enviados, consultas };
+    return { page, enviados, orden };
   }
   const esperarVisible = async () => undefined;
 
   it("mueve el ratón, aprieta y suelta en el punto del elemento, y si el clic cayó adentro no lanza", async () => {
-    const { page, enviados } = paginaDeMentira({ vigilante: { llego: true, dentro: true, destino: "" } });
+    const { page, enviados, orden } = paginaDeMentira({ vigilante: { llego: true, dentro: true, destino: "" } });
     await hacerClic(page, "#btn", esperarVisible);
+    expect(orden).toEqual([
+      "eval:punto",
+      "eval:instala",
+      "Input.dispatchMouseEvent:mouseMoved",
+      "Input.dispatchMouseEvent:mousePressed",
+      "Input.dispatchMouseEvent:mouseReleased",
+      "eval:lee",
+    ]);
     expect(enviados.map(([m, p]) => `${m}:${p.type}`)).toEqual([
       "Input.dispatchMouseEvent:mouseMoved",
       "Input.dispatchMouseEvent:mousePressed",

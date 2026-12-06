@@ -254,15 +254,26 @@ afterEach(() => restauraciones.splice(0).forEach((f) => f()));
  * evento de mentira. Lo que despacha el código de la prueba (`el.click()`) sigue siendo un clic que no es de confianza.
  */
 function vigilarConConfianza(selector) {
-  const oyentes = new Set();
+  // Como en un navegador: un oyente se identifica por la función y por la bandera de captura, y quitarlo con otra bandera no quita nada.
+  const oyentes = [];
+  const altas = [];
+  const bajas = [];
+  const captura = (opciones) => (typeof opciones === "object" && opciones !== null ? Boolean(opciones.capture) : Boolean(opciones));
   const agregar = window.addEventListener;
   const sacar = window.removeEventListener;
   window.addEventListener = (tipo, f, opciones) => {
-    if (tipo === "click") oyentes.add(f);
+    if (tipo === "click") {
+      altas.push({ captura: captura(opciones) });
+      if (!oyentes.some((o) => o.f === f && o.captura === captura(opciones))) oyentes.push({ f, captura: captura(opciones) });
+    }
     return agregar.call(window, tipo, f, opciones);
   };
   window.removeEventListener = (tipo, f, opciones) => {
-    if (tipo === "click") oyentes.delete(f);
+    if (tipo === "click") {
+      bajas.push({ captura: captura(opciones) });
+      const k = oyentes.findIndex((o) => o.f === f && o.captura === captura(opciones));
+      if (k >= 0) oyentes.splice(k, 1);
+    }
     return sacar.call(window, tipo, f, opciones);
   };
   // Las funciones de verdad vuelven al terminar la prueba: el vigilante las usa también al darse de baja.
@@ -271,15 +282,30 @@ function vigilarConConfianza(selector) {
     window.removeEventListener = sacar;
   });
   vigilarClic(selector);
-  return { clic: (target) => [...oyentes].forEach((f) => f({ isTrusted: true, target })) };
+  return {
+    clic: (target) => oyentes.map((o) => o.f).forEach((f) => f({ isTrusted: true, target })),
+    altas,
+    bajas,
+    pendientes: () => oyentes.length,
+  };
 }
 
 describe("vigilarClic y problemaDelClicHecho", () => {
   it("un clic en el botón vigilado queda anotado como dentro", () => {
     const el = montar();
     const v = vigilarConConfianza("#btn");
+    expect(v.altas).toEqual([{ captura: true }]);
     v.clic(el);
     expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("al anotar el primer clic el vigilante se da de baja con la misma bandera de captura", () => {
+    const el = montar();
+    const v = vigilarConConfianza("#btn");
+    expect(v.pendientes()).toBe(1);
+    v.clic(el);
+    expect(v.bajas).toEqual([{ captura: true }]);
+    expect(v.pendientes()).toBe(0);
   });
 
   it("un clic en un hijo del botón cuenta como dentro", () => {

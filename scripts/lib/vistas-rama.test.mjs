@@ -31,14 +31,15 @@ describe("leerOrigenDeLaRama: qué es lo pedido dentro de este repositorio", () 
     expect(problemaDeCommitDelRepositorio("main", lectura)).toBe("");
   });
 
-  it("otra rama de este repositorio, pedida desde una corrida que no sale de la principal, no tiene problema", () => {
-    const { git } = gitDeMentira({
-      "rev-parse --verify --quiet refs/remotes/origin/otra^{commit}": "otra1",
-      "for-each-ref --contains otra1 --format=%(refname) refs/remotes/origin refs/tags": "refs/remotes/origin/otra",
+  it("un commit que está en una rama y en una etiqueta a la vez no tiene problema y cuenta las dos", () => {
+    const { git, pedidos } = gitDeMentira({
+      "rev-parse --verify --quiet refs/remotes/origin/lanzamiento^{commit}": "lanz1",
+      "for-each-ref --contains lanz1 --format=%(refname) refs/remotes/origin refs/tags": "refs/remotes/origin/lanzamiento\nrefs/tags/v2",
     });
-    const lectura = leerOrigenDeLaRama("otra", { raiz: "/repo", git });
-    expect(lectura).toEqual({ existe: true, commit: "otra1", ramasQueLaContienen: 1 });
-    expect(problemaDeCommitDelRepositorio("otra", lectura)).toBe("");
+    const lectura = leerOrigenDeLaRama("lanzamiento", { raiz: "/repo", git });
+    expect(lectura).toEqual({ existe: true, commit: "lanz1", ramasQueLaContienen: 2 });
+    expect(problemaDeCommitDelRepositorio("lanzamiento", lectura)).toBe("");
+    expect(pedidos).toHaveLength(2);
   });
 
   it("una etiqueta de este repositorio vale igual que una rama", () => {

@@ -125,9 +125,10 @@ export function guionDeImagenes(entera, { esperaMs = IMAGENES.esperaMs, pasoMs =
     const r = i.getBoundingClientRect();
     return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
   });
-  // Rota: el navegador la dio por terminada, tiene dirección y no tiene ancho propio. Una imagen vectorial sana sin
-  // tamaño propio también da ancho 0, y una vectorial que no cargó también: no se decide por la extensión sino
-  // con decode(), que se cumple si la imagen se pudo decodificar y se rechaza si no.
+  // Rota: el navegador la dio por terminada, tiene dirección y no tiene ancho propio. Con la imagen completa y ancho 0
+  // se decide con decode(), que se rechaza si la imagen no se pudo leer. Así no se depende de la extensión ni del ancho
+  // que cada navegador le da a una vectorial sana sin tamaño propio (el ancho por defecto, no 0). Dan ancho 0 las
+  // imágenes que no existen o no se pueden leer, sean vectoriales o no, y a todas ellas decode() las rechaza.
   const rota = async (i) => {
     if (!i.complete || !i.currentSrc || i.naturalWidth !== 0) return false;
     if (typeof i.decode !== 'function') return true;
