@@ -116,6 +116,9 @@ async function sellar(): Promise<typeof import("./draw")> {
   return import("./draw");
 }
 
+/** Los observadores de cada prueba: se cortan al terminarla, para que ninguno corra cuando el entorno ya no tiene documento. */
+const observadores: MutationObserver[] = [];
+
 /** Todo lo que dijo la línea de la grabación mientras pasaba. */
 function anotarLinea(): string[] {
   const vistos: string[] = [];
@@ -123,7 +126,9 @@ function anotarLinea(): string[] {
     const t = document.getElementById("grab-estado")?.textContent;
     if (t && vistos.at(-1) !== t) vistos.push(t);
   };
-  new MutationObserver(mirar).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  const observador = new MutationObserver(mirar);
+  observador.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  observadores.push(observador);
   return vistos;
 }
 
@@ -144,6 +149,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const o of observadores.splice(0)) o.disconnect();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
