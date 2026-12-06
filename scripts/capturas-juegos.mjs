@@ -97,11 +97,17 @@ function aWebp(entrada, en, tema, conPrincipal, conRecorte) {
 
 if (desde) {
   // Sin tamaño y salida explícitos, el achicado podría escribir en un lugar y con un nombre que no corresponden.
-  const faltan = [!opt("--tam", "") ? "--tam" : "", !opt("--out", "") ? "--out" : ""].filter(Boolean);
+  // Un valor que en realidad es otra opción (por ejemplo --tam --out) tampoco vale.
+  const tamPedido = opt("--tam", "");
+  const outPedido = opt("--out", "");
+  const faltan = [
+    /^\d+x\d+(,\d+x\d+)*$/.test(tamPedido) ? "" : "--tam",
+    outPedido && !outPedido.startsWith("--") ? "" : "--out",
+  ].filter(Boolean);
   if (faltan.length) {
     console.error(`--desde necesita --tam y --out. ${faltan.length === 1 ? "Falta" : "Faltan"} ${faltan.join(" y ")}`);
     console.error("Ejemplo: node scripts/capturas-juegos.mjs pinata --desde public/juegos/portada --tam 360x203 --out public/juegos/portada");
-    process.exit(1);
+    process.exit(2);
   }
   // Las fotos ya tienen su momento y su recorte: solo se achican.
   if (recorte) {
