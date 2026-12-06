@@ -61,3 +61,6 @@ workers/musica/camas/
 /capturas/
 dist-llave/
 medidas-llave.json
+
+# El registro de trabajo de las herramientas de cada quien no se versiona.
+odd/
