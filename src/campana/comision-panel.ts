@@ -29,8 +29,10 @@ export type EstadoDeComision =
    * `sinMargen`, es lo que falta de un evento que se agrandó o de premios que subieron después de pagar, con tantos premios
    * que un segundo pago con la cuenta no deja envíos para mandarlos todos el mismo día: un borrador no puede pagar desde otra
    * billetera, así que el panel lo dice y manda a cambiar el tamaño o los premios en lugar de pedir un pago que no tiene a dónde ir.
+   * Con `restoChico`, es un resto por pagar de menos de 1 dólar, que no se puede pagar con la cuenta, y un borrador no puede pagarlo
+   * desde otra billetera: el panel lo dice y manda a cambiar el tamaño o los premios.
    */
-  | { tipo: "otra-billetera"; monto: bigint; entrar: boolean; sinMargen?: true }
+  | { tipo: "otra-billetera"; monto: bigint; entrar: boolean; sinMargen?: true; restoChico?: true }
   /** La campaña pide sellar con otra cuenta que la de esta sesión. */
   | { tipo: "otra-cuenta" }
   /**
@@ -117,8 +119,8 @@ export function estadoDeComision(e: EntradaDeComision): EstadoDeComision {
   if (e.billetera === "correo" && e.soloGoogle === true) return { tipo: "solo-google" };
   if (e.billetera === "otra") return { tipo: "otra-billetera", monto, entrar: e.puedeEntrar };
   const sale = loQueSale(e, llegado);
-  // Un resto de menos de 1 dólar no se puede pagar con la cuenta: queda el pago desde otra billetera.
-  if (sale === null) return { tipo: "otra-billetera", monto, entrar: false };
+  // Un resto de menos de 1 dólar no se puede pagar con la cuenta: queda el pago desde otra billetera, y un borrador lo dice aparte.
+  if (sale === null) return { tipo: "otra-billetera", monto, entrar: false, restoChico: true };
   // Un segundo pago con la cuenta gasta otro envío del día: con los dos pagos y un envío por premio, tiene que quedar uno de margen
   // para un intento que falle. Si no queda (8 premios), la diferencia se paga desde otra billetera, que no gasta envíos.
   if (llegado > 0n && e.cuantosEnvios !== undefined && 2 + e.cuantosEnvios >= ENVIOS_POR_DIA) {

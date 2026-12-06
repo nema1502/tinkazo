@@ -123,6 +123,10 @@ describe("otra billetera", () => {
   it("sin forma de entrar, el principal no es entrar", () => {
     expect(estadoDeComision(con({ billetera: "otra", puedeEntrar: false }))).toMatchObject({ tipo: "otra-billetera", entrar: false });
   });
+
+  it("restoChico no aparece en un otra-billetera por otra causa", () => {
+    expect(estadoDeComision(con({ billetera: "otra" }))).not.toHaveProperty("restoChico");
+  });
 });
 
 describe("una cuenta que entró con correo", () => {
@@ -166,7 +170,7 @@ describe("el pago a medias", () => {
   it("con un resto de menos de un dólar solo queda el pago desde otra billetera, con ese resto", () => {
     expect(loQueSale(BASE, d(1.0))).toBeNull();
     const e = estadoDeComision(con({ red: { tipo: "no-pagada", suma: d(1.0) } }));
-    expect(e).toEqual({ tipo: "otra-billetera", monto: d(1.4), entrar: false });
+    expect(e).toEqual({ tipo: "otra-billetera", monto: d(1.4), entrar: false, restoChico: true });
   });
 
   it("el botón pide premios más lo que de verdad sale", () => {

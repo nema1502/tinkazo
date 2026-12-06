@@ -1843,7 +1843,7 @@ function depsDeTus(env: Env, ip: string, ahora: number): DepsDeTus {
     huellaDe: sha256Hex,
     avisoDeTomaPrendido: correoDeTomaPrendido(env),
     // Una inscripción que Tinkazo devolvió no entrega su archivo: se le pregunta al portero (solo lectura, falla abierta).
-    devuelto: (evento, texto) => eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, evento, texto),
+    devuelto: (evento, texto) => eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, evento, texto, registrar),
   };
 }
 
@@ -2207,7 +2207,7 @@ const rutas = {
       // falla abierta. La que firma Tinkazo a mano no se mira: es la salida cuando se vuelve al mismo día y hora a propósito. Si el portero
       // no contesta, contesta mal o no tiene la ruta, se crea como siempre.
       const firmaAuto = llavePublicaAuto(env);
-      if (verificarFirma(c.texto, c.firma, firmaAuto) && (await eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, c.evento, c.texto))) {
+      if (verificarFirma(c.texto, c.firma, firmaAuto) && (await eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, c.evento, c.texto, registrar))) {
         return json({ error: "evento-devuelto" }, 409, h);
       }
       const vida = vidaDeCampana(env, req.url);

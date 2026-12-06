@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { conInscripcionDelEvento, eventoDevueltoDeLaSala, eventoDevueltoEnElPortero } from "../../workers/sala/src/activar";
+import { ESPERA_DEVUELTO_MS, conInscripcionDelEvento, eventoDevueltoDeLaSala, eventoDevueltoEnElPortero } from "../../workers/sala/src/activar";
+import type { Registrar } from "../../workers/sala/src/correo";
 import { HORA_DE_LA_PRUEBA, PERSONAS_PRENDIDAS, SECRETO_DE_SALA, VARIABLES_DE_ACTIVAR, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
 import { firmarParaLaPrueba } from "./mundo-sala";
 
@@ -42,6 +43,7 @@ async function activarLaCampana(cambios: Record<string, unknown> = CON_TAMANO): 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("activar con el portero que dice evento-devuelto", () => {
@@ -108,6 +110,43 @@ describe("usar la campaña en esta compu con la inscripción devuelta", () => {
       m.portero.consulta = consulta;
       expect((await recuperar()).status, consulta).toBe(200);
     }
+  });
+
+  it("cada falla de la consulta deja una línea evento-devuelto-consulta con su código, y la normal no deja nada", async () => {
+    const lineas = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const codigosDelRegistro = (calls: unknown[][]): string[] =>
+      calls
+        .map((args) => args[0])
+        .filter((a): a is string => typeof a === "string")
+        .map((a) => {
+          try {
+            return JSON.parse(a) as { evento?: string; datos?: { codigo?: string } };
+          } catch {
+            return null;
+          }
+        })
+        .filter((x): x is { evento: string; datos: { codigo: string } } => x !== null && x.evento === "evento-devuelto-consulta")
+        .map((x) => x.datos.codigo);
+    const casos: [string, () => void, string][] = [
+      ["corte", () => void (m.portero.modo = "corte"), "red"],
+      ["rechaza", () => void (m.portero.modo = "rechaza"), "secreto"],
+      ["apagado", () => void (m.portero.modo = "apagado"), "apagado"],
+      ["basura", () => void ((m.portero.modo = "ok"), (m.portero.consulta = "basura")), "cuerpo"],
+      ["sin-ruta", () => void (m.portero.consulta = "sin-ruta"), "sin-ruta"],
+    ];
+    m.portero.devueltos.add(EVENTO);
+    for (const [nombre, preparar, codigo] of casos) {
+      preparar();
+      const antes = lineas.mock.calls.length;
+      expect((await recuperar()).status, nombre).toBe(200);
+      expect(codigosDelRegistro(lineas.mock.calls.slice(antes)), nombre).toEqual([codigo]);
+    }
+    m.portero.modo = "ok";
+    m.portero.consulta = "ok";
+    m.portero.devueltos.delete(EVENTO);
+    const antes = lineas.mock.calls.length;
+    expect((await recuperar()).status).toBe(200);
+    expect(codigosDelRegistro(lineas.mock.calls.slice(antes))).toEqual([]);
   });
 
   it("un evento terminado sigue siendo 409 terminada y ni se le pregunta al portero", async () => {
@@ -269,16 +308,120 @@ describe("la pregunta, sola", () => {
     expect(await eventoDevueltoEnElPortero(cae, sala)).toBe(false);
   });
 
-  it("sin la activación configurada, sin dirección o con un secreto corto, no pregunta", async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ devuelto: true })));
+  /** Un pedido que contesta el estado y el cuerpo dados, como lo haría el portero. */
+  const responde = (estado: number, cuerpo: unknown): typeof fetch =>
+    (async () => new Response(typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo), { status: estado })) as unknown as typeof fetch;
+
+  /** Un registrar de prueba que guarda cada línea como [evento, datos]. */
+  const registroDe = (lineas: [string, Record<string, string | number>][]): Registrar =>
+    (evento, datos) => void lineas.push([evento, datos ?? {}]);
+
+  it("cada estado deja su código fijo: sin-ruta, secreto, apagado y estado", async () => {
+    const casos = [
+      [404, "sin-ruta"],
+      [401, "secreto"],
+      [503, "apagado"],
+      [500, "estado"],
+    ] as const;
+    for (const [estado, codigo] of casos) {
+      const lineas: [string, Record<string, string | number>][] = [];
+      expect(await eventoDevueltoEnElPortero(responde(estado, { devuelto: true }), sala, registroDe(lineas)), String(estado)).toBe(false);
+      expect(lineas, String(estado)).toEqual([["evento-devuelto-consulta", { codigo }]]);
+    }
+  });
+
+  it("un 200 que no se lee como objeto con devuelto booleano deja cuerpo", async () => {
+    for (const cuerpo of ["no es json", [], {}, { devuelto: "true" }]) {
+      const lineas: [string, Record<string, string | number>][] = [];
+      expect(await eventoDevueltoEnElPortero(responde(200, cuerpo), sala, registroDe(lineas))).toBe(false);
+      expect(lineas).toEqual([["evento-devuelto-consulta", { codigo: "cuerpo" }]]);
+    }
+  });
+
+  it("un pedido que falla deja red", async () => {
+    const lineas: [string, Record<string, string | number>][] = [];
+    const cae = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    expect(await eventoDevueltoEnElPortero(cae, sala, registroDe(lineas))).toBe(false);
+    expect(lineas).toEqual([["evento-devuelto-consulta", { codigo: "red" }]]);
+  });
+
+  it("la respuesta normal no deja rastro: un 200 con devuelto en false o en true", async () => {
+    for (const devuelto of [false, true]) {
+      const lineas: [string, Record<string, string | number>][] = [];
+      expect(await eventoDevueltoEnElPortero(responde(200, { devuelto }), sala, registroDe(lineas))).toBe(devuelto);
+      expect(lineas).toEqual([]);
+    }
+  });
+
+  it("nada sensible viaja en lo registrado", async () => {
+    const lineas: [string, Record<string, string | number>][] = [];
+    await eventoDevueltoEnElPortero(responde(404, { devuelto: true }), sala, registroDe(lineas));
+    const crudo = JSON.stringify(lineas);
+    expect(crudo).not.toContain(EVENTO);
+    expect(crudo).not.toContain(SECRETO_DE_SALA);
+    expect(crudo).not.toContain("pm.tinkazo.app");
+  });
+
+  it("la respuesta colgada se corta a los 3 segundos y deja tiempo", async () => {
+    expect(ESPERA_DEVUELTO_MS).toBe(3000);
+    const corte = new AbortController();
+    const espera = vi.spyOn(AbortSignal, "timeout").mockReturnValue(corte.signal);
+    const lineas: [string, Record<string, string | number>][] = [];
+    const colgada = ((_url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resuelve, rechaza) => {
+        init?.signal?.addEventListener("abort", () => rechaza(init.signal?.reason));
+      })) as unknown as typeof fetch;
+    let resuelta = false;
+    const pedido = eventoDevueltoEnElPortero(colgada, sala, registroDe(lineas)).then((v) => {
+      resuelta = true;
+      return v;
+    });
+    expect(espera).toHaveBeenCalledWith(ESPERA_DEVUELTO_MS);
+    await Promise.resolve();
+    expect(resuelta).toBe(false);
+    expect(lineas).toEqual([]);
+    corte.abort(new DOMException("The operation timed out.", "TimeoutError"));
+    expect(await pedido).toBe(false);
+    expect(lineas).toEqual([["evento-devuelto-consulta", { codigo: "tiempo" }]]);
+  });
+
+  it("un pedido que se corta con otro nombre de error es red, no tiempo", async () => {
+    const corte = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(corte.signal);
+    const lineas: [string, Record<string, string | number>][] = [];
+    const colgada = ((_url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resuelve, rechaza) => {
+        init?.signal?.addEventListener("abort", () => rechaza(init.signal?.reason));
+      })) as unknown as typeof fetch;
+    const pedido = eventoDevueltoEnElPortero(colgada, sala, registroDe(lineas));
+    corte.abort(new DOMException("x", "AbortError"));
+    expect(await pedido).toBe(false);
+    expect(lineas).toEqual([["evento-devuelto-consulta", { codigo: "red" }]]);
+  });
+
+  it("eventoDevueltoDeLaSala le pasa el registrar y un 503 deja apagado", async () => {
+    const lineas: [string, Record<string, string | number>][] = [];
     const env = { ...VARIABLES_DE_ACTIVAR, ...PERSONAS_PRENDIDAS };
     const texto = JSON.stringify({ evento: EVENTO, identidad: "persona", aforo: 150 });
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, ACTIVAR_AL_PAGAR: "0" }, EVENTO, texto)).toBe(false);
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, PORTERO_URL: "" }, EVENTO, texto)).toBe(false);
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, SALA_SECRETO: "corto" }, EVENTO, texto)).toBe(false);
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, JSON.stringify({ evento: EVENTO, identidad: "persona" }))).toBe(false);
+    expect(await eventoDevueltoDeLaSala(responde(503, { devuelto: true }), env, EVENTO, texto, registroDe(lineas))).toBe(false);
+    expect(lineas).toEqual([["evento-devuelto-consulta", { codigo: "apagado" }]]);
+  });
+
+  it("sin la activación configurada, sin dirección o con un secreto corto, no pregunta", async () => {
+    const f = vi.fn(async () => new Response(JSON.stringify({ devuelto: true })));
+    const registrar = vi.fn<(evento: string, datos?: Record<string, string | number>) => void>();
+    const env = { ...VARIABLES_DE_ACTIVAR, ...PERSONAS_PRENDIDAS };
+    const texto = JSON.stringify({ evento: EVENTO, identidad: "persona", aforo: 150 });
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, ACTIVAR_AL_PAGAR: "0" }, EVENTO, texto, registrar)).toBe(false);
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, PORTERO_URL: "" }, EVENTO, texto, registrar)).toBe(false);
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, { ...env, SALA_SECRETO: "corto" }, EVENTO, texto, registrar)).toBe(false);
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, JSON.stringify({ evento: EVENTO, identidad: "persona" }), registrar)).toBe(false);
     expect(f).not.toHaveBeenCalled();
-    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, texto)).toBe(true);
+    expect(registrar).not.toHaveBeenCalled();
+    expect(await eventoDevueltoDeLaSala(f as unknown as typeof fetch, env, EVENTO, texto, registrar)).toBe(true);
     expect(f).toHaveBeenCalledTimes(1);
+    expect(registrar).not.toHaveBeenCalled();
   });
 });
