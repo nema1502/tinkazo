@@ -116,6 +116,14 @@ describe("qué es un premio en plata", () => {
     expect(parecePremioEnPlata("1.234.567,89 USD")).toBe(true);
   });
 
+  it("avisa con una lista de montos pegados por comas: 30,20,10 USD", () => {
+    expect(parecePremioEnPlata("30,20,10 USD")).toBe(true);
+  });
+
+  it("no avisa con una fecha que termina en el año: 05.12.2026 USD", () => {
+    expect(parecePremioEnPlata("05.12.2026 USD")).toBe(false);
+  });
+
   it("no avisa con miles de varios grupos sin decimales: 1.500.000 USD", () => {
     expect(parecePremioEnPlata("1.500.000 USD")).toBe(false);
   });

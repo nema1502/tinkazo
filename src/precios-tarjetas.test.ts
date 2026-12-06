@@ -244,7 +244,8 @@ describe("las tarjetas de precios", () => {
   it("la hoja no usa la sintaxis de rango en ninguna consulta de ancho: los navegadores viejos la descartan entera", () => {
     const consultas = css.match(/@media[^{]*\{/g) ?? [];
     expect(consultas.length).toBeGreaterThan(0);
-    expect(consultas.filter((c) => /width\s*(?:<=|>=|<|>)|(?:<=|>=|<|>)\s*\d+(?:\.\d+)?px\s*\)/.test(c))).toEqual([]);
+    // En una consulta escrita con min-width y max-width no hay ningún signo de mayor ni de menor: cualquiera delata la sintaxis de rango.
+    expect(consultas.filter((c) => /[<>]/.test(c))).toEqual([]);
   });
 
   it("el título de cada tarjeta lleva el peso de los títulos de la marca y la letra principal", () => {

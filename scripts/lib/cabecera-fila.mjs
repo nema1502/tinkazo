@@ -36,6 +36,8 @@ export const ENTRADAS_ESCRITORIO = 5;
 
 /** El ancho desde el que el enlace de las empresas dice el nombre largo. Por debajo, y desde 1101 px, dice el corto. */
 export const ANCHO_NOMBRE_LARGO_PX = 1440;
+/** El tope del tramo del nombre corto, escrito igual que en la hoja de estilos: la sonda pregunta por esa misma consulta. */
+export const TOPE_NOMBRE_CORTO = "1439.98px";
 
 /**
  * Lo que se mide en la página. Las campañas se fuerzan abiertas (el atributo data-campanas del elemento html, que decide la
@@ -67,7 +69,7 @@ export const SONDA_FILA_CABECERA = `JSON.stringify((() => {
     marca: !!document.querySelector('header .auth .netbadge'),
     ladoTexto: lado ? (lado.textContent || '').replace(/\\s+/g, ' ').trim() : '',
     ancho: document.documentElement.clientWidth,
-    largoPorCss: matchMedia('(min-width: ${ANCHO_NOMBRE_LARGO_PX}px)').matches,
+    largoPorCss: !matchMedia('(max-width: ${TOPE_NOMBRE_CORTO})').matches,
   };
 })())`;
 

@@ -35,17 +35,20 @@ const CLAVE_CERRADO = "tinkazo.aviso-plata-cerrado";
 const MONEDA_AJENA = /\b(?!(?:us|usd)\$)[a-z]{1,4}\$/gi;
 
 /**
- * Un número que no es un monto: los de dos o más separadores (puntos de miles, una fecha, una versión) y los de diez dígitos o
- * más seguidos (un teléfono, un código, una tarjeta). Se reemplazan por un espacio antes de mirar el monto, como las monedas
- * ajenas. Se deja pasar el que tiene la forma de un monto con miles y decimales: grupos de tres dígitos con un separador y una
- * cola de uno o dos decimales con el otro ("1.250,00" o "1,250.50"), que es como se escribe un premio en dinero. Un monto de
- * miles de varios grupos sin decimales ("1.500.000 USD") deja de avisar a propósito, igual que un ticket "1.234.567 $", una
- * fecha con puntos, una versión o un teléfono de diez dígitos: no se pueden distinguir de un número que no es plata, y el
- * aviso es solo una pista.
+ * Un número largo, de dos o más separadores o de diez dígitos o más seguidos. Antes de mirar el monto se sacan, como las
+ * monedas ajenas, los tres que se sabe que no son plata: varios grupos de miles sin decimales ("1.234.567", que puede ser un
+ * boleto), una fecha con el año entero ("2026.12.05" o "05.12.2026") y diez dígitos o más seguidos (un teléfono, un código,
+ * una tarjeta). Todo otro número largo se deja pasar, porque puede ser plata: un monto con miles y decimales ("1.250,00" o
+ * "1,250.50") o una lista de montos pegados por comas ("30,20,10"). Un monto de millones sin decimales ("1.500.000 USD")
+ * deja de avisar a propósito, porque no se distingue de un boleto. Ante la duda se avisa: el aviso es solo una pista, y
+ * callar con un monto de verdad es peor que avisar de más.
  */
 const NUMERO_LARGO = /\d+(?:[.,]\d+){2,}|\d{10,}/g;
-const MONTO_CON_MILES = /^(?:\d{1,3}(?:\.\d{3})+,\d{1,2}|\d{1,3}(?:,\d{3})+\.\d{1,2})$/;
-const sacarSiNoEsMonto = (numero: string): string => (MONTO_CON_MILES.test(numero) ? numero : " ");
+const SOLO_MILES = /^(?:\d{1,3}(?:\.\d{3}){2,}|\d{1,3}(?:,\d{3}){2,})$/;
+const FECHA_CON_ANIO = /^(?:\d{4}[.,]\d{1,2}[.,]\d{1,2}|\d{1,2}[.,]\d{1,2}[.,]\d{4})$/;
+const DIEZ_DIGITOS = /^\d{10,}$/;
+const sacarSiNoEsPlata = (numero: string): string =>
+  SOLO_MILES.test(numero) || FECHA_CON_ANIO.test(numero) || DIEZ_DIGITOS.test(numero) ? " " : numero;
 
 /**
  * "U$S" es como se escribe US$ en Bolivia y en otros países de la región. Se normaliza a "US$", que `montoDelPremio` ya entiende,
@@ -58,7 +61,7 @@ const DOLAR_U_S = /\bu\$s(?![a-z])/gi;
  * sacan los números largos.
  */
 export const parecePremioEnPlata = (texto: string): boolean =>
-  montoDelPremio(texto.replace(DOLAR_U_S, "US$").replace(MONEDA_AJENA, " ").replace(NUMERO_LARGO, sacarSiNoEsMonto)) !== null;
+  montoDelPremio(texto.replace(DOLAR_U_S, "US$").replace(MONEDA_AJENA, " ").replace(NUMERO_LARGO, sacarSiNoEsPlata)) !== null;
 
 let montado = false;
 let activo = false;

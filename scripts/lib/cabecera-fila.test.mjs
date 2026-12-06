@@ -5,6 +5,7 @@ import {
   AIRE_BORDE_CELULAR_PX,
   AIRE_MINIMO_PX,
   ANCHO_NOMBRE_LARGO_PX,
+  TOPE_NOMBRE_CORTO,
   ANCHOS_CABECERA,
   ANCHOS_CELULAR,
   AGRANDAR_LETRA,
@@ -28,7 +29,7 @@ const caja = (arriba, abajo, izquierda, derecha) => ({ arriba, abajo, izquierda,
 /** Lo que la página le da a la sonda: el documento y la consulta de ancho, que acá se resuelve con el ancho del documento. */
 const contextoDeLaSonda = (documento) => ({
   document: documento,
-  matchMedia: (consulta) => ({ matches: consulta === "(min-width: 1440px)" && documento.documentElement.clientWidth >= 1440 }),
+  matchMedia: (consulta) => ({ matches: consulta === "(max-width: 1439.98px)" && documento.documentElement.clientWidth <= 1439.98 }),
 });
 /** Una cabecera de una sola fila: el logo a la izquierda, los enlaces en el medio y el grupo a la derecha. */
 const enUnaFila = (extra = {}) => {
@@ -58,6 +59,8 @@ describe("la cabecera de escritorio en una sola fila", () => {
   it("las constantes: cinco entradas y el nombre largo desde 1440 px", () => {
     expect(ENTRADAS_ESCRITORIO).toBe(5);
     expect(ANCHO_NOMBRE_LARGO_PX).toBe(1440);
+    // El tope del nombre corto es el de la hoja de estilos: la sonda pregunta por esa misma consulta.
+    expect(TOPE_NOMBRE_CORTO).toBe("1439.98px");
   });
 
   it("pasa cuando el grupo de la derecha está en la fila del logo y no lo pisa la fila de enlaces", () => {
