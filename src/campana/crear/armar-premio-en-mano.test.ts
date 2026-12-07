@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { stripInvisibles } from "../../invisibles";
 import { validarCampanaParaElFirmador, validarCampanaParaFirmar } from "../../sala/validar-campana";
 import { network } from "../../stellar/config";
 import { leerCampana } from "../modelo";
@@ -6,7 +7,7 @@ import type { Bilingue } from "../modelo";
 import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
 import { armarCampana, campanaParaLaVista, faltasDelPaso, formularioDesdeTexto, pasoDelFallo } from "./armar";
 import { basesAutomaticas, basesFinales, type DatosDeLasBases } from "./bases";
-import { formularioInicial, leerGuardado, reducir, type FormularioDeCampana } from "./estado";
+import { cortarSinPartirEmoji, formularioInicial, leerGuardado, reducir, sinNadaQueSeVea, type FormularioDeCampana } from "./estado";
 import { instanteDe } from "./horas";
 
 /**
@@ -84,6 +85,71 @@ describe("el estado: escribir el premio", () => {
 
   it("pasoDelFallo manda premio_en_mano al paso 2", () => {
     expect(pasoDelFallo("premio_en_mano", false)).toBe(2);
+  });
+
+  it("un emoji que cae justo en el corte no se parte", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(59) + "\u{1F600}" + "cola" });
+    expect(f.premioEnMano).toBe("x".repeat(59));
+  });
+
+  it("un emoji que entra completo en el tope se conserva", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(58) + "\u{1F600}" + "cola" });
+    expect(f.premioEnMano).toBe("x".repeat(58) + "\u{1F600}");
+  });
+
+  it("un corte dentro de una secuencia con unión no deja la unión colgando", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(57) + "\u{1F469}\u{200D}\u{1F4BB}" });
+    const esperado = "x".repeat(57) + "\u{1F469}";
+    expect(f.premioEnMano).toBe(esperado);
+    expect(stripInvisibles(f.premioEnMano ?? "")).toBe(esperado);
+  });
+
+  it("una bandera que cae justo en el corte no deja media", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(58) + "\u{1F1E7}\u{1F1F4}" + "cola" });
+    expect(f.premioEnMano).toBe("x".repeat(58));
+  });
+
+  it("una bandera que entra completa en el tope se conserva", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(56) + "\u{1F1E7}\u{1F1F4}" + "cola" });
+    expect(f.premioEnMano).toBe("x".repeat(56) + "\u{1F1E7}\u{1F1F4}");
+  });
+
+  it("dos banderas seguidas con el corte en el medio de la segunda dejan la primera entera", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(54) + "\u{1F1E7}\u{1F1F4}\u{1F1E6}\u{1F1F7}" });
+    expect(f.premioEnMano).toBe("x".repeat(54) + "\u{1F1E7}\u{1F1F4}");
+  });
+
+  it("un texto con sesenta espacios braille y una palabra después queda vacío y falta el premio", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "\u{2800}".repeat(60) + "Auriculares" });
+    expect(f.premioEnMano).toBe("");
+    expect(faltasDelPaso(f, 2, AHORA, automaticas(f))).toEqual([{ paso: 2, clave: "ccFaltaPremioMano", donde: "ccp-premio-mano" }]);
+  });
+
+  it("un texto que ya entra no se toca", () => {
+    expect(reducir(lleno(""), { t: "premio-mano", valor: "x".repeat(60) }).premioEnMano).toBe("x".repeat(60));
+    expect(reducir(lleno(""), { t: "premio-mano", valor: "Auriculares" }).premioEnMano).toBe("Auriculares");
+  });
+
+  it("un premio sin nada que se vea queda vacío y falta el premio", () => {
+    for (const valor of ["\u{2800}", "\u{2800}\u{2800}", "\u{FE0F}", "\u{3164}", "\u{2028}", "\u{00A0} \u{2800}"]) {
+      const f = reducir(lleno(""), { t: "premio-mano", valor });
+      expect(f.premioEnMano, valor).toBe("");
+      expect(faltasDelPaso(f, 2, AHORA, automaticas(f)), valor).toEqual([
+        { paso: 2, clave: "ccFaltaPremioMano", donde: "ccp-premio-mano" },
+      ]);
+    }
+  });
+
+  it("un premio con algo que se ve se conserva aunque traiga un invisible", () => {
+    expect(reducir(lleno(""), { t: "premio-mano", valor: "\u{2800}Auriculares" }).premioEnMano).toBe("\u{2800}Auriculares");
+    const regalo = reducir(lleno(""), { t: "premio-mano", valor: "\u{1F381}" });
+    expect(regalo.premioEnMano).toBe("\u{1F381}");
+    expect(faltasDelPaso(regalo, 2, AHORA, automaticas(regalo))).toEqual([]);
+  });
+
+  it("sinNadaQueSeVea dice si se ve algo o no", () => {
+    for (const vacio of ["", "   ", "\u{2800}", "\u{FE0F}"]) expect(sinNadaQueSeVea(vacio), vacio).toBe(true);
+    for (const conAlgo of ["a", "\u{2800}a", "\u{1F381}"]) expect(sinNadaQueSeVea(conAlgo), conAlgo).toBe(false);
   });
 });
 

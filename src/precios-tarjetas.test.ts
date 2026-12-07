@@ -10,6 +10,7 @@ import { T, setLang } from "./i18n";
 
 const html = readFileSync(resolve("precios.html"), "utf8");
 const css = readFileSync(resolve("src/styles.css"), "utf8");
+// Son números de prueba y no los de producción, que cubre src/comision-texto.test.ts.
 const configured = {
   VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2",
   VITE_COMISION_CUENTA: cuentaDePrueba(2),
@@ -50,7 +51,25 @@ describe("las tarjetas de precios", () => {
     expect(html).not.toMatch(/data-i="prP\d|data-i="prCol|<table/);
   });
 
-  it("sin comisión quedan dos tarjetas y el molde cerrado dentro de la fila, sin hueco ni números de campaña", () => {
+  // El HTML es lo que se ve antes de que cargue el código y lo que leen quienes no corren JavaScript ni los buscadores.
+  // Las demás pruebas llaman a setLang, que reescribe cada texto con el diccionario antes de comparar, así que no pueden
+  // ver una diferencia. Esta prueba mira el HTML tal como está, sin llamar a setLang ni a pintarLaComision.
+  it("el texto en español que trae el HTML de las tarjetas es el del diccionario, con {p} y {m} sin reemplazar", () => {
+    const elementos = [...document.querySelectorAll(".precios-tarjetas [data-i]")];
+    for (const tpl of document.querySelectorAll<HTMLTemplateElement>(".precios-tarjetas > template")) {
+      elementos.push(...tpl.content.querySelectorAll("[data-i]"));
+    }
+    expect(elementos.length).toBeGreaterThanOrEqual(11);
+    const diferentes: string[] = [];
+    for (const el of elementos) {
+      const clave = (el as HTMLElement).dataset.i ?? "";
+      if (el.textContent?.trim() !== String(T.es[clave])) diferentes.push(clave);
+    }
+    expect(diferentes).toEqual([]);
+  });
+
+  // Que no haya hueco depende de grid-auto-flow: column en el CSS, que se mira en la prueba de la regla de la fila, y el ancho real se mira con un navegador en la revisión.
+  it("sin comisión quedan dos tarjetas dentro de la fila, el molde cerrado a su lado y ningún número de campaña", () => {
     const before = document.body.innerHTML;
     pintarLaComision(document, comisionTexto("es", {}));
     expect(document.body.innerHTML).toBe(before);
@@ -60,7 +79,7 @@ describe("las tarjetas de precios", () => {
     expect(document.body.textContent).not.toMatch(/\{[pme]\}|\d[,.]\d|%/);
   });
 
-  it.each(["es", "en"] as const)("con la comisión, como en producción, cada una de las tres tarjetas dice lo suyo en %s, también al volver de otro idioma", (lang) => {
+  it.each(["es", "en"] as const)("con la comisión configurada, cada una de las tres tarjetas dice lo suyo en %s, también al volver de otro idioma", (lang) => {
     for (const idioma of [lang, lang === "es" ? "en" : "es", lang] as const) {
       setLang(idioma);
       const commission = comisionTexto(idioma, configured)!;
@@ -194,7 +213,8 @@ describe("las tarjetas de precios", () => {
     expect(html.match(/data-i="prCardFree"/g)).toHaveLength(1);
   });
 
-  it("la fila estira las tarjetas por igual y pasa a una columna en celular, sin altura fija", () => {
+  // Miden el texto de las reglas, el mismo alto real de las tarjetas se mira con un navegador.
+  it("la regla de la fila declara columnas iguales, estiramiento y una sola columna en celular, y la tarjeta no fija su altura", () => {
     expect(rule(".precios-tarjetas")).toContain("display: grid");
     expect(rule(".precios-tarjetas")).toContain("grid-auto-columns: minmax(0, 1fr)");
     expect(rule(".precios-tarjetas")).toContain("grid-auto-flow: column");
@@ -206,11 +226,26 @@ describe("las tarjetas de precios", () => {
     expect(css).toMatch(/@media \(max-width: 760px\)\s*\{\s*\.precios-tarjetas \{[^}]*grid-auto-flow: row;[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   });
 
-  it("de 761 a 1000 px van dos tarjetas por fila y la de la campaña debajo, a lo ancho", () => {
-    const tramo = /@media \(min-width: 761px\) and \(max-width: 1000px\)\s*\{\s*(\.precios-tarjetas \{[^}]*\})\s*(\.precios-tarjeta\[data-comision\] \{[^}]*\})\s*\}/.exec(css);
+  it("por encima de 760 y hasta 1000 px van dos tarjetas por fila y la de la campaña debajo, a lo ancho", () => {
+    const tramo = /@media \(min-width: 760\.02px\) and \(max-width: 1000px\)\s*\{\s*(\.precios-tarjetas \{[^}]*\})\s*(\.precios-tarjeta\[data-comision\] \{[^}]*\})\s*\}/.exec(css);
     expect(tramo?.[1]).toContain("grid-auto-flow: row");
     expect(tramo?.[1]).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
     expect(tramo?.[2]).toContain("grid-column: 1 / -1");
+  });
+
+  it("los dos cortes de las tarjetas dejan solo un hueco de dos centésimas de píxel, entre 760 y 760.02 px", () => {
+    // Un ancho fraccionario entre 760 y 761 px no entraba en ninguno de los dos cortes viejos. La sintaxis de rango lo cerraba del
+    // todo, pero los navegadores viejos la descartan: el piso 760.02px deja un hueco de dos centésimas, que es la convención.
+    expect(css.match(/@media \(max-width: 760px\)\s*\{\s*\.precios-tarjetas \{[^}]*grid-auto-flow: row;[^}]*grid-template-columns: minmax\(0, 1fr\)/g)).toHaveLength(1);
+    expect(css.match(/@media \(min-width: 760\.02px\) and \(max-width: 1000px\)/g)).toHaveLength(1);
+    expect(css.match(/@media \(min-width: 761px\) and \(max-width: 1000px\)/g)).toBeNull();
+  });
+
+  it("la hoja no usa la sintaxis de rango en ninguna consulta de ancho: los navegadores viejos la descartan entera", () => {
+    const consultas = css.match(/@media[^{]*\{/g) ?? [];
+    expect(consultas.length).toBeGreaterThan(0);
+    // En una consulta escrita con min-width y max-width no hay ningún signo de mayor ni de menor: cualquiera delata la sintaxis de rango.
+    expect(consultas.filter((c) => /[<>]/.test(c))).toEqual([]);
   });
 
   it("el título de cada tarjeta lleva el peso de los títulos de la marca y la letra principal", () => {
@@ -252,6 +287,8 @@ describe("las tarjetas de precios", () => {
     const dePrecios = reglas().filter(({ selectores }) => selectores.some((s) => s.includes(".precios-")));
     expect(dePrecios.length).toBeGreaterThan(5);
     for (const { selectores, declaraciones } of dePrecios) {
+      // La abreviatura font: también fija el tamaño y el bucle de abajo no la ve: ninguna regla de Precios la usa.
+      expect(declaraciones, selectores.join(", ")).not.toMatch(/(?:^|[;\s])font:/);
       for (const [, valor] of declaraciones.matchAll(/font-size:\s*([^;]+)/g)) {
         const v = (valor ?? "").trim();
         expect(letra(v), selectores.join(", ")).toBeGreaterThanOrEqual(16);

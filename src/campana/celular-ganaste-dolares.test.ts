@@ -146,6 +146,18 @@ describe("Ganaste en una campaña de personas con el premio en dólares", () => 
     expect(mundo.raiz.querySelectorAll("#cmp-estado details")).toHaveLength(1);
   });
 
+  it("un repintado real de la página deja abierto el plegado que la persona abrió", async () => {
+    const mundo = await conGanaste();
+    const antes = plegado(mundo.raiz) as HTMLDetailsElement;
+    antes.open = true;
+    antes.dispatchEvent(new Event("toggle"));
+    mundo.vista.pintar();
+    const despues = plegado(mundo.raiz) as HTMLDetailsElement;
+    expect(despues).not.toBe(antes);
+    expect(despues.open).toBe(true);
+    expect(mundo.raiz.querySelectorAll("#cmp-estado details")).toHaveLength(1);
+  });
+
   it("no hay ningún botón: ni Recibir mi premio ni otro", async () => {
     const mundo = await conGanaste();
     expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
