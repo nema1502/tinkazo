@@ -94,10 +94,13 @@ describe("los textos", () => {
     for (const l of ["es", "en"] as const) expect(T[l].selloTardeAvisoSinDevolucion, l).not.toMatch(/vuelve solo|comes back/);
   });
 
-  it("sin sorteos y sin el anuncio: que no fue un error de la persona y a dónde escribir, sin prometer que vuelve", () => {
-    expect(T.es.selloTardeSinSorteosSinDevolucion).toBe("La lista no quedó sellada a tiempo, y no fue un error tuyo. Un intento usó un sorteo oficial. Si te hace falta, escribinos a hola@tinkazo.app.");
-    expect(T.en.selloTardeSinSorteosSinDevolucion).toBe("Your list wasn't sealed in time, and it wasn't your fault. An attempt used a Live draw. If you need it back, write to us at hola@tinkazo.app.");
-    for (const l of ["es", "en"] as const) expect(T[l].selloTardeSinSorteosSinDevolucion, l).not.toMatch(/vuelve|comes back/);
+  it("sin sorteos y sin el anuncio: que no quedó sellada, que un intento usó un sorteo y a dónde escribir, sin afirmar la causa ni prometer que vuelve", () => {
+    expect(T.es.selloTardeSinSorteosSinDevolucion).toBe("La lista no quedó sellada. Un intento alcanzó a enviarse y usó un sorteo oficial. Si te hace falta, escribinos a hola@tinkazo.app.");
+    expect(T.en.selloTardeSinSorteosSinDevolucion).toBe("Your list wasn't sealed. An attempt did get sent and used a Live draw. If you need it back, write to us at hola@tinkazo.app.");
+    for (const l of ["es", "en"] as const) {
+      expect(T[l].selloTardeSinSorteosSinDevolucion, l).not.toMatch(/vuelve|comes back/);
+      expect(T[l].selloTardeSinSorteosSinDevolucion, l).not.toMatch(/a tiempo|in time|no fue un error|wasn't your fault/);
+    }
   });
 
   it("sin palabras técnicas, sin comillas angulares ni punto y coma", () => {

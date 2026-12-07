@@ -48,8 +48,8 @@ function sinSorteosDelPortero(e: unknown): boolean {
  * - `"sin-sorteos-sin-devolucion"`: lo mismo sin `devuelve`. Tampoco Se te acabaron: un intento que entró a la cadena y
  *   falló usó ese sorteo, y no fue la persona. Pasa con un portero de antes y con el portero nuevo con un tope lleno,
  *   que con una devolución por cuenta al día llega con dos intentos tardíos del mismo clic. Ese sorteo queda para
- *   devolverlo a mano: `selloTardeSinSorteosSinDevolucion` dice que no fue su error y a dónde escribir, sin prometer que
- *   vuelve solo.
+ *   devolverlo a mano: `selloTardeSinSorteosSinDevolucion` dice que la lista no quedó sellada, que un intento usó un
+ *   sorteo oficial y a dónde escribir, sin afirmar por qué falló ni prometer que vuelve solo.
  * - `"aviso"`: otro error, con `devuelve`. Va el mensaje de siempre y, a continuación, `selloTardeAviso`.
  * - `"aviso-sin-devolucion"`: otro error, sin `devuelve`. El mensaje de siempre y `selloTardeAvisoSinDevolucion`, que
  *   no promete nada. Los dos avisos, solo con el cobro por uso: sin él (la billetera propia, la cuenta de prueba, la red

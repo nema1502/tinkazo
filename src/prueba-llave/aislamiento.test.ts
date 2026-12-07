@@ -128,6 +128,28 @@ describe("la página de la prueba", () => {
   it("la página está en una carpeta que ninguna comprobación de la raíz recorre", () => {
     expect(readdirSync(raiz).filter((f) => f.endsWith(".html"))).not.toContain("prueba-llave.html");
   });
+
+  it("el aviso de JavaScript apagado trae las dos lenguas juntas, sin data-l", () => {
+    const noscript = /<noscript>([\s\S]*?)<\/noscript>/.exec(html)?.[1] ?? "";
+    expect(noscript).toContain("Esta prueba necesita JavaScript.");
+    expect(noscript).toContain("This test needs JavaScript.");
+    expect(noscript).not.toContain("data-l");
+  });
+
+  it("el enlace copiado, los costos y las celdas parten palabras largas para no desbordar", () => {
+    expect(html).toMatch(/#copiado\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    expect(html).toMatch(/details\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    expect(html).toMatch(/th, td\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+
+  it("la página fija el título según la lengua y sale de Preparando la prueba si la carga se cuelga", () => {
+    const pagina = leer("src", "prueba-llave", "pagina.ts");
+    expect(pagina).toContain('document.title = texto(lang, "tituloPagina");');
+    expect(pagina).toContain('else if (estado === "cargando") {');
+    expect(pagina).toContain("cargaVencida = true;");
+    expect(pagina).toContain('pintar("falla", { codigo: "carga" });');
+    expect(pagina).not.toContain("XLM");
+  });
 });
 
 describe("la prueba vive solo en la red de prueba", () => {

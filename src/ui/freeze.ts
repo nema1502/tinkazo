@@ -1055,9 +1055,10 @@ function renumerarLaLista(): void {
 /**
  * La compuerta del sello en modo Oficial. Mientras se revisa la cuenta (hasta 4 segundos), el botón queda apagado y dice
  * «Revisando tu cuenta…». Si el paso se abre, suelta la pantalla completa que pidió el toque; su botón del final la
- * vuelve a pedir dentro de su propio toque, con la misma condición que «Sellar la lista».
+ * vuelve a pedir dentro de su propio toque, con la misma condición que Sellar la lista. Con `conCupon` (Usar un
+ * cupón), el paso se abre directo en el campo del cupón.
  */
-async function cuentaListaParaSellar(btn: HTMLButtonElement): Promise<boolean> {
+async function cuentaListaParaSellar(btn: HTMLButtonElement, conCupon = false): Promise<boolean> {
   let cuentaListaParaGrabar: typeof import("./cuenta-lista-flujo").cuentaListaParaGrabar;
   try {
     ({ cuentaListaParaGrabar } = await import("./cuenta-lista-flujo"));
@@ -1067,6 +1068,7 @@ async function cuentaListaParaSellar(btn: HTMLButtonElement): Promise<boolean> {
   }
   return cuentaListaParaGrabar("sello", {
     volverA: btn,
+    ...(conCupon ? { cupon: "escribir" as const } : {}),
     alRevisar: (revisando) => {
       btn.disabled = revisando;
       if (revisando) btn.textContent = t("clRevisando");
@@ -1316,7 +1318,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   // el acceso (el regalo o el cupón), y Volver deja la lista abierta, sin la caja que pide un cupón. Apagada, el orden de
   // siempre.
   const laCuentaPrimero = anchoring && network.name === "mainnet" && cuentaAlSorteo(network.name);
-  if (laCuentaPrimero && !(await cuentaListaParaSellar(btn))) {
+  if (laCuentaPrimero && !(await cuentaListaParaSellar(btn, opciones.conCupon === true))) {
     soltarLoPedido();
     return;
   }
