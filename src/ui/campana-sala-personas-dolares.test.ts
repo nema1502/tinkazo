@@ -76,6 +76,7 @@ afterEach(() => {
   cerrarTodos();
   reiniciarElPuente();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 /* ------------------------------------------------------------ lo que arma cada prueba */
@@ -940,6 +941,8 @@ describe("antes de cobrar un borrador de personas", () => {
   });
 
   it("un borrador de cuentas no le pregunta nada a la sala y no ofrece cargar ni pagar: ya no se activa solo", async () => {
+    vi.stubEnv("VITE_CAMPANAS_CON_GOOGLE", "1");
+    vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "1");
     const m = mundo();
     const c = conCobro(m, { saldo: 0n, personas: false });
     const p = nuevoPanel(m);

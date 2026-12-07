@@ -242,6 +242,7 @@ import {
   guardarCampanaDeCuenta,
   leerCorteDeCuentas,
   marcarEventoSellado,
+  motivoDeCorteDescartado,
   pendientesDeBarrido,
   prepararToma,
   reescribirHuellaDeEvento,
@@ -423,7 +424,11 @@ export class Cupos extends DurableObject<Env> {
     // La tabla de eventos (con sus columnas nuevas) y las de Tus campañas nacen con el objeto, no la primera vez que alguien las usa.
     crearTablaDeEventos(this.sql);
     // El corte de las campañas de cuentas: la hora del despliegue si se pasó, y si no, este primer despertar.
-    crearTablasDeActivar(this.sql, Date.now(), leerCorteDeCuentas(env.CORTE_CUENTAS_MS, Date.now()));
+    const ahora = Date.now();
+    const descartado = motivoDeCorteDescartado(env.CORTE_CUENTAS_MS, ahora);
+    // Un corte mal escrito se descarta, y el corte pasa a ser el primer despertar del objeto: que quede dicho en la bitácora.
+    if (descartado !== null) registrar("corte-cuentas-descartado", { motivo: descartado });
+    crearTablasDeActivar(this.sql, ahora, leerCorteDeCuentas(env.CORTE_CUENTAS_MS, ahora));
     // Los perfiles de quienes se anotan con Google en una campaña de personas (`perfiles.ts`). La tabla nace vacía y así queda
     // mientras el interruptor PERFILES esté apagado.
     crearTablaDePerfiles(this.sql);
@@ -1511,7 +1516,8 @@ export class Sala extends DurableObject<Env> {
    * Un equipo de un celular. La misma cuenta otra vez, con la misma llave, cambia los datos del equipo, no lo duplica:
    * conserva su número y su estado. Con la cuenta anterior (la página avisa que corrige) la fila se mueve a la cuenta
    * nueva si la llave es la misma: aceptada, en el modo con sorteo propio vuelve a solicitud, porque la aceptación era
-   * de la cuenta anterior; con el cupón ya entregado se rechaza con «cupon». Con otra llave (o sin ella) se rechaza y
+   * de la cuenta anterior; con el cupón ya entregado se rechaza con cupon. Si la cuenta nueva ya tenía fila del mismo
+   * celular, se queda esa y la de la cuenta anterior se quita y se avisa como equipo quitado. Con otra llave (o sin ella) se rechaza y
    * lo que estaba queda igual.
    */
   async anotarEquipo(cuenta: string, d: string, llave: string, ip: string, correccion?: string): Promise<Resultado<{ n: number; estado: EstadoEquipo }>> {
@@ -1522,6 +1528,9 @@ export class Sala extends DurableObject<Env> {
     if (!config) return { ok: false, motivo: "sin-registro" };
     const r = await anotarEnRegistro(this.sql, { cuenta, d, llave, ip, ahora: Date.now(), modo: config.modo, ...(correccion ? { correccion } : {}) }, () => this.equiposPorMinuto.intentar(Date.now()));
     if (!r.ok) return r;
+    // Si la corrección cayó en una cuenta que ya tenía fila, la de la cuenta anterior se quitó: la pantalla la saca
+    // igual que cuando quien organiza quita un equipo.
+    if (r.quitado !== undefined) this.avisar({ t: "equipo-quitado", n: r.quitado });
     this.avisar({ t: "equipo", v: r.v, n: r.n, cuenta, d, estado: r.estado });
     return { ok: true, n: r.n, estado: r.estado };
   }

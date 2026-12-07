@@ -1,7 +1,7 @@
 // La vigilancia de firmas del portero de mainnet: las firmas que Pollar cobró en el día (`cosign.signature` en los
 // movimientos de `billing/credits`) contra las que explican nuestros números (los sellos y sorteos que llegaron al
 // portero desde cuentas del libro, y las activaciones), y el patrocinio de la app (`treasury/sponsorship`), que tiene
-// que estar todo apagado. Con un Pollar de mentira: ninguna prueba toca la red.
+// que estar apagado salvo lo que permite `PATROCINIO_PERMITIDO`. Con un Pollar de mentira: ninguna prueba toca la red.
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { SECRETO_POLLAR, T0, codigo, montarAltas } from "./altas-prueba";
