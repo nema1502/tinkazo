@@ -209,7 +209,8 @@ const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src
  *
  * Y la publicación de producción con la venta abierta a todos tampoco sale si el portero de la red principal, como está en el
  * mismo archivo, todavía no vende por unidad: `PRECIOS` tiene que ser el producto por unidad solo y `ALTAS_PAGO` tiene que ser
- * `"1"` (`problemasDeLaVentaConElPortero`). Así el sitio no promete la venta antes de que el portero la haga.
+ * `"1"` (`problemasDeLaVentaConElPortero`). Ese freno lee el archivo del repositorio, no el portero que está desplegado: lo que
+ * asegura que el portero ya vende es el orden de despliegue de `docs/operacion.md` (primero el portero y después el sitio).
  */
 function validarPaginasConCobro(): Plugin {
   return {
