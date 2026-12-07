@@ -83,6 +83,37 @@ describe("el estado: escribir el premio", () => {
     expect("premioEnMano" in (leerGuardado(JSON.stringify(sin)) ?? {})).toBe(false);
   });
 
+  it("un premio guardado sin nada que se vea se recupera vacío sin perder el borrador", () => {
+    const guardado = JSON.parse(JSON.stringify(lleno("Auriculares"))) as Record<string, unknown>;
+    for (const premio of ["\u{2800}", "\u{FE0F}", "\u{2028}", "\u{00A0} \u{2800}"]) {
+      const lectura = leerGuardado(JSON.stringify({ ...guardado, premioEnMano: premio }));
+      expect(lectura?.premioEnMano, JSON.stringify(premio)).toBe("");
+      expect(lectura?.nombre, JSON.stringify(premio)).toBe("Alcancía Andina");
+    }
+  });
+
+  it("un premio guardado con una mitad de emoji suelta se recupera sin esa mitad", () => {
+    const guardado = JSON.parse(JSON.stringify(lleno("Auriculares"))) as Record<string, unknown>;
+    const premioEnMano = "\uD83DAuriculares\uDE00 \u{1F381}";
+    expect(leerGuardado(JSON.stringify({ ...guardado, premioEnMano }))?.premioEnMano).toBe("Auriculares \u{1F381}");
+  });
+
+  it("el premio conservado de un archivo se limpia en los dos idiomas sin perder el borrador", () => {
+    const guardado = JSON.parse(JSON.stringify(lleno("Auriculares"))) as Record<string, unknown>;
+    const conservado = {
+      organizadora: null,
+      contrato: null,
+      promo: null,
+      comprobante: null,
+      recibirHastaMs: null,
+      identidad: "persona",
+      premioEnMano: { es: "\u{2800}", en: "\uD83DHeadphones\uDE00" },
+    };
+    const lectura = leerGuardado(JSON.stringify({ ...guardado, conservado }));
+    expect(lectura?.conservado?.premioEnMano).toEqual({ es: "", en: "Headphones" });
+    expect(lectura?.nombre).toBe("Alcancía Andina");
+  });
+
   it("pasoDelFallo manda premio_en_mano al paso 2", () => {
     expect(pasoDelFallo("premio_en_mano", false)).toBe(2);
   });
@@ -102,6 +133,11 @@ describe("el estado: escribir el premio", () => {
     const esperado = "x".repeat(57) + "\u{1F469}";
     expect(f.premioEnMano).toBe(esperado);
     expect(stripInvisibles(f.premioEnMano ?? "")).toBe(esperado);
+  });
+
+  it("al escribir se quitan las mitades sueltas y se conserva un emoji entero", () => {
+    const f = reducir(lleno(""), { t: "premio-mano", valor: "\uD83DAuriculares\uDE00 \u{1F381}" });
+    expect(f.premioEnMano).toBe("Auriculares \u{1F381}");
   });
 
   it("una bandera que cae justo en el corte no deja media", () => {
@@ -171,6 +207,15 @@ describe("armarCampana con premio en mano", () => {
     expect(validarCampanaParaElFirmador(texto, AHORA)).toEqual({ ok: true });
     const lectura = leerCampana({ ...(JSON.parse(texto) as Record<string, unknown>), red: network.name });
     expect(lectura.ok && lectura.campana.premioEnMano).toEqual({ es: "Auriculares", en: "Auriculares" });
+  });
+
+  it("el firmador no deja pasar un premio invisible ni una mitad de emoji suelta", () => {
+    for (const premio of ["\u{2800}", "\u{FE0F}", "\uD83D"]) {
+      const campana = { ...armar(lleno("Auriculares"), "persona"), premio_en_mano: { es: premio, en: "Headphones" } };
+      const lectura = validarCampanaParaElFirmador(JSON.stringify(campana), AHORA);
+      expect(lectura.ok, JSON.stringify(premio)).toBe(false);
+      if (!lectura.ok) expect(lectura.campo, JSON.stringify(premio)).toBe("premio_en_mano");
+    }
   });
 
   it("sin pedir la identidad no hay premio en mano: sale la campaña de siempre con sus montos", () => {

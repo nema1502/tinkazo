@@ -4,8 +4,8 @@ import { leerCampana } from "./modelo";
 
 /**
  * El premio en mano en la lectura del sitio: qué se entrega, escrito en español y en inglés, en lugar de un monto. Solo va con
- * identidad persona y con todos los premios en "0". La sala lee el mismo campo y las dos lecturas tienen que aceptar y rechazar
- * lo mismo, porque lo que Tinkazo firma lo leen las dos.
+ * identidad persona y con todos los premios en "0". La sala lee el mismo campo y los casos compartidos tienen que recibir la
+ * misma respuesta en las dos lecturas. Las reglas nuevas del sitio se comprueban aparte de esa paridad.
  */
 
 const CIERRA = 1764356400000;
@@ -100,6 +100,32 @@ describe("leerCampana con premio en mano", () => {
     ]) {
       expect(campoDelSitio({ ...MANO, premio_en_mano: malo }), JSON.stringify(malo)).toBe("premio_en_mano");
     }
+  });
+
+  it("rechaza un premio que no tiene ningún carácter visible", () => {
+    for (const premio of ["\u{2800}", "\u{FE0F}", "\u{2028}", "\u{00A0} \u{2800}"]) {
+      expect(
+        campoDelSitio({ ...MANO, premio_en_mano: { es: premio, en: "Headphones" } }),
+        `es ${JSON.stringify(premio)}`,
+      ).toBe("premio_en_mano");
+      expect(
+        campoDelSitio({ ...MANO, premio_en_mano: { es: "Auriculares", en: premio } }),
+        `en ${JSON.stringify(premio)}`,
+      ).toBe("premio_en_mano");
+    }
+  });
+
+  it("rechaza una mitad de emoji suelta y acepta el emoji entero", () => {
+    for (const premio of ["\uD83D", "\uDE00", "\uD83DAuriculares", "Auriculares\uDE00"]) {
+      expect(
+        campoDelSitio({ ...MANO, premio_en_mano: { es: premio, en: "Headphones" } }),
+        JSON.stringify(premio),
+      ).toBe("premio_en_mano");
+    }
+    expect(campoDelSitio({ ...MANO, premio_en_mano: { es: "Auriculares", en: "Headphones\uD83D" } })).toBe(
+      "premio_en_mano",
+    );
+    expect(delSitio({ ...MANO, premio_en_mano: { es: "\u{1F381}", en: "\u{1F381}" } }).ok).toBe(true);
   });
 
   it("de 1 a 10 premios, como siempre", () => {
