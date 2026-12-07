@@ -7,6 +7,7 @@
 import type { Lang } from "../idioma";
 import type { LecturaDelCelular, OrigenDelAviso } from "../stellar/wallet-pollar";
 import type { CuentaParaGanar } from "./premio";
+import type { MemoriaDelPlegado } from "./ganaste-dolares";
 import {
   actualizarElContador,
   latirAlDia,
@@ -367,6 +368,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   let sinRespuesta = 0;
   /** Solo personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo esa, con el código que la página ya tenía. */
   let ganabaAlTerminar = false;
+  /** Solo personas: guarda si quien ganó dejó abierto el plegado de los dólares, para que el repintado de Ganaste no lo cierre. */
+  const plegadoDeDolares: MemoriaDelPlegado = { abierto: false };
   /** La línea del límite del servicio de cuentas, bajada solo si hizo falta. */
   let limite: typeof import("./limite") | null = null;
   let cancelarIntervalo: (() => void) | null = null;
@@ -466,7 +469,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (desmontado || estado.pantalla !== "gano") return;
       // En una campaña de personas lo bajado solo suma lo de los dólares a Ganaste: se completa en su lugar, sin repintar, y el
       // papel picado de quien llegó a Ganaste antes que la descarga no se corta.
-      if (deps.persona) modulo.completarEnDolares(raiz, deps);
+      if (deps.persona) modulo.completarEnDolares(raiz, deps, plegadoDeDolares);
       else pintar();
     }, () => {
       // Sin red para bajarlo queda la línea de siempre, que es verdad en cualquier caso.
@@ -1005,7 +1008,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         codigo: estado.codigo,
       });
       // En una campaña de personas con el premio en dólares: a quién pasarle la dirección, y qué hacer si no se tiene dónde recibir.
-      premio?.completarEnDolares(raiz, deps);
+      premio?.completarEnDolares(raiz, deps, plegadoDeDolares);
       if (!estado.festejoGrandeHecho) {
         estado.festejoGrandeHecho = true;
         const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");

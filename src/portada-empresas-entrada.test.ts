@@ -173,11 +173,16 @@ describe("el enlace de escritorio dice Empresas de 1101 a 1439 px y Para empresa
 
   it("la hoja esconde el corto por defecto y, de 1101 a 1439 px, esconde el largo y muestra el corto, con display none", () => {
     expect(css).toMatch(/\.topnav a \.nav-emp-c \{ display: none; \}/);
-    const bloque = css.match(/@media \(min-width: 1101px\) and \(max-width: 1439px\) \{\s*\.topnav a \.nav-emp-l \{ display: none; \}\s*\.topnav a \.nav-emp-c \{ display: inline; \}\s*\}/);
+    const bloque = css.match(/@media \(min-width: 1101px\) and \(max-width: 1439\.98px\) \{\s*\.topnav a \.nav-emp-l \{ display: none; \}\s*\.topnav a \.nav-emp-c \{ display: inline; \}\s*\}/);
     expect(bloque).not.toBeNull();
     // Ninguna otra regla cambia cuál se ve, ni reordena la fila.
     expect(css.match(/\.nav-emp-l \{/g)?.length).toBe(1);
     expect(css.match(/\.nav-emp-c \{/g)?.length).toBe(2);
+  });
+
+  it("ninguna regla de la cabecera usa 1439px: el tramo llega hasta 1439.98px y deja un hueco de dos centésimas de píxel con los 1440 px", () => {
+    expect(css).not.toMatch(/max-width: 1439px/);
+    expect(css.match(/max-width: 1439\.98px/g)?.length).toBe(4);
   });
 
   it("el orden de la fila no cambia: Sortear, Mis sorteos, Empresas corto del celular, Más y adentro Juegos, Cómo funciona y Para empresas", () => {
