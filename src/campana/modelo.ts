@@ -3,7 +3,7 @@
  * Este archivo no toca el DOM ni la red: valida JSON no confiable y lo transforma en datos para la pantalla previa.
  */
 
-import { stripInvisibles } from "../invisibles";
+import { cortarSinPartirEmoji, sinNadaQueSeVea, stripInvisibles } from "../invisibles";
 import { network } from "../stellar/config";
 import { TEXTOS_CAMPANA } from "./textos";
 
@@ -148,15 +148,21 @@ const MAXIMO_DE_PREMIO_EN_MANO = 60;
 
 /**
  * El premio en mano, si la campaña lo trae: undefined si falta el campo, el texto en los dos idiomas, o el fallo. Solo vale con
- * identidad persona. Es la misma regla que aplica la sala al texto firmado: de 1 a 60 caracteres en cada idioma, de una sola
- * línea, con algo escrito y sin nada que no se vea.
+ * identidad persona y tiene de 1 a 60 caracteres en cada idioma, en una sola línea. El sitio no acepta un premio sin nada que
+ * se vea ni una mitad de emoji suelta.
  */
 function leerPremioEnMano(x: unknown, identidad: unknown): Bilingue | undefined | FalloDeCampana {
   if (x === undefined) return undefined;
   if (identidad !== "persona") return fallo("premio_en_mano");
   const texto = leerBilingue(x, "premio_en_mano", MAXIMO_DE_PREMIO_EN_MANO);
   if (esFallo(texto)) return texto;
-  if (texto.es.trim() === "" || texto.en.trim() === "") return fallo("premio_en_mano");
+  if (sinNadaQueSeVea(texto.es) || sinNadaQueSeVea(texto.en)) return fallo("premio_en_mano");
+  if (
+    cortarSinPartirEmoji(texto.es, MAXIMO_DE_PREMIO_EN_MANO) !== texto.es ||
+    cortarSinPartirEmoji(texto.en, MAXIMO_DE_PREMIO_EN_MANO) !== texto.en
+  ) {
+    return fallo("premio_en_mano");
+  }
   return texto;
 }
 
