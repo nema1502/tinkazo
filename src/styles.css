@@ -2024,6 +2024,9 @@
   .precios-nunca [aria-hidden] { color: var(--teal-ink); font-weight: 800; }
   .precios-detalle { padding: 14px 0 30px; }
   .precios-volver { padding: 0 0 40px; }
+  /* Volver a sortear es el último enlace de la página y era el único sin blanco de toque: medía el alto de su
+     renglón. Toma el patrón de .sec-link y de .pies a (44 px), sin tocar la letra, que sigue saliendo de .note. */
+  .precios-volver a { display: inline-flex; align-items: center; min-height: 44px; }
   /* El piso de lectura alcanza la página, solo en esta: los rótulos, el plegado y el pie.
      La cabecera queda afuera (el chip de la cuenta y los botones de idioma) y mide lo mismo que en las demás
      páginas, para que no salte al cambiar de página. Los componentes compartidos conservan sus reglas en las otras. */
