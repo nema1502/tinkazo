@@ -103,8 +103,9 @@ export const IMAGENES = { esperaMs: 10_000, pantallasMax: 90, pasoMs: 120 };
  * El guion que corre en la página antes de la foto. Con la página entera la recorre de a una pantalla (las
  * imágenes diferidas solo se piden al acercarse) y vuelve arriba. Después espera, hasta `esperaMs`, a que todas
  * las imágenes que se dibujan estén completas (las de toda la página, o las de la pantalla si la foto es de una
- * sola) y a las tipografías, y devuelve cuántas había y cuántas quedaron sin completar. Las que no se dibujan
- * (escondidas por el tema, por ejemplo) no se esperan: el navegador no las pide nunca.
+ * sola) y a las tipografías, y devuelve cuántas había, cuántas quedaron sin completar y cuántas están rotas (una
+ * imagen terminada, sin ancho propio y que `decode()` no logra decodificar), con las direcciones de hasta tres de
+ * las rotas. Las que no se dibujan (escondidas por el tema, por ejemplo) no se esperan: el navegador no las pide nunca.
  */
 export function guionDeImagenes(entera, { esperaMs = IMAGENES.esperaMs, pasoMs = IMAGENES.pasoMs } = {}) {
   return `(async () => {
@@ -124,18 +125,57 @@ export function guionDeImagenes(entera, { esperaMs = IMAGENES.esperaMs, pasoMs =
     const r = i.getBoundingClientRect();
     return r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
   });
+  // Rota: el navegador la dio por terminada, tiene dirección y no tiene ancho propio. Con la imagen completa y ancho 0
+  // se decide con decode(), que se rechaza si la imagen no se pudo leer. Así no se depende de la extensión ni del ancho
+  // que cada navegador le da a una vectorial sana sin tamaño propio (el ancho por defecto, no 0). Dan ancho 0 las
+  // imágenes que no existen o no se pueden leer, sean vectoriales o no, y a todas ellas decode() las rechaza.
+  const rota = async (i) => {
+    if (!i.complete || !i.currentSrc || i.naturalWidth !== 0) return false;
+    if (typeof i.decode !== 'function') return true;
+    try {
+      await i.decode();
+      return false;
+    } catch (e) {
+      return true;
+    }
+  };
   const fin = Date.now() + ${Number(esperaMs)};
   while (dibujadas().some((i) => !i.complete) && Date.now() < fin) await dormir(100);
   await Promise.race([document.fonts.ready, dormir(5000)]);
   const lista = dibujadas();
-  return JSON.stringify({ imagenes: lista.length, sinCompletar: lista.filter((i) => !i.complete).length });
+  const veredictos = await Promise.all(lista.map(rota));
+  const rotas = lista.filter((i, k) => veredictos[k]);
+  const ejemplos = rotas.slice(0, 3).map((i) => {
+    try {
+      const u = new URL(i.currentSrc);
+      return (u.origin + u.pathname).slice(0, 200);
+    } catch (e) {
+      return 'una imagen';
+    }
+  });
+  return JSON.stringify({
+    imagenes: lista.length,
+    sinCompletar: lista.filter((i) => !i.complete).length,
+    rotas: rotas.length,
+    ejemplosRotas: ejemplos,
+  });
 })()`;
 }
 
-/** Deja la página lista para la foto (ver `guionDeImagenes`). Devuelve `{ imagenes, sinCompletar }`. */
+/**
+ * Deja la página lista para la foto (ver `guionDeImagenes`). Devuelve cuántas imágenes había, cuántas quedaron
+ * sin completar y cuántas están rotas (completas pero sin ancho propio), con las direcciones de hasta tres de las rotas.
+ */
 export async function prepararFoto(page, entera, opciones) {
   const d = JSON.parse(await page.eval(guionDeImagenes(entera, opciones)));
-  return { imagenes: d.imagenes, sinCompletar: d.sinCompletar };
+  return { imagenes: d.imagenes, sinCompletar: d.sinCompletar, rotas: d.rotas ?? 0, ejemplosRotas: d.ejemplosRotas ?? [] };
+}
+
+/** El motivo de rechazo si la foto tiene imágenes rotas, o "" si no. Nombra hasta tres y avisa si hay más. */
+export function problemaDeImagenesRotas({ rotas = 0, ejemplosRotas = [] } = {}) {
+  if (!rotas) return "";
+  const nombre = rotas === 1 ? "1 imagen rota" : `${rotas} imágenes rotas`;
+  return `${nombre} en la página, no cargó: ${ejemplosRotas.slice(0, 3).join(", ")}${rotas > 3 ? " y otras" : ""}`;
 }
 
 /**
@@ -274,6 +314,30 @@ export async function cortarFueraDelOrigen(page, base) {
   };
 }
 
+/** Los comandos que dejan el perfil como nuevo para el sitio servido: sin cookies y sin ningún almacenamiento de su origen. */
+export function comandosDeLimpieza(base) {
+  const origen = new URL(base).origin;
+  return [
+    ["Network.clearBrowserCookies", {}],
+    ["Storage.clearDataForOrigin", { origin: origen, storageTypes: "all" }],
+  ];
+}
+
+/**
+ * Deja limpio el perfil antes de una vista: lo que guardó la anterior no puede cambiar la siguiente. No limpia la caché de
+ * pedidos del navegador a propósito (las imágenes y el código del mismo sitio se bajarían de nuevo en cada vista, y eso no
+ * cambia lo que la página hace). Si un comando falla, la vista falla con el motivo: sin la limpieza no hay vista confiable.
+ */
+export async function dejarPerfilLimpio(page, base) {
+  for (const [metodo, params] of comandosDeLimpieza(base)) {
+    try {
+      await page.send(metodo, params, 10_000);
+    } catch (e) {
+      throw new Error(`no pude dejar limpio el perfil del navegador antes de la vista (${metodo}): ${String(e?.message ?? e).slice(0, 200)}`);
+    }
+  }
+}
+
 /** Un clic que ahora no se puede hacer: el elemento está apagado, tapado o fuera de la pantalla. `clicHasta` lo reintenta. */
 export class ClicNoPosible extends Error {
   constructor(mensaje) {
@@ -320,6 +384,81 @@ export async function puntoDelClicEn(page, selector) {
 }
 
 /**
+ * Corre DENTRO de la página (se manda como texto, por eso no puede usar nada de afuera). Deja un vigilante que anota
+ * el primer clic de confianza que llegue a la página (el que genera el navegador a partir del ratón: un clic que
+ * despacha el código de la página no cuenta ni gasta el vigilante): si llegó y si cayó dentro del elemento de
+ * `selector` (o en algo que cumple el mismo selector, por si la página lo volvió a dibujar). Si cayó afuera, anota
+ * el nombre del elemento que lo recibió.
+ */
+export function vigilarClic(selector) {
+  const elemento = document.querySelector(selector);
+  const vigilante = { llego: false, dentro: false, destino: "" };
+  window.__tinkazoClic = vigilante;
+  const alHacerClic = (ev) => {
+    if (!ev.isTrusted) return;
+    window.removeEventListener("click", alHacerClic, true);
+    vigilante.llego = true;
+    const t = ev.target;
+    const esElemento = Boolean(elemento) && t instanceof Node && elemento.contains(t);
+    const mismoSelector = t instanceof Element && t.closest(selector) !== null;
+    vigilante.dentro = esElemento || mismoSelector;
+    if (vigilante.dentro) return;
+    let destino = "otro elemento";
+    if (t instanceof Element) {
+      const clase = typeof t.className === "string" ? t.className.trim().split(/\s+/)[0] : "";
+      destino = `${t.tagName.toLowerCase()}${t.id ? `#${t.id}` : ""}${clase ? `.${clase}` : ""}`;
+    }
+    vigilante.destino = destino;
+  };
+  window.addEventListener("click", alHacerClic, true);
+  return true;
+}
+
+/** Deja puesto el vigilante de `vigilarClic` en la página. */
+export async function vigilarClicEn(page, selector) {
+  await page.eval(`(${vigilarClic.toString()})(${JSON.stringify(selector)})`);
+}
+
+/**
+ * Lo que dijo el vigilante, como motivo de rechazo ("" si el clic cayó en el elemento). `lectura` es lo que leyó la
+ * página: null si no hay nada que leer, porque la página cambió con el clic (navegó), y entonces no se afirma nada.
+ */
+export function problemaDelClicHecho(selector, lectura) {
+  if (!lectura) return "";
+  if (!lectura.llego) return `${selector}: el clic no llegó a la página`;
+  if (!lectura.dentro) return `${selector}: el clic cayó en ${lectura.destino || "otro elemento"} y no en el elemento`;
+  return "";
+}
+
+/** Lee el vigilante después del clic. Si la página ya cambió y no se puede leer, no dice nada ("") en vez de inventar un fallo. */
+export async function problemaDelClicEn(page, selector) {
+  let lectura = null;
+  try {
+    lectura = JSON.parse(await page.eval("JSON.stringify(window.__tinkazoClic ?? null)"));
+  } catch {
+    return "";
+  }
+  return problemaDelClicHecho(selector, lectura);
+}
+
+/**
+ * Un clic de verdad, en el centro del elemento, ya a la vista (`esperarVisible(page, selector, ms)` lo espera).
+ * Falla con `ClicNoPosible` si está apagado, si otro elemento lo tapa o si el clic, que genera el navegador
+ * a partir del ratón, no cayó en el elemento. `clicHasta` reintenta ese fallo y un clic suelto lo deja pasar con su motivo.
+ */
+export async function hacerClic(page, selector, esperarVisible) {
+  await esperarVisible(page, selector, 10_000);
+  const p = await puntoDelClicEn(page, selector);
+  await vigilarClicEn(page, selector);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount: 1 });
+  }
+  const mal = await problemaDelClicEn(page, selector);
+  if (mal) throw new ClicNoPosible(mal);
+}
+
+/**
  * Corre DENTRO de la página: lo que ella dice de sí misma al terminar los pasos. La dirección, el idioma de la
  * etiqueta html (solo la base: "es-BO" es "es"), el camino sin consulta ni fragmento, el tema (el forzado por la página o, sin él, el del sistema),
  * el ancho del contenido y de la pantalla, y si hay contexto webgl2 y con qué placa dibuja.
@@ -352,10 +491,13 @@ export function estadoDeLaPagina() {
  * La comprobación de después de los pasos y antes de la foto: lo que cargó la pestaña (estados HTTP), dónde
  * terminó (el camino de la ruta pedida o, si la vista navega a propósito, el de `terminaEn`) y si salió con
  * el tema y el idioma pedidos. Un clic puede llevar a otra página: sin `terminaEn`, eso es un error y no una
- * captura con el nombre de la ruta pedida. Devuelve el motivo, o "" si está bien.
+ * captura con el nombre de la ruta pedida. `problemaDeTerminaEn` es lo que devolvió `comprobarRuta` para
+ * `terminaEn` (vacío si estaba bien): sin esto, una ruta que no existe y que el servidor contesta con la
+ * portada daba una vista buena. Devuelve el motivo, o "" si está bien.
  */
-export function problemaAlTerminar({ respuestas, caminoPedido, terminaEn, estado, pedido }) {
+export function problemaAlTerminar({ respuestas, caminoPedido, terminaEn, problemaDeTerminaEn = "", estado, pedido }) {
   if (typeof estado?.camino !== "string") return "no pude leer el camino en que terminó la página";
+  if (terminaEn && problemaDeTerminaEn) return `la página donde tenía que terminar (terminaEn ${terminaEn}) no vale: ${problemaDeTerminaEn}`;
   return problemaDelDocumento({ respuestas, caminoPedido: terminaEn || caminoPedido, caminoCargado: estado.camino }) || problemaDeTemaEIdioma(pedido, estado);
 }
 

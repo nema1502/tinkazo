@@ -2,7 +2,21 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { conTope, correrConPlazo, crearComprobadorDeRutas, describirGraficos, problemaAlTerminar, problemaDeTemaEIdioma, problemaDelDocumento, recorrerVistas, vigilarDocumentos } from "./vistas-pagina.mjs";
+import {
+  ClicNoPosible,
+  comandosDeLimpieza,
+  conTope,
+  correrConPlazo,
+  crearComprobadorDeRutas,
+  dejarPerfilLimpio,
+  describirGraficos,
+  hacerClic,
+  problemaAlTerminar,
+  problemaDeTemaEIdioma,
+  problemaDelDocumento,
+  recorrerVistas,
+  vigilarDocumentos,
+} from "./vistas-pagina.mjs";
 import { validarVistas } from "./vistas.mjs";
 
 const BASE = "http://localhost:4173";
@@ -410,10 +424,113 @@ describe("problemaAlTerminar: la página terminó donde se pidió, con el estado
     expect(problemaAlTerminar({ ...base, pedido: { tema: null, idioma: "en" } })).toMatch(/idioma/);
   });
 
+  it("si terminaEn no existe (el servidor contesta la portada), falla aunque la página quedó en ese camino", () => {
+    const m = problemaAlTerminar({
+      ...base,
+      terminaEn: "/seguridad",
+      problemaDeTerminaEn: "/seguridad no existe en el sitio servido: el servidor devolvió la portada",
+      estado: { ...leido, camino: "/seguridad" },
+    });
+    expect(m).toContain("la página donde tenía que terminar");
+    expect(m).toContain("/seguridad no existe en el sitio servido");
+  });
+
+  it("sin terminaEn, el problema de esa ruta no se usa", () => {
+    expect(problemaAlTerminar({ ...base, problemaDeTerminaEn: "/x no existe en el sitio servido" })).toBe("");
+  });
+
+  it("con terminaEn y sin problema, vale lo de siempre", () => {
+    const e = { ...base, caminoPedido: "/", terminaEn: "/juegos.html", respuestas: [ok(`${BASE}/`), ok(`${BASE}/juegos.html`)] };
+    expect(problemaAlTerminar({ ...e, estado: { ...leido, camino: "/juegos.html" } })).toBe("");
+  });
+
+  it("sin camino leído sigue ganando el mismo error", () => {
+    expect(problemaAlTerminar({ ...base, terminaEn: "/seguridad", problemaDeTerminaEn: "/seguridad no existe", estado: { tema: "dark", idioma: "es" } })).toMatch(/camino/);
+  });
+
   it("el guion lo usa al terminar los pasos y ya no llama a la comprobación sin camino", () => {
     const guion = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "capturar-vistas.mjs"), "utf8");
     expect(guion).toContain("problemaAlTerminar(");
     expect(guion).not.toMatch(/problemaDelDocumento\(\{ respuestas: documentos\.respuestas, caminoPedido \}\)/);
+    expect(guion).toContain("comprobarRuta(v.terminaEn)");
+    expect(guion).toContain("problemaDeTerminaEn: terminaMala");
+    expect(guion).toContain("dejarPerfilLimpio(page, base)");
+    expect(guion).toContain("hacerClic(page, sel, esperarVisible)");
+    expect(guion).toContain("problemaDeImagenesRotas(listas)");
+  });
+});
+
+describe("hacerClic: el clic del guion, con una página de mentira", () => {
+  /**
+   * Una página que contesta lo que el guion le pregunta: el punto del clic y lo que anotó el vigilante después.
+   * `orden` junta, en el orden en que pasaron, las evaluaciones ("eval:punto", "eval:instala", "eval:lee") y los envíos.
+   */
+  function paginaDeMentira({ vigilante }) {
+    const enviados = [];
+    const orden = [];
+    const page = {
+      async eval(expr) {
+        if (expr.includes("__tinkazoClic ?? null")) orden.push("eval:lee");
+        else if (expr.includes("window.__tinkazoClic = vigilante")) orden.push("eval:instala");
+        else orden.push("eval:punto");
+        if (expr.includes("__tinkazoClic ?? null")) return JSON.stringify(vigilante);
+        if (expr.includes("window.__tinkazoClic = vigilante")) return undefined;
+        return JSON.stringify({ x: 40, y: 60 });
+      },
+      async send(metodo, params) {
+        enviados.push([metodo, params]);
+        orden.push(`${metodo}:${params.type}`);
+      },
+    };
+    return { page, enviados, orden };
+  }
+  const esperarVisible = async () => undefined;
+
+  it("mueve el ratón, aprieta y suelta en el punto del elemento, y si el clic cayó adentro no lanza", async () => {
+    const { page, enviados, orden } = paginaDeMentira({ vigilante: { llego: true, dentro: true, destino: "" } });
+    await hacerClic(page, "#btn", esperarVisible);
+    expect(orden).toEqual([
+      "eval:punto",
+      "eval:instala",
+      "Input.dispatchMouseEvent:mouseMoved",
+      "Input.dispatchMouseEvent:mousePressed",
+      "Input.dispatchMouseEvent:mouseReleased",
+      "eval:lee",
+    ]);
+    expect(enviados.map(([m, p]) => `${m}:${p.type}`)).toEqual([
+      "Input.dispatchMouseEvent:mouseMoved",
+      "Input.dispatchMouseEvent:mousePressed",
+      "Input.dispatchMouseEvent:mouseReleased",
+    ]);
+    expect(enviados[1][1]).toMatchObject({ x: 40, y: 60, button: "left", clickCount: 1 });
+  });
+
+  it("si el clic cayó en otro elemento lanza ClicNoPosible con su nombre", async () => {
+    const { page } = paginaDeMentira({ vigilante: { llego: true, dentro: false, destino: "div#cortina.capa" } });
+    const e = await hacerClic(page, "#btn", esperarVisible).catch((x) => x);
+    expect(e).toBeInstanceOf(ClicNoPosible);
+    expect(e.message).toContain("div#cortina.capa");
+  });
+
+  it("si el clic no llegó a la página lanza ClicNoPosible", async () => {
+    const { page } = paginaDeMentira({ vigilante: { llego: false, dentro: false, destino: "" } });
+    const e = await hacerClic(page, "#btn", esperarVisible).catch((x) => x);
+    expect(e).toBeInstanceOf(ClicNoPosible);
+    expect(e.message).toContain("no llegó a la página");
+  });
+
+  it("si la página cambió con el clic y no se puede leer el vigilante, no inventa un fallo", async () => {
+    const { page } = paginaDeMentira({ vigilante: null });
+    await expect(hacerClic(page, "#btn", esperarVisible)).resolves.toBeUndefined();
+  });
+
+  it("espera al elemento antes de apuntar y si no se ve no hace nada", async () => {
+    const { page, enviados } = paginaDeMentira({ vigilante: { llego: true, dentro: true, destino: "" } });
+    const e = await hacerClic(page, "#btn", async () => {
+      throw new Error("no se vio #btn");
+    }).catch((x) => x);
+    expect(e.message).toBe("no se vio #btn");
+    expect(enviados).toEqual([]);
   });
 });
 
@@ -434,5 +551,41 @@ describe("terminaEn: la página donde la vista tiene que terminar si navega a pr
     for (const t of ["https://example.org/", "//example.org/", "juegos.html", "/juegos.html?x=1", "/juegos.html#a", 3]) {
       expect(validarVistas([vista({ terminaEn: t })]).errores[0], String(t)).toContain('"terminaEn"');
     }
+  });
+});
+
+describe("dejarPerfilLimpio: cada vista parte de un perfil limpio", () => {
+  it("los comandos borran cookies y todo el almacenamiento del origen servido", () => {
+    expect(comandosDeLimpieza("http://localhost:4173/algo?x=1")).toEqual([
+      ["Network.clearBrowserCookies", {}],
+      ["Storage.clearDataForOrigin", { origin: "http://localhost:4173", storageTypes: "all" }],
+    ]);
+  });
+
+  it("manda los comandos en orden y con el tope de 10 s", async () => {
+    const enviados = [];
+    const page = {
+      async send(metodo, params, ms) {
+        enviados.push([metodo, params, ms]);
+      },
+    };
+    await dejarPerfilLimpio(page, "http://localhost:4173/algo?x=1");
+    expect(enviados).toEqual([
+      ["Network.clearBrowserCookies", {}, 10_000],
+      ["Storage.clearDataForOrigin", { origin: "http://localhost:4173", storageTypes: "all" }, 10_000],
+    ]);
+  });
+
+  it("si un comando falla, la vista falla con el motivo y el comando", async () => {
+    const page = {
+      async send(metodo) {
+        if (metodo === "Storage.clearDataForOrigin") throw new Error("no contestó");
+      },
+    };
+    const e = await dejarPerfilLimpio(page, "http://localhost:4173").catch((x) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect(e.message).toContain("no pude dejar limpio el perfil");
+    expect(e.message).toContain("Storage.clearDataForOrigin");
+    expect(e.message).toContain("no contestó");
   });
 });
