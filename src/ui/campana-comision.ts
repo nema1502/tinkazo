@@ -738,6 +738,18 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
             plegado: null,
           };
         }
+        // Un borrador con un resto de menos de 1 dólar por pagar: la cuenta no arma un pago tan chico y un borrador no ofrece otra
+        // billetera, así que se dice claro y se ofrece cambiar el tamaño o los premios con el mismo botón que el caso anterior.
+        if (e.restoChico && borrador) {
+          return {
+            titulo: tx("cpoCmRestoChicoT"),
+            linea: tx("cpoCmRestoChicoL"),
+            principal: { texto: tx("cpoCmSinMargenBoton"), accion: "armar", apagado: false },
+            // Si completa lo que falta por otro lado, vuelve a mirar sin recargar.
+            secundario: { texto: tx("cpoCmMirar"), accion: "mirar" },
+            plegado: null,
+          };
+        }
         return {
           titulo: tx("cpoCmOtraT"),
           // Si se puede entrar con Google, la línea dice lo mismo que el botón y pagar a mano queda plegado.

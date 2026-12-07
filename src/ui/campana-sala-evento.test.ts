@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
 
 import type { CobroDelEvento } from "../campana/cobro-evento";
+import { CLAVE_DEL_BORRADOR } from "../campana/borrador";
 import { CENTAVO } from "../campana/comision";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
@@ -325,5 +326,45 @@ describe("lo demás con el cobro prendido", () => {
     const p = nuevoPanel(m);
     await eligiendo(m, p, borradorDe({ ...CON_DOLARES, aforo: 150 }));
     expect(texto(p, "#cpo-h")).toBe("Pagá 2,40 a Tinkazo");
+  });
+});
+
+describe("cambiar el tamaño o los premios con un resto sin salida (issue 386)", () => {
+  it("el botón de 8 premios lleva al armador sin soltar el borrador", async () => {
+    const m = mundo();
+    const c = conCobro(m, { sitio: AMBOS, estado: { listas: true, evento: AMBOS }, saldo: d(200), red: { tipo: "no-pagada", suma: d(8) } });
+    const idas: string[] = [];
+    m.deps.ir = (direccion) => void idas.push(direccion);
+    const crudo = borradorDe({ identidad: "persona", premios: Array.from({ length: 8 }, () => "50000000"), aforo: 300 });
+    const p = nuevoPanel(m);
+    m.almacen.setItem(CLAVE_DEL_BORRADOR, crudo);
+    await eligiendo(m, p, crudo);
+    expect(texto(p, "#cpo-h")).toBe("No se puede agrandar así");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Cambiar el tamaño o los premios"]);
+    boton(p, "Cambiar el tamaño o los premios").click();
+    await suelta(8);
+    expect(idas).toEqual(["/crear-campana.html"]);
+    expect(c.hecho).toEqual([]);
+    expect(m.almacen.getItem(CLAVE_DEL_BORRADOR)).toBe(crudo);
+    expect(m.creadas).toEqual([]);
+  });
+
+  it("el botón del resto de menos de 1 dólar lleva al armador sin soltar el borrador", async () => {
+    const m = mundo();
+    const c = conCobro(m, { sitio: PRIMERO, estado: { listas: true, evento: PRIMERO }, saldo: d(200), red: { tipo: "no-pagada", suma: d(10.8) } });
+    const idas: string[] = [];
+    m.deps.ir = (direccion) => void idas.push(direccion);
+    const crudo = borradorDe({ ...EN_MANO, aforo: 300 });
+    const p = nuevoPanel(m);
+    m.almacen.setItem(CLAVE_DEL_BORRADOR, crudo);
+    await eligiendo(m, p, crudo);
+    expect(texto(p, "#cpo-h")).toBe("No se puede pagar lo que falta");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Cambiar el tamaño o los premios"]);
+    boton(p, "Cambiar el tamaño o los premios").click();
+    await suelta(8);
+    expect(idas).toEqual(["/crear-campana.html"]);
+    expect(c.hecho).toEqual([]);
+    expect(m.almacen.getItem(CLAVE_DEL_BORRADOR)).toBe(crudo);
+    expect(m.creadas).toEqual([]);
   });
 });

@@ -256,6 +256,62 @@ describe("agrandar después de pagar con 8 premios en dólares (issue 347)", () 
   });
 });
 
+describe("un resto de menos de 1 dólar en un borrador con una parte ya pagada (issue 386)", () => {
+  // Pagó el chico (llegaron 6,50 de 7) y lo agrandó a 300 con el grande en 12: al umbral de 11,50 le faltan 0,70, menos de 1 dólar.
+  const PAGO_EL_CHICO_Y_UN_POCO = { tipo: "no-pagada", suma: d(10.8) } as const;
+
+  it("el estado es otra-billetera con restoChico, sin ofrecer pagar con la cuenta", async () => {
+    const a = await armar(enMano(300), { saldo: d(200), red: PAGO_EL_CHICO_Y_UN_POCO });
+    expect(a.control.estado()).toEqual({ tipo: "otra-billetera", monto: d(1.2), entrar: false, restoChico: true });
+  });
+
+  it("lo dice claro y manda a cambiar el tamaño o los premios, sin pedir un pago sin cuenta ni nota", async () => {
+    const a = await armar(enMano(300), { saldo: d(200), red: PAGO_EL_CHICO_Y_UN_POCO });
+    const x = a.control.descripcion();
+    expect(pantalla(a)).toEqual([
+      "No se puede pagar lo que falta",
+      "Falta menos de 1 dólar del evento y no se puede pagar por separado. Volvé al tamaño y los premios que ya pagaste, o cambialos.",
+      "Cambiar el tamaño o los premios",
+    ]);
+    expect(x.principal).toEqual({ texto: "Cambiar el tamaño o los premios", accion: "armar", apagado: false });
+    expect(x.secundario).toEqual({ texto: "Volver a mirar", accion: "mirar" });
+    expect(x.plegado).toBeNull();
+    expect(x.titulo).not.toBe("Falta pagar a Tinkazo");
+    expect(x.linea).not.toContain("billetera");
+    expect(a.pedidos).toEqual([]);
+  });
+
+  it("en inglés dice lo mismo", async () => {
+    const a = await armar(enMano(300), { saldo: d(200), red: PAGO_EL_CHICO_Y_UN_POCO, idioma: "en" });
+    expect(pantalla(a)).toEqual([
+      "What's left can't be paid",
+      "Less than 1 dollar is left for the event and it can't be paid on its own. Go back to the size and prizes you already paid for, or change them.",
+      "Change the size or the prizes",
+    ]);
+    expect(a.control.descripcion().secundario).toEqual({ texto: "Check again", accion: "mirar" });
+  });
+
+  it("los textos nuevos no llevan punto y coma, comillas angulares, raya larga ni punto medio", () => {
+    for (const idioma of ["es", "en"] as const) {
+      expect(TEXTOS_SALA_CAMPANA[idioma].cpoCmRestoChicoT).not.toMatch(/[;\u00ab\u00bb\u2014\u00b7]/u);
+      expect(TEXTOS_SALA_CAMPANA[idioma].cpoCmRestoChicoL).not.toMatch(/[;\u00ab\u00bb\u2014\u00b7]/u);
+    }
+  });
+
+  it("sin borrador no cambia nada: un archivo firmado sigue viendo Falta pagar a Tinkazo con su plegado", async () => {
+    const a = await armar(deCuentas(), {
+      porActivar: false,
+      sinEvento: true,
+      red: { tipo: "no-pagada", suma: d(1.0) },
+      saldo: d(500),
+    });
+    const x = a.control.descripcion();
+    expect(x.titulo).toBe("Falta pagar a Tinkazo");
+    expect(x.plegado).toBe("abierto");
+    expect(x.principal?.accion).not.toBe("armar");
+  });
+});
+
 describe("lo que no pasa por el cobro del evento", () => {
   it("un archivo firmado con premio en mano no cobra aunque el cobro esté prendido", async () => {
     for (const aforo of [150, 300, null]) {
