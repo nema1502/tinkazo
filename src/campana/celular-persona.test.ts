@@ -487,8 +487,11 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     return memoria;
   };
   const olvidar = (mundo: Mundo): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar");
+  const confirmarOlvido = (mundo: Mundo): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-si");
+  const cancelarOlvido = (mundo: Mundo): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-no");
+  const avisoDeOlvido = (mundo: Mundo): string => texto(mundo, "#cmp-saber .cmp-olvidar-aviso") ?? "";
 
-  it("la pantalla de anotada ofrece No soy yo, que sale de la sesión, borra el recuerdo y vuelve a la previa", async () => {
+  it("No soy yo pide confirmación y, al confirmar, sale de la sesión, borra el recuerdo y avisa que la anotación sigue", async () => {
     const memoria = anotada();
     const salir = vi.fn(async () => undefined);
     const { mundo } = await montarPersona({ sala: SALA, salir }, memoria);
@@ -496,10 +499,32 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     expect(olvidar(mundo)?.textContent).toBe("No soy yo");
     olvidar(mundo)?.click();
     await asentar();
+    // El primer toque no suelta nada: pregunta.
+    expect(salir).not.toHaveBeenCalled();
+    expect(leerMemoria(memoria, SALA, AHORA)).not.toBeNull();
+    expect(confirmarOlvido(mundo)?.textContent).toBe("Sí, olvidar");
+    confirmarOlvido(mundo)?.click();
+    await asentar();
     expect(salir).toHaveBeenCalledTimes(1);
     expect(leerMemoria(memoria, SALA, AHORA)).toBeNull();
     expect(mundo.raiz.querySelector("#cmp-saber .cmp-google")).not.toBeNull();
     expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(true);
+    expect(avisoDeOlvido(mundo)).toBe(TEXTOS_CAMPANA.es.cpOlvidarAviso);
+  });
+
+  it("Quedarme deja todo como estaba: no suelta la sesión ni borra el recuerdo", async () => {
+    const memoria = anotada();
+    const salir = vi.fn(async () => undefined);
+    const { mundo } = await montarPersona({ sala: SALA, salir }, memoria);
+    olvidar(mundo)?.click();
+    await asentar();
+    expect(cancelarOlvido(mundo)?.textContent).toBe("Quedarme");
+    cancelarOlvido(mundo)?.click();
+    await asentar();
+    expect(salir).not.toHaveBeenCalled();
+    expect(leerMemoria(memoria, SALA, AHORA)).not.toBeNull();
+    expect(olvidar(mundo)?.textContent).toBe("No soy yo");
+    expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);
   });
 
   it("después del cierre ninguna pantalla lo ofrece: ni la lista cerrada, ni Ganaste, ni Esta vez salió otra persona", async () => {
@@ -525,13 +550,21 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     }
   });
 
-  it("en inglés dice Not me", async () => {
+  it("en inglés la confirmación, sus acciones y el aviso están traducidos", async () => {
     const { mundo } = await montarPersona({
       sala: SALA,
       idioma: () => "en",
       tx: (clave) => TEXTOS_CAMPANA.en[clave as keyof typeof TEXTOS_CAMPANA.en] ?? clave,
     }, anotada());
     expect(olvidar(mundo)?.textContent).toBe("Not me");
+    olvidar(mundo)?.click();
+    await asentar();
+    expect(texto(mundo, "#cmp-adentro .cmp-olvidar-pregunta > p")).toBe(TEXTOS_CAMPANA.en.cpOlvidarPregunta);
+    expect(confirmarOlvido(mundo)?.textContent).toBe(TEXTOS_CAMPANA.en.cpOlvidarSi);
+    expect(cancelarOlvido(mundo)?.textContent).toBe(TEXTOS_CAMPANA.en.cpOlvidarNo);
+    confirmarOlvido(mundo)?.click();
+    await asentar();
+    expect(avisoDeOlvido(mundo)).toBe(TEXTOS_CAMPANA.en.cpOlvidarAviso);
   });
 
   it("una campaña de cuentas no ofrece olvidar a nadie", async () => {

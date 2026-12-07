@@ -534,6 +534,33 @@
   font-weight: 900;
 }
 
+/* No soy yo pide confirmación antes de olvidar el celular: un bloque de papel con la pregunta y dos acciones, en el lugar
+   del botón. El texto va en la tinta del papel, y los botones ya vienen oscuros de la clase de cambiar de cuenta. */
+.cmp-olvidar-pregunta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+  padding: 10px 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  font-size: var(--letra-sec);
+  line-height: 1.35;
+  text-align: left;
+}
+
+.cmp-olvidar-pregunta p {
+  margin: 0;
+}
+
+.cmp-olvidar-pregunta-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  justify-content: center;
+}
+
 /* Cambiar de cuenta es un enlace chico dentro del bloque de arriba, y responde solo en su texto.
    Anotarme igual es el otro camino del aviso: del alto de un botón, pero sin ser la principal. */
 .cmp-anotarme-igual,

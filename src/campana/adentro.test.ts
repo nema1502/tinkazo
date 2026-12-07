@@ -537,6 +537,36 @@ describe("la espera con la tarjeta de confirmar el correo a la vista", () => {
   });
 });
 
+describe("No soy yo en la espera", () => {
+  const DATOS = { ya: false, total: 3, fase: "abierta" as const, cierraMs: AHORA + 3_600_000 };
+
+  it("ofrece No soy yo y, al tocarlo, pide la confirmación sin olvidar todavía", () => {
+    const { raiz, deps } = preparar([]);
+    const alPedir = vi.fn();
+    const alConfirmar = vi.fn();
+    const alCancelar = vi.fn();
+    pintarAdentro(raiz, deps, { ...DATOS, olvido: { alPedir, confirmando: false, alConfirmar, alCancelar } });
+    const boton = raiz.querySelector<HTMLButtonElement>(".cmp-olvidar");
+    expect(boton?.textContent).toBe(TEXTOS_CAMPANA.es.cpNoSoyYo);
+    boton?.click();
+    expect(alPedir).toHaveBeenCalledTimes(1);
+    // Con la confirmación a la vista, el botón deja lugar a la pregunta y a dos acciones.
+    pintarAdentro(raiz, deps, { ...DATOS, olvido: { alPedir, confirmando: true, alConfirmar, alCancelar } });
+    expect(raiz.querySelector(".cmp-olvidar")).toBeNull();
+    expect(raiz.querySelector(".cmp-olvidar-pregunta > p")?.textContent).toBe(TEXTOS_CAMPANA.es.cpOlvidarPregunta);
+    raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-si")?.click();
+    raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-no")?.click();
+    expect(alConfirmar).toHaveBeenCalledTimes(1);
+    expect(alCancelar).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin el objeto no hay botón", () => {
+    const { raiz, deps } = preparar([]);
+    pintarAdentro(raiz, deps, DATOS);
+    expect(raiz.querySelector(".cmp-olvidar")).toBeNull();
+  });
+});
+
 describe("el premio recordado de una campaña de personas", () => {
   const depsDe = (campana: Campana): DepsDelCelular => {
     const base = {

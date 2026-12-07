@@ -348,8 +348,20 @@ export function pintarAdentro(
     conTarjeta?: boolean;
     salta?: boolean;
     respuestaDesde?: () => number;
-    /** Solo en una campaña de personas: No soy yo, un enlace chico que olvida a la persona en este celular. */
-    alOlvidar?: () => void;
+    /**
+     * Solo en una campaña de personas: No soy yo, que primero pide una confirmación corta y recién al confirmar olvida a la
+     * persona en este celular. Sin esto no hay botón.
+     */
+    olvido?: {
+      /** El primer toque pide la confirmación en lugar de olvidar de una. */
+      alPedir: () => void;
+      /** Con la confirmación a la vista, en lugar del botón van la pregunta y dos acciones. */
+      confirmando: boolean;
+      /** Sí, olvidar: suelta la sesión y borra el recuerdo de este celular. La anotación sigue. */
+      alConfirmar: () => void;
+      /** Quedarme: la confirmación se va y todo sigue como estaba. */
+      alCancelar: () => void;
+    };
   },
 ): () => void {
   const raiz = seccion(raizPrincipal, "#cmp-adentro", "cmp-adentro cmp-dos");
@@ -365,7 +377,21 @@ export function pintarAdentro(
   titulo(izq, deps.tx(datos.ya ? "cpYaEstabas" : "cpAdentro"));
   const contador = parrafo(izq, "", "cmp-contador");
   conDestacado(contador, deps.tx(datos.total === 1 ? "cpEnLaLista1" : "cpEnLaListaN"), "n", String(datos.total), "cmp-numero");
-  if (datos.alOlvidar) boton(izq, deps.tx("cpNoSoyYo"), "cmp-otra-cuenta cmp-olvidar", datos.alOlvidar);
+  if (datos.olvido) {
+    if (datos.olvido.confirmando) {
+      // No soy yo ya se tocó: en su lugar, la pregunta y dos acciones, sin salir de la pantalla ni usar ventanas del navegador.
+      const pregunta = caja("cmp-olvidar-pregunta");
+      pregunta.setAttribute("role", "status");
+      parrafo(pregunta, deps.tx("cpOlvidarPregunta"));
+      const acciones = caja("cmp-olvidar-pregunta-acciones");
+      boton(acciones, deps.tx("cpOlvidarSi"), "cmp-otra-cuenta cmp-olvidar-si", datos.olvido.alConfirmar);
+      boton(acciones, deps.tx("cpOlvidarNo"), "cmp-otra-cuenta cmp-olvidar-no", datos.olvido.alCancelar);
+      pregunta.append(acciones);
+      izq.append(pregunta);
+    } else {
+      boton(izq, deps.tx("cpNoSoyYo"), "cmp-otra-cuenta cmp-olvidar", datos.olvido.alPedir);
+    }
+  }
   const der = caja("cmp-der");
   const horas = caja("cmp-horas");
   const claveFase = datos.fase === "abierta" ? "cpCierraA" : datos.fase === "cerrada" ? "cpYaCerro" : "cpSellada";

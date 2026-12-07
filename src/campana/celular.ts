@@ -274,6 +274,10 @@ interface EstadoInterno {
   /** El último código de entrega que dio la sala: se conserva si una consulta siguiente no lo trae. */
   codigo: string | null;
   festejoGrandeHecho: boolean;
+  /** Solo personas: la persona tocó No soy yo y la confirmación corta está a la vista. */
+  confirmandoOlvido: boolean;
+  /** Solo personas: se acaba de olvidar este celular y la previa avisa que la anotación sigue. */
+  avisoDeOlvido: boolean;
 }
 
 /** El festejo chico dura menos de un segundo: repintar antes lo borraría. */
@@ -363,6 +367,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     motivoSalida: "otro",
     codigo: null,
     festejoGrandeHecho: false,
+    confirmandoOlvido: false,
+    avisoDeOlvido: false,
   };
   let desmontado = false;
   let consultando = false;
@@ -925,8 +931,27 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     pintarAviso(seccion, texto, accion, false, rotulos);
   };
 
-  /** Solo en una campaña de personas: No soy yo sale de la sesión y olvida lo que este celular recordaba de la persona. */
-  const olvidar = deps.persona ? () => void salir() : undefined;
+  /**
+   * Solo en una campaña de personas: No soy yo no suelta la sesión de una. El primer toque pide una confirmación corta, y
+   * recién al confirmar se olvida este celular, con el aviso de que la anotación sigue. `confirmando` se agrega al pintar,
+   * con el estado de la pantalla.
+   */
+  const olvidoDeLaPersona = deps.persona
+    ? {
+        alPedir: () => {
+          estado.confirmandoOlvido = true;
+          pintar();
+        },
+        alConfirmar: () => {
+          estado.avisoDeOlvido = true;
+          void salir();
+        },
+        alCancelar: () => {
+          estado.confirmandoOlvido = false;
+          pintar();
+        },
+      }
+    : undefined;
 
   /** Solo personas: la consulta de Ganaste sigue esperando el código que todavía no llegó. */
   const esperandoElCodigo = (): boolean => !!deps.persona && estado.pantalla === "gano" && estado.codigo === null;
@@ -994,9 +1019,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       limpiarPintura = pintarLaCampana(raiz, depsDeLaPrevia, estado.publico, (sesion) => {
         estado.sesion = sesion;
         estado.errorAlta = null;
+        estado.avisoDeOlvido = false;
         arrancarLaLectura(sesion.cuenta);
         ir("hola");
-      }, entrada);
+      }, entrada, estado.avisoDeOlvido ? deps.tx("cpOlvidarAviso") : null);
       return;
     }
     if (estado.pantalla === "hola") {
@@ -1046,7 +1072,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
             salta: saltarLaFase,
             respuestaDesde,
             // Solo con la lista abierta: después del cierre la sala no deja volver a entrar y el código no se recuperaría.
-            alOlvidar: datos.fase === "abierta" ? olvidar : undefined,
+            olvido: datos.fase === "abierta" && olvidoDeLaPersona
+              ? { ...olvidoDeLaPersona, confirmando: estado.confirmandoOlvido }
+              : undefined,
           });
         }
         pintadoAdentro = pintado;
@@ -1601,6 +1629,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     estado.codigo = null;
     estado.errorAlta = null;
     estado.festejoGrandeHecho = false;
+    estado.confirmandoOlvido = false;
     entrada.desde = null;
     entrada.falla = null;
     soltarLaTarjeta(true);
