@@ -12,7 +12,7 @@ import type { Boton, CajaVista, EntradaVista, Texto, Vista } from "./cuenta-list
  *   - «Tu primer sorteo oficial» solo si la cuenta no existe en la red (una cuenta que no existe nunca selló).
  *     Sin saber si existe, «Dejá tu cuenta lista», que no afirma nada;
  *   - la línea y el botón que preparan la cuenta, solo si la pantalla no sabe que ya está en la red;
- *   - «Último paso» solo con la primera parte lista;
+ *   - Último paso solo con la primera parte lista y sabiendo que falta proteger;
  *   - «Listo. Ya podés sortear.» solo con sorteos que el servidor dijo que quedan, o para lanzar un sorteo ya sellado;
  *   - la línea del final con el número que acaba de decir el servidor;
  *   - «Te vamos a mandar un código a…» solo con el correo de la cuenta confirmado y conocido.
@@ -65,13 +65,16 @@ export function vistaAPedido(e: EntradaVista, v: Vista): Vista {
 
   const noExiste = NO_EXISTE.has(e.activacion);
   const sinLista = e.activacion !== "lista";
+  // La cadena del regalo o del cupón gira: la cuenta ya se lee creada, pero el paso sigue preparándola y tiene que
+  // seguir hablando igual.
+  const enCadena = e.acceso?.cadena === true;
   const aparato = e.proteccion === "aparato-nuevo";
   // Con el orden de siempre (crear la cuenta y después protegerla), la primera parte ya está.
   const primeraLista = v.cajas[0]?.parte === "activar" && v.cajas[0].estado === "lista";
 
   const titulo = (k: string): string => {
     if (k === "clActivarTitulo") return noExiste ? "csTitulo" : e.activacion === "no-se-sabe" ? "clTitulo" : k;
-    if (k === "clProtegerTitulo" && primeraLista) return "csUltimo";
+    if (k === "clProtegerTitulo" && primeraLista && e.proteccion !== "no-se-sabe") return "csUltimo";
     if (k === "clAparatoTitulo") return e.celular ? "csAquiCel" : "csAquiCompu";
     return k;
   };
@@ -84,7 +87,7 @@ export function vistaAPedido(e: EntradaVista, v: Vista): Vista {
   const boton = <B extends Boton>(b: B): B => {
     const con = (clave: string): B => ({ ...b, clave });
     if (sinLista && b.clave === "clActivarBoton") return con("csBoton");
-    if (sinLista && b.clave === "clActivarHaciendo") return con("csHaciendo");
+    if ((sinLista || enCadena) && b.clave === "clActivarHaciendo") return con("csHaciendo");
     if (b.clave === "protHaciendo") return con("csHaciendo");
     if (b.clave === "clDesbloqueoCel") return con("csBloqueoCel");
     if (b.clave === "clDesbloqueoCompu") return con("csBloqueoCompu");
@@ -112,7 +115,8 @@ export function vistaAPedido(e: EntradaVista, v: Vista): Vista {
     };
   }
 
-  const estado: Texto | null = v.estado && sinLista && v.estado.clave === "clActivarHaciendo" ? { ...v.estado, clave: "csHaciendo" } : v.estado;
+  const estado: Texto | null =
+    v.estado && (sinLista || enCadena) && v.estado.clave === "clActivarHaciendo" ? { ...v.estado, clave: "csHaciendo" } : v.estado;
   return {
     ...v,
     cajas,

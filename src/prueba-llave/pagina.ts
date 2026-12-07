@@ -20,6 +20,7 @@ import { texto } from "./textos";
 
 const lang: Lang = initialLang();
 document.documentElement.lang = lang;
+document.title = texto(lang, "tituloPagina");
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -39,6 +40,8 @@ let estadoActual: Estado = "cargando";
 /** La página abrió con `?modo=premio`: el plegado de costos muestra recibir y mandar, no sellar y sortear. */
 let modoPremio = false;
 let temporizador: ReturnType<typeof setTimeout> | undefined;
+/** El tope de la carga venció y la falla ya está en pantalla: si los módulos llegan tarde, el flujo no arranca. */
+let cargaVencida = false;
 
 const aparato = (): Aparato => (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "cel" : "compu");
 
@@ -70,8 +73,9 @@ Object.defineProperty(window, "__pruebaLlave", {
 
 /* ------------------------------------------------------------------ el plegado de costos */
 
-function xlm(stroops: number): string {
-  return `${(stroops / 10_000_000).toFixed(7)} XLM`;
+/** Una cifra en la unidad mínima de la moneda de prueba, con el nombre de la moneda en la lengua de la página. */
+function monedas(stroops: number): string {
+  return `${(stroops / 10_000_000).toFixed(7)} ${texto(lang, "costosMoneda")}`;
 }
 
 function fila(tabla: HTMLTableSectionElement, etiqueta: string, valor: string): void {
@@ -123,10 +127,10 @@ function pintarCostos(m: Medidas | null, codigo: string | undefined): void {
     const c = paso.cobro;
     const tabla = document.createElement("table");
     const cuerpo = document.createElement("tbody");
-    fila(cuerpo, texto(lang, "costosTotal"), xlm(c.totalStroops));
-    fila(cuerpo, texto(lang, "costosInclusion"), xlm(c.inclusionStroops));
-    fila(cuerpo, texto(lang, "costosRecursos"), xlm(c.recursosNoReembolsables + c.recursosReembolsables - c.alquiler));
-    fila(cuerpo, texto(lang, "costosAlquiler"), xlm(c.alquiler));
+    fila(cuerpo, texto(lang, "costosTotal"), monedas(c.totalStroops));
+    fila(cuerpo, texto(lang, "costosInclusion"), monedas(c.inclusionStroops));
+    fila(cuerpo, texto(lang, "costosRecursos"), monedas(c.recursosNoReembolsables + c.recursosReembolsables - c.alquiler));
+    fila(cuerpo, texto(lang, "costosAlquiler"), monedas(c.alquiler));
     fila(cuerpo, texto(lang, "costosInstrucciones"), String(c.declarado.instrucciones));
     fila(cuerpo, texto(lang, "costosBytes"), String(c.declarado.bytesEscritos));
     tabla.append(cuerpo);
@@ -186,6 +190,12 @@ function pintar(estado: Estado, datos: DatosDeEstado = {}): void {
   if (p.topeMs !== undefined) {
     temporizador = setTimeout(() => {
       if (flujo) flujo.alTope(estado);
+      // Sin flujo todavía, la carga de los módulos se dio por colgada: se ofrece empezar de nuevo (recarga la página) y
+      // se marca vencida para que, si los módulos llegan tarde, no arranquen debajo de la falla.
+      else if (estado === "cargando") {
+        cargaVencida = true;
+        pintar("falla", { codigo: "carga" });
+      }
     }, p.topeMs);
   }
 }
@@ -322,6 +332,7 @@ async function arrancar(): Promise<void> {
   try {
     // El modo premio se lee de la dirección antes de bajar el kit: un enlace mal escrito no pide nada.
     const { leerPedidoDePremio, pideNota } = await import("./destino");
+    if (cargaVencida) return;
     const pedido = leerPedidoDePremio(location.search);
     if (!pedido.ok) {
       pintar("enlace-mal", { codigo: pedido.motivo });
@@ -336,6 +347,7 @@ async function arrancar(): Promise<void> {
       import("../protocol/quicknet"),
       import("../protocol/drand"),
     ]);
+    if (cargaVencida) return;
     const rpc = new RpcDePrueba();
     const f = new Flujo({
       puente: abrirKit({ nombreVisible: texto(lang, "nombreDeLaLlave"), fuente: fuenteDeLaBusqueda() }),
@@ -356,6 +368,7 @@ async function arrancar(): Promise<void> {
     await iniciarFlujo(f);
   } catch (e) {
     console.error("prueba-llave: no se pudo cargar", e);
+    if (cargaVencida) return;
     pintar("falla", { codigo: "carga" });
   }
 }

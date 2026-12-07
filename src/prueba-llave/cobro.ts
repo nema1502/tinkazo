@@ -1,8 +1,10 @@
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
 
 /**
- * Lo que cobró la red y lo que escribió una transacción, leído de lo que contesta `getTransaction`. Nada se estima: si un
- * dato no está, queda en cero o en `null`, dicho tal cual.
+ * Lo que cobró la red y lo que escribió una transacción, leído de lo que contesta `getTransaction`. Lo que se lee de la
+ * respuesta no se estima: si un dato no está, queda en cero o en `null`, dicho tal cual. La excepción es `declarado`
+ * (instrucciones y bytes escritos): sale del sobre firmado, o sea de lo que declaró la simulación, y no es lo medido
+ * (lo medido, cuando existe, está en `medido`).
  *
  * El XDR del SDK 17 trae uniones con un campo `type` y una rama con nombre (`v4`, `v1`, `created`), y además el campo
  * genérico `value`. Se lee con las dos formas y sin suponer los tipos exactos: lo que no se entiende da cero, nunca lanza.

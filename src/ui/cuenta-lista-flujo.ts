@@ -209,9 +209,20 @@ const alSorteo = (): boolean => cuentaAlSorteo(network.name);
 /**
  * La cuenta que terminó el paso con el botón del final en esta carga de la página, con la variable prendida: el próximo
  * sello de esa cuenta no lo vuelve a abrir aunque la lectura no conteste. Solo deja seguir: si la cuenta no estuviera
- * lista, el sello falla con su error de cuenta y el paso se abre por ahí (`proteger-flujo.ts`).
+ * lista, el sello falla con su error de cuenta y el paso se abre por ahí (`proteger-flujo.ts`). El recuerdo se olvida
+ * cuando la sesión se cierra o cambia de cuenta (el evento `tinkazo:sesion` de `wallet-ui.ts`): volver a entrar con la
+ * misma cuenta sin recargar la tiene que volver a mirar, porque pudo quedar sin protección en este navegador.
  */
 let listaEnEstaCarga: string | null = null;
+
+// La sesión cambió o se cerró: el recuerdo deja de valer. Volver a entrar con la misma cuenta sin recargar la página
+// la tiene que volver a mirar, porque pudo quedar sin protección en este navegador.
+if (typeof document !== "undefined") {
+  document.addEventListener("tinkazo:sesion", (e) => {
+    const cuenta = (e as CustomEvent<string | null>).detail ?? null;
+    if (listaEnEstaCarga !== null && cuenta !== listaEnEstaCarga) listaEnEstaCarga = null;
+  });
+}
 
 function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
   let reloj: ReturnType<typeof setTimeout> | undefined;
@@ -422,6 +433,8 @@ export function vaAAbrirseAlEntrar(): boolean {
 
 export interface ParaGrabar {
   volverA?: HTMLElement | null;
+  /** Abrir el paso directo en el campo del cupón (Usar un cupón de la caja de la red). */
+  cupon?: "escribir" | undefined;
   /** Mientras se revisa la cuenta (hasta 4 segundos), el botón queda apagado y dice «Revisando tu cuenta…». */
   alRevisar?: (revisando: boolean) => void;
   /** Lo que hace el botón del final dentro de su toque (pedir la pantalla completa). */

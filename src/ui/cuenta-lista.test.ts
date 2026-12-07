@@ -175,15 +175,19 @@ describe("las métricas del cupón y de salir a Prueba", () => {
   });
 
   afterEach(async () => {
-    // Un RED también puede dejar el final abierto, donde ya no hay Cerrar sesión.
-    if (raiz()?.classList.contains("cl-final")) esc();
-    else if (raiz()) {
-      boton(t("acctSignOut")).click();
-      await pasa(10);
+    try {
+      // Un RED también puede dejar el final abierto, donde ya no hay Cerrar sesión.
+      if (raiz()?.classList.contains("cl-final")) esc();
+      else if (raiz()) {
+        boton(t("acctSignOut")).click();
+        await pasa(10);
+      }
+    } finally {
+      // Lo que se restaura va siempre, aunque la limpieza del paso falle: lo que sigue en el archivo no lo hereda.
+      network.name = redAnterior;
+      probarCon("");
+      vi.unstubAllGlobals();
     }
-    network.name = redAnterior;
-    probarCon("");
-    vi.unstubAllGlobals();
   });
 
   it("cuenta el canje aceptado una vez por pestaña, no la apertura ni el doble toque", async () => {
@@ -205,6 +209,16 @@ describe("las métricas del cupón y de salir a Prueba", () => {
       await pasa();
       await expect(promesa).resolves.toBe(false);
     }
+  });
+
+  it("el canje con el paso abierto para el sello cuenta la etapa del cupón igual, una sola vez", async () => {
+    const { acceso, canjear } = accesoSimulado();
+    await abrir({ activacion: "lista" }, { acceso, para: "sello" });
+    expect(principal().dataset.accion).toBe("usar-cupon");
+    principal().click();
+    await pasa();
+    expect(canjear).toHaveBeenCalledExactlyOnceWith(CODIGO);
+    expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
   });
 
   it("un rechazo transitorio conserva el cupón y el cupo, no cuenta y permite contar el éxito posterior", async () => {
