@@ -322,6 +322,39 @@ describe("una campaña de personas: la previa", () => {
     expect(g.montajes).toHaveLength(3);
   });
 
+  it("no repinta la previa por el cambio de perfil mientras hay una entrada con Google en curso, y la pone al día al entrar", async () => {
+    let perfil = true;
+    let enCurso = false;
+    const DEL_PERFIL: Record<string, string> = { cpEntrarNotaPersona: "nota del perfil" };
+    const { mundo, g } = await montarPersona({
+      publico: async () => ({ ...publico(), ...(perfil ? { perfil: true } : {}) }),
+      tx: (clave) => (perfil ? DEL_PERFIL[clave] : undefined) ?? TEXTOS_CAMPANA.es[clave] ?? clave,
+      entradaEnCurso: () => enCurso,
+    });
+    const nota = (): string | undefined => texto(mundo, "#cmp-saber .cmp-accion > .cmp-apoyo");
+    expect(nota()).toBe("nota del perfil");
+    expect(g.montajes).toHaveLength(1);
+    // La persona toca el botón de Google: la entrada queda en curso, con la ventana abierta.
+    enCurso = true;
+    // Mientras tanto, la sala deja de guardar el perfil.
+    perfil = false;
+    await mundo.disparar(15_000);
+    // La previa no se repinta: el botón de Google no se vuelve a armar ni se saca.
+    expect(g.montajes).toHaveLength(1);
+    expect(g.sacados).toHaveLength(0);
+    expect(nota()).toBe("nota del perfil");
+    // Llega el token: la entrada termina y la pantalla sigue a Hola.
+    enCurso = false;
+    g.entrar();
+    await asentar();
+    expect(texto(mundo, "#cmp-hola h1")).toBe("Hola, Ana P.");
+    // La próxima previa se arma con lo último que dijo la sala, ya sin guardar el perfil.
+    mundo.raiz.querySelector<HTMLButtonElement>("#cmp-hola .cmp-otra-cuenta")?.click();
+    await asentar();
+    expect(g.montajes).toHaveLength(2);
+    expect(texto(mundo, "#cmp-saber .cmp-accion > .cmp-apoyo")).toBe(TEXTOS_CAMPANA.es.cpEntrarNotaPersona);
+  });
+
   it("al volver a abrir el enlace ya anotada no pide Google: la reconoce la llave del celular", async () => {
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });

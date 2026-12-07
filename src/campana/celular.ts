@@ -153,6 +153,12 @@ export interface DepsDelCelular {
    * Acepto. No hay cuenta que leer ni confirmar. Sin esto (todas las demás campañas) la página es la de siempre.
    */
   persona?: { google: BotonDeGoogle };
+  /**
+   * Solo en una campaña de personas: si hay una entrada con Google en curso (la persona tocó el botón y su ventana todavía no
+   * contestó). Mientras es true, la previa no se repinta por un cambio de lo que la sala dice que guarda, para no sacar el botón
+   * de Google con la ventana abierta. La previa se pone al día cuando la entrada termina.
+   */
+  entradaEnCurso?: () => boolean;
   /** El nombre de quien entró cuando el perfil llegó después de la sesión, o null. Sin esto el saludo queda como estaba. */
   nombreTardio?: () => Promise<string | null>;
   /**
@@ -1475,10 +1481,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         estado.publico = publico;
         // El botón de Google no se vuelve a armar mientras alguien lo mira: con la previa a la vista solo cambia el número. Si la
         // sala empezó o dejó de guardar el perfil, la previa se pinta de nuevo: lo que dice que se guarda es lo que se guarda.
-        const enSuLugar = deps.persona && estado.pantalla === "previa" && anterior !== null && anterior.cierraMs === publico.cierraMs
-          && anterior.perfil === publico.perfil && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
+        // Si lo único que cambió es el perfil y hay una entrada con Google en curso, se espera a que termine, para no sacar el
+        // botón con su ventana abierta. La previa se pone al día cuando la entrada termina.
+        const mismaPrevia = deps.persona && estado.pantalla === "previa" && anterior !== null && anterior.cierraMs === publico.cierraMs;
+        const contadorAlDia = mismaPrevia === true && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
+        const enSuLugar = contadorAlDia && anterior !== null && anterior.perfil === publico.perfil;
+        const soloCambioElPerfil = contadorAlDia && anterior !== null && anterior.perfil !== publico.perfil;
         if (publico.fase === "abierta") {
-          if (!enSuLugar) pintar();
+          if (!enSuLugar && !(soloCambioElPerfil && deps.entradaEnCurso?.())) pintar();
         } else await mostrarFase(publico.fase);
       } else {
         await consultarPropio(esperandoElCodigo());

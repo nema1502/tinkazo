@@ -218,6 +218,9 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
         },
       },
     },
+    // Mientras la ventana de Google está abierta (la persona tocó el botón y el token no llegó), la previa no se repinta por un
+    // cambio de lo que la sala dice que guarda: sacar el botón con la ventana abierta puede perder la respuesta de Google.
+    entradaEnCurso: () => toque !== null,
     // El toque se cuenta desde que este celular tiene el candado: esperar a que otra pestaña termine no gasta el tiempo del toque.
     anotar: (nombre, alReintentar) =>
       bloquear(`tinkazo.campana.alta.${p.sala}`, () => anotarEnLaSala(nombre, alReintentar, ahora())),

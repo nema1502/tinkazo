@@ -172,6 +172,17 @@ describe("depsDePersona", () => {
     expect(entrar(tokenDe("Ana Pérez"))).toEqual({ cuenta: SIN_CUENTA, nombre: "Ana P." });
   });
 
+  it("entradaEnCurso dice si se tocó el botón de Google y el token todavía no llegó", () => {
+    const { deps, montarBoton, tocar, entregar } = montar({});
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    montarBoton();
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    tocar();
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    entregar(tokenDe("Ana Pérez"));
+    expect(deps.entradaEnCurso?.()).toBe(false);
+  });
+
   it("la línea provisoria del botón llega a Google tal cual, para que no quede un hueco en blanco", () => {
     const { deps, esperas } = montar({});
     deps.persona?.google.montar({} as HTMLElement, () => undefined, () => undefined, "Un momento…");
