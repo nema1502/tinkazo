@@ -21,7 +21,7 @@ if (!existsSync(archivo)) {
 }
 const d = JSON.parse(readFileSync(archivo, "utf8"));
 salida.push(`> ${d.aviso}`, "");
-salida.push("| Paso | Total en XLM de prueba | Inclusión | Alquiler | Instrucciones | Bytes escritos |", "| --- | --- | --- | --- | --- | --- |");
+salida.push("| Paso | Total en XLM de prueba | Inclusión | Alquiler | Instrucciones declaradas | Bytes escritos declarados |", "| --- | --- | --- | --- | --- | --- |");
 for (const [nombre, paso] of [["Crear la cuenta", d.cuenta], ["Sellar", d.sello], ["Sortear", d.sorteo], ["Segundo sello", d.otroAparato?.segundoSello ? { cobro: d.otroAparato.segundoSello } : null]]) {
   const c = paso?.cobro;
   salida.push(c ? `| ${nombre} | ${xlm(c.totalStroops)} | ${xlm(c.inclusionStroops)} | ${xlm(c.alquiler)} | ${texto(c.declarado?.instrucciones)} | ${texto(c.declarado?.bytesEscritos)} |` : `| ${nombre} | sin dato | | | | |`);

@@ -304,6 +304,55 @@ describe("prendida, al sellar", () => {
     expect(h.estado).toHaveBeenCalledTimes(2);
   });
 
+  it("cerrar la sesión olvida la cuenta que terminó el paso: al volver a entrar, Sellar vuelve a leer", async () => {
+    h.estado.mockResolvedValue({ ...TODO, activacion: "falta" });
+    const f = await flujo();
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    await asentar();
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: null }));
+    h.estado.mockResolvedValue({ ...TODO, activacion: "falta" });
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    expect(h.abrir).toHaveBeenCalledTimes(2);
+  });
+
+  it("el mismo evento con la misma cuenta no lo olvida", async () => {
+    h.estado.mockResolvedValue({ ...TODO, activacion: "falta" });
+    const f = await flujo();
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    await asentar();
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: "GAAA" }));
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(1);
+    expect(h.abrir).toHaveBeenCalledTimes(1);
+  });
+
+  it("un cambio de sesión de otra cuenta lo olvida", async () => {
+    h.estado.mockResolvedValue({ ...TODO, activacion: "falta" });
+    const f = await flujo();
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    await asentar();
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: "GBBB" }));
+    h.estado.mockResolvedValue({ ...TODO, activacion: "falta" });
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(h.estado).toHaveBeenCalledTimes(2);
+    expect(h.abrir).toHaveBeenCalledTimes(2);
+  });
+
+  it("Usar un cupón al sellar abre el paso en el campo del cupón", async () => {
+    h.estado.mockResolvedValue({ ...TODO, activacion: "falta" });
+    const f = await flujo();
+    expect(await f.cuentaListaParaGrabar("sello", { cupon: "escribir" })).toBe(true);
+    expect(opciones()).toMatchObject({ para: "sello", cupon: "escribir", aPedido: "sorteo" });
+  });
+
+  it("sin pedir el cupón, el paso se abre sin el campo del cupón", async () => {
+    h.estado.mockResolvedValue({ ...TODO, activacion: "falta" });
+    const f = await flujo();
+    expect(await f.cuentaListaParaGrabar("sello")).toBe(true);
+    expect(opciones().cupon).toBeUndefined();
+  });
+
   it("también recuerda la cuenta que terminó el paso abierto por el error del sello", async () => {
     const f = await flujo();
     expect(await f.abrirParaElError("sello", null)).toBe(true);

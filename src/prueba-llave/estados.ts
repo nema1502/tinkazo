@@ -140,7 +140,11 @@ export interface DatosDeLaPantalla {
 export const TOPE_DEL_DESBLOQUEO_MS = 65_000;
 /** Lo que se espera mientras se busca la cuenta en la red, después del desbloqueo. */
 export const TOPE_DE_BUSCAR_MS = 30_000;
-export const TOPE_DE_CARGAR_MS = 15_000;
+/**
+ * Lo que se espera a que bajen los módulos de la página antes de darlos por colgados. Con la red lenta 15 segundos no alcanzan
+ * y la falla salía aunque la carga siguiera en camino. Un módulo que falla en bajar no espera esto: muestra la falla enseguida.
+ */
+export const TOPE_DE_CARGAR_MS = 60_000;
 export const TOPE_DE_UNA_TRANSACCION_MS = 90_000;
 
 interface Claves {
