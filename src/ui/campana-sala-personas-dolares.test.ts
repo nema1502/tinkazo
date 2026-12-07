@@ -76,6 +76,7 @@ afterEach(() => {
   cerrarTodos();
   reiniciarElPuente();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 /* ------------------------------------------------------------ lo que arma cada prueba */
@@ -919,7 +920,7 @@ describe("antes de cobrar un borrador de personas", () => {
     expect(c.hecho).toEqual([]);
   });
 
-  it("sin la forma de preguntarle a la sala, un borrador de personas tampoco llega a pagarse, y uno de cuentas sigue como siempre", async () => {
+  it("sin la forma de preguntarle a la sala, un borrador de personas tampoco llega a pagarse, y uno de cuentas tampoco: ya no se activa solo", async () => {
     const m = mundo();
     const c = conCobro(m);
     delete m.deps.salaLista;
@@ -935,26 +936,31 @@ describe("antes de cobrar un borrador de personas", () => {
     delete otro.deps.salaLista;
     const q = nuevoPanel(otro);
     await eligiendo(otro, q, borradorDe(DE_CUENTAS));
-    expect(texto(q, "#cpo-h")).toBe("Pagá 2,40 a Tinkazo");
+    expect(texto(q, "#cpo-h")).toBe("Esta campaña ya no se activa sola");
+    expect(botonesDe(q).join("|")).not.toMatch(/Pagar|Cargar/u);
   });
 
-  it("un borrador de cuentas ni pregunta por las personas, y pide lo de siempre: 122,40", async () => {
+  it("un borrador de cuentas no le pregunta nada a la sala y no ofrece cargar ni pagar: ya no se activa solo", async () => {
+    vi.stubEnv("VITE_CAMPANAS_CON_GOOGLE", "1");
+    vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "1");
     const m = mundo();
     const c = conCobro(m, { saldo: 0n, personas: false });
     const p = nuevoPanel(m);
     await eligiendo(m, p, borradorDe(DE_CUENTAS));
-    expect(c.preguntasALaSala).toBe(1);
+    expect(c.preguntasALaSala).toBe(0);
     expect(c.preguntasPorPersonas).toBe(0);
-    expect(texto(p, "#cpo-h")).toBe("Cargá 122,40 dólares digitales");
-    expect(texto(p, "#cpo-linea")).toBe("120,00 de premio y 2,40 del servicio de Tinkazo.");
+    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola");
+    expect(texto(p, "#cpo-linea")).toBe("Esta campaña ya no se activa sola. Armala de nuevo y la gente se anota con Google.");
+    expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/u);
   });
 
-  it("un borrador de cuentas con 122,40 en la cuenta paga, como siempre", async () => {
+  it("un borrador de cuentas con lo justo en la cuenta tampoco paga", async () => {
     const m = mundo();
-    conCobro(m, { saldo: d(122.4), personas: false });
+    const c = conCobro(m, { saldo: d(122.4), personas: false });
     const p = nuevoPanel(m);
     await eligiendo(m, p, borradorDe(DE_CUENTAS));
-    expect(texto(p, "#cpo-h")).toBe("Pagá 2,40 a Tinkazo");
+    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola");
+    expect(c.hecho).toEqual([]);
   });
 
   it("con 9 premios dice que se revise el campo premios y no llega a mirar el cobro", async () => {
@@ -1004,13 +1010,13 @@ describe("antes de cobrar un borrador de personas", () => {
     expect(texto(p, "#cpo-linea")).toBe("2,00 de premio, 1,00 de envío y 1,50 del servicio de Tinkazo.");
   });
 
-  it("un borrador de cuentas con 10 premios sigue como siempre", async () => {
+  it("un borrador de cuentas con 10 premios se toma, pero dice que ya no se activa solo", async () => {
     const m = mundo();
     conCobro(m, { saldo: 0n });
     const p = nuevoPanel(m);
     await eligiendo(m, p, borradorDe({ premios: new Array<string>(10).fill("400000000") }));
     expect(vistaDe(p)).toBe("previa");
-    expect(texto(p, "#cpo-h")).toBe("Cargá 408,00 dólares digitales");
+    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola");
   });
 });
 

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { DESPLAZAR, IMAGENES, cortarFueraDelOrigen, desplazar, guionContraVentanasNuevas, prepararFoto } from "./vistas-pagina.mjs";
+import {
+  DESPLAZAR,
+  IMAGENES,
+  cortarFueraDelOrigen,
+  desplazar,
+  guionContraVentanasNuevas,
+  prepararFoto,
+  problemaDeImagenesRotas,
+} from "./vistas-pagina.mjs";
 
 describe("desplazar: solo cuenta si el elemento se dibuja", () => {
   it("espera a que el elemento se vea y recién después desplaza", async () => {
@@ -44,10 +52,20 @@ function paginaConImagenes({ alto = 3000, ventana = 900, imagenes }) {
     },
     llamadasDeScroll: 0,
   };
-  const lista = imagenes.map(({ arriba, oculta = false }, k) => ({
+  const lista = imagenes.map(({ arriba, oculta = false, rota = false, svg = false, sinDireccion = false, decodifica }, k) => ({
     get complete() {
       return cargadas.has(k);
     },
+    get naturalWidth() {
+      return rota ? 0 : 100;
+    },
+    get currentSrc() {
+      if (sinDireccion) return "";
+      if (svg) return "http://localhost:4173/img/rota.svg";
+      return `http://localhost:4173/img/${k}.webp?clave=1`;
+    },
+    // Sin `decodifica` la imagen no trae decode() (como en las pruebas viejas). Con él, se cumple (true) o se rechaza (false).
+    ...(decodifica === undefined ? {} : { decode: () => (decodifica ? Promise.resolve() : Promise.reject(new Error("EncodingError"))) }),
     getClientRects: () => (oculta ? [] : [{}]),
     getBoundingClientRect: () => ({ top: arriba - win.scrollY, bottom: arriba + 100 - win.scrollY, left: 0, right: 100 }),
   }));
@@ -76,7 +94,7 @@ describe("prepararFoto: las imágenes y las letras llegan antes de la foto", () 
   it("con la página entera baja de a una pantalla, espera las imágenes diferidas y vuelve arriba", async () => {
     const { win, page } = paginaConImagenes({ imagenes });
     const r = await prepararFoto(page, true, rapido);
-    expect(r).toEqual({ imagenes: 3, sinCompletar: 0 });
+    expect(r).toEqual({ imagenes: 3, sinCompletar: 0, rotas: 0, ejemplosRotas: [] });
     expect(win.llamadasDeScroll).toBeGreaterThanOrEqual(3);
     expect(win.scrollY).toBe(0);
   });
@@ -84,7 +102,7 @@ describe("prepararFoto: las imágenes y las letras llegan antes de la foto", () 
   it("con una sola pantalla no se mueve y mira solo lo que se ve", async () => {
     const { win, page } = paginaConImagenes({ imagenes });
     const r = await prepararFoto(page, false, rapido);
-    expect(r).toEqual({ imagenes: 1, sinCompletar: 0 });
+    expect(r).toEqual({ imagenes: 1, sinCompletar: 0, rotas: 0, ejemplosRotas: [] });
     expect(win.llamadasDeScroll).toBe(0);
   });
 
@@ -92,19 +110,104 @@ describe("prepararFoto: las imágenes y las letras llegan antes de la foto", () 
     const { page } = paginaConImagenes({ imagenes: [{ arriba: 100 }, { arriba: 200, nunca: true }] });
     const t0 = Date.now();
     const r = await prepararFoto(page, true, rapido);
-    expect(r).toEqual({ imagenes: 2, sinCompletar: 1 });
+    expect(r).toEqual({ imagenes: 2, sinCompletar: 1, rotas: 0, ejemplosRotas: [] });
     expect(Date.now() - t0).toBeLessThan(3000);
   });
 
   it("una imagen que no se dibuja (escondida) no se espera ni se cuenta", async () => {
     const { page } = paginaConImagenes({ imagenes: [{ arriba: 100 }, { arriba: 200, nunca: true, oculta: true }] });
     const r = await prepararFoto(page, true, rapido);
-    expect(r).toEqual({ imagenes: 1, sinCompletar: 0 });
+    expect(r).toEqual({ imagenes: 1, sinCompletar: 0, rotas: 0, ejemplosRotas: [] });
+  });
+
+  it("una imagen rota se cuenta y su dirección se anota sin la consulta", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true }] });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(1);
+    expect(r.sinCompletar).toBe(0);
+    expect(r.ejemplosRotas).toEqual(["http://localhost:4173/img/0.webp"]);
+  });
+
+  it("una imagen con ancho 0 que se puede decodificar no es una imagen rota, sea vectorial o no", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true, svg: true, decodifica: true }] });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(0);
+    expect(r.ejemplosRotas).toEqual([]);
+  });
+
+  it("una vectorial que no se pudo decodificar (por ejemplo un 404) sí es una imagen rota", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true, svg: true, decodifica: false }] });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(1);
+    expect(r.ejemplosRotas).toEqual(["http://localhost:4173/img/rota.svg"]);
+  });
+
+  it("no se decide por la extensión: una imagen raster con ancho 0 que se decodifica no cuenta, y una que no, sí", async () => {
+    const { page } = paginaConImagenes({
+      imagenes: [
+        { arriba: 100, rota: true, decodifica: true },
+        { arriba: 110, rota: true, decodifica: false },
+      ],
+    });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(1);
+    expect(r.ejemplosRotas).toEqual(["http://localhost:4173/img/1.webp"]);
+  });
+
+  it("una imagen con ancho propio no se decodifica ni cuenta como rota", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, decodifica: false }] });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(0);
+  });
+
+  it("una imagen sin dirección no es rota", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true, sinDireccion: true }] });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(0);
+  });
+
+  it("una imagen rota escondida no se cuenta", async () => {
+    const { page } = paginaConImagenes({ imagenes: [{ arriba: 100, rota: true, oculta: true }] });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(0);
+    expect(r.imagenes).toBe(0);
+  });
+
+  it("con cinco rotas se cuentan todas y se anotan solo tres ejemplos", async () => {
+    const { page } = paginaConImagenes({ imagenes: Array.from({ length: 5 }, (_, k) => ({ arriba: 100 + k, rota: true })) });
+    const r = await prepararFoto(page, true, rapido);
+    expect(r.rotas).toBe(5);
+    expect(r.ejemplosRotas).toHaveLength(3);
+    expect(r.ejemplosRotas[0]).toBe("http://localhost:4173/img/0.webp");
   });
 
   it("los topes son los de siempre", () => {
     expect(IMAGENES.esperaMs).toBe(10_000);
     expect(IMAGENES.pantallasMax).toBe(90);
+  });
+});
+
+describe("problemaDeImagenesRotas: la foto no sale con una imagen rota", () => {
+  it("sin rotas no hay motivo", () => {
+    expect(problemaDeImagenesRotas()).toBe("");
+    expect(problemaDeImagenesRotas({ rotas: 0, ejemplosRotas: [] })).toBe("");
+  });
+
+  it("con una, dice cuántas y cuál no cargó", () => {
+    const m = problemaDeImagenesRotas({ rotas: 1, ejemplosRotas: ["http://localhost:4173/img/1.webp"] });
+    expect(m).toBe("1 imagen rota en la página, no cargó: http://localhost:4173/img/1.webp");
+  });
+
+  it("con dos, las nombra separadas por coma", () => {
+    const m = problemaDeImagenesRotas({ rotas: 2, ejemplosRotas: ["http://a/img/1", "http://a/img/2"] });
+    expect(m).toBe("2 imágenes rotas en la página, no cargó: http://a/img/1, http://a/img/2");
+  });
+
+  it("con más de tres, avisa que hay otras", () => {
+    const m = problemaDeImagenesRotas({ rotas: 5, ejemplosRotas: ["a", "b", "c"] });
+    expect(m).toContain("5 imágenes rotas");
+    expect(m).toContain("a, b, c");
+    expect(m).toContain("y otras");
   });
 });
 

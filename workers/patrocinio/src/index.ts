@@ -33,7 +33,8 @@
  *
  * Solo en mainnet con ALTAS=1 y el secreto SALA_SECRETO, lo llama la sala de las campañas (cabecera x-sala-secreto), ver `acceso-organizadora.ts`:
  *   POST /v1/alta/organizadora {"cuenta","evento"}   admite a quien organiza una campaña con su comisión pagada, con sus sorteos de la campaña
- *        200 {ok:true, ya}   Sin el secreto cargado contesta 503 apagada. Idempotente por evento.
+ *        200 {ok:true, ya}   Sin el secreto cargado contesta 503 apagada. Idempotente por evento. 409 evento-devuelto si Tinkazo devolvió su inscripción.
+ *   POST /v1/alta/organizadora/devuelto {"evento"}   solo lectura: 200 {devuelto:boolean}. La sala lo pregunta al recuperar una campaña y al crear su sala.
  *
  * Con la clave de administración (Authorization: Bearer <ADMIN_TOKEN>):
  *   POST /v1/patrocinio/apagar | encender | pollar     PUT /v1/patrocinio/ajustes {"clave","valor"}
@@ -59,7 +60,7 @@
  * Comprobar un sorteo no depende de este servicio.
  */
 import { DurableObject } from "cloudflare:workers";
-import { type PedidoDeOrganizadora, atenderOrganizadora } from "./acceso-organizadora";
+import { type PedidoDeOrganizadora, atenderEventoDevuelto, atenderOrganizadora } from "./acceso-organizadora";
 import { type AccionAdmin, Administracion, atenderAdmin } from "./admin";
 import { Altas } from "./altas";
 import { AltasPorPremio } from "./altas-premio";
@@ -294,7 +295,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
 
   /**
    * El bloque `cobros` de `/estado`, con la venta por unidad: órdenes vivas, los sorteos que prometen las órdenes (reservan a
-   * `CREDITOS_POR_SORTEO` encima del piso: con la variable en "0", solo informan), pagos chicos de hoy y el atraso. Solo cifras.
+   * `CREDITOS_POR_SORTEO` encima del piso: con la variable en "0", solo informan), pagos chicos de hoy, los sueltos nuevos de hoy y el atraso. Solo cifras.
    */
   private estadoDeCobros(): Record<string, unknown> | null {
     try {
@@ -305,6 +306,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         ordenesVivas: cobros.ordenesVivas(ahora),
         sorteosEnOrdenes: cobros.sorteosEnOrdenesVivas(ahora),
         pagosChicosHoy: cobros.pagosChicosHoy(ahora),
+        sueltosHoy: cobros.sueltosHoy(ahora),
         ...(this.lector?.atraso() ?? {}),
       };
     } catch (e) {
@@ -553,6 +555,18 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     }
   }
 
+  /** `POST /v1/alta/organizadora/devuelto` (solo mainnet): si la inscripción de un evento se devolvió. Solo lee. El secreto ya lo miró el Worker. */
+  async eventoDevuelto(evento: string): Promise<Respuesta> {
+    await this.obtener();
+    if (!this.puerta) return { estado: 503, cuerpo: { motivo: "apagada" } };
+    try {
+      return this.puerta.eventoDevuelto(evento);
+    } catch (e) {
+      registrar("error-interno", { donde: "evento-devuelto", error: e instanceof Error ? e.name : "desconocido" });
+      return { estado: 500, cuerpo: { motivo: "interno" } };
+    }
+  }
+
   /** Las rutas de la compra con QR, `/v1/compra/empezar` y `/v1/compra/cargar` (solo mainnet). */
   async compra(accion: AccionCompra, pedido: PedidoAlta): Promise<Respuesta> {
     await this.obtener();
@@ -774,6 +788,11 @@ export default {
     // porque no es una ruta del navegador (sin origen, sin sesión de Pollar), y si no atiende, sigue de largo al 404 de siempre.
     if (url.pathname === "/v1/alta/organizadora" && env.RED === "mainnet") {
       const r = await atenderOrganizadora(request, leerConfig(env), env.SALA_SECRETO, (pedido) => objeto.organizadora(pedido));
+      if (r) return r;
+    }
+    // La pregunta de solo lectura de la sala, con el mismo secreto: si la inscripción de un evento se devolvió.
+    if (url.pathname === "/v1/alta/organizadora/devuelto" && env.RED === "mainnet") {
+      const r = await atenderEventoDevuelto(request, leerConfig(env), env.SALA_SECRETO, (evento) => objeto.eventoDevuelto(evento));
       if (r) return r;
     }
 

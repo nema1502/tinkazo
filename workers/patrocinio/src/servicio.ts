@@ -17,12 +17,14 @@ import {
   AJUSTE_BIENVENIDA_CERRADA,
   AJUSTE_CORREO_CERRADO,
   AJUSTE_CORREO_DIA,
+  AJUSTE_GRATIS_MES_TOPE,
   AJUSTE_RESERVA_REGALO,
   AJUSTES_BIENVENIDA_TOPE,
   type Config,
   DIA_MS,
   TECHO_BIENVENIDA_TOPE,
   TECHO_CORREO_DIA,
+  TECHO_GRATIS_MES_TOPE,
   TECHO_RESERVA_REGALO,
   sorteosDelMes,
   topesDeCuenta,
@@ -379,7 +381,7 @@ export class Portero {
     try {
       envuelta = await this.envolver(xdrBase64);
     } catch (e) {
-      if (esElPrimero) this.cupos.devolver(tx.hash);
+      if (esElPrimero) this.cupos.devolver(tx.hash, this.reloj());
       this.registrar("error-interno", { donde: "envolver", hash: corto(tx.hash), error: String(e).slice(0, 120) });
       return r(500, { motivo: "interno" });
     }
@@ -408,7 +410,7 @@ export class Portero {
       return r(200, { hash: tx.hash, status: "DUPLICATE", quedan: c.quedan, quedanSorteos: c.quedanSorteos });
     }
     // La red no la tomó: no entró a ningún ledger, no se pagó nada, el cupo vuelve.
-    if (esElPrimero) this.cupos.devolver(tx.hash);
+    if (esElPrimero) this.cupos.devolver(tx.hash, this.reloj());
     this.registrar("rechazada-por-la-red", { hash: corto(tx.hash), codigo: envio.codigo ?? envio.status });
     if (envio.status === "TRY_AGAIN_LATER") return r(502, { motivo: "red", detalle: "TRY_AGAIN_LATER" });
     if (envio.codigo && /InsufficientBalance|InsufficientFee/.test(envio.codigo)) return r(503, { motivo: "fondo", codigo: envio.codigo });
@@ -546,7 +548,7 @@ export class Portero {
         try {
           envuelta = await this.envolver(firmada.xdr);
         } catch (e) {
-          this.cupos.devolver(firmada.hash);
+          this.cupos.devolver(firmada.hash, this.reloj());
           this.registrar("error-interno", { donde: "envolver-sorteo", hash: corto(firmada.hash), error: String(e).slice(0, 120) });
           // Falló antes de mandar y lo reservado ya se devolvió: es el único error interno que dice que no mandó nada.
           return r(500, { motivo: "interno", detalle: "sin-mandar" });
@@ -581,7 +583,7 @@ export class Portero {
           return r(200, { hash, status: "PENDING" });
         }
         // La red no la tomó: no se pagó nada, el sorteo del mes y lo guardado vuelven.
-        this.cupos.devolver(firmada.hash);
+        this.cupos.devolver(firmada.hash, this.reloj());
         s.olvidar();
         this.registrar("rechazada-por-la-red", { hash: corto(firmada.hash), codigo: envio.codigo ?? envio.status });
         if (envio.codigo && /txBadSeq/.test(envio.codigo)) {
@@ -682,7 +684,7 @@ export class Portero {
         if (c.status === "SUCCESS" || c.status === "FAILED") {
           this.cerrarConLaRed(f.hash, c);
         } else if (Math.floor(ahora / 1000) > f.vence + MARGEN_VENCIMIENTO_S) {
-          this.cupos.devolver(f.hash);
+          this.cupos.devolver(f.hash, ahora);
           this.registrar("devuelto", { hash: corto(f.hash), motivo: "vencida-sin-aparecer" });
         }
       } catch (e) {
@@ -843,11 +845,14 @@ export class Portero {
     // El margen del regalo, en créditos: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
     const esReserva = clave === AJUSTE_RESERVA_REGALO;
     if (esReserva && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_RESERVA_REGALO)) return false;
+    // El tope del gratis por mes, en personas: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
+    const esTopeMes = clave === AJUSTE_GRATIS_MES_TOPE;
+    if (esTopeMes && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_GRATIS_MES_TOPE)) return false;
     // El correo de bienvenida: su freno (0 lo deja salir, 1 lo apaga) y su tope por día (0 vuelve al de por defecto), sin desplegar.
     const deCorreo = clave === AJUSTE_CORREO_CERRADO || clave === AJUSTE_CORREO_DIA;
     const techoCorreo = clave === AJUSTE_CORREO_CERRADO ? 1 : TECHO_CORREO_DIA;
     if (deCorreo && !(Number.isInteger(valor) && valor >= 0 && valor <= techoCorreo)) return false;
-    if (!deBienvenida && !esReserva && !deCorreo && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    if (!deBienvenida && !esReserva && !esTopeMes && !deCorreo && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
     if (clave === "tope_general_stroops" && valor > TECHO_TOPE_GENERAL_STROOPS) return false;

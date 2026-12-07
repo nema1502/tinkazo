@@ -9,6 +9,7 @@ import { DIAS_PARA_CERRAR, EMISOR_USDC, activarCampana, configDeActivar, nombreI
 import {
   HORA_DE_LA_PRUEBA,
   LLAVE_AUTO_PUBLICA,
+  PERSONAS_PRENDIDAS,
   PORTERO,
   SECRETO_DE_SALA,
   UMBRAL_DE_DOS,
@@ -34,8 +35,12 @@ const pedido = (cambios: Record<string, unknown> = {}, sesion: string = m.organi
   sesion,
 });
 
+/**
+ * La campaña de la prueba es de personas con premios en dólares, con las personas prendidas como en producción: desde el 30 de
+ * noviembre de 2026 una de cuentas ya no se activa sola (ver `activar-cuentas.test.ts`).
+ */
 async function montar(extra: Record<string, string> = {}): Promise<void> {
-  m = await montarMundoDeActivar(extra);
+  m = await montarMundoDeActivar(extra, { campana: "personas" });
 }
 
 beforeEach(async () => {
@@ -272,8 +277,9 @@ describe("cuando la red no ayuda no se firma", () => {
 });
 
 describe("los fondos", () => {
-  it("con menos dólares que el total de los premios da 402 sin-fondos y dice cuánto falta", async () => {
-    m.horizon.saldo = "99.0000000";
+  // En una campaña de personas con dólares el saldo es el total de los premios más el envío de cada uno: 100 más 2 de 0,50.
+  it("con menos dólares que el total de los premios y sus envíos da 402 sin-fondos y dice cuánto falta", async () => {
+    m.horizon.saldo = "100.0000000";
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     const r = await m.activar(pedido());
     expect(r.status).toBe(402);
@@ -281,8 +287,8 @@ describe("los fondos", () => {
     expect(m.portero.llamadas).toHaveLength(0);
   });
 
-  it("con justo el total de los premios alcanza", async () => {
-    m.horizon.saldo = "100.0000000";
+  it("con justo el total de los premios y sus envíos alcanza", async () => {
+    m.horizon.saldo = "101.0000000";
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     expect((await m.activar(pedido())).status).toBe(200);
   });
@@ -407,11 +413,11 @@ describe("el texto de la campaña", () => {
     await rechazada({ premios: ["500000001"] }, "premios");
   });
 
-  it("el límite de 10.000 dólares por premio sí entra, con diez premios", async () => {
+  it("el límite de 10.000 dólares por premio sí entra, con ocho premios (lo más que lleva una campaña de personas)", async () => {
     m.horizon.saldo = "1000000.0000000";
-    const premios = Array.from({ length: 10 }, () => "100000000000");
-    // La comisión de un millón de dólares es de 20.000: el pago de esta prueba alcanza con ese monto.
-    m.horizon.pagos = [m.pagoCompleto(EVENTO, { monto: "20000.0000000" })];
+    const premios = Array.from({ length: 8 }, () => "100000000000");
+    // La comisión de 80.000 dólares es de 1.600: el pago de esta prueba alcanza con ese monto.
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { monto: "1600.0000000" })];
     expect((await m.activar(pedido({ premios }))).status).toBe(200);
   });
 
@@ -736,7 +742,7 @@ describe("un pago sirve a un solo evento", () => {
   async function activarConNota(duena: string | null): Promise<{ estado: number; cuerpo: Record<string, unknown>; tomadas: string[] }> {
     const tomadas: string[] = [];
     const r = await activarCampana(pedido(), {
-      env: VARIABLES_DE_ACTIVAR,
+      env: { ...VARIABLES_DE_ACTIVAR, ...PERSONAS_PRENDIDAS },
       ahora: HORA_DE_LA_PRUEBA,
       ip: "190.129.10.20",
       f: (u, i) => fetch(u, i),
@@ -753,6 +759,8 @@ describe("un pago sirve a un solo evento", () => {
           tomadas.push(nota);
           return duena === null || duena === evento;
         },
+        formaDeLaNota: async () => null,
+        corteDeCuentas: async () => HORA_DE_LA_PRUEBA,
         // Estos topes de mentira no hablan de la lista de Tus campañas: el evento es libre y guardarla siempre sale bien.
         eventoLibre: async () => true,
         guardarCampana: async () => ({ ok: true }),

@@ -7,6 +7,7 @@ import type { Lang } from "../idioma";
  */
 const ES = {
   aviso: "Es una prueba. Nada de acá vale plata.",
+  tituloPagina: "Prueba de la llave",
 
   cargandoTitulo: "Preparando la prueba",
   cargandoLinea: "Un momento.",
@@ -40,7 +41,7 @@ const ES = {
   miraTituloCompu: "Mirá tu pantalla",
   miraCrearLinea: "Te pide tu huella, tu cara o tu clave para crear la llave.",
   miraSellarLinea: "Tu llave aprueba la lista.",
-  entrandoLinea: "Elegí la que dice <strong>Llave de prueba de Tinkazo</strong>.",
+  entrandoLinea: "Elegí la que dice <strong>Tinkazo prueba</strong>.",
 
   armandoTitulo: "Armando tu cuenta",
   armandoLinea: "Tarda unos segundos.",
@@ -70,7 +71,7 @@ const ES = {
   noApareceSecundario: "Crear otra llave",
 
   sinCuentaTitulo: "No encontramos una cuenta con esta llave",
-  sinCuentaLinea: "Elegí la que dice <strong>Llave de prueba de Tinkazo</strong>. Si la creaste hace más de una semana, ya terminó y podés crear otra.",
+  sinCuentaLinea: "Elegí la que dice <strong>Tinkazo prueba</strong>. Si la creaste hace más de una semana, ya terminó y podés crear otra.",
   sinCuentaPrincipal: "Probar de nuevo",
   sinCuentaSecundario: "Crear otra llave",
 
@@ -125,17 +126,18 @@ const ES = {
   costosCrear: "Crear la cuenta",
   costosSellar: "Sellar",
   costosSortear: "Sortear",
-  costosNota: "Cifras de la red de prueba. No son el precio de la red principal.",
+  costosNota: "Son cifras de la prueba, no precios reales.",
   costosTotal: "Total",
   costosInclusion: "Inclusión",
   costosRecursos: "Recursos",
   costosAlquiler: "Alquiler",
-  costosInstrucciones: "Instrucciones",
-  costosBytes: "Bytes escritos",
+  costosInstrucciones: "Trabajo (declarado)",
+  costosBytes: "Datos guardados (declarado)",
   costosSinDatos: "Sin datos de este paso.",
+  costosMoneda: "monedas de prueba",
   fallaCodigo: "Código de la falla",
   enlaceCopiado: "Enlace copiado.",
-  nombreDeLaLlave: "Llave de prueba de Tinkazo",
+  nombreDeLaLlave: "Tinkazo prueba",
 
   premioInicioTitulo: "Probá recibir un premio de prueba",
   premioInicioLineaCel: "Creá tu billetera con tu huella, tu cara o tu clave. Te llegan {monto} monedas de prueba, sin sorteo.",
@@ -204,6 +206,7 @@ export type ClaveDePrueba = keyof typeof ES;
 
 const EN: Record<ClaveDePrueba, string> = {
   aviso: "This is a test. Nothing here is worth money.",
+  tituloPagina: "Key test",
 
   cargandoTitulo: "Getting the test ready",
   cargandoLinea: "One moment.",
@@ -237,7 +240,7 @@ const EN: Record<ClaveDePrueba, string> = {
   miraTituloCompu: "Check your screen",
   miraCrearLinea: "It asks for your fingerprint, face or screen lock to create the key.",
   miraSellarLinea: "Your key approves the list.",
-  entrandoLinea: "Choose the one called <strong>Tinkazo test key</strong>.",
+  entrandoLinea: "Choose the one called <strong>Tinkazo prueba</strong>.",
 
   armandoTitulo: "Setting up your account",
   armandoLinea: "It takes a few seconds.",
@@ -267,7 +270,7 @@ const EN: Record<ClaveDePrueba, string> = {
   noApareceSecundario: "Create another key",
 
   sinCuentaTitulo: "We couldn't find an account for this key",
-  sinCuentaLinea: "Pick the one called <strong>Tinkazo test key</strong>. If you created it more than a week ago, it has ended and you can create another.",
+  sinCuentaLinea: "Pick the one called <strong>Tinkazo prueba</strong>. If you created it more than a week ago, it has ended and you can create another.",
   sinCuentaPrincipal: "Try again",
   sinCuentaSecundario: "Create another key",
 
@@ -322,17 +325,18 @@ const EN: Record<ClaveDePrueba, string> = {
   costosCrear: "Create the account",
   costosSellar: "Seal",
   costosSortear: "Draw",
-  costosNota: "Test network figures. They are not the main network price.",
+  costosNota: "These are test figures, not real prices.",
   costosTotal: "Total",
   costosInclusion: "Inclusion",
   costosRecursos: "Resources",
   costosAlquiler: "Rent",
-  costosInstrucciones: "Instructions",
-  costosBytes: "Bytes written",
+  costosInstrucciones: "Work (declared)",
+  costosBytes: "Data stored (declared)",
   costosSinDatos: "No data for this step.",
+  costosMoneda: "test coins",
   fallaCodigo: "Failure code",
   enlaceCopiado: "Link copied.",
-  nombreDeLaLlave: "Tinkazo test key",
+  nombreDeLaLlave: "Tinkazo prueba",
 
   premioInicioTitulo: "Try receiving a test prize",
   premioInicioLineaCel: "Create your wallet with your fingerprint, face or screen lock. {monto} test coins arrive, no draw involved.",

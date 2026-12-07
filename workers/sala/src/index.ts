@@ -218,9 +218,9 @@ import {
 import type { AvisoDeLaSala, EnlaceDeCorreo } from "./correo";
 import type { SelloEnLaRed } from "./cadena";
 import { crearSalaDeCampana } from "./creacion";
-import { llaveDeCampanas, llavePublicaAuto } from "./firma";
+import { llaveDeCampanas, llavePublicaAuto, verificarFirma } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
-import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento } from "./activar";
+import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, eventoDevueltoDeLaSala } from "./activar";
 import type { VariablesDeActivar } from "./activar";
 import {
   anotarActivacion,
@@ -233,12 +233,16 @@ import {
   confirmarToma,
   contarRechazoDeActivar,
   contarRechazoDeCuenta,
+  corteDeCuentas,
   crearTablasDeActivar,
   cupoDeCuenta,
   duenaDelEvento,
   eventoLibre,
+  formaDeLaNota,
   guardarCampanaDeCuenta,
+  leerCorteDeCuentas,
   marcarEventoSellado,
+  motivoDeCorteDescartado,
   pendientesDeBarrido,
   prepararToma,
   reescribirHuellaDeEvento,
@@ -419,7 +423,12 @@ export class Cupos extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS sal_dia (dia TEXT PRIMARY KEY, v TEXT NOT NULL)");
     // La tabla de eventos (con sus columnas nuevas) y las de Tus campañas nacen con el objeto, no la primera vez que alguien las usa.
     crearTablaDeEventos(this.sql);
-    crearTablasDeActivar(this.sql);
+    // El corte de las campañas de cuentas: la hora del despliegue si se pasó, y si no, este primer despertar.
+    const ahora = Date.now();
+    const descartado = motivoDeCorteDescartado(env.CORTE_CUENTAS_MS, ahora);
+    // Un corte mal escrito se descarta, y el corte pasa a ser el primer despertar del objeto: que quede dicho en la bitácora.
+    if (descartado !== null) registrar("corte-cuentas-descartado", { motivo: descartado });
+    crearTablasDeActivar(this.sql, ahora, leerCorteDeCuentas(env.CORTE_CUENTAS_MS, ahora));
     // Los perfiles de quienes se anotan con Google en una campaña de personas (`perfiles.ts`). La tabla nace vacía y así queda
     // mientras el interruptor PERFILES esté apagado.
     crearTablaDePerfiles(this.sql);
@@ -572,8 +581,18 @@ export class Cupos extends DurableObject<Env> {
   }
 
   /** Toma la nota de la comisión para este evento: un pago sirve a un solo evento (ver `tomarNota`). */
-  async activarNota(nota: string, evento: string): Promise<boolean> {
-    return tomarNota(this.sql, { nota, evento, ahora: Date.now() });
+  async activarNota(nota: string, evento: string, cuentas?: boolean): Promise<boolean> {
+    return tomarNota(this.sql, { nota, evento, ahora: Date.now(), cuentas });
+  }
+
+  /** Con qué forma ya se activó este evento con su pago, sin tomar la nota (ver `formaDeLaNota`). */
+  async activarFormaDeLaNota(nota: string, evento: string): Promise<"cuentas" | "otra" | null> {
+    return formaDeLaNota(this.sql, { nota, evento, ahora: Date.now() });
+  }
+
+  /** El corte de las campañas de cuentas (ver `corteDeCuentas`). */
+  async activarCorteDeCuentas(): Promise<number> {
+    return corteDeCuentas(this.sql, Date.now());
   }
 
   async permitir(ip: string): Promise<Permiso> {
@@ -1497,7 +1516,8 @@ export class Sala extends DurableObject<Env> {
    * Un equipo de un celular. La misma cuenta otra vez, con la misma llave, cambia los datos del equipo, no lo duplica:
    * conserva su número y su estado. Con la cuenta anterior (la página avisa que corrige) la fila se mueve a la cuenta
    * nueva si la llave es la misma: aceptada, en el modo con sorteo propio vuelve a solicitud, porque la aceptación era
-   * de la cuenta anterior; con el cupón ya entregado se rechaza con «cupon». Con otra llave (o sin ella) se rechaza y
+   * de la cuenta anterior; con el cupón ya entregado se rechaza con cupon. Si la cuenta nueva ya tenía fila del mismo
+   * celular, se queda esa y la de la cuenta anterior se quita y se avisa como equipo quitado. Con otra llave (o sin ella) se rechaza y
    * lo que estaba queda igual.
    */
   async anotarEquipo(cuenta: string, d: string, llave: string, ip: string, correccion?: string): Promise<Resultado<{ n: number; estado: EstadoEquipo }>> {
@@ -1508,6 +1528,9 @@ export class Sala extends DurableObject<Env> {
     if (!config) return { ok: false, motivo: "sin-registro" };
     const r = await anotarEnRegistro(this.sql, { cuenta, d, llave, ip, ahora: Date.now(), modo: config.modo, ...(correccion ? { correccion } : {}) }, () => this.equiposPorMinuto.intentar(Date.now()));
     if (!r.ok) return r;
+    // Si la corrección cayó en una cuenta que ya tenía fila, la de la cuenta anterior se quitó: la pantalla la saca
+    // igual que cuando quien organiza quita un equipo.
+    if (r.quitado !== undefined) this.avisar({ t: "equipo-quitado", n: r.quitado });
     this.avisar({ t: "equipo", v: r.v, n: r.n, cuenta, d, estado: r.estado });
     return { ok: true, n: r.n, estado: r.estado };
   }
@@ -1828,6 +1851,8 @@ function depsDeTus(env: Env, ip: string, ahora: number): DepsDeTus {
     nuevoToken: () => base64url(crypto.getRandomValues(new Uint8Array(16))),
     huellaDe: sha256Hex,
     avisoDeTomaPrendido: correoDeTomaPrendido(env),
+    // Una inscripción que Tinkazo devolvió no entrega su archivo: se le pregunta al portero (solo lectura, falla abierta).
+    devuelto: (evento, texto) => eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, evento, texto, registrar),
   };
 }
 
@@ -2185,6 +2210,15 @@ const rutas = {
       }
       // Una campaña de personas solo se crea con el interruptor y el identificador de Google puestos. Las de cuentas no pasan por acá.
       if (c.identidad === "persona" && !personasPrendido(env)) return json({ error: "personas-apagadas" }, 503, h);
+      // Una campaña que firmó la activación automática pasó por el portero al pagarse. Si Tinkazo devolvió después la inscripción de su
+      // evento, no se crea su sala (409 evento-devuelto). Solo se pregunta por una de cuentas o de personas con tamaño (la que paga la
+      // inscripción): con el cobro del evento apagado, una de personas sin tamaño no pregunta nada, y una de cuentas hace la consulta, que
+      // falla abierta. La que firma Tinkazo a mano no se mira: es la salida cuando se vuelve al mismo día y hora a propósito. Si el portero
+      // no contesta, contesta mal o no tiene la ruta, se crea como siempre.
+      const firmaAuto = llavePublicaAuto(env);
+      if (verificarFirma(c.texto, c.firma, firmaAuto) && (await eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, c.evento, c.texto, registrar))) {
+        return json({ error: "evento-devuelto" }, 409, h);
+      }
       const vida = vidaDeCampana(env, req.url);
       // El token lo puede traer quien organiza (`intento`): así, si la respuesta se pierde, repetir el pedido devuelve la misma sala.
       const propuesto = (cuerpo as { intento?: unknown } | null)?.intento;
@@ -2238,7 +2272,9 @@ const rutas = {
           rechazo: (ip, ficha) => cupos.activarRechazo(ip, ficha),
           cuenta: (cuenta, evento) => cupos.activarCuenta(cuenta, evento),
           anotar: (cuenta, evento) => cupos.activarAnotar(cuenta, evento),
-          nota: (nota, evento) => cupos.activarNota(nota, evento),
+          nota: (nota, evento, cuentas) => cupos.activarNota(nota, evento, cuentas),
+          formaDeLaNota: (nota, evento) => cupos.activarFormaDeLaNota(nota, evento),
+          corteDeCuentas: () => cupos.activarCorteDeCuentas(),
           // Antes de decir de quién es un evento, se mira de quién son las salas anteriores a la dueña (hasta 10 por pedido).
           eventoLibre: async (cuenta, evento) => {
             await barrerSalasViejas(puertoDeBarrido(env, cupos));

@@ -19,7 +19,8 @@ vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
  * `POST /v1/activar` con una campaña de personas que reparte dólares digitales: la gente se anota con Google y no recibe
  * ninguna cuenta, y quien organiza le manda el premio a cada persona que gana. La sala la firma sola, como a una de cuentas,
  * solo si tiene las campañas de personas prendidas, con hasta 8 premios y exigiendo en la cuenta los premios más el costo de
- * mandar cada uno. El premio en mano sigue sin activarse solo, y una campaña de cuentas no cambia en nada.
+ * mandar cada uno. El premio en mano sigue sin activarse solo, y desde el 30 de noviembre de 2026 una campaña de cuentas ya no se
+ * activa sola (`409 cuentas-con-dolares`).
  */
 const EVENTO = "casa-andina-k7p2";
 const CLIENTE = "cliente-de-prueba.apps.example.org";
@@ -139,11 +140,16 @@ describe("con las campañas de personas apagadas en la sala", () => {
     nadieFueConsultado();
   });
 
-  it("una campaña de cuentas se activa igual, con el campo de la identidad o sin él", async () => {
+  it("una campaña de cuentas, con el campo de la identidad o sin él, ya no se activa sola: 409 cuentas-con-dolares", async () => {
     await montar({});
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
-    expect((await m.activar(pedido({}))).status).toBe(200);
-    expect((await m.activar(pedido({ identidad: "cuenta" }))).status).toBe(200);
+    for (const cambios of [{}, { identidad: "cuenta" }]) {
+      const r = await m.activar(pedido(cambios));
+      expect(r.status, JSON.stringify(cambios)).toBe(409);
+      expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
+    }
+    // El pago de la prueba es de después del corte: no la abre, y el portero no da ningún acceso.
+    expect(m.portero.llamadas).toEqual([]);
   });
 });
 
@@ -225,11 +231,13 @@ describe("los fondos de una campaña de personas", () => {
     expect((await m.activar(pedido({ ...DE_PERSONAS, premios: premiosDe(8) }))).status).toBe(200);
   });
 
-  it("una campaña de cuentas sigue pidiendo solo los premios: con 100 alcanza", async () => {
+  it("una campaña de cuentas ya no se activa sola, tenga lo que tenga en la cuenta", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     m.horizon.saldo = "100.0000000";
-    expect((await m.activar(pedido({}))).status).toBe(200);
-    expect((await m.activar(pedido({ identidad: "cuenta" }))).status).toBe(200);
+    expect((await m.activar(pedido({}))).status).toBe(409);
+    expect((await m.activar(pedido({ identidad: "cuenta" }))).status).toBe(409);
+    // Solo se miran los pagos de antes del corte (el de la prueba es de después), y el portero no da ningún acceso.
+    expect(m.portero.llamadas).toEqual([]);
   });
 });
 

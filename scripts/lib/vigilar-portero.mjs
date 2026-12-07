@@ -13,7 +13,10 @@
  * - las altas pausadas a mano (`altasPausadas`);
  * - firmas sin explicar en las últimas 24 horas por encima del tope, por tramos gruesos (más de 10, de 50 y de 200), o
  *   sin la vigilancia;
- * - el patrocinio de la app en Pollar que no está todo apagado (o sin leer);
+ * - el patrocinio de la app en Pollar con algo prendido que no se espera (o sin leer). Lo que se acepta prendido es
+ *   `PATROCINIO_PERMITIDO` del portero: las banderas de la lista valen con la venta, los pagos de premios, los retiros
+ *   o las altas de premio prendidos, y sin nada de eso se espera todo apagado. `sponsor_trustlines` queda prendida
+ *   porque paga la línea del USDC de las cuentas de Google,
  * - y que no sea el portero de mainnet: no se da por bueno el portero equivocado.
  *
  * Sale con 1 (y GitHub manda el correo) solo cuando hay algo que avisar, no en cada corrida con un problema: cada

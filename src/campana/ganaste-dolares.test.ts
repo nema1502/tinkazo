@@ -14,7 +14,7 @@ import { pintarGano } from "./adentro";
 import type { BotonDeGoogle, DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
-import { completarEnDolares } from "./ganaste-dolares";
+import { completarEnDolares, type MemoriaDelPlegado } from "./ganaste-dolares";
 import type { Campana } from "./modelo";
 import * as premio from "./premio";
 import { TEXTOS_CAMPANA } from "./textos";
@@ -53,9 +53,13 @@ function preparar(campana: Campana, o: { persona?: boolean; idioma?: "es" | "en"
 }
 
 /** Pinta Ganaste como lo pinta la página y después lo completa. */
-function ganaste(raiz: HTMLElement, deps: DepsDelCelular, datos: { codigo?: string | null; comprobante?: string | null; avisado?: boolean } = {}): HTMLElement {
+function ganaste(
+  raiz: HTMLElement,
+  deps: DepsDelCelular,
+  datos: { codigo?: string | null; comprobante?: string | null; avisado?: boolean; memoria?: MemoriaDelPlegado } = {},
+): HTMLElement {
   pintarGano(raiz, deps, { avisado: datos.avisado ?? false, comprobante: datos.comprobante === undefined ? COMPROBANTE : datos.comprobante, codigo: datos.codigo === undefined ? CODIGO : datos.codigo });
-  completarEnDolares(raiz, deps);
+  completarEnDolares(raiz, deps, datos.memoria);
   return raiz.querySelector<HTMLElement>("#cmp-estado .cmp-hero") as HTMLElement;
 }
 
@@ -224,6 +228,66 @@ describe("Ganaste en una campaña de personas con el premio en dólares", () => 
   });
 });
 
+describe("el plegado y el repintado de Ganaste", () => {
+  it("sin memoria el plegado nace cerrado, como siempre", () => {
+    const { raiz, deps } = preparar(conDolares());
+    const bloque = ganaste(raiz, deps);
+    expect(plegado(bloque)?.open).toBe(false);
+  });
+
+  it("con memoria nueva el plegado nace cerrado", () => {
+    const memoria = { abierto: false };
+    const { raiz, deps } = preparar(conDolares());
+    const bloque = ganaste(raiz, deps, { memoria });
+    expect(plegado(bloque)?.open).toBe(false);
+    expect(memoria.abierto).toBe(false);
+  });
+
+  it("abrir el plegado lo anota en la memoria", () => {
+    const memoria = { abierto: false };
+    const { raiz, deps } = preparar(conDolares());
+    const caja = plegado(ganaste(raiz, deps, { memoria })) as HTMLDetailsElement;
+    caja.open = true;
+    caja.dispatchEvent(new Event("toggle"));
+    expect(memoria.abierto).toBe(true);
+  });
+
+  it("un repintado deja el plegado abierto si estaba abierto", () => {
+    const memoria = { abierto: false };
+    const { raiz, deps } = preparar(conDolares());
+    const antes = plegado(ganaste(raiz, deps, { memoria })) as HTMLDetailsElement;
+    antes.open = true;
+    antes.dispatchEvent(new Event("toggle"));
+    const bloque = ganaste(raiz, deps, { memoria });
+    const nuevo = plegado(bloque) as HTMLDetailsElement;
+    expect(nuevo.open).toBe(true);
+    expect(nuevo).not.toBe(antes);
+    expect(bloque.querySelectorAll("details")).toHaveLength(1);
+    expect(bloque.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
+  });
+
+  it("un repintado deja el plegado cerrado si se cerró", () => {
+    const memoria = { abierto: false };
+    const { raiz, deps } = preparar(conDolares());
+    const caja = plegado(ganaste(raiz, deps, { memoria })) as HTMLDetailsElement;
+    caja.open = true;
+    caja.dispatchEvent(new Event("toggle"));
+    caja.open = false;
+    caja.dispatchEvent(new Event("toggle"));
+    const bloque = ganaste(raiz, deps, { memoria });
+    expect(plegado(bloque)?.open).toBe(false);
+    expect(memoria.abierto).toBe(false);
+  });
+
+  it("una memoria de un repintado no abre un plegado de otra pantalla", () => {
+    const { raiz, deps } = preparar(conDolares({ identidad: "persona", premios: [0n, 0n, 0n], premioEnMano: { es: "Auriculares", en: "Headphones" } }));
+    pintarGano(raiz, deps, { avisado: false, comprobante: COMPROBANTE, codigo: CODIGO });
+    const memoria: MemoriaDelPlegado = { abierto: true };
+    completarEnDolares(raiz, deps, memoria);
+    expect(raiz.querySelector("#cmp-estado details")).toBeNull();
+  });
+});
+
 describe("donde no corresponde no aparece nada", () => {
   it("con premio en mano Ganaste queda como estaba", () => {
     const { raiz, deps } = preparar(conDolares({ identidad: "persona", premios: [0n, 0n, 0n], premioEnMano: { es: "Auriculares", en: "Headphones" } }));
@@ -309,6 +373,13 @@ describe("cómo llega a la página sin pesar en su entrada", () => {
     const delaPagina = archivosDeLaPagina();
     expect(delaPagina.length).toBeGreaterThan(5);
     expect(delaPagina.filter((archivo) => /ganaste-dolares|[\\/]premio\.ts$/u.test(archivo))).toEqual([]);
+  });
+
+  it("la página le pasa la memoria del plegado a las dos llamadas de completarEnDolares", () => {
+    const fuente = readFileSync("src/campana/celular.ts", "utf8");
+    const conMemoria = fuente.match(/completarEnDolares\(raiz, deps, plegadoDeDolares\)/gu) ?? [];
+    expect(conMemoria).toHaveLength(2);
+    expect(fuente).not.toMatch(/completarEnDolares\(raiz, deps\)/u);
   });
 
   it("no usa ninguna clave del diccionario de la página, que el armado no metería en el HTML", () => {

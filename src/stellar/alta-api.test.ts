@@ -363,6 +363,36 @@ describe("el regalo de quien entra con su cuenta", () => {
     expect(await estado(TOKEN, { url: URL, fetch: f })).toMatchObject({ ok: true, datos: { bienvenida: { estado: "llena", sorteos: 3 } } });
   });
 
+  it("con el gratis por mes, la renovación llega solo si el servidor dice true", async () => {
+    const leer = async (b: unknown) => {
+      const { f } = falso(() => responder(200, { ...estadoSinAcceso, acceso: "admin", bienvenida: b }));
+      const r = await estado(TOKEN, { url: URL, fetch: f });
+      return r.ok ? r.datos.bienvenida : undefined;
+    };
+    expect(await leer({ estado: "lista", sorteos: 5, renovacion: true })).toEqual({ estado: "lista", sorteos: 5, renovacion: true });
+    expect(await leer({ estado: "llena", sorteos: 5, renovacion: true })).toEqual({ estado: "llena", sorteos: 5, renovacion: true });
+    for (const otro of [false, "true", 1, null]) {
+      expect(await leer({ estado: "lista", sorteos: 5, renovacion: otro }), String(otro)).toEqual({ estado: "lista", sorteos: 5 });
+    }
+  });
+
+  it("con el gratis por mes, el mes del servidor llega solo si se entiende", async () => {
+    const leer = async (g: unknown) => {
+      const { f } = falso(() => responder(200, { ...estadoSinAcceso, gratisMes: g }));
+      const r = await estado(TOKEN, { url: URL, fetch: f });
+      expect(r.ok).toBe(true);
+      return r.ok ? r.datos.gratisMes : undefined;
+    };
+    expect(await leer({ mes: "2026-12", faltaMs: 60_000 })).toEqual({ mes: "2026-12", faltaMs: 60_000 });
+    expect(await leer({ mes: "2026-12", faltaMs: 0 })).toEqual({ mes: "2026-12", faltaMs: 0 });
+    // El último día de noviembre el portero ya dice diciembre, con lo que le falta a diciembre: 31 días más casi uno.
+    const casi32 = 32 * 24 * 3_600_000 - 2;
+    expect(await leer({ mes: "2026-12", faltaMs: casi32 })).toEqual({ mes: "2026-12", faltaMs: casi32 });
+    for (const malo of [undefined, null, "2026-12", { mes: "2026-13", faltaMs: 1 }, { mes: "2026-12" }, { mes: "2026-12", faltaMs: -1 }, { mes: "2026-12", faltaMs: 40 * 24 * 3_600_000 }]) {
+      expect(await leer(malo), JSON.stringify(malo)).toBeUndefined();
+    }
+  });
+
   it("el estado con el regalo en null se lee igual y sin regalo", async () => {
     const { f } = falso(() => responder(200, { ...estadoSinAcceso, bienvenida: null }));
     const r = await estado(TOKEN, { url: URL, fetch: f });

@@ -54,6 +54,9 @@ const TABLAS_ALTAS = [
   "CREATE TABLE IF NOT EXISTS derechos (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL, cuenta TEXT, origen TEXT NOT NULL, ref TEXT NOT NULL UNIQUE, sorteos INTEGER NOT NULL, usados INTEGER NOT NULL DEFAULT 0, creado INTEGER NOT NULL, vence INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS derechos_cuenta ON derechos (cuenta, vence)",
   "CREATE INDEX IF NOT EXISTS derechos_usuario ON derechos (usuario)",
+  // Las inscripciones de campaña que Tinkazo devolvió (`Altas.devolverOrganizadora`): cuántos sorteos se habían dado y usado
+  // cuando se devolvió, y el `ref` de quien opera. Un evento devuelto no vuelve a dar acceso.
+  "CREATE TABLE IF NOT EXISTS campanas_devueltas (evento TEXT PRIMARY KEY, cuenta TEXT NOT NULL, dados INTEGER NOT NULL, usados INTEGER NOT NULL, ref TEXT NOT NULL, ms INTEGER NOT NULL)",
   // Un sello de más de 50 ganadores gasta dos sorteos y los puede tomar de dos derechos: una fila por derecho.
   "CREATE TABLE IF NOT EXISTS consumos (hash TEXT NOT NULL, derecho INTEGER NOT NULL, cuantos INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (hash, derecho))",
   "CREATE TABLE IF NOT EXISTS sellos_portero (hash TEXT PRIMARY KEY, organizador TEXT NOT NULL, huella_lista TEXT NOT NULL, ronda INTEGER NOT NULL, ms INTEGER NOT NULL)",
@@ -504,8 +507,14 @@ export class Cupos {
    * La red la rechazó sin que entrara a ningún ledger: no se pagó nada, el cupo vuelve.
    * Lo guardado para su sorteo se suelta (un sello) o se devuelve al sello que lo tenía (un sorteo). Los sorteos
    * oficiales que gastó un sello vuelven a sus derechos.
+   *
+   * Con `ahora`: un sorteo que salió de una renovación del gratis por mes (`mes:<AAAA-MM>:<persona>`, que vence el último
+   * instante de su mes) que ya venció, o a la que le queda menos que `MINIMO_PARA_USAR_MS`, no vuelve a ella: vuelve en un
+   * derecho nuevo del mismo dueño y el mismo origen que vence `VIGENCIA_DEVUELTO_MS` después, como en `devolverSelloTardio`.
+   * Así el sello del último día que se devuelve después del cambio de mes no pierde su sorteo. Los demás derechos, como
+   * siempre: sin renovaciones (con `GRATIS_MES` en "0") nada cambia.
    */
-  devolver(hash: string): void {
+  devolver(hash: string, ahora?: number): void {
     const f = this.buscar(hash);
     if (!f || f.estado === "devuelto") return;
     this.sql.transaccion(() => {
@@ -513,8 +522,28 @@ export class Cupos {
       this.sql.exec(`UPDATE cuentas SET ${f.metodo === "seal" ? "sellos = MAX(0, sellos - 1)" : "sorteos = MAX(0, sorteos - 1)"} WHERE cuenta = ? AND mes = ?`, f.cuenta, f.mes);
       if (f.metodo === "seal") {
         this.sql.exec("DELETE FROM reserva WHERE hash = ?", hash);
-        for (const c of this.filas("SELECT derecho, cuantos FROM consumos WHERE hash = ?", hash)) {
-          this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", Number(c.cuantos), Number(c.derecho));
+        const consumos = this.filas(
+          "SELECT c.derecho AS derecho, c.cuantos AS cuantos, d.vence AS vence, d.usuario AS usuario, d.cuenta AS cuenta, d.origen AS origen, d.ref AS ref FROM consumos c LEFT JOIN derechos d ON d.id = c.derecho WHERE c.hash = ?",
+          hash,
+        );
+        for (const c of consumos) {
+          const cuantos = Number(c.cuantos);
+          const deUnaRenovacion = typeof c.ref === "string" && c.ref.startsWith("mes:");
+          if (ahora !== undefined && deUnaRenovacion && c.vence !== null && c.vence !== undefined && Number(c.vence) - ahora < MINIMO_PARA_USAR_MS) {
+            const origen = ORIGENES.includes(String(c.origen) as OrigenDerecho) ? String(c.origen) : "gratis";
+            this.sql.exec(
+              "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+              c.usuario === null || c.usuario === undefined ? `cuenta:${f.cuenta}` : String(c.usuario),
+              c.cuenta === null || c.cuenta === undefined ? f.cuenta : String(c.cuenta),
+              origen,
+              `devuelto:${hash}:${Number(c.derecho)}`,
+              cuantos,
+              ahora,
+              ahora + VIGENCIA_DEVUELTO_MS,
+            );
+            continue;
+          }
+          this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
         }
         this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
         this.sql.exec("DELETE FROM sellos_portero WHERE hash = ?", hash);
@@ -800,13 +829,15 @@ export class Cupos {
   /**
    * Le da sorteos oficiales a una persona (`usuario`, el id de Pollar, o `cuenta:G…` si la admitió administración),
    * con su cuenta si ya se sabe. Vencen `dias` días después de `ahora`. El `ref` dice de dónde salen (`cupon:<huella>:<usuario>`,
-   * `orden:<id>`, `admin:<ref>`) y es único: el mismo `ref` otra vez no suma nada (`repetido`), aunque lo demás cambie.
+   * `orden:<id>`, `admin:<ref>`) y es único: el mismo `ref` otra vez no suma nada (`repetido`), aunque lo demás cambie. Con
+   * `vence` (un instante en ms, después de `ahora` y a menos de `dias` días), vencen ahí: la renovación del gratis por mes vence a fin de mes.
    */
-  otorgar(d: { usuario: string; cuenta: string | null; origen: OrigenDerecho; ref: string; sorteos: number; dias: number }, ahora: number): { repetido: boolean } {
+  otorgar(d: { usuario: string; cuenta: string | null; origen: OrigenDerecho; ref: string; sorteos: number; dias: number; vence?: number }, ahora: number): { repetido: boolean } {
     if (!texto(d.usuario, 200) || !texto(d.ref, 400)) throw new Error("derecho-forma");
     if (d.cuenta !== null && !StrKey.isValidEd25519PublicKey(d.cuenta)) throw new Error("derecho-cuenta");
     if (!ORIGENES.includes(d.origen)) throw new Error("derecho-origen");
     if (!entre(d.sorteos, 1, 1000) || !entre(d.dias, 1, 3650)) throw new Error("derecho-cantidad");
+    if (d.vence !== undefined && !entre(d.vence, ahora + 1, ahora + 3650 * DIA_MS)) throw new Error("derecho-vence");
     if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", d.ref).length) return { repetido: true };
     this.sql.exec(
       "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
@@ -816,7 +847,7 @@ export class Cupos {
       d.ref,
       d.sorteos,
       ahora,
-      ahora + d.dias * DIA_MS,
+      d.vence ?? ahora + d.dias * DIA_MS,
     );
     return { repetido: false };
   }
@@ -972,7 +1003,8 @@ export class Cupos {
 
   /**
    * Todo lo que hay, para el exporte semanal (con la clave de administración). Con `conAltas` (el portero de mainnet),
-   * también las tablas de las altas: huellas de cupones, canjes, altas, derechos, consumos, sellos, órdenes y pagos.
+   * también las tablas de las altas: huellas de cupones, canjes, altas, derechos, las inscripciones de campaña devueltas,
+   * consumos, sellos, órdenes y pagos.
    */
   exportar(conAltas = false): Record<string, Array<Record<string, unknown>>> {
     return {
@@ -987,6 +1019,8 @@ export class Cupos {
             canjes: this.filas("SELECT * FROM canjes ORDER BY creado"),
             altas: this.filas("SELECT * FROM altas ORDER BY creada"),
             derechos: this.filas("SELECT * FROM derechos ORDER BY id"),
+            // Las inscripciones de campaña que Tinkazo devolvió (`devolverOrganizadora`): lo que decide que un evento no vuelva a dar acceso.
+            campanas_devueltas: this.filas("SELECT * FROM campanas_devueltas ORDER BY ms, evento"),
             consumos: this.filas("SELECT * FROM consumos ORDER BY hash, derecho"),
             // Los sellos que entraron tarde y se devolvieron (`devolverSelloTardio`): van con los consumos que devolvieron.
             devoluciones: this.filas("SELECT * FROM devoluciones ORDER BY ms, hash"),

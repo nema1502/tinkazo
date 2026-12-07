@@ -96,7 +96,7 @@ la firma antes de leer el JSON. Después revisa que tenga `v: 1`, un `evento` v�
 `cierra_ms` y `sorteo_ms` enteros positivos y `premios`, de uno a diez montos enteros en texto. Puede traer `organizadora`, la
 cuenta de Stellar que tiene que sellar: sin ella, sella cualquier cuenta. La firma tiene una sola escritura posible: una firma
 con los bits sobrantes del final distintos de cero no es canónica y no verifica. Un cierre pasado contesta
-`409 {"error":"vencida"}`. Sin llave pública configurada, no se crea ninguna campaña y contesta `503 {"error":"sin-llave"}`.
+`409 {"error":"vencida"}`. Sin llave pública configurada, no se crea ninguna campaña y contesta `503 {"error":"sin-llave"}`. Un texto que firmó la activación automática, de un evento cuya inscripción Tinkazo devolvió, contesta `409 {"error":"evento-devuelto"}` (ver Usar una campaña en esta compu).
 
 | Pedido | Qué hace | Límite o permiso |
 | --- | --- | --- |
@@ -285,8 +285,9 @@ en una ya creada da lo mismo. Todo lo demás de una campaña en curso sigue anda
 solo lectura: apagar el modo en pleno evento no deja a quien ya se anotó sin saber si ganó), quitar, cerrar, sellar, guardar el
 resultado y avisar. La sala guarda el modo en la clave `identidad` de la sala, solo en esas campañas.
 
-La activación al pagar firma las campañas de personas con premios en dólares, cuando las personas están prendidas: es el mismo
-`POST /v1/activar` de una campaña de cuentas, con el mismo costo del servicio. Con las personas apagadas contesta
+La activación al pagar firma las campañas de personas con premios en dólares, cuando las personas están prendidas: es la misma
+ruta `POST /v1/activar`, con el mismo costo del servicio que pagaba una campaña de cuentas (que desde el 30 de noviembre de 2026
+ya no se activa sola: ver el paso 4a de Activar una campaña al pagar). Con las personas apagadas contesta
 `503 personas-apagadas` antes de mirar la sesión o la red, así nadie gasta un tope ni paga por una campaña que la sala después no
 puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace, el premio en mano no se activa solo: un texto con `premio_en_mano`
 da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
@@ -529,11 +530,45 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
 3. Los topes: los de rechazos por conexión (300) y por sesión (5) de la lista de la sala, 60 pedidos por conexión cada 10 minutos
    y 5 campañas distintas por cuenta y por día (`429` con `Retry-After`: `rechazos`, `cupo-conexion`, `cupo-cuenta`). Repetir un
    evento que ya se activó hoy no gasta lugar. Viven en el objeto `Cupos`: ni la sesión ni la dirección se guardan en claro, y los
-   topes diarios de la activación guardan la cuenta como huella con sal del día.
+   topes diarios de la activación guardan la cuenta como huella con sal del día. El tope por cuenta (`cupo-cuenta`) se mira acá,
+   antes del pago, en todas las campañas menos en una de cuentas que todavía no tiene su nota tomada: esa solo abre con un pago de
+   antes del corte, y mira primero ese pago (pasos 4a y 5) para que un `409` no quede escondido detrás de un `429`. Una de cuentas
+   con su nota ya tomada, y cualquier de personas, sí pasa por el tope antes de mirar la red.
 4. La sesión, con el mismo código del alta de quien participa (`pollar.ts`): `401 sesion` (cuenta como rechazo), `403 no-google`
    (siempre en modo estricto, aunque `SOLO_GOOGLE` diga `suave`; también cuenta como rechazo), `403 organizadora` si la cuenta de
    la sesión no es la que nombra el archivo, `502 red` si el proveedor no contesta y `503 sin-pollar` si falta `POLLAR_SECRETO`.
    Estos pasos viven en `verificarQuienOrganiza` (`activar.ts`), que usan también las rutas de Tus campañas.
+4a. Las campañas de cuentas ya no se activan solas. Desde el 30 de noviembre de 2026, una campaña sin `"identidad": "persona"`
+   (de cuentas, que tiene siempre premios en dólares y le crea una cuenta a cada persona que se anota) contesta
+   `409 {"error":"cuentas-con-dolares"}`, después de la sesión y antes del tope por cuenta y del portero: no gasta un lugar del
+   día ni da ningún acceso. En la que pagó antes del corte mira primero ese pago y recién entonces el tope por cuenta, así un `409` no
+   queda escondido detrás de un `429` que manda a esperar. Siguen dos, que la sala de antes ya activaba:
+   - La que ya se activó de cuentas con su pago: la nota de su evento (paso 7) la tomó una campaña de cuentas. El panel vuelve a
+     pedirla para crear la sala más cerca de la hora de abrir, y sigue como siempre, con su pago de los últimos 30 días. Esa pasa
+     por el tope por cuenta antes de mirar la red (paso 3): con el tope lleno es `429 cupo-cuenta` sin pedirle ninguna página a Horizon.
+   - La que pagó su comisión antes del corte, aunque no haya llegado a activarse (la sala o el portero estaban caídos, se cerró la
+     pestaña o el panel esperaba la hora). El corte es la hora del despliegue: se pasa una vez al desplegar, en milisegundos, con
+     `--var CORTE_CUENTAS_MS:<ms>` (ver El orden para desplegarlo, en `docs/operacion.md`). Sin esa variable es la primera vez que
+     despertó el objeto `Cupos` con esta sala, que `probar.mjs` provoca en seguida al crear sus salas. Queda escrito en la tabla
+     `activar_corte` del objeto `Cupos`. La variable solo lo adelanta (si el guardado es posterior) y nunca lo atrasa, y no vale si
+     no tiene 13 cifras, es anterior al 30 de noviembre de 2026 o está en el futuro (`leerCorteDeCuentas`). Al descartarlo, la
+     bitácora lo avisa con corte-cuentas-descartado y el motivo (`motivoDeCorteDescartado`). En el paso 5 solo suma lo pagado
+     antes del corte, y para llegar a los pagos de antes mira hasta 10 páginas en lugar de 3 (los de después se
+     saltan, pero ocupan páginas). Si alcanza, se activa y la nota queda de cuentas. Si no alcanza (no pagó, o pagó después del
+     corte), `409 cuentas-con-dolares` y no `402`: pagar ahora no la abre. Pasados 30 días del corte ningún pago de antes cuenta, y es
+     `409` sin mirar la red. Con tantos pagos que las 10 páginas se acaban ya en los de antes del corte sin que alguno alcance, también
+     `409`: reintentar no los achica. Con Horizon caído, o con páginas sin mirar antes de llegar a los de antes del corte, es
+     `502 red`, como siempre.
+
+   Si la nota de su evento la tomó una campaña de personas, es `409` sin mirar la red: activar primero una de personas no abre
+   después una de cuentas con el mismo evento. La forma la guarda la nota al tomarse (columna `cuentas` de `activar_nota`: 1 de
+   cuentas, 0 de personas). Una nota tomada antes del cambio no la dice (null), y tampoco una que toma un Worker de antes durante
+   el despliegue, que no la pasa: la dice el texto que quedó guardado en Tus campañas, y sin texto cuenta el pago de antes del
+   corte. Lo miran `formaDeLaNota` y `corteDeCuentas` (`activar-cupos.ts`), que solo leen.
+   Pasados los 31 días la nota se libera, como antes, y para entonces el pago ya no cuenta (paso 5): una campaña de cuentas
+   activada hace más de 30 días tampoco se volvía a activar con la sala de antes. El panel no cobra un borrador de cuentas (ver Lo
+   que dice el panel, abajo), y una campaña de cuentas que necesite Tinkazo se firma a mano con la llave de siempre. La regla vive
+   en `esDeCuentasConDolares` (`src/campana/reglas-de-activar.ts`), la misma que mira el panel.
 4b. El evento tiene una sola dueña (ver Tus campañas, abajo): si ya es de otra cuenta, `409 {"error":"evento-ajeno"}` sin mirar
    la red.
 5. El pago, en Horizon de la red principal (solo lectura, sin llave, 8 segundos por pedido y 1 MB por respuesta), en la historia
@@ -541,20 +576,24 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    `COMISION_CUENTA`, exitosos, de una transacción con nota `id` igual a la nota del evento (`notaDeLaComision`), que salgan de
    la cuenta de la sesión y de los últimos 30 días. Se suman. Pagada cuando la suma llega a la comisión menos el costo del retiro
    (`umbralPagado`). Una campaña que paga el evento suma su precio a la comisión, en el mismo pago y con la misma nota, y con
-   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200; si Horizon no contesta o quedan páginas sin mirar antes de llegar al umbral,
-   `502 red` y no firma. Sin pagar, `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el
+   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200 (10 cuando solo cuenta lo pagado antes del corte, paso 4a); si Horizon no contesta o quedan páginas sin mirar antes de llegar al umbral,
+   `502 red` y no firma. La única excepción es la campaña de cuentas con corte (paso 4a): si ya se llegó a los pagos de antes del
+   corte y las 10 páginas se acaban sin que alguno alcance, es `409 cuentas-con-dolares`, porque mirar de nuevo no los achica. Sin pagar, `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el
    umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no
    `402 {"error":"sin-fondos","falta"}`. En una campaña de personas tiene que ser el total de los premios más el costo del retiro
    (`COSTO_RETIRO`) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
    entero. Con dos premios de 50 y el costo en 0,50 son 101, y `falta` es lo que falta para llegar a eso. Con premio en mano no
    hay premios que mandar y el saldo no se mira.
-7. La nota: la primera activación pagada se queda con la nota de su evento por 31 días. Otro evento con la misma nota (dos
-   nombres con la misma huella) no se activa con ese pago: `402 no-pagada`.
+7. La nota: la primera activación pagada se queda con la nota de su evento por 31 días, y guarda si era de cuentas o de personas
+   (no cambia después). Otro evento con la misma nota (dos nombres con la misma huella) no se activa con ese pago:
+   `402 no-pagada`.
 8. El acceso: la sala le pide al portero (`PORTERO_URL`) `POST /v1/alta/organizadora` con la cabecera `x-sala-secreto` y
    `{"cuenta","evento"}`. Es idempotente. Con el tope del día del portero lleno (`429 cupo`), `429 cupo-portero` con
-   `Retry-After` hasta que se libera el lugar más viejo. Si no contesta o rechaza de otra forma (también con `409 evento-usado`,
-   cuando ese evento ya le dio acceso a otra cuenta), `502 acceso` y no firma.
+   `Retry-After` hasta que se libera el lugar más viejo. Con `409 evento-devuelto` (Tinkazo devolvió la inscripción de ese evento
+   y el portero ya no le da acceso), `409 {"error":"evento-devuelto"}` y no firma: reintentar no la reabre, y el panel lo dice sin
+   reintentar solo. Si no contesta o rechaza de otra forma (también con `409 evento-usado`, cuando ese evento ya le dio acceso a otra
+   cuenta), `502 acceso` y no firma.
 9. La firma y, antes de contestar, guardar la campaña de la cuenta para Tus campañas (`503 ocupado` si la escritura falla: activar
    de nuevo es gratis).
 
@@ -563,6 +602,19 @@ un tope. Con todo listo contesta `400 {"error":"forma","campo":"texto"}`. Antes 
 arriba, y `503 sin-portero` si el portero no la atiende con su secreto: la sala le manda `{}` a `/v1/alta/organizadora` y espera
 `400 forma`, que no escribe nada (apagado contesta `503`, con otro secreto `401`, y el de antes no tiene la ruta). Que sí atiende
 se recuerda un minuto. Con cualquier otra respuesta el panel no ofrece pagar.
+
+**Lo que dice el panel con un borrador de cuentas.** El panel de quien organiza toma el borrador, pero no ofrece pagar ni le
+pregunta nada a la sala. Cuando la red dice que no está pagado, dice Esta campaña ya no se activa sola, con la línea Armala de
+nuevo y la gente se anota con Google, y el botón Armarla de nuevo, que suelta el borrador y lleva al armador. Con la bandera de
+las campañas con Google apagada la línea no promete Google. Mientras mira, si no
+puede ver la red o si hay un pago en el aire o en duda, muestra el cobro de siempre (su espera, Sin conexión o la duda, con Volver
+a mirar) sin ofrecer pagar: con la red lenta, una que ya se pagó no ve que no se abre. Si el borrador ya está pagado (una campaña
+que ya se activó y vuelve para crear su sala, o una pagada antes del corte) sigue como siempre y decide la sala. Si la sala igual
+contesta `409 cuentas-con-dolares`, el panel dice Tu pago está a salvo, con el correo de Tinkazo (hola@tinkazo.app) y la nota del
+pago, sin reintentar solo. Si la red vio llegar una parte del pago sin que alcance (una parte pagada antes del cambio), dice
+cuánto llegó, que está a salvo, que no pague más, y el mismo correo y la misma nota. En los dos casos el botón es Escribir a
+Tinkazo, que abre un correo con el evento y la nota en el asunto, y no Armarla de nuevo: soltar el borrador perdería el evento que
+identifica el pago.
 
 Las cuentas, los montos, el emisor y la nota se calculan con las funciones puras del sitio (`src/campana/comision.ts`,
 `src/stellar/comision-config.ts`, `src/stellar/retiro-config.ts`), importadas con ruta relativa y no copiadas: el panel y la sala
@@ -573,7 +625,8 @@ Variables en `wrangler.toml`: `ACTIVAR_AL_PAGAR = "1"`, `COMISION_PB = "200"`, `
 del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangler@4 secret put`: `CAMPANAS_LLAVE_AUTO` (la llave
 privada Ed25519 de la activación automática, 32 bytes en hexadecimal), `SALA_SECRETO` (el mismo secreto que carga el portero, de 32 caracteres o más) y
 `POLLAR_SECRETO` (ya existe). Quien tenga la llave automática puede firmar campañas: vive solo como secreto de Cloudflare, y lo único que la
-mueve es una comisión pagada.
+mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, al desplegar la sala que ya
+no activa solas las campañas de cuentas (paso 4a).
 
 #### El costo del evento
 
@@ -584,6 +637,8 @@ personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL
 - `EVENTO_CON_DOLARES = "0"`: solo con `"1"`, la campaña de personas con premios en dólares paga también el evento.
 - `EVENTO_PRECIO_CHICO = ""` y `EVENTO_PRECIO_GRANDE = ""`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en dólares
   digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
+
+Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). Nacen vacíos y ningún precio está escrito en el código: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
 
 `configDelEvento` (`activar.ts`) exige la activación configurada y los dos precios bien escritos, cada uno de al menos el costo del
 retiro más 1 dólar, y el grande no menor que el chico. Si algo no cuadra devuelve `null` y todo queda como si no existiera: nunca se
@@ -599,6 +654,11 @@ los dos apagados el cuerpo es el de siempre, letra por letra.
 Si el pago entra y la activación falla, la campaña se activa después con el mismo pago: la sala lo cuenta 30 días y la firma de un
 mismo texto es siempre la misma. No hay devolución automática. El orden para prender y apagar, y lo que no se hace con campañas
 pagadas sin activar, están en [docs/operacion.md](../../docs/operacion.md), en El cobro del evento.
+
+**Volver atrás con la sala** (desplegar una versión anterior) pierde el tope en silencio: el tamaño de la campaña (`aforo`, la clave
+`aforo` de la tabla `sala`) lo guarda y lo respeta solo esta versión, y una sala de antes ignora el campo y deja anotar hasta 300
+personas, sin avisar a nadie. Por eso no se vuelve a una sala anterior mientras haya una campaña con tamaño viva: si hay que
+volver, se hace sin campañas abiertas, o antes se cierran las inscripciones de las que lo están.
 
 ### Tus campañas: lo que el servidor guarda de cada cuenta
 
@@ -676,13 +736,15 @@ Con el mismo interruptor, los mismos permisos de origen y la misma verificación
 
 | La campaña está | Respuesta |
 | --- | --- |
-| Sin sala, o con una reserva vieja que nunca se confirmó | `200 {"estado":"activada","texto","firma"}`, o `409 {"error":"terminada"}` si el evento se selló o el cierre pasó. El sitio crea la sala por el camino de siempre |
+| Sin sala, o con una reserva vieja que nunca se confirmó | `200 {"estado":"activada","texto","firma"}`, o `409 {"error":"terminada"}` si el evento se selló o el cierre pasó, o `409 {"error":"evento-devuelto"}` si Tinkazo devolvió su inscripción (ver abajo). El sitio crea la sala por el camino de siempre |
 | Con una reserva reciente (se está creando la sala) | `409 {"error":"ocupado"}` |
 | Con una sala viva | La toma: `200 {"estado":"viva","id","token","vence","fase"}`. El token anterior deja de valer |
 | Con una sala viva en `sellada` | `409 {"error":"sellada"}`. Una sala sellada no se toma: su sorteo se hace en la compu donde se selló |
-| Con una sala muerta, el cierre por delante y la dueña igual | `200 {"estado":"activada","texto","firma","anterior"}`: `anterior` es el token con el que `POST /v1/campana` reemplaza esa sala sin pedir el viejo |
+| Con una sala muerta, el cierre por delante y la dueña igual | `200 {"estado":"activada","texto","firma","anterior"}`: `anterior` es el token con el que `POST /v1/campana` reemplaza esa sala sin pedir el viejo. Con la inscripción devuelta, `409 {"error":"evento-devuelto"}` |
 | Con una sala muerta y el evento sellado o el cierre pasado | `409 {"error":"terminada"}` |
 | Con una sala muerta cuya dueña no es la cuenta (o no dejó dueña) | `404 {"error":"no-existe"}` |
+
+**`409 evento-devuelto`.** Antes de entregar el texto y la firma de una campaña activada, la sala le pregunta al portero si Tinkazo devolvió la inscripción de ese evento (`POST /v1/alta/organizadora/devuelto`, de solo lectura y con el mismo `SALA_SECRETO`, sin secretos nuevos). Si dice que sí, contesta `409 {"error":"evento-devuelto"}` y no entrega nada. Lo mismo hace `POST /v1/campana` con un texto que firmó la activación automática: no crea la sala de un evento devuelto. Un texto que Tinkazo firmó a mano con la llave de siempre no se mira: es la salida para volver a abrir el mismo día y hora a propósito. Si el portero no contesta, contesta mal, tarda más de 3 segundos o es uno de antes sin la ruta, la sala sigue como siempre: un corte nunca frena un evento en vivo. Solo pregunta por una campaña de cuentas o de personas con tamaño (`aforo`), que es la que paga la inscripción: una de personas sin tamaño, como se activa con el cobro del evento apagado, no pregunta nada. Con la activación apagada, o sin `PORTERO_URL` y `SALA_SECRETO`, tampoco. Una sala viva no se toca: la toma y el resto de sus rutas no cambian.
 
 **`404 no-existe`** es la misma respuesta para una campaña de otra cuenta, un evento que no existe y uno que ya venció: no se puede usar para averiguar nada. Un evento sellado no se reabre por ningún camino, tampoco con el token de su sala vieja. Además: `429 {"error":"pausa"}` con `Retry-After` si pasaron menos de 60 segundos desde la toma anterior de esa campaña, y `409 {"error":"ocupado"}` si la toma perdió contra otra.
 

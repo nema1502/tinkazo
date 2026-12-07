@@ -184,7 +184,10 @@ describe("nuevo-juego: encender", () => {
     writeFileSync(join(raiz, "public/juegos/prueba.webp"), "x");
     for (const dir of ["selector", "portada"]) {
       mkdirSync(join(raiz, "public/juegos", dir), { recursive: true });
-      for (const sufijo of ["", "-light"]) writeFileSync(join(raiz, "public/juegos", dir, `prueba${sufijo}.webp`), "x");
+      for (const sufijo of ["", "-light"]) {
+        writeFileSync(join(raiz, "public/juegos", dir, `prueba${sufijo}.webp`), "x");
+        if (dir === "portada") writeFileSync(join(raiz, "public/juegos", dir, `prueba-360${sufijo}.webp`), "x");
+      }
     }
     mkdirSync(join(raiz, "docs/capturas/auditorias"), { recursive: true });
     writeFileSync(join(raiz, "docs/capturas/auditorias/2026-10-26.json"), JSON.stringify({ auditor: "audit-game", objetivo: "prueba", aprobadas: 20, total: 20, fallas: [] }));
@@ -214,7 +217,24 @@ describe("nuevo-juego: encender", () => {
     expect(cat).toContain("captura: true");
     expect(cat).not.toContain("selector: false");
     expect(r.siguientes.join(" ")).toContain("juegos.html");
+    expect(r.siguientes.join(" ")).toContain("srcset");
+    expect(r.siguientes.join(" ")).toContain("sizes");
     expect(() => encender({ raiz, id: "prueba" })).toThrow(/ya está encendido/);
+  });
+
+  it("si faltan las dos imágenes chicas de la portada, el error las nombra", () => {
+    const raiz = juegoListo();
+    rmSync(join(raiz, "public/juegos/portada/prueba-360.webp"));
+    rmSync(join(raiz, "public/juegos/portada/prueba-360-light.webp"));
+    let mensaje = "";
+    try {
+      encender({ raiz, id: "prueba" });
+    } catch (e) {
+      mensaje = e.message;
+    }
+    expect(mensaje).toContain("public/juegos/portada/prueba-360.webp");
+    expect(mensaje).toContain("public/juegos/portada/prueba-360-light.webp");
+    expect(mensaje).toContain("--desde public/juegos/portada --tam 360x203 --out public/juegos/portada");
   });
 
   it("en seco no escribe, y un id que no existe se rechaza", () => {

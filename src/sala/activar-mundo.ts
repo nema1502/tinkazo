@@ -17,6 +17,11 @@ export const LLAVE_AUTO_PRIVADA = ed25519.utils.randomSecretKey();
 export const LLAVE_AUTO_HEX = Buffer.from(LLAVE_AUTO_PRIVADA).toString("hex");
 export const LLAVE_AUTO_PUBLICA = Buffer.from(ed25519.getPublicKey(LLAVE_AUTO_PRIVADA)).toString("hex");
 export const HORA_DE_LA_PRUEBA = Date.UTC(2026, 10, 21, 15, 0, 0);
+/**
+ * El corte de las campañas de cuentas en la prueba (la primera vez que corrió la sala que ya no las activa solas): dos horas
+ * antes de la hora de la prueba. El pago de `pagoCompleto` es de una hora antes, después del corte: no activa una de cuentas.
+ */
+export const CORTE_DE_LA_PRUEBA = HORA_DE_LA_PRUEBA - 2 * 3_600_000;
 const DIA_S = 86_400;
 
 /** Lo que cuesta una campaña de dos premios de 50 dólares digitales con la configuración de la prueba. */
@@ -70,9 +75,19 @@ export interface HorizonFalso {
 }
 
 export interface PorteroFalso {
-  /** Dice que sí, rechaza el secreto, no contesta, está apagado o tiene lleno el tope del día. */
-  modo: "ok" | "rechaza" | "corte" | "apagado" | "cupo";
+  /**
+   * Dice que sí, rechaza el secreto, no contesta, está apagado, tiene lleno el tope del día o dice que Tinkazo devolvió la
+   * inscripción del evento (`409 evento-devuelto` al pedir el acceso).
+   */
+  modo: "ok" | "rechaza" | "corte" | "apagado" | "cupo" | "devuelto";
+  /** Los pedidos de acceso (`POST /v1/alta/organizadora`), con la pregunta del panel. No incluye la pregunta de solo lectura. */
   llamadas: { cabeceras: Record<string, string>; cuerpo: unknown }[];
+  /** Los eventos que la pregunta de solo lectura (`POST /v1/alta/organizadora/devuelto`) dice que se devolvieron. */
+  devueltos: Set<string>;
+  /** Cómo contesta esa pregunta: bien, con una respuesta que no se entiende, o como el portero de antes, sin la ruta. */
+  consulta: "ok" | "basura" | "sin-ruta";
+  /** Las preguntas de solo lectura que llegaron, con sus cabeceras. */
+  consultas: { cabeceras: Record<string, string>; cuerpo: unknown }[];
 }
 
 export interface MundoDeActivar {
@@ -81,7 +96,10 @@ export interface MundoDeActivar {
   portero: PorteroFalso;
   /** Una persona con sesión de Google y su cuenta. */
   organizadora: PersonaDePrueba;
-  /** El texto de una campaña de empresa que esa cuenta puede activar. */
+  /**
+   * El texto de una campaña de empresa de esa cuenta: de cuentas, o de personas con premios en dólares si el mundo se armó con
+   * `{ campana: "personas" }`. Desde el 30 de noviembre de 2026 la sala ya no activa sola una de cuentas.
+   */
   campana(cambios?: Record<string, unknown>): Record<string, unknown>;
   /** El pago que deja pagada la comisión de una campaña de dos premios. */
   pagoCompleto(evento: string, cambios?: Partial<Registro>): Registro;
@@ -100,13 +118,28 @@ export const VARIABLES_DE_ACTIVAR = {
   CAMPANAS_LLAVE_AUTO: LLAVE_AUTO_HEX,
 };
 
-/** Arma el Worker con la activación prendida, un Horizon vacío y un portero que dice que sí. `extra` pisa variables. */
-export async function montarMundoDeActivar(extra: Record<string, string> = {}): Promise<MundoDeActivar> {
-  const mundo = await montarMundo({ ...VARIABLES_DE_ACTIVAR, ...extra });
+/** El identificador de Google de la prueba: con él y `DIFERIDA` en "1" la sala tiene las campañas de personas prendidas. */
+export const CLIENTE_DE_GOOGLE = "cliente-de-prueba.apps.example.org";
+/** Las campañas de personas prendidas en la sala, como en producción. */
+export const PERSONAS_PRENDIDAS = { DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE_DE_GOOGLE };
+
+/**
+ * Arma el Worker con la activación prendida, un Horizon vacío y un portero que dice que sí. `extra` pisa variables. Con
+ * `{ campana: "personas" }` la campaña de la prueba es de personas con premios en dólares (la que se activa sola) y la sala tiene
+ * las personas prendidas, salvo que `extra` diga otra cosa. Sin eso, la de cuentas de siempre, que la sala ya no activa sola.
+ */
+export async function montarMundoDeActivar(
+  extra: Record<string, string> = {},
+  opciones: { campana?: "cuentas" | "personas" } = {},
+): Promise<MundoDeActivar> {
+  const dePersonas = opciones.campana === "personas";
+  const mundo = await montarMundo({ ...VARIABLES_DE_ACTIVAR, ...(dePersonas ? PERSONAS_PRENDIDAS : {}), ...extra });
   const horizon: HorizonFalso = { pagos: [], saldo: "1000.0000000", caido: false, paginasPedidas: 0, cuentasMiradas: [], pagosSinCuenta: false };
-  const portero: PorteroFalso = { modo: "ok", llamadas: [] };
+  const portero: PorteroFalso = { modo: "ok", llamadas: [], devueltos: new Set(), consulta: "ok", consultas: [] };
   const organizadora = personaDePrueba(mundo, 1);
   const delProveedor = globalThis.fetch;
+  // El corte queda fijo, sin depender de la hora en que se montó el mundo.
+  mundo.ejecutar("cupos", "UPDATE activar_corte SET ms = ? WHERE clave = 'cuentas'", CORTE_DE_LA_PRUEBA);
 
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(url));
@@ -146,12 +179,23 @@ export async function montarMundoDeActivar(extra: Record<string, string> = {}): 
         cabeceras[nombre] = valor;
       });
       const cuerpo = JSON.parse(String(init?.body)) as unknown;
-      portero.llamadas.push({ cabeceras, cuerpo });
       const responder = (estado: number, x: unknown): Response => new Response(JSON.stringify(x), { status: estado });
+      // La pregunta de solo lectura: no da acceso ni se cuenta entre los pedidos de acceso.
+      if (u.pathname === "/v1/alta/organizadora/devuelto") {
+        portero.consultas.push({ cabeceras, cuerpo });
+        if (portero.consulta === "sin-ruta") return responder(404, { motivo: "no-existe" });
+        if (portero.modo === "rechaza") return responder(401, { motivo: "secreto" });
+        if (portero.modo === "apagado") return responder(503, { motivo: "apagada" });
+        if (portero.consulta === "basura") return new Response("no es json", { status: 200 });
+        const evento = typeof cuerpo === "object" && cuerpo !== null && "evento" in cuerpo ? String((cuerpo as { evento: unknown }).evento) : "";
+        return responder(200, { devuelto: portero.devueltos.has(evento) });
+      }
+      portero.llamadas.push({ cabeceras, cuerpo });
       if (portero.modo === "rechaza") return responder(401, { motivo: "secreto" });
       if (portero.modo === "apagado") return responder(503, { motivo: "apagada" });
       // Como el portero de verdad: con el secreto bien, un cuerpo sin cuenta es 400 forma y no escribe nada.
       if (typeof cuerpo !== "object" || cuerpo === null || !("cuenta" in cuerpo)) return responder(400, { motivo: "forma" });
+      if (portero.modo === "devuelto") return responder(409, { motivo: "evento-devuelto" });
       if (portero.modo === "cupo") return responder(429, { motivo: "cupo", liberaEn: Date.now() + 2 * 3_600_000 });
       return responder(200, { ok: true, ya: false });
     }
@@ -168,6 +212,7 @@ export async function montarMundoDeActivar(extra: Record<string, string> = {}): 
         v: 1,
         evento: "casa-andina-k7p2",
         red: "mainnet",
+        ...(dePersonas ? { identidad: "persona" } : {}),
         estado: "abierta",
         empresa: { nombre: "Casa Andina", logo: null, color: "verde" },
         lugar: { es: "Feria del libro", en: "Book fair" },

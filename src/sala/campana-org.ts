@@ -36,7 +36,17 @@ export interface SalaDeCampana extends Sala {
  * Por qué la sala no creó la campaña. `personas-apagadas` es que la sala no tiene prendidas las campañas de personas (o las
  * tiene con otro identificador de Google que el sitio): no es una falta de conexión y repetir el pedido no lo arregla.
  */
-export type FallaAlCrear = "forma" | "firma" | "ya-existe" | "vencida" | "cupo-campanas" | "origen" | "personas-apagadas" | "red";
+export type FallaAlCrear =
+  | "forma"
+  | "firma"
+  | "ya-existe"
+  | "vencida"
+  | "cupo-campanas"
+  | "origen"
+  | "personas-apagadas"
+  /** Tinkazo devolvió la inscripción de ese evento: no se crea su sala, y se arma la campaña con el día nuevo. */
+  | "evento-devuelto"
+  | "red";
 /**
  * Lo que puede salir mal en una llamada con token: la sala ya no está, la sala ya no acepta este token (otra compu tomó la
  * campaña), la sala dijo que no, la hora pedida no vale, o no hubo respuesta a tiempo.
@@ -107,6 +117,7 @@ const DE_LA_SALA: Record<string, FallaAlCrear> = {
   origen: "origen",
   "personas-apagadas": "personas-apagadas",
   "personas-configuracion": "personas-apagadas",
+  "evento-devuelto": "evento-devuelto",
 };
 const ES_ID = /^[0-9A-Za-z]{8}$/u;
 const ES_TOKEN = /^[A-Za-z0-9_-]{22}$/u;
@@ -194,7 +205,10 @@ export type MotivoDeActivar =
   | "apagada"
   | "sin-llave"
   | "sin-pollar"
-  | "sin-respuesta";
+  | "sin-respuesta"
+  | "cuentas-con-dolares"
+  /** Tinkazo devolvió la inscripción de ese evento (`409 evento-devuelto`): no se reintenta, y se arma la campaña con el día nuevo. */
+  | "evento-devuelto";
 
 export type ResultadoDeActivar =
   | { ok: true; archivo: { texto: string; firma: string }; evento: string; organizadora: string }
@@ -224,6 +238,10 @@ const DE_ACTIVAR: Record<string, MotivoDeActivar> = {
   "503:sin-portero": "apagada",
   // Una campaña de personas con la sala sin las personas prendidas: no se arregla reintentando enseguida, igual que apagada.
   "503:personas-apagadas": "apagada",
+  // Una campaña de cuentas con premios en dólares: la sala ya no la activa sola. Reintentar no la arregla.
+  "409:cuentas-con-dolares": "cuentas-con-dolares",
+  // Tinkazo devolvió la inscripción de ese evento: reintentar no la reabre.
+  "409:evento-devuelto": "evento-devuelto",
 };
 
 /** Cuánto espera la pregunta de si la sala puede activar: la sala le pregunta al portero, de a 8 segundos. */
@@ -811,6 +829,8 @@ export type MotivoDeRecuperar =
   | "terminada"
   | "sellada"
   | "ocupado"
+  /** Tinkazo devolvió la inscripción de ese evento: no se entrega su archivo. */
+  | "evento-devuelto"
   | "red";
 
 /** Lo que trae una campaña tomada: la sala abierta con su token nuevo, o el archivo firmado para crearla acá. */
@@ -839,7 +859,7 @@ export async function recuperarCampana(
     // ruta con `no-existe`. Un 404 sin eso viene de un intermediario: es una falla pasajera y se puede probar de nuevo. Lo único que
     // apaga la función en la pestaña es el 503 apagada.
     if (r.status === 404) return { ok: false, motivo: error === "no-existe" ? "no-existe" : "red" };
-    if (r.status === 409 && (error === "terminada" || error === "sellada" || error === "ocupado")) return { ok: false, motivo: error };
+    if (r.status === 409 && (error === "terminada" || error === "sellada" || error === "ocupado" || error === "evento-devuelto")) return { ok: false, motivo: error };
     if (r.status === 503 && error === "apagada") return { ok: false, motivo: "sin-funcion" };
     return { ok: false, motivo: motivoComun(r.status, error) ?? "red" };
   }

@@ -42,9 +42,12 @@ const ORIGEN = cuentaDePrueba(5);
 const CONFIG: ConfigDeComision = { pb: 200n, minimo: d(1.5), cuenta: cuentaDePrueba(2), costo: d(0.5), cobros: cuentaDePrueba(1) };
 const FIRMA = "F".repeat(86);
 
-/** Una campaña de 120 sin firma y sin nadie anotada: lo que deja crear-campana.html. */
+/**
+ * Una campaña de personas de 120 sin firma y sin nadie anotada: lo que deja crear-campana.html. Desde el 30 de noviembre de
+ * 2026 una de cuentas ya no se activa sola (ver `campana-sala-cuentas-con-dolares.test.ts`).
+ */
 const borradorDe = (cambios: Record<string, unknown> = {}): string =>
-  JSON.stringify(campanaDeArchivo({ premios: ["1200000000"], anotadas: 0, ...cambios }));
+  JSON.stringify(campanaDeArchivo({ identidad: "persona", premios: ["1200000000"], anotadas: 0, ...cambios }));
 
 interface Mundillo {
   m: Mundo;
@@ -108,6 +111,9 @@ function armar(cambios: Partial<Pick<Mundillo, "red" | "saldo" | "sesion" | "res
     candado: (_nombre, f) => f(),
   };
   m.deps.comision = deps;
+  // Un borrador de personas le pregunta a la sala antes de cobrar: acá dice que puede activar y que tiene las personas listas.
+  m.deps.salaLista = async () => true;
+  m.deps.estadoParaCobrar = async () => ({ listas: true, evento: null });
   m.deps.sesion = async () => x.sesion;
   m.deps.activar = async (p) => {
     x.hecho.push("activar");
@@ -146,7 +152,7 @@ describe("un borrador sin firma", () => {
     const p = nuevoPanel(x.m);
     await eligiendo(x, p);
     expect(vistaDe(p)).toBe("previa");
-    expect(texto(p, "#cpo-h")).toBe("Cargá 122,40 dólares digitales");
+    expect(texto(p, "#cpo-h")).toBe("Cargá 122,90 dólares digitales");
     expect(principales(p).map((b) => b.textContent)).toEqual(["Cargar dólares digitales"]);
     expect(x.m.creadas).toEqual([]);
     expect(x.activaciones).toEqual([]);
@@ -156,7 +162,7 @@ describe("un borrador sin firma", () => {
     const x = armar({ saldo: 0n });
     const p = nuevoPanel(x.m);
     await eligiendo(x, p);
-    expect(texto(p, "#cpo-h")).toBe("Cargá 122,40 dólares digitales");
+    expect(texto(p, "#cpo-h")).toBe("Cargá 122,90 dólares digitales");
     expect(texto(p, "#cpo-premio")).toBe("120,00 dólares digitales");
   });
 
@@ -174,7 +180,7 @@ describe("un borrador sin firma", () => {
     await eligiendo(x, p);
     // Sin sesión el título nombra la campaña y la línea dice lo que sigue y lo que cuesta.
     expect(texto(p, "#cpo-h")).toBe("La campaña de Alcancía Andina está lista");
-    expect(texto(p, "#cpo-linea")).toBe("Entrá con Google y poné 122,40 dólares digitales: 120,00 de premio y 2,40 del servicio.");
+    expect(texto(p, "#cpo-linea")).toBe("Entrá con Google y poné 122,90 dólares digitales: 120,00 de premio, 0,50 de envío y 2,40 del servicio.");
     expect(principales(p).map((b) => b.textContent)).toEqual(["Entrar con Google"]);
     expect($<HTMLElement>(p, "#cpo-comision")).toBeNull();
   });
@@ -481,7 +487,7 @@ describe("pagar y activarse sola", () => {
   });
 
   it("lo que pide una acción de la persona no se reintenta solo", async () => {
-    for (const motivo of ["sesion", "sin-fondos", "no-google", "limite"] as const) {
+    for (const motivo of ["sesion", "sin-fondos", "no-google", "limite", "evento-devuelto"] as const) {
       document.body.innerHTML = "";
       const x = armar();
       const p = nuevoPanel(x.m);
@@ -755,6 +761,31 @@ describe("cuando la sala dice que no", () => {
     await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
   });
 
+  it("evento-devuelto: dice que ese evento se devolvió y ofrece armar la campaña con el día nuevo, sin Probar de nuevo", async () => {
+    const x = pagado();
+    x.respuestas.push(falla("evento-devuelto"));
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    expect(texto(p, "#cpo-h")).toBe("Este evento se devolvió");
+    expect(texto(p, "#cpo-linea")).toBe("Este evento se devolvió. Si cambió el día, armá la campaña con el día nuevo.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Armarla de nuevo"]);
+    expect(botonesDe(p)).not.toContain("Probar de nuevo");
+    expect(x.activaciones).toHaveLength(1);
+    boton(p, "Armarla de nuevo").click();
+    expect(x.irA).toContain("/crear-campana.html");
+  });
+
+  it("evento-devuelto en inglés dice lo mismo, sin reintentar", async () => {
+    const x = pagado();
+    x.m.idioma = "en";
+    x.respuestas.push(falla("evento-devuelto"));
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    expect(texto(p, "#cpo-h")).toBe("This event was refunded");
+    expect(texto(p, "#cpo-linea")).toBe("This event was refunded. If the day changed, build the campaign with the new day.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Build it again"]);
+  });
+
   it("sin fondos: ofrece cargar y, al cerrar la ventana, vuelve a pedir sola", async () => {
     const x = pagado();
     x.respuestas.push(falla("sin-fondos"));
@@ -852,7 +883,7 @@ describe("retomar un borrador", () => {
     const p = nuevoPanel(x.m);
     await suelta(10);
     expect(vistaDe(p)).toBe("previa");
-    expect(texto(p, "#cpo-h")).toBe("Cargá 122,40 dólares digitales");
+    expect(texto(p, "#cpo-h")).toBe("Cargá 122,90 dólares digitales");
   });
 
   it("uno vencido o que no sirve se saca y se dice por qué", async () => {
@@ -973,7 +1004,7 @@ describe("la campaña por activar, sin sesión", () => {
     await suelta(10);
     const empresa = (JSON.parse(borradorDe()) as { empresa: { nombre: string } }).empresa.nombre;
     expect(texto(p, "#cpo-h")).toBe(`La campaña de ${empresa} está lista`);
-    expect(texto(p, "#cpo-linea")).toBe("Entrá con Google y poné 122,40 dólares digitales: 120,00 de premio y 2,40 del servicio.");
+    expect(texto(p, "#cpo-linea")).toBe("Entrá con Google y poné 122,90 dólares digitales: 120,00 de premio, 0,50 de envío y 2,40 del servicio.");
     expect(principales(p).map((b) => b.textContent)).toEqual(["Entrar con Google"]);
     expect(botonesDe(p)).toEqual(["Entrar con Google", "Dejar esta campaña"]);
     expect(p.raiz.hasAttribute("data-borrador")).toBe(true);

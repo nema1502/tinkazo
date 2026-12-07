@@ -14,7 +14,10 @@ import { configDelPortero } from "./stellar/patrocinio-config";
  *   de precios, lo que se compra en los términos), pintado en el idioma de la página.
  * - La lista de precios (`data-paquetes`) sale entera de `GET /v1/alta/precios`, leída con lo mismo que usa el panel
  *   de la compra (`precios`, `ofertaDe` y `varsDelProducto`): los mismos productos, los mismos números y la misma forma
- *   de decirlos. El sitio no tiene ningún precio escrito. Lo pausado no se muestra.
+ *   de decirlos. El sitio no tiene ningún precio escrito. Lo pausado no se muestra. La venta por unidad es una sola fila:
+ *   lo que cuesta cada sorteo que organizás y de cuántos a cuántos se compran, con el mínimo, el máximo y el paso del
+ *   servidor.
+ * - Lo del QR del banco en los términos (`data-con-qr`) queda escondido salvo con la compra con QR a la vista.
  * - Sin respuesta del servidor, o sin nada a la venta, la lista queda vacía y una sola línea lo dice. Nunca un precio
  *   que no vino del servidor.
  * - Con la compra con QR a la vista (`qr`), debajo de la lista una línea dice lo que se suma pagando con QR, la primera
@@ -50,22 +53,38 @@ function pintar(raiz: ParentNode): void {
 
 const poner = (texto: string, vars: Record<string, string>): string => Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, v), texto);
 
+/**
+ * Lo que dice la fila de la venta por unidad, con los números del servidor tal cual: el título, el precio de un sorteo en
+ * dólares digitales y de cuántos a cuántos se compran (con el paso, si no es de a uno), con los días.
+ */
+export function textosDeLaFilaPorUnidad(p: ProductoALaVenta, l: Lang): { titulo: string; precio: string; detalle: string } | null {
+  const u = p.unidad;
+  if (!u) return null;
+  const t = TEXTOS_COBRO[l];
+  const monto = montoVisible(p.usdc, l);
+  const precio = monto === "1" ? (t.prPaqUnidadPrecio1 as string) : poner(t.prPaqUnidadPrecio as string, { usdc: monto });
+  const rango = poner((u.paso === 1 ? t.prPaqRango : t.prPaqRangoPaso) as string, { minimo: String(u.minimo), maximo: String(u.maximo), paso: String(u.paso) });
+  const vale = p.dias === 1 ? (t.prPaqDia1 as string) : poner(t.prPaqDias as string, { dias: String(p.dias) });
+  return { titulo: t.prPaqUnidadT as string, precio, detalle: `${rango} ${vale}` };
+}
+
 /** Una fila de la lista: para qué es, los sorteos y el precio, y por cuántos días valen. Todo con `textContent`. */
 function fila(doc: Document, p: ProductoALaVenta, l: Lang): HTMLLIElement {
   const t = TEXTOS_COBRO[l];
+  const unidad = textosDeLaFilaPorUnidad(p, l);
   const li = doc.createElement("li");
   li.className = "nota";
   li.dataset.producto = p.id;
   const nombre = doc.createElement("h3");
-  nombre.textContent = p.id === "alta" ? (TEXTOS_ALTA_PAGO[l].pagoTitulo as string) : (TEXTOS_ALTA[l].cupoOfSumar as string);
+  nombre.textContent = unidad ? unidad.titulo : p.id === "alta" ? (TEXTOS_ALTA_PAGO[l].pagoTitulo as string) : (TEXTOS_ALTA[l].cupoOfSumar as string);
   const precio = doc.createElement("p");
   const fuerte = doc.createElement("strong");
   fuerte.style.color = "var(--ink)";
-  fuerte.textContent = poner(t.prPaqPrecio as string, varsDelProducto(p, l));
+  fuerte.textContent = unidad ? unidad.precio : poner(t.prPaqPrecio as string, varsDelProducto(p, l));
   precio.append(fuerte);
   const dias = doc.createElement("p");
   const vale = p.dias === 1 ? (t.prPaqDia1 as string) : poner(t.prPaqDias as string, { dias: String(p.dias) });
-  dias.textContent = p.id === "alta" ? `${vale} ${TEXTOS_ALTA[l].altaPrimerPaqueteNota as string}` : vale;
+  dias.textContent = unidad ? unidad.detalle : p.id === "alta" ? `${vale} ${TEXTOS_ALTA[l].altaPrimerPaqueteNota as string}` : vale;
   li.append(nombre, precio, dias);
   return li;
 }
@@ -86,7 +105,8 @@ function pintarLineaDelQr(lista: HTMLElement, estado: EstadoDeLaLista, recargo: 
   if (!linea) {
     linea = lista.ownerDocument.createElement("p");
     linea.dataset.paquetesQr = "";
-    linea.style.cssText = "max-width: 680px; color: var(--ink2); font-size: 16px; margin-top: 12px";
+    // La línea usa la clase de la página para no repetir los valores a mano.
+    linea.className = "precios-texto";
     lista.after(linea);
   }
   linea.textContent = poner(TEXTOS_COBRO[l].prPaqQr as string, { primera: enDolares(recargo.primera, l), siguientes: enDolares(recargo.siguientes, l) });
@@ -128,6 +148,8 @@ export async function montarCobro(o: OpcionesDelCobro): Promise<EstadoDeLaLista 
       puso = true;
     }
   }
+  // Lo del QR del banco se ve solo con la compra con QR a la vista. Con la venta abierta ya viene fuera del template.
+  for (const el of document.querySelectorAll<HTMLElement>("[data-con-qr]")) el.hidden = !(o.pago && o.qr === true);
   // Quien llega desde un enlace a una parte que recién entró (terminos.html#compras) va ahí.
   if (puso && location.hash.length > 1) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
 

@@ -25,7 +25,7 @@ import {
   reservarEventoSql,
 } from "../../workers/sala/src/campana";
 import type { Ejecutar } from "../../workers/sala/src/registro";
-import { HORA_DE_LA_PRUEBA, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
+import { HORA_DE_LA_PRUEBA, PERSONAS_PRENDIDAS, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
 import { firmarParaLaPrueba, personaDePrueba, type PersonaDePrueba } from "./mundo-sala";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
@@ -417,7 +417,7 @@ describe("la lista y la dueña en el Worker entero", () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(HORA_DE_LA_PRUEBA);
-    m = await montarMundoDeActivar();
+    m = await montarMundoDeActivar(PERSONAS_PRENDIDAS);
     b = personaDePrueba(m.mundo, 2);
   });
   afterEach(() => {
@@ -425,8 +425,12 @@ describe("la lista y la dueña en el Worker entero", () => {
     vi.unstubAllGlobals();
   });
 
+  /**
+   * Lo que se activa al pagar es una campaña de personas con premios en dólares: desde el 30 de noviembre de 2026 una de cuentas
+   * ya no se activa sola. Las salas que se crean con un archivo firmado a mano siguen siendo de cuentas.
+   */
   const pedido = (cambios: Record<string, unknown> = {}, sesion: string = m.organizadora.token) => ({
-    texto: JSON.stringify(m.campana(cambios)),
+    texto: JSON.stringify(m.campana({ identidad: "persona", ...cambios })),
     sesion,
   });
   const activarPagada = (cambios: Record<string, unknown> = {}): Promise<Response> => {
@@ -464,7 +468,7 @@ describe("la lista y la dueña en el Worker entero", () => {
     expect((await activarPagada()).status).toBe(200);
     const pedidosDeRed = m.horizon.paginasPedidas;
     const llamadasAlPortero = m.portero.llamadas.length;
-    const delOtra = m.campana({ organizadora: b.cuenta });
+    const delOtra = m.campana({ identidad: "persona", organizadora: b.cuenta });
     m.horizon.pagos = [m.pagoCompleto(EVENTO), m.pagoCompleto(EVENTO, { from: b.cuenta })];
     const r = await m.activar({ texto: JSON.stringify(delOtra), sesion: b.token });
     expect(r.status).toBe(409);
@@ -479,7 +483,7 @@ describe("la lista y la dueña en el Worker entero", () => {
 
   it("un evento con sala de otra cuenta tampoco se activa", async () => {
     await crearSala();
-    const delOtra = m.campana({ organizadora: b.cuenta });
+    const delOtra = m.campana({ identidad: "persona", organizadora: b.cuenta });
     m.horizon.pagos = [m.pagoCompleto(EVENTO, { from: b.cuenta })];
     const r = await m.activar({ texto: JSON.stringify(delOtra), sesion: b.token });
     expect(r.status).toBe(409);
@@ -520,7 +524,7 @@ describe("la lista y la dueña en el Worker entero", () => {
     // Como estaba antes de esta versión: sin dueña, sin revisar y sin lista.
     m.mundo.ejecutar("cupos", "UPDATE eventos_campana SET duena = NULL, revisada = 0");
     m.mundo.ejecutar("cupos", "DELETE FROM campanas_de_cuenta");
-    const delOtra = m.campana({ organizadora: b.cuenta });
+    const delOtra = m.campana({ identidad: "persona", organizadora: b.cuenta });
     m.horizon.pagos = [m.pagoCompleto(EVENTO, { from: b.cuenta })];
     const r = await m.activar({ texto: JSON.stringify(delOtra), sesion: b.token });
     expect(r.status).toBe(409);
@@ -538,7 +542,7 @@ describe("la lista y la dueña en el Worker entero", () => {
     const cierre = await m.mundo.pedir(`/v1/sala/${sala.id}`, { metodo: "DELETE", cabeceras: { Authorization: `Bearer ${sala.token}` } });
     expect(cierre.status).toBe(204);
     m.horizon.pagos = [m.pagoCompleto(EVENTO, { from: b.cuenta })];
-    const r = await m.activar({ texto: JSON.stringify(m.campana({ organizadora: b.cuenta })), sesion: b.token });
+    const r = await m.activar({ texto: JSON.stringify(m.campana({ identidad: "persona", organizadora: b.cuenta })), sesion: b.token });
     expect(r.status).toBe(200);
     expect(m.mundo.ejecutar("cupos", "SELECT revisada FROM eventos_campana")).toEqual([{ revisada: 1 }]);
   });

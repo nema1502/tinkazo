@@ -7,7 +7,7 @@ import "./version-nueva";
 import { $, esc } from "./dom";
 import { pintarLeyenda } from "./ui/leyenda";
 import { filaVisible, htmlDeLosGanadores, lugarDeLaLista } from "./ui/ganadores-de-la-verificacion";
-import { hayLineasDePersona } from "./campana/forma-de-lista";
+import { formaDeLista, hayLineasDePersona } from "./campana/forma-de-lista";
 import { esLineaDePersona } from "./campana/forma-persona";
 import { alCopiarOrden, htmlDeTurnos } from "./ui/lista-de-turnos";
 import { isTurnOrder } from "./modos/turnos";
@@ -476,7 +476,7 @@ function contar(proof: Proof, r: Revision): void {
   cabeza.textContent = t(cabeza.dataset.i);
   // Los pasos se muestran siempre que haya semilla: son los que dejan rehacer la
   // cuenta a mano y ver dónde se rompe. La tarjeta de ganador, en cambio, solo si cuadra.
-  if (r.semilla !== null && primeraVez) renderSteps(r.ronda, r.huella, r.semilla, r.nombres.length, r.ganadores, hayLineasDePersona(r.nombres));
+  if (r.semilla !== null && primeraVez) renderSteps(r.ronda, r.huella, r.semilla, r.nombres.length, r.ganadores, formaDeLista(r.nombres) === "persona");
 
   if (r.veredicto === "mal") {
     // Nunca un ganador sobre un veredicto rojo: esa tarjeta se saca de pantalla
@@ -964,12 +964,13 @@ export function renderSteps(
   randomness: string,
   count: number,
   winners: number[],
-  /** Si la lista sellada trae líneas de persona: esa lista no se baja desde la página, y el paso no pide su archivo. */
-  conLineas = false,
+  /** Si TODAS las filas de la lista sellada son líneas de persona: esa lista no se baja desde la página y el paso no pide
+   * su archivo. Con una lista mezclada o de cuentas o nombres, el paso sigue con el comando de la huella. */
+  listaDePersonas = false,
 ): void {
   $("v-steps").textContent = [
     `# 1. ${t("vStep1")}`,
-    conLineas ? `# ${t("vStep1Personas")}` : `printf '%s' "$(cat lista.txt)" | sha256sum`,
+    listaDePersonas ? `# ${t("vStep1Personas")}` : `printf '%s' "$(cat lista.txt)" | sha256sum`,
     `  → ${hash}`,
     ``,
     `# 2. ${t("vStep2")}`,

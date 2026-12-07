@@ -26,9 +26,9 @@ export function coincide(ruta, patrones) {
   return patrones.some((p) => (p.endsWith("*") ? ruta.startsWith(p.slice(0, -1)) : ruta === p));
 }
 
-/** El juego al que pertenece una imagen (`public/juegos/portada/race-light.webp` es `race`), o null. */
+/** El juego al que pertenece una imagen (`public/juegos/portada/race-light.webp` y la chica `race-360-light.webp` son `race`), o null. */
 export function juegoDeImagen(ruta) {
-  const m = /^public\/juegos\/(?:(?:portada|selector)\/)?([a-z]+)(?:-light)?\.webp$/.exec(ruta);
+  const m = /^public\/juegos\/(?:(?:portada|selector)\/)?([a-z]+)(?:-\d+)?(?:-light)?\.webp$/.exec(ruta);
   return m && m[1] in JUEGOS ? m[1] : null;
 }
 

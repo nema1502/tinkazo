@@ -8,6 +8,10 @@ describe("juegoDeImagen", () => {
     expect(juegoDeImagen("public/juegos/portada/wheel-light.webp")).toBe("wheel");
     expect(juegoDeImagen("public/juegos/selector/guajojo.webp")).toBe("guajojo");
   });
+  it("reconoce las chicas de la portada, de 360", () => {
+    expect(juegoDeImagen("public/juegos/portada/race-360.webp")).toBe("race");
+    expect(juegoDeImagen("public/juegos/portada/wheel-360-light.webp")).toBe("wheel");
+  });
   it("ignora los juegos que ya no están en el selector", () => {
     expect(juegoDeImagen("public/juegos/luz.webp")).toBeNull();
     expect(juegoDeImagen("public/juegos/otro/race.webp")).toBeNull();

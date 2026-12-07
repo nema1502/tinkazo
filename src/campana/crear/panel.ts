@@ -333,8 +333,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    */
   const sinCobro = (): boolean =>
     modoDe(f) === "personas-en-mano" && !(pagaEvento(f) && (pideAforo(f) || cobraEvento(f).tipo === "evento"));
-  /** Se puede activar desde esta página: hay con qué guardar el borrador, no es la demostración (no guarda nada) y hay cobro. */
-  const puedeActivar = (): boolean => deps.activar !== undefined && !deps.demo && !sinCobro();
+  /**
+   * Se puede activar desde esta página: hay con qué guardar el borrador, no es la demostración (no guarda nada), hay cobro y no es
+   * una campaña de cuentas. Una de cuentas (un archivo de cuentas abierto, o el armador sin las campañas con Google) tiene premios
+   * en dólares y la sala ya no la activa sola: se baja como siempre, y la firma Tinkazo.
+   */
+  const puedeActivar = (): boolean => deps.activar !== undefined && !deps.demo && !sinCobro() && modoDe(f) !== "cuentas";
   const clavePaso = (n: NumeroDePaso): string => (n === 6 && puedeActivar() ? CLAVE_DEL_ULTIMO_PASO_CON_ACTIVAR : (CLAVE_DE_PASO[n - 1] ?? "ccPaso1"));
 
   /* --- lo que se calcula del formulario --- */

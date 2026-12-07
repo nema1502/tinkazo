@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
-import { ClicNoPosible, clicHasta, estadoDeLaPagina, puntoDelClic, puntoDelClicEn } from "./vistas-pagina.mjs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  ClicNoPosible,
+  clicHasta,
+  estadoDeLaPagina,
+  problemaDelClicEn,
+  problemaDelClicHecho,
+  puntoDelClic,
+  puntoDelClicEn,
+  vigilarClic,
+  vigilarClicEn,
+} from "./vistas-pagina.mjs";
 
 /**
  * Las funciones que corren DENTRO de la página (se mandan como texto al navegador) se prueban acá contra
@@ -232,5 +242,174 @@ describe("estadoDeLaPagina: lo que la página dice de sí misma", () => {
       throw new Error("sin gráficos");
     };
     expect(estadoDeLaPagina()).toMatchObject({ webgl2: false, renderizador: null });
+  });
+});
+
+const restauraciones = [];
+afterEach(() => restauraciones.splice(0).forEach((f) => f()));
+
+/**
+ * jsdom no deja que una prueba despache un clic de confianza (`isTrusted` es de solo lectura y vale falso). Para
+ * simular el que genera el navegador a partir del ratón se toma el oyente que pone el vigilante y se le pasa un
+ * evento de mentira. Lo que despacha el código de la prueba (`el.click()`) sigue siendo un clic que no es de confianza.
+ */
+function vigilarConConfianza(selector) {
+  // Como en un navegador: un oyente se identifica por la función y por la bandera de captura, y quitarlo con otra bandera no quita nada.
+  const oyentes = [];
+  const altas = [];
+  const bajas = [];
+  const captura = (opciones) => (typeof opciones === "object" && opciones !== null ? Boolean(opciones.capture) : Boolean(opciones));
+  const agregar = window.addEventListener;
+  const sacar = window.removeEventListener;
+  window.addEventListener = (tipo, f, opciones) => {
+    if (tipo === "click") {
+      altas.push({ captura: captura(opciones) });
+      if (!oyentes.some((o) => o.f === f && o.captura === captura(opciones))) oyentes.push({ f, captura: captura(opciones) });
+    }
+    return agregar.call(window, tipo, f, opciones);
+  };
+  window.removeEventListener = (tipo, f, opciones) => {
+    if (tipo === "click") {
+      bajas.push({ captura: captura(opciones) });
+      const k = oyentes.findIndex((o) => o.f === f && o.captura === captura(opciones));
+      if (k >= 0) oyentes.splice(k, 1);
+    }
+    return sacar.call(window, tipo, f, opciones);
+  };
+  // Las funciones de verdad vuelven al terminar la prueba: el vigilante las usa también al darse de baja.
+  restauraciones.push(() => {
+    window.addEventListener = agregar;
+    window.removeEventListener = sacar;
+  });
+  vigilarClic(selector);
+  return {
+    clic: (target) => oyentes.map((o) => o.f).forEach((f) => f({ isTrusted: true, target })),
+    altas,
+    bajas,
+    pendientes: () => oyentes.length,
+  };
+}
+
+describe("vigilarClic y problemaDelClicHecho", () => {
+  it("un clic en el botón vigilado queda anotado como dentro", () => {
+    const el = montar();
+    const v = vigilarConConfianza("#btn");
+    expect(v.altas).toEqual([{ captura: true }]);
+    v.clic(el);
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("al anotar el primer clic el vigilante se da de baja con la misma bandera de captura", () => {
+    const el = montar();
+    const v = vigilarConConfianza("#btn");
+    expect(v.pendientes()).toBe(1);
+    v.clic(el);
+    expect(v.bajas).toEqual([{ captura: true }]);
+    expect(v.pendientes()).toBe(0);
+  });
+
+  it("un clic en un hijo del botón cuenta como dentro", () => {
+    montar('<button id="btn"><span id="icono">+</span></button>');
+    const v = vigilarConConfianza("#btn");
+    v.clic(document.querySelector("#icono"));
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("un clic en otro elemento anota su nombre", () => {
+    montar();
+    const v = vigilarConConfianza("#btn");
+    const cortina = document.createElement("div");
+    cortina.id = "cortina";
+    cortina.className = "capa oscura";
+    document.body.append(cortina);
+    v.clic(cortina);
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: false, destino: "div#cortina.capa" });
+  });
+
+  it("sin clic no hay nada anotado", () => {
+    montar();
+    vigilarClic("#btn");
+    expect(window.__tinkazoClic).toEqual({ llego: false, dentro: false, destino: "" });
+  });
+
+  it("solo anota el primer clic de confianza", () => {
+    const el = montar();
+    const v = vigilarConConfianza("#btn");
+    v.clic(el);
+    const otra = document.createElement("div");
+    otra.id = "otra";
+    document.body.append(otra);
+    v.clic(otra);
+    otra.click();
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("un clic que despacha la página (no es de confianza) no se anota ni gasta el vigilante", () => {
+    const el = montar();
+    const v = vigilarConConfianza("#btn");
+    const otra = document.createElement("div");
+    otra.id = "otra";
+    document.body.append(otra);
+    otra.click();
+    expect(window.__tinkazoClic).toEqual({ llego: false, dentro: false, destino: "" });
+    el.click();
+    expect(window.__tinkazoClic).toEqual({ llego: false, dentro: false, destino: "" });
+    v.clic(el);
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("un clic programático sobre otro elemento no da un falso rechazo", () => {
+    const el = montar();
+    const v = vigilarConConfianza("#btn");
+    const cortina = document.createElement("div");
+    cortina.id = "cortina";
+    document.body.append(cortina);
+    cortina.click();
+    v.clic(el);
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("si el botón se reemplaza por otro con el mismo selector, el clic en el nuevo cuenta como dentro", () => {
+    const el = montar();
+    const v = vigilarConConfianza("#btn");
+    const nuevo = document.createElement("button");
+    nuevo.id = "btn";
+    el.replaceWith(nuevo);
+    v.clic(nuevo);
+    expect(window.__tinkazoClic).toEqual({ llego: true, dentro: true, destino: "" });
+  });
+
+  it("no depende de nada de afuera: sirve como texto dentro del navegador", () => {
+    const texto = String(vigilarClic);
+    expect(texto.startsWith("function vigilarClic(")).toBe(true);
+    expect(texto).not.toMatch(/\bClicNoPosible\b|\bTOPES\b/);
+  });
+
+  it("problemaDelClicHecho dice si no llegó, si cayó afuera o si cayó en el elemento", () => {
+    expect(problemaDelClicHecho("#btn", null)).toBe("");
+    expect(problemaDelClicHecho("#btn", { llego: false, dentro: false, destino: "" })).toBe("#btn: el clic no llegó a la página");
+    expect(problemaDelClicHecho("#btn", { llego: true, dentro: false, destino: "div#cortina.capa" })).toBe("#btn: el clic cayó en div#cortina.capa y no en el elemento");
+    expect(problemaDelClicHecho("#btn", { llego: true, dentro: false, destino: "" })).toBe("#btn: el clic cayó en otro elemento y no en el elemento");
+    expect(problemaDelClicHecho("#btn", { llego: true, dentro: true, destino: "" })).toBe("");
+  });
+
+  it("problemaDelClicEn lee el vigilante y no inventa un fallo si la página cambió", async () => {
+    const page = {
+      async eval() {
+        return JSON.stringify({ llego: true, dentro: false, destino: "div#x" });
+      },
+    };
+    expect(await problemaDelClicEn(page, "#btn")).toBe("#btn: el clic cayó en div#x y no en el elemento");
+    const queLanza = { async eval() { throw new Error("la página cambió"); } };
+    expect(await problemaDelClicEn(queLanza, "#btn")).toBe("");
+    const queDevuelveNull = { async eval() { return "null"; } };
+    expect(await problemaDelClicEn(queDevuelveNull, "#btn")).toBe("");
+  });
+
+  it("vigilarClicEn manda el selector como texto JSON", async () => {
+    const expresiones = [];
+    const page = { async eval(expr) { expresiones.push(expr); } };
+    await vigilarClicEn(page, '#a"b');
+    expect(expresiones[0]).toContain(JSON.stringify('#a"b'));
   });
 });

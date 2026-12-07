@@ -60,6 +60,9 @@ function crear(cambios: Partial<DepsDelCreador> = {}, activa: (texto: string) =>
       return () => window.clearTimeout(temporizador);
     },
     escala: () => () => undefined,
+    // Lo que pide el sitio con las campañas con Google: personas con dólares. Desde el 30 de noviembre de 2026 una campaña de
+    // cuentas no se ofrece activar (ver `panel-con-google.test.ts`).
+    modo: { nueva: "personas-dolares", archivoConDolares: true },
     ...cambios,
   };
   montados.push(montarCreador(raiz, deps));

@@ -79,11 +79,19 @@
   <article class="precios-tarjeta" data-comision>
     <h2 data-i="prCardCompany">Campaña de empresa</h2>
     <p class="precios-numero" data-i="prCardPercentage">{p}</p>
-    <p class="precios-texto" data-i="prCardCompanyLine">Del total de los premios, y al menos {m} dólares digitales.</p>
+    <p class="precios-texto" data-i="prCardCompanyLine" data-i-con-evento="prCardCompanyLineEvento">Del total de los premios, y al menos {m} dólares digitales.</p>
     <a class="sec-link" href="/crear-campana.html" data-i="prComisionLink">Armá tu campaña →</a>
   </article>
   </template>
   </div>
+
+  <!-- La inscripción en tu evento: entra solo con el cobro del evento prendido (src/evento-texto.ts), que cambia {chico} y {grande} por los precios. -->
+  <template data-con-evento>
+  <section class="precios-seccion" data-evento>
+    <h2 class="kicker" data-i="prEventoT">La inscripción en tu evento</h2>
+    <p class="precios-texto" data-i="prEvento" data-i-con-evento="prEventoDolares">Si organizás un evento con premio en mano y querés que la gente se anote sola desde su celular, pagás {chico} dólares digitales por todo el evento hasta 150 personas, y {grande} hasta 300. Lo paga quien organiza, una vez por evento y desde su cuenta. Anotarse es gratis, siempre.</p>
+  </section>
+  </template>
 
   <!-- La compra de sorteos oficiales: entra solo con VITE_ALTA_PAGO (src/paginas-cobro.ts) y la lista la llena el servidor. -->
   <template data-con-cobro>
@@ -110,7 +118,7 @@
   <template data-con-comision>
   <section class="precios-seccion" data-comision>
     <h2 class="kicker" data-i="prComisionT">Lo que cuesta una campaña de empresa</h2>
-    <p class="precios-texto" data-i="prComision">
+    <p class="precios-texto" data-i="prComision" data-i-con-evento="prComisionEvento">
       Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción.
       Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio: para repartir 120, carga {e}. Quien gana recibe el premio entero y anotarse es gratis.</p>
   </section>

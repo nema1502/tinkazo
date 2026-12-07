@@ -97,8 +97,11 @@ describe("cuál llega al diccionario", () => {
     for (const env of [{}, { VITE_ALTA: "1", VITE_ALTA_PAGO: "1", VITE_PATROCINIO_URL_MAINNET: "https://pm.tinkazo.app" }] as Record<string, string>[]) {
       const T = await diccionario(env, "mainnet");
       for (const l of IDIOMAS) {
-        expect(T[l].altaTextoSinVenta, l).toBe(TEXTOS_ALTA_SIN_PAGO[l].altaTexto);
-        expect(T[l].altaYaActivadaSinVenta, l).toBe(TEXTOS_ALTA_SIN_PAGO[l].altaYaActivada);
+        // La caja con la compra en el build y sin el primer paquete a la venta (la venta por unidad sola): solo el cupón, sin
+        // nombrar el de tu evento, que con la compra abierta ya no es lo que pide Oficial.
+        expect(T[l].altaTextoSinVenta, l).toBe(l === "es" ? "Si tenés un cupón, usalo acá." : "If you have a coupon, use it here.");
+        expect(T[l].altaYaActivadaSinVenta, l).toBe(T[l].altaTextoSinVenta);
+        for (const k of ["altaTextoSinVenta", "altaYaActivadaSinVenta"]) expect(T[l][k], `${l} ${k}`).not.toMatch(/cup[oó]n de tu evento|event's coupon|evento|\bevent/i);
         expect(T[l].cupoOfCeroTextoSinVenta, l).toBe(TEXTOS_ALTA_SIN_PAGO[l].cupoOfCeroTexto);
         for (const k of Object.keys(TEXTOS_ALTA_SIN_VENTA[l])) expect(T[l][k], `${l} ${k}`).not.toMatch(COMPRA);
       }

@@ -189,8 +189,11 @@ export const claveDelProducto = (p: ProductoALaVenta): string => {
 
 /* ------------------------------------------------------------ el contador */
 
-/** La cantidad con que abre el contador si el servidor la permite (el diseño: menos, 10, más). */
-export const CANTIDAD_INICIAL = 10;
+/**
+ * La cantidad con que abre el contador si el servidor la permite: 1, que es lo menos que se compra desde la lista del 30 de
+ * noviembre de 2026 (de 1 a 50). Así el botón dice el precio de un solo sorteo y nadie paga de más sin elegirlo.
+ */
+export const CANTIDAD_INICIAL = 1;
 
 /** Las cantidades que se pueden pedir: desde el mínimo, de a `paso`, sin pasar el máximo. */
 export function cantidadesDe(u: NonNullable<ProductoALaVenta["unidad"]>): number[] {
@@ -199,7 +202,7 @@ export function cantidadesDe(u: NonNullable<ProductoALaVenta["unidad"]>): number
   return out;
 }
 
-/** Con qué cantidad abre el contador: 10 si se puede pedir, y si no, el mínimo. */
+/** Con qué cantidad abre el contador: `CANTIDAD_INICIAL` si se puede pedir, y si no, el mínimo. */
 export function cantidadInicial(u: NonNullable<ProductoALaVenta["unidad"]>): number {
   return cantidadesDe(u).includes(CANTIDAD_INICIAL) ? CANTIDAD_INICIAL : u.minimo;
 }

@@ -144,9 +144,13 @@ export const faltaDe = (recibido: string | undefined, total: string): { recibido
  */
 export const NO_SE_VENDE: ReadonlySet<string> = new Set(["pago-apagado", "venta-pausada", "altas-pausadas", "producto", "fuera-del-piloto"]);
 
-/** El texto de un error al pedir la orden, en las pantallas de la compra. */
-export function textoDelErrorDeLaOrden(e: Pick<ErrorDeAlta, "clave" | "vars" | "motivo">): Texto {
-  return NO_SE_VENDE.has(e.motivo) ? { clave: "pagoNoALaVenta" } : { clave: e.clave, vars: e.vars };
+/**
+ * El texto de un error al pedir la orden, en las pantallas de la compra. Si lo que se pidió era el producto por unidad,
+ * que no se vende no habla de un paquete: no hay paquetes (`pagoNoVendemos`). La venta pausada también se dice así, con la
+ * frase corta de siempre: `pagoPausado` no llega a ninguna pantalla.
+ */
+export function textoDelErrorDeLaOrden(e: Pick<ErrorDeAlta, "clave" | "vars" | "motivo">, porUnidad = false): Texto {
+  return NO_SE_VENDE.has(e.motivo) ? { clave: porUnidad ? "pagoNoVendemos" : "pagoNoALaVenta" } : { clave: e.clave, vars: e.vars };
 }
 
 /**

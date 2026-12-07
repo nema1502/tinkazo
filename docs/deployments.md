@@ -72,7 +72,7 @@ Testnet y mainnet comparten los parámetros de renta (al 4 de noviembre de 2026,
 Notas:
 - La verificación BLS es barata: la parte no reembolsable de `draw` (CPU, lectura, tamaño) fue de 29 672 stroops, 0,003 XLM. Es posible gracias a las funciones nativas de BLS12-381 del host, incorporadas por [CAP-0059](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0059.md) en el protocolo 22. Casi todo el fee de `seal` y `draw` es renta de las dos entradas persistentes por 120 días.
 - La renta del código depende del tamaño del módulo compilado, no del WASM crudo: un contrato de 11,4 KB paga como si ocupara unos 110 KB. Mantenerlo chico importa.
-- `extend` puede llamarlo cualquiera; el mantenedor lo corre cuando el TTL baja de 60 días. Si nadie lo hace y las entradas se archivan, la siguiente transacción las restaura pagando la renta (protocolo 23+).
+- `extend` puede llamarlo cualquiera; el mantenedor lo corre cuando el TTL baja de 60 días. Desde el 2 de diciembre de 2026 lo mira cada día `.github/workflows/vigilar-renta.yml` (`scripts/check-renta.mjs --red mainnet --dias 60`): la corrida falla, y GitHub avisa por correo, cuando a la instancia o al código les quedan menos de 60 días, y vuelve a fallar cada día hasta que alguien extienda. Si nadie lo hace y las entradas se archivan, la siguiente transacción las restaura pagando la renta (protocolo 23+).
 
 ## Costo según la cantidad de ganadores
 
@@ -131,7 +131,7 @@ Esta es la renta de 7 días de testnet, y el fee de `draw` queda en una recta ex
 | 2.500 MB (naranja) | ×5,5 | 0,963 | 1,285 | 1,804 | 3,020 | 3,539 |
 | 3.000 MB (el objetivo) | ×10 | 1,749 | 2,334 | 3,278 | 5,489 | 6,433 |
 
-El `draw` de muchos ganadores es el primero que cruza el tope de comisión por transacción del pagador de ese momento (el portero de comisiones o Pollar, según cuál esté encendido, ver [operacion.md](operacion.md)). En mainnet, la comisión de las cuentas que entran con Google la paga Pollar, con un tope de 2 XLM por transacción desde el 11 de noviembre de 2026 (antes era de 100): el `draw` de 100 ganadores lo cruza hacia los 2.840 MB y el de 300, hacia los 2.290 MB. Con el tope de 1 XLM del portero (`TOPE_TX_STROOPS`, que hoy atiende solo la red de prueba), serían hacia los 2.360 y los 2.090 MB. Con tres ganadores ningún tope se toca antes del objetivo. El 11 de noviembre de 2026 el estado bajaba 2,70 MB por hora, así que a ese ritmo ningún cruce tiene fecha; la pendiente la sigue el detector (`pnpm check:red`, niveles de arriba).
+El `draw` de muchos ganadores es el primero que cruza el tope de comisión por transacción del pagador de ese momento (el portero de comisiones o Pollar, según cuál esté encendido, ver [operacion.md](operacion.md)). En mainnet, desde el 11 de noviembre de 2026 la comisión de las cuentas que entran con Google la paga el portero, con su tope de 1 XLM por transacción (`TOPE_TX_STROOPS`): el `draw` de 100 ganadores lo cruza hacia los 2.360 MB y el de 300, hacia los 2.090 MB. Si la pagara Pollar, con su tope de 2 XLM por transacción (antes era de 100), serían hacia los 2.840 y los 2.290 MB. Con tres ganadores ningún tope se toca antes del objetivo. El 11 de noviembre de 2026 el estado bajaba 2,70 MB por hora, así que a ese ritmo ningún cruce tiene fecha; la pendiente la sigue el detector (`pnpm check:red`, niveles de arriba).
 
 ## Vigilancia de la red
 

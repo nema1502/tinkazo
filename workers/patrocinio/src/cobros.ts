@@ -81,15 +81,27 @@ export const AJUSTE_VENTA_PAUSADA = "venta_pausada";
 /** Lo más que se convierte en sorteos de un solo pago que llegó de más o dos veces: el resto queda suelto, para devolverlo. */
 export const CONVERSION_MAXIMA = 50;
 /**
- * Con la venta por unidad, un pago chico sin orden no escribe fila: USDC por debajo de 0,50 (estricto: el costo de un retiro de
- * 0,50 se sigue anotando) y otra moneda por debajo de 1 unidad. Suma al contador del día y el cursor pasa por encima.
+ * Con la venta por unidad, un pago chico sin orden no escribe fila: USDC por debajo de 0,10 y otra moneda por debajo de 1
+ * unidad. Suma al contador del día y el cursor pasa por encima. El umbral del USDC queda muy por debajo de lo que llega al
+ * pagar un sorteo (desde el 95 % de 0,50, 0,475): todo pago que alguien manda para organizar, aunque llegue sin la nota, con
+ * la nota mal copiada o con lo que descontó un exchange, queda en los sueltos y se puede asignar o devolver. Lo de abajo
+ * son centavos que nadie manda para comprar: así llenar los sueltos con basura cuesta 0,10 por fila, que además llegan a
+ * la cuenta de cobros. Y aunque alguien lo pague, la lista de los sueltos pone primero el USDC más grande
+ * (`sueltos`), así un pago de verdad no queda tapado, y `/estado` cuenta los sueltos nuevos del día (`sueltosHoy`).
  */
-export const CHICO_USDC = 5_000_000;
+export const CHICO_USDC = 1_000_000;
 export const CHICO_OTRO = 10_000_000;
 /** El ajuste con los pagos chicos sin fila del día (UTC): `{"dia":"AAAA-MM-DD","n":…}`. Solo cifras. */
 export const AJUSTE_PAGOS_CHICOS = "cobros_chicos_dia";
 /** Con la venta por unidad, los costos de retiro que quedaron sueltos se buscan solo en las últimas 72 horas. */
 export const RECLASIFICAR_MS = 72 * 3_600_000;
+/** Cuántos sueltos mira cada vuelta de `reclasificarCostos`. */
+export const RECLASIFICAR_POR_VUELTA = 500;
+/**
+ * Con la venta por unidad, por dónde sigue `reclasificarCostos` en la vuelta siguiente: `<ms>:<operación>` del último suelto
+ * que miró. Vacío, desde el principio de las 72 horas. Así recorre los sueltos por páginas y no repite siempre los mismos.
+ */
+export const AJUSTE_RECLASIFICAR = "cobros_reclasificar_desde";
 /**
  * La alarma de cobros, con la venta por unidad: mientras la orden viva más nueva tenga menos de `VIGILAR_PRIMERO_MS`, lee los
  * pagos cada `VIGILAR_CADA_MS`. Después, cada `VIGILAR_DESPUES_MS`, hasta que vence. Sin órdenes vivas, no lee.
@@ -826,16 +838,26 @@ export class Cobros {
       return;
     }
     try {
-      // Con la venta por unidad, solo lo de las últimas 72 horas: lo viejo ya se miró y no atrasa cada lectura.
+      // Con la venta por unidad, solo lo de las últimas 72 horas (lo viejo ya se miró y no atrasa cada lectura), y por
+      // páginas: cada vuelta sigue desde donde quedó la anterior, así muchos sueltos que no son costos no tapan los nuevos.
+      const desde = this.vigilante ? this.reclasificarDesde() : null;
       const reciente = this.vigilante ? " AND ms > ?" : "";
+      const despues = desde ? " AND (ms > ? OR (ms = ? AND operacion > ?))" : "";
       const candidatos = this.filas(
         [
-          "SELECT operacion, tx, de, monto FROM pagos_sueltos",
-          `WHERE estado = 'suelto' AND activo = 'USDC' AND orden IS NULL AND motivo IN ('sin-nota','nota-desconocida')${reciente}`,
-          "ORDER BY ms, operacion LIMIT 500",
+          "SELECT operacion, tx, de, monto, ms FROM pagos_sueltos",
+          `WHERE estado = 'suelto' AND activo = 'USDC' AND orden IS NULL AND motivo IN ('sin-nota','nota-desconocida')${reciente}${despues}`,
+          `ORDER BY ms, operacion LIMIT ${RECLASIFICAR_POR_VUELTA}`,
         ].join(" "),
         ...(this.vigilante ? [ahora - RECLASIFICAR_MS] : []),
+        ...(desde ? [desde.ms, desde.ms, desde.operacion] : []),
       );
+      if (this.vigilante) {
+        // Página llena: la vuelta siguiente sigue desde el último. Si no, la próxima empieza de nuevo desde el principio.
+        const ultimo = candidatos.length >= RECLASIFICAR_POR_VUELTA ? candidatos[candidatos.length - 1] : undefined;
+        const sigue = ultimo ? `${Number(ultimo.ms)}:${String(ultimo.operacion)}` : "";
+        if (sigue !== (this.cupos.ajuste(AJUSTE_RECLASIFICAR) ?? "")) this.cupos.fijarAjuste(AJUSTE_RECLASIFICAR, sigue, ahora);
+      }
       for (const c of candidatos) {
         if (costos.costoDeRetiro([String(c.tx)], String(c.de), Number(c.monto))) {
           const cobrado = "UPDATE pagos_sueltos SET motivo = 'costo-retiro', estado = 'cobrado' WHERE operacion = ? AND estado = 'suelto'";
@@ -845,6 +867,22 @@ export class Cobros {
     } catch {
       // Una consulta que falla no tumba la lectura de los pagos: queda para la vuelta siguiente.
     }
+  }
+
+  /** Por dónde sigue `reclasificarCostos`, o null para empezar desde el principio. */
+  private reclasificarDesde(): { ms: number; operacion: string } | null {
+    const m = /^(\d{1,16}):(\S+)$/.exec(this.cupos.ajuste(AJUSTE_RECLASIFICAR) ?? "");
+    return m ? { ms: Number(m[1]), operacion: m[2] as string } : null;
+  }
+
+  /**
+   * Cuántos pagos sin orden quedaron sueltos hoy (UTC, por la hora del pago): sin nota, con una nota que no es de ninguna
+   * orden o de otra moneda. Para `/estado`: si sube de golpe, alguien está llenando los sueltos.
+   */
+  sueltosHoy(ahora: number): number {
+    const dia = Date.parse(`${diaUtc(ahora)}T00:00:00Z`);
+    const consulta = "SELECT COUNT(*) AS n FROM pagos_sueltos WHERE orden IS NULL AND motivo IN ('sin-nota','nota-desconocida','otro-activo') AND ms >= ?";
+    return Number(this.filas(consulta, dia)[0]?.n ?? 0);
   }
 
   /** Los costos de retiro cobrados desde `desde` (ms): cuántos y cuánto suman, en diezmillonésimas de USDC. Para `/estado`. */
@@ -1071,9 +1109,14 @@ export class Cobros {
     };
   }
 
-  /** Los pagos sueltos sin resolver, del más viejo al más nuevo (hasta 500). */
+  /**
+   * Los pagos sueltos sin resolver, del más viejo al más nuevo (hasta 500). Con la venta por unidad, primero el USDC y, en
+   * cada moneda, del más grande al más chico (y a igual monto, del más viejo al más nuevo): así muchos pagos chicos no tapan
+   * un pago de verdad sin nota en la lista de administración.
+   */
   sueltos(limite = 500): FilaSuelto[] {
-    return this.filas("SELECT * FROM pagos_sueltos WHERE estado = 'suelto' ORDER BY ms, operacion LIMIT ?", limite).map((f) => this.filaSuelto(f));
+    const orden = this.vigilante ? "CASE WHEN activo = 'USDC' THEN 0 ELSE 1 END, monto DESC, ms, operacion" : "ms, operacion";
+    return this.filas(`SELECT * FROM pagos_sueltos WHERE estado = 'suelto' ORDER BY ${orden} LIMIT ?`, limite).map((f) => this.filaSuelto(f));
   }
 
   /** Cuántos pagos sueltos hay sin resolver, para `/estado`. */

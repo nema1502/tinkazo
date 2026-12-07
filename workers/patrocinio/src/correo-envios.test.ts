@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { T0, montarAltas } from "./altas-prueba";
-import { AJUSTE_CORREO_CERRADO, AJUSTE_CORREO_DIA, AJUSTE_CORREO_HASTA } from "./config";
+import { AJUSTE_CORREO_CERRADO, AJUSTE_CORREO_DIA, AJUSTE_CORREO_HASTA, type Env } from "./config";
 import type { ContenidoDelCorreo, Mensajero, ResultadoDelEnvio } from "./correo-bienvenida";
 import {
   CUOTA_AGOTADA,
@@ -28,8 +28,8 @@ const MANANA = Date.UTC(2026, 10, 15, 0, 1, 0);
 /** Inventada: la dirección de la ficha de cada persona de la prueba. */
 const correoDe = (usuario: string) => `${usuario}@correo.test`;
 
-function montar(o: { responder?: (para: string) => Promise<ResultadoDelEnvio>; antesDeMandar?: () => void } = {}) {
-  const m = montarAltas();
+function montar(o: { responder?: (para: string) => Promise<ResultadoDelEnvio>; antesDeMandar?: () => void; env?: Partial<Env> } = {}) {
+  const m = montarAltas(o.env ?? {});
   const mandados: Array<{ para: string } & ContenidoDelCorreo> = [];
   const mensajero: Mensajero = {
     async mandar(para, contenido) {
@@ -461,5 +461,22 @@ describe("el estado", () => {
     expect(t.envios.resumen()).toMatchObject({ topeDia: 25 });
     t.m.cupos.fijarAjuste(AJUSTE_CORREO_DIA, "40", T0);
     expect(t.envios.resumen()).toMatchObject({ topeDia: 40 });
+  });
+});
+
+describe("con el gratis por mes", () => {
+  it("la renovación de un mes siguiente no genera otro correo: sale una sola vez por persona", async () => {
+    const t = montar({ env: { GRATIS_MES: "1" } });
+    const p = await t.regalo("usr_uno");
+    t.m.mover(21 * MINUTO);
+    await t.envios.vuelta();
+    expect(t.mandados).toHaveLength(1);
+    // El 1 de diciembre a las 00:00 de La Paz lo recibe otra vez, con la referencia del mes.
+    t.m.mover(Date.parse("2026-12-01T04:00:00.000Z") - t.m.hora());
+    expect((await t.m.gratis(p.token)).cuerpo.regalo).toBe("dado");
+    t.m.mover(21 * MINUTO);
+    await t.envios.vuelta();
+    expect(t.mandados).toHaveLength(1);
+    expect(t.m.altas.regalosParaCorreo(0, 10).map((r) => r.usuario)).toEqual(["usr_uno"]);
   });
 });

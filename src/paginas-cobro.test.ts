@@ -125,6 +125,10 @@ describe("con la compra en el build", () => {
       return p && !p.hidden ? (p.textContent ?? "") : null;
     };
     expect(qr()).toBe("Pagando con el QR de tu banco, en bolivianos, se suman 4 dólares la primera vez y 0,50 dólares las siguientes. La primera vez incluye verificar tu identidad.");
+    // Usa la clase de las demás notas de la página y no lleva estilo en línea.
+    const linea = document.querySelector<HTMLElement>("[data-paquetes-qr]");
+    expect(linea?.className).toBe("precios-texto");
+    expect(linea?.hasAttribute("style")).toBe(false);
     setLang("en");
     expect(qr()).toBe("Paying with your bank's QR, in bolivianos, adds US$4 the first time and US$0.50 after that. The first time includes verifying your identity.");
     setLang("es");
@@ -174,6 +178,44 @@ describe("con la compra en el build", () => {
     expect(compras?.scrollIntoView).toHaveBeenCalled();
     // Sin lista de precios, no le pregunta nada al servidor.
     expect(f).not.toHaveBeenCalled();
+    // Sin la compra con QR, lo del QR del banco queda escondido.
+    for (const k of ["tmCompraPagoQr", "tmCompraDatosQr"]) expect(compras?.querySelector<HTMLElement>(`[data-i="${k}"]`)?.hidden, k).toBe(true);
+  });
+
+  it("terminos.html con la compra con QR a la vista: lo del QR del banco se ve", async () => {
+    document.body.innerHTML = cuerpo("terminos.html");
+    await montarCobro({ pago: true, qr: true, fetch: servidor(VENTA), url: PORTERO });
+    for (const k of ["tmCompraPagoQr", "tmCompraDatosQr"]) {
+      const el = document.querySelector<HTMLElement>(`[data-i="${k}"]`);
+      expect(el?.hidden, k).toBe(false);
+      expect(el?.textContent, k).toBe(TEXTOS_COBRO.es[k]);
+    }
+  });
+});
+
+describe("la venta por unidad en precios.html", () => {
+  const UNIDAD = { producto: "sorteo", usdc: "0.50", minimo: 1, maximo: 50, paso: 1, dias: 365 };
+  const POR_UNIDAD = { red: "mainnet", pago: true, alta: null, paquetes: [], unidad: UNIDAD };
+
+  it("una sola fila: cada sorteo que organizás, su precio en dólares digitales y de cuántos a cuántos, todo del servidor", async () => {
+    document.body.innerHTML = cuerpo("precios.html");
+    expect(await montarCobro({ pago: true, fetch: servidor(POR_UNIDAD), url: PORTERO })).toBe("vendiendo");
+    expect(filas()).toEqual(["Cada sorteo que organizás 0,50 dólares digitales Comprás de 1 a 50. Para usar en 365 días."]);
+    setLang("en");
+    expect(filas()).toEqual(["Each draw you run 0.50 digital dollars You buy from 1 to 50. To use within 365 days."]);
+  });
+
+  it("con otro precio, otro mínimo y otro paso, dice los del servidor", async () => {
+    document.body.innerHTML = cuerpo("precios.html");
+    await montarCobro({ pago: true, fetch: servidor({ ...POR_UNIDAD, unidad: { ...UNIDAD, usdc: "1", minimo: 5, paso: 5, dias: 180 } }), url: PORTERO });
+    expect(filas()).toEqual(["Cada sorteo que organizás Un dólar digital Comprás de 5 a 50, de a 5. Para usar en 180 días."]);
+  });
+
+  it("pausada, ningún precio: dice que no hay sorteos oficiales a la venta", async () => {
+    document.body.innerHTML = cuerpo("precios.html");
+    expect(await montarCobro({ pago: true, fetch: servidor({ ...POR_UNIDAD, unidad: { ...UNIDAD, pausado: true } }), url: PORTERO })).toBe("nada");
+    expect(filas()).toEqual([]);
+    expect(nota()).toBe(TEXTOS_COBRO.es.prPaqNada);
   });
 });
 

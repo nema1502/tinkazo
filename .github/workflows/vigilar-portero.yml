@@ -9,7 +9,10 @@
 # mira si el portero está apagado o devuelto a Pollar (no paga ningún sello ni sorteo), si le falta su llave,
 # si los créditos de Pollar están cerca del piso o por debajo, si la cuenta patrocinadora está baja, si las
 # altas están pausadas, si hay firmas de cuentas de Google sin explicar por encima del tope o si el patrocinio de
-# la app en Pollar no está todo apagado; también si algo de eso no se pudo leer o si el portero no contestó
+# la app en Pollar tiene algo prendido que no se espera. Con la venta, los pagos de premios, los retiros o las altas
+# de premio prendidos se aceptan las banderas de PATROCINIO_PERMITIDO, y sin nada de eso se espera todo apagado.
+# sponsor_trustlines queda prendida porque paga la línea del USDC de las cuentas de Google. También avisa si algo de
+# eso no se pudo leer o si el portero no contestó
 # (scripts/lib/vigilar-portero.mjs).
 #
 # Que falle es el aviso: GitHub manda un correo por la corrida fallida. Pero no un correo por hora por el mismo

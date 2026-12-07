@@ -17,10 +17,12 @@ const h = vi.hoisted(() => ({
   consultas: 0,
   /** Lo que dice el flujo del regalo: cuántos sorteos puede recibir la cuenta ahora, o `null`. */
   regalo: null as number | null,
+  /** Hasta cuándo vale lo leído del regalo, como lo dice el flujo con el plazo del servidor, o `null` si no lo dice. */
+  hasta: null as number | null,
   preguntasDelRegalo: 0,
   recibidos: 0,
   /** Cómo sale «Recibirlos». */
-  recibe: "dado" as "dado" | "sin-sorteos" | "error",
+  recibe: "dado" as "dado" | "lleno" | "ya" | "lleno-con-sorteos" | "ya-con-sorteos" | "sin-sorteos" | "error",
   paquetes: [] as { id: string; usdc: string; sorteos: number; dias: number }[],
   puede: true,
   practicar: vi.fn(),
@@ -40,6 +42,10 @@ vi.mock("./cuenta-lista-flujo", () => ({
   regaloDisponible: async () => {
     h.preguntasDelRegalo++;
     return h.regalo;
+  },
+  leerElRegalo: async () => {
+    h.preguntasDelRegalo++;
+    return { disponible: h.regalo, nuncaTuvo: null, ...(h.hasta === null ? {} : { hasta: h.hasta }) };
   },
   recibirRegalo: async () => {
     h.recibidos++;
@@ -104,6 +110,7 @@ beforeEach(async () => {
   h.estados = [portero(13)];
   h.consultas = 0;
   h.regalo = null;
+  h.hasta = null;
   h.preguntasDelRegalo = 0;
   h.recibidos = 0;
   h.recibe = "dado";
@@ -445,6 +452,26 @@ describe("«Recibirlos» en la línea del cupo", () => {
     expect(texto("cupo-premios-prueba")).toBe("Sortear en Prueba");
   });
 
+  it.each(["lleno", "ya", "lleno-con-sorteos", "ya-con-sorteos"] as const)(
+    "sin el gratis por mes, si Recibirlos contesta %s no se suma ninguna línea: la de cero, como siempre",
+    async (recibe) => {
+      h.estados = [portero(0)];
+      h.regalo = 3;
+      h.recibe = recibe;
+      iniciarCupo();
+      await esperar();
+      await esperar();
+      h.estados = [portero(0)];
+      (document.getElementById("cupo-recibir") as HTMLButtonElement).click();
+      await esperar();
+      await esperar();
+      await esperar();
+      expect(texto("cupo-linea")).toBe("Se te acabaron los sorteos oficiales. Usá otro cupón o seguí gratis en Prueba.");
+      expect(document.getElementById("cupo-regalo")).toBeNull();
+      expect(texto("cupo-recibir")).toBeNull();
+    },
+  );
+
   it("si el servidor contestó sin sorteos, no se ofrece más y la línea vuelve a la de cero", async () => {
     h.estados = [portero(0)];
     h.regalo = 3;
@@ -459,5 +486,218 @@ describe("«Recibirlos» en la línea del cupo", () => {
     await esperar();
     expect(texto("cupo-linea")).toBe("Se te acabaron los sorteos oficiales. Usá otro cupón o seguí gratis en Prueba.");
     expect(texto("cupo-recibir")).toBeNull();
+  });
+});
+
+describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  /** Los módulos otra vez, con la compuerta prendida: el diccionario se arma al importarlo. */
+  const conGratisMes = async (): Promise<void> => {
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+    vi.resetModules();
+    ({ app } = await import("../state"));
+    ({ iniciarCupo, anotarSellosDeAUno } = await import("./cupo-patrocinio"));
+    app.frozen = null;
+  };
+
+  it("con sorteos que quedan y los de este mes sin recibir: la línea sigue diciendo cuántos quedan, y el ofrecimiento va debajo con Recibirlos", async () => {
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBe(1);
+    expect(texto("cupo-linea")).toBe("Te quedan 13 sorteos oficiales. 3 vencen el 14 de enero.");
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+    expect(document.getElementById("cupo-regalo")?.nextElementSibling?.id).toBe("cupo-recibir");
+  });
+
+  it("con sorteos que no alcanzan para los premios de a uno, el aviso sigue a la vista junto al ofrecimiento", async () => {
+    await conGratisMes();
+    h.estados = [portero(3)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    anotarSellosDeAUno([1, 1, 1, 1, 1]);
+    expect(texto("cupo-linea")).toBe("Te quedan 3 sorteos oficiales. Vencen el 14 de enero.");
+    expect(texto("cupo-premios")).toBe("Tu sorteo tiene 5 premios y te quedan 3.");
+    expect(texto("cupo-premios-prueba")).toBe("Sortear en Prueba");
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("con pocos sorteos y la venta abierta, Sumar sorteos sigue a la vista junto al ofrecimiento", async () => {
+    await conGratisMes();
+    h.pago = true;
+    h.paquetes = [{ id: "p10", usdc: "9", sorteos: 10, dias: 365 }];
+    h.estados = [portero(2)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(texto("cupo-sumar")).toBe("Sumar sorteos");
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("con cero sorteos, como siempre: el ofrecimiento va en lugar de la línea, sin línea aparte", async () => {
+    await conGratisMes();
+    h.estados = [portero(0)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(texto("cupo-linea")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-regalo")).toBeNull();
+    expect(document.getElementById("cupo-linea")?.nextElementSibling?.id).toBe("cupo-recibir");
+  });
+
+  it("si cambia el mes de Bolivia con la página abierta, la próxima vez que se pinta se vuelve a preguntar", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T03:00:00.000Z"));
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = null;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    const antes = h.preguntasDelRegalo;
+    expect(antes).toBeGreaterThanOrEqual(1);
+    expect(texto("cupo-recibir")).toBeNull();
+    // En el mismo mes, pintar otra vez no pregunta.
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(13) } }));
+    await esperar();
+    const mismoMes = h.preguntasDelRegalo;
+    // El 1 de diciembre a las 00:00 de La Paz: lo sabido de noviembre ya no vale.
+    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    h.regalo = 5;
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(13) } }));
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBeGreaterThan(mismoMes);
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("con Sumar sorteos y el ofrecimiento, los botones quedan siempre en el mismo orden al volver a pintar", async () => {
+    await conGratisMes();
+    h.pago = true;
+    h.paquetes = [{ id: "p10", usdc: "9", sorteos: 10, dias: 365 }];
+    h.estados = [portero(2)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    const orden = (): (string | undefined)[] => {
+      const linea = document.getElementById("cupo-linea");
+      const sumar = linea?.nextElementSibling;
+      const ofrecimiento = sumar?.nextElementSibling;
+      return [sumar?.id, ofrecimiento?.id, ofrecimiento?.nextElementSibling?.id];
+    };
+    expect(orden()).toEqual(["cupo-sumar", "cupo-regalo", "cupo-recibir"]);
+    ganan(2);
+    expect(orden()).toEqual(["cupo-sumar", "cupo-regalo", "cupo-recibir"]);
+    ganan(1);
+    document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(2) } }));
+    expect(orden()).toEqual(["cupo-sumar", "cupo-regalo", "cupo-recibir"]);
+  });
+
+  it.each([
+    ["lleno", "Ahora no hay sorteos gratis para dar."],
+    ["ya", "Los sorteos gratis de este mes ya los recibiste."],
+    ["lleno-con-sorteos", "Ahora no hay sorteos gratis para dar."],
+    ["ya-con-sorteos", "Los sorteos gratis de este mes ya los recibiste."],
+  ] as const)("con sorteos, si Recibirlos contesta %s, la línea lo dice y deja de ofrecerlo", async (recibe, dice) => {
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = 5;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    h.recibe = recibe;
+    h.estados = [portero(13)];
+    (document.getElementById("cupo-recibir") as HTMLButtonElement).click();
+    await esperar();
+    await esperar();
+    await esperar();
+    expect(h.recibidos).toBe(1);
+    expect(texto("cupo-linea")).toBe("Te quedan 13 sorteos oficiales. 3 vencen el 14 de enero.");
+    expect(texto("cupo-regalo")).toBe(dice);
+    expect(texto("cupo-recibir")).toBeNull();
+    // Al volver a pintar sigue igual, sin volver a preguntar.
+    const preguntas = h.preguntasDelRegalo;
+    ganan(2);
+    await esperar();
+    expect(texto("cupo-regalo")).toBe(dice);
+    expect(texto("cupo-recibir")).toBeNull();
+    expect(h.preguntasDelRegalo).toBe(preguntas);
+  });
+
+  it("con la pestaña abierta en el cambio de mes, al volver a ella se pregunta otra vez y aparece Recibirlos", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T03:00:00.000Z"));
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = null;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(texto("cupo-recibir")).toBeNull();
+    const antes = h.preguntasDelRegalo;
+    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    h.regalo = 5;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBeGreaterThan(antes);
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("con el reloj del aparato adelantado, lo leído vale hasta el fin del mes del servidor y después se pregunta otra vez", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Para el aparato ya es diciembre, para el servidor faltan 2 segundos de noviembre.
+    const ahora = Date.parse("2026-12-01T04:00:01.000Z");
+    vi.setSystemTime(new Date(ahora));
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = null;
+    h.hasta = ahora + 2_000;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(texto("cupo-recibir")).toBeNull();
+    const antes = h.preguntasDelRegalo;
+    // Vencido el plazo del servidor, ya es diciembre para él: se pregunta y aparece Recibirlos.
+    vi.setSystemTime(new Date(ahora + 3_000));
+    h.regalo = 5;
+    h.hasta = Date.parse("2027-01-01T04:00:00.000Z");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBeGreaterThan(antes);
+    expect(texto("cupo-regalo")).toBe("Ya podés recibir tus 5 sorteos gratis de este mes.");
+    expect(texto("cupo-recibir")).toBe("Recibirlos");
+  });
+
+  it("si ya recibió los de este mes, la línea de siempre y sin el botón Recibirlos", async () => {
+    await conGratisMes();
+    h.estados = [portero(13)];
+    h.regalo = null;
+    iniciarCupo();
+    await esperar();
+    await esperar();
+    expect(h.preguntasDelRegalo).toBe(1);
+    expect(texto("cupo-linea")).not.toBeNull();
+    expect(texto("cupo-linea")).not.toContain("Ya podés recibir");
+    expect(document.getElementById("cupo-recibir")).toBeNull();
   });
 });

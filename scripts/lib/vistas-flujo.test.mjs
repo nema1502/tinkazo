@@ -80,6 +80,12 @@ describe("el flujo de auditores a pedido: seguridad", () => {
     for (const p of todos) expect(p).toMatch(/^\s*persist-credentials: false$/m);
   });
 
+  it("el paso de checkout de la herramienta baja todo el historial para comprobar la rama", () => {
+    const paso = pasos(trabajos().capturas).find((p) => p.includes("path: herramienta"));
+    expect(paso).toBeDefined();
+    expect(paso).toMatch(/^\s*fetch-depth: 0$/m);
+  });
+
   it("el trabajo de capturas no usa la caché de pnpm", () => {
     const capturas = trabajos().capturas;
     expect(capturas).toBeDefined();

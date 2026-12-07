@@ -45,6 +45,8 @@ BIENVENIDA_DIA = ""
 BIENVENIDA_HORA = ""
 BIENVENIDA_POR_IP = ""
 RESERVA_REGALO_CREDITOS = "3000"
+GRATIS_MES = "0"
+GRATIS_MES_TOPE = "100"
 
 # ---------- El portero de mainnet: otro Worker, en pm.tinkazo.app ----------
 # `npx wrangler@4 deploy --env mainnet`, con la palabra de quien mantiene el proyecto. Las variables y el objeto NO se
@@ -102,10 +104,10 @@ CUENTA_COBROS = "GDMIGGM2J7GL24JL3UB5DLSTMMWFP5XTE3SDTTDZSPUFH7VMKFINKAO6"
 CUENTA_SORTEADORA = ""
 # producto:usdc:sorteos:dias. Mal escrito, no se vende nada. Los de la venta con la persona firmando su sorteo: 3 sorteos
 # por 4 USDC a 90 días y 10 por 10 USDC a un año, sin el de 50.
-# La venta por unidad se prende con el producto por unidad solo, PRECIOS = "sorteo:1:1:365" (1 USDC por sorteo, de 5 a
-# 50 por pago, que valen un año), junto con ALTAS_PAGO = "1". Sin alta ni p10, porque las páginas públicas dicen
+# La venta por unidad se prende con el producto por unidad solo, PRECIOS = "sorteo:0.50:1:365" (0,50 USDC por sorteo, de 1
+# a 50 por pago, de a uno, que valen un año), junto con ALTAS_PAGO = "1". Sin alta ni p10, porque las páginas públicas dicen
 # que cada sorteo se paga y vale un año, y con paquetes mezclados eso sería falso. Lo que eso apaga es a propósito: el
-# primer paquete pago deja de ofrecerse (ya no hace falta, porque los primeros 3 sorteos se regalan al activar la cuenta)
+# primer paquete pago deja de ofrecerse (ya no hace falta, porque los sorteos gratis se dan al activar la cuenta)
 # y la compra con QR queda sin producto hasta que se rehaga para vender por unidad.
 # Mientras no esté "sorteo" acá, la venta, la lectura de los pagos y la alarma son las de siempre.
 PRECIOS = "alta:4:3:90,p10:10:10:365"
@@ -162,8 +164,10 @@ CARGA_MINIMO_BS = "0"
 # las siguientes.
 RECARGO_QR = "4:0.50"
 # Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR (las líneas y
-# los envíos de cuentas co-firmadas). Van antes de prenderlas en Pollar, así la vigilancia no avisa. Solo cambian lo que
-# espera la vigilancia: el portero no paga nada distinto. Vacía: se espera todo apagado.
+# los envíos de cuentas co-firmadas). La lista rige con la venta, los pagos de premios, los retiros o las altas de
+# premio prendidos, y sponsor_trustlines paga la línea del USDC de las cuentas de Google. Van antes de prenderlas en
+# Pollar, así la vigilancia no avisa. Solo cambian lo que espera la vigilancia: el portero no paga nada distinto. Vacía,
+# o con la venta, los pagos de premios, los retiros y las altas de premio cerrados: se espera todo apagado.
 PATROCINIO_PERMITIDO = "sponsor_transfer_cosigned,sponsor_trustlines"
 # Sellos oficiales por cuenta y por mes; en mainnet los sorteos del mes son tantos como los sellos.
 MAX_SELLOS_MES = "100"
@@ -174,8 +178,9 @@ POR_IP_POR_HORA = "3000"
 TOPE_GENERAL_STROOPS = "150000000"
 # Lo guardado para el draw de cada sello: el de mainnet (unos 824.000 stroops) más la mitad.
 RESERVA_SORTEO_STROOPS = "1236000"
-# Los pagos de premios, los retiros y el alta de quien ganó. Cada forma se prende sola con "1" y solo con ALTAS = "1": las tres
-# nacen apagadas ("0"), y con todo en "0" el portero se comporta como antes. Prenderlas pide desplegar con la palabra de quien mantiene el proyecto.
+# Los pagos de premios, los retiros y el alta de quien ganó. Cada forma se prende sola con "1" y solo con ALTAS = "1". En el
+# código las tres nacen apagadas ("0"), y con todo en "0" el portero se comporta como antes. En la red principal están en "1",
+# como se ve abajo. Cambiarlas pide desplegar con la palabra de quien mantiene el proyecto.
 # El portero paga la comisión de la red de un pago de premio desde una cuenta del libro hacia la cuenta de quien ganó.
 PAGOS_PREMIO = "1"
 # El portero paga la comisión de un retiro: dos pagos de USDC, el primero a la persona y el segundo, el costo, a CUENTA_COBROS.
@@ -198,7 +203,7 @@ ALTAS_PREMIO_DIA = "100"
 # y CREDITOS_POR_ALTA en "0", dar el regalo no aparta nada: sus sorteos se pagan cuando se usan.
 BIENVENIDA = "1"
 # Los sorteos del regalo (de 1 a 10) y los días que valen (de 1 a 365).
-BIENVENIDA_SORTEOS = "3"
+BIENVENIDA_SORTEOS = "5"
 BIENVENIDA_DIAS = "60"
 # Frenos de emergencia, todos sueltos: vacíos o en "0" no hay tope. Regalos por día y por hora entre todos, y por conexión
 # en 24 horas (en un evento todos salen por la misma: no se pone). En caliente: bienvenida_dia, bienvenida_hora y bienvenida_ip.
@@ -212,6 +217,16 @@ BIENVENIDA_POR_IP = ""
 # CREDITOS_POR_ALTA en "0" no guarda ninguno. Los cupones, los premios y las órdenes miran el piso solo. Hasta 50000. En
 # caliente: reserva_regalo (de 1 a 50000, y 0 vuelve a este valor).
 RESERVA_REGALO_CREDITOS = "3000"
+# El gratis por mes: solo "1" lo prende. Prendido, cada persona puede pedir BIENVENIDA_SORTEOS sorteos oficiales gratis una
+# vez por mes de Bolivia (UTC-4). Los de la primera vez valen BIENVENIDA_DIAS días, como siempre. Los de cada renovación
+# valen hasta el último instante de su mes y no pasan al siguiente (pedidos en las últimas 24 horas del mes, son los del mes
+# siguiente). Los frenos por día, hora y conexión cuentan solo personas nuevas, y el margen de arriba frena también a quien
+# renueva. En "0" o vacía, el regalo de siempre: una sola vez por persona.
+GRATIS_MES = "1"
+# Cuántas personas renuevan el gratis en un mes, entre todas: de 0 a 100000. El primer regalo no cuenta ni se frena por
+# este tope. Lleno, quien renueva no recibe los sorteos (causa "mes"). En caliente: gratis_mes_tope (de 1 a 100000, y 0
+# vuelve a este valor). Solo se lee con GRATIS_MES en "1".
+GRATIS_MES_TOPE = "100"
 # El acceso automático de quien organiza una campaña (POST /v1/alta/organizadora, que llama la sala con su secreto SALA_SECRETO
 # cuando comprueba que la comisión del evento se pagó): cuántos sorteos recibe por campaña, por cuántos días valen y cuántas
 # cuentas se admiten en 24 horas entre todas. Sin SALA_SECRETO cargado la ruta contesta 503 apagada. Los días son 10 y no 7: una

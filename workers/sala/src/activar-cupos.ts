@@ -27,8 +27,44 @@ import {
 } from "./campana";
 import type { Ejecutar } from "./registro";
 
-/** Las tablas de los topes y de la lista de Tus campañas. Se crean junto con las demás del objeto. */
-export function crearTablasDeActivar(sql: Ejecutar): void {
+/** El día del cambio de las campañas de cuentas: un corte anterior no puede ser (sería un número en segundos, o un error). */
+export const PRIMER_CORTE_POSIBLE_MS = Date.UTC(2026, 10, 30);
+
+/**
+ * El corte de las campañas de cuentas que se pasó al desplegar (`CORTE_CUENTAS_MS`), o undefined si no está o no tiene forma:
+ * milisegundos Unix enteros, desde el día del cambio y no en el futuro.
+ */
+export function leerCorteDeCuentas(valor: string | undefined, ahora: number): number | undefined {
+  if (valor === undefined || !/^\d{13}$/.test(valor)) return undefined;
+  const ms = Number(valor);
+  return Number.isSafeInteger(ms) && ms >= PRIMER_CORTE_POSIBLE_MS && ms <= ahora ? ms : undefined;
+}
+
+/** Por qué `leerCorteDeCuentas` descartó un valor mal escrito. */
+export type MotivoDeCorteDescartado = "mal-formado" | "anterior" | "futuro";
+
+/**
+ * Dice por qué `leerCorteDeCuentas` descartó el valor, para avisarlo en la bitácora. Null si no se pasó la variable (lo normal
+ * en todos los despliegues menos uno) o si vale. Las dos funciones coinciden: una devuelve undefined solo cuando la otra devuelve
+ * un motivo, salvo cuando no se pasó la variable.
+ */
+export function motivoDeCorteDescartado(valor: string | undefined, ahora: number): MotivoDeCorteDescartado | null {
+  if (valor === undefined) return null;
+  if (!/^\d{13}$/.test(valor)) return "mal-formado";
+  const ms = Number(valor);
+  if (ms < PRIMER_CORTE_POSIBLE_MS) return "anterior";
+  if (ms > ahora) return "futuro";
+  return null;
+}
+
+/**
+ * Las tablas de los topes y de la lista de Tus campañas. Se crean junto con las demás del objeto. `ahora` es el instante en que
+ * el objeto las crea: la primera vez que corre la sala que ya no activa sola las campañas de cuentas queda escrito como el corte
+ * (ver `corteDeCuentas`). `corteFijo` es la hora del despliegue, si se pasó (`leerCorteDeCuentas`): se escribe en lugar de
+ * `ahora`, y si el corte guardado es posterior lo adelanta. Así un pago hecho entre el despliegue y el primer despertar del objeto
+ * no cuenta como anterior. Nunca lo atrasa: un pago que ya no abría una de cuentas no la abre después.
+ */
+export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now(), corteFijo?: number): void {
   // La tabla de eventos, con sus columnas nuevas, antes que nada: el listado y la activación nunca tocan una que no existe.
   crearTablaDeEventos(sql);
   // Tus campañas: una fila por cuenta y evento, y un evento tiene una sola cuenta (el índice único lo hace imposible de otra forma).
@@ -49,7 +85,15 @@ export function crearTablasDeActivar(sql: Ejecutar): void {
   sql(`CREATE TABLE IF NOT EXISTS activar_rechazos ${porVentana}`);
   sql("CREATE TABLE IF NOT EXISTS activar_ficha (ficha TEXT NOT NULL, ventana INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ficha, ventana))");
   sql("CREATE TABLE IF NOT EXISTS activar_cuenta (cuenta TEXT NOT NULL, dia TEXT NOT NULL, evento TEXT NOT NULL, PRIMARY KEY (cuenta, dia, evento))");
-  sql("CREATE TABLE IF NOT EXISTS activar_nota (nota TEXT PRIMARY KEY, evento TEXT NOT NULL, hasta INTEGER NOT NULL)");
+  sql("CREATE TABLE IF NOT EXISTS activar_nota (nota TEXT PRIMARY KEY, evento TEXT NOT NULL, hasta INTEGER NOT NULL, cuentas INTEGER)");
+  // Con qué forma se tomó la nota: 1 una campaña de cuentas, 0 una de personas. Las filas de antes del cambio quedan sin decirlo
+  // (null), y la columna se les suma una vez sin tocarlas.
+  const deLaNota = sql<{ name: string }>("PRAGMA table_info(activar_nota)").map((columna) => columna.name);
+  if (!deLaNota.includes("cuentas")) sql("ALTER TABLE activar_nota ADD COLUMN cuentas INTEGER");
+  // El corte de las campañas de cuentas: la primera vez que corrió esta sala. Un pago de antes todavía activa una de cuentas.
+  sql("CREATE TABLE IF NOT EXISTS activar_corte (clave TEXT PRIMARY KEY, ms INTEGER NOT NULL)");
+  sql("INSERT OR IGNORE INTO activar_corte (clave, ms) VALUES ('cuentas', ?)", corteFijo ?? ahora);
+  if (corteFijo !== undefined) sql("UPDATE activar_corte SET ms = ? WHERE clave = 'cuentas' AND ms > ?", corteFijo, corteFijo);
   // Los listados y las tomas de cada cuenta por ventana de 10 minutos, para las rutas de Tus campañas.
   sql(`CREATE TABLE IF NOT EXISTS cuenta_ritmo ${porVentana}`);
 }
@@ -62,13 +106,67 @@ export const DIAS_DE_LA_NOTA = 31;
  * millones de nombres se pueden encontrar dos eventos con la misma nota, y un solo pago activaría los dos. La primera
  * activación pagada se queda con la nota por 31 días; otro evento con la misma nota no se activa con ese pago. El mismo
  * evento siempre la vuelve a tomar. No guarda nada personal: la nota y el evento ya son públicos en la red y en la sala.
+ *
+ * Guarda también la forma de la campaña que la tomó (`cuentas`), y no la cambia después: así una campaña de cuentas sigue
+ * activándose solo si su evento ya se activó de cuentas (ver `formaDeLaNota`). Una fila de antes del cambio, que no la dice, la
+ * toma de una campaña de cuentas que se vuelve a activar. Sin `cuentas` (un Worker de antes del cambio, durante el despliegue)
+ * la fila queda sin decirlo, como las de antes: nunca se escribe que es de personas si no se sabe.
  */
-export function tomarNota(sql: Ejecutar, a: { nota: string; evento: string; ahora: number }): boolean {
+export function tomarNota(sql: Ejecutar, a: { nota: string; evento: string; ahora: number; cuentas?: boolean }): boolean {
   sql("DELETE FROM activar_nota WHERE hasta < ?", a.ahora);
   const duena = sql<{ evento: string }>("SELECT evento FROM activar_nota WHERE nota = ?", a.nota)[0];
-  if (duena !== undefined) return duena.evento === a.evento;
-  sql("INSERT INTO activar_nota (nota, evento, hasta) VALUES (?, ?, ?)", a.nota, a.evento, a.ahora + DIAS_DE_LA_NOTA * 86_400_000);
+  if (duena !== undefined) {
+    if (duena.evento !== a.evento) return false;
+    if (a.cuentas === true) sql("UPDATE activar_nota SET cuentas = 1 WHERE nota = ? AND cuentas IS NULL", a.nota);
+    return true;
+  }
+  sql(
+    "INSERT INTO activar_nota (nota, evento, hasta, cuentas) VALUES (?, ?, ?, ?)",
+    a.nota,
+    a.evento,
+    a.ahora + DIAS_DE_LA_NOTA * 86_400_000,
+    a.cuentas === undefined ? null : a.cuentas ? 1 : 0,
+  );
   return true;
+}
+
+/** Si el texto firmado de una campaña es de personas. Un texto que no se entiende no lo es. */
+function textoDePersonas(texto: string): boolean {
+  try {
+    const x = JSON.parse(texto) as unknown;
+    return typeof x === "object" && x !== null && (x as { identidad?: unknown }).identidad === "persona";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Con qué forma ya se activó este evento con su pago, sin tomar la nota ni borrar nada: `cuentas` si la nota la tomó una campaña
+ * de cuentas, `otra` si la tomó una de personas, y null si la nota no es de este evento (nadie la tomó, venció a los 31 días o es
+ * de otro evento). Una fila de antes del cambio no dice su forma: la dice el texto que quedó guardado en Tus campañas, y sin
+ * texto es null.
+ */
+export function formaDeLaNota(sql: Ejecutar, a: { nota: string; evento: string; ahora: number }): "cuentas" | "otra" | null {
+  const fila = sql<{ evento: string; cuentas: number | null }>(
+    "SELECT evento, cuentas FROM activar_nota WHERE nota = ? AND hasta >= ?",
+    a.nota,
+    a.ahora,
+  )[0];
+  if (fila === undefined || fila.evento !== a.evento) return null;
+  if (fila.cuentas === 1) return "cuentas";
+  if (fila.cuentas === 0) return "otra";
+  const texto = sql<{ texto: string }>("SELECT texto FROM campanas_de_cuenta WHERE evento = ?", a.evento)[0]?.texto;
+  if (texto === undefined) return null;
+  return textoDePersonas(texto) ? "otra" : "cuentas";
+}
+
+/**
+ * El corte de las campañas de cuentas, en milisegundos: la primera vez que corrió la sala que ya no las activa solas. Solo un
+ * pago anterior activa una de cuentas que nunca se activó.
+ */
+export function corteDeCuentas(sql: Ejecutar, ahora: number): number {
+  sql("INSERT OR IGNORE INTO activar_corte (clave, ms) VALUES ('cuentas', ?)", ahora);
+  return sql<{ ms: number }>("SELECT ms FROM activar_corte WHERE clave = 'cuentas'")[0]?.ms ?? ahora;
 }
 
 /** Cuántos segundos faltan para que termine la ventana. */

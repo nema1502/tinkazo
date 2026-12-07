@@ -5,10 +5,25 @@ import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
-import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml } from "./src/stellar/comision-config";
+import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
-import { problemasDeLasPaginasConCobro, problemasDeLasPaginasEnOficial, problemasDelRegaloSinDar } from "./src/alta-textos-con-cobro";
+import {
+  aplicarGratisMes,
+  conGratisMesEnLaPagina,
+  gratisMesEnElBuild,
+  problemasDeLasPaginasConCobro,
+  problemasDeLasPaginasEnOficial,
+  VARIABLES_DEL_PORTERO_DE_LA_VENTA,
+  VARIABLES_DEL_PORTERO_DEL_GRATIS_MES,
+  problemasDelGratisMes,
+  problemasDeLaVentaConElPortero,
+  problemasDelGratisMesConElPortero,
+  problemasDelNumeroDelGratisMes,
+  problemasDelRegaloSinDar,
+  sorteosDelGratisMes,
+} from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
+import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 
 type Dict = Record<string, unknown>;
@@ -36,11 +51,22 @@ function textosPorPagina(): Plugin {
   const raiz = __dirname;
   const i18n = resolve(raiz, "src/i18n.ts");
   let cache: { cuando: number; T: Record<"es" | "en", Dict> } | null = null;
+  /**
+   * El gratis por mes en este build (`VITE_GRATIS_MES=1`), con su número (`VITE_GRATIS_MES_SORTEOS`), o `null`: los textos de
+   * cada página dicen lo mismo que su HTML.
+   */
+  let gratisMes: number | null = null;
+  /** El entorno del build: con la venta abierta a todos, el diccionario de cada página dice la compra. */
+  let entorno: Record<string, string> = {};
 
   const diccionario = async (): Promise<Record<"es" | "en", Dict>> => {
     const cuando = Math.max(statSync(i18n).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
     if (cache?.cuando !== cuando) {
       const { module } = await runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
+      // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
+      aplicarCobroAlDiccionario(module.T, entorno);
+      if (gratisMes !== null) aplicarGratisMes(module.T, gratisMes);
       cache = { cuando, T: module.T };
     }
     return cache.T;
@@ -74,6 +100,11 @@ function textosPorPagina(): Plugin {
 
   return {
     name: "tinkazo:textos-por-pagina",
+    configResolved(c) {
+      const env = loadEnv(c.mode, __dirname, ["VITE_"]);
+      gratisMes = gratisMesEnElBuild(env) ? sorteosDelGratisMes(env) : null;
+      entorno = env;
+    },
     transformIndexHtml: {
       order: "post",
       async handler(_html, ctx) {
@@ -87,7 +118,7 @@ function textosPorPagina(): Plugin {
 
         const T = await diccionario();
         const claves = new Set<string>();
-        const delHtml = [...fuente.matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|i-con-comision|label-i|titulo-clave|desc-clave)="([^"]+)"/g)].map((m) => m[1] as string);
+        const delHtml = [...fuente.matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|i-con-comision|i-con-evento|label-i|titulo-clave|desc-clave)="([^"]+)"/g)].map((m) => m[1] as string);
         for (const k of delHtml) {
           if (typeof T.es[k] !== "string" || typeof T.en[k] !== "string") {
             this.warn(`${ctx.path}: la clave "${k}" no es una cadena en los dos idiomas de src/i18n.ts`);
@@ -159,10 +190,10 @@ function validarModoPremios(): Plugin {
 const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/costo-del-retiro-portada.ts"];
 
 /**
- * La publicación de producción con la compra de sorteos prendida no sale mientras las páginas digan lo de antes: que es
- * gratis para todos, que los precios se publican pronto o que no se venden paquetes, o con lo de la compra todavía en un
- * `<template data-con-cobro>` (`src/alta-textos-con-cobro.ts`). El HTML se cambia en el mismo commit que la prende. Las
- * vistas previas, la CI y los builds locales no se frenan: ahí se prueba la compra.
+ * La publicación de producción con la venta de sorteos abierta no sale mientras las páginas, como salen construidas
+ * (`compraEnLasPaginas`), digan lo de antes: que es gratis para todos, que los precios se publican pronto o que no se venden
+ * paquetes, o con lo de la compra todavía en un `<template data-con-cobro>`, o sin `FECHA_DEL_COBRO`
+ * (`src/alta-textos-con-cobro.ts`). Las vistas previas, la CI y los builds locales no se frenan: ahí se prueba la compra.
  *
  * Con la misma lectura frena la publicación de producción que abre en Oficial (`VITE_STELLAR_NETWORK`) mientras las
  * páginas que ve primero quien llega digan que Oficial pide el cupón de tu evento (`problemasDeLasPaginasEnOficial`).
@@ -170,18 +201,33 @@ const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src
  * Y frena toda publicación de producción cuyas páginas o diccionarios prometan los primeros 3 sorteos oficiales gratis
  * sin `VITE_REGALO=1` (`problemasDelRegaloSinDar`): esas frases se leen aunque el sitio abra en Prueba, y no pueden salir
  * antes de que el portero dé el regalo.
+ *
+ * Y frena todo build (no solo el de producción) con `VITE_GRATIS_MES=1` sin `VITE_GRATIS_MES_SORTEOS` de 1 a 10, el número
+ * que dicen las páginas (`problemasDelNumeroDelGratisMes`). La publicación de producción con `VITE_GRATIS_MES=1` tampoco
+ * sale si el portero de la red principal, como está en `workers/patrocinio/wrangler.toml`, no tiene `GRATIS_MES = "1"` y
+ * `BIENVENIDA_SORTEOS` igual a `VITE_GRATIS_MES_SORTEOS` (`problemasDelGratisMesConElPortero`).
+ *
+ * Y la publicación de producción con la venta abierta a todos tampoco sale si el portero de la red principal, como está en el
+ * mismo archivo, todavía no vende por unidad: `PRECIOS` tiene que ser el producto por unidad solo y `ALTAS_PAGO` tiene que ser
+ * `"1"` (`problemasDeLaVentaConElPortero`). Ese freno lee el archivo del repositorio, no el portero que está desplegado: lo que
+ * asegura que el portero ya vende es el orden de despliegue de `docs/operacion.md` (primero el portero y después el sitio).
  */
 function validarPaginasConCobro(): Plugin {
   return {
     name: "tinkazo:paginas-con-cobro",
     apply: "build",
     config(_config, { mode }) {
-      const paginas = Object.fromEntries(
-        readdirSync(__dirname)
-          .filter((f) => f.endsWith(".html"))
-          .map((f) => [f, readFileSync(resolve(__dirname, f), "utf8")]),
+      const entorno = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
+      // Las páginas como salen construidas: con la venta abierta a todos, con la compra (`compraEnLasPaginas`).
+      const paginas = paginasConCobro(
+        entorno,
+        Object.fromEntries(
+          readdirSync(__dirname)
+            .filter((f) => f.endsWith(".html"))
+            .map((f) => [f, readFileSync(resolve(__dirname, f), "utf8")]),
+        ),
       );
-      const problemas = problemasDeLasPaginasConCobro(loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), paginas);
+      const problemas = problemasDeLasPaginasConCobro(entorno, paginas, undefined, textosDeLasPaginasConCobro(entorno) ?? undefined);
       if (problemas.length) throw new Error(`Las páginas todavía dicen lo de antes de la compra de sorteos:\n- ${problemas.join("\n- ")}`);
       const oficial = problemasDeLasPaginasEnOficial(loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), paginas);
       if (oficial.length) throw new Error(`Las páginas todavía dicen lo de antes de abrir en Oficial:\n- ${oficial.join("\n- ")}`);
@@ -190,6 +236,60 @@ function validarPaginasConCobro(): Plugin {
       );
       const regalo = problemasDelRegaloSinDar(loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]), { ...paginas, ...diccionarios });
       if (regalo.length) throw new Error(`Las páginas prometen el regalo antes de que se dé:\n- ${regalo.join("\n- ")}`);
+      const envGratisMes = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
+      const toml = wranglerDelPortero();
+      const delPortero = toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DEL_GRATIS_MES);
+      const gratisMes = [
+        ...problemasDelNumeroDelGratisMes(envGratisMes),
+        ...problemasDelGratisMes(envGratisMes, { ...paginas, ...diccionarios }),
+        ...problemasDelGratisMesConElPortero(envGratisMes, delPortero),
+      ];
+      if (gratisMes.length) throw new Error(`El gratis por mes está a medio poner:\n- ${gratisMes.join("\n- ")}`);
+      const delPorteroVenta = toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DE_LA_VENTA);
+      const venta = problemasDeLaVentaConElPortero(envGratisMes, delPorteroVenta);
+      if (venta.length) throw new Error(`La venta por unidad está a medio poner:\n- ${venta.join("\n- ")}`);
+    },
+  };
+}
+
+/**
+ * La compra en el HTML de las páginas (`src/paginas-con-cobro-build.ts`): con la venta abierta a todos (`VITE_ALTA=1`, el
+ * portero de la red principal, `VITE_ALTA_PAGO=1` y `VITE_VENTA_ABIERTA=1`), lo de los `<template data-con-cobro>` sale del
+ * template y las claves de `textosConCobro()`, la descripción y los datos para buscadores dicen la compra, lo mismo que el
+ * diccionario. Va antes del gratis por mes, que cambia después la frase de los sorteos gratis, como en `i18n.ts`. Sin la
+ * venta abierta el HTML sale tal cual: el HTML de origen nunca cambia.
+ */
+function compraEnLasPaginas(): Plugin {
+  let entorno: Record<string, string> = {};
+  return {
+    name: "tinkazo:compra-en-las-paginas",
+    configResolved(c) {
+      entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) => paginaConCobro(entorno, html),
+    },
+  };
+}
+
+/**
+ * El gratis por mes en el HTML de las páginas (`src/alta-textos-con-cobro.ts`): con `VITE_GRATIS_MES=1`, las frases de hoy
+ * (los primeros 3 sorteos, que valen 60 días) se cambian al construir por las del gratis por mes, las mismas que pone el
+ * diccionario. Así lo que se ve antes de que cargue el JavaScript y lo que leen los buscadores dice lo mismo que la página ya
+ * cargada. Sin la compuerta, el HTML sale tal cual. El HTML de origen nunca cambia: apagar la compuerta vuelve a lo de hoy.
+ */
+function gratisPorMesEnLasPaginas(): Plugin {
+  let sorteos: number | null = null;
+  return {
+    name: "tinkazo:gratis-por-mes",
+    configResolved(c) {
+      const env = loadEnv(c.mode, __dirname, ["VITE_"]);
+      sorteos = gratisMesEnElBuild(env) ? sorteosDelGratisMes(env) : null;
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) => (sorteos !== null ? conGratisMesEnLaPagina(html, sorteos) : html),
     },
   };
 }
@@ -221,7 +321,8 @@ function validarCostoDelRetiro(): Plugin {
     apply: "build",
     config(_config, { mode }) {
       const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
-      const portada = { "index.html": readFileSync(resolve(__dirname, "index.html"), "utf8") };
+      // La portada como sale construida: con la venta abierta, con la respuesta de la compra (`paginaConCobro`).
+      const portada = { "index.html": paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8")) };
       const problemas = [
         ...problemasDelRetiro(env, { cuentaDeCobros: cuentaDeCobrosDelWrangler() }),
         ...problemasDeLaPortadaConRetiro(env, portada),
@@ -484,6 +585,8 @@ export default defineConfig({
     validarCostoDelRetiro(),
     validarComision(),
     validarPaginasConCobro(),
+    compraEnLasPaginas(),
+    gratisPorMesEnLasPaginas(),
     textosPorPagina(),
     adelantarLectura(),
     enlacesCortos(),

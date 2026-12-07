@@ -230,6 +230,7 @@ describe("abrir la inscripción", () => {
       ["cupo-campanas", "Cupo de hoy lleno. Avisale a Tinkazo."],
       ["forma", "Este archivo no es una campaña."],
       ["origen", "Sin conexión. Probá de nuevo."],
+      ["evento-devuelto", "Este evento se devolvió. Si cambió el día, armá la campaña con el día nuevo."],
       ["red", "Sin conexión. Probá de nuevo."],
     ];
     for (const [motivo, esperado] of casos) {

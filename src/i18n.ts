@@ -11,8 +11,9 @@ import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { network } from "./stellar/config";
 import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
-import { TEXTOS_COBRO, cobroEnElBuild, textosConCobro } from "./alta-textos-con-cobro";
+import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
+import { faqConElEvento } from "./evento-texto";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
 import { TEXTOS_ALTA_CUENTA } from "./alta-textos-cuenta";
@@ -2397,7 +2398,7 @@ export const T: Record<Lang, Dict> = {
     tmMoreT: "Y además",
     tmMasDet: "Servicios que usamos, estadísticas y cambios",
     tmMore1: "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la clave del enlace no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba. Durante un sorteo el sitio pide afuera el número que publica un faro público y, si tenés cuenta, lo que hace falta de la red Stellar, de Pollar y de nuestro servicio que cubre la comisión, que corre en Cloudflare: para cuidar el saldo con que Tinkazo la paga, cuenta cuántos sellos hizo cada cuenta y no guarda nombres, listas ni direcciones IP. Al compartir o mostrar en grande, guarda en Cloudflare la copia del enlace corto. En una campaña de empresa, lo que se guarda de cada persona (una huella, la cuenta y el nombre cifrado hasta que se cierran los premios) está en el recuadro Lo que se guarda en una campaña, más arriba, y Tinkazo cobra un costo del servicio, que paga la empresa antes de abrir la inscripción y que nunca sale de quien participa.",
-    tmMore2: "El sitio está en Vercel, que como todo alojamiento anota las visitas: dirección IP y navegador. También contamos visitas con la analítica de Vercel: qué página se abrió, desde qué país y en qué tipo de equipo, sin cookies y sin guardar quién sos. Si tu navegador pide que no te sigan, no te contamos. Los nombres no llegan a ninguno de los dos: van después del # de la dirección, que el navegador no le manda al servidor, y esa parte se corta antes de contar. El enlace corto pasa por Cloudflare, que también ve la dirección IP y el navegador de quien lo arma o lo abre. Nosotros usamos la dirección solo para contar cuántos enlaces arma cada una por hora, y no la guardamos. Desde el 4 de noviembre de 2026 contamos, sin saber quién es, cuántas veces se usa cada paso (abrir la ayuda, entrar, abrir el enlace de un cupón, armar la lista, mostrarla, sellar, sortear, compartir, y abrir o comprobar un resultado), con unos pocos datos de una lista cerrada: por dónde se entró, en cuál de los dos modos (Oficial o Prueba) y, si el enlace trae esa marca, de qué página llegaste (la portada, el aula, un encuentro, la ruleta, los eventos, la tarjeta de un cupón, o el comprobante o el video de otra persona), si el enlace del cupón se abrió en un navegador común o dentro del navegador de otra aplicación, como una red social, de dónde salió la lista y su tamaño aproximado, por qué falló algo, qué etapa del paso para dejar la cuenta lista del modo Oficial se alcanzó (abrirlo, canjear un cupón sin usar, activar la cuenta, protegerla, dejarla lista y pasar a Prueba), por dónde se compartió y, al compartir, abrir o comprobar, el número público del sorteo, que ya está en Stellar. Nunca nombres, la lista, tu cuenta ni la hora: se guarda solo el total de cada día, y esos totales son públicos. Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse. Si tu navegador pide que no te sigan, tampoco lo contamos. De la demo o de un ensayo, solo contamos que llegó al ganador y si se abrió la ayuda. Cuando sumemos un paso nuevo, esta nota lo va a nombrar.",
+    tmMore2: "El sitio está en Vercel, que como todo alojamiento anota las visitas: dirección IP y navegador. También contamos visitas con la analítica de Vercel: qué página se abrió, desde qué país y en qué tipo de equipo, sin cookies y sin guardar quién sos. Si tu navegador pide que no te sigan, no te contamos. Los nombres no llegan a ninguno de los dos: van después del # de la dirección, que el navegador no le manda al servidor, y esa parte se corta antes de contar. El enlace corto pasa por Cloudflare, que también ve la dirección IP y el navegador de quien lo arma o lo abre. Nosotros usamos la dirección solo para contar cuántos enlaces arma cada una por hora, y no la guardamos. Desde el 4 de noviembre de 2026 contamos, sin saber quién es, cuántas veces se usa cada paso (abrir la ayuda, entrar, abrir el enlace de un cupón, armar la lista, mostrarla, sellar, sortear, compartir, y abrir o comprobar un resultado), con unos pocos datos de una lista cerrada: por dónde se entró, en cuál de los dos modos (Oficial o Prueba) y, si el enlace trae esa marca, de qué página llegaste (la portada, el aula, un encuentro, la ruleta, los eventos, la tarjeta de un cupón, o el comprobante o el video de otra persona), si el enlace del cupón se abrió en un navegador común o en el de una aplicación (una red social, por ejemplo), de dónde salió la lista y su tamaño aproximado, por qué falló algo, qué etapa del paso para dejar la cuenta lista del modo Oficial se alcanzó (abrirlo, canjear un cupón, activar la cuenta, protegerla, dejarla lista y pasar a Prueba), por dónde se compartió y, al compartir, abrir o comprobar, el número público del sorteo, que ya está en Stellar. Canjear dos veces el mismo cupón cuenta una sola vez. Nunca nombres, la lista, tu cuenta ni la hora: se guarda solo el total de cada día, y esos totales son públicos. Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse. Si tu navegador pide que no te sigan, tampoco lo contamos. De la demo o de un ensayo, solo contamos que llegó al ganador y si se abrió la ayuda. Cuando sumemos un paso nuevo, esta nota lo va a nombrar.",
     tmMoreSala: "En un stand, quien atiende puede mostrar un código QR para que la gente sume su nombre o apodo a una ronda de ejemplo. El nombre se cifra en tu celular con una clave que va solo en el QR, después del #, y que nunca llega a nuestro servicio: Cloudflare guarda los bytes cifrados, sin poder leerlos, hasta que quien atiende cierra la sala o pasan 10 horas, lo que ocurra primero, y después se borran. Solo se ven en la pantalla del stand y sirven para rondas de ejemplo que no se pueden comprobar: nunca entran a un sorteo sellado ni a un comprobante. Nosotros no guardamos tu dirección ni tu navegador junto al nombre, y de la dirección guardamos solo una huella, una hora, para contar cuántas salas se arman. Cloudflare, que presta el servicio, ve la dirección de cada pedido como cualquier proveedor de internet. Quien atiende puede quitar un nombre en cualquier momento. Si preferís no salir en la pantalla, no escribas tu nombre: participar en un sorteo es gratis y no depende de esto.",
     tmMoreCampanas: "Si organizás una campaña de una empresa con tu cuenta, para que la encuentres desde otra compu guardamos en Cloudflare, junto a tu cuenta, el texto firmado de tu campaña, su firma y si su evento ya se selló. Se guardan hasta 30 días después de la hora del sorteo, también antes de que se abra la inscripción, y como mucho 50 campañas por cuenta. Tu cuenta es pública a propósito, porque ya figura en el archivo de la campaña. No guardamos tu sesión de Google, ni cuándo ni desde dónde mirás tus campañas, ni la clave que abre los nombres de quienes se anotan: esa clave nunca llega a nuestros servidores.",
     tmMore3: "Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. Hoy funciona en modo prueba: guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.",
@@ -2436,7 +2437,8 @@ export const T: Record<Lang, Dict> = {
     prCardFree: "Gratis",
     prCardOrganize: "Organizar",
     // Lo gratis de quien organiza son sus primeros 3 sorteos oficiales, lo mismo que dicen prNote del modo Oficial
-    // (i18n-modo-oficial.ts) y prNoteComision: el número grande no dice más. Con la compra cambia (alta-textos-con-cobro.ts).
+    // (i18n-modo-oficial.ts) y prNoteComision: el número grande no dice más. Con la compra cambia, y con el gratis por mes
+    // dice los de cada mes (`valoresDelGratisMes`), los dos en alta-textos-con-cobro.ts.
     prCardOrganizeFree: "3 gratis",
     // Una línea por tarjeta, distinta de la nota de arriba y de la lista de lo que nunca se cobra: la página no repite una frase.
     prCardOrganizeLine: "Tus primeros sorteos oficiales, y después con un cupón.",
@@ -2518,6 +2520,34 @@ export const T: Record<Lang, Dict> = {
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
+    // La inscripción en tu evento, dicha en precios, en los términos y en la tarjeta de la campaña de empresa. {chico} y {grande}
+    // son los precios hasta 150 y hasta 300 personas, y {x} lo que se pone para repartir 120 en 3 premios de 40
+    // (src/evento-texto.ts). Solo entran con el cobro del evento prendido. Con solo el primer cobro (premio en mano) valen los textos
+    // sin sufijo; con el segundo (premios en dólares) cada uno se cambia por su variante `...Dolares` (`data-i-con-evento`), porque
+    // una campaña con dólares solo paga la inscripción con ese segundo cobro.
+    prEventoT: "La inscripción en tu evento",
+    prEvento:
+      "Si organizás un evento con premio en mano y querés que la gente se anote sola desde su celular, pagás {chico} dólares digitales por todo el evento hasta 150 personas, y {grande} hasta 300. " +
+      "Lo paga quien organiza, una vez por evento y desde su cuenta. Anotarse es gratis, siempre.",
+    prEventoDolares:
+      "Si organizás un evento y querés que la gente se anote sola desde su celular, pagás {chico} dólares digitales por todo el evento hasta 150 personas, y {grande} hasta 300. " +
+      "Lo paga quien organiza, una vez por evento y desde su cuenta. Anotarse es gratis, siempre.",
+    prCardCompanyLineEvento:
+      "Del total de los premios, y al menos {m} dólares digitales, más la inscripción de tu evento y el envío de cada premio. " +
+      "Para repartir 120 en 3 premios de 40, con la inscripción de hasta 150 personas, ponés {x}.",
+    prComisionEvento:
+      "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, y el precio del evento según el tamaño que elijas, hasta 150 o hasta 300 personas, " +
+      "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Quien gana recibe el premio entero y anotarse es gratis.",
+    tmEventoT: "Si organizás un evento con inscripción",
+    tmEventoB:
+      "Si querés que la gente se anote sola desde su celular en un evento con premio en mano, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
+      "Se paga una vez por evento, desde la cuenta de quien organiza. La inscripción incluye los sorteos oficiales de ese evento. Anotarse es gratis, siempre: nunca paga quien participa.",
+    tmEventoBDolares:
+      "Si querés que la gente se anote sola desde su celular, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
+      "Se paga una vez por evento, desde la cuenta de quien organiza, y si la campaña reparte premios en dólares va en el mismo pago que la comisión. La inscripción incluye los sorteos oficiales de ese evento. Anotarse es gratis, siempre: nunca paga quien participa.",
+    tmEventoDia:
+      'Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo. Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> y te devolvemos el pago anterior, ' +
+      "menos la parte del pago que corresponde a los sorteos que ya usaste. Los que no usaste se quitan.",
     tmComisionT: "Si tu empresa sortea premios",
     tmComisionB:
       "Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, " +
@@ -2572,7 +2602,7 @@ export const T: Record<Lang, Dict> = {
       "La lista no quedó sellada a tiempo, y no fue un error tuyo. Ese intento usó un sorteo oficial. Si falló por llegar tarde, vuelve solo en unos minutos. Después tocá Sellar la lista otra vez. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
     selloTardeAviso: "No fue un error tuyo. Si algún intento usó un sorteo oficial, vuelve solo en unos minutos. Si no lo ves de vuelta, escribinos a hola@tinkazo.app.",
     selloTardeAvisoSinDevolucion: "No fue un error tuyo. Si algún intento usó un sorteo oficial y te hace falta, escribinos a hola@tinkazo.app.",
-    selloTardeSinSorteosSinDevolucion: "La lista no quedó sellada a tiempo, y no fue un error tuyo. Un intento usó un sorteo oficial. Si te hace falta, escribinos a hola@tinkazo.app.",
+    selloTardeSinSorteosSinDevolucion: "La lista no quedó sellada. Un intento alcanzó a enviarse y usó un sorteo oficial. Si te hace falta, escribinos a hola@tinkazo.app.",
     "errAnchor.roundTooFar": "La hora de tu celular o tu compu está mal y el sorteo quedó a más de 30 días. Corregila y probá de nuevo.",
     "errAnchor.roundNotReady": "Ese número del sorteo todavía no se publica. Esperá unos segundos y probá de nuevo.",
     "errAnchor.invalidSignature": "No se pudo confirmar el número del sorteo. Probá de nuevo en unos segundos.",
@@ -5579,7 +5609,7 @@ export const T: Record<Lang, Dict> = {
     tmMoreT: "Also",
     tmMasDet: "Services we use, statistics and changes",
     tmMore1: "No ads and no trackers that follow you from site to site. In a regular draw, the list and the names that travel encrypted with the link's key are not kept in any database we can read. If you sign up with your Google account and the screen says so, we keep your email, name and photo, as the box If you sign up with your Google account above explains. During a draw the site fetches the number a public beacon publishes and, if you have an account, what it needs from the Stellar network, from Pollar and from our service that covers the network charge, which runs on Cloudflare: to protect the balance Tinkazo pays it from, it counts how many seals each account has made and stores no names, lists or IP addresses. When you share or show it big, it stores the short link's copy on Cloudflare. In a company campaign, what is kept about each person (a fingerprint, the account and the name encrypted until the prizes are closed) is in the box What a campaign keeps above, and Tinkazo charges a service fee: the company pays it before sign-up opens and it never comes out of the people taking part.",
-    tmMore2: "The site is hosted on Vercel, which like any host logs visits: IP address and browser. We also count visits with Vercel's analytics: which page was opened, from which country and on what kind of device, with no cookies and without keeping who you are. If your browser asks not to be tracked, we don't count you. Names reach neither: they go after the # in the address, which the browser does not send to the server, and that part is cut off before counting. The short link goes through Cloudflare, which also sees the IP address and browser of whoever makes or opens one. We use the address only to count how many links each one makes per hour, and we don't store it. Since November 4, 2026 we count, without knowing who anyone is, how often each step is used (opening the help, signing in, opening a coupon link, putting the list together, showing it, sealing, drawing, sharing, and opening or checking a result), with a few details from a closed list: how someone signed in, in which of the two modes (Live or Test) and, if the link carries that mark, which page they came from (the home page, the classroom, a meetup, the wheel, events, a coupon card, or someone else's proof or video), whether the coupon link was opened in a regular browser or in the browser built into another app, like a social network, where the list came from and its rough size, why something failed, which stage of the get-your-account-ready step in Live mode was reached (opening it, redeeming an unused coupon, activating the account, protecting it, getting it ready and switching to Test), how it was shared and, when sharing, opening or checking, the draw's public number, which is already on Stellar. Never names, the list, your account or the time: only each day's total is kept, and those totals are public. This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored. If your browser asks not to be tracked, we don't count this either. From the demo or a rehearsal, we only count that it reached the winner and whether the help was opened. When we add a new step, this note will name it.",
+    tmMore2: "The site is hosted on Vercel, which like any host logs visits: IP address and browser. We also count visits with Vercel's analytics: which page was opened, from which country and on what kind of device, with no cookies and without keeping who you are. If your browser asks not to be tracked, we don't count you. Names reach neither: they go after the # in the address, which the browser does not send to the server, and that part is cut off before counting. The short link goes through Cloudflare, which also sees the IP address and browser of whoever makes or opens one. We use the address only to count how many links each one makes per hour, and we don't store it. Since November 4, 2026 we count, without knowing who anyone is, how often each step is used (opening the help, signing in, opening a coupon link, putting the list together, showing it, sealing, drawing, sharing, and opening or checking a result), with a few details from a closed list: how someone signed in, in which of the two modes (Live or Test) and, if the link carries that mark, which page they came from (the home page, the classroom, a meetup, the wheel, events, a coupon card, or someone else's proof or video), whether the coupon link was opened in a regular browser or in an app's built-in browser (a social network, for example), where the list came from and its rough size, why something failed, which stage of the get-your-account-ready step in Live mode was reached (opening it, redeeming a coupon, activating the account, protecting it, getting it ready and switching to Test), how it was shared and, when sharing, opening or checking, the draw's public number, which is already on Stellar. Redeeming the same coupon twice counts once. Never names, the list, your account or the time: only each day's total is kept, and those totals are public. This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored. If your browser asks not to be tracked, we don't count this either. From the demo or a rehearsal, we only count that it reached the winner and whether the help was opened. When we add a new step, this note will name it.",
     tmMoreSala: "At a booth, whoever is running it can show a QR code so people can add their name or nickname to a sample round. The name is encrypted on your phone with a key that travels only in the QR, after the #, and never reaches our service: Cloudflare keeps the encrypted bytes, unable to read them, until whoever runs the booth closes the room or 10 hours pass, whichever comes first, and then they are deleted. They only show on the booth screen and are used for sample rounds that cannot be checked: they never go into a sealed draw or a proof. We do not keep your address or browser next to the name, and from the address we keep only a fingerprint, for one hour, to count how many rooms are set up. Cloudflare, which provides the service, sees the address of each request like any internet provider does. Whoever runs the booth can remove a name at any time. If you would rather not appear on the screen, do not type your name: taking part in a draw is free and does not depend on this.",
     tmMoreCampanas: "If you run a company campaign with your account, so you can find it from another computer we keep on Cloudflare, next to your account, the signed text of your campaign, its signature and whether its event was already sealed. They are kept for up to 30 days after the draw time, also before sign-ups open, and for at most 50 campaigns per account. Your account is public on purpose, because it is already written in the campaign file. We don't keep your Google session, when or from where you look at your campaigns, or the key that opens the names of the people who sign up: that key never reaches our servers.",
     tmMore3: "Tinkazo is open source (MIT) and provided as is, without warranty. It runs in test mode today: keep the receipt of your draws, because it lets anyone check them again even after the record resets on December 16, 2026. If something breaks in the middle of a draw, anyone can run it again with the list and the draw number: that is what the written, step-by-step rules are for.",
@@ -5700,6 +5730,34 @@ export const T: Record<Lang, Dict> = {
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
+    // The sign-up for your event, said on pricing, in the terms and on the company campaign card. {chico} and {grande} are the
+    // prices for up to 150 and up to 300 people, and {x} what you put in to give away 120 in 3 prizes of 40
+    // (src/evento-texto.ts). They only appear with the event charge on. With only the first charge (prize handed over in person) the
+    // texts without a suffix apply; with the second (prizes in dollars) each one is swapped for its `...Dolares` variant
+    // (`data-i-con-evento`), because a campaign with dollars only pays the sign-up with that second charge.
+    prEventoT: "Sign-up at your event",
+    prEvento:
+      "If you run an event with a prize handed over in person and want people to sign up on their own from their phones, you pay {chico} digital dollars for the whole event for up to 150 people, and {grande} for up to 300. " +
+      "The organizer pays it once per event, from their own account. Signing up is always free.",
+    prEventoDolares:
+      "If you run an event and want people to sign up on their own from their phones, you pay {chico} digital dollars for the whole event for up to 150 people, and {grande} for up to 300. " +
+      "The organizer pays it once per event, from their own account. Signing up is always free.",
+    prCardCompanyLineEvento:
+      "Of the prize total, and at least {m} digital dollars, plus the sign-up for your event and sending each prize. " +
+      "To give away 120 in 3 prizes of 40, with the sign-up for up to 150 people, you put in {x}.",
+    prComisionEvento:
+      "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, and the price of the event according to the size you choose, up to 150 or up to 300 people, " +
+      "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. The winner gets the full prize and signing up is free.",
+    tmEventoT: "If you run an event with sign-up",
+    tmEventoB:
+      "If you want people to sign up on their own from their phones at an event with a prize handed over in person, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
+      "It is paid once per event, from the organizer's account. The sign-up includes the Live draws for that event. Signing up is always free: people taking part never pay.",
+    tmEventoBDolares:
+      "If you want people to sign up on their own from their phones, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
+      "It is paid once per event, from the organizer's account, and if the campaign gives away prizes in dollars it goes in the same payment as the percentage of the prizes. The sign-up includes the Live draws for that event. Signing up is always free: people taking part never pay.",
+    tmEventoDia:
+      'If you change the day or the opening time after paying, it is a different event and you pay again. Write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> and we refund the earlier payment, ' +
+      "minus the part of the payment that corresponds to the Live draws you already used. The ones you did not use are removed.",
     tmComisionT: "If your company gives away prizes",
     tmComisionB:
       "A company campaign with prizes in digital dollars pays Tinkazo {p} of the prize total, with a minimum of {m}, " +
@@ -5748,7 +5806,7 @@ export const T: Record<Lang, Dict> = {
       "Your list wasn't sealed in time, and it wasn't your fault. That attempt used a Live draw. If it failed because it arrived late, it comes back in a few minutes. Then tap Seal the list again. If you don't see it back, write to us at hola@tinkazo.app.",
     selloTardeAviso: "It wasn't your fault. If an attempt used a Live draw, it comes back on its own in a few minutes. If you don't see it back, write to us at hola@tinkazo.app.",
     selloTardeAvisoSinDevolucion: "It wasn't your fault. If an attempt used a Live draw and you need it back, write to us at hola@tinkazo.app.",
-    selloTardeSinSorteosSinDevolucion: "Your list wasn't sealed in time, and it wasn't your fault. An attempt used a Live draw. If you need it back, write to us at hola@tinkazo.app.",
+    selloTardeSinSorteosSinDevolucion: "Your list wasn't sealed. An attempt did get sent and used a Live draw. If you need it back, write to us at hola@tinkazo.app.",
     "errAnchor.roundTooFar": "Your device's clock is off and the draw ended up more than 30 days away. Fix it and try again.",
     "errAnchor.roundNotReady": "That draw number isn't published yet. Wait a few seconds and try again.",
     "errAnchor.invalidSignature": "The draw number couldn't be confirmed. Try again in a few seconds.",
@@ -6945,6 +7003,20 @@ const faqConRetiro = faqConElRetiro();
 if (faqConRetiro) {
   T.es.faq3a = faqConRetiro.es;
   T.en.faq3a = faqConRetiro.en;
+}
+
+// Con el gratis por mes a la vista (`VITE_GRATIS_MES=1`, `alta-textos-con-cobro.ts`), el paso, el cupo, la hoja del modo,
+// las páginas y los términos dicen que los sorteos oficiales gratis son de cada mes. Va al final: cambia las frases
+// donde estén, también en la respuesta de la portada, con el número de `VITE_GRATIS_MES_SORTEOS`. Apagado, nada cambia.
+const sorteosGratisMes = gratisMesEnElBuild() ? sorteosDelGratisMes() : null;
+if (sorteosGratisMes !== null) aplicarGratisMes(T, sorteosGratisMes);
+
+// Con el cobro del evento prendido (`VITE_EVENTO_*`, `evento-texto.ts`), la respuesta de la portada sobre cuánto cuesta suma lo que
+// paga quien organiza por la inscripción de su evento, y que anotarse es gratis. Apagado, nada cambia.
+const faqEvento = faqConElEvento();
+if (faqEvento) {
+  T.es.faq3a = `${String(T.es.faq3a)} ${faqEvento.es}`;
+  T.en.faq3a = `${String(T.en.faq3a)} ${faqEvento.en}`;
 }
 
 // El diccionario entero, para la herramienta: `setLang` pinta con este, y los

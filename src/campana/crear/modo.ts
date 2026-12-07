@@ -35,12 +35,14 @@ export const GANAN_MAXIMO_CON_ENVIO = 8;
 /**
  * El pedido según los dos interruptores y el parámetro `identidad` de la dirección. Sin anotarse sin billetera, siempre cuentas.
  * Con él y sin las campañas con Google, cuentas, o premio en mano si la dirección pide `persona`. Con los dos, personas con
- * dólares, salvo que la dirección pida `persona` (premio en mano) o `cuenta` (cuentas). Solo esos dos valores exactos cuentan.
+ * dólares, salvo que la dirección pida `persona` (premio en mano). Solo ese valor exacto cuenta. `cuenta` ya no arma una campaña
+ * de cuentas: tendría premios en dólares, y la sala ya no la activa sola. Con los dos interruptores, una campaña nueva nunca es de
+ * cuentas.
  */
 export function pedidoDeModo(o: { sinBilletera: boolean; conGoogle: boolean; identidad: string | null }): PedidoDeModo {
   if (!o.sinBilletera) return { nueva: "cuentas", archivoConDolares: false };
   if (!o.conGoogle) return { nueva: o.identidad === "persona" ? "personas-en-mano" : "cuentas", archivoConDolares: false };
-  const nueva: ModoDelArmado = o.identidad === "persona" ? "personas-en-mano" : o.identidad === "cuenta" ? "cuentas" : "personas-dolares";
+  const nueva: ModoDelArmado = o.identidad === "persona" ? "personas-en-mano" : "personas-dolares";
   return { nueva, archivoConDolares: true };
 }
 
@@ -48,7 +50,7 @@ export function pedidoDeModo(o: { sinBilletera: boolean; conGoogle: boolean; ide
 export interface PasarDeModo {
   /** Al modo de premio en mano: con `identidad=persona`. */
   aEnMano: string;
-  /** Al modo por defecto del sitio: sin `identidad`, que con `cuenta` es de uso interno y no se conserva. */
+  /** Al modo por defecto del sitio: sin `identidad` (un `cuenta` de antes no se conserva). */
   aDolares: string;
 }
 
@@ -71,13 +73,14 @@ export function direccionesDeModo(consulta: string): PasarDeModo {
 /**
  * Lo que el armador recibe del cobro del evento, según el entorno del build y la dirección: el cobro (`eventoDelBuild`) y, solo
  * con el cobro del premio en mano prendido, con anotarse sin billetera y fuera de la demostración, las dos direcciones para pasar
- * de modo. Sin el cobro no va ninguna de las dos claves y la página es la de siempre.
+ * de modo. Sin el cobro no va ninguna de las dos claves y la página es la de siempre. Fuera de la red principal tampoco: el panel
+ * cobra el evento solo en ella, y el armador no promete un tamaño, un precio ni un Activar que después nadie cobra.
  */
 export function depsDelEvento(
   cobro: CobroDelEvento | null,
-  o: { consulta: string; sinBilletera: boolean; demo: boolean },
+  o: { consulta: string; sinBilletera: boolean; demo: boolean; red?: string },
 ): { evento?: CobroDelEvento; pasarDeModo?: PasarDeModo } {
-  if (cobro === null) return {};
+  if (cobro === null || o.red !== "mainnet") return {};
   const enlaces = cobro.enMano && o.sinBilletera && !o.demo;
   return { evento: cobro, ...(enlaces ? { pasarDeModo: direccionesDeModo(o.consulta) } : {}) };
 }

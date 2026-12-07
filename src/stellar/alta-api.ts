@@ -148,15 +148,28 @@ export interface EstadoDeAlta {
    * Sin el campo (el servicio de antes), con `null` o con algo que no se entiende, no viene: el paso de siempre.
    */
   bienvenida?: Bienvenida;
+  /**
+   * Con el gratis por mes prendido en el servidor: el mes del regalo con el reloj del servidor (`AAAA-MM`, de Bolivia) y cuántos
+   * ms le faltan para terminar. Sin el campo o con algo que no se entiende, no viene.
+   */
+  gratisMes?: MesDelGratis;
+}
+
+/** El mes del gratis por mes, como lo dice el servidor: `mes` (`AAAA-MM`) y `faltaMs`, cuánto le falta para terminar. */
+export interface MesDelGratis {
+  mes: string;
+  faltaMs: number;
 }
 
 /**
  * Lo que `/v1/alta/estado` dice del regalo: `lista`, se puede recibir ahora; `llena`, no lo recibió y ahora no se da.
- * `sorteos`: cuántos trae, como lo dice el servidor.
+ * `sorteos`: cuántos trae, como lo dice el servidor. `renovacion`: con el gratis por mes, la persona ya recibió sus sorteos
+ * gratis alguna vez y estos son los de un mes siguiente. Sin el campo (el servicio de antes), no se sabe.
  */
 export interface Bienvenida {
   estado: "lista" | "llena";
   sorteos: number;
+  renovacion?: boolean;
 }
 
 /**
@@ -613,9 +626,21 @@ const esCantidadDeRegalo = (x: unknown): x is number => esEnteroPositivo(x) && x
 function leerBienvenida(x: unknown): Bienvenida | null {
   const o = objeto(x);
   if (!o || (o.estado !== "lista" && o.estado !== "llena") || !esCantidadDeRegalo(o.sorteos)) return null;
-  return { estado: o.estado, sorteos: o.sorteos };
+  // La renovación es un dato de más: solo un `true` dice que ya los tuvo.
+  return { estado: o.estado, sorteos: o.sorteos, ...(o.renovacion === true ? { renovacion: true } : {}) };
 }
 const SIGUE: readonly string[] = ["crear-billetera", "abrir", "activar", "lista"];
+
+/** Lo más que puede faltar para que termine un mes: 32 días. Un plazo mayor no es un mes y no se acepta. */
+const FALTA_MAXIMA_MS = 32 * 24 * 60 * 60 * 1000;
+
+/** El mes del gratis del estado, o `null` si no viene o no se entiende. */
+function leerMesDelGratis(x: unknown): MesDelGratis | null {
+  const o = objeto(x);
+  if (!o || !esTexto(o.mes) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(o.mes)) return null;
+  if (!esNumero(o.faltaMs) || o.faltaMs < 0 || o.faltaMs > FALTA_MAXIMA_MS) return null;
+  return { mes: o.mes, faltaMs: o.faltaMs };
+}
 
 function leerEstado(x: Record<string, unknown>): EstadoDeAlta | null {
   const sorteos = leerSorteos(x.sorteos);
@@ -631,6 +656,8 @@ function leerEstado(x: Record<string, unknown>): EstadoDeAlta | null {
   const compraQr = x.compraQr === undefined ? null : leerCompraQr(x.compraQr);
   // El regalo también: sin él, o sin entenderlo, el paso es el de siempre.
   const bienvenida = leerBienvenida(x.bienvenida);
+  // El mes del gratis, igual: sin él, el sitio usa el reloj del aparato.
+  const gratisMes = leerMesDelGratis(x.gratisMes);
   return {
     acceso: x.acceso as Acceso,
     cuenta: x.cuenta,
@@ -641,6 +668,7 @@ function leerEstado(x: Record<string, unknown>): EstadoDeAlta | null {
     fondeo: x.fondeo,
     ...(compraQr ? { compraQr } : {}),
     ...(bienvenida ? { bienvenida } : {}),
+    ...(gratisMes ? { gratisMes } : {}),
   };
 }
 
@@ -671,7 +699,7 @@ function leerProducto(x: unknown): ProductoDeAlta | null {
   return { usdc: o.usdc, sorteos: o.sorteos, dias: o.dias, pausado: o.pausado !== undefined && o.pausado !== false };
 }
 
-/** El nombre del producto por unidad que publica el servidor (`PRECIOS = "sorteo:1:1:365"`). */
+/** El nombre del producto por unidad que publica el servidor (`PRECIOS = "sorteo:0.50:1:365"`). */
 export const PRODUCTO_POR_UNIDAD = "sorteo";
 /** Lo más que se acepta como cantidad de un pago: un número que no es razonable no se ofrece. */
 const CANTIDAD_MAXIMA = 1_000;

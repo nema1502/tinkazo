@@ -13,7 +13,7 @@
  * y la herramienta, y las tres pasan el mismo vector (`cupon-vectores.json`).
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
-import { DIA_MS } from "./config";
+import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia } from "./config";
 import { MAX_SORTEOS_POR_CUPON, normalizar } from "./cupon-codigo";
 import { type Cupos, type Sql, entre, texto } from "./cupos";
 
@@ -72,11 +72,20 @@ export type DadoAMano = { ok: true; repetido: boolean } | { ok: false; motivo: "
 /** Cómo terminó el acceso de quien organiza una campaña. `liberaEn` es cuándo se libera el lugar más viejo del tope del día. */
 export type AccesoOrganizadora =
   | { ok: true; ya: boolean; altaNueva: boolean }
-  | { ok: false; motivo: "evento-usado" | MotivoFreno }
+  | { ok: false; motivo: "evento-usado" | "evento-devuelto" | MotivoFreno }
   | { ok: false; motivo: "cupo"; liberaEn: number };
 
 /** El prefijo del `ref` de los sorteos de quien organiza: `campana:<evento>`. Con el evento, cada campaña da sus sorteos una sola vez. */
 export const REF_CAMPANA = "campana:";
+
+/**
+ * Lo que queda de la inscripción de una campaña que Tinkazo devuelve (`devolverOrganizadora`): los sorteos que dio (`dados`, cero si
+ * la sala nunca le dio el acceso), los que ya se usaron y los que se quitaron. `repetido` si ese evento ya se había devuelto: los
+ * números son los de la primera vez.
+ */
+export type CampanaDevuelta =
+  | { ok: true; repetido: boolean; dados: number; usados: number; quitados: number }
+  | { ok: false; motivo: "otra-cuenta" };
 
 /** El día UTC de un instante, `AAAA-MM-DD`: la clave de los techos diarios. */
 const diaUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -91,13 +100,17 @@ export type Canje =
 
 /**
  * Por qué no se dio el regalo de bienvenida aunque la cuenta quedó activada: un freno puesto a mano, el piso, el margen del
- * regalo por encima del piso o Pollar sin saldo.
+ * regalo por encima del piso o Pollar sin saldo. `sin-alta`: una renovación del gratis por mes sin un alta donde ponerla (ni la
+ * suya, ni la de su cuenta, ni la que recibió su primer regalo): la renovación nunca crea un alta.
  */
-export type CausaRegalo = "cerrado" | "dia" | "hora" | "conexion" | "piso" | "margen" | "creditos";
+export type CausaRegalo = "cerrado" | "dia" | "hora" | "conexion" | "mes" | "piso" | "margen" | "creditos" | "sin-alta";
 
-/** Cómo terminó la bienvenida: `dado` (se sumaron los sorteos), `lleno` (activada, sin regalo) o `ya` (ya los había recibido). */
+/**
+ * Cómo terminó la bienvenida: `dado` (se sumaron los sorteos), `lleno` (activada, sin regalo) o `ya` (ya los había recibido).
+ * `renovado` dice si es el gratis de un mes siguiente (la persona ya lo había recibido alguna vez): solo con el gratis por mes.
+ */
 export type Bienvenida =
-  | { ok: true; regalo: "dado" | "lleno" | "ya"; sorteosSumados: number; altaNueva: boolean; causa: CausaRegalo | null }
+  | { ok: true; regalo: "dado" | "lleno" | "ya"; sorteosSumados: number; altaNueva: boolean; causa: CausaRegalo | null; renovado?: boolean }
   | { ok: false; motivo: "cuenta-de-otro" | "altas-pausadas" | "bienvenida-llena" };
 
 /**
@@ -106,6 +119,19 @@ export type Bienvenida =
  */
 const PREFIJO_BIENVENIDA = "gratis:";
 export const refDeBienvenida = (usuario: string): string => `${PREFIJO_BIENVENIDA}${usuario}`;
+/**
+ * La referencia del gratis de un mes siguiente, con el gratis por mes: `mes:<AAAA-MM>:<persona>`, con el mes de Bolivia. La
+ * primera vez sigue siendo `gratis:<persona>`, así los frenos por día, hora y conexión y el correo cuentan solo personas nuevas,
+ * y el código de antes ve `gratis:` y contesta `ya`. Única: uno por persona y por mes. Nunca se anota.
+ */
+export const refDelMes = (usuario: string, mes: string): string => `mes:${mes}:${usuario}`;
+
+/** Lo que mira el tope del gratis por mes: cuántas personas lo renovaron en el mes y cuántos de esos sorteos se usaron. */
+export interface GratisDelMes {
+  mes: string;
+  dados: number;
+  usados: number;
+}
 
 /** Un regalo de bienvenida, como lo mira el correo: nunca se anota, lleva el id de la persona. */
 export interface RegaloParaCorreo {
@@ -231,6 +257,17 @@ export class Altas {
    *   los sorteos van al alta que vale (la nueva, la suya de antes o la de su cuenta) con la referencia `gratis:<usuario>`;
    *   si no, `lleno` y la cuenta queda activada igual. No mira si tuvo sorteos de otro origen: es uno por persona.
    * - La cuenta se ata al alta de la persona y entra al libro. Una cuenta que es de otra persona: `cuenta-de-otro`.
+   *
+   * Con `mensual` (el gratis por mes), `ya` es haberlo recibido este mes de Bolivia (`recibioEsteMes`), y la referencia es
+   * `gratis:<usuario>` la primera vez y `mes:<AAAA-MM>:<usuario>` los meses siguientes. La primera vez vale `dias`, como siempre,
+   * así el sitio nunca promete menos de lo que se da. Cada renovación vale hasta el último instante de su mes; en las últimas
+   * 24 horas del mes la renovación ya es la del mes que empieza y vence al final de ese (`instanteDelGratisMes`). `regalar`
+   * recibe si es una renovación: los frenos de personas nuevas no la cuentan, y el tope del mes cuenta y frena solo a ellas.
+   *
+   * Una renovación nunca crea un alta (que cuesta créditos): va a la suya, a la de su cuenta o, si no tiene ninguna de las dos
+   * (su primer regalo fue al alta `cuenta:G…` y hoy llega sin cuenta o con esa misma), a la que recibió su primer regalo. Si hoy
+   * llega con otra cuenta, esa alta no sirve: los sorteos irían a una cuenta que ya no usa y no los vería al sellar. Sin
+   * ninguna, `lleno` con la causa `sin-alta`, sin escribir nada.
    */
   darBienvenida(
     p: {
@@ -239,8 +276,9 @@ export class Altas {
       sorteos: number;
       dias: number;
       pausada: boolean;
+      mensual?: boolean;
       activar: () => boolean;
-      regalar: () => CausaRegalo | null;
+      regalar: (c: { renovado: boolean }) => CausaRegalo | null;
     },
     ahora: number,
   ): Bienvenida {
@@ -248,45 +286,123 @@ export class Altas {
     if (p.cuenta !== null && !StrKey.isValidEd25519PublicKey(p.cuenta)) throw new Error("bienvenida-cuenta");
     if (!entre(p.sorteos, 1, 1000) || !entre(p.dias, 1, 3650)) throw new Error("bienvenida-forma");
     const { usuario, cuenta } = p;
-    const ref = refDeBienvenida(usuario);
+    const mensual = p.mensual === true;
+    // El alta que nace por acá lleva siempre `gratis:<usuario>`, que dice que nació por la bienvenida.
+    const refAlta = refDeBienvenida(usuario);
     return this.cupos.transaccion((): Bienvenida => {
       if (cuenta && this.cupos.cuentaDeOtro(usuario, cuenta)) return { ok: false, motivo: "cuenta-de-otro" };
       const suya = this.cupos.altaDe(usuario);
       // Sin alta propia, la de su cuenta: la que le dio quien organizó un sorteo que ganó, o un alta a mano.
       const deSuCuenta = !suya && cuenta ? this.cupos.altaDe(`cuenta:${cuenta}`) : null;
-      if (this.recibioBienvenida(usuario)) {
+      const ya = mensual ? this.recibioEsteMes(usuario, ahora) : this.recibioBienvenida(usuario);
+      if (ya) {
         if (suya && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") return { ok: false, motivo: "cuenta-de-otro" };
-        return { ok: true, regalo: "ya", sorteosSumados: 0, altaNueva: false, causa: null };
+        return { ok: true, regalo: "ya", sorteosSumados: 0, altaNueva: false, causa: null, ...(mensual ? { renovado: false } : {}) };
       }
+      const renovado = mensual && this.recibioBienvenida(usuario);
+      const delMes = instanteDelGratisMes(ahora);
+      const ref = renovado ? refDelMes(usuario, mesBolivia(delMes)) : refAlta;
       if (p.pausada) return { ok: false, motivo: "altas-pausadas" };
-      const altaNueva = !suya && !deSuCuenta;
+      // La renovación no crea un alta: sin la suya ni la de su cuenta, la que recibió su primer regalo, si es la de su cuenta de hoy.
+      const delPrimero = renovado && !suya && !deSuCuenta ? this.altaParaRenovar(usuario, cuenta) : null;
+      if (renovado && !suya && !deSuCuenta && !delPrimero) {
+        return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva: false, causa: "sin-alta", renovado: true };
+      }
+      // El alta de otra persona (`cuenta:G…`) donde van los sorteos: la de su cuenta o la de su primer regalo.
+      const ajena = deSuCuenta ?? delPrimero;
+      const altaNueva = !suya && !ajena;
       if (altaNueva) {
         if (!p.activar()) return { ok: false, motivo: "bienvenida-llena" };
         this.sql.exec(
           "INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) " +
             "VALUES (?, 'admin', ?, NULL, NULL, 'autorizada', ?, ?)",
           usuario,
-          ref,
+          refAlta,
           ahora,
           ahora,
         );
       }
-      const causa = p.regalar();
+      const causa = p.regalar({ renovado });
       if (causa === null) {
-        // A la de su cuenta, con esa cuenta (como el alta a mano); a la suya, sin cuenta: la pone `atar`, enseguida.
-        const dueno = deSuCuenta ? { usuario: deSuCuenta.usuario, cuenta: deSuCuenta.cuenta ?? cuenta } : { usuario, cuenta: null };
-        this.cupos.otorgar({ ...dueno, origen: "gratis", ref, sorteos: p.sorteos, dias: p.dias }, ahora);
+        // A la de su cuenta (o la de su primer regalo), con esa cuenta (como el alta a mano); a la suya, sin cuenta: la pone
+        // `atar`, enseguida.
+        const dueno = ajena ? { usuario: ajena.usuario, cuenta: ajena.cuenta ?? cuenta } : { usuario, cuenta: null };
+        // La renovación del mes vale hasta el último instante de su mes de Bolivia (`quedan` la cuenta mientras `vence > ahora`).
+        // La primera vez, `dias`, también con el gratis por mes.
+        const vence = renovado ? { vence: inicioDelMesQueVieneBolivia(delMes) - 1 } : {};
+        this.cupos.otorgar({ ...dueno, origen: "gratis", ref, sorteos: p.sorteos, dias: p.dias, ...vence }, ahora);
       }
       // Ya se comprobó que no choca: si igual no ata, se deshace todo.
-      if (!deSuCuenta && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") throw new Error("bienvenida-atar");
-      if (causa !== null) return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva, causa };
-      return { ok: true, regalo: "dado", sorteosSumados: p.sorteos, altaNueva, causa: null };
+      if (!ajena && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") throw new Error("bienvenida-atar");
+      const extra = mensual ? { renovado } : {};
+      if (causa !== null) return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva, causa, ...extra };
+      return { ok: true, regalo: "dado", sorteosSumados: p.sorteos, altaNueva, causa: null, ...extra };
     });
   }
 
-  /** Si la persona ya recibió el regalo de bienvenida. Solo lee. */
+  /** Si la persona ya recibió el regalo de bienvenida alguna vez. Solo lee. */
   recibioBienvenida(usuario: string): boolean {
     return this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDeBienvenida(usuario)).length > 0;
+  }
+
+  /**
+   * El alta donde quedó el primer regalo de la persona (`gratis:<persona>`): la suya o la de la cuenta con que lo recibió
+   * (`cuenta:G…`). `null` si nunca lo recibió o esa alta ya no está. Solo lee.
+   */
+  private altaDelPrimerRegalo(usuario: string): ReturnType<Cupos["altaDe"]> {
+    const d = this.filas("SELECT usuario FROM derechos WHERE ref = ?", refDeBienvenida(usuario))[0];
+    return d ? this.cupos.altaDe(String(d.usuario)) : null;
+  }
+
+  /**
+   * El alta del primer regalo, solo si sirve para la renovación de hoy: la sesión llega sin cuenta o con la misma cuenta de esa
+   * alta. Con otra cuenta, `null`: los sorteos quedarían en una cuenta que la persona ya no usa. Solo lee.
+   */
+  private altaParaRenovar(usuario: string, cuenta: string | null): ReturnType<Cupos["altaDe"]> {
+    const primera = this.altaDelPrimerRegalo(usuario);
+    if (!primera || cuenta === null) return primera;
+    const suCuenta = primera.cuenta ?? (primera.usuario.startsWith("cuenta:") ? primera.usuario.slice("cuenta:".length) : null);
+    return suCuenta === cuenta ? primera : null;
+  }
+
+  /**
+   * Si una renovación del gratis por mes de esta persona, con esta cuenta, no tendría un alta donde ir (`darBienvenida` la
+   * contestaría `lleno` con la causa `sin-alta`): ni la suya, ni la de su cuenta, ni la de su primer regalo que sirva. Lo mira
+   * el estado, para no ofrecer lo que no se puede dar. Solo lee.
+   */
+  renovacionSinAlta(usuario: string, cuenta: string | null): boolean {
+    if (this.cupos.altaDe(usuario)) return false;
+    if (cuenta && this.cupos.altaDe(`cuenta:${cuenta}`)) return false;
+    return this.altaParaRenovar(usuario, cuenta) === null;
+  }
+
+  /**
+   * Si la persona ya recibió el gratis del mes de Bolivia de `ahora`: su `mes:<AAAA-MM>:<persona>`, o su primer regalo
+   * (`gratis:<persona>`) dado en este mismo mes. Así el regalo de antes cuenta como el gratis del mes en que se dio. El mes del
+   * primer regalo se cuenta con el mismo reloj que el de ahora (`instanteDelGratisMes`): uno dado en las últimas 24 horas del
+   * mes es del mes que empieza, como la renovación y el tope. Solo lee.
+   */
+  recibioEsteMes(usuario: string, ahora: number): boolean {
+    const mes = mesBolivia(instanteDelGratisMes(ahora));
+    if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", refDelMes(usuario, mes)).length > 0) return true;
+    const primero = this.filas("SELECT creado FROM derechos WHERE ref = ?", refDeBienvenida(usuario))[0];
+    return primero !== undefined && mesBolivia(instanteDelGratisMes(Number(primero.creado))) === mes;
+  }
+
+  /**
+   * Las renovaciones del gratis del mes de Bolivia de `ahora` (con el reloj de `instanteDelGratisMes`), entre todas las
+   * personas: cuántas se dieron (`mes:<mes>:`) y cuántos de esos sorteos se usaron. Lo que mira el tope del mes, que acota
+   * solo lo que se repite cada mes: los primeros regalos (`gratis:`) no cuentan, tienen sus frenos de siempre. Por el rango de
+   * `ref` (el índice de su clave única): se leen solo las filas del mes. Solo lee.
+   */
+  gratisDelMes(ahora: number): GratisDelMes {
+    const mes = mesBolivia(instanteDelGratisMes(ahora));
+    const renovados = this.filas(
+      "SELECT COUNT(*) AS n, COALESCE(SUM(usados), 0) AS u FROM derechos WHERE ref >= ? AND ref < ?",
+      `mes:${mes}:`,
+      `mes:${mes};`,
+    )[0];
+    return { mes, dados: Number(renovados?.n ?? 0), usados: Number(renovados?.u ?? 0) };
   }
 
   /**
@@ -411,6 +527,9 @@ export class Altas {
     }
     const ref = `${REF_CAMPANA}${p.evento}`;
     return this.cupos.transaccion((): AccesoOrganizadora => {
+      // Una inscripción que Tinkazo devolvió no vuelve a dar acceso: el pago sigue a la vista en la red, y sin esto la sala lo
+      // contaría otra vez y firmaría la campaña con sus sorteos.
+      if (this.filas("SELECT 1 AS n FROM campanas_devueltas WHERE evento = ?", p.evento).length > 0) return { ok: false, motivo: "evento-devuelto" };
       const previo = this.filas("SELECT cuenta FROM derechos WHERE ref = ?", ref)[0];
       if (previo) {
         if (previo.cuenta !== p.cuenta) return { ok: false, motivo: "evento-usado" };
@@ -445,6 +564,55 @@ export class Altas {
       this.cupos.admitir(p.cuenta, "admin", ahora);
       this.cupos.otorgar({ usuario, cuenta: p.cuenta, origen: "campana", ref, sorteos: p.sorteos, dias: p.dias }, ahora);
       return { ok: true, ya: false, altaNueva };
+    });
+  }
+
+  /** Si Tinkazo devolvió la inscripción de ese evento (`devolverOrganizadora`). Solo lee. */
+  eventoDevuelto(evento: string): boolean {
+    return this.filas("SELECT 1 AS n FROM campanas_devueltas WHERE evento = ?", evento).length > 0;
+  }
+
+  /**
+   * Antes de devolver la inscripción de una campaña (`POST /v1/admin/campanas/devolver`): quita los sorteos sin usar que dio su
+   * acceso y deja el evento marcado, así no vuelve a dar acceso aunque su pago siga a la vista en la red. Todo en una transacción.
+   *
+   * - Los usados quedan como están: quien opera descuenta su parte de lo que devuelve. Lo que queda del derecho vence ahora, así que
+   *   un sorteo que vuelva a él ya no se puede usar. Un sello que entró tarde y se devuelve después (`Cupos.devolverSelloTardio`)
+   *   no vuelve a ese derecho: su sorteo vuelve en uno nuevo del mismo dueño que dura un día. Un sello que la red rechazó sin entrar
+   *   a ningún ledger (`Cupos.devolver`) sí vuelve al derecho vencido y no se puede usar: quien opera lo da a mano.
+   * - `usados` cuenta solo los sorteos de ESTE derecho. Un evento que sorteó con sorteos de otro derecho de la cuenta sale con cero
+   *   usados: antes de devolver se mira que el evento no haya sorteado (`docs/operacion.md`).
+   * - Sin acceso dado (la sala nunca activó ese evento), `dados` es cero y el evento queda marcado igual.
+   * - El mismo evento otra vez: `repetido`, con los números de la primera vez y sin tocar nada. Con otra cuenta que la del acceso:
+   *   `otra-cuenta`, sin escribir.
+   */
+  devolverOrganizadora(p: { cuenta: string; evento: string; ref: string }, ahora: number): CampanaDevuelta {
+    if (!StrKey.isValidEd25519PublicKey(p.cuenta)) throw new Error("devolver-cuenta");
+    if (!texto(p.evento, 64) || !texto(p.ref, 64)) throw new Error("devolver-forma");
+    return this.cupos.transaccion((): CampanaDevuelta => {
+      const antes = this.filas("SELECT cuenta, dados, usados FROM campanas_devueltas WHERE evento = ?", p.evento)[0];
+      if (antes) {
+        if (antes.cuenta !== p.cuenta) return { ok: false, motivo: "otra-cuenta" };
+        const dados = Number(antes.dados);
+        const usados = Number(antes.usados);
+        return { ok: true, repetido: true, dados, usados, quitados: dados - usados };
+      }
+      const fila = this.filas("SELECT id, cuenta, sorteos, usados FROM derechos WHERE ref = ?", `${REF_CAMPANA}${p.evento}`)[0];
+      if (fila && fila.cuenta !== p.cuenta) return { ok: false, motivo: "otra-cuenta" };
+      const dados = fila ? Number(fila.sorteos) : 0;
+      // Un sorteo de más que se usó (no debería pasar) no da un número negativo.
+      const usados = fila ? Math.min(Number(fila.usados), dados) : 0;
+      if (fila) this.sql.exec("UPDATE derechos SET sorteos = ?, vence = MIN(vence, ?) WHERE id = ?", usados, ahora, Number(fila.id));
+      this.sql.exec(
+        "INSERT INTO campanas_devueltas (evento, cuenta, dados, usados, ref, ms) VALUES (?, ?, ?, ?, ?, ?)",
+        p.evento,
+        p.cuenta,
+        dados,
+        usados,
+        p.ref,
+        ahora,
+      );
+      return { ok: true, repetido: false, dados, usados, quitados: dados - usados };
     });
   }
 

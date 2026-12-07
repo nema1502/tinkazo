@@ -1,3 +1,4 @@
+import { gratisMesEnElBuild, inicioDelMesQueVieneDeBolivia } from "../alta-textos-con-cobro";
 import { sinGrabar } from "../ensayo-modo";
 import { getLang, onLangChange, t } from "../i18n";
 import { app } from "../state";
@@ -26,13 +27,22 @@ import { currentSession } from "./wallet-ui";
  * Como el portero no dice cuántos sorteos oficiales gasta un sello, al sellar se vuelve a preguntar.
  *
  * Con cero sorteos y el regalo de quien entra con su cuenta todavía sin recibir, la línea lo ofrece con «Recibirlos» en
- * lugar de sumar (`cuenta-lista-flujo.ts`, `regaloDisponible` y `recibirRegalo`). Sin el regalo en el servidor, como
- * siempre.
+ * lugar de sumar (`cuenta-lista-flujo.ts`, `leerElRegalo` y `recibirRegalo`). Sin el regalo en el servidor, como
+ * siempre. Con el gratis por mes (`VITE_GRATIS_MES=1`, `alta-textos-con-cobro.ts`) se ofrece aunque le queden sorteos: los
+ * de cada mes hay que pedirlos, y quien tiene sorteos de un cupón no tiene que gastarlos para ver los del mes. Con sorteos,
+ * el ofrecimiento va en una línea propia debajo, con el botón Recibirlos: la línea de siempre sigue diciendo cuántos quedan,
+ * y el aviso de premios y el botón Sumar sorteos siguen como sin el ofrecimiento, siempre en el mismo orden: la línea, Sumar
+ * sorteos, el ofrecimiento y Recibirlos. Si cambia el mes de Bolivia con la página abierta, se vuelve a preguntar al llegar
+ * el mes nuevo, al volver a la pestaña y la próxima vez que se pinta. El mes nuevo llega cuando lo dice el servidor
+ * (`gratisMes` del estado), no el reloj del aparato.
+ *
+ * Si Recibirlos no lo da (el servidor contesta que ahora no hay para dar, o que ya los recibió), la línea propia lo dice y
+ * deja de ofrecerlo en esa carga y en ese mes.
  *
  * Antes de sellar, si los premios que se van a sortear de a uno piden más sorteos oficiales de los que quedan, el aviso
  * «Tu sorteo tiene 5 premios y te quedan 3.» va en lugar de la nota de cuánto gasta cada premio: con la venta abierta,
- * con «Sumar sorteos» al lado; sin ella, con el enlace chico «Sortear en Prueba». Con el regalo a la vista, el aviso se
- * calla: una sola acción junto a la línea, y es «Recibirlos».
+ * con el botón Sumar sorteos al lado; sin ella, con el enlace chico Sortear en Prueba. Con cero sorteos y el regalo a la
+ * vista, el aviso se calla: una sola acción junto a la línea, y es el botón Recibirlos.
  */
 
 const ID = "cupo-linea";
@@ -40,6 +50,7 @@ const ID_USO = "cupo-uso";
 const ID_SIGUIENTE = "cupo-siguiente";
 const ID_SUMAR = "cupo-sumar";
 const ID_RECIBIR = "cupo-recibir";
+const ID_REGALO = "cupo-regalo";
 const ID_PREMIOS = "cupo-premios";
 const ID_PREMIOS_PRUEBA = "cupo-premios-prueba";
 
@@ -84,6 +95,12 @@ const pocosOficiales = (e: EstadoDelPatrocinio | null): boolean => !!e && e.rige
 
 /** El portero dice que la cuenta tiene acceso y cuántos sorteos oficiales le quedan, sean los que sean. */
 const conSorteosOficiales = (e: EstadoDelPatrocinio | null): boolean => !!e && e.rige !== "cerrado" && !!e.oficial?.acceso && !!e.oficial.sorteos;
+
+/**
+ * Si se pregunta por los sorteos gratis para ofrecer el botón Recibirlos: con cero sorteos oficiales y, con el gratis por mes, con
+ * los que sean, porque los de cada mes hay que pedirlos aunque queden otros.
+ */
+const puedeOfrecerElGratis = (e: EstadoDelPatrocinio | null): boolean => (gratisMesEnElBuild() ? conSorteosOficiales(e) : sinSorteosOficiales(e));
 
 /**
  * Si va Sumar sorteos: con pocos o ninguno. Con la marca del piloto de la venta en esta pestaña (`venta-piloto.ts`),
@@ -135,10 +152,11 @@ function enlaceAPrueba(aviso: HTMLElement | null, ver: boolean): void {
 }
 
 /**
- * «Recibirlos», junto a la línea del cupo cuando la cuenta se quedó sin sorteos y el regalo está disponible: pide el
- * regalo y la línea se entera sola por `tinkazo:patrocinio`. Va en lugar de «Sumar sorteos»: una sola acción al lado.
+ * El botón Recibirlos, después de `ancla`: junto a la línea del cupo cuando la cuenta se quedó sin sorteos y el regalo
+ * está disponible (en lugar de Sumar sorteos: una sola acción al lado), o junto a la línea propia del ofrecimiento cuando le
+ * quedan sorteos (el gratis por mes). Pide el regalo y la línea se entera sola por `tinkazo:patrocinio`.
  */
-function botonDeRecibir(linea: HTMLElement, ver: boolean, alTocar: () => void): void {
+function botonDeRecibir(ancla: HTMLElement, ver: boolean, alTocar: () => void): void {
   let b = document.getElementById(ID_RECIBIR) as HTMLButtonElement | null;
   if (!b) {
     if (!ver) return;
@@ -152,11 +170,32 @@ function botonDeRecibir(linea: HTMLElement, ver: boolean, alTocar: () => void): 
   }
   b.textContent = t("cupoOfRecibir");
   b.style.display = ver ? "" : "none";
-  if (ver && linea.nextElementSibling !== b) linea.after(b);
+  if (ver && ancla.nextElementSibling !== b) ancla.after(b);
 }
 
 /** Lo que dice el regalo de los textos: «Ya podés recibir tus 3 sorteos gratis.», con el número del servidor. */
 const lineaDelRegalo = (n: number): string => t("cupoOfRegaloListo").replace("{n}", String(n));
+
+/** Lo que dice la línea cuando Recibirlos no lo dio: ahora no hay para dar, o ya los había recibido. */
+const lineaDelAviso = (aviso: "lleno" | "ya"): string => t(aviso === "ya" ? "cupoOfRegaloYa" : "altaBienvenidaLlena");
+
+/**
+ * Lo que no llegó de Recibirlos, para decirlo en la línea propia: solo con el gratis por mes. Sin él, nada: la línea es la de
+ * siempre, como antes del gratis por mes.
+ */
+function avisoDe(como: ReciboDelRegalo | "no-cargo"): "lleno" | "ya" | null {
+  if (!gratisMesEnElBuild()) return null;
+  if (como === "lleno" || como === "lleno-con-sorteos") return "lleno";
+  return como === "ya" || como === "ya-con-sorteos" ? "ya" : null;
+}
+
+/** Pone `el` justo después de `ancla`, si no está ahí. */
+function ponerDespues(el: HTMLElement, ancla: HTMLElement): void {
+  if (ancla.nextElementSibling !== el) ancla.after(el);
+}
+
+/** Cada cuánto, como mucho, se mira si cambió el mes: un día (los temporizadores no aguantan un mes entero). */
+const MIRAR_EL_MES_MS = 24 * 60 * 60 * 1000;
 
 async function sumarSorteos(b: HTMLButtonElement): Promise<void> {
   b.disabled = true;
@@ -187,23 +226,50 @@ export function iniciarCupo(): void {
   let hayPaquete = false;
   /**
    * El regalo que esta cuenta puede recibir, como lo dijo el servidor (`n`, o `null` si no o todavía no se sabe). Se
-   * pregunta una sola vez por cuenta, y solo cuando le quedan cero sorteos oficiales. `fallo`: el último «Recibirlos» no
-   * se supo cómo salió (sin red, el servicio), y la línea lo dice con el botón a la vista para probar de nuevo.
+   * pregunta una sola vez por cuenta (con el gratis por mes, una vez por cuenta hasta `hasta`, el fin del mes para el servidor), y solo cuando
+   * le quedan cero sorteos oficiales o, con el gratis por mes, los que sean. `fallo`: el último toque de Recibirlos no se supo
+   * cómo salió (sin red, el servicio), y la línea lo dice con el botón a la vista para probar de nuevo.
    */
-  let regalo: { cuenta: string; n: number | null; fallo: boolean } | null = null;
+  let regalo: { cuenta: string; hasta: number | null; n: number | null; fallo: boolean; aviso?: "lleno" | "ya" } | null = null;
   let recibiendo = false;
+  /**
+   * Hasta cuándo vale lo que se sabe del regalo mientras el servidor no dice su plazo: con el gratis por mes, el fin del mes
+   * de Bolivia con el reloj del aparato. Sin él, `null`: siempre el mismo.
+   */
+  const hastaDeAhora = (): number | null => (gratisMesEnElBuild() ? inicioDelMesQueVieneDeBolivia(Date.now()) : null);
+  /** El temporizador que mira el cambio de mes, solo con el gratis por mes. */
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Con el gratis por mes, vuelve a pintar un segundo después de que vence lo sabido del regalo (o, sin nada sabido, el fin
+   * del mes con el reloj del aparato), con un tope de un día. Cada lectura nueva lo vuelve a armar con su plazo.
+   */
+  const mirarElMes = (): void => {
+    if (!gratisMesEnElBuild()) return;
+    clearTimeout(temporizador);
+    const hasta = regalo?.hasta ?? inicioDelMesQueVieneDeBolivia(Date.now());
+    temporizador = setTimeout(() => {
+      pintar();
+      mirarElMes();
+    }, Math.min(Math.max(hasta - Date.now(), 0) + 1000, MIRAR_EL_MES_MS));
+  };
 
   /** Pregunta el regalo de esta cuenta, una vez: hasta que conteste, la línea es la de siempre. */
   const preguntarElRegalo = async (para: string): Promise<void> => {
-    regalo = { cuenta: para, n: null, fallo: false };
+    const pregunta = { cuenta: para, hasta: hastaDeAhora(), n: null, fallo: false };
+    regalo = pregunta;
     let n: number | null = null;
+    let hasta = pregunta.hasta;
     try {
-      n = await (await import("./cuenta-lista-flujo")).regaloDisponible();
+      const l = await (await import("./cuenta-lista-flujo")).leerElRegalo();
+      n = l.disponible;
+      // Con el gratis por mes, el plazo que dijo el servidor: el mes termina cuando termina para él.
+      if (hasta !== null && typeof l.hasta === "number") hasta = l.hasta;
     } catch {
       n = null;
     }
-    if (currentSession()?.address !== para || regalo?.cuenta !== para) return;
-    regalo = { cuenta: para, n, fallo: false };
+    if (currentSession()?.address !== para || regalo !== pregunta) return;
+    regalo = { cuenta: para, hasta, n, fallo: false };
+    mirarElMes();
     pintar();
   };
 
@@ -215,6 +281,8 @@ export function iniciarCupo(): void {
     if (recibiendo) return;
     recibiendo = true;
     const para = de;
+    // El plazo del mes en que se pidió: si contesta ya en el mes siguiente, lo sabido vence y el mes nuevo se pregunta.
+    const hasta = regalo?.cuenta === para ? regalo.hasta : hastaDeAhora();
     const antes = regalo?.cuenta === para ? regalo.n : null;
     const b = document.getElementById(ID_RECIBIR) as HTMLButtonElement | null;
     if (b) b.disabled = true;
@@ -228,7 +296,10 @@ export function iniciarCupo(): void {
       recibiendo = false;
       if (b) b.disabled = false;
     }
-    regalo = como === "error" && antes !== null ? { cuenta: para, n: antes, fallo: true } : { cuenta: para, n: null, fallo: false };
+    // Con el gratis por mes, lleno o ya: no llegó, la línea lo dice y no se vuelve a ofrecer. Sin él, como siempre.
+    const queDijo = avisoDe(como);
+    const aviso = queDijo ? { aviso: queDijo } : {};
+    regalo = como === "error" && antes !== null ? { cuenta: para, hasta, n: antes, fallo: true } : { cuenta: para, hasta, n: null, fallo: false, ...aviso };
     pintar();
     void actualizar(true);
   };
@@ -256,14 +327,22 @@ export function iniciarCupo(): void {
     const venta = hayPaquete && altaPagoActivo();
     // Sin sorteos y con el regalo sin recibir: la línea lo ofrece con «Recibirlos», en lugar de sumar. Para saberlo se
     // pregunta una sola vez por cuenta (sin el acceso por el servidor en el build, el flujo contesta que no sin preguntar).
-    const cero = antesDeSellar && sinSorteosOficiales(ultimo);
-    if (cero && de && regalo?.cuenta !== de) void preguntarElRegalo(de);
-    const regaloListo = cero && regalo?.cuenta === de && regalo.n !== null && !recibiendo ? regalo.n : null;
-    const sumar = regaloListo === null && antesDeSellar && venta && ofrecerSumar(ultimo);
+    // Con el gratis por mes, también con sorteos: los de este mes se ofrecen mientras no se hayan recibido, en una línea
+    // propia, y lo sabido vale solo en su mes de Bolivia: al cambiar el mes con la página abierta, se pregunta de nuevo.
+    if (regalo && !recibiendo && regalo.hasta !== null && Date.now() >= regalo.hasta) regalo = null;
+    const ofrecer = antesDeSellar && puedeOfrecerElGratis(ultimo);
+    if (ofrecer && de && regalo?.cuenta !== de) void preguntarElRegalo(de);
+    const regaloListo = ofrecer && regalo?.cuenta === de && regalo.n !== null && !recibiendo ? regalo.n : null;
+    // Con cero sorteos, el ofrecimiento va en lugar de la línea. Con sorteos, aparte: lo de siempre no se toca.
+    const enLugar = regaloListo !== null && sinSorteosOficiales(ultimo);
+    const sumar = !enLugar && antesDeSellar && venta && ofrecerSumar(ultimo);
     const deSiempre = (): string | null =>
       oficial ? lineaDelCupoOficial(ultimo, getLang(), t, { pago: sumar }) : textoDelCupo(ultimo, getLang(), t);
     const delRegalo = (n: number): string => (regalo?.fallo ? t("cupoOfRegaloError") : lineaDelRegalo(n));
-    const texto = !pollar || sellada || caja ? null : regaloListo !== null ? delRegalo(regaloListo) : deSiempre();
+    const texto = !pollar || sellada || caja ? null : enLugar && regaloListo !== null ? delRegalo(regaloListo) : deSiempre();
+    // Si Recibirlos no lo dio, la línea propia lo dice mientras se podría ofrecer.
+    const noLlego = gratisMesEnElBuild() && ofrecer && regalo?.cuenta === de && regalo.aviso && !recibiendo ? lineaDelAviso(regalo.aviso) : null;
+    const aparte = texto === null ? null : regaloListo !== null && !enLugar ? delRegalo(regaloListo) : noLlego;
     if (texto === null) {
       linea.style.display = "none";
       linea.textContent = "";
@@ -273,17 +352,28 @@ export function iniciarCupo(): void {
     }
     // Sin sorteos oficiales es lo más importante de la pantalla: pesa como un aviso, no como una nota gris.
     linea.classList.toggle("cupo-linea--cero", oficial && texto !== null && sinSorteosOficiales(ultimo));
-    // Una línea a la vez junto a Sellar: con el aviso de premios, la nota de cuánto gasta cada premio se calla. Con el
-    // regalo a la vista se calla el aviso: la acción de la línea es «Recibirlos» y, al llegar, el aviso vuelve si hace falta.
-    const aviso = antesDeSellar && regaloListo === null ? avisoDePremiosDeAUno(ultimo, sellosDeAUno ?? [ganadores()], t) : null;
+    // Una línea a la vez junto a Sellar: con el aviso de premios, la nota de cuánto gasta cada premio se calla. Con cero
+    // sorteos y el regalo a la vista se calla el aviso: la acción de la línea es el botón Recibirlos y, al llegar, el aviso vuelve
+    // si hace falta. Con sorteos, el aviso sigue: el ofrecimiento del mes va aparte.
+    const aviso = antesDeSellar && !enLugar ? avisoDePremiosDeAUno(ultimo, sellosDeAUno ?? [ganadores()], t) : null;
     mostrar(ID_USO, ID, antesDeSellar && aviso === null ? notaDeUsoOficial(ultimo, ganadores(), t) : null);
     mostrar(ID_PREMIOS, ID, aviso);
     mostrar(ID_SIGUIENTE, "again-acciones", oficial && sellada ? lineaDeSiguientePremio(ultimo, t) : null);
     const elAviso = aviso === null ? null : document.getElementById(ID_PREMIOS);
     // Con el aviso a la vista, Sumar sorteos va pegado a él (con la venta) o, sin la venta, Sortear en Prueba.
-    botonDeSumar(elAviso && venta ? elAviso : linea, (sumar && texto !== null) || (elAviso !== null && venta));
+    const sumarConElAviso = elAviso !== null && venta;
+    const verSumar = (sumar && texto !== null) || sumarConElAviso;
+    botonDeSumar(sumarConElAviso && elAviso ? elAviso : linea, verSumar);
     enlaceAPrueba(elAviso, elAviso !== null && !venta && puedeCambiarDeModo());
-    botonDeRecibir(linea, regaloListo !== null && texto !== null, () => void recibir());
+    // El ofrecimiento del mes con sorteos en la cuenta (o lo que dijo el servidor si no lo dio): su línea, con el botón
+    // Recibirlos al lado. Va siempre después de Sumar sorteos cuando Sumar acompaña a la línea, así los botones no cambian
+    // de orden al volver a pintar.
+    mostrar(ID_REGALO, ID, aparte);
+    const elRegalo = aparte === null ? null : document.getElementById(ID_REGALO);
+    const elSumar = verSumar && !sumarConElAviso ? document.getElementById(ID_SUMAR) : null;
+    const anclaDelRegalo = elSumar ?? linea;
+    if (elRegalo && anclaDelRegalo.isConnected) ponerDespues(elRegalo, anclaDelRegalo);
+    botonDeRecibir(elRegalo ?? linea, regaloListo !== null && texto !== null, () => void recibir());
   };
   repintar = pintar;
 
@@ -325,6 +415,14 @@ export function iniciarCupo(): void {
     pintar();
   });
   onLangChange(pintar);
+  // Con el gratis por mes, la página abierta se entera del mes nuevo sola: al vencer el plazo de lo sabido (el fin del mes
+  // para el servidor) y al volver a la pestaña. Pintar descarta lo sabido vencido y vuelve a preguntar.
+  if (gratisMesEnElBuild()) {
+    mirarElMes();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "hidden") pintar();
+    });
+  }
   // Cuántos ganan cambia cuánto gasta el sello (más de 50 ganadores, dos sorteos).
   const campoGanadores = document.getElementById("nw");
   campoGanadores?.addEventListener("input", pintar);

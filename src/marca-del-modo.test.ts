@@ -43,7 +43,7 @@ function reglas(css: string): Regla[] {
 
 const normal = (s: string) => s.replace(/\s+/g, " ").trim();
 const esconde = (cuerpo: string) => /display\s*:\s*none/.test(cuerpo);
-const MEDIA_ESCONDE = "@media (max-width: 760px), (min-width: 1101px) and (max-width: 1439px)";
+const MEDIA_ESCONDE = "@media (max-width: 760px), (min-width: 1101px) and (max-width: 1439.98px)";
 
 describe("la marca del modo en la cabecera", () => {
   const todas = reglas(readFileSync(new URL("./styles.css", import.meta.url), "utf8"));

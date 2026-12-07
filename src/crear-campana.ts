@@ -21,6 +21,7 @@ import { campanasConGoogleActivo } from "./campana/con-google-bandera";
 import { UNIDADES_POR_DOLAR } from "./campana/crear/constantes";
 import { depsDelEvento, pedidoDeModo } from "./campana/crear/modo";
 import { eventoDelBuild } from "./stellar/evento-config";
+import { network } from "./stellar/config";
 
 const raiz = document.querySelector<HTMLElement>("#ccp");
 const aviso = document.querySelector<HTMLElement>("#ccp-aviso");
@@ -116,8 +117,8 @@ function depsReales(): DepsDelCreador {
     tema: parametros.get("theme"),
     // Anotarse sin billetera: solo con el interruptor del sitio y el parámetro en la dirección. Sin los dos, la campaña de siempre.
     ...(persona ? { identidad: "persona" as const } : {}),
-    // Con las campañas con Google el panel recibe qué pide la dirección (nada, `identidad=persona` para el premio en mano o
-    // `identidad=cuenta` para una campaña de cuentas) y lo que cuesta mandar cada premio, que es el costo del retiro del sitio:
+    // Con las campañas con Google el panel recibe qué pide la dirección (nada, o `identidad=persona` para el premio en mano: una
+    // campaña nueva ya no se arma de cuentas) y lo que cuesta mandar cada premio, que es el costo del retiro del sitio:
     // el mismo número que exige la sala al activar. Sin los dos interruptores estas dos claves no van y el panel es el de siempre.
     ...(conGoogle
       ? {
@@ -126,8 +127,8 @@ function depsReales(): DepsDelCreador {
         }
       : {}),
     // El costo del evento de una campaña de personas: el cobro del sitio y, con el del premio en mano, los enlaces para pasar de
-    // modo. Sin las variables del cobro no va ninguna de las dos claves y la página es la de siempre.
-    ...depsDelEvento(eventoDelBuild(entornoDelBuild()), { consulta: location.search, sinBilletera: anotarseSinBilleteraActivo(), demo }),
+    // modo. Sin las variables del cobro, o fuera de la red principal, no va ninguna de las dos claves y la página es la de siempre.
+    ...depsDelEvento(eventoDelBuild(entornoDelBuild()), { consulta: location.search, sinBilletera: anotarseSinBilleteraActivo(), demo, red: network.name }),
     cuadro: (f) => {
       if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => f());
       else window.setTimeout(f, 16);
