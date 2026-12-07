@@ -428,6 +428,8 @@ export function pintarGano(
     codigo?: string | null;
     /** Solo personas: la sala ya no existe. En lugar de dónde se entrega el premio va la línea de que el sorteo terminó. */
     termino?: boolean;
+    /** Solo personas: cuando el sondeo del código se agotó, el botón para volver a consultar sin recargar. */
+    reintentar?: { texto: string; alHacer: () => void } | null;
   },
 ): void {
   const raiz = seccion(raizPrincipal, "#cmp-estado", "cmp-estado cmp-gano cmp-dos");
@@ -449,8 +451,16 @@ export function pintarGano(
     raiz.append(der);
   }
   raiz.append(izq);
-  // Sin botón de recibir ni línea que lo pida: quien ganó se lo muestra a quien organiza.
-  if (deps.persona) return;
+  // Sin botón de recibir ni línea que lo pida: quien ganó se lo muestra a quien organiza. Solo cuando el sondeo del código se
+  // agotó queda Probar de nuevo, para volver a consultar sin recargar.
+  if (deps.persona) {
+    if (datos.reintentar) {
+      const accion = caja("cmp-accion");
+      raiz.append(accion);
+      boton(accion, datos.reintentar.texto, "primary", datos.reintentar.alHacer);
+    }
+    return;
+  }
   const accion = caja("cmp-accion");
   raiz.append(accion);
   parrafo(accion, datos.variante?.linea ?? deps.tx("cpParaRecibir"), "cmp-apoyo");
