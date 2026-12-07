@@ -174,6 +174,9 @@ describe("SECURITY.md", () => {
 });
 
 describe("docs/git/workflow.md", () => {
+  /** Se arma con repetición para no escribir tres acentos graves a mano en las pruebas. */
+  const CERCA = "`".repeat(3);
+
   /** Los tipos de rama de la tabla, cada uno con su ejemplo. */
   const tipos = (): { tipo: string; ejemplo: string }[] =>
     [...seccion(guiaRamas(), "Los tipos").matchAll(/^\| `([a-z]+)\/` \|.*\| `([^`]+)` \|$/gm)].map((m) => ({ tipo: m[1]!, ejemplo: m[2]! }));
@@ -189,22 +192,30 @@ describe("docs/git/workflow.md", () => {
       .slice(2);
 
   /**
-   * Las órdenes de los bloques para copiar, una por una: un renglón con varias encadenadas cuenta por cada una.
-   * Se leen todos los bloques, lleven la etiqueta que lleven: un renglón que no es una orden no molesta.
+   * Las órdenes de los bloques para copiar de un texto Markdown, una por una: un renglón con varias encadenadas
+   * cuenta por cada una. Se leen todos los bloques, cercados con tres acentos graves o con tildes y lleven la
+   * etiqueta que lleven. Del renglón se saca el signo de la consola (el peso, el mayor o PS y su ruta delante del mayor).
    */
-  const ordenes = (): string[] =>
-    [...guiaRamas().matchAll(/```[^\n]*\n([\s\S]*?)```/g)]
-      .flatMap((m) => m[1]!.split("\n"))
+  const ordenesDe = (texto: string): string[] =>
+    [...texto.matchAll(/(```|~~~)[^\n]*\n([\s\S]*?)\1/g)]
+      .flatMap((m) => m[2]!.split("\n"))
+      .map((l) => l.trim().replace(/^(\$|>|PS[^>]*>)\s*/, ""))
       .flatMap((l) => l.split(/&&|\|\||;/))
       .map((l) => l.trim())
       .filter((l) => l !== "");
+  const ordenes = (): string[] => ordenesDe(guiaRamas());
 
   /** Una orden de git que borra o pisa sin comprobar, se escriba con la carpeta delante (`-C`) o sin ella. */
   const peligrosa = (orden: string): boolean => {
     const resto = /^git(?: -C \S+)? (.*)$/.exec(orden)?.[1];
     if (resto === undefined) return false;
-    return /^(branch\b.*\s-D\b|reset\b.*--hard\b|clean\b|checkout -- |add (\.|-A|--all)(\s|$)|push\b.*\s(-f|--force|-d|--delete|--mirror)(\s|$)|push\b.*\s[+:]\S)/.test(resto);
+    return /^(branch\b.*\s-D\b|reset\b.*--hard\b|clean\b|checkout -- |add (\.|-A|--all)(\s|$)|push\b.*\s(-[a-zA-Z]*[fd][a-zA-Z]*|--force|--delete|--mirror|--prune)(\s|$)|push\b.*\s['"]?[+:]\S)/.test(resto);
   };
+
+  /** Si la orden es un `git push`, escrito con la carpeta delante (`-C`) o sin ella. */
+  const esSubida = (orden: string): boolean => /^git(?: -C \S+)? push\b/.test(orden);
+  /** Las subidas que llevan alguna forma de `--force`, incluida `--force-with-lease`. */
+  const forzadasDe = (lista: string[]): string[] => lista.filter((o) => esSubida(o) && o.includes("--force"));
 
   /** El ancla que GitHub le pone a un encabezado. */
   const ancla = (titulo: string): string =>
@@ -256,7 +267,7 @@ describe("docs/git/workflow.md", () => {
   });
 
   it("la única subida forzada lleva las dos comprobaciones, y es la misma que nombra CONTRIBUTING.md", () => {
-    const forzadas = ordenes().filter((o) => o.startsWith("git push") && o.includes("--force"));
+    const forzadas = forzadasDe(ordenes());
     expect(forzadas.length).toBeGreaterThan(0);
     expect(new Set(forzadas).size).toBe(1);
     expect(forzadas.filter((o) => !(o.includes("--force-with-lease") && o.includes("--force-if-includes")))).toEqual([]);
@@ -284,6 +295,15 @@ describe("docs/git/workflow.md", () => {
       "git push origin +una-rama",
       "git push origin :una-rama",
       "git push origin --delete una-rama",
+      "git push -d origin una-rama",
+      "git push --mirror",
+      "git push --prune origin",
+      "git push origin +HEAD:una-rama",
+      "git push -fu origin una-rama",
+      "git push -uf origin una-rama",
+      "git push -df origin una-rama",
+      "git push origin ':una-rama'",
+      "git push origin \"+una-rama\"",
     ];
     const buenas = [
       "git branch -d una-rama",
@@ -292,14 +312,121 @@ describe("docs/git/workflow.md", () => {
       "git add .github/CODEOWNERS",
       "git rebase --abort",
       "git pull --ff-only",
+      "git push --set-upstream origin una-rama",
+      "git push origin HEAD:una-rama",
+      "git -C . push --force-with-lease --force-if-includes",
     ];
     expect(malas.filter((o) => !peligrosa(o))).toEqual([]);
     expect(buenas.filter(peligrosa)).toEqual([]);
   });
 
+  it("la lectura de subidas reconoce git push con la carpeta delante", () => {
+    expect(esSubida("git push -u origin una-rama")).toBe(true);
+    expect(esSubida("git -C . push --force-with-lease")).toBe(true);
+    expect(esSubida("git pull --rebase")).toBe(false);
+    expect(forzadasDe(["git -C . push --force-with-lease", "git pull --rebase", "git push -u origin una-rama"])).toEqual([
+      "git -C . push --force-with-lease",
+    ]);
+  });
+
+  it("la lectura de bloques entiende todas las cercas, etiquetas y signos de consola", () => {
+    const casos: { que: string; texto: string; esperado: string[] }[] = [
+      { que: "la cerca de tildes", texto: `~~~bash\ngit push --force\n~~~`, esperado: ["git push --force"] },
+      {
+        que: "la etiqueta powershell",
+        texto: `${CERCA}powershell\ngit branch -D rama\n${CERCA}`,
+        esperado: ["git branch -D rama"],
+      },
+      {
+        que: "una etiqueta con título",
+        texto: `${CERCA}bash title="x"\ngit reset --hard\n${CERCA}`,
+        esperado: ["git reset --hard"],
+      },
+      {
+        que: "un bloque con sangría de lista",
+        texto: `   ${CERCA}bash\n   git clean -fd\n   ${CERCA}`,
+        esperado: ["git clean -fd"],
+      },
+      {
+        que: "el signo del peso en una consola",
+        texto: `${CERCA}console\n$ git branch -D rama\n${CERCA}`,
+        esperado: ["git branch -D rama"],
+      },
+      {
+        que: "el signo de PowerShell",
+        texto: `${CERCA}powershell\nPS> git branch -D rama\n${CERCA}`,
+        esperado: ["git branch -D rama"],
+      },
+      {
+        que: "el signo de PowerShell con ruta",
+        texto: `${CERCA}powershell\nPS C:\\repo> git branch -D rama\n${CERCA}`,
+        esperado: ["git branch -D rama"],
+      },
+      {
+        que: "los signos de la consola pegados a la orden, sin espacio",
+        texto: `${CERCA}powershell\nPS>git branch -D rama\n$git reset --hard\n${CERCA}`,
+        esperado: ["git branch -D rama", "git reset --hard"],
+      },
+      {
+        que: "las órdenes encadenadas",
+        texto: `${CERCA}bash\ngit fetch origin && git branch -D rama\n${CERCA}`,
+        esperado: ["git fetch origin", "git branch -D rama"],
+      },
+      { que: "la prosa suelta sin cerca", texto: "git branch -D rama", esperado: [] },
+    ];
+    for (const caso of casos) {
+      expect(ordenesDe(caso.texto), caso.que).toEqual(caso.esperado);
+      // Cuando el caso trae órdenes, alguna cae en la lista de peligrosas: así se sabe que el lector la entendió.
+      if (caso.esperado.length > 0) {
+        expect(caso.esperado.filter(peligrosa), caso.que).not.toEqual([]);
+      }
+    }
+  });
+
+  it("la guía dice de dónde se trae main desde una copia propia", () => {
+    const paso = seccion(guiaRamas(), "Paso a paso");
+    for (const pieza of ["git remote add upstream", "git fetch upstream", "upstream/main", "git pull --ff-only upstream main"]) {
+      expect(paso, pieza).toContain(pieza);
+    }
+    const negada = seccion(guiaRamas(), "Si la subida se niega");
+    expect(negada).toContain("git fetch upstream");
+    expect(negada).toContain("upstream/main");
+    expect(seccion(guiaRamas(), "Cuando el pedido se une")).toContain("git pull --ff-only upstream main");
+  });
+
+  it("la guía y CONTRIBUTING.md dicen que un pedido unido en paquete figura como cerrado y se confirma en el issue", () => {
+    const unida = seccion(guiaRamas(), "Cuando el pedido se une");
+    expect(unida).toMatch(/paquete/);
+    expect(unida).toMatch(/cerrado/);
+    expect(unida).toMatch(/confirme en el issue/);
+    // El aviso llega antes de la orden que borra la rama.
+    expect(unida.indexOf("paquete")).toBeGreaterThanOrEqual(0);
+    expect(unida.indexOf("paquete")).toBeLessThan(unida.indexOf("git branch -d"));
+    // El botón de borrar la rama de GitHub también contempla el pedido cerrado.
+    expect(unida).toMatch(/Delete branch[^\n]*cerrado/);
+    const revisa = seccion(contribuir(), "Cómo se revisa y se une");
+    expect(revisa).toMatch(/paquete/);
+    expect(revisa).toMatch(/cerrado/);
+    expect(revisa).toMatch(/confirma en el issue/);
+  });
+
+  it("todo nombre de rama de la guía y de CONTRIBUTING.md tiene el formato y de tres a cinco palabras", () => {
+    const NOMBRE = /\b[a-z]+\/issue-\d+(?:-[a-z0-9]+)+/g;
+    const enGuia = guiaRamas().match(NOMBRE) ?? [];
+    const enContribuir = contribuir().match(NOMBRE) ?? [];
+    // La tabla ya trae uno por tipo: con los del Paso a paso, el nombre y el de CONTRIBUTING.md hay bastante más.
+    expect(enGuia.length).toBeGreaterThan(tipos().length);
+    expect(enContribuir.length).toBeGreaterThan(0);
+    const todos = [...enGuia, ...enContribuir];
+    expect(todos.filter((r) => !FORMATO.test(r))).toEqual([]);
+    expect(todos.filter((r) => palabras(r) < 3 || palabras(r) > 5)).toEqual([]);
+    // El rango sale del renglón de la guía que lo pide: si ese renglón cambia, esta prueba avisa.
+    expect(seccion(guiaRamas(), "El nombre")).toContain("de tres a cinco palabras");
+  });
+
   it("el texto no lleva punto y coma, comillas angulares ni rayas largas", () => {
     const prosa = guiaRamas()
-      .replace(/```[\s\S]*?```/g, "")
+      .replace(/(```|~~~)[\s\S]*?\1/g, "")
       .replace(/`[^`\n]*`/g, "");
     expect(prosa).not.toMatch(/[;«»—–]/);
   });

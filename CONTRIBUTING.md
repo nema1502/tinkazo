@@ -81,7 +81,7 @@ Los pedidos desde una copia propia del repositorio esperan que la dirección apr
 
 La dirección revisa cada pedido y lo une con su permiso de administración, con rebase o con squash y nunca con un commit de unión, para que la historia de `main` quede lineal. Para que un pedido entre hacen falta las tres cosas juntas: las comprobaciones en verde, la rama al día con `main` y la revisión de la dirección, que es la única que une los pedidos.
 
-Si hace falta arreglar algo de tu pedido, la dirección lo hace en commits aparte sobre tu rama. A veces junta varios pedidos en un paquete para integrarlos juntos, y conserva la autoría de cada uno. En ese caso el issue lleva la etiqueta `en integración` y nadie más lo toma.
+Si hace falta arreglar algo de tu pedido, la dirección lo hace en commits aparte sobre tu rama. A veces junta varios pedidos en un paquete para integrarlos juntos, y conserva la autoría de cada uno. En ese caso el issue lleva la etiqueta `en integración` y nadie más lo toma, tu pedido figura como cerrado y no como unido, y la dirección confirma en el issue cuando tu cambio ya está en `main`.
 
 ## Qué no se sube nunca
 
