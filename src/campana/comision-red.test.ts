@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { USDC_MAINNET } from "../stellar/pagos";
 import { CENTAVO, DOLAR } from "./comision";
 import { cuentaDePrueba } from "./cuentas-de-prueba";
-import { estadoPorRpc, mirarLaComision, mirarLaComisionEnLaRed, pagoDeLaComision, pruebaDeSecuencia } from "./comision-red";
+import {
+  estadoPorRpc,
+  listarLosMovimientosDeLaComision,
+  mirarLaComision,
+  mirarLaComisionEnLaRed,
+  pagoDeLaComision,
+  pruebaDeSecuencia,
+} from "./comision-red";
 
 /** La mirada a la red de la comisión, con un `fetch` falso y sin reloj: cada caso arma sus registros a mano. */
 const CUENTA = cuentaDePrueba(2);
@@ -115,6 +122,28 @@ describe("el pago de un registro", () => {
   it("algo que no es un registro no cuenta", () => {
     expect(pagoDeLaComision(null, BUSQUEDA)).toBeNull();
     expect(pagoDeLaComision("x", BUSQUEDA)).toBeNull();
+  });
+});
+
+describe("los movimientos para devolver una inscripción", () => {
+  it("distingue las devoluciones con la nota de las demás salidas, en la misma mirada", async () => {
+    const registros = [
+      pago({ amount: "3.0000000" }),
+      pago({ from: CUENTA, to: ORIGEN, amount: "1.0000000" }),
+      pago({ from: CUENTA, to: ORIGEN, amount: "0.5000000", memoType: "none" }),
+      pago({ from: CUENTA, to: ORIGEN, amount: "0.2500000", memo: "123" }),
+      pago({ from: CUENTA, to: OTRA, amount: "0.7500000", memoType: "none" }),
+      pago({ from: ORIGEN, to: OTRA, amount: "9.0000000", memoType: "none" }),
+    ];
+    const r = red([{ cuerpo: pagina(registros) }]);
+    const i = await listarLosMovimientosDeLaComision(BUSQUEDA, { fetch: r.fetch });
+    expect(i.pagos.map((p) => p.monto)).toEqual([30_000_000n]);
+    expect(i.devueltos.map((d) => [d.a, d.monto])).toEqual([[ORIGEN, 10_000_000n]]);
+    expect(i.salidasSinNota.map((d) => [d.a, d.monto])).toEqual([
+      [ORIGEN, 5_000_000n],
+      [ORIGEN, 2_500_000n],
+      [OTRA, 7_500_000n],
+    ]);
   });
 });
 

@@ -9,19 +9,20 @@
  * El archivo es el firmado (`{ texto, firma }`, se toma `texto`) o la campaña suelta, con su `evento` y su `organizadora`.
  * `--cuenta` es la cuenta de Tinkazo que recibe el pago (`VITE_COMISION_CUENTA` si no viene).
  *
- * - `--mirar` lista los pagos que llegaron con la nota del evento (de quién, cuánto, cuándo y su hash), sin tocar el portero. Así
- *   se sabe quién pagó una campaña que trae `aforo`, que `campana-comision.mjs` no calcula.
+ * - `--mirar` lista los pagos que llegaron con la nota del evento (de quién, cuánto, cuándo y su hash) y, aparte, las salidas hacia
+ *   quien pagó sin esa nota, sin tocar el portero. Así se sabe quién pagó una campaña que trae `aforo`, que `campana-comision.mjs`
+ *   no calcula.
  * - Con `--ref`, primero mira la red: si no hay ningún pago de ese evento (el archivo o la cuenta no son los que van) o la lectura
  *   quedó a medias, sale sin tocar el portero, porque marcarlo no se deshace. Con los pagos a la vista le pide al portero que quite
  *   los sorteos sin usar que dio el acceso de esa campaña (`POST /v1/admin/campanas/devolver`, con la clave de cupones de
  *   `TINKAZO_CUPONES_TOKEN`) y que no vuelva a darlo, y después dice cuánto devolver de cada pago: lo pagado menos la parte de los
  *   sorteos ya usados (con 3 dados y 1 usado, dos tercios), menos lo que ya salió de la cuenta que cobra hacia quien pagó con la
- *   misma nota. Repetirlo da los mismos números del portero y descuenta lo ya devuelto: dice cuánto falta. La plata la devuelve
- *   a mano quien tiene la llave de la cuenta que recibe, a la cuenta que pagó.
- * - Nunca dice un monto a devolver si la lectura de la red quedó incompleta.
+ *   misma nota. Repetirlo da los mismos números del portero y descuenta lo ya devuelto: dice cuánto falta. Las salidas hacia quien
+ *   pagó sin esa nota se listan aparte, sin restarlas. La plata la devuelve a mano quien tiene la llave de la cuenta que recibe.
+ * - Nunca dice un monto a devolver si la lectura de la red quedó incompleta o el portero contestó números que no se pueden calcular.
  *
- * Salida: 0 listo, 1 uso, archivo malo o ningún pago de ese evento con `--ref`, 2 no se pudo mirar toda la red o el portero no
- * contestó, 3 el portero no la devuelve (otra cuenta).
+ * Salida: 0 listo, 1 uso, archivo malo o ningún pago de ese evento con `--ref`, 2 no se pudo mirar toda la red, el portero no
+ * contestó o sus números no sirven, 3 el portero no la devuelve (otra cuenta).
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -117,6 +118,8 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
   const desde = Math.floor(ahora / 1000) - DIAS_DE_PAGOS * 86_400;
   const lectura = await m.red.listarLosMovimientosDeLaComision({ cuenta: o.cuenta, nota, desde, origen: null }, { fetch: fetchF });
   const suma = lectura.pagos.reduce((a, p) => a + p.monto, 0n);
+  const pagadores = new Set(lectura.pagos.map((p) => p.de));
+  const salidasSinNota = (lectura.salidasSinNota ?? []).filter((d) => pagadores.has(d.a));
   if (!lectura.completa) {
     // Sin la lectura entera no se sabe cuánto se pagó ni cuánto ya se devolvió: ningún monto a devolver, y el portero no se toca.
     return {
@@ -124,10 +127,12 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
       portero: null,
       pagos: lectura.pagos.map((p) => ({ ...p, devolver: null })),
       devueltos: lectura.devueltos,
+      salidasSinNota,
       suma,
       devolver: null,
       yaDevuelto: null,
       falta: null,
+      deMas: null,
       completa: false,
       salida: SALIDA.noSePudo,
       problema: o.mirar ? "no se pudo mirar toda la red: probá de nuevo" : "no se pudo mirar toda la red. No se tocó el portero: probá de nuevo",
@@ -139,10 +144,12 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
       portero: null,
       pagos: [],
       devueltos: lectura.devueltos,
+      salidasSinNota,
       suma: 0n,
       devolver: null,
       yaDevuelto: null,
       falta: null,
+      deMas: null,
       completa: true,
       salida: SALIDA.uso,
       problema: "no llegó ningún pago con la nota de ese evento: revisá el archivo y la cuenta que recibe (--cuenta). No se tocó el portero",
@@ -158,7 +165,29 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
     }
     if (r.estado === 409) return { ...base, salida: SALIDA.rechazada, problema: "el portero dice que ese evento dio su acceso a otra cuenta: no se devuelve" };
     if (r.estado !== 200) return { ...base, salida: SALIDA.noSePudo, problema: `el portero contestó ${r.estado}: no devuelvas nada todavía` };
-    portero = { dados: Number(r.cuerpo.dados), usados: Number(r.cuerpo.usados), quitados: Number(r.cuerpo.quitados), repetido: r.cuerpo.repetido === true };
+    const cuerpo = r.cuerpo && typeof r.cuerpo === "object" ? r.cuerpo : {};
+    const invalidos = ["dados", "usados", "quitados"].filter((campo) => !Number.isSafeInteger(cuerpo[campo]) || cuerpo[campo] < 0);
+    if (invalidos.length > 0) {
+      return {
+        ...base,
+        portero: null,
+        pagos: lectura.pagos.map((p) => ({ ...p, devolver: null })),
+        devueltos: lectura.devueltos,
+        salidasSinNota,
+        porCuenta: null,
+        suma,
+        devolver: null,
+        yaDevuelto: null,
+        falta: null,
+        deMas: null,
+        completa: true,
+        salida: SALIDA.noSePudo,
+        problema:
+          `el portero contestó valores inválidos en ${invalidos.join(", ")}: dados, usados y quitados tienen que ser números enteros, ` +
+          "no negativos y seguros. No se calculó ninguna devolución. No devuelvas nada todavía",
+      };
+    }
+    portero = { dados: cuerpo.dados, usados: cuerpo.usados, quitados: cuerpo.quitados, repetido: cuerpo.repetido === true };
   }
   const pagos = lectura.pagos.map((p) => ({
     ...p,
@@ -168,6 +197,7 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
   // Lo que ya salió hacia cada cuenta que pagó se resta de lo que le toca: repetir la herramienta dice cuánto falta, no vuelve a decir el total.
   let yaDevuelto = null;
   let falta = null;
+  let deMas = null;
   let porCuenta = null;
   if (portero !== null) {
     const toca = sumarPorCuenta(pagos.map((p) => ({ de: p.de, monto: p.devolver ?? 0n })), "de");
@@ -178,17 +208,20 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
     });
     yaDevuelto = porCuenta.reduce((a, c) => a + c.yaDevuelto, 0n);
     falta = porCuenta.reduce((a, c) => a + c.falta, 0n);
+    deMas = porCuenta.reduce((a, c) => a + (c.yaDevuelto > c.devolver ? c.yaDevuelto - c.devolver : 0n), 0n);
   }
   return {
     ...base,
     portero,
     pagos,
     devueltos: lectura.devueltos,
+    salidasSinNota,
     porCuenta,
     suma,
     devolver,
     yaDevuelto,
     falta,
+    deMas,
     completa: true,
     salida: SALIDA.listo,
   };
@@ -201,6 +234,14 @@ export function textoDelInforme(i) {
     const p = i.portero;
     l.push(`Portero: ${p.dados} sorteos dados, ${p.usados} usados, ${p.quitados} quitados${p.repetido ? " (ya se había devuelto: mismos números)" : ""}. El evento ya no da acceso.`);
   }
+  for (const c of i.porCuenta ?? []) {
+    if (c.yaDevuelto > c.devolver) {
+      l.push(
+        `ATENCIÓN: ya se devolvió de más a ${c.de}: ${dolares(c.yaDevuelto - c.devolver)}. ` +
+          "No mandes más plata a esa cuenta hasta revisarlo.",
+      );
+    }
+  }
   if (i.pagos) {
     if (i.pagos.length === 0) l.push("No llegó ningún pago con esa nota.");
     for (const p of i.pagos) {
@@ -208,6 +249,12 @@ export function textoDelInforme(i) {
       l.push(`  ${dolares(p.monto)} de ${p.de} el ${fecha(p.cuando)} (${p.hash})${parte}`);
     }
     for (const d of i.devueltos ?? []) l.push(`  ya devuelto ${dolares(d.monto)} a ${d.a} el ${fecha(d.cuando)} (${d.hash})`);
+    if ((i.salidasSinNota ?? []).length > 0) {
+      l.push("Salidas sin la nota del evento hacia quien pagó. No se restaron de lo que falta devolver:");
+      for (const d of i.salidasSinNota) {
+        l.push(`  ${dolares(d.monto)} a ${d.a} el ${fecha(d.cuando)} (${d.hash})`);
+      }
+    }
     const total =
       i.devolver === null || i.devolver === undefined
         ? ""
