@@ -120,10 +120,13 @@ describe("la diferencia al agrandar con 8 premios (issue 347)", () => {
     expect(estadoDeComision({ ...OCHO, cuantosEnvios: 7 }).tipo).toBe("lista");
   });
 
-  it("solo la diferencia sin margen lleva sinMargen: un resto de menos de 1 dólar sigue siendo otra billetera a secas", () => {
+  it("solo la diferencia sin margen lleva sinMargen: un resto de menos de 1 dólar lleva restoChico y no sinMargen", () => {
     // Llegaron 8,20 de una comisión de 9: al umbral de 8,50 le faltan 0,30 (menos de 1 dólar, no se arma un pago con la cuenta) y lo que se
-    // le pide a otra billetera es la comisión menos lo llegado, 0,80. Sin `sinMargen`: el margen de envíos no entra en juego.
-    expect(estadoDeComision({ ...OCHO, red: { tipo: "no-pagada", suma: d(8.2) }, umbral: d(8.5) })).toEqual({ tipo: "otra-billetera", monto: d(0.8), entrar: false });
+    // le pide a otra billetera es la comisión menos lo llegado, 0,80. El resto chico gana sobre el margen de envíos y lleva su propia marca:
+    // `restoChico`, no `sinMargen`.
+    expect(
+      estadoDeComision({ ...OCHO, red: { tipo: "no-pagada", suma: d(8.2) }, umbral: d(8.5) }),
+    ).toEqual({ tipo: "otra-billetera", monto: d(0.8), entrar: false, restoChico: true });
   });
 
   it("con 8 premios y nada pagado todavía, el primer pago va con la cuenta: uno más ocho deja uno de margen", () => {

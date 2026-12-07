@@ -25,6 +25,7 @@ import { formaDeToken } from "../../patrocinio/src/pollar";
 import type { Pollar } from "../../patrocinio/src/pollar";
 import type { AntesDeActivar, CampanaParaGuardar, TipoDeTope } from "./activar-cupos";
 import { leerDatosDeLista, leerTextoDeCampana, viaPermitida } from "./campana";
+import type { Registrar } from "./correo";
 import type { LecturaDeLista } from "./campana";
 import { firmarConLlaveAuto, llavePublicaAuto } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
@@ -440,13 +441,29 @@ export async function darAcceso(
 /** Cuánto espera la pregunta de si un evento se devolvió: es una consulta chica y, si tarda, la sala sigue sin ella. */
 export const ESPERA_DEVUELTO_MS = 3_000;
 
+/** Los estados que se cuentan aparte en la consulta de devolución, o `estado` para el resto. */
+const codigoDeEstado = (estado: number): string => {
+  if (estado === 404) return "sin-ruta";
+  if (estado === 401) return "secreto";
+  if (estado === 503) return "apagado";
+  return "estado";
+};
+
+/** Si un error del pedido vino del corte de la espera: `AbortSignal.timeout` lanza uno con ese nombre. */
+const esDeTiempo = (e: unknown): boolean => esObjeto(e) && e.name === "TimeoutError";
+
 /**
  * Si Tinkazo devolvió la inscripción de ese evento, según el portero (`POST /v1/alta/organizadora/devuelto`, de solo lectura, con el
  * mismo secreto de la sala). Solo un `200` con `{"devuelto": true}` dice que sí. Todo lo demás (el portero no contesta, tarda, contesta
  * mal, es uno de antes sin la ruta, está apagado o rechaza el secreto) es `false`: la sala sigue como siempre, porque un corte del
- * portero nunca tiene que frenar un evento en vivo. Nunca lanza.
+ * portero nunca tiene que frenar un evento en vivo. Cada falla deja una línea `evento-devuelto-consulta` con un código fijo (sin el
+ * evento, el secreto ni la cuenta): `sin-ruta`, `secreto`, `apagado`, `estado`, `cuerpo`, `tiempo` o `red`. Nunca lanza.
  */
-export async function eventoDevueltoEnElPortero(f: Pedir, o: { portero: string; secreto: string; evento: string }): Promise<boolean> {
+export async function eventoDevueltoEnElPortero(
+  f: Pedir,
+  o: { portero: string; secreto: string; evento: string },
+  registrar: Registrar = () => {},
+): Promise<boolean> {
   try {
     const r = await f(`${o.portero}/v1/alta/organizadora/devuelto`, {
       method: "POST",
@@ -454,10 +471,23 @@ export async function eventoDevueltoEnElPortero(f: Pedir, o: { portero: string; 
       body: JSON.stringify({ evento: o.evento }),
       signal: AbortSignal.timeout(ESPERA_DEVUELTO_MS),
     });
-    if (r.status !== 200) return false;
-    const x = (await r.json().catch(() => null)) as unknown;
-    return esObjeto(x) && x.devuelto === true;
-  } catch {
+    if (r.status !== 200) {
+      registrar("evento-devuelto-consulta", { codigo: codigoDeEstado(r.status) });
+      return false;
+    }
+    let x: unknown = null;
+    try {
+      x = await r.json();
+    } catch (e) {
+      // El cuerpo que no se lee es `cuerpo`, y el que se cortó por la espera mientras llegaba es `tiempo`.
+      registrar("evento-devuelto-consulta", { codigo: esDeTiempo(e) ? "tiempo" : "cuerpo" });
+      return false;
+    }
+    if (esObjeto(x) && typeof x.devuelto === "boolean") return x.devuelto;
+    registrar("evento-devuelto-consulta", { codigo: "cuerpo" });
+    return false;
+  } catch (e) {
+    registrar("evento-devuelto-consulta", { codigo: esDeTiempo(e) ? "tiempo" : "red" });
     return false;
   }
 }
@@ -482,12 +512,18 @@ export function conInscripcionDelEvento(texto: string): boolean {
  * o sin su secreto no hay a quién preguntarle, y con un texto que no puede tener su inscripción devuelta no hace falta: es `false`.
  * Lo usan recuperar una campaña y crear su sala, que ya no pasan por `activarCampana`.
  */
-export function eventoDevueltoDeLaSala(f: Pedir, env: VariablesDeActivar, evento: string, texto: string): Promise<boolean> {
+export function eventoDevueltoDeLaSala(
+  f: Pedir,
+  env: VariablesDeActivar,
+  evento: string,
+  texto: string,
+  registrar: Registrar = () => {},
+): Promise<boolean> {
   const config = configDeActivar(env);
   const secreto = env.SALA_SECRETO;
   if (config === null || typeof secreto !== "string" || secreto.length < SALA_SECRETO_MINIMO) return Promise.resolve(false);
   if (!conInscripcionDelEvento(texto)) return Promise.resolve(false);
-  return eventoDevueltoEnElPortero(f, { portero: config.portero, secreto, evento });
+  return eventoDevueltoEnElPortero(f, { portero: config.portero, secreto, evento }, registrar);
 }
 
 /** Cuánto se recuerda que el portero atiende a la sala, para no preguntarle en cada consulta del panel. */
