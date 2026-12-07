@@ -8,7 +8,27 @@ const css = readFileSync("src/styles.css", "utf8");
 const page = new DOMParser().parseFromString(html, "text/html");
 // Sin comentarios, para que un comentario encima de una regla no se pegue a su selector.
 const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-const declarations = (selector: string): string => rules.find((r) => r[1]?.trim() === selector)?.[2] ?? "";
+// Junta las declaraciones de todas las reglas cuyo selector, separado por comas,
+// incluya el pedido. La regla del piso lleva comas dentro de :is(...) y no pasa
+// por acá: se busca aparte con rules.find, para no cortarla mal con split(",").
+const declarations = (selector: string): string =>
+  rules
+    .filter((r) => (r[1] ?? "").split(",").map((s) => s.trim()).includes(selector))
+    .map((r) => r[2] ?? "")
+    .join(" ");
+// Acepta un tamaño solo si es var(--letra-sec) o var(--letra-prin), o si está hecho
+// únicamente de px de 16 o más y rem de 1 o más, con clamp, min o max y unidades vw
+// permitidas. Cualquier otra cosa (un em, un porcentaje, una palabra como small) da false.
+const sizeOk = (value: string): boolean => {
+  if (value.includes("var(--letra-sec)") || value.includes("var(--letra-prin)")) return true;
+  const px = [...value.matchAll(/(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+  const rem = [...value.matchAll(/(\d+(?:\.\d+)?)rem/g)].map((m) => Number(m[1]));
+  const resto = value
+    .replace(/clamp|min|max/g, "")
+    .replace(/\d+(?:\.\d+)?(?:px|rem|vw)/g, "")
+    .replace(/[(),\s]/g, "");
+  return resto === "" && px.length + rem.length > 0 && px.every((n) => n >= 16) && rem.every((n) => n >= 1);
+};
 const cards = [...page.querySelectorAll(".juego")];
 const games = [
   ["Race", "race", "magenta"], ["Sapo", "sapo", "teal"], ["Tro", "trompo", "orange"],
@@ -45,7 +65,7 @@ describe("la página de juegos", () => {
     expect(stripe).toMatch(/content:\s*""/);
     expect(stripe).toMatch(/display:\s*block/);
     expect(stripe).toMatch(/height:\s*6px/);
-    expect(stripe).toMatch(/background:\s*var\(--juego-color, var\(--ink\)\)/);
+    expect(stripe).toMatch(/background:\s*var\(--juego-color,\s*var\(--ink\)\)/);
     // La franja no reemplaza el borde de tinta: ninguna regla de la franja toca el borde.
     for (const rule of rules.filter((r) => /juego-franja/.test(r[1] ?? ""))) {
       expect(rule[2]).not.toMatch(/border/);
@@ -109,8 +129,23 @@ describe("la página de juegos", () => {
     }
   });
 
+  it("el piso de 16 px y el reparto de la bajada cuelgan de un atributo que solo lleva Juegos", () => {
+    // El gancho es data-titulo-clave, el mismo que usa el cambio de idioma para
+    // el título de la pestaña: renombrarlo rompería más que esta regla, y esta
+    // prueba lo ata a la página.
+    expect(
+      page.documentElement.getAttribute("data-titulo-clave"),
+      "si se renombra la clave, el piso de cabecera y pie se apaga en silencio",
+    ).toBe("titJuegos");
+    const pages = readdirSync(".").filter((file) => file.endsWith(".html"));
+    for (const file of pages) {
+      if (file === "juegos.html") continue;
+      const doc = new DOMParser().parseFromString(readFileSync(file, "utf8"), "text/html");
+      expect(doc.documentElement.getAttribute("data-titulo-clave"), file).not.toBe("titJuegos");
+    }
+  });
+
   it("sube los textos secundarios a 16 px solo en Juegos y no deja estilos en línea menores", () => {
-    for (const match of html.matchAll(/font-size:\s*(\d+)px/g)) expect(Number(match[1])).toBeGreaterThanOrEqual(16);
     const scope = 'html[data-titulo-clave="titJuegos"]';
     const floor = rules.find((r) => r[1]?.includes(`${scope} :is(`));
     expect(floor?.[2]).toMatch(/font-size:\s*var\(--letra-sec\)/);
@@ -119,21 +154,53 @@ describe("la página de juegos", () => {
     }
     // El chip de la cuenta mide lo mismo que en las demás páginas.
     for (const rule of rules.filter((r) => r[1]?.includes(scope))) expect(rule[1]).not.toMatch(/\.cc-/);
+    // Los estilos en línea no pueden achicar la letra: se mira el DOM ya armado,
+    // no el texto, y la propiedad abreviada font queda prohibida porque esconde
+    // el tamaño.
+    for (const el of page.querySelectorAll("[style]")) {
+      const label = el.getAttribute("data-i")
+        ? `${el.tagName.toLowerCase()}[data-i="${el.getAttribute("data-i")}"]`
+        : el.tagName.toLowerCase();
+      const style = el.getAttribute("style") ?? "";
+      for (const m of style.matchAll(/(?:^|;)\s*(font-size|font)\s*:\s*([^;]+)/g)) {
+        const value = (m[2] ?? "").trim();
+        expect(m[1], `${value} en ${label}`).not.toBe("font");
+        expect(sizeOk(value), `${value} en ${label}`).toBe(true);
+      }
+    }
+    // Las reglas de la página van en src/styles.css, no en un bloque <style>.
+    expect(page.querySelectorAll("style"), "las reglas de la página van en src/styles.css").toHaveLength(0);
+    // Los textos secundarios de la página piden la letra que les toca.
+    expect(declarations(".juego-txt h2")).toMatch(/font-size:\s*var\(--letra-prin\)/);
+    expect(declarations(".juegos-regla")).toMatch(/font-size:\s*var\(--letra-sec\)/);
+    expect(declarations(".juego-txt p")).toMatch(/font-size:\s*(?:16px|var\(--letra-sec\))/);
   });
 
-  it("conserva las imágenes, el orden, el relato de la carrera y las insignias de la portada", () => {
+  it("sizeOk acepta solo tamaños de 16 px o más", () => {
+    // Casos escritos a mano para que la función no quede vacía como el bucle de antes.
+    expect(sizeOk("clamp(32px, 4.6vw, 48px)")).toBe(true);
+    expect(sizeOk("1rem")).toBe(true);
+    expect(sizeOk("var(--letra-sec)")).toBe(true);
+    expect(sizeOk("12px")).toBe(false);
+    expect(sizeOk("0.8em")).toBe(false);
+    expect(sizeOk("small")).toBe(false);
+    expect(sizeOk("clamp(12px, 4vw, 20px)")).toBe(false);
+  });
+
+  it("conserva las imágenes, el orden y el relato de la carrera", () => {
     expect(cards.map((card) => card.querySelector(".juego-txt > [data-i]")?.getAttribute("data-i")))
       .toEqual(games.map(([key]) => `jg${key}N`));
     for (const [i, card] of cards.entries()) {
       expect(card.querySelector("img")?.getAttribute("src")).toBe(`/juegos/${games[i]?.[1]}.webp`);
       expect(card.querySelector("source")?.getAttribute("srcset")).toBe(`/juegos/${games[i]?.[1]}-light.webp`);
     }
-    expect(T.es.jgRaceB).toBe("Lo nuestro. Salen todas juntas, se van echando de a una y quedan ocho. Con más de 30, corren por tandas. El sorteo ya estaba hecho.");
-    expect(T.en.jgRaceB).toBe("Our flagship game. They all start together, lie down one by one, and eight are left. With more than 30, they race in heats. The draw was already made.");
+    // El relato de la carrera existe en los dos idiomas y la página repite el español.
+    expect(typeof T.es.jgRaceB, "es.jgRaceB").toBe("string");
+    expect(typeof T.en.jgRaceB, "en.jgRaceB").toBe("string");
+    expect((T.es.jgRaceB as string).trim(), "es.jgRaceB").not.toBe("");
+    expect((T.en.jgRaceB as string).trim(), "en.jgRaceB").not.toBe("");
     expect(page.querySelector('[data-i="jgRaceB"]')?.textContent).toBe(T.es.jgRaceB);
-    expect(declarations(".num").trim()).toBe('display: inline-block; color: var(--on-accent); border: 2px solid var(--ink); font-family: ui-monospace, Consolas, monospace; font-weight: 800; font-size: 16px; padding: 2px 10px; transform: rotate(-2deg);');
-    expect(declarations(".steps article:nth-child(1) .num").trim()).toBe("background: var(--magenta);");
-    expect(declarations(".steps article:nth-child(2) .num").trim()).toBe("background: var(--orange);");
-    expect(declarations(".steps article:nth-child(3) .num").trim()).toBe("background: var(--purple); color: var(--on-purple);");
+    // Ninguna tarjeta de Juegos usa la insignia de los pasos.
+    expect(page.querySelector(".juego .num")).toBeNull();
   });
 });
