@@ -195,7 +195,7 @@ const CATALOGO: Record<string, Entrada> = {
     gravedad: () => 65,
     frase: (clave) => {
       const prendidos = sufijo(clave);
-      return `El patrocinio de la app en Pollar no está todo apagado${prendidos ? `. Está prendido: ${prendidos.split(",").join(", ")}` : ""}.`;
+      return `El patrocinio de la app en Pollar tiene algo prendido que no se esperaba${prendidos ? `. Es: ${prendidos.split(",").join(", ")}` : ""}.`;
     },
     hacer: () => "Apagalo en el panel de Pollar. Mientras esté prendido gasta créditos sin que el portero lo cuente.",
   },
@@ -268,7 +268,7 @@ const ARREGLOS: Record<string, { corto: string; frase: string }> = {
   patrocinadora: { corto: "cuenta que paga", frase: "La cuenta que paga las comisiones volvió a tener saldo." },
   "altas-pausadas": { corto: "altas pausadas", frase: "Las altas ya no están pausadas." },
   firmas: { corto: "cobros sin explicar", frase: "Ya no hay cobros de Pollar sin explicar." },
-  patrocinio: { corto: "patrocinio de la app", frase: "El patrocinio de la app en Pollar volvió a estar apagado." },
+  patrocinio: { corto: "patrocinio de la app", frase: "El patrocinio de la app en Pollar volvió a estar como se espera." },
   "no-es-mainnet": { corto: "portero equivocado", frase: "El vigilante vuelve a mirar el portero de producción." },
   "respuesta-invalida": { corto: "respuesta del portero", frase: "El portero volvió a contestar algo que se entiende." },
   "sin-lectura": { corto: "el portero vuelve a contestar", frase: "El portero volvió a contestar." },
@@ -319,7 +319,12 @@ function cifras(c: Contexto): string[] {
   // Las mismas banderas, limpias y acotadas, que entran a la clave del problema.
   const prendidos = prendidosLimpios(patrocinio.prendidos).join(", ");
   const altas = e.altasPausadas === true ? "pausadas a mano" : e.altasPausadas === false ? "andando" : SIN_LEER;
-  const elPatrocinio = patrocinio.esperado === true ? "todo apagado" : patrocinio.esperado === false ? `prendido: ${prendidos || "sin detalle"}` : SIN_LEER;
+  const elPatrocinio =
+    patrocinio.esperado === true
+      ? "lo esperado (todo apagado salvo lo permitido)"
+      : patrocinio.esperado === false
+        ? `prendido: ${prendidos || "sin detalle"}`
+        : SIN_LEER;
   const nivel = numero(e.saldoAlertaStroops) !== null ? ` (el aviso salta por debajo de ${xlm(e.saldoAlertaStroops)})` : "";
   // Si el portero paga: su modo y su llave. Sin el campo llave no se inventa que falta.
   const elPortero =

@@ -551,8 +551,9 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
      `--var CORTE_CUENTAS_MS:<ms>` (ver El orden para desplegarlo, en `docs/operacion.md`). Sin esa variable es la primera vez que
      despertó el objeto `Cupos` con esta sala, que `probar.mjs` provoca en seguida al crear sus salas. Queda escrito en la tabla
      `activar_corte` del objeto `Cupos`. La variable solo lo adelanta (si el guardado es posterior) y nunca lo atrasa, y no vale si
-     no tiene 13 cifras, es anterior al 30 de noviembre de 2026 o está en el futuro (`leerCorteDeCuentas`). En el paso 5 solo
-     suma lo pagado antes del corte, y para llegar a los pagos de antes mira hasta 10 páginas en lugar de 3 (los de después se
+     no tiene 13 cifras, es anterior al 30 de noviembre de 2026 o está en el futuro (`leerCorteDeCuentas`). Al descartarlo, la
+     bitácora lo avisa con corte-cuentas-descartado y el motivo (`motivoDeCorteDescartado`). En el paso 5 solo suma lo pagado
+     antes del corte, y para llegar a los pagos de antes mira hasta 10 páginas en lugar de 3 (los de después se
      saltan, pero ocupan páginas). Si alcanza, se activa y la nota queda de cuentas. Si no alcanza (no pagó, o pagó después del
      corte), `409 cuentas-con-dolares` y no `402`: pagar ahora no la abre. Pasados 30 días del corte ningún pago de antes cuenta, y es
      `409` sin mirar la red. Con tantos pagos que las 10 páginas se acaban ya en los de antes del corte sin que alguno alcance, también
@@ -604,7 +605,8 @@ se recuerda un minuto. Con cualquier otra respuesta el panel no ofrece pagar.
 
 **Lo que dice el panel con un borrador de cuentas.** El panel de quien organiza toma el borrador, pero no ofrece pagar ni le
 pregunta nada a la sala. Cuando la red dice que no está pagado, dice Esta campaña ya no se activa sola, con la línea Armala de
-nuevo y la gente se anota con Google, y el botón Armarla de nuevo, que suelta el borrador y lleva al armador. Mientras mira, si no
+nuevo y la gente se anota con Google, y el botón Armarla de nuevo, que suelta el borrador y lleva al armador. Con la bandera de
+las campañas con Google apagada la línea no promete Google. Mientras mira, si no
 puede ver la red o si hay un pago en el aire o en duda, muestra el cobro de siempre (su espera, Sin conexión o la duda, con Volver
 a mirar) sin ofrecer pagar: con la red lenta, una que ya se pagó no ve que no se abre. Si el borrador ya está pagado (una campaña
 que ya se activó y vuelve para crear su sala, o una pagada antes del corte) sigue como siempre y decide la sala. Si la sala igual

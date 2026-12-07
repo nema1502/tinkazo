@@ -307,6 +307,31 @@ describe("las cifras", () => {
     expect(prendidosLimpios(["b", "a\n"])).toEqual(["a", "b"]);
   });
 
+  it("con el patrocinio como se espera, el resumen dice lo esperado y no que está todo apagado", () => {
+    const resumen = mensajeDeResumen(
+      { leyo: true, claves: [], problemas: [], horas: 24 },
+      ctx(estadoBien({ patrocinioPollar: { esperado: true, prendidos: [] } })),
+    );
+    expect(resumen.texto).toContain("- Patrocinio de la app en Pollar: lo esperado (todo apagado salvo lo permitido)");
+    expect(resumen.texto).not.toMatch(/Patrocinio de la app en Pollar: todo apagado/);
+    // Sin leer sigue siendo sin leer.
+    expect(
+      mensajeDeResumen({ leyo: true, claves: [], problemas: [], horas: 24 }, ctx(estadoBien({ patrocinioPollar: null }))).texto,
+    ).toContain("- Patrocinio de la app en Pollar: sin leer");
+  });
+
+  it("el aviso del patrocinio prendido nombra lo que no se esperaba, y el arreglo dice que volvió a estar como se espera", () => {
+    const estado = estadoBien({ patrocinioPollar: { esperado: false, prendidos: ["sponsor_all_contracts"] } });
+    const aviso = mensajeDeAlerta(
+      { claves: ["patrocinio-prendido:sponsor_all_contracts"], problemas: [], recordatorio: false, arreglados: [], siguen: [] },
+      ctx(estado),
+    );
+    expect(aviso.texto).toContain("El patrocinio de la app en Pollar tiene algo prendido que no se esperaba. Es: sponsor_all_contracts.");
+    expect(aviso.texto).not.toMatch(/todo apagado/);
+    const arreglo = mensajeDeArreglo({ arreglados: ["patrocinio-prendido:sponsor_all_contracts"], siguen: [] }, ctx());
+    expect(arreglo.texto).toContain("El patrocinio de la app en Pollar volvió a estar como se espera.");
+  });
+
   it("los créditos leídos hace más de dos minutos dicen de cuándo son", () => {
     const linea = (estado: unknown) =>
       mensajeDeResumen({ leyo: true, claves: [], problemas: [], horas: 24 }, ctx(estado)).texto.split("\n").find((l) => l.startsWith("- Créditos de Pollar"));

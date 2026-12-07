@@ -16,6 +16,7 @@ import {
 import { anotarDuenaDelBorrador, borradorEsDeOtra, borrarBorrador, leerBorrador } from "../campana/borrador";
 import { conAforo, eventoDeLaCampana, mismoEvento, type CobroDelEvento, type EventoDeLaCampana } from "../campana/cobro-evento";
 import { DOLAR, dolaresEnTexto, esDeCentavosJustos, notaDeLaComision, totalDePremios } from "../campana/comision";
+import { campanasConGoogleActivo } from "../campana/con-google-bandera";
 import { fechaTexto, horaTexto, montoConCentavos, premiosTexto, textoDelPremio } from "../campana/formato";
 import { type Campana, type LecturaDeCampana, leerCampana } from "../campana/modelo";
 import { clienteDeGoogleDelSitio } from "../campana/persona-bandera";
@@ -2137,7 +2138,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         // quién escribir, y que no pague más.
         const parte = cm.llegado();
         if (parte > 0n) return pagoDeCuentas(parte);
-        return con("cpoAcCuentasT", "cpoAcCuentasL", "cpoAcArmar", "armar");
+        // Con la bandera de las campañas con Google apagada el armador no arma campañas de personas, así que la pantalla no
+        // promete que la gente se anota con Google.
+        return con("cpoAcCuentasT", campanasConGoogleActivo() ? "cpoAcCuentasL" : "cpoAcCuentasSinGoogleL", "cpoAcArmar", "armar");
       }
       if (salaDeActivar === "preguntando") return { titulo: tx("cpoCargando"), linea: "", principal: { texto: tx("cpoCargando"), accion: "preguntar", apagado: true } };
       // En un borrador que paga el evento la línea no dice que todavía no se cobró nada: la cuenta pudo haber pagado ya una parte.
