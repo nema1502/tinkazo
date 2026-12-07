@@ -40,6 +40,23 @@ export function leerCorteDeCuentas(valor: string | undefined, ahora: number): nu
   return Number.isSafeInteger(ms) && ms >= PRIMER_CORTE_POSIBLE_MS && ms <= ahora ? ms : undefined;
 }
 
+/** Por qué `leerCorteDeCuentas` descartó un valor mal escrito. */
+export type MotivoDeCorteDescartado = "mal-formado" | "anterior" | "futuro";
+
+/**
+ * Dice por qué `leerCorteDeCuentas` descartó el valor, para avisarlo en la bitácora. Null si no se pasó la variable (lo normal
+ * en todos los despliegues menos uno) o si vale. Las dos funciones coinciden: una devuelve undefined solo cuando la otra devuelve
+ * un motivo, salvo cuando no se pasó la variable.
+ */
+export function motivoDeCorteDescartado(valor: string | undefined, ahora: number): MotivoDeCorteDescartado | null {
+  if (valor === undefined) return null;
+  if (!/^\d{13}$/.test(valor)) return "mal-formado";
+  const ms = Number(valor);
+  if (ms < PRIMER_CORTE_POSIBLE_MS) return "anterior";
+  if (ms > ahora) return "futuro";
+  return null;
+}
+
 /**
  * Las tablas de los topes y de la lista de Tus campañas. Se crean junto con las demás del objeto. `ahora` es el instante en que
  * el objeto las crea: la primera vez que corre la sala que ya no activa sola las campañas de cuentas queda escrito como el corte
