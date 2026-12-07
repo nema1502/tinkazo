@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { T } from "../i18n";
-import { SERVICIO_CONFIANZA } from "../confianza-activacion";
+import { FECHA_DE_LA_PREGUNTA, SERVICIO_CONFIANZA } from "../confianza-activacion";
+import { fechaDeLosTerminos } from "../alta-textos-con-cobro";
+
+const DIA = fechaDeLosTerminos(FECHA_DE_LA_PREGUNTA) as { es: string; en: string };
 import { TEXTOS_MODO_OFICIAL } from "../i18n-modo-oficial";
 it("incluye un lugar oculto después del resultado, del botón de comprobar y del logo, antes de los premios", () => {
   const html = readFileSync("verificar.html", "utf8");
@@ -22,15 +25,15 @@ it("pregunta, confirmación e incertidumbre ES/EN, con la pregunta prendida y lo
   expect(T.es.trustUnknown).toMatch(/no sabemos.*dos veces/i);
   expect(T.en.trustUnknown).toMatch(/do not know.*twice/i);
   expect(SERVICIO_CONFIANZA).toBe("https://c.tinkazo.app/v1/contar");
-  expect(T.es.tmTrust).toMatch(/^Desde el 30 de noviembre de 2026, después de comprobar un resultado, el sitio te pregunta si confiaste en el resultado\./);
-  expect(T.en.tmTrust).toMatch(/^Since November 30, 2026, after you check a result, the site asks whether you trusted the result\./);
+  expect(T.es.tmTrust).toMatch(new RegExp(`^Desde el ${DIA.es}, después de comprobar un resultado, el sitio te pregunta si confiaste en el resultado\\.`));
+  expect(T.en.tmTrust).toMatch(new RegExp(`^Since ${DIA.en}, after you check a result, the site asks whether you trusted the result\\.`));
   expect(T.es.tmTrust).toMatch(/Sí, No o No sé/);
   expect(T.en.tmTrust).toMatch(/Yes, No or Not sure/);
   for (const lang of ["es", "en"] as const) {
     expect(T[lang].tmTrust).not.toMatch(/apagado|se active|guardarán|\boff\b|turned on|will be stored/);
   }
-  expect(T.es.tmMore4).toMatch(/^Vigentes desde el 30 de noviembre de 2026, cuando sumamos la pregunta de si confiaste en el resultado/);
-  expect(T.en.tmMore4).toMatch(/^In effect since November 30, 2026, when we added the question about whether you trusted the result/);
+  expect(T.es.tmMore4).toMatch(new RegExp(`^Vigentes desde el ${DIA.es}, cuando sumamos la pregunta de si confiaste en el resultado`));
+  expect(T.en.tmMore4).toMatch(new RegExp(`^In effect since ${DIA.en}, when we added the question about whether you trusted the result`));
 });
 it("terminos.html trae el mismo texto de la pregunta y la misma vigencia que el diccionario en español", () => {
   const html = readFileSync("terminos.html", "utf8");

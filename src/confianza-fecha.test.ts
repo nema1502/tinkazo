@@ -1,0 +1,60 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { fechaDeLosTerminos, textosConCobro, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
+import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
+import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
+
+/**
+ * El día en que se prende la pregunta de si confiaste en el resultado vive en `FECHA_DE_LA_PREGUNTA`. Los textos escritos a
+ * mano (el diccionario, el HTML de los términos, el mapa del sitio y la documentación del servicio) no pueden salir de esa
+ * constante: esta prueba obliga a que todos digan el mismo día, y el día de prenderla dice cuál falta.
+ */
+
+const dia = fechaDeLosTerminos(FECHA_DE_LA_PREGUNTA);
+const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
+
+describe("el día de la pregunta de confianza está igual en todos los textos", () => {
+  it("la constante es un día que existe", () => {
+    expect(dia).not.toBeNull();
+  });
+
+  const { es, en } = dia as { es: string; en: string };
+  const cabeza = { es: vigenciaDeLosTerminos("es", [{ sumado: "pregunta", fecha: FECHA_DE_LA_PREGUNTA }]), en: vigenciaDeLosTerminos("en", [{ sumado: "pregunta", fecha: FECHA_DE_LA_PREGUNTA }]) };
+
+  it("la vigencia del modo Oficial, en español y en inglés, empieza con ese día", () => {
+    expect(TEXTOS_MODO_OFICIAL.es.tmMore4?.startsWith(cabeza.es)).toBe(true);
+    expect(TEXTOS_MODO_OFICIAL.en.tmMore4?.startsWith(cabeza.en)).toBe(true);
+  });
+
+  it("el diccionario de i18n.ts, en los dos idiomas, dice ese día en los términos de la pregunta y en su vigencia", () => {
+    const fuente = leer("src/i18n.ts");
+    expect(fuente).toContain(`tmTrust: "Desde el ${es}, después de comprobar un resultado`);
+    expect(fuente).toContain(`tmTrust: "Since ${en}, after you check a result`);
+    expect(fuente).toContain(`tmMore4: "Vigentes desde el ${es}, cuando sumamos la pregunta de si confiaste en el resultado, después de comprobarlo.`);
+    expect(fuente).toContain(`tmMore4: "In effect since ${en}, when we added the question about whether you trusted the result, after checking it.`);
+  });
+
+  it("terminos.html dice ese día en los términos de la pregunta y en su vigencia", () => {
+    const html = leer("terminos.html");
+    expect(html).toContain(`<li data-i="tmTrust">Desde el ${es}, después de comprobar un resultado`);
+    expect(html).toContain(`<li data-i="tmMore4">${cabeza.es}`);
+  });
+
+  it("el mapa del sitio tiene ese día como la última vez que cambiaron los términos", () => {
+    expect(leer("public/sitemap.xml")).toContain(`terminos.html</loc><lastmod>${FECHA_DE_LA_PREGUNTA}</lastmod>`);
+  });
+
+  it("la vigencia con la compra nombra ese día, con lo mismo que el diccionario", () => {
+    const conCompra = textosConCobro("2030-01-01");
+    expect(conCompra.es.tmMore4).toContain(`El ${es} habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo.`);
+    expect(conCompra.en.tmMore4).toContain(`On ${en} we had added the question about whether you trusted the result, after checking it.`);
+  });
+
+  it("la documentación del servicio dice ese día donde cuenta desde cuándo se pregunta", () => {
+    const doc = leer("workers/enlaces/README.md");
+    expect(doc).toContain(`El sitio la manda desde el ${es}`);
+    expect(doc).toContain(`### Respuestas de confianza: prendidas desde el ${es}`);
+    expect(doc).toContain(`https://c.tinkazo.app/v1/contar\` desde el ${es}`);
+    expect(doc).toContain(`que la pregunta se hizo desde el ${es} hasta ese día`);
+  });
+});

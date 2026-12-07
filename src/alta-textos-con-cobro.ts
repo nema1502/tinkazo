@@ -1,5 +1,6 @@
 import { parseModeValue } from "./stellar/modo-valor";
 import { banderasDeVenta, entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
+import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 
 /**
  * Lo que dicen las páginas públicas con la compra de sorteos oficiales abierta (`VITE_ALTA_PAGO=1` con
@@ -141,27 +142,126 @@ export const PARA_MAS_CON_COBRO: { es: readonly [string, string]; en: readonly [
   en: ["For more, use a coupon.", "For more, you pay for each draw you run."],
 };
 
-/** La fecha de los términos con la compra: la de hoy pasa a ser la anterior. `{fecha}` es `FECHA_DEL_COBRO`. */
-const VIGENCIA: { es: { tmMore4: string }; en: { tmMore4: string } } = {
+/**
+ * Lo que dice la fecha de los términos (`tmMore4`), con las cosas que se fueron sumando y el día de cada una. Arriba va
+ * la más nueva y las demás quedan como lo que se había sumado antes, hasta el modo Oficial del 11 de noviembre de 2026,
+ * que es el piso de la frase. Son tres: la pregunta de si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`, ya en el
+ * texto de hoy), el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
+ */
+export type Sumado = "pregunta" | "gratis" | "compra";
+
+/** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
+const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
-    tmMore4:
-      "Vigentes desde el {fecha}, cuando sumamos la compra de sorteos oficiales. El 30 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y, en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. Antes se habían sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, el conteo sin saber quién es de los pasos del sorteo, el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
+    pregunta: "la pregunta de si confiaste en el resultado, después de comprobarlo",
+    gratis: "los sorteos oficiales gratis de cada mes",
+    compra: "la compra de sorteos oficiales",
   },
   en: {
-    tmMore4:
-      "In effect since {fecha}, when we added buying Live draws. On November 30, 2026 we had added the question about whether you trusted the result, after checking it. On November 11, 2026 we had added Live mode and, in that mode, the key of accounts that sign in with Google became protected by Turnkey. Before that came the service that covers the network charge and counts each account's seals, counting the steps of a draw without knowing who takes them, the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
+    pregunta: "the question about whether you trusted the result, after checking it",
+    gratis: "free Live draws each month",
+    compra: "buying Live draws",
   },
 };
 
+/** Si dos cosas se suman el mismo día, va arriba la primera de la lista. */
+const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["gratis", "compra", "pregunta"];
+
+/** El día del modo Oficial y cómo lo dice la frase, para que lo que se sumó después quede arriba. */
+const OFICIAL = {
+  es: { dia: "11 de noviembre de 2026", sumo: "cuando sumamos el modo Oficial y,", sumado: "El 11 de noviembre de 2026 habíamos sumado el modo Oficial y," },
+  en: { dia: "November 11, 2026", sumo: "when we added Live mode and,", sumado: "On November 11, 2026 we had added Live mode and," },
+} as const;
+
+/** La frase de la fecha de los términos sin nada sumado después del modo Oficial: la de antes de la pregunta. */
+export const VIGENCIA_SOLO_OFICIAL: { es: string; en: string } = {
+  es: `Vigentes desde el ${OFICIAL.es.dia}, ${OFICIAL.es.sumo}`,
+  en: `In effect since ${OFICIAL.en.dia}, ${OFICIAL.en.sumo}`,
+};
+
+/** Lo que sigue a la frase del modo Oficial en la fecha de los términos con la compra, que no cambia con las fechas. */
+const COLA_DE_LA_VIGENCIA: { es: string; en: string } = {
+  es: " en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. Antes se habían sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, el conteo sin saber quién es de los pasos del sorteo, el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
+  en: " in that mode, the key of accounts that sign in with Google became protected by Turnkey. Before that came the service that covers the network charge and counts each account's seals, counting the steps of a draw without knowing who takes them, the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
+};
+
+/** Una cosa sumada y su día (AAAA-MM-DD). */
+export interface HechoDeLaVigencia {
+  sumado: Sumado;
+  fecha: string;
+}
+
+/** Una oración de la frase de la vigencia: la primera dice desde cuándo valen los términos y las demás lo que ya se había sumado. */
+function oracion(idioma: "es" | "en", laPrimera: boolean, dia: string, que: string): string {
+  if (idioma === "es") return laPrimera ? `Vigentes desde el ${dia}, cuando sumamos ${que}.` : `El ${dia} habíamos sumado ${que}.`;
+  return laPrimera ? `In effect since ${dia}, when we added ${que}.` : `On ${dia} we had added ${que}.`;
+}
+
+/**
+ * La frase de la fecha de los términos, desde el comienzo de la oración que dice desde cuándo valen hasta la del modo Oficial, con lo sumado de más nuevo a más
+ * viejo. Sin nada sumado, la de antes de la pregunta. Los días tienen que ser AAAA-MM-DD válidos.
+ */
+export function vigenciaDeLosTerminos(idioma: "es" | "en", hechos: readonly HechoDeLaVigencia[]): string {
+  const ordenados = [...hechos].sort((a, b) =>
+    a.fecha === b.fecha ? ORDEN_EN_UN_MISMO_DIA.indexOf(a.sumado) - ORDEN_EN_UN_MISMO_DIA.indexOf(b.sumado) : a.fecha < b.fecha ? 1 : -1,
+  );
+  if (ordenados.length === 0) return VIGENCIA_SOLO_OFICIAL[idioma];
+  const oraciones = ordenados.map((h, i) => oracion(idioma, i === 0, (fechaDeLosTerminos(h.fecha) ?? { es: h.fecha, en: h.fecha })[idioma], SUMADO[idioma][h.sumado]));
+  return [...oraciones, OFICIAL[idioma].sumado].join(" ");
+}
+
+const escapar = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Cómo se escribe un día en la frase de la vigencia, en cada idioma. */
+const DIA_ESCRITO = { es: String.raw`\d{1,2} de [a-z]+ de \d{4}`, en: String.raw`[A-Z][a-z]+ \d{1,2}, \d{4}` } as const;
+
+/** Una oración de la frase como expresión regular, con su día y lo que se sumó en grupos o sin ellos. */
+function oracionComoExpresion(idioma: "es" | "en", laPrimera: boolean, conGrupos: boolean): string {
+  const que = Object.values(SUMADO[idioma]).map(escapar).join("|");
+  return escapar(oracion(idioma, laPrimera, "\u0001", "\u0002"))
+    .replace("\u0001", conGrupos ? `(${DIA_ESCRITO[idioma]})` : DIA_ESCRITO[idioma])
+    .replace("\u0002", conGrupos ? `(${que})` : `(?:${que})`);
+}
+
+/** Donde un texto trae la frase de la vigencia: la de `vigenciaDeLosTerminos`, con una cosa sumada o más, o la de antes de la pregunta. */
+const FRASE_DE_LA_VIGENCIA: Record<"es" | "en", RegExp> = (() => {
+  const armar = (idioma: "es" | "en"): RegExp =>
+    new RegExp(
+      `${oracionComoExpresion(idioma, true, false)}(?: ${oracionComoExpresion(idioma, false, false)})* ${escapar(OFICIAL[idioma].sumado)}|${escapar(VIGENCIA_SOLO_OFICIAL[idioma])}`,
+      "g",
+    );
+  return { es: armar("es"), en: armar("en") };
+})();
+
+/** Lo sumado que dice una frase de la vigencia, con el día de cada cosa en AAAA-MM-DD. */
+function hechosDeLaFrase(idioma: "es" | "en", frase: string): HechoDeLaVigencia[] {
+  const una = new RegExp(`${oracionComoExpresion(idioma, true, true)}|${oracionComoExpresion(idioma, false, true)}`, "g");
+  const hechos: HechoDeLaVigencia[] = [];
+  for (const m of frase.matchAll(una)) {
+    const fecha = fechaEscrita((m[1] ?? m[3]) as string, idioma);
+    const texto = (m[2] ?? m[4]) as string;
+    const sumado = (Object.keys(SUMADO[idioma]) as Sumado[]).find((k) => SUMADO[idioma][k] === texto);
+    if (sumado && fecha) hechos.push({ sumado, fecha });
+  }
+  return hechos;
+}
+
 /**
  * Las claves que cambian con la compra prendida, para ponerlas encima del diccionario. Con `fecha` (AAAA-MM-DD) suma la
- * fecha de los términos; sin ella, los términos siguen con la de hoy.
+ * fecha de los términos, con la compra y la pregunta de si confiaste en el resultado, cada una con su día y la más nueva
+ * arriba (`vigenciaDeLosTerminos`). Sin `fecha`, los términos siguen con la de hoy. `fechaDeLaPregunta` es el día de la pregunta, para probar
+ * el orden con otro día.
  */
-export function textosConCobro(fecha: string | null = FECHA_DEL_COBRO): Textos {
+export function textosConCobro(fecha: string | null = FECHA_DEL_COBRO, fechaDeLaPregunta: string = FECHA_DE_LA_PREGUNTA): Textos {
   const f = fechaDeLosTerminos(fecha);
+  const vigencia = (idioma: "es" | "en"): string =>
+    vigenciaDeLosTerminos(idioma, [
+      { sumado: "pregunta", fecha: fechaDeLaPregunta },
+      { sumado: "compra", fecha: fecha as string },
+    ]) + COLA_DE_LA_VIGENCIA[idioma];
   return {
-    es: { ...CON_COBRO.es, ...(f ? { tmMore4: VIGENCIA.es.tmMore4.replace("{fecha}", f.es) } : {}) },
-    en: { ...CON_COBRO.en, ...(f ? { tmMore4: VIGENCIA.en.tmMore4.replace("{fecha}", f.en) } : {}) },
+    es: { ...CON_COBRO.es, ...(f ? { tmMore4: vigencia("es") } : {}) },
+    en: { ...CON_COBRO.en, ...(f ? { tmMore4: vigencia("en") } : {}) },
   };
 }
 
@@ -586,49 +686,6 @@ export function valoresDelGratisMes(n: number): Valores {
   };
 }
 
-/**
- * La fecha de los términos con el gratis por mes (`tmMore4`): la frase de hoy y la nueva, con `{fecha}` en lugar del día. La
- * de hoy es la del modo Oficial (`i18n-modo-oficial.ts` y terminos.html).
- */
-export const VIGENCIA_GRATIS_MES: { es: readonly [string, string]; en: readonly [string, string] } = {
-  es: [
-    "Vigentes desde el 11 de noviembre de 2026, cuando sumamos el modo Oficial y,",
-    "Vigentes desde el {fecha}, cuando sumamos los sorteos oficiales gratis de cada mes. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,",
-  ],
-  en: [
-    "In effect since November 11, 2026, when we added Live mode and,",
-    "In effect since {fecha}, when we added free Live draws each month. On November 11, 2026 we had added Live mode and,",
-  ],
-};
-
-/**
- * La fecha de los términos con la compra prendida y su fecha puesta (`VIGENCIA` de `textosConCobro`): la frase de la compra,
- * con su día en el primer grupo, y la nueva, que nombra las dos fechas. `{fecha}` es la del gratis por mes y `$1` la de la compra.
- */
-export const VIGENCIA_GRATIS_MES_CON_COMPRA: { es: readonly [RegExp, string]; en: readonly [RegExp, string] } = {
-  es: [
-    /Vigentes desde el (\d{1,2} de [a-z]+ de \d{4}), cuando sumamos la compra de sorteos oficiales\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,/g,
-    "Vigentes desde el {fecha}, cuando sumamos los sorteos oficiales gratis de cada mes. El $1 habíamos sumado la compra de sorteos oficiales, y el 11 de noviembre de 2026, el modo Oficial y,",
-  ],
-  en: [
-    /In effect since ([A-Z][a-z]+ \d{1,2}, \d{4}), when we added buying Live draws\. On November 11, 2026 we had added Live mode and,/g,
-    "In effect since {fecha}, when we added free Live draws each month. On $1 we had added buying Live draws, and on November 11, 2026, Live mode and,",
-  ],
-};
-
-/**
- * La misma fecha de los términos cuando la compra se abre después del gratis por mes (el gratis por mes está en producción
- * desde el 30 de noviembre de 2026, así que la compra casi seguro llega después): la compra va primero, con su día, y el
- * gratis por mes queda como lo que se había sumado antes. `$1` es la fecha de la compra y `{fecha}` la del gratis por mes.
- */
-export const VIGENCIA_COMPRA_DESPUES_DEL_GRATIS_MES: { es: string; en: string } = {
-  es: "Vigentes desde el $1, cuando sumamos la compra de sorteos oficiales. El {fecha} habíamos sumado los sorteos oficiales gratis de cada mes, y el 11 de noviembre de 2026, el modo Oficial y,",
-  en: "In effect since $1, when we added buying Live draws. On {fecha} we had added free Live draws each month, and on November 11, 2026, Live mode and,",
-};
-
-/** Lo que dice la fecha de los términos cuando ya nombra el gratis por mes, en cada idioma, en cualquiera de los dos órdenes. */
-const VIGENCIA_NUEVA = { es: "los sorteos oficiales gratis de cada mes", en: "free Live draws each month" } as const;
-
 /** Una fecha como la escriben los términos («1 de diciembre de 2026», «December 1, 2026») en AAAA-MM-DD, o `null`. */
 function fechaEscrita(texto: string, idioma: "es" | "en"): string | null {
   const m = idioma === "es" ? /^(\d{1,2}) de ([a-z]+) de (\d{4})$/.exec(texto) : /^([A-Z][a-z]+) (\d{1,2}), (\d{4})$/.exec(texto);
@@ -649,14 +706,11 @@ export function conGratisMes(texto: string, idioma: "es" | "en", n: number, fech
   }
   const f = fechaDeLosTerminos(fecha);
   if (f) {
-    const [antes, despues] = VIGENCIA_GRATIS_MES[idioma];
-    t = t.split(antes).join(despues.replace("{fecha}", f[idioma]));
-    // Con la compra: si se abrió después del gratis por mes, la compra va primero, así la fecha de arriba es la más nueva.
-    const [conCompra, nueva] = VIGENCIA_GRATIS_MES_CON_COMPRA[idioma];
-    t = t.replace(conCompra, (todo: string, deLaCompra: string) => {
-      const despues = (fechaEscrita(deLaCompra, idioma) ?? "") > (fecha as string);
-      const molde = despues ? VIGENCIA_COMPRA_DESPUES_DEL_GRATIS_MES[idioma] : nueva;
-      return molde.replace("{fecha}", f[idioma]).replace("$1", deLaCompra);
+    // La frase de los términos suma el gratis por mes con su día y vuelve a ordenar lo sumado: la fecha de arriba es la más nueva,
+    // con la pregunta, con la compra o sin ellas. Si ya lo nombra, queda como está.
+    t = t.replace(FRASE_DE_LA_VIGENCIA[idioma], (frase: string) => {
+      const hechos = hechosDeLaFrase(idioma, frase);
+      return hechos.some((h) => h.sumado === "gratis") ? frase : vigenciaDeLosTerminos(idioma, [...hechos, { sumado: "gratis", fecha: fecha as string }]);
     });
   }
   return t;
@@ -745,8 +799,8 @@ export function problemasDelGratisMes(
       const conCompra = textosConCobro(fechaCobro);
       for (const idioma of ["es", "en"] as const) {
         const final = conGratisMes(conCompra[idioma].tmMore4 ?? "", idioma, n, fecha);
-        if (!final.includes(VIGENCIA_NUEVA[idioma]) || !final.includes(f[idioma]) || !final.includes(cobro[idioma])) {
-          problemas.push(`Los términos con la compra (${idioma}) no nombran las dos fechas: FECHA_DEL_COBRO y FECHA_DEL_GRATIS_MES (VIGENCIA_GRATIS_MES_CON_COMPRA).`);
+        if (!final.includes(SUMADO[idioma].gratis) || !final.includes(f[idioma]) || !final.includes(cobro[idioma])) {
+          problemas.push(`Los términos con la compra (${idioma}) no nombran las dos fechas: FECHA_DEL_COBRO y FECHA_DEL_GRATIS_MES (vigenciaDeLosTerminos).`);
         }
       }
     }
