@@ -31,7 +31,13 @@ Un `hotfix/` lleva el cambio más chico que arregla el problema y nada más. Sig
 
 ## Paso a paso
 
-Estos pasos son para quien trabaja en el repositorio original. Desde una copia propia, `origin` es tu copia y su `main` puede estar viejo. Agregá una vez el repositorio original con `git remote add upstream https://github.com/nema1502/tinkazo.git` y, en todo lo que sigue, `main` se trae de ahí: la rama nace con `git fetch upstream` y `git switch -c <rama> upstream/main`, donde dice `git fetch origin` va `git fetch upstream`, donde dice `origin/main` va `upstream/main`, y tu `main` local se pone al día con `git pull --ff-only upstream main`. La rama se sube siempre a `origin`, la primera vez con `-u` como en el paso 3.
+Estos pasos son para quien trabaja en el repositorio original. Desde una copia propia, `origin` es tu copia y su `main` puede estar viejo. Agregá una vez el repositorio original con `git remote add upstream https://github.com/nema1502/tinkazo.git`. Después, en todo lo que sigue, `main` se trae de ahí, con tres reemplazos:
+
+- Donde dice `git fetch origin`, va `git fetch upstream`.
+- Donde dice `origin/main`, va `upstream/main`.
+- Donde dice `git pull --ff-only` sobre `main`, va `git pull --ff-only upstream main`.
+
+La rama se sube siempre a `origin`, la primera vez con `-u` como en el paso 3. Si no querés poner al día tu `main` local, el paso 1 también se cumple con `git fetch upstream` y `git switch -c <rama> upstream/main`, que hace nacer la rama directo del original.
 
 1. Partir de `main` al día. Con `--ff-only`, tu `main` solo avanza: si tiene algo propio, la orden se niega y no mezcla nada.
 
@@ -109,7 +115,11 @@ Si tu rebase anterior tuvo un conflicto que resolviste a mano, esta receta puede
 
 ## Cuando el pedido se une
 
-La dirección une con squash, que deja todos los commits del pedido en uno solo en `main`, o con rebase. Después:
+La dirección une con squash, que deja todos los commits del pedido en uno solo en `main`, o con rebase.
+
+Si la dirección unió tu pedido dentro de un paquete con otros, el tuyo figura como cerrado y no como unido. En ese caso todavía no sigas con lo de abajo: esperá a que la dirección confirme en el issue que tu cambio ya está en `main`, y recién entonces borrá la rama, la local y la de GitHub.
+
+Cuando tu pedido figura como unido, o la dirección ya confirmó el paquete en el issue:
 
 ```bash
 git switch main
@@ -117,13 +127,13 @@ git pull --ff-only
 git branch -d fix/issue-123-cierre-de-sala
 ```
 
+Desde una copia propia, la segunda orden es `git pull --ff-only upstream main`.
+
 `git branch -d` borra la rama solo si todo lo que tiene ya está en GitHub, y avisa que todavía no la ve unida a `main`: con squash o con rebase los commits de `main` son otros, así que ese aviso es normal.
 
-Si se niega, no la fuerces sin mirar. Puede ser que te quede un commit sin subir, o que la rama de GitHub ya se haya borrado y git no tenga con qué comparar. Comprobá en GitHub que el pedido figura como unido y que el último commit de tu rama, el que muestra `git log -1 fix/issue-123-cierre-de-sala`, está entre los commits del pedido. Compará por el mensaje, porque una puesta al día les cambia el identificador. Si está, no te queda nada sin subir, aunque después del tuyo haya commits de la dirección. Recién entonces va `git branch -D`, que borra sin comprobar nada.
+Si se niega, no la fuerces sin mirar. Puede ser que te quede un commit sin subir, o que la rama de GitHub ya se haya borrado y git no tenga con qué comparar. Comprobá en GitHub que el pedido figura como unido y que el último commit de tu rama, el que muestra `git log -1 fix/issue-123-cierre-de-sala`, está entre los commits del pedido. Compará por el mensaje, porque una puesta al día les cambia el identificador. Si está, no te queda nada sin subir, aunque después del tuyo haya commits de la dirección. Si tu pedido figura cerrado dentro de un paquete y no unido, la comprobación del último commit es la misma, y en lugar de que figure como unido alcanza con que la dirección haya confirmado en el issue que tu cambio ya está en `main`. Recién entonces va `git branch -D`, que borra sin comprobar nada.
 
-Si la dirección unió tu pedido dentro de un paquete con otros, el tuyo figura como cerrado y no como unido. En ese caso esperá a que lo confirme en el issue antes de borrar la rama.
-
-La rama de GitHub la borra quien abrió el pedido, con el botón *Delete branch* del pedido ya unido.
+La rama de GitHub la borra quien abrió el pedido, con el botón *Delete branch* del pedido ya unido, o cerrado y confirmado en el issue.
 
 ## Las ramas de antes
 

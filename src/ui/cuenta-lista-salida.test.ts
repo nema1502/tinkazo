@@ -721,6 +721,8 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(recargarDelPaso()).not.toBeNull();
       expect(principal().textContent).toBe(t("altaRevisando"));
+      // Con la salida a la vista, el pie conserva la línea de lo que corre, en vez de decir que puede tardar.
+      expect(pie()).toBe(t("altaRevisando"));
     } finally {
       // Se suelta el canje para que no quede colgado en las pruebas que siguen (es del módulo, no del paso).
       canje.mal(new Error("fin de la prueba"));
