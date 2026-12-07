@@ -105,7 +105,8 @@ function pintarLineaDelQr(lista: HTMLElement, estado: EstadoDeLaLista, recargo: 
   if (!linea) {
     linea = lista.ownerDocument.createElement("p");
     linea.dataset.paquetesQr = "";
-    linea.style.cssText = "max-width: 680px; color: var(--ink2); font-size: 16px; margin-top: 12px";
+    // La línea usa la clase de la página para no repetir los valores a mano.
+    linea.className = "precios-texto";
     lista.after(linea);
   }
   linea.textContent = poner(TEXTOS_COBRO[l].prPaqQr as string, { primera: enDolares(recargo.primera, l), siguientes: enDolares(recargo.siguientes, l) });

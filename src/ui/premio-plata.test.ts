@@ -75,6 +75,87 @@ describe("qué es un premio en plata", () => {
       expect(parecePremioEnPlata(texto), texto).toBe(false);
     }
   });
+
+  it("reconoce U$S como dólar, escrito antes o después del monto", () => {
+    for (const texto of ["U$S 50", "u$s 50", "50 U$S", "U$S50", "Entrada U$S 10"]) {
+      expect(parecePremioEnPlata(texto), texto).toBe(true);
+    }
+  });
+
+  it("U$S no cuenta si está pegado a otras letras", () => {
+    for (const texto of ["MU$S 50", "U$Sx 50"]) {
+      expect(parecePremioEnPlata(texto), texto).toBe(false);
+    }
+  });
+
+  it("un monto dentro de un número largo no cuenta", () => {
+    for (const texto of ["Código 12345678901 USD", "Tel 70123456789 $", "Ticket 1.234.567 $", "Pedido 2026.12.05 USD", "$ 12345678901"]) {
+      expect(parecePremioEnPlata(texto), texto).toBe(false);
+    }
+  });
+
+  it("los montos normales siguen contando con la regla de los números largos", () => {
+    for (const texto of ["$5000", "100000 USD", "12,5 dólares", "USD 1.5", "Premio 2026 de 50 USD"]) {
+      expect(parecePremioEnPlata(texto), texto).toBe(true);
+    }
+  });
+
+  it("avisa con un monto de miles y decimales con coma: 1.250,00 USD", () => {
+    expect(parecePremioEnPlata("1.250,00 USD")).toBe(true);
+  });
+
+  it("avisa con un monto de miles y decimales con punto: 1,250.50 USD", () => {
+    expect(parecePremioEnPlata("1,250.50 USD")).toBe(true);
+  });
+
+  it("avisa con la moneda adelante: USD 1.250,00", () => {
+    expect(parecePremioEnPlata("USD 1.250,00")).toBe(true);
+  });
+
+  it("avisa con varios grupos de miles y decimales: 1.234.567,89 USD", () => {
+    expect(parecePremioEnPlata("1.234.567,89 USD")).toBe(true);
+  });
+
+  it("avisa con una lista de montos pegados por comas: 30,20,10 USD", () => {
+    expect(parecePremioEnPlata("30,20,10 USD")).toBe(true);
+  });
+
+  it("avisa con una lista de montos de tres cifras pegados por comas: 100,200,300 USD", () => {
+    expect(parecePremioEnPlata("100,200,300 USD")).toBe(true);
+  });
+
+  it("avisa con una lista de montos donde uno tiene cuatro cifras: 20,10,5000 USD y 1000,50,25 USD", () => {
+    expect(parecePremioEnPlata("20,10,5000 USD")).toBe(true);
+    expect(parecePremioEnPlata("1000,50,25 USD")).toBe(true);
+  });
+
+  it("avisa con un monto de millones escrito con comas: 1,500,000 USD", () => {
+    expect(parecePremioEnPlata("1,500,000 USD")).toBe(true);
+  });
+
+  it("no avisa con una fecha que termina en el año: 05.12.2026 USD", () => {
+    expect(parecePremioEnPlata("05.12.2026 USD")).toBe(false);
+  });
+
+  it("no avisa con miles de varios grupos sin decimales: 1.500.000 USD", () => {
+    expect(parecePremioEnPlata("1.500.000 USD")).toBe(false);
+  });
+
+  it("no avisa con un ticket de varios grupos: Ticket 1.234.567 $", () => {
+    expect(parecePremioEnPlata("Ticket 1.234.567 $")).toBe(false);
+  });
+
+  it("no avisa con una fecha con puntos pegada a USD", () => {
+    expect(parecePremioEnPlata("2026.12.05 USD")).toBe(false);
+  });
+
+  it("no avisa con un teléfono de diez dígitos o más pegado a USD", () => {
+    expect(parecePremioEnPlata("70123456789 USD")).toBe(false);
+  });
+
+  it("un número largo escrito aparte no tapa un monto en dólares", () => {
+    expect(parecePremioEnPlata("Tel 70123456789 y 20 USD")).toBe(true);
+  });
 });
 
 describe("el aviso debajo del campo del premio", () => {

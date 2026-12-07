@@ -24,11 +24,19 @@ function parrafo(texto: string): HTMLParagraphElement {
 }
 
 /**
- * Completa el bloque de Ganaste que ya está pintado. Solo en una campaña de personas sin premio en mano: en las demás no hace
- * nada. Un bloque ya completado tampoco se toca. La línea va justo después de la del código (o de la última línea de apoyo, si el
- * código todavía no llegó) y el plegado justo debajo: el enlace para ver cómo se eligió queda donde estaba, al final del bloque.
+ * La memoria que guarda quien llama, fuera del bloque que se repinta, para que el plegado nuevo nazca como estaba el anterior.
  */
-export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular): void {
+export interface MemoriaDelPlegado {
+  abierto: boolean;
+}
+
+/**
+ * Completa el bloque de Ganaste que ya está pintado. Solo en una campaña de personas sin premio en mano: en las demás no hace
+ * nada. Un bloque ya completado tampoco se toca. Con memoria, el plegado nace abierto si estaba abierto en el repintado anterior.
+ * La línea va justo después de la del código (o de la última línea de apoyo, si el código todavía no llegó) y el plegado justo
+ * debajo: el enlace para ver cómo se eligió queda donde estaba, al final del bloque.
+ */
+export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memoria?: MemoriaDelPlegado): void {
   if (!deps.persona || deps.campana.premioEnMano !== undefined) return;
   const bloque = raiz.querySelector<HTMLElement>(".cmp-gano .cmp-hero");
   if (!bloque || bloque.querySelector("[data-cmp-dolares]")) return;
@@ -36,6 +44,14 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular): voi
   const direccion = parrafo(tx("gdDireccion"));
   direccion.dataset.cmpDolares = "";
   const plegado = document.createElement("details");
+  const memoriaDelPlegado = memoria;
+  if (memoriaDelPlegado) {
+    // El evento toggle no burbujea, por eso el oyente va en el propio details. Se dispara también al abrirse por código, con el mismo valor.
+    plegado.open = memoriaDelPlegado.abierto;
+    plegado.addEventListener("toggle", () => {
+      memoriaDelPlegado.abierto = plegado.open;
+    });
+  }
   const resumen = document.createElement("summary");
   resumen.className = "cmp-suave";
   resumen.textContent = tx("gdSinDonde");

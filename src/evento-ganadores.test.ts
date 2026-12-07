@@ -180,10 +180,26 @@ describe("la tarjeta del evento con una lista de personas: lo técnico y los tur
   const lineas = [1, 2, 3].map((n) => lineaDePrueba(n));
 
   it("lo técnico dice los ganadores del enlace sin ninguna línea de persona", () => {
-    expect(ganadoresDelEnlaceVisibles(["Ana", "Beto"])).toBe("Ana, Beto");
-    expect(ganadoresDelEnlaceVisibles([lineas[0] as string, "Nora", `Beto ${lineas[1] as string}`])).toBe("Nora");
-    expect(ganadoresDelEnlaceVisibles([lineas[0] as string])).toBe("—");
-    expect(ganadoresDelEnlaceVisibles([])).toBe("—");
+    expect(ganadoresDelEnlaceVisibles(["Ana", "Beto"], lineas)).toBe("Ana, Beto");
+    expect(ganadoresDelEnlaceVisibles([lineas[0] as string, "Nora", `Beto ${lineas[1] as string}`], lineas)).toBe("Nora");
+    expect(ganadoresDelEnlaceVisibles([lineas[0] as string], lineas)).toBe("—");
+    expect(ganadoresDelEnlaceVisibles([], lineas)).toBe("—");
+  });
+
+  it("en una lista mezclada el filtro sigue valiendo: la línea no se muestra", () => {
+    expect(ganadoresDelEnlaceVisibles(["Ana", lineas[0] as string], ["Ana", lineas[0] as string])).toBe("Ana");
+  });
+
+  it("sin líneas de persona no se recorta ni se descarta nada: cada ganador tal cual vino", () => {
+    const nombres = ["Ana", "Beto", "Nora"];
+    expect(ganadoresDelEnlaceVisibles(["Ana", " Beto "], nombres)).toBe("Ana,  Beto ");
+    expect(ganadoresDelEnlaceVisibles([""], nombres)).toBe("—");
+    expect(ganadoresDelEnlaceVisibles([], nombres)).toBe("—");
+  });
+
+  it("sin líneas de persona, un ganador que trae una línea escrita a mano se muestra tal cual", () => {
+    const delEnlace = ["Ana", `Beto ${lineas[1] as string}`];
+    expect(ganadoresDelEnlaceVisibles(delEnlace, ["Ana", "Beto"])).toBe(`Ana, Beto ${lineas[1] as string}`);
   });
 
   it("una lista de personas no es un orden de turnos, con todas ganadoras y el premio de un orden", () => {
@@ -195,7 +211,7 @@ describe("la tarjeta del evento con una lista de personas: lo técnico y los tur
   it("la página del evento usa las dos", () => {
     const codigo = readFileSync("src/evento.ts", "utf8");
     expect(codigo).toContain('esOrdenDeTurnos(s.names, s.ganadores.length, s.prize ?? "")');
-    expect(codigo).toContain("ganadoresDelEnlaceVisibles(s.ganadores)");
+    expect(codigo).toContain("ganadoresDelEnlaceVisibles(s.ganadores, s.names)");
     expect(codigo).not.toContain('s.ganadores.join(", ")');
   });
 });

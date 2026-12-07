@@ -394,6 +394,7 @@ describe("el comprobante: los pasos para rehacer el sorteo con otras herramienta
 
   it("la página los pinta según lo que trae la lista sellada", () => {
     const codigo = readFileSync(join(process.cwd(), "src/verify.ts"), "utf8");
-    expect(codigo).toContain("renderSteps(r.ronda, r.huella, r.semilla, r.nombres.length, r.ganadores, hayLineasDePersona(r.nombres))");
+    expect(codigo).toContain('renderSteps(r.ronda, r.huella, r.semilla, r.nombres.length, r.ganadores, formaDeLista(r.nombres) === "persona")');
+    expect(codigo).not.toContain("r.ganadores, hayLineasDePersona(r.nombres))");
   });
 });
