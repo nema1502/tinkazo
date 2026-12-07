@@ -135,6 +135,7 @@ describe("revisarPortero", () => {
 
   it("el patrocinio de la app prendido, o sin leer: falla y nombra lo prendido", () => {
     expect(revisarPortero(bien({ patrocinioPollar: { esperado: false, prendidos: ["sponsor_trustlines"] } })).problemas[0]).toMatch(/sponsor_trustlines/);
+    expect(revisarPortero(bien({ patrocinioPollar: { esperado: false, prendidos: ["sponsor_trustlines"] } })).problemas[0]).not.toMatch(/todo apagado/);
     expect(revisarPortero(bien({ patrocinioPollar: null })).problemas).toHaveLength(1);
   });
 
