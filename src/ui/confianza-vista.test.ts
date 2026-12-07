@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import { setLang } from "../idioma";
 import { montarConfianza } from "./confianza";
 import type { EstadoRespuesta, Respuesta } from "../respuestas-confianza";
 import type { Ref } from "../../workers/enlaces/src/conteo";
@@ -256,4 +257,70 @@ it("el rechazo seguro tiene su texto en los dos idiomas, sin advertir que cuenta
   expect(T.en.trustRejected).toBe("Your response was not saved. You can try again later.");
   expect(T.es.trustRejected).not.toMatch(/dos veces/);
   expect(T.en.trustRejected).not.toMatch(/twice/);
+});
+it("el aviso es el mismo nodo antes y después de enviar, para que el lector de pantalla lo anuncie", async () => {
+  const { servicio, enviar } = servicioFalso();
+  enviar.mockResolvedValue("rechazada");
+  montarConfianza(box, ref, servicio);
+  const aviso = box.querySelector("#confianza-estado");
+  const formulario = box.querySelector("form");
+  expect(aviso).not.toBeNull();
+  responder("yes");
+  expect(box.querySelector("#confianza-estado")).toBe(aviso);
+  expect(aviso?.textContent).toBe(T.es.trustSending);
+  await esperar();
+  expect(box.querySelector("#confianza-estado")).toBe(aviso);
+  expect(box.querySelector("form")).toBe(formulario);
+  expect(aviso?.textContent).toBe(T.es.trustRejected);
+  expect(aviso?.getAttribute("role")).toBe("status");
+});
+it("la respuesta elegida sigue marcada después de enviar y de repintar", async () => {
+  const { servicio, enviar, otraPestana } = servicioFalso();
+  enviar.mockResolvedValue("rechazada");
+  montarConfianza(box, ref, servicio);
+  responder("unsure");
+  await esperar();
+  otraPestana("nada");
+  expect(box.querySelector<HTMLInputElement>('input[value="unsure"]')?.checked).toBe(true);
+  expect(box.querySelectorAll("input:checked")).toHaveLength(1);
+});
+it("si el botón con el foco queda apagado, el foco pasa al aviso y no se pierde", async () => {
+  const { servicio, enviar } = servicioFalso();
+  enviar.mockResolvedValue("recibida");
+  montarConfianza(box, ref, servicio);
+  boton().focus();
+  expect(document.activeElement).toBe(boton());
+  responder("yes");
+  expect(boton().disabled).toBe(true);
+  const aviso = box.querySelector("#confianza-estado") as HTMLElement;
+  expect(document.activeElement).toBe(aviso);
+  expect(aviso.getAttribute("tabindex")).toBe("-1");
+  await esperar();
+  expect(document.activeElement).toBe(aviso);
+  expect(aviso.textContent).toBe(T.es.trustReceived);
+});
+it("un repintado no mueve el foco de quien está en otro lugar", () => {
+  const { servicio, enviar, otraPestana } = servicioFalso();
+  montarConfianza(box, ref, servicio);
+  const otro = document.createElement("button");
+  document.body.append(otro);
+  otro.focus();
+  otraPestana("saliendo");
+  expect(document.activeElement).toBe(otro);
+  expect(enviar).not.toHaveBeenCalled();
+});
+it("al cambiar de idioma se cambian los textos sin armar de nuevo el formulario", () => {
+  const { servicio } = servicioFalso();
+  montarConfianza(box, ref, servicio);
+  const aviso = box.querySelector("#confianza-estado");
+  const boton0 = boton();
+  try {
+    setLang("en");
+    expect(box.querySelector("legend")?.textContent).toBe(T.en.trustQuestion);
+    expect(boton().textContent).toBe(T.en.trustSend);
+    expect(box.querySelector("#confianza-nota")?.textContent).toBe(T.en.trustOptional);
+    expect(box.querySelector('input[value="yes"]')?.closest("label")?.textContent?.trim()).toBe(T.en.trustYes);
+    expect(box.querySelector("#confianza-estado")).toBe(aviso);
+    expect(boton()).toBe(boton0);
+  } finally { setLang("es"); }
 });

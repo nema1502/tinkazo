@@ -20,7 +20,7 @@ Un Worker de Cloudflare en `c.tinkazo.app` que guarda el comprobante de un sorte
 | `DELETE /v1/<id>` con `Authorization: Bearer <ADMIN_TOKEN>` | Lo borra Tinkazo, a pedido. Existe solo si el Worker tiene el secreto `ADMIN_TOKEN`, de 32 caracteres o más; se compara en tiempo constante |
 | `GET /<id>` | Redirige a `https://tinkazo.app/c/<id>`; el navegador conserva el fragmento |
 
-Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en memoria, sin guardar la IP) y 2.000 altas por día en total (`POR_DIA` en `src/index.ts`). El tope del día era de 20.000, y 20.000 × 256 KB llenan los 5 GB gratis de la cuenta en un día; con 2.000 son 512 MB por día y llenarlos lleva unos diez. Si el uso real pasa de 2.000 enlaces por día, se sube `POR_DIA` a la vez que se pasa a Workers Paid.
+Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en memoria, sin guardar la IP) y 2.000 altas por día en total (`POR_DIA` en `src/index.ts`). El tope del día era de 20.000, y 20.000 × 256 KB llenan los 5 GB gratis de la cuenta en un día; con 2.000 son 512 MB por día y llenarlos lleva unos diez. Si el uso real pasa de 2.000 enlaces por día, se sube `POR_DIA` (la cuenta ya está en Workers Paid).
 
 ### Cabeceras de seguridad
 
@@ -162,9 +162,19 @@ La vista (`src/ui/confianza.ts`) decide con lo que mostró: si la marca cambió 
 
 El POST existente espera `Contador.sumar` y devuelve 204 solo con `ok`, sin cambiar SQL ni desactivar output gates. La [documentación de SQLite Durable Objects](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) describe que las salidas de red esperan las escrituras anteriores; un fallo reinicia el objeto y descarta salidas. No se usa `allowUnconfirmed`. El booleano de beacon no prueba almacenamiento.
 
-`SERVICIO_CONFIANZA` en `src/confianza-activacion.ts` apunta a `https://c.tinkazo.app/v1/contar` desde el 30 de noviembre de 2026, independiente de `CONTADOR`, que se enciende aparte. Los términos ES/EN lo describen en presente, con esa vigencia. La condición de la cuota se cumplió con Workers Paid (arriba). Antes de prenderlo se comprobó que `/v1/conteos` contesta 200 y que una respuesta inválida da 400 sin sumar nada.
+`SERVICIO_CONFIANZA` en `src/confianza-activacion.ts` apunta a `https://c.tinkazo.app/v1/contar` desde el 30 de noviembre de 2026, independiente de `CONTADOR`, que se enciende aparte. Los términos ES/EN lo describen en presente, con esa vigencia. La condición de la cuota se cumplió con Workers Paid (arriba).
 
-Para apagarlo, en el mismo cambio: `SERVICIO_CONFIANZA` vuelve a vacío, y se escriben un `tmTrust` y un `tmMore4` nuevos (es y en, en `src/i18n.ts` y `src/i18n-modo-oficial.ts`, y su texto en `terminos.html`) con la fecha en que se apaga: que la pregunta se hizo desde el 30 de noviembre de 2026 hasta ese día y que ya no se hace. No se vuelve al texto de antes de prenderla, que dejaría de ser cierto. También se escribe igual el `tmMore4` de `VIGENCIA` en `src/alta-textos-con-cobro.ts` (es y en), y se saca la marca de la pregunta de `tmQ4B` (`src/i18n.ts`, `src/i18n-modo-oficial.ts` y `terminos.html`), como dice el comentario de `src/confianza-activacion.ts`. Con la vigencia cambia también el `lastmod` de `terminos.html` en `public/sitemap.xml`.
+**Comprobación del servicio publicado, hecha el 6 de diciembre de 2026** contra `https://c.tinkazo.app`, con cuatro pedidos inválidos a propósito, que no suman nada:
+
+- `POST /v1/contar` con `{"e":"evento_que_no_existe"}` respondió `400 {"error":"evento"}`.
+- `POST /v1/contar` con `{"e":"proof_trust","p":{"answer":"quizas"}}` respondió `400 {"error":"valor"}`.
+- `POST /v1/contar` con `{"e":"proof_trust","p":{"answer":"yes"}}`, sin referencia, respondió `400 {"error":"ref"}`.
+- `POST /v1/contar` con `{"e":"proof_trust","p":{"respuesta":"yes"}}` respondió `400 {"error":"prop"}`.
+- `GET /v1/conteos` respondió 200 con 270 filas. De ellas, 21 traen referencia de la red principal, todas del contrato oficial de hoy, y ninguna es de `proof_trust`.
+
+`validarConteo` (`workers/enlaces/src/conteo.ts`) revisa en este orden: cuerpo, campo, evento, props, prop, valor, falta y ref. Que `proof_trust` con un valor fuera de lista falle por `valor`, y que con `answer` en `yes` y sin referencia falle por `ref`, dice que el servicio publicado conoce el evento `proof_trust`, su propiedad `answer` y sus valores, y que le exige referencia. Que haya filas publicadas con referencia del contrato oficial de la red principal dice que el servicio publicado acepta ese contrato. No se mandó ninguna respuesta válida, a propósito: habría sumado a los totales públicos una respuesta que nadie dio.
+
+Para apagarlo, en el mismo cambio: `SERVICIO_CONFIANZA` vuelve a vacío, y se escriben un `tmTrust` y un `tmMore4` nuevos (es y en, en `src/i18n.ts` y `src/i18n-modo-oficial.ts`, y su texto en `terminos.html`) con la fecha en que se apaga: que la pregunta se hizo desde el 30 de noviembre de 2026 hasta ese día, que ya no se hace y que los totales que ya se publicaron siguen públicos. No se vuelve al texto de antes de prenderla, que dejaría de ser cierto. También se escribe igual el `tmMore4` de `VIGENCIA` en `src/alta-textos-con-cobro.ts` (es y en), y se saca la marca de la pregunta de `tmQ4B` (`src/i18n.ts`, `src/i18n-modo-oficial.ts` y `terminos.html`), como dice el comentario de `src/confianza-activacion.ts`. Con la vigencia cambia también el `lastmod` de `terminos.html` en `public/sitemap.xml`.
 
 Totales de solo lectura: `node scripts/conteos-confianza.mjs --desde AAAA-MM-DD --hasta AAAA-MM-DD` desde la raíz. Ambas fechas son obligatorias, reales e inclusivas UTC. Ventanas disjuntas de hasta 92 días; solo se subdivide 413 `muchas`, sin cambiar el GET de fechas ni el rechazo de más de 5.000 filas. Un error cancela stdout entero (exit 1). Publica red, contrato, número, Sí/No/No sé y respuestas recibidas, nunca personas únicas. El día actual puede retrasarse cinco minutos por caché. Ver `--help`. Las pruebas del script corren con `pnpm exec vitest run scripts/lib/conteos-confianza.test.mjs`.
 

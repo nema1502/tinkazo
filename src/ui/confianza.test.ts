@@ -49,6 +49,9 @@ it("los términos hablan sin tecnicismos y dicen que la marca queda en el navega
   }
   expect(T.es.tmTrust).toMatch(/Este navegador recuerda/);
   expect(T.en.tmTrust).toMatch(/This browser remembers/);
+  // La marca de una respuesta sin confirmar lleva la hora en que salió, y los Términos lo dicen.
+  expect(T.es.tmTrust).toContain("Mientras una respuesta está sin confirmar, este navegador guarda también la hora en que salió, para saber si sigue en camino, y nada de eso sale del navegador.");
+  expect(T.en.tmTrust).toContain("While an answer is unconfirmed, this browser also keeps the time it went out, to know whether it is still on its way, and none of that leaves the browser.");
 });
 it("los términos dicen que los totales son públicos y lo que pasa si no se puede guardar la marca o no llega la confirmación", () => {
   expect(T.es.tmTrust).toContain("Esos totales por día y por sorteo son públicos.");

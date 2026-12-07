@@ -9,6 +9,7 @@ const MENSAJE: Record<EstadoRespuesta | "lista", string> = {
   lista: "", pendiente: "trustSending", recibida: "trustReceived", incierta: "trustUnknown", otraEnDuda: "trustUnknown",
   rechazada: "trustRejected", bloqueada: "trustBlocked", sinGuardar: "trustNoStorage",
 };
+const OPCIONES = [["yes", "trustYes"], ["no", "trustNo"], ["unsure", "trustUnsure"]] as const;
 /**
  * Al montar o al cambiar otra pestaña: confirmada, en camino (otra pestaña está mandando y no pasó su plazo), en duda
  * (un envío salió sin confirmar) o lista.
@@ -47,6 +48,22 @@ export function montarConfianza(box: HTMLElement, ref: Ref, servicio: Servicio =
     if (marca === "incierta" || dudaPropia) return "incierta";
     return estado === "incierta" ? "lista" : estado;
   }
+  /**
+   * El formulario se arma una sola vez. Repintar toca solo lo que cambia (apagado, textos, la opción marcada y el
+   * aviso), así el aviso es siempre el mismo nodo: un lector de pantalla anuncia el cambio de un aviso que ya estaba,
+   * no el de uno que aparece nuevo. Los textos se escriben con textContent.
+   */
+  box.innerHTML = `<form class="confianza-form"><fieldset aria-describedby="confianza-nota confianza-estado">
+      <legend></legend>
+      <p class="note" id="confianza-nota"></p>
+      <div class="confianza-opciones">${OPCIONES.map(([v]) =>
+        `<label><input type="radio" name="trust" value="${v}" required><span></span></label>`).join("")}</div>
+      <button type="submit" class="ghost"></button>
+      </fieldset><p class="note" id="confianza-estado" role="status" aria-live="polite" tabindex="-1"></p></form>`;
+  const campos = box.querySelector("fieldset") as HTMLFieldSetElement;
+  const boton = box.querySelector("button") as HTMLButtonElement;
+  const aviso = box.querySelector("#confianza-estado") as HTMLElement;
+  const radios = [...box.querySelectorAll<HTMLInputElement>('input[name="trust"]')];
   function pintar(): void {
     box.hidden = false;
     marcaPintada = desdeLaMarca(servicio, ref);
@@ -55,13 +72,19 @@ export function montarConfianza(box: HTMLElement, ref: Ref, servicio: Servicio =
     const visto = aMostrar(marcaPintada);
     const bloqueada = visto === "pendiente" || visto === "recibida";
     avisoPintado = visto === "incierta";
-    box.innerHTML = `<form class="confianza-form"><fieldset ${bloqueada ? "disabled" : ""} aria-describedby="confianza-nota confianza-estado">
-      <legend>${esc(t("trustQuestion"))}</legend>
-      <p class="note" id="confianza-nota">${esc(t("trustOptional"))}</p>
-      <div class="confianza-opciones">${([["yes", "trustYes"], ["no", "trustNo"], ["unsure", "trustUnsure"]] as const).map(([v, k]) =>
-        `<label><input type="radio" name="trust" value="${v}" required ${seleccion === v ? "checked" : ""}> ${esc(t(k))}</label>`).join("")}</div>
-      <button type="submit" class="ghost" ${bloqueada ? "disabled" : ""}>${esc(t(avisoPintado ? "trustRetry" : "trustSend"))}</button>
-      </fieldset><p class="note" id="confianza-estado" role="status" aria-live="polite">${esc(MENSAJE[visto] ? t(MENSAJE[visto]) : "")}</p></form>`;
+    // Lo que tenía el foco dentro del formulario va a quedar apagado: el foco pasa al aviso, no al principio de la página.
+    const teniaFoco = campos.contains(document.activeElement);
+    box.querySelector("legend")!.textContent = t("trustQuestion");
+    box.querySelector("#confianza-nota")!.textContent = t("trustOptional");
+    OPCIONES.forEach(([v, k], i) => {
+      radios[i]!.checked = seleccion === v;
+      radios[i]!.nextElementSibling!.textContent = t(k);
+    });
+    campos.disabled = bloqueada;
+    boton.disabled = bloqueada;
+    boton.textContent = t(avisoPintado ? "trustRetry" : "trustSend");
+    aviso.textContent = MENSAJE[visto] ? t(MENSAJE[visto]) : "";
+    if (bloqueada && teniaFoco) aviso.focus();
   }
   box.addEventListener("change", (e) => {
     const input = e.target;
