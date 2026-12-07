@@ -17,7 +17,7 @@ import {
   pintarOtra,
   pintarSalio,
   pintarTermino,
-  premioDeQuienGano,
+  premioRecordado,
 } from "./adentro";
 import type { TarjetaMontada } from "./confirmar";
 import type { Regresiva, Sorteo } from "./empieza";
@@ -1165,8 +1165,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         ? anterior?.comprobante ?? null
         : cambios.comprobante,
       guardado: deps.ahora(),
-      // Solo personas: el premio ya escrito, para que quien ganó lo siga viendo cuando la sala ya no esté.
-      ...(deps.persona ? { premio: premioDeQuienGano(deps) } : {}),
+      // Solo personas: los datos del premio, para armarlo en el idioma de quien mira cuando la sala ya no esté.
+      ...(deps.persona ? { premio: premioRecordado(deps) } : {}),
     };
     estado.memoria = memoria;
     guardarMemoria(deps.memoria, deps.sala, memoria);

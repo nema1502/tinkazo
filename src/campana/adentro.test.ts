@@ -4,7 +4,17 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLang, setLang, texto, usarTextos } from "../idioma";
-import { REVISION_DE_LA_SENAL_MS, SIN_RESPUESTA_MS, actualizarElContador, cuentaDeRed, latirAlDia, pintarAdentro, pintarHola } from "./adentro";
+import {
+  REVISION_DE_LA_SENAL_MS,
+  SIN_RESPUESTA_MS,
+  actualizarElContador,
+  cuentaDeRed,
+  latirAlDia,
+  pintarAdentro,
+  pintarHola,
+  premioRecordado,
+  premioRecordadoEnIdioma,
+} from "./adentro";
 import type { DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
@@ -524,5 +534,51 @@ describe("la espera con la tarjeta de confirmar el correo a la vista", () => {
     expect(raiz.querySelectorAll("#cmp-adentro details")).toHaveLength(1);
     expect(raiz.querySelector("#cmp-pie")?.children).toHaveLength(0);
     expect(raiz.querySelector("#cmp-adentro .cmp-der > .cmp-apoyo")).not.toBeNull();
+  });
+});
+
+describe("el premio recordado de una campaña de personas", () => {
+  const depsDe = (campana: Campana): DepsDelCelular => {
+    const base = {
+      tx: texto,
+      idioma: getLang,
+      enApp: false,
+      ahora: () => AHORA,
+      cada: () => () => undefined,
+      visible: () => true,
+      alVolver: () => () => undefined,
+      vibrar: () => undefined,
+      movimientoReducido: () => false,
+    };
+    return depsDeDemostracion(base, campana, null);
+  };
+  const enMano = (): Campana => ({
+    ...campanaDeEjemplo(AHORA),
+    identidad: "persona",
+    premios: [0n, 0n, 0n],
+    premioEnMano: { es: "Auriculares", en: "Headphones" },
+  });
+
+  it("guarda la empresa con el premio en mano, o el monto si no lo hay", () => {
+    expect(premioRecordado(depsDe(enMano()))).toEqual({
+      empresa: "Alcancía Andina",
+      premioEnMano: { es: "Auriculares", en: "Headphones" },
+    });
+    expect(premioRecordado(depsDe(campanaDeEjemplo(AHORA)))).toEqual({ empresa: "Alcancía Andina", monto: "400000000" });
+  });
+
+  it("arma el texto en el idioma de quien mira, con premio en mano o con monto", () => {
+    const enManoRecordado = { empresa: "Casa Andina", premioEnMano: { es: "Auriculares", en: "Headphones" } };
+    const conMonto = { empresa: "Casa Andina", monto: "400000000" };
+    setLang("es");
+    expect(premioRecordadoEnIdioma(enManoRecordado, texto, "es")).toBe("Auriculares de Casa Andina");
+    expect(premioRecordadoEnIdioma(conMonto, texto, "es")).toBe("40 dólares digitales de Casa Andina");
+    setLang("en");
+    expect(premioRecordadoEnIdioma(enManoRecordado, texto, "en")).toBe("Headphones from Casa Andina");
+    expect(premioRecordadoEnIdioma(conMonto, texto, "en")).toBe("40 digital dollars from Casa Andina");
+  });
+
+  it("un recuerdo de antes, ya escrito, vuelve tal cual", () => {
+    expect(premioRecordadoEnIdioma("Auriculares de Casa Andina", texto, "en")).toBe("Auriculares de Casa Andina");
   });
 });

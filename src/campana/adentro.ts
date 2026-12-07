@@ -1,12 +1,13 @@
 /** Pantallas de quien ya entró: solo pintan los datos recibidos y avisan las acciones de la persona. */
 
 import { horaTexto, textoDelPremio } from "./formato";
-import type { MemoriaDeCampana } from "./memoria";
+import type { MemoriaDeCampana, PremioRecordado } from "./memoria";
 import type { PasoDeCampana, TipoDePaso } from "./modelo";
 import { caja, conDestacado, llama, marcaDeTilde, rotulosChicos } from "./piezas";
 import { pintarReglas, sustituir } from "./previa";
 import type { DepsDelCelular, Fase, MotivoDeAlta, MotivoDeSalida } from "./celular";
 import type { VarianteDeGanaste } from "./premio";
+import type { Lang } from "../idioma";
 
 const CLAVES_DE_PASO: Record<TipoDePaso, string> = {
   instagram: "cpPasoInstagram",
@@ -412,6 +413,29 @@ export const premioDeQuienGano = (deps: DepsDelCelular): string =>
     premio: textoDelPremio({ ...deps.campana, premios: deps.campana.premios.slice(0, 1) }, deps.idioma()),
     empresa: deps.campana.empresa.nombre,
   });
+
+/**
+ * Los datos del premio que recuerda el celular de una campaña de personas: la empresa y una sola forma de premio (el nombre en
+ * los dos idiomas, o el monto del primer premio). Así se guarda sin fijar el idioma y se arma al mostrarlo.
+ */
+export const premioRecordado = (deps: DepsDelCelular): PremioRecordado => ({
+  empresa: deps.campana.empresa.nombre,
+  ...(deps.campana.premioEnMano !== undefined
+    ? { premioEnMano: deps.campana.premioEnMano }
+    : { monto: String(deps.campana.premios[0] ?? 0n) }),
+});
+
+/**
+ * Arma el texto del premio recordado en el idioma pedido, como `premioDeQuienGano`. Un recuerdo de antes (ya escrito) vuelve
+ * tal cual, para no cambiarle lo que dice.
+ */
+export const premioRecordadoEnIdioma = (premio: PremioRecordado | string, tx: (clave: string) => string, idioma: Lang): string => {
+  if (typeof premio === "string") return premio;
+  const premioTexto = premio.premioEnMano !== undefined
+    ? premio.premioEnMano[idioma]
+    : textoDelPremio({ premios: [BigInt(premio.monto ?? "0")], premioEnMano: undefined }, idioma);
+  return sustituir(tx("cpPremioDe"), { premio: premioTexto, empresa: premio.empresa });
+};
 
 /**
  * El resultado favorable y el camino para recibir el primer premio. La línea de siempre pide dejar la cuenta lista; con la
