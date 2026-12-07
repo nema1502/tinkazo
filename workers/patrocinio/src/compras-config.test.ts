@@ -84,7 +84,7 @@ describe("las variables de la compra con QR", () => {
   });
 
   it("PATROCINIO_PERMITIDO: banderas sponsor_ separadas por coma; mal escrita queda vacía y se anota", () => {
-    // Con la carga prendida: sin la venta, la lista no vale (patrocinio-permitido.test.ts).
+    // Con la carga prendida la lista vale. Sin la venta ni los pagos, no vale (patrocinio-permitido.test.ts).
     const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", CARGAS: "1", PATROCINIO_PERMITIDO: "sponsor_trustlines, sponsor_transfer_cosigned" });
     expect(cfg.patrocinioPermitido).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
     expect(cfg.faltaAltas).toEqual([]);
@@ -109,7 +109,7 @@ describe("las variables de la compra con QR", () => {
     const permitido = /^PATROCINIO_PERMITIDO = "([^"]*)"$/m.exec(mainnet)?.[1] ?? "";
     const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", COMPRAS_QR: "1", PATROCINIO_PERMITIDO: permitido });
     expect(cfg.patrocinioPermitido).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
-    // Con la venta cerrada del archivo, la lista no vale: la vigilancia espera todo apagado.
+    // Con la venta cerrada del archivo y los pagos apagados, la lista no vale: la vigilancia espera todo apagado.
     expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", PATROCINIO_PERMITIDO: permitido }).patrocinioPermitido).toEqual([]);
     expect(cfg.faltaAltas).toEqual([]);
     // Con la venta cerrada y un pago prendido (los premios en dólares), la lista vale: paga la línea del USDC de las cuentas de Google.

@@ -96,10 +96,13 @@ beforeEach(() => {
 afterEach(() => {
   cerrarTodos();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("un borrador de cuentas sin pagar", () => {
   it("lo dice antes de cobrar: no ofrece pagar ni cargar, no le pregunta a la sala y no activa nada", async () => {
+    vi.stubEnv("VITE_CAMPANAS_CON_GOOGLE", "1");
+    vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "1");
     const x = armar();
     const p = nuevoPanel(x.m);
     await eligiendo(x, p, deCuentas());
@@ -116,6 +119,8 @@ describe("un borrador de cuentas sin pagar", () => {
   it("en inglés dice lo mismo", async () => {
     expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasT).toBe("This campaign no longer activates on its own");
     expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasL).toBe("This campaign no longer activates on its own. Build it again and people sign up with Google.");
+    expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasSinGoogleL).toBe("This campaign no longer activates on its own.");
+    expect(TEXTOS_SALA_CAMPANA.es.cpoAcCuentasSinGoogleL).toBe("Esta campaña ya no se activa sola.");
     expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasPagadaL).toBe("Your payment is safe. Email us at hola@tinkazo.app with the code {nota}.");
     expect(TEXTOS_SALA_CAMPANA.en.cpoAcCuentasParteL).toBe(
       "You already paid {monto} digital dollars and they're safe. Don't pay more: email us at hola@tinkazo.app with the code {nota}.",
@@ -133,6 +138,25 @@ describe("un borrador de cuentas sin pagar", () => {
     expect(x.irA).toEqual(["/crear-campana.html"]);
     expect(x.m.almacen.getItem(CLAVE_DEL_BORRADOR)).toBeNull();
     expect(x.hecho).toEqual([]);
+  });
+
+  it("con la bandera de las campañas con Google apagada la línea no promete Google", async () => {
+    const x = armar();
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p, deCuentas());
+    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola");
+    expect(texto(p, "#cpo-linea")).toBe("Esta campaña ya no se activa sola.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Armarla de nuevo"]);
+  });
+
+  it("con solo la bandera de las campañas con Google prendida la línea tampoco promete Google", async () => {
+    vi.stubEnv("VITE_CAMPANAS_CON_GOOGLE", "1");
+    const x = armar();
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p, deCuentas());
+    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya no se activa sola");
+    expect(texto(p, "#cpo-linea")).toBe("Esta campaña ya no se activa sola.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Armarla de nuevo"]);
   });
 
   it("el borrador guardado se retoma con el aviso y no se borra solo: quien organiza decide", async () => {
