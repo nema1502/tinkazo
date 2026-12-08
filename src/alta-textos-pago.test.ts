@@ -53,7 +53,7 @@ describe("los textos del pago", () => {
     // Y la línea del precio por unidad, que es la que dice en qué se paga antes de pedir la orden.
     const tecnico = /\b(USDC|Stellar|exchange|memo)\b/i;
     const conTecnico = CLAVES.filter((k) => IDIOMAS.some((l) => tecnico.test((TEXTOS_ALTA_PAGO[l][k] as string).replace(/\{\w+\}/g, "")))).sort();
-    const lineasDelPago = ["pagoComo", "pagoFalta", "pagoFaltaDados", "pagoNota", "pagoNotaImporta", "pagoOtraNotaEnviada", "pagoRedEquivocada"];
+    const lineasDelPago = ["pagoComo", "pagoFalta", "pagoFaltaDados", "pagoFaltaOtraCantidad", "pagoNota", "pagoNotaImporta", "pagoOtraNotaEnviada", "pagoRedEquivocada"];
     // Y la que dice cuánto tiene que llegar pagando por unidad, con el exchange y su comisión.
     expect(conTecnico).toEqual([...lineasDelPago, "pagoSirve", "pagoVence", "pagoVencida", "pagoUnidad", "pagoUnidadDias", "pagoLlegar"].sort());
   });
@@ -86,6 +86,11 @@ describe("los textos del pago", () => {
       expect(TEXTOS_ALTA_PAGO.es[k], k).toBe(es);
       expect(TEXTOS_ALTA_PAGO.en[k], k).toBe(en);
     }
+  });
+
+  it("la línea de una orden de otra cantidad existe en los dos idiomas, palabra por palabra", () => {
+    expect(TEXTOS_ALTA_PAGO.es.pagoFaltaOtraCantidad).toBe("Compra a medias de {n} sorteos: llegaron {recibido} de {total} USDC. Mandá el resto.");
+    expect(TEXTOS_ALTA_PAGO.en.pagoFaltaOtraCantidad).toBe("Part-paid purchase of {n} draws: {recibido} of {total} USDC arrived. Send the rest.");
   });
 
   it("los casos de después de «No llegó» existen en los dos idiomas, palabra por palabra", () => {

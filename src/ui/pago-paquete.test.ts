@@ -148,6 +148,23 @@ describe("la tabla de la ventana", () => {
     expect(nota({ dados: 4, solo: true, falta: null })?.clave).not.toBe("pagoFaltaDados");
     expect(nota({ dados: 4, noLlego: true })?.clave).toBe("pagoRedEquivocada");
   });
+
+  it("una orden de otra cantidad que la elegida lo dice en la nota de lo que llegó de menos", () => {
+    const falta = { recibido: "4.5", total: "10" };
+    const base: EstadoDelPaquete = { ...paqueteInicial("es", ""), fase: "pagando", orden: orden("ABCD2345", "sorteo", "10"), falta };
+    const nota = (x: Partial<EstadoDelPaquete>): VistaDelPaquete["nota"] => vistaDelPaquete({ ...base, ...x }).nota;
+    // La nota de siempre, con la cantidad coincidente, aporta el monto tal cual lo arma el sitio.
+    const vars = nota({ ordenDeOtraCantidad: null })?.vars ?? {};
+    expect(nota({ ordenDeOtraCantidad: 50, solo: true })).toEqual({ clave: "pagoFaltaOtraCantidad", vars: { ...vars, n: "50" } });
+    expect(nota({ ordenDeOtraCantidad: 50 })).toEqual({ clave: "pagoFaltaOtraCantidad", vars: { ...vars, n: "50" } });
+    // Sin diferencia de cantidad, la nota de siempre.
+    expect(nota({ ordenDeOtraCantidad: null })?.clave).toBe("pagoFalta");
+    // Con sorteos dados, lo de los sorteos dados manda: la otra cantidad no lo pisa.
+    expect(nota({ ordenDeOtraCantidad: 50, dados: 4 })?.clave).toBe("pagoFaltaDados");
+    // Sin nada llegado no hay aviso, y después de No llegó se dice la red equivocada.
+    expect(nota({ ordenDeOtraCantidad: 50, falta: null })?.clave).not.toBe("pagoFaltaOtraCantidad");
+    expect(nota({ ordenDeOtraCantidad: 50, noLlego: true })?.clave).toBe("pagoRedEquivocada");
+  });
 });
 
 describe("sumar sorteos", () => {
@@ -832,7 +849,7 @@ describe("mirar el pago solo, por unidad", () => {
 
   it("sin sorteos dados en la respuesta, lo de siempre: lo que llegó y lo que falta, sin refrescar el cupo", async () => {
     const srv = servidorFalso([SORTEO]);
-    srv.s.ordenes = [ok(orden("ABCD2345", "sorteo", "10"))];
+    srv.s.ordenes = [ok({ ...orden("ABCD2345", "sorteo", "10"), sorteos: 1 })];
     srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "9", total: "10", minimo: "9.5" })];
     await aPagar(srv);
     expect(lineas()).toEqual(["Llegaron 9 de 10 USDC. Mandá lo que falta con la misma nota."]);
@@ -841,11 +858,27 @@ describe("mirar el pago solo, por unidad", () => {
 
   it("con sorteos dados en 0, lo de siempre y sin refrescar el cupo", async () => {
     const srv = servidorFalso([SORTEO]);
-    srv.s.ordenes = [ok(orden("ABCD2345", "sorteo", "10"))];
+    srv.s.ordenes = [ok({ ...orden("ABCD2345", "sorteo", "10"), sorteos: 1 })];
     srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "10", minimo: "9.5", sorteosDados: 0 })];
     await aPagar(srv);
     expect(lineas()).toEqual(["Llegaron 0,40 de 10 USDC. Mandá lo que falta con la misma nota."]);
     expect(srv.compra.refrescarCupo).not.toHaveBeenCalled();
+  });
+
+  it("si vuelve una orden de otra cantidad que la elegida, la línea lo dice", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok({ ...orden("ABCD2345", "sorteo", "10"), sorteos: 50 })];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "4.5", total: "10", minimo: "9.5" })];
+    await aPagar(srv);
+    expect(lineas()).toEqual(["Compra a medias de 50 sorteos: llegaron 4,50 de 10 USDC. Mandá el resto."]);
+  });
+
+  it("si la orden que vuelve es de la cantidad elegida, no hay aviso", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok({ ...orden("ABCD2345", "sorteo", "10"), sorteos: 1 })];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "4.5", total: "10", minimo: "9.5" })];
+    await aPagar(srv);
+    expect(lineas()).toEqual(["Llegaron 4,50 de 10 USDC. Mandá lo que falta con la misma nota."]);
   });
 
   it("los sorteos dados en inglés, con el monto que falta", async () => {

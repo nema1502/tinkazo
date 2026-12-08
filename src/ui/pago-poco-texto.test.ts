@@ -212,6 +212,20 @@ describe("comprar se ve simple", () => {
     expect(filas).toBeGreaterThan(300);
   });
 
+  it("una orden de otra cantidad que la elegida se dice en una sola línea de 14 palabras como mucho, en los dos idiomas", () => {
+    for (const l of IDIOMAS) {
+      for (const solo of [false, true]) {
+        const v = vistaDelPaquete({ ...paqueteInicial(l, "a•••@gmail.com"), fase: "pagando", paquetes: [P10], elegido: P10, orden: orden("p10", "9"), falta: { recibido: "4.5", total: "9" }, ordenDeOtraCantidad: 50, solo });
+        const quien = `${l} ${solo}`;
+        expect(v.nota?.clave, quien).toBe("pagoFaltaOtraCantidad");
+        const lineas = [...v.textos, ...(v.nota ? [v.nota] : []), ...(v.error ? [v.error] : [])];
+        expect(lineas.length, quien).toBe(1);
+        const nota = v.nota as Texto;
+        expect(palabras(poner(l, nota)), `${quien} ${poner(l, nota)}`).toBeLessThanOrEqual(14);
+      }
+    }
+  });
+
   it("pagando, lo que no hace falta para pagar va plegado en Más detalles, y los datos van como datos", () => {
     for (const l of IDIOMAS) {
       const pago: PagoEnLaVista = { ...pagoInicial(l, ALTA), fase: "pagando", orden: orden() };

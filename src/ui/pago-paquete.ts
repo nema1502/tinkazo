@@ -132,6 +132,8 @@ export interface EstadoDelPaquete {
    * eso, lo que llegó de menos dice cuántos ya se sumaron, y no solo que falta.
    */
   dados: number;
+  /** Por unidad, los sorteos de la orden que volvió cuando no son los que se pidieron (una orden anterior a medias), o null. */
+  ordenDeOtraCantidad: number | null;
   /** Se puede pagar con el saldo de la cuenta en este sitio (`CompraDePaquetes.saldo`). Sin eso, se dice que todavía no sirve. */
   conSaldo: boolean;
 }
@@ -214,7 +216,7 @@ const VACIA = {
  */
 function lineaSola(e: EstadoDelPaquete, o: OrdenDePago, hayError: boolean): { textos: Texto[]; nota: Texto | null } {
   if (hayError) return { textos: [], nota: null };
-  const nota = conDados(e, notaDelPago({ ...e, noVisto: false }));
+  const nota = conOtraCantidad(e, conDados(e, notaDelPago({ ...e, noVisto: false })));
   if (nota?.clave === "pagoTarda") return { textos: [], nota: { clave: "pagoTardaSolo" } };
   return nota ? { textos: [], nota } : { textos: [{ clave: "pagoLlegar", vars: { total: precioVisible(o.usdc, e.idioma) } }], nota: null };
 }
@@ -239,6 +241,16 @@ function conDados(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
   const falta = faltaPara(e.falta.recibido, e.falta.total);
   if (!/[1-9]/.test(falta)) return nota;
   return { clave: "pagoFaltaDados", vars: { dados: String(e.dados), n: String(o.sorteos), falta: precioVisible(falta, e.idioma) } };
+}
+
+/**
+ * Pagando por unidad, si la orden que volvió es de otra cantidad que la elegida y lo que llegó de menos todavía no dio
+ * sorteos, la nota dice de cuántos sorteos es esa orden. Se aplica después de `conDados`: con sorteos dados esa nota ya
+ * es `pagoFaltaDados` y acá queda tal cual.
+ */
+function conOtraCantidad(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
+  if (nota?.clave !== "pagoFalta" || e.ordenDeOtraCantidad === null) return nota;
+  return { clave: "pagoFaltaOtraCantidad", vars: { ...(nota.vars ?? {}), n: String(e.ordenDeOtraCantidad) } };
 }
 
 /**
@@ -356,7 +368,7 @@ export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
     textos: linea.textos,
     // Estoy en Bolivia lleva a la compra con QR, que es de paquetes fijos: con el producto por unidad no se ofrece.
     panel: panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, e.cambio && !e.elegido?.unidad, e.noLlego),
-    nota: conDados(e, linea.nota),
+    nota: conOtraCantidad(e, conDados(e, linea.nota)),
     error,
     secundarios,
     cierre: [],
@@ -397,6 +409,7 @@ export function paqueteInicial(idioma: "es" | "en", correo: string): EstadoDelPa
     solo: false,
     yaPague: false,
     dados: 0,
+    ordenDeOtraCantidad: null,
     conSaldo: false,
   };
 }
@@ -621,6 +634,7 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     e.solo = false;
     e.yaPague = false;
     e.dados = 0;
+    e.ordenDeOtraCantidad = null;
     e.buscando = false;
     e.orden = null;
     e.falta = null;
@@ -770,16 +784,18 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     e.medio = medio;
     e.fase = "pidiendo";
     pintar();
+    const pedida = p.unidad ? cantidadDe(e, p.unidad) : null;
     let r: ResultadoDeAlta<OrdenDePago>;
     try {
       // Por unidad, la orden lleva la cantidad del contador y el servidor arma el monto. Un paquete fijo, como siempre.
-      r = await conTope(p.unidad ? c.orden(p.id, cantidadDe(e, p.unidad)) : c.orden(p.id), TOPE_SERVIDOR_MS);
+      r = await conTope(pedida !== null ? c.orden(p.id, pedida) : c.orden(p.id), TOPE_SERVIDOR_MS);
     } catch {
       r = SIN_SERVICIO;
     }
     if (cerrada || n !== pedidos) return;
     if (r.ok) {
       e.orden = r.datos;
+      e.ordenDeOtraCantidad = pedida !== null && r.datos.sorteos !== pedida ? r.datos.sorteos : null;
       e.fase = "pagando";
       if (reloj) clearTimeout(reloj);
       reloj = null;
