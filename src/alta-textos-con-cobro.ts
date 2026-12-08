@@ -318,7 +318,6 @@ export const FRASES_SIN_COBRO: readonly RegExp[] = [
   /ni paquetes de sorteos/,
   /Hoy (Tinkazo )?es gratis|Hoy Tinkazo no cobra/,
   /Today Tinkazo is free|Tinkazo is free today|free for everyone today|charges nothing for now/i,
-  /Herramienta gratuita/,
   /sorteo verificable y gratis/,
   /número público\. Gratis\./,
   /CSV de Luma\. Es gratis\./,
