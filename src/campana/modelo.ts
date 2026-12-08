@@ -3,7 +3,7 @@
  * Este archivo no toca el DOM ni la red: valida JSON no confiable y lo transforma en datos para la pantalla previa.
  */
 
-import { stripInvisibles } from "../invisibles";
+import { cortarSinPartirEmoji, sinNadaQueSeVea, stripInvisibles } from "../invisibles";
 import { network } from "../stellar/config";
 import { TEXTOS_CAMPANA } from "./textos";
 
@@ -148,16 +148,22 @@ const MAXIMO_DE_PREMIO_EN_MANO = 60;
 
 /**
  * El premio en mano, si la campaña lo trae: undefined si falta el campo, el texto en los dos idiomas, o el fallo. Solo vale con
- * identidad persona. Es la misma regla que aplica la sala al texto firmado: de 1 a 60 caracteres en cada idioma, de una sola
- * línea, con algo escrito y sin nada que no se vea.
+ * identidad persona y tiene de 1 a 60 caracteres en cada idioma, en una sola línea. Una mitad de emoji suelta se saca al
+ * leer, para no dejar sin abrir una campaña que ya está firmada. El armador que abre una campaña así arma el premio ya
+ * limpio, así que la ve distinta de la firmada y pide activarla de nuevo. Un premio que queda sin nada que se vea no se
+ * acepta: en eso el sitio es más estricto que la sala, hasta que la sala sume la misma regla.
  */
 function leerPremioEnMano(x: unknown, identidad: unknown): Bilingue | undefined | FalloDeCampana {
   if (x === undefined) return undefined;
   if (identidad !== "persona") return fallo("premio_en_mano");
   const texto = leerBilingue(x, "premio_en_mano", MAXIMO_DE_PREMIO_EN_MANO);
   if (esFallo(texto)) return texto;
-  if (texto.es.trim() === "" || texto.en.trim() === "") return fallo("premio_en_mano");
-  return texto;
+  const limpio: Bilingue = {
+    es: cortarSinPartirEmoji(texto.es, MAXIMO_DE_PREMIO_EN_MANO),
+    en: cortarSinPartirEmoji(texto.en, MAXIMO_DE_PREMIO_EN_MANO),
+  };
+  if (sinNadaQueSeVea(limpio.es) || sinNadaQueSeVea(limpio.en)) return fallo("premio_en_mano");
+  return limpio;
 }
 
 /** Con premio en mano todos los montos son exactamente cero. Sin él, de un centavo para arriba, como siempre. */

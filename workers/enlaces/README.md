@@ -122,6 +122,12 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 | `proof_cta` | Quien miró un comprobante o un video toca "Hacer mi sorteo" | `from`: `proof`, `video` |
 | `google_window` | Entrar con Google con la ventana ya cerrada: sale el aviso de que se cerró antes de entrar, se entra igual con la ventana cerrada hace más de 6 segundos, vence el plazo largo de 50 segundos sin cuenta, o el SDK no deja mirar sus pedidos y vuelve la regla de los 6 segundos | `what`: `closed`, `late`, `timeout`, `no_api` |
 
+**Los límites del conteo una vez por pestaña** (`contarUnaVez` en `src/contar.ts`): la marca de lo ya contado vive en
+`sessionStorage`. Sin ese almacenamiento (modo privado o datos bloqueados), `cupon_llegada` y cada etapa de `oficial_step`
+se cuentan de nuevo en cada recarga. Y un canje que el servidor aceptó pero cuya respuesta se perdió queda fuera del total:
+al reintentar, el servidor contesta que ese cupón ya se canjeó por esa cuenta y eso tampoco cuenta. Son límites aceptados del conteo, no un
+cambio de lo que se guarda.
+
 **El origen** (`from` en `account_connected` y en `seal_confirmed`) es de qué enlace llegó quien sortea: la marca `?o=` de la dirección a la que entró, una palabra de la lista cerrada `ORIGENES`: `home` (la portada, y lo que se asume sin marca), `aula`, `meetup`, `ruleta`, `eventos`, `proof` (el comprobante de otro sorteo) y `video`. La pestaña la recuerda mientras vive, y `conOrigen` la pone dentro de un enlace para que siga al cambiar de navegador en los enlaces que la usen; no lleva nada de nadie. `?o=qr` y `?o=short` son otra cosa: dicen por dónde se abrió un comprobante (`via`).
 
 `ref` es `{"net", "contract", "id"}`: la red, el contrato y el número del sorteo, que ya son públicos en la cadena, y el contrato tiene que ser el oficial de esa red en `src/stellar/deployments.json`: un sorteo de otro contrato (un enlace fabricado) no se cuenta. Por eso, **cuando cambia `deployments.json` (el contrato de mainnet), el Worker se vuelve a desplegar**: hasta entonces, nada de mainnet con referencia entra. Ningún evento de antes del sello lleva nada que identifique a nadie. Lo que no está en la lista no se cuenta: por ejemplo, "Bajar la foto" del diálogo de compartir.
