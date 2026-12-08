@@ -640,6 +640,79 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     expect(candado.tomado()).toBe(false);
   });
 
+  it("un voto nuestro que ya tuvo respuesta y una lectura que falla con código: sube con su motivo", async () => {
+    // El proveedor contesta el voto y el pedido sigue pendiente: queda en la lista, pero ya no está en camino.
+    h.impl.relay = async () => ({ status: 200, body: {}, request: structuredClone(refrescado ?? pedido) });
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(r1.valor).toBe("pendiente");
+    h.impl.get = async () => {
+      throw new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" });
+    };
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(errorDe(r2)).toBe("SDK_CREDITS_INSUFFICIENT");
+    expect(veces("relay")).toBe(1);
+  });
+
+  it("un voto nuestro fuera de su ventana que sigue en la lista porque el pedido tiene actividad, y una lectura que falla con código: sube con su motivo", async () => {
+    const conActividad: Pedido = { ...pedido, activityId: "actividad-1" };
+    h.impl.relay = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 60000ms");
+    };
+    h.impl.get = async (id: string) => ({ ...conActividad, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(r1.valor).toBe("pendiente");
+    // Pasados los 65 s, el pedido muestra la actividad del voto: sigue en la lista y se mira, sin votar.
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    h.impl.pending = async () => [structuredClone(conActividad)];
+    h.impl.get = async () => {
+      throw new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" });
+    };
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(errorDe(r2)).toBe("SDK_CREDITS_INSUFFICIENT");
+    expect(veces("relay")).toBe(1);
+  });
+
+  it("la hora de pared que salta adelante y el voto que el kit corta a los 60 s: un relay y un voto contado hasta los 65 s del reloj que solo avanza, y dos después", async () => {
+    h.impl.relay = () =>
+      espera(60_000).then(() => {
+        throw new kit.PollarNetworkError("Request timed out after 60000ms");
+      });
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    // A los 10 s del voto el celular corrige su hora dos minutos hacia adelante: el toque siguiente mira y no vota.
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.setSystemTime(Date.now() + 120_000);
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("pendiente");
+    // A los 60 s el kit corta el voto: se mira el pedido, que sigue pendiente, y cuenta un voto fallado.
+    await vi.advanceTimersByTimeAsync(50_000);
+    await hastaQue(() => votos() === "1", "cuenta el voto cortado");
+    expect(r1.valor).toBe("pendiente");
+    await vi.advanceTimersByTimeAsync(5_000 - 1);
+    const r3 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r3.listo, "termina el tercero");
+    expect(r3.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(1);
+    expect(votos()).toBe("1");
+    // A los 65 s del reloj que solo avanza, el voto que no entró sale de la lista y un toque vota otra vez.
+    await vi.advanceTimersByTimeAsync(1);
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 2, "vota otra vez");
+    expect(votos()).toBe("1");
+    await vi.advanceTimersByTimeAsync(60_000);
+    await hastaQue(() => votos() === "2", "cuenta el segundo voto cortado");
+  });
+
   it("la firma previa que rechaza con el intento ya vencido: tarda, sin contar un voto fallado y sin voto", async () => {
     let rechazar!: (e: unknown) => void;
     h.impl.stamp = () => new Promise<string>((_si, no) => (rechazar = no));
