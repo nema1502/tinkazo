@@ -297,6 +297,13 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
       expect(texto, `${nombre}: el ejemplo de los cien curiosos con el regalo`).toContain(ejemplo);
       expect(texto, nombre).not.toContain("cada uno cuenta como una tarjeta");
     }
+    // Quien renueva el gratis del mes gasta solo sus sorteos. La cuenta de cada hora lo cuenta como a quien recibe el
+    // regalo por primera vez, y la línea de Los créditos dice cuánto sobra: sus números salen de la misma variable.
+    const renueva = 40 * sorteosDelRegalo;
+    expect(hoja, "docs/operacion.md, Los créditos del gratis por mes").toContain(
+      `Con \`BIENVENIDA_SORTEOS\` en ${sorteosDelRegalo}, quien renueva gasta como mucho ${renueva} (sus ${sorteosDelRegalo} sorteos a 40). ` +
+        `La cuenta de cada hora lo cuenta a ${costoDelRegalo}, como a quien recibe el regalo por primera vez: le sobran ${costoDelRegalo - renueva}, que es el lado seguro.`,
+    );
   });
 
   it("la cuenta de cada hora de la hoja manda a la lista y dice que el piso en 0 no reserva nada de eso", () => {
