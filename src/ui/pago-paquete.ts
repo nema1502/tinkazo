@@ -72,11 +72,6 @@ export interface CompraDePaquetes {
   refrescarCupo(): void;
   /** Pagar con el saldo de la cuenta: solo con `VITE_PAGO_CON_SALDO` y la billetera del proveedor. */
   saldo?: PagoConSaldo;
-  /**
-   * Antes de pagar con el saldo, preguntarle al servidor cómo está la orden: solo con la compra con QR en el build
-   * (`compraQrActiva`), donde lo que llegó con el QR puede sumarse a la orden. Sin ella, como siempre.
-   */
-  preguntarAntesDePagar?: boolean;
 }
 
 /** `medio`: cómo pagar, solo cuando el saldo alcanza (antes de pedir la orden). */
@@ -729,31 +724,29 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     e.motivo = null;
     e.error = null;
     pintar();
-    // Con la compra con QR en el build, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin
-    // nada recibido. Pagada, se mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra
-    // app. Sin respuesta, no se manda nada. Sin la compra con QR, como siempre.
-    if (c.preguntarAntesDePagar) {
-      let antes: ResultadoDeAlta<PagoDeOrden>;
-      try {
-        antes = await conTope(c.pago(ord.id), TOPE_SERVIDOR_MS);
-      } catch {
-        antes = SIN_SERVICIO;
-      }
-      if (cerrada || e.orden !== ord) return;
-      if (!antes.ok) {
-        e.saldoFase = "confirmar";
-        e.motivo = "red";
-        return pintar();
-      }
-      if (antes.datos.pagada) {
-        e.saldoFase = "mirando";
-        return mirar();
-      }
-      if (/[1-9]/.test(antes.datos.recibido)) {
-        e.saldoFase = "confirmar";
-        e.medio = "app";
-        return mirar();
-      }
+    // Siempre, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin nada recibido. Pagada, se
+    // mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra app: el saldo pagaría el
+    // total y lo ya llegado se pagaría dos veces. Sin respuesta, no se manda nada.
+    let antes: ResultadoDeAlta<PagoDeOrden>;
+    try {
+      antes = await conTope(c.pago(ord.id), TOPE_SERVIDOR_MS);
+    } catch {
+      antes = SIN_SERVICIO;
+    }
+    if (cerrada || e.orden !== ord) return;
+    if (!antes.ok) {
+      e.saldoFase = "confirmar";
+      e.motivo = "red";
+      return pintar();
+    }
+    if (antes.datos.pagada) {
+      e.saldoFase = "mirando";
+      return mirar();
+    }
+    if (/[1-9]/.test(antes.datos.recibido)) {
+      e.saldoFase = "confirmar";
+      e.medio = "app";
+      return mirar();
     }
     let r: Awaited<ReturnType<PagoConSaldo["pagar"]>>;
     try {

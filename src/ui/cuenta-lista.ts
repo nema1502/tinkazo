@@ -195,11 +195,6 @@ export interface AccesoDelPaso {
   pago?(id: string): Promise<ResultadoDeAlta<PagoDeOrden>>;
   /** Pagar con el saldo de la cuenta (`pago-saldo.ts`): solo con `VITE_PAGO_CON_SALDO` y la billetera del proveedor. */
   saldo?: PagoConSaldo;
-  /**
-   * Antes de pagar con el saldo, preguntar cómo está la orden (`pago`): solo con la compra con QR en el build
-   * (`compraQrActiva`). Sin ella, como siempre.
-   */
-  preguntarAntesDePagar?: boolean;
 }
 
 /** Lo que sigue al canje, en orden. */
@@ -1561,36 +1556,34 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   async function pagarConSaldo(): Promise<void> {
     const o = compra.orden;
     const saldo = acceso?.saldo;
-    if (!saldo || !o || compra.medio !== "saldo" || compra.saldoFase !== "confirmar" || compra.incierto) return;
+    if (!acceso || !saldo || !o || compra.medio !== "saldo" || compra.saldoFase !== "confirmar" || compra.incierto) return;
     compra.saldoFase = "pagando";
     compra.motivo = null;
     compra.error = null;
     pintar();
-    // Con la compra con QR en el build, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin
-    // nada recibido. Pagada, se mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra
-    // app. Sin respuesta, no se manda nada. Sin la compra con QR, como siempre.
-    if (acceso?.pago && acceso.preguntarAntesDePagar) {
-      let antes: ResultadoDeAlta<PagoDeOrden> | null;
-      try {
-        antes = await conTopeSimple(acceso.pago(o.id), TOPE_LECTURA_SERVIDOR_MS);
-      } catch {
-        antes = null;
-      }
-      if (cerrado || compra.orden !== o) return;
-      if (!antes || !antes.ok) {
-        compra.saldoFase = "confirmar";
-        compra.motivo = "red";
-        return pintar();
-      }
-      if (antes.datos.pagada) {
-        compra.saldoFase = "mirando";
-        return mirarElPago();
-      }
-      if (/[1-9]/.test(antes.datos.recibido)) {
-        compra.saldoFase = "confirmar";
-        compra.medio = "app";
-        return mirarElPago();
-      }
+    // Siempre, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin nada recibido. Pagada, se
+    // mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra app: el saldo pagaría el
+    // total y lo ya llegado se pagaría dos veces. Sin respuesta, o sin cómo preguntar, no se manda nada.
+    let antes: ResultadoDeAlta<PagoDeOrden> | null;
+    try {
+      antes = acceso.pago ? await conTopeSimple(acceso.pago(o.id), TOPE_LECTURA_SERVIDOR_MS) : null;
+    } catch {
+      antes = null;
+    }
+    if (cerrado || compra.orden !== o) return;
+    if (!antes || !antes.ok) {
+      compra.saldoFase = "confirmar";
+      compra.motivo = "red";
+      return pintar();
+    }
+    if (antes.datos.pagada) {
+      compra.saldoFase = "mirando";
+      return mirarElPago();
+    }
+    if (/[1-9]/.test(antes.datos.recibido)) {
+      compra.saldoFase = "confirmar";
+      compra.medio = "app";
+      return mirarElPago();
     }
     let r: Awaited<ReturnType<PagoConSaldo["pagar"]>>;
     try {

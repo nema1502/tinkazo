@@ -8,6 +8,7 @@ import type { CanjeDeCupon, ErrorDeAlta, EstadoDeAlta, OrdenDePago, PagoDeOrden,
 import { memoIdDe } from "../stellar/alta-api";
 import type { Oferta } from "../stellar/alta-oferta";
 import type { ResultadoDelPagoConSaldo } from "../stellar/pago-con-saldo";
+import { USDC_MAINNET } from "../stellar/pagos";
 import type { SaldoDeDolares } from "../stellar/saldo-dolares";
 import type { EstadoOficial } from "../stellar/wallet-pollar";
 import { type AccesoDelPaso, type CuentaDelPaso, GUARDA_DE_TOQUE_MS, abrirCuentaLista, aceptarClicsDePrueba } from "./cuenta-lista";
@@ -29,7 +30,8 @@ const orden = (): OrdenDePago => ({
   destino: DESTINO,
   nota: "tk:o:ABCD2345",
   memoId: memoIdDe("ABCD2345") as string,
-  enlace: `web+stellar:pay?destination=${DESTINO}&amount=3&memo=tk%3Ao%3AABCD2345`,
+  // Como lo arma el servidor: con la moneda y la nota, para que el panel pueda rehacerlo con lo que falta.
+  enlace: `web+stellar:pay?${new URLSearchParams({ destination: DESTINO, amount: "3", asset_code: "USDC", asset_issuer: USDC_MAINNET.issuer, memo: "tk:o:ABCD2345", memo_type: "MEMO_TEXT" }).toString()}`,
   vence: AHORA + 72 * 3_600_000,
 });
 const A_LA_VENTA: Oferta = { alta: { id: "alta", usdc: "3", sorteos: 3, dias: 90 }, paquetes: [] };
@@ -38,7 +40,7 @@ const err = (clave: string, motivo: string, estado: number): ErrorDeAlta => ({ o
 const NO_LLEGO = ok<PagoDeOrden>({ pagada: false, recibido: "0", total: "3", minimo: "2.85" });
 const LLEGO = ok<PagoDeOrden>({ pagada: true, sorteos: { quedan: 3, proximoVence: null }, sigue: "activar" });
 
-function servidor(o: { saldo?: SaldoDeDolares; pagar?: ResultadoDelPagoConSaldo; conSaldo?: boolean; preguntar?: boolean } = {}) {
+function servidor(o: { saldo?: SaldoDeDolares; pagar?: ResultadoDelPagoConSaldo; conSaldo?: boolean } = {}) {
   const s = { acceso: "ninguno" as EstadoDeAlta["acceso"], pagos: [] as ResultadoDeAlta<PagoDeOrden>[] };
   const estado = vi.fn(async (): Promise<ResultadoDeAlta<EstadoDeAlta>> => ok({ acceso: s.acceso, cuenta: "GAAA", abierta: false, pedido: null, sorteos: { quedan: s.acceso === "ninguno" ? 0 : 3, proximoVence: null }, orden: null, fondeo: "inmediato" }));
   const pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => {
@@ -61,8 +63,6 @@ function servidor(o: { saldo?: SaldoDeDolares; pagar?: ResultadoDelPagoConSaldo;
     orden: pedirOrden,
     pago,
     ...(o.conSaldo === false ? {} : { saldo: { leer, pagar } }),
-    // Con la compra con QR en el build, antes de pagar con el saldo se pregunta por la orden. Sin ella, como siempre.
-    ...(o.preguntar === false ? {} : { preguntarAntesDePagar: true }),
   };
   return { s, acceso, pedirOrden, pago, leer, pagar };
 }
@@ -197,14 +197,15 @@ describe("el primer paquete con el saldo de la cuenta", () => {
     expect(srv.pedirOrden).toHaveBeenCalledTimes(1);
   });
 
-  it("con la compra con QR apagada, pagar con el saldo no pregunta antes por la orden: como siempre", async () => {
-    const srv = servidor({ preguntar: false, pagar: { estado: "no-salio", motivo: "cancelado" } });
+  it("nada recibido: se pregunta por la orden y se paga una sola vez, el total", async () => {
+    const srv = servidor({ pagar: { estado: "no-salio", motivo: "cancelado" } });
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
     await tocar(principal());
+    expect(srv.pago).toHaveBeenCalled();
     expect(srv.pagar).toHaveBeenCalledTimes(1);
-    expect(srv.pago).not.toHaveBeenCalled();
+    expect(srv.pagar.mock.calls[0]?.[0]).toEqual(orden());
     expect(alerta()).toBe(t("pagoSaldoCancelado"));
   });
 
@@ -229,6 +230,13 @@ describe("el primer paquete con el saldo de la cuenta", () => {
     await tocar(principal());
     expect(srv.pagar).not.toHaveBeenCalled();
     expect(panel()).toBeTruthy();
+    // Y los datos dicen lo que falta (3 menos 1), no el total de la orden.
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("2 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=2(&|$)/);
+    // Aunque se toque lo que haya de principal, el saldo no se mueve.
+    await tocar(principal());
+    await pasa(60_000);
+    expect(srv.pagar).not.toHaveBeenCalled();
   });
 
   it("antes de pagar se pregunta por la orden: sin respuesta no se manda nada y se puede probar de nuevo", async () => {
@@ -241,6 +249,39 @@ describe("el primer paquete con el saldo de la cuenta", () => {
     expect(srv.pagar).not.toHaveBeenCalled();
     expect(alerta()).toBe(t("pagoSaldoNoSalio"));
     expect(principal().textContent).toBe("Pagar 3 dólares");
+  });
+
+  it("antes de pagar se pregunta por la orden: si la pregunta falla, no se manda nada y se puede volver a intentar", async () => {
+    const srv = servidor();
+    srv.pago.mockImplementation(async () => {
+      throw new Error("sin red");
+    });
+    await abrir(srv);
+    await tocar(principal());
+    await tocar(principal());
+    await tocar(principal());
+    expect(srv.pagar).not.toHaveBeenCalled();
+    expect(alerta()).toBe(t("pagoSaldoNoSalio"));
+    expect(principal().textContent).toBe("Pagar 3 dólares");
+    srv.pago.mockImplementation(async () => NO_LLEGO);
+    await tocar(principal());
+    expect(srv.pagar).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin cómo preguntar por la orden, no se paga con el saldo: no se manda nada y vuelve la confirmación con el motivo de red", async () => {
+    const srv = servidor();
+    await abrir(srv);
+    await tocar(principal());
+    await tocar(principal());
+    expect(textoDe()).toContain("Vas a pagar 3 dólares");
+    // Sin el lector el paso ni ofrece la compra; por eso se le saca ya con la confirmación a la vista.
+    delete srv.acceso.pago;
+    await tocar(principal());
+    expect(srv.pagar).not.toHaveBeenCalled();
+    expect(alerta()).toBe(t("pagoSaldoNoSalio"));
+    expect(principal().textContent).toBe("Pagar 3 dólares");
+    await tocar(principal());
+    expect(srv.pagar).not.toHaveBeenCalled();
   });
 
   it("si el saldo no alcanza, directo a los datos de siempre, con lo que hay y lo que falta", async () => {
