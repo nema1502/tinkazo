@@ -539,9 +539,17 @@ const rutas = {
   },
 };
 
-/** Toda respuesta sale con las cabeceras de seguridad de los servicios (`workers/cabeceras.ts`). */
+/**
+ * Toda respuesta sale con las cabeceras de seguridad de los servicios (`workers/cabeceras.ts`).
+ * Si algo falla sin que el servicio lo espere, contesta un 500 con las mismas cabeceras.
+ */
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    return conSeguridad(await rutas.fetch(req, env));
+    try {
+      return conSeguridad(await rutas.fetch(req, env));
+    } catch (e) {
+      console.error("enlaces: excepción sin atrapar", e);
+      return conSeguridad(json({ error: "interno" }, 500));
+    }
   },
 } satisfies ExportedHandler<Env>;

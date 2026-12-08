@@ -1,5 +1,5 @@
 import { Keypair } from "@stellar/stellar-sdk/base";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CABECERAS_DE_SEGURIDAD, POLITICA_DE_JSON } from "../../cabeceras";
 import { BASE, mundoFalso } from "./mundo-falso";
 import { LEER_POR_HORA } from "./servidor";
@@ -44,5 +44,26 @@ describe("las cabeceras de seguridad de la cuenta (issue 269)", () => {
     expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
     expect(r.headers.get("Content-Security-Policy")).toBe(POLITICA_DE_JSON);
     expect(r.headers.get("Retry-After")).toBe("3600");
+  });
+
+  it("una excepción sin atrapar sale como 500 con las cabeceras", async () => {
+    const libroRoto = {
+      get: async () => {
+        throw new Error("libro caído");
+      },
+      put: async () => {},
+    };
+    const mundo = await mundoFalso({ env: { CUENTAS: libroRoto } });
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const r = await mundo.fetch(`${BASE}/v1/monedas/${CUENTA}`);
+      expect(r.status).toBe(500);
+      expect(await r.json()).toEqual({ error: "interno" });
+      expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
+      expect(r.headers.get("Content-Security-Policy")).toBe(POLITICA_DE_JSON);
+      expect(registro).toHaveBeenCalledTimes(1);
+    } finally {
+      registro.mockRestore();
+    }
   });
 });
