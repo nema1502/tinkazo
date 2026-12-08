@@ -95,6 +95,8 @@ export async function levantar({ main, persistir, carpeta, extra = {}, etiqueta 
       cwd: carpeta,
       stdio: ["ignore", fd, fd],
       windowsHide: true,
+      // Fuera de Windows, el hijo lidera su grupo para que apagar() lo mate con todo lo que levantó.
+      detached: process.platform !== "win32",
       env: { ...process.env, WRANGLER_SEND_METRICS: "false", NO_UPDATE_NOTIFIER: "1", CI: "1", FORCE_COLOR: "0" },
     },
   );

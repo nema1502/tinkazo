@@ -120,8 +120,9 @@ PRECIOS = "alta:4:3:90,p10:10:10:365"
 # - Cada sorteo que se usa (el sello y el sorteo, dos firmas de 20): 40.
 # - Cada reintento de una firma: 20.
 # - Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).
-# - Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de
-#   bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.
+# - Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 245 si recibe el regalo de
+#   bienvenida (el ingreso, el alta y los sorteos del regalo, a 40 cada uno: `BIENVENIDA_SORTEOS` vale 5 en la red
+#   principal, con 3 serían 165).
 # - Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.
 # - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de
 #   la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca

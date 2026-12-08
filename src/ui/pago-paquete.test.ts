@@ -8,6 +8,7 @@ import { setLang, t } from "../i18n";
 import type { ErrorDeAlta, OrdenDePago, PagoDeOrden, ResultadoDeAlta } from "../stellar/alta-api";
 import { memoIdDe } from "../stellar/alta-api";
 import type { Oferta, ProductoALaVenta } from "../stellar/alta-oferta";
+import { enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import {
   type CompraDePaquetes,
   type EstadoDelPaquete,
@@ -37,7 +38,7 @@ const orden = (id = "ABCD2345", producto = "p10", usdc = "9", vence = AHORA + 72
   destino: DESTINO,
   nota: `tk:o:${id}`,
   memoId: memoIdDe(id) as string,
-  enlace: `web+stellar:pay?destination=${DESTINO}&amount=${usdc}&memo=tk%3Ao%3A${id}`,
+  enlace: enlaceDePagoDePrueba({ destino: DESTINO, usdc, nota: `tk:o:${id}` }),
   vence,
 });
 const ok = <T>(datos: T): ResultadoDeAlta<T> => ({ ok: true, datos });
@@ -131,7 +132,8 @@ describe("la tabla de la ventana", () => {
                         expect(fase).toBe("pagando");
                         expect(v.panel.destino).toBe(DESTINO);
                         expect(v.panel.nota).toBe("tk:o:ABCD2345");
-                        expect(v.panel.usdc).toBe("9");
+                        // Con un pago a medias, lo que falta (9 menos 4,5), nunca el total.
+                        expect(v.panel.usdc).toBe(falta ? "4.5" : "9");
                       }
                       // Una nota vencida sin nada pagado no se muestra para pagar.
                       if (fase === "pagando" && conOrden && vencida && !falta) expect(v.panel).toBeNull();
@@ -204,7 +206,11 @@ describe("sumar sorteos", () => {
     expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("9 USDC");
     expect(principal().textContent).toBe(t("pagoYaPague"));
     expect(card()?.querySelectorAll(".dlg-main").length).toBe(1);
-    expect(srv.compra.pago).not.toHaveBeenCalled();
+    // Antes de los datos, una sola pregunta por el pago de esa orden. Después nadie mira solo hasta Ya pagué.
+    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(srv.compra.pago).toHaveBeenCalledWith("ABCD2345");
+    await pasa(CADA_MS * 3);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
     // Poco texto: a la vista, una sola línea (cómo pagar) y los datos; lo demás, plegado en Más detalles.
     expect([...(card()?.querySelectorAll(".dlg-cuerpo > p, .dlg-cuerpo > .cl-error") ?? [])].map((p) => p.textContent)).toEqual([t("compraAppLinea")]);
     const mas = panel()?.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]');
@@ -227,22 +233,23 @@ describe("sumar sorteos", () => {
 
   it("«Ya pagué» mira enseguida y cada 10 segundos; apenas llega, los sorteos que quedan y el cupo se refresca", async () => {
     const srv = servidorFalso();
-    srv.s.pagos = [NO_LLEGO, NO_LLEGO, LLEGO];
+    // La primera respuesta es la de antes de mostrar los datos.
+    srv.s.pagos = [NO_LLEGO, NO_LLEGO, NO_LLEGO, LLEGO];
     const { resultado } = await abrir(srv);
     await tocar(principal());
-    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
     expect(principal().textContent).toBe(t("pagoBuscando"));
     expect(principal().disabled).toBe(true);
     expect(texto()).toContain(t("pagoNoLlego"));
     await pasa(CADA_MS);
     await pasa(CADA_MS);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(3);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(4);
     expect(texto()).toContain("Recibimos tu pago. Te quedan 13 sorteos oficiales.");
     expect(panel()).toBeNull();
     expect(principal().textContent).toBe(t("acctClose"));
     expect(srv.compra.refrescarCupo).toHaveBeenCalledTimes(1);
     await pasa(DURANTE_MS);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(3);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(4);
     await tocar(principal());
     expect(card()).toBeNull();
     await expect(resultado).resolves.toBe(true);
@@ -250,13 +257,14 @@ describe("sumar sorteos", () => {
 
   it("llegó de menos: cuánto de cuánto, que se completa con la misma nota, y se sigue mirando", async () => {
     const srv = servidorFalso();
-    srv.s.pagos = [ok({ pagada: false, recibido: "4.5", total: "9", minimo: "8.55" })];
+    // Antes de los datos no había llegado nada: lo de menos llega después de Ya pagué.
+    srv.s.pagos = [NO_LLEGO, ok({ pagada: false, recibido: "4.5", total: "9", minimo: "8.55" })];
     await abrir(srv);
     await tocar(principal());
     expect(texto()).toContain("Llegaron 4,50 de 9 USDC. Mandá lo que falta con la misma nota.");
     expect(panel()?.querySelector('[data-dato="nota"]')?.textContent).toBe("tk:o:ABCD2345");
     await pasa(CADA_MS);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(3);
   });
 
   it("a los 5 minutos, que tarda y «No llegó», que recién ahí dice lo de la red", async () => {
@@ -264,7 +272,8 @@ describe("sumar sorteos", () => {
     await abrir(srv);
     await tocar(principal());
     await pasa(DURANTE_MS);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(31);
+    // La de antes de mostrar los datos y las 30 de la mirada.
+    expect(srv.compra.pago).toHaveBeenCalledTimes(32);
     expect(texto()).toContain(t("pagoTarda"));
     expect(texto()).not.toContain(t("pagoRedEquivocada"));
     expect(principal().textContent).toBe(t("pagoYaPague"));
@@ -303,15 +312,15 @@ describe("sumar sorteos", () => {
 
   it("sin conexión: el motivo y «Probar de nuevo», que vuelve a mirar", async () => {
     const srv = servidorFalso();
-    srv.s.pagos = [err("altaErrServicio", "sin-red", 0), NO_LLEGO];
+    srv.s.pagos = [NO_LLEGO, err("altaErrServicio", "sin-red", 0), NO_LLEGO];
     await abrir(srv);
     await tocar(principal());
     expect(alerta()).toContain(t("pagoErrRed"));
     expect(principal().textContent).toBe(t("clProbarDeNuevo"));
     await pasa(CADA_MS * 3);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
-    await tocar(principal());
     expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+    await tocar(principal());
+    expect(srv.compra.pago).toHaveBeenCalledTimes(3);
     expect(alerta()).toBe("");
   });
 
@@ -400,6 +409,18 @@ describe("sumar sorteos", () => {
     await pasa(11_100);
     expect(alerta()).toBe("");
     expect(texto()).toContain("Te quedan 13 sorteos oficiales");
+  });
+
+  it("con el QR para esta cuenta y una orden de 10 con 4 recibidos, el panel no ofrece Estoy en Bolivia: queda pagar lo que falta", async () => {
+    const srv = servidorFalso();
+    srv.s.ordenes = [ok(orden("ABCD2345", "p10", "10"))];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "10", minimo: "9.5" })];
+    void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", alQr: vi.fn(), almacenDelMedio: null });
+    await pasa();
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("6 USDC");
+    expect(panel()?.querySelector('[data-pago="cambio"]')).toBeNull();
+    expect(card()?.querySelectorAll(".dlg-main")).toHaveLength(1);
+    expect(principal().dataset.accion).toBe("ya-pague");
   });
 
   it("con el QR para esta cuenta, Estoy en Bolivia va en el panel: recuerda el medio, cierra y lleva al QR con el paquete", async () => {
@@ -680,7 +701,8 @@ describe("mirar el pago solo, por unidad", () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok({ ...orden("ABCD2345", "sorteo", "9"), sorteos: 1 })];
     await aPagar(srv);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    // La pregunta de antes de mostrar los datos y la primera de la mirada.
+    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
     expect(principal().textContent).toBe(t("pagoBuscando"));
     expect(principal().disabled).toBe(true);
     expect(boton("mirar-ya")).toBeUndefined();
@@ -788,15 +810,15 @@ describe("mirar el pago solo, por unidad", () => {
     try {
       const srv = servidorFalso([SORTEO]);
       await aPagar(srv);
-      expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+      expect(srv.compra.pago).toHaveBeenCalledTimes(2);
       vista = "hidden";
       document.dispatchEvent(new Event("visibilitychange"));
       await pasa(5 * 60_000);
-      expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+      expect(srv.compra.pago).toHaveBeenCalledTimes(2);
       vista = "visible";
       document.dispatchEvent(new Event("visibilitychange"));
       await pasa();
-      expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+      expect(srv.compra.pago).toHaveBeenCalledTimes(3);
     } finally {
       Reflect.deleteProperty(document, "visibilityState");
     }
@@ -806,31 +828,31 @@ describe("mirar el pago solo, por unidad", () => {
     const srv = servidorFalso([SORTEO]);
     await aPagar(srv);
     await pasa(5_000);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
     window.dispatchEvent(new Event("focus"));
     await pasa();
-    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(3);
   });
 
   it("una falla pasajera se dice y se sigue mirando, y la respuesta buena la borra", async () => {
     const srv = servidorFalso([SORTEO]);
-    srv.s.pagos = [err("altaErrServicio", "sin-red", 0), NO_LLEGO];
+    srv.s.pagos = [NO_LLEGO, err("altaErrServicio", "sin-red", 0), NO_LLEGO];
     await aPagar(srv);
     expect(alerta()).toBe(t("pagoErrRed"));
     expect(principal().textContent).toBe(t("pagoBuscando"));
     await pasa(CADA_MS);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(3);
     expect(alerta()).toBe("");
   });
 
   it("una falla que no se arregla mirando corta, como siempre", async () => {
     const srv = servidorFalso([SORTEO]);
-    srv.s.pagos = [err("pagoErrOrden", "orden", 404)];
+    srv.s.pagos = [NO_LLEGO, err("pagoErrOrden", "orden", 404)];
     await aPagar(srv);
     expect(alerta()).toBe(t("pagoErrOrden"));
     expect(principal().textContent).toBe(t("acctClose"));
     await pasa(CADA_MS * 3);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
   });
 
   it("cerrar la ventana corta la mirada y suelta la pestaña", async () => {
@@ -840,21 +862,21 @@ describe("mirar el pago solo, por unidad", () => {
     await pasa(CADA_MS * 3);
     window.dispatchEvent(new Event("focus"));
     await pasa();
-    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
   });
 
   it("llegó de menos y ya dio sorteos: cuántos se sumaron y cuánto falta, y el cupo se refresca una sola vez", async () => {
     const srv = servidorFalso([SORTEO]);
     const medias = ok<PagoDeOrden>({ pagada: false, recibido: "9", total: "10", minimo: "9.5", sorteosDados: 9 });
     srv.s.ordenes = [ok(orden("ABCD2345", "sorteo", "10"))];
-    srv.s.pagos = [medias, medias, LLEGO];
+    srv.s.pagos = [medias, medias, medias, LLEGO];
     await aPagar(srv);
     expect(lineas()).toEqual(["Sumaste 9 de 10 sorteos. Mandá 1 dólar más con la misma nota."]);
     expect(card()?.querySelector(".pago-nota")?.getAttribute("role")).toBe("status");
     expect(srv.compra.refrescarCupo).toHaveBeenCalledTimes(1);
     expect(principal().textContent).toBe(t("pagoBuscando"));
     await pasa(CADA_MS);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(3);
     expect(srv.compra.refrescarCupo).toHaveBeenCalledTimes(1);
     await pasa(CADA_MS);
     expect(card()?.querySelector(".dlg-h")?.textContent).toBe(t("pagoListoTitulo"));
@@ -864,10 +886,8 @@ describe("mirar el pago solo, por unidad", () => {
   it("si llega más y suben los sorteos dados, la línea y el cupo se ponen al día", async () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(orden("ABCD2345", "sorteo", "10"))];
-    srv.s.pagos = [
-      ok<PagoDeOrden>({ pagada: false, recibido: "5", total: "10", minimo: "9.5", sorteosDados: 5 }),
-      ok<PagoDeOrden>({ pagada: false, recibido: "8", total: "10", minimo: "9.5", sorteosDados: 8 }),
-    ];
+    const cinco = ok<PagoDeOrden>({ pagada: false, recibido: "5", total: "10", minimo: "9.5", sorteosDados: 5 });
+    srv.s.pagos = [cinco, cinco, ok<PagoDeOrden>({ pagada: false, recibido: "8", total: "10", minimo: "9.5", sorteosDados: 8 })];
     await aPagar(srv);
     expect(lineas()).toEqual(["Sumaste 5 de 10 sorteos. Mandá 5 dólares más con la misma nota."]);
     await pasa(CADA_MS);
@@ -927,34 +947,37 @@ describe("mirar el pago solo, por unidad", () => {
     }
   });
 
-  it("el aviso sale desde que vuelve la orden, sin esperar a saber cuánto llegó, y no dice cuánto tiene que llegar", async () => {
+  it("sin nada llegado a la orden de otra cantidad, el aviso y no cuánto tiene que llegar", async () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_50())];
-    // La primera consulta no vuelve.
-    srv.compra.pago = vi.fn(() => new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined));
     await aPagar(srv);
     expect(lineas()).toEqual(["Tenés una compra anterior de 50 sorteos sin terminar."]);
     expect(texto()).not.toContain("Tiene que llegar");
   });
 
-  it("el aviso sigue mientras la consulta no contesta, y pasa a lo que falta cuando llega cuánto llegó", async () => {
+  it("mientras no se sabe cuánto llegó, nada para pagar y la ventana ocupada; al saberlo, el aviso ya con lo que falta", async () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_50())];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
     const soltar = primeraConsultaPendiente(srv);
     await aPagar(srv);
-    expect(lineas()).toEqual(["Tenés una compra anterior de 50 sorteos sin terminar."]);
+    expect(panel()).toBeNull();
+    expect(principal().textContent).toBe(t("pagoPreparando"));
+    expect(principal().disabled).toBe(true);
     soltar(ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" }));
     await pasa();
     expect(lineas()).toEqual(["Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota."]);
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("24,60 USDC");
   });
 
   it("mirando solo, si la consulta falla se dice el error y no el aviso, y al contestar con el monto se sigue con lo que falta", async () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_50())];
-    srv.s.pagos = [err("altaErrServicio", "sin-red", 0), ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
+    // Antes de los datos no había llegado nada: la falla es de la mirada.
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0", total: "25", minimo: "23.75" }), err("altaErrServicio", "sin-red", 0), ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
     await aPagar(srv);
     // Con el error a la vista, solo el error: ni el aviso de la compra anterior ni cuánto tiene que llegar.
-    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
     expect(alerta()).toBe(t("pagoErrRed"));
     expect(lineas()).toEqual([t("pagoErrRed")]);
     expect(texto()).not.toContain("compra anterior");
@@ -962,7 +985,7 @@ describe("mirar el pago solo, por unidad", () => {
     expect(texto()).not.toContain("Tiene que llegar");
     // Se sigue mirando, y la respuesta buena borra el error y trae lo que falta.
     await pasa(CADA_MS);
-    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(3);
     expect(alerta()).toBe("");
     expect(lineas()).toEqual(["Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota."]);
   });
@@ -971,27 +994,33 @@ describe("mirar el pago solo, por unidad", () => {
     setLang("en");
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_50())];
-    const soltar = primeraConsultaPendiente(srv);
     await aPagar(srv);
     expect(lineas()).toEqual(["You have an earlier purchase of 50 Live draws to finish."]);
-    soltar(ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" }));
-    await pasa();
+    await cerrar();
+    const otro = servidorFalso([SORTEO]);
+    otro.s.ordenes = [ok(DE_50())];
+    otro.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
+    await aPagar(otro);
     expect(lineas()).toEqual(["Earlier purchase of 50 Live draws. Send US$24.60 more with the same memo."]);
   });
 
   it("si la orden anterior es de un solo sorteo y se pidieron más, el aviso va en singular", async () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_1())];
-    const soltar = primeraConsultaPendiente(srv);
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0", total: "0.50", minimo: "0.475" }), ok<PagoDeOrden>({ pagada: false, recibido: "0.1", total: "0.50", minimo: "0.475" })];
     await abrir(srv);
     for (let i = 0; i < 4; i++) await tocar(lado("mas"));
     expect(cantidad()).toBe("5");
     await tocar(principal());
     expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 5);
-    expect(lineas()).toEqual(["Tenés una compra anterior de 1 sorteo sin terminar."]);
-    soltar(ok<PagoDeOrden>({ pagada: false, recibido: "0.1", total: "0.50", minimo: "0.475" }));
-    await pasa();
     expect(lineas()).toEqual(["Compra anterior de 1 sorteo. Mandá 0,40 dólares más con la misma nota."]);
+    await cerrar();
+    const sinNada = servidorFalso([SORTEO]);
+    sinNada.s.ordenes = [ok(DE_1())];
+    await abrir(sinNada);
+    for (let i = 0; i < 4; i++) await tocar(lado("mas"));
+    await tocar(principal());
+    expect(lineas()).toEqual(["Tenés una compra anterior de 1 sorteo sin terminar."]);
   });
 
   it("una orden de otra cantidad que ya dio sorteos manda la nota de los sorteos dados, como siempre", async () => {
@@ -1038,7 +1067,8 @@ describe("mirar el pago solo, por unidad", () => {
     const srv = servidorFalso([P10]);
     await abrir(srv);
     await pasa(CADA_MS * 3);
-    expect(srv.compra.pago).not.toHaveBeenCalled();
+    // Solo la pregunta de antes de mostrar los datos.
+    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
     expect(principal().textContent).toBe(t("pagoYaPague"));
   });
 
@@ -1065,5 +1095,242 @@ describe("los blancos de toque del contador", () => {
       expect(b?.className).toBe("pago-contador-boton");
       expect(b?.type).toBe("button");
     }
+  });
+});
+
+describe("el monto del panel con un pago a medias", () => {
+  /** La orden del caso real: 50 sorteos por 25 dólares, con el enlace como lo arma el servidor. */
+  const DE_50: OrdenDePago = {
+    ...orden("ABCD2345", "sorteo", "25"),
+    sorteos: 50,
+    enlace: enlaceDePagoDePrueba({ destino: DESTINO, usdc: "25", nota: "tk:o:ABCD2345" }),
+  };
+  const LLEGARON_040 = ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" });
+  const monto = (): string => panel()?.querySelector('[data-dato="monto"]')?.textContent ?? "";
+  const cantidadDe = (e: string | null | undefined): string | null => new URLSearchParams((e ?? "").slice("web+stellar:pay?".length)).get("amount");
+  const mas = (): HTMLDetailsElement => panel()?.querySelector('details[data-pago="detalles"]') as HTMLDetailsElement;
+  let copiado: string[] = [];
+
+  beforeEach(() => {
+    copiado = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async (x: string) => void copiado.push(x)) } });
+  });
+
+  async function aPagar(srv: ReturnType<typeof servidorFalso>): Promise<void> {
+    await abrir(srv);
+    await tocar(principal());
+  }
+
+  it("a la orden de 25 le llegaron 0,40: el Monto es lo que falta, lo que copia es 24.6 y el enlace lleva 24.6", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [LLEGARON_040];
+    await aPagar(srv);
+    expect(monto()).toBe("24,60 USDC");
+    (panel()?.querySelector('[data-copiar="monto"]') as HTMLButtonElement).click();
+    await pasa();
+    expect(copiado.at(-1)).toBe("24.6");
+    // El QR (en Más detalles) y Abrir en mi app de pagos llevan lo que falta, no el total.
+    const app = panel()?.querySelector("a[data-pago='app']");
+    expect(mas().contains(app ?? null)).toBe(true);
+    expect(cantidadDe(app?.getAttribute("href"))).toBe("24.6");
+    // La nota de siempre ya decía cuánto falta, y no cambia.
+    expect(lineas()).toEqual(["Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota."]);
+  });
+
+  it("en inglés, el monto con punto", async () => {
+    setLang("en");
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [LLEGARON_040];
+    await aPagar(srv);
+    expect(monto()).toBe("24.60 USDC");
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("24.6");
+  });
+
+  it("antes de saber cuánto llegó, ni el Monto ni el enlace; al saberlo, el primer pintado ya pide lo que falta", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [LLEGARON_040];
+    let soltar: (r: ResultadoDeAlta<PagoDeOrden>) => void = () => undefined;
+    srv.compra.pago.mockImplementationOnce(() => new Promise<ResultadoDeAlta<PagoDeOrden>>((res) => (soltar = res)));
+    await aPagar(srv);
+    expect(panel()).toBeNull();
+    expect(card()?.querySelector("[data-copiar], a[href^='web+stellar'], img.pago-qr")).toBeNull();
+    expect(texto()).not.toContain("25 USDC");
+    soltar(LLEGARON_040);
+    await pasa();
+    expect(monto()).toBe("24,60 USDC");
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("24.6");
+  });
+
+  it("cuando llega más a la orden que se mira, el Monto pasa a lo nuevo que falta y Más detalles sigue abierto", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [LLEGARON_040, LLEGARON_040, ok<PagoDeOrden>({ pagada: false, recibido: "20", total: "25", minimo: "23.75" })];
+    await aPagar(srv);
+    expect(monto()).toBe("24,60 USDC");
+    mas().open = true;
+    await pasa(CADA_MS);
+    expect(monto()).toBe("5 USDC");
+    expect(mas().open).toBe(true);
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("5");
+  });
+
+  it("con un paquete fijo, que lo que llegó se completa mandando lo que falta, en el monto y en el enlace", async () => {
+    const srv = servidorFalso([P10]);
+    srv.s.ordenes = [ok({ ...DE_50, producto: "p10", sorteos: 10, usdc: "9", enlace: DE_50.enlace.replace("amount=25", "amount=9") })];
+    srv.s.pagos = [ok({ pagada: false, recibido: "4.5", total: "9", minimo: "8.55" })];
+    await abrir(srv);
+    await tocar(principal());
+    expect(monto()).toBe("4,50 USDC");
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("4.5");
+    expect(texto()).toContain("Llegaron 4,50 de 9 USDC. Mandá lo que falta con la misma nota.");
+  });
+
+  it("sin nada llegado, todo como hoy: el total y el enlace de la orden", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0", total: "25", minimo: "23.75" })];
+    await aPagar(srv);
+    expect(monto()).toBe("25 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toBe(DE_50.enlace);
+    (panel()?.querySelector('[data-copiar="monto"]') as HTMLButtonElement).click();
+    await pasa();
+    expect(copiado.at(-1)).toBe("25");
+  });
+
+  it("con lo recibido igual o mayor que el total (el servidor no lo da por pagado), el panel sigue con el total y su enlace", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "25", total: "25", minimo: "23.75" })];
+    await aPagar(srv);
+    expect(monto()).toBe("25 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toBe(DE_50.enlace);
+  });
+
+  it("si el enlace con lo que falta no se puede comprobar, no hay QR ni Abrir en mi app, y el Monto es lo que falta", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok({ ...DE_50, enlace: `${DE_50.enlace}&msg=hola` })];
+    srv.s.pagos = [LLEGARON_040];
+    await aPagar(srv);
+    expect(monto()).toBe("24,60 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")).toBeNull();
+    expect(panel()?.querySelector("img.pago-qr")).toBeNull();
+    expect(panel()?.querySelector('[data-copiar="destino"]')).toBeTruthy();
+    expect(panel()?.querySelector('[data-copiar="nota"]')).toBeTruthy();
+  });
+
+  /** Nada de la orden para pagar en la ventana: ni el Monto, ni un Copiar, ni el QR, ni un enlace de pago. */
+  const sinDatosParaPagar = (): void => {
+    expect(panel()).toBeNull();
+    expect(card()?.querySelector('[data-dato="monto"]')).toBeNull();
+    expect(card()?.querySelector("[data-copiar]")).toBeNull();
+    expect(card()?.querySelector("img.pago-qr")).toBeNull();
+    expect(card()?.querySelector("a[href^='web+stellar']")).toBeNull();
+  };
+
+  it("con un paquete fijo, la orden recuperada con una parte: el primer pintado ya pide lo que falta, sin tocar Ya pagué", async () => {
+    const srv = servidorFalso([P10]);
+    srv.s.ordenes = [ok({ ...DE_50, producto: "p10", sorteos: 10, usdc: "9", enlace: DE_50.enlace.replace("amount=25", "amount=9") })];
+    srv.s.pagos = [ok({ pagada: false, recibido: "4.5", total: "9", minimo: "8.55" })];
+    await abrir(srv);
+    // Una sola pregunta, la de antes de mostrar los datos: nadie tocó Ya pagué.
+    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(principal().textContent).toBe(t("pagoYaPague"));
+    expect(monto()).toBe("4,50 USDC");
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("4.5");
+    (panel()?.querySelector('[data-copiar="monto"]') as HTMLButtonElement).click();
+    await pasa();
+    expect(copiado.at(-1)).toBe("4.5");
+    // El total solo aparece en la nota de cuánto llegó de cuánto, nunca como lo que hay que mandar.
+    expect(panel()?.textContent).not.toContain("9 USDC");
+  });
+
+  it("por unidad, la orden recuperada con una parte: el primer pintado ya pide lo que falta", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    // La mirada sola no contesta: lo que se ve es lo del primer pintado.
+    srv.compra.pago.mockImplementationOnce(async () => LLEGARON_040).mockImplementation(() => new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined));
+    await aPagar(srv);
+    expect(monto()).toBe("24,60 USDC");
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("24.6");
+    expect(texto()).not.toContain("25 USDC");
+  });
+
+  for (const [caso, lectura] of [
+    ["sin conexión", err("altaErrServicio", "sin-red", 0)],
+    ["con el servidor que no la encuentra", err("pagoErrOrden", "orden", 404)],
+  ] as const) {
+    it(`si la pregunta por la orden falla (${caso}): ningún dato para pagar, el motivo de la red y Probar de nuevo la pide otra vez`, async () => {
+      const srv = servidorFalso([P10]);
+      srv.s.pagos = [lectura, ok({ pagada: false, recibido: "4.5", total: "9", minimo: "8.55" })];
+      await abrir(srv);
+      sinDatosParaPagar();
+      expect(alerta()).toBe(t("altaErrServicio"));
+      expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+      await tocar(principal());
+      expect(srv.compra.orden).toHaveBeenCalledTimes(2);
+      expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+      expect(alerta()).toBe("");
+      expect(monto()).toBe("4,50 USDC");
+    });
+  }
+
+  it("si la pregunta no contesta, la ventana sigue ocupada y al tope dice lo de la red, sin ningún dato para pagar", async () => {
+    const srv = servidorFalso([P10]);
+    srv.compra.pago.mockImplementationOnce(() => new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined));
+    await abrir(srv);
+    sinDatosParaPagar();
+    expect(principal().textContent).toBe(t("pagoPreparando"));
+    expect(principal().disabled).toBe(true);
+    await pasa(60_000);
+    sinDatosParaPagar();
+    expect(alerta()).toBe(t("altaErrServicio"));
+    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+  });
+
+  it("por unidad, si la pregunta falla: ningún dato para pagar, y Probar de nuevo pide la misma cantidad", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [err("altaErrServicio", "sin-red", 0), LLEGARON_040];
+    await aPagar(srv);
+    sinDatosParaPagar();
+    expect(alerta()).toBe(t("altaErrServicio"));
+    await tocar(principal());
+    expect(srv.compra.orden).toHaveBeenLastCalledWith("sorteo", 1);
+    expect(monto()).toBe("24,60 USDC");
+  });
+
+  it("con la sesión vencida en la pregunta, como siempre: su motivo y Cerrar, sin datos para pagar", async () => {
+    const srv = servidorFalso([P10]);
+    srv.s.pagos = [err("clErrSesion", "sesion", 401)];
+    await abrir(srv);
+    sinDatosParaPagar();
+    expect(alerta()).toBe(t("clErrSesion"));
+    expect(principal().textContent).toBe(t("acctClose"));
+  });
+
+  it("si la pregunta dice que ya está pagada: los sorteos que quedan, sin datos para pagar", async () => {
+    const srv = servidorFalso([P10]);
+    srv.s.pagos = [LLEGO];
+    const { resultado } = await abrir(srv);
+    sinDatosParaPagar();
+    expect(texto()).toContain("Recibimos tu pago. Te quedan 13 sorteos oficiales.");
+    expect(srv.compra.refrescarCupo).toHaveBeenCalledTimes(1);
+    await tocar(principal());
+    await expect(resultado).resolves.toBe(true);
+  });
+
+  it("si la ventana se cierra mientras se pregunta, lo que vuelve no pinta nada", async () => {
+    const srv = servidorFalso([P10]);
+    let soltar: (r: ResultadoDeAlta<PagoDeOrden>) => void = () => undefined;
+    srv.compra.pago.mockImplementationOnce(() => new Promise<ResultadoDeAlta<PagoDeOrden>>((res) => (soltar = res)));
+    await abrir(srv);
+    await cerrar();
+    soltar(ok({ pagada: false, recibido: "4.5", total: "9", minimo: "8.55" }));
+    await pasa();
+    expect(card()).toBeNull();
+    expect(document.querySelector('[data-pago="panel"]')).toBeNull();
   });
 });

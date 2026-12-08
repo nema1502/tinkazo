@@ -51,6 +51,8 @@ export const EDAD_MAXIMA_DEL_PEDIDO_MS = 9_000;
  */
 export const CONFIRMAR_CADA_MS = 1_000;
 export const CONFIRMAR_VECES = 10;
+/** El tope por reloj de pared de toda la espera: corta aunque no se hayan hecho las diez vueltas. */
+export const TOPE_DE_ESPERA_MS = 30_000;
 /** Lo más que se acepta de cuerpo en `/v1/sorteo`. */
 const MAX_CUERPO = 1024;
 const U64_MAX = (1n << 64n) - 1n;
@@ -146,6 +148,9 @@ export interface OpcionesSorteadora {
   firmante: Firmante;
   /** Cómo se espera entre una pregunta y otra a la red. Las pruebas pasan la suya: nunca esperan de verdad. */
   esperar?: (ms: number) => Promise<void>;
+  /** La hora en milisegundos para el tope de la espera. Por defecto, `Date.now`. Las pruebas pasan la suya porque su
+   * `esperar` no deja pasar el tiempo. */
+  reloj?: () => number;
 }
 
 /**
@@ -244,16 +249,21 @@ export class Sorteadora {
   }
 
   /**
-   * Espera a que la red diga en qué quedó una transacción que tomó (la cola no manda otra hasta entonces). Si entró, bien
-   * o mal, la secuencia recordada vale. Si no aparece en el plazo, se olvida la secuencia: la próxima vez se lee de la
-   * red. Una red que no contesta, o que contesta cualquier cosa, cuenta como "todavía no". Nunca falla.
+   * Espera a que la red diga en qué quedó una transacción que tomó (la cola no manda otra hasta entonces). Corta por
+   * vueltas o por reloj, lo que pase primero. Si entró, bien o mal, la secuencia recordada vale. Si no aparece en el
+   * plazo, se olvida la secuencia: la próxima vez se lee de la red. Una red que no contesta, o que contesta cualquier
+   * cosa, cuenta como "todavía no". Nunca falla.
    */
   async esperarQueEntre(hash: string): Promise<"SUCCESS" | "FAILED" | "NOT_FOUND"> {
     const esperar = this.o.esperar ?? ((ms: number) => new Promise<void>((res) => setTimeout(res, ms)));
+    const reloj = this.o.reloj ?? Date.now;
+    const desde = reloj();
     for (let i = 0; i < CONFIRMAR_VECES; i++) {
       await esperar(CONFIRMAR_CADA_MS);
+      const resto = TOPE_DE_ESPERA_MS - (reloj() - desde);
+      if (resto <= 0) break;
       try {
-        const c = await this.o.red.consultar(hash);
+        const c = await this.o.red.consultar(hash, AbortSignal.timeout(resto));
         if (c.status === "SUCCESS" || c.status === "FAILED") return c.status;
       } catch {
         // Sin respuesta con sentido: todavía no se sabe, se vuelve a preguntar.

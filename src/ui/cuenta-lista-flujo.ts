@@ -1,5 +1,6 @@
 import { app } from "../state";
-import { gratisMesEnElBuild, inicioDelMesQueVieneDeBolivia } from "../alta-textos-con-cobro";
+import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
+import { hastaDelGratisMes } from "../plazo-del-gratis-mes";
 import { campanasActivo } from "../campana/bandera";
 import { VIDA_PREMIO_MS, esInvitada, leerPremio, marcarPremio, soltarInvitada, soltarPremio } from "../campana/invitada";
 import { compraQrActiva } from "../stellar/alta-config";
@@ -591,7 +592,6 @@ export async function abrirSumarSorteos(o: { producto?: string | null } = {}): P
         pago: (id) => pago(id),
         refrescarCupo: () => acceso.refrescarCupo(),
         ...(saldo ? { saldo } : {}),
-        ...(acceso.preguntarAntesDePagar ? { preguntarAntesDePagar: true } : {}),
       },
       { correo: ocultarCorreo(ui.currentSession()?.mail ?? ""), producto: o.producto ?? null, ...(qr ? { alQr: qr.alQr, medio: qr.medio } : {}) },
     );
@@ -656,11 +656,12 @@ function nuncaTuvoSorteos(acceso: Acceso, bienvenida: Bienvenida | undefined): b
 
 /**
  * Hasta cuándo vale lo que se supo del regalo antes de que el servidor diga su mes: con el gratis por mes
- * (`VITE_GRATIS_MES=1`), el fin del mes de Bolivia con el reloj de este aparato. Al leer el estado se cambia por el plazo que
- * dice el servidor (`gratisMes.faltaMs`), así un reloj adelantado no guarda la respuesta del mes que termina como la del mes
- * nuevo. Sin el gratis por mes, `null`: el regalo es uno por persona y lo sabido vale toda la carga.
+ * (`VITE_GRATIS_MES=1`), el cambio de mes del servidor (24 horas antes del fin del mes de Bolivia, `hastaDelGratisMes`) con
+ * el reloj de este aparato. Al leer el estado se cambia por el plazo que dice el servidor (`gratisMes.faltaMs`), así un reloj
+ * adelantado no guarda la respuesta del mes que termina como la del mes nuevo. Sin el gratis por mes, `null`: el regalo es
+ * uno por persona y lo sabido vale toda la carga.
  */
-const hastaDelAparato = (): number | null => (gratisMesEnElBuild() ? inicioDelMesQueVieneDeBolivia(Date.now()) : null);
+const hastaDelAparato = (): number | null => (gratisMesEnElBuild() ? hastaDelGratisMes(Date.now()) : null);
 
 /** Si lo sabido todavía vale: sin plazo, siempre. */
 const vigente = (hasta: number | null): boolean => hasta === null || Date.now() < hasta;

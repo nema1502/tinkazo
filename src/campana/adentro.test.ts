@@ -4,10 +4,23 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLang, setLang, texto, usarTextos } from "../idioma";
-import { REVISION_DE_LA_SENAL_MS, SIN_RESPUESTA_MS, actualizarElContador, cuentaDeRed, latirAlDia, pintarAdentro, pintarHola } from "./adentro";
+import {
+  REVISION_DE_LA_SENAL_MS,
+  SIN_RESPUESTA_MS,
+  actualizarElContador,
+  cuentaDeRed,
+  latirAlDia,
+  pintarAdentro,
+  pintarGano,
+  pintarHola,
+  premioDeQuienGano,
+  premioRecordado,
+  premioRecordadoEnIdioma,
+} from "./adentro";
 import type { DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
+import { SIN_CUENTA, type MemoriaDeCampana } from "./memoria";
 import type { Campana } from "./modelo";
 import { TEXTOS_CAMPANA } from "./textos";
 
@@ -524,5 +537,111 @@ describe("la espera con la tarjeta de confirmar el correo a la vista", () => {
     expect(raiz.querySelectorAll("#cmp-adentro details")).toHaveLength(1);
     expect(raiz.querySelector("#cmp-pie")?.children).toHaveLength(0);
     expect(raiz.querySelector("#cmp-adentro .cmp-der > .cmp-apoyo")).not.toBeNull();
+  });
+});
+
+describe("No soy yo en la espera", () => {
+  const DATOS = { ya: false, total: 3, fase: "abierta" as const, cierraMs: AHORA + 3_600_000 };
+
+  it("ofrece No soy yo y, al tocarlo, pide la confirmación sin olvidar todavía", () => {
+    const { raiz, deps } = preparar([]);
+    const alPedir = vi.fn();
+    const alConfirmar = vi.fn();
+    const alCancelar = vi.fn();
+    pintarAdentro(raiz, deps, { ...DATOS, olvido: { alPedir, confirmando: false, alConfirmar, alCancelar } });
+    const boton = raiz.querySelector<HTMLButtonElement>(".cmp-olvidar");
+    expect(boton?.textContent).toBe(TEXTOS_CAMPANA.es.cpNoSoyYo);
+    boton?.click();
+    expect(alPedir).toHaveBeenCalledTimes(1);
+    // Con la confirmación a la vista, el botón deja lugar a la pregunta y a dos acciones.
+    pintarAdentro(raiz, deps, { ...DATOS, olvido: { alPedir, confirmando: true, alConfirmar, alCancelar } });
+    expect(raiz.querySelector(".cmp-olvidar")).toBeNull();
+    expect(raiz.querySelector(".cmp-olvidar-pregunta > p")?.textContent).toBe(TEXTOS_CAMPANA.es.cpOlvidarPregunta);
+    // Cancelar va primero, en el documento y por lo tanto al tabular: la acción que suelta la cuenta va después.
+    const acciones = [...raiz.querySelectorAll(".cmp-olvidar-pregunta-acciones > button")].map((b) => b.textContent);
+    expect(acciones).toEqual([TEXTOS_CAMPANA.es.cpOlvidarNo, TEXTOS_CAMPANA.es.cpOtraCuenta]);
+    raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-si")?.click();
+    raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-no")?.click();
+    expect(alConfirmar).toHaveBeenCalledTimes(1);
+    expect(alCancelar).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin el objeto no hay botón", () => {
+    const { raiz, deps } = preparar([]);
+    pintarAdentro(raiz, deps, DATOS);
+    expect(raiz.querySelector(".cmp-olvidar")).toBeNull();
+  });
+});
+
+describe("el premio recordado de una campaña de personas", () => {
+  const depsDe = (campana: Campana): DepsDelCelular => {
+    const base = {
+      tx: texto,
+      idioma: getLang,
+      enApp: false,
+      ahora: () => AHORA,
+      cada: () => () => undefined,
+      visible: () => true,
+      alVolver: () => () => undefined,
+      vibrar: () => undefined,
+      movimientoReducido: () => false,
+    };
+    return depsDeDemostracion(base, campana, null);
+  };
+  const enMano = (): Campana => ({
+    ...campanaDeEjemplo(AHORA),
+    identidad: "persona",
+    premios: [0n, 0n, 0n],
+    premioEnMano: { es: "Auriculares", en: "Headphones" },
+  });
+
+  it("guarda la empresa con el premio en mano, o el monto si no lo hay", () => {
+    expect(premioRecordado(depsDe(enMano()))).toEqual({
+      empresa: "Alcancía Andina",
+      premioEnMano: { es: "Auriculares", en: "Headphones" },
+    });
+    expect(premioRecordado(depsDe(campanaDeEjemplo(AHORA)))).toEqual({ empresa: "Alcancía Andina", monto: "400000000" });
+  });
+
+  it("arma el texto en el idioma de quien mira, el mismo que arma Ganaste con la sala a la vista", () => {
+    const esperado = {
+      es: ["Auriculares de Alcancía Andina", "40 dólares digitales de Alcancía Andina"],
+      en: ["Headphones from Alcancía Andina", "40 digital dollars from Alcancía Andina"],
+    } as const;
+    for (const idioma of ["es", "en"] as const) {
+      [enMano(), campanaDeEjemplo(AHORA)].forEach((campana, n) => {
+        const { raiz } = preparar([]);
+        setLang(idioma);
+        const deps = depsDe(campana);
+        pintarGano(raiz, deps, { avisado: false, comprobante: null });
+        const enPantalla = raiz.querySelector(".cmp-premio-resultado")?.textContent;
+        // El recuerdo pasa por el almacenamiento: lo que vuelve es lo que se arma.
+        const recuerdo: MemoriaDeCampana = JSON.parse(JSON.stringify({
+          cuenta: SIN_CUENTA, fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA,
+          premio: premioDeQuienGano(deps), premioDatos: premioRecordado(deps),
+        }));
+        expect(enPantalla).toBe(esperado[idioma][n]);
+        expect(premioRecordadoEnIdioma(recuerdo, texto, idioma)).toBe(enPantalla);
+      });
+    }
+  });
+
+  it("un recuerdo con el idioma cambiado arma el premio en el idioma de ahora, no en el de cuando se guardó", () => {
+    preparar([]);
+    const deps = depsDe(enMano());
+    const recuerdo: MemoriaDeCampana = {
+      cuenta: SIN_CUENTA, fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA,
+      premio: premioDeQuienGano(deps), premioDatos: premioRecordado(deps),
+    };
+    setLang("en");
+    expect(premioRecordadoEnIdioma(recuerdo, texto, "en")).toBe("Headphones from Alcancía Andina");
+    expect(recuerdo.premio).toBe("Auriculares de Alcancía Andina");
+  });
+
+  it("un recuerdo de antes, o con datos que no sirven, trae solo el texto ya escrito y vuelve tal cual", () => {
+    const antes: MemoriaDeCampana = {
+      cuenta: SIN_CUENTA, fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA, premio: "Auriculares de Casa Andina",
+    };
+    expect(premioRecordadoEnIdioma(antes, texto, "en")).toBe("Auriculares de Casa Andina");
   });
 });

@@ -908,13 +908,13 @@ El almacén y las salidas quedan en `.wrangler/prueba-local/`, que git ignora.
 
 ### En qué orden se publican el sitio y la sala
 
-Unir un pedido a `main` publica el sitio en el momento. La sala, en cambio, se publica a mano, en una ventana sin campañas abiertas, porque publicarla reinicia los objetos y corta los sockets de las pantallas. Por eso hay un solo orden, y una excepción.
+Unir un pedido a `main` publica el sitio en el momento. La sala, en cambio, se publica a mano, en una ventana sin ninguna campaña en `abierta`, `cerrada` o `sellada`, y antes del próximo evento, porque publicarla reinicia los objetos y corta los sockets de las pantallas. Por eso hay un solo orden, y una excepción.
 
 1. **Primero el sitio, después la sala.** Es el orden general. El sitio nuevo tiene que andar contra la sala que está publicada: si usa algo que la sala todavía no tiene, primero le pregunta si lo tiene y, si no, no lo muestra (como hace Tus campañas). La sala se publica después, en su ventana.
 2. **Primero la sala, después el sitio**, solo cuando el sitio nuevo necesita la sala nueva y no puede preguntarle: por ejemplo, cuando la pantalla promete algo que solo la sala nueva cumple, como guardar el perfil de quien se anota. En ese caso la sala nueva tiene que andar igual con el sitio que está publicado, con lo nuevo apagado por su variable. Se publica la sala, se comprueba, se prende la variable y recién después se une el pedido del sitio.
 3. **Para apagar algo, al revés:** primero el sitio deja de usarlo o de prometerlo, y después se apaga en la sala.
 
-Una función que ya tiene su orden escrito lo sigue: los perfiles (más arriba, en esta guía) y el cobro del evento (`docs/operacion.md`) se prenden primero en la sala y después en el sitio. En el sitio, prender algo puede ser unir un pedido o poner su variable en Vercel y publicar de nuevo: los dos cuentan como publicar el sitio. Una pestaña que ya estaba abierta sigue con el sitio viejo hasta que se recarga.
+Una función que ya tiene su orden escrito lo sigue: los perfiles (más arriba, en esta guía) y el cobro del evento (`docs/operacion.md`) se prenden primero en la sala y después en el sitio. En el sitio, prender algo puede ser unir un pedido o poner su variable en Vercel y publicar de nuevo: los dos cuentan como publicar el sitio. Una pestaña que ya estaba abierta sigue con el sitio viejo hasta que se recarga. Unir un pedido al sitio no espera a que termine una campaña en curso: el sitio se publica igual, y la campaña sigue contra la sala que ya estaba publicada, que no se reinicia. Por eso el sitio nuevo tiene que andar contra esa sala (orden 1).
 
 En los dos órdenes, antes de publicar la sala: la palabra expresa del dueño, `node workers/sala/prueba-local/correr.mjs --completo`, `node workers/sala/prueba-local/almacen-viejo.mjs --desde <lo publicado>` y `npx wrangler@4 deploy --dry-run`. Cada paso que sigue dice qué orden usó.
 

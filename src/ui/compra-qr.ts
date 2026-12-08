@@ -413,7 +413,8 @@ function pintarCuerpo(v: Ventana, p: PantallaDeCompra, detalle: DetalleDePantall
     for (const x of p.datos) dl.append(filaDeDato(x, p));
     if (p.app) {
       dl.append(
-        // El monto con su moneda, a la vista: sin ella, se puede mandar otra y perderla. Copiar copia solo el número.
+        // El monto con su moneda, a la vista: sin ella, se puede mandar otra y perderla. Copiar copia solo el número. Con un
+        // pago a medias de la orden, el monto y el enlace son lo que falta (`pantallaDeApp`), nunca el total.
         filaParaCopiar("monto", t("pagoMonto"), `${montoVisible(p.app.monto, idioma())} USDC`, p.app.monto),
         filaParaCopiar("nota", t("compraNotaRotulo"), p.app.nota, p.app.nota),
         filaParaCopiar("cuenta", t("pagoCuenta"), p.app.cuentaCorta, p.app.cuenta),
@@ -433,19 +434,23 @@ function pintarCuerpo(v: Ventana, p: PantallaDeCompra, detalle: DetalleDePantall
     for (const x of plegado) mas.append(el("p", undefined, x));
     if (p.app) {
       if (Number.isFinite(p.app.vence)) mas.append(el("p", undefined, render({ clave: "pagoVence", vars: { fecha: fechaDe(p.app.vence) } })));
-      const caja = el("div", "cq-qr-app");
-      const img = el("img", "cq-qr-enlace");
-      img.alt = t("pagoQrAlt");
-      img.width = LADO_QR_APP;
-      img.height = LADO_QR_APP;
-      caja.append(img);
-      const abrir = el("a", "cq-enlace", t("pagoAbrirApp"));
-      abrir.href = p.app.enlace;
-      mas.append(caja, abrir);
-      void pintarQr(img, p.app.enlace, LADO_QR_APP).then(
-        (ok) => ok || caja.remove(),
-        () => caja.remove(),
-      );
+      // Sin enlace comprobado (con un pago a medias que no se pudo armar), ni el QR ni Abrir: los datos con su Copiar alcanzan.
+      const enlaceApp = p.app.enlace;
+      if (enlaceApp !== null) {
+        const caja = el("div", "cq-qr-app");
+        const img = el("img", "cq-qr-enlace");
+        img.alt = t("pagoQrAlt");
+        img.width = LADO_QR_APP;
+        img.height = LADO_QR_APP;
+        caja.append(img);
+        const abrir = el("a", "cq-enlace", t("pagoAbrirApp"));
+        abrir.href = enlaceApp;
+        mas.append(caja, abrir);
+        void pintarQr(img, enlaceApp, LADO_QR_APP).then(
+          (ok) => ok || caja.remove(),
+          () => caja.remove(),
+        );
+      }
     }
     c.append(mas);
   }
