@@ -596,6 +596,69 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     expect(votos()).toBe("2");
   });
 
+  it("nuestro voto cortado y una lectura que falla con código: pendiente con el candado tomado, y el toque siguiente, con el pedido anotado, tampoco falla ni vota", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 60000ms");
+    };
+    h.impl.get = async () => {
+      throw new kit.PollarApiError("SDK_COSIGN_UPSTREAM_ERROR", { code: "SDK_COSIGN_UPSTREAM_ERROR" });
+    };
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(r1.valor).toBe("pendiente");
+    expect(votos()).toBe("1");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(candado.tomado()).toBe(true);
+    // El pedido sigue en la lista de esta página, con su voto sin respuesta: un error de lectura no es una falla.
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(1);
+    expect(votos()).toBe("1");
+  });
+
+  it("la firma previa que rechaza con el intento ya vencido: tarda, sin contar un voto fallado y sin voto", async () => {
+    let rechazar!: (e: unknown) => void;
+    h.impl.stamp = () => new Promise<string>((_si, no) => (rechazar = no));
+    const r = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("stamp") === 1, "firma");
+    // El celular congeló la pestaña: la hora pasó y ningún temporizador disparó. Recién ahí la firma falla.
+    vi.setSystemTime(Date.now() + 30_000);
+    rechazar(new DOMException("la llave no firmó", "OperationError"));
+    await dejarCorrer();
+    expect(errorDe(r)).toBe(ACTIVACION_TARDA);
+    expect(votos()).toBeNull();
+    expect(veces("relay")).toBe(0);
+  });
+
+  it("un reloj que retrocede después de un voto sin respuesta no traba más de 65 s: el candado se suelta y el toque siguiente vota", async () => {
+    let vez = 0;
+    h.impl.relay = async () => {
+      if (++vez === 1) throw new kit.PollarNetworkError("Request timed out after 60000ms");
+      return { status: 200, body: {}, request: aprobado(refrescado ?? pedido) };
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(r1.valor).toBe("pendiente");
+    // A los 10 s el celular corrige su hora diez minutos hacia atrás.
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.setSystemTime(Date.now() - 600_000);
+    expect(candado.tomado()).toBe(true);
+    // A los 65 s de verdad desde el voto, el candado se suelta y el voto que no entró sale de la lista.
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - 10_000 - 1);
+    expect(candado.tomado()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(candado.tomado()).toBe(false);
+    h.impl.get = async (id: string) => aprobado({ ...pedido, id });
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("activada");
+    expect(veces("relay")).toBe(2);
+    expect(votos()).toBe("1");
+  });
+
   it("dos votos sin respuesta seguidos llegan al tope de votos fallados, y sale el aviso de siempre", async () => {
     h.impl.relay = async () => {
       throw new kit.PollarNetworkError("Request timed out after 60000ms");
@@ -699,6 +762,22 @@ describe("el candado entre pestañas", () => {
     expect(candado.tomado()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
     expect(candado.tomado()).toBe(false);
+  });
+
+  it.each([
+    ["rechaza el pedido", () => Promise.reject(new DOMException("bloqueado", "SecurityError"))],
+    [
+      "lanza al pedirlo",
+      () => {
+        throw new DOMException("bloqueado", "SecurityError");
+      },
+    ],
+  ] as const)("un candado que el navegador tiene bloqueado (%s): corre sin candado en el acto, como sin Web Locks, sin girar hasta que tarda", async (_que, pedir) => {
+    Object.defineProperty(navigator, "locks", { value: { request: pedir }, configurable: true, writable: true });
+    const r = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r.listo, "termina sin esperar");
+    expect(r.valor).toBe("activada");
+    expect(veces("relay")).toBe(1);
   });
 
   it("si la otra pestaña lo suelta a los 5 s: sigue y vota una vez", async () => {

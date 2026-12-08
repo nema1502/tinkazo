@@ -1000,6 +1000,19 @@ function conCandado<T>(nombre: string, f: () => Promise<T>): Promise<T> {
   return locks.request(nombre, f) as Promise<T>;
 }
 
+/** Un reloj que solo avanza: no salta cuando el celular corrige su hora. Sin él, la hora de pared. */
+const monotono = (): number => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+
+/**
+ * El voto anotado sigue dentro de su ventana (`VOTO_EN_VUELO_MS` desde el voto). Lo pasado es lo mayor entre la hora de
+ * pared y el reloj que solo avanza: si la hora del celular retrocede, la ventana igual vence a los 65 segundos de verdad
+ * (no queda trabada más), y nunca antes, porque con el voto todavía en camino no se vota otra vez. Con el celular dormido,
+ * donde el reloj que solo avanza puede frenarse, vale la hora de pared.
+ */
+function enSuVentana(voto: { en: number; enMonotono: number }): boolean {
+  return Math.max(Date.now() - voto.en, monotono() - voto.enMonotono) < VOTO_EN_VUELO_MS;
+}
+
 /** Lo que devuelve `conCandadoAcotado` si el candado no se soltó a tiempo: otra pestaña lo tiene, y `f` no corrió. */
 const CANDADO_OCUPADO: unique symbol = Symbol("candado-ocupado");
 /** El candado de la activación: el mismo nombre de siempre, así una pestaña con la versión anterior queda en la misma fila. */
@@ -1008,7 +1021,8 @@ const CANDADO_DE_LA_ACTIVACION = "tinkazo-activar";
 /**
  * Como `conCandado`, pero sin esperar para siempre: si el candado no se suelta en `esperaMs`, o si antes llega el aviso
  * que se registra con `cortarAlTerminar`, la espera se corta, `f` no corre y devuelve `CANDADO_OCUPADO`. Una vez tomado,
- * lo retiene hasta que `f` termina. Sin Web Locks, corre `f` sin candado, como `conCandado`.
+ * lo retiene hasta que `f` termina. Sin Web Locks, corre `f` sin candado, como `conCandado`, y lo mismo si el pedido del
+ * candado falla sin haberse dado ni cortado (un navegador que lo tiene bloqueado): sin esperas nuevas.
  */
 function conCandadoAcotado<T>(
   nombre: string,
@@ -1023,17 +1037,24 @@ function conCandadoAcotado<T>(
   let tomado = false;
   const reloj = setTimeout(() => corte.abort(), esperaMs);
   cortarAlTerminar(() => corte.abort());
-  const pedido = locks.request(nombre, { signal: corte.signal }, () => {
-    tomado = true;
+  let pedido: Promise<T>;
+  try {
+    pedido = locks.request(nombre, { signal: corte.signal }, () => {
+      tomado = true;
+      clearTimeout(reloj);
+      return f();
+    }) as Promise<T>;
+  } catch {
     clearTimeout(reloj);
     return f();
-  }) as Promise<T>;
+  }
   return pedido
     .then(
       (v): T | typeof CANDADO_OCUPADO => v,
-      (e: unknown): typeof CANDADO_OCUPADO => {
-        if (!tomado && corte.signal.aborted) return CANDADO_OCUPADO;
-        throw e;
+      (e: unknown): T | typeof CANDADO_OCUPADO | Promise<T> => {
+        if (tomado) throw e;
+        if (corte.signal.aborted) return CANDADO_OCUPADO;
+        return f();
       },
     )
     .finally(() => clearTimeout(reloj));
@@ -1457,7 +1478,7 @@ class PollarWallet implements SubmittingWallet {
    * (`VOTO_EN_VUELO_MS` desde el voto) el pedido solo se mira. Pasado ese tiempo, si sigue pendiente y sin actividad, ese
    * voto no entró: sale de acá (`#soltarElVotoQueNoEntro`). Se borran al cerrar sesión, como la marca de los votos fallados.
    */
-  readonly #votados = new Map<string, { en: number; contado: boolean; sinRespuesta: boolean }>();
+  readonly #votados = new Map<string, { en: number; enMonotono: number; contado: boolean; sinRespuesta: boolean }>();
   /** Una confirmación de este navegador en curso: cerrar sesión la espera antes de sacarlo de la cuenta. */
   #confirmacion: Promise<unknown> | null = null;
   /** La línea del USDC que la persona está activando con su botón: lo único que suma la rama angosta de la puerta. */
@@ -3718,8 +3739,9 @@ class PollarWallet implements SubmittingWallet {
    */
   async #conElCandado(intento: IntentoDeActivar): Promise<ResultadoDeActivar> {
     if (this.#hayUnVotoEnCamino()) return this.#activar(intento, true);
-    let empezo!: (trabajo: Promise<ResultadoDeActivar> | null) => void;
-    const arranque = new Promise<Promise<ResultadoDeActivar> | null>((r) => (empezo = r));
+    // El trabajo va envuelto: una promesa que resuelve con otra la adopta, y el arranque tiene que llegar apenas empieza.
+    let empezo!: (en: { trabajo: Promise<ResultadoDeActivar> } | null) => void;
+    const arranque = new Promise<{ trabajo: Promise<ResultadoDeActivar> } | null>((r) => (empezo = r));
     const candado = conCandadoAcotado(
       CANDADO_DE_LA_ACTIVACION,
       () => {
@@ -3729,7 +3751,7 @@ class PollarWallet implements SubmittingWallet {
           return Promise.resolve();
         }
         const trabajo = this.#activar(intento, false);
-        empezo(trabajo);
+        empezo({ trabajo });
         return intento.sostener(trabajo);
       },
       intento.esperaDelCandado(),
@@ -3737,12 +3759,12 @@ class PollarWallet implements SubmittingWallet {
     );
     // El candado sigue de fondo lo que diga `sostener`: su final ya no le importa al resultado.
     candado.catch(() => undefined);
-    const primero = await Promise.race([candado, arranque.then((trabajo) => ({ trabajo }))]);
+    const primero = await Promise.race([candado, arranque]);
     if (primero === CANDADO_OCUPADO) {
       console.warn("[tinkazo] activación: otra pestaña tiene la activación");
       return "pendiente";
     }
-    if (!primero?.trabajo) throw new Error(ACTIVACION_TARDA);
+    if (!primero) throw new Error(ACTIVACION_TARDA);
     return primero.trabajo;
   }
 
@@ -3751,9 +3773,14 @@ class PollarWallet implements SubmittingWallet {
    * y esta misma página puede tener el candado por él.
    */
   #hayUnVotoEnCamino(): boolean {
-    const ahora = Date.now();
-    for (const voto of this.#votados.values()) if (voto.sinRespuesta && ahora < voto.en + VOTO_EN_VUELO_MS) return true;
+    for (const voto of this.#votados.values()) if (voto.sinRespuesta && enSuVentana(voto)) return true;
     return false;
+  }
+
+  /** El voto de esta página sobre ese pedido sigue sin respuesta y dentro de su ventana: puede estar en camino. */
+  #votoNuestroEnCamino(id: string): boolean {
+    const voto = this.#votados.get(id);
+    return !!voto && voto.sinRespuesta && enSuVentana(voto);
   }
 
   /**
@@ -3763,7 +3790,7 @@ class PollarWallet implements SubmittingWallet {
    */
   #soltarElVotoQueNoEntro(p: PedidoDeCofirma): boolean {
     const voto = this.#votados.get(p.id);
-    if (!voto || Date.now() < voto.en + VOTO_EN_VUELO_MS || p.status !== "PENDING" || p.activityId) return false;
+    if (!voto || enSuVentana(voto) || p.status !== "PENDING" || p.activityId) return false;
     this.#votados.delete(p.id);
     if (voto.contado) return false;
     sumarVotoFallado();
@@ -3859,7 +3886,7 @@ class PollarWallet implements SubmittingWallet {
     // camino, aunque la respuesta se pierda.
     if (this.#client !== client || this.#cuentaParaActivar(client) !== cuenta) throw new Error(ACTIVACION_SIN_CUENTA);
     intento.votar();
-    const anotado = { en: Date.now(), contado: false, sinRespuesta: true };
+    const anotado = { en: Date.now(), enMonotono: monotono(), contado: false, sinRespuesta: true };
     this.#votados.set(pedido.id, anotado);
     /** El voto ya no está en camino: el proveedor contestó, o el pedido ya cerró. Suelta el candado cuando corresponda. */
     const contesto = (): void => {
@@ -3929,9 +3956,10 @@ class PollarWallet implements SubmittingWallet {
   /**
    * Un pedido que ya tiene un voto (de antes, o de este intento con la respuesta perdida): se lee con `sync`, y si sigue
    * pendiente, se espera un poco con `settle`. Nunca vota. Si una lectura no contesta (un corte de red o de tiempo),
-   * pendiente: se mira la cuenta. Si el pedido no es de un voto nuestro de este intento, un error del kit con código
-   * (sesión vencida, pedido que no existe, créditos) sube con su código, como siempre. Después de nuestro voto cortado
-   * (`votamos`), cualquier error de lectura es pendiente: no da el voto por contestado.
+   * pendiente: se mira la cuenta. Después de nuestro voto cortado (`votamos`), o con un voto de esta página sobre ese
+   * pedido todavía sin respuesta y en su ventana, cualquier error de lectura es pendiente: no da el voto por contestado.
+   * En los demás casos (un pedido ajeno, que ya traía un voto que esta página no mandó, o uno nuestro que ya tuvo
+   * respuesta), un error que no es un corte sube con su motivo, como siempre.
    */
   async #mirarElPedido(client: PollarClient, id: string, memoria: { activacion: boolean }, votamos: boolean): Promise<ResultadoDeActivar> {
     let leido: PedidoDeCofirma;
@@ -3939,7 +3967,7 @@ class PollarWallet implements SubmittingWallet {
       leido = (await client.cosign.get(id, { sync: true })) as PedidoDeCofirma;
       if (leido.status === "PENDING") leido = (await client.cosign.settle(leido as unknown as CosignRequest)) as PedidoDeCofirma;
     } catch (e) {
-      if (votamos || esCorteDelVoto(e)) return "pendiente";
+      if (votamos || this.#votoNuestroEnCamino(id) || esCorteDelVoto(e)) return "pendiente";
       throw errorDeActivar(e);
     }
     return this.#comoQuedo(client, leido, memoria, votamos);

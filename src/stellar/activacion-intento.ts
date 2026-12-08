@@ -35,6 +35,8 @@ export const ACTIVACION_TARDA = "pollar-activacion-tarda";
 export interface RelojDeLaActivacion {
   /** La hora de pared, en milisegundos. */
   ahora(): number;
+  /** Un reloj que solo avanza, en milisegundos: no salta cuando el celular corrige su hora. Sin él, solo la hora de pared. */
+  monotono?(): number;
   /** Corre `f` dentro de `ms` milisegundos. Devuelve cómo cancelarlo. */
   programar(f: () => void, ms: number): () => void;
   /** Corre `f` cada vez que la pestaña vuelve a la vista. Devuelve cómo dejar de escuchar. */
@@ -49,6 +51,7 @@ export interface RelojDeLaActivacion {
 export function relojDelNavegador(): RelojDeLaActivacion {
   return {
     ahora: () => Date.now(),
+    monotono: () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now()),
     programar: (f, ms) => {
       const t = setTimeout(f, Math.max(0, ms));
       return () => clearTimeout(t);
@@ -101,6 +104,8 @@ export class IntentoDeActivar {
   #desde = 0;
   /** Cuándo salió el voto de este intento, o null si no votó. */
   #votoEn: number | null = null;
+  /** El mismo momento en el reloj que solo avanza, si el reloj lo tiene. */
+  #votoEnMonotono: number | null = null;
   #votoEnVuelo = false;
   #pasoEnCurso: PasoDeLaActivacion | null = null;
   #terminado = false;
@@ -184,6 +189,7 @@ export class IntentoDeActivar {
     this.#fase = "despues";
     this.#desde = ahora;
     this.#votoEn = ahora;
+    this.#votoEnMonotono = this.#reloj.monotono?.() ?? null;
     this.#votoEnVuelo = true;
     this.#pasoEnCurso = null;
     this.#armar();
@@ -350,7 +356,11 @@ export class IntentoDeActivar {
     const listos = [...this.#sostenidos].filter(([, e]) => this.#terminado || e.trabajoListo).map(([soltar]) => soltar);
     if (listos.length === 0) return;
     if (this.#votoEnVuelo && this.#votoEn !== null) {
-      const resta = this.#votoEn + VOTO_EN_VUELO_MS - this.#reloj.ahora();
+      // Lo pasado desde el voto es lo mayor entre la hora de pared y el reloj que solo avanza: si la hora del celular
+      // retrocede, el candado igual se suelta a los 65 segundos de verdad, y nunca antes.
+      const enMonotono = this.#votoEnMonotono;
+      const porElMonotono = enMonotono !== null && this.#reloj.monotono ? this.#reloj.monotono() - enMonotono : -Infinity;
+      const resta = VOTO_EN_VUELO_MS - Math.max(this.#reloj.ahora() - this.#votoEn, porElMonotono);
       if (resta > 0) {
         this.#cancelarElVuelo ??= this.#reloj.programar(() => {
           this.#cancelarElVuelo = null;
