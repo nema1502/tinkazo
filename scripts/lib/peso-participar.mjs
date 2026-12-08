@@ -3,7 +3,7 @@
  *
  * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con tres números:
  *
- *  - `entrada`: el trozo de código de la página (participar-*.js). Es lo que el diseño llama "participar" y su tope es 15,5 KB.
+ *  - `entrada`: el trozo de código de la página (participar-*.js). Es lo que el diseño llama "participar" y su tope es 16,2 KB.
  *  - `celular`: la suma de todos los trozos que la página carga al abrir y que son solo del celular, o sea los que no
  *    traen nada de la herramienta ni de otras páginas. El armado reparte los textos y el cliente de la sala en trozos
  *    propios, y sin esta suma lo que se agregue ahí no se vería en la entrada.
@@ -62,10 +62,18 @@ const KB = 1024;
  * deja Probar de nuevo. Y quien miraba Ganaste conserva su código cuando la sala termina. Son los topes más altos que se
  * aceptaron para esta página: lo que se sume después se baja a pedido o reemplaza a algo que salga.
  * Los textos del perfil caben dentro de estos topes, que ya los suman.
+ *
+ * El de la entrada pasó de 15,5 a 16,2 KB y el del código del celular de 30 a 30,3 KB al sumar cuatro arreglos de la página en
+ * una campaña de personas, que miden unos 0,7 KB y hoy no se pueden bajar a pedido porque viven en las pantallas que la
+ * entrada pinta: No soy yo pide confirmar antes de soltar la cuenta, Ganaste vuelve a pedir el código de entrega que no
+ * llegó, la vista previa no se repinta con una entrada con Google en curso y el premio recordado se arma en el idioma de
+ * quien mira. La regla de arriba no cambia: lo que se sume después se baja a pedido o reemplaza a algo que salga. El issue
+ * 403 pide partir la entrada, con las pantallas de después del sorteo en un trozo aparte, para devolver este margen y
+ * bajar los topes.
  */
 export const TOPES = {
-  entrada: 15.5 * KB,
-  celular: 30 * KB,
+  entrada: 16.2 * KB,
+  celular: 30.3 * KB,
   html: 8 * KB,
   hoja: 5 * KB,
 };
