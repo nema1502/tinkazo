@@ -781,8 +781,12 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
     // Los montos de faq3a los pone la configuración del build (costo-del-retiro-portada.ts): el diccionario no los escribe.
     expect(T.es.faq3a).toContain("Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios.");
     expect(T.en.faq3a).toContain("If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page.");
-    expect(T.es.rulF3B).toContain("Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.");
-    expect(T.en.rulF3B).toContain("If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.");
+    expect(T.es.rulF3B).toContain(
+      "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
+    );
+    expect(T.en.rulF3B).toContain(
+      "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
+    );
     // La ruleta trae la misma frase en el HTML visible y en los datos para buscadores (FAQPage).
     const ruleta = leer("ruleta-de-nombres.html");
     expect(ruleta).toContain(`data-i="rulF3B">${T.es.rulF3B as string}</p>`);

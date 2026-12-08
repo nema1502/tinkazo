@@ -42,6 +42,7 @@ const CLAVES_DE_EJEMPLO = [
   "patrocinio-sin-leer",
   "patrocinio-prendido:sponsor_trustlines",
   "variables-mal-escritas:recargo-qr",
+  "devoluciones-a-mano",
   "respuesta-invalida",
   "sin-lectura",
   "vigilante-sin-clave",
@@ -356,6 +357,30 @@ describe("las cifras", () => {
     for (const raro of [null, "1794450000000", undefined, Number.NaN]) expect(linea(leidos(raro)), String(raro)).toBe("- Créditos de Pollar: 9.000");
     // Sin créditos leídos no hay hora que decir.
     expect(linea(estadoBien({ creditos: null, creditosLeidos: hace(7) }))).toBe("- Créditos de Pollar: sin leer");
+  });
+});
+
+describe("las devoluciones de sellos a mano", () => {
+  it("dice qué pasa y qué hacer con los textos de la hoja, sin variables mal escritas, y el arreglo lo dice corto", () => {
+    const m = mensajeDeAlerta({ claves: ["devoluciones-a-mano"], problemas: [], recordatorio: false, arreglados: [], siguen: [] }, ctx(estadoBien({ devolucionesAMano: true })));
+    expect(m.asunto).toBe("Las devoluciones de sellos quedan a mano");
+    const lineas = m.texto.split("\n");
+    expect(lineas).toContain(
+      "El servicio no pudo crear al arrancar la tabla del tope de cada sorteo. Los sellos y los sorteos siguen, pero un sello que entra tarde ya no se devuelve solo: queda anotado para devolverlo a mano.",
+    );
+    expect(lineas).toContain("Qué hacer: Mirá error-config en el registro del servicio y volvé a desplegarlo. Lo anotado se devuelve a mano (docs/operacion.md, Después del evento).");
+    expect(m.texto).not.toMatch(/mal escrit/);
+    for (const linea of lineas) expect(linea.length, linea).toBeLessThanOrEqual(220);
+    expect(mensajeDeArreglo({ arreglados: ["devoluciones-a-mano"], siguen: [] }, ctx()).asunto).toBe("Arreglado: devoluciones de sellos");
+  });
+
+  it("pesa más que las altas pausadas y menos que una variable mal escrita, y entra en el resumen", () => {
+    const asunto = (claves: string[]) => mensajeDeAlerta({ claves, problemas: [], recordatorio: false, arreglados: [], siguen: [] }, ctx()).asunto;
+    expect(asunto(["altas-pausadas", "devoluciones-a-mano"])).toBe("Las devoluciones de sellos quedan a mano y 1 más");
+    expect(asunto(["devoluciones-a-mano", "variables-mal-escritas:recargo-qr"])).toBe("Una variable del portero está mal escrita y 1 más");
+    const resumen = mensajeDeResumen({ leyo: true, claves: ["devoluciones-a-mano"], problemas: [], horas: 24 }, ctx());
+    expect(resumen.asunto).toBe("Resumen del portero: hay 1 problema");
+    expect(resumen.texto).toContain("queda anotado para devolverlo a mano");
   });
 });
 

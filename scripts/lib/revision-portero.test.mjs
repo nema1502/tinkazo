@@ -75,6 +75,35 @@ describe("las variables mal escritas del portero (faltaAltas)", () => {
   });
 });
 
+describe("las devoluciones de sellos a mano (devolucionesAMano)", () => {
+  const bien = { red: "mainnet", modo: "portero", alerta: false, creditos: 99_000, piso: 2000, firmasSinExplicar: 0, patrocinioPollar: { esperado: true, prendidos: [] } };
+  const TEXTO = "la tabla del tope de cada sorteo no se pudo crear: los sellos que entran tarde ya no se devuelven solos y quedan anotados para devolverlos a mano";
+
+  it("con true avisa con su propia clave y su texto, sin cifras y sin decir que hay variables mal escritas", () => {
+    const r = puro.revisarPortero({ ...bien, devolucionesAMano: true });
+    expect(r.claves).toEqual(["devoluciones-a-mano"]);
+    expect(r.problemas).toEqual([TEXTO]);
+    expect(r.problemas[0]).not.toMatch(/\d/);
+    expect(r.problemas[0]).not.toMatch(/mal escrit|cerrad/);
+    expect(puro.grupoDeClave("devoluciones-a-mano")).toBe("devoluciones-a-mano");
+    // Es la misma función que usa el guion de GitHub.
+    expect(guion.revisarPortero({ ...bien, devolucionesAMano: true }).claves).toEqual(["devoluciones-a-mano"]);
+  });
+
+  it("sin el campo, o con cualquier cosa que no sea true, no avisa nada", () => {
+    for (const devolucionesAMano of [undefined, false, null, "true", 1, {}]) {
+      expect(puro.revisarPortero({ ...bien, devolucionesAMano }).claves, JSON.stringify(devolucionesAMano)).toEqual([]);
+    }
+  });
+
+  it("junto a una variable mal escrita son dos problemas, y arreglar una no da por arreglada la otra", () => {
+    const r = puro.revisarPortero({ ...bien, faltaAltas: ["recargo-qr"], devolucionesAMano: true });
+    expect(r.claves).toEqual(["variables-mal-escritas:recargo-qr", "devoluciones-a-mano"]);
+    expect(puro.arreglados(r.claves, ["devoluciones-a-mano"])).toEqual(["variables-mal-escritas:recargo-qr"]);
+    expect(puro.arreglados(r.claves, ["variables-mal-escritas:recargo-qr"])).toEqual(["devoluciones-a-mano"]);
+  });
+});
+
 describe("prendidosLimpios: las banderas del patrocinio, como entran a la clave y al correo", () => {
   it("limpia, ordena y acota: caracteres de control a un espacio, 70 por bandera y diez como mucho", () => {
     expect(puro.prendidosLimpios(["sponsor_b", "sponsor_a"])).toEqual(["sponsor_a", "sponsor_b"]);
