@@ -7,6 +7,7 @@ import type { PrecioDeCarga, RutaDeBolivia } from "../stellar/rampa-pollar";
 import type { SaldoDeDolares } from "../stellar/saldo-dolares";
 import type { AvisoDeLaCompra, ResultadoDeActivarUsdc } from "../stellar/wallet-pollar";
 import { type BilleteraDeLaCompra, CompraDeVerdad, type OpcionesDelMotor, type PorteroDeLaCompra } from "./compra-motor";
+import { enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import { type LoQueSeSabe, pantallaDeCompra } from "./compra-qr-estado";
 import type { AvisoDelMotor } from "./compra-qr";
 
@@ -610,7 +611,7 @@ describe("el pago del paquete con el saldo: una sola máquina, nunca dos envíos
     const { s } = await llego(m);
     expect(id(s)).toBe("llego");
     expect(s.ordenDelPaquete?.id).toBe(ID_DEL_PAQUETE);
-    expect(s.cobro).toEqual({ total: "10.5", minimo: "9.975", recibido: "0" });
+    expect(s.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10.5", minimo: "9.975", recibido: "0" });
     expect(m.pagos).toEqual([]);
   });
 
@@ -767,6 +768,141 @@ describe("el pago del paquete con el saldo: una sola máquina, nunca dos envíos
   });
 });
 
+/* ------------------------------------------------------------------ pagar desde otra app y con el saldo, a medias */
+
+describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el total", () => {
+  /** La orden del paquete sin recargo, con el enlace como lo arma el servidor. */
+  const DE_10: OrdenDePago = { ...ORDEN_DEL_PAQUETE, usdc: "10", precio: undefined, recargo: undefined, enlace: enlaceDePagoDePrueba({ destino: COBROS, usdc: "10", nota: `tk:o:${ID_DEL_PAQUETE}` }) } as OrdenDePago;
+  const cantidad = (enlace: string | null | undefined): string | null => new URLSearchParams((enlace ?? "").split("?")[1] ?? "").get("amount");
+  /** El portero con la orden de 10 y lo que el mundo dice de su pago. */
+  const deDiez = (m: Mundo): Partial<PorteroDeLaCompra> => ({
+    async orden(producto) {
+      m.llamadas.push(`orden:${producto}`);
+      return ok(DE_10);
+    },
+    async pago(x) {
+      m.llamadas.push(`pago:${x}`);
+      return ok<PagoDeOrden>(m.pagada ? { pagada: true, sorteos: { quedan: 10, proximoVence: null }, sigue: "lista" } : { pagada: false, recibido: m.recibido, total: "10", minimo: "9.5" });
+    },
+  });
+
+  it("al abrir con el medio otra app y una orden que ya tenía una parte, la primera pantalla ya pide lo que falta", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    const p = pantallaDeCompra({ ...s, ahora: AHORA });
+    expect(p.id).toBe("app");
+    expect(p.app?.monto).toBe("6");
+    expect(cantidad(p.app?.enlace)).toBe("6");
+    expect(s.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10", minimo: "9.5", recibido: "4" });
+    // El pago se leyó antes de tener la orden a la vista.
+    expect(m.llamadas.indexOf(`pago:${ID_DEL_PAQUETE}`)).toBeGreaterThan(m.llamadas.indexOf("orden:p10"));
+  });
+
+  it("si al abrir con otra app no se sabe cómo está el pago, no se muestra la orden: la misma falla que sin la orden", async () => {
+    const m = mundoNuevo();
+    const sinPago = async (x: string) => {
+      m.llamadas.push(`pago:${x}`);
+      return no(0, "sin-red");
+    };
+    const mo = motor(m, { portero: { ...deDiez(m), pago: sinPago }, opciones: { medio: "app" } });
+    await expect(mo.mirar(mo.inicio())).rejects.toThrow();
+    // Lo mismo que cuando la orden no se pudo pedir por la red.
+    const otra = motor(mundoNuevo(), { portero: { orden: async () => no(0, "sin-red") }, opciones: { medio: "app" } });
+    await expect(otra.mirar(otra.inicio())).rejects.toThrow();
+    // Y desde el toque de Pagar desde otra app: sin conexión, sin los datos para pagar.
+    const mo2 = motor(m, { portero: { ...deDiez(m), pago: sinPago } });
+    const r = await mo2.hacer("otra-app", { ...mo2.inicio(), saldo: "0.2500000" }, aviso());
+    expect(r.sinRed).toBe(true);
+    expect(r.ordenDelPaquete ?? null).toBeNull();
+    expect(pantallaDeCompra({ ...r, ahora: AHORA }).app).toBeNull();
+  });
+
+  it("con la sesión vencida al leer el pago, la pantalla de entrar de nuevo", async () => {
+    const m = mundoNuevo();
+    const mo = motor(m, { portero: { ...deDiez(m), pago: async () => no(401, "sesion", { clave: "clErrSesion" }) }, opciones: { medio: "app" } });
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(id(s)).toBe("sesion");
+  });
+
+  it("si al abrir con otra app la orden ya está pagada, listo, sin datos para pagar", async () => {
+    const m = mundoNuevo();
+    m.pagada = true;
+    const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(id(s)).toBe("listo");
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("Ya pagué con una parte llegada: la pantalla vuelve diciendo lo que falta, también mientras busca", async () => {
+    const m = mundoNuevo();
+    const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(pantallaDeCompra({ ...s, ahora: AHORA }).app?.monto).toBe("10");
+    m.recibido = "4";
+    const avisos: LoQueSeSabe[] = [];
+    const r = await mo.hacer("ya-pague-app", s, { avisar: (x) => void avisos.push(x) });
+    const p = pantallaDeCompra({ ...r, ahora: AHORA });
+    expect(p.id).toBe("app");
+    expect(p.app?.monto).toBe("6");
+    expect(cantidad(p.app?.enlace)).toBe("6");
+    expect(pantallaDeCompra({ ...(avisos.at(-1) as LoQueSeSabe), ahora: AHORA }).app?.monto).toBe("6");
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("al cambiar de camino, el cobro de la orden se suelta: el de una orden no sirve para otra", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(s.cobro?.orden).toBe(ID_DEL_PAQUETE);
+    const bolivia = await mo.hacer("estoy-en-bolivia", s, aviso());
+    expect(bolivia.ordenDelPaquete).toBeNull();
+    expect(bolivia.cobro ?? null).toBeNull();
+    // De vuelta a otra app, el cobro sale de leer otra vez el pago de la orden que se pide.
+    m.recibido = "7";
+    const app = await mo.hacer("otra-app", bolivia, aviso());
+    expect(app.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10", minimo: "9.5", recibido: "7" });
+    expect(pantallaDeCompra({ ...app, ahora: AHORA }).app?.monto).toBe("3");
+  });
+
+  it("Pagar con mi saldo: el primer toque, que decía el total, no firma nada y deja a la vista lo que falta; el segundo firma eso", async () => {
+    const m = mundoNuevo();
+    m.saldo = "12.0000000";
+    const mo = motor(m, { portero: deDiez(m) });
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(id(s)).toBe("saldo");
+    expect(pantallaDeCompra({ ...s, ahora: AHORA }).pagar).toBe("10");
+    // Una parte llega desde otra app antes del toque.
+    m.recibido = "4";
+    const r = await mo.hacer("pagar-paquete", s, aviso());
+    expect(m.pagos).toEqual([]);
+    const p = pantallaDeCompra({ ...r, ahora: AHORA });
+    expect(p.id).toBe("saldo");
+    expect(p.pagar).toBe("6");
+    expect(p.principal.vars?.precio).toBe("6 dólares");
+    const r2 = await mo.hacer("pagar-paquete", r, aviso());
+    expect(id(r2)).toBe("listo");
+    expect(m.pagos).toEqual([{ destino: COBROS, monto: "6", nota: `tk:o:${ID_DEL_PAQUETE}` }]);
+  });
+
+  it("con lo que falta conocido, el saldo que solo cubre eso lo paga en un toque, y nunca más que lo que se vio", async () => {
+    const m = mundoNuevo();
+    m.saldo = "7.0000000";
+    m.recibido = "4";
+    const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+    let s = await mirarHastaQueCambie(mo, mo.inicio());
+    // Con el pago leído, el saldo cubre lo que falta: se ofrece pagar eso.
+    const p = pantallaDeCompra({ ...s, ahora: AHORA });
+    expect(p.id).toBe("saldo");
+    expect(p.pagar).toBe("6");
+    s = await mo.hacer("pagar-paquete", s, aviso());
+    expect(id(s)).toBe("listo");
+    expect(m.pagos.map((x) => x.monto)).toEqual(["6"]);
+  });
+});
+
 /* ------------------------------------------------------------------ al volver después de pagar con el saldo */
 
 describe("al volver después de un pago con el saldo que quizás salió, nunca se pide pagar de nuevo", () => {
@@ -850,7 +986,7 @@ describe("al volver después de un pago con el saldo que quizás salió, nunca s
     const s = await mirarHastaQueCambie(mo, mo.inicio());
     expect(m.llamadas.filter((x) => x === "cargaAbiertas")).toHaveLength(2);
     expect(id(s)).toBe("precio");
-    expect(s.cobro).toEqual({ total: "10.5", minimo: "9.975", recibido: "0" });
+    expect(s.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10.5", minimo: "9.975", recibido: "0" });
   });
 });
 

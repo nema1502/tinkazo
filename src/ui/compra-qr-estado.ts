@@ -112,6 +112,14 @@ export interface AprobacionEnLaVentana {
   enCurso?: boolean;
 }
 
+/** Lo que el servidor da por pagado de una orden del paquete (`/v1/alta/pago`), con el id de la orden de la que se leyó. */
+export interface CobroDeLaOrden {
+  orden: string;
+  total: string;
+  minimo: string;
+  recibido?: string;
+}
+
 export interface LoQueSeSabe {
   idioma: "es" | "en";
   ahora: number;
@@ -158,8 +166,11 @@ export interface LoQueSeSabe {
    * empiece vacío, la pantalla es la de ese pago y nunca pide pagar de nuevo ni lo que falta.
    */
   pagoEnviado?: boolean;
-  /** Lo que el servidor da por pagado de la orden del paquete (`/v1/alta/pago`): el total, el mínimo y lo que ya recibió. */
-  cobro?: { total: string; minimo: string; recibido?: string } | null;
+  /**
+   * Lo que el servidor da por pagado de la orden del paquete (`/v1/alta/pago`): de qué orden se leyó, el total, el mínimo
+   * y lo que ya recibió. Vale solo para esa orden (`cobroDeLaOrden`): cuando la orden del paquete cambia, se suelta.
+   */
+  cobro?: CobroDeLaOrden | null;
   /** La orden del paquete, para pagar desde otra app. */
   ordenDelPaquete?: OrdenDePago | null;
   /**
@@ -285,7 +296,11 @@ export interface BotonDeCompra extends Texto {
   forma?: "boton" | "enlace";
 }
 
-/** Lo que hace falta para pagar desde otra app, de la orden del paquete tal cual. La cuenta va corta a la vista. */
+/**
+ * Lo que hace falta para pagar desde otra app, de la orden del paquete: la cuenta, la nota y el vencimiento, tal cual. El
+ * monto y el enlace son los de la orden, salvo con un pago a medias de esa orden: ahí dicen lo que falta. La cuenta va
+ * corta a la vista.
+ */
 export interface PagoDesdeOtraApp {
   monto: string;
   nota: string;
@@ -467,8 +482,10 @@ function pantallaBase(s: LoQueSeSabe): PantallaDeCompra {
   if (s.saldo === null) return espera(s, "saldo");
   // Una compra ya cargada cuya carga terminó: lo que llegó paga el total de la compra, que trae el recargo.
   if (s.permiso?.cargada && s.permiso.total !== null && alcanza(s.saldo, s.permiso.total)) return pantallaDeLlegada(s);
-  // El saldo alcanza: un botón, sin cotizar ni pedir permiso. Antes de cargar, pagar con el saldo no lleva recargo.
-  if (!s.permiso?.cargada && alcanza(s.saldo, s.producto.usdc)) return pantallaDeSaldo(s, s.producto.usdc);
+  // El saldo alcanza: un botón, sin cotizar ni pedir permiso. Antes de cargar, pagar con el saldo no lleva recargo. Con
+  // un pago a medias de la orden del paquete, el botón y lo que se firma son lo que falta, y alcanza con cubrir eso.
+  const conSaldo = faltaDeLaOrden(s) ?? s.producto.usdc;
+  if (!s.permiso?.cargada && alcanza(s.saldo, conSaldo)) return pantallaDeSaldo(s, conSaldo);
   if (s.medio === "app") return pantallaDeApp(s);
   return pantallaAntesDelQr(s);
 }
@@ -486,6 +503,18 @@ function espera(s: LoQueSeSabe, leer: PantallaDeCompra["leer"], donde: string | 
 
 /* ------------------------------------------------------------------ pagar con el saldo y desde otra app */
 
+/** El cobro, solo si es de la orden del paquete que se tiene: el de otra orden no dice nada de esta. */
+export function cobroDeLaOrden(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">): CobroDeLaOrden | null {
+  const c = s.cobro;
+  return c && s.ordenDelPaquete && c.orden === s.ordenDelPaquete.id ? c : null;
+}
+
+/** Lo que falta de un pago a medias de la orden del paquete (`montoQueFalta`), o `null`: nada llegó, o no se sabe de esa orden. */
+function faltaDeLaOrden(s: LoQueSeSabe): string | null {
+  const c = cobroDeLaOrden(s);
+  return montoQueFalta(c?.recibido === undefined ? null : { recibido: c.recibido, total: c.total });
+}
+
 function pantallaDeSaldo(s: LoQueSeSabe, precio: string): PantallaDeCompra {
   const saldo = stroops(s.saldo) ?? 0n;
   return pantalla("saldo", t("compraSaldoTitulo"), boton("pagar-paquete", "compraPagarSaldo", { vars: { precio: precioVisible(s, precio) } }), {
@@ -499,9 +528,10 @@ function pantallaDeSaldo(s: LoQueSeSabe, precio: string): PantallaDeCompra {
 function pantallaDeApp(s: LoQueSeSabe): PantallaDeCompra {
   const o = s.ordenDelPaquete;
   if (!o) return espera(s, null);
-  // Con un pago a medias (lo que dice el servidor que llegó), el monto y el enlace son lo que falta, nunca el total de la
-  // orden: quien copia o escanea el total paga de más. Si ese enlace no se puede armar comprobado, no hay enlace.
-  const resto = montoQueFalta(s.cobro?.recibido === undefined ? null : { recibido: s.cobro.recibido, total: s.cobro.total });
+  // Con un pago a medias de esta orden (lo que dice el servidor que llegó), el monto y el enlace son lo que falta, nunca el
+  // total: quien copia o escanea el total paga de más. Si ese enlace no se puede armar comprobado, no hay enlace. El cobro
+  // de otra orden no cuenta.
+  const resto = faltaDeLaOrden(s);
   // Con el recargo de una compra con QR en curso, el total de la orden lo trae: se dice cuánto, con el número del servidor.
   // Con un pago a medias no va: el monto a la vista es lo que falta, y ese dato se leería como parte de lo que falta.
   const recargo = stroops(o.recargo);
@@ -899,19 +929,21 @@ function pantallaDeAprobar(s: LoQueSeSabe, que: QueSeAprueba, despues: number, d
 function pantallaDeLlegada(s: LoQueSeSabe): PantallaDeCompra {
   const cuenta = "compraDondeCuenta";
   if (s.saldo === null) return espera(s, "saldo", cuenta);
+  // Lo que el servidor dice de la orden del paquete: el cobro de otra orden no cuenta.
+  const cobro = cobroDeLaOrden(s);
   // Sin el permiso ni el cobro leídos, no se sabe el total: primero se lee. Que no se vende lo dice un permiso sin total.
-  if (!s.permiso && !s.cobro) return espera(s, "permiso", cuenta);
-  const total = stroops(s.cobro?.total ?? s.permiso?.total ?? null);
+  if (!s.permiso && !cobro) return espera(s, "permiso", cuenta);
+  const total = stroops(cobro?.total ?? s.permiso?.total ?? null);
   if (total === null) return noVende(s, true);
   // Lo que el servidor ya recibió de esta orden no se vuelve a pedir.
-  const recibido = stroops(s.cobro?.recibido) ?? 0n;
+  const recibido = stroops(cobro?.recibido) ?? 0n;
   const queda = total > recibido ? total - recibido : 0n;
   // Ya recibió todo: falta que el servidor lo diga.
   if (queda === 0n) return espera(s, "cobro", cuenta);
   const saldo = stroops(s.saldo) ?? 0n;
   if (saldo >= queda) return llego(s, queda);
-  if (!s.cobro) return espera(s, "cobro", cuenta);
-  const minimo = stroops(s.cobro.minimo);
+  if (!cobro) return espera(s, "cobro", cuenta);
+  const minimo = stroops(cobro.minimo);
   if (minimo !== null && saldo + recibido >= minimo) return llego(s, saldo);
   const visible = alCentavo(queda - saldo, s.idioma, true);
   return pantalla("menos", t("compraMenosTitulo"), boton("cargar-falta", "compraCargarFalta"), {

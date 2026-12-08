@@ -7,7 +7,17 @@ import type { ResultadoDelPagoConSaldo } from "../stellar/pago-con-saldo";
 import { type LecturaDeCotizacion, type PasoDeVerificacion, type PrecioDeCarga, type RutaDeBolivia, SIN_MARCAS, leerMarcas, leerOrden, pasoDeOrden } from "../stellar/rampa-pollar";
 import type { SaldoDeDolares } from "../stellar/saldo-dolares";
 import type { pollarWallet } from "../stellar/wallet-pollar";
-import { type AccionDeCompra, type CargaEnLaVentana, type LoQueSeSabe, type MedioDeCompra, type PantallaDeCompra, type PermisoDeCompra, pantallaDeCompra } from "./compra-qr-estado";
+import {
+  type AccionDeCompra,
+  type CargaEnLaVentana,
+  type CobroDeLaOrden,
+  type LoQueSeSabe,
+  type MedioDeCompra,
+  type PantallaDeCompra,
+  type PermisoDeCompra,
+  cobroDeLaOrden,
+  pantallaDeCompra,
+} from "./compra-qr-estado";
 import type { AvisoDelMotor, CampoDeDatos, DetalleDePantalla, MotorDeCompra } from "./compra-qr";
 
 /**
@@ -151,6 +161,15 @@ function almacenDelNavegador(): Almacen | null {
 
 /** Un permiso del servidor en la máquina (la misma forma). */
 const permisoDe = (p: PermisoDelServidor): PermisoDeCompra => ({ producto: p.producto, desde: p.desde, recargo: p.recargo, total: p.total, primera: p.primera, cargada: p.cargada });
+
+/** Lo que el servidor da por pagado de esa orden, con su id: vale solo para ella. */
+const cobroDe = (orden: OrdenDePago, c: { total: string; minimo: string; recibido: string }): CobroDeLaOrden => ({ orden: orden.id, total: c.total, minimo: c.minimo, recibido: c.recibido });
+
+/**
+ * La orden del paquete que se tiene ahora, o ninguna. El cobro de otra orden se suelta: lo que llegó a una orden no dice
+ * nada de otra.
+ */
+const conOrdenDelPaquete = (s: LoQueSeSabe, orden: OrdenDePago | null): LoQueSeSabe => ({ ...s, ordenDelPaquete: orden, ...(s.cobro && s.cobro.orden !== orden?.id ? { cobro: null } : {}) });
 
 /** La sesión cerrada se dice con su pantalla; todo lo demás que no sea un sí es de la red o del servicio. */
 const esDeSesion = (e: { ok: false; clave: string; motivo: string }): boolean => e.clave === "clErrSesion" || e.motivo === "sesion" || e.motivo === "sin-token";
@@ -337,7 +356,7 @@ export class CompraDeVerdad implements MotorDeCompra {
       if (ord.motivo === "compra-en-curso") return { ...s, pago: { fase: "raro" } };
       throw new SinRed();
     }
-    let r: LoQueSeSabe = { ...s, ordenDelPaquete: ord.datos };
+    let r: LoQueSeSabe = conOrdenDelPaquete(s, ord.datos);
     // La marca de esta orden o, si el servidor dio otra, la de la orden del estado: un pago que quizás salió no se olvida.
     const otra = delEstado && delEstado.id !== ord.datos.id ? delEstado : null;
     const marca = this.marca(ord.datos.nota) ?? (otra ? this.marca(otra.nota) : null);
@@ -356,7 +375,7 @@ export class CompraDeVerdad implements MotorDeCompra {
       this.olvidarQueSalio(ord.datos.nota);
       return { ...r, pago: { fase: "listo", quedan: c.datos.sorteos.quedan, saldo: r.saldo }, pagoEnviado: false };
     }
-    r = { ...r, cobro: { total: c.datos.total, minimo: c.datos.minimo, recibido: c.datos.recibido } };
+    r = { ...r, cobro: cobroDe(ord.datos, c.datos) };
     // Salió y el servidor no lo ve: se sigue sin ver, con el número, aunque la marca haya vencido.
     if (salio) return { ...r, pagoEnviado: true, pago: { fase: "sin-ver" } };
     return { ...r, pagoEnviado: this.sigueEnVuelo(marca) };
@@ -523,12 +542,31 @@ export class CompraDeVerdad implements MotorDeCompra {
     // Pagar desde otra app sin la orden del paquete: se pide (el servidor devuelve la misma mientras siga abierta).
     if (s.medio === "app" && !s.ordenDelPaquete) {
       const ord = await this.o.portero.orden(this.producto.id);
-      if (ord.ok) return { ...s, ordenDelPaquete: ord.datos };
+      if (ord.ok) return this.conElPagoDeLaOrden(s, ord.datos);
       if (esDeSesion(ord)) return { ...s, sesionVencida: true };
       if (ord.motivo === "sin-red" || ord.estado === 0) throw new SinRed();
       return { ...s, medio: "qr" };
     }
     return this.cotizar(s);
+  }
+
+  /**
+   * La orden para pagar desde otra app, con lo que dice el servidor de su pago, antes de mostrarla: la orden no dice
+   * cuánto le llegó, y con una parte ya llegada la pantalla pide lo que falta. Pagada: listo. Sin respuesta, la falla de
+   * siempre cuando la orden no se pudo pedir (sin red): los datos para pagar no se muestran sin saber cuánto falta.
+   */
+  private async conElPagoDeLaOrden(s: LoQueSeSabe, orden: OrdenDePago): Promise<LoQueSeSabe> {
+    const c = await this.o.portero.pago(orden.id);
+    if (!c.ok) {
+      if (esDeSesion(c)) return { ...s, sesionVencida: true };
+      throw new SinRed();
+    }
+    const r = conOrdenDelPaquete(s, orden);
+    if (c.datos.pagada) {
+      this.olvidarQueSalio(orden.nota);
+      return this.listo(r, c.datos.sorteos.quedan);
+    }
+    return { ...r, cobro: cobroDe(orden, c.datos) };
   }
 
   /** El permiso de empezar: el servidor lo da una vez por compra y devuelve el mismo si se pide de nuevo. */
@@ -566,8 +604,10 @@ export class CompraDeVerdad implements MotorDeCompra {
       else return { ...s, leyendo: false, cotizacion: this.lecturaDeFalla(r.estado === "sin-ruta" ? "no-se-pudo" : r.estado) };
     }
     const ruta = this.ruta;
-    const recibido = s.cobro?.recibido ?? "0";
-    const total = restar(s.cobro?.total ?? permiso.total, recibido);
+    // Lo que ya recibió la orden del paquete: el cobro de otra orden no cuenta, y sin el de esta se cotiza el total.
+    const cobro = cobroDeLaOrden(s);
+    const recibido = cobro?.recibido ?? "0";
+    const total = restar(cobro?.total ?? permiso.total, recibido);
     const objetivo = total === null ? null : objetivoDeLaCarga(total, s.saldo);
     if (!objetivo || objetivo.objetivo <= 0) return { ...s, leyendo: false, cotizacion: { estado: "no-se-puede" } };
     const hechas: CotizacionHecha[] = [];
@@ -761,12 +801,14 @@ export class CompraDeVerdad implements MotorDeCompra {
         return this.pagarElPaquete(s, o);
       case "mirar-pago":
         return this.mirarElPago(s);
-      case "otra-app":
+      case "otra-app": {
         this.o.recordarMedio?.("app");
-        return this.despuesDeLaEspera({ ...s, medio: "app", ordenDelPaquete: null }, pantallaDeCompra({ ...s, medio: "app", ordenDelPaquete: null }));
+        const x = conOrdenDelPaquete({ ...s, medio: "app" }, null);
+        return this.despuesDeLaEspera(x, pantallaDeCompra(x));
+      }
       case "estoy-en-bolivia":
         this.o.recordarMedio?.("qr");
-        return { ...s, medio: "qr", ordenDelPaquete: null };
+        return conOrdenDelPaquete({ ...s, medio: "qr" }, null);
       case "ya-pague-app":
         return this.yaPagueDesdeOtraApp(s, o);
       case "no-pague-otra":
@@ -1066,7 +1108,7 @@ export class CompraDeVerdad implements MotorDeCompra {
       return { ...s, pago: { fase: "no-salio" } };
     }
     const orden = ord.datos;
-    let r: LoQueSeSabe = { ...s, ordenDelPaquete: orden };
+    let r: LoQueSeSabe = conOrdenDelPaquete(s, orden);
     if (this.salio(orden.nota)) return { ...r, pago: { fase: "sin-ver" }, pagoEnviado: true };
     if (this.sigueEnVuelo(this.marca(orden.nota))) return { ...r, pago: { fase: "no-se-sabe" }, pagoEnviado: true };
     const c = await portero.pago(orden.id);
@@ -1076,7 +1118,7 @@ export class CompraDeVerdad implements MotorDeCompra {
       return { ...r, pago: { fase: "no-salio" } };
     }
     if (c.datos.pagada) return this.listo(r, c.datos.sorteos.quedan);
-    r = { ...r, cobro: { total: c.datos.total, minimo: c.datos.minimo, recibido: c.datos.recibido }, pago: null, pagoEnviado: false };
+    r = { ...r, cobro: cobroDe(orden, c.datos), pago: null, pagoEnviado: false };
     const ahora = pantallaDeCompra({ ...r, ahora: this.reloj() });
     if (ahora.pagar !== monto) {
       this.registrar("pago-cambio");
@@ -1123,7 +1165,7 @@ export class CompraDeVerdad implements MotorDeCompra {
         this.olvidarQueSalio(orden.nota);
         return this.listo(s, c.datos.sorteos.quedan);
       }
-      if (c.ok && !c.datos.pagada) s = { ...s, cobro: { total: c.datos.total, minimo: c.datos.minimo, recibido: c.datos.recibido } };
+      if (c.ok && !c.datos.pagada) s = { ...s, cobro: cobroDe(orden, c.datos) };
       if (this.cerrada) break;
       await this.esperar(CADA_CUANTO_SE_MIRA_MS);
     }
@@ -1155,12 +1197,12 @@ export class CompraDeVerdad implements MotorDeCompra {
       if (esDeSesion(c)) return { ...s, sesionVencida: true };
       throw new SinRed();
     }
-    const r: LoQueSeSabe = { ...s, ordenDelPaquete: orden };
+    const r: LoQueSeSabe = conOrdenDelPaquete(s, orden);
     if (c.datos.pagada) {
       this.olvidarQueSalio(orden.nota);
       return this.listo(r, c.datos.sorteos.quedan);
     }
-    const cobro = { total: c.datos.total, minimo: c.datos.minimo, recibido: c.datos.recibido };
+    const cobro = cobroDe(orden, c.datos);
     // Salió (la billetera dio su número) y el servidor no lo ve: nunca que no entró. Sigue sin verse, con el número y la
     // ayuda, aunque la marca haya vencido.
     if (s.pago?.fase === "sin-ver" || this.salio(orden.nota)) return { ...r, cobro, pagoEnviado: true, pago: { fase: "sin-ver" } };
@@ -1177,7 +1219,7 @@ export class CompraDeVerdad implements MotorDeCompra {
     const otra = s.otraOrden;
     const sigue = otra && otra.producto !== this.producto.id ? (this.o.otros ?? []).find((p) => p.id === otra.producto) : undefined;
     if (sigue) this.producto = sigue;
-    const x: LoQueSeSabe = { ...s, otraOrden: null, medio: "app", ordenDelPaquete: null, ...(sigue ? { producto: sigue } : {}) };
+    const x: LoQueSeSabe = conOrdenDelPaquete({ ...s, otraOrden: null, medio: "app", ...(sigue ? { producto: sigue } : {}) }, null);
     return this.despuesDeLaEspera(x, pantallaDeCompra({ ...x, ahora: this.reloj() }));
   }
 
@@ -1185,14 +1227,21 @@ export class CompraDeVerdad implements MotorDeCompra {
     const orden = s.ordenDelPaquete;
     if (!orden) return s;
     aviso.avisar(s, "pagoBuscando");
+    let r = s;
     for (let i = 0; i < VECES_QUE_SE_MIRA_EL_PAGO; i++) {
       const c = await this.o.portero.pago(orden.id);
-      if (c.ok && c.datos.pagada) return this.listo(s, c.datos.sorteos.quedan);
-      if (!c.ok && esDeSesion(c)) return { ...s, sesionVencida: true };
+      if (!c.ok) {
+        if (esDeSesion(c)) return { ...r, sesionVencida: true };
+      } else if (c.datos.pagada) return this.listo(r, c.datos.sorteos.quedan);
+      else {
+        // Todavía sin pagar: lo que llegó queda guardado, y la pantalla dice lo que falta (también mientras se busca).
+        r = { ...r, cobro: cobroDe(orden, c.datos) };
+        aviso.avisar(r, "pagoBuscando");
+      }
       if (this.cerrada) break;
       await this.esperar(CADA_CUANTO_SE_MIRA_MS);
     }
-    return s;
+    return r;
   }
 
   /* ------------------------------------------------------------------ lo que se muestra además */
