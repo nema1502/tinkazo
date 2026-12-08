@@ -5,6 +5,7 @@ import {
   ESPERA_DEL_CANDADO_MS,
   type FinDelIntento,
   IntentoDeActivar,
+  type RelojDeLaActivacion,
   SIN_AVANCE_MS,
   TRAS_EL_VOTO_MS,
   VOTO_EN_VUELO_MS,
@@ -457,8 +458,8 @@ describe("lo que retiene el candado", () => {
   });
 
   /** Un intento que vota a los 2 s y deja el voto en vuelo hasta que la prueba lo conteste. */
-  function conElVotoEnVuelo() {
-    const intento = new IntentoDeActivar(relojDelNavegador());
+  function conElVotoEnVuelo(reloj: RelojDeLaActivacion = relojDelNavegador()) {
+    const intento = new IntentoDeActivar(reloj);
     const voto = diferida<void>();
     let sostenido: Seguida<void> | null = null;
     const carrera = seguir(
@@ -499,6 +500,55 @@ describe("lo que retiene el candado", () => {
     expect(v.carrera.listo).toBe(true);
     expect(v.sostenido()?.listo).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
+    expect(v.sostenido()?.listo).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("la hora de pared que salta 2 minutos adelante a los 10 s del voto no suelta el candado antes: sigue hasta los 65 s del reloj que solo avanza", async () => {
+    const v = conElVotoEnVuelo();
+    await vi.advanceTimersByTimeAsync(2_000 + 10_000);
+    vi.setSystemTime(Date.now() + 120_000);
+    // El intento vence por la hora de pared, pero el voto puede seguir en camino: el candado sigue.
+    await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS - 10_000);
+    expect(v.carrera.valor).toEqual({ fase: "despues", por: "tiempo", paso: null });
+    expect(v.sostenido()?.listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - TRAS_EL_VOTO_MS - 1);
+    expect(v.sostenido()?.listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(v.sostenido()?.listo).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("la hora de pared que retrocede 10 minutos a los 10 s del voto no traba el candado: se suelta a los 65 s del reloj que solo avanza", async () => {
+    const intento = new IntentoDeActivar(relojDelNavegador());
+    let sostenido: Seguida<void> | null = null;
+    seguir(
+      intento.correr<unknown>(() => {
+        const trabajo = (async (): Promise<string> => {
+          await intento.paso(espera(2_000), "verificacion");
+          intento.votar();
+          return "pendiente";
+        })();
+        sostenido = seguir(intento.sostener(trabajo));
+        return trabajo;
+      }, fin),
+    );
+    await vi.advanceTimersByTimeAsync(2_000 + 10_000);
+    vi.setSystemTime(Date.now() - 600_000);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - 10_000 - 1);
+    expect((sostenido as Seguida<void> | null)?.listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((sostenido as Seguida<void> | null)?.listo).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("sin reloj que solo avanza vale la hora de pared, como antes: con la hora 2 minutos adelante, el candado se suelta cuando el intento vence", async () => {
+    const r = relojDelNavegador();
+    const v = conElVotoEnVuelo({ ahora: r.ahora, programar: r.programar, alVolver: r.alVolver });
+    await vi.advanceTimersByTimeAsync(2_000 + 10_000);
+    vi.setSystemTime(Date.now() + 120_000);
+    await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS - 10_000);
+    expect(v.carrera.valor).toEqual({ fase: "despues", por: "tiempo", paso: null });
     expect(v.sostenido()?.listo).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });

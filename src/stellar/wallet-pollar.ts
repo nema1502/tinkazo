@@ -1004,13 +1004,14 @@ function conCandado<T>(nombre: string, f: () => Promise<T>): Promise<T> {
 const monotono = (): number => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
 
 /**
- * El voto anotado sigue dentro de su ventana (`VOTO_EN_VUELO_MS` desde el voto). Lo pasado es lo mayor entre la hora de
- * pared y el reloj que solo avanza: si la hora del celular retrocede, la ventana igual vence a los 65 segundos de verdad
- * (no queda trabada más), y nunca antes, porque con el voto todavía en camino no se vota otra vez. Con el celular dormido,
- * donde el reloj que solo avanza puede frenarse, vale la hora de pared.
+ * El voto anotado sigue dentro de su ventana (`VOTO_EN_VUELO_MS` desde el voto). Lo pasado se mide con el reloj que solo
+ * avanza y con nada más: la hora de pared cuenta únicamente si el navegador no tiene ese reloj. Así, si la hora del
+ * celular se corrige hacia atrás o hacia adelante, la ventana vence a los 65 segundos de verdad. Vencer tarde es seguro y
+ * vencer antes no, porque con el voto todavía en camino no se vota otra vez: ese reloj nunca corre de más, y si se frena
+ * con el celular dormido la ventana dura más (hasta 65 segundos al volver), y en ese rato el pedido se mira y no se vota.
  */
-function enSuVentana(voto: { en: number; enMonotono: number }): boolean {
-  return Math.max(Date.now() - voto.en, monotono() - voto.enMonotono) < VOTO_EN_VUELO_MS;
+function enSuVentana(voto: { enMonotono: number }): boolean {
+  return monotono() - voto.enMonotono < VOTO_EN_VUELO_MS;
 }
 
 /** Lo que devuelve `conCandadoAcotado` si el candado no se soltó a tiempo: otra pestaña lo tiene, y `f` no corrió. */
@@ -1473,12 +1474,13 @@ class PollarWallet implements SubmittingWallet {
   /** El intento de activar en curso en esta pestaña: dos toques dentro de su vigencia comparten uno solo. */
   #intento: { intento: IntentoDeActivar; promesa: Promise<ResultadoDeActivar> } | null = null;
   /**
-   * Los pedidos de crear la cuenta que esta página votó (o mandó a votar), con la hora de pared del voto, si ya contó
-   * como un voto fallado y si el voto sigue sin respuesta del proveedor. Mientras el voto pueda seguir en camino
-   * (`VOTO_EN_VUELO_MS` desde el voto) el pedido solo se mira. Pasado ese tiempo, si sigue pendiente y sin actividad, ese
-   * voto no entró: sale de acá (`#soltarElVotoQueNoEntro`). Se borran al cerrar sesión, como la marca de los votos fallados.
+   * Los pedidos de crear la cuenta que esta página votó (o mandó a votar), con el momento del voto en el reloj que solo
+   * avanza, si ya contó como un voto fallado y si el voto sigue sin respuesta del proveedor. Mientras el voto pueda seguir
+   * en camino (`VOTO_EN_VUELO_MS` desde el voto, `enSuVentana`) el pedido solo se mira. Pasado ese tiempo, si sigue
+   * pendiente y sin actividad, ese voto no entró: sale de acá (`#soltarElVotoQueNoEntro`). Se borran al cerrar sesión, como
+   * la marca de los votos fallados.
    */
-  readonly #votados = new Map<string, { en: number; enMonotono: number; contado: boolean; sinRespuesta: boolean }>();
+  readonly #votados = new Map<string, { enMonotono: number; contado: boolean; sinRespuesta: boolean }>();
   /** Una confirmación de este navegador en curso: cerrar sesión la espera antes de sacarlo de la cuenta. */
   #confirmacion: Promise<unknown> | null = null;
   /** La línea del USDC que la persona está activando con su botón: lo único que suma la rama angosta de la puerta. */
@@ -3886,7 +3888,7 @@ class PollarWallet implements SubmittingWallet {
     // camino, aunque la respuesta se pierda.
     if (this.#client !== client || this.#cuentaParaActivar(client) !== cuenta) throw new Error(ACTIVACION_SIN_CUENTA);
     intento.votar();
-    const anotado = { en: Date.now(), enMonotono: monotono(), contado: false, sinRespuesta: true };
+    const anotado = { enMonotono: monotono(), contado: false, sinRespuesta: true };
     this.#votados.set(pedido.id, anotado);
     /** El voto ya no está en camino: el proveedor contestó, o el pedido ya cerró. Suelta el candado cuando corresponda. */
     const contesto = (): void => {

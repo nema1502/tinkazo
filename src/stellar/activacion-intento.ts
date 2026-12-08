@@ -3,7 +3,8 @@
  * del voto, hasta cuándo puede salir el voto, cuánto se mira después y cuánto se retiene el candado entre pestañas.
  * Todo se mide con la hora de pared, no con el temporizador: un celular que congela los temporizadores en segundo plano
  * no estira el intento. Un intento que se pasó de su hora no vota nunca más, aunque la espera que lo trabó vuelva
- * después.
+ * después. Lo que se retiene el candado después de un voto, en cambio, se mide con un reloj que solo avanza: ahí vencer
+ * tarde es seguro y vencer antes no.
  *
  * Es puro: no conoce el kit ni la billetera, y el reloj se inyecta (la página usa el del navegador, las pruebas uno de
  * mentira). La billetera lo usa así: cada espera previa al voto pasa por `paso`, el voto sale solo después de `votar`
@@ -356,11 +357,13 @@ export class IntentoDeActivar {
     const listos = [...this.#sostenidos].filter(([, e]) => this.#terminado || e.trabajoListo).map(([soltar]) => soltar);
     if (listos.length === 0) return;
     if (this.#votoEnVuelo && this.#votoEn !== null) {
-      // Lo pasado desde el voto es lo mayor entre la hora de pared y el reloj que solo avanza: si la hora del celular
-      // retrocede, el candado igual se suelta a los 65 segundos de verdad, y nunca antes.
+      // Lo pasado desde el voto se mide con el reloj que solo avanza y con nada más (la hora de pared, solo si el reloj no
+      // lo tiene): si la hora del celular se corrige hacia atrás o hacia adelante, el candado se suelta a los 65 segundos
+      // de verdad. Ese reloj nunca corre de más: si se frena con el celular dormido, el candado dura más, que es lo seguro.
       const enMonotono = this.#votoEnMonotono;
-      const porElMonotono = enMonotono !== null && this.#reloj.monotono ? this.#reloj.monotono() - enMonotono : -Infinity;
-      const resta = VOTO_EN_VUELO_MS - Math.max(this.#reloj.ahora() - this.#votoEn, porElMonotono);
+      const pasado =
+        enMonotono !== null && this.#reloj.monotono ? this.#reloj.monotono() - enMonotono : this.#reloj.ahora() - this.#votoEn;
+      const resta = VOTO_EN_VUELO_MS - pasado;
       if (resta > 0) {
         this.#cancelarElVuelo ??= this.#reloj.programar(() => {
           this.#cancelarElVuelo = null;

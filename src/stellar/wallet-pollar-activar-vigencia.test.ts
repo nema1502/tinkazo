@@ -659,6 +659,46 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     expect(votos()).toBe("1");
   });
 
+  it("la hora de pared que salta 2 minutos adelante a los 10 s de un voto sin respuesta no vence nada antes: el toque siguiente mira sin votar y el candado sigue hasta los 65 s del reloj que solo avanza", async () => {
+    h.impl.relay = () => nunca();
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    // A los 10 s del voto el celular corrige su hora dos minutos hacia adelante.
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.setSystemTime(Date.now() + 120_000);
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(1);
+    expect(votos()).toBeNull();
+    expect(candado.tomado()).toBe(true);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - 10_000 - 1);
+    expect(candado.tomado()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(candado.tomado()).toBe(false);
+  });
+
+  it("sin reloj que solo avanza vale la hora de pared, como antes: con la hora 2 minutos adelante el voto sin respuesta ya venció, y el toque siguiente lo cuenta y vota", async () => {
+    const real = Object.getOwnPropertyDescriptor(globalThis, "performance");
+    Object.defineProperty(globalThis, "performance", { value: undefined, configurable: true, writable: true });
+    try {
+      h.impl.relay = () => nunca();
+      h.impl.get = async (id: string) => ({ ...pedido, id });
+      h.impl.settle = async (x: Pedido) => x;
+      seguir(pollarWallet.activarCuenta());
+      await hastaQue(() => veces("relay") === 1, "vota");
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.setSystemTime(Date.now() + 120_000);
+      seguir(pollarWallet.activarCuenta());
+      await hastaQue(() => veces("relay") === 2, "vota otra vez");
+      expect(votos()).toBe("1");
+    } finally {
+      if (real) Object.defineProperty(globalThis, "performance", real);
+    }
+  });
+
   it("dos votos sin respuesta seguidos llegan al tope de votos fallados, y sale el aviso de siempre", async () => {
     h.impl.relay = async () => {
       throw new kit.PollarNetworkError("Request timed out after 60000ms");
