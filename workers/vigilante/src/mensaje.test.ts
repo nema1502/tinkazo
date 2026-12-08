@@ -152,13 +152,13 @@ describe("las cifras", () => {
     expect(m.texto).toContain("20,0 XLM");
   });
 
-  it("los créditos que no cubren las compras con QR en curso: lo que reservan y cuánto falta, y que se frenan canjes y compras", () => {
+  it("los créditos que no cubren las compras con QR en curso: lo que reservan y cuánto falta, y que se frenan las compras nuevas y los canjes solo si hay compras cargadas", () => {
     const estado = estadoBien({ creditos: 2400, piso: 2000, margen: 400, reservasCompras: 530 });
     const m = mensajeDeAlerta({ claves: ["creditos-bajo-las-reservas"], problemas: [], recordatorio: false, arreglados: [], siguen: [] }, ctx(estado));
     expect(m.asunto).toBe("Créditos de Pollar bajo las compras en curso: cargá ya");
     const frase = m.texto.split("\n").find((l) => l.startsWith("Los créditos de Pollar no cubren"));
     expect(frase).toBe(
-      "Los créditos de Pollar no cubren las compras con QR en curso. Quedan 2.400, el piso es 2.000 y esas compras reservan 530, así que faltan 130. Ya no entran canjes de cupones ni compras nuevas.",
+      "Los créditos de Pollar no cubren las compras con QR en curso. Quedan 2.400, el piso es 2.000 y esas compras reservan 530, así que faltan 130. Ya no entran compras nuevas, ni canjes si hay compras cargadas.",
     );
     expect(m.texto).toMatch(/Qué hacer: Cargá créditos en el panel de Pollar ahora/);
     expect(m.texto).toContain("compra anular");
