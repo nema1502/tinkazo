@@ -52,7 +52,8 @@ import type { AnchorStep } from "./anchor";
  *   los temporizadores, y al volver se revisa la hora y se abandona lo que ya pasó de su tope. Un pedido sin tiempo en la
  *   etapa no se manda. La etapa de pedir dura como mucho 20 segundos y la duda, con la red leyéndose, unos 8 más: son hasta
  *   unos 28 segundos que la sala espera de más antes de que arranque el camino de siempre, mirando Guardando. Pasa con el
- *   servicio caído, colgado o con su red lenta, y una sola vez por pestaña: después el disyuntor lo deja de lado. Esos
+ *   servicio caído, colgado o con su red lenta, y una vez cada diez minutos por pestaña (y otra vez si se recarga): después
+ *   el disyuntor lo deja de lado. Esos
  *   segundos no suman al total: `grabar-sorteo.ts` se los descuenta al presupuesto del camino de siempre, con un mínimo de
  *   20 segundos, así que sala y servicio juntos no pasan de los 90 segundos de hoy. Un envío que el servicio dio por pendiente se espera como mucho `TOPE_DE_LA_SALA_MS` desde la
  *   entrada (lo que vive hoy la transacción de una cuenta de Google), y un repetido, `VISTO_SIN_RED_MS` desde que se vio.
