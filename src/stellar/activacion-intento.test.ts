@@ -481,6 +481,32 @@ describe("lo que retiene el candado", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("con el voto sin respuesta, que el trabajo termine no suelta el candado: sigue hasta los 65 s del voto", async () => {
+    const intento = new IntentoDeActivar(relojDelNavegador());
+    let sostenido: Seguida<void> | null = null;
+    const carrera = seguir(
+      intento.correr<unknown>(() => {
+        const trabajo = (async (): Promise<string> => {
+          await intento.paso(espera(2_000), "verificacion");
+          intento.votar();
+          // El voto se cortó: el trabajo mira el pedido y termina, sin respuesta del proveedor.
+          return "pendiente";
+        })();
+        sostenido = seguir(intento.sostener(trabajo));
+        return trabajo;
+      }, fin),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vacio();
+    expect(carrera.valor).toBe("pendiente");
+    expect((sostenido as Seguida<void> | null)?.listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - 1);
+    expect((sostenido as Seguida<void> | null)?.listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((sostenido as Seguida<void> | null)?.listo).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("dejar el intento con el voto en vuelo tampoco suelta el candado antes de que el voto conteste", async () => {
     const v = conElVotoEnVuelo();
     await vi.advanceTimersByTimeAsync(3_000);

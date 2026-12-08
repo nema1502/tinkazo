@@ -2,6 +2,7 @@ import { Account, Asset, Keypair, Networks, Operation, type Transaction, Transac
 import type { CosignRequest } from "@pollar/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { almacenEnMemoria, reiniciar } from "./pollar-falso";
+import { candadoDePrueba } from "./candado-de-prueba";
 import { errorKey } from "./errores";
 
 /**
@@ -100,6 +101,8 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", almacenEnMemoria());
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "info").mockImplementation(() => undefined);
+  // Un candado por prueba: un voto sin respuesta lo retiene 65 s, y no tiene que trabar a la prueba siguiente.
+  Object.defineProperty(navigator, "locks", { value: candadoDePrueba().locks, configurable: true, writable: true });
   h.billetera = { address: P, provisioning: "CREATING", existsOnStellar: false };
   pollarWallet.address = P;
   pedido = pedidoDe(buena());
@@ -121,6 +124,7 @@ afterEach(async () => {
   expect(h.llamadas).not.toContain("reject");
   expect(h.llamadas).not.toContain("cancel");
   await pollarWallet.disconnect();
+  Reflect.deleteProperty(navigator, "locks");
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -367,8 +371,18 @@ describe("cómo termina", () => {
     expect(votos()).toBe("1");
   });
 
-  it("con dos votos fallados en esta pestaña: pollar-activacion-tope, sin tocar la co-firma", async () => {
-    // Cada lectura trae un pedido nuevo: uno que esta página ya votó no se vota otra vez, se mira.
+  it("el mismo pedido votado y FAILED: el toque siguiente no lo vota otra vez ni cuenta, y falla igual", async () => {
+    h.impl.relay = async () => ({ status: 200, body: {}, request: { ...refrescado, status: "FAILED", activityId: "actividad-1" } });
+    h.impl.get = async (id: string) => ({ ...pedido, id, status: "FAILED", activityId: "actividad-1" });
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-fallo");
+    expect(votos()).toBe("1");
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-fallo");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+    expect(votos()).toBe("1");
+  });
+
+  it("con dos votos fallados en esta pestaña (dos pedidos distintos, para llegar al tope): pollar-activacion-tope, sin tocar la co-firma", async () => {
+    // Cada lectura trae un pedido nuevo: el que esta página ya votó no se vota otra vez, se mira.
     let n = 0;
     h.impl.pending = async () => [{ ...structuredClone(pedido), id: `pedido-${++n}` }];
     h.impl.relay = async () => ({ status: 200, body: {}, request: { ...refrescado, status: "FAILED", activityId: "actividad-1" } });

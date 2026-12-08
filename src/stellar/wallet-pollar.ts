@@ -9,7 +9,7 @@ import { configDelPortero } from "./patrocinio-config";
 import { STROOPS_POR_DOLAR, costoDelRetiro, cuentaDelRetiro } from "./retiro-config";
 import { entornoDelBuild } from "./venta-piloto";
 import { errorKey, esDeRed } from "./errores";
-import { ACTIVACION_TARDA, type FinDelIntento, IntentoDeActivar, relojDelNavegador } from "./activacion-intento";
+import { ACTIVACION_TARDA, type FinDelIntento, IntentoDeActivar, VOTO_EN_VUELO_MS, relojDelNavegador } from "./activacion-intento";
 import type { LecturaDeCotizacion, LoQueFalta, PasoDeVerificacion, PrecioDeCarga, QueSeAprueba, RutaDeBolivia } from "./rampa-pollar";
 import { ingresoPlanB } from "./ingreso-bandera";
 import { LEGACY_POLLAR_INTENT_KEY, TOPE_TOKEN_MS, VENTANA_RETOMA_MS, VENTANA_TOKEN_MS, leerMarcaPollar, pollarIntentKey, pollarKeyFor } from "./pollar-config";
@@ -1452,10 +1452,12 @@ class PollarWallet implements SubmittingWallet {
   /** El intento de activar en curso en esta pestaña: dos toques dentro de su vigencia comparten uno solo. */
   #intento: { intento: IntentoDeActivar; promesa: Promise<ResultadoDeActivar> } | null = null;
   /**
-   * Los pedidos de crear la cuenta que esta página ya votó (o mandó a votar): no se votan otra vez, se miran. Se borran
-   * al cerrar sesión, como la marca de los votos fallados.
+   * Los pedidos de crear la cuenta que esta página votó (o mandó a votar), con la hora de pared del voto, si ya contó
+   * como un voto fallado y si el voto sigue sin respuesta del proveedor. Mientras el voto pueda seguir en camino
+   * (`VOTO_EN_VUELO_MS` desde el voto) el pedido solo se mira. Pasado ese tiempo, si sigue pendiente y sin actividad, ese
+   * voto no entró: sale de acá (`#soltarElVotoQueNoEntro`). Se borran al cerrar sesión, como la marca de los votos fallados.
    */
-  readonly #votados = new Set<string>();
+  readonly #votados = new Map<string, { en: number; contado: boolean; sinRespuesta: boolean }>();
   /** Una confirmación de este navegador en curso: cerrar sesión la espera antes de sacarlo de la cuenta. */
   #confirmacion: Promise<unknown> | null = null;
   /** La línea del USDC que la persona está activando con su botón: lo único que suma la rama angosta de la puerta. */
@@ -3709,30 +3711,75 @@ class PollarWallet implements SubmittingWallet {
 
   /**
    * El intento dentro del candado entre pestañas, sin esperarlo más de lo que diga el intento: si otra pestaña lo tiene,
-   * pendiente, sin llamar al kit. Una vez tomado, el candado se retiene lo que diga `sostener`: hasta que termina el
-   * trabajo, o con el voto en vuelo, hasta que el voto conteste (con su tope), aunque el intento ya haya terminado.
+   * pendiente, sin llamar al kit. Una vez tomado, el candado se retiene lo que diga `sostener` (con un voto en vuelo, hasta
+   * que conteste o hasta `VOTO_EN_VUELO_MS` desde el voto), pero el resultado no lo espera: vuelve cuando termina el
+   * trabajo. Si esta página tiene un voto que todavía puede estar en camino, el candado puede tenerlo ella misma: el
+   * intento corre sin esperarlo y solo mira, así que no vota.
    */
   async #conElCandado(intento: IntentoDeActivar): Promise<ResultadoDeActivar> {
-    const en: { trabajo?: Promise<ResultadoDeActivar> } = {};
-    const r = await conCandadoAcotado(
+    if (this.#hayUnVotoEnCamino()) return this.#activar(intento, true);
+    let empezo!: (trabajo: Promise<ResultadoDeActivar> | null) => void;
+    const arranque = new Promise<Promise<ResultadoDeActivar> | null>((r) => (empezo = r));
+    const candado = conCandadoAcotado(
       CANDADO_DE_LA_ACTIVACION,
       () => {
-        if (!intento.puedeVotar()) return Promise.resolve();
-        en.trabajo = this.#activar(intento);
-        return intento.sostener(en.trabajo);
+        // Un candado que llega con el intento ya terminado no corre nada: lo que vuelve tarde no vota.
+        if (!intento.puedeVotar()) {
+          empezo(null);
+          return Promise.resolve();
+        }
+        const trabajo = this.#activar(intento, false);
+        empezo(trabajo);
+        return intento.sostener(trabajo);
       },
       intento.esperaDelCandado(),
       (cortar) => void intento.cuandoTermine(cortar),
     );
-    if (r === CANDADO_OCUPADO) {
+    // El candado sigue de fondo lo que diga `sostener`: su final ya no le importa al resultado.
+    candado.catch(() => undefined);
+    const primero = await Promise.race([candado, arranque.then((trabajo) => ({ trabajo }))]);
+    if (primero === CANDADO_OCUPADO) {
       console.warn("[tinkazo] activación: otra pestaña tiene la activación");
       return "pendiente";
     }
-    if (!en.trabajo) throw new Error(ACTIVACION_TARDA);
-    return en.trabajo;
+    if (!primero?.trabajo) throw new Error(ACTIVACION_TARDA);
+    return primero.trabajo;
   }
 
-  async #activar(intento: IntentoDeActivar): Promise<ResultadoDeActivar> {
+  /**
+   * Esta página votó hace menos de `VOTO_EN_VUELO_MS` y el voto sigue sin respuesta del proveedor: puede estar en camino,
+   * y esta misma página puede tener el candado por él.
+   */
+  #hayUnVotoEnCamino(): boolean {
+    const ahora = Date.now();
+    for (const voto of this.#votados.values()) if (voto.sinRespuesta && ahora < voto.en + VOTO_EN_VUELO_MS) return true;
+    return false;
+  }
+
+  /**
+   * Un pedido que esta página votó hace `VOTO_EN_VUELO_MS` o más y que sigue pendiente y sin actividad: ese voto no entró.
+   * Sale de la lista y cuenta como un voto fallado, si todavía no había contado. Devuelve si contó uno ahora. Con
+   * actividad, u otro estado, queda en la lista: se mira y no se vota nunca.
+   */
+  #soltarElVotoQueNoEntro(p: PedidoDeCofirma): boolean {
+    const voto = this.#votados.get(p.id);
+    if (!voto || Date.now() < voto.en + VOTO_EN_VUELO_MS || p.status !== "PENDING" || p.activityId) return false;
+    this.#votados.delete(p.id);
+    if (voto.contado) return false;
+    sumarVotoFallado();
+    return true;
+  }
+
+  /** Un voto de esta página que no terminó en activada: cuenta una sola vez como fallado. */
+  #contarElVotoFallado(id: string): void {
+    const voto = this.#votados.get(id);
+    if (voto?.contado) return;
+    sumarVotoFallado();
+    if (voto) voto.contado = true;
+  }
+
+  /** Con `soloMirar` (sin el candado), se mira la cuenta y no se vota nunca: si haría falta votar, pendiente. */
+  async #activar(intento: IntentoDeActivar, soloMirar: boolean): Promise<ResultadoDeActivar> {
     // 1. La cuenta y la red.
     const client = await intento.paso(this.#ensureClient(), "cliente");
     const cuenta = this.#cuentaParaActivar(client);
@@ -3757,6 +3804,8 @@ class PollarWallet implements SubmittingWallet {
       }
       return "no-hay";
     }
+    // Un voto de esta página que pasado su tiempo no entró sale de la lista, y cuenta en el tope si no había contado.
+    if (this.#soltarElVotoQueNoEntro(candidato) && votosFallados() >= TOPE_DE_VOTOS_FALLADOS) throw new Error(ACTIVACION_TOPE);
     // Ya tiene un voto, de antes o de esta página: no se pide de nuevo ni se vota, se mira cómo termina.
     if (candidato.activityId || this.#votados.has(candidato.id)) {
       intento.mirar();
@@ -3786,42 +3835,70 @@ class PollarWallet implements SubmittingWallet {
     const verificacion = await intento.paso(delKit(client.cosign.verify(pedido as unknown as CosignRequest)), "verificacion");
     if (!verificacion.ok || verificacion.localHash !== tx.hash) throw noAprobada("la verificación del kit");
     if (!propuestaEsLaNuestra(verificacion.proposal, cuenta, tx.hash, pedido.subOrgId ?? "")) throw noAprobada("la propuesta");
-    // 10. La cuenta otra vez, y el voto: solo si el intento todavía puede votar (si no, tarda y no sale nada). El pedido
-    // queda anotado antes de mandarlo: en esta página no se vota dos veces, aunque la respuesta se pierda.
+    // 10. La cuenta otra vez, y el voto: solo con el candado, y si el intento todavía puede votar (si no, tarda y no sale
+    // nada). El pedido queda anotado antes de mandarlo, con la hora: en esta página no se vota otra vez mientras ese voto
+    // pueda seguir en camino, aunque la respuesta se pierda.
     if (this.#client !== client || this.#cuentaParaActivar(client) !== cuenta) throw new Error(ACTIVACION_SIN_CUENTA);
+    if (soloMirar) {
+      intento.mirar();
+      return "pendiente";
+    }
     intento.votar();
-    this.#votados.add(pedido.id);
+    const anotado = { en: Date.now(), contado: false, sinRespuesta: true };
+    this.#votados.set(pedido.id, anotado);
+    /** El voto ya no está en camino: el proveedor contestó, o el pedido ya cerró. Suelta el candado cuando corresponda. */
+    const contesto = (): void => {
+      anotado.sinRespuesta = false;
+      intento.votoContesto();
+    };
     let votado: PedidoDeCofirma;
     /** El voto contestó bien: lo que falle después (la lectura del pedido) no lo deja votar otra vez. */
     let salio = false;
     try {
-      const res = await client.cosign.relay(verificacion.proposal.path, verificacion.proposal.body, { requestId: pedido.id }).finally(() => intento.votoContesto());
+      const res = await client.cosign.relay(verificacion.proposal.path, verificacion.proposal.body, { requestId: pedido.id }).then(
+        (r) => {
+          contesto();
+          return r;
+        },
+        (e: unknown) => {
+          // Para el candado, el voto deja de estar en vuelo solo con una respuesta del proveedor. Con un corte, o un error
+          // del que no se sabe si el voto salió, sigue en vuelo hasta `VOTO_EN_VUELO_MS` desde el voto.
+          if (codigoDelKit(e) === "SDK_COSIGN_REQUEST_NOT_PENDING" || esRechazoDelVoto(e)) contesto();
+          throw e;
+        },
+      );
       salio = true;
       votado = (res.request ?? (await client.cosign.get(pedido.id, { sync: true }))) as PedidoDeCofirma;
     } catch (e) {
-      if (codigoDelKit(e) === "SDK_COSIGN_REQUEST_NOT_PENDING") {
-        try {
-          votado = (await client.cosign.get(pedido.id, { sync: true })) as PedidoDeCofirma;
-        } catch (e2) {
-          sumarVotoFallado();
-          throw errorDeActivar(e2);
-        }
-      } else if (esCorteDelVoto(e)) {
+      if (!salio && codigoDelKit(e) === "SDK_COSIGN_REQUEST_NOT_PENDING") {
+        // Ya no estaba pendiente: el pedido ya tenía un voto. Se mira cómo termina, sin votar ni contar un voto fallado.
+        return this.#mirarElPedido(client, pedido.id, memoria, false);
+      }
+      if (esCorteDelVoto(e)) {
         // La respuesta se perdió y el voto pudo haber salido: no se vota otra vez, se mira cómo quedó el pedido. Si no
         // quedó activada, cuenta como un voto fallado (una falla cerrada ya la cuenta `#comoQuedo`).
         console.warn("[tinkazo] activación: el voto no contestó, se mira el pedido");
-        const r = await this.#mirarElPedido(client, pedido.id, memoria, true);
-        if (r !== "activada") sumarVotoFallado();
+        let r: ResultadoDeActivar;
+        try {
+          r = await this.#mirarElPedido(client, pedido.id, memoria, true);
+        } catch (e2) {
+          // Cerró con falla: el voto ya contestó.
+          contesto();
+          throw e2;
+        }
+        // Quedó activada: el voto ya no está en camino. Si sigue pendiente, sigue en vuelo para el candado.
+        if (r === "activada") contesto();
+        if (r !== "activada") this.#contarElVotoFallado(pedido.id);
         return r;
-      } else {
-        // El proveedor rechazó el voto con su propia respuesta: no quedó en camino, y un toque nuevo puede votar otra vez,
-        // con el tope de los votos fallados. Si el voto salió y falló la lectura de después, o si la respuesta no es del
-        // proveedor, el pedido queda anotado y se mira.
-        if (!salio && esRechazoDelVoto(e)) this.#votados.delete(pedido.id);
-        // Cuenta como un voto fallado, como siempre: no siempre se sabe si salió.
-        sumarVotoFallado();
-        throw errorDeActivar(e);
       }
+      // El proveedor rechazó el voto con su propia respuesta: no quedó en camino, y un toque nuevo puede votar otra vez,
+      // con el tope de los votos fallados. Si el voto salió y falló la lectura de después, o si el error no es una
+      // respuesta del proveedor (por ejemplo, la firma de este navegador antes de mandar), el pedido queda anotado y se
+      // mira hasta que pase su tiempo.
+      if (!salio && esRechazoDelVoto(e)) this.#votados.delete(pedido.id);
+      // Cuenta como un voto fallado, una sola vez: no siempre se sabe si salió.
+      this.#contarElVotoFallado(pedido.id);
+      throw errorDeActivar(e);
     }
     // 11. Cómo terminó. Si el voto salió y todavía no se cerró, se espera un poco; si sigue, queda pendiente.
     if (votado.status === "PENDING") {

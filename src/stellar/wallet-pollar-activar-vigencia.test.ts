@@ -2,6 +2,7 @@ import { Account, Keypair, Networks, Operation, type Transaction, TransactionBui
 import type { CosignRequest } from "@pollar/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { almacenEnMemoria, reiniciar } from "./pollar-falso";
+import { candadoDePrueba } from "./candado-de-prueba";
 import { ESPERA_DEL_CANDADO_MS, SIN_AVANCE_MS, TRAS_EL_VOTO_MS, VOTO_EN_VUELO_MS } from "./activacion-intento";
 
 /**
@@ -37,7 +38,6 @@ const kitReal = new kit.CosignManager({
 /** El `setImmediate` de verdad, tomado antes de que cada prueba ponga el reloj de mentira. */
 const inmediato = globalThis.setImmediate;
 const T0 = Date.parse("2026-12-08T12:00:00.000Z");
-const CANDADO = "tinkazo-activar";
 
 const patrocinador = Keypair.random();
 const persona = Keypair.random();
@@ -76,74 +76,6 @@ function pedidoDe(tx: Transaction): Pedido {
   };
 }
 const aprobado = (p: Pedido): Pedido => ({ ...p, status: "APPROVED", activityId: "actividad-1", submit: { hash: "abc", status: "SUCCESS" } });
-
-/**
- * Un candado de prueba fiel al del navegador en lo que usa la activación: exclusivo, una fila por nombre, `request(nombre,
- * f)` o `request(nombre, { signal }, f)`. Un pedido que espera se saca de la fila si su señal se corta, y rechaza con un
- * `AbortError`. Con otra opción (modo compartido, `ifAvailable` o `steal`) falla a la vista. `deOtraPestana` lo toma
- * hasta que la prueba lo suelte.
- */
-function candadoDePrueba() {
-  const filas = new Map<string, Array<() => void>>();
-  const tomados = new Set<string>();
-  const soltar = (nombre: string): void => {
-    tomados.delete(nombre);
-    filas.get(nombre)?.shift()?.();
-  };
-  const request = (nombre: string, ...resto: unknown[]): Promise<unknown> => {
-    const f = resto.length === 1 ? resto[0] : resto[1];
-    const o = (resto.length === 1 ? {} : resto[0]) as { signal?: AbortSignal; mode?: string; ifAvailable?: boolean; steal?: boolean };
-    if (typeof f !== "function" || (o.mode !== undefined && o.mode !== "exclusive") || o.ifAvailable || o.steal) {
-      return Promise.reject(new TypeError("el candado de prueba solo conoce request(nombre, f) y request(nombre, { signal }, f)"));
-    }
-    return new Promise((resolver, rechazar) => {
-      const correr = (): void => {
-        o.signal?.removeEventListener("abort", alCortar);
-        tomados.add(nombre);
-        Promise.resolve()
-          .then(() => (f as (c: { name: string; mode: string }) => unknown)({ name: nombre, mode: "exclusive" }))
-          .then(
-            (v) => {
-              soltar(nombre);
-              resolver(v);
-            },
-            (e: unknown) => {
-              soltar(nombre);
-              rechazar(e);
-            },
-          );
-      };
-      const alCortar = (): void => {
-        const fila = filas.get(nombre) ?? [];
-        const i = fila.indexOf(correr);
-        if (i < 0) return;
-        fila.splice(i, 1);
-        rechazar(new DOMException("The request was aborted.", "AbortError"));
-      };
-      if (o.signal?.aborted) {
-        rechazar(new DOMException("The request was aborted.", "AbortError"));
-        return;
-      }
-      if (!tomados.has(nombre)) {
-        correr();
-        return;
-      }
-      filas.set(nombre, [...(filas.get(nombre) ?? []), correr]);
-      o.signal?.addEventListener("abort", alCortar, { once: true });
-    });
-  };
-  return {
-    locks: { request } as unknown as LockManager,
-    deOtraPestana(): () => void {
-      let suelta!: () => void;
-      const hastaSoltar = new Promise<void>((r) => (suelta = r));
-      void request(CANDADO, () => hastaSoltar);
-      return suelta;
-    },
-    tomado: (): boolean => tomados.has(CANDADO),
-    enFila: (): number => filas.get(CANDADO)?.length ?? 0,
-  };
-}
 
 interface Seguida<T> {
   listo: boolean;
@@ -358,27 +290,41 @@ describe("después del voto, se mira un rato y no se vota otra vez", () => {
     expect(consola()).toContain("[tinkazo] activación: el voto salió y no se cerró a tiempo");
   });
 
-  it("un voto que no contesta nunca: pendiente a los 20 s, y ni el toque siguiente ni uno después lo vuelven a votar", async () => {
+  it("un voto que no contesta nunca: pendiente a los 20 s, esta pestaña mira sin esperar el candado, otra lo espera hasta los 65 s del voto, y después, sin actividad, se vota otra vez contando uno", async () => {
     h.impl.relay = () => nunca();
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
     const r = seguir(pollarWallet.activarCuenta());
     await hastaQue(() => veces("relay") === 1, "vota");
     await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS);
     expect(r.valor).toBe("pendiente");
-    // Con el voto en vuelo el candado sigue tomado: el toque siguiente espera 8 s y mira la cuenta, sin llamar al kit.
+    expect(votos()).toBeNull();
+    // Con el voto sin respuesta el candado sigue tomado, y otra pestaña lo espera.
     expect(candado.tomado()).toBe(true);
-    h.llamadas = [];
+    const otra = seguir(navigator.locks.request("tinkazo-activar", async () => "otra"));
+    await dejarCorrer();
+    expect(candado.enFila()).toBe(1);
+    // El toque siguiente de esta pestaña no espera su propio candado: mira el pedido, sin pedirlo de nuevo ni votar.
     const r2 = seguir(pollarWallet.activarCuenta());
-    await vi.advanceTimersByTimeAsync(ESPERA_DEL_CANDADO_MS);
+    await hastaQue(() => r2.listo, "termina el segundo sin esperar el candado");
     expect(r2.valor).toBe("pendiente");
-    expect(llamadasAlKit()).toEqual([]);
-    // A los 65 s del voto se suelta, y el pedido que esta página ya votó se mira: no se pide de nuevo ni se vota.
-    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    expect(veces("refresh")).toBe(1);
+    expect(veces("relay")).toBe(1);
+    // A los 65 s del voto se suelta, y la otra pestaña lo toma.
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - TRAS_EL_VOTO_MS - 1);
+    expect(otra.listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await dejarCorrer();
+    expect(otra.valor).toBe("otra");
     expect(candado.tomado()).toBe(false);
+    // Pasado ese tiempo, con el pedido pendiente y sin actividad, ese voto no entró: cuenta uno y se vota otra vez.
+    h.impl.relay = async () => ({ status: 200, body: {}, request: aprobado(refrescado ?? pedido) });
+    h.impl.get = async (id: string) => aprobado({ ...pedido, id });
     const r3 = seguir(pollarWallet.activarCuenta());
-    await hastaQue(() => r3.listo, "termina");
+    await hastaQue(() => r3.listo, "termina el tercero");
     expect(r3.valor).toBe("activada");
-    expect(veces("refresh")).toBe(0);
-    expect(veces("relay")).toBe(0);
+    expect(veces("relay")).toBe(2);
+    expect(votos()).toBe("1");
   });
 
   it("el voto cuya respuesta se pierde y el pedido quedó aprobado: activada sin contar, y el toque siguiente no vota", async () => {
@@ -448,6 +394,125 @@ describe("después del voto, se mira un rato y no se vota otra vez", () => {
     expect(r.valor).toBe("pendiente");
     expect(veces("relay")).toBe(0);
     expect(votos()).toBeNull();
+  });
+});
+
+describe("un voto sin respuesta no deja la página sin votar para siempre", () => {
+  /** El voto falla como diga `primero` y los siguientes salen bien. El pedido sigue pendiente y sin actividad. */
+  function votoQueFallaUnaVez(primero: () => never): void {
+    let vez = 0;
+    h.impl.relay = async () => {
+      if (++vez === 1) primero();
+      return { status: 200, body: {}, request: aprobado(refrescado ?? pedido) };
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+  }
+
+  it.each([
+    [
+      "un corte",
+      () => {
+        throw new kit.PollarNetworkError("Request timed out after 60000ms");
+      },
+      "pendiente",
+    ],
+    [
+      "un error que no es del kit (la firma de este navegador antes de mandar)",
+      () => {
+        throw new DOMException("la llave no firmó", "OperationError");
+      },
+      "pollar-activacion-fallo",
+    ],
+  ] as const)("con %s: a los 10 s el toque siguiente solo mira, y pasados los 65 s, sin actividad, vota otra vez", async (_que, primero, como) => {
+    votoQueFallaUnaVez(primero);
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(r1.valor ?? errorDe(r1)).toBe(como);
+    expect(votos()).toBe("1");
+    // Sin respuesta del proveedor, el candado queda tomado por el voto.
+    expect(candado.tomado()).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(1);
+    expect(votos()).toBe("1");
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - 10_000);
+    expect(candado.tomado()).toBe(false);
+    h.impl.get = async (id: string) => aprobado({ ...pedido, id });
+    const r3 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r3.listo, "termina el tercero");
+    expect(r3.valor).toBe("activada");
+    expect(veces("relay")).toBe(2);
+    // Ese voto ya había contado: no cuenta dos veces.
+    expect(votos()).toBe("1");
+  });
+
+  it("pasados los 65 s, si el pedido muestra actividad, se mira y no se vota nunca", async () => {
+    votoQueFallaUnaVez(() => {
+      throw new kit.PollarNetworkError("Request timed out after 60000ms");
+    });
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS + 1_000);
+    h.impl.pending = async () => [{ ...structuredClone(pedido), activityId: "actividad-1" }];
+    h.impl.get = async (id: string) => ({ ...pedido, id, activityId: "actividad-1" });
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(1);
+    expect(veces("refresh")).toBe(1);
+    expect(votos()).toBe("1");
+  });
+
+  it("dos votos sin respuesta seguidos llegan al tope de votos fallados, y sale el aviso de siempre", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 60000ms");
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(votos()).toBe("1");
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(2);
+    expect(votos()).toBe("2");
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    const r3 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r3.listo, "termina el tercero");
+    expect(errorDe(r3)).toBe("pollar-activacion-tope");
+    expect(veces("relay")).toBe(2);
+  });
+
+  it("un voto que el proveedor contesta suelta el candado en el acto", async () => {
+    votoQueFallaUnaVez(() => {
+      throw new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" });
+    });
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(errorDe(r1)).toBe("SDK_CREDITS_INSUFFICIENT");
+    await dejarCorrer();
+    expect(candado.tomado()).toBe(false);
+  });
+
+  it("después de que el pedido ya no estaba pendiente, una lectura que vence: pendiente, sin contar un voto fallado", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarApiError("SDK_COSIGN_REQUEST_NOT_PENDING", { code: "SDK_COSIGN_REQUEST_NOT_PENDING", status: "APPROVED" });
+    };
+    h.impl.get = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 10000ms");
+    };
+    const r = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r.listo, "termina");
+    expect(r.valor).toBe("pendiente");
+    expect(votos()).toBeNull();
+    expect(veces("relay")).toBe(1);
+    await dejarCorrer();
+    expect(candado.tomado()).toBe(false);
   });
 });
 

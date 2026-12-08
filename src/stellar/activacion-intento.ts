@@ -20,8 +20,11 @@ export const TRAS_EL_VOTO_MS = 20_000;
 /** Lo más que se espera el candado de otra pestaña antes de pasar a mirar la cuenta. */
 export const ESPERA_DEL_CANDADO_MS = 8_000;
 /**
- * Con el voto en vuelo cuando termina el intento, hasta cuándo se retiene el candado, desde el voto: el voto del kit
- * tiene un minuto de reloj y otra pestaña no debe votar el mismo pedido mientras tanto.
+ * Con el voto en vuelo (sin respuesta del proveedor), hasta cuándo se retiene el candado, desde el voto, aunque el
+ * intento o su trabajo ya hayan terminado: el voto del kit tiene un minuto de reloj y otra pestaña no debe votar el mismo
+ * pedido mientras tanto. Es también lo que esta página espera antes de dar por no entrado un voto sin respuesta. Un
+ * límite conocido: el minuto del kit cuenta desde que sale el pedido, después de la firma de este navegador, así que una
+ * firma que tarde más de 5 segundos antes de mandar el voto deja corto el candado.
  */
 export const VOTO_EN_VUELO_MS = 65_000;
 /** El error de un intento que se quedó sin tiempo antes del voto: nada se votó. */
@@ -107,7 +110,8 @@ export class IntentoDeActivar {
   #dejarDeOir: (() => void) | null = null;
   #cancelarElVuelo: (() => void) | null = null;
   readonly #alTerminarEl = new Set<() => void>();
-  readonly #sostenidos = new Set<() => void>();
+  /** Cada `sostener` en curso, con cómo soltarlo y si su trabajo ya terminó. */
+  readonly #sostenidos = new Map<() => void, { trabajoListo: boolean }>();
 
   constructor(reloj: RelojDeLaActivacion = relojDelNavegador(), o: { hasta?: number } = {}) {
     this.#reloj = reloj;
@@ -197,7 +201,10 @@ export class IntentoDeActivar {
     this.#armar();
   }
 
-  /** El voto contestó, bien o mal: ya no está en vuelo. */
+  /**
+   * El voto contestó, bien o con una respuesta del proveedor: ya no está en vuelo. Con un corte, o un error del que no se
+   * sabe si el voto salió, no se llama: el voto sigue en vuelo hasta `VOTO_EN_VUELO_MS` desde el voto.
+   */
   votoContesto(): void {
     this.#votoEnVuelo = false;
     this.#revisarLoSostenido();
@@ -272,8 +279,9 @@ export class IntentoDeActivar {
   }
 
   /**
-   * Lo que retiene el candado entre pestañas: se suelta cuando termina el trabajo, o cuando termina el intento sin un voto
-   * en vuelo. Con el voto en vuelo, cuando el voto contesta o a los `VOTO_EN_VUELO_MS` del voto, lo que llegue primero.
+   * Lo que retiene el candado entre pestañas: se suelta cuando termina el trabajo o el intento, lo primero, si no hay un
+   * voto en vuelo. Con el voto en vuelo, cuando el voto contesta o a los `VOTO_EN_VUELO_MS` del voto, lo que llegue
+   * primero, aunque el trabajo ya haya terminado.
    */
   sostener(trabajo: Promise<unknown>): Promise<void> {
     return new Promise<void>((resolver) => {
@@ -288,8 +296,13 @@ export class IntentoDeActivar {
         }
         resolver();
       };
-      this.#sostenidos.add(soltar);
-      trabajo.then(soltar, soltar);
+      const estado = { trabajoListo: false };
+      this.#sostenidos.set(soltar, estado);
+      const alTerminarElTrabajo = (): void => {
+        estado.trabajoListo = true;
+        this.#revisarLoSostenido();
+      };
+      trabajo.then(alTerminarElTrabajo, alTerminarElTrabajo);
       this.#revisarLoSostenido();
     });
   }
@@ -332,7 +345,9 @@ export class IntentoDeActivar {
   }
 
   #revisarLoSostenido(): void {
-    if (!this.#terminado || this.#sostenidos.size === 0) return;
+    // Los que ya se pueden soltar: con el intento terminado, todos, y si no, los de un trabajo que terminó.
+    const listos = [...this.#sostenidos].filter(([, e]) => this.#terminado || e.trabajoListo).map(([soltar]) => soltar);
+    if (listos.length === 0) return;
     if (this.#votoEnVuelo && this.#votoEn !== null) {
       const resta = this.#votoEn + VOTO_EN_VUELO_MS - this.#reloj.ahora();
       if (resta > 0) {
@@ -345,6 +360,6 @@ export class IntentoDeActivar {
     }
     this.#cancelarElVuelo?.();
     this.#cancelarElVuelo = null;
-    for (const soltar of [...this.#sostenidos]) soltar();
+    for (const soltar of listos) soltar();
   }
 }
