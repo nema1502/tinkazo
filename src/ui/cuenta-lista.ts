@@ -1661,12 +1661,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       const p = await leerElPagoDe(o.id);
       if (cerrado || n !== pedidosDeOrden) return;
       if (p?.ok) {
-        // Pagada: la orden no se guarda para pagar, como en Sumar sorteos, y el acceso lo dice el servidor. Si todavía no
-        // lo da, queda su error sin ningún dato para pagar, y el paquete vuelve a pedir la orden y a preguntar.
-        if (p.datos.pagada) {
-          volverDeLaCompra();
-          return alLlegarElPago();
-        }
+        // Pagada: la orden no se guarda para pagar y el acceso lo dice el servidor (`alLlegarElPago`, que suelta la orden
+        // antes de esperar el estado). Si todavía no lo da, queda su error y el paquete vuelve a pedir y a preguntar.
+        if (p.datos.pagada) return alLlegarElPago();
         ponerLaOrden(o, faltaDe(p.datos.recibido, p.datos.total));
         // Con una parte ya llegada, el saldo pagaría el total: lo que falta va por los datos para pagar.
         if (compra.falta !== null && compra.medio === "saldo") compra.medio = "app";
@@ -1738,12 +1735,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * Llegó el pago: el acceso lo dice el servidor (`/v1/alta/estado`), nunca el sitio. Con el acceso, «Recibimos tu pago.»
-   * y «Activar mi cuenta», que espera el toque de la persona. Si el estado todavía no lo ve, queda el error: desde los
-   * datos para pagar, Probar de nuevo vuelve a mirar el pago, y si la orden ya estaba pagada al pedirla, el paquete la
-   * pide y pregunta otra vez.
+   * y «Activar mi cuenta», que espera el toque de la persona. La orden pagada se suelta antes de esperar el estado, como
+   * en Sumar sorteos: si el estado todavía no lo ve, queda el error sin ningún dato para pagar, y el paquete pide la
+   * orden y pregunta otra vez.
    */
   async function alLlegarElPago(): Promise<void> {
     if (!acceso) return;
+    // Pagada, por el sondeo o por la pregunta de antes de mostrarla: la orden ya no se paga. Mientras se lee el estado, la
+    // caja queda ocupada y sin ningún dato para pagar.
+    volverDeLaCompra();
+    compra.fase = "pidiendo";
+    pintar();
     let e: ResultadoDeAlta<EstadoDeAlta>;
     try {
       e = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
@@ -1767,6 +1769,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       pintar();
       return;
     }
+    // Sin el acceso: el motivo, y el paquete pide la orden y pregunta otra vez.
+    compra.fase = "ofrecer";
     compra.error = e.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(e);
     compra.arreglo = e.ok ? "probar" : arregloDe(e);
     pintar();
