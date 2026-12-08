@@ -80,3 +80,37 @@ const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
  * coreano (U+3164 y sus parientes), que se usan para nombres "en blanco".
  */
 export const withoutInvisibles = (s: string): string => s.replace(IGNORABLE, "");
+
+/** Un indicador regional: dos de ellos seguidos forman una bandera. */
+const esIndicadorRegional = (punto: number | undefined): boolean => punto !== undefined && punto >= 0x1f1e6 && punto <= 0x1f1ff;
+
+/** Una mitad de un par sustituto que no tiene la otra. Se mira por unidades de UTF-16 a propósito. */
+const SUSTITUTO_SUELTO = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * Quita las mitades sueltas de un par sustituto y corta el texto a `maximo` unidades de UTF-16 sin dejar medio emoji. Si el
+ * corte cae entre las dos mitades de un carácter, esa mitad se descarta, y si deja un indicador regional sin su pareja (media
+ * bandera), también. Después se vuelven a sacar los invisibles: un corte dentro de una secuencia con unión deja la unión
+ * colgando al final, y la sala rechaza un texto que cambia al sacarle los invisibles.
+ */
+export function cortarSinPartirEmoji(texto: string, maximo: number): string {
+  const completo = texto.replace(SUSTITUTO_SUELTO, "");
+  if (completo.length <= maximo) return completo;
+  const corte = completo.slice(0, maximo);
+  const ultimo = corte.charCodeAt(corte.length - 1);
+  const siguiente = completo.charCodeAt(maximo);
+  const partido = ultimo >= 0xd800 && ultimo <= 0xdbff && siguiente >= 0xdc00 && siguiente <= 0xdfff;
+  const entero = partido ? corte.slice(0, -1) : corte;
+  const puntos = Array.from(entero);
+  let regionales = 0;
+  while (esIndicadorRegional(puntos[puntos.length - 1 - regionales]?.codePointAt(0))) regionales += 1;
+  return stripInvisibles(regionales % 2 === 1 ? puntos.slice(0, -1).join("") : entero);
+}
+
+/** Lo que no se ve: espacios de cualquier clase, caracteres que Unicode marca como ignorables al dibujar y el espacio braille. */
+const SIN_NADA_QUE_SE_VEA = /^[\p{White_Space}\p{Default_Ignorable_Code_Point}\u{2800}]*$/u;
+
+/** Verdadero si el texto está vacío o solo trae caracteres que no se ven. */
+export function sinNadaQueSeVea(texto: string): boolean {
+  return SIN_NADA_QUE_SE_VEA.test(texto);
+}
