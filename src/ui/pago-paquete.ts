@@ -218,7 +218,9 @@ function lineaSola(e: EstadoDelPaquete, o: OrdenDePago, hayError: boolean): { te
   if (hayError) return { textos: [], nota: null };
   const nota = conOtraCantidad(e, conDados(e, notaDelPago({ ...e, noVisto: false })));
   if (nota?.clave === "pagoTarda") return { textos: [], nota: { clave: "pagoTardaSolo" } };
-  return nota ? { textos: [], nota } : { textos: [{ clave: "pagoLlegar", vars: { total: precioVisible(o.usdc, e.idioma) } }], nota: null };
+  if (nota) return { textos: [], nota };
+  // Sin saber todavía cuánto llegó: si la orden es de otra cantidad, ese aviso va en lugar de cuánto tiene que llegar.
+  return conAvisoPrevio(e, { textos: [{ clave: "pagoLlegar", vars: { total: precioVisible(o.usdc, e.idioma) } }], nota: null });
 }
 
 /**
@@ -252,7 +254,20 @@ function conOtraCantidad(e: EstadoDelPaquete, nota: Texto | null): Texto | null 
   if (nota?.clave !== "pagoFalta" || e.ordenDeOtraCantidad === null || !e.falta) return nota;
   const falta = faltaPara(e.falta.recibido, e.falta.total);
   if (!/[1-9]/.test(falta)) return nota;
-  return { clave: "pagoFaltaOtraCantidad", vars: { n: String(e.ordenDeOtraCantidad), falta: precioVisible(falta, e.idioma) } };
+  const n = e.ordenDeOtraCantidad;
+  return { clave: n === 1 ? "pagoFaltaOtraCantidad1" : "pagoFaltaOtraCantidad", vars: { n: String(n), falta: precioVisible(falta, e.idioma) } };
+}
+
+/**
+ * La orden que volvió es de otra cantidad y todavía no se sabe cuánto llegó (la primera consulta no volvió, o falló): el
+ * aviso de la compra anterior, sin el monto, en lugar de la línea de cómo pagar. Sin eso, la línea diría cuánto tiene
+ * que llegar con el total de esa orden, como si fuera lo elegido. Con la línea ya ocupada por lo que pasó con el pago,
+ * o con un error a la vista, queda tal cual.
+ */
+function conAvisoPrevio(e: Pick<EstadoDelPaquete, "ordenDeOtraCantidad">, linea: { textos: Texto[]; nota: Texto | null }): { textos: Texto[]; nota: Texto | null } {
+  const n = e.ordenDeOtraCantidad;
+  if (n === null || linea.nota || linea.textos.length === 0) return linea;
+  return { textos: [], nota: { clave: n === 1 ? "pagoOtraCantidad1" : "pagoOtraCantidad", vars: { n: String(n) } } };
 }
 
 /**
@@ -365,7 +380,7 @@ export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
   // El producto por unidad se mira solo desde que se muestra la orden.
   if (e.solo) return vistaMirandoSola(e, o, error, cerrar);
   const secundarios: BotonDelPaquete[] = e.tarda && !e.noLlego && !e.buscando ? [boton("no-llego", "pagoNoLlegoBoton", { forma: "texto" })] : [];
-  const linea = lineaDelPago(e, !!error);
+  const linea = conAvisoPrevio(e, lineaDelPago(e, !!error));
   return {
     textos: linea.textos,
     // Estoy en Bolivia lleva a la compra con QR, que es de paquetes fijos: con el producto por unidad no se ofrece.
@@ -779,7 +794,8 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     pintar();
   }
 
-  async function pedir(p: ProductoALaVenta, medio: string): Promise<void> {
+  async function pedir(p: ProductoALaVenta, medioElegido: string): Promise<void> {
+    let medio = medioElegido;
     const n = ++pedidos;
     volverAEmpezar();
     e.elegido = p;
@@ -798,6 +814,10 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     if (r.ok) {
       e.orden = r.datos;
       e.ordenDeOtraCantidad = pedida !== null && r.datos.sorteos !== pedida ? r.datos.sorteos : null;
+      // Una orden de otra cantidad ya tiene plata recibida: con el saldo se pagaría entera, sin descontarla y sin avisar.
+      // Va por los datos para pagar de siempre, donde está el aviso y se mira cuánto llegó, sin cobrar nada del saldo.
+      if (e.ordenDeOtraCantidad !== null) medio = "app";
+      e.medio = medio;
       e.fase = "pagando";
       if (reloj) clearTimeout(reloj);
       reloj = null;

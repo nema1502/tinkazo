@@ -212,18 +212,32 @@ describe("comprar se ve simple", () => {
     expect(filas).toBeGreaterThan(300);
   });
 
-  it("una orden de otra cantidad que la elegida se dice en una sola línea de 14 palabras como mucho, en los dos idiomas", () => {
+  it("una orden de otra cantidad que la elegida se dice en una sola línea de 14 palabras como mucho, en los dos idiomas, con y sin saber cuánto llegó", () => {
+    const claves = new Set<string>();
     for (const l of IDIOMAS) {
       for (const solo of [false, true]) {
-        const v = vistaDelPaquete({ ...paqueteInicial(l, "a•••@gmail.com"), fase: "pagando", paquetes: [P10], elegido: P10, orden: orden("p10", "9"), falta: { recibido: "4.5", total: "9" }, ordenDeOtraCantidad: 50, solo });
-        const quien = `${l} ${solo}`;
-        expect(v.nota?.clave, quien).toBe("pagoFaltaOtraCantidad");
-        const lineas = [...v.textos, ...(v.nota ? [v.nota] : []), ...(v.error ? [v.error] : [])];
-        expect(lineas.length, quien).toBe(1);
-        const nota = v.nota as Texto;
-        expect(palabras(poner(l, nota)), `${quien} ${poner(l, nota)}`).toBeLessThanOrEqual(14);
+        // El caso real (50 sorteos por 25 dólares, llegaron 0,40), con las cifras más largas posibles, y la orden de un sorteo.
+        for (const [n, falta, esperada] of [
+          [50, { recibido: "0.4", total: "25" }, "pagoFaltaOtraCantidad"],
+          [1000, { recibido: "0.4", total: "1234.5" }, "pagoFaltaOtraCantidad"],
+          [1, { recibido: "0.1", total: "0.5" }, "pagoFaltaOtraCantidad1"],
+          [50, null, "pagoOtraCantidad"],
+          [1000, null, "pagoOtraCantidad"],
+          [1, null, "pagoOtraCantidad1"],
+        ] as const) {
+          const v = vistaDelPaquete({ ...paqueteInicial(l, "a•••@gmail.com"), fase: "pagando", paquetes: [P10], elegido: P10, orden: orden("p10", "25"), falta, ordenDeOtraCantidad: n, solo });
+          const quien = `${l} ${solo} ${n} ${falta ? "falta" : "sin saber"}`;
+          expect(v.nota?.clave, quien).toBe(esperada);
+          claves.add(esperada);
+          const lineas = [...v.textos, ...(v.nota ? [v.nota] : []), ...(v.error ? [v.error] : [])];
+          expect(lineas.length, quien).toBe(1);
+          const nota = v.nota as Texto;
+          expect(palabras(poner(l, nota)), `${quien} ${poner(l, nota)}`).toBeLessThanOrEqual(14);
+        }
       }
     }
+    // Las cuatro claves, en los dos idiomas.
+    expect([...claves].sort()).toEqual(["pagoFaltaOtraCantidad", "pagoFaltaOtraCantidad1", "pagoOtraCantidad", "pagoOtraCantidad1"]);
   });
 
   it("pagando, lo que no hace falta para pagar va plegado en Más detalles, y los datos van como datos", () => {
