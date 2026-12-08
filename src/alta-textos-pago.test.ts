@@ -89,8 +89,8 @@ describe("los textos del pago", () => {
   });
 
   it("la línea de una orden de otra cantidad existe en los dos idiomas, palabra por palabra", () => {
-    expect(TEXTOS_ALTA_PAGO.es.pagoFaltaOtraCantidad).toBe("Compra a medias de {n} sorteos: llegaron {recibido} de {total} USDC. Mandá el resto.");
-    expect(TEXTOS_ALTA_PAGO.en.pagoFaltaOtraCantidad).toBe("Part-paid purchase of {n} draws: {recibido} of {total} USDC arrived. Send the rest.");
+    expect(TEXTOS_ALTA_PAGO.es.pagoFaltaOtraCantidad).toBe("Compra anterior de {n} sorteos: faltan {falta}. Mandalos con la misma nota.");
+    expect(TEXTOS_ALTA_PAGO.en.pagoFaltaOtraCantidad).toBe("Earlier purchase of {n} draws: {falta} left. Send it with the same memo.");
   });
 
   it("los casos de después de «No llegó» existen en los dos idiomas, palabra por palabra", () => {

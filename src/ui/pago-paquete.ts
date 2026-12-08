@@ -245,12 +245,14 @@ function conDados(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
 
 /**
  * Pagando por unidad, si la orden que volvió es de otra cantidad que la elegida y lo que llegó de menos todavía no dio
- * sorteos, la nota dice de cuántos sorteos es esa orden. Se aplica después de `conDados`: con sorteos dados esa nota ya
- * es `pagoFaltaDados` y acá queda tal cual.
+ * sorteos, la nota dice de cuántos sorteos es esa orden y cuánto falta, ya restado: el panel muestra el monto entero de
+ * la orden. Se aplica después de `conDados`: con sorteos dados esa nota ya es `pagoFaltaDados` y acá queda tal cual.
  */
 function conOtraCantidad(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
-  if (nota?.clave !== "pagoFalta" || e.ordenDeOtraCantidad === null) return nota;
-  return { clave: "pagoFaltaOtraCantidad", vars: { ...(nota.vars ?? {}), n: String(e.ordenDeOtraCantidad) } };
+  if (nota?.clave !== "pagoFalta" || e.ordenDeOtraCantidad === null || !e.falta) return nota;
+  const falta = faltaPara(e.falta.recibido, e.falta.total);
+  if (!/[1-9]/.test(falta)) return nota;
+  return { clave: "pagoFaltaOtraCantidad", vars: { n: String(e.ordenDeOtraCantidad), falta: precioVisible(falta, e.idioma) } };
 }
 
 /**
