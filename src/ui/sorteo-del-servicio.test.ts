@@ -6,6 +6,7 @@ import {
   DISYUNTOR_CORTO_MS,
   DISYUNTOR_MS,
   TOPE_DE_LA_DUDA_SIN_RED_MS,
+  TOPE_DE_LECTURA_MS,
   type Fuentes,
   type FinDelServicio,
   type Ganadores,
@@ -484,6 +485,29 @@ describe("la última lectura de la duda", () => {
     expect(transcurrido()).toBeLessThanOrEqual(90_500);
   });
 
+  it("un error rápido del RPC en la última ventana es un error de verdad: avisa al RPC aunque quede menos que el tope de la lectura", async () => {
+    const tiempos: number[] = [];
+    const avisos: number[] = [];
+    const m = armar({
+      pedir: async () => ({ accion: "incierto" }),
+      leer: async () => {
+        tiempos.push(transcurrido());
+        throw new Error("rpc caído");
+      },
+    });
+    m.alFallar.mockImplementation(() => void avisos.push(transcurrido()));
+    const r = await correr(sortear(m));
+    expect(pasoDe(r)).toBe("error");
+    expect(((r as { error: Error }).error.cause as Error).message).toBe("rpc caído");
+    // La última lectura empieza con menos plazo por delante que su propio tope y el RPC la rechaza al instante.
+    const ultima = tiempos.at(-1) ?? 0;
+    expect(TOPE_DE_LA_DUDA_SIN_RED_MS - ultima).toBeGreaterThan(0);
+    expect(TOPE_DE_LA_DUDA_SIN_RED_MS - ultima).toBeLessThan(TOPE_DE_LECTURA_MS);
+    // Esa también avisa al RPC, como todas: no la cortó el plazo de la espera, así que no se toma por plazo propio.
+    expect(avisos).toContain(ultima);
+    expect(avisos).toEqual(tiempos);
+  });
+
   it("con menos de un segundo y medio por delante, la última lectura igual se hace y puede confirmar el sorteo", async () => {
     const tiempos: number[] = [];
     const m = armar({
@@ -581,6 +605,9 @@ describe("las otras lecturas con plazo propio", () => {
         return GANADORES;
       },
     });
+    // Cuándo se suelta el RPC fijado para la confirmación.
+    const sueltas: number[] = [];
+    m.fuentes.fijar = () => () => void sueltas.push(transcurrido());
     const r = await correr(sortear(m));
     expect(pasoDe(r)).toBe("error");
     const error = (r as { error: Error & { txHash?: string } }).error;
@@ -591,6 +618,11 @@ describe("las otras lecturas con plazo propio", () => {
     expect(TOPE_DE_LA_DUDA_SIN_RED_MS - (tiempos.at(-1) ?? 0)).toBeLessThan(12_000);
     for (const [e] of m.alFallar.mock.calls) expect((e as Error).message).toBe("rpc caído");
     expect(transcurrido()).toBeLessThanOrEqual(90_500);
+    // Cada lectura que falló de verdad soltó el RPC en el acto, para que el cambio que pidió se aplique. La que cortó el plazo
+    // de la espera no lo soltó: la única suelta que queda es la del final de la confirmación, a los 90 segundos.
+    const deVerdad = tiempos.filter((t) => t < 80_000);
+    expect(deVerdad.length).toBeGreaterThan(1);
+    expect(sueltas).toEqual([...deVerdad, TOPE_DE_LA_DUDA_SIN_RED_MS]);
   });
 });
 
