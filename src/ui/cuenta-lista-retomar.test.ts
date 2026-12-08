@@ -159,13 +159,34 @@ describe("con la compra en el build, la orden se retoma", () => {
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 
-  it("pagada según el pago pero sin acceso según el estado: manda el estado, y no hay «Activar»", async () => {
-    const srv = servidorFalso({ compra: true, pago: async () => ok({ pagada: true, sorteos: { quedan: 3, proximoVence: null }, sigue: "activar" }) });
-    await abrir(srv);
-    expect(srv.estado).toHaveBeenCalledTimes(2);
-    expect(principal().textContent).toBe(t("altaTengoCupon"));
-    expect(visibles().some((b) => b.dataset.accion === "activar")).toBe(false);
-  });
+  for (const caso of ["el estado todavía no da el acceso", "el estado no contesta"] as const) {
+    it(`pagada según el pago y ${caso}: manda el estado, sin Activar, y aunque no haya paquete a la venta queda Probar de nuevo, que llega al pago recibido`, async () => {
+      const srv = servidorFalso({ compra: true, pago: async () => ok({ pagada: true, sorteos: { quedan: 3, proximoVence: null }, sigue: "activar" }) });
+      if (caso === "el estado no contesta") {
+        // La primera lectura del acceso es la de siempre, y la de después del pago falla.
+        const real = srv.estado.getMockImplementation() as () => Promise<ResultadoDeAlta<EstadoDeAlta>>;
+        let lecturas = 0;
+        srv.estado.mockImplementation(async () => (++lecturas === 2 ? SIN_RED : real()));
+      }
+      await abrir(srv);
+      expect(srv.estado).toHaveBeenCalledTimes(2);
+      expect(visibles().some((b) => b.dataset.accion === "activar")).toBe(false);
+      // El motivo y una sola principal, Probar de nuevo: el paso no queda en Tengo un cupón sin volver a leer el acceso.
+      expect(raiz()?.querySelector('[role="alert"]')?.textContent ?? "").toContain(t("pagoErrRed"));
+      expect(raiz()?.querySelectorAll(".cl-principal").length).toBe(1);
+      expect(principal().dataset.accion).toBe("leer-acceso");
+      expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+      expect(raiz()?.querySelector('[data-pago="panel"]')).toBeNull();
+      // El servidor ya da el acceso: Probar de nuevo lo lee, sin preguntar el pago otra vez, y llega al pago recibido.
+      srv.s.acceso = "pago";
+      principal().click();
+      await pasa();
+      expect(srv.estado).toHaveBeenCalledTimes(3);
+      expect(srv.pago).toHaveBeenCalledTimes(1);
+      expect(textoDe()).toContain(t("pagoListo"));
+      expect(principal().dataset.accion).toBe("activar");
+    });
+  }
 
   it("si el pago no contesta o se rompe, vale el acceso ya leído: la orden no traba nada", async () => {
     const fallas: (() => Promise<ResultadoDeAlta<PagoDeOrden>>)[] = [async () => ({ ok: false, clave: "pagoErrRed", vars: {}, motivo: "red", estado: 502 }), async () => Promise.reject(new Error("x"))];

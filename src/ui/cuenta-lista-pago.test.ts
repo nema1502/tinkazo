@@ -583,6 +583,101 @@ describe("comprar el primer paquete", () => {
     }
   }
 
+  /** El campo del cupón, a la vista. */
+  const campoVisible = (): boolean => {
+    const c = raiz()?.querySelector<HTMLInputElement>("#cl-cupon");
+    return !!c && c.isConnected && !c.closest("[hidden]");
+  };
+  const escribirCupon = (valor: string): void => {
+    const c = raiz()?.querySelector<HTMLInputElement>("#cl-cupon") as HTMLInputElement;
+    c.value = valor;
+    c.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const CUPON = "K7M29QXA4HTR";
+  const CANJE_QUE_DA_ACCESO = ok<CanjeDeCupon>({ ok: true, repetido: false, sorteosSumados: 3, sorteos: { quedan: 3, proximoVence: null }, sigue: "lista" });
+
+  for (const confirma of [false, true]) {
+    it(`escribiendo un cupón mientras se mira el pago, la orden pagada ${confirma ? "con el acceso" : "y el estado que no confirma"}: sale del cupón, una sola principal y termina en el pago recibido`, async () => {
+      const srv = servidorFalso();
+      await hastaPagar(srv);
+      // Ya pagué: el pago todavía no llegó y se sigue mirando.
+      await tocar(principal());
+      expect(srv.pago).toHaveBeenCalledTimes(2);
+      await tocar(boton("tengo-cupon"));
+      expect(campoVisible()).toBe(true);
+      escribirCupon("K7M2");
+      const contestar = estadoQueEspera(srv, !confirma);
+      srv.s.pagos = [LLEGO];
+      await pasa(CADA_MS);
+      expect(srv.pago).toHaveBeenCalledTimes(3);
+      // Ya pagó: fuera del cupón, ocupada con Buscando tu pago y una sola principal.
+      expect(campoVisible()).toBe(false);
+      buscandoSinDatos();
+      expect(raiz()?.querySelectorAll(".cl-principal").length).toBe(1);
+      await contestar();
+      expect(campoVisible()).toBe(false);
+      if (confirma) {
+        expect(textoDe()).toContain(t("pagoListo"));
+        expect(principal().dataset.accion).toBe("activar");
+        sinDatosParaPagar();
+      } else await probarDeNuevoHastaElPagoRecibido(srv);
+      expect(campoVisible()).toBe(false);
+      // Lo escrito no se canjeó.
+      expect(srv.acceso.canjear).not.toHaveBeenCalled();
+    });
+  }
+
+  it("con un cupón canjeándose cuando llega el pago, el acceso que da el cupón no se pisa con el error del estado", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    let canjear: (r: ResultadoDeAlta<CanjeDeCupon>) => void = () => undefined;
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(() => new Promise<ResultadoDeAlta<CanjeDeCupon>>((res) => (canjear = res)));
+    await tocar(principal());
+    expect(srv.acceso.canjear).toHaveBeenCalledWith(CUPON);
+    // La orden pagada llega con el cupón en camino, y la lectura del acceso de después del pago falla.
+    const contestar = estadoQueEspera(srv, true);
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    // El cupón da el acceso mientras se lee.
+    srv.s.acceso = "cupon";
+    canjear(CANJE_QUE_DA_ACCESO);
+    await pasa();
+    await contestar();
+    expect(alerta()).not.toContain(t("pagoErrRed"));
+    expect(visibles().some((b) => b.dataset.accion === "leer-acceso")).toBe(false);
+    expect(raiz()?.querySelectorAll(".cl-principal").length).toBe(1);
+    sinDatosParaPagar();
+  });
+
+  it("si el cupón ya dio el acceso y después se ve la orden pagada, la caja sigue como estaba y no se lee nada más", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(async () => CANJE_QUE_DA_ACCESO);
+    srv.s.acceso = "cupon";
+    await tocar(principal());
+    await pasa();
+    const accion = principal().dataset.accion;
+    const lecturas = srv.estado.mock.calls.length;
+    // El pago se sigue mirando y ahora la ve pagada: con el acceso ya dado, no hay nada que confirmar.
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    expect(srv.estado).toHaveBeenCalledTimes(lecturas);
+    expect(principal().dataset.accion).toBe(accion);
+    expect(textoDe()).not.toContain(t("pagoBuscando"));
+    expect(alerta()).toBe("");
+    sinDatosParaPagar();
+    // Y se deja de mirar.
+    const preguntas = srv.pago.mock.calls.length;
+    await pasa(CADA_MS * 3);
+    expect(srv.pago).toHaveBeenCalledTimes(preguntas);
+  });
+
   for (const caso of ["falla", "no contesta"] as const) {
     it(`al volver, si la pregunta por el pago ${caso}, la misma orden se muestra con lo que falta según el estado, con una sola pregunta del pago`, async () => {
       // Como lo manda el servicio: la orden del estado trae lo que ya le llegó.
@@ -640,12 +735,17 @@ describe("comprar el primer paquete", () => {
 
   it("al volver con un estado sin lo recibido, que el servicio no manda, y la pregunta del pago caída: no se pide nada y la caja sigue sin datos para pagar", async () => {
     const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000 } });
-    srv.s.pagos = [err("altaErrServicio", "sin-red", 0)];
+    srv.s.pagos = [err("altaErrServicio", "sin-red", 0), ok({ pagada: false, recibido: "1.5", total: "3", minimo: "2.85" })];
     await abrir(srv);
     expect(srv.pago).toHaveBeenCalledTimes(1);
     expect(srv.pedirOrden).not.toHaveBeenCalled();
     sinDatosParaPagar();
     expect(principal().textContent).toBe("3 sorteos oficiales por 3 dólares");
+    // El reintento de la persona: el paquete pide la orden y pregunta su pago, y los datos salen con lo que falta.
+    await tocar(principal());
+    expect(srv.pedirOrden).toHaveBeenCalledTimes(1);
+    expect(srv.pago).toHaveBeenCalledTimes(2);
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("1,50 USDC");
   });
 
   it("sin nada a la venta, ningún botón ni texto ofrece comprar", async () => {

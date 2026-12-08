@@ -1354,6 +1354,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /** Lo que dijo el servidor del acceso. */
   function aplicarAcceso(r: ResultadoDeAlta<EstadoDeAlta>): void {
     if (r.ok) {
+      // Con el acceso dado, por el camino que sea, ya no queda un pago por confirmar.
+      if (r.datos.acceso !== "ninguno") pagoPorConfirmar = false;
       acc.estado = r.datos.acceso === "ninguno" ? "ninguno" : "con";
       acc.por = r.datos.acceso === "ninguno" ? null : r.datos.acceso;
       acc.fondeo = r.datos.fondeo;
@@ -1406,9 +1408,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /**
    * Al volver con una orden abierta (y con la compra en el build): antes de pintar, una sola pregunta por su pago, en vez
    * de tirarla. Si ya está pagada, el acceso lo vuelve a decir el servidor (`/v1/alta/estado`, que ya la cuenta como
-   * pago): el sitio no lo da por su cuenta, y antes del voto se pregunta otra vez como siempre (`accesoParaVotar`). Si no
-   * está pagada, la orden y lo que llegó quedan guardados (`acc.orden`, `acc.cobro`). Si el pago no contesta, el acceso
-   * que ya se leyó vale igual: la orden no traba nada.
+   * pago): el sitio no lo da por su cuenta, y antes del voto se pregunta otra vez como siempre (`accesoParaVotar`). Si el
+   * estado no lo confirma, queda su motivo con Probar de nuevo, que lo vuelve a leer por el camino del pago recibido, como
+   * después de Ya pagué. Si no está pagada, la orden y lo que llegó quedan guardados (`acc.orden`, `acc.cobro`). Si el
+   * pago no contesta, el acceso que ya se leyó vale igual: la orden no traba nada.
    */
   async function retomarLaOrden(r: Extract<ResultadoDeAlta<EstadoDeAlta>, { ok: true }>): Promise<ResultadoDeAlta<EstadoDeAlta>> {
     const o = r.datos.orden;
@@ -1432,12 +1435,19 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     try {
       otra = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
     } catch {
-      return r;
+      otra = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
-    if (cerrado || !otra.ok || otra.datos.acceso === "ninguno") return r;
+    if (cerrado) return r;
     acc.orden = null;
-    st.aviso = "pagoListo";
-    return otra;
+    if (otra.ok && otra.datos.acceso !== "ninguno") {
+      st.aviso = "pagoListo";
+      return otra;
+    }
+    if (!otra.ok && otra.clave === "altaErrCuentaDeOtro") return otra;
+    // Pagada y sin el acceso confirmado: su motivo, con Probar de nuevo, aunque no haya paquete a la venta.
+    pagoPorConfirmar = true;
+    const motivo = otra.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(otra);
+    return { ok: false, clave: motivo.clave, vars: motivo.vars ?? {}, motivo: otra.ok ? "sin-red" : otra.motivo, estado: otra.ok ? 0 : otra.estado };
   }
 
   /* ------------------------------------------------ la compra del primer paquete */
@@ -1748,10 +1758,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    */
   async function alLlegarElPago(): Promise<void> {
     if (!acceso) return;
-    // Pagada, por el sondeo o por la pregunta de antes de mostrarla: la orden ya no se paga. Mientras se lee el estado, la
-    // caja queda ocupada con Buscando tu pago, como mientras se mira el pago, y sin ningún dato para pagar.
+    // Pagada, por el sondeo o por la pregunta de antes de mostrarla: la orden ya no se paga y se suelta.
     volverDeLaCompra();
+    // Con el acceso ya dado por otro camino (un cupón canjeado mientras se miraba el pago), no hay nada que confirmar.
+    if (accesoYaDado()) return conElAccesoYaDado();
+    // La persona ya pagó: si estaba escribiendo un cupón, sale de ahí (lo escrito queda en el campo, sin canjear). Mientras
+    // se lee el estado, la caja queda ocupada con Buscando tu pago, como mientras se mira el pago, y sin datos para pagar.
     pagoPorConfirmar = true;
+    acc.escribiendo = false;
     acc.estado = "ninguno";
     acc.error = null;
     acc.arreglo = "probar";
@@ -1766,8 +1780,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
     if (cerrado) return;
     volverDeLaCompra();
+    // Un acceso dado mientras se leía (el canje de un cupón) no se pisa.
+    if (accesoYaDado()) return conElAccesoYaDado();
     if (e.ok && e.datos.acceso !== "ninguno") {
-      pagoPorConfirmar = false;
       acc.orden = null;
       acc.cobro = null;
       aplicarAcceso(e);
@@ -1786,6 +1801,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     acc.estado = "error";
     acc.error = e.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(e);
     acc.arreglo = e.ok ? "probar" : arregloDe(e);
+    pintar();
+  }
+
+  /** El acceso ya está dado. Se pregunta con una función: lo que pasa mientras se espera (un canje) lo cambia. */
+  function accesoYaDado(): boolean {
+    return acc.estado === "con";
+  }
+
+  /** Una orden pagada cuando el acceso ya está dado: la caja sigue como estaba, sin la orden y sin pago por confirmar. */
+  function conElAccesoYaDado(): void {
+    pagoPorConfirmar = false;
     pintar();
   }
 
@@ -1875,6 +1901,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       return;
     }
     if (acc.escribiendo) acceso.guardarCupon(codigo);
+    // Con un cupón, lo que siga lo dice su canje: un pago de antes sin confirmar ya no manda en Probar de nuevo.
+    pagoPorConfirmar = false;
     acc.error = null;
     st.falla = null;
     st.aviso = null;
