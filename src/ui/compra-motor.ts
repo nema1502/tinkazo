@@ -15,7 +15,7 @@ import {
   type MedioDeCompra,
   type PantallaDeCompra,
   type PermisoDeCompra,
-  cobroDeLaOrden,
+  cobroDeLaCompra,
   pantallaDeCompra,
 } from "./compra-qr-estado";
 import type { AvisoDelMotor, CampoDeDatos, DetalleDePantalla, MotorDeCompra } from "./compra-qr";
@@ -166,10 +166,12 @@ const permisoDe = (p: PermisoDelServidor): PermisoDeCompra => ({ producto: p.pro
 const cobroDe = (orden: OrdenDePago, c: { total: string; minimo: string; recibido: string }): CobroDeLaOrden => ({ orden: orden.id, total: c.total, minimo: c.minimo, recibido: c.recibido });
 
 /**
- * La orden del paquete que se tiene ahora, o ninguna. El cobro de otra orden se suelta: lo que llegó a una orden no dice
- * nada de otra.
+ * La orden del paquete que se tiene ahora, o ninguna. El cobro se suelta cuando llega una orden distinta de la suya: lo
+ * que llegó a una orden no dice nada de otra. Si la orden se deja (`null`) dentro de la misma compra, el cobro se
+ * conserva: es lo último que se supo de esta compra, y solo cuenta para cotizar y para la llegada (`cobroDeLaCompra`).
+ * Lo que se muestra o se firma de una orden vuelve a leerla, a ella y a su pago.
  */
-const conOrdenDelPaquete = (s: LoQueSeSabe, orden: OrdenDePago | null): LoQueSeSabe => ({ ...s, ordenDelPaquete: orden, ...(s.cobro && s.cobro.orden !== orden?.id ? { cobro: null } : {}) });
+const conOrdenDelPaquete = (s: LoQueSeSabe, orden: OrdenDePago | null): LoQueSeSabe => ({ ...s, ordenDelPaquete: orden, ...(orden && s.cobro && s.cobro.orden !== orden.id ? { cobro: null } : {}) });
 
 /** La sesión cerrada se dice con su pantalla; todo lo demás que no sea un sí es de la red o del servicio. */
 const esDeSesion = (e: { ok: false; clave: string; motivo: string }): boolean => e.clave === "clErrSesion" || e.motivo === "sesion" || e.motivo === "sin-token";
@@ -581,7 +583,8 @@ export class CompraDeVerdad implements MotorDeCompra {
       const otro = (this.o.otros ?? []).find((x) => x.id === r.permiso?.producto);
       if (otro) {
         this.producto = otro;
-        return this.conPermiso({ ...s, producto: otro });
+        // Otro paquete: lo que llegó a la orden del paquete de antes no cuenta.
+        return this.conPermiso({ ...s, producto: otro, cobro: null });
       }
     }
     this.registrar("sin-permiso", { motivo: r.motivo });
@@ -604,8 +607,9 @@ export class CompraDeVerdad implements MotorDeCompra {
       else return { ...s, leyendo: false, cotizacion: this.lecturaDeFalla(r.estado === "sin-ruta" ? "no-se-pudo" : r.estado) };
     }
     const ruta = this.ruta;
-    // Lo que ya recibió la orden del paquete: el cobro de otra orden no cuenta, y sin el de esta se cotiza el total.
-    const cobro = cobroDeLaOrden(s);
+    // Lo que ya recibió la orden de esta compra, aunque se haya dejado: el cobro de otra orden no cuenta, y sin cobro se
+    // cotiza el total.
+    const cobro = cobroDeLaCompra(s);
     const recibido = cobro?.recibido ?? "0";
     const total = restar(cobro?.total ?? permiso.total, recibido);
     const objetivo = total === null ? null : objetivoDeLaCarga(total, s.saldo);
@@ -1219,7 +1223,8 @@ export class CompraDeVerdad implements MotorDeCompra {
     const otra = s.otraOrden;
     const sigue = otra && otra.producto !== this.producto.id ? (this.o.otros ?? []).find((p) => p.id === otra.producto) : undefined;
     if (sigue) this.producto = sigue;
-    const x: LoQueSeSabe = conOrdenDelPaquete({ ...s, otraOrden: null, medio: "app", ...(sigue ? { producto: sigue } : {}) }, null);
+    // Pasa a mirar otra orden, y a veces otro paquete: lo que llegó a la orden de antes no cuenta, se suelta aquí.
+    const x: LoQueSeSabe = conOrdenDelPaquete({ ...s, otraOrden: null, medio: "app", cobro: null, ...(sigue ? { producto: sigue } : {}) }, null);
     return this.despuesDeLaEspera(x, pantallaDeCompra({ ...x, ahora: this.reloj() }));
   }
 

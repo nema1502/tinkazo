@@ -6,7 +6,7 @@ import { USDC_MAINNET } from "../stellar/pagos";
 import { type LecturaDeCotizacion, type MarcasDeOrden, type PasoDeVerificacion, type PrecioDeCarga, SIN_MARCAS } from "../stellar/rampa-pollar";
 import { enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import type { Texto } from "./cuenta-lista-estado";
-import { type CargaEnLaVentana, type LoQueSeSabe, type PantallaDeCompra, type PermisoDeCompra, cajaDeActivar, cajaDelPaquete, correoDeAyuda, cuentaCorta, pantallaDeCompra } from "./compra-qr-estado";
+import { type CargaEnLaVentana, type LoQueSeSabe, type PantallaDeCompra, type PermisoDeCompra, cajaDeActivar, cajaDelPaquete, cobroDeLaCompra, cobroDeLaOrden, correoDeAyuda, cuentaCorta, pantallaDeCompra } from "./compra-qr-estado";
 
 /**
  * La máquina de pantallas de la compra con QR, sin DOM: una fila por cada paso de cada recorrido de la compra y por
@@ -735,6 +735,32 @@ describe("los montos que ve la persona", () => {
       const ajeno = { ordenDelPaquete: ORDEN_DEL_PAQUETE, cobro: { orden: "WXYZ6789", total: "8.25", minimo: "7.8375" } };
       expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...ajeno }))).toMatchObject({ id: "espera", leer: "cobro" });
       expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) })).id).toBe("llego");
+    });
+
+    it("la llegada, con la orden dejada en la misma compra, descuenta lo que ya recibió; con otra orden a la vista, no", () => {
+      const cobro = { orden: ORDEN_DEL_PAQUETE.id, total: "8.25", minimo: "7.8375", recibido: "4" };
+      // Sin la orden del paquete a la vista y con el cobro conservado: lo recibido se descuenta, como con la orden.
+      const conservado = pantallaDeCompra(base({ permiso: CARGADA, saldo: "1.0000000", carga: carga(llego()), cobro }));
+      expect(conservado.id).toBe("menos");
+      expect(render("es", conservado.linea)).toBe("Te faltan 3,25 dólares para este paquete.");
+      const alcanza = pantallaDeCompra(base({ permiso: CARGADA, saldo: "4.2500000", carga: carga(llego()), cobro }));
+      expect(alcanza.id).toBe("llego");
+      expect(render0(alcanza, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 4,25 dólares");
+      // Con la orden de ese cobro a la vista, lo mismo.
+      expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "1.0000000", carga: carga(llego()), cobro, ordenDelPaquete: ORDEN_DEL_PAQUETE })).linea).toEqual(conservado.linea);
+      // Con otra orden a la vista, el cobro conservado no se usa: sin el de la suya, lee primero.
+      expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "4.2500000", carga: carga(llego()), cobro, ordenDelPaquete: { ...ORDEN_DEL_PAQUETE, id: "WXYZ6789" } }))).toMatchObject({ id: "espera", leer: "cobro" });
+    });
+
+    it("el cobro de la compra se usa sin la orden a la vista; el de la orden, nunca sin ella", () => {
+      const cobro = { orden: ORDEN_DEL_PAQUETE.id, total: "8.25", minimo: "7.8375", recibido: "4" };
+      expect(cobroDeLaCompra({ cobro, ordenDelPaquete: null })).toBe(cobro);
+      expect(cobroDeLaCompra({ cobro })).toBe(cobro);
+      expect(cobroDeLaCompra({ cobro, ordenDelPaquete: ORDEN_DEL_PAQUETE })).toBe(cobro);
+      expect(cobroDeLaCompra({ cobro, ordenDelPaquete: { ...ORDEN_DEL_PAQUETE, id: "WXYZ6789" } })).toBeNull();
+      expect(cobroDeLaCompra({ cobro: null, ordenDelPaquete: ORDEN_DEL_PAQUETE })).toBeNull();
+      expect(cobroDeLaOrden({ cobro, ordenDelPaquete: null })).toBeNull();
+      expect(cobroDeLaOrden({ cobro, ordenDelPaquete: ORDEN_DEL_PAQUETE })).toBe(cobro);
     });
   });
 

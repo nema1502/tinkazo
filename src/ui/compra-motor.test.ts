@@ -851,7 +851,7 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     expect(m.pagos).toEqual([]);
   });
 
-  it("al cambiar de camino, el cobro de la orden se suelta: el de una orden no sirve para otra", async () => {
+  it("al cambiar de camino, la orden se deja y el cobro de la compra se conserva; de vuelta a otra app, sale de leer el pago otra vez", async () => {
     const m = mundoNuevo();
     m.recibido = "4";
     const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
@@ -859,12 +859,70 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     expect(s.cobro?.orden).toBe(ID_DEL_PAQUETE);
     const bolivia = await mo.hacer("estoy-en-bolivia", s, aviso());
     expect(bolivia.ordenDelPaquete).toBeNull();
-    expect(bolivia.cobro ?? null).toBeNull();
+    // El cobro es el de la misma orden, con lo recibido: la cuenta de la carga lo usa.
+    expect(bolivia.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10", minimo: "9.5", recibido: "4" });
     // De vuelta a otra app, el cobro sale de leer otra vez el pago de la orden que se pide.
     m.recibido = "7";
     const app = await mo.hacer("otra-app", bolivia, aviso());
     expect(app.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10", minimo: "9.5", recibido: "7" });
     expect(pantallaDeCompra({ ...app, ahora: AHORA }).app?.monto).toBe("3");
+  });
+
+  it("Estoy en Bolivia con una parte recibida: lo que se cotiza para el QR del banco descuenta lo que ya llegó", async () => {
+    /** Abre con otra app, toca Estoy en Bolivia y deja que la ventana cotice: los bolivianos que se piden cotizar, en orden. */
+    const recorrido = async (recibido: string) => {
+      const m = mundoNuevo();
+      m.recibido = recibido;
+      const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+      const abierta = await mirarHastaQueCambie(mo, mo.inicio());
+      expect(id(abierta)).toBe("app");
+      const bolivia = await mo.hacer("estoy-en-bolivia", abierta, aviso());
+      const s = await mirarHastaQueCambie(mo, bolivia);
+      const pedidos = m.llamadas.filter((x) => x.startsWith("cargaCotizar")).map((x) => Number(x.split(":")[1]));
+      return { s, pedidos, m };
+    };
+    const nada = await recorrido("0");
+    const parte = await recorrido("4");
+    expect(nada.s.cotizacion?.estado).toBe("precio");
+    expect(parte.s.cotizacion?.estado).toBe("precio");
+    expect(parte.s.ordenDelPaquete ?? null).toBeNull();
+    expect(parte.s.cobro?.recibido).toBe("4");
+    // Con cuatro dólares ya recibidos se piden unos cincuenta bolivianos menos (12,6 por dólar), no lo mismo que sin nada.
+    const bs = (x: { pedidos: number[] }) => x.pedidos[x.pedidos.length - 1] as number;
+    expect(bs(parte)).toBeGreaterThan(0);
+    expect(bs(nada) - bs(parte)).toBeGreaterThanOrEqual(40);
+    // Y la cotización final cubre lo que falta (seis dólares menos el saldo de 0,25), que es menos que el total.
+    const recibis = (x: { s: LoQueSeSabe }) => (x.s.cotizacion?.estado === "precio" ? x.s.cotizacion.precio.recibis : 0);
+    expect(Math.round(recibis(parte) * 100)).toBeGreaterThanOrEqual(600 - 25);
+    expect(recibis(parte)).toBeLessThan(recibis(nada) - 3);
+    expect(parte.m.pagos).toEqual([]);
+  });
+
+  it("con el cobro conservado y sin la orden a la vista, el saldo no firma nada por su cuenta: lee la orden y su pago antes y deja a la vista lo que falta", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+    const abierta = await mirarHastaQueCambie(mo, mo.inicio());
+    // Después de tocar Estoy en Bolivia, el saldo de la cuenta crece hasta cubrir el precio entero.
+    const bolivia = { ...(await mo.hacer("estoy-en-bolivia", abierta, aviso())), saldo: "12.0000000" };
+    expect(bolivia.cobro?.recibido).toBe("4");
+    expect(bolivia.ordenDelPaquete ?? null).toBeNull();
+    // Sin la orden a la vista, el saldo no usa el cobro: dice el precio entero, y quien lo toca no firma eso.
+    expect(pantallaDeCompra({ ...bolivia, ahora: AHORA }).pagar).toBe("10");
+    const r = await mo.hacer("pagar-paquete", bolivia, aviso());
+    expect(m.pagos).toEqual([]);
+    expect(pantallaDeCompra({ ...r, ahora: AHORA }).pagar).toBe("6");
+  });
+
+  it("Ya pagué la otra suelta el cobro: pasa a mirar otra orden, y a veces otro paquete", async () => {
+    const m = mundoNuevo();
+    const mo = motor(m, { portero: { ...deDiez(m), orden: async () => no(502, "pollar") } });
+    const base = mo.inicio();
+    const conCobroDeAntes: LoQueSeSabe = { ...base, saldo: "0.2500000", medio: "qr", otraOrden: { id: "WXYZ6789", producto: "p10" }, ordenDelPaquete: null, cobro: { orden: "WXYZ6789", total: "10", minimo: "9.5", recibido: "4" } };
+    const r = await mo.hacer("pague-otra", conCobroDeAntes, aviso());
+    expect(r.otraOrden ?? null).toBeNull();
+    expect(r.medio).toBe("qr");
+    expect(r.cobro ?? null).toBeNull();
   });
 
   it("Pagar con mi saldo: el primer toque, que decía el total, no firma nada y deja a la vista lo que falta; el segundo firma eso", async () => {

@@ -168,7 +168,9 @@ export interface LoQueSeSabe {
   pagoEnviado?: boolean;
   /**
    * Lo que el servidor da por pagado de la orden del paquete (`/v1/alta/pago`): de qué orden se leyó, el total, el mínimo
-   * y lo que ya recibió. Vale solo para esa orden (`cobroDeLaOrden`): cuando la orden del paquete cambia, se suelta.
+   * y lo que ya recibió. Lo que se muestra o se firma de una orden lo usa solo con esa orden a la vista (`cobroDeLaOrden`).
+   * La cuenta de la carga lo usa también cuando la orden se dejó dentro de la misma compra (`cobroDeLaCompra`). Se suelta
+   * cuando llega otra orden o se cambia de paquete.
    */
   cobro?: CobroDeLaOrden | null;
   /** La orden del paquete, para pagar desde otra app. */
@@ -503,10 +505,25 @@ function espera(s: LoQueSeSabe, leer: PantallaDeCompra["leer"], donde: string | 
 
 /* ------------------------------------------------------------------ pagar con el saldo y desde otra app */
 
-/** El cobro, solo si es de la orden del paquete que se tiene: el de otra orden no dice nada de esta. */
+/**
+ * El cobro, solo si es de la orden del paquete que se tiene a la vista: el de otra orden no dice nada de esta, y sin la
+ * orden a la vista no hay a qué atarlo. Es el de lo que se muestra o se firma de una orden (el monto y el enlace de Pagar
+ * desde otra app, el monto de Pagar con mi saldo).
+ */
 export function cobroDeLaOrden(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">): CobroDeLaOrden | null {
   const c = s.cobro;
   return c && s.ordenDelPaquete && c.orden === s.ordenDelPaquete.id ? c : null;
+}
+
+/**
+ * El cobro de la compra, para la cuenta de la carga: el de la orden a la vista o, si la orden se dejó para volver a
+ * pedirla (Estoy en Bolivia), el de la última orden de esta compra. Con otra orden a la vista, ninguno. No sirve para lo
+ * que se muestra o se firma de una orden: quien firma vuelve a leer la orden y su pago antes.
+ */
+export function cobroDeLaCompra(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">): CobroDeLaOrden | null {
+  const c = s.cobro;
+  if (!c) return null;
+  return !s.ordenDelPaquete || c.orden === s.ordenDelPaquete.id ? c : null;
 }
 
 /** Lo que falta de un pago a medias de la orden del paquete (`montoQueFalta`), o `null`: nada llegó, o no se sabe de esa orden. */
@@ -929,8 +946,8 @@ function pantallaDeAprobar(s: LoQueSeSabe, que: QueSeAprueba, despues: number, d
 function pantallaDeLlegada(s: LoQueSeSabe): PantallaDeCompra {
   const cuenta = "compraDondeCuenta";
   if (s.saldo === null) return espera(s, "saldo", cuenta);
-  // Lo que el servidor dice de la orden del paquete: el cobro de otra orden no cuenta.
-  const cobro = cobroDeLaOrden(s);
+  // Lo que el servidor dice de la orden de esta compra, aunque la orden se haya dejado: el de otra orden no cuenta.
+  const cobro = cobroDeLaCompra(s);
   // Sin el permiso ni el cobro leídos, no se sabe el total: primero se lee. Que no se vende lo dice un permiso sin total.
   if (!s.permiso && !cobro) return espera(s, "permiso", cuenta);
   const total = stroops(cobro?.total ?? s.permiso?.total ?? null);
