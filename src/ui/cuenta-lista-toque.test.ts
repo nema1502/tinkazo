@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang, t } from "../i18n";
 import type { CanjeDeCupon, EstadoDeAlta, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
-import { TRAS_EL_VOTO_MS } from "../stellar/activacion-intento";
+import { TRAS_EL_VOTO_MS, VOTO_EN_VUELO_MS } from "../stellar/activacion-intento";
 import type { EstadoOficial, OpcionesDeActivar, ResultadoDeActivar } from "../stellar/wallet-pollar";
 import {
   type AccesoDelPaso,
@@ -437,7 +437,7 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
     expect(alerta()).toBe(t("clErrTarda"));
   });
 
-  it("con el voto pendiente que terminó en tarda, Probar de nuevo con la cuenta preparando: sigue la falla de tarda, sin sondeo sin pedido ni cuenta para salir y entrar", async () => {
+  it("con el voto pendiente que terminó en tarda, dentro de los 65 s Probar de nuevo con la cuenta preparando: sigue la falla de tarda, sin sondeo sin pedido ni cuenta para salir y entrar", async () => {
     const cf = cuentaFalsa();
     cf.f.activar = async () => "pendiente";
     await abrir(servidorFalso({ acceso: "cupon" }), cf);
@@ -451,12 +451,54 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
       expect(principal().dataset.accion).toBe("leer");
       const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
       principal().click();
-      await pasa(25_000);
+      await pasa(5_000);
       expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas + 1);
       expect(alerta()).toBe(t("clErrTarda"));
     }
+    const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+    await hasta(toque, VOTO_EN_VUELO_MS - 1_000);
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas);
+    expect(alerta()).toBe(t("clErrTarda"));
     expect(principal().textContent).not.toBe(t("clSalirYEntrar"));
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+  });
+
+  it("pasados los 65 s del pendiente, Probar de nuevo con la cuenta preparando vuelve a buscar el pedido: sin pedido, y con el segundo sondeo completo, salir y entrar", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "pendiente";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    expect(alerta()).toBe(t("clErrTarda"));
+    // La cuenta no aparece nunca: pasado el tiempo del voto, la pantalla busca el pedido como siempre.
+    await hasta(toque, VOTO_EN_VUELO_MS + 1_000);
+    principal().click();
+    await pasa(25_000);
+    expect(alerta()).toBe(t("clErrSinPedido"));
+    principal().click();
+    await pasa(25_000);
+    expect(alerta()).toBe(t("clErrSinPedidoFin"));
+    expect(principal().textContent).toBe(t("clSalirYEntrar"));
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+  });
+
+  it("un salto adelante de la hora de pared dentro de los 65 s del pendiente no vence la marca: Probar de nuevo con la cuenta preparando sigue diciendo que tarda", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "pendiente";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    expect(alerta()).toBe(t("clErrTarda"));
+    await pasa();
+    // El celular corrige su hora un minuto hacia adelante: la marca se mide con el reloj que solo avanza.
+    vi.setSystemTime(Date.now() + 60_000);
+    const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+    principal().click();
+    await pasa(15_000);
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas + 1);
+    expect(alerta()).toBe(t("clErrTarda"));
   });
 
   it("con el voto pendiente que terminó sin conexión, Probar de nuevo con la conexión de vuelta y la cuenta preparando: que tarda, sin quedar girando", async () => {

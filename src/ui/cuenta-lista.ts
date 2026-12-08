@@ -22,7 +22,7 @@ import { mostrar, normalizar } from "../stellar/cupon-codigo";
 import { esDeRed } from "../stellar/errores";
 import { TOPE_TOKEN_MS, VENTANA_TOKEN_MS } from "../stellar/pollar-config";
 import type { EstadoOficial, OpcionesDeActivar, ResultadoDeActivar } from "../stellar/wallet-pollar";
-import { TRAS_EL_VOTO_MS } from "../stellar/activacion-intento";
+import { TRAS_EL_VOTO_MS, VOTO_EN_VUELO_MS } from "../stellar/activacion-intento";
 import { ocultarCorreo } from "./cuenta-estado";
 import { contarPasoOficial } from "./contadores";
 import {
@@ -608,12 +608,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    */
   let sondeoCompleto = true;
   /**
-   * La última activación de un toque dijo pendiente: el voto salió (o lo tiene otra pestaña) y la cuenta todavía no
-   * aparece. Hasta que exista, la cuenta se ve preparando, y eso no es que falte el pedido: no arranca el sondeo sin
-   * pedido, y una lectura que dice preparando deja la falla en tarda. Se limpia cuando la cuenta aparece, con un toque
-   * nuevo que activa y al cerrar el paso.
+   * Cuándo la activación de un toque dijo pendiente, con el reloj que solo avanza, o `null`: el voto salió (o lo tiene
+   * otra pestaña) y la cuenta todavía no aparece. Durante `VOTO_EN_VUELO_MS` desde ahí (`votoSalio`), la cuenta que se ve
+   * preparando es ese voto, no que falte el pedido: no arranca el sondeo sin pedido, y una lectura que dice preparando
+   * deja la falla en tarda. Pasado ese tiempo, la pantalla vuelve a buscar el pedido como siempre: si la cuenta no
+   * aparece nunca, llega igual al aviso de salir y entrar. Un salto de la hora de pared no la vence antes. Se limpia
+   * cuando la cuenta aparece, con un toque nuevo que activa y al cerrar el paso.
    */
-  let votoSalio = false;
+  let votoSalioEn: number | null = null;
+  const votoSalio = (): boolean => votoSalioEn !== null && performance.now() - votoSalioEn < VOTO_EN_VUELO_MS;
   /** Desde cuándo gira una espera con salida (hora de verdad), o 0. Lo lleva `seguirLaEspera`. */
   let giraDesde = 0;
   /** El mismo comienzo con un reloj monótono: un salto de la hora de pared no adelanta la salida. */
@@ -1257,12 +1260,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // Lo que sigue al canje lleva su propia cuenta de lo que corre: una lectura de fondo solo trae el estado.
     if (acc.cadena) return pintar();
     if (st.corre === "revisando") st.corre = null;
-    if (e.activacion === "lista") votoSalio = false;
-    // Con un voto en curso (activando o esperando que la cuenta aparezca) el sondeo sin pedido no arranca. Después de un
-    // voto que salió, tampoco: la cuenta se ve preparando hasta que existe. Sin nada corriendo, eso es que tarda (también
-    // si decía sin conexión: esta lectura contestó), y la falla no se borra.
+    if (e.activacion === "lista") votoSalioEn = null;
+    const marca = votoSalio();
+    // Con un voto en curso (activando o esperando que la cuenta aparezca) el sondeo sin pedido no arranca. Durante los
+    // 65 segundos después de un voto que salió, tampoco: la cuenta se ve preparando hasta que existe. Sin nada corriendo,
+    // eso es que tarda (también si decía sin conexión: esta lectura contestó), y la falla no se borra. Pasado ese tiempo,
+    // lo de siempre: la falla se borra y el sondeo busca el pedido.
     const conUnVoto = st.corre === "activando" || st.corre === "esperando";
-    const seCrea = votoSalio && e.activacion === "preparando" && !conUnVoto;
+    const seCrea = marca && e.activacion === "preparando" && !conUnVoto;
     if (!cuentaSesionViva()) st.falla = "sesion";
     else if (seCrea && (st.falla === null || st.falla === "tarda" || st.falla === "red")) st.falla = "tarda";
     else if (st.falla && ["red", "tarda", "fallo", "rara", "servicio", "prot-red"].includes(st.falla)) st.falla = null;
@@ -1296,7 +1301,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       sondeoHasta = 0;
       sondeoCompleto = true;
     }
-    if (e.activacion === "preparando" && !conUnVoto && !votoSalio && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
+    if (e.activacion === "preparando" && !conUnVoto && !marca && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
     pintar();
   }
 
@@ -1455,12 +1460,12 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /**
    * El voto que activa la cuenta: el único lugar de la página que lo pide (una prueba lo fija). Lo llaman solo «Activar
    * mi cuenta», «Activar con mi cupón» y «Probar de nuevo» después de un canje, siempre desde un toque de la persona.
-   * Cada llamada lleva la hora límite de su toque, y deja anotado si la activación dijo pendiente (`votoSalio`).
+   * Cada llamada lleva la hora límite de su toque, y deja anotado si la activación dijo pendiente (`votoSalioEn`).
    */
   function votarLaActivacion(t: Toque): Promise<ResultadoDeActivar> {
-    votoSalio = false;
+    votoSalioEn = null;
     return cuenta.activarCuenta({ hasta: t.hasta }).then((r) => {
-      if (r === "pendiente") votoSalio = true;
+      if (r === "pendiente") votoSalioEn = performance.now();
       return r;
     });
   }
@@ -2818,7 +2823,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   function cerrar(valor: boolean, sinFoco = false): void {
     if (cerrado) return;
     cerrado = true;
-    votoSalio = false;
+    votoSalioEn = null;
     // Con `aPedido` el paso se vuelve a abrir sin recargar: la marca del código mandado diría que se recargó, y no sería cierto.
     if (op.aPedido) marcarCodigo(false);
     sondeoDelPago?.parar();
