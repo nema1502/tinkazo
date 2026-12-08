@@ -281,11 +281,11 @@ export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string
     CON_COBRO.es.descPortada as string,
   ],
   [
-    "Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
+    "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
     CON_COBRO.es.descPrecios as string,
   ],
   [
-    "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
+    "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
     CON_COBRO.en.descPrecios as string,
   ],
   [
@@ -538,7 +538,7 @@ export function cambiosDelGratisMes(n: number): Cambios {
       ],
       ["Quien organiza tiene sus primeros 3 sorteos oficiales gratis.", `Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar.`],
       [
-        "Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
+        "Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
         `Quien organiza recibe hasta ${n} sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión.`,
       ],
       // La tarjeta Organizar con la compra (`CON_COBRO.prCardOrganizeLine`).
@@ -559,7 +559,7 @@ export function cambiosDelGratisMes(n: number): Cambios {
       ],
       ["Organizers run their first 3 Live draws for free.", `Organizers run ${n} Live draws for free every month, while there's room.`],
       [
-        "Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
+        "Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
         `Organizers get up to ${n} free Live draws a month, and campaigns with prizes pay a fee.`,
       ],
       ["Your first Live draws. After that, you pay for each one.", "Live draws you ask for each month, while there's room. For more, you pay for each one."],
