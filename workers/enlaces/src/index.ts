@@ -541,7 +541,7 @@ const rutas = {
 
 /**
  * Toda respuesta sale con las cabeceras de seguridad de los servicios (`workers/cabeceras.ts`).
- * Si algo falla sin que el servicio lo espere, contesta un 500 con las mismas cabeceras.
+ * Si algo falla sin que el servicio lo espere, contesta un 500 con las cabeceras de seguridad, sin las de CORS.
  */
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {

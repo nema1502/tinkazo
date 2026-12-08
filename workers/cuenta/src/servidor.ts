@@ -143,7 +143,7 @@ async function leerCuerpo(req: Request, h: Record<string, string>): Promise<Cuer
 
 /**
  * Atiende un pedido y le pone a la respuesta las cabeceras de seguridad de todos los servicios (`workers/cabeceras.ts`).
- * Si algo falla sin que el servicio lo espere, contesta un 500 con las mismas cabeceras.
+ * Si algo falla sin que el servicio lo espere, contesta un 500 con las cabeceras de seguridad, sin las de CORS.
  */
 export async function servir(req: Request, env: Entorno, dep: Dependencias): Promise<Response> {
   try {
