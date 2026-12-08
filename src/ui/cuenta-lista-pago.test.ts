@@ -421,8 +421,9 @@ describe("comprar el primer paquete", () => {
     expect(panel()?.textContent).not.toContain("3 USDC");
   });
 
-  it("al volver con la misma orden y sin lo recibido en el estado, la respuesta del pago con una parte alcanza: lo que falta, sin otra pregunta", async () => {
-    const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000 } });
+  it("al volver con la misma orden, lo que contesta el pago manda sobre lo que traía el estado: lo que falta, sin otra pregunta", async () => {
+    // El estado trae lo que había llegado cuando se leyó, y el pago, leído después, ya ve una parte más.
+    const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000, recibido: "1" } });
     srv.s.pagos = [ok({ pagada: false, recibido: "1.5", total: "3", minimo: "2.85" })];
     await abrir(srv);
     expect(srv.pedirOrden).toHaveBeenCalledTimes(1);
@@ -488,101 +489,120 @@ describe("comprar el primer paquete", () => {
     for (const d of direcciones) expect(new URLSearchParams(d.split("?")[1] ?? "").get("amount"), d).toBeNull();
   };
 
-  for (const caso of ["el estado no contesta", "el estado todavía no da el acceso"] as const) {
-    it(`si la pregunta dice que ya está pagada y ${caso}: el motivo, ningún dato para pagar, y el paquete vuelve a preguntar`, async () => {
+  type CasoDelEstado = "el estado no contesta" | "el estado todavía no da el acceso";
+  const CASOS_DEL_ESTADO: readonly CasoDelEstado[] = ["el estado no contesta", "el estado todavía no da el acceso"];
+  /** La pregunta del pago dice pagada. Con el estado que no contesta, el servidor ya dio el acceso; con el otro, todavía no. */
+  const pagadaSegun = (srv: ReturnType<typeof servidorFalso>, caso: CasoDelEstado): void => {
+    if (caso === "el estado no contesta") srv.s.pagos = [LLEGO];
+    else srv.pago.mockImplementationOnce(async () => LLEGO);
+  };
+  /**
+   * La próxima lectura del acceso espera a la prueba: así se ve lo que queda mientras se lee. Devuelve cómo contestarla:
+   * con la falla del servicio, o con lo que diga el estado del servidor de mentira.
+   */
+  const estadoQueEspera = (srv: ReturnType<typeof servidorFalso>, falla: boolean): (() => Promise<void>) => {
+    const estadoDeVerdad = srv.estado.getMockImplementation() as () => Promise<ResultadoDeAlta<EstadoDeAlta>>;
+    let contestar: (r: ResultadoDeAlta<EstadoDeAlta>) => void = () => undefined;
+    srv.estado.mockImplementationOnce(() => new Promise<ResultadoDeAlta<EstadoDeAlta>>((res) => (contestar = res)));
+    return async () => {
+      contestar(falla ? err("altaErrServicio", "sin-red", 0) : await estadoDeVerdad());
+      await pasa();
+    };
+  };
+  /** Mientras se lee el acceso de una orden pagada: ocupada con Buscando tu pago, y ningún dato para pagar. */
+  const buscandoSinDatos = (): void => {
+    sinDatosParaPagar();
+    sinMontoEnLasDirecciones();
+    expect(principal().textContent).toBe(t("pagoBuscando"));
+    expect(principal().disabled).toBe(true);
+  };
+  /**
+   * Con una orden pagada y el acceso sin confirmar: el motivo y una sola principal, Probar de nuevo, sin datos para pagar.
+   * Tocarla vuelve a leer el acceso, sin pedir otra orden ni preguntar el pago, y termina en el pago recibido.
+   */
+  async function probarDeNuevoHastaElPagoRecibido(srv: ReturnType<typeof servidorFalso>): Promise<void> {
+    sinDatosParaPagar();
+    sinMontoEnLasDirecciones();
+    expect(alerta()).toBe(t("pagoErrRed"));
+    expect(raiz()?.querySelectorAll(".cl-principal").length).toBe(1);
+    expect(principal().dataset.accion).toBe("leer-acceso");
+    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+    expect(principal().disabled).toBe(false);
+    expect(visibles().some((b) => b.dataset.accion === "comprar" || b.dataset.accion === "ya-pague")).toBe(false);
+    const pedidas = srv.pedirOrden.mock.calls.length;
+    const preguntas = srv.pago.mock.calls.length;
+    const lecturas = srv.estado.mock.calls.length;
+    // El servidor ya da el acceso. Mientras se lee otra vez: ocupada con Buscando tu pago, sin datos para pagar.
+    srv.s.acceso = "pago";
+    const contestar = estadoQueEspera(srv, false);
+    await tocar(principal());
+    buscandoSinDatos();
+    await contestar();
+    expect(srv.estado).toHaveBeenCalledTimes(lecturas + 1);
+    expect(srv.pedirOrden).toHaveBeenCalledTimes(pedidas);
+    expect(srv.pago).toHaveBeenCalledTimes(preguntas);
+    expect(textoDe()).toContain(t("pagoListo"));
+    expect(principal().dataset.accion).toBe("activar");
+    sinDatosParaPagar();
+  }
+
+  for (const caso of CASOS_DEL_ESTADO) {
+    it(`si la pregunta dice que ya está pagada y ${caso}: Buscando tu pago mientras se lee, después el motivo con Probar de nuevo, y nunca datos para pagar`, async () => {
       const srv = servidorFalso();
-      if (caso === "el estado no contesta") {
-        // La primera lectura del acceso es la de siempre, y la de después del pago falla.
-        const estadoDeVerdad = srv.estado.getMockImplementation() as () => Promise<ResultadoDeAlta<EstadoDeAlta>>;
-        let lecturas = 0;
-        srv.estado.mockImplementation(async () => (++lecturas === 2 ? err("altaErrServicio", "sin-red", 0) : estadoDeVerdad()));
-        srv.s.pagos = [LLEGO];
-      } else {
-        // Pagada según el pago, y el estado todavía sin el acceso.
-        srv.pago.mockImplementationOnce(async () => LLEGO);
-      }
-      await hastaPagar(srv);
-      sinDatosParaPagar();
-      sinMontoEnLasDirecciones();
-      expect(alerta()).toBe(t("pagoErrRed"));
-      expect(visibles().some((b) => b.dataset.accion === "ya-pague")).toBe(false);
-      // No queda sin salida: el paquete pide la orden y pregunta otra vez. Con el acceso ya dado, Recibimos tu pago.
-      expect(principal().dataset.accion).toBe("comprar");
-      expect(principal().disabled).toBe(false);
-      const pedidas = srv.pedirOrden.mock.calls.length;
-      const preguntas = srv.pago.mock.calls.length;
-      srv.s.pagos = [LLEGO];
+      await abrir(srv);
+      const contestar = estadoQueEspera(srv, caso === "el estado no contesta");
+      pagadaSegun(srv, caso);
       await tocar(principal());
-      expect(srv.pedirOrden).toHaveBeenCalledTimes(pedidas + 1);
-      expect(srv.pago).toHaveBeenCalledTimes(preguntas + 1);
-      expect(textoDe()).toContain(t("pagoListo"));
-      expect(principal().dataset.accion).toBe("activar");
-      sinDatosParaPagar();
+      buscandoSinDatos();
+      await contestar();
+      await probarDeNuevoHastaElPagoRecibido(srv);
     });
   }
 
-  for (const caso of ["el estado no contesta", "el estado todavía no da el acceso"] as const) {
-    it(`Ya pagué con el pago que llega y ${caso}: la orden se suelta antes de esperar, sin ningún dato para pagar, y el paquete vuelve a preguntar`, async () => {
-      const srv = servidorFalso();
-      await hastaPagar(srv);
-      expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("3 USDC");
-      // La lectura del estado de después del pago espera a la prueba: así se ve lo que queda mientras se lee.
-      const estadoDeVerdad = srv.estado.getMockImplementation() as () => Promise<ResultadoDeAlta<EstadoDeAlta>>;
-      let contestar: (r: ResultadoDeAlta<EstadoDeAlta>) => void = () => undefined;
-      srv.estado.mockImplementationOnce(() => new Promise<ResultadoDeAlta<EstadoDeAlta>>((res) => (contestar = res)));
-      // Pagada según el pago. Con el estado que no contesta, el servidor ya dio el acceso; con el otro, todavía no.
-      if (caso === "el estado no contesta") srv.s.pagos = [LLEGO];
-      else srv.pago.mockImplementationOnce(async () => LLEGO);
-      await tocar(principal());
-      expect(srv.pago).toHaveBeenCalledTimes(2);
-      // Mientras se lee el estado: ocupada, y ningún dato para pagar de la orden que ya está pagada.
-      sinDatosParaPagar();
-      sinMontoEnLasDirecciones();
-      expect(principal().disabled).toBe(true);
-      contestar(caso === "el estado no contesta" ? err("altaErrServicio", "sin-red", 0) : await estadoDeVerdad());
-      await pasa();
-      sinDatosParaPagar();
-      sinMontoEnLasDirecciones();
-      expect(alerta()).toBe(t("pagoErrRed"));
-      expect(visibles().some((b) => b.dataset.accion === "ya-pague")).toBe(false);
-      // No queda sin salida: el paquete pide la orden y pregunta otra vez. Con el acceso ya dado, Recibimos tu pago.
-      expect(principal().dataset.accion).toBe("comprar");
-      expect(principal().disabled).toBe(false);
-      srv.s.pagos = [LLEGO];
-      await tocar(principal());
-      expect(srv.pedirOrden).toHaveBeenCalledTimes(2);
-      expect(textoDe()).toContain(t("pagoListo"));
-      expect(principal().dataset.accion).toBe("activar");
-      sinDatosParaPagar();
-    });
+  for (const oferta of ["cargada", "que no cargó"] as const) {
+    for (const caso of CASOS_DEL_ESTADO) {
+      it(`Ya pagué con el pago que llega, con la oferta ${oferta} y ${caso}: la orden se suelta, y Probar de nuevo lee el acceso hasta el pago recibido`, async () => {
+        const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000, recibido: "0" } });
+        if (oferta === "que no cargó") {
+          srv.oferta.mockImplementation(async (): Promise<Oferta> => {
+            throw new Error("sin red");
+          });
+        }
+        await abrir(srv);
+        // La orden retomada al volver, con sus datos para pagar y Ya pagué.
+        expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("3 USDC");
+        expect(principal().dataset.accion).toBe("ya-pague");
+        const contestar = estadoQueEspera(srv, caso === "el estado no contesta");
+        pagadaSegun(srv, caso);
+        await tocar(principal());
+        expect(srv.pago).toHaveBeenCalledTimes(2);
+        buscandoSinDatos();
+        await contestar();
+        await probarDeNuevoHastaElPagoRecibido(srv);
+      });
+    }
   }
 
   for (const caso of ["falla", "no contesta"] as const) {
-    it(`al volver, si la pregunta por el pago ${caso}, en esa apertura no se pregunta otra vez: sin datos para pagar, y el paquete pregunta de nuevo`, async () => {
-      const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000 } });
-      const parte = ok<PagoDeOrden>({ pagada: false, recibido: "1.5", total: "3", minimo: "2.85" });
-      if (caso === "falla") srv.s.pagos = [err("altaErrServicio", "sin-red", 0), parte];
-      else {
-        srv.pago.mockImplementationOnce(() => new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined));
-        srv.s.pagos = [parte];
-      }
+    it(`al volver, si la pregunta por el pago ${caso}, la misma orden se muestra con lo que falta según el estado, con una sola pregunta del pago`, async () => {
+      // Como lo manda el servicio: la orden del estado trae lo que ya le llegó.
+      const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000, recibido: "1.5" } });
+      if (caso === "falla") srv.s.pagos = [err("altaErrServicio", "sin-red", 0), NO_LLEGO];
+      else srv.pago.mockImplementationOnce(() => new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined));
       await abrir(srv);
-      // Hasta el tope de la pregunta, y bastante más: nadie vuelve a preguntar solo.
+      // Hasta el tope de la pregunta, y bastante más.
       await pasa(2 * 60_000);
+      // Dos pedidos en esta apertura: el pago, que no contestó, y la orden. El pago no se pregunta otra vez.
       expect(srv.pago).toHaveBeenCalledTimes(1);
-      // Sin la respuesta ni lo que trae el estado no hay con qué mostrar la orden: ni se pide.
-      expect(srv.pedirOrden).not.toHaveBeenCalled();
-      sinDatosParaPagar();
-      // El reintento de la persona: el paquete pide la orden y pregunta su pago otra vez.
-      expect(principal().textContent).toBe("3 sorteos oficiales por 3 dólares");
-      await tocar(principal());
       expect(srv.pedirOrden).toHaveBeenCalledTimes(1);
-      expect(srv.pago).toHaveBeenCalledTimes(2);
+      expect(panel()?.querySelector('[data-dato="nota"]')?.textContent).toBe(`tk:o:${ID}`);
       expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("1,50 USDC");
+      expect(new URLSearchParams(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")?.split("?")[1] ?? "").get("amount")).toBe("1.5");
+      expect(principal().textContent).toBe(t("pagoYaPague"));
     });
   }
 
-  it("al volver, si la pregunta por el pago falla y el servidor da otra orden, tampoco se pregunta por la otra en esa apertura", async () => {
+  it("al volver, si la pregunta por el pago falla y el servidor da otra orden, no se muestra nada ni se pregunta por la otra", async () => {
     const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000, recibido: "0" } });
     srv.s.ordenes = [ok(orden("WXYZ2345"))];
     srv.s.pagos = [err("altaErrServicio", "sin-red", 0), ok({ pagada: false, recibido: "1", total: "3", minimo: "2.85" })];
@@ -618,10 +638,12 @@ describe("comprar el primer paquete", () => {
     expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("2 USDC");
   });
 
-  it("al volver con una orden abierta sin saber cuánto le llegó, la caja sigue sin datos para pagar", async () => {
+  it("al volver con un estado sin lo recibido, que el servicio no manda, y la pregunta del pago caída: no se pide nada y la caja sigue sin datos para pagar", async () => {
     const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000 } });
     srv.s.pagos = [err("altaErrServicio", "sin-red", 0)];
     await abrir(srv);
+    expect(srv.pago).toHaveBeenCalledTimes(1);
+    expect(srv.pedirOrden).not.toHaveBeenCalled();
     sinDatosParaPagar();
     expect(principal().textContent).toBe("3 sorteos oficiales por 3 dólares");
   });

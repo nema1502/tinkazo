@@ -526,6 +526,11 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let sondeoDelPago: Sondeo | null = null;
   /** Lo que se pidió de la orden: la respuesta de un pedido viejo no pisa la de uno nuevo. */
   let pedidosDeOrden = 0;
+  /**
+   * Una orden pagada cuyo acceso el estado todavía no confirmó: Probar de nuevo vuelve a leer el acceso por
+   * `alLlegarElPago`, que con el acceso sigue el camino del pago recibido.
+   */
+  let pagoPorConfirmar = false;
   /** El panel con los datos de la orden, armado una vez por orden y por idioma: así no se pierde «Copiado» al repintar. */
   let panelArmado: PanelArmado | null = null;
   /** El repintado del momento en que vence la nota que se está mostrando. */
@@ -1452,7 +1457,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * siga abierta), para mostrar otra vez a dónde pagar, y lo que ya llegó. Nadie mira solo hasta que la persona toque Ya
    * pagué. Si no se puede pedir, o no se sabe cuánto le llegó, la caja sigue como estaba: no se inventa ningún dato.
    * `cobro`: lo que contestó la pregunta por su pago al volver, o `null` si no contestó. Sin respuesta, en esta apertura
-   * no se pregunta otra vez (el servicio acaba de fallar): lo hacen la próxima apertura o el paquete, al tocarlo.
+   * no se pregunta el pago otra vez (el servicio acaba de fallar). Si el estado trae lo recibido (el servicio lo manda
+   * siempre), se pide la orden y, si es la misma, se muestra con lo que falta según el estado: dos pedidos, el pago y la
+   * orden. Si el estado no lo trae, no se pide nada. Si la orden que vuelve es otra, no se muestra nada.
    */
   async function retomarLosDatos(o: OrdenAbierta, cobro: Extract<PagoDeOrden, { pagada: false }> | null): Promise<void> {
     if (!compraEnElBuild || !acceso?.orden || o.producto !== "alta") return;
@@ -1472,7 +1479,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // el total pagaría de más.
     if (orden.id === o.id && cobro) return ponerLaOrden(orden, faltaDe(cobro.recibido, cobro.total));
     if (orden.id === o.id && o.recibido !== undefined) return ponerLaOrden(orden, faltaDe(o.recibido, o.usdc));
-    // Otra orden: se pregunta por su pago antes de mostrarla, salvo que la pregunta de recién no haya contestado.
+    // Otra orden: se pregunta por su pago antes de mostrarla. Si la pregunta de recién no contestó, no se muestra nada.
     if (!cobro) return;
     const p = await leerElPagoDe(orden.id);
     if (cerrado || n !== pedidosDeOrden || !p?.ok || p.datos.pagada) return;
@@ -1662,7 +1669,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       if (cerrado || n !== pedidosDeOrden) return;
       if (p?.ok) {
         // Pagada: la orden no se guarda para pagar y el acceso lo dice el servidor (`alLlegarElPago`, que suelta la orden
-        // antes de esperar el estado). Si todavía no lo da, queda su error y el paquete vuelve a pedir y a preguntar.
+        // antes de esperar el estado). Si todavía no lo da, queda su motivo y Probar de nuevo vuelve a leer el acceso.
         if (p.datos.pagada) return alLlegarElPago();
         ponerLaOrden(o, faltaDe(p.datos.recibido, p.datos.total));
         // Con una parte ya llegada, el saldo pagaría el total: lo que falta va por los datos para pagar.
@@ -1736,15 +1743,20 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /**
    * Llegó el pago: el acceso lo dice el servidor (`/v1/alta/estado`), nunca el sitio. Con el acceso, «Recibimos tu pago.»
    * y «Activar mi cuenta», que espera el toque de la persona. La orden pagada se suelta antes de esperar el estado, como
-   * en Sumar sorteos: si el estado todavía no lo ve, queda el error sin ningún dato para pagar, y el paquete pide la
-   * orden y pregunta otra vez.
+   * en Sumar sorteos: si el estado todavía no lo ve, queda su motivo sin ningún dato para pagar, y Probar de nuevo vuelve
+   * a leer el acceso por acá. No depende de que el paquete se siga vendiendo: con la orden pagada no se pide otra.
    */
   async function alLlegarElPago(): Promise<void> {
     if (!acceso) return;
     // Pagada, por el sondeo o por la pregunta de antes de mostrarla: la orden ya no se paga. Mientras se lee el estado, la
-    // caja queda ocupada y sin ningún dato para pagar.
+    // caja queda ocupada con Buscando tu pago, como mientras se mira el pago, y sin ningún dato para pagar.
     volverDeLaCompra();
+    pagoPorConfirmar = true;
+    acc.estado = "ninguno";
+    acc.error = null;
+    acc.arreglo = "probar";
     compra.fase = "pidiendo";
+    compra.buscando = true;
     pintar();
     let e: ResultadoDeAlta<EstadoDeAlta>;
     try {
@@ -1753,8 +1765,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       e = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
     if (cerrado) return;
+    volverDeLaCompra();
     if (e.ok && e.datos.acceso !== "ninguno") {
-      volverDeLaCompra();
+      pagoPorConfirmar = false;
       acc.orden = null;
       acc.cobro = null;
       aplicarAcceso(e);
@@ -1764,15 +1777,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       return;
     }
     if (!e.ok && e.clave === "altaErrCuentaDeOtro") {
-      volverDeLaCompra();
+      pagoPorConfirmar = false;
       aplicarAcceso(e);
       pintar();
       return;
     }
-    // Sin el acceso: el motivo, y el paquete pide la orden y pregunta otra vez.
-    compra.fase = "ofrecer";
-    compra.error = e.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(e);
-    compra.arreglo = e.ok ? "probar" : arregloDe(e);
+    // Sin el acceso: su motivo, con Probar de nuevo, el mismo camino que el error del acceso (`pagoPorConfirmar`).
+    acc.estado = "error";
+    acc.error = e.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(e);
+    acc.arreglo = e.ok ? "probar" : arregloDe(e);
     pintar();
   }
 
@@ -2371,7 +2384,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       case "reclamar":
         return usarBienvenida();
       case "leer-acceso":
-        return leerAcceso();
+        // Con una orden pagada sin el acceso confirmado, leerlo otra vez sigue el camino del pago recibido.
+        return pagoPorConfirmar ? alLlegarElPago() : leerAcceso();
       case "seguir-cupon":
         if (acc.fallo) return seguirCadena(acc.fallo);
         return;
