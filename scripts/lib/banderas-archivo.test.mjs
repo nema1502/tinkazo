@@ -59,7 +59,14 @@ describe("banderasDelArmado", () => {
     for (const n of ["1", "5", "10"]) expect(banderasDelArmado({ VITE_GRATIS_MES_SORTEOS: n }).VITE_GRATIS_MES_SORTEOS).toBe(n);
     for (const n of ["11", "50", "5\n", "cinco"]) expect(banderasDelArmado({ VITE_GRATIS_MES_SORTEOS: n }).VITE_GRATIS_MES_SORTEOS).toBe(DEFINIDA);
     // El mismo número en otra variable no se escribe: la regla es de esa variable.
-    expect(banderasDelArmado({ VITE_RAMPA_MINIMO: "5" }).VITE_RAMPA_MINIMO).toBe(DEFINIDA);
+    expect(banderasDelArmado({ VITE_PAGOS: "5" }).VITE_PAGOS).toBe(DEFINIDA);
+  });
+
+  it("un monto que no es una bandera, como el mínimo de la carga, nunca se escribe, ni siquiera con un 0 o un 1", () => {
+    for (const valor of ["0", "1", "true", "5", "0.5"]) {
+      expect(banderasDelArmado({ VITE_RAMPA_MINIMO: valor }).VITE_RAMPA_MINIMO).toBe(DEFINIDA);
+    }
+    expect(banderasDelArmado({ VITE_RAMPA_MINIMO: "" }).VITE_RAMPA_MINIMO).toBe("");
   });
 
   it("deja afuera las variables del sistema de publicación y lo que no es VITE_", () => {
@@ -131,7 +138,7 @@ describe("leerArchivoDeBanderas", () => {
     for (const malo of ["<!doctype html><html></html>", "", "[]", "null", "3", '"x"']) {
       const r = leerArchivoDeBanderas(malo);
       expect(r.variables).toBeUndefined();
-      expect(r.valoresDeMas).toBe(false);
+      expect(typeof r.motivo).toBe("string");
       expect(JSON.stringify(r)).not.toContain("doctype");
     }
   });
@@ -142,14 +149,37 @@ describe("leerArchivoDeBanderas", () => {
     expect(leerArchivoDeBanderas(JSON.stringify({ VITE_PAGOS: null })).variables).toBeUndefined();
   });
 
-  it("un valor que el armado nunca escribiría marca el archivo como filtrado y nombra solo la variable", () => {
+  it("un valor que el armado de hoy no escribiría no descarta el archivo: sus variables se leen y solo se nombra la variable", () => {
     const r = leerArchivoDeBanderas(JSON.stringify({ VITE_PAGOS: "1", VITE_COMISION_CUENTA: SECRETO, VITE_ENLACES: "https://a.example.org" }));
-    expect(r.variables).toBeUndefined();
-    expect(r.valoresDeMas).toBe(true);
-    expect(r.nombres).toEqual(["VITE_COMISION_CUENTA", "VITE_ENLACES"]);
-    expect(JSON.stringify(r)).not.toContain(SECRETO);
+    expect([...r.variables.keys()]).toEqual(["VITE_PAGOS", "VITE_COMISION_CUENTA", "VITE_ENLACES"]);
+    expect(r.nombresDeMas).toEqual(["VITE_COMISION_CUENTA", "VITE_ENLACES"]);
+    expect(JSON.stringify(r.nombresDeMas)).not.toContain(SECRETO);
     // Una reservada con un valor de los que se escriben tampoco: el armado habría puesto definida.
-    expect(leerArchivoDeBanderas(JSON.stringify({ VITE_COMISION_PB: "1" })).valoresDeMas).toBe(true);
+    expect(leerArchivoDeBanderas(JSON.stringify({ VITE_COMISION_PB: "1" })).nombresDeMas).toEqual(["VITE_COMISION_PB"]);
+  });
+
+  it("un archivo sin valores de más no nombra ninguna variable", () => {
+    expect(leerArchivoDeBanderas(JSON.stringify({ VITE_PAGOS: "1", VITE_COMISION_PB: DEFINIDA, VITE_X: "" })).nombresDeMas).toEqual([]);
+  });
+
+  it("un archivo publicado antes de sumar una reservada se compara con la tabla de hoy, sin tumbar la lectura", () => {
+    const filas = leerTabla(
+      [
+        "## Las banderas del sitio y su estado en producción",
+        "",
+        "Leído del sitio publicado el 25 de noviembre de 2026.",
+        "",
+        "| Variable | Sin la variable | En producción | Qué cambia |",
+        "|---|---|---|---|",
+        "| `VITE_PAGOS` | apagada | `1` | Bandera |",
+        "| `VITE_RAMPA_MINIMO` | sin mínimo | definida | Un monto |",
+      ].join("\n"),
+    ).filas;
+    const r = leerArchivoDeBanderas(JSON.stringify({ VITE_PAGOS: "1", VITE_RAMPA_MINIMO: "1" }));
+    expect(r.nombresDeMas).toEqual(["VITE_RAMPA_MINIMO"]);
+    const c = comparar(filas, r.variables);
+    expect(c.fallas).toEqual([]);
+    expect(JSON.stringify(c)).not.toContain("trae 1");
   });
 });
 
@@ -295,38 +325,46 @@ describe("leerDelSitio con banderas.json", () => {
     expect(pedidos.map((p) => p.url)).toEqual([URL_ARCHIVO, `${BASE}/`, `${BASE}/assets/a.js`]);
   });
 
-  it("si viene roto (una portada en su lugar, o JSON de otra cosa), lee del código y lo dice", async () => {
+  it("si viene roto (una portada en su lugar, o JSON de otra cosa), no lee del código: lo dice y no baja nada más", async () => {
     for (const roto of ["<!doctype html><html></html>", "[1,2]", '{"VITE_PAGOS":1}']) {
-      const { bajar } = sitioDeMentira({ [URL_ARCHIVO]: roto, [`${BASE}/`]: portada, [`${BASE}/assets/a.js`]: CON_OBJETO });
+      const { bajar, pedidos } = sitioDeMentira({ [URL_ARCHIVO]: roto, [`${BASE}/`]: portada, [`${BASE}/assets/a.js`]: CON_OBJETO });
       const r = await leerDelSitio({ base: BASE, bajar });
-      expect(r.fuente).toBe("codigo");
+      expect(r.fuente).toBe("ninguna");
       expect(r.archivo.estado).toBe("roto");
-      expect(r.copias).toHaveLength(1);
+      expect(r.archivo.motivo).not.toBe("");
+      expect(JSON.stringify(r.archivo)).not.toContain("doctype");
+      expect(r.copias).toEqual([]);
+      expect(pedidos.map((p) => p.url)).toEqual([URL_ARCHIVO]);
     }
   });
 
-  it("si no baja por otra causa (un corte), lee del código y dice el motivo", async () => {
-    const { bajar } = sitioDeMentira({
+  it("si no baja por otra causa (un corte), no lee del código: dice el motivo y no baja nada más", async () => {
+    const { bajar, pedidos } = sitioDeMentira({
       [URL_ARCHIVO]: new Error("el sitio contestó 503, en 3 intentos"),
       [`${BASE}/`]: portada,
       [`${BASE}/assets/a.js`]: CON_OBJETO,
     });
     const r = await leerDelSitio({ base: BASE, bajar });
-    expect(r.fuente).toBe("codigo");
+    expect(r.fuente).toBe("ninguna");
     expect(r.archivo).toEqual({ estado: "no-bajo", motivo: "el sitio contestó 503, en 3 intentos", nombres: [] });
+    expect(r.copias).toEqual([]);
+    expect(r.sinTiempo).toBe(false);
+    expect(pedidos.map((p) => p.url)).toEqual([URL_ARCHIVO]);
   });
 
-  it("si trae un valor que no debería escribir, lo marca y nombra solo la variable, y lee del código", async () => {
-    const { bajar } = sitioDeMentira({
-      [URL_ARCHIVO]: JSON.stringify({ VITE_COMISION_CUENTA: SECRETO }),
+  it("si trae un valor que el armado de hoy no escribiría, lo usa igual y nombra solo la variable", async () => {
+    const { bajar, pedidos } = sitioDeMentira({
+      [URL_ARCHIVO]: JSON.stringify({ VITE_PAGOS: "1", VITE_COMISION_CUENTA: SECRETO }),
       [`${BASE}/`]: portada,
       [`${BASE}/assets/a.js`]: CON_OBJETO,
     });
     const r = await leerDelSitio({ base: BASE, bajar });
-    expect(r.fuente).toBe("codigo");
-    expect(r.archivo.estado).toBe("valores-de-mas");
+    expect(r.fuente).toBe("archivo");
+    expect(r.archivo.estado).toBe("leido");
     expect(r.archivo.nombres).toEqual(["VITE_COMISION_CUENTA"]);
+    expect(r.copias[0].get("VITE_PAGOS")).toBe("1");
     expect(JSON.stringify(r.archivo)).not.toContain(SECRETO);
+    expect(pedidos.map((p) => p.url)).toEqual([URL_ARCHIVO]);
   });
 
   it("sin el archivo y sin código que se pueda leer, sigue sin copias y con los archivos que no bajaron nombrados", async () => {

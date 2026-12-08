@@ -5,9 +5,11 @@
  * documento que dice 'apagada en producción' de una bandera que está prendida hace tomar
  * decisiones con un dato falso. El armado deja las variables en banderas.json, junto al sitio:
  * esto lo baja y las compara con la tabla de la sección 'Las banderas del sitio y su estado
- * en producción'. Si el sitio todavía no trae ese archivo (uno construido antes de que
+ * en producción'. Si el sitio contesta 404 por ese archivo (uno construido antes de que
  * existiera), baja la portada y sus archivos de código y saca el valor de cada variable que
- * quedó escrita. El informe dice siempre de dónde salieron los valores.
+ * quedó escrita. Si el archivo no baja por otro motivo o viene roto, la comprobación falla y
+ * lo dice: no busca en el código lo que un sitio nuevo ya no trae. El informe dice siempre de
+ * dónde salieron los valores.
  *
  * Falla, con un mensaje por cada diferencia, si una fila no coincide con el sitio o si el
  * sitio trae una variable que la tabla no nombra. Las variables del sistema de publicación
@@ -116,17 +118,19 @@ function compararConLaTabla(variables) {
 if (sitio?.fuente === "archivo") {
   console.log(`Fuente de los valores: ${ARCHIVO_DE_BANDERAS}, que el armado publica junto al sitio`);
   check(true, `el sitio publica ${ARCHIVO_DE_BANDERAS}`, `${sitio.copias[0].size} variables`);
+  // Un valor que el armado de hoy no escribiría no tumba la lectura: se compara igual y se avisa aparte, solo con el nombre.
+  const deMas = sitio.archivo.nombres;
+  const detalleDeMas = deMas.length ? `trae un valor que el armado de hoy no escribiría en ${deMas.join(", ")}` : "";
+  check(deMas.length === 0, `${ARCHIVO_DE_BANDERAS} no escribe valores de más`, detalleDeMas);
   compararConLaTabla(sitio.copias[0]);
+} else if (sitio?.fuente === "ninguna") {
+  // El archivo no bajó o vino roto: un sitio nuevo ya no trae el objeto de variables en el código, así que no se busca ahí.
+  const { estado, motivo } = sitio.archivo;
+  const porQue = { "no-bajo": "no bajó", roto: "no sirve" };
+  console.log("Fuente de los valores: ninguna");
+  check(false, `${ARCHIVO_DE_BANDERAS} se pudo leer`, `${porQue[estado] ?? estado}: ${motivo}`);
 } else if (sitio) {
-  const { estado, motivo, nombres } = sitio.archivo;
-  const porQue = {
-    ausente: "el sitio todavía no lo publica",
-    "no-bajo": "no bajó",
-    roto: "no sirve",
-    "valores-de-mas": "trae valores que no debería escribir",
-  };
-  console.log(`Fuente de los valores: el código del sitio (${ARCHIVO_DE_BANDERAS}: ${porQue[estado]}, ${motivo})`);
-  if (estado === "valores-de-mas") check(false, `${ARCHIVO_DE_BANDERAS} no escribe valores de más`, `lo trae en ${nombres.join(", ")}`);
+  console.log(`Fuente de los valores: el código del sitio (${ARCHIVO_DE_BANDERAS}: el sitio todavía no lo publica, ${sitio.archivo.motivo})`);
   const cortes = describirNoBajaron(sitio.noBajaron);
   const mirados = sitio.archivos + sitio.noBajaron.length;
   if (sitio.sinTiempo) {

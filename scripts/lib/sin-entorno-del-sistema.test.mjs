@@ -100,28 +100,120 @@ describe("la revisión de una carpeta construida", () => {
   });
 });
 
+/**
+ * Los pasos de la revisión automática, leídos por renglones y sin fijar sangrías ni nombres: cada paso trae el trabajo
+ * al que pertenece, su orden en el archivo, el comando de su `run` y las variables de su `env`. Un paso empieza en un
+ * renglón de lista con una de las claves de un paso y sigue mientras los renglones tengan más sangría que su guion.
+ */
+function pasosDeUnYaml(texto) {
+  const renglones = texto.split(/\r?\n/);
+  const sangria = (r) => r.length - r.trimStart().length;
+  const pasos = [];
+  let trabajo = "";
+  let sangriaDeTrabajos = -1;
+  let paso = null;
+  for (const renglon of renglones) {
+    const limpio = renglon.trim();
+    if (limpio === "" || limpio.startsWith("#")) continue;
+    if (/^jobs:\s*$/.test(limpio) && sangria(renglon) === 0) {
+      sangriaDeTrabajos = -2;
+      continue;
+    }
+    if (sangriaDeTrabajos === -2) sangriaDeTrabajos = sangria(renglon);
+    if (sangriaDeTrabajos >= 0 && sangria(renglon) === sangriaDeTrabajos && /^[\w-]+:\s*$/.test(limpio)) {
+      trabajo = limpio.replace(/:\s*$/, "");
+      paso = null;
+      continue;
+    }
+    if (/^- (?:name|run|uses|if|id|env|with):/.test(limpio)) {
+      paso = { trabajo, orden: pasos.length, guion: sangria(renglon), renglones: [renglon.replace("- ", "  ")] };
+      pasos.push(paso);
+      continue;
+    }
+    if (paso && sangria(renglon) > paso.guion) paso.renglones.push(renglon);
+    else paso = null;
+  }
+  return pasos.map((p) => {
+    const clave = p.guion + 2;
+    const enClave = p.renglones.filter((r) => sangria(r) === clave);
+    const run = enClave.map((r) => /^run:\s*(.*)$/.exec(r.trim())).find(Boolean)?.[1] ?? "";
+    const env = {};
+    const desde = p.renglones.findIndex((r) => sangria(r) === clave && r.trim() === "env:");
+    if (desde >= 0) {
+      for (const r of p.renglones.slice(desde + 1)) {
+        if (sangria(r) <= clave) break;
+        const m = /^(\w+):\s*(.*)$/.exec(r.trim());
+        if (m) env[m[1]] = m[2];
+      }
+    }
+    return { trabajo: p.trabajo, orden: p.orden, run, env };
+  });
+}
+
+const pasosDelCi = () => pasosDeUnYaml(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"));
+
 describe("el comando y la revisión automática", () => {
-  it("ci.yml revisa los dos armados con los nombres y comandos exactos", () => {
-    const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8").replace(/\r/g, "");
-    expect(ci).toContain(
-      "      - name: El armado del sitio no trae el autor ni el mensaje del último commit\n" +
-        "        run: node scripts/check-sin-entorno-del-sistema.mjs dist",
-    );
-    expect(ci).toContain(
-      "      - name: El armado con las variables del sistema puestas no las trae\n" +
-        "        run: node scripts/check-sin-entorno-del-sistema.mjs dist-llave",
-    );
+  const pasos = pasosDelCi();
+  const revisa = (carpeta) => pasos.filter((p) => new RegExp(`check-sin-entorno-del-sistema\\.mjs ${carpeta}(\\s|$)`).test(p.run));
+  /** El armado que escribe `dist` es el del comando `pnpm build`, y el de `dist-llave` el que lo dice con `--outDir`. */
+  const armaDist = (p) => /(^|\s)pnpm build(\s|$)/.test(p.run) && !p.run.includes("--outDir");
+  const armaDistLlave = (p) => /vite build\b/.test(p.run) && /--outDir dist-llave(\s|$)/.test(p.run);
+
+  it("hay un paso que revisa dist y otro que revisa dist-llave", () => {
+    expect(revisa("dist")).toHaveLength(1);
+    expect(revisa("dist-llave")).toHaveLength(1);
   });
 
-  it("el armado con la prueba recibe las tres variables en su bloque env", () => {
-    const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8").replace(/\r/g, "");
-    expect(ci).toContain(
-      "      - name: Armado con la prueba de la llave\n" +
-        "        env:\n" +
-        "          VITE_VERCEL_GIT_COMMIT_MESSAGE: mensaje-de-prueba\n" +
-        "          VITE_VERCEL_GIT_COMMIT_AUTHOR_NAME: autor-de-prueba\n" +
-        "          VITE_VERCEL_GIT_COMMIT_AUTHOR_LOGIN: usuario-de-prueba\n" +
-        "        run: VITE_PRUEBA_LLAVE=1 pnpm exec vite build --outDir dist-llave",
-    );
+  it("cada revisión corre después del armado que escribe esa carpeta, en el mismo trabajo", () => {
+    for (const [carpeta, arma] of [
+      ["dist", armaDist],
+      ["dist-llave", armaDistLlave],
+    ]) {
+      const [revision] = revisa(carpeta);
+      const armados = pasos.filter((p) => arma(p) && p.trabajo === revision.trabajo && p.orden < revision.orden);
+      expect(armados, `ningún armado de ${carpeta} antes de su revisión`).toHaveLength(1);
+    }
+  });
+
+  it("los dos armados llevan las tres variables del sistema en su env, con un valor de prueba cada una", () => {
+    const armados = pasos.filter((p) => armaDist(p) || armaDistLlave(p));
+    expect(armados).toHaveLength(2);
+    for (const armado of armados) {
+      for (const nombre of NOMBRES_DEL_SISTEMA) expect(armado.env[nombre], `${nombre} en ${armado.run}`).toMatch(/\S/);
+      expect(Object.keys(armado.env).filter((n) => NOMBRES_DEL_SISTEMA.includes(n)).sort()).toEqual([...NOMBRES_DEL_SISTEMA].sort());
+    }
+  });
+
+  it("el lector de pasos no depende de la sangría ni del nombre, y separa los trabajos", () => {
+    const yaml = [
+      "jobs:",
+      "    uno:",
+      "        steps:",
+      "            # un comentario suelto",
+      "            - uses: algo/accion@v1",
+      "            - env:",
+      "                  A: uno",
+      "                  B: dos",
+      "              run: pnpm build",
+      "            - name: otro nombre",
+      "              run: node scripts/check-sin-entorno-del-sistema.mjs dist",
+      "    dos:",
+      "        steps:",
+      "            - run: pnpm build",
+    ].join("\n");
+    const leidos = pasosDeUnYaml(yaml);
+    expect(leidos.map((p) => [p.trabajo, p.run])).toEqual([
+      ["uno", ""],
+      ["uno", "pnpm build"],
+      ["uno", "node scripts/check-sin-entorno-del-sistema.mjs dist"],
+      ["dos", "pnpm build"],
+    ]);
+    expect(leidos[1].env).toEqual({ A: "uno", B: "dos" });
+    expect(leidos[3].env).toEqual({});
+  });
+
+  it("el archivo real tiene varios trabajos y pasos", () => {
+    expect(pasos.length).toBeGreaterThan(10);
+    expect(new Set(pasos.map((p) => p.trabajo)).size).toBeGreaterThan(3);
   });
 });

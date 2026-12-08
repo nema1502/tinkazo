@@ -92,10 +92,13 @@ describe("leerDelSitio", () => {
   const BASE = "https://sitio.example.org";
   const portada = (...archivos) => archivos.map((a) => `<script type="module" src="${a}"></script>`).join("");
   const CON_OBJETO = "var e={BASE_URL:`/`,VITE_PAGOS:`1`};";
-  /** Un `bajar` de mentira desde un mapa dirección a texto. Una dirección con un Error lanza ese error, y una que falta da 404. */
+  /**
+   * Un `bajar` de mentira desde un mapa dirección a texto. Una dirección con un Error lanza ese error, y una que falta da 404,
+   * con su código en `estado` como lo da `bajarConReintentos` (así `banderas.json` ausente se distingue de uno que no baja).
+   */
   const desdeMapa = (mapa) => async (url) => {
     const v = mapa[url];
-    if (v === undefined) throw new Error("el sitio contestó 404, en 3 intentos");
+    if (v === undefined) throw Object.assign(new Error("el sitio contestó 404, en 3 intentos"), { estado: 404 });
     if (v instanceof Error) throw v;
     return v;
   };
@@ -171,6 +174,7 @@ describe("leerDelSitio", () => {
     let maximo = 0;
     const bajar = async (url) => {
       if (url === `${BASE}/`) return portada(...nombres);
+      if (url === `${BASE}/banderas.json`) throw Object.assign(new Error("el sitio contestó 404, en 1 intento"), { estado: 404 });
       activos++;
       maximo = Math.max(maximo, activos);
       await new Promise((r) => setTimeout(r, 5));
@@ -201,6 +205,7 @@ describe("leerDelSitio", () => {
   it("un SinTiempo de la bajada también corta la lectura", async () => {
     const bajar = async (url) => {
       if (url === `${BASE}/`) return portada("/assets/a.js");
+      if (url === `${BASE}/banderas.json`) throw Object.assign(new Error("el sitio contestó 404, en 1 intento"), { estado: 404 });
       throw Object.assign(new Error("se acabó el tiempo total de la lectura"), { sinTiempo: true });
     };
     const r = await leerDelSitio({ base: BASE, bajar });

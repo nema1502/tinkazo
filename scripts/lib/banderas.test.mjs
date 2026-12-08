@@ -169,19 +169,40 @@ describe("comparar", () => {
     }
   });
 
-  it("la lista fija de reservadas trae las diez variables de montos, cuentas y llaves", () => {
+  it("la lista fija de reservadas trae las variables de montos, cuentas, direcciones y llaves", () => {
     expect([...RESERVADAS].sort()).toEqual([
       "VITE_COMISION_CUENTA",
       "VITE_COMISION_MINIMO",
       "VITE_COMISION_PB",
+      "VITE_CUENTA_PLANES",
+      "VITE_CUENTA_URL",
+      "VITE_ENLACES",
       "VITE_EVENTO_PRECIO_CHICO",
       "VITE_EVENTO_PRECIO_GRANDE",
+      "VITE_PAGOS_ACTIVO",
+      "VITE_PAGOS_CUENTAS",
+      "VITE_PATROCINIO_URL",
       "VITE_PATROCINIO_URL_MAINNET",
+      "VITE_PATROCINIO_URL_TESTNET",
       "VITE_POLLAR_PUBLISHABLE_KEY",
       "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET",
+      "VITE_POLLAR_PUBLISHABLE_KEY_TESTNET",
+      "VITE_RAMPA_CUENTAS",
+      "VITE_RAMPA_MINIMO",
       "VITE_RETIRO_COSTO",
       "VITE_RETIRO_CUENTA",
     ]);
+  });
+
+  it("un monto de prueba como el mínimo de la carga nunca sale escrito, ni con un 0 ni con un 1", () => {
+    const fila = "| `VITE_COMISION_PB` | apagada | definida |";
+    const filas = leerTabla(TABLA.replace(fila, "| `VITE_RAMPA_MINIMO` | sin mínimo | definida |")).filas;
+    for (const valor of ["0", "1", "true", "5"]) {
+      const r = comparar(filas, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_RAMPA_MINIMO: valor }));
+      expect(r.fallas).toEqual([]);
+      expect(JSON.stringify(r)).not.toContain(`trae ${valor}`);
+      expect(r.filas.find((f) => f.variable === "VITE_RAMPA_MINIMO").estado).toBe("definida");
+    }
   });
 
   it("en un desajuste de una bandera común solo se escribe el valor del sitio si es de los conocidos", () => {
