@@ -423,13 +423,16 @@ export class Portero {
    * `POST /v1/sorteo`: manda el `draw` de un sorteo desde la cuenta sorteadora, con la firma de la ronda que ya calculó
    * el navegador (96 bytes en hexadecimal). La persona no firma nada. Solo en mainnet con `SORTEO_SERVIDOR=1`.
    *
+   *   0. antes de leer nada: si la sorteadora está con otro sorteo, `503 ocupado` en el acto, sin leer ni simular. Con el
+   *      mismo sorteo sigue: el repetido lo contesta el punto 2;
    *   1. lee el sorteo con `get_raffle` (solo lectura) y exige que el organizador esté en el libro y que su sello lo haya
    *      pagado el portero (una fila de `sellos_portero` con el mismo organizador, huella y ronda): si no, 403;
    *   2. ya sorteado, `{ya:true}`; ya pedido y en camino, el mismo hash;
    *   3. simula el `draw`: ahí el contrato comprueba la firma, así que una que no pasa da 400 sin reservar ni pagar nada;
    *   4. la admisión: si el pedido ya lleva más de `EDAD_MAXIMA_DEL_PEDIDO_MS`, `503 tarde`. Si la sorteadora está con otro
-   *      sorteo, `503 ocupado`. En los dos, sin reservar, firmar ni mandar nada. Si no, la toma (`Sorteadora.tomar`): la
-   *      secuencia, la firma, otra vez la edad, la reserva contra el organizador (su tope de sorteos del mes y lo guardado
+   *      sorteo, `503 ocupado` (la segunda mirada, la que decide de verdad: varios pedidos pueden empezar con la sorteadora libre).
+   *      En los dos, sin reservar, firmar ni mandar nada. Si no, la toma (`Sorteadora.tomar`): la secuencia, la firma, otra
+   *      vez la edad, la reserva contra el organizador (su tope de sorteos del mes y lo guardado
    *      para su sello), el fee-bump de siempre y el envío. Con la secuencia vieja, relee la cuenta y reintenta una vez;
    *   5. tomado el envío, la respuesta sale con el hash y la sorteadora sigue ocupada hasta que este entre (la red guarda
    *      una sola transacción pendiente por cuenta) o hasta que pase el plazo, y entonces relee la secuencia. Lo mismo
@@ -479,6 +482,8 @@ export class Portero {
    * hora en que llegó el primero de ellos.
    */
   private async sortearUnaVez(s: Sorteadora, id: bigint, firma: Uint8Array, llegada: number): Promise<Respuesta> {
+    const tomada = s.ocupada();
+    if (tomada && tomada.sorteo !== id.toString()) return this.ocupadoAhora(s);
     let selloHash: string;
     let organizador: string;
     let sim;
@@ -510,9 +515,10 @@ export class Portero {
     // Los topes del organizador se piden antes de tomar la sorteadora: ahí puede haber una espera corta (el plan del equipo).
     const lim = await this.limitesDe(organizador);
 
-    // La admisión, sin await hasta tomar la sorteadora: un pedido que ya lleva demasiado no se empieza (`tarde`), y si la
-    // sorteadora está con otro sorteo, mandándolo o esperando que entre, ocupado en el acto, sin reservar, firmar ni mandar
-    // nada. Como el repetido ya se miró, ningún `draw` de este sello iba en camino.
+    // La admisión, sin await hasta tomar la sorteadora: un pedido que ya lleva demasiado no se empieza (`tarde`). Si la sorteadora
+    // está con otro sorteo, mandándolo o esperando que entre, ocupado, sin reservar, firmar ni mandar nada. El ocupado de otro
+    // sorteo ya se contestó al empezar `sortearUnaVez`: esta segunda mirada, la de `s.tomar`, es la compuerta de verdad para el
+    // pedido que empezó con la sorteadora libre y la encontró tomada después de leer y simular.
     const demasiado = this.tarde(llegada);
     if (demasiado) return demasiado;
     const trabajo = s.tomar(id.toString(), this.reloj(), async (retener) => {
@@ -598,6 +604,11 @@ export class Portero {
       return r(502, { motivo: "red", detalle: "secuencia" });
     });
     if (trabajo) return trabajo;
+    return this.ocupadoAhora(s);
+  }
+
+  // La misma respuesta y el mismo registro para el ocupado de las dos miradas.
+  private ocupadoAhora(s: Sorteadora): Respuesta {
     const o = s.ocupada();
     this.registrar("sorteo-ocupado", { desdeMs: o ? Math.max(0, this.reloj() - o.desde) : 0 });
     return r(503, { motivo: "ocupado" });

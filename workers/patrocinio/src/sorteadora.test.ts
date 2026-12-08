@@ -667,6 +667,67 @@ describe("POST /v1/sorteo: las secuencias de la sorteadora", () => {
 });
 
 describe("POST /v1/sorteo: un sorteo a la vez", () => {
+  it("otro sorteo recibe ocupado en cuanto llega, sin leer ni simular", async () => {
+    const org = admitida();
+    await selloDelPortero(org, 1n);
+    red.unaPorCuenta = true;
+    const abrir = trabarLaEspera();
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    expect(sor!.ocupada()?.sorteo).toBe("1");
+    red.simulados = [];
+    const lecturas = red.lecturas;
+    // El sorteo 2 no existe: sin el corte inicial este pedido lee la red y recibe no-es-nuestro.
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    expect(red.simulados).toEqual([]);
+    expect(red.lecturas).toBe(lecturas);
+    expect(draws()).toHaveLength(1);
+    const ocupados = registros("sorteo-ocupado");
+    expect(ocupados).toHaveLength(1);
+    expect(typeof ocupados[0]?.desdeMs).toBe("number");
+    abrir();
+    red.cerrarLedger();
+    await sor!.libre();
+  });
+
+  it("ocupado de otro sorteo gana a tarde, antes de leer y simular", async () => {
+    const a = admitida();
+    const b = admitida();
+    await selloDelPortero(a, 1n);
+    await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
+    red.unaPorCuenta = true;
+    const abrir = trabarLaEspera();
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    const simular = red.simular.bind(red);
+    red.simular = async (x) => {
+      const sim = await simular(x);
+      if (invocacion(x).metodo === "draw") ahora += 10_000;
+      return sim;
+    };
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    expect(registros("sorteo-tarde")).toHaveLength(0);
+    expect(registros("sorteo-ocupado")).toHaveLength(1);
+    abrir();
+    red.cerrarLedger();
+    await sor!.libre();
+  });
+
+  it("el mismo sorteo no se corta: con otra firma recibe el repetido", async () => {
+    const org = admitida();
+    await selloDelPortero(org, 1n);
+    red.unaPorCuenta = true;
+    const abrir = trabarLaEspera();
+    const primero = await p.sortear("1", FIRMA);
+    expect(primero).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    const repetido = await p.sortear("1", FIRMA_MALA);
+    expect(repetido.estado).toBe(200);
+    expect(repetido.cuerpo.status).toBe("DUPLICATE");
+    expect(repetido.cuerpo.hash).toBe(primero.cuerpo.hash);
+    expect(registros("sorteo-ocupado")).toHaveLength(0);
+    abrir();
+    red.cerrarLedger();
+    await sor!.libre();
+  });
+
   it("cinco sorteos distintos a la vez: uno sale y cuatro reciben ocupado, sin reservar, firmar ni mandar nada", async () => {
     const cuentas = [admitida(), admitida(), admitida(), admitida(), admitida()];
     for (const [i, c] of cuentas.entries()) await selloDelPortero(c, BigInt(i + 1), new Uint8Array(32).fill(i + 10));
@@ -801,8 +862,14 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     expect(await o.p.sortear("2", FIRMA)).toEqual({ estado: 502, cuerpo: { motivo: "red", detalle: "ocupada" } });
     expect(red.rechazos).toEqual(["txInsufficientFee"]);
     expect(usados(b.publicKey()).sorteos).toBe(0);
-    // Y el mismo sorteo, pedido al objeto nuevo, recibe el repetido del libro.
-    expect(await o.p.sortear("1", FIRMA)).toEqual({ estado: 200, cuerpo: { hash: (primero.cuerpo as { hash: string }).hash, status: "DUPLICATE", estado: "enviado" } });
+    // El rechazo todavía no soltó la sorteadora del objeto nuevo: otro sorteo recibe ocupado antes de leer.
+    expect(await o.p.sortear("1", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    await o.sor.libre();
+    // Ya libre, el mismo sorteo recibe el repetido del libro, como antes.
+    expect(await o.p.sortear("1", FIRMA)).toEqual({
+      estado: 200,
+      cuerpo: { hash: (primero.cuerpo as { hash: string }).hash, status: "DUPLICATE", estado: "enviado" },
+    });
     abrir();
   });
 
