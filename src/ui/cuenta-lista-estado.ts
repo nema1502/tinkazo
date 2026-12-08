@@ -601,15 +601,16 @@ const TEXTO_DE_LA_FALLA: Record<Falla, string[]> = {
 };
 
 /**
- * El texto de una falla después del canje, por su motivo. Con el cupón, si tardó o el pedido no apareció, que el cupón
- * quedó en la cuenta (ya dice que pruebe de nuevo); sin conexión, con la regla o sin servicio, lo suyo.
+ * El texto de una falla después del canje, por su motivo. Con el cupón, que el cupón quedó en la cuenta (ya dice que pruebe
+ * de nuevo), salvo sin conexión: el texto de la regla dice que no cambió nada, y con un cupón recién canjeado eso no es
+ * cierto. Con el regalo, el texto de cada motivo.
  */
 const TEXTO_TRAS_CANJE: Record<MotivoTrasCanje, { regalo: string; cupon: string }> = {
   tarda: { regalo: "clErrTarda", cupon: "altaCuponGuardado" },
   "sin-pedido": { regalo: "clErrSinPedido", cupon: "altaCuponGuardado" },
   red: { regalo: "clErrRed", cupon: "clErrRed" },
-  rara: { regalo: "clErrRara", cupon: "clErrRara" },
-  servicio: { regalo: "clErrServicio", cupon: "clErrServicio" },
+  rara: { regalo: "clErrRara", cupon: "altaCuponGuardado" },
+  servicio: { regalo: "clErrServicio", cupon: "altaCuponGuardado" },
 };
 
 const textos = (claves: string[]): Texto[] => claves.map((clave) => ({ clave }));

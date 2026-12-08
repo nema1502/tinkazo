@@ -474,13 +474,13 @@ describe("el regalo de quien entra con su cuenta", () => {
   });
 
   // Una sola línea por estado, con un texto que ya existe: el motivo en el regalo, y en el cupón el del cupón guardado
-  // cuando tardó o el pedido no apareció. La principal no cambia.
+  // salvo sin conexión (con la regla, no cambió nada sería falso: el cupón ya se canjeó). La principal no cambia.
   it.each([
     ["tarda", "clErrTarda", "altaCuponGuardado"],
     ["sin-pedido", "clErrSinPedido", "altaCuponGuardado"],
     ["red", "clErrRed", "clErrRed"],
-    ["rara", "clErrRara", "clErrRara"],
-    ["servicio", "clErrServicio", "clErrServicio"],
+    ["rara", "clErrRara", "altaCuponGuardado"],
+    ["servicio", "clErrServicio", "altaCuponGuardado"],
   ] as const)("una falla después del canje por %s: %s con el regalo y %s con el cupón, una sola línea", (motivo, delRegalo, delCupon) => {
     const regalo = v({}, { estado: "con", por: null, delRegalo: true, canjeado: 3, fallaTrasCanje: true, motivoTrasCanje: motivo });
     expect(regalo.cajas.find((c) => c.parte === "activar")?.error).toEqual([{ clave: delRegalo }]);

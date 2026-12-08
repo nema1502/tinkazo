@@ -520,13 +520,14 @@ describe("un error en cada paso", () => {
     expect(raiz()?.querySelector(".cl-paso")?.getAttribute("data-parte")).toBe("proteger");
   });
 
-  // Una sola línea: el cupón guardado si tardó, y lo suyo sin conexión, con la regla o sin servicio.
+  // Una sola línea: sin conexión, la suya, y todo lo demás, que el cupón quedó en la cuenta.
   it.each([
     ["tarda", "pollar-activacion-tarda", "altaCuponGuardado"],
     ["sin conexión", "SDK_NETWORK_TIMEOUT", "clErrRed"],
-    ["la regla", "pollar-activacion-rara", "clErrRara"],
-    ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "clErrServicio"],
-  ])("la activación que no sale (%s): una sola línea, la suya, y Probar de nuevo activa sin canjear otra vez", async (_que, error, clave) => {
+    ["la regla", "pollar-activacion-rara", "altaCuponGuardado"],
+    ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "altaCuponGuardado"],
+    ["una falla de verdad", "pollar-activacion-fallo", "altaCuponGuardado"],
+  ])("la activación que no sale (%s): una sola línea, y Probar de nuevo activa sin canjear otra vez", async (_que, error, clave) => {
     const srv = servidorFalso({ guardado: CODIGO });
     let veces = 0;
     const cf = cuentaFalsa(
