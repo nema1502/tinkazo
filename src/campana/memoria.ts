@@ -8,8 +8,8 @@ import type { Bilingue } from "./modelo";
 export const SIN_CUENTA = "persona";
 
 /**
- * El premio que recuerda el celular de una campaña de personas, con los datos y no con el texto ya armado: así se vuelve a
- * armar en el idioma de quien mira cuando la sala ya no esté. Un recuerdo de antes trae el texto escrito tal cual.
+ * Los datos del premio que recuerda el celular de una campaña de personas, para volver a armarlo en el idioma de quien mira
+ * cuando la sala ya no esté. Van aparte del texto ya escrito (`premio`), que es lo único que lee una página anterior.
  */
 export interface PremioRecordado {
   /** Quién lo da. */
@@ -29,11 +29,12 @@ export interface MemoriaDeCampana {
   comprobante: string | null;
   guardado: number;
   /**
-   * Solo en una campaña de personas: el premio, como datos (`PremioRecordado`) o, en un recuerdo de antes, ya escrito. Cuando
-   * la sala se borra, la página no tiene la campaña de dónde leerlo, y quien ganó lo sigue viendo con su Ganaste. Las demás
-   * campañas no lo guardan.
+   * Solo en una campaña de personas: el premio y quién lo da, ya escrito (Auriculares de Casa Andina). Cuando la sala se borra, la
+   * página no tiene la campaña de dónde leerlo, y quien ganó lo sigue viendo con su Ganaste. Las demás campañas no lo guardan.
    */
-  premio?: PremioRecordado | string;
+  premio?: string;
+  /** Los datos para armar el premio en el idioma de quien mira. Si faltan o están mal formados, vale el texto de `premio`. */
+  premioDatos?: PremioRecordado;
 }
 
 export const VIDA_MEMORIA_MS = 7 * 24 * 3_600_000;
@@ -72,8 +73,7 @@ function esMemoria(valor: unknown): valor is MemoriaDeCampana {
     && (typeof m.comprobante === "string" || m.comprobante === null)
     && typeof m.guardado === "number"
     && Number.isFinite(m.guardado)
-    && (m.premio === undefined
-      || (m.cuenta === SIN_CUENTA && (typeof m.premio === "string" || esPremioRecordado(m.premio))));
+    && (m.premio === undefined || (m.cuenta === SIN_CUENTA && typeof m.premio === "string"));
 }
 
 /** Lee solo recuerdos íntegros y vigentes. Un recuerdo vencido se borra para no revivir una sala vieja. */
@@ -99,7 +99,9 @@ export function leerMemoria(almacen: Storage | null, sala: string, ahora: number
       resultado: valor.resultado,
       comprobante: valor.comprobante,
       guardado: valor.guardado,
-      ...(valor.premio !== undefined ? { premio: valor.premio } : {}),
+      ...(valor.premio !== undefined
+        ? { premio: valor.premio, ...(esPremioRecordado(valor.premioDatos) ? { premioDatos: valor.premioDatos } : {}) }
+        : {}),
     };
   } catch {
     return null;
@@ -118,7 +120,7 @@ export function guardarMemoria(almacen: Storage | null, sala: string, m: Memoria
     resultado: m.resultado,
     comprobante: m.comprobante,
     guardado: m.guardado,
-    ...(m.cuenta === SIN_CUENTA && m.premio !== undefined ? { premio: m.premio } : {}),
+    ...(m.cuenta === SIN_CUENTA && m.premio !== undefined ? { premio: m.premio, premioDatos: m.premioDatos } : {}),
   };
   try {
     almacen.setItem(claveDeMemoria(sala), JSON.stringify(recuerdo));

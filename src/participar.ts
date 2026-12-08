@@ -110,7 +110,7 @@ function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
     else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: recibir });
     else {
       const apoyo = [texto("cpTerminoGanaste")];
-      if (recuerdo.premio) apoyo.unshift(premioRecordadoEnIdioma(recuerdo.premio, texto, getLang()));
+      if (recuerdo.premio) apoyo.unshift(premioRecordadoEnIdioma(recuerdo, texto, getLang()));
       pintarResultado(estado, "cmp-estado cmp-termino", { titulo: texto("cpGanaste"), apoyo }, comoSeEligio);
     }
   };

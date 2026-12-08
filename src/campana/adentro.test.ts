@@ -11,13 +11,16 @@ import {
   cuentaDeRed,
   latirAlDia,
   pintarAdentro,
+  pintarGano,
   pintarHola,
+  premioDeQuienGano,
   premioRecordado,
   premioRecordadoEnIdioma,
 } from "./adentro";
 import type { DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
+import { SIN_CUENTA, type MemoriaDeCampana } from "./memoria";
 import type { Campana } from "./modelo";
 import { TEXTOS_CAMPANA } from "./textos";
 
@@ -554,6 +557,9 @@ describe("No soy yo en la espera", () => {
     pintarAdentro(raiz, deps, { ...DATOS, olvido: { alPedir, confirmando: true, alConfirmar, alCancelar } });
     expect(raiz.querySelector(".cmp-olvidar")).toBeNull();
     expect(raiz.querySelector(".cmp-olvidar-pregunta > p")?.textContent).toBe(TEXTOS_CAMPANA.es.cpOlvidarPregunta);
+    // Cancelar va primero, en el documento y por lo tanto al tabular: la acción que suelta la cuenta va después.
+    const acciones = [...raiz.querySelectorAll(".cmp-olvidar-pregunta-acciones > button")].map((b) => b.textContent);
+    expect(acciones).toEqual([TEXTOS_CAMPANA.es.cpOlvidarNo, TEXTOS_CAMPANA.es.cpOtraCuenta]);
     raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-si")?.click();
     raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-no")?.click();
     expect(alConfirmar).toHaveBeenCalledTimes(1);
@@ -597,18 +603,45 @@ describe("el premio recordado de una campaña de personas", () => {
     expect(premioRecordado(depsDe(campanaDeEjemplo(AHORA)))).toEqual({ empresa: "Alcancía Andina", monto: "400000000" });
   });
 
-  it("arma el texto en el idioma de quien mira, con premio en mano o con monto", () => {
-    const enManoRecordado = { empresa: "Casa Andina", premioEnMano: { es: "Auriculares", en: "Headphones" } };
-    const conMonto = { empresa: "Casa Andina", monto: "400000000" };
-    setLang("es");
-    expect(premioRecordadoEnIdioma(enManoRecordado, texto, "es")).toBe("Auriculares de Casa Andina");
-    expect(premioRecordadoEnIdioma(conMonto, texto, "es")).toBe("40 dólares digitales de Casa Andina");
-    setLang("en");
-    expect(premioRecordadoEnIdioma(enManoRecordado, texto, "en")).toBe("Headphones from Casa Andina");
-    expect(premioRecordadoEnIdioma(conMonto, texto, "en")).toBe("40 digital dollars from Casa Andina");
+  it("arma el texto en el idioma de quien mira, el mismo que arma Ganaste con la sala a la vista", () => {
+    const esperado = {
+      es: ["Auriculares de Alcancía Andina", "40 dólares digitales de Alcancía Andina"],
+      en: ["Headphones from Alcancía Andina", "40 digital dollars from Alcancía Andina"],
+    } as const;
+    for (const idioma of ["es", "en"] as const) {
+      [enMano(), campanaDeEjemplo(AHORA)].forEach((campana, n) => {
+        const { raiz } = preparar([]);
+        setLang(idioma);
+        const deps = depsDe(campana);
+        pintarGano(raiz, deps, { avisado: false, comprobante: null });
+        const enPantalla = raiz.querySelector(".cmp-premio-resultado")?.textContent;
+        // El recuerdo pasa por el almacenamiento: lo que vuelve es lo que se arma.
+        const recuerdo: MemoriaDeCampana = JSON.parse(JSON.stringify({
+          cuenta: SIN_CUENTA, fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA,
+          premio: premioDeQuienGano(deps), premioDatos: premioRecordado(deps),
+        }));
+        expect(enPantalla).toBe(esperado[idioma][n]);
+        expect(premioRecordadoEnIdioma(recuerdo, texto, idioma)).toBe(enPantalla);
+      });
+    }
   });
 
-  it("un recuerdo de antes, ya escrito, vuelve tal cual", () => {
-    expect(premioRecordadoEnIdioma("Auriculares de Casa Andina", texto, "en")).toBe("Auriculares de Casa Andina");
+  it("un recuerdo con el idioma cambiado arma el premio en el idioma de ahora, no en el de cuando se guardó", () => {
+    preparar([]);
+    const deps = depsDe(enMano());
+    const recuerdo: MemoriaDeCampana = {
+      cuenta: SIN_CUENTA, fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA,
+      premio: premioDeQuienGano(deps), premioDatos: premioRecordado(deps),
+    };
+    setLang("en");
+    expect(premioRecordadoEnIdioma(recuerdo, texto, "en")).toBe("Headphones from Alcancía Andina");
+    expect(recuerdo.premio).toBe("Auriculares de Alcancía Andina");
+  });
+
+  it("un recuerdo de antes, o con datos que no sirven, trae solo el texto ya escrito y vuelve tal cual", () => {
+    const antes: MemoriaDeCampana = {
+      cuenta: SIN_CUENTA, fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA, premio: "Auriculares de Casa Andina",
+    };
+    expect(premioRecordadoEnIdioma(antes, texto, "en")).toBe("Auriculares de Casa Andina");
   });
 });

@@ -391,8 +391,9 @@ export function pintarAdentro(
       texto.id = "cmp-olvidar-texto";
       pregunta.setAttribute("aria-labelledby", texto.id);
       const acciones = caja("cmp-olvidar-pregunta-acciones");
-      const si = boton(acciones, deps.tx("cpOtraCuenta"), "cmp-otra-cuenta cmp-olvidar-si", datos.olvido.alConfirmar);
+      // Cancelar va primero: quien tocó No soy yo sin querer y toca de nuevo en el mismo lugar cae en la acción que no suelta nada.
       const no = boton(acciones, deps.tx("cpOlvidarNo"), "cmp-otra-cuenta cmp-olvidar-no", datos.olvido.alCancelar);
+      const si = boton(acciones, deps.tx("cpOtraCuenta"), "cmp-otra-cuenta cmp-olvidar-si", datos.olvido.alConfirmar);
       si.disabled = no.disabled = datos.olvido.ocupado === true;
       pregunta.append(acciones);
       izq.append(pregunta);
@@ -442,11 +443,7 @@ export function pintarAdentro(
  * Lo que se lleva quien ganó y quién se lo da (Auriculares de Casa Andina): un premio, y con premio en mano el texto solo, sin el
  * para cuántas personas. Lo dicen Ganaste y el cierre, y una campaña de personas lo recuerda para cuando la sala ya no esté.
  */
-export const premioDeQuienGano = (deps: DepsDelCelular): string =>
-  sustituir(deps.tx("cpPremioDe"), {
-    premio: textoDelPremio({ ...deps.campana, premios: deps.campana.premios.slice(0, 1) }, deps.idioma()),
-    empresa: deps.campana.empresa.nombre,
-  });
+export const premioDeQuienGano = (deps: DepsDelCelular): string => premioEnIdioma(premioRecordado(deps), deps.tx, deps.idioma());
 
 /**
  * Los datos del premio que recuerda el celular de una campaña de personas: la empresa y una sola forma de premio (el nombre en
@@ -459,17 +456,19 @@ export const premioRecordado = (deps: DepsDelCelular): PremioRecordado => ({
     : { monto: String(deps.campana.premios[0] ?? 0n) }),
 });
 
+/** El premio y quién lo da en el idioma pedido, con el mismo texto y la misma plantilla que Ganaste con la sala a la vista. */
+const premioEnIdioma = (p: PremioRecordado, tx: (clave: string) => string, idioma: Lang): string =>
+  sustituir(tx("cpPremioDe"), {
+    premio: textoDelPremio({ premios: [BigInt(p.monto ?? "0")], premioEnMano: p.premioEnMano }, idioma),
+    empresa: p.empresa,
+  });
+
 /**
- * Arma el texto del premio recordado en el idioma pedido, como `premioDeQuienGano`. Un recuerdo de antes (ya escrito) vuelve
- * tal cual, para no cambiarle lo que dice.
+ * El premio de un recuerdo en el idioma pedido, armado con sus datos. Un recuerdo de antes, o con datos que no sirven, trae solo
+ * el texto ya escrito, y vuelve tal cual.
  */
-export const premioRecordadoEnIdioma = (premio: PremioRecordado | string, tx: (clave: string) => string, idioma: Lang): string => {
-  if (typeof premio === "string") return premio;
-  const premioTexto = premio.premioEnMano !== undefined
-    ? premio.premioEnMano[idioma]
-    : textoDelPremio({ premios: [BigInt(premio.monto ?? "0")], premioEnMano: undefined }, idioma);
-  return sustituir(tx("cpPremioDe"), { premio: premioTexto, empresa: premio.empresa });
-};
+export const premioRecordadoEnIdioma = (m: MemoriaDeCampana, tx: (clave: string) => string, idioma: Lang): string =>
+  m.premioDatos ? premioEnIdioma(m.premioDatos, tx, idioma) : m.premio ?? "";
 
 /**
  * El resultado favorable y el camino para recibir el primer premio. La línea de siempre pide dejar la cuenta lista; con la

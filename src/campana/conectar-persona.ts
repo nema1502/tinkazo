@@ -240,7 +240,11 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     // Mientras la ventana de Google está abierta (la persona tocó el botón y el token no llegó), la previa no se repinta por un
     // cambio de lo que la sala dice que guarda: sacar el botón con la ventana abierta puede perder la respuesta de Google. Un
     // toque viejo ya no cuenta: quien cerró la ventana sin entrar no deja la previa sin ponerse al día.
-    entradaEnCurso: () => entradaDesde !== null && ahora() - entradaDesde < ENTRADA_EN_CURSO_MS,
+    // Sin entrada la resta da infinito. Un reloj que retrocedió la da negativa: no deja la entrada en curso para siempre.
+    entradaEnCurso: () => {
+      const t = ahora() - (entradaDesde ?? -Infinity);
+      return t >= 0 && t < ENTRADA_EN_CURSO_MS;
+    },
     // El toque se cuenta desde que este celular tiene el candado: esperar a que otra pestaña termine no gasta el tiempo del toque.
     anotar: (nombre, alReintentar) =>
       bloquear(`tinkazo.campana.alta.${p.sala}`, () => anotarEnLaSala(nombre, alReintentar, ahora())),

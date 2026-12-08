@@ -201,6 +201,16 @@ describe("depsDePersona", () => {
     expect(deps.entradaEnCurso?.()).toBe(true);
   });
 
+  it("un reloj del equipo que retrocede no deja la entrada en curso para siempre", () => {
+    const { deps, montarBoton, tocar } = montar({});
+    montarBoton();
+    tocar();
+    vi.setSystemTime(AHORA - 60_000);
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    vi.setSystemTime(AHORA + ENTRADA_EN_CURSO_MS - 1);
+    expect(deps.entradaEnCurso?.()).toBe(true);
+  });
+
   it("la entrada deja de estar en curso cuando el botón avisa que falló o cuando se arma un botón nuevo", () => {
     const { deps, montarBoton, tocar, fallar } = montar({});
     montarBoton();

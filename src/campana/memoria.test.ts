@@ -138,31 +138,59 @@ describe("el recuerdo de una campaña de personas", () => {
     expect(Object.keys(JSON.parse(crudo) as object).sort()).toEqual(["comprobante", "cuenta", "fase", "guardado", "premio", "resultado"]);
   });
 
-  it("guarda el premio con sus datos (empresa y nombre en mano) y lo lee, sin fijar el idioma", () => {
+  it("guarda el premio escrito y, aparte, sus datos para armarlo en otro idioma, y lee los dos", () => {
     const a = almacen();
-    const premio = { empresa: "Casa Andina", premioEnMano: { es: "Auriculares", en: "Headphones" } };
-    guardarMemoria(a, SALA, { ...recuerdo(), cuenta: SIN_CUENTA, resultado: "gano", premio });
-    expect(leerMemoria(a, SALA, AHORA)?.premio).toEqual(premio);
+    const premioDatos = { empresa: "Casa Andina", premioEnMano: { es: "Auriculares", en: "Headphones" } };
+    guardarMemoria(a, SALA, { ...recuerdo(), cuenta: SIN_CUENTA, resultado: "gano", premio: "Auriculares de Casa Andina", premioDatos });
+    expect(leerMemoria(a, SALA, AHORA)).toMatchObject({ premio: "Auriculares de Casa Andina", premioDatos });
+    const crudo = JSON.parse(a.getItem(claveDeMemoria(SALA)) ?? "{}") as Record<string, unknown>;
+    expect(typeof crudo.premio).toBe("string");
+    expect(Object.keys(crudo).sort()).toEqual(["comprobante", "cuenta", "fase", "guardado", "premio", "premioDatos", "resultado"]);
   });
 
   it("guarda la empresa y el monto cuando el premio no es en mano", () => {
     const a = almacen();
-    const premio = { empresa: "Casa Andina", monto: "400000000" };
-    guardarMemoria(a, SALA, { ...recuerdo(), cuenta: SIN_CUENTA, resultado: "gano", premio });
-    expect(leerMemoria(a, SALA, AHORA)?.premio).toEqual(premio);
+    const premioDatos = { empresa: "Casa Andina", monto: "400000000" };
+    guardarMemoria(a, SALA, { ...recuerdo(), cuenta: SIN_CUENTA, resultado: "gano", premio: "40 dólares digitales de Casa Andina", premioDatos });
+    expect(leerMemoria(a, SALA, AHORA)?.premioDatos).toEqual(premioDatos);
   });
 
-  it("un premio con datos a medias no se lee", () => {
+  it("unos datos del premio a medias se descartan y el recuerdo se lee con el texto escrito", () => {
     const a = almacen();
-    for (const premio of [
+    for (const premioDatos of [
       { empresa: "Casa Andina" },
       { empresa: "Casa Andina", premioEnMano: { es: "Auriculares" } },
       { empresa: "Casa Andina", monto: "mucho" },
       { empresa: "Casa Andina", premioEnMano: { es: "Auriculares", en: "Headphones" }, monto: "400000000" },
+      "Auriculares",
+      null,
     ]) {
-      a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), cuenta: SIN_CUENTA, premio }));
-      expect(leerMemoria(a, SALA, AHORA), JSON.stringify(premio)).toBeNull();
+      a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...recuerdo(), cuenta: SIN_CUENTA, premio: "Auriculares de Casa Andina", premioDatos }));
+      const leido = leerMemoria(a, SALA, AHORA);
+      expect(leido?.premio, JSON.stringify(premioDatos)).toBe("Auriculares de Casa Andina");
+      expect(leido, JSON.stringify(premioDatos)).not.toHaveProperty("premioDatos");
     }
+  });
+
+  it("la página anterior, que lee el premio solo como texto, lee un recuerdo con los datos de más", () => {
+    // La regla de lectura de la versión anterior, copiada tal cual: pide los campos de siempre y un premio de texto, y copia solo esos.
+    const esMemoriaDeAntes = (valor: unknown): boolean => {
+      if (typeof valor !== "object" || valor === null) return false;
+      const m = valor as Record<string, unknown>;
+      return typeof m.cuenta === "string"
+        && (/^G[A-Z2-7]{55}$/u.test(m.cuenta) || m.cuenta === SIN_CUENTA)
+        && typeof m.fase === "string"
+        && ["lista", "abierta", "cerrada", "sellada", "sorteada"].includes(m.fase)
+        && (m.resultado === "gano" || m.resultado === "otra" || m.resultado === null)
+        && (typeof m.comprobante === "string" || m.comprobante === null)
+        && typeof m.guardado === "number"
+        && Number.isFinite(m.guardado)
+        && (m.premio === undefined || (m.cuenta === SIN_CUENTA && typeof m.premio === "string"));
+    };
+    const a = almacen();
+    const premioDatos = { empresa: "Casa Andina", premioEnMano: { es: "Auriculares", en: "Headphones" } };
+    guardarMemoria(a, SALA, { ...recuerdo(), cuenta: SIN_CUENTA, resultado: "gano", premio: "Auriculares de Casa Andina", premioDatos });
+    expect(esMemoriaDeAntes(JSON.parse(a.getItem(claveDeMemoria(SALA)) ?? "null"))).toBe(true);
   });
 
   it("una campaña de cuentas no guarda el premio aunque lo traiga, y un recuerdo de cuentas con premio no se lee", () => {

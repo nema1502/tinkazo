@@ -47,6 +47,29 @@ describe("los documentos dicen lo que ve quien ganó y lo que no recupera", () =
     expect(parrafo).toContain("No soy yo existe solo en la pantalla de anotada con la lista abierta");
     expect(parrafo).toContain("después del cierre ninguna pantalla ofrece olvidar");
   });
+
+  it("la UX dice la pregunta de No soy yo con Cancelar primero, el aviso de después y el ritmo con que Ganaste pide el código", async () => {
+    const { TEXTOS_CAMPANA } = await import("./campana/textos");
+    const ux = leer("../docs/ux.md");
+    const desde = ux.indexOf("Con premio en mano, el panel no habla de plata");
+    const parrafo = ux.slice(desde, desde + 6000);
+    expect(parrafo).toContain("ofrece Cancelar y Usar otra cuenta, en ese orden");
+    expect(parrafo).toContain("el aviso de que quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta");
+    expect(parrafo).toContain("El foco va a la pregunta cuando aparece y al aviso cuando vuelve la previa");
+    expect(parrafo).toContain("dos veces al ritmo de las consultas de siempre y después cada minuto, y también al volver a la pestaña");
+    // Lo que dicen los documentos es lo que dice la pantalla.
+    expect(TEXTOS_CAMPANA.es.cpOlvidarAviso).toBe("Listo. Quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta.");
+  });
+
+  it("la operación dice cuánto dura la protección de la ventana de Google y qué cambios no repintan la previa", () => {
+    const operacion = leer("../docs/operacion.md");
+    const desde = operacion.indexOf("**El permiso es el de la nota que la persona tenía a la vista al tocar.**");
+    expect(desde).toBeGreaterThan(-1);
+    const renglon = operacion.slice(desde, desde + 1800);
+    expect(renglon).toContain("la previa no se vuelve a pintar por ningún cambio que llegue de la sala");
+    expect(renglon).toContain("pasan tres minutos del toque (Google no avisa cuando se cierra su ventana sin entrar)");
+    expect(renglon).toContain("El cambio de idioma sí pinta la previa");
+  });
 });
 
 describe("los documentos dicen lo que el comprobante muestra de una lista de personas", () => {

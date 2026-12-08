@@ -212,6 +212,49 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     expect(mundo.raiz.querySelector(".google-falso")).not.toBeNull();
   });
 
+  it("con Usar otra cuenta confirmado y la sesión saliendo, una respuesta vieja de la sala no cambia la pantalla ni el recuerdo", async () => {
+    const propia = conFreno<EstadoPropio | "red" | "terminada">(() => propio());
+    let terminar: () => void = () => undefined;
+    const salir = vi.fn(
+      () =>
+        new Promise<void>((resolver) => {
+          terminar = resolver;
+        }),
+    );
+    const g = googleFalso();
+    const memoria = almacenFalso();
+    guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
+    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria, yo: propia.pedir, salir });
+    propia.frenar();
+    await mundo.disparar(15_000);
+    expect(propia.enVuelo()).toBe(true);
+    tocarNoSoyYo(mundo);
+    await asentar();
+    expect(salir).toHaveBeenCalledTimes(1);
+    // La sesión todavía está saliendo y llega la respuesta de antes, que dice que ganó: no es para esta pantalla.
+    await propia.soltar({ ...propio("sorteada"), gano: true, codigo: "4821" });
+    expect(dice(mundo)).not.toContain("Ganaste");
+    expect(mundo.raiz.querySelector(".cmp-codigo")).toBeNull();
+    expect(escondida(mundo, "#cmp-adentro")).toBe(false);
+    expect(JSON.parse(memoria.getItem(`tinkazo.campana.${SALA}`) ?? "{}")).toMatchObject({ resultado: null, fase: "abierta" });
+    terminar();
+    await asentar();
+    expect(memoria.getItem(`tinkazo.campana.${SALA}`)).toBeNull();
+    expect(mundo.raiz.querySelector(".google-falso")).not.toBeNull();
+  });
+
+  it("una respuesta que llega con la pregunta ya a la vista, antes de confirmar, sí se aplica", async () => {
+    const propia = conFreno<EstadoPropio | "red" | "terminada">(() => propio());
+    const { mundo } = await anotada(propia.pedir);
+    propia.frenar();
+    await mundo.disparar(15_000);
+    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    expect(mundo.raiz.querySelector(".cmp-olvidar-pregunta")).not.toBeNull();
+    await propia.soltar({ ...propio("sorteada"), gano: true, codigo: "4821" });
+    expect(dice(mundo)).toContain("Ganaste");
+    expect(escondida(mundo, "#cmp-adentro")).toBe(true);
+  });
+
   it("la consulta siguiente, ya desde la previa, se aplica como siempre", async () => {
     let total = 37;
     const propia = conFreno<EstadoPropio | "red" | "terminada">(() => propio());

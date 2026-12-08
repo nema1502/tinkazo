@@ -17,6 +17,7 @@ import {
   pintarOtra,
   pintarSalio,
   pintarTermino,
+  premioDeQuienGano,
   premioRecordado,
 } from "./adentro";
 import type { TarjetaMontada } from "./confirmar";
@@ -155,8 +156,8 @@ export interface DepsDelCelular {
   persona?: { google: BotonDeGoogle };
   /**
    * Solo en una campaña de personas: si hay una entrada con Google en curso (la persona tocó el botón y su ventana todavía no
-   * contestó). Mientras es true, la previa no se repinta por un cambio de lo que la sala dice que guarda, para no sacar el botón
-   * de Google con la ventana abierta. La previa se pone al día cuando la entrada termina.
+   * contestó). Mientras es true, la previa no se repinta por ningún cambio que llegue de la sala, para no sacar el botón de
+   * Google con la ventana abierta. La previa se pone al día cuando la entrada termina.
    */
   entradaEnCurso?: () => boolean;
   /** El nombre de quien entró cuando el perfil llegó después de la sesión, o null. Sin esto el saludo queda como estaba. */
@@ -392,8 +393,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   /** Solo personas: cuántas consultas seguidas de Ganaste quedaron sin el código, para espaciar las siguientes. */
   let sinCodigo = 0;
   /**
-   * Solo personas: la previa quedó sin repintar por un cambio de lo que la sala dice que guarda, porque había una entrada con
-   * Google en curso. Se pone al día en la primera consulta en que esa entrada ya no esté en curso.
+   * Solo personas: la previa quedó sin repintar por un cambio que llegó de la sala (el cierre, el contador o el perfil), porque
+   * había una entrada con Google en curso. Se pone al día en la primera consulta en que esa entrada ya no esté en curso.
    */
   let previaAtrasada = false;
   /** Solo personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo esa, con el código que la página ya tenía. */
@@ -1068,6 +1069,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     if (estado.pantalla === "adentro") {
       const datos = estado.propio ?? estado.publico;
+      // Con la pregunta de No soy yo a la vista y el foco en ella, el repintado la arma de nuevo y el foco vuelve a ella.
+      const conFoco = raiz.querySelector(".cmp-olvidar-pregunta")?.contains(document.activeElement) === true;
       if (datos) {
         const linea = lineaDeAdentro();
         const modo = regresiva();
@@ -1090,6 +1093,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
           });
         }
         pintadoAdentro = pintado;
+        if (conFoco) enfocar(".cmp-olvidar-pregunta");
       }
       saltarLaFase = false;
       return;
@@ -1212,8 +1216,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         ? anterior?.comprobante ?? null
         : cambios.comprobante,
       guardado: deps.ahora(),
-      // Solo personas: los datos del premio, para armarlo en el idioma de quien mira cuando la sala ya no esté.
-      ...(deps.persona ? { premio: premioRecordado(deps) } : {}),
+      // Solo personas: el premio escrito y sus datos, para armarlo en el idioma de quien mira cuando la sala ya no esté.
+      ...(deps.persona ? { premio: premioDeQuienGano(deps), premioDatos: premioRecordado(deps) } : {}),
     };
     estado.memoria = memoria;
     guardarMemoria(deps.memoria, deps.sala, memoria);
@@ -1383,11 +1387,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   async function consultarPropio(porElCodigo = false): Promise<void> {
     const vale = alSalir();
     const propio = await pedirPropio();
-    if (!vale()) return;
-    if (propio === "red") {
-      if (porElCodigo) anotarIntentoDeCodigo();
-      return;
-    }
+    // Una consulta que falla por la red no dice nada del código: no gasta ninguno de los pasos cortos.
+    if (!vale() || propio === "red") return;
     huboRespuesta();
     if (propio === "terminada") {
       // En una campaña de personas, quien miraba Ganaste no lo pierde, ni su código, porque la sala ya no exista.
@@ -1522,17 +1523,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         const anterior = estado.publico;
         estado.publico = publico;
         // El botón de Google no se vuelve a armar mientras alguien lo mira: con la previa a la vista solo cambia el número. Si la
-        // sala empezó o dejó de guardar el perfil, la previa se pinta de nuevo: lo que dice que se guarda es lo que se guarda.
-        // Si lo único que cambió es el perfil y hay una entrada con Google en curso, se espera a que termine, para no sacar el
-        // botón con su ventana abierta. La previa queda anotada como atrasada y se pone al día en la primera consulta sin
-        // entrada en curso: cuando la persona entra, o cuando el toque ya es viejo porque cerró la ventana sin entrar.
-        const mismaPrevia = deps.persona && estado.pantalla === "previa" && anterior !== null && anterior.cierraMs === publico.cierraMs;
-        const contadorAlDia = mismaPrevia === true && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
-        const enSuLugar = contadorAlDia && anterior !== null && anterior.perfil === publico.perfil;
-        const soloCambioElPerfil = contadorAlDia && anterior !== null && anterior.perfil !== publico.perfil;
+        // sala empezó o dejó de guardar el perfil, o cambió el cierre, la previa se pinta de nuevo.
+        const enSuLugar = deps.persona && estado.pantalla === "previa" && anterior !== null && anterior.cierraMs === publico.cierraMs
+          && anterior.perfil === publico.perfil && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
         if (publico.fase === "abierta") {
+          // Con una entrada con Google en curso no se pinta por ningún cambio de la sala: sacar el botón con su ventana abierta
+          // puede perder la respuesta de Google. La previa queda atrasada y se pone al día en la primera consulta sin entrada en curso.
           const entrando = deps.entradaEnCurso?.() === true;
-          if (soloCambioElPerfil && entrando) previaAtrasada = true;
+          if (!enSuLugar && entrando) previaAtrasada = true;
           else if (!enSuLugar || (previaAtrasada && !entrando)) pintar();
         } else await mostrarFase(publico.fase);
       } else {

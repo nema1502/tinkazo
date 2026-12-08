@@ -378,7 +378,8 @@ describe("participar.html: una campaña de personas", () => {
         resultado: "gano",
         comprobante: null,
         guardado: AHORA,
-        premio: { empresa: "Alcancía Andina", premioEnMano: { es: "Auriculares", en: "Headphones" } },
+        premio: "Auriculares de Alcancía Andina",
+        premioDatos: { empresa: "Alcancía Andina", premioEnMano: { es: "Auriculares", en: "Headphones" } },
       }),
     );
     h.lang = "en";
@@ -386,6 +387,27 @@ describe("participar.html: una campaña de personas", () => {
     expect(texto("#cmp-estado h1")).toBe("You won");
     const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
     expect(apoyo).toEqual(["Headphones from Alcancía Andina", "This draw is over. Talk to the organizer to get your prize."]);
+  });
+
+  it("un recuerdo con los datos del premio mal formados cae al texto ya escrito y sigue diciendo Ganaste", async () => {
+    ponerSala({ campana: [noEsta] });
+    localStorage.setItem(
+      `tinkazo.campana.${SALA}`,
+      JSON.stringify({
+        cuenta: "persona",
+        fase: "sorteada",
+        resultado: "gano",
+        comprobante: null,
+        guardado: AHORA,
+        premio: "Auriculares de Alcancía Andina",
+        premioDatos: { empresa: "Alcancía Andina", premioEnMano: { es: "Auriculares" } },
+      }),
+    );
+    h.lang = "en";
+    await abrir();
+    expect(texto("#cmp-estado h1")).toBe("You won");
+    const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
+    expect(apoyo[0]).toBe("Auriculares de Alcancía Andina");
   });
 
   it("con un recuerdo de antes, sin el premio, dice igual Ganaste y con quién hablar, y lleva al comprobante si lo recuerda", async () => {

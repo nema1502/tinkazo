@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { premioRecordado } from "./adentro";
+import { premioDeQuienGano, premioRecordado } from "./adentro";
 import { asentar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
@@ -173,12 +173,13 @@ describe("una campaña de personas: la previa", () => {
     expect(memoria?.getItem(`tinkazo.campana.${SALA}`) ?? "").not.toMatch(/G[A-Z2-7]{55}/u);
   });
 
-  it("recuerda los datos del premio, no el texto ya armado, para armarlo en el idioma de quien mira", async () => {
+  it("recuerda el premio escrito, que lee también la página anterior, y sus datos para armarlo en el idioma de quien mira", async () => {
     const { mundo, g, memoria } = await montarPersona({ sala: SALA });
     await entrarYAceptar(mundo, g);
-    const premio = leerMemoria(memoria, SALA, AHORA)?.premio;
-    expect(premio).toEqual(premioRecordado(mundo.deps));
-    expect(premio).toMatchObject({ empresa: mundo.deps.campana.empresa.nombre, monto: "400000000" });
+    const recuerdo = leerMemoria(memoria, SALA, AHORA);
+    expect(recuerdo?.premio).toBe(premioDeQuienGano(mundo.deps));
+    expect(recuerdo?.premioDatos).toEqual(premioRecordado(mundo.deps));
+    expect(recuerdo?.premioDatos).toMatchObject({ empresa: mundo.deps.campana.empresa.nombre, monto: "400000000" });
   });
 
   it("mientras se anota muestra Anotando y el botón no responde", async () => {
@@ -385,6 +386,60 @@ describe("una campaña de personas: la previa", () => {
     expect(g.montajes).toHaveLength(2);
   });
 
+  it("con una entrada en curso no repinta la previa por el cierre que se mueve, y la pone al día al terminar la entrada", async () => {
+    let cierra = publico().cierraMs;
+    let enCurso = false;
+    const { mundo, g } = await montarPersona({
+      publico: async () => ({ ...publico(), cierraMs: cierra }),
+      entradaEnCurso: () => enCurso,
+    });
+    expect(g.montajes).toHaveLength(1);
+    // La persona toca el botón de Google y, con su ventana abierta, quien organiza suma 15 minutos.
+    enCurso = true;
+    cierra += 900_000;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(1);
+    expect(g.sacados).toHaveLength(0);
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(1);
+    // Terminó la entrada: la previa se pone al día una sola vez.
+    enCurso = false;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(2);
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(2);
+  });
+
+  it("con una entrada en curso tampoco repinta la previa si el contador no se pudo poner al día", async () => {
+    let enCurso = true;
+    const { mundo, g } = await montarPersona({ entradaEnCurso: () => enCurso });
+    mundo.raiz.querySelector("#cmp-saber .cmp-contador")?.remove();
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(1);
+    expect(g.sacados).toHaveLength(0);
+    enCurso = false;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(2);
+  });
+
+  it("un repintado pedido por la persona, como el cambio de idioma, pinta aunque haya una entrada en curso, y deja la previa al día", async () => {
+    let cierra = publico().cierraMs;
+    let enCurso = true;
+    const { mundo, g } = await montarPersona({
+      publico: async () => ({ ...publico(), cierraMs: cierra }),
+      entradaEnCurso: () => enCurso,
+    });
+    cierra += 900_000;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(1);
+    mundo.vista.pintar();
+    expect(g.montajes).toHaveLength(2);
+    // Esa pintura ya trae lo último que dijo la sala: al terminar la entrada no hace falta otra.
+    enCurso = false;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(2);
+  });
+
   it("al volver a abrir el enlace ya anotada no pide Google: la reconoce la llave del celular", async () => {
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
@@ -555,6 +610,60 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     expect(leerMemoria(memoria, SALA, AHORA)).not.toBeNull();
     expect(olvidar(mundo)?.textContent).toBe("No soy yo");
     expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);
+  });
+
+  it("el aviso dice que quien se anotó puede volver a entrar con su cuenta, y es cierto: al entrar de nuevo ve Ya estabas en la lista", async () => {
+    const memoria = anotada();
+    const anotar = vi.fn(async (): Promise<ResultadoDelAlta> => ({ ok: true, ya: true }));
+    const { mundo, g } = await montarPersona({ sala: SALA, anotar }, memoria);
+    olvidar(mundo)?.click();
+    await asentar();
+    confirmarOlvido(mundo)?.click();
+    await asentar();
+    expect(avisoDeOlvido(mundo)).toBe("Listo. Quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta.");
+    expect(TEXTOS_CAMPANA.en.cpOlvidarAviso).toBe("Done. Whoever signed up stays on the list and can sign in again with that account.");
+    // Con la misma cuenta de Google la sala la reconoce y la pantalla dice que ya estaba.
+    await entrarYAceptar(mundo, g);
+    expect(anotar).toHaveBeenCalledTimes(1);
+    expect(texto(mundo, "#cmp-adentro h1")).toBe("Ya estabas en la lista");
+  });
+
+  it("Cancelar va primero y Usar otra cuenta después, también al tabular", async () => {
+    const { mundo } = await montarPersona({ sala: SALA }, anotada());
+    olvidar(mundo)?.click();
+    await asentar();
+    const botones = [...mundo.raiz.querySelectorAll<HTMLButtonElement>(".cmp-olvidar-pregunta button")];
+    expect(botones.map((b) => b.textContent)).toEqual(["Cancelar", "Usar otra cuenta"]);
+    expect(botones.every((b) => b.tabIndex === 0)).toBe(true);
+  });
+
+  it("Cancelar y volver a pedir: la segunda pregunta también recibe el foco", async () => {
+    const { mundo } = await montarPersona({ sala: SALA }, anotada());
+    olvidar(mundo)?.click();
+    await asentar();
+    cancelarOlvido(mundo)?.click();
+    await asentar();
+    olvidar(mundo)?.click();
+    await asentar();
+    const pregunta = mundo.raiz.querySelector<HTMLElement>(".cmp-olvidar-pregunta");
+    expect(pregunta).not.toBeNull();
+    expect(document.activeElement).toBe(pregunta);
+  });
+
+  it("con la pregunta abierta, una consulta que repinta la pantalla de anotada no la cierra ni le saca el foco", async () => {
+    let cierra = propio().cierraMs;
+    const { mundo } = await montarPersona({ sala: SALA, yo: async () => ({ ...propio(), cierraMs: cierra }) }, anotada());
+    olvidar(mundo)?.click();
+    await asentar();
+    const pregunta = (): HTMLElement | null => mundo.raiz.querySelector<HTMLElement>(".cmp-olvidar-pregunta");
+    const antes = pregunta();
+    expect(document.activeElement).toBe(antes);
+    // Quien organiza mueve el cierre: la pantalla se pinta de nuevo, y la pregunta sigue donde estaba.
+    cierra += 900_000;
+    await mundo.disparar(15_000);
+    expect(pregunta()).not.toBeNull();
+    expect(pregunta()).not.toBe(antes);
+    expect(document.activeElement).toBe(pregunta());
   });
 
   it("el foco sigue a lo que aparece: la pregunta al pedir, No soy yo al cancelar y el aviso al confirmar", async () => {
