@@ -746,6 +746,9 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     if (/[1-9]/.test(antes.datos.recibido)) {
       e.saldoFase = "confirmar";
       e.medio = "app";
+      // Lo recién leído ya dice lo que falta: el primer pintado no sale con el total y la consulta que sigue puede fallar.
+      e.falta = faltaDe(antes.datos.recibido, antes.datos.total);
+      e.noVisto = e.falta === null;
       return mirar();
     }
     let r: Awaited<ReturnType<PagoConSaldo["pagar"]>>;

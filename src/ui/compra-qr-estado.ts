@@ -1,5 +1,5 @@
 import { TEXTOS_COMPRA } from "../compra-textos";
-import type { OrdenDePago } from "../stellar/alta-api";
+import { type OrdenDePago, enlaceConMonto } from "../stellar/alta-api";
 import { type ProductoALaVenta, montoVisible, varsDelProducto } from "../stellar/alta-oferta";
 import { stroopsDe } from "../stellar/pagos";
 import {
@@ -21,7 +21,7 @@ import {
   tiempoQueFalta,
 } from "../stellar/rampa-pollar";
 import type { Texto } from "./cuenta-lista-estado";
-import { cuentaCorta } from "./pago-vista";
+import { cuentaCorta, montoQueFalta } from "./pago-vista";
 
 /**
  * La compra con el QR del banco, sin DOM: de lo que se sabe (el paquete, el permiso del servidor, el saldo, la
@@ -291,7 +291,8 @@ export interface PagoDesdeOtraApp {
   nota: string;
   cuenta: string;
   cuentaCorta: string;
-  enlace: string;
+  /** El enlace de pago, o `null` si con lo que falta de un pago a medias no se pudo armar uno comprobado (sin QR ni Abrir). */
+  enlace: string | null;
   vence: number;
 }
 
@@ -501,12 +502,17 @@ function pantallaDeApp(s: LoQueSeSabe): PantallaDeCompra {
   // Con el recargo de una compra con QR en curso, el total de la orden lo trae: se dice cuánto, con el número del servidor.
   const recargo = stroops(o.recargo);
   const datos = recargo !== null && recargo > 0n ? [t("compraDatoMoneda"), datoEnDolares("compraDatoIncluyeRecargo", alCentavo(recargo, s.idioma))] : [t("compraDatoMoneda")];
+  // Con un pago a medias (lo que dice el servidor que llegó), el monto y el enlace son lo que falta, nunca el total de la
+  // orden: quien copia o escanea el total paga de más. Si ese enlace no se puede armar comprobado, no hay enlace.
+  const resto = montoQueFalta(s.cobro?.recibido === undefined ? null : { recibido: s.cobro.recibido, total: s.cobro.total });
+  const monto = resto ?? o.usdc;
+  const enlaceDePago = resto === null ? o.enlace : enlaceConMonto(o, resto);
   return pantalla("app", t("compraAppTitulo"), boton("ya-pague-app", "pagoYaPague"), {
     linea: t("compraAppLinea"),
     datos,
     enlace: enlace("estoy-en-bolivia", "compraEstoy"),
     plegado: recargo !== null && recargo > 0n ? [t("compraRecargoPendiente"), t("compraNotaMemo"), t("compraSinDolares"), t("compraDesdeXlm")] : [t("compraNotaMemo"), t("compraSinDolares"), t("compraDesdeXlm")],
-    app: { monto: o.usdc, nota: o.nota, cuenta: o.destino, cuentaCorta: cuentaCorta(o.destino), enlace: o.enlace, vence: o.vence },
+    app: { monto, nota: o.nota, cuenta: o.destino, cuentaCorta: cuentaCorta(o.destino), enlace: enlaceDePago, vence: o.vence },
   });
 }
 

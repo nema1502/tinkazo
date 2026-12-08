@@ -4,6 +4,7 @@ import type { OrdenDePago } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
 import { USDC_MAINNET } from "../stellar/pagos";
 import { type LecturaDeCotizacion, type MarcasDeOrden, type PasoDeVerificacion, type PrecioDeCarga, SIN_MARCAS } from "../stellar/rampa-pollar";
+import { enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import type { Texto } from "./cuenta-lista-estado";
 import { type CargaEnLaVentana, type LoQueSeSabe, type PantallaDeCompra, type PermisoDeCompra, cajaDeActivar, cajaDelPaquete, correoDeAyuda, cuentaCorta, pantallaDeCompra } from "./compra-qr-estado";
 
@@ -131,7 +132,7 @@ const ORDEN_DEL_PAQUETE: OrdenDePago = {
   destino: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
   nota: "tk:o:ABCD2345",
   memoId: "1",
-  enlace: "web+stellar:pay?destination=GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+  enlace: enlaceDePagoDePrueba({ destino: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H", usdc: "4", nota: "tk:o:ABCD2345" }),
   vence: Date.UTC(2026, 10, 19, 15, 0),
 };
 
@@ -724,6 +725,48 @@ describe("los montos que ve la persona", () => {
     const p = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE }));
     expect(p.app).toEqual({ monto: "4", nota: "tk:o:ABCD2345", cuenta: ORDEN_DEL_PAQUETE.destino, cuentaCorta: "GBRP…OX2H", enlace: ORDEN_DEL_PAQUETE.enlace, vence: ORDEN_DEL_PAQUETE.vence });
     expect(cuentaCorta(ORDEN_DEL_PAQUETE.destino)).toBe("GBRP…OX2H");
+  });
+
+  describe("con un pago a medias, lo que falta y no el total", () => {
+    const EMISOR = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+    /** La orden de 4 dólares con su enlace escrito entero, y el mismo enlace pidiendo solo 2,5. */
+    const ENLACE_DE_4 = `web+stellar:pay?destination=${ORDEN_DEL_PAQUETE.destino}&amount=4&asset_code=USDC&asset_issuer=${EMISOR}&memo=tk%3Ao%3AABCD2345&memo_type=MEMO_TEXT`;
+    const ENLACE_DE_2_5 = ENLACE_DE_4.replace("amount=4", "amount=2.5");
+    const cobro = (recibido?: string) => ({ total: "4", minimo: "3.8", ...(recibido === undefined ? {} : { recibido }) });
+
+    it("llegó una parte: el monto es lo que falta y el enlace lleva ese monto", () => {
+      expect(ORDEN_DEL_PAQUETE.enlace).toBe(ENLACE_DE_4);
+      const p = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE, cobro: cobro("1.5") }));
+      expect(p.id).toBe("app");
+      expect(p.app?.monto).toBe("2.5");
+      expect(p.app?.enlace).toBe(ENLACE_DE_2_5);
+      // La cuenta, la nota y el vencimiento no se tocan.
+      expect(p.app).toMatchObject({ nota: "tk:o:ABCD2345", cuenta: ORDEN_DEL_PAQUETE.destino, vence: ORDEN_DEL_PAQUETE.vence });
+      // Con siete decimales y sin ceros de más.
+      const poco = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE, cobro: cobro("3.9999999") }));
+      expect(poco.app?.monto).toBe("0.0000001");
+      expect(poco.app?.enlace).toBe(ENLACE_DE_4.replace("amount=4", "amount=0.0000001"));
+    });
+
+    it("llegó una parte y el enlace no cuadra con lo que falta: lo que falta sin enlace, nunca el enlace con el total", () => {
+      for (const enlace of [`${ENLACE_DE_4}&msg=hola`, `${ENLACE_DE_4}&amount=4`, ENLACE_DE_4.replace("&amount=4", ""), ENLACE_DE_4.replace("asset_code=USDC", "asset_code=EURC"), "https://malo.example/?amount=4"]) {
+        const p = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: { ...ORDEN_DEL_PAQUETE, enlace }, cobro: cobro("1.5") }));
+        expect(p.id, enlace).toBe("app");
+        expect(p.app?.monto, enlace).toBe("2.5");
+        expect(p.app?.enlace, enlace).toBeNull();
+      }
+    });
+
+    it("sin pago a medias, todo igual: el total y el enlace de la orden tal cual", () => {
+      for (const c of [undefined, cobro(), cobro("0"), cobro("0.0000000"), cobro("4"), cobro("4.5")]) {
+        const p = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE, ...(c ? { cobro: c } : {}) }));
+        expect(p.app?.monto, JSON.stringify(c)).toBe("4");
+        expect(p.app?.enlace, JSON.stringify(c)).toBe(ENLACE_DE_4);
+      }
+      // Un enlace que el cliente no podría comprobar sigue como vino cuando no hay un pago a medias.
+      const raro = pantallaDeCompra(base({ medio: "app", ordenDelPaquete: { ...ORDEN_DEL_PAQUETE, enlace: `${ENLACE_DE_4}&msg=hola` }, cobro: cobro("0") }));
+      expect(raro.app?.enlace).toBe(`${ENLACE_DE_4}&msg=hola`);
+    });
   });
 
   it("la orden con el recargo de una compra con QR en curso lo dice a la vista, con el número del servidor", () => {

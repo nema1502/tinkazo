@@ -6,7 +6,7 @@ vi.mock("./qr", () => ({ pintarQr }));
 
 import { type OrdenDePago, memoIdDe } from "../stellar/alta-api";
 import { setLang, t } from "../i18n";
-import { USDC_MAINNET } from "../stellar/pagos";
+import { DESTINO_DE_PRUEBA, enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import { armarPanelDePago, panelDeLaOrden } from "./pago-panel";
 import { type PanelDePago, montoQueFalta, panelDe } from "./pago-vista";
 
@@ -18,13 +18,13 @@ import { type PanelDePago, montoQueFalta, panelDe } from "./pago-vista";
 
 const PANEL: PanelDePago = {
   correo: "a•••@gmail.com",
-  destino: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+  destino: DESTINO_DE_PRUEBA,
   cuentaCorta: "GBRP…OX2H",
   usdc: "2.5",
   monto: "2,50",
   nota: "tk:o:ABCD2345",
   memoId: memoIdDe("ABCD2345") as string,
-  enlace: "web+stellar:pay?destination=GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H&amount=2.5",
+  enlace: enlaceDePagoDePrueba({ destino: DESTINO_DE_PRUEBA, usdc: "2.5", nota: "tk:o:ABCD2345" }),
   vence: Date.UTC(2026, 10, 14),
   detalles: [{ clave: "pagoParaCuenta", vars: { correo: "a•••@gmail.com" } }, { clave: "pagoSirve" }, { clave: "pagoDeMas" }],
 };
@@ -266,7 +266,7 @@ describe("el panel de una orden se reusa mientras nada cambie", () => {
 });
 
 describe("el monto de un pago a medias", () => {
-  const CUENTA = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const CUENTA = DESTINO_DE_PRUEBA;
   /** Una orden de 50 sorteos por 25 dólares, con el enlace como lo arma el servidor. */
   const ORDEN: OrdenDePago = {
     id: "ABCD2345",
@@ -276,11 +276,27 @@ describe("el monto de un pago a medias", () => {
     destino: CUENTA,
     nota: "tk:o:ABCD2345",
     memoId: memoIdDe("ABCD2345") as string,
-    enlace: `web+stellar:pay?${new URLSearchParams({ destination: CUENTA, amount: "25", asset_code: "USDC", asset_issuer: USDC_MAINNET.issuer, memo: "tk:o:ABCD2345", memo_type: "MEMO_TEXT" }).toString()}`,
+    enlace: enlaceDePagoDePrueba({ destino: CUENTA, usdc: "25", nota: "tk:o:ABCD2345" }),
     vence: Date.UTC(2026, 10, 14),
   };
   const LLEGARON_040 = { recibido: "0.4", total: "25" };
   const cantidadDelEnlace = (e: string | null): string | null => new URLSearchParams((e ?? "").slice("web+stellar:pay?".length)).get("amount");
+
+  it("con un pago a medias el panel no lleva el renglón del saldo aunque se lo pasen: diría otro faltante que el Monto", () => {
+    const corto = { clave: "pagoSaldoCorto", vars: { tiene: "3", falta: "22" } };
+    const conPago = panelDe(ORDEN, "a•••@gmail.com", "es", corto, false, false, LLEGARON_040);
+    expect(conPago.saldo).toBeUndefined();
+    expect("saldo" in conPago).toBe(false);
+    expect(conPago.usdc).toBe("24.6");
+    // Lo armado tampoco lo pinta.
+    expect(armarPanelDePago(conPago).querySelector('[data-pago="saldo"]')).toBeNull();
+    // Sin pago a medias, el renglón se queda: nada llegó, o lo que llegó ya cubre el total.
+    for (const falta of [null, undefined, { recibido: "0", total: "25" }, { recibido: "25", total: "25" }]) {
+      const sin = panelDe(ORDEN, "a•••@gmail.com", "es", corto, false, false, falta);
+      expect(sin.saldo, JSON.stringify(falta)).toEqual(corto);
+      expect(armarPanelDePago(sin).querySelector('[data-pago="saldo"]'), JSON.stringify(falta)).not.toBeNull();
+    }
+  });
 
   it("con una parte llegada, el panel dice lo que falta: el monto a la vista, lo que copia y el enlace", async () => {
     const p = panelDe(ORDEN, "a•••@gmail.com", "es", null, false, false, LLEGARON_040);

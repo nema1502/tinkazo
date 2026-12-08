@@ -105,7 +105,8 @@ export function montoQueFalta(falta: { recibido: string; total: string } | null 
  * ofrece Estoy en Bolivia. `noLlego`: después de «No llegó», los otros dos casos de un pago que no llega (otra moneda,
  * sin la nota o con otra) se suman plegados a Más detalles; el de la red equivocada ya se ve en la nota del panel.
  * `falta`: lo que llegó de un pago a medias. Con eso, el monto es lo que falta (quien copia el total paga de más) y el
- * enlace lleva ese monto: si no se puede armar comprobado (`enlaceConMonto`), sin enlace.
+ * enlace lleva ese monto: si no se puede armar comprobado (`enlaceConMonto`), sin enlace. Con un pago a medias, el panel
+ * tampoco lleva el renglón del saldo (`saldo`) aunque se lo pasen: el saldo no se usa y diría otro faltante que el Monto.
  */
 export function panelDe(
   o: OrdenDePago,
@@ -130,7 +131,8 @@ export function panelDe(
     enlace: resto === null ? o.enlace : enlaceConMonto(o, resto),
     vence: o.vence,
     detalles: noLlego ? [...detalles, { clave: "pagoOtraMoneda" }, { clave: "pagoOtraNotaEnviada" }] : detalles,
-    ...(saldo ? { saldo } : {}),
+    // Con un pago a medias el saldo no se usa (pagaría el total): el renglón de lo que falta de saldo contradiría al Monto.
+    ...(saldo && resto === null ? { saldo } : {}),
     ...(cambio ? { cambio: { clave: "compraEstoy" } } : {}),
   };
 }

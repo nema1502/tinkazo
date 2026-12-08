@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OrdenDePago } from "../stellar/alta-api";
 import { memoIdDe } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
+import { DESTINO_DE_PRUEBA, enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import {
   ACCESO_LIBRE,
   type AccesoEnLaVista,
@@ -55,10 +56,10 @@ const ORDEN: OrdenDePago = {
   producto: "alta",
   usdc: "2.5",
   sorteos: 3,
-  destino: "GDESTINOCUENTADECOBROSDEPRUEBAXXXXXXXXXXXXXXXXXXXXXXXXX",
+  destino: DESTINO_DE_PRUEBA,
   nota: `tk:o:${ID}`,
   memoId: memoIdDe(ID) as string,
-  enlace: "web+stellar:pay?destination=GDESTINO",
+  enlace: enlaceDePagoDePrueba({ destino: DESTINO_DE_PRUEBA, usdc: "2.5", nota: `tk:o:${ID}` }),
   vence: Date.UTC(2026, 10, 14, 15, 0),
 };
 const SERVIDOR: AccesoEnLaVista = { ...ACCESO_LIBRE, modo: "servidor", estado: "ninguno" };

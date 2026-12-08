@@ -1583,6 +1583,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (/[1-9]/.test(antes.datos.recibido)) {
       compra.saldoFase = "confirmar";
       compra.medio = "app";
+      // Lo recién leído ya dice lo que falta: el primer pintado no sale con el total y la consulta que sigue puede fallar.
+      compra.falta = faltaDe(antes.datos.recibido, antes.datos.total);
+      compra.noVisto = compra.falta === null;
       return mirarElPago();
     }
     let r: Awaited<ReturnType<PagoConSaldo["pagar"]>>;

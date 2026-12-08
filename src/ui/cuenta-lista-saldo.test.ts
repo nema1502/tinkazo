@@ -239,6 +239,40 @@ describe("el primer paquete con el saldo de la cuenta", () => {
     expect(srv.pagar).not.toHaveBeenCalled();
   });
 
+  it("con algo recibido, los datos ya salen con lo que falta aunque la segunda consulta no conteste todavía", async () => {
+    const srv = servidor();
+    const A_MEDIAS = ok<PagoDeOrden>({ pagada: false, recibido: "1", total: "3", minimo: "2.85" });
+    await abrir(srv);
+    await tocar(principal());
+    await tocar(principal());
+    let llamadas = 0;
+    // La primera es la pregunta previa a pagar. Las que siguen (mirar el pago) quedan colgadas sin contestar.
+    srv.pago.mockImplementation(async () => (++llamadas === 1 ? A_MEDIAS : new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined)));
+    await tocar(principal());
+    expect(srv.pagar).not.toHaveBeenCalled();
+    expect(llamadas).toBeGreaterThanOrEqual(2);
+    // El Monto a la vista y el enlace dicen lo que falta (3 menos 1), nunca el total.
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("2 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=2(&|$)/);
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).not.toMatch(/amount=3/);
+  });
+
+  it("con algo recibido, si la segunda consulta falla los datos siguen pidiendo lo que falta y no el total", async () => {
+    const srv = servidor();
+    const A_MEDIAS = ok<PagoDeOrden>({ pagada: false, recibido: "1", total: "3", minimo: "2.85" });
+    await abrir(srv);
+    await tocar(principal());
+    await tocar(principal());
+    let llamadas = 0;
+    srv.pago.mockImplementation(async () => (++llamadas === 1 ? A_MEDIAS : err("altaErrServicio", "sin-red", 0)));
+    await tocar(principal());
+    await pasa(1_000);
+    expect(srv.pagar).not.toHaveBeenCalled();
+    expect(llamadas).toBeGreaterThanOrEqual(2);
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("2 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=2(&|$)/);
+  });
+
   it("antes de pagar se pregunta por la orden: sin respuesta no se manda nada y se puede probar de nuevo", async () => {
     const srv = servidor();
     srv.pago.mockImplementation(async () => err("altaErrServicio", "sin-red", 0));

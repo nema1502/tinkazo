@@ -7,6 +7,7 @@ import { setLang, t } from "../i18n";
 import type { CanjeDeCupon, ErrorDeAlta, EstadoDeAlta, OrdenAbierta, OrdenDePago, PagoDeOrden, ResultadoDeAlta } from "../stellar/alta-api";
 import { memoIdDe } from "../stellar/alta-api";
 import type { Oferta } from "../stellar/alta-oferta";
+import { enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import type { EstadoOficial } from "../stellar/wallet-pollar";
 import { type AccesoDelPaso, type CuentaDelPaso, GUARDA_DE_TOQUE_MS, abrirCuentaLista, aceptarClicsDePrueba } from "./cuenta-lista";
 import { CADA_MS, DURANTE_MS } from "./pago-sondeo";
@@ -31,7 +32,7 @@ const orden = (id = ID, vence = AHORA + 72 * 3_600_000): OrdenDePago => ({
   destino: DESTINO,
   nota: `tk:o:${id}`,
   memoId: memoIdDe(id) as string,
-  enlace: `web+stellar:pay?destination=${DESTINO}&amount=3&memo=tk%3Ao%3A${id}`,
+  enlace: enlaceDePagoDePrueba({ destino: DESTINO, usdc: "3", nota: `tk:o:${id}` }),
   vence,
 });
 const A_LA_VENTA: Oferta = { alta: { id: "alta", usdc: "3", sorteos: 3, dias: 90 }, paquetes: [] };

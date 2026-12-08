@@ -8,7 +8,7 @@ import { setLang, t } from "../i18n";
 import type { ErrorDeAlta, OrdenDePago, PagoDeOrden, ResultadoDeAlta } from "../stellar/alta-api";
 import { memoIdDe } from "../stellar/alta-api";
 import type { Oferta, ProductoALaVenta } from "../stellar/alta-oferta";
-import { USDC_MAINNET } from "../stellar/pagos";
+import { enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import {
   type CompraDePaquetes,
   type EstadoDelPaquete,
@@ -38,7 +38,7 @@ const orden = (id = "ABCD2345", producto = "p10", usdc = "9", vence = AHORA + 72
   destino: DESTINO,
   nota: `tk:o:${id}`,
   memoId: memoIdDe(id) as string,
-  enlace: `web+stellar:pay?destination=${DESTINO}&amount=${usdc}&memo=tk%3Ao%3A${id}`,
+  enlace: enlaceDePagoDePrueba({ destino: DESTINO, usdc, nota: `tk:o:${id}` }),
   vence,
 });
 const ok = <T>(datos: T): ResultadoDeAlta<T> => ({ ok: true, datos });
@@ -1075,7 +1075,7 @@ describe("el monto del panel con un pago a medias", () => {
   const DE_50: OrdenDePago = {
     ...orden("ABCD2345", "sorteo", "25"),
     sorteos: 50,
-    enlace: `web+stellar:pay?${new URLSearchParams({ destination: DESTINO, amount: "25", asset_code: "USDC", asset_issuer: USDC_MAINNET.issuer, memo: "tk:o:ABCD2345", memo_type: "MEMO_TEXT" }).toString()}`,
+    enlace: enlaceDePagoDePrueba({ destino: DESTINO, usdc: "25", nota: "tk:o:ABCD2345" }),
   };
   const LLEGARON_040 = ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" });
   const monto = (): string => panel()?.querySelector('[data-dato="monto"]')?.textContent ?? "";

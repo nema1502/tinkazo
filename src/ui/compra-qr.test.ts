@@ -6,6 +6,7 @@ import { USDC_MAINNET } from "../stellar/pagos";
 import { type LecturaDeCotizacion, type MarcasDeOrden, SIN_MARCAS, leerMarcas } from "../stellar/rampa-pollar";
 import { type AccionDeCompra, type LoQueSeSabe, type PermisoDeCompra, pantallaDeCompra } from "./compra-qr-estado";
 import { type MotorDeCompra, type OpcionesDeCompra, abrirCompra } from "./compra-qr";
+import { pintarQr } from "./qr";
 
 vi.mock("./qr", () => ({ qrDataUrl: vi.fn(async () => null), pintarQr: vi.fn(async () => false) }));
 
@@ -663,6 +664,69 @@ describe("pagar desde otra app", () => {
     expect(escribir).toHaveBeenCalledWith(destino);
     expect(principal().textContent).toBe(t("pagoYaPague"));
     expect(enlaceDelPie()?.textContent).toBe(t("compraEstoy"));
+  });
+});
+
+describe("pagar desde otra app con un pago a medias", () => {
+  const destino = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  const emisor = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const enlaceDe = (monto: string) => `web+stellar:pay?destination=${destino}&amount=${monto}&asset_code=USDC&asset_issuer=${emisor}&memo=tk%3Ao%3AABCD2345&memo_type=MEMO_TEXT`;
+  const ordenDe = (enlace: string) => ({ id: "ABCD2345", producto: "alta", usdc: "4", sorteos: 3, destino, nota: "tk:o:ABCD2345", memoId: "1", enlace, vence: AHORA + 3 * 86_400_000 });
+  const cobro = (recibido: string) => ({ total: "4", minimo: "3.8", recibido });
+  const copiar = vi.fn(async () => undefined);
+  beforeEach(() => {
+    copiar.mockClear();
+    vi.mocked(pintarQr).mockClear();
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: copiar }, configurable: true });
+  });
+  const abrirApp = (orden: ReturnType<typeof ordenDe>, c?: ReturnType<typeof cobro>): HTMLElement => {
+    const { m } = motor(base({ medio: "app", permiso: null, ordenDelPaquete: orden, ...(c ? { cobro: c } : {}) }));
+    abrir(m);
+    const el = card() as HTMLElement;
+    expect(el.dataset.pantalla).toBe("app");
+    return el;
+  };
+  const abrirEnApp = (c: HTMLElement) => c.querySelector<HTMLAnchorElement>("details.cq-mas a.cq-enlace");
+
+  it("con una parte llegada, el monto a la vista, lo que copia, el QR y Abrir en mi app piden lo que falta", async () => {
+    const c = abrirApp(ordenDe(enlaceDe("4")), cobro("1.5"));
+    const monto = c.querySelector<HTMLElement>('.cq-dato[data-app="monto"]') as HTMLElement;
+    expect(monto.querySelector("dd code")?.textContent).toBe("2,50 USDC");
+    await tocar(monto.querySelector("button"));
+    expect(copiar).toHaveBeenCalledWith("2.5");
+    expect(abrirEnApp(c)?.getAttribute("href")).toBe(enlaceDe("2.5"));
+    expect(vi.mocked(pintarQr).mock.calls.map((x) => x[1])).toEqual([enlaceDe("2.5")]);
+    // Ningún lugar de la ventana lleva el enlace con el total.
+    expect(c.innerHTML).not.toContain("amount=4&");
+  });
+
+  it("con una parte llegada y un enlace que no cuadra, sin QR ni Abrir en mi app, y los datos con su Copiar", async () => {
+    const c = abrirApp(ordenDe(`${enlaceDe("4")}&msg=hola`), cobro("1.5"));
+    // Sin la caja del QR en la página y sin que nadie pida pintarlo (el pintado de prueba la sacaría igual).
+    expect(c.querySelector(".cq-qr-app")).toBeNull();
+    expect(c.querySelector("img.cq-qr-enlace")).toBeNull();
+    expect(abrirEnApp(c)).toBeNull();
+    expect(c.querySelector("a[href^='web+stellar']")).toBeNull();
+    expect(vi.mocked(pintarQr)).not.toHaveBeenCalled();
+    // Quedan los datos para pagar a mano, con lo que falta.
+    const monto = c.querySelector<HTMLElement>('.cq-dato[data-app="monto"]') as HTMLElement;
+    expect(monto.querySelector("dd code")?.textContent).toBe("2,50 USDC");
+    await tocar(monto.querySelector("button"));
+    expect(copiar).toHaveBeenCalledWith("2.5");
+    expect(c.querySelector('.cq-dato[data-app="nota"] button')).not.toBeNull();
+    expect(c.querySelector('.cq-dato[data-app="cuenta"] button')).not.toBeNull();
+    expect(c.querySelector("details.cq-mas")).not.toBeNull();
+  });
+
+  it("sin un pago a medias, el total, el QR y Abrir en mi app como siempre", async () => {
+    for (const x of [undefined, cobro("0")]) {
+      document.body.innerHTML = '<button id="abre">Comprar</button>';
+      vi.mocked(pintarQr).mockClear();
+      const c = abrirApp(ordenDe(enlaceDe("4")), x);
+      expect(c.querySelector<HTMLElement>('.cq-dato[data-app="monto"] dd code')?.textContent).toBe("4 USDC");
+      expect(abrirEnApp(c)?.getAttribute("href")).toBe(enlaceDe("4"));
+      expect(vi.mocked(pintarQr).mock.calls.map((y) => y[1])).toEqual([enlaceDe("4")]);
+    }
   });
 });
 

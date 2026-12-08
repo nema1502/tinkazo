@@ -248,6 +248,38 @@ describe("pagar con el saldo", () => {
     expect(srv.pagar).not.toHaveBeenCalled();
   });
 
+  it("con algo recibido, el panel ya sale con lo que falta aunque la segunda consulta no conteste todavía", async () => {
+    const srv = servidor();
+    const A_MEDIAS = ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "9", minimo: "8.55" });
+    let llamadas = 0;
+    // La primera es la pregunta previa a pagar. Las que siguen (el sondeo) quedan colgadas sin contestar.
+    srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (++llamadas === 1 ? A_MEDIAS : new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined)));
+    await abrir(srv);
+    await tocar(principal());
+    await tocar(principal());
+    expect(srv.pagar).not.toHaveBeenCalled();
+    expect(llamadas).toBeGreaterThanOrEqual(2);
+    // El Monto a la vista, lo que se copia y el enlace dicen lo que falta (9 menos 4), nunca el total.
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("5 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=5(&|$)/);
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).not.toMatch(/amount=9/);
+  });
+
+  it("con algo recibido, si la segunda consulta falla el panel sigue pidiendo lo que falta y no el total", async () => {
+    const srv = servidor();
+    const A_MEDIAS = ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "9", minimo: "8.55" });
+    let llamadas = 0;
+    srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (++llamadas === 1 ? A_MEDIAS : { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 }));
+    await abrir(srv);
+    await tocar(principal());
+    await tocar(principal());
+    await pasa(1_000);
+    expect(srv.pagar).not.toHaveBeenCalled();
+    expect(llamadas).toBeGreaterThanOrEqual(2);
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("5 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=5(&|$)/);
+  });
+
   it("antes de pagar se pregunta por la orden: sin respuesta no se manda nada y se puede probar de nuevo", async () => {
     const srv = servidor();
     srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => ({ ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 }));
