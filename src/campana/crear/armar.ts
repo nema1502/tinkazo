@@ -161,7 +161,7 @@ const TAMANOS_ELEGIBLES: readonly number[] = [150, 300];
  * Lo que falta en un paso. `automaticas` son las bases de ahora, para saber si las escritas quedaron desfasadas. Con `pideAforo`
  * (una campaña que paga el evento y todavía no está firmada), el paso 3 pide además elegir cuánta gente se anota. Sin él, las
  * faltas de siempre. Con `maximoDeGanan`, el paso 2 pide además no pasarse de esa cantidad de personas que ganan: lo usa el
- * armador en una campaña de personas con dólares, cuyo tope es 8 porque cada premio se manda a mano.
+ * armador en una campaña de personas con dólares, cuyo tope es 8 porque cada premio es un envío aparte.
  */
 export function faltasDelPaso(
   f: FormularioDeCampana,

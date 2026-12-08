@@ -115,17 +115,20 @@ describe("leerCampana con premio en mano", () => {
     }
   });
 
-  it("rechaza una mitad de emoji suelta y acepta el emoji entero", () => {
-    for (const premio of ["\uD83D", "\uDE00", "\uD83DAuriculares", "Auriculares\uDE00"]) {
-      expect(
-        campoDelSitio({ ...MANO, premio_en_mano: { es: premio, en: "Headphones" } }),
-        JSON.stringify(premio),
-      ).toBe("premio_en_mano");
+  it("saca una mitad de emoji suelta al leer, sin dejar la campaña sin abrir, y deja el emoji entero", () => {
+    const leido = (premio: Record<string, string>): unknown => {
+      const lectura = delSitio({ ...MANO, premio_en_mano: premio });
+      return lectura.ok ? lectura.campana.premioEnMano : lectura.campo;
+    };
+    expect(leido({ es: "\uD83DAuriculares", en: "Headphones" })).toEqual({ es: "Auriculares", en: "Headphones" });
+    expect(leido({ es: "Auriculares\uDE00", en: "Headphones\uD83D" })).toEqual({ es: "Auriculares", en: "Headphones" });
+    expect(leido({ es: "\u{1F381}", en: "\u{1F381}" })).toEqual({ es: "\u{1F381}", en: "\u{1F381}" });
+    // Si al sacarla no queda nada que se vea, el premio no se acepta.
+    for (const premio of ["\uD83D", "\uDE00", "\uD83D "]) {
+      expect(campoDelSitio({ ...MANO, premio_en_mano: { es: premio, en: "Headphones" } }), JSON.stringify(premio)).toBe(
+        "premio_en_mano",
+      );
     }
-    expect(campoDelSitio({ ...MANO, premio_en_mano: { es: "Auriculares", en: "Headphones\uD83D" } })).toBe(
-      "premio_en_mano",
-    );
-    expect(delSitio({ ...MANO, premio_en_mano: { es: "\u{1F381}", en: "\u{1F381}" } }).ok).toBe(true);
   });
 
   it("de 1 a 10 premios, como siempre", () => {
