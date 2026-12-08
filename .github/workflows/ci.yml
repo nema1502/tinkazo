@@ -113,7 +113,14 @@ jobs:
             echo "::endgroup::"
           done
           exit "$fallo"
+      # En esta revisión automática las variables del último commit no existen. Se ponen valores de prueba en este armado
+      # para que la comprobación de `dist` más abajo sea real: si el código volviera a llevar el entorno entero, los
+      # valores aparecerían en el sitio y esa comprobación frenaría la integración. Ningún código lee estas variables.
       - run: pnpm build
+        env:
+          VITE_VERCEL_GIT_COMMIT_MESSAGE: mensaje-de-prueba
+          VITE_VERCEL_GIT_COMMIT_AUTHOR_NAME: autor-de-prueba
+          VITE_VERCEL_GIT_COMMIT_AUTHOR_LOGIN: usuario-de-prueba
       # La página del celular la abren 150 teléfonos con datos: su peso tiene tope (scripts/lib/peso-participar.mjs).
       - name: Peso de la página del celular
         run: node scripts/peso-participar.mjs
@@ -130,10 +137,22 @@ jobs:
       # página tiene que salir entero: así un cambio que la rompa frena acá y no en las vistas previas de todos.
       - name: El armado del sitio no trae la prueba de la llave
         run: node scripts/check-sin-prueba-de-llave.mjs dist
+      # El autor y el mensaje del último commit no pueden viajar en el sitio (issue 341). Esta comprobación mira el
+      # armado principal, hecho arriba con las tres variables de prueba, y frena la integración si aparecen en él.
+      - name: El armado del sitio no trae el autor ni el mensaje del último commit
+        run: node scripts/check-sin-entorno-del-sistema.mjs dist
+      # Lo mismo en este armado: con las variables de prueba puestas, la comprobación de abajo es real y no pasa
+      # siempre aunque el sitio llevara el entorno entero.
       - name: Armado con la prueba de la llave
+        env:
+          VITE_VERCEL_GIT_COMMIT_MESSAGE: mensaje-de-prueba
+          VITE_VERCEL_GIT_COMMIT_AUTHOR_NAME: autor-de-prueba
+          VITE_VERCEL_GIT_COMMIT_AUTHOR_LOGIN: usuario-de-prueba
         run: VITE_PRUEBA_LLAVE=1 pnpm exec vite build --outDir dist-llave
       - name: El armado con la prueba trae la página, el kit y sus marcas
         run: node scripts/check-sin-prueba-de-llave.mjs dist-llave --presente
+      - name: El armado con las variables del sistema puestas no las trae
+        run: node scripts/check-sin-entorno-del-sistema.mjs dist-llave
       # Las páginas de lectura se rompen en silencio: una imagen que no está,
       # una clave de idioma que falta, un enlace del pie a una página borrada.
       - name: Páginas de lectura

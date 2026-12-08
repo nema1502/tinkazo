@@ -351,14 +351,16 @@ Mueve 3 dólares digitales entre cuentas propias (1 queda en cobros), unos cient
 
 ## Las banderas del sitio y su estado en producción
 
-Las funciones del sitio se prenden con variables `VITE_` que se leen al construir y quedan escritas en su código. Esta tabla dice cuáles trae hoy el sitio publicado. **Leído del sitio publicado el 28 de noviembre de 2026**, del código que sirve tinkazo.app, y vigilado cada día por `pnpm check:banderas`, que baja el sitio, saca el valor de cada variable y falla si una fila ya no coincide o si el sitio trae una variable que la tabla no nombra.
+Las funciones del sitio se prenden con variables `VITE_` que se leen al construir. Esta tabla dice cuáles trae hoy el sitio publicado. **Leído del sitio publicado el 28 de noviembre de 2026**, del código que sirve tinkazo.app, y vigilado cada día por `pnpm check:banderas`, que falla si una fila ya no coincide o si el sitio trae una variable que la tabla no nombra.
+
+**De dónde lee la vigilancia.** Todo armado deja `banderas.json` en la carpeta publicada, a propósito: cada variable `VITE_` del entorno de ese armado, con las claves ordenadas y sin las `VITE_VERCEL_`. Cada una lleva su valor si es una bandera conocida (`0`, `1`, `true`, `false`, `mainnet`, `testnet`, `premios` o `sintetizada`, y el número de `VITE_GRATIS_MES_SORTEOS`), vacía si está vacía, y solo la palabra `definida` si es un monto, una cuenta, una llave, una dirección o cualquier otro valor. Ninguna página lo carga. El código del sitio ya no lleva el entorno entero (solo lee por su nombre lo que usa), así que `pnpm check:banderas` baja primero ese archivo y compara la tabla con él. Si el sitio contesta 404 por ese archivo (uno armado antes de este cambio), lee las variables del código, como antes, y el informe dice de dónde salieron los valores. Si el archivo no baja por otro motivo o viene roto, la comprobación falla y lo dice: no busca en el código lo que un sitio nuevo ya no trae. Un valor que el armado de hoy no escribiría (por ejemplo el de una variable que después pasó a la lista de las que nunca se escriben) no tumba la lectura: se compara igual con la tabla y una comprobación aparte falla nombrando solo la variable. Una fila con un valor que el archivo no escribe (por ejemplo un número de otra variable) no se puede comprobar con él y falla: antes de poner uno en la tabla, se suma a la lista de `scripts/lib/banderas.mjs`.
 
 **Quien prende o apaga una bandera en producción actualiza esta tabla en el mismo cambio. Si no, la vigilancia del día siguiente falla.**
 
 - **Sin la variable.** Lo que pasa cuando no está definida. Una variable ausente no es una bandera apagada: `VITE_EQUIPOS`, `VITE_MODOS`, `VITE_FOTO_JUEGO` y las pistas de música nacen prendidas (`VITE_EQUIPOS` y `VITE_MODOS` desde el cambio `7e414660`), y solo un valor de apagado las frena. Las demás nacen apagadas.
 - **En producción.** El valor escrito, `sin definir` si el sitio no la trae, o `definida` si la trae y su valor es un monto, una dirección o una llave pública: de esas la tabla no escribe el valor y la comprobación solo mira que exista.
 - **Desde cuándo.** Las variables viven en Vercel y ningún archivo del repositorio registra el día en que se pusieron. La única fuente de una fecha es la lista de variables de Vercel, leída el 25 de noviembre de 2026, que dice cuándo figura creada cada una. Muestra la antigüedad en días enteros, así que cada fecha puede correrse un día. Es la fecha de la variable en Vercel y no la de la publicación que empezó a usarla. `VITE_PAGOS`, `VITE_PAGAR_CON_GOOGLE`, `VITE_VOTO_POR_CONTENIDO`, `VITE_RAMPA` y `VITE_CAMPANAS` figuran creadas alrededor del 18 de noviembre de 2026, `VITE_STELLAR_NETWORK` y `VITE_REGALO` alrededor del 20, `VITE_EQUIPOS`, `VITE_MODOS` y `VITE_INGRESO_PLAN_B` alrededor del 12 y `VITE_ALTA` alrededor del 11. De las demás no hay fecha. Una fecha de otro documento sobre una de estas banderas tiene que citar su fuente: el cambio de git que la movió, o esta lectura.
-- **Qué no entra.** Las variables `VITE_VERCEL_` las pone el sistema de publicación y no son banderas.
+- **Qué no entra.** Las variables `VITE_VERCEL_` las pone el sistema de publicación, no son banderas y `banderas.json` no las trae.
 - **Cómo se cambia una fila.** Se cambia la variable en Vercel, se publica de nuevo y en el mismo pedido se corrige la tabla. Si no, la vigilancia diaria falla.
 
 | Variable | Sin la variable | En producción | Qué cambia |
@@ -393,7 +395,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_VOTO_POR_CONTENIDO` | apagada, solo con `1` | `1` | La cuenta de Google vota solo la transacción que armó la página |
 | `VITE_RAMPA` | apagada | `premios` | Tus dólares digitales: ver el saldo y recibir un premio |
 | `VITE_RAMPA_CUENTAS` | sin lista de cuentas | `sin definir` | El piloto de la carga con bolivianos |
-| `VITE_RAMPA_MINIMO` | sin mínimo, solo en localhost | `sin definir` | Un mínimo de prueba, solo en localhost |
+| `VITE_RAMPA_MINIMO` | sin mínimo, solo en localhost | `sin definir` | Un mínimo de prueba, solo en localhost. Es un monto: si algún día está en el sitio, la fila dice `definida` y nunca el valor |
 | `VITE_RAMPA_DEMO` | apagada, solo en localhost | `sin definir` | Una demostración de la carga, solo en localhost |
 | `VITE_RAMPA_REGISTRO` | apagada, solo con `1` | `sin definir` | El registro de la carga en la consola |
 | `VITE_RAMPA_PRACTICA` | apagada, solo en localhost | `sin definir` | La práctica de la carga, solo en localhost |
@@ -901,7 +903,7 @@ Una empresa que sortea premios en dólares digitales paga a Tinkazo un porcentaj
 | `VITE_COMISION_MINIMO` | dólares con punto y hasta 2 decimales | Lo menos que se cobra. No baja del costo del retiro más 1 |
 | `VITE_COMISION_CUENTA` | dirección G | La cuenta de Tinkazo que recibe el cobro: común, solo para comisiones, con la línea del USDC de Circle autorizada. Nunca la de cobros ni otra del portero |
 
-El build no sale con una sola o con dos de las tres, con la cuenta repetida, sin pagar con Google, sin el costo del retiro, con otro costo del retiro que el `COSTO_RETIRO` del portero, o con `RETIROS` apagado en `workers/patrocinio/wrangler.toml`. Con la comisión prendida deja `comision.json` en la carpeta publicada, con los datos públicos que usa el guion.
+El build no sale con una sola o con dos de las tres, con la cuenta repetida, sin pagar con Google, sin el costo del retiro, con otro costo del retiro que el `COSTO_RETIRO` del portero, o con `RETIROS` apagado en `workers/patrocinio/wrangler.toml`. Con la comisión prendida deja `comision.json` en la carpeta publicada, con los datos públicos que usa el guion. Aparte, en todo armado deja `banderas.json`, que no lleva ni la cuenta ni los montos: de estas tres variables solo dice `definida` (ver la tabla de banderas).
 
 **Qué hace falta antes (no es código):**
 
