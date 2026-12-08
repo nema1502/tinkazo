@@ -1264,13 +1264,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     const marca = votoSalio();
     // Con un voto en curso (activando o esperando que la cuenta aparezca) el sondeo sin pedido no arranca. Durante los
     // 65 segundos después de un voto que salió, tampoco: la cuenta se ve preparando hasta que existe. Sin nada corriendo,
-    // eso es que tarda (también si decía sin conexión: esta lectura contestó), y la falla no se borra. Pasado ese tiempo,
-    // lo de siempre: la falla se borra y el sondeo busca el pedido.
+    // eso es que tarda (también si decía sin conexión: esta lectura contestó), y la falla no se borra. La de un toque
+    // posterior que no salió (la que ya dice lo que pasó) también se queda: borrarla, sin sondeo, dejaría la pantalla
+    // girando. Pasado ese tiempo, lo de siempre: la falla se borra y el sondeo busca el pedido.
     const conUnVoto = st.corre === "activando" || st.corre === "esperando";
     const seCrea = marca && e.activacion === "preparando" && !conUnVoto;
     if (!cuentaSesionViva()) st.falla = "sesion";
-    else if (seCrea && (st.falla === null || st.falla === "tarda" || st.falla === "red")) st.falla = "tarda";
-    else if (st.falla && ["red", "tarda", "fallo", "rara", "servicio", "prot-red"].includes(st.falla)) st.falla = null;
+    else if (seCrea) {
+      if (st.falla === null || st.falla === "red") st.falla = "tarda";
+    } else if (st.falla && ["red", "tarda", "fallo", "rara", "servicio", "prot-red"].includes(st.falla)) st.falla = null;
     else if (st.falla === "sin-pedido" && e.activacion !== "preparando") st.falla = null;
     if (antes.activacion !== "lista" && e.activacion === "lista") {
       if (st.corre === "activando" || st.corre === "esperando") {
@@ -1460,12 +1462,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /**
    * El voto que activa la cuenta: el único lugar de la página que lo pide (una prueba lo fija). Lo llaman solo «Activar
    * mi cuenta», «Activar con mi cupón» y «Probar de nuevo» después de un canje, siempre desde un toque de la persona.
-   * Cada llamada lleva la hora límite de su toque, y deja anotado si la activación dijo pendiente (`votoSalioEn`).
+   * Cada llamada lleva la hora límite de su toque, y deja anotado si la activación dijo pendiente (`votoSalioEn`): lo
+   * que contesta manda. Pendiente pone la hora nueva, y activada o no hay limpian la marca. Si el toque termina sin
+   * contestar (rechaza, por ejemplo sin tiempo para votar), la marca del voto anterior queda, como queda en el motor.
    */
   function votarLaActivacion(t: Toque): Promise<ResultadoDeActivar> {
-    votoSalioEn = null;
     return cuenta.activarCuenta({ hasta: t.hasta }).then((r) => {
-      if (r === "pendiente") votoSalioEn = performance.now();
+      votoSalioEn = r === "pendiente" ? performance.now() : null;
       return r;
     });
   }

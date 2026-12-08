@@ -545,26 +545,66 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
   });
 
-  it("después del voto pendiente, un toque nuevo que activa y dice que no hay pedido sí arranca el sondeo, y lo dice", async () => {
-    const cf = cuentaFalsa();
-    cf.f.activar = async () => "pendiente";
+  /**
+   * Un primer toque que dice pendiente a los 10 s (la marca vale hasta los 75), que tarda a los 44, y una lectura que trae
+   * que falta activar: la pantalla ofrece Activar mi cuenta, a los 45 s, todavía dentro de los 65 s de ese voto.
+   */
+  async function hastaElSegundoToque(cf: ReturnType<typeof cuentaFalsa>): Promise<number> {
+    cf.f.activar = () => esperar(10_000).then(() => "pendiente" as const);
     await abrir(servidorFalso({ acceso: "cupon" }), cf);
     cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
     const toque = await tocar();
     await hasta(toque, ESPERA_DEL_TOQUE_MS);
     expect(alerta()).toBe(t("clErrTarda"));
-    // El pedido vuelve a estar por votar: la pantalla ofrece activar, y la activación nueva dice que no hay pedido.
     cf.f.leer = async () => ({ ...cf.f.est, activacion: "falta" });
     await pasa();
     principal().click();
     await pasa();
     expect(principal().dataset.accion).toBe("activar");
+    return toque;
+  }
+
+  it("dentro de los 65 s del voto anterior, un toque nuevo que dice que no hay pedido limpia la marca: el sondeo sigue con las lecturas que traen preparando y dice que no hay pedido", async () => {
+    const cf = cuentaFalsa();
+    const toque = await hastaElSegundoToque(cf);
     cf.f.activar = async () => "no-hay";
     cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
-    const otro = await tocar();
-    await hasta(otro, ESPERA_DEL_TOQUE_MS);
+    await tocar();
+    // A los 70 s del primer toque, la marca de su voto todavía valdría (hasta los 75): la limpió la respuesta nueva.
+    await hasta(toque, 70_000);
     expect(alerta()).toBe(t("clErrSinPedido"));
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(2);
+  });
+
+  it("dentro de los 65 s del voto anterior, un toque nuevo que termina sin votar no borra la marca: con la cuenta preparando sigue la falla de tarda y el sondeo no arranca", async () => {
+    const cf = cuentaFalsa();
+    const toque = await hastaElSegundoToque(cf);
+    // Sin tiempo para votar: el motor rechaza sin votar, y su voto anterior sigue en camino.
+    cf.f.activar = () => Promise.reject(new Error("pollar-activacion-tarda"));
+    await tocar();
+    expect(alerta()).toBe(t("clErrTarda"));
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    await pasa();
+    const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+    principal().click();
+    await hasta(toque, 70_000);
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas + 1);
+    expect(alerta()).toBe(t("clErrTarda"));
+  });
+
+  it("dentro de los 65 s del voto anterior, la falla de un toque nuevo que no salió se queda con la cuenta preparando: no queda girando", async () => {
+    const cf = cuentaFalsa();
+    const toque = await hastaElSegundoToque(cf);
+    cf.f.activar = () => Promise.reject(new Error("pollar-activacion-fallo"));
+    await tocar();
+    expect(alerta()).toBe(t("clErrFallo"));
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    await pasa();
+    principal().click();
+    await hasta(toque, 70_000);
+    expect(alerta()).toBe(t("clErrFallo"));
+    expect(gira()).toBe(false);
+    expect(principal().dataset.accion).toBe("leer");
   });
 
   it("con la activación todavía corriendo, una lectura de fondo que trae preparando no arranca el sondeo sin pedido", async () => {
