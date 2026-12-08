@@ -1,12 +1,13 @@
 /** Pantallas de quien ya entró: solo pintan los datos recibidos y avisan las acciones de la persona. */
 
 import { horaTexto, textoDelPremio } from "./formato";
-import type { MemoriaDeCampana } from "./memoria";
+import type { MemoriaDeCampana, PremioRecordado } from "./memoria";
 import type { PasoDeCampana, TipoDePaso } from "./modelo";
 import { caja, conDestacado, llama, marcaDeTilde, rotulosChicos } from "./piezas";
 import { pintarReglas, sustituir } from "./previa";
 import type { DepsDelCelular, Fase, MotivoDeAlta, MotivoDeSalida } from "./celular";
 import type { VarianteDeGanaste } from "./premio";
+import type { Lang } from "../idioma";
 
 const CLAVES_DE_PASO: Record<TipoDePaso, string> = {
   instagram: "cpPasoInstagram",
@@ -347,8 +348,22 @@ export function pintarAdentro(
     conTarjeta?: boolean;
     salta?: boolean;
     respuestaDesde?: () => number;
-    /** Solo en una campaña de personas: No soy yo, un enlace chico que olvida a la persona en este celular. */
-    alOlvidar?: () => void;
+    /**
+     * Solo en una campaña de personas: No soy yo, que primero pide una confirmación corta y recién al confirmar olvida a la
+     * persona en este celular. Sin esto no hay botón.
+     */
+    olvido?: {
+      /** El primer toque pide la confirmación en lugar de olvidar de una. */
+      alPedir: () => void;
+      /** Con la confirmación a la vista, en lugar del botón van la pregunta y dos acciones. */
+      confirmando: boolean;
+      /** Usar otra cuenta: suelta la sesión y borra el recuerdo de este celular. La anotación sigue. */
+      alConfirmar: () => void;
+      /** Cancelar: la confirmación se va y todo sigue como estaba. */
+      alCancelar: () => void;
+      /** Usar otra cuenta ya se tocó: las dos acciones quedan apagadas hasta que la pantalla cambie. */
+      ocupado?: boolean;
+    };
   },
 ): () => void {
   const raiz = seccion(raizPrincipal, "#cmp-adentro", "cmp-adentro cmp-dos");
@@ -364,7 +379,27 @@ export function pintarAdentro(
   titulo(izq, deps.tx(datos.ya ? "cpYaEstabas" : "cpAdentro"));
   const contador = parrafo(izq, "", "cmp-contador");
   conDestacado(contador, deps.tx(datos.total === 1 ? "cpEnLaLista1" : "cpEnLaListaN"), "n", String(datos.total), "cmp-numero");
-  if (datos.alOlvidar) boton(izq, deps.tx("cpNoSoyYo"), "cmp-otra-cuenta cmp-olvidar", datos.alOlvidar);
+  if (datos.olvido) {
+    if (datos.olvido.confirmando) {
+      // No soy yo ya se tocó: en su lugar, la pregunta y dos acciones, sin salir de la pantalla ni usar ventanas del navegador.
+      // Es un grupo con nombre que recibe el foco al aparecer: un lector de pantalla lee la pregunta ahí, y no depende de
+      // una región viva que nace con el texto puesto.
+      const pregunta = caja("cmp-olvidar-pregunta");
+      pregunta.setAttribute("role", "group");
+      pregunta.tabIndex = -1;
+      const texto = parrafo(pregunta, deps.tx("cpOlvidarPregunta"));
+      texto.id = "cmp-olvidar-texto";
+      pregunta.setAttribute("aria-labelledby", texto.id);
+      const acciones = caja("cmp-olvidar-pregunta-acciones");
+      const si = boton(acciones, deps.tx("cpOtraCuenta"), "cmp-otra-cuenta cmp-olvidar-si", datos.olvido.alConfirmar);
+      const no = boton(acciones, deps.tx("cpOlvidarNo"), "cmp-otra-cuenta cmp-olvidar-no", datos.olvido.alCancelar);
+      si.disabled = no.disabled = datos.olvido.ocupado === true;
+      pregunta.append(acciones);
+      izq.append(pregunta);
+    } else {
+      boton(izq, deps.tx("cpNoSoyYo"), "cmp-otra-cuenta cmp-olvidar", datos.olvido.alPedir);
+    }
+  }
   const der = caja("cmp-der");
   const horas = caja("cmp-horas");
   const claveFase = datos.fase === "abierta" ? "cpCierraA" : datos.fase === "cerrada" ? "cpYaCerro" : "cpSellada";
@@ -412,6 +447,29 @@ export const premioDeQuienGano = (deps: DepsDelCelular): string =>
     premio: textoDelPremio({ ...deps.campana, premios: deps.campana.premios.slice(0, 1) }, deps.idioma()),
     empresa: deps.campana.empresa.nombre,
   });
+
+/**
+ * Los datos del premio que recuerda el celular de una campaña de personas: la empresa y una sola forma de premio (el nombre en
+ * los dos idiomas, o el monto del primer premio). Así se guarda sin fijar el idioma y se arma al mostrarlo.
+ */
+export const premioRecordado = (deps: DepsDelCelular): PremioRecordado => ({
+  empresa: deps.campana.empresa.nombre,
+  ...(deps.campana.premioEnMano !== undefined
+    ? { premioEnMano: deps.campana.premioEnMano }
+    : { monto: String(deps.campana.premios[0] ?? 0n) }),
+});
+
+/**
+ * Arma el texto del premio recordado en el idioma pedido, como `premioDeQuienGano`. Un recuerdo de antes (ya escrito) vuelve
+ * tal cual, para no cambiarle lo que dice.
+ */
+export const premioRecordadoEnIdioma = (premio: PremioRecordado | string, tx: (clave: string) => string, idioma: Lang): string => {
+  if (typeof premio === "string") return premio;
+  const premioTexto = premio.premioEnMano !== undefined
+    ? premio.premioEnMano[idioma]
+    : textoDelPremio({ premios: [BigInt(premio.monto ?? "0")], premioEnMano: undefined }, idioma);
+  return sustituir(tx("cpPremioDe"), { premio: premioTexto, empresa: premio.empresa });
+};
 
 /**
  * El resultado favorable y el camino para recibir el primer premio. La línea de siempre pide dejar la cuenta lista; con la

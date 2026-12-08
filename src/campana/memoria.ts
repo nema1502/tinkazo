@@ -1,10 +1,24 @@
 import type { Fase } from "./celular";
+import type { Bilingue } from "./modelo";
 
 /**
  * Lo que el celular guarda en lugar de la cuenta en una campaña de personas: quien se anota sin billetera no tiene cuenta que
  * recordar. Es solo una marca, no dice nada de nadie. La sala reconoce a la persona por la llave de este celular.
  */
 export const SIN_CUENTA = "persona";
+
+/**
+ * El premio que recuerda el celular de una campaña de personas, con los datos y no con el texto ya armado: así se vuelve a
+ * armar en el idioma de quien mira cuando la sala ya no esté. Un recuerdo de antes trae el texto escrito tal cual.
+ */
+export interface PremioRecordado {
+  /** Quién lo da. */
+  empresa: string;
+  /** El premio entregado en mano, en los dos idiomas. Falta si el premio es un monto. */
+  premioEnMano?: Bilingue;
+  /** El monto del primer premio, en unidades, si no se entrega en mano. */
+  monto?: string;
+}
 
 /** Lo que el celular recuerda de una campaña. Nunca el correo, el token ni el nombre. */
 export interface MemoriaDeCampana {
@@ -15,10 +29,11 @@ export interface MemoriaDeCampana {
   comprobante: string | null;
   guardado: number;
   /**
-   * Solo en una campaña de personas: el premio y quién lo da, ya escrito (Auriculares de Casa Andina). Cuando la sala se borra, la
-   * página no tiene la campaña de dónde leerlo, y quien ganó lo sigue viendo con su Ganaste. Las demás campañas no lo guardan.
+   * Solo en una campaña de personas: el premio, como datos (`PremioRecordado`) o, en un recuerdo de antes, ya escrito. Cuando
+   * la sala se borra, la página no tiene la campaña de dónde leerlo, y quien ganó lo sigue viendo con su Ganaste. Las demás
+   * campañas no lo guardan.
    */
-  premio?: string;
+  premio?: PremioRecordado | string;
 }
 
 export const VIDA_MEMORIA_MS = 7 * 24 * 3_600_000;
@@ -27,6 +42,24 @@ export const VIDA_MEMORIA_PERSONA_MS = 24 * 3_600_000;
 export const claveDeMemoria = (sala: string): string => `tinkazo.campana.${sala}`;
 
 const FASES: readonly Fase[] = ["lista", "abierta", "cerrada", "sellada", "sorteada"];
+
+/** Un monto como lo escribe la sala: dígitos, como los premios del archivo de la campaña. */
+const ES_MONTO = /^\d{1,16}$/u;
+
+/** El premio con datos es válido con la empresa y una sola forma de premio: en mano o un monto. */
+function esPremioRecordado(valor: unknown): valor is PremioRecordado {
+  if (typeof valor !== "object" || valor === null) return false;
+  const p = valor as Record<string, unknown>;
+  if (typeof p.empresa !== "string") return false;
+  const enMano = p.premioEnMano;
+  const monto = p.monto;
+  const enManoBien = enMano === undefined
+    || (typeof enMano === "object" && enMano !== null
+      && typeof (enMano as Record<string, unknown>).es === "string"
+      && typeof (enMano as Record<string, unknown>).en === "string");
+  const montoBien = monto === undefined || (typeof monto === "string" && ES_MONTO.test(monto));
+  return enManoBien && montoBien && (enMano !== undefined) !== (monto !== undefined);
+}
 
 function esMemoria(valor: unknown): valor is MemoriaDeCampana {
   if (typeof valor !== "object" || valor === null) return false;
@@ -39,7 +72,8 @@ function esMemoria(valor: unknown): valor is MemoriaDeCampana {
     && (typeof m.comprobante === "string" || m.comprobante === null)
     && typeof m.guardado === "number"
     && Number.isFinite(m.guardado)
-    && (m.premio === undefined || (m.cuenta === SIN_CUENTA && typeof m.premio === "string"));
+    && (m.premio === undefined
+      || (m.cuenta === SIN_CUENTA && (typeof m.premio === "string" || esPremioRecordado(m.premio))));
 }
 
 /** Lee solo recuerdos íntegros y vigentes. Un recuerdo vencido se borra para no revivir una sala vieja. */

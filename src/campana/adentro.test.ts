@@ -4,7 +4,17 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLang, setLang, texto, usarTextos } from "../idioma";
-import { REVISION_DE_LA_SENAL_MS, SIN_RESPUESTA_MS, actualizarElContador, cuentaDeRed, latirAlDia, pintarAdentro, pintarHola } from "./adentro";
+import {
+  REVISION_DE_LA_SENAL_MS,
+  SIN_RESPUESTA_MS,
+  actualizarElContador,
+  cuentaDeRed,
+  latirAlDia,
+  pintarAdentro,
+  pintarHola,
+  premioRecordado,
+  premioRecordadoEnIdioma,
+} from "./adentro";
 import type { DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
@@ -524,5 +534,81 @@ describe("la espera con la tarjeta de confirmar el correo a la vista", () => {
     expect(raiz.querySelectorAll("#cmp-adentro details")).toHaveLength(1);
     expect(raiz.querySelector("#cmp-pie")?.children).toHaveLength(0);
     expect(raiz.querySelector("#cmp-adentro .cmp-der > .cmp-apoyo")).not.toBeNull();
+  });
+});
+
+describe("No soy yo en la espera", () => {
+  const DATOS = { ya: false, total: 3, fase: "abierta" as const, cierraMs: AHORA + 3_600_000 };
+
+  it("ofrece No soy yo y, al tocarlo, pide la confirmación sin olvidar todavía", () => {
+    const { raiz, deps } = preparar([]);
+    const alPedir = vi.fn();
+    const alConfirmar = vi.fn();
+    const alCancelar = vi.fn();
+    pintarAdentro(raiz, deps, { ...DATOS, olvido: { alPedir, confirmando: false, alConfirmar, alCancelar } });
+    const boton = raiz.querySelector<HTMLButtonElement>(".cmp-olvidar");
+    expect(boton?.textContent).toBe(TEXTOS_CAMPANA.es.cpNoSoyYo);
+    boton?.click();
+    expect(alPedir).toHaveBeenCalledTimes(1);
+    // Con la confirmación a la vista, el botón deja lugar a la pregunta y a dos acciones.
+    pintarAdentro(raiz, deps, { ...DATOS, olvido: { alPedir, confirmando: true, alConfirmar, alCancelar } });
+    expect(raiz.querySelector(".cmp-olvidar")).toBeNull();
+    expect(raiz.querySelector(".cmp-olvidar-pregunta > p")?.textContent).toBe(TEXTOS_CAMPANA.es.cpOlvidarPregunta);
+    raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-si")?.click();
+    raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-no")?.click();
+    expect(alConfirmar).toHaveBeenCalledTimes(1);
+    expect(alCancelar).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin el objeto no hay botón", () => {
+    const { raiz, deps } = preparar([]);
+    pintarAdentro(raiz, deps, DATOS);
+    expect(raiz.querySelector(".cmp-olvidar")).toBeNull();
+  });
+});
+
+describe("el premio recordado de una campaña de personas", () => {
+  const depsDe = (campana: Campana): DepsDelCelular => {
+    const base = {
+      tx: texto,
+      idioma: getLang,
+      enApp: false,
+      ahora: () => AHORA,
+      cada: () => () => undefined,
+      visible: () => true,
+      alVolver: () => () => undefined,
+      vibrar: () => undefined,
+      movimientoReducido: () => false,
+    };
+    return depsDeDemostracion(base, campana, null);
+  };
+  const enMano = (): Campana => ({
+    ...campanaDeEjemplo(AHORA),
+    identidad: "persona",
+    premios: [0n, 0n, 0n],
+    premioEnMano: { es: "Auriculares", en: "Headphones" },
+  });
+
+  it("guarda la empresa con el premio en mano, o el monto si no lo hay", () => {
+    expect(premioRecordado(depsDe(enMano()))).toEqual({
+      empresa: "Alcancía Andina",
+      premioEnMano: { es: "Auriculares", en: "Headphones" },
+    });
+    expect(premioRecordado(depsDe(campanaDeEjemplo(AHORA)))).toEqual({ empresa: "Alcancía Andina", monto: "400000000" });
+  });
+
+  it("arma el texto en el idioma de quien mira, con premio en mano o con monto", () => {
+    const enManoRecordado = { empresa: "Casa Andina", premioEnMano: { es: "Auriculares", en: "Headphones" } };
+    const conMonto = { empresa: "Casa Andina", monto: "400000000" };
+    setLang("es");
+    expect(premioRecordadoEnIdioma(enManoRecordado, texto, "es")).toBe("Auriculares de Casa Andina");
+    expect(premioRecordadoEnIdioma(conMonto, texto, "es")).toBe("40 dólares digitales de Casa Andina");
+    setLang("en");
+    expect(premioRecordadoEnIdioma(enManoRecordado, texto, "en")).toBe("Headphones from Casa Andina");
+    expect(premioRecordadoEnIdioma(conMonto, texto, "en")).toBe("40 digital dollars from Casa Andina");
+  });
+
+  it("un recuerdo de antes, ya escrito, vuelve tal cual", () => {
+    expect(premioRecordadoEnIdioma("Auriculares de Casa Andina", texto, "en")).toBe("Auriculares de Casa Andina");
   });
 });

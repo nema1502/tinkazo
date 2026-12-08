@@ -177,6 +177,12 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     return { mundo, g };
   }
 
+  /** No soy yo pide confirmar: el segundo toque es el que olvida este celular. */
+  function tocarNoSoyYo(mundo: Mundo): void {
+    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-si")?.click();
+  }
+
   it("la respuesta de la persona anterior no vuelve a abrir Ya estás adentro: queda la previa con el botón de Google", async () => {
     const propia = conFreno<EstadoPropio | "red" | "terminada">(() => propio());
     const { mundo } = await anotada(propia.pedir);
@@ -184,7 +190,7 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     propia.frenar();
     await mundo.disparar(15_000);
     expect(propia.enVuelo()).toBe(true);
-    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    tocarNoSoyYo(mundo);
     await asentar();
     expect(mundo.raiz.querySelector(".google-falso")).not.toBeNull();
     await propia.soltar(propio());
@@ -198,7 +204,7 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     const { mundo } = await anotada(propia.pedir);
     propia.frenar();
     await mundo.disparar(15_000);
-    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    tocarNoSoyYo(mundo);
     await asentar();
     await propia.soltar({ ...propio("sorteada"), gano: true, codigo: "4821" });
     expect(dice(mundo)).not.toContain("Ganaste");
@@ -215,7 +221,7 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria, yo: propia.pedir, publico: async () => ({ ...publico(), total }) });
     propia.frenar();
     await mundo.disparar(15_000);
-    mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar")?.click();
+    tocarNoSoyYo(mundo);
     await asentar();
     await propia.soltar(propio());
     total = 52;

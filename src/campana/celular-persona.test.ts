@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { premioDeQuienGano } from "./adentro";
+import { premioRecordado } from "./adentro";
 import { asentar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
@@ -173,12 +173,12 @@ describe("una campaña de personas: la previa", () => {
     expect(memoria?.getItem(`tinkazo.campana.${SALA}`) ?? "").not.toMatch(/G[A-Z2-7]{55}/u);
   });
 
-  it("recuerda también el premio ya escrito, para que quien gane lo vea cuando la sala ya no esté", async () => {
+  it("recuerda los datos del premio, no el texto ya armado, para armarlo en el idioma de quien mira", async () => {
     const { mundo, g, memoria } = await montarPersona({ sala: SALA });
     await entrarYAceptar(mundo, g);
-    const premio = leerMemoria(memoria, SALA, AHORA)?.premio ?? "";
-    expect(premio).toBe(premioDeQuienGano(mundo.deps));
-    expect(premio).toContain(mundo.deps.campana.empresa.nombre);
+    const premio = leerMemoria(memoria, SALA, AHORA)?.premio;
+    expect(premio).toEqual(premioRecordado(mundo.deps));
+    expect(premio).toMatchObject({ empresa: mundo.deps.campana.empresa.nombre, monto: "400000000" });
   });
 
   it("mientras se anota muestra Anotando y el botón no responde", async () => {
@@ -322,6 +322,69 @@ describe("una campaña de personas: la previa", () => {
     expect(g.montajes).toHaveLength(3);
   });
 
+  it("no repinta la previa por el cambio de perfil mientras hay una entrada con Google en curso, y la pone al día al entrar", async () => {
+    let perfil = true;
+    let enCurso = false;
+    const DEL_PERFIL: Record<string, string> = { cpEntrarNotaPersona: "nota del perfil" };
+    const { mundo, g } = await montarPersona({
+      publico: async () => ({ ...publico(), ...(perfil ? { perfil: true } : {}) }),
+      tx: (clave) => (perfil ? DEL_PERFIL[clave] : undefined) ?? TEXTOS_CAMPANA.es[clave] ?? clave,
+      entradaEnCurso: () => enCurso,
+    });
+    const nota = (): string | undefined => texto(mundo, "#cmp-saber .cmp-accion > .cmp-apoyo");
+    expect(nota()).toBe("nota del perfil");
+    expect(g.montajes).toHaveLength(1);
+    // La persona toca el botón de Google: la entrada queda en curso, con la ventana abierta.
+    enCurso = true;
+    // Mientras tanto, la sala deja de guardar el perfil.
+    perfil = false;
+    await mundo.disparar(15_000);
+    // La previa no se repinta: el botón de Google no se vuelve a armar ni se saca.
+    expect(g.montajes).toHaveLength(1);
+    expect(g.sacados).toHaveLength(0);
+    expect(nota()).toBe("nota del perfil");
+    // Llega el token: la entrada termina y la pantalla sigue a Hola.
+    enCurso = false;
+    g.entrar();
+    await asentar();
+    expect(texto(mundo, "#cmp-hola h1")).toBe("Hola, Ana P.");
+    // La próxima previa se arma con lo último que dijo la sala, ya sin guardar el perfil.
+    mundo.raiz.querySelector<HTMLButtonElement>("#cmp-hola .cmp-otra-cuenta")?.click();
+    await asentar();
+    expect(g.montajes).toHaveLength(2);
+    expect(texto(mundo, "#cmp-saber .cmp-accion > .cmp-apoyo")).toBe(TEXTOS_CAMPANA.es.cpEntrarNotaPersona);
+  });
+
+  it("si la entrada con Google se abandona, la previa se pone al día en la consulta siguiente, una sola vez", async () => {
+    let perfil = true;
+    let enCurso = false;
+    const DEL_PERFIL: Record<string, string> = { cpEntrarNotaPersona: "nota del perfil" };
+    const { mundo, g } = await montarPersona({
+      publico: async () => ({ ...publico(), ...(perfil ? { perfil: true } : {}) }),
+      tx: (clave) => (perfil ? DEL_PERFIL[clave] : undefined) ?? TEXTOS_CAMPANA.es[clave] ?? clave,
+      entradaEnCurso: () => enCurso,
+    });
+    const nota = (): string | undefined => texto(mundo, "#cmp-saber .cmp-accion > .cmp-apoyo");
+    // La persona toca el botón de Google y, con su ventana abierta, la sala deja de guardar el perfil.
+    enCurso = true;
+    perfil = false;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(1);
+    expect(nota()).toBe("nota del perfil");
+    // Otra consulta con la ventana todavía abierta no cambia nada, aunque la sala ya conteste lo mismo que la vez anterior.
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(1);
+    expect(nota()).toBe("nota del perfil");
+    // La persona cierra la ventana sin entrar y el toque queda viejo: la previa dice lo que la sala dice ahora.
+    enCurso = false;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(2);
+    expect(nota()).toBe(TEXTOS_CAMPANA.es.cpEntrarNotaPersona);
+    // Ya al día, las consultas siguientes no vuelven a armar el botón.
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(2);
+  });
+
   it("al volver a abrir el enlace ya anotada no pide Google: la reconoce la llave del celular", async () => {
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
@@ -454,8 +517,11 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     return memoria;
   };
   const olvidar = (mundo: Mundo): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar");
+  const confirmarOlvido = (mundo: Mundo): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-si");
+  const cancelarOlvido = (mundo: Mundo): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>(".cmp-olvidar-no");
+  const avisoDeOlvido = (mundo: Mundo): string => texto(mundo, "#cmp-saber .cmp-olvidar-aviso") ?? "";
 
-  it("la pantalla de anotada ofrece No soy yo, que sale de la sesión, borra el recuerdo y vuelve a la previa", async () => {
+  it("No soy yo pide confirmación y, al confirmar, sale de la sesión, borra el recuerdo y avisa que la anotación sigue", async () => {
     const memoria = anotada();
     const salir = vi.fn(async () => undefined);
     const { mundo } = await montarPersona({ sala: SALA, salir }, memoria);
@@ -463,10 +529,81 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     expect(olvidar(mundo)?.textContent).toBe("No soy yo");
     olvidar(mundo)?.click();
     await asentar();
+    // El primer toque no suelta nada: pregunta.
+    expect(salir).not.toHaveBeenCalled();
+    expect(leerMemoria(memoria, SALA, AHORA)).not.toBeNull();
+    expect(confirmarOlvido(mundo)?.textContent).toBe("Usar otra cuenta");
+    confirmarOlvido(mundo)?.click();
+    await asentar();
     expect(salir).toHaveBeenCalledTimes(1);
     expect(leerMemoria(memoria, SALA, AHORA)).toBeNull();
     expect(mundo.raiz.querySelector("#cmp-saber .cmp-google")).not.toBeNull();
     expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(true);
+    expect(avisoDeOlvido(mundo)).toBe(TEXTOS_CAMPANA.es.cpOlvidarAviso);
+  });
+
+  it("Cancelar deja todo como estaba: no suelta la sesión ni borra el recuerdo", async () => {
+    const memoria = anotada();
+    const salir = vi.fn(async () => undefined);
+    const { mundo } = await montarPersona({ sala: SALA, salir }, memoria);
+    olvidar(mundo)?.click();
+    await asentar();
+    expect(cancelarOlvido(mundo)?.textContent).toBe("Cancelar");
+    cancelarOlvido(mundo)?.click();
+    await asentar();
+    expect(salir).not.toHaveBeenCalled();
+    expect(leerMemoria(memoria, SALA, AHORA)).not.toBeNull();
+    expect(olvidar(mundo)?.textContent).toBe("No soy yo");
+    expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);
+  });
+
+  it("el foco sigue a lo que aparece: la pregunta al pedir, No soy yo al cancelar y el aviso al confirmar", async () => {
+    const { mundo } = await montarPersona({ sala: SALA }, anotada());
+    olvidar(mundo)?.click();
+    await asentar();
+    // La pregunta es un grupo con nombre que recibe el foco: así la lee un lector de pantalla.
+    const pregunta = mundo.raiz.querySelector<HTMLElement>(".cmp-olvidar-pregunta");
+    expect(pregunta?.getAttribute("role")).toBe("group");
+    expect(pregunta?.getAttribute("aria-labelledby")).toBe(pregunta?.querySelector("p")?.id);
+    expect(document.activeElement).toBe(pregunta);
+    cancelarOlvido(mundo)?.click();
+    await asentar();
+    expect(document.activeElement).toBe(olvidar(mundo));
+    olvidar(mundo)?.click();
+    await asentar();
+    confirmarOlvido(mundo)?.click();
+    await asentar();
+    const aviso = mundo.raiz.querySelector<HTMLElement>("#cmp-saber .cmp-olvidar-aviso");
+    expect(aviso).not.toBeNull();
+    expect(document.activeElement).toBe(aviso);
+  });
+
+  it("Usar otra cuenta vale una sola vez: mientras sale la sesión, ni otro toque ni Cancelar cambian nada", async () => {
+    const memoria = anotada();
+    let terminar: () => void = () => undefined;
+    const salir = vi.fn(
+      () =>
+        new Promise<void>((resolver) => {
+          terminar = resolver;
+        }),
+    );
+    const { mundo } = await montarPersona({ sala: SALA, salir }, memoria);
+    olvidar(mundo)?.click();
+    await asentar();
+    confirmarOlvido(mundo)?.click();
+    await asentar();
+    // La sesión todavía está saliendo: las dos acciones siguen a la vista, apagadas.
+    expect(confirmarOlvido(mundo)?.disabled).toBe(true);
+    expect(cancelarOlvido(mundo)?.disabled).toBe(true);
+    confirmarOlvido(mundo)?.click();
+    cancelarOlvido(mundo)?.click();
+    await asentar();
+    expect(salir).toHaveBeenCalledTimes(1);
+    expect(olvidar(mundo)).toBeNull();
+    terminar();
+    await asentar();
+    expect(leerMemoria(memoria, SALA, AHORA)).toBeNull();
+    expect(avisoDeOlvido(mundo)).toBe(TEXTOS_CAMPANA.es.cpOlvidarAviso);
   });
 
   it("después del cierre ninguna pantalla lo ofrece: ni la lista cerrada, ni Ganaste, ni Esta vez salió otra persona", async () => {
@@ -492,13 +629,21 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     }
   });
 
-  it("en inglés dice Not me", async () => {
+  it("en inglés la confirmación, sus acciones y el aviso están traducidos", async () => {
     const { mundo } = await montarPersona({
       sala: SALA,
       idioma: () => "en",
       tx: (clave) => TEXTOS_CAMPANA.en[clave as keyof typeof TEXTOS_CAMPANA.en] ?? clave,
     }, anotada());
     expect(olvidar(mundo)?.textContent).toBe("Not me");
+    olvidar(mundo)?.click();
+    await asentar();
+    expect(texto(mundo, "#cmp-adentro .cmp-olvidar-pregunta > p")).toBe(TEXTOS_CAMPANA.en.cpOlvidarPregunta);
+    expect(confirmarOlvido(mundo)?.textContent).toBe(TEXTOS_CAMPANA.en.cpOtraCuenta);
+    expect(cancelarOlvido(mundo)?.textContent).toBe(TEXTOS_CAMPANA.en.cpOlvidarNo);
+    confirmarOlvido(mundo)?.click();
+    await asentar();
+    expect(avisoDeOlvido(mundo)).toBe(TEXTOS_CAMPANA.en.cpOlvidarAviso);
   });
 
   it("una campaña de cuentas no ofrece olvidar a nadie", async () => {
