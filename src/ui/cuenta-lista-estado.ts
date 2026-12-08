@@ -77,6 +77,8 @@ export interface AccesoEnLaVista {
   cadena: boolean;
   /** Algo de lo que sigue al canje no salió: el cupón quedó en la cuenta y se puede seguir sin volver a canjearlo. */
   fallaTrasCanje: boolean;
+  /** Por qué no salió lo que sigue al canje, si se sabe: cambia el texto de la falla. Sin esto, el de siempre. */
+  motivoTrasCanje?: MotivoTrasCanje;
   /** La compra del primer paquete, solo con la compra prendida en el build. Sin esto, ninguna fila del pago. */
   pago?: PagoEnLaVista;
   /**
@@ -214,6 +216,12 @@ export type Falla =
   | "prot-tarda"
   | "prot-no-quedo"
   | "prot-red";
+
+/**
+ * Por qué no salió lo que sigue al canje, cuando se sabe: tardó, sin conexión, el pedido de crear la cuenta no apareció, la
+ * regla no dejó votar, o no hay servicio. Sin motivo, falló de verdad.
+ */
+export type MotivoTrasCanje = Extract<Falla, "tarda" | "red" | "sin-pedido" | "rara" | "servicio">;
 
 const FALLAS_DE_PROTEGER: ReadonlySet<Falla> = new Set<Falla>(["desbloqueo", "desbloqueo-bloqueado", "codigo-malo", "codigo-vencido", "codigo-viejo", "correo-fallo", "correo-malo", "prot-tarda", "prot-no-quedo", "prot-red"]);
 
@@ -592,6 +600,19 @@ const TEXTO_DE_LA_FALLA: Record<Falla, string[]> = {
   "prot-red": ["clErrRed"],
 };
 
+/**
+ * El texto de una falla después del canje, por su motivo. Con el cupón, que el cupón quedó en la cuenta (ya dice que pruebe
+ * de nuevo), salvo sin conexión: el texto de la regla dice que no cambió nada, y con un cupón recién canjeado eso no es
+ * cierto. Con el regalo, el texto de cada motivo.
+ */
+const TEXTO_TRAS_CANJE: Record<MotivoTrasCanje, { regalo: string; cupon: string }> = {
+  tarda: { regalo: "clErrTarda", cupon: "altaCuponGuardado" },
+  "sin-pedido": { regalo: "clErrSinPedido", cupon: "altaCuponGuardado" },
+  red: { regalo: "clErrRed", cupon: "clErrRed" },
+  rara: { regalo: "clErrRara", cupon: "altaCuponGuardado" },
+  servicio: { regalo: "clErrServicio", cupon: "altaCuponGuardado" },
+};
+
 const textos = (claves: string[]): Texto[] => claves.map((clave) => ({ clave }));
 
 interface Armado {
@@ -692,8 +713,9 @@ function accesoActual(e: EntradaVista, caja: CajaVista): Armado {
   }
   // Algo después del canje no salió: el cupón quedó en la cuenta, y «Probar de nuevo» sigue desde ahí.
   if (a.fallaTrasCanje) {
-    // Con el regalo no hay cupón que nombrar: lo que no salió es activar la cuenta.
-    const clave = a.delRegalo ? "clErrFallo" : "altaCuponGuardado";
+    // Una sola línea. Con el regalo no hay cupón que nombrar: el motivo, o que no se pudo activar la cuenta.
+    const m = a.motivoTrasCanje;
+    const clave = m ? TEXTO_TRAS_CANJE[m][a.delRegalo ? "regalo" : "cupon"] : a.delRegalo ? "clErrFallo" : "altaCuponGuardado";
     return { caja: { ...base, estado: "no-salio", error: textos([clave]) }, principal: boton("seguir-cupon", "clProbarDeNuevo") };
   }
   // Lo que sigue al canje: esperar el pedido, activar y volver a preguntar.

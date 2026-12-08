@@ -473,6 +473,29 @@ describe("el regalo de quien entra con su cuenta", () => {
     expect(vista.cajas.find((c) => c.parte === "activar")?.error).toEqual([{ clave: "altaCuponGuardado" }]);
   });
 
+  // Una sola línea por estado, con un texto que ya existe: el motivo en el regalo, y en el cupón el del cupón guardado
+  // salvo sin conexión (con la regla, no cambió nada sería falso: el cupón ya se canjeó). La principal no cambia.
+  it.each([
+    ["tarda", "clErrTarda", "altaCuponGuardado"],
+    ["sin-pedido", "clErrSinPedido", "altaCuponGuardado"],
+    ["red", "clErrRed", "clErrRed"],
+    ["rara", "clErrRara", "altaCuponGuardado"],
+    ["servicio", "clErrServicio", "altaCuponGuardado"],
+  ] as const)("una falla después del canje por %s: %s con el regalo y %s con el cupón, una sola línea", (motivo, delRegalo, delCupon) => {
+    const regalo = v({}, { estado: "con", por: null, delRegalo: true, canjeado: 3, fallaTrasCanje: true, motivoTrasCanje: motivo });
+    expect(regalo.cajas.find((c) => c.parte === "activar")?.error).toEqual([{ clave: delRegalo }]);
+    expect(regalo.principal).toMatchObject({ accion: "seguir-cupon", clave: "clProbarDeNuevo" });
+    const cupon = v({}, { estado: "con", por: "cupon", canjeado: 3, fallaTrasCanje: true, motivoTrasCanje: motivo });
+    expect(cupon.cajas.find((c) => c.parte === "activar")?.error).toEqual([{ clave: delCupon }]);
+    expect(cupon.principal).toMatchObject({ accion: "seguir-cupon", clave: "clProbarDeNuevo" });
+  });
+
+  it("el motivo solo cuenta con la falla después del canje: con la cadena en marcha no se ve", () => {
+    const vista = v({}, { estado: "con", por: "cupon", canjeado: 3, cadena: true, motivoTrasCanje: "red" });
+    expect(vista.cajas.find((c) => c.parte === "activar")?.error).toBeNull();
+    expect(vista.principal).toMatchObject({ accion: "usar-cupon", ocupado: true });
+  });
+
   it.each(["admin", "gratis"] as const)("con el acceso %s confirmado y la cuenta por activar, la caja de activar de siempre", (por) => {
     const vista = v({}, { estado: "con", por });
     const caja = vista.cajas.find((c) => c.parte === "activar");

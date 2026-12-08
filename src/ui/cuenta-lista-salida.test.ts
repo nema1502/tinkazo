@@ -2,8 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang, t } from "../i18n";
 import type { CanjeDeCupon, ErrorDeAlta, EstadoDeAlta, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
+import { TRAS_EL_VOTO_MS } from "../stellar/activacion-intento";
 import type { EstadoOficial, ResultadoDeActivar } from "../stellar/wallet-pollar";
-import { type AccesoDelPaso, type CuentaDelPaso, GUARDA_DE_TOQUE_MS, type OpcionesDelPaso, abrirCuentaLista, aceptarClicsDePrueba } from "./cuenta-lista";
+import { type AccesoDelPaso, type CuentaDelPaso, ESPERA_DEL_TOQUE_MS, GUARDA_DE_TOQUE_MS, type OpcionesDelPaso, abrirCuentaLista, aceptarClicsDePrueba } from "./cuenta-lista";
 
 /**
  * La salida de una espera larga en Dejá tu cuenta lista, en jsdom con relojes falsos y una cuenta y un servidor de
@@ -727,27 +728,33 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
     });
   }
 
-  it("el pedido a los 48 s con lecturas de 3 s: Probar de nuevo hasta que aparece, Volver a cargar después, y llega solo", async () => {
+  it("el pedido a los 48 s con lecturas de 3 s: a los 24 s del toque, cuando el voto ya no podría salir, que la cuenta se está preparando, sin salida; Probar de nuevo llega con un voto", async () => {
     const reg: Registro = [];
     const cf = cuentaFalsa(reg, { proteccion: "lista" });
     activarTarda(cf, reg, 2_000);
     const t0 = Date.now();
     pedidoDespues(cf, reg, 3_000, () => Date.now() - t0 >= 48_000);
     const { salidas } = await abrir(servidorFalso(reg, { regalo: true }), cf);
-    // El toque cuenta desde acá: el pedido aparece a los 48 s de este toque.
+    // El toque cuenta desde acá: el pedido aparece a los 48 s del primer momento, después de la hora del toque.
     const toque = await tocar();
     expect(toque).toBeGreaterThanOrEqual(t0);
-    await vi.advanceTimersByTimeAsync(44_000);
+    await recorrer(23, (s) => {
+      expect(hayAlgunaSalida(), `${s} s`).toBe(false);
+      expect(errores(), `${s} s`).toBe(0);
+    });
+    await vi.advanceTimersByTimeAsync(toque + ESPERA_DEL_TOQUE_MS - TRAS_EL_VOTO_MS - Date.now());
+    // Sin contar vueltas: la última hora del voto corta la espera, y como las lecturas contestaron, el pedido no apareció.
+    expect(alerta()).toBe(t("clErrSinPedido"));
+    expect(principal().dataset.accion).toBe("seguir-cupon");
+    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
     expect(hayAlgunaSalida()).toBe(false);
-    await vi.advanceTimersByTimeAsync(2_000 + (toque - t0));
-    expect(dejarElPedido()).not.toBeNull();
-    expect(recargarDelPaso()).toBeNull();
-    // A los 48 s del primer momento aparece el pedido: sigue la cadena, y la salida pasa a recargar.
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(recargarDelPaso()).not.toBeNull();
-    expect(dejarElPedido()).toBeNull();
-    await vi.advanceTimersByTimeAsync(5_000);
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+    // Pasado el segundo 48, Probar de nuevo es un toque nuevo: encuentra el pedido y llega a la lista con un solo voto.
+    await vi.advanceTimersByTimeAsync(25_000);
+    await tocar();
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(textoDe()).toContain(t("clListaTitulo"));
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
     expect(hayAlgunaSalida()).toBe(false);
     expect(errores()).toBe(0);
     expect(salidas.recargar).not.toHaveBeenCalled();
@@ -771,11 +778,11 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
     expect(salidas.recargar).toHaveBeenCalledTimes(1);
   });
 
-  it("tras tocar Volver a cargar, la cadena de la página que se va no vota, y un toque nuevo sí", async () => {
+  it("el regalo y la pregunta del acceso que pasan de la última hora del voto: a los 24 s, que tarda, sin votar, y un toque nuevo vota una vez", async () => {
     const reg: Registro = [];
     const cf = cuentaFalsa(reg, { proteccion: "lista" });
-    // El regalo (20 s) y la pregunta del acceso antes del voto (28 s) pasan de 45 s: la salida se toca antes del voto, y la
-    // recarga todavía no descargó la página.
+    // El regalo (20 s) y la pregunta del acceso antes del voto (28 s) pasan de 24 s: la pregunta se corta cuando el voto ya
+    // no podría salir.
     const srv = servidorFalso(reg, {
       regalo: true,
       reclamarImpl: async (s) => {
@@ -788,16 +795,57 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
       },
     });
     const { salidas } = await abrir(srv, cf);
+    const toque = await tocar();
+    await vi.advanceTimersByTimeAsync(toque + ESPERA_DEL_TOQUE_MS - TRAS_EL_VOTO_MS - 1 - Date.now());
+    expect(principal().getAttribute("aria-busy")).toBe("true");
+    expect(hayAlgunaSalida()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(principal().dataset.accion).toBe("seguir-cupon");
+    expect(hayAlgunaSalida()).toBe(false);
+    // La pregunta vieja contesta después, en el segundo 48: la cadena vieja no vota.
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+    // Un toque de la persona sí sigue, con su hora nueva y un solo voto.
     await tocar();
-    await vi.advanceTimersByTimeAsync(45_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+    expect(textoDe()).toContain(t("clListaTitulo"));
+    expect(salidas.recargar).not.toHaveBeenCalled();
+  });
+
+  it("tras tocar Volver a cargar, la cadena de la página que se va no vota aunque la pregunta del acceso conteste a tiempo, y un toque nuevo sí", async () => {
+    const reg: Registro = [];
+    const cf = cuentaFalsa(reg, { proteccion: "lista" });
+    // El regalo tarda 20 s y la pregunta del acceso antes del voto, 26 s más.
+    const srv = servidorFalso(reg, {
+      regalo: true,
+      reclamarImpl: async (s) => {
+        await esperar(20_000);
+        s.acceso = "admin";
+        return ok<ReclamoDelRegalo>({ ok: true, repetido: false, sorteosSumados: 3, sorteos: { quedan: 3, proximoVence: { fecha: VENCE, cuantos: 3 } }, regalo: "dado", sigue: "activar" });
+      },
+      antesDelEstado: async (n) => {
+        if (n === 2) await esperar(26_000);
+      },
+    });
+    const { salidas } = await abrir(srv, cf);
+    await tocar();
+    // A los 10 s el celular corrige su hora 40 s hacia atrás al recuperar la red: la hora del toque queda lejos, y la salida,
+    // que lleva su propio temporizador, llega a los 45 s, antes de que conteste la pregunta del acceso (a los 46).
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.setSystemTime(Date.now() - 40_000);
+    await vi.advanceTimersByTimeAsync(35_000);
     expect(recargarDelPaso()).not.toBeNull();
     recargarDelPaso()?.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(salidas.recargar).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(10_000);
-    // El acceso llegó, pero la cadena vieja no vota: queda la falla de hoy con su Probar de nuevo.
+    await vi.advanceTimersByTimeAsync(5_000);
+    // La pregunta contestó que sí, pero la página se está yendo: la cadena no vota, y queda la falla con su Probar de nuevo.
+    expect(reg.filter((x) => x === "estado")).toHaveLength(2);
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
-    expect(alerta()).toContain(t("clErrFallo"));
+    expect(alerta()).toBe(t("clErrTarda"));
     expect(principal().dataset.accion).toBe("seguir-cupon");
     // Un toque de la persona sí sigue, con un solo voto.
     principal().click();
@@ -889,101 +937,173 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
     expect(salidas.recargar).not.toHaveBeenCalled();
   });
 
-  describe("esperando el pedido de crear la cuenta, la salida no recarga", () => {
-    it("a los 45 s ofrece Probar de nuevo, y tocarlo deja otra salida hasta la falla de hoy", async () => {
+  describe("esperando el pedido de crear la cuenta, todo termina antes de la hora del toque", () => {
+    it("el pedido que no aparece: a los 24 s, que la cuenta se está preparando y Probar de nuevo, sin salida y sin más lecturas", async () => {
       const reg: Registro = [];
       const cf = cuentaFalsa(reg);
       pedidoDespues(cf, reg, 3_000, () => false);
       const { salidas } = await abrir(servidorFalso(reg, { regalo: true }), cf);
-      await tocar();
-      await vi.advanceTimersByTimeAsync(44_999);
+      const toque = await tocar();
+      await vi.advanceTimersByTimeAsync(toque + ESPERA_DEL_TOQUE_MS - TRAS_EL_VOTO_MS - 1 - Date.now());
       expect(hayAlgunaSalida()).toBe(false);
+      expect(errores()).toBe(0);
       await vi.advanceTimersByTimeAsync(1);
-      expect(dejarElPedido()?.textContent).toBe(t("clProbarDeNuevo"));
-      expect(recargarDelPaso()).toBeNull();
-      expect(pie()).toBe(t("clErrTarda"));
-      expect(avisoSalida()?.textContent).toBe(t("clSalidaPedidoAviso"));
-      await vi.advanceTimersByTimeAsync(4_000);
-      const lecturas = (): number => reg.filter((x) => x === "estadoOficial(false)").length;
-      const antes = lecturas();
-      const antesDelToque = [...reg];
-      dejarElPedido()?.focus();
-      dejarElPedido()?.click();
-      await vi.advanceTimersByTimeAsync(0);
-      // La lectura en curso no se corta, y Volver a cargar reemplaza al botón que se fue.
-      expect(dejarElPedido()).toBeNull();
-      expect(recargarDelPaso()).not.toBeNull();
-      // No es una salida nueva: no se anuncia otra vez, y el texto se vacía para no nombrar un botón que ya no está.
-      expect(avisoSalida()?.textContent).toBe("");
-      // El botón enfocado desapareció: el foco va al que tomó su lugar y no salta al título.
-      expect(document.activeElement).toBe(recargarDelPaso());
-      expect(reg.slice(0, antesDelToque.length)).toEqual(antesDelToque);
-      expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
-      await recorrer(8, () => {
-        // Hasta que sale la falla de hoy hay una salida a la vista, y desde ahí ninguna.
-        expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrFallo")));
-        expect(dejarElPedido()).toBeNull();
-        expect(raiz()?.querySelector('[data-accion="salir-y-entrar"]')).toBeNull();
-        expect(raiz()?.querySelector('[data-accion="entrar-de-nuevo"]')).toBeNull();
-      });
-      // A lo sumo una lectura más, y enseguida la falla de hoy con su Probar de nuevo que sigue desde ahí.
-      expect(lecturas() - antes).toBeLessThanOrEqual(2);
-      expect(alerta()).toContain(t("clErrFallo"));
+      expect(alerta()).toBe(t("clErrSinPedido"));
       expect(principal().dataset.accion).toBe("seguir-cupon");
       expect(principal().textContent).toBe(t("clProbarDeNuevo"));
-      expect(recargarDelPaso()).toBeNull();
+      expect(hayAlgunaSalida()).toBe(false);
+      expect(raiz()?.querySelector('[data-accion="salir-y-entrar"]')).toBeNull();
+      expect(raiz()?.querySelector('[data-accion="entrar-de-nuevo"]')).toBeNull();
+      const lecturas = (): number => reg.filter((x) => x === "estadoOficial(false)").length;
       const quedo = lecturas();
       await vi.advanceTimersByTimeAsync(30_000);
       expect(lecturas()).toBe(quedo);
       expect(salidas.recargar).not.toHaveBeenCalled();
-      // Probar de nuevo desde la falla vuelve a esperar el pedido desde la primera vuelta.
+      // Probar de nuevo es un toque nuevo: vuelve a esperar el pedido desde el principio, sin votar.
       principal().click();
       await vi.advanceTimersByTimeAsync(10_000);
       expect(lecturas()).toBeGreaterThan(quedo);
       expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
     });
 
-    it("variante A: el pedido aparece mientras corre la lectura del toque y la cadena sigue sola, sin recargar", async () => {
+    it("variante A: el pedido aparece a los 20 s y la cadena sigue sola, con un voto y sin salida", async () => {
       const reg: Registro = [];
       const cf = cuentaFalsa(reg, { proteccion: "lista" });
-      let aparece = false;
-      pedidoDespues(cf, reg, 3_000, () => aparece);
+      const t0 = Date.now();
+      pedidoDespues(cf, reg, 3_000, () => Date.now() - t0 >= 20_000);
       const { salidas } = await abrir(servidorFalso(reg, { regalo: true }), cf);
       await tocar();
-      await vi.advanceTimersByTimeAsync(49_000);
-      expect(dejarElPedido()).not.toBeNull();
-      dejarElPedido()?.click();
-      aparece = true;
-      await vi.advanceTimersByTimeAsync(10_000);
+      await recorrer(30, (s) => expect(hayAlgunaSalida(), `${s} s`).toBe(false));
       expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
       expect(textoDe()).toContain(t("clListaTitulo"));
-      expect(hayAlgunaSalida()).toBe(false);
       expect(errores()).toBe(0);
       expect(salidas.recargar).not.toHaveBeenCalled();
     });
 
-    it("variante B: el pedido nunca aparece y la cadena termina en su falla de hoy, sin pedir cerrar sesión en ningún momento", async () => {
+    it("variante B: el pedido nunca aparece y la cadena termina en su falla, sin pedir cerrar sesión ni ofrecer salidas en ningún momento", async () => {
       const reg: Registro = [];
       const cf = cuentaFalsa(reg);
       pedidoDespues(cf, reg, 3_000, () => false);
       await abrir(servidorFalso(reg, { regalo: true }), cf);
       await tocar();
-      await recorrer(46, () => undefined);
-      dejarElPedido()?.click();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(recargarDelPaso()).not.toBeNull();
-      await recorrer(220, () => {
+      await recorrer(120, () => {
         expect(raiz()?.querySelector('[data-accion="salir-y-entrar"]')).toBeNull();
         expect(raiz()?.querySelector('[data-accion="entrar-de-nuevo"]')).toBeNull();
-        // Hasta que sale la falla de hoy hay una salida a la vista, y desde ahí ninguna.
-        expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrFallo")));
+        expect(hayAlgunaSalida()).toBe(false);
       });
-      expect(alerta()).toContain(t("clErrFallo"));
+      expect(alerta()).toBe(t("clErrSinPedido"));
       expect(principal().dataset.accion).toBe("seguir-cupon");
-      expect(recargarDelPaso()).toBeNull();
     });
 
-    it("variante C: el regalo que ya estaba y dos llamadas lentas: la espera empieza pasada de tiempo y ya es Probar de nuevo", async () => {
+    describe("si igual llega a los 45 s (el celular corrigió su hora hacia atrás), su salida es Probar de nuevo y no recarga", () => {
+      /** A los 10 s del toque el celular corrige su hora 40 s hacia atrás: la espera del pedido, que mira la hora de pared, sigue después del temporizador de la salida. */
+      async function corregirLaHora(): Promise<void> {
+        await vi.advanceTimersByTimeAsync(10_000);
+        vi.setSystemTime(Date.now() - 40_000);
+      }
+
+      it("a los 45 s ofrece Probar de nuevo, y tocarlo deja otra salida hasta la falla", async () => {
+        const reg: Registro = [];
+        const cf = cuentaFalsa(reg);
+        pedidoDespues(cf, reg, 3_000, () => false);
+        const { salidas } = await abrir(servidorFalso(reg, { regalo: true }), cf);
+        await tocar();
+        await corregirLaHora();
+        await vi.advanceTimersByTimeAsync(34_999);
+        expect(hayAlgunaSalida()).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(dejarElPedido()?.textContent).toBe(t("clProbarDeNuevo"));
+        expect(recargarDelPaso()).toBeNull();
+        expect(pie()).toBe(t("clErrTarda"));
+        expect(avisoSalida()?.textContent).toBe(t("clSalidaPedidoAviso"));
+        await vi.advanceTimersByTimeAsync(4_000);
+        const lecturas = (): number => reg.filter((x) => x === "estadoOficial(false)").length;
+        const antes = lecturas();
+        const antesDelToque = [...reg];
+        dejarElPedido()?.focus();
+        dejarElPedido()?.click();
+        await vi.advanceTimersByTimeAsync(0);
+        // La lectura en curso no se corta, y Volver a cargar reemplaza al botón que se fue.
+        expect(dejarElPedido()).toBeNull();
+        expect(recargarDelPaso()).not.toBeNull();
+        // No es una salida nueva: no se anuncia otra vez, y el texto se vacía para no nombrar un botón que ya no está.
+        expect(avisoSalida()?.textContent).toBe("");
+        // El botón enfocado desapareció: el foco va al que tomó su lugar y no salta al título.
+        expect(document.activeElement).toBe(recargarDelPaso());
+        expect(reg.slice(0, antesDelToque.length)).toEqual(antesDelToque);
+        expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+        await recorrer(8, () => {
+          // Hasta que sale la falla hay una salida a la vista, y desde ahí ninguna.
+          expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrSinPedido")));
+          expect(dejarElPedido()).toBeNull();
+          expect(raiz()?.querySelector('[data-accion="salir-y-entrar"]')).toBeNull();
+          expect(raiz()?.querySelector('[data-accion="entrar-de-nuevo"]')).toBeNull();
+        });
+        // A lo sumo una lectura más, y enseguida la falla con su Probar de nuevo que sigue desde ahí.
+        expect(lecturas() - antes).toBeLessThanOrEqual(2);
+        expect(alerta()).toBe(t("clErrSinPedido"));
+        expect(principal().dataset.accion).toBe("seguir-cupon");
+        expect(recargarDelPaso()).toBeNull();
+        expect(salidas.recargar).not.toHaveBeenCalled();
+        // Probar de nuevo desde la falla vuelve a esperar el pedido, sin votar.
+        const quedo = lecturas();
+        principal().click();
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(lecturas()).toBeGreaterThan(quedo);
+        expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+      });
+
+      it("variante A: el pedido aparece mientras corre la lectura después de dejar la espera, y la cadena sigue sola, sin recargar", async () => {
+        const reg: Registro = [];
+        const cf = cuentaFalsa(reg, { proteccion: "lista" });
+        let aparece = false;
+        pedidoDespues(cf, reg, 3_000, () => aparece);
+        const { salidas } = await abrir(servidorFalso(reg, { regalo: true }), cf);
+        await tocar();
+        await corregirLaHora();
+        await vi.advanceTimersByTimeAsync(39_000);
+        expect(dejarElPedido()).not.toBeNull();
+        dejarElPedido()?.click();
+        aparece = true;
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+        expect(textoDe()).toContain(t("clListaTitulo"));
+        expect(hayAlgunaSalida()).toBe(false);
+        expect(errores()).toBe(0);
+        expect(salidas.recargar).not.toHaveBeenCalled();
+      });
+
+      it("variante C: el regalo que ya estaba y dos llamadas lentas: la espera empieza pasada de tiempo y ya es Probar de nuevo, nunca recargar", async () => {
+        const reg: Registro = [];
+        const cf = cuentaFalsa(reg);
+        pedidoDespues(cf, reg, 3_000, () => false);
+        const srv = servidorFalso(reg, {
+          regalo: true,
+          reclamarImpl: async (s) => {
+            await esperar(20_000);
+            s.acceso = "admin";
+            return mal("altaErrServicio", "ya-tiene-acceso", 409);
+          },
+          antesDelEstado: async (n) => {
+            if (n === 2) await esperar(26_000);
+          },
+        });
+        const { salidas } = await abrir(srv, cf);
+        await tocar();
+        await corregirLaHora();
+        await vi.advanceTimersByTimeAsync(35_500);
+        // Todavía se pregunta el acceso: esa espera sí se recarga.
+        expect(recargarDelPaso()).not.toBeNull();
+        await recorrer(17, (s) => {
+          // Desde que empieza la espera del pedido (a los 46 s), siempre Probar de nuevo, nunca recargar.
+          expect(dejarElPedido() !== null, `${s} s`).toBe(true);
+          expect(recargarDelPaso(), `${s} s`).toBeNull();
+        });
+        expect(salidas.recargar).not.toHaveBeenCalled();
+      });
+    });
+
+    it("variante C: el regalo que ya estaba y la pregunta del acceso lenta: a los 44 s, que tarda, sin esperar el pedido y sin salida", async () => {
       const reg: Registro = [];
       const cf = cuentaFalsa(reg);
       pedidoDespues(cf, reg, 3_000, () => false);
@@ -999,15 +1119,14 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
         },
       });
       const { salidas } = await abrir(srv, cf);
-      await tocar();
-      await vi.advanceTimersByTimeAsync(45_500);
-      // Todavía se pregunta el acceso: esa espera sí se recarga.
-      expect(recargarDelPaso()).not.toBeNull();
-      await recorrer(30, (s) => {
-        // Desde que empieza la espera del pedido (a los 46 s), siempre Probar de nuevo, nunca recargar.
-        expect(dejarElPedido() !== null, `${s} s`).toBe(true);
-        expect(recargarDelPaso(), `${s} s`).toBeNull();
-      });
+      const toque = await tocar();
+      await recorrer(43, (s) => expect(hayAlgunaSalida(), `${s} s`).toBe(false));
+      await vi.advanceTimersByTimeAsync(toque + ESPERA_DEL_TOQUE_MS - Date.now());
+      expect(alerta()).toBe(t("clErrTarda"));
+      expect(principal().dataset.accion).toBe("leer-acceso");
+      expect(hayAlgunaSalida()).toBe(false);
+      expect(reg).not.toContain("estadoOficial(false)");
+      expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
       expect(salidas.recargar).not.toHaveBeenCalled();
     });
   });

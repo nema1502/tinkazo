@@ -797,7 +797,7 @@ describe("la activación de la cuenta no cambia con el voto a mano", () => {
     h.impl.relay = async () => ({ status: 200, body: {}, request: aprobado(crear, { submit: { status: "SUCCESS", hash: hashDe(t) } }) });
     await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
     expect(h.config).toMatchObject({ cosignManual: true });
-    expect(llamadasDelVoto()).toEqual(["refreshWalletState", "pending", "recovery.status", "refresh", "verify", "relay"]);
+    expect(llamadasDelVoto()).toEqual(["refreshWalletState", "pending", "recovery.status", "refresh", "verify", "stamp", "relay"]);
   });
 });
 

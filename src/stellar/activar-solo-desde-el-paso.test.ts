@@ -6,10 +6,34 @@ import { describe, expect, it } from "vitest";
  * Activar la cuenta en modo Oficial es un voto, y cada voto cuesta: sale solo de un toque de la persona en «Activar mi
  * cuenta» o «Probar de nuevo», en la pantalla del paso (`src/ui/cuenta-lista.ts`). Ningún aviso, temporizador ni
  * suscripción lo llama. Esta prueba busca `activarCuenta(` en todo `src` (sin las pruebas) y exige que aparezca solo en
- * su definición y en esa pantalla. Mientras la pantalla no exista, pasa con cero llamadas.
+ * su definición y en esa pantalla. En la pantalla, esa llamada vive en `votarLaActivacion`, y a esa función la llaman
+ * solo `activar` (Activar mi cuenta y Activar con mi cupón) y `seguirCadena` (lo que sigue al canje y su Probar de
+ * nuevo), cada una una vez: ni desde un temporizador ni desde una lectura.
  */
 
 const SRC = resolve(process.cwd(), "src");
+
+/** La pantalla sin sus comentarios: un comentario que nombre la función no cuenta como un uso. */
+function pantallaSinComentarios(): string {
+  return readFileSync(join(SRC, "ui", "cuenta-lista.ts"), "utf8")
+    .replace(/\r\n/g, "\n")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+}
+
+/**
+ * El cuerpo de una función de la pantalla, sin analizar el código: desde su firma hasta la declaración siguiente del
+ * mismo nivel (el primer renglón que empieza con dos espacios y una letra) o el final de la función que la contiene (un
+ * renglón sin sangría). Adentro de una función, todo renglón tiene más sangría, salvo la llave que la cierra.
+ */
+function cuerpo(texto: string, firma: string): string {
+  const desde = texto.indexOf(`\n  ${firma}`);
+  expect(desde, firma).toBeGreaterThan(-1);
+  const siguiente = /\n(?: {2}(?=[A-Za-z_$])|(?=[A-Za-z_$}]))/g;
+  siguiente.lastIndex = desde + 1;
+  const fin = siguiente.exec(texto);
+  return texto.slice(desde, fin ? fin.index : texto.length);
+}
 
 function archivos(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -43,5 +67,19 @@ describe("activarCuenta se llama solo desde el paso «Dejá tu cuenta lista»", 
     }
     // Ni pasado como función (`const f = w.activarCuenta`) ni como texto en otra pieza.
     expect(fuera).toEqual([]);
+  });
+
+  it("en la pantalla, la llamada a activarCuenta vive en votarLaActivacion, y a esa la llaman activar y la cadena que sigue al canje, una vez cada una", () => {
+    const pantalla = pantallaSinComentarios();
+    const llamadas = (texto: string): number => (texto.match(/(?<!function )\bvotarLaActivacion\(/g) ?? []).length;
+    const pideElVoto = (texto: string): number => (texto.match(/\.activarCuenta\(/g) ?? []).length;
+    expect(pideElVoto(pantalla)).toBe(1);
+    expect(pideElVoto(cuerpo(pantalla, "function votarLaActivacion("))).toBe(1);
+    expect((pantalla.match(/\bfunction votarLaActivacion\(/g) ?? []).length).toBe(1);
+    expect(llamadas(pantalla)).toBe(2);
+    expect(llamadas(cuerpo(pantalla, "async function activar("))).toBe(1);
+    expect(llamadas(cuerpo(pantalla, "async function seguirCadena("))).toBe(1);
+    // Tampoco pasada como valor (a un temporizador, a un aviso): el nombre aparece solo en su definición y en esas dos.
+    expect((pantalla.match(/\bvotarLaActivacion\b/g) ?? []).length).toBe(3);
   });
 });
