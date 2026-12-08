@@ -135,7 +135,7 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
 describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
   const REGLA = "cada tarjeta del evento cuenta 165, canjeada o no, hasta que el evento termine";
   const CUENTA =
-    "**`margen` ≥ 165 × (tarjetas del evento, canjeadas o no, + personas esperadas con el regalo) + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**";
+    "**`margen` ≥ 165 × (tarjetas del evento, canjeadas o no, + personas esperadas con el regalo) + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano (más 30 por cada cuenta admitida que todavía no se activó) + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + 20 × ganadores que ya tenían cuenta y todavía no tienen la línea del dólar (más lo que cobre el proveedor por abrirla) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**";
   const SOLO_300 = "solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR cargadas";
   const ALERTA = "300 + 165 × tarjetas del evento, canjeadas o no";
   const cuantoCargar = readme.slice(readme.indexOf("- **Cuánto cargar y qué mirar el día de un evento.**")).split("\n")[0];
@@ -202,6 +202,7 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     "Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.",
     "Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.",
     "Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca entró a Oficial.",
+    "Cada ganador que ya tenía cuenta y todavía no tiene la línea del dólar: 20 del voto de la línea, más lo que cobre el proveedor por abrirla.",
     "Cada pago de un premio o retiro firmado con una cuenta de Google: 20.",
     "Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la cuenta es nueva.",
     'Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `"0"`): 40 por sorteo del paquete, más 30 si la cuenta es nueva.',

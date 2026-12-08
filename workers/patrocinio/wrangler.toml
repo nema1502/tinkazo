@@ -126,6 +126,8 @@ PRECIOS = "alta:4:3:90,p10:10:10:365"
 # - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de
 #   la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca
 #   entró a Oficial.
+# - Cada ganador que ya tenía cuenta y todavía no tiene la línea del dólar: 20 del voto de la línea, más lo que cobre el
+#   proveedor por abrirla.
 # - Cada pago de un premio o retiro firmado con una cuenta de Google: 20.
 # - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la
 #   cuenta es nueva.
