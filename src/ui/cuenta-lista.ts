@@ -1451,9 +1451,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * Al volver con la orden del primer paquete sin pagar: se pide la orden entera (el servidor devuelve la misma mientras
    * siga abierta), para mostrar otra vez a dónde pagar, y lo que ya llegó. Nadie mira solo hasta que la persona toque Ya
    * pagué. Si no se puede pedir, o no se sabe cuánto le llegó, la caja sigue como estaba: no se inventa ningún dato.
+   * `cobro`: lo que contestó la pregunta por su pago al volver, o `null` si no contestó. Sin respuesta, en esta apertura
+   * no se pregunta otra vez (el servicio acaba de fallar): lo hacen la próxima apertura o el paquete, al tocarlo.
    */
   async function retomarLosDatos(o: OrdenAbierta, cobro: Extract<PagoDeOrden, { pagada: false }> | null): Promise<void> {
     if (!compraEnElBuild || !acceso?.orden || o.producto !== "alta") return;
+    // Sin respuesta y sin lo que trae el estado, no hay cómo saber cuánto le llegó: ni se pide la orden.
+    if (!cobro && o.recibido === undefined) return;
     const n = ++pedidosDeOrden;
     let r: ResultadoDeAlta<OrdenDePago> | null;
     try {
@@ -1468,6 +1472,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // el total pagaría de más.
     if (orden.id === o.id && cobro) return ponerLaOrden(orden, faltaDe(cobro.recibido, cobro.total));
     if (orden.id === o.id && o.recibido !== undefined) return ponerLaOrden(orden, faltaDe(o.recibido, o.usdc));
+    // Otra orden: se pregunta por su pago antes de mostrarla, salvo que la pregunta de recién no haya contestado.
+    if (!cobro) return;
     const p = await leerElPagoDe(orden.id);
     if (cerrado || n !== pedidosDeOrden || !p?.ok || p.datos.pagada) return;
     ponerLaOrden(orden, faltaDe(p.datos.recibido, p.datos.total));
@@ -1629,9 +1635,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * Pide la orden del primer paquete y, antes de mostrarla, cómo está su pago. Sin pagar: los datos para pagar, con lo
-   * que falta si ya llegó una parte. Pagada: el acceso lo dice el servidor. Sin saber cómo está, como sin red. Si el
-   * paquete dejó de venderse, se dice por qué y no se ofrece más. Con el acceso ya dado, se vuelve a preguntar el acceso.
-   * Lo demás, con su texto y Probar de nuevo.
+   * que falta si ya llegó una parte. Pagada: la orden no queda a la vista y el acceso lo dice el servidor. Sin saber cómo
+   * está, como sin red. Si el paquete dejó de venderse, se dice por qué y no se ofrece más. Con el acceso ya dado, se
+   * vuelve a preguntar el acceso. Lo demás, con su texto y Probar de nuevo.
    */
   async function pedirLaOrden(producto = compra.alta?.id): Promise<void> {
     if (!acceso?.orden || !producto || compra.fase === "pidiendo") return;
@@ -1655,9 +1661,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       const p = await leerElPagoDe(o.id);
       if (cerrado || n !== pedidosDeOrden) return;
       if (p?.ok) {
-        ponerLaOrden(o, p.datos.pagada ? null : faltaDe(p.datos.recibido, p.datos.total));
-        // Pagada: lo mismo que cuando el sondeo la ve pagada, el acceso lo dice el servidor.
-        if (p.datos.pagada) return alLlegarElPago();
+        // Pagada: la orden no se guarda para pagar, como en Sumar sorteos, y el acceso lo dice el servidor. Si todavía no
+        // lo da, queda su error sin ningún dato para pagar, y el paquete vuelve a pedir la orden y a preguntar.
+        if (p.datos.pagada) {
+          volverDeLaCompra();
+          return alLlegarElPago();
+        }
+        ponerLaOrden(o, faltaDe(p.datos.recibido, p.datos.total));
         // Con una parte ya llegada, el saldo pagaría el total: lo que falta va por los datos para pagar.
         if (compra.falta !== null && compra.medio === "saldo") compra.medio = "app";
         pintar();
@@ -1728,8 +1738,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * Llegó el pago: el acceso lo dice el servidor (`/v1/alta/estado`), nunca el sitio. Con el acceso, «Recibimos tu pago.»
-   * y «Activar mi cuenta», que espera el toque de la persona. Si el estado todavía no lo ve, «Probar de nuevo» vuelve a
-   * mirar el pago.
+   * y «Activar mi cuenta», que espera el toque de la persona. Si el estado todavía no lo ve, queda el error: desde los
+   * datos para pagar, Probar de nuevo vuelve a mirar el pago, y si la orden ya estaba pagada al pedirla, el paquete la
+   * pide y pregunta otra vez.
    */
   async function alLlegarElPago(): Promise<void> {
     if (!acceso) return;

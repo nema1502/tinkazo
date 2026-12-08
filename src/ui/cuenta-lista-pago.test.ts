@@ -452,6 +452,81 @@ describe("comprar el primer paquete", () => {
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 
+  /** Ninguna dirección del paso lleva un monto: ni un enlace ni una imagen. */
+  const sinMontoEnLasDirecciones = (): void => {
+    const direcciones = [...(raiz()?.querySelectorAll("[href], [src]") ?? [])].flatMap((x) => [x.getAttribute("href"), x.getAttribute("src")]).filter((x): x is string => !!x);
+    for (const d of direcciones) expect(new URLSearchParams(d.split("?")[1] ?? "").get("amount"), d).toBeNull();
+  };
+
+  for (const caso of ["el estado no contesta", "el estado todavía no da el acceso"] as const) {
+    it(`si la pregunta dice que ya está pagada y ${caso}: el motivo, ningún dato para pagar, y el paquete vuelve a preguntar`, async () => {
+      const srv = servidorFalso();
+      if (caso === "el estado no contesta") {
+        // La primera lectura del acceso es la de siempre, y la de después del pago falla.
+        const estadoDeVerdad = srv.estado.getMockImplementation() as () => Promise<ResultadoDeAlta<EstadoDeAlta>>;
+        let lecturas = 0;
+        srv.estado.mockImplementation(async () => (++lecturas === 2 ? err("altaErrServicio", "sin-red", 0) : estadoDeVerdad()));
+        srv.s.pagos = [LLEGO];
+      } else {
+        // Pagada según el pago, y el estado todavía sin el acceso.
+        srv.pago.mockImplementationOnce(async () => LLEGO);
+      }
+      await hastaPagar(srv);
+      sinDatosParaPagar();
+      sinMontoEnLasDirecciones();
+      expect(alerta()).toBe(t("pagoErrRed"));
+      expect(visibles().some((b) => b.dataset.accion === "ya-pague")).toBe(false);
+      // No queda sin salida: el paquete pide la orden y pregunta otra vez. Con el acceso ya dado, Recibimos tu pago.
+      expect(principal().dataset.accion).toBe("comprar");
+      expect(principal().disabled).toBe(false);
+      const pedidas = srv.pedirOrden.mock.calls.length;
+      const preguntas = srv.pago.mock.calls.length;
+      srv.s.pagos = [LLEGO];
+      await tocar(principal());
+      expect(srv.pedirOrden).toHaveBeenCalledTimes(pedidas + 1);
+      expect(srv.pago).toHaveBeenCalledTimes(preguntas + 1);
+      expect(textoDe()).toContain(t("pagoListo"));
+      expect(principal().dataset.accion).toBe("activar");
+      sinDatosParaPagar();
+    });
+  }
+
+  for (const caso of ["falla", "no contesta"] as const) {
+    it(`al volver, si la pregunta por el pago ${caso}, en esa apertura no se pregunta otra vez: sin datos para pagar, y el paquete pregunta de nuevo`, async () => {
+      const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000 } });
+      const parte = ok<PagoDeOrden>({ pagada: false, recibido: "1.5", total: "3", minimo: "2.85" });
+      if (caso === "falla") srv.s.pagos = [err("altaErrServicio", "sin-red", 0), parte];
+      else {
+        srv.pago.mockImplementationOnce(() => new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined));
+        srv.s.pagos = [parte];
+      }
+      await abrir(srv);
+      // Hasta el tope de la pregunta, y bastante más: nadie vuelve a preguntar solo.
+      await pasa(2 * 60_000);
+      expect(srv.pago).toHaveBeenCalledTimes(1);
+      // Sin la respuesta ni lo que trae el estado no hay con qué mostrar la orden: ni se pide.
+      expect(srv.pedirOrden).not.toHaveBeenCalled();
+      sinDatosParaPagar();
+      // El reintento de la persona: el paquete pide la orden y pregunta su pago otra vez.
+      expect(principal().textContent).toBe("3 sorteos oficiales por 3 dólares");
+      await tocar(principal());
+      expect(srv.pedirOrden).toHaveBeenCalledTimes(1);
+      expect(srv.pago).toHaveBeenCalledTimes(2);
+      expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("1,50 USDC");
+    });
+  }
+
+  it("al volver, si la pregunta por el pago falla y el servidor da otra orden, tampoco se pregunta por la otra en esa apertura", async () => {
+    const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000, recibido: "0" } });
+    srv.s.ordenes = [ok(orden("WXYZ2345"))];
+    srv.s.pagos = [err("altaErrServicio", "sin-red", 0), ok({ pagada: false, recibido: "1", total: "3", minimo: "2.85" })];
+    await abrir(srv);
+    expect(srv.pedirOrden).toHaveBeenCalledTimes(1);
+    expect(srv.pago).toHaveBeenCalledTimes(1);
+    expect(srv.pago).toHaveBeenCalledWith(ID);
+    sinDatosParaPagar();
+  });
+
   it("si el paso se cierra mientras se pregunta, lo que vuelve no pinta nada", async () => {
     const srv = servidorFalso();
     let soltar: (r: ResultadoDeAlta<PagoDeOrden>) => void = () => undefined;
