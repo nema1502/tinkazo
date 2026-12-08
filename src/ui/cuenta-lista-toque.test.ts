@@ -412,6 +412,52 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
     expect(alerta()).toBe(t("clErrSinPedido"));
   });
 
+  it.each([
+    ["ve la cuenta lista: se ve lista", true],
+    ["no la ve lista: tarda", false],
+  ] as const)("en la cadena, el voto pendiente que contesta ya sin tiempo lee la cuenta una vez, y si %s", async (_que, quedaLista) => {
+    const cf = cuentaFalsa();
+    cf.f.activar = (o) =>
+      esperar(Math.max(0, (o.hasta ?? 0) - Date.now())).then(() => {
+        if (quedaLista) cf.f.est = { ...cf.f.est, activacion: "lista" };
+        return "pendiente" as const;
+      });
+    await abrir(servidorFalso({ regalo: true }), cf);
+    const frescas = (): number => cf.cuenta.estadoOficial.mock.calls.filter(([fresco]) => fresco === true).length;
+    const toque = await tocar();
+    await hasta(toque, 44_000 - 1);
+    const antes = frescas();
+    await hasta(toque, 44_000);
+    await pasa(100);
+    expect(frescas()).toBe(antes + 1);
+    expect(alerta()).toBe(quedaLista ? "" : t("clErrTarda"));
+    expect(lista()).toBe(quedaLista);
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el pedido aparece durante un sondeo cortado, el sondeo queda limpio: el siguiente dura sus 20 s y cuenta para salir y entrar", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = () => esperar(20_000).then(() => "no-hay" as const);
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    let activacion: Est["activacion"] = "preparando";
+    cf.f.leer = async () => ({ ...cf.f.est, activacion });
+    const toque = await tocar();
+    // La activación dice que no hay pedido a los 20 s: el sondeo queda cortado por la hora del toque.
+    await hasta(toque, 25_000);
+    activacion = "falta";
+    await hasta(toque, 29_000);
+    expect(principal().dataset.accion).toBe("activar");
+    // Una lectura de fondo (vuelve la conexión) trae que la cuenta se está preparando otra vez: un sondeo nuevo y completo.
+    activacion = "preparando";
+    window.dispatchEvent(new Event("online"));
+    await pasa(25_000);
+    expect(alerta()).toBe(t("clErrSinPedido"));
+    principal().click();
+    await pasa(25_000);
+    expect(alerta()).toBe(t("clErrSinPedidoFin"));
+    expect(principal().textContent).toBe(t("clSalirYEntrar"));
+  });
+
   it("el sondeo que corta la hora del toque dice que no hay pedido sin contar una vez: salir y entrar llega después de dos sondeos completos", async () => {
     const cf = cuentaFalsa();
     cf.f.activar = () => esperar(20_000).then(() => "no-hay" as const);

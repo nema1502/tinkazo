@@ -1270,7 +1270,12 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
     if (e.proteccion !== "lista" && leerMarca() && !st.codigo) st.codigoRecargado = true;
     // Sin pedido todavía: se mira cada 4 segundos durante 20 (o hasta la hora del toque), y si no aparece, se dice.
-    if (e.activacion !== "preparando") sondeoTope = Infinity;
+    if (e.activacion !== "preparando") {
+      // Sin preparar, el sondeo queda limpio: el próximo empieza de cero, con sus 20 segundos completos.
+      sondeoTope = Infinity;
+      sondeoHasta = 0;
+      sondeoCompleto = true;
+    }
     if (e.activacion === "preparando" && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
     pintar();
   }
@@ -1973,9 +1978,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * El voto salió y la cuenta todavía no aparece: se mira cada 4 segundos hasta la hora del toque, sin votar otra vez. Si
-   * la hora pasó con la pestaña escondida, antes una lectura más, con su tope, decide.
+   * la hora pasó con la pestaña escondida, o si el voto contestó ya sin tiempo, antes una lectura más, con su tope, decide.
    */
   async function esperarQueSeActive(t: Toque): Promise<boolean> {
+    const sinTiempo = Date.now() >= t.hasta;
     const mirar = async (tope: number): Promise<boolean> => {
       try {
         const e = await conTopeDelPaso(cuenta.estadoOficial(true), tope);
@@ -1993,7 +1999,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       if (await mirar(topeDe(t, TOPE_LECTURA_MS))) return true;
       if (cerrado) return false;
     }
-    return !cerrado && vencioEscondida(t.hasta) && (await mirar(Date.now() + TOPE_LECTURA_MS));
+    return !cerrado && (sinTiempo || vencioEscondida(t.hasta)) && (await mirar(Date.now() + TOPE_LECTURA_MS));
   }
 
   /**
