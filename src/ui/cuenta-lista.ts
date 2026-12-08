@@ -578,10 +578,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /** El mismo comienzo con un reloj monótono: un salto de la hora de pared no adelanta la salida. */
   let giraDesdeMonotono = 0;
   /**
-   * La página estuvo oculta durante esta espera. Con el celular bloqueado, el reloj monótono y los temporizadores pueden
-   * frenarse, así que al volver vale la hora de pared, como antes de sumar ese reloj.
+   * La página estuvo oculta durante esta espera, o ya lo estaba cuando empezó. Con el celular bloqueado, el reloj monótono
+   * y los temporizadores pueden frenarse, así que al volver vale la hora de pared, como antes de sumar ese reloj. Queda un
+   * límite aceptado: un equipo que se suspende con la página a la vista no avisa, y ahí la salida puede tardar hasta el
+   * plazo entero después de despertar.
    */
   let estuvoOculta = false;
+  /** Qué salida se anunció a quien usa lector de pantalla, o null si no hay ninguna anunciada. */
+  let salidaAnunciada: "recargar" | "dejar-el-pedido" | null = null;
   /** El temporizador de la espera ya cumplió: la salida queda a la vista aunque la hora de pared se corrija hacia atrás. */
   let esperaPasada = false;
   /**
@@ -858,15 +862,23 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     const portada = portadaDe(v);
     vistaActual = v;
     // El aviso tiene su propia región: la línea de siempre puede no cambiar cuando aparece la salida. Se escribe una vez,
-    // cuando aparece una salida y con la página a la vista: lo que se escribe con la pestaña oculta no se oye, y pasar de
-    // Probar de nuevo a Volver a cargar no es una salida nueva. Se borra cuando ya no hay ninguna.
+    // cuando aparece una salida y con la página a la vista: lo que se escribe con la pestaña oculta no se oye. Pasar de
+    // Probar de nuevo a Volver a cargar no es una salida nueva: no se anuncia otra vez, y el texto se vacía para que no
+    // quede nombrando un botón que ya no está. Se borra cuando ya no hay ninguna salida.
     const salidaVisible = v.cajas
       .flatMap((c) => c.secundarios)
       .find((s) => s.accion === "recargar" || s.accion === "dejar-el-pedido")?.accion;
-    if (!salidaVisible) {
+    if (salidaVisible !== "recargar" && salidaVisible !== "dejar-el-pedido") {
+      salidaAnunciada = null;
       if (avisoSalida.textContent) avisoSalida.textContent = "";
-    } else if (!avisoSalida.textContent && document.visibilityState !== "hidden") {
-      avisoSalida.textContent = t(salidaVisible === "dejar-el-pedido" ? "clSalidaPedidoAviso" : "clSalidaRecargarAviso");
+    } else if (salidaAnunciada === null) {
+      if (document.visibilityState !== "hidden") {
+        salidaAnunciada = salidaVisible;
+        avisoSalida.textContent = t(salidaVisible === "dejar-el-pedido" ? "clSalidaPedidoAviso" : "clSalidaRecargarAviso");
+      }
+    } else if (salidaAnunciada !== salidaVisible) {
+      salidaAnunciada = salidaVisible;
+      avisoSalida.textContent = "";
     }
 
     raiz.classList.toggle("cl-final", v.final);
@@ -1251,6 +1263,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (giraDesde !== 0) return;
     giraDesde = Date.now();
     giraDesdeMonotono = performance.now();
+    estuvoOculta = typeof document !== "undefined" && document.visibilityState === "hidden";
     relojDeLaEspera = despues(() => {
       relojDeLaEspera = null;
       esperaPasada = true;

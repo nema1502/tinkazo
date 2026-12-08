@@ -327,10 +327,29 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     await vi.advanceTimersByTimeAsync(10);
     expect(hayAlgunaSalida()).toBe(false);
     expect(avisoSalida()?.textContent).toBe("");
-    // El botón enfocado se fue y no dejó otro en su lugar: el foco no queda en un pie vacío, que mide cero.
-    const pieDelPaso = raiz()?.querySelector<HTMLElement>(".cl-estado");
-    if (!pieDelPaso?.textContent?.trim()) expect(document.activeElement).not.toBe(pieDelPaso);
-    expect(raiz()?.contains(document.activeElement)).toBe(true);
+    // El botón enfocado se fue y no dejó otro en su lugar: el pie dice que la cuenta quedó activada y recibe el foco, así
+    // quien usa lector de pantalla lo oye sin volver a leer el título.
+    expect(pie()).toBe(t("clActivada"));
+    expect(document.activeElement).toBe(raiz()?.querySelector(".cl-estado"));
+  });
+
+  it("si la salida con el foco se va y el pie queda vacío, el foco va a la acción de siempre y no a un pie que mide cero", async () => {
+    const reg: Registro = [];
+    const cf = cuentaFalsa(reg);
+    const d = diferido<ResultadoDeActivar>();
+    cf.cuenta.activarCuenta.mockImplementation(() => (reg.push("activarCuenta"), d.p));
+    await abrir(servidorFalso(reg, { acceso: "cupon" }), cf);
+    await tocar();
+    await vi.advanceTimersByTimeAsync(45_000);
+    recargarDelPaso()?.focus();
+    expect(document.activeElement).toBe(recargarDelPaso());
+    // La activación falla: el giro termina, la salida se va y queda la falla con su Probar de nuevo.
+    d.mal(new Error("no salió"));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(hayAlgunaSalida()).toBe(false);
+    expect(pie()).toBe("");
+    expect(principal().disabled).toBe(false);
+    expect(document.activeElement).toBe(principal());
   });
 
   it("con la pestaña oculta el anuncio no se escribe, y se escribe al volver", async () => {
@@ -894,8 +913,8 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
       // La lectura en curso no se corta, y Volver a cargar reemplaza al botón que se fue.
       expect(dejarElPedido()).toBeNull();
       expect(recargarDelPaso()).not.toBeNull();
-      // No es una salida nueva: el anuncio no cambia, así el lector de pantalla no lo repite.
-      expect(avisoSalida()?.textContent).toBe(t("clSalidaPedidoAviso"));
+      // No es una salida nueva: no se anuncia otra vez, y el texto se vacía para no nombrar un botón que ya no está.
+      expect(avisoSalida()?.textContent).toBe("");
       // El botón enfocado desapareció: el foco va al que tomó su lugar y no salta al título.
       expect(document.activeElement).toBe(recargarDelPaso());
       expect(reg.slice(0, antesDelToque.length)).toEqual(antesDelToque);
