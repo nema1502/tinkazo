@@ -18,7 +18,7 @@ const PROHIBIDAS_EN = ["turnkey", "pollar", "signature", "wallet", "transaction"
 
 describe("los textos de «Dejá tu cuenta lista»", () => {
   it("son los de la tabla y están en los dos idiomas", () => {
-    expect(claves.length).toBe(70);
+    expect(claves.length).toBe(72);
     for (const k of claves) {
       expect(typeof T.es[k], k).toBe("string");
       expect(typeof T.en[k], k).toBe("string");
@@ -65,6 +65,8 @@ describe("los textos de «Dejá tu cuenta lista»", () => {
       "clAparatoTextoCel", "clAparatoTextoCompu", "clSinForma", "clPrimerSello", "clCorreoSpam",
       "protCodeLead", "altaTexto", "altaYaActivada", "altaCuponListo", "altaActivarCupon", "altaActivarPago",
       "altaCuponOk", "altaCuponOk1", "clPremioListo", "clPagoListo", "clPremioEspera", "clVentanaLista",
+      // Los dos anuncios de la salida los oye quien usa lector de pantalla: cortos también.
+      "clSalidaRecargarAviso", "clSalidaPedidoAviso",
     ];
     for (const k of lineas) {
       for (const l of ["es", "en"] as const) {

@@ -575,6 +575,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let esperaHasta = 0;
   /** Desde cuándo gira una espera con salida (hora de verdad), o 0. Lo lleva `seguirLaEspera`. */
   let giraDesde = 0;
+  /** El mismo comienzo con un reloj monótono: un salto de la hora de pared no adelanta la salida. */
+  let giraDesdeMonotono = 0;
+  /**
+   * La página estuvo oculta durante esta espera, o ya lo estaba cuando empezó. Con el celular bloqueado, el reloj monótono
+   * y los temporizadores pueden frenarse, así que al volver vale la hora de pared, como antes de sumar ese reloj. Queda un
+   * límite aceptado: un equipo que se suspende con la página a la vista no avisa, y ahí la salida puede tardar hasta el
+   * plazo entero después de despertar.
+   */
+  let estuvoOculta = false;
+  /** Qué salida se anunció a quien usa lector de pantalla, o null si no hay ninguna anunciada. */
+  let salidaAnunciada: "recargar" | "dejar-el-pedido" | null = null;
   /** El temporizador de la espera ya cumplió: la salida queda a la vista aunque la hora de pared se corrija hacia atrás. */
   let esperaPasada = false;
   /**
@@ -605,6 +616,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     `<button type="button" class="cl-texto cl-salida" data-salida="pasar-a-prueba"></button></div>` +
     `<button type="button" class="cl-texto cl-salida" data-salida="cerrar-sesion"></button></div>` +
     `<div class="cl-accion"><p class="cl-estado" role="status" aria-live="polite"></p>` +
+    `<span class="cl-aviso-salida sr-only" role="status" aria-live="polite" aria-atomic="true"></span>` +
     `<button type="button" class="cl-principal"></button><button type="button" class="cl-texto cl-volver"></button>` +
     `<button type="button" class="cl-texto cl-practicar" hidden></button></div></div></div>`;
   const $ = <T extends HTMLElement>(sel: string): T => raiz.querySelector(sel) as T;
@@ -618,6 +630,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   const aPrueba = $<HTMLButtonElement>('[data-salida="pasar-a-prueba"]');
   const cerrarSes = $<HTMLButtonElement>('[data-salida="cerrar-sesion"]');
   const estado = $<HTMLParagraphElement>(".cl-estado");
+  // Si desaparece el botón de la salida que tenía el foco y no hay otro en su lugar, el pie lo recibe cuando dice algo.
+  estado.tabIndex = -1;
+  const avisoSalida = $<HTMLSpanElement>(".cl-aviso-salida");
   const principal = $<HTMLButtonElement>(".cl-principal");
   const volver = $<HTMLButtonElement>(".cl-volver");
   const practicar = $<HTMLButtonElement>(".cl-practicar");
@@ -684,12 +699,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let codigoAMano = false;
 
   /**
-   * La salida de una espera larga, con la hora de verdad. Esperando el pedido de crear la cuenta, Probar de nuevo. En lo
-   * demás, Volver a cargar, salvo sin conexión: recargar llevaría a la página de error del navegador.
+   * La salida de una espera larga. La hora de pared y el reloj monótono tienen que llegar al plazo, salvo que ya lo haya
+   * dado por cumplido el temporizador o que la página haya estado oculta, donde vale la hora de pared sola. Esperando el
+   * pedido de crear la cuenta, Probar de nuevo. Al dejar esa espera, Volver a cargar sigue a la vista hasta que termine
+   * la lectura. Sin conexión no se ofrece recargar.
    */
   function demoraDeAhora(): "recargar" | "pedido" | null {
-    if (giraDesde === 0 || (!esperaPasada && Date.now() - giraDesde < ESPERA_SIN_SALIDA_MS)) return null;
-    if (esperaDelPedido) return esperaDelPedido.dejada ? null : "pedido";
+    if (giraDesde === 0) return null;
+    const faltaPared = Date.now() - giraDesde < ESPERA_SIN_SALIDA_MS;
+    const faltaMonotono = !estuvoOculta && performance.now() - giraDesdeMonotono < ESPERA_SIN_SALIDA_MS;
+    if (!esperaPasada && (faltaPared || faltaMonotono)) return null;
+    if (esperaDelPedido && !esperaDelPedido.dejada) return "pedido";
     if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
     return "recargar";
   }
@@ -841,6 +861,25 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     segundosPintados = deAhora.codigo?.segundos ?? null;
     const portada = portadaDe(v);
     vistaActual = v;
+    // El aviso tiene su propia región: la línea de siempre puede no cambiar cuando aparece la salida. Se escribe una vez,
+    // cuando aparece una salida y con la página a la vista: lo que se escribe con la pestaña oculta no se oye. Pasar de
+    // Probar de nuevo a Volver a cargar no es una salida nueva: no se anuncia otra vez, y el texto se vacía para que no
+    // quede nombrando un botón que ya no está. Se borra cuando ya no hay ninguna salida.
+    const salidaVisible = v.cajas
+      .flatMap((c) => c.secundarios)
+      .find((s) => s.accion === "recargar" || s.accion === "dejar-el-pedido")?.accion;
+    if (salidaVisible !== "recargar" && salidaVisible !== "dejar-el-pedido") {
+      salidaAnunciada = null;
+      if (avisoSalida.textContent) avisoSalida.textContent = "";
+    } else if (salidaAnunciada === null) {
+      if (document.visibilityState !== "hidden") {
+        salidaAnunciada = salidaVisible;
+        avisoSalida.textContent = t(salidaVisible === "dejar-el-pedido" ? "clSalidaPedidoAviso" : "clSalidaRecargarAviso");
+      }
+    } else if (salidaAnunciada !== salidaVisible) {
+      salidaAnunciada = salidaVisible;
+      avisoSalida.textContent = "";
+    }
 
     raiz.classList.toggle("cl-final", v.final);
     $<HTMLSpanElement>(".cl-modo").textContent = t("netMain");
@@ -1023,7 +1062,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
           : enfocadoPliegue
             ? raiz.querySelector<HTMLElement>(`[data-pliegue="${enfocadoPliegue}"]`)
             : porAccion;
-      (de ?? (principal.disabled || principal.hidden ? titulo : principal)).focus({ preventScroll: true });
+      // Se fue el botón de la salida que tenía el foco: va al que tomó su lugar (Volver a cargar después de Probar de
+      // nuevo). Si no hay, al pie cuando dice algo, para no volver a leer el título. Con el pie vacío, que mide cero, al
+      // respaldo de siempre.
+      const deSiempre = principal.disabled || principal.hidden ? titulo : principal;
+      const sucesor =
+        enfocadoAccion === "dejar-el-pedido" ? raiz.querySelector<HTMLElement>('[data-accion="recargar"]:not([disabled])') : null;
+      const respaldo =
+        enfocadoAccion === "recargar" || enfocadoAccion === "dejar-el-pedido"
+          ? (sucesor ?? (estado.textContent?.trim() ? estado : deSiempre))
+          : deSiempre;
+      (de ?? respaldo).focus({ preventScroll: true });
     }
     const corriendo = st.codigo && Date.now() - st.codigo.desde < (OTRO_CODIGO_S + 1) * 1000;
     if (corriendo && !tic) tic = setInterval(alTic, 1000);
@@ -1138,7 +1187,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (!e && acc.cadena) return;
     if (!e) {
       // Con el voto en vuelo o esperando el pedido, una lectura de fondo que no contestó no dice que algo no salió: lo que
-      // corre sigue girando, con su reloj de la salida, y termina solo (la activación, o su aviso a los 60 s).
+      // corre sigue girando, con su reloj de la salida, y termina solo (la activación, o su aviso a los 60 s). Tampoco sin
+      // conexión: mostrar ahí la falla de red cambia la acción principal con el voto todavía sin resolver.
       if (cuentaSesionViva() && (st.corre === "activando" || st.corre === "esperando")) return pintar();
       if (st.corre === "revisando") st.corre = null;
       st.falla = cuentaSesionViva() ? "red" : "sesion";
@@ -1193,12 +1243,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   }
 
   /**
-   * El reloj de la salida: empieza cuando aparece algo que gira y se borra cuando se va. Mide con la hora de verdad, y su
-   * temporizador da la espera por cumplida aunque la hora de pared vaya atrasada. Nunca corta, nunca lee y nunca vota.
+   * El reloj de la salida: empieza cuando aparece algo que gira y se borra cuando se va. Mide con la hora de verdad y con
+   * el reloj monótono. Su temporizador da la espera por cumplida aunque la hora de pared vaya atrasada. Nunca corta, nunca
+   * lee y nunca vota.
    */
   function seguirLaEspera(gira: boolean): void {
     if (!gira) {
       giraDesde = 0;
+      giraDesdeMonotono = 0;
+      estuvoOculta = false;
       esperaPasada = false;
       if (relojDeLaEspera) {
         clearTimeout(relojDeLaEspera);
@@ -1209,6 +1262,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
     if (giraDesde !== 0) return;
     giraDesde = Date.now();
+    giraDesdeMonotono = performance.now();
+    estuvoOculta = typeof document !== "undefined" && document.visibilityState === "hidden";
     relojDeLaEspera = despues(() => {
       relojDeLaEspera = null;
       esperaPasada = true;
@@ -2566,7 +2621,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     window.addEventListener("online", alVolverLaRed);
     // Volver a la pestaña, o que cambie la conexión: la espera se mira en el acto. Sin una espera en curso, nada.
     const mirarLaEspera = (): void => {
-      if (giraDesde !== 0 && document.visibilityState !== "hidden") pintar();
+      if (giraDesde === 0) return;
+      if (document.visibilityState === "hidden") estuvoOculta = true;
+      else pintar();
     };
     document.addEventListener("visibilitychange", mirarLaEspera);
     window.addEventListener("online", mirarLaEspera);
