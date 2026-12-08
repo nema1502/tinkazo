@@ -187,6 +187,8 @@ describe("leerDelSitio", () => {
     let reloj = 0;
     const bajar = async (url) => {
       if (url === `${BASE}/`) return portada("/assets/a.js", "/assets/b.js", "/assets/c.js");
+      // El sitio todavía no trae banderas.json: contesta 404 al instante y no gasta tiempo.
+      if (url === `${BASE}/banderas.json`) throw Object.assign(new Error("el sitio contestó 404, en 1 intento"), { estado: 404 });
       reloj += 40;
       return "nada";
     };

@@ -1,10 +1,12 @@
 /**
  * Las piezas de scripts/check-banderas.mjs, sin red ni archivos para poder probarlas.
  *
- * El sitio se construye con variables VITE_ que quedan escritas en su código. Acá
- * viven cuatro cosas: leer la tabla de docs/operacion.md, sacar de un texto de código
- * ya empaquetado las variables que quedaron escritas, comparar las dos, y bajar el sitio
- * con reintentos y un tope de tiempo (la red entra por parámetro, para probarlo sin ella).
+ * El sitio se construye con variables VITE_ y publica sus banderas en banderas.json. Acá
+ * viven cinco cosas: armar y leer ese archivo, leer la tabla de docs/operacion.md, sacar
+ * de un texto de código ya empaquetado las variables que quedaron escritas (la lectura de
+ * respaldo, para un sitio construido antes de que existiera el archivo), comparar la tabla
+ * con lo que trae el sitio, y bajar el sitio con reintentos y un tope de tiempo (la red
+ * entra por parámetro, para probarlo sin ella).
  *
  * Regla de oro: el informe de la comparación nunca escribe el valor de una variable
  * reservada (la lista fija de RESERVADAS: montos, cuentas y llaves), diga lo que diga
@@ -43,8 +45,70 @@ export const RESERVADAS = new Set([
 /** Los únicos valores del sitio que un informe puede escribir en un desajuste de una bandera común. */
 const VALORES_QUE_SE_ESCRIBEN = new Set(["", "0", "1", "true", "false", "mainnet", "testnet", "premios", "sintetizada"]);
 
+/**
+ * Las variables no reservadas cuyo valor es un número público (se lee en las páginas) y entonces también se puede escribir.
+ * Es la única forma de que la tabla diga `5` de `VITE_GRATIS_MES_SORTEOS` y la lectura de banderas.json lo pueda comprobar.
+ */
+const NUMEROS_PUBLICOS = new Map([["VITE_GRATIS_MES_SORTEOS", /^(?:[1-9]|10)$/]]);
+
 /** Las variables que pone el sistema de publicación: no son banderas y no se leen ni se muestran. */
 export const esDelSistema = (nombre) => nombre.startsWith("VITE_VERCEL_");
+
+/** ¿Un informe o banderas.json pueden escribir este valor? Nunca el de una reservada. */
+export function sePuedeEscribir(variable, valor) {
+  if (RESERVADAS.has(variable)) return false;
+  if (VALORES_QUE_SE_ESCRIBEN.has(valor)) return true;
+  const numero = NUMEROS_PUBLICOS.get(variable);
+  return numero !== undefined && numero.test(valor);
+}
+
+/**
+ * El contenido de banderas.json, que el armado publica junto al sitio para que la vigilancia lea las banderas sin
+ * depender del código empaquetado. `entorno` es el de ese armado. Trae cada variable `VITE_` menos las del sistema de
+ * publicación, con las claves ordenadas (dos armados con el mismo entorno dan el mismo archivo). El valor va escrito solo
+ * si `sePuedeEscribir`. Si no, y la variable no está vacía, va `definida`: un monto, una cuenta o una llave nunca se escriben.
+ */
+export function banderasDelArmado(entorno) {
+  const salida = {};
+  for (const nombre of Object.keys(entorno).sort()) {
+    if (!nombre.startsWith("VITE_") || esDelSistema(nombre)) continue;
+    const valor = String(entorno[nombre] ?? "");
+    salida[nombre] = valor === "" ? "" : sePuedeEscribir(nombre, valor) ? valor : DEFINIDA;
+  }
+  return salida;
+}
+
+/** Cómo se llama el archivo que el armado deja junto al sitio con sus banderas. */
+export const ARCHIVO_DE_BANDERAS = "banderas.json";
+
+/**
+ * Lee el texto de banderas.json. Devuelve `{ variables }` (un Map nombre a valor, igual al de `sacarVariables`) o
+ * `{ motivo, valoresDeMas }`: `motivo` dice sin mostrar contenido por qué no sirve y `valoresDeMas` es true si trae
+ * un valor que el armado nunca escribiría (el archivo mismo estaría filtrando algo), en cuyo caso `nombres` lista
+ * solo las variables. Las variables del sistema de publicación se descartan, como en `sacarVariables`.
+ */
+export function leerArchivoDeBanderas(texto) {
+  let datos;
+  try {
+    datos = JSON.parse(String(texto));
+  } catch {
+    return { motivo: "no es JSON", valoresDeMas: false, nombres: [] };
+  }
+  if (datos === null || typeof datos !== "object" || Array.isArray(datos)) {
+    return { motivo: "no es un objeto con variables", valoresDeMas: false, nombres: [] };
+  }
+  const variables = new Map();
+  const deMas = [];
+  for (const [nombre, valor] of Object.entries(datos)) {
+    if (!/^VITE_\w+$/.test(nombre)) return { motivo: "trae una clave que no es una variable VITE_", valoresDeMas: false, nombres: [] };
+    if (typeof valor !== "string") return { motivo: `el valor de ${nombre} no es un texto`, valoresDeMas: false, nombres: [] };
+    if (esDelSistema(nombre)) continue;
+    if (valor !== "" && valor !== DEFINIDA && !sePuedeEscribir(nombre, valor)) deMas.push(nombre);
+    variables.set(nombre, valor);
+  }
+  if (deMas.length) return { motivo: "trae valores que el armado no escribe", valoresDeMas: true, nombres: deMas };
+  return { variables };
+}
 
 const limpiarCelda = (c) => c.trim().replace(/^`+|`+$/g, "").trim();
 
@@ -247,7 +311,9 @@ export class SinTiempo extends Error {
  * Baja un texto con reintentos: una respuesta que no es 2xx, un corte de red o un archivo que no termina
  * de llegar se piden de nuevo (`reintentos` veces más, con una espera corta) antes de dar el archivo por caído.
  * `limite` es la hora (en milisegundos, la de `ahora()`) en que se acaba el tiempo total: ningún intento ni
- * ninguna espera pasan de ahí, y si ya pasó se lanza `SinTiempo`. El mensaje del error dice solo cuántos
+ * ninguna espera pasan de ahí, y si ya pasó se lanza `SinTiempo`. Una respuesta cuyo código está en `sinReintentarEn`
+ * (por ejemplo 404, de un archivo que el sitio todavía no trae) se da por definitiva: no se reintenta, no gasta
+ * espera, y el error lleva ese código en `estado`. El mensaje del error dice solo cuántos
  * intentos se hicieron y qué respondió el sitio: nunca el contenido de lo que se bajó. Todo lo de afuera
  * (`fetchFn`, `ahora`, `dormir`) se puede reemplazar para probarlo sin red.
  */
@@ -260,9 +326,12 @@ export async function bajarConReintentos(url, opciones = {}) {
     limite = Infinity,
     ahora = Date.now,
     dormir = dormirDeVerdad,
+    sinReintentarEn = [],
   } = opciones;
   let motivo = "sin respuesta";
   let intentos = 0;
+  /** El código de una respuesta que no se reintenta (`sinReintentarEn`): un archivo que no existe no aparece pidiéndolo otra vez. */
+  let definitivo = 0;
   for (let n = 0; n <= reintentos; n++) {
     if (n > 0) {
       const espera = Math.min(esperaMs, limite - ahora());
@@ -276,11 +345,15 @@ export async function bajarConReintentos(url, opciones = {}) {
       const res = await fetchFn(url, { signal: AbortSignal.timeout(Math.max(1, Math.min(tiempoMs, restante))), headers: { "user-agent": "check-banderas" } });
       if (res.ok) return await res.text();
       motivo = `el sitio contestó ${res.status}`;
+      if (sinReintentarEn.includes(res.status)) definitivo = res.status;
     } catch (e) {
       motivo = e && (e.name === "TimeoutError" || e.name === "AbortError") ? "no terminó de bajar a tiempo" : "sin respuesta";
     }
+    if (definitivo) break;
   }
-  throw new Error(`${motivo}, en ${intentos} intentos`);
+  const error = new Error(`${motivo}, en ${intentos} ${intentos === 1 ? "intento" : "intentos"}`);
+  if (definitivo) error.estado = definitivo;
+  throw error;
 }
 
 /** Corre `trabajo` sobre cada elemento, con a lo sumo `cuantos` a la vez. Devuelve los resultados en el orden de la lista. */
@@ -307,16 +380,51 @@ export function rutaCorta(url) {
 }
 
 /**
- * Baja la portada y sus archivos de código y devuelve las copias del objeto de variables que encuentra.
- * `bajar(url)` devuelve el texto de una dirección o lanza un error (el guion le pasa `bajarConReintentos`).
+ * Pide primero banderas.json. Devuelve `{ variables }` si el sitio lo trae y sirve, o `{ estado, motivo, nombres }` con
+ * `estado` en `ausente` (el sitio contestó 404: es un sitio construido antes de que existiera), `no-bajo`, `roto` o
+ * `valores-de-mas`. Un 404 no se reintenta: `bajar` recibe `{ sinReintentarEn: [404] }`.
+ */
+async function pedirArchivoDeBanderas(base, bajar) {
+  let texto;
+  try {
+    texto = await bajar(`${base}/${ARCHIVO_DE_BANDERAS}`, { sinReintentarEn: [404] });
+  } catch (e) {
+    if (e && e.estado === 404) return { estado: "ausente", motivo: "el sitio contestó 404", nombres: [] };
+    return { estado: "no-bajo", motivo: e instanceof Error ? e.message : "sin respuesta", nombres: [] };
+  }
+  const r = leerArchivoDeBanderas(texto);
+  if (r.variables) return { variables: r.variables };
+  return { estado: r.valoresDeMas ? "valores-de-mas" : "roto", motivo: r.motivo, nombres: r.nombres };
+}
+
+/**
+ * Lee las variables del sitio. Primero pide banderas.json (lo que el armado publica a propósito): si está y sirve, de
+ * ahí salen las variables y no se baja ningún código. Si el sitio no lo trae (uno armado antes de que existiera), no
+ * baja o viene roto, sigue como siempre: baja la portada y sus archivos de código y devuelve las copias del objeto de
+ * variables que encuentra. Nada se saltea en silencio: `archivo` dice qué pasó con banderas.json y de dónde salieron los
+ * valores (`fuente`, `archivo` o `codigo`).
+ * `bajar(url, opciones)` devuelve el texto de una dirección o lanza un error (el guion le pasa `bajarConReintentos`).
  * Se bajan varios a la vez y todos los que nombra la portada se miran. Solo si ninguno trae el objeto
  * se siguen los enlaces relativos que nombran, por rondas, hasta `maxArchivos`.
  *
  * Nada se saltea en silencio: cada archivo que no bajó queda en `noBajaron` con su ruta y su motivo, y
  * `sinTiempo` dice si la lectura paró porque venció `limite`. La portada que no baja lanza el error.
- * Devuelve `{ copias, archivos, noBajaron, sinTiempo }`, con `archivos` los que sí bajaron.
+ * Devuelve `{ fuente, archivo, copias, archivos, noBajaron, sinTiempo }`, con `archivos` los de código que sí bajaron
+ * (cero si las variables salieron de banderas.json) y `archivo` igual a `{ estado, motivo, nombres }`, con `estado`
+ * `leido` si se usó el archivo.
  */
 export async function leerDelSitio({ base, bajar, maxArchivos = 250, simultaneos = SIMULTANEOS, limite = Infinity, ahora = Date.now }) {
+  const delArchivo = await pedirArchivoDeBanderas(base, bajar);
+  if (delArchivo.variables) {
+    return {
+      fuente: "archivo",
+      archivo: { estado: "leido", motivo: "", nombres: [] },
+      copias: [delArchivo.variables],
+      archivos: 0,
+      noBajaron: [],
+      sinTiempo: false,
+    };
+  }
   const html = await bajar(`${base}/`);
   let ronda = archivosDeLaPortada(html).map((ref) => new URL(ref, `${base}/`).href);
   if (!ronda.length) throw new Error("la portada no nombra ningún archivo de código");
@@ -354,7 +462,7 @@ export async function leerDelSitio({ base, bajar, maxArchivos = 250, simultaneos
     }
     ronda = copias.length ? [] : siguientes;
   }
-  return { copias, archivos, noBajaron, sinTiempo };
+  return { fuente: "codigo", archivo: delArchivo, copias, archivos, noBajaron, sinTiempo };
 }
 
 /** Los archivos que no bajaron, dichos en una frase: hasta cinco nombres y cuántos más. Vacía si todos bajaron. */
@@ -371,8 +479,7 @@ const valorTexto = (v) => (typeof v === "string" ? v : v === undefined || v === 
 /** Cómo se nombra, en un informe, el valor que trae el sitio: nunca el de una reservada ni uno desconocido. */
 function mostrar(variable, valor) {
   if (valor === "") return "vacía";
-  if (RESERVADAS.has(variable) || !VALORES_QUE_SE_ESCRIBEN.has(valor)) return "otro valor";
-  return valor;
+  return sePuedeEscribir(variable, valor) ? valor : "otro valor";
 }
 
 /**
