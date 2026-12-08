@@ -612,7 +612,7 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);
   });
 
-  it("el aviso dice que quien se anotó puede volver a entrar con su cuenta, y es cierto: al entrar de nuevo ve Ya estabas en la lista", async () => {
+  it("después de usar otra cuenta, si la sala dice que esa persona ya estaba, la pantalla dice Ya estabas en la lista", async () => {
     const memoria = anotada();
     const anotar = vi.fn(async (): Promise<ResultadoDelAlta> => ({ ok: true, ya: true }));
     const { mundo, g } = await montarPersona({ sala: SALA, anotar }, memoria);
@@ -663,6 +663,12 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     await mundo.disparar(15_000);
     expect(pregunta()).not.toBeNull();
     expect(pregunta()).not.toBe(antes);
+    expect(document.activeElement).toBe(pregunta());
+    // Con el foco en una de las dos acciones, el repintado lo deja en la pregunta, un paso antes de Cancelar.
+    cancelarOlvido(mundo)?.focus();
+    expect(document.activeElement).toBe(cancelarOlvido(mundo));
+    cierra += 900_000;
+    await mundo.disparar(15_000);
     expect(document.activeElement).toBe(pregunta());
   });
 

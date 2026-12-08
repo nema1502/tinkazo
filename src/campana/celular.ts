@@ -1529,6 +1529,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         if (publico.fase === "abierta") {
           // Con una entrada con Google en curso no se pinta por ningún cambio de la sala: sacar el botón con su ventana abierta
           // puede perder la respuesta de Google. La previa queda atrasada y se pone al día en la primera consulta sin entrada en curso.
+          // El cierre de la lista sí cambia la pantalla: con la lista cerrada ya no hay a qué entrar.
           const entrando = deps.entradaEnCurso?.() === true;
           if (!enSuLugar && entrando) previaAtrasada = true;
           else if (!enSuLugar || (previaAtrasada && !entrando)) pintar();

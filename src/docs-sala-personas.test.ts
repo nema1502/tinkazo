@@ -57,6 +57,7 @@ describe("los documentos dicen lo que ve quien ganó y lo que no recupera", () =
     expect(parrafo).toContain("el aviso de que quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta");
     expect(parrafo).toContain("El foco va a la pregunta cuando aparece y al aviso cuando vuelve la previa");
     expect(parrafo).toContain("dos veces al ritmo de las consultas de siempre y después cada minuto, y también al volver a la pestaña");
+    expect(parrafo).toContain("Una consulta que no llega a la sala no cuenta para esas dos");
     // Lo que dicen los documentos es lo que dice la pantalla.
     expect(TEXTOS_CAMPANA.es.cpOlvidarAviso).toBe("Listo. Quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta.");
   });
@@ -69,6 +70,7 @@ describe("los documentos dicen lo que ve quien ganó y lo que no recupera", () =
     expect(renglon).toContain("la previa no se vuelve a pintar por ningún cambio que llegue de la sala");
     expect(renglon).toContain("pasan tres minutos del toque (Google no avisa cuando se cierra su ventana sin entrar)");
     expect(renglon).toContain("El cambio de idioma sí pinta la previa");
+    expect(renglon).toContain("el cierre de la lista cambia la pantalla igual");
   });
 });
 

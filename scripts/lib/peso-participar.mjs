@@ -64,12 +64,13 @@ const KB = 1024;
  * Los textos del perfil caben dentro de estos topes, que ya los suman.
  *
  * El de la entrada pasó de 15,5 a 16,2 KB y el del código del celular de 30 a 30,3 KB al sumar cuatro arreglos de la página en
- * una campaña de personas, que miden unos 0,7 KB y hoy no se pueden bajar a pedido porque viven en las pantallas que la
- * entrada pinta: No soy yo pide confirmar antes de soltar la cuenta, Ganaste vuelve a pedir el código de entrega que no
- * llegó, la vista previa no se repinta con una entrada con Google en curso y el premio recordado se arma en el idioma de
- * quien mira. La regla de arriba no cambia: lo que se sume después se baja a pedido o reemplaza a algo que salga. El issue
- * 403 pide partir la entrada, con las pantallas de después del sorteo en un trozo aparte, para devolver este margen y
- * bajar los topes.
+ * una campaña de personas, que hoy no se pueden bajar a pedido porque viven en las pantallas que la entrada pinta: No soy yo
+ * pide confirmar antes de soltar la cuenta, Ganaste vuelve a pedir el código de entrega que no llegó, la vista previa no se
+ * repinta con una entrada con Google en curso y el premio recordado se arma en el idioma de quien mira. Medido sobre el sitio
+ * construido, la entrada pasó de 15.771 a 16.516 bytes y el código del celular, que la incluye, de 30.128 a 30.973. El tope
+ * del celular sube menos porque tenía más margen. La regla de arriba no cambia: lo que se sume después se baja a pedido o
+ * reemplaza a algo que salga. El issue 403 pide partir la entrada, con las pantallas de después del sorteo en un trozo
+ * aparte, para devolver este margen y bajar los topes.
  */
 export const TOPES = {
   entrada: 16.2 * KB,
