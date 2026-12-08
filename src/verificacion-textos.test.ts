@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import vectors from "../docs/vectors.json";
 import { T } from "./i18n";
+import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { PROOF_VERSION, type Proof } from "./protocol/proof";
 import { MOTIVOS, type Motivo, type Revision } from "./protocol/verificacion";
 import { contratoOficial } from "./stellar/oficiales";
@@ -78,6 +79,26 @@ describe("las claves de texto de la verificación", () => {
     // En testnet se dice que se borra cada tanto: el historial de esa red también.
     expect(T.es.vVerdictOkHistoryDetailTest).toMatch(/se borra enter[ao] cada tanto/);
     expect(T.en.vVerdictOkHistoryDetailTest).toMatch(/wiped from time to time/);
+  });
+
+  it("con el diccionario del sitio publicado y sin su capa, los avisos del modo Prueba siguen diciendo que esa red se borra cada tanto y no traen fecha", () => {
+    // Son los textos que ve quien verifica un sorteo de Prueba y la pantalla de evento: sin la fecha, el aviso tiene que quedar.
+    // El sitio publicado pone su capa encima del diccionario de base. Si esa capa dejara de usarse, se verían los de base.
+    const claves = ["vVerdictOkChainDetailTest", "vVerdictMissingDetail", "vVerdictOkHistoryDetailTest", "evDetalleOkTest"] as const;
+    const frases = { es: "cada tanto", en: "from time to time" } as const;
+    for (const l of ["es", "en"] as const) {
+      const diccionarios: [string, Record<string, unknown>][] = [
+        ["publicado", { ...T[l], ...TEXTOS_MODO_OFICIAL[l] }],
+        ["de base", T[l]],
+      ];
+      for (const [cual, diccionario] of diccionarios) {
+        for (const k of claves) {
+          const texto = String(diccionario[k]);
+          expect(texto, `${cual}, ${l}.${k}`).toContain(frases[l]);
+          expect(texto, `${cual}, ${l}.${k}`).not.toMatch(/16 de diciembre|December 16/i);
+        }
+      }
+    }
   });
 });
 
