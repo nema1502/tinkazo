@@ -5,7 +5,6 @@ import type { RespuestaDelSorteo } from "../stellar/sorteo-servidor-api";
 import {
   DISYUNTOR_CORTO_MS,
   DISYUNTOR_MS,
-  PLAZO_MINIMO_DE_LECTURA_MS,
   TOPE_DE_LA_DUDA_SIN_RED_MS,
   type Fuentes,
   type FinDelServicio,
@@ -455,10 +454,143 @@ describe("la última lectura de la duda", () => {
     expect(error.cause).toBeInstanceOf(Error);
     expect((error.cause as Error).message).toBe("rpc caído");
     expect(tiempos.length).toBeGreaterThan(20);
-    expect(Math.max(...tiempos)).toBeLessThanOrEqual(TOPE_DE_LA_DUDA_SIN_RED_MS - PLAZO_MINIMO_DE_LECTURA_MS);
+    // Sin nada de plazo no se empieza ninguna: al fin de la duda no sale otra lectura.
+    expect(Math.max(...tiempos)).toBeLessThan(TOPE_DE_LA_DUDA_SIN_RED_MS);
     expect(transcurrido()).toBeGreaterThanOrEqual(85_000);
     expect(transcurrido()).toBeLessThanOrEqual(90_500);
     for (const [e] of m.alFallar.mock.calls) expect((e as Error).message).toBe("rpc caído");
+  });
+
+  it("la que corta el fin de la duda con 3 de sus 5 segundos no marca como caído al RPC ni pisa el error real", async () => {
+    const tiempos: number[] = [];
+    const m = armar({
+      pedir: async () => ({ accion: "incierto" }),
+      leer: async () => {
+        tiempos.push(transcurrido());
+        // Antes, el RPC contesta un error al instante. Cerca del fin, tarda más de lo que queda y diría que el sorteo no está.
+        if (transcurrido() < 85_000) throw new Error("rpc caído");
+        await dormir(10_000);
+        return null;
+      },
+    });
+    const r = await correr(sortear(m));
+    // El final por tiempo nunca lleva al camino de siempre, aunque la lectura cortada iba a salir limpia y vacía.
+    expect(pasoDe(r)).toBe("error");
+    const error = (r as { error: Error }).error;
+    expect(error.message).toBe("sin-confirmar");
+    expect((error.cause as Error).message).toBe("rpc caído");
+    expect(tiempos.at(-1)).toBe(87_000);
+    for (const [e] of m.alFallar.mock.calls) expect((e as Error).message).toBe("rpc caído");
+    expect(transcurrido()).toBeLessThanOrEqual(90_500);
+  });
+
+  it("con menos de un segundo y medio por delante, la última lectura igual se hace y puede confirmar el sorteo", async () => {
+    const tiempos: number[] = [];
+    const m = armar({
+      pedir: async () => ({ accion: "incierto" }),
+      leer: async () => {
+        const t = transcurrido();
+        tiempos.push(t);
+        if (t >= 89_000) {
+          await dormir(300);
+          return GANADORES;
+        }
+        // Una lectura lenta que falla corre las que siguen: la última empieza a un segundo del fin.
+        if (t >= 84_000) await dormir(2_000);
+        throw new Error("rpc caído");
+      },
+    });
+    const r = await correr(sortear(m));
+    expect(r).toEqual({ estado: "listo", valor: GANADORES, yaEstaba: true });
+    expect(tiempos.at(-1)).toBe(89_000);
+    expect(transcurrido()).toBeLessThanOrEqual(TOPE_DE_LA_DUDA_SIN_RED_MS);
+  });
+
+  it("en la duda, un final por tiempo nunca lleva al camino de siempre: solo una lectura limpia y vacía pasado el respiro", async () => {
+    let lecturas = 0;
+    const m = armar({
+      pedir: async () => ({ accion: "incierto" }),
+      leer: async () => {
+        // La primera sale limpia y vacía antes del respiro. Las demás tardan más que cualquier tope y dirían lo mismo.
+        if (lecturas++ === 0) return null;
+        await dormir(60_000);
+        return null;
+      },
+    });
+    const r = await correr(sortear(m));
+    expect(pasoDe(r)).toBe("error");
+    expect((r as { error: Error }).error.message).toBe("sin-confirmar");
+    expect(lecturas).toBeGreaterThan(5);
+    expect(transcurrido()).toBeLessThanOrEqual(90_500);
+  });
+});
+
+describe("las otras lecturas con plazo propio", () => {
+  it("si el servicio dice que ya está, la lectura que corta su espera no pisa el error real ni marca como caído al RPC", async () => {
+    const m = armar({
+      pedir: async () => ({ accion: "ya" }),
+      leer: async () => {
+        const t = transcurrido();
+        // La lectura que empieza a un segundo del fin de la espera tarda más que eso. Las demás fallan al instante.
+        if (t >= 8_000 && t < 10_000) {
+          await dormir(5_000);
+          return null;
+        }
+        throw new Error("rpc caído");
+      },
+    });
+    const r = await correr(sortear(m));
+    expect(pasoDe(r)).toBe("error");
+    expect(((r as { error: Error }).error.cause as Error).message).toBe("rpc caído");
+    expect(m.leer.mock.calls.length).toBeGreaterThan(20);
+    for (const [e] of m.alFallar.mock.calls) expect((e as Error).message).toBe("rpc caído");
+  });
+
+  it("lo que se sigue mirando después de un final sin confirmar: la lectura que corta el plazo no marca como caído al RPC", async () => {
+    const tiempos: number[] = [];
+    const m = armar({
+      pedir: async () => ({ accion: "ya" }),
+      leer: async () => {
+        tiempos.push(transcurrido());
+        // El RPC contesta un error al instante, salvo cerca del fin, donde tarda más de lo que queda.
+        if (transcurrido() < 85_000) throw new Error("rpc caído");
+        await dormir(10_000);
+        return null;
+      },
+    });
+    const r = await correr(sortear(m));
+    expect(pasoDe(r)).toBe("error");
+    expect(((r as { error: Error }).error.cause as Error).message).toBe("rpc caído");
+    expect(tiempos.at(-1)).toBe(87_000);
+    for (const [e] of m.alFallar.mock.calls) expect((e as Error).message).toBe("rpc caído");
+  });
+
+  it("después de que la transacción entró, la lectura que corta el fin no marca como caído al RPC ni pisa el error real", async () => {
+    const tiempos: number[] = [];
+    const m = armar({
+      pedir: async () => mandado(H1),
+      consultar: async () => {
+        const cierre = Date.now() / 1000;
+        return transcurrido() < 55_000 ? { status: "NOT_FOUND", cierre } : { status: "SUCCESS", cierre, valor: "scval" };
+      },
+      valorDe: async () => null,
+      leer: async () => {
+        tiempos.push(transcurrido());
+        if (transcurrido() < 80_000) throw new Error("rpc caído");
+        await dormir(20_000);
+        return GANADORES;
+      },
+    });
+    const r = await correr(sortear(m));
+    expect(pasoDe(r)).toBe("error");
+    const error = (r as { error: Error & { txHash?: string } }).error;
+    expect(error.message).toBe("sin-confirmar");
+    expect(error.txHash).toBe(H1);
+    expect((error.cause as Error).message).toBe("rpc caído");
+    // La última lectura empezó con menos de sus 12 segundos por delante: la cortó el fin, no el RPC.
+    expect(TOPE_DE_LA_DUDA_SIN_RED_MS - (tiempos.at(-1) ?? 0)).toBeLessThan(12_000);
+    for (const [e] of m.alFallar.mock.calls) expect((e as Error).message).toBe("rpc caído");
+    expect(transcurrido()).toBeLessThanOrEqual(90_500);
   });
 });
 

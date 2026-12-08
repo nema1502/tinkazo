@@ -5,6 +5,7 @@
  */
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
+import { hastaDelGratisMes } from "../../../src/plazo-del-gratis-mes";
 import { AltasPorPremio } from "./altas-premio";
 import { T0, montarAltas } from "./altas-prueba";
 import { DIA_MS } from "./config";
@@ -286,6 +287,29 @@ describe("el estado dice si es una renovación", () => {
     expect(faltaMs).toBe(31 * DIA_MS - 1);
     // Nunca más de lo que el sitio acepta (32 días).
     expect(faltaMs).toBeLessThan(32 * DIA_MS);
+  });
+
+  it("el cambio de mes durante la lectura de créditos no cambia la hora del estado: el regalo y su mes son del mismo mes", async () => {
+    const m = montarAltas(MENSUAL);
+    const ana = m.persona("usr_ana");
+    irA(m, ULTIMO_DIA - 1);
+    m.pm.alLeerCreditos = () => void m.mover(2);
+    const res = await m.estado(ana.token);
+    expect(m.pm.alLeerCreditos).toBeNull();
+    expect(res).toMatchObject({ estado: 200, cuerpo: { bienvenida: { estado: "lista", sorteos: 5 }, gratisMes: { mes: "2026-11", faltaMs: 1 } } });
+    expect((res.cuerpo as Record<string, unknown>).bienvenida).not.toHaveProperty("renovacion");
+  });
+
+  it("el plazo de respaldo del sitio vence en el mismo instante que el plazo que dice el portero", async () => {
+    const m = montarAltas(MENSUAL);
+    const ana = m.persona("usr_ana");
+    const instantes = [ULTIMO_DIA - 60_000, ULTIMO_DIA - 1, ULTIMO_DIA, ULTIMO_DIA + 1, FIN_DE_NOVIEMBRE - 60_000, DICIEMBRE, DICIEMBRE + 60_000];
+    for (const t of [...instantes, ENERO - DIA_MS - 1, ENERO - DIA_MS, ENERO - DIA_MS + 1, ENERO - 60_000, ENERO, FIN_DE_ENERO - DIA_MS + 1]) {
+      irA(m, t);
+      const r = await m.estado(ana.token);
+      const { faltaMs } = (r.cuerpo as { gratisMes: { faltaMs: number } }).gratisMes;
+      expect(hastaDelGratisMes(t), new Date(t).toISOString()).toBe(t + faltaMs + 1);
+    }
   });
 
   it("faltaMs cae a cero justo cuando el mes del portero cambia", async () => {

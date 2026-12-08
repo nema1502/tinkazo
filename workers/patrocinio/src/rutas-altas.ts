@@ -606,6 +606,8 @@ export class PuertaAltas {
       ...(this.d.pagos && !this.d.pagos.disponible() ? ["tablas-pagos"] : []),
       // La tabla del alta de quien ganó, igual: esa ruta queda apagada y el resto sigue.
       ...(this.d.altasPremio && !this.d.altasPremio.disponible() ? ["tablas-alta-premio"] : []),
+      // La del tope de cada sorteo: ningún sello que entró tarde vuelve solo, todos quedan para devolverlos a mano.
+      ...(this.d.cupos.faltaSorteosDevueltos() ? ["tablas-sorteos-devueltos"] : []),
     ];
   }
 
@@ -767,12 +769,14 @@ export class PuertaAltas {
     // La compra con QR: los créditos se leen solo si la persona podría empezar una (prendida y en el piloto).
     const conCompra = this.d.compras && (this.d.cfg.comprasQr || this.d.compras.tuvo(usuario));
     const creditos = conCompra && this.compraCerrada() === null && this.d.compras?.enPiloto(cuenta) && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
+    // Una sola hora para todo lo que decide el mes, tomada antes de la primera decisión: si el mes del regalo cambia mientras
+    // se leen los créditos, lo que se le dice al sitio (si ya lo recibió, el regalo y su mes) sigue siendo de un solo mes.
+    const ahora = this.reloj();
     // El regalo de bienvenida: los créditos se leen solo si todavía podría recibirlo (con su memoria de 60 s).
-    const podriaRecibir = this.regaloAbierto() && !this.yaLoRecibio(usuario, this.reloj());
+    const podriaRecibir = this.regaloAbierto() && !this.yaLoRecibio(usuario, ahora);
     const creditosRegalo = podriaRecibir && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
 
-    // Desde acá, sin await: leer y escribir es una sola jugada.
-    const ahora = this.reloj();
+    // Desde acá, sin await y con la misma hora de arriba: leer y escribir es una sola jugada.
     const alta = this.altaQueVale(usuario, cuenta);
     if (alta && cuenta) {
       const atado = this.d.cupos.transaccion(() => {

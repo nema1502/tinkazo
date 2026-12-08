@@ -4,7 +4,7 @@
  * con la misma regla. Todo con una red de mentira y el reloj a mano: ninguna prueba toca la red.
  */
 import { Address, Keypair, Networks, SorobanDataBuilder, TransactionBuilder, nativeToScVal, scValToNative, xdr, type FeeBumpTransaction, type Transaction } from "@stellar/stellar-sdk/base";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
 import { armar } from "./armar";
 import { registrador } from "./registrador";
@@ -15,7 +15,7 @@ import { PorIp } from "./por-ip";
 import { ErrorDeRed, type Consulta, type CuentaEnRed, type Envio, type Red, type Simulacion } from "./red";
 import { Portero, firmanteDe, type Firmante, type Respuesta } from "./servicio";
 import { CODIGO_YA_SORTEADO, Sorteadora, atenderSorteo, leerRetornoDelSorteo } from "./sorteadora";
-import { sqlDePrueba } from "./sqlite-prueba";
+import { sqlDePrueba, sqlQueFallaEn } from "./sqlite-prueba";
 
 const CONTRATO = deployments.testnet.contractId;
 const patrocinadora = Keypair.random();
@@ -832,6 +832,102 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     await sor!.libre();
   });
 
+  /**
+   * El sorteo `id` toma la sorteadora y se queda mandando: su envío no contesta hasta que la prueba lo suelte. Devuelve su
+   * respuesta, todavía sin cumplirse, y cómo soltar el envío.
+   */
+  async function quedaMandando(id: string): Promise<{ respuesta: Promise<Respuesta>; soltar: () => void }> {
+    const enviar = red.enviar.bind(red);
+    let soltar: () => void = () => {};
+    const freno = new Promise<void>((res) => (soltar = res));
+    let llamadas = 0;
+    red.enviar = async (x) => {
+      llamadas++;
+      await freno;
+      return enviar(x);
+    };
+    const respuesta = p.sortear(id, FIRMA);
+    await vi.waitFor(() => expect(llamadas).toBe(1));
+    expect(sor!.ocupada()?.sorteo).toBe(id);
+    return { respuesta, soltar };
+  }
+
+  it("un sorteo que el servicio ya mandó no recibe ocupado con la sorteadora en otro: recibe su repetido y no se manda nada", async () => {
+    const a = admitida();
+    const b = admitida();
+    const c = admitida();
+    await selloDelPortero(a, 1n);
+    await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
+    await selloDelPortero(c, 3n, new Uint8Array(32).fill(3));
+    red.unaPorCuenta = true;
+    // El 1 sale y la espera termina sin que entre: la sorteadora queda libre con su envío todavía pendiente en la red.
+    const primero = await p.sortear("1", FIRMA);
+    expect(primero).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+    expect(registros("sorteo-sin-confirmar")).toHaveLength(1);
+    const segundo = await quedaMandando("2");
+    const simulados = red.simulados.length;
+    const lecturas = red.lecturas;
+    // Pedido otra vez con la sorteadora en el 2, el 1 recibe lo de siempre: el mismo envío, del libro.
+    const hash = (primero.cuerpo as { hash: string }).hash;
+    expect(await p.sortear("1", FIRMA)).toEqual({ estado: 200, cuerpo: { hash, status: "DUPLICATE", estado: "enviado" } });
+    expect(red.simulados.slice(simulados)).toEqual(["get_raffle"]);
+    expect(registros("sorteo-ocupado")).toHaveLength(0);
+    // Un sorteo que el servicio nunca pidió sigue recibiendo ocupado en el acto, sin leer ni simular.
+    expect(await p.sortear("3", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    expect(red.simulados.slice(simulados)).toEqual(["get_raffle"]);
+    expect(red.lecturas).toBe(lecturas);
+    expect(registros("sorteo-ocupado")).toHaveLength(1);
+    segundo.soltar();
+    // El 2 salió con la misma secuencia que el envío pendiente del 1: la red no lo toma y no se paga nada.
+    expect(await segundo.respuesta).toEqual({ estado: 502, cuerpo: { motivo: "red", detalle: "ocupada" } });
+    expect(usados(b.publicKey()).sorteos).toBe(0);
+    expect(usados(c.publicKey()).sorteos).toBe(0);
+    expect(draws()).toHaveLength(2);
+    await sor!.libre();
+  });
+
+  it("un sorteo que el servicio ya mandó y entró recibe ya con la sorteadora en otro", async () => {
+    const a = admitida();
+    const b = admitida();
+    await selloDelPortero(a, 1n);
+    await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
+    red.unaPorCuenta = true;
+    red.alEsperar = () => red.cerrarLedger();
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+    red.sorteos.set(1n, { organizador: a.publicKey(), lista: LISTA, ronda: RONDA, estado: "Drawn" });
+    red.alEsperar = () => {};
+    const segundo = await quedaMandando("2");
+    expect(await p.sortear("1", FIRMA)).toEqual({ estado: 200, cuerpo: { ya: true } });
+    expect(registros("sorteo-ocupado")).toHaveLength(0);
+    expect(draws()).toHaveLength(1);
+    segundo.soltar();
+    expect(await segundo.respuesta).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+  });
+
+  it("sin la tabla que ata los sorteos a sus sellos no se sabe qué pidió: sin ocupado temprano, decide la segunda mirada", async () => {
+    cupos = new Cupos(sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS sorteos_de_sellos/));
+    p = new Portero(cfgActual, cupos, red, await firmanteDelPortero(), patrocinadora.publicKey(), () => ahora, () => {}, registrarActual, null, sor);
+    const a = admitida();
+    const b = admitida();
+    await selloDelPortero(a, 1n);
+    await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
+    red.unaPorCuenta = true;
+    const abrir = trabarLaEspera();
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    red.simulados = [];
+    // Lee y simula como antes del ocupado temprano, y la segunda mirada contesta ocupado sin reservar, firmar ni mandar nada.
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    expect(red.simulados).toEqual(["get_raffle", "draw"]);
+    expect(draws()).toHaveLength(1);
+    expect(usados(b.publicKey()).sorteos).toBe(0);
+    abrir();
+    red.cerrarLedger();
+    await sor!.libre();
+  });
+
   it("cinco sorteos distintos a la vez: uno sale y cuatro reciben ocupado, sin reservar, firmar ni mandar nada", async () => {
     const cuentas = [admitida(), admitida(), admitida(), admitida(), admitida()];
     for (const [i, c] of cuentas.entries()) await selloDelPortero(c, BigInt(i + 1), new Uint8Array(32).fill(i + 10));
@@ -966,14 +1062,15 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     expect(await o.p.sortear("2", FIRMA)).toEqual({ estado: 502, cuerpo: { motivo: "red", detalle: "ocupada" } });
     expect(red.rechazos).toEqual(["txInsufficientFee"]);
     expect(usados(b.publicKey()).sorteos).toBe(0);
-    // El rechazo todavía no soltó la sorteadora del objeto nuevo: otro sorteo recibe ocupado antes de leer.
-    expect(await o.p.sortear("1", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    // Y el mismo sorteo, pedido al objeto nuevo, recibe el repetido del libro, aunque el rechazo todavía no haya soltado la
+    // sorteadora: el servicio ya pidió ese sorteo, así que no le toca el ocupado temprano.
+    const repetido = { estado: 200, cuerpo: { hash: (primero.cuerpo as { hash: string }).hash, status: "DUPLICATE", estado: "enviado" } };
+    expect(o.sor.ocupada()?.sorteo).toBe("2");
+    expect(await o.p.sortear("1", FIRMA)).toEqual(repetido);
+    expect(registros("sorteo-ocupado")).toHaveLength(0);
     await o.sor.libre();
-    // Ya libre, el mismo sorteo recibe el repetido del libro, como antes.
-    expect(await o.p.sortear("1", FIRMA)).toEqual({
-      estado: 200,
-      cuerpo: { hash: (primero.cuerpo as { hash: string }).hash, status: "DUPLICATE", estado: "enviado" },
-    });
+    // Ya libre, lo mismo.
+    expect(await o.p.sortear("1", FIRMA)).toEqual(repetido);
     abrir();
   });
 

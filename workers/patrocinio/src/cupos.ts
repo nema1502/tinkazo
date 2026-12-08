@@ -227,6 +227,9 @@ export const PURGA_USO_MS = 35 * DIA_MS;
  */
 export const VENTANA_MISMO_SORTEO_MS = 3 * DIA_MS;
 
+/** Por qué un sello que entró tarde quedó para devolverlo a mano (`anotarPorDevolver`): un tope, o el de cada sorteo sin su tabla. */
+export type MotivoPorDevolver = "tope" | "tope-general" | "mismo-sorteo" | "sin-tope-por-sorteo";
+
 const ESTADOS_QUE_GASTAN = "('reservado','enviado','ok','fallo')";
 
 export class Cupos {
@@ -235,8 +238,12 @@ export class Cupos {
   private errorAlSumar: string | null = null;
   /** Si la tabla `sorteos_de_sellos` no se pudo crear al arrancar: sin ella ningún sello respalda un premio ni un alta. */
   private sinSorteosDeSellos = false;
-  // Si `sorteos_devueltos` no se creó al arrancar, el tope de cada sorteo no se aplica y la devolución sigue con los topes del día.
+  /**
+   * Si `sorteos_devueltos` no se creó al arrancar, y el error recortado. Sin ella no se puede mirar el tope de cada sorteo, así
+   * que ningún sello que entró tarde se devuelve solo: todos quedan para devolverlos a mano (`sin-tope-por-sorteo`).
+   */
   private sinSorteosDevueltos = false;
+  private errorAlCrearSorteosDevueltos: string | null = null;
 
   constructor(private readonly sql: Sql) {
     for (const q of [
@@ -254,7 +261,8 @@ export class Cupos {
       "CREATE TABLE IF NOT EXISTS devoluciones (hash TEXT PRIMARY KEY, cuenta TEXT NOT NULL, ms INTEGER NOT NULL, sorteos INTEGER NOT NULL, ronda INTEGER NOT NULL, faltaban INTEGER NOT NULL)",
       "CREATE INDEX IF NOT EXISTS devoluciones_cuenta ON devoluciones (cuenta, ms)",
       // Los sellos fallidos que no se devolvieron solos (`anotarSinProbar`, `anotarPorDevolver`): `sin-datos`, que la alarma
-      // vuelve a probar, y los que quedan para devolver a mano (`sin-probar`, `tope`, `tope-general`, `mismo-sorteo`). Nace vacía.
+      // vuelve a probar, y los que quedan para devolver a mano (`sin-probar`, `tope`, `tope-general`, `mismo-sorteo` y
+      // `sin-tope-por-sorteo`). Nace vacía.
       "CREATE TABLE IF NOT EXISTS devoluciones_pendientes (hash TEXT PRIMARY KEY, cuenta TEXT NOT NULL, ms INTEGER NOT NULL, motivo TEXT NOT NULL, intentos INTEGER NOT NULL DEFAULT 0, ultimo INTEGER NOT NULL)",
       ...TABLAS_ALTAS,
     ]) {
@@ -289,8 +297,8 @@ export class Cupos {
 
   /**
    * Esta tabla se crea con su propio try/catch y no en la lista del constructor: un `CREATE` que lanzara tumbaría el
-   * objeto entero, y con él los sellos del evento. Si falla, el tope de cada sorteo no se aplica y la devolución sigue
-   * con los topes del día.
+   * objeto entero, y con él los sellos del evento. Si falla, queda anotado (`faltaSorteosDevueltos`, con su error) para que
+   * el registro y el estado lo digan, y ninguna devolución sale sola: sin el tope de cada sorteo, todas van a mano.
    */
   private crearSorteosDevueltos(): void {
     // Los sorteos que ya tuvieron su devolución por un sello que entró tarde, sola (`devolverSelloTardio`) o apartada
@@ -299,9 +307,20 @@ export class Cupos {
     // vez, dentro de `VENTANA_MISMO_SORTEO_MS`. Nace vacía en un portero ya desplegado y se purga como `devoluciones`.
     try {
       this.sql.exec("CREATE TABLE IF NOT EXISTS sorteos_devueltos (cuenta TEXT NOT NULL, huella_lista TEXT NOT NULL, hash TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (cuenta, huella_lista))");
-    } catch {
+    } catch (e) {
       this.sinSorteosDevueltos = true;
+      this.errorAlCrearSorteosDevueltos = String(e instanceof Error ? e.message : e).slice(0, 120);
     }
+  }
+
+  /** Si la tabla `sorteos_devueltos` no se pudo crear al arrancar: ningún sello que entró tarde se devuelve solo. */
+  faltaSorteosDevueltos(): boolean {
+    return this.sinSorteosDevueltos;
+  }
+
+  /** El error al crear `sorteos_devueltos`, recortado (sin datos de nadie: es el de un `CREATE` fijo), o null. */
+  errorDeSorteosDevueltos(): string | null {
+    return this.errorAlCrearSorteosDevueltos;
   }
 
   /**
@@ -579,6 +598,9 @@ export class Cupos {
    * (`tope-general`): así lo que se paga dos veces queda acotado. Solo un `seal` en `fallo`; lo demás es `no-aplica`. Todo
    * en una transacción, sin `await`: un reintento que reserva en el medio no puede tomar un sorteo a medio devolver.
    *
+   * Sin la tabla `sorteos_devueltos` (no se pudo crear al arrancar) no se puede saber si el sorteo ya tuvo su devolución, así
+   * que nada vuelve solo: `sin-tope-por-sorteo`, y quien llama lo deja para devolverlo a mano.
+   *
    * Si el derecho del que salió un sorteo ya venció, o le queda menos que `MINIMO_PARA_USAR_MS`, volver a él no serviría:
    * la cuenta seguiría sin sorteo aunque el registro dijera devuelto. Entonces ese sorteo vuelve en un derecho nuevo, del
    * mismo dueño y el mismo origen, que vence `VIGENCIA_DEVUELTO_MS` después, y el viejo queda como estaba (lo que no se
@@ -588,10 +610,13 @@ export class Cupos {
     hash: string,
     ahora: number,
     d: { ronda: number; huellaLista: string; faltaban: number; tope: number; topeGeneral?: number },
-  ): { que: "devuelto"; sorteos: number; aNuevo?: number } | { que: "repetido" | "mismo-sorteo" | "tope" | "tope-general" | "no-aplica" } {
+  ):
+    | { que: "devuelto"; sorteos: number; aNuevo?: number }
+    | { que: "repetido" | "mismo-sorteo" | "sin-tope-por-sorteo" | "tope" | "tope-general" | "no-aplica" } {
     const f = this.buscar(hash);
     if (!f || f.metodo !== "seal" || f.estado !== "fallo") return { que: "no-aplica" };
     if (this.filas("SELECT 1 AS n FROM devoluciones WHERE hash = ?", hash).length) return { que: "repetido" };
+    if (this.sinSorteosDevueltos) return { que: "sin-tope-por-sorteo" };
     const huella = d.huellaLista.toLowerCase();
     if (this.sorteoYaDevuelto(f.cuenta, huella, hash, ahora)) return { que: "mismo-sorteo" };
     const lleno = this.topeDeDevoluciones(f.cuenta, ahora, d);
@@ -689,12 +714,13 @@ export class Cupos {
   }
 
   /**
-   * Un sello que entró tarde y no se devolvió solo por un tope (`tope`, `tope-general` o `mismo-sorteo`): queda para
-   * devolverlo a mano. Con un tope del día y la huella de su lista, ese sorteo queda además como ya devuelto
-   * (`sorteos_devueltos`): su devolución es la que se hace a mano, y si otro sello del mismo sorteo vuelve a entrar tarde
-   * no vuelve solo. Con `mismo-sorteo` no se toca: la ventana sigue contando desde la primera.
+   * Un sello que entró tarde y no se devolvió solo por un tope (`tope`, `tope-general` o `mismo-sorteo`), o porque sin la
+   * tabla `sorteos_devueltos` no se puede mirar el tope de cada sorteo (`sin-tope-por-sorteo`): queda para devolverlo a mano.
+   * Con un tope del día y la huella de su lista, ese sorteo queda además como ya devuelto (`sorteos_devueltos`): su devolución
+   * es la que se hace a mano, y si otro sello del mismo sorteo vuelve a entrar tarde no vuelve solo. Con `mismo-sorteo` no se
+   * toca: la ventana sigue contando desde la primera. Sin la tabla, no hay dónde anotarlo.
    */
-  anotarPorDevolver(hash: string, cuenta: string, ahora: number, motivo: "tope" | "tope-general" | "mismo-sorteo", huellaLista?: string): void {
+  anotarPorDevolver(hash: string, cuenta: string, ahora: number, motivo: MotivoPorDevolver, huellaLista?: string): void {
     this.sql.exec("INSERT INTO devoluciones_pendientes (hash, cuenta, ms, motivo, intentos, ultimo) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(hash) DO UPDATE SET motivo = excluded.motivo, ultimo = excluded.ultimo", hash, cuenta, ahora, motivo, ahora);
     if (motivo !== "mismo-sorteo" && huellaLista) this.anotarSorteoDevuelto(cuenta, huellaLista.toLowerCase(), hash, ahora);
   }
@@ -799,6 +825,20 @@ export class Cupos {
       enRed.ronda,
     )[0];
     return f ? String(f.hash) : null;
+  }
+
+  /**
+   * Si el portero ya pagó un `draw` de este sorteo (el contrato y el número, en decimal) por cualquiera de los dos caminos:
+   * el primero lo dejó atado a su sello en `sorteos_de_sellos`, y un sello atado nunca se desata. Solo mira la base, nunca la
+   * red. null si no se puede saber: la tabla no está o la lectura falló. Nunca lanza.
+   */
+  sorteoAtado(contrato: string, sorteo: string): boolean | null {
+    if (this.sinSorteosDeSellos) return null;
+    try {
+      return this.filas("SELECT 1 AS n FROM sorteos_de_sellos WHERE contrato = ? AND sorteo = ? LIMIT 1", contrato, sorteo).length > 0;
+    } catch {
+      return null;
+    }
   }
 
   /**

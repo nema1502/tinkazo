@@ -240,7 +240,8 @@ export class Portero {
       // Si el portero devolvería ahora el sorteo de un sello de esta cuenta que entró tarde (`devolverSiEntroTarde`): sí
       // mientras ni la cuenta ni el portero llegaron a su tope de devoluciones del día. Se mira después de asentar, con lo
       // que se acaba de cerrar contado. El sitio promete la devolución solo con `true`. Un portero de antes no lo manda.
-      devuelve: this.cupos.topeDeDevoluciones(cuenta, ahora, TOPES_DE_DEVOLUCION) === null,
+      // Sin la tabla del tope de cada sorteo nada vuelve solo: no.
+      devuelve: !this.cupos.faltaSorteosDevueltos() && this.cupos.topeDeDevoluciones(cuenta, ahora, TOPES_DE_DEVOLUCION) === null,
     });
   }
 
@@ -423,8 +424,9 @@ export class Portero {
    * `POST /v1/sorteo`: manda el `draw` de un sorteo desde la cuenta sorteadora, con la firma de la ronda que ya calculó
    * el navegador (96 bytes en hexadecimal). La persona no firma nada. Solo en mainnet con `SORTEO_SERVIDOR=1`.
    *
-   *   0. antes de leer nada: si la sorteadora está con otro sorteo, `503 ocupado` en el acto, sin leer ni simular. Con el
-   *      mismo sorteo sigue: el repetido lo contesta el punto 2;
+   *   0. antes de leer nada: si la sorteadora está con otro sorteo y el servicio no conoce este (ningún `draw` suyo lo dejó
+   *      atado a un sello, `loConoce`), `503 ocupado` en el acto, sin leer ni simular. Con el mismo sorteo, o con uno que el
+   *      servicio ya pidió, sigue: el ya sorteado y el repetido los contesta el punto 2.
    *   1. lee el sorteo con `get_raffle` (solo lectura) y exige que el organizador esté en el libro y que su sello lo haya
    *      pagado el portero (una fila de `sellos_portero` con el mismo organizador, huella y ronda): si no, 403;
    *   2. ya sorteado, `{ya:true}`; ya pedido y en camino, el mismo hash;
@@ -482,8 +484,10 @@ export class Portero {
    * hora en que llegó el primero de ellos.
    */
   private async sortearUnaVez(s: Sorteadora, id: bigint, firma: Uint8Array, llegada: number): Promise<Respuesta> {
+    // Con la sorteadora en otro sorteo, ocupado en el acto, sin leer ni simular. Salvo que el servicio ya conozca este sorteo:
+    // ese sigue el camino de siempre, que lo reconoce como ya sorteado o como ya pedido y no manda nada.
     const tomada = s.ocupada();
-    if (tomada && tomada.sorteo !== id.toString()) return this.ocupadoAhora(s);
+    if (tomada && tomada.sorteo !== id.toString() && !this.loConoce(id)) return this.ocupadoAhora(s);
     let selloHash: string;
     let organizador: string;
     let sim;
@@ -516,9 +520,9 @@ export class Portero {
     const lim = await this.limitesDe(organizador);
 
     // La admisión, sin await hasta tomar la sorteadora: un pedido que ya lleva demasiado no se empieza (`tarde`). Si la sorteadora
-    // está con otro sorteo, mandándolo o esperando que entre, ocupado, sin reservar, firmar ni mandar nada. El ocupado de otro
-    // sorteo ya se contestó al empezar `sortearUnaVez`: esta segunda mirada, la de `s.tomar`, es la compuerta de verdad para el
-    // pedido que empezó con la sorteadora libre y la encontró tomada después de leer y simular.
+    // está con otro sorteo, mandándolo o esperando que entre, ocupado, sin reservar, firmar ni mandar nada. El ocupado de un
+    // sorteo que el servicio no conoce ya se contestó al empezar `sortearUnaVez`: esta segunda mirada, la de `s.tomar`, es la
+    // compuerta de verdad, para el pedido que empezó con la sorteadora libre y para el de un sorteo que el servicio ya conocía.
     const demasiado = this.tarde(llegada);
     if (demasiado) return demasiado;
     const trabajo = s.tomar(id.toString(), this.reloj(), async (retener) => {
@@ -605,6 +609,18 @@ export class Portero {
     });
     if (trabajo) return trabajo;
     return this.ocupadoAhora(s);
+  }
+
+  /**
+   * Si el servicio ya sabe algo de este sorteo, sin leer la red: un `draw` suyo de este sorteo, pagado por cualquiera de los
+   * dos caminos, lo dejó atado a su sello (`Cupos.sorteoAtado`). Un sorteo así puede estar ya sorteado o tener ese `draw` en
+   * camino, y eso lo contesta el camino de siempre (`{ya:true}` o `yaPedido`), que para dar con el sello lee `get_raffle`. Un
+   * pedido igual al que está en curso ni llega acá: comparte ese trabajo (`vuelos`). Si no se puede saber (la tabla no está o
+   * no se dejó leer), sí: el pedido sigue el camino de siempre, como antes del ocupado temprano.
+   */
+  private loConoce(id: bigint): boolean {
+    const contrato = this.cfg.contractId;
+    return contrato === null || this.cupos.sorteoAtado(contrato, id.toString()) !== false;
   }
 
   // La misma respuesta y el mismo registro para el ocupado de las dos miradas.
@@ -747,7 +763,8 @@ export class Portero {
    * cerca (`sello-tarde.ts`), la cuenta vuelve a como estaba antes del intento (`Cupos.devolverSelloTardio`), una sola
    * vez por sorteo y dentro de los dos topes del día (el de la cuenta y el de todo el portero). Nunca por lo que diga la página: la
    * consulta es del portero a su RPC. Queda en el registro (`sorteo-devuelto`, `devolucion-negada` o `sello-fallido` con
-   * su motivo) y en `devueltos24h` del estado. Lo que niega un tope queda para devolverlo a mano.
+   * su motivo) y en `devueltos24h` del estado. Lo que niega un tope queda para devolverlo a mano, y también todo lo que
+   * volvería solo si la tabla del tope de cada sorteo no se pudo crear (`sin-tope-por-sorteo`).
    */
   private devolverSiEntroTarde(hash: string, c: Consulta): boolean {
     const f = this.cupos.buscar(hash);
@@ -765,10 +782,10 @@ export class Portero {
       this.registrar("sorteo-devuelto", { hash: corto(hash), motivo: "ronda-cerca", faltaban: t.faltaban, sorteos: d.sorteos });
       // Su derecho había vencido (o estaba por vencer): volvió en uno nuevo, para que se pueda usar de verdad.
       if (d.aNuevo) this.registrar("vencido-al-devolver", { hash: corto(hash), sorteos: d.aNuevo });
-    } else if (d.que === "tope" || d.que === "tope-general" || d.que === "mismo-sorteo") {
+    } else if (d.que === "tope" || d.que === "tope-general" || d.que === "mismo-sorteo" || d.que === "sin-tope-por-sorteo") {
       this.registrar("devolucion-negada", { hash: corto(hash), motivo: d.que });
       // Queda para devolverlo a mano: en el exporte y en `porDevolver24h` del estado. Con un tope del día, esa devolución
-      // a mano es la de este sorteo (`sorteos_devueltos`).
+      // a mano es la de este sorteo (`sorteos_devueltos`). Sin esa tabla no hay tope de cada sorteo, y nada vuelve solo.
       this.cupos.anotarPorDevolver(hash, f.cuenta, this.reloj(), d.que, t.huellaLista);
     }
     return d.que === "devuelto";

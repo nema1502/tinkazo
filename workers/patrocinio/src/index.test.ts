@@ -527,6 +527,27 @@ describe("lo de los pagos no tumba al objeto", () => {
     expect((await m.objeto.administrar("exportar")).estado).toBe(200);
   });
 
+  it("sin la tabla de los sorteos devueltos el objeto arranca, el registro y /estado lo dicen y /cupo no promete devolver", async () => {
+    const m = montar({}, sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS sorteos_devueltos/));
+    const cuenta = Keypair.random().publicKey();
+    const cupo = await m.objeto.cupo(cuenta);
+    expect(cupo.estado).toBe(200);
+    expect(cupo.cuerpo).toMatchObject({ devuelve: false });
+    expect(console.error).toHaveBeenCalledWith(
+      JSON.stringify({ evento: "error-config", faltaAltas: ["tablas-sorteos-devueltos"], error: "SQLITE_FULL: database or disk is full" }),
+    );
+    expect((await estadoDe(m)).faltaAltas).toContain("tablas-sorteos-devueltos");
+    expect((await m.objeto.administrar("exportar")).estado).toBe(200);
+  });
+
+  it("con la tabla de los sorteos devueltos sana, ni el registro ni /estado la nombran y /cupo promete devolver", async () => {
+    const m = montar();
+    const cupo = await m.objeto.cupo(Keypair.random().publicKey());
+    expect(cupo.cuerpo).toMatchObject({ devuelve: true });
+    expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining("tablas-sorteos-devueltos"));
+    expect((await estadoDe(m)).faltaAltas ?? []).not.toContain("tablas-sorteos-devueltos");
+  });
+
   it("un error nuestro en el pago sale como 500 interno con pudoSalir, sin lanzar", async () => {
     const m = montar();
     const objeto = m.objeto as unknown as { pagos: { procesar: (forma: string, xdr: string) => Promise<unknown> } };

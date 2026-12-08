@@ -62,7 +62,8 @@ import type { AnchorStep } from "./anchor";
  *   también después de que la transacción entró, termina a más tardar a los `TOPE_DE_LA_DUDA_SIN_RED_MS` desde la entrada,
  *   lo mismo que el camino de siempre, y hasta ahí solo se mira el contrato. La primera lectura de la duda y la del envío
  *   que entró se hacen siempre: una pestaña que vuelve de segundo plano pasada esa hora mira el contrato una vez antes de
- *   terminar.
+ *   terminar. Una lectura que corta el plazo de su espera antes de su propio tope no cuenta como un RPC caído ni pisa el
+ *   último error de verdad, y como toda lectura que no salió, nunca lleva al camino de siempre.
  * - **Reserva del servicio.** Si el pedido salió y no se sabe cómo terminó, el servicio puede tener reservado ese sorteo en
  *   el cupo de la cuenta unos catorce minutos (`reservaDelServicioViva`): quien sigue por el camino de siempre lo usa para
  *   no dar por definitivo un tope de sorteos que es de esa reserva. Un pedido que no se mandó por falta de tiempo no deja
@@ -94,8 +95,6 @@ export const RESPIRO_DE_LA_DUDA_MS = 8_000;
 export const TOPE_DE_LA_DUDA_SIN_RED_MS = 90_000;
 /** Cada cuánto se lee el sorteo mientras se duda. */
 export const LEER_CADA_MS = 3_000;
-/** El plazo mínimo para empezar una lectura de la duda: con menos saldría agotado y contaría como un RPC caído. */
-export const PLAZO_MINIMO_DE_LECTURA_MS = 1_500;
 /** Lo que se le da a cada lectura de la red. */
 export const TOPE_DE_LECTURA_MS = 5_000;
 /** Lo que se le da a cada lectura del contrato cuando la transacción ya entró: un celular lento tarda más y nada urge. */
@@ -360,7 +359,12 @@ export type FinDelServicio =
 
 const mismosNumeros = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-type Lectura = { ok: true; v: Ganadores | null } | { ok: false; error: unknown };
+/**
+ * Una lectura del sorteo en la red. `plazoPropio`: no contestó dentro del plazo de la espera que la pidió, que llegaba antes
+ * que su propio tope de lectura. No dice nada del RPC: no se lo da por caído ni cuenta como el último error. Tampoco dice que
+ * el sorteo no esté: como cualquier lectura que no salió, nunca lleva al camino de siempre.
+ */
+type Lectura = { ok: true; v: Ganadores | null } | { ok: false; error: unknown; plazoPropio?: true };
 
 /**
  * Manda el sorteo por el servicio y dice cómo terminó. Nunca lanza. Quien llama decide, con `camino-de-hoy`, si sigue por
@@ -400,11 +404,25 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
     error: Object.assign(new Error("sin-confirmar", { cause: causa }), txHash ? { txHash } : {}),
   });
 
-  /** Lee el sorteo en la red con su tope. Un error de lectura no lanza: avisa al RPC y se devuelve. */
+  /**
+   * Lee el sorteo en la red con su tope (`topeMs`) y sin pasar del plazo de la espera que la pide (`hastaMs`). Un error de
+   * lectura no lanza: avisa al RPC y se devuelve. Si lo que la cortó fue el plazo de la espera, que llegaba antes que el tope
+   * de la lectura, el RPC no tuvo su tiempo: no se lo avisa y la lectura sale con `plazoPropio`. Sin nada de plazo no se
+   * empieza, porque ninguna respuesta llegaría a tiempo.
+   */
   const leer = async (hastaMs: number, topeMs: number = TOPE_DE_LECTURA_MS): Promise<Lectura> => {
+    if (hastaMs <= ahora()) return { ok: false, error: new Error("consulta-lenta: tope de tiempo"), plazoPropio: true };
+    const topeDeLaLectura = ahora() + topeMs;
+    // El plazo de la espera llega antes que el tope de la lectura: un corte por tiempo es de la espera, no del RPC.
+    const porLaEspera = hastaMs < topeDeLaLectura;
+    let cortada = false;
     try {
-      return { ok: true, v: await conTope(f.leer(p.raffleId), Math.min(ahora() + topeMs, hastaMs)) };
+      const v = await conTope(f.leer(p.raffleId), porLaEspera ? hastaMs : topeDeLaLectura, () => {
+        cortada = true;
+      });
+      return { ok: true, v };
     } catch (e) {
+      if (cortada && porLaEspera) return { ok: false, error: e, plazoPropio: true };
       f.alFallar(e);
       return { ok: false, error: e };
     }
@@ -416,15 +434,15 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
     const fin = inicio + TOPE_DE_LA_DUDA_SIN_RED_MS;
     let ultimoError: unknown = new Error("sin-confirmar");
     for (let vuelta = 0; ; vuelta++) {
-      // La primera lectura se hace siempre: si la pestaña volvió con el reloj adelantado, igual hay que mirar la red.
-      // Una lectura que ya no tiene plazo saldría con `consulta-lenta` y marcaría como caído a un RPC que quizás anda bien: no se empieza.
-      if (vuelta > 0 && fin - ahora() < PLAZO_MINIMO_DE_LECTURA_MS) return sinConfirmar(ultimoError);
+      // La primera lectura se hace siempre: si la pestaña volvió con el reloj adelantado, igual hay que mirar la red. Las
+      // demás, hasta el fin de la duda: la que corta ese plazo no cuenta como un error del RPC ni pisa el último de verdad.
       const l = await leer(vuelta === 0 ? Number.POSITIVE_INFINITY : fin);
       if (l.ok && l.v) return listo(l.v, true);
       if (l.ok) {
-        // Limpio y vacío. El respiro cubre lo que el servicio tarde en cerrar lo que mandó hace un instante.
+        // Limpio y vacío. El respiro cubre lo que el servicio tarde en cerrar lo que mandó hace un instante. Es lo único que
+        // lleva al camino de siempre: un final por tiempo, o una lectura que no salió, nunca.
         if (ahora() >= t0 + RESPIRO_DE_LA_DUDA_MS) return caminoDeHoy({ marca: true, disyuntor: true });
-      } else {
+      } else if (!l.plazoPropio) {
         ultimoError = l.error;
       }
       if (ahora() >= fin) return sinConfirmar(ultimoError);
@@ -436,13 +454,16 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
   /** El servicio dice que el sorteo ya está hecho: se comprueba en la red antes de creerlo. */
   const yaDicho = async (): Promise<FinDelServicio> => {
     const hasta = ahora() + YA_DICHO_POR_EL_SERVICIO_MS;
+    /** El último error de verdad del RPC: el de una lectura que cortó el plazo de esta espera no lo pisa. */
+    let ultimoError: unknown = null;
     for (;;) {
       const l = await leer(hasta);
       if (l.ok && l.v) return listo(l.v, true);
+      if (!l.ok && !l.plazoPropio) ultimoError = l.error;
       if (ahora() + LEER_CADA_MS > hasta) {
         // El servicio acaba de decir que el sorteo existe: si la red no se deja leer, no se sabe nada y no se manda por el
         // otro camino. Sin marca, el botón Guardar vuelve a preguntar.
-        if (!l.ok) return sinConfirmar(l.error);
+        if (!l.ok) return sinConfirmar(ultimoError ?? l.error);
         // Limpio y vacío: el servicio aseguró que no manda nada y el camino de siempre lo encuentra con su propia
         // simulación. Con la marca, un nuevo clic en Guardar no vuelve a pasar por acá.
         return caminoDeHoy({ marca: true });
@@ -538,9 +559,12 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
             vacias++;
           } else {
             vacias = 0;
-            ultimoError = l.error;
-            // La transacción ya entró: no hace falta seguir en el mismo RPC. Se suelta para que el cambio que pidió `alFallar` se aplique.
-            suelta();
+            // Una lectura que cortó el plazo de esta espera no es un error del RPC: no pisa el último ni cambia de RPC.
+            if (!l.plazoPropio) {
+              ultimoError = l.error;
+              // La transacción ya entró: no hace falta seguir en el mismo RPC. Se suelta para que el cambio que pidió `alFallar` se aplique.
+              suelta();
+            }
           }
           if (vacias >= LECTURAS_VACIAS_DEL_QUE_ENTRO) {
             // Entró una transacción que no es de este sorteo (un sello gemelo, con la misma lista y la misma ronda): el
