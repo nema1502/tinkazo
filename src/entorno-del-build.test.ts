@@ -49,9 +49,26 @@ const META_SUELTO = /import\s*\.\s*meta(?!\s*\.\s*(?:env|url|glob|hot|dirname|fi
 /** ¿Este código pide el entorno entero de alguna de las formas que Vite resuelve con todas las variables del armado? */
 const pideElEntornoEntero = (codigo: string): boolean => ENTORNO_ENTERO.test(codigo) || META_SUELTO.test(codigo);
 
+/** Las palabras después de las cuales una barra abre una expresión regular y no es una división. */
+const ANTES_DE_UNA_REGULAR = new Set(["return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "yield", "await"]);
+
+/**
+ * ¿Una barra que viene después de este código abre una expresión regular? Sí si lo anterior es el principio, un operador
+ * o un signo que pide un valor (como `(`, `,`, `=`, `:`, `!`, `?`, `{` o `}`) o una palabra como `return`. Después de un
+ * nombre, un número, una cadena, `)` o `]` es una división. Es una regla, no un analizador: el límite que se conoce es
+ * `if (a) /[/*]/.test(b)`, donde la barra viene después de un `)` y se lee como división.
+ */
+function regularPosible(anterior: string): boolean {
+  const previo = anterior.trimEnd();
+  const ultimo = previo.slice(-1);
+  if (ultimo === "") return true;
+  if (/[\w$]/.test(ultimo)) return ANTES_DE_UNA_REGULAR.has(/[\w$]+$/.exec(previo)?.[0] ?? "");
+  return !`)]"'\``.includes(ultimo);
+}
+
 /**
  * El código sin sus comentarios, recorrido de a un carácter para no tocar lo que parece comentario dentro de una cadena
- * (`"a//b"`, una dirección) ni dentro de una expresión regular (`\/\/`). Las cadenas y las plantillas, con lo que llevan
+ * (`"a//b"`, una dirección) ni dentro de una expresión regular (`\/\/`, `[/*]`). Las cadenas y las plantillas, con lo que llevan
  * adentro en `${}`, quedan como están: un comentario que no se reconoce solo hace que se mire de más, nunca de menos.
  */
 function sinComentarios(codigo: string): string {
@@ -65,6 +82,30 @@ function sinComentarios(codigo: string): string {
     const texto = codigo.slice(i, j + 1);
     i = Math.min(j + 1, n);
     return texto;
+  }
+
+  /**
+   * Una expresión regular que empieza en `i`: termina en la primera barra que no está escapada ni dentro de una clase
+   * `[...]`, así que `/[/*]/` y `/[//]/` no abren un comentario. Si la línea se acaba antes de cerrar no era una regular:
+   * se toma solo la barra y se sigue como código.
+   */
+  function regular(): string {
+    let j = i + 1;
+    let enClase = false;
+    while (j < n && codigo[j] !== "\n") {
+      const c = codigo[j];
+      if (c === "\\") j++;
+      else if (c === "[") enClase = true;
+      else if (c === "]") enClase = false;
+      else if (c === "/" && !enClase) {
+        const texto = codigo.slice(i, j + 1);
+        i = j + 1;
+        return texto;
+      }
+      j++;
+    }
+    i++;
+    return "/";
   }
 
   /** Una plantilla de comillas invertidas: el código de sus `${}` se recorre como el resto. */
@@ -107,6 +148,8 @@ function sinComentarios(codigo: string): string {
         const fin = codigo.indexOf("*/", i + 2);
         i = fin < 0 ? n : fin + 2;
         texto += " ";
+      } else if (c === "/" && regularPosible(texto)) {
+        texto += regular();
       } else if (c === '"' || c === "'") {
         texto += cadena(c);
       } else if (c === "`") {
@@ -253,8 +296,28 @@ describe("el código del sitio no pide el entorno completo", () => {
       "const re = /https?:\\/\\//; f(import.meta.env);",
       "const t = `a//b ${f(import.meta.env)}`;",
       "const t = `a ${'//'} ${f(`b`)} c`; f(import.meta.env);",
+      // Una regular con `/*` o `//` adentro de una clase de caracteres, o con comillas, no abre un comentario ni una cadena.
+      "const re = /[/*]/; f(import.meta.env);",
+      "const re = /[//]/; f(import.meta.env);",
+      "const re = /[/*]/g, otra = 1; f(import.meta.env);",
+      "const ok = /[/*]/.test(s) ? f(import.meta.env) : 0;",
+      "f(/[/*]/, import.meta.env);",
+      "return /[/*]/.test(s) && f(import.meta.env);",
+      "if (!/[/*]/.test(s)) f(import.meta.env);",
+      "const re = /https?:\\/\\//; f(import.meta.env);",
+      "const re = /^https?:[/][/]/i; f(import.meta.env);",
+      "const re = /[\"'`]/; f(import.meta.env);",
+      "const re = /a\\/*b/; f(import.meta.env);",
+      "const t = `${/[/*]/.test(s)}`; f(import.meta.env);",
     ];
     for (const codigo of trampas) expect(pideElEntornoEntero(sinComentarios(codigo)), codigo).toBe(true);
+    // Una división no es una regular: lo que sigue a una división se lee como código y un comentario se va.
+    expect(sinComentarios("const m = a / b; // nota / aparte\nf(a / b / c);")).toBe("const m = a / b; \nf(a / b / c);");
+    expect(sinComentarios("const m = (a + 1) / 2 /* import.meta.env */ / 3;")).toBe("const m = (a + 1) / 2   / 3;");
+    expect(sinComentarios("const r = /a\\/b/g; // nota\nx();")).toBe("const r = /a\\/b/g; \nx();");
+    // El límite que se conoce: tras un `)` la barra se lee como división, así que esta regular abre un comentario
+    // y lo que sigue se pierde. En src no existe ninguna así: si se escribe, esta prueba avisa que hay que revisarlo.
+    expect(sinComentarios("if (a) /[/*]/.test(b); f(import.meta.env);")).not.toContain("import.meta.env");
     // Y un comentario de verdad se va, sin llevarse el código que sigue en la línea de abajo.
     expect(sinComentarios("a(); // import.meta.env\nb();")).toBe("a(); \nb();");
     expect(sinComentarios("a(); /* import.meta.env */ b();")).toBe("a();   b();");
@@ -263,33 +326,21 @@ describe("el código del sitio no pide el entorno completo", () => {
   });
 });
 
-/** Lo que va antes de un arreglo o de un texto y no es un objeto: `return ["VITE_X"]` no lee nada de `return`. */
-const PALABRAS_DEL_LENGUAJE = new Set(["return", "typeof", "in", "of", "case", "yield", "await", "throw", "else", "new", "delete", "void"]);
+/**
+ * La lectura directa de una variable del armado: `import.meta.env.VITE_X`, `import.meta.env?.VITE_X` o
+ * `import.meta.env["VITE_X"]`. Es lo único que Vite reemplaza por el valor, y cada una nombra su variable ahí mismo.
+ */
+const LECTURA_DIRECTA =
+  /import\s*\.\s*meta\s*\.\s*env\s*(?:(?:\?\.|\.)\s*VITE_[A-Z0-9_]+|(?:\?\.|\.)?\s*\[\s*(["'`])VITE_[A-Z0-9_]+\1\s*\])/g;
 
 /**
- * Lo que un código lee, por nombre, de un objeto que no es `import.meta.env`: `objeto.VITE_X`, `objeto?.VITE_X`,
- * `objeto["VITE_X"]` y la desestructuración `const { VITE_X } = objeto`. Devuelve el objeto (tal como se escribe) y los
- * nombres que le lee. No sabe de dónde vino el objeto: por eso la lista de abajo es por archivo y por objeto.
+ * Todos los nombres `VITE_` que aparecen en un código (ya sin comentarios) fuera de una lectura directa. No importa cómo
+ * se lean: con punto, con `!`, con `?.[`, desestructurando con o sin tipo, en la firma de una función, o escritos en un
+ * texto (un mensaje de error, una lista de nombres). Una variable que un archivo toma del objeto que le llega y no
+ * está entre las que `entornoDelBuild()` devuelve se leería como no puesta en el sitio, y esta es la forma de verla.
  */
-function lecturasPorObjeto(codigo: string): Map<string, Set<string>> {
-  const lecturas = new Map<string, Set<string>>();
-  const anotar = (objeto: string, nombre: string): void => {
-    const limpio = objeto.replace(/\s+/g, "");
-    if (limpio === "import.meta.env") return;
-    const nombres = lecturas.get(limpio) ?? new Set<string>();
-    nombres.add(nombre);
-    lecturas.set(limpio, nombres);
-  };
-  // Con corchetes se pide que cierre (`["VITE_X"]`): un arreglo de textos, como `return ["VITE_X ..."]`, no es una lectura.
-  const lectura = /([\w$]+(?:\s*\??\.\s*[\w$]+)*|\))\s*(?:\?\.\s*|\.\s*|\[\s*(["'`])(?=VITE_[A-Z0-9_]+\2\s*\]))(VITE_[A-Z0-9_]+)/g;
-  for (const m of codigo.matchAll(lectura)) {
-    if (!PALABRAS_DEL_LENGUAJE.has(m[1] ?? "")) anotar(m[1] ?? "", m[3] ?? "");
-  }
-  const desestructura = /\{([^{}]*)\}\s*=\s*([\w$]+(?:\s*\??\.\s*[\w$]+)*)/g;
-  for (const m of codigo.matchAll(desestructura)) {
-    for (const nombre of (m[1] ?? "").match(/VITE_[A-Z0-9_]+/g) ?? []) anotar(m[2] ?? "", nombre);
-  }
-  return lecturas;
+function nombresFueraDeLaLecturaDirecta(codigo: string): Set<string> {
+  return new Set(codigo.replace(LECTURA_DIRECTA, " ").match(/VITE_[A-Z0-9_]+/g) ?? []);
 }
 
 type Lista = readonly string[];
@@ -314,51 +365,52 @@ const DE_CUENTA: Lista = [
 ];
 
 /**
- * Qué puede leer cada archivo de cada objeto, con el motivo. Un archivo con lecturas que no está acá falla, y también un
- * nombre que su objeto no tiene permitido: así una variable que un consumidor de `entornoDelBuild()` lee sin estar en la
- * lista de `venta-piloto.ts` (y que en el sitio llegaría como no puesta, dejando la función apagada sin error) se ve acá.
+ * Qué nombres `VITE_` puede traer cada archivo fuera de una lectura directa de `import.meta.env`, con el motivo. Un archivo
+ * con nombres que no está acá falla, y también un nombre que su lista no tiene: así una variable que un consumidor de
+ * `entornoDelBuild()` toma sin estar en la lista de `venta-piloto.ts` (y que en el sitio llegaría como no puesta, dejando
+ * la función apagada sin error) se ve acá, sea cual sea la forma en que se lee. Un nombre que solo aparece dentro de un
+ * texto (un mensaje, una lista) también va en la lista de su archivo.
  */
-const LECTURAS_PERMITIDAS: Record<string, Record<string, Lista>> = {
-  // Reciben el entorno de `entornoDelBuild()` o el de `vite.config.ts` (que trae las mismas variables): solo las 19.
-  "alta-textos-con-cobro.ts": {
-    e: DEL_BUILD,
-    // Los controles del armado reciben el entorno de `vite.config.ts` entero, con la red y el regalo.
-    env: [...DEL_BUILD, "VITE_STELLAR_NETWORK", "VITE_REGALO"],
-  },
-  "stellar/alta-config.ts": { e: DEL_BUILD },
-  "stellar/venta-piloto.ts": { e: DEL_BUILD, env: DEL_BUILD },
-  "stellar/comision-config.ts": { env: DEL_BUILD },
-  "stellar/retiro-config.ts": { env: DEL_BUILD },
-  "stellar/evento-config.ts": { env: DEL_BUILD },
+const NOMBRES_PERMITIDOS: Record<string, Lista> = {
+  // Reciben el entorno de `entornoDelBuild()` o el de `vite.config.ts` (que trae las mismas variables): las 19, y los controles
+  // del armado, que reciben el entorno de `vite.config.ts` entero, con la red y el regalo.
+  "alta-textos-con-cobro.ts": [...DEL_BUILD, "VITE_STELLAR_NETWORK", "VITE_REGALO"],
+  "stellar/alta-config.ts": DEL_BUILD,
+  "stellar/venta-piloto.ts": DEL_BUILD,
+  "stellar/comision-config.ts": DEL_BUILD,
+  "stellar/retiro-config.ts": DEL_BUILD,
+  "stellar/evento-config.ts": DEL_BUILD,
   // Solo los controles del armado, que reciben el entorno de `vite.config.ts`: las 19 y lo suyo.
-  "stellar/alta-build.ts": { env: [...DEL_BUILD, "VITE_STELLAR_NETWORK", "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET"] },
-  "stellar/premios-build.ts": { env: [...DEL_BUILD, ...DE_CUENTA] },
+  // `VITE_INGRESO_PLAN_B` está en su lista de banderas del armado, escrita como texto.
+  "stellar/alta-build.ts": [...DEL_BUILD, "VITE_STELLAR_NETWORK", "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET", "VITE_INGRESO_PLAN_B"],
+  // `VITE_PAGOS` solo aparece en el texto de un error del armado (pagar con Google necesita los premios pagados).
+  "stellar/premios-build.ts": [...DEL_BUILD, ...DE_CUENTA, "VITE_PAGOS"],
   // Los archivos mínimos, que arman su propio lector por nombre: una variable cada uno.
-  "stellar/pagos-bandera.ts": { env: ["VITE_PAGOS"] },
-  "stellar/ingreso-bandera.ts": { env: ["VITE_INGRESO_PLAN_B"] },
-  "stellar/cuenta-al-sorteo.ts": { env: ["VITE_CUENTA_AL_SORTEO"] },
-  "stellar/cobro-oficial.ts": { env: ["VITE_ALTA"] },
-  "campana/persona-bandera.ts": { entorno: ["VITE_ANOTARSE_SIN_BILLETERA", "VITE_GOOGLE_CLIENT_ID", "VITE_GUARDAR_PERFIL"] },
-  "campana/con-google-bandera.ts": { entorno: ["VITE_CAMPANAS_CON_GOOGLE", "VITE_ANOTARSE_SIN_BILLETERA"] },
+  "stellar/pagos-bandera.ts": ["VITE_PAGOS"],
+  "stellar/ingreso-bandera.ts": ["VITE_INGRESO_PLAN_B"],
+  "stellar/cuenta-al-sorteo.ts": ["VITE_CUENTA_AL_SORTEO"],
+  "stellar/cobro-oficial.ts": ["VITE_ALTA"],
+  "campana/persona-bandera.ts": ["VITE_ANOTARSE_SIN_BILLETERA", "VITE_GOOGLE_CLIENT_ID", "VITE_GUARDAR_PERFIL"],
+  "campana/con-google-bandera.ts": ["VITE_CAMPANAS_CON_GOOGLE", "VITE_ANOTARSE_SIN_BILLETERA"],
   // El control del armado de la prueba de la llave, que lee el entorno de `vite.config.ts`.
-  "prueba-llave/en-el-build.ts": { env: ["VITE_PRUEBA_LLAVE"] },
+  "prueba-llave/en-el-build.ts": ["VITE_PRUEBA_LLAVE"],
 };
 
-describe("cada variable que un archivo lee de un objeto del entorno está en la lista de ese objeto", () => {
+describe("cada nombre de variable que un archivo trae fuera de una lectura directa está en la lista de ese archivo", () => {
   const leer = (ruta: string): string => sinComentarios(readFileSync(join(SRC, ruta), "utf8"));
 
-  it("ningún consumidor lee una variable fuera de su lista, y ningún archivo nuevo lee sin estar en la tabla", () => {
+  it("ningún archivo trae un nombre fuera de su lista, y ningún archivo nuevo con nombres falta en la tabla", () => {
     const problemas: string[] = [];
     for (const ruta of archivosDelSitio()) {
-      for (const [objeto, nombres] of lecturasPorObjeto(leer(ruta))) {
-        const lista = LECTURAS_PERMITIDAS[ruta]?.[objeto];
-        if (!lista) {
-          problemas.push(`${ruta} lee ${[...nombres].join(", ")} de ${objeto}, que no está en LECTURAS_PERMITIDAS`);
-          continue;
-        }
-        for (const nombre of nombres) {
-          if (!lista.includes(nombre)) problemas.push(`${ruta}: ${objeto}.${nombre} no está en la lista de ese objeto`);
-        }
+      const nombres = nombresFueraDeLaLecturaDirecta(leer(ruta));
+      if (nombres.size === 0) continue;
+      const lista = NOMBRES_PERMITIDOS[ruta];
+      if (!lista) {
+        problemas.push(`${ruta} trae ${[...nombres].join(", ")} y no está en NOMBRES_PERMITIDOS`);
+        continue;
+      }
+      for (const nombre of nombres) {
+        if (!lista.includes(nombre)) problemas.push(`${ruta}: ${nombre} no está en la lista de ese archivo`);
       }
     }
     expect(problemas).toEqual([]);
@@ -366,7 +418,7 @@ describe("cada variable que un archivo lee de un objeto del entorno está en la 
 
   it("la tabla no nombra archivos que ya no están", () => {
     const archivos = archivosDelSitio();
-    expect(Object.keys(LECTURAS_PERMITIDAS).filter((ruta) => !archivos.includes(ruta))).toEqual([]);
+    expect(Object.keys(NOMBRES_PERMITIDOS).filter((ruta) => !archivos.includes(ruta))).toEqual([]);
   });
 
   it("la lista de las 12 de la cuenta es la que lee cuenta-config.ts", () => {
@@ -378,31 +430,57 @@ describe("cada variable que un archivo lee de un objeto del entorno está en la 
     expect([...DEL_BUILD].sort()).toEqual([...VARIABLES_DEL_BUILD].sort());
   });
 
-  it("encuentra las lecturas con punto, con cadena opcional, con corchetes y con desestructuración", () => {
-    const codigo = [
-      "const a = e.VITE_UNA && e?.VITE_DOS;",
-      'const b = env["VITE_TRES"] ?? env[\'VITE_CUATRO\'];',
-      "const { VITE_CINCO, VITE_SEIS: seis } = otro.entorno;",
-      "const c = (f() ?? g()).VITE_SIETE;",
-      "const d = import.meta.env.VITE_OCHO + import.meta.env?.VITE_NUEVE;",
-      "const t: Record<string, unknown> = { VITE_DIEZ: 1 };",
-    ].join("\n");
-    const lecturas = new Map([...lecturasPorObjeto(codigo)].map(([objeto, nombres]) => [objeto, [...nombres]]));
-    expect(lecturas).toEqual(
-      new Map([
-        ["e", ["VITE_UNA", "VITE_DOS"]],
-        ["env", ["VITE_TRES", "VITE_CUATRO"]],
-        ["otro.entorno", ["VITE_CINCO", "VITE_SEIS"]],
-        [")", ["VITE_SIETE"]],
-      ]),
-    );
+  it("junta el nombre sin importar cómo se lea: con punto, con !, con corchetes, desestructurando, en una firma o en un texto", () => {
+    const formas = [
+      "e.VITE_NUEVA",
+      "e?.VITE_NUEVA",
+      "e!.VITE_NUEVA",
+      "e ! . VITE_NUEVA",
+      'env["VITE_NUEVA"]',
+      "env['VITE_NUEVA']",
+      'env?.["VITE_NUEVA"]',
+      "env[`VITE_NUEVA`]",
+      "const { VITE_NUEVA } = e;",
+      "const { VITE_NUEVA }: Record<string, string> = e;",
+      "const { VITE_NUEVA: otra = 'x' } = (e);",
+      "const { VITE_NUEVA } = (e as Record<string, string>);",
+      "function f({ VITE_NUEVA }: Entorno) {}",
+      "const f = ({ VITE_NUEVA }) => VITE_NUEVA;",
+      "(e as Record<string, string>).VITE_NUEVA",
+      "lista[0].VITE_NUEVA",
+      "return ['VITE_NUEVA'];",
+      "throw new Error('Falta la variable. VITE_NUEVA debe ser 1');",
+      "const nombres = ['VITE_UNA', 'VITE_NUEVA'];",
+      "const t = `falta ${x} VITE_NUEVA`;",
+    ];
+    for (const codigo of formas) expect([...nombresFueraDeLaLecturaDirecta(codigo)], codigo).toContain("VITE_NUEVA");
+    expect([...nombresFueraDeLaLecturaDirecta("const { A, VITE_UNO: b, VITE_DOS } = e; x.VITE_TRES;")].sort()).toEqual([
+      "VITE_DOS",
+      "VITE_TRES",
+      "VITE_UNO",
+    ]);
   });
 
-  it("una variable nueva leída de un consumidor del entorno del armado queda fuera de su lista", () => {
-    const lecturas = lecturasPorObjeto("const x = e.VITE_ALGO_NUEVO === '1';");
-    const permitidas = LECTURAS_PERMITIDAS["stellar/alta-config.ts"]?.e ?? [];
-    const fuera = [...(lecturas.get("e") ?? [])].filter((nombre) => !permitidas.includes(nombre));
-    expect(fuera).toEqual(["VITE_ALGO_NUEVO"]);
+  it("no cuenta la lectura directa de import.meta.env, que nombra su variable ahí mismo", () => {
+    const directas = [
+      "import.meta.env.VITE_NUEVA",
+      "import.meta.env?.VITE_NUEVA",
+      'import.meta.env["VITE_NUEVA"]',
+      "import.meta.env['VITE_NUEVA']",
+      'import.meta.env?.["VITE_NUEVA"]',
+      "import . meta . env . VITE_NUEVA",
+    ];
+    for (const codigo of directas) expect([...nombresFueraDeLaLecturaDirecta(codigo)], codigo).toEqual([]);
+    // Pero un nombre de más al lado de una directa sí cuenta, y el nombre más largo no se confunde con uno más corto.
+    expect([...nombresFueraDeLaLecturaDirecta("import.meta.env.VITE_UNA + e.VITE_UNA_MAS")]).toEqual(["VITE_UNA_MAS"]);
+  });
+
+  it("una variable nueva tomada de un consumidor del entorno del armado queda fuera de su lista", () => {
+    const permitidas = NOMBRES_PERMITIDOS["stellar/alta-config.ts"] ?? [];
+    for (const codigo of ["e!.VITE_ALGO_NUEVO", 'e?.["VITE_ALGO_NUEVO"]', "const { VITE_ALGO_NUEVO }: Record<string, string> = e;"]) {
+      const fuera = [...nombresFueraDeLaLecturaDirecta(sinComentarios(codigo))].filter((nombre) => !permitidas.includes(nombre));
+      expect(fuera, codigo).toEqual(["VITE_ALGO_NUEVO"]);
+    }
   });
 });
 

@@ -233,6 +233,7 @@ describe("comparar da lo mismo con el archivo que con el código", () => {
     "una definida que no es reservada y falta": { ...BUENO, VITE_GOOGLE_CLIENT_ID: undefined },
     "un número público de más": { ...BUENO, VITE_GRATIS_MES_SORTEOS: "50" },
     "una que la tabla dice sin definir y el sitio trae": { ...BUENO, VITE_EQUIPOS: "1", VITE_VIDEO_DESCARGA: SECRETO },
+    "una que la tabla dice sin definir y el sitio trae vacía": { ...BUENO, VITE_EQUIPOS: "" },
     "una que la tabla no nombra, con valor y vacía": { ...BUENO, VITE_NUEVA: SECRETO, VITE_OTRA: "" },
     "las del sistema de publicación": { ...BUENO, VITE_VERCEL_ENV: "production", VITE_VERCEL_GIT_COMMIT_MESSAGE: "mensaje" },
   };

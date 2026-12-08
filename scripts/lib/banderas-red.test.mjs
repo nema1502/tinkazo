@@ -1,8 +1,10 @@
 // Prueba la lectura del sitio de scripts/check-banderas.mjs (scripts/lib/banderas.mjs): los reintentos,
 // el tope de tiempo, los archivos que no bajan y que ningún informe lleve lo que el sitio contestó.
 // La red entra por parámetro: no se llama a ningún servicio.
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
-import { bajarConReintentos, describirNoBajaron, leerDelSitio } from "./banderas.mjs";
+import { bajarConReintentos, describirNoBajaron, explicarSinVariables, leerDelSitio } from "./banderas.mjs";
 
 /** Una respuesta de mentira de fetch. */
 const respuesta = (estado, texto = "") => ({ ok: estado >= 200 && estado < 300, status: estado, text: async () => texto });
@@ -234,4 +236,57 @@ describe("describirNoBajaron", () => {
     expect(siete).toContain("/assets/e.js y 2 más");
     expect(siete).not.toContain("/assets/f.js");
   });
+});
+
+describe("explicarSinVariables", () => {
+  it("dice primero que banderas.json contestó 404 y qué mirar: que la publicación lo haya dejado", () => {
+    const m = explicarSinVariables(3, "");
+    expect(m).toContain("no se encontró en 3 archivos");
+    expect(m).toContain("banderas.json contestó 404");
+    expect(m).toContain("primero hay que revisar que la publicación haya dejado banderas.json (lo deja el armado)");
+    // Lo del empaquetado queda como segunda causa, después de la publicación.
+    expect(m.indexOf("la publicación")).toBeLessThan(m.indexOf("empaquetado"));
+  });
+
+  it("con archivos que no bajaron los nombra como posible corte, y sigue diciendo qué mirar primero", () => {
+    const m = explicarSinVariables(5, describirNoBajaron([{ ruta: "/assets/a.js", motivo: "el sitio contestó 503, en 3 intentos" }]));
+    expect(m).toContain("primero hay que revisar que la publicación haya dejado banderas.json");
+    expect(m).toContain("Ojo, no bajó 1 archivo de código (/assets/a.js)");
+  });
+});
+
+describe("check-banderas contra un sitio que contesta 404 por banderas.json", () => {
+  /** Un sitio de mentira en esta máquina: la portada nombra un archivo de código que no trae el objeto de variables. */
+  function sitio() {
+    const servidor = createServer((req, res) => {
+      if (req.url === "/") {
+        res.setHeader("content-type", "text/html");
+        res.end('<!doctype html><script type="module" src="/assets/a.js"></script>');
+      } else if (req.url === "/assets/a.js") {
+        res.setHeader("content-type", "text/javascript");
+        res.end("console.log(1);");
+      } else {
+        res.statusCode = 404;
+        res.end("no hay");
+      }
+    });
+    return new Promise((resolver) => servidor.listen(0, "127.0.0.1", () => resolver(servidor)));
+  }
+
+  it("la falla dice que banderas.json contestó 404 y que hay que revisar la publicación, antes que el empaquetado", async () => {
+    const servidor = await sitio();
+    try {
+      const base = `http://127.0.0.1:${servidor.address().port}`;
+      const hijo = spawn(process.execPath, ["scripts/check-banderas.mjs", "--base", base], { cwd: process.cwd() });
+      let salida = "";
+      hijo.stdout.on("data", (d) => (salida += d));
+      const codigo = await new Promise((resolver) => hijo.on("close", resolver));
+      expect(codigo).toBe(1);
+      expect(salida).toContain("banderas.json contestó 404");
+      expect(salida).toContain("primero hay que revisar que la publicación haya dejado banderas.json (lo deja el armado)");
+      expect(salida).toContain("RECHAZADO");
+    } finally {
+      servidor.close();
+    }
+  }, 30_000);
 });

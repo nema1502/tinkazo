@@ -133,6 +133,19 @@ describe("comparar", () => {
   it("falla por una variable que la tabla dice sin definir y el sitio trae", () => {
     const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200", VITE_EQUIPOS: "1" }));
     expect(r.fallas.join(" ")).toContain("VITE_EQUIPOS");
+    expect(r.fallas.join(" ")).toContain("el sitio la trae definida");
+    expect(r.filas.find((f) => f.variable === "VITE_EQUIPOS").estado).toBe("definida en el sitio");
+  });
+
+  it("una variable que la tabla dice sin definir y el sitio trae vacía se informa vacía, y sigue siendo una falla", () => {
+    const r = comparar(tabla, sitio({ VITE_PAGOS: "1", VITE_STELLAR_NETWORK: "mainnet", VITE_COMISION_PB: "200", VITE_EQUIPOS: "" }));
+    expect(r.fallas).toHaveLength(1);
+    expect(r.fallas[0]).toContain("VITE_EQUIPOS");
+    expect(r.fallas[0]).toContain("el sitio la trae vacía");
+    expect(r.fallas[0]).not.toContain("definida");
+    const fila = r.filas.find((f) => f.variable === "VITE_EQUIPOS");
+    expect(fila.ok).toBe(false);
+    expect(fila.estado).toBe("vacía en el sitio");
   });
 
   it("falla por una definida que falta o viene vacía", () => {

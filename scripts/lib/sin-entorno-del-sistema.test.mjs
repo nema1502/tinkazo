@@ -136,7 +136,8 @@ function pasosDeUnYaml(texto) {
   return pasos.map((p) => {
     const clave = p.guion + 2;
     const enClave = p.renglones.filter((r) => sangria(r) === clave);
-    const run = enClave.map((r) => /^run:\s*(.*)$/.exec(r.trim())).find(Boolean)?.[1] ?? "";
+    const clavePropia = (nombre) => enClave.map((r) => new RegExp(`^${nombre}:\\s*(.*)$`).exec(r.trim())).find(Boolean)?.[1];
+    const run = clavePropia("run") ?? "";
     const env = {};
     const desde = p.renglones.findIndex((r) => sangria(r) === clave && r.trim() === "env:");
     if (desde >= 0) {
@@ -146,9 +147,13 @@ function pasosDeUnYaml(texto) {
         if (m) env[m[1]] = m[2];
       }
     }
-    return { trabajo: p.trabajo, orden: p.orden, run, env };
+    // `condicion` y `seguirSiFalla` son `undefined` cuando el paso no trae esa clave: un paso que las tiene puede no correr o no frenar nada.
+    return { trabajo: p.trabajo, orden: p.orden, run, env, condicion: clavePropia("if"), seguirSiFalla: clavePropia("continue-on-error") };
   });
 }
+
+/** El valor de una variable del env de un paso, sin las comillas que lo rodean: `""` y `''` quedan vacíos. */
+const sinComillas = (valor = "") => valor.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
 
 const pasosDelCi = () => pasosDeUnYaml(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"));
 
@@ -179,9 +184,44 @@ describe("el comando y la revisión automática", () => {
     const armados = pasos.filter((p) => armaDist(p) || armaDistLlave(p));
     expect(armados).toHaveLength(2);
     for (const armado of armados) {
-      for (const nombre of NOMBRES_DEL_SISTEMA) expect(armado.env[nombre], `${nombre} en ${armado.run}`).toMatch(/\S/);
+      for (const nombre of NOMBRES_DEL_SISTEMA) expect(sinComillas(armado.env[nombre]), `${nombre} en ${armado.run}`).not.toBe("");
       expect(Object.keys(armado.env).filter((n) => NOMBRES_DEL_SISTEMA.includes(n)).sort()).toEqual([...NOMBRES_DEL_SISTEMA].sort());
     }
+  });
+
+  it("las dos revisiones no se pueden saltear: ni continue-on-error ni if", () => {
+    for (const carpeta of ["dist", "dist-llave"]) {
+      const [revision] = revisa(carpeta);
+      expect(revision.seguirSiFalla, `continue-on-error en la revisión de ${carpeta}`).toBeUndefined();
+      expect(revision.condicion, `if en la revisión de ${carpeta}`).toBeUndefined();
+    }
+  });
+
+  it("el lector ve el if y el continue-on-error de un paso, y las comillas vacías no cuentan como un valor", () => {
+    const yaml = [
+      "jobs:",
+      "  uno:",
+      "    steps:",
+      "      - run: pnpm build",
+      "        env:",
+      '          A: ""',
+      "          B: 'x'",
+      "          C: valor",
+      "      - if: always()",
+      "        run: node scripts/check-sin-entorno-del-sistema.mjs dist",
+      "      - run: node scripts/check-sin-entorno-del-sistema.mjs dist-llave",
+      "        continue-on-error: true",
+      "      - run: otra cosa",
+    ].join("\n");
+    const leidos = pasosDeUnYaml(yaml);
+    expect(leidos.map((p) => [p.condicion, p.seguirSiFalla])).toEqual([
+      [undefined, undefined],
+      ["always()", undefined],
+      [undefined, "true"],
+      [undefined, undefined],
+    ]);
+    expect(["A", "B", "C", "D"].map((n) => sinComillas(leidos[0].env[n]))).toEqual(["", "x", "valor", ""]);
+    expect(sinComillas("'  '")).toBe("");
   });
 
   it("el lector de pasos no depende de la sangría ni del nombre, y separa los trabajos", () => {

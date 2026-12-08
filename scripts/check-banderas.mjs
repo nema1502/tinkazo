@@ -41,6 +41,7 @@ import {
   bajarConReintentos,
   comparar,
   describirNoBajaron,
+  explicarSinVariables,
   leerDelSitio,
   leerTabla,
   TITULO_SECCION,
@@ -139,8 +140,7 @@ if (sitio?.fuente === "archivo") {
   if (sitio.copias.length) {
     check(true, "el código del sitio trae el objeto de variables", `en ${mirados} archivos mirados${cortes ? `. Ojo, ${cortes}` : ""}`);
   } else if (!sitio.sinTiempo) {
-    const causa = cortes ? `Ojo, ${cortes}: puede ser un corte y no un cambio del empaquetado` : "puede haber cambiado el empaquetado y habría que enseñarle a esta comprobación dónde mirar";
-    check(false, "el código del sitio trae el objeto de variables", `no se encontró en ${mirados} archivos. ${causa}`);
+    check(false, "el código del sitio trae el objeto de variables", explicarSinVariables(mirados, cortes));
   }
   if (sitio.copias.length) {
     const distintas = new Set(sitio.copias.map(huella));

@@ -493,6 +493,21 @@ export function describirNoBajaron(noBajaron, nombres = 5) {
   return `${cuantos} (${lista}${mas}), último motivo: ${noBajaron[noBajaron.length - 1].motivo}`;
 }
 
+/**
+ * Lo que dice la comprobación cuando banderas.json contestó 404 y el código del sitio tampoco trae el objeto de variables.
+ * Primero apunta a la publicación (el armado deja banderas.json, y un sitio nuevo debe traerlo) y después a lo otro que
+ * puede pasar: un corte de los archivos o un empaquetado que cambió en un sitio viejo.
+ */
+export function explicarSinVariables(mirados, cortes) {
+  const primero =
+    `${ARCHIVO_DE_BANDERAS} contestó 404 y el código tampoco trae el objeto de variables: ` +
+    `primero hay que revisar que la publicación haya dejado ${ARCHIVO_DE_BANDERAS} (lo deja el armado)`;
+  const despues = cortes
+    ? `Ojo, ${cortes}: puede ser un corte y no un cambio del empaquetado`
+    : "Si el sitio es de antes de ese archivo, puede haber cambiado el empaquetado y habría que enseñarle a esta comprobación dónde mirar";
+  return `no se encontró en ${mirados} archivos. ${primero}. ${despues}`;
+}
+
 const valorTexto = (v) => (typeof v === "string" ? v : v === undefined || v === null ? "" : String(v)).slice(0, 40);
 
 /** Cómo se nombra, en un informe, el valor que trae el sitio: nunca el de una reservada ni uno desconocido. */
@@ -518,10 +533,13 @@ export function comparar(tabla, variables) {
     let estado;
     if (f.produccion === SIN_DEFINIR) {
       const prendida = /^(pistas )?prendidas?\b/i.test(f.sinLaVariable);
-      estado = escrita ? "definida en el sitio" : prendida ? `sin definir, así que está prendida por defecto (${f.sinLaVariable})` : `sin definir, ${f.sinLaVariable}`;
+      // Una variable que el sitio trae vacía se dice vacía: no es la que la fila dice sin definir, pero tampoco trae un valor.
+      const comoLaTrae = valor === "" ? "vacía" : "definida";
+      const ausente = prendida ? `sin definir, así que está prendida por defecto (${f.sinLaVariable})` : `sin definir, ${f.sinLaVariable}`;
+      estado = escrita ? `${comoLaTrae} en el sitio` : ausente;
       if (escrita) {
         ok = false;
-        fallas.push(`${f.variable}: la tabla dice '${SIN_DEFINIR}' y el sitio la trae definida`);
+        fallas.push(`${f.variable}: la tabla dice '${SIN_DEFINIR}' y el sitio la trae ${comoLaTrae}`);
       }
     } else if (f.produccion === DEFINIDA || reservada) {
       estado = escrita && valor !== "" ? "definida" : escrita ? "vacía" : "sin definir";
