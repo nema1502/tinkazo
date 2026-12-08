@@ -1,6 +1,6 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CLAVES_DEL_PAGO, type ErrorDeAlta, estado, memoIdDe, orden, pago } from "./alta-api";
+import { CLAVES_DEL_PAGO, type ErrorDeAlta, enlaceConMonto, estado, memoIdDe, orden, pago } from "./alta-api";
 import { USDC_MAINNET } from "./pagos";
 import { CLAVES_DE_LA_VENTA, claveDeLaOrden } from "./venta-oficial";
 
@@ -279,6 +279,72 @@ describe("cada motivo del servidor tiene su clave", () => {
     expect(fallo(await estado(TOKEN, { url: URL, fetch: f }))).toMatchObject({ clave: "altaErrForma" });
     const { f: g } = falso(() => responder(503, { motivo: "altas-pausadas" }));
     expect(fallo(await estado(TOKEN, { url: URL, fetch: g }))).toMatchObject({ clave: "altaErrServicio" });
+  });
+});
+
+describe("el enlace de una orden con otro monto (un pago a medias)", () => {
+  const PREFIJO = "web+stellar:pay?";
+  const o = { destino: DESTINO, nota: NOTA, enlace: enlace({ destino: DESTINO, usdc: "25", nota: NOTA }) };
+  const claves = (e: string): Record<string, string> => Object.fromEntries(new URLSearchParams(e.slice(PREFIJO.length)));
+
+  it("cambia solo el monto: la cuenta, el activo, la nota y el orden de las claves quedan tal cual", () => {
+    const nuevo = enlaceConMonto(o, "24.6");
+    expect(nuevo).toBe(enlace({ destino: DESTINO, usdc: "24.6", nota: NOTA }));
+    expect(nuevo).toBe(o.enlace.replace("amount=25&", "amount=24.6&"));
+    expect(claves(nuevo as string)).toEqual({ ...claves(o.enlace), amount: "24.6" });
+    // Con un monto de siete decimales y con uno entero.
+    expect(enlaceConMonto(o, "0.0000001")).toBe(enlace({ destino: DESTINO, usdc: "0.0000001", nota: NOTA }));
+    expect(enlaceConMonto(o, "25")).toBe(o.enlace);
+  });
+
+  it("con un enlace que no es de pago, null", () => {
+    for (const x of ["", "https://tinkazo.vercel.app/?amount=25", `web+stellar:tx?xdr=AAAA&amount=25`, o.enlace.replace("web+stellar:pay?", "stellar:pay?")]) expect(enlaceConMonto({ ...o, enlace: x }, "24.6"), x).toBeNull();
+  });
+
+  it("con una clave de más o repetida, null: nada que la orden no dijo", () => {
+    for (const extra of [{ callback: "url:https://malo.example/x" }, { msg: "pagá acá" }, { origin_domain: "malo.example" }] as Record<string, string>[]) expect(enlaceConMonto({ ...o, enlace: enlace({ destino: DESTINO, usdc: "25", nota: NOTA }, extra) }, "24.6"), Object.keys(extra)[0]).toBeNull();
+    expect(enlaceConMonto({ ...o, enlace: `${o.enlace}&amount=1` }, "24.6")).toBeNull();
+  });
+
+  it("sin monto en el enlace, o con otra cuenta o otra nota que las de la orden, null", () => {
+    expect(enlaceConMonto({ ...o, enlace: o.enlace.replace("amount=25&", "") }, "24.6")).toBeNull();
+    expect(enlaceConMonto({ ...o, destino: OTRA }, "24.6")).toBeNull();
+    expect(enlaceConMonto({ ...o, nota: "tk:o:ZZZZ2345" }, "24.6")).toBeNull();
+    expect(enlaceConMonto({ ...o, enlace: o.enlace.replace("asset_code=USDC", "asset_code=EURC") }, "24.6")).toBeNull();
+  });
+
+  it("con un monto que no es un monto positivo, null", () => {
+    for (const m of ["", "0", "0.0000000", "-1", "-0.5", "abc", "1e3", "24,6", " 24.6", "24.6 ", "24.12345678", ".5", "5.", "NaN", "Infinity"]) expect(enlaceConMonto(o, m), JSON.stringify(m)).toBeNull();
+  });
+
+  it("el límite del monto: 15 dígitos enteros y 7 decimales es lo más que acepta, con 16 enteros da null", () => {
+    // Lo que el lector de la orden acepta (`MONTO`, hasta 15 enteros y 7 decimales) es también lo que acepta este enlace.
+    const maximo = "999999999999999.9999999";
+    expect(enlaceConMonto(o, maximo)).toBe(enlace({ destino: DESTINO, usdc: maximo, nota: NOTA }));
+    expect(enlaceConMonto(o, "999999999999999")).toBe(enlace({ destino: DESTINO, usdc: "999999999999999", nota: NOTA }));
+    expect(enlaceConMonto(o, "1000000000000000")).toBeNull();
+    expect(enlaceConMonto(o, "1234567890123456.5")).toBeNull();
+  });
+
+  it("con ceros a la izquierda (007) hoy lo da por bueno y lo deja tal cual: el lector del monto los acepta", () => {
+    // Fija lo que el código hace hoy: no los quita ni los rechaza. El monto de un pago a medias sale de `montoQueFalta`, que no los trae.
+    expect(enlaceConMonto(o, "007")).toBe(enlace({ destino: DESTINO, usdc: "007", nota: NOTA }));
+    expect(enlaceConMonto(o, "007")).toContain("amount=007&");
+  });
+
+  it("con amount repetido, en cualquier lugar del enlace, null", () => {
+    expect(enlaceConMonto({ ...o, enlace: `${PREFIJO}amount=1&${o.enlace.slice(PREFIJO.length)}` }, "24.6")).toBeNull();
+    expect(enlaceConMonto({ ...o, enlace: o.enlace.replace("amount=25&", "amount=25&amount=25&") }, "24.6")).toBeNull();
+    expect(enlaceConMonto({ ...o, enlace: o.enlace.replace("amount=25&", "amount=25&amount=24.6&") }, "24.6")).toBeNull();
+  });
+
+  it("con las claves en otro orden, cambia solo el monto y deja el orden que trae", () => {
+    const q = claves(o.enlace);
+    const otroOrden = `${PREFIJO}${new URLSearchParams({ memo_type: q.memo_type as string, memo: q.memo as string, asset_issuer: q.asset_issuer as string, asset_code: q.asset_code as string, amount: "25", destination: q.destination as string }).toString()}`;
+    expect(otroOrden).not.toBe(o.enlace);
+    const nuevo = enlaceConMonto({ ...o, enlace: otroOrden }, "24.6");
+    expect(nuevo).toBe(otroOrden.replace("amount=25&", "amount=24.6&"));
+    expect(claves(nuevo as string)).toEqual({ ...q, amount: "24.6" });
   });
 });
 

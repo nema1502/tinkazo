@@ -6,6 +6,7 @@ import { T } from "../i18n";
 import type { OrdenDePago } from "../stellar/alta-api";
 import { memoIdDe } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
+import { DESTINO_DE_PRUEBA, enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
 import { ACCESO_LIBRE, type AccesoEnLaVista, type EntradaVista, type PagoEnLaVista, type Texto, pagoInicial, vistaDe } from "./cuenta-lista-estado";
 import { type EstadoDelPaquete, type FaseDelPaquete, paqueteInicial, vistaDelPaquete } from "./pago-paquete";
 
@@ -30,10 +31,10 @@ const orden = (producto = "alta", usdc = "3"): OrdenDePago => ({
   producto,
   usdc,
   sorteos: 3,
-  destino: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+  destino: DESTINO_DE_PRUEBA,
   nota: "tk:o:ABCD2345",
   memoId: memoIdDe("ABCD2345") as string,
-  enlace: "web+stellar:pay?destination=GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
+  enlace: enlaceDePagoDePrueba({ destino: DESTINO_DE_PRUEBA, usdc, nota: "tk:o:ABCD2345" }),
   vence: Date.UTC(2026, 10, 19, 15, 0),
 });
 

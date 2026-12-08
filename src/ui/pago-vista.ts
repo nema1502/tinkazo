@@ -1,5 +1,6 @@
-import { type ErrorDeAlta, type OrdenDePago, fechaDeAlta } from "../stellar/alta-api";
+import { type ErrorDeAlta, type OrdenDePago, enlaceConMonto, fechaDeAlta } from "../stellar/alta-api";
 import { montoVisible } from "../stellar/alta-oferta";
+import { faltaPara } from "../stellar/saldo-dolares";
 import type { Texto } from "./cuenta-lista-estado";
 
 /**
@@ -9,7 +10,8 @@ import type { Texto } from "./cuenta-lista-estado";
  * - Solo medios automáticos: el pago lo reconoce el servidor solo, sin que nadie lo confirme a mano. Los medios salen de
  *   una lista (`MEDIOS_DE_PAGO`), y hoy la lista tiene uno: la transferencia con la nota de la orden. Con uno solo no se
  *   pregunta cómo pagar; con más, la pregunta va antes de pedir la orden, sin rehacer la pantalla.
- * - La cuenta, el monto, la nota, el enlace y el vencimiento salen de la orden, tal cual: ninguno se arma acá.
+ * - La cuenta, el monto, la nota, el enlace y el vencimiento salen de la orden, tal cual: ninguno se arma acá. La única
+ *   excepción es un pago a medias: el monto y el enlace son lo que falta (`montoQueFalta`), nunca el total de la orden.
  * - Poco texto: a la vista, una sola línea (cómo pagar, o lo que pasó con el pago, o el error) y los datos con su
  *   rótulo. Lo demás (para qué cuenta es, qué apps sirven, por qué la nota, hasta cuándo vale y qué pasa si sobra) va
  *   plegado en Más detalles, dentro del panel.
@@ -30,7 +32,7 @@ export const MEDIOS_DE_PAGO: readonly MedioDePago[] = Object.freeze([Object.free
 /**
  * Lo que se muestra para pagar, todo de la orden: a qué cuenta (`destino`), cuánto (`usdc` para copiar, `monto` para
  * leer), con qué nota, el enlace de pago y hasta cuándo vale. `correo`: para qué cuenta es, tapado como en el resto.
- * `detalles`: lo que va plegado en Más detalles.
+ * `detalles`: lo que va plegado en Más detalles. Con un pago a medias, `usdc`, `monto` y `enlace` dicen lo que falta.
  */
 export interface PanelDePago {
   correo: string;
@@ -42,7 +44,8 @@ export interface PanelDePago {
   nota: string;
   /** La nota numérica de la orden (`memoId`, `alta-api.ts`), para las apps que solo aceptan números: se copia tal cual. */
   memoId: string;
-  enlace: string;
+  /** El enlace de pago, o `null` si con lo que falta no se pudo armar uno que se compruebe (no se muestra ni el QR ni Abrir). */
+  enlace: string | null;
   vence: number;
   detalles: Texto[];
   /** Con saldo en la cuenta que no alcanza (`pago-saldo.ts`): lo que hay y lo que falta, como un renglón de datos. */
@@ -86,25 +89,52 @@ export function detallesDelPago(o: OrdenDePago, correo: string, idioma: "es" | "
 }
 
 /**
- * Los datos para pagar, de la orden tal cual. `saldo`: el renglón del saldo que no alcanza, si lo hay. `cambio`: se
- * ofrece Estoy en Bolivia. `noLlego`: después de «No llegó», los otros dos casos de un pago que no llega (otra moneda,
- * sin la nota o con otra) se suman plegados a Más detalles; el de la red equivocada ya se ve en la nota del panel.
+ * Lo que todavía hay que mandar de un pago a medias, como número con punto y sin ceros de más (`24.6`), que es lo que
+ * se copia y lo que lleva el enlace. `null` si no hay un pago a medias: nada llegó, o lo que llegó ya cubre el total (un
+ * estado que el servidor da por pagado; si aparece igual, el panel sigue mostrando el total, como la nota de la ventana).
  */
-export function panelDe(o: OrdenDePago, correo: string, idioma: "es" | "en", saldo?: Texto | null, cambio = false, noLlego = false): PanelDePago {
+export function montoQueFalta(falta: { recibido: string; total: string } | null | undefined): string | null {
+  if (!falta || !/[1-9]/.test(falta.recibido)) return null;
+  const resto = faltaPara(falta.recibido, falta.total);
+  if (!/[1-9]/.test(resto)) return null;
+  return resto.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
+/**
+ * Los datos para pagar, de la orden tal cual. `saldo`: el renglón del saldo que no alcanza, si lo hay. `cambio`: se
+ * ofrece Estoy en Bolivia, salvo con un pago a medias (el QR del banco no puede terminar una orden que ya recibió algo).
+ * `noLlego`: después de «No llegó», los otros dos casos de un pago que no llega (otra moneda,
+ * sin la nota o con otra) se suman plegados a Más detalles; el de la red equivocada ya se ve en la nota del panel.
+ * `falta`: lo que llegó de un pago a medias. Con eso, el monto es lo que falta (quien copia el total paga de más) y el
+ * enlace lleva ese monto: si no se puede armar comprobado (`enlaceConMonto`), sin enlace. Con un pago a medias, el panel
+ * tampoco lleva el renglón del saldo (`saldo`) aunque se lo pasen: el saldo no se usa y diría otro faltante que el Monto.
+ */
+export function panelDe(
+  o: OrdenDePago,
+  correo: string,
+  idioma: "es" | "en",
+  saldo?: Texto | null,
+  cambio = false,
+  noLlego = false,
+  falta: { recibido: string; total: string } | null = null,
+): PanelDePago {
   const detalles = detallesDelPago(o, correo, idioma);
+  const resto = montoQueFalta(falta);
+  const usdc = resto ?? o.usdc;
   return {
     correo,
     destino: o.destino,
     cuentaCorta: cuentaCorta(o.destino),
-    usdc: o.usdc,
-    monto: montoVisible(o.usdc, idioma),
+    usdc,
+    monto: montoVisible(usdc, idioma),
     nota: o.nota,
     memoId: o.memoId,
-    enlace: o.enlace,
+    enlace: resto === null ? o.enlace : enlaceConMonto(o, resto),
     vence: o.vence,
     detalles: noLlego ? [...detalles, { clave: "pagoOtraMoneda" }, { clave: "pagoOtraNotaEnviada" }] : detalles,
-    ...(saldo ? { saldo } : {}),
-    ...(cambio ? { cambio: { clave: "compraEstoy" } } : {}),
+    // Con un pago a medias el saldo no se usa (pagaría el total): el renglón de lo que falta de saldo contradiría al Monto.
+    ...(saldo && resto === null ? { saldo } : {}),
+    ...(cambio && resto === null ? { cambio: { clave: "compraEstoy" } } : {}),
   };
 }
 

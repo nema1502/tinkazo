@@ -195,11 +195,6 @@ export interface AccesoDelPaso {
   pago?(id: string): Promise<ResultadoDeAlta<PagoDeOrden>>;
   /** Pagar con el saldo de la cuenta (`pago-saldo.ts`): solo con `VITE_PAGO_CON_SALDO` y la billetera del proveedor. */
   saldo?: PagoConSaldo;
-  /**
-   * Antes de pagar con el saldo, preguntar cómo está la orden (`pago`): solo con la compra con QR en el build
-   * (`compraQrActiva`). Sin ella, como siempre.
-   */
-  preguntarAntesDePagar?: boolean;
 }
 
 /** Lo que sigue al canje, en orden. */
@@ -321,6 +316,8 @@ const TOPE_LECTURA_MS = 10_000;
  */
 // La lectura espera el token (con su ventana paciente de #88) y después el pedido: cubre el más largo de los dos topes del token.
 export const TOPE_LECTURA_SERVIDOR_MS = Math.max(TOPE_TOKEN_MS, VENTANA_TOKEN_MS) + ESPERA_MS + 1_000;
+/** La orden del paquete que no se pudo pedir por la red: su texto y Probar de nuevo. */
+const SIN_RED_DE_LA_ORDEN: ErrorDeAlta = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
 /** Lo más que espera «Cerrar sesión» antes de cerrar el paso igual. */
 export const TOPE_CERRAR_MS = 12_000;
 /** Un toque en la principal no cuenta si cambió de acción hace menos que esto (o si el paso recién se abrió). */
@@ -421,8 +418,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   const promesa = new Promise<boolean>((r) => (resolver = r));
   let op: OpcionesDelPaso = { ...opciones };
   const subir = (o: OpcionesDelPaso): void => {
-    // «Usar un cupón» con el paso ya abierto: el campo, salvo que ya haya un cupón guardado.
-    if (o.cupon === "escribir" && !acc.pideCupon && acc.canjeado === null) {
+    // «Usar un cupón» con el paso ya abierto: el campo, salvo que ya haya un cupón guardado. Con un pago por confirmar,
+    // no: la persona ya pagó y la caja sigue con su pago.
+    if (o.cupon === "escribir" && !acc.pideCupon && acc.canjeado === null && !pagoPorConfirmar) {
       acc.pideCupon = true;
       if (!cuponEnMano()) acc.escribiendo = true;
     }
@@ -529,6 +527,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let sondeoDelPago: Sondeo | null = null;
   /** Lo que se pidió de la orden: la respuesta de un pedido viejo no pisa la de uno nuevo. */
   let pedidosDeOrden = 0;
+  /**
+   * Una orden pagada cuyo acceso el estado todavía no confirmó: Probar de nuevo vuelve a leer el acceso por
+   * `alLlegarElPago`, que con el acceso sigue el camino del pago recibido.
+   */
+  let pagoPorConfirmar = false;
+  /** Cuántas veces llegó un pago por confirmar: un canje que lo ve cambiar mientras estaba en camino calla lo que no salió. */
+  let pagosLlegados = 0;
+  /** Sube cada vez que se aplica un acceso: una lectura de fondo que vuelve después de otra más nueva no la pisa. */
+  let versionDelAcceso = 0;
   /** El panel con los datos de la orden, armado una vez por orden y por idioma: así no se pierde «Copiado» al repintar. */
   let panelArmado: PanelArmado | null = null;
   /** El repintado del momento en que vence la nota que se está mostrando. */
@@ -1351,7 +1358,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /** Lo que dijo el servidor del acceso. */
   function aplicarAcceso(r: ResultadoDeAlta<EstadoDeAlta>): void {
+    versionDelAcceso += 1;
     if (r.ok) {
+      // Con el acceso dado, por el camino que sea, ya no queda un pago por confirmar.
+      if (r.datos.acceso !== "ninguno") pagoPorConfirmar = false;
       acc.estado = r.datos.acceso === "ninguno" ? "ninguno" : "con";
       acc.por = r.datos.acceso === "ninguno" ? null : r.datos.acceso;
       acc.fondeo = r.datos.fondeo;
@@ -1404,9 +1414,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /**
    * Al volver con una orden abierta (y con la compra en el build): antes de pintar, una sola pregunta por su pago, en vez
    * de tirarla. Si ya está pagada, el acceso lo vuelve a decir el servidor (`/v1/alta/estado`, que ya la cuenta como
-   * pago): el sitio no lo da por su cuenta, y antes del voto se pregunta otra vez como siempre (`accesoParaVotar`). Si no
-   * está pagada, la orden y lo que llegó quedan guardados (`acc.orden`, `acc.cobro`). Si el pago no contesta, el acceso
-   * que ya se leyó vale igual: la orden no traba nada.
+   * pago): el sitio no lo da por su cuenta, y antes del voto se pregunta otra vez como siempre (`accesoParaVotar`). Si el
+   * estado no lo confirma, queda su motivo con Probar de nuevo, que lo vuelve a leer por el camino del pago recibido, como
+   * después de Ya pagué. Si no está pagada, la orden y lo que llegó quedan guardados (`acc.orden`, `acc.cobro`). Si el
+   * pago no contesta, el acceso que ya se leyó vale igual: la orden no traba nada.
    */
   async function retomarLaOrden(r: Extract<ResultadoDeAlta<EstadoDeAlta>, { ok: true }>): Promise<ResultadoDeAlta<EstadoDeAlta>> {
     const o = r.datos.orden;
@@ -1430,12 +1441,19 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     try {
       otra = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
     } catch {
-      return r;
+      otra = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
-    if (cerrado || !otra.ok || otra.datos.acceso === "ninguno") return r;
+    if (cerrado) return r;
     acc.orden = null;
-    st.aviso = "pagoListo";
-    return otra;
+    if (otra.ok && otra.datos.acceso !== "ninguno") {
+      st.aviso = "pagoListo";
+      return otra;
+    }
+    if (!otra.ok && otra.clave === "altaErrCuentaDeOtro") return otra;
+    // Pagada y sin el acceso confirmado: su motivo, con Probar de nuevo, aunque no haya paquete a la venta.
+    pagoPorConfirmar = true;
+    const motivo = otra.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(otra);
+    return { ok: false, clave: motivo.clave, vars: motivo.vars ?? {}, motivo: otra.ok ? "sin-red" : otra.motivo, estado: otra.ok ? 0 : otra.estado };
   }
 
   /* ------------------------------------------------ la compra del primer paquete */
@@ -1452,11 +1470,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * Al volver con la orden del primer paquete sin pagar: se pide la orden entera (el servidor devuelve la misma mientras
-   * siga abierta), para mostrar otra vez a dónde pagar, y lo que ya llegó. Nadie mira solo hasta que la persona toque «Ya
-   * pagué». Si no se puede pedir, la caja sigue como estaba: no se inventa ningún dato.
+   * siga abierta), para mostrar otra vez a dónde pagar, y lo que ya llegó. Nadie mira solo hasta que la persona toque Ya
+   * pagué. Si no se puede pedir, o no se sabe cuánto le llegó, la caja sigue como estaba: no se inventa ningún dato.
+   * `cobro`: lo que contestó la pregunta por su pago al volver, o `null` si no contestó. Sin respuesta, en esta apertura
+   * no se pregunta el pago otra vez (el servicio acaba de fallar). Si el estado trae lo recibido (el servicio lo manda
+   * siempre), se pide la orden y, si es la misma, se muestra con lo que falta según el estado: dos pedidos, el pago y la
+   * orden. Si el estado no lo trae, no se pide nada. Si la orden que vuelve es otra, no se muestra nada.
    */
   async function retomarLosDatos(o: OrdenAbierta, cobro: Extract<PagoDeOrden, { pagada: false }> | null): Promise<void> {
     if (!compraEnElBuild || !acceso?.orden || o.producto !== "alta") return;
+    // Sin respuesta y sin lo que trae el estado, no hay cómo saber cuánto le llegó: ni se pide la orden.
+    if (!cobro && o.recibido === undefined) return;
     const n = ++pedidosDeOrden;
     let r: ResultadoDeAlta<OrdenDePago> | null;
     try {
@@ -1465,8 +1489,17 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       r = null;
     }
     if (cerrado || n !== pedidosDeOrden || !r?.ok) return;
-    const misma = r.datos.id === o.id;
-    ponerLaOrden(r.datos, misma ? (cobro ? faltaDe(cobro.recibido, cobro.total) : faltaDe(o.recibido, o.usdc)) : null);
+    const orden = r.datos;
+    // Lo que ya llegó a esa orden: lo leído al volver, o lo que trae el estado. Si es otra orden, o de esta no se sabe
+    // cuánto le llegó, se pregunta antes de mostrarla. Sin saberlo, la caja sigue como estaba: con una parte ya llegada,
+    // el total pagaría de más.
+    if (orden.id === o.id && cobro) return ponerLaOrden(orden, faltaDe(cobro.recibido, cobro.total));
+    if (orden.id === o.id && o.recibido !== undefined) return ponerLaOrden(orden, faltaDe(o.recibido, o.usdc));
+    // Otra orden: se pregunta por su pago antes de mostrarla. Si la pregunta de recién no contestó, no se muestra nada.
+    if (!cobro) return;
+    const p = await leerElPagoDe(orden.id);
+    if (cerrado || n !== pedidosDeOrden || !p?.ok || p.datos.pagada) return;
+    ponerLaOrden(orden, faltaDe(p.datos.recibido, p.datos.total));
   }
 
   /** La orden en mano, para pagarla: de ahí salen la cuenta, el monto y la nota. */
@@ -1557,40 +1590,45 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     return pedirLaOrden();
   }
 
+  /** Cómo está el pago de una orden, una sola pregunta con el tope de siempre. `null` sin respuesta o sin cómo preguntar. */
+  async function leerElPagoDe(id: string): Promise<ResultadoDeAlta<PagoDeOrden> | null> {
+    try {
+      return acceso?.pago ? await conTopeSimple(acceso.pago(id), TOPE_LECTURA_SERVIDOR_MS) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Pagar con el saldo, desde la confirmación propia. Después, el acceso lo dice el servidor (`mirarElPago`). */
   async function pagarConSaldo(): Promise<void> {
     const o = compra.orden;
     const saldo = acceso?.saldo;
-    if (!saldo || !o || compra.medio !== "saldo" || compra.saldoFase !== "confirmar" || compra.incierto) return;
+    if (!acceso || !saldo || !o || compra.medio !== "saldo" || compra.saldoFase !== "confirmar" || compra.incierto) return;
     compra.saldoFase = "pagando";
     compra.motivo = null;
     compra.error = null;
     pintar();
-    // Con la compra con QR en el build, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin
-    // nada recibido. Pagada, se mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra
-    // app. Sin respuesta, no se manda nada. Sin la compra con QR, como siempre.
-    if (acceso?.pago && acceso.preguntarAntesDePagar) {
-      let antes: ResultadoDeAlta<PagoDeOrden> | null;
-      try {
-        antes = await conTopeSimple(acceso.pago(o.id), TOPE_LECTURA_SERVIDOR_MS);
-      } catch {
-        antes = null;
-      }
-      if (cerrado || compra.orden !== o) return;
-      if (!antes || !antes.ok) {
-        compra.saldoFase = "confirmar";
-        compra.motivo = "red";
-        return pintar();
-      }
-      if (antes.datos.pagada) {
-        compra.saldoFase = "mirando";
-        return mirarElPago();
-      }
-      if (/[1-9]/.test(antes.datos.recibido)) {
-        compra.saldoFase = "confirmar";
-        compra.medio = "app";
-        return mirarElPago();
-      }
+    // Siempre, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin nada recibido. Pagada, se
+    // mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra app: el saldo pagaría el
+    // total y lo ya llegado se pagaría dos veces. Sin respuesta, o sin cómo preguntar, no se manda nada.
+    const antes = await leerElPagoDe(o.id);
+    if (cerrado || compra.orden !== o) return;
+    if (!antes || !antes.ok) {
+      compra.saldoFase = "confirmar";
+      compra.motivo = "red";
+      return pintar();
+    }
+    if (antes.datos.pagada) {
+      compra.saldoFase = "mirando";
+      return mirarElPago();
+    }
+    if (/[1-9]/.test(antes.datos.recibido)) {
+      compra.saldoFase = "confirmar";
+      compra.medio = "app";
+      // Lo recién leído ya dice lo que falta: el primer pintado no sale con el total y la consulta que sigue puede fallar.
+      compra.falta = faltaDe(antes.datos.recibido, antes.datos.total);
+      compra.noVisto = compra.falta === null;
+      return mirarElPago();
     }
     let r: Awaited<ReturnType<PagoConSaldo["pagar"]>>;
     try {
@@ -1619,8 +1657,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   }
 
   /**
-   * Pide la orden del primer paquete. Bien: los datos para pagar. Si el paquete dejó de venderse, se dice por qué y no se
-   * ofrece más; con el acceso ya dado, se vuelve a preguntar el acceso; lo demás, con su texto y «Probar de nuevo».
+   * Pide la orden del primer paquete y, antes de mostrarla, cómo está su pago. Sin pagar: los datos para pagar, con lo
+   * que falta si ya llegó una parte. Pagada: la orden no queda a la vista y el acceso lo dice el servidor. Sin saber cómo
+   * está, como sin red. Si el paquete dejó de venderse, se dice por qué y no se ofrece más. Con el acceso ya dado, se
+   * vuelve a preguntar el acceso. Lo demás, con su texto y Probar de nuevo.
    */
   async function pedirLaOrden(producto = compra.alta?.id): Promise<void> {
     if (!acceso?.orden || !producto || compra.fase === "pidiendo") return;
@@ -1633,13 +1673,27 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     try {
       r = await conTopeSimple(acceso.orden(producto), TOPE_LECTURA_SERVIDOR_MS);
     } catch {
-      r = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
+      r = SIN_RED_DE_LA_ORDEN;
     }
     if (cerrado || n !== pedidosDeOrden) return;
     if (r.ok) {
-      ponerLaOrden(r.datos, null);
-      pintar();
-      return;
+      const o = r.datos;
+      // Mientras siga abierta, el servidor devuelve la misma orden, y la orden no dice cuánto le llegó: antes de guardarla
+      // y de mostrar sus datos, cómo está su pago. Sin saberlo no se muestra nada para pagar (con una parte ya llegada, el
+      // total pagaría de más): como si la orden no se hubiera podido pedir por la red. La sesión vencida, como siempre.
+      const p = await leerElPagoDe(o.id);
+      if (cerrado || n !== pedidosDeOrden) return;
+      if (p?.ok) {
+        // Pagada: la orden no se guarda para pagar y el acceso lo dice el servidor (`alLlegarElPago`, que suelta la orden
+        // antes de esperar el estado). Si todavía no lo da, queda su motivo y Probar de nuevo vuelve a leer el acceso.
+        if (p.datos.pagada) return alLlegarElPago();
+        ponerLaOrden(o, faltaDe(p.datos.recibido, p.datos.total));
+        // Con una parte ya llegada, el saldo pagaría el total: lo que falta va por los datos para pagar.
+        if (compra.falta !== null && compra.medio === "saldo") compra.medio = "app";
+        pintar();
+        return;
+      }
+      r = p && !p.ok && p.clave === "clErrSesion" ? p : SIN_RED_DE_LA_ORDEN;
     }
     volverDeLaCompra();
     if (r.motivo === "ya-tiene-acceso") return leerAcceso();
@@ -1704,11 +1758,29 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * Llegó el pago: el acceso lo dice el servidor (`/v1/alta/estado`), nunca el sitio. Con el acceso, «Recibimos tu pago.»
-   * y «Activar mi cuenta», que espera el toque de la persona. Si el estado todavía no lo ve, «Probar de nuevo» vuelve a
-   * mirar el pago.
+   * y «Activar mi cuenta», que espera el toque de la persona. La orden pagada se suelta antes de esperar el estado, como
+   * en Sumar sorteos: si el estado todavía no lo ve, queda su motivo sin ningún dato para pagar, y Probar de nuevo vuelve
+   * a leer el acceso por acá. No depende de que el paquete se siga vendiendo: con la orden pagada no se pide otra.
    */
   async function alLlegarElPago(): Promise<void> {
     if (!acceso) return;
+    // Pagada, por el sondeo o por la pregunta de antes de mostrarla: la orden ya no se paga y se suelta.
+    volverDeLaCompra();
+    // Con el acceso ya dado por otro camino (un cupón canjeado mientras se miraba el pago), no hay nada que confirmar.
+    if (accesoYaDado()) return conElAccesoYaDado();
+    // La persona ya pagó: si estaba escribiendo un cupón o se lo pidieron, sale de ahí (lo escrito queda en el campo, sin
+    // canjear). Mientras se lee el estado, la caja queda ocupada con Buscando tu pago, como mientras se mira el pago, y sin
+    // datos para pagar.
+    pagoPorConfirmar = true;
+    pagosLlegados += 1;
+    acc.escribiendo = false;
+    acc.pideCupon = false;
+    acc.estado = "ninguno";
+    acc.error = null;
+    acc.arreglo = "probar";
+    compra.fase = "pidiendo";
+    compra.buscando = true;
+    pintar();
     let e: ResultadoDeAlta<EstadoDeAlta>;
     try {
       e = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
@@ -1716,8 +1788,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       e = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
     if (cerrado) return;
+    volverDeLaCompra();
+    // Un acceso dado mientras se leía (el canje de un cupón) no se pisa.
+    if (accesoYaDado()) return conElAccesoYaDado();
     if (e.ok && e.datos.acceso !== "ninguno") {
-      volverDeLaCompra();
       acc.orden = null;
       acc.cobro = null;
       aplicarAcceso(e);
@@ -1727,14 +1801,51 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       return;
     }
     if (!e.ok && e.clave === "altaErrCuentaDeOtro") {
-      volverDeLaCompra();
+      pagoPorConfirmar = false;
       aplicarAcceso(e);
       pintar();
       return;
     }
-    compra.error = e.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(e);
-    compra.arreglo = e.ok ? "probar" : arregloDe(e);
+    // Sin el acceso: su motivo, con Probar de nuevo, el mismo camino que el error del acceso (`pagoPorConfirmar`).
+    acc.estado = "error";
+    acc.error = e.ok ? { clave: "pagoErrRed" } : textoDelErrorDelPago(e);
+    acc.arreglo = e.ok ? "probar" : arregloDe(e);
     pintar();
+  }
+
+  /** El acceso ya está dado. Se pregunta con una función: lo que pasa mientras se espera (un canje) lo cambia. */
+  function accesoYaDado(): boolean {
+    return acc.estado === "con";
+  }
+
+  /**
+   * Una orden pagada cuando el acceso ya está dado: la caja sigue como estaba, sin la orden y sin pago por confirmar. El
+   * servidor ya sumó lo pagado: el acceso y el cupo se leen otra vez de fondo.
+   */
+  function conElAccesoYaDado(): void {
+    pagoPorConfirmar = false;
+    pintar();
+    void releerElAccesoDeFondo();
+  }
+
+  /**
+   * El acceso y el cupo, leídos otra vez de fondo, como después de activar. Si la lectura falla o todavía no ve el acceso,
+   * no cambia nada de lo que se ve: el acceso ya dado no se pisa. Tampoco si mientras tanto se aplicó otro acceso, más
+   * nuevo, o corre la cadena o quedó su falla: lo de ellas manda.
+   */
+  async function releerElAccesoDeFondo(): Promise<void> {
+    if (!acceso) return;
+    const version = versionDelAcceso;
+    try {
+      const r = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
+      if (r.ok && r.datos.acceso !== "ninguno" && !cerrado && !acc.cadena && !acc.fallo && version === versionDelAcceso) {
+        aplicarAcceso(r);
+        pintar();
+      }
+    } catch {
+      /* de fondo: lo que no contestó no cambia lo que se ve */
+    }
+    acceso.refrescarCupo();
   }
 
   /**
@@ -1823,14 +1934,26 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       return;
     }
     if (acc.escribiendo) acceso.guardarCupon(codigo);
+    // Con un cupón, lo que siga lo dice su canje: un pago de antes sin confirmar ya no manda en Probar de nuevo.
+    pagoPorConfirmar = false;
     acc.error = null;
     st.falla = null;
     st.aviso = null;
     correr("canjeando");
     pintar();
+    const pagosAntes = pagosLlegados;
     const r = await canjearUnaVez(acceso, codigo);
     if (cerrado) return;
     correr(null);
+    // Si mientras este canje estaba en camino llegó el pago, la persona ya pagó: lo que no salió del cupón se calla, no
+    // vuelve a abrir el campo ni tapa la caja del pago, que sigue su camino. Sin eso (también mientras se mira un pago que
+    // no llegó), como siempre.
+    const llegoElPago = pagosLlegados !== pagosAntes;
+    if (!r.ok && llegoElPago) {
+      if (CUPON_QUE_NO_SIRVE.has(r.motivo)) acceso.olvidarCupon();
+      pintar();
+      return;
+    }
     if (!r.ok) {
       acc.error = { clave: r.clave, vars: r.vars };
       acc.arreglo = arregloDe(r);
@@ -1851,6 +1974,12 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // El mismo cupón otra vez, y ya gastado: el servidor no suma nada y no quedan sorteos. Seguir llevaba a «Listo» y la
     // compuerta volvía a «Se te acabaron» sin decir por qué: se dice que ese cupón ya se usó, como un cupón que no sirve.
     if (r.datos.repetido && r.datos.sorteosSumados === 0 && r.datos.sorteos.quedan === 0) {
+      // Con el pago llegado mientras se canjeaba, como un cupón que no sirve: no vuelve a abrir el campo.
+      if (llegoElPago) {
+        acceso.olvidarCupon();
+        pintar();
+        return;
+      }
       acc.error = { clave: "altaErrUsado" };
       acc.arreglo = "probar";
       acceso.olvidarCupon();
@@ -1864,6 +1993,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
     // El servidor ya lo tiene: desde acá, nada vuelve a canjear.
     acc.codigoMalo = null;
+    versionDelAcceso += 1;
     acc.estado = "con";
     acc.por = "cupon";
     acc.delRegalo = false;
@@ -2332,7 +2462,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       case "reclamar":
         return usarBienvenida();
       case "leer-acceso":
-        return leerAcceso();
+        // Con una orden pagada sin el acceso confirmado, leerlo otra vez sigue el camino del pago recibido.
+        return pagoPorConfirmar ? alLlegarElPago() : leerAcceso();
       case "seguir-cupon":
         if (acc.fallo) return seguirCadena(acc.fallo);
         return;

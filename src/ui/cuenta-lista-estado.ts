@@ -847,7 +847,9 @@ function filaDelPago(e: EntradaVista, caja: CajaVista, p: PagoEnLaVista): Armado
   const volver: Secundario = { ...boton("volver-pago", "clVolver"), forma: "texto" };
   const conArreglo = (b: Boton): Boton | null => principalDelArreglo(e, p.arreglo, b);
   const medio = (m: MedioDePago): Boton => (m.id === "saldo" ? boton("pago-saldo", m.clave) : { ...boton("pago-medio", m.clave), medio: m.id });
-  if (p.fase === "pidiendo") return { caja: { ...base, estado: "haciendo", ocupada: true }, principal: ocupado("pago-medio", "pagoPreparando") };
+  // Pidiendo la orden. Con `buscando`, la orden ya está pagada y se lee el acceso: lo mismo que mientras se mira el pago,
+  // sin el panel.
+  if (p.fase === "pidiendo") return { caja: { ...base, estado: "haciendo", ocupada: true }, principal: p.buscando ? ocupado("ya-pague", "pagoBuscando") : ocupado("pago-medio", "pagoPreparando") };
   const o = p.orden;
   const saldo = p.conSaldo?.saldo ?? null;
   if (p.fase === "elegir" || !o) {
@@ -899,7 +901,7 @@ function filaDelPago(e: EntradaVista, caja: CajaVista, p: PagoEnLaVista): Armado
     };
   }
   const corto = p.conSaldo?.corto ?? null;
-  const panel: PanelDePago = panelDe(o, e.correoSesion, p.idioma, corto ? textoDelCorto(corto, p.idioma) : null, !!p.cambio, p.noLlego);
+  const panel: PanelDePago = panelDe(o, e.correoSesion, p.idioma, corto ? textoDelCorto(corto, p.idioma) : null, !!p.cambio, p.noLlego, p.falta);
   // Mientras se paga, el cupón y las salidas van de texto: lo que pesa a la vista son los datos y Ya pagué.
   const secundarios: Secundario[] = [{ ...boton("tengo-cupon", "altaTengoCupon"), forma: "texto" }];
   if (p.tarda && !p.noLlego && !p.buscando) secundarios.push({ ...boton("no-llego", "pagoNoLlegoBoton"), forma: "texto" });

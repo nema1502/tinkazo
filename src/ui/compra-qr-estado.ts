@@ -1,5 +1,5 @@
 import { TEXTOS_COMPRA } from "../compra-textos";
-import type { OrdenDePago } from "../stellar/alta-api";
+import { type OrdenDePago, enlaceConMonto } from "../stellar/alta-api";
 import { type ProductoALaVenta, montoVisible, varsDelProducto } from "../stellar/alta-oferta";
 import { stroopsDe } from "../stellar/pagos";
 import {
@@ -21,7 +21,7 @@ import {
   tiempoQueFalta,
 } from "../stellar/rampa-pollar";
 import type { Texto } from "./cuenta-lista-estado";
-import { cuentaCorta } from "./pago-vista";
+import { cuentaCorta, montoQueFalta } from "./pago-vista";
 
 /**
  * La compra con el QR del banco, sin DOM: de lo que se sabe (el paquete, el permiso del servidor, el saldo, la
@@ -78,8 +78,12 @@ export type PagoDelPaquete =
   /** La red o la persona lo cancelaron. */
   | { fase: "no-salio" }
   | { fase: "sin-patrocinio" }
-  /** Lo armado no coincidía con la orden (la regla o la cuenta de destino). */
-  | { fase: "raro" }
+  /**
+   * Lo armado no coincidía con la orden (la regla o la cuenta de destino), o la orden del paquete no se puede seguir.
+   * `orden`: la orden de la persona que ya recibió una parte (lo vio la apertura). Esa plata va en camino a Tinkazo, no
+   * está en el saldo, y el número de la compra es el de esa orden.
+   */
+  | { fase: "raro"; orden?: string }
   | { fase: "sin-saldo" }
   /** El paquete dejó de venderse (`pago-apagado` o `producto`). */
   | { fase: "no-vende" }
@@ -110,6 +114,21 @@ export interface AprobacionEnLaVentana {
   fallo?: boolean;
   /** Se está aprobando ahora. */
   enCurso?: boolean;
+}
+
+/** Lo que el servidor da por pagado de una orden del paquete (`/v1/alta/pago`), con el id de la orden de la que se leyó. */
+export interface CobroDeLaOrden {
+  orden: string;
+  /** El paquete de esa orden. */
+  producto: string;
+  /**
+   * La orden lleva el recargo del QR: está atada a una compra con QR y trae `precio` y `recargo`. Con el recargo de la
+   * compra en cero, el servidor la ata igual y manda `recargo` en "0" y `precio` igual al total: también cuenta.
+   */
+  conRecargo: boolean;
+  total: string;
+  minimo: string;
+  recibido?: string;
 }
 
 export interface LoQueSeSabe {
@@ -158,8 +177,13 @@ export interface LoQueSeSabe {
    * empiece vacío, la pantalla es la de ese pago y nunca pide pagar de nuevo ni lo que falta.
    */
   pagoEnviado?: boolean;
-  /** Lo que el servidor da por pagado de la orden del paquete (`/v1/alta/pago`): el total, el mínimo y lo que ya recibió. */
-  cobro?: { total: string; minimo: string; recibido?: string } | null;
+  /**
+   * Lo que el servidor da por pagado de la orden del paquete (`/v1/alta/pago`): de qué orden se leyó, el total, el mínimo
+   * y lo que ya recibió. Lo que se muestra o se firma de una orden lo usa solo con esa orden a la vista (`cobroDeLaOrden`).
+   * La cuenta de la carga lo usa también con la orden dejada dentro de la misma compra, y descuenta lo recibido solo si
+   * es de una orden con el recargo (`cuentaDeLaCarga`). Se suelta cuando llega otra orden o se cambia de paquete.
+   */
+  cobro?: CobroDeLaOrden | null;
   /** La orden del paquete, para pagar desde otra app. */
   ordenDelPaquete?: OrdenDePago | null;
   /**
@@ -285,13 +309,18 @@ export interface BotonDeCompra extends Texto {
   forma?: "boton" | "enlace";
 }
 
-/** Lo que hace falta para pagar desde otra app, de la orden del paquete tal cual. La cuenta va corta a la vista. */
+/**
+ * Lo que hace falta para pagar desde otra app, de la orden del paquete: la cuenta, la nota y el vencimiento, tal cual. El
+ * monto y el enlace son los de la orden, salvo con un pago a medias de esa orden: ahí dicen lo que falta. La cuenta va
+ * corta a la vista.
+ */
 export interface PagoDesdeOtraApp {
   monto: string;
   nota: string;
   cuenta: string;
   cuentaCorta: string;
-  enlace: string;
+  /** El enlace de pago, o `null` si con lo que falta de un pago a medias no se pudo armar uno comprobado (sin QR ni Abrir). */
+  enlace: string | null;
   vence: number;
 }
 
@@ -430,8 +459,11 @@ function idDeLaOrden(orden: unknown): string | null {
 function numeroDeLaCompra(s: LoQueSeSabe): string | null {
   const id = s.carga ? idDeLaOrden(s.carga.orden) : null;
   if (id) return numeroDeCarga(id);
-  return s.ordenDelPaquete ? s.ordenDelPaquete.id.slice(-8).toUpperCase() : null;
+  return s.ordenDelPaquete ? numeroDeOrden(s.ordenDelPaquete.id) : null;
 }
+
+/** El número de compra de una orden del paquete: los últimos 8 de su id, en mayúsculas. */
+const numeroDeOrden = (id: string): string => id.slice(-8).toUpperCase();
 
 /** El enlace de Escribir a Tinkazo, con el número de compra en el asunto si lo hay. */
 export function correoDeAyuda(numero: string | null, idioma: "es" | "en"): string {
@@ -464,10 +496,13 @@ function pantallaBase(s: LoQueSeSabe): PantallaDeCompra {
   if (s.pagoEnviado) return pantallaDelPago(s, { fase: "no-se-sabe" });
   if (s.carga) return pantallaDeLaCarga(s, s.carga);
   if (s.saldo === null) return espera(s, "saldo");
-  // Una compra ya cargada cuya carga terminó: lo que llegó paga el total de la compra, que trae el recargo.
-  if (s.permiso?.cargada && s.permiso.total !== null && alcanza(s.saldo, s.permiso.total)) return pantallaDeLlegada(s);
-  // El saldo alcanza: un botón, sin cotizar ni pedir permiso. Antes de cargar, pagar con el saldo no lleva recargo.
-  if (!s.permiso?.cargada && alcanza(s.saldo, s.producto.usdc)) return pantallaDeSaldo(s, s.producto.usdc);
+  // Una compra ya cargada cuya carga terminó: lo que llegó paga lo que queda de la compra (`cuentaDeLaCarga`: el total,
+  // que trae el recargo, menos lo que ya recibió su orden). Sin el cobro leído, lo que queda es el total del permiso.
+  if (s.permiso?.cargada && s.permiso.total !== null && alcanzaParaLaCarga(s)) return pantallaDeLlegada(s);
+  // El saldo alcanza: un botón, sin cotizar ni pedir permiso. Antes de cargar, pagar con el saldo no lleva recargo. Con
+  // un pago a medias de la orden del paquete, el botón y lo que se firma son lo que falta, y alcanza con cubrir eso.
+  const conSaldo = faltaDeLaOrden(s) ?? s.producto.usdc;
+  if (!s.permiso?.cargada && alcanza(s.saldo, conSaldo)) return pantallaDeSaldo(s, conSaldo);
   if (s.medio === "app") return pantallaDeApp(s);
   return pantallaAntesDelQr(s);
 }
@@ -485,6 +520,58 @@ function espera(s: LoQueSeSabe, leer: PantallaDeCompra["leer"], donde: string | 
 
 /* ------------------------------------------------------------------ pagar con el saldo y desde otra app */
 
+/**
+ * El cobro, solo si es de la orden del paquete que se tiene a la vista: el de otra orden no dice nada de esta, y sin la
+ * orden a la vista no hay a qué atarlo. Es el de lo que se muestra o se firma de una orden (el monto y el enlace de Pagar
+ * desde otra app, el monto de Pagar con mi saldo).
+ */
+export function cobroDeLaOrden(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">): CobroDeLaOrden | null {
+  const c = s.cobro;
+  return c && s.ordenDelPaquete && c.orden === s.ordenDelPaquete.id ? c : null;
+}
+
+/**
+ * El cobro de la compra, para la cuenta de la carga: el de la orden a la vista o, si la orden se dejó para volver a
+ * pedirla (Estoy en Bolivia), el de la última orden de esta compra. Con otra orden a la vista, ninguno, y el de otro
+ * paquete que el de la compra de ahora, nunca. Lo que cuenta de él para la carga lo dice `cuentaDeLaCarga`. No sirve para
+ * lo que se muestra o se firma de una orden: quien firma vuelve a leer la orden y su pago antes.
+ */
+export function cobroDeLaCompra(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete" | "producto">): CobroDeLaOrden | null {
+  const c = s.cobro;
+  if (!c || c.producto !== s.producto.id) return null;
+  return !s.ordenDelPaquete || c.orden === s.ordenDelPaquete.id ? c : null;
+}
+
+/**
+ * La cuenta de la carga con QR. Con el cobro de una orden con el recargo (la de la compra ya cargada) valen su total y lo
+ * que recibió, aunque su total no sea el del permiso: la orden guarda el precio del día en que se creó y el permiso trae
+ * el de hoy. Con el de una orden sin el recargo (la de pagar desde otra app), que la carga nunca usa, vale el total del
+ * permiso y lo recibido no se descuenta, o el cobro si el permiso no trae total. Sin cobro, el total del permiso.
+ */
+export function cuentaDeLaCarga(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete" | "permiso" | "producto">): { total: string | null; recibido: string } {
+  const cobro = cobroDeLaCompra(s);
+  const delPermiso = s.permiso?.total ?? null;
+  if (!cobro) return { total: delPermiso, recibido: "0" };
+  if (cobro.conRecargo || delPermiso === null) return { total: cobro.total, recibido: cobro.recibido ?? "0" };
+  return { total: delPermiso, recibido: "0" };
+}
+
+/** El saldo cubre lo que queda de la compra con la cuenta de la carga: su total menos lo que ya recibió su orden. */
+function alcanzaParaLaCarga(s: LoQueSeSabe): boolean {
+  const c = cuentaDeLaCarga(s);
+  const total = stroops(c.total);
+  const saldo = stroops(s.saldo);
+  if (total === null || saldo === null) return false;
+  const recibido = stroops(c.recibido) ?? 0n;
+  return saldo >= (total > recibido ? total - recibido : 0n);
+}
+
+/** Lo que falta de un pago a medias de la orden del paquete (`montoQueFalta`), o `null`: nada llegó, o no se sabe de esa orden. */
+function faltaDeLaOrden(s: LoQueSeSabe): string | null {
+  const c = cobroDeLaOrden(s);
+  return montoQueFalta(c?.recibido === undefined ? null : { recibido: c.recibido, total: c.total });
+}
+
 function pantallaDeSaldo(s: LoQueSeSabe, precio: string): PantallaDeCompra {
   const saldo = stroops(s.saldo) ?? 0n;
   return pantalla("saldo", t("compraSaldoTitulo"), boton("pagar-paquete", "compraPagarSaldo", { vars: { precio: precioVisible(s, precio) } }), {
@@ -498,15 +585,24 @@ function pantallaDeSaldo(s: LoQueSeSabe, precio: string): PantallaDeCompra {
 function pantallaDeApp(s: LoQueSeSabe): PantallaDeCompra {
   const o = s.ordenDelPaquete;
   if (!o) return espera(s, null);
+  // Con un pago a medias de esta orden (lo que dice el servidor que llegó), el monto y el enlace son lo que falta, nunca el
+  // total: quien copia o escanea el total paga de más. Si ese enlace no se puede armar comprobado, no hay enlace. El cobro
+  // de otra orden no cuenta.
+  const resto = faltaDeLaOrden(s);
   // Con el recargo de una compra con QR en curso, el total de la orden lo trae: se dice cuánto, con el número del servidor.
+  // Con un pago a medias no va: el monto a la vista es lo que falta, y ese dato se leería como parte de lo que falta.
   const recargo = stroops(o.recargo);
-  const datos = recargo !== null && recargo > 0n ? [t("compraDatoMoneda"), datoEnDolares("compraDatoIncluyeRecargo", alCentavo(recargo, s.idioma))] : [t("compraDatoMoneda")];
+  const datos = resto === null && recargo !== null && recargo > 0n ? [t("compraDatoMoneda"), datoEnDolares("compraDatoIncluyeRecargo", alCentavo(recargo, s.idioma))] : [t("compraDatoMoneda")];
+  const monto = resto ?? o.usdc;
+  const enlaceDePago = resto === null ? o.enlace : enlaceConMonto(o, resto);
   return pantalla("app", t("compraAppTitulo"), boton("ya-pague-app", "pagoYaPague"), {
     linea: t("compraAppLinea"),
     datos,
-    enlace: enlace("estoy-en-bolivia", "compraEstoy"),
+    // Con un pago a medias no se ofrece el QR del banco: el servidor no reemplaza una orden que ya recibió algo por una
+    // con el recargo, así que esa carga no la podría terminar. Queda pagar lo que falta.
+    ...(resto === null ? { enlace: enlace("estoy-en-bolivia", "compraEstoy") } : {}),
     plegado: recargo !== null && recargo > 0n ? [t("compraRecargoPendiente"), t("compraNotaMemo"), t("compraSinDolares"), t("compraDesdeXlm")] : [t("compraNotaMemo"), t("compraSinDolares"), t("compraDesdeXlm")],
-    app: { monto: o.usdc, nota: o.nota, cuenta: o.destino, cuentaCorta: cuentaCorta(o.destino), enlace: o.enlace, vence: o.vence },
+    app: { monto, nota: o.nota, cuenta: o.destino, cuentaCorta: cuentaCorta(o.destino), enlace: enlaceDePago, vence: o.vence },
   });
 }
 
@@ -892,19 +988,23 @@ function pantallaDeAprobar(s: LoQueSeSabe, que: QueSeAprueba, despues: number, d
 function pantallaDeLlegada(s: LoQueSeSabe): PantallaDeCompra {
   const cuenta = "compraDondeCuenta";
   if (s.saldo === null) return espera(s, "saldo", cuenta);
+  // Lo que el servidor dice de la orden de esta compra, aunque la orden se haya dejado: el de otra orden no cuenta. Las
+  // esperas miran si se leyó, cuente o no lo recibido: leerlo otra vez no cambiaría la cuenta y se leería sin fin.
+  const cobro = cobroDeLaCompra(s);
   // Sin el permiso ni el cobro leídos, no se sabe el total: primero se lee. Que no se vende lo dice un permiso sin total.
-  if (!s.permiso && !s.cobro) return espera(s, "permiso", cuenta);
-  const total = stroops(s.cobro?.total ?? s.permiso?.total ?? null);
+  if (!s.permiso && !cobro) return espera(s, "permiso", cuenta);
+  const deLaCarga = cuentaDeLaCarga(s);
+  const total = stroops(deLaCarga.total);
   if (total === null) return noVende(s, true);
-  // Lo que el servidor ya recibió de esta orden no se vuelve a pedir.
-  const recibido = stroops(s.cobro?.recibido) ?? 0n;
+  // Lo que ya recibió la orden de esta compra no se vuelve a pedir. Lo de una orden sin el recargo no cuenta.
+  const recibido = stroops(deLaCarga.recibido) ?? 0n;
   const queda = total > recibido ? total - recibido : 0n;
   // Ya recibió todo: falta que el servidor lo diga.
   if (queda === 0n) return espera(s, "cobro", cuenta);
   const saldo = stroops(s.saldo) ?? 0n;
   if (saldo >= queda) return llego(s, queda);
-  if (!s.cobro) return espera(s, "cobro", cuenta);
-  const minimo = stroops(s.cobro.minimo);
+  if (!cobro) return espera(s, "cobro", cuenta);
+  const minimo = stroops(cobro.minimo);
   if (minimo !== null && saldo + recibido >= minimo) return llego(s, saldo);
   const visible = alCentavo(queda - saldo, s.idioma, true);
   return pantalla("menos", t("compraMenosTitulo"), boton("cargar-falta", "compraCargarFalta"), {
@@ -961,13 +1061,20 @@ function pantallaDelPago(s: LoQueSeSabe, pago: PagoDelPaquete): PantallaDeCompra
     case "sin-patrocinio":
       // La ayuda plegada pide el número de compra: va a la vista.
       return pantalla("pago-sin-patrocinio", titulo, VOLVER_A_MIRAR(), { linea: t("compraPagoSinPatrocinio"), datos: conNumero(tuDinero(L, cuenta), numero), donde: cuenta, numero, plegado: [t("compraAyuda")] });
-    case "raro":
+    case "raro": {
+      // Con la orden que ya recibió una parte, lo que se mandó va en camino a Tinkazo, y su número es el de la compra:
+      // para escribirnos con él. Sin esa orden, como siempre.
+      if (pago.orden) {
+        const deLaOrden = numeroDeOrden(pago.orden);
+        return pantalla("pago-raro", t("compraPagoRaroTitulo"), ESCRIBIR(), { linea: t("compraPagoRaro"), datos: [tuDinero(L, tinkazo), t("compraDatoNumero", { orden: deLaOrden })], donde: tinkazo, numero: deLaOrden });
+      }
       return pantalla("pago-raro", t("compraPagoRaroTitulo"), ESCRIBIR(), {
         linea: t("compraPagoRaro"),
         datos: numero ? [tuDinero(L, cuenta), t("compraDatoNumero", { orden: numero })] : [tuDinero(L, cuenta)],
         donde: cuenta,
         numero,
       });
+    }
     case "sin-saldo":
       // El saldo leído ya no vale: se dice que no alcanzó y se vuelve a leer. Nunca otro Terminar mi compra con el mismo
       // saldo. Al leerlo, el motor deja `pago` vacío y la pantalla sale del saldo nuevo.

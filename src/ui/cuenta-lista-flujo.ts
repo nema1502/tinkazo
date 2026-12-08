@@ -592,7 +592,6 @@ export async function abrirSumarSorteos(o: { producto?: string | null } = {}): P
         pago: (id) => pago(id),
         refrescarCupo: () => acceso.refrescarCupo(),
         ...(saldo ? { saldo } : {}),
-        ...(acceso.preguntarAntesDePagar ? { preguntarAntesDePagar: true } : {}),
       },
       { correo: ocultarCorreo(ui.currentSession()?.mail ?? ""), producto: o.producto ?? null, ...(qr ? { alQr: qr.alQr, medio: qr.medio } : {}) },
     );
