@@ -3767,15 +3767,19 @@ class PollarWallet implements SubmittingWallet {
     this.#votados.delete(p.id);
     if (voto.contado) return false;
     sumarVotoFallado();
+    voto.contado = true;
     return true;
   }
 
-  /** Un voto de esta página que no terminó en activada: cuenta una sola vez como fallado. */
-  #contarElVotoFallado(id: string): void {
-    const voto = this.#votados.get(id);
-    if (voto?.contado) return;
+  /**
+   * Un voto de esta página que no terminó en activada: cuenta una sola vez como fallado. Recibe el registro de ese voto,
+   * no el pedido: si un toque nuevo ya soltó ese voto y anotó otro sobre el mismo pedido, la continuación vieja no cuenta
+   * el voto nuevo.
+   */
+  #contarElVotoFallado(voto: { contado: boolean }): void {
+    if (voto.contado) return;
     sumarVotoFallado();
-    if (voto) voto.contado = true;
+    voto.contado = true;
   }
 
   /** Con `soloMirar` (sin el candado), se mira la cuenta y no se vota nunca: si haría falta votar, pendiente. */
@@ -3835,14 +3839,25 @@ class PollarWallet implements SubmittingWallet {
     const verificacion = await intento.paso(delKit(client.cosign.verify(pedido as unknown as CosignRequest)), "verificacion");
     if (!verificacion.ok || verificacion.localHash !== tx.hash) throw noAprobada("la verificación del kit");
     if (!propuestaEsLaNuestra(verificacion.proposal, cuenta, tx.hash, pedido.subOrgId ?? "")) throw noAprobada("la propuesta");
-    // 10. La cuenta otra vez, y el voto: solo con el candado, y si el intento todavía puede votar (si no, tarda y no sale
-    // nada). El pedido queda anotado antes de mandarlo, con la hora: en esta página no se vota otra vez mientras ese voto
-    // pueda seguir en camino, aunque la respuesta se pierda.
-    if (this.#client !== client || this.#cuentaParaActivar(client) !== cuenta) throw new Error(ACTIVACION_SIN_CUENTA);
+    // 10. Sin el candado (esta página tiene un voto que todavía puede estar en camino) no se vota: se mira la cuenta.
     if (soloMirar) {
       intento.mirar();
       return "pendiente";
     }
+    // 11. La firma de este navegador, probada antes del voto sobre el mismo cuerpo que va a mandar: si falla o se cuelga,
+    // no se votó nada (sin cuarentena ni candado retenido). Una que falla cuenta como un intento fallado, como un voto que
+    // no salió. Una que se cuelga la cortan los topes del intento: tarda.
+    try {
+      await intento.paso(client.cosign.stamp(JSON.stringify(verificacion.proposal.body)), "firma");
+    } catch (e) {
+      if (e instanceof Error && e.message === ACTIVACION_TARDA) throw e;
+      sumarVotoFallado();
+      throw new Error(ACTIVACION_FALLO);
+    }
+    // 12. La cuenta otra vez, y el voto: solo si el intento todavía puede votar (si no, tarda y no sale nada). El pedido
+    // queda anotado antes de mandarlo, con la hora: en esta página no se vota otra vez mientras ese voto pueda seguir en
+    // camino, aunque la respuesta se pierda.
+    if (this.#client !== client || this.#cuentaParaActivar(client) !== cuenta) throw new Error(ACTIVACION_SIN_CUENTA);
     intento.votar();
     const anotado = { en: Date.now(), contado: false, sinRespuesta: true };
     this.#votados.set(pedido.id, anotado);
@@ -3888,7 +3903,7 @@ class PollarWallet implements SubmittingWallet {
         }
         // Quedó activada: el voto ya no está en camino. Si sigue pendiente, sigue en vuelo para el candado.
         if (r === "activada") contesto();
-        if (r !== "activada") this.#contarElVotoFallado(pedido.id);
+        if (r !== "activada") this.#contarElVotoFallado(anotado);
         return r;
       }
       // El proveedor rechazó el voto con su propia respuesta: no quedó en camino, y un toque nuevo puede votar otra vez,
@@ -3897,10 +3912,10 @@ class PollarWallet implements SubmittingWallet {
       // mira hasta que pase su tiempo.
       if (!salio && esRechazoDelVoto(e)) this.#votados.delete(pedido.id);
       // Cuenta como un voto fallado, una sola vez: no siempre se sabe si salió.
-      this.#contarElVotoFallado(pedido.id);
+      this.#contarElVotoFallado(anotado);
       throw errorDeActivar(e);
     }
-    // 11. Cómo terminó. Si el voto salió y todavía no se cerró, se espera un poco; si sigue, queda pendiente.
+    // 13. Cómo terminó. Si el voto salió y todavía no se cerró, se espera un poco; si sigue, queda pendiente.
     if (votado.status === "PENDING") {
       try {
         votado = (await client.cosign.settle(votado as unknown as CosignRequest)) as PedidoDeCofirma;
@@ -3913,15 +3928,19 @@ class PollarWallet implements SubmittingWallet {
 
   /**
    * Un pedido que ya tiene un voto (de antes, o de este intento con la respuesta perdida): se lee con `sync`, y si sigue
-   * pendiente, se espera un poco con `settle`. Nunca vota. Si una lectura no contesta, pendiente: se mira la cuenta.
+   * pendiente, se espera un poco con `settle`. Nunca vota. Si una lectura no contesta (un corte de red o de tiempo),
+   * pendiente: se mira la cuenta. Si el pedido no es de un voto nuestro de este intento, un error del kit con código
+   * (sesión vencida, pedido que no existe, créditos) sube con su código, como siempre. Después de nuestro voto cortado
+   * (`votamos`), cualquier error de lectura es pendiente: no da el voto por contestado.
    */
   async #mirarElPedido(client: PollarClient, id: string, memoria: { activacion: boolean }, votamos: boolean): Promise<ResultadoDeActivar> {
     let leido: PedidoDeCofirma;
     try {
       leido = (await client.cosign.get(id, { sync: true })) as PedidoDeCofirma;
       if (leido.status === "PENDING") leido = (await client.cosign.settle(leido as unknown as CosignRequest)) as PedidoDeCofirma;
-    } catch {
-      return "pendiente";
+    } catch (e) {
+      if (votamos || esCorteDelVoto(e)) return "pendiente";
+      throw errorDeActivar(e);
     }
     return this.#comoQuedo(client, leido, memoria, votamos);
   }

@@ -133,7 +133,7 @@ afterEach(async () => {
 describe("activarCuenta con el pedido de la prueba en vivo", () => {
   it("lee, pide de nuevo una vez, verifica ese mismo objeto y estampa la propuesta de verify", async () => {
     await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
-    expect(llamadasDeCofirma()).toEqual(["refreshWalletState", "pending", "recovery.status", "refresh", "verify", "relay"]);
+    expect(llamadasDeCofirma()).toEqual(["refreshWalletState", "pending", "recovery.status", "refresh", "verify", "stamp", "relay"]);
     expect(h.argumentos.refresh).toEqual([["pedido-1"]]);
     expect(h.argumentos.verify?.[0]?.[0]).toBe(refrescado);
     const verificacion = await kitReal.verify(refrescado as unknown as CosignRequest);
@@ -143,6 +143,8 @@ describe("activarCuenta con el pedido de la prueba en vivo", () => {
     expect((cuerpo as { parameters: unknown }).parameters).toEqual(verificacion.proposal.body.parameters);
     expect((cuerpo as { organizationId: unknown }).organizationId).toBe(SUB);
     expect(opciones).toEqual({ requestId: "pedido-1" });
+    // La firma previa es sobre el mismo cuerpo que manda el voto, tal como el kit lo serializa.
+    expect(h.argumentos.stamp).toEqual([[JSON.stringify(cuerpo)]]);
     expect(votos()).toBeNull();
   });
 

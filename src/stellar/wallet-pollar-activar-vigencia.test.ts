@@ -395,14 +395,18 @@ describe("después del voto, se mira un rato y no se vota otra vez", () => {
     expect(veces("relay")).toBe(0);
   });
 
-  it("el pedido con un voto viejo cuya lectura falla: pendiente, nunca activada, y sin votar", async () => {
+  it.each([
+    ["un error del kit con código: sube con su código, sin votar", () => new kit.PollarApiError("SDK_COSIGN_UPSTREAM_ERROR", {}), "pollar-activacion-fallo"],
+    ["sin créditos: sube con su código, sin votar", () => new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" }), "SDK_CREDITS_INSUFFICIENT"],
+    ["un corte: pendiente, nunca activada, y sin votar", () => new kit.PollarNetworkError("Request timed out after 10000ms"), "pendiente"],
+  ] as const)("el pedido con un voto viejo cuya lectura falla con %s", async (_que, error, como) => {
     pedido = { ...pedido, activityId: "actividad-0" };
     h.impl.get = async () => {
-      throw new kit.PollarApiError("SDK_COSIGN_UPSTREAM_ERROR", {});
+      throw error();
     };
     const r = seguir(pollarWallet.activarCuenta());
     await hastaQue(() => r.listo, "termina");
-    expect(r.valor).toBe("pendiente");
+    expect(r.valor ?? errorDe(r)).toBe(como);
     expect(veces("relay")).toBe(0);
     expect(votos()).toBeNull();
   });
@@ -429,7 +433,7 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
       "pendiente",
     ],
     [
-      "un error que no es del kit (la firma de este navegador antes de mandar)",
+      "un error que no es del kit después de la firma previa (la segunda firma, adentro del voto)",
       () => {
         throw new DOMException("la llave no firmó", "OperationError");
       },
@@ -475,6 +479,43 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     expect(veces("relay")).toBe(1);
     expect(veces("refresh")).toBe(1);
     expect(votos()).toBe("1");
+  });
+
+  it("la firma previa falla: no sale el voto, el pedido no queda anotado ni el candado tomado, cuenta una vez, y el toque siguiente vota en el acto", async () => {
+    let vez = 0;
+    h.impl.stamp = async () => {
+      if (++vez === 1) throw new DOMException("la llave no firmó", "OperationError");
+      return "sello-de-este-navegador";
+    };
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(errorDe(r1)).toBe("pollar-activacion-fallo");
+    expect(veces("relay")).toBe(0);
+    expect(votos()).toBe("1");
+    await dejarCorrer();
+    expect(candado.tomado()).toBe(false);
+    // Sin cuarentena: el toque siguiente pide el pedido otra vez y vota, sin esperar nada.
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("activada");
+    expect(veces("refresh")).toBe(2);
+    expect(veces("relay")).toBe(1);
+    expect(votos()).toBe("1");
+  });
+
+  it("la firma previa se cuelga: tarda en el tope del intento, sin voto, sin contar y con el candado suelto", async () => {
+    h.impl.stamp = () => nunca();
+    const r = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("stamp") === 1, "firma");
+    await vi.advanceTimersByTimeAsync(SIN_AVANCE_MS - 1);
+    expect(r.listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(errorDe(r)).toBe(ACTIVACION_TARDA);
+    expect(consola()).toContain("[tinkazo] activación: tardó en firma, sin votar");
+    expect(veces("relay")).toBe(0);
+    expect(votos()).toBeNull();
+    await dejarCorrer();
+    expect(candado.tomado()).toBe(false);
   });
 
   it("dos votos sin respuesta seguidos llegan al tope de votos fallados, y sale el aviso de siempre", async () => {
@@ -748,7 +789,7 @@ describe("la consola", () => {
     await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS);
     expect(c.listo).toBe(true);
     const fijas = [
-      /^\[tinkazo\] activación: tardó en (?:cliente|billetera|pendientes|pedido|transaccion|kit|verificacion|empezar), sin votar$/,
+      /^\[tinkazo\] activación: tardó en (?:cliente|billetera|pendientes|pedido|transaccion|kit|verificacion|firma|empezar), sin votar$/,
       /^\[tinkazo\] activación: el voto salió y no se cerró a tiempo$/,
       /^\[tinkazo\] activación: otra pestaña tiene la activación$/,
       /^\[tinkazo\] activación: el voto no contestó, se mira el pedido$/,

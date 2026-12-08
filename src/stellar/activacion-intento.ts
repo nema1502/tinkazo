@@ -22,9 +22,10 @@ export const ESPERA_DEL_CANDADO_MS = 8_000;
 /**
  * Con el voto en vuelo (sin respuesta del proveedor), hasta cuándo se retiene el candado, desde el voto, aunque el
  * intento o su trabajo ya hayan terminado: el voto del kit tiene un minuto de reloj y otra pestaña no debe votar el mismo
- * pedido mientras tanto. Es también lo que esta página espera antes de dar por no entrado un voto sin respuesta. Un
- * límite conocido: el minuto del kit cuenta desde que sale el pedido, después de la firma de este navegador, así que una
- * firma que tarde más de 5 segundos antes de mandar el voto deja corto el candado.
+ * pedido mientras tanto. Es también lo que esta página espera antes de dar por no entrado un voto sin respuesta. La firma
+ * de este navegador se prueba antes del voto (el paso `firma`), y el voto la vuelve a hacer adentro antes de mandar el
+ * pedido. Un límite conocido: el minuto del kit cuenta desde que sale el pedido, así que si esa segunda firma tarda más
+ * de 5 segundos, el candado queda corto.
  */
 export const VOTO_EN_VUELO_MS = 65_000;
 /** El error de un intento que se quedó sin tiempo antes del voto: nada se votó. */
@@ -74,7 +75,7 @@ export function relojDelNavegador(): RelojDeLaActivacion {
 }
 
 /** Las esperas previas al voto, con nombres fijos: el que se quedó esperando va a la consola. */
-export type PasoDeLaActivacion = "cliente" | "billetera" | "pendientes" | "pedido" | "transaccion" | "kit" | "verificacion";
+export type PasoDeLaActivacion = "cliente" | "billetera" | "pendientes" | "pedido" | "transaccion" | "kit" | "verificacion" | "firma";
 
 /** Cómo terminó un intento que no terminó su trabajo: antes o después del voto, y por la hora o porque se lo dejó. */
 export interface FinDelIntento {
