@@ -412,6 +412,13 @@ describe("después del voto, se mira un rato y no se vota otra vez", () => {
   });
 });
 
+/** Un error del kit con el código que trajo la respuesta del proveedor, que el cuerpo repite. */
+const delProveedor = (code: string) => (): never => {
+  throw new kit.PollarApiError(code, { code });
+};
+/** Los rechazos que el proveedor da antes de mandar el voto: el voto no salió. */
+const RECHAZOS_ANTES_DEL_VOTO = ["SDK_COSIGN_REQUEST_NOT_FOUND", "SDK_COSIGN_DEVICE_NOT_ENROLLED", "SDK_COSIGN_VERIFICATION_FAILED", "SDK_WALLET_RECOVERY_REQUIRED"];
+
 describe("un voto sin respuesta no deja la página sin votar para siempre", () => {
   /** El voto falla como diga `primero` y los siguientes salen bien. El pedido sigue pendiente y sin actividad. */
   function votoQueFallaUnaVez(primero: () => never): void {
@@ -436,6 +443,19 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
       "un error que no es del kit después de la firma previa (la segunda firma, adentro del voto)",
       () => {
         throw new DOMException("la llave no firmó", "OperationError");
+      },
+      "pollar-activacion-fallo",
+    ],
+    // Con su código en la respuesta, pero de los que pueden llegar con el voto ya adentro: voto sin respuesta.
+    ["la falla del servicio de firma", delProveedor("SDK_COSIGN_UPSTREAM_ERROR"), "pollar-activacion-fallo"],
+    ["el rechazo de Turnkey", delProveedor("SDK_COSIGN_TURNKEY_REJECTED"), "pollar-activacion-fallo"],
+    ["la falta de créditos", delProveedor("SDK_CREDITS_INSUFFICIENT"), "SDK_CREDITS_INSUFFICIENT"],
+    ["una deuda con el proveedor", delProveedor("SDK_BILLING_OVERDUE"), "SDK_CREDITS_INSUFFICIENT"],
+    ["un código que no se conoce", delProveedor("SDK_COSIGN_ALGO_NUEVO"), "pollar-activacion-fallo"],
+    [
+      "un código de los de antes del voto sin la respuesta del proveedor en el cuerpo",
+      () => {
+        throw new kit.PollarApiError("SDK_COSIGN_DEVICE_NOT_ENROLLED", {});
       },
       "pollar-activacion-fallo",
     ],
@@ -574,14 +594,14 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
   it("el tope que alcanza la cuarentena: un voto fallado ya contado y un voto colgado que se suelta a los 65 s, y el toque siguiente da el tope sin votar", async () => {
     let vez = 0;
     h.impl.relay = async () => {
-      if (++vez === 1) throw new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" });
+      if (++vez === 1) throw new kit.PollarApiError("SDK_COSIGN_DEVICE_NOT_ENROLLED", { code: "SDK_COSIGN_DEVICE_NOT_ENROLLED" });
       return nunca();
     };
     h.impl.get = async (id: string) => ({ ...pedido, id });
     h.impl.settle = async (x: Pedido) => x;
     const r1 = seguir(pollarWallet.activarCuenta());
     await hastaQue(() => r1.listo, "termina el primero");
-    expect(errorDe(r1)).toBe("SDK_CREDITS_INSUFFICIENT");
+    expect(errorDe(r1)).toBe("pollar-activacion-fallo");
     expect(votos()).toBe("1");
     const r2 = seguir(pollarWallet.activarCuenta());
     await hastaQue(() => veces("relay") === 2, "vota otra vez");
@@ -812,7 +832,7 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     expect(votos()).toBe("1");
     // Pasado el tope de ese toque, llega tarde el rechazo del primer voto, con la respuesta del proveedor.
     await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS);
-    rechazarElPrimero(new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" }));
+    rechazarElPrimero(new kit.PollarApiError("SDK_COSIGN_DEVICE_NOT_ENROLLED", { code: "SDK_COSIGN_DEVICE_NOT_ENROLLED" }));
     await dejarCorrer();
     // El segundo voto puede seguir en camino: el toque siguiente mira y no vota.
     const r3 = seguir(pollarWallet.activarCuenta());
@@ -844,15 +864,19 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     expect(veces("relay")).toBe(2);
   });
 
-  it("un voto que el proveedor contesta suelta el candado en el acto", async () => {
-    votoQueFallaUnaVez(() => {
-      throw new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" });
-    });
+  it.each(RECHAZOS_ANTES_DEL_VOTO)("un rechazo del proveedor antes del voto (%s) suelta el candado en el acto, y el toque siguiente vota otra vez", async (code) => {
+    votoQueFallaUnaVez(delProveedor(code));
     const r1 = seguir(pollarWallet.activarCuenta());
     await hastaQue(() => r1.listo, "termina el primero");
-    expect(errorDe(r1)).toBe("SDK_CREDITS_INSUFFICIENT");
+    expect(errorDe(r1)).toBe("pollar-activacion-fallo");
     await dejarCorrer();
     expect(candado.tomado()).toBe(false);
+    h.impl.get = async (id: string) => aprobado({ ...pedido, id });
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("activada");
+    expect(veces("relay")).toBe(2);
+    expect(votos()).toBe("1");
   });
 
   it("después de que el pedido ya no estaba pendiente, una lectura que vence: pendiente, sin contar un voto fallado", async () => {

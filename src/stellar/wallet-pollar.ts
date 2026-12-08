@@ -787,13 +787,33 @@ function esCorteDelVoto(e: unknown): boolean {
 }
 
 /**
- * El proveedor contestó el voto con un rechazo propio: un error del kit con el código que trajo la respuesta del proveedor
- * (como el de los créditos), que no habla de un corte. Ese voto no quedó en camino. Una respuesta sin ese código no lo es:
- * la página de error de un intermediario llega con el código de repuesto que le pone el kit, y ahí el voto pudo seguir.
+ * Los rechazos que el proveedor da antes de mandar el voto a Turnkey, según lo que documenta el kit del pedido del voto
+ * (`/cosign/relay`) y lo que dice cada código: el pedido que ya no existe, este aparato que no está entre los que
+ * pueden aprobar, lo armado que no es exactamente lo que el pedido pide, y la cuenta que primero tiene que tener una
+ * forma de recuperarse. Con cualquiera de ellos el voto no salió. Fuera de esta lista quedan, a propósito, los que
+ * pueden llegar con el voto ya adentro: la falla del servicio de firma (`SDK_COSIGN_UPSTREAM_ERROR`) y el rechazo de
+ * Turnkey (`SDK_COSIGN_TURNKEY_REJECTED`), que vienen del tramo después de mandar el voto, y los de cobro del proveedor
+ * (`SDK_CREDITS_INSUFFICIENT` y `SDK_BILLING_OVERDUE`), porque el kit no dice en qué punto del voto se cobra (el voto
+ * corre la propuesta de este aparato, el voto del aprobador del proveedor y, para crear la cuenta, la transacción).
+ * Ante la duda, voto sin respuesta.
+ */
+const RECHAZOS_ANTES_DEL_VOTO: ReadonlySet<string> = new Set([
+  "SDK_COSIGN_REQUEST_NOT_FOUND",
+  "SDK_COSIGN_DEVICE_NOT_ENROLLED",
+  "SDK_COSIGN_VERIFICATION_FAILED",
+  "SDK_WALLET_RECOVERY_REQUIRED",
+]);
+
+/**
+ * El proveedor rechazó el voto antes de mandarlo: un error del kit con uno de los códigos de `RECHAZOS_ANTES_DEL_VOTO`,
+ * que además trae la respuesta del proveedor en su cuerpo. Ese voto no quedó en camino. Cualquier otro error, con código
+ * o sin él, es un voto sin respuesta: queda anotado y retiene el candado sus 65 segundos. Una respuesta sin el código en
+ * el cuerpo tampoco es un rechazo: la página de error de un intermediario llega con el código de repuesto que le pone el
+ * kit, y ahí el voto pudo seguir.
  */
 function esRechazoDelVoto(e: unknown): boolean {
   const x = e as { name?: unknown; code?: unknown; body?: unknown } | null;
-  if (x?.name !== "PollarApiError" || typeof x.code !== "string" || !x.code.startsWith("SDK_")) return false;
+  if (x?.name !== "PollarApiError" || typeof x.code !== "string" || !RECHAZOS_ANTES_DEL_VOTO.has(x.code)) return false;
   const delCuerpo = esObjetoPlano(x.body) ? x.body.code : undefined;
   return delCuerpo === x.code && !esDeRed(e);
 }
@@ -3905,8 +3925,9 @@ class PollarWallet implements SubmittingWallet {
           return r;
         },
         (e: unknown) => {
-          // Para el candado, el voto deja de estar en vuelo solo con una respuesta del proveedor. Con un corte, o un error
-          // del que no se sabe si el voto salió, sigue en vuelo hasta `VOTO_EN_VUELO_MS` desde el voto.
+          // Para el candado, el voto deja de estar en vuelo solo con una respuesta del proveedor que dice que no salió (ya
+          // no pendiente, o un rechazo antes del voto). Con un corte, o un error del que no se sabe si el voto salió (como
+          // la falla del servicio de firma), sigue en vuelo hasta `VOTO_EN_VUELO_MS` desde el voto.
           if (codigoDelKit(e) === "SDK_COSIGN_REQUEST_NOT_PENDING" || esRechazoDelVoto(e)) contesto();
           throw e;
         },
@@ -3935,10 +3956,11 @@ class PollarWallet implements SubmittingWallet {
         if (r !== "activada") this.#contarElVotoFallado(anotado);
         return r;
       }
-      // El proveedor rechazó el voto con su propia respuesta: no quedó en camino, y un toque nuevo puede votar otra vez,
-      // con el tope de los votos fallados. Si el voto salió y falló la lectura de después, o si el error no es una
-      // respuesta del proveedor (por ejemplo, la firma de este navegador antes de mandar), el pedido queda anotado y se
-      // mira hasta que pase su tiempo. Se borra solo el registro de este voto: si un toque nuevo ya lo soltó y anotó otro
+      // El proveedor rechazó el voto antes de mandarlo (`esRechazoDelVoto`): no quedó en camino, y un toque nuevo puede
+      // votar otra vez, con el tope de los votos fallados. Si el voto salió y falló la lectura de después, si el error es
+      // uno que puede llegar con el voto ya adentro (la falla del servicio de firma, el rechazo de Turnkey, los de cobro o
+      // un código que no se conoce), o si no es una respuesta del proveedor (por ejemplo, la firma de este navegador
+      // adentro del voto), el pedido queda anotado y se mira hasta que pase su tiempo. Se borra solo el registro de este voto: si un toque nuevo ya lo soltó y anotó otro
       // sobre el mismo pedido, el rechazo tardío de este no borra el nuevo, que puede seguir en camino.
       if (!salio && esRechazoDelVoto(e) && this.#votados.get(pedido.id) === anotado) this.#votados.delete(pedido.id);
       // Cuenta como un voto fallado, una sola vez: no siempre se sabe si salió.

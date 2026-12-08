@@ -425,9 +425,9 @@ describe("los errores del kit no salen con su cuerpo", () => {
   const delProveedor = (code: string, extra: Record<string, unknown> = {}): Error => new kit.PollarApiError(code, { code, ...extra });
 
   it.each([
-    ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "SDK_CREDITS_INSUFFICIENT"],
-    ["una falla del proveedor", "SDK_COSIGN_UPSTREAM_ERROR", "pollar-activacion-fallo"],
-  ])("un voto que el proveedor rechaza (%s): el toque siguiente vota otra vez, y el tope de votos fallados frena al tercero", async (_que, code, mensaje) => {
+    ["este aparato que no puede aprobar", "SDK_COSIGN_DEVICE_NOT_ENROLLED", "pollar-activacion-fallo"],
+    ["lo armado que no coincide con el pedido", "SDK_COSIGN_VERIFICATION_FAILED", "pollar-activacion-fallo"],
+  ])("un voto que el proveedor rechaza antes de mandarlo (%s): el toque siguiente vota otra vez, y el tope de votos fallados frena al tercero", async (_que, code, mensaje) => {
     h.impl.relay = async () => {
       throw delProveedor(code, { details: "rechazado" });
     };
@@ -438,6 +438,22 @@ describe("los errores del kit no salen con su cuerpo", () => {
     expect(votos()).toBe("2");
     expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-tope");
     expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(2);
+  });
+
+  it.each([
+    ["la falla del servicio de firma", "SDK_COSIGN_UPSTREAM_ERROR", "pollar-activacion-fallo"],
+    ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "SDK_CREDITS_INSUFFICIENT"],
+  ])("un voto que falla con un código que puede llegar con el voto adentro (%s): sale con su motivo, y el toque siguiente no vota, mira", async (_que, code, mensaje) => {
+    h.impl.relay = async () => {
+      throw delProveedor(code, { details: "rechazado" });
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (r: Pedido) => r;
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe(mensaje);
+    expect(votos()).toBe("1");
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("pendiente");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+    expect(votos()).toBe("1");
   });
 
   it("una respuesta de error sin el código del proveedor (la página de un intermediario): el toque siguiente no vota, mira", async () => {
