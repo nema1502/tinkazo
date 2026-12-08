@@ -544,7 +544,7 @@ describe("el enlace con hashes hostiles no inyecta nada ni se rompe", () => {
 /**
  * Tres casos de verdad de testnet, con las respuestas de Horizon grabadas el 25 de octubre
  * de 2026 (`stellar/fixtures/`), la firma que publicó drand para cada ronda y los ganadores que
- * guardó la cadena. Testnet se borra el 16 de diciembre de 2026: las pruebas no le piden nada.
+ * guardó la cadena. Testnet se borra cada tanto: las pruebas no le piden nada.
  */
 describe("sorteos reales de testnet con el estado vencido", () => {
   const EJEMPLO_FIRMA_2 = "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3";
