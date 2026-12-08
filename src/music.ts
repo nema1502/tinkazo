@@ -28,10 +28,13 @@ import { permitirPistas, pistaArrancar, pistaCallar, pistaParar, pistaRemata, pi
  *   música se corta un tiempo entero y vuelve con un platillo. Y cuando sale
  *   el ganador, remata: bombo, platillo y el charango en trémolo.
  *
- * Si el juego tiene una cama de música de archivo (`src/sonidos/banco.ts`, opcional: los archivos de
- * música no viajan con el repo), el bucle del archivo reemplaza a las capas del charango, el beat y la
- * zampoña, y la tensión mueve su brillo y su volumen. El silencio de antes del ganador, el corte de las
- * sorpresas y el remate siguen siendo los de siempre. Sin el archivo, nada cambia.
+ * La música de archivo no vive en este archivo. Llega por pistas por secciones
+ * (`src/sonidos/pistas-enganche.ts`): cuando el juego tiene una y suena, esa pista lleva la música y el bus
+ * de osciladores queda mudo. Sin pista, o con ahorro de datos, suena esta música de osciladores, con
+ * charango, beat y zampoña, como siempre. La consulta `camaDeMusica()` de `startMusic` (la línea
+ * `const archivo = style === "andino" && !perfil && !conPista ? camaDeMusica() : null;`) no encuentra
+ * ninguna cama, porque hoy no se carga ninguna. El silencio de antes del ganador, el corte de las
+ * sorpresas y el remate no cambian.
  *
  * Es música de fondo: arranca prendida, más baja que los efectos, y el botón
  * de la página la apaga (y se acuerda). El sonido apagado también la apaga.

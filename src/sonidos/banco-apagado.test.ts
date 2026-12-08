@@ -40,6 +40,8 @@ describe("los archivos de sonido están apagados hasta que alguien los elija con
     elegirJuego("race", ctx);
     expect(juegoElegido()).toBe("race");
     const pedidos = fetchFalso.mock.calls.map((c) => String(c[0]));
+    // La música de archivo viaja por pistas, no por el banco de efectos: nada de este camino va al servicio de música.
+    expect(pedidos.filter((u) => u.includes("m.tinkazo.app"))).toEqual([]);
     expect(pedidos.some((u) => u.includes("sonidos/race/"))).toBe(true);
     expect(pedidos.filter((u) => u.endsWith("/race.mp3") || u.includes("/musica."))).toEqual([]);
   });
