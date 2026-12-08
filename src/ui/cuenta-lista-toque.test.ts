@@ -437,6 +437,113 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
     expect(alerta()).toBe(t("clErrTarda"));
   });
 
+  it("con el voto pendiente que terminó en tarda, Probar de nuevo con la cuenta preparando: sigue la falla de tarda, sin sondeo sin pedido ni cuenta para salir y entrar", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "pendiente";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    expect(alerta()).toBe(t("clErrTarda"));
+    await pasa();
+    // Probar de nuevo solo lee: la cuenta sigue preparando, que después de un voto que salió no es que falte el pedido.
+    for (let vez = 0; vez < 2; vez++) {
+      expect(principal().dataset.accion).toBe("leer");
+      const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+      principal().click();
+      await pasa(25_000);
+      expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas + 1);
+      expect(alerta()).toBe(t("clErrTarda"));
+    }
+    expect(principal().textContent).not.toBe(t("clSalirYEntrar"));
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+  });
+
+  it("con el voto pendiente que terminó sin conexión, Probar de nuevo con la conexión de vuelta y la cuenta preparando: que tarda, sin quedar girando", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "pendiente";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    } finally {
+      enLinea.mockRestore();
+    }
+    expect(alerta()).toBe(t("clErrRed"));
+    await pasa();
+    principal().click();
+    await pasa(25_000);
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(gira()).toBe(false);
+    expect(principal().dataset.accion).toBe("leer");
+  });
+
+  it("con el voto pendiente, una lectura que dice que falta y otra después que dice preparando: que tarda, sin quedar girando", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "pendiente";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "falta" });
+    await pasa();
+    principal().click();
+    await pasa();
+    expect(principal().dataset.accion).toBe("activar");
+    expect(alerta()).toBe("");
+    // Una lectura de fondo (vuelve la conexión) trae la cuenta preparando otra vez.
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    window.dispatchEvent(new Event("online"));
+    await pasa(1_000);
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(gira()).toBe(false);
+    expect(principal().dataset.accion).toBe("leer");
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+  });
+
+  it("después del voto pendiente, un toque nuevo que activa y dice que no hay pedido sí arranca el sondeo, y lo dice", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "pendiente";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    expect(alerta()).toBe(t("clErrTarda"));
+    // El pedido vuelve a estar por votar: la pantalla ofrece activar, y la activación nueva dice que no hay pedido.
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "falta" });
+    await pasa();
+    principal().click();
+    await pasa();
+    expect(principal().dataset.accion).toBe("activar");
+    cf.f.activar = async () => "no-hay";
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const otro = await tocar();
+    await hasta(otro, ESPERA_DEL_TOQUE_MS);
+    expect(alerta()).toBe(t("clErrSinPedido"));
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(2);
+  });
+
+  it("con la activación todavía corriendo, una lectura de fondo que trae preparando no arranca el sondeo sin pedido", async () => {
+    const cf = cuentaFalsa();
+    // La activación corre hasta la hora del toque y recién ahí dice pendiente.
+    cf.f.activar = (o) => esperar(Math.max(0, (o.hasta ?? 0) - Date.now())).then(() => "pendiente" as const);
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    const toque = await tocar();
+    await hasta(toque, 5_000);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const antes = cf.cuenta.estadoOficial.mock.calls.length;
+    window.dispatchEvent(new Event("online"));
+    await hasta(toque, 6_000);
+    const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+    expect(lecturas).toBeGreaterThan(antes);
+    await hasta(toque, 40_000);
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas);
+    expect(alerta()).toBe("");
+    expect(gira()).toBe(true);
+  });
+
   it("si el pedido aparece por una lectura de fondo, la vuelta programada del sondeo se cancela: no abre otro sondeo ni lee más", async () => {
     const cf = cuentaFalsa();
     cf.f.activar = () => esperar(20_000).then(() => "no-hay" as const);

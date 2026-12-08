@@ -607,6 +607,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * cuenta como una vez sin pedido: el aviso de salir y entrar sigue llegando recién después de dos sondeos completos.
    */
   let sondeoCompleto = true;
+  /**
+   * La última activación de un toque dijo pendiente: el voto salió (o lo tiene otra pestaña) y la cuenta todavía no
+   * aparece. Hasta que exista, la cuenta se ve preparando, y eso no es que falte el pedido: no arranca el sondeo sin
+   * pedido, y una lectura que dice preparando deja la falla en tarda. Se limpia cuando la cuenta aparece, con un toque
+   * nuevo que activa y al cerrar el paso.
+   */
+  let votoSalio = false;
   /** Desde cuándo gira una espera con salida (hora de verdad), o 0. Lo lleva `seguirLaEspera`. */
   let giraDesde = 0;
   /** El mismo comienzo con un reloj monótono: un salto de la hora de pared no adelanta la salida. */
@@ -1250,7 +1257,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // Lo que sigue al canje lleva su propia cuenta de lo que corre: una lectura de fondo solo trae el estado.
     if (acc.cadena) return pintar();
     if (st.corre === "revisando") st.corre = null;
+    if (e.activacion === "lista") votoSalio = false;
+    // Con un voto en curso (activando o esperando que la cuenta aparezca) el sondeo sin pedido no arranca. Después de un
+    // voto que salió, tampoco: la cuenta se ve preparando hasta que existe. Sin nada corriendo, eso es que tarda (también
+    // si decía sin conexión: esta lectura contestó), y la falla no se borra.
+    const conUnVoto = st.corre === "activando" || st.corre === "esperando";
+    const seCrea = votoSalio && e.activacion === "preparando" && !conUnVoto;
     if (!cuentaSesionViva()) st.falla = "sesion";
+    else if (seCrea && (st.falla === null || st.falla === "tarda" || st.falla === "red")) st.falla = "tarda";
     else if (st.falla && ["red", "tarda", "fallo", "rara", "servicio", "prot-red"].includes(st.falla)) st.falla = null;
     else if (st.falla === "sin-pedido" && e.activacion !== "preparando") st.falla = null;
     if (antes.activacion !== "lista" && e.activacion === "lista") {
@@ -1282,10 +1296,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       sondeoHasta = 0;
       sondeoCompleto = true;
     }
-    // Con un voto en curso (activando o esperando que la cuenta aparezca) no arranca: después de un voto que salió, la
-    // cuenta se ve preparando hasta que existe, y eso no es que falte el pedido.
-    const conUnVoto = st.corre === "activando" || st.corre === "esperando";
-    if (e.activacion === "preparando" && !conUnVoto && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
+    if (e.activacion === "preparando" && !conUnVoto && !votoSalio && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
     pintar();
   }
 
@@ -1444,10 +1455,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   /**
    * El voto que activa la cuenta: el único lugar de la página que lo pide (una prueba lo fija). Lo llaman solo «Activar
    * mi cuenta», «Activar con mi cupón» y «Probar de nuevo» después de un canje, siempre desde un toque de la persona.
-   * Cada llamada lleva la hora límite de su toque.
+   * Cada llamada lleva la hora límite de su toque, y deja anotado si la activación dijo pendiente (`votoSalio`).
    */
   function votarLaActivacion(t: Toque): Promise<ResultadoDeActivar> {
-    return cuenta.activarCuenta({ hasta: t.hasta });
+    votoSalio = false;
+    return cuenta.activarCuenta({ hasta: t.hasta }).then((r) => {
+      if (r === "pendiente") votoSalio = true;
+      return r;
+    });
   }
 
   async function activar(t: Toque): Promise<void> {
@@ -2803,6 +2818,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   function cerrar(valor: boolean, sinFoco = false): void {
     if (cerrado) return;
     cerrado = true;
+    votoSalio = false;
     // Con `aPedido` el paso se vuelve a abrir sin recargar: la marca del código mandado diría que se recargó, y no sería cierto.
     if (op.aPedido) marcarCodigo(false);
     sondeoDelPago?.parar();
