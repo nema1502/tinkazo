@@ -85,6 +85,23 @@ describe("la llegada anónima del cupón", () => {
     expect(sessionStorage.getItem("tinkazo.contados")).toBe(JSON.stringify(["cupon_llegada"]));
   });
 
+  it("sin sessionStorage, la llegada del cupón se cuenta en cada recarga", () => {
+    // Sin almacenamiento, contarUnaVez no puede anotar lo ya contado: cada carga de la página vuelve a contar la
+    // llegada. Es el límite del modo privado o del almacenamiento bloqueado, no un error del contador.
+    const bloqueado = (): never => {
+      throw new Error("bloqueado");
+    };
+    vi.stubGlobal("sessionStorage", { getItem: bloqueado, setItem: bloqueado, removeItem: bloqueado });
+    for (let carga = 0; carga < 3; carga++) {
+      iniciar().control.detener();
+    }
+    expect(enviados).toEqual([
+      { e: "cupon_llegada", p: { donde: "oficial" } },
+      { e: "cupon_llegada", p: { donde: "oficial" } },
+      { e: "cupon_llegada", p: { donde: "oficial" } },
+    ]);
+  });
+
   it("otro cupón en la misma pestaña no suma otra llegada, y una pestaña nueva sí", () => {
     iniciar().control.detener();
     iniciar({}, "#cupon=Q4ZT7KM29XAH").control.detener();

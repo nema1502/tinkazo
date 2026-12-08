@@ -171,7 +171,7 @@ node scripts/vigilar-red.mjs --actualizar-base [--red testnet]  # imprime el cam
 git add scripts/vigilar-red.base.json && git commit
 ```
 
-Mientras no se actualice, solo la corrida diaria sigue fallando; las demás pasan, porque el cambio ya se avisó. Cuando testnet se reinicia (cada tres meses) casi todo cambia: se actualiza su línea base con `--actualizar-base --red testnet`. GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad, y las corridas programadas pueden demorarse cuando la plataforma está cargada.
+Mientras no se actualice, solo la corrida diaria sigue fallando; las demás pasan, porque el cambio ya se avisó. Cuando testnet se reinicia (habitualmente de 2 a 4 veces por año, con al menos dos semanas de aviso) casi todo cambia: se actualiza su línea base con `--actualizar-base --red testnet`. GitHub desactiva los workflows programados de un repositorio público tras 60 días sin actividad, y las corridas programadas pueden demorarse cuando la plataforma está cargada.
 
 **Mainnet recibió esa recalibración el 4 de noviembre de 2026** (ledger 65.305.114, protocolo 29 todavía): los mismos nueve valores que testnet, ahora iguales en las dos redes; la línea base de mainnet la tomó ese día. Ninguno es de `draw`, y la simulación del `draw` en testnet da 28,6 millones de instrucciones, un 7 % del límite de 400 millones por transacción.
 
@@ -301,4 +301,4 @@ Mientras tanto la prueba sigue en pie: la atestación (caminos 2 y 3) y la recom
 | testnet | `https://soroban-testnet.stellar.org` | `Test SDF Network ; September 2015` | 30 | 7 días |
 | mainnet | `https://mainnet.sorobanrpc.com` (o un [proveedor](https://developers.stellar.org/docs/data/apis/rpc/providers)) | `Public Global Stellar Network ; September 2015` | 29 (el 30 se vota el 23 de noviembre) | 120 días |
 
-Testnet se reinicia trimestralmente: los sorteos de prueba desaparecen y hay que redesplegar.
+Testnet se reinicia habitualmente de 2 a 4 veces por año, con al menos dos semanas de aviso: los sorteos de prueba desaparecen y hay que redesplegar.

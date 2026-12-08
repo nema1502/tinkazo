@@ -67,7 +67,7 @@ De dónde sale cada dato, para no creerle a un solo servidor:
 
 ## Los datos crudos de testnet
 
-El historial de testnet se borra el 16 de diciembre de 2026. Los eventos, las transacciones y la foto del día están guardados fuera del repo (privados, porque traen cuentas): `--crudos <carpeta>` los escribe, y `--desde-crudos <carpeta>` recalcula sin red. Los totales de este directorio son lo público; lo recalculable contra la red es todo lo de mainnet y, hasta el 16 de diciembre, lo de testnet.
+El historial de testnet se borra en cada reinicio de la red de prueba, que suele ser de 2 a 4 veces por año, a las 17:00 UTC y con al menos dos semanas de aviso en el panel de Stellar. Los eventos, las transacciones y la foto del día están guardados fuera del repo (privados, porque traen cuentas): `--crudos <carpeta>` los escribe, y `--desde-crudos <carpeta>` recalcula sin red. Los totales de este directorio son lo público; lo recalculable contra la red es todo lo de mainnet y, hasta el próximo reinicio, lo de testnet.
 
 ## Cómo programarlo
 

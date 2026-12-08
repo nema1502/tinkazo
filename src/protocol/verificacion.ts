@@ -28,7 +28,7 @@ import { contratoOficial, type ContratoOficial, type Red } from "../stellar/ofic
  * El estado del contrato vence (7 días en testnet, 120 en mainnet) y mantenerlo
  * cuesta renta; la transacción que selló la lista sigue en el historial de
  * Stellar mientras la fuente que lo guarda la conserve (el Horizon público de
- * mainnet, unos 413 días; el de testnet se borra el 16 de diciembre de 2026). Si el
+ * mainnet, unos 413 días; el de testnet se borra en cada reinicio de esa red). Si el
  * comprobante trae su hash (`stx`) y el estado no tiene el sello (la instancia
  * ausente, la entrada archivada), el sello se lee del historial
  * (`stellar/historial.ts`) y pasa por las mismas comprobaciones: lista exacta,

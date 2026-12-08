@@ -119,14 +119,16 @@ const CATALOGO: Record<string, Entrada> = {
   },
   "creditos-bajo-las-reservas": {
     asunto: () => "Créditos de Pollar bajo las compras en curso: cargá ya",
-    // Casi tan grave como bajo el piso: los canjes ya se frenaron y a quien tiene su dinero en camino le puede faltar un paso.
+    // Casi tan grave como bajo el piso: las compras nuevas ya se frenaron, los canjes se frenan si los créditos tampoco
+    // cubren el piso más lo reservado por las compras ya cargadas, y a quien tiene su dinero en camino le puede faltar
+    // un paso.
     gravedad: () => 89,
     frase: (_c, e) => {
       const creditos = numero(e.creditos);
       const piso = numero(e.piso);
       const reservas = numero(e.reservasCompras);
       const falta = creditos === null || piso === null || reservas === null ? SIN_LEER : miles(piso + reservas - creditos);
-      return `Los créditos de Pollar no cubren las compras con QR en curso. Quedan ${miles(e.creditos)}, el piso es ${miles(e.piso)} y esas compras reservan ${miles(e.reservasCompras)}, así que faltan ${falta}. Ya no entran canjes de cupones ni compras nuevas.`;
+      return `Los créditos de Pollar no cubren las compras con QR en curso. Quedan ${miles(e.creditos)}, el piso es ${miles(e.piso)} y esas compras reservan ${miles(e.reservasCompras)}, así que faltan ${falta}. Ya no entran compras nuevas. Los canjes pueden estar frenados.`;
     },
     hacer: () =>
       "Cargá créditos en el panel de Pollar ahora. Una compra que quedó a medias se anula con cupones.mjs compra anular y suelta su reserva (docs/operacion.md, La compra con QR).",
@@ -214,6 +216,14 @@ const CATALOGO: Record<string, Entrada> = {
     },
     hacer: () => "Corregí la variable en wrangler.toml o cargá el secreto, y desplegá de nuevo. Qué cierra cada una está en la hoja de operación (docs/operacion.md).",
   },
+  "devoluciones-a-mano": {
+    asunto: () => "Las devoluciones de sellos quedan a mano",
+    // Nada quedó cerrado: los sellos y los sorteos siguen. Pesa poco más que las altas pausadas y menos que una variable mal escrita.
+    gravedad: () => 45,
+    frase: () =>
+      "El servicio no pudo crear al arrancar la tabla del tope de cada sorteo. Los sellos y los sorteos siguen, pero un sello que entra tarde ya no se devuelve solo: queda anotado para devolverlo a mano.",
+    hacer: () => "Mirá error-config en el registro del servicio y volvé a desplegarlo. Lo anotado se devuelve a mano (docs/operacion.md, Después del evento).",
+  },
   "no-es-mainnet": {
     asunto: () => "El vigilante mira el portero equivocado",
     gravedad: () => 85,
@@ -267,6 +277,7 @@ const ARREGLOS: Record<string, { corto: string; frase: string }> = {
   creditos: { corto: "créditos de Pollar", frase: "Los créditos de Pollar volvieron a estar bien." },
   patrocinadora: { corto: "cuenta que paga", frase: "La cuenta que paga las comisiones volvió a tener saldo." },
   "altas-pausadas": { corto: "altas pausadas", frase: "Las altas ya no están pausadas." },
+  "devoluciones-a-mano": { corto: "devoluciones de sellos", frase: "Los sellos que entran tarde vuelven a devolverse solos." },
   firmas: { corto: "cobros sin explicar", frase: "Ya no hay cobros de Pollar sin explicar." },
   patrocinio: { corto: "patrocinio de la app", frase: "El patrocinio de la app en Pollar volvió a estar como se espera." },
   "no-es-mainnet": { corto: "portero equivocado", frase: "El vigilante vuelve a mirar el portero de producción." },

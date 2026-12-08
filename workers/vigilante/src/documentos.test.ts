@@ -157,6 +157,7 @@ describe("la hoja de operación", () => {
       "patrocinio-prendido:x",
       "patrocinio-sin-leer",
       "variables-mal-escritas:x",
+      "devoluciones-a-mano",
       "no-es-mainnet",
       "respuesta-invalida",
       "sin-lectura",

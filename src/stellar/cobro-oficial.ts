@@ -46,5 +46,6 @@ export function redPrincipalConPollar(e: EntornoDelCobro = {}): boolean {
 /** Rige el cobro por uso: la red principal, una cuenta de Pollar y `VITE_ALTA=1`. */
 export function cobroPorUso(e: EntornoDelCobro = {}): boolean {
   if (!redPrincipalConPollar(e)) return false;
-  return altaPedida(e.env ?? (import.meta.env as Record<string, unknown>));
+  const env = e.env;
+  return env ? altaPedida(env) : import.meta.env.VITE_ALTA === "1";
 }

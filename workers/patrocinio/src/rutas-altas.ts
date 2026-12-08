@@ -5,7 +5,8 @@
  *   POST /v1/alta/estado   {}         200 {acceso, cuenta, abierta, pedido, sorteos:{quedan, proximoVence}, orden, fondeo, bienvenida}
  *        bienvenida: {estado:"lista"|"llena", sorteos} | null (null solo si ya lo recibió: con el regalo cerrado, llena).
  *        acceso es siempre el motivo guardado: el alta nacida por la bienvenida dice "admin", nunca "gratis".
- *        Solo con GRATIS_MES="1", también gratisMes: {mes:"AAAA-MM", faltaMs}, el mes del regalo con el reloj del portero.
+ *        Solo con GRATIS_MES="1", también gratisMes: {mes:"AAAA-MM", faltaMs}, el mes del regalo con el reloj del portero
+ *        y lo que falta hasta que el portero cambie de mes.
  *   POST /v1/alta/cupon    {cupon}    200 {ok, repetido, sorteosSumados, sorteos, sigue}
  *        400 forma   404 cupon-no-existe   410 cupon-vencido {vence} | cupon-anulado   409 cupon-usado | lote-usado
  *   POST /v1/alta/gratis   {}         200 {ok, repetido, sorteosSumados, sorteos, regalo:"dado"|"lleno"|"ya", sigue}
@@ -83,6 +84,7 @@ import {
   AJUSTE_GRATIS_MES_TOPE,
   AJUSTE_RESERVA_REGALO,
   AJUSTES_BIENVENIDA_TOPE,
+  ANTICIPO_GRATIS_MES_MS,
   type Config,
   DIA_MS,
   type Producto,
@@ -570,7 +572,8 @@ export class PuertaAltas {
       margen: creditos.ok ? creditos.disponibles - piso : null,
       altasPausadas: this.d.cupos.ajuste(AJUSTE_PAUSA) === "1",
       ...(this.d.cfg.comprasQr || reservas > 0 ? { reservasCompras: reservas } : {}),
-      // Lo que de verdad queda para los canjes: el margen menos lo reservado por las compras en curso.
+      // El margen menos lo reservado por todas las compras en curso: para los canjes queda al menos eso (los canjes
+      // solo cuentan las cargadas).
       ...(this.d.cfg.comprasQr || reservas > 0 ? { margenLibre: creditos.ok ? creditos.disponibles - piso - reservas : null } : {}),
       ...(falta.length ? { faltaAltas: falta } : {}),
       // Las compras cargadas sin pagar: cada una lleva su recargo en las órdenes de esa persona hasta que se pague o se anule.
@@ -765,12 +768,14 @@ export class PuertaAltas {
     // La compra con QR: los créditos se leen solo si la persona podría empezar una (prendida y en el piloto).
     const conCompra = this.d.compras && (this.d.cfg.comprasQr || this.d.compras.tuvo(usuario));
     const creditos = conCompra && this.compraCerrada() === null && this.d.compras?.enPiloto(cuenta) && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
+    // Una sola hora para todo lo que decide el mes, tomada antes de la primera decisión: si el mes del regalo cambia mientras
+    // se leen los créditos, lo que se le dice al sitio (si ya lo recibió, el regalo y su mes) sigue siendo de un solo mes.
+    const ahora = this.reloj();
     // El regalo de bienvenida: los créditos se leen solo si todavía podría recibirlo (con su memoria de 60 s).
-    const podriaRecibir = this.regaloAbierto() && !this.yaLoRecibio(usuario, this.reloj());
+    const podriaRecibir = this.regaloAbierto() && !this.yaLoRecibio(usuario, ahora);
     const creditosRegalo = podriaRecibir && this.d.pollar ? await this.d.pollar.creditos() : ({ ok: false } as const);
 
-    // Desde acá, sin await: leer y escribir es una sola jugada.
-    const ahora = this.reloj();
+    // Desde acá, sin await y con la misma hora de arriba: leer y escribir es una sola jugada.
     const alta = this.altaQueVale(usuario, cuenta);
     if (alta && cuenta) {
       const atado = this.d.cupos.transaccion(() => {
@@ -802,12 +807,13 @@ export class PuertaAltas {
   }
 
   /**
-   * El mes del gratis por mes para el portero (`AAAA-MM`, de Bolivia, con el mismo reloj que el regalo) y cuántos ms le faltan
-   * para terminar. El sitio guarda lo que sabe del regalo con este mes y vuelve a preguntar cuando se cumple ese plazo.
+   * El mes del gratis por mes para el portero (`AAAA-MM`, de Bolivia, con el mismo reloj que el regalo) y cuántos ms faltan
+   * hasta que el portero cambie de mes. El sitio guarda lo que sabe del regalo con este mes y vuelve a preguntar cuando se cumple
+   * ese plazo.
    */
   private mesDelGratis(ahora: number): { mes: string; faltaMs: number } {
     const delMes = instanteDelGratisMes(ahora);
-    return { mes: mesBolivia(delMes), faltaMs: Math.max(0, inicioDelMesQueVieneBolivia(delMes) - 1 - ahora) };
+    return { mes: mesBolivia(delMes), faltaMs: Math.max(0, inicioDelMesQueVieneBolivia(delMes) - ANTICIPO_GRATIS_MES_MS - ahora) };
   }
 
   // ---------- la bienvenida ----------
@@ -962,10 +968,10 @@ export class PuertaAltas {
     const cuenta = c.cuenta;
     const abierta = await this.abierta(cuenta, suya ?? (cuenta ? this.d.cupos.altaDe(`cuenta:${cuenta}`) : null));
     // El saldo se lee antes (con su memoria de 60 s); si ya recibió el regalo, ni se mira.
-    const creditos = this.yaLoRecibio(usuario, this.reloj()) ? ({ ok: false } as const) : await (this.d.pollar as Pollar).creditos();
-
-    // Desde acá, sin await: mirar los frenos y el piso, activar y regalar es una sola jugada.
     const ahora = this.reloj();
+    const creditos = this.yaLoRecibio(usuario, ahora) ? ({ ok: false } as const) : await (this.d.pollar as Pollar).creditos();
+
+    // Desde acá, sin await, con la misma hora de arriba: mirar los frenos y el piso, activar y regalar es una sola jugada.
     const grupo = grupoDeIp(p.ip);
     const { cfg } = this.d;
     // Activar sin cupón pide su alta por encima del piso (que cuenta los sorteos sin usar y las altas sin abrir de quienes
@@ -1028,8 +1034,8 @@ export class PuertaAltas {
    * misma jugada que escribe, así dos pedidos a la vez no reservan dos veces. En este orden: la compra con QR abierta, el
    * producto, el acceso (el primer paquete es para quien no lo tiene), el piloto, la compra en curso (la misma se
    * devuelve; una cargada que dejó de reservar se renueva; otra cargada frena; otra sin cargar se cierra), el tope de
-   * personas nuevas del día y, al final, los créditos: tienen que superar el piso, las reservas abiertas,
-   * `RESERVA_CARGA_CREDITOS` y la reserva de esta compra.
+   * compras del día (`COMPRAS_QR_DIA` entre todos y 3 por persona) y, al final, los créditos: tienen que superar
+   * el piso, las reservas abiertas, `RESERVA_CARGA_CREDITOS` y la reserva de esta compra.
    */
   private evaluarCompra(usuario: string, cuenta: string | null, producto: Producto | undefined, creditos: Creditos, ahora: number): EvaluacionCompra {
     const cerrada = this.compraCerrada();
@@ -1051,8 +1057,8 @@ export class PuertaAltas {
       Number.isFinite(creditos.disponibles) &&
       creditos.disponibles > this.piso(ahora) + this.reservasCompras(ahora) - seLibera + cfg.reservaCargaCreditos + reserva;
     if (activa && activa.producto === producto.id) {
-      // Mientras reserva (sin cargar, una hora desde el permiso, y cargada, 7 días desde el permiso o desde la carga) se
-      // devuelve la misma: renovarla la contaría dos veces.
+      // Mientras reserva (sin cargar, una hora desde el permiso, y cargada, 7 días desde el permiso o desde el primer
+      // aviso de carga) se devuelve la misma: renovarla la contaría dos veces.
       if (compras.reservando(activa, ahora)) return { ok: true, accion: "devolver", compra: activa };
       const reserva = reservaDe(activa.primera);
       return hayLugar(reserva) ? { ok: true, accion: "renovar", compra: activa, reserva } : { ok: false, motivo: "sin-lugar" };
@@ -1642,12 +1648,12 @@ export class PuertaAltas {
    *
    * Con una compra con QR cargada y sin pagar, la orden lleva su recargo, del producto que sea, y `precio` y `recargo`
    * además de `usdc` (el total): el medio no lo dice el sitio, sale del aviso de carga. Para el producto de esa compra
-   * vale el permiso de terminar mientras la compra reserva (7 días desde el permiso o desde el aviso de carga): la orden
-   * sale aunque la venta esté pausada y sin mirar el piso, y pasado eso pasa por la pausa y el piso. La compra ya pasó el
-   * piso al dar el permiso (con las dos variables en "0" su reserva es solo la de la carga, y los sorteos del paquete se
-   * pagan cuando se usan). El pago apagado o el producto fuera de venta la frenan igual. Con una compra cargada sin pagar
-   * la lista del piloto no se mira: es el permiso de terminar. `409 compra-en-curso` si para llevar el recargo hay que
-   * reemplazar una orden que ya recibió algo.
+   * vale el permiso de terminar mientras la compra reserva (7 días desde el permiso o desde el primer aviso de
+   * carga): la orden sale aunque la venta esté pausada y sin mirar el piso, y pasado eso pasa por la pausa y el piso.
+   * La compra ya pasó el piso al dar el permiso (con las dos variables en "0" su reserva es solo la de la carga, y los
+   * sorteos del paquete se pagan cuando se usan). El pago apagado o el producto fuera de venta la frenan igual. Con una
+   * compra cargada sin pagar la lista del piloto no se mira: es el permiso de terminar. `409 compra-en-curso` si para
+   * llevar el recargo hay que reemplazar una orden que ya recibió algo.
    */
   async orden(p: PedidoAlta): Promise<Respuesta> {
     const no = this.apagado();

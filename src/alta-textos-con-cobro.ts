@@ -92,9 +92,9 @@ const CON_COBRO: Textos = {
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios. En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta.",
     rulF3B:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. " +
-      "Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.",
+      "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
     nextBody:
-      "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque el registro se reinicie el 16 de diciembre de 2026.",
+      "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.",
     cfCostoB: `Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. En el modo Prueba lo paga Tinkazo. En el modo Oficial lo paga Tinkazo mientras te queden sorteos oficiales, y quien entra con su propia billetera lo paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Las cifras medidas, con su fecha, están en ${DEPLOYMENTS}.`,
     tmPatrocinio:
       "En el modo Prueba, Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas. En el modo Oficial, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
@@ -118,9 +118,9 @@ const CON_COBRO: Textos = {
       "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page. In Live mode, Tinkazo covers the network's charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account.",
     rulF3B:
       "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. " +
-      "If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.",
+      "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
     nextBody:
-      "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Tinkazo pays the cost of sealing in Test mode, and in Live mode too while you have Live draws left. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents. In Test mode, keep the receipts of your draws, because they let anyone check them again even after the record resets on December 16, 2026.",
+      "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Tinkazo pays the cost of sealing in Test mode, and in Live mode too while you have Live draws left. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents. In Test mode, keep the receipts of your draws, because they let anyone check them again even if the test network gets wiped, which happens from time to time.",
     cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it while you have Live draws left, and if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
     tmPatrocinio:
       "In Test mode, Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists. In Live mode, Tinkazo covers that charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The 3 free Live draws are given only once per person and last 60 days from when you get them.",
@@ -263,7 +263,7 @@ export const ESTATICOS_CON_COBRO: Readonly<Record<string, readonly string[]>> = 
 /** La respuesta de `rulF3B` como está hoy en el HTML de la ruleta: en el párrafo de la página y en el FAQPage de los datos para buscadores. */
 const RULF3B_DE_HOY =
   "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre. " +
-  "Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.";
+  "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.";
 
 /**
  * Lo que el HTML de origen dice hoy y cambia al construir con la venta abierta, en todas las páginas donde esté: cada par es
@@ -272,7 +272,7 @@ const RULF3B_DE_HOY =
  */
 export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string]> = [
   [
-    "Herramienta gratuita para elegir con justicia en eventos y clases. No vende participaciones ni paquetes de sorteos.",
+    "Herramienta para elegir con justicia en eventos y clases. Participar es gratis, siempre. No vende participaciones ni paquetes de sorteos.",
     (ESTATICOS_CON_COBRO["index.html"] as readonly string[])[0] as string,
   ],
   ["Tinkazo: sorteo verificable y gratis para eventos y clases", CON_COBRO.es.titPortada as string],
@@ -281,11 +281,11 @@ export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string
     CON_COBRO.es.descPortada as string,
   ],
   [
-    "Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
+    "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
     CON_COBRO.es.descPrecios as string,
   ],
   [
-    "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
+    "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
     CON_COBRO.en.descPrecios as string,
   ],
   [
@@ -318,7 +318,6 @@ export const FRASES_SIN_COBRO: readonly RegExp[] = [
   /ni paquetes de sorteos/,
   /Hoy (Tinkazo )?es gratis|Hoy Tinkazo no cobra/,
   /Today Tinkazo is free|Tinkazo is free today|free for everyone today|charges nothing for now/i,
-  /Herramienta gratuita/,
   /sorteo verificable y gratis/,
   /número público\. Gratis\./,
   /CSV de Luma\. Es gratis\./,
@@ -538,7 +537,7 @@ export function cambiosDelGratisMes(n: number): Cambios {
       ],
       ["Quien organiza tiene sus primeros 3 sorteos oficiales gratis.", `Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar.`],
       [
-        "Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
+        "Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
         `Quien organiza recibe hasta ${n} sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión.`,
       ],
       // La tarjeta Organizar con la compra (`CON_COBRO.prCardOrganizeLine`).
@@ -559,7 +558,7 @@ export function cambiosDelGratisMes(n: number): Cambios {
       ],
       ["Organizers run their first 3 Live draws for free.", `Organizers run ${n} Live draws for free every month, while there's room.`],
       [
-        "Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
+        "Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
         `Organizers get up to ${n} free Live draws a month, and campaigns with prizes pay a fee.`,
       ],
       ["Your first Live draws. After that, you pay for each one.", "Live draws you ask for each month, while there's room. For more, you pay for each one."],

@@ -21,6 +21,8 @@ import type { FaseDelSaldo } from "./pago-saldo";
 const DESTINO = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const AHORA = Date.UTC(2026, 10, 16, 15, 0);
 const P10: ProductoALaVenta = { id: "p10", usdc: "9", sorteos: 10, dias: 365 };
+/** El producto por unidad como lo deja `ofertaDe`: 0,50 por sorteo, de 1 a 50 de a uno. */
+const SORTEO: ProductoALaVenta = { id: "sorteo", usdc: "0.50", sorteos: 1, dias: 365, unidad: { minimo: 1, maximo: 50, paso: 1 } };
 const orden = (usdc = "9"): OrdenDePago => ({
   id: "ABCD2345",
   producto: "p10",
@@ -36,12 +38,12 @@ const ok = <T>(datos: T): ResultadoDeAlta<T> => ({ ok: true, datos });
 const NO_LLEGO = ok<PagoDeOrden>({ pagada: false, recibido: "0", total: "9", minimo: "8.55" });
 const LLEGO = ok<PagoDeOrden>({ pagada: true, sorteos: { quedan: 13, proximoVence: null }, sigue: "lista" });
 
-function servidor(o: { saldo?: SaldoDeDolares | SaldoDeDolares[]; pagar?: ResultadoDelPagoConSaldo; orden?: OrdenDePago; conSaldo?: boolean; preguntar?: boolean } = {}) {
+function servidor(o: { saldo?: SaldoDeDolares | SaldoDeDolares[]; pagar?: ResultadoDelPagoConSaldo; orden?: OrdenDePago; conSaldo?: boolean; preguntar?: boolean; paquetes?: ProductoALaVenta[] } = {}) {
   const s = { pagos: [] as ResultadoDeAlta<PagoDeOrden>[], lecturas: Array.isArray(o.saldo) ? [...o.saldo] : [o.saldo ?? { tipo: "saldo", saldo: "12.5000000" }] };
   const leer = vi.fn(async (): Promise<SaldoDeDolares> => (s.lecturas.length > 1 ? (s.lecturas.shift() as SaldoDeDolares) : (s.lecturas[0] as SaldoDeDolares)));
   const pagar = vi.fn(async (_o: OrdenDePago): Promise<ResultadoDelPagoConSaldo> => o.pagar ?? { estado: "salio", hash: "ab".repeat(32) });
   const compra: CompraDePaquetes = {
-    oferta: vi.fn(async (): Promise<Oferta> => ({ alta: null, paquetes: [P10] })),
+    oferta: vi.fn(async (): Promise<Oferta> => ({ alta: null, paquetes: o.paquetes ?? [P10] })),
     orden: vi.fn(async (): Promise<ResultadoDeAlta<OrdenDePago>> => ok(o.orden ?? orden())),
     pago: vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (s.pagos.length > 1 ? (s.pagos.shift() as ResultadoDeAlta<PagoDeOrden>) : (s.pagos[0] ?? NO_LLEGO))),
     refrescarCupo: vi.fn(),
@@ -270,6 +272,55 @@ describe("pagar con el saldo", () => {
     expect(alerta()).toContain("Tu saldo no alcanza.");
     expect(principal().textContent).toBe(t("pagoSaldoOtroMedio"));
     expect(srv.pagar).not.toHaveBeenCalled();
+  });
+});
+
+describe("pagar con el saldo una orden de otra cantidad", () => {
+  /** La orden del caso real: 50 sorteos por 25 dólares, de una compra anterior a la que ya llegó algo. */
+  const DE_50: OrdenDePago = { ...orden("25"), producto: "sorteo", sorteos: 50 };
+  const DE_1: OrdenDePago = { ...orden("0.50"), producto: "sorteo", sorteos: 1 };
+
+  it("si al pedir la orden con el saldo vuelve una de otra cantidad, pasa a los datos para pagar y no se cobra nada del saldo", async () => {
+    const srv = servidor({ paquetes: [SORTEO], orden: DE_50, saldo: { tipo: "saldo", saldo: "100.0000000" } });
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
+    await abrir(srv);
+    // Seguir con 1 sorteo: el saldo alcanza, se pregunta cómo pagar y se elige el saldo.
+    await tocar(principal());
+    expect(principal().textContent).toBe(t("pagoMedioSaldo"));
+    await tocar(principal());
+    expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 1);
+    // El panel de siempre, con el aviso y lo que falta, y ninguna confirmación de pagar con el saldo.
+    expect(panel()).toBeTruthy();
+    expect(cuerpo()).toContain("Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota.");
+    expect(cuerpo()).not.toContain("Vas a pagar");
+    expect(boton("saldo-pagar")).toBeUndefined();
+    expect(principal().dataset.accion).not.toBe("saldo-pagar");
+    // Aunque se toque lo que haya de principal, el saldo no se mueve.
+    await tocar(principal());
+    await pasa(60_000);
+    expect(srv.pagar).not.toHaveBeenCalled();
+  });
+
+  it("antes de saber cuánto llegó, el aviso ya está a la vista y tampoco se cobra del saldo", async () => {
+    const srv = servidor({ paquetes: [SORTEO], orden: DE_50, saldo: { tipo: "saldo", saldo: "100.0000000" } });
+    srv.compra.pago = vi.fn(() => new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined));
+    await abrir(srv);
+    await tocar(principal());
+    await tocar(principal());
+    expect(cuerpo()).toContain("Tenés una compra anterior de 50 sorteos sin terminar.");
+    expect(cuerpo()).not.toContain("Tiene que llegar");
+    expect(srv.pagar).not.toHaveBeenCalled();
+  });
+
+  it("si la orden que vuelve es de la cantidad elegida, se paga con el saldo como siempre", async () => {
+    const srv = servidor({ paquetes: [SORTEO], orden: DE_1, saldo: { tipo: "saldo", saldo: "100.0000000" } });
+    await abrir(srv);
+    await tocar(principal());
+    await tocar(principal());
+    expect(cuerpo()).toContain("Vas a pagar");
+    expect(panel()).toBeNull();
+    await tocar(principal());
+    expect(srv.pagar).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -5,6 +5,7 @@
  */
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
+import { hastaDelGratisMes } from "../../../src/plazo-del-gratis-mes";
 import { AltasPorPremio } from "./altas-premio";
 import { T0, montarAltas } from "./altas-prueba";
 import { DIA_MS } from "./config";
@@ -49,6 +50,18 @@ describe("el gratis por mes: dar, ya y renovar", () => {
     });
     expect(gratisDe(m, "usr_ana")).toEqual([{ ref: "gratis:usr_ana", sorteos: 5, vence: T0 + SESENTA }]);
     expect(m.anotado).toContainEqual(["alta-bienvenida", { altaNueva: 1, sorteos: 5, renovado: 0 }]);
+  });
+
+  it("el cambio de mes durante la lectura de créditos no cambia la hora del regalo", async () => {
+    const m = montarAltas(MENSUAL);
+    const ana = m.persona("usr_ana");
+    irA(m, ULTIMO_DIA - 1);
+    const antes = m.hora();
+    m.pm.alLeerCreditos = () => void m.mover(2);
+    const res = await m.gratis(ana.token);
+    expect(regaloDe(res)).toBe("dado");
+    expect(m.pm.alLeerCreditos).toBeNull();
+    expect(gratisDe(m, "usr_ana")).toEqual([{ ref: "gratis:usr_ana", sorteos: 5, vence: antes + SESENTA }]);
   });
 
   it("la primera vez vale 60 días aunque se reciba el 30 a las 00:00, que todavía es noviembre, y desde el 1 se puede pedir la renovación", async () => {
@@ -261,16 +274,53 @@ describe("el estado dice si es una renovación", () => {
     const m = montarAltas(MENSUAL);
     const ana = m.persona("usr_ana");
     irA(m, ULTIMO_DIA - 60_000);
-    expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { gratisMes: { mes: "2026-11", faltaMs: DIA_MS + 60_000 - 1 } } });
+    expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { gratisMes: { mes: "2026-11", faltaMs: 60_000 } } });
     await m.gratis(ana.token);
     expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { bienvenida: null, gratisMes: { mes: "2026-11" } } });
-    // En las últimas 24 horas ya es el mes que empieza, como el regalo: lo que falta es hasta el final de diciembre.
+    // En las últimas 24 horas ya es diciembre: falta hasta el cambio del portero a enero, 24 horas antes del 1 de enero.
     irA(m, ULTIMO_DIA + 1);
-    expect(await m.estado(ana.token)).toMatchObject({
-      cuerpo: { bienvenida: { estado: "lista", renovacion: true }, gratisMes: { mes: "2026-12", faltaMs: FIN_DE_DICIEMBRE - (ULTIMO_DIA + 1) } },
+    const resp = await m.estado(ana.token);
+    expect(resp).toMatchObject({
+      cuerpo: { bienvenida: { estado: "lista", renovacion: true }, gratisMes: { mes: "2026-12", faltaMs: 31 * DIA_MS - 1 } },
     });
+    const faltaMs = (resp.cuerpo as { gratisMes: { faltaMs: number } }).gratisMes.faltaMs;
+    expect(faltaMs).toBe(31 * DIA_MS - 1);
     // Nunca más de lo que el sitio acepta (32 días).
-    expect(FIN_DE_DICIEMBRE - (ULTIMO_DIA + 1)).toBeLessThan(32 * DIA_MS);
+    expect(faltaMs).toBeLessThan(32 * DIA_MS);
+  });
+
+  it("el cambio de mes durante la lectura de créditos no cambia la hora del estado: el regalo y su mes son del mismo mes", async () => {
+    const m = montarAltas(MENSUAL);
+    const ana = m.persona("usr_ana");
+    irA(m, ULTIMO_DIA - 1);
+    m.pm.alLeerCreditos = () => void m.mover(2);
+    const res = await m.estado(ana.token);
+    expect(m.pm.alLeerCreditos).toBeNull();
+    expect(res).toMatchObject({ estado: 200, cuerpo: { bienvenida: { estado: "lista", sorteos: 5 }, gratisMes: { mes: "2026-11", faltaMs: 1 } } });
+    expect((res.cuerpo as Record<string, unknown>).bienvenida).not.toHaveProperty("renovacion");
+  });
+
+  it("el plazo de respaldo del sitio vence en el mismo instante que el plazo que dice el portero", async () => {
+    const m = montarAltas(MENSUAL);
+    const ana = m.persona("usr_ana");
+    const instantes = [ULTIMO_DIA - 60_000, ULTIMO_DIA - 1, ULTIMO_DIA, ULTIMO_DIA + 1, FIN_DE_NOVIEMBRE - 60_000, DICIEMBRE, DICIEMBRE + 60_000];
+    for (const t of [...instantes, ENERO - DIA_MS - 1, ENERO - DIA_MS, ENERO - DIA_MS + 1, ENERO - 60_000, ENERO, FIN_DE_ENERO - DIA_MS + 1]) {
+      irA(m, t);
+      const r = await m.estado(ana.token);
+      const { faltaMs } = (r.cuerpo as { gratisMes: { faltaMs: number } }).gratisMes;
+      expect(hastaDelGratisMes(t), new Date(t).toISOString()).toBe(t + faltaMs + 1);
+    }
+  });
+
+  it("faltaMs cae a cero justo cuando el mes del portero cambia", async () => {
+    const m = montarAltas(MENSUAL);
+    const ana = m.persona("usr_ana");
+    irA(m, ULTIMO_DIA - 1);
+    expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { gratisMes: { mes: "2026-11", faltaMs: 1 } } });
+    irA(m, ULTIMO_DIA);
+    expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { gratisMes: { mes: "2026-11", faltaMs: 0 } } });
+    irA(m, ULTIMO_DIA + 1);
+    expect(await m.estado(ana.token)).toMatchObject({ cuerpo: { gratisMes: { mes: "2026-12", faltaMs: 31 * DIA_MS - 1 } } });
   });
 });
 

@@ -7,6 +7,7 @@ import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
+import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
 import {
   aplicarGratisMes,
   conGratisMesEnLaPagina,
@@ -376,6 +377,28 @@ function validarComision(): Plugin {
   };
 }
 
+/**
+ * Deja `banderas.json` en la carpeta publicada, en todo armado: cada variable `VITE_` del entorno de ese armado, menos las
+ * del sistema de publicación. El código del sitio lee por su nombre solo lo que usa (issue 341), así que ya no queda escrito
+ * el entorno entero, y la vigilancia de banderas (`pnpm check:banderas`) lee de este archivo lo que antes sacaba del código.
+ * El valor va escrito solo si es una bandera conocida (`1`, `mainnet`, `premios`...). De un monto, una cuenta o una llave va
+ * solo `definida`: el archivo es público. Ninguna página lo carga, así que no suma peso al sitio. Qué entra y qué se escribe
+ * lo decide `banderasDelArmado`, con sus pruebas.
+ */
+function publicarBanderas(): Plugin {
+  let contenido: Record<string, string> = {};
+  return {
+    name: "tinkazo:banderas",
+    apply: "build",
+    config(_config, { mode }) {
+      contenido = banderasDelArmado(loadEnv(mode, __dirname, ["VITE_"]));
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: ARCHIVO_DE_BANDERAS, source: `${JSON.stringify(contenido, null, 2)}\n` });
+    },
+  };
+}
+
 /** El módulo que reemplaza al par opcional del kit (`@creit-tech/stellar-wallets-kit`), que la prueba nunca usa. */
 const SIN_WALLETS_KIT = "\0tinkazo-sin-wallets-kit";
 
@@ -584,6 +607,7 @@ export default defineConfig({
     validarModoPremios(),
     validarCostoDelRetiro(),
     validarComision(),
+    publicarBanderas(),
     validarPaginasConCobro(),
     compraEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
