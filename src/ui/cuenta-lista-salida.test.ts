@@ -797,7 +797,7 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     // El acceso llegó, pero la cadena vieja no vota: queda la falla de hoy con su Probar de nuevo.
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
-    expect(alerta()).toContain(t("clErrFallo"));
+    expect(alerta()).toContain(t("clErrTarda"));
     expect(principal().dataset.accion).toBe("seguir-cupon");
     // Un toque de la persona sí sigue, con un solo voto.
     principal().click();
@@ -921,14 +921,14 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
       expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
       await recorrer(8, () => {
         // Hasta que sale la falla de hoy hay una salida a la vista, y desde ahí ninguna.
-        expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrFallo")));
+        expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrSinPedido")));
         expect(dejarElPedido()).toBeNull();
         expect(raiz()?.querySelector('[data-accion="salir-y-entrar"]')).toBeNull();
         expect(raiz()?.querySelector('[data-accion="entrar-de-nuevo"]')).toBeNull();
       });
       // A lo sumo una lectura más, y enseguida la falla de hoy con su Probar de nuevo que sigue desde ahí.
       expect(lecturas() - antes).toBeLessThanOrEqual(2);
-      expect(alerta()).toContain(t("clErrFallo"));
+      expect(alerta()).toContain(t("clErrSinPedido"));
       expect(principal().dataset.accion).toBe("seguir-cupon");
       expect(principal().textContent).toBe(t("clProbarDeNuevo"));
       expect(recargarDelPaso()).toBeNull();
@@ -976,9 +976,9 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
         expect(raiz()?.querySelector('[data-accion="salir-y-entrar"]')).toBeNull();
         expect(raiz()?.querySelector('[data-accion="entrar-de-nuevo"]')).toBeNull();
         // Hasta que sale la falla de hoy hay una salida a la vista, y desde ahí ninguna.
-        expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrFallo")));
+        expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrSinPedido")));
       });
-      expect(alerta()).toContain(t("clErrFallo"));
+      expect(alerta()).toContain(t("clErrSinPedido"));
       expect(principal().dataset.accion).toBe("seguir-cupon");
       expect(recargarDelPaso()).toBeNull();
     });

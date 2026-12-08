@@ -549,6 +549,24 @@ describe("la sucesión de una cuenta nueva", () => {
     expect(principal().textContent).toBe(t("clProbarDeNuevo"));
   });
 
+  it("una lectura que no contesta a tiempo, con conexión: dice que tarda, y no que no hay conexión", async () => {
+    await abrir({}, {}, { estadoOficial: vi.fn(() => new Promise<EstadoOficial>(() => undefined)) });
+    await pasa(10_000);
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+  });
+
+  it("la misma lectura sin conexión: el mensaje de red", async () => {
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await abrir({}, {}, { estadoOficial: vi.fn(() => new Promise<EstadoOficial>(() => undefined)) });
+      await pasa(10_000);
+      expect(alerta()).toBe(t("clErrRed"));
+    } finally {
+      enLinea.mockRestore();
+    }
+  });
+
   it("la sesión se cerró: pide entrar de nuevo", async () => {
     await abrir({}, {}, { sesionViva: () => false });
     expect(alerta()).toContain(t("clErrSesion"));

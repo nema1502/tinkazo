@@ -520,6 +520,38 @@ describe("un error en cada paso", () => {
     expect(raiz()?.querySelector(".cl-paso")?.getAttribute("data-parte")).toBe("proteger");
   });
 
+  // Una sola línea: el cupón guardado si tardó, y lo suyo sin conexión, con la regla o sin servicio.
+  it.each([
+    ["tarda", "pollar-activacion-tarda", "altaCuponGuardado"],
+    ["sin conexión", "SDK_NETWORK_TIMEOUT", "clErrRed"],
+    ["la regla", "pollar-activacion-rara", "clErrRara"],
+    ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "clErrServicio"],
+  ])("la activación que no sale (%s): una sola línea, la suya, y «Probar de nuevo» activa sin canjear otra vez", async (_que, error, clave) => {
+    const srv = servidorFalso({ guardado: CODIGO });
+    let veces = 0;
+    const cf = cuentaFalsa(
+      {},
+      {
+        activarCuenta: vi.fn(async () => {
+          if (++veces === 1) throw new Error(error);
+          cf.estado.est = { ...cf.estado.est, activacion: "lista" };
+          return "activada" as const;
+        }),
+      },
+    );
+    await abrir({ acceso: srv, cuenta: cf });
+    principal().click();
+    await pasa();
+    expect(alerta()).toBe(t(clave));
+    expect(principal().dataset.accion).toBe("seguir-cupon");
+    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+    salidasALaVista();
+    principal().click();
+    await pasa();
+    expect(veces).toBe(2);
+    expect(srv.s.canjes).toEqual([CODIGO]);
+  });
+
   it("la activación queda pendiente y no entra en un minuto: el cupón quedó, y se puede seguir", async () => {
     const srv = servidorFalso({ guardado: CODIGO });
     const cf = cuentaFalsa({}, { activarCuenta: vi.fn(async () => "pendiente" as const) });

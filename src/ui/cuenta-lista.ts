@@ -35,6 +35,7 @@ import {
   type Falla,
   type FaseDelPago,
   type ModoDelAcceso,
+  type MotivoTrasCanje,
   type PagoEnLaVista,
   type Para,
   type Secundario,
@@ -390,6 +391,23 @@ function fallaDeActivar(e: unknown, sesionViva: boolean): Falla {
   return "fallo";
 }
 
+/**
+ * Por qué no salió lo que sigue al canje, para decirlo con su texto: tardó, sin conexión, el pedido de crear la cuenta no
+ * apareció, o lo que dijo la activación (la regla o sin servicio). Sin motivo (falló de verdad, o el servidor de las altas
+ * contestó otra cosa), `null`: el texto de siempre.
+ */
+function motivoTrasCanje(x: unknown, paso: PasoDelCanje): MotivoTrasCanje | null {
+  const m = mensaje(x);
+  const sinConexion = typeof navigator !== "undefined" && navigator.onLine === false;
+  if (m === "sin-pedido") return "sin-pedido";
+  if (m === "tarda") return sinConexion ? "red" : "tarda";
+  if (paso === "activar" && m !== "sin-acceso") {
+    const f = fallaDeActivar(x, true);
+    return f === "tarda" || f === "red" || f === "rara" || f === "servicio" ? f : null;
+  }
+  return sinConexion ? "red" : null;
+}
+
 /** El error de un código que no se aceptó. */
 function fallaDelCodigo(e: unknown): Falla {
   if (e === SIN_RESPUESTA) return "prot-tarda";
@@ -475,6 +493,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     cadena: false,
     /** Lo que sigue al canje y no salió: «Probar de nuevo» sigue desde ahí. */
     fallo: null as PasoDelCanje | null,
+    /** Por qué no salió, si se sabe: la falla lo dice con su texto. */
+    motivo: null as MotivoTrasCanje | null,
     /**
      * El último cupón que el servidor dijo que no sirve (no existe, venció, ya no vale, ya se usó): con ese mismo en el
      * campo la principal queda apagada, porque otro toque solo sumaba un intento fallido. Cambiarlo la prende.
@@ -755,6 +775,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       canjeado: acc.canjeado,
       cadena: acc.cadena,
       fallaTrasCanje: acc.fallo !== null,
+      ...(acc.fallo !== null && acc.motivo ? { motivoTrasCanje: acc.motivo } : {}),
       ...(acc.delRegalo ? { delRegalo: true } : {}),
       ...(compraEnElBuild ? { pago: pagoEnLaVista() } : {}),
       ...(acc.bienvenida ? { bienvenida: { ...acc.bienvenida } } : {}),
@@ -1171,11 +1192,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   async function leer(fresco = true): Promise<void> {
     const n = ++lecturas;
     let e: EstadoOficial | null = null;
+    /** La lectura no contestó a tiempo: con conexión, tarda; sin ella, o si falló, de red. */
+    let noContesto = false;
     enVuelo++;
     try {
       e = await conTopeSimple(cuenta.estadoOficial(fresco), TOPE_LECTURA_MS);
-    } catch {
+    } catch (x) {
       e = null;
+      noContesto = mensaje(x) === "tope";
     } finally {
       enVuelo--;
     }
@@ -1192,7 +1216,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       // conexión: mostrar ahí la falla de red cambia la acción principal con el voto todavía sin resolver.
       if (cuentaSesionViva() && (st.corre === "activando" || st.corre === "esperando")) return pintar();
       if (st.corre === "revisando") st.corre = null;
-      st.falla = cuentaSesionViva() ? "red" : "sesion";
+      const sinConexion = typeof navigator !== "undefined" && navigator.onLine === false;
+      st.falla = !cuentaSesionViva() ? "sesion" : noContesto && !sinConexion ? "tarda" : "red";
       pintar();
       return;
     }
@@ -1883,6 +1908,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     const desde: PasoDelCanje | null = sigue === "lista" ? "estado" : sigue === "activar" && acc.fondeo === "inmediato" ? "pedido" : null;
     if (!desde) {
       acc.fallo = "estado";
+      acc.motivo = null;
       pintar();
       return;
     }
@@ -1909,8 +1935,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     let r: ResultadoDeAlta<ReclamoDelRegalo>;
     try {
       r = await conTopeSimple(pedir.call(acceso), TOPE_LECTURA_SERVIDOR_MS);
-    } catch {
-      r = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
+    } catch (x) {
+      // El servidor no contestó a tiempo: que tarda. Un pedido que lanzó es como sin red. Con los dos, «Activar mi cuenta»
+      // vuelve a probar.
+      r = { ok: false, clave: mensaje(x) === "tope" ? "clErrTarda" : "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
     if (cerrado) return;
     correr(null);
@@ -1956,8 +1984,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     let e: ResultadoDeAlta<EstadoDeAlta>;
     try {
       e = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
-    } catch {
-      e = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
+    } catch (x) {
+      // No contestó a tiempo: que tarda. Una pregunta que lanzó es como sin red. Con las dos, «Probar de nuevo» vuelve a
+      // preguntar.
+      e = { ok: false, clave: mensaje(x) === "tope" ? "clErrTarda" : "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
     }
     if (cerrado) return;
     correr(null);
@@ -2013,6 +2043,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (!acceso || acc.cadena) return;
     acc.cadena = true;
     acc.fallo = null;
+    acc.motivo = null;
     st.falla = null;
     st.aviso = null;
     let paso: PasoDelCanje = desde;
@@ -2087,6 +2118,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
         return;
       }
       acc.fallo = paso;
+      acc.motivo = motivoTrasCanje(x, paso);
       pintar();
     }
   }

@@ -6,9 +6,11 @@ import type { EstadoOficial } from "../stellar/wallet-pollar";
 import {
   type AccesoDelPaso,
   type CuentaDelPaso,
+  ESPERA_SIN_SALIDA_MS,
   GUARDA_DE_TOQUE_MS,
   type OpcionesDelPaso,
   PEDIDO_CADA_MS,
+  TOPE_LECTURA_SERVIDOR_MS,
   abrirCuentaLista,
   aceptarClicsDePrueba,
 } from "./cuenta-lista";
@@ -415,6 +417,66 @@ describe("cada error del pedido del regalo", () => {
     await pasa();
     expect(alerta()).toContain(t("altaErrCuentaDeOtro"));
     expect(principal().textContent).toBe(t("modeSwitchToTest"));
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+});
+
+describe("lo que no sale después del regalo se dice con su motivo, en una sola línea", () => {
+  it.each([
+    ["tarda", "pollar-activacion-tarda", "clErrTarda"],
+    ["sin conexión", "SDK_NETWORK_TIMEOUT", "clErrRed"],
+    ["la regla", "pollar-activacion-rara", "clErrRara"],
+    ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "clErrServicio"],
+  ])("la activación que no sale (%s): su texto y no el de no se pudo, y Probar de nuevo sigue sin pedir el regalo otra vez", async (_que, error, clave) => {
+    const { srv, cf } = await abrir();
+    cf.cuenta.activarCuenta.mockRejectedValueOnce(new Error(error));
+    principal().click();
+    await pasa(PEDIDO_CADA_MS * 2);
+    expect(alerta()).toBe(t(clave));
+    expect(alerta()).not.toContain(t("clErrFallo"));
+    expect(principal().dataset.accion).toBe("seguir-cupon");
+    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+    salidasALaVista();
+    principal().click();
+    await pasa(PEDIDO_CADA_MS * 2);
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(2);
+    expect(srv.reclamar).toHaveBeenCalledTimes(1);
+  });
+
+  it("el pedido de crear la cuenta no aparece: que la cuenta se está preparando, sin votar", async () => {
+    const { cf } = await abrir();
+    cf.cuenta.estadoOficial.mockImplementation(async (fresco?: boolean) => (fresco === true ? { ...cf.estado.est } : { ...cf.estado.est, activacion: "preparando" as const }));
+    principal().click();
+    await pasa(ESPERA_SIN_SALIDA_MS + 5_000);
+    expect(alerta()).toBe(t("clErrSinPedido"));
+    expect(principal().dataset.accion).toBe("seguir-cupon");
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("el regalo que no contesta a tiempo: que tarda, y «Activar mi cuenta» vuelve a probar", async () => {
+    const srv = servidorFalso();
+    srv.s.reclamarImpl = () => new Promise<ResultadoDeAlta<ReclamoDelRegalo>>(() => undefined);
+    const { cf } = await abrir({ srv });
+    principal().click();
+    await pasa(TOPE_LECTURA_SERVIDOR_MS + 100);
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(principal().textContent).toBe(t("clActivarBoton"));
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("409 ya tiene acceso y el estado que no contesta a tiempo: que tarda, y «Probar de nuevo» vuelve a preguntar", async () => {
+    const srv = servidorFalso();
+    srv.s.reclamarImpl = async () => {
+      srv.s.acceso = srv.s.delRegalo;
+      srv.s.bienvenida = null;
+      return mal("altaErrServicio", "ya-tiene-acceso", 409);
+    };
+    const { cf } = await abrir({ srv });
+    srv.base.estado.mockImplementation(() => new Promise<ResultadoDeAlta<EstadoDeAlta>>(() => undefined));
+    principal().click();
+    await pasa(TOPE_LECTURA_SERVIDOR_MS + 100);
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(principal().dataset.accion).toBe("leer-acceso");
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 });
