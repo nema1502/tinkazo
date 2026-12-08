@@ -235,6 +235,8 @@ export class Cupos {
   private errorAlSumar: string | null = null;
   /** Si la tabla `sorteos_de_sellos` no se pudo crear al arrancar: sin ella ningún sello respalda un premio ni un alta. */
   private sinSorteosDeSellos = false;
+  // Si `sorteos_devueltos` no se creó al arrancar, el tope de cada sorteo no se aplica y la devolución sigue con los topes del día.
+  private sinSorteosDevueltos = false;
 
   constructor(private readonly sql: Sql) {
     for (const q of [
@@ -254,17 +256,13 @@ export class Cupos {
       // Los sellos fallidos que no se devolvieron solos (`anotarSinProbar`, `anotarPorDevolver`): `sin-datos`, que la alarma
       // vuelve a probar, y los que quedan para devolver a mano (`sin-probar`, `tope`, `tope-general`, `mismo-sorteo`). Nace vacía.
       "CREATE TABLE IF NOT EXISTS devoluciones_pendientes (hash TEXT PRIMARY KEY, cuenta TEXT NOT NULL, ms INTEGER NOT NULL, motivo TEXT NOT NULL, intentos INTEGER NOT NULL DEFAULT 0, ultimo INTEGER NOT NULL)",
-      // Los sorteos que ya tuvieron su devolución por un sello que entró tarde, sola (`devolverSelloTardio`) o apartada
-      // para hacerla a mano por un tope del día (`anotarPorDevolver`): la cuenta y la huella de la lista del sello (volver
-      // a sellar la misma lista da la misma huella), con ese sello. Es lo que hace que cada sorteo se devuelva una sola
-      // vez, dentro de `VENTANA_MISMO_SORTEO_MS`. Nace vacía en un portero ya desplegado y se purga como `devoluciones`.
-      "CREATE TABLE IF NOT EXISTS sorteos_devueltos (cuenta TEXT NOT NULL, huella_lista TEXT NOT NULL, hash TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (cuenta, huella_lista))",
       ...TABLAS_ALTAS,
     ]) {
       this.sql.exec(q);
     }
     this.sumarColumnas();
     this.crearSorteosDeSellos();
+    this.crearSorteosDevueltos();
   }
 
   /**
@@ -286,6 +284,23 @@ export class Cupos {
       }
     } catch {
       this.sinSorteosDeSellos = true;
+    }
+  }
+
+  /**
+   * Esta tabla se crea con su propio try/catch y no en la lista del constructor: un `CREATE` que lanzara tumbaría el
+   * objeto entero, y con él los sellos del evento. Si falla, el tope de cada sorteo no se aplica y la devolución sigue
+   * con los topes del día.
+   */
+  private crearSorteosDevueltos(): void {
+    // Los sorteos que ya tuvieron su devolución por un sello que entró tarde, sola (`devolverSelloTardio`) o apartada
+    // para hacerla a mano por un tope del día (`anotarPorDevolver`): la cuenta y la huella de la lista del sello (volver
+    // a sellar la misma lista da la misma huella), con ese sello. Es lo que hace que cada sorteo se devuelva una sola
+    // vez, dentro de `VENTANA_MISMO_SORTEO_MS`. Nace vacía en un portero ya desplegado y se purga como `devoluciones`.
+    try {
+      this.sql.exec("CREATE TABLE IF NOT EXISTS sorteos_devueltos (cuenta TEXT NOT NULL, huella_lista TEXT NOT NULL, hash TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (cuenta, huella_lista))");
+    } catch {
+      this.sinSorteosDevueltos = true;
     }
   }
 
@@ -623,11 +638,13 @@ export class Cupos {
    * hash no cuenta: un intento que vuelve a probarse es el mismo intento, y ese lo cuida `repetido`.
    */
   private sorteoYaDevuelto(cuenta: string, huella: string, hash: string, ahora: number): boolean {
+    if (this.sinSorteosDevueltos) return false;
     return this.filas("SELECT 1 AS n FROM sorteos_devueltos WHERE cuenta = ? AND huella_lista = ? AND hash <> ? AND ms > ?", cuenta, huella, hash, ahora - VENTANA_MISMO_SORTEO_MS).length > 0;
   }
 
   /** Este sorteo ya tuvo su devolución. Una fila de fuera de la ventana se reemplaza, y una de dentro queda como estaba. */
   private anotarSorteoDevuelto(cuenta: string, huella: string, hash: string, ahora: number): void {
+    if (this.sinSorteosDevueltos) return;
     this.sql.exec(
       "INSERT INTO sorteos_devueltos (cuenta, huella_lista, hash, ms) VALUES (?, ?, ?, ?) ON CONFLICT(cuenta, huella_lista) DO UPDATE SET hash = excluded.hash, ms = excluded.ms WHERE sorteos_devueltos.ms <= ?",
       cuenta,
@@ -995,7 +1012,7 @@ export class Cupos {
     this.sql.exec("DELETE FROM reserva WHERE creado < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones_pendientes WHERE ms < ?", ahora - PURGA_USO_MS);
-    this.sql.exec("DELETE FROM sorteos_devueltos WHERE ms < ?", ahora - PURGA_USO_MS);
+    if (!this.sinSorteosDevueltos) this.sql.exec("DELETE FROM sorteos_devueltos WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM cuentas WHERE mes < ?", mesUtc(ahora - 400 * DIA_MS));
     // Lo del libro no se purga: es el registro de a quién se le dio acceso.
     this.sql.exec("DELETE FROM cuenta_app WHERE visto < ? AND permanente = 0", ahora - 400 * DIA_MS);
@@ -1027,7 +1044,7 @@ export class Cupos {
             // Los que no se devolvieron solos: los que la alarma vuelve a probar y los que hay que devolver a mano.
             devoluciones_pendientes: this.filas("SELECT * FROM devoluciones_pendientes ORDER BY ms, hash"),
             // Los sorteos que ya se devolvieron una vez, con la huella de su lista.
-            sorteos_devueltos: this.filas("SELECT * FROM sorteos_devueltos ORDER BY ms, cuenta"),
+            sorteos_devueltos: this.sinSorteosDevueltos ? [] : this.filas("SELECT * FROM sorteos_devueltos ORDER BY ms, cuenta"),
             sellos_portero: this.filas("SELECT * FROM sellos_portero ORDER BY ms"),
             ordenes: this.filas("SELECT * FROM ordenes ORDER BY creada"),
             pagos: this.filas("SELECT * FROM pagos ORDER BY ms"),
