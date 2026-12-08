@@ -318,11 +318,36 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     expect(aviso?.getAttribute("aria-live")).toBe("polite");
     expect(aviso?.getAttribute("aria-atomic")).toBe("true");
     expect(aviso?.textContent).toBe(t("clSalidaRecargarAviso"));
+    // Otra pintura con la misma salida a la vista no vuelve a escribir el anuncio.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(avisoSalida()?.textContent).toBe(t("clSalidaRecargarAviso"));
+    recargarDelPaso()?.focus();
     cf.estado.est = { ...cf.estado.est, activacion: "lista" };
     d.ok("activada");
     await vi.advanceTimersByTimeAsync(10);
     expect(hayAlgunaSalida()).toBe(false);
     expect(avisoSalida()?.textContent).toBe("");
+    // El botón enfocado se fue y no dejó otro en su lugar: el foco no queda en un pie vacío, que mide cero.
+    const pieDelPaso = raiz()?.querySelector<HTMLElement>(".cl-estado");
+    if (!pieDelPaso?.textContent?.trim()) expect(document.activeElement).not.toBe(pieDelPaso);
+    expect(raiz()?.contains(document.activeElement)).toBe(true);
+  });
+
+  it("con la pestaña oculta el anuncio no se escribe, y se escribe al volver", async () => {
+    const reg: Registro = [];
+    const cf = cuentaFalsa(reg);
+    activarColgada(cf, reg);
+    await abrir(servidorFalso(reg, { acceso: "cupon" }), cf);
+    await tocar();
+    const estado = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(recargarDelPaso()).not.toBeNull();
+    expect(avisoSalida()?.textContent).toBe("");
+    estado.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(avisoSalida()?.textContent).toBe(t("clSalidaRecargarAviso"));
+    estado.mockRestore();
   });
 
   it("colgada de verdad, la salida queda a la vista y sigue sin cortar nada", async () => {
@@ -350,11 +375,12 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     await tocar();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(recargarDelPaso()).toBeNull();
-    // La pestaña estuvo en segundo plano: los dos relojes corrieron y los temporizadores no.
-    const monotono = performance.now();
+    // La pestaña pasa a segundo plano con el celular bloqueado: corre la hora de pared, y ni los temporizadores ni el
+    // reloj monótono. Al volver vale la hora de pared.
+    const estado = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
     vi.setSystemTime(Date.now() + 120_000);
-    vi.spyOn(performance, "now").mockReturnValue(monotono + 120_000);
-    const estado = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    estado.mockReturnValue("visible");
     document.dispatchEvent(new Event("visibilitychange"));
     expect(recargarDelPaso()).not.toBeNull();
     expect(pie()).toBe(t("clActivarLento"));
@@ -499,7 +525,7 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
   });
 
-  it("sin conexión, una lectura vencida durante la activación avisa y deja probar de nuevo", async () => {
+  it("sin conexión, una lectura vencida durante la activación no cambia la acción: el voto sigue y es uno solo", async () => {
     const reg: Registro = [];
     const cf = cuentaFalsa(reg);
     activarColgada(cf, reg);
@@ -510,10 +536,11 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     window.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(12_000);
-    expect(alerta()).toContain(t("clErrRed"));
-    expect(principal().dataset.accion).toBe("leer");
-    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
-    expect(principal().disabled).toBe(false);
+    // Ni falla ni Probar de nuevo: con el voto sin resolver, la principal sigue ocupada y nada invita a votar otra vez.
+    expect(errores()).toBe(0);
+    expect(alerta()).not.toContain(t("clErrRed"));
+    expect(principal().disabled).toBe(true);
+    expect(principal().dataset.accion).not.toBe("leer");
     // Recargar sin conexión sigue sin ofrecerse, como antes.
     expect(recargarDelPaso()).toBeNull();
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
@@ -867,13 +894,16 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
       // La lectura en curso no se corta, y Volver a cargar reemplaza al botón que se fue.
       expect(dejarElPedido()).toBeNull();
       expect(recargarDelPaso()).not.toBeNull();
-      expect(avisoSalida()?.textContent).toBe(t("clSalidaRecargarAviso"));
-      // Si el botón enfocado desaparece, el foco queda en el pie y no salta al título.
-      expect(document.activeElement).toBe(raiz()?.querySelector(".cl-estado"));
+      // No es una salida nueva: el anuncio no cambia, así el lector de pantalla no lo repite.
+      expect(avisoSalida()?.textContent).toBe(t("clSalidaPedidoAviso"));
+      // El botón enfocado desapareció: el foco va al que tomó su lugar y no salta al título.
+      expect(document.activeElement).toBe(recargarDelPaso());
       expect(reg.slice(0, antesDelToque.length)).toEqual(antesDelToque);
       expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
       await recorrer(8, () => {
-        if (principal().disabled) expect(recargarDelPaso()).not.toBeNull();
+        // Hasta que sale la falla de hoy hay una salida a la vista, y desde ahí ninguna.
+        expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrFallo")));
+        expect(dejarElPedido()).toBeNull();
         expect(raiz()?.querySelector('[data-accion="salir-y-entrar"]')).toBeNull();
         expect(raiz()?.querySelector('[data-accion="entrar-de-nuevo"]')).toBeNull();
       });
@@ -926,6 +956,8 @@ describe("el regalo y el cupón: la salida y la espera del pedido", () => {
       await recorrer(220, () => {
         expect(raiz()?.querySelector('[data-accion="salir-y-entrar"]')).toBeNull();
         expect(raiz()?.querySelector('[data-accion="entrar-de-nuevo"]')).toBeNull();
+        // Hasta que sale la falla de hoy hay una salida a la vista, y desde ahí ninguna.
+        expect(recargarDelPaso() !== null).toBe(!alerta().includes(t("clErrFallo")));
       });
       expect(alerta()).toContain(t("clErrFallo"));
       expect(principal().dataset.accion).toBe("seguir-cupon");
