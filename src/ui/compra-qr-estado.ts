@@ -78,8 +78,12 @@ export type PagoDelPaquete =
   /** La red o la persona lo cancelaron. */
   | { fase: "no-salio" }
   | { fase: "sin-patrocinio" }
-  /** Lo armado no coincidía con la orden (la regla o la cuenta de destino). */
-  | { fase: "raro" }
+  /**
+   * Lo armado no coincidía con la orden (la regla o la cuenta de destino), o la orden del paquete no se puede seguir.
+   * `orden`: la orden de la persona que ya recibió una parte (lo vio la apertura). Esa plata va en camino a Tinkazo, no
+   * está en el saldo, y el número de la compra es el de esa orden.
+   */
+  | { fase: "raro"; orden?: string }
   | { fase: "sin-saldo" }
   /** El paquete dejó de venderse (`pago-apagado` o `producto`). */
   | { fase: "no-vende" }
@@ -455,8 +459,11 @@ function idDeLaOrden(orden: unknown): string | null {
 function numeroDeLaCompra(s: LoQueSeSabe): string | null {
   const id = s.carga ? idDeLaOrden(s.carga.orden) : null;
   if (id) return numeroDeCarga(id);
-  return s.ordenDelPaquete ? s.ordenDelPaquete.id.slice(-8).toUpperCase() : null;
+  return s.ordenDelPaquete ? numeroDeOrden(s.ordenDelPaquete.id) : null;
 }
+
+/** El número de compra de una orden del paquete: los últimos 8 de su id, en mayúsculas. */
+const numeroDeOrden = (id: string): string => id.slice(-8).toUpperCase();
 
 /** El enlace de Escribir a Tinkazo, con el número de compra en el asunto si lo hay. */
 export function correoDeAyuda(numero: string | null, idioma: "es" | "en"): string {
@@ -1054,13 +1061,20 @@ function pantallaDelPago(s: LoQueSeSabe, pago: PagoDelPaquete): PantallaDeCompra
     case "sin-patrocinio":
       // La ayuda plegada pide el número de compra: va a la vista.
       return pantalla("pago-sin-patrocinio", titulo, VOLVER_A_MIRAR(), { linea: t("compraPagoSinPatrocinio"), datos: conNumero(tuDinero(L, cuenta), numero), donde: cuenta, numero, plegado: [t("compraAyuda")] });
-    case "raro":
+    case "raro": {
+      // Con la orden que ya recibió una parte, lo que se mandó va en camino a Tinkazo, y su número es el de la compra:
+      // para escribirnos con él. Sin esa orden, como siempre.
+      if (pago.orden) {
+        const deLaOrden = numeroDeOrden(pago.orden);
+        return pantalla("pago-raro", t("compraPagoRaroTitulo"), ESCRIBIR(), { linea: t("compraPagoRaro"), datos: [tuDinero(L, tinkazo), t("compraDatoNumero", { orden: deLaOrden })], donde: tinkazo, numero: deLaOrden });
+      }
       return pantalla("pago-raro", t("compraPagoRaroTitulo"), ESCRIBIR(), {
         linea: t("compraPagoRaro"),
         datos: numero ? [tuDinero(L, cuenta), t("compraDatoNumero", { orden: numero })] : [tuDinero(L, cuenta)],
         donde: cuenta,
         numero,
       });
+    }
     case "sin-saldo":
       // El saldo leído ya no vale: se dice que no alcanzó y se vuelve a leer. Nunca otro Terminar mi compra con el mismo
       // saldo. Al leerlo, el motor deja `pago` vacío y la pantalla sale del saldo nuevo.

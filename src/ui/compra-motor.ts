@@ -225,10 +225,10 @@ export class CompraDeVerdad implements MotorDeCompra {
   /** Un pago del paquete con el saldo en curso en esta ventana. */
   private pagando = false;
   /**
-   * El paquete cuya orden ya recibió una parte, según lo que vio la última apertura en el estado, o `null`. Vale solo
+   * La orden que ya recibió una parte y su paquete, según lo que vio la última apertura en el estado, o `null`. Vale solo
    * mientras la ventana siga en ese paquete, y se vuelve a calcular en cada apertura.
    */
-  private ordenAMediasDe: string | null = null;
+  private ordenAMedias: { producto: string; orden: string } | null = null;
   /** Las notas de los pagos que salieron en esta ventana, por si el navegador no deja guardarlas. */
   private readonly salidos = new Set<string>();
   private cerrada = false;
@@ -296,7 +296,7 @@ export class CompraDeVerdad implements MotorDeCompra {
   private async abrir(s: LoQueSeSabe): Promise<LoQueSeSabe> {
     const b = this.o.billetera;
     let r = s;
-    this.ordenAMediasDe = null;
+    this.ordenAMedias = null;
     // 1. La carga abierta, antes que nada: que nada la esconda.
     const abiertas = await b.cargaAbiertas();
     if (abiertas.estado === "abierta") {
@@ -317,8 +317,8 @@ export class CompraDeVerdad implements MotorDeCompra {
     if (e.ok && e.datos.compraQr) r = this.conCompraQr(r, e.datos.compraQr);
     // Una orden de este paquete que ya recibió una parte, sin la compra con QR cargada: el QR del banco no la puede terminar
     // (el servidor no la reemplaza por una con el recargo), así que la ventana va a los datos para pagar lo que falta.
-    const aMedias = e.ok && e.datos.orden?.producto === this.producto.id && /[1-9]/.test(e.datos.orden.recibido ?? "");
-    if (aMedias) this.ordenAMediasDe = this.producto.id;
+    const aMedias = e.ok && e.datos.orden && e.datos.orden.producto === this.producto.id && /[1-9]/.test(e.datos.orden.recibido ?? "") ? e.datos.orden : null;
+    if (aMedias) this.ordenAMedias = { producto: this.producto.id, orden: aMedias.id };
     if (aMedias && !r.carga && !r.permiso?.cargada) r = { ...r, medio: "app" };
     // La orden del paquete que trae el estado, si este navegador mandó un pago con el saldo para ella: ese pago se mira
     // al volver aunque la compra no esté cargada (Pagar con mi saldo) o la orden no se pueda leer entera.
@@ -569,12 +569,14 @@ export class CompraDeVerdad implements MotorDeCompra {
       if (ord.ok) return this.conElPagoDeLaOrden(s, ord.datos);
       if (esDeSesion(ord)) return { ...s, sesionVencida: true };
       if (ord.motivo === "sin-red" || ord.estado === 0) throw new SinRed();
-      // Con una orden de este paquete que ya recibió una parte, el QR del banco no la puede terminar: no se rebota ahí. Si
-      // el paquete no se vende o la compra sigue en curso, la ayuda con el número (con plata recibida no se dice que no se
-      // movió nada). Lo demás, Probar de nuevo.
-      if (this.ordenAMediasDe === this.producto.id) {
-        if (ORDEN_QUE_NO_SE_VENDE.has(ord.motivo) || ord.motivo === "compra-en-curso") return { ...s, pago: { fase: "raro" } };
-        throw new SinRed();
+      // Con una orden de este paquete que ya recibió una parte, el QR del banco no la puede terminar: no se rebota ahí. Un
+      // error del servidor que no es de la venta, Probar de nuevo. Lo demás (no se vende, la compra en curso, ya tiene
+      // acceso, un pedido que no se entiende), la ayuda con el número de esa orden: con plata recibida no se dice que no
+      // se movió nada.
+      const aMedias = this.ordenAMedias?.producto === this.producto.id ? this.ordenAMedias : null;
+      if (aMedias) {
+        if (ord.estado >= 500 && !ORDEN_QUE_NO_SE_VENDE.has(ord.motivo)) throw new SinRed();
+        return { ...s, pago: { fase: "raro", orden: aMedias.orden } };
       }
       return { ...s, medio: "qr" };
     }

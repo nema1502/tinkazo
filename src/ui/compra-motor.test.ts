@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TEXTOS_COMPRA } from "../compra-textos";
 import type { ErrorDeCompra, EstadoDeAlta, OrdenDePago, PagoDeOrden, PermisoDelServidor } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
 import type { ResultadoDelPagoConSaldo } from "../stellar/pago-con-saldo";
@@ -501,6 +502,8 @@ describe("el aviso de carga arregla solo lo que se puede arreglar sin preguntar"
     expect(m.llamadas).not.toContain("cargar:p10:reemplazar");
     expect(m.carga).toBeNull();
     expect(id(r)).toBe("pago-raro");
+    // Sin la orden a medias de la apertura, la ayuda de siempre: el dinero en tu cuenta.
+    expect(pantallaDeCompra({ ...r, ahora: AHORA }).donde).toBe("compraDondeCuenta");
     expect(m.pagos).toEqual([]);
   });
 
@@ -909,19 +912,75 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     expect(alQrDelBanco(m)).toBe(false);
   });
 
-  for (const motivo of ["producto", "pago-apagado"]) {
-    it(`con la orden a medias al abrir, si la orden contesta ${motivo}, la ayuda con el número aunque el medio sea otra app, sin cotizar`, async () => {
+  for (const [motivo, estado] of [["producto", 503], ["pago-apagado", 503], ["compra-en-curso", 409], ["ya-tiene-acceso", 409], ["forma", 400]] as const) {
+    it(`con la orden a medias al abrir, si la orden contesta ${motivo}, la ayuda con el número de esa orden y su plata en camino a Tinkazo, sin cotizar`, async () => {
       const m = mundoNuevo();
       m.recibido = "4";
-      const mo = motor(m, { portero: { ...deDiez(m), estado: async () => ok(estadoConLaDeDiez("4")), orden: async () => no(503, motivo) } });
+      const mo = motor(m, { portero: { ...deDiez(m), estado: async () => ok(estadoConLaDeDiez("4")), orden: async () => no(estado, motivo) } });
       const s = await mirarHastaQueCambie(mo, mo.inicio());
       expect(s.medio).toBe("app");
-      expect(s.pago).toEqual({ fase: "raro" });
-      expect(id(s)).toBe("pago-raro");
+      expect(s.pago).toEqual({ fase: "raro", orden: ID_DEL_PAQUETE });
+      const p = pantallaDeCompra({ ...s, ahora: AHORA });
+      expect(p.id).toBe("pago-raro");
+      // El número de la compra es el de la orden del estado, que ya recibió una parte.
+      expect(p.numero).toBe(ID_DEL_PAQUETE.slice(-8).toUpperCase());
+      expect(p.datos.find((d) => d.clave === "compraDatoNumero")?.vars?.orden).toBe(ID_DEL_PAQUETE.slice(-8).toUpperCase());
+      // Lo que mandó desde otra app va en camino a Tinkazo: no está en su cuenta.
+      expect(p.donde).toBe("compraDondeTinkazo");
+      const dondeEsta = p.datos.find((d) => d.clave === "compraDatoDonde")?.vars?.donde;
+      expect(dondeEsta).toBe(TEXTOS_COMPRA.es.compraDondeTinkazo);
+      expect(dondeEsta).not.toBe(TEXTOS_COMPRA.es.compraDondeCuenta);
       expect(alQrDelBanco(m)).toBe(false);
       expect(m.pagos).toEqual([]);
     });
   }
+
+  for (const [motivo, estado] of [["pollar", 502], ["producto", 503]] as const) {
+    it(`sin nada recibido y con Pagar desde otra app elegido, si la orden contesta ${motivo}, vuelve al QR del banco como siempre`, async () => {
+      const m = mundoNuevo();
+      const mo = motor(m, {
+        portero: {
+          ...deDiez(m),
+          estado: async () => ok(estadoConLaDeDiez("0")),
+          orden: async (producto) => {
+            m.llamadas.push(`orden:${producto}`);
+            return no(estado, motivo);
+          },
+        },
+        opciones: { medio: "app" },
+      });
+      const s = await mirarHastaQueCambie(mo, mo.inicio());
+      expect(m.llamadas).toContain("orden:p10");
+      expect(s.medio).toBe("qr");
+      expect(s.pago ?? null).toBeNull();
+      expect(s.sinRed).toBeFalsy();
+    });
+  }
+
+  it("lo que vio la apertura se vuelve a calcular en cada una: si la segunda ya no ve nada recibido, la orden que falla vuelve al QR del banco", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    let recibido = "4";
+    let falla = false;
+    const mo = motor(m, {
+      portero: {
+        ...deDiez(m),
+        estado: async () => ok(estadoConLaDeDiez(recibido)),
+        orden: async (producto) => {
+          m.llamadas.push(`orden:${producto}`);
+          return falla ? no(502, "pollar") : ok(DE_10);
+        },
+      },
+    });
+    const primera = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(primera.medio).toBe("app");
+    // Otra apertura (Probar de nuevo), con la persona en Pagar desde otra app: el estado ya no trae nada recibido.
+    recibido = "0";
+    falla = true;
+    const r = await mirarHastaQueCambie(mo, await mo.hacer("reintentar", { ...mo.inicio(), medio: "app" }, aviso()));
+    expect(r.sinRed).toBeFalsy();
+    expect(r.medio).toBe("qr");
+  });
 
   it("con la orden a medias y una carga abierta, sigue en el camino de la carga, en el QR del banco", async () => {
     const m = mundoNuevo();

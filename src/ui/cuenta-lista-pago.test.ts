@@ -756,6 +756,7 @@ describe("comprar el primer paquete", () => {
     expect(campoVisible()).toBe(false);
     expect(alerta()).not.toContain(t("altaErrUsado"));
     buscandoSinDatos();
+    expect(srv.acceso.olvidarCupon).toHaveBeenCalledTimes(1);
   });
 
   it("el canje que falla después de que el acceso se confirmó por el pago: queda Recibimos tu pago con Activar, sin el campo ni error", async () => {
@@ -779,6 +780,7 @@ describe("comprar el primer paquete", () => {
     expect(principal().dataset.accion).toBe("activar");
     expect(campoVisible()).toBe(false);
     expect(alerta()).toBe("");
+    expect(srv.acceso.olvidarCupon).toHaveBeenCalledTimes(1);
   });
 
   /** Una lectura del acceso que espera a la prueba. */

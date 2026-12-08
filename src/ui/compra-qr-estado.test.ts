@@ -532,6 +532,24 @@ describe("las reglas de toda pantalla", () => {
     }
   });
 
+  it("la ayuda de un pago raro: sin la orden a medias, el dinero en tu cuenta; con ella, en camino a Tinkazo y con su número", () => {
+    const sinNada = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "0.2500000", medio: "app", pago: { fase: "raro" } }));
+    expect(sinNada.id).toBe("pago-raro");
+    expect(sinNada.donde).toBe("compraDondeCuenta");
+    expect(sinNada.numero).toBeNull();
+    // Con la orden del paquete a la vista, su número, y el dinero en tu cuenta como siempre.
+    const conLaOrden = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "0.2500000", medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE, pago: { fase: "raro" } }));
+    expect(conLaOrden.donde).toBe("compraDondeCuenta");
+    expect(conLaOrden.numero).toBe("ABCD2345");
+    // Con la orden a medias de la apertura: su número, y lo mandado en camino a Tinkazo.
+    const aMedias = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "0.2500000", medio: "app", pago: { fase: "raro", orden: "wxyz6789" } }));
+    expect(aMedias.id).toBe("pago-raro");
+    expect(aMedias.donde).toBe("compraDondeTinkazo");
+    expect(aMedias.numero).toBe("WXYZ6789");
+    expect(aMedias.datos.map((d) => d.clave)).toEqual(["compraDatoDonde", "compraDatoNumero"]);
+    expect(aMedias.principal.accion).toBe("escribir");
+  });
+
   it("dónde está el dinero no pide confirmar en una pantalla donde no hay nada que confirmar", () => {
     for (const [nombre, s] of TODAS) {
       const p = pantallaDeCompra(s);
