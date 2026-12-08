@@ -1271,12 +1271,21 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (e.proteccion !== "lista" && leerMarca() && !st.codigo) st.codigoRecargado = true;
     // Sin pedido todavía: se mira cada 4 segundos durante 20 (o hasta la hora del toque), y si no aparece, se dice.
     if (e.activacion !== "preparando") {
-      // Sin preparar, el sondeo queda limpio: el próximo empieza de cero, con sus 20 segundos completos.
+      // Sin preparar, el sondeo queda limpio: el próximo empieza de cero, con sus 20 segundos completos, y la vuelta que
+      // estaba programada no abre otro.
+      if (sondeo) {
+        clearTimeout(sondeo);
+        relojes.delete(sondeo);
+        sondeo = null;
+      }
       sondeoTope = Infinity;
       sondeoHasta = 0;
       sondeoCompleto = true;
     }
-    if (e.activacion === "preparando" && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
+    // Con un voto en curso (activando o esperando que la cuenta aparezca) no arranca: después de un voto que salió, la
+    // cuenta se ve preparando hasta que existe, y eso no es que falte el pedido.
+    const conUnVoto = st.corre === "activando" || st.corre === "esperando";
+    if (e.activacion === "preparando" && !conUnVoto && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
     pintar();
   }
 

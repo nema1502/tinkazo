@@ -419,6 +419,57 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 
+  it("con el voto pendiente, una cuenta que se ve preparando no arranca el sondeo sin pedido: a la hora, que tarda, y nada sigue mirando solo", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "pendiente";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    // Después de un voto que salió, el pedido ya no está pendiente y la cuenta se ve preparando hasta que existe.
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    await hasta(toque, 30_000);
+    expect(gira()).toBe(true);
+    expect(alerta()).toBe("");
+    await hasta(toque, 44_000);
+    expect(alerta()).toBe(t("clErrTarda"));
+    const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+    await pasa(30_000);
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas);
+    expect(alerta()).toBe(t("clErrTarda"));
+  });
+
+  it("si el pedido aparece por una lectura de fondo, la vuelta programada del sondeo se cancela: no abre otro sondeo ni lee más", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = () => esperar(20_000).then(() => "no-hay" as const);
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    let activacion: Est["activacion"] = "preparando";
+    cf.f.leer = async () => ({ ...cf.f.est, activacion });
+    const toque = await tocar();
+    // La activación dice que no hay pedido a los 20 s: el sondeo programa su vuelta para el segundo 24.
+    await hasta(toque, 21_000);
+    activacion = "falta";
+    window.dispatchEvent(new Event("online"));
+    await hasta(toque, 22_000);
+    expect(principal().dataset.accion).toBe("activar");
+    const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+    await hasta(toque, 40_000);
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas);
+  });
+
+  it("en la cadena, la lectura de cortesía después del voto pendiente que no contesta: el giro termina a los 10 s de la hora del toque", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = (o) => esperar(Math.max(0, (o.hasta ?? 0) - Date.now())).then(() => "pendiente" as const);
+    await abrir(servidorFalso({ regalo: true }), cf);
+    // La lectura fresca (la de mirar si la cuenta ya existe) no contesta nunca.
+    cf.f.leer = (fresco) => (fresco ? nunca<Est>() : Promise.resolve({ ...cf.f.est }));
+    const toque = await tocar();
+    await hasta(toque, 54_000 - 1);
+    expect(gira()).toBe(true);
+    await hasta(toque, 54_000);
+    expect(gira()).toBe(false);
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+  });
+
   it("el sondeo sin pedido cuya hora pasó con la pestaña escondida lee una vez más antes de decir que no hay pedido", async () => {
     const cf = cuentaFalsa();
     cf.f.activar = async () => "no-hay";
