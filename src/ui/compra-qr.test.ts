@@ -696,8 +696,9 @@ describe("pagar desde otra app con un pago a medias", () => {
     expect(copiar).toHaveBeenCalledWith("2.5");
     expect(abrirEnApp(c)?.getAttribute("href")).toBe(enlaceDe("2.5"));
     expect(vi.mocked(pintarQr).mock.calls.map((x) => x[1])).toEqual([enlaceDe("2.5")]);
-    // Ningún enlace ni imagen de la ventana lleva el total: cada href y cada src, leídos tal cual.
-    const direcciones = [...c.querySelectorAll("[href], [src]")].flatMap((x) => [x.getAttribute("href"), x.getAttribute("src")]).filter((x): x is string => !!x);
+    // Ningún enlace de la ventana lleva el total: cada href, leído tal cual. Lo que se pinta en el QR lo cuidan las
+    // llamadas a pintarQr, de arriba: el de prueba no pone ninguna imagen.
+    const direcciones = [...c.querySelectorAll("[href]")].map((x) => x.getAttribute("href")).filter((x): x is string => !!x);
     expect(direcciones).toContain(enlaceDe("2.5"));
     for (const d of direcciones) expect(new URLSearchParams(d.split("?")[1] ?? "").get("amount"), d).not.toBe("4");
   });

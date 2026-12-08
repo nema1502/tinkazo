@@ -807,13 +807,21 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
       return no(0, "sin-red");
     };
     const mo = motor(m, { portero: { ...deDiez(m), pago: sinPago }, opciones: { medio: "app" } });
-    await expect(mo.mirar(mo.inicio())).rejects.toThrow();
+    await expect(mo.mirar(mo.inicio())).rejects.toThrow("sin-red");
+    // La falla es la de la pregunta por el pago de esa orden: es lo último que se pidió, después de la orden.
+    expect(m.llamadas.slice(-2)).toEqual(["orden:p10", `pago:${ID_DEL_PAQUETE}`]);
+    // Con el pago que contesta, la misma apertura muestra la orden: lo que falla es esa pregunta, no otra cosa.
+    const bien = mundoNuevo();
+    const conPago = motor(bien, { portero: deDiez(bien), opciones: { medio: "app" } });
+    expect(id(await mirarHastaQueCambie(conPago, conPago.inicio()))).toBe("app");
     // Lo mismo que cuando la orden no se pudo pedir por la red.
     const otra = motor(mundoNuevo(), { portero: { orden: async () => no(0, "sin-red") }, opciones: { medio: "app" } });
-    await expect(otra.mirar(otra.inicio())).rejects.toThrow();
-    // Y desde el toque de Pagar desde otra app: sin conexión, sin los datos para pagar.
+    await expect(otra.mirar(otra.inicio())).rejects.toThrow("sin-red");
+    // Y desde el toque de Pagar desde otra app: sin conexión, sin los datos para pagar, después de preguntar el pago.
     const mo2 = motor(m, { portero: { ...deDiez(m), pago: sinPago } });
+    const antes = m.llamadas.length;
     const r = await mo2.hacer("otra-app", { ...mo2.inicio(), saldo: "0.2500000" }, aviso());
+    expect(m.llamadas.slice(antes)).toEqual(["orden:p10", `pago:${ID_DEL_PAQUETE}`]);
     expect(r.sinRed).toBe(true);
     expect(r.ordenDelPaquete ?? null).toBeNull();
     expect(pantallaDeCompra({ ...r, ahora: AHORA }).app).toBeNull();
@@ -961,6 +969,61 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     expect(r.otraOrden ?? null).toBeNull();
     expect(r.medio).toBe("qr");
     expect(r.cobro ?? null).toBeNull();
+  });
+
+  it("Ya pagué la otra, de otro paquete: la ventana sigue ese paquete, y Pagar desde otra app pide esa orden, sin el cobro del paquete de antes", async () => {
+    const m = mundoNuevo();
+    const DE_ALTA: OrdenDePago = { id: "WXYZ6789", producto: "alta", usdc: "4", sorteos: 3, destino: COBROS, nota: "tk:o:WXYZ6789", memoId: "2", enlace: enlaceDePagoDePrueba({ destino: COBROS, usdc: "4", nota: "tk:o:WXYZ6789" }), vence: AHORA + 60 * 60_000 };
+    const mo = motor(m, {
+      portero: {
+        async orden(producto) {
+          m.llamadas.push(`orden:${producto}`);
+          return ok(producto === "alta" ? DE_ALTA : DE_10);
+        },
+        async pago(x) {
+          m.llamadas.push(`pago:${x}`);
+          return ok<PagoDeOrden>(x === DE_ALTA.id ? { pagada: false, recibido: "0", total: "4", minimo: "3.8" } : { pagada: false, recibido: "4", total: "10", minimo: "9.5" });
+        },
+      },
+    });
+    // La ventana es la de diez sorteos, con lo que llegó a su orden, y el aviso de carga dio una orden del primer paquete.
+    const conCobroDeAntes: LoQueSeSabe = { ...mo.inicio(), saldo: "0.2500000", medio: "qr", otraOrden: { id: DE_ALTA.id, producto: "alta" }, ordenDelPaquete: null, cobro: { orden: ID_DEL_PAQUETE, total: "10", minimo: "9.5", recibido: "4" } };
+    const r = await mo.hacer("pague-otra", conCobroDeAntes, aviso());
+    expect(r.producto.id).toBe("alta");
+    expect(m.llamadas).toEqual(["orden:alta", `pago:${DE_ALTA.id}`]);
+    expect(r.ordenDelPaquete?.id).toBe(DE_ALTA.id);
+    expect(r.cobro).toEqual({ orden: DE_ALTA.id, total: "4", minimo: "3.8", recibido: "0" });
+    const p = pantallaDeCompra({ ...r, ahora: AHORA });
+    expect(p.id).toBe("app");
+    expect(p.app?.monto).toBe("4");
+    expect(cantidad(p.app?.enlace)).toBe("4");
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("si el servidor sigue la compra de otro paquete, lo que llegó a la orden del de antes no cuenta: se cotiza el total del paquete nuevo", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const PERMISO_ALTA: PermisoDelServidor = { producto: "alta", desde: AHORA - 1_000, recargo: "4.25", total: "8.25", primera: true, cargada: false };
+    const mo = motor(m, {
+      portero: {
+        ...deDiez(m),
+        async empezar(producto) {
+          m.llamadas.push(`empezar:${producto}`);
+          // La compra en curso es la del primer paquete: el servidor no da el permiso de diez y dice cuál sigue.
+          return producto === "alta" ? ok(PERMISO_ALTA) : no(409, "compra-en-curso", { permiso: PERMISO_ALTA });
+        },
+      },
+      opciones: { medio: "app" },
+    });
+    const { abierta, s } = await deOtraAppAlQr(mo);
+    expect(abierta.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10", minimo: "9.5", recibido: "4" });
+    expect(m.llamadas.filter((x) => x.startsWith("empezar"))).toEqual(["empezar:p10", "empezar:alta"]);
+    expect(s.producto.id).toBe("alta");
+    expect(s.permiso?.total).toBe("8.25");
+    expect(s.cobro ?? null).toBeNull();
+    // Los 8,25 del paquete nuevo menos el saldo de 0,25, sin descontar los 4 de la orden de diez.
+    cubre(s, 800);
+    expect(m.pagos).toEqual([]);
   });
 
   it("Pagar con mi saldo: el primer toque, que decía el total, no firma nada y deja a la vista lo que falta; el segundo firma eso", async () => {

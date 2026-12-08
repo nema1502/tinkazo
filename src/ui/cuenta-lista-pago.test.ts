@@ -405,6 +405,36 @@ describe("comprar el primer paquete", () => {
     expect(panel()?.textContent).not.toContain("3 USDC");
   });
 
+  it("en inglés, la orden con una parte: el Monto con punto, y lo que copia y el enlace piden lo que falta", async () => {
+    const copiado: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async (x: string) => void copiado.push(x)) } });
+    setLang("en");
+    const srv = servidorFalso();
+    srv.s.pagos = [ok({ pagada: false, recibido: "1.5", total: "3", minimo: "2.85" })];
+    await hastaPagar(srv);
+    expect(principal().textContent).toBe(t("pagoYaPague"));
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("1.50 USDC");
+    expect(new URLSearchParams(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")?.split("?")[1] ?? "").get("amount")).toBe("1.5");
+    (panel()?.querySelector('[data-copiar="monto"]') as HTMLButtonElement).click();
+    await pasa();
+    expect(copiado.at(-1)).toBe("1.5");
+    expect(panel()?.textContent).not.toContain("3 USDC");
+  });
+
+  it("al volver con la misma orden y sin lo recibido en el estado, la respuesta del pago con una parte alcanza: lo que falta, sin otra pregunta", async () => {
+    const srv = servidorFalso({ abierta: { id: ID, producto: "alta", usdc: "3", nota: `tk:o:${ID}`, vence: AHORA + 3_600_000 } });
+    srv.s.pagos = [ok({ pagada: false, recibido: "1.5", total: "3", minimo: "2.85" })];
+    await abrir(srv);
+    expect(srv.pedirOrden).toHaveBeenCalledTimes(1);
+    expect(srv.pago).toHaveBeenCalledTimes(1);
+    expect(panel()?.querySelector('[data-dato="nota"]')?.textContent).toBe(`tk:o:${ID}`);
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("1,50 USDC");
+    expect(new URLSearchParams(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")?.split("?")[1] ?? "").get("amount")).toBe("1.5");
+    // Nadie mira solo hasta que la persona toque Ya pagué.
+    await pasa(DURANTE_MS);
+    expect(srv.pago).toHaveBeenCalledTimes(1);
+  });
+
   for (const [caso, lectura] of [
     ["sin conexión", err("altaErrServicio", "sin-red", 0)],
     ["con el servidor que no la encuentra", err("pagoErrOrden", "orden", 404)],
