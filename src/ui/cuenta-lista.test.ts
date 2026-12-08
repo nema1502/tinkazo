@@ -465,7 +465,7 @@ describe("la sucesión de una cuenta nueva", () => {
     expect(document.getElementById("cab")?.inert).toBe(false);
   });
 
-  it("un voto que queda pendiente no se repite: se espera leyendo, y a los 60 segundos dice que tarda", async () => {
+  it("un voto que queda pendiente no se repite: se espera leyendo, y a la hora del toque dice que tarda", async () => {
     const { llamadas, cuenta } = await abrir({}, {}, { activarCuenta: vi.fn(async () => "pendiente" as const) });
     principal().click();
     await pasa(9_000);

@@ -453,7 +453,7 @@ describe("lo que no sale después del regalo se dice con su motivo, en una sola 
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 
-  it("el regalo que no contesta a tiempo: que tarda, y «Activar mi cuenta» vuelve a probar", async () => {
+  it("el regalo que no contesta a tiempo: que tarda, y Activar mi cuenta vuelve a probar", async () => {
     const srv = servidorFalso();
     srv.s.reclamarImpl = () => new Promise<ResultadoDeAlta<ReclamoDelRegalo>>(() => undefined);
     const { cf } = await abrir({ srv });
@@ -464,7 +464,7 @@ describe("lo que no sale después del regalo se dice con su motivo, en una sola 
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 
-  it("409 ya tiene acceso y el estado que no contesta a tiempo: que tarda, y «Probar de nuevo» vuelve a preguntar", async () => {
+  it("409 ya tiene acceso y el estado que no contesta a tiempo: que tarda, y Probar de nuevo vuelve a preguntar", async () => {
     const srv = servidorFalso();
     srv.s.reclamarImpl = async () => {
       srv.s.acceso = srv.s.delRegalo;

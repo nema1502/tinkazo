@@ -7,9 +7,9 @@ import type { EstadoOficial } from "../stellar/wallet-pollar";
 import {
   type AccesoDelPaso,
   type CuentaDelPaso,
+  ESPERA_DEL_TOQUE_MS,
   GUARDA_DE_TOQUE_MS,
   PEDIDO_CADA_MS,
-  PEDIDO_VECES,
   type OpcionesDelPaso,
   TOPE_LECTURA_SERVIDOR_MS,
   abrirCuentaLista,
@@ -480,7 +480,7 @@ describe("un error en cada paso", () => {
     cf.estado.est = { ...cf.estado.est, activacion: "preparando" };
     await pasa(25_000);
     principal().click();
-    await pasa(PEDIDO_CADA_MS * (PEDIDO_VECES + 2));
+    await pasa(ESPERA_DEL_TOQUE_MS + PEDIDO_CADA_MS);
     expect(alerta()).toContain(t("altaCuponGuardado"));
     expect(principal().textContent).toBe(t("clProbarDeNuevo"));
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
@@ -526,7 +526,7 @@ describe("un error en cada paso", () => {
     ["sin conexión", "SDK_NETWORK_TIMEOUT", "clErrRed"],
     ["la regla", "pollar-activacion-rara", "clErrRara"],
     ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "clErrServicio"],
-  ])("la activación que no sale (%s): una sola línea, la suya, y «Probar de nuevo» activa sin canjear otra vez", async (_que, error, clave) => {
+  ])("la activación que no sale (%s): una sola línea, la suya, y Probar de nuevo activa sin canjear otra vez", async (_que, error, clave) => {
     const srv = servidorFalso({ guardado: CODIGO });
     let veces = 0;
     const cf = cuentaFalsa(
@@ -573,7 +573,7 @@ describe("un error en cada paso", () => {
     expect(srv.s.canjes).toEqual([CODIGO]);
   });
 
-  it("después de activar no contesta el servidor: el cupón quedó, y «Probar de nuevo» solo vuelve a preguntar", async () => {
+  it("después de activar no contesta el servidor: se ve lista igual, sin una falla, y el acceso se vuelve a leer de fondo", async () => {
     const srv = servidorFalso({ guardado: CODIGO });
     const cf = cuentaFalsa(
       {},
@@ -587,15 +587,36 @@ describe("un error en cada paso", () => {
       },
     );
     await abrir({ acceso: srv, cuenta: cf });
+    const antes = srv.acceso.estado.mock.calls.length;
     principal().click();
     await pasa();
-    expect(alerta()).toContain(t("altaCuponGuardado"));
-    srv.s.estadoImpl = null;
-    principal().click();
-    await pasa();
+    expect(alerta()).toBe("");
+    expect(textoDe()).not.toContain(t("altaCuponGuardado"));
+    expect(raiz()?.querySelector(".cl-paso")?.getAttribute("data-parte")).toBe("proteger");
+    // La pregunta antes del voto, la de después, y la de fondo.
+    expect(srv.acceso.estado.mock.calls.length - antes).toBe(3);
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
     expect(srv.s.canjes).toEqual([CODIGO]);
+  });
+
+  it("después de activar la pregunta del acceso no llega a tiempo: se ve lista igual, con un solo voto", async () => {
+    const srv = servidorFalso({ guardado: CODIGO });
+    const cf = cuentaFalsa(
+      {},
+      {
+        activarCuenta: vi.fn(async () => {
+          cf.estado.est = { ...cf.estado.est, activacion: "lista" };
+          srv.s.estadoImpl = () => new Promise<ResultadoDeAlta<EstadoDeAlta>>(() => undefined);
+          return "activada" as const;
+        }),
+      },
+    );
+    await abrir({ acceso: srv, cuenta: cf });
+    principal().click();
+    await pasa(TOPE_LECTURA_SERVIDOR_MS + 100);
+    expect(alerta()).toBe("");
     expect(raiz()?.querySelector(".cl-paso")?.getAttribute("data-parte")).toBe("proteger");
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
   });
 });
 
