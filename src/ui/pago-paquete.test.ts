@@ -49,7 +49,12 @@ function servidorFalso(paquetes: ProductoALaVenta[] = [P10]) {
   const s = { pagos: [] as ResultadoDeAlta<PagoDeOrden>[], ordenes: [] as ResultadoDeAlta<OrdenDePago>[] };
   const compra = {
     oferta: vi.fn(async (): Promise<Oferta> => ({ alta: null, paquetes })),
-    orden: vi.fn(async (p: string): Promise<ResultadoDeAlta<OrdenDePago>> => (s.ordenes.length > 1 ? (s.ordenes.shift() as ResultadoDeAlta<OrdenDePago>) : (s.ordenes[0] ?? ok(orden("ABCD2345", p))))),
+    // Sin una orden fijada, como el servicio de verdad: una orden nueva de la cantidad pedida (`orden` ya trae los sorteos
+    // del paquete fijo). Las pruebas de una orden de otra cantidad fijan la suya en `ordenes`.
+    orden: vi.fn(
+      async (p: string, cantidad?: number): Promise<ResultadoDeAlta<OrdenDePago>> =>
+        s.ordenes.length > 1 ? (s.ordenes.shift() as ResultadoDeAlta<OrdenDePago>) : (s.ordenes[0] ?? ok({ ...orden("ABCD2345", p), ...(cantidad !== undefined ? { sorteos: cantidad } : {}) })),
+    ),
     pago: vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (s.pagos.length > 1 ? (s.pagos.shift() as ResultadoDeAlta<PagoDeOrden>) : (s.pagos[0] ?? NO_LLEGO))),
     refrescarCupo: vi.fn(),
   } satisfies CompraDePaquetes;
@@ -164,12 +169,13 @@ describe("la tabla de la ventana", () => {
     expect(nota({ ordenDeOtraCantidad: null })?.clave).toBe("pagoFalta");
     // Con sorteos dados, lo de los sorteos dados manda: la otra cantidad no lo pisa.
     expect(nota({ ordenDeOtraCantidad: 50, dados: 4 })?.clave).toBe("pagoFaltaDados");
-    // Si lo que llegó ya cubre el total, no hay nada que faltar: el aviso de falta no sale.
-    for (const solo of [false, true]) {
-      const cubierta = nota({ ordenDeOtraCantidad: 50, solo, falta: { recibido: "25", total: "25" } });
-      expect(cubierta?.clave, String(solo)).not.toBe("pagoFaltaOtraCantidad");
-      expect(cubierta?.clave, String(solo)).not.toBe("pagoFaltaOtraCantidad1");
-    }
+    // Lo que falta es exactamente un dólar: «1 dólar» en singular, y en inglés «US$1». La línea no cambia de forma.
+    const unDolar = { recibido: "24", total: "25" };
+    expect(nota({ ordenDeOtraCantidad: 50, solo: true, falta: unDolar })).toEqual({ clave: "pagoFaltaOtraCantidad", vars: { n: "50", falta: "1 dólar" } });
+    expect(nota({ ordenDeOtraCantidad: 50, idioma: "en", falta: unDolar })).toEqual({ clave: "pagoFaltaOtraCantidad", vars: { n: "50", falta: "US$1" } });
+    // Si lo que llegó ya cubre el total, no hay nada que faltar: el aviso de falta no sale y queda la nota de siempre
+    // (el servicio no devuelve este caso: una orden con eso ya llegado está pagada).
+    for (const solo of [false, true]) expect(nota({ ordenDeOtraCantidad: 50, solo, falta: { recibido: "25", total: "25" } })?.clave, String(solo)).toBe("pagoFalta");
     // Sin saber todavía cuánto llegó, el aviso de la compra anterior sin el monto, en lugar de cuánto tiene que llegar.
     for (const solo of [false, true]) {
       const v = vistaDelPaquete({ ...base, falta: null, ordenDeOtraCantidad: 50, solo });
@@ -890,14 +896,35 @@ describe("mirar el pago solo, por unidad", () => {
   /** La orden del caso real: 50 sorteos por 25 dólares, de una compra anterior a la que ya llegó algo. */
   const DE_50 = (vence?: number): OrdenDePago => ({ ...orden("ABCD2345", "sorteo", "25", vence), sorteos: 50 });
   const DE_1 = (): OrdenDePago => ({ ...orden("ABCD2345", "sorteo", "0.50"), sorteos: 1 });
+  /** La primera consulta del pago queda esperando hasta que se la suelta: todavía no se sabe cuánto llegó. */
+  function primeraConsultaPendiente(srv: ReturnType<typeof servidorFalso>): (r: ResultadoDeAlta<PagoDeOrden>) => void {
+    let soltar: (r: ResultadoDeAlta<PagoDeOrden>) => void = () => undefined;
+    srv.compra.pago.mockImplementationOnce(() => new Promise<ResultadoDeAlta<PagoDeOrden>>((res) => (soltar = res)));
+    return (r) => soltar(r);
+  }
 
   it("si vuelve una orden de otra cantidad que la elegida, la línea lo dice, con lo que falta ya restado", async () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_50())];
     srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
     await aPagar(srv);
-    expect(lineas()).toEqual(["Compra anterior de 50 sorteos: faltan 24,60 dólares. Mandalos con la misma nota."]);
+    expect(lineas()).toEqual(["Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota."]);
     expect(card()?.querySelector(".pago-nota")?.getAttribute("role")).toBe("status");
+  });
+
+  it("si lo que falta es exactamente un dólar, la línea se lee igual de bien, en los dos idiomas", async () => {
+    for (const [idioma, esperada] of [
+      ["es", "Compra anterior de 50 sorteos. Mandá 1 dólar más con la misma nota."],
+      ["en", "Earlier purchase of 50 Live draws. Send US$1 more with the same memo."],
+    ] as const) {
+      setLang(idioma);
+      const srv = servidorFalso([SORTEO]);
+      srv.s.ordenes = [ok(DE_50())];
+      srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "24", total: "25", minimo: "23.75" })];
+      await aPagar(srv);
+      expect(lineas(), idioma).toEqual([esperada]);
+      await cerrar();
+    }
   });
 
   it("el aviso sale desde que vuelve la orden, sin esperar a saber cuánto llegó, y no dice cuánto tiene que llegar", async () => {
@@ -910,39 +937,61 @@ describe("mirar el pago solo, por unidad", () => {
     expect(texto()).not.toContain("Tiene que llegar");
   });
 
-  it("el aviso sigue mientras la consulta no ve plata, y pasa a lo que falta cuando llega cuánto llegó", async () => {
+  it("el aviso sigue mientras la consulta no contesta, y pasa a lo que falta cuando llega cuánto llegó", async () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_50())];
-    srv.s.pagos = [NO_LLEGO, ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
+    const soltar = primeraConsultaPendiente(srv);
     await aPagar(srv);
     expect(lineas()).toEqual(["Tenés una compra anterior de 50 sorteos sin terminar."]);
+    soltar(ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" }));
+    await pasa();
+    expect(lineas()).toEqual(["Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota."]);
+  });
+
+  it("mirando solo, si la consulta falla se dice el error y no el aviso, y al contestar con el monto se sigue con lo que falta", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50())];
+    srv.s.pagos = [err("altaErrServicio", "sin-red", 0), ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
+    await aPagar(srv);
+    // Con el error a la vista, solo el error: ni el aviso de la compra anterior ni cuánto tiene que llegar.
+    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(alerta()).toBe(t("pagoErrRed"));
+    expect(lineas()).toEqual([t("pagoErrRed")]);
+    expect(texto()).not.toContain("compra anterior");
+    expect(texto()).not.toContain("Compra anterior");
+    expect(texto()).not.toContain("Tiene que llegar");
+    // Se sigue mirando, y la respuesta buena borra el error y trae lo que falta.
     await pasa(CADA_MS);
-    expect(lineas()).toEqual(["Compra anterior de 50 sorteos: faltan 24,60 dólares. Mandalos con la misma nota."]);
+    expect(srv.compra.pago).toHaveBeenCalledTimes(2);
+    expect(alerta()).toBe("");
+    expect(lineas()).toEqual(["Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota."]);
   });
 
   it("el aviso, en inglés", async () => {
     setLang("en");
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_50())];
-    srv.s.pagos = [NO_LLEGO, ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" })];
+    const soltar = primeraConsultaPendiente(srv);
     await aPagar(srv);
-    expect(lineas()).toEqual(["You have an earlier purchase of 50 draws to finish."]);
-    await pasa(CADA_MS);
-    expect(lineas()).toEqual(["Earlier purchase of 50 draws: US$24.60 left. Send it with the same memo."]);
+    expect(lineas()).toEqual(["You have an earlier purchase of 50 Live draws to finish."]);
+    soltar(ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" }));
+    await pasa();
+    expect(lineas()).toEqual(["Earlier purchase of 50 Live draws. Send US$24.60 more with the same memo."]);
   });
 
   it("si la orden anterior es de un solo sorteo y se pidieron más, el aviso va en singular", async () => {
     const srv = servidorFalso([SORTEO]);
     srv.s.ordenes = [ok(DE_1())];
-    srv.s.pagos = [NO_LLEGO, ok<PagoDeOrden>({ pagada: false, recibido: "0.1", total: "0.50", minimo: "0.475" })];
+    const soltar = primeraConsultaPendiente(srv);
     await abrir(srv);
     for (let i = 0; i < 4; i++) await tocar(lado("mas"));
     expect(cantidad()).toBe("5");
     await tocar(principal());
     expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 5);
     expect(lineas()).toEqual(["Tenés una compra anterior de 1 sorteo sin terminar."]);
-    await pasa(CADA_MS);
-    expect(lineas()).toEqual(["Compra anterior de 1 sorteo: faltan 0,40 dólares. Mandalos con la misma nota."]);
+    soltar(ok<PagoDeOrden>({ pagada: false, recibido: "0.1", total: "0.50", minimo: "0.475" }));
+    await pasa();
+    expect(lineas()).toEqual(["Compra anterior de 1 sorteo. Mandá 0,40 dólares más con la misma nota."]);
   });
 
   it("una orden de otra cantidad que ya dio sorteos manda la nota de los sorteos dados, como siempre", async () => {
@@ -952,15 +1001,6 @@ describe("mirar el pago solo, por unidad", () => {
     await aPagar(srv);
     expect(lineas()).toEqual(["Sumaste 9 de 50 sorteos. Mandá 20,50 dólares más con la misma nota."]);
     expect(srv.compra.refrescarCupo).toHaveBeenCalledTimes(1);
-  });
-
-  it("si lo que llegó ya cubre el total de la orden de otra cantidad, no sale el aviso de falta", async () => {
-    const srv = servidorFalso([SORTEO]);
-    srv.s.ordenes = [ok(DE_50())];
-    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "25", total: "25", minimo: "23.75" })];
-    await aPagar(srv);
-    expect(texto()).not.toContain("Compra anterior");
-    expect(texto()).not.toContain("faltan");
   });
 
   it("al volver a empezar y pedir de nuevo, si ahora vuelve una orden de la cantidad pedida, el aviso desaparece", async () => {

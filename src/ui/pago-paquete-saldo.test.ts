@@ -291,7 +291,7 @@ describe("pagar con el saldo una orden de otra cantidad", () => {
     expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 1);
     // El panel de siempre, con el aviso y lo que falta, y ninguna confirmación de pagar con el saldo.
     expect(panel()).toBeTruthy();
-    expect(cuerpo()).toContain("Compra anterior de 50 sorteos: faltan 24,60 dólares. Mandalos con la misma nota.");
+    expect(cuerpo()).toContain("Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota.");
     expect(cuerpo()).not.toContain("Vas a pagar");
     expect(boton("saldo-pagar")).toBeUndefined();
     expect(principal().dataset.accion).not.toBe("saldo-pagar");

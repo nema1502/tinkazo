@@ -220,6 +220,8 @@ describe("comprar se ve simple", () => {
         for (const [n, falta, esperada] of [
           [50, { recibido: "0.4", total: "25" }, "pagoFaltaOtraCantidad"],
           [1000, { recibido: "0.4", total: "1234.5" }, "pagoFaltaOtraCantidad"],
+          // Lo que falta es exactamente un dólar: «1 dólar» en singular, y la línea se lee igual de bien.
+          [50, { recibido: "24", total: "25" }, "pagoFaltaOtraCantidad"],
           [1, { recibido: "0.1", total: "0.5" }, "pagoFaltaOtraCantidad1"],
           [50, null, "pagoOtraCantidad"],
           [1000, null, "pagoOtraCantidad"],

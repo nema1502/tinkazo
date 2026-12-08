@@ -90,10 +90,10 @@ describe("los textos del pago", () => {
 
   it("las líneas de una orden de otra cantidad existen en los dos idiomas, palabra por palabra, con su forma de uno solo", () => {
     const CASOS: Record<string, [string, string]> = {
-      pagoFaltaOtraCantidad: ["Compra anterior de {n} sorteos: faltan {falta}. Mandalos con la misma nota.", "Earlier purchase of {n} draws: {falta} left. Send it with the same memo."],
-      pagoFaltaOtraCantidad1: ["Compra anterior de 1 sorteo: faltan {falta}. Mandalos con la misma nota.", "Earlier purchase of 1 draw: {falta} left. Send it with the same memo."],
-      pagoOtraCantidad: ["Tenés una compra anterior de {n} sorteos sin terminar.", "You have an earlier purchase of {n} draws to finish."],
-      pagoOtraCantidad1: ["Tenés una compra anterior de 1 sorteo sin terminar.", "You have an earlier purchase of 1 draw to finish."],
+      pagoFaltaOtraCantidad: ["Compra anterior de {n} sorteos. Mandá {falta} más con la misma nota.", "Earlier purchase of {n} Live draws. Send {falta} more with the same memo."],
+      pagoFaltaOtraCantidad1: ["Compra anterior de 1 sorteo. Mandá {falta} más con la misma nota.", "Earlier purchase of 1 Live draw. Send {falta} more with the same memo."],
+      pagoOtraCantidad: ["Tenés una compra anterior de {n} sorteos sin terminar.", "You have an earlier purchase of {n} Live draws to finish."],
+      pagoOtraCantidad1: ["Tenés una compra anterior de 1 sorteo sin terminar.", "You have an earlier purchase of 1 Live draw to finish."],
     };
     for (const [k, [es, en]] of Object.entries(CASOS)) {
       expect(TEXTOS_ALTA_PAGO.es[k], k).toBe(es);
