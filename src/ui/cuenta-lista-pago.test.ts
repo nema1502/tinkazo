@@ -618,6 +618,8 @@ describe("comprar el primer paquete", () => {
       await tocar(boton("tengo-cupon"));
       expect(campoVisible()).toBe(true);
       escribirCupon("K7M2");
+      // El mismo campo, para leerlo después aunque no esté a la vista.
+      const campo = raiz()?.querySelector<HTMLInputElement>("#cl-cupon") as HTMLInputElement;
       const contestar = estadoQueEspera(srv, !confirma);
       srv.s.pagos = [LLEGO];
       await pasa(CADA_MS);
@@ -634,10 +636,53 @@ describe("comprar el primer paquete", () => {
         sinDatosParaPagar();
       } else await probarDeNuevoHastaElPagoRecibido(srv);
       expect(campoVisible()).toBe(false);
-      // Lo escrito no se canjeó.
+      // Lo escrito queda en el campo, y no se canjeó.
+      expect(campo.value).toBe("K7M2");
       expect(srv.acceso.canjear).not.toHaveBeenCalled();
     });
   }
+
+  it("con el cupón pedido desde afuera mientras se mira el pago, la orden pagada sale del cupón y llega al pago recibido", async () => {
+    const srv = servidorFalso();
+    const { cf } = await hastaPagar(srv);
+    await tocar(principal());
+    // Usar un cupón con el paso ya abierto: pide el campo.
+    void abrirCuentaLista(cf.cuenta, { cerrarSesion: vi.fn(async () => undefined), pasarAPrueba: vi.fn(), puedePasarAPrueba: vi.fn(() => true), entrarDeNuevo: vi.fn() }, { para: "entrada", correo: "ana@gmail.com", celular: true, inicial: cf.estado.est, acceso: srv.acceso, cupon: "escribir" });
+    await pasa();
+    expect(campoVisible()).toBe(true);
+    const contestar = estadoQueEspera(srv, false);
+    srv.s.pagos = [LLEGO];
+    await pasa(CADA_MS);
+    expect(campoVisible()).toBe(false);
+    buscandoSinDatos();
+    await contestar();
+    expect(textoDe()).toContain(t("pagoListo"));
+    expect(principal().dataset.accion).toBe("activar");
+    expect(campoVisible()).toBe(false);
+  });
+
+  it("si el cupón que se canjeaba falla mientras se lee el acceso después del pago, el campo no vuelve: sigue la caja del pago y Probar de nuevo lleva al pago recibido", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    let canjear: (r: ResultadoDeAlta<CanjeDeCupon>) => void = () => undefined;
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(() => new Promise<ResultadoDeAlta<CanjeDeCupon>>((res) => (canjear = res)));
+    await tocar(principal());
+    const contestar = estadoQueEspera(srv, true);
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    buscandoSinDatos();
+    // El canje vuelve: ese cupón no existe. Quien ya pagó sigue en la caja del pago, sin el campo del cupón.
+    canjear(err("altaErrCupon", "cupon-no-existe", 404));
+    await pasa();
+    expect(campoVisible()).toBe(false);
+    buscandoSinDatos();
+    await contestar();
+    await probarDeNuevoHastaElPagoRecibido(srv);
+    expect(campoVisible()).toBe(false);
+  });
 
   it("con un cupón canjeándose cuando llega el pago, el acceso que da el cupón no se pisa con el error del estado", async () => {
     const srv = servidorFalso();
@@ -664,7 +709,33 @@ describe("comprar el primer paquete", () => {
     sinDatosParaPagar();
   });
 
-  it("si el cupón ya dio el acceso y después se ve la orden pagada, la caja sigue como estaba y no se lee nada más", async () => {
+  it("con un cupón canjeándose, si primero falla el estado y después el canje da el acceso, queda el acceso del cupón sin el error del pago", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    let canjear: (r: ResultadoDeAlta<CanjeDeCupon>) => void = () => undefined;
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(() => new Promise<ResultadoDeAlta<CanjeDeCupon>>((res) => (canjear = res)));
+    await tocar(principal());
+    const contestar = estadoQueEspera(srv, true);
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    // Primero falla la lectura del acceso: el motivo con Probar de nuevo.
+    await contestar();
+    expect(alerta()).toContain(t("pagoErrRed"));
+    expect(principal().dataset.accion).toBe("leer-acceso");
+    // Después el cupón da el acceso.
+    srv.s.acceso = "cupon";
+    canjear(CANJE_QUE_DA_ACCESO);
+    await pasa();
+    expect(alerta()).not.toContain(t("pagoErrRed"));
+    expect(visibles().some((b) => b.dataset.accion === "leer-acceso")).toBe(false);
+    expect(raiz()?.querySelectorAll(".cl-principal").length).toBe(1);
+    sinDatosParaPagar();
+  });
+
+  it("si el cupón ya dio el acceso y después se ve la orden pagada, la caja sigue como estaba y el acceso y el cupo se leen de fondo", async () => {
     const srv = servidorFalso();
     await hastaPagar(srv);
     await tocar(principal());
@@ -676,18 +747,56 @@ describe("comprar el primer paquete", () => {
     await pasa();
     const accion = principal().dataset.accion;
     const lecturas = srv.estado.mock.calls.length;
+    const cupos = vi.mocked(srv.acceso.refrescarCupo).mock.calls.length;
+    const preguntas = srv.pago.mock.calls.length;
     // El pago se sigue mirando y ahora la ve pagada: con el acceso ya dado, no hay nada que confirmar.
     srv.pago.mockImplementationOnce(async () => LLEGO);
     await pasa(CADA_MS);
-    expect(srv.estado).toHaveBeenCalledTimes(lecturas);
+    expect(srv.pago).toHaveBeenCalledTimes(preguntas + 1);
+    // El servidor ya sumó lo pagado: una lectura de fondo del acceso y del cupo, sin la caja ocupada.
+    expect(srv.estado).toHaveBeenCalledTimes(lecturas + 1);
+    expect(srv.acceso.refrescarCupo).toHaveBeenCalledTimes(cupos + 1);
     expect(principal().dataset.accion).toBe(accion);
     expect(textoDe()).not.toContain(t("pagoBuscando"));
     expect(alerta()).toBe("");
     sinDatosParaPagar();
     // Y se deja de mirar.
-    const preguntas = srv.pago.mock.calls.length;
     await pasa(CADA_MS * 3);
-    expect(srv.pago).toHaveBeenCalledTimes(preguntas);
+    expect(srv.pago).toHaveBeenCalledTimes(preguntas + 1);
+  });
+
+  it("si el cupón ya dio el acceso y la lectura de fondo después del pago falla, no cambia nada de lo que se ve", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(async () => CANJE_QUE_DA_ACCESO);
+    srv.s.acceso = "cupon";
+    await tocar(principal());
+    await pasa();
+    const accion = principal().dataset.accion;
+    const lecturas = srv.estado.mock.calls.length;
+    srv.estado.mockImplementationOnce(async () => err("altaErrServicio", "sin-red", 0));
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    expect(srv.estado).toHaveBeenCalledTimes(lecturas + 1);
+    expect(principal().dataset.accion).toBe(accion);
+    expect(alerta()).toBe("");
+    expect(visibles().some((b) => b.dataset.accion === "leer-acceso")).toBe(false);
+  });
+
+  it("Ya pagué con el pago que llega y el acceso en otra cuenta: ese motivo con su salida de siempre, sin Probar de nuevo", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    srv.estado.mockImplementationOnce(async () => err("altaErrCuentaDeOtro", "cuenta-de-otro", 409));
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await tocar(principal());
+    expect(alerta()).toContain(t("altaErrCuentaDeOtro"));
+    expect(visibles().some((b) => b.dataset.accion === "leer-acceso")).toBe(false);
+    expect(principal().dataset.accion).toBe("pasar-a-prueba");
+    expect(raiz()?.querySelectorAll(".cl-principal").length).toBe(1);
+    sinDatosParaPagar();
   });
 
   for (const caso of ["falla", "no contesta"] as const) {

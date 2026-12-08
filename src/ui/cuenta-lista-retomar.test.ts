@@ -188,6 +188,19 @@ describe("con la compra en el build, la orden se retoma", () => {
     });
   }
 
+  it("pagada según el pago y el acceso en otra cuenta según el estado: ese motivo con su salida de siempre, sin Probar de nuevo", async () => {
+    const srv = servidorFalso({ compra: true, pago: async () => ok({ pagada: true, sorteos: { quedan: 3, proximoVence: null }, sigue: "activar" }) });
+    const real = srv.estado.getMockImplementation() as () => Promise<ResultadoDeAlta<EstadoDeAlta>>;
+    let lecturas = 0;
+    srv.estado.mockImplementation(async () => (++lecturas === 2 ? { ok: false, clave: "altaErrCuentaDeOtro", vars: {}, motivo: "cuenta-de-otro", estado: 409 } : real()));
+    await abrir(srv);
+    expect(srv.estado).toHaveBeenCalledTimes(2);
+    expect(raiz()?.querySelector('[role="alert"]')?.textContent ?? "").toContain(t("altaErrCuentaDeOtro"));
+    expect(visibles().some((b) => b.dataset.accion === "leer-acceso" || b.dataset.accion === "activar")).toBe(false);
+    expect(principal().dataset.accion).toBe("pasar-a-prueba");
+    expect(raiz()?.querySelectorAll(".cl-principal").length).toBe(1);
+  });
+
   it("si el pago no contesta o se rompe, vale el acceso ya leído: la orden no traba nada", async () => {
     const fallas: (() => Promise<ResultadoDeAlta<PagoDeOrden>>)[] = [async () => ({ ok: false, clave: "pagoErrRed", vars: {}, motivo: "red", estado: 502 }), async () => Promise.reject(new Error("x"))];
     for (const pago of fallas) {
