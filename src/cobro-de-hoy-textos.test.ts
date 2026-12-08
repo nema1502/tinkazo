@@ -25,8 +25,8 @@ const YA_NO_ES_CIERTO = [
 ];
 
 const DESCRIPCION = {
-  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene 3 sorteos oficiales gratis, y si organiza campañas con premios en dólares, paga una comisión.",
-  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee if they run a campaign with prizes in dollars.",
+  es: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.",
+  en: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free and pay a fee on campaigns with prizes in digital dollars.",
 };
 
 /** El costo del retiro y la comisión como están en producción (docs/operacion.md): retirar 0,50 y el 2 % con mínimo de 1,50. */

@@ -179,19 +179,160 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
   });
 
-  it("si la sala no contestó, sigue preguntando cada pocos segundos hasta tenerlo y después deja de preguntar a ese ritmo", async () => {
+  it("si la sala no contestó, sigue al ritmo de siempre: una consulta caída por la red no gasta los pasos cortos del código", async () => {
     const { mundo, dar, preguntas } = await conLaSalaCaida();
-    await mundo.disparar(15_000);
+    // Con la sala sin contestar la página sigue pidiendo al ritmo corto, las veces que haga falta, sin botones.
+    const alEntrar = preguntas();
+    for (let vez = 1; vez <= 4; vez += 1) {
+      await mundo.disparar(15_000);
+      expect(preguntas()).toBe(alEntrar + vez);
+    }
     expect(mundo.raiz.querySelector(".cmp-codigo-linea")).toBeNull();
-    const antes = preguntas();
-    await mundo.disparar(15_000);
-    expect(preguntas()).toBe(antes + 1);
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+    expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpEntregaL);
+    // Cuando la sala lo da, aparece en la consulta siguiente, en la misma pantalla.
     dar(CODIGO);
     await mundo.disparar(15_000);
     expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
-    const hasta = preguntas();
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+  });
+
+  it("los pasos cortos se gastan con las respuestas de la sala sin el código, aunque antes hayan fallado consultas por la red", async () => {
+    let respuesta: EstadoPropio | "red" = "red";
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => {
+        preguntas += 1;
+        return respuesta;
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    const alEntrar = preguntas;
     await mundo.disparar(15_000);
-    expect(preguntas()).toBe(hasta);
+    await mundo.disparar(15_000);
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(alEntrar + 3);
+    // La sala vuelve a contestar, todavía sin el código: dos pasos cortos más y después cada minuto.
+    respuesta = { ...propio("sorteada"), gano: true };
+    await mundo.disparar(15_000);
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(alEntrar + 5);
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(alEntrar + 5);
+    await mundo.disparar(60_000);
+    expect(preguntas).toBe(alEntrar + 6);
+  });
+
+  it("no repinta Ganaste cuando la consulta vuelve sin novedades", async () => {
+    const { mundo } = await conLaSalaCaida();
+    const antes = mundo.raiz.querySelector("#cmp-estado h1");
+    await mundo.disparar(15_000);
+    expect(mundo.raiz.querySelector("#cmp-estado h1")).toBe(antes);
+  });
+
+  it("no repinta Ganaste cuando la sala contesta que ganó, sin código y sin novedades, y sí al llegar el código", async () => {
+    let respuesta: EstadoPropio = { ...propio("sorteada"), gano: true };
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => respuesta,
+      memoria: memoriaDeAnotada("gano"),
+    });
+    const titulo = (): Element | null => mundo.raiz.querySelector("#cmp-estado h1");
+    const antes = titulo();
+    expect(antes).not.toBeNull();
+    // La sala contesta de verdad, y lo mismo: la pantalla no se toca.
+    await mundo.disparar(15_000);
+    expect(titulo()).toBe(antes);
+    // Llega el código: ahora Ganaste cambia y se pinta de nuevo.
+    respuesta = { ...propio("sorteada"), gano: true, codigo: CODIGO };
+    await mundo.disparar(15_000);
+    expect(titulo()).not.toBe(antes);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    // Otra respuesta igual no la repinta, pero un repintado pedido (cambió el idioma, por ejemplo) sí.
+    const conCodigo = titulo();
+    await mundo.disparar(60_000);
+    expect(titulo()).toBe(conCodigo);
+    mundo.vista.pintar();
+    expect(titulo()).not.toBe(conCodigo);
+  });
+
+  it("si la sala contesta sin el código, espacia el sondeo igual y tampoco pone botones", async () => {
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => {
+        preguntas += 1;
+        return { ...propio("sorteada"), gano: true };
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    const alEntrar = preguntas;
+    await mundo.disparar(15_000);
+    await mundo.disparar(15_000);
+    // Gastadas las dos, a los 15 ya no hay nada programado: la tercera va al minuto.
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(alEntrar + 2);
+    await mundo.disparar(60_000);
+    expect(preguntas).toBe(alEntrar + 3);
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+  });
+
+  it("volver a la pestaña consulta en el acto y no gasta las dos consultas cortas del reloj", async () => {
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => {
+        preguntas += 1;
+        return { ...propio("sorteada"), gano: true };
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    const alEntrar = preguntas;
+    await mundo.volver();
+    await mundo.volver();
+    await mundo.volver();
+    expect(preguntas).toBe(alEntrar + 3);
+    // El reloj sigue en su primer paso: las dos cortas todavía están por gastar.
+    await mundo.disparar(15_000);
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(alEntrar + 5);
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(alEntrar + 5);
+  });
+
+  it("si el código llega en la primera consulta, deja el ritmo corto y sigue con el de cada minuto", async () => {
+    const { mundo, dar, preguntas } = await conLaSalaCaida();
+    dar(CODIGO);
+    await mundo.disparar(15_000);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    const conCodigo = preguntas();
+    await mundo.disparar(15_000);
+    expect(preguntas()).toBe(conCodigo);
+    await mundo.disparar(60_000);
+    expect(preguntas()).toBe(conCodigo + 1);
+  });
+
+  it("si el código llega en la segunda consulta, la siguiente sale al ritmo de cada minuto y no al corto", async () => {
+    let respuesta: EstadoPropio = { ...propio("sorteada"), gano: true };
+    let preguntas = 0;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: async () => {
+        preguntas += 1;
+        return respuesta;
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    await mundo.disparar(15_000);
+    respuesta = { ...propio("sorteada"), gano: true, codigo: CODIGO };
+    await mundo.disparar(15_000);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    const conCodigo = preguntas;
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(conCodigo);
+    await mundo.disparar(60_000);
+    expect(preguntas).toBe(conCodigo + 1);
   });
 });
 

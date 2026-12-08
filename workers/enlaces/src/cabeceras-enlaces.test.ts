@@ -28,4 +28,17 @@ describe("las cabeceras de seguridad de los enlaces (issue 269)", () => {
     expect(r.headers.get("Location")).toBe("https://tinkazo.app/c/Ab3dEf9h");
     expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
   });
+
+  it("una excepción sin atrapar sale como 500 con las cabeceras", async () => {
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const r = await enlaces.fetch(new Request("https://c.tinkazo.app/v1/abcdefgh"), ENTORNO);
+      expect(r.status).toBe(500);
+      expect(await r.json()).toEqual({ error: "interno" });
+      expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
+      expect(registro).toHaveBeenCalledTimes(1);
+    } finally {
+      registro.mockRestore();
+    }
+  });
 });

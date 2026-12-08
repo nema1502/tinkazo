@@ -18,6 +18,7 @@ import {
   pintarSalio,
   pintarTermino,
   premioDeQuienGano,
+  premioRecordado,
 } from "./adentro";
 import type { TarjetaMontada } from "./confirmar";
 import type { Regresiva, Sorteo } from "./empieza";
@@ -153,6 +154,12 @@ export interface DepsDelCelular {
    * Acepto. No hay cuenta que leer ni confirmar. Sin esto (todas las demás campañas) la página es la de siempre.
    */
   persona?: { google: BotonDeGoogle };
+  /**
+   * Solo en una campaña de personas: si hay una entrada con Google en curso (la persona tocó el botón y su ventana todavía no
+   * contestó). Mientras es true, la previa no se repinta por ningún cambio que llegue de la sala, para no sacar el botón de
+   * Google con la ventana abierta. La previa se pone al día cuando la entrada termina.
+   */
+  entradaEnCurso?: () => boolean;
   /** El nombre de quien entró cuando el perfil llegó después de la sesión, o null. Sin esto el saludo queda como estaba. */
   nombreTardio?: () => Promise<string | null>;
   /**
@@ -268,6 +275,10 @@ interface EstadoInterno {
   /** El último código de entrega que dio la sala: se conserva si una consulta siguiente no lo trae. */
   codigo: string | null;
   festejoGrandeHecho: boolean;
+  /** Solo personas: la persona tocó No soy yo y la confirmación corta está a la vista. */
+  confirmandoOlvido: boolean;
+  /** Solo personas: se acaba de olvidar este celular y la previa avisa que la anotación sigue. */
+  avisoDeOlvido: boolean;
 }
 
 /** El festejo chico dura menos de un segundo: repintar antes lo borraría. */
@@ -287,6 +298,17 @@ export const ESPERA_TRAS_LIMITE_MS = 30_000;
  * nunca más seguido, y agotadas queda Probar de nuevo: con 150 celulares en la misma conexión, una consulta perdida es esperable.
  */
 export const INTENTOS_POR_LA_LLAVE = 4;
+
+/**
+ * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. Las dos primeras
+ * veces van al ritmo de las consultas de siempre (el celular de personas lo estira a unos 30 segundos y lo desparrama, en
+ * `conectar-persona.ts`) y después queda en el de cada minuto, el mismo de quien ya lo tiene. Cuentan solo las consultas del
+ * reloj: la de la entrada (quien recarga y ya ganó) y la de volver a la pestaña no gastan ninguna.
+ */
+export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [15_000, 15_000];
+
+/** El ritmo de Ganaste cuando ya no hay nada que apurar: con el código a la vista, o después de las esperas de arriba. */
+const CONSULTA_DE_GANASTE_MS = 60_000;
 
 /**
  * Qué línea de apoyo lleva la espera: la de siempre (seguir en este navegador), la de quien no tiene nada que hacer con su
@@ -350,6 +372,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     motivoSalida: "otro",
     codigo: null,
     festejoGrandeHecho: false,
+    confirmandoOlvido: false,
+    avisoDeOlvido: false,
   };
   let desmontado = false;
   let consultando = false;
@@ -366,6 +390,13 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   };
   /** Solo personas: cuántas veces seguidas quedó sin respuesta la consulta propia por la llave de este celular. */
   let sinRespuesta = 0;
+  /** Solo personas: cuántas consultas seguidas de Ganaste quedaron sin el código, para espaciar las siguientes. */
+  let sinCodigo = 0;
+  /**
+   * Solo personas: la previa quedó sin repintar por un cambio que llegó de la sala (el cierre, el contador o el perfil), porque
+   * había una entrada con Google en curso. Se pone al día en la primera consulta en que esa entrada ya no esté en curso.
+   */
+  let previaAtrasada = false;
   /** Solo personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo esa, con el código que la página ya tenía. */
   let ganabaAlTerminar = false;
   /** Solo personas: guarda si quien ganó dejó abierto el plegado de los dólares, para que el repintado de Ganaste no lo cierre. */
@@ -378,6 +409,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   let limpiarPintura: (() => void) | null = null;
   /** Lo último que se pintó en la espera: con eso se sabe si una respuesta nueva cambia algo o solo confirma lo mismo. */
   let pintadoAdentro: { fase: Fase; total: number; cierraMs: number; ya: boolean; clave: string } | null = null;
+  /** Lo último que se pintó en Ganaste, en una campaña de personas: con eso se sabe si una respuesta cambia algo o no. */
+  let pintadoGanaste: string | null = null;
   /** La línea de fase cambió con la pantalla abierta: la próxima vez que se pinte la espera, salta una vez. */
   let saltarLaFase = false;
   /** Cuándo la sala contestó bien por última vez, y cuándo esta pestaña volvió a verse. La señal de conexión usa el más nuevo. */
@@ -706,7 +739,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     const ms = rapido ? consulta.cadaMs : intervaloDe(estado.pantalla);
     if (ms !== null) {
       const alPasar = (): void => {
-        if (deps.visible()) void (rapido ? preguntarResultado() : preguntar());
+        if (deps.visible()) void (rapido ? preguntarResultado() : preguntar(true));
       };
       // En la ventana del resultado el primer pedido se reparte al azar (lo hace `sorteo.repartir`, que se baja con la cuenta
       // regresiva): todos los celulares cambian de tramo en el mismo instante.
@@ -908,22 +941,73 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     pintarAviso(seccion, texto, accion, false, rotulos);
   };
 
-  /** Solo en una campaña de personas: No soy yo sale de la sesión y olvida lo que este celular recordaba de la persona. */
-  const olvidar = deps.persona ? () => void salir() : undefined;
+  /**
+   * Solo en una campaña de personas: No soy yo no suelta la sesión de una. El primer toque pide una confirmación corta, y
+   * recién al confirmar se olvida este celular, con el aviso de que la anotación sigue. `confirmando` se agrega al pintar,
+   * con el estado de la pantalla.
+   */
+  /** Solo personas: Usar otra cuenta ya se tocó y la sesión está saliendo. Otro toque, o Cancelar, ya no cambian nada. */
+  let olvidando = false;
+  /** El foco va a lo que apareció en lugar del botón tocado, que ya no está: quien usa teclado o lector no pierde su lugar. */
+  const enfocar = (selector: string): void => raiz.querySelector<HTMLElement>(selector)?.focus();
+  const olvidoDeLaPersona = deps.persona
+    ? {
+        alPedir: () => {
+          estado.confirmandoOlvido = true;
+          pintar();
+          enfocar(".cmp-olvidar-pregunta");
+        },
+        alConfirmar: () => {
+          if (olvidando) return;
+          olvidando = true;
+          estado.avisoDeOlvido = true;
+          // Lo que la sala conteste a un pedido de antes ya no es para esta pantalla: la persona pidió usar otra cuenta.
+          generacion += 1;
+          pintar();
+          void salir().finally(() => {
+            olvidando = false;
+            enfocar(".cmp-olvidar-aviso");
+          });
+        },
+        alCancelar: () => {
+          if (olvidando) return;
+          estado.confirmandoOlvido = false;
+          pintar();
+          enfocar(".cmp-olvidar");
+        },
+      }
+    : undefined;
+
+  /** Solo personas: la consulta de Ganaste sigue esperando el código que todavía no llegó. */
+  const esperandoElCodigo = (): boolean => !!deps.persona && estado.pantalla === "gano" && estado.codigo === null;
+
+  /** Lo que identifica lo que muestra Ganaste: si cambia hay que repintarla, y si no, no. */
+  const claveDeGanaste = (): string => [estado.codigo ?? "-", estado.comprobante ?? "-", estado.avisado ? "avisado" : "-"].join(":");
+
+  /**
+   * Solo personas: una consulta de Ganaste volvió sin el código. Se anota para espaciar la siguiente, hasta quedar en el
+   * ritmo de cada minuto. La pantalla no cambia: sigue diciendo dónde se entrega el premio.
+   */
+  function anotarIntentoDeCodigo(): void {
+    if (!esperandoElCodigo() || sinCodigo >= ESPERAS_DEL_CODIGO_MS.length) return;
+    sinCodigo += 1;
+    programar();
+  }
 
   const intervaloDe = (pantalla: Pantalla): number | null => {
     if (pantalla === "previa" || pantalla === "hola" || pantalla === "adentro") return 15_000;
-    // Ganaste, en una campaña de personas, sigue pidiendo el código mientras no llega: quien recargó no queda sin él.
-    if (pantalla === "gano") return deps.persona && estado.codigo === null ? 15_000 : 60_000;
+    // Ganaste, en una campaña de personas, pide el código con un ritmo que se espacia hasta el de cada minuto: quien recargó no
+    // queda sin él, y quien ya lo tiene sigue con esa misma consulta de cada minuto.
+    if (pantalla === "gano") return esperandoElCodigo() ? (ESPERAS_DEL_CODIGO_MS[sinCodigo] ?? CONSULTA_DE_GANASTE_MS) : CONSULTA_DE_GANASTE_MS;
     if (pantalla === "otra") return 60_000;
     // Solo personas: antes de la primera pantalla, la consulta propia por la llave que quedó sin respuesta se repite a este ritmo.
     return pantalla === "inicial" && sinRespuesta > 0 ? 15_000 : null;
   };
 
-  const pintar = (): void => {
+  const pintar = (forzar = false): void => {
     // Mientras se repite la consulta por la llave todavía no hay pantalla propia: queda a la vista la espera de la carga.
     if (desmontado || (estado.pantalla === "inicial" && sinRespuesta > 0)) return;
-    pintarLaPantalla();
+    pintarLaPantalla(forzar);
     // Después de cada pintura: la tarjeta repinta sus textos (cambió el idioma) o aparece o se va según la pantalla.
     tarjeta?.pintar();
     marcarElModo();
@@ -932,17 +1016,26 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     sorteo?.pantalla();
   };
 
-  const pintarLaPantalla = (): void => {
+  const pintarLaPantalla = (forzar = false): void => {
+    // En una campaña de personas, Ganaste no se repinta si muestra lo mismo: la consulta del código repite sin tocar la pantalla.
+    // Un repintado pedido (cambió el idioma, por ejemplo) siempre pinta.
+    if (deps.persona && estado.pantalla === "gano") {
+      const clave = claveDeGanaste();
+      if (!forzar && clave === pintadoGanaste) return;
+      pintadoGanaste = clave;
+    }
     limpiarPintura?.();
     limpiarPintura = null;
     ocultar();
     if (estado.pantalla === "previa" && estado.publico) {
+      previaAtrasada = false;
       limpiarPintura = pintarLaCampana(raiz, depsDeLaPrevia, estado.publico, (sesion) => {
         estado.sesion = sesion;
         estado.errorAlta = null;
+        estado.avisoDeOlvido = false;
         arrancarLaLectura(sesion.cuenta);
         ir("hola");
-      }, entrada);
+      }, entrada, estado.avisoDeOlvido ? deps.tx("cpOlvidarAviso") : null);
       return;
     }
     if (estado.pantalla === "hola") {
@@ -976,6 +1069,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     if (estado.pantalla === "adentro") {
       const datos = estado.propio ?? estado.publico;
+      // Con la pregunta de No soy yo a la vista y el foco en ella, el repintado la arma de nuevo y el foco vuelve a ella.
+      const conFoco = raiz.querySelector(".cmp-olvidar-pregunta")?.contains(document.activeElement) === true;
       if (datos) {
         const linea = lineaDeAdentro();
         const modo = regresiva();
@@ -992,10 +1087,13 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
             salta: saltarLaFase,
             respuestaDesde,
             // Solo con la lista abierta: después del cierre la sala no deja volver a entrar y el código no se recuperaría.
-            alOlvidar: datos.fase === "abierta" ? olvidar : undefined,
+            olvido: datos.fase === "abierta" && olvidoDeLaPersona
+              ? { ...olvidoDeLaPersona, confirmando: estado.confirmandoOlvido, ocupado: olvidando }
+              : undefined,
           });
         }
         pintadoAdentro = pintado;
+        if (conFoco) enfocar(".cmp-olvidar-pregunta");
       }
       saltarLaFase = false;
       return;
@@ -1089,6 +1187,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (desmontado) return;
     const llega = estado.pantalla !== pantalla;
     if (llega) generacion += 1;
+    // Ganaste se pinta de nuevo cuando es otra pantalla (o vuelve a serlo): la comparación de lo pintado vale solo para ella.
+    if (llega) pintadoGanaste = null;
+    // La confirmación de No soy yo es de la pantalla en que se pidió: al salir de ella se cierra.
+    if (llega) estado.confirmandoOlvido = false;
     estado.pantalla = pantalla;
     if (pantalla === "hola" && estado.sesion) buscarElNombre(estado.sesion);
     if (pantalla === "hola") ajustarElAviso();
@@ -1114,8 +1216,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         ? anterior?.comprobante ?? null
         : cambios.comprobante,
       guardado: deps.ahora(),
-      // Solo personas: el premio ya escrito, para que quien ganó lo siga viendo cuando la sala ya no esté.
-      ...(deps.persona ? { premio: premioDeQuienGano(deps) } : {}),
+      // Solo personas: el premio escrito y sus datos, para armarlo en el idioma de quien mira cuando la sala ya no esté.
+      ...(deps.persona ? { premio: premioDeQuienGano(deps), premioDatos: premioRecordado(deps) } : {}),
     };
     estado.memoria = memoria;
     guardarMemoria(deps.memoria, deps.sala, memoria);
@@ -1282,9 +1384,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
   }
 
-  async function consultarPropio(): Promise<void> {
+  async function consultarPropio(porElCodigo = false): Promise<void> {
     const vale = alSalir();
     const propio = await pedirPropio();
+    // Una consulta que falla por la red no dice nada del código: no gasta ninguno de los pasos cortos.
     if (!vale() || propio === "red") return;
     huboRespuesta();
     if (propio === "terminada") {
@@ -1294,6 +1397,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       return;
     }
     await aplicarPropio(propio);
+    if (porElCodigo && esperandoElCodigo()) anotarIntentoDeCodigo();
   }
 
   function mostrarMemoria(memoria: MemoriaDeCampana): void {
@@ -1386,7 +1490,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     await mostrarFase(publico.fase);
   }
 
-  async function preguntar(): Promise<void> {
+  /** `delReloj` dice que la consulta la dispara el intervalo, y no la vuelta a la pestaña o la conexión que volvió. */
+  async function preguntar(delReloj = false): Promise<void> {
     if (desmontado || consultando || !deps.visible()) return;
     // Solo personas: la consulta propia por la llave quedó sin respuesta, antes de la primera pantalla o ya con la pantalla pública
     // y su Probar de nuevo. Se empieza otra vez: lo público y, con la llave, lo propio.
@@ -1418,14 +1523,19 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         const anterior = estado.publico;
         estado.publico = publico;
         // El botón de Google no se vuelve a armar mientras alguien lo mira: con la previa a la vista solo cambia el número. Si la
-        // sala empezó o dejó de guardar el perfil, la previa se pinta de nuevo: lo que dice que se guarda es lo que se guarda.
+        // sala empezó o dejó de guardar el perfil, o cambió el cierre, la previa se pinta de nuevo.
         const enSuLugar = deps.persona && estado.pantalla === "previa" && anterior !== null && anterior.cierraMs === publico.cierraMs
           && anterior.perfil === publico.perfil && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
         if (publico.fase === "abierta") {
-          if (!enSuLugar) pintar();
+          // Con una entrada con Google en curso no se pinta por ningún cambio de la sala: sacar el botón con su ventana abierta
+          // puede perder la respuesta de Google. La previa queda atrasada y se pone al día en la primera consulta sin entrada en curso.
+          // El cierre de la lista sí cambia la pantalla: con la lista cerrada ya no hay a qué entrar.
+          const entrando = deps.entradaEnCurso?.() === true;
+          if (!enSuLugar && entrando) previaAtrasada = true;
+          else if (!enSuLugar || (previaAtrasada && !entrando)) pintar();
         } else await mostrarFase(publico.fase);
       } else {
-        await consultarPropio();
+        await consultarPropio(delReloj && esperandoElCodigo());
       }
     } finally {
       consultando = false;
@@ -1527,6 +1637,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Lo que la sala conteste a un pedido que salió con la persona anterior ya no cuenta.
     generacion += 1;
     sinRespuesta = 0;
+    sinCodigo = 0;
     borrarMemoria(deps.memoria, deps.sala);
     estado.sesion = null;
     estado.memoria = null;
@@ -1534,6 +1645,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     estado.codigo = null;
     estado.errorAlta = null;
     estado.festejoGrandeHecho = false;
+    estado.confirmandoOlvido = false;
     entrada.desde = null;
     entrada.falla = null;
     soltarLaTarjeta(true);
@@ -1620,7 +1732,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   });
   void iniciar();
   return {
-    pintar,
+    // El pintar de afuera (el cambio de idioma, por ejemplo) siempre repinta: es un pedido explícito.
+    pintar: () => pintar(true),
     desmontar: () => {
       desmontado = true;
       limpiarPintura?.();

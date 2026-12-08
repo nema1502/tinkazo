@@ -264,6 +264,17 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // Una columna nueva que no se pudo sumar al arrancar: el objeto sigue (sellos, sorteos y cupones) y la venta queda cerrada.
     const columnas = this.cupos.columnasQueFaltan();
     if (columnas.length) console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["columnas-nuevas"], columnas, error: this.cupos.errorDeColumnas() }));
+    // La tabla del tope de cada sorteo que no se pudo crear al arrancar: el objeto sigue y ningún sello tardío vuelve solo.
+    if (this.cupos.faltaSorteosDevueltos()) {
+      const error = this.cupos.errorDeSorteosDevueltos();
+      console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["tablas-sorteos-devueltos"], error }));
+    }
+    // La tabla de los sorteos que pagó el servicio: no cierra nada ni va a `faltaAltas`. Sin ella, el ocupado temprano de
+    // `/v1/sorteo` deja de valer y cada pedido sigue el camino completo.
+    if (this.cupos.faltaSorteosConocidos()) {
+      const error = this.cupos.errorDeSorteosConocidos();
+      console.error(JSON.stringify({ evento: "error-config", tabla: "sorteos_conocidos", error }));
+    }
     // Un objeto que arranca con cosas en el aire (se reinició o se desplegó entre reservar y mandar) vuelve a armar su alarma.
     if (this.cupos.enElAire() > 0 || this.pagosEnElAire() > 0 || this.cobrosVivos()) await this.programar();
     return this.portero;

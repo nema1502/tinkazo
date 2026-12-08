@@ -39,4 +39,12 @@ describe("las cabeceras de seguridad de los servicios", () => {
     expect(r.headers.get("Cache-Control")).toBe("no-store");
     expect(r.headers.get("Vary")).toBe("Origin");
   });
+
+  it("un 101 de WebSocket pasa tal cual: la misma respuesta, sin cabeceras agregadas", () => {
+    // Un Response real no acepta el estado 101: se fuerza el tipo con un objeto mínimo que lleva el socket adentro.
+    const r = { status: 101, headers: new Headers() } as unknown as Response;
+    const salida = conSeguridad(r);
+    expect(salida).toBe(r);
+    expect([...r.headers.keys()]).toEqual([]);
+  });
 });

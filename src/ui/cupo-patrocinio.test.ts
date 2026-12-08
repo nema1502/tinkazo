@@ -562,7 +562,7 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
 
   it("si cambia el mes de Bolivia con la página abierta, la próxima vez que se pinta se vuelve a preguntar", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-01T03:00:00.000Z"));
+    vi.setSystemTime(new Date("2026-11-30T03:00:00.000Z"));
     await conGratisMes();
     h.estados = [portero(13)];
     h.regalo = null;
@@ -576,8 +576,8 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
     document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(13) } }));
     await esperar();
     const mismoMes = h.preguntasDelRegalo;
-    // El 1 de diciembre a las 00:00 de La Paz: lo sabido de noviembre ya no vale.
-    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    // Pasado el 30 de noviembre a las 00:00 de La Paz, el servicio ya cuenta diciembre: lo sabido de noviembre ya no vale.
+    vi.setSystemTime(new Date("2026-11-30T04:00:01.000Z"));
     h.regalo = 5;
     document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: portero(13) } }));
     await esperar();
@@ -643,7 +643,7 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
 
   it("con la pestaña abierta en el cambio de mes, al volver a ella se pregunta otra vez y aparece Recibirlos", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-01T03:00:00.000Z"));
+    vi.setSystemTime(new Date("2026-11-30T03:00:00.000Z"));
     await conGratisMes();
     h.estados = [portero(13)];
     h.regalo = null;
@@ -652,7 +652,7 @@ describe("el botón Recibirlos con el gratis por mes (VITE_GRATIS_MES=1)", () =>
     await esperar();
     expect(texto("cupo-recibir")).toBeNull();
     const antes = h.preguntasDelRegalo;
-    vi.setSystemTime(new Date("2026-12-01T04:00:01.000Z"));
+    vi.setSystemTime(new Date("2026-11-30T04:00:01.000Z"));
     h.regalo = 5;
     document.dispatchEvent(new Event("visibilitychange"));
     await esperar();

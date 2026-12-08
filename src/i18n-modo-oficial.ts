@@ -56,7 +56,7 @@ export const TEXTOS_MODO_OFICIAL: { es: Record<string, string>; en: Record<strin
     prNote: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.",
     rulF3B:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre. " +
-      "Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.",
+      "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
     verifN3: "En el modo Prueba, guardá el comprobante de tus sorteos: sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.",
     tmMore3: "Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. En el modo Prueba, guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.",
     vFinishNoWallet: "Para finalizarlo hace falta Varial (antes Freighter) o la cuenta de prueba del modo Prueba.",
@@ -93,7 +93,7 @@ export const TEXTOS_MODO_OFICIAL: { es: Record<string, string>; en: Record<strin
     prNote: "Run your first 3 Live draws for free. For more, use a coupon. Taking part and checking are always free.",
     rulF3B:
       "Run your first 3 Live draws for free. For more, use a coupon. Taking part and checking are always free. " +
-      "If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.",
+      "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
     verifN3: "In Test mode, keep the receipt of your draws: it lets anyone check them again even if the test network gets wiped, which happens from time to time.",
     tmMore3: "Tinkazo is open source (MIT) and provided as is, without warranty. In Test mode, keep the receipt of your draws, because it lets anyone check them again even if the test network gets wiped, which happens from time to time. If something breaks in the middle of a draw, anyone can run it again with the list and the draw number: that is what the written, step-by-step rules are for.",
     vFinishNoWallet: "Finishing it needs Varial (formerly Freighter), or the test account from Test mode.",

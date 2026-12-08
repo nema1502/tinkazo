@@ -24,7 +24,12 @@ Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en 
 
 ### Cabeceras de seguridad
 
-Toda respuesta que arma el servicio, buena, de error o una redirección, sale con las mismas cabeceras que cuenta y sala (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas. La lectura de un enlace sigue abierta a cualquier origen, como está pensada: lo que guarda está cifrado.
+Toda respuesta que arma el servicio, buena, de error o una redirección, sale con las mismas cabeceras que cuenta y sala
+(`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Si algo falla sin que el servicio lo espere, contesta un
+`500` con `{"error":"interno"}` y las cabeceras de seguridad, pero sin las de CORS: para una página de otro origen sigue
+siendo un error de red, como antes. Esa falla ya no cuenta como un error de la plataforma: se nota por el estado 500 y por la línea
+que queda en el registro, que con la observabilidad apagada se ve solo con la cola en vivo. La lectura de un enlace sigue abierta
+a cualquier origen, como está pensada: lo que guarda está cifrado.
 
 | Cabecera | Valor |
 | --- | --- |

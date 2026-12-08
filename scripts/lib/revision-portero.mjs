@@ -29,6 +29,8 @@
  *   porque paga la línea del USDC de las cuentas de Google,
  * - las variables mal escritas y los secretos que faltan (`faltaAltas`, por su nombre fijo): lo que dependía de ellos
  *   quedó cerrado sin que nadie lo note;
+ * - las devoluciones de sellos a mano (`devolucionesAMano`): la tabla del tope de cada sorteo no se pudo crear al arrancar
+ *   y los sellos que entran tarde quedan anotados para devolverlos a mano. No es una variable mal escrita ni cierra nada;
  * - y que no sea el portero de mainnet: no se da por bueno el portero equivocado.
  *
  * Cada problema tiene una clave estable (sin las cifras, que se mueven). Se avisa cuando aparece un problema que no se
@@ -154,6 +156,10 @@ export function revisarPortero(e) {
   if (Array.isArray(e.faltaAltas) && e.faltaAltas.length > 0) {
     const nombres = prendidosLimpios(e.faltaAltas);
     hay(`variables-mal-escritas:${nombres.join(",")}`, `hay variables del portero mal escritas o secretos que faltan, y lo que depende de ellos quedó cerrado: ${nombres.join(", ")}`);
+  }
+  // La tabla del tope de cada sorteo que no se pudo crear al arrancar: solo con true, sin el campo nada.
+  if (e.devolucionesAMano === true) {
+    hay("devoluciones-a-mano", "la tabla del tope de cada sorteo no se pudo crear: los sellos que entran tarde ya no se devuelven solos y quedan anotados para devolverlos a mano");
   }
   return { problemas, claves };
 }
