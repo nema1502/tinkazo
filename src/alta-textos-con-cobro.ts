@@ -272,7 +272,7 @@ const RULF3B_DE_HOY =
  */
 export const CAMBIOS_ESTATICOS_CON_COBRO: ReadonlyArray<readonly [string, string]> = [
   [
-    "Herramienta gratuita para elegir con justicia en eventos y clases. No vende participaciones ni paquetes de sorteos.",
+    "Herramienta para elegir con justicia en eventos y clases. Participar es gratis, siempre. No vende participaciones ni paquetes de sorteos.",
     (ESTATICOS_CON_COBRO["index.html"] as readonly string[])[0] as string,
   ],
   ["Tinkazo: sorteo verificable y gratis para eventos y clases", CON_COBRO.es.titPortada as string],
