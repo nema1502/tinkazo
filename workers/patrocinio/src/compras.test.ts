@@ -100,7 +100,7 @@ describe("el permiso de empezar", () => {
     expect(await sinLectura.empezar(beto.token, "alta")).toEqual({ estado: 503, cuerpo: { motivo: "sin-lugar" } });
   });
 
-  it("las compras del día: el tope justo pasa y una más no; renovar la que ya tiene no cuenta; al otro día hay lugar", async () => {
+  it("las compras del día: el tope justo pasa y una más no; repetir el pedido con la compra vigente no cuenta; al otro día hay lugar", async () => {
     const m = montar({ COMPRAS_QR_DIA: "2" });
     const [ana, beto, caro] = ["usr_ana", "usr_beto", "usr_caro"].map((u) => enPiloto(m, u)) as [ReturnType<typeof enPiloto>, ReturnType<typeof enPiloto>, ReturnType<typeof enPiloto>];
     expect((await m.empezar(ana.token, "alta")).estado).toBe(200);
