@@ -16,7 +16,7 @@ import rpcCD5 from "./fixtures/rpc-getLedgerEntries-premios-CD5UZXNV-promo1.json
  * contratos de premios que sellaron en el sorteo oficial (CDNWNY26): una promoción de 100 cuentas y
  * 10 premios (CCJGBEFC), una de 10 cuentas y un premio (CD3FDTS7) y una del contrato anterior
  * (CD5UZXNV, otro `.wasm` y un `Config` sin las listas de activos). Con su transacción de sello, que
- * es la que cita el comprobante. La testnet se borra el 16 de diciembre: las pruebas no le piden nada.
+ * es la que cita el comprobante. La testnet se borra cada tanto: las pruebas no le piden nada.
  */
 
 const RAFFLE = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";

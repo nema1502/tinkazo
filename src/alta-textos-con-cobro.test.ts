@@ -188,6 +188,20 @@ describe("lo que cambia con la compra", () => {
     for (const l of IDIOMAS) expect(TEXTOS_COBRO[l].tmCompraB, l).toMatch(l === "es" ? /gratis, siempre/ : /always free/);
   });
 
+  it("la respuesta de la ruleta dice comisión y no porcentaje, también con la compra", async () => {
+    const { TEXTOS_MODO_OFICIAL } = await import("./i18n-modo-oficial");
+    expect(CON_FECHA.es.rulF3B).toContain("pagás una comisión, como dice la página Precios.");
+    expect(CON_FECHA.en.rulF3B).toContain("you pay a fee, as the Pricing page says.");
+    for (const texto of [
+      TEXTOS_MODO_OFICIAL.es.rulF3B,
+      TEXTOS_MODO_OFICIAL.en.rulF3B,
+      CON_FECHA.es.rulF3B,
+      CON_FECHA.en.rulF3B,
+    ]) {
+      expect(texto).not.toMatch(/porcentaje|percentage/i);
+    }
+  });
+
   it("dicen que para más se paga cada sorteo que organizás, y con la billetera propia la comisión la paga quien entra", () => {
     for (const k of ["prNote", "prNoteComision", "faq3a", "rulF3B", "nextBody", "cfCostoB", "tmPatrocinio"]) {
       expect(CON_FECHA.es[k], k).toContain("Para más, pagás cada sorteo que organizás.");

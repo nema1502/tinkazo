@@ -34,8 +34,8 @@ const FRASE_COMISION: Readonly<Record<string, { es: string; en: string }>> = {
     en: "If you run a campaign with prizes in digital dollars, you pay a fee.",
   },
   rulF3B: {
-    es: "Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.",
-    en: "If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.",
+    es: "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
+    en: "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
   },
 };
 

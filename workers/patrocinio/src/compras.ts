@@ -7,8 +7,9 @@
  *   se fijó al darla y si el sitio ya avisó la carga (`cargada`).
  * - **La reserva** de una compra sin cargar dura una hora desde que se dio (o se renovó), y no frena los canjes de
  *   cupones ni las órdenes: solo otras compras y la carga. Cargada, cuenta mientras no pasaron 7 días desde que se dio
- *   (o se renovó) o desde que se cargó, y frena todo lo nuevo, también los canjes: protege a quien tiene su dinero en
- *   camino.
+ *   (o se renovó) o desde que se cargó, y frena lo nuevo que pasa por la pausa (canjes, órdenes, regalo, activación,
+ *   alta de quien ganó y campañas), así lo nuevo no se come lo que necesita quien tiene su dinero en camino (lo ya
+ *   dado, con el piso en 0, se paga con lo que haya).
  * - **Los topes del día**: `COMPRAS_QR_DIA` compras dadas por día entre todos y `COMPRAS_POR_PERSONA_DIA` por persona,
  *   contando cada cambio de producto. Renovar la misma compra no cuenta.
  * - **El recargo** se ata a la persona desde que el sitio avisa la carga (`POST /v1/compra/cargar`): desde ahí toda orden
@@ -17,7 +18,8 @@
  *   `pagada`, por el camino que sea (Horizon, a mano o un suelto asignado). Una compra sin cargar deja de contar cuando
  *   cualquier orden de esa persona queda pagada después de darla: compró por otro medio.
  * - **La lista del piloto** son cuentas G…: las de `COMPRAS_QR_PILOTO` y las que se suman por administración. Con
- *   `COMPRAS_QR_PILOTO = "todos"`, cualquier cuenta: el freno es el tope de personas nuevas del día.
+ *   `COMPRAS_QR_PILOTO = "todos"`, cualquier cuenta: el freno es el lugar en las compras del día (`COMPRAS_QR_DIA`
+ *   entre todos y 3 por persona, contando cada cambio de producto).
  * - **Anular** (`anular`, solo administración) cierra una compra que no se pagó y cuyas órdenes no recibieron nada:
  *   suelta el recargo y la reserva, y cierra las órdenes sin pagar que lo llevaban. Es la salida de una carga que nunca
  *   tuvo QR. Cuando anula la persona (`soltarReserva`) se suelta solo la reserva: el recargo sigue.
@@ -73,7 +75,8 @@ export interface FilaCompra {
   recargo: number;
   /** Si el recargo es el de la primera vez (con la verificación). */
   primera: boolean;
-  /** Si fue la primera compra con QR de esa persona: cuenta para el tope de personas nuevas del día. */
+  /** Si fue la primera compra con QR de esa persona. Se anota en la bitácora y ningún tope del día la cuenta:
+   * el tope cuenta las compras dadas (`empezadasHoy` y `empezadasHoyPor`). */
   nueva: boolean;
   /** Cuándo avisó el sitio la carga por primera vez, o null si todavía no: desde ahí el recargo va atado. */
   cargada: number | null;
@@ -226,7 +229,10 @@ export class ComprasQr {
     return this.numero(`SELECT COALESCE(SUM(c.reserva), 0) AS n FROM compras_qr c WHERE ${SIGUE} AND ${RESERVA}${soloCargadas ? " AND c.cargada IS NOT NULL" : ""}`, ahora - RESERVA_SIN_CARGAR_MS, largo, largo);
   }
 
-  /** Cuántas personas empezaron hoy (UTC) su primera compra con QR. */
+  /**
+   * Cuántas personas empezaron hoy (UTC) su primera compra con QR. Ningún tope la usa: el del día cuenta las compras
+   * dadas (`empezadasHoy`).
+   */
   nuevasHoy(ahora: number): number {
     return this.numero("SELECT COUNT(*) AS n FROM compras_qr WHERE nueva = 1 AND creada >= ?", inicioDelDia(ahora));
   }

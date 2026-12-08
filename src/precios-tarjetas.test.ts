@@ -260,6 +260,18 @@ describe("las tarjetas de precios", () => {
     expect(enlaces?.declaraciones).toContain("text-underline-offset: 2px");
   });
 
+  it("Volver a sortear mide el blanco de toque de 44 px y conserva la letra de la nota", () => {
+    // Sale del enlace del final de la página: era el único que se quedaba con el alto de su renglón.
+    expect(document.querySelectorAll(".precios-volver a")).toHaveLength(1);
+    expect(document.querySelector(".precios-volver a")?.getAttribute("data-i")).toBe("backHome");
+    // El alto se resuelve como en .sec-link y en los enlaces del pie, sin declarar tamaño ni familia de letra.
+    const enlace = rule(".precios-volver a");
+    expect(enlace).toContain("display: inline-flex");
+    expect(enlace).toContain("align-items: center");
+    expect(enlace).toContain("min-height: 44px");
+    expect(enlace).not.toMatch(/(?:^|;)\s*(?:font|font-size|font-family|line-height):/);
+  });
+
   it("el piso de 16 px alcanza la página y el pie, sin el chip de la cuenta ni los botones de idioma, y sale de la variable de letra", () => {
     expect(letra("var(--letra-sec)")).toBe(16);
     const piso = [

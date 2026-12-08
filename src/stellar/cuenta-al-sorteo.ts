@@ -11,6 +11,6 @@
  * Es un archivo mínimo a propósito, sin importar nada: la red la pasa quien llama y el entorno entra como argumento, así
  * se prueba solo y apagada no depende de nada.
  */
-export function cuentaAlSorteo(red: string, env: Record<string, unknown> = import.meta.env): boolean {
-  return red === "mainnet" && env.VITE_CUENTA_AL_SORTEO === "1";
+export function cuentaAlSorteo(red: string, env?: Record<string, unknown>): boolean {
+  return red === "mainnet" && (env ? env.VITE_CUENTA_AL_SORTEO : import.meta.env.VITE_CUENTA_AL_SORTEO) === "1";
 }

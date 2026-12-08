@@ -781,8 +781,12 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
     // Los montos de faq3a los pone la configuración del build (costo-del-retiro-portada.ts): el diccionario no los escribe.
     expect(T.es.faq3a).toContain("Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios.");
     expect(T.en.faq3a).toContain("If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page.");
-    expect(T.es.rulF3B).toContain("Si organizás una campaña con premios en dólares digitales, pagás un porcentaje, como dice la página Precios.");
-    expect(T.en.rulF3B).toContain("If you run a campaign with prizes in digital dollars, you pay a percentage, as the Pricing page says.");
+    expect(T.es.rulF3B).toContain(
+      "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
+    );
+    expect(T.en.rulF3B).toContain(
+      "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
+    );
     // La ruleta trae la misma frase en el HTML visible y en los datos para buscadores (FAQPage).
     const ruleta = leer("ruleta-de-nombres.html");
     expect(ruleta).toContain(`data-i="rulF3B">${T.es.rulF3B as string}</p>`);
@@ -847,9 +851,11 @@ describe("«Qué queda de tu sorteo y por cuánto tiempo», en Cómo funciona", 
     expect(T.en.cfDuraPromesa).toBe("This receipt carries what is needed to re-check the draw with open tools. The seal time is confirmed by Stellar's public archives for as long as they exist: nobody guarantees that term, and neither do we. Keep it.");
   });
 
-  it("dice que la red de prueba se borra el 16 de diciembre de 2026 y cuánto dura la memoria del contrato", () => {
-    expect(dichoEn("es")).toContain("16 de diciembre de 2026");
-    expect(dichoEn("en")).toContain("December 16, 2026");
+  it("dice que la red de prueba se borra cada tanto, sin fecha, y cuánto dura la memoria del contrato", () => {
+    expect(dichoEn("es")).toContain("cada tanto");
+    expect(dichoEn("en")).toContain("from time to time");
+    expect(dichoEn("es")).not.toContain("16 de diciembre");
+    expect(dichoEn("en")).not.toContain("December 16");
     for (const idioma of ["es", "en"] as const) {
       expect(dichoEn(idioma)).toMatch(/\b7 (días|days)\b/);
       expect(dichoEn(idioma)).toMatch(/\b120\b/);
