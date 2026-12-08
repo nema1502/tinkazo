@@ -36,12 +36,16 @@ describe("la comprobación 11 sigue los dos shows de dos premios", () => {
   });
 
   it("pide el siguiente premio por programa y espera los dos nombres con un tope para dos shows", () => {
-    const clic = "document.getElementById('btn-again-sin').click()";
+    const pedido = "await pedirSiguiente()";
+    expect(tramo).toContain("document.getElementById('btn-again-sin')");
     expect(tramo).toContain("for (let i = 0; i < 1800 && !segundo; i++)");
     expect(tramo).toContain("await sleep(3000)");
-    expect(tramo).toContain(clic);
-    expect(tramo.indexOf("await sleep(3000)")).toBeLessThan(tramo.indexOf(clic));
-    expect(tramo.indexOf("selladoDos")).toBeLessThan(tramo.indexOf(clic));
+    expect(tramo).toContain(pedido);
+    // Primero el comprobante con los dos lugares y la pausa, después el pedido.
+    expect(tramo.indexOf("await sleep(3000)")).toBeLessThan(tramo.indexOf(pedido));
+    expect(tramo.indexOf("selladoDos = !!sellado")).toBeLessThan(tramo.indexOf(pedido));
+    // Si el segundo show no arranca, se pide una vez más y después falla, sin agotar el tope.
+    expect(tramo).toContain("if (clics >= 2 || !(await pedirSiguiente())) break;");
     expect(tramo).toContain("const anuncioPrimero");
     expect(tramo).toContain("const anuncioSegundo");
     expect(tramo).toContain("nombres.length === 2");

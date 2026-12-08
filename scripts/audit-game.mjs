@@ -169,11 +169,28 @@ async function run() {
     let selladoDos = false;
     let nombresPrimero = [];
     let cartel = null;
+    // El pedido del siguiente premio: cuántas veces se tocó el botón, en qué
+    // vuelta fue la última y si el segundo show llegó a arrancar.
+    let clics = 0;
+    let pedidoEn = -1;
+    let arranco = false;
+    // En la demostración la fila está oculta por estilo, pero el botón
+    // conserva el recorrido real del siguiente premio. Dice si lo encontró.
+    const pedirSiguiente = async () =>
+      (await dos.eval(`(() => {
+        const b = document.getElementById('btn-again-sin');
+        if (!b) return 'falta';
+        b.click();
+        return 'tocado';
+      })()`)) === "tocado";
     for (let i = 0; i < 1800 && !segundo; i++) {
       const linea = await dos.eval(
         `(document.querySelector('.commentary') || {}).textContent || ''`,
       );
-      if (linea) (primero ? dichosSegundo : dichosPrimero).add(linea.trim());
+      // Entre un show y el otro queda a la vista la última línea del primero:
+      // el relato del segundo se junta recién cuando ese show arrancó.
+      if (linea && !primero) dichosPrimero.add(linea.trim());
+      else if (linea && arranco) dichosSegundo.add(linea.trim());
       // El cartel es la BANDA amarilla ancha, no cualquier amarillo: el
       // confeti también es amarillo y cae contra los dos bordes, así que
       // contando píxeles sueltos la comprobación fallaba sola una de cada dos
@@ -250,11 +267,23 @@ async function run() {
         // El primer show acaba de terminar. Se espera unos segundos antes de
         // pedir el siguiente premio, como haría quien presenta la sala.
         await sleep(3000);
-        // En la demostración la fila está oculta por estilo, pero el botón
-        // conserva el recorrido real del siguiente premio.
-        await dos.eval(`document.getElementById('btn-again-sin').click()`);
+        // Sin el botón no hay segundo show que esperar: falla ahí y lo dice.
+        if (!(await pedirSiguiente())) break;
+        clics = 1;
+        pedidoEn = i;
       } else if (primero && cantidad >= 2) {
         segundo = true;
+      } else if (primero && !arranco) {
+        arranco = (await dos.eval(
+          `String(document.getElementById('stadium').style.display === 'block')`,
+        )) === "true";
+        // Unos 15 segundos sin que arranque: se pide una vez más. Si tampoco
+        // arranca, la comprobación falla ahí en lugar de esperar seis minutos.
+        if (!arranco && i - pedidoEn > 75) {
+          if (clics >= 2 || !(await pedirSiguiente())) break;
+          clics += 1;
+          pedidoEn = i;
+        }
       }
       if (!segundo) await sleep(200);
     }
@@ -270,7 +299,8 @@ async function run() {
       nombres.length === 2 && !!anuncioPrimero && !!anuncioSegundo;
     const detalle = anuncioPrimero && anuncioSegundo
       ? `primero "${anuncioPrimero.slice(0, 48)}" | segundo "${anuncioSegundo.slice(0, 48)}"`
-      : `dos sellados ${selladoDos}, primer show ${JSON.stringify(nombresPrimero)}, final ${JSON.stringify(nombres)}`;
+      : `dos sellados ${selladoDos}, siguiente premio pedido ${clics} vez/veces, segundo show ${arranco ? "arrancó" : "no arrancó"}, ` +
+        `primer show ${JSON.stringify(nombresPrimero)}, final ${JSON.stringify(nombres)}`;
     check("con dos premios el juego anuncia a los dos", completo, detalle);
 
     check(
