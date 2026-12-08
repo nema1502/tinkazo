@@ -145,6 +145,29 @@ describe("los movimientos para devolver una inscripción", () => {
       [OTRA, 7_500_000n],
     ]);
   });
+
+  it("una salida que no cuenta no aparece ni como devolución ni como salida sin nota", async () => {
+    const otroEmisor = cuentaDePrueba(9);
+    const registros = [
+      // Una transacción que falló, con la nota y sin ella.
+      pago({ from: CUENTA, to: ORIGEN, ok: false }),
+      pago({ from: CUENTA, to: ORIGEN, ok: false, memoType: "none" }),
+      // Otro activo con el mismo código, y la moneda de la red.
+      pago({ from: CUENTA, to: ORIGEN, issuer: otroEmisor, memoType: "none" }),
+      pago({ from: CUENTA, to: ORIGEN, assetType: "native", memoType: "none" }),
+      // Menos de un centavo, y un monto mal escrito.
+      pago({ from: CUENTA, to: ORIGEN, amount: "0.0000001", memoType: "none" }),
+      pago({ from: CUENTA, to: ORIGEN, amount: "1,9" }),
+      // De la cuenta que cobra a sí misma.
+      pago({ from: CUENTA, to: CUENTA, memoType: "none" }),
+    ];
+    const r = red([{ cuerpo: pagina(registros) }]);
+    const i = await listarLosMovimientosDeLaComision(BUSQUEDA, { fetch: r.fetch });
+    expect(i.completa).toBe(true);
+    expect(i.devueltos).toEqual([]);
+    expect(i.salidasSinNota).toEqual([]);
+    expect(i.pagos).toEqual([]);
+  });
 });
 
 describe("mirar los pagos de la cuenta que recibe", () => {
