@@ -355,6 +355,36 @@ describe("una campaña de personas: la previa", () => {
     expect(texto(mundo, "#cmp-saber .cmp-accion > .cmp-apoyo")).toBe(TEXTOS_CAMPANA.es.cpEntrarNotaPersona);
   });
 
+  it("si la entrada con Google se abandona, la previa se pone al día en la consulta siguiente, una sola vez", async () => {
+    let perfil = true;
+    let enCurso = false;
+    const DEL_PERFIL: Record<string, string> = { cpEntrarNotaPersona: "nota del perfil" };
+    const { mundo, g } = await montarPersona({
+      publico: async () => ({ ...publico(), ...(perfil ? { perfil: true } : {}) }),
+      tx: (clave) => (perfil ? DEL_PERFIL[clave] : undefined) ?? TEXTOS_CAMPANA.es[clave] ?? clave,
+      entradaEnCurso: () => enCurso,
+    });
+    const nota = (): string | undefined => texto(mundo, "#cmp-saber .cmp-accion > .cmp-apoyo");
+    // La persona toca el botón de Google y, con su ventana abierta, la sala deja de guardar el perfil.
+    enCurso = true;
+    perfil = false;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(1);
+    expect(nota()).toBe("nota del perfil");
+    // Otra consulta con la ventana todavía abierta no cambia nada, aunque la sala ya conteste lo mismo que la vez anterior.
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(1);
+    expect(nota()).toBe("nota del perfil");
+    // La persona cierra la ventana sin entrar y el toque queda viejo: la previa dice lo que la sala dice ahora.
+    enCurso = false;
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(2);
+    expect(nota()).toBe(TEXTOS_CAMPANA.es.cpEntrarNotaPersona);
+    // Ya al día, las consultas siguientes no vuelven a armar el botón.
+    await mundo.disparar(15_000);
+    expect(g.montajes).toHaveLength(2);
+  });
+
   it("al volver a abrir el enlace ya anotada no pide Google: la reconoce la llave del celular", async () => {
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
@@ -512,13 +542,13 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     expect(avisoDeOlvido(mundo)).toBe(TEXTOS_CAMPANA.es.cpOlvidarAviso);
   });
 
-  it("Quedarme deja todo como estaba: no suelta la sesión ni borra el recuerdo", async () => {
+  it("Cancelar deja todo como estaba: no suelta la sesión ni borra el recuerdo", async () => {
     const memoria = anotada();
     const salir = vi.fn(async () => undefined);
     const { mundo } = await montarPersona({ sala: SALA, salir }, memoria);
     olvidar(mundo)?.click();
     await asentar();
-    expect(cancelarOlvido(mundo)?.textContent).toBe("Quedarme");
+    expect(cancelarOlvido(mundo)?.textContent).toBe("Cancelar");
     cancelarOlvido(mundo)?.click();
     await asentar();
     expect(salir).not.toHaveBeenCalled();

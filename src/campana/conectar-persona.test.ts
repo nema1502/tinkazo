@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { descifrarEquipo } from "../equipos/datos";
 import { fetchFalso, type Llamada, type Paso } from "../sala/fetch-falso";
 import type { DepsDelCelular, SesionDelCelular } from "./celular";
-import { depsDePersona, type PiezasDeLaPersona } from "./conectar-persona";
+import { depsDePersona, ENTRADA_EN_CURSO_MS, type PiezasDeLaPersona } from "./conectar-persona";
 import { campanaDeEjemplo } from "./ejemplo";
 import type { BotonDeGoogleDeVerdad } from "./google";
 import { SIN_CUENTA } from "./memoria";
@@ -180,6 +180,29 @@ describe("depsDePersona", () => {
     tocar();
     expect(deps.entradaEnCurso?.()).toBe(true);
     entregar(tokenDe("Ana Pérez"));
+    expect(deps.entradaEnCurso?.()).toBe(false);
+  });
+
+  it("un toque viejo ya no cuenta como entrada en curso: Google no avisa cuando se cierra su ventana sin entrar", () => {
+    const { deps, montarBoton, tocar } = montar({});
+    montarBoton();
+    tocar();
+    vi.advanceTimersByTime(ENTRADA_EN_CURSO_MS - 1);
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    // Un toque nuevo abre otra entrada, con su propio plazo.
+    tocar();
+    expect(deps.entradaEnCurso?.()).toBe(true);
+  });
+
+  it("un token que llega después de ese plazo entra igual", () => {
+    const { deps, montarBoton, tocar, entregar } = montar({});
+    montarBoton();
+    tocar();
+    vi.advanceTimersByTime(ENTRADA_EN_CURSO_MS + 60_000);
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    expect(entregar(tokenDe("Ana Pérez"))).toEqual({ cuenta: SIN_CUENTA, nombre: "Ana P." });
     expect(deps.entradaEnCurso?.()).toBe(false);
   });
 

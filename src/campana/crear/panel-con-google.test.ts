@@ -300,7 +300,7 @@ describe("cuántas personas ganan cuando cada premio se manda", () => {
     clic("ccp-monto-40");
     for (let i = 0; i < 7; i += 1) clic("ccp-ganan-mas");
     expect(texto("#ccp-ganan-numero")).toBe("8");
-    expect(texto(".ccp-cuerpo")).toContain("Hasta 8 personas: cada premio se manda a mano.");
+    expect(texto(".ccp-cuerpo")).toContain("Hasta 8 personas: cada premio se envía por separado.");
     clic("ccp-ganan-menos");
     expect(texto("#ccp-ganan-numero")).toBe("7");
     expect(texto(".ccp-cuerpo")).not.toContain("Hasta 8 personas:");
@@ -313,7 +313,7 @@ describe("cuántas personas ganan cuando cada premio se manda", () => {
     clic("ccp-monto-40");
     for (let i = 0; i < 7; i += 1) clic("ccp-ganan-mas");
     expect(texto("#ccp-ganan-numero")).toBe("8");
-    expect(texto(".ccp-cuerpo")).toContain("Up to 8 people: each prize is sent one by one.");
+    expect(texto(".ccp-cuerpo")).toContain("Up to 8 people: each prize is sent separately.");
   });
 
   it("en una campaña de cuentas sigue llegando a 10, con el pedido de modo o sin él", () => {

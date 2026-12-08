@@ -179,7 +179,7 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
   });
 
-  it("si la sala no contestó, espacia el sondeo y, agotado, para con Probar de nuevo a la vista", async () => {
+  it("si la sala no contestó, espacia el sondeo hasta el ritmo de cada minuto, sin botones, y el código aparece solo cuando llega", async () => {
     const { mundo, dar, preguntas } = await conLaSalaCaida();
     // El primer intento sigue a los 15 segundos, como siempre.
     const alEntrar = preguntas();
@@ -191,19 +191,19 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     expect(preguntas()).toBe(alEntrar + 1);
     await mundo.disparar(30_000);
     expect(preguntas()).toBe(alEntrar + 2);
-    // El último llega a los 60, y agotado queda Probar de nuevo sin más consultas solas.
+    // Desde ahí queda en el ritmo de cada minuto, el de quien ya tiene su código, y la pantalla sigue sin botones.
+    await mundo.disparar(30_000);
+    expect(preguntas()).toBe(alEntrar + 2);
     await mundo.disparar(60_000);
-    expect(preguntas()).toBe(alEntrar + 3);
-    expect(texto(mundo.raiz, "#cmp-estado .primary")).toBe(TEXTOS_CAMPANA.es.cpProbarDeNuevo);
     await mundo.disparar(60_000);
-    expect(preguntas()).toBe(alEntrar + 3);
-    // Probar de nuevo consulta una vez más, y si llega el código lo muestra en la misma pantalla.
+    expect(preguntas()).toBe(alEntrar + 4);
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+    expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpEntregaL);
+    // Cuando la sala lo da, aparece en la consulta siguiente, en la misma pantalla.
     dar(CODIGO);
-    mundo.raiz.querySelector<HTMLButtonElement>("#cmp-estado .primary")?.click();
-    await asentar();
-    await asentar();
+    await mundo.disparar(60_000);
     expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
-    expect(mundo.raiz.querySelector("#cmp-estado .primary")).toBeNull();
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
   });
 
   it("no repinta Ganaste cuando la consulta vuelve sin novedades", async () => {
@@ -213,7 +213,7 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     expect(mundo.raiz.querySelector("#cmp-estado h1")).toBe(antes);
   });
 
-  it("si la sala contesta sin el código, también espacia el sondeo y para igual", async () => {
+  it("si la sala contesta sin el código, espacia el sondeo igual y tampoco pone botones", async () => {
     let preguntas = 0;
     const mundo = await prepararCelular({
       ...sorteada({}),
@@ -225,10 +225,12 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     });
     const alEntrar = preguntas;
     await mundo.disparar(15_000);
+    // A los 15 ya no hay nada programado: el segundo intento va a los 30 y el tercero al minuto.
+    await mundo.disparar(15_000);
     await mundo.disparar(30_000);
     await mundo.disparar(60_000);
     expect(preguntas).toBe(alEntrar + 3);
-    expect(texto(mundo.raiz, "#cmp-estado .primary")).toBe(TEXTOS_CAMPANA.es.cpProbarDeNuevo);
+    expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
   });
 });
 

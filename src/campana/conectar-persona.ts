@@ -68,6 +68,12 @@ export interface PiezasDeLaPersona {
   dep?: DependenciasDeCampana;
 }
 
+/**
+ * Cuánto se da por abierta la ventana de Google después de un toque en su botón. Google no avisa cuando la persona la cierra
+ * sin entrar: pasado este tiempo la entrada se da por abandonada, y la pantalla puede volver a pintarse.
+ */
+export const ENTRADA_EN_CURSO_MS = 3 * 60_000;
+
 const esperar = (ms: number): Promise<void> =>
   new Promise((resolver) => {
     setTimeout(resolver, ms);
@@ -91,8 +97,8 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
    * abierta. Null mientras no se pintó.
    */
   let nota: { conPerfil: boolean; cambio: boolean } | null = null;
-  /** El último toque en el botón de Google: lo que decía la nota pintada junto a ese botón en ese instante. */
-  let toque: { conPerfil: boolean } | null = null;
+  /** El último toque en el botón de Google: lo que decía la nota pintada junto a ese botón en ese instante, y cuándo fue. */
+  let toque: { conPerfil: boolean; cuando: number } | null = null;
   /** El permiso de quien entró por esta página, fijado cuando llegó su token. Null mientras nadie entró, o desde que salió. */
   let permisoDeLaEntrada: boolean | null = null;
 
@@ -212,15 +218,16 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
             alFallar,
             textoDeEspera,
             () => {
-              toque = { conPerfil };
+              toque = { conPerfil, cuando: ahora() };
             },
           );
         },
       },
     },
     // Mientras la ventana de Google está abierta (la persona tocó el botón y el token no llegó), la previa no se repinta por un
-    // cambio de lo que la sala dice que guarda: sacar el botón con la ventana abierta puede perder la respuesta de Google.
-    entradaEnCurso: () => toque !== null,
+    // cambio de lo que la sala dice que guarda: sacar el botón con la ventana abierta puede perder la respuesta de Google. Un
+    // toque viejo ya no cuenta: quien cerró la ventana sin entrar no deja la previa sin ponerse al día.
+    entradaEnCurso: () => toque !== null && ahora() - toque.cuando < ENTRADA_EN_CURSO_MS,
     // El toque se cuenta desde que este celular tiene el candado: esperar a que otra pestaña termine no gasta el tiempo del toque.
     anotar: (nombre, alReintentar) =>
       bloquear(`tinkazo.campana.alta.${p.sala}`, () => anotarEnLaSala(nombre, alReintentar, ahora())),

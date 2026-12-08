@@ -299,11 +299,14 @@ export const ESPERA_TRAS_LIMITE_MS = 30_000;
 export const INTENTOS_POR_LA_LLAVE = 4;
 
 /**
- * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. Se espacia y,
- * agotado, para y deja Probar de nuevo a la vista. La consulta de la entrada (quien recarga y ya ganó) no cuenta: se acotan
- * los intentos siguientes, que son los que repiten solos.
+ * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. Se espacia y
+ * después queda en el de cada minuto, el mismo de quien ya lo tiene. La consulta de la entrada (quien recarga y ya ganó) no
+ * cuenta: se acotan los intentos siguientes, que son los que repiten solos.
  */
-export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [15_000, 30_000, 60_000];
+export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [15_000, 30_000];
+
+/** El ritmo de Ganaste cuando ya no hay nada que apurar: con el código a la vista, o después de las esperas de arriba. */
+const CONSULTA_DE_GANASTE_MS = 60_000;
 
 /**
  * Qué línea de apoyo lleva la espera: la de siempre (seguir en este navegador), la de quien no tiene nada que hacer con su
@@ -385,8 +388,13 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   };
   /** Solo personas: cuántas veces seguidas quedó sin respuesta la consulta propia por la llave de este celular. */
   let sinRespuesta = 0;
-  /** Solo personas: cuántas consultas seguidas de Ganaste quedaron sin el código, para espaciar el sondeo y detenerlo. */
+  /** Solo personas: cuántas consultas seguidas de Ganaste quedaron sin el código, para espaciar las siguientes. */
   let sinCodigo = 0;
+  /**
+   * Solo personas: la previa quedó sin repintar por un cambio de lo que la sala dice que guarda, porque había una entrada con
+   * Google en curso. Se pone al día en la primera consulta en que esa entrada ya no esté en curso.
+   */
+  let previaAtrasada = false;
   /** Solo personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo esa, con el código que la página ya tenía. */
   let ganabaAlTerminar = false;
   /** Solo personas: guarda si quien ganó dejó abierto el plegado de los dólares, para que el repintado de Ganaste no lo cierre. */
@@ -956,37 +964,24 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   /** Solo personas: la consulta de Ganaste sigue esperando el código que todavía no llegó. */
   const esperandoElCodigo = (): boolean => !!deps.persona && estado.pantalla === "gano" && estado.codigo === null;
 
-  /** Solo personas: el sondeo del código se agotó y queda Probar de nuevo a la vista. */
-  const sondeoSinCodigoAgotado = (): boolean => esperandoElCodigo() && sinCodigo >= ESPERAS_DEL_CODIGO_MS.length;
-
   /** Lo que identifica lo que muestra Ganaste: si cambia hay que repintarla, y si no, no. */
-  const claveDeGanaste = (): string => {
-    const codigo = estado.codigo ?? "-";
-    const comprobante = estado.comprobante ?? "-";
-    const avisado = estado.avisado ? "avisado" : "-";
-    const sondeo = sondeoSinCodigoAgotado() ? "parado" : "pidiendo";
-    return [codigo, comprobante, avisado, sondeo].join(":");
-  };
+  const claveDeGanaste = (): string => [estado.codigo ?? "-", estado.comprobante ?? "-", estado.avisado ? "avisado" : "-"].join(":");
 
   /**
-   * Solo personas: una consulta de Ganaste volvió sin el código. Se anota para espaciar la siguiente y, agotado el sondeo, se
-   * detiene el reloj y queda Probar de nuevo a la vista.
+   * Solo personas: una consulta de Ganaste volvió sin el código. Se anota para espaciar la siguiente, hasta quedar en el
+   * ritmo de cada minuto. La pantalla no cambia: sigue diciendo dónde se entrega el premio.
    */
   function anotarIntentoDeCodigo(): void {
     if (!esperandoElCodigo() || sinCodigo >= ESPERAS_DEL_CODIGO_MS.length) return;
     sinCodigo += 1;
     programar();
-    pintar();
   }
 
   const intervaloDe = (pantalla: Pantalla): number | null => {
     if (pantalla === "previa" || pantalla === "hola" || pantalla === "adentro") return 15_000;
-    // Ganaste, en una campaña de personas, pide el código con un ritmo que se espacia y después para: quien recargó no queda
-    // sin él, y quien ya lo tiene sigue con la consulta de cada minuto.
-    if (pantalla === "gano") {
-      if (esperandoElCodigo()) return sinCodigo < ESPERAS_DEL_CODIGO_MS.length ? (ESPERAS_DEL_CODIGO_MS[sinCodigo] ?? null) : null;
-      return 60_000;
-    }
+    // Ganaste, en una campaña de personas, pide el código con un ritmo que se espacia hasta el de cada minuto: quien recargó no
+    // queda sin él, y quien ya lo tiene sigue con esa misma consulta de cada minuto.
+    if (pantalla === "gano") return esperandoElCodigo() ? (ESPERAS_DEL_CODIGO_MS[sinCodigo] ?? CONSULTA_DE_GANASTE_MS) : CONSULTA_DE_GANASTE_MS;
     if (pantalla === "otra") return 60_000;
     // Solo personas: antes de la primera pantalla, la consulta propia por la llave que quedó sin respuesta se repite a este ritmo.
     return pantalla === "inicial" && sinRespuesta > 0 ? 15_000 : null;
@@ -1016,6 +1011,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     limpiarPintura = null;
     ocultar();
     if (estado.pantalla === "previa" && estado.publico) {
+      previaAtrasada = false;
       limpiarPintura = pintarLaCampana(raiz, depsDeLaPrevia, estado.publico, (sesion) => {
         estado.sesion = sesion;
         estado.errorAlta = null;
@@ -1088,7 +1084,6 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         comprobante: estado.comprobante,
         variante: premio?.varianteDeGanaste(deps, cuentaParaGanar()) ?? null,
         codigo: estado.codigo,
-        reintentar: sondeoSinCodigoAgotado() ? { texto: deps.tx("cpProbarDeNuevo"), alHacer: () => void preguntar() } : null,
       });
       // En una campaña de personas con el premio en dólares: a quién pasarle la dirección, y qué hacer si no se tiene dónde recibir.
       premio?.completarEnDolares(raiz, deps, plegadoDeDolares);
@@ -1510,13 +1505,16 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         // El botón de Google no se vuelve a armar mientras alguien lo mira: con la previa a la vista solo cambia el número. Si la
         // sala empezó o dejó de guardar el perfil, la previa se pinta de nuevo: lo que dice que se guarda es lo que se guarda.
         // Si lo único que cambió es el perfil y hay una entrada con Google en curso, se espera a que termine, para no sacar el
-        // botón con su ventana abierta. La previa se pone al día cuando la entrada termina.
+        // botón con su ventana abierta. La previa queda anotada como atrasada y se pone al día en la primera consulta sin
+        // entrada en curso: cuando la persona entra, o cuando el toque ya es viejo porque cerró la ventana sin entrar.
         const mismaPrevia = deps.persona && estado.pantalla === "previa" && anterior !== null && anterior.cierraMs === publico.cierraMs;
         const contadorAlDia = mismaPrevia === true && actualizarElContadorDeLaPrevia(raiz, deps, publico.total);
         const enSuLugar = contadorAlDia && anterior !== null && anterior.perfil === publico.perfil;
         const soloCambioElPerfil = contadorAlDia && anterior !== null && anterior.perfil !== publico.perfil;
         if (publico.fase === "abierta") {
-          if (!enSuLugar && !(soloCambioElPerfil && deps.entradaEnCurso?.())) pintar();
+          const entrando = deps.entradaEnCurso?.() === true;
+          if (soloCambioElPerfil && entrando) previaAtrasada = true;
+          else if (!enSuLugar || (previaAtrasada && !entrando)) pintar();
         } else await mostrarFase(publico.fase);
       } else {
         await consultarPropio(esperandoElCodigo());
