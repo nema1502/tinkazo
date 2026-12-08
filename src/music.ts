@@ -31,8 +31,7 @@ import { permitirPistas, pistaArrancar, pistaCallar, pistaParar, pistaRemata, pi
  * La música de archivo no vive en este archivo. Llega por pistas por secciones
  * (`src/sonidos/pistas-enganche.ts`): cuando el juego tiene una y suena, esa pista lleva la música y el bus
  * de osciladores queda mudo. Sin pista, o con ahorro de datos, suena esta música de osciladores, con
- * charango, beat y zampoña, como siempre. La consulta `camaDeMusica()` de `startMusic` (la línea
- * `const archivo = style === "andino" && !perfil && !conPista ? camaDeMusica() : null;`) no encuentra
+ * charango, beat y zampoña, como siempre. La consulta `camaDeMusica()` de `startMusic` no encuentra
  * ninguna cama, porque hoy no se carga ninguna. El silencio de antes del ganador, el corte de las
  * sorpresas y el remate no cambian.
  *

@@ -50,9 +50,18 @@ describe("leerEntorno: lo que el navegador dice de sí mismo", () => {
     expect(leerEntorno()).toEqual({ hostname: "tinkazo.app", ahorraDatos: false });
   });
 
-  it("sin datos de conexión ni `matchMedia`, no ahorra", () => {
-    fijar({ location: { hostname: "tinkazo.app" }, navigator: {}, matchMedia: undefined });
+  it("sin `navigator` no tira, no ahorra y conserva el host", () => {
+    fijar({ location: { hostname: "tinkazo.app" }, navigator: undefined, matchMedia: undefined });
     expect(leerEntorno()).toEqual({ hostname: "tinkazo.app", ahorraDatos: false });
+  });
+
+  it("si `matchMedia` tira al consultarse, no tira, no ahorra y conserva el host", () => {
+    const matchMedia = vi.fn(() => {
+      throw new Error("x");
+    });
+    fijar({ location: { hostname: "tinkazo.app" }, navigator: { connection: { saveData: false } }, matchMedia });
+    expect(leerEntorno()).toEqual({ hostname: "tinkazo.app", ahorraDatos: false });
+    expect(matchMedia).toHaveBeenCalledWith("(prefers-reduced-data: reduce)");
   });
 
   it("si el `navigator` tira al leerse, no tira y conserva el host", () => {
