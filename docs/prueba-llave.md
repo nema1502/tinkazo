@@ -192,9 +192,9 @@ Los diez pasos dieron bien en la primera corrida (27 de noviembre de 2026, red d
 - Contestado por la primera corrida: la raíz con una M vuelve exacta, el RPC de la red de prueba trae los eventos dentro de la respuesta de la transacción y la regla de la cuenta acepta una transferencia firmada con la llave.
 - Sin comprobar: qué hace la lectura de una entrada de saldo ya vencida (la página la muestra igual y la red la restaura al usarla, pero no se midió), y que otro destino del enlace (una M, una C) llegue igual de punta a punta en vivo.
 
-## Desacuerdo abierto: el borrado de la red de prueba
+## El borrado de la red de prueba
 
-El sitio dice en varias cadenas y pruebas que la red de prueba se borra el 16 de diciembre de 2026. La documentación oficial de Stellar sobre las redes (sección del reinicio de datos de la red de prueba) dice, leída el 25 de noviembre de 2026, que no hay más reinicios previstos para 2026. La página de esta prueba no nombra fechas de borrado, y esta prueba no toca el texto del sitio: queda para decidir cuál vale.
+El sitio dice ahora que Stellar borra la red de prueba cada tanto, que es lo que dice la documentación oficial de Stellar sobre las redes, donde cada reinicio se anuncia con al menos dos semanas de aviso. La página de esta prueba no nombra fechas de borrado y esta prueba no toca el texto del sitio, así que el desacuerdo quedó cerrado el 8 de diciembre de 2026.
 
 ## Fecha de la última corrida buena
 

@@ -117,10 +117,12 @@ describe("diccionario", () => {
     }
   });
 
-  it("con modo Oficial, Cómo funciona y Seguridad hablan de los dos modos y conservan la fecha en que se borra la red de prueba", () => {
+  it("con modo Oficial, Cómo funciona y Seguridad hablan de los dos modos y dicen que la red de prueba se borra cada tanto, sin fecha", () => {
     const conModo = (l: "es" | "en"): Record<string, unknown> => ({ ...T[l], ...TEXTOS_MODO_OFICIAL[l] });
-    expect(conModo("es").cfDura3 as string).toContain("16 de diciembre de 2026");
-    expect(conModo("en").cfDura3 as string).toContain("December 16, 2026");
+    expect(conModo("es").cfDura3 as string).toContain("cada tanto");
+    expect(conModo("en").cfDura3 as string).toContain("from time to time");
+    expect(conModo("es").cfDura3 as string).not.toContain("16 de diciembre");
+    expect(conModo("en").cfDura3 as string).not.toContain("December 16");
     expect(conModo("es").cfDura3 as string).toContain("modo Oficial");
     expect(conModo("en").cfDura3 as string).toContain("Live mode");
     expect(conModo("es").sgLimit3 as string).toContain("modo Prueba");

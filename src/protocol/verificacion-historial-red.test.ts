@@ -19,7 +19,7 @@ import { leerRegistro } from "../stellar/registro";
  * que contesta que el contrato ya no tiene el sorteo; Horizon y drand son los de verdad. Cuando el RPC las
  * desaloje, la prueba "con el RPC real" pasa a ser también por historial, sin cambiar nada.
  *
- * Testnet se borra el 16 de diciembre de 2026: después de esa fecha estos sorteos ya no existen y esta
+ * Testnet se borra cada tanto: después de un reinicio estos sorteos ya no existen y esta
  * prueba hay que mudarla a uno de mainnet.
  */
 

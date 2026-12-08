@@ -847,9 +847,11 @@ describe("«Qué queda de tu sorteo y por cuánto tiempo», en Cómo funciona", 
     expect(T.en.cfDuraPromesa).toBe("This receipt carries what is needed to re-check the draw with open tools. The seal time is confirmed by Stellar's public archives for as long as they exist: nobody guarantees that term, and neither do we. Keep it.");
   });
 
-  it("dice que la red de prueba se borra el 16 de diciembre de 2026 y cuánto dura la memoria del contrato", () => {
-    expect(dichoEn("es")).toContain("16 de diciembre de 2026");
-    expect(dichoEn("en")).toContain("December 16, 2026");
+  it("dice que la red de prueba se borra cada tanto, sin fecha, y cuánto dura la memoria del contrato", () => {
+    expect(dichoEn("es")).toContain("cada tanto");
+    expect(dichoEn("en")).toContain("from time to time");
+    expect(dichoEn("es")).not.toContain("16 de diciembre");
+    expect(dichoEn("en")).not.toContain("December 16");
     for (const idioma of ["es", "en"] as const) {
       expect(dichoEn(idioma)).toMatch(/\b7 (días|days)\b/);
       expect(dichoEn(idioma)).toMatch(/\b120\b/);

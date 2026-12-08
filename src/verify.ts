@@ -548,7 +548,7 @@ function contar(proof: Proof, r: Revision): void {
       );
       pintarTecnico(detalleDelHistorial(r, proof));
     }
-    // En testnet se dice: Stellar la borra entera el 16 de diciembre de 2026.
+    // En testnet se dice: Stellar la borra entera cada tanto.
     else verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
     if (primeraVez) contarFin(sellosRepetidos ? "yellow" : "green");
   } else if (r.veredicto === "pendiente") {
