@@ -75,9 +75,9 @@ describe("las claves de texto de la verificación", () => {
   it("el verde por historial dice de dónde sale: el historial público de Stellar, la fecha del sello y que el número salió después", () => {
     expect(T.es.vVerdictOkHistoryDetail).toMatch(/historial público de Stellar.*\{f\}.*número público salió después/);
     expect(T.en.vVerdictOkHistoryDetail).toMatch(/public history.*\{f\}.*public number came out after/);
-    // En testnet se dice que se borra: el historial de esa red también.
-    expect(T.es.vVerdictOkHistoryDetailTest).toMatch(/16 de diciembre de 2026/);
-    expect(T.en.vVerdictOkHistoryDetailTest).toMatch(/December 16, 2026/);
+    // En testnet se dice que se borra cada tanto: el historial de esa red también.
+    expect(T.es.vVerdictOkHistoryDetailTest).toMatch(/se borra enter[ao] cada tanto/);
+    expect(T.en.vVerdictOkHistoryDetailTest).toMatch(/wiped from time to time/);
   });
 });
 
