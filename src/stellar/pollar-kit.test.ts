@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { VOTO_EN_VUELO_MS } from "./activacion-intento";
 
 /**
  * La activación de la cuenta en modo Oficial (`activarCuenta` en `wallet-pollar.ts`) se apoya en cómo hace las cosas el
@@ -114,6 +115,20 @@ describe("el kit de Pollar que la activación con vigencia da por sabido", () =>
     const voto = trozo("  async relay(path, body, options) {", "  async relayStamped(");
     expect(voto, QUE_RELEER_LOS_TOPES).toContain('await this.deps.api.POST("/cosign/relay"');
     expect(voto, QUE_RELEER_LOS_TOPES).toContain('"x-pollar-timeout-ms": String(REQUEST_VOTE_TIMEOUT_MS)');
+  });
+
+  it("la ventana del voto sin respuesta (65 s) es más larga que el minuto del voto del kit", () => {
+    const minuto = /var REQUEST_VOTE_TIMEOUT_MS = ([0-9.e]+);/.exec(fuente);
+    expect(minuto, QUE_RELEER_LOS_TOPES).not.toBeNull();
+    expect(Number(minuto?.[1])).toBe(60_000);
+    expect(VOTO_EN_VUELO_MS).toBeGreaterThan(Number(minuto?.[1]));
+  });
+
+  it("el voto firma el cuerpo tal como lo serializa, igual que la firma previa de la activación", () => {
+    const voto = trozo("  async relay(path, body, options) {", "  async relayStamped(");
+    expect(voto, QUE_RELEER_LOS_TOPES).toContain("const json = JSON.stringify(body);");
+    expect(voto, QUE_RELEER_LOS_TOPES).toContain("const stamp = await this.stamp(json);");
+    expect(fuente, QUE_RELEER_LOS_TOPES).toContain("  async stamp(body) {");
   });
 
   it("settle son diez vueltas de medio segundo, y cada vuelta es una lectura entera del pedido", () => {

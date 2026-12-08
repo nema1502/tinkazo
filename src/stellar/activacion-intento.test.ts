@@ -428,6 +428,10 @@ describe("dejar el intento y correr", () => {
 });
 
 describe("lo que retiene el candado", () => {
+  it("con el voto en vuelo, 65 s exactos desde el voto", () => {
+    expect(VOTO_EN_VUELO_MS).toBe(65_000);
+  });
+
   it("sin voto, se suelta cuando el intento vence", async () => {
     const intento = new IntentoDeActivar(relojDelNavegador());
     const trabajo = intento.paso(nunca(), "pedido");

@@ -518,6 +518,84 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     expect(candado.tomado()).toBe(false);
   });
 
+  it("con un voto sin respuesta, un pedido nuevo pendiente y sin voto no se vota sin el candado: el toque siguiente da pendiente", async () => {
+    h.impl.relay = () => nunca();
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS);
+    expect(r1.valor).toBe("pendiente");
+    // Aparece otro pedido, más nuevo, pendiente y sin voto: no está en la lista de esta página.
+    const nuevo: Pedido = { ...structuredClone(pedido), id: "pedido-2", createdAt: "2026-11-11T00:00:00.000Z" };
+    h.impl.pending = async () => [structuredClone(pedido), structuredClone(nuevo)];
+    h.impl.refresh = async (id: string) => {
+      refrescado = { ...structuredClone(nuevo), id };
+      return refrescado;
+    };
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("pendiente");
+    expect(h.argumentos.refresh?.at(-1)).toEqual(["pedido-2"]);
+    expect(veces("relay")).toBe(1);
+    expect(veces("stamp")).toBe(1);
+  });
+
+  it("el voto que el kit corta a los 60 s, y un toque a los 65 que lo suelta antes de que termine su continuación: el voto viejo cuenta una sola vez", async () => {
+    let vez = 0;
+    h.impl.relay = async () => {
+      if (++vez === 1) {
+        await espera(60_000);
+        throw new kit.PollarNetworkError("Request timed out after 60000ms");
+      }
+      return { status: 200, body: {}, request: aprobado(refrescado ?? pedido) };
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    let asentado = 0;
+    h.impl.settle = async (x: Pedido) => {
+      // La continuación del voto viejo mira el pedido hasta el segundo 66.
+      if (++asentado === 1) await espera(6_000);
+      return x;
+    };
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    expect(r1.valor).toBe("pendiente");
+    expect(votos()).toBeNull();
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r2.listo, "termina el segundo");
+    expect(r2.valor).toBe("activada");
+    expect(veces("relay")).toBe(2);
+    expect(votos()).toBe("1");
+    // La continuación vieja termina y no cuenta el voto nuevo.
+    await vi.advanceTimersByTimeAsync(2_000);
+    await dejarCorrer();
+    expect(votos()).toBe("1");
+  });
+
+  it("el tope que alcanza la cuarentena: un voto fallado ya contado y un voto colgado que se suelta a los 65 s, y el toque siguiente da el tope sin votar", async () => {
+    let vez = 0;
+    h.impl.relay = async () => {
+      if (++vez === 1) throw new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" });
+      return nunca();
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r1.listo, "termina el primero");
+    expect(errorDe(r1)).toBe("SDK_CREDITS_INSUFFICIENT");
+    expect(votos()).toBe("1");
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 2, "vota otra vez");
+    await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS);
+    expect(r2.valor).toBe("pendiente");
+    expect(votos()).toBe("1");
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - TRAS_EL_VOTO_MS);
+    const r3 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r3.listo, "termina el tercero");
+    expect(errorDe(r3)).toBe("pollar-activacion-tope");
+    expect(veces("relay")).toBe(2);
+    expect(votos()).toBe("2");
+  });
+
   it("dos votos sin respuesta seguidos llegan al tope de votos fallados, y sale el aviso de siempre", async () => {
     h.impl.relay = async () => {
       throw new kit.PollarNetworkError("Request timed out after 60000ms");

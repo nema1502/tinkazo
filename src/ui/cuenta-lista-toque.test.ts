@@ -397,6 +397,28 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
     }
   });
 
+  it("la lectura de cortesía que no contesta: el giro termina a su tope de 10 s y no llega a la salida de los 45", async () => {
+    const srv = servidorFalso({ guardado: CODIGO });
+    srv.base.canjear.mockImplementation(async () => {
+      await esperar(30_000);
+      srv.s.acceso = "cupon";
+      return ok<CanjeDeCupon>({ ok: true, repetido: false, sorteosSumados: 3, sorteos: { quedan: 3, proximoVence: null }, sigue: "activar" });
+    });
+    const cf = cuentaFalsa();
+    await abrir(srv, cf);
+    cf.f.leer = (fresco) => (fresco ? Promise.resolve({ ...cf.f.est }) : nunca<Est>());
+    const toque = await tocar();
+    // El canje contesta a los 30 s, ya sin tiempo: la lectura de cortesía tiene hasta el segundo 40.
+    await hasta(toque, 40_000 - 1);
+    expect(gira()).toBe(true);
+    await hasta(toque, 40_000);
+    expect(gira()).toBe(false);
+    expect(alerta()).toBe(t("altaCuponGuardado"));
+    await hasta(toque, 46_000);
+    expect(haySalida()).toBe(false);
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
   it("el sondeo sin pedido cuya hora pasó con la pestaña escondida lee una vez más antes de decir que no hay pedido", async () => {
     const cf = cuentaFalsa();
     cf.f.activar = async () => "no-hay";
