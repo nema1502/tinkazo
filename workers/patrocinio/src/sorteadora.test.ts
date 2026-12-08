@@ -264,6 +264,110 @@ beforeEach(async () => {
   await montar();
 });
 
+describe("la espera a que entre un envío", () => {
+  it("corta por reloj, pasa el plazo que queda a cada consulta y olvida la secuencia", async () => {
+    let t = 1_000_000;
+    let consultas = 0;
+    let lecturas = 0;
+    const senales: AbortSignal[] = [];
+    const redFalsa = {
+      consultar: async (_hash: string, senal?: AbortSignal): Promise<Consulta> => {
+        consultas++;
+        if (senal) senales.push(senal);
+        return { status: "NOT_FOUND" };
+      },
+      leerCuenta: async (): Promise<CuentaEnRed> => {
+        lecturas++;
+        return { patrocinador: null, balance: 1n, secuencia: "700" };
+      },
+    };
+    const esperar = async () => {
+      t += 10_000;
+    };
+    const reloj = () => t;
+    const s = new Sorteadora({
+      passphrase: cfgActual.passphrase,
+      contractId: CONTRATO,
+      cuenta: sorteadora.publicKey(),
+      red: redFalsa as unknown as Red,
+      firmante: await firmanteContado(),
+      esperar,
+      reloj,
+    });
+    s.usada(5n);
+
+    expect(await s.esperarQueEntre("ab".repeat(32))).toBe("NOT_FOUND");
+    expect(consultas).toBe(2);
+    expect(senales).toHaveLength(2);
+    for (const senal of senales) {
+      expect(senal).toBeInstanceOf(AbortSignal);
+      expect(senal.aborted).toBe(false);
+    }
+    expect(await s.secuencia()).toBe(700n);
+    expect(lecturas).toBe(1);
+  });
+
+  it("con red sana confirma como siempre y conserva la secuencia", async () => {
+    const t = 1_000_000;
+    let consultas = 0;
+    let lecturas = 0;
+    const redFalsa = {
+      consultar: async (_hash: string, _senal?: AbortSignal): Promise<Consulta> => {
+        consultas++;
+        return { status: consultas < 3 ? "NOT_FOUND" : "SUCCESS" };
+      },
+      leerCuenta: async (): Promise<CuentaEnRed> => {
+        lecturas++;
+        return { patrocinador: null, balance: 1n, secuencia: "700" };
+      },
+    };
+    const esperar = async () => {};
+    const reloj = () => t;
+    const s = new Sorteadora({
+      passphrase: cfgActual.passphrase,
+      contractId: CONTRATO,
+      cuenta: sorteadora.publicKey(),
+      red: redFalsa as unknown as Red,
+      firmante: await firmanteContado(),
+      esperar,
+      reloj,
+    });
+    s.usada(5n);
+
+    expect(await s.esperarQueEntre("ab".repeat(32))).toBe("SUCCESS");
+    expect(consultas).toBe(3);
+    expect(await s.secuencia()).toBe(6n);
+    expect(lecturas).toBe(0);
+  });
+
+  it("una consulta que falla no corta antes de tiempo", async () => {
+    const t = 1_000_000;
+    let consultas = 0;
+    const redFalsa = {
+      consultar: async (_hash: string, _senal?: AbortSignal): Promise<Consulta> => {
+        consultas++;
+        if (consultas < 3) throw new ErrorDeRed("rpc-corte");
+        return { status: "SUCCESS" };
+      },
+      leerCuenta: async (): Promise<CuentaEnRed> => ({ patrocinador: null, balance: 1n, secuencia: "700" }),
+    };
+    const esperar = async () => {};
+    const reloj = () => t;
+    const s = new Sorteadora({
+      passphrase: cfgActual.passphrase,
+      contractId: CONTRATO,
+      cuenta: sorteadora.publicKey(),
+      red: redFalsa as unknown as Red,
+      firmante: await firmanteContado(),
+      esperar,
+      reloj,
+    });
+
+    expect(await s.esperarQueEntre("ab".repeat(32))).toBe("SUCCESS");
+    expect(consultas).toBe(3);
+  });
+});
+
 describe("leer el sorteo de la red", () => {
   it("get_raffle trae el organizador, la huella, la ronda, los ganadores y si ya se sorteó; sin sorteo, null", () => {
     const org = Keypair.random().publicKey();
