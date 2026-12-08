@@ -243,6 +243,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const modoDe = (g: FormularioDeCampana): ModoDelArmado => modoDelFormulario(g, pedido, deps.demo);
   /** Una campaña de personas con el premio en dólares: la gente se anota con Google y quien organiza manda cada premio. */
   const conDolares = (g: FormularioDeCampana): boolean => modoDe(g) === "personas-dolares";
+  /** El tope de personas que ganan en el modo que se arma: 8 con dólares (cada premio se manda) y 10 en los demás. */
+  const maximoDeGanan = (g: FormularioDeCampana): number => (conDolares(g) ? GANAN_MAXIMO_CON_ENVIO : MAXIMO_DE_GANAN);
+  /** Si un borrador sin archivo abierto se ajusta al tope de dólares al entrar al modo. */
+  const bajoDeGanan = (g: FormularioDeCampana): boolean => conDolares(g) && !g.conservado && g.ganan > GANAN_MAXIMO_CON_ENVIO;
   /** El cobro del evento del sitio, o null: sin él, nada de lo del tamaño aparece. */
   const cobroDelEvento: CobroDelEvento | null = deps.evento ?? null;
   /** Si el modo de un formulario paga el evento: premio en mano con el primer cobro, o personas con dólares con el segundo. */
@@ -292,17 +296,22 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     // Un archivo de personas con montos y sin premio escrito también lo pide, salvo donde se arman campañas de personas con dólares.
     if (modo === "personas-en-mano") return g.premioEnMano !== undefined ? g : { ...g, premioEnMano: "" };
     // Con dólares cada premio se manda: una campaña nueva lleva como mucho 8. A un archivo abierto no se le baja nada.
-    const acotado = modo === "personas-dolares" && !g.conservado && g.ganan > GANAN_MAXIMO_CON_ENVIO ? { ...g, ganan: GANAN_MAXIMO_CON_ENVIO } : g;
+    const acotado = bajoDeGanan(g) ? { ...g, ganan: GANAN_MAXIMO_CON_ENVIO } : g;
     if (acotado.premioEnMano === undefined) return acotado;
     const { premioEnMano: _quitado, ...resto } = acotado;
     return resto;
   };
-  let f: FormularioDeCampana = alModo(
-    deps.demo ? formularioDeDemostracion(manana(), deps.zona) : leerDelAlmacen(deps.almacen) ?? formularioInicial(deps.zona, deps.sufijo()),
-  );
+  const inicial: FormularioDeCampana = deps.demo
+    ? formularioDeDemostracion(manana(), deps.zona)
+    : leerDelAlmacen(deps.almacen) ?? formularioInicial(deps.zona, deps.sufijo());
+  let f: FormularioDeCampana = alModo(inicial);
   let pestanaManual: PantallaDeVista | null = null;
   let festejar = false;
   let faltaVisible: Falta | null = null;
+  // Un borrador guardado con más personas que ganan que el tope se ajusta al entrar o al abrirlo: se dice, no se hace en
+  // silencio. Es una marca y no el texto, que se arma al pintar en el idioma de ese momento, y dura hasta que la persona
+  // cambie esa cantidad.
+  let ajustoGanan = bajoDeGanan(inicial);
   let aviso = "";
   let descargada: string | null = null;
   let idiomaDeBases: Lang = deps.idioma();
@@ -370,7 +379,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const deCuentas = basesAutomaticas(datosDeLasBases(f, false), deps.dic);
     return (f.bases.es !== null && f.bases.moldeEs === deCuentas.es) || (f.bases.en !== null && f.bases.moldeEn === deCuentas.en);
   };
-  const faltasDe = (): Falta[] => faltas(f, deps.ahora(), automaticasDe(f), pideAforo(f));
+  const faltasDe = (): Falta[] => faltas(f, deps.ahora(), automaticasDe(f), pideAforo(f), maximoDeGanan(f));
   const premios = (): bigint[] => Array.from({ length: f.ganan }, () => BigInt(f.monto ?? 40) * UNIDADES_POR_DOLAR);
 
   /* --- guardar lo cargado --- */
@@ -736,7 +745,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    */
   function cuantosGanan(): HTMLElement {
     const cuantos = el("div", "ccp-campo");
-    const maximo = conDolares(f) ? GANAN_MAXIMO_CON_ENVIO : MAXIMO_DE_GANAN;
+    const maximo = maximoDeGanan(f);
     cuantos.append(
       el("p", "ccp-rotulo", tx("ccCuantos")),
       contador(
@@ -750,6 +759,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         { minimo: 1, maximo },
       ),
     );
+    // Con dólares cada premio se manda y el tope es 8: al tope, una línea dice por qué el botón Más no suma.
+    if (conDolares(f) && f.ganan >= maximo) cuantos.append(el("p", "ccp-linea", tx("ccTopeGananDolares")));
     return cuantos;
   }
 
@@ -1321,6 +1332,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       if (valores.red) valores.red = tx(CLAVE_DE_RED[valores.red as TipoDePaso]);
       dicho.push({ texto: fmt(faltaVisible.clave, valores), error: true });
     }
+    if (ajustoGanan) dicho.push({ texto: tx("ccAjustoGananDolares"), error: false });
     if (aviso) dicho.push({ texto: aviso, error: false });
     if (f.paso === 6) {
       const armado = armadoDeAhora();
@@ -1362,7 +1374,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   function seguirPaso(): void {
-    const falta = faltasDelPaso(f, f.paso, deps.ahora(), automaticasDe(f), pideAforo(f))[0];
+    const falta = faltasDelPaso(f, f.paso, deps.ahora(), automaticasDe(f), pideAforo(f), maximoDeGanan(f))[0];
     if (falta) {
       mostrar(falta);
       return;
@@ -1470,7 +1482,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function cambiar(a: Accion, repintar = true): void {
     const antes = f;
     f = reducir(f, a);
-    if (a.t === "abrir") f = alModo(f);
+    if (a.t === "abrir") {
+      ajustoGanan = bajoDeGanan(f);
+      f = alModo(f);
+    } else if (f.ganan !== antes.ganan) ajustoGanan = false;
     if (a.t !== "seguir" && a.t !== "ir") descargada = null;
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;
     faltaVisible = null;

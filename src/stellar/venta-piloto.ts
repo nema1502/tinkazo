@@ -63,11 +63,36 @@ export interface PestanaDelPiloto {
 const uno = (x: unknown): boolean => x === "1";
 
 /**
- * El entorno del build tal cual. Va escrito `import.meta.env`, entero: así lo reemplaza Vite al armar el sitio. Fuera de
- * Vite (el control del build en `vite.config.ts`) no hay: vacío.
+ * Lee por su nombre las variables del build que el sitio usa a través de este objeto. Si una variable no está en la
+ * lista, se lee como no puesta y la función que la espera queda apagada sin error. Fuera de Vite no hay entorno: vacío.
  */
 export function entornoDelBuild(): Entorno {
-  return (import.meta.env ?? {}) as Entorno;
+  try {
+    return {
+      VITE_ALTA: import.meta.env.VITE_ALTA,
+      VITE_ALTA_LIBRE: import.meta.env.VITE_ALTA_LIBRE,
+      VITE_SORTEO_SERVIDOR: import.meta.env.VITE_SORTEO_SERVIDOR,
+      VITE_PATROCINIO_URL_MAINNET: import.meta.env.VITE_PATROCINIO_URL_MAINNET,
+      VITE_ALTA_PAGO: import.meta.env.VITE_ALTA_PAGO,
+      VITE_PAGO_CON_SALDO: import.meta.env.VITE_PAGO_CON_SALDO,
+      VITE_COMPRA_QR: import.meta.env.VITE_COMPRA_QR,
+      VITE_VENTA_ABIERTA: import.meta.env.VITE_VENTA_ABIERTA,
+      VITE_GRATIS_MES: import.meta.env.VITE_GRATIS_MES,
+      VITE_GRATIS_MES_SORTEOS: import.meta.env.VITE_GRATIS_MES_SORTEOS,
+      VITE_COMISION_PB: import.meta.env.VITE_COMISION_PB,
+      VITE_COMISION_MINIMO: import.meta.env.VITE_COMISION_MINIMO,
+      VITE_COMISION_CUENTA: import.meta.env.VITE_COMISION_CUENTA,
+      VITE_RETIRO_COSTO: import.meta.env.VITE_RETIRO_COSTO,
+      VITE_RETIRO_CUENTA: import.meta.env.VITE_RETIRO_CUENTA,
+      VITE_EVENTO_AL_PAGAR: import.meta.env.VITE_EVENTO_AL_PAGAR,
+      VITE_EVENTO_CON_DOLARES: import.meta.env.VITE_EVENTO_CON_DOLARES,
+      VITE_EVENTO_PRECIO_CHICO: import.meta.env.VITE_EVENTO_PRECIO_CHICO,
+      VITE_EVENTO_PRECIO_GRANDE: import.meta.env.VITE_EVENTO_PRECIO_GRANDE,
+    };
+  } catch {
+    // Fuera de Vite no hay entorno: vacío.
+    return {};
+  }
 }
 
 /**

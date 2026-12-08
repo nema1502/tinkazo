@@ -80,6 +80,23 @@ describe("Mis sorteos con una lista de personas", () => {
     expect(winnerLabel(guardada)).toBe("Lugar 3 de la lista, Lugar 1 de la lista");
   });
 
+  it("guarda el lugar y no el texto armado, y el texto sale al mostrarlo", async () => {
+    const { winnerLabel } = await pintar(sorteoDePersonas());
+    const guardada = JSON.parse(localStorage.getItem(Object.keys(localStorage)[0] ?? "") ?? "[]")[0];
+    expect(guardada.winnerSpots).toEqual([2, 0]);
+    expect(JSON.stringify(guardada)).not.toContain("Lugar 3 de la lista");
+    expect(winnerLabel(guardada)).toBe("Lugar 3 de la lista, Lugar 1 de la lista");
+  });
+
+  it("el lugar se dice en el idioma de quien mira, sin volver a guardar", async () => {
+    const { winnerLabel } = await pintar(sorteoDePersonas());
+    const guardada = JSON.parse(localStorage.getItem(Object.keys(localStorage)[0] ?? "") ?? "[]")[0];
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    expect(winnerLabel(guardada)).toBe("Spot 3 on the list, Spot 1 on the list");
+    setLang("es");
+  });
+
   it("con los nombres de esta pestaña, dice el nombre", async () => {
     const { ponerEtiquetas } = await import("../equipos/etiquetas");
     ponerEtiquetas(new Map([[LINEAS[2] as string, "Nora"]]), "personas");
