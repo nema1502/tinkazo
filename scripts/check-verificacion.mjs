@@ -21,7 +21,7 @@
  *   sellado y sorteado el 4 de octubre de 2026 por la QA de flujo), que tiene que
  *   seguir en verde, y uno sin anclar, que tiene que seguir en amarillo.
  *
- * Testnet se borra entera el 16 de diciembre de 2026: desde entonces el #165 ya
+ * Testnet se borra entera cada tanto: desde el reinicio el #165 ya
  * no se puede leer y su caso pasa a "no está en la cadena". Ese día hay que
  * cambiarlo por un sorteo del contrato nuevo.
  *
