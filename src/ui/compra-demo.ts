@@ -517,13 +517,18 @@ class CompraDeMentira implements MotorDeCompra {
 
 /**
  * La ventana de hoy de Sumar sorteos, pagando con dólares digitales, con la orden de mentira: el panel con la moneda, el
- * monto, la nota, la cuenta corta y Estoy en Bolivia. Ya pagué la da por pagada.
+ * monto, la nota, la cuenta corta y Estoy en Bolivia. La pregunta de antes de mostrar la orden no ve nada llegado, y Ya
+ * pagué la da por pagada.
  */
 function sumarDeMentira(reloj: () => number): CompraDePaquetes {
+  let preguntas = 0;
   return {
     oferta: async () => ({ alta: null, paquetes: [P10] }),
     orden: async () => ({ ok: true, datos: ordenDelPaquete(P10, reloj()) }),
-    pago: async () => ({ ok: true, datos: { pagada: true, sorteos: { quedan: P10.sorteos, proximoVence: null }, sigue: "lista" } }),
+    pago: async () =>
+      preguntas++ === 0
+        ? { ok: true, datos: { pagada: false, recibido: "0", total: P10.usdc, minimo: P10.usdc } }
+        : { ok: true, datos: { pagada: true, sorteos: { quedan: P10.sorteos, proximoVence: null }, sigue: "lista" } },
     refrescarCupo: () => undefined,
   };
 }

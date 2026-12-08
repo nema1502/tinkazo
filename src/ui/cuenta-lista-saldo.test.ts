@@ -152,8 +152,8 @@ describe("el primer paquete con el saldo de la cuenta", () => {
 
   it("pagar paga esa orden una vez, y el acceso sale del servidor: después, Activar espera el toque", async () => {
     const srv = servidor();
-    // La primera pregunta es la de antes de pagar.
-    srv.s.pagos = [NO_LLEGO, NO_LLEGO, LLEGO];
+    // La primera pregunta es la de antes de mostrar la orden, y la segunda, la de antes de pagar.
+    srv.s.pagos = [NO_LLEGO, NO_LLEGO, NO_LLEGO, LLEGO];
     const cuenta = await abrir(srv);
     await tocar(principal());
     await tocar(principal());
@@ -211,7 +211,8 @@ describe("el primer paquete con el saldo de la cuenta", () => {
 
   it("antes de pagar se pregunta por la orden: ya pagada, no se manda nada y el acceso sale del servidor", async () => {
     const srv = servidor();
-    srv.s.pagos = [LLEGO];
+    // Al mostrar la orden no había llegado nada: llega entre la confirmación y el toque de pagar.
+    srv.s.pagos = [NO_LLEGO, LLEGO];
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
@@ -223,7 +224,8 @@ describe("el primer paquete con el saldo de la cuenta", () => {
 
   it("antes de pagar se pregunta por la orden: con algo recibido no se paga con el saldo, lo que falta va por la otra app", async () => {
     const srv = servidor();
-    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "1", total: "3", minimo: "2.85" })];
+    // Al mostrar la orden no había llegado nada: la parte llega entre la confirmación y el toque de pagar.
+    srv.s.pagos = [NO_LLEGO, ok<PagoDeOrden>({ pagada: false, recibido: "1", total: "3", minimo: "2.85" })];
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
@@ -275,10 +277,11 @@ describe("el primer paquete con el saldo de la cuenta", () => {
 
   it("antes de pagar se pregunta por la orden: sin respuesta no se manda nada y se puede probar de nuevo", async () => {
     const srv = servidor();
-    srv.pago.mockImplementation(async () => err("altaErrServicio", "sin-red", 0));
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
+    // Al mostrar la orden contestó: lo que falla es la pregunta de antes de pagar.
+    srv.pago.mockImplementation(async () => err("altaErrServicio", "sin-red", 0));
     await tocar(principal());
     expect(srv.pagar).not.toHaveBeenCalled();
     expect(alerta()).toBe(t("pagoSaldoNoSalio"));
@@ -287,12 +290,13 @@ describe("el primer paquete con el saldo de la cuenta", () => {
 
   it("antes de pagar se pregunta por la orden: si la pregunta falla, no se manda nada y se puede volver a intentar", async () => {
     const srv = servidor();
-    srv.pago.mockImplementation(async () => {
-      throw new Error("sin red");
-    });
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
+    // Al mostrar la orden contestó: lo que se rompe es la pregunta de antes de pagar.
+    srv.pago.mockImplementation(async () => {
+      throw new Error("sin red");
+    });
     await tocar(principal());
     expect(srv.pagar).not.toHaveBeenCalled();
     expect(alerta()).toBe(t("pagoSaldoNoSalio"));
@@ -325,6 +329,35 @@ describe("el primer paquete con el saldo de la cuenta", () => {
     expect(panel()?.querySelector('[data-pago="saldo"]')?.textContent).toContain("Tenés 1 dólar digital, faltan 2");
     expect(principal().textContent).toBe(t("pagoYaPague"));
     expect(textoDe()).not.toContain(t("pagoMedioSaldo"));
+  });
+
+  it("con el saldo elegido, la orden que ya tenía una parte va a los datos para pagar con lo que falta, sin la confirmación y sin cobrar", async () => {
+    const srv = servidor();
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "1", total: "3", minimo: "2.85" })];
+    await abrir(srv);
+    await tocar(principal());
+    expect(principal().textContent).toBe(t("pagoMedioSaldo"));
+    await tocar(principal());
+    expect(srv.pago).toHaveBeenCalledTimes(1);
+    expect(textoDe()).not.toContain("Vas a pagar");
+    expect(principal().dataset.accion).toBe("ya-pague");
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("2 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=2(&|$)/);
+    expect(panel()?.textContent).not.toContain("3 USDC");
+    await tocar(principal());
+    await pasa(60_000);
+    expect(srv.pagar).not.toHaveBeenCalled();
+  });
+
+  it("con saldo que no alcanza y un pago a medias, el renglón del saldo no está y el Monto es lo que falta", async () => {
+    const srv = servidor({ saldo: { tipo: "saldo", saldo: "1.0000000" } });
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0.5", total: "3", minimo: "2.85" })];
+    await abrir(srv);
+    await tocar(principal());
+    expect(panel()).toBeTruthy();
+    expect(raiz()?.querySelector('[data-pago="saldo"]')).toBeNull();
+    expect(textoDe()).not.toContain(t("pagoSaldoEt"));
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("2,50 USDC");
   });
 
   it("sin el saldo en el paso (la bandera apagada o la billetera propia), todo como siempre y sin leer nada", async () => {

@@ -316,6 +316,8 @@ const TOPE_LECTURA_MS = 10_000;
  */
 // La lectura espera el token (con su ventana paciente de #88) y después el pedido: cubre el más largo de los dos topes del token.
 export const TOPE_LECTURA_SERVIDOR_MS = Math.max(TOPE_TOKEN_MS, VENTANA_TOKEN_MS) + ESPERA_MS + 1_000;
+/** La orden del paquete que no se pudo pedir por la red: su texto y Probar de nuevo. */
+const SIN_RED_DE_LA_ORDEN: ErrorDeAlta = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
 /** Lo más que espera «Cerrar sesión» antes de cerrar el paso igual. */
 export const TOPE_CERRAR_MS = 12_000;
 /** Un toque en la principal no cuenta si cambió de acción hace menos que esto (o si el paso recién se abrió). */
@@ -1447,8 +1449,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * Al volver con la orden del primer paquete sin pagar: se pide la orden entera (el servidor devuelve la misma mientras
-   * siga abierta), para mostrar otra vez a dónde pagar, y lo que ya llegó. Nadie mira solo hasta que la persona toque «Ya
-   * pagué». Si no se puede pedir, la caja sigue como estaba: no se inventa ningún dato.
+   * siga abierta), para mostrar otra vez a dónde pagar, y lo que ya llegó. Nadie mira solo hasta que la persona toque Ya
+   * pagué. Si no se puede pedir, o no se sabe cuánto le llegó, la caja sigue como estaba: no se inventa ningún dato.
    */
   async function retomarLosDatos(o: OrdenAbierta, cobro: Extract<PagoDeOrden, { pagada: false }> | null): Promise<void> {
     if (!compraEnElBuild || !acceso?.orden || o.producto !== "alta") return;
@@ -1460,8 +1462,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       r = null;
     }
     if (cerrado || n !== pedidosDeOrden || !r?.ok) return;
-    const misma = r.datos.id === o.id;
-    ponerLaOrden(r.datos, misma ? (cobro ? faltaDe(cobro.recibido, cobro.total) : faltaDe(o.recibido, o.usdc)) : null);
+    const orden = r.datos;
+    // Lo que ya llegó a esa orden: lo leído al volver, o lo que trae el estado. Si es otra orden, o de esta no se sabe
+    // cuánto le llegó, se pregunta antes de mostrarla. Sin saberlo, la caja sigue como estaba: con una parte ya llegada,
+    // el total pagaría de más.
+    if (orden.id === o.id && cobro) return ponerLaOrden(orden, faltaDe(cobro.recibido, cobro.total));
+    if (orden.id === o.id && o.recibido !== undefined) return ponerLaOrden(orden, faltaDe(o.recibido, o.usdc));
+    const p = await leerElPagoDe(orden.id);
+    if (cerrado || n !== pedidosDeOrden || !p?.ok || p.datos.pagada) return;
+    ponerLaOrden(orden, faltaDe(p.datos.recibido, p.datos.total));
   }
 
   /** La orden en mano, para pagarla: de ahí salen la cuenta, el monto y la nota. */
@@ -1552,6 +1561,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     return pedirLaOrden();
   }
 
+  /** Cómo está el pago de una orden, una sola pregunta con el tope de siempre. `null` sin respuesta o sin cómo preguntar. */
+  async function leerElPagoDe(id: string): Promise<ResultadoDeAlta<PagoDeOrden> | null> {
+    try {
+      return acceso?.pago ? await conTopeSimple(acceso.pago(id), TOPE_LECTURA_SERVIDOR_MS) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Pagar con el saldo, desde la confirmación propia. Después, el acceso lo dice el servidor (`mirarElPago`). */
   async function pagarConSaldo(): Promise<void> {
     const o = compra.orden;
@@ -1564,12 +1582,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // Siempre, antes de pagar, cómo está la orden en el servidor: se paga solo sin pagar y sin nada recibido. Pagada, se
     // mira. Con algo recibido (pagaron una parte desde otra app), lo que falta va por la otra app: el saldo pagaría el
     // total y lo ya llegado se pagaría dos veces. Sin respuesta, o sin cómo preguntar, no se manda nada.
-    let antes: ResultadoDeAlta<PagoDeOrden> | null;
-    try {
-      antes = acceso.pago ? await conTopeSimple(acceso.pago(o.id), TOPE_LECTURA_SERVIDOR_MS) : null;
-    } catch {
-      antes = null;
-    }
+    const antes = await leerElPagoDe(o.id);
     if (cerrado || compra.orden !== o) return;
     if (!antes || !antes.ok) {
       compra.saldoFase = "confirmar";
@@ -1615,8 +1628,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   }
 
   /**
-   * Pide la orden del primer paquete. Bien: los datos para pagar. Si el paquete dejó de venderse, se dice por qué y no se
-   * ofrece más; con el acceso ya dado, se vuelve a preguntar el acceso; lo demás, con su texto y «Probar de nuevo».
+   * Pide la orden del primer paquete y, antes de mostrarla, cómo está su pago. Sin pagar: los datos para pagar, con lo
+   * que falta si ya llegó una parte. Pagada: el acceso lo dice el servidor. Sin saber cómo está, como sin red. Si el
+   * paquete dejó de venderse, se dice por qué y no se ofrece más. Con el acceso ya dado, se vuelve a preguntar el acceso.
+   * Lo demás, con su texto y Probar de nuevo.
    */
   async function pedirLaOrden(producto = compra.alta?.id): Promise<void> {
     if (!acceso?.orden || !producto || compra.fase === "pidiendo") return;
@@ -1629,13 +1644,26 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     try {
       r = await conTopeSimple(acceso.orden(producto), TOPE_LECTURA_SERVIDOR_MS);
     } catch {
-      r = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 };
+      r = SIN_RED_DE_LA_ORDEN;
     }
     if (cerrado || n !== pedidosDeOrden) return;
     if (r.ok) {
-      ponerLaOrden(r.datos, null);
-      pintar();
-      return;
+      const o = r.datos;
+      // Mientras siga abierta, el servidor devuelve la misma orden, y la orden no dice cuánto le llegó: antes de guardarla
+      // y de mostrar sus datos, cómo está su pago. Sin saberlo no se muestra nada para pagar (con una parte ya llegada, el
+      // total pagaría de más): como si la orden no se hubiera podido pedir por la red. La sesión vencida, como siempre.
+      const p = await leerElPagoDe(o.id);
+      if (cerrado || n !== pedidosDeOrden) return;
+      if (p?.ok) {
+        ponerLaOrden(o, p.datos.pagada ? null : faltaDe(p.datos.recibido, p.datos.total));
+        // Pagada: lo mismo que cuando el sondeo la ve pagada, el acceso lo dice el servidor.
+        if (p.datos.pagada) return alLlegarElPago();
+        // Con una parte ya llegada, el saldo pagaría el total: lo que falta va por los datos para pagar.
+        if (compra.falta !== null && compra.medio === "saldo") compra.medio = "app";
+        pintar();
+        return;
+      }
+      r = p && !p.ok && p.clave === "clErrSesion" ? p : SIN_RED_DE_LA_ORDEN;
     }
     volverDeLaCompra();
     if (r.motivo === "ya-tiene-acceso") return leerAcceso();

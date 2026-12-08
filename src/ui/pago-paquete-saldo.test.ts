@@ -157,8 +157,8 @@ describe("pagar con el saldo", () => {
 
   it("pagar paga esa orden tal cual, una vez, y el acceso lo dice el servidor después", async () => {
     const srv = servidor();
-    // La primera pregunta es la de antes de pagar.
-    srv.s.pagos = [NO_LLEGO, NO_LLEGO, LLEGO];
+    // La primera pregunta es la de antes de mostrar la orden, y la segunda, la de antes de pagar.
+    srv.s.pagos = [NO_LLEGO, NO_LLEGO, NO_LLEGO, LLEGO];
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
@@ -205,8 +205,8 @@ describe("pagar con el saldo", () => {
       await tocar(principal());
       expect(alerta()).toBe(t(clave));
       expect(principal().textContent).toBe(siguiente);
-      // Solo la pregunta de antes de pagar: lo que no salió no se busca.
-      expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+      // Solo la pregunta de antes de mostrar la orden y la de antes de pagar: lo que no salió no se busca.
+      expect(srv.compra.pago).toHaveBeenCalledTimes(2);
     });
   }
 
@@ -222,7 +222,8 @@ describe("pagar con el saldo", () => {
 
   it("antes de pagar se pregunta por la orden: ya pagada, no se manda nada y se ve el acceso", async () => {
     const srv = servidor();
-    srv.s.pagos = [LLEGO];
+    // Al mostrar la orden no había llegado nada: llega entre la confirmación y el toque de pagar.
+    srv.s.pagos = [NO_LLEGO, LLEGO];
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
@@ -233,7 +234,8 @@ describe("pagar con el saldo", () => {
 
   it("antes de pagar se pregunta por la orden: con algo recibido no se paga con el saldo, lo que falta va por la otra app", async () => {
     const srv = servidor();
-    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "9", minimo: "8.55" })];
+    // Al mostrar la orden no había llegado nada: la parte llega entre la confirmación y el toque de pagar.
+    srv.s.pagos = [NO_LLEGO, ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "9", minimo: "8.55" })];
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
@@ -252,13 +254,14 @@ describe("pagar con el saldo", () => {
     const srv = servidor();
     const A_MEDIAS = ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "9", minimo: "8.55" });
     let llamadas = 0;
-    // La primera es la pregunta previa a pagar. Las que siguen (el sondeo) quedan colgadas sin contestar.
-    srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (++llamadas === 1 ? A_MEDIAS : new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined)));
+    // La primera es la de antes de mostrar la orden y la segunda, la previa a pagar. Las que siguen (el sondeo) quedan
+    // colgadas sin contestar.
+    srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (++llamadas === 1 ? NO_LLEGO : llamadas === 2 ? A_MEDIAS : new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined)));
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
     expect(srv.pagar).not.toHaveBeenCalled();
-    expect(llamadas).toBeGreaterThanOrEqual(2);
+    expect(llamadas).toBeGreaterThanOrEqual(3);
     // El Monto a la vista, lo que se copia y el enlace dicen lo que falta (9 menos 4), nunca el total.
     expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("5 USDC");
     expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=5(&|$)/);
@@ -269,20 +272,22 @@ describe("pagar con el saldo", () => {
     const srv = servidor();
     const A_MEDIAS = ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "9", minimo: "8.55" });
     let llamadas = 0;
-    srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (++llamadas === 1 ? A_MEDIAS : { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 }));
+    srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (++llamadas === 1 ? NO_LLEGO : llamadas === 2 ? A_MEDIAS : { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 }));
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
     await pasa(1_000);
     expect(srv.pagar).not.toHaveBeenCalled();
-    expect(llamadas).toBeGreaterThanOrEqual(2);
+    expect(llamadas).toBeGreaterThanOrEqual(3);
     expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("5 USDC");
     expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=5(&|$)/);
   });
 
   it("antes de pagar se pregunta por la orden: sin respuesta no se manda nada y se puede probar de nuevo", async () => {
     const srv = servidor();
-    srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => ({ ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 }));
+    // Al mostrar la orden contesta: lo que falla es la pregunta de antes de pagar.
+    let llamadas = 0;
+    srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => (++llamadas === 1 ? NO_LLEGO : { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 }));
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
@@ -293,7 +298,10 @@ describe("pagar con el saldo", () => {
 
   it("antes de pagar se pregunta por la orden: si la pregunta falla, no se manda nada y se puede volver a intentar", async () => {
     const srv = servidor();
+    // Al mostrar la orden contesta: lo que se rompe es la pregunta de antes de pagar.
+    let llamadas = 0;
     srv.compra.pago = vi.fn(async (): Promise<ResultadoDeAlta<PagoDeOrden>> => {
+      if (++llamadas === 1) return NO_LLEGO;
       throw new Error("sin red");
     });
     await abrir(srv);
@@ -357,14 +365,17 @@ describe("pagar con el saldo una orden de otra cantidad", () => {
     expect(srv.pagar).not.toHaveBeenCalled();
   });
 
-  it("antes de saber cuánto llegó, el aviso ya está a la vista y tampoco se cobra del saldo", async () => {
+  it("antes de saber cuánto llegó, ni los datos para pagar ni la confirmación del saldo: la ventana espera y no se cobra nada", async () => {
     const srv = servidor({ paquetes: [SORTEO], orden: DE_50, saldo: { tipo: "saldo", saldo: "100.0000000" } });
     srv.compra.pago = vi.fn(() => new Promise<ResultadoDeAlta<PagoDeOrden>>(() => undefined));
     await abrir(srv);
     await tocar(principal());
     await tocar(principal());
-    expect(cuerpo()).toContain("Tenés una compra anterior de 50 sorteos sin terminar.");
-    expect(cuerpo()).not.toContain("Tiene que llegar");
+    expect(panel()).toBeNull();
+    expect(cuerpo()).not.toContain("Vas a pagar");
+    expect(principal().textContent).toBe(t("pagoPreparando"));
+    expect(principal().disabled).toBe(true);
+    await tocar(principal());
     expect(srv.pagar).not.toHaveBeenCalled();
   });
 
@@ -377,6 +388,55 @@ describe("pagar con el saldo una orden de otra cantidad", () => {
     expect(panel()).toBeNull();
     await tocar(principal());
     expect(srv.pagar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("la orden recuperada con una parte, en la ventana con el saldo", () => {
+  const A_MEDIAS = ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "9", minimo: "8.55" });
+
+  it("con el saldo elegido, la orden que ya tenía una parte va a los datos para pagar con lo que falta, sin la confirmación y sin cobrar", async () => {
+    const srv = servidor();
+    srv.s.pagos = [A_MEDIAS];
+    await abrir(srv);
+    expect(principal().textContent).toBe(t("pagoMedioSaldo"));
+    await tocar(principal());
+    expect(srv.compra.pago).toHaveBeenCalledTimes(1);
+    expect(cuerpo()).not.toContain("Vas a pagar");
+    expect(boton("saldo-pagar")).toBeUndefined();
+    expect(principal().dataset.accion).toBe("ya-pague");
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("5 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toMatch(/amount=5(&|$)/);
+    // El total solo aparece en la nota de cuánto llegó de cuánto, nunca como lo que hay que mandar.
+    expect(panel()?.textContent).not.toContain("9 USDC");
+    await tocar(principal());
+    await pasa(60_000);
+    expect(srv.pagar).not.toHaveBeenCalled();
+  });
+
+  it("por unidad, con el saldo elegido y la orden con una parte: los datos con lo que falta se miran solos, sin cobrar del saldo", async () => {
+    const DE_1: OrdenDePago = { ...orden("0.50"), producto: "sorteo", sorteos: 1 };
+    const srv = servidor({ paquetes: [SORTEO], orden: DE_1, saldo: { tipo: "saldo", saldo: "100.0000000" } });
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0.1", total: "0.50", minimo: "0.475" })];
+    await abrir(srv);
+    await tocar(principal());
+    expect(principal().textContent).toBe(t("pagoMedioSaldo"));
+    await tocar(principal());
+    expect(cuerpo()).not.toContain("Vas a pagar");
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("0,40 USDC");
+    // Pagada desde otra app, como toda orden por unidad: se mira sola desde que se muestra.
+    expect(principal().textContent).toBe(t("pagoBuscando"));
+    await pasa(60_000);
+    expect(srv.pagar).not.toHaveBeenCalled();
+  });
+
+  it("con saldo que no alcanza y un pago a medias, el renglón del saldo no está y el Monto es lo que falta", async () => {
+    const srv = servidor({ saldo: { tipo: "saldo", saldo: "5.0000000" } });
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "2", total: "9", minimo: "8.55" })];
+    await abrir(srv);
+    expect(panel()).toBeTruthy();
+    expect(card()?.querySelector('[data-pago="saldo"]')).toBeNull();
+    expect(card()?.textContent).not.toContain(t("pagoSaldoEt"));
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("7 USDC");
   });
 });
 
