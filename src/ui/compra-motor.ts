@@ -166,7 +166,7 @@ const permisoDe = (p: PermisoDelServidor): PermisoDeCompra => ({ producto: p.pro
  * Lo que el servidor da por pagado de esa orden, con su id, su paquete y si lleva el recargo (trae `recargo`, también en
  * cero): vale solo para ella.
  */
-const cobroDe = (orden: OrdenDePago, c: { total: string; minimo: string; recibido: string }): CobroDeLaOrden => ({
+export const cobroDe = (orden: OrdenDePago, c: { total: string; minimo: string; recibido: string }): CobroDeLaOrden => ({
   orden: orden.id,
   producto: orden.producto,
   conRecargo: orden.recargo !== undefined,
@@ -594,8 +594,8 @@ export class CompraDeVerdad implements MotorDeCompra {
       const otro = (this.o.otros ?? []).find((x) => x.id === r.permiso?.producto);
       if (otro) {
         this.producto = otro;
-        // Otro paquete: lo que llegó a la orden del paquete de antes no cuenta.
-        return this.conPermiso({ ...s, producto: otro, cobro: null });
+        // Otro paquete: la orden del de antes y lo que le llegó no son de este, se sueltan.
+        return this.conPermiso({ ...s, producto: otro, cobro: null, ordenDelPaquete: null });
       }
     }
     this.registrar("sin-permiso", { motivo: r.motivo });

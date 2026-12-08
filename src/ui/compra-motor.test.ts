@@ -880,12 +880,13 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
   const llega = (s: LoQueSeSabe): number | null => (s.cotizacion?.estado === "precio" ? Math.round(s.cotizacion.precio.recibis * 100) : null);
   /**
    * La cotización final cubre `falta` centavos: llega a eso más el margen de la carga (el 3 %, 20 centavos como poco) y no
-   * pasa de ahí un boliviano entero (unos 8 centavos con el cambio de la cotización de mentira, 12,6 por dólar).
+   * pasa de ahí un boliviano entero más el redondeo (unos 8 centavos con el cambio de la cotización de mentira, 12,6 por
+   * dólar, y uno de redondeo).
    */
   const cubre = (s: LoQueSeSabe, falta: number): void => {
     const objetivo = falta + Math.max(20, Math.ceil((falta * 3) / 100));
     expect(llega(s)).toBeGreaterThanOrEqual(objetivo);
-    expect(llega(s)).toBeLessThan(objetivo + 8);
+    expect(llega(s)).toBeLessThanOrEqual(objetivo + 9);
   };
   /** Abre con otra app, toca Estoy en Bolivia y deja que la ventana cotice. */
   const deOtraAppAlQr = async (mo: CompraDeVerdad): Promise<{ abierta: LoQueSeSabe; s: LoQueSeSabe }> => {
@@ -1023,6 +1024,57 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     expect(s.cobro ?? null).toBeNull();
     // Los 8,25 del paquete nuevo menos el saldo de 0,25, sin descontar los 4 de la orden de diez.
     cubre(s, 800);
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("la compra cargada con el recargo en cero: su orden cuenta como la de la compra, y Estoy en Bolivia cotiza los 6 que faltan", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const enCero: PermisoDelServidor = { ...PERMISO_P10, recargo: "0", total: "10", cargada: true };
+    m.permiso = enCero;
+    // Con el recargo en cero el servidor ata igual la orden a la compra: trae el precio igual al total y el recargo en "0".
+    const deLaCompra: OrdenDePago = { ...ORDEN_DEL_PAQUETE, usdc: "10", precio: "10", recargo: "0", enlace: enlaceDePagoDePrueba({ destino: COBROS, usdc: "10", nota: `tk:o:${ID_DEL_PAQUETE}` }) };
+    const mo = motor(m, {
+      portero: {
+        estado: async () => ok({ ...ESTADO, compraQr: { ...(ESTADO.compraQr as NonNullable<EstadoDeAlta["compraQr"]>), abierta: enCero, terminar: true } }),
+        orden: async (producto) => {
+          m.llamadas.push(`orden:${producto}`);
+          return ok(deLaCompra);
+        },
+        pago: async (x) => {
+          m.llamadas.push(`pago:${x}`);
+          return ok<PagoDeOrden>({ pagada: false, recibido: m.recibido, total: "10", minimo: "9.5" });
+        },
+      },
+      opciones: { medio: "app" },
+    });
+    const { abierta, s } = await deOtraAppAlQr(mo);
+    expect(abierta.cobro).toEqual({ orden: ID_DEL_PAQUETE, producto: "p10", conRecargo: true, total: "10", minimo: "9.5", recibido: "4" });
+    expect(pantallaDeCompra({ ...abierta, ahora: AHORA }).app?.monto).toBe("6");
+    // Los 10 de la orden menos los 4 que ya le llegaron, menos el saldo de 0,25.
+    cubre(s, 575);
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("si el servidor sigue la compra de otro paquete al pedir el permiso, la orden del paquete de antes también se suelta", async () => {
+    const m = mundoNuevo();
+    const PERMISO_ALTA: PermisoDelServidor = { producto: "alta", desde: AHORA - 1_000, recargo: "4.25", total: "8.25", primera: true, cargada: false };
+    const mo = motor(m, {
+      portero: {
+        ...deDiez(m),
+        async empezar(producto) {
+          m.llamadas.push(`empezar:${producto}`);
+          return producto === "alta" ? ok(PERMISO_ALTA) : no(409, "compra-en-curso", { permiso: PERMISO_ALTA });
+        },
+      },
+    });
+    // La ventana tenía a la vista la orden de diez con una parte recibida.
+    const conLaDeDiez: LoQueSeSabe = { ...mo.inicio(), ordenDelPaquete: DE_10, cobro: { orden: ID_DEL_PAQUETE, producto: "p10", conRecargo: false, total: "10", minimo: "9.5", recibido: "4" } };
+    const s = await mirarHastaQueCambie(mo, conLaDeDiez);
+    expect(m.llamadas.filter((x) => x.startsWith("empezar"))).toEqual(["empezar:p10", "empezar:alta"]);
+    expect(s.producto.id).toBe("alta");
+    expect(s.ordenDelPaquete ?? null).toBeNull();
+    expect(s.cobro ?? null).toBeNull();
     expect(m.pagos).toEqual([]);
   });
 

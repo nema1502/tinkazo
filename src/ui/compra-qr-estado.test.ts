@@ -5,6 +5,7 @@ import type { ProductoALaVenta } from "../stellar/alta-oferta";
 import { USDC_MAINNET } from "../stellar/pagos";
 import { type LecturaDeCotizacion, type MarcasDeOrden, type PasoDeVerificacion, type PrecioDeCarga, SIN_MARCAS } from "../stellar/rampa-pollar";
 import { enlaceDePagoDePrueba } from "./ayuda-de-pruebas-pago";
+import { cobroDe } from "./compra-motor";
 import type { Texto } from "./cuenta-lista-estado";
 import { type CargaEnLaVentana, type CobroDeLaOrden, type LoQueSeSabe, type PantallaDeCompra, type PermisoDeCompra, cajaDeActivar, cajaDelPaquete, cobroDeLaCompra, cobroDeLaOrden, correoDeAyuda, cuentaCorta, cuentaDeLaCarga, pantallaDeCompra } from "./compra-qr-estado";
 
@@ -138,10 +139,11 @@ const ORDEN_DEL_PAQUETE: OrdenDePago = {
 
 /** La orden de la compra ya cargada, como la da el servidor: el precio del paquete más el recargo del permiso. */
 const ORDEN_CARGADA: OrdenDePago = { ...ORDEN_DEL_PAQUETE, usdc: "8.25", precio: "4", recargo: "4.25", enlace: enlaceDePagoDePrueba({ destino: ORDEN_DEL_PAQUETE.destino, usdc: "8.25", nota: ORDEN_DEL_PAQUETE.nota }) };
-/** El cobro de una orden como lo guarda el motor: con el id de la orden, su paquete y si lleva el recargo. */
-const cobroDe = (orden: OrdenDePago, c: { total: string; minimo: string; recibido?: string }): CobroDeLaOrden => ({ orden: orden.id, producto: orden.producto, conRecargo: orden.recargo !== undefined, ...c });
-/** El cobro de una orden del paquete y la orden: el cobro solo vale para la suya. Sin decir cuál, la de la compra ya cargada. */
-const conCobro = (c: { total: string; minimo: string; recibido?: string }, orden: OrdenDePago = ORDEN_CARGADA): Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete"> => ({ ordenDelPaquete: orden, cobro: cobroDe(orden, c) });
+/**
+ * El cobro de una orden del paquete, armado como lo arma el motor (`cobroDe`), y la orden: el cobro solo vale para la suya.
+ * Sin decir cuál, la de la compra ya cargada. Sin decir lo recibido, nada.
+ */
+const conCobro = (c: { total: string; minimo: string; recibido?: string }, orden: OrdenDePago = ORDEN_CARGADA): Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete"> => ({ ordenDelPaquete: orden, cobro: cobroDe(orden, { recibido: "0", ...c }) });
 
 const base = (o: Partial<LoQueSeSabe> = {}): LoQueSeSabe => ({
   idioma: "es",
@@ -739,7 +741,7 @@ describe("los montos que ve la persona", () => {
     });
 
     it("la llegada tampoco usa el cobro de otra orden: sin el de la suya, lee primero", () => {
-      const ajeno = { ordenDelPaquete: ORDEN_CARGADA, cobro: { ...cobroDe(ORDEN_CARGADA, { total: "8.25", minimo: "7.8375" }), orden: "WXYZ6789" } };
+      const ajeno = { ordenDelPaquete: ORDEN_CARGADA, cobro: { ...cobroDe(ORDEN_CARGADA, { total: "8.25", minimo: "7.8375", recibido: "0" }), orden: "WXYZ6789" } };
       expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...ajeno }))).toMatchObject({ id: "espera", leer: "cobro" });
       expect(pantallaDeCompra(base({ permiso: CARGADA, saldo: "7.9000000", carga: carga(llego()), ...conCobro({ total: "8.25", minimo: "7.8375" }) })).id).toBe("llego");
     });
@@ -859,12 +861,21 @@ describe("los montos que ve la persona", () => {
 
     it("con la compra cargada y la carga ya cerrada, el saldo que cubre lo que falta de la orden con el recargo alcanza para terminar", () => {
       const conRecargo = cobroDe(ORDEN_DE_10_CARGADA, { total: "10.5", minimo: "9.975", recibido: "4" });
+      const sinCarga = (saldo: string) => base({ producto: P10, permiso: P10_CARGADA, saldo, carga: null, cobro: conRecargo, ordenDelPaquete: ORDEN_DE_10_CARGADA });
       // Sin la carga a la vista: 7 dólares de saldo no llegan a los 10,50 del total, pero sí a los 6,50 que faltan.
-      const p = pantallaDeCompra(base({ producto: P10, permiso: P10_CARGADA, saldo: "7.0000000", carga: null, cobro: conRecargo, ordenDelPaquete: ORDEN_DE_10_CARGADA }));
+      const p = pantallaDeCompra(sinCarga("7.0000000"));
       expect(p.id).toBe("llego");
       expect(p.principal.accion).toBe("pagar-paquete");
       expect(render0(p, "compraDatoSeUsan")).toBe("Se usa lo que cargaste: 6,50 dólares");
       expect(p.pagar).toBe("6.5");
+      // Justo lo que falta alcanza, y un centavo menos no.
+      const justo = pantallaDeCompra(sinCarga("6.5000000"));
+      expect(justo.id).toBe("llego");
+      expect(justo.pagar).toBe("6.5");
+      expect(pantallaDeCompra(sinCarga("6.4900000")).id).not.toBe("llego");
+      // Con el cobro de una orden sin el recargo, lo que le llegó no cuenta: 7 dólares no llegan a los 10,50 del permiso.
+      const sinRecargo = cobroDe(ORDEN_DE_10, { total: "10", minimo: "9.5", recibido: "4" });
+      expect(pantallaDeCompra(base({ producto: P10, permiso: P10_CARGADA, saldo: "7.0000000", carga: null, cobro: sinRecargo })).id).not.toBe("llego");
       // Sin el cobro leído no cambia nada: el saldo tiene que llegar al total.
       expect(pantallaDeCompra(base({ producto: P10, permiso: P10_CARGADA, saldo: "7.0000000", carga: null })).id).not.toBe("llego");
     });
@@ -910,7 +921,8 @@ describe("los montos que ve la persona", () => {
     /** La orden de 4 dólares con su enlace escrito entero, y el mismo enlace pidiendo solo 2,5. */
     const ENLACE_DE_4 = `web+stellar:pay?destination=${ORDEN_DEL_PAQUETE.destino}&amount=4&asset_code=USDC&asset_issuer=${EMISOR}&memo=tk%3Ao%3AABCD2345&memo_type=MEMO_TEXT`;
     const ENLACE_DE_2_5 = ENLACE_DE_4.replace("amount=4", "amount=2.5");
-    const cobro = (recibido?: string): CobroDeLaOrden => cobroDe(ORDEN_DEL_PAQUETE, { total: "4", minimo: "3.8", ...(recibido === undefined ? {} : { recibido }) });
+    /** El cobro de la orden de 4, con lo recibido o sin ese dato. */
+    const cobro = (recibido?: string): CobroDeLaOrden => (recibido === undefined ? { ...cobroDe(ORDEN_DEL_PAQUETE, { total: "4", minimo: "3.8", recibido: "0" }), recibido: undefined } : cobroDe(ORDEN_DEL_PAQUETE, { total: "4", minimo: "3.8", recibido }));
 
     it("llegó una parte: el monto es lo que falta y el enlace lleva ese monto", () => {
       expect(ORDEN_DEL_PAQUETE.enlace).toBe(ENLACE_DE_4);
