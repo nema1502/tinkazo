@@ -5,6 +5,7 @@ import type { RespuestaDelSorteo } from "../stellar/sorteo-servidor-api";
 import {
   DISYUNTOR_CORTO_MS,
   DISYUNTOR_MS,
+  PLAZO_MINIMO_DE_LECTURA_MS,
   TOPE_DE_LA_DUDA_SIN_RED_MS,
   type Fuentes,
   type FinDelServicio,
@@ -433,6 +434,31 @@ describe("lo incierto nunca manda por los dos caminos", () => {
     });
     expect(await correr(sortear(m))).toEqual({ estado: "camino-de-hoy" });
     expect(m.pedir).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("la última lectura de la duda", () => {
+  it("no empieza sin plazo, conserva el error real y no marca como caído al RPC", async () => {
+    const tiempos: number[] = [];
+    const m = armar({
+      pedir: async () => ({ accion: "incierto" }),
+      leer: async () => {
+        tiempos.push(transcurrido());
+        await dormir(400);
+        throw new Error("rpc caído");
+      },
+    });
+    const r = await correr(sortear(m));
+    expect(pasoDe(r)).toBe("error");
+    const error = (r as { error: Error }).error;
+    expect(error.message).toBe("sin-confirmar");
+    expect(error.cause).toBeInstanceOf(Error);
+    expect((error.cause as Error).message).toBe("rpc caído");
+    expect(tiempos.length).toBeGreaterThan(20);
+    expect(Math.max(...tiempos)).toBeLessThanOrEqual(TOPE_DE_LA_DUDA_SIN_RED_MS - PLAZO_MINIMO_DE_LECTURA_MS);
+    expect(transcurrido()).toBeGreaterThanOrEqual(85_000);
+    expect(transcurrido()).toBeLessThanOrEqual(90_500);
+    for (const [e] of m.alFallar.mock.calls) expect((e as Error).message).toBe("rpc caído");
   });
 });
 

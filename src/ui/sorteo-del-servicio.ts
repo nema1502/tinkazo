@@ -93,6 +93,8 @@ export const RESPIRO_DE_LA_DUDA_MS = 8_000;
 export const TOPE_DE_LA_DUDA_SIN_RED_MS = 90_000;
 /** Cada cuánto se lee el sorteo mientras se duda. */
 export const LEER_CADA_MS = 3_000;
+/** El plazo mínimo para empezar una lectura de la duda: con menos saldría agotado y contaría como un RPC caído. */
+export const PLAZO_MINIMO_DE_LECTURA_MS = 1_500;
 /** Lo que se le da a cada lectura de la red. */
 export const TOPE_DE_LECTURA_MS = 5_000;
 /** Lo que se le da a cada lectura del contrato cuando la transacción ya entró: un celular lento tarda más y nada urge. */
@@ -414,6 +416,8 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
     let ultimoError: unknown = new Error("sin-confirmar");
     for (let vuelta = 0; ; vuelta++) {
       // La primera lectura se hace siempre: si la pestaña volvió con el reloj adelantado, igual hay que mirar la red.
+      // Una lectura que ya no tiene plazo saldría con `consulta-lenta` y marcaría como caído a un RPC que quizás anda bien: no se empieza.
+      if (vuelta > 0 && fin - ahora() < PLAZO_MINIMO_DE_LECTURA_MS) return sinConfirmar(ultimoError);
       const l = await leer(vuelta === 0 ? Number.POSITIVE_INFINITY : fin);
       if (l.ok && l.v) return listo(l.v, true);
       if (l.ok) {
