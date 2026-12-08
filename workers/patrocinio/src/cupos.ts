@@ -246,7 +246,7 @@ export class Cupos {
   private errorAlCrearSorteosDevueltos: string | null = null;
   /**
    * Si `sorteos_conocidos` no se creó al arrancar, y el error recortado. Sin ella el servicio no sabe en el acto qué sorteos
-   * pagó, y el ocupado temprano de `/v1/sorteo` deja de valer: cada pedido sigue el camino completo.
+   * reservó, y el ocupado temprano de `/v1/sorteo` deja de valer: cada pedido sigue el camino completo.
    */
   private sinSorteosConocidos = false;
   private errorAlCrearSorteosConocidos: string | null = null;
@@ -336,8 +336,8 @@ export class Cupos {
   }
 
   /**
-   * Los sorteos cuyo `draw` pagó el servicio, por cualquiera de los dos caminos: el contrato y el número, en decimal, con la
-   * hora. Se anotan siempre, también cuando el `draw` no se puede atar a un sello (`atarSorteo`: un sorteo gemelo que ya no
+   * Los sorteos cuyo `draw` reservó el servicio, por cualquiera de los dos caminos, aunque después ese `draw` no haya entrado:
+   * el contrato y el número, en decimal, con la hora. Se anotan al reservar y no se desanotan si el `draw` se devuelve. Siempre, también cuando el `draw` no se puede atar a un sello (`atarSorteo`: un sorteo gemelo que ya no
    * tiene sello libre, un sello que no está en `sellos_portero` o una escritura que falló). Es lo que deja al servicio
    * reconocer en el acto un pedido repetido de un sorteo suyo (`sorteoConocido`). Se crea con su propio try/catch, como
    * `sorteos_devueltos`: un `CREATE` que lanzara tumbaría el objeto entero. Nace vacía en un portero ya desplegado y se purga
@@ -867,7 +867,7 @@ export class Cupos {
   }
 
   /**
-   * Anota que el servicio pagó un `draw` de este sorteo (el contrato y el número, en decimal). Si ya estaba, no cambia nada.
+   * Anota que el servicio reservó un `draw` de este sorteo (el contrato y el número, en decimal). Si ya estaba, no cambia nada.
    * Nunca lanza: lo llama el camino del sorteo, que no se puede caer por esto. false si la tabla no está o la escritura falló,
    * y entonces, hasta que el objeto se reinicie, un sorteo que no se encuentra deja de darse por desconocido (`sorteoConocido`
    * da null).
@@ -887,7 +887,7 @@ export class Cupos {
   }
 
   /**
-   * Si el servicio pagó un `draw` de este sorteo (el contrato y el número, en decimal) por cualquiera de los dos caminos. Solo
+   * Si el servicio reservó un `draw` de este sorteo (el contrato y el número, en decimal) por cualquiera de los dos caminos. Solo
    * mira la base, nunca la red. true si está en `sorteos_conocidos` o atado a un sello en `sorteos_de_sellos`. false solo si
    * se pudieron leer las dos tablas, ninguna lo tiene y ninguna escritura de `sorteos_conocidos` falló desde que arrancó el
    * objeto. Si no, null: no se puede saber. Nunca lanza.
@@ -1124,7 +1124,7 @@ export class Cupos {
     this.sql.exec("DELETE FROM devoluciones WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones_pendientes WHERE ms < ?", ahora - PURGA_USO_MS);
     if (!this.sinSorteosDevueltos) this.sql.exec("DELETE FROM sorteos_devueltos WHERE ms < ?", ahora - PURGA_USO_MS);
-    // Los sorteos que pagó el servicio, con la misma ventana que `uso` y `reserva`: de ahí sale el repetido del camino completo.
+    // Los sorteos que reservó el servicio, con la misma ventana que `uso` y `reserva`: de ahí sale el repetido del camino completo.
     if (!this.sinSorteosConocidos) this.sql.exec("DELETE FROM sorteos_conocidos WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM cuentas WHERE mes < ?", mesUtc(ahora - 400 * DIA_MS));
     // Lo del libro no se purga: es el registro de a quién se le dio acceso.
@@ -1158,7 +1158,7 @@ export class Cupos {
             devoluciones_pendientes: this.filas("SELECT * FROM devoluciones_pendientes ORDER BY ms, hash"),
             // Los sorteos que ya se devolvieron una vez, con la huella de su lista.
             sorteos_devueltos: this.sinSorteosDevueltos ? [] : this.filas("SELECT * FROM sorteos_devueltos ORDER BY ms, cuenta"),
-            // Los sorteos cuyo `draw` pagó el servicio, con la hora: los que reconoce en el acto con la sorteadora tomada.
+            // Los sorteos cuyo `draw` reservó el servicio, con la hora: los que reconoce en el acto con la sorteadora tomada.
             sorteos_conocidos: this.sinSorteosConocidos ? [] : this.filas("SELECT * FROM sorteos_conocidos ORDER BY ms, sorteo"),
             sellos_portero: this.filas("SELECT * FROM sellos_portero ORDER BY ms"),
             ordenes: this.filas("SELECT * FROM ordenes ORDER BY creada"),

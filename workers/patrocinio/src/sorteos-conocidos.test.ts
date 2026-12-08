@@ -1,5 +1,5 @@
 /**
- * Los sorteos cuyo `draw` pagó el servicio (`sorteos_conocidos`): se anotan aunque el `draw` no se pueda atar a un sello, y con
+ * Los sorteos cuyo `draw` reservó el servicio (`sorteos_conocidos`): se anotan aunque el `draw` no se pueda atar a un sello, y con
  * ellos el servicio reconoce en el acto un pedido repetido con la sorteadora tomada. Si falta una tabla, una lectura falla o una
  * escritura falló, no se puede saber (null) y el servicio no corta nada antes de leer. Nada de esto lanza.
  */

@@ -424,9 +424,9 @@ export class Portero {
    * `POST /v1/sorteo`: manda el `draw` de un sorteo desde la cuenta sorteadora, con la firma de la ronda que ya calculó
    * el navegador (96 bytes en hexadecimal). La persona no firma nada. Solo en mainnet con `SORTEO_SERVIDOR=1`.
    *
-   *   0. antes de leer nada: si la sorteadora está con otro sorteo y el servicio no conoce este (no pagó ningún `draw` suyo
+   *   0. antes de leer nada: si la sorteadora está con otro sorteo y el servicio no conoce este (no reservó ningún `draw` suyo
    *      por ninguno de los dos caminos, `loConoce`), `503 ocupado` en el acto, sin leer ni simular. Con el mismo sorteo, con
-   *      uno que el servicio ya pagó, aunque no lo haya podido atar a un sello, o si no se puede saber, sigue: el ya sorteado y
+   *      uno que el servicio ya reservó, aunque no lo haya podido atar a un sello, o si no se puede saber, sigue: el ya sorteado y
    *      el repetido los contesta el punto 2.
    *   1. lee el sorteo con `get_raffle` (solo lectura) y exige que el organizador esté en el libro y que su sello lo haya
    *      pagado el portero (una fila de `sellos_portero` con el mismo organizador, huella y ronda): si no, 403;
@@ -613,7 +613,7 @@ export class Portero {
   }
 
   /**
-   * Si el servicio ya sabe algo de este sorteo, sin leer la red: pagó un `draw` suyo de este sorteo por cualquiera de los dos
+   * Si el servicio ya sabe algo de este sorteo, sin leer la red: reservó un `draw` suyo de este sorteo por cualquiera de los dos
    * caminos (`Cupos.sorteoConocido`). Lo anotó en `sorteos_conocidos` al reservarlo, también si no lo pudo atar a un sello (el
    * de un sorteo gemelo, que ya no tiene sello libre), o lo dejó atado a su sello en `sorteos_de_sellos`. Un sorteo así puede
    * estar ya sorteado o tener ese `draw` en camino, y eso lo contesta el camino de siempre (`{ya:true}` o `yaPedido`), que
@@ -646,8 +646,8 @@ export class Portero {
   }
 
   /**
-   * Primero anota el sorteo como conocido (`Cupos.anotarSorteoConocido`): el servicio pagó su `draw` y desde ahí lo reconoce
-   * en el acto con la sorteadora tomada (`loConoce`), aunque no se pueda atar a un sello. Después ata el sello a este sorteo
+   * Primero anota el sorteo como conocido (`Cupos.anotarSorteoConocido`): el servicio reservó su `draw` y desde ahí lo reconoce
+   * en el acto con la sorteadora tomada (`loConoce`), aunque no se pueda atar a un sello y aunque ese `draw` se devuelva después. Después ata el sello a este sorteo
    * si es el primer `draw` que el portero paga con él (`Cupos.atarSorteo`): así un sello pagado respalda los premios y las
    * altas de quien ganó de un solo sorteo, y no de cada sorteo igual sellado por fuera. Se llama justo después de reservar,
    * sin ningún await en el medio. Nunca hace fallar al sorteo: lo que no se pudo queda en el registro. Sin la anotación, el

@@ -1011,7 +1011,52 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     await sor!.libre();
   });
 
-  it("sin la tabla de los sorteos conocidos no se sabe qué pagó: sin ocupado temprano, decide la segunda mirada", async () => {
+  it("con SOLO_SELLOS_PORTERO prendida, el draw que manda quien organiza se conoce: con la sorteadora en otro recibe su repetido y ningún ocupado", async () => {
+    // Prendida es como corre la red principal: el draw de quien organiza entra por el camino de siempre y el servicio lo anota.
+    expect(cfgActual.soloSellosDelPortero).toBe(true);
+    const a = admitida();
+    const b = admitida();
+    await selloDelPortero(a, 1n);
+    await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
+    const t = armar({ contrato: CONTRATO, firmante: a, metodo: "draw", raffleId: 1n });
+    expect(await p.procesar(t.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: t.hash } });
+    expect(cupos.sorteoConocido(CONTRATO, "1")).toBe(true);
+    const segundo = await quedaMandando("2");
+    const simulados = red.simulados.length;
+    // El 1 lo mandó quien organiza, no la sorteadora: igual recibe lo de siempre, el mismo envío del libro, y no ocupado.
+    expect(await p.sortear("1", FIRMA)).toEqual({ estado: 200, cuerpo: { hash: t.hash, status: "DUPLICATE", estado: "enviado" } });
+    expect(red.simulados.slice(simulados)).toEqual(["get_raffle"]);
+    expect(registros("sorteo-ocupado")).toHaveLength(0);
+    segundo.soltar();
+    expect(await segundo.respuesta).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+  });
+
+  it("con SOLO_SELLOS_PORTERO en 0 el draw de quien organiza no se anota: con la sorteadora en otro, ese sorteo recibe ocupado", async () => {
+    // Es el caso aceptado: sin la regla no se lee de qué sorteo es el draw, así que el servicio no lo conoce. El sitio sigue
+    // entonces por el camino de siempre, que simula antes de firmar.
+    await montar({ SOLO_SELLOS_PORTERO: "0" });
+    expect(cfgActual.soloSellosDelPortero).toBe(false);
+    const a = admitida();
+    const b = admitida();
+    await selloDelPortero(a, 1n);
+    await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
+    const t = armar({ contrato: CONTRATO, firmante: a, metodo: "draw", raffleId: 1n });
+    expect(await p.procesar(t.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: t.hash } });
+    expect(cupos.sorteoConocido(CONTRATO, "1")).toBe(false);
+    const segundo = await quedaMandando("2");
+    const simulados = red.simulados.length;
+    const lecturas = red.lecturas;
+    expect(await p.sortear("1", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    expect(red.simulados.slice(simulados)).toEqual([]);
+    expect(red.lecturas).toBe(lecturas);
+    expect(registros("sorteo-ocupado")).toHaveLength(1);
+    segundo.soltar();
+    expect(await segundo.respuesta).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+  });
+
+  it("sin la tabla de los sorteos conocidos no se sabe qué reservó: sin ocupado temprano, decide la segunda mirada", async () => {
     cupos = new Cupos(sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS sorteos_conocidos/));
     p = new Portero(cfgActual, cupos, red, await firmanteDelPortero(), patrocinadora.publicKey(), () => ahora, () => {}, registrarActual, null, sor);
     const a = admitida();
