@@ -273,6 +273,9 @@ async function run() {
         pedidoEn = i;
       } else if (primero && cantidad >= 2) {
         segundo = true;
+        // Con el segundo nombre a la vista el show arrancó, aunque haya
+        // empezado y terminado entre dos sondeos.
+        arranco = true;
       } else if (primero && !arranco) {
         arranco = (await dos.eval(
           `String(document.getElementById('stadium').style.display === 'block')`,
@@ -299,8 +302,11 @@ async function run() {
       nombres.length === 2 && !!anuncioPrimero && !!anuncioSegundo;
     const detalle = anuncioPrimero && anuncioSegundo
       ? `primero "${anuncioPrimero.slice(0, 48)}" | segundo "${anuncioSegundo.slice(0, 48)}"`
-      : `dos sellados ${selladoDos}, siguiente premio pedido ${clics} vez/veces, segundo show ${arranco ? "arrancó" : "no arrancó"}, ` +
-        `primer show ${JSON.stringify(nombresPrimero)}, final ${JSON.stringify(nombres)}`;
+      : `dos sellados ${selladoDos}, ` +
+        (clics === 0
+          ? "el siguiente premio no se pidió"
+          : `siguiente premio pedido ${clics} vez/veces, segundo show ${arranco ? "arrancó" : "no arrancó"}`) +
+        `, primer show ${JSON.stringify(nombresPrimero)}, final ${JSON.stringify(nombres)}`;
     check("con dos premios el juego anuncia a los dos", completo, detalle);
 
     check(

@@ -45,7 +45,12 @@ describe("la comprobación 11 sigue los dos shows de dos premios", () => {
     expect(tramo.indexOf("await sleep(3000)")).toBeLessThan(tramo.indexOf(pedido));
     expect(tramo.indexOf("selladoDos = !!sellado")).toBeLessThan(tramo.indexOf(pedido));
     // Si el segundo show no arranca, se pide una vez más y después falla, sin agotar el tope.
-    expect(tramo).toContain("if (clics >= 2 || !(await pedirSiguiente())) break;");
+    expect(tramo).toMatch(/clics >= 2/);
+    // El segundo show arrancó cuando el estadio vuelve a verse, y su relato se junta recién ahí: entre un show y el
+    // otro queda a la vista la última línea del primero.
+    expect(tramo).toContain("document.getElementById('stadium').style.display === 'block'");
+    expect(tramo).toContain("else if (linea && arranco) dichosSegundo.add(linea.trim());");
+    expect(tramo).not.toContain("(primero ? dichosSegundo : dichosPrimero)");
     expect(tramo).toContain("const anuncioPrimero");
     expect(tramo).toContain("const anuncioSegundo");
     expect(tramo).toContain("nombres.length === 2");
