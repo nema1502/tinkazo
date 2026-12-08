@@ -3938,8 +3938,9 @@ class PollarWallet implements SubmittingWallet {
       // El proveedor rechazó el voto con su propia respuesta: no quedó en camino, y un toque nuevo puede votar otra vez,
       // con el tope de los votos fallados. Si el voto salió y falló la lectura de después, o si el error no es una
       // respuesta del proveedor (por ejemplo, la firma de este navegador antes de mandar), el pedido queda anotado y se
-      // mira hasta que pase su tiempo.
-      if (!salio && esRechazoDelVoto(e)) this.#votados.delete(pedido.id);
+      // mira hasta que pase su tiempo. Se borra solo el registro de este voto: si un toque nuevo ya lo soltó y anotó otro
+      // sobre el mismo pedido, el rechazo tardío de este no borra el nuevo, que puede seguir en camino.
+      if (!salio && esRechazoDelVoto(e) && this.#votados.get(pedido.id) === anotado) this.#votados.delete(pedido.id);
       // Cuenta como un voto fallado, una sola vez: no siempre se sabe si salió.
       this.#contarElVotoFallado(anotado);
       throw errorDeActivar(e);

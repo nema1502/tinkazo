@@ -699,6 +699,33 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     }
   });
 
+  it("el rechazo tardío de un voto viejo no borra el voto nuevo sobre el mismo pedido: sin Web Locks, el toque siguiente mira y no vota", async () => {
+    // Sin Web Locks, lo único que frena un segundo voto en esta página es la lista de los votados.
+    Object.defineProperty(navigator, "locks", { value: undefined, configurable: true, writable: true });
+    let rechazarElPrimero!: (e: unknown) => void;
+    let vez = 0;
+    h.impl.relay = () => (++vez === 1 ? new Promise<never>((_si, no) => (rechazarElPrimero = no)) : nunca());
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    // A los 65 s el primer voto sigue sin respuesta: un toque lo suelta, lo cuenta y vota otra vez el mismo pedido.
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 2, "vota otra vez");
+    expect(votos()).toBe("1");
+    // Pasado el tope de ese toque, llega tarde el rechazo del primer voto, con la respuesta del proveedor.
+    await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS);
+    rechazarElPrimero(new kit.PollarApiError("SDK_CREDITS_INSUFFICIENT", { code: "SDK_CREDITS_INSUFFICIENT" }));
+    await dejarCorrer();
+    // El segundo voto puede seguir en camino: el toque siguiente mira y no vota.
+    const r3 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r3.listo || veces("relay") > 2, "termina el tercero");
+    expect(veces("relay")).toBe(2);
+    expect(r3.valor).toBe("pendiente");
+    expect(votos()).toBe("1");
+  });
+
   it("dos votos sin respuesta seguidos llegan al tope de votos fallados, y sale el aviso de siempre", async () => {
     h.impl.relay = async () => {
       throw new kit.PollarNetworkError("Request timed out after 60000ms");
