@@ -385,6 +385,24 @@ describe("dejar el intento y correr", () => {
     }
   });
 
+  it("un paso pedido con el intento ya vencido lanza tarda, y el rechazo tardío de su promesa queda atendido", async () => {
+    const sinAtender = vi.fn();
+    process.on("unhandledRejection", sinAtender);
+    try {
+      const intento = new IntentoDeActivar(relojDelNavegador());
+      // La hora pasó con la pestaña congelada: el intento ya no está en pie.
+      vi.setSystemTime(T0 + 60_000);
+      const d = diferida<string>();
+      await expect(intento.paso(d.promesa, "pedido")).rejects.toThrow(ACTIVACION_TARDA);
+      d.rechazar(new Error("el kit falló tarde"));
+      await new Promise<void>((listo) => inmediato(() => listo()));
+      await new Promise<void>((listo) => inmediato(() => listo()));
+      expect(sinAtender).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", sinAtender);
+    }
+  });
+
   it("el cuerpo trabado: medio JSON que no cierra no termina nunca, y el intento vence a los 20 s", async () => {
     const cuerpo = new ReadableStream<Uint8Array>({
       start(c) {

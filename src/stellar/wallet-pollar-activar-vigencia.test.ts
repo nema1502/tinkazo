@@ -252,7 +252,7 @@ describe("antes del voto, nada espera para siempre", () => {
     expect(candado.tomado()).toBe(false);
   });
 
-  it("el cuerpo trabado al leer los pendientes (medio JSON que no cierra): tarda a los 20 s, también el toque siguiente", async () => {
+  it("el cuerpo trabado al leer los pendientes (medio JSON que no cierra): tarda a los 20 s, y el toque siguiente recibe la misma lectura colgada y tarda igual", async () => {
     const trabado = (): Response =>
       new Response(
         new ReadableStream<Uint8Array>({
@@ -261,7 +261,17 @@ describe("antes del voto, nada espera para siempre", () => {
           },
         }),
       );
-    h.impl.pending = async () => JSON.parse(await trabado().text()) as unknown;
+    // Como el kit (`_pendingRead`): con una lectura de los pendientes en vuelo, cada pedido recibe esa misma, y esta no
+    // termina nunca. Se cuentan las lecturas de verdad, no los pedidos.
+    let lecturas = 0;
+    let enVuelo: Promise<unknown> | null = null;
+    h.impl.pending = () =>
+      (enVuelo ??= (async (): Promise<unknown> => {
+        lecturas++;
+        return JSON.parse(await trabado().text()) as unknown;
+      })().finally(() => {
+        enVuelo = null;
+      }));
     const r = seguir(pollarWallet.activarCuenta());
     await hastaQue(() => veces("pending") === 1, "lee los pendientes");
     await vi.advanceTimersByTimeAsync(SIN_AVANCE_MS);
@@ -271,6 +281,7 @@ describe("antes del voto, nada espera para siempre", () => {
     await hastaQue(() => veces("pending") === 2, "lee los pendientes otra vez");
     await vi.advanceTimersByTimeAsync(SIN_AVANCE_MS);
     expect(errorDe(r2)).toBe(ACTIVACION_TARDA);
+    expect(lecturas).toBe(1);
     expect(veces("relay")).toBe(0);
   });
 });
@@ -532,6 +543,43 @@ describe("el candado entre pestañas", () => {
     await dejarCorrer();
     expect(llamadasAlKit()).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("un candado que llega con el intento ya vencido (la hora corrió con la pestaña congelada): no corre nada y tarda", async () => {
+    const conceder = candado.concederTarde();
+    const r = seguir(pollarWallet.activarCuenta());
+    await dejarCorrer();
+    expect(r.listo).toBe(false);
+    // El celular congeló la pestaña: la hora pasó y ningún temporizador disparó. Recién ahí llega el candado.
+    vi.setSystemTime(Date.now() + 30_000);
+    conceder();
+    await dejarCorrer();
+    expect(errorDe(r)).toBe(ACTIVACION_TARDA);
+    expect(llamadasAlKit()).toEqual([]);
+    expect(h.construidos).toBe(0);
+    expect(veces("relay")).toBe(0);
+  });
+
+  it("cerrar sesión con el voto en vuelo, entrar de nuevo y tocar: espera el candado 8 s y mira la cuenta sin llamar al kit, y el candado sigue hasta los 65 s del voto", async () => {
+    h.impl.relay = () => nunca();
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    await pollarWallet.disconnect();
+    pollarWallet.address = P;
+    await dejarCorrer();
+    expect(candado.tomado()).toBe(true);
+    h.llamadas = [];
+    const r2 = seguir(pollarWallet.activarCuenta());
+    await vi.advanceTimersByTimeAsync(ESPERA_DEL_CANDADO_MS - 1);
+    expect(r2.listo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(r2.valor).toBe("pendiente");
+    expect(llamadasAlKit()).toEqual([]);
+    expect(candado.tomado()).toBe(true);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - ESPERA_DEL_CANDADO_MS - 1);
+    expect(candado.tomado()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(candado.tomado()).toBe(false);
   });
 
   it("si la otra pestaña lo suelta a los 5 s: sigue y vota una vez", async () => {

@@ -171,8 +171,10 @@ afterEach(async () => {
 });
 
 describe("cada toque lleva su hora hasta la activación", () => {
-  it("es un segundo antes de la salida", () => {
-    expect(ESPERA_DEL_TOQUE_MS).toBe(ESPERA_SIN_SALIDA_MS - 1_000);
+  it("es un segundo antes de la salida: 44 s, la salida a los 45 y el voto hasta 20 s antes", () => {
+    expect(ESPERA_DEL_TOQUE_MS).toBe(44_000);
+    expect(ESPERA_SIN_SALIDA_MS).toBe(45_000);
+    expect(TRAS_EL_VOTO_MS).toBe(20_000);
   });
 
   it.each([
@@ -185,7 +187,8 @@ describe("cada toque lleva su hora hasta la activación", () => {
     expect(principal().dataset.accion).toBe(accion);
     const toque = await tocar();
     await pasa(5_000);
-    expect(cf.f.horas).toEqual([toque + ESPERA_DEL_TOQUE_MS]);
+    expect(cf.f.horas).toEqual([toque + 44_000]);
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
     expect(lista()).toBe(true);
   });
 
@@ -205,45 +208,52 @@ describe("cada toque lleva su hora hasta la activación", () => {
     await pasa(7_000);
     const segundo = await tocar();
     await pasa(3_000);
-    expect(cf.f.horas).toEqual([primero + ESPERA_DEL_TOQUE_MS, segundo + ESPERA_DEL_TOQUE_MS]);
+    expect(cf.f.horas).toEqual([primero + 44_000, segundo + 44_000]);
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(2);
   });
 });
 
 describe("a los 44 segundos del toque ya nada gira", () => {
-  const casos: Array<[string, (srv: ReturnType<typeof servidorFalso>, cf: ReturnType<typeof cuentaFalsa>) => void, string]> = [
-    ["el regalo que no contesta", (srv) => (srv.s.reclamarImpl = () => nunca()), "clErrTarda"],
-    ["una lectura del pedido que no contesta", (_srv, cf) => (cf.f.leer = (fresco) => (fresco ? Promise.resolve({ ...cf.f.est }) : nunca())), "clErrTarda"],
-    ["la pregunta del acceso antes del voto", (srv) => (srv.s.estadoImpl = (n) => (n === 2 ? nunca() : null)), "clErrTarda"],
-    ["la activación que no llega a votar", (_srv, cf) => (cf.f.activar = tardaAntesDelVoto), "clErrTarda"],
-    ["el voto que salió y la cuenta que no aparece", (_srv, cf) => (cf.f.activar = pendienteTrasElVoto), "clErrTarda"],
+  // Cada caso: cómo se cuelga, el segundo en que termina (desde el toque), su texto y cuántas veces se llama a la
+  // activación. Lo previo al voto termina a los 24 s, cuando el voto ya no podría salir, y el regalo, a los 29 s de su tope.
+  const casos: Array<[string, (srv: ReturnType<typeof servidorFalso>, cf: ReturnType<typeof cuentaFalsa>) => void, number, string, number]> = [
+    ["el regalo que no contesta", (srv) => (srv.s.reclamarImpl = () => nunca()), 29_000, "clErrTarda", 0],
+    ["una lectura del pedido que no contesta", (_srv, cf) => (cf.f.leer = (fresco) => (fresco ? Promise.resolve({ ...cf.f.est }) : nunca())), 24_000, "clErrTarda", 0],
+    ["la pregunta del acceso antes del voto", (srv) => (srv.s.estadoImpl = (n) => (n === 2 ? nunca() : null)), 24_000, "clErrTarda", 0],
+    ["la activación que no llega a votar", (_srv, cf) => (cf.f.activar = tardaAntesDelVoto), 24_000, "clErrTarda", 1],
+    ["el voto que salió y la cuenta que no aparece", (_srv, cf) => (cf.f.activar = pendienteTrasElVoto), 44_000, "clErrTarda", 1],
   ];
 
-  it.each(casos)("el regalo con %s: a los 44 s, su texto y nada gira", async (_que, preparar, clave) => {
+  it.each(casos)("el regalo con %s: gira hasta su segundo, ahí su texto, y a los 44 s nada gira", async (_que, preparar, fin, clave, votos) => {
     const srv = servidorFalso({ regalo: true });
     const cf = cuentaFalsa();
     preparar(srv, cf);
     await abrir(srv, cf);
     const toque = await tocar();
-    await hasta(toque, ESPERA_DEL_TOQUE_MS - 1);
+    await hasta(toque, fin - 1);
+    expect(gira()).toBe(true);
     expect(haySalida()).toBe(false);
-    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    await hasta(toque, fin);
     expect(gira()).toBe(false);
     expect(alerta()).toBe(t(clave));
     expect(principal().disabled).toBe(false);
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(votos);
+    await hasta(toque, 44_000);
+    expect(gira()).toBe(false);
     expect(haySalida()).toBe(false);
-    expect(cf.cuenta.activarCuenta.mock.calls.length).toBeLessThanOrEqual(1);
   });
 
   it.each([
-    ["la activación que no llega a votar", tardaAntesDelVoto],
-    ["el voto que salió y la cuenta que no aparece", pendienteTrasElVoto],
-  ] as const)("el camino directo con %s: a los 44 s, que tarda, y Probar de nuevo solo lee", async (_que, activar) => {
+    ["la activación que no llega a votar", tardaAntesDelVoto, 24_000],
+    ["el voto que salió y la cuenta que no aparece", pendienteTrasElVoto, 44_000],
+  ] as const)("el camino directo con %s: gira hasta su segundo, ahí que tarda, y Probar de nuevo solo lee", async (_que, activar, fin) => {
     const cf = cuentaFalsa();
     cf.f.activar = activar;
     await abrir(servidorFalso({ acceso: "cupon" }), cf);
     const toque = await tocar();
-    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    await hasta(toque, fin - 1);
+    expect(gira()).toBe(true);
+    await hasta(toque, fin);
     expect(gira()).toBe(false);
     expect(alerta()).toBe(t("clErrTarda"));
     expect(principal().dataset.accion).toBe("leer");
@@ -369,6 +379,24 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
     expect(lista()).toBe(yaLista);
   });
 
+  it("después de pendiente, sin conexión a la hora del toque: el mensaje de red, no el de tarda", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "pendiente";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    const toque = await tocar();
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await hasta(toque, 44_000 - 1);
+      expect(gira()).toBe(true);
+      await hasta(toque, 44_000);
+      expect(gira()).toBe(false);
+      expect(alerta()).toBe(t("clErrRed"));
+      expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+    } finally {
+      enLinea.mockRestore();
+    }
+  });
+
   it("el sondeo sin pedido cuya hora pasó con la pestaña escondida lee una vez más antes de decir que no hay pedido", async () => {
     const cf = cuentaFalsa();
     cf.f.activar = async () => "no-hay";
@@ -405,6 +433,55 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
 });
 
 describe("la pestaña que vuelve", () => {
+  it("con una lectura del pedido colgada y la hora pasada: la corta en el acto, lee una vez más y dice que no hay pedido", async () => {
+    const cf = cuentaFalsa();
+    let lecturas = 0;
+    // La primera lectura del pedido no contesta nunca. Las que siguen dicen que la cuenta se está preparando.
+    cf.f.leer = (fresco) => (fresco ? Promise.resolve({ ...cf.f.est }) : ++lecturas === 1 ? nunca<Est>() : Promise.resolve({ ...cf.f.est, activacion: "preparando" }));
+    await abrir(servidorFalso({ regalo: true }), cf);
+    const toque = await tocar();
+    await hasta(toque, 5_000);
+    expect(lecturas).toBe(1);
+    expect(gira()).toBe(true);
+    esconderYVolver(60_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lecturas).toBe(2);
+    expect(gira()).toBe(false);
+    expect(alerta()).toBe(t("clErrSinPedido"));
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("con la pregunta del acceso colgada y la hora pasada: la corta en el acto, y tarda sin votar", async () => {
+    const srv = servidorFalso({ regalo: true });
+    srv.s.estadoImpl = (n) => (n === 2 ? nunca() : null);
+    const cf = cuentaFalsa();
+    await abrir(srv, cf);
+    const toque = await tocar();
+    await hasta(toque, 5_000);
+    expect(gira()).toBe(true);
+    esconderYVolver(60_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gira()).toBe(false);
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("la página que vuelve de la memoria del navegador (pageshow) también mira su hora en el acto", async () => {
+    const cf = cuentaFalsa();
+    cf.f.leer = (fresco) => (fresco ? Promise.resolve({ ...cf.f.est }) : nunca<Est>());
+    await abrir(servidorFalso({ regalo: true }), cf);
+    const toque = await tocar();
+    await hasta(toque, 5_000);
+    expect(gira()).toBe(true);
+    // La página quedó guardada y vuelve: la hora siguió y ningún temporizador disparó.
+    vi.setSystemTime(Date.now() + 60_000);
+    window.dispatchEvent(new Event("pageshow"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gira()).toBe(false);
+    expect(alerta()).toBe(t("clErrTarda"));
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
   it("antes de la hora: la pausa termina y se lee en el acto", async () => {
     const cf = cuentaFalsa();
     cf.f.activar = async () => "pendiente";
