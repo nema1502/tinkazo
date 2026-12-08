@@ -903,6 +903,10 @@ export class Portero {
   /**
    * `GET /v1/patrocinio/estado`: el saldo de la patrocinadora, leído de la red, y `alerta:true` si está por debajo de
    * `SALDO_ALERTA_STROOPS` o si no se pudo leer. El paso diario de la CI lo llama y falla si hay alerta.
+   *
+   * Con las devoluciones (`devueltos24h`, `porDevolver24h`), y solo si la tabla del tope de cada sorteo no se pudo crear al
+   * arrancar, `devolucionesAMano: true`: los sellos que entran tarde ya no vuelven solos y quedan para devolverlos a mano. Va
+   * en todas las redes y fuera de `faltaAltas`, porque no hay ninguna variable mal escrita ni queda nada cerrado.
    */
   async estado(): Promise<Respuesta> {
     const ahora = this.reloj();
@@ -928,6 +932,7 @@ export class Portero {
       ...(alerta ? { motivoAlerta: saldo === null ? "saldo-no-leido" : "saldo-bajo" } : {}),
       topeGeneralStroops: this.limites("").topeGeneral,
       ...this.cupos.resumen(ahora),
+      ...(this.cupos.faltaSorteosDevueltos() ? { devolucionesAMano: true } : {}),
       ventanaMs: DIA_MS,
     });
   }

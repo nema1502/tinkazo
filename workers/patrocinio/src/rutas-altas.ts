@@ -606,8 +606,6 @@ export class PuertaAltas {
       ...(this.d.pagos && !this.d.pagos.disponible() ? ["tablas-pagos"] : []),
       // La tabla del alta de quien ganó, igual: esa ruta queda apagada y el resto sigue.
       ...(this.d.altasPremio && !this.d.altasPremio.disponible() ? ["tablas-alta-premio"] : []),
-      // La del tope de cada sorteo: ningún sello que entró tarde vuelve solo, todos quedan para devolverlos a mano.
-      ...(this.d.cupos.faltaSorteosDevueltos() ? ["tablas-sorteos-devueltos"] : []),
     ];
   }
 
