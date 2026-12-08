@@ -86,7 +86,10 @@ describe("la ventana Sumar sorteos, pagando con dólares digitales", () => {
     document.body.innerHTML = "";
     localStorage.clear();
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // La ventana es una sola por página: se cierra, así la prueba que sigue abre la suya.
+    (ventanaDeSumar()?.querySelector('[data-dlg="x"]') as HTMLButtonElement | null)?.click();
+    await vi.advanceTimersByTimeAsync(50);
     for (const b of document.querySelectorAll(".modal-back")) b.remove();
     vi.useRealTimers();
   });
@@ -108,6 +111,46 @@ describe("la ventana Sumar sorteos, pagando con dólares digitales", () => {
     expect(ventanaDeSumar()).toBeNull();
     expect(document.querySelector(".cq-demo-nota")?.textContent).toContain(t("compraEstoy"));
     expect(localStorage.length).toBe(0);
+  });
+
+  /** Abre Sumar sorteos de la demo. La orden de mentira vence tres días después de lo que diga `reloj` al pedirla. */
+  async function abrirSumar(reloj: () => number = () => ahora): Promise<void> {
+    expect(montarDemoDeCompra({ entorno: LOCAL, confiar: () => true, reloj })).toBe(true);
+    (document.querySelector<HTMLButtonElement>('.cq-demo [data-ventana="sumar"]') as HTMLButtonElement).click();
+    await pasar(50);
+  }
+  const panelDeSumar = (): HTMLElement | null => ventanaDeSumar()?.querySelector<HTMLElement>('[data-pago="panel"]') ?? null;
+  const principalDeSumar = (): HTMLButtonElement => ventanaDeSumar()?.querySelector<HTMLButtonElement>(".dlg-main") as HTMLButtonElement;
+  /** Listo: Recibimos tu pago, con Cerrar de principal y sin datos para pagar. */
+  const enListo = (): boolean => principalDeSumar()?.dataset.accion === "cerrar" && (ventanaDeSumar()?.textContent ?? "").includes(t("pagoListo")) && !panelDeSumar();
+
+  it("el recorrido de siempre: los datos para pagar, Ya pagué y Listo", async () => {
+    await abrirSumar();
+    expect(panelDeSumar()?.querySelector('[data-dato="monto"]')?.textContent).toBe("10 USDC");
+    expect(principalDeSumar().dataset.accion).toBe("ya-pague");
+    expect(enListo()).toBe(false);
+    await tocar(principalDeSumar());
+    await pasar(50);
+    expect(enListo()).toBe(true);
+  });
+
+  it("un segundo pedido en la misma ventana vuelve a mostrar los datos para pagar, sin saltar solo a Listo", async () => {
+    // La orden vence un minuto después de abrir: al vencer, la ventana ofrece pedir una nota nueva.
+    await abrirSumar(() => ahora - 3 * 24 * 3_600_000 + 60_000);
+    expect(panelDeSumar()).not.toBeNull();
+    await pasar(2 * 60_000);
+    expect(panelDeSumar()).toBeNull();
+    expect(principalDeSumar().dataset.accion).toBe("otra-nota");
+    // El segundo pedido: la orden nueva se muestra para pagar, y nadie tocó Ya pagué.
+    await tocar(principalDeSumar());
+    await pasar(50);
+    expect(panelDeSumar()?.querySelector('[data-dato="monto"]')?.textContent).toBe("10 USDC");
+    expect(principalDeSumar().dataset.accion).toBe("ya-pague");
+    expect(enListo()).toBe(false);
+    // Ya pagué la sigue dando por pagada.
+    await tocar(principalDeSumar());
+    await pasar(50);
+    expect(enListo()).toBe(true);
   });
 });
 
