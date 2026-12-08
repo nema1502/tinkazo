@@ -116,6 +116,9 @@ const PROBE = `(() => {
     if (cs.display === 'none' || cs.visibility === 'hidden') continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
+    // El contenido de respaldo de un video o un audio no lo dibuja ningún
+    // navegador que los reproduce, así que no tiene contraste que medir.
+    if (el.closest('video, audio')) continue;
 
     // Una imagen que no carga deja el icono de rota a la vista.
     if (el.tagName === 'IMG' && el.complete && el.naturalWidth === 0 && el.getAttribute('src')) {
