@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_ETIQUETAS, ponerEtiquetas } from "../equipos/etiquetas";
 import { setLang } from "../i18n";
@@ -223,10 +223,29 @@ describe("el buscador y 'Ver los N'", () => {
     expect(visibles(raiz).map((f) => f.dataset.puesto)).toEqual(["3"]);
   });
 
+  it("el buscador también encuentra por un tramo de la cuenta, sin importar las mayúsculas", () => {
+    // Una cuenta válida armada para traer ZZZZ. Con cuentas al azar, una búsqueda de letras puede coincidir por casualidad
+    // con una de ellas, así que las pruebas de este grupo no buscan letras sueltas.
+    const llave = Buffer.alloc(32);
+    llave.set([0xce, 0x73, 0x90], 4);
+    const conZetas = StrKey.encodeEd25519PublicKey(llave);
+    expect(conZetas).toContain("ZZZZ");
+    const { raiz } = montar({
+      entradas: [conZetas, ...cuentas.slice(1)],
+      etiquetaDe: (c) => (c === conZetas ? "Equipo de las zetas" : etiquetas(c)),
+    });
+    const buscador = raiz.querySelector(".gan-buscar") as HTMLInputElement;
+    buscador.value = "zzzz";
+    buscador.dispatchEvent(new Event("input"));
+    expect(visibles(raiz).some((fila) => fila.textContent?.includes("Equipo de las zetas"))).toBe(true);
+  });
+
   it("si nadie coincide lo dice, y al borrar vuelve todo", () => {
     const { raiz } = montar({ entradas: cuentas, etiquetaDe: etiquetas });
     const buscador = raiz.querySelector(".gan-buscar") as HTMLInputElement;
-    buscador.value = "zzzz";
+    // El buscador también mira la cuenta, y estas cuentas salen al azar: se busca algo que una dirección no puede traer,
+    // porque solo lleva letras mayúsculas y los números del 2 al 7.
+    buscador.value = "0189";
     buscador.dispatchEvent(new Event("input"));
     expect(visibles(raiz)).toHaveLength(0);
     const nadie = raiz.querySelector(".gan-nadie") as HTMLElement;
