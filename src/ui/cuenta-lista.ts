@@ -418,8 +418,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   const promesa = new Promise<boolean>((r) => (resolver = r));
   let op: OpcionesDelPaso = { ...opciones };
   const subir = (o: OpcionesDelPaso): void => {
-    // «Usar un cupón» con el paso ya abierto: el campo, salvo que ya haya un cupón guardado.
-    if (o.cupon === "escribir" && !acc.pideCupon && acc.canjeado === null) {
+    // «Usar un cupón» con el paso ya abierto: el campo, salvo que ya haya un cupón guardado. Con un pago por confirmar,
+    // no: la persona ya pagó y la caja sigue con su pago.
+    if (o.cupon === "escribir" && !acc.pideCupon && acc.canjeado === null && !pagoPorConfirmar) {
       acc.pideCupon = true;
       if (!cuponEnMano()) acc.escribiendo = true;
     }
@@ -531,6 +532,10 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * `alLlegarElPago`, que con el acceso sigue el camino del pago recibido.
    */
   let pagoPorConfirmar = false;
+  /** Cuántas veces llegó un pago por confirmar: un canje que lo ve cambiar mientras estaba en camino calla lo que no salió. */
+  let pagosLlegados = 0;
+  /** Sube cada vez que se aplica un acceso: una lectura de fondo que vuelve después de otra más nueva no la pisa. */
+  let versionDelAcceso = 0;
   /** El panel con los datos de la orden, armado una vez por orden y por idioma: así no se pierde «Copiado» al repintar. */
   let panelArmado: PanelArmado | null = null;
   /** El repintado del momento en que vence la nota que se está mostrando. */
@@ -1353,6 +1358,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /** Lo que dijo el servidor del acceso. */
   function aplicarAcceso(r: ResultadoDeAlta<EstadoDeAlta>): void {
+    versionDelAcceso += 1;
     if (r.ok) {
       // Con el acceso dado, por el camino que sea, ya no queda un pago por confirmar.
       if (r.datos.acceso !== "ninguno") pagoPorConfirmar = false;
@@ -1766,6 +1772,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // canjear). Mientras se lee el estado, la caja queda ocupada con Buscando tu pago, como mientras se mira el pago, y sin
     // datos para pagar.
     pagoPorConfirmar = true;
+    pagosLlegados += 1;
     acc.escribiendo = false;
     acc.pideCupon = false;
     acc.estado = "ninguno";
@@ -1823,13 +1830,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /**
    * El acceso y el cupo, leídos otra vez de fondo, como después de activar. Si la lectura falla o todavía no ve el acceso,
-   * no cambia nada de lo que se ve: el acceso ya dado no se pisa. Con la cadena corriendo, su lectura del final lo recoge.
+   * no cambia nada de lo que se ve: el acceso ya dado no se pisa. Tampoco si mientras tanto se aplicó otro acceso, más
+   * nuevo, o corre la cadena o quedó su falla: lo de ellas manda.
    */
   async function releerElAccesoDeFondo(): Promise<void> {
     if (!acceso) return;
+    const version = versionDelAcceso;
     try {
       const r = await conTopeSimple(acceso.estado(), TOPE_LECTURA_SERVIDOR_MS);
-      if (r.ok && r.datos.acceso !== "ninguno" && !cerrado && !acc.cadena) {
+      if (r.ok && r.datos.acceso !== "ninguno" && !cerrado && !acc.cadena && !acc.fallo && version === versionDelAcceso) {
         aplicarAcceso(r);
         pintar();
       }
@@ -1932,12 +1941,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     st.aviso = null;
     correr("canjeando");
     pintar();
+    const pagosAntes = pagosLlegados;
     const r = await canjearUnaVez(acceso, codigo);
     if (cerrado) return;
     correr(null);
-    // Si mientras se canjeaba llegó el pago, la persona ya pagó: lo que no salió del cupón no vuelve a abrir el campo ni
-    // tapa la caja del pago, que sigue su camino.
-    if (!r.ok && (pagoPorConfirmar || compra.buscando)) {
+    // Si mientras este canje estaba en camino llegó el pago, la persona ya pagó: lo que no salió del cupón se calla, no
+    // vuelve a abrir el campo ni tapa la caja del pago, que sigue su camino. Sin eso (también mientras se mira un pago que
+    // no llegó), como siempre.
+    const llegoElPago = pagosLlegados !== pagosAntes;
+    if (!r.ok && llegoElPago) {
       if (CUPON_QUE_NO_SIRVE.has(r.motivo)) acceso.olvidarCupon();
       pintar();
       return;
@@ -1962,8 +1974,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // El mismo cupón otra vez, y ya gastado: el servidor no suma nada y no quedan sorteos. Seguir llevaba a «Listo» y la
     // compuerta volvía a «Se te acabaron» sin decir por qué: se dice que ese cupón ya se usó, como un cupón que no sirve.
     if (r.datos.repetido && r.datos.sorteosSumados === 0 && r.datos.sorteos.quedan === 0) {
-      // Con el pago en camino, como un cupón que no sirve: no vuelve a abrir el campo.
-      if (pagoPorConfirmar || compra.buscando) {
+      // Con el pago llegado mientras se canjeaba, como un cupón que no sirve: no vuelve a abrir el campo.
+      if (llegoElPago) {
         acceso.olvidarCupon();
         pintar();
         return;
@@ -1981,6 +1993,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     }
     // El servidor ya lo tiene: desde acá, nada vuelve a canjear.
     acc.codigoMalo = null;
+    versionDelAcceso += 1;
     acc.estado = "con";
     acc.por = "cupon";
     acc.delRegalo = false;

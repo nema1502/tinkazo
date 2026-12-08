@@ -679,8 +679,218 @@ describe("comprar el primer paquete", () => {
     await pasa();
     expect(campoVisible()).toBe(false);
     buscandoSinDatos();
+    // El cupón que no sirve se olvida igual.
+    expect(srv.acceso.olvidarCupon).toHaveBeenCalledTimes(1);
     await contestar();
     await probarDeNuevoHastaElPagoRecibido(srv);
+    expect(campoVisible()).toBe(false);
+  });
+
+  it("si el canje no contesta por la red mientras se lee el acceso después del pago, el cupón queda guardado", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    let canjear: (r: ResultadoDeAlta<CanjeDeCupon>) => void = () => undefined;
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(() => new Promise<ResultadoDeAlta<CanjeDeCupon>>((res) => (canjear = res)));
+    await tocar(principal());
+    expect(srv.acceso.guardarCupon).toHaveBeenCalledWith(CUPON);
+    estadoQueEspera(srv, true);
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    canjear(err("altaErrServicio", "sin-red", 0));
+    await pasa();
+    expect(campoVisible()).toBe(false);
+    buscandoSinDatos();
+    expect(srv.acceso.olvidarCupon).not.toHaveBeenCalled();
+  });
+
+  /** Ya pagué, y mientras se mira el pago (sin que llegue), Tengo un cupón con ese código, que el canje contesta con `respuesta`. */
+  async function cuponMientrasSeMiraElPago(respuesta: ResultadoDeAlta<CanjeDeCupon>) {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    expect(principal().dataset.accion).toBe("ya-pague");
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    const campo = raiz()?.querySelector<HTMLInputElement>("#cl-cupon") as HTMLInputElement;
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(async () => respuesta);
+    await tocar(principal());
+    expect(srv.acceso.canjear).toHaveBeenCalledWith(CUPON);
+    return { srv, campo };
+  }
+
+  it("con el pago que todavía no llegó, un cupón que no existe se dice como siempre: el error y el campo con lo escrito, la principal apagada", async () => {
+    const { srv, campo } = await cuponMientrasSeMiraElPago(err("altaErrNoExiste", "cupon-no-existe", 404));
+    expect(alerta()).toContain(t("altaErrNoExiste"));
+    expect(campoVisible()).toBe(true);
+    expect(campo.value.replace(/[^A-Z0-9]/gi, "").toUpperCase()).toBe(CUPON);
+    expect(principal().dataset.accion).toBe("usar-cupon");
+    expect(principal().disabled).toBe(true);
+    expect(srv.acceso.olvidarCupon).toHaveBeenCalledTimes(1);
+  });
+
+  it("con el pago que todavía no llegó, el mismo cupón ya gastado se dice como siempre: ya se usó, con el campo", async () => {
+    const { campo } = await cuponMientrasSeMiraElPago(ok<CanjeDeCupon>({ ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 0, proximoVence: null }, sigue: "lista" }));
+    expect(alerta()).toContain(t("altaErrUsado"));
+    expect(campoVisible()).toBe(true);
+    expect(campo.value.replace(/[^A-Z0-9]/gi, "").toUpperCase()).toBe(CUPON);
+    expect(principal().disabled).toBe(true);
+  });
+
+  it("el mismo cupón ya gastado, con el pago llegado mientras se canjeaba: no vuelve el campo ni se dice que ya se usó", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    let canjear: (r: ResultadoDeAlta<CanjeDeCupon>) => void = () => undefined;
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(() => new Promise<ResultadoDeAlta<CanjeDeCupon>>((res) => (canjear = res)));
+    await tocar(principal());
+    estadoQueEspera(srv, true);
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    canjear(ok<CanjeDeCupon>({ ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 0, proximoVence: null }, sigue: "lista" }));
+    await pasa();
+    expect(campoVisible()).toBe(false);
+    expect(alerta()).not.toContain(t("altaErrUsado"));
+    buscandoSinDatos();
+  });
+
+  it("el canje que falla después de que el acceso se confirmó por el pago: queda Recibimos tu pago con Activar, sin el campo ni error", async () => {
+    const srv = servidorFalso();
+    await hastaPagar(srv);
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    let canjear: (r: ResultadoDeAlta<CanjeDeCupon>) => void = () => undefined;
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(() => new Promise<ResultadoDeAlta<CanjeDeCupon>>((res) => (canjear = res)));
+    await tocar(principal());
+    // El pago llega y el estado lo confirma enseguida, con el canje todavía en camino.
+    const lecturas = srv.estado.mock.calls.length;
+    srv.s.pagos = [LLEGO];
+    await pasa(CADA_MS);
+    expect(srv.estado).toHaveBeenCalledTimes(lecturas + 1);
+    // El canje contesta último: ese cupón no existe.
+    canjear(err("altaErrNoExiste", "cupon-no-existe", 404));
+    await pasa();
+    expect(textoDe()).toContain(t("pagoListo"));
+    expect(principal().dataset.accion).toBe("activar");
+    expect(campoVisible()).toBe(false);
+    expect(alerta()).toBe("");
+  });
+
+  /** Una lectura del acceso que espera a la prueba. */
+  function lecturaQueEspera(): { promesa: Promise<ResultadoDeAlta<EstadoDeAlta>>; contestar: (r: ResultadoDeAlta<EstadoDeAlta>) => void } {
+    let contestar: (r: ResultadoDeAlta<EstadoDeAlta>) => void = () => undefined;
+    const promesa = new Promise<ResultadoDeAlta<EstadoDeAlta>>((res) => (contestar = res));
+    return { promesa, contestar: (r) => contestar(r) };
+  }
+  /** Lo que diría el estado del servidor de mentira, con otro acceso o con otro cupo. */
+  const estadoCon = async (srv: ReturnType<typeof servidorFalso>, cambio: Partial<EstadoDeAlta>): Promise<ResultadoDeAlta<EstadoDeAlta>> => {
+    const r = await (srv.estado.getMockImplementation() as () => Promise<ResultadoDeAlta<EstadoDeAlta>>)();
+    return r.ok ? ok({ ...r.datos, ...cambio }) : r;
+  };
+  const conCupo = (quedan: number): Partial<EstadoDeAlta> => ({ sorteos: { quedan, proximoVence: null } });
+  const lineaDelCupo = (n: number): string => t("cupoOfQuedan").replace("{n}", String(n));
+  /** La cuenta lista no tiene Cerrar sesión: Seguir cierra el paso, así la prueba que sigue abre el suyo. */
+  const cerrarDesdeElFinal = async (): Promise<void> => {
+    expect(principal().dataset.accion).toBe("seguir");
+    await tocar(principal());
+    expect(raiz()).toBeNull();
+  };
+  /** Hasta el acceso dado por un cupón, con la orden pagada todavía mirándose. Con `lista`, la cuenta ya activada y protegida. */
+  async function conElCupon(srv: ReturnType<typeof servidorFalso>, lista = false): Promise<void> {
+    const { cf } = await hastaPagar(srv);
+    if (lista) cf.estado.est = { ...cf.estado.est, activacion: "lista", proteccion: "lista" };
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(async () => CANJE_QUE_DA_ACCESO);
+    srv.s.acceso = "cupon";
+    await tocar(principal());
+    await pasa();
+  }
+
+  it("con el acceso dado por un cupón, si la lectura de fondo después del pago todavía no ve el acceso, la caja no cambia", async () => {
+    const srv = servidorFalso();
+    await conElCupon(srv);
+    const accion = principal().dataset.accion;
+    srv.estado.mockImplementationOnce(() => estadoCon(srv, { acceso: "ninguno" }));
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    expect(principal().dataset.accion).toBe(accion);
+    expect(alerta()).toBe("");
+    sinDatosParaPagar();
+  });
+
+  it("con la cuenta lista y el acceso dado por un cupón, la lectura de fondo después del pago trae el cupo nuevo", async () => {
+    const srv = servidorFalso();
+    await conElCupon(srv, true);
+    expect(textoDe()).toContain(lineaDelCupo(3));
+    // El servidor ya sumó lo pagado.
+    srv.estado.mockImplementationOnce(() => estadoCon(srv, conCupo(13)));
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    expect(textoDe()).toContain(lineaDelCupo(13));
+    await cerrarDesdeElFinal();
+  });
+
+  it("una lectura de fondo que vuelve después de otra más nueva no la pisa", async () => {
+    const srv = servidorFalso();
+    const { cf } = await hastaPagar(srv);
+    cf.estado.est = { ...cf.estado.est, activacion: "lista", proteccion: "lista" };
+    await tocar(principal());
+    await tocar(boton("tengo-cupon"));
+    escribirCupon(CUPON);
+    let canjear: (r: ResultadoDeAlta<CanjeDeCupon>) => void = () => undefined;
+    vi.mocked(srv.acceso.canjear).mockImplementationOnce(() => new Promise<ResultadoDeAlta<CanjeDeCupon>>((res) => (canjear = res)));
+    await tocar(principal());
+    // Tres lecturas del acceso que esperan: la de después del pago, la de la cadena del cupón y la de fondo.
+    const despuesDelPago = lecturaQueEspera();
+    const deLaCadena = lecturaQueEspera();
+    const deFondo = lecturaQueEspera();
+    srv.estado
+      .mockImplementationOnce(() => despuesDelPago.promesa)
+      .mockImplementationOnce(() => deLaCadena.promesa)
+      .mockImplementationOnce(() => deFondo.promesa);
+    srv.pago.mockImplementationOnce(async () => LLEGO);
+    await pasa(CADA_MS);
+    // El cupón da el acceso: su cadena lee el estado.
+    srv.s.acceso = "cupon";
+    canjear(CANJE_QUE_DA_ACCESO);
+    await pasa();
+    // La lectura de después del pago falla: con el acceso ya dado, sale la de fondo.
+    despuesDelPago.contestar(err("altaErrServicio", "sin-red", 0));
+    await pasa();
+    // La de la cadena, más nueva, se aplica con 3. La de fondo vuelve después, con 99, y no la pisa.
+    deLaCadena.contestar(await estadoCon(srv, conCupo(3)));
+    await pasa();
+    expect(textoDe()).toContain(lineaDelCupo(3));
+    deFondo.contestar(await estadoCon(srv, conCupo(99)));
+    await pasa();
+    expect(textoDe()).toContain(lineaDelCupo(3));
+    expect(textoDe()).not.toContain(lineaDelCupo(99));
+    expect(srv.estado).toHaveBeenCalledTimes(4);
+    await cerrarDesdeElFinal();
+  });
+
+  it("con el pago por confirmar, pedir el cupón desde afuera no abre el campo: sigue Buscando tu pago y después Recibimos tu pago", async () => {
+    const srv = servidorFalso();
+    const { cf } = await hastaPagar(srv);
+    const contestar = estadoQueEspera(srv, false);
+    srv.s.pagos = [LLEGO];
+    await tocar(principal());
+    buscandoSinDatos();
+    // Usar un cupón con el paso ya abierto, mientras se lee el acceso después del pago.
+    void abrirCuentaLista(cf.cuenta, { cerrarSesion: vi.fn(async () => undefined), pasarAPrueba: vi.fn(), puedePasarAPrueba: vi.fn(() => true), entrarDeNuevo: vi.fn() }, { para: "entrada", correo: "ana@gmail.com", celular: true, inicial: cf.estado.est, acceso: srv.acceso, cupon: "escribir" });
+    await pasa();
+    expect(campoVisible()).toBe(false);
+    buscandoSinDatos();
+    await contestar();
+    expect(textoDe()).toContain(t("pagoListo"));
+    expect(principal().dataset.accion).toBe("activar");
     expect(campoVisible()).toBe(false);
   });
 
