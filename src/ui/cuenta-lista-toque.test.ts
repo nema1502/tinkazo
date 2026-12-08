@@ -251,7 +251,7 @@ describe("a los 44 segundos del toque ya nada gira", () => {
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
   });
 
-  it("lecturas del pedido de 9 s: a los 44 s, que la cuenta se está preparando, sin contar vueltas", async () => {
+  it("lecturas del pedido de 9 s: a los 24 s, cuando el voto ya no podría salir, que la cuenta se está preparando, sin contar vueltas", async () => {
     const cf = cuentaFalsa();
     let lecturas = 0;
     cf.f.leer = async (fresco) => {
@@ -262,12 +262,14 @@ describe("a los 44 segundos del toque ya nada gira", () => {
     };
     await abrir(servidorFalso({ regalo: true }), cf);
     const toque = await tocar();
-    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    await hasta(toque, ESPERA_DEL_TOQUE_MS - TRAS_EL_VOTO_MS - 1);
+    expect(gira()).toBe(true);
+    await hasta(toque, ESPERA_DEL_TOQUE_MS - TRAS_EL_VOTO_MS);
     expect(gira()).toBe(false);
     expect(alerta()).toBe(t("clErrSinPedido"));
     expect(principal().dataset.accion).toBe("seguir-cupon");
-    // Cuatro lecturas enteras, y a la hora termina: nada de veinte vueltas.
-    expect(lecturas).toBe(4);
+    // Dos lecturas enteras y la tercera, cortada cuando el voto ya no podría salir: nada de veinte vueltas.
+    expect(lecturas).toBe(3);
     expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 
@@ -317,6 +319,88 @@ describe("a los 44 segundos del toque ya nada gira", () => {
     expect(gira()).toBe(false);
     expect(alerta()).toBe(t("clErrSinPedido"));
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("lo que se ve cuando el tiempo se acaba", () => {
+  it.each([
+    ["sigue sin estar lista: la falla queda", false],
+    ["quedó lista: se ve lista", true],
+  ] as const)("el voto pendiente que llega pasada la hora dice que tarda, y la lectura de fondo, si la cuenta %s", async (_que, quedaLista) => {
+    const cf = cuentaFalsa();
+    cf.f.activar = (o) =>
+      esperar(Math.max(0, (o.hasta ?? 0) - Date.now())).then(() => {
+        if (quedaLista) cf.f.est = { ...cf.f.est, activacion: "lista" };
+        return "pendiente" as const;
+      });
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+    const toque = await tocar();
+    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    await pasa(1_000);
+    // La lectura de fondo salió, y solo cambia la pantalla si la cuenta quedó lista.
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBeGreaterThan(lecturas);
+    expect(alerta()).toBe(quedaLista ? "" : t("clErrTarda"));
+    expect(lista()).toBe(quedaLista);
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["la cuenta sigue por activar: no vota y dice que el cupón quedó", false],
+    ["la cuenta ya está lista: se ve lista, sin votar", true],
+  ] as const)("el canje que se come la hora: la cadena lee la cuenta una vez y %s", async (_que, yaLista) => {
+    const srv = servidorFalso({ guardado: CODIGO });
+    srv.base.canjear.mockImplementation(async () => {
+      await esperar(30_000);
+      srv.s.acceso = "cupon";
+      return ok<CanjeDeCupon>({ ok: true, repetido: false, sorteosSumados: 3, sorteos: { quedan: 3, proximoVence: null }, sigue: "activar" });
+    });
+    const cf = cuentaFalsa();
+    await abrir(srv, cf);
+    cf.f.leer = async (fresco) => (fresco || !yaLista ? { ...cf.f.est } : { ...cf.f.est, activacion: "lista" });
+    const toque = await tocar();
+    await hasta(toque, 30_000);
+    await pasa(100);
+    // Una lectura de la espera del pedido, y con la cuenta lista, la de fondo del final.
+    expect(cf.cuenta.estadoOficial.mock.calls.filter(([fresco]) => fresco !== true)).toHaveLength(yaLista ? 2 : 1);
+    expect(cf.cuenta.activarCuenta).not.toHaveBeenCalled();
+    expect(gira()).toBe(false);
+    expect(alerta()).toBe(yaLista ? "" : t("altaCuponGuardado"));
+    expect(lista()).toBe(yaLista);
+  });
+
+  it("el sondeo sin pedido cuya hora pasó con la pestaña escondida lee una vez más antes de decir que no hay pedido", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = async () => "no-hay";
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    await hasta(toque, 1_000);
+    const antes = cf.cuenta.estadoOficial.mock.calls.length;
+    esconderYVolver(60_000);
+    // La vuelta del sondeo que estaba programada llega ahora, con su hora ya pasada.
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(antes + 1);
+    expect(alerta()).toBe(t("clErrSinPedido"));
+  });
+
+  it("el sondeo que corta la hora del toque dice que no hay pedido sin contar una vez: salir y entrar llega después de dos sondeos completos", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = () => esperar(20_000).then(() => "no-hay" as const);
+    await abrir(servidorFalso({ acceso: "cupon" }), cf);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    const toque = await tocar();
+    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    expect(alerta()).toBe(t("clErrSinPedido"));
+    expect(principal().dataset.accion).toBe("leer");
+    // Un sondeo completo todavía no pide salir y entrar: el segundo sí.
+    principal().click();
+    await pasa(25_000);
+    expect(alerta()).toBe(t("clErrSinPedido"));
+    principal().click();
+    await pasa(25_000);
+    expect(alerta()).toBe(t("clErrSinPedidoFin"));
+    expect(principal().textContent).toBe(t("clSalirYEntrar"));
   });
 });
 
