@@ -499,12 +499,13 @@ function pantallaDeSaldo(s: LoQueSeSabe, precio: string): PantallaDeCompra {
 function pantallaDeApp(s: LoQueSeSabe): PantallaDeCompra {
   const o = s.ordenDelPaquete;
   if (!o) return espera(s, null);
-  // Con el recargo de una compra con QR en curso, el total de la orden lo trae: se dice cuánto, con el número del servidor.
-  const recargo = stroops(o.recargo);
-  const datos = recargo !== null && recargo > 0n ? [t("compraDatoMoneda"), datoEnDolares("compraDatoIncluyeRecargo", alCentavo(recargo, s.idioma))] : [t("compraDatoMoneda")];
   // Con un pago a medias (lo que dice el servidor que llegó), el monto y el enlace son lo que falta, nunca el total de la
   // orden: quien copia o escanea el total paga de más. Si ese enlace no se puede armar comprobado, no hay enlace.
   const resto = montoQueFalta(s.cobro?.recibido === undefined ? null : { recibido: s.cobro.recibido, total: s.cobro.total });
+  // Con el recargo de una compra con QR en curso, el total de la orden lo trae: se dice cuánto, con el número del servidor.
+  // Con un pago a medias no va: el monto a la vista es lo que falta, y ese dato se leería como parte de lo que falta.
+  const recargo = stroops(o.recargo);
+  const datos = resto === null && recargo !== null && recargo > 0n ? [t("compraDatoMoneda"), datoEnDolares("compraDatoIncluyeRecargo", alCentavo(recargo, s.idioma))] : [t("compraDatoMoneda")];
   const monto = resto ?? o.usdc;
   const enlaceDePago = resto === null ? o.enlace : enlaceConMonto(o, resto);
   return pantalla("app", t("compraAppTitulo"), boton("ya-pague-app", "pagoYaPague"), {

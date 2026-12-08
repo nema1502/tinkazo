@@ -782,6 +782,10 @@ describe("los montos que ve la persona", () => {
     expect(uno.datos[1]?.clave).toBe("compraDatoIncluyeRecargo1");
     // Sin recargo, el dato no está.
     expect(pantallaDeCompra(base({ medio: "app", ordenDelPaquete: ORDEN_DEL_PAQUETE })).datos.map((d) => d.clave)).toEqual(["compraDatoMoneda"]);
+    // Con un pago a medias tampoco: el monto a la vista es lo que falta, no el total que trae el recargo.
+    const aMedias = pantallaDeCompra(base({ producto: P10, permiso: null, medio: "app", ordenDelPaquete: conRecargo, cobro: { total: "10.5", minimo: "9.975", recibido: "4" } }));
+    expect(aMedias.app?.monto).toBe("6.5");
+    expect(aMedias.datos.map((d) => d.clave)).toEqual(["compraDatoMoneda"]);
   });
 
   it("después de anular, la compra sigue con su recargo: el final de la carga fallida lo dice plegado, sin pedir pagar", () => {
