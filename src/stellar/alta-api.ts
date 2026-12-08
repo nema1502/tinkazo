@@ -553,6 +553,20 @@ function enlaceCuadra(enlace: string, o: { destino: string; usdc: string; nota: 
   return Object.entries(esperado).every(([k, v]) => q.get(k) === v);
 }
 
+/**
+ * El enlace de una orden con otro monto, para pedir solo lo que falta de un pago a medias. Cambia únicamente `amount` y
+ * deja lo demás tal como vino. Lo devuelve solo si, con ese monto, sigue diciendo exactamente lo que dice la orden
+ * (`enlaceCuadra`): el monto tiene que ser un monto positivo y el enlace no puede traer nada de más. Si no cuadra,
+ * `null`: nadie ve un enlace que no se pudo comprobar.
+ */
+export function enlaceConMonto(o: Pick<OrdenDePago, "enlace" | "destino" | "nota">, usdc: string): string | null {
+  if (!esMontoPositivo(usdc) || !o.enlace.startsWith(ENLACE)) return null;
+  const partes = o.enlace.slice(ENLACE.length).split("&");
+  if (partes.filter((x) => x.startsWith("amount=")).length !== 1) return null;
+  const nuevo = ENLACE + partes.map((x) => (x.startsWith("amount=") ? `amount=${usdc}` : x)).join("&");
+  return enlaceCuadra(nuevo, { destino: o.destino, usdc, nota: o.nota }) ? nuevo : null;
+}
+
 /** La orden entera, comprobada dato por dato y contra el producto que se pidió. `null` si algo no cuadra. */
 function leerOrdenDePago(x: unknown, producto: string): OrdenDePago | null {
   const o = objeto(x);

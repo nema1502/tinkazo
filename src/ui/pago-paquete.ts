@@ -28,6 +28,7 @@ import {
   type PanelDePago,
   faltaDe,
   lineaDelPago,
+  montoQueFalta,
   notaDelPago,
   panelDe,
   textoDelErrorDeLaOrden,
@@ -247,8 +248,8 @@ function conDados(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
 
 /**
  * Pagando por unidad, si la orden que volvió es de otra cantidad que la elegida y lo que llegó de menos todavía no dio
- * sorteos, la nota dice de cuántos sorteos es esa orden y cuánto falta, ya restado: el panel muestra el monto entero de
- * la orden. Se aplica después de `conDados`: con sorteos dados esa nota ya es `pagoFaltaDados` y acá queda tal cual.
+ * sorteos, la nota dice de cuántos sorteos es esa orden y cuánto falta, ya restado: el panel muestra el mismo monto que
+ * falta (`panelDe`). Se aplica después de `conDados`: con sorteos dados esa nota ya es `pagoFaltaDados` y acá queda tal cual.
  */
 function conOtraCantidad(e: EstadoDelPaquete, nota: Texto | null): Texto | null {
   if (nota?.clave !== "pagoFalta" || e.ordenDeOtraCantidad === null || !e.falta) return nota;
@@ -278,7 +279,7 @@ function conAvisoPrevio(e: Pick<EstadoDelPaquete, "ordenDeOtraCantidad">, linea:
  */
 function vistaMirandoSola(e: EstadoDelPaquete, o: OrdenDePago, error: Texto | null, cerrar: BotonDelPaquete): VistaDelPaquete {
   const linea = lineaSola(e, o, !!error);
-  const panel = panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, false, e.noLlego);
+  const panel = panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, false, e.noLlego, e.falta);
   const texto = (accion: AccionDelPaquete, clave: string): BotonDelPaquete => boton(accion, clave, { forma: "texto" });
   const tras30 = e.tarda && !error ? [texto("ya-pague", "pagoYaPague"), ...(e.noLlego ? [] : [texto("no-llego", "pagoNoLlegoBoton")])] : [];
   const secundarios = e.buscando ? (e.yaPague ? [texto("mirar-ya", "pagoYaPague")] : []) : tras30;
@@ -322,6 +323,13 @@ function vistaDeCuantos(e: EstadoDelPaquete, p: ProductoALaVenta, u: NonNullable
   };
 }
 
+/**
+ * Ya se sabe que a la orden le llegó una parte y todavía falta. Con el saldo de la cuenta se pagaría el total de la orden
+ * (`PagoConSaldo.pagar`), de modo que lo ya llegado se pagaría dos veces: no se cobra nada, y los datos para pagar
+ * dicen lo que falta.
+ */
+const conPagoAMedias = (e: Pick<EstadoDelPaquete, "falta">): boolean => montoQueFalta(e.falta) !== null;
+
 /** Qué se ve en la ventana para lo que se sabe ahora. Una sola principal siempre. */
 export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
   const cerrar = boton("cerrar", "acctClose");
@@ -360,7 +368,7 @@ export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
   const buscando = ocupado("ya-pague", "pagoBuscando");
   const estado: Texto | null = e.buscando ? { clave: "pagoBuscando" } : null;
   // Con el saldo: la confirmación propia, el pago y después lo que diga el servidor (`pago-saldo.ts`).
-  if (e.medio === "saldo" && e.saldo) {
+  if (e.medio === "saldo" && e.saldo && !(e.saldoFase === "confirmar" && !e.incierto && conPagoAMedias(e))) {
     const mirando = e.saldoFase === "mirando" || e.incierto;
     const s = vistaDelSaldo({ idioma: e.idioma, saldo: e.saldo, fase: e.saldoFase, incierto: e.incierto, motivo: e.motivo, buscando: e.buscando, tarda: e.tarda, errorDelSondeo: mirando ? error : null }, o);
     const a = (b: { accion: string; clave: string; vars?: Record<string, string>; apagado: boolean; ocupado?: boolean }, forma?: "texto"): BotonDelPaquete => ({ ...b, accion: b.accion as AccionDelPaquete, ...(forma ? { forma } : {}) });
@@ -384,7 +392,7 @@ export function vistaDelPaquete(e: EstadoDelPaquete): VistaDelPaquete {
   return {
     textos: linea.textos,
     // Estoy en Bolivia lleva a la compra con QR, que es de paquetes fijos: con el producto por unidad no se ofrece.
-    panel: panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, e.cambio && !e.elegido?.unidad, e.noLlego),
+    panel: panelDe(o, e.correo, e.idioma, e.corto ? textoDelCorto(e.corto, e.idioma) : null, e.cambio && !e.elegido?.unidad, e.noLlego, e.falta),
     nota: conOtraCantidad(e, conDados(e, linea.nota)),
     error,
     secundarios,
@@ -709,6 +717,14 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     const ord = e.orden;
     const saldo = c.saldo;
     if (!saldo || !ord || e.medio !== "saldo" || e.saldoFase !== "confirmar" || e.incierto) return;
+    // Con un pago a medias ya conocido no se cobra nada del saldo: pagaría el total, con lo ya llegado de más. Va por los
+    // datos para pagar de siempre, que dicen lo que falta (lo mismo que con una orden de otra cantidad, en `pedir`).
+    if (conPagoAMedias(e)) {
+      e.medio = "app";
+      e.motivo = null;
+      e.error = null;
+      return pintar();
+    }
     e.saldoFase = "pagando";
     e.motivo = null;
     e.error = null;

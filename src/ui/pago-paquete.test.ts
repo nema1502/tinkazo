@@ -8,6 +8,7 @@ import { setLang, t } from "../i18n";
 import type { ErrorDeAlta, OrdenDePago, PagoDeOrden, ResultadoDeAlta } from "../stellar/alta-api";
 import { memoIdDe } from "../stellar/alta-api";
 import type { Oferta, ProductoALaVenta } from "../stellar/alta-oferta";
+import { USDC_MAINNET } from "../stellar/pagos";
 import {
   type CompraDePaquetes,
   type EstadoDelPaquete,
@@ -131,7 +132,8 @@ describe("la tabla de la ventana", () => {
                         expect(fase).toBe("pagando");
                         expect(v.panel.destino).toBe(DESTINO);
                         expect(v.panel.nota).toBe("tk:o:ABCD2345");
-                        expect(v.panel.usdc).toBe("9");
+                        // Con un pago a medias, lo que falta (9 menos 4,5), nunca el total.
+                        expect(v.panel.usdc).toBe(falta ? "4.5" : "9");
                       }
                       // Una nota vencida sin nada pagado no se muestra para pagar.
                       if (fase === "pagando" && conOrden && vencida && !falta) expect(v.panel).toBeNull();
@@ -1065,5 +1067,115 @@ describe("los blancos de toque del contador", () => {
       expect(b?.className).toBe("pago-contador-boton");
       expect(b?.type).toBe("button");
     }
+  });
+});
+
+describe("el monto del panel con un pago a medias", () => {
+  /** La orden del caso real: 50 sorteos por 25 dólares, con el enlace como lo arma el servidor. */
+  const DE_50: OrdenDePago = {
+    ...orden("ABCD2345", "sorteo", "25"),
+    sorteos: 50,
+    enlace: `web+stellar:pay?${new URLSearchParams({ destination: DESTINO, amount: "25", asset_code: "USDC", asset_issuer: USDC_MAINNET.issuer, memo: "tk:o:ABCD2345", memo_type: "MEMO_TEXT" }).toString()}`,
+  };
+  const LLEGARON_040 = ok<PagoDeOrden>({ pagada: false, recibido: "0.4", total: "25", minimo: "23.75" });
+  const monto = (): string => panel()?.querySelector('[data-dato="monto"]')?.textContent ?? "";
+  const cantidadDe = (e: string | null | undefined): string | null => new URLSearchParams((e ?? "").slice("web+stellar:pay?".length)).get("amount");
+  const mas = (): HTMLDetailsElement => panel()?.querySelector('details[data-pago="detalles"]') as HTMLDetailsElement;
+  let copiado: string[] = [];
+
+  beforeEach(() => {
+    copiado = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async (x: string) => void copiado.push(x)) } });
+  });
+
+  async function aPagar(srv: ReturnType<typeof servidorFalso>): Promise<void> {
+    await abrir(srv);
+    await tocar(principal());
+  }
+
+  it("a la orden de 25 le llegaron 0,40: el Monto es lo que falta, lo que copia es 24.6 y el enlace lleva 24.6", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [LLEGARON_040];
+    await aPagar(srv);
+    expect(monto()).toBe("24,60 USDC");
+    (panel()?.querySelector('[data-copiar="monto"]') as HTMLButtonElement).click();
+    await pasa();
+    expect(copiado.at(-1)).toBe("24.6");
+    // El QR (en Más detalles) y Abrir en mi app de pagos llevan lo que falta, no el total.
+    const app = panel()?.querySelector("a[data-pago='app']");
+    expect(mas().contains(app ?? null)).toBe(true);
+    expect(cantidadDe(app?.getAttribute("href"))).toBe("24.6");
+    // La nota de siempre ya decía cuánto falta, y no cambia.
+    expect(lineas()).toEqual(["Compra anterior de 50 sorteos. Mandá 24,60 dólares más con la misma nota."]);
+  });
+
+  it("en inglés, el monto con punto", async () => {
+    setLang("en");
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [LLEGARON_040];
+    await aPagar(srv);
+    expect(monto()).toBe("24.60 USDC");
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("24.6");
+  });
+
+  it("antes de saber cuánto llegó, el total de la orden; cuando llega, pasa a lo que falta, y Más detalles sigue abierto", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    let soltar: (r: ResultadoDeAlta<PagoDeOrden>) => void = () => undefined;
+    srv.compra.pago.mockImplementationOnce(() => new Promise<ResultadoDeAlta<PagoDeOrden>>((res) => (soltar = res)));
+    await aPagar(srv);
+    expect(monto()).toBe("25 USDC");
+    mas().open = true;
+    soltar(LLEGARON_040);
+    await pasa();
+    expect(monto()).toBe("24,60 USDC");
+    expect(mas().open).toBe(true);
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("24.6");
+  });
+
+  it("con un paquete fijo, que lo que llegó se completa mandando lo que falta, en el monto y en el enlace", async () => {
+    const srv = servidorFalso([P10]);
+    srv.s.ordenes = [ok({ ...DE_50, producto: "p10", sorteos: 10, usdc: "9", enlace: DE_50.enlace.replace("amount=25", "amount=9") })];
+    srv.s.pagos = [ok({ pagada: false, recibido: "4.5", total: "9", minimo: "8.55" })];
+    await abrir(srv);
+    await tocar(principal());
+    expect(monto()).toBe("4,50 USDC");
+    expect(cantidadDe(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href"))).toBe("4.5");
+    expect(texto()).toContain("Llegaron 4,50 de 9 USDC. Mandá lo que falta con la misma nota.");
+  });
+
+  it("sin nada llegado, todo como hoy: el total y el enlace de la orden", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "0", total: "25", minimo: "23.75" })];
+    await aPagar(srv);
+    expect(monto()).toBe("25 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toBe(DE_50.enlace);
+    (panel()?.querySelector('[data-copiar="monto"]') as HTMLButtonElement).click();
+    await pasa();
+    expect(copiado.at(-1)).toBe("25");
+  });
+
+  it("con lo recibido igual o mayor que el total (el servidor no lo da por pagado), el panel sigue con el total y su enlace", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok(DE_50)];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "25", total: "25", minimo: "23.75" })];
+    await aPagar(srv);
+    expect(monto()).toBe("25 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")?.getAttribute("href")).toBe(DE_50.enlace);
+  });
+
+  it("si el enlace con lo que falta no se puede comprobar, no hay QR ni Abrir en mi app, y el Monto es lo que falta", async () => {
+    const srv = servidorFalso([SORTEO]);
+    srv.s.ordenes = [ok({ ...DE_50, enlace: `${DE_50.enlace}&msg=hola` })];
+    srv.s.pagos = [LLEGARON_040];
+    await aPagar(srv);
+    expect(monto()).toBe("24,60 USDC");
+    expect(panel()?.querySelector("a[data-pago='app']")).toBeNull();
+    expect(panel()?.querySelector("img.pago-qr")).toBeNull();
+    expect(panel()?.querySelector('[data-copiar="destino"]')).toBeTruthy();
+    expect(panel()?.querySelector('[data-copiar="nota"]')).toBeTruthy();
   });
 });

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
 import type { OrdenDePago } from "../stellar/alta-api";
-import { memoIdDe } from "../stellar/alta-api";
+import { enlaceConMonto, memoIdDe } from "../stellar/alta-api";
 import type { ProductoALaVenta } from "../stellar/alta-oferta";
 import { ACCESO_LIBRE, type AccesoEnLaVista, type EntradaVista, type PagoEnLaVista, type Vista, activarPermitido, faltaElAcceso, pagoInicial, vistaDe } from "./cuenta-lista-estado";
-import { MEDIOS_DE_PAGO, type MedioDePago } from "./pago-vista";
+import { MEDIOS_DE_PAGO, type MedioDePago, montoQueFalta } from "./pago-vista";
 
 /**
  * «Dejá tu cuenta lista» con la compra del primer paquete (las filas del pago), sin DOM. Lo que no se negocia:
@@ -161,14 +161,16 @@ describe("las reglas de todas las filas", () => {
     }
   });
 
-  it("los datos de pago que se muestran son los de la orden, tal cual, y sin orden no se muestra ninguno", () => {
+  it("los datos de pago que se muestran son los de la orden, tal cual (con un pago a medias, lo que falta), y sin orden no se muestra ninguno", () => {
     for (const e of todas()) {
       const vista = vistaDe(e);
       for (const c of vista.cajas) {
         if (!c.pago) continue;
         const o = e.acceso?.pago?.orden as OrdenDePago;
         expect(o, JSON.stringify(e.acceso)).toBeTruthy();
-        expect(c.pago).toMatchObject({ destino: o.destino, usdc: o.usdc, nota: o.nota, enlace: o.enlace, vence: o.vence });
+        // Con un pago a medias, el monto y el enlace son lo que falta; el enlace de prueba no se puede comprobar y no se muestra.
+        const resto = montoQueFalta(e.acceso?.pago?.falta);
+        expect(c.pago).toMatchObject({ destino: o.destino, usdc: resto ?? o.usdc, nota: o.nota, enlace: resto === null ? o.enlace : enlaceConMonto(o, resto), vence: o.vence });
       }
       if (!e.acceso?.pago?.orden) expect(vista.cajas.some((c) => c.pago), JSON.stringify(e.acceso)).toBe(false);
     }
@@ -352,6 +354,8 @@ describe("las filas, una por una", () => {
     expect(vista.cajas[0]?.nota).toEqual({ clave: "pagoFalta", vars: { recibido: "1,50", total: "2,50" } });
     expect(vista.cajas[0]?.pago?.nota).toBe(ORDEN.nota);
     expect(vista.principal).toMatchObject({ accion: "ya-pague" });
+    // El panel pide lo que falta (2,5 menos 1,5), no el total de la orden.
+    expect(vista.cajas[0]?.pago).toMatchObject({ usdc: "1", monto: "1" });
   });
 
   it("si mirar el pago no salió: el motivo, y «Probar de nuevo» vuelve a mirar", () => {

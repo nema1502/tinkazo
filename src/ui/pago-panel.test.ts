@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { pintarQr } = vi.hoisted(() => ({ pintarQr: vi.fn(async (_img: HTMLImageElement, _texto: string, _ancho?: number) => true) }));
 vi.mock("./qr", () => ({ pintarQr }));
 
-import { memoIdDe } from "../stellar/alta-api";
+import { type OrdenDePago, memoIdDe } from "../stellar/alta-api";
 import { setLang, t } from "../i18n";
+import { USDC_MAINNET } from "../stellar/pagos";
 import { armarPanelDePago, panelDeLaOrden } from "./pago-panel";
-import type { PanelDePago } from "./pago-vista";
+import { type PanelDePago, montoQueFalta, panelDe } from "./pago-vista";
 
 /**
  * Los datos para pagar, en pantalla: a qué cuenta, cuánto y con qué nota, cada uno con «Copiar»; el QR del enlace de
@@ -261,5 +262,118 @@ describe("el panel de una orden se reusa mientras nada cambie", () => {
     expect(b).toBe(a);
     expect(b.el).toBe(a.el);
     expect(pintarQr).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("el monto de un pago a medias", () => {
+  const CUENTA = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+  /** Una orden de 50 sorteos por 25 dólares, con el enlace como lo arma el servidor. */
+  const ORDEN: OrdenDePago = {
+    id: "ABCD2345",
+    producto: "sorteo",
+    usdc: "25",
+    sorteos: 50,
+    destino: CUENTA,
+    nota: "tk:o:ABCD2345",
+    memoId: memoIdDe("ABCD2345") as string,
+    enlace: `web+stellar:pay?${new URLSearchParams({ destination: CUENTA, amount: "25", asset_code: "USDC", asset_issuer: USDC_MAINNET.issuer, memo: "tk:o:ABCD2345", memo_type: "MEMO_TEXT" }).toString()}`,
+    vence: Date.UTC(2026, 10, 14),
+  };
+  const LLEGARON_040 = { recibido: "0.4", total: "25" };
+  const cantidadDelEnlace = (e: string | null): string | null => new URLSearchParams((e ?? "").slice("web+stellar:pay?".length)).get("amount");
+
+  it("con una parte llegada, el panel dice lo que falta: el monto a la vista, lo que copia y el enlace", async () => {
+    const p = panelDe(ORDEN, "a•••@gmail.com", "es", null, false, false, LLEGARON_040);
+    expect(p.usdc).toBe("24.6");
+    expect(p.monto).toBe("24,60");
+    expect(cantidadDelEnlace(p.enlace)).toBe("24.6");
+    const el = armarPanelDePago(p);
+    document.body.append(el);
+    expect(valor(el, "monto")).toBe("24,60 USDC");
+    copiar(el, "monto").click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(copiado.at(-1)).toBe("24.6");
+    // El QR y Abrir en mi app de pagos llevan lo que falta, no el total.
+    expect(cantidadDelEnlace(pintarQr.mock.calls.at(-1)?.[1] ?? null)).toBe("24.6");
+    expect(cantidadDelEnlace(el.querySelector("a[data-pago='app']")?.getAttribute("href") ?? null)).toBe("24.6");
+    // La cuenta, la nota y el activo no se tocan.
+    expect(p.destino).toBe(CUENTA);
+    expect(p.nota).toBe("tk:o:ABCD2345");
+    expect(new URLSearchParams((p.enlace ?? "").slice("web+stellar:pay?".length)).get("memo")).toBe("tk:o:ABCD2345");
+  });
+
+  it("en inglés, el monto con punto", () => {
+    setLang("en");
+    const p = panelDe(ORDEN, "", "en", null, false, false, LLEGARON_040);
+    expect(valor(armarPanelDePago(p), "monto")).toBe("24.60 USDC");
+    expect(p.usdc).toBe("24.6");
+    setLang("es");
+  });
+
+  it("sin una parte llegada, todo como hoy: el total de la orden y su enlace, tal cual", async () => {
+    for (const falta of [undefined, null]) {
+      const p = panelDe(ORDEN, "", "es", null, false, false, falta);
+      expect(p.usdc, String(falta)).toBe("25");
+      expect(p.monto).toBe("25");
+      expect(p.enlace).toBe(ORDEN.enlace);
+    }
+    // Nada llegado no es un pago a medias.
+    expect(montoQueFalta({ recibido: "0", total: "25" })).toBeNull();
+    expect(panelDe(ORDEN, "", "es", null, false, false, { recibido: "0", total: "25" }).enlace).toBe(ORDEN.enlace);
+  });
+
+  it("con lo recibido igual o mayor que el total, o ilegible, no inventa un monto cero ni negativo: queda el total", () => {
+    for (const recibido of ["25", "25.0000000", "30", "x", "-1"]) {
+      expect(montoQueFalta({ recibido, total: "25" }), recibido).toBeNull();
+      const p = panelDe(ORDEN, "", "es", null, false, false, { recibido, total: "25" });
+      expect(p.usdc, recibido).toBe("25");
+      expect(p.enlace, recibido).toBe(ORDEN.enlace);
+    }
+  });
+
+  it("lo que falta se escribe sin ceros de más, con hasta siete decimales", () => {
+    expect(montoQueFalta({ recibido: "0.4", total: "25" })).toBe("24.6");
+    expect(montoQueFalta({ recibido: "5", total: "25" })).toBe("20");
+    expect(montoQueFalta({ recibido: "24", total: "25" })).toBe("1");
+    expect(montoQueFalta({ recibido: "24.9999999", total: "25" })).toBe("0.0000001");
+    expect(montoQueFalta({ recibido: "0.1000000", total: "0.50" })).toBe("0.4");
+    expect(montoQueFalta({ recibido: "4.5", total: "9" })).toBe("4.5");
+    expect(montoQueFalta(null)).toBeNull();
+  });
+
+  it("si el enlace con lo que falta no se puede comprobar, no hay QR ni Abrir en mi app, y el monto sigue siendo lo que falta", () => {
+    const conMas: OrdenDePago = { ...ORDEN, enlace: `${ORDEN.enlace}&callback=url%3Ahttps%3A%2F%2Fmalo.example` };
+    const p = panelDe(conMas, "", "es", null, false, false, LLEGARON_040);
+    expect(p.enlace).toBeNull();
+    expect(p.usdc).toBe("24.6");
+    pintarQr.mockClear();
+    const el = armarPanelDePago(p);
+    expect(valor(el, "monto")).toBe("24,60 USDC");
+    expect(el.querySelector("img.pago-qr")).toBeNull();
+    expect(el.querySelector("a[data-pago='app']")).toBeNull();
+    expect(pintarQr).not.toHaveBeenCalled();
+    // Los datos con su Copiar, y Más detalles con su contenido, siguen ahí.
+    expect(copiar(el, "destino")).toBeTruthy();
+    expect(el.querySelector('details[data-pago="detalles"]')).not.toBeNull();
+  });
+
+  it("nunca se ve un enlace con el total cuando ya llegó una parte", () => {
+    for (const orden of [ORDEN, { ...ORDEN, enlace: "web+stellar:pay?destination=x&amount=25" }, { ...ORDEN, enlace: "https://malo.example" }]) {
+      const p = panelDe(orden, "", "es", null, false, false, LLEGARON_040);
+      expect(cantidadDelEnlace(p.enlace) === "25", orden.enlace).toBe(false);
+    }
+  });
+
+  it("al llegar una parte, el panel se arma de nuevo con lo que falta y Más detalles queda como estaba", () => {
+    const a = panelDeLaOrden(null, panelDe(ORDEN, "", "es"), "es");
+    (a.el.querySelector('details[data-pago="detalles"]') as HTMLDetailsElement).open = true;
+    expect(valor(a.el, "monto")).toBe("25 USDC");
+    const b = panelDeLaOrden(a, panelDe(ORDEN, "", "es", null, false, false, LLEGARON_040), "es");
+    expect(b.el).not.toBe(a.el);
+    expect(valor(b.el, "monto")).toBe("24,60 USDC");
+    expect((b.el.querySelector('details[data-pago="detalles"]') as HTMLDetailsElement).open).toBe(true);
+    // Con lo mismo, el mismo panel; con otra cantidad llegada, otro.
+    expect(panelDeLaOrden(b, panelDe(ORDEN, "", "es", null, false, false, { ...LLEGARON_040 }), "es")).toBe(b);
+    expect(valor(panelDeLaOrden(b, panelDe(ORDEN, "", "es", null, false, false, { recibido: "5", total: "25" }), "es").el, "monto")).toBe("20 USDC");
   });
 });

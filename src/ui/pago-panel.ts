@@ -11,7 +11,9 @@ import { pintarQr } from "./qr";
  * su propia pantalla) y Abrir en mi app de pagos, entre otras cosas.
  *
  * Todo sale del panel, que sale de la orden del servidor (`pago-vista.ts`, `panelDe`), tal cual: lo que se copia es
- * exactamente lo que mandó el servidor (el monto, con su punto), y el enlace no se toca. Ningún botón nombra una moneda.
+ * exactamente lo que mandó el servidor (el monto, con su punto), y el enlace no se toca. La excepción es un pago a
+ * medias: el monto y el enlace son lo que falta, no el total de la orden (quien copia el total paga de más), y si ese
+ * enlace no se puede armar comprobado, no hay QR ni Abrir en mi app de pagos. Ningún botón nombra una moneda.
  */
 
 /** Lo que mide el QR, en px de CSS: entra en la caja de un celular de 320 px. */
@@ -87,6 +89,32 @@ function dato(contenedor: HTMLElement, o: { dato: string; etiqueta: string; valo
   contenedor.append(fila);
 }
 
+/** El QR del enlace de pago y Abrir en mi app de pagos, para plegar en Más detalles. */
+function enlaceDePago(enlace: string): HTMLElement[] {
+  const caja = document.createElement("div");
+  caja.className = "pago-qr-caja";
+  const img = document.createElement("img");
+  img.className = "pago-qr";
+  img.alt = t("pagoQrAlt");
+  img.width = LADO_QR;
+  img.height = LADO_QR;
+  const ayuda = document.createElement("p");
+  ayuda.className = "pago-et pago-qr-ayuda";
+  ayuda.textContent = t("pagoQrAyuda");
+  caja.append(img, ayuda);
+  void pintarQr(img, enlace, LADO_QR).then(
+    (ok) => ok || caja.remove(),
+    () => caja.remove(),
+  );
+
+  const app = document.createElement("a");
+  app.className = "cl-secundario pago-app";
+  app.dataset.pago = "app";
+  app.setAttribute("href", enlace);
+  app.textContent = t("pagoAbrirApp");
+  return [caja, app];
+}
+
 /**
  * El panel, armado una vez por orden: quien lo muestra lo vuelve a usar mientras no cambie nada de lo que dice (`panelDeLaOrden`).
  * `alCambiar`: el toque de Estoy en Bolivia, si el panel lo ofrece (sin quien lo atienda, no se pinta). `abierto`: Más
@@ -113,28 +141,6 @@ export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => 
   dato(el, { dato: "monto", etiqueta: t("pagoMonto"), valor: `${p.monto} USDC`, copia: p.usdc });
   dato(el, { dato: "nota", etiqueta: t("compraNotaRotulo"), valor: p.nota, copia: p.nota });
   dato(el, { dato: "destino", etiqueta: t("pagoCuenta"), valor: p.cuentaCorta, copia: p.destino });
-
-  const caja = document.createElement("div");
-  caja.className = "pago-qr-caja";
-  const img = document.createElement("img");
-  img.className = "pago-qr";
-  img.alt = t("pagoQrAlt");
-  img.width = LADO_QR;
-  img.height = LADO_QR;
-  const ayuda = document.createElement("p");
-  ayuda.className = "pago-et pago-qr-ayuda";
-  ayuda.textContent = t("pagoQrAyuda");
-  caja.append(img, ayuda);
-  void pintarQr(img, p.enlace, LADO_QR).then(
-    (ok) => ok || caja.remove(),
-    () => caja.remove(),
-  );
-
-  const app = document.createElement("a");
-  app.className = "cl-secundario pago-app";
-  app.dataset.pago = "app";
-  app.setAttribute("href", p.enlace);
-  app.textContent = t("pagoAbrirApp");
 
   // Con saldo en la cuenta que no alcanza, al final de los datos (para que no se lea como lo que hay que mandar): cuánto
   // hay y cuánto falta, como dato y sin nada que copiar.
@@ -173,7 +179,8 @@ export function armarPanelDePago(p: PanelDePago, o: { alCambiar?: (e: Event) => 
   usoMemo.className = "pago-detalle";
   usoMemo.textContent = t("pagoMemoNumUso");
   mas.append(usoMemo);
-  mas.append(caja, app);
+  // Sin enlace comprobado (con un pago a medias que no se pudo armar), ni el QR ni Abrir: los datos con su Copiar alcanzan.
+  if (p.enlace !== null) mas.append(...enlaceDePago(p.enlace));
   el.append(mas);
   return el;
 }
@@ -188,12 +195,12 @@ export interface PanelArmado {
 /**
  * El panel de esta orden: el mismo elemento mientras no cambie nada de lo que muestra (la orden, el idioma, el cambio,
  * el renglón del saldo y lo plegado en Más detalles). Si cambia algo, por ejemplo cuando después de No llegó se suman
- * casos a Más detalles, se arma de nuevo, y si es la misma orden, Más detalles queda abierto o cerrado como estaba.
- * `previo`: el que ya se armó.
+ * casos a Más detalles, o cuando llega una parte y el monto pasa a ser lo que falta, se arma de nuevo, y si es la misma
+ * orden, Más detalles queda abierto o cerrado como estaba. `previo`: el que ya se armó.
  */
 export function panelDeLaOrden(previo: PanelArmado | null, p: PanelDePago, idioma: string, o: { alCambiar?: (e: Event) => void } = {}): PanelArmado {
-  const orden = `${p.nota}|${p.destino}|${p.usdc}|${p.enlace}|${p.vence}|${p.memoId}`;
-  const clave = `${orden}|${p.correo}|${p.cambio ? "qr" : ""}|${p.detalles.map((x) => x.clave).join(",")}|${JSON.stringify(p.saldo ?? null)}|${idioma}`;
+  const orden = `${p.nota}|${p.destino}|${p.vence}|${p.memoId}`;
+  const clave = `${orden}|${p.usdc}|${p.enlace}|${p.correo}|${p.cambio ? "qr" : ""}|${p.detalles.map((x) => x.clave).join(",")}|${JSON.stringify(p.saldo ?? null)}|${idioma}`;
   if (previo?.clave === clave) return previo;
   const abierto = previo?.orden === orden && previo.el.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]')?.open === true;
   return { orden, clave, el: armarPanelDePago(p, { ...o, abierto }) };

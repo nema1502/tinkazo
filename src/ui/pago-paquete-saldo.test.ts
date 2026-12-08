@@ -239,6 +239,8 @@ describe("pagar con el saldo", () => {
     await tocar(principal());
     expect(srv.pagar).not.toHaveBeenCalled();
     expect(panel()).toBeTruthy();
+    // Y el panel dice lo que falta (9 menos 4), no el total de la orden.
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("5 USDC");
   });
 
   it("antes de pagar se pregunta por la orden: sin respuesta no se manda nada y se puede probar de nuevo", async () => {
@@ -321,6 +323,42 @@ describe("pagar con el saldo una orden de otra cantidad", () => {
     expect(panel()).toBeNull();
     await tocar(principal());
     expect(srv.pagar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("el saldo con un pago a medias ya conocido", () => {
+  const medias = { recibido: "0.4", total: "9" };
+  const estado = (o: Partial<EstadoDelPaquete> = {}): EstadoDelPaquete => ({
+    ...paqueteInicial("es", "a•••@gmail.com"),
+    fase: "pagando",
+    paquetes: [P10],
+    elegido: P10,
+    orden: orden(),
+    medio: "saldo",
+    saldo: "12.5000000",
+    saldoFase: "confirmar",
+    ...o,
+  });
+
+  it("sin pago a medias, la confirmación de pagar con el saldo, como siempre", () => {
+    const v = vistaDelPaquete(estado({ falta: null }));
+    expect(v.panel).toBeNull();
+    expect(v.principal.accion).toBe("saldo-pagar");
+  });
+
+  it("con un pago a medias conocido no se ofrece pagar con el saldo (pagaría el total): se ven los datos para pagar", () => {
+    const v = vistaDelPaquete(estado({ falta: medias }));
+    expect(v.panel).not.toBeNull();
+    expect(v.panel?.usdc).toBe("8.6");
+    expect(v.principal.accion).toBe("ya-pague");
+    expect([v.principal, ...v.secundarios].some((b) => b.accion === "saldo-pagar")).toBe(false);
+  });
+
+  it("con el pago ya mandado (mirando o sin saber si salió), la vista del saldo sigue como estaba", () => {
+    for (const o of [{ saldoFase: "mirando" as const }, { incierto: true }]) {
+      const v = vistaDelPaquete(estado({ falta: medias, ...o }));
+      expect(v.panel, JSON.stringify(o)).toBeNull();
+    }
   });
 });
 
