@@ -424,9 +424,10 @@ export class Portero {
    * `POST /v1/sorteo`: manda el `draw` de un sorteo desde la cuenta sorteadora, con la firma de la ronda que ya calculó
    * el navegador (96 bytes en hexadecimal). La persona no firma nada. Solo en mainnet con `SORTEO_SERVIDOR=1`.
    *
-   *   0. antes de leer nada: si la sorteadora está con otro sorteo y el servicio no conoce este (ningún `draw` suyo lo dejó
-   *      atado a un sello, `loConoce`), `503 ocupado` en el acto, sin leer ni simular. Con el mismo sorteo, o con uno que el
-   *      servicio ya pidió, sigue: el ya sorteado y el repetido los contesta el punto 2.
+   *   0. antes de leer nada: si la sorteadora está con otro sorteo y el servicio no conoce este (no pagó ningún `draw` suyo
+   *      por ninguno de los dos caminos, `loConoce`), `503 ocupado` en el acto, sin leer ni simular. Con el mismo sorteo, con
+   *      uno que el servicio ya pagó, aunque no lo haya podido atar a un sello, o si no se puede saber, sigue: el ya sorteado y
+   *      el repetido los contesta el punto 2.
    *   1. lee el sorteo con `get_raffle` (solo lectura) y exige que el organizador esté en el libro y que su sello lo haya
    *      pagado el portero (una fila de `sellos_portero` con el mismo organizador, huella y ronda): si no, 403;
    *   2. ya sorteado, `{ya:true}`; ya pedido y en camino, el mismo hash;
@@ -612,15 +613,18 @@ export class Portero {
   }
 
   /**
-   * Si el servicio ya sabe algo de este sorteo, sin leer la red: un `draw` suyo de este sorteo, pagado por cualquiera de los
-   * dos caminos, lo dejó atado a su sello (`Cupos.sorteoAtado`). Un sorteo así puede estar ya sorteado o tener ese `draw` en
-   * camino, y eso lo contesta el camino de siempre (`{ya:true}` o `yaPedido`), que para dar con el sello lee `get_raffle`. Un
-   * pedido igual al que está en curso ni llega acá: comparte ese trabajo (`vuelos`). Si no se puede saber (la tabla no está o
-   * no se dejó leer), sí: el pedido sigue el camino de siempre, como antes del ocupado temprano.
+   * Si el servicio ya sabe algo de este sorteo, sin leer la red: pagó un `draw` suyo de este sorteo por cualquiera de los dos
+   * caminos (`Cupos.sorteoConocido`). Lo anotó en `sorteos_conocidos` al reservarlo, también si no lo pudo atar a un sello (el
+   * de un sorteo gemelo, que ya no tiene sello libre), o lo dejó atado a su sello en `sorteos_de_sellos`. Un sorteo así puede
+   * estar ya sorteado o tener ese `draw` en camino, y eso lo contesta el camino de siempre (`{ya:true}` o `yaPedido`), que
+   * para dar con el sello lee `get_raffle`. Un pedido igual al que está en curso ni llega acá: comparte ese trabajo
+   * (`vuelos`). Si no se puede saber (falta una de las dos tablas, una no se dejó leer o una anotación falló desde que arrancó
+   * el objeto), sí: el pedido sigue el camino de siempre, como antes del ocupado temprano. Con `SOLO_SELLOS_PORTERO` en "0" el
+   * `draw` que paga `POST /v1/patrocinio` no se anota (sin la regla no se lee su sorteo), y ese sorteo no se conoce.
    */
   private loConoce(id: bigint): boolean {
     const contrato = this.cfg.contractId;
-    return contrato === null || this.cupos.sorteoAtado(contrato, id.toString()) !== false;
+    return contrato === null || this.cupos.sorteoConocido(contrato, id.toString()) !== false;
   }
 
   // La misma respuesta y el mismo registro para el ocupado de las dos miradas.
@@ -642,14 +646,21 @@ export class Portero {
   }
 
   /**
-   * Ata el sello a este sorteo si es el primer `draw` que el portero paga con él (`Cupos.atarSorteo`): así un sello pagado
-   * respalda los premios y las altas de quien ganó de un solo sorteo, y no de cada sorteo igual sellado por fuera. Nunca hace
-   * fallar al sorteo: si no se pudo, se anota, y ese sorteo queda sin premios ni altas por el portero (el lado seguro).
+   * Primero anota el sorteo como conocido (`Cupos.anotarSorteoConocido`): el servicio pagó su `draw` y desde ahí lo reconoce
+   * en el acto con la sorteadora tomada (`loConoce`), aunque no se pueda atar a un sello. Después ata el sello a este sorteo
+   * si es el primer `draw` que el portero paga con él (`Cupos.atarSorteo`): así un sello pagado respalda los premios y las
+   * altas de quien ganó de un solo sorteo, y no de cada sorteo igual sellado por fuera. Se llama justo después de reservar,
+   * sin ningún await en el medio. Nunca hace fallar al sorteo: lo que no se pudo queda en el registro. Sin la anotación, el
+   * servicio deja de cortar en el acto (no sabe qué pagó), y sin el atado, ese sorteo queda sin premios ni altas por el
+   * portero (el lado seguro).
    */
   private atarAlSello(selloHash: string, sorteo: bigint, draw: string, ahora: number): void {
     const contrato = this.cfg.contractId;
     if (contrato === null) {
       return;
+    }
+    if (!this.cupos.anotarSorteoConocido(contrato, String(sorteo), ahora)) {
+      this.registrar("error-interno", { donde: "anotar-sorteo", hash: corto(draw) });
     }
     if (!this.cupos.atarSorteo({ sello: selloHash, contrato, sorteo: String(sorteo), draw }, ahora)) {
       this.registrar("error-interno", { donde: "atar-sorteo", hash: corto(draw) });

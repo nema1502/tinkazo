@@ -163,6 +163,8 @@ let firmasSorteadora = 0;
 /** Lo que hace falta para armar otro objeto sobre los mismos cupos y la misma red (un reinicio). */
 let cfgActual: ReturnType<typeof leerConfig>;
 let registrarActual: ReturnType<typeof registrador>;
+/** El SQLite de la prueba, para armar otros cupos sobre la misma base: lo que queda de un objeto que se reinicia. */
+let sqlActual: ReturnType<typeof sqlDePrueba>;
 
 /** Si la llave del portero (la que firma el sobre) falla: para probar un error antes de mandar. */
 let romperSobre = false;
@@ -193,7 +195,8 @@ async function firmanteContado(): Promise<Firmante> {
 
 async function montar(env: Parameters<typeof leerConfig>[0] = {}) {
   red = new RedSorteo();
-  cupos = new Cupos(sqlDePrueba());
+  sqlActual = sqlDePrueba();
+  cupos = new Cupos(sqlActual);
   // Cada prueba anota en su propia lista: la sorteadora de una prueba anterior puede seguir esperando y anotar tarde.
   const propias: string[] = [];
   lineas = propias;
@@ -919,6 +922,131 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
     red.simulados = [];
     // Lee y simula como antes del ocupado temprano, y la segunda mirada contesta ocupado sin reservar, firmar ni mandar nada.
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    expect(red.simulados).toEqual(["get_raffle", "draw"]);
+    expect(draws()).toHaveLength(1);
+    expect(usados(b.publicKey()).sorteos).toBe(0);
+    abrir();
+    red.cerrarLedger();
+    await sor!.libre();
+  });
+
+  /**
+   * El servicio manda el sorteo 1 y entra. Después manda su gemelo, el 2 (mismo organizador, lista y ronda): ya no hay sello
+   * libre, así que el 2 queda sin atar en `sorteos_de_sellos`. Su envío queda pendiente en la red y la sorteadora, libre.
+   * Devuelve el hash del envío del 2.
+   */
+  async function gemeloEnCamino(): Promise<string> {
+    const org = admitida();
+    await selloDelPortero(org, 1n);
+    red.sorteos.set(2n, { organizador: org.publicKey(), lista: LISTA, ronda: RONDA });
+    red.unaPorCuenta = true;
+    red.alEsperar = () => red.cerrarLedger();
+    const primero = await p.sortear("1", FIRMA);
+    expect(primero).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+    // La alarma lo cierra: el sello queda libre para el draw de otro sorteo, pero ya atado al 1.
+    cupos.cerrar((primero.cuerpo as { hash: string }).hash, "ok", 50_000);
+    red.sorteos.set(1n, { organizador: org.publicKey(), lista: LISTA, ronda: RONDA, estado: "Drawn" });
+    // El 2 sale y no entra: la espera termina sin verlo y la sorteadora queda libre con el envío pendiente en la red.
+    red.alEsperar = () => {};
+    const gemelo = await p.sortear("2", FIRMA);
+    expect(gemelo).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+    expect(cupos.selloDelSorteo(CONTRATO, "2", { organizador: org.publicKey(), huellaLista: "ab".repeat(32), ronda: RONDA })).toBeNull();
+    expect(draws()).toHaveLength(2);
+    return (gemelo.cuerpo as { hash: string }).hash;
+  }
+
+  it("el gemelo que el servicio mandó sin sello libre no recibe ocupado con la sorteadora en otro: recibe su mismo envío", async () => {
+    const hash = await gemeloEnCamino();
+    await selloDelPortero(admitida(), 3n, new Uint8Array(32).fill(3));
+    const tercero = await quedaMandando("3");
+    const simulados = red.simulados.length;
+    const lecturas = red.lecturas;
+    // Pedido otra vez con la sorteadora en el 3, el 2 recibe lo de siempre: el mismo envío, del libro, sin mandar nada.
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 200, cuerpo: { hash, status: "DUPLICATE", estado: "enviado" } });
+    expect(red.simulados.slice(simulados)).toEqual(["get_raffle"]);
+    expect(registros("sorteo-ocupado")).toHaveLength(0);
+    // Un sorteo que el servicio nunca vio sigue recibiendo ocupado en el acto: cero lecturas y cero simulaciones.
+    expect(await p.sortear("9", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    expect(red.simulados.slice(simulados)).toEqual(["get_raffle"]);
+    expect(red.lecturas).toBe(lecturas);
+    expect(registros("sorteo-ocupado")).toHaveLength(1);
+    tercero.soltar();
+    // El 3 salió con la secuencia del envío pendiente del 2: la red no lo toma y no se paga nada.
+    expect(await tercero.respuesta).toEqual({ estado: 502, cuerpo: { motivo: "red", detalle: "ocupada" } });
+    expect(draws()).toHaveLength(3);
+    await sor!.libre();
+  });
+
+  it("el gemelo que ya entró recibe ya con la sorteadora en otro, sin mandar nada", async () => {
+    await gemeloEnCamino();
+    red.cerrarLedger();
+    const org = red.sorteos.get(2n)!.organizador;
+    red.sorteos.set(2n, { organizador: org, lista: LISTA, ronda: RONDA, estado: "Drawn" });
+    await selloDelPortero(admitida(), 3n, new Uint8Array(32).fill(3));
+    const tercero = await quedaMandando("3");
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 200, cuerpo: { ya: true } });
+    expect(registros("sorteo-ocupado")).toHaveLength(0);
+    tercero.soltar();
+    expect(await tercero.respuesta).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    expect(draws()).toHaveLength(3);
+    await sor!.libre();
+  });
+
+  it("después de reiniciar el objeto, el gemelo sigue siendo conocido: está en la base", async () => {
+    const hash = await gemeloEnCamino();
+    await selloDelPortero(admitida(), 3n, new Uint8Array(32).fill(3));
+    // Otro objeto sobre la misma base, con cupos y sorteadora nuevos: lo que vivía en la memoria no sigue.
+    cupos = new Cupos(sqlActual);
+    const o = await otroObjeto();
+    p = o.p;
+    sor = o.sor;
+    const tercero = await quedaMandando("3");
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 200, cuerpo: { hash, status: "DUPLICATE", estado: "enviado" } });
+    expect(registros("sorteo-ocupado")).toHaveLength(0);
+    tercero.soltar();
+    expect(await tercero.respuesta).toEqual({ estado: 502, cuerpo: { motivo: "red", detalle: "ocupada" } });
+    await sor!.libre();
+  });
+
+  it("sin la tabla de los sorteos conocidos no se sabe qué pagó: sin ocupado temprano, decide la segunda mirada", async () => {
+    cupos = new Cupos(sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS sorteos_conocidos/));
+    p = new Portero(cfgActual, cupos, red, await firmanteDelPortero(), patrocinadora.publicKey(), () => ahora, () => {}, registrarActual, null, sor);
+    const a = admitida();
+    const b = admitida();
+    await selloDelPortero(a, 1n);
+    await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
+    red.unaPorCuenta = true;
+    const abrir = trabarLaEspera();
+    // El sorteo sale igual: anotarlo no lo hace fallar, y queda en el registro sin el número del sorteo.
+    const primero = await p.sortear("1", FIRMA);
+    expect(primero).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    expect(registros("error-interno")).toEqual([{ evento: "error-interno", donde: "anotar-sorteo", hash: (primero.cuerpo as { hash: string }).hash.slice(0, 8) }]);
+    red.simulados = [];
+    // Lee y simula como antes del ocupado temprano, y la segunda mirada contesta ocupado sin reservar, firmar ni mandar nada.
+    expect(await p.sortear("2", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
+    expect(red.simulados).toEqual(["get_raffle", "draw"]);
+    expect(draws()).toHaveLength(1);
+    expect(usados(b.publicKey()).sorteos).toBe(0);
+    abrir();
+    red.cerrarLedger();
+    await sor!.libre();
+  });
+
+  it("si anotar un sorteo falla, desde ahí uno que no se encuentra no recibe el ocupado temprano: decide la segunda mirada", async () => {
+    cupos = new Cupos(sqlQueFallaEn(/INSERT OR IGNORE INTO sorteos_conocidos/));
+    p = new Portero(cfgActual, cupos, red, await firmanteDelPortero(), patrocinadora.publicKey(), () => ahora, () => {}, registrarActual, null, sor);
+    const a = admitida();
+    const b = admitida();
+    await selloDelPortero(a, 1n);
+    await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
+    red.unaPorCuenta = true;
+    const abrir = trabarLaEspera();
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    expect(registros("error-interno").map((x) => x.donde)).toEqual(["anotar-sorteo"]);
+    red.simulados = [];
     expect(await p.sortear("2", FIRMA)).toEqual({ estado: 503, cuerpo: { motivo: "ocupado" } });
     expect(red.simulados).toEqual(["get_raffle", "draw"]);
     expect(draws()).toHaveLength(1);

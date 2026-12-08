@@ -244,6 +244,17 @@ export class Cupos {
    */
   private sinSorteosDevueltos = false;
   private errorAlCrearSorteosDevueltos: string | null = null;
+  /**
+   * Si `sorteos_conocidos` no se creó al arrancar, y el error recortado. Sin ella el servicio no sabe en el acto qué sorteos
+   * pagó, y el ocupado temprano de `/v1/sorteo` deja de valer: cada pedido sigue el camino completo.
+   */
+  private sinSorteosConocidos = false;
+  private errorAlCrearSorteosConocidos: string | null = null;
+  /**
+   * Si una escritura en `sorteos_conocidos` falló desde que arrancó el objeto: un sorteo que no está ahí puede ser uno que el
+   * servicio pagó sin poder anotarlo. Vive en la memoria del objeto y dura hasta que se reinicie.
+   */
+  private sorteosConocidosDudosos = false;
 
   constructor(private readonly sql: Sql) {
     for (const q of [
@@ -271,6 +282,7 @@ export class Cupos {
     this.sumarColumnas();
     this.crearSorteosDeSellos();
     this.crearSorteosDevueltos();
+    this.crearSorteosConocidos();
   }
 
   /**
@@ -321,6 +333,33 @@ export class Cupos {
   /** El error al crear `sorteos_devueltos`, recortado (sin datos de nadie: es el de un `CREATE` fijo), o null. */
   errorDeSorteosDevueltos(): string | null {
     return this.errorAlCrearSorteosDevueltos;
+  }
+
+  /**
+   * Los sorteos cuyo `draw` pagó el servicio, por cualquiera de los dos caminos: el contrato y el número, en decimal, con la
+   * hora. Se anotan siempre, también cuando el `draw` no se puede atar a un sello (`atarSorteo`: un sorteo gemelo que ya no
+   * tiene sello libre, un sello que no está en `sellos_portero` o una escritura que falló). Es lo que deja al servicio
+   * reconocer en el acto un pedido repetido de un sorteo suyo (`sorteoConocido`). Se crea con su propio try/catch, como
+   * `sorteos_devueltos`: un `CREATE` que lanzara tumbaría el objeto entero. Nace vacía en un portero ya desplegado y se purga
+   * como `uso`.
+   */
+  private crearSorteosConocidos(): void {
+    try {
+      this.sql.exec("CREATE TABLE IF NOT EXISTS sorteos_conocidos (contrato TEXT NOT NULL, sorteo TEXT NOT NULL, ms INTEGER NOT NULL, PRIMARY KEY (contrato, sorteo))");
+    } catch (e) {
+      this.sinSorteosConocidos = true;
+      this.errorAlCrearSorteosConocidos = String(e instanceof Error ? e.message : e).slice(0, 120);
+    }
+  }
+
+  /** Si la tabla `sorteos_conocidos` no se pudo crear al arrancar: el servicio no contesta ocupado antes de leer ningún sorteo. */
+  faltaSorteosConocidos(): boolean {
+    return this.sinSorteosConocidos;
+  }
+
+  /** El error al crear `sorteos_conocidos`, recortado (es el de un `CREATE` fijo, sin datos de nadie), o null. */
+  errorDeSorteosConocidos(): string | null {
+    return this.errorAlCrearSorteosConocidos;
   }
 
   /**
@@ -828,17 +867,49 @@ export class Cupos {
   }
 
   /**
-   * Si el portero ya pagó un `draw` de este sorteo (el contrato y el número, en decimal) por cualquiera de los dos caminos:
-   * el primero lo dejó atado a su sello en `sorteos_de_sellos`, y un sello atado nunca se desata. Solo mira la base, nunca la
-   * red. null si no se puede saber: la tabla no está o la lectura falló. Nunca lanza.
+   * Anota que el servicio pagó un `draw` de este sorteo (el contrato y el número, en decimal). Si ya estaba, no cambia nada.
+   * Nunca lanza: lo llama el camino del sorteo, que no se puede caer por esto. false si la tabla no está o la escritura falló,
+   * y entonces, hasta que el objeto se reinicie, un sorteo que no se encuentra deja de darse por desconocido (`sorteoConocido`
+   * da null).
    */
-  sorteoAtado(contrato: string, sorteo: string): boolean | null {
-    if (this.sinSorteosDeSellos) return null;
-    try {
-      return this.filas("SELECT 1 AS n FROM sorteos_de_sellos WHERE contrato = ? AND sorteo = ? LIMIT 1", contrato, sorteo).length > 0;
-    } catch {
-      return null;
+  anotarSorteoConocido(contrato: string, sorteo: string, ahora: number): boolean {
+    if (this.sinSorteosConocidos) {
+      this.sorteosConocidosDudosos = true;
+      return false;
     }
+    try {
+      this.sql.exec("INSERT OR IGNORE INTO sorteos_conocidos (contrato, sorteo, ms) VALUES (?, ?, ?)", contrato, sorteo, ahora);
+      return true;
+    } catch {
+      this.sorteosConocidosDudosos = true;
+      return false;
+    }
+  }
+
+  /**
+   * Si el servicio pagó un `draw` de este sorteo (el contrato y el número, en decimal) por cualquiera de los dos caminos. Solo
+   * mira la base, nunca la red. true si está en `sorteos_conocidos` o atado a un sello en `sorteos_de_sellos`. false solo si
+   * se pudieron leer las dos tablas, ninguna lo tiene y ninguna escritura de `sorteos_conocidos` falló desde que arrancó el
+   * objeto. Si no, null: no se puede saber. Nunca lanza.
+   */
+  sorteoConocido(contrato: string, sorteo: string): boolean | null {
+    let dudoso = this.sorteosConocidosDudosos;
+    const tablas = [
+      { falta: this.sinSorteosConocidos, consulta: "SELECT 1 AS n FROM sorteos_conocidos WHERE contrato = ? AND sorteo = ? LIMIT 1" },
+      { falta: this.sinSorteosDeSellos, consulta: "SELECT 1 AS n FROM sorteos_de_sellos WHERE contrato = ? AND sorteo = ? LIMIT 1" },
+    ];
+    for (const t of tablas) {
+      if (t.falta) {
+        dudoso = true;
+        continue;
+      }
+      try {
+        if (this.filas(t.consulta, contrato, sorteo).length > 0) return true;
+      } catch {
+        dudoso = true;
+      }
+    }
+    return dudoso ? null : false;
   }
 
   /**
@@ -1053,6 +1124,8 @@ export class Cupos {
     this.sql.exec("DELETE FROM devoluciones WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones_pendientes WHERE ms < ?", ahora - PURGA_USO_MS);
     if (!this.sinSorteosDevueltos) this.sql.exec("DELETE FROM sorteos_devueltos WHERE ms < ?", ahora - PURGA_USO_MS);
+    // Los sorteos que pagó el servicio, con la misma ventana que `uso` y `reserva`: de ahí sale el repetido del camino completo.
+    if (!this.sinSorteosConocidos) this.sql.exec("DELETE FROM sorteos_conocidos WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM cuentas WHERE mes < ?", mesUtc(ahora - 400 * DIA_MS));
     // Lo del libro no se purga: es el registro de a quién se le dio acceso.
     this.sql.exec("DELETE FROM cuenta_app WHERE visto < ? AND permanente = 0", ahora - 400 * DIA_MS);
@@ -1085,6 +1158,8 @@ export class Cupos {
             devoluciones_pendientes: this.filas("SELECT * FROM devoluciones_pendientes ORDER BY ms, hash"),
             // Los sorteos que ya se devolvieron una vez, con la huella de su lista.
             sorteos_devueltos: this.sinSorteosDevueltos ? [] : this.filas("SELECT * FROM sorteos_devueltos ORDER BY ms, cuenta"),
+            // Los sorteos cuyo `draw` pagó el servicio, con la hora: los que reconoce en el acto con la sorteadora tomada.
+            sorteos_conocidos: this.sinSorteosConocidos ? [] : this.filas("SELECT * FROM sorteos_conocidos ORDER BY ms, sorteo"),
             sellos_portero: this.filas("SELECT * FROM sellos_portero ORDER BY ms"),
             ordenes: this.filas("SELECT * FROM ordenes ORDER BY creada"),
             pagos: this.filas("SELECT * FROM pagos ORDER BY ms"),
