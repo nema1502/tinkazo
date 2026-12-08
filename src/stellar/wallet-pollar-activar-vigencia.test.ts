@@ -617,6 +617,29 @@ describe("un voto sin respuesta no deja la página sin votar para siempre", () =
     expect(votos()).toBe("1");
   });
 
+  it("nuestro voto cortado, cerrar sesión con su lectura todavía en camino y que esa lectura falle con código: pendiente, sin dar el voto por contestado, y el candado sigue hasta los 65 s del voto", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 60000ms");
+    };
+    let fallarLaLectura!: (e: unknown) => void;
+    h.impl.get = () => new Promise<never>((_si, no) => (fallarLaLectura = no));
+    const r1 = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("get") === 1, "mira el pedido");
+    expect(candado.tomado()).toBe(true);
+    // Cerrar sesión deja el intento y borra la lista de los votados: la lectura del voto cortado sigue en camino.
+    await pollarWallet.disconnect();
+    await dejarCorrer();
+    expect(r1.valor).toBe("pendiente");
+    fallarLaLectura(new kit.PollarApiError("SDK_COSIGN_UPSTREAM_ERROR", { code: "SDK_COSIGN_UPSTREAM_ERROR" }));
+    await dejarCorrer();
+    // El voto pudo salir: un error de lectura no es una respuesta, y el candado no se suelta antes de tiempo.
+    expect(candado.tomado()).toBe(true);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - 1);
+    expect(candado.tomado()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(candado.tomado()).toBe(false);
+  });
+
   it("la firma previa que rechaza con el intento ya vencido: tarda, sin contar un voto fallado y sin voto", async () => {
     let rechazar!: (e: unknown) => void;
     h.impl.stamp = () => new Promise<string>((_si, no) => (rechazar = no));

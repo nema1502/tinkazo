@@ -3959,7 +3959,8 @@ class PollarWallet implements SubmittingWallet {
   /**
    * Un pedido que ya tiene un voto (de antes, o de este intento con la respuesta perdida): se lee con `sync`, y si sigue
    * pendiente, se espera un poco con `settle`. Nunca vota. Si una lectura no contesta (un corte de red o de tiempo),
-   * pendiente: se mira la cuenta. Después de nuestro voto cortado (`votamos`), o con un voto de esta página sobre ese
+   * pendiente: se mira la cuenta. Después de nuestro voto cortado (`votamos`, que vale aunque cerrar sesión ya haya
+   * borrado la lista de los votados mientras esta lectura seguía en camino), o con un voto de esta página sobre ese
    * pedido todavía sin respuesta y en su ventana, cualquier error de lectura es pendiente: no da el voto por contestado.
    * En los demás casos (un pedido ajeno, que ya traía un voto que esta página no mandó, o uno nuestro que ya tuvo
    * respuesta), un error que no es un corte sube con su motivo, como siempre.
