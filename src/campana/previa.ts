@@ -173,6 +173,8 @@ export function pintarLaCampana(
   publico: EstadoPublico,
   alEntrar: (sesion: SesionDelCelular) => void,
   entrada: EstadoDeEntrada = { desde: null, falla: null },
+  /** Una línea de estado que se muestra arriba de la acción, como el aviso de que la anotación sigue tras olvidar el celular. */
+  avisoDeEstado: string | null = null,
 ): () => void {
   const raiz = seccion(raizPrincipal, "#cmp-saber");
   if (!raiz) return () => undefined;
@@ -244,6 +246,11 @@ export function pintarLaCampana(
   pintarReglas(raiz, deps, publico.correo === true);
   const accion = caja("cmp-accion");
   raiz.append(accion);
+  if (avisoDeEstado) {
+    // Recibe el foco al aparecer (lo pone quien pinta), y así lo lee un lector de pantalla.
+    const nota = parrafo(accion, avisoDeEstado, "cmp-apoyo cmp-olvidar-aviso");
+    nota.tabIndex = -1;
+  }
   if (deps.enApp) {
     const aviso = parrafo(accion, deps.tx("cpEnApp"), "cmp-en-app");
     aviso.setAttribute("role", "status");

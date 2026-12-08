@@ -8,7 +8,7 @@ import { enNavegadorDeApp } from "./navegador";
 import { getLang, initialLang, onLangChange, setLang, texto } from "./idioma";
 import { leerEnlaceDeCampana } from "./campana/enlace";
 import { campanasActivo } from "./campana/bandera";
-import { pintarResultado } from "./campana/adentro";
+import { pintarResultado, premioRecordadoEnIdioma } from "./campana/adentro";
 import { montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
 import { cargarConUnReintento, depsConectadas, type BaseDelCelular } from "./campana/conectar";
 import { leerMemoria, SIN_CUENTA } from "./campana/memoria";
@@ -110,7 +110,7 @@ function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
     else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: recibir });
     else {
       const apoyo = [texto("cpTerminoGanaste")];
-      if (recuerdo.premio) apoyo.unshift(recuerdo.premio);
+      if (recuerdo.premio) apoyo.unshift(premioRecordadoEnIdioma(recuerdo, texto, getLang()));
       pintarResultado(estado, "cmp-estado cmp-termino", { titulo: texto("cpGanaste"), apoyo }, comoSeEligio);
     }
   };
