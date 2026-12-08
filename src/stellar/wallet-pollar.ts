@@ -9,6 +9,7 @@ import { configDelPortero } from "./patrocinio-config";
 import { STROOPS_POR_DOLAR, costoDelRetiro, cuentaDelRetiro } from "./retiro-config";
 import { entornoDelBuild } from "./venta-piloto";
 import { errorKey, esDeRed } from "./errores";
+import { ACTIVACION_TARDA, type FinDelIntento, IntentoDeActivar, relojDelNavegador } from "./activacion-intento";
 import type { LecturaDeCotizacion, LoQueFalta, PasoDeVerificacion, PrecioDeCarga, QueSeAprueba, RutaDeBolivia } from "./rampa-pollar";
 import { ingresoPlanB } from "./ingreso-bandera";
 import { LEGACY_POLLAR_INTENT_KEY, TOPE_TOKEN_MS, VENTANA_RETOMA_MS, VENTANA_TOKEN_MS, leerMarcaPollar, pollarIntentKey, pollarKeyFor } from "./pollar-config";
@@ -616,14 +617,29 @@ export async function leerTransaccion(xdr: string | undefined, passphrase: strin
 /** Los bytes de un hash, en hexadecimal en minúscula (sin `Buffer`, que en el navegador no está). */
 const aHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
-/** Cómo terminó la activación: no había nada que activar, quedó activada, o el voto salió y todavía no se cerró. */
+/**
+ * Cómo terminó la activación: no había nada que activar, quedó activada, o pendiente. Pendiente quiere decir siempre que
+ * hay que mirar la cuenta sin votar: el voto salió y todavía no se cerró, el pedido ya tenía un voto, u otra pestaña tiene
+ * la activación.
+ */
 export type ResultadoDeActivar = "no-hay" | "activada" | "pendiente";
+
+/**
+ * Lo que trae el toque que pide activar: `hasta`, la hora (en milisegundos de `Date.now`) en que la pantalla deja de
+ * esperar. El voto no sale después de `hasta` menos `TRAS_EL_VOTO_MS`, y nada se espera después de `hasta`
+ * (`activacion-intento.ts`). Sin `hasta` valen los topes propios del intento.
+ */
+export interface OpcionesDeActivar {
+  hasta?: number;
+}
 
 /** Los errores de la activación. Nunca el error del kit, que trae el pedido en su cuerpo. */
 export const ACTIVACION_SIN_CUENTA = "pollar-sin-cuenta";
 export const ACTIVACION_RARA = "pollar-activacion-rara";
 export const ACTIVACION_FALLO = "pollar-activacion-fallo";
 export const ACTIVACION_TOPE = "pollar-activacion-tope";
+/** Se quedó sin tiempo antes del voto, o un pedido del kit no contestó a tiempo: nada se votó. */
+export { ACTIVACION_TARDA };
 /** Cuántos votos fallados se admiten por pestaña antes de pedir que cierre sesión y entre de nuevo: cada voto cuesta. */
 export const TOPE_DE_VOTOS_FALLADOS = 2;
 
@@ -790,11 +806,19 @@ type Estampado =
   | { que: "no-salio"; code: string; details?: string }
   | { que: "incierto"; motivo: string };
 
-/** El error del kit, convertido en uno nuestro que solo trae el código: de créditos, de red o la falla de siempre. */
+/** El tope de un pedido del kit (diez segundos hasta las cabeceras): su error de red, que dice timed out. */
+const esTopeDelKit = (e: unknown): boolean => (e as { name?: unknown } | null)?.name === "PollarNetworkError" && /timed out/i.test(e instanceof Error ? e.message : "");
+
+/**
+ * El error del kit, convertido en uno nuestro que solo trae el código: de créditos, de red, de un pedido que no contestó a
+ * tiempo con la conexión andando (`ACTIVACION_TARDA`: nada se votó) o la falla de siempre.
+ */
 function errorDeActivar(e: unknown): Error {
   if (errorKey(e) === "sponsorEmpty") return new Error("SDK_CREDITS_INSUFFICIENT");
   const sinInternet = typeof navigator !== "undefined" && navigator.onLine === false;
-  if (sinInternet || esDeRed(e)) return new Error("SDK_NETWORK_TIMEOUT");
+  if (sinInternet) return new Error("SDK_NETWORK_TIMEOUT");
+  if (esTopeDelKit(e)) return new Error(ACTIVACION_TARDA);
+  if (esDeRed(e)) return new Error("SDK_NETWORK_TIMEOUT");
   return new Error(ACTIVACION_FALLO);
 }
 async function delKit<T>(p: Promise<T>): Promise<T> {
@@ -962,6 +986,45 @@ function conCandado<T>(nombre: string, f: () => Promise<T>): Promise<T> {
   const locks = typeof navigator !== "undefined" ? (navigator as { locks?: LockManager }).locks : undefined;
   if (!locks || typeof locks.request !== "function") return f();
   return locks.request(nombre, f) as Promise<T>;
+}
+
+/** Lo que devuelve `conCandadoAcotado` si el candado no se soltó a tiempo: otra pestaña lo tiene, y `f` no corrió. */
+const CANDADO_OCUPADO: unique symbol = Symbol("candado-ocupado");
+/** El candado de la activación: el mismo nombre de siempre, así una pestaña con la versión anterior queda en la misma fila. */
+const CANDADO_DE_LA_ACTIVACION = "tinkazo-activar";
+
+/**
+ * Como `conCandado`, pero sin esperar para siempre: si el candado no se suelta en `esperaMs`, o si antes llega el aviso
+ * que se registra con `cortarAlTerminar`, la espera se corta, `f` no corre y devuelve `CANDADO_OCUPADO`. Una vez tomado,
+ * lo retiene hasta que `f` termina. Sin Web Locks, corre `f` sin candado, como `conCandado`.
+ */
+function conCandadoAcotado<T>(
+  nombre: string,
+  f: () => Promise<T>,
+  esperaMs: number,
+  cortarAlTerminar: (cortar: () => void) => void,
+): Promise<T | typeof CANDADO_OCUPADO> {
+  const locks = typeof navigator !== "undefined" ? (navigator as { locks?: LockManager }).locks : undefined;
+  if (!locks || typeof locks.request !== "function") return f();
+  if (!(esperaMs > 0)) return Promise.resolve(CANDADO_OCUPADO);
+  const corte = new AbortController();
+  let tomado = false;
+  const reloj = setTimeout(() => corte.abort(), esperaMs);
+  cortarAlTerminar(() => corte.abort());
+  const pedido = locks.request(nombre, { signal: corte.signal }, () => {
+    tomado = true;
+    clearTimeout(reloj);
+    return f();
+  }) as Promise<T>;
+  return pedido
+    .then(
+      (v): T | typeof CANDADO_OCUPADO => v,
+      (e: unknown): typeof CANDADO_OCUPADO => {
+        if (!tomado && corte.signal.aborted) return CANDADO_OCUPADO;
+        throw e;
+      },
+    )
+    .finally(() => clearTimeout(reloj));
 }
 
 /**
@@ -1374,8 +1437,13 @@ class PollarWallet implements SubmittingWallet {
    * cuenta activada no se desactiva y una protegida no se desprotege. Se borra al cerrar sesión o si cambia la dirección.
    */
   #memoria: { dir: string; activacion: boolean; proteccion: boolean } | null = null;
-  /** La activación en curso en esta pestaña: dos toques comparten una sola. */
-  #activando: Promise<ResultadoDeActivar> | null = null;
+  /** El intento de activar en curso en esta pestaña: dos toques dentro de su vigencia comparten uno solo. */
+  #intento: { intento: IntentoDeActivar; promesa: Promise<ResultadoDeActivar> } | null = null;
+  /**
+   * Los pedidos de crear la cuenta que esta página ya votó (o mandó a votar): no se votan otra vez, se miran. Se borran
+   * al cerrar sesión, como la marca de los votos fallados.
+   */
+  readonly #votados = new Set<string>();
   /** Una confirmación de este navegador en curso: cerrar sesión la espera antes de sacarlo de la cuenta. */
   #confirmacion: Promise<unknown> | null = null;
   /** La línea del USDC que la persona está activando con su botón: lo único que suma la rama angosta de la puerta. */
@@ -2205,6 +2273,9 @@ class PollarWallet implements SubmittingWallet {
 
   async disconnect(): Promise<void> {
     this.ultimoCierreDejoNavegador = false;
+    // La activación en curso se deja antes que nada: ya no vota, y suelta el candado si no tiene un voto en vuelo.
+    this.#intento?.intento.abandonar();
+    this.#intento = null;
     // Si este navegador se sumó a la cuenta en esta pestaña (otro celular u otra compu), sale de la cuenta antes de cerrar.
     await this.#sacarEsteNavegador();
     try {
@@ -2214,7 +2285,7 @@ class PollarWallet implements SubmittingWallet {
     }
     this.address = null;
     this.#memoria = null;
-    this.#activando = null;
+    this.#votados.clear();
     for (const clave of Object.values(MARCAS_DE_LA_CUENTA)) borrarMarca(clave);
     borrarMarca(MARCA_DE_APROBACIONES);
     this.#fallasDeAprobar.clear();
@@ -3575,25 +3646,88 @@ class PollarWallet implements SubmittingWallet {
    * cuenta y esta organización (`propuestaEsLaNuestra`). Recién ahí `relay`. Nunca usa `approve` (vuelve a pedir la
    * transacción por dentro), ni `reject` o `cancel` (rechazar es definitivo). No vota sobre una cuenta que ya existe.
    *
-   * Falla solo con `pollar-sin-cuenta`, `pollar-activacion-rara`, `pollar-activacion-fallo` y `pollar-activacion-tope`, o
-   * con un error que solo trae el código de red o de créditos. Fuera de la red principal no arma nada.
+   * Falla solo con `pollar-sin-cuenta`, `pollar-activacion-rara`, `pollar-activacion-fallo`, `pollar-activacion-tope` y
+   * `pollar-activacion-tarda`, o con un error que solo trae el código de red o de créditos. Fuera de la red principal no
+   * arma nada.
+   *
+   * Cada llamada es un intento con vigencia (`activacion-intento.ts`), con la hora límite del toque si la trae: dos
+   * llamadas dentro de la vigencia comparten un solo intento, y una llamada con el anterior vencido lo deja. Ninguna espera
+   * previa al voto pasa de su tope, el voto no sale después de su hora y lo que vuelve tarde no vota (tarda, sin votar).
+   * Después del voto se mira un rato, y si no se cerró, pendiente. Entre pestañas, el candado se espera unos segundos como
+   * mucho: si otra pestaña lo tiene, pendiente. En esta página un pedido ya votado no se vota otra vez: se mira.
    */
-  activarCuenta(): Promise<ResultadoDeActivar> {
+  activarCuenta(o: OpcionesDeActivar = {}): Promise<ResultadoDeActivar> {
     if (network.name !== "mainnet") return Promise.reject(new Error(ACTIVACION_SIN_CUENTA));
-    this.#activando ??= conCandado("tinkazo-activar", () => this.#activar()).finally(() => {
-      this.#activando = null;
-    });
-    return this.#activando;
+    const anterior = this.#intento;
+    if (anterior?.intento.vivo) return anterior.promesa;
+    if (anterior) {
+      console.warn("[tinkazo] activación: un intento nuevo deja el anterior");
+      anterior.intento.abandonar();
+    }
+    const intento = new IntentoDeActivar(relojDelNavegador(), o);
+    // Sin tiempo para votar desde el principio: ni el candado ni el kit.
+    if (!intento.puedeVotar()) {
+      intento.abandonar();
+      return Promise.reject(new Error(ACTIVACION_TARDA));
+    }
+    const promesa = intento
+      .correr(
+        () => this.#conElCandado(intento),
+        (fin) => this.#alVencer(fin),
+      )
+      .finally(() => {
+        if (this.#intento?.intento === intento) this.#intento = null;
+      });
+    this.#intento = { intento, promesa };
+    return promesa;
   }
 
-  async #activar(): Promise<ResultadoDeActivar> {
+  /**
+   * El intento terminó antes que su trabajo. Antes del voto, tarda: nada se votó. Después del voto (o con un pedido ya
+   * votado), pendiente: se mira la cuenta. Lo que le falte al trabajo sigue de fondo, sin poder votar.
+   */
+  #alVencer(fin: FinDelIntento): ResultadoDeActivar | Promise<ResultadoDeActivar> {
+    if (fin.fase === "despues") {
+      console.warn("[tinkazo] activación: el voto salió y no se cerró a tiempo");
+      return "pendiente";
+    }
+    if (fin.por === "tiempo") console.warn(`[tinkazo] activación: tardó en ${fin.paso ?? "empezar"}, sin votar`);
+    return Promise.reject(new Error(ACTIVACION_TARDA));
+  }
+
+  /**
+   * El intento dentro del candado entre pestañas, sin esperarlo más de lo que diga el intento: si otra pestaña lo tiene,
+   * pendiente, sin llamar al kit. Una vez tomado, el candado se retiene lo que diga `sostener`: hasta que termina el
+   * trabajo, o con el voto en vuelo, hasta que el voto conteste (con su tope), aunque el intento ya haya terminado.
+   */
+  async #conElCandado(intento: IntentoDeActivar): Promise<ResultadoDeActivar> {
+    const en: { trabajo?: Promise<ResultadoDeActivar> } = {};
+    const r = await conCandadoAcotado(
+      CANDADO_DE_LA_ACTIVACION,
+      () => {
+        if (!intento.puedeVotar()) return Promise.resolve();
+        en.trabajo = this.#activar(intento);
+        return intento.sostener(en.trabajo);
+      },
+      intento.esperaDelCandado(),
+      (cortar) => void intento.cuandoTermine(cortar),
+    );
+    if (r === CANDADO_OCUPADO) {
+      console.warn("[tinkazo] activación: otra pestaña tiene la activación");
+      return "pendiente";
+    }
+    if (!en.trabajo) throw new Error(ACTIVACION_TARDA);
+    return en.trabajo;
+  }
+
+  async #activar(intento: IntentoDeActivar): Promise<ResultadoDeActivar> {
     // 1. La cuenta y la red.
-    const client = await this.#ensureClient();
+    const client = await intento.paso(this.#ensureClient(), "cliente");
     const cuenta = this.#cuentaParaActivar(client);
     if (!cuenta) throw new Error(ACTIVACION_SIN_CUENTA);
     const memoria = this.#memoriaDe(cuenta);
     // 2. Una cuenta que ya existe no se vota.
-    await client.refreshWalletState().catch(() => null);
+    await intento.paso(client.refreshWalletState().catch(() => null), "billetera");
     if (cuentaCreada(client.getWallet())) {
       memoria.activacion = true;
       contarPasoOficial("activada", network.name);
@@ -3602,7 +3736,7 @@ class PollarWallet implements SubmittingWallet {
     // 3. El tope de votos fallados de esta pestaña.
     if (votosFallados() >= TOPE_DE_VOTOS_FALLADOS) throw new Error(ACTIVACION_TOPE);
     // 4. El pedido de crear esta cuenta, el más nuevo, y la organización de esta sesión.
-    const [pendientes, recuperacion] = await delKit(Promise.all([client.cosign.pending(), client.cosign.recovery.status()]));
+    const [pendientes, recuperacion] = await intento.paso(delKit(Promise.all([client.cosign.pending(), client.cosign.recovery.status()])), "pendientes");
     const lista = pendientes as unknown as PedidoDeCofirma[];
     const candidato = elMasNuevo(lista.filter((p) => esPedidoDeCrear(p, cuenta)));
     if (!candidato) {
@@ -3611,45 +3745,63 @@ class PollarWallet implements SubmittingWallet {
       }
       return "no-hay";
     }
+    // Ya tiene un voto, de antes o de esta página: no se pide de nuevo ni se vota, se mira cómo termina.
+    if (candidato.activityId || this.#votados.has(candidato.id)) {
+      intento.mirar();
+      return this.#mirarElPedido(client, candidato.id, memoria, false);
+    }
     // 5. La transacción envejece mientras la persona decide: se pide de nuevo, una sola vez, y se revisa esa versión.
-    const pedido = (candidato.refreshable ? await delKit(client.cosign.refresh(candidato.id)) : candidato) as PedidoDeCofirma;
+    const pedido = (candidato.refreshable ? await intento.paso(delKit(client.cosign.refresh(candidato.id)), "pedido") : candidato) as PedidoDeCofirma;
     if (pedido.id !== candidato.id) throw noAprobada("otro pedido");
     // 6. Ya no está pendiente: se lee cómo quedó, sin votar.
-    if (pedido.status !== "PENDING") return this.#comoQuedo(client, pedido, memoria, false);
-    // 7. Ya tiene un voto: no se vota otra vez, se espera.
-    if (pedido.activityId) {
-      let leido = (await delKit(client.cosign.get(pedido.id, { sync: true }))) as PedidoDeCofirma;
-      if (leido.status === "PENDING") leido = (await delKit(client.cosign.settle(leido as unknown as CosignRequest))) as PedidoDeCofirma;
-      return this.#comoQuedo(client, leido, memoria, false);
+    if (pedido.status !== "PENDING") {
+      intento.mirar();
+      return this.#comoQuedo(client, pedido, memoria, false);
+    }
+    // 7. Ya tiene un voto (o esta página ya lo votó): no se vota otra vez, se espera.
+    if (pedido.activityId || this.#votados.has(pedido.id)) {
+      intento.mirar();
+      return this.#mirarElPedido(client, pedido.id, memoria, false);
     }
     // 8. La regla, con nuestra lectura, y el lector del kit como segunda llave.
-    const tx = await leerTransaccion(pedido.unsignedPayload, network.networkPassphrase);
+    const tx = await intento.paso(leerTransaccion(pedido.unsignedPayload, network.networkPassphrase), "transaccion");
     const motivo = motivoContraLaActivacion(pedido, cuenta, tx, recuperacion.subOrgId ?? null);
     if (motivo !== null || !tx) throw noAprobada(motivo ?? "no se lee");
-    const { recognizedSetupRequest } = await import("@pollar/core");
+    const { recognizedSetupRequest } = await intento.paso(import("@pollar/core"), "kit");
     const reconocido = recognizedSetupRequest(pedido as unknown as CosignRequest);
     if (!reconocido.ok || reconocido.kind !== "account_create") throw noAprobada("el lector del kit no la reconoce");
     // 9. Lo que se va a estampar: el hash del kit tiene que ser el nuestro, y la propuesta, exactamente esa.
-    const verificacion = await delKit(client.cosign.verify(pedido as unknown as CosignRequest));
+    const verificacion = await intento.paso(delKit(client.cosign.verify(pedido as unknown as CosignRequest)), "verificacion");
     if (!verificacion.ok || verificacion.localHash !== tx.hash) throw noAprobada("la verificación del kit");
     if (!propuestaEsLaNuestra(verificacion.proposal, cuenta, tx.hash, pedido.subOrgId ?? "")) throw noAprobada("la propuesta");
-    // 10. La cuenta otra vez, y el voto.
+    // 10. La cuenta otra vez, y el voto: solo si el intento todavía puede votar (si no, tarda y no sale nada). El pedido
+    // queda anotado antes de mandarlo: en esta página no se vota dos veces, aunque la respuesta se pierda.
     if (this.#client !== client || this.#cuentaParaActivar(client) !== cuenta) throw new Error(ACTIVACION_SIN_CUENTA);
+    intento.votar();
+    this.#votados.add(pedido.id);
     let votado: PedidoDeCofirma;
     try {
-      const res = await client.cosign.relay(verificacion.proposal.path, verificacion.proposal.body, { requestId: pedido.id });
+      const res = await client.cosign.relay(verificacion.proposal.path, verificacion.proposal.body, { requestId: pedido.id }).finally(() => intento.votoContesto());
       votado = (res.request ?? (await client.cosign.get(pedido.id, { sync: true }))) as PedidoDeCofirma;
     } catch (e) {
-      if (codigoDelKit(e) !== "SDK_COSIGN_REQUEST_NOT_PENDING") {
+      if (codigoDelKit(e) === "SDK_COSIGN_REQUEST_NOT_PENDING") {
+        try {
+          votado = (await client.cosign.get(pedido.id, { sync: true })) as PedidoDeCofirma;
+        } catch (e2) {
+          sumarVotoFallado();
+          throw errorDeActivar(e2);
+        }
+      } else if (esCorteDelVoto(e)) {
+        // La respuesta se perdió y el voto pudo haber salido: no se vota otra vez, se mira cómo quedó el pedido. Si no
+        // quedó activada, cuenta como un voto fallado (una falla cerrada ya la cuenta `#comoQuedo`).
+        console.warn("[tinkazo] activación: el voto no contestó, se mira el pedido");
+        const r = await this.#mirarElPedido(client, pedido.id, memoria, true);
+        if (r !== "activada") sumarVotoFallado();
+        return r;
+      } else {
         // No se sabe si el voto salió: cuenta como uno fallado.
         sumarVotoFallado();
         throw errorDeActivar(e);
-      }
-      try {
-        votado = (await client.cosign.get(pedido.id, { sync: true })) as PedidoDeCofirma;
-      } catch (e2) {
-        sumarVotoFallado();
-        throw errorDeActivar(e2);
       }
     }
     // 11. Cómo terminó. Si el voto salió y todavía no se cerró, se espera un poco; si sigue, queda pendiente.
@@ -3661,6 +3813,21 @@ class PollarWallet implements SubmittingWallet {
       }
     }
     return this.#comoQuedo(client, votado, memoria, true);
+  }
+
+  /**
+   * Un pedido que ya tiene un voto (de antes, o de este intento con la respuesta perdida): se lee con `sync`, y si sigue
+   * pendiente, se espera un poco con `settle`. Nunca vota. Si una lectura no contesta, pendiente: se mira la cuenta.
+   */
+  async #mirarElPedido(client: PollarClient, id: string, memoria: { activacion: boolean }, votamos: boolean): Promise<ResultadoDeActivar> {
+    let leido: PedidoDeCofirma;
+    try {
+      leido = (await client.cosign.get(id, { sync: true })) as PedidoDeCofirma;
+      if (leido.status === "PENDING") leido = (await client.cosign.settle(leido as unknown as CosignRequest)) as PedidoDeCofirma;
+    } catch {
+      return "pendiente";
+    }
+    return this.#comoQuedo(client, leido, memoria, votamos);
   }
 
   /** Lo que dice un pedido que terminó (o no). `votamos`: si el voto fue de este llamado, una falla cuenta en el tope. */

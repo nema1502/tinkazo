@@ -368,6 +368,9 @@ describe("cómo termina", () => {
   });
 
   it("con dos votos fallados en esta pestaña: pollar-activacion-tope, sin tocar la co-firma", async () => {
+    // Cada lectura trae un pedido nuevo: uno que esta página ya votó no se vota otra vez, se mira.
+    let n = 0;
+    h.impl.pending = async () => [{ ...structuredClone(pedido), id: `pedido-${++n}` }];
     h.impl.relay = async () => ({ status: 200, body: {}, request: { ...refrescado, status: "FAILED", activityId: "actividad-1" } });
     await falla(pollarWallet.activarCuenta());
     await falla(pollarWallet.activarCuenta());
@@ -392,14 +395,38 @@ describe("los errores del kit no salen con su cuerpo", () => {
     expect(votos()).toBe("1");
   });
 
-  it("un corte de red al votar sale con un código de red y cuenta como voto fallado", async () => {
+  it("un corte de red al votar no se vota otra vez: se mira el pedido, y si quedó aprobado, activada sin contar", async () => {
     h.impl.relay = async () => {
       throw new kit.PollarNetworkError("Request timed out");
     };
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+    expect(h.argumentos.get?.[0]).toEqual(["pedido-1", { sync: true }]);
+    expect(votos()).toBeNull();
+  });
+
+  it("el tope de diez segundos de un pedido del kit antes del voto: pollar-activacion-tarda, sin votar ni contar", async () => {
+    h.impl.pending = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 10000ms");
+    };
     const e = await falla(pollarWallet.activarCuenta());
-    expect(e.message).toBe("SDK_NETWORK_TIMEOUT");
-    expect(["rpcDown", "offline"]).toContain(errorKey(e));
-    expect(votos()).toBe("1");
+    expect(e.message).toBe("pollar-activacion-tarda");
+    expect(h.llamadas).not.toContain("relay");
+    expect(votos()).toBeNull();
+  });
+
+  it("el mismo tope sin conexión es de red", async () => {
+    h.impl.pending = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 10000ms");
+    };
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    try {
+      const e = await falla(pollarWallet.activarCuenta());
+      expect(e.message).toBe("SDK_NETWORK_TIMEOUT");
+      expect(["rpcDown", "offline"]).toContain(errorKey(e));
+    } finally {
+      Reflect.deleteProperty(navigator, "onLine");
+    }
   });
 
   it("sin créditos al leer los pedidos: el código de créditos, sin contar un voto", async () => {

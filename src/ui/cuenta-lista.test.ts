@@ -485,6 +485,7 @@ describe("la sucesión de una cuenta nueva", () => {
     ["pollar-activacion-rara", "clErrRara", "clProbarDeNuevo"],
     ["pollar-activacion-fallo", "clErrFallo", "clProbarDeNuevo"],
     ["SDK_NETWORK_TIMEOUT", "clErrRed", "clProbarDeNuevo"],
+    ["pollar-activacion-tarda", "clErrTarda", "clProbarDeNuevo"],
     ["SDK_CREDITS_INSUFFICIENT", "clErrServicio", "clProbarDeNuevo"],
   ])("si la activación falla con %s: su mensaje y su arreglo", async (codigo, clave, arreglo) => {
     await abrir({}, {}, { activarCuenta: vi.fn(async () => Promise.reject(new Error(codigo))) });
@@ -492,6 +493,32 @@ describe("la sucesión de una cuenta nueva", () => {
     await pasa();
     expect(alerta()).toContain(t(clave));
     expect(principal().textContent).toBe(t(arreglo));
+  });
+
+  it("la activación que tarda no se ve como una falla, y Probar de nuevo solo lee: no vota otra vez", async () => {
+    const { cuenta, llamadas } = await abrir({}, {}, { activarCuenta: vi.fn(async () => Promise.reject(new Error("pollar-activacion-tarda"))) });
+    principal().click();
+    await pasa();
+    expect(alerta()).toContain(t("clErrTarda"));
+    expect(alerta()).not.toContain(t("clErrFallo"));
+    const lecturas = llamadas.filter((x) => x === "estadoOficial").length;
+    principal().click();
+    await pasa();
+    expect(cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+    expect(llamadas.filter((x) => x === "estadoOficial").length).toBeGreaterThan(lecturas);
+  });
+
+  it("la activación que tarda sin conexión: el mensaje de red", async () => {
+    await abrir({}, {}, { activarCuenta: vi.fn(async () => Promise.reject(new Error("pollar-activacion-tarda"))) });
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      principal().click();
+      await pasa();
+      expect(alerta()).toContain(t("clErrRed"));
+      expect(alerta()).not.toContain(t("clErrTarda"));
+    } finally {
+      enLinea.mockRestore();
+    }
   });
 
   it("«Cerrar sesión y entrar de nuevo» cierra la sesión y abre la entrada", async () => {

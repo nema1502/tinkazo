@@ -384,6 +384,7 @@ function fallaDeActivar(e: unknown, sesionViva: boolean): Falla {
   const m = mensaje(e);
   if (m === "pollar-activacion-tope") return "tope";
   if (m === "pollar-activacion-rara") return "rara";
+  if (m === "pollar-activacion-tarda") return typeof navigator !== "undefined" && navigator.onLine === false ? "red" : "tarda";
   if (m === "SDK_CREDITS_INSUFFICIENT") return "servicio";
   if (m === "SDK_NETWORK_TIMEOUT" || (typeof navigator !== "undefined" && navigator.onLine === false)) return "red";
   return "fallo";
