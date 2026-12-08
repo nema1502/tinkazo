@@ -130,10 +130,22 @@ jobs:
       # página tiene que salir entero: así un cambio que la rompa frena acá y no en las vistas previas de todos.
       - name: El armado del sitio no trae la prueba de la llave
         run: node scripts/check-sin-prueba-de-llave.mjs dist
+      # El autor y el mensaje del último commit no pueden viajar en el sitio (issue 341). Esta comprobación frena
+      # la integración si vuelven a aparecer en el armado.
+      - name: El armado del sitio no trae el autor ni el mensaje del último commit
+        run: node scripts/check-sin-entorno-del-sistema.mjs dist
+      # En esta revisión automática esas variables no existen. Se ponen valores de prueba en este armado para que
+      # la comprobación de abajo sea real y no pase siempre aunque el sitio llevara el entorno entero.
       - name: Armado con la prueba de la llave
+        env:
+          VITE_VERCEL_GIT_COMMIT_MESSAGE: mensaje-de-prueba
+          VITE_VERCEL_GIT_COMMIT_AUTHOR_NAME: autor-de-prueba
+          VITE_VERCEL_GIT_COMMIT_AUTHOR_LOGIN: usuario-de-prueba
         run: VITE_PRUEBA_LLAVE=1 pnpm exec vite build --outDir dist-llave
       - name: El armado con la prueba trae la página, el kit y sus marcas
         run: node scripts/check-sin-prueba-de-llave.mjs dist-llave --presente
+      - name: El armado con las variables del sistema puestas no las trae
+        run: node scripts/check-sin-entorno-del-sistema.mjs dist-llave
       # Las páginas de lectura se rompen en silencio: una imagen que no está,
       # una clave de idioma que falta, un enlace del pie a una página borrada.
       - name: Páginas de lectura
