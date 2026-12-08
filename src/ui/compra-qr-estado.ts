@@ -115,6 +115,13 @@ export interface AprobacionEnLaVentana {
 /** Lo que el servidor da por pagado de una orden del paquete (`/v1/alta/pago`), con el id de la orden de la que se leyó. */
 export interface CobroDeLaOrden {
   orden: string;
+  /** El paquete de esa orden. */
+  producto: string;
+  /**
+   * La orden lleva el recargo del QR: está atada a una compra con QR y trae `precio` y `recargo`. Con el recargo de la
+   * compra en cero, el servidor la ata igual y manda `recargo` en "0" y `precio` igual al total: también cuenta.
+   */
+  conRecargo: boolean;
   total: string;
   minimo: string;
   recibido?: string;
@@ -482,8 +489,9 @@ function pantallaBase(s: LoQueSeSabe): PantallaDeCompra {
   if (s.pagoEnviado) return pantallaDelPago(s, { fase: "no-se-sabe" });
   if (s.carga) return pantallaDeLaCarga(s, s.carga);
   if (s.saldo === null) return espera(s, "saldo");
-  // Una compra ya cargada cuya carga terminó: lo que llegó paga el total de la compra, que trae el recargo.
-  if (s.permiso?.cargada && s.permiso.total !== null && alcanza(s.saldo, s.permiso.total)) return pantallaDeLlegada(s);
+  // Una compra ya cargada cuya carga terminó: lo que llegó paga lo que queda de la compra (`cuentaDeLaCarga`: el total,
+  // que trae el recargo, menos lo que ya recibió su orden). Sin el cobro leído, lo que queda es el total del permiso.
+  if (s.permiso?.cargada && s.permiso.total !== null && alcanzaParaLaCarga(s)) return pantallaDeLlegada(s);
   // El saldo alcanza: un botón, sin cotizar ni pedir permiso. Antes de cargar, pagar con el saldo no lleva recargo. Con
   // un pago a medias de la orden del paquete, el botón y lo que se firma son lo que falta, y alcanza con cubrir eso.
   const conSaldo = faltaDeLaOrden(s) ?? s.producto.usdc;
@@ -517,30 +525,38 @@ export function cobroDeLaOrden(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">
 
 /**
  * El cobro de la compra, para la cuenta de la carga: el de la orden a la vista o, si la orden se dejó para volver a
- * pedirla (Estoy en Bolivia), el de la última orden de esta compra. Con otra orden a la vista, ninguno. Lo que cuenta de
- * él para la carga lo dice `cuentaDeLaCarga`. No sirve para lo que se muestra o se firma de una orden: quien firma vuelve
- * a leer la orden y su pago antes.
+ * pedirla (Estoy en Bolivia), el de la última orden de esta compra. Con otra orden a la vista, ninguno, y el de otro
+ * paquete que el de la compra de ahora, nunca. Lo que cuenta de él para la carga lo dice `cuentaDeLaCarga`. No sirve para
+ * lo que se muestra o se firma de una orden: quien firma vuelve a leer la orden y su pago antes.
  */
-export function cobroDeLaCompra(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">): CobroDeLaOrden | null {
+export function cobroDeLaCompra(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete" | "producto">): CobroDeLaOrden | null {
   const c = s.cobro;
-  if (!c) return null;
+  if (!c || c.producto !== s.producto.id) return null;
   return !s.ordenDelPaquete || c.orden === s.ordenDelPaquete.id ? c : null;
 }
 
 /**
- * La cuenta de la carga con QR: vale el cobro de la compra (su total y lo recibido) si su total llega al del permiso,
- * que trae el recargo. Si no llega, es de una orden sin el recargo (la de pagar desde otra app), que la carga nunca usa:
- * vale el total del permiso y nada recibido. Sin el total del permiso vale el cobro, y sin cobro, el permiso.
+ * La cuenta de la carga con QR. Con el cobro de una orden con el recargo (la de la compra ya cargada) valen su total y lo
+ * que recibió, aunque su total no sea el del permiso: la orden guarda el precio del día en que se creó y el permiso trae
+ * el de hoy. Con el de una orden sin el recargo (la de pagar desde otra app), que la carga nunca usa, vale el total del
+ * permiso y lo recibido no se descuenta, o el cobro si el permiso no trae total. Sin cobro, el total del permiso.
  */
-export function cuentaDeLaCarga(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete" | "permiso">): { total: string | null; recibido: string } {
+export function cuentaDeLaCarga(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete" | "permiso" | "producto">): { total: string | null; recibido: string } {
   const cobro = cobroDeLaCompra(s);
   const delPermiso = s.permiso?.total ?? null;
   if (!cobro) return { total: delPermiso, recibido: "0" };
-  // Los totales se comparan como montos, no como texto: `"10"` y `"10.0000000"` son el mismo.
-  const permiso = stroops(delPermiso);
-  const total = stroops(cobro.total);
-  if (permiso === null || (total !== null && total >= permiso)) return { total: cobro.total, recibido: cobro.recibido ?? "0" };
+  if (cobro.conRecargo || delPermiso === null) return { total: cobro.total, recibido: cobro.recibido ?? "0" };
   return { total: delPermiso, recibido: "0" };
+}
+
+/** El saldo cubre lo que queda de la compra con la cuenta de la carga: su total menos lo que ya recibió su orden. */
+function alcanzaParaLaCarga(s: LoQueSeSabe): boolean {
+  const c = cuentaDeLaCarga(s);
+  const total = stroops(c.total);
+  const saldo = stroops(s.saldo);
+  if (total === null || saldo === null) return false;
+  const recibido = stroops(c.recibido) ?? 0n;
+  return saldo >= (total > recibido ? total - recibido : 0n);
 }
 
 /** Lo que falta de un pago a medias de la orden del paquete (`montoQueFalta`), o `null`: nada llegó, o no se sabe de esa orden. */

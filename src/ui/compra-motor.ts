@@ -162,8 +162,18 @@ function almacenDelNavegador(): Almacen | null {
 /** Un permiso del servidor en la máquina (la misma forma). */
 const permisoDe = (p: PermisoDelServidor): PermisoDeCompra => ({ producto: p.producto, desde: p.desde, recargo: p.recargo, total: p.total, primera: p.primera, cargada: p.cargada });
 
-/** Lo que el servidor da por pagado de esa orden, con su id: vale solo para ella. */
-const cobroDe = (orden: OrdenDePago, c: { total: string; minimo: string; recibido: string }): CobroDeLaOrden => ({ orden: orden.id, total: c.total, minimo: c.minimo, recibido: c.recibido });
+/**
+ * Lo que el servidor da por pagado de esa orden, con su id, su paquete y si lleva el recargo (trae `recargo`, también en
+ * cero): vale solo para ella.
+ */
+const cobroDe = (orden: OrdenDePago, c: { total: string; minimo: string; recibido: string }): CobroDeLaOrden => ({
+  orden: orden.id,
+  producto: orden.producto,
+  conRecargo: orden.recargo !== undefined,
+  total: c.total,
+  minimo: c.minimo,
+  recibido: c.recibido,
+});
 
 /**
  * La orden del paquete que se tiene ahora, o ninguna. El cobro se suelta cuando llega una orden distinta de la suya: lo
@@ -321,7 +331,8 @@ export class CompraDeVerdad implements MotorDeCompra {
       const otro = c.abierta.producto !== this.producto.id ? (this.o.otros ?? []).find((p) => p.id === c.abierta?.producto) : null;
       if (otro) {
         this.producto = otro;
-        r = { ...r, producto: otro };
+        // Otro paquete: la orden del de antes y lo que le llegó no son de este, se sueltan.
+        r = { ...r, producto: otro, cobro: null, ordenDelPaquete: null };
       }
       if (c.abierta.producto === this.producto.id) r = { ...r, permiso: permisoDe(c.abierta) };
     }
@@ -608,7 +619,7 @@ export class CompraDeVerdad implements MotorDeCompra {
     }
     const ruta = this.ruta;
     // Lo que ya recibió la orden de esta compra, aunque se haya dejado, si lleva el recargo (`cuentaDeLaCarga`). El cobro de
-    // otra orden o de una orden sin el recargo no cuenta, y sin cobro se cotiza el total del permiso.
+    // otra orden, de otro paquete o de una orden sin el recargo no cuenta, y sin cobro se cotiza el total del permiso.
     const carga = cuentaDeLaCarga(s);
     const total = restar(carga.total, carga.recibido);
     const objetivo = total === null ? null : objetivoDeLaCarga(total, s.saldo);
