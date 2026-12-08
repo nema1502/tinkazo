@@ -179,6 +179,27 @@ describe("el informe", () => {
       const texto = textoDelInforme(i);
       expect(texto).toContain(campo);
       expect(texto).toContain("números enteros, no negativos y seguros");
+      expect(texto).toContain("El portero ya marcó el evento como devuelto");
+      expect(texto).not.toContain("A devolver");
+    }
+  });
+
+  it("exige que los tres números del portero cierren entre sí", async () => {
+    const casos = [
+      { dados: 0, usados: 5, quitados: 0 },
+      { dados: 3, usados: 4, quitados: 0 },
+      { dados: 3, usados: 1, quitados: 3 },
+      { dados: 3, usados: 0, quitados: 0 },
+    ];
+    for (const numeros of casos) {
+      const i = await correr(mundo([pago("3.0000000")], { estado: 200, cuerpo: { ok: true, repetido: false, ...numeros } }));
+      expect(i.salida, JSON.stringify(numeros)).toBe(SALIDA.noSePudo);
+      expect(i.devolver).toBeNull();
+      expect(i.pagos.every((p) => p.devolver === null)).toBe(true);
+      const texto = textoDelInforme(i);
+      expect(texto).toContain("no cierran entre sí");
+      expect(texto).toContain(`dados ${numeros.dados}, usados ${numeros.usados}, quitados ${numeros.quitados}`);
+      expect(texto).toContain("El portero ya marcó el evento como devuelto");
       expect(texto).not.toContain("A devolver");
     }
   });
@@ -247,6 +268,31 @@ describe("el informe", () => {
     expect(i.deMas).toBe(10_000_000n);
     expect(i.falta).toBe(50_000_000n);
     expect(textoDelInforme(i)).toContain(`ATENCIÓN: ya se devolvió de más a ${ORGANIZADORA}: 1,00`);
+  });
+
+  it("una fracción de centavo devuelta de más no es un exceso: ni aviso ni monto de más", async () => {
+    const i = await correr(mundo([devolucion("3.0000001"), pago("3.0000001")]));
+    expect(i.devolver).toBe(30_000_000n);
+    expect(i.deMas).toBe(0n);
+    expect(i.falta).toBe(0n);
+    expect(textoDelInforme(i)).not.toContain("ATENCIÓN");
+  });
+
+  it("lo que salió con la nota hacia una cuenta que no pagó se avisa y no baja lo que falta", async () => {
+    const equivocada = devolucion("1.0000000", OTRA, "27");
+    const i = await correr(mundo([equivocada, pago("3.0000000")]));
+    expect(i.devueltosAOtraCuenta.map((d) => [d.a, d.monto])).toEqual([[OTRA, 10_000_000n]]);
+    expect(i.deMas).toBe(10_000_000n);
+    expect(i.yaDevuelto).toBe(0n);
+    expect(i.falta).toBe(30_000_000n);
+    const texto = textoDelInforme(i);
+    expect(texto).toContain(`ATENCIÓN: salieron 1,00 con la nota de este evento hacia ${OTRA}, una cuenta que no pagó`);
+    expect(texto).toContain(equivocada.transaction_hash);
+    expect(texto).not.toContain(`ya devuelto 1,00 a ${OTRA}`);
+    // Con --mirar también se avisa: no depende de los números del portero.
+    const mirar = await correr(mundo([equivocada, pago("3.0000000")]), { ...O, mirar: true, ref: null });
+    expect(mirar.deMas).toBeNull();
+    expect(textoDelInforme(mirar)).toContain("una cuenta que no pagó");
   });
 
   it("avisa que el portero cuenta solo los usados de este acceso, con --mirar y con --ref", async () => {
