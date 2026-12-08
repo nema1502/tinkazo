@@ -48,7 +48,7 @@ The product promises that **anyone can check a draw**. This document says what b
 
 **Free mode.** Without the contract, nobody witnesses that the list existed before the seed. Verification shows yellow, not green.
 
-**Testnet is reset on 16 December 2026.** Anchored testnet receipts stop verifying then. Real draws with outside participants have to be on mainnet. Receipts always carry the round signature, so the math can still be redone and the verdict drops to yellow instead of failing.
+**Testnet is wiped from time to time.** Stellar typically resets it 2 to 4 times a year, at 17:00 UTC, with at least two weeks' notice on the Stellar Dashboard, and a reset deletes accounts, contracts, transactions and history. The reset once expected for December 2026 was taken off the official calendar on November 24, 2026. Anchored testnet receipts stop verifying after each reset. Real draws with outside participants have to be on mainnet. Receipts always carry the round signature, so the math can still be redone and the verdict drops to yellow instead of failing.
 
 **Third-party mainnet RPC.** `mainnet.sorobanrpc.com` is not run by the SDF. The endpoint lives in one place so it can be swapped in one line; a fallback list with retries is pending before mainnet.
 
