@@ -4,9 +4,9 @@ import { montarPagos } from "./cobros-prueba";
 
 /**
  * Lo que `/v1/patrocinio/estado` suma para la venta: `faltaAltas` (las variables mal escritas y los secretos que faltan,
- * por su nombre fijo y sin valores) para que la vigilancia lo avise, y `margenLibre` (el margen menos lo reservado por las
- * compras con QR en curso), que es lo que de verdad queda para los canjes. Con la venta cerrada y todo bien escrito, el
- * estado es el de siempre: sin campos nuevos.
+ * por su nombre fijo y sin valores) para que la vigilancia lo avise, y `margenLibre` (el margen menos lo reservado por
+ * todas las compras con QR en curso), que para los canjes es al menos lo que queda. Con la venta cerrada y todo bien
+ * escrito, el estado es el de siempre: sin campos nuevos.
  */
 
 describe("faltaAltas en el estado", () => {
