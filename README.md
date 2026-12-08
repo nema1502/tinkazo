@@ -89,7 +89,7 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 **Two modes.** The published site opens in **Live** mode, which seals on Stellar's main network, for the draws that count. **Test** mode, picked from the header or with `?red=prueba`, uses Stellar's test network: everything works the same and every draw can be checked, but Stellar wipes that network from time to time. Locally, without the `VITE_STELLAR_NETWORK` variable, the site opens in Test, and a link with `?red=oficial` opens straight in Live mode.
 
 <div align="center">
-<img src="docs/capturas/readme/modo-hoja.webp" alt="The mode sheet: Live, for the draws that count, and Test, for trying things calmly, wiped by Stellar from time to time" width="392">
+<img src="docs/capturas/readme/modo-hoja.webp" alt="The mode sheet: Live, for the draws that count, and Test, for practice, wiped by Stellar from time to time" width="392">
 </div>
 
 | Component | Status | Evidence |

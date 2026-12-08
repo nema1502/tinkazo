@@ -89,7 +89,7 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 **Dos modos.** El sitio publicado abre en el modo **Oficial**, que sella en la red principal de Stellar, para los sorteos que cuentan. El modo **Prueba**, que se elige en la cabecera o con `?red=prueba`, usa la red de prueba de Stellar: funciona igual y cada sorteo se puede comprobar, pero Stellar borra esa red cada tanto. En local, sin la variable `VITE_STELLAR_NETWORK`, el sitio abre en Prueba, y un enlace con `?red=oficial` abre directo en Oficial.
 
 <div align="center">
-<img src="docs/capturas/readme/modo-hoja-es.webp" alt="La hoja de los modos: Oficial, para los sorteos que cuentan, y Prueba, para probar con calma, que Stellar borra cada tanto" width="392">
+<img src="docs/capturas/readme/modo-hoja-es.webp" alt="La hoja de los modos: Oficial, para los sorteos que cuentan, y Prueba, para practicar, que Stellar borra cada tanto" width="392">
 </div>
 
 | Pieza | Estado | Evidencia |
