@@ -136,7 +136,7 @@ export function revisarPortero(e) {
   if (!esNumero(e.creditos) || !esNumero(e.piso)) hay("creditos-sin-leer", "no se pudo leer el saldo de créditos de Pollar o el piso");
   else if (e.creditos < e.piso) hay("creditos-bajo-el-piso", "los créditos de Pollar están por debajo del piso: el portero ya no acepta canjes de cupones nuevos, cargar créditos");
   else if (e.creditos < e.piso + reservas)
-    hay("creditos-bajo-las-reservas", "los créditos de Pollar no cubren las compras con QR en curso: el portero ya no acepta canjes ni compras nuevas y a quien tiene su dinero en camino le puede faltar un paso, cargar créditos ya");
+    hay("creditos-bajo-las-reservas", "los créditos de Pollar no cubren las compras con QR en curso: las compras nuevas ya se frenaron, los canjes de cupones se frenan si los créditos tampoco cubren el piso más lo reservado por las compras ya cargadas, y a quien tiene su dinero en camino le puede faltar un paso, cargar créditos ya");
   else if (e.creditos < e.piso + reservas + MARGEN_MINIMO) hay("creditos-bajos", "los créditos de Pollar están bajos, cerca del piso: cargar créditos");
   if (e.altasPausadas === true) hay("altas-pausadas", "las altas de cuentas nuevas están pausadas a mano");
   if (!esNumero(e.firmasSinExplicar)) hay("firmas-sin-comparar", "no se pudo comparar las firmas que cobró Pollar con las nuestras");

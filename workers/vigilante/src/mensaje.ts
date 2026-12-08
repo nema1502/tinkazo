@@ -119,14 +119,16 @@ const CATALOGO: Record<string, Entrada> = {
   },
   "creditos-bajo-las-reservas": {
     asunto: () => "Créditos de Pollar bajo las compras en curso: cargá ya",
-    // Casi tan grave como bajo el piso: los canjes ya se frenaron y a quien tiene su dinero en camino le puede faltar un paso.
+    // Casi tan grave como bajo el piso: las compras nuevas ya se frenaron, los canjes se frenan si los créditos tampoco
+    // cubren el piso más lo reservado por las compras ya cargadas, y a quien tiene su dinero en camino le puede faltar
+    // un paso.
     gravedad: () => 89,
     frase: (_c, e) => {
       const creditos = numero(e.creditos);
       const piso = numero(e.piso);
       const reservas = numero(e.reservasCompras);
       const falta = creditos === null || piso === null || reservas === null ? SIN_LEER : miles(piso + reservas - creditos);
-      return `Los créditos de Pollar no cubren las compras con QR en curso. Quedan ${miles(e.creditos)}, el piso es ${miles(e.piso)} y esas compras reservan ${miles(e.reservasCompras)}, así que faltan ${falta}. Ya no entran canjes de cupones ni compras nuevas.`;
+      return `Los créditos de Pollar no cubren las compras con QR en curso. Quedan ${miles(e.creditos)}, el piso es ${miles(e.piso)} y esas compras reservan ${miles(e.reservasCompras)}, así que faltan ${falta}. Ya no entran compras nuevas. Los canjes pueden estar frenados.`;
     },
     hacer: () =>
       "Cargá créditos en el panel de Pollar ahora. Una compra que quedó a medias se anula con cupones.mjs compra anular y suelta su reserva (docs/operacion.md, La compra con QR).",

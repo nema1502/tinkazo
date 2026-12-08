@@ -560,7 +560,7 @@ export async function ejecutar(argv, { fetch = globalThis.fetch, env = process.e
         }
         const cuentas = Array.isArray(r.cuentas) ? r.cuentas : [];
         const variable = Array.isArray(r.variable) ? r.variable : [];
-        if (r.todos === true) log("La compra con QR está abierta a todas las cuentas (COMPRAS_QR_PILOTO = todos): la lista no frena a nadie. El freno es COMPRAS_QR_DIA, las personas nuevas por día.");
+        if (r.todos === true) log("La compra con QR está abierta a todas las cuentas (COMPRAS_QR_PILOTO = todos): la lista no frena a nadie. El freno es el tope del día: COMPRAS_QR_DIA compras entre todos y 3 por persona, contando cada cambio de producto.");
         log(`En la lista del piloto: ${r.total ?? cuentas.length + variable.length} cuentas.`);
         for (const c of cuentas) {
           const f = enBolivia(Number(c.desde));
