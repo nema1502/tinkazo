@@ -607,6 +607,33 @@ describe("lo que se ve cuando el tiempo se acaba", () => {
     expect(principal().dataset.accion).toBe("leer");
   });
 
+  it("con el cupón, Probar de nuevo de la cadena que rechaza sin votar dentro de los 65 s del voto anterior no borra la marca: una lectura con preparando no arranca el sondeo", async () => {
+    const cf = cuentaFalsa();
+    cf.f.activar = () => esperar(10_000).then(() => "pendiente" as const);
+    await abrir(servidorFalso({ guardado: CODIGO }), cf);
+    const toque = await tocar();
+    // El voto sale y dice pendiente a los 10 s: desde ahí la cuenta se ve preparando, sin pedido pendiente.
+    await hasta(toque, 11_000);
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+    cf.f.leer = async () => ({ ...cf.f.est, activacion: "preparando" });
+    await hasta(toque, ESPERA_DEL_TOQUE_MS);
+    expect(alerta()).toBe(t("altaCuponGuardado"));
+    expect(principal().dataset.accion).toBe("seguir-cupon");
+    // Probar de nuevo sigue la cadena, y esta vez la activación rechaza sin votar: el voto de los 10 s sigue en camino.
+    cf.f.activar = () => Promise.reject(new Error("pollar-activacion-tarda"));
+    await pasa();
+    await tocar();
+    await pasa();
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(2);
+    expect(principal().dataset.accion).toBe("seguir-cupon");
+    // Una lectura de fondo trae la cuenta preparando, todavía dentro de los 65 s del primer voto: no busca el pedido.
+    window.dispatchEvent(new Event("online"));
+    await pasa();
+    const lecturas = cf.cuenta.estadoOficial.mock.calls.length;
+    await hasta(toque, 70_000);
+    expect(cf.cuenta.estadoOficial.mock.calls.length).toBe(lecturas);
+  });
+
   it("con la activación todavía corriendo, una lectura de fondo que trae preparando no arranca el sondeo sin pedido", async () => {
     const cf = cuentaFalsa();
     // La activación corre hasta la hora del toque y recién ahí dice pendiente.
