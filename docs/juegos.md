@@ -184,7 +184,7 @@ Donde `<juego>` es el valor de `?demo=`: uno de los diez del selector (`race`, `
 | 8 | No hubo excepciones en consola | Errores silenciosos hoy son fallas en vivo mañana |
 | 9 | La tarjeta de historia sale **después** del ganador | Durante el sorteo nadie lee. Y una clave sin traducir se delata sola |
 | 10 | Esa tarjeta cita una fuente | Un dato sin fuente es un dato inventado a los seis meses |
-| 11 | **Con dos premios el juego anuncia a los dos** | Salió un sorteo de dos en el que el juego y la voz decían "el ganador es tal". El auditor corría siempre con un premio y no lo veía |
+| 11 | **Dos premios, dos shows** | El sello fija los dos. El primer show nombra al primero y el siguiente al segundo. Al final quedan los dos |
 | 12 | El sorteo también corre en inglés | La interfaz es bilingüe |
 | 13 | La tarjeta de historia también está en inglés | Detecta la mitad del par olvidada |
 | 14 | El nombre del juego está en los dos diccionarios | No exige que el texto cambie: "Pasanaku" es nombre propio y en inglés se dice igual |

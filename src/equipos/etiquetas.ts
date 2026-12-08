@@ -81,6 +81,12 @@ export function nombreDelEquipo(cuenta: string): string | undefined {
   return typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : undefined;
 }
 
+/**
+ * La etiqueta que este navegador le puso a una línea, si la conoce, tal cual la usa `nombreOLugar`: la misma que se guarda
+ * al anotar el sorteo, para que Mis sorteos decida si tiene nombre o solo el lugar.
+ */
+export const nombreDeLaLinea = (linea: string): string | undefined => etiquetas.get(linea);
+
 export const hayEtiquetas = (): boolean => etiquetas.size > 0;
 
 /** Si las etiquetas de ahora son nombres de personas (los de una campaña de empresa) y no de equipos. */

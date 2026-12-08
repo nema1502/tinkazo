@@ -3,7 +3,7 @@ import { getLang, t } from "../i18n";
 import { isTurnOrder, ordenGuardadoSinSello, turnOrderDisplayNames } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { esLineaDePersona } from "../campana/forma-persona";
-import { etiquetaDe, nombreOLugar } from "../equipos/etiquetas";
+import { etiquetaDe, lugarEnLaLista, nombreDeLaLinea } from "../equipos/etiquetas";
 import type { SorteoDelEvento } from "../protocol/evento";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { logoComun, logoPorHuella } from "../logo-guardado";
@@ -83,6 +83,15 @@ export interface Entry {
    * sorteó pero no se tienen los nombres: lo trajo la cadena.
    */
   winnerIdx?: number[];
+  /**
+   * En una campaña de personas, el lugar en la lista (desde cero) de cada
+   * ganador, en paralelo con `winners`. El ganador cuyo nombre se conoce va en
+   * `winners` y acá en -1; el que no se conoce va en `winners` como "" y acá
+   * con su lugar. Se guarda el lugar y no el texto Lugar n de la lista, que
+   * se arma en el idioma de quien mira. Las filas viejas no lo traen y se
+   * muestran como quedaron.
+   */
+  winnerSpots?: number[];
   /** Este equipo no lo conocía: lo trajo la cadena. */
   fromChain?: boolean;
   /** El enlace del comprobante. Es lo único que hace falta para rehacerlo. */
@@ -164,17 +173,44 @@ export function remember(entry: Entry): void {
 
 /**
  * En una campaña de personas la lista sellada son líneas, y quienes ganaron llegan como líneas. Una línea no se guarda
- * ni se muestra nunca: la fila lleva el nombre de esa persona si esta pestaña lo tiene, y si no su lugar en la lista.
- * Así la tarjeta, el evento, el archivo que se baja y lo que se comparte salen limpios por el mismo camino.
+ * ni se muestra nunca: la fila lleva el nombre de esa persona si esta pestaña lo tiene, y si no guarda su lugar en la
+ * lista, que se arma al mostrar en el idioma de quien mira. Así la tarjeta, el evento, el archivo que se baja y lo que se
+ * comparte salen limpios por el mismo camino.
  */
 function sinLineasCrudas(e: Entry): Entry {
   if (!e.winners?.some((w) => esLineaDePersona(w))) return e;
+  const winnerSpots: number[] = [];
   const winners = e.winners.map((w) => {
-    if (!esLineaDePersona(w)) return w;
+    // Una línea que no es de persona se queda como estaba, sin lugar.
+    if (!esLineaDePersona(w)) {
+      winnerSpots.push(-1);
+      return w;
+    }
     const lugar = e.names?.indexOf(w) ?? -1;
-    return lugar >= 0 ? nombreOLugar(w, lugar) : etiquetaDe(w);
+    if (lugar < 0) {
+      // La línea no está en la lista guardada: no se sabe el lugar y se muestra como está.
+      winnerSpots.push(-1);
+      return etiquetaDe(w);
+    }
+    const nombre = nombreDeLaLinea(w);
+    winnerSpots.push(lugar);
+    // El nombre, o nada: el lugar queda aparte y el texto se arma al pintar.
+    return nombre ?? "";
   });
-  return { ...e, winners };
+  return { ...e, winners, winnerSpots };
+}
+
+/**
+ * Los ganadores de una entrada como se muestran: el nombre, o el lugar en la lista dicho en el idioma de ahora. Las filas
+ * viejas traen el texto ya armado y se muestran tal cual; las nuevas guardan el lugar y lo arman acá.
+ */
+function ganadoresDe(e: Entry): string[] {
+  const w = e.winners ?? [];
+  if (!e.winnerSpots) return w;
+  return w.map((nombre, i) => {
+    const lugar = e.winnerSpots?.[i];
+    return nombre === "" && typeof lugar === "number" && lugar >= 0 ? lugarEnLaLista(lugar) : nombre;
+  });
 }
 
 /**
@@ -318,7 +354,8 @@ function turnosDe(e: Entry): string {
 export function winnerLabel(e: Entry): string {
   if (esDeTurnos(e) && (e.winners?.length || e.winnerIdx?.length)) return turnosDe(e);
   if (esDeAmigo(e) && (e.winners?.length || e.winnerIdx?.length || e.drawTx)) return turnosDe(e);
-  if (e.winners?.length) return e.winners.join(", ");
+  const ganadores = ganadoresDe(e);
+  if (ganadores.length) return ganadores.join(", ");
   if (e.winnerIdx?.length) return t("histWinnerAt").replace("{n}", e.winnerIdx.map((i) => i + 1).join(", "));
   return t("histPending");
 }
@@ -426,7 +463,7 @@ async function sorteosDeEntradas(g: Entry[]): Promise<SorteoDelEvento[]> {
   const out: SorteoDelEvento[] = [];
   for (const e of g) {
     if (!tieneComprobante(e) || !e.winners?.length || !e.proof || e.noCoincide) continue;
-    const s = await aSorteoDelEvento(e.proof, e.winners);
+    const s = await aSorteoDelEvento(e.proof, ganadoresDe(e));
     if (s) out.push(s);
   }
   return out;
@@ -675,7 +712,7 @@ function enlazarRearmado(): void {
     const compartir = el.closest<HTMLButtonElement>("[data-compartir]");
     if (compartir) {
       const fila = pintadas[Number(compartir.dataset.compartir)];
-      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, fila.winners, getLang(), logoPorHuella(fila.logo));
+      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, ganadoresDe(fila), getLang(), logoPorHuella(fila.logo));
       return;
     }
     const b = el.closest<HTMLElement>("[data-rearmar]");
@@ -692,7 +729,7 @@ function enlazarRearmado(): void {
     if (!fila?.proof || !fila.winners?.length || !id) return;
     const lista = leerEventos(network.name);
     const ev = lista.find((x) => x.id === id);
-    guardarEventos(network.name, sumarAEvento(lista, id, { enlace: fila.proof, ganadores: fila.winners }));
+    guardarEventos(network.name, sumarAEvento(lista, id, { enlace: fila.proof, ganadores: ganadoresDe(fila) }));
     avisar(t("evnSumado").replace("{nombre}", ev?.nombre ?? ""));
     paint(shown);
   });
@@ -708,7 +745,7 @@ function enlazarRearmado(): void {
 function nombrarGrupo(organizer: string, g: Entry[]): void {
   const sorteos: SorteoGuardado[] = g
     .filter((e) => tieneComprobante(e) && e.winners?.length && e.proof)
-    .map((e) => ({ enlace: e.proof as string, ganadores: e.winners ?? [] }));
+    .map((e) => ({ enlace: e.proof as string, ganadores: ganadoresDe(e) }));
   if (!sorteos.length) return;
   const nombre = tituloDeGrupo(g);
   const id = nuevoId();
@@ -881,7 +918,7 @@ const marcaSinSello = (e: Entry | undefined): string =>
 /** Un sorteo suelto que se puede sumar al evento: el premio, la fecha, quién ganó y "Sumar". */
 function filaParaSumar(ev: EventoGuardado, e: Entry, i: number): string {
   const titulo = e.prize || t("histDraw");
-  const ganadores = e.winners ?? [];
+  const ganadores = ganadoresDe(e);
   // Un orden de turnos o un Amigo secreto cuentan a las personas: sus nombres en orden son el orden, o el reparto.
   const cuenta = esDeTurnos(e) || esDeAmigo(e);
   const gano = `${esc(t(ganadores.length > 1 ? "histWonMany" : "histWon"))} <b>${esc(ganadores.join(", "))}</b>`;
@@ -975,7 +1012,7 @@ function enlazarEventos(): void {
       const lista = leerEventos(network.name);
       const ev = lista.find((x) => x.id === id);
       if (!ev || !fila || !compartible(fila) || !shown) return;
-      guardarEventos(network.name, sumarAEvento(lista, id, { enlace: fila.proof, ganadores: fila.winners }));
+      guardarEventos(network.name, sumarAEvento(lista, id, { enlace: fila.proof, ganadores: ganadoresDe(fila) }));
       activo = id;
       avisar(t("evnSumado").replace("{nombre}", ev.nombre));
       paint(shown);
@@ -1331,7 +1368,7 @@ export function toCsv(organizer: string): string {
       // Sin nombres, el puesto en la lista, contado desde uno como lo cuenta
       // una persona. En un Amigo secreto, nada: los puestos son el reparto. El comprobante sí queda, como registro de
       // quien organiza, y lo dice su aviso en la pantalla del resultado.
-      q(esDeAmigo(e) ? "" : (e.winners?.join(" | ") ?? e.winnerIdx?.map((i) => `#${i + 1}`).join(" | ") ?? "")),
+      q(esDeAmigo(e) ? "" : (ganadoresDe(e).join(" | ") || e.winnerIdx?.map((i) => `#${i + 1}`).join(" | ") || "")),
       q(e.round),
       q(e.prize),
       q(e.sealTx ?? ""),

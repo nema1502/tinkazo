@@ -221,6 +221,16 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
   });
 
+  it("el canje con el paso abierto para el pago cuenta la etapa del cupón igual, una sola vez", async () => {
+    const { acceso, canjear } = accesoSimulado();
+    await abrir({ activacion: "lista" }, { acceso, para: "pago" });
+    expect(principal().dataset.accion).toBe("usar-cupon");
+    principal().click();
+    await pasa();
+    expect(canjear).toHaveBeenCalledExactlyOnceWith(CODIGO);
+    expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
+  });
+
   it("un rechazo transitorio conserva el cupón y el cupo, no cuenta y permite contar el éxito posterior", async () => {
     const { acceso, canjear, datos } = accesoSimulado();
     canjear.mockResolvedValueOnce({ ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 });
