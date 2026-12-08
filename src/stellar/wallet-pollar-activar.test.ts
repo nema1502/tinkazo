@@ -405,6 +405,50 @@ describe("los errores del kit no salen con su cuerpo", () => {
     expect(votos()).toBeNull();
   });
 
+  // El kit arma su error con el código que trae la respuesta del proveedor, y lo deja también en el cuerpo.
+  const delProveedor = (code: string, extra: Record<string, unknown> = {}): Error => new kit.PollarApiError(code, { code, ...extra });
+
+  it.each([
+    ["sin créditos", "SDK_CREDITS_INSUFFICIENT", "SDK_CREDITS_INSUFFICIENT"],
+    ["una falla del proveedor", "SDK_COSIGN_UPSTREAM_ERROR", "pollar-activacion-fallo"],
+  ])("un voto que el proveedor rechaza (%s): el toque siguiente vota otra vez, y el tope de votos fallados frena al tercero", async (_que, code, mensaje) => {
+    h.impl.relay = async () => {
+      throw delProveedor(code, { details: "rechazado" });
+    };
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe(mensaje);
+    expect(votos()).toBe("1");
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe(mensaje);
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(2);
+    expect(votos()).toBe("2");
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-tope");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(2);
+  });
+
+  it("una respuesta de error sin el código del proveedor (la página de un intermediario): el toque siguiente no vota, mira", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarApiError("SDK_COSIGN_UPSTREAM_ERROR", {});
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (r: Pedido) => r;
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-fallo");
+    expect(votos()).toBe("1");
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("pendiente");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+    expect(h.llamadas.filter((n) => n === "refresh")).toHaveLength(1);
+  });
+
+  it("el voto salió y la lectura de después falla con un error del proveedor: el toque siguiente no vota, mira", async () => {
+    h.impl.relay = async () => ({ status: 200, body: {} });
+    let lecturas = 0;
+    h.impl.get = async (id: string) => {
+      if (++lecturas === 1) throw delProveedor("SDK_COSIGN_REQUEST_NOT_FOUND");
+      return aprobado({ ...pedido, id });
+    };
+    expect((await falla(pollarWallet.activarCuenta())).message).toBe("pollar-activacion-fallo");
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
+    expect(h.llamadas.filter((n) => n === "relay")).toHaveLength(1);
+  });
+
   it("el tope de diez segundos de un pedido del kit antes del voto: pollar-activacion-tarda, sin votar ni contar", async () => {
     h.impl.pending = async () => {
       throw new kit.PollarNetworkError("Request timed out after 10000ms");

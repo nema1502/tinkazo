@@ -787,6 +787,18 @@ function esCorteDelVoto(e: unknown): boolean {
 }
 
 /**
+ * El proveedor contestó el voto con un rechazo propio: un error del kit con el código que trajo la respuesta del proveedor
+ * (como el de los créditos), que no habla de un corte. Ese voto no quedó en camino. Una respuesta sin ese código no lo es:
+ * la página de error de un intermediario llega con el código de repuesto que le pone el kit, y ahí el voto pudo seguir.
+ */
+function esRechazoDelVoto(e: unknown): boolean {
+  const x = e as { name?: unknown; code?: unknown; body?: unknown } | null;
+  if (x?.name !== "PollarApiError" || typeof x.code !== "string" || !x.code.startsWith("SDK_")) return false;
+  const delCuerpo = esObjetoPlano(x.body) ? x.body.code : undefined;
+  return delCuerpo === x.code && !esDeRed(e);
+}
+
+/**
  * Lo que devuelve el voto por contenido, con la forma de lo que devuelve el kit: firmada (para el portero), mandada (con el
  * hash de la armada), un error con sus códigos, o pendiente, que quiere decir que no se sabe cómo terminó.
  */
@@ -3780,8 +3792,11 @@ class PollarWallet implements SubmittingWallet {
     intento.votar();
     this.#votados.add(pedido.id);
     let votado: PedidoDeCofirma;
+    /** El voto contestó bien: lo que falle después (la lectura del pedido) no lo deja votar otra vez. */
+    let salio = false;
     try {
       const res = await client.cosign.relay(verificacion.proposal.path, verificacion.proposal.body, { requestId: pedido.id }).finally(() => intento.votoContesto());
+      salio = true;
       votado = (res.request ?? (await client.cosign.get(pedido.id, { sync: true }))) as PedidoDeCofirma;
     } catch (e) {
       if (codigoDelKit(e) === "SDK_COSIGN_REQUEST_NOT_PENDING") {
@@ -3799,7 +3814,11 @@ class PollarWallet implements SubmittingWallet {
         if (r !== "activada") sumarVotoFallado();
         return r;
       } else {
-        // No se sabe si el voto salió: cuenta como uno fallado.
+        // El proveedor rechazó el voto con su propia respuesta: no quedó en camino, y un toque nuevo puede votar otra vez,
+        // con el tope de los votos fallados. Si el voto salió y falló la lectura de después, o si la respuesta no es del
+        // proveedor, el pedido queda anotado y se mira.
+        if (!salio && esRechazoDelVoto(e)) this.#votados.delete(pedido.id);
+        // Cuenta como un voto fallado, como siempre: no siempre se sabe si salió.
         sumarVotoFallado();
         throw errorDeActivar(e);
       }
