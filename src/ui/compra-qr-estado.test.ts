@@ -542,10 +542,11 @@ describe("las reglas de toda pantalla", () => {
     expect(conLaOrden.donde).toBe("compraDondeCuenta");
     expect(conLaOrden.numero).toBe("ABCD2345");
     // Con la orden a medias de la apertura: su número, y lo mandado en camino a Tinkazo.
-    const aMedias = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "0.2500000", medio: "app", pago: { fase: "raro", orden: "wxyz6789" } }));
+    const aMedias = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "0.2500000", medio: "app", pago: { fase: "raro", orden: "tk-0123abcd4567" } }));
     expect(aMedias.id).toBe("pago-raro");
     expect(aMedias.donde).toBe("compraDondeTinkazo");
-    expect(aMedias.numero).toBe("WXYZ6789");
+    // Los últimos 8 del id, en mayúsculas.
+    expect(aMedias.numero).toBe("ABCD4567");
     expect(aMedias.datos.map((d) => d.clave)).toEqual(["compraDatoDonde", "compraDatoNumero"]);
     expect(aMedias.principal.accion).toBe("escribir");
   });

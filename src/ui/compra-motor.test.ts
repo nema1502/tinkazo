@@ -507,6 +507,36 @@ describe("el aviso de carga arregla solo lo que se puede arreglar sin preguntar"
     expect(m.pagos).toEqual([]);
   });
 
+  it("con una orden a medias vista al abrir y la compra ya cargada, la ayuda del aviso sigue siendo la de siempre: sin el número de esa orden", async () => {
+    const m = mundoNuevo();
+    const cargada: PermisoDelServidor = { ...PERMISO_P10, cargada: true };
+    m.permiso = cargada;
+    const viva = { id: "WXYZ6789", producto: "p10", usdc: "10", nota: "tk:o:WXYZ6789", vence: AHORA + 1_000, recibido: "0" };
+    const aMedias = { id: "MEDI4567", producto: "p10", usdc: "10.5", nota: "tk:o:MEDI4567", vence: AHORA + 3_600_000, recibido: "4" };
+    const { mo, s } = await hastaElPrecio(m, {
+      portero: {
+        estado: async () => ok({ ...ESTADO, orden: aMedias, compraQr: { ...(ESTADO.compraQr as NonNullable<EstadoDeAlta["compraQr"]>), abierta: cargada, terminar: true } }),
+        cargar: async (producto, reemplazar) => {
+          m.llamadas.push(`cargar:${producto}${reemplazar ? ":reemplazar" : ""}`);
+          return no(409, "orden-abierta", { orden: viva });
+        },
+        pago: async (x) => {
+          m.llamadas.push(`pago:${x}`);
+          return ok({ pagada: false, recibido: "3", total: "10", minimo: "9.5" } as PagoDeOrden);
+        },
+      },
+    });
+    // La apertura vio la orden a medias, pero con la compra cargada sigue en el QR del banco.
+    expect(s.medio).toBe("qr");
+    const r = await mo.hacer("ver-qr", s, aviso());
+    expect(r.pago).toEqual({ fase: "raro" });
+    const p = pantallaDeCompra({ ...r, ahora: AHORA });
+    expect(p.id).toBe("pago-raro");
+    expect(p.donde).toBe("compraDondeCuenta");
+    expect(p.numero).not.toBe("MEDI4567");
+    expect(m.pagos).toEqual([]);
+  });
+
   it("el tope del día o la compra cerrada: Ahora no hay pago con QR, sin crear nada", async () => {
     const m = mundoNuevo();
     const { mo, s } = await hastaElPrecio(m, { portero: { cargar: async () => no(503, "tope-del-dia") } });
@@ -912,7 +942,75 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     expect(alQrDelBanco(m)).toBe(false);
   });
 
-  for (const [motivo, estado] of [["producto", 503], ["pago-apagado", 503], ["compra-en-curso", 409], ["ya-tiene-acceso", 409], ["forma", 400]] as const) {
+  for (const [motivo, estado] of [["error", 500], ["tope", 429], ["tiempo", 408]] as const) {
+    it(`con la orden a medias al abrir, si la orden contesta ${estado}, queda Probar de nuevo: sin pedir el permiso ni cotizar`, async () => {
+      const m = mundoNuevo();
+      m.recibido = "4";
+      const mo = motor(m, { portero: { ...deDiez(m), estado: async () => ok(estadoConLaDeDiez("4")), orden: async () => no(estado, motivo) } });
+      const r = await mo.hacer("reintentar", mo.inicio(), aviso());
+      const p = pantallaDeCompra({ ...r, ahora: AHORA });
+      expect(p.id).toBe("sin-red");
+      expect(p.principal.accion).toBe("reintentar");
+      expect(alQrDelBanco(m)).toBe(false);
+    });
+  }
+
+  /** La orden a medias del estado y la orden que contesta ya tiene acceso, con lo que diga el pago de esa orden. */
+  const conYaTieneAcceso = (m: Mundo, pago?: PorteroDeLaCompra["pago"]): CompraDeVerdad =>
+    motor(m, { portero: { ...deDiez(m), estado: async () => ok(estadoConLaDeDiez("4")), orden: async () => no(409, "ya-tiene-acceso"), ...(pago ? { pago } : {}) } });
+
+  it("con la orden a medias y ya tiene acceso, si esa orden ya está pagada (terminó de pagarla desde otra app): listo, sin la ayuda", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    m.pagada = true;
+    const mo = conYaTieneAcceso(m);
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(m.llamadas).toContain(`pago:${ID_DEL_PAQUETE}`);
+    expect(id(s)).toBe("listo");
+    expect(s.pago).toMatchObject({ fase: "listo", quedan: 10 });
+    expect(alQrDelBanco(m)).toBe(false);
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("con la orden a medias y ya tiene acceso, si esa orden sigue sin pagar: la ayuda con su número, después de preguntar su pago", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const mo = conYaTieneAcceso(m);
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(m.llamadas).toContain(`pago:${ID_DEL_PAQUETE}`);
+    expect(s.pago).toEqual({ fase: "raro", orden: ID_DEL_PAQUETE });
+    expect(pantallaDeCompra({ ...s, ahora: AHORA }).numero).toBe(ID_DEL_PAQUETE);
+    expect(alQrDelBanco(m)).toBe(false);
+  });
+
+  it("con la orden a medias y ya tiene acceso, si el pago de esa orden no contesta: Probar de nuevo, y con la sesión vencida, entrar de nuevo", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const sinRed = conYaTieneAcceso(m, async (x) => {
+      m.llamadas.push(`pago:${x}`);
+      return no(502, "pollar");
+    });
+    const r = await sinRed.hacer("reintentar", sinRed.inicio(), aviso());
+    expect(m.llamadas).toContain(`pago:${ID_DEL_PAQUETE}`);
+    expect(id(r)).toBe("sin-red");
+    expect(alQrDelBanco(m)).toBe(false);
+    const otra = mundoNuevo();
+    otra.recibido = "4";
+    const sinSesion = conYaTieneAcceso(otra, async () => no(401, "sesion", { clave: "clErrSesion" }));
+    expect(id(await mirarHastaQueCambie(sinSesion, sinSesion.inicio()))).toBe("sesion");
+    expect(alQrDelBanco(otra)).toBe(false);
+  });
+
+  it("el número de la ayuda son los últimos 8 del id de la orden a medias, en mayúsculas", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const conIdLargo: EstadoDeAlta = { ...estadoConLaDeDiez("4"), orden: { id: "tk-0123abcd4567", producto: "p10", usdc: "10", nota: "tk:o:tk-0123abcd4567", vence: AHORA + 3_600_000, recibido: "4" } };
+    const mo = motor(m, { portero: { ...deDiez(m), estado: async () => ok(conIdLargo), orden: async () => no(503, "producto") } });
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(pantallaDeCompra({ ...s, ahora: AHORA }).numero).toBe("ABCD4567");
+  });
+
+  for (const [motivo, estado] of [["producto", 503], ["pago-apagado", 503], ["venta-pausada", 503], ["fuera-del-piloto", 503], ["compra-en-curso", 409], ["ya-tiene-acceso", 409], ["forma", 400]] as const) {
     it(`con la orden a medias al abrir, si la orden contesta ${motivo}, la ayuda con el número de esa orden y su plata en camino a Tinkazo, sin cotizar`, async () => {
       const m = mundoNuevo();
       m.recibido = "4";
