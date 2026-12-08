@@ -160,7 +160,8 @@ const TAMANOS_ELEGIBLES: readonly number[] = [150, 300];
 /**
  * Lo que falta en un paso. `automaticas` son las bases de ahora, para saber si las escritas quedaron desfasadas. Con `pideAforo`
  * (una campaña que paga el evento y todavía no está firmada), el paso 3 pide además elegir cuánta gente se anota. Sin él, las
- * faltas de siempre.
+ * faltas de siempre. Con `maximoDeGanan`, el paso 2 pide además no pasarse de esa cantidad de personas que ganan: lo usa el
+ * armador en una campaña de personas con dólares, cuyo tope es 8 porque cada premio se manda a mano.
  */
 export function faltasDelPaso(
   f: FormularioDeCampana,
@@ -168,12 +169,16 @@ export function faltasDelPaso(
   ahora: number,
   automaticas: Bilingue,
   pideAforo = false,
+  maximoDeGanan?: number,
 ): Falta[] {
   if (paso === 1) return f.nombre.trim() === "" ? [{ paso, clave: "ccFaltaNombre", donde: "ccp-nombre" }] : [];
   if (paso === 2) {
     // Una campaña de personas no lleva montos: se escribe qué se lleva cada persona.
     if (f.premioEnMano !== undefined) return f.premioEnMano.trim() === "" ? [{ paso, clave: "ccFaltaPremioMano", donde: "ccp-premio-mano" }] : [];
-    return f.monto === null ? [{ paso, clave: "ccFaltaMonto", donde: "ccp-monto" }] : [];
+    if (f.monto === null) return [{ paso, clave: "ccFaltaMonto", donde: "ccp-monto" }];
+    // Un archivo abierto con más personas que ganan que el tope del modo se marca acá: no se baja ni se activa hasta achicarlo.
+    if (maximoDeGanan !== undefined && f.ganan > maximoDeGanan) return [{ paso, clave: "ccFaltaGananDolares", donde: "ccp-ganan-menos" }];
+    return [];
   }
   if (paso === 3) {
     const faltas: Falta[] = [];
@@ -193,9 +198,9 @@ export function faltasDelPaso(
   return [];
 }
 
-/** Lo que falta en todos los pasos, en orden. `pideAforo` como en `faltasDelPaso`. */
-export function faltas(f: FormularioDeCampana, ahora: number, automaticas: Bilingue, pideAforo = false): Falta[] {
-  return ([1, 2, 3, 4, 5] as const).flatMap((paso) => faltasDelPaso(f, paso, ahora, automaticas, pideAforo));
+/** Lo que falta en todos los pasos, en orden. `pideAforo` y `maximoDeGanan` como en `faltasDelPaso`. */
+export function faltas(f: FormularioDeCampana, ahora: number, automaticas: Bilingue, pideAforo = false, maximoDeGanan?: number): Falta[] {
+  return ([1, 2, 3, 4, 5] as const).flatMap((paso) => faltasDelPaso(f, paso, ahora, automaticas, pideAforo, maximoDeGanan));
 }
 
 /** El pedido tal como viaja en el archivo. Uno que venía en el archivo abierto y no se tocó sale con su dirección y su texto. */

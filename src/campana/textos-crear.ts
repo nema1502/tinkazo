@@ -158,6 +158,9 @@ export const TEXTOS_CREAR_CAMPANA: { es: Record<string, string>; en: Record<stri
     ccBaseTamano: "Se anotan hasta {aforo} personas. Con la lista completa no entra nadie más.",
     ccPasarAEnMano: "¿El premio se entrega en mano? Armalo acá.",
     ccPasarADolares: "¿El premio es en dólares digitales? Armalo acá.",
+    ccTopeGananDolares: "Hasta 8 personas: cada premio se manda a mano.",
+    ccAjustoGananDolares: "El borrador tenía más de 8 personas que ganan. Lo dejamos en 8.",
+    ccFaltaGananDolares: "Con dólares ganan hasta 8 personas. Bajá la cantidad.",
   },
   en: {
     ccTituloPagina: "Build your campaign, on Tinkazo",
@@ -311,5 +314,8 @@ export const TEXTOS_CREAR_CAMPANA: { es: Record<string, string>; en: Record<stri
     ccBaseTamano: "Up to {aforo} people can sign up. Once the list is full, no one else gets in.",
     ccPasarAEnMano: "Is the prize handed over in person? Build it here.",
     ccPasarADolares: "Is the prize in digital dollars? Build it here.",
+    ccTopeGananDolares: "Up to 8 people: each prize is sent one by one.",
+    ccAjustoGananDolares: "The draft had more than 8 winners. We set it to 8.",
+    ccFaltaGananDolares: "With dollars, up to 8 people win. Lower the number.",
   },
 };
