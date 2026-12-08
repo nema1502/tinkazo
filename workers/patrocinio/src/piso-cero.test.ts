@@ -23,6 +23,10 @@ function enPiloto(m: ReturnType<typeof montarPagos>, usuario: string) {
 }
 
 describe("el piso en 0, como en mainnet", () => {
+  it("los números que dicen los documentos son los del código: 300 de piso, 380 y 150 de la carga y 400 de la reserva de la venta", () => {
+    expect([PISO_BASE, RESERVA_QR_PRIMERA, RESERVA_QR_SIGUIENTE, RESERVA_CARGA_CREDITOS]).toEqual([300, 380, 150, 400]);
+  });
+
   it("el piso no sube con lo prometido: cada canje lo deja en la base y el margen es el de siempre", async () => {
     const m = montarPagos(CEROS);
     const ana = m.persona("usr_ana");

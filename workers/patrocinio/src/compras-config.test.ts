@@ -5,7 +5,7 @@ import { MAX_RECARGO_USDC, RECARGO_QR_POR_DEFECTO, leerConfig, leerPrecios, leer
 import { preciosPublicos } from "./rutas-altas";
 
 /**
- * Lo que se configura de la compra con QR: si está abierta (`COMPRAS_QR`), cuántas personas nuevas por día
+ * Lo que se configura de la compra con QR: si está abierta (`COMPRAS_QR`), cuántas compras se dan por día
  * (`COMPRAS_QR_DIA`), la lista del piloto por variable (`COMPRAS_QR_PILOTO`), el mínimo en bolivianos de una carga
  * (`CARGA_MINIMO_BS`), el patrocinio de Pollar que la vigilancia acepta prendido (`PATROCINIO_PERMITIDO`) y el recargo
  * por pagar con QR (`RECARGO_QR`). Todo nace cerrado y solo vale en mainnet con el libro.
@@ -15,7 +15,7 @@ const G1 = Keypair.random().publicKey();
 const G2 = Keypair.random().publicKey();
 
 describe("las variables de la compra con QR", () => {
-  it("nacen cerradas: ni compra con QR, ni personas nuevas, ni mínimo, ni patrocinio permitido, ni piloto", () => {
+  it("nacen cerradas: ni compra con QR, ni compras por día, ni mínimo, ni patrocinio permitido, ni piloto", () => {
     for (const RED of ["mainnet", "testnet"]) {
       const cfg = leerConfig({ RED, ALTAS: "1", POLLAR_APP_ID: "app_1" });
       expect(cfg, RED).toMatchObject({ comprasQr: false, comprasQrDia: 0, cargaMinimoBs: 0, patrocinioPermitido: [] });
@@ -33,7 +33,7 @@ describe("las variables de la compra con QR", () => {
     expect(leerConfig({ RED: "testnet", ALTAS: "1", POLLAR_APP_ID: "app_1", COMPRAS_QR: "1" }).comprasQr).toBe(false);
   });
 
-  it("las personas nuevas por día y el mínimo de la carga son enteros; lo mal escrito vale 0", () => {
+  it("las compras por día y el mínimo de la carga son enteros; lo mal escrito vale 0", () => {
     expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", COMPRAS_QR_DIA: "5", CARGA_MINIMO_BS: "100" })).toMatchObject({ comprasQrDia: 5, cargaMinimoBs: 100 });
     for (const v of ["-1", "mucho", ""]) {
       const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", COMPRAS_QR_DIA: v, CARGA_MINIMO_BS: v });

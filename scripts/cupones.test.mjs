@@ -514,7 +514,7 @@ describe("piloto: la lista de quienes compran con QR", () => {
   it("abierta a todos (COMPRAS_QR_PILOTO = todos): listar lo dice primero, con el freno, y sacar avisa que la lista no frena", async () => {
     const lista = await correr(["piloto", "listar"], { fetch: portero(() => ({ status: 200, cuerpo: { cuentas: [], variable: [], total: 0, todos: true } })).fetch });
     expect(lista.codigo).toBe(0);
-    expect(lista.salida.split("\n")[0]).toBe("La compra con QR está abierta a todas las cuentas (COMPRAS_QR_PILOTO = todos): la lista no frena a nadie. El freno es COMPRAS_QR_DIA, las personas nuevas por día.");
+    expect(lista.salida.split("\n")[0]).toBe("La compra con QR está abierta a todas las cuentas (COMPRAS_QR_PILOTO = todos): la lista no frena a nadie. El freno es el tope del día: COMPRAS_QR_DIA compras entre todos y 3 por persona, contando cada cambio de producto.");
     expect(lista.salida).toMatch(/En la lista del piloto: 0 cuentas\./);
     const sacar = await correr(["piloto", "sacar", "--cuenta", CUENTA], { fetch: portero(() => ({ status: 200, cuerpo: { ok: true, cuenta: CUENTA, enLista: true, cambio: true, total: 0, todos: true } })).fetch });
     expect(sacar.codigo).toBe(0);

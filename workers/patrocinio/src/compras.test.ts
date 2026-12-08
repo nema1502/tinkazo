@@ -10,12 +10,12 @@ import { AJUSTE_PAUSA, AVISO_ESPERA_MS, type AccionCompra, atenderAlta } from ".
 
 /**
  * La compra de un paquete pagando con QR en el portero: el permiso de empezar (en vivo, con el piloto, el tope de
- * personas nuevas del día y la reserva de créditos), el aviso de carga que ata el recargo a la persona, el permiso de
+ * compras del día y la reserva de créditos), el aviso de carga que ata el recargo a la persona, el permiso de
  * terminar y el recargo en la orden. Precios de prueba: el primer paquete a 2 USDC con 3 sorteos y el de diez a 5. El
  * recargo, el de la oferta: 4,25 la primera vez y 0,50 las siguientes.
  */
 
-/** La compra con QR abierta, con lugar para cinco personas nuevas por día. */
+/** La compra con QR abierta, con lugar para cinco compras por día. */
 const ABIERTA: Partial<Env> = { COMPRAS_QR: "1", CARGAS: "1", COMPRAS_QR_DIA: "5" };
 const montar = (env: Partial<Env> = {}) => montarPagos({ ...ABIERTA, ...env });
 type M = ReturnType<typeof montar>;
@@ -100,7 +100,7 @@ describe("el permiso de empezar", () => {
     expect(await sinLectura.empezar(beto.token, "alta")).toEqual({ estado: 503, cuerpo: { motivo: "sin-lugar" } });
   });
 
-  it("las personas nuevas del día: el tope justo pasa y una más no; quien ya tiene una no cuenta; al otro día hay lugar", async () => {
+  it("las compras del día: el tope justo pasa y una más no; renovar la que ya tiene no cuenta; al otro día hay lugar", async () => {
     const m = montar({ COMPRAS_QR_DIA: "2" });
     const [ana, beto, caro] = ["usr_ana", "usr_beto", "usr_caro"].map((u) => enPiloto(m, u)) as [ReturnType<typeof enPiloto>, ReturnType<typeof enPiloto>, ReturnType<typeof enPiloto>];
     expect((await m.empezar(ana.token, "alta")).estado).toBe(200);

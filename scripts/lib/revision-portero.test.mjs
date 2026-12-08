@@ -48,7 +48,7 @@ describe("revision-portero.mjs: la parte pura", () => {
     expect(guion.revisarPortero).toBe(puro.revisarPortero);
     // El texto del registro público no lleva cifras.
     expect(puro.revisarPortero(estado).problemas[0]).not.toMatch(/\d/);
-    expect(puro.revisarPortero(estado).problemas[0]).toContain("los canjes de cupones también si lo reservado es de compras cargadas");
+    expect(puro.revisarPortero(estado).problemas[0]).toContain("los canjes de cupones se frenan si los créditos tampoco cubren el piso más lo reservado por las compras ya cargadas");
   });
 });
 

@@ -229,7 +229,10 @@ export class ComprasQr {
     return this.numero(`SELECT COALESCE(SUM(c.reserva), 0) AS n FROM compras_qr c WHERE ${SIGUE} AND ${RESERVA}${soloCargadas ? " AND c.cargada IS NOT NULL" : ""}`, ahora - RESERVA_SIN_CARGAR_MS, largo, largo);
   }
 
-  /** Cuántas personas empezaron hoy (UTC) su primera compra con QR. */
+  /**
+   * Cuántas personas empezaron hoy (UTC) su primera compra con QR. Ningún tope la usa: el del día cuenta las compras
+   * dadas (`empezadasHoy`).
+   */
   nuevasHoy(ahora: number): number {
     return this.numero("SELECT COUNT(*) AS n FROM compras_qr WHERE nueva = 1 AND creada >= ?", inicioDelDia(ahora));
   }
