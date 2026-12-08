@@ -1,10 +1,24 @@
 import type { Fase } from "./celular";
+import type { Bilingue } from "./modelo";
 
 /**
  * Lo que el celular guarda en lugar de la cuenta en una campaña de personas: quien se anota sin billetera no tiene cuenta que
  * recordar. Es solo una marca, no dice nada de nadie. La sala reconoce a la persona por la llave de este celular.
  */
 export const SIN_CUENTA = "persona";
+
+/**
+ * Los datos del premio que recuerda el celular de una campaña de personas, para volver a armarlo en el idioma de quien mira
+ * cuando la sala ya no esté. Van aparte del texto ya escrito (`premio`), que es lo único que lee una página anterior.
+ */
+export interface PremioRecordado {
+  /** Quién lo da. */
+  empresa: string;
+  /** El premio entregado en mano, en los dos idiomas. Falta si el premio es un monto. */
+  premioEnMano?: Bilingue;
+  /** El monto del primer premio, en unidades, si no se entrega en mano. */
+  monto?: string;
+}
 
 /** Lo que el celular recuerda de una campaña. Nunca el correo, el token ni el nombre. */
 export interface MemoriaDeCampana {
@@ -19,6 +33,8 @@ export interface MemoriaDeCampana {
    * página no tiene la campaña de dónde leerlo, y quien ganó lo sigue viendo con su Ganaste. Las demás campañas no lo guardan.
    */
   premio?: string;
+  /** Los datos para armar el premio en el idioma de quien mira. Si faltan o están mal formados, vale el texto de `premio`. */
+  premioDatos?: PremioRecordado;
 }
 
 export const VIDA_MEMORIA_MS = 7 * 24 * 3_600_000;
@@ -27,6 +43,24 @@ export const VIDA_MEMORIA_PERSONA_MS = 24 * 3_600_000;
 export const claveDeMemoria = (sala: string): string => `tinkazo.campana.${sala}`;
 
 const FASES: readonly Fase[] = ["lista", "abierta", "cerrada", "sellada", "sorteada"];
+
+/** Un monto como lo escribe la sala: dígitos, como los premios del archivo de la campaña. */
+const ES_MONTO = /^\d{1,16}$/u;
+
+/** El premio con datos es válido con la empresa y una sola forma de premio: en mano o un monto. */
+function esPremioRecordado(valor: unknown): valor is PremioRecordado {
+  if (typeof valor !== "object" || valor === null) return false;
+  const p = valor as Record<string, unknown>;
+  if (typeof p.empresa !== "string") return false;
+  const enMano = p.premioEnMano;
+  const monto = p.monto;
+  const enManoBien = enMano === undefined
+    || (typeof enMano === "object" && enMano !== null
+      && typeof (enMano as Record<string, unknown>).es === "string"
+      && typeof (enMano as Record<string, unknown>).en === "string");
+  const montoBien = monto === undefined || (typeof monto === "string" && ES_MONTO.test(monto));
+  return enManoBien && montoBien && (enMano !== undefined) !== (monto !== undefined);
+}
 
 function esMemoria(valor: unknown): valor is MemoriaDeCampana {
   if (typeof valor !== "object" || valor === null) return false;
@@ -65,7 +99,9 @@ export function leerMemoria(almacen: Storage | null, sala: string, ahora: number
       resultado: valor.resultado,
       comprobante: valor.comprobante,
       guardado: valor.guardado,
-      ...(valor.premio !== undefined ? { premio: valor.premio } : {}),
+      ...(valor.premio !== undefined
+        ? { premio: valor.premio, ...(esPremioRecordado(valor.premioDatos) ? { premioDatos: valor.premioDatos } : {}) }
+        : {}),
     };
   } catch {
     return null;
@@ -84,7 +120,7 @@ export function guardarMemoria(almacen: Storage | null, sala: string, m: Memoria
     resultado: m.resultado,
     comprobante: m.comprobante,
     guardado: m.guardado,
-    ...(m.cuenta === SIN_CUENTA && m.premio !== undefined ? { premio: m.premio } : {}),
+    ...(m.cuenta === SIN_CUENTA && m.premio !== undefined ? { premio: m.premio, premioDatos: m.premioDatos } : {}),
   };
   try {
     almacen.setItem(claveDeMemoria(sala), JSON.stringify(recuerdo));

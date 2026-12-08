@@ -12,6 +12,16 @@ const leer = (ruta: string): string => readFileSync(join(raiz, ruta), "utf8").re
 const readme = leer("workers/patrocinio/README.md");
 const hoja = leer("docs/operacion.md");
 
+// Cuántos sorteos da el regalo de bienvenida en la red principal, leído de `[env.mainnet.vars]`, y lo que gasta cada
+// persona que lo recibe: el ingreso (15), el alta (30) y 40 por cada sorteo. La lista y la cuenta de cada hora de los
+// documentos tienen que decir ese número, no el de una tarjeta (165, con sus 3 sorteos): si cambia el regalo o el número
+// de un documento y el otro no, la prueba falla.
+const wranglerPortero = leer("workers/patrocinio/wrangler.toml");
+const sorteosDelRegalo = Number(
+  new RegExp('^BIENVENIDA_SORTEOS = "(\\d+)"$', "m").exec(wranglerPortero.slice(wranglerPortero.indexOf("[env.mainnet.vars]")))?.[1],
+);
+const costoDelRegalo = 15 + 30 + 40 * sorteosDelRegalo;
+
 /** El texto de una sección `##` o `###` del documento, hasta el próximo encabezado del mismo nivel o de uno mayor. */
 function seccion(texto: string, encabezado: string): string {
   const inicio = texto.indexOf(`\n${encabezado}\n`);
@@ -135,7 +145,7 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
 describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
   const REGLA = "cada tarjeta del evento cuenta 165, canjeada o no, hasta que el evento termine";
   const CUENTA =
-    "**`margen` ≥ 165 × (tarjetas del evento, canjeadas o no, + personas esperadas con el regalo) + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano (más 30 por cada cuenta admitida que todavía no se activó) + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + 20 × ganadores que ya tenían cuenta y todavía no tienen la línea del dólar (más lo que cobre el proveedor por abrirla) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**";
+    "**`margen` ≥ 165 × tarjetas del evento, canjeadas o no, + " + costoDelRegalo + " × personas esperadas con el regalo + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano (más 30 por cada cuenta admitida que todavía no se activó) + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + 20 × ganadores que ya tenían cuenta y todavía no tienen la línea del dólar (más lo que cobre el proveedor por abrirla) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**";
   const SOLO_300 = "solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR cargadas";
   const ALERTA = "300 + 165 × tarjetas del evento, canjeadas o no";
   const cuantoCargar = readme.slice(readme.indexOf("- **Cuánto cargar y qué mirar el día de un evento.**")).split("\n")[0];
@@ -199,7 +209,7 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     "Cada sorteo que se usa (el sello y el sorteo, dos firmas de 20): 40.",
     "Cada reintento de una firma: 20.",
     "Cada tarjeta del evento, canjeada o no, hasta que el evento termine: 165 (el ingreso, el alta y sus 3 sorteos).",
-    "Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y 165 si recibe el regalo de bienvenida (`BIENVENIDA_SORTEOS`, hoy 3 sorteos), como una tarjeta.",
+    `Cada persona que entra sin tarjeta: 15 si solo mira, 45 si activa sin el regalo y ${costoDelRegalo} si recibe el regalo de bienvenida (el ingreso, el alta y los sorteos del regalo, a 40 cada uno: \`BIENVENIDA_SORTEOS\` vale ${sorteosDelRegalo} en la red principal, con 3 serían 165).`,
     "Cada sorteo admitido a mano con `cupones.mjs admitir`: 40, más 30 si la cuenta todavía no se activó.",
     "Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca entró a Oficial.",
     "Cada ganador que ya tenía cuenta y todavía no tiene la línea del dólar: 20 del voto de la línea, más lo que cobre el proveedor por abrirla.",
@@ -259,6 +269,41 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
         .map((l) => l.slice(sangria.length));
       expect(puntos, nombre).toEqual(LISTA);
     }
+  });
+
+  // El regalo no cuesta lo que una tarjeta: con los sorteos de `BIENVENIDA_SORTEOS` de mainnet cuesta 15 + 30 + 40 por cada
+  // uno. El número de la lista, el de la cuenta de cada hora y el del ejemplo salen de esa variable.
+  it("el costo del regalo de la lista, de la cuenta y del ejemplo sale de BIENVENIDA_SORTEOS de mainnet", () => {
+    expect(Number.isInteger(sorteosDelRegalo) && sorteosDelRegalo > 0, "BIENVENIDA_SORTEOS de [env.mainnet.vars]").toBe(true);
+    const puntos = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    const reintentos = 300;
+    const ejemplo = `**${puntos(300 + 40 * 165 + 100 * costoDelRegalo + reintentos)}** (300 + ${puntos(40 * 165)} + ${puntos(100 * costoDelRegalo)} + ${reintentos})`;
+    for (const [nombre, texto] of [
+      ["docs/operacion.md, Antes del evento", antes],
+      ["workers/patrocinio/README.md, Cuánto cargar", cuantoCargar],
+      ["workers/patrocinio/wrangler.toml, el piso", comentarioDelPiso],
+    ] as const) {
+      const regalo = /(\d+) si recibe el regalo de bienvenida \([^)]*`BIENVENIDA_SORTEOS` vale (\d+) en la red principal/.exec(texto);
+      expect(regalo, `${nombre}: la lista dice lo que cuesta el regalo`).not.toBeNull();
+      expect(Number(regalo?.[1]), `${nombre}: el costo del regalo es 15 + 30 + 40 × ${sorteosDelRegalo}`).toBe(costoDelRegalo);
+      expect(Number(regalo?.[2]), `${nombre}: los sorteos del regalo`).toBe(sorteosDelRegalo);
+    }
+    for (const [nombre, texto] of [["README", cuantoCargar], ["hoja, durante", durante]] as const) {
+      const cuenta = /\+ (\d+) × personas esperadas con el regalo/.exec(texto);
+      expect(cuenta, `${nombre}: la cuenta separa a las personas con el regalo`).not.toBeNull();
+      expect(Number(cuenta?.[1]), `${nombre}: la cuenta cuenta el regalo a ${costoDelRegalo}`).toBe(costoDelRegalo);
+    }
+    for (const [nombre, texto] of [["README", cuantoCargar], ["hoja, antes", antes]] as const) {
+      expect(texto, `${nombre}: el ejemplo de los cien curiosos con el regalo`).toContain(ejemplo);
+      expect(texto, nombre).not.toContain("cada uno cuenta como una tarjeta");
+    }
+    // Quien renueva el gratis del mes gasta solo sus sorteos. La cuenta de cada hora lo cuenta como a quien recibe el
+    // regalo por primera vez, y la línea de Los créditos dice cuánto sobra: sus números salen de la misma variable.
+    const renueva = 40 * sorteosDelRegalo;
+    expect(hoja, "docs/operacion.md, Los créditos del gratis por mes").toContain(
+      `Con \`BIENVENIDA_SORTEOS\` en ${sorteosDelRegalo}, quien renueva gasta como mucho ${renueva} (sus ${sorteosDelRegalo} sorteos a 40). ` +
+        `La cuenta de cada hora lo cuenta a ${costoDelRegalo}, como a quien recibe el regalo por primera vez: le sobran ${costoDelRegalo - renueva}, que es el lado seguro.`,
+    );
   });
 
   it("la cuenta de cada hora de la hoja manda a la lista y dice que el piso en 0 no reserva nada de eso", () => {
