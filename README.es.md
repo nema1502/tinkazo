@@ -86,16 +86,16 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 
 ## Qué está andando hoy
 
-**Dos modos.** El sitio publicado abre en el modo **Oficial**, que sella en la red principal de Stellar, para los sorteos que cuentan. El modo **Prueba**, que se elige en la cabecera o con `?red=prueba`, usa la red de prueba de Stellar: funciona igual y cada sorteo se puede comprobar, pero Stellar borra esa red el 16 de diciembre de 2026. En local, sin la variable `VITE_STELLAR_NETWORK`, el sitio abre en Prueba, y un enlace con `?red=oficial` abre directo en Oficial.
+**Dos modos.** El sitio publicado abre en el modo **Oficial**, que sella en la red principal de Stellar, para los sorteos que cuentan. El modo **Prueba**, que se elige en la cabecera o con `?red=prueba`, usa la red de prueba de Stellar: funciona igual y cada sorteo se puede comprobar, pero Stellar borra esa red cada tanto. En local, sin la variable `VITE_STELLAR_NETWORK`, el sitio abre en Prueba, y un enlace con `?red=oficial` abre directo en Oficial.
 
 <div align="center">
-<img src="docs/capturas/readme/modo-hoja-es.webp" alt="La hoja de los modos: Oficial, para los sorteos que cuentan, y Prueba, para probar con calma, que se borra el 16 de diciembre" width="392">
+<img src="docs/capturas/readme/modo-hoja-es.webp" alt="La hoja de los modos: Oficial, para los sorteos que cuentan, y Prueba, para probar con calma, que Stellar borra cada tanto" width="392">
 </div>
 
 | Pieza | Estado | Evidencia |
 |---|---|---|
 | Contrato Soroban `tinkazo-raffle` en mainnet | Desplegado el 11 de noviembre de 2026, versión 0.2.0, hasta 300 ganadores por sorteo | [`CANQLUVT…VL3K`](https://stellar.expert/explorer/public/contract/CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K), el WASM de 11.737 bytes del release `v0.2.0` que compila GitHub Actions ([cómo comprobar la compilación](docs/deployments.md#verificar-la-compilación)) |
-| Contrato Soroban en testnet | Desplegado el 25 de octubre de 2026, hasta 32 ganadores por sorteo. Stellar borra testnet entera el 16 de diciembre de 2026 | [`CDNWNY26…YV3A`](https://stellar.expert/explorer/testnet/contract/CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A), WASM de 11.687 bytes |
+| Contrato Soroban en testnet | Desplegado el 25 de octubre de 2026, hasta 32 ganadores por sorteo. Stellar borra testnet entera cada tanto | [`CDNWNY26…YV3A`](https://stellar.expert/explorer/testnet/contract/CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A), WASM de 11.687 bytes |
 | Sitio | En producción | [tinkazo.app](https://tinkazo.app), modos Prueba y Oficial, español e inglés, tema claro y oscuro, sin servidor para sortear (los enlaces cortos corren en un Worker chico de Cloudflare, [workers/enlaces](workers/enlaces/README.md)) |
 | Importar de Luma | En producción | Se suelta el export de invitados y se elige quién entra: los que hicieron check-in, los aprobados o a mano |
 | Página de verificación | En producción | Rehace cualquier sorteo en el navegador desde su comprobante ([Comprobar un sorteo](#comprobar-un-sorteo)) |

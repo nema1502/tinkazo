@@ -86,16 +86,16 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 
 ## What is live today
 
-**Two modes.** The published site opens in **Live** mode, which seals on Stellar's main network, for the draws that count. **Test** mode, picked from the header or with `?red=prueba`, uses Stellar's test network: everything works the same and every draw can be checked, but Stellar wipes that network on December 16, 2026. Locally, without the `VITE_STELLAR_NETWORK` variable, the site opens in Test, and a link with `?red=oficial` opens straight in Live mode.
+**Two modes.** The published site opens in **Live** mode, which seals on Stellar's main network, for the draws that count. **Test** mode, picked from the header or with `?red=prueba`, uses Stellar's test network: everything works the same and every draw can be checked, but Stellar wipes that network from time to time. Locally, without the `VITE_STELLAR_NETWORK` variable, the site opens in Test, and a link with `?red=oficial` opens straight in Live mode.
 
 <div align="center">
-<img src="docs/capturas/readme/modo-hoja.webp" alt="The mode sheet: Live, for the draws that count, and Test, for trying things calmly, wiped on December 16" width="392">
+<img src="docs/capturas/readme/modo-hoja.webp" alt="The mode sheet: Live, for the draws that count, and Test, for trying things calmly, wiped by Stellar from time to time" width="392">
 </div>
 
 | Component | Status | Evidence |
 |---|---|---|
 | Soroban contract `tinkazo-raffle` on mainnet | Deployed on November 11, 2026, version 0.2.0, up to 300 winners per draw | [`CANQLUVT…VL3K`](https://stellar.expert/explorer/public/contract/CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K), the 11,737-byte WASM of the `v0.2.0` release built by GitHub Actions ([how to check the build](docs/deployments.md#verificar-la-compilación)) |
-| Soroban contract on testnet | Deployed on October 25, 2026, up to 32 winners per draw. Stellar wipes testnet on December 16, 2026 | [`CDNWNY26…YV3A`](https://stellar.expert/explorer/testnet/contract/CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A), 11,687-byte WASM |
+| Soroban contract on testnet | Deployed on October 25, 2026, up to 32 winners per draw. Stellar wipes testnet from time to time | [`CDNWNY26…YV3A`](https://stellar.expert/explorer/testnet/contract/CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A), 11,687-byte WASM |
 | Web app | Live | [tinkazo.app](https://tinkazo.app), Test and Live modes, Spanish and English, light and dark, no backend for the draw (short links run on a small Cloudflare Worker, [workers/enlaces](workers/enlaces/README.md)) |
 | Luma import | Live | Drop the guest export and pick who gets in: those who checked in, the approved ones, or by hand |
 | Verification page | Live | Recomputes any draw in the browser from its proof link ([Check a draw](#check-a-draw)) |
