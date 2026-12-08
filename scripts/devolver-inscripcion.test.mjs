@@ -286,13 +286,43 @@ describe("el informe", () => {
     expect(i.yaDevuelto).toBe(0n);
     expect(i.falta).toBe(30_000_000n);
     const texto = textoDelInforme(i);
-    expect(texto).toContain(`ATENCIÓN: salieron 1,00 con la nota de este evento hacia ${OTRA}, una cuenta que no pagó`);
+    expect(texto).toContain(`ATENCIÓN: salieron 1,00 con la nota de este evento hacia ${OTRA}, que no figura entre quienes pagaron`);
     expect(texto).toContain(equivocada.transaction_hash);
     expect(texto).not.toContain(`ya devuelto 1,00 a ${OTRA}`);
     // Con --mirar también se avisa: no depende de los números del portero.
     const mirar = await correr(mundo([equivocada, pago("3.0000000")]), { ...O, mirar: true, ref: null });
     expect(mirar.deMas).toBeNull();
-    expect(textoDelInforme(mirar)).toContain("una cuenta que no pagó");
+    expect(textoDelInforme(mirar)).toContain("que no figura entre quienes pagaron");
+  });
+
+  it("con la lectura a medias o sin pagos a la vista, una devolución no sale como mandada a otra cuenta", async () => {
+    // La red se lee de lo más nuevo a lo más viejo: cortada, trae la devolución y todavía no el pago que la originó.
+    const devuelta = { hash: "b".repeat(64), monto: 30_000_000n, cuando: 1_764_583_200, a: ORGANIZADORA };
+    const aMedias = { comision, red: { listarLosMovimientosDeLaComision: async () => ({ pagos: [], devueltos: [devuelta], salidasSinNota: [], completa: false }) } };
+    const pedirPortero = vi.fn();
+    const cortada = await informe(O, { evento: EVENTO, organizadora: ORGANIZADORA }, { modulos: aMedias, fetch: vi.fn(), pedirPortero, ahora: AHORA });
+    expect(cortada.salida).toBe(SALIDA.noSePudo);
+    expect(cortada.devueltosAOtraCuenta).toEqual([]);
+    expect(textoDelInforme(cortada)).not.toContain("ATENCIÓN");
+    expect(pedirPortero).not.toHaveBeenCalled();
+    // Con --mirar y sin ningún pago a la vista tampoco: no se sabe quién pagó.
+    const sinPagos = await correr(mundo([devolucion("3.0000000")]), { ...O, mirar: true, ref: null });
+    expect(sinPagos.devueltosAOtraCuenta).toEqual([]);
+    const texto = textoDelInforme(sinPagos);
+    expect(texto).not.toContain("ATENCIÓN");
+    expect(texto).toContain(`ya devuelto 3,00 a ${ORGANIZADORA}`);
+  });
+
+  it("una transacción que paga a quien pagó y a otra cuenta deja a la vista las dos líneas", async () => {
+    const aQuienPago = devolucion("1.0000000", ORGANIZADORA, "28");
+    const aOtra = { ...devolucion("0.5000000", OTRA, "29"), transaction_hash: aQuienPago.transaction_hash };
+    const i = await correr(mundo([aQuienPago, aOtra, pago("3.0000000")]));
+    const texto = textoDelInforme(i);
+    expect(texto).toContain(`ya devuelto 1,00 a ${ORGANIZADORA}`);
+    expect(texto).toContain(`ATENCIÓN: salieron 0,50 con la nota de este evento hacia ${OTRA}`);
+    expect(texto).not.toContain(`ya devuelto 0,50 a ${OTRA}`);
+    expect(i.yaDevuelto).toBe(10_000_000n);
+    expect(i.deMas).toBe(5_000_000n);
   });
 
   it("avisa que el portero cuenta solo los usados de este acceso, con --mirar y con --ref", async () => {

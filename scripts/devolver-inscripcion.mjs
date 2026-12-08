@@ -18,8 +18,9 @@
  *   `TINKAZO_CUPONES_TOKEN`) y que no vuelva a darlo, y después dice cuánto devolver de cada pago: lo pagado menos la parte de los
  *   sorteos ya usados (con 3 dados y 1 usado, dos tercios), menos lo que ya salió de la cuenta que cobra hacia quien pagó con la
  *   misma nota. Repetirlo da los mismos números del portero y descuenta lo ya devuelto: dice cuánto falta. Las salidas hacia quien
- *   pagó sin esa nota se listan aparte, sin restarlas. Lo que salió con la nota hacia una cuenta que no pagó se avisa con
- *   ATENCIÓN y tampoco se resta. La plata la devuelve a mano quien tiene la llave de la cuenta que recibe.
+ *   pagó sin esa nota se listan aparte, sin restarlas. Lo que salió con la nota hacia una cuenta que no figura entre quienes
+ *   pagaron se avisa con ATENCIÓN y tampoco se resta (solo con la lectura entera y con pagos a la vista). La plata la devuelve
+ *   a mano quien tiene la llave de la cuenta que recibe.
  * - Nunca dice un monto a devolver si la lectura de la red quedó incompleta o el portero contestó números que no se pueden calcular.
  *
  * Salida: 0 listo, 1 uso, archivo malo o ningún pago de ese evento con `--ref`, 2 no se pudo mirar toda la red, el portero no
@@ -127,9 +128,10 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
   const suma = lectura.pagos.reduce((a, p) => a + p.monto, 0n);
   const pagadores = new Set(lectura.pagos.map((p) => p.de));
   const salidasSinNota = (lectura.salidasSinNota ?? []).filter((d) => pagadores.has(d.a));
-  // Lo que salió con la nota del evento hacia una cuenta que no pagó: una devolución mandada a la cuenta equivocada. Se avisa y
-  // no baja lo que falta devolver.
-  const devueltosAOtraCuenta = lectura.devueltos.filter((d) => !pagadores.has(d.a));
+  // Lo que salió con la nota del evento hacia una cuenta que no figura entre quienes pagaron: una devolución mandada a la cuenta
+  // equivocada. Se avisa y no baja lo que falta devolver. Solo con la lectura entera y con pagos a la vista: la red se lee de lo
+  // más nuevo a lo más viejo, y con la lectura a medias una devolución bien hecha parecería ir a alguien que no pagó.
+  const devueltosAOtraCuenta = lectura.completa && lectura.pagos.length > 0 ? lectura.devueltos.filter((d) => !pagadores.has(d.a)) : [];
   if (!lectura.completa) {
     // Sin la lectura entera no se sabe cuánto se pagó ni cuánto ya se devolvió: ningún monto a devolver, y el portero no se toca.
     return {
@@ -262,8 +264,8 @@ export function textoDelInforme(i) {
   }
   for (const d of i.devueltosAOtraCuenta ?? []) {
     l.push(
-      `ATENCIÓN: salieron ${dolares(d.monto)} con la nota de este evento hacia ${d.a}, una cuenta que no pagó, ` +
-        `el ${fecha(d.cuando)} (${d.hash}). No bajan lo que falta devolver.`,
+      `ATENCIÓN: salieron ${dolares(d.monto)} con la nota de este evento hacia ${d.a}, que no figura entre quienes pagaron en los ` +
+        `últimos ${DIAS_DE_PAGOS} días, el ${fecha(d.cuando)} (${d.hash}). No bajan lo que falta devolver.`,
     );
   }
   if (i.pagos) {
@@ -273,9 +275,10 @@ export function textoDelInforme(i) {
       l.push(`  ${dolares(p.monto)} de ${p.de} el ${fecha(p.cuando)} (${p.hash})${parte}`);
     }
     // Lo que fue a una cuenta que no pagó ya salió arriba con su ATENCIÓN: acá va solo lo devuelto a quien pagó.
-    const aOtraCuenta = new Set((i.devueltosAOtraCuenta ?? []).map((d) => d.hash));
+    // Una misma transacción puede llevar varios pagos: se distingue por su hash y por a quién fue.
+    const aOtraCuenta = new Set((i.devueltosAOtraCuenta ?? []).map((d) => `${d.hash}:${d.a}`));
     for (const d of i.devueltos ?? []) {
-      if (!aOtraCuenta.has(d.hash)) l.push(`  ya devuelto ${dolares(d.monto)} a ${d.a} el ${fecha(d.cuando)} (${d.hash})`);
+      if (!aOtraCuenta.has(`${d.hash}:${d.a}`)) l.push(`  ya devuelto ${dolares(d.monto)} a ${d.a} el ${fecha(d.cuando)} (${d.hash})`);
     }
     if ((i.salidasSinNota ?? []).length > 0) {
       l.push("Salidas sin la nota del evento hacia quien pagó. No se restaron de lo que falta devolver:");
