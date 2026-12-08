@@ -4,8 +4,8 @@ import { leerCampana } from "./modelo";
 
 /**
  * El premio en mano en la lectura del sitio: qué se entrega, escrito en español y en inglés, en lugar de un monto. Solo va con
- * identidad persona y con todos los premios en "0". La sala lee el mismo campo y las dos lecturas tienen que aceptar y rechazar
- * lo mismo, porque lo que Tinkazo firma lo leen las dos.
+ * identidad persona y con todos los premios en "0". La sala lee el mismo campo y los casos compartidos tienen que recibir la
+ * misma respuesta en las dos lecturas. Las reglas nuevas del sitio se comprueban aparte de esa paridad.
  */
 
 const CIERRA = 1764356400000;
@@ -99,6 +99,35 @@ describe("leerCampana con premio en mano", () => {
       { es: "Auriculares", en: "b".repeat(61) },
     ]) {
       expect(campoDelSitio({ ...MANO, premio_en_mano: malo }), JSON.stringify(malo)).toBe("premio_en_mano");
+    }
+  });
+
+  it("rechaza un premio que no tiene ningún carácter visible", () => {
+    for (const premio of ["\u{2800}", "\u{FE0F}", "\u{2028}", "\u{00A0} \u{2800}"]) {
+      expect(
+        campoDelSitio({ ...MANO, premio_en_mano: { es: premio, en: "Headphones" } }),
+        `es ${JSON.stringify(premio)}`,
+      ).toBe("premio_en_mano");
+      expect(
+        campoDelSitio({ ...MANO, premio_en_mano: { es: "Auriculares", en: premio } }),
+        `en ${JSON.stringify(premio)}`,
+      ).toBe("premio_en_mano");
+    }
+  });
+
+  it("saca una mitad de emoji suelta al leer, sin dejar la campaña sin abrir, y deja el emoji entero", () => {
+    const leido = (premio: Record<string, string>): unknown => {
+      const lectura = delSitio({ ...MANO, premio_en_mano: premio });
+      return lectura.ok ? lectura.campana.premioEnMano : lectura.campo;
+    };
+    expect(leido({ es: "\uD83DAuriculares", en: "Headphones" })).toEqual({ es: "Auriculares", en: "Headphones" });
+    expect(leido({ es: "Auriculares\uDE00", en: "Headphones\uD83D" })).toEqual({ es: "Auriculares", en: "Headphones" });
+    expect(leido({ es: "\u{1F381}", en: "\u{1F381}" })).toEqual({ es: "\u{1F381}", en: "\u{1F381}" });
+    // Si al sacarla no queda nada que se vea, el premio no se acepta.
+    for (const premio of ["\uD83D", "\uDE00", "\uD83D "]) {
+      expect(campoDelSitio({ ...MANO, premio_en_mano: { es: premio, en: "Headphones" } }), JSON.stringify(premio)).toBe(
+        "premio_en_mano",
+      );
     }
   });
 
