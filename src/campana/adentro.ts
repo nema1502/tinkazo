@@ -361,6 +361,8 @@ export function pintarAdentro(
       alConfirmar: () => void;
       /** Cancelar: la confirmación se va y todo sigue como estaba. */
       alCancelar: () => void;
+      /** Sí, olvidar ya se tocó: las dos acciones quedan apagadas hasta que la pantalla cambie. */
+      ocupado?: boolean;
     };
   },
 ): () => void {
@@ -380,12 +382,18 @@ export function pintarAdentro(
   if (datos.olvido) {
     if (datos.olvido.confirmando) {
       // No soy yo ya se tocó: en su lugar, la pregunta y dos acciones, sin salir de la pantalla ni usar ventanas del navegador.
+      // Es un grupo con nombre que recibe el foco al aparecer: un lector de pantalla lee la pregunta ahí, y no depende de
+      // una región viva que nace con el texto puesto.
       const pregunta = caja("cmp-olvidar-pregunta");
-      pregunta.setAttribute("role", "status");
-      parrafo(pregunta, deps.tx("cpOlvidarPregunta"));
+      pregunta.setAttribute("role", "group");
+      pregunta.tabIndex = -1;
+      const texto = parrafo(pregunta, deps.tx("cpOlvidarPregunta"));
+      texto.id = "cmp-olvidar-texto";
+      pregunta.setAttribute("aria-labelledby", texto.id);
       const acciones = caja("cmp-olvidar-pregunta-acciones");
-      boton(acciones, deps.tx("cpOlvidarSi"), "cmp-otra-cuenta cmp-olvidar-si", datos.olvido.alConfirmar);
-      boton(acciones, deps.tx("cpOlvidarNo"), "cmp-otra-cuenta cmp-olvidar-no", datos.olvido.alCancelar);
+      const si = boton(acciones, deps.tx("cpOlvidarSi"), "cmp-otra-cuenta cmp-olvidar-si", datos.olvido.alConfirmar);
+      const no = boton(acciones, deps.tx("cpOlvidarNo"), "cmp-otra-cuenta cmp-olvidar-no", datos.olvido.alCancelar);
+      si.disabled = no.disabled = datos.olvido.ocupado === true;
       pregunta.append(acciones);
       izq.append(pregunta);
     } else {

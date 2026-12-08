@@ -557,6 +557,55 @@ describe("una campaña de personas: olvidar a la persona en este celular", () =>
     expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);
   });
 
+  it("el foco sigue a lo que aparece: la pregunta al pedir, No soy yo al cancelar y el aviso al confirmar", async () => {
+    const { mundo } = await montarPersona({ sala: SALA }, anotada());
+    olvidar(mundo)?.click();
+    await asentar();
+    // La pregunta es un grupo con nombre que recibe el foco: así la lee un lector de pantalla.
+    const pregunta = mundo.raiz.querySelector<HTMLElement>(".cmp-olvidar-pregunta");
+    expect(pregunta?.getAttribute("role")).toBe("group");
+    expect(pregunta?.getAttribute("aria-labelledby")).toBe(pregunta?.querySelector("p")?.id);
+    expect(document.activeElement).toBe(pregunta);
+    cancelarOlvido(mundo)?.click();
+    await asentar();
+    expect(document.activeElement).toBe(olvidar(mundo));
+    olvidar(mundo)?.click();
+    await asentar();
+    confirmarOlvido(mundo)?.click();
+    await asentar();
+    const aviso = mundo.raiz.querySelector<HTMLElement>("#cmp-saber .cmp-olvidar-aviso");
+    expect(aviso).not.toBeNull();
+    expect(document.activeElement).toBe(aviso);
+  });
+
+  it("Sí, olvidar vale una sola vez: mientras sale la sesión, ni otro toque ni Cancelar cambian nada", async () => {
+    const memoria = anotada();
+    let terminar: () => void = () => undefined;
+    const salir = vi.fn(
+      () =>
+        new Promise<void>((resolver) => {
+          terminar = resolver;
+        }),
+    );
+    const { mundo } = await montarPersona({ sala: SALA, salir }, memoria);
+    olvidar(mundo)?.click();
+    await asentar();
+    confirmarOlvido(mundo)?.click();
+    await asentar();
+    // La sesión todavía está saliendo: las dos acciones siguen a la vista, apagadas.
+    expect(confirmarOlvido(mundo)?.disabled).toBe(true);
+    expect(cancelarOlvido(mundo)?.disabled).toBe(true);
+    confirmarOlvido(mundo)?.click();
+    cancelarOlvido(mundo)?.click();
+    await asentar();
+    expect(salir).toHaveBeenCalledTimes(1);
+    expect(olvidar(mundo)).toBeNull();
+    terminar();
+    await asentar();
+    expect(leerMemoria(memoria, SALA, AHORA)).toBeNull();
+    expect(avisoDeOlvido(mundo)).toBe(TEXTOS_CAMPANA.es.cpOlvidarAviso);
+  });
+
   it("después del cierre ninguna pantalla lo ofrece: ni la lista cerrada, ni Ganaste, ni Esta vez salió otra persona", async () => {
     // La sala no deja entrar de nuevo con la lista cerrada: quien olvidara su celular perdería su código para siempre.
     const cerrada = await montarPersona({ sala: SALA, yo: async () => propio("cerrada"), publico: async () => ({ ...publico(), fase: "cerrada" }) }, anotada());

@@ -247,9 +247,9 @@ export function pintarLaCampana(
   const accion = caja("cmp-accion");
   raiz.append(accion);
   if (avisoDeEstado) {
+    // Recibe el foco al aparecer (lo pone quien pinta), y así lo lee un lector de pantalla.
     const nota = parrafo(accion, avisoDeEstado, "cmp-apoyo cmp-olvidar-aviso");
-    nota.setAttribute("role", "status");
-    nota.setAttribute("aria-live", "polite");
+    nota.tabIndex = -1;
   }
   if (deps.enApp) {
     const aviso = parrafo(accion, deps.tx("cpEnApp"), "cmp-en-app");

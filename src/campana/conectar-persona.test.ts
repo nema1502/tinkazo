@@ -60,6 +60,8 @@ interface Montaje {
   tocar: () => void;
   /** Google entrega el token al último botón montado, como hace el de verdad. */
   entregar: (credencial: string) => SesionDelCelular | null;
+  /** El último botón montado avisa que la entrada falló. */
+  fallar: () => void;
   bloqueos: string[];
   /** La línea provisoria que cada montaje del botón de Google recibió. */
   esperas: (string | undefined)[];
@@ -72,10 +74,12 @@ function montar(guion: Record<string, Paso[]>, o: { enLinea?: boolean; memoria?:
   const memoria = o.memoria ?? almacenFalso();
   let alEntrar: (credencial: string) => void = () => undefined;
   let alTocar: (() => void) | undefined;
+  let alFallar: (falla: "google") => void = () => undefined;
   const esperas: (string | undefined)[] = [];
   const google: BotonDeGoogleDeVerdad = {
-    montar: (_contenedor, entrar, _fallar, textoDeEspera, tocado) => {
+    montar: (_contenedor, entrar, fallar, textoDeEspera, tocado) => {
       alEntrar = entrar;
+      alFallar = fallar;
       alTocar = tocado;
       esperas.push(textoDeEspera);
       return () => undefined;
@@ -130,7 +134,8 @@ function montar(guion: Record<string, Paso[]>, o: { enLinea?: boolean; memoria?:
     if (!e.sinToque) tocar();
     return entregar(credencial);
   };
-  return { deps, llamadas, memoria, entrar, montarBoton, tocar, entregar, bloqueos, cada, esperas };
+  const fallar = (): void => alFallar("google");
+  return { deps, llamadas, memoria, entrar, montarBoton, tocar, entregar, fallar, bloqueos, cada, esperas };
 }
 
 /**
@@ -194,6 +199,20 @@ describe("depsDePersona", () => {
     // Un toque nuevo abre otra entrada, con su propio plazo.
     tocar();
     expect(deps.entradaEnCurso?.()).toBe(true);
+  });
+
+  it("la entrada deja de estar en curso cuando el botón avisa que falló o cuando se arma un botón nuevo", () => {
+    const { deps, montarBoton, tocar, fallar } = montar({});
+    montarBoton();
+    tocar();
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    fallar();
+    expect(deps.entradaEnCurso?.()).toBe(false);
+    tocar();
+    expect(deps.entradaEnCurso?.()).toBe(true);
+    // La previa se pintó de nuevo y armó otro botón: la ventana del anterior ya no tiene a quién contestarle.
+    montarBoton();
+    expect(deps.entradaEnCurso?.()).toBe(false);
   });
 
   it("un token que llega después de ese plazo entra igual", () => {

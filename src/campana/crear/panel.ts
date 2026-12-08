@@ -308,8 +308,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let pestanaManual: PantallaDeVista | null = null;
   let festejar = false;
   let faltaVisible: Falta | null = null;
-  // Un borrador guardado con más personas que ganan que el tope se ajusta al entrar: se dice, no se hace en silencio.
-  let aviso = bajoDeGanan(inicial) ? tx("ccAjustoGananDolares") : "";
+  // Un borrador guardado con más personas que ganan que el tope se ajusta al entrar o al abrirlo: se dice, no se hace en
+  // silencio. Es una marca y no el texto, que se arma al pintar en el idioma de ese momento, y dura hasta que la persona
+  // cambie esa cantidad.
+  let ajustoGanan = bajoDeGanan(inicial);
+  let aviso = "";
   let descargada: string | null = null;
   let idiomaDeBases: Lang = deps.idioma();
   let confirmandoBorrar = false;
@@ -1329,6 +1332,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       if (valores.red) valores.red = tx(CLAVE_DE_RED[valores.red as TipoDePaso]);
       dicho.push({ texto: fmt(faltaVisible.clave, valores), error: true });
     }
+    if (ajustoGanan) dicho.push({ texto: tx("ccAjustoGananDolares"), error: false });
     if (aviso) dicho.push({ texto: aviso, error: false });
     if (f.paso === 6) {
       const armado = armadoDeAhora();
@@ -1478,7 +1482,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function cambiar(a: Accion, repintar = true): void {
     const antes = f;
     f = reducir(f, a);
-    if (a.t === "abrir") f = alModo(f);
+    if (a.t === "abrir") {
+      ajustoGanan = bajoDeGanan(f);
+      f = alModo(f);
+    } else if (f.ganan !== antes.ganan) ajustoGanan = false;
     if (a.t !== "seguir" && a.t !== "ir") descargada = null;
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;
     faltaVisible = null;

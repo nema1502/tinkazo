@@ -299,11 +299,12 @@ export const ESPERA_TRAS_LIMITE_MS = 30_000;
 export const INTENTOS_POR_LA_LLAVE = 4;
 
 /**
- * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. Se espacia y
- * después queda en el de cada minuto, el mismo de quien ya lo tiene. La consulta de la entrada (quien recarga y ya ganó) no
- * cuenta: se acotan los intentos siguientes, que son los que repiten solos.
+ * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. Las dos primeras
+ * veces van al ritmo de las consultas de siempre (el celular de personas lo estira a unos 30 segundos y lo desparrama, en
+ * `conectar-persona.ts`) y después queda en el de cada minuto, el mismo de quien ya lo tiene. Cuentan solo las consultas del
+ * reloj: la de la entrada (quien recarga y ya ganó) y la de volver a la pestaña no gastan ninguna.
  */
-export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [15_000, 30_000];
+export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [15_000, 15_000];
 
 /** El ritmo de Ganaste cuando ya no hay nada que apurar: con el código a la vista, o después de las esperas de arriba. */
 const CONSULTA_DE_GANASTE_MS = 60_000;
@@ -737,7 +738,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     const ms = rapido ? consulta.cadaMs : intervaloDe(estado.pantalla);
     if (ms !== null) {
       const alPasar = (): void => {
-        if (deps.visible()) void (rapido ? preguntarResultado() : preguntar());
+        if (deps.visible()) void (rapido ? preguntarResultado() : preguntar(true));
       };
       // En la ventana del resultado el primer pedido se reparte al azar (lo hace `sorteo.repartir`, que se baja con la cuenta
       // regresiva): todos los celulares cambian de tramo en el mismo instante.
@@ -944,19 +945,34 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
    * recién al confirmar se olvida este celular, con el aviso de que la anotación sigue. `confirmando` se agrega al pintar,
    * con el estado de la pantalla.
    */
+  /** Solo personas: Sí, olvidar ya se tocó y este celular está olvidando. Otro toque, o Cancelar, ya no cambian nada. */
+  let olvidando = false;
+  /** El foco va a lo que apareció en lugar del botón tocado, que ya no está: quien usa teclado o lector no pierde su lugar. */
+  const enfocar = (selector: string): void => raiz.querySelector<HTMLElement>(selector)?.focus();
   const olvidoDeLaPersona = deps.persona
     ? {
         alPedir: () => {
           estado.confirmandoOlvido = true;
           pintar();
+          enfocar(".cmp-olvidar-pregunta");
         },
         alConfirmar: () => {
+          if (olvidando) return;
+          olvidando = true;
           estado.avisoDeOlvido = true;
-          void salir();
+          // Lo que la sala conteste a un pedido de antes ya no es para esta pantalla: la persona pidió olvidar.
+          generacion += 1;
+          pintar();
+          void salir().finally(() => {
+            olvidando = false;
+            enfocar(".cmp-olvidar-aviso");
+          });
         },
         alCancelar: () => {
+          if (olvidando) return;
           estado.confirmandoOlvido = false;
           pintar();
+          enfocar(".cmp-olvidar");
         },
       }
     : undefined;
@@ -1069,7 +1085,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
             respuestaDesde,
             // Solo con la lista abierta: después del cierre la sala no deja volver a entrar y el código no se recuperaría.
             olvido: datos.fase === "abierta" && olvidoDeLaPersona
-              ? { ...olvidoDeLaPersona, confirmando: estado.confirmandoOlvido }
+              ? { ...olvidoDeLaPersona, confirmando: estado.confirmandoOlvido, ocupado: olvidando }
               : undefined,
           });
         }
@@ -1169,6 +1185,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (llega) generacion += 1;
     // Ganaste se pinta de nuevo cuando es otra pantalla (o vuelve a serlo): la comparación de lo pintado vale solo para ella.
     if (llega) pintadoGanaste = null;
+    // La confirmación de No soy yo es de la pantalla en que se pidió: al salir de ella se cierra.
+    if (llega) estado.confirmandoOlvido = false;
     estado.pantalla = pantalla;
     if (pantalla === "hola" && estado.sesion) buscarElNombre(estado.sesion);
     if (pantalla === "hola") ajustarElAviso();
@@ -1471,7 +1489,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     await mostrarFase(publico.fase);
   }
 
-  async function preguntar(): Promise<void> {
+  /** `delReloj` dice que la consulta la dispara el intervalo, y no la vuelta a la pestaña o la conexión que volvió. */
+  async function preguntar(delReloj = false): Promise<void> {
     if (desmontado || consultando || !deps.visible()) return;
     // Solo personas: la consulta propia por la llave quedó sin respuesta, antes de la primera pantalla o ya con la pantalla pública
     // y su Probar de nuevo. Se empieza otra vez: lo público y, con la llave, lo propio.
@@ -1517,7 +1536,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
           else if (!enSuLugar || (previaAtrasada && !entrando)) pintar();
         } else await mostrarFase(publico.fase);
       } else {
-        await consultarPropio(esperandoElCodigo());
+        await consultarPropio(delReloj && esperandoElCodigo());
       }
     } finally {
       consultando = false;

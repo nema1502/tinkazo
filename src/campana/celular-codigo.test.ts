@@ -179,20 +179,17 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
   });
 
-  it("si la sala no contestó, espacia el sondeo hasta el ritmo de cada minuto, sin botones, y el código aparece solo cuando llega", async () => {
+  it("si la sala no contestó, pide dos veces al ritmo de siempre y después cada minuto, sin botones, y el código aparece solo cuando llega", async () => {
     const { mundo, dar, preguntas } = await conLaSalaCaida();
-    // El primer intento sigue a los 15 segundos, como siempre.
+    // Las dos primeras siguen al ritmo de las consultas de siempre.
     const alEntrar = preguntas();
     await mundo.disparar(15_000);
     expect(preguntas()).toBe(alEntrar + 1);
     expect(mundo.raiz.querySelector(".cmp-codigo-linea")).toBeNull();
-    // El siguiente ya no llega a los 15: el sondeo se espacia.
     await mundo.disparar(15_000);
-    expect(preguntas()).toBe(alEntrar + 1);
-    await mundo.disparar(30_000);
     expect(preguntas()).toBe(alEntrar + 2);
     // Desde ahí queda en el ritmo de cada minuto, el de quien ya tiene su código, y la pantalla sigue sin botones.
-    await mundo.disparar(30_000);
+    await mundo.disparar(15_000);
     expect(preguntas()).toBe(alEntrar + 2);
     await mundo.disparar(60_000);
     await mundo.disparar(60_000);
@@ -225,12 +222,40 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     });
     const alEntrar = preguntas;
     await mundo.disparar(15_000);
-    // A los 15 ya no hay nada programado: el segundo intento va a los 30 y el tercero al minuto.
     await mundo.disparar(15_000);
-    await mundo.disparar(30_000);
+    // Gastadas las dos, a los 15 ya no hay nada programado: la tercera va al minuto.
+    await mundo.disparar(15_000);
+    expect(preguntas).toBe(alEntrar + 2);
     await mundo.disparar(60_000);
     expect(preguntas).toBe(alEntrar + 3);
     expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
+  });
+
+  it("volver a la pestaña consulta en el acto y no gasta las dos consultas cortas del reloj", async () => {
+    const { mundo, preguntas } = await conLaSalaCaida();
+    const alEntrar = preguntas();
+    await mundo.volver();
+    await mundo.volver();
+    await mundo.volver();
+    expect(preguntas()).toBe(alEntrar + 3);
+    // El reloj sigue en su primer paso: las dos cortas todavía están por gastar.
+    await mundo.disparar(15_000);
+    await mundo.disparar(15_000);
+    expect(preguntas()).toBe(alEntrar + 5);
+    await mundo.disparar(15_000);
+    expect(preguntas()).toBe(alEntrar + 5);
+  });
+
+  it("si el código llega en la primera consulta, deja el ritmo corto y sigue con el de cada minuto", async () => {
+    const { mundo, dar, preguntas } = await conLaSalaCaida();
+    dar(CODIGO);
+    await mundo.disparar(15_000);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    const conCodigo = preguntas();
+    await mundo.disparar(15_000);
+    expect(preguntas()).toBe(conCodigo);
+    await mundo.disparar(60_000);
+    expect(preguntas()).toBe(conCodigo + 1);
   });
 });
 
