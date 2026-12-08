@@ -69,7 +69,7 @@ describe("sin venta", () => {
     void m.ventana.abrirSeAcabaron({ oferta: async () => SIN_NADA });
     await soltar();
     expect(titulo()).toBe("Se te acabaron los sorteos oficiales");
-    expect(linea()).toBe("En Prueba funciona igual, pero no cuenta y Stellar borra esa red cada tanto.");
+    expect(linea()).toBe("En Prueba funciona igual, pero no cuenta y esa red se borra cada tanto.");
     expect(principales().map((b) => b.textContent)).toEqual(["Sortear en Prueba"]);
     expect(principales()[0]?.dataset.accion).toBe("prueba");
     const cupon = accion("cupon");
@@ -85,7 +85,7 @@ describe("sin venta", () => {
     void m.ventana.abrirSeAcabaron({ oferta: async () => SIN_NADA });
     await soltar();
     expect(titulo()).toBe("You're out of Live draws");
-    expect(linea()).toBe("In Test it works the same, but it doesn't count and Stellar wipes that network from time to time.");
+    expect(linea()).toBe("In Test it works the same, but it doesn't count and that network gets wiped from time to time.");
     expect(principales().map((b) => b.textContent)).toEqual(["Run it in Test"]);
     expect(accion("cupon")?.textContent).toBe("I have a coupon");
   });

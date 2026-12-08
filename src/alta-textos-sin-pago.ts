@@ -12,14 +12,14 @@ export const TEXTOS_ALTA_SIN_PAGO: { es: Record<string, string>; en: Record<stri
     altaYaActivada: "Usá el cupón de tu evento.",
     altaErrServicio: "Ahora no podemos revisar cupones, probá de nuevo en un momento.",
     // La línea de «Se te acabaron» sin venta: al lado va Sortear en Prueba, y el cupón queda como enlace chico.
-    cupoOfCeroTexto: "En Prueba funciona igual, pero no cuenta y Stellar borra esa red cada tanto.",
+    cupoOfCeroTexto: "En Prueba funciona igual, pero no cuenta y esa red se borra cada tanto.",
     cupoOfVencidoTexto: "Tus sorteos oficiales vencieron el {fecha}. Usá otro cupón o seguí gratis en Prueba.",
   },
   en: {
     altaTexto: "Use your event's coupon.",
     altaYaActivada: "Use your event's coupon.",
     altaErrServicio: "We can't check coupons right now, try again in a moment.",
-    cupoOfCeroTexto: "In Test it works the same, but it doesn't count and Stellar wipes that network from time to time.",
+    cupoOfCeroTexto: "In Test it works the same, but it doesn't count and that network gets wiped from time to time.",
     cupoOfVencidoTexto: "Your Live draws expired on {fecha}. Use another coupon or keep going for free in Test mode.",
   },
 };

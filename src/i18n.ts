@@ -1405,7 +1405,7 @@ export const T: Record<Lang, Dict> = {
     loginPracticar: "Practicar sin cuenta",
     // En Oficial, un ingreso que falló por el proveedor ofrece practicar en Prueba (src/ui/ingreso-plan-b.ts).
     ingresoPracticar: "Practicar en Prueba",
-    ingresoPracticarLinea: "En Prueba funciona igual, pero no cuenta y Stellar borra esa red cada tanto.",
+    ingresoPracticarLinea: "En Prueba funciona igual, pero no cuenta y esa red se borra cada tanto.",
     comoT: "Cómo se usa, en 4 pasos",
     comoAca: "Estás acá",
     como1T: "Pegá la lista",
@@ -4618,7 +4618,7 @@ export const T: Record<Lang, Dict> = {
     loginCopiarEnlace: "Copy the link",
     loginPracticar: "Practice without an account",
     ingresoPracticar: "Practice in Test",
-    ingresoPracticarLinea: "In Test it works the same, but it doesn't count and Stellar wipes that network from time to time.",
+    ingresoPracticarLinea: "In Test it works the same, but it doesn't count and that network gets wiped from time to time.",
     comoT: "How to use it, in 4 steps",
     comoAca: "You are here",
     como1T: "Paste the list",

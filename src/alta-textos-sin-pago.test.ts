@@ -45,8 +45,7 @@ describe("los textos sin pago", () => {
         const texto = TEXTOS_ALTA_SIN_PAGO[l][k] as string;
         expect(texto, `${l} ${k}`).not.toMatch(/[·•—–―→←↑↓⇒⟶➜!¡]/);
         expect(texto, `${l} ${k}`).not.toMatch(/rifa|loter[ií]a|raffle|ticket|boleto|apuest|\bbet(s|ting)?\b|gambl/i);
-        // Stellar salió de la lista de tecnicismos: la línea del cupo la nombra a propósito, como el resto del sitio.
-        expect(texto, `${l} ${k}`).not.toMatch(/\b(USDC|exchange|memo|XLM|hash|firma|signature|contrato|contract|red principal|mainnet|testnet|drand|token)\b/i);
+        expect(texto, `${l} ${k}`).not.toMatch(/\b(USDC|Stellar|exchange|memo|XLM|hash|firma|signature|contrato|contract|red principal|mainnet|testnet|drand|token)\b/i);
       }
       expect(TEXTOS_ALTA_SIN_PAGO.es[k], k).not.toMatch(/\bLive\b|\bTest\b/);
       expect(TEXTOS_ALTA_SIN_PAGO.en[k], k).not.toMatch(/\bOficial\b|\bPrueba\b/);
