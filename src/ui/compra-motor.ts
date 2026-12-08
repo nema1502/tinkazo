@@ -15,7 +15,7 @@ import {
   type MedioDeCompra,
   type PantallaDeCompra,
   type PermisoDeCompra,
-  cobroDeLaCompra,
+  cuentaDeLaCarga,
   pantallaDeCompra,
 } from "./compra-qr-estado";
 import type { AvisoDelMotor, CampoDeDatos, DetalleDePantalla, MotorDeCompra } from "./compra-qr";
@@ -168,8 +168,8 @@ const cobroDe = (orden: OrdenDePago, c: { total: string; minimo: string; recibid
 /**
  * La orden del paquete que se tiene ahora, o ninguna. El cobro se suelta cuando llega una orden distinta de la suya: lo
  * que llegó a una orden no dice nada de otra. Si la orden se deja (`null`) dentro de la misma compra, el cobro se
- * conserva: es lo último que se supo de esta compra, y solo cuenta para cotizar y para la llegada (`cobroDeLaCompra`).
- * Lo que se muestra o se firma de una orden vuelve a leerla, a ella y a su pago.
+ * conserva: es lo último que se supo de esta compra, y solo cuenta para cotizar y para la llegada, si es de una orden con
+ * el recargo (`cuentaDeLaCarga`). Lo que se muestra o se firma de una orden vuelve a leerla, a ella y a su pago.
  */
 const conOrdenDelPaquete = (s: LoQueSeSabe, orden: OrdenDePago | null): LoQueSeSabe => ({ ...s, ordenDelPaquete: orden, ...(orden && s.cobro && s.cobro.orden !== orden.id ? { cobro: null } : {}) });
 
@@ -607,11 +607,10 @@ export class CompraDeVerdad implements MotorDeCompra {
       else return { ...s, leyendo: false, cotizacion: this.lecturaDeFalla(r.estado === "sin-ruta" ? "no-se-pudo" : r.estado) };
     }
     const ruta = this.ruta;
-    // Lo que ya recibió la orden de esta compra, aunque se haya dejado: el cobro de otra orden no cuenta, y sin cobro se
-    // cotiza el total.
-    const cobro = cobroDeLaCompra(s);
-    const recibido = cobro?.recibido ?? "0";
-    const total = restar(cobro?.total ?? permiso.total, recibido);
+    // Lo que ya recibió la orden de esta compra, aunque se haya dejado, si lleva el recargo (`cuentaDeLaCarga`). El cobro de
+    // otra orden o de una orden sin el recargo no cuenta, y sin cobro se cotiza el total del permiso.
+    const carga = cuentaDeLaCarga(s);
+    const total = restar(carga.total, carga.recibido);
     const objetivo = total === null ? null : objetivoDeLaCarga(total, s.saldo);
     if (!objetivo || objetivo.objetivo <= 0) return { ...s, leyendo: false, cotizacion: { estado: "no-se-puede" } };
     const hechas: CotizacionHecha[] = [];

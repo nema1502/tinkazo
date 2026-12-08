@@ -169,8 +169,8 @@ export interface LoQueSeSabe {
   /**
    * Lo que el servidor da por pagado de la orden del paquete (`/v1/alta/pago`): de qué orden se leyó, el total, el mínimo
    * y lo que ya recibió. Lo que se muestra o se firma de una orden lo usa solo con esa orden a la vista (`cobroDeLaOrden`).
-   * La cuenta de la carga lo usa también cuando la orden se dejó dentro de la misma compra (`cobroDeLaCompra`). Se suelta
-   * cuando llega otra orden o se cambia de paquete.
+   * La cuenta de la carga lo usa también con la orden dejada dentro de la misma compra, y descuenta lo recibido solo si
+   * es de una orden con el recargo (`cuentaDeLaCarga`). Se suelta cuando llega otra orden o se cambia de paquete.
    */
   cobro?: CobroDeLaOrden | null;
   /** La orden del paquete, para pagar desde otra app. */
@@ -517,13 +517,30 @@ export function cobroDeLaOrden(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">
 
 /**
  * El cobro de la compra, para la cuenta de la carga: el de la orden a la vista o, si la orden se dejó para volver a
- * pedirla (Estoy en Bolivia), el de la última orden de esta compra. Con otra orden a la vista, ninguno. No sirve para lo
- * que se muestra o se firma de una orden: quien firma vuelve a leer la orden y su pago antes.
+ * pedirla (Estoy en Bolivia), el de la última orden de esta compra. Con otra orden a la vista, ninguno. Lo que cuenta de
+ * él para la carga lo dice `cuentaDeLaCarga`. No sirve para lo que se muestra o se firma de una orden: quien firma vuelve
+ * a leer la orden y su pago antes.
  */
 export function cobroDeLaCompra(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete">): CobroDeLaOrden | null {
   const c = s.cobro;
   if (!c) return null;
   return !s.ordenDelPaquete || c.orden === s.ordenDelPaquete.id ? c : null;
+}
+
+/**
+ * La cuenta de la carga con QR: vale el cobro de la compra (su total y lo recibido) si su total llega al del permiso,
+ * que trae el recargo. Si no llega, es de una orden sin el recargo (la de pagar desde otra app), que la carga nunca usa:
+ * vale el total del permiso y nada recibido. Sin el total del permiso vale el cobro, y sin cobro, el permiso.
+ */
+export function cuentaDeLaCarga(s: Pick<LoQueSeSabe, "cobro" | "ordenDelPaquete" | "permiso">): { total: string | null; recibido: string } {
+  const cobro = cobroDeLaCompra(s);
+  const delPermiso = s.permiso?.total ?? null;
+  if (!cobro) return { total: delPermiso, recibido: "0" };
+  // Los totales se comparan como montos, no como texto: `"10"` y `"10.0000000"` son el mismo.
+  const permiso = stroops(delPermiso);
+  const total = stroops(cobro.total);
+  if (permiso === null || (total !== null && total >= permiso)) return { total: cobro.total, recibido: cobro.recibido ?? "0" };
+  return { total: delPermiso, recibido: "0" };
 }
 
 /** Lo que falta de un pago a medias de la orden del paquete (`montoQueFalta`), o `null`: nada llegó, o no se sabe de esa orden. */
@@ -946,14 +963,16 @@ function pantallaDeAprobar(s: LoQueSeSabe, que: QueSeAprueba, despues: number, d
 function pantallaDeLlegada(s: LoQueSeSabe): PantallaDeCompra {
   const cuenta = "compraDondeCuenta";
   if (s.saldo === null) return espera(s, "saldo", cuenta);
-  // Lo que el servidor dice de la orden de esta compra, aunque la orden se haya dejado: el de otra orden no cuenta.
+  // Lo que el servidor dice de la orden de esta compra, aunque la orden se haya dejado: el de otra orden no cuenta. Las
+  // esperas miran si se leyó, cuente o no lo recibido: leerlo otra vez no cambiaría la cuenta y se leería sin fin.
   const cobro = cobroDeLaCompra(s);
   // Sin el permiso ni el cobro leídos, no se sabe el total: primero se lee. Que no se vende lo dice un permiso sin total.
   if (!s.permiso && !cobro) return espera(s, "permiso", cuenta);
-  const total = stroops(cobro?.total ?? s.permiso?.total ?? null);
+  const deLaCarga = cuentaDeLaCarga(s);
+  const total = stroops(deLaCarga.total);
   if (total === null) return noVende(s, true);
-  // Lo que el servidor ya recibió de esta orden no se vuelve a pedir.
-  const recibido = stroops(cobro?.recibido) ?? 0n;
+  // Lo que ya recibió la orden de esta compra no se vuelve a pedir. Lo de una orden sin el recargo no cuenta.
+  const recibido = stroops(deLaCarga.recibido) ?? 0n;
   const queda = total > recibido ? total - recibido : 0n;
   // Ya recibió todo: falta que el servidor lo diga.
   if (queda === 0n) return espera(s, "cobro", cuenta);

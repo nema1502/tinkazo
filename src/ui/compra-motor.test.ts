@@ -868,34 +868,72 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     expect(pantallaDeCompra({ ...app, ahora: AHORA }).app?.monto).toBe("3");
   });
 
-  it("Estoy en Bolivia con una parte recibida: lo que se cotiza para el QR del banco descuenta lo que ya llegó", async () => {
-    /** Abre con otra app, toca Estoy en Bolivia y deja que la ventana cotice: los bolivianos que se piden cotizar, en orden. */
-    const recorrido = async (recibido: string) => {
-      const m = mundoNuevo();
-      m.recibido = recibido;
-      const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
-      const abierta = await mirarHastaQueCambie(mo, mo.inicio());
-      expect(id(abierta)).toBe("app");
-      const bolivia = await mo.hacer("estoy-en-bolivia", abierta, aviso());
-      const s = await mirarHastaQueCambie(mo, bolivia);
-      const pedidos = m.llamadas.filter((x) => x.startsWith("cargaCotizar")).map((x) => Number(x.split(":")[1]));
-      return { s, pedidos, m };
-    };
-    const nada = await recorrido("0");
-    const parte = await recorrido("4");
-    expect(nada.s.cotizacion?.estado).toBe("precio");
-    expect(parte.s.cotizacion?.estado).toBe("precio");
-    expect(parte.s.ordenDelPaquete ?? null).toBeNull();
-    expect(parte.s.cobro?.recibido).toBe("4");
-    // Con cuatro dólares ya recibidos se piden unos cincuenta bolivianos menos (12,6 por dólar), no lo mismo que sin nada.
-    const bs = (x: { pedidos: number[] }) => x.pedidos[x.pedidos.length - 1] as number;
-    expect(bs(parte)).toBeGreaterThan(0);
-    expect(bs(nada) - bs(parte)).toBeGreaterThanOrEqual(40);
-    // Y la cotización final cubre lo que falta (seis dólares menos el saldo de 0,25), que es menos que el total.
-    const recibis = (x: { s: LoQueSeSabe }) => (x.s.cotizacion?.estado === "precio" ? x.s.cotizacion.precio.recibis : 0);
-    expect(Math.round(recibis(parte) * 100)).toBeGreaterThanOrEqual(600 - 25);
-    expect(recibis(parte)).toBeLessThan(recibis(nada) - 3);
-    expect(parte.m.pagos).toEqual([]);
+  /** Lo que llega con la cotización final, en centavos de dólar, o `null` sin precio. */
+  const llega = (s: LoQueSeSabe): number | null => (s.cotizacion?.estado === "precio" ? Math.round(s.cotizacion.precio.recibis * 100) : null);
+  /**
+   * La cotización final cubre `falta` centavos: llega a eso más el margen de la carga (el 3 %, 20 centavos como poco) y no
+   * pasa de ahí un boliviano entero (unos 8 centavos con el cambio de la cotización de mentira, 12,6 por dólar).
+   */
+  const cubre = (s: LoQueSeSabe, falta: number): void => {
+    const objetivo = falta + Math.max(20, Math.ceil((falta * 3) / 100));
+    expect(llega(s)).toBeGreaterThanOrEqual(objetivo);
+    expect(llega(s)).toBeLessThan(objetivo + 8);
+  };
+  /** Abre con otra app, toca Estoy en Bolivia y deja que la ventana cotice. */
+  const deOtraAppAlQr = async (mo: CompraDeVerdad): Promise<{ abierta: LoQueSeSabe; s: LoQueSeSabe }> => {
+    const abierta = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(id(abierta)).toBe("app");
+    const s = await mirarHastaQueCambie(mo, await mo.hacer("estoy-en-bolivia", abierta, aviso()));
+    expect(s.cotizacion?.estado).toBe("precio");
+    expect(s.ordenDelPaquete ?? null).toBeNull();
+    return { abierta, s };
+  };
+
+  it("Estoy en Bolivia después de mirar Pagar desde otra app: la orden de 10 no lleva el recargo, y se cotizan los 10,50 del permiso menos el saldo", async () => {
+    const m = mundoNuevo();
+    const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+    const { abierta, s } = await deOtraAppAlQr(mo);
+    expect(abierta.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10", minimo: "9.5", recibido: "0" });
+    expect(s.permiso?.total).toBe("10.5");
+    // 10,50 menos el saldo de 0,25: una sola carga alcanza para el paquete con el recargo.
+    cubre(s, 1025);
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("con 4 recibidos en esa orden sin el recargo, la cotización no los descuenta: esa orden no sirve para la carga con QR", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const mo = motor(m, { portero: deDiez(m), opciones: { medio: "app" } });
+    const { abierta, s } = await deOtraAppAlQr(mo);
+    expect(pantallaDeCompra({ ...abierta, ahora: AHORA }).app?.monto).toBe("6");
+    expect(s.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10", minimo: "9.5", recibido: "4" });
+    // El servidor reemplaza esa orden al cargar, o la carga no sigue: se cotizan los 10,50 del permiso menos el saldo.
+    cubre(s, 1025);
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("la compra ya cargada: su orden lleva el recargo, y con 4 recibidos, Estoy en Bolivia desde Pagar desde otra app cotiza los 6,50 que faltan menos el saldo", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const cargada: PermisoDelServidor = { ...PERMISO_P10, cargada: true };
+    m.permiso = cargada;
+    const conRecargo: OrdenDePago = { ...ORDEN_DEL_PAQUETE, enlace: enlaceDePagoDePrueba({ destino: COBROS, usdc: "10.5", nota: `tk:o:${ID_DEL_PAQUETE}` }) };
+    const mo = motor(m, {
+      portero: {
+        estado: async () => ok({ ...ESTADO, compraQr: { ...(ESTADO.compraQr as NonNullable<EstadoDeAlta["compraQr"]>), abierta: cargada } }),
+        orden: async (producto) => {
+          m.llamadas.push(`orden:${producto}`);
+          return ok(conRecargo);
+        },
+      },
+      opciones: { medio: "app" },
+    });
+    const { abierta, s } = await deOtraAppAlQr(mo);
+    expect(pantallaDeCompra({ ...abierta, ahora: AHORA }).app?.monto).toBe("6.5");
+    expect(s.cobro).toEqual({ orden: ID_DEL_PAQUETE, total: "10.5", minimo: "9.975", recibido: "4" });
+    // 10,50 menos los 4 que ya llegaron a la orden de la compra, menos el saldo de 0,25.
+    cubre(s, 625);
+    expect(m.pagos).toEqual([]);
   });
 
   it("con el cobro conservado y sin la orden a la vista, el saldo no firma nada por su cuenta: lee la orden y su pago antes y deja a la vista lo que falta", async () => {
