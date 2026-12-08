@@ -411,6 +411,18 @@ describe("sumar sorteos", () => {
     expect(texto()).toContain("Te quedan 13 sorteos oficiales");
   });
 
+  it("con el QR para esta cuenta y una orden de 10 con 4 recibidos, el panel no ofrece Estoy en Bolivia: queda pagar lo que falta", async () => {
+    const srv = servidorFalso();
+    srv.s.ordenes = [ok(orden("ABCD2345", "p10", "10"))];
+    srv.s.pagos = [ok<PagoDeOrden>({ pagada: false, recibido: "4", total: "10", minimo: "9.5" })];
+    void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", alQr: vi.fn(), almacenDelMedio: null });
+    await pasa();
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("6 USDC");
+    expect(panel()?.querySelector('[data-pago="cambio"]')).toBeNull();
+    expect(card()?.querySelectorAll(".dlg-main")).toHaveLength(1);
+    expect(principal().dataset.accion).toBe("ya-pague");
+  });
+
   it("con el QR para esta cuenta, Estoy en Bolivia va en el panel: recuerda el medio, cierra y lleva al QR con el paquete", async () => {
     const srv = servidorFalso();
     const alQr = vi.fn();

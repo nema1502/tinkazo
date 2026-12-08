@@ -859,6 +859,32 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     expect(m.pagos).toEqual([]);
   });
 
+  /** El estado con la orden de diez de otra app abierta, con lo que ya le llegó. */
+  const estadoConLaDeDiez = (recibido: string): EstadoDeAlta => ({ ...ESTADO, orden: { id: ID_DEL_PAQUETE, producto: "p10", usdc: "10", nota: `tk:o:${ID_DEL_PAQUETE}`, vence: AHORA + 3_600_000, recibido } });
+
+  it("al abrir en el QR del banco con una orden de otra app que ya recibió una parte, va a pagar lo que falta, sin cotizar una carga que no se podría usar", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const mo = motor(m, { portero: { ...deDiez(m), estado: async () => ok(estadoConLaDeDiez("4")) } });
+    expect(mo.inicio().medio).toBe("qr");
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(s.medio).toBe("app");
+    const p = pantallaDeCompra({ ...s, ahora: AHORA });
+    expect(p.id).toBe("app");
+    expect(p.app?.monto).toBe("6");
+    expect(p.enlace).toBeNull();
+    expect(m.llamadas.some((x) => x.startsWith("empezar") || x.startsWith("cargaCotizar"))).toBe(false);
+    expect(m.pagos).toEqual([]);
+  });
+
+  it("al abrir en el QR del banco con la orden de otra app sin nada recibido, sigue en el QR como siempre", async () => {
+    const m = mundoNuevo();
+    const mo = motor(m, { portero: { ...deDiez(m), estado: async () => ok(estadoConLaDeDiez("0")) } });
+    const s = await mirarHastaQueCambie(mo, mo.inicio());
+    expect(s.medio).toBe("qr");
+    expect(id(s)).toBe("precio");
+  });
+
   it("al cambiar de camino, la orden se deja y el cobro de la compra se conserva; de vuelta a otra app, sale de leer el pago otra vez", async () => {
     const m = mundoNuevo();
     m.recibido = "4";

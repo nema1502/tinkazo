@@ -591,7 +591,9 @@ function pantallaDeApp(s: LoQueSeSabe): PantallaDeCompra {
   return pantalla("app", t("compraAppTitulo"), boton("ya-pague-app", "pagoYaPague"), {
     linea: t("compraAppLinea"),
     datos,
-    enlace: enlace("estoy-en-bolivia", "compraEstoy"),
+    // Con un pago a medias no se ofrece el QR del banco: el servidor no reemplaza una orden que ya recibió algo por una
+    // con el recargo, así que esa carga no la podría terminar. Queda pagar lo que falta.
+    ...(resto === null ? { enlace: enlace("estoy-en-bolivia", "compraEstoy") } : {}),
     plegado: recargo !== null && recargo > 0n ? [t("compraRecargoPendiente"), t("compraNotaMemo"), t("compraSinDolares"), t("compraDesdeXlm")] : [t("compraNotaMemo"), t("compraSinDolares"), t("compraDesdeXlm")],
     app: { monto, nota: o.nota, cuenta: o.destino, cuentaCorta: cuentaCorta(o.destino), enlace: enlaceDePago, vence: o.vence },
   });

@@ -719,6 +719,14 @@ describe("pagar desde otra app con un pago a medias", () => {
     expect(abrirEnApp(c)?.getAttribute("href")).toBe(enlaceDe("4"));
   });
 
+  it("con una orden de 10 y 4 recibidos, la ventana no ofrece Estoy en Bolivia: pagar lo que falta, con una sola principal", () => {
+    const c = abrirApp({ ...ordenDe(enlaceDe("10")), usdc: "10" }, { ...cobro("4"), total: "10", minimo: "9.5" });
+    expect(c.querySelector<HTMLElement>('.cq-dato[data-app="monto"] dd code')?.textContent).toBe("6 USDC");
+    expect(enlaceDelPie()).toBeNull();
+    expect(c.querySelectorAll(".dlg-pie .dlg-main")).toHaveLength(1);
+    expect(principal().textContent).toBe(t("pagoYaPague"));
+  });
+
   it("con una parte llegada y un enlace que no cuadra, sin QR ni Abrir en mi app, y los datos con su Copiar", async () => {
     const c = abrirApp(ordenDe(`${enlaceDe("4")}&msg=hola`), cobro("1.5"));
     // Sin la caja del QR en la página y sin que nadie pida pintarlo (el pintado de prueba la sacaría igual).

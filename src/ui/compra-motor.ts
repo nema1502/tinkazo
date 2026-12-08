@@ -309,6 +309,10 @@ export class CompraDeVerdad implements MotorDeCompra {
     const e = await this.o.portero.estado();
     if (!e.ok && esDeSesion(e)) return { ...r, sesionVencida: true };
     if (e.ok && e.datos.compraQr) r = this.conCompraQr(r, e.datos.compraQr);
+    // Una orden de este paquete que ya recibió una parte, sin la compra con QR cargada: el QR del banco no la puede terminar
+    // (el servidor no la reemplaza por una con el recargo), así que la ventana va a los datos para pagar lo que falta.
+    const aMedias = e.ok && e.datos.orden?.producto === this.producto.id && /[1-9]/.test(e.datos.orden.recibido ?? "");
+    if (aMedias && !r.carga && !r.permiso?.cargada) r = { ...r, medio: "app" };
     // La orden del paquete que trae el estado, si este navegador mandó un pago con el saldo para ella: ese pago se mira
     // al volver aunque la compra no esté cargada (Pagar con mi saldo) o la orden no se pueda leer entera.
     const conPago = e.ok ? this.ordenConPago(e.datos.orden) : null;

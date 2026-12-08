@@ -718,6 +718,20 @@ describe("los montos que ve la persona", () => {
       expect(en.pagar).toBe("6");
     });
 
+    it("con una parte ya recibida no se ofrece el QR del banco: queda pagar lo que falta, con una sola principal; sin nada recibido, sí", () => {
+      const aMedias = pantallaDeCompra(base({ producto: P10, permiso: null, medio: "app", ...conCobro(MEDIAS, ORDEN_DE_10) }));
+      expect(aMedias.id).toBe("app");
+      expect(aMedias.app?.monto).toBe("6");
+      expect(aMedias.enlace).toBeNull();
+      expect(aMedias.principal.accion).toBe("ya-pague-app");
+      // Sin nada recibido, o sin el cobro leído, Estoy en Bolivia sigue.
+      for (const c of [conCobro({ total: "10", minimo: "9.5" }, ORDEN_DE_10), { ordenDelPaquete: ORDEN_DE_10 }]) {
+        const p = pantallaDeCompra(base({ producto: P10, permiso: null, medio: "app", ...c }));
+        expect(p.app?.monto).toBe("10");
+        expect(p.enlace?.accion).toBe("estoy-en-bolivia");
+      }
+    });
+
     it("alcanza con que el saldo cubra lo que falta, aunque no cubra el precio del paquete", () => {
       const p = pantallaDeCompra(base({ producto: P10, permiso: null, saldo: "7.0000000", ...conCobro(MEDIAS, ORDEN_DE_10) }));
       expect(p.id).toBe("saldo");

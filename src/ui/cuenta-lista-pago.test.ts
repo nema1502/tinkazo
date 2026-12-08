@@ -154,6 +154,18 @@ describe("comprar el primer paquete", () => {
     }
   });
 
+  it("con el QR para esta cuenta y una orden de 10 con 4 recibidos, el panel no ofrece Estoy en Bolivia: queda pagar lo que falta", async () => {
+    const srv = servidorFalso({ oferta: { alta: { id: "alta", usdc: "10", sorteos: 3, dias: 90 }, paquetes: [] } });
+    srv.s.ordenes = [ok({ ...orden(), usdc: "10", enlace: enlaceDePagoDePrueba({ destino: DESTINO, usdc: "10", nota: `tk:o:${ID}` }) })];
+    srv.s.pagos = [ok({ pagada: false, recibido: "4", total: "10", minimo: "9.5" })];
+    await abrir(srv, { alQr: vi.fn() });
+    await tocar(principal());
+    expect(panel()?.querySelector('[data-dato="monto"]')?.textContent).toBe("6 USDC");
+    expect(panel()?.querySelector('[data-pago="cambio"]')).toBeNull();
+    expect(raiz()?.querySelectorAll(".cl-principal")).toHaveLength(1);
+    expect(principal().textContent).toBe(t("pagoYaPague"));
+  });
+
   it("sin el QR para esta cuenta, el panel no ofrece cambiar", async () => {
     const srv = servidorFalso();
     await abrir(srv);
