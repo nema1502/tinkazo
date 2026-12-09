@@ -992,7 +992,8 @@ function abrirTarjeta(
   const sellado = app.frozen?.prize ?? "";
   const premio = lugar === undefined ? sellado : premioDeLugarEn(sellado, lugar) ?? sellado;
   const sonar = (n: number): void => beep(note(n > 1 ? 12 : 15), 0.16, "triangle", 0.07);
-  return showGameCard(game, people, prizes, cuenta, sonar, premio, espera, orden, textoDeEspera, enStand());
+  // Si lo juega el motor nuevo: con el de antes, la ruleta gira una vez aunque haya varios premios (issue 424).
+  return showGameCard(game, people, prizes, cuenta, sonar, premio, espera, orden, textoDeEspera, enStand(), usePixi());
 }
 
 /**
@@ -1081,7 +1082,8 @@ function playGame(
     }
     const real = classicPlayable(app.game, names.length);
     if (app.drawn) app.drawn.juego = real;
-    if (card && real !== game) card.update(real);
+    // La tarjeta dice lo que juega el motor de antes, también con el mismo juego: su ruleta gira una vez (issue 424).
+    if (card) card.update(real, false);
     const carga = classicModule(real);
     carga.catch(() => undefined);
     if (card) {

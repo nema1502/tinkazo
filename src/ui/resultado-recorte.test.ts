@@ -66,6 +66,20 @@ describe("las cadenas del resultado, más cortas", () => {
     expect(html).toContain(`<p data-i="ensFinB">${T.es.ensFinB}</p>`);
   });
 
+  it("la ruleta con varios premios dice en la tarjeta que gira por cada premio, o para los tres primeros (issue 424)", () => {
+    expect(T.es.gcWheelMany).toBe("La rueda gira una vez por cada premio. Gana el gajo que queda bajo la flecha.");
+    expect(T.en.gcWheelMany).toBe("The wheel spins once for each prize. The slice under the pointer wins.");
+    expect(T.es.gcWheelPodio).toBe("La rueda gira para los tres primeros premios. Los demás salen en el resultado.");
+    expect(T.en.gcWheelPodio).toBe("The wheel spins for the first three prizes. The rest show up in the results.");
+    for (const texto of [T.es.gcWheelMany, T.en.gcWheelMany, T.es.gcWheelPodio, T.en.gcWheelPodio]) {
+      expect(texto).not.toMatch(/[!;—·«»→]/);
+      // Sin nada técnico: ni el número público, ni drand, ni la ronda.
+      expect(texto).not.toMatch(/número|number|drand|ronda|round/i);
+    }
+    // El inglés, sin tildes ni eñes.
+    for (const texto of [T.en.gcWheelMany, T.en.gcWheelPodio]) expect(texto).toMatch(/^[\x20-\x7e]+$/);
+  });
+
   it("ninguna cadena nueva lleva signos de exclamación, punto y coma ni raya larga", () => {
     const nuevas = [T.es.gcPrizesNote(3), T.en.gcPrizesNote(3), T.es.espFinSiguiente, T.en.espFinSiguiente, T.es.ensFinT, T.en.ensFinT, T.es.ensFinB, T.en.ensFinB];
     for (const texto of nuevas) expect(texto).not.toMatch(/[!;—·]/);

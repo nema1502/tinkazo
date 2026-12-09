@@ -120,7 +120,8 @@ describe("la tarjeta de cómo se juega en el stand", () => {
     expect(v.regla).toBe(T.es.gcRace);
     expect(v.regla).toMatch(/gana/i);
     expect(v.honesta).toBe(T.es.gcHonest);
-    expect(leer("wheel", 3, false).extras[0]).toBe(T.es.gcPrizesNote(3));
+    // Un juego que cuenta el primer premio suma la nota. (La ruleta ya no: con varios premios gira por cada uno, issue 424.)
+    expect(leer("trompo", 3, false).extras[0]).toBe(T.es.gcPrizesNote(3));
   });
 
   it("cada regla del stand existe en español y en inglés, sin punto y coma, punto medio ni comillas angulares", () => {
@@ -141,7 +142,8 @@ describe("la tarjeta de cómo se juega en el stand", () => {
 
   it("el sorteo le avisa a la tarjeta cuando la ronda es del stand", () => {
     const draw = readFileSync(join(process.cwd(), "src/ui/draw.ts"), "utf8");
-    expect(draw).toMatch(/return showGameCard\([^\n]*textoDeEspera, enStand\(\)\);/);
+    // (Y si juega el motor nuevo: con el de antes la ruleta gira una vez, issue 424.)
+    expect(draw).toMatch(/return showGameCard\([^\n]*textoDeEspera, enStand\(\), usePixi\(\)\);/);
     expect(readFileSync(join(process.cwd(), "src/ui/gamecard.ts"), "utf8")).not.toMatch(/ensayo-modo/);
   });
 });
