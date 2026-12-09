@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-titulo-clave="titSeguridad" data-desc-clave="descSeguridad">
+<html lang="es" data-campanas="%VITE_CAMPANAS%" data-titulo-clave="titSeguridad" data-desc-clave="descSeguridad">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -39,11 +39,14 @@
     <nav class="topnav" aria-label="páginas">
       <a href="/#sortear" class="nav-app" data-i="navSortear">Sortear</a>
       <a href="/#mis-sorteos" data-i="navMis">Mis sorteos</a>
+      <!-- La entrada de las empresas, la misma de la portada: se ve solo con las campañas abiertas (el atributo data-campanas de html y styles.css). Esta, con el nombre corto, va en la fila del celular desde 412 px. La de Más lleva los dos nombres y en escritorio va en la fila. -->
+      <a href="/crear-campana.html" class="nav-empresas-cel" data-campana-enlace data-i="navEmpresasC">Empresas</a>
       <div class="mas">
         <button type="button" class="mas-btn" aria-expanded="false" aria-controls="mas-lista" data-i="navMas">Más</button>
         <div class="mas-lista" id="mas-lista">
           <a href="/juegos.html" data-i="navJuegos">Juegos</a>
           <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
+          <a href="/crear-campana.html" data-campana-enlace><span class="nav-emp-l" data-i="navEmpresas">Para empresas</span><span class="nav-emp-c" data-i="navEmpresasC">Empresas</span></a>
         </div>
       </div>
     </nav>
@@ -130,6 +133,7 @@
     <a href="/marca.html" data-i="navMarca">Marca</a>
     <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
     <a href="/precios.html" data-i="navPrecios">Precios</a>
+    <a href="/crear-campana.html" data-campana-enlace data-i="navEmpresas">Para empresas</a>
     <a href="/terminos.html" data-i="navTerminos">Términos</a>
     <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
     <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
