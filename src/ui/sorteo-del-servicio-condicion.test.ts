@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { leerRespuestaDelSorteo, type RespuestaDelSorteo } from "../stellar/sorteo-servidor-api";
-import { DISYUNTOR_CORTO_MS, DISYUNTOR_MS, type Fuentes, type FinDelServicio, fuentesDeVerdad, loTomaElServicio, reiniciarElServicio, reservaDelServicioViva, sortearPorElServicio } from "./sorteo-del-servicio";
+import { DISYUNTOR_CORTO_MS, DISYUNTOR_MS, type Fuentes, type FinDelServicio, fuentesDeVerdad, loTomaElServicio, marcarPorElCaminoDeSiempre, reiniciarElServicio, reservaDelServicioViva, sortearPorElServicio, TOPE_DE_LA_SALA_MS, TOPE_DEL_PEDIDO_MS } from "./sorteo-del-servicio";
 
 /**
  * Cuándo toma el servicio un sorteo en esta pestaña, con la red principal, una cuenta de Google y la bandera prendida
@@ -221,9 +221,9 @@ describe("lo que deja de lado al servicio y por cuánto", () => {
 describe("los noes seguros del servicio no dejan marca ni reserva", () => {
   const respuesta = (estado: number, cuerpo: unknown) => async (): Promise<RespuestaDelSorteo> => leerRespuestaDelSorteo(estado, cuerpo);
 
-  it("ocupado: camino de siempre, y el servicio sigue valiendo para este sorteo y para los demás", async () => {
+  it("ocupado: camino de siempre con su señal, y el servicio sigue valiendo para este sorteo y para los demás", async () => {
     const r = await correr(fuentes({ pedir: respuesta(503, { motivo: "ocupado" }) }));
-    expect(r).toEqual({ estado: "camino-de-hoy" });
+    expect(r).toEqual({ estado: "camino-de-hoy", ocupado: true });
     expect(loTomaElServicio(7n, false)).toBe(true);
     expect(loTomaElServicio(8n, false)).toBe(true);
     expect(reservaDelServicioViva(7n)).toBe(false);
@@ -370,5 +370,26 @@ describe("la reserva que el servicio puede tener viva", () => {
     expect(reservaDelServicioViva(7n)).toBe(true);
     expect(reservaDelServicioViva(7n, () => Date.now() + 14 * 60_000)).toBe(true);
     expect(reservaDelServicioViva(7n, () => Date.now() + 16 * 60_000)).toBe(false);
+  });
+});
+
+describe("lo que se recuerda de un sorteo que siguió por el camino de siempre", () => {
+  it("marcarlo deja solo ese sorteo por el camino de siempre, sin dejar de lado al servicio", () => {
+    expect(loTomaElServicio(7n, false)).toBe(true);
+    marcarPorElCaminoDeSiempre(7n);
+    expect(loTomaElServicio(7n, false)).toBe(false);
+    expect(loTomaElServicio(8n, false)).toBe(true);
+  });
+
+  it("un pedido que vuelve sin lugar en el minuto de la sala no pide nada, no marca, no deja reserva y no deja de lado al servicio", async () => {
+    const pedir = vi.fn(async () => ({ accion: "mandado", hash: H1, pendiente: true }) as RespuestaDelSorteo);
+    const leer = vi.fn(async () => null);
+    const r = await sortearPorElServicio({ raffleId: 7n, firma96: FIRMA, inicioMs: Date.now() - (TOPE_DE_LA_SALA_MS - TOPE_DEL_PEDIDO_MS) - 1_000 }, fuentes({ pedir, leer }));
+    expect(r).toEqual({ estado: "camino-de-hoy" });
+    expect(pedir).not.toHaveBeenCalled();
+    expect(leer).not.toHaveBeenCalled();
+    expect(loTomaElServicio(7n, false)).toBe(true);
+    expect(loTomaElServicio(8n, false)).toBe(true);
+    expect(reservaDelServicioViva(7n)).toBe(false);
   });
 });
