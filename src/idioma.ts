@@ -85,14 +85,22 @@ export function initialLang(): Lang {
   return (navigator.language || "es").toLowerCase().startsWith("en") ? "en" : "es";
 }
 
-/** Lo que pasa al apretar ES o EN: se cambia y se recuerda para las otras páginas. */
+/**
+ * Lo que pasa al apretar ES o EN: se cambia y se recuerda para las otras páginas. En el celular la cabecera muestra solo
+ * el botón del otro idioma (issue 265): el que se acaba de elegir se esconde, y si tenía el foco, el foco pasa al que
+ * queda a la vista en lugar de perderse. En escritorio los dos siguen a la vista y el foco no se mueve.
+ */
 export function chooseLang(l: Lang): void {
   try {
     localStorage.setItem(LANG_KEY, l);
   } catch {
     /* se cambia igual, solo que no se recuerda */
   }
+  const conFoco = document.activeElement as HTMLElement | null;
   setLang(l);
+  if (conFoco && (conFoco.id === "l-es" || conFoco.id === "l-en") && getComputedStyle(conFoco).display === "none") {
+    document.getElementById(conFoco.id === "l-es" ? "l-en" : "l-es")?.focus({ preventScroll: true });
+  }
 }
 
 /**

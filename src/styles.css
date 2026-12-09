@@ -3763,14 +3763,35 @@
   /* Con la marca del modo como botón (cuando existe el modo Oficial) la fila del logo no entraba entre 320 y 374 px ni
      entre 461 y 560 px: idioma, marca y cuenta caían juntos a una fila nueva y la cabecera crecía 54 px (medido el 10 de
      noviembre de 2026 sobre el build del ensayo, con ?red=oficial, en es y en). Con el botón a la vista, el borde de la
-     cuenta no repite el color del modo, que ya dice el botón; hasta 700 px el idioma muestra solo el botón del otro,
-     el que se puede elegir, y la cuenta queda en su cara o en su silueta, como en el celular; y debajo de 350 px el
-     logo es la llama sola (la palabra sigue para el lector de pantalla en el aria-label del enlace). */
+     cuenta no repite el color del modo, que ya dice el botón; el idioma muestra solo el botón del otro (la regla de abajo,
+     que vale en todas las páginas); la cuenta queda en su cara o en su silueta, como en el celular; y debajo de 360 px el
+     logo es la llama sola (la palabra sigue para el lector de pantalla en el aria-label del enlace). Hasta el 9 de
+     diciembre de 2026 era debajo de 350 px: con el globo del idioma, la letra más ancha (la de las máquinas de GitHub)
+     partía la fila entre 350 y 355 px con la cuenta abierta. */
   @media (max-width: 760px), (min-width: 1101px) and (max-width: 1439.98px) {
     header .auth:has(> button.netbadge:not(.bad)) .netbadge + .hello { border-left: 2px solid var(--ink); }
   }
-  @media (max-width: 700px) {
-    header .bar:has(button.netbadge) .langs button.on { display: none; }
+  /* El idioma en el celular (issue 265). Por debajo de 700 px, en todas las páginas y con o sin el botón del modo, la
+     cabecera muestra un solo botón de idioma, el del otro, con un globo al lado de las letras: un EN suelto no se leía
+     como un cambio de idioma. Sin banderas, porque un idioma no es un país. El nombre para el lector de pantalla y para
+     el title es el del idioma en los dos idiomas, English (inglés), y lo pintan data-i-aria y data-i-title. El blanco de
+     toque es el del propio botón (48 px de alto por la regla de las pantallas táctiles y unos 52 de ancho con el globo,
+     las letras y 6 px a cada lado): nada invisible sale de su caja ni se monta sobre el botón del modo, que es el que más
+     se cuida. Las letras van con el color de la tinta y no con el apagado del par de escritorio, que ahí dice "este no es
+     el elegido" y acá, solo, parecía un botón apagado. Desde 700 px van los dos botones, como en escritorio. Vale solo
+     para la cabecera: el panel de la cuenta tiene su propio par. */
+  @media (max-width: 699.98px) {
+    header .langs button.on { display: none; }
+    header .langs button { color: var(--ink); padding-inline: 6px; }
+    header .langs button::before {
+      content: ""; flex: none; width: 14px; height: 14px; margin-right: 4px; background: currentColor;
+      -webkit-mask: var(--globo) center / contain no-repeat; mask: var(--globo) center / contain no-repeat;
+      --globo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2'%3E%3Ccircle cx='12' cy='12' r='9.9'/%3E%3Cpath d='M2.1 12h19.8M12 2.1c2.8 2.8 4.1 6.1 4.1 9.9s-1.3 7.1-4.1 9.9M12 2.1C9.2 4.9 7.9 8.2 7.9 12s1.3 7.1 4.1 9.9'/%3E%3C/svg%3E");
+    }
+  }
+  /* Con los colores forzados del sistema (alto contraste) el fondo del globo se volvería el del botón: va con el del texto. */
+  @media (max-width: 699.98px) and (forced-colors: active) {
+    header .langs button::before { forced-color-adjust: none; background: ButtonText; }
   }
   @media (min-width: 461px) and (max-width: 700px) {
     header .auth:has(> button.netbadge) .cuenta-chip.fuera, header .auth:has(> button.netbadge) .cuenta-chip.ocupado { padding: 4px 10px; }
@@ -3780,7 +3801,7 @@
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
     }
   }
-  @media (max-width: 349px) {
+  @media (max-width: 359px) {
     header .bar:has(button.netbadge) .wm-text { display: none; }
   }
   /* La cuenta que acaba de abrirse aparece con un pulso corto, y sin movimiento queda el aro quieto un instante. */
