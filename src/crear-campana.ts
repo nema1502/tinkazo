@@ -139,7 +139,12 @@ function depsReales(): DepsDelCreador {
     },
     // La escala sale del alto de la caja y de un 40 % del ancho de la ventana: el ancho de la caja sale de la escala.
     escala: (caja, alCambiar) => {
-      const medir = (): void => alCambiar(escalaDelCelular(window.innerWidth * 0.4, caja.clientHeight));
+      const medir = (): void => {
+        // Las pestañas van dentro de la caja, arriba del celular: lo que le queda al celular es el alto de la caja sin ellas.
+        const pestanas = caja.querySelector<HTMLElement>(".ccp-pestanas");
+        const altoDelCelular = Math.max(0, caja.clientHeight - (pestanas?.offsetHeight ?? 0));
+        alCambiar(escalaDelCelular(window.innerWidth * 0.4, altoDelCelular));
+      };
       medir();
       if (typeof ResizeObserver !== "function") return () => undefined;
       const mirador = new ResizeObserver(medir);

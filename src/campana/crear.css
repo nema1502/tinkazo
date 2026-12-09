@@ -314,8 +314,9 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
   font-weight: 700;
   cursor: pointer;
 }
-.ccp-pestana[aria-pressed="true"] { background: var(--teal); color: var(--on-accent); }
-.ccp-caja { display: flex; flex: 1; min-height: 0; }
+.ccp-pestana[aria-selected="true"] { background: var(--teal); color: var(--on-accent); }
+/* Las pestañas y el celular comparten la caja: arriba las pestañas, debajo el celular que llena lo que queda. */
+.ccp-caja { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 6px; }
 .ccp-marco { display: flex; flex: 1; min-height: 0; }
 .ccp-marco iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--card); }
 
@@ -375,10 +376,29 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
     gap: 16px;
     min-height: 0;
   }
-  .ccp-vista-barra { flex: none; padding: 0; justify-content: center; }
-  .ccp-pestanas { display: flex; flex-direction: column; gap: 8px; }
-  .ccp-pestana { min-height: 56px; padding: 6px 12px; font-size: 16px; text-align: left; }
-  .ccp-caja { flex: none; align-items: center; width: calc(390px * var(--ccp-escala, 1) + 12px); height: 100%; }
+  .ccp-vista-barra { display: none; }
+  /* Las pestañas van arriba del celular, pegadas a su marco, como pestañas de verdad. */
+  .ccp-pestanas { display: flex; flex-direction: row; gap: 4px; }
+  .ccp-pestana {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 4px;
+    font-size: 15px;
+    text-align: center;
+    border-radius: 10px 10px 0 0;
+  }
+  /* La elegida se une al celular sin borde de abajo y las otras quedan atrás, apagadas y cerradas. */
+  .ccp-pestana[aria-selected="true"] { border-bottom: 0; }
+  .ccp-pestana:not([aria-selected="true"]) { background: var(--field); color: var(--ink2); }
+  .ccp-caja {
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    width: calc(390px * var(--ccp-escala, 1) + 12px);
+    height: 100%;
+    gap: 0;
+  }
   .ccp-marco {
     flex: none;
     width: calc(390px * var(--ccp-escala, 1));

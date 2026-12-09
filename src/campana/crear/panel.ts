@@ -486,9 +486,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const pestanas = el("div", "ccp-pestanas");
   const caja = el("div", "ccp-caja");
   const marco = el("div", "ccp-marco");
+  // El marco es el panel de las pestañas: todo lo que muestran vive en el celular que contiene.
+  marco.id = "ccp-panel";
+  marco.setAttribute("role", "tabpanel");
   marco.append(iframe);
-  caja.append(marco);
-  barraDeVista.append(volver, pestanas);
+  caja.append(pestanas, marco);
+  barraDeVista.append(volver);
   vista.append(barraDeVista, caja);
   const entradaDeArchivo = el("input");
   entradaDeArchivo.type = "file";
@@ -496,7 +499,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   entradaDeArchivo.hidden = true;
   entradaDeArchivo.id = "ccp-abrir-archivo";
   raiz.append(columna, vista, entradaDeArchivo);
-  const dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
+  // La medida corre después de pintar todo: así la caja ya tiene las pestañas y su alto se descuenta del celular.
+  let dejarDeMedir: () => void = () => undefined;
 
   /* --- ayudas de dibujo --- */
 
@@ -1385,20 +1389,47 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- la vista --- */
 
+  /** Elige una pestaña a mano: cambia lo que muestra la vista y festeja solo al tocar Ganó. */
+  function elegirPestana(pantalla: PantallaDeVista): void {
+    pestanaManual = pantalla;
+    festejar = pantalla === "ganaste";
+    pintarPestanas();
+    agendarEnvio();
+  }
+
+  /**
+   * Con las flechas se salta de una pestaña a la otra, como pide el patrón de pestañas: se mueve el foco y se elige la de
+   * destino. Vale tanto con las pestañas en columna (celular) como en fila (laptop), por eso se escuchan las cuatro flechas.
+   */
+  function moverPestanaConFlecha(e: KeyboardEvent): void {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    const activo = document.activeElement;
+    if (!(activo instanceof HTMLElement) || !pestanas.contains(activo)) return;
+    const indice = PANTALLAS.findIndex((p) => activo.id === `ccp-tab-${p}`);
+    if (indice < 0) return;
+    const direccion = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+    const destino = PANTALLAS[(indice + direccion + PANTALLAS.length) % PANTALLAS.length];
+    if (!destino) return;
+    e.preventDefault();
+    elegirPestana(destino);
+    document.getElementById(`ccp-tab-${destino}`)?.focus();
+  }
+
   function pintarPestanas(): void {
     // Las pestañas se dibujan de nuevo al tocarlas: el foco vuelve a la que tenía.
     conservarFoco(() => {
       pestanas.replaceChildren();
+      pestanas.setAttribute("role", "tablist");
+      pestanas.setAttribute("aria-label", tx("ccVistaTitulo"));
+      const actual = pestanaActual();
       for (const pantalla of PANTALLAS) {
-        const b = boton(tx(CLAVE_DE_PESTANA[pantalla]), "ccp-pestana", () => {
-          pestanaManual = pantalla;
-          festejar = pantalla === "ganaste";
-          pintarPestanas();
-          agendarEnvio();
-        }, `ccp-tab-${pantalla}`);
-        b.setAttribute("aria-pressed", String(pestanaActual() === pantalla));
+        const b = boton(tx(CLAVE_DE_PESTANA[pantalla]), "ccp-pestana", () => elegirPestana(pantalla), `ccp-tab-${pantalla}`);
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(actual === pantalla));
+        b.setAttribute("aria-controls", "ccp-panel");
         pestanas.append(b);
       }
+      marco.setAttribute("aria-labelledby", `ccp-tab-${actual}`);
       volver.textContent = tx("ccCerrarVista");
     });
   }
@@ -1427,6 +1458,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   volver.addEventListener("click", cerrarVista);
+  pestanas.addEventListener("keydown", moverPestanaConFlecha);
 
   /** Con la vista abierta, Escape la cierra y Tab no sale de ella hacia lo que quedó detrás. */
   const alTocarTecla = (e: KeyboardEvent): void => {
@@ -1509,6 +1541,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   // La vista avisa cuando está lista y recién ahí se le manda el estado: antes de eso no hay quién escuche.
   pintarTodo();
+  dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
   if (deps.tusDisponible) {
     void deps
       .tusDisponible()

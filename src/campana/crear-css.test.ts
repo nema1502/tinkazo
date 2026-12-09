@@ -82,9 +82,10 @@ describe("la página para armar campañas, en el celular", () => {
     expect(abierta).toMatch(/flex-direction:\s*column\s*;/u);
   });
 
-  it("la barra de la vista tiene dos filas y las cuatro pestañas son una grilla de cuatro columnas iguales", () => {
+  it("la barra de la vista tiene el botón de volver y las cuatro pestañas son una grilla de cuatro columnas arriba del celular", () => {
     expect(regla(".ccp-vista-barra")).toMatch(/flex-direction:\s*column\s*;/u);
     expect(regla(".ccp-pestanas")).toMatch(/grid-template-columns:\s*repeat\(4,\s*1fr\)/u);
+    expect(regla(".ccp-caja")).toMatch(/flex-direction:\s*column\s*;/u);
   });
 
   it("el iframe de la vista abierta llena lo que queda y no resta un alto fijo", () => {
@@ -131,9 +132,16 @@ describe("la página para armar campañas, en una laptop", () => {
     expect(laptop).toMatch(/\.ccp-marco iframe \{[^}]*width:\s*390px\s*;\s*height:\s*844px/u);
   });
 
-  it("las cuatro pestañas van en vertical al costado del marco", () => {
-    expect(laptop).toMatch(/\.ccp-pestanas \{[^}]*flex-direction:\s*column/u);
+  it("las pestañas van en horizontal arriba del celular, dentro de la misma caja que el marco", () => {
+    expect(laptop).toMatch(/\.ccp-pestanas \{[^}]*flex-direction:\s*row/u);
     expect(laptop).toMatch(/\.ccp-vista \{[^}]*flex-direction:\s*row/u);
+    expect(laptop).toMatch(/\.ccp-caja \{[^}]*flex-direction:\s*column/u);
+  });
+
+  it("la pestaña elegida se une al celular y las otras quedan atrás", () => {
+    expect(regla('.ccp-pestana[aria-selected="true"]')).toMatch(/background:\s*var\(--teal\)/u);
+    expect(laptop).toMatch(/\.ccp-pestana\[aria-selected="true"\] \{[^}]*border-bottom:\s*0/u);
+    expect(laptop).toMatch(/\.ccp-pestana:not\(\[aria-selected="true"\]\) \{[^}]*background:\s*var\(--field\)/u);
   });
 
   it("los montos son una grilla de cuatro columnas que llena el ancho, de 56 a 72 px de alto y con letra de 24 a 40 px", () => {

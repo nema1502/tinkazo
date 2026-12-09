@@ -609,10 +609,41 @@ describe("la vista en vivo", () => {
     expect(document.activeElement?.id).toBe("ccp-tab-ganaste");
   });
 
-  it("las cuatro pestañas tienen su nombre y la de ahora está apretada", () => {
+  it("las cuatro pestañas tienen su nombre y la de ahora está elegida", () => {
     crear();
     expect([...document.querySelectorAll(".ccp-pestana")].map((b) => b.textContent)).toEqual(["Al escanear", "Los pedidos", "Ya anotada", "Ganó"]);
-    expect(q("#ccp-tab-previa").getAttribute("aria-pressed")).toBe("true");
+    expect(q("#ccp-tab-previa").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("las pestañas son un patrón de pestañas accesible que controla el panel del celular", () => {
+    crear();
+    expect(q(".ccp-pestanas").getAttribute("role")).toBe("tablist");
+    expect(q(".ccp-pestanas").getAttribute("aria-label")).toBe("Cómo lo ve tu gente");
+    for (const pantalla of ["previa", "hola", "adentro", "ganaste"]) {
+      const tab = q(`#ccp-tab-${pantalla}`);
+      expect(tab.getAttribute("role"), pantalla).toBe("tab");
+      expect(tab.getAttribute("aria-controls"), pantalla).toBe("ccp-panel");
+    }
+    const panel = q("#ccp-panel");
+    expect(panel.getAttribute("role")).toBe("tabpanel");
+    expect(panel.getAttribute("aria-labelledby")).toBe("ccp-tab-previa");
+  });
+
+  it("las flechas saltan entre las pestañas, eligen la de destino y vuelven a empezar en el borde", () => {
+    const m = crear();
+    q<HTMLButtonElement>("#ccp-tab-previa").focus();
+    q<HTMLButtonElement>("#ccp-tab-previa").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.activeElement?.id).toBe("ccp-tab-hola");
+    expect(q("#ccp-tab-hola").getAttribute("aria-selected")).toBe("true");
+    expect(m.mensajes[m.mensajes.length - 1]?.pantalla).toBe("hola");
+    // Al final, la flecha derecha vuelve a la primera.
+    q<HTMLButtonElement>("#ccp-tab-ganaste").focus();
+    q<HTMLButtonElement>("#ccp-tab-ganaste").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.activeElement?.id).toBe("ccp-tab-previa");
+    // Y la flecha izquierda desde la primera va a la última.
+    q<HTMLButtonElement>("#ccp-tab-previa").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(document.activeElement?.id).toBe("ccp-tab-ganaste");
+    expect(q("#ccp-tab-ganaste").getAttribute("aria-selected")).toBe("true");
   });
 
   it("al montar no le manda nada a la vista: espera a que avise que está lista", () => {
