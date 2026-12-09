@@ -243,6 +243,10 @@ llamar a nadie si vale la pena verificar:
   proveedor configurado sigue dando `503 sin-pollar`. Con esas dos respuestas, y con lo que tarda la verificación, quien prueba
   con la cuenta de otra persona puede notar que esa cuenta está en la lista. Cada prueba así le cuesta una verificación y un
   rechazo de los de siempre.
+- **Una conexión con el tope agotado.** Si alguien agota el tope de rechazos de una conexión (por ejemplo, probando sesiones
+  falsas desde la wifi del recinto), quien vuelve desde esa misma red también recibe `cerrada` hasta que termina la ventana de
+  diez minutos. Con los datos del celular, o en la ventana siguiente, vuelve igual. Antes de la hora pasa lo mismo, con
+  `429 rechazos`.
 - **La fase `cerrada` puesta a mano cierra igual que antes:** ni quien ya estaba vuelve, y no se llama a nadie.
 - **En una campaña de personas** no hace falta decir ninguna cuenta: el token de Google se verifica en el Worker, sin el
   proveedor de cuentas, y si no es de nadie de la lista la sala contesta `409 cerrada`. Un token que no sirve sigue dando
