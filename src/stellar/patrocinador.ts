@@ -226,27 +226,62 @@ export function leerCupo(estado: number, cuerpo: unknown, redEsperada: NetworkNa
 let seAgotoElTiempo = false;
 
 /**
- * Si la última respuesta de `/cupo` dijo que el portero devuelve solo el sorteo de un sello que entró tarde
- * (`devuelve: true`), es decir, que un sello tardío nuevo de la cuenta volvería solo. Solo el portero nuevo lo manda:
- * el sitio puede subir antes o después que el portero, y sin el campo la pantalla no promete esa devolución. Lo cambia cada respuesta 200 que se pudo leer. Una que no llegó, no.
+ * Lo que dijo `/cupo` de la devolución, de UNA cuenta y de cuándo: `devuelve: true` es la promesa de que un sello tardío
+ * nuevo de esa cuenta volvería solo. Solo el portero nuevo lo manda: el sitio puede subir antes o después que el portero,
+ * y sin el campo la pantalla no promete esa devolución. Lo cambia cada respuesta que se pudo leer. Un error del portero,
+ * una respuesta que no se entiende o la de otra cuenta la borran: nunca queda la bandera de otra cuenta ni de un no que
+ * ya no vale. Una que no llegó (un corte) no cambia lo que ya se sabía, hasta `VIGENCIA_DE_LA_PROMESA_MS`.
  */
-let devuelveLosSellosTardios = false;
+let lectura: { g: string; devuelve: boolean; ms: number } | null = null;
 
-/**
- * Si la última respuesta de `/cupo` dijo que la última devolución automática de la cuenta fue hace pocos minutos
- * (`devueltoReciente: true`). No promete nada del futuro: deja decir que el sorteo ya volvió. Un portero de antes no
- * manda el campo, y entonces es `false`. Lo cambia cada respuesta 200 que se pudo leer, igual que `devuelve`.
- */
-let devolvioHaceUnRato = false;
+/** Cuánto vale una lectura de `devuelve` para decir algo después de un sello fallido: unos intentos de sello, no más. */
+const VIGENCIA_DE_LA_PROMESA_MS = 10 * 60_000;
 
-/** Si el portero anunció en `/cupo` que ya devolvió hace unos minutos el sorteo de un sello que entró tarde (ver arriba). */
-export function porteroDevolvioHaceUnRato(): boolean {
-  return devolvioHaceUnRato;
+/** Anota lo que dijo una respuesta de `/cupo` de la cuenta `g`: solo una 200 legible la deja puesta. */
+function anotarLectura(g: string, estado: number, cuerpo: unknown): void {
+  if (estado === 200 && cuerpo && typeof cuerpo === "object") lectura = { g, devuelve: (cuerpo as { devuelve?: unknown }).devuelve === true, ms: Date.now() };
+  else lectura = null;
 }
 
-/** Si el portero anunció en `/cupo` que devuelve el sorteo de un sello que entró tarde (ver arriba). */
-export function porteroDevuelveLosSellosTardios(): boolean {
-  return devuelveLosSellosTardios;
+/**
+ * Si el portero anunció en `/cupo` que un sello tardío nuevo de esta cuenta volvería solo (ver arriba). Es `false` sin
+ * lectura, con la de otra cuenta, con una vieja y con un portero de antes.
+ */
+export function porteroDevuelveLosSellosTardios(g: string): boolean {
+  return !!lectura && lectura.g === g && lectura.devuelve && Date.now() - lectura.ms <= VIGENCIA_DE_LA_PROMESA_MS;
+}
+
+/**
+ * Lo que dice el portero de UN sello que falló en la cadena: `devuelto` (el sorteo de ese sello, el de ese hash, ya volvió
+ * a la cuenta), `devuelve` (la promesa de arriba, recién leída) y `quedan` (los sellos que le quedan a la cuenta, o `null`
+ * si no se supo: lo que decide si se la invita a sellar otra vez). Pregunta a `/cupo` sin la caché y con el hash del sello
+ * que el sitio mandó. Con un portero de antes, que ignora el hash, `devuelto` es `false`: nunca se dice que algo volvió
+ * sin que el portero lo haya dicho de ese intento. Si no contesta o contesta algo que no se entiende, es `null` y quien
+ * llama usa lo que ya sabía (`porteroDevuelveLosSellosTardios`).
+ */
+export async function devolucionDeEsteIntento(g: string, hash: string, o: OpcionesDeEstado = {}): Promise<{ devuelto: boolean; devuelve: boolean; quedan: number | null } | null> {
+  const { url } = configDe(o);
+  if (!url || !g || !/^[0-9a-f]{64}$/i.test(hash)) return null;
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), TOPE_CUPO_MS);
+  try {
+    const r = await (o.fetch ?? fetch)(`${url}/v1/patrocinio/cupo?cuenta=${encodeURIComponent(g)}&hash=${hash.toLowerCase()}`, { method: "GET", cache: "no-store", signal: control.signal });
+    let cuerpo: unknown = null;
+    try {
+      cuerpo = await r.json();
+    } catch {
+      /* sin cuerpo que se entienda */
+    }
+    anotarLectura(g, r.status, cuerpo);
+    if (r.status !== 200 || !cuerpo || typeof cuerpo !== "object") return null;
+    const c = cuerpo as { devuelve?: unknown; devuelto?: unknown };
+    const cupo = leerCupo(r.status, cuerpo);
+    return { devuelto: c.devuelto === true, devuelve: c.devuelve === true, quedan: cupo.rige === "portero" ? cupo.cupo.sellos.quedan : null };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(reloj);
+  }
 }
 
 /**
@@ -271,10 +306,7 @@ async function preguntar(url: string, g: string, f: Fetch, porDefecto: boolean):
     } catch {
       /* sin cuerpo que se entienda: cerrado */
     }
-    if (r.status === 200 && cuerpo && typeof cuerpo === "object") {
-      devuelveLosSellosTardios = (cuerpo as { devuelve?: unknown }).devuelve === true;
-      devolvioHaceUnRato = (cuerpo as { devueltoReciente?: unknown }).devueltoReciente === true;
-    }
+    anotarLectura(g, r.status, cuerpo);
     return leerCupo(r.status, cuerpo);
   } catch (e) {
     if (control.signal.aborted && tope === TOPE_CUPO_MS) seAgotoElTiempo = true;

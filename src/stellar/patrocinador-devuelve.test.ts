@@ -20,76 +20,130 @@ beforeEach(async () => {
 
 describe("lo que el portero dice de la devolución", () => {
   it("antes de preguntar, no se sabe: no se promete", () => {
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(false);
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
   });
 
   it("el portero nuevo lo dice en /cupo y se recuerda", async () => {
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(true);
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(true);
   });
 
   it("el portero de antes no manda el campo: no se promete", async () => {
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, CUPO) });
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(false);
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
   });
 
   it("si después contesta un portero sin el campo (se volvió atrás), deja de prometerse", async () => {
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, CUPO), forzar: true });
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(false);
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
   });
 
   it("el portero nuevo con el tope del día lleno manda devuelve:false: deja de prometerse", async () => {
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: false }), forzar: true });
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(false);
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
   });
 
   it("solo vale el sí: un texto, un número o un error del portero no cuentan", async () => {
     for (const devuelve of ["true", 1, "si", null]) {
       await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve }), forzar: true });
-      expect(p.porteroDevuelveLosSellosTardios(), String(devuelve)).toBe(false);
+      expect(p.porteroDevuelveLosSellosTardios(G), String(devuelve)).toBe(false);
     }
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(503, { motivo: "apagado", devuelve: true }), forzar: true });
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(false);
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
   });
 
-  it("un portero que no contesta no cambia lo que ya se sabía", async () => {
+  it("un no del portero (o una respuesta que no se entiende) borra lo que se sabía: no queda la bandera vieja", async () => {
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(true);
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(503, { motivo: "apagado" }), forzar: true });
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }), forzar: true });
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: vi.fn(async () => new Response("no es json", { status: 200 })), forzar: true });
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
+  });
+
+  it("es de una cuenta: lo que se supo de otra no vale, y preguntar por otra borra la anterior", async () => {
+    const OTRA = "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBGHH";
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
+    expect(p.porteroDevuelveLosSellosTardios(OTRA)).toBe(false);
+    await p.estadoDelPatrocinio(OTRA, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: false }) });
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
+    expect(p.porteroDevuelveLosSellosTardios(OTRA)).toBe(false);
+  });
+
+  it("una lectura vieja no vale: pasados 10 minutos ya no se promete", async () => {
+    vi.useFakeTimers();
+    try {
+      await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
+      vi.advanceTimersByTime(9 * 60_000);
+      expect(p.porteroDevuelveLosSellosTardios(G)).toBe(true);
+      vi.advanceTimersByTime(2 * 60_000);
+      expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("un portero que no contesta (un corte) no cambia lo que ya se sabía", async () => {
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
     const caido = vi.fn(async () => {
       throw new TypeError("Failed to fetch");
     });
     await p.estadoDelPatrocinio(G, { url: URL, fetch: caido, forzar: true });
     expect(caido).toHaveBeenCalled();
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(true);
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(true);
   });
 });
 
-describe("lo que el portero dice de la devolución que ya hizo (devueltoReciente)", () => {
-  it("antes de preguntar, no se sabe", () => {
-    expect(p.porteroDevolvioHaceUnRato()).toBe(false);
+describe("lo que el portero dice del sello que falló (devolucionDeEsteIntento)", () => {
+  const HASH = "ab".repeat(32);
+
+  it("pregunta sin la caché y con el hash del intento, y devuelve lo que dice el portero", async () => {
+    const f = contesta(200, { ...CUPO, devuelve: false, devuelto: true });
+    const r = await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: f });
+    expect(r).toEqual({ devuelto: true, devuelve: false, quedan: 20 });
+    expect(String((f.mock.calls[0] as unknown[] | undefined)?.[0])).toBe(`${URL}/v1/patrocinio/cupo?cuenta=${G}&hash=${HASH}`);
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
   });
 
-  it("el portero nuevo lo dice por separado de la promesa", async () => {
-    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: false, devueltoReciente: true }) });
-    expect(p.porteroDevolvioHaceUnRato()).toBe(true);
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(false);
+  it("el no devuelto del portero es un no, y la promesa se lee de la misma respuesta", async () => {
+    const r = await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true, devuelto: false }) });
+    expect(r).toMatchObject({ devuelto: false, devuelve: true });
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(true);
   });
 
-  it("el portero de antes no manda el campo: no se dice que ya volvió, y la promesa sigue como hoy", async () => {
-    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true, devueltoReciente: true }) });
-    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }), forzar: true });
-    expect(p.porteroDevolvioHaceUnRato()).toBe(false);
-    expect(p.porteroDevuelveLosSellosTardios()).toBe(true);
+  it("un portero de antes ignora el hash y no manda devuelto: nunca se dice que volvió", async () => {
+    const r = await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
+    expect(r).toMatchObject({ devuelto: false, devuelve: true });
   });
 
-  it("solo vale el sí: un texto, un número o un error del portero no cuentan", async () => {
-    for (const devueltoReciente of ["true", 1, "si", null]) {
-      await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devueltoReciente }), forzar: true });
-      expect(p.porteroDevolvioHaceUnRato(), String(devueltoReciente)).toBe(false);
+  it("solo vale el sí: un texto, un número o nada no cuentan", async () => {
+    for (const devuelto of ["true", 1, "si", null]) {
+      const r = await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: contesta(200, { ...CUPO, devuelto }) });
+      expect(r?.devuelto, String(devuelto)).toBe(false);
     }
-    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(503, { motivo: "apagado", devueltoReciente: true }), forzar: true });
-    expect(p.porteroDevolvioHaceUnRato()).toBe(false);
+  });
+
+  it("si no llega, o llega un error del portero, es null y no queda la bandera de antes", async () => {
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
+    const caido = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: caido })).toBeNull();
+    // Un corte no enseña nada: queda lo que se sabía.
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(true);
+    expect(await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: contesta(503, { motivo: "apagado", devuelto: true }) })).toBeNull();
+    // Un error del portero, en cambio, borra lo que se sabía.
+    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
+  });
+
+  it("sin dirección del portero, sin cuenta o con un hash que no es un hash, no pregunta nada", async () => {
+    const f = contesta(200, { ...CUPO, devuelto: true });
+    expect(await p.devolucionDeEsteIntento(G, HASH, { url: null, fetch: f })).toBeNull();
+    expect(await p.devolucionDeEsteIntento("", HASH, { url: URL, fetch: f })).toBeNull();
+    expect(await p.devolucionDeEsteIntento(G, "no-es-un-hash", { url: URL, fetch: f })).toBeNull();
+    expect(f).not.toHaveBeenCalled();
   });
 });
-

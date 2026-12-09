@@ -39,15 +39,18 @@ function sinSorteosDelPortero(e: unknown): boolean {
 
 /**
  * Qué decir cuando el sello no se pudo terminar y antes algún intento entró a la cadena y falló, pagado por el portero.
- * Dos campos de `/cupo`, que dicen cosas distintas:
- * - `devuelve`: la promesa para el próximo sello tardío de la cuenta. Solo `true` si uno nuevo volvería solo. Sin eso no
+ * Dos cosas que dice `/cupo`, y dicen cosas distintas:
+ * - `devuelto`: el portero dijo, con el hash del sello que acaba de fallar, que el sorteo de ESE intento ya volvió a la
+ *   cuenta (`devolucionDeEsteIntento`). Es lo que pasó, atado al intento: nunca de otro sorteo de la cuenta ni de una
+ *   lectura de antes. Con un portero de antes no llega, y es `false`.
+ * - `devuelve`: la promesa para un sello tardío que todavía no volvió. Solo `true` si uno nuevo volvería solo. Sin eso no
  *   se promete ninguna devolución: el sitio puede estar delante de un portero que no la hace, o de uno que ya sabe que
  *   no la va a hacer (un tope lleno, o un sorteo de la cuenta que ya tuvo su devolución en los últimos tres días).
- * - `devueltoReciente`: la última devolución automática de la cuenta fue hace unos minutos. No promete nada del futuro:
- *   solo deja decir que el sorteo ya volvió. Pasa por encima de `devuelve`. Un portero de antes no lo manda (`false`).
+ * `devuelto` pasa por encima de `devuelve`.
  *
- * - `"sin-sorteos-devuelto"`: con `devueltoReciente`, el último intento encontró la cuenta sin sorteos. `selloTardeSinSorteosDevuelto`
- *   dice que el sorteo ya volvió y que se puede sellar de nuevo, sin prometer otro.
+ * - `"sin-sorteos-devuelto"`: con `devuelto`, el último intento encontró la cuenta sin sorteos. `selloTardeSinSorteosDevuelto`
+ *   dice que el sorteo de ese intento ya volvió y que se puede sellar de nuevo (sin la invitación, si no se sabe que
+ *   queden sorteos: `selloTardeSinSorteosDevueltoSinReintento`), sin prometer otro.
  * - `"sin-sorteos"`: con `devuelve`, el último intento encontró la cuenta sin sorteos. En lugar de Se te acabaron,
  *   `selloTardeSinSorteos`.
  * - `"sin-sorteos-sin-devolucion"`: lo mismo sin `devuelve`. Tampoco Se te acabaron: un intento que entró a la cadena y
@@ -55,19 +58,19 @@ function sinSorteosDelPortero(e: unknown): boolean {
  *   que con una devolución por cuenta al día llega con dos intentos tardíos del mismo clic. Ese sorteo queda para
  *   devolverlo a mano: `selloTardeSinSorteosSinDevolucion` dice que la lista no quedó sellada, que un intento usó un
  *   sorteo oficial y a dónde escribir, sin afirmar por qué falló ni prometer que vuelve solo.
- * - `"aviso-devuelto"`: otro error, con `devueltoReciente`. El mensaje de siempre y, a continuación, `selloTardeAvisoDevuelto`.
+ * - `"aviso-devuelto"`: otro error, con `devuelto`. El mensaje de siempre y, a continuación, `selloTardeAvisoDevuelto`.
  * - `"aviso"`: otro error, con `devuelve`. Va el mensaje de siempre y, a continuación, `selloTardeAviso`.
- * - `"aviso-sin-devolucion"`: otro error, sin los dos campos. El mensaje de siempre y `selloTardeAvisoSinDevolucion`, que
+ * - `"aviso-sin-devolucion"`: otro error, sin ninguno de los dos. El mensaje de siempre y `selloTardeAvisoSinDevolucion`, que
  *   no promete nada. Los avisos, solo con el cobro por uso: sin él (la billetera propia, la cuenta de prueba, la red
  *   de prueba) no hay sorteos oficiales que nombrar.
  * - `null`: ningún intento entró a la cadena. Todo como siempre.
  */
 export function avisoTrasFallarEnLaCadena(
   e: unknown,
-  o: { fallosEnLaCadena: number; cobroPorUso: boolean; devuelve: boolean; devueltoReciente?: boolean },
+  o: { fallosEnLaCadena: number; cobroPorUso: boolean; devuelve: boolean; devuelto?: boolean },
 ): "sin-sorteos" | "sin-sorteos-sin-devolucion" | "sin-sorteos-devuelto" | "aviso" | "aviso-sin-devolucion" | "aviso-devuelto" | null {
   if (o.fallosEnLaCadena <= 0) return null;
-  if (sinSorteosDelPortero(e)) return o.devueltoReciente ? "sin-sorteos-devuelto" : o.devuelve ? "sin-sorteos" : "sin-sorteos-sin-devolucion";
+  if (sinSorteosDelPortero(e)) return o.devuelto ? "sin-sorteos-devuelto" : o.devuelve ? "sin-sorteos" : "sin-sorteos-sin-devolucion";
   if (!o.cobroPorUso) return null;
-  return o.devueltoReciente ? "aviso-devuelto" : o.devuelve ? "aviso" : "aviso-sin-devolucion";
+  return o.devuelto ? "aviso-devuelto" : o.devuelve ? "aviso" : "aviso-sin-devolucion";
 }

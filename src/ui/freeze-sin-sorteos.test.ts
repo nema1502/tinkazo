@@ -433,25 +433,112 @@ describe("después de un sello que entró a la cadena y falló", () => {
     expect(status()).not.toMatch(/vuelve solo|comes back/);
   });
 
-  it("con el tope lleno por la devolución recién hecha (devuelve false, devueltoReciente true): dice que el sorteo ya volvió, sin prometer otro", async () => {
-    portero({ ...cupo(conSorteos(1), 1), devuelve: false, devueltoReciente: true });
-    h.sealOnChain.mockRejectedValueOnce(enLaCadena()).mockRejectedValueOnce(errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 }));
+  /** El sello que falló en la cadena, con el hash de su transacción (lo que el sitio le pregunta al portero). */
+  const HASH = "ab".repeat(32);
+  const fallaConHash = (): Error => Object.assign(new Error("tx-FAILED"), { txHash: HASH });
+  const sinSorteos = (): Error => errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 });
+  /** Contesta una cosa al `/cupo` de antes de sellar y otra al que lleva el hash del sello que falló. */
+  function porteroDelIntento(antes: Record<string, unknown>, delIntento: Record<string, unknown> | "caido" | "viejo") {
+    const f = vi.fn(async (u: string) => {
+      if (!String(u).includes("/v1/patrocinio/cupo")) throw new Error(`pedido inesperado: ${u}`);
+      const conHash = String(u).includes("&hash=");
+      if (conHash && delIntento === "caido") throw new TypeError("Failed to fetch");
+      // Un portero de antes ignora el hash: contesta lo mismo que antes.
+      const r = conHash && delIntento !== "viejo" ? delIntento : antes;
+      return new Response(JSON.stringify(r), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", f);
+    return f;
+  }
+  const hashesPreguntados = (f: ReturnType<typeof vi.fn>): string[] => f.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("&hash="));
+
+  it("el portero dice que el sorteo de ESE intento ya volvió (tope lleno, sin promesa): lo dice, y con sorteos invita a sellar otra vez", async () => {
+    const f = porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: false }, { ...cupo(conSorteos(1), 1), devuelve: false, devuelto: true });
+    h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
     const { freeze } = await import("./freeze");
     const { t } = await import("../i18n");
     await freeze().catch(() => undefined);
-    expect(h.sealOnChain).toHaveBeenCalledTimes(2);
     expect(ventana()).toBeNull();
     expect(status()).toBe(t("selloTardeSinSorteosDevuelto"));
-    expect(status()).not.toMatch(/vuelve solo|comes back|en unos minutos/);
+    expect(hashesPreguntados(f)).toEqual([`${URL}/v1/patrocinio/cupo?cuenta=GAAA&hash=${HASH}`]);
   });
 
-  it("con otro error al final y devueltoReciente: el de siempre y que el sorteo ya volvió", async () => {
-    portero({ ...cupo(conSorteos(5), 5), devuelve: false, devueltoReciente: true });
-    h.sealOnChain.mockRejectedValue(enLaCadena());
+  it("si no se sabe que queden sorteos, dice que volvió pero no invita a sellar otra vez", async () => {
+    porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: false }, { ...cupo(conSorteos(0), 0), devuelve: false, devuelto: true });
+    h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
     const { freeze } = await import("./freeze");
     const { t } = await import("../i18n");
     await freeze().catch(() => undefined);
+    expect(status()).toBe(t("selloTardeSinSorteosDevueltoSinReintento"));
+    expect(status()).not.toMatch(/Sellar la lista otra vez|Seal the list again/);
+  });
+
+  it("dos sorteos de la misma cuenta, uno devuelto hace diez minutos y otro tardío nuevo que no vuelve: no dice que volvió", async () => {
+    // El portero tiene una devolución reciente de otro intento (tope lleno, `devuelve` en false), pero este hash no volvió.
+    const f = porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: false }, { ...cupo(conSorteos(0), 0), devuelve: false, devuelto: false });
+    h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(status()).toBe(t("selloTardeSinSorteosSinDevolucion"));
+    expect(status()).not.toMatch(/ya volvió|already back/);
+    expect(hashesPreguntados(f)).toHaveLength(1);
+  });
+
+  it("con otro error al final y el intento devuelto: el de siempre y que el sorteo de este intento ya volvió", async () => {
+    porteroDelIntento({ ...cupo(conSorteos(5), 5), devuelve: false }, { ...cupo(conSorteos(5), 5), devuelve: false, devuelto: true });
+    h.sealOnChain.mockRejectedValue(fallaConHash());
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(3);
     expect(status()).toBe(`tx-FAILED ${t("selloTardeAvisoDevuelto")}`);
+  });
+
+  it("si el segundo /cupo no llega, vale lo que se sabía: la promesa de antes, nunca que ya volvió", async () => {
+    porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: true }, "caido");
+    h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(status()).toBe(t("selloTardeSinSorteos"));
+    expect(status()).not.toMatch(/ya volvió|already back/);
+  });
+
+  it("si el segundo /cupo no llega y no se prometía nada, escribinos", async () => {
+    porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: false }, "caido");
+    h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(status()).toBe(t("selloTardeSinSorteosSinDevolucion"));
+  });
+
+  it("con un portero viejo, que ignora el hash y no manda devuelto, se porta como hoy", async () => {
+    porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: true }, "viejo");
+    h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(status()).toBe(t("selloTardeSinSorteos"));
+    // Y sin la promesa, escribinos, como hoy.
+    vi.resetModules();
+    porteroDelIntento({ ...cupo(conSorteos(1), 1) }, "viejo");
+    h.sealOnChain.mockReset();
+    h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
+    const otra = await import("./freeze");
+    await otra.freeze().catch(() => undefined);
+    expect(status()).toBe(t("selloTardeSinSorteosSinDevolucion"));
+  });
+
+  it("un intento que falló sin hash (no se sabe cuál) no pregunta nada y no dice que volvió", async () => {
+    const f = porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: true }, { ...cupo(conSorteos(1), 1), devuelto: true });
+    h.sealOnChain.mockRejectedValueOnce(enLaCadena()).mockRejectedValueOnce(sinSorteos());
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(hashesPreguntados(f)).toHaveLength(0);
+    expect(status()).toBe(t("selloTardeSinSorteos"));
   });
 
   it("con un portero de antes y otro error al final: el de siempre y que no fue su error, sin prometer que vuelve", async () => {
