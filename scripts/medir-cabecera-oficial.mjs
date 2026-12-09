@@ -25,7 +25,11 @@ const opcion = (nombre, porDefecto) => {
 };
 const base = opcion("--base", "http://localhost:4199").replace(/\/$/, "");
 const capturas = opcion("--capturas", "");
-const anchos = opcion("--anchos", "320,340,349,350,360,375,390,414,460,461,500,560,620,700,701,760,1101,1240,1439").split(",").map(Number);
+// 359 y 360 px son el corte de la llama sola (src/styles.css): con el botón del modo, hasta 359 px el logo es la llama y
+// desde 360 lleva la palabra. 355 px es el ancho donde la letra más ancha partía la fila antes de que el corte subiera de
+// 349 a 359 (issue 265, con el globo del idioma). 349 y 350 quedan como puntos del tramo de la llama sola.
+const CORTE_LLAMA_SOLA = 359;
+const anchos = opcion("--anchos", "320,340,349,350,355,359,360,375,390,414,460,461,500,560,620,699,700,701,760,1101,1240,1439").split(",").map(Number);
 
 const SONDA = `JSON.stringify((() => {
   const marca = document.querySelector('header .wordmark').getBoundingClientRect();
@@ -38,6 +42,7 @@ const SONDA = `JSON.stringify((() => {
     mismaFila: !!c && Math.abs(c.top + c.height / 2 - (marca.top + marca.height / 2)) < 20,
     cabecera: Math.round(document.querySelector('header').getBoundingClientRect().height),
     scrollX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    palabra: getComputedStyle(document.querySelector('header .wm-text')).display !== 'none',
   };
 })())`;
 // La cuenta de adentro, como la arma src/ui/cuenta-chip.ts, con un nombre de los largos.
@@ -73,8 +78,10 @@ try {
             await sleep(100);
           }
           const s = JSON.parse(await p.eval(SONDA));
-          const ok = s.mismaFila && s.scrollX <= 1 && s.letra >= 14;
-          console.log(`${ok ? "bien " : "MAL  "} ${lang} ${w} px, ${estado}: ${s.mismaFila ? "misma fila" : "OTRA FILA"}, cabecera ${s.cabecera} px, de costado ${s.scrollX} px, letra del botón ${s.letra} px`);
+          // El logo dice la palabra solo desde el corte: con el botón del modo, hasta 359 px es la llama sola.
+          const palabraBien = s.palabra === w > CORTE_LLAMA_SOLA;
+          const ok = s.mismaFila && s.scrollX <= 1 && s.letra >= 14 && palabraBien;
+          console.log(`${ok ? "bien " : "MAL  "} ${lang} ${w} px, ${estado}: ${s.mismaFila ? "misma fila" : "OTRA FILA"}, cabecera ${s.cabecera} px, de costado ${s.scrollX} px, letra del botón ${s.letra} px, logo ${s.palabra ? "con la palabra" : "la llama sola"}${palabraBien ? "" : " (NO ES EL DEL CORTE)"}`);
           if (!ok) fallas.push(`${lang} ${w} px ${estado}`);
           if (capturas) await p.screenshot(join(capturas, `cabecera-oficial-${lang}-${w}-${estado}.png`));
         }

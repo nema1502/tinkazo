@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -105,18 +106,32 @@ describe("la marca del modo en la cabecera", () => {
   // páginas no se veían iguales; después, un ::after invisible del botón EN se montaba sobre el borde del botón del modo.
   it("en el celular el idioma es un solo botón con su globo, igual en todas las páginas y sin nada encima del botón del modo", () => {
     const MEDIA_CELULAR = "@media (max-width: 699.98px)";
-    // Un selector que alcanza a los botones de idioma de la cabecera (el panel de la cuenta tiene su propio par, .acct-langs).
-    const delIdioma = (sel: string) => /(?:^|[\s>+~(])\.langs\b[^,]*\bbutton\b|#l-(?:es|en)\b/.test(sel);
-    const reglasDelIdioma = todas.filter((r) => r.selector.split(",").map(normal).some(delIdioma));
+    // Un selector que alcanza al idioma de la cabecera: el nav .langs entero, sus botones o #l-es y #l-en, escrito como sea
+    // (también nav.langs, pegado). El panel de la cuenta tiene su propio par, .acct-langs, que no entra: ahí el punto no va
+    // pegado a langs.
+    const delIdioma = (sel: string) => /\.langs(?![\w-])|#l-(?:es|en)(?![\w-])/.test(sel);
+    expect(["nav.langs button.on", "header .langs", "header .langs::after", "#l-en::after", ".langs > button"].every(delIdioma)).toBe(true);
+    expect([".acct-langs button.on", ".acct-langs", ".langs-algo button", "#l-esto"].some(delIdioma)).toBe(false);
+    // Todas las hojas de src/, no solo styles.css: la de la campaña, la de equipos, la de la marca…
+    const carpeta = fileURLToPath(new URL("./", import.meta.url));
+    const hojas = readdirSync(carpeta, { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith(".css"))
+      .map((f) => f.replace(/\\/g, "/"));
+    expect(hojas).toContain("styles.css");
+    expect(hojas).toContain("campana/vista-previa.css");
+    const deTodas = hojas.flatMap((archivo) => reglas(readFileSync(new URL(`./${archivo}`, import.meta.url), "utf8")).map((r) => ({ ...r, archivo })));
+    const reglasDelIdioma = deTodas.filter((r) => r.selector.split(",").map(normal).some(delIdioma));
     expect(reglasDelIdioma.length).toBeGreaterThan(0);
     // Por debajo de 700 px se esconde el elegido, sin preguntar por el botón del modo.
     expect(esconde(enMedia(MEDIA_CELULAR, "header .langs button.on").map((r) => r.cuerpo).join(" "))).toBe(true);
-    // Y es lo único que esconde un botón de idioma: ni por id, ni con :not(.on), ni con visibility, clip u opacidad.
+    // Y es lo único que esconde algo del idioma: ni el nav entero, ni por id, ni con :not(.on), ni con visibility, clip u
+    // opacidad. La otra excepción es la vista previa de una campaña, que muestra la página de la gente sin su idioma.
     const ocultan = (cuerpo: string) => esconde(cuerpo) || /visibility\s*:\s*hidden|\bclip\s*:|opacity\s*:\s*0(?![.\d])/.test(cuerpo);
     const escondidos = reglasDelIdioma
       .filter((r) => ocultan(r.cuerpo))
-      .flatMap((r) => r.selector.split(",").map(normal).filter(delIdioma).map((sel) => normal(`${r.medias.join(" ")} ${sel}`)));
-    expect(escondidos).toEqual([`${MEDIA_CELULAR} header .langs button.on`]);
+      .flatMap((r) => r.selector.split(",").map(normal).filter(delIdioma).map((sel) => normal(`${r.archivo}: ${r.medias.join(" ")} ${sel}`)));
+    expect(escondidos.sort()).toEqual([`campana/vista-previa.css: body.cmp-vista .langs`, `styles.css: ${MEDIA_CELULAR} header .langs button.on`]);
     // Ninguna regla del idioma depende del botón del modo: la cabecera se ve igual en todas las páginas.
     const selectoresDelIdioma = reglasDelIdioma.flatMap((r) => r.selector.split(",").map(normal).filter(delIdioma));
     expect(selectoresDelIdioma.filter((sel) => sel.includes("netbadge"))).toEqual([]);

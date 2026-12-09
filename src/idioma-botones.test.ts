@@ -12,7 +12,7 @@ import { T } from "./i18n";
  * La primera parte lee los HTML de la raíz tal como quedan antes de que corra el JavaScript, con las claves que los
  * repintan. La segunda lee esas claves en src/i18n.ts. La tercera arma una cabecera con el markup de una página de
  * verdad y los textos de src/i18n.ts, como el build los pone en cada página, y comprueba que el cambio de idioma
- * repinte los nombres.
+ * repinte los nombres y que el foco no se pierda cuando el botón elegido se esconde.
  */
 
 /** Las páginas de la raíz que no llevan cabecera ni, por lo tanto, botones de idioma. */
@@ -30,8 +30,21 @@ const etiquetaDe = (html: string, id: string): string => html.match(new RegExp(`
 /** El valor de un atributo de una etiqueta. `title` no se confunde con `data-i-title`: va precedido de un espacio. */
 const atributo = (etiqueta: string, nombre: string): string | null => etiqueta.match(new RegExp(`\\s${nombre}="([^"]*)"`))?.[1] ?? null;
 
-/** El `nav` del idioma de la página, entero, con la clase `langs` entre otras y sus atributos en cualquier orden. */
-const navDeIdiomas = (html: string): string => html.match(/<nav\b[^>]*\bclass="(?:[^"]*\s)?langs(?:\s[^"]*)?"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
+/** Los `nav` del idioma de la página, enteros, con la clase `langs` entre otras y sus atributos en cualquier orden. */
+const navsDeIdiomas = (html: string): string[] =>
+  [...html.matchAll(/<nav\b[^>]*\bclass="(?:[^"]*\s)?langs(?:\s[^"]*)?"[^>]*>[\s\S]*?<\/nav>/g)].map((m) => m[0]);
+const navDeIdiomas = (html: string): string => navsDeIdiomas(html)[0] ?? "";
+
+/** Lo que el nav lleva adentro, sin sus etiquetas ni los comentarios. */
+const adentroDelNav = (nav: string): string =>
+  nav
+    .replace(/^<nav\b[^>]*>/, "")
+    .replace(/<\/nav>$/, "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .trim();
+
+/** Las clases de una etiqueta, una por una. */
+const clases = (etiqueta: string): string[] => (atributo(etiqueta, "class") ?? "").split(/\s+/).filter(Boolean);
 
 describe("el botón de idioma en las páginas de la raíz", () => {
   const paginas = readdirSync(".").filter((f) => f.endsWith(".html")).sort();
@@ -48,6 +61,29 @@ describe("el botón de idioma en las páginas de la raíz", () => {
     }
     for (const pagina of SIN_CABECERA) {
       expect(readFileSync(pagina, "utf8"), `${pagina} está en SIN_CABECERA y trae botones de idioma`).not.toMatch(/\bid="l-(?:es|en)"/);
+    }
+  });
+
+  it("el nav es uno solo por página y lleva exactamente los dos botones, ES antes que EN, sin nada más adentro", () => {
+    // La hoja del celular esconde el botón elegido y deja el otro: con un tercer botón, otro hermano u otro orden se verían
+    // dos botones, ninguno, o el que no es.
+    for (const pagina of conCabecera) {
+      const html = readFileSync(pagina, "utf8");
+      expect(navsDeIdiomas(html), `${pagina}: navs de idioma`).toHaveLength(1);
+      expect(html.match(/\bid="l-es"/g), `${pagina}: #l-es`).toHaveLength(1);
+      expect(html.match(/\bid="l-en"/g), `${pagina}: #l-en`).toHaveLength(1);
+      expect(adentroDelNav(navDeIdiomas(html)), `${pagina}: lo que lleva el nav`).toMatch(
+        /^<button\b[^>]*\bid="l-es"[^>]*>es<\/button>\s*<button\b[^>]*\bid="l-en"[^>]*>en<\/button>$/,
+      );
+    }
+  });
+
+  it("antes de que corra el JavaScript la página está en español: ES lleva la marca on y EN no", () => {
+    // En el celular se esconde el botón con on: así, mientras carga, se ve EN con su globo, que es el que se puede elegir.
+    for (const pagina of conCabecera) {
+      const nav = navDeIdiomas(readFileSync(pagina, "utf8"));
+      expect(clases(etiquetaDe(nav, "l-es")), `${pagina}: clases de #l-es`).toContain("on");
+      expect(clases(etiquetaDe(nav, "l-en")), `${pagina}: clases de #l-en`).not.toContain("on");
     }
   });
 
@@ -103,6 +139,8 @@ describe("el cambio de idioma en una página armada por src/pagina.ts", () => {
   afterEach(() => {
     vi.resetModules();
     vi.unstubAllGlobals();
+    // chooseLang recuerda el idioma: que no pase a la prueba siguiente.
+    localStorage.removeItem("tinkazo.lang");
     document.body.innerHTML = "";
     window.history.replaceState(null, "", "/");
   });
@@ -124,6 +162,61 @@ describe("el cambio de idioma en una página armada por src/pagina.ts", () => {
       // El botón del idioma elegido lleva la marca on, que en el celular lo esconde y deja a la vista el del otro.
       expect(document.getElementById(idioma === "es" ? "l-es" : "l-en")?.classList.contains("on")).toBe(true);
       expect(document.getElementById(idioma === "es" ? "l-en" : "l-es")?.classList.contains("on")).toBe(false);
+    }
+  });
+
+  it("en el celular, elegir el idioma con el foco puesto deja el foco en el botón que queda a la vista", async () => {
+    // La regla del celular de src/styles.css sin su consulta de ancho, que jsdom no evalúa: esconde el botón elegido.
+    const estilo = document.createElement("style");
+    estilo.textContent = "header .langs button.on { display: none; }";
+    document.head.appendChild(estilo);
+    try {
+      await import("./pagina");
+      const { setLang } = await import("./idioma");
+      setLang("es");
+      const es = document.getElementById("l-es") as HTMLButtonElement;
+      const en = document.getElementById("l-en") as HTMLButtonElement;
+      expect(getComputedStyle(es).display).toBe("none");
+      // Con el teclado: el foco en EN (el único a la vista) y Enter, que para un botón es un clic.
+      en.focus();
+      en.click();
+      expect(en.classList.contains("on")).toBe(true);
+      expect(getComputedStyle(en).display).toBe("none");
+      expect(document.activeElement).toBe(es);
+      // Y de vuelta.
+      es.click();
+      expect(document.activeElement).toBe(en);
+    } finally {
+      estilo.remove();
+    }
+  });
+
+  it("en escritorio los dos botones siguen a la vista y el foco se queda en el que se apretó", async () => {
+    await import("./pagina");
+    const { setLang } = await import("./idioma");
+    setLang("es");
+    const en = document.getElementById("l-en") as HTMLButtonElement;
+    en.focus();
+    en.click();
+    expect(en.classList.contains("on")).toBe(true);
+    expect(document.activeElement).toBe(en);
+  });
+
+  it("si el foco estaba en otra parte, elegir el idioma no lo mueve", async () => {
+    const estilo = document.createElement("style");
+    estilo.textContent = "header .langs button.on { display: none; }";
+    document.head.appendChild(estilo);
+    const afuera = document.createElement("button");
+    document.body.appendChild(afuera);
+    try {
+      await import("./pagina");
+      const { chooseLang, setLang } = await import("./idioma");
+      setLang("es");
+      afuera.focus();
+      chooseLang("en");
+      expect(document.activeElement).toBe(afuera);
+    } finally {
+      estilo.remove();
     }
   });
 });
