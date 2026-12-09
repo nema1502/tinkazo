@@ -381,6 +381,47 @@ describe("después del voto, se mira un rato y no se vota otra vez", () => {
     expect(veces("relay")).toBe(1);
   });
 
+  it("dos votos cortados seguidos con el pedido aprobado y la cuenta sin crear no agotan el tope", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 60000ms");
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id, status: "APPROVED", activityId: "actividad-1" });
+    for (let n = 1; n <= 2; n++) {
+      const r = seguir(pollarWallet.activarCuenta());
+      await hastaQue(() => r.listo, `termina el corte ${n}`);
+      expect(r.valor).toBe("pendiente");
+      expect(veces("relay")).toBe(n);
+      expect(votos()).toBeNull();
+      await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    }
+    const siguiente = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => siguiente.listo, "termina el toque siguiente");
+    expect(siguiente.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(3);
+    expect(votos()).toBeNull();
+  });
+
+  it("dos votos cortados seguidos con el pedido aprobado pero con la falla del envío suman al tope de votos fallados", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 60000ms");
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id, status: "APPROVED", submit: { status: "FAILED" } });
+    for (let n = 1; n <= 2; n++) {
+      const r = seguir(pollarWallet.activarCuenta());
+      await hastaQue(() => r.listo, `termina el corte ${n}`);
+      expect(errorDe(r)).toBe("pollar-activacion-fallo");
+      expect(veces("relay")).toBe(n);
+      expect(votos()).toBe(String(n));
+      // El pedido que cerró con falla ya no está entre los pendientes: el que sigue es otro.
+      pedido = { ...pedido, id: `pedido-${n + 1}` };
+    }
+    const siguiente = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => siguiente.listo, "termina el toque siguiente");
+    expect(errorDe(siguiente)).toBe("pollar-activacion-tope");
+    expect(veces("relay")).toBe(2);
+    expect(votos()).toBe("2");
+  });
+
   it("el pedido que ya trae un voto viejo, con settle colgado: pendiente a los 20 s, sin pedirlo de nuevo ni votar", async () => {
     pedido = { ...pedido, activityId: "actividad-0" };
     h.impl.get = async (id: string) => ({ ...pedido, id });
