@@ -1465,6 +1465,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   /** La vista a pantalla completa es un diálogo: la columna de los pasos queda inerte mientras está abierta. */
   function pintarVista(): void {
     vista.classList.toggle("ccp-vista-abierta", vistaAbierta);
+    // A pantalla completa el celular es un espejo y no se maneja con teclado: Tab no entra a él y el foco no se pierde adentro.
+    if (vistaAbierta) iframe.tabIndex = -1;
+    else iframe.removeAttribute("tabindex");
     columna.classList.toggle("ccp-oculta", vistaAbierta);
     columna.toggleAttribute("inert", vistaAbierta);
     if (vistaAbierta) {
@@ -1498,19 +1501,17 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       return;
     }
     if (e.key !== "Tab") return;
-    // Las pestañas que no están elegidas no entran con Tab: tampoco cuentan como primero ni último.
-    const botones = [...vista.querySelectorAll<HTMLButtonElement>('button:not([tabindex="-1"])')];
-    const primero = botones[0];
-    const ultimo = botones[botones.length - 1];
-    if (!primero || !ultimo) return;
+    // Con Tab solo se llega a Volver y a la pestaña elegida (las otras y el espejo de la vista tienen tabindex -1). Una pestaña con
+    // el foco, elegida o no, cuenta como la elegida para el orden: de ahí Tab y Mayús+Tab van a Volver, y de Volver a la elegida.
+    // Se decide siempre a mano para que el foco no caiga en el espejo ni salga del diálogo.
+    const elegida = pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]');
+    if (!elegida) return;
     const activo = document.activeElement;
-    if (e.shiftKey && (activo === primero || !vista.contains(activo))) {
-      e.preventDefault();
-      ultimo.focus();
-    } else if (!e.shiftKey && (activo === ultimo || !vista.contains(activo))) {
-      e.preventDefault();
-      primero.focus();
-    }
+    e.preventDefault();
+    if (activo === volver) elegida.focus();
+    else if (activo instanceof HTMLElement && pestanas.contains(activo)) volver.focus();
+    else if (e.shiftKey) elegida.focus();
+    else volver.focus();
   };
   document.addEventListener("keydown", alTocarTecla);
 

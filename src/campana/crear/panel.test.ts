@@ -583,23 +583,77 @@ describe("la vista en vivo", () => {
     expect(document.activeElement).toBe(q("#ccp-seguir"));
   });
 
-  it("con la vista abierta Tab no sale de ella: de la pestaña elegida, que es la última a la que llega, vuelve al primer botón", () => {
+  /** Aprieta Tab (con Mayús o sin ella) desde un control y devuelve el id de a dónde fue el foco, o si la tecla quedó para el navegador. */
+  function tab(desde: string, shift: boolean): { foco: string; atrapada: boolean } {
+    const control = desde === "volver" ? q<HTMLButtonElement>(".ccp-volver") : q<HTMLButtonElement>(`#${desde}`);
+    control.focus();
+    const e = new KeyboardEvent("keydown", { key: "Tab", shiftKey: shift, bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    const foco = document.activeElement;
+    return { foco: foco === q(".ccp-volver") ? "volver" : (foco?.id ?? ""), atrapada: e.defaultPrevented };
+  }
+
+  it("con la vista abierta el espejo del celular no entra con Tab, y al cerrarla vuelve a como estaba", () => {
     crear();
+    expect(q("#ccp-vista").hasAttribute("tabindex")).toBe(false);
     clic("ccp-ver-vista");
-    q<HTMLButtonElement>("#ccp-tab-previa").focus();
-    const tecla = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-    document.dispatchEvent(tecla);
-    expect(tecla.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(q(".ccp-volver"));
+    expect(q("#ccp-vista").getAttribute("tabindex")).toBe("-1");
+    q<HTMLButtonElement>(".ccp-volver").click();
+    expect(q("#ccp-vista").hasAttribute("tabindex")).toBe(false);
   });
 
-  it("con la vista abierta Mayús y Tab desde el primer botón va a la pestaña elegida, la última a la que llega Tab", () => {
+  it("con la vista abierta Tab desde la elegida, la última a la que llega, vuelve a Volver", () => {
     crear();
     clic("ccp-ver-vista");
-    const tecla = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
-    document.dispatchEvent(tecla);
-    expect(tecla.defaultPrevented).toBe(true);
+    expect(tab("ccp-tab-previa", false)).toEqual({ foco: "volver", atrapada: true });
+  });
+
+  it("con la vista abierta Mayús y Tab desde Volver, el primero, va a la pestaña elegida", () => {
+    crear();
+    clic("ccp-ver-vista");
+    expect(tab("volver", true)).toEqual({ foco: "ccp-tab-previa", atrapada: true });
+    expect(tab("volver", false)).toEqual({ foco: "ccp-tab-previa", atrapada: true });
+  });
+
+  it("con la vista abierta una pestaña con el foco, antes o después de la elegida, cuenta como la elegida y no se escapa", () => {
+    crear();
+    clic("ccp-ver-vista");
+    clic("ccp-tab-adentro");
+    // Antes de la elegida (con las flechas el foco puede quedar en una pestaña que no es la elegida).
+    for (const desde of ["ccp-tab-previa", "ccp-tab-hola"]) {
+      expect(tab(desde, false), `${desde} Tab`).toEqual({ foco: "volver", atrapada: true });
+      expect(tab(desde, true), `${desde} Mayús+Tab`).toEqual({ foco: "volver", atrapada: true });
+    }
+    // La elegida y después de ella.
+    for (const desde of ["ccp-tab-adentro", "ccp-tab-ganaste"]) {
+      expect(tab(desde, false), `${desde} Tab`).toEqual({ foco: "volver", atrapada: true });
+      expect(tab(desde, true), `${desde} Mayús+Tab`).toEqual({ foco: "volver", atrapada: true });
+    }
+    // Desde Volver, a la elegida, nunca al espejo.
+    expect(tab("volver", false).foco).toBe("ccp-tab-adentro");
+    expect(document.activeElement).not.toBe(q("#ccp-vista"));
+  });
+
+  it("con la vista abierta y el foco fuera de ella, Tab entra a Volver y Mayús y Tab a la elegida", () => {
+    crear();
+    clic("ccp-ver-vista");
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.focus();
+    const e = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(q(".ccp-volver"));
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(q("#ccp-tab-previa"));
+  });
+
+  it("con la vista cerrada Tab no se atrapa", () => {
+    crear();
+    q<HTMLButtonElement>("#ccp-seguir").focus();
+    const e = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
   });
 
   it("tocar una pestaña de la vista deja el foco en esa pestaña", () => {

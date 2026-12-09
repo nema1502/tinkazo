@@ -143,7 +143,9 @@ function depsReales(): DepsDelCreador {
     escala: (caja, alCambiar) => {
       const pestanas = caja.querySelector<HTMLElement>(".ccp-pestanas");
       const laptop = window.matchMedia(CONSULTA_DE_LAPTOP);
+      let vivo = true;
       const medir = (): void => {
+        if (!vivo) return;
         alCambiar(escalaDeLaCaja(window.innerWidth, caja.clientHeight, laptop.matches ? (pestanas?.offsetWidth ?? 0) : 0));
       };
       medir();
@@ -154,6 +156,7 @@ function depsReales(): DepsDelCreador {
       mirador?.observe(caja);
       if (pestanas) mirador?.observe(pestanas);
       return () => {
+        vivo = false;
         mirador?.disconnect();
         laptop.removeEventListener("change", medir);
         window.removeEventListener("resize", medir);
