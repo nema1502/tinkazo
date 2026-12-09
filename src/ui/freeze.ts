@@ -73,9 +73,11 @@ import { avisoTrasFallarEnLaCadena, entroYFalloEnLaCadena } from "./sello-tarde-
  *
  * Desde el 21 de octubre de 2026 eran diez: entró El Trueque y salieron el
  * Aguayo y la Constelación, que se fundieron en él (la tómbola había salido el
- * 20). Desde el 26 quedan ocho en el selector: De pie y El Trueque salieron, y
- * sus botones siguen en esta lista y en `index.html`, ocultos (`hidden`), para que
- * `?demo=` y los auditores los encuentren. Van en el orden de la auditoría de
+ * 20). Desde el 26 quedaron ocho en el selector: De pie y El Trueque salieron; el 2 de
+ * noviembre entraron el Guajojó y El Toborochi (diez), y el 8 de diciembre de 2026
+ * salieron la chovena, el teleférico y La Entrada (siete). Los botones de los que salieron siguen
+ * en esta lista y en `index.html`, ocultos (`hidden`), para que `?demo=` y los
+ * auditores los encuentren. Van en el orden de la auditoría de
  * juegos, de las salas chicas a las grandes; con la lista sellada los reordena la
  * recomendación (`recomendar.ts`). Los que salen siguen abriendo con `?demo=`.
  */
@@ -93,7 +95,7 @@ const BOTONES_DEL_SELECTOR: ReadonlyArray<[string, Game]> = [
 ];
 
 /**
- * Los diez y, al final, los del kit que ya se encendieron (`selector: true` en
+ * Los cinco de siempre y los cinco que salieron (ocultos), y al final los del kit que ya se encendieron (`selector: true` en
  * `kit/catalogo.ts`). Los que nacieron apagados tienen su botón oculto
  * (`ui/botones-kit.ts`) y no entran acá: nadie los puede elegir.
  */
@@ -364,6 +366,20 @@ export function pintarRecomendacion(names: readonly string[]): void {
   });
   pintarCabecera(names);
   pintarNotaElegida();
+}
+
+/**
+ * Un juego que salió del selector (su botón queda en `index.html`, oculto con `hidden`: la chovena, el teleférico y La
+ * Entrada el 8 de diciembre de 2026, De pie y El Trueque el 26 de octubre) no puede quedar elegido para sortear de verdad,
+ * ni por un sorteo anterior de esta pestaña: cae en el que se recomienda para esta lista, sin avisar de ningún error. La
+ * demo juega el que pide su enlace, y quien mira desde un celular juega el que eligió la sala (no pasa por acá).
+ */
+export function dejarUnJuegoQueSeOfrezca(names: readonly string[], prize: string): void {
+  if (params.has("demo")) return;
+  if (!document.getElementById(`g-${app.game}`)?.hidden) return;
+  const n = names.length;
+  const g = juegoPorDefecto(n, premiosElegidos(n), isTurnOrder(n, premiosElegidos(n), prize));
+  if (g !== app.game) setGame(g);
 }
 
 /**
@@ -2039,6 +2055,8 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
     juegoAnterior = null;
     if (g !== app.game) setGame(g);
   }
+  // Un juego que salió del selector (la chovena, el teleférico, La Entrada) no puede quedar elegido para sortear de verdad.
+  dejarUnJuegoQueSeOfrezca(names, f.prize);
   // Y un orden de turnos no se queda en un juego que habla de premios, aunque se haya elegido a mano en otro sorteo.
   dejarUnJuegoQueSirva(names, f.prize);
 
