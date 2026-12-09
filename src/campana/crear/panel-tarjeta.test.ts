@@ -1,0 +1,379 @@
+// @vitest-environment jsdom
+/**
+ * La tarjeta para compartir la campaña, en el último paso de la página para armar campañas: un botón secundario, Compartir
+ * tarjeta, que comparte la imagen como archivo con la hoja del sistema y la baja si el navegador no comparte. El dibujo
+ * (`../tarjeta-para-compartir.ts`) va inyectado: acá se mira qué textos recibe y qué se hace con la imagen.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { validarCampanaParaFirmar } from "../../sala/validar-campana";
+import type { TarjetaDeCampana } from "../tarjeta-para-compartir";
+import { TEXTOS_CAMPANA } from "../textos";
+import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
+import { CLAVE_DE_GUARDADO, formularioInicial, type FormularioDeCampana } from "./estado";
+import { type Creador, type DepsDelCreador, montarCreador } from "./panel";
+
+const AHORA = Date.UTC(2026, 10, 18, 15, 0);
+const LA_PAZ = "America/La_Paz";
+const EVENTO = "alcancia-andina-k3f9-2026-11-19-1000";
+const h = vi.hoisted(() => ({ lang: "es" as "es" | "en" }));
+
+const palabra = (idioma: "es" | "en", clave: string): string =>
+  TEXTOS_CREAR_CAMPANA[idioma][clave] ?? TEXTOS_CAMPANA[idioma][clave] ?? (clave === "navMas" ? "Más" : clave);
+
+let montados: Creador[] = [];
+
+interface Mundo {
+  creador: Creador;
+  dibujadas: TarjetaDeCampana[];
+  bajadas: Array<{ nombre: string; imagen: Blob }>;
+  compartidas: File[];
+}
+
+/** Cómo se porta el navegador al compartir: no sabe, comparte, no puede con ese archivo, la persona cierra la hoja o no deja. */
+type Compartir = "no-sabe" | "comparte" | "no-puede" | "cierra" | "no-deja";
+
+const PNG = new Blob(["png"], { type: "image/png" });
+
+function crear(o: { cambios?: Partial<DepsDelCreador>; png?: Blob | null; compartir?: Compartir; sinTarjeta?: boolean } = {}): Mundo {
+  document.body.innerHTML = '<span id="cmp-ejemplo" hidden></span><main id="ccp"></main>';
+  const raiz = document.querySelector<HTMLElement>("#ccp") as HTMLElement;
+  const dibujadas: TarjetaDeCampana[] = [];
+  const bajadas: Mundo["bajadas"] = [];
+  const compartidas: File[] = [];
+  const modo = o.compartir ?? "no-sabe";
+  const deps: DepsDelCreador = {
+    tx: (clave) => palabra(h.lang, clave),
+    dic: (idioma, clave) => palabra(idioma, clave),
+    idioma: () => h.lang,
+    ahora: () => AHORA,
+    zona: LA_PAZ,
+    almacen: localStorage,
+    demo: false,
+    sufijo: () => "k3f9",
+    achicar: vi.fn(async () => ({ tipo: "image/png" as const, datos: "AAAA" })),
+    leerArchivo: async () => "",
+    validar: async (texto, ahora) => validarCampanaParaFirmar(texto, ahora),
+    descargar: () => undefined,
+    compartir:
+      modo === "no-sabe"
+        ? null
+        : {
+            puede: (archivo) => modo !== "no-puede" || archivo.type === "text/plain",
+            enviar: async (archivo) => {
+              if (modo === "cierra") throw new DOMException("cerró la hoja", "AbortError");
+              if (modo === "no-deja") throw new DOMException("sin toque", "NotAllowedError");
+              compartidas.push(archivo);
+              return true;
+            },
+          },
+    costo: () => null,
+    origen: location.origin,
+    tema: null,
+    cuadro: (f) => f(),
+    esperar: (f, ms) => {
+      const temporizador = window.setTimeout(f, ms);
+      return () => window.clearTimeout(temporizador);
+    },
+    escala: () => () => undefined,
+    ...(o.sinTarjeta
+      ? {}
+      : {
+          tarjeta: {
+            dibujar: async (datos: TarjetaDeCampana) => {
+              dibujadas.push(datos);
+              return o.png === undefined ? PNG : o.png;
+            },
+            bajar: (nombre: string, imagen: Blob) => void bajadas.push({ nombre, imagen }),
+          },
+        }),
+    ...o.cambios,
+  };
+  const creador = montarCreador(raiz, deps);
+  montados.push(creador);
+  return { creador, dibujadas, bajadas, compartidas };
+}
+
+const q = <T extends HTMLElement = HTMLElement>(selector: string): T => document.querySelector<T>(selector) as T;
+const existe = (selector: string): boolean => document.querySelector(selector) !== null;
+const clic = (id: string): void => q(`#${id}`).click();
+const texto = (selector: string): string => q(selector).textContent ?? "";
+const titulo = (): string => texto("#ccp-titulo");
+const linea = (): string => texto(".ccp-lineas");
+
+function escribir(id: string, valor: string): void {
+  const campo = q<HTMLInputElement | HTMLTextAreaElement>(`#${id}`);
+  campo.value = valor;
+  campo.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+async function asentar(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+}
+
+/** Llena los cinco pasos y deja la página en el sexto. */
+function llenarHastaElFinal(): void {
+  escribir("ccp-nombre", "Alcancía Andina");
+  clic("ccp-seguir");
+  clic("ccp-monto-40");
+  clic("ccp-ganan-mas");
+  clic("ccp-ganan-mas");
+  clic("ccp-seguir");
+  clic("ccp-manana");
+  escribir("ccp-lugar", "Hackathon");
+  clic("ccp-seguir");
+  clic("ccp-seguir");
+  clic("ccp-seguir");
+}
+
+/** Un formulario completo, como lo guarda esta página, que arranca en el último paso. */
+function sembrar(cambio: Partial<FormularioDeCampana> = {}): void {
+  const f: FormularioDeCampana = {
+    ...formularioInicial(LA_PAZ, "k3f9"),
+    nombre: "Alcancía Andina",
+    monto: 40,
+    ganan: 3,
+    fecha: "2026-11-19",
+    lugar: "Hackathon",
+    paso: 6,
+    visitado: 6,
+    ...cambio,
+  };
+  localStorage.setItem(CLAVE_DE_GUARDADO, JSON.stringify(f));
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(AHORA);
+  localStorage.clear();
+  h.lang = "es";
+});
+afterEach(() => {
+  for (const c of montados) c.desmontar();
+  montados = [];
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  document.body.innerHTML = "";
+});
+
+describe("el botón de la tarjeta", () => {
+  it("el último paso ofrece Compartir tarjeta, secundario y dentro del paso: la barra sigue con su único principal", () => {
+    crear();
+    llenarHastaElFinal();
+    const boton = q<HTMLButtonElement>("#ccp-tarjeta");
+    expect(boton.textContent).toBe("Compartir tarjeta");
+    expect(boton.classList.contains("ccp-secundario")).toBe(true);
+    expect(boton.classList.contains("primary")).toBe(false);
+    expect(existe(".ccp-cuerpo #ccp-tarjeta")).toBe(true);
+    expect(existe(".ccp-accion #ccp-tarjeta")).toBe(false);
+    expect([...q(".ccp-botones").children].map((b) => b.id)).toEqual(["ccp-descargar"]);
+    expect(document.querySelectorAll("button.primary")).toHaveLength(1);
+  });
+
+  it("va en el renglón de la marca, después del nombre, así se ve sin bajar: el resumen sigue en cuatro renglones", () => {
+    crear();
+    llenarHastaElFinal();
+    const marca = q(".ccp-resumen-marca");
+    expect([...marca.children].map((e) => e.id || e.className)).toEqual(["ccp-marca", "ccp-tarjeta"]);
+    expect(marca.querySelector(".ccp-marca strong")?.textContent).toBe("Alcancía Andina");
+    expect(document.querySelectorAll(".ccp-resumen")).toHaveLength(4);
+    expect([...q(".ccp-cuerpo").children].at(-1)?.id).toBe("ccp-ver-vista");
+  });
+
+  it("con logo, el logo y el nombre van juntos, y el botón después", () => {
+    sembrar({ logo: { tipo: "image/png", datos: "AAAA" } });
+    crear();
+    expect([...q(".ccp-marca").children].map((e) => e.tagName)).toEqual(["IMG", "STRONG"]);
+    expect(q(".ccp-marca").nextElementSibling?.id).toBe("ccp-tarjeta");
+  });
+
+  it("en inglés dice Share the card", () => {
+    h.lang = "en";
+    crear();
+    llenarHastaElFinal();
+    expect(texto("#ccp-tarjeta")).toBe("Share the card");
+  });
+
+  it("no está en los pasos de antes", () => {
+    crear();
+    for (let paso = 1; paso <= 5; paso += 1) {
+      expect(existe("#ccp-tarjeta"), `paso ${paso}`).toBe(false);
+      if (paso === 1) escribir("ccp-nombre", "Alcancía Andina");
+      if (paso === 2) clic("ccp-monto-40");
+      if (paso === 3) {
+        clic("ccp-manana");
+        escribir("ccp-lugar", "Hackathon");
+      }
+      clic("ccp-seguir");
+    }
+    expect(existe("#ccp-tarjeta")).toBe(true);
+  });
+
+  it("sin la tarjeta en lo que recibe la página, el último paso es el de siempre", () => {
+    crear({ sinTarjeta: true });
+    llenarHastaElFinal();
+    expect(existe("#ccp-tarjeta")).toBe(false);
+  });
+});
+
+describe("compartir la tarjeta", () => {
+  it("con un navegador que comparte archivos, comparte la imagen PNG con el nombre del evento y no la baja", async () => {
+    const m = crear({ compartir: "comparte" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.compartidas).toHaveLength(1);
+    expect(m.compartidas[0]?.type).toBe("image/png");
+    expect(m.compartidas[0]?.name).toBe(`${EVENTO}.png`);
+    expect(m.bajadas).toHaveLength(0);
+  });
+
+  it("si el navegador no sabe compartir, la baja con el mismo nombre", async () => {
+    const m = crear();
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas.map((b) => b.nombre)).toEqual([`${EVENTO}.png`]);
+    expect(m.bajadas[0]?.imagen.type).toBe("image/png");
+  });
+
+  it("si el navegador no puede compartir una imagen, la baja", async () => {
+    const m = crear({ compartir: "no-puede" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.compartidas).toHaveLength(0);
+    expect(m.bajadas).toHaveLength(1);
+  });
+
+  it("si el navegador no deja compartir (por ejemplo, porque se venció el toque), la baja", async () => {
+    const m = crear({ compartir: "no-deja" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas).toHaveLength(1);
+  });
+
+  it("si la persona cierra la hoja de compartir, no pasa nada más", async () => {
+    const m = crear({ compartir: "cierra" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas).toHaveLength(0);
+    expect(linea()).not.toContain("Algo no salió");
+  });
+
+  it("si la imagen no sale, lo dice en la barra y no comparte ni baja nada", async () => {
+    const m = crear({ compartir: "comparte", png: null });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe("Algo no salió. Probá de nuevo.");
+    expect(m.compartidas).toHaveLength(0);
+    expect(m.bajadas).toHaveLength(0);
+  });
+
+  it("con algo que falta lleva a ese paso con su línea y no dibuja nada", async () => {
+    sembrar({ lugar: "" });
+    const m = crear();
+    expect(titulo()).toBe("Mandala a Tinkazo");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(titulo()).toBe("Cuándo");
+    expect(linea()).toBe("Escribí el lugar o el evento.");
+    expect(m.dibujadas).toHaveLength(0);
+    expect(m.bajadas).toHaveLength(0);
+  });
+
+  it("se empieza a dibujar al llegar al último paso, y el botón usa esa misma imagen mientras nada cambie", async () => {
+    const m = crear();
+    llenarHastaElFinal();
+    await asentar();
+    expect(m.dibujadas).toHaveLength(1);
+    clic("ccp-tarjeta");
+    await asentar();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.dibujadas).toHaveLength(1);
+    expect(m.bajadas).toHaveLength(2);
+    // En otro idioma es otra tarjeta.
+    h.lang = "en";
+    m.creador.pintar();
+    await asentar();
+    expect(m.dibujadas).toHaveLength(2);
+  });
+
+  it("también en la demostración, que no guarda nada", async () => {
+    const m = crear({ cambios: { demo: true } });
+    clic("ccp-ir-6");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas).toHaveLength(1);
+    expect(m.dibujadas.at(-1)?.marca).toBe("Alcancía Andina");
+    expect(localStorage.length).toBe(0);
+  });
+});
+
+describe("lo que dice la tarjeta", () => {
+  it("en español: la marca, el premio, que es gratis, el lugar, el día, las horas y su zona, y cómo anotarse", async () => {
+    const m = crear();
+    llenarHastaElFinal();
+    await asentar();
+    expect(m.dibujadas.at(-1)).toEqual({
+      marca: "Alcancía Andina",
+      color: null,
+      logo: null,
+      rotulo: "Sorteo",
+      premio: "3 premios de 40 dólares digitales",
+      gratis: "Participar es gratis",
+      lugar: "Hackathon",
+      dia: "Jueves, 19 de noviembre",
+      horas: "De 10:00 a 18:00. Sorteo a las 18:30.",
+      zona: "Horas de La Paz",
+      anotarse: "Anotate en el lugar, escaneando el QR que se muestra ahí.",
+    });
+  });
+
+  it("en inglés, la misma campaña en inglés", async () => {
+    h.lang = "en";
+    const m = crear();
+    llenarHastaElFinal();
+    await asentar();
+    expect(m.dibujadas.at(-1)).toMatchObject({
+      rotulo: "Draw",
+      premio: "3 prizes of 40 digital dollars",
+      gratis: "Taking part is free",
+      dia: "Thursday, November 19",
+      horas: "From 10:00 to 18:00. Draw at 18:30.",
+      zona: "Times in La Paz",
+      anotarse: "Sign up at the venue by scanning the QR code shown there.",
+    });
+  });
+
+  it("lleva el color y el logo de la marca", async () => {
+    const logo = { tipo: "image/png" as const, datos: "AAAA" };
+    sembrar({ color: "azul", logo });
+    const m = crear();
+    await asentar();
+    expect(m.dibujadas.at(-1)).toMatchObject({ color: "azul", logo });
+  });
+
+  it("con el premio en mano dice el premio escrito y para cuántas personas", async () => {
+    const m = crear({ cambios: { identidad: "persona" } });
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-seguir");
+    escribir("ccp-premio-mano", "Auriculares");
+    clic("ccp-ganan-mas");
+    clic("ccp-ganan-mas");
+    clic("ccp-seguir");
+    clic("ccp-manana");
+    escribir("ccp-lugar", "Hackathon");
+    clic("ccp-seguir");
+    clic("ccp-seguir");
+    clic("ccp-seguir");
+    await asentar();
+    expect(m.dibujadas.at(-1)?.premio).toBe("Auriculares, para 3 personas");
+  });
+});

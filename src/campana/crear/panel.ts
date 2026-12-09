@@ -9,9 +9,10 @@ import { network } from "../../stellar/config";
 import type { ValidacionDeCampana } from "../../sala/validar-campana";
 import { AFOROS_CON_PRECIO, eventoDeLaCampana, type CobroDelEvento, type EventoDeLaCampana } from "../cobro-evento";
 import { fechaTexto, horaTexto, premiosTexto, textoDelPremio } from "../formato";
-import type { ColorDeCampana, TipoDePaso } from "../modelo";
+import type { Bilingue, ColorDeCampana, TipoDePaso } from "../modelo";
 import { direccionDelPanel } from "../direccion-del-panel";
 import { sustituir } from "../sustituir";
+import type { TarjetaDeCampana } from "../tarjeta-para-compartir";
 import { PANTALLAS, VISTA_LISTA, VISTA_PREVIA, type MensajeDeVista, type PantallaDeVista } from "../vista-protocolo";
 import {
   armarCampana,
@@ -59,6 +60,7 @@ import {
   type PedidoDeModo,
 } from "./modo";
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
+import { textosDeLaTarjeta } from "./tarjeta";
 
 /** Lo que la página necesita de afuera: todo se inyecta para probarla sin navegador de verdad. */
 export interface DepsDelCreador {
@@ -79,6 +81,11 @@ export interface DepsDelCreador {
   descargar: (nombre: string, texto: string) => void;
   /** Compartir un archivo con la hoja del sistema, si el navegador sabe hacerlo. */
   compartir: { puede: (archivo: File) => boolean; enviar: (archivo: File) => Promise<boolean> } | null;
+  /**
+   * La tarjeta para compartir la campaña en redes antes del evento (`../tarjeta-para-compartir.ts`): la dibuja como imagen, o
+   * null si el navegador no puede, y la baja cuando el navegador no comparte. Sin esto, el último paso no la ofrece.
+   */
+  tarjeta?: { dibujar: (datos: TarjetaDeCampana) => Promise<Blob | null>; bajar: (nombre: string, imagen: Blob) => void };
   costo: (idioma: Lang) => string | null;
   /**
    * Activar la campaña con la cuenta de Google de quien organiza: guarda el borrador (solo el JSON, nada personal) y lleva al
@@ -342,6 +349,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let cancelarGuardado: (() => void) | null = null;
   let pendienteDeGuardar = false;
   let desmontado = false;
+  /**
+   * La tarjeta para compartir ya pedida, con los textos que la dibujaron: se empieza a dibujar al llegar al último paso, y
+   * Compartir tarjeta usa esa misma mientras nada cambie. Así la hoja de compartir sale enseguida del toque, que el navegador
+   * exige para abrirla.
+   */
+  let tarjetaPedida: { clave: string; png: Promise<Blob | null> } | null = null;
   /** Si los enlaces a Tus campañas se muestran: desde el principio, o cuando la sala dice que tiene la función. */
   let tusHay = deps.tusDisponible === undefined;
 
@@ -1080,13 +1093,23 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const idioma = deps.idioma();
     const t = instantesDe(f);
     const nombre = el("div", "ccp-resumen ccp-resumen-marca");
+    // El logo y el nombre van juntos: si al lado no entra el botón de la tarjeta, el que pasa abajo es el botón.
+    const marca = el("span", "ccp-marca");
     if (f.logo) {
       const logo = el("img", "ccp-logo-chico");
       logo.alt = "";
       logo.src = ["data:", f.logo.tipo, ";base64,", f.logo.datos].join("");
-      nombre.append(logo);
+      marca.append(logo);
     }
-    nombre.append(el("strong", "", f.nombre.trim()));
+    marca.append(el("strong", "", f.nombre.trim()));
+    nombre.append(marca);
+    // La tarjeta para anunciar la campaña en redes, secundaria y en el renglón de la marca: se ve sin bajar, también en una laptop
+    // de 768 de alto, y la barra de abajo sigue con su única acción principal. Se empieza a dibujar ya, para que el toque la comparta.
+    if (deps.tarjeta) {
+      nombre.append(boton(tx("ccCompartirTarjeta"), "ccp-secundario ccp-tarjeta", () => void compartirTarjeta(), "ccp-tarjeta"));
+      const datos = datosDeLaTarjeta();
+      if (datos) void pngDeLaTarjeta(datos);
+    }
     const premio = el("div", "ccp-resumen");
     if (f.premioEnMano !== undefined) {
       // Sin montos ni costos: el premio escrito y para cuántas personas.
@@ -1244,6 +1267,70 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     } catch {
       /* quien cierra la hoja de compartir no es un error */
     }
+  }
+
+  /* --- la tarjeta para compartir --- */
+
+  /**
+   * Lo que dice la tarjeta, en el idioma de la página: la campaña tal como se activa (el lugar y el premio escrito en ese idioma,
+   * como los ve la gente al escanear). Null si todavía falta algo.
+   */
+  function datosDeLaTarjeta(hecho = armadoDeAhora()): TarjetaDeCampana | null {
+    const t = instantesDe(f);
+    if (!hecho || !t) return null;
+    const { lugar, premio_en_mano: premioEnMano } = hecho.archivo as { lugar: Bilingue; premio_en_mano?: Bilingue };
+    const campana = { marca: f.nombre.trim(), color: f.color, logo: f.logo, premios: premios(), premioEnMano, lugar, zona: f.zona };
+    return textosDeLaTarjeta({ ...campana, abreMs: t.abreMs, cierraMs: t.cierraMs, sorteoMs: t.sorteoMs }, deps.idioma(), tx);
+  }
+
+  /**
+   * La imagen de la tarjeta con estos textos: la que ya se pidió si no cambió nada, o una nueva. Null si no salió, y lo que no
+   * salió no se recuerda: el próximo toque la vuelve a pedir.
+   */
+  function pngDeLaTarjeta(datos: TarjetaDeCampana): Promise<Blob | null> {
+    const clave = JSON.stringify(datos);
+    if (tarjetaPedida?.clave === clave) return tarjetaPedida.png;
+    const pedida: { clave: string; png: Promise<Blob | null> } = { clave, png: Promise.resolve(null) };
+    pedida.png = (deps.tarjeta?.dibujar(datos) ?? Promise.resolve(null))
+      .catch(() => null)
+      .then((png) => {
+        if (!png && tarjetaPedida === pedida) tarjetaPedida = null;
+        return png;
+      });
+    tarjetaPedida = pedida;
+    return pedida.png;
+  }
+
+  /**
+   * Compartir tarjeta: la imagen como archivo con la hoja del sistema, y si el navegador no comparte imágenes o no deja (por
+   * ejemplo, porque se venció el toque), se baja. Quien cierra la hoja no la quiere: no se baja nada.
+   */
+  async function compartirTarjeta(): Promise<void> {
+    const primera = faltasDe()[0];
+    if (primera) return mostrar(primera);
+    const hecho = armadoDeAhora();
+    const datos = datosDeLaTarjeta(hecho);
+    const evento = hecho?.archivo.evento;
+    if (!datos || !deps.tarjeta || typeof evento !== "string") return;
+    const png = await pngDeLaTarjeta(datos);
+    if (desmontado) return;
+    if (!png) return mostrar({ paso: 6, clave: "ccNoSalio" });
+    const archivo = new File([png], `${evento}.png`, { type: "image/png" });
+    let puede = false;
+    try {
+      puede = deps.compartir?.puede(archivo) === true;
+    } catch {
+      puede = false;
+    }
+    if (puede && deps.compartir) {
+      try {
+        await deps.compartir.enviar(archivo);
+        return;
+      } catch (e) {
+        if (e instanceof DOMException && e.name === "AbortError") return;
+      }
+    }
+    deps.tarjeta.bajar(archivo.name, archivo);
   }
 
   function enlaceDeCorreo(): string {
