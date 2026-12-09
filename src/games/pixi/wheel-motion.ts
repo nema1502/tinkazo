@@ -64,10 +64,12 @@
  *
  * Se acepta como algo propio del final de la ruleta (9 de diciembre de 2026,
  * docs/juegos.md, Varios premios): ya con un premio, trabada rápido el trabado
- * no gana nunca. El caso forzado se traba más rápido todavía (mediana 7,84
- * gajos por segundo de juego contra 1,33 de un avance normal y 0,35 del que se
- * queda, en el Siguiente premio) y deja al relator sin ventana, pero no dice a
- * quién gana más que cualquier avance rápido.
+ * casi nunca gana. El caso forzado se traba más rápido todavía (en el Siguiente
+ * premio, con medianas de entre seis y veinte gajos por segundo de juego según
+ * la gente y qué está tomado, contra uno a cinco de un avance normal y menos de
+ * medio gajo del que se queda: los rangos medidos, y sobre qué giros, están en
+ * docs/juegos.md) y deja al relator sin ventana, pero no dice a quién gana más
+ * que cualquier avance rápido.
  */
 import { COMPLETO, NOMBRA_BAJO_DE, type TiemposGiro } from "./wheel-beats";
 
