@@ -45,9 +45,10 @@ type Compartir =
   | "no-deja"
   | "falla-el-destino"
   | "error-comun"
-  /** Compartir que no termina nunca, y uno que falla recién a los 30 segundos. */
+  /** Compartir que no termina nunca, uno que falla recién a los 30 segundos y uno en que la persona cierra la hoja a los 30. */
   | "nunca"
-  | "falla-tarde";
+  | "falla-tarde"
+  | "cierra-tarde";
 
 /** El error que tira compartir en cada modo que falla. */
 const ERROR_AL_COMPARTIR: Partial<Record<Compartir, () => Error>> = {
@@ -98,9 +99,10 @@ function crear(
             puede: (archivo) => modo !== "no-puede" || archivo.type === "text/plain",
             enviar: async (archivo) => {
               if (modo === "nunca") return new Promise<boolean>(() => undefined);
-              if (modo === "falla-tarde") {
+              if (modo === "falla-tarde" || modo === "cierra-tarde") {
+                const error = modo === "falla-tarde" ? new DOMException("el destino falló", "DataError") : new DOMException("cerró la hoja", "AbortError");
                 return new Promise<boolean>((_, rechazar) => {
-                  window.setTimeout(() => rechazar(new DOMException("el destino falló", "DataError")), 30_000);
+                  window.setTimeout(() => rechazar(error), 30_000);
                 });
               }
               const error = ERROR_AL_COMPARTIR[modo];
@@ -529,7 +531,7 @@ describe("el botón no queda trabado si compartir no termina", () => {
     expect(m.compartidas).toHaveLength(1);
   });
 
-  it("al volver la página a la vista se suelta antes, y lo que llegue después no baja nada", async () => {
+  it("al volver la página a la vista el botón se suelta, y si después compartir falla (DataError a los 30 s), igual la baja y avisa", async () => {
     const m = crear({ compartir: "falla-tarde" });
     llenarHastaElFinal();
     clic("ccp-tarjeta");
@@ -539,7 +541,54 @@ describe("el botón no queda trabado si compartir no termina", () => {
     expect(ocupado()).toEqual(OCUPADO);
     visibilidad("visible");
     expect(ocupado()).toEqual(LIBRE);
-    // El error llega a los 30 segundos: ese intento ya se soltó, y no baja nada.
+    // Soltar el botón no descarta el resultado: el error llega a los 30 segundos, y la tarjeta se baja igual.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(m.bajadas).toHaveLength(1);
+    expect(linea()).toBe("Tarjeta bajada.");
+  });
+
+  it("también si el error llega después del tope de 20 segundos, con la persona todavía en la hoja", async () => {
+    const m = crear({ compartir: "falla-tarde" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ocupado()).toEqual(LIBRE);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(m.bajadas).toHaveLength(1);
+    expect(linea()).toBe("Tarjeta bajada.");
+  });
+
+  it("si lo que llega tarde es que la persona cerró la hoja (AbortError), no pasa nada", async () => {
+    const m = crear({ compartir: "cierra-tarde" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    visibilidad("hidden");
+    visibilidad("visible");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(m.bajadas).toHaveLength(0);
+    expect(linea()).not.toContain("Tarjeta bajada");
+  });
+
+  it("un intento viejo que falla mientras uno más nuevo está en curso no baja ni avisa", async () => {
+    // El primero falla a los 30 segundos. El segundo, con la hoja abierta, no termina.
+    let llamadas = 0;
+    const enviar = vi.fn(async () => {
+      llamadas += 1;
+      if (llamadas > 1) return new Promise<boolean>(() => undefined);
+      return new Promise<boolean>((_, rechazar) => {
+        window.setTimeout(() => rechazar(new DOMException("el destino falló", "DataError")), 30_000);
+      });
+    });
+    const m = crear({ cambios: { compartir: { puede: () => true, enviar } } });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    visibilidad("hidden");
+    visibilidad("visible");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(enviar).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(m.bajadas).toHaveLength(0);
     expect(linea()).not.toContain("Tarjeta bajada");

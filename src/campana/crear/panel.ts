@@ -380,8 +380,14 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    * exige para abrirla.
    */
   let tarjetaPedida: { clave: string; png: Promise<Blob | null> } | null = null;
-  /** Si Compartir tarjeta (o Bajar tarjeta) está en curso: mientras tanto el botón queda ocupado y otro toque no hace nada. */
+  /** Si el botón de Compartir tarjeta (o Bajar tarjeta) está ocupado: mientras tanto otro toque no hace nada. */
   let compartiendoTarjeta = false;
+  /**
+   * Los intentos de compartir la tarjeta: cuántos empezaron (el número del último) y cuáles siguen en curso. Un intento sigue en
+   * curso hasta que termina, aunque su botón ya se haya soltado: con la hoja de compartir abierta, el resultado llega cuando llega.
+   */
+  let intentosDeLaTarjeta = 0;
+  const intentosEnCurso = new Set<number>();
   /**
    * Si la barra dice que la tarjeta se bajó: es la línea de la barra durante unos segundos, como un error, y después vuelve la de
    * siempre. Cualquier cambio la saca antes.
@@ -1354,7 +1360,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    * algo no salió. Con la imagen, se comparte con la hoja del sistema, o se baja si el navegador no comparte imágenes, en una compu
    * (`bajar`, Bajar tarjeta), o si compartir falla con un error que no sea cerrar la hoja (`seBajaTrasFallar`). Con la hoja
    * abierta, el botón se suelta a los 20 segundos o cuando la página vuelve a la vista, lo que pase primero: así no queda trabado
-   * si compartir no termina nunca. El botón se suelta también al terminar, y con él vuelve el foco, si estaba ahí.
+   * si compartir no termina nunca. Soltar el botón solo lo deja tocable de nuevo: si compartir falla después, la tarjeta se baja
+   * igual, salvo que ya se haya bajado, que haya un intento más nuevo en curso o que la página ya no esté. El botón se suelta
+   * también al terminar, y con él vuelve el foco, si estaba ahí.
    */
   async function compartirTarjeta(bajar: boolean): Promise<void> {
     if (compartiendoTarjeta) return;
@@ -1371,20 +1379,29 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       const b = document.getElementById("ccp-tarjeta");
       if (b instanceof HTMLButtonElement) ponerOcupado(b, ocupado);
     };
-    // El intento sigue en pie hasta que el botón se suelta. Sus relojes se cancelan al soltarlo.
-    let enPie = true;
+    const intento = ++intentosDeLaTarjeta;
+    intentosEnCurso.add(intento);
+    // Si este intento ya bajó la tarjeta, y si su botón ya se soltó. Sus relojes se cancelan al soltarlo.
+    let yaBajo = false;
+    let suelto = false;
     const relojes: Array<() => void> = [];
     const alVolver = (): void => {
       if (document.visibilityState === "visible") soltar();
     };
     function soltar(): void {
-      if (!enPie) return;
-      enPie = false;
+      if (suelto) return;
+      suelto = true;
       for (const cancelar of relojes) cancelar();
       document.removeEventListener("visibilitychange", alVolver);
       ocupar(false);
       if (conFoco && !desmontado) document.getElementById("ccp-tarjeta")?.focus();
     }
+    /** Baja la tarjeta y avisa, una sola vez, y no si hay un intento más nuevo en curso o si la página ya no está. */
+    const entregar = (archivo: File): void => {
+      if (yaBajo || desmontado || [...intentosEnCurso].some((otro) => otro > intento)) return;
+      yaBajo = true;
+      bajarLaTarjeta(tarjeta, archivo);
+    };
     ocupar(true);
     try {
       const png = await new Promise<Blob | null>((resolver) => {
@@ -1401,7 +1418,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
           },
         );
       });
-      if (desmontado || !enPie) return;
+      if (desmontado) return;
       if (!png) return mostrar({ paso: 6, clave: "ccNoSalio" });
       const archivo = new File([png], `${evento}.png`, { type: "image/png" });
       let puede = false;
@@ -1410,16 +1427,17 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       } catch {
         puede = false;
       }
-      if (!puede || !deps.compartir) return bajarLaTarjeta(tarjeta, archivo);
+      if (!puede || !deps.compartir) return entregar(archivo);
       // La hoja de compartir: desde que se abre corren el tope de 20 segundos y la vuelta a la vista.
       relojes.push(deps.esperar(soltar, MS_TOPE_DE_LA_HOJA));
       document.addEventListener("visibilitychange", alVolver);
       try {
         await deps.compartir.enviar(archivo);
       } catch (e) {
-        if (enPie && seBajaTrasFallar(e)) bajarLaTarjeta(tarjeta, archivo);
+        if (seBajaTrasFallar(e)) entregar(archivo);
       }
     } finally {
+      intentosEnCurso.delete(intento);
       soltar();
     }
   }
