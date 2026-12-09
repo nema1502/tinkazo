@@ -38,7 +38,7 @@ La versión anterior interpolaba el **ángulo** con una curva cúbica. Eso da "r
 
 Ahora se define la **velocidad** y el ángulo sale de integrarla, que es como frena una rueda de verdad. El presupuesto de giro está escrito en gajos y no en radianes, así que **el ritmo de los clics es idéntico con dos participantes que con veinticuatro**, y lo único que cambia es cuántas vueltas da.
 
-Los tramos van en **segundos de juego**: el selector de duración los estira todos por igual, y en "normal" el show entero dura treinta segundos reales.
+Los tramos van en **segundos de juego**: el selector de duración los estira todos por igual, y en "normal" el show entero dura treinta y ocho segundos reales, con la tarjeta.
 
 | Tramo | Qué pasa |
 |---|---|
@@ -80,7 +80,7 @@ Los clics individuales toman el relevo cuando el motor se apaga: tic y tac, dos 
 
 Entre la traba y el cartel hay 0,8 s de juego: con 0,4 la traba sonaba en el medio segundo de antes del ganador y el cartel no se oía como golpe.
 
-La traba suena **una sola vez**. Durante un tiempo se redisparó catorce veces, al volumen más alto del juego, encima de la fanfarria, porque la condición miraba el destello y el destello decae a los 0,12 s. El puntero parpadeaba en blanco las catorce.
+La traba suena **una sola vez por giro**. Durante un tiempo se redisparó catorce veces, al volumen más alto del juego, encima de la fanfarria, porque la condición miraba el destello y el destello decae a los 0,12 s. El puntero parpadeaba en blanco las catorce.
 
 **Con cuatro participantes o menos, cada persona tiene su nota.** Con dos se oye de quién es cada gajo sin mirar la pantalla. Esa es la respuesta sonora al problema que tenía la ruleta.
 
@@ -99,7 +99,56 @@ La traba suena **una sola vez**. Durante un tiempo se redisparó catorce veces, 
 
 ## Cómo está hecho
 
-Vive en [`src/games/wheel.ts`](../../src/games/wheel.ts) y usa el andamiaje de [`src/games/overlay.ts`](../../src/games/overlay.ts). Antes era un cuadrado de 480 píxeles dentro de la página; ahora monta el estadio a pantalla completa como los otros cuatro, y hereda de paso el narrador con voz, el botón de saltar, el modo `?instant=1` y el desmontaje.
+La de todos vive en [`src/games/pixi/wheel.ts`](../../src/games/pixi/wheel.ts), en el motor nuevo (PixiJS con el director de cámara, [`docs/motores.md`](../motores.md)), con sus módulos puros al lado: cómo gira ([`wheel-motion.ts`](../../src/games/pixi/wheel-motion.ts)), los tramos y la agenda de la cámara ([`wheel-beats.ts`](../../src/games/pixi/wheel-beats.ts)), el plan de cada giro ([`wheel-lugares.ts`](../../src/games/pixi/wheel-lugares.ts)), cuántas veces gira y cuánto dura ([`ruleta-giros.ts`](../../src/games/pixi/ruleta-giros.ts)) y la prueba del niño ([`wheel-nino.ts`](../../src/games/pixi/wheel-nino.ts)). [`src/games/wheel.ts`](../../src/games/wheel.ts) es el respaldo del motor anterior (`?motor=clasico` o sin WebGL) y usa el andamiaje de [`src/games/overlay.ts`](../../src/games/overlay.ts): gira una vez y su cartel lista a todos los ganadores.
+
+## Varios premios en un solo show (issue 424, diciembre de 2026)
+
+**Cuándo.** Cuando todos los premios van en un solo show: la campaña de empresa, el ensayo, el celular de quien mira en todo sorteo con QR, Ver de nuevo y la escena fija con `?nw=N`. Ahí la ruleta gira una vez por premio, del 1.º al 3.º, en la misma rueda (`girosDeLaRuleta`). No encadena con un premio, en el stand (rondas rápidas que arrancan solas), cuando ganan todos (`premios >= personas`, que incluye todo orden de turnos), con el motor anterior ni en 3D: con varios giros la rueda va en 2D. En el sorteo normal la sala ve los premios de a uno, con Siguiente premio: cada show es de un premio.
+
+**El orden.** Del 1.º al último. El primer giro es el de un premio cuadro por cuadro (el mismo azar del estadio, el mismo largo y el mismo momento decisivo, a los 9,7 s de juego), así la sala del sorteo normal y el celular que mira van a la par hasta la marca del primero. Es el orden de Siguiente premio, de las tarjetas, del cartel y del comprobante. Lo grande (la corona, la fanfarria, la sacudida, el respiro de la música, los foquitos y el papel picado) sale **una sola vez, al final, con todos**.
+
+**Los tramos.** El primer giro, como siempre, en segundos de juego; en su hora de corona (17,6 s) sale la marca del 1.º, que dura 1,8 s reales. Los que siguen van en **segundos reales**, iguales en los tres ritmos, y arrancan donde paró el anterior, sin armado:
+
+| Giro de lugar (el 2.º, y el 3.º si no es el último) | Último giro |
+|---|---|
+| De 0 a 0,8 s, el anuncio del premio, con la campanita | igual |
+| 0,8 carga, 1,4 a fondo, 2,5 frena con clics | igual |
+| 3,6 último tramo, con los nombres | igual |
+| 7,3 se traba o amaga (1,2 s quieta en el amague) | 7,95 se traba o amaga (1,55 s) |
+| 8,5 se destraba, 9,3 traba | 9,5 se destraba, 10,3 traba |
+| 9,8 marca, 11,6 termina | 10,8 marca, 11,6 respiro de la música, 12,0 corona con todos, que se sostiene 3 s reales |
+
+El diseño los ponía con el último tramo a los 4,9 s, la traba a los 7,9 y un amague de 0,6. La prueba de movimiento ([`wheel-motion.test.ts`](../../src/games/pixi/wheel-motion.test.ts)) los midió: con veinticuatro gajos por recorrer, el amague dejaba 0,72 s para nombrar y la velocidad quebraba al empezar el último tramo en 8 de cada 400 giros. Y la de delatores a nivel del plan ([`wheel-lugares.test.ts`](../../src/games/pixi/wheel-lugares.test.ts)) encontró que trabándose tan tarde lo que se arrastra después era poco: la rueda pasaba menos al gajo siguiente y el trabado ganaba más que en el primer giro. Ahora el último tramo empieza antes (se acortaron la carga, el giro a fondo y el frenado, que con la rueda borrosa no se leen), la rueda se traba al 65 % del último tramo como en el primer giro, el amague dura lo que dura el del primero en Normal, y el arrastre hasta el amague frena antes (`formaFalsa`). Con eso quedan 1,27 s o más a paso de hombre (menos de 2,5 gajos por segundo) en cada giro, de 2 a 200 personas, sin quiebres. Con pocos nombres, el último tramo arranca con al menos dieciséis gajos por delante (`arrastreMinimo`), para que la rueda pueda pasar por encima de quien ya ganó.
+
+**El tope de tres.** `GIROS_MAX = 3`, el tope del cartel y del relator, que nombran a tres y dicen "y N más": lo que giró es exactamente lo que nombra el final. Del 4.º en adelante, como con un premio: salen en el cartel y en el resultado. Subirlo pide que el cartel nombre a más, y eso es `stage.ts`.
+
+**Cuánto dura.** Lo que promete el selector, con la cuenta de la sala (`segundosRuleta`, que usan el juego, el selector, el celular y el auditor exigente):
+
+| Premios | Rápido | Normal | Épico |
+|---|---|---|---|
+| 1, o tantos como personas | 20 | 41 | 48 |
+| 2 | 34 | 55 | 62 |
+| 3 o más | 45 | 66 | 73 |
+
+La cadena suma 13,8 s reales con dos premios y 25,4 con tres. En la escena fija, sin tarjeta ni cuenta, con tres premios dura 45,4, 63,4 y 67,1 s contra 45, 63 y 70 prometidos (en Épico el primer giro topa con el estiramiento máximo).
+
+**La marca.** El relator dice "¡El premio 2 es para Beto!" o "¡Beto se lleva el premio 2!" (en inglés "Prize 2 goes to Beto!" o "Beto takes prize 2!"), con tensión 0,86. Suena el par de notas con que el cartel hace entrar un renglón, un escalón más grave por premio. Sus gajos salen y se prenden, aparece su medalla en el gajo donde paró la flecha, y la placa grande muestra su cara, su nombre y "Premio 2 de 3"; con grupos, su renglón se enciende con el número. Sin corona, golpe, sacudida ni respiro. La cámara se queda encima de la flecha y se acerca un 6 % más, dentro del margen que deja la placa; en el celular encuadra la rueda entera. Al empezar el giro siguiente, "¡Va el premio 3!" con la campanita del sapo, sus gajos vuelven en 0,4 s y quedan apagados con la medalla, y la cámara vuelve al reposo.
+
+**La medalla.** Un disco amarillo con borde de tinta, el número en tinta y dos cintas cortas (roja y verde, las del perno que marca la vuelta), sobre el aro del gajo donde paró la flecha: el nombre escrito en el gajo termina antes, así que no lo tapa. Entra con un rebote de 0,3 s. Las medallas y las insignias de la placa se arman antes de que la sala mire, para no dibujar texto nuevo en el cuadro que mira.
+
+**Quien ya ganó.** Queda en la rueda (sacarlo cambiaría el reparto de gajos, y con grupos no se puede), con su medalla y sus gajos apagados a 0,45; en la columna de nombres, su renglón a media luz con la medalla. Pasa bajo la flecha pero no cuenta: el relator no lo nombra, su placa sale a media luz con su número, nunca es el señuelo del amague y la rueda nunca se traba en su gajo. Si le tocaba, el avance pasa al otro posible (uno o dos gajos); si los dos están tomados, pasa por encima de ellos (tres); si no puede, se queda en el gajo del ganador. Bajar siempre hasta cero, como decía el diseño, hacía que con cinco personas el gajo trabado ganara casi tres de cada cuatro veces en el tercer premio, contra la mitad en el primero.
+
+**Una excepción de contraste.** Los gajos de quien ya ganó se apagan con su nombre, como los de quienes no ganan en la corona: su nombre queda por debajo de 4,5 a 1 a propósito, porque ya no está en juego. Lo que se tiene que leer de esa persona es su medalla y, si pasa bajo la flecha, su placa.
+
+**Con más de veinticuatro.** La rueda sigue con veinticuatro gajos de grupos. Cada giro para en el gajo del grupo de su ganador, y en la traba la placa de los renglones enciende a quien gana ese giro. El gajo de quien ya ganó no se apaga mientras tenga gente en juego: lleva su medalla en el aro, y su renglón sale a media luz con su número. El relator nombra el gajo por las dos primeras personas que todavía no ganaron. Un gajo donde ya ganaron todos nunca es señuelo ni se traba ahí. Dos premios pueden caer en el mismo gajo: lleva dos medallas.
+
+**El sonido.** Solo lo que ya sonaba, en otro orden: los 24 pitidos del armado una vez; en cada giro el tono por vuelta, el motor que baja con la rueda y los clics (en los giros de lugar, que van en reales, el motor suena por encima de doce gajos por segundo y los clics por debajo, para no pasar de catorce pitidos por segundo), la nota por persona con cuatro o menos, los cuatro pernos después de trabarse (siete en el primero) o el clac y los latidos del amague, y la traba de tres notas, una vez por giro. Las marcas van con tensión 0,86 y los anuncios con 0,6 y 0,7: nunca 0,99 o más, que deja la música en el remate. Los sonidos que salen un poco después se cancelan al cerrar el estadio.
+
+**Saltar.** Lleva a la corona con todos, con las marcas hechas sin sonido (las medallas puestas, los gajos apagados) y la rueda donde para el último giro. Cierra en 6 s o menos. En el celular no se salta.
+
+## Cada Siguiente premio
+
+En el sorteo normal con varios lugares, cada Siguiente premio es un show de un premio. Hasta el issue 424 era un calco del primero: el estadio siembra su azar con el número del sorteo, así que se repetían el arranque, el arco y el final del amague, y quien ya había ganado seguía en la rueda como uno más (el relator lo nombraba y podía ser el señuelo). Ahora `playGame` le dice al juego el lugar y quiénes ganaron antes (`lugarDelShow`), solo desde Siguiente premio. La ruleta gira con el azar de su lugar (`azarDelLugar`, que sale del número y del lugar, no del estadio); quienes ya ganaron se ven desde el arranque con su medalla y su número y apagados, no se nombran, y la rueda no amaga ni se traba en su gajo. Al cargar, el relator dice "¡Va el premio 2!". La corona, el cartel y el sonido son los de siempre. Los otros juegos siguen con el calco: arreglarlo para todos es `stage.ts`.
 
 ## Lo que no delata (21 de octubre de 2026)
 
