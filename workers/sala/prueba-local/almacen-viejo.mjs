@@ -370,9 +370,16 @@ try {
   check("almacén: la lista de cada cuenta tiene sus campañas (abierta, sellada y la nueva) y la toma quedó anotada", !!c && c.propias.some((p) => p.evento === viejas.abierta.evento && p.cuenta === cuentas.A) && c.propias.some((p) => p.evento === viejas.sellada.evento && p.cuenta === cuentas.A2) && c.propias.some((p) => p.evento === ev("nueva")) && c.tomas.some((t) => t.evento === viejas.abierta.evento && t.gen >= 1), JSON.stringify(c?.propias.map((p) => p.evento.slice(-8))));
 
   if (!forma.salasSinRondaSello) {
+    // Cerrar una sala borra todo su almacén (deleteAll), y esta prueba cierra a propósito la sellada y la nueva. Por eso se
+    // comparan solo las salas que siguen: la ronda de la sellada ya la comprobó su estado antes de cerrarla.
     const ronda = (lista, id) => lista.find((s) => idDeSala(s) === id)?.ronda_sello;
-    const cambiadas = antes.salas.filter((s) => ronda(despues.salas, idDeSala(s)) !== s.ronda_sello).map((s) => idDeSala(s).slice(-12));
-    check("almacén: el ronda_sello de cada sala sigue idéntico al de antes", antes.salas.length > 0 && cambiadas.length === 0, JSON.stringify(cambiadas));
+    const siguen = antes.salas.filter((s) => despues.salas.some((d) => idDeSala(d) === idDeSala(s)));
+    const cambiadas = siguen.filter((s) => ronda(despues.salas, idDeSala(s)) !== s.ronda_sello).map((s) => idDeSala(s).slice(-12));
+    check(
+      "almacén: el ronda_sello de cada sala que sigue abierta queda idéntico al de antes",
+      siguen.length > 0 && cambiadas.length === 0,
+      JSON.stringify({ comparadas: siguen.length, cambiadas }),
+    );
   }
 
   // =========================================================================================== 3. Otro arranque
