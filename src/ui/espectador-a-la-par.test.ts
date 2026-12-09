@@ -44,11 +44,13 @@ vi.mock("../reloj-de-la-ronda", async (orig) => ({
   anclaVirtual: () => h.virtual,
 }));
 vi.mock("./espectador-reloj", () => ({ desfaseDelReloj: async () => 0 }));
+// El celular de la prueba tiene WebGL: dibuja el motor nuevo (sin él gira una vez el anterior).
+vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 
 import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { select } from "../protocol/select";
-import { app, paceSeconds } from "../state";
+import { app, hayCadenaEnElShow, paceSeconds } from "../state";
 import { t } from "../i18n";
 import { ponerEtiquetas } from "../equipos/etiquetas";
 import type { Registro } from "../protocol/verificacion";
@@ -207,19 +209,31 @@ describe("el celular a la par de la sala", () => {
     expect(telon()).toBeNull();
   });
 
-  it("con la ruleta y tres premios promete la duración de los tres giros, y con uno, la de siempre (issue 424)", async () => {
-    // El celular juega los premios todos en un show: con la ruleta gira una vez por cada uno, del 1.º al 3.º. Su promesa
-    // es la que usa para esperar lo grabado y para Lo que salió (`paceSeconds`, con el resultado que arma él mismo).
-    // Lo sellado dice tres premios, como el enlace.
-    const leer = async (): Promise<Registro> => {
-      const r = registro();
-      return { ...r, sello: { ...(r.sello as NonNullable<Registro["sello"]>), numWinners: 3 } };
-    };
-    abrir(datos({ g: "wheel", w: 3 }), { leer });
+  // Lo sellado dice tres premios, como el enlace.
+  const leerTres = async (): Promise<Registro> => {
+    const r = registro();
+    return { ...r, sello: { ...(r.sello as NonNullable<Registro["sello"]>), numWinners: 3 } };
+  };
+
+  it("con la ruleta y tres premios de una campaña (el enlace con c), promete la duración de los tres giros (issue 424)", async () => {
+    // La sala muestra todos los premios en un solo show y con la ruleta gira una vez por cada uno, del 1.º al 3.º: el
+    // celular también. Su promesa es la que usa para esperar lo grabado y para Lo que salió (`paceSeconds`).
+    abrir(datos({ g: "wheel", w: 3, c: 1 }), { leer: leerTres });
     await vi.advanceTimersByTimeAsync(NACE + 1_000 - Date.now());
     expect(app.game).toBe("wheel");
     expect(app.drawn?.winners).toHaveLength(3);
+    expect(hayCadenaEnElShow()).toBe(true);
     expect(paceSeconds("normal")).toBe(66);
+  });
+
+  it("con la ruleta y tres premios del sorteo de a uno (el enlace sin c), un giro como la sala en cada show", async () => {
+    // La sala gira una vez y muestra los demás con Siguiente premio: el celular gira una vez, como antes del issue 424,
+    // y su promesa es la de un show.
+    abrir(datos({ g: "wheel", w: 3 }), { leer: leerTres });
+    await vi.advanceTimersByTimeAsync(NACE + 1_000 - Date.now());
+    expect(app.drawn?.winners).toHaveLength(3);
+    expect(hayCadenaEnElShow()).toBe(false);
+    expect(paceSeconds("normal")).toBe(41);
   });
 
   it("con la ruleta y un premio, 41 s en Normal, como siempre", async () => {

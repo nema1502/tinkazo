@@ -2,7 +2,7 @@ import { $, esc } from "../dom";
 import { campanaDeLaLista, esSorteoDeCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, setCardSeconds, setLugarDelShow, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
 import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -1458,7 +1458,10 @@ export function verDeNuevo(juego?: Game): void {
   // Se repiten los lugares que la sala ya vio, no los que todavía esperan su Siguiente premio (issue 424): con la ruleta,
   // un giro por cada uno. Sin la progresión de a uno, todos, como siempre. Si es un orden lo dice la cantidad entera.
   const vistos = drawn.winners.slice(0, drawn.revelados ?? drawn.winners.length);
+  // Lo que se promete mientras dura la repetición es lo de esos lugares (`paceSeconds`).
+  setRepeticion(true);
   playGame(frozen.names, vistos, drawn.beacon, () => {
+    setRepeticion(false);
     replaying = false;
     if (btn) btn.disabled = false;
     forceMotion(false);

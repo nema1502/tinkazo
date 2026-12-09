@@ -10,6 +10,10 @@ import { T_CROWN, TIEMPOS_LUGAR, TIEMPOS_ULTIMO } from "./wheel-beats";
 type Ritmo = "rapido" | "normal" | "epico";
 const RITMOS: readonly Ritmo[] = ["rapido", "normal", "epico"];
 
+// Si el equipo tiene WebGL: sin él dibuja el motor anterior, que gira una vez.
+const gl = vi.hoisted(() => ({ hay: true }));
+vi.mock("../webgl", () => ({ hasWebGL: () => gl.hay }));
+
 let state: typeof import("../../state");
 beforeAll(async () => {
   // `state.ts` lee la dirección al cargarse, y esta prueba corre en Node.
@@ -91,10 +95,33 @@ describe("lo que promete el selector", () => {
       expect(state.paceSeconds("normal")).toBe(66);
       app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2] };
       expect(state.paceSeconds("normal")).toBe(55);
+      // Ver de nuevo repite los lugares que la sala ya vio: un giro por cada uno, y promete eso.
+      state.setRepeticion(true);
+      app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2, 3], revelados: 2 };
+      expect(state.paceSeconds("normal")).toBe(55);
+      app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2, 3], revelados: 3 };
+      expect(state.paceSeconds("normal")).toBe(66);
+      app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2, 3], revelados: 1 };
+      expect(state.paceSeconds("normal")).toBe(41);
+      state.setRepeticion(false);
+      app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2, 3], revelados: 3 };
+      expect(state.paceSeconds("normal")).toBe(41);
+      // Sin WebGL dibuja el motor anterior, que gira una vez; y el celular sin la marca de la cadena, también.
+      app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2, 3] };
+      gl.hay = false;
+      expect(state.paceSeconds("normal")).toBe(41);
+      gl.hay = true;
+      state.setCadenaEnElShow(false);
+      expect(state.paceSeconds("normal")).toBe(41);
+      state.setCadenaEnElShow(true);
+      expect(state.paceSeconds("normal")).toBe(66);
       // Otro juego, lo de siempre.
       app.game = "trompo";
       expect(state.paceSeconds("normal")).toBe(41);
     } finally {
+      gl.hay = true;
+      state.setCadenaEnElShow(true);
+      state.setRepeticion(false);
       state.setPremiosEnShow(1);
       app.frozen = null;
       app.drawn = null;

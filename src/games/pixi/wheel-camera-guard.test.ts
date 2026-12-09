@@ -101,6 +101,10 @@ describe("la ruleta que gira una vez por premio", () => {
     expect(decir).not.toMatch(/creep \+ 0\.6|w < 2\.5/);
   });
 
+  it("encadena solo donde la sala también encadena: el celular sin la marca gira una vez", () => {
+    expect(sinComentarios).toContain("const giros = hayCadenaEnElShow() ? girosDeLaRuleta(winners.length, n, enStand()) : 1;");
+  });
+
   it("los sonidos de después se cancelan al cerrar el estadio", () => {
     expect(sinComentarios).not.toMatch(/(^|[^.\w])setTimeout\(\(\) =>/m);
     expect(sinComentarios).toContain("S.onCleanup(() => pendientes.forEach((x) => clearTimeout(x)));");

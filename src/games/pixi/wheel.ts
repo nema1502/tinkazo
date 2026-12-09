@@ -1,7 +1,7 @@
 import { LEGIBLE, letraMinima } from "./letra";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
-import { lugarDelShow, paceFactor, setGameLength, type Beacon } from "../../state";
+import { hayCadenaEnElShow, lugarDelShow, paceFactor, setGameLength, type Beacon } from "../../state";
 import { enStand } from "../../ensayo-modo";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { WINNER_HOLD, shorten, winnersLabel } from "../overlay";
@@ -139,7 +139,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   const winnerIdx = winners[0] ?? 0;
   const n = names.length;
   // Cuántas veces gira: una por premio, del 1.º al 3.º, si todos van en este show (`ruleta-giros.ts`).
-  const giros = girosDeLaRuleta(winners.length, n, enStand());
+  // El celular de quien mira, sin la marca de que la sala muestra todos en un solo show, gira una vez (`hayCadenaEnElShow`).
+  const giros = hayCadenaEnElShow() ? girosDeLaRuleta(winners.length, n, enStand()) : 1;
   // Un Siguiente premio del sorteo normal: un show de un premio que gira con el azar de su lugar y muestra con su
   // medalla a quienes ya ganaron, que no se nombran.
   const lugarShow = lugarDelShow();

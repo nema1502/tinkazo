@@ -1,5 +1,6 @@
 import { girosDeLaRuleta, normalCarrera, normalGuajojo, segundosDe, segundosRuleta } from "./duraciones";
 import { enStand } from "./ensayo-modo";
+import { hasWebGL } from "./games/webgl";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
 
 /**
@@ -437,6 +438,26 @@ export function setPremiosEnShow(n: number | (() => number)): void {
 }
 const premiosDelShow = (): number => Math.max(1, typeof premiosEnShow === "function" ? premiosEnShow() : premiosEnShow);
 
+/**
+ * Si un show con varios premios puede encadenar giros de la ruleta (issue 424). El celular de quien mira lo apaga salvo
+ * que el enlace diga que la sala muestra todos los premios en un solo show (`espectador.ts`): en el sorteo de a un premio
+ * la sala gira una vez por show, y el celular también, como antes. Al cerrar la vista vuelve a prenderse.
+ */
+let cadenaEnElShow = true;
+export function setCadenaEnElShow(si: boolean): void {
+  cadenaEnElShow = si;
+}
+export const hayCadenaEnElShow = (): boolean => cadenaEnElShow;
+
+/**
+ * Ver de nuevo en curso (`draw.ts`): repite los lugares que la sala ya vio, con un giro de la ruleta por cada uno, y la
+ * duración que se promete es la de esos.
+ */
+let repeticion = false;
+export function setRepeticion(si: boolean): void {
+  repeticion = si;
+}
+
 /** El factor por el que se multiplica el tiempo del juego en curso. */
 export const paceFactor = (): number => {
   if (nominal <= 0) return 1;
@@ -460,10 +481,13 @@ export const currentPace = (): Pace => ritmo();
 export const paceSeconds = (p: Pace): number => {
   // La ruleta con varios premios en un solo show gira una vez por premio, del 1.º al 3.º, y promete lo que eso suma
   // (issue 424, `ruleta-giros.ts`). Los premios del show: los del resultado (uno si la sala los ve de a uno, con
-  // Siguiente premio), o antes de sortear, los que dice quien sabe que van todos juntos (el ensayo, una campaña). El motor
-  // anterior gira una vez, y el stand también.
-  if (app.game === "wheel" && app.frozen && params.get("motor") !== "clasico" && !enStand()) {
-    const premios = app.drawn ? (app.drawn.revelados !== undefined ? 1 : app.drawn.winners.length) : premiosDelShow();
+  // Siguiente premio, o los que ya vio si es Ver de nuevo), o antes de sortear, los que dice quien sabe que van todos
+  // juntos (el ensayo, una campaña). El motor anterior gira una vez (con `?motor=clasico` o sin WebGL: si el motor nuevo
+  // no arranca por otra cosa, `draw.ts` cae al anterior y esto promete de más), el stand también, y el celular sin la
+  // marca de la cadena (`hayCadenaEnElShow`).
+  if (app.game === "wheel" && app.frozen && params.get("motor") !== "clasico" && !enStand() && cadenaEnElShow && hasWebGL()) {
+    const d = app.drawn;
+    const premios = d ? (d.revelados !== undefined ? (repeticion ? Math.max(1, d.revelados) : 1) : d.winners.length) : premiosDelShow();
     const giros = girosDeLaRuleta(premios, app.frozen.names.length, enStand());
     if (giros > 1) return segundosRuleta(PACES[p], giros) + (conCuenta(p) ? CUENTA_SECONDS : 0);
   }
