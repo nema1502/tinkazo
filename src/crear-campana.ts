@@ -142,15 +142,16 @@ function depsReales(): DepsDelCreador {
     // pestañas (por el idioma), la ventana y las fuentes, que al cargar cambian lo que miden los rótulos.
     escala: (caja, alCambiar) => {
       const pestanas = caja.querySelector<HTMLElement>(".ccp-pestanas");
-      const laptop = window.matchMedia(CONSULTA_DE_LAPTOP);
+      // Sin matchMedia (un navegador muy viejo o un entorno de prueba) se mide como si no fuera laptop.
+      const laptop = typeof window.matchMedia === "function" ? window.matchMedia(CONSULTA_DE_LAPTOP) : null;
       let vivo = true;
       const medir = (): void => {
         if (!vivo) return;
-        alCambiar(escalaDeLaCaja(window.innerWidth, caja.clientHeight, laptop.matches ? (pestanas?.offsetWidth ?? 0) : 0));
+        alCambiar(escalaDeLaCaja(window.innerWidth, caja.clientHeight, laptop?.matches ? (pestanas?.offsetWidth ?? 0) : 0));
       };
       medir();
       void document.fonts?.ready.then(medir);
-      laptop.addEventListener("change", medir);
+      laptop?.addEventListener("change", medir);
       window.addEventListener("resize", medir);
       const mirador = typeof ResizeObserver === "function" ? new ResizeObserver(medir) : null;
       mirador?.observe(caja);
@@ -158,7 +159,7 @@ function depsReales(): DepsDelCreador {
       return () => {
         vivo = false;
         mirador?.disconnect();
-        laptop.removeEventListener("change", medir);
+        laptop?.removeEventListener("change", medir);
         window.removeEventListener("resize", medir);
       };
     },
