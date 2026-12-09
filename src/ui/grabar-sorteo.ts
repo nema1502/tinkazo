@@ -66,6 +66,19 @@ function cortaAntesDeMandar(e: unknown): boolean {
   return esDeLaPuertaDelPremio(e) || (!!e && typeof e === "object" && (e as { name?: unknown }).name === "ErrorPortero");
 }
 
+/**
+ * La puerta del premio dijo que la cuenta ya puede guardar dinero (`premioGuardado`): no firma este sorteo ni ahora ni
+ * después. La que no pudo mirar la cuenta (`premioSinSaber`) no cuenta: esa se arregla con otra lectura.
+ */
+function esPuertaCerrada(e: unknown): boolean {
+  return esDeLaPuertaDelPremio(e) && (e as { que?: unknown }).que === "puede-guardar";
+}
+
+/** El final del servicio sin confirmar (`sin-confirmar`): el sorteo pudo haber salido y no se sabe cómo terminó. */
+function esSinConfirmar(e: unknown): boolean {
+  return e instanceof Error && e.message === "sin-confirmar";
+}
+
 const dormirDeVerdad = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const ahoraDeLaRondaMs = (): number => horaDeLaRonda() * 1000;
 
@@ -122,14 +135,17 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   // descuenta de los reintentos de ese camino, con un mínimo (`sorteo-seguro.ts`): la etapa del servicio tiene sus propios
   // topes y la sala puede esperar ese tiempo de más antes de que arranque el camino de siempre, pero nunca se queda sin
   // reintentos. Si ni siquiera se puede preparar el servicio (un módulo que no baja, una configuración que no se lee),
-  // todavía no se pidió nada y se sigue por el camino de siempre. Si ese camino no termina bien y llegó a mandar algo que puede
-  // seguir vivo, al final se marca el sorteo.
+  // todavía no se pidió nada y se sigue por el camino de siempre. Si ese camino no termina bien, al final se decide si se le
+  // vuelve a pedir al servicio (estaba ocupado y la puerta del premio frenó la firma) o si se marca el sorteo (ese camino
+  // llegó a mandar algo que puede seguir vivo).
   let yaGastadoMs: number | undefined;
   let reservaPosible = false;
   /** El módulo del servicio, si se pudo cargar: con él se mira la reserva y se marca el sorteo. */
   let modulo: typeof import("./sorteo-del-servicio") | null = null;
   /** El mismo módulo, solo si este sorteo se le pidió al servicio. */
   let servicio: typeof import("./sorteo-del-servicio") | null = null;
+  /** La entrada del pedido al servicio, si contestó que estaba con otro sorteo: para pedirle otra vez dentro de su minuto. */
+  let ocupadoDesde: number | undefined;
   if (import.meta.env.VITE_SORTEO_SERVIDOR === "1") {
     try {
       const [{ sorteoPorServidor }, m] = await Promise.all([import("../stellar/alta-config"), import("./sorteo-del-servicio")]);
@@ -150,6 +166,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
       });
       if (r.estado === "listo") return comparar(p.esperados, r.valor, r.yaEstaba);
       if (r.estado === "error") return { estado: "fallo", error: r.error };
+      if (r.ocupado) ocupadoDesde = desde;
       yaGastadoMs = Math.max(0, ahora() - desde);
     }
     // La reserva se mira siempre que el módulo se pudo cargar, también si esta vez ya no se le pidió al servicio: un sorteo que
@@ -198,6 +215,24 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     dormir,
   });
   if (!fin.ok) {
+    // El servicio estaba con otro sorteo y el camino de siempre se frenó en la puerta del premio sin mandar nada: esta cuenta no
+    // firma el sorteo, pero el servicio no firma con ella y sí puede mandarlo. Se le pide otra vez, una sola, con la entrada del
+    // primer pedido: los topes de la sala no se reinician y, si ya no cabe un pedido entero, no se pide nada.
+    if (servicio && ocupadoDesde !== undefined && !pudoMandar && esPuertaCerrada(fin.error) && sigueSiendoDelServicio(servicio, p)) {
+      const r = await servicio.sortearPorElServicio({
+        raffleId: p.raffleId,
+        firma96: decompressG1(p.signature),
+        ...(p.alPaso ? { alPaso: p.alPaso } : {}),
+        ...(p.ahora ? { ahora: p.ahora } : {}),
+        dormir,
+        inicioMs: ocupadoDesde,
+      });
+      if (r.estado === "listo") return comparar(p.esperados, r.valor, r.yaEstaba);
+      // Sin confirmar, el servicio pudo haberlo mandado y no se sabe cómo terminó: eso es lo verdadero, y con ese aviso otro
+      // Guardar le vuelve a preguntar al servicio, que no manda dos veces el mismo sorteo. Cualquier otro final (otra vez
+      // ocupado, un no del servicio, o sin tiempo para pedir) no mandó nada: queda el error de la puerta, que es lo que pasó.
+      if (r.estado === "error" && esSinConfirmar(r.error)) return { estado: "fallo", error: r.error };
+    }
     // El camino de siempre llegó a mandar una transacción que puede seguir viva: otro Guardar de este sorteo en esta pestaña ya
     // no le pregunta al servicio, que mandaría una segunda. Si no mandó nada, no se marca y el servicio sigue para este sorteo.
     if (modulo && pudoMandar) modulo.marcarPorElCaminoDeSiempre(p.raffleId);
@@ -208,6 +243,18 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     return { estado: "fallo", error: fin.error };
   }
   return comparar(p.esperados, fin.valor, fin.yaEstaba);
+}
+
+/**
+ * Si el servicio todavía toma este sorteo en esta pestaña: mientras corría el camino de siempre, otro sorteo pudo dejarlo de
+ * lado. Una configuración que no se lee, como al empezar: no.
+ */
+function sigueSiendoDelServicio(m: typeof import("./sorteo-del-servicio"), p: PedidoDeGrabacion): boolean {
+  try {
+    return m.loTomaElServicio(p.raffleId, !!p.pagarConMiCuenta, p.ahora);
+  } catch {
+    return false;
+  }
 }
 
 /** El no del portero que dice lo que es verdad mientras la reserva del servicio siga viva. Si el módulo no baja, el de antes. */

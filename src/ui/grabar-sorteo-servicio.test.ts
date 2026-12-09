@@ -425,3 +425,107 @@ describe("la marca: solo si el camino de siempre llegó a mandar algo que puede 
     expect(h.marcar).not.toHaveBeenCalled();
   });
 });
+
+describe("el servicio ocupado y la puerta del premio: se le vuelve a pedir una vez", () => {
+  beforeEach(() => h.clave.mockImplementation(comoLaAplicacion));
+  const OCUPADO = { estado: "camino-de-hoy", ocupado: true };
+
+  /** El reloj de la prueba corre solo con lo que se duerme y con lo que tarda el camino de siempre. */
+  function reloj(): { ahora: () => number; dormir: (ms: number) => Promise<void>; pasar: (ms: number) => void } {
+    let t = (roundTime(R) + 60) * 1000;
+    return { ahora: () => t, dormir: async (ms) => void (t += ms), pasar: (ms) => void (t += ms) };
+  }
+
+  it("con tiempo: el segundo pedido lleva la entrada del primero y, si el sorteo queda, se comparan los ganadores", async () => {
+    const r = reloj();
+    const entrada = r.ahora();
+    h.sortearPorElServicio.mockResolvedValueOnce(OCUPADO).mockResolvedValueOnce({ estado: "listo", valor: { ...GANADORES, txHash: HASH }, yaEstaba: false });
+    h.drawOnChain.mockImplementation(async (id: bigint, f: unknown, alPaso: Pasos) => {
+      r.pasar(7_000);
+      return firmaYFalla(puerta())(id, f, alPaso);
+    });
+    const alPaso = vi.fn();
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    const fin = await grabarElSorteo({ ...base, ...r, alPaso });
+    expect(fin).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    expect(h.sortearPorElServicio).toHaveBeenCalledTimes(2);
+    const primero = h.sortearPorElServicio.mock.calls[0]?.[0] as Record<string, unknown>;
+    const segundo = h.sortearPorElServicio.mock.calls[1]?.[0] as Record<string, unknown>;
+    expect(primero.inicioMs).toBeUndefined();
+    expect(segundo).toMatchObject({ raffleId: 7n, firma96: `96:${"ab".repeat(48)}`, alPaso, ahora: r.ahora, dormir: r.dormir, inicioMs: entrada });
+    expect(h.marcar).not.toHaveBeenCalled();
+  });
+
+  it("con ganadores distintos de los que vio la sala, no coincide", async () => {
+    h.sortearPorElServicio.mockResolvedValueOnce(OCUPADO).mockResolvedValueOnce({ estado: "listo", valor: { winners: [4, 3, 11], randomness: "00ff", txHash: HASH }, yaEstaba: false });
+    h.drawOnChain.mockImplementation(firmaYFalla(puerta()));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "no-coincide", esperados: [4, 11, 3], grabados: [4, 3, 11] });
+  });
+
+  it.each<[string, unknown]>([
+    ["otra vez ocupado", OCUPADO],
+    ["sin tiempo para otro pedido en el minuto de la sala", { estado: "camino-de-hoy" }],
+    ["un no del servicio", { estado: "error", error: Object.assign(new Error("portero-cupo-cuenta"), { name: "ErrorPortero", motivo: "cupo-cuenta", estado: 429, que: "sorteos" }) }],
+  ])("%s: queda el error de la puerta, que es lo que pasó", async (_n, segundo) => {
+    const e = puerta();
+    h.sortearPorElServicio.mockResolvedValueOnce(OCUPADO).mockResolvedValueOnce(segundo);
+    h.drawOnChain.mockImplementation(firmaYFalla(e));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "fallo", error: e });
+    expect(h.sortearPorElServicio).toHaveBeenCalledTimes(2);
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    expect(h.marcar).not.toHaveBeenCalled();
+  });
+
+  it("si el servicio pudo mandarlo y no se sabe cómo terminó, se dice eso: el error de la puerta ya no sería verdad", async () => {
+    const duda = sinConfirmar(HASH);
+    h.sortearPorElServicio.mockResolvedValueOnce(OCUPADO).mockResolvedValueOnce({ estado: "error", error: duda });
+    h.drawOnChain.mockImplementation(firmaYFalla(puerta()));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "fallo", error: duda });
+    expect(h.marcar).not.toHaveBeenCalled();
+  });
+
+  it("con un envío anterior que puede seguir vivo no se le vuelve a pedir, y el sorteo queda marcado", async () => {
+    const e = puerta();
+    h.sortearPorElServicio.mockResolvedValue(OCUPADO);
+    h.drawOnChain.mockImplementationOnce(mandaYFalla(sinConfirmar(HASH))).mockImplementation(firmaYFalla(e));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "fallo", error: e });
+    expect(h.drawOnChain).toHaveBeenCalledTimes(2);
+    expect(h.sortearPorElServicio).toHaveBeenCalledTimes(1);
+    expect(h.marcar).toHaveBeenCalledWith(7n);
+  });
+
+  it("sin el ocupado no se le vuelve a pedir: el servicio ya dijo que no por otra razón", async () => {
+    const e = puerta();
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    h.drawOnChain.mockImplementation(firmaYFalla(e));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "fallo", error: e });
+    expect(h.sortearPorElServicio).toHaveBeenCalledTimes(1);
+  });
+
+  it("con la puerta que no pudo mirar la cuenta no se le vuelve a pedir: es pasajera y el botón Guardar sigue", async () => {
+    const e = puerta("no-se-sabe");
+    h.sortearPorElServicio.mockResolvedValue(OCUPADO);
+    h.drawOnChain.mockImplementation(firmaYFalla(e));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "fallo", error: e });
+    expect(h.drawOnChain).toHaveBeenCalledTimes(5);
+    expect(h.sortearPorElServicio).toHaveBeenCalledTimes(1);
+    expect(h.marcar).not.toHaveBeenCalled();
+  });
+
+  it("si mientras tanto el servicio quedó de lado en la pestaña, no se le vuelve a pedir", async () => {
+    const e = puerta();
+    h.loToma.mockReturnValueOnce(true).mockReturnValue(false);
+    h.sortearPorElServicio.mockResolvedValue(OCUPADO);
+    h.drawOnChain.mockImplementation(firmaYFalla(e));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "fallo", error: e });
+    expect(h.sortearPorElServicio).toHaveBeenCalledTimes(1);
+  });
+});
