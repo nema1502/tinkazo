@@ -8,10 +8,11 @@ import type { ColorDeCampana } from "./modelo";
  *
  * Se dibuja en el navegador a 1080 × 1350, como la foto del resultado (`src/ui/foto.ts`): el 4:5 que WhatsApp, Instagram y X
  * muestran entero. Arriba, la franja del color de la marca, con su logo sobre una placa blanca (o sus iniciales, si no tiene
- * logo) y su nombre en tinta. En el medio, sobre el fondo oscuro de la casa: el sorteo, el premio grande, Participar es gratis
- * en su calcomanía amarilla, y el lugar, el día y las horas con la zona de la campaña junto a una raya del color de la marca.
- * Abajo, cómo se anota la gente y la llama de Tinkazo, chica. Cada texto achica su letra hasta entrar, sin bajar de lo que se
- * lee en un celular, y si aun así no entra, todo el medio se achica junto.
+ * logo, y una placa oscura si el logo es claro sobre transparente) y su nombre en tinta. En el medio, sobre el fondo oscuro de
+ * la casa: el sorteo, el premio grande, Participar es gratis en su calcomanía amarilla, y el lugar, el día y las horas con la
+ * zona de la campaña junto a una raya del color de la marca. Abajo, cómo se anota la gente y la llama de Tinkazo, chica. Cada
+ * texto achica su letra hasta entrar, sin bajar de lo que se lee en un celular, y si aun así no entra, todo el medio se achica
+ * junto.
  *
  * No lleva QR: el del lugar vence a los pocos minutos a propósito y la campaña todavía no tiene una página pública. Tampoco
  * nada con cara de juego de azar: ni monedas, ni fichas, ni brillos.
@@ -27,7 +28,10 @@ export interface TarjetaDeCampana {
   marca: string;
   /** El color de la marca. Sin color va el magenta de la casa, como en la página de la campaña. */
   color: ColorDeCampana | null;
-  /** El logo como lo guarda la campaña. Sin logo, o si el navegador no lo abre, van las iniciales de la marca. */
+  /**
+   * El logo como lo guarda la campaña. Sin logo, o si el navegador no lo abre, van las iniciales de la marca. Uno claro sobre
+   * transparente va sobre la placa oscura.
+   */
   logo: LogoDelFormulario | null;
   /** Arriba del premio, en versalitas: Sorteo. */
   rotulo: string;
@@ -57,7 +61,8 @@ const ANCHO = W - 2 * M;
 
 /**
  * La placa del logo o de las iniciales, en la franja de arriba: blanca, con borde y sombra dura de tinta, derecha (el logo de
- * una empresa no se gira). Mide siempre 208 de alto, y de ancho lo que pida la forma del logo, de 208 a 440.
+ * una empresa no se gira). Mide siempre 208 de alto, y de ancho lo que pida la forma del logo, de 208 a 440. Un logo claro
+ * sobre transparente iría a desaparecer en la blanca: ese va sobre la oscura (`logoClaro`), con el mismo borde.
  */
 const PLACA = { y: 56, alto: 208, aire: 22, anchoMaximo: 440, sombra: 12 } as const;
 /** La franja de la marca: la placa con su aire arriba y abajo. Debajo va una raya de tinta. */
@@ -106,6 +111,67 @@ export const COLORES_DE_LA_TARJETA: Readonly<Record<ColorDeCampana, string>> = {
 /** El color de la franja: el de la marca, o el magenta de la casa si no eligió ninguno. */
 export function colorDeLaTarjeta(color: ColorDeCampana | null): string {
   return color ? COLORES_DE_LA_TARJETA[color] : C.magenta;
+}
+
+/** La placa oscura, para un logo claro: el fondo de la tarjeta, que es también la placa oscura del logo de una comunidad (`src/logo.ts`). */
+const PLACA_OSCURA = C.fondo;
+
+/**
+ * Desde qué luminancia relativa media un logo es claro: 0,475. Con más, su color medio tiene menos de 2 a 1 contra el blanco y
+ * en la placa blanca casi no se ve, y contra la oscura pasa de 9 a 1. Un gris de 185 es claro y uno de 182 no. Un logo de
+ * colores, o uno con el centro claro dentro de un contorno oscuro, queda por debajo y sigue en la blanca, donde su contorno se ve.
+ */
+export const UMBRAL_DE_LOGO_CLARO = 0.475;
+
+/** De un canal de 0 a 255 a su valor lineal, para la luminancia relativa. */
+const LINEAL: readonly number[] = Array.from({ length: 256 }, (_, v) => {
+  const c = v / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
+/**
+ * Si un logo va sobre la placa oscura: tiene fondo transparente (más de un 2 % de píxeles casi transparentes, como cuenta
+ * `elegirPlaca` en `src/logo.ts`) y la luminancia relativa media de sus píxeles opacos (los de alfa de más de la mitad) pasa de
+ * `UMBRAL_DE_LOGO_CLARO`. Un logo sin transparencia trae su propio fondo, como el que se subió Con fondo blanco, y queda en la
+ * blanca. Sin píxeles opacos, también. `rgba` son los píxeles de `getImageData`.
+ */
+export function logoClaro(rgba: ArrayLike<number>): boolean {
+  let total = 0;
+  let transparentes = 0;
+  let opacos = 0;
+  let suma = 0;
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    total += 1;
+    const alfa = rgba[i + 3] ?? 0;
+    if (alfa < 16) transparentes += 1;
+    if (alfa <= 127) continue;
+    opacos += 1;
+    const lineal = (k: number): number => LINEAL[rgba[i + k] ?? 0] ?? 0;
+    suma += 0.2126 * lineal(0) + 0.7152 * lineal(1) + 0.0722 * lineal(2);
+  }
+  return transparentes > total * 0.02 && opacos > 0 && suma / opacos > UMBRAL_DE_LOGO_CLARO;
+}
+
+/** Cuánto mide, como mucho, el lado del lienzo donde se lee el logo: alcanza para su luminancia media y no traba nada. */
+const LADO_DE_LECTURA = 128;
+
+/**
+ * Si el logo ya abierto es claro (`logoClaro`), leído en un lienzo chico. Si no se puede leer (un lienzo contaminado o cualquier
+ * error), no lo es: queda la placa blanca, como siempre.
+ */
+function esClaro(logo: ImageBitmap): boolean {
+  try {
+    const e = Math.min(1, LADO_DE_LECTURA / Math.max(logo.width, logo.height));
+    const lienzo = document.createElement("canvas");
+    lienzo.width = Math.max(1, Math.round(logo.width * e));
+    lienzo.height = Math.max(1, Math.round(logo.height * e));
+    const c = lienzo.getContext("2d", { willReadFrequently: true });
+    if (!c) return false;
+    c.drawImage(logo, 0, 0, lienzo.width, lienzo.height);
+    return logoClaro(c.getImageData(0, 0, lienzo.width, lienzo.height).data);
+  } catch {
+    return false;
+  }
 }
 
 /** Las palabras que no cuentan para las iniciales: Banco de la Plaza es BP. */
@@ -301,11 +367,15 @@ export function anchoDeLaPlaca(logo: { width: number; height: number } | null): 
   return Math.min(PLACA.anchoMaximo, Math.max(PLACA.alto, pedido));
 }
 
-/** La placa blanca con el logo, entero y centrado en su aire, o con las iniciales en tinta. Devuelve su ancho. */
+/**
+ * La placa con el logo, entero y centrado en su aire, o con las iniciales en tinta. Es blanca, salvo con un logo claro sobre
+ * transparente, que va sobre la oscura. Devuelve su ancho.
+ */
 function placa(c: Ctx, marca: string, logo: ImageBitmap | null): number {
   const { y, alto, aire, sombra } = PLACA;
   const ancho = anchoDeLaPlaca(logo);
-  calcomania(c, M, y, ancho, alto, C.blanco, 0, sombra, () => {
+  const fondo = logo && esClaro(logo) ? PLACA_OSCURA : C.blanco;
+  calcomania(c, M, y, ancho, alto, fondo, 0, sombra, () => {
     if (logo) {
       const e = Math.min((ancho - 2 * aire) / logo.width, (alto - 2 * aire) / logo.height);
       const w = Math.round(logo.width * e);
