@@ -123,6 +123,10 @@ interface Vuelta {
   /** La marca de su premio ya salió, y cuándo (en la hora del show), para el rebote de la medalla. */
   didMarca: boolean;
   marcaEn: number;
+  /** Cuándo dijo el relator su última línea en este giro, en la hora del giro. */
+  ultimaLinea: number;
+  /** El golpe y el clac de la traba o la parada falsa ya sonaron (en los giros de lugar van aparte de su línea). */
+  golpeTraba: boolean;
 }
 
 /**
@@ -189,6 +193,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     saidLast: false,
     didMarca: false,
     marcaEn: -Infinity,
+    ultimaLinea: -Infinity,
+    golpeTraba: false,
   }));
   let vi = 0;
   /** El giro en curso. */
@@ -775,6 +781,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     for (const W of vueltas) {
       W.didLock = true;
       W.saidPeg = true;
+      W.golpeTraba = true;
       W.saidLast = true;
       if (!W.didMarca) {
         W.didMarca = true;
@@ -897,19 +904,23 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
    */
   function frasesDeLugar(W: Vuelta): [number, () => void][] {
     const k = W.k + 1;
+    const decir = (msg: string, heat: number): void => {
+      S.say(msg, heat);
+      W.ultimaLinea = horaDe(W);
+    };
     return [
       [
         0,
         () => {
-          S.say(T[getLang()].cSapNext(k, winners.length), k === 2 ? 0.6 : 0.7);
+          decir(T[getLang()].cSapNext(k, winners.length), k === 2 ? 0.6 : 0.7);
           beep(note(8 + (k % 4)), 0.12, "sine", 0.04);
         },
       ],
-      [W.ti.spin, () => S.say(t("cWheelGo"), 0.45)],
+      [W.ti.spin, () => decir(t("cWheelGo"), 0.45)],
       [
         W.ti.creep,
         () => {
-          S.say(t("cWheelLast"), 0.8);
+          decir(t("cWheelLast"), 0.8);
           W.namedCur = cur;
         },
       ],
@@ -936,11 +947,25 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // nombra hasta que se traba: después la rueda a veces se queda en el
     // último nombrado y a veces avanza al siguiente. Quien ya ganó pasa bajo la
     // flecha pero no se nombra.
-    if (hl >= ti.creep + 0.6 && hl < ti.hold && w < 2.5 && cur !== V.namedCur) {
+    if (V.k === 0) {
+      if (hl >= ti.creep + 0.6 && hl < ti.hold && w < 2.5 && cur !== V.namedCur) {
+        V.namedCur = cur;
+        if (!tomadaUnidad(cur)) S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);
+      }
+    } else if (hl >= ti.creep && hl < ti.hold && cur !== V.namedCur) {
+      // En los giros de lugar, que van en segundos reales, un gajo se nombra al
+      // entrar en él, nunca uno en el que ya estaba: al bajar de 2,5 gajos por
+      // segundo se nombraba el gajo de ese momento, y el siguiente podía entrar
+      // enseguida (el auditor exigente midió dos nombres a 0,05 s). Así cada
+      // nombre dura al menos 0,4 s. En el primer giro el reloj va estirado y eso
+      // no pasa: queda como siempre.
       V.namedCur = cur;
-      if (!tomadaUnidad(cur)) S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);
+      if (hl >= ti.creep + 0.6 && w < 2.5 && !tomadaUnidad(cur)) {
+        S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);
+        V.ultimaLinea = hl;
+      }
     }
-    if (hl >= ti.hold && !V.saidPeg) {
+    if (V.k === 0 && hl >= ti.hold && !V.saidPeg) {
       V.saidPeg = true;
       S.say(V.plan.falsa ? T[getLang()].cWheelFalse(etiqueta(cur)) : t("cWheelPeg"), 0.9);
       cam.punch(0.06);
@@ -949,6 +974,22 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       if (V.plan.falsa) {
         beep(note(5), 0.07, "square", 0.05);
         beep(note(0), 0.25, "sine", 0.06);
+      }
+    }
+    if (V.k > 0 && hl >= ti.hold) {
+      // El golpe y el clac de la traba, a su hora; la línea, 0,4 s después del último nombre si acaba de decirse uno.
+      if (!V.golpeTraba) {
+        V.golpeTraba = true;
+        cam.punch(0.06);
+        if (V.plan.falsa) {
+          beep(note(5), 0.07, "square", 0.05);
+          beep(note(0), 0.25, "sine", 0.06);
+        }
+      }
+      if (!V.saidPeg && hl >= V.ultimaLinea + 0.4) {
+        V.saidPeg = true;
+        S.say(V.plan.falsa ? T[getLang()].cWheelFalse(etiqueta(cur)) : t("cWheelPeg"), 0.9);
+        V.ultimaLinea = hl;
       }
     }
     // La parada falsa se resuelve: se destraba y avanza uno o dos gajos, o se

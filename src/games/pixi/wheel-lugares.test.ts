@@ -5,7 +5,7 @@ import { select } from "../../protocol/select";
 import { writeStory } from "../drama";
 import { gajoDe, repartir } from "../wheel-layout";
 import { sembrar, semillaDe } from "./kit/azar";
-import { TIEMPOS_LUGAR, TIEMPOS_ULTIMO } from "./wheel-beats";
+import { COMPLETO, TIEMPOS_LUGAR, TIEMPOS_ULTIMO } from "./wheel-beats";
 import { planWheelMotion } from "./wheel-motion";
 import { azarDelLugar, gajoTomado, personasDe, planDeLaCadena, planGiro, ruedaDe, unidadDe, type PlanDeGiro, type Rueda } from "./wheel-lugares";
 
@@ -67,10 +67,12 @@ const flecha = (g: PlanDeGiro, t: number): number => g.startSeg + g.mov.pos(t);
 /**
  * Lo que dice el relator en un giro, como `wheel.ts`: desde 0,6 s después de empezar el último tramo y hasta trabarse, el
  * gajo que pasa a paso de hombre (menos de 2,5 gajos por segundo), sin los de quien ya ganó, y en la parada falsa el
- * señuelo. Devuelve el último nombrado, el señuelo, el gajo trabado y el del arranque del último tramo.
+ * señuelo. En los giros de lugar, un gajo se nombra solo al entrar en él, nunca uno en el que ya estaba. Devuelve el
+ * último nombrado, el señuelo, el gajo trabado y el del arranque del último tramo.
  */
 function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: number | null; trabado: number; creep: number; creepSeg: number } {
   const ti = g.tiempos;
+  const deLugar = ti !== COMPLETO;
   const unidadEn = (t: number): number => unidadDe(r, Math.floor(flecha(g, t)));
   const creepSeg = Math.floor(flecha(g, ti.creep));
   const creep = unidadDe(r, creepSeg);
@@ -78,7 +80,12 @@ function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: numb
   let ultimo: number | null = null;
   for (let t = ti.creep; t < ti.hold; t += 1 / 60) {
     const cur = unidadEn(t);
-    if (t >= ti.creep + 0.6 && g.mov.speed(t) < 2.5 && cur !== nombrado) {
+    if (cur === nombrado) continue;
+    const sePuede = t >= ti.creep + 0.6 && g.mov.speed(t) < 2.5;
+    if (deLugar) {
+      nombrado = cur;
+      if (sePuede && !gajoTomado(r, Math.floor(flecha(g, t)), g.tomados)) ultimo = cur;
+    } else if (sePuede) {
       nombrado = cur;
       if (!gajoTomado(r, Math.floor(flecha(g, t)), g.tomados)) ultimo = cur;
     }
