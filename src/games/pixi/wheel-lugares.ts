@@ -118,7 +118,9 @@ export function planGiro(o: EntradaDeGiro): PlanDeGiro {
   const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
   const tiempos = o.tiempos ?? COMPLETO;
   const evitar = tomados.size ? (k: number): boolean => gajoTomado(r, Math.floor(landing) - k, tomados) : undefined;
-  const mov = planWheelMotion({ segs, ciclo: grupos ? segs : n, startSeg, landing, falsa, rng, tiempos, ...(evitar ? { evitar } : {}) });
+  // Lo que avanza después de trabarse se cuenta en gajos libres de otros: ni tomados ni de quien gana (`wheel-motion.ts`).
+  const propio = (k: number): boolean => unidadDe(r, Math.floor(landing) - k) === unidad;
+  const mov = planWheelMotion({ segs, ciclo: grupos ? segs : n, startSeg, landing, falsa, rng, tiempos, ...(evitar ? { evitar, propio } : {}) });
   return { arco: story.arc, falsa, ganador, unidad, startSeg, winSeg, landing, mov, tiempos, tomados };
 }
 

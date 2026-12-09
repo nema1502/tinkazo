@@ -31,9 +31,14 @@
  * (`COMPLETO`, en segundos de juego) o los de un giro de lugar, cuando todos los
  * premios van en un solo show (`TIEMPOS_LUGAR` y `TIEMPOS_ULTIMO`, en segundos
  * reales). Los umbrales en gajos por segundo van en el reloj de cada giro. Y con
- * `evitar`, la rueda nunca amaga ni se traba en el gajo de quien ya ganó: el
- * avance pasa al otro posible (uno o dos gajos), y si tampoco puede, a cero, el
- * del ganador, que siempre vale.
+ * `evitar`, la rueda nunca amaga ni se traba en el gajo de quien ya ganó: lo que
+ * avanza después se cuenta en gajos libres de otros (ni tomados ni de quien gana),
+ * con las mismas probabilidades de siempre, y pasa por encima de los tomados. Así
+ * la probabilidad de quedarse en el gajo trabado no depende de cuáles vecinos
+ * están tomados (revisión de la rama, vuelta 1: bajar a cero cuando los dos de
+ * al lado estaban tomados hacía ganar al trabado dos de cada tres veces). Si
+ * para eso hace falta recorrer más, el último tramo suma vueltas enteras de
+ * nombres: el gajo bajo la flecha al empezar el último tramo no cambia.
  */
 import { COMPLETO, type TiemposGiro } from "./wheel-beats";
 
@@ -85,6 +90,11 @@ export interface WheelMotionInput {
    * avance pasa al otro posible o a cero. Sin esto, el azar se gasta como siempre.
    */
   evitar?: (k: number) => boolean;
+  /**
+   * Con `evitar`: si el gajo `floor(landing) - k` es otro gajo de quien gana. Tampoco cuenta como gajo libre: la rueda
+   * no se traba en un gajo de quien gana para después ir a otro suyo.
+   */
+  propio?: (k: number) => boolean;
 }
 
 /**
@@ -98,30 +108,32 @@ function avance(k: number, u: number, x: number, s0: number, s1: number): number
   return k + u - (s0 + (s1 - s0) * x);
 }
 
-/**
- * Cuántos gajos avanza después de trabarse o amagar, si el gajo de `k` es de quien ya ganó: el otro avance de uno o
- * dos, y si los dos están tomados, tres (pasa por encima de los dos), siempre que se `pueda`; si no, cero, y gana el
- * gajo donde se trabó. Bajar siempre a cero hacía que el gajo trabado y el señuelo ganaran más que en el primer giro:
- * con cinco personas, en el tercer premio, el trabado ganaba casi tres de cada cuatro veces (`wheel-lugares.test.ts`).
- */
-function sinTomados(k: number, tomado: (k: number) => boolean, puede: (k: number) => boolean): number {
-  if (!tomado(k)) return k;
-  for (const otro of k === 1 ? [2, 3] : [1, 3]) if (puede(otro) && !tomado(otro)) return otro;
-  return 0;
-}
-
 export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   const { segs, rng, falsa } = o;
   const ti = o.tiempos ?? COMPLETO;
   /** Si el gajo `k` lugares antes del que gana es de quien ya ganó. Sin `evitar`, ninguno. */
   const tomado = (k: number): boolean => !!o.evitar && k > 0 && o.evitar(k);
+  /**
+   * Con `evitar`, cuántos gajos hay hasta el `kl`-ésimo gajo libre antes del que gana: ni tomado ni de quien gana. Sin
+   * nada tomado es `kl`. Si no hay tantos libres de otros, cero: gana el gajo donde se trabó.
+   */
+  const libre = (kl: number): number => {
+    let j = 0;
+    for (let vistos = 0; vistos < kl; ) {
+      if (++j >= segs) return 0;
+      if (!tomado(j) && !o.propio?.(j)) vistos++;
+    }
+    return j;
+  };
   const ciclo = Math.max(1, Math.round(o.ciclo));
   // Una vuelta entera de nombres, o varias si son pocos: con dos personas, ocho gajos.
   const span = ciclo * Math.ceil(8 / ciclo);
   // Lo mínimo que le falta: el de siempre, o el que piden los tramos, sin pasar nunca de lo que le falta con veinticuatro
   // gajos (L_MIN + 24), que es para lo que está medido el último tramo.
   const lMin = ti.arrastreMinimo === undefined ? L_MIN : Math.max(L_MIN, Math.min(ti.arrastreMinimo, L_MIN + 24 - span));
-  const L = lMin + span * rng();
+  // Con `evitar` puede crecer de a vueltas enteras de nombres (`span`), para que quepa lo que avanza por encima de los
+  // tomados: el gajo bajo la flecha al empezar el último tramo es el mismo.
+  let L = lMin + span * rng();
   /** Dónde cae la flecha dentro de su gajo, de 0 a 1. */
   const u = ((o.landing % 1) + 1) % 1;
   const Dc = (falsa ? ti.hold : ti.lock) - ti.creep;
@@ -133,14 +145,17 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   let q: number;
   if (falsa) {
     // La parada falsa: se queda en el gajo nombrado, o se destraba y avanza
-    // uno o dos. Lo que avanza no pasa de dos gajos, salvo para no amagar en
-    // quien ya ganó (`sinTomados`).
+    // uno o dos. Con quien ya ganó, uno o dos gajos libres de otros (`libre`).
     const r = rng();
     let k = r < 0.35 ? 0 : r < 0.8 || u > 0.75 ? 1 : 2;
-    k = sinTomados(k, tomado, (j) => j === 1 || u <= 0.75);
+    if (o.evitar) k = libre(k);
     seQueda = k === 0;
-    despues = seQueda ? TIEMBLA : avance(k, u, rng(), k >= 2 ? Math.max(0.15, u + 0.05) : 0.15, 0.85);
+    // Con k de dos o más, la flecha amaga después de `u` en su gajo, sin pasar de 0,8 (sin `evitar`, k = 2 solo con u
+    // hasta 0,75: el tope no cambia nada).
+    despues = seQueda ? TIEMBLA : avance(k, u, rng(), k >= 2 ? Math.min(0.8, Math.max(0.15, u + 0.05)) : 0.15, 0.85);
     q = ti.formaFalsa ?? Q0;
+    // Lo que se arrastra hasta amagar no baja de lo mínimo, aunque después avance por encima de los tomados.
+    if (o.evitar) while (L - despues < lMin) L += span;
   } else {
     // Sin parada falsa, la rueda llega a trabarse y se sigue arrastrando: la
     // mitad de las veces se queda en ese gajo, y si no pasa al siguiente o,
@@ -148,12 +163,16 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     // con la forma más pareja del arrastre, como mucho un octavo de eso.
     const r = rng();
     const x = rng();
+    let k = r < 0.5 ? 0 : r < 0.9 ? 1 : 2;
+    while (k > 0 && avance(k, u, 1, 0.12, 0.88) > L * resto ** (Q_MIN + 1)) k--;
+    // Con quien ya ganó, se cuenta en gajos libres de otros, con el mismo recorte de antes (que no depende de cuáles están
+    // tomados), y el último tramo suma vueltas enteras si hace falta para pasar por encima.
+    if (o.evitar) {
+      k = libre(k);
+      while (avance(k, u, 1, 0.12, 0.88) > L * resto ** (Q_MIN + 1)) L += span;
+    }
     const tope = L * resto ** (Q_MIN + 1);
     const piso = L * resto ** (Q_MAX + 1);
-    let k = r < 0.5 ? 0 : r < 0.9 ? 1 : 2;
-    while (k > 0 && avance(k, u, 1, 0.12, 0.88) > tope) k--;
-    // Nunca se traba en el gajo de quien ya ganó (`sinTomados`).
-    k = sinTomados(k, tomado, (j) => avance(j, u, 1, 0.12, 0.88) <= tope);
     despues = Math.min(tope, Math.max(piso, avance(k, u, x, 0.12, Math.min(0.88, k + u - piso))));
     // Con mucho por recorrer y la flecha cerca del borde de su gajo, lo mínimo que avanza (el piso) la deja trabada en
     // el gajo de antes. Si ese es de quien ya ganó, avanza menos: se traba adentro del gajo que gana.

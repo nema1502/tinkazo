@@ -7,7 +7,7 @@ import { beep, beepFor, fanfare, note } from "../../sound";
 import { WINNER_HOLD, shorten, winnersLabel } from "../overlay";
 import { formaQueEntra } from "../nombres";
 import { gajoDe } from "../wheel-layout";
-import { T_CREEP, T_CROWN, T_SETTLE, T_SPIN, T_WIND, beatFor, type BeatReason, type TiemposGiro } from "./wheel-beats";
+import { T_CREEP, T_CROWN, T_SETTLE, T_SPIN, T_WIND, beatFor, nombraAlEntrar, sePuedeNombrar, type BeatReason, type TiemposGiro } from "./wheel-beats";
 import { lugarDe } from "./kit/respuestas";
 import { exponerNino } from "./nino";
 import { W0 } from "./wheel-motion";
@@ -992,8 +992,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // nombra hasta que se traba: después la rueda a veces se queda en el
     // último nombrado y a veces avanza al siguiente. Quien ya ganó pasa bajo la
     // flecha pero no se nombra.
-    if (V.k === 0) {
-      if (hl >= ti.creep + 0.6 && hl < ti.hold && w < 2.5 && cur !== V.namedCur) {
+    // Cuándo se nombra sale de `wheel-beats.ts` (`sePuedeNombrar`, `nombraAlEntrar`), lo mismo que mide la prueba de
+    // delatores del plan.
+    const alEntrar = nombraAlEntrar(ti);
+    if (!alEntrar) {
+      if (sePuedeNombrar(ti, hl, w) && cur !== V.namedCur) {
         V.namedCur = cur;
         if (!tomadaUnidad(cur)) S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);
       }
@@ -1005,12 +1008,12 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       // nombre dura al menos 0,4 s. En el primer giro el reloj va estirado y eso
       // no pasa: queda como siempre.
       V.namedCur = cur;
-      if (hl >= ti.creep + 0.6 && w < 2.5 && !tomadaUnidad(cur)) {
+      if (sePuedeNombrar(ti, hl, w) && !tomadaUnidad(cur)) {
         S.say(T[getLang()].cWheelOn(etiqueta(cur)), 0.55);
         V.ultimaLinea = hl;
       }
     }
-    if (V.k === 0 && hl >= ti.hold && !V.saidPeg) {
+    if (!alEntrar && hl >= ti.hold && !V.saidPeg) {
       V.saidPeg = true;
       S.say(V.plan.falsa ? T[getLang()].cWheelFalse(etiqueta(cur)) : t("cWheelPeg"), 0.9);
       cam.punch(0.06);
@@ -1021,7 +1024,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         beep(note(0), 0.25, "sine", 0.06);
       }
     }
-    if (V.k > 0 && hl >= ti.hold) {
+    if (alEntrar && hl >= ti.hold) {
       // El golpe y el clac de la traba, a su hora; la línea, 0,4 s después del último nombre si acaba de decirse uno.
       if (!V.golpeTraba) {
         V.golpeTraba = true;

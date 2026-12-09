@@ -93,6 +93,14 @@ describe("la ruleta que gira una vez por premio", () => {
     }
   });
 
+  it("el relator nombra con las reglas de wheel-beats.ts, las mismas que mide la prueba de delatores del plan", () => {
+    const decir = cuerpo("sayIfDue");
+    expect(decir).toContain("const alEntrar = nombraAlEntrar(ti);");
+    expect(decir.match(/sePuedeNombrar\(ti, hl, w\)/g)).toHaveLength(2);
+    // Ni el 0,6 ni el 2,5 escritos a mano: si cambian, cambian para los dos.
+    expect(decir).not.toMatch(/creep \+ 0\.6|w < 2\.5/);
+  });
+
   it("los sonidos de después se cancelan al cerrar el estadio", () => {
     expect(sinComentarios).not.toMatch(/(^|[^.\w])setTimeout\(\(\) =>/m);
     expect(sinComentarios).toContain("S.onCleanup(() => pendientes.forEach((x) => clearTimeout(x)));");

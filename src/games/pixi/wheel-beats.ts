@@ -121,6 +121,23 @@ export const TIEMPOS_ULTIMO: Readonly<TiemposGiro> = Object.freeze({
   falsa: 1.55,
 });
 
+/**
+ * Cuándo nombra el relator el gajo que pasa bajo la flecha. Lo usan `wheel.ts` y la medida de delatores del plan
+ * (`wheel-lugares.test.ts`), así lo que se mide es lo que se dice: desde 0,6 s después de empezar el último tramo y
+ * hasta trabarse, a menos de 2,5 gajos por segundo (cada nombre dura al menos 0,4 s), y sin nombrar a quien ya ganó.
+ */
+export const NOMBRA_TRAS_EL_ARRASTRE = 0.6;
+export const NOMBRA_BAJO_DE = 2.5;
+/** Si a la hora `t` de un giro con estos tramos, a `w` gajos por segundo, se puede nombrar el gajo que pasa. */
+export const sePuedeNombrar = (ti: Readonly<TiemposGiro>, t: number, w: number): boolean =>
+  t >= ti.creep + NOMBRA_TRAS_EL_ARRASTRE && t < ti.hold && w < NOMBRA_BAJO_DE;
+/**
+ * En los giros de lugar (en segundos reales) un gajo se nombra solo al entrar en él: al bajar de 2,5 gajos por segundo
+ * dentro de un gajo, el siguiente podía entrar enseguida y dos nombres se pisaban. En el giro de siempre, el reloj va
+ * estirado y se nombra el gajo de ese momento, como siempre.
+ */
+export const nombraAlEntrar = (ti: Readonly<TiemposGiro>): boolean => ti !== COMPLETO;
+
 export type BeatKind = "shake" | "punch" | "push" | "none";
 export type BeatReason = "tease" | "lock" | "crown";
 

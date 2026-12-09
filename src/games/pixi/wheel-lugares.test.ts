@@ -5,7 +5,7 @@ import { select } from "../../protocol/select";
 import { writeStory } from "../drama";
 import { gajoDe, repartir } from "../wheel-layout";
 import { sembrar, semillaDe } from "./kit/azar";
-import { COMPLETO, TIEMPOS_LUGAR, TIEMPOS_ULTIMO } from "./wheel-beats";
+import { COMPLETO, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, nombraAlEntrar, sePuedeNombrar } from "./wheel-beats";
 import { planWheelMotion } from "./wheel-motion";
 import { azarDelLugar, gajoTomado, personasDe, planDeLaCadena, planGiro, ruedaDe, unidadDe, type PlanDeGiro, type Rueda } from "./wheel-lugares";
 
@@ -70,9 +70,10 @@ const flecha = (g: PlanDeGiro, t: number): number => g.startSeg + g.mov.pos(t);
  * señuelo. En los giros de lugar, un gajo se nombra solo al entrar en él, nunca uno en el que ya estaba. Devuelve el
  * último nombrado, el señuelo, el gajo trabado y el del arranque del último tramo.
  */
-function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: number | null; trabado: number; creep: number; creepSeg: number } {
+function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: number | null; trabado: number; trabadoSeg: number; creep: number; creepSeg: number } {
   const ti = g.tiempos;
-  const deLugar = ti !== COMPLETO;
+  // Las reglas de `wheel.ts`, del mismo módulo (`wheel-beats.ts`): lo que se mide es lo que se dice.
+  const deLugar = nombraAlEntrar(ti);
   const unidadEn = (t: number): number => unidadDe(r, Math.floor(flecha(g, t)));
   const creepSeg = Math.floor(flecha(g, ti.creep));
   const creep = unidadDe(r, creepSeg);
@@ -81,7 +82,7 @@ function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: numb
   for (let t = ti.creep; t < ti.hold; t += 1 / 60) {
     const cur = unidadEn(t);
     if (cur === nombrado) continue;
-    const sePuede = t >= ti.creep + 0.6 && g.mov.speed(t) < 2.5;
+    const sePuede = sePuedeNombrar(ti, t, g.mov.speed(t));
     if (deLugar) {
       nombrado = cur;
       if (sePuede && !gajoTomado(r, Math.floor(flecha(g, t)), g.tomados)) ultimo = cur;
@@ -90,9 +91,10 @@ function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: numb
       if (!gajoTomado(r, Math.floor(flecha(g, t)), g.tomados)) ultimo = cur;
     }
   }
-  const trabado = unidadEn(ti.hold);
+  const trabadoSeg = Math.floor(flecha(g, ti.hold));
+  const trabado = unidadDe(r, trabadoSeg);
   const senuelo = g.falsa ? trabado : null;
-  return { ultimo: senuelo ?? ultimo, senuelo, trabado, creep, creepSeg };
+  return { ultimo: senuelo ?? ultimo, senuelo, trabado, trabadoSeg, creep, creepSeg };
 }
 
 describe("el plan de cada giro", () => {
@@ -190,6 +192,54 @@ describe("el plan de cada giro", () => {
     expect(azarDelLugar(ronda, 2)()).not.toBe(azarDelLugar(ronda, 3)());
     expect(azarDelLugar(ronda, 2)()).toBe(azarDelLugar(ronda, 2)());
   });
+});
+
+describe("el gajo trabado y el señuelo no dependen de qué vecinos están tomados", () => {
+  /**
+   * Quien mira sabe quiénes ya ganaron y ve el gajo donde la rueda se traba o amaga, antes de la marca. Si los gajos que
+   * siguen están tomados, la rueda no puede avanzar a ellos: hasta la revisión de la rama (vuelta 1) bajaba a cero, y con
+   * los dos siguientes tomados el trabado ganaba dos de cada tres veces. Por cada patrón de tomados en los tres gajos
+   * que siguen al trabado, la tasa con que gana, contra la del primer giro con la misma gente (el giro de un premio, la
+   * vara), con el umbral de `scripts/lib/delatores.mjs`, sin pedirle tamaño y corregido por los patrones que se miran.
+   */
+  const RONDAS_P = 3000;
+  for (const n of [5, 8, 12]) {
+    it(`con ${n} personas y tres premios, en los giros 2 y 3`, () => {
+      const gen = sembrar(7000 + n);
+      const vara = { trabado: { a: 0, n: 0 }, senuelo: { a: 0, n: 0 } };
+      const vistos: { senal: "trabado" | "senuelo"; patron: string; acierta: boolean }[] = [];
+      for (let i = 0; i < RONDAS_P; i++) {
+        const s = show(hex(gen), n, 3);
+        s.giros.forEach((g, k) => {
+          const v = relato(s.rueda, g);
+          const senal = g.falsa ? "senuelo" : "trabado";
+          const acierta = personasDe(s.rueda, v.trabado).includes(g.ganador);
+          if (k === 0) {
+            vara[senal].n++;
+            if (acierta) vara[senal].a++;
+            return;
+          }
+          const patron = [1, 2, 3].map((d) => (gajoTomado(s.rueda, v.trabadoSeg + d, g.tomados) ? "T" : "-")).join("");
+          vistos.push({ senal, patron, acierta });
+        });
+      }
+      const grupos = new Map<string, { acierta: boolean; azar: number }[]>();
+      for (const x of vistos) {
+        const clave = `${x.senal} ${x.patron}`;
+        const azar = vara[x.senal].a / vara[x.senal].n;
+        grupos.set(clave, [...(grupos.get(clave) ?? []), { acierta: x.acierta, azar }]);
+      }
+      const medidos = [...grupos.entries()].filter(([, o]) => o.length >= 40);
+      // Los patrones con los vecinos tomados tienen que aparecer: si no, la prueba no mira lo que dice mirar.
+      expect(medidos.some(([clave]) => /T/.test(clave))).toBe(true);
+      const mal: string[] = [];
+      for (const [clave, o] of medidos) {
+        const r = juzgar(medir(o), medidos.length, { tamano: false });
+        if (r.veredicto === "delator") mal.push(`${clave}: ${(o.filter((x) => x.acierta).length / o.length).toFixed(3)} de ${o.length}, el primer giro ${(o[0]?.azar ?? 0).toFixed(3)}`);
+      }
+      expect(mal).toEqual([]);
+    });
+  }
 });
 
 describe("delatores a nivel del plan: los giros 2 y 3", () => {
