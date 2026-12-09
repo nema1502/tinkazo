@@ -25,6 +25,7 @@
  * Uso:
  *   CDP_PORT=<puerto> node scripts/audit-espectador.mjs --base http://localhost:4173 [--out DIR] [--sin-red]
  *     [--escenarios normal,rapido,tarde,cambio] [--servicio-nuevo] [--solo-de-verdad] [--json ARCHIVO]
+ *     [--nw 3 --juego wheel]   el sorteo normal con tres premios y la ruleta: el celular gira una vez por premio
  *
  * `--sin-red` corre solo lo de antes (un par de minutos, sin sellar nada). Cada sorteo de verdad tarda unos tres
  * minutos: el sello, la ronda y el show en las dos pestañas. Sale con código 1 si algo falla.
@@ -47,6 +48,13 @@ const soloDeVerdad = args.includes("--solo-de-verdad");
 const servicioNuevo = args.includes("--servicio-nuevo");
 const escenarios = opt("--escenarios", "normal").split(",").filter(Boolean);
 const archivoJson = opt("--json", "");
+/**
+ * `--nw 3`: el sorteo normal con tres premios. La sala ve el primero en su show (y los demás con Siguiente premio); el
+ * celular juega los tres en un solo show, y con la ruleta gira una vez por premio (issue 424): el primer giro va a la par
+ * de la sala y su corona, con todos, llega después de la de la sala. `--juego wheel` lo juega con la ruleta.
+ */
+const premios = Math.max(1, Math.floor(Number(opt("--nw", "1")) || 1));
+const juegoPedido = opt("--juego", "");
 /** Lo medido en cada sorteo de verdad. */
 const medidas = [];
 
@@ -222,7 +230,7 @@ async function deVerdad(browser, escenario, n) {
   const modo = await sala.eval("String(sessionStorage.getItem('tinkazo.red'))");
   if (!check(`${nombre}: la sala está en Prueba`, modo === "prueba", modo)) return null;
   await conectarCuentaDePrueba(sala);
-  await sala.eval(`document.getElementById('nw').value = '1'; document.getElementById('nw').dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('btn-sample').click(); true`);
+  await sala.eval(`document.getElementById('nw').value = '${premios}'; document.getElementById('nw').dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('btn-sample').click(); true`);
   await sleep(900);
   await sala.eval("document.getElementById('btn-freeze').click(); true");
   const sellada = await sala.waitFor(
@@ -231,7 +239,13 @@ async function deVerdad(browser, escenario, n) {
   );
   if (!check(`${nombre}: la lista quedó sellada`, sellada.ok, sellada.ok ? `${(sellada.elapsed / 1000).toFixed(1)} s` : await sala.eval("(document.getElementById('seal-status') || {}).textContent || ''"))) return null;
   const id = await sala.eval("((document.getElementById('wait-id') || {}).textContent || '').match(/\\d+/)?.[0] || ''");
-  info(`sorteo #${id}`);
+  info(`sorteo #${id}${premios > 1 ? `, con ${premios} premios` : ""}`);
+  // Con `--juego`, la sala elige ese juego antes de abrir la espera (el QR lleva el juego elegido).
+  if (juegoPedido) {
+    const elegido = await sala.eval(`(() => { const b = document.getElementById('g-${juegoPedido}'); if (!b) return false; b.click(); return true; })()`);
+    await sleep(800);
+    check(`${nombre}: la sala eligió ${juegoPedido}`, elegido === true);
+  }
 
   if (!(await sala.eval("!!document.querySelector('.espera')"))) await sala.eval("document.getElementById('btn-espera').click(); true");
   if (!check(`${nombre}: la espera en grande abre`, (await sala.waitFor("document.querySelector('.espera')", 15000)).ok)) return null;
@@ -372,7 +386,11 @@ async function deVerdad(browser, escenario, n) {
   if (escenario !== "tarde") await sala.waitFor("document.querySelector('.sala.pantalla')", 30000);
   const enSala = JSON.parse(await sala.eval("JSON.stringify((() => { const g = [...document.querySelectorAll('.sala.pantalla .pantalla-nombre')]; return (g.length ? g : [...document.querySelectorAll('#winner-cards .winner-name')]).map((e) => e.textContent.trim()); })())"));
   const enCel = JSON.parse(await cel.eval("JSON.stringify([...document.querySelectorAll('.espectador-ganadores li')].map((e) => e.textContent.trim()))"));
-  check(`${nombre}: los ganadores del celular son los de la sala`, enSala.length > 0 && JSON.stringify(enSala) === JSON.stringify(enCel), `sala ${enSala.join(", ")} · celular ${enCel.join(", ")}`);
+  // Con varios premios la sala muestra los que ya vio (el primero) y el celular todos: los de la sala, primeros y en orden.
+  const coinciden = premios > 1
+    ? enSala.length > 0 && enCel.length === premios && enSala.every((x, i) => x === enCel[i])
+    : enSala.length > 0 && JSON.stringify(enSala) === JSON.stringify(enCel);
+  check(`${nombre}: los ganadores del celular son los de la sala`, coinciden, `sala ${enSala.join(", ")} · celular ${enCel.join(", ")}`);
   check(`${nombre}: sin errores en la consola de las dos pestañas`, sala.exceptions.length === 0 && cel.exceptions.length === 0, [...sala.exceptions, ...cel.exceptions].join(" | ").slice(0, 200));
   await cel.screenshot(join(outDir, `${nombre}-cel-5-lo-que-salio-390.png`));
   check(`${nombre}: al terminar, en el celular una sola acción principal`, (await cel.eval("document.querySelectorAll('.espectador button.primary').length")) <= 1);
