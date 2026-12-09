@@ -42,7 +42,7 @@ export const DESTINOS = [
   { id: "tinkazo-app", url: "https://tinkazo.app/", camino: "tinkazo.app", titulo: "Tinkazo, sorteos que cualquiera puede comprobar", principal: true },
   { id: "demo-carrera", url: "https://tinkazo.app/?demo=race", camino: "tinkazo.app/?demo=race", titulo: "Mirar un sorteo en vivo: la carrera de llamas" },
   { id: "comprobar", url: "https://tinkazo.app/sorteo-verificable.html", camino: "tinkazo.app/sorteo-verificable.html", titulo: "Comprobar un sorteo, paso a paso" },
-  { id: "juegos", url: "https://tinkazo.app/juegos.html", camino: "tinkazo.app/juegos.html", titulo: "Los diez juegos de Tinkazo" },
+  { id: "juegos", url: "https://tinkazo.app/juegos.html", camino: "tinkazo.app/juegos.html", titulo: "Los juegos de Tinkazo" },
   { id: "instagram", url: "https://www.instagram.com/tinkazo.app/", camino: "instagram.com/tinkazo.app", titulo: "Instagram de Tinkazo" },
 ];
 
@@ -105,7 +105,7 @@ const LLEVA = {
   "tinkazo-app": { es: "La portada: ahí se pega la lista, se entra con una cuenta y se sortea. Participar es gratis, siempre.", en: "The home page, where you paste the list, sign in with an account and run the draw. Joining is free, always." },
   "demo-carrera": { es: "Mirá uno en vivo: un sorteo de ejemplo con la carrera de llamas. No graba nada.", en: "Watch one live: an example draw with the llama race. It saves nothing." },
   comprobar: { es: "Comprobalo vos: cómo cualquiera comprueba un sorteo, paso a paso.", en: "Check it yourself: how anyone checks a draw, step by step." },
-  juegos: { es: "Los diez juegos con que se cuenta el sorteo.", en: "The ten games that tell the draw." },
+  juegos: { es: "Los juegos con que se cuenta el sorteo.", en: "The reveals that tell the draw." },
   instagram: { es: "Seguinos: nuestro Instagram, @tinkazo.app.", en: "Follow us: our Instagram, @tinkazo.app." },
 };
 const lineasDestinos = (lang, principal) => DESTINOS.filter((d) => !!d.principal === principal)

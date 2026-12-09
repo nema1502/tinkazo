@@ -972,10 +972,11 @@ export interface IdentidadDelJuego {
 const vueltas = (de: number, a: number): readonly (readonly AcordeId[])[] => VUELTAS_PENTATONICAS.slice(de, a);
 
 /**
- * Los diez juegos del selector de hoy, en el orden del selector (`index.html`): los que se eligen escuchando. Van
- * primero en `IDENTIDADES`. Después siguen los que salieron del selector y abren con `?demo=`.
+ * Los siete juegos del selector de hoy, en el orden del selector (`index.html`): los que se eligen escuchando. Van
+ * primero en `IDENTIDADES`. Después siguen los que salieron del selector y abren con `?demo=` (la chovena, el
+ * teleférico y La Entrada el 8 de diciembre de 2026, y los de antes).
  */
-export const IDENTIDADES_DEL_SELECTOR: readonly string[] = ["race", "sapo", "trompo", "chovena", "pinata", "wheel", "teleferico", "oruro", "guajojo", "toborochi"];
+export const IDENTIDADES_DEL_SELECTOR: readonly string[] = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"];
 
 /**
  * La identidad de cada juego: el mismo huayño de banda con distinta cara. La carrera lleva el huayño del altiplano
@@ -987,13 +988,13 @@ export const IDENTIDADES: Readonly<Record<string, IdentidadDelJuego>> = {
   race: { juego: "race", bpm: [100, 112, 124], umbrales: [0.3, 0.62], capas: { bombo: 1, bajo: 1, charango: 1, zampona: 1, caja: 0.7, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.6, vueltas: vueltas(0, 2), ritmos: ["huayño"], instrumentos: ["charango", "zampoña", "bombo"] },
   sapo: { juego: "sapo", bpm: [96, 108, 120], umbrales: [0.32, 0.62], capas: { bombo: 1, bajo: 1, charango: 0.9, zampona: 0.8, caja: 0.8, palmas: 0.6 }, charango: "huayno", zamponaDesde: 0.56, vueltas: vueltas(0, 2), ritmos: ["huayño"], instrumentos: ["charango", "bombo", "zampoña"] },
   trompo: { juego: "trompo", bpm: [88, 100, 116], umbrales: [0.36, 0.66], capas: { bombo: 1, bajo: 1, charango: 0.7, zampona: 0.7, caja: 0.9, palmas: 0.7 }, charango: "pulso", zamponaDesde: 0.55, vueltas: vueltas(1, 3), ritmos: ["caporal"], instrumentos: ["bombo", "guitarra"] },
-  chovena: { juego: "chovena", bpm: [90, 96, 104], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.5 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "quena"] },
   pinata: { juego: "pinata", bpm: [100, 112, 128], umbrales: [0.28, 0.56], capas: { bombo: 1.1, bajo: 1.1, charango: 1, zampona: 0.7, caja: 0.8, palmas: 0.8 }, charango: "esparcido", zamponaDesde: 0.58, vueltas: vueltas(0, 2), ritmos: ["caporal", "taquirari"], instrumentos: ["bombo", "charango", "guitarra"] },
   wheel: { juego: "wheel", bpm: [90, 96, 103], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.4 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "zampoña"] },
-  teleferico: { juego: "teleferico", bpm: [94, 106, 120], umbrales: [0.3, 0.6], capas: { bombo: 0.9, bajo: 0.9, charango: 1, zampona: 1.1, caja: 0.6, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.48, vueltas: vueltas(2, 4), ritmos: ["huayño", "saya"], instrumentos: ["zampoña", "charango", "quena"] },
-  oruro: { juego: "oruro", bpm: [88, 96, 105], umbrales: [0.38, 0.68], capas: { bombo: 1.2, bajo: 1, charango: 0.6, zampona: 0.9, caja: 1.2, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.6, vueltas: vueltas(1, 3), ritmos: ["morenada", "caporal"], instrumentos: ["bombo", "charango"] },
   guajojo: { juego: "guajojo", bpm: [84, 94, 104], umbrales: [0.36, 0.66], capas: { bombo: 0.8, bajo: 0.9, charango: 0.8, zampona: 0.9, caja: 0.5, palmas: 0.3 }, charango: "esparcido", zamponaDesde: 0.5, vueltas: vueltas(1, 3), ritmos: ["taquirari"], instrumentos: ["quena", "guitarra", "bombo"] },
   toborochi: { juego: "toborochi", bpm: [92, 104, 118], umbrales: [0.32, 0.62], capas: { bombo: 0.8, bajo: 0.8, charango: 1.1, zampona: 0.8, caja: 0.6, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.5, vueltas: vueltas(2, 4), ritmos: ["taquirari", "chovena"], instrumentos: ["guitarra", "charango", "quena"] },
+  chovena: { juego: "chovena", bpm: [90, 96, 104], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.5 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "quena"] },
+  teleferico: { juego: "teleferico", bpm: [94, 106, 120], umbrales: [0.3, 0.6], capas: { bombo: 0.9, bajo: 0.9, charango: 1, zampona: 1.1, caja: 0.6, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.48, vueltas: vueltas(2, 4), ritmos: ["huayño", "saya"], instrumentos: ["zampoña", "charango", "quena"] },
+  oruro: { juego: "oruro", bpm: [88, 96, 105], umbrales: [0.38, 0.68], capas: { bombo: 1.2, bajo: 1, charango: 0.6, zampona: 0.9, caja: 1.2, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.6, vueltas: vueltas(1, 3), ritmos: ["morenada", "caporal"], instrumentos: ["bombo", "charango"] },
   stellar: { juego: "stellar", bpm: [100, 114, 126], umbrales: [0.3, 0.62], capas: { bombo: 1, bajo: 1, charango: 0.9, zampona: 0.8, caja: 0.5, palmas: 0.6 }, charango: "pulso", zamponaDesde: 0.55, vueltas: vueltas(2, 4), ritmos: ["taquirari"], instrumentos: ["charango", "guitarra", "bombo"] },
   ledger: { juego: "ledger", bpm: [98, 110, 122], umbrales: [0.32, 0.6], capas: { bombo: 0.9, bajo: 1, charango: 1.1, zampona: 0.7, caja: 1, palmas: 0.8 }, charango: "esparcido", zamponaDesde: 0.5, vueltas: vueltas(1, 3), ritmos: ["cueca"], instrumentos: ["charango", "guitarra", "bombo"] },
   rockets: { juego: "rockets", bpm: [96, 110, 126], umbrales: [0.28, 0.58], capas: { bombo: 1.1, bajo: 1.2, charango: 0.9, zampona: 0.6, caja: 0.6, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.62, vueltas: vueltas(0, 2), ritmos: ["caporal"], instrumentos: ["bombo", "charango"] },

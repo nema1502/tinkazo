@@ -4,6 +4,8 @@ El baile chiquitano de Santa Cruz, hecho juego. Las mujeres en una fila y los ho
 
 **Identificador:** `chovena` · **Probalo:** [tinkazo.app/?demo=chovena](https://tinkazo.app/?demo=chovena) · **Agregado:** 5 de octubre de 2026, en el lugar de luz roja, luz verde en el selector.
 
+**Fuera del selector desde el 8 de diciembre de 2026** (decisión del proyecto, [issue 333](https://github.com/nema1502/tinkazo/issues/333)): en los eventos del 28 de noviembre no se entendió en la pantalla grande, no se veía quién avanzaba ni quién ganaba. Queda en observación para ver si tiene arreglo. Sigue abriendo con `?demo=chovena`; su captura se queda como fondo de su tarjeta y su código no se tocó.
+
 ## Por qué existe
 
 Por un hueco del catálogo, no por cupo regional: el trompo ya es cruceño. Ningún juego tenía a la sala moviéndose al ritmo, y eso es lo que más une a un grupo. En la Chovena la sala aplaude con la música y se congela con el corte, y se ríe de sí misma cuando el corte era un amague. El momento que buscamos: "cuando se cortó la música, toda la sala se quedó congelada... y nos reímos de nosotros mismos".

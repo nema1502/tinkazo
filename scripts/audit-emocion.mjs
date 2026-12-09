@@ -44,7 +44,7 @@
  * `--vista 390x844` mira el show en la pantalla de un celular parado (por defecto, la
  * ventana de 1280x720): el golpe tiene que llegar también ahí. `--solo-zoom` se salta las
  * dieciséis semillas de los arcos y mira nada más el zoom y el cuadro del golpe (unos
- * minutos para los diez juegos en lugar de media hora).
+ * minutos para los siete juegos en lugar de media hora).
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -60,7 +60,7 @@ import { HUECO_BANDA, HUECO_MAXIMO, SILENCIO_BANDA, SOLO_ATENCION, fallasDeRitmo
  * el pico del zoom tiene que caer en el golpe, que es el instante en que sale el
  * cartel. Los demás todavía no lo tienen y no se miran.
  */
-// Los diez que todavía abren tienen el golpe de cámara (regla de letra, 26 de octubre de 2026), y todo juego del kit:
+// Los doce que todavía abren (los siete del selector y los cinco que salieron) tienen el golpe de cámara (regla de letra, 26 de octubre de 2026), y todo juego del kit:
 // el director de cámara hace el golpe (`kit/director.ts`).
 const CON_ZOOM = [...new Set([...CON_ZOOM_TODOS, ...juegosDelKit()])];
 const args = process.argv.slice(2);
