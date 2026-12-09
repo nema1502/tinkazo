@@ -1490,11 +1490,31 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   volver.addEventListener("click", cerrarVista);
   pestanas.addEventListener("keydown", moverPestanaConFlecha);
-  consultaDeLaptop?.addEventListener("change", orientarPestanas);
+  /** Si la ventana pasa a laptop con la vista abierta (se gira el celular o se agranda la ventana), la vista ya está al lado: se cierra. */
+  function alCambiarLaConsulta(): void {
+    orientarPestanas();
+    if (!vistaAbierta || !enLaptop()) return;
+    vistaAbierta = false;
+    pintarVista();
+  }
+  consultaDeLaptop?.addEventListener("change", alCambiarLaConsulta);
+
+  /**
+   * Un toque o un clic adentro del espejo le da el foco a su documento, y ahí la trampa de Tab no oye las teclas. El espejo sigue
+   * recibiendo toques (hay que poder desplazarlo con el dedo), pero el foco vuelve en el cuadro siguiente a la pestaña elegida.
+   */
+  function alPerderElFocoLaVentana(): void {
+    if (!vistaAbierta || document.activeElement !== iframe) return;
+    deps.cuadro(() => {
+      if (desmontado || !vistaAbierta || document.activeElement !== iframe) return;
+      (pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]') ?? volver).focus();
+    });
+  }
+  window.addEventListener("blur", alPerderElFocoLaVentana);
 
   /** Con la vista abierta, Escape la cierra y Tab no sale de ella hacia lo que quedó detrás. */
   const alTocarTecla = (e: KeyboardEvent): void => {
-    if (!vistaAbierta) return;
+    if (!vistaAbierta || enLaptop()) return;
     if (e.key === "Escape") {
       e.preventDefault();
       cerrarVista();
@@ -1594,7 +1614,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       document.removeEventListener("visibilitychange", alOcultar);
       document.removeEventListener("keydown", alTocarTecla);
       window.removeEventListener("message", alRecibir);
-      consultaDeLaptop?.removeEventListener("change", orientarPestanas);
+      consultaDeLaptop?.removeEventListener("change", alCambiarLaConsulta);
+      window.removeEventListener("blur", alPerderElFocoLaVentana);
       dejarDeMedir();
       raiz.replaceChildren();
     },

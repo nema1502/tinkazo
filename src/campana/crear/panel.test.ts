@@ -648,6 +648,91 @@ describe("la vista en vivo", () => {
     expect(document.activeElement).toBe(q("#ccp-tab-previa"));
   });
 
+  /** Una ventana cuya consulta de laptop se puede cambiar a mano, avisando a quien la escucha. */
+  function ventanaQueCambia(): { aLaptop: () => void } {
+    let laptop = false;
+    const oyentes: Array<() => void> = [];
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return laptop;
+      },
+      addEventListener: (_: string, f: () => void) => oyentes.push(f),
+      removeEventListener: (_: string, f: () => void) => oyentes.splice(oyentes.indexOf(f), 1),
+    }));
+    return {
+      aLaptop: () => {
+        laptop = true;
+        for (const f of [...oyentes]) f();
+      },
+    };
+  }
+
+  it("si con la vista abierta la ventana pasa a laptop, la vista se cierra: la columna deja de ser inerte y Tab no se atrapa", () => {
+    const ventana = ventanaQueCambia();
+    crear();
+    clic("ccp-ver-vista");
+    expect(q(".ccp-col").hasAttribute("inert")).toBe(true);
+    expect(q("#ccp-vista").getAttribute("tabindex")).toBe("-1");
+    ventana.aLaptop();
+    expect(q(".ccp-col").hasAttribute("inert")).toBe(false);
+    expect(q("#ccp-vista").hasAttribute("tabindex")).toBe(false);
+    expect(q(".ccp-vista").classList.contains("ccp-vista-abierta")).toBe(false);
+    expect(q(".ccp-vista").hasAttribute("role")).toBe(false);
+    q<HTMLButtonElement>("#ccp-seguir").focus();
+    const e = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it("si la ventana pasa a laptop con la vista cerrada no cambia nada", () => {
+    const ventana = ventanaQueCambia();
+    crear();
+    q<HTMLButtonElement>("#ccp-seguir").focus();
+    ventana.aLaptop();
+    expect(document.activeElement).toBe(q("#ccp-seguir"));
+    expect(q(".ccp-col").hasAttribute("inert")).toBe(false);
+  });
+
+  it("si el foco se va al espejo (un toque adentro), vuelve a la pestaña elegida en el cuadro siguiente", () => {
+    const cuadros: Array<() => void> = [];
+    crear({ cuadro: (f) => cuadros.push(f) });
+    clic("ccp-ver-vista");
+    clic("ccp-tab-hola");
+    cuadros.length = 0;
+    q<HTMLIFrameElement>("#ccp-vista").focus();
+    expect(document.activeElement).toBe(q("#ccp-vista"));
+    window.dispatchEvent(new Event("blur"));
+    // Todavía no: vuelve en el cuadro siguiente.
+    expect(document.activeElement).toBe(q("#ccp-vista"));
+    for (const f of cuadros.splice(0)) f();
+    expect(document.activeElement).toBe(q("#ccp-tab-hola"));
+    // Y la trampa vuelve a oír las teclas: Tab desde ahí va a Volver y no sale de la vista.
+    const e = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(document.activeElement).toBe(q(".ccp-volver"));
+  });
+
+  it("el espejo sigue recibiendo toques: no tiene inert ni pointer-events none para que se pueda desplazar con el dedo", () => {
+    crear();
+    clic("ccp-ver-vista");
+    expect(q("#ccp-vista").hasAttribute("inert")).toBe(false);
+    expect(q("#ccp-vista").style.pointerEvents).not.toBe("none");
+  });
+
+  it("el foco en el espejo no se mueve con la vista cerrada ni si la ventana pierde el foco por otra cosa", () => {
+    const cuadros: Array<() => void> = [];
+    crear({ cuadro: (f) => cuadros.push(f) });
+    q<HTMLButtonElement>("#ccp-seguir").focus();
+    window.dispatchEvent(new Event("blur"));
+    expect(cuadros).toHaveLength(0);
+    clic("ccp-ver-vista");
+    cuadros.length = 0;
+    q<HTMLButtonElement>(".ccp-volver").focus();
+    window.dispatchEvent(new Event("blur"));
+    expect(cuadros).toHaveLength(0);
+    expect(document.activeElement).toBe(q(".ccp-volver"));
+  });
+
   it("con la vista cerrada Tab no se atrapa", () => {
     crear();
     q<HTMLButtonElement>("#ccp-seguir").focus();
