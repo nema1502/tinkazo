@@ -61,7 +61,7 @@ sequenceDiagram
 1. **Sellar.** La lista se normaliza y se resume con SHA-256. El contrato anota, entre otras cosas, la huella, la cantidad de personas, cuántos ganan y una ronda **futura** de drand, y rechaza una ronda a menos de treinta segundos.
 2. **Esperar el número.** [drand](https://drand.love) quicknet, el faro público de aleatoriedad de la League of Entropy (Cloudflare, Protocol Labs, la EPFL y otros), publica una ronda firmada cada tres segundos. Nadie, ni quien organiza ni Tinkazo, puede conocerla ni elegirla antes.
 3. **Sortear.** `draw` verifica la firma BLS12-381 de la ronda **dentro del contrato**, deriva la semilla y elige a los ganadores de forma determinista. No le pide permiso a nadie: si quien organiza desaparece en medio del evento, cualquiera lo finaliza y el ganador es el mismo.
-4. **El show.** Uno de diez juegos a pantalla completa cuenta el resultado. Cuando arranca la animación, el ganador ya está fijado: el juego solo lo relata.
+4. **El show.** Uno de siete juegos a pantalla completa cuenta el resultado. Cuando arranca la animación, el ganador ya está fijado: el juego solo lo relata.
 5. **Revisar.** El comprobante es un enlace. Quien lo abre ve a la página rehacer el sorteo desde cero y recibe un veredicto: verde si el contrato atestigua la lista, amarillo si el sorteo no se ancló, rojo con el motivo si algo no cuadra. Si sorteaste varias veces en el mismo evento, el [enlace de evento](docs/evento.md) los junta en una sola página.
 
 La selección completa es una especificación normativa, el [protocolo v2](docs/protocolo.md), con vectores de prueba que comparten el contrato en Rust y el cliente en TypeScript ([docs/vectors.json](docs/vectors.json)). Cualquiera puede reimplementarlo y llegar a los mismos ganadores.
@@ -100,7 +100,7 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 | Importar de Luma | En producción | Se suelta el export de invitados y se elige quién entra: los que hicieron check-in, los aprobados o a mano |
 | Página de verificación | En producción | Rehace cualquier sorteo en el navegador desde su comprobante ([Comprobar un sorteo](#comprobar-un-sorteo)) |
 | Guía para organizar | En producción | [tinkazo.app/sorteo-para-meetup.html](https://tinkazo.app/sorteo-para-meetup.html), en español y en inglés, con tarjetas para imprimir y dejar en las mesas ([docs/kit-organizador.md](docs/kit-organizador.md)) |
-| Diez juegos de estadio | En producción | Deterministas: la misma ronda dibuja los mismos cuadros en cualquier máquina |
+| Siete juegos de estadio | En producción | Deterministas: la misma ronda dibuja los mismos cuadros en cualquier máquina |
 | Protocolo v2 | Especificado | [docs/protocolo.md](docs/protocolo.md) y vectores que las dos implementaciones tienen que pasar |
 | Controles de calidad | Tests en la CI, auditores antes de cada subida | Más de 7.400 tests de TypeScript y 26 del contrato, entre ellos uno con una ronda real de quicknet, corren en la CI; 24 auditores en [`scripts/`](scripts) (abajo) corren contra el sitio construido |
 
@@ -115,30 +115,27 @@ Probado con mil participantes (el 22 de septiembre, con el motor anterior): el s
 
 ## El show
 
-La justicia es matemática; el show es lo que hace que a la sala le importe. Diez juegos, casi todos de la cultura boliviana y latinoamericana, sembrados con la misma ronda de drand, así que la animación de un sorteo se puede reproducir:
+La justicia es matemática; el show es lo que hace que a la sala le importe. Siete juegos, casi todos de la cultura boliviana y latinoamericana, sembrados con la misma ronda de drand, así que la animación de un sorteo se puede reproducir:
 
 <div align="center">
-<img src="docs/capturas/readme/partidas-es.webp" alt="Los diez juegos del selector: carrera de llamas, Chovena, trompo, piñata, La Entrada, ruleta, teleférico, sapo, Guajojó y El Toborochi" width="860">
+<img src="docs/capturas/readme/partidas-es.webp" alt="Los siete juegos del selector: carrera de llamas, trompo, piñata, ruleta, sapo, Guajojó y El Toborochi" width="860">
 </div>
 
 | Juego | Qué es |
 |---|---|
 | Carrera de llamas | Ocho carriles hasta la meta |
-| Chovena | El baile chiquitano de Santa Cruz: la rueda gira de la mano y, cuando el conjunto corta la música, el que trastabilla se suelta y se sienta al borde de la plaza. El único juego donde la sala aplaude al ritmo y se congela con el corte |
 | Trompo | El juego de patio: los trompos se tiran al ruedo de tiza, chocan y se sacan hasta el mano a mano |
 | Sapo | El de las ferias y los patios: un agujero con cada nombre alrededor de la rana; las argollas pegan, bailan en el borde y salen, y la última entra en el del nombre elegido |
 | Piñata | La estrella de siete picos de las posadas: con cada palo caen nombres, y sale elegido el último caramelo que quedaba adentro |
-| La Entrada | Una comparsa de la Diablada baila cuadra por cuadra hacia el Socavón; en cada arco se quedan algunos |
-| Teleférico | Cabinas con los colores de las líneas de La Paz y El Alto suben por el cable, una por grupo; en cada estación baja un grupo entero |
 | Guajojó | Un sendero del monte de noche: mientras canta el guajojó todos caminan; cuando calla, quietos, y al que hace crujir una rama lo escucha y se sienta. Sale elegido quien llega de pie al amanecer |
 | Toborochi | El toborochi en flor, el árbol de Santa Cruz: los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas |
 | Ruleta | La de siempre, que se ve bien hasta con dos personas |
 
-**Ninguno decide nada.** Un *director de emoción* escribe la historia de cada sorteo con la misma ronda: en la carrera una llama se planta, otra tropieza y dos se escupen; la ruleta se para en otro nombre y después avanza un gajo; en el teleférico se corta la luz en el aire. El final no se adivina, y un auditor comprueba en dieciséis semillas por juego que la historia no delata al ganador.
+**Ninguno decide nada.** Un *director de emoción* escribe la historia de cada sorteo con la misma ronda: en la carrera una llama se planta, otra tropieza y dos se escupen; la ruleta se para en otro nombre y después avanza un gajo; en el trompo, a uno lo mandan contra la tiza y vuelve. El final no se adivina, y un auditor comprueba en dieciséis semillas por juego que la historia no delata al ganador.
 
 Un director de cámara filma cada juego como una transmisión: sigue a la punta, se mete en el susto, va en cámara lenta en la foto final y sacude en los choques. Los juegos corren en PixiJS, y en un equipo sin WebGL toma la posta el motor anterior: el sorteo nunca se queda en blanco.
 
-De fondo suena música andina con beat que sigue la tensión (la Chovena trae su propia música chiquitana, con flauta de caña, caja con bordón de cuero y bombo, y su corte es el juego mismo), y se calla un respiro justo antes de cada ganador; unos subtítulos cortos cuentan cada momento en pantalla, y después del ganador una tarjeta cuenta un pedazo de la historia con su fuente primaria.
+De fondo suena música andina con beat que sigue la tensión y se calla un respiro justo antes de cada ganador; unos subtítulos cortos cuentan cada momento en pantalla, y después del ganador una tarjeta cuenta un pedazo de la historia con su fuente primaria.
 
 ## Seguridad
 
@@ -152,7 +149,7 @@ De fondo suena música andina con beat que sigue la tensión (la Chovena trae su
 | Cambiar la lista después de sellar | Cambia la huella, y la que vale quedó anotada antes de la semilla |
 | Retener un resultado que no gustó | `draw` no pide permiso: cualquiera lo finaliza y el ganador es el mismo |
 | Sortear dos veces | El contrato guarda el primer resultado y rechaza otro |
-| Que el juego muestre otro ganador | Los juegos reciben el ganador ya decidido, y un auditor lo comprueba en los diez |
+| Que el juego muestre otro ganador | Los juegos reciben el ganador ya decidido, y un auditor lo comprueba en los siete |
 | Tomar el contrato | No tiene administrador, no se actualiza y no guarda fondos |
 
 **Lo que queda abierto, y lo que hay contra eso**
@@ -243,7 +240,7 @@ cargo test --workspace
 cargo build --release --target wasm32v1-none -p tinkazo-raffle
 ```
 
-Parámetros de URL útiles: `?lang=en`, `?theme=light|dark`, `?red=prueba|oficial` (el modo Prueba u Oficial; el sitio publicado abre en Oficial), `?demo=race|sapo|trompo|chovena|pinata|wheel|teleferico|oruro|guajojo|toborochi` (los que salieron del selector, entre ellos `quien` y `trueque`, siguen abriendo con su identificador, que está en [docs/juegos.md](docs/juegos.md)), `?instant=1`, `?pose=1`, `?motor=clasico` (el motor anterior) y `?grifo=0` (solo en el modo Prueba: apaga el grifo de XLM de prueba, para probar con una cuenta de verdad vacía; `?grifo=1` lo vuelve a prender).
+Parámetros de URL útiles: `?lang=en`, `?theme=light|dark`, `?red=prueba|oficial` (el modo Prueba u Oficial; el sitio publicado abre en Oficial), `?demo=race|sapo|trompo|pinata|wheel|guajojo|toborochi` (los que salieron del selector, entre ellos `chovena`, `teleferico`, `oruro`, `quien` y `trueque`, siguen abriendo con su identificador, que está en [docs/juegos.md](docs/juegos.md)), `?instant=1`, `?pose=1`, `?motor=clasico` (el motor anterior) y `?grifo=0` (solo en el modo Prueba: apaga el grifo de XLM de prueba, para probar con una cuenta de verdad vacía; `?grifo=1` lo vuelve a prender).
 
 ## El repositorio
 

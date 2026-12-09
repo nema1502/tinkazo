@@ -18,15 +18,14 @@ import type { Game } from "../state";
  */
 
 /**
- * Los ocho juegos del selector, en el orden de sus botones (`GAME_BUTTONS` en
- * `freeze.ts`): el de la auditoría, de las salas chicas a las grandes. De pie y
- * El Trueque salieron el 26 de octubre de 2026: siguen abriendo con `?demo=`.
+ * Los cinco juegos de siempre del selector, en el orden de sus botones (`GAME_BUTTONS` en `freeze.ts`): el de la
+ * auditoría, de las salas chicas a las grandes. De pie y El Trueque salieron el 26 de octubre de 2026; la chovena, el
+ * teleférico y La Entrada el 8 de diciembre de 2026 (issue 333: no se entendieron en la pantalla grande, o la sala ve
+ * comparsas y no personas). Quedan en observación y siguen abriendo con `?demo=`.
  */
-const SELECTOR_BASE: readonly Game[] = [
-  "race", "sapo", "trompo", "chovena", "pinata", "wheel", "teleferico", "oruro",
-];
+const SELECTOR_BASE: readonly Game[] = ["race", "sapo", "trompo", "pinata", "wheel"];
 
-/** Los ocho y, al final, los del kit que ya se encendieron (`kit/catalogo.ts`). */
+/** Los cinco y, al final, los del kit que ya se encendieron (`kit/catalogo.ts`). */
 export const SELECTOR: readonly Game[] = [...SELECTOR_BASE, ...JUEGOS.filter((j) => j.selector && !SELECTOR_BASE.includes(j.id)).map((j): Game => j.id)];
 
 export interface Rango {
@@ -63,18 +62,13 @@ export const AGUJEROS_SAPO = 12;
 /**
  * Lo que dice la auditoría (sección 6) para cada juego del selector hoy.
  *
- * Sin entrada, el juego no tiene rango claro y queda neutral. Piñata, De pie y
- * La Entrada (`oruro`) no están entre los ocho de la auditoría: sus rangos son
- * los de `docs/juegos.md` (25 de octubre de 2026) y no traen ideal ni puntaje.
- * Sin `ideal`, todo su tramo cae del lado «alto» de la nota, y sin puntaje se
- * recomiendan al final: nunca antes de un juego con ideal, y el juego de
- * siempre sigue siendo el que era. La piñata solo tiene tope (anda con dos
- * personas), así que queda neutral. De pie va de 8 a 100: el doc lo prueba
- * hasta 200, pero pasados unos 100 el nombre de cada carta no se lee desde el
- * fondo de la sala (revisión visual, 26 de octubre de 2026). Y pide que la lista
- * sea la gente de la sala: el aviso de la sección 7.5 para cuando no lo es
- * todavía no está, y por eso su nota lo dice. La Entrada se pensó de 30 a 200:
- * con menos anda, con pocas fraternidades. Ruleta tiene solo tope: el WHEEL_MAX de state.ts, 200 desde que reparte la
+ * Sin entrada, el juego no tiene rango claro y queda neutral. La piñata no está
+ * entre los ocho de la auditoría: su rango es el de `docs/juegos.md` (25 de
+ * octubre de 2026) y no trae ideal ni puntaje. Sin `ideal`, todo su tramo cae del
+ * lado «alto» de la nota, y sin puntaje se recomienda al final: nunca antes de un
+ * juego con ideal, y el juego de siempre sigue siendo el que era. La piñata solo
+ * tiene tope (anda con dos personas), así que queda neutral. La Entrada (de 30 a
+ * 200) salió el 8 de diciembre de 2026 y ya no tiene rango acá. Ruleta tiene solo tope: el WHEEL_MAX de state.ts, 200 desde que reparte la
  * lista en gajos (21 de octubre de 2026; la sección 5 decía 24). No se importa de
  * state.ts porque ese módulo lee `location` al cargar: una prueba compara los dos.
  */
@@ -85,11 +79,8 @@ const RANGOS_BASE: Partial<Record<Game, Rango>> = {
   // El sapo tiene doce agujeros y cada premio es uno de la final: con más de doce, el juego no arranca (`planQualifier`).
   sapo: { minimo: 2, ideal: [6, 12], maximo: 40, meta: 7.1, premios: AGUJEROS_SAPO },
   trompo: { minimo: 2, ideal: [5, 14], maximo: 14, meta: 6.3 },
-  chovena: { minimo: 8, ideal: [12, 60], maximo: 80, meta: 7.9 },
-  teleferico: { minimo: 16, ideal: [30, 150], maximo: 200, meta: 7.1 },
   wheel: { maximo: 200 },
   pinata: { maximo: 200 },
-  oruro: { minimo: 30, maximo: 200 },
 };
 
 /** Los rangos de la tabla y los de los juegos del kit encendidos; la tabla manda. */
@@ -196,14 +187,14 @@ function ordenar(a: Recomendacion, b: Recomendacion): number {
 
 /**
  * Los juegos que cuentan bien un orden de turnos: en medio del show nadie «gana» ni «se lleva el premio». Los demás
- * hablan de premios (la piñata, el teleférico, el trompo, el Toborochi, La Entrada) o no cuentan el orden (el sapo), y en
+ * hablan de premios (la piñata, el trompo, el Toborochi) o no cuentan el orden (el sapo), y en
  * un orden de turnos no se ofrecen (`Recomendacion.apagado`). La carrera cuenta hasta tantos turnos como carriles tiene.
  */
-export const JUEGOS_DE_TURNOS: readonly Game[] = ["wheel", "chovena", "guajojo", "race"];
+export const JUEGOS_DE_TURNOS: readonly Game[] = ["wheel", "guajojo", "race"];
 
 /**
  * En un orden de turnos solo se ofrecen los juegos de `JUEGOS_DE_TURNOS` que pueden con la lista. Los demás se apagan,
- * y también el de la lista que no entra por los turnos (la carrera con más de ocho). Si ninguno de los cuatro puede con
+ * y también el de la lista que no entra por los turnos (la carrera con más de ocho). Si ninguno de los tres puede con
  * la lista (más de doscientos turnos), no se apaga nada: sortear tiene que seguir siendo posible.
  */
 function soloLosDeTurnos(rs: Recomendacion[]): Recomendacion[] {
@@ -212,7 +203,7 @@ function soloLosDeTurnos(rs: Recomendacion[]): Recomendacion[] {
   return rs.map((r) => {
     if (sirve(r)) return r;
     const porTurnos = !!r.note?.endsWith(".turnos");
-    // Uno de los cuatro que no puede con esta cantidad de turnos: se apaga solo si es por los turnos, y si no queda atenuado.
+    // Uno de los tres que no puede con esta cantidad de turnos: se apaga solo si es por los turnos, y si no queda atenuado.
     if (JUEGOS_DE_TURNOS.includes(r.game)) return porTurnos ? { ...r, apagado: true } : r;
     // Los que hablan de premios: su motivo es ese, salvo que ya digan por qué no entran los turnos (el sapo con más de doce).
     return { ...r, fits: false, ideal: false, apagado: true, note: porTurnos ? (r.note as string) : "rec.sinTurnos" };

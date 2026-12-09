@@ -210,8 +210,11 @@ export class IntentoDeActivar {
   }
 
   /**
-   * El voto contestó, bien o con una respuesta del proveedor: ya no está en vuelo. Con un corte, o un error del que no se
-   * sabe si el voto salió, no se llama: el voto sigue en vuelo hasta `VOTO_EN_VUELO_MS` desde el voto.
+   * El voto dejó de estar en vuelo. Se llama cuando el voto salió bien, cuando el pedido ya no está pendiente, o cuando el
+   * proveedor rechazó el voto antes de mandarlo (los cuatro códigos de `RECHAZOS_ANTES_DEL_VOTO` en `wallet-pollar.ts`).
+   * También cuando, tras un corte, el pedido leído después quedó cerrado (activada o con falla).
+   * Con un corte que deja el pedido pendiente, un error del que no se sabe si el voto salió, o cualquier otra respuesta del proveedor con código, no se
+   * llama: el voto sigue en vuelo hasta `VOTO_EN_VUELO_MS` desde el voto.
    */
   votoContesto(): void {
     this.#votoEnVuelo = false;
