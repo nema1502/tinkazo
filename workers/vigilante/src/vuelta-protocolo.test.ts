@@ -52,13 +52,22 @@ const lineaBaseDeMentira = (protocolo = 29) => ({
   networks: { testnet: { params: { protocol_version: protocolo, ...PARAMETROS } }, mainnet: { params: { protocol_version: 29, ...PARAMETROS } } },
 });
 
+interface RedDeMentira {
+  protocolo?: number;
+  extras?: Record<string, unknown>;
+  omitir?: string;
+  ledger?: number;
+  latest?: Record<string, unknown>;
+  falla?: boolean;
+}
+
 interface Encendido {
   /** Qué contesta la ruta de la línea base. Por omisión, la de mentira. */
   base?: unknown;
   /** La ruta no contesta ("corte") o contesta con ese código. */
   fallaBase?: "corte" | number;
-  /** Cómo queda cada red al leerla: su protocolo y parámetros que reemplazan a los de siempre. */
-  porRed?: Partial<Record<"testnet" | "mainnet", { protocolo?: number; extras?: Record<string, unknown> }>>;
+  /** Cómo queda cada red al leerla: su protocolo, parámetros y datos del ledger que reemplazan a los de siempre. */
+  porRed?: Partial<Record<"testnet" | "mainnet", RedDeMentira>>;
   /** El RPC no contesta ("corte"). */
   fallaRpc?: boolean;
   fallaCorreo?: string | null;
@@ -94,14 +103,16 @@ function mundo(o: Encendido = {}) {
       return new Response(JSON.stringify(o.base ?? lineaBaseDeMentira()), { status: 200 });
     }
     // El RPC: JSON-RPC para las dos redes, con los parámetros de la red que toca.
-    if (o.fallaRpc) throw new Error("corte de red de mentira");
     const pedido = JSON.parse(String(init?.body)) as { method: string };
     const redPedido = laUrl.includes("soroban-testnet") ? "testnet" : "mainnet";
     const conf = o.porRed?.[redPedido as "testnet" | "mainnet"] ?? {};
+    if (o.fallaRpc || conf.falla) throw new Error("corte de red de mentira");
     const protocolo = conf.protocolo ?? 29;
-    const valores = { ...PARAMETROS, ...(conf.extras ?? {}) };
+    const valores = { ...PARAMETROS, ...(conf.extras ?? {}) } as Record<string, unknown>;
+    if (conf.omitir) delete valores[conf.omitir];
     if (pedido.method === "getLatestLedger") {
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { sequence: 900, protocolVersion: protocolo, closeTime: 1000 } }), { status: 200 });
+      const latest = { sequence: conf.ledger ?? 900, protocolVersion: protocolo, closeTime: 1000, ...(conf.latest ?? {}) };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: latest }), { status: 200 });
     }
     if (pedido.method === "getLedgerEntries") {
       const entradas = Object.entries(valores).map(([nombre, valor]) => ({
@@ -149,7 +160,7 @@ function mundo(o: Encendido = {}) {
 // ---------- el paso completo ----------
 
 describe("el paso del protocolo con todo en orden", () => {
-  it("le pide la línea base al portero sin ninguna llave, mira las dos redes y no avisa nada ni escribe el KV", async () => {
+  it("le pide la línea base al portero sin ninguna llave, mira las dos redes y no avisa nada", async () => {
     const m = mundo();
     await m.paso();
     const base = m.pedidos.find((p) => p.url.includes(RUTA_LINEA_BASE))!;
@@ -158,7 +169,9 @@ describe("el paso del protocolo con todo en orden", () => {
     // El RPC: dos redes, dos pedidos chicos cada una (el ledger nuevo y los ajustes).
     expect(m.rpcLlamados()).toBe(4);
     expect(m.correo.enviados).toEqual([]);
-    expect(m.libro.datos.has(CLAVE_PROTOCOLO)).toBe(false);
+    expect(m.avisadoEn().el).toEqual({});
+    expect(m.avisadoEn().observadas.testnet.ultimoLedger).toBe(900);
+    expect(m.avisadoEn().observadas.mainnet.ultimoLedger).toBe(900);
     // Y la ronda queda anotada, con lo que se miró.
     expect(m.registros).toContain(`protocolo ${JSON.stringify({ avisos: 0, errores: 0 })}`);
   });
@@ -169,7 +182,8 @@ describe("el paso del protocolo con todo en orden", () => {
     expect(m.registros.join("\n")).toContain("protocolo-sin-base");
     expect(m.rpcLlamados()).toBe(0);
     expect(m.correo.enviados).toEqual([]);
-    expect(m.libro.datos.has(CLAVE_PROTOCOLO)).toBe(false);
+    expect(m.avisadoEn().el).toEqual({});
+    expect(m.avisadoEn().miradaBase).toMatchObject({ sinMirar: 1, avisoSinMirar: false });
     // Cambia lo dado de la base por un corte: lo mismo.
     const m2 = mundo({ fallaBase: "corte" });
     await m2.paso();
@@ -251,7 +265,7 @@ describe("los cambios de la red", () => {
     expect(fallado).toContain("testnet");
     expect(fallado).toContain("corte de red de mentira");
     expect(fallado).toContain("getLatestLedger");
-    expect(m.libro.datos.has(CLAVE_PROTOCOLO)).toBe(false);
+    expect(m.avisadoEn().el).toEqual({});
     // La red vuelve y esta vez cambiada: el aviso sale como nuevo, porque nada se avisó.
     const m2 = mundo({ porRed: { testnet: { protocolo: 30 } } });
     m2.libro.datos.set(CLAVE_PROTOCOLO, m.libro.datos.get(CLAVE_PROTOCOLO) ?? "{}");
@@ -264,7 +278,7 @@ describe("los cambios de la red", () => {
     await m.paso();
     expect(m.correo.enviados).toEqual([]);
     expect(m.registros.join("\n")).toContain("error-envio");
-    expect(m.libro.datos.has(CLAVE_PROTOCOLO)).toBe(false);
+    expect(m.avisadoEn().el.testnet).toBeUndefined();
     m.correo.falla = null;
     await m.avanzar(600_000);
     await m.paso();
@@ -300,7 +314,7 @@ describe("los cambios de la red", () => {
     const m = mundo({ conTelegram: true, fallaTelegram: true, fallaCorreo: "SIN_CORREO", porRed: { testnet: { protocolo: 30 } } });
     await m.paso();
     expect(m.correo.enviados).toEqual([]);
-    expect(m.libro.datos.has(CLAVE_PROTOCOLO)).toBe(false);
+    expect(m.avisadoEn().el.testnet).toBeUndefined();
     m.correo.falla = null;
     await m.avanzar(600_000);
     await m.paso();
@@ -313,10 +327,12 @@ describe("los cambios de la red", () => {
     await cambia.paso();
     expect(cambia.correo.enviados).toHaveLength(1);
     // El RPC se atrasa y contesta lo viejo (protocolo 29, igual a la base): sin aviso, y lo avisado queda.
-    const atrasado = mundo({ porRed: {} });
+    const atrasado = mundo({ porRed: { testnet: { ledger: 899 } } });
     atrasado.libro.datos.set(CLAVE_PROTOCOLO, cambia.libro.datos.get(CLAVE_PROTOCOLO) ?? "{}");
     await atrasado.paso();
     expect(atrasado.correo.enviados).toEqual([]);
+    expect(atrasado.registros.join("\n")).toContain("más viejo");
+    expect(atrasado.avisadoEn().observadas.testnet.ultimoLedger).toBe(900);
     expect(atrasado.avisadoEn().el.testnet).toEqual(cambia.avisadoEn().el.testnet);
   });
 
@@ -329,5 +345,77 @@ describe("los cambios de la red", () => {
     await m.paso();
     // Mejor un aviso repetido que uno perdido: sale otra vez.
     expect(m.correo.enviados).toHaveLength(2);
+  });
+});
+
+describe("cuando el vigilante no puede mirar", () => {
+  it("sin línea base durante seis vueltas avisa una vez con el motivo y avisa al recuperarla", async () => {
+    const m = mundo({ fallaBase: 503 });
+    for (let vuelta = 1; vuelta <= 5; vuelta += 1) {
+      await m.paso();
+      expect(m.correo.enviados).toEqual([]);
+    }
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toContain("no puede mirar la red");
+    expect(m.correo.enviados[0]!.text).toContain("sin línea base");
+    expect(m.correo.enviados[0]!.text).toContain("HTTP 503");
+    expect(m.correo.enviados[0]!.text).not.toMatch(/cambió de protocolo|cambiaron los costos/);
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+
+    const recuperado = mundo();
+    recuperado.libro.datos.set(CLAVE_PROTOCOLO, m.libro.datos.get(CLAVE_PROTOCOLO)!);
+    await recuperado.paso();
+    expect(recuperado.correo.enviados).toHaveLength(1);
+    expect(recuperado.correo.enviados[0]!.subject).toContain("volvió a mirar la red");
+  });
+
+  it("una red caída seis vueltas da un solo aviso por racha y reinicia la racha al volver", async () => {
+    const m = mundo({ porRed: { testnet: { falla: true } } });
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toContain("no puede mirar la red (testnet)");
+    expect(m.correo.enviados[0]!.text).toContain("corte de red de mentira");
+    expect(m.correo.enviados[0]!.text).not.toContain("cambió");
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+
+    const recuperado = mundo({ porRed: { testnet: { protocolo: 30 } } });
+    recuperado.libro.datos.set(CLAVE_PROTOCOLO, m.libro.datos.get(CLAVE_PROTOCOLO)!);
+    await recuperado.paso();
+    expect(recuperado.correo.enviados).toHaveLength(2);
+    expect(recuperado.correo.enviados.some((a) => a.subject.includes("volvió a mirar la red (testnet)"))).toBe(true);
+    expect(recuperado.correo.enviados.some((a) => a.subject.includes("cambió de protocolo"))).toBe(true);
+    await recuperado.paso();
+    expect(recuperado.correo.enviados).toHaveLength(2);
+  });
+
+  it("si el aviso de que no puede mirar no sale, lo reintenta sin repetirlo después", async () => {
+    const m = mundo({ porRed: { testnet: { falla: true } }, fallaCorreo: "SIN_CORREO" });
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) await m.paso();
+    expect(m.correo.enviados).toEqual([]);
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ sinMirar: 6, avisoSinMirar: false });
+    m.correo.falla = null;
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+  });
+
+  it("una lectura incompleta no da aviso de cambio y cuenta como vuelta sin mirar", async () => {
+    const m = mundo({ porRed: { testnet: { protocolo: 30, omitir: "state_archival" } } });
+    await m.paso();
+    expect(m.correo.enviados).toEqual([]);
+    expect(m.registros.join("\n")).toContain("protocolo-sin-red");
+    expect(m.registros.join("\n")).toContain("state_archival");
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ ultimoLedger: 0, sinMirar: 1, avisoSinMirar: false });
+    expect(m.avisadoEn().el.testnet).toBeUndefined();
+
+    const completo = mundo({ porRed: { testnet: { protocolo: 30 } } });
+    completo.libro.datos.set(CLAVE_PROTOCOLO, m.libro.datos.get(CLAVE_PROTOCOLO)!);
+    await completo.paso();
+    expect(completo.correo.enviados).toHaveLength(1);
+    expect(completo.correo.enviados[0]!.subject).toContain("cambió de protocolo");
   });
 });

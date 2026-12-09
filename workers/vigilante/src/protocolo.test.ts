@@ -22,6 +22,7 @@ import {
   leerRed,
   textoDeEstado,
   vigilarProtocolo,
+  vigilarSinBase,
 } from "./protocolo";
 
 // ---------- las figuras de las pruebas ----------
@@ -68,7 +69,7 @@ describe("una ronda contra la línea base", () => {
     const r = await vigilarProtocolo({ redes: RED_S, lecturas: { testnet: lecturaDe(PARAMETROS), mainnet: lecturaDe(PARAMETROS) }, fallas: {}, base: baseDe(), estado: estadoVacio() });
     expect(r.avisos).toEqual([]);
     expect(r.errores).toEqual([]);
-    expect(r.siguiente).toEqual(estadoVacio());
+    expect(r.siguiente.el).toEqual(estadoVacio().el);
   });
 
   it("con un protocolo nuevo avisa una sola vez: la corrida siguiente, con lo mismo, no repite el aviso", async () => {
@@ -80,6 +81,9 @@ describe("una ronda contra la línea base", () => {
     expect(primera.avisos[0]!.texto).toContain("29");
     expect(primera.avisos[0]!.texto).toContain("30");
     expect(primera.avisos[0]!.texto).toContain("--actualizar-base --red testnet");
+    expect(primera.avisos[0]!.texto).toContain("corré node scripts/vigilar-red.mjs");
+    expect(primera.avisos[0]!.texto).toContain("commiteá scripts/vigilar-red.base.json");
+    expect(primera.avisos[0]!.texto).toContain("El despliegue pide la palabra de quien lleva la operación");
 
     const segunda = await vigilarProtocolo({ redes: RED_S, lecturas: { testnet: lecturaDe(PARAMETROS_PROTOCOLO_NUEVO), mainnet: lecturaDe(PARAMETROS) }, fallas: {}, base: baseDe(), estado: primera.siguiente });
     expect(segunda.avisos).toEqual([]);
@@ -150,7 +154,130 @@ describe("una ronda contra la línea base", () => {
     const caida = await vigilarProtocolo({ redes: ["testnet"], lecturas: { testnet: undefined }, fallas: { testnet: "corte" }, base: baseDe(), estado: trasCambio.siguiente });
     expect(caida.avisos).toEqual([]);
     expect(caida.errores).toEqual([{ red: "testnet", motivo: "corte" }]);
-    expect(caida.siguiente).toEqual(trasCambio.siguiente);
+    expect(caida.siguiente.el).toEqual(trasCambio.siguiente.el);
+    expect(caida.siguiente.observadas?.testnet).toMatchObject({ ultimoLedger: 900, sinMirar: 1 });
+  });
+});
+
+// ---------- no poder mirar, lecturas incompletas y nodos atrasados ----------
+
+describe("la vigilancia cuando no puede mirar", () => {
+  it("sin línea base avisa recién a la sexta vuelta, una vez por racha, y avisa cuando vuelve", async () => {
+    let estado = estadoVacio();
+    for (let vuelta = 1; vuelta <= 5; vuelta += 1) {
+      const r = await vigilarSinBase({ estado, motivo: "HTTP 503" });
+      expect(r.avisos).toEqual([]);
+      estado = r.siguiente;
+    }
+    const sexta = await vigilarSinBase({ estado, motivo: "HTTP 503" });
+    expect(sexta.avisos).toHaveLength(1);
+    expect(sexta.avisos[0]!.asunto).toContain("no puede mirar la red");
+    expect(sexta.avisos[0]!.texto).toContain("sin línea base");
+    expect(sexta.avisos[0]!.texto).toContain("HTTP 503");
+    expect(sexta.avisos[0]!.texto).not.toMatch(/cambió de protocolo|cambiaron los costos/);
+
+    const septima = await vigilarSinBase({ estado: sexta.siguiente, motivo: "HTTP 503" });
+    expect(septima.avisos).toEqual([]);
+    const recuperada = await vigilarProtocolo({
+      redes: RED_S,
+      lecturas: { testnet: lecturaDe(PARAMETROS), mainnet: lecturaDe(PARAMETROS) },
+      fallas: {},
+      base: baseDe(),
+      estado: septima.siguiente,
+    });
+    expect(recuperada.avisos).toHaveLength(1);
+    expect(recuperada.avisos[0]!.asunto).toContain("volvió a mirar la red");
+    const otra = await vigilarProtocolo({
+      redes: RED_S,
+      lecturas: { testnet: lecturaDe(PARAMETROS), mainnet: lecturaDe(PARAMETROS) },
+      fallas: {},
+      base: baseDe(),
+      estado: recuperada.siguiente,
+    });
+    expect(otra.avisos).toEqual([]);
+  });
+
+  it("una red caída avisa a la sexta vuelta, no repite y reinicia la racha cuando la lectura vuelve", async () => {
+    let estado = estadoVacio();
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) {
+      const r = await vigilarProtocolo({
+        redes: ["testnet"],
+        lecturas: {},
+        fallas: { testnet: "el nodo no contesta" },
+        base: baseDe(),
+        estado,
+      });
+      estado = r.siguiente;
+      if (vuelta < 6) expect(r.avisos).toEqual([]);
+      else {
+        expect(r.avisos).toHaveLength(1);
+        expect(r.avisos[0]!.texto).toContain("el nodo no contesta");
+        expect(r.avisos[0]!.texto).not.toContain("cambió");
+      }
+    }
+    const recuperada = await vigilarProtocolo({
+      redes: ["testnet"],
+      lecturas: { testnet: lecturaDe(PARAMETROS) },
+      fallas: {},
+      base: baseDe(),
+      estado,
+    });
+    expect(recuperada.avisos).toHaveLength(1);
+    expect(recuperada.avisos[0]!.asunto).toContain("volvió a mirar");
+    expect(recuperada.siguiente.observadas?.testnet?.sinMirar).toBe(0);
+  });
+
+  it("una lectura a la que le falta un parámetro se descarta y no inventa un cambio", async () => {
+    const inicial = await vigilarProtocolo({
+      redes: ["testnet"],
+      lecturas: { testnet: lecturaDe(PARAMETROS, 900) },
+      fallas: {},
+      base: baseDe(),
+      estado: estadoVacio(),
+    });
+    const incompleta = { ...PARAMETROS_PROTOCOLO_NUEVO } as Record<string, unknown>;
+    delete incompleta.state_archival;
+    const r = await vigilarProtocolo({
+      redes: ["testnet"],
+      lecturas: { testnet: lecturaDe(incompleta, 901) },
+      fallas: {},
+      base: baseDe(),
+      estado: inicial.siguiente,
+    });
+    expect(r.avisos).toEqual([]);
+    expect(r.errores[0]!.motivo).toContain("state_archival");
+    expect(r.siguiente.observadas?.testnet).toMatchObject({ ultimoLedger: 900, sinMirar: 1 });
+    expect(r.siguiente.el).toEqual(inicial.siguiente.el);
+  });
+
+  it("un número que no se puede leer descarta la lectura", async () => {
+    const invalida = lecturaDe(PARAMETROS_PROTOCOLO_NUEVO);
+    invalida.protocol = Number.NaN;
+    const r = await vigilarProtocolo({ redes: ["testnet"], lecturas: { testnet: invalida }, fallas: {}, base: baseDe(), estado: estadoVacio() });
+    expect(r.avisos).toEqual([]);
+    expect(r.errores[0]!.motivo).toContain("número");
+  });
+
+  it("un ledger más viejo que el último visto se descarta y no reemplaza lo recordado", async () => {
+    const inicial = await vigilarProtocolo({
+      redes: ["testnet"],
+      lecturas: { testnet: lecturaDe(PARAMETROS_PROTOCOLO_NUEVO, 900) },
+      fallas: {},
+      base: baseDe(),
+      estado: estadoVacio(),
+    });
+    expect(inicial.avisos).toHaveLength(1);
+    const atrasada = await vigilarProtocolo({
+      redes: ["testnet"],
+      lecturas: { testnet: lecturaDe(PARAMETROS, 899) },
+      fallas: {},
+      base: baseDe(),
+      estado: inicial.siguiente,
+    });
+    expect(atrasada.avisos).toEqual([]);
+    expect(atrasada.errores[0]!.motivo).toContain("más viejo");
+    expect(atrasada.siguiente.observadas?.testnet?.ultimoLedger).toBe(900);
+    expect(atrasada.siguiente.el.testnet).toEqual(inicial.siguiente.el.testnet);
   });
 });
 
@@ -177,6 +304,12 @@ describe("el estado de lo avisado", () => {
   it("ida y vuelta por texto no pierde nada", () => {
     const estado = { v: 1 as const, el: { mainnet: { state: "a".repeat(64), base: "b".repeat(64), params: { protocol_version: "c".repeat(64) } } } };
     expect(estadoDe(textoDeEstado(estado))).toEqual(estado);
+    const conMirada = {
+      ...estado,
+      observadas: { mainnet: { ultimoLedger: 900, sinMirar: 6, avisoSinMirar: true } },
+      miradaBase: { sinMirar: 2, avisoSinMirar: false },
+    };
+    expect(estadoDe(textoDeEstado(conMirada))).toEqual(conMirada);
   });
 
   it("la línea base que no se entiende vale null", () => {
@@ -262,6 +395,19 @@ describe("la lectura del protocolo y de los parámetros", () => {
   it("una respuesta sin los ajustes se rechaza diciendo por qué", async () => {
     const call = makeCaller([RPC_TESTNET], { fetchImpl: rpcFalso({}).fetchFalso, sleep: () => Promise.resolve() });
     await expect(leerRed(call)).rejects.toThrow(/no trae los parámetros/);
+  });
+
+  it("un número ilegible en la respuesta del ledger se rechaza", async () => {
+    const detalle = rpcFalso(PARAMETROS);
+    const fetchFalso = async (url: string | URL | RequestInfo, init?: RequestInit): Promise<Response> => {
+      const respuesta = await detalle.fetchFalso(url, init);
+      const cuerpo = (await respuesta.json()) as { result?: Record<string, unknown> };
+      const pedido = JSON.parse(String(init?.body)) as { method: string };
+      if (pedido.method === "getLatestLedger" && cuerpo.result) cuerpo.result.protocolVersion = "no se sabe";
+      return new Response(JSON.stringify(cuerpo), { status: 200 });
+    };
+    const call = makeCaller([RPC_TESTNET], { fetchImpl: fetchFalso, sleep: () => Promise.resolve() });
+    await expect(leerRed(call)).rejects.toThrow(/número/);
   });
 
   it("una red cortada falla con el motivo del corte, sin colgarse: con reintentos y la falla de siempre", async () => {

@@ -198,6 +198,32 @@ async function leerAjustes(call: Llamada): Promise<unknown> {
   }
 }
 
+/** Un ledger o una hora que se pueda comparar sin aceptar NaN, infinito ni un valor con decimales. */
+const numeroEntero = (valor: unknown): valor is number => typeof valor === "number" && Number.isSafeInteger(valor) && valor >= 0;
+
+/**
+ * Por qué una lectura no se puede comparar, o null si está completa. Sin la línea base se revisan los números y el
+ * protocolo. Con ella, también tienen que estar todos sus parámetros: uno que falta no se convierte en un cambio.
+ */
+export function problemaDeLectura(lectura: Lectura, esperados?: Record<string, unknown>): string | null {
+  if (
+    !numeroEntero(lectura.protocol) ||
+    lectura.protocol < 1 ||
+    !numeroEntero(lectura.ledger) ||
+    lectura.ledger < 1 ||
+    !numeroEntero(lectura.closeTime) ||
+    lectura.closeTime < 1
+  ) {
+    return "la lectura trae un número que no se puede leer";
+  }
+  if (!Object.values(lectura.modified).every(numeroEntero)) return "la lectura trae un número que no se puede leer";
+  if (lectura.params.protocol_version !== lectura.protocol) return "la lectura no trae un protocolo que se pueda comparar";
+  const faltantes = Object.keys(esperados ?? {}).filter(
+    (nombre) => !(nombre in lectura.params) || lectura.params[nombre] === undefined,
+  );
+  return faltantes.length > 0 ? `la lectura está incompleta: faltan ${faltantes.join(", ")}` : null;
+}
+
 /**
  * La lectura de una red: dos pedidos y nada más. Falla con el motivo del corte (el que trae el `call`, con sus
  * reintentos) o con el que dice que la respuesta no trae lo que se espera.
@@ -211,7 +237,10 @@ export async function leerRed(call: Llamada): Promise<Lectura> {
     throw new Error("la respuesta del RPC no trae los parámetros (¿cambió el formato?)");
   }
   const protocol = Number(latest.protocolVersion);
-  return { protocol, ledger, closeTime: Number(latest.closeTime), params: { protocol_version: protocol, ...params }, modified };
+  const lectura: Lectura = { protocol, ledger, closeTime: Number(latest.closeTime), params: { protocol_version: protocol, ...params }, modified };
+  const problema = problemaDeLectura(lectura);
+  if (problema) throw new Error(`la respuesta del RPC no se puede leer: ${problema}`);
+  return lectura;
 }
 
 // ---------- la línea base y el estado de lo avisado ----------
@@ -252,15 +281,41 @@ export interface Avisado {
   params?: Record<string, string>;
 }
 
-/** Lo que el paso recuerda entre vueltas: por red, lo que ya se avisó. Va en su propia entrada del KV. */
+/** Lo que el paso recuerda de poder mirar una red, aparte de los cambios que ya avisó. */
+export interface ObservacionRed {
+  /** El último ledger de una lectura completa aceptada. Uno anterior no vuelve a compararse. */
+  ultimoLedger: number;
+  /** Vueltas seguidas sin una lectura completa y actualizada. */
+  sinMirar: number;
+  /** Si ya salió el aviso de esta racha. */
+  avisoSinMirar: boolean;
+}
+
+/** Lo mismo para la línea base, que es una sola para las dos redes. */
+export interface ObservacionBase {
+  sinMirar: number;
+  avisoSinMirar: boolean;
+}
+
+/** Lo que el paso recuerda entre vueltas. Vive en la misma entrada del KV que antes, con campos opcionales nuevos. */
 export interface EstadoProtocolo {
   v: 1;
   el: Record<string, Avisado>;
+  observadas?: Record<string, ObservacionRed>;
+  miradaBase?: ObservacionBase;
 }
 
 const HUELLA = /^[0-9a-f]{64}$/;
 
 export const estadoVacio = (): EstadoProtocolo => ({ v: 1, el: {} });
+
+/** Una observación guardada solo si todos sus números y su marca se entienden. */
+function observacionDe(valor: unknown): ObservacionRed | null {
+  if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
+  const o = valor as Record<string, unknown>;
+  if (!numeroEntero(o.ultimoLedger) || !numeroEntero(o.sinMirar) || typeof o.avisoSinMirar !== "boolean") return null;
+  return { ultimoLedger: o.ultimoLedger, sinMirar: o.sinMirar, avisoSinMirar: o.avisoSinMirar };
+}
 
 /** El estado a partir del texto del KV. Lo que no se entiende se descarta, entrada por entrada. */
 export function estadoDe(texto: string): EstadoProtocolo {
@@ -274,18 +329,31 @@ export function estadoDe(texto: string): EstadoProtocolo {
     return estado;
   }
   const el = j.el;
-  if (!el || typeof el !== "object" || Array.isArray(el)) return estado;
-  for (const [red, entrada] of Object.entries(el as Record<string, unknown>)) {
-    if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) continue;
-    const o = entrada as Record<string, unknown>;
-    if (typeof o.state !== "string" || !HUELLA.test(o.state) || typeof o.base !== "string" || !HUELLA.test(o.base)) continue;
-    const avisado: Avisado = { state: o.state, base: o.base };
-    if (o.params && typeof o.params === "object" && !Array.isArray(o.params)) {
-      const params = Object.fromEntries(Object.entries(o.params as Record<string, unknown>).filter(([, p]) => typeof p === "string" && HUELLA.test(p)));
-      if (Object.keys(params).length > 0) avisado.params = params as Record<string, string>;
+  if (el && typeof el === "object" && !Array.isArray(el)) {
+    for (const [red, entrada] of Object.entries(el as Record<string, unknown>)) {
+      if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) continue;
+      const o = entrada as Record<string, unknown>;
+      if (typeof o.state !== "string" || !HUELLA.test(o.state) || typeof o.base !== "string" || !HUELLA.test(o.base)) continue;
+      const avisado: Avisado = { state: o.state, base: o.base };
+      if (o.params && typeof o.params === "object" && !Array.isArray(o.params)) {
+        const params = Object.fromEntries(
+          Object.entries(o.params as Record<string, unknown>).filter(([, p]) => typeof p === "string" && HUELLA.test(p)),
+        );
+        if (Object.keys(params).length > 0) avisado.params = params as Record<string, string>;
+      }
+      estado.el[red] = avisado;
     }
-    estado.el[red] = avisado;
   }
+  if (j.observadas && typeof j.observadas === "object" && !Array.isArray(j.observadas)) {
+    const observadas: Record<string, ObservacionRed> = {};
+    for (const [red, valor] of Object.entries(j.observadas as Record<string, unknown>)) {
+      const observacion = observacionDe(valor);
+      if (observacion) observadas[red] = observacion;
+    }
+    if (Object.keys(observadas).length > 0) estado.observadas = observadas;
+  }
+  const base = observacionDe(j.miradaBase ? { ultimoLedger: 0, ...(j.miradaBase as Record<string, unknown>) } : null);
+  if (base) estado.miradaBase = { sinMirar: base.sinMirar, avisoSinMirar: base.avisoSinMirar };
   return estado;
 }
 
@@ -296,13 +364,17 @@ export function textoDeEstado(estado: EstadoProtocolo): string {
 
 // ---------- la ronda: qué avisar y qué queda ----------
 
-/** Un aviso por una red: el texto que sale cuando alguien lo comparte, tal como dejan los textos de los avisos. */
+/** Qué efecto tiene entregar el aviso. Si no sale por ningún canal, el paso deshace solo esa marca. */
+export type TipoAvisoProtocolo = "cambio" | "sin-base" | "recuperada-base" | "sin-red" | "recuperada-red";
+
+/** Un aviso interno, por cambio de red o por la salud de la propia vigilancia. */
 export interface Aviso {
   red: string;
+  tipo: TipoAvisoProtocolo;
   asunto: string;
   texto: string;
-  /** Lo que queda avisado para esa red en cuanto se manda el aviso. */
-  avisado: Avisado;
+  /** Solo en un cambio: lo que queda avisado para esa red en cuanto sale el aviso. */
+  avisado?: Avisado;
 }
 
 export interface ErrorDeRed {
@@ -368,8 +440,82 @@ function mensajeDe(red: string, cambios: Cambio[], otraVez: string[]): { asunto:
   const quePaso = otraVez.length > 0
     ? `${red}: ${cuenta} contra la línea base guardada en el portero, y cambió otra vez desde el último aviso: ${otraVez.slice(0, 5).join(", ")}.`
     : `${red}: ${cuenta} contra la línea base guardada en el portero.`;
-  const texto = [quePaso, ...por.map((p) => `- ${p}`), "", `Si el cambio es legítimo: correr node scripts/vigilar-red.mjs --actualizar-base --red ${red}, commitear scripts/vigilar-red.base.json y volver a desplegar el portero con la línea nueva. El detector de GitHub queda como respaldo.`].join("\n");
+  const texto = [
+    quePaso,
+    ...por.map((p) => `- ${p}`),
+    "",
+    `Si el cambio es legítimo: corré node scripts/vigilar-red.mjs --actualizar-base --red ${red}, ` +
+    "commiteá scripts/vigilar-red.base.json y desplegá el portero con la línea nueva. El detector de GitHub queda como respaldo.",
+    "El despliegue pide la palabra de quien lleva la operación.",
+  ].join("\n");
   return { asunto, texto };
+}
+
+/** Seis vueltas de diez minutos sin lectura son una hora sin vigilancia. */
+export const VUELTAS_SIN_MIRAR_PARA_AVISAR = 6;
+
+/** Copia el estado para que una ronda no pise lo leído del KV mientras decide. */
+function copiaDeEstado(estado: EstadoProtocolo): EstadoProtocolo {
+  const copia: EstadoProtocolo = { v: 1, el: { ...estado.el } };
+  if (estado.observadas) {
+    copia.observadas = Object.fromEntries(Object.entries(estado.observadas).map(([red, o]) => [red, { ...o }]));
+  }
+  if (estado.miradaBase) copia.miradaBase = { ...estado.miradaBase };
+  return copia;
+}
+
+const observacionInicial = (): ObservacionRed => ({ ultimoLedger: 0, sinMirar: 0, avisoSinMirar: false });
+
+const observacionAnterior = (estado: EstadoProtocolo, red: string): ObservacionRed => estado.observadas?.[red] ?? observacionInicial();
+
+function guardarObservacion(estado: EstadoProtocolo, red: string, observacion: ObservacionRed): void {
+  estado.observadas = { ...(estado.observadas ?? {}), [red]: observacion };
+}
+
+/** El aviso por una racha sin lectura de una red. No afirma que el protocolo ni los costos hayan cambiado. */
+function avisoSinRed(red: string, motivo: string, seguidas: number): Aviso {
+  return {
+    red,
+    tipo: "sin-red",
+    asunto: `El vigilante no puede mirar la red (${red})`,
+    texto: `El vigilante lleva ${seguidas} vueltas seguidas sin poder mirar ${red}. Motivo: ${motivo}. Revisá el nodo y el registro del vigilante.`,
+  };
+}
+
+/** Suma una falla y avisa una sola vez desde la sexta. Lo avisado de cambios queda intacto. */
+function anotarFalla(red: string, motivo: string, estado: EstadoProtocolo, avisos: Aviso[], errores: ErrorDeRed[]): void {
+  errores.push({ red, motivo });
+  const anterior = observacionAnterior(estado, red);
+  const actual: ObservacionRed = { ...anterior, sinMirar: anterior.sinMirar + 1 };
+  if (actual.sinMirar >= VUELTAS_SIN_MIRAR_PARA_AVISAR && !actual.avisoSinMirar) {
+    actual.avisoSinMirar = true;
+    avisos.push(avisoSinRed(red, motivo, actual.sinMirar));
+  }
+  guardarObservacion(estado, red, actual);
+}
+
+/**
+ * Una vuelta sin línea base. No se pide nada a las redes y solo avanza la racha de esa lectura compartida, así no
+ * llegan tres avisos por la misma causa.
+ */
+export function vigilarSinBase(o: { estado: EstadoProtocolo; motivo: string }): RondaProtocolo {
+  const avisos: Aviso[] = [];
+  const siguiente = copiaDeEstado(o.estado);
+  const anterior = o.estado.miradaBase ?? { sinMirar: 0, avisoSinMirar: false };
+  const actual = { sinMirar: anterior.sinMirar + 1, avisoSinMirar: anterior.avisoSinMirar };
+  if (actual.sinMirar >= VUELTAS_SIN_MIRAR_PARA_AVISAR && !actual.avisoSinMirar) {
+    actual.avisoSinMirar = true;
+    avisos.push({
+      red: "testnet y mainnet",
+      tipo: "sin-base",
+      asunto: "El vigilante no puede mirar la red",
+      texto:
+        `El vigilante lleva ${actual.sinMirar} vueltas seguidas sin línea base y no puede mirar testnet ni mainnet. ` +
+        `Motivo: ${o.motivo}. Revisá el servicio de comisiones y el registro del vigilante.`,
+    });
+  }
+  siguiente.miradaBase = actual;
+  return { avisos, errores: [{ red: "testnet y mainnet", motivo: o.motivo }], siguiente };
 }
 
 /**
@@ -381,25 +527,73 @@ function mensajeDe(red: string, cambios: Cambio[], otraVez: string[]): { asunto:
 export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProtocolo> {
   const avisos: Aviso[] = [];
   const errores: ErrorDeRed[] = [];
-  // Lo avisado de cada red se conserva por omisión: una red que no se pudo mirar, o que no tiene línea base,
-  // conserva lo que ya tenía (un RPC caído un rato no inventa un cambio ni repite un aviso cuando vuelve).
-  const siguiente: EstadoProtocolo = { v: 1, el: { ...o.estado.el } };
+  // Lo avisado se conserva por omisión. Las rachas y el último ledger se actualizan aparte, aunque no haya cambios.
+  const siguiente = copiaDeEstado(o.estado);
+  if (o.estado.miradaBase) {
+    if (o.estado.miradaBase.avisoSinMirar) {
+      avisos.push({
+        red: "testnet y mainnet",
+        tipo: "recuperada-base",
+        asunto: "El vigilante volvió a mirar la red",
+        texto: "El vigilante consiguió de nuevo la línea base y volvió a mirar testnet y mainnet.",
+      });
+    }
+    delete siguiente.miradaBase;
+  }
   for (const red of o.redes) {
     const falla = o.fallas[red];
     if (falla) {
-      errores.push({ red, motivo: falla });
+      anotarFalla(red, falla, siguiente, avisos, errores);
       continue;
     }
     const lectura = o.lecturas[red];
     if (!lectura) {
-      errores.push({ red, motivo: "sin lectura" });
+      anotarFalla(red, "sin lectura", siguiente, avisos, errores);
       continue;
     }
     const baseRed = o.base.networks?.[red];
     if (!baseRed || !baseRed.params) {
-      errores.push({ red, motivo: `no hay línea base de esta red (node scripts/vigilar-red.mjs --actualizar-base --red ${red})` });
+      anotarFalla(
+        red,
+        `no hay línea base de esta red (node scripts/vigilar-red.mjs --actualizar-base --red ${red})`,
+        siguiente,
+        avisos,
+        errores,
+      );
       continue;
     }
+    const problema = problemaDeLectura(lectura, baseRed.params);
+    if (problema) {
+      anotarFalla(red, problema, siguiente, avisos, errores);
+      continue;
+    }
+    const anteriorObservacion = observacionAnterior(o.estado, red);
+    if (anteriorObservacion.ultimoLedger > 0 && lectura.ledger < anteriorObservacion.ultimoLedger) {
+      anotarFalla(
+        red,
+        `el nodo devolvió el ledger ${lectura.ledger}, más viejo que el último visto (${anteriorObservacion.ultimoLedger})`,
+        siguiente,
+        avisos,
+        errores,
+      );
+      continue;
+    }
+
+    // Solo una lectura completa y no atrasada reinicia la racha y actualiza el último ledger visto.
+    guardarObservacion(siguiente, red, {
+      ultimoLedger: lectura.ledger,
+      sinMirar: 0,
+      avisoSinMirar: false,
+    });
+    if (anteriorObservacion.avisoSinMirar) {
+      avisos.push({
+        red,
+        tipo: "recuperada-red",
+        asunto: `El vigilante volvió a mirar la red (${red})`,
+        texto: `El vigilante consiguió una lectura completa y actualizada de ${red} y volvió a mirar esa red.`,
+      });
+    }
+
     const cambios: Cambio[] = diffParams(baseRed.params, lectura.params).map((c) => {
       const ledger = lectura.modified[c.name] ?? null;
       return { ...c, ledger, minutesAgo: ledger !== null ? Math.round(MINUTOS(lectura.ledger - ledger)) : null };
@@ -416,13 +610,12 @@ export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProto
     if (hayCambios && !yaAviso) {
       const datos = { state: huellaEstado, base: huellaBase, params: porParametro };
       const mensaje = mensajeDe(red, cambios, desdeAviso);
-      avisos.push({ red, ...mensaje, avisado: datos });
+      avisos.push({ red, tipo: "cambio", ...mensaje, avisado: datos });
       siguiente.el[red] = datos;
       continue;
     }
     // Sin cambios: lo avisado se conserva, salvo que alguien commiteó una base nueva y la red ya coincida con
-    // ella. Que la red coincida con la base una sola corrida (un RPC atrasado) o vuelva atrás de verdad no borra
-    // nada: la entrada queda inofensiva hasta la próxima base, y evita un segundo aviso por el mismo estado.
+    // ella. Una entrada vieja queda inofensiva hasta la próxima base y evita repetir el mismo estado.
     const anterior = o.estado.el[red];
     if (anterior && anterior.base === huellaBase) siguiente.el[red] = anterior;
     else if (anterior) delete siguiente.el[red];

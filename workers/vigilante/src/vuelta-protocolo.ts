@@ -5,16 +5,16 @@
  * cada diez minutos y sin depender del horario de GitHub.
  *
  * Cómo va la ronda:
- *  1. Lee lo avisado del KV, en su entrada propia (`protocolo`, al lado de `memoria`, que no toca).
+ *  1. Lee del KV lo avisado, el último ledger válido y las rachas sin lectura, en la entrada `protocolo`.
  *  2. Mira los canales: sin por dónde avisar, termina (no da nada por avisado, y la red no se le pide).
  *  3. Le pide la línea base al portero (`GET /v1/patrocinio/linea-base`), de lectura y sin llaves. Si no la
- *     contesta, termina sin pedir nada a la red: no se puede mirar nada contra nada.
- *  4. Lee cada red con dos pedidos chicos (`getLatestLedger` y los ajustes). Si una no contesta, lo dice y
- *     termina sin avisar cambio: la red caída no es un cambio, y lo que ya se avisó se conserva.
- *  5. Compara y decide (la lógica en `protocolo.ts`): un aviso por cambio, una sola vez. El aviso sale por todos
- *     los canales y queda marcado como avisado si salió por al menos uno: un canal que no anda no puede repetir
- *     el mismo correo cada diez minutos. Si no salió por ninguno, no se marca y se reintenta en la vuelta siguiente.
- *  6. Guarda lo avisado (una escritura, y solo si cambió algo).
+ *     contesta, no pide nada a la red y suma una vuelta sin mirar: a la sexta avisa, y al volver avisa la recuperación.
+ *  4. Lee cada red con dos pedidos chicos (`getLatestLedger` y los ajustes). Una caída, una lectura a medias o un
+ *     ledger atrasado cuentan como vuelta sin mirar y no generan aviso de cambio. El estado anterior se conserva.
+ *  5. Compara y decide (la lógica en `protocolo.ts`): un aviso por cambio o por seis vueltas sin mirar, una sola vez
+ *     por racha, y uno corto al recuperar. Todo aviso cuenta si sale por al menos un canal. Si no sale por ninguno,
+ *     se deshace solo su marca y se reintenta, sin perder los contadores ni el último ledger.
+ *  6. Guarda todo junto (una escritura, y solo si cambió algo).
  *
  * La comparación usa el `fetch` y el reloj que le pasan (`Dependencias`), igual que la vuelta: las pruebas la
  * corren con los de mentira y ninguna toca una red de verdad.
@@ -26,12 +26,14 @@ import {
   REDES,
   type Lectura,
   type LineaBase,
+  type RondaProtocolo,
   estadoDe,
   estadoVacio,
   lineaBaseDe,
   leerRed,
   textoDeEstado,
   vigilarProtocolo,
+  vigilarSinBase,
 } from "./protocolo";
 import { type Dependencias, type Entorno } from "./vuelta";
 
@@ -166,32 +168,35 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
       return;
     }
 
-    // 3. La línea base del portero. Sin ella no hay comparación: termina sin pedir nada a la red.
+    // 3 y 4. La línea base y, si está, cada red. Sin base no se pide nada al nodo y solo avanza su racha.
     const base = await leerLineaBase(urlDelPortero(env.PORTERO_URL), dep.fetch);
+    let ronda: RondaProtocolo;
     if (!base.ok) {
       registrar("protocolo-sin-base", { motivo: base.motivo });
-      return;
+      ronda = vigilarSinBase({ estado, motivo: base.motivo });
+    } else {
+      const lecturas: Record<string, Lectura | undefined> = {};
+      const fallas: Record<string, string> = {};
+      await Promise.all(
+        Object.keys(REDES).map(async (red) => {
+          const call = llamador(REDES[red]!.rpcUrls, { fetchImpl: dep.fetch, sleep: opciones.dormir ?? dormirPorDefecto });
+          try {
+            lecturas[red] = await leerRed(call);
+          } catch (e) {
+            fallas[red] = motivoDe(e);
+          }
+        }),
+      );
+      ronda = await vigilarProtocolo({ redes: Object.keys(REDES), lecturas, fallas, base: base.base, estado });
     }
 
-    // 4. La red, red por red y a la vez: dos pedidos chicos por red. La que no contesta queda anotada con el
-    // motivo de su corte, y la ronda la lista entre los errores, sin confundir una caída con un cambio.
-    const lecturas: Record<string, Lectura | undefined> = {};
-    const fallas: Record<string, string> = {};
-    await Promise.all(
-      Object.keys(REDES).map(async (red) => {
-        const call = llamador(REDES[red]!.rpcUrls, { fetchImpl: dep.fetch, sleep: opciones.dormir ?? dormirPorDefecto });
-        try {
-          lecturas[red] = await leerRed(call);
-        } catch (e) {
-          fallas[red] = motivoDe(e);
-          registrar("protocolo-sin-red", { red, motivo: fallas[red] });
-        }
-      }),
-    );
+    // Las lecturas a medias o atrasadas quedan en el mismo registro que un corte del nodo. Ninguna da aviso de cambio.
+    for (const error of ronda.errores) {
+      if (REDES[error.red]) registrar("protocolo-sin-red", { red: error.red, motivo: error.motivo });
+    }
 
-    // 5. La ronda: comparar contra la línea base y decidir, con un aviso por cambio y una sola vez.
-    const ronda = await vigilarProtocolo({ redes: Object.keys(REDES), lecturas, fallas, base: base.base, estado });
-    let cambio = false;
+    // 5. Mandar por los canales de siempre. La ronda ya deja el estado como si todo hubiera salido, así que un aviso
+    // que no sale por ningún canal deshace solo su propia marca. Los contadores y el último ledger sí se conservan.
     for (const aviso of ronda.avisos) {
       const mensaje: Mensaje = { asunto: aviso.asunto, texto: aviso.texto };
       let salieron = 0;
@@ -204,20 +209,26 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
           registrar("error-envio", { canal, codigo: codigoDe(e), motivo: motivoDe(e), tipo: "protocolo", red: aviso.red });
         }
       }
-      // Lo que salió por al menos un canal cuenta como avisado. Si se exigieran todos, un canal que no anda (un
-      // Telegram mal configurado) haría repetir el correo cada diez minutos. El canal que falló queda en el registro
-      // (`error-envio`). Si no salió por ninguno, no se marca: la vuelta siguiente lo reintenta.
-      if (salieron > 0) {
-        estado.el[aviso.red] = aviso.avisado;
-        cambio = true;
+      if (salieron > 0) continue;
+      if (aviso.tipo === "cambio") {
+        const anterior = estado.el[aviso.red];
+        if (anterior) ronda.siguiente.el[aviso.red] = anterior;
+        else delete ronda.siguiente.el[aviso.red];
+      } else if (aviso.tipo === "recuperada-base") {
+        if (estado.miradaBase) ronda.siguiente.miradaBase = { ...estado.miradaBase };
+        else delete ronda.siguiente.miradaBase;
+      } else if (aviso.tipo === "sin-base" && ronda.siguiente.miradaBase) {
+        ronda.siguiente.miradaBase.avisoSinMirar = estado.miradaBase?.avisoSinMirar ?? false;
+      } else if (aviso.tipo === "sin-red" || aviso.tipo === "recuperada-red") {
+        const observacion = ronda.siguiente.observadas?.[aviso.red];
+        if (observacion) observacion.avisoSinMirar = estado.observadas?.[aviso.red]?.avisoSinMirar ?? false;
       }
     }
 
-    // 6. Guardar lo avisado, una escritura y solo si cambió algo. Si falla, queda sin marcar: el aviso se repite
-    // en la vuelta siguiente.
-    if (cambio) {
+    // 6. Guardar estado y marcas en una escritura. Si falla, la vuelta siguiente reintenta lo que no quedó marcado.
+    if (textoDeEstado(estado) !== textoDeEstado(ronda.siguiente)) {
       try {
-        await env.MEMORIA.put(CLAVE_PROTOCOLO, textoDeEstado(estado));
+        await env.MEMORIA.put(CLAVE_PROTOCOLO, textoDeEstado(ronda.siguiente));
       } catch {
         registrar("error-kv", { donde: "protocolo-escritura" });
       }

@@ -54,7 +54,7 @@ Con la variable `RESUMEN_CADA_HORAS` se pide el resumen cada N horas (de 1 a 24)
 
 ## La memoria
 
-Una sola entrada del KV (`MEMORIA`, clave `memoria`), escrita una vez por vuelta:
+La vuelta del portero usa una entrada del KV (`MEMORIA`, clave `memoria`), escrita una vez por vuelta. El paso de la red usa la clave `protocolo` en ese mismo espacio, sin un almacén nuevo:
 
 | Campo | Qué guarda |
 | --- | --- |
@@ -151,15 +151,13 @@ El criterio, igual que en el detector:
 
 - protocolo y costos iguales a la línea base: no avisa nada, y la corrida termina sin pedir nada más;
 - un cambio de protocolo o de costo: un aviso por red, que nombra el parámetro con el antes y el luego, hasta que se actualice la base (con `node scripts/vigilar-red.mjs --actualizar-base --red <red>` y el despliegue del portero con la base nueva);
-- la red caída no es un cambio: dice por qué no pudo leer, no avisa, y lo que ya se avisó se conserva.
+- la red caída, una lectura incompleta, un número ilegible o un ledger anterior al último visto no son un cambio: se descartan, dicen por qué no se pudo mirar y conservan lo que ya se avisó.
+- seis vueltas seguidas sin poder mirar, una hora con la vuelta de diez minutos, mandan un aviso con el motivo. Sale una vez por racha y por red, o una vez si falta la línea base para las dos. Cuando vuelve una lectura completa y actualizada, la racha se reinicia y, si había avisado, sale otro aviso corto de recuperación.
+
+El aviso de cambio queda escrito en voseo y recuerda que actualizar la línea base no despliega nada por sí solo: cualquier despliegue pide la palabra de quien lleva la operación.
 
 Un aviso cuenta como avisado si salió por al menos un canal: un canal que no anda (por ejemplo un Telegram mal configurado) no repite el correo cada diez minutos, y el canal que falló queda en el registro como `error-envio`. Si no salió por ninguno, no se marca y la vuelta siguiente lo reintenta.
 
-**El paso no corre solo**: hace falta el enchufe en el Cron Trigger, que quien integra o despliega agrega en `src/index.ts`, dentro de `scheduled` y al lado de la vuelta del portero:
+**El paso ya corre en cada vuelta**: `src/index.ts` lo llama dentro de `scheduled`, después de la vuelta del portero. La entrada `protocolo` del KV guarda también el último ledger aceptado de cada red y las rachas sin lectura, para descartar nodos atrasados y no repetir avisos.
 
-```ts
-// El paso del protocolo y de los costos de la red (issue 220), al lado de la vuelta del portero:
-await pasoProtocolo(env, dependencias());
-```
-
-Las pruebas (`pnpm exec vitest run workers/vigilante/src/protocolo.test.ts workers/vigilante/src/vuelta-protocolo.test.ts`) corren con la red simulada: un RPC de mentira que contesta lo que se le pide, una línea base de mentira, el KV, el correo y Telegram de mentira. Cubren el protocolo igual (sin aviso), el protocolo nuevo (un aviso, una sola vez), un costo que cambia (un aviso, una vez), la red caída (dice por qué y no avisa), la línea base que no contesta (no pide nada a la red), el envío fallido (se reintenta y no se marca nada por avisado) y las mismas reglas contra el detector.
+Las pruebas (`pnpm exec vitest run workers/vigilante/src/protocolo.test.ts workers/vigilante/src/vuelta-protocolo.test.ts`) corren con la red simulada: un RPC de mentira que contesta lo que se le pide, una línea base de mentira, el KV, el correo y Telegram de mentira. Cubren el protocolo igual (sin aviso), el protocolo nuevo (un aviso, una sola vez), un costo que cambia (un aviso, una vez), la red caída durante seis vueltas (avisa que no puede mirar y avisa al volver), una lectura incompleta (se descarta), un ledger atrasado (se descarta), la línea base que no contesta (no pide nada a la red), el envío fallido (se reintenta y no se marca nada por avisado) y las mismas reglas contra el detector.
