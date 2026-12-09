@@ -7,7 +7,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLang, setLang, texto, usarTextos } from "../idioma";
-import { pintarAdentro, pintarGano } from "./adentro";
+import { pintarAdentro } from "./adentro";
+import { pintarGano } from "./despues";
 import type { DepsDelCelular, EstadoPublico } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { pintarEmpieza } from "./empieza";

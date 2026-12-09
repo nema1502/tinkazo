@@ -1,0 +1,332 @@
+// @vitest-environment jsdom
+/**
+ * Las pantallas de después del sorteo (Ganaste, quien no ganó, la campaña terminada) bajan en su propio trozo, que la página
+ * pide sola cuando su primera pantalla quedó pintada. Con la red cortada entre esa primera pintura y el sorteo la página sigue
+ * como siempre: la lista cierra, el resultado llega y queda a la vista la espera, sin una pantalla en blanco ni un error y con
+ * las mismas consultas a la sala que con el trozo bajado. Cuando la red vuelve, el trozo baja y aparece el resultado con su
+ * festejo. Con una sala y un trozo de mentira: nada sale a la red.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLang, texto } from "../idioma";
+import {
+  ESPERA_DEL_REINTENTO_MS,
+  ESPERA_SIN_AVISO_DE_CALMA_MS,
+  TOPE_DEL_REINTENTO_MS,
+  type BotonDeGoogle,
+  type DepsDelCelular,
+  type EstadoPropio,
+  type EstadoPublico,
+  type Fase,
+} from "./celular";
+import { AHORA, CUENTA, OTRA_CUENTA, SESION, pasar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
+import * as despuesDeVerdad from "./despues";
+import { guardarMemoria, SIN_CUENTA, type MemoriaDeCampana } from "./memoria";
+import { pintarAviso } from "./piezas";
+import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
+
+const es = TEXTOS_CAMPANA.es;
+const SALA = "evento-ejemplo";
+const CODIGO = "4821";
+
+/** El trozo de después detrás de una red que se puede cortar: sin red falla como falla un import() sin conexión. */
+function trozoConRed() {
+  let cortada = false;
+  const pedido = vi.fn(async (): Promise<typeof despuesDeVerdad> => {
+    if (cortada) throw new TypeError("Failed to fetch dynamically imported module");
+    return despuesDeVerdad;
+  });
+  return {
+    pedido,
+    cortar: () => {
+      cortada = true;
+    },
+    volver: () => {
+      cortada = false;
+    },
+  };
+}
+
+/** La sala de mentira: la prueba le cambia la fase, y cuenta cada consulta propia y cada pedido del resultado. */
+function salaDeMentira(o: { gano: boolean; codigo?: string; persona?: boolean }) {
+  let fase: Fase = "abierta";
+  const yo = vi.fn(async (): Promise<EstadoPropio> => ({
+    ...propio(fase),
+    ...(fase === "sorteada" ? { gano: o.gano, ...(o.codigo ? { codigo: o.codigo } : {}) } : {}),
+  }));
+  const ganadora = o.persona ? "p1:aaaaaaaaaaaaaaaaaaaaaaaaaa" : o.gano ? CUENTA : OTRA_CUENTA;
+  const resultado = vi.fn(async () => (fase === "sorteada" ? { ganadoras: [ganadora], comprobante: "/verificar.html?demo=1" } : null));
+  return {
+    yo,
+    resultado,
+    pasarA: (nueva: Fase) => {
+      fase = nueva;
+    },
+    consultas: () => ({ yo: yo.mock.calls.length, resultado: resultado.mock.calls.length }),
+  };
+}
+
+function almacenFalso(): Storage {
+  const datos = new Map<string, string>();
+  return {
+    get length() {
+      return datos.size;
+    },
+    clear: () => datos.clear(),
+    getItem: (clave) => datos.get(clave) ?? null,
+    key: (n) => [...datos.keys()][n] ?? null,
+    removeItem: (clave) => {
+      datos.delete(clave);
+    },
+    setItem: (clave, valor) => {
+      datos.set(clave, valor);
+    },
+  };
+}
+
+/** El celular de una persona que ya estaba anotada, con lo que recuerda de esta sala. */
+function memoriaDe(cambios: Partial<MemoriaDeCampana> = {}): Storage {
+  const memoria = almacenFalso();
+  guardarMemoria(memoria, SALA, { cuenta: CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA, ...cambios });
+  return memoria;
+}
+
+/** Un botón de Google que no se usa: en una campaña de personas, quien ya está anotada se reconoce por su celular. */
+const google: BotonDeGoogle = { montar: () => () => undefined };
+
+/** Las secciones que se ven, con lo que dicen. Una pantalla en blanco es una lista vacía. */
+const aLaVista = (raiz: HTMLElement): string[] =>
+  [...raiz.querySelectorAll<HTMLElement>("#cmp-estado, #cmp-saber, #cmp-hola, #cmp-adentro, #cmp-pie")]
+    .filter((seccion) => !seccion.hidden && (seccion.textContent ?? "").trim() !== "")
+    .map((seccion) => seccion.id);
+const tituloDe = (raiz: HTMLElement, selector: string): string => raiz.querySelector(`${selector} h1`)?.textContent ?? "";
+/** Lo que diría que algo salió mal: una línea de error, un aviso de problema o el de sin conexión. */
+const errores = (raiz: HTMLElement): string[] => {
+  const sinRed = es.cpSinRed ?? "";
+  return [
+    ...[...raiz.querySelectorAll<HTMLElement>(".cmp-error, .cmp-alerta")].filter((e) => !e.hidden && e.closest("[hidden]") === null).map((e) => e.className),
+    ...(sinRed !== "" && (raiz.textContent ?? "").includes(sinRed) ? [sinRed] : []),
+  ];
+};
+
+/** La espera de quien está en la lista, entera y a la vista, sin error. */
+function esperaALaVista(mundo: Mundo): void {
+  expect(aLaVista(mundo.raiz)).toEqual(["cmp-adentro"]);
+  expect([es.cpAdentro, es.cpYaEstabas]).toContain(tituloDe(mundo.raiz, "#cmp-adentro"));
+  expect(mundo.raiz.querySelector("#cmp-adentro .cmp-al-dia")).not.toBeNull();
+  expect(errores(mundo.raiz)).toEqual([]);
+}
+
+/**
+ * Del montaje al sorteo: la primera pintura, el pedido del trozo cuando el navegador queda libre, la lista que cierra y la sala
+ * que dice el resultado. Con `cortar`, la red se corta justo después de la primera pintura.
+ */
+async function hastaElSorteo(o: { cortar: boolean; gano?: boolean; cambios?: Partial<DepsDelCelular> }) {
+  const red = trozoConRed();
+  const sala = salaDeMentira({ gano: o.gano ?? true });
+  const mundo = await prepararCelular({ sesion: async () => SESION, yo: sala.yo, resultado: sala.resultado, bajarDespues: red.pedido, ...o.cambios });
+  esperaALaVista(mundo);
+  // La primera pintura no espera ni pide el trozo: sale cuando el navegador queda libre.
+  expect(red.pedido).not.toHaveBeenCalled();
+  if (o.cortar) red.cortar();
+  await pasar(ESPERA_SIN_AVISO_DE_CALMA_MS);
+  expect(red.pedido).toHaveBeenCalledTimes(1);
+  sala.pasarA("cerrada");
+  await mundo.disparar(15_000);
+  sala.pasarA("sellada");
+  await mundo.disparar(15_000);
+  sala.pasarA("sorteada");
+  await mundo.disparar(15_000);
+  return { red, sala, mundo };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(AHORA);
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  document.body.innerHTML = "";
+  setLang("es");
+});
+
+describe("el trozo de después, con la red bien", () => {
+  it("se pide una sola vez, después de la primera pintura, y Ganaste sale en la misma consulta que trae el resultado", async () => {
+    const { red, mundo } = await hastaElSorteo({ cortar: false });
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+    expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(true);
+    expect(mundo.raiz.querySelector("#cmp-estado .cmp-festejo-grande")).not.toBeNull();
+    // Las consultas de después no lo vuelven a pedir: ya está.
+    await mundo.disparar(60_000);
+    await mundo.volver();
+    expect(red.pedido).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("con la red cortada entre la primera pintura y el sorteo", () => {
+  it("la lista cierra, llega el resultado y queda la espera a la vista, sin pantalla en blanco ni error", async () => {
+    const { red, mundo } = await hastaElSorteo({ cortar: true });
+    esperaALaVista(mundo);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe("");
+    // Se volvió a pedir en cada consulta y cuando la lista cerró, y cada vez falló.
+    expect(red.pedido.mock.calls.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("le pregunta a la sala lo mismo que con el trozo bajado, también después del resultado", async () => {
+    const conRed = await hastaElSorteo({ cortar: false });
+    const sinRed = await hastaElSorteo({ cortar: true });
+    expect(sinRed.sala.consultas()).toEqual(conRed.sala.consultas());
+    // Después del resultado las dos siguen al ritmo de Ganaste, una consulta por minuto.
+    await conRed.mundo.disparar(60_000);
+    await sinRed.mundo.disparar(60_000);
+    await conRed.mundo.disparar(15_000);
+    await sinRed.mundo.disparar(15_000);
+    expect(sinRed.sala.consultas()).toEqual(conRed.sala.consultas());
+  });
+
+  it("cuando vuelve la red, el trozo baja solo y aparece Ganaste con su festejo", async () => {
+    const { red, mundo } = await hastaElSorteo({ cortar: true });
+    const antes = red.pedido.mock.calls.length;
+    red.volver();
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(red.pedido).toHaveBeenCalledTimes(antes + 1);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+    expect(mundo.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(true);
+    expect(mundo.raiz.querySelector("#cmp-estado .cmp-festejo-grande")).not.toBeNull();
+    expect(mundo.raiz.querySelector("#cmp-estado .primary")?.textContent).toBe(es.cpRecibir);
+    expect(errores(mundo.raiz)).toEqual([]);
+  });
+
+  it("mientras la red no vuelve lo pide de nuevo con esperas que se duplican hasta un minuto, sin sumar consultas a la sala", async () => {
+    const { red, sala, mundo } = await hastaElSorteo({ cortar: true });
+    const consultas = sala.consultas();
+    const pedidos = (): number => red.pedido.mock.calls.length;
+    let antes = pedidos();
+    const esperas = [3_000, 6_000, 12_000, 24_000, 48_000, 60_000, 60_000];
+    expect(esperas[0]).toBe(ESPERA_DEL_REINTENTO_MS);
+    expect(esperas.at(-1)).toBe(TOPE_DEL_REINTENTO_MS);
+    for (const espera of esperas) {
+      await pasar(espera - 1);
+      expect(pedidos()).toBe(antes);
+      await pasar(1);
+      expect(pedidos()).toBe(antes + 1);
+      antes = pedidos();
+    }
+    expect(sala.consultas()).toEqual(consultas);
+    esperaALaVista(mundo);
+  });
+
+  it("quien no ganó sigue viendo la espera y, con la red, ve que salió otra persona", async () => {
+    const { red, mundo } = await hastaElSorteo({ cortar: true, gano: false });
+    esperaALaVista(mundo);
+    red.volver();
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpOtraPersona);
+    expect(mundo.raiz.querySelector<HTMLAnchorElement>("#cmp-estado .primary")?.getAttribute("href")).toBe("/verificar.html?demo=1");
+  });
+
+  it("con la pestaña escondida no lo pide: lo pide al volver a verla, y Ganaste aparece", async () => {
+    const { red, mundo } = await hastaElSorteo({ cortar: true });
+    mundo.ponerVisible(false);
+    red.volver();
+    const antes = red.pedido.mock.calls.length;
+    await pasar(5 * 60_000);
+    expect(red.pedido).toHaveBeenCalledTimes(antes);
+    esperaALaVista(mundo);
+    mundo.ponerVisible(true);
+    await mundo.volver();
+    expect(red.pedido).toHaveBeenCalledTimes(antes + 1);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+  });
+
+  it("en una campaña de personas, Ganaste llega con su código cuando vuelve la red", async () => {
+    const red = trozoConRed();
+    const sala = salaDeMentira({ gano: true, codigo: CODIGO, persona: true });
+    const memoria = memoriaDe({ cuenta: SIN_CUENTA });
+    const mundo = await prepararCelular({ persona: { google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria, yo: sala.yo, resultado: sala.resultado, bajarDespues: red.pedido });
+    esperaALaVista(mundo);
+    red.cortar();
+    await pasar(ESPERA_SIN_AVISO_DE_CALMA_MS);
+    sala.pasarA("sellada");
+    await mundo.disparar(15_000);
+    sala.pasarA("sorteada");
+    await mundo.disparar(15_000);
+    esperaALaVista(mundo);
+    red.volver();
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+    expect(mundo.raiz.querySelector("#cmp-estado .cmp-codigo")?.textContent).toBe(CODIGO);
+  });
+});
+
+describe("quien recarga y ya sabe su resultado", () => {
+  /** Lo que `participar.ts` muestra mientras carga la campaña, antes de montar el celular. */
+  const cargando = (raiz: HTMLElement): void => {
+    const estado = raiz.querySelector<HTMLElement>("#cmp-estado");
+    if (estado) pintarAviso(estado, texto("cpCargando"));
+  };
+
+  it("pide el trozo junto con la primera consulta, sin esperar su respuesta, y pinta Ganaste", async () => {
+    const red = trozoConRed();
+    let responder: (valor: EstadoPublico) => void = () => undefined;
+    const mundo = await prepararCelular({
+      memoria: memoriaDe({ fase: "sorteada", resultado: "gano" }),
+      sala: SALA,
+      publico: () => new Promise<EstadoPublico>((resolver) => {
+        responder = resolver;
+      }),
+      yo: async () => ({ ...propio("sorteada"), gano: true }),
+      bajarDespues: red.pedido,
+    }, false, cargando);
+    // La sala todavía no contestó y el trozo ya salió.
+    expect(red.pedido).toHaveBeenCalledTimes(1);
+    responder({ ...publico(), fase: "sorteada" });
+    await pasar(50);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+    expect(red.pedido).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin red para el trozo sigue el Un momento de la carga, y con la red aparece Ganaste", async () => {
+    const red = trozoConRed();
+    red.cortar();
+    const mundo = await prepararCelular({
+      memoria: memoriaDe({ fase: "sorteada", resultado: "gano" }),
+      sala: SALA,
+      publico: async () => ({ ...publico(), fase: "sorteada" }),
+      yo: async () => ({ ...propio("sorteada"), gano: true }),
+      bajarDespues: red.pedido,
+    }, false, cargando);
+    await pasar(50);
+    expect(aLaVista(mundo.raiz)).toEqual(["cmp-estado"]);
+    expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).toBe(es.cpCargando);
+    expect(errores(mundo.raiz)).toEqual([]);
+    red.volver();
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+  });
+});
+
+describe("las pantallas que no esperan el trozo", () => {
+  it("la campaña terminada sin un resultado que recordar es un aviso de la entrada: no pide ni espera nada", async () => {
+    const red = trozoConRed();
+    red.cortar();
+    const mundo = await prepararCelular({ publico: async () => "terminada", bajarDespues: red.pedido });
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpTermino);
+    expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).toContain(es.cpPreguntaEnStand);
+    await pasar(60_000);
+    expect(red.pedido).not.toHaveBeenCalled();
+  });
+
+  it("el sorteo ya hecho para quien no se anotó tampoco lo pide", async () => {
+    const red = trozoConRed();
+    const mundo = await prepararCelular({ publico: async () => ({ ...publico(), fase: "sorteada" }), bajarDespues: red.pedido });
+    expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).toContain(es.cpSorteado);
+    await pasar(60_000);
+    expect(red.pedido).not.toHaveBeenCalled();
+  });
+});

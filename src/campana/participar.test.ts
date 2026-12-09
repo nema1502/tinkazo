@@ -132,6 +132,14 @@ async function abrir(direccion = ENLACE): Promise<void> {
   await asentar();
 }
 
+/**
+ * Sigue dejando pasar el tiempo real de a poco hasta que se cumpla algo. Las pantallas de después del sorteo bajan con import()
+ * y en una máquina cargada (la primera prueba que las pide, que las transforma en frío) tardan más de lo que dura un asentar.
+ */
+async function hasta(cumple: () => boolean, tope = 60): Promise<void> {
+  for (let vuelta = 0; vuelta < tope && !cumple(); vuelta += 1) await asentar();
+}
+
 function cambiarAIngles(): void {
   h.lang = "en";
   h.cambiarIdioma?.();
@@ -311,6 +319,7 @@ describe("participar.html: con la sala", () => {
       JSON.stringify({ cuenta: CUENTA, fase: "sorteada", resultado: "gano", comprobante: "/verificar.html?id=7", guardado: AHORA }),
     );
     await abrir();
+    await hasta(() => texto("#cmp-estado .primary") === "Recibir mi premio");
     expect(texto("#cmp-estado .cmp-grande")).toBe("Este sorteo ya terminó");
     expect(texto("#cmp-estado .primary")).toBe("Recibir mi premio");
     cambiarAIngles();
@@ -324,6 +333,7 @@ describe("participar.html: con la sala", () => {
       JSON.stringify({ cuenta: CUENTA, fase: "sorteada", resultado: "otra", comprobante: "/verificar.html?id=7", guardado: AHORA }),
     );
     await abrir();
+    await hasta(() => document.querySelector("#cmp-estado a.primary") !== null);
     const enlace = document.querySelector<HTMLAnchorElement>("#cmp-estado a.primary");
     expect(enlace?.textContent).toBe("Ver cómo se eligió");
     expect(enlace?.getAttribute("href")).toBe("/verificar.html?id=7");
@@ -496,6 +506,7 @@ describe("participar.html: la demostración", () => {
 
   it("prepara la pantalla pedida por la dirección", async () => {
     await abrir("?demo=campana&estado=ganaste");
+    await hasta(() => texto("#cmp-estado h1") !== undefined);
     expect(texto("#cmp-estado h1")).toBe("Ganaste");
     expect(texto("#cmp-estado .primary")).toBe("Recibir mi premio");
   });

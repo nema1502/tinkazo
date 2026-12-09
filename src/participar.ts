@@ -8,12 +8,10 @@ import { enNavegadorDeApp } from "./navegador";
 import { getLang, initialLang, onLangChange, setLang, texto } from "./idioma";
 import { leerEnlaceDeCampana } from "./campana/enlace";
 import { campanasActivo } from "./campana/bandera";
-import { pintarResultado, premioRecordadoEnIdioma } from "./campana/adentro";
 import { montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
 import { cargarConUnReintento, depsConectadas, type BaseDelCelular } from "./campana/conectar";
-import { leerMemoria, SIN_CUENTA } from "./campana/memoria";
+import { leerMemoria, type MemoriaDeCampana } from "./campana/memoria";
 import { clienteDeGoogleDelSitio } from "./campana/persona-bandera";
-import { destinoDeRecibir } from "./campana/recibir";
 import { pintarAviso } from "./campana/piezas";
 import { pintarEstadoDeCarga, type EstadoDeCarga } from "./campana/previa";
 import { sesionDeGoogle } from "./campana/sesion";
@@ -94,28 +92,22 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar: () => void):
 }
 
 /**
- * La sala ya no está (se borra a las 24 horas) pero este celular recuerda la campaña: quien ganó ve de nuevo Recibir mi
- * premio y quien no, el comprobante. Sin esto, la ganadora que vuelve al otro día vería que el QR no es del stand. En una
- * campaña de personas no hay cuenta con que recibir: quien ganó ve Ganaste, el premio que recuerda este celular y que hable con
- * quien organiza, como en el cierre de la página abierta.
+ * La sala ya no está (se borra a las 24 horas) pero este celular recuerda la campaña: lo pinta el trozo de las pantallas de
+ * después (`despues.ts`), que baja recién acá. Mientras tanto sigue el Cargando de la carga, y sin red para bajarlo, el aviso de
+ * siempre con Probar de nuevo.
  */
-function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
-  const recuerdo = leerMemoria(leerMemoriaDeCampana(), sala, Date.now());
-  if (!recuerdo) return false;
-  const comprobante = recuerdo.comprobante;
+async function mostrarSalaTerminada(recuerdo: MemoriaDeCampana): Promise<void> {
+  let despues: typeof import("./campana/despues");
+  try {
+    despues = await import("./campana/despues");
+  } catch {
+    mostrarCarga("sin-red", () => void cargar());
+    return;
+  }
   repintarAviso = () => {
-    if (!estado) return;
-    const comoSeEligio = comprobante ? { texto: texto("cpComoSeEligio"), enlace: comprobante } : null;
-    if (recuerdo.resultado !== "gano") pintarAviso(estado, texto("cpTermino"), comoSeEligio);
-    else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: recibir });
-    else {
-      const apoyo = [texto("cpTerminoGanaste")];
-      if (recuerdo.premio) apoyo.unshift(premioRecordadoEnIdioma(recuerdo, texto, getLang()));
-      pintarResultado(estado, "cmp-estado cmp-termino", { titulo: texto("cpGanaste"), apoyo }, comoSeEligio);
-    }
+    if (estado) despues.pintarSalaTerminada(estado, recuerdo, texto, getLang(), network.name);
   };
   pintarUltimoAviso();
-  return true;
 }
 
 function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: string; clave: string; pase: string | null } | null): void {
@@ -261,8 +253,11 @@ async function cargar(): Promise<void> {
   mostrarCarga("cargando", () => void cargar());
   const resultado = await cargarConUnReintento(fetch, servicioDeSala(), sala, enlace.evento);
   if (!resultado.ok) {
-    if (resultado.estado === "no-esta"
-      && mostrarSalaTerminada(sala, () => location.assign(destinoDeRecibir(network.name)))) return;
+    const recuerdo = resultado.estado === "no-esta" ? leerMemoria(leerMemoriaDeCampana(), sala, Date.now()) : null;
+    if (recuerdo) {
+      await mostrarSalaTerminada(recuerdo);
+      return;
+    }
     const reintentar = resultado.estado === "sin-red" ? () => void cargar() : () => undefined;
     mostrarCarga(resultado.estado, reintentar);
     return;
