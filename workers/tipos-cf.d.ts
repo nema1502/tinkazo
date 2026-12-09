@@ -41,9 +41,12 @@ interface DurableObjectId {
   readonly name?: string;
 }
 
-/** Lo que se ve de un objeto por RPC: sus métodos públicos, cada uno devolviendo una promesa. */
+/** Los métodos que llama solo el runtime: existen en la clase pero no se pueden llamar por RPC. */
+type ManejadoresDelRuntime = "alarm" | "webSocketMessage" | "webSocketClose" | "webSocketError";
+
+/** Lo que se ve de un objeto por RPC: sus métodos públicos, menos los del runtime, cada uno devolviendo una promesa. */
 type Rpc<T> = {
-  [K in keyof T as T[K] extends (...args: never[]) => unknown ? K : never]: T[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never;
+  [K in keyof T as K extends ManejadoresDelRuntime ? never : T[K] extends (...args: never[]) => unknown ? K : never]: T[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never;
 };
 
 /** El stub de un Durable Object de la clase `T`: sus métodos por RPC, más `fetch` y su identificador. */

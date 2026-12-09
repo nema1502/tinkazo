@@ -37,6 +37,10 @@ docs/capturas/*
 .wrangler/
 .dev.vars
 
+# La música de archivo no viaja con el repositorio (ver public/sonidos/LICENCIA.md). Hoy no se carga ninguna, pero la
+# regla queda para que una cama dejada en local no se suba por error.
+public/sonidos/*/musica*.mp3
+
 # La música de los juegos nunca se versiona (workers/musica/README.md)
 workers/musica/camas/
 # El kit de marca se versiona aunque sea zip: lo bajan los organizadores desde marca.html

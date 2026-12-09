@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ARCHIVOS_PRENDIDOS, archivosPrendidos, elegirJuego, juegoElegido, prender, reiniciar } from "./banco";
+import { ARCHIVOS_PRENDIDOS, archivosDe, archivosPrendidos, elegirJuego, juegoElegido, prender, reiniciar } from "./banco";
 
 const ctx = { decodeAudioData: vi.fn(async () => ({ duration: 1 }) as AudioBuffer) } as unknown as BaseAudioContext;
 
@@ -41,9 +41,15 @@ describe("los archivos de sonido están apagados hasta que alguien los elija con
     expect(juegoElegido()).toBe("race");
     const pedidos = fetchFalso.mock.calls.map((c) => String(c[0]));
     expect(pedidos.length).toBeGreaterThan(0);
-    // Solo los efectos del juego y los comunes: ni el servicio de música ni una cama, se llame como se llame.
+    // Solo los efectos que el juego declara (`archivosDe`), con su número si tiene varios, de su carpeta o de la común:
+    // ni el servicio de música ni una cama, se llame como se llame.
     expect(pedidos.filter((u) => u.includes("m.tinkazo.app"))).toEqual([]);
-    expect(pedidos.filter((u) => !/^\/sonidos\/(race|comun)\/(?!musica)[^/]+\.mp3$/.test(u))).toEqual([]);
+    const declarados = new Set(archivosDe("race"));
+    const ajenos = pedidos.filter((u) => {
+      const m = /^\/sonidos\/((?:race|comun)\/[^/]+?)(?:-\d+)?\.mp3$/.exec(u);
+      return !m || !declarados.has(m[1] as string);
+    });
+    expect(ajenos).toEqual([]);
   });
 
   it("`prender` manda sobre la dirección, en los dos sentidos", () => {
