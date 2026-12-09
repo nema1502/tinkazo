@@ -237,11 +237,12 @@ export class Portero {
       sorteos: { usados: c.sorteos, max: c.maxSorteos, quedan: c.quedanSorteos },
       liberaEn: c.liberaEn,
       ...(oficial ? { oficial } : {}),
-      // Si el portero devolvería ahora el sorteo de un sello de esta cuenta que entró tarde (`devolverSiEntroTarde`): sí
-      // mientras ni la cuenta ni el portero llegaron a su tope de devoluciones del día. Se mira después de asentar, con lo
-      // que se acaba de cerrar contado. El sitio promete la devolución solo con `true`. Un portero de antes no lo manda.
-      // Sin la tabla del tope de cada sorteo nada vuelve solo: no.
-      devuelve: !this.cupos.faltaSorteosDevueltos() && this.cupos.topeDeDevoluciones(cuenta, ahora, TOPES_DE_DEVOLUCION) === null,
+      // Si el portero devolvería ahora un sello tardío de esta cuenta, o si acaba de devolverlo. Una devolución recién
+      // hecha mantiene el anuncio unos minutos aunque haya llenado el tope de la cuenta con ella. Después, una fila de
+      // `sorteos_devueltos` dentro de la ventana lo corta: sin la huella de la próxima lista no se puede descartar
+      // `mismo-sorteo`. El tope general y la falta de la tabla siempre cortan. Se mira después de asentar, con lo que se
+      // acaba de cerrar contado. El sitio promete la devolución solo con `true`. Un portero de antes no lo manda.
+      devuelve: this.cupos.anunciarDevolucion(cuenta, ahora, TOPES_DE_DEVOLUCION),
     });
   }
 

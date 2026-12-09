@@ -133,7 +133,23 @@ Respuestas de `POST /v1/patrocinio` (cuerpo `{"xdr": "<base64>"}` hasta 8 KB, de
 
 Si Cloudflare corta el pedido por CPU (error 1102), el navegador recibe un fallo de red sin cuerpo ni cabeceras CORS: hay que tratar "error de red sin cuerpo" como reintentable con el mismo XDR. Un pedido puede tardar hasta unos 48 s en el peor caso (tres llamadas al RPC de 8 s, con paso al segundo RPC), así que el plazo del cliente tiene que ser mayor.
 
-`GET /v1/patrocinio/cupo?cuenta=G…` (abierto, solo lectura) dice `{prendido, motivo?, rige:"portero"|"pollar", red, mes, sellos:{usados,max,quedan}, sorteos:{…}, liberaEn}`. El sitio lo usa para frenar sin desplegar: **decide primero por `rige` y recién después por `prendido`**. **`prendido` significa «el portero paga»**: es `false` con `motivo:"apagado"` si se apagó, con `motivo:"config"` si falta la llave del Worker, la cuenta patrocinadora o el contrato (o, en mainnet sin las altas, la lista de billeteras de la app), y con `motivo:"pollar"` (y `rige:"pollar"`) si se devolvió a Pollar. Así una llave mal pegada no hace que el sitio ofrezca un patrocinio que va a dar `503`, y si `rige` es `pollar` el sitio usa a Pollar sin intentar el portero (que daría `503`). Un fallo al leer la llave sale en la bitácora (`wrangler tail`), nunca con la llave. Una cuenta mal escrita da `400 {motivo:"cuenta"}`. Desde el portero que devuelve los sellos tardíos (abajo), `/cupo` suma `devuelve`, sin cambiar nada de lo que ya mandaba: `true` mientras ni esa cuenta ni el portero llegaron a su tope de devoluciones del día, y `false` cuando alguno está lleno (se mira después de asentar los sellos en el aire de la cuenta) o cuando la tabla del tope de cada sorteo no se pudo crear al arrancar. El sitio promete esa devolución solo con `true`, porque puede estar delante de un portero de antes, que no la hace, o de uno que ya sabe que no la va a hacer.
+`GET /v1/patrocinio/cupo?cuenta=G…` (abierto, solo lectura) dice
+`{prendido, motivo?, rige:"portero"|"pollar", red, mes, sellos:{usados,max,quedan}, sorteos:{…}, liberaEn}`.
+El sitio lo usa para frenar sin desplegar: **decide primero por `rige` y recién después por `prendido`**.
+**`prendido` significa que el portero paga**: es `false` con `motivo:"apagado"` si se apagó, con `motivo:"config"`
+si falta la llave del Worker, la cuenta patrocinadora o el contrato (o, en mainnet sin las altas, la lista de billeteras
+de la app), y con `motivo:"pollar"` (y `rige:"pollar"`) si se devolvió a Pollar. Así una llave mal pegada no hace
+que el sitio ofrezca un patrocinio que va a dar `503`, y si `rige` es `pollar` el sitio usa a Pollar sin intentar el
+portero (que daría `503`). Un fallo al leer la llave sale en la bitácora (`wrangler tail`), nunca con la llave. Una
+cuenta mal escrita da `400 {motivo:"cuenta"}`. Desde el portero que devuelve los sellos tardíos (abajo), `/cupo` suma
+`devuelve`, sin cambiar nada de lo que ya mandaba. Después de una devolución automática queda en `true` durante 15
+minutos (`ANUNCIO_DEVOLUCION_RECIENTE_MS`), aunque esa misma devolución haya llenado el tope de la cuenta, así el
+sitio no apaga el aviso de lo que ya volvió. Fuera de ese margen es `true` solo si los topes del día están libres y la
+cuenta no tiene ninguna fila en `sorteos_devueltos` dentro de la ventana de tres días. Como `/cupo` no recibe la
+huella de la próxima lista, cualquiera de esas filas lo deja en `false`, también una apartada por un tope. El tope
+general lleno y la falta de la tabla siempre lo dejan en `false`. Se mira después de asentar los sellos en el aire de
+la cuenta. El sitio promete esa devolución solo con `true`, porque puede estar delante de un portero de antes, que no
+la hace, o de uno que ya sabe que no la va a hacer.
 
 **Si la red la rechaza sin que entre, el cupo vuelve; si entró y falló, se pagó y cuenta, salvo un sello que el contrato rechazó por entrar tarde, que se le devuelve a la cuenta** (abajo, «El sello que entró tarde»). Lo que queda en el aire lo resuelve una alarma del objeto cada 20 s (`getTransaction` por el hash interno; si no apareció y pasaron 10 minutos del vencimiento, no entró nunca y se devuelve; el margen es largo porque un RPC atrasado puede decir que no la ve cuando sí entró). **La alarma se pide apenas se reserva**, antes de importar la llave y de mandar, y un objeto que arranca con cosas en el aire la vuelve a armar: una reserva de un objeto que murió en el medio se resuelve contra la red o se devuelve al vencer, no queda colgada. Entre un reintento y otro, antes de reenviar se mira si la red ya la cerró.
 
@@ -170,7 +186,14 @@ Lo pendiente no espera: `porDevolver24h` cuenta solo las filas del último día,
 | Sitio de antes, portero nuevo | Vuelve solo: el reintento del sitio lo encuentra devuelto y el sello sigue, o vuelve a lo sumo con la alarma, en menos de un minuto | Lo de antes. Si el reintento llegó antes de que la red lo tuviera, Se te acabaron, que por un rato no es cierto, pero a favor de la persona: el sorteo le aparece en el contador |
 | Los dos nuevos | Vuelve solo, igual que arriba | Si el reintento encontró la cuenta en cero, que no fue un error suyo, que ese sorteo vuelve solo en unos minutos, que toque Sellar la lista otra vez y, si no lo ve de vuelta, a dónde escribir. Con otro error, el mensaje de siempre y, a continuación, que no fue un error suyo, que el sorteo vuelve solo en unos minutos y a dónde escribir si no lo ve de vuelta (`selloTardeAviso`) |
 
-Con el tope de la cuenta o el de todo el portero lleno, `/cupo` manda `devuelve:false` y el sitio no promete nada, como con un portero de antes: si la cuenta quedó en cero, que la lista no quedó sellada, que un intento alcanzó a enviarse y usó un sorteo oficial y a dónde escribir, sin afirmar la causa y nunca Se te acabaron. El tope de cada sorteo no lo anticipa, porque `/cupo` no sabe qué lista se va a sellar. Lo que puede quedar sin devolver aunque se haya prometido queda para devolver a mano, y por eso el texto con la devolución dice a dónde escribir si no vuelve:
+Con el tope de la cuenta o el de todo el portero lleno, `/cupo` manda `devuelve:false` y el sitio no promete nada,
+como con un portero de antes: si la cuenta quedó en cero, que la lista no quedó sellada, que un intento alcanzó a
+enviarse y usó un sorteo oficial y a dónde escribir, sin afirmar la causa y nunca Se te acabaron. La única excepción
+del tope de la cuenta son los 15 minutos después de su última devolución automática, para no apagar el aviso de lo que
+ya volvió. El tope de cada sorteo se anticipa de forma conservadora: una fila de la cuenta dentro de la ventana de
+tres días deja `devuelve:false` fuera de ese margen, porque `/cupo` no sabe qué lista se va a sellar. Lo que puede
+quedar sin devolver aunque se haya prometido queda para devolver a mano, y por eso el texto con la devolución dice a
+dónde escribir si no vuelve:
 
 - un tope que se llenó entre la respuesta de `/cupo` y el cierre del sello,
 - un sorteo que ya se había devuelto,

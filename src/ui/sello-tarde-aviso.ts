@@ -39,9 +39,10 @@ function sinSorteosDelPortero(e: unknown): boolean {
 
 /**
  * Qué decir cuando el sello no se pudo terminar y antes algún intento entró a la cadena y falló, pagado por el portero.
- * `devuelve`: el portero dijo en `/cupo` que devuelve solo el sorteo de un sello que entró tarde (solo el portero nuevo
- * lo dice, y solo mientras ni la cuenta ni el portero llegaron a su tope de devoluciones del día). Sin eso no se promete
- * ninguna devolución: el sitio puede estar delante de un portero que no la hace, o de uno que ya sabe que no la va a hacer.
+ * `devuelve`: el portero dijo en `/cupo` que devuelve solo el sorteo de un sello que entró tarde, o que acaba de
+ * devolverlo. Después de unos minutos, una fila de la cuenta dentro de la ventana de una devolución por sorteo corta el
+ * anuncio, igual que el tope general lleno. Sin eso no se promete ninguna devolución: el sitio puede estar delante de un
+ * portero que no la hace, o de uno que ya sabe que no la va a hacer.
  *
  * - `"sin-sorteos"`: con `devuelve`, el último intento encontró la cuenta sin sorteos. En lugar de Se te acabaron,
  *   `selloTardeSinSorteos`.

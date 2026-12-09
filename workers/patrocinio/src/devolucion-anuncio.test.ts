@@ -1,12 +1,13 @@
 /**
  * El portero que devuelve el sorteo de un sello que entró tarde lo dice en `/cupo` (`devuelve: true`). El sitio no sabe
- * qué portero tiene delante: solo con ese campo promete la devolución. Un portero de antes no lo manda. Y el portero
- * nuevo lo dice solo mientras de verdad va a devolver: con el tope del día de la cuenta, o el de todo el portero, lleno,
- * manda `devuelve: false`.
+ * qué portero tiene delante: solo con ese campo promete la devolución. Un portero de antes no lo manda. El portero
+ * nuevo lo mantiene unos minutos después de devolver, y no promete otra si la cuenta ya tiene un sorteo devuelto o
+ * apartado dentro de la ventana, o si el tope general está lleno.
  */
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { DIA_MS } from "./config";
+import { ANUNCIO_DEVOLUCION_RECIENTE_MS, VENTANA_MISMO_SORTEO_MS } from "./cupos";
 import { escena } from "./devolucion-prueba";
 import { DEVOLUCIONES_POR_DIA, DEVOLUCIONES_POR_DIA_EN_TOTAL, type Portero } from "./servicio";
 
@@ -37,7 +38,7 @@ describe("/cupo anuncia que el portero devuelve los sellos que entraron tarde", 
   });
 });
 
-describe("/cupo promete la devolución solo si el portero la va a hacer", () => {
+describe("/cupo mantiene el aviso de una devolución reciente y no promete la que ya no corresponde", () => {
   /** Un sello de cada cuenta que entra tarde y la alarma devuelve: cada una queda como estaba y suma una devolución. */
   async function devueltos(s: ReturnType<typeof escena>, m: Portero, cuentas: Keypair[]): Promise<void> {
     for (const org of cuentas) {
@@ -50,7 +51,7 @@ describe("/cupo promete la devolución solo si el portero la va a hacer", () => 
   }
   const unoDevuelto = (s: ReturnType<typeof escena>, m: Portero, org: Keypair) => devueltos(s, m, [org]);
 
-  it("con el tope de la cuenta lleno, el sello tardío que sigue no vuelve y /cupo no lo promete", async () => {
+  it("la devolución recién hecha sigue anunciada, y el sello tardío que sigue ya no la promete", async () => {
     const s = escena();
     const m = await s.portero();
     const org = s.admitida(1);
@@ -60,8 +61,8 @@ describe("/cupo promete la devolución solo si el portero la va a hacer", () => 
     await unoDevuelto(s, m, org);
     expect(s.quedan(org)).toBe(1);
     expect(s.e.cupos.resumen(s.e.ahora).devueltos24h).toBe(DEVOLUCIONES_POR_DIA);
-    // Con el tope lleno ya no: el sitio lo sabe antes de pedir la firma.
-    expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(false);
+    // El tope quedó lleno con la devolución que acaba de salir: su aviso no se apaga por eso.
+    expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(true);
 
     // Una noche mala con la cuenta en el tope: el siguiente entra tarde y falla, y el reintento pide /cupo antes de la
     // firma. /cupo lo cierra con la red, el tope lo deja para devolver a mano y la respuesta dice cero sorteos sin
@@ -75,13 +76,36 @@ describe("/cupo promete la devolución solo si el portero la va a hacer", () => 
     expect(r.cuerpo).toMatchObject({ prendido: true, rige: "portero", oficial: { acceso: true, sorteos: { quedan: 0 } }, devuelve: false });
   });
 
-  it("pasado el día, la devolución vuelve a prometerse", async () => {
+  it("la primera devolución mantiene el anuncio solo unos minutos", async () => {
+    const s = escena();
+    const m = await s.portero();
+    const org = s.admitida(1);
+    await unoDevuelto(s, m, org);
+    expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(true);
+    s.e.ahora += ANUNCIO_DEVOLUCION_RECIENTE_MS;
+    expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(false);
+  });
+
+  it("una devolución dentro de la ventana no vuelve a prometerse al día, y vuelve al salir de ella", async () => {
     const s = escena();
     const m = await s.portero();
     const org = s.admitida(1);
     for (let i = 0; i < DEVOLUCIONES_POR_DIA; i++) await unoDevuelto(s, m, org);
+    s.e.ahora += DIA_MS;
+    expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(false);
+    s.e.ahora += VENTANA_MISMO_SORTEO_MS - DIA_MS;
+    expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(true);
+  });
+
+  it("una fila apartada por el tope general corta el anuncio durante la ventana aunque el día ya corrió", async () => {
+    const s = escena();
+    const m = await s.portero();
+    const org = s.admitida(1);
+    s.e.cupos.anotarPorDevolver("a".repeat(64), org.publicKey(), s.e.ahora, "tope-general", "ab".repeat(32));
     expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(false);
     s.e.ahora += DIA_MS;
+    expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(false);
+    s.e.ahora += VENTANA_MISMO_SORTEO_MS - DIA_MS;
     expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(true);
   });
 
@@ -90,6 +114,7 @@ describe("/cupo promete la devolución solo si el portero la va a hacer", () => 
     const m = await s.portero();
     const org = s.admitida(1);
     for (let i = 0; i < DEVOLUCIONES_POR_DIA; i++) await unoDevuelto(s, m, org);
+    s.e.ahora += ANUNCIO_DEVOLUCION_RECIENTE_MS;
     expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(false);
     expect((await m.cupoDe(s.admitida(1).publicKey())).cuerpo.devuelve).toBe(true);
   });
@@ -101,8 +126,11 @@ describe("/cupo promete la devolución solo si el portero la va a hacer", () => 
     await devueltos(s, m, Array.from({ length: DEVOLUCIONES_POR_DIA_EN_TOTAL - 1 }, () => s.admitida(1)));
     const nueva = s.admitida(1);
     expect((await m.cupoDe(nueva.publicKey())).cuerpo.devuelve).toBe(true);
-    await unoDevuelto(s, m, s.admitida(1));
+    const ultima = s.admitida(1);
+    await unoDevuelto(s, m, ultima);
     expect(s.e.cupos.resumen(s.e.ahora).devueltos24h).toBe(DEVOLUCIONES_POR_DIA_EN_TOTAL);
+    // También la cuenta que acaba de recibir su devolución: el margen no tapa el tope general.
+    expect((await m.cupoDe(ultima.publicKey())).cuerpo.devuelve).toBe(false);
     const r = await m.cupoDe(nueva.publicKey());
     expect(r.cuerpo).toMatchObject({ oficial: { acceso: true, sorteos: { quedan: 1 } }, devuelve: false });
     // Y es verdad: el sello tardío de esa cuenta no vuelve solo, queda para devolverlo a mano.
