@@ -530,41 +530,47 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
 3. Los topes: los de rechazos por conexión (300) y por sesión (5) de la lista de la sala, 60 pedidos por conexión cada 10 minutos
    y 5 campañas distintas por cuenta y por día (`429` con `Retry-After`: `rechazos`, `cupo-conexion`, `cupo-cuenta`). Repetir un
    evento que ya se activó hoy no gasta lugar. Viven en el objeto `Cupos`: ni la sesión ni la dirección se guardan en claro, y los
-   topes diarios de la activación guardan la cuenta como huella con sal del día. El tope por cuenta (`cupo-cuenta`) se mira acá,
-   antes del pago, en todas las campañas menos en una de cuentas que todavía no tiene su nota tomada: esa solo abre con un pago de
-   antes del corte, y mira primero ese pago (pasos 4a y 5) para que un `409` no quede escondido detrás de un `429`. Una de cuentas
-   con su nota ya tomada, y cualquier de personas, sí pasa por el tope antes de mirar la red.
+   topes diarios de la activación guardan la cuenta como huella con sal del día. El tope por cuenta (`cupo-cuenta`) se mira después
+   de la sesión y del rechazo de una campaña de cuentas que no va a abrir (paso 4a), antes del pago. Una campaña de cuentas que ya
+   se activó, y cualquiera de personas, pasa por el tope antes de mirar la red.
 4. La sesión, con el mismo código del alta de quien participa (`pollar.ts`): `401 sesion` (cuenta como rechazo), `403 no-google`
    (siempre en modo estricto, aunque `SOLO_GOOGLE` diga `suave`; también cuenta como rechazo), `403 organizadora` si la cuenta de
    la sesión no es la que nombra el archivo, `502 red` si el proveedor no contesta y `503 sin-pollar` si falta `POLLAR_SECRETO`.
    Estos pasos viven en `verificarQuienOrganiza` (`activar.ts`), que usan también las rutas de Tus campañas.
 4a. Las campañas de cuentas ya no se activan solas. Desde el 30 de noviembre de 2026, una campaña sin `"identidad": "persona"`
    (de cuentas, que tiene siempre premios en dólares y le crea una cuenta a cada persona que se anota) contesta
-   `409 {"error":"cuentas-con-dolares"}`, después de la sesión y antes del tope por cuenta y del portero: no gasta un lugar del
-   día ni da ningún acceso. En la que pagó antes del corte mira primero ese pago y recién entonces el tope por cuenta, así un `409` no
-   queda escondido detrás de un `429` que manda a esperar. Siguen dos, que la sala de antes ya activaba:
-   - La que ya se activó de cuentas con su pago: la nota de su evento (paso 7) la tomó una campaña de cuentas. El panel vuelve a
-     pedirla para crear la sala más cerca de la hora de abrir, y sigue como siempre, con su pago de los últimos 30 días. Esa pasa
-     por el tope por cuenta antes de mirar la red (paso 3): con el tope lleno es `429 cupo-cuenta` sin pedirle ninguna página a Horizon.
-   - La que pagó su comisión antes del corte, aunque no haya llegado a activarse (la sala o el portero estaban caídos, se cerró la
-     pestaña o el panel esperaba la hora). El corte es la hora del despliegue: se pasa una vez al desplegar, en milisegundos, con
-     `--var CORTE_CUENTAS_MS:<ms>` (ver El orden para desplegarlo, en `docs/operacion.md`). Sin esa variable es la primera vez que
-     despertó el objeto `Cupos` con esta sala, que `probar.mjs` provoca en seguida al crear sus salas. Queda escrito en la tabla
-     `activar_corte` del objeto `Cupos`. La variable solo lo adelanta (si el guardado es posterior) y nunca lo atrasa, y no vale si
-     no tiene 13 cifras, es anterior al 30 de noviembre de 2026 o está en el futuro (`leerCorteDeCuentas`). Al descartarlo, la
-     bitácora lo avisa con corte-cuentas-descartado y el motivo (`motivoDeCorteDescartado`). En el paso 5 solo suma lo pagado
-     antes del corte, y para llegar a los pagos de antes mira hasta 10 páginas en lugar de 3 (los de después se
-     saltan, pero ocupan páginas). Si alcanza, se activa y la nota queda de cuentas. Si no alcanza (no pagó, o pagó después del
-     corte), `409 cuentas-con-dolares` y no `402`: pagar ahora no la abre. Pasados 30 días del corte ningún pago de antes cuenta, y es
-     `409` sin mirar la red. Con tantos pagos que las 10 páginas se acaban ya en los de antes del corte sin que alguno alcance, también
-     `409`: reintentar no los achica. Con Horizon caído, o con páginas sin mirar antes de llegar a los de antes del corte, es
-     `502 red`, como siempre.
+   `409 {"error":"cuentas-con-dolares"}`, después de la sesión y antes del tope por cuenta, de Horizon y del portero: no gasta
+   un lugar del día ni da ningún acceso. La única excepción es la que ya se activó de cuentas con su pago: la nota de su evento
+   (paso 7) la tomó una campaña de cuentas. El panel vuelve a pedirla para crear la sala más cerca de la hora de abrir, y sigue como
+   siempre, con su pago de los últimos 30 días. Esa pasa por el tope por cuenta antes de mirar la red (paso 3): con el tope lleno
+   es `429 cupo-cuenta` sin pedirle ninguna página a Horizon.
 
-   Si la nota de su evento la tomó una campaña de personas, es `409` sin mirar la red: activar primero una de personas no abre
-   después una de cuentas con el mismo evento. La forma la guarda la nota al tomarse (columna `cuentas` de `activar_nota`: 1 de
-   cuentas, 0 de personas). Una nota tomada antes del cambio no la dice (null), y tampoco una que toma un Worker de antes durante
-   el despliegue, que no la pasa: la dice el texto que quedó guardado en Tus campañas, y sin texto cuenta el pago de antes del
-   corte. Lo miran `formaDeLaNota` y `corteDeCuentas` (`activar-cupos.ts`), que solo leen.
+   Si la nota la tomó una campaña de personas o nadie la tomó, es `409` sin mirar el tope ni la red. Sin la nota tomada como de
+   cuentas, un pago no alcanza por sí solo: pudo haberse hecho para una campaña de personas con el mismo evento, porque la nota
+   es la misma para las dos formas. La forma la guarda la nota al tomarse (columna `cuentas` de `activar_nota`: 1 de cuentas, 0 de
+   personas). Una nota tomada antes del cambio no la dice (null), y tampoco una que toma un Worker de antes durante el despliegue,
+   que no la pasa: la dice el texto que quedó guardado en Tus campañas, y sin texto no se activa. Lo mira `formaDeLaNota`
+   (`activar-cupos.ts`), que solo lee.
+
+   El corte histórico del cambio se guarda con la hora del despliegue: se pasa una vez, en milisegundos, con
+   `--var CORTE_CUENTAS_MS:<ms>` (ver El orden para desplegarlo, en `docs/operacion.md`). Sin esa variable es la primera vez que
+   despertó el objeto `Cupos` con esta sala, que `probar.mjs` provoca en seguida al crear sus salas. Queda escrito en la tabla
+   `activar_corte` del objeto `Cupos`. La variable solo lo adelanta (si el guardado es posterior) y nunca lo atrasa, y no vale si
+   no tiene 13 cifras, es anterior al 30 de noviembre de 2026 o está en el futuro (`leerCorteDeCuentas`). Al descartarlo, la
+   bitácora lo avisa con `corte-cuentas-descartado` y el motivo (`motivoDeCorteDescartado`). El corte guardado ya no decide qué
+   campañas se activan y el aviso `corte-cuentas-descartado` es solo informativo. La tabla `activar_corte` conserva el dato
+   histórico y la activación no lo lee.
+
+   Un pago que no abre se devuelve entero a la cuenta que pagó, como en El cobro del evento de `docs/operacion.md`, o la campaña
+   se firma a mano con la llave de siempre. Si la nota es anterior a la columna `cuentas` y no hay texto en `campanas_de_cuenta`,
+   `formaDeLaNota` devuelve null y la sala contesta `409`: ese caso va a mano, con la misma devolución o la misma firma.
+
+   Antes de desplegar, se listan los eventos de campañas de cuentas pendientes con un pago a la cuenta de Tinkazo en los últimos
+   30 días y sin la nota tomada como de cuentas, y a cada uno se le devuelve el total o se le firma a mano. Se encuentran como dice
+   Cómo se cuentan las campañas pagadas sin activar, en `docs/operacion.md`, con sus dos grupos: los pagos de los últimos 30 días
+   cuya nota no está en `activar_nota` (se busca a quien organiza por la cuenta que pagó) y las notas de `activar_nota` sin fila en
+   `campanas_de_cuenta`. Si el pago no deja saber la forma, se le pregunta a quien la armó.
+
    Pasados los 31 días la nota se libera, como antes, y para entonces el pago ya no cuenta (paso 5): una campaña de cuentas
    activada hace más de 30 días tampoco se volvía a activar con la sala de antes. El panel no cobra un borrador de cuentas (ver Lo
    que dice el panel, abajo), y una campaña de cuentas que necesite Tinkazo se firma a mano con la llave de siempre. La regla vive
@@ -576,10 +582,9 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    `COMISION_CUENTA`, exitosos, de una transacción con nota `id` igual a la nota del evento (`notaDeLaComision`), que salgan de
    la cuenta de la sesión y de los últimos 30 días. Se suman. Pagada cuando la suma llega a la comisión menos el costo del retiro
    (`umbralPagado`). Una campaña que paga el evento suma su precio a la comisión, en el mismo pago y con la misma nota, y con
-   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200 (10 cuando solo cuenta lo pagado antes del corte, paso 4a); si Horizon no contesta o quedan páginas sin mirar antes de llegar al umbral,
-   `502 red` y no firma. La única excepción es la campaña de cuentas con corte (paso 4a): si ya se llegó a los pagos de antes del
-   corte y las 10 páginas se acaban sin que alguno alcance, es `409 cuentas-con-dolares`, porque mirar de nuevo no los achica. Sin pagar, `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el
-   umbral).
+   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200. Si Horizon no contesta o
+   quedan páginas sin mirar antes de llegar al umbral, `502 red` y no firma. Sin pagar,
+   `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no
    `402 {"error":"sin-fondos","falta"}`. En una campaña de personas tiene que ser el total de los premios más el costo del retiro
    (`COSTO_RETIRO`) por cada premio: quien organiza pone el costo de mandar cada uno, y así a quien gana le llega el premio
@@ -609,7 +614,7 @@ nuevo y la gente se anota con Google, y el botón Armarla de nuevo, que suelta e
 las campañas con Google apagada la línea no promete Google. Mientras mira, si no
 puede ver la red o si hay un pago en el aire o en duda, muestra el cobro de siempre (su espera, Sin conexión o la duda, con Volver
 a mirar) sin ofrecer pagar: con la red lenta, una que ya se pagó no ve que no se abre. Si el borrador ya está pagado (una campaña
-que ya se activó y vuelve para crear su sala, o una pagada antes del corte) sigue como siempre y decide la sala. Si la sala igual
+que ya se activó y vuelve para crear su sala) sigue como siempre y decide la sala. Si la sala igual
 contesta `409 cuentas-con-dolares`, el panel dice Tu pago está a salvo, con el correo de Tinkazo (hola@tinkazo.app) y la nota del
 pago, sin reintentar solo. Si la red vio llegar una parte del pago sin que alcance (una parte pagada antes del cambio), dice
 cuánto llegó, que está a salvo, que no pague más, y el mismo correo y la misma nota. En los dos casos el botón es Escribir a
@@ -625,8 +630,8 @@ Variables en `wrangler.toml`: `ACTIVAR_AL_PAGAR = "1"`, `COMISION_PB = "200"`, `
 del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangler@4 secret put`: `CAMPANAS_LLAVE_AUTO` (la llave
 privada Ed25519 de la activación automática, 32 bytes en hexadecimal), `SALA_SECRETO` (el mismo secreto que carga el portero, de 32 caracteres o más) y
 `POLLAR_SECRETO` (ya existe). Quien tenga la llave automática puede firmar campañas: vive solo como secreto de Cloudflare, y lo único que la
-mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, al desplegar la sala que ya
-no activa solas las campañas de cuentas (paso 4a).
+mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, para guardar el dato
+histórico del cambio (paso 4a).
 
 #### El costo del evento
 
