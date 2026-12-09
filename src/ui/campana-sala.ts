@@ -2201,8 +2201,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         return con("cpoSinConexionT", "cpoAcRedL", "cpoReintentar", "activar");
       case "cuentas-con-dolares":
         // La sala ya no activa sola una campaña de cuentas con premios en dólares: reintentar no la arregla. El panel lo dice antes
-        // de cobrar, así que acá solo llega un pago anterior al cambio, o uno hecho a mano. No se ofrece armarla de nuevo, que
-        // soltaría el borrador: se dice a quién escribir y con qué nota.
+        // de cobrar, así que acá llega un pago anterior al cambio, uno hecho a mano o una activada antes de la columna `cuentas`
+        // y sin texto en `campanas_de_cuenta`. No se ofrece armarla de nuevo, que soltaría el borrador: se dice a quién escribir
+        // y con qué nota.
         return pagoDeCuentas(null);
       case "evento-devuelto":
         // Tinkazo devolvió la inscripción de este evento: reintentar no la reabre, así que no se reintenta ni sola ni a mano. Se

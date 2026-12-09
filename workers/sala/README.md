@@ -545,9 +545,9 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    siempre, con su pago de los últimos 30 días. Esa pasa por el tope por cuenta antes de mirar la red (paso 3): con el tope lleno
    es `429 cupo-cuenta` sin pedirle ninguna página a Horizon.
 
-   Si la nota la tomó una campaña de personas o nadie la tomó, es `409` sin mirar el tope ni la red. Un pago anterior al corte no
-   alcanza cuando nadie tomó la nota: pudo haberse hecho para una campaña de personas con el mismo evento, porque la nota es la
-   misma para las dos formas. La forma la guarda la nota al tomarse (columna `cuentas` de `activar_nota`: 1 de cuentas, 0 de
+   Si la nota la tomó una campaña de personas o nadie la tomó, es `409` sin mirar el tope ni la red. Sin la nota tomada como de
+   cuentas, un pago no alcanza por sí solo: pudo haberse hecho para una campaña de personas con el mismo evento, porque la nota
+   es la misma para las dos formas. La forma la guarda la nota al tomarse (columna `cuentas` de `activar_nota`: 1 de cuentas, 0 de
    personas). Una nota tomada antes del cambio no la dice (null), y tampoco una que toma un Worker de antes durante el despliegue,
    que no la pasa: la dice el texto que quedó guardado en Tus campañas, y sin texto no se activa. Lo mira `formaDeLaNota`
    (`activar-cupos.ts`), que solo lee.
@@ -557,8 +557,17 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    despertó el objeto `Cupos` con esta sala, que `probar.mjs` provoca en seguida al crear sus salas. Queda escrito en la tabla
    `activar_corte` del objeto `Cupos`. La variable solo lo adelanta (si el guardado es posterior) y nunca lo atrasa, y no vale si
    no tiene 13 cifras, es anterior al 30 de noviembre de 2026 o está en el futuro (`leerCorteDeCuentas`). Al descartarlo, la
-   bitácora lo avisa con corte-cuentas-descartado y el motivo (`motivoDeCorteDescartado`). El corte no habilita una campaña de
-   cuentas cuya nota no figura ya como de cuentas.
+   bitácora lo avisa con `corte-cuentas-descartado` y el motivo (`motivoDeCorteDescartado`). El corte guardado ya no decide qué
+   campañas se activan y el aviso `corte-cuentas-descartado` es solo informativo. La tabla `activar_corte` conserva el dato
+   histórico y la activación no lo lee.
+
+   Un pago que no abre se devuelve entero a la cuenta que pagó, como en El cobro del evento de `docs/operacion.md`, o la campaña
+   se firma a mano con la llave de siempre. Si la nota es anterior a la columna `cuentas` y no hay texto en `campanas_de_cuenta`,
+   `formaDeLaNota` devuelve null y la sala contesta `409`: ese caso va a mano, con la misma devolución o la misma firma.
+
+   Antes de desplegar, se listan los eventos de campañas de cuentas pendientes con un pago a la cuenta de Tinkazo en los últimos
+   30 días y sin la nota tomada como de cuentas, y a cada uno se le devuelve el total o se le firma a mano.
+
    Pasados los 31 días la nota se libera, como antes, y para entonces el pago ya no cuenta (paso 5): una campaña de cuentas
    activada hace más de 30 días tampoco se volvía a activar con la sala de antes. El panel no cobra un borrador de cuentas (ver Lo
    que dice el panel, abajo), y una campaña de cuentas que necesite Tinkazo se firma a mano con la llave de siempre. La regla vive
@@ -618,8 +627,8 @@ Variables en `wrangler.toml`: `ACTIVAR_AL_PAGAR = "1"`, `COMISION_PB = "200"`, `
 del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangler@4 secret put`: `CAMPANAS_LLAVE_AUTO` (la llave
 privada Ed25519 de la activación automática, 32 bytes en hexadecimal), `SALA_SECRETO` (el mismo secreto que carga el portero, de 32 caracteres o más) y
 `POLLAR_SECRETO` (ya existe). Quien tenga la llave automática puede firmar campañas: vive solo como secreto de Cloudflare, y lo único que la
-mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, al desplegar la sala que ya
-no activa solas las campañas de cuentas (paso 4a).
+mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, para guardar el dato
+histórico del cambio (paso 4a).
 
 #### El costo del evento
 

@@ -99,8 +99,8 @@ export interface VariablesDeActivar {
   /** Lo mismo, hasta 300 personas. */
   EVENTO_PRECIO_GRANDE?: string;
   /**
-   * El corte de las campañas de cuentas, en milisegundos Unix: la hora del despliegue de la sala que ya no las activa solas. Se
-   * pasa una vez al desplegar (`--var`). Solo adelanta el corte guardado, nunca lo atrasa (ver `leerCorteDeCuentas`).
+   * Dato histórico del cambio de las campañas de cuentas, en milisegundos Unix: se guarda al desplegar y no se consulta para
+   * decidir activaciones. Se pasa una vez (`--var`). Solo adelanta el valor guardado, nunca lo atrasa (ver `leerCorteDeCuentas`).
    */
   CORTE_CUENTAS_MS?: string;
 }
@@ -552,8 +552,6 @@ export interface TopesDeActivar {
    * es de este evento (ver `formaDeLaNota`).
    */
   formaDeLaNota(nota: string, evento: string): Promise<"cuentas" | "otra" | null>;
-  /** El corte histórico del cambio de las campañas de cuentas, guardado al desplegar (ver `corteDeCuentas`). */
-  corteDeCuentas(): Promise<number>;
   /** Si este evento no tiene otra dueña. Antes de esto se mira, si hace falta, las salas anteriores a la dueña. */
   eventoLibre(cuenta: string, evento: string): Promise<boolean>;
   /** Guarda la campaña de la cuenta para Tus campañas. Dice `ajeno` si el evento ya es de otra cuenta. */
@@ -698,7 +696,7 @@ export async function verificarCuentaDeCampanas(
  * Una campaña de cuentas (sin `"identidad": "persona"`) ya no se activa sola: contesta `409 cuentas-con-dolares`. Crea una
  * cuenta por cada persona que se anota, y eso cuesta por persona. La única excepción es la que ya se activó de cuentas con su
  * pago, porque el panel la vuelve a pedir para crear la sala más cerca de la hora. Si su nota no figura como de cuentas, es
- * `409` antes del tope por cuenta y de la red. Un pago anterior al corte no prueba que fuera para esa forma: la nota es la misma
+ * `409` antes del tope por cuenta y de la red. Sin esa marca, un pago no prueba que fuera para esa forma: la nota es la misma
  * para las dos, y pudo haberse pagado una campaña de personas que nunca llegó a activarse.
  *
  * Una campaña de personas con premios en dólares se activa así, con dos condiciones propias: la sala tiene que
@@ -739,8 +737,8 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   if (cuenta === null || cuenta !== campana.organizadora) return error(403, "organizadora");
 
   // Una campaña de cuentas con premios en dólares ya no se activa sola: crea una cuenta por cada persona que se anota, y eso
-  // cuesta por persona. Solo vuelve a activarse la que ya figura como activada de cuentas. Con la nota libre, un pago anterior
-  // al corte no prueba que fuera para esta forma: pudo ser para una de personas con el mismo evento, que usa la misma nota.
+  // cuesta por persona. Solo vuelve a activarse la que ya figura como activada de cuentas. Con la nota libre, un pago no prueba
+  // que fuera para esta forma: pudo ser para una de personas con el mismo evento, que usa la misma nota.
   const deCuentas = esDeCuentasConDolares(campana);
   const nota = notaDeLaComision(campana.evento);
   const desdeS = Math.floor(d.ahora / 1000) - DIAS_DEL_PAGO * 86_400;

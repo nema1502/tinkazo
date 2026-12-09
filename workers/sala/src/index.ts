@@ -233,7 +233,6 @@ import {
   confirmarToma,
   contarRechazoDeActivar,
   contarRechazoDeCuenta,
-  corteDeCuentas,
   crearTablasDeActivar,
   cupoDeCuenta,
   duenaDelEvento,
@@ -423,10 +422,11 @@ export class Cupos extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS sal_dia (dia TEXT PRIMARY KEY, v TEXT NOT NULL)");
     // La tabla de eventos (con sus columnas nuevas) y las de Tus campañas nacen con el objeto, no la primera vez que alguien las usa.
     crearTablaDeEventos(this.sql);
-    // El corte de las campañas de cuentas: la hora del despliegue si se pasó, y si no, este primer despertar.
+    // El corte queda solo como dato histórico del cambio: la hora del despliegue si se pasó, y si no, este primer despertar.
+    // La activación no lo lee para decidir qué campañas abre.
     const ahora = Date.now();
     const descartado = motivoDeCorteDescartado(env.CORTE_CUENTAS_MS, ahora);
-    // Un corte mal escrito se descarta, y el corte pasa a ser el primer despertar del objeto: que quede dicho en la bitácora.
+    // Un valor mal escrito se descarta y el dato histórico pasa a ser el primer despertar. El aviso es solo informativo.
     if (descartado !== null) registrar("corte-cuentas-descartado", { motivo: descartado });
     crearTablasDeActivar(this.sql, ahora, leerCorteDeCuentas(env.CORTE_CUENTAS_MS, ahora));
     // Los perfiles de quienes se anotan con Google en una campaña de personas (`perfiles.ts`). La tabla nace vacía y así queda
@@ -588,11 +588,6 @@ export class Cupos extends DurableObject<Env> {
   /** Con qué forma ya se activó este evento con su pago, sin tomar la nota (ver `formaDeLaNota`). */
   async activarFormaDeLaNota(nota: string, evento: string): Promise<"cuentas" | "otra" | null> {
     return formaDeLaNota(this.sql, { nota, evento, ahora: Date.now() });
-  }
-
-  /** El corte de las campañas de cuentas (ver `corteDeCuentas`). */
-  async activarCorteDeCuentas(): Promise<number> {
-    return corteDeCuentas(this.sql, Date.now());
   }
 
   async permitir(ip: string): Promise<Permiso> {
@@ -2274,7 +2269,6 @@ const rutas = {
           anotar: (cuenta, evento) => cupos.activarAnotar(cuenta, evento),
           nota: (nota, evento, cuentas) => cupos.activarNota(nota, evento, cuentas),
           formaDeLaNota: (nota, evento) => cupos.activarFormaDeLaNota(nota, evento),
-          corteDeCuentas: () => cupos.activarCorteDeCuentas(),
           // Antes de decir de quién es un evento, se mira de quién son las salas anteriores a la dueña (hasta 10 por pedido).
           eventoLibre: async (cuenta, evento) => {
             await barrerSalasViejas(puertoDeBarrido(env, cupos));

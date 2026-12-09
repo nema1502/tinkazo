@@ -3,8 +3,8 @@ import { notaDeLaComision } from "../campana/comision";
 import { PAGOS_POR_PAGINA, activarCampana } from "../../workers/sala/src/activar";
 import { verificarFirma } from "../../workers/sala/src/firma";
 import {
-  CORTE_DE_LA_PRUEBA,
   HORA_DE_LA_PRUEBA,
+  HORA_DE_UN_PAGO_ANTERIOR,
   LLAVE_AUTO_PUBLICA,
   PERSONAS_PRENDIDAS,
   VARIABLES_DE_ACTIVAR,
@@ -17,8 +17,8 @@ vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 /**
  * Desde el 30 de noviembre de 2026 `POST /v1/activar` no firma una campaña de cuentas: tiene siempre premios en dólares y le crea
  * una cuenta a cada persona que se anota. Contesta `409 cuentas-con-dolares` con la sesión verificada y antes de gastar un lugar
- * del día y de pedir el acceso al portero. Solo sigue la que ya se activó de cuentas con su pago. Un pago anterior al corte sin
- * nota tomada no alcanza: pudo haberse hecho para una campaña de personas con el mismo evento. Las de personas no cambian.
+ * del día y de pedir el acceso al portero. Solo sigue la que ya figura como activada de cuentas con su pago. Un pago anterior
+ * sin nota tomada no alcanza: pudo haberse hecho para una campaña de personas con el mismo evento. Las de personas no cambian.
  */
 const EVENTO = "casa-andina-k7p2";
 /** Sin la identidad de personas: una campaña de cuentas. */
@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe("una campaña de cuentas en el Worker entero", () => {
-  it("pagada después del corte y con fondos, no se firma: 409 cuentas-con-dolares sin pedir el acceso al portero", async () => {
+  it("pagada recién y con fondos, no se firma: 409 cuentas-con-dolares sin pedir el acceso al portero", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     const texto = JSON.stringify(m.campana(DE_CUENTAS));
     expect(JSON.parse(texto)).not.toHaveProperty("identidad");
@@ -61,8 +61,8 @@ describe("una campaña de cuentas en el Worker entero", () => {
     expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
   });
 
-  it("un pago anterior al corte sin nota tomada no abre una de cuentas: pudo ser de una de personas (issue 376)", async () => {
-    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+  it("un pago anterior sin nota tomada no abre una de cuentas: pudo ser de una de personas (issue 376)", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(HORA_DE_UN_PAGO_ANTERIOR / 1000) - 60 })];
     const r = await m.activar(pedido());
     expect(r.status).toBe(409);
     expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
@@ -71,8 +71,8 @@ describe("una campaña de cuentas en el Worker entero", () => {
     expect(m.portero.llamadas).toEqual([]);
   });
 
-  it("con una parte pagada antes del corte y el resto después también es 409 sin mirar la red", async () => {
-    const antes = Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60;
+  it("con una parte pagada antes y el resto después también es 409 sin mirar la red", async () => {
+    const antes = Math.floor(HORA_DE_UN_PAGO_ANTERIOR / 1000) - 60;
     m.horizon.pagos = [m.pagoCompleto(EVENTO, { monto: "1.0000000" }), m.pagoCompleto(EVENTO, { monto: "1.0000000", cuandoS: antes })];
     const r = await m.activar(pedido());
     expect(r.status).toBe(409);
@@ -96,16 +96,16 @@ describe("una campaña de cuentas en el Worker entero", () => {
     expect(verificarFirma(c.texto, c.firma, LLAVE_AUTO_PUBLICA)).toBe(true);
   });
 
-  it("con muchos pagos y sin nota tomada no recorre Horizon para buscar el de antes del corte", async () => {
+  it("con muchos pagos y sin nota tomada no recorre Horizon para buscar el pago anterior", async () => {
     const despues = Array.from({ length: 3 * PAGOS_POR_PAGINA + 50 }, () => m.pagoCompleto("otro-evento-k7p2", { monto: "1.0000000" }));
-    m.horizon.pagos = [...despues, m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+    m.horizon.pagos = [...despues, m.pagoCompleto(EVENTO, { cuandoS: Math.floor(HORA_DE_UN_PAGO_ANTERIOR / 1000) - 60 })];
     const r = await m.activar(pedido());
     expect(r.status).toBe(409);
     expect(m.horizon.paginasPedidas).toBe(0);
   });
 
   it("con más de 10 páginas de pagos y sin nota tomada es 409 sin mirar ninguna página", async () => {
-    const antes = Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60;
+    const antes = Math.floor(HORA_DE_UN_PAGO_ANTERIOR / 1000) - 60;
     const otros = (cuandoS?: number, cuantos = 10 * PAGOS_POR_PAGINA + 5) =>
       Array.from({ length: cuantos }, () =>
         m.pagoCompleto("otro-evento-k7p2", { monto: "1.0000000", ...(cuandoS === undefined ? {} : { cuandoS }) }),
@@ -118,7 +118,7 @@ describe("una campaña de cuentas en el Worker entero", () => {
     expect(m.portero.llamadas).toEqual([]);
   });
 
-  it("con las 10 páginas llenas de pagos de después del corte también es 409 sin mirar la red", async () => {
+  it("con las 10 páginas llenas de pagos recientes también es 409 sin mirar la red", async () => {
     m.horizon.pagos = Array.from({ length: 10 * PAGOS_POR_PAGINA + 5 }, () => m.pagoCompleto("otro-evento-k7p2", { monto: "1.0000000" }));
     const r = await m.activar(pedido());
     expect(r.status).toBe(409);
@@ -143,7 +143,7 @@ describe("una campaña de cuentas en el Worker entero", () => {
   });
 
   it("personas primero y cuentas después con el mismo evento: la de cuentas es 409 sin mirar la red", async () => {
-    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(HORA_DE_UN_PAGO_ANTERIOR / 1000) - 60 })];
     expect((await m.activar(pedido({}))).status).toBe(200);
     const miradas = m.horizon.paginasPedidas;
     const r = await m.activar(pedido());
@@ -233,7 +233,6 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
           miradas.push(`${nota}:${evento}`);
           return forma;
         },
-        corteDeCuentas: async () => CORTE_DE_LA_PRUEBA,
         eventoLibre: async () => true,
         guardarCampana: async () => ({ ok: true }),
       },
@@ -243,7 +242,7 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
 
   const NOTA = (): string => notaDeLaComision(EVENTO);
 
-  it("ya activada de cuentas se vuelve a firmar como siempre, con un pago de después del corte: las ya activadas siguen como están", async () => {
+  it("ya activada de cuentas se vuelve a firmar como siempre, con un pago reciente: las que figuran así siguen igual", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     const r = await activarConForma("cuentas");
     expect(r.estado).toBe(200);
@@ -261,7 +260,7 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
     expect(r.tomadas).toEqual([]);
   });
 
-  it("sin la nota tomada y con el pago de después del corte es 409 cuentas-con-dolares sin mirar la red ni el tope", async () => {
+  it("sin la nota tomada y con un pago reciente es 409 cuentas-con-dolares sin mirar la red ni el tope", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     const r = await activarConForma(null);
     expect(r.estado).toBe(409);
@@ -271,8 +270,8 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
     expect(r.tomadas).toEqual([]);
   });
 
-  it("sin la nota tomada y con el pago de antes del corte es 409 sin mirar la red ni el tope", async () => {
-    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 1 })];
+  it("sin la nota tomada y con un pago anterior es 409 sin mirar la red ni el tope", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(HORA_DE_UN_PAGO_ANTERIOR / 1000) - 1 })];
     const r = await activarConForma(null);
     expect(r.estado).toBe(409);
     expect(r.cuerpo).toEqual({ error: "cuentas-con-dolares" });
@@ -289,7 +288,7 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
     expect(r.tomadas).toEqual([`${NOTA()}:${EVENTO}:false`]);
   });
 
-  it("con el tope por cuenta lleno y sin pago de antes del corte es 409 antes del tope y de la red", async () => {
+  it("con el tope por cuenta lleno y un pago reciente es 409 antes del tope y de la red", async () => {
     m.horizon.pagos = [m.pagoCompleto(EVENTO)];
     const r = await activarConForma(null, DE_CUENTAS, { cupoLleno: true });
     expect(r.estado).toBe(409);
@@ -298,8 +297,8 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
     expect(m.horizon.paginasPedidas).toBe(0);
   });
 
-  it("con el tope por cuenta lleno y el pago de antes del corte también es 409 antes del tope y de la red", async () => {
-    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(CORTE_DE_LA_PRUEBA / 1000) - 60 })];
+  it("con el tope por cuenta lleno y un pago anterior también es 409 antes del tope y de la red", async () => {
+    m.horizon.pagos = [m.pagoCompleto(EVENTO, { cuandoS: Math.floor(HORA_DE_UN_PAGO_ANTERIOR / 1000) - 60 })];
     const r = await activarConForma(null, DE_CUENTAS, { cupoLleno: true });
     expect(r.estado).toBe(409);
     expect(r.cuerpo).toEqual({ error: "cuentas-con-dolares" });

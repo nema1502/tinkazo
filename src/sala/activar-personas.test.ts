@@ -148,7 +148,7 @@ describe("con las campañas de personas apagadas en la sala", () => {
       expect(r.status, JSON.stringify(cambios)).toBe(409);
       expect(await r.json()).toEqual({ error: "cuentas-con-dolares" });
     }
-    // El pago de la prueba es de después del corte: no la abre, y el portero no da ningún acceso.
+    // El pago de la prueba es reciente y la nota no figura como de cuentas: no la abre, y el portero no da ningún acceso.
     expect(m.portero.llamadas).toEqual([]);
   });
 });
