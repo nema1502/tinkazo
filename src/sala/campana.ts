@@ -330,8 +330,9 @@ export async function anotarmeEnCampana(
   alReintentar: (aviso: "mucha" | "creando") => void = () => undefined,
   opciones: OpcionesDeAlta = {},
 ): Promise<AltaEnCampana> {
-  // Sin cuenta el campo no viaja: `JSON.stringify` deja afuera lo que vale `undefined`.
-  const cuerpoJson = JSON.stringify({ token: cuerpo.token, d: cuerpo.d, llave: cuerpo.llave, p: cuerpo.p, cuenta: cuerpo.cuenta });
+  // El cuerpo son los campos de `CuerpoDeAlta`, que quien llama arma con esos y nada más. Sin cuenta, `undefined` o `null`, el
+  // campo no viaja: `JSON.stringify` deja afuera lo que vale `undefined`.
+  const cuerpoJson = JSON.stringify({ ...cuerpo, cuenta: cuerpo.cuenta ?? undefined });
   return anotarConLector(servicio, sala, cuerpoJson, leerAlta, dep, alReintentar, opciones);
 }
 

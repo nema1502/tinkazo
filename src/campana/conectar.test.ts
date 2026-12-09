@@ -328,6 +328,8 @@ describe("anotar", () => {
     expect(cuerpo.p).toBe(PASE);
     // La cuenta de la sesión: pasada la hora de cierre, la sala le devuelve su lugar a quien ya estaba (issue #284).
     expect(cuerpo.cuenta).toBe(CUENTA);
+    // El cuerpo se arma con los campos que le pasa esta página, y no viaja nada más.
+    expect(Object.keys(cuerpo).sort()).toEqual(["cuenta", "d", "llave", "p", "token"]);
     expect(cuerpo.d).not.toContain("Ana");
     expect(String(m.llamadas[0]?.init.body)).not.toContain(CLAVE);
     expect(m.llamadas[0]?.url).not.toContain(CLAVE);
