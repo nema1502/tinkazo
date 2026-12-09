@@ -464,7 +464,17 @@ ver("el estado trae el saldo leído de la red y la alerta coherente con el umbra
   ver("la alarma resolvió todo lo que quedó en el aire (nada colgado)", est?.enElAire === 0, `enElAire ${est?.enElAire}`);
   ver("lo guardado para sorteos es fijo: a lo sumo 82.000 stroops por sello sin sortear", est?.reservadoParaSorteos <= 82_000 * Math.max(1, est?.sellos24h ?? 1), `reservado ${est?.reservadoParaSorteos}, sellos ${est?.sellos24h}`);
   const f = (await pedir("GET", "/v1/patrocinio/exportar", { admin: ADMIN })).json?.tablas?.uso?.find((x) => x.hash === sello.hash);
-  ver("el sello cerrado anotó lo que cobró la red y es el estimado nuevo, no el del cliente (menos de 200.000)", f?.estado === "ok" && f?.real > 0 && f?.estimado < 200_000, JSON.stringify(f));
+  // El estimado del portero sale de su propia simulación: 1,5 veces el costo de recursos más el margen de recursos y dos
+  // cargos de inclusión (servicio.ts, techoDeRecursos). Por eso queda siempre por encima de lo cobrado (la red cobra a lo
+  // sumo lo declarado, y el portero no deja declarar más que ese techo) y por encima de lo que declara el cliente al menos
+  // en esos dos cargos de inclusión: ningún valor que venga del cliente llega a eso. No lleva cifras del costo de la red.
+  const declarado = Number(TransactionBuilder.fromXDR(sello.xdr, FRASE).fee);
+  const INCLUSION_DE_PRUEBA = 10_000; // inclusionBump por defecto de config.ts, el que usa esta corrida
+  ver(
+    "el sello cerrado anotó el estimado del portero: supera lo que declaró el cliente al menos en dos cargos de inclusión y no es menor a lo que cobró la red",
+    f?.estado === "ok" && f?.real > 0 && f?.estimado >= declarado + 2 * INCLUSION_DE_PRUEBA && f?.estimado >= f?.real,
+    `${JSON.stringify(f)}, declarado por el cliente ${declarado}`,
+  );
 }
 r = await pedir("GET", "/v1/patrocinio/exportar", { admin: ADMIN });
 const tablas = r.json?.tablas ?? {};
