@@ -162,6 +162,7 @@ import {
   contarRechazoDePersona,
   crearTablaDeEventos,
   crearTablasDeCampana,
+  devolverVerificacionTardia,
   esFase,
   esMotivoDeSalida,
   finDeVentanaDeRechazos,
@@ -1002,6 +1003,16 @@ export class Sala extends DurableObject<Env> {
     const grupo = await grupoDeConexion(this.sql, ip);
     const ficha = await huellaDeFicha(this.sql, token);
     contarRechazo(this.sql, grupo, ficha, Date.now(), contarConexion);
+    return { ok: true };
+  }
+
+  /**
+   * Pasada la hora de cierre, devuelve la verificación tardía que `prealta` reservó para esta cuenta cuando el proveedor no dio
+   * una respuesta (caído, lento o sin configurar): solo se cobran las verificaciones en que contestó.
+   */
+  async devolverVerificacionTardia(cuenta: string): Promise<Resultado> {
+    if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
+    devolverVerificacionTardia(this.sql, cuenta, Date.now());
     return { ok: true };
   }
 
@@ -2617,11 +2628,17 @@ const rutas = {
         // Pasada la hora, una sesión que no sirve contesta lo mismo que una cuenta que no está en la lista: con otra respuesta se
         // sabría que la cuenta que dijo el celular está anotada. El proveedor caído sigue siendo `pollar`: así se reintenta.
         const tarde = antes.tarde === true;
+        // Pasada la hora, la comprobación previa reservó una de las verificaciones tardías de la cuenta nombrada. Si el proveedor
+        // no da una respuesta, se devuelve: solo se cobran las que contestó, así los reintentos de quien vuelve no gastan su tope.
+        const sinRespuesta = async (motivo: "pollar" | "sin-pollar"): Promise<Response> => {
+          if (tarde && cuentaDicha !== null) await sala.devolverVerificacionTardia(cuentaDicha);
+          return falla({ motivo }, h);
+        };
         const proveedor = pollarDeLaSala(env);
-        if (!proveedor) return falla({ motivo: "sin-pollar" }, h);
+        if (!proveedor) return sinRespuesta("sin-pollar");
         const sesion = await proveedor.verificar(token);
         if (!sesion.ok) {
-          if (sesion.motivo === "pollar") return falla({ motivo: "pollar" }, h);
+          if (sesion.motivo === "pollar") return sinRespuesta("pollar");
           await sala.rechazo(ip, token);
           return falla({ motivo: tarde ? "cerrada" : sesion.motivo }, h);
         }
