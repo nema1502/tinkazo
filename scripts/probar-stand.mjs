@@ -19,12 +19,12 @@
  *     «Otra ronda» conserva la cantidad.
  *
  *  6. Lo que dice el relator dentro del estadio (la caja del relator y la línea para lectores de pantalla)
- *     tampoco habla de ganar, de premios ni de sellar: con varias personas por ronda el sapo, la chovena, el
- *     trompo, la piñata, La Entrada, Guajojó y El Toborochi dicen quién sale.
+ *     tampoco habla de ganar, de premios ni de sellar: con varias personas por ronda el sapo, el
+ *     trompo, la piñata, Guajojó y El Toborochi dicen quién sale.
  *  7. Otra ronda arranca sola, y Cambiar la lista la frena y vuelve al cuadro.
  *
  * Con `--juegos` se elige cuántos juegos de la lista de siempre (un número) o cuáles (ids de botón separados por
- * comas, por ejemplo g-sapo,g-chovena,g-oruro).
+ * comas, por ejemplo g-sapo,g-guajojo,g-toborochi).
  *
  * Un Chrome a la vez y con su propio puerto: CDP_PORT=<puerto>.
  */
@@ -41,7 +41,7 @@ const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 const rondas = Number(opt("--rondas", "5"));
 const salida = opt("--captura", "");
 const salen = Math.max(1, Math.min(10, Number(opt("--salen", "1")) || 1));
-const JUEGOS = ["g-race", "g-sapo", "g-trompo", "g-chovena", "g-pinata", "g-wheel", "g-quien", "g-teleferico"];
+const JUEGOS = ["g-race", "g-sapo", "g-trompo", "g-pinata", "g-wheel", "g-guajojo", "g-toborochi"];
 const NOMBRES = Array.from({ length: 14 }, (_, i) => ["Ana", "Beto", "Carla", "Dani", "Eli", "Fede", "Gaby", "Hugo", "Iris", "Jose", "Kari", "Lucho", "Mara", "Nico"][i]).join("\n");
 
 /** Lo que el stand no dice: ganar, premio ni sello. Palabras enteras, para no tomar «llegan». */

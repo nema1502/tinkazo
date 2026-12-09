@@ -933,7 +933,7 @@ Los siete del selector, en su orden: los de la auditoría de juegos que siguen, 
 | Juego | `?demo=` | Tipo | Hasta | Documento |
 |---|---|---|---|---|
 | Carrera de llamas | `race` | Kit de juegos (`crearJuego`), motor PixiJS | 200: hasta 30 corren todas y se van echando de a una. Con más, por tandas. Ocho en la final (y hasta ocho premios) | [carrera.md](juegos/carrera.md), el plan, las tandas, la recta y lo que mide el auditor de delatores. El motor de respaldo tiene la carrera de antes (ver el párrafo que sigue a la tabla) |
-| Sapo | `sapo` | Módulo propio (solo motor nuevo) | 200, con clasificatoria a 12 | [sapo.md](juegos/sapo.md) |
+| Sapo | `sapo` | Módulo propio (solo motor nuevo) | De 2 a 40 en el selector, ideal de 6 a 12, y hasta doce premios (`RANGOS` en `src/ui/recomendar.ts`). El juego en sí lo aguanta con 200, con clasificatoria a 12 (`?demo=` y los auditores) | [sapo.md](juegos/sapo.md) |
 | Trompo | `trompo` | Módulo propio (solo motor nuevo) | De 2 a 14 en el selector, ideal de 5 a 14 (`RANGOS` en `src/ui/recomendar.ts`). El juego en sí lo aguanta con 200 (`?demo=` y los auditores) | [trompo.md](juegos/trompo.md) |
 | Piñata | `pinata` | Módulo propio (solo motor nuevo) | 200 | [pinata.md](juegos/pinata.md) |
 | Ruleta | `wheel` | Módulo propio | 200 (con más de 24, cada gajo reúne a un grupo) | [ruleta.md](juegos/ruleta.md) |
