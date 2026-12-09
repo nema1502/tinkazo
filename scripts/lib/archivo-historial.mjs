@@ -32,8 +32,9 @@
  * posterior) y se exige que al volver a codificarlas den los mismos bytes, así que
  * una cabecera que el SDK no lee entera falla en voz alta y no con un hash falso.
  * Probado con cabeceras reales de testnet de antes y de después de la votación: las pruebas leen
- * las 64 del punto de control 5798207, con el ledger 5798179 ya con ledgerVersion 30. Falta lo
- * propio en mainnet, después de su votación del 23-nov-2026.
+ * las 64 del punto de control 5798207, con el ledger 5798179 ya con ledgerVersion 30. En mainnet,
+ * después de su votación, se leyó la cabecera del sello del ledger 65718445 (28-nov-2026, protocolo
+ * 30): verde, con la misma cabecera en las cinco organizaciones consultadas.
  */
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
