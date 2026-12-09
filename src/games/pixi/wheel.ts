@@ -1356,8 +1356,10 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     cam.update(dt);
     cam.apply(S.scene, S.sw(), S.sh(), now);
     // El cartel y el relator ya están puestos: el estadio separa el gajo y la flecha y deja el nombre completo a la vista.
-    if (final) S.despejarGanador(selectedBody(false));
-    else draw(w, now, dt);
+    // Con varios giros no: la ficha del estadio lleva el nombre del primer premio y la flecha señala el gajo del último.
+    if (final) {
+      if (giros === 1) S.despejarGanador(selectedBody(false));
+    } else draw(w, now, dt);
     if (tAll >= tCorona) tHold += dt * paceFactor();
     if (tHold >= WINNER_HOLD) S.cleanup();
   });
