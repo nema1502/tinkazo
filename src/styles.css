@@ -609,16 +609,16 @@
   .gamepick button.atenuado:not(.on) .rec-nota { color: var(--muted); }
   .gamepick button.on .rec-nota { color: var(--on-purple); }
   #rec-head { margin: 4px 0 10px; }
-  /* Ocho juegos en cuatro columnas: dos filas parejas, sin huecos (con cinco
-     quedaba una segunda fila de tres). El ancho tope deja cada botón del ancho
-     que tenía con seis columnas en 860 px, así la miniatura no se estira. Por
-     debajo de 640 px, de a dos (cuatro filas): entre 461 y 760 px, de a tres
-     dejaba 3 + 3 + 2 (26 de octubre de 2026). */
+  /* Siete juegos en cuatro columnas, con la última fila centrada: cuatro y tres, sin un hueco a la derecha. (Con ocho eran
+     dos filas parejas; con cinco columnas quedaba una segunda fila de tres.) El ancho tope deja cada botón del ancho que
+     tenía con seis columnas en 860 px, así la miniatura no se estira. Por debajo de 640 px, de a dos, y el séptimo solo y
+     al centro: entre 461 y 760 px, de a tres dejaba 3 + 3 + 1 (26 de octubre y 8 de diciembre de 2026). */
   @media (min-width: 640px) {
-    .gamepick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 576px; }
-    .gamepick button { width: auto; }
+    .gamepick { justify-content: center; max-width: 576px; }
+    .gamepick button { width: calc(25% - 9px); }
   }
   @media (max-width: 639px) {
+    .gamepick { justify-content: center; }
     .gamepick button { width: calc(50% - 6px); }
   }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0; border-bottom: var(--bw) solid var(--ink); }
@@ -1648,6 +1648,8 @@
      parejas: con 300 px de mínimo eran tres por fila y quedaba una sola abajo.
      Con 340, en el ancho máximo de la página (1020 px) nunca entran tres. */
   .juegos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 20px; margin: 18px 0 34px; }
+  /* Siete juegos en dos columnas: el último, que quedaría solo a la izquierda, va al centro (8 de diciembre de 2026). */
+  @media (min-width: 740px) { .juegos > .juego:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 10px); } }
   .juego { background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); overflow: hidden; }
   /* La franja de color va solo en las tarjetas de Juegos, que declaran --juego-color,
      y va adentro del borde de tinta, que sigue entero en los cuatro lados: así las
@@ -1947,9 +1949,10 @@
   /* La promesa de «Qué queda de tu sorteo»: amarillo con tinta, el par más fuerte de la marca (docs/marca.md). */
   .portada-sec p.promesa { background: var(--yellow); color: #191919; border: var(--bw) solid var(--ink); box-shadow: var(--sh-sm); padding: 14px 18px; margin-top: 18px; font-weight: 700; }
 
-  /* Los ocho juegos del selector, cada uno con su miniatura animada: tocarlo
-     abre la demo. En cuatro columnas, dos filas parejas; en un celular, dos. */
-  .portada-juegos { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  /* Los siete juegos del selector, cada uno con su miniatura animada: tocarlo abre la demo. En cuatro columnas, con la
+     última fila de tres al centro; en un celular, de a dos y el séptimo solo y al centro. */
+  .portada-juegos { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 18px; }
+  .portada-juegos a { width: calc(25% - 9px); }
   .portada-juegos a {
     display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--card); color: var(--ink);
     border: 2px solid var(--ink); box-shadow: var(--sh-sm); text-decoration: none; font-weight: 800; font-size: var(--letra-sec); line-height: 1.15;
@@ -1966,7 +1969,7 @@
   :root[data-theme="dark"] .portada-juegos .pj-osc { display: block; }
   :root[data-theme="dark"] .portada-juegos .pj-cla { display: none; }
   .portada-juegos .pj-ver { font-family: ui-monospace, Consolas, monospace; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-  @media (max-width: 759px) { .portada-juegos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 759px) { .portada-juegos a { width: calc(50% - 6px); } }
 
   /* Tarjetas: por qué confiar y para quién. */
   .cards3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-top: 18px; }
@@ -3406,9 +3409,10 @@
   .espera-juegos-sub i { font-style: normal; color: var(--magenta-ink); }
   /* Grilla compacta: dos columnas en un teléfono (la lista de botones de texto se comía la pantalla entera) y más
      en pantallas anchas. */
-  .espera-juegos-lista { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; width: min(100%, 760px); }
-  @media (min-width: 640px) { .espera-juegos-lista { grid-template-columns: repeat(3, 1fr); } }
-  @media (min-width: 720px) { .espera-juegos-lista { grid-template-columns: repeat(4, 1fr); } }
+  .espera-juegos-lista { --cols: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: min(100%, 760px); }
+  .espera-juegos-lista > .espera-juego-op { width: calc((100% - (var(--cols) - 1) * 10px) / var(--cols)); }
+  @media (min-width: 640px) { .espera-juegos-lista { --cols: 3; } }
+  @media (min-width: 720px) { .espera-juegos-lista { --cols: 4; } }
   .espera-juego-op {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; padding: 8px 12px;
     background: var(--card); color: var(--ink); border: 2px solid var(--ink); box-shadow: var(--sh-sm); font-weight: 800; font-size: var(--letra-sec); cursor: pointer;
@@ -3469,17 +3473,18 @@
     transform: scale(1.04); transition: transform 0.15s ease;
   }
   @media (prefers-reduced-motion: reduce) { .espera-juego-op.azar-quedo { transform: none; transition: none; } }
-  /* En una pantalla apaisada, cinco columnas: diez juegos son dos filas parejas y entran sin recorrerse. Con cuatro eran
-     4, 4 y 2, y a 1362 x 632 pasaban de la altura por 17 px: una barra de desplazamiento sobre la imagen proyectada. */
+  /* En una pantalla apaisada, cuatro columnas: siete juegos son dos filas, cuatro y tres al centro, y entran sin recorrerse.
+     Con diez eran cinco columnas (con cuatro, 4 + 4 + 2 pasaba de la altura por 17 px a 1362 x 632: una barra de
+     desplazamiento sobre la imagen proyectada). Los anchos bajan con las columnas, así cada tarjeta mide lo mismo que medía. */
   @media (min-width: 900px) and (orientation: landscape) {
-    .espera-juegos-lista { grid-template-columns: repeat(5, 1fr); width: min(100%, 1000px); }
-    .espera-juegos-acc { width: min(100%, 1000px); }
+    .espera-juegos-lista { --cols: 4; width: min(100%, 800px); }
+    .espera-juegos-acc { width: min(100%, 800px); }
   }
   /* Un escalón intermedio para los proyectores comunes (1280 x 720) y las laptops de 1366 x 768: con la letra de 16 px
      sobraba un tercio del alto. El panel crece hasta 1180 px y el nombre y el rango pasan a 20 px. Pide 700 px de alto: a
      1362 x 632 no hay lugar y queda como está. Va antes de la regla del proyector, que gana por orden con sus 24 px. */
   @media (min-width: 1180px) and (min-height: 700px) and (orientation: landscape) {
-    .espera-juegos-lista, .espera-juegos-acc { width: min(100%, 1180px); }
+    .espera-juegos-lista, .espera-juegos-acc { width: min(100%, 950px); }
     .espera-juego-op.con-captura .espera-juego-nombre, .espera-juego-op.con-captura small { font-size: 20px; }
     .espera-juegos-sub { font-size: 18px; }
     .espera-juegos .ghost { font-size: 18px; min-height: 52px; }
@@ -3487,7 +3492,7 @@
   /* En el proyector el panel es de la sala: tarjetas de unos 270 px y el nombre y el rango a 24 px. Los webp del selector
      son de 320 x 180, así que más grandes no se agrandan de más. */
   @media (min-width: 1600px) and (min-height: 900px) {
-    .espera-juegos-lista, .espera-juegos-acc { width: min(100%, 1400px); }
+    .espera-juegos-lista, .espera-juegos-acc { width: min(100%, 1120px); }
     .espera-juego-op.con-captura .espera-juego-nombre, .espera-juego-op.con-captura small { font-size: 24px; }
     .espera-juegos-sub { font-size: 22px; }
     .espera-juegos .ghost { font-size: 22px; min-height: 56px; }

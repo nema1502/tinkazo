@@ -92,7 +92,7 @@ describe("la página armada", () => {
     expect(doc.body.textContent).toContain("charango");
   });
 
-  it("los diez juegos del selector van primero y los que salieron quedan aparte, con su título", () => {
+  it("los siete juegos del selector van primero y los que salieron quedan aparte, con su título", () => {
     const doc = pagina();
     armarEscucha(doc, opciones(true, () => undefined));
     const grupo = doc.querySelector(".grupo");

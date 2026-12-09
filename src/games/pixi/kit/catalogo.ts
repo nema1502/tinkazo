@@ -80,7 +80,8 @@ export const CATALOGO = [
     cargar: () => import("../guajojo").then((m) => m.guajojoPixi),
     forma: "de-pie",
     selector: true,
-    rango: { minimo: 2, ideal: [8, 30], maximo: 200 },
+    // Hasta 64 personas (8 de diciembre de 2026): por encima nadie lo miró y el grupo es una masa de figuras diminutas.
+    rango: { minimo: 2, ideal: [8, 30], maximo: 64 },
     captura: true,
     historia: {
       q: "loreGuajojoQ",
