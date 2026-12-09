@@ -261,6 +261,16 @@ function leerDelAlmacen(almacen: Storage | null): FormularioDeCampana | null {
   }
 }
 
+/**
+ * Si un error al compartir dice que no se puede compartir, y entonces la tarjeta se baja: NotAllowedError (el navegador no deja,
+ * por ejemplo porque se venció el toque) o TypeError (no puede con ese archivo). Quien cierra la hoja da AbortError, y una hoja
+ * que ya estaba abierta, InvalidStateError: con esos no se baja nada.
+ */
+export function noSePuedeCompartir(e: unknown): boolean {
+  if (e instanceof TypeError) return true;
+  return typeof e === "object" && e !== null && (e as { name?: unknown }).name === "NotAllowedError";
+}
+
 export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador {
   const { tx } = deps;
   const fmt = (clave: string, valores: Record<string, string> = {}): string => sustituir(tx(clave), valores);
@@ -360,6 +370,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    * exige para abrirla.
    */
   let tarjetaPedida: { clave: string; png: Promise<Blob | null> } | null = null;
+  /** Si Compartir tarjeta (o Bajar tarjeta) está en curso: mientras tanto el botón queda ocupado y otro toque no hace nada. */
+  let compartiendoTarjeta = false;
   /** Si los enlaces a Tus campañas se muestran: desde el principio, o cuando la sala dice que tiene la función. */
   let tusHay = deps.tusDisponible === undefined;
 
@@ -1114,7 +1126,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (deps.tarjeta) {
       const bajar = deps.tarjeta.enLaCompu?.() === true;
       const rotulo = tx(bajar ? "ccBajarTarjeta" : "ccCompartirTarjeta");
-      nombre.append(boton(rotulo, "ccp-secundario ccp-tarjeta", () => void compartirTarjeta(bajar), "ccp-tarjeta"));
+      const botonDeLaTarjeta = boton(rotulo, "ccp-secundario ccp-tarjeta", () => void compartirTarjeta(bajar), "ccp-tarjeta");
+      ponerOcupado(botonDeLaTarjeta, compartiendoTarjeta);
+      nombre.append(botonDeLaTarjeta);
       const datos = datosDeLaTarjeta();
       if (datos) void pngDeLaTarjeta(datos);
     }
@@ -1309,22 +1323,50 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     return pedida.png;
   }
 
+  /** El botón de la tarjeta ocupado (con aria-busy) y apagado, o libre. */
+  function ponerOcupado(b: HTMLButtonElement, ocupado: boolean): void {
+    b.disabled = ocupado;
+    if (ocupado) b.setAttribute("aria-busy", "true");
+    else b.removeAttribute("aria-busy");
+  }
+
   /**
-   * Compartir tarjeta: la imagen como archivo con la hoja del sistema, y si el navegador no comparte imágenes o no deja (por
-   * ejemplo, porque se venció el toque), se baja. Quien cierra la hoja no la quiere: no se baja nada. Con `bajar` (en una compu,
-   * Bajar tarjeta) se baja directo.
+   * Compartir tarjeta (o Bajar tarjeta): mientras corre, el botón queda ocupado y apagado y otro toque no hace nada, así un toque
+   * doble no comparte ni baja dos veces. Al terminar el botón vuelve, y el foco también si estaba en él.
    */
   async function compartirTarjeta(bajar: boolean): Promise<void> {
+    if (compartiendoTarjeta) return;
     const primera = faltasDe()[0];
     if (primera) return mostrar(primera);
     const hecho = armadoDeAhora();
     const datos = datosDeLaTarjeta(hecho);
     const evento = hecho?.archivo.evento;
     if (!datos || !deps.tarjeta || typeof evento !== "string") return;
+    const conFoco = document.activeElement?.id === "ccp-tarjeta";
+    const ocupar = (ocupado: boolean): void => {
+      compartiendoTarjeta = ocupado;
+      const b = document.getElementById("ccp-tarjeta");
+      if (b instanceof HTMLButtonElement) ponerOcupado(b, ocupado);
+    };
+    ocupar(true);
+    try {
+      await entregarTarjeta(bajar, datos, `${evento}.png`, deps.tarjeta);
+    } finally {
+      ocupar(false);
+      if (conFoco && !desmontado) document.getElementById("ccp-tarjeta")?.focus();
+    }
+  }
+
+  /**
+   * La imagen como archivo con la hoja del sistema. Se baja si el navegador no comparte imágenes, o si al compartir dice que no
+   * se puede (`noSePuedeCompartir`). Quien cierra la hoja no la quiere, y ante otra falla tampoco se baja. Con `bajar` (en una
+   * compu, Bajar tarjeta) se baja directo.
+   */
+  async function entregarTarjeta(bajar: boolean, datos: TarjetaDeCampana, nombre: string, tarjeta: NonNullable<DepsDelCreador["tarjeta"]>): Promise<void> {
     const png = await pngDeLaTarjeta(datos);
     if (desmontado) return;
     if (!png) return mostrar({ paso: 6, clave: "ccNoSalio" });
-    const archivo = new File([png], `${evento}.png`, { type: "image/png" });
+    const archivo = new File([png], nombre, { type: "image/png" });
     let puede = false;
     try {
       puede = !bajar && deps.compartir?.puede(archivo) === true;
@@ -1336,10 +1378,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         await deps.compartir.enviar(archivo);
         return;
       } catch (e) {
-        if (e instanceof DOMException && e.name === "AbortError") return;
+        if (!noSePuedeCompartir(e)) return;
       }
     }
-    deps.tarjeta.bajar(archivo.name, archivo);
+    tarjeta.bajar(archivo.name, archivo);
   }
 
   function enlaceDeCorreo(): string {

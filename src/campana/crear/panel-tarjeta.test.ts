@@ -11,7 +11,7 @@ import type { TarjetaDeCampana } from "../tarjeta-para-compartir";
 import { TEXTOS_CAMPANA } from "../textos";
 import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
 import { CLAVE_DE_GUARDADO, formularioInicial, type FormularioDeCampana } from "./estado";
-import { type Creador, type DepsDelCreador, montarCreador } from "./panel";
+import { type Creador, type DepsDelCreador, montarCreador, noSePuedeCompartir } from "./panel";
 
 const AHORA = Date.UTC(2026, 10, 18, 15, 0);
 const LA_PAZ = "America/La_Paz";
@@ -30,13 +30,24 @@ interface Mundo {
   compartidas: File[];
 }
 
-/** Cómo se porta el navegador al compartir: no sabe, comparte, no puede con ese archivo, la persona cierra la hoja o no deja. */
-type Compartir = "no-sabe" | "comparte" | "no-puede" | "cierra" | "no-deja";
+/**
+ * Cómo se porta el navegador al compartir: no sabe, comparte, no puede con ese archivo (y lo dice antes o al compartir), la
+ * persona cierra la hoja, no deja (el toque se venció) o falla por otra cosa (ya hay una hoja abierta).
+ */
+type Compartir = "no-sabe" | "comparte" | "no-puede" | "no-puede-al-compartir" | "cierra" | "no-deja" | "otra-falla";
 
 const PNG = new Blob(["png"], { type: "image/png" });
 
 function crear(
-  o: { cambios?: Partial<DepsDelCreador>; png?: Blob | null; compartir?: Compartir; sinTarjeta?: boolean; compu?: () => boolean } = {},
+  o: {
+    cambios?: Partial<DepsDelCreador>;
+    png?: Blob | null;
+    compartir?: Compartir;
+    sinTarjeta?: boolean;
+    compu?: () => boolean;
+    /** El dibujo de la tarjeta, para que una prueba decida cuándo termina. */
+    dibujo?: () => Promise<Blob | null>;
+  } = {},
 ): Mundo {
   document.body.innerHTML = '<span id="cmp-ejemplo" hidden></span><main id="ccp"></main>';
   const raiz = document.querySelector<HTMLElement>("#ccp") as HTMLElement;
@@ -65,6 +76,8 @@ function crear(
             enviar: async (archivo) => {
               if (modo === "cierra") throw new DOMException("cerró la hoja", "AbortError");
               if (modo === "no-deja") throw new DOMException("sin toque", "NotAllowedError");
+              if (modo === "no-puede-al-compartir") throw new TypeError("no puede con este archivo");
+              if (modo === "otra-falla") throw new DOMException("ya hay una hoja abierta", "InvalidStateError");
               compartidas.push(archivo);
               return true;
             },
@@ -84,6 +97,7 @@ function crear(
           tarjeta: {
             dibujar: async (datos: TarjetaDeCampana) => {
               dibujadas.push(datos);
+              if (o.dibujo) return o.dibujo();
               return o.png === undefined ? PNG : o.png;
             },
             bajar: (nombre: string, imagen: Blob) => void bajadas.push({ nombre, imagen }),
@@ -316,6 +330,97 @@ describe("compartir la tarjeta", () => {
     expect(m.bajadas).toHaveLength(1);
     expect(m.dibujadas.at(-1)?.marca).toBe("Alcancía Andina");
     expect(localStorage.length).toBe(0);
+  });
+});
+
+describe("un toque doble y lo que falla al compartir", () => {
+  /** Un dibujo que termina cuando la prueba lo suelta. */
+  function dibujoEnEspera(): { dibujo: () => Promise<Blob | null>; soltar: () => void } {
+    let soltar: () => void = () => undefined;
+    const espera = new Promise<Blob | null>((r) => {
+      soltar = () => r(PNG);
+    });
+    return { dibujo: () => espera, soltar: () => soltar() };
+  }
+  const ocupado = (): { ocupado: string | null; apagado: boolean } => {
+    const b = q<HTMLButtonElement>("#ccp-tarjeta");
+    return { ocupado: b.getAttribute("aria-busy"), apagado: b.disabled };
+  };
+
+  it("mientras comparte, el botón queda ocupado y apagado, y un toque doble comparte una sola vez", async () => {
+    const espera = dibujoEnEspera();
+    const m = crear({ compartir: "comparte", dibujo: espera.dibujo });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(ocupado()).toEqual({ ocupado: "true", apagado: true });
+    espera.soltar();
+    await asentar();
+    expect(m.compartidas).toHaveLength(1);
+    expect(ocupado()).toEqual({ ocupado: null, apagado: false });
+  });
+
+  it("en la compu, un toque doble baja una sola vez", async () => {
+    const espera = dibujoEnEspera();
+    const m = crear({ compu: () => true, dibujo: espera.dibujo });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    clic("ccp-tarjeta");
+    espera.soltar();
+    await asentar();
+    expect(m.bajadas).toHaveLength(1);
+  });
+
+  it("si el paso se vuelve a pintar mientras tanto, el botón nuevo sigue ocupado hasta que termina", async () => {
+    const espera = dibujoEnEspera();
+    const m = crear({ compartir: "comparte", dibujo: espera.dibujo });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    h.lang = "en";
+    m.creador.pintar();
+    expect(ocupado()).toEqual({ ocupado: "true", apagado: true });
+    clic("ccp-tarjeta");
+    espera.soltar();
+    await asentar();
+    expect(m.compartidas).toHaveLength(1);
+    expect(ocupado()).toEqual({ ocupado: null, apagado: false });
+  });
+
+  it("el foco vuelve al botón al terminar, si estaba ahí", async () => {
+    crear({ compartir: "comparte" });
+    llenarHastaElFinal();
+    q<HTMLButtonElement>("#ccp-tarjeta").focus();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(document.activeElement?.id).toBe("ccp-tarjeta");
+  });
+
+  it("si el navegador no puede compartir ese archivo al intentarlo (TypeError), la baja", async () => {
+    const m = crear({ compartir: "no-puede-al-compartir" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas).toHaveLength(1);
+  });
+
+  it("solo se baja si el error dice que no se puede compartir: NotAllowedError o TypeError", () => {
+    expect(noSePuedeCompartir(new DOMException("sin toque", "NotAllowedError"))).toBe(true);
+    expect(noSePuedeCompartir(new TypeError("no puede con este archivo"))).toBe(true);
+    expect(noSePuedeCompartir(new DOMException("cerró la hoja", "AbortError"))).toBe(false);
+    expect(noSePuedeCompartir(new DOMException("ya hay una hoja abierta", "InvalidStateError"))).toBe(false);
+    expect(noSePuedeCompartir(new Error("otra cosa"))).toBe(false);
+    expect(noSePuedeCompartir(null)).toBe(false);
+  });
+
+  it("ante otra falla al compartir (una hoja ya abierta), no la baja", async () => {
+    const m = crear({ compartir: "otra-falla" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas).toHaveLength(0);
+    expect(ocupado()).toEqual({ ocupado: null, apagado: false });
   });
 });
 
