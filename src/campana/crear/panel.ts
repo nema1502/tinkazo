@@ -244,6 +244,8 @@ export const DIRECCION_DE_TUS_CAMPANAS = "/?campana&red=oficial";
 const MS_DE_ESPERA_PARA_GUARDAR = 300;
 /** Lo que dura el aviso de la tarjeta recién bajada en la barra de abajo. */
 const MS_DEL_AVISO_DE_LA_TARJETA = 4000;
+/** Lo más que queda ocupado el botón de la tarjeta si compartir no termina: después se suelta. */
+const MS_TOPE_DE_LA_TARJETA = 20_000;
 const FONDO_CLARO = "#ffffff";
 const FONDO_OSCURO = "#1b1530";
 
@@ -1343,7 +1345,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /**
    * Compartir tarjeta (o Bajar tarjeta): mientras corre, el botón queda ocupado y apagado y otro toque no hace nada, así un toque
-   * doble no comparte ni baja dos veces. Al terminar el botón vuelve, y el foco también si estaba en él.
+   * doble no comparte ni baja dos veces. El botón se suelta al terminar, a los 20 segundos o cuando la página vuelve a la vista,
+   * lo que pase primero: así no queda trabado si compartir no termina nunca. Lo que llegue después de soltarse no baja nada. Al
+   * soltarse vuelve también el foco, si estaba en el botón.
    */
   async function compartirTarjeta(bajar: boolean): Promise<void> {
     if (compartiendoTarjeta) return;
@@ -1359,23 +1363,44 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       const b = document.getElementById("ccp-tarjeta");
       if (b instanceof HTMLButtonElement) ponerOcupado(b, ocupado);
     };
-    ocupar(true);
-    try {
-      await entregarTarjeta(bajar, datos, `${evento}.png`, deps.tarjeta);
-    } finally {
+    // El intento sigue en pie hasta que el botón se suelta.
+    let enPie = true;
+    let cancelarTope: () => void = () => undefined;
+    const alVolver = (): void => {
+      if (document.visibilityState === "visible") soltar();
+    };
+    function soltar(): void {
+      if (!enPie) return;
+      enPie = false;
+      cancelarTope();
+      document.removeEventListener("visibilitychange", alVolver);
       ocupar(false);
       if (conFoco && !desmontado) document.getElementById("ccp-tarjeta")?.focus();
+    }
+    ocupar(true);
+    cancelarTope = deps.esperar(soltar, MS_TOPE_DE_LA_TARJETA);
+    document.addEventListener("visibilitychange", alVolver);
+    try {
+      await entregarTarjeta(bajar, datos, `${evento}.png`, deps.tarjeta, () => enPie);
+    } finally {
+      soltar();
     }
   }
 
   /**
    * La imagen como archivo con la hoja del sistema. Se baja si el navegador no comparte imágenes, o si compartir falla con
    * cualquier error salvo que la persona cierre la hoja o que ya hubiera una abierta (`seBajaTrasFallar`). Con `bajar` (en una
-   * compu, Bajar tarjeta) se baja directo.
+   * compu, Bajar tarjeta) se baja directo. Con `enPie` en falso (el botón ya se soltó) no hace nada más.
    */
-  async function entregarTarjeta(bajar: boolean, datos: TarjetaDeCampana, nombre: string, tarjeta: NonNullable<DepsDelCreador["tarjeta"]>): Promise<void> {
+  async function entregarTarjeta(
+    bajar: boolean,
+    datos: TarjetaDeCampana,
+    nombre: string,
+    tarjeta: NonNullable<DepsDelCreador["tarjeta"]>,
+    enPie: () => boolean,
+  ): Promise<void> {
     const png = await pngDeLaTarjeta(datos);
-    if (desmontado) return;
+    if (desmontado || !enPie()) return;
     if (!png) return mostrar({ paso: 6, clave: "ccNoSalio" });
     const archivo = new File([png], nombre, { type: "image/png" });
     let puede = false;
@@ -1389,7 +1414,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         await deps.compartir.enviar(archivo);
         return;
       } catch (e) {
-        if (!seBajaTrasFallar(e)) return;
+        if (!enPie() || !seBajaTrasFallar(e)) return;
       }
     }
     tarjeta.bajar(archivo.name, archivo);

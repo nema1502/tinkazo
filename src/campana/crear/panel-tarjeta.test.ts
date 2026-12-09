@@ -44,7 +44,10 @@ type Compartir =
   | "hoja-abierta"
   | "no-deja"
   | "falla-el-destino"
-  | "error-comun";
+  | "error-comun"
+  /** Compartir que no termina nunca, y uno que falla recién a los 30 segundos. */
+  | "nunca"
+  | "falla-tarde";
 
 /** El error que tira compartir en cada modo que falla. */
 const ERROR_AL_COMPARTIR: Partial<Record<Compartir, () => Error>> = {
@@ -94,6 +97,12 @@ function crear(
         : {
             puede: (archivo) => modo !== "no-puede" || archivo.type === "text/plain",
             enviar: async (archivo) => {
+              if (modo === "nunca") return new Promise<boolean>(() => undefined);
+              if (modo === "falla-tarde") {
+                return new Promise<boolean>((_, rechazar) => {
+                  window.setTimeout(() => rechazar(new DOMException("el destino falló", "DataError")), 30_000);
+                });
+              }
               const error = ERROR_AL_COMPARTIR[modo];
               if (error) throw error();
               compartidas.push(archivo);
@@ -451,6 +460,82 @@ describe("un toque doble y lo que falla al compartir", () => {
     expect(seBajaTrasFallar(new Error("algo falló"))).toBe(true);
     expect(seBajaTrasFallar("un texto")).toBe(true);
     expect(seBajaTrasFallar(null)).toBe(true);
+  });
+});
+
+describe("el botón no queda trabado si compartir no termina", () => {
+  const ocupado = (): { ocupado: string | null; apagado: boolean } => {
+    const b = q<HTMLButtonElement>("#ccp-tarjeta");
+    return { ocupado: b.getAttribute("aria-busy"), apagado: b.disabled };
+  };
+  const OCUPADO = { ocupado: "true", apagado: true };
+  const LIBRE = { ocupado: null, apagado: false };
+  /** La página se va de la vista o vuelve, como cuando se abre la hoja de compartir y se cierra. */
+  function visibilidad(estado: "hidden" | "visible"): void {
+    Object.defineProperty(document, "visibilityState", { value: estado, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+  afterEach(() => {
+    Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  it("si compartir no termina nunca, a los 20 segundos el botón se suelta, sin bajar nada", async () => {
+    const m = crear({ compartir: "nunca" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(ocupado()).toEqual(OCUPADO);
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(ocupado()).toEqual(OCUPADO);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ocupado()).toEqual(LIBRE);
+    expect(m.bajadas).toHaveLength(0);
+    expect(linea()).not.toContain("Tarjeta bajada");
+  });
+
+  it("si el dibujo no termina nunca, también se suelta a los 20 segundos", async () => {
+    const m = crear({ compu: () => true, dibujo: () => new Promise(() => undefined) });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ocupado()).toEqual(LIBRE);
+    expect(m.bajadas).toHaveLength(0);
+  });
+
+  it("al volver la página a la vista se suelta antes, y lo que llegue después no baja nada", async () => {
+    const m = crear({ compartir: "falla-tarde" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    // Que la página se vaya de la vista (se abrió la hoja) no lo suelta: lo suelta volver.
+    visibilidad("hidden");
+    expect(ocupado()).toEqual(OCUPADO);
+    visibilidad("visible");
+    expect(ocupado()).toEqual(LIBRE);
+    // El error llega a los 30 segundos: ese intento ya se soltó, y no baja nada.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(m.bajadas).toHaveLength(0);
+    expect(linea()).not.toContain("Tarjeta bajada");
+  });
+
+  it("suelto el botón, un toque nuevo vuelve a intentar", async () => {
+    // El primer intento no termina, el segundo comparte.
+    let termina = false;
+    const enviados: File[] = [];
+    const enviar = vi.fn(async (archivo: File) => {
+      if (!termina) return new Promise<boolean>(() => undefined);
+      enviados.push(archivo);
+      return true;
+    });
+    crear({ cambios: { compartir: { puede: () => true, enviar } } });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await vi.advanceTimersByTimeAsync(20_000);
+    termina = true;
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(enviados).toHaveLength(1);
   });
 });
 
