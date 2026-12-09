@@ -14,7 +14,9 @@
  *  5. Compara y decide (la lógica en `protocolo.ts`): un aviso por cambio o por seis vueltas sin mirar, una sola vez
  *     por racha, y uno corto al recuperar. Todo aviso cuenta si sale por al menos un canal. Si no sale por ninguno,
  *     se deshace solo su marca y se reintenta, sin perder los contadores ni el último ledger.
- *  6. Guarda todo junto (una escritura, y solo si cambió algo).
+ *  6. Guarda todo junto (una escritura, y solo si cambió algo más que el último ledger: este solo vale una escritura
+ *     cuando avanza más de 600 ledgers o retrocede de golpe). Un ledger que retrocede hasta 20 es un nodo atrasado y
+ *     se descarta; uno que retrocede más es un reinicio de la red: la lectura se acepta y queda dicho en el registro.
  *
  * La comparación usa el `fetch` y el reloj que le pasan (`Dependencias`), igual que la vuelta: las pruebas la
  * corren con los de mentira y ninguna toca una red de verdad.
@@ -29,6 +31,7 @@ import {
   type RondaProtocolo,
   estadoDe,
   estadoVacio,
+  hayQueGuardar,
   lineaBaseDe,
   leerRed,
   textoDeEstado,
@@ -195,6 +198,10 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
       if (REDES[error.red]) registrar("protocolo-sin-red", { red: error.red, motivo: error.motivo });
     }
 
+    for (const reinicio of ronda.reinicios) {
+      registrar("protocolo-ledger-retrocedio", { red: reinicio.red, de: reinicio.de, a: reinicio.a });
+    }
+
     // 5. Mandar por los canales de siempre. La ronda ya deja el estado como si todo hubiera salido, así que un aviso
     // que no sale por ningún canal deshace solo su propia marca. Los contadores y el último ledger sí se conservan.
     for (const aviso of ronda.avisos) {
@@ -226,7 +233,7 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
     }
 
     // 6. Guardar estado y marcas en una escritura. Si falla, la vuelta siguiente reintenta lo que no quedó marcado.
-    if (textoDeEstado(estado) !== textoDeEstado(ronda.siguiente)) {
+    if (hayQueGuardar(estado, ronda.siguiente)) {
       try {
         await env.MEMORIA.put(CLAVE_PROTOCOLO, textoDeEstado(ronda.siguiente));
       } catch {

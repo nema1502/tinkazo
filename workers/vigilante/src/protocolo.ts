@@ -201,6 +201,9 @@ async function leerAjustes(call: Llamada): Promise<unknown> {
 /** Un ledger o una hora que se pueda comparar sin aceptar NaN, infinito ni un valor con decimales. */
 const numeroEntero = (valor: unknown): valor is number => typeof valor === "number" && Number.isSafeInteger(valor) && valor >= 0;
 
+/** Cómo empieza el motivo de una lectura a la que le faltan parámetros: sigue la lista de los que faltan. */
+const PREFIJO_INCOMPLETA = "la lectura está incompleta: faltan ";
+
 /**
  * Por qué una lectura no se puede comparar, o null si está completa. Sin la línea base se revisan los números y el
  * protocolo. Con ella, también tienen que estar todos sus parámetros: uno que falta no se convierte en un cambio.
@@ -221,7 +224,7 @@ export function problemaDeLectura(lectura: Lectura, esperados?: Record<string, u
   const faltantes = Object.keys(esperados ?? {}).filter(
     (nombre) => !(nombre in lectura.params) || lectura.params[nombre] === undefined,
   );
-  return faltantes.length > 0 ? `la lectura está incompleta: faltan ${faltantes.join(", ")}` : null;
+  return faltantes.length > 0 ? `${PREFIJO_INCOMPLETA}${faltantes.join(", ")}` : null;
 }
 
 /**
@@ -395,9 +398,20 @@ export interface ConsignaProtocolo {
   estado: EstadoProtocolo;
 }
 
+/** Un ledger que retrocedió más de lo que es un nodo atrasado: la red se reinició o el RPC es otra instancia. */
+export interface ReinicioDeLedger {
+  red: string;
+  /** El último ledger que se había aceptado. */
+  de: number;
+  /** El ledger de la lectura que se aceptó en su lugar. */
+  a: number;
+}
+
 export interface RondaProtocolo {
   avisos: Aviso[];
   errores: ErrorDeRed[];
+  /** Las redes cuyo ledger retrocedió de golpe y cuya lectura se aceptó igual. */
+  reinicios: ReinicioDeLedger[];
   /** Lo que queda después de la ronda: lo nuevo avisado más lo que se conserva de antes. */
   siguiente: EstadoProtocolo;
 }
@@ -454,6 +468,30 @@ function mensajeDe(red: string, cambios: Cambio[], otraVez: string[]): { asunto:
 /** Seis vueltas de diez minutos sin lectura son una hora sin vigilancia. */
 export const VUELTAS_SIN_MIRAR_PARA_AVISAR = 6;
 
+/**
+ * Cuánto puede retroceder el ledger de una lectura y seguir siendo un nodo atrasado (se descarta). Más que eso es un
+ * reinicio de la red (testnet vuelve a empezar de tanto en tanto) o un RPC que es otra instancia: se acepta.
+ */
+export const LEDGERS_DE_ATRASO_TOLERADO = 20;
+
+/** Cuánto tiene que avanzar el último ledger para que valga una escritura sola: 600 ledgers son una hora. */
+export const LEDGERS_PARA_GUARDAR = 600;
+
+/**
+ * Si el estado que queda es distinto del guardado como para escribirlo. Un avance del último ledger de hasta
+ * `LEDGERS_PARA_GUARDAR` no cuenta por sí solo: lo demás (la racha, los avisos, la observación) sí, y un ledger que
+ * retrocede (un reinicio) también.
+ */
+export function hayQueGuardar(antes: EstadoProtocolo, despues: EstadoProtocolo): boolean {
+  const comparable = copiaDeEstado(despues);
+  for (const [red, observacion] of Object.entries(comparable.observadas ?? {})) {
+    const previa = antes.observadas?.[red];
+    const avance = observacion.ultimoLedger - (previa?.ultimoLedger ?? 0);
+    if (previa && avance >= 0 && avance <= LEDGERS_PARA_GUARDAR) observacion.ultimoLedger = previa.ultimoLedger;
+  }
+  return textoDeEstado(antes) !== textoDeEstado(comparable);
+}
+
 /** Copia el estado para que una ronda no pise lo leído del KV mientras decide. */
 function copiaDeEstado(estado: EstadoProtocolo): EstadoProtocolo {
   const copia: EstadoProtocolo = { v: 1, el: { ...estado.el } };
@@ -474,11 +512,14 @@ function guardarObservacion(estado: EstadoProtocolo, red: string, observacion: O
 
 /** El aviso por una racha sin lectura de una red. No afirma que el protocolo ni los costos hayan cambiado. */
 function avisoSinRed(red: string, motivo: string, seguidas: number): Aviso {
+  const faltan = motivo.startsWith(PREFIJO_INCOMPLETA)
+    ? ` Si una versión nueva del protocolo quitó esos parámetros, actualizá la línea base con node scripts/vigilar-red.mjs --actualizar-base --red ${red}.`
+    : "";
   return {
     red,
     tipo: "sin-red",
     asunto: `El vigilante no puede mirar la red (${red})`,
-    texto: `El vigilante lleva ${seguidas} vueltas seguidas sin poder mirar ${red}. Motivo: ${motivo}. Revisá el nodo y el registro del vigilante.`,
+    texto: `El vigilante lleva ${seguidas} vueltas seguidas sin poder mirar ${red}. Motivo: ${motivo}. Revisá el nodo y el registro del vigilante.${faltan}`,
   };
 }
 
@@ -515,7 +556,7 @@ export function vigilarSinBase(o: { estado: EstadoProtocolo; motivo: string }): 
     });
   }
   siguiente.miradaBase = actual;
-  return { avisos, errores: [{ red: "testnet y mainnet", motivo: o.motivo }], siguiente };
+  return { avisos, errores: [{ red: "testnet y mainnet", motivo: o.motivo }], reinicios: [], siguiente };
 }
 
 /**
@@ -527,6 +568,7 @@ export function vigilarSinBase(o: { estado: EstadoProtocolo; motivo: string }): 
 export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProtocolo> {
   const avisos: Aviso[] = [];
   const errores: ErrorDeRed[] = [];
+  const reinicios: ReinicioDeLedger[] = [];
   // Lo avisado se conserva por omisión. Las rachas y el último ledger se actualizan aparte, aunque no haya cambios.
   const siguiente = copiaDeEstado(o.estado);
   if (o.estado.miradaBase) {
@@ -568,7 +610,8 @@ export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProto
       continue;
     }
     const anteriorObservacion = observacionAnterior(o.estado, red);
-    if (anteriorObservacion.ultimoLedger > 0 && lectura.ledger < anteriorObservacion.ultimoLedger) {
+    const retroceso = anteriorObservacion.ultimoLedger - lectura.ledger;
+    if (retroceso > 0 && retroceso <= LEDGERS_DE_ATRASO_TOLERADO) {
       anotarFalla(
         red,
         `el nodo devolvió el ledger ${lectura.ledger}, más viejo que el último visto (${anteriorObservacion.ultimoLedger})`,
@@ -577,6 +620,11 @@ export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProto
         errores,
       );
       continue;
+    }
+    // Un retroceso mayor no es un nodo atrasado: la red se reinició o el RPC es otra instancia. Se acepta y el
+    // último ledger parte de ahí; el paso lo deja escrito en el registro.
+    if (retroceso > LEDGERS_DE_ATRASO_TOLERADO) {
+      reinicios.push({ red, de: anteriorObservacion.ultimoLedger, a: lectura.ledger });
     }
 
     // Solo una lectura completa y no atrasada reinicia la racha y actualiza el último ledger visto.
@@ -620,5 +668,5 @@ export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProto
     if (anterior && anterior.base === huellaBase) siguiente.el[red] = anterior;
     else if (anterior) delete siguiente.el[red];
   }
-  return { avisos, errores, siguiente };
+  return { avisos, errores, reinicios, siguiente };
 }

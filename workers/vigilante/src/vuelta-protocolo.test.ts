@@ -419,3 +419,154 @@ describe("cuando el vigilante no puede mirar", () => {
     expect(completo.correo.enviados[0]!.subject).toContain("cambió de protocolo");
   });
 });
+
+describe("el ledger que retrocede, en el paso completo", () => {
+  it("un retroceso chico se descarta, uno grande se acepta, se anota de A a B y las lecturas siguientes se comparan", async () => {
+    const porRed = { testnet: { ledger: 5000 }, mainnet: { ledger: 5000 } };
+    const m = mundo({ porRed });
+    await m.paso();
+    expect(m.avisadoEn().observadas.testnet.ultimoLedger).toBe(5000);
+
+    porRed.testnet.ledger = 4990;
+    await m.paso();
+    expect(m.registros.join("\n")).toContain("más viejo");
+    expect(m.registros.join("\n")).not.toContain("protocolo-ledger-retrocedio");
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ ultimoLedger: 5000, sinMirar: 1 });
+
+    // La red se reinició y ahora está en el protocolo 30: se acepta, se anota y avisa el cambio.
+    const reinicio = { testnet: { ledger: 120, protocolo: 30 }, mainnet: { ledger: 120 } };
+    const m2 = mundo({ porRed: reinicio });
+    m2.libro.datos.set(CLAVE_PROTOCOLO, m.libro.datos.get(CLAVE_PROTOCOLO)!);
+    await m2.paso();
+    expect(m2.registros).toContain(`protocolo-ledger-retrocedio ${JSON.stringify({ red: "testnet", de: 5000, a: 120 })}`);
+    expect(m2.avisadoEn().observadas.testnet).toMatchObject({ ultimoLedger: 120, sinMirar: 0 });
+    expect(m2.correo.enviados).toHaveLength(1);
+    expect(m2.correo.enviados[0]!.subject).toMatch(/cambió de protocolo/);
+
+    // Las lecturas siguientes se comparan contra el ledger nuevo.
+    reinicio.testnet.ledger = 110;
+    await m2.paso();
+    expect(m2.registros.join("\n")).toContain("más viejo");
+    reinicio.testnet.ledger = 150;
+    await m2.paso();
+    expect(m2.avisadoEn().observadas.testnet.ultimoLedger).toBe(150);
+    expect(m2.correo.enviados).toHaveLength(1);
+  });
+});
+
+describe("cuándo escribe el KV", () => {
+  it("varias vueltas sanas seguidas no escriben en cada una, y sí cuando el ledger avanza más de una hora", async () => {
+    const porRed = { testnet: { ledger: 1000 }, mainnet: { ledger: 1000 } };
+    const m = mundo({ porRed });
+    await m.paso();
+    expect(m.libro.escrituras).toBe(1);
+    for (let vuelta = 1; vuelta <= 5; vuelta += 1) {
+      porRed.testnet.ledger += 120;
+      porRed.mainnet.ledger += 120;
+      await m.paso();
+    }
+    expect(m.libro.escrituras).toBe(1);
+    expect(m.avisadoEn().observadas.testnet.ultimoLedger).toBe(1000);
+    // 601 ledgers más que lo guardado: ahora sí.
+    porRed.testnet.ledger = 1601;
+    porRed.mainnet.ledger = 1601;
+    await m.paso();
+    expect(m.libro.escrituras).toBe(2);
+    expect(m.avisadoEn().observadas.testnet.ultimoLedger).toBe(1601);
+  });
+
+  it("una racha sin mirar sí se escribe, y también cuando termina", async () => {
+    const porRed = { testnet: { ledger: 1000, falla: false }, mainnet: { ledger: 1000 } };
+    const m = mundo({ porRed });
+    await m.paso();
+    porRed.testnet.falla = true;
+    await m.paso();
+    expect(m.libro.escrituras).toBe(2);
+    porRed.testnet.falla = false;
+    porRed.testnet.ledger = 1010;
+    await m.paso();
+    expect(m.libro.escrituras).toBe(3);
+    expect(m.avisadoEn().observadas.testnet.sinMirar).toBe(0);
+  });
+});
+
+describe("si un aviso de la salud del vigilante no sale por ningún canal", () => {
+  it("sin línea base: el aviso se reintenta en la vuelta siguiente y no se duplica", async () => {
+    const m = mundo({ fallaBase: 503, fallaCorreo: "SIN_CORREO" });
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) await m.paso();
+    expect(m.correo.enviados).toEqual([]);
+    expect(m.avisadoEn().miradaBase).toEqual({ sinMirar: 6, avisoSinMirar: false });
+    m.correo.falla = null;
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toContain("no puede mirar la red");
+    expect(m.avisadoEn().miradaBase).toMatchObject({ sinMirar: 7, avisoSinMirar: true });
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+  });
+
+  it("al recuperar la línea base: el aviso de que volvió se reintenta y no se duplica", async () => {
+    const o: Encendido = { fallaBase: 503 };
+    const m = mundo(o);
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    // La línea base vuelve, pero el correo se cae justo ahora.
+    o.fallaBase = undefined;
+    m.correo.falla = "SIN_CORREO";
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.avisadoEn().miradaBase).toMatchObject({ avisoSinMirar: true });
+    m.correo.falla = null;
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(2);
+    expect(m.correo.enviados[1]!.subject).toContain("volvió a mirar la red");
+    expect(m.avisadoEn().miradaBase).toBeUndefined();
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(2);
+  });
+
+  it("al recuperar una red: el aviso de que volvió se reintenta y no se duplica", async () => {
+    const porRed = { testnet: { falla: true } };
+    const m = mundo({ porRed });
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    porRed.testnet.falla = false;
+    m.correo.falla = "SIN_CORREO";
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ avisoSinMirar: true });
+    m.correo.falla = null;
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(2);
+    expect(m.correo.enviados[1]!.subject).toContain("volvió a mirar la red (testnet)");
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ sinMirar: 0, avisoSinMirar: false });
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(2);
+  });
+});
+
+describe("una lectura buena a mitad de racha, en el paso completo", () => {
+  it("de una red: cinco fallas, una buena y cinco fallas no avisan nada", async () => {
+    const porRed = { testnet: { falla: true } };
+    const m = mundo({ porRed });
+    for (let vuelta = 1; vuelta <= 5; vuelta += 1) await m.paso();
+    porRed.testnet.falla = false;
+    await m.paso();
+    porRed.testnet.falla = true;
+    for (let vuelta = 1; vuelta <= 5; vuelta += 1) await m.paso();
+    expect(m.correo.enviados).toEqual([]);
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ sinMirar: 5, avisoSinMirar: false });
+  });
+
+  it("de la línea base: cinco vueltas sin ella, una con ella y cinco sin ella no avisan nada", async () => {
+    const o: Encendido = { fallaBase: 503 };
+    const m = mundo(o);
+    for (let vuelta = 1; vuelta <= 5; vuelta += 1) await m.paso();
+    o.fallaBase = undefined;
+    await m.paso();
+    o.fallaBase = 503;
+    for (let vuelta = 1; vuelta <= 5; vuelta += 1) await m.paso();
+    expect(m.correo.enviados).toEqual([]);
+    expect(m.avisadoEn().miradaBase).toMatchObject({ sinMirar: 5, avisoSinMirar: false });
+  });
+});

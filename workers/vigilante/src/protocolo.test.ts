@@ -10,6 +10,8 @@ import {
   makeCaller,
 } from "../../../scripts/lib/vigilar-red.mjs";
 import {
+  LEDGERS_DE_ATRASO_TOLERADO,
+  LEDGERS_PARA_GUARDAR,
   REDES,
   type Lectura,
   type LineaBase,
@@ -17,6 +19,7 @@ import {
   estadoDe,
   estadoVacio,
   flatten,
+  hayQueGuardar,
   huella,
   lineaBaseDe,
   leerRed,
@@ -454,5 +457,169 @@ describe("tal como las hace el detector", () => {
   it("los RPC de cada red son los del detector", () => {
     expect(REDES.testnet.rpcUrls).toEqual(NETWORKS.testnet.rpcUrls);
     expect(REDES.mainnet.rpcUrls).toEqual(NETWORKS.mainnet.rpcUrls);
+  });
+});
+
+// ---------- un ledger que retrocede: nodo atrasado o reinicio de la red ----------
+
+describe("un ledger que retrocede", () => {
+  const ronda = (lectura: Lectura, estado: ReturnType<typeof estadoVacio>) =>
+    vigilarProtocolo({ redes: ["testnet"], lecturas: { testnet: lectura }, fallas: {}, base: baseDe(), estado });
+  const conUltimo = async (ledger: number) => (await ronda(lecturaDe(PARAMETROS, ledger), estadoVacio())).siguiente;
+
+  it("un retroceso de hasta 20 ledgers es un nodo atrasado: se descarta y cuenta como no poder mirar", async () => {
+    const estado = await conUltimo(5000);
+    const r = await ronda(lecturaDe(PARAMETROS, 5000 - LEDGERS_DE_ATRASO_TOLERADO), estado);
+    expect(r.errores[0]!.motivo).toContain("más viejo");
+    expect(r.reinicios).toEqual([]);
+    expect(r.siguiente.observadas?.testnet).toMatchObject({ ultimoLedger: 5000, sinMirar: 1 });
+  });
+
+  it("un retroceso mayor es un reinicio: se acepta, el último ledger parte de ahí y se dice de A a B", async () => {
+    const estado = await conUltimo(5000);
+    const r = await ronda(lecturaDe(PARAMETROS, 5000 - LEDGERS_DE_ATRASO_TOLERADO - 1), estado);
+    expect(r.errores).toEqual([]);
+    expect(r.reinicios).toEqual([{ red: "testnet", de: 5000, a: 4979 }]);
+    expect(r.siguiente.observadas?.testnet).toMatchObject({ ultimoLedger: 4979, sinMirar: 0, avisoSinMirar: false });
+  });
+
+  it("después del reinicio las lecturas siguientes se comparan: una vieja de verdad se descarta y una nueva avanza", async () => {
+    const estado = await conUltimo(5000);
+    const reinicio = await ronda(lecturaDe(PARAMETROS, 100), estado);
+    expect(reinicio.siguiente.observadas?.testnet?.ultimoLedger).toBe(100);
+    const atrasada = await ronda(lecturaDe(PARAMETROS, 90), reinicio.siguiente);
+    expect(atrasada.errores[0]!.motivo).toContain("más viejo");
+    const siguiente = await ronda(lecturaDe(PARAMETROS, 130), reinicio.siguiente);
+    expect(siguiente.errores).toEqual([]);
+    expect(siguiente.siguiente.observadas?.testnet?.ultimoLedger).toBe(130);
+  });
+
+  it("un reinicio con un protocolo nuevo da el aviso de cambio", async () => {
+    const estado = await conUltimo(5000);
+    const r = await ronda(lecturaDe(PARAMETROS_PROTOCOLO_NUEVO, 100), estado);
+    expect(r.reinicios).toHaveLength(1);
+    expect(r.avisos).toHaveLength(1);
+    expect(r.avisos[0]!.tipo).toBe("cambio");
+    expect(r.avisos[0]!.asunto).toMatch(/cambió de protocolo/);
+  });
+
+  it("un reinicio con la lectura incompleta no se acepta", async () => {
+    const estado = await conUltimo(5000);
+    const incompleta = { ...PARAMETROS } as Record<string, unknown>;
+    delete incompleta.state_archival;
+    const r = await ronda(lecturaDe(incompleta, 100), estado);
+    expect(r.reinicios).toEqual([]);
+    expect(r.siguiente.observadas?.testnet?.ultimoLedger).toBe(5000);
+  });
+});
+
+// ---------- cuándo vale una escritura ----------
+
+describe("cuándo hay que guardar", () => {
+  const conLedger = (ledger: number, sinMirar = 0): ReturnType<typeof estadoVacio> => ({
+    ...estadoVacio(),
+    observadas: { testnet: { ultimoLedger: ledger, sinMirar, avisoSinMirar: false } },
+  });
+
+  it("un avance del último ledger de hasta 600 no vale una escritura, uno mayor sí", () => {
+    expect(hayQueGuardar(conLedger(1000), conLedger(1000 + LEDGERS_PARA_GUARDAR))).toBe(false);
+    expect(hayQueGuardar(conLedger(1000), conLedger(1000 + LEDGERS_PARA_GUARDAR + 1))).toBe(true);
+  });
+
+  it("un retroceso del ledger (un reinicio) siempre se guarda", () => {
+    expect(hayQueGuardar(conLedger(1000), conLedger(100))).toBe(true);
+  });
+
+  it("cualquier otro cambio se guarda aunque el ledger apenas se mueva", () => {
+    expect(hayQueGuardar(conLedger(1000), conLedger(1010, 1))).toBe(true);
+    expect(hayQueGuardar(estadoVacio(), conLedger(1000))).toBe(true);
+  });
+});
+
+// ---------- el motivo dice qué parámetros faltan ----------
+
+describe("el aviso de que no puede mirar dice la causa", () => {
+  it("si a la lectura le falta un parámetro, el aviso de la sexta vuelta lo nombra y dice cómo seguir", async () => {
+    const incompleta = { ...PARAMETROS } as Record<string, unknown>;
+    delete incompleta.state_archival;
+    let estado = estadoVacio();
+    let aviso;
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) {
+      const r = await vigilarProtocolo({
+        redes: ["testnet"],
+        lecturas: { testnet: lecturaDe(incompleta, 900 + vuelta) },
+        fallas: {},
+        base: baseDe(),
+        estado,
+      });
+      estado = r.siguiente;
+      if (vuelta < 6) expect(r.avisos).toEqual([]);
+      else aviso = r.avisos[0];
+    }
+    expect(aviso!.tipo).toBe("sin-red");
+    expect(aviso!.texto).toContain("faltan state_archival");
+    expect(aviso!.texto).toContain("--actualizar-base --red testnet");
+    expect(aviso!.texto).not.toMatch(/cambió de protocolo|cambiaron los costos/);
+  });
+
+  it("una falla de red no agrega la sugerencia de la línea base", async () => {
+    let estado = estadoVacio();
+    let aviso;
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) {
+      const r = await vigilarProtocolo({ redes: ["testnet"], lecturas: {}, fallas: { testnet: "HTTP 503" }, base: baseDe(), estado });
+      estado = r.siguiente;
+      aviso = r.avisos[0] ?? aviso;
+    }
+    expect(aviso!.texto).not.toContain("--actualizar-base");
+  });
+});
+
+// ---------- una lectura buena a mitad de racha la reinicia ----------
+
+describe("una lectura buena a mitad de racha", () => {
+  it("de una red: cinco fallas, una lectura buena y cinco fallas no dan ningún aviso", async () => {
+    let estado = estadoVacio();
+    const vuelta = async (buena: boolean, ledger: number) => {
+      const r = await vigilarProtocolo({
+        redes: ["testnet"],
+        lecturas: buena ? { testnet: lecturaDe(PARAMETROS, ledger) } : {},
+        fallas: buena ? {} : { testnet: "el nodo no contesta" },
+        base: baseDe(),
+        estado,
+      });
+      estado = r.siguiente;
+      return r;
+    };
+    for (let i = 0; i < 5; i += 1) expect((await vuelta(false, 0)).avisos).toEqual([]);
+    const buena = await vuelta(true, 900);
+    expect(buena.avisos).toEqual([]);
+    expect(estado.observadas?.testnet?.sinMirar).toBe(0);
+    for (let i = 0; i < 5; i += 1) expect((await vuelta(false, 0)).avisos).toEqual([]);
+    expect(estado.observadas?.testnet).toMatchObject({ sinMirar: 5, avisoSinMirar: false });
+  });
+
+  it("de la línea base: cinco vueltas sin ella, una con ella y cinco sin ella no dan ningún aviso", async () => {
+    let estado = estadoVacio();
+    for (let i = 0; i < 5; i += 1) {
+      const r = await vigilarSinBase({ estado, motivo: "HTTP 503" });
+      expect(r.avisos).toEqual([]);
+      estado = r.siguiente;
+    }
+    const buena = await vigilarProtocolo({
+      redes: RED_S,
+      lecturas: { testnet: lecturaDe(PARAMETROS), mainnet: lecturaDe(PARAMETROS) },
+      fallas: {},
+      base: baseDe(),
+      estado,
+    });
+    expect(buena.avisos).toEqual([]);
+    expect(buena.siguiente.miradaBase).toBeUndefined();
+    estado = buena.siguiente;
+    for (let i = 0; i < 5; i += 1) {
+      const r = await vigilarSinBase({ estado, motivo: "HTTP 503" });
+      expect(r.avisos).toEqual([]);
+      estado = r.siguiente;
+    }
+    expect(estado.miradaBase).toEqual({ sinMirar: 5, avisoSinMirar: false });
   });
 });
