@@ -594,6 +594,65 @@ describe("el botón no queda trabado si compartir no termina", () => {
     expect(linea()).not.toContain("Tarjeta bajada");
   });
 
+  /** El reloj de la página, que anota cada espera que se pide y si se canceló. */
+  function relojQueAnota(): { esperar: DepsDelCreador["esperar"]; pendientes: (ms: number) => number } {
+    const esperas: Array<{ ms: number; cancelada: boolean }> = [];
+    return {
+      esperar: (f, ms) => {
+        const espera = { ms, cancelada: false };
+        esperas.push(espera);
+        const temporizador = window.setTimeout(f, ms);
+        return () => {
+          espera.cancelada = true;
+          window.clearTimeout(temporizador);
+        };
+      },
+      pendientes: (ms) => esperas.filter((e) => e.ms === ms && !e.cancelada).length,
+    };
+  }
+
+  it.each([
+    ["con la hoja abierta", { compartir: "nunca" as const }, 20_000],
+    ["mientras se dibuja", { compartir: "comparte" as const, dibujo: () => new Promise<Blob | null>(() => undefined) }, 60_000],
+  ])("al desmontar %s, el intento se suelta: no quedan relojes ni oyentes", async (_n, o, tope) => {
+    const reloj = relojQueAnota();
+    const m = crear({ ...o, cambios: { esperar: reloj.esperar } });
+    llenarHastaElFinal();
+    await asentar();
+    const agregar = vi.spyOn(document, "addEventListener");
+    const quitar = vi.spyOn(document, "removeEventListener");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(reloj.pendientes(tope)).toBe(1);
+    m.creador.desmontar();
+    montados = montados.filter((c) => c !== m.creador);
+    expect(reloj.pendientes(20_000)).toBe(0);
+    expect(reloj.pendientes(60_000)).toBe(0);
+    const deLaVista = (llamadas: unknown[][]): unknown[] => llamadas.filter(([tipo]) => tipo === "visibilitychange").map(([, oyente]) => oyente);
+    for (const oyente of deLaVista(agregar.mock.calls)) expect(deLaVista(quitar.mock.calls)).toContain(oyente);
+  });
+
+  it("un armador desmontado no toca el botón de otro montado después", async () => {
+    // El primero queda con la hoja abierta y falla a los 30 segundos, ya desmontado.
+    const a = crear({ compartir: "falla-tarde" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    a.creador.desmontar();
+    montados = montados.filter((c) => c !== a.creador);
+    // El segundo abre lo que el primero guardó, ya en el último paso, y dibuja sin terminar: su botón queda ocupado, sin tope de
+    // 20 segundos.
+    crear({ compu: () => true, dibujo: () => new Promise(() => undefined) });
+    expect(titulo()).toBe("Mandala a Tinkazo");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(ocupado()).toEqual(OCUPADO);
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(ocupado()).toEqual(OCUPADO);
+    expect(a.bajadas).toHaveLength(0);
+    expect(linea()).not.toContain("Tarjeta bajada");
+  });
+
   it("suelto el botón, un toque nuevo vuelve a intentar", async () => {
     // El primer intento no termina, el segundo comparte.
     let termina = false;

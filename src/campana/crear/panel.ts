@@ -388,6 +388,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    */
   let intentosDeLaTarjeta = 0;
   const intentosEnCurso = new Set<number>();
+  /** Cómo soltar el botón del intento que lo tiene ocupado: al desmontar se suelta, con sus relojes y su oyente. */
+  let soltarIntento: (() => void) | null = null;
   /**
    * Si la barra dice que la tarjeta se bajó: es la línea de la barra durante unos segundos, como un error, y después vuelve la de
    * siempre. Cualquier cambio la saca antes.
@@ -1373,11 +1375,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const evento = hecho?.archivo.evento;
     const tarjeta = deps.tarjeta;
     if (!datos || !tarjeta || typeof evento !== "string") return;
-    const conFoco = document.activeElement?.id === "ccp-tarjeta";
+    // El botón se busca siempre dentro de este armador: nunca el de otro montado en la misma página.
+    const botonDeLaTarjeta = (): HTMLButtonElement | null => (desmontado ? null : raiz.querySelector<HTMLButtonElement>("#ccp-tarjeta"));
+    const conFoco = document.activeElement !== null && document.activeElement === botonDeLaTarjeta();
     const ocupar = (ocupado: boolean): void => {
       compartiendoTarjeta = ocupado;
-      const b = document.getElementById("ccp-tarjeta");
-      if (b instanceof HTMLButtonElement) ponerOcupado(b, ocupado);
+      const b = botonDeLaTarjeta();
+      if (b) ponerOcupado(b, ocupado);
     };
     const intento = ++intentosDeLaTarjeta;
     intentosEnCurso.add(intento);
@@ -1391,10 +1395,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     function soltar(): void {
       if (suelto) return;
       suelto = true;
+      if (soltarIntento === soltar) soltarIntento = null;
       for (const cancelar of relojes) cancelar();
       document.removeEventListener("visibilitychange", alVolver);
       ocupar(false);
-      if (conFoco && !desmontado) document.getElementById("ccp-tarjeta")?.focus();
+      if (conFoco) botonDeLaTarjeta()?.focus();
     }
     /** Baja la tarjeta y avisa, una sola vez, y no si hay un intento más nuevo en curso o si la página ya no está. */
     const entregar = (archivo: File): void => {
@@ -1403,6 +1408,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       bajarLaTarjeta(tarjeta, archivo);
     };
     ocupar(true);
+    soltarIntento = soltar;
     try {
       const png = await new Promise<Blob | null>((resolver) => {
         const cancelar = deps.esperar(() => resolver(null), MS_TOPE_DEL_DIBUJO);
@@ -1841,6 +1847,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       guardarYa();
       desmontado = true;
       sacarAvisoDeLaTarjeta();
+      soltarIntento?.();
       window.removeEventListener("pagehide", guardarYa);
       document.removeEventListener("visibilitychange", alOcultar);
       document.removeEventListener("keydown", alTocarTecla);
