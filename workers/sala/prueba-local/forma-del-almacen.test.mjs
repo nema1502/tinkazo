@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { comprobacionesDeLaFormaVieja } from "./forma-del-almacen.mjs";
+import { TABLAS_NUEVAS, comprobacionesDeLaFormaVieja } from "./forma-del-almacen.mjs";
 
 const anterior = {
   columnas: ["evento", "dia", "sala", "huella", "reserva", "en_ms"],
@@ -49,7 +49,7 @@ describe("las comprobaciones que exigen la forma anterior del almacén", () => {
   });
 
   it("cualquiera de las tablas nuevas basta para no exigir su ausencia", () => {
-    for (const tabla of ["campanas_de_cuenta", "tomas", "eventos_sellados", "cuenta_ritmo"]) {
+    for (const tabla of TABLAS_NUEVAS) {
       const decision = comprobacionesDeLaFormaVieja({ ...anterior, tablas: [...anterior.tablas, tabla] });
       expect(decision.tablasNuevasAusentes, tabla).toBe(false);
       expect(decision.eventosSinColumnasNuevas, tabla).toBe(true);
@@ -69,17 +69,39 @@ describe("las comprobaciones que exigen la forma anterior del almacén", () => {
 });
 
 describe("el recorrido local y su guía", () => {
-  it("el segundo arranque registra una sesión con la forma de tres partes", () => {
-    const guion = readFileSync(new URL("./almacen-viejo.mjs", import.meta.url), "utf8");
-    const terceraParte = guion.split("== 3. Otro arranque").at(-1);
-    expect(terceraParte).toBeDefined();
-    expect(terceraParte).toContain('const S = sesionConForma("A")');
-    expect(terceraParte).not.toContain("const S = `prueba-A-${nuevoToken()}`");
+  const leer = (ruta) => readFileSync(new URL(ruta, import.meta.url), "utf8");
+  const terceraParte = () => leer("./almacen-viejo.mjs").split("== 3. Otro arranque").at(-1);
+
+  it("el segundo arranque registra la sesión con la forma de tres partes y usa esa misma sesión", () => {
+    const parte = terceraParte();
+    expect(parte).toBeDefined();
+    expect(parte).toMatch(/^\s*const S = sesionConForma\("A"\)/m);
+    expect(parte).not.toMatch(/const S = `prueba-A-/);
+    expect(parte).toMatch(/sesiones: \{ \[S\]:/);
+    expect(parte).toMatch(/\{ sesion: S \}/);
   });
 
-  it("la guía distingue una comprobación que no aplica de una falla real", () => {
-    const guia = readFileSync(new URL("../README.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  it("el guion usa la misma lista de tablas nuevas que la decisión", () => {
+    const guion = leer("./almacen-viejo.mjs");
+    expect(guion).toMatch(/import \{ TABLAS_NUEVAS,/);
+    expect(guion).not.toMatch(/\[\s*"campanas_de_cuenta"/);
+    expect(guion).toMatch(/TABLAS_NUEVAS\.every\(\(t\) => !antes\.cupos\.tablas\.includes\(t\)\)/);
+    expect(guion).toMatch(/TABLAS_NUEVAS\.every\(\(t\) => c\.tablas\.includes\(t\)\)/);
+    expect(TABLAS_NUEVAS).toContain("campanas_de_cuenta");
+  });
+
+  it("el guion cuenta las que no aplican y avisa si ninguna de la forma vieja aplicó", () => {
+    const guion = leer("./almacen-viejo.mjs");
+    expect(guion).toMatch(/noAplican\+\+/);
+    expect(guion).toContain("no aplican");
+    expect(guion).toContain("no probó una migración desde un almacén de antes de Tus campañas");
+  });
+
+  it("redacción de la guía: distingue lo que no aplica de una falla real y dice que la decisión es por partes", () => {
+    const guia = leer("../README.md").replace(/\s+/g, " ");
     expect(guia).toContain("salen como `NO APLICA`");
     expect(guia).toContain("Una falla real queda contada como `FALLA`");
+    expect(guia).toContain("por partes");
+    expect(guia).toContain("cuántas no aplican");
   });
 });

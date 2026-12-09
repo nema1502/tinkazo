@@ -1,5 +1,5 @@
 /** Las tablas que nacen con Tus campañas y cuya ausencia esperaba la prueba de la forma anterior. */
-const TABLAS_NUEVAS = ["campanas_de_cuenta", "tomas", "eventos_sellados", "cuenta_ritmo"];
+export const TABLAS_NUEVAS = ["campanas_de_cuenta", "tomas", "eventos_sellados", "cuenta_ritmo"];
 
 /**
  * Decide qué comprobaciones de la forma anterior aplican según lo que dejó escrito la versión de partida. Las decisiones
