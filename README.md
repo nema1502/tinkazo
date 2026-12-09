@@ -61,7 +61,7 @@ sequenceDiagram
 1. **Seal.** The list is canonicalized and hashed with SHA-256. The contract records, among other things, the fingerprint, the head count, the number of winners and a **future** drand round. The contract refuses a round less than 30 seconds away.
 2. **Wait for the number.** [drand](https://drand.love) quicknet, the public randomness beacon run by the League of Entropy (Cloudflare, Protocol Labs, EPFL and others), publishes a BLS-signed round every 3 seconds. Nobody, including the organizer and Tinkazo, can know or choose it in advance.
 3. **Draw.** `draw` verifies the round's BLS12-381 signature **inside the contract** with a pairing check, derives the seed and selects the winners deterministically. It asks nobody for permission: if the organizer disappears mid-event, anyone can finalize the draw and the winner is the same.
-4. **Show.** One of ten full-screen reveals tells the result. The winner is already fixed when the animation starts; the reveal only narrates it.
+4. **Show.** One of seven full-screen reveals tells the result. The winner is already fixed when the animation starts; the reveal only narrates it.
 5. **Verify.** The proof is a link. Whoever opens it watches the page recompute the draw from scratch and gets a verdict: green if the contract attests the list, yellow if the draw was not anchored, red with the reason if anything does not match. If you ran several draws at the same event, the [event link](docs/evento.md) puts them on one page.
 
 The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.md) ([English translation](docs/protocol.en.md)), with test vectors shared by the Rust contract and the TypeScript client ([docs/vectors.json](docs/vectors.json)). Anyone can reimplement it and reach the same winners.
@@ -100,7 +100,7 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 | Luma import | Live | Drop the guest export and pick who gets in: those who checked in, the approved ones, or by hand |
 | Verification page | Live | Recomputes any draw in the browser from its proof link ([Check a draw](#check-a-draw)) |
 | Organizer guide | Live | [tinkazo.app/sorteo-para-meetup.html](https://tinkazo.app/sorteo-para-meetup.html), in Spanish and English, with printable cards for the tables ([docs/kit-organizador.md](docs/kit-organizador.md)) |
-| Ten animated reveals | Live | Deterministic: the same round draws the same frames on any machine |
+| Seven animated reveals | Live | Deterministic: the same round draws the same frames on any machine |
 | Protocol v2 | Specified | [docs/protocolo.md](docs/protocolo.md) ([in English](docs/protocol.en.md)) and shared vectors that both implementations must pass |
 | Quality gates | Tests in CI, auditors before every push | More than 7,400 TypeScript tests and 26 contract tests, including a real quicknet round, run in CI; 24 auditors in [`scripts/`](scripts) (below) run against the built site |
 
@@ -115,30 +115,27 @@ Tested with a thousand participants (September 22, with the previous engine): th
 
 ## The show
 
-Fairness is math; the reveal is what makes a room care. Ten reveals, most of them rooted in Bolivian and Latin American culture, each seeded with the same drand round, so a draw's animation is reproducible:
+Fairness is math; the reveal is what makes a room care. Seven reveals, most of them rooted in Bolivian and Latin American culture, each seeded with the same drand round, so a draw's animation is reproducible:
 
 <div align="center">
-<img src="docs/capturas/readme/partidas.webp" alt="The ten games of the selector: llama race, Chovena, spinning tops, piñata, La Entrada, wheel, cable car, Sapo, Guajojó and The Toborochi" width="860">
+<img src="docs/capturas/readme/partidas.webp" alt="The seven games of the selector: llama race, spinning tops, piñata, wheel, Sapo, Guajojó and The Toborochi" width="860">
 </div>
 
 | Reveal | What it is |
 |---|---|
 | Llama Race | Eight lanes to the finish line |
-| Chovena | The Chiquitano dance from Santa Cruz: the ring turns hand in hand, and when the band cuts the music, whoever stumbles lets go and sits down at the edge of the plaza. The one reveal where the room claps along and freezes with the cut |
 | Spinning Tops | The schoolyard game: tops thrown into a chalk ring clash and knock each other out, down to a head-to-head |
 | Sapo | The frog toss from fairs and patios: a hole for each name around the frog; rings hit, dance on a rim and roll out, and the last one drops into the selected name's hole |
 | Piñata | The seven-pointed star from the posadas: every swing knocks names out, and the last candy inside is the one selected |
-| La Entrada | A Diablada troupe dances block by block toward the Socavón; a few stay at every arch |
-| Cable Car | Cabins in the colors of the La Paz and El Alto lines climb the cable, one per group; at each station a whole group gets off |
 | Guajojó | A forest trail at night: while the guajojó sings, everyone walks; when it goes quiet, they freeze, and whoever snaps a twig sits down. The one still standing at dawn is selected |
 | Toborochi | The toborochi in bloom, the tree of Santa Cruz: names arrive eight at a time and the south wind carries the flowers off little by little, until the finalists remain |
 | Wheel | The classic, readable even with two people |
 
-**None of them decides anything.** An *emotion director* writes each draw's story from the same round: in the race a llama stops dead, another trips and two spit at each other; the wheel stops on someone else and then slips one more slice; in the cable car the power goes out mid-air. The ending cannot be guessed, and an auditor checks across sixteen seeds per game that the story does not give the winner away.
+**None of them decides anything.** An *emotion director* writes each draw's story from the same round: in the race a llama stops dead, another trips and two spit at each other; the wheel stops on someone else and then slips one more slice; in the spinning tops, one gets knocked against the chalk and comes back. The ending cannot be guessed, and an auditor checks across sixteen seeds per game that the story does not give the winner away.
 
 A camera director frames every reveal like a broadcast: it follows the leader, pushes in on the scare, slows down for the photo finish and shakes on impact. The reveals run on PixiJS, and where a device has no WebGL the previous engine takes over, so a draw never goes blank.
 
-Andean music with a beat plays in the background and follows the tension (the Chovena brings its own Chiquitano music, with a cane flute, a leather-snared drum and a bass drum, and its cut is the game itself), and goes silent for a breath right before every winner; short captions call each moment on screen, and after the winner a card explains a piece of the story with its primary source.
+Andean music with a beat plays in the background and follows the tension and goes silent for a breath right before every winner; short captions call each moment on screen, and after the winner a card explains a piece of the story with its primary source.
 
 ## Security
 
@@ -152,7 +149,7 @@ Andean music with a beat plays in the background and follows the tension (the Ch
 | Changing the list after sealing | The fingerprint changes, and the one that counts was recorded before the seed |
 | Withholding an unwanted result | `draw` is permissionless: anyone can finalize it, and the winner is the same |
 | Drawing twice | The contract keeps the first result and rejects another |
-| A reveal showing another winner | Reveals receive the winner already decided, and an auditor checks it in all ten |
+| A reveal showing another winner | Reveals receive the winner already decided, and an auditor checks it in all seven |
 | Taking over the contract | It has no admin, it can't be upgraded and it holds no funds |
 
 **What stays open, and what stands against it**
@@ -243,7 +240,7 @@ cargo test --workspace
 cargo build --release --target wasm32v1-none -p tinkazo-raffle
 ```
 
-Useful URL parameters: `?lang=en`, `?theme=light|dark`, `?red=prueba|oficial` (Test or Live mode; the published site opens in Live), `?demo=race|sapo|trompo|chovena|pinata|wheel|teleferico|oruro|guajojo|toborochi` (the games that left the selector, among them `quien` and `trueque`, still open with their identifier, listed in [docs/juegos.md](docs/juegos.md)), `?instant=1`, `?pose=1`, `?motor=clasico` (the previous engine) and `?grifo=0` (Test mode only: turns off the test-XLM faucet, to try things with a truly empty account; `?grifo=1` turns it back on).
+Useful URL parameters: `?lang=en`, `?theme=light|dark`, `?red=prueba|oficial` (Test or Live mode; the published site opens in Live), `?demo=race|sapo|trompo|pinata|wheel|guajojo|toborochi` (the games that left the selector, among them `chovena`, `teleferico`, `oruro`, `quien` and `trueque`, still open with their identifier, listed in [docs/juegos.md](docs/juegos.md)), `?instant=1`, `?pose=1`, `?motor=clasico` (the previous engine) and `?grifo=0` (Test mode only: turns off the test-XLM faucet, to try things with a truly empty account; `?grifo=1` turns it back on).
 
 ## Repository
 

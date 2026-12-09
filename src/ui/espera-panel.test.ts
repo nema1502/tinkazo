@@ -42,8 +42,8 @@ beforeEach(() => {
 });
 
 describe("qué juegos tienen captura, por el catálogo", () => {
-  it("los diez juegos del selector la tienen, y la pareja de archivos existe de verdad", () => {
-    expect(CON_CAPTURA).toHaveLength(10);
+  it("los siete juegos del selector la tienen, y la pareja de archivos existe de verdad", () => {
+    expect(CON_CAPTURA).toHaveLength(7);
     for (const game of CON_CAPTURA) {
       expect(tieneCaptura(game), game).toBe(true);
       expect(existsSync(`public/juegos/selector/${game}.webp`), `${game}.webp`).toBe(true);
@@ -51,8 +51,8 @@ describe("qué juegos tienen captura, por el catálogo", () => {
     }
   });
 
-  it("los que salieron del selector (De pie, El Trueque) y los desconocidos no la tienen", () => {
-    for (const game of ["quien", "trueque", "tombola", "fantasma", ""]) expect(tieneCaptura(game), game).toBe(false);
+  it("los que salieron del selector (la chovena, el teleférico, La Entrada, De pie, El Trueque) y los desconocidos no la tienen", () => {
+    for (const game of ["chovena", "teleferico", "oruro", "quien", "trueque", "tombola", "fantasma", ""]) expect(tieneCaptura(game), game).toBe(false);
   });
 
   it("no mira la página: sale igual sin selector, con los botones de siempre o con las tarjetas nuevas", () => {
@@ -72,7 +72,7 @@ describe("qué juegos tienen captura, por el catálogo", () => {
       document.body.innerHTML = html;
       const div = opcionesDe(CON_CAPTURA.map((game) => fila({ game })));
       const botones = [...div.querySelectorAll("button")];
-      expect(botones, escena).toHaveLength(10);
+      expect(botones, escena).toHaveLength(7);
       for (const b of botones) {
         expect(b.className, `${escena}: ${b.dataset.game}`).toContain("con-captura");
         expect(b.querySelectorAll("img"), `${escena}: ${b.dataset.game}`).toHaveLength(2);
@@ -179,9 +179,9 @@ function declaraciones(selector: string): string {
 
 describe("la grilla compacta del panel", () => {
   it("en un teléfono son dos columnas, y más en pantallas anchas", () => {
-    expect(declaraciones(".espera-juegos-lista")).toContain("repeat(2, 1fr)");
-    expect(css).toMatch(/@media \(min-width: 640px\) \{ \.espera-juegos-lista \{[^}]*repeat\(3, 1fr\)/);
-    expect(css).toMatch(/@media \(min-width: 720px\) \{ \.espera-juegos-lista \{[^}]*repeat\(4, 1fr\)/);
+    expect(declaraciones(".espera-juegos-lista")).toContain("--cols: 2");
+    expect(css).toMatch(/@media \(min-width: 640px\) \{ \.espera-juegos-lista \{[^}]*--cols: 3/);
+    expect(css).toMatch(/@media \(min-width: 720px\) \{ \.espera-juegos-lista \{[^}]*--cols: 4/);
   });
 
   it("el nombre y el rango de cada captura se leen a 16 px, la letra de la sala", () => {
@@ -208,15 +208,15 @@ describe("la grilla compacta del panel", () => {
     expect(css.indexOf(".espera-juego-op.con-captura .sel-osc {")).toBeGreaterThan(css.indexOf(".espera-juego-op.con-captura .sel-img {"));
   });
 
-  it("en una pantalla apaisada son cinco columnas: dos filas parejas que entran sin recorrerse", () => {
+  it("en una pantalla apaisada son cuatro columnas: siete juegos son cuatro y tres al centro, y entran sin recorrerse", () => {
     const apaisada = "@media (min-width: 900px) and (orientation: landscape) {";
     expect(css).toContain(apaisada);
     const regla = css.slice(css.indexOf(apaisada), css.indexOf(apaisada) + 400);
-    expect(regla).toMatch(/\.espera-juegos-lista \{[^}]*grid-template-columns: repeat\(5, 1fr\)[^}]*width: min\(100%, 1000px\)/);
+    expect(regla).toMatch(/\.espera-juegos-lista \{[^}]*--cols: 4[^}]*width: min\(100%, 800px\)/);
     // La barra de Sorprendeme y Listo es tan ancha como la lista.
-    expect(regla).toMatch(/\.espera-juegos-acc \{[^}]*width: min\(100%, 1000px\)/);
+    expect(regla).toMatch(/\.espera-juegos-acc \{[^}]*width: min\(100%, 800px\)/);
     // Gana por orden: va después de las de tres y cuatro columnas y después de la regla base de la barra.
-    expect(css.indexOf(apaisada)).toBeGreaterThan(css.indexOf("repeat(4, 1fr)"));
+    expect(css.indexOf(apaisada)).toBeGreaterThan(css.indexOf("{ --cols: 4; }"));
     expect(css.indexOf(apaisada)).toBeGreaterThan(css.indexOf(".espera-juegos-acc {"));
   });
 
@@ -224,24 +224,24 @@ describe("la grilla compacta del panel", () => {
     const proyector = "@media (min-width: 1600px) and (min-height: 900px) {";
     expect(css).toContain(proyector);
     const regla = css.slice(css.indexOf(proyector), css.indexOf(proyector) + 700);
-    expect(regla).toMatch(/\.espera-juegos-lista, \.espera-juegos-acc \{ width: min\(100%, 1400px\); \}/);
+    expect(regla).toMatch(/\.espera-juegos-lista, \.espera-juegos-acc \{ width: min\(100%, 1120px\); \}/);
     expect(regla).toMatch(/\.espera-juego-op\.con-captura \.espera-juego-nombre, \.espera-juego-op\.con-captura small \{ font-size: 24px; \}/);
     expect(regla).toMatch(/\.espera-juegos \.ghost \{ font-size: 22px; min-height: 56px; \}/);
-    // Y gana por orden sobre las cinco columnas de la pantalla apaisada.
+    // Y gana por orden sobre las cuatro columnas de la pantalla apaisada.
     expect(css.indexOf(proyector)).toBeGreaterThan(css.indexOf("@media (min-width: 900px) and (orientation: landscape) {"));
   });
 
-  it("un escalón intermedio para los proyectores comunes: 1180 px de ancho, 20 px de letra y botones de 18 px", () => {
+  it("un escalón intermedio para los proyectores comunes: 950 px de ancho, 20 px de letra y botones de 18 px", () => {
     // 1280 x 720 y 1366 x 768 entran; 1362 x 632 no (le faltan 68 px de alto) y queda como está.
     const escalon = "@media (min-width: 1180px) and (min-height: 700px) and (orientation: landscape) {";
     expect(css).toContain(escalon);
     const inicio = css.indexOf(escalon);
     const regla = css.slice(inicio, css.indexOf("@media", inicio + escalon.length));
-    expect(regla).toMatch(/\.espera-juegos-lista, \.espera-juegos-acc \{ width: min\(100%, 1180px\); \}/);
+    expect(regla).toMatch(/\.espera-juegos-lista, \.espera-juegos-acc \{ width: min\(100%, 950px\); \}/);
     expect(regla).toMatch(/\.espera-juego-op\.con-captura \.espera-juego-nombre, \.espera-juego-op\.con-captura small \{ font-size: 20px; \}/);
     expect(regla).toMatch(/\.espera-juegos-sub \{ font-size: 18px; \}/);
     expect(regla).toMatch(/\.espera-juegos \.ghost \{ font-size: 18px; min-height: 52px; \}/);
-    // Gana por orden sobre las cinco columnas, la regla base de los botones y la de la leyenda, y la del proyector (24 px)
+    // Gana por orden sobre las cuatro columnas, la regla base de los botones y la de la leyenda, y la del proyector (24 px)
     // lo pisa a su vez: el de 1600 x 900 no cambia.
     expect(inicio).toBeGreaterThan(css.indexOf("@media (min-width: 900px) and (orientation: landscape) {"));
     expect(inicio).toBeGreaterThan(css.indexOf(".espera-juegos .ghost { min-height: 48px; font-size: 16px; }"));

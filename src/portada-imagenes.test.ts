@@ -13,7 +13,7 @@ const html = readFileSync("index.html", "utf8");
 const imagenes = (): HTMLImageElement[] => [...document.querySelectorAll<HTMLImageElement>('img[src^="/juegos/portada/"]')];
 
 // Sale de .portada-juegos en src/styles.css: dos columnas por debajo de 760 px y cinco desde ahí.
-const SIZES_GRILLA = "(max-width: 759px) calc(50vw - 46px), 175px";
+const SIZES_GRILLA = "(max-width: 759px) calc(50vw - 46px), 246px";
 
 /** Lee las medidas reales de un WebP para que un archivo renombrado no pase por otra versión. */
 function webpSize(path: string): { width: number; height: number } {
@@ -43,11 +43,11 @@ beforeEach(() => {
 });
 
 describe("las imágenes de la portada en dos tamaños", () => {
-  it("hay al menos diez tarjetas, dos imágenes por tarjeta de la grilla y cuatro en las puertas", () => {
+  it("hay al menos siete tarjetas, dos imágenes por tarjeta de la grilla y cuatro en las puertas", () => {
     const tarjetas = document.querySelectorAll("#juegos .portada-juegos > a");
     const grilla = document.querySelectorAll("#juegos .pj-img");
     const puertas = document.querySelectorAll(".puertas .puerta-media .pj-img");
-    expect(tarjetas.length).toBeGreaterThanOrEqual(10);
+    expect(tarjetas.length).toBeGreaterThanOrEqual(7);
     expect(grilla).toHaveLength(tarjetas.length * 2);
     expect(puertas).toHaveLength(4);
     expect(imagenes()).toHaveLength(grilla.length + puertas.length);

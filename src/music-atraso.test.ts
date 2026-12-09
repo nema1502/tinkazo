@@ -35,7 +35,7 @@ describe("las notas de la música que ya quedaron atrasadas", () => {
     expect(stop).not.toHaveBeenCalled();
   });
 
-  it("start(0) es ahora, no una hora vieja: la cama de archivo sigue arrancando", () => {
+  it("start(0) es ahora, no una hora vieja", () => {
     const { n, start } = nodo(300);
     (tag(n) as unknown as AudioBufferSourceNode).start(0, 4.5);
     expect(start).toHaveBeenCalledWith(0, 4.5);

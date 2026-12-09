@@ -51,12 +51,12 @@ describe("sin jerga a la vista (portada, precios, términos y sorteo verificable
     expect(hallazgos).toEqual([]);
   });
 
-  it("la portada dice diez juegos, que es lo que hay en el selector", () => {
+  it("la portada dice siete juegos, que es lo que hay en el selector", () => {
     const html = readFileSync("index.html", "utf8");
     const enSelector = new Set([...html.matchAll(/href="\/\?demo=([a-z]+)&amp;lead=3"/g)].map((m) => m[1])).size;
-    expect(enSelector).toBe(10);
-    expect(String(T.es.pjT)).toMatch(/^Diez juegos/);
-    expect(String(T.en.pjT)).toMatch(/^Ten /);
+    expect(enSelector).toBe(7);
+    expect(String(T.es.pjT)).toMatch(/^Siete juegos/);
+    expect(String(T.en.pjT)).toMatch(/^Seven /);
   });
 
   it("la portada no trae el bloque de números: ni cifras sueltas ni la licencia como ficha", () => {

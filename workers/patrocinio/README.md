@@ -656,12 +656,8 @@ Si no se puede saber, el servicio no corta antes de leer: cada pedido lee y simu
 
 ## La línea base de la red, servida (issue 220)
 
-`GET /v1/patrocinio/linea-base` da, sin llaves y para cualquiera, la línea base del protocolo y de los 17 parámetros de costo de Soroban que compara `scripts/vigilar-red.mjs` (el detector de GitHub): el mismo archivo `scripts/vigilar-red.base.json`, importado por `src/linea-base.ts`, así que la línea base es una sola en el repositorio y no hay una segunda copia que diverge. La pide el vigilante cada diez minutos para su comparación del protocolo y los costos.
+`GET /v1/patrocinio/linea-base` da, sin llaves y para cualquiera, la línea base del protocolo y de los 17 parámetros de costo de Soroban que compara `scripts/vigilar-red.mjs` (el detector de GitHub): el mismo archivo `scripts/vigilar-red.base.json`, importado por `src/linea-base.ts`, así que la línea base es una sola en el repositorio y no hay una segunda copia que diverge. La pide el vigilante cada diez minutos para su comparación del protocolo y los costos. Si no la consigue durante seis vueltas seguidas, el vigilante avisa que no puede mirar la red y vuelve a avisar cuando la recupera.
 
 - Es de lectura: cualquier otro método responde `405`. La respuesta se puede cachear un minuto (`Cache-Control: public, max-age=60`): el contenido no cambia cada segundo, solo el día que se commitea una base nueva.
 - `src/linea-base.ts` trae `RUTA_LINEA_BASE` y `atenderLineaBase(request)`, probado en `src/linea-base.test.ts` en Node.
-- El despacho de la ruta va en `src/index.ts`, en el despachador de rutas del Worker, al lado de las demás (junto con el paso del protocolo del vigilante, issue 220):
-
-```ts
-if (url.pathname === RUTA_LINEA_BASE && request.method === "GET") return atenderLineaBase(request);
-```
+- El despacho de la ruta ya está en `src/index.ts`, en el despachador de rutas del Worker, al lado de las demás. No hay ningún enchufe pendiente.

@@ -1,6 +1,5 @@
 import { audio, destinoDeMezcla, isMuted } from "./sound";
 import { anotarGolpe } from "./state";
-import { camaDeMusica } from "./sonidos/banco";
 import { MARGEN_BASE, adelgazadoPrendido, horizonteDeMusica, margenMusica, seguirLaGracia } from "./music-margen";
 import { ACORDES, curvaDeTecho, PERFIL_BASE, VUELTAS_PENTATONICAS, type AcordeId, type Golpe, type PerfilMusica } from "./sonidos/carrera";
 import { bomboYBajoChico, festejoPropio, golpePropio, perfilDeMusica } from "./sonidos/carrera-eleccion";
@@ -31,8 +30,7 @@ import { permitirPistas, pistaArrancar, pistaCallar, pistaParar, pistaRemata, pi
  * La música de archivo no vive en este archivo. Llega por pistas por secciones
  * (`src/sonidos/pistas-enganche.ts`): cuando el juego tiene una y suena, esa pista lleva la música y el bus
  * de osciladores queda mudo. Sin pista, o con ahorro de datos, suena esta música de osciladores, con
- * charango, beat y zampoña, como siempre. La consulta `camaDeMusica()` de `startMusic` no encuentra
- * ninguna cama, porque hoy no se carga ninguna. El silencio de antes del ganador, el corte de las
+ * charango, beat y zampoña, como siempre. El silencio de antes del ganador, el corte de las
  * sorpresas y el remate no cambian.
  *
  * Es música de fondo: arranca prendida, más baja que los efectos, y el botón
@@ -82,7 +80,7 @@ export function tag<T extends AudioScheduledSourceNode>(n: T): T {
   const arrancar = n.start.bind(n) as (...a: unknown[]) => void;
   const parar = n.stop.bind(n);
   (n as { start: unknown }).start = (when?: number, ...resto: unknown[]): void => {
-    // `when` en 0 es "ahora" (la cama de archivo): no es una hora en el pasado.
+    // `when` en 0 es "ahora": no es una hora en el pasado.
     if (typeof when === "number" && when > 0 && n.context.currentTime - when > NOTA_ATRASADA_S) {
       omitida = true;
       return;
@@ -222,8 +220,6 @@ interface Session {
   tempo: number;
   /** La chovena entera, escrita al arrancar: la melodía y los acordes de toda la forma. */
   cho: Cho | null;
-  /** La cama de archivo, si el juego la tiene. */
-  cama: Cama | null;
   /** La música de la carrera que se eligió escuchando (`src/sonidos/carrera.ts`), o `null` para la de siempre. */
   perfil: PerfilMusica | null;
   /** `true` si el bombo y el bajo suenan con la mezcla para parlante chico (`MEZCLA_GRAVE_PARLANTE_CHICO`) y no con la de hoy. */
@@ -237,24 +233,6 @@ interface Session {
   /** Desde cuándo (hora del contexto) suena solo el bombo, cada vez más fuerte: los últimos tres segundos. -1 si no. */
   soloBombo: number;
 }
-
-/** El bucle de un archivo, con el filtro y el volumen que le pone la tensión. */
-interface Cama {
-  buffer: AudioBuffer;
-  src: AudioBufferSourceNode;
-  filtro: BiquadFilterNode;
-  gain: GainNode;
-  /** La hora del contexto y la del reloj de la página en que empezó el bucle, y desde qué punto del archivo. */
-  t0: number;
-  wall: number;
-  desde: number;
-  /** Hasta cuándo dura el corte de una sorpresa, en hora del contexto. */
-  corteHasta: number;
-  onVisible: () => void;
-}
-
-/** Cuánto sube el volumen de la cama: los archivos vienen a la sonoridad de todos y el bus de la música es bajo. */
-const CAMA_K = 1.5;
 
 /** El andino de siempre, o la chovena, la música chiquitana del juego de la rueda. */
 export type MusicStyle = "andino" | "chovena";
@@ -290,10 +268,7 @@ export function startMusic(seed: number, style: MusicStyle = "andino"): void {
   const perfil = style === "andino" ? perfilDeMusica() : null;
   cur = armarSesion(ctx, destinoDeMezcla(ctx), seed, style, perfil, 0.6);
   // La pista de archivo del juego, si la hay y está prendida: reemplaza al secuenciador (`src/sonidos/pistas-enganche.ts`).
-  const conPista = style === "andino" && !perfil && pistaArrancar(ctx, destinoDeMezcla(ctx), cur.bus, cur.vol);
-  // La chovena no: sus bailarines pisan en el tiempo de la música y la cama no lo conoce.
-  const archivo = style === "andino" && !perfil && !conPista ? camaDeMusica() : null;
-  if (archivo) cur.cama = armarCama(cur, archivo);
+  if (style === "andino" && !perfil) pistaArrancar(ctx, destinoDeMezcla(ctx), cur.bus, cur.vol);
   cur.timer = window.setInterval(tick, 40);
   tick();
 }
@@ -395,7 +370,6 @@ function armarSesion(
     hold: false,
     tempo: 1,
     cho,
-    cama: null,
     perfil,
     parlanteChico: parlanteChico ?? (perfil !== null || bomboYBajoChico()),
     vol,
@@ -423,7 +397,6 @@ export function stopMusic(): void {
   s.bus.gain.cancelScheduledValues(t);
   s.bus.gain.setValueAtTime(s.bus.gain.value, t);
   s.bus.gain.linearRampToValueAtTime(0, t + 0.35);
-  if (s.cama) soltarCama(s.cama);
   setTimeout(() => s.bus.disconnect(), 600);
 }
 
@@ -440,9 +413,8 @@ export function musicHold(on: boolean): void {
   pistaRetener(on);
   // `?auditar=`: la hora de la página en que se corta la música (`scripts/medir-drama-carrera.mjs`).
   if (on) anotarGolpe("musicaCorte");
-  // La pista tiene la música: el bus de osciladores queda mudo, y con él la cama de archivo que hubiera armado antes de que la
-  // pista llegara. Subirlo al soltar sería tener dos músicas a la vez.
-  if (cederLaCama(s)) return;
+  // La pista tiene la música: el bus de osciladores queda mudo. Subirlo al soltar sería tener dos músicas a la vez.
+  if (pistaSuena()) return;
   const t = s.ctx.currentTime;
   s.bus.gain.cancelScheduledValues(t);
   s.bus.gain.setValueAtTime(s.bus.gain.value, t);
@@ -488,7 +460,7 @@ export function musicCue(heat: number): void {
     // Si el juego la dejó cortada (el silencio de antes del ganador, o el
     // corte de la chovena), el remate la vuelve a abrir. Con la pista sonando,
     // el bus de osciladores no se toca: el golpe y el festejo son de la pista.
-    const conPista = cederLaCama(s);
+    const conPista = pistaSuena();
     if (s.hold) {
       s.hold = false;
       if (!conPista) {
@@ -498,12 +470,6 @@ export function musicCue(heat: number): void {
     }
     // Con la pista, el golpe y el festejo son los suyos.
     if (pistaRemata()) return;
-    if (s.cama) {
-      // El remate lo hace el sintetizador: la cama se apaga rápido para dejarle lugar.
-      s.cama.gain.gain.cancelScheduledValues(s.ctx.currentTime);
-      s.cama.gain.gain.setValueAtTime(s.cama.gain.gain.value, s.ctx.currentTime);
-      s.cama.gain.gain.linearRampToValueAtTime(0, Math.max(at, s.ctx.currentTime) + 0.25);
-    }
     if (s.style === "chovena") finaleChovena(s, at);
     else finale(s, at);
     // El remate suena entero pase lo que pase: la gracia solo alcanza mientras el show corre.
@@ -518,107 +484,8 @@ export function musicCue(heat: number): void {
     const beat = beatLength(s);
     s.breakUntil = s.next + beat;
     s.crashAt = s.breakUntil;
-    if (s.cama) cortarCama(s.cama, s.ctx.currentTime, s.breakUntil);
   }
   s.target = Math.max(heat, s.target * 0.5);
-}
-
-/* ------------------------------------------------------------- la cama de archivo */
-
-/** Arranca el bucle en el punto del archivo que corresponde a la hora, con la tensión de ahora. */
-function armarCama(s: Session, buffer: AudioBuffer): Cama {
-  const filtro = s.ctx.createBiquadFilter();
-  filtro.type = "lowpass";
-  filtro.frequency.value = 1400 + 9000 * s.level;
-  filtro.Q.value = 0.5;
-  const gain = s.ctx.createGain();
-  gain.gain.value = CAMA_K * (0.6 + 0.4 * s.level);
-  filtro.connect(gain);
-  gain.connect(s.bus);
-  const cama: Cama = { buffer, src: s.ctx.createBufferSource(), filtro, gain, t0: s.ctx.currentTime, wall: performance.now(), desde: 0, corteHasta: 0, onVisible: () => undefined };
-  arrancarFuente(s, cama, 0);
-  // Al volver a la pestaña, el bucle retoma en el punto que toca por el reloj de la página, no desde el principio.
-  cama.onVisible = (): void => {
-    if (cur !== s || document.visibilityState !== "visible") return;
-    const largo = buffer.duration;
-    const toca = (((performance.now() - cama.wall) / 1000) % largo + largo) % largo;
-    const suena = ((s.ctx.currentTime - cama.t0 + cama.desde) % largo + largo) % largo;
-    const dif = Math.min(Math.abs(toca - suena), largo - Math.abs(toca - suena));
-    if (dif < 0.35) return;
-    const vieja = cama.src;
-    const g = s.ctx.createGain();
-    vieja.disconnect();
-    vieja.connect(g);
-    g.connect(cama.filtro);
-    const t = s.ctx.currentTime;
-    g.gain.setValueAtTime(1, t);
-    g.gain.linearRampToValueAtTime(0, t + 0.08);
-    vieja.stop(t + 0.1);
-    arrancarFuente(s, cama, toca);
-  };
-  document.addEventListener("visibilitychange", cama.onVisible);
-  return cama;
-}
-
-function arrancarFuente(s: Session, cama: Cama, desde: number): void {
-  const src = tag(s.ctx.createBufferSource());
-  src.buffer = cama.buffer;
-  src.loop = true;
-  src.connect(cama.filtro);
-  src.start(0, desde % cama.buffer.duration);
-  cama.src = src;
-  cama.t0 = s.ctx.currentTime;
-  cama.desde = desde;
-}
-
-/**
- * `true` si la pista de archivo tiene la música del sorteo. Entonces la cama que el juego hubiera armado antes de que la pista
- * llegara (entró dentro de la gracia de 1,5 s) se va en 0,1 s y no vuelve: sobre el bus de osciladores solo queda silencio.
- * Sin esto, al soltar la retención o en el golpe el bus se abría de nuevo y sonaban dos músicas a la vez.
- */
-function cederLaCama(s: Session): boolean {
-  if (!pistaSuena()) return false;
-  const c = s.cama;
-  if (c) {
-    s.cama = null;
-    const t = s.ctx.currentTime;
-    const g = c.gain.gain;
-    g.cancelScheduledValues(t);
-    g.setValueAtTime(g.value, t);
-    g.linearRampToValueAtTime(0, t + 0.1);
-    soltarCama(c);
-  }
-  return true;
-}
-
-/** La tensión abre el brillo y sube el volumen de la cama, de a poco. */
-function moverCama(s: Session): void {
-  const c = s.cama;
-  if (!c || s.won) return;
-  const t = s.ctx.currentTime;
-  c.filtro.frequency.setTargetAtTime(1400 + 9000 * s.level, t, 0.25);
-  if (t >= c.corteHasta) c.gain.gain.setTargetAtTime(CAMA_K * (0.6 + 0.4 * s.level), t, 0.25);
-}
-
-/** El silencio de una sorpresa: la cama se corta hasta `hasta` y vuelve. */
-function cortarCama(c: Cama, ahora: number, hasta: number): void {
-  c.corteHasta = hasta + 0.05;
-  const g = c.gain.gain;
-  g.cancelScheduledValues(ahora);
-  g.setValueAtTime(g.value, ahora);
-  g.linearRampToValueAtTime(0.0001, ahora + 0.03);
-  g.setValueAtTime(0.0001, Math.max(hasta - 0.02, ahora + 0.03));
-}
-
-function soltarCama(c: Cama): void {
-  document.removeEventListener("visibilitychange", c.onVisible);
-  setTimeout(() => {
-    try {
-      c.src.stop();
-    } catch {
-      /* ya parada */
-    }
-  }, 600);
 }
 
 /* ---------------------------------------------------------- el secuenciador */
@@ -664,9 +531,6 @@ function tick(): void {
   const want = Math.max(s.target, floor);
   s.level += (want - s.level) * 0.06;
   s.target = Math.max(floor, s.target - 0.004);
-  // La pista llegó con la cama ya sonando: la cama se va y queda sola la pista.
-  if (s.cama) cederLaCama(s);
-  if (s.cama) moverCama(s);
   if (s.won) return;
   // Con la pista sonando, el secuenciador no arma nada.
   if (pistaSuena()) return;
@@ -688,7 +552,7 @@ function tick(): void {
     const sixteenth = beatLength(s) / 4;
     // Durante el corte de una sorpresa no suena nada.
     if (s.style === "chovena") playStepChovena(s, s.next, s.step);
-    else if (!s.cama && s.next >= s.breakUntil) (s.perfil && !s.perfil.legado ? playStepCarrera : playStep)(s, s.next, s.step);
+    else if (s.next >= s.breakUntil) (s.perfil && !s.perfil.legado ? playStepCarrera : playStep)(s, s.next, s.step);
     if (s.crashAt > 0 && s.next >= s.crashAt) {
       crash(s, s.next, 0.5);
       bombo(s, s.next, 1);
@@ -972,10 +836,11 @@ export interface IdentidadDelJuego {
 const vueltas = (de: number, a: number): readonly (readonly AcordeId[])[] => VUELTAS_PENTATONICAS.slice(de, a);
 
 /**
- * Los diez juegos del selector de hoy, en el orden del selector (`index.html`): los que se eligen escuchando. Van
- * primero en `IDENTIDADES`. Después siguen los que salieron del selector y abren con `?demo=`.
+ * Los siete juegos del selector de hoy, en el orden del selector (`index.html`): los que se eligen escuchando. Van
+ * primero en `IDENTIDADES`. Después siguen los que salieron del selector y abren con `?demo=` (la chovena, el
+ * teleférico y La Entrada el 8 de diciembre de 2026, y los de antes).
  */
-export const IDENTIDADES_DEL_SELECTOR: readonly string[] = ["race", "sapo", "trompo", "chovena", "pinata", "wheel", "teleferico", "oruro", "guajojo", "toborochi"];
+export const IDENTIDADES_DEL_SELECTOR: readonly string[] = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi"];
 
 /**
  * La identidad de cada juego: el mismo huayño de banda con distinta cara. La carrera lleva el huayño del altiplano
@@ -987,13 +852,13 @@ export const IDENTIDADES: Readonly<Record<string, IdentidadDelJuego>> = {
   race: { juego: "race", bpm: [100, 112, 124], umbrales: [0.3, 0.62], capas: { bombo: 1, bajo: 1, charango: 1, zampona: 1, caja: 0.7, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.6, vueltas: vueltas(0, 2), ritmos: ["huayño"], instrumentos: ["charango", "zampoña", "bombo"] },
   sapo: { juego: "sapo", bpm: [96, 108, 120], umbrales: [0.32, 0.62], capas: { bombo: 1, bajo: 1, charango: 0.9, zampona: 0.8, caja: 0.8, palmas: 0.6 }, charango: "huayno", zamponaDesde: 0.56, vueltas: vueltas(0, 2), ritmos: ["huayño"], instrumentos: ["charango", "bombo", "zampoña"] },
   trompo: { juego: "trompo", bpm: [88, 100, 116], umbrales: [0.36, 0.66], capas: { bombo: 1, bajo: 1, charango: 0.7, zampona: 0.7, caja: 0.9, palmas: 0.7 }, charango: "pulso", zamponaDesde: 0.55, vueltas: vueltas(1, 3), ritmos: ["caporal"], instrumentos: ["bombo", "guitarra"] },
-  chovena: { juego: "chovena", bpm: [90, 96, 104], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.5 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "quena"] },
   pinata: { juego: "pinata", bpm: [100, 112, 128], umbrales: [0.28, 0.56], capas: { bombo: 1.1, bajo: 1.1, charango: 1, zampona: 0.7, caja: 0.8, palmas: 0.8 }, charango: "esparcido", zamponaDesde: 0.58, vueltas: vueltas(0, 2), ritmos: ["caporal", "taquirari"], instrumentos: ["bombo", "charango", "guitarra"] },
   wheel: { juego: "wheel", bpm: [90, 96, 103], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.4 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "zampoña"] },
-  teleferico: { juego: "teleferico", bpm: [94, 106, 120], umbrales: [0.3, 0.6], capas: { bombo: 0.9, bajo: 0.9, charango: 1, zampona: 1.1, caja: 0.6, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.48, vueltas: vueltas(2, 4), ritmos: ["huayño", "saya"], instrumentos: ["zampoña", "charango", "quena"] },
-  oruro: { juego: "oruro", bpm: [88, 96, 105], umbrales: [0.38, 0.68], capas: { bombo: 1.2, bajo: 1, charango: 0.6, zampona: 0.9, caja: 1.2, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.6, vueltas: vueltas(1, 3), ritmos: ["morenada", "caporal"], instrumentos: ["bombo", "charango"] },
   guajojo: { juego: "guajojo", bpm: [84, 94, 104], umbrales: [0.36, 0.66], capas: { bombo: 0.8, bajo: 0.9, charango: 0.8, zampona: 0.9, caja: 0.5, palmas: 0.3 }, charango: "esparcido", zamponaDesde: 0.5, vueltas: vueltas(1, 3), ritmos: ["taquirari"], instrumentos: ["quena", "guitarra", "bombo"] },
   toborochi: { juego: "toborochi", bpm: [92, 104, 118], umbrales: [0.32, 0.62], capas: { bombo: 0.8, bajo: 0.8, charango: 1.1, zampona: 0.8, caja: 0.6, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.5, vueltas: vueltas(2, 4), ritmos: ["taquirari", "chovena"], instrumentos: ["guitarra", "charango", "quena"] },
+  chovena: { juego: "chovena", bpm: [90, 96, 104], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.5 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "quena"] },
+  teleferico: { juego: "teleferico", bpm: [94, 106, 120], umbrales: [0.3, 0.6], capas: { bombo: 0.9, bajo: 0.9, charango: 1, zampona: 1.1, caja: 0.6, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.48, vueltas: vueltas(2, 4), ritmos: ["huayño", "saya"], instrumentos: ["zampoña", "charango", "quena"] },
+  oruro: { juego: "oruro", bpm: [88, 96, 105], umbrales: [0.38, 0.68], capas: { bombo: 1.2, bajo: 1, charango: 0.6, zampona: 0.9, caja: 1.2, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.6, vueltas: vueltas(1, 3), ritmos: ["morenada", "caporal"], instrumentos: ["bombo", "charango"] },
   stellar: { juego: "stellar", bpm: [100, 114, 126], umbrales: [0.3, 0.62], capas: { bombo: 1, bajo: 1, charango: 0.9, zampona: 0.8, caja: 0.5, palmas: 0.6 }, charango: "pulso", zamponaDesde: 0.55, vueltas: vueltas(2, 4), ritmos: ["taquirari"], instrumentos: ["charango", "guitarra", "bombo"] },
   ledger: { juego: "ledger", bpm: [98, 110, 122], umbrales: [0.32, 0.6], capas: { bombo: 0.9, bajo: 1, charango: 1.1, zampona: 0.7, caja: 1, palmas: 0.8 }, charango: "esparcido", zamponaDesde: 0.5, vueltas: vueltas(1, 3), ritmos: ["cueca"], instrumentos: ["charango", "guitarra", "bombo"] },
   rockets: { juego: "rockets", bpm: [96, 110, 126], umbrales: [0.28, 0.58], capas: { bombo: 1.1, bajo: 1.2, charango: 0.9, zampona: 0.6, caja: 0.6, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.62, vueltas: vueltas(0, 2), ritmos: ["caporal"], instrumentos: ["bombo", "charango"] },
