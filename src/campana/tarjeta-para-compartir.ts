@@ -117,11 +117,15 @@ export function colorDeLaTarjeta(color: ColorDeCampana | null): string {
 const PLACA_OSCURA = C.fondo;
 
 /**
- * Desde qué luminancia relativa media un logo es claro: 0,475. Con más, su color medio tiene menos de 2 a 1 contra el blanco y
- * en la placa blanca casi no se ve, y contra la oscura pasa de 9 a 1. Un gris de 185 es claro y uno de 182 no. Un logo de
- * colores, o uno con el centro claro dentro de un contorno oscuro, queda por debajo y sigue en la blanca, donde su contorno se ve.
+ * Cuándo un píxel se pierde en cada placa: en la blanca si no llega a 3 a 1 contra ella, el contraste mínimo de un dibujo según
+ * las pautas de accesibilidad (luminancia relativa de más de 0,3: claro), y en la oscura si no llega a 3 a 1 contra esa (menos
+ * de 0,12: oscuro). Un gris de 150 es claro y uno de 148 no. Uno de 96 es oscuro y uno de 99 no.
  */
-export const UMBRAL_DE_LOGO_CLARO = 0.475;
+const PIXEL_CLARO = 0.3;
+const PIXEL_OSCURO = 0.12;
+/** Lo que manda un logo a la oscura: menos de un 10 % de sus píxeles opacos oscuros y más de la mitad claros. */
+const OSCUROS_MAXIMO = 0.1;
+const CLAROS_MINIMO = 0.5;
 
 /** De un canal de 0 a 255 a su valor lineal, para la luminancia relativa. */
 const LINEAL: readonly number[] = Array.from({ length: 256 }, (_, v) => {
@@ -131,15 +135,17 @@ const LINEAL: readonly number[] = Array.from({ length: 256 }, (_, v) => {
 
 /**
  * Si un logo va sobre la placa oscura: tiene fondo transparente (más de un 2 % de píxeles casi transparentes, como cuenta
- * `elegirPlaca` en `src/logo.ts`) y la luminancia relativa media de sus píxeles opacos (los de alfa de más de la mitad) pasa de
- * `UMBRAL_DE_LOGO_CLARO`. Un logo sin transparencia trae su propio fondo, como el que se subió Con fondo blanco, y queda en la
- * blanca. Sin píxeles opacos, también. `rgba` son los píxeles de `getImageData`.
+ * `elegirPlaca` en `src/logo.ts`), casi ninguno de sus píxeles opacos (los de alfa de más de la mitad) es oscuro y la mayoría es
+ * claro. Se decide por proporción y no por la media: un logo mitad negro y mitad blanco queda en la blanca, donde lo negro se
+ * ve, y uno blanco con un detalle negro chico va a la oscura. Un logo sin transparencia trae su propio fondo, como el que se subió
+ * Con fondo blanco, y queda en la blanca. Sin píxeles opacos, también. `rgba` son los píxeles de `getImageData`.
  */
 export function logoClaro(rgba: ArrayLike<number>): boolean {
   let total = 0;
   let transparentes = 0;
   let opacos = 0;
-  let suma = 0;
+  let claros = 0;
+  let oscuros = 0;
   for (let i = 0; i + 3 < rgba.length; i += 4) {
     total += 1;
     const alfa = rgba[i + 3] ?? 0;
@@ -147,9 +153,11 @@ export function logoClaro(rgba: ArrayLike<number>): boolean {
     if (alfa <= 127) continue;
     opacos += 1;
     const lineal = (k: number): number => LINEAL[rgba[i + k] ?? 0] ?? 0;
-    suma += 0.2126 * lineal(0) + 0.7152 * lineal(1) + 0.0722 * lineal(2);
+    const luminancia = 0.2126 * lineal(0) + 0.7152 * lineal(1) + 0.0722 * lineal(2);
+    if (luminancia > PIXEL_CLARO) claros += 1;
+    else if (luminancia < PIXEL_OSCURO) oscuros += 1;
   }
-  return transparentes > total * 0.02 && opacos > 0 && suma / opacos > UMBRAL_DE_LOGO_CLARO;
+  return transparentes > total * 0.02 && opacos > 0 && oscuros < opacos * OSCUROS_MAXIMO && claros > opacos * CLAROS_MINIMO;
 }
 
 /** Cuánto mide, como mucho, el lado del lienzo donde se lee el logo: alcanza para su luminancia media y no traba nada. */

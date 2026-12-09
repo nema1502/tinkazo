@@ -212,23 +212,44 @@ describe("la placa de la marca", () => {
 });
 
 describe("un logo claro sobre transparente va sobre la placa oscura", () => {
+  const BLANCO = [255, 255, 255, 255] as const;
+  const NEGRO = [0, 0, 0, 255] as const;
   it.each([
-    ["blanco puro", pixeles(FONDO, [255, 255, 255, 255, 75]), true],
+    ["blanco puro", pixeles(FONDO, [...BLANCO, 75]), true],
     ["gris claro", pixeles(FONDO, [204, 204, 204, 255, 75]), true],
-    ["dos colores claros, blanco y amarillo claro", pixeles(FONDO, [255, 255, 255, 255, 40], [255, 236, 153, 255, 35]), true],
+    ["dos colores claros, blanco y amarillo claro", pixeles(FONDO, [...BLANCO, 40], [255, 236, 153, 255, 35]), true],
     ["amarillo", pixeles(FONDO, [255, 210, 77, 255, 75]), true],
+    ["blanco con un detalle negro chico", pixeles(FONDO, [...BLANCO, 71], [...NEGRO, 4]), true],
+    ["mitad negro y mitad blanco", pixeles(FONDO, [...BLANCO, 38], [...NEGRO, 37]), false],
     ["un logo oscuro", pixeles(FONDO, [26, 26, 26, 255, 75]), false],
     ["dos colores, azul oscuro con un poco de amarillo", pixeles(FONDO, [11, 61, 145, 255, 52], [242, 183, 5, 255, 23]), false],
     // Como el de Nora Café de las capturas: un cuadrado marrón con un círculo crema adentro. En la oscura su contorno se perdería.
     ["un contorno oscuro con el centro claro", pixeles(FONDO, [107, 62, 38, 255, 49], [255, 246, 233, 255, 26]), false],
+    // Un azul medio se ve en las dos placas: no hay nada que lo mande a la oscura.
+    ["un color medio", pixeles(FONDO, [43, 140, 190, 255, 75]), false],
   ] as const)("%s: %s", (_n, rgba, claro) => {
     expect(logoClaro(rgba)).toBe(claro);
   });
 
-  it("el umbral: un gris que contra el blanco no llega a 2 a 1 es claro, uno que llega no", () => {
-    // El gris 185 tiene una luminancia de 0,485 y 1,96 a 1 contra el blanco. El 182, 0,468 y 2,03 a 1.
-    expect(logoClaro(pixeles(FONDO, [185, 185, 185, 255, 75]))).toBe(true);
-    expect(logoClaro(pixeles(FONDO, [182, 182, 182, 255, 75]))).toBe(false);
+  it("va a la oscura solo si menos de un 10 % de lo opaco es oscuro", () => {
+    // De 100 opacos: 9 negros todavía va, 10 ya no.
+    expect(logoClaro(pixeles([0, 0, 0, 0, 30], [...BLANCO, 91], [...NEGRO, 9]))).toBe(true);
+    expect(logoClaro(pixeles([0, 0, 0, 0, 30], [...BLANCO, 90], [...NEGRO, 10]))).toBe(false);
+  });
+
+  it("y si más de la mitad de lo opaco es claro", () => {
+    // Con un azul medio, que no es ni claro ni oscuro: 51 blancos de 100 va, 50 no.
+    expect(logoClaro(pixeles([0, 0, 0, 0, 30], [...BLANCO, 51], [43, 140, 190, 255, 49]))).toBe(true);
+    expect(logoClaro(pixeles([0, 0, 0, 0, 30], [...BLANCO, 50], [43, 140, 190, 255, 50]))).toBe(false);
+  });
+
+  it("un píxel es claro si no llega a 3 a 1 contra el blanco, y oscuro si no llega a 3 a 1 contra la placa oscura", () => {
+    // El gris 150 tiene una luminancia de 0,305 y 2,96 a 1 contra el blanco: claro. El 148, 0,296 y 3,0 a 1: no.
+    expect(logoClaro(pixeles(FONDO, [150, 150, 150, 255, 75]))).toBe(true);
+    expect(logoClaro(pixeles(FONDO, [148, 148, 148, 255, 75]))).toBe(false);
+    // El gris 96 tiene 0,117 y 2,9 a 1 contra la oscura: oscuro, y un quinto de él la frena. El 99, 0,125 y 3,1 a 1: no.
+    expect(logoClaro(pixeles(FONDO, [...BLANCO, 60], [96, 96, 96, 255, 15]))).toBe(false);
+    expect(logoClaro(pixeles(FONDO, [...BLANCO, 60], [99, 99, 99, 255, 15]))).toBe(true);
   });
 
   it("solo cuenta un logo con fondo transparente: uno que trae su fondo blanco, como el de Con fondo blanco, queda en la placa blanca", () => {
