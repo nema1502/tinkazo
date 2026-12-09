@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMPLETO, FALSA, T_CREEP, T_HOLD, T_LOCK, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, type TiemposGiro } from "./wheel-beats";
-import { L_MIN, W0, planWheelMotion } from "./wheel-motion";
+import { L_LIMITE, L_MIN, L_TOPE, W0, planWheelMotion } from "./wheel-motion";
 
 /** Un rng sembrado y simple, solo para las pruebas (mulberry32). */
 function rngOf(seed: number): () => number {
@@ -293,6 +293,56 @@ describe("ruleta: sin trabarse ni amagar en quien ya ganó", () => {
     expect(fallas.slice(0, 5)).toEqual([]);
     // La prueba de verdad toca los casos: sin evitar, la rueda se habría trabado muchas veces en quien ya ganó.
     expect(evitados).toBeGreaterThan(500);
+  });
+
+  /** Unas unidades tomadas, de la semilla: de una hasta todas menos dos (la del ganador queda libre). */
+  function tomadosAlAzar(seed: number, ganador: number, ciclo: number): Set<number> {
+    const rng = rngOf(seed + 5000);
+    const otros = Array.from({ length: ciclo }, (_, i) => i).filter((i) => i !== ganador);
+    for (let i = otros.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [otros[i], otros[j]] = [otros[j] as number, otros[i] as number];
+    }
+    return new Set(otros.slice(0, 1 + Math.floor(rng() * Math.max(1, ciclo - 2))));
+  }
+
+  it.each([
+    ["el giro de siempre (un Siguiente premio)", COMPLETO],
+    ["un giro de lugar", TIEMPOS_LUGAR],
+    ["el último giro", TIEMPOS_ULTIMO],
+  ] as [string, TiemposGiro][])("%s: no sale de lo medido aunque estén tomados casi todos", (_nombre, ti) => {
+    // Hasta la revisión de la rama (vuelta 2), L crecía sin techo para pasar por encima de los tomados: 180 gajos, y el
+    // último tramo arrancando 1,66 veces más rápido que a fondo. Ahora crece solo mientras el último tramo aguanta lo
+    // medido: arranca a menos de 0,75 de la velocidad a fondo y deja 1,2 s (en el reloj del giro) para nombrar.
+    const fallas: string[] = [];
+    let mayorL = 0;
+    for (const n of [4, 5, 8, 12, 18, 40, 200]) {
+      for (let seed = 1; seed <= 150; seed++) {
+        for (const falsa of [false, true]) {
+          const ciclo = n > 24 ? 24 : n;
+          const tomados = tomadosAlAzar(seed, (seed * 7) % ciclo, ciclo);
+          const r = giro(n, seed, falsa, ti, tomados);
+          const caso = `n ${n} semilla ${seed} con ${tomados.size} tomados${falsa ? " con amague" : ""}`;
+          mayorL = Math.max(mayorL, r.m.L);
+          if (r.m.L > L_LIMITE + 1e-9) fallas.push(`${caso}: le faltan ${r.m.L.toFixed(1)} gajos al empezar el último tramo`);
+          if (r.quien(r.gajo(ti.lock)) !== r.ganador) fallas.push(`${caso}: no para en el ganador`);
+          if (tomados.has(r.quien(r.gajo(ti.hold)))) fallas.push(`${caso}: se traba en quien ya ganó`);
+          if (r.m.speed(ti.creep + 0.01) >= 0.75 * W0) fallas.push(`${caso}: el último tramo arranca a ${r.m.speed(ti.creep + 0.01).toFixed(1)} gajos por segundo`);
+          const hasta = falsa ? ti.hold : ti.lock;
+          for (let t = ti.creep; t + 0.05 <= hasta; t += 0.05) if (r.m.speed(t + 0.05) > r.m.speed(t) + 1e-9) fallas.push(`${caso}: acelera en el último tramo`);
+          let antes = 0;
+          for (let t = 0; t <= ti.lock + 0.5; t += 0.02) {
+            if (r.m.pos(t) < antes - 1e-9) fallas.push(`${caso}: va para atrás`);
+            antes = r.m.pos(t);
+          }
+          // La ventana para nombrar (a menos de 2,5 gajos por segundo), en el reloj del giro.
+          if (hasta - bajaDe(r.m, 2.5, ti.creep, hasta) < 1.2) fallas.push(`${caso}: deja menos de 1,2 s para nombrar`);
+        }
+      }
+    }
+    expect(fallas.slice(0, 5)).toEqual([]);
+    // Y crece de verdad para pasar por encima de los tomados (si no, la prueba no mira lo que dice mirar).
+    expect(mayorL).toBeGreaterThan(L_TOPE);
   });
 
   it("sin nadie tomado, evitar no cambia nada", () => {

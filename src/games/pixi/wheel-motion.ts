@@ -38,14 +38,34 @@
  * están tomados (revisión de la rama, vuelta 1: bajar a cero cuando los dos de
  * al lado estaban tomados hacía ganar al trabado dos de cada tres veces). Si
  * para eso hace falta recorrer más, el último tramo suma vueltas enteras de
- * nombres: el gajo bajo la flecha al empezar el último tramo no cambia.
+ * nombres (el gajo bajo la flecha al empezar el último tramo no cambia),
+ * mientras el último tramo aguante lo medido (`aguantaElArrastre`); si ni así
+ * entra, se traba en el libre más lejano que entre, y si no entra ninguno, se
+ * queda.
  */
-import { COMPLETO, type TiemposGiro } from "./wheel-beats";
+import { COMPLETO, NOMBRA_BAJO_DE, type TiemposGiro } from "./wheel-beats";
 
 /** Velocidad a fondo, en gajos por segundo. */
 export const W0 = 38.4;
 /** Lo mínimo que le falta a la rueda al empezar el último tramo, en gajos. */
 export const L_MIN = 5;
+/**
+ * Lo más que le falta al empezar el último tramo sin nadie tomado: lo que le falta con veinticuatro gajos, para lo que
+ * está medido el último tramo.
+ */
+export const L_TOPE = L_MIN + 24;
+/**
+ * Con `evitar`, lo que le falta puede crecer para pasar por encima de los tomados, pero solo mientras el último tramo
+ * aguante lo medido (`aguantaElArrastre`): arrancar a menos de 0,75 de la velocidad a fondo y dejar al menos 1,2 s (en el
+ * reloj del giro) a menos de 2,5 gajos por segundo para nombrar. Hasta la revisión de la rama (vuelta 2) crecía sin
+ * techo y llegaba a 180 gajos, con el último tramo arrancando más rápido que a fondo. Esto es solo un techo de cuentas.
+ */
+export const L_LIMITE = 120;
+/** El último tramo que se arrastra `C` gajos en `D` segundos con la forma `q`: aguanta lo medido. */
+export function aguantaElArrastre(q: number, C: number, D: number): boolean {
+  const vc = ((q + 1) * C) / D;
+  return vc < 0.75 * W0 && D * Math.min(1, NOMBRA_BAJO_DE / vc) ** (1 / q) >= 1.2;
+}
 /** La forma del arrastre hasta la parada falsa: la velocidad baja como (1 - x) a esta potencia. */
 const Q0 = 1.6;
 /** Sin parada falsa, la forma del arrastre va entre estas dos: con 1 baja parejo; con 3,5, frena pronto y se arrastra mucho. */
@@ -130,10 +150,28 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   const span = ciclo * Math.ceil(8 / ciclo);
   // Lo mínimo que le falta: el de siempre, o el que piden los tramos, sin pasar nunca de lo que le falta con veinticuatro
   // gajos (L_MIN + 24), que es para lo que está medido el último tramo.
-  const lMin = ti.arrastreMinimo === undefined ? L_MIN : Math.max(L_MIN, Math.min(ti.arrastreMinimo, L_MIN + 24 - span));
-  // Con `evitar` puede crecer de a vueltas enteras de nombres (`span`), para que quepa lo que avanza por encima de los
-  // tomados: el gajo bajo la flecha al empezar el último tramo es el mismo.
+  const lMin = ti.arrastreMinimo === undefined ? L_MIN : Math.max(L_MIN, Math.min(ti.arrastreMinimo, L_TOPE - span));
+  // Con `evitar` puede crecer de a vueltas enteras de nombres (`span`), mientras el último tramo aguante lo medido, para
+  // que quepa lo que avanza por encima de los tomados: el gajo bajo la flecha al empezar el último tramo es el mismo.
   let L = lMin + span * rng();
+  /**
+   * Con `evitar`: de los gajos libres de otros, del `kl`-ésimo hacia el primero, el más lejano que `entra` con lo que le
+   * falta, sumando vueltas enteras si hace falta y solo si con eso el último tramo `aguanta` (y lo deja en `L`).
+   * Ninguno, cero: se queda. Sin nada tomado, el `kl`-ésimo es `kl` y ya entraba: no cambia nada.
+   */
+  const elegirLibre = (kl: number, entra: (j: number, l: number) => boolean, aguanta: (j: number, l: number) => boolean): number => {
+    for (let pedido = kl; pedido >= 1; pedido--) {
+      const j = libre(pedido);
+      if (!j) continue;
+      let l = L;
+      while (!entra(j, l) && l + span <= L_LIMITE) l += span;
+      if (entra(j, l) && (l === L || aguanta(j, l))) {
+        L = l;
+        return j;
+      }
+    }
+    return 0;
+  };
   /** Dónde cae la flecha dentro de su gajo, de 0 a 1. */
   const u = ((o.landing % 1) + 1) % 1;
   const Dc = (falsa ? ti.hold : ti.lock) - ti.creep;
@@ -148,14 +186,22 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     // uno o dos. Con quien ya ganó, uno o dos gajos libres de otros (`libre`).
     const r = rng();
     let k = r < 0.35 ? 0 : r < 0.8 || u > 0.75 ? 1 : 2;
-    if (o.evitar) k = libre(k);
-    seQueda = k === 0;
     // Con k de dos o más, la flecha amaga después de `u` en su gajo, sin pasar de 0,8 (sin `evitar`, k = 2 solo con u
     // hasta 0,75: el tope no cambia nada).
-    despues = seQueda ? TIEMBLA : avance(k, u, rng(), k >= 2 ? Math.min(0.8, Math.max(0.15, u + 0.05)) : 0.15, 0.85);
+    const desde = (j: number): number => (j >= 2 ? Math.min(0.8, Math.max(0.15, u + 0.05)) : 0.15);
+    // Con quien ya ganó, en gajos libres de otros: lo que se arrastra hasta amagar no baja de lo que bajaba sin tomados
+    // (lo mínimo, menos los dos gajos que como mucho avanzaba), y si para eso crece, el arrastre aguanta.
+    const qf = ti.formaFalsa ?? Q0;
+    if (o.evitar && k > 0) {
+      k = elegirLibre(
+        k,
+        (j, l) => l - (j + u - desde(j)) >= lMin - 2,
+        (j, l) => aguantaElArrastre(qf, l - (j + u - 0.85), ti.hold - ti.creep),
+      );
+    }
+    seQueda = k === 0;
+    despues = seQueda ? TIEMBLA : avance(k, u, rng(), desde(k), 0.85);
     q = ti.formaFalsa ?? Q0;
-    // Lo que se arrastra hasta amagar no baja de lo mínimo, aunque después avance por encima de los tomados.
-    if (o.evitar) while (L - despues < lMin) L += span;
   } else {
     // Sin parada falsa, la rueda llega a trabarse y se sigue arrastrando: la
     // mitad de las veces se queda en ese gajo, y si no pasa al siguiente o,
@@ -165,15 +211,22 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     const x = rng();
     let k = r < 0.5 ? 0 : r < 0.9 ? 1 : 2;
     while (k > 0 && avance(k, u, 1, 0.12, 0.88) > L * resto ** (Q_MIN + 1)) k--;
+    /** Lo que avanza después de trabarse para ganar `j` gajos más allá, con lo que le falta `l`. */
+    const tras = (j: number, l: number): number => {
+      const tope = l * resto ** (Q_MIN + 1);
+      const piso = l * resto ** (Q_MAX + 1);
+      return Math.min(tope, Math.max(piso, avance(j, u, x, 0.12, Math.min(0.88, j + u - piso))));
+    };
     // Con quien ya ganó, se cuenta en gajos libres de otros, con el mismo recorte de antes (que no depende de cuáles están
-    // tomados), y el último tramo suma vueltas enteras si hace falta para pasar por encima.
-    if (o.evitar) {
-      k = libre(k);
-      while (avance(k, u, 1, 0.12, 0.88) > L * resto ** (Q_MIN + 1)) L += span;
+    // tomados), y el último tramo suma vueltas enteras si hace falta para pasar por encima, mientras aguante lo medido.
+    if (o.evitar && k > 0) {
+      k = elegirLibre(
+        k,
+        (j, l) => avance(j, u, 1, 0.12, 0.88) <= l * resto ** (Q_MIN + 1),
+        (j, l) => aguantaElArrastre(Math.log(l / tras(j, l)) / Math.log(1 / resto) - 1, l, ti.lock - ti.creep),
+      );
     }
-    const tope = L * resto ** (Q_MIN + 1);
-    const piso = L * resto ** (Q_MAX + 1);
-    despues = Math.min(tope, Math.max(piso, avance(k, u, x, 0.12, Math.min(0.88, k + u - piso))));
+    despues = tras(k, L);
     // Con mucho por recorrer y la flecha cerca del borde de su gajo, lo mínimo que avanza (el piso) la deja trabada en
     // el gajo de antes. Si ese es de quien ya ganó, avanza menos: se traba adentro del gajo que gana.
     if (k === 0 && tomado(Math.floor(o.landing) - Math.floor(o.landing - despues))) despues = Math.min(despues, u * 0.8);
