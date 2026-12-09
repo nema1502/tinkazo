@@ -291,7 +291,7 @@ async function sortear(adelantado = false): Promise<void> {
     // Issue #102: con más de un lugar sellado (y sin ser un orden de turnos), la sala ve un lugar
     // por show y «Siguiente premio» muestra el que sigue del mismo resultado, con su show y sin
     // sellar de nuevo. El ensayo y el stand terminan a su manera: ahí el resultado sale completo,
-    // como siempre, igual que un resultado retomado de Mis sorteos o la vista de espectador.
+    // como siempre, igual que en la vista de espectador. (Mis sorteos solo retoma sellos sin sortear.)
     // El sorteo de una campaña tampoco (`deCampana`, arriba): su panel esconde «Siguiente premio» y avisa a los celulares
     // con los lugares todos al revelar, así que la sala ve sus premios en un solo show. Es la misma pregunta que hace `reveal`.
     const deAUno = winners.length > 1 && deAUnoPorElSello;
@@ -1455,7 +1455,10 @@ export function verDeNuevo(juego?: Game): void {
   const btn = document.getElementById("btn-replay") as HTMLButtonElement | null;
   if (btn) btn.disabled = true;
   forceMotion(true);
-  playGame(frozen.names, drawn.winners, drawn.beacon, () => {
+  // Se repiten los lugares que la sala ya vio, no los que todavía esperan su Siguiente premio (issue 424): con la ruleta,
+  // un giro por cada uno. Sin la progresión de a uno, todos, como siempre. Si es un orden lo dice la cantidad entera.
+  const vistos = drawn.winners.slice(0, drawn.revelados ?? drawn.winners.length);
+  playGame(frozen.names, vistos, drawn.beacon, () => {
     replaying = false;
     if (btn) btn.disabled = false;
     forceMotion(false);
@@ -1618,8 +1621,8 @@ function sinGanadores(): string[] {
 
 /**
  * Cuántos lugares sellados todavía no vio la sala. Cero cuando la progresión no está en marcha:
- * la vista de espectador, un resultado retomado de Mis sorteos, un solo lugar o un orden de
- * turnos muestran todo de una vez, como siempre.
+ * la vista de espectador, el ensayo, el stand, una campaña, un solo lugar o un orden de turnos
+ * muestran todo de una vez, como siempre.
  */
 export function lugaresSinMostrar(winners: readonly unknown[], revelados: number | undefined): number {
   if (revelados === undefined) return 0;

@@ -84,9 +84,9 @@ export interface Drawn {
   /**
    * Issue #102: con más de un lugar sellado, la sala ve un lugar por show y «Siguiente premio»
    * muestra el lugar que sigue del mismo resultado, con su show y sin sellar de nuevo. Cuántos
-   * lugares se mostraron hasta ahora, siempre al menos 1. Sin esto (la vista de espectador, un
-   * resultado retomado de Mis sorteos, un solo lugar o un orden de turnos) se muestran todos de
-   * una vez, como siempre.
+   * lugares se mostraron hasta ahora, siempre al menos 1. Sin esto (la vista de espectador, el
+   * ensayo, el stand, una campaña, un solo lugar o un orden de turnos) se muestran todos de una
+   * vez, como siempre. Ver de nuevo repite los que la sala ya vio.
    */
   revelados?: number;
 }

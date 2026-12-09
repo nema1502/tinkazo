@@ -370,6 +370,31 @@ describe("cada Siguiente premio le dice al juego su lugar (issue 424)", () => {
     expect(state.lugarDelShow()).toBeNull();
   });
 
+  it("Ver de nuevo repite los lugares que la sala ya vio, sin lugar del show", async () => {
+    const { app } = await sellarCon(3);
+    const { draw, siguientePremio, verDeNuevo } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    // Con 1 de 3 a la vista, juega uno.
+    verDeNuevo();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    expect(h.juego).toHaveBeenLastCalledWith([P1]);
+    expect(h.lugares[1]).toBeNull();
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(1));
+    siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    // Con 2 de 3, juega dos: los que la sala ya vio, nunca el que todavía espera.
+    verDeNuevo();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(4));
+    expect(h.juego).toHaveBeenLastCalledWith([P1, P2]);
+    expect(h.lugares[3]).toBeNull();
+  });
+
   it("la campaña, Ver de nuevo y un solo lugar juegan sin lugar", async () => {
     h.campana = true;
     await sellarCon(3);
@@ -382,6 +407,8 @@ describe("cada Siguiente premio le dice al juego su lugar (issue 424)", () => {
     verDeNuevo();
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
     expect(h.lugares[1]).toBeNull();
+    // Sin la progresión de a uno, Ver de nuevo juega todos.
+    expect(h.juego).toHaveBeenLastCalledWith(ESPERADOS);
   });
 });
 
