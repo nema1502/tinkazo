@@ -280,7 +280,12 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
    * Las medallas de la rueda (issue 424): una por premio que gira, en el gajo donde paró la flecha, y una por cada
    * persona que ganó antes de este show. Se arman en `build`, antes de que la sala mire, y se prenden desde el estado.
    */
-  let medallas: { cont: Container; persona: number; vuelta: Vuelta | null }[] = [];
+  let medallas: { cont: Container; num: Text; persona: number; vuelta: Vuelta | null; encima: boolean }[] = [];
+  /**
+   * La medalla del premio que acaba de salir va encima de la flecha hasta que arranca el giro que sigue (y en la corona,
+   * la del último): debajo, la punta le tapaba el número justo en su marca. Gira con la rueda.
+   */
+  let capaMarca: Container | null = null;
   /** La medalla de cada renglón de la columna de nombres, para quien ya ganó. */
   let medallasFila: (Container | null)[] = [];
   /** Las insignias de la placa grande, por número de premio: «Premio 2 de 3». */
@@ -417,6 +422,21 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     S.hud.addChild(panel);
   }
 
+  /**
+   * Un renglón de la placa a media luz. Con medallas en la rueda se apaga lo de adentro y el fondo queda opaco: con el
+   * renglón entero transparente, la medalla de otro premio se veía a través del renglón de alguien que no ganó.
+   */
+  function mediaLuz(pr: PanelRow, apagado: boolean): void {
+    if (!conMarcas) {
+      pr.row.alpha = apagado ? 0.5 : 1;
+      return;
+    }
+    const a = apagado ? 0.5 : 1;
+    pr.bar.alpha = a;
+    pr.txt.alpha = a;
+    if (pr.medalla) pr.medalla.alpha = a;
+  }
+
   /** Pone en la placa a las personas del gajo `g`, una por renglón. Quien ya ganó va a media luz, con su número. */
   function setPanel(g: number): void {
     if (!grupos) return;
@@ -427,7 +447,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const idx = miembros[i];
       pr.idx = idx ?? -1;
       pr.row.visible = idx !== undefined;
-      pr.row.alpha = idx !== undefined && V.plan.tomados.has(idx) ? 0.5 : 1;
+      mediaLuz(pr, idx !== undefined && V.plan.tomados.has(idx));
       pr.lugar.visible = false;
       pr.txt.style.fill = S.dark ? CREAM : INK;
       if (idx === undefined) return;
@@ -445,7 +465,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const gana = pr.idx === ganador;
       pr.lugar.visible = gana;
       pr.txt.style.fill = gana ? INK : S.dark ? CREAM : INK;
-      pr.row.alpha = gana || pr.idx < 0 ? 1 : 0.5;
+      mediaLuz(pr, !(gana || pr.idx < 0));
     });
     lugarPintado = true;
   }
@@ -515,21 +535,33 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     wheel.addChild(pegs);
     // Las medallas, sobre el aro del gajo donde paró la flecha: no tapan el nombre escrito en el gajo, que termina antes.
     medallas = [];
-    if (conMarcas) {
+    capaMarca = conMarcas ? new Container() : null;
+    if (capaMarca) {
       const radio = Math.max(R * 0.07, 11 * u, 9);
-      const enGajo = (seg: number, numero: number, persona: number, vuelta: Vuelta | null): void => {
-        const m = medalla(numero, radio).cont;
-        const mid = seg * A - Math.PI / 2 + A / 2;
+      const enGajo = (capa: Container, seg: number, corrido: number, numero: number, persona: number, vuelta: Vuelta | null): void => {
+        const { cont: m, num } = medalla(numero, radio);
+        const mid = seg * A - Math.PI / 2 + A / 2 + corrido;
         m.position.set(Math.cos(mid) * R * 0.94, Math.sin(mid) * R * 0.94);
-        // Las cintas apuntan al centro: en lo alto de la rueda, bajo la flecha, el número queda derecho.
+        // Las cintas apuntan al centro; el número se endereza en cada cuadro (`pintarGajos`).
         m.rotation = mid + Math.PI / 2;
         m.visible = false;
-        wheel.addChild(m);
-        medallas.push({ cont: m, persona, vuelta });
+        capa.addChild(m);
+        medallas.push({ cont: m, num, persona, vuelta, encima: capa === capaMarca });
       };
-      // Quien ganó antes de este show, en el primero de sus gajos (o en el de su grupo).
-      for (const p of anteriores) enGajo(grupos ? gajoDe(grupos, p) : p, numeroDe.get(p) ?? 1, p, null);
-      for (const W of vueltas) if (giros > 1) enGajo(W.plan.winSeg, W.k + 1, W.plan.ganador, W);
+      // Quien ganó antes de este show, en el primero de sus gajos (o en el de su grupo), y el premio de cada giro.
+      const lista: [number, number, number, Vuelta | null][] = anteriores.map((p) => [grupos ? gajoDe(grupos, p) : p, numeroDe.get(p) ?? 1, p, null]);
+      if (giros > 1) for (const W of vueltas) lista.push([W.plan.winSeg, W.k + 1, W.plan.ganador, W]);
+      // Con grupos, dos premios pueden caer en el mismo gajo: van uno al lado del otro, sin taparse.
+      const cuantas = new Map<number, number>();
+      for (const [seg] of lista) cuantas.set(seg, (cuantas.get(seg) ?? 0) + 1);
+      const puestas = new Map<number, number>();
+      for (const [seg, numero, persona, W] of lista) {
+        const i = puestas.get(seg) ?? 0;
+        puestas.set(seg, i + 1);
+        const corrido = (i - ((cuantas.get(seg) ?? 1) - 1) / 2) * 0.6 * A;
+        enGajo(wheel, seg, corrido, numero, persona, W);
+        if (W) enGajo(capaMarca, seg, corrido, numero, persona, W);
+      }
     }
     S.scene.addChild(wheel);
 
@@ -549,6 +581,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const post = new Graphics().rect(-6 * u, -R - 54 * u, 12 * u, 30 * u).fill(INK);
     S.scene.addChild(post, pointer);
     pointer.position.set(0, -R - 26 * u);
+    if (capaMarca) S.scene.addChild(capaMarca);
 
     // La columna de nombres (o una placa grande), fija en la pantalla.
     rows = [];
@@ -1142,16 +1175,26 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const mid = j * A - Math.PI / 2 + A / 2;
       g.position.set(Math.cos(mid) * 16 * u * afuera, Math.sin(mid) * 16 * u * afuera);
       g.alpha = alfa;
+      // Las copias que hacen la estela al girar rápido se apagan igual: si no, el gajo apagado mostraba su color de
+      // antes por detrás, a medio apagar.
+      for (const copia of ghosts) {
+        const s = copia.children[j];
+        if (s) s.alpha = alfa;
+      }
       const nm = segNames[j];
       if (nm) nm.alpha = 0.85 * g.alpha;
     });
-    // Las medallas: la de cada premio desde su marca, con un rebote de 0,3 s; las de antes del show, desde el arranque.
+    // Las medallas: la de cada premio desde su marca, con un rebote de 0,3 s, encima de la flecha mientras dura su giro;
+    // las de antes del show, desde el arranque. El número va siempre derecho: girado con la rueda, un 1 cabeza abajo
+    // parecía otra cosa.
     const fr = f || paceFactor();
     for (const m of medallas) {
       const W = m.vuelta;
-      const ve = !W || W.didMarca;
+      const ve = !W ? true : W.didMarca && (m.encima ? V === W : V !== W);
       m.cont.visible = ve;
-      if (ve) m.cont.scale.set(W ? rebote(((tAll - W.marcaEn) * fr) / 0.3) : 1);
+      if (!ve) continue;
+      m.cont.scale.set(W ? rebote(((tAll - W.marcaEn) * fr) / 0.3) : 1);
+      m.num.rotation = -(rot + m.cont.rotation);
     }
   }
 
@@ -1161,6 +1204,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const ti = V.ti;
     rays.rotation = -now * 0.04;
     wheel.rotation = rot;
+    if (capaMarca) capaMarca.rotation = rot;
     ghosts.forEach((g, i) => {
       g.rotation = rot - w * A * 0.012 * (i + 1);
       g.visible = !v3 && w > 6;
