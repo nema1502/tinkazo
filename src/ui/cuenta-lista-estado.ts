@@ -565,6 +565,9 @@ function giraConSalida(e: EntradaVista, botones: readonly (Boton | null)[]): boo
   return botones.some((b) => b?.ocupado === true && (GIRAN_AL_ACTIVAR.has(b.accion) ? e.activacion !== "lista" : GIRAN_AL_MANDAR.has(b.accion)));
 }
 
+/** Las líneas de lo que corre que no dicen más que "esperá": sin conexión, el pie dice eso, que es lo útil. */
+const LINEAS_QUE_CEDEN_A_SIN_RED: ReadonlySet<string> = new Set(["clActivarHaciendo", "clActivarLento", "altaRevisando"]);
+
 /** La vista tiene una espera que lleva el reloj de la salida (`cuenta-lista.ts`). */
 export function esperaDelPaso(e: EntradaVista, v: Vista): boolean {
   return !v.final && giraConSalida(e, [v.principal, ...v.cajas.flatMap((c) => c.secundarios)]);
@@ -1235,6 +1238,15 @@ function vistaDeSiempre(entrada: EntradaVista): Vista {
   const demora = e.demora;
   const conDemora = demora !== undefined && giraConSalida(e, [principalFinal, ...cajas.flatMap((c) => c.secundarios)]);
   const notas: string[] = e.puedePasarAPrueba || premio || pago ? [] : ["modeSwitchBlocked"];
+  // Sin conexión mientras algo gira y sin salida a la vista: el pie lo dice, y solo en lugar de una línea genérica de
+  // lo que corre (o de ninguna). Una línea más específica (el desbloqueo, el pago, un aviso) queda como está. La principal
+  // no cambia, y con una falla o una caja de Probar de nuevo, donde nada gira, no se dice.
+  const linea = lineaDeEstado(e);
+  const sinRed =
+    e.sinConexion === true &&
+    demora === undefined &&
+    giraConSalida(e, [principalFinal, ...cajas.flatMap((c) => c.secundarios)]) &&
+    (linea === null || LINEAS_QUE_CEDEN_A_SIN_RED.has(linea.clave));
   return {
     final: false,
     titulo: "clTitulo",
@@ -1243,11 +1255,11 @@ function vistaDeSiempre(entrada: EntradaVista): Vista {
     principal: principalFinal,
     volver: puedeVolverDelCupon(e) ? boton("volver", "clVolver") : null,
     primerOficial: false,
-    estado: e.sinConexion
-      ? { clave: "clErrRed" }
+    estado: sinRed
+      ? { clave: "clSinRedEspera" }
       : conDemora
         ? (demora === "pedido" ? { clave: "clErrTarda" } : (lineaDeEstado(e) ?? { clave: "clActivarLento" }))
-        : lineaDeEstado(e),
+        : linea,
     notas,
     salidas: {
       prueba: premio || pago || principalFinal?.accion === "pasar-a-prueba" ? null : { apagado: !e.puedePasarAPrueba },
