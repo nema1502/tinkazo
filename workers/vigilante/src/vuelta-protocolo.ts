@@ -1,7 +1,7 @@
 /**
  * El paso del protocolo y de los costos en la vuelta del vigilante (issue 220). Suma, sin tocar nada de lo que la
- * vuelta del portero ya mira, la vigilancia del detector de GitHub (`scripts/vigilar-red.mjs`, que queda de
- * respaldo): el protocolo y los 17 parámetros de costo de cada red contra la línea base guardada en el servicio,
+ * vuelta del portero ya mira, una vigilancia como la del detector de GitHub (`scripts/vigilar-red.mjs`, que queda de
+ * respaldo, y que no valida frescura ni salta nodos que contestan mal): el protocolo y los 17 parámetros de costo de cada red contra la línea base guardada en el servicio,
  * cada diez minutos y sin depender del horario de GitHub.
  *
  * Cómo va la ronda:
@@ -69,9 +69,10 @@ const hostDe = (url: string): string => {
 };
 
 /**
- * La función que habla con el RPC de una red, como la del detector (`makeCaller`): cada pedido se intenta tres
+ * La función que habla con el RPC de una red, parecida a la del detector (`makeCaller`): cada pedido se intenta tres
  * veces con una espera creciente y, si el RPC no contesta, se pasa al siguiente de la lista; el que contesta
- * queda como activo para lo que sigue. Un error de parámetros o de método (-32602, -32601) no se reintenta. Todo
+ * queda como activo para lo que sigue. A diferencia del detector, también pasa al siguiente cuando un nodo contesta
+ * 200 con algo que no sirve (`validar`), sin reintentar en ese. Un error de parámetros o de método (-32602, -32601) no se reintenta. Todo
  * con el `fetch` que le pasan, que en las pruebas es de mentira.
  */
 function llamador(urls: string[], { fetchImpl, sleep }: { fetchImpl: typeof fetch; sleep: (ms: number) => Promise<void> }) {
@@ -105,7 +106,7 @@ function llamador(urls: string[], { fetchImpl, sleep }: { fetchImpl: typeof fetc
   return async function call(
     metodo: string,
     params: unknown,
-    { attempts = 3, validar }: { attempts?: number; validar?: (resultado: unknown) => string | null } = {},
+    { attempts = 3, validar }: { attempts?: number; validar?: (resultado: unknown, nodo?: string) => string | null } = {},
   ): Promise<unknown> {
     const orden = [activo, ...urls.keys()].filter((indice, i, todos) => todos.indexOf(indice) === i);
     const caidas: Array<{ host: string; message: string }> = [];
@@ -115,7 +116,7 @@ function llamador(urls: string[], { fetchImpl, sleep }: { fetchImpl: typeof fetc
           const resultado = await pedido(urls[indice]!, metodo, params);
           // Un 200 con algo que no sirve (un ledger viejo, sin hora de cierre, con números ilegibles) es una falla
           // de este nodo: no se reintenta en él y se prueba con el siguiente de la lista.
-          const motivo = validar?.(resultado) ?? null;
+          const motivo = validar?.(resultado, hostDe(urls[indice]!)) ?? null;
           if (motivo !== null) {
             caidas.push({ host: hostDe(urls[indice]!), message: motivo });
             break;
@@ -193,20 +194,22 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
       registrar("protocolo-sin-base", { motivo: base.motivo });
       ronda = vigilarSinBase({ estado, motivo: base.motivo });
     } else {
+      // El reloj se mira una vez por vuelta: la frescura de lo leído se mide contra el mismo instante en todas partes.
+      const ahora = dep.ahora();
       const lecturas: Record<string, Lectura | undefined> = {};
       const fallas: Record<string, string> = {};
       await Promise.all(
         Object.keys(REDES).map(async (red) => {
           const call = llamador(REDES[red]!.rpcUrls, { fetchImpl: dep.fetch, sleep: opciones.dormir ?? dormirPorDefecto });
           try {
-            lecturas[red] = await leerRed(call, dep.ahora);
+            lecturas[red] = await leerRed(call, ahora);
           } catch (e) {
             // Con tres nodos, el motivo trae uno por cada uno: no cabe en los 200 caracteres de `motivoDe`.
             fallas[red] = (e instanceof Error ? e.message : String(e)).slice(0, MOTIVO_LARGO_MAXIMO);
           }
         }),
       );
-      ronda = await vigilarProtocolo({ redes: Object.keys(REDES), lecturas, fallas, base: base.base, ahora: dep.ahora(), estado });
+      ronda = await vigilarProtocolo({ redes: Object.keys(REDES), lecturas, fallas, base: base.base, ahora, estado });
     }
 
     // Las lecturas a medias o atrasadas quedan en el mismo registro que un corte del nodo. Ninguna da aviso de cambio.

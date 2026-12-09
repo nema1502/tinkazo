@@ -1,11 +1,13 @@
 /**
  * El protocolo y los costos de la red, mirados cada vez que hace falta: la lógica, sin tocar la red ni a Cloudflare.
  *
- * Es el mismo criterio que el detector de GitHub (`scripts/lib/vigilar-red.mjs`, que queda de respaldo, issue 220):
- * el protocolo y los 17 parámetros de costo de Soroban contra la línea base guardada en el portero, con un aviso
+ * Compara igual que el detector de GitHub (`scripts/lib/vigilar-red.mjs`, que queda de respaldo, issue 220): el
+ * protocolo y los 17 parámetros de costo de Soroban contra la línea base guardada en el portero, con un aviso
  * por cambio y una sola vez. No lo importa acá porque esa librería usa cosas de Node (`node:crypto` y, por la
- * vía de los umbrales, `node:fs`) que en un Worker no hay: las piezas que se comparten están escritas igual y las
- * pruebas las comparan una por una con el detector, para que no se separen.
+ * vía de los umbrales, `node:fs`) que en un Worker no hay: las piezas de la comparación están escritas igual y las
+ * pruebas las comparan una por una con el detector, para que no se separen. Lo que el detector NO hace y esto sí:
+ * validar que lo leído sea de ahora (hora de cierre del ledger) y pasar al siguiente RPC de la lista cuando uno
+ * contesta 200 con algo que no sirve. El detector solo cambia de nodo cuando uno no contesta.
  *
  * Dos diferencias de verdad, más allá de la plomería:
  *  - la lectura de una red pide dos cosas chicas (`getLatestLedger` y los ajustes) y nada más: la pendiente de 24
@@ -189,19 +191,19 @@ export type Llamada = (
      * Mira lo que contestó un RPC. Si devuelve un motivo, esa respuesta cuenta como una falla de ese nodo (no se
      * reintenta en el mismo) y el llamador pasa al siguiente de la lista.
      */
-    validar?: (resultado: unknown) => string | null;
+    validar?: (resultado: unknown, nodo?: string) => string | null;
   },
 ) => Promise<unknown>;
 
 /** Los ajustes, menos ids de los que un RPC acepte: vuelve a pedir solo hasta el que tiene, como el detector. */
-async function leerAjustes(call: Llamada): Promise<unknown> {
+async function leerAjustes(call: Llamada, validar: (resultado: unknown, nodo?: string) => string | null): Promise<unknown> {
   let count = MAX_SETTING_ID + 1;
   for (;;) {
     try {
       return await call(
         "getLedgerEntries",
         { keys: Array.from({ length: count }, (_, id) => settingKey(id)), xdrFormat: "json" },
-        { validar: problemaDeLosAjustes },
+        { validar },
       );
     } catch (e) {
       // Un RPC más viejo que el protocolo rechaza los ids que no conoce y dice cuál es el primero
@@ -279,27 +281,68 @@ export function problemaDelUltimoLedger(resultado: unknown, ahoraMs: number): st
   return problemaDeFrescura(Number(r.closeTime), ahoraMs);
 }
 
-/** Lo mismo para `getLedgerEntries`: trae los parámetros, y los ledgers de cambio se leen. */
-export function problemaDeLosAjustes(resultado: unknown): string | null {
+/** Cuántos ledgers puede ir atrás el `latestLedger` de los ajustes respecto del ledger ya leído (un minuto). */
+export const AJUSTES_ATRASO_MAXIMO_LEDGERS = 12;
+
+/** Y cuántos adelante: entre un pedido y el otro pueden pasar reintentos con espera, así que es más holgado (10 minutos). */
+export const AJUSTES_ADELANTO_MAXIMO_LEDGERS = 120;
+
+/**
+ * Lo mismo para `getLedgerEntries`: trae los parámetros, los ledgers de cambio se leen y el nodo estaba al día. Un
+ * nodo atrasado contesta ajustes viejos aunque otro ya diga que hay un ledger nuevo: su `latestLedger` tiene que estar
+ * a pocos ledgers del `sequence` ya leído.
+ */
+export function problemaDeLosAjustes(resultado: unknown, sequence: number): string | null {
   const { params, modified } = parseSettings((resultado as { entries?: unknown } | null)?.entries);
   if (Object.keys(params).length === 0) return "no trae los parámetros (¿cambió el formato?)";
   if (!Object.values(modified).every((n) => numeroEntero(n))) return "trae un lastModifiedLedgerSeq que no se puede leer";
+  const crudo = (resultado as { latestLedger?: unknown } | null)?.latestLedger;
+  if (crudo === undefined || crudo === null || crudo === "") return "no trae latestLedger";
+  const latestLedger = Number(crudo);
+  if (!numeroEntero(latestLedger) || latestLedger < 1) return "trae un latestLedger que no se puede leer";
+  if (sequence - latestLedger > AJUSTES_ATRASO_MAXIMO_LEDGERS) {
+    return `latestLedger ${latestLedger} está ${sequence - latestLedger} ledgers atrás del ledger ${sequence} ya leído (el límite es ${AJUSTES_ATRASO_MAXIMO_LEDGERS})`;
+  }
+  if (latestLedger - sequence > AJUSTES_ADELANTO_MAXIMO_LEDGERS) {
+    return `latestLedger ${latestLedger} está ${latestLedger - sequence} ledgers adelante del ledger ${sequence} ya leído (el límite es ${AJUSTES_ADELANTO_MAXIMO_LEDGERS})`;
+  }
   return null;
 }
 
 /**
  * La lectura de una red: dos pedidos y nada más. Cada respuesta se valida dentro del pedido (`validar`): un nodo que
- * contesta 200 con un ledger viejo, sin hora de cierre o con números ilegibles cuenta como caído y el llamador prueba
- * el siguiente. Solo si ninguno da una respuesta fresca y legible falla, con el motivo de cada nodo. `ahora` es el
- * reloj del Worker, en milisegundos, que se mira en el momento de validar.
+ * contesta 200 con un ledger viejo, sin hora de cierre, con números ilegibles o con ajustes de un nodo atrasado
+ * cuenta como caído y el llamador prueba el siguiente. Solo si ninguno da una respuesta fresca y legible falla, con el
+ * motivo de cada nodo. El reloj (`ahoraMs`, el del Worker) se fija una sola vez, antes de pedir nada: así un nodo ya
+ * aceptado no se tira por los segundos que tardó el segundo pedido.
+ *
+ * El segundo pedido prueba primero el mismo nodo que contestó el primero. Si cae a otro, se le pide `getLatestLedger`
+ * a ese otro (ya es el primero de la lista) y los ajustes se revalidan contra su ledger.
  */
-export async function leerRed(call: Llamada, ahora: () => number): Promise<Lectura> {
-  const latest = (await call("getLatestLedger", {}, { validar: (r) => problemaDelUltimoLedger(r, ahora()) })) as {
-    sequence: unknown;
-    protocolVersion: unknown;
-    closeTime: unknown;
-  };
-  const ajustes = await leerAjustes(call);
+export async function leerRed(call: Llamada, ahoraMs: number): Promise<Lectura> {
+  let nodoDelUltimo: string | undefined;
+  const pedirUltimo = async () =>
+    (await call("getLatestLedger", {}, {
+      validar: (r, nodo) => {
+        const problema = problemaDelUltimoLedger(r, ahoraMs);
+        if (problema === null) nodoDelUltimo = nodo;
+        return problema;
+      },
+    })) as { sequence: unknown; protocolVersion: unknown; closeTime: unknown };
+
+  let latest = await pedirUltimo();
+  let nodoDeLosAjustes: string | undefined;
+  const ajustes = await leerAjustes(call, (r, nodo) => {
+    const problema = problemaDeLosAjustes(r, Number(latest.sequence));
+    if (problema === null) nodoDeLosAjustes = nodo;
+    return problema;
+  });
+  if (nodoDeLosAjustes !== undefined && nodoDelUltimo !== undefined && nodoDeLosAjustes !== nodoDelUltimo) {
+    // Los ajustes salieron de otro nodo: ya es el primero de la lista, así que contesta su propio ledger. Se revalida contra ese.
+    latest = await pedirUltimo();
+    const problema = problemaDeLosAjustes(ajustes, Number(latest.sequence));
+    if (problema) throw new Error(`getLedgerEntries: ${nodoDeLosAjustes}: ${problema}`);
+  }
   const { params, modified } = parseSettings((ajustes as { entries?: unknown }).entries);
   const protocol = Number(latest.protocolVersion);
   const lectura: Lectura = {
@@ -309,9 +352,9 @@ export async function leerRed(call: Llamada, ahora: () => number): Promise<Lectu
     params: { protocol_version: protocol, ...params },
     modified,
   };
-  // Defensa por si el llamador no valida (el del detector no lo hace): lo mismo, ya con la lectura armada.
+  // Por si el llamador no valida (el del detector no lo hace): lo mismo, ya con la lectura armada y el mismo reloj.
   if (Object.keys(params).length === 0) throw new Error("la respuesta del RPC no trae los parámetros (¿cambió el formato?)");
-  const problema = problemaDeLectura(lectura) ?? problemaDeFrescura(lectura.closeTime, ahora());
+  const problema = problemaDeLectura(lectura) ?? problemaDeFrescura(lectura.closeTime, ahoraMs);
   if (problema) throw new Error(`la respuesta del RPC no se puede leer: ${problema}`);
   return lectura;
 }

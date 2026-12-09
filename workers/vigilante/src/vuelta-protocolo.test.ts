@@ -63,6 +63,10 @@ interface RedDeMentira {
   falla?: boolean;
   /** El nodo contesta 200 pero sin ningún ajuste. */
   sinAjustes?: boolean;
+  /** El `latestLedger` que traen los ajustes, si es otro que el del ledger. */
+  ajustesLedger?: number;
+  /** Los ajustes vienen sin `latestLedger`. */
+  sinLatestLedgerEnAjustes?: boolean;
 }
 
 interface Encendido {
@@ -83,6 +87,8 @@ interface Encendido {
   conTelegram?: boolean;
   fallaLectura?: boolean;
   fallaEscritura?: boolean;
+  /** Cuántos milisegundos avanza el reloj del Worker cada vez que se mira. */
+  relojAvanza?: number;
 }
 
 function mundo(o: Encendido = {}) {
@@ -122,13 +128,14 @@ function mundo(o: Encendido = {}) {
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: latest }), { status: 200 });
     }
     if (pedido.method === "getLedgerEntries") {
-      if (conf.sinAjustes) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { entries: [] } }), { status: 200 });
+      if (conf.sinAjustes) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { entries: [], latestLedger: conf.ledger ?? 900 } }), { status: 200 });
       const entradas = Object.entries(valores).map(([nombre, valor]) => ({
         keyJson: { config_setting: { config_setting_id: nombre } },
         dataJson: { config_setting: { [nombre]: valor } },
         lastModifiedLedgerSeq: 899,
       }));
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { entries: entradas } }), { status: 200 });
+      const latestLedger = conf.sinLatestLedgerEnAjustes ? undefined : (conf.ajustesLedger ?? conf.ledger ?? 900);
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { entries: entradas, latestLedger } }), { status: 200 });
     }
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: "método desconocido" } }), { status: 200 });
   };
@@ -143,7 +150,11 @@ function mundo(o: Encendido = {}) {
   };
   const dep: Dependencias = {
     fetch: fetchFalso,
-    ahora: () => corriendo,
+    ahora: () => {
+      const ahoraMs = corriendo;
+      corriendo += o.relojAvanza ?? 0;
+      return ahoraMs;
+    },
     registrar: (evento, datos) => registros.push(`${evento} ${JSON.stringify(datos ?? {})}`),
   };
   const rpcLlamados = () => pedidos.filter((p) => !p.url.includes(RUTA_LINEA_BASE) && !p.url.includes("api.telegram.org")).length;
@@ -671,5 +682,69 @@ describe("cuando el primer RPC de la lista contesta algo que no sirve", () => {
     await m.paso();
     const linea = m.registros.find((r) => r.startsWith("protocolo-sin-red") && r.includes("testnet"))!;
     expect(linea).toContain("getLatestLedger: ledger cerrado hace 15 minutos");
+  });
+});
+
+describe("los ajustes y el reloj", () => {
+  const llamadasA = (m: ReturnType<typeof mundo>, host: string, metodo: string) =>
+    m.pedidos.filter((p) => p.url.includes(host) && String(p.init?.body).includes(`"${metodo}"`)).length;
+
+  it("ajustes de un nodo atrasado (latestLedger 100 ledgers atrás): se prueba el siguiente y se rehace el ledger con ese", async () => {
+    const m = mundo({ porNodo: { sorobanrpc: { ajustesLedger: 800 }, lightsail: { protocolo: 30 } } });
+    await m.paso();
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+    // El primer nodo dio el ledger, el segundo los ajustes y, como cayó a otro, el ledger se le pidió al segundo también.
+    expect(llamadasA(m, "sorobanrpc", "getLatestLedger")).toBe(1);
+    expect(llamadasA(m, "lightsail", "getLedgerEntries")).toBe(1);
+    expect(llamadasA(m, "lightsail", "getLatestLedger")).toBe(1);
+    // El protocolo que cuenta es el del ledger del segundo nodo.
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toMatch(/cambió de protocolo \(mainnet\)/);
+  });
+
+  it("si los ajustes salen del mismo nodo del ledger no se vuelve a pedir el ledger", async () => {
+    const m = mundo();
+    await m.paso();
+    expect(llamadasA(m, "sorobanrpc", "getLatestLedger")).toBe(1);
+    expect(llamadasA(m, "sorobanrpc", "getLedgerEntries")).toBe(1);
+    expect(llamadasA(m, "lightsail", "getLatestLedger")).toBe(0);
+  });
+
+  it("ajustes atrasados en los tres nodos: cuenta como no poder mirar y el motivo dice cuánto", async () => {
+    const m = mundo({ porRed: { mainnet: { ajustesLedger: 800 } } });
+    await m.paso();
+    expect(m.correo.enviados).toEqual([]);
+    const linea = m.registros.find((r) => r.startsWith("protocolo-sin-red") && r.includes("mainnet"))!;
+    expect(linea).toContain("getLedgerEntries: mainnet.sorobanrpc.com: latestLedger 800 está 100 ledgers atrás del ledger 900");
+    expect(linea).toContain("rpc.ankr.com: latestLedger 800");
+    expect(m.avisadoEn().observadas.mainnet).toMatchObject({ sinMirar: 1 });
+  });
+
+  it("ajustes sin latestLedger en el primer nodo: pasa al segundo", async () => {
+    const m = mundo({ porNodo: { sorobanrpc: { sinLatestLedgerEnAjustes: true } } });
+    await m.paso();
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+    expect(llamadasA(m, "lightsail", "getLedgerEntries")).toBe(1);
+  });
+
+  it("el reloj se mira una vez por vuelta: un nodo en el límite no se tira aunque el reloj avance entre pedidos", async () => {
+    // El ledger cerró hace 10 minutos justos contra el primer reloj. Cada vez que se mire el reloj avanza 30 s: con un
+    // reloj por pedido el segundo pedido y la comparación lo verían de 10,5 y 11 minutos y lo tirarían.
+    const cierre = Math.floor(AHORA / 1000) - 600;
+    const m = mundo({
+      relojAvanza: 30_000,
+      porRed: { testnet: { protocolo: 30, latest: { closeTime: cierre } }, mainnet: { latest: { closeTime: cierre } } },
+    });
+    await m.paso();
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toMatch(/cambió de protocolo \(testnet\)/);
+  });
+
+  it("y un segundo más viejo que el límite contra ese reloj sí se tira", async () => {
+    const cierre = Math.floor(AHORA / 1000) - 601;
+    const m = mundo({ relojAvanza: 30_000, porRed: { testnet: { latest: { closeTime: cierre } } } });
+    await m.paso();
+    expect(m.registros.join("\n")).toMatch(/protocolo-sin-red.*testnet.*hace 10 minutos/);
   });
 });
