@@ -643,7 +643,7 @@ describe("el video de la portada", () => {
       expect(pista.trim().split(/\r?\n/)[0]).toBe("WEBVTT");
       expect(pista, `pista ${idioma}`).not.toMatch(prohibido);
       // El video no dice cuántos juegos hay: el selector cambia y el video no (issue 426).
-      expect(pista, `pista ${idioma}`).not.toMatch(/diez juegos|ten games|\d+ juegos|\d+ games/i);
+      expect(pista, `pista ${idioma}`).not.toMatch(/\b(?:diez|ten|\d+) (?:juegos|games)\b/i);
       const finales = [...pista.matchAll(/--> (\d+):(\d+):(\d+)\.(\d+)/g)].map(
         (m) => Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(`0.${m[4]}`),
       );
