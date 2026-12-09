@@ -154,8 +154,8 @@ try {
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
           enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          // Solo los que se ven: con las campañas cerradas Para empresas sigue en el pie, escondido, y no se toca.
-          toque: [...document.querySelectorAll('.pies a')].filter(a => a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
+          // Todos menos Para empresas escondido: con las campañas cerradas sigue en el pie sin verse y no se toca. Cualquier otro enlace escondido por error mide 0 y falla.
+          toque: [...document.querySelectorAll('.pies a')].filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
         };
       })())`));
       let r = await mirar();
@@ -238,7 +238,7 @@ try {
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
           enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          toque: [...document.querySelectorAll('.pies a')].filter(a => a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
+          toque: [...document.querySelectorAll('.pies a')].filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
           pasos: (() => { const e = document.getElementById('v-steps'); return e ? e.scrollWidth - e.clientWidth : 0; })(),
         };
       })())`));
