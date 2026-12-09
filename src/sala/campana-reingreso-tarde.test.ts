@@ -6,6 +6,7 @@ import {
   RECHAZOS_POR_CONEXION,
   RECHAZOS_POR_FICHA,
   VENTANA_CAMPANA_MS,
+  VERIFICACIONES_TARDIAS_POR_VENTANA,
   anotarPersona,
   antesDeVerificar,
   contarRechazo,
@@ -172,16 +173,35 @@ describe("pasada la hora de cierre, con la lista todavía abierta, en una campa�
     expect(mundo.proveedor.llamadas).toEqual(llamadas);
   });
 
-  it("las llamadas por conexión tienen tope: sesiones falsas sin fin con la cuenta de alguien de la lista no pasan del de siempre", async () => {
-    for (let i = 0; i < RECHAZOS_POR_CONEXION + 20; i++) {
+  it("la campaña tiene su tope: sesiones falsas repartidas entre muchas conexiones, con la cuenta de alguien de la lista, no pasan de sesenta llamadas", async () => {
+    expect(VERIFICACIONES_TARDIAS_POR_VENTANA).toBe(60);
+    for (let i = 0; i < VERIFICACIONES_TARDIAS_POR_VENTANA + 15; i++) {
       const falsa = { ...ana, token: sesionDePrueba(`falsa-${i}`), llave: llaveN(100 + i) };
-      const r = await altaDe(mundo, sala.id, falsa, { cuerpo: { cuenta: ana.cuenta } });
+      const r = await altaDe(mundo, sala.id, falsa, { cuerpo: { cuenta: ana.cuenta }, ip: `200.${i}.1.1` });
       expect(r.status).toBe(409);
+      expect(await r.json()).toEqual({ error: "cerrada" });
     }
-    expect(mundo.proveedor.llamadas).toEqual({ [VERIFY]: RECHAZOS_POR_CONEXION });
-    // Ana, desde otra conexión, vuelve igual.
-    const r = await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta }, ip: "200.87.1.2" });
-    expect(r.status).toBe(200);
+    expect(mundo.proveedor.llamadas).toEqual({ [VERIFY]: VERIFICACIONES_TARDIAS_POR_VENTANA });
+    // Lleno, contesta cerrada a cualquiera y sin llamar a nadie, también a quien sí estaba y desde una conexión limpia.
+    const lleno = await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta }, ip: "201.1.1.1" });
+    expect(lleno.status).toBe(409);
+    expect(await lleno.json()).toEqual({ error: "cerrada" });
+    expect(mundo.proveedor.llamadas).toEqual({ [VERIFY]: VERIFICACIONES_TARDIAS_POR_VENTANA });
+    // En la ventana siguiente vuelve a su lugar.
+    vi.setSystemTime(TARDE + VENTANA_CAMPANA_MS);
+    const vuelve = await altaDe(mundo, sala.id, anaEnOtroCelular(3), { cuerpo: { cuenta: ana.cuenta }, ip: "201.1.1.1" });
+    expect(vuelve.status).toBe(200);
+    expect(await vuelve.json()).toEqual({ cuenta: ana.cuenta, ya: true });
+  });
+
+  it("antes de la hora el tope de la campaña no existe: cien altas nuevas de cien conexiones entran todas", async () => {
+    vi.setSystemTime(AHORA + 60_000);
+    for (let i = 0; i < 100; i++) {
+      const persona = personaDePrueba(mundo, 100 + i);
+      const r = await altaDe(mundo, sala.id, persona, { cuerpo: { cuenta: persona.cuenta }, ip: `200.${i}.2.2` });
+      expect(r.status).toBe(201);
+    }
+    expect(await total()).toBe(101);
   });
 
   it("la fase cerrada a mano cierra igual que antes: ni quien ya estaba vuelve, y no se llama a nadie", async () => {
@@ -341,6 +361,35 @@ describe("las reglas de la sala pasada la hora de cierre, sin el Worker", () => 
     expect(antesDeVerificar(sql, { ...datos, ficha: "otra" })).toEqual({ ok: false, motivo: "cerrada" });
     // Una ficha reconocida no llamará al proveedor: no la frena el tope de la conexión.
     expect(antesDeVerificar(sql, { ...datos, ficha: "otra", reconocida: true })).toEqual({ ok: true, tarde: true });
+  });
+
+  it("la campaña deja sesenta verificaciones tardías por ventana, de cualquier conexión: después cerrada para todos, hasta la ventana siguiente", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    const datos = (i: number, ahora = TARDE_PURA) => ({ grupo: `conexion-${i}`, ficha: `ficha-${i}`, paseVale: true, ahora, cuenta: cuentaN(1) });
+    for (let i = 0; i < VERIFICACIONES_TARDIAS_POR_VENTANA; i++) expect(antesDeVerificar(sql, datos(i))).toEqual({ ok: true, tarde: true });
+    expect(antesDeVerificar(sql, datos(1_000))).toEqual({ ok: false, motivo: "cerrada" });
+    // Lleno, la cuenta de la lista y una que no está reciben lo mismo.
+    expect(antesDeVerificar(sql, { ...datos(1_001), cuenta: cuentaN(9) })).toEqual({ ok: false, motivo: "cerrada" });
+    // Una ficha reconocida no llama al proveedor: no la frena y no gasta ninguna.
+    expect(antesDeVerificar(sql, { ...datos(1_002), reconocida: true })).toEqual({ ok: true, tarde: true });
+    expect(sql("SELECT n FROM campana_rechazos WHERE grupo = 'campana'")).toEqual([{ n: VERIFICACIONES_TARDIAS_POR_VENTANA }]);
+    // La ventana siguiente empieza de cero.
+    expect(antesDeVerificar(sql, datos(1_003, TARDE_PURA + VENTANA_CAMPANA_MS))).toEqual({ ok: true, tarde: true });
+  });
+
+  it("el tope de la campaña es solo de las campañas de cuentas, y antes de la hora no cuenta nada", () => {
+    const personas = nuevaSala(true);
+    for (let i = 0; i < VERIFICACIONES_TARDIAS_POR_VENTANA + 10; i++) {
+      expect(antesDeVerificar(personas, { grupo: `conexion-${i}`, ficha: `ficha-${i}`, paseVale: true, ahora: TARDE_PURA })).toEqual({ ok: true, tarde: true });
+    }
+    expect(filas(personas, "campana_rechazos")).toEqual([]);
+    const cuentas = nuevaSala();
+    anotarPersona(cuentas, alta(1), siempre);
+    for (let i = 0; i < VERIFICACIONES_TARDIAS_POR_VENTANA + 10; i++) {
+      expect(antesDeVerificar(cuentas, { grupo: `conexion-${i}`, ficha: `ficha-${i}`, paseVale: true, ahora: T0, cuenta: cuentaN(1) })).toEqual({ ok: true });
+    }
+    expect(filas(cuentas, "campana_rechazos")).toEqual([]);
   });
 
   it("con la ficha reconocida vuelve a su lugar sin llamar a nadie: cambia la llave y deja el nombre", () => {

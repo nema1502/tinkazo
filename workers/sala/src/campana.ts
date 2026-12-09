@@ -41,6 +41,15 @@ export const RECHAZOS_POR_CONEXION = 300;
 export const RECHAZOS_DE_PERSONAS_POR_CONEXION = 1_000;
 /** Rechazos de una misma ficha por ventana. Repetir una ficha mala no sirve: cuando se pasa, ni se le pregunta al proveedor. */
 export const RECHAZOS_POR_FICHA = 5;
+/**
+ * Verificaciones tardías de toda la campaña por ventana: las que, pasada la hora de cierre, llegan al proveedor porque el celular
+ * dijo la cuenta de alguien de la lista. Los topes de la ficha y de la conexión no frenan a quien reparte sesiones falsas entre
+ * muchas conexiones nombrando una cuenta conocida, y este sí, porque las cuenta todas juntas. Quien vuelve de verdad desde otro
+ * celular es una o dos personas por ventana, así que sesenta deja margen de sobra. Lleno, la sala contesta `cerrada` sin llamar
+ * a nadie, también a quien sí estaba (vuelve en la ventana siguiente): es la misma respuesta de una cuenta que no está, y el tope
+ * no se vuelve otra pista. Solo en las campañas de cuentas: en las de personas el token se verifica sin el proveedor.
+ */
+export const VERIFICACIONES_TARDIAS_POR_VENTANA = 60;
 /** Veces que una misma persona ya anotada puede volver a entrar (otro celular, otra pestaña) en una hora. */
 export const REINGRESOS_POR_PERSONA_POR_HORA = 6;
 /** Cuánto se recuerda en la sala que una ficha ya fue verificada: el mismo minuto que recuerda el proveedor. */
@@ -634,7 +643,8 @@ export function crearTablasDeCampana(sql: Ejecutar): void {
   crearTablasDeVigilancia(sql);
   // Una persona, una vez: la huella del id del proveedor con la sal de la sala, y con qué cuenta entró.
   sql("CREATE TABLE IF NOT EXISTS personas (persona TEXT PRIMARY KEY, cuenta TEXT NOT NULL UNIQUE)");
-  // Las sesiones que el proveedor rechazó, por conexión y por ventana de 10 minutos.
+  // Las sesiones que el proveedor rechazó, por conexión y por ventana de 10 minutos. Con otras claves que no chocan con un grupo
+  // de conexión: los tokens de Google rechazados (`p` y el grupo) y las verificaciones tardías de toda la campaña (`campana`).
   sql(
     "CREATE TABLE IF NOT EXISTS campana_rechazos " +
       "(grupo TEXT NOT NULL, ventana INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (grupo, ventana))",
@@ -743,6 +753,30 @@ function cuentaDeLaLista(sql: Ejecutar, cuenta: string): boolean {
 }
 
 /**
+ * La clave del contador de verificaciones tardías en la tabla de la conexión. No choca con ningún grupo: los de cuentas son
+ * huellas en hexadecimal y los de personas empiezan con `p`.
+ */
+const CLAVE_DE_LA_CAMPANA = "campana";
+
+/**
+ * Gasta una de las verificaciones tardías de la campaña (`VERIFICACIONES_TARDIAS_POR_VENTANA`), si queda alguna en esta ventana.
+ * Mira y suma en el mismo bloque, sin esperas: dos pedidos a la vez no pasan el tope.
+ */
+function gastarVerificacionTardia(sql: Ejecutar, ahora: number): boolean {
+  const ventana = Math.floor(ahora / VENTANA_CAMPANA_MS);
+  sql("DELETE FROM campana_rechazos WHERE ventana < ?", ventana);
+  const n =
+    sql<{ n: number }>("SELECT n FROM campana_rechazos WHERE grupo = ? AND ventana = ?", CLAVE_DE_LA_CAMPANA, ventana)[0]?.n ?? 0;
+  if (n >= VERIFICACIONES_TARDIAS_POR_VENTANA) return false;
+  sql(
+    "INSERT INTO campana_rechazos (grupo, ventana, n) VALUES (?, ?, 1) ON CONFLICT(grupo, ventana) DO UPDATE SET n = n + 1",
+    CLAVE_DE_LA_CAMPANA,
+    ventana,
+  );
+  return true;
+}
+
+/**
  * Lo que se mira antes de verificar la sesión: la fase, el pase ya comprobado y los topes de rechazos. Ninguno de estos
  * rechazos gasta el tope de la conexión: no cuestan una llamada al proveedor. El de la ficha corta a quien repite una
  * ficha mala sin llamar a nadie. El de la conexión se saltea si la ficha es de una sesión que ya se verificó hace poco
@@ -769,22 +803,25 @@ export function antesDeVerificar(
  * solo lo que puede ser alguien de la lista: una ficha que se verificó hace menos de un minuto, una campaña de personas (el
  * Worker verifica su token solo, sin el proveedor) o la cuenta que dice tener el celular, si esa cuenta está en la lista o
  * salió de ella con su motivo. Todo lo demás contesta `cerrada` sin llamar a nadie, también un pase que no vale o un tope
- * agotado, y es la misma respuesta que recibe una cuenta que no está: la respuesta no dice si una cuenta está anotada.
+ * agotado, y es la misma respuesta que recibe una cuenta que no está: la respuesta no dice si una cuenta está anotada. En una
+ * campaña de cuentas, lo que llega al proveedor gasta además una de las verificaciones tardías de toda la campaña
+ * (`VERIFICACIONES_TARDIAS_POR_VENTANA`). Una ficha reconocida no llama a nadie y no gasta ninguna.
  */
 function antesDeVerificarTarde(
   sql: Ejecutar,
   a: { grupo: string; ficha: string; paseVale: boolean; ahora: number; reconocida?: boolean; cuenta?: string | null },
 ): { ok: true; tarde: true } | { ok: false; motivo: "cerrada" } {
   const cerrada = { ok: false, motivo: "cerrada" } as const;
+  const sigue = { ok: true, tarde: true } as const;
   if (!a.paseVale) return cerrada;
-  const deLaLista =
-    a.reconocida === true ||
-    esCampanaDePersonas(sql) ||
-    (typeof a.cuenta === "string" && cuentaDeLaLista(sql, a.cuenta));
+  const dePersonas = esCampanaDePersonas(sql);
+  const deLaLista = a.reconocida === true || dePersonas || (typeof a.cuenta === "string" && cuentaDeLaLista(sql, a.cuenta));
   if (!deLaLista) return cerrada;
   if (!topeDeFicha(sql, a.ficha, a.ahora).ok) return cerrada;
-  if (a.reconocida !== true && !topeDeConexion(sql, a.grupo, a.ahora).ok) return cerrada;
-  return { ok: true, tarde: true };
+  if (a.reconocida === true) return sigue;
+  if (!topeDeConexion(sql, a.grupo, a.ahora).ok) return cerrada;
+  if (!dePersonas && !gastarVerificacionTardia(sql, a.ahora)) return cerrada;
+  return sigue;
 }
 
 /**
