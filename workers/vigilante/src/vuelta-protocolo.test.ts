@@ -57,6 +57,8 @@ interface RedDeMentira {
   extras?: Record<string, unknown>;
   omitir?: string;
   ledger?: number;
+  /** Cuántos segundos hace que cerró el ledger que contesta el nodo. Por omisión, recién. */
+  antiguedadS?: number;
   latest?: Record<string, unknown>;
   falla?: boolean;
 }
@@ -111,7 +113,7 @@ function mundo(o: Encendido = {}) {
     const valores = { ...PARAMETROS, ...(conf.extras ?? {}) } as Record<string, unknown>;
     if (conf.omitir) delete valores[conf.omitir];
     if (pedido.method === "getLatestLedger") {
-      const latest = { sequence: conf.ledger ?? 900, protocolVersion: protocolo, closeTime: 1000, ...(conf.latest ?? {}) };
+      const latest = { sequence: conf.ledger ?? 900, protocolVersion: protocolo, closeTime: Math.floor(corriendo / 1000) - (conf.antiguedadS ?? 0), ...(conf.latest ?? {}) };
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: latest }), { status: 200 });
     }
     if (pedido.method === "getLedgerEntries") {
@@ -126,20 +128,20 @@ function mundo(o: Encendido = {}) {
   };
 
   const registros: string[] = [];
+  let corriendo = AHORA;
   const env: Entorno = {
     MEMORIA: libro,
     PORTERO_URL: PORTERO,
     ...(o.sinCanales ? {} : { CORREO: correo, AVISAR_A: DESTINO }),
     ...(o.conTelegram ? { TELEGRAM_BOT_TOKEN: BOT, TELEGRAM_CHAT_ID: CHAT } : {}),
   };
-  let corriendo = AHORA;
   const dep: Dependencias = {
     fetch: fetchFalso,
     ahora: () => corriendo,
     registrar: (evento, datos) => registros.push(`${evento} ${JSON.stringify(datos ?? {})}`),
   };
   const rpcLlamados = () => pedidos.filter((p) => !p.url.includes(RUTA_LINEA_BASE) && !p.url.includes("api.telegram.org")).length;
-  const avisadoEn = () => JSON.parse(libro.datos.get(CLAVE_PROTOCOLO) ?? "{}");
+  const avisadoEn = () => JSON.parse(libro.datos.get(CLAVE_PROTOCOLO) ?? '{"v":1,"el":{}}');
   return {
     env,
     dep,
@@ -170,8 +172,7 @@ describe("el paso del protocolo con todo en orden", () => {
     expect(m.rpcLlamados()).toBe(4);
     expect(m.correo.enviados).toEqual([]);
     expect(m.avisadoEn().el).toEqual({});
-    expect(m.avisadoEn().observadas.testnet.ultimoLedger).toBe(900);
-    expect(m.avisadoEn().observadas.mainnet.ultimoLedger).toBe(900);
+    expect(m.avisadoEn().observadas).toBeUndefined();
     // Y la ronda queda anotada, con lo que se miró.
     expect(m.registros).toContain(`protocolo ${JSON.stringify({ avisos: 0, errores: 0 })}`);
   });
@@ -327,12 +328,12 @@ describe("los cambios de la red", () => {
     await cambia.paso();
     expect(cambia.correo.enviados).toHaveLength(1);
     // El RPC se atrasa y contesta lo viejo (protocolo 29, igual a la base): sin aviso, y lo avisado queda.
-    const atrasado = mundo({ porRed: { testnet: { ledger: 899 } } });
+    const atrasado = mundo({ porRed: { testnet: { antiguedadS: 15 * 60 } } });
     atrasado.libro.datos.set(CLAVE_PROTOCOLO, cambia.libro.datos.get(CLAVE_PROTOCOLO) ?? "{}");
     await atrasado.paso();
     expect(atrasado.correo.enviados).toEqual([]);
-    expect(atrasado.registros.join("\n")).toContain("más viejo");
-    expect(atrasado.avisadoEn().observadas.testnet.ultimoLedger).toBe(900);
+    expect(atrasado.registros.join("\n")).toContain("hace 15 minutos");
+    expect(atrasado.avisadoEn().observadas.testnet).toMatchObject({ sinMirar: 1 });
     expect(atrasado.avisadoEn().el.testnet).toEqual(cambia.avisadoEn().el.testnet);
   });
 
@@ -403,90 +404,113 @@ describe("cuando el vigilante no puede mirar", () => {
     expect(m.correo.enviados).toHaveLength(1);
   });
 
-  it("una lectura incompleta no da aviso de cambio y cuenta como vuelta sin mirar", async () => {
-    const m = mundo({ porRed: { testnet: { protocolo: 30, omitir: "state_archival" } } });
+  it("una lectura con un número ilegible no da aviso de cambio y cuenta como vuelta sin mirar", async () => {
+    const m = mundo({ porRed: { testnet: { protocolo: 30, latest: { closeTime: "ayer" } } } });
     await m.paso();
     expect(m.correo.enviados).toEqual([]);
     expect(m.registros.join("\n")).toContain("protocolo-sin-red");
-    expect(m.registros.join("\n")).toContain("state_archival");
-    expect(m.avisadoEn().observadas.testnet).toMatchObject({ ultimoLedger: 0, sinMirar: 1, avisoSinMirar: false });
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ sinMirar: 1, avisoSinMirar: false });
     expect(m.avisadoEn().el.testnet).toBeUndefined();
 
-    const completo = mundo({ porRed: { testnet: { protocolo: 30 } } });
-    completo.libro.datos.set(CLAVE_PROTOCOLO, m.libro.datos.get(CLAVE_PROTOCOLO)!);
-    await completo.paso();
-    expect(completo.correo.enviados).toHaveLength(1);
-    expect(completo.correo.enviados[0]!.subject).toContain("cambió de protocolo");
+    const bueno = mundo({ porRed: { testnet: { protocolo: 30 } } });
+    bueno.libro.datos.set(CLAVE_PROTOCOLO, m.libro.datos.get(CLAVE_PROTOCOLO)!);
+    await bueno.paso();
+    expect(bueno.correo.enviados).toHaveLength(1);
+    expect(bueno.correo.enviados[0]!.subject).toContain("cambió de protocolo");
   });
 });
 
-describe("el ledger que retrocede, en el paso completo", () => {
-  it("un retroceso chico se descarta, uno grande se acepta, se anota de A a B y las lecturas siguientes se comparan", async () => {
-    const porRed = { testnet: { ledger: 5000 }, mainnet: { ledger: 5000 } };
-    const m = mundo({ porRed });
+describe("la hora de cierre y lo que se escribe, en el paso completo", () => {
+  it("un ledger cerrado hace 15 minutos se descarta en las dos redes y cuenta como no poder mirar", async () => {
+    const m = mundo({ porRed: { testnet: { protocolo: 30, antiguedadS: 15 * 60 }, mainnet: { protocolo: 30, antiguedadS: 15 * 60 } } });
     await m.paso();
-    expect(m.avisadoEn().observadas.testnet.ultimoLedger).toBe(5000);
-
-    porRed.testnet.ledger = 4990;
-    await m.paso();
-    expect(m.registros.join("\n")).toContain("más viejo");
-    expect(m.registros.join("\n")).not.toContain("protocolo-ledger-retrocedio");
-    expect(m.avisadoEn().observadas.testnet).toMatchObject({ ultimoLedger: 5000, sinMirar: 1 });
-
-    // La red se reinició y ahora está en el protocolo 30: se acepta, se anota y avisa el cambio.
-    const reinicio = { testnet: { ledger: 120, protocolo: 30 }, mainnet: { ledger: 120 } };
-    const m2 = mundo({ porRed: reinicio });
-    m2.libro.datos.set(CLAVE_PROTOCOLO, m.libro.datos.get(CLAVE_PROTOCOLO)!);
-    await m2.paso();
-    expect(m2.registros).toContain(`protocolo-ledger-retrocedio ${JSON.stringify({ red: "testnet", de: 5000, a: 120 })}`);
-    expect(m2.avisadoEn().observadas.testnet).toMatchObject({ ultimoLedger: 120, sinMirar: 0 });
-    expect(m2.correo.enviados).toHaveLength(1);
-    expect(m2.correo.enviados[0]!.subject).toMatch(/cambió de protocolo/);
-
-    // Las lecturas siguientes se comparan contra el ledger nuevo.
-    reinicio.testnet.ledger = 110;
-    await m2.paso();
-    expect(m2.registros.join("\n")).toContain("más viejo");
-    reinicio.testnet.ledger = 150;
-    await m2.paso();
-    expect(m2.avisadoEn().observadas.testnet.ultimoLedger).toBe(150);
-    expect(m2.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados).toEqual([]);
+    const registro = m.registros.join("\n");
+    expect(registro).toContain("protocolo-sin-red");
+    expect(registro).toMatch(/"red":"testnet".*hace 15 minutos/);
+    expect(registro).toMatch(/"red":"mainnet".*hace 15 minutos/);
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ sinMirar: 1 });
+    expect(m.avisadoEn().observadas.mainnet).toMatchObject({ sinMirar: 1 });
+    expect(m.avisadoEn().el).toEqual({});
   });
-});
 
-describe("cuándo escribe el KV", () => {
-  it("varias vueltas sanas seguidas no escriben en cada una, y sí cuando el ledger avanza más de una hora", async () => {
+  it("un nodo que cada vez contesta viejo da el aviso de que no puede mirar a la sexta vuelta", async () => {
+    const m = mundo({ porRed: { mainnet: { antiguedadS: 15 * 60 } } });
+    for (let vuelta = 1; vuelta <= 6; vuelta += 1) await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toContain("no puede mirar la red (mainnet)");
+    expect(m.correo.enviados[0]!.text).toContain("hace 15 minutos");
+  });
+
+  it("testnet que vuelve a empezar (ledger bajo, hora de cierre fresca) se compara y avisa si cambió el protocolo", async () => {
+    const antes = mundo({ porRed: { testnet: { ledger: 5_000_000 }, mainnet: { ledger: 5_000_000 } } });
+    await antes.paso();
+    expect(antes.correo.enviados).toEqual([]);
+    const despues = mundo({ porRed: { testnet: { ledger: 120, protocolo: 30 }, mainnet: { ledger: 120 } } });
+    despues.libro.datos.set(CLAVE_PROTOCOLO, antes.libro.datos.get(CLAVE_PROTOCOLO) ?? "{}");
+    await despues.paso();
+    expect(despues.registros.join("\n")).not.toContain("protocolo-sin-red");
+    expect(despues.correo.enviados).toHaveLength(1);
+    expect(despues.correo.enviados[0]!.subject).toMatch(/cambió de protocolo \(testnet\)/);
+  });
+
+  it("un parámetro quitado avisa un cambio removed en la primera vuelta", async () => {
+    const m = mundo({ porRed: { testnet: { protocolo: 30, omitir: "state_archival" } } });
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toMatch(/cambió de protocolo \(testnet\)/);
+    expect(m.correo.enviados[0]!.text).toContain("state_archival: ya no está en la red");
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+  });
+
+  it("una lectura sin protocol_version se descarta y cuenta como no poder mirar", async () => {
+    const m = mundo({ porRed: { testnet: { latest: { protocolVersion: undefined } } } });
+    await m.paso();
+    expect(m.correo.enviados).toEqual([]);
+    expect(m.registros.join("\n")).toContain("protocolo-sin-red");
+    expect(m.avisadoEn().observadas.testnet).toMatchObject({ sinMirar: 1 });
+  });
+
+  it("varias vueltas sanas seguidas no escriben el KV, aunque los ledgers avancen", async () => {
     const porRed = { testnet: { ledger: 1000 }, mainnet: { ledger: 1000 } };
     const m = mundo({ porRed });
     await m.paso();
-    expect(m.libro.escrituras).toBe(1);
     for (let vuelta = 1; vuelta <= 5; vuelta += 1) {
       porRed.testnet.ledger += 120;
       porRed.mainnet.ledger += 120;
+      m.avanzar(600_000);
       await m.paso();
     }
-    expect(m.libro.escrituras).toBe(1);
-    expect(m.avisadoEn().observadas.testnet.ultimoLedger).toBe(1000);
-    // 601 ledgers más que lo guardado: ahora sí.
-    porRed.testnet.ledger = 1601;
-    porRed.mainnet.ledger = 1601;
-    await m.paso();
-    expect(m.libro.escrituras).toBe(2);
-    expect(m.avisadoEn().observadas.testnet.ultimoLedger).toBe(1601);
+    expect(m.libro.escrituras).toBe(0);
+    expect(m.libro.datos.has(CLAVE_PROTOCOLO)).toBe(false);
   });
 
   it("una racha sin mirar sí se escribe, y también cuando termina", async () => {
-    const porRed = { testnet: { ledger: 1000, falla: false }, mainnet: { ledger: 1000 } };
+    const porRed = { testnet: { falla: false } };
     const m = mundo({ porRed });
     await m.paso();
+    expect(m.libro.escrituras).toBe(0);
     porRed.testnet.falla = true;
     await m.paso();
-    expect(m.libro.escrituras).toBe(2);
+    expect(m.libro.escrituras).toBe(1);
     porRed.testnet.falla = false;
-    porRed.testnet.ledger = 1010;
     await m.paso();
-    expect(m.libro.escrituras).toBe(3);
-    expect(m.avisadoEn().observadas.testnet.sinMirar).toBe(0);
+    expect(m.libro.escrituras).toBe(2);
+    expect(m.avisadoEn().observadas).toBeUndefined();
+    await m.paso();
+    expect(m.libro.escrituras).toBe(2);
+  });
+
+  it("un estado viejo con ultimoLedger se lee, se limpia en una escritura y después no se reescribe", async () => {
+    const m = mundo();
+    m.libro.datos.set(CLAVE_PROTOCOLO, JSON.stringify({ v: 1, el: {}, observadas: { testnet: { ultimoLedger: 99999, sinMirar: 0, avisoSinMirar: false } } }));
+    await m.paso();
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+    expect(m.libro.escrituras).toBe(1);
+    expect(m.libro.datos.get(CLAVE_PROTOCOLO)).not.toContain("ultimoLedger");
+    await m.paso();
+    await m.paso();
+    expect(m.libro.escrituras).toBe(1);
   });
 });
 
@@ -539,7 +563,7 @@ describe("si un aviso de la salud del vigilante no sale por ningún canal", () =
     await m.paso();
     expect(m.correo.enviados).toHaveLength(2);
     expect(m.correo.enviados[1]!.subject).toContain("volvió a mirar la red (testnet)");
-    expect(m.avisadoEn().observadas.testnet).toMatchObject({ sinMirar: 0, avisoSinMirar: false });
+    expect(m.avisadoEn().observadas).toBeUndefined();
     await m.paso();
     expect(m.correo.enviados).toHaveLength(2);
   });

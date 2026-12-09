@@ -487,7 +487,7 @@ describe("el aviso del protocolo y de los costos de la red (issue 220)", () => {
     expect(readme).not.toContain("El paso no corre solo");
     expect(readme).toContain("`scheduled`");
     expect(readme).toContain("seis vueltas seguidas");
-    expect(readme).toContain("lectura incompleta");
+    expect(readme).toContain("hora de cierre");
     const delPortero = leer("workers/patrocinio/README.md");
     expect(delPortero).not.toContain("El despacho de la ruta va en `src/index.ts`");
     expect(delPortero).toContain("seis vueltas seguidas");

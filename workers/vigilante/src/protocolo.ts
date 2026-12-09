@@ -201,14 +201,12 @@ async function leerAjustes(call: Llamada): Promise<unknown> {
 /** Un ledger o una hora que se pueda comparar sin aceptar NaN, infinito ni un valor con decimales. */
 const numeroEntero = (valor: unknown): valor is number => typeof valor === "number" && Number.isSafeInteger(valor) && valor >= 0;
 
-/** Cómo empieza el motivo de una lectura a la que le faltan parámetros: sigue la lista de los que faltan. */
-const PREFIJO_INCOMPLETA = "la lectura está incompleta: faltan ";
-
 /**
- * Por qué una lectura no se puede comparar, o null si está completa. Sin la línea base se revisan los números y el
- * protocolo. Con ella, también tienen que estar todos sus parámetros: uno que falta no se convierte en un cambio.
+ * Por qué una lectura no se puede comparar, o null si está entera: el protocolo y los números se leen. Un parámetro
+ * que la línea base tiene y la lectura no, no es una lectura a medias: es un parámetro que la red quitó, y sale en
+ * la comparación como un cambio (`removed`).
  */
-export function problemaDeLectura(lectura: Lectura, esperados?: Record<string, unknown>): string | null {
+export function problemaDeLectura(lectura: Lectura): string | null {
   if (
     !numeroEntero(lectura.protocol) ||
     lectura.protocol < 1 ||
@@ -221,10 +219,29 @@ export function problemaDeLectura(lectura: Lectura, esperados?: Record<string, u
   }
   if (!Object.values(lectura.modified).every(numeroEntero)) return "la lectura trae un número que no se puede leer";
   if (lectura.params.protocol_version !== lectura.protocol) return "la lectura no trae un protocolo que se pueda comparar";
-  const faltantes = Object.keys(esperados ?? {}).filter(
-    (nombre) => !(nombre in lectura.params) || lectura.params[nombre] === undefined,
-  );
-  return faltantes.length > 0 ? `${PREFIJO_INCOMPLETA}${faltantes.join(", ")}` : null;
+  return null;
+}
+
+/** Un ledger cerrado hace más que esto, contra el reloj del Worker, viene de un nodo atrasado o roto. */
+export const ATRASO_MAXIMO_S = 600;
+
+/** Un ledger que dice haberse cerrado más allá de esto en el futuro, también: el reloj del nodo o el del Worker están mal. */
+export const ADELANTO_MAXIMO_S = 120;
+
+/**
+ * Si el ledger de la lectura es de ahora, o null. Se mide por la hora de cierre y no por el número de ledger: un
+ * número solo se puede comparar con otro guardado, y el guardado puede estar atrasado, adelantado o ser de otra red
+ * (testnet vuelve a empezar de tanto en tanto, con una hora de cierre fresca y un ledger bajo).
+ */
+export function problemaDeFrescura(lectura: Lectura, ahoraMs: number): string | null {
+  const diferencia = Math.floor(ahoraMs / 1000) - lectura.closeTime;
+  if (diferencia > ATRASO_MAXIMO_S) {
+    return `el nodo devolvió un ledger cerrado hace ${Math.round(diferencia / 60)} minutos, más viejo que el límite de ${ATRASO_MAXIMO_S / 60}`;
+  }
+  if (-diferencia > ADELANTO_MAXIMO_S) {
+    return `el nodo devolvió un ledger que dice haberse cerrado dentro de ${Math.round(-diferencia / 60)} minutos: el reloj del nodo o el del vigilante no andan bien`;
+  }
+  return null;
 }
 
 /**
@@ -286,8 +303,6 @@ export interface Avisado {
 
 /** Lo que el paso recuerda de poder mirar una red, aparte de los cambios que ya avisó. */
 export interface ObservacionRed {
-  /** El último ledger de una lectura completa aceptada. Uno anterior no vuelve a compararse. */
-  ultimoLedger: number;
   /** Vueltas seguidas sin una lectura completa y actualizada. */
   sinMirar: number;
   /** Si ya salió el aviso de esta racha. */
@@ -316,8 +331,9 @@ export const estadoVacio = (): EstadoProtocolo => ({ v: 1, el: {} });
 function observacionDe(valor: unknown): ObservacionRed | null {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
   const o = valor as Record<string, unknown>;
-  if (!numeroEntero(o.ultimoLedger) || !numeroEntero(o.sinMirar) || typeof o.avisoSinMirar !== "boolean") return null;
-  return { ultimoLedger: o.ultimoLedger, sinMirar: o.sinMirar, avisoSinMirar: o.avisoSinMirar };
+  // Un estado guardado por una versión anterior trae además `ultimoLedger`: se ignora.
+  if (!numeroEntero(o.sinMirar) || typeof o.avisoSinMirar !== "boolean") return null;
+  return { sinMirar: o.sinMirar, avisoSinMirar: o.avisoSinMirar };
 }
 
 /** El estado a partir del texto del KV. Lo que no se entiende se descarta, entrada por entrada. */
@@ -355,7 +371,7 @@ export function estadoDe(texto: string): EstadoProtocolo {
     }
     if (Object.keys(observadas).length > 0) estado.observadas = observadas;
   }
-  const base = observacionDe(j.miradaBase ? { ultimoLedger: 0, ...(j.miradaBase as Record<string, unknown>) } : null);
+  const base = observacionDe(j.miradaBase);
   if (base) estado.miradaBase = { sinMirar: base.sinMirar, avisoSinMirar: base.avisoSinMirar };
   return estado;
 }
@@ -394,24 +410,15 @@ export interface ConsignaProtocolo {
   /** Por qué no se pudo leer cada red que falta. */
   fallas: Record<string, string>;
   base: LineaBase;
+  /** La hora del reloj del Worker, en milisegundos: con ella se sabe si el ledger leído es de ahora. */
+  ahora: number;
   /** Lo avisado hasta ahora. */
   estado: EstadoProtocolo;
-}
-
-/** Un ledger que retrocedió más de lo que es un nodo atrasado: la red se reinició o el RPC es otra instancia. */
-export interface ReinicioDeLedger {
-  red: string;
-  /** El último ledger que se había aceptado. */
-  de: number;
-  /** El ledger de la lectura que se aceptó en su lugar. */
-  a: number;
 }
 
 export interface RondaProtocolo {
   avisos: Aviso[];
   errores: ErrorDeRed[];
-  /** Las redes cuyo ledger retrocedió de golpe y cuya lectura se aceptó igual. */
-  reinicios: ReinicioDeLedger[];
   /** Lo que queda después de la ronda: lo nuevo avisado más lo que se conserva de antes. */
   siguiente: EstadoProtocolo;
 }
@@ -468,30 +475,6 @@ function mensajeDe(red: string, cambios: Cambio[], otraVez: string[]): { asunto:
 /** Seis vueltas de diez minutos sin lectura son una hora sin vigilancia. */
 export const VUELTAS_SIN_MIRAR_PARA_AVISAR = 6;
 
-/**
- * Cuánto puede retroceder el ledger de una lectura y seguir siendo un nodo atrasado (se descarta). Más que eso es un
- * reinicio de la red (testnet vuelve a empezar de tanto en tanto) o un RPC que es otra instancia: se acepta.
- */
-export const LEDGERS_DE_ATRASO_TOLERADO = 20;
-
-/** Cuánto tiene que avanzar el último ledger para que valga una escritura sola: 600 ledgers son una hora. */
-export const LEDGERS_PARA_GUARDAR = 600;
-
-/**
- * Si el estado que queda es distinto del guardado como para escribirlo. Un avance del último ledger de hasta
- * `LEDGERS_PARA_GUARDAR` no cuenta por sí solo: lo demás (la racha, los avisos, la observación) sí, y un ledger que
- * retrocede (un reinicio) también.
- */
-export function hayQueGuardar(antes: EstadoProtocolo, despues: EstadoProtocolo): boolean {
-  const comparable = copiaDeEstado(despues);
-  for (const [red, observacion] of Object.entries(comparable.observadas ?? {})) {
-    const previa = antes.observadas?.[red];
-    const avance = observacion.ultimoLedger - (previa?.ultimoLedger ?? 0);
-    if (previa && avance >= 0 && avance <= LEDGERS_PARA_GUARDAR) observacion.ultimoLedger = previa.ultimoLedger;
-  }
-  return textoDeEstado(antes) !== textoDeEstado(comparable);
-}
-
 /** Copia el estado para que una ronda no pise lo leído del KV mientras decide. */
 function copiaDeEstado(estado: EstadoProtocolo): EstadoProtocolo {
   const copia: EstadoProtocolo = { v: 1, el: { ...estado.el } };
@@ -502,7 +485,7 @@ function copiaDeEstado(estado: EstadoProtocolo): EstadoProtocolo {
   return copia;
 }
 
-const observacionInicial = (): ObservacionRed => ({ ultimoLedger: 0, sinMirar: 0, avisoSinMirar: false });
+const observacionInicial = (): ObservacionRed => ({ sinMirar: 0, avisoSinMirar: false });
 
 const observacionAnterior = (estado: EstadoProtocolo, red: string): ObservacionRed => estado.observadas?.[red] ?? observacionInicial();
 
@@ -510,16 +493,24 @@ function guardarObservacion(estado: EstadoProtocolo, red: string, observacion: O
   estado.observadas = { ...(estado.observadas ?? {}), [red]: observacion };
 }
 
+/**
+ * Una lectura buena borra la observación de la red: sin racha no hay nada que recordar, y así un estado sano es
+ * siempre el mismo texto y el KV no se escribe en cada vuelta.
+ */
+function reiniciarObservacion(estado: EstadoProtocolo, red: string): void {
+  if (!estado.observadas) return;
+  const { [red]: _borrada, ...resto } = estado.observadas;
+  if (Object.keys(resto).length > 0) estado.observadas = resto;
+  else delete estado.observadas;
+}
+
 /** El aviso por una racha sin lectura de una red. No afirma que el protocolo ni los costos hayan cambiado. */
 function avisoSinRed(red: string, motivo: string, seguidas: number): Aviso {
-  const faltan = motivo.startsWith(PREFIJO_INCOMPLETA)
-    ? ` Si una versión nueva del protocolo quitó esos parámetros, actualizá la línea base con node scripts/vigilar-red.mjs --actualizar-base --red ${red}.`
-    : "";
   return {
     red,
     tipo: "sin-red",
     asunto: `El vigilante no puede mirar la red (${red})`,
-    texto: `El vigilante lleva ${seguidas} vueltas seguidas sin poder mirar ${red}. Motivo: ${motivo}. Revisá el nodo y el registro del vigilante.${faltan}`,
+    texto: `El vigilante lleva ${seguidas} vueltas seguidas sin poder mirar ${red}. Motivo: ${motivo}. Revisá el nodo y el registro del vigilante.`,
   };
 }
 
@@ -556,7 +547,7 @@ export function vigilarSinBase(o: { estado: EstadoProtocolo; motivo: string }): 
     });
   }
   siguiente.miradaBase = actual;
-  return { avisos, errores: [{ red: "testnet y mainnet", motivo: o.motivo }], reinicios: [], siguiente };
+  return { avisos, errores: [{ red: "testnet y mainnet", motivo: o.motivo }], siguiente };
 }
 
 /**
@@ -568,8 +559,7 @@ export function vigilarSinBase(o: { estado: EstadoProtocolo; motivo: string }): 
 export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProtocolo> {
   const avisos: Aviso[] = [];
   const errores: ErrorDeRed[] = [];
-  const reinicios: ReinicioDeLedger[] = [];
-  // Lo avisado se conserva por omisión. Las rachas y el último ledger se actualizan aparte, aunque no haya cambios.
+  // Lo avisado se conserva por omisión. Las rachas se actualizan aparte, aunque no haya cambios.
   const siguiente = copiaDeEstado(o.estado);
   if (o.estado.miradaBase) {
     if (o.estado.miradaBase.avisoSinMirar) {
@@ -604,35 +594,15 @@ export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProto
       );
       continue;
     }
-    const problema = problemaDeLectura(lectura, baseRed.params);
+    const problema = problemaDeLectura(lectura) ?? problemaDeFrescura(lectura, o.ahora);
     if (problema) {
       anotarFalla(red, problema, siguiente, avisos, errores);
       continue;
     }
-    const anteriorObservacion = observacionAnterior(o.estado, red);
-    const retroceso = anteriorObservacion.ultimoLedger - lectura.ledger;
-    if (retroceso > 0 && retroceso <= LEDGERS_DE_ATRASO_TOLERADO) {
-      anotarFalla(
-        red,
-        `el nodo devolvió el ledger ${lectura.ledger}, más viejo que el último visto (${anteriorObservacion.ultimoLedger})`,
-        siguiente,
-        avisos,
-        errores,
-      );
-      continue;
-    }
-    // Un retroceso mayor no es un nodo atrasado: la red se reinició o el RPC es otra instancia. Se acepta y el
-    // último ledger parte de ahí; el paso lo deja escrito en el registro.
-    if (retroceso > LEDGERS_DE_ATRASO_TOLERADO) {
-      reinicios.push({ red, de: anteriorObservacion.ultimoLedger, a: lectura.ledger });
-    }
 
-    // Solo una lectura completa y no atrasada reinicia la racha y actualiza el último ledger visto.
-    guardarObservacion(siguiente, red, {
-      ultimoLedger: lectura.ledger,
-      sinMirar: 0,
-      avisoSinMirar: false,
-    });
+    // Solo una lectura entera y de ahora reinicia la racha.
+    const anteriorObservacion = observacionAnterior(o.estado, red);
+    reiniciarObservacion(siguiente, red);
     if (anteriorObservacion.avisoSinMirar) {
       avisos.push({
         red,
@@ -668,5 +638,5 @@ export async function vigilarProtocolo(o: ConsignaProtocolo): Promise<RondaProto
     if (anterior && anterior.base === huellaBase) siguiente.el[red] = anterior;
     else if (anterior) delete siguiente.el[red];
   }
-  return { avisos, errores, reinicios, siguiente };
+  return { avisos, errores, siguiente };
 }

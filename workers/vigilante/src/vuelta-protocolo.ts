@@ -5,18 +5,18 @@
  * cada diez minutos y sin depender del horario de GitHub.
  *
  * Cómo va la ronda:
- *  1. Lee del KV lo avisado, el último ledger válido y las rachas sin lectura, en la entrada `protocolo`.
+ *  1. Lee del KV lo avisado y las rachas sin lectura, en la entrada `protocolo`.
  *  2. Mira los canales: sin por dónde avisar, termina (no da nada por avisado, y la red no se le pide).
  *  3. Le pide la línea base al portero (`GET /v1/patrocinio/linea-base`), de lectura y sin llaves. Si no la
  *     contesta, no pide nada a la red y suma una vuelta sin mirar: a la sexta avisa, y al volver avisa la recuperación.
- *  4. Lee cada red con dos pedidos chicos (`getLatestLedger` y los ajustes). Una caída, una lectura a medias o un
- *     ledger atrasado cuentan como vuelta sin mirar y no generan aviso de cambio. El estado anterior se conserva.
+ *  4. Lee cada red con dos pedidos chicos (`getLatestLedger` y los ajustes). Una caída, una lectura sin protocolo o
+ *     con un número ilegible, y un ledger cuya hora de cierre no es de ahora (hace más de 10 minutos o más de 2
+ *     minutos en el futuro, contra el reloj del Worker) cuentan como vuelta sin mirar y no generan aviso de cambio.
+ *     Un parámetro que la línea base tiene y la red ya no, en cambio, sí es un cambio (`removed`).
  *  5. Compara y decide (la lógica en `protocolo.ts`): un aviso por cambio o por seis vueltas sin mirar, una sola vez
  *     por racha, y uno corto al recuperar. Todo aviso cuenta si sale por al menos un canal. Si no sale por ninguno,
- *     se deshace solo su marca y se reintenta, sin perder los contadores ni el último ledger.
- *  6. Guarda todo junto (una escritura, y solo si cambió algo más que el último ledger: este solo vale una escritura
- *     cuando avanza más de 600 ledgers o retrocede de golpe). Un ledger que retrocede hasta 20 es un nodo atrasado y
- *     se descarta; uno que retrocede más es un reinicio de la red: la lectura se acepta y queda dicho en el registro.
+ *     se deshace solo su marca y se reintenta, sin perder los contadores.
+ *  6. Guarda todo junto (una escritura, y solo si cambió el estado: lo avisado, una racha o una observación).
  *
  * La comparación usa el `fetch` y el reloj que le pasan (`Dependencias`), igual que la vuelta: las pruebas la
  * corren con los de mentira y ninguna toca una red de verdad.
@@ -31,7 +31,6 @@ import {
   type RondaProtocolo,
   estadoDe,
   estadoVacio,
-  hayQueGuardar,
   lineaBaseDe,
   leerRed,
   textoDeEstado,
@@ -190,7 +189,7 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
           }
         }),
       );
-      ronda = await vigilarProtocolo({ redes: Object.keys(REDES), lecturas, fallas, base: base.base, estado });
+      ronda = await vigilarProtocolo({ redes: Object.keys(REDES), lecturas, fallas, base: base.base, ahora: dep.ahora(), estado });
     }
 
     // Las lecturas a medias o atrasadas quedan en el mismo registro que un corte del nodo. Ninguna da aviso de cambio.
@@ -198,12 +197,8 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
       if (REDES[error.red]) registrar("protocolo-sin-red", { red: error.red, motivo: error.motivo });
     }
 
-    for (const reinicio of ronda.reinicios) {
-      registrar("protocolo-ledger-retrocedio", { red: reinicio.red, de: reinicio.de, a: reinicio.a });
-    }
-
     // 5. Mandar por los canales de siempre. La ronda ya deja el estado como si todo hubiera salido, así que un aviso
-    // que no sale por ningún canal deshace solo su propia marca. Los contadores y el último ledger sí se conservan.
+    // que no sale por ningún canal deshace solo su propia marca. Los contadores sí se conservan.
     for (const aviso of ronda.avisos) {
       const mensaje: Mensaje = { asunto: aviso.asunto, texto: aviso.texto };
       let salieron = 0;
@@ -226,14 +221,18 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
         else delete ronda.siguiente.miradaBase;
       } else if (aviso.tipo === "sin-base" && ronda.siguiente.miradaBase) {
         ronda.siguiente.miradaBase.avisoSinMirar = estado.miradaBase?.avisoSinMirar ?? false;
-      } else if (aviso.tipo === "sin-red" || aviso.tipo === "recuperada-red") {
+      } else if (aviso.tipo === "sin-red") {
         const observacion = ronda.siguiente.observadas?.[aviso.red];
         if (observacion) observacion.avisoSinMirar = estado.observadas?.[aviso.red]?.avisoSinMirar ?? false;
+      } else if (aviso.tipo === "recuperada-red") {
+        // La lectura buena había borrado la racha: vuelve como estaba, para que la recuperación se avise en la próxima.
+        const anterior = estado.observadas?.[aviso.red];
+        if (anterior) ronda.siguiente.observadas = { ...(ronda.siguiente.observadas ?? {}), [aviso.red]: { ...anterior } };
       }
     }
 
     // 6. Guardar estado y marcas en una escritura. Si falla, la vuelta siguiente reintenta lo que no quedó marcado.
-    if (hayQueGuardar(estado, ronda.siguiente)) {
+    if (textoDeEstado(estado) !== textoDeEstado(ronda.siguiente)) {
       try {
         await env.MEMORIA.put(CLAVE_PROTOCOLO, textoDeEstado(ronda.siguiente));
       } catch {
