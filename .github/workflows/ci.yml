@@ -96,6 +96,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Un aviso alto o crítico en una dependencia de producción frena el pedido que lo trae (issue 273): con este paso
+      # falla `calidad` y con ella `web`. Las de desarrollo no viajan al sitio ni a los servicios y no se miran acá.
+      - name: Avisos de seguridad de las dependencias de producción
+        run: pnpm audit --prod --audit-level=high
       - run: pnpm typecheck
       # `pnpm typecheck` mira solo `src/`. Cada servicio tiene su tsconfig.json, con los tipos de
       # Cloudflare de workers/tipos-cf.d.ts y sin sus pruebas, que ya corren en `pruebas`. Se miran
