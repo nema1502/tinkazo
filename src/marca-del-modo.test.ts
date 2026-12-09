@@ -90,9 +90,27 @@ describe("la marca del modo en la cabecera", () => {
 
   // Medido con scripts/medir-cabecera-oficial.mjs sobre el build del ensayo: sin estas reglas, con el botón la cuenta caía a
   // una segunda fila entre 320 y 374 px y entre 461 y 560 px. La medida de verdad es la del navegador; esto cuida que no se borren.
-  it("con el botón, la fila del logo se angosta: un idioma, la cuenta en su cara, sin borde repetido y la llama sola debajo de 350 px", () => {
+  it("con el botón, la fila del logo se angosta: los dos idiomas, la cuenta en su cara, sin borde repetido y la llama sola debajo de 350 px", () => {
     const cuerpos = (media: string, selector: string) => enMedia(media, selector).map((r) => normal(r.cuerpo)).join(" ");
-    expect(esconde(cuerpos("@media (max-width: 700px)", "header .bar:has(button.netbadge) .langs button.on"))).toBe(true);
+    // Los dos botones del idioma se muestran siempre: ninguna regla esconde al elegido (issue 265).
+    const escondenOn = todas
+      .filter((r) => esconde(r.cuerpo))
+      .flatMap((r) => r.selector.split(",").map(normal))
+      .filter((sel) => sel.includes(".langs button.on"));
+    expect(escondenOn).toEqual([]);
+    // En los celulares más angostos el botón se angosta y un ::after devuelve el blanco de toque hacia el lado libre.
+    const angosta = enMedia("@media (max-width: 374px)", "header .bar:has(button.netbadge) .langs button")[0];
+    expect(angosta).toBeDefined();
+    expect(normal(angosta!.cuerpo)).toMatch(/min-width:\s*0/);
+    expect(normal(angosta!.cuerpo)).toMatch(/padding:\s*4px 6px/);
+    const alLado = enMedia("@media (max-width: 374px)", "header .bar:has(button.netbadge) #l-es::after")[0];
+    expect(alLado).toBeDefined();
+    expect(normal(alLado!.cuerpo)).toMatch(/left:\s*-13px/);
+    expect(normal(alLado!.cuerpo)).toMatch(/right:\s*0/);
+    // De 461 a 560 px se repite la versión compacta de la marca, como en 460 px o menos.
+    const marcaCompacta = enMedia("@media (min-width: 461px) and (max-width: 560px)", "header .auth button.netbadge")[0];
+    expect(marcaCompacta).toBeDefined();
+    expect(normal(marcaCompacta!.cuerpo)).toMatch(/padding:\s*0 4px/);
     expect(esconde(cuerpos("@media (min-width: 461px) and (max-width: 700px)", "header .auth:has(> button.netbadge) .cuenta-chip.dentro .cc-txt"))).toBe(true);
     expect(cuerpos("@media (min-width: 461px) and (max-width: 700px)", "header .auth:has(> button.netbadge) .cuenta-chip.fuera .cc-t")).toMatch(/clip: rect\(0 0 0 0\)/);
     expect(cuerpos(MEDIA_ESCONDE, "header .auth:has(> button.netbadge:not(.bad)) .netbadge + .hello")).toMatch(/border-left: 2px solid/);

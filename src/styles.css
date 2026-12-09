@@ -3751,15 +3751,33 @@
   }
   /* Con la marca del modo como botón (cuando existe el modo Oficial) la fila del logo no entraba entre 320 y 374 px ni
      entre 461 y 560 px: idioma, marca y cuenta caían juntos a una fila nueva y la cabecera crecía 54 px (medido el 10 de
-     noviembre de 2026 sobre el build del ensayo, con ?red=oficial, en es y en). Con el botón a la vista, el borde de la
-     cuenta no repite el color del modo, que ya dice el botón; hasta 700 px el idioma muestra solo el botón del otro,
-     el que se puede elegir, y la cuenta queda en su cara o en su silueta, como en el celular; y debajo de 350 px el
-     logo es la llama sola (la palabra sigue para el lector de pantalla en el aria-label del enlace). */
+     noviembre de 2026 sobre el build del ensayo, con ?red=oficial, en es y en). Los dos botones del idioma se muestran
+     en todos los anchos; para que la fila no se parta, en los celulares más angostos el botón se angosta por debajo de
+     los 44 px de ancho y un ::after invisible devuelve el área tocable a 44 px, y de 461 a 560 px se repite la versión
+     compacta de la marca y se aprietan los huecos, como en 460 px o menos. La cuenta queda en su cara o en su silueta,
+     como en el celular, y debajo de 350 px el logo es la llama sola (la palabra sigue para el lector de pantalla en el
+     aria-label del enlace). */
   @media (max-width: 760px), (min-width: 1101px) and (max-width: 1439.98px) {
     header .auth:has(> button.netbadge:not(.bad)) .netbadge + .hello { border-left: 2px solid var(--ink); }
   }
-  @media (max-width: 700px) {
-    header .bar:has(button.netbadge) .langs button.on { display: none; }
+  /* El botón del idioma elegido se muestra también con el botón del modo. En los celulares más angostos los dos botones
+     se angostan (min-width 0) y un ::after invisible, que no se dibuja, extiende el área tocable a 44 px hacia el lado
+     libre, sin pisar el otro botón. El alto ya lo da la regla de 44 o 48 px. */
+  @media (max-width: 374px) {
+    header .bar:has(button.netbadge) { column-gap: 4px; }
+    header .bar:has(button.netbadge) .header-lado, header .bar:has(button.netbadge) .pg-lado { gap: 2px; }
+    header .bar:has(button.netbadge) .langs { gap: 0; }
+    header .bar:has(button.netbadge) .langs button { position: relative; min-width: 0; padding: 4px 6px; }
+    header .bar:has(button.netbadge) #l-es::after { content: ""; position: absolute; top: 0; bottom: 0; left: -13px; right: 0; }
+    header .bar:has(button.netbadge) #l-en::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; right: -13px; }
+  }
+  /* De 461 a 560 px la cabecera vuelve a sus medidas anchas y, con el botón del modo, el grupo de la derecha no entraba:
+     se repite la versión compacta de la marca y se aprietan los huecos, como en 460 px o menos. */
+  @media (min-width: 461px) and (max-width: 560px) {
+    header .bar:has(button.netbadge) { column-gap: 8px; }
+    header .bar:has(button.netbadge) .header-lado, header .bar:has(button.netbadge) .pg-lado { gap: 6px; }
+    header .bar:has(button.netbadge) .auth { gap: 4px; }
+    header .auth button.netbadge { font-size: 14px; padding: 0 4px; letter-spacing: 0.02em; }
   }
   @media (min-width: 461px) and (max-width: 700px) {
     header .auth:has(> button.netbadge) .cuenta-chip.fuera, header .auth:has(> button.netbadge) .cuenta-chip.ocupado { padding: 4px 10px; }

@@ -1733,6 +1733,9 @@ export const T: Record<Lang, Dict> = {
     verifHow3: "Los detalles técnicos están en Cómo funciona y en Seguridad",
     verifHow3B: "Acá no hacen falta. La página principal tampoco los necesita.",
     verifHowSeg: "Seguridad y límites →",
+    // El nombre de cada botón de idioma, en su idioma y en el de la página (issue 265).
+    langEs: "Español (español)",
+    langEn: "English (inglés)",
     // --- La portada, la herramienta y Cómo funciona (3 de octubre de 2026).
     navSortear: "Sortear",
     navComo: "Cómo funciona",
@@ -4947,6 +4950,9 @@ export const T: Record<Lang, Dict> = {
     verifHow3: "The technical details are in How it works and in Security",
     verifHow3B: "You don't need them here. The home page doesn't need them either.",
     verifHowSeg: "Security and limits →",
+    // The name of each language button, in its own language and in the page's (issue 265).
+    langEs: "Español (Spanish)",
+    langEn: "English (English)",
     // --- La portada, la herramienta y Cómo funciona (3 de octubre de 2026).
     navSortear: "Draw",
     navComo: "How it works",
