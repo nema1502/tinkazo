@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { guardarCupon } from "../stellar/cupon-guardado";
 
 /**
  * Lo que dice la página al entrar con una cuenta nueva de Google en Oficial (`wallet-ui.ts`), según
@@ -138,6 +139,20 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     expect(aviso()).toContain("Ana");
     expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
     expect(h.contar).not.toHaveBeenCalled();
+  });
+
+  it("prendida, con un cupón guardado: la entrada se calla mientras se abre el paso, y se cuenta al abrirse", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    expect(guardarCupon("K7M29QXA4HTR")).toBe(true);
+    let abrir: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValue(new Promise<boolean>((r) => (abrir = r)));
+    await entrarConGoogle();
+    expect(aviso()).toBe("");
+    expect(h.contar).not.toHaveBeenCalled();
+    abrir(true);
+    await asentar();
+    expect(h.contar).toHaveBeenCalledWith("abrio", "mainnet");
+    expect(aviso()).toBe("");
   });
 
   it.each([
