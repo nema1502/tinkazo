@@ -43,12 +43,18 @@
  *
  * Si se queda o avanza se decide antes y como sin tomados, con el mismo azar:
  * cuántos están tomados no lo cambia nunca, y adónde avanza tampoco (el libre
- * que pidió el azar). Si avanza y ese libre no entra con el arrastre de siempre
+ * que pidió el azar). Si avanza y ese libre no entra con el arrastre medido
  * (una racha larga de tomados detrás del trabado, en un Siguiente premio con
- * casi todos los premios ya dados), avanza igual, con un arrastre propio de ese
- * caso (`Q_RARO`): se traba todavía andando y pasa por encima de la racha.
- * Hasta la revisión de la rama (vuelta 3) se quedaba por falta de lugar, y con
- * seis tomados seguidos detrás del trabado el trabado ganaba siempre.
+ * casi todos los premios ya dados), avanza igual: el último tramo suma vueltas
+ * enteras hasta la forma de siempre (`Q_PISO` cuenta cuándo no alcanza). Hasta
+ * la revisión de la rama (vuelta 3) se quedaba por falta de lugar, y con seis
+ * tomados seguidos detrás del trabado el trabado ganaba siempre.
+ *
+ * Lo que no se puede esconder: entre la traba y la parada final el tiempo es
+ * fijo, así que la velocidad al trabarse crece con lo que falta recorrer
+ * después. Un avance largo se traba más rápido que uno corto, y el que se
+ * queda, más despacio que todos, como en el giro de siempre. Esconderlo
+ * pediría trabarse en un tomado o mover la hora de la traba.
  */
 import { COMPLETO, NOMBRA_BAJO_DE, type TiemposGiro } from "./wheel-beats";
 
@@ -62,23 +68,26 @@ export const L_MIN = 5;
  */
 export const L_TOPE = L_MIN + 24;
 /**
- * Con `evitar`, lo que le falta puede crecer para pasar por encima de los tomados, pero solo mientras el último tramo
- * aguante lo medido (`aguantaElArrastre`): arrancar a menos de 0,75 de la velocidad a fondo y dejar al menos 1,2 s (en el
- * reloj del giro) a menos de 2,5 gajos por segundo para nombrar. Hasta la revisión de la rama (vuelta 2) crecía sin
- * techo y llegaba a 180 gajos, con el último tramo arrancando más rápido que a fondo. Esto es solo un techo de cuentas.
+ * Con `evitar`, lo que le falta puede crecer para pasar por encima de los tomados: en el caso de siempre, solo mientras
+ * el último tramo aguante lo medido (`aguantaElArrastre`: arrancar a menos de 0,75 de la velocidad a fondo y dejar al
+ * menos 1,2 s, en el reloj del giro, a menos de 2,5 gajos por segundo para nombrar); en el caso raro, sin arrancar nunca
+ * más rápido que a fondo (`Q_PISO`). Hasta la revisión de la rama (vuelta 2) crecía sin techo y el último tramo podía
+ * arrancar más rápido que a fondo. Esto es solo un techo de cuentas.
  */
-export const L_LIMITE = 120;
+export const L_LIMITE = 200;
 /** El último tramo que se arrastra `C` gajos en `D` segundos con la forma `q`: aguanta lo medido. */
 export function aguantaElArrastre(q: number, C: number, D: number): boolean {
   const vc = ((q + 1) * C) / D;
   return vc < 0.75 * W0 && D * Math.min(1, NOMBRA_BAJO_DE / vc) ** (1 / q) >= 1.2;
 }
 /**
- * El arrastre propio del caso raro: cuando para pasar por encima de una racha larga de tomados no entra ningún libre con
- * el arrastre de siempre, la forma baja hasta acá (más pareja: la rueda llega a la traba todavía andando), y si con eso
- * tampoco entra, el último tramo suma vueltas enteras. Sigue frenando todo el tiempo, sin volver para atrás.
+ * El caso raro, cuando para pasar por encima de una racha larga de tomados el libre que pidió el azar no entra con el
+ * arrastre medido: el último tramo suma vueltas enteras hasta tener la forma de siempre (de `Q_MIN` en adelante, que
+ * frena parejo hasta pararse), sin arrancar nunca más rápido que a fondo. Solo si ni así entra (con grupos y casi todos
+ * ya ganaron, más de unos 13 gajos por recorrer después de trabarse) la forma baja, hasta acá como mucho. Hasta la
+ * revisión de la rama (vuelta 4) bajaba siempre hasta 0,25 y la rueda frenaba en seco.
  */
-const Q_RARO = 0.25;
+const Q_PISO = 0.6;
 /** La forma del arrastre hasta la parada falsa: la velocidad baja como (1 - x) a esta potencia. */
 const Q0 = 1.6;
 /** Sin parada falsa, la forma del arrastre va entre estas dos: con 1 baja parejo; con 3,5, frena pronto y se arrastra mucho. */
@@ -102,8 +111,10 @@ export interface WheelMotion {
   gajosDespues: number;
   /** En la parada falsa: si se queda en el gajo nombrado. */
   seQueda: boolean;
-  /** Si avanzó por encima de una racha larga de tomados con el arrastre propio de ese caso (`Q_RARO`). */
+  /** Si avanzó por encima de una racha larga de tomados con lo que el arrastre medido no cubría (el caso raro). */
   forzado: boolean;
+  /** La forma del último tramo: la velocidad baja como (1 - x) a esta potencia. */
+  forma: number;
 }
 
 export interface WheelMotionInput {
@@ -251,6 +262,8 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     };
     /** La forma del arrastre que deja `d` para después de `ti.hold`, con lo que le falta `l`. */
     const forma = (l: number, d: number): number => Math.log(l / d) / Math.log(1 / resto) - 1;
+    /** La velocidad al empezar el último tramo en el caso raro, para ganar `j` gajos más allá con lo que le falta `l`. */
+    const arranqueRaro = (j: number, l: number): number => ((forma(l, trasRaro(j, l)) + 1) * l) / (ti.lock - ti.creep);
     // Con k = 0 y mucho por recorrer, lo mínimo que avanza (el piso) puede dejar la traba en el gajo de antes, y gana el
     // siguiente: es un avance de uno. Si ese gajo es de quien ya ganó, avanza igual, al libre más cercano: así se queda o
     // avanza exactamente como sin tomados.
@@ -262,13 +275,20 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
         Math.max(1, k),
         (j, l) => avance(j, u, 1, 0.12, 0.88) <= l * resto ** (Q_MIN + 1),
         (j, l) => aguantaElArrastre(forma(l, tras(j, l)), l, ti.lock - ti.creep),
-        // El caso raro: la forma propia, más pareja, hasta `Q_RARO`; si no alcanza, vueltas enteras.
+        // El caso raro: vueltas enteras hasta la forma de siempre mientras no arranque más rápido que a fondo, y solo si ni
+        // así entra, la forma más pareja que haga falta, no menos de `Q_PISO`.
         (j) => {
-          while (forma(L, trasRaro(j, L)) < Q_RARO && L + span <= L_LIMITE) L += span;
+          while (forma(L, trasRaro(j, L)) < Q_MIN && L + span <= L_LIMITE && arranqueRaro(j, L + span) <= W0) L += span;
+          while (forma(L, trasRaro(j, L)) < Q_PISO && L + span <= L_LIMITE && arranqueRaro(j, L + span) <= W0) L += span;
+          // Y siempre frenando, nunca acelerando.
+          while (forma(L, trasRaro(j, L)) <= 0.1 && L + span <= L_LIMITE) L += span;
         },
       );
     }
     despues = forzado ? trasRaro(k, L) : tras(k, L);
+    // Si no queda ningún libre aparte de quien gana y lo mínimo que avanza (el piso) deja la traba en el gajo de antes, que
+    // es de quien ya ganó: avanza menos y se traba adentro del gajo que gana (vuelta 4: se había perdido este recorte).
+    if (k === 0 && tomado(Math.floor(o.landing) - Math.floor(o.landing - despues))) despues = Math.min(despues, u * 0.8);
     // La forma del arrastre que deja justo eso para después de `ti.hold`.
     q = Math.log(L / despues) / Math.log(1 / resto) - 1;
   }
@@ -321,5 +341,5 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     return ((Math.PI * despues) / (2 * d)) * Math.sin((Math.PI * (t - a)) / d);
   };
   const gajosDespues = Math.floor(o.landing) - Math.floor(o.landing - despues);
-  return { pos, speed, total: S_FULL + S_BRAKE + L, L, despues, gajosDespues, seQueda, forzado };
+  return { pos, speed, total: S_FULL + S_BRAKE + L, L, despues, gajosDespues, seQueda, forzado, forma: q };
 }

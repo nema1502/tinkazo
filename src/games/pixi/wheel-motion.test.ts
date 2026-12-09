@@ -342,6 +342,14 @@ describe("ruleta: sin trabarse ni amagar en quien ya ganó", () => {
           }
           // La ventana para nombrar (a menos de 2,5 gajos por segundo), en el reloj del giro, salvo en el caso raro.
           if (!r.m.forzado && hasta - bajaDe(r.m, 2.5, ti.creep, hasta) < 1.2) fallas.push(`${caso}: deja menos de 1,2 s para nombrar`);
+          // El caso raro con la forma de siempre (vuelta 4: con 0,25 frenaba en seco): de 1 en adelante, salvo con más de
+          // doce gajos por recorrer después de trabarse, y nunca tan pareja que deje de frenar.
+          if (r.m.forzado && !falsa) {
+            if (r.m.forma < 1 && r.m.despues <= 12) fallas.push(`${caso}: forma ${r.m.forma.toFixed(2)} con ${r.m.despues.toFixed(1)} gajos después de trabarse`);
+            if (r.m.forma <= 0.1) fallas.push(`${caso}: forma ${r.m.forma.toFixed(2)}, casi no frena`);
+            // Con la forma de siempre, se para despacio: 0,2 s antes de pararse va a menos de 1,5 gajos por segundo.
+            if (r.m.forma >= 1 && r.m.speed(ti.lock - 0.2) > 1.5) fallas.push(`${caso}: 0,2 s antes de pararse va a ${r.m.speed(ti.lock - 0.2).toFixed(2)} gajos por segundo`);
+          }
         }
       }
     }
@@ -350,6 +358,31 @@ describe("ruleta: sin trabarse ni amagar en quien ya ganó", () => {
     // mirar).
     expect(mayorL).toBeGreaterThan(L_TOPE);
     expect(forzados).toBeGreaterThan(0);
+  });
+
+  it("sin libres aparte de quien gana, se traba en el gajo de quien gana, nunca en el de un tomado", () => {
+    // Vuelta 4: con todos tomados menos quien gana, el recorte que deja la traba adentro del gajo que gana se había perdido,
+    // y el piso del arrastre la dejaba en el gajo de antes, de un tomado (17 de 12.600 giros).
+    const fallas: string[] = [];
+    let casos = 0;
+    for (const ti of [COMPLETO, TIEMPOS_LUGAR, TIEMPOS_ULTIMO]) {
+      for (const n of [3, 5, 8, 12, 18, 40, 200]) {
+        for (let seed = 1; seed <= 300; seed++) {
+          for (const falsa of [false, true]) {
+            const ciclo = n > 24 ? 24 : n;
+            const ganador = (seed * 7) % ciclo;
+            const tomados = new Set(Array.from({ length: ciclo }, (_, i) => i).filter((i) => i !== ganador));
+            const r = giro(n, seed, falsa, ti, tomados);
+            const caso = `n ${n} semilla ${seed}${falsa ? " con amague" : ""}`;
+            if (r.quien(r.gajo(ti.hold)) !== r.ganador) fallas.push(`${caso}: se traba en ${r.quien(r.gajo(ti.hold))}`);
+            if (r.quien(r.gajo(ti.lock)) !== r.ganador) fallas.push(`${caso}: no para en el ganador`);
+            casos++;
+          }
+        }
+      }
+    }
+    expect(fallas.slice(0, 5)).toEqual([]);
+    expect(casos).toBeGreaterThan(10_000);
   });
 
   it("si se queda en el trabado o avanza se decide como sin tomados, con el mismo azar", () => {
