@@ -493,13 +493,40 @@ describe("el botón no queda trabado si compartir no termina", () => {
     expect(linea()).not.toContain("Tarjeta bajada");
   });
 
-  it("si el dibujo no termina nunca, también se suelta a los 20 segundos", async () => {
-    const m = crear({ compu: () => true, dibujo: () => new Promise(() => undefined) });
+  it("el tope de 20 segundos es solo de la hoja: un dibujo lento no se corta, y a los 25 termina y comparte", async () => {
+    const m = crear({ compartir: "comparte", dibujo: () => new Promise((r) => window.setTimeout(() => r(PNG), 25_000)) });
     llenarHastaElFinal();
     clic("ccp-tarjeta");
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(ocupado()).toEqual(OCUPADO);
+    expect(linea()).not.toContain("Algo no salió");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(m.compartidas).toHaveLength(1);
     expect(ocupado()).toEqual(LIBRE);
+  });
+
+  it("si el dibujo no termina nunca, a los 60 segundos dice Algo no salió y suelta el botón", async () => {
+    const m = crear({ compu: () => true, dibujo: () => new Promise(() => undefined) });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(ocupado()).toEqual(OCUPADO);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ocupado()).toEqual(LIBRE);
+    expect(linea()).toBe("Algo no salió. Probá de nuevo.");
     expect(m.bajadas).toHaveLength(0);
+  });
+
+  it("volver la página a la vista mientras se dibuja no suelta el botón: eso es solo con la hoja abierta", async () => {
+    const m = crear({ compartir: "comparte", dibujo: () => new Promise((r) => window.setTimeout(() => r(PNG), 5_000)) });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    visibilidad("hidden");
+    visibilidad("visible");
+    expect(ocupado()).toEqual(OCUPADO);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(m.compartidas).toHaveLength(1);
   });
 
   it("al volver la página a la vista se suelta antes, y lo que llegue después no baja nada", async () => {
