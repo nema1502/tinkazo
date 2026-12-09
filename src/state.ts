@@ -1,4 +1,5 @@
-import { normalCarrera, normalGuajojo, segundosDe } from "./duraciones";
+import { girosDeLaRuleta, normalCarrera, normalGuajojo, segundosDe, segundosRuleta } from "./duraciones";
+import { enStand } from "./ensayo-modo";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
 
 /**
@@ -425,6 +426,17 @@ export function takeShowGate(): Promise<void> | null {
   return g;
 }
 
+/**
+ * Cuántos premios van en el primer show cuando todavía no se sorteó (issue 424): uno, salvo donde todos van juntos. El
+ * ensayo y una campaña lo dicen con la cantidad sellada (una función, porque se sella después); al salir vuelve a uno.
+ * Con el resultado a la vista manda el resultado (`paceSeconds`).
+ */
+let premiosEnShow: number | (() => number) = 1;
+export function setPremiosEnShow(n: number | (() => number)): void {
+  premiosEnShow = n;
+}
+const premiosDelShow = (): number => Math.max(1, typeof premiosEnShow === "function" ? premiosEnShow() : premiosEnShow);
+
 /** El factor por el que se multiplica el tiempo del juego en curso. */
 export const paceFactor = (): number => {
   if (nominal <= 0) return 1;
@@ -446,6 +458,15 @@ export const currentPace = (): Pace => ritmo();
  * que está preparando un evento y quiere saber cuánto va a durar la pantalla.
  */
 export const paceSeconds = (p: Pace): number => {
+  // La ruleta con varios premios en un solo show gira una vez por premio, del 1.º al 3.º, y promete lo que eso suma
+  // (issue 424, `ruleta-giros.ts`). Los premios del show: los del resultado (uno si la sala los ve de a uno, con
+  // Siguiente premio), o antes de sortear, los que dice quien sabe que van todos juntos (el ensayo, una campaña). El motor
+  // anterior gira una vez, y el stand también.
+  if (app.game === "wheel" && app.frozen && params.get("motor") !== "clasico" && !enStand()) {
+    const premios = app.drawn ? (app.drawn.revelados !== undefined ? 1 : app.drawn.winners.length) : premiosDelShow();
+    const giros = girosDeLaRuleta(premios, app.frozen.names.length, enStand());
+    if (giros > 1) return segundosRuleta(PACES[p], giros) + (conCuenta(p) ? CUENTA_SECONDS : 0);
+  }
   // La carrera de hasta 30 promete según cuánta gente corre; el resto, lo de siempre.
   // (El motor anterior, con `?motor=clasico`, no tiene pelotón: ahí vale lo de todos.)
   const propio =

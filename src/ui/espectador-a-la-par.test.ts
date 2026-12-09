@@ -207,6 +207,28 @@ describe("el celular a la par de la sala", () => {
     expect(telon()).toBeNull();
   });
 
+  it("con la ruleta y tres premios promete la duración de los tres giros, y con uno, la de siempre (issue 424)", async () => {
+    // El celular juega los premios todos en un show: con la ruleta gira una vez por cada uno, del 1.º al 3.º. Su promesa
+    // es la que usa para esperar lo grabado y para Lo que salió (`paceSeconds`, con el resultado que arma él mismo).
+    // Lo sellado dice tres premios, como el enlace.
+    const leer = async (): Promise<Registro> => {
+      const r = registro();
+      return { ...r, sello: { ...(r.sello as NonNullable<Registro["sello"]>), numWinners: 3 } };
+    };
+    abrir(datos({ g: "wheel", w: 3 }), { leer });
+    await vi.advanceTimersByTimeAsync(NACE + 1_000 - Date.now());
+    expect(app.game).toBe("wheel");
+    expect(app.drawn?.winners).toHaveLength(3);
+    expect(paceSeconds("normal")).toBe(66);
+  });
+
+  it("con la ruleta y un premio, 41 s en Normal, como siempre", async () => {
+    abrir(datos({ g: "wheel", w: 1 }));
+    await vi.advanceTimersByTimeAsync(NACE + 1_000 - Date.now());
+    expect(app.drawn?.winners).toHaveLength(1);
+    expect(paceSeconds("normal")).toBe(41);
+  });
+
   it("al terminar su show, Lo que salió, con los ganadores calculados", async () => {
     abrir(datos());
     await vi.advanceTimersByTimeAsync(NACE + 20_000 - Date.now());

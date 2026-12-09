@@ -71,6 +71,37 @@ describe("lo que promete el selector", () => {
     for (const [i, p] of RITMOS.entries()) for (const n of [2, 3, 8, 18]) expect(promesa(p, n, n), `${p} ${n}`).toBe(tabla["1 premio"]?.[i]);
   });
 
+  it("lo que dice el selector para la ruleta sale de los premios del show (paceSeconds)", () => {
+    const { app } = state;
+    const nombres = Array.from({ length: 18 }, (_, i) => `Persona ${i + 1}`);
+    app.game = "wheel";
+    app.frozen = { names: nombres, listHash: "00", ts: 0, at: "", prize: "", round: 1, numWinners: 3 };
+    try {
+      // Antes de sortear, en el sorteo normal los premios se ven de a uno: lo de un premio.
+      app.drawn = null;
+      state.setPremiosEnShow(1);
+      expect(state.paceSeconds("normal")).toBe(41);
+      // En el ensayo y en una campaña van todos juntos: lo dicen con la cantidad sellada.
+      state.setPremiosEnShow(() => app.frozen?.numWinners ?? 1);
+      expect([state.paceSeconds("rapido"), state.paceSeconds("normal"), state.paceSeconds("epico")]).toEqual([45, 66, 73]);
+      // Con el resultado manda el resultado: de a uno con Siguiente premio, todos juntos sin él (el celular, Ver de nuevo).
+      app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2, 3], revelados: 1 };
+      expect(state.paceSeconds("normal")).toBe(41);
+      app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2, 3] };
+      expect(state.paceSeconds("normal")).toBe(66);
+      app.drawn = { beacon: { round: 1, randomness: "00", signature: "00" }, winners: [1, 2] };
+      expect(state.paceSeconds("normal")).toBe(55);
+      // Otro juego, lo de siempre.
+      app.game = "trompo";
+      expect(state.paceSeconds("normal")).toBe(41);
+    } finally {
+      state.setPremiosEnShow(1);
+      app.frozen = null;
+      app.drawn = null;
+      app.game = "race";
+    }
+  });
+
   it("la escena fija con tres premios, sin tarjeta ni cuenta, dura cerca de lo prometido", () => {
     // El primer giro, estirado como el de un premio (con el tope de estiramiento en Épico), la cadena y el sostén del cartel.
     const SOSTEN = 3;

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CARRERA_FIJOS, CARRERA_TARJETA, hayPeloton, normalCarrera, normalGuajojo, segundosDe } from "./duraciones";
+import { CARRERA_FIJOS, CARRERA_TARJETA, girosDeLaRuleta, hayPeloton, normalCarrera, normalGuajojo, segundosDe } from "./duraciones";
 import { duracionNominal } from "./games/llamas/carrera-show";
+import { extraRuleta } from "./games/pixi/ruleta-giros";
 
 describe("normalCarrera: cuánto dura la carrera según la gente", () => {
   it("con menos de dos no hay a quién contar; con 8 o menos no hay grupo que se eche", () => {
@@ -46,6 +47,21 @@ describe("normalCarrera: cuánto dura la carrera según la gente", () => {
 });
 
 describe("los auditores prometen lo mismo que el juego", () => {
+  it("la tabla de la ruleta de audit-rigor es lo que suma la cadena (issue 424)", () => {
+    const fuente = readFileSync(new URL("../scripts/audit-rigor.mjs", import.meta.url), "utf8");
+    const m = /const EXTRA_RULETA = (\{[^}]*\});/.exec(fuente);
+    expect(m).not.toBeNull();
+    const tabla = new Function(`return (${m?.[1] ?? "{}"})`)() as Record<number, number>;
+    expect(Object.keys(tabla).map(Number).sort()).toEqual([2, 3]);
+    for (const giros of [2, 3]) expect(tabla[giros]).toBeCloseTo(extraRuleta(giros), 9);
+    // Y cuántas veces gira, con la misma regla que el juego.
+    const giros = /const girosDeLaRuleta = \(nw, gente\) => \(([^;]*)\);/.exec(fuente)?.[1] ?? "";
+    const enElAuditor = new Function("nw", "gente", `return (${giros});`) as (nw: number, gente: number) => number;
+    for (const [nw, gente] of [[1, 18], [2, 18], [3, 18], [5, 18], [18, 18], [3, 3], [2, 3], [12, 200], [12, 2]] as const) {
+      expect(enElAuditor(nw, gente), `${nw} premios entre ${gente}`).toBe(girosDeLaRuleta(nw, gente, false));
+    }
+  });
+
   it("la tabla de audit-rigor es la de normalCarrera", () => {
     const fuente = readFileSync(new URL("../scripts/audit-rigor.mjs", import.meta.url), "utf8");
     const m = /const NORMAL_CARRERA = (\{[^}]*\});/.exec(fuente);
@@ -62,8 +78,12 @@ describe("la portada no baja el show de la carrera", () => {
   // importar es `carrera-duracion.ts`, y ese solo las medidas, las tandas y los tiempos.
   const importes = (archivo: string): string[] => [...readFileSync(new URL(archivo, import.meta.url), "utf8").matchAll(/^\s*(?:import|export)\s[^"']*?from\s*["']([^"']+)["']/gm)].map((m) => m[1] as string);
 
-  it("duraciones.ts solo importa carrera-duracion y guajojo-duracion", () => {
-    expect(importes("./duraciones.ts").sort()).toEqual(["./games/llamas/carrera-duracion", "./games/pixi/guajojo-duracion"]);
+  it("duraciones.ts solo importa carrera-duracion, guajojo-duracion y ruleta-giros", () => {
+    expect(importes("./duraciones.ts").sort()).toEqual(["./games/llamas/carrera-duracion", "./games/pixi/guajojo-duracion", "./games/pixi/ruleta-giros"]);
+  });
+  it("ruleta-giros.ts solo trae los tramos del giro, y esos no importan nada", () => {
+    expect(importes("./games/pixi/ruleta-giros.ts")).toEqual(["./wheel-beats"]);
+    expect(importes("./games/pixi/wheel-beats.ts")).toEqual([]);
   });
   it("guajojo-duracion.ts no importa nada: ni Pixi, ni el kit, ni el DOM", () => {
     expect(importes("./games/pixi/guajojo-duracion.ts")).toEqual([]);
