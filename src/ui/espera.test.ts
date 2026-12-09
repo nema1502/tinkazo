@@ -35,13 +35,11 @@ interface Opcion {
   encaja?: boolean;
 }
 
-/** Los juegos del panel, en el orden en que los recomienda esta gente (7 personas: la Chovena y el Teleférico no encajan). */
+/** Los juegos del panel, en el orden en que los recomienda esta gente (7 personas: todos encajan; con 20, 50 o más, el trompo y el sapo dejan de encajar). */
 const BASE = [
   { game: "race", nombre: "Carrera de llamas", rango: "2–200", recomendado: true },
   { game: "sapo", nombre: "Sapo", rango: "2–40", recomendado: true },
   { game: "trompo", nombre: "Trompo", rango: "2–14", recomendado: true },
-  { game: "chovena", nombre: "Chovena", rango: "8–80", recomendado: false },
-  { game: "teleferico", nombre: "Teleférico", rango: "16–200", recomendado: false },
   { game: "wheel", nombre: "Ruleta", rango: "2–200", recomendado: false },
   { game: "pinata", nombre: "Piñata", rango: "2–200", recomendado: false },
 ];
@@ -50,7 +48,7 @@ const juegos = (base: typeof BASE = BASE): Opcion[] => base.map((j) => ({ ...j, 
 
 function armarPagina(): void {
   // El selector de la página queda detrás de la espera. El panel no lo mira: sabe si un juego tiene captura por el catálogo.
-  document.body.innerHTML = ["race", "sapo", "chovena", "wheel"]
+  document.body.innerHTML = ["race", "sapo", "trompo", "wheel"]
     .map(
       (g) =>
         `<button id="g-${g}"><img class="sel-img sel-osc" src="/juegos/selector/${g}.webp" alt="" /><img class="sel-img sel-cla" src="/juegos/selector/${g}-light.webp" alt="" /><span>${g}</span></button>`,
@@ -392,16 +390,17 @@ describe("mientras gira", () => {
 
   it("el panel avisa que gira: las tarjetas que no pueden salir se distinguen y el botón queda en marcha", async () => {
     h.semilla = 5;
-    const { panel } = await abrirEspera();
+    const cincuenta = Array.from({ length: 50 }, (_, i) => `Persona ${i + 1}`);
+    const { panel } = await abrirEspera(1, { nombres: cincuenta });
     expect(panel.classList.contains("girando")).toBe(false);
     expect(botonAzar().hasAttribute("aria-disabled")).toBe(false);
     botonAzar().click();
     vi.advanceTimersByTime(300);
     expect(panel.classList.contains("girando")).toBe(true);
     expect(botonAzar().getAttribute("aria-disabled")).toBe("true");
-    // Con 7 personas la Chovena y el Teleférico no pueden salir: son las únicas sin la marca de "en juego".
+    // Con 50 personas el sapo (hasta 40) y el trompo (hasta 14) no pueden salir: son los únicos sin la marca de "en juego".
     const sinMarca = [...panel.querySelectorAll<HTMLElement>("[data-game]")].filter((c) => c.dataset.enJuego === undefined).map((c) => c.dataset.game);
-    expect(sinMarca.sort()).toEqual(["chovena", "teleferico"]);
+    expect(sinMarca.sort()).toEqual(["sapo", "trompo"]);
     correrLaAnimacion();
     // Al cerrar no queda nada de la marca de giro.
     expect(panel.classList.contains("girando")).toBe(false);
@@ -423,22 +422,22 @@ describe("mientras gira", () => {
   });
 
   it("la luz da la vuelta: con las tarjetas en una grilla, el recorrido sigue el orden del ángulo y no el de la lista", async () => {
-    // Siete tarjetas en cuatro columnas: jsdom no tiene diseño, así que cada tarjeta dice dónde está según su lugar.
+    // Cinco tarjetas en dos columnas: jsdom no tiene diseño, así que cada tarjeta dice dónde está según su lugar.
     Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
       const caja = (left: number, top: number, width: number, height: number): DOMRect =>
         ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
-      if (this.classList.contains("espera-juegos-lista")) return caja(0, 0, 800, 320);
+      if (this.classList.contains("espera-juegos-lista")) return caja(0, 0, 400, 480);
       const lista = this.parentElement;
       if (this.classList.contains("espera-juego-op") && lista?.classList.contains("espera-juegos-lista")) {
         const i = [...lista.children].indexOf(this);
-        return caja((i % 4) * 200, Math.floor(i / 4) * 160, 190, 150);
+        return caja((i % 2) * 200, Math.floor(i / 2) * 160, 190, 150);
       }
       return rectOriginal.call(this);
     };
     h.semilla = 12345;
     const { panel } = await abrirEspera();
-    const centroDe = (i: number): { x: number; y: number } => ({ x: (i % 4) * 200 + 95, y: Math.floor(i / 4) * 160 + 75 });
-    const enOrden = enRueda(catalogo(), (j) => centroDe(catalogo().findIndex((c) => c.game === j.game)), { x: 400, y: 160 });
+    const centroDe = (i: number): { x: number; y: number } => ({ x: (i % 2) * 200 + 95, y: Math.floor(i / 2) * 160 + 75 });
+    const enOrden = enRueda(catalogo(), (j) => centroDe(catalogo().findIndex((c) => c.game === j.game)), { x: 200, y: 240 });
     // Con 7 personas la luz pasa por las que encajan, en este orden de vuelta.
     expect(enOrden.map((j) => j.game)).not.toEqual(catalogo().map((j) => j.game));
     const esperado = elegirAlAzar(enOrden, NOMBRES.length, h.semilla, "race");
@@ -709,7 +708,7 @@ describe("los premios que se sortean", () => {
     expect(salieron).toContain("pinata");
   });
 
-  it("con 13 premios no salen ni la carrera ni el sapo, y nunca la Chovena ni el Teleférico (7 personas)", async () => {
+  it("con 13 premios no salen ni la carrera ni el sapo", async () => {
     const { elegirJuego, panel } = await abrirEspera(13);
     const salieron = new Set<string>();
     for (let semilla = 0; semilla < 60; semilla++) salieron.add(sortearUna(elegirJuego, panel, semilla).quedo);
@@ -726,9 +725,10 @@ describe("los premios que se sortean", () => {
 
 describe("cuando no hay a dónde ir, Sorprendeme no se ofrece", () => {
   it("si no entra ningún juego, el botón no se ve y el panel sigue siendo el de siempre", async () => {
-    // Un panel con la carrera, la Chovena y el Teleférico, 7 personas y 9 premios: la carrera no cuenta tantos premios y las otras dos piden más gente.
-    const sinSalida = BASE.filter((j) => ["race", "chovena", "teleferico"].includes(j.game));
-    const { elegirJuego, panel } = await abrirEspera(9, { juegos: sinSalida });
+    // Un panel con la carrera y el sapo, 20 personas y 13 premios: la carrera cuenta hasta 8 y el sapo hasta 12.
+    const sinSalida = BASE.filter((j) => ["race", "sapo"].includes(j.game));
+    const veinte = Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`);
+    const { elegirJuego, panel } = await abrirEspera(13, { juegos: sinSalida, nombres: veinte });
     expect(botonAzar().hidden).toBe(true);
     expect(panel.hidden).toBe(false);
     // Un toque a pesar de todo (por teclado, por un lector de pantalla) no hace nada.
@@ -763,8 +763,9 @@ describe("cuando no hay a dónde ir, Sorprendeme no se ofrece", () => {
   });
 
   it("con un solo juego posible no se ve: la luz se quedaría quieta en la misma tarjeta", async () => {
-    // Siete personas y un panel con la carrera, la Chovena y el Teleférico: solo la carrera encaja.
-    const { elegirJuego, panel } = await abrirEspera(1, { juegos: BASE.filter((j) => ["race", "chovena", "teleferico"].includes(j.game)) });
+    // Cincuenta personas y un panel con la carrera, el sapo y el trompo: solo la carrera encaja.
+    const cincuenta = Array.from({ length: 50 }, (_, i) => `Persona ${i + 1}`);
+    const { elegirJuego, panel } = await abrirEspera(1, { nombres: cincuenta, juegos: BASE.filter((j) => ["race", "sapo", "trompo"].includes(j.game)) });
     expect(botonAzar().hidden).toBe(true);
     botonAzar().click();
     vi.advanceTimersByTime(5000);
@@ -773,8 +774,9 @@ describe("cuando no hay a dónde ir, Sorprendeme no se ofrece", () => {
   });
 
   it("con dos posibles se ve, y alterna: cada toque pasa al otro", async () => {
-    const dos = BASE.filter((j) => ["race", "sapo", "chovena"].includes(j.game));
-    const { elegirJuego, panel } = await abrirEspera(1, { juegos: dos });
+    const dos = BASE.filter((j) => ["race", "sapo", "trompo"].includes(j.game));
+    const veinte = Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`);
+    const { elegirJuego, panel } = await abrirEspera(1, { juegos: dos, nombres: veinte });
     expect(botonAzar().hidden).toBe(false);
     expect(sortearUna(elegirJuego, panel, 3).quedo).toBe("sapo");
     expect(sortearUna(elegirJuego, panel, 3).quedo).toBe("race");

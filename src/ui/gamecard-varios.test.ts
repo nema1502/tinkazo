@@ -12,9 +12,10 @@ import { SELECTOR } from "./recomendar";
  * clave de varios premios por convención y no tenía su texto: con dos premios o más la tarjeta la mostraba tal cual.
  */
 
-/** Los diez del selector (y, además, todo lo que el sitio sabe abrir: la demo y los auditores abren los que salieron). */
-const DIEZ: readonly Game[] = ["race", "chovena", "trompo", "pinata", "oruro", "wheel", "teleferico", "sapo", "guajojo", "toborochi"];
-const TODOS: readonly Game[] = [...new Set<Game>([...DIEZ, ...SELECTOR, ...(Object.keys(NOMBRE) as Game[]), ...JUEGOS.map((j) => j.id)])];
+/** Los siete del selector, y los que salieron el 8 de diciembre de 2026 y siguen abriendo con `?demo=` (la demo y los auditores los abren). */
+const SIETE: readonly Game[] = ["race", "trompo", "pinata", "wheel", "sapo", "guajojo", "toborochi"];
+const FUERA: readonly Game[] = ["chovena", "teleferico", "oruro"];
+const TODOS: readonly Game[] = [...new Set<Game>([...SIETE, ...FUERA, ...SELECTOR, ...(Object.keys(NOMBRE) as Game[]), ...JUEGOS.map((j) => j.id)])];
 
 /** Una clave cruda: empieza con gc o jg y no tiene un solo espacio. */
 const esCruda = (texto: string): boolean => /^(gc|jg)\S*$/.test(texto);
@@ -43,9 +44,13 @@ afterEach(() => {
 });
 
 describe("la tarjeta de cómo se juega no muestra una clave cruda", () => {
-  it("los diez del selector están entre los que se recorren", () => {
-    for (const juego of DIEZ) {
+  it("los siete del selector están entre los que se recorren, y también los que salieron", () => {
+    for (const juego of SIETE) {
       expect(SELECTOR, juego).toContain(juego);
+      expect(TODOS, juego).toContain(juego);
+    }
+    for (const juego of FUERA) {
+      expect(SELECTOR, juego).not.toContain(juego);
       expect(TODOS, juego).toContain(juego);
     }
   });

@@ -1,6 +1,6 @@
 # Guajojó
 
-Estado: **apagado en el selector** (1 de noviembre de 2026). Abre con `?demo=guajojo` y `?pose=guajojo`; entra al selector con `node scripts/nuevo-juego.mjs --encender guajojo` al pasar la batería y con el sí de quien mantiene el proyecto. Está escrito sobre el [kit de juegos](../juegos.md#cómo-nace-un-juego-el-kit): el plan es [`guajojo-plan.ts`](../../src/games/pixi/guajojo-plan.ts) (puro, con 29 pruebas) y la escena [`guajojo.ts`](../../src/games/pixi/guajojo.ts).
+Estado: **en el selector** desde el 2 de noviembre de 2026 (`selector: true` en `kit/catalogo.ts`), después de pasar la batería y con el sí de quien mantiene el proyecto, y **hasta 64 personas** desde el 8 de diciembre de 2026. También abre con `?demo=guajojo` y `?pose=guajojo`. Está escrito sobre el [kit de juegos](../juegos.md#cómo-nace-un-juego-el-kit): el plan es [`guajojo-plan.ts`](../../src/games/pixi/guajojo-plan.ts) (puro, con 29 pruebas) y la escena [`guajojo.ts`](../../src/games/pixi/guajojo.ts).
 
 Un sendero del monte de noche, visto desde atrás del grupo. Al fondo, un palo seco: es el guajojó. De día es la punta de un palo; de noche abre dos ojos amarillos. Mientras canta se camina; cuando calla, quietos: la mirada barre el sendero y al que no le alcanza el freno pisa una ramita (¡crac!) y se sienta en la hinchada. Gana quien llega de pie al amanecer. Es el parecido de «luz roja, luz verde» que se pidió en octubre, pero boliviano, sin la sombra de una serie de apuestas y sin un faro técnico.
 
@@ -10,7 +10,7 @@ Quedan dos, en un pie, a cada lado del palo. El ave corta el canto antes de la n
 
 ## Para cuántas personas
 
-Mínimo 2, ideal de 8 a 30, máximo 200. Con 3, cada uno es personaje; con 8, todos los nombres a la vista; con 18, la hinchada llena un costado; con 30, los nombres van por tandas; con más de 64 no hay lista y el primer silencio sienta a casi la mitad.
+Mínimo 2, ideal de 8 a 30, máximo 64 (el selector no lo ofrece con más: por encima nadie lo miró y el grupo es una masa de figuras diminutas; el código del plan sigue contando hasta 200, para `?demo=` y los auditores). Con 3, cada uno es personaje; con 8, todos los nombres a la vista; con 18, la hinchada llena un costado; con 30, los nombres van por tandas; con más de 64 no hay lista y el primer silencio sienta a casi la mitad.
 
 | Personas | Silencios | Show hasta el golpe (el duelo suma un silencio) | «Normal» promete (con la tarjeta de «cómo se juega» adentro) |
 |---|---|---|---|

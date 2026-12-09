@@ -35,7 +35,7 @@ function juegosDelState(): string[] {
 
 /**
  * Los juegos que hoy se pueden elegir en el selector, en el orden del selector: los botones `g-<id>` de `index.html`
- * que no están ocultos. Los dos que salieron (De pie y El Trueque) llevan `hidden` y no cuentan.
+ * que no están ocultos. Los que salieron (la chovena, el teleférico, La Entrada, De pie y El Trueque) llevan `hidden` y no cuentan.
  */
 function juegosDelSelector(): string[] {
   const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
@@ -51,17 +51,17 @@ const INSTRUMENTOS = new Set(["charango", "zampoña", "quena", "bombo", "guitarr
 const IDENTIDADES_EN_ORDEN = Object.values(IDENTIDADES);
 
 describe("la identidad musical de cada juego, en datos", () => {
-  it("los diez juegos del selector de hoy tienen su identidad, con sus ids reales, y van primero y en su orden", () => {
+  it("los siete juegos del selector de hoy tienen su identidad, con sus ids reales, y van primero y en su orden", () => {
     const selector = juegosDelSelector();
-    expect(selector).toHaveLength(10);
+    expect(selector).toHaveLength(7);
     expect(selector).toEqual(expect.arrayContaining(["guajojo", "toborochi"]));
     for (const juego of selector) expect(IDENTIDADES[juego], juego).toBeTruthy();
     expect(IDENTIDADES_DEL_SELECTOR).toEqual(selector);
-    expect(Object.keys(IDENTIDADES).slice(0, 10)).toEqual(selector);
+    expect(Object.keys(IDENTIDADES).slice(0, 7)).toEqual(selector);
   });
 
   it("cada juego del show tiene su identidad", () => {
-    // Los diez del selector y los que salieron de él pero siguen abriendo con ?demo=.
+    // Los siete del selector y los que salieron de él pero siguen abriendo con ?demo=.
     expect(IDENTIDADES_EN_ORDEN).toHaveLength(19);
     for (const juego of juegosDelState()) expect(IDENTIDADES[juego], juego).toBeTruthy();
   });
