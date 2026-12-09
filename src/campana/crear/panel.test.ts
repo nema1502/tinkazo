@@ -684,6 +684,15 @@ describe("la vista en vivo", () => {
     expect(e.defaultPrevented).toBe(false);
   });
 
+  it("si la ventana pasa a laptop con el foco en Volver, el foco va a la pestaña elegida y no queda en un botón escondido", () => {
+    const ventana = ventanaQueCambia();
+    crear();
+    clic("ccp-ver-vista");
+    expect(document.activeElement).toBe(q(".ccp-volver"));
+    ventana.aLaptop();
+    expect(document.activeElement).toBe(q('.ccp-pestana[aria-selected="true"]'));
+  });
+
   it("si la ventana pasa a laptop con la vista cerrada no cambia nada", () => {
     const ventana = ventanaQueCambia();
     crear();

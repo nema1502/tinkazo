@@ -1494,8 +1494,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function alCambiarLaConsulta(): void {
     orientarPestanas();
     if (!vistaAbierta || !enLaptop()) return;
+    // En laptop Volver se esconde: si el foco estaba en la vista (Volver, una pestaña o el espejo), pasa a la pestaña elegida.
+    const teniaElFoco = vista.contains(document.activeElement);
     vistaAbierta = false;
     pintarVista();
+    if (teniaElFoco) pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]')?.focus();
   }
   consultaDeLaptop?.addEventListener("change", alCambiarLaConsulta);
 
