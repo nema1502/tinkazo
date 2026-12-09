@@ -81,6 +81,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { accionDeLugaresCorrecta, bordeParaLoQueSigue, leerLugaresDelResultado } from "./lib/flujo-lugares.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -208,7 +209,12 @@ const MEDIR = (selReal) => `JSON.stringify((() => {
     pie: caja(pie),
     scrollX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ganadores: caja(document.getElementById('winner-cards')),
+    ganadoresTexto: (document.getElementById('winner-cards')?.textContent || '').trim(),
     primerGanador: caja(document.querySelector('#winner-cards .winner-card')),
+    lugarActual: caja(document.getElementById('lugar-actual')),
+    lugaresFijos: caja(document.getElementById('lugares-fijos')),
+    lugarTexto: (document.getElementById('lugar-actual')?.textContent || '').trim(),
+    againLeft: (document.getElementById('again-left')?.textContent || '').trim(),
     espera: caja(document.getElementById('wait-box')),
     otro: caja(document.getElementById('again-row')),
     grande: caja(document.getElementById('btn-grande')),
@@ -1065,43 +1071,113 @@ async function recorrer(browser, vista, tema, caso) {
     hayFalla(!sale.ok, "no apareció el resultado");
     await sleep(900);
     await quieto(page, 1200, 6000);
-    const real4 = caso === "sin-resto" ? REAL.comprobante : REAL.resultado;
-    const res = await paso(page, ctx, 4, caso === "sin-resto" ? "resultado, no queda nadie" : "resultado", { paso: 4, real: real4, importante: ["el primer ganador"] });
-    // "Lo que sigue" va pegado al ganador, antes de "Mostrar en grande" y de la verificación.
-    const g = res.m.ganadores;
-    const o = res.m.otro;
-    check(
-      `${quien} · 4 resultado: lo que sigue va pegado al ganador`,
-      // 110 px: entre los ganadores y lo que sigue va la línea de guardado, que con el enlace al registro ocupa tres
-      // renglones en 390 px. Una caja entera en el medio pasa de eso.
-      !!g && !!o && o.top >= g.bottom - 1 && o.top - g.bottom <= 110,
-      g && o ? `${Math.round(o.top - g.bottom)} px debajo de los ganadores` : "falta el bloque",
-    );
-    check(
-      `${quien} · 4 resultado: va antes de "Mostrar en grande" y de la verificación`,
-      !!o && !!res.m.grande && !!res.m.verifica && o.bottom <= res.m.grande.top + 1 && o.bottom <= res.m.verifica.top + 1,
-      "",
-    );
-    const t4 = res.m.real?.texto ?? "";
-    check(
-      `${quien} · 4 resultado: la acción principal es ${caso === "sin-resto" ? '"Compartir el resultado"' : '"Siguiente premio" con cuántos quedan'}`,
-      caso === "sin-resto" ? /Compartir el resultado|Share the result/.test(t4) : /Siguiente premio|Next prize/.test(t4) && /\d+/.test(t4),
-      `"${t4}"`,
-    );
-    // Lo demás es secundario: el comprobante y "usar otra lista" no llevan el color de la acción principal.
-    const clases = JSON.parse(await page.eval(`JSON.stringify({ sin: document.getElementById('btn-again-sin').className, prueba: document.getElementById('btn-proof').className, otra: document.getElementById('btn-again-nueva').className })`));
-    const esPrimario = (c) => /\bprimary\b/.test(c);
-    check(
-      `${quien} · 4 resultado: lo demás es secundario`,
-      caso === "sin-resto" ? esPrimario(clases.prueba) && !esPrimario(clases.otra) : esPrimario(clases.sin) && !esPrimario(clases.prueba) && !esPrimario(clases.otra),
-      `siguiente: ${clases.sin || "—"} · comprobante: ${clases.prueba || "—"} · otra lista: ${clases.otra || "—"}`,
-    );
+    /** La acción de "no queda nadie" cambia recién al terminar los lugares del mismo sello. */
+    const medirPasoResultado = async (nombre) => {
+      const visible = await medir(page, REAL.resultado);
+      const estado = leerLugaresDelResultado({ contador: visible.lugarActual ? visible.lugarTexto : "", boton: visible.real?.texto });
+      const real = caso === "sin-resto" && !estado?.pendientes ? REAL.comprobante : REAL.resultado;
+      return paso(page, ctx, 4, nombre, { paso: 4, real, importante: ["el primer ganador"] });
+    };
+    let res = await medirPasoResultado(caso === "sin-resto" ? "resultado, no queda nadie" : "resultado");
+
+    /** Las mismas comprobaciones valen para cada lugar, y devuelven lo que la pantalla dice que sigue. */
+    const revisarResultado = async (actual) => {
+      // "Lo que sigue" va pegado al resultado, antes de "Mostrar en grande" y de la verificación.
+      // Con lugares del mismo sello se mide desde el contador o su línea, el que termine más abajo.
+      const g = actual.m.ganadores;
+      const o = actual.m.otro;
+      const borde = bordeParaLoQueSigue(actual.m);
+      const distancia = o && borde !== null ? o.top - borde : null;
+      check(
+        `${quien}: 4 resultado: lo que sigue va pegado al ganador`,
+        // Los 110 px dejan lugar para la línea de guardado cuando no hay contador de lugares.
+        !!g && !!o && distancia !== null && distancia >= -1 && distancia <= 110,
+        distancia !== null ? `${Math.round(distancia)} px debajo del último elemento del resultado` : "falta el bloque",
+      );
+      check(
+        `${quien}: 4 resultado: va antes de "Mostrar en grande" y de la verificación`,
+        !!o && !!actual.m.grande && !!actual.m.verifica && o.bottom <= actual.m.grande.top + 1 && o.bottom <= actual.m.verifica.top + 1,
+        "",
+      );
+      const t4 = actual.m.real?.texto ?? "";
+      const lugares = leerLugaresDelResultado({ contador: actual.m.lugarActual ? actual.m.lugarTexto : "", boton: t4 });
+      const accionEsperada = lugares?.pendientes
+        ? '"Siguiente premio" con el lugar que sigue'
+        : caso === "sin-resto"
+          ? '"Compartir el resultado"'
+          : '"Siguiente premio" con cuántos quedan';
+      check(
+        `${quien}: 4 resultado: la acción principal es ${accionEsperada}`,
+        lugares?.pendientes
+          ? accionDeLugaresCorrecta({ lugares, boton: t4, linea: actual.m.againLeft })
+          : caso === "sin-resto"
+            ? /Compartir el resultado|Share the result/.test(t4)
+            : accionDeLugaresCorrecta({ lugares, boton: t4, linea: actual.m.againLeft }),
+        `"${t4}" / "${actual.m.againLeft}"`,
+      );
+      // Lo demás es secundario: el comprobante y "usar otra lista" no llevan el color de la acción principal.
+      const clases = JSON.parse(await page.eval(`JSON.stringify({
+        sin: document.getElementById('btn-again-sin').className,
+        prueba: document.getElementById('btn-proof').className,
+        otra: document.getElementById('btn-again-nueva').className,
+      })`));
+      const esPrimario = (c) => /\bprimary\b/.test(c);
+      check(
+        `${quien}: 4 resultado: lo demás es secundario`,
+        caso === "sin-resto" && !lugares?.pendientes
+          ? esPrimario(clases.prueba) && !esPrimario(clases.otra)
+          : esPrimario(clases.sin) && !esPrimario(clases.prueba) && !esPrimario(clases.otra),
+        `siguiente: ${clases.sin || "sin clase"} | comprobante: ${clases.prueba || "sin clase"} | otra lista: ${clases.otra || "sin clase"}`,
+      );
+      return lugares;
+    };
+
+    let lugares = await revisarResultado(res);
+    if (lugares?.actual != null) hayFalla(lugares.actual !== 1, `el primer contador visible es ${lugares.actual} en vez de 1`);
+    if (caso === "sin-resto" && !lugares?.pendientes) {
+      info("sin siguiente premio: queda compartir el resultado");
+      return { ok: true, page };
+    }
+
+    // Mientras la pantalla anuncie otro lugar del mismo sello, se muestra ese lugar y se vuelve a comprobar.
+    // La vuelta a la lista se espera recién cuando el último contador y el botón con cuántos quedan lo indican.
+    let lugaresMostrados = 1;
+    while (lugares?.pendientes) {
+      // El tope evita un ciclo sin fin si la pantalla no cambia. El recorrido de esta auditoría sella dos lugares.
+      hayFalla(lugaresMostrados >= 2000, "el recorrido de lugares no llegó al último");
+      if (lugares.total !== null) hayFalla(lugares.actual >= lugares.total, "el último lugar todavía anuncia otro del mismo sello");
+      const lugarAntes = JSON.stringify(res.m.lugarTexto);
+      const ganadoresAntes = JSON.stringify(res.m.ganadoresTexto);
+      await pulsar(page, ctx, REAL.resultado, "siguiente lugar del mismo sello");
+      const estadioLugar = await page.waitFor("document.getElementById('stadium').style.display === 'block'", 120000);
+      hayFalla(!estadioLugar.ok, "el siguiente lugar no abrió el estadio");
+      await sleep(1200);
+      await page.eval("document.getElementById('st-skip').click(); true");
+      const cambioDeLugar = await page.waitFor(
+        `getComputedStyle(document.getElementById('winner-box')).display !== 'none'
+          && getComputedStyle(document.getElementById('again-row')).display !== 'none'
+          && ((document.getElementById('lugar-actual').textContent || '').trim() !== ${lugarAntes}
+            || (document.getElementById('winner-cards').textContent || '').trim() !== ${ganadoresAntes})`,
+        120000,
+      );
+      hayFalla(!cambioDeLugar.ok, "Siguiente premio no mostró el lugar que sigue del mismo sello");
+      await sleep(900);
+      await quieto(page, 1200, 6000);
+      lugaresMostrados++;
+      const nombre = caso === "sin-resto" ? "resultado, no queda nadie" : `resultado, lugar ${lugaresMostrados}`;
+      res = await medirPasoResultado(nombre);
+      lugares = await revisarResultado(res);
+      if (lugares?.actual != null) {
+        const motivo = `el contador visible debía mostrar el lugar ${lugaresMostrados} y muestra el ${lugares.actual}`;
+        hayFalla(lugares.actual !== lugaresMostrados, motivo);
+      }
+    }
     if (caso === "sin-resto") {
       info("sin siguiente premio: queda compartir el resultado");
       return { ok: true, page };
     }
 
-    // 5. Siguiente premio.
+    // 5. Siguiente premio, ya sin lugares del mismo sello.
     await pulsar(page, ctx, REAL.resultado, "siguiente premio");
     const volvio = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display === 'none' && getComputedStyle(document.getElementById('again-note')).display !== 'none'", 20000);
     hayFalla(!volvio.ok, "'Siguiente premio' no devolvió a la lista");
