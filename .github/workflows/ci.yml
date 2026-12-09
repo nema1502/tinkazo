@@ -96,10 +96,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Un aviso alto o crítico en una dependencia de producción frena el pedido que lo trae (issue 273): con este paso
-      # falla `calidad` y con ella `web`. Las de desarrollo no viajan al sitio ni a los servicios y no se miran acá.
-      - name: Avisos de seguridad de las dependencias de producción
-        run: pnpm audit --prod --audit-level=high
       - run: pnpm typecheck
       # `pnpm typecheck` mira solo `src/`. Cada servicio tiene su tsconfig.json, con los tipos de
       # Cloudflare de workers/tipos-cf.d.ts y sin sus pruebas, que ya corren en `pruebas`. Se miran
@@ -164,6 +160,20 @@ jobs:
           pnpm preview --port 4173 &
           npx wait-on@9.5.1 http://localhost:4173 --timeout 60000
           node scripts/check-paginas.mjs --base http://localhost:4173
+      # Un aviso alto o crítico en una dependencia de producción frena `calidad` y con ella `web` (issue 273). Las de
+      # desarrollo no viajan al sitio ni a los servicios y no se miran acá. Va al final para que los tipos, la construcción
+      # y las comprobaciones de arriba se vean siempre. La base de avisos cambia sola: un aviso nuevo frena el primer pedido
+      # que se abre después, aunque no toque dependencias, hasta que se arregla. La salida: subir la dependencia en un
+      # pedido aparte (`pnpm update <paquete>` o `pnpm audit --fix`), y si todavía no hay versión arreglada, un override
+      # a una versión sin el aviso o, como último recurso, una excepción con fecha y motivo, también en un pedido aparte.
+      # El registro de npm a veces no contesta: se prueba tres veces, y si el rojo es por eso, se vuelve a correr el trabajo.
+      - name: Avisos de seguridad de las dependencias de producción
+        run: |
+          for intento in 1 2 3; do
+            if pnpm audit --prod --audit-level=high; then exit 0; fi
+            if [ "$intento" -lt 3 ]; then sleep 15; fi
+          done
+          exit 1
 
   # La prueba local de la sala (workers/sala/prueba-local/correr.mjs): levanta el servicio con
   # `wrangler dev`, sin red ni secretos, y lo recorre entero. Tarda unos minutos, así que corre
