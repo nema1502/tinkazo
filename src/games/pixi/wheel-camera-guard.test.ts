@@ -75,6 +75,24 @@ describe("la ruleta que gira una vez por premio", () => {
     expect(src).toContain("ganan: tAll >= T_CROWN ? gananJ : null");
   });
 
+  it("antes de cada marca nada visible depende de quién gana los premios que siguen", () => {
+    // `numeroDe` trae a todos los ganadores desde el arranque. Lo que se dibuja con él (medallas, insignias) nace
+    // escondido, y el lugar para la medalla se hace recién cuando sale: si no, una fila más angosta delata.
+    const fila = sinComentarios.split(/\r?\n/).find((l) => /const maxW = colW - \(36 \* k/.test(l)) ?? "";
+    expect(fila).not.toBe("");
+    expect(fila).not.toMatch(/numero|hgt \* 0\.75/);
+    expect(sinComentarios).toMatch(/fila\.nm\.scale\.set\(Math\.min\(1, \(gano \? fila\.maxWm : fila\.maxW\) \/ fila\.ancho\)\)/);
+    expect(sinComentarios).toMatch(/panelRows\.push\(\{[^}]*maxW, maxWm: m \? maxW - rh \* 0\.8 : maxW/);
+    expect(cuerpo("setPanel")).toContain("pr.maxW / pr.txt.width");
+    expect(cuerpo("setPanel")).not.toContain("maxWm");
+    expect(cuerpo("medallasDelPanel")).toMatch(/\(ve \? pr\.maxWm : pr\.maxW\)/);
+    // Y el renglón apagado queda como con un premio hasta la primera medalla.
+    expect(cuerpo("mediaLuz")).toMatch(/const opaco = conMarcas && \(anteriores\.length > 0 \|\| vueltas\.some\(\(W\) => W\.didMarca\)\);/);
+    for (const linea of sinComentarios.split(/\r?\n/).filter((l) => /numeroDe\.get\(/.test(l))) {
+      expect(linea).not.toMatch(/scale|maxW|width|position/);
+    }
+  });
+
   it("los sonidos de después se cancelan al cerrar el estadio", () => {
     expect(sinComentarios).not.toMatch(/(^|[^.\w])setTimeout\(\(\) =>/m);
     expect(sinComentarios).toContain("S.onCleanup(() => pendientes.forEach((x) => clearTimeout(x)));");

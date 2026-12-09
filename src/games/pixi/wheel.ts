@@ -88,9 +88,10 @@ interface PanelRow {
   /** La medalla de quien ya ganó, con su número (issue 424): solo con varios premios en el show. */
   medalla: Container | null;
   numero: Text | null;
-  /** Alto del renglón, y el ancho que queda para el nombre después de la barra de color. */
+  /** Alto del renglón, y el ancho que queda para el nombre después de la barra de color (sin la medalla y con ella). */
   h: number;
   maxW: number;
+  maxWm: number;
   barW: number;
   /** Índice de la persona en la lista, o -1 si el renglón está vacío. */
   idx: number;
@@ -288,6 +289,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   let capaMarca: Container | null = null;
   /** La medalla de cada renglón de la columna de nombres, para quien ya ganó. */
   let medallasFila: (Container | null)[] = [];
+  /** El nombre de esas filas, con su ancho entero y lo que le queda sin la medalla y con ella. */
+  let nombresFila: ({ nm: Text; ancho: number; maxW: number; maxWm: number } | null)[] = [];
   /** Las insignias de la placa grande, por número de premio: «Premio 2 de 3». */
   let insignias = new Map<number, Container>();
   /** La insignia que la placa muestra ahora (0, ninguna), para acomodar el nombre solo cuando cambia. */
@@ -417,7 +420,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       row.visible = false;
       panel.addChild(row);
       const maxW = colW - barW - 24 * k;
-      panelRows.push({ row, fondo, lugar, bar, txt, medalla: m?.cont ?? null, numero: m?.num ?? null, h: rh, maxW: m ? maxW - rh * 0.8 : maxW, barW, idx: -1 });
+      // El lugar de la medalla se hace recién cuando sale (`medallasDelPanel`): antes del primer premio la placa es la de un premio.
+      panelRows.push({ row, fondo, lugar, bar, txt, medalla: m?.cont ?? null, numero: m?.num ?? null, h: rh, maxW, maxWm: m ? maxW - rh * 0.8 : maxW, barW, idx: -1 });
     }
     S.hud.addChild(panel);
   }
@@ -427,14 +431,15 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
    * renglón entero transparente, la medalla de otro premio se veía a través del renglón de alguien que no ganó.
    */
   function mediaLuz(pr: PanelRow, apagado: boolean): void {
-    if (!conMarcas) {
-      pr.row.alpha = apagado ? 0.5 : 1;
-      return;
-    }
     const a = apagado ? 0.5 : 1;
-    pr.bar.alpha = a;
-    pr.txt.alpha = a;
-    if (pr.medalla) pr.medalla.alpha = a;
+    // Opaco solo con medallas en la rueda: antes de la primera marca, como con un premio.
+    const opaco = conMarcas && (anteriores.length > 0 || vueltas.some((W) => W.didMarca));
+    pr.row.alpha = opaco ? 1 : a;
+    if (!conMarcas) return;
+    const b = opaco ? a : 1;
+    pr.bar.alpha = b;
+    pr.txt.alpha = b;
+    if (pr.medalla) pr.medalla.alpha = b;
   }
 
   /** Pone en la placa a las personas del gajo `g`, una por renglón. Quien ya ganó va a media luz, con su número. */
@@ -586,6 +591,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // La columna de nombres (o una placa grande), fija en la pantalla.
     rows = [];
     medallasFila = [];
+    nombresFila = [];
     const k = u;
     if (G.col) {
       const colW = G.cx - R - 90 * k;
@@ -604,9 +610,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         const nm = S.text(shorten(names[i] ?? "", 22), { fontSize: Math.min(26 * k, hgt * 0.36), fontWeight: "800", fill: S.dark ? CREAM : INK });
         nm.anchor.set(0, 0.5);
         nm.position.set(36 * k + av + 12 * k, hgt / 2);
-        // Con la medalla de quien ganó, el nombre deja lugar a la derecha.
+        // Con la medalla de quien ganó, el nombre deja lugar a la derecha, pero recién cuando la medalla sale (`draw`):
+        // `numeroDe` ya trae a quienes ganan los premios que siguen, y una fila más angosta antes de su marca los delataba.
         const numero = conMarcas ? numeroDe.get(i) : undefined;
-        const maxW = colW - (36 * k + av + 26 * k) - (numero !== undefined ? hgt * 0.75 : 0);
+        const maxW = colW - (36 * k + av + 26 * k);
+        const ancho = nm.width;
         if (nm.width > maxW) nm.scale.set(maxW / nm.width);
         row.addChild(bgr, bar, sp, nm);
         if (numero !== undefined) {
@@ -615,7 +623,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
           m.visible = false;
           row.addChild(m);
           medallasFila[i] = m;
-        } else medallasFila[i] = null;
+          nombresFila[i] = { nm, ancho, maxW, maxWm: maxW - hgt * 0.75 };
+        } else {
+          medallasFila[i] = null;
+          nombresFila[i] = null;
+        }
         row.position.set(40 * k, y0 + i * (hgt + gap));
         S.hud.addChild(row);
         rows.push(row);
@@ -1256,6 +1268,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const gano = conMarcas && ganoYa(i);
       const medallaFila = medallasFila[i];
       if (medallaFila) medallaFila.visible = gano;
+      const fila = nombresFila[i];
+      if (fila) fila.nm.scale.set(Math.min(1, (gano ? fila.maxWm : fila.maxW) / fila.ancho));
       r.alpha = (gano ? 0.5 : 1) * (close ? Math.max(0, 1 - (hl - ti.creep) * 2) : 1);
     });
     // La placa, solo cuando se puede leer: girando cambiaba treinta veces por
@@ -1324,6 +1338,9 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       const ve = numero !== undefined && (ganoYa(pr.idx) || (V.didMarca && pr.idx === V.plan.ganador));
       pr.medalla.visible = ve;
       if (ve && pr.numero.text !== String(numero)) pr.numero.text = String(numero);
+      // El nombre le deja lugar a la medalla recién cuando la medalla sale.
+      const ancho = pr.txt.width / pr.txt.scale.x;
+      pr.txt.scale.set(Math.min(1, (ve ? pr.maxWm : pr.maxW) / ancho));
     }
   }
 
