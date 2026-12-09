@@ -14,7 +14,7 @@ El portero de mainnet paga las comisiones de sellar y sortear. Si los créditos 
 2. Pide `GET https://pm.tinkazo.app/v1/patrocinio/estado` con la clave de operar (`Authorization: Bearer ...`), como el flujo de GitHub.
 3. Revisa la respuesta con **la misma lógica que el flujo de GitHub**: `scripts/lib/revision-portero.mjs`, un módulo puro (sin nada de Node) que importan los dos. No hay una copia.
 4. Decide a quién avisar de qué, y manda.
-5. Guarda todo junto en el KV (una escritura como mucho).
+5. Guarda todo junto en el KV (una escritura como mucho, y solo si cambió el estado).
 
 ## Cuándo avisa
 
@@ -54,7 +54,7 @@ Con la variable `RESUMEN_CADA_HORAS` se pide el resumen cada N horas (de 1 a 24)
 
 ## La memoria
 
-Una sola entrada del KV (`MEMORIA`, clave `memoria`), escrita una vez por vuelta:
+La vuelta del portero usa una entrada del KV (`MEMORIA`, clave `memoria`), escrita una vez por vuelta. El paso de la red usa la clave `protocolo` en ese mismo espacio, sin un almacén nuevo:
 
 | Campo | Qué guarda |
 | --- | --- |
@@ -144,22 +144,21 @@ Además de la vuelta del portero, cada vuelta engancha un paso propio: el protoc
 
 La lógica vive en dos módulos que no tocan la vuelta ni `mensaje.ts`, siguiendo el patrón aditivo de las cuentas (issue 177):
 
-- `src/protocolo.ts`: la lógica, sin red ni KV ni Cloudflare. Las mismas reglas del detector (diferencia campo por campo contra la línea base, huella de cada estado con sha256 del JSON canónico, un aviso por cambio y una sola vez) y las pruebas comparan sus resultados una por una con `scripts/lib/vigilar-red.mjs`, para que no se separen. No lo importa directo porque esa librería usa cosas de Node (`node:crypto` y, por los umbrales, `node:fs`) que en un Worker no hay. La lectura de una red son dos pedidos chicos (`getLatestLedger` y los ajustes): el vigilante no mira los niveles del estado, solo el protocolo y los costos, así que no pide el ledger de ayer ni calcula pendientes.
+- `src/protocolo.ts`: la lógica, sin red ni KV ni Cloudflare. La comparación es la del detector (diferencia campo por campo contra la línea base, huella de cada estado con sha256 del JSON canónico, un aviso por cambio y una sola vez) y las pruebas comparan esas piezas una por una con `scripts/lib/vigilar-red.mjs`, para que no se separen. Lo que el detector no hace y el vigilante sí: validar que lo leído sea de ahora y pasar al siguiente RPC cuando uno contesta 200 con algo que no sirve (el detector solo cambia de nodo cuando uno no contesta). No lo importa directo porque esa librería usa cosas de Node (`node:crypto` y, por los umbrales, `node:fs`) que en un Worker no hay. La lectura de una red son dos pedidos chicos (`getLatestLedger` y los ajustes): el vigilante no mira los niveles del estado, solo el protocolo y los costos, así que no pide el ledger de ayer ni calcula pendientes.
 - `src/vuelta-protocolo.ts`: el paso (`pasoProtocolo(env, dep)`). Lee la línea base del portero, lee las dos redes en paralelo, decide, manda lo que sale y guarda. No se puede caer (todo queda anotado en el registro con `protocolo-…`) y no toca la memoria de la vuelta: lo avisado va en su entrada propia del KV (`protocolo`, al lado de `memoria`).
 
-El criterio, igual que en el detector:
+El criterio de comparación es el del detector, con la validación de frescura y el salto de nodos que se cuentan abajo:
 
 - protocolo y costos iguales a la línea base: no avisa nada, y la corrida termina sin pedir nada más;
 - un cambio de protocolo o de costo: un aviso por red, que nombra el parámetro con el antes y el luego, hasta que se actualice la base (con `node scripts/vigilar-red.mjs --actualizar-base --red <red>` y el despliegue del portero con la base nueva);
-- la red caída no es un cambio: dice por qué no pudo leer, no avisa, y lo que ya se avisó se conserva.
+- la red caída, una lectura sin protocolo o con un número ilegible, y un ledger que no es de ahora no son un cambio: se descartan, dicen por qué no se pudo mirar y conservan lo que ya se avisó. Un ledger no es de ahora si su hora de cierre es de hace más de 10 minutos o de más de 2 minutos en el futuro, contra el reloj del Worker: es de un nodo atrasado o roto. Se mide por la hora y no por el número de ledger, así que un reinicio de testnet (ledger bajo, hora fresca) se compara solo y avisa si cambió algo. La validación corre dentro de cada pedido al RPC: un nodo que contesta 200 con un ledger viejo, sin `closeTime` o `protocolVersion`, con un número ilegible o sin ajustes, o con ajustes de un nodo atrasado (su `latestLedger` a más de 12 ledgers atrás del ledger ya leído) cuenta como caído y se prueba con el siguiente de la lista (mainnet tiene tres). El segundo pedido prueba primero el mismo nodo del primero y, si cae a otro, la lectura se rehace con el ledger de ese otro. El reloj del Worker se mira una vez por vuelta, así que un nodo ya aceptado no se tira por los segundos que tardó el segundo pedido. Solo si ninguno sirve la vuelta cuenta como no poder mirar, y el motivo dice qué falló en cada nodo y en qué campo.
+- un parámetro que la línea base tiene y la red ya no, con la lectura entera, sí es un cambio: avisa en esa vuelta como `removed` (por ejemplo, cuando un protocolo nuevo quita un parámetro).
+- seis vueltas seguidas sin poder mirar, una hora con la vuelta de diez minutos, mandan un aviso con el motivo. Sale una vez por racha y por red, o una vez si falta la línea base para las dos. Cuando vuelve una lectura completa y actualizada, la racha se reinicia y, si había avisado, sale otro aviso corto de recuperación.
+
+El aviso de cambio queda escrito en voseo y recuerda que actualizar la línea base no despliega nada por sí solo: cualquier despliegue pide la palabra de quien lleva la operación.
 
 Un aviso cuenta como avisado si salió por al menos un canal: un canal que no anda (por ejemplo un Telegram mal configurado) no repite el correo cada diez minutos, y el canal que falló queda en el registro como `error-envio`. Si no salió por ninguno, no se marca y la vuelta siguiente lo reintenta.
 
-**El paso no corre solo**: hace falta el enchufe en el Cron Trigger, que quien integra o despliega agrega en `src/index.ts`, dentro de `scheduled` y al lado de la vuelta del portero:
+**El paso ya corre en cada vuelta**: `src/index.ts` lo llama dentro de `scheduled`, después de la vuelta del portero. La entrada `protocolo` del KV guarda lo avisado y las rachas sin lectura, para no repetir avisos. Se escribe solo cuando el estado cambia de verdad (un aviso, una racha que empieza, avanza o termina): con la red sana y sin cambios no se escribe en ninguna vuelta. Un estado guardado por una versión anterior, con `ultimoLedger`, se sigue leyendo y ese campo se ignora.
 
-```ts
-// El paso del protocolo y de los costos de la red (issue 220), al lado de la vuelta del portero:
-await pasoProtocolo(env, dependencias());
-```
-
-Las pruebas (`pnpm exec vitest run workers/vigilante/src/protocolo.test.ts workers/vigilante/src/vuelta-protocolo.test.ts`) corren con la red simulada: un RPC de mentira que contesta lo que se le pide, una línea base de mentira, el KV, el correo y Telegram de mentira. Cubren el protocolo igual (sin aviso), el protocolo nuevo (un aviso, una sola vez), un costo que cambia (un aviso, una vez), la red caída (dice por qué y no avisa), la línea base que no contesta (no pide nada a la red), el envío fallido (se reintenta y no se marca nada por avisado) y las mismas reglas contra el detector.
+Las pruebas (`pnpm exec vitest run workers/vigilante/src/protocolo.test.ts workers/vigilante/src/vuelta-protocolo.test.ts`) corren con la red simulada: un RPC de mentira que contesta lo que se le pide, una línea base de mentira, el KV, el correo y Telegram de mentira. Cubren el protocolo igual (sin aviso), el protocolo nuevo (un aviso, una sola vez), un costo que cambia (un aviso, una vez), la red caída durante seis vueltas (avisa que no puede mirar y avisa al volver), una lectura sin protocolo o con un número ilegible (se descarta), un ledger cerrado hace 15 minutos (se descarta, también en mainnet), testnet que vuelve a empezar con un ledger bajo (se compara y avisa si cambió el protocolo), un parámetro quitado (avisa `removed` en la primera vuelta), varias vueltas sanas (no escriben el KV), la línea base que no contesta (no pide nada a la red), el envío fallido (se reintenta y no se marca nada por avisado) y las mismas reglas contra el detector.

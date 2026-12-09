@@ -482,4 +482,14 @@ describe("el aviso del protocolo y de los costos de la red (issue 220)", () => {
     expect(readme).toMatch(/por al menos un canal/);
     expect(readme).not.toMatch(/solo cuenta como avisado si salió por todos los canales/);
   });
+
+  it("los README reflejan los enchufes ya hechos y el aviso cuando el vigilante no puede mirar", () => {
+    expect(readme).not.toContain("El paso no corre solo");
+    expect(readme).toContain("`scheduled`");
+    expect(readme).toContain("seis vueltas seguidas");
+    expect(readme).toContain("hora de cierre");
+    const delPortero = leer("workers/patrocinio/README.md");
+    expect(delPortero).not.toContain("El despacho de la ruta va en `src/index.ts`");
+    expect(delPortero).toContain("seis vueltas seguidas");
+  });
 });
