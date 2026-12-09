@@ -188,20 +188,19 @@ El sitio está en español boliviano con voseo, y en inglés neutro. No hay un t
 
 Dentro de los juegos el texto es de relator de partido: mayúsculas, gritos, "¡NO RESPIRA NADIE!". Eso vive solo ahí. No se filtra a la página ni a una presentación.
 
-## Los ocho juegos
+## Los siete juegos
 
-Los del selector, en su orden. Cada uno tiene su color dominante, útil si una diapositiva los muestra. Siete salen de la cultura boliviana y latinoamericana (la ruleta es de todos). De pie y El Trueque salieron del selector el 26 de octubre de 2026 y siguen abriendo con `?demo=`.
+Los del selector, en su orden. Cada uno tiene su color dominante, útil si una diapositiva los muestra. Seis salen de la cultura boliviana y latinoamericana (la ruleta es de todos). De pie y El Trueque salieron del selector el 26 de octubre de 2026, y la chovena, el teleférico y La Entrada el 8 de diciembre de 2026: siguen abriendo con `?demo=`.
 
 | Juego | Color | En una frase |
 |---|---|---|
 | Carrera de llamas | Naranja y magenta | Ocho carriles por la cordillera |
 | Sapo | Madera, con la argolla amarilla y los aros de los cinco | La rana del cajón: la última argolla cae en el agujero de quien gana |
 | Trompo | Tierra, con trompos de los cinco | El ruedo de tiza: chocan y se caen hasta el mano a mano |
-| Chovena | Tierra colorada y tipoy blanco con las cintas de los cinco | La rueda chiquitana de la mano: cuando se corta la música, el que trastabilla sale |
 | Piñata | Los cinco, en conos | Cada palo tira caramelos; el último que queda adentro gana |
 | Ruleta | Los cinco, en gajos | La de siempre, pero que se ve girar con dos personas |
-| Teleférico | Los de las líneas, sobre un atardecer | Un convoy de cabinas por grupos: en cada estación baja un grupo entero |
-| Carnaval de Oruro | Rojo de las máscaras y amarillo, de noche | Una comparsa de la Diablada que se queda cuadra por cuadra hasta el Socavón |
+| Guajojó | Monte verde oscuro de noche, con los ojos amarillos del palo | El sendero: cuando el ave calla todos quedan quietos y al que cruje se le acaba el camino |
+| El Toborochi | Atardecer morado con flores rosadas | El árbol de Santa Cruz en flor: el surazo se lleva flores y el colibrí se posa en una |
 
 ## Lo boliviano
 
@@ -226,7 +225,7 @@ Todos medidos, no estimados. Si se actualizan, se actualizan acá también.
 | Tests del protocolo en TypeScript | 27 |
 | Tests de TypeScript en total | 196 |
 | Comprobaciones por juego del auditor | 20 |
-| Juegos | 8 |
+| Juegos | 7 |
 | Espera entre sellar y sortear, modo libre | 10 segundos |
 | Espera si el sorteo se ancla en Stellar | 45 segundos |
 | Dependencias para sortear | 3 (RPC de Stellar, relays de drand, la wallet del organizador) |
