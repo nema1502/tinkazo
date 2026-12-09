@@ -11,7 +11,7 @@ import type { TarjetaDeCampana } from "../tarjeta-para-compartir";
 import { TEXTOS_CAMPANA } from "../textos";
 import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
 import { CLAVE_DE_GUARDADO, formularioInicial, type FormularioDeCampana } from "./estado";
-import { type Creador, type DepsDelCreador, montarCreador, noSePuedeCompartir } from "./panel";
+import { type Creador, type DepsDelCreador, montarCreador, seBajaTrasFallar } from "./panel";
 
 const AHORA = Date.UTC(2026, 10, 18, 15, 0);
 const LA_PAZ = "America/La_Paz";
@@ -31,10 +31,30 @@ interface Mundo {
 }
 
 /**
- * Cómo se porta el navegador al compartir: no sabe, comparte, no puede con ese archivo (y lo dice antes o al compartir), la
- * persona cierra la hoja, no deja (el toque se venció) o falla por otra cosa (ya hay una hoja abierta).
+ * Cómo se porta el navegador al compartir: no sabe, comparte, no puede con ese archivo (y lo dice antes, o al compartir con un
+ * TypeError), la persona cierra la hoja (AbortError), ya hay una hoja abierta (InvalidStateError), no deja porque se venció el
+ * toque (NotAllowedError), el destino falla (DataError, como en Chrome de Android) o un navegador de una app tira un error común.
  */
-type Compartir = "no-sabe" | "comparte" | "no-puede" | "no-puede-al-compartir" | "cierra" | "no-deja" | "otra-falla";
+type Compartir =
+  | "no-sabe"
+  | "comparte"
+  | "no-puede"
+  | "no-puede-al-compartir"
+  | "cierra"
+  | "hoja-abierta"
+  | "no-deja"
+  | "falla-el-destino"
+  | "error-comun";
+
+/** El error que tira compartir en cada modo que falla. */
+const ERROR_AL_COMPARTIR: Partial<Record<Compartir, () => Error>> = {
+  cierra: () => new DOMException("cerró la hoja", "AbortError"),
+  "hoja-abierta": () => new DOMException("ya hay una hoja abierta", "InvalidStateError"),
+  "no-deja": () => new DOMException("sin toque", "NotAllowedError"),
+  "no-puede-al-compartir": () => new TypeError("no puede con este archivo"),
+  "falla-el-destino": () => new DOMException("el destino falló", "DataError"),
+  "error-comun": () => new Error("algo falló en el navegador de la app"),
+};
 
 const PNG = new Blob(["png"], { type: "image/png" });
 
@@ -74,10 +94,8 @@ function crear(
         : {
             puede: (archivo) => modo !== "no-puede" || archivo.type === "text/plain",
             enviar: async (archivo) => {
-              if (modo === "cierra") throw new DOMException("cerró la hoja", "AbortError");
-              if (modo === "no-deja") throw new DOMException("sin toque", "NotAllowedError");
-              if (modo === "no-puede-al-compartir") throw new TypeError("no puede con este archivo");
-              if (modo === "otra-falla") throw new DOMException("ya hay una hoja abierta", "InvalidStateError");
+              const error = ERROR_AL_COMPARTIR[modo];
+              if (error) throw error();
               compartidas.push(archivo);
               return true;
             },
@@ -397,30 +415,42 @@ describe("un toque doble y lo que falla al compartir", () => {
     expect(document.activeElement?.id).toBe("ccp-tarjeta");
   });
 
-  it("si el navegador no puede compartir ese archivo al intentarlo (TypeError), la baja", async () => {
-    const m = crear({ compartir: "no-puede-al-compartir" });
+  it.each([
+    ["el destino falla (DataError, Chrome de Android)", "falla-el-destino"],
+    ["no puede con el archivo al intentarlo (TypeError)", "no-puede-al-compartir"],
+    ["no deja porque se venció el toque (NotAllowedError)", "no-deja"],
+    ["un navegador de una app tira un error común", "error-comun"],
+  ] as const)("si compartir falla porque %s, la baja y avisa", async (_n, modo) => {
+    const m = crear({ compartir: modo });
     llenarHastaElFinal();
     clic("ccp-tarjeta");
     await asentar();
     expect(m.bajadas).toHaveLength(1);
+    expect(linea()).toBe("Tarjeta bajada.");
   });
 
-  it("solo se baja si el error dice que no se puede compartir: NotAllowedError o TypeError", () => {
-    expect(noSePuedeCompartir(new DOMException("sin toque", "NotAllowedError"))).toBe(true);
-    expect(noSePuedeCompartir(new TypeError("no puede con este archivo"))).toBe(true);
-    expect(noSePuedeCompartir(new DOMException("cerró la hoja", "AbortError"))).toBe(false);
-    expect(noSePuedeCompartir(new DOMException("ya hay una hoja abierta", "InvalidStateError"))).toBe(false);
-    expect(noSePuedeCompartir(new Error("otra cosa"))).toBe(false);
-    expect(noSePuedeCompartir(null)).toBe(false);
-  });
-
-  it("ante otra falla al compartir (una hoja ya abierta), no la baja", async () => {
-    const m = crear({ compartir: "otra-falla" });
+  it.each([
+    ["la persona cerró la hoja (AbortError)", "cierra"],
+    ["ya había una hoja abierta (InvalidStateError)", "hoja-abierta"],
+  ] as const)("si compartir falla porque %s, no la baja", async (_n, modo) => {
+    const m = crear({ compartir: modo });
     llenarHastaElFinal();
     clic("ccp-tarjeta");
     await asentar();
     expect(m.bajadas).toHaveLength(0);
+    expect(linea()).not.toContain("Tarjeta bajada");
     expect(ocupado()).toEqual({ ocupado: null, apagado: false });
+  });
+
+  it("se baja con cualquier error al compartir, salvo AbortError e InvalidStateError", () => {
+    expect(seBajaTrasFallar(new DOMException("cerró la hoja", "AbortError"))).toBe(false);
+    expect(seBajaTrasFallar(new DOMException("ya hay una hoja abierta", "InvalidStateError"))).toBe(false);
+    expect(seBajaTrasFallar(new DOMException("el destino falló", "DataError"))).toBe(true);
+    expect(seBajaTrasFallar(new TypeError("no puede con este archivo"))).toBe(true);
+    expect(seBajaTrasFallar(new DOMException("sin toque", "NotAllowedError"))).toBe(true);
+    expect(seBajaTrasFallar(new Error("algo falló"))).toBe(true);
+    expect(seBajaTrasFallar("un texto")).toBe(true);
+    expect(seBajaTrasFallar(null)).toBe(true);
   });
 });
 

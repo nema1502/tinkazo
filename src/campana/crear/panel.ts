@@ -264,13 +264,14 @@ function leerDelAlmacen(almacen: Storage | null): FormularioDeCampana | null {
 }
 
 /**
- * Si un error al compartir dice que no se puede compartir, y entonces la tarjeta se baja: NotAllowedError (el navegador no deja,
- * por ejemplo porque se venció el toque) o TypeError (no puede con ese archivo). Quien cierra la hoja da AbortError, y una hoja
- * que ya estaba abierta, InvalidStateError: con esos no se baja nada.
+ * Si, cuando compartir falla, la tarjeta se baja igual: sí, salvo que la persona haya cerrado la hoja (AbortError) o que ya
+ * hubiera una hoja abierta (InvalidStateError, que el candado del botón evita). Con cualquier otro error se baja: el navegador
+ * no deja (NotAllowedError), no puede con el archivo (TypeError), el destino falló (DataError, en Chrome de Android) o un
+ * navegador de una app tira un error con otro nombre.
  */
-export function noSePuedeCompartir(e: unknown): boolean {
-  if (e instanceof TypeError) return true;
-  return typeof e === "object" && e !== null && (e as { name?: unknown }).name === "NotAllowedError";
+export function seBajaTrasFallar(e: unknown): boolean {
+  const nombre = typeof e === "object" && e !== null ? (e as { name?: unknown }).name : undefined;
+  return nombre !== "AbortError" && nombre !== "InvalidStateError";
 }
 
 export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador {
@@ -1368,8 +1369,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   /**
-   * La imagen como archivo con la hoja del sistema. Se baja si el navegador no comparte imágenes, o si al compartir dice que no
-   * se puede (`noSePuedeCompartir`). Quien cierra la hoja no la quiere, y ante otra falla tampoco se baja. Con `bajar` (en una
+   * La imagen como archivo con la hoja del sistema. Se baja si el navegador no comparte imágenes, o si compartir falla con
+   * cualquier error salvo que la persona cierre la hoja o que ya hubiera una abierta (`seBajaTrasFallar`). Con `bajar` (en una
    * compu, Bajar tarjeta) se baja directo.
    */
   async function entregarTarjeta(bajar: boolean, datos: TarjetaDeCampana, nombre: string, tarjeta: NonNullable<DepsDelCreador["tarjeta"]>): Promise<void> {
@@ -1388,7 +1389,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         await deps.compartir.enviar(archivo);
         return;
       } catch (e) {
-        if (!noSePuedeCompartir(e)) return;
+        if (!seBajaTrasFallar(e)) return;
       }
     }
     tarjeta.bajar(archivo.name, archivo);
