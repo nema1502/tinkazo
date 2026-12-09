@@ -227,10 +227,22 @@ let seAgotoElTiempo = false;
 
 /**
  * Si la última respuesta de `/cupo` dijo que el portero devuelve solo el sorteo de un sello que entró tarde
- * (`devuelve: true`). Solo el portero nuevo lo manda: el sitio puede subir antes o después que el portero, y sin el
- * campo la pantalla no promete esa devolución. Lo cambia cada respuesta 200 que se pudo leer. Una que no llegó, no.
+ * (`devuelve: true`), es decir, que un sello tardío nuevo de la cuenta volvería solo. Solo el portero nuevo lo manda:
+ * el sitio puede subir antes o después que el portero, y sin el campo la pantalla no promete esa devolución. Lo cambia cada respuesta 200 que se pudo leer. Una que no llegó, no.
  */
 let devuelveLosSellosTardios = false;
+
+/**
+ * Si la última respuesta de `/cupo` dijo que la última devolución automática de la cuenta fue hace pocos minutos
+ * (`devueltoReciente: true`). No promete nada del futuro: deja decir que el sorteo ya volvió. Un portero de antes no
+ * manda el campo, y entonces es `false`. Lo cambia cada respuesta 200 que se pudo leer, igual que `devuelve`.
+ */
+let devolvioHaceUnRato = false;
+
+/** Si el portero anunció en `/cupo` que ya devolvió hace unos minutos el sorteo de un sello que entró tarde (ver arriba). */
+export function porteroDevolvioHaceUnRato(): boolean {
+  return devolvioHaceUnRato;
+}
 
 /** Si el portero anunció en `/cupo` que devuelve el sorteo de un sello que entró tarde (ver arriba). */
 export function porteroDevuelveLosSellosTardios(): boolean {
@@ -259,7 +271,10 @@ async function preguntar(url: string, g: string, f: Fetch, porDefecto: boolean):
     } catch {
       /* sin cuerpo que se entienda: cerrado */
     }
-    if (r.status === 200 && cuerpo && typeof cuerpo === "object") devuelveLosSellosTardios = (cuerpo as { devuelve?: unknown }).devuelve === true;
+    if (r.status === 200 && cuerpo && typeof cuerpo === "object") {
+      devuelveLosSellosTardios = (cuerpo as { devuelve?: unknown }).devuelve === true;
+      devolvioHaceUnRato = (cuerpo as { devueltoReciente?: unknown }).devueltoReciente === true;
+    }
     return leerCupo(r.status, cuerpo);
   } catch (e) {
     if (control.signal.aborted && tope === TOPE_CUPO_MS) seAgotoElTiempo = true;

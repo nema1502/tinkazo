@@ -433,6 +433,27 @@ describe("después de un sello que entró a la cadena y falló", () => {
     expect(status()).not.toMatch(/vuelve solo|comes back/);
   });
 
+  it("con el tope lleno por la devolución recién hecha (devuelve false, devueltoReciente true): dice que el sorteo ya volvió, sin prometer otro", async () => {
+    portero({ ...cupo(conSorteos(1), 1), devuelve: false, devueltoReciente: true });
+    h.sealOnChain.mockRejectedValueOnce(enLaCadena()).mockRejectedValueOnce(errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 }));
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(2);
+    expect(ventana()).toBeNull();
+    expect(status()).toBe(t("selloTardeSinSorteosDevuelto"));
+    expect(status()).not.toMatch(/vuelve solo|comes back|en unos minutos/);
+  });
+
+  it("con otro error al final y devueltoReciente: el de siempre y que el sorteo ya volvió", async () => {
+    portero({ ...cupo(conSorteos(5), 5), devuelve: false, devueltoReciente: true });
+    h.sealOnChain.mockRejectedValue(enLaCadena());
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(status()).toBe(`tx-FAILED ${t("selloTardeAvisoDevuelto")}`);
+  });
+
   it("con un portero de antes y otro error al final: el de siempre y que no fue su error, sin prometer que vuelve", async () => {
     portero(cupo(conSorteos(5), 5));
     h.sealOnChain.mockRejectedValue(enLaCadena());

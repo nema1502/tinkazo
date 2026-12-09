@@ -64,3 +64,32 @@ describe("lo que el portero dice de la devolución", () => {
     expect(p.porteroDevuelveLosSellosTardios()).toBe(true);
   });
 });
+
+describe("lo que el portero dice de la devolución que ya hizo (devueltoReciente)", () => {
+  it("antes de preguntar, no se sabe", () => {
+    expect(p.porteroDevolvioHaceUnRato()).toBe(false);
+  });
+
+  it("el portero nuevo lo dice por separado de la promesa", async () => {
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: false, devueltoReciente: true }) });
+    expect(p.porteroDevolvioHaceUnRato()).toBe(true);
+    expect(p.porteroDevuelveLosSellosTardios()).toBe(false);
+  });
+
+  it("el portero de antes no manda el campo: no se dice que ya volvió, y la promesa sigue como hoy", async () => {
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true, devueltoReciente: true }) });
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }), forzar: true });
+    expect(p.porteroDevolvioHaceUnRato()).toBe(false);
+    expect(p.porteroDevuelveLosSellosTardios()).toBe(true);
+  });
+
+  it("solo vale el sí: un texto, un número o un error del portero no cuentan", async () => {
+    for (const devueltoReciente of ["true", 1, "si", null]) {
+      await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devueltoReciente }), forzar: true });
+      expect(p.porteroDevolvioHaceUnRato(), String(devueltoReciente)).toBe(false);
+    }
+    await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(503, { motivo: "apagado", devueltoReciente: true }), forzar: true });
+    expect(p.porteroDevolvioHaceUnRato()).toBe(false);
+  });
+});
+
