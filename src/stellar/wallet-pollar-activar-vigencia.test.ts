@@ -381,6 +381,26 @@ describe("después del voto, se mira un rato y no se vota otra vez", () => {
     expect(veces("relay")).toBe(1);
   });
 
+  it("dos votos cortados seguidos con el pedido aprobado y la cuenta sin crear no agotan el tope", async () => {
+    h.impl.relay = async () => {
+      throw new kit.PollarNetworkError("Request timed out after 60000ms");
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id, status: "APPROVED", activityId: "actividad-1" });
+    for (let n = 1; n <= 2; n++) {
+      const r = seguir(pollarWallet.activarCuenta());
+      await hastaQue(() => r.listo, `termina el corte ${n}`);
+      expect(r.valor).toBe("pendiente");
+      expect(veces("relay")).toBe(n);
+      expect(votos()).toBeNull();
+      await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    }
+    const siguiente = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => siguiente.listo, "termina el toque siguiente");
+    expect(siguiente.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(3);
+    expect(votos()).toBeNull();
+  });
+
   it("el pedido que ya trae un voto viejo, con settle colgado: pendiente a los 20 s, sin pedirlo de nuevo ni votar", async () => {
     pedido = { ...pedido, activityId: "actividad-0" };
     h.impl.get = async (id: string) => ({ ...pedido, id });
