@@ -545,7 +545,7 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
   });
 
-  it("sin conexión, una lectura vencida durante la activación no cambia la acción: el voto sigue y es uno solo", async () => {
+  it("sin conexión, una lectura vencida durante la activación avisa en el pie sin cambiar la acción: el voto sigue y es uno solo", async () => {
     const reg: Registro = [];
     const cf = cuentaFalsa(reg);
     activarColgada(cf, reg);
@@ -556,9 +556,9 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     window.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(12_000);
-    // Ni falla ni Probar de nuevo: con el voto sin resolver, la principal sigue ocupada y nada invita a votar otra vez.
+    // El aviso de red va en la línea de estado del pie: la principal sigue ocupada y nada invita a votar otra vez.
     expect(errores()).toBe(0);
-    expect(alerta()).not.toContain(t("clErrRed"));
+    expect(pie()).toBe(t("clErrRed"));
     expect(principal().disabled).toBe(true);
     expect(principal().dataset.accion).not.toBe("leer");
     // Recargar sin conexión sigue sin ofrecerse, como antes.

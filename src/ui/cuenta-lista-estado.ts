@@ -465,6 +465,11 @@ export interface EntradaVista {
    */
   demora?: "recargar" | "pedido";
   /**
+   * Lo que gira no tiene salida porque no hay conexión (así lo acepta el diseño): el pie dice que no hay conexión, sin
+   * cambiar la acción principal, que sigue con el voto en curso. Sin decirlo, no se avisa.
+   */
+  sinConexion?: boolean;
+  /**
    * El paso se abrió antes del primer sello oficial (`VITE_CUENTA_AL_SORTEO`): `sorteo` suma Volver en todo estado que no
    * es el final y cambia lo que dice; `otro` (Tus dólares) suma Volver y nada más. Sin decirlo, el paso de siempre.
    */
@@ -1238,7 +1243,11 @@ function vistaDeSiempre(entrada: EntradaVista): Vista {
     principal: principalFinal,
     volver: puedeVolverDelCupon(e) ? boton("volver", "clVolver") : null,
     primerOficial: false,
-    estado: conDemora ? (demora === "pedido" ? { clave: "clErrTarda" } : (lineaDeEstado(e) ?? { clave: "clActivarLento" })) : lineaDeEstado(e),
+    estado: e.sinConexion
+      ? { clave: "clErrRed" }
+      : conDemora
+        ? (demora === "pedido" ? { clave: "clErrTarda" } : (lineaDeEstado(e) ?? { clave: "clActivarLento" }))
+        : lineaDeEstado(e),
     notas,
     salidas: {
       prueba: premio || pago || principalFinal?.accion === "pasar-a-prueba" ? null : { apagado: !e.puedePasarAPrueba },
