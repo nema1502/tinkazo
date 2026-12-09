@@ -31,8 +31,8 @@ import type { Ejecutar } from "./registro";
 export const PRIMER_CORTE_POSIBLE_MS = Date.UTC(2026, 10, 30);
 
 /**
- * El corte de las campañas de cuentas que se pasó al desplegar (`CORTE_CUENTAS_MS`), o undefined si no está o no tiene forma:
- * milisegundos Unix enteros, desde el día del cambio y no en el futuro.
+ * El dato histórico del cambio de las campañas de cuentas que se pasó al desplegar (`CORTE_CUENTAS_MS`), o undefined si no está
+ * o no tiene forma: milisegundos Unix enteros, desde el día del cambio y no en el futuro. Se guarda, pero no decide activaciones.
  */
 export function leerCorteDeCuentas(valor: string | undefined, ahora: number): number | undefined {
   if (valor === undefined || !/^\d{13}$/.test(valor)) return undefined;
@@ -59,10 +59,10 @@ export function motivoDeCorteDescartado(valor: string | undefined, ahora: number
 
 /**
  * Las tablas de los topes y de la lista de Tus campañas. Se crean junto con las demás del objeto. `ahora` es el instante en que
- * el objeto las crea: la primera vez que corre la sala que ya no activa sola las campañas de cuentas queda escrito como el corte
- * (ver `corteDeCuentas`). `corteFijo` es la hora del despliegue, si se pasó (`leerCorteDeCuentas`): se escribe en lugar de
- * `ahora`, y si el corte guardado es posterior lo adelanta. Así un pago hecho entre el despliegue y el primer despertar del objeto
- * no cuenta como anterior. Nunca lo atrasa: un pago que ya no abría una de cuentas no la abre después.
+ * el objeto las crea: la primera vez que corre la sala que ya no activa sola las campañas de cuentas queda escrito como el corte.
+ * `corteFijo` es la hora del despliegue, si se pasó (`leerCorteDeCuentas`): se escribe en lugar de `ahora`, y si el corte guardado
+ * es posterior lo adelanta. Nunca lo atrasa. Es solo un dato histórico del cambio: la activación no lo lee para decidir, y no
+ * habilita una campaña de cuentas cuya nota no figura ya como de cuentas.
  */
 export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now(), corteFijo?: number): void {
   // La tabla de eventos, con sus columnas nuevas, antes que nada: el listado y la activación nunca tocan una que no existe.
@@ -90,7 +90,7 @@ export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now(), 
   // (null), y la columna se les suma una vez sin tocarlas.
   const deLaNota = sql<{ name: string }>("PRAGMA table_info(activar_nota)").map((columna) => columna.name);
   if (!deLaNota.includes("cuentas")) sql("ALTER TABLE activar_nota ADD COLUMN cuentas INTEGER");
-  // El corte de las campañas de cuentas: la primera vez que corrió esta sala. Un pago de antes todavía activa una de cuentas.
+  // Dato histórico del cambio, guardado al desplegar. La activación no lo lee: no habilita una campaña de cuentas sin su nota.
   sql("CREATE TABLE IF NOT EXISTS activar_corte (clave TEXT PRIMARY KEY, ms INTEGER NOT NULL)");
   sql("INSERT OR IGNORE INTO activar_corte (clave, ms) VALUES ('cuentas', ?)", corteFijo ?? ahora);
   if (corteFijo !== undefined) sql("UPDATE activar_corte SET ms = ? WHERE clave = 'cuentas' AND ms > ?", corteFijo, corteFijo);
@@ -158,15 +158,6 @@ export function formaDeLaNota(sql: Ejecutar, a: { nota: string; evento: string; 
   const texto = sql<{ texto: string }>("SELECT texto FROM campanas_de_cuenta WHERE evento = ?", a.evento)[0]?.texto;
   if (texto === undefined) return null;
   return textoDePersonas(texto) ? "otra" : "cuentas";
-}
-
-/**
- * El corte de las campañas de cuentas, en milisegundos: la primera vez que corrió la sala que ya no las activa solas. Solo un
- * pago anterior activa una de cuentas que nunca se activó.
- */
-export function corteDeCuentas(sql: Ejecutar, ahora: number): number {
-  sql("INSERT OR IGNORE INTO activar_corte (clave, ms) VALUES ('cuentas', ?)", ahora);
-  return sql<{ ms: number }>("SELECT ms FROM activar_corte WHERE clave = 'cuentas'")[0]?.ms ?? ahora;
 }
 
 /** Cuántos segundos faltan para que termine la ventana. */
