@@ -1853,7 +1853,8 @@
      y acá se esconde, así el texto no se pierde. */
   @media (min-width: 761px) { .topnav .mas-lista a[href="/#como-se-usa"] { display: none; } }
   /* Todo lo de las empresas (la cabecera, la puerta y el final de la portada, el aviso de Sortear y el pie) se ve solo con las
-     campañas abiertas, y eso se decide antes del primer pintado: index.html lleva en el elemento html el valor de VITE_CAMPANAS
+     campañas abiertas, y eso se decide antes del primer pintado: index.html y las páginas de lectura (que desde el issue 309
+     llevan la misma entrada en la cabecera y en el pie) traen en el elemento html el valor de VITE_CAMPANAS
      (data-campanas), puesto al construir, y esta regla esconde lo marcado cuando no vale 1 ni true, que es lo que acepta
      src/campana/bandera.ts. Sin la variable o con la bandera cerrada no se ve ninguno y no queda hueco. Nada nace con hidden ni
      espera a un guion: la portada no salta de dos a tres puertas ni la cabecera se mueve en cada visita. Desde el 25 de noviembre

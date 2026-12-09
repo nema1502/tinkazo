@@ -7,7 +7,10 @@
  * Comprueba lo que se rompe en silencio cuando se agrega una sección: una
  * imagen que no está, un texto sin traducir (queda vacío al cambiar de idioma),
  * scroll horizontal en celular, o un enlace del pie que apunta a una página que
- * no existe.
+ * no existe. Y la entrada de las empresas de la cabecera y del pie (issue 309),
+ * que se ve solo con las campañas abiertas: con el sitio construido sin ellas
+ * ninguna pieza se ve, y con ellas cada una se ve donde va
+ * (`lib/entrada-empresas.mjs`).
  *
  * Uso:
  *   pnpm preview &                     # sirve dist/ en :4173
@@ -16,6 +19,7 @@
  */
 
 import { launch, sleep } from "./lib/browser.mjs";
+import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas, sinEmpresas } from "./lib/entrada-empresas.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -150,7 +154,8 @@ try {
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
           enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          toque: [...document.querySelectorAll('.pies a')].every(a => a.getBoundingClientRect().height >= 44),
+          // Solo los que se ven: con las campañas cerradas Para empresas sigue en el pie, escondido, y no se toca.
+          toque: [...document.querySelectorAll('.pies a')].filter(a => a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
         };
       })())`));
       let r = await mirar();
@@ -173,9 +178,13 @@ try {
       check(r.vacios === 0, `${etiqueta}: sin textos sin traducir`);
       // Cada página de lectura, más el código. Se compara contra la lista de
       // arriba y no contra un número: con un número, agregar una página
-      // obligaba a acordarse de cambiarlo acá.
+      // obligaba a acordarse de cambiarlo acá. Para empresas se cuenta aparte,
+      // con la entrada de la cabecera: se ve o no según la bandera.
       const faltan = PAGINAS.filter((p) => !r.enlaces.includes(`/${p}.html`));
-      check(faltan.length === 0 && r.enlaces.length === PAGINAS.length + 3, `${etiqueta}: el pie lleva a todas`, faltan.length ? `falta ${faltan.join(", ")}` : `${r.enlaces.length} enlaces`);
+      const propios = sinEmpresas(r.enlaces);
+      check(faltan.length === 0 && propios.length === PAGINAS.length + 3, `${etiqueta}: el pie lleva a todas`, faltan.length ? `falta ${faltan.join(", ")}` : `${propios.length} enlaces y ${r.enlaces.length - propios.length} a la campaña`);
+      const empresas = evaluarEntradaEmpresas(JSON.parse(await page.eval(SONDA_ENTRADA_EMPRESAS)));
+      check(empresas.ok, `${etiqueta}: la entrada de las empresas, en la cabecera y en el pie`, empresas.detalle);
       if (como === "celular") check(r.toque, `${etiqueta}: blancos de toque de 44 px`);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");
     }
@@ -229,7 +238,7 @@ try {
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
           enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          toque: [...document.querySelectorAll('.pies a')].every(a => a.getBoundingClientRect().height >= 44),
+          toque: [...document.querySelectorAll('.pies a')].filter(a => a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
           pasos: (() => { const e = document.getElementById('v-steps'); return e ? e.scrollWidth - e.clientWidth : 0; })(),
         };
       })())`));
