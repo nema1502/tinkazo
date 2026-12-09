@@ -72,6 +72,23 @@ describe("si el sorteo es de una campaña (todos sus premios en un solo show)", 
     expect(sorteoDeCampana(undefined, HUELLA)).toBe(false);
   });
 
+  it("por la lista no cuenta con la sala abierta ni con la lista pasada hace más de un día", () => {
+    ponerSala("abierta");
+    guardarSorteoDeCampana(entrada());
+    expect(sorteoDeCampana(undefined, HUELLA)).toBe(false);
+    ponerSala("cerrada");
+    guardarSorteoDeCampana(entrada({ pasadaEn: AHORA - VIDA_CAMPANA_MS - 1 }));
+    expect(sorteoDeCampana(undefined, HUELLA)).toBe(false);
+  });
+
+  it("ni por número ni por lista con otra red u otro contrato", () => {
+    ponerSala("cerrada");
+    guardarSorteoDeCampana(entrada({ sorteo: "777", mandados: ["777"], contrato: "CTRATODISTINTO" }));
+    expect(sorteoDeCampana(777n, HUELLA)).toBe(false);
+    guardarSorteoDeCampana(entrada({ sorteo: "777", mandados: ["777"], red: network.name === "mainnet" ? "testnet" : "mainnet" }));
+    expect(sorteoDeCampana(777n, HUELLA)).toBe(false);
+  });
+
   it("sin la bandera de campañas, nunca", () => {
     ponerSala("cerrada");
     guardarSorteoDeCampana(entrada({ sorteo: "777", mandados: ["777"] }));

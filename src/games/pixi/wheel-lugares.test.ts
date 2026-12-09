@@ -232,8 +232,8 @@ describe("el gajo trabado y el señuelo no dependen de qué vecinos están tomad
       acierta: personasDe(r, v.trabado).includes(g.ganador),
     };
   };
-  /** Las rachas que delatan contra la racha 0 de su grupo, con 40 vistas o más de cada lado. */
-  function delatan(vistas: readonly Vista[]): { mal: string[]; medidos: number } {
+  /** Las rachas que delatan contra la racha 0 de su grupo, con 40 vistas o más de cada lado, y cuáles se midieron. */
+  function delatan(vistas: readonly Vista[]): { mal: string[]; medidos: number; claves: string[] } {
     const porGrupo = new Map<string, Map<number, boolean[]>>();
     for (const x of vistas) {
       const g = porGrupo.get(x.grupo) ?? new Map<number, boolean[]>();
@@ -256,7 +256,7 @@ describe("el gajo trabado y el señuelo no dependen de qué vecinos están tomad
       const tasaAca = aciertos.filter(Boolean).length / aciertos.length;
       if (conTamano.veredicto === "delator" || (sinTamano.veredicto === "delator" && Math.abs(tasaAca - tasa) >= 0.1)) mal.push(`${clave}: ${tasaAca.toFixed(3)} de ${aciertos.length}`);
     }
-    return { mal, medidos: pares.length };
+    return { mal, medidos: pares.length, claves: pares.map(([clave]) => clave) };
   }
 
   for (const n of [5, 8, 12, 18, 40]) {
@@ -275,9 +275,11 @@ describe("el gajo trabado y el señuelo no dependen de qué vecinos están tomad
           const g = planGiro({ rng: azarDelLugar(ronda, lugar), rueda: s.rueda, ganador: todos[lugar - 1] as number, tomados: new Set(todos.slice(0, lugar - 1)) });
           vistas.push(observar(s.rueda, g, "siguiente"));
         }
-        const { mal, medidos } = delatan(vistas);
-        // Las rachas con tomados tienen que aparecer: si no, la prueba no mira lo que dice mirar.
+        const { mal, medidos, claves } = delatan(vistas);
+        // Las rachas con tomados tienen que aparecer: si no, la prueba no mira lo que dice mirar. Con 8 personas o más, también
+        // las largas del Siguiente premio (6 o más), que son las del arreglo de la vuelta 3.
         expect(medidos).toBeGreaterThan(3);
+        if (n >= 8) expect(claves.some((c) => /^siguiente trabado, racha (6|7|8 o más),/.test(c)), claves.join(" | ")).toBe(true);
         expect(mal).toEqual([]);
       });
     }
