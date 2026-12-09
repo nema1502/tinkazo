@@ -230,7 +230,7 @@ llamar a nadie si vale la pena verificar:
 - **Una persona nueva no cuesta ninguna llamada al proveedor.** Antes de verificar, la sala sigue solo con una ficha que verificó
   hace menos de un minuto, o con la `cuenta` del pedido si esa cuenta está en la lista o salió de ella con su motivo. Todo lo
   demás contesta `409 cerrada` sin llamar a nadie: una cuenta que no está, un pedido sin cuenta (una página de antes de este
-  cambio), un pase que no vale, un tope de rechazos agotado y el tope de la campaña lleno (más abajo).
+  cambio), un pase que no vale y un tope de rechazos agotado.
 - **La cuenta del pedido no se anota ni se toma por cierta.** La sesión se verifica igual y su persona tiene que ser una de la lista. Si lo
   es, contesta `200 {"cuenta","ya":true}` y el celular nuevo pasa a ser el suyo, con el mismo tope de 6 reingresos por hora. Su
   lugar y su nombre no cambian, aunque el alta traiga otro nombre: el nombre nuevo entra solo mientras la lista recibe altas.
@@ -239,21 +239,26 @@ llamar a nadie si vale la pena verificar:
   `409 cerrada`, la misma respuesta que una cuenta que no está, y cuenta como un rechazo de su ficha y de la conexión: repetirlo
   llega a los topes de siempre, y la misma sesión repetida en el mismo minuto ya no llama a nadie. Nunca se busca la cuenta en
   el proveedor ni se contesta `sin-billetera`.
-- **El tope de la campaña.** Las verificaciones tardías tienen además un tope para toda la campaña, con todas las conexiones
-  juntas: 60 cada diez minutos (`VERIFICACIONES_TARDIAS_POR_VENTANA`). Los topes de la ficha y de la conexión no frenan a quien
-  reparte sesiones falsas entre muchas conexiones nombrando una cuenta conocida, y este sí. Quien vuelve de verdad desde otro
-  celular es una o dos personas por ventana. Lleno, la sala contesta `cerrada` a cualquiera sin llamar a nadie, también a quien
-  sí estaba, que vuelve en la ventana siguiente: es la misma respuesta de una cuenta que no está, así que el tope no se vuelve
-  otra pista. Una ficha verificada hace menos de un minuto no llama al proveedor y no lo gasta. Solo vale en las campañas de
-  cuentas: en las de personas no hay llamadas que cuidar. Se cuenta en la tabla de los rechazos de la conexión, con la clave
-  `campana`.
+- **El tope de cada cuenta.** Cada cuenta nombrada tiene además 6 verificaciones tardías cada diez minutos
+  (`VERIFICACIONES_TARDIAS_POR_CUENTA`). Los topes de la ficha y de la conexión no frenan a quien reparte sesiones falsas entre
+  muchas conexiones nombrando una cuenta conocida, y este sí: quien ataca la cuenta de Ana solo frena a Ana, y solo en esa
+  ventana. Las demás personas de la lista vuelven igual, y el total de llamadas queda acotado por el tamaño de la lista, además
+  de los topes de la ficha y de la conexión. Se cobran solo las verificaciones en que el proveedor contestó, con una sesión
+  buena o mala: la sala reserva una antes de llamar y el Worker la devuelve si el proveedor no contesta (`502 pollar`) o no está
+  configurado (`503 sin-pollar`). Así los reintentos de quien vuelve durante una caída no gastan nada. Lleno, la sala contesta
+  `429 {"error":"rechazos"}` sin llamar a nadie, con `Retry-After` hasta que termina la ventana, a cualquier sesión que nombre
+  esa cuenta. El celular ya lo lee como esperar: dice Probá de nuevo en unos minutos, sin texto nuevo en la página. Una ficha
+  verificada hace menos de un minuto no llama al proveedor y no gasta ninguna. Solo vale en las campañas de cuentas: en las de
+  personas no hay llamadas que cuidar. Se cuenta en la tabla de los rechazos de la conexión, con la clave `cuenta:` y la cuenta.
 - **Lo que la respuesta deja ver.** Con el proveedor caído, quien dice una cuenta de la lista recibe `502 pollar` y quien no,
   `cerrada`. Se queda así a propósito: quien sí estaba tiene que saber que puede reintentar. Lo mismo con la sala sin el
   proveedor configurado, que da `503 sin-pollar`. Con esas respuestas, y con lo que tarda la verificación, quien prueba con la
-  cuenta de otra persona puede notar que esa cuenta está en la lista. La lista con las cuentas se publica igual en el
-  comprobante al sellar, así que la pista adelanta algo que después es público, y aparece solo con el proveedor caído o por el
-  tiempo. La excepción es una cuenta quitada: el comprobante no la nombra, y la pista deja ver que estuvo anotada. Cada prueba
-  así le cuesta una verificación y un rechazo de los de siempre, y gasta una del tope de la campaña.
+  cuenta de otra persona puede notar que esa cuenta está en la lista. El tope de una cuenta lleno lo deja ver también: esa cuenta
+  recibe `429 rechazos` y una que no está, `cerrada`. Se acepta, porque la lista con las cuentas se publica igual en el
+  comprobante al sellar, así que la pista adelanta algo que después es público, y aparece solo con el proveedor caído, por el
+  tiempo o con el tope de esa cuenta gastado. La excepción es una cuenta quitada: el comprobante no la nombra, y la pista deja
+  ver que estuvo anotada. Cada prueba así le cuesta una verificación y un rechazo de los de siempre, y gasta una de las de esa
+  cuenta.
 - **Una conexión con el tope agotado.** Si alguien agota el tope de rechazos de una conexión (por ejemplo, probando sesiones
   falsas desde la wifi del recinto), quien vuelve desde esa misma red también recibe `cerrada` hasta que termina la ventana de
   diez minutos. Con los datos del celular, o en la ventana siguiente, vuelve igual. Antes de la hora pasa lo mismo, con
