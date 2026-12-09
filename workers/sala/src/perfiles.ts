@@ -74,10 +74,10 @@ const palabras = (dicho: string): string[] =>
  */
 const REMITE_A_LOS_TERMINOS = new Set(["lo que guarda tinkazo está en sus términos", "what tinkazo keeps is in its terms"]);
 /**
- * Las palabras de borrar o de plazo, en los cuatro idiomas, al comienzo de una palabra. Una sola en cualquier parte de las
- * bases frena el guardado, hable o no esa frase del correo: contradice lo que dice la pantalla. Es una lista, y no una lista
+ * Las palabras de borrar o de plazo, en los cuatro idiomas, al comienzo de una palabra. Una sola fuera de la marca y del
+ * premio frena el guardado, hable o no esa frase del correo: contradice lo que dice la pantalla. Es una lista, y no una lista
  * cerrada: después de la frase que remite a los Términos, una promesa de borrar escrita sin ninguna de estas palabras no se
- * detecta. Las bases que se escriben solas no usan ninguna.
+ * detecta. Las frases fijas que se escriben solas no usan ninguna.
  */
 const BORRA_O_PLAZO = new RegExp(
   "(?:^|[^\\p{L}\\p{N}])(?:" +
@@ -120,11 +120,36 @@ function frenanElCorreo(textos: readonly string[]): boolean {
 }
 
 /**
+ * La marca y el premio en mano son datos que el armador interpola en las bases, no frases sobre lo que se guarda. Se apartan
+ * antes de leerlas para que un nombre como Datos Bolivia o un premio válido hasta marzo no apague el perfil. El resto de las
+ * bases conserva la guarda de siempre, también cuando se escribió a mano.
+ */
+function sinMarcaNiPremio(campana: Record<string, unknown>, textos: readonly string[]): string[] {
+  const libres: string[] = [];
+  const empresa = campana.empresa;
+  if (typeof empresa === "object" && empresa !== null && !Array.isArray(empresa)) {
+    const nombre = (empresa as Record<string, unknown>).nombre;
+    if (typeof nombre === "string" && nombre !== "") libres.push(nombre);
+  }
+  // El premio es un texto por idioma. La pila evita suponer una forma si el archivo firmado es más viejo o está mal formado.
+  const pendientes: unknown[] = [campana.premio_en_mano];
+  while (pendientes.length > 0) {
+    const parte = pendientes.pop();
+    if (typeof parte === "string") {
+      if (parte !== "") libres.push(parte);
+    } else if (typeof parte === "object" && parte !== null) {
+      for (const valor of Object.values(parte)) pendientes.push(valor);
+    }
+  }
+  return textos.map((texto) => libres.reduce((limpio, libre) => limpio.split(libre).join(" "), texto));
+}
+
+/**
  * Si las bases firmadas de una campaña dicen, en cualquiera de sus idiomas, que no se guarda el correo, o hablan de él sin
  * decir sin vueltas que se guarda (ver `frenanElCorreo`). Recibe el texto firmado entero y lee juntos todos los textos que haya
- * dentro de su campo `bases`, sin importar mayúsculas. Una campaña así no guarda
- * perfiles ni le dice al celular que se guardan: se porta como con el perfil apagado. Un texto que no se puede leer cuenta
- * como si trajera la frase, porque ante la duda no se guarda. Nunca lanza.
+ * dentro de su campo `bases`, sin importar mayúsculas. La marca y el premio en mano se apartan como datos (`sinMarcaNiPremio`).
+ * Una campaña así no guarda perfiles ni le dice al celular que se guardan: se porta como con el perfil apagado. Un texto que no
+ * se puede leer cuenta como si trajera la frase, porque ante la duda no se guarda. Nunca lanza.
  */
 export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
   try {
@@ -141,7 +166,7 @@ export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
         for (const valor of Object.values(parte)) pendientes.push(valor);
       }
     }
-    return frenanElCorreo(textos);
+    return frenanElCorreo(sinMarcaNiPremio(campana as Record<string, unknown>, textos));
   } catch {
     return true;
   }

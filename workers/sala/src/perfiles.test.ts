@@ -121,10 +121,13 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
     expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo guarda tu correo para tu cuenta.", en: "Your email is stored for your account." }))).toBe(false);
   });
 
-  it("las bases que se escriben solas en una campaña de personas no lo frenan, en ningún idioma", () => {
+  /** Las bases que escribe el armador, con los datos libres ya interpolados y presentes también en el archivo firmado. */
+  const automaticas = (valores: Record<string, string>): string => {
     const textos = readFileSync(fileURLToPath(new URL("../../../src/campana/textos-crear.ts", import.meta.url)), "utf8");
-    const claves = ["ccBase1", "ccBase2Redes", "ccBase2Sin", "ccBase3ManoUno", "ccBase3ManoVarios", "ccBase4Mano", "ccBase5", "ccBase6Mano", "ccBase7", "ccBase8"];
-    const valores: Record<string, string> = { marca: "Café Nora", premio: "una taza pintada a mano", hora: "19:00", n: "3" };
+    const claves = [
+      "ccBase1", "ccBase2Redes", "ccBase2Sin", "ccBase3ManoUno", "ccBase3ManoVarios",
+      "ccBase4Mano", "ccBase5", "ccBase6Mano", "ccBase7", "ccBase8",
+    ];
     const renglones = (idioma: 0 | 1): string =>
       claves
         .map((clave) => {
@@ -133,11 +136,35 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
           return (hallados[idioma] ?? "").replace(/\{(\w+)\}/gu, (_todo, nombre: string) => valores[nombre] ?? nombre);
         })
         .join("\n");
-    const es = renglones(0);
-    const en = renglones(1);
-    expect(es).toContain("Lo que guarda Tinkazo está en sus Términos.");
-    expect(en).toContain("What Tinkazo keeps is in its Terms.");
-    expect(basesDicenQueNoSeGuarda(firmado({ es, en }))).toBe(false);
+    return firmado(
+      { es: renglones(0), en: renglones(1) },
+      { empresa: { nombre: valores.marca }, premio_en_mano: { es: valores.premio, en: valores.premio } },
+    );
+  };
+
+  it("las bases que se escriben solas en una campaña de personas no lo frenan, en ningún idioma", () => {
+    const texto = automaticas({ marca: "Café Nora", premio: "una taza pintada a mano", hora: "19:00", n: "3" });
+    const bases = (JSON.parse(texto) as { bases: { es: string; en: string } }).bases;
+    expect(bases.es).toContain("Lo que guarda Tinkazo está en sus Términos.");
+    expect(bases.en).toContain("What Tinkazo keeps is in its Terms.");
+    expect(basesDicenQueNoSeGuarda(texto)).toBe(false);
+  });
+
+  it("una marca o un premio con palabras de plazo o de datos no frena las bases que se escriben solas", () => {
+    const casos = [
+      { marca: "Datos Bolivia", premio: "Cena para dos, válida hasta marzo" },
+      { marca: "Hasta la Vista Café", premio: "una taza pintada a mano" },
+      { marca: "Perfil Andino", premio: "una taza pintada a mano" },
+    ];
+    for (const caso of casos) {
+      const texto = automaticas({ ...caso, hora: "19:00", n: "3" });
+      expect(basesDicenQueNoSeGuarda(texto), caso.marca).toBe(false);
+    }
+    // Solo esos datos se apartan: lo que las bases afirman fuera de ellos se sigue leyendo con la misma guarda.
+    expect(basesDicenQueNoSeGuarda(firmado(
+      { es: "Datos Bolivia organiza. Tinkazo no guarda tu correo.", en: HOY_EN },
+      { empresa: { nombre: "Datos Bolivia" } },
+    ))).toBe(true);
   });
 
   it("cualquier otra frase que nombre el correo lo frena, aunque no traiga una palabra conocida", () => {
@@ -357,7 +384,7 @@ describe("lo que dicen los documentos de la sala", () => {
       /\*\*Para prender\*\*.{0,120}primero la sala.{0,200}después el sitio/,
       /\*\*Para apagar\*\*.{0,120}primero el sitio/,
       "Data Studio",
-      "registro de auditoría de la cuenta",
+      /acceso de edición/,
       "el nombre `cupos`",
       /[Nn]inguna ruta ni función/,
     ];
@@ -370,6 +397,18 @@ describe("lo que dicen los documentos de la sala", () => {
     }
     // El README no repite las consultas: remite a la hoja, que las trae.
     expect(dice(plano(readme), "docs/operacion.md"), "el README remite a la hoja de operación").toBe(true);
+  });
+
+  it("los cuatro documentos exigen edición para entrar al panel y no prometen un registro de las consultas", () => {
+    const cuatro = [
+      ...documentos.map(([nombre, texto]) => [nombre, texto, /acceso de edición/] as const),
+      ["amenazas", plano(leer("docs/amenazas.md")), /acceso de edición/] as const,
+      ["modelo de amenazas en inglés", plano(leer("docs/threat-model.en.md")), /edit access/] as const,
+    ];
+    for (const [nombre, texto, acceso] of cuatro) {
+      expect(dice(texto, acceso), `${nombre}: acceso de edición`).toBe(true);
+      expect(dice(texto, /registro de auditoría de la cuenta|account's audit log/u), `${nombre}: registro de consultas`).toBe(false);
+    }
   });
 
   it("las consultas de la hoja corren de verdad: cuentan, listan y borran a quien lo pide por su correo, contando antes y después", () => {

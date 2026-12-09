@@ -510,8 +510,11 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   frase suelta que solo niega también frena. Las bases se leen enteras, con todos sus idiomas juntos: si una frase dice con
   sus palabras que Tinkazo guarda, todas las demás tienen que estar hechas con `SE_ADMITE`, y solo la frase que se escribe
   sola y remite a los Términos convive con frases de otra cosa. Una palabra de borrar o de plazo (`BORRA_O_PLAZO`) en
-  cualquier parte de las bases también frena. Esa es una lista y no una lista cerrada: junto a la frase que remite a los
-  Términos, una promesa de borrar escrita sin ninguna de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
+  cualquier parte de las bases, fuera de la marca y del premio en mano, también frena. La marca y el premio se apartan antes
+  de la lectura porque son datos que interpola el armador, no afirmaciones sobre lo que se guarda. Así una marca como Datos
+  Bolivia o un premio válido hasta marzo no frena por esas palabras. Esa es una lista y no una lista cerrada: junto a la frase
+  que remite a los Términos, una promesa de borrar escrita sin ninguna de esas palabras no se detecta (ver `docs/operacion.md`).
+  Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
   las que se escriben solas en una campaña de personas, no frenan. Lo decide la sala de esa campaña
   en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.
@@ -532,9 +535,9 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
 - **Las campañas de cuentas no cambian** con ninguna combinación de interruptores y nunca guardan un perfil.
 - **Nada los lee desde el código.** Ninguna ruta ni función de la sala devuelve, lista, cuenta ni borra perfiles, y `perfiles.ts`
   no tiene ninguna. Quien tiene acceso de edición al Worker en la cuenta de Cloudflare los cuenta, los ve y borra a quien lo pide
-  desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`), y cada
-  consulta queda en el registro de auditoría de la cuenta. Las consultas están escritas en `docs/operacion.md`, en Leer, contar
-  y borrar un perfil.
+  desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`).
+  El acceso al panel exige edición en la cuenta. Las consultas están escritas en `docs/operacion.md`, en Leer, contar y borrar
+  un perfil.
 - **La línea y el perfil.** La línea de una persona sale del identificador de su cuenta de Google con la sal de la sala. Con el
   perfil guardado ese identificador queda en la tabla, así que mientras la sala viva (24 horas como máximo) quien tuviera a la vez
   la tabla y la sal podría recalcular la línea de cada perfil. Ningún código lo hace. Borrada la sala, la sal ya no existe y no se
