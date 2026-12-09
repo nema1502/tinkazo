@@ -69,12 +69,17 @@ export const COMPLETO: Readonly<TiemposGiro> = Object.freeze({
  * El giro de un premio que sigue (el 2.º, y el 3.º si no es el último) cuando todos los premios van en un solo show
  * (`ruleta-giros.ts`). En segundos reales, iguales en los tres ritmos: carga, a fondo, frena con clics, último tramo con
  * nombres, se traba o amaga, traba y marca. Arranca con el anuncio de su premio, de 0 a 0,8 s.
+ *
+ * El último tramo empieza a los 3,6 s. El diseño lo ponía a los 4,9, y la prueba de movimiento (`wheel-motion.test.ts`)
+ * lo midió corto: con veinticuatro gajos por recorrer, la parada falsa dejaba 0,72 s para nombrar y la velocidad
+ * quebraba al empezar el tramo en 8 de 400 giros. Con 3,6 queda al menos 1,27 s a paso de hombre y sin quiebre; lo que
+ * se acortó es la carga, el giro a fondo y el frenado, que con la rueda borrosa no se leen.
  */
 export const TIEMPOS_LUGAR: Readonly<TiemposGiro> = Object.freeze({
   wind: 0.8,
-  spin: 1.5,
-  brake: 2.7,
-  creep: 4.9,
+  spin: 1.4,
+  brake: 2.5,
+  creep: 3.6,
   hold: 7.9,
   settle: 8.5,
   lock: 9.3,

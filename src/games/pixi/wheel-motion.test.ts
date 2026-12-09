@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALSA, T_CREEP, T_HOLD, T_LOCK } from "./wheel-beats";
+import { COMPLETO, FALSA, T_CREEP, T_HOLD, T_LOCK, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, type TiemposGiro } from "./wheel-beats";
 import { L_MIN, planWheelMotion } from "./wheel-motion";
 
 /** Un rng sembrado y simple, solo para las pruebas (mulberry32). */
@@ -114,5 +114,194 @@ describe("ruleta: cómo gira", () => {
     const a = ruleta(18, 99, true);
     const b = ruleta(18, 99, true);
     for (let t = 0; t <= T_LOCK; t += 0.37) expect(a.m.pos(t)).toBe(b.m.pos(t));
+  });
+});
+
+/* ------------------------------------------------------------------------ issue 424 */
+
+/** Una huella de 64 bits de una lista de números, bit por bit: cualquier cambio en un decimal la cambia. */
+function huella(v: readonly number[]): string {
+  const bytes = new Uint8Array(new Float64Array(v).buffer);
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  for (const x of bytes) {
+    a = Math.imul(a ^ x, 0x01000193);
+    b = Math.imul(b ^ x, 0x5bd1e995) ^ (b >>> 13);
+  }
+  return `${(a >>> 0).toString(16).padStart(8, "0")}${(b >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+/** Lo que hace el giro de siempre con 16 semillas, 200 horas, 2, 5, 18 y 40 personas, con y sin amague. */
+function valoresDelGiroDeSiempre(tiempos?: TiemposGiro): number[] {
+  const out: number[] = [];
+  for (const n of [2, 5, 18, 40]) {
+    for (let seed = 1; seed <= 16; seed++) {
+      for (const falsa of [false, true]) {
+        const rng = rngOf(seed * 101 + n);
+        const rep = n <= 12 ? Math.max(1, Math.round(24 / n)) : 1;
+        const segs = n > 24 ? 24 : n * rep;
+        const ciclo = n > 24 ? 24 : n;
+        const ganador = (seed * 7) % ciclo;
+        const startSeg = rng() * segs;
+        const winSeg = ganador + ciclo * Math.floor(rng() * (segs / ciclo));
+        const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
+        const m = planWheelMotion({ segs, ciclo, startSeg, landing, falsa, rng, ...(tiempos ? { tiempos } : {}) });
+        for (let i = 0; i < 200; i++) {
+          const t = (i / 199) * (T_LOCK + 1);
+          out.push(m.pos(t), m.speed(t));
+        }
+        out.push(m.total, m.L, m.despues, m.gajosDespues, m.seQueda ? 1 : 0);
+      }
+    }
+  }
+  return out;
+}
+
+describe("ruleta: el giro de siempre no cambia", () => {
+  it("con los tramos de siempre y sin evitar, cada posición y cada velocidad son las de main (15e7adb0), bit por bit", () => {
+    // La huella se tomó con el `wheel-motion.ts` de main antes de este cambio: 51.840 números.
+    const HUELLA_DE_MAIN = "4675205475d8734a";
+    expect(huella(valoresDelGiroDeSiempre())).toBe(HUELLA_DE_MAIN);
+    expect(huella(valoresDelGiroDeSiempre(COMPLETO))).toBe(HUELLA_DE_MAIN);
+  });
+});
+
+/** Un giro como lo arma la cadena: con sus tramos y, si se pide, sin trabarse en las unidades tomadas. */
+function giro(n: number, seed: number, falsa: boolean, tiempos: TiemposGiro, tomados?: ReadonlySet<number>) {
+  const rng = rngOf(seed);
+  const rep = n <= 12 ? Math.max(1, Math.round(24 / n)) : 1;
+  const segs = n > 24 ? 24 : n * rep;
+  const ciclo = n > 24 ? 24 : n;
+  const quien = (g: number): number => ((g % ciclo) + ciclo) % ciclo;
+  const ganador = (seed * 7) % ciclo;
+  const startSeg = rng() * segs;
+  const winSeg = ganador + ciclo * Math.floor(rng() * (segs / ciclo));
+  const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
+  const evitar = tomados ? (k: number): boolean => tomados.has(quien(Math.floor(landing) - k)) : undefined;
+  const m = planWheelMotion({ segs, ciclo, startSeg, landing, falsa, rng, tiempos, ...(evitar ? { evitar } : {}) });
+  const gajo = (t: number): number => Math.floor(startSeg + m.pos(t));
+  return { m, segs, ciclo, ganador, startSeg, landing, gajo, quien };
+}
+
+/** Desde cuándo la velocidad queda por debajo de `v` antes de `hasta`, o `hasta` si no baja. */
+function bajaDe(m: { speed(t: number): number }, v: number, desde: number, hasta: number): number {
+  for (let t = desde; t <= hasta; t += 0.005) if (m.speed(t) < v) return t;
+  return hasta;
+}
+
+describe.each([
+  ["un giro de lugar", TIEMPOS_LUGAR],
+  ["el último giro", TIEMPOS_ULTIMO],
+] as [string, TiemposGiro][])("ruleta: %s", (_nombre, ti) => {
+  const PERSONAS = [2, 3, 5, 9, 12, 18, 24, 40, 200];
+
+  it.each(PERSONAS)("con %i personas para dentro del gajo del ganador, sin ir para atrás ni saltar de velocidad", (n) => {
+    // Lo que falla se anota y se mira al final: un `expect` por cuadro hacía la prueba cien veces más lenta.
+    const fallas: string[] = [];
+    let quiebres = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      for (const falsa of [false, true]) {
+        const r = giro(n, seed, falsa, ti);
+        const caso = `semilla ${seed}${falsa ? " con amague" : ""}`;
+        const fin = r.startSeg + r.m.total;
+        // Dentro del gajo que gana, entre el 20 y el 80 %.
+        const f = fin - Math.floor(fin);
+        if (f < 0.2 - 1e-9 || f > 0.8 + 1e-9) fallas.push(`${caso}: para al ${f.toFixed(2)} del gajo`);
+        if (r.quien(r.gajo(ti.lock)) !== r.ganador) fallas.push(`${caso}: no para en el ganador`);
+        if (Math.abs(r.m.pos(ti.lock + 2) - r.m.total) > 1e-9) fallas.push(`${caso}: se mueve después de trabarse`);
+        let antes = 0;
+        for (let t = 0; t <= ti.lock + 0.5; t += 0.01) {
+          const p = r.m.pos(t);
+          if (p < antes - 1e-9 || r.m.speed(t) < 0) fallas.push(`${caso}: va para atrás a los ${t.toFixed(3)} s`);
+          antes = p;
+        }
+        // La velocidad no salta al cambiar de tramo.
+        for (const tc of [ti.wind, ti.spin, ti.brake, ti.creep]) {
+          if (Math.abs(r.m.speed(tc + 1e-7) - r.m.speed(tc - 1e-7)) >= 1e-3) fallas.push(`${caso}: salta la velocidad a los ${tc} s`);
+        }
+        // Y tampoco quiebra: al empezar el último tramo, la misma pendiente de los dos lados.
+        const e = 1e-4;
+        const antesP = (r.m.speed(ti.creep) - r.m.speed(ti.creep - e)) / e;
+        const despuesP = (r.m.speed(ti.creep + e) - r.m.speed(ti.creep)) / e;
+        if (Math.abs(antesP - despuesP) > 1) quiebres++;
+        // El último tramo arranca más lento que a fondo y frena todo el tiempo hasta pararse.
+        const hasta = falsa ? ti.hold : ti.lock;
+        if (r.m.speed(ti.creep + 0.01) >= 24) fallas.push(`${caso}: el último tramo arranca a ${r.m.speed(ti.creep + 0.01).toFixed(1)} gajos por segundo`);
+        for (let t = ti.creep; t + 0.05 <= hasta; t += 0.05) if (r.m.speed(t + 0.05) > r.m.speed(t) + 1e-9) fallas.push(`${caso}: acelera en el último tramo`);
+        if (r.m.L < L_MIN) fallas.push(`${caso}: le falta menos que el mínimo`);
+      }
+    }
+    expect(fallas.slice(0, 5)).toEqual([]);
+    expect(quiebres).toBe(0);
+  });
+
+  it.each(PERSONAS)("con %i personas, antes de pararse quedan al menos 1,2 s a paso de hombre para nombrar", (n) => {
+    // Menos de 2,5 gajos por segundo: cada nombre dura al menos 0,4 s bajo la flecha.
+    const cortas: string[] = [];
+    for (let seed = 1; seed <= 200; seed++) {
+      for (const falsa of [false, true]) {
+        const r = giro(n, seed, falsa, ti);
+        const hasta = falsa ? ti.hold : ti.lock;
+        const ventana = hasta - bajaDe(r.m, 2.5, ti.creep, hasta);
+        if (ventana < 1.2) cortas.push(`semilla ${seed}${falsa ? " con amague" : ""}: ${ventana.toFixed(2)} s`);
+      }
+    }
+    expect(cortas).toEqual([]);
+  });
+
+  it("la misma semilla da el mismo giro", () => {
+    for (const n of [5, 18, 60]) {
+      const a = giro(n, 31, true, ti);
+      const b = giro(n, 31, true, ti);
+      for (let t = 0; t <= ti.lock; t += 0.13) {
+        expect(a.m.pos(t)).toBe(b.m.pos(t));
+        expect(a.m.speed(t)).toBe(b.m.speed(t));
+      }
+    }
+  });
+});
+
+describe("ruleta: sin trabarse ni amagar en quien ya ganó", () => {
+  /** Las unidades tomadas de cada semilla: las de al lado del ganador (las que el avance tocaría), solas o juntas, u otras. */
+  function tomadosDe(seed: number, ganador: number, ciclo: number): Set<number> {
+    const m = (x: number): number => ((x % ciclo) + ciclo) % ciclo;
+    const opciones = [[m(ganador - 1)], [m(ganador - 2)], [m(ganador - 1), m(ganador - 2)], [m(ganador + 3), m(ganador - 1)]];
+    return new Set((opciones[seed % opciones.length] ?? []).filter((x) => x !== ganador));
+  }
+
+  it.each([
+    ["el giro de siempre", COMPLETO],
+    ["un giro de lugar", TIEMPOS_LUGAR],
+    ["el último giro", TIEMPOS_ULTIMO],
+  ] as [string, TiemposGiro][])("%s: el gajo de la parada falsa y el de la traba nunca son de quien ya ganó, y para en el ganador", (_nombre, ti) => {
+    let evitados = 0;
+    const fallas: string[] = [];
+    for (const n of [3, 5, 8, 12, 18, 24, 40, 200]) {
+      for (let seed = 1; seed <= 300; seed++) {
+        for (const falsa of [false, true]) {
+          const ciclo = n > 24 ? 24 : n;
+          const ganador = (seed * 7) % ciclo;
+          const tomados = tomadosDe(seed, ganador, ciclo);
+          const libre = giro(n, seed, falsa, ti);
+          const r = giro(n, seed, falsa, ti, tomados);
+          const caso = `n ${n} semilla ${seed}${falsa ? " con amague" : ""}`;
+          if (tomados.has(r.quien(r.gajo(ti.hold)))) fallas.push(`${caso}: se traba en quien ya ganó`);
+          if (r.quien(r.gajo(ti.lock)) !== r.ganador) fallas.push(`${caso}: no para en el ganador`);
+          if (tomados.has(libre.quien(libre.gajo(ti.hold)))) evitados++;
+        }
+      }
+    }
+    expect(fallas.slice(0, 5)).toEqual([]);
+    // La prueba de verdad toca los casos: sin evitar, la rueda se habría trabado muchas veces en quien ya ganó.
+    expect(evitados).toBeGreaterThan(500);
+  });
+
+  it("sin nadie tomado, evitar no cambia nada", () => {
+    for (const ti of [COMPLETO, TIEMPOS_LUGAR, TIEMPOS_ULTIMO]) {
+      for (const seed of [3, 8, 21]) {
+        const a = giro(18, seed, seed % 2 === 0, ti);
+        const b = giro(18, seed, seed % 2 === 0, ti, new Set());
+        for (let t = 0; t <= ti.lock; t += 0.25) expect(b.m.pos(t)).toBe(a.m.pos(t));
+      }
+    }
   });
 });

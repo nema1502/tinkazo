@@ -26,8 +26,15 @@
  * se nota: así los tramos del final recorren exactamente lo que dice la semilla.
  * Antes la curva entera se estiraba o se encogía, y al trabarse en `T_HOLD` la
  * rueda casi paraba y volvía a acelerar para el empujón de la paleta.
+ *
+ * Desde el issue 424 los tramos se pueden pedir (`tiempos`): los de siempre
+ * (`COMPLETO`, en segundos de juego) o los de un giro de lugar, cuando todos los
+ * premios van en un solo show (`TIEMPOS_LUGAR` y `TIEMPOS_ULTIMO`, en segundos
+ * reales). Los umbrales en gajos por segundo van en el reloj de cada giro. Y con
+ * `evitar`, la rueda nunca amaga ni se traba en el gajo de quien ya ganó: el
+ * avance baja hasta un gajo libre (cero, el del ganador, siempre vale).
  */
-import { FALSA, T_BRAKE, T_CREEP, T_HOLD, T_LOCK, T_SPIN, T_WIND } from "./wheel-beats";
+import { COMPLETO, type TiemposGiro } from "./wheel-beats";
 
 /** Velocidad a fondo, en gajos por segundo. */
 export const W0 = 38.4;
@@ -70,6 +77,13 @@ export interface WheelMotionInput {
   /** El arco "susto": la parada falsa. */
   falsa: boolean;
   rng: () => number;
+  /** Los tramos del giro, en su reloj. Sin pedirlos, los de siempre. */
+  tiempos?: Readonly<TiemposGiro>;
+  /**
+   * Si el gajo `floor(landing) - k` (módulo `segs`) es de quien ya ganó: ahí la rueda no amaga ni se traba, y el
+   * avance baja hasta uno libre. Sin esto, el azar se gasta como siempre.
+   */
+  evitar?: (k: number) => boolean;
 }
 
 /**
@@ -85,24 +99,29 @@ function avance(k: number, u: number, x: number, s0: number, s1: number): number
 
 export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   const { segs, rng, falsa } = o;
+  const ti = o.tiempos ?? COMPLETO;
+  /** Si el gajo `k` lugares antes del que gana es de quien ya ganó. Sin `evitar`, ninguno. */
+  const tomado = (k: number): boolean => !!o.evitar && k > 0 && o.evitar(k);
   const ciclo = Math.max(1, Math.round(o.ciclo));
   // Una vuelta entera de nombres, o varias si son pocos: con dos personas, ocho gajos.
   const span = ciclo * Math.ceil(8 / ciclo);
   const L = L_MIN + span * rng();
   /** Dónde cae la flecha dentro de su gajo, de 0 a 1. */
   const u = ((o.landing % 1) + 1) % 1;
-  const Dc = (falsa ? T_HOLD : T_LOCK) - T_CREEP;
-  /** Qué fracción del arrastre queda para después de `T_HOLD` en el tiempo (sin parada falsa). */
-  const resto = 1 - (T_HOLD - T_CREEP) / (T_LOCK - T_CREEP);
+  const Dc = (falsa ? ti.hold : ti.lock) - ti.creep;
+  /** Qué fracción del arrastre queda para después de `ti.hold` en el tiempo (sin parada falsa). */
+  const resto = 1 - (ti.hold - ti.creep) / (ti.lock - ti.creep);
 
   let despues: number;
   let seQueda = false;
   let q: number;
   if (falsa) {
     // La parada falsa: se queda en el gajo nombrado, o se destraba y avanza
-    // uno o dos. Lo que avanza no pasa de dos gajos.
+    // uno o dos. Lo que avanza no pasa de dos gajos. Nunca amaga en el gajo de
+    // quien ya ganó: si le toca, avanza menos, y con cero se queda.
     const r = rng();
-    const k = r < 0.35 ? 0 : r < 0.8 || u > 0.75 ? 1 : 2;
+    let k = r < 0.35 ? 0 : r < 0.8 || u > 0.75 ? 1 : 2;
+    while (tomado(k)) k--;
     seQueda = k === 0;
     despues = seQueda ? TIEMBLA : avance(k, u, rng(), k === 2 ? Math.max(0.15, u + 0.05) : 0.15, 0.85);
     q = Q0;
@@ -117,21 +136,26 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     const piso = L * resto ** (Q_MAX + 1);
     let k = r < 0.5 ? 0 : r < 0.9 ? 1 : 2;
     while (k > 0 && avance(k, u, 1, 0.12, 0.88) > tope) k--;
+    // Nunca se traba en el gajo de quien ya ganó.
+    while (tomado(k)) k--;
     despues = Math.min(tope, Math.max(piso, avance(k, u, x, 0.12, Math.min(0.88, k + u - piso))));
-    // La forma del arrastre que deja justo eso para después de `T_HOLD`.
+    // Con mucho por recorrer y la flecha cerca del borde de su gajo, lo mínimo que avanza (el piso) la deja trabada en
+    // el gajo de antes. Si ese es de quien ya ganó, avanza menos: se traba adentro del gajo que gana.
+    if (k === 0 && tomado(Math.floor(o.landing) - Math.floor(o.landing - despues))) despues = Math.min(despues, u * 0.8);
+    // La forma del arrastre que deja justo eso para después de `ti.hold`.
     q = Math.log(L / despues) / Math.log(1 / resto) - 1;
   }
-  /** Lo que recorre arrastrándose desde `T_CREEP`. */
+  /** Lo que recorre arrastrándose desde `ti.creep`. */
   const C = falsa ? L - despues : L;
   const vc = ((q + 1) * C) / Dc;
   // El frenado, de `W0` a `vc`, termina con la misma pendiente con que arranca
   // el arrastre: sin quiebre.
-  const Db = T_CREEP - T_BRAKE;
+  const Db = ti.creep - ti.brake;
   const sigma = Math.min(3, ((q * vc) / Dc) * (Db / (W0 - vc)));
   const h = (x: number): number => (2 - sigma) * x ** 3 + (sigma - 3) * x ** 2 + 1;
   const H = (x: number): number => ((2 - sigma) * x ** 4) / 4 + ((sigma - 3) * x ** 3) / 3 + x;
-  const Ds = T_SPIN - T_WIND;
-  const Df = T_BRAKE - T_SPIN;
+  const Ds = ti.spin - ti.wind;
+  const Df = ti.brake - ti.spin;
   const S_SPIN = (W0 * Ds) / 3.2;
   const S_BRAKE = Db * (vc + (W0 - vc) * H(1));
   // Lo que falta (o sobra) para caer en `landing`, menos de media vuelta, va
@@ -142,31 +166,31 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   const extra = (2 * delta) / Df;
 
   const S_FULL = S_SPIN + W0 * Df + delta;
-  const a = T_HOLD + FALSA;
-  const d = T_LOCK - a;
-  const arrastre = (t: number): number => C * (1 - (1 - Math.min(1, (t - T_CREEP) / Dc)) ** (q + 1));
+  const a = ti.hold + ti.falsa;
+  const d = ti.lock - a;
+  const arrastre = (t: number): number => C * (1 - (1 - Math.min(1, (t - ti.creep) / Dc)) ** (q + 1));
   const pos = (t: number): number => {
-    if (t <= T_WIND) return 0;
-    if (t < T_SPIN) return S_SPIN * ((t - T_WIND) / Ds) ** 3.2;
-    if (t < T_BRAKE) {
-      const y = (t - T_SPIN) / Df;
-      return S_SPIN + W0 * (t - T_SPIN) + (extra * Df * (y - Math.sin(2 * Math.PI * y) / (2 * Math.PI))) / 2;
+    if (t <= ti.wind) return 0;
+    if (t < ti.spin) return S_SPIN * ((t - ti.wind) / Ds) ** 3.2;
+    if (t < ti.brake) {
+      const y = (t - ti.spin) / Df;
+      return S_SPIN + W0 * (t - ti.spin) + (extra * Df * (y - Math.sin(2 * Math.PI * y) / (2 * Math.PI))) / 2;
     }
-    if (t <= T_CREEP) return S_FULL + Db * (vc * ((t - T_BRAKE) / Db) + (W0 - vc) * H((t - T_BRAKE) / Db));
+    if (t <= ti.creep) return S_FULL + Db * (vc * ((t - ti.brake) / Db) + (W0 - vc) * H((t - ti.brake) / Db));
     const base = S_FULL + S_BRAKE;
-    if (!falsa || t <= T_HOLD) return base + arrastre(t);
+    if (!falsa || t <= ti.hold) return base + arrastre(t);
     // La parada falsa: quieta, y después se destraba (o tiembla).
     if (t <= a) return base + C;
-    if (t >= T_LOCK) return base + L;
+    if (t >= ti.lock) return base + L;
     return base + C + (despues / 2) * (1 - Math.cos((Math.PI * (t - a)) / d));
   };
   const speed = (t: number): number => {
-    if (t <= T_WIND) return 0;
-    if (t < T_SPIN) return W0 * ((t - T_WIND) / Ds) ** 2.2;
-    if (t < T_BRAKE) return W0 + extra * Math.sin((Math.PI * (t - T_SPIN)) / Df) ** 2;
-    if (t <= T_CREEP) return vc + (W0 - vc) * h((t - T_BRAKE) / Db);
-    if (t < T_CREEP + Dc) return vc * (1 - (t - T_CREEP) / Dc) ** q;
-    if (!falsa || t <= a || t >= T_LOCK) return 0;
+    if (t <= ti.wind) return 0;
+    if (t < ti.spin) return W0 * ((t - ti.wind) / Ds) ** 2.2;
+    if (t < ti.brake) return W0 + extra * Math.sin((Math.PI * (t - ti.spin)) / Df) ** 2;
+    if (t <= ti.creep) return vc + (W0 - vc) * h((t - ti.brake) / Db);
+    if (t < ti.creep + Dc) return vc * (1 - (t - ti.creep) / Dc) ** q;
+    if (!falsa || t <= a || t >= ti.lock) return 0;
     return ((Math.PI * despues) / (2 * d)) * Math.sin((Math.PI * (t - a)) / d);
   };
   const gajosDespues = Math.floor(o.landing) - Math.floor(o.landing - despues);
