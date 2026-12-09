@@ -464,7 +464,16 @@ ver("el estado trae el saldo leído de la red y la alerta coherente con el umbra
   ver("la alarma resolvió todo lo que quedó en el aire (nada colgado)", est?.enElAire === 0, `enElAire ${est?.enElAire}`);
   ver("lo guardado para sorteos es fijo: a lo sumo 82.000 stroops por sello sin sortear", est?.reservadoParaSorteos <= 82_000 * Math.max(1, est?.sellos24h ?? 1), `reservado ${est?.reservadoParaSorteos}, sellos ${est?.sellos24h}`);
   const f = (await pedir("GET", "/v1/patrocinio/exportar", { admin: ADMIN })).json?.tablas?.uso?.find((x) => x.hash === sello.hash);
-  ver("el sello cerrado anotó lo que cobró la red y es el estimado nuevo, no el del cliente (menos de 200.000)", f?.estado === "ok" && f?.real > 0 && f?.estimado < 200_000, JSON.stringify(f));
+  // El estimado del portero sale de su propia simulación: 1,5 veces el costo de recursos más un margen fijo y dos cargos
+  // de inclusión (servicio.ts, techoDeRecursos). Por eso queda siempre por encima de lo cobrado (la red cobra a lo sumo
+  // lo declarado, y el portero no deja declarar más que ese techo) y, con un sello que ronda los 100.000 stroops, no
+  // llega a 4 veces lo cobrado. No lleva cifras fijas: el costo de la red sube y baja.
+  const declarado = Number(TransactionBuilder.fromXDR(sello.xdr, FRASE).fee);
+  ver(
+    "el sello cerrado anotó el estimado del portero: distinto del cargo que declaró el cliente, no menor a lo que cobró la red y no más de 4 veces lo cobrado",
+    f?.estado === "ok" && f?.real > 0 && f?.estimado !== declarado && f?.estimado >= f?.real && f?.estimado <= 4 * f?.real,
+    `${JSON.stringify(f)}, declarado por el cliente ${declarado}`,
+  );
 }
 r = await pedir("GET", "/v1/patrocinio/exportar", { admin: ADMIN });
 const tablas = r.json?.tablas ?? {};
