@@ -90,33 +90,54 @@ describe("la marca del modo en la cabecera", () => {
 
   // Medido con scripts/medir-cabecera-oficial.mjs sobre el build del ensayo: sin estas reglas, con el botón la cuenta caía a
   // una segunda fila entre 320 y 374 px y entre 461 y 560 px. La medida de verdad es la del navegador; esto cuida que no se borren.
-  it("con el botón, la fila del logo se angosta: los dos idiomas, la cuenta en su cara, sin borde repetido y la llama sola debajo de 350 px", () => {
+  it("con el botón, la fila del logo se angosta: la cuenta en su cara, sin borde repetido y la llama sola debajo de 360 px", () => {
     const cuerpos = (media: string, selector: string) => enMedia(media, selector).map((r) => normal(r.cuerpo)).join(" ");
-    // Los dos botones del idioma se muestran siempre: ninguna regla esconde al elegido (issue 265).
-    const escondenOn = todas
-      .filter((r) => esconde(r.cuerpo))
-      .flatMap((r) => r.selector.split(",").map(normal))
-      .filter((sel) => sel.includes(".langs button.on"));
-    expect(escondenOn).toEqual([]);
-    // En los celulares más angostos el botón se angosta y un ::after devuelve el blanco de toque hacia el lado libre.
-    const angosta = enMedia("@media (max-width: 374px)", "header .bar:has(button.netbadge) .langs button")[0];
-    expect(angosta).toBeDefined();
-    expect(normal(angosta!.cuerpo)).toMatch(/min-width:\s*0/);
-    expect(normal(angosta!.cuerpo)).toMatch(/padding:\s*4px 6px/);
-    const alLado = enMedia("@media (max-width: 374px)", "header .bar:has(button.netbadge) #l-es::after")[0];
-    expect(alLado).toBeDefined();
-    expect(normal(alLado!.cuerpo)).toMatch(/left:\s*-13px/);
-    expect(normal(alLado!.cuerpo)).toMatch(/right:\s*0/);
-    // De 461 a 560 px se repite la versión compacta de la marca, como en 460 px o menos.
-    const marcaCompacta = enMedia("@media (min-width: 461px) and (max-width: 560px)", "header .auth button.netbadge")[0];
-    expect(marcaCompacta).toBeDefined();
-    expect(normal(marcaCompacta!.cuerpo)).toMatch(/padding:\s*0 4px/);
     expect(esconde(cuerpos("@media (min-width: 461px) and (max-width: 700px)", "header .auth:has(> button.netbadge) .cuenta-chip.dentro .cc-txt"))).toBe(true);
     expect(cuerpos("@media (min-width: 461px) and (max-width: 700px)", "header .auth:has(> button.netbadge) .cuenta-chip.fuera .cc-t")).toMatch(/clip: rect\(0 0 0 0\)/);
     expect(cuerpos(MEDIA_ESCONDE, "header .auth:has(> button.netbadge:not(.bad)) .netbadge + .hello")).toMatch(/border-left: 2px solid/);
-    expect(esconde(cuerpos("@media (max-width: 349px)", "header .bar:has(button.netbadge) .wm-text"))).toBe(true);
+    expect(esconde(cuerpos("@media (max-width: 359px)", "header .bar:has(button.netbadge) .wm-text"))).toBe(true);
     // El logo sin la palabra se sigue llamando Tinkazo para el lector de pantalla.
     expect(readFileSync(new URL("../index.html", import.meta.url), "utf8")).toMatch(/<a class="wordmark" href="\/" aria-label="Tinkazo">/);
+  });
+
+  // El idioma en el celular (issue 265): por debajo de 700 px, un solo botón, el del otro idioma, con un globo, en todas las
+  // páginas y con o sin el botón del modo. Antes se escondía el elegido solo con el botón del modo, y la portada y las demás
+  // páginas no se veían iguales; después, un ::after invisible del botón EN se montaba sobre el borde del botón del modo.
+  it("en el celular el idioma es un solo botón con su globo, igual en todas las páginas y sin nada encima del botón del modo", () => {
+    const MEDIA_CELULAR = "@media (max-width: 699.98px)";
+    // Un selector que alcanza a los botones de idioma de la cabecera (el panel de la cuenta tiene su propio par, .acct-langs).
+    const delIdioma = (sel: string) => /(?:^|[\s>+~(])\.langs\b[^,]*\bbutton\b|#l-(?:es|en)\b/.test(sel);
+    const reglasDelIdioma = todas.filter((r) => r.selector.split(",").map(normal).some(delIdioma));
+    expect(reglasDelIdioma.length).toBeGreaterThan(0);
+    // Por debajo de 700 px se esconde el elegido, sin preguntar por el botón del modo.
+    expect(esconde(enMedia(MEDIA_CELULAR, "header .langs button.on").map((r) => r.cuerpo).join(" "))).toBe(true);
+    // Y es lo único que esconde un botón de idioma: ni por id, ni con :not(.on), ni con visibility, clip u opacidad.
+    const ocultan = (cuerpo: string) => esconde(cuerpo) || /visibility\s*:\s*hidden|\bclip\s*:|opacity\s*:\s*0(?![.\d])/.test(cuerpo);
+    const escondidos = reglasDelIdioma
+      .filter((r) => ocultan(r.cuerpo))
+      .flatMap((r) => r.selector.split(",").map(normal).filter(delIdioma).map((sel) => normal(`${r.medias.join(" ")} ${sel}`)));
+    expect(escondidos).toEqual([`${MEDIA_CELULAR} header .langs button.on`]);
+    // Ninguna regla del idioma depende del botón del modo: la cabecera se ve igual en todas las páginas.
+    const selectoresDelIdioma = reglasDelIdioma.flatMap((r) => r.selector.split(",").map(normal).filter(delIdioma));
+    expect(selectoresDelIdioma.filter((sel) => sel.includes("netbadge"))).toEqual([]);
+    // El globo va dentro del botón, al lado de las letras, con el color del texto y en las dos sintaxis de la máscara.
+    const globo = normal(enMedia(MEDIA_CELULAR, "header .langs button::before").map((r) => r.cuerpo).join(" "));
+    expect(globo).toMatch(/content:\s*""/);
+    expect(globo).toMatch(/background:\s*currentColor/);
+    expect(globo).toMatch(/-webkit-mask:\s*var\(--globo\)/);
+    expect(globo).toMatch(/(?:^|[;\s])mask:\s*var\(--globo\)/);
+    expect(globo).toMatch(/--globo:\s*url\("data:image\/svg\+xml,[^"]*circle/);
+    // Con los colores forzados del sistema el globo toma el color del texto de los botones.
+    expect(normal(enMedia(`${MEDIA_CELULAR} and (forced-colors: active)`, "header .langs button::before").map((r) => r.cuerpo).join(" "))).toMatch(/background:\s*ButtonText/);
+    // Nada invisible encima de otro control: el blanco de toque lo da el botón mismo, sin ::after, sin posición absoluta y
+    // sin medidas negativas que lo saquen de su caja.
+    expect(selectoresDelIdioma.filter((sel) => /::?after\b/.test(sel))).toEqual([]);
+    for (const r of reglasDelIdioma) expect(normal(r.cuerpo), r.selector).not.toMatch(/position:\s*absolute|:\s*-\d/);
+    // El blanco de toque: 44 px de ancho como mínimo en el celular y 48 de alto en las pantallas táctiles.
+    expect(enMedia("@media (max-width: 460px)", ".langs button").map((r) => normal(r.cuerpo)).join(" ")).toMatch(/min-width:\s*44px/);
+    expect(
+      todas.some((r) => r.medias.some((m) => normal(m) === "@media (pointer: coarse), (max-width: 760px)") && r.selector.split(",").map(normal).includes(".langs button") && /min-height:\s*48px/.test(r.cuerpo)),
+    ).toBe(true);
   });
 
   it("el lector de pantalla oye la palabra que se ve: el botón no pisa su nombre con la pista", () => {

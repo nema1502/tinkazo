@@ -1,53 +1,87 @@
 // @vitest-environment jsdom
 import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { T } from "./i18n";
 
 /**
- * El botón de idioma de la cabecera (issue 265): los dos botones, ES y EN, se
- * muestran en todas las páginas y en todos los anchos, y cada uno dice qué
- * hace para el lector de pantalla y en el título. El nombre va en el idioma
- * del botón y en el de la página: en español, EN dice "English (inglés)".
+ * El botón de idioma de la cabecera (issue 265). Por debajo de 700 px la cabecera muestra un solo botón, el del otro
+ * idioma, con un globo al lado de las letras, en todas las páginas y con o sin el botón del modo; desde 700 px, los dos
+ * (las reglas de la hoja las cuida src/marca-del-modo.test.ts). Cada botón dice qué hace para el lector de pantalla y en
+ * el título: el nombre del idioma en su idioma y en el de la página. En español, EN dice English (inglés).
  *
- * La primera parte lee los HTML de la raíz, tal como quedan antes de que corra
- * el JavaScript. La segunda arma una cabecera como la de `src/pagina.ts` y
- * comprueba que el cambio de idioma repinte los nombres.
+ * La primera parte lee los HTML de la raíz tal como quedan antes de que corra el JavaScript, con las claves que los
+ * repintan. La segunda lee esas claves en src/i18n.ts. La tercera arma una cabecera con el markup de una página de
+ * verdad y los textos de src/i18n.ts, como el build los pone en cada página, y comprueba que el cambio de idioma
+ * repinte los nombres.
  */
 
-/** El valor de un atributo de la etiqueta del botón con ese id. */
-const atributo = (html: string, id: string, nombre: string): string => {
-  const etiqueta = html.match(new RegExp(`<button\\b[^>]*\\bid="${id}"[^>]*>`))?.[0] ?? "";
-  return etiqueta.match(new RegExp(`\\s${nombre}="([^"]*)"`))?.[1] ?? "";
-};
+/** Las páginas de la raíz que no llevan cabecera ni, por lo tanto, botones de idioma. */
+const SIN_CABECERA = ["escucha.html"];
 
-// Atemperar el movimiento reducido va fuera de los describe: vi.hoisted solo vive al nivel superior del módulo.
-const h = vi.hoisted(() => ({ reduce: false }));
+/** Los dos botones: su id, la clave del diccionario y el nombre que dicen en una página en español. */
+const BOTONES = [
+  { id: "l-es", clave: "langEs", enEspanol: "Español (español)", enIngles: "Español (Spanish)" },
+  { id: "l-en", clave: "langEn", enEspanol: "English (inglés)", enIngles: "English (English)" },
+] as const;
 
+/** La etiqueta de apertura del botón con ese id, con sus atributos en cualquier orden. */
+const etiquetaDe = (html: string, id: string): string => html.match(new RegExp(`<button\\b[^>]*\\bid="${id}"[^>]*>`))?.[0] ?? "";
+
+/** El valor de un atributo de una etiqueta. `title` no se confunde con `data-i-title`: va precedido de un espacio. */
+const atributo = (etiqueta: string, nombre: string): string | null => etiqueta.match(new RegExp(`\\s${nombre}="([^"]*)"`))?.[1] ?? null;
+
+/** El `nav` del idioma de la página, entero, con la clase `langs` entre otras y sus atributos en cualquier orden. */
+const navDeIdiomas = (html: string): string => html.match(/<nav\b[^>]*\bclass="(?:[^"]*\s)?langs(?:\s[^"]*)?"[^>]*>[\s\S]*?<\/nav>/)?.[0] ?? "";
 
 describe("el botón de idioma en las páginas de la raíz", () => {
-  const paginas = readdirSync(".").filter((f) => f.endsWith(".html"));
+  const paginas = readdirSync(".").filter((f) => f.endsWith(".html")).sort();
+  const conCabecera = paginas.filter((p) => !SIN_CABECERA.includes(p));
 
-  it("hay páginas con cabecera para revisar", () => {
-    const conIdiomas = paginas.filter((p) => readFileSync(p, "utf8").includes('nav class="langs"'));
-    expect(conIdiomas.length).toBeGreaterThan(10);
+  it("toda página de la raíz trae su nav de idiomas con los dos botones, salvo las que no llevan cabecera", () => {
+    // Ninguna se saltea en silencio: una página nueva sin los botones, o con el nav escrito de otra forma, hace fallar
+    // esta prueba hasta que se la arregle o se la sume a SIN_CABECERA.
+    expect(conCabecera.length).toBeGreaterThanOrEqual(20);
+    for (const pagina of conCabecera) {
+      const nav = navDeIdiomas(readFileSync(pagina, "utf8"));
+      expect(nav, `${pagina}: nav con la clase langs`).not.toBe("");
+      for (const { id } of BOTONES) expect(etiquetaDe(nav, id), `${pagina}: #${id} dentro del nav`).not.toBe("");
+    }
+    for (const pagina of SIN_CABECERA) {
+      expect(readFileSync(pagina, "utf8"), `${pagina} está en SIN_CABECERA y trae botones de idioma`).not.toMatch(/\bid="l-(?:es|en)"/);
+    }
   });
 
-  it("cada botón de idioma lleva aria-label y title con el nombre en español", () => {
-    for (const pagina of paginas) {
+  it("cada botón lleva el nombre del idioma en aria-label y title, y las claves que lo repintan al cambiar de idioma", () => {
+    for (const pagina of conCabecera) {
       const html = readFileSync(pagina, "utf8");
-      if (!html.includes('nav class="langs"')) continue;
-      for (const [id, nombre] of [
-        ["l-es", "Español (español)"],
-        ["l-en", "English (inglés)"],
-      ] as const) {
-        expect(atributo(html, id, "aria-label"), `${pagina} #${id}: aria-label`).toBe(nombre);
-        expect(atributo(html, id, "title"), `${pagina} #${id}: title`).toBe(nombre);
+      for (const { id, clave, enEspanol } of BOTONES) {
+        const etiqueta = etiquetaDe(html, id);
+        // Lo que se oye antes de que corra el JavaScript: el markup está en español.
+        expect(atributo(etiqueta, "aria-label"), `${pagina} #${id}: aria-label`).toBe(enEspanol);
+        expect(atributo(etiqueta, "title"), `${pagina} #${id}: title`).toBe(enEspanol);
+        // Lo que lo cambia al pasar a inglés (src/idioma.ts, setLang).
+        expect(atributo(etiqueta, "data-i-aria"), `${pagina} #${id}: data-i-aria`).toBe(clave);
+        expect(atributo(etiqueta, "data-i-title"), `${pagina} #${id}: data-i-title`).toBe(clave);
       }
     }
   });
 });
 
-describe("lo que arma src/pagina.ts", () => {
+describe("los nombres de los botones en src/i18n.ts", () => {
+  it("están en los dos idiomas: el nombre del idioma en el suyo y, entre paréntesis, en el de la página", () => {
+    for (const { clave, enEspanol, enIngles } of BOTONES) {
+      expect(T.es[clave], `es.${clave}`).toBe(enEspanol);
+      expect(T.en[clave], `en.${clave}`).toBe(enIngles);
+    }
+  });
+});
+
+// Atemperar el movimiento reducido va fuera de los describe: vi.hoisted solo vive al nivel superior del módulo.
+const h = vi.hoisted(() => ({ reduce: false }));
+
+describe("el cambio de idioma en una página armada por src/pagina.ts", () => {
   beforeEach(() => {
+    vi.resetModules();
     h.reduce = false;
     // jsdom no tiene matchMedia: la página consulta movimiento reducido y hover (estilos-atencion.ts).
     vi.stubGlobal("matchMedia", (q: string) => ({
@@ -56,15 +90,13 @@ describe("lo que arma src/pagina.ts", () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
+    // El nav de una página de lectura tal como está en su HTML, y los textos de la página como los arma el build
+    // (vite.config.ts, textos por página): las claves que nombra el HTML, con sus valores de src/i18n.ts.
+    const nav = navDeIdiomas(readFileSync("juegos.html", "utf8"));
+    const elegir = (l: "es" | "en") => Object.fromEntries(BOTONES.map(({ clave }) => [clave, T[l][clave]]));
     document.body.innerHTML =
-      '<header><div class="bar"><nav class="langs" aria-label="idioma">' +
-      '<button id="l-es" class="on" data-i-aria="langEs" data-i-title="langEs">es</button>' +
-      '<button id="l-en" data-i-aria="langEn" data-i-title="langEn">en</button>' +
-      "</nav></div></header>" +
-      `<script type="application/json" id="textos">${JSON.stringify({
-        es: { langEs: "Español (español)", langEn: "English (inglés)" },
-        en: { langEs: "Español (Spanish)", langEn: "English (English)" },
-      })}</script>`;
+      `<header><div class="bar">${nav}</div></header>` +
+      `<script type="application/json" id="textos">${JSON.stringify({ es: elegir("es"), en: elegir("en") })}</script>`;
     window.history.replaceState(null, "", "/");
   });
 
@@ -75,22 +107,23 @@ describe("lo que arma src/pagina.ts", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("pinta el nombre accesible en los dos idiomas, como el diccionario de la cabecera", async () => {
+  it("repinta el nombre accesible y el título de los dos botones en los dos idiomas", async () => {
     await import("./pagina");
     const { setLang } = await import("./idioma");
-    const es = document.getElementById("l-es") as HTMLButtonElement;
-    const en = document.getElementById("l-en") as HTMLButtonElement;
-    // En español, el ejemplo del issue: EN dice English (inglés).
-    setLang("es");
-    expect(es.getAttribute("aria-label")).toBe("Español (español)");
-    expect(es.getAttribute("title")).toBe("Español (español)");
-    expect(en.getAttribute("aria-label")).toBe("English (inglés)");
-    expect(en.getAttribute("title")).toBe("English (inglés)");
-    // En inglés, el nombre del otro idioma pasa a estar en inglés.
-    setLang("en");
-    expect(es.getAttribute("aria-label")).toBe("Español (Spanish)");
-    expect(es.getAttribute("title")).toBe("Español (Spanish)");
-    expect(en.getAttribute("aria-label")).toBe("English (English)");
-    expect(en.getAttribute("title")).toBe("English (English)");
+    for (const [idioma, valor] of [
+      ["es", "enEspanol"],
+      ["en", "enIngles"],
+      ["es", "enEspanol"],
+    ] as const) {
+      setLang(idioma);
+      for (const boton of BOTONES) {
+        const el = document.getElementById(boton.id) as HTMLButtonElement;
+        expect(el.getAttribute("aria-label"), `${idioma} #${boton.id}: aria-label`).toBe(boton[valor]);
+        expect(el.getAttribute("title"), `${idioma} #${boton.id}: title`).toBe(boton[valor]);
+      }
+      // El botón del idioma elegido lleva la marca on, que en el celular lo esconde y deja a la vista el del otro.
+      expect(document.getElementById(idioma === "es" ? "l-es" : "l-en")?.classList.contains("on")).toBe(true);
+      expect(document.getElementById(idioma === "es" ? "l-en" : "l-es")?.classList.contains("on")).toBe(false);
+    }
   });
 });
