@@ -4,7 +4,8 @@
  * pide sola cuando su primera pantalla quedó pintada. Con la red cortada entre esa primera pintura y el sorteo la página sigue
  * como siempre: la lista cierra, el resultado llega y queda a la vista la espera, sin una pantalla en blanco ni un error y con
  * las mismas consultas a la sala que con el trozo bajado. Cuando la red vuelve, el trozo baja y aparece el resultado con su
- * festejo. Con una sala y un trozo de mentira: nada sale a la red.
+ * festejo. Si con la red andando el trozo falla dos veces seguidas con una pantalla esperándolo, la página recarga una sola vez.
+ * Con una sala y un trozo de mentira: nada sale a la red.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -291,23 +292,98 @@ describe("quien recarga y ya sabe su resultado", () => {
     expect(red.pedido).toHaveBeenCalledTimes(1);
   });
 
-  it("sin red para el trozo sigue el Un momento de la carga, y con la red aparece Ganaste", async () => {
+  it("sin red para el trozo sigue el Un momento de la carga, recarga una vez, y con la red aparece Ganaste", async () => {
     const red = trozoConRed();
     red.cortar();
+    const recargar = vi.fn();
     const mundo = await prepararCelular({
       memoria: memoriaDe({ fase: "sorteada", resultado: "gano" }),
       sala: SALA,
       publico: async () => ({ ...publico(), fase: "sorteada" }),
       yo: async () => ({ ...propio("sorteada"), gano: true }),
       bajarDespues: red.pedido,
+      recargar,
     }, false, cargando);
     await pasar(50);
     expect(aLaVista(mundo.raiz)).toEqual(["cmp-estado"]);
     expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).toBe(es.cpCargando);
     expect(errores(mundo.raiz)).toEqual([]);
+    // Con Ganaste esperando, el trozo ya falló dos veces seguidas con la red andando: la página recargó, una sola vez.
+    expect(recargar).toHaveBeenCalledTimes(1);
     red.volver();
     await pasar(ESPERA_DEL_REINTENTO_MS);
     expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+    expect(recargar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("si el trozo sigue sin bajar con la red andando, la página recarga una vez", () => {
+  const MARCA = `tinkazo.cmp.recarga.${SALA}`;
+  /** Un celular que recuerda esta sala: al recargar vuelve a su pantalla. */
+  const conMemoria = (recargar: () => void): Partial<DepsDelCelular> => ({ recargar, sala: SALA, memoria: almacenFalso() });
+
+  it("dos fallas seguidas con Ganaste esperando recargan una sola vez, y la marca evita la segunda", async () => {
+    const recargar = vi.fn();
+    const { red, mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
+    // Una falla con Ganaste esperando todavía no recarga.
+    expect(recargar).not.toHaveBeenCalled();
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(MARCA)).toBe("1");
+    // Si la recarga no se llevó la página, siguen los reintentos, y la marca no deja recargar de nuevo.
+    await pasar(2 * ESPERA_DEL_REINTENTO_MS);
+    await mundo.disparar(60_000);
+    await pasar(4 * ESPERA_DEL_REINTENTO_MS);
+    expect(red.pedido.mock.calls.length).toBeGreaterThan(5);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    esperaALaVista(mundo);
+    // Cuando el trozo baja, aparece Ganaste y la marca se va.
+    red.volver();
+    await pasar(TOPE_DEL_REINTENTO_MS);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+  });
+
+  it("con la marca de una recarga anterior en esta pestaña no vuelve a recargar", async () => {
+    sessionStorage.setItem(MARCA, "1");
+    const recargar = vi.fn();
+    const { mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
+    await pasar(7 * ESPERA_DEL_REINTENTO_MS);
+    expect(recargar).not.toHaveBeenCalled();
+    esperaALaVista(mundo);
+  });
+
+  it("sin una pantalla esperando el trozo, las fallas no recargan: siguen los reintentos de siempre", async () => {
+    const red = trozoConRed();
+    const sala = salaDeMentira({ gano: true });
+    const recargar = vi.fn();
+    const mundo = await prepararCelular({ sesion: async () => SESION, yo: sala.yo, resultado: sala.resultado, bajarDespues: red.pedido, ...conMemoria(recargar) });
+    red.cortar();
+    await pasar(ESPERA_SIN_AVISO_DE_CALMA_MS);
+    for (const fase of ["cerrada", "sellada"] as const) {
+      sala.pasarA(fase);
+      for (let vuelta = 0; vuelta < 3; vuelta += 1) await mundo.disparar(15_000);
+    }
+    expect(red.pedido.mock.calls.length).toBeGreaterThan(5);
+    expect(recargar).not.toHaveBeenCalled();
+    esperaALaVista(mundo);
+  });
+
+  it("fuera de línea no recarga, aunque Ganaste espere", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const recargar = vi.fn();
+    const { mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
+    await pasar(7 * ESPERA_DEL_REINTENTO_MS);
+    expect(recargar).not.toHaveBeenCalled();
+    esperaALaVista(mundo);
+  });
+
+  it("sin memoria, como la demostración, no recarga: al volver no tendría a qué pantalla ir", async () => {
+    const recargar = vi.fn();
+    const { mundo } = await hastaElSorteo({ cortar: true, cambios: { recargar } });
+    await pasar(7 * ESPERA_DEL_REINTENTO_MS);
+    expect(recargar).not.toHaveBeenCalled();
+    esperaALaVista(mundo);
   });
 });
 

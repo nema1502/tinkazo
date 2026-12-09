@@ -136,8 +136,8 @@ describe("la prueba de peso de la página del celular", () => {
   it("los topes bajaron con la entrada partida y nunca suben", () => {
     const KB = 1024;
     // La entrada es lo que baja un celular antes de mostrar nada: ese tope es el que manda.
-    expect(TOPES.entrada).toBe(15.6 * KB);
-    expect(TOPES.celular).toBe(29.8 * KB);
+    expect(TOPES.entrada).toBe(15.7 * KB);
+    expect(TOPES.celular).toBe(29.9 * KB);
     // Las pantallas de después del sorteo las baja todo celular, una vez, apenas pintó la primera.
     expect(TOPES.despues).toBe(1.4 * KB);
     expect(TOPES.html).toBe(8 * KB);

@@ -215,6 +215,8 @@ export interface DepsDelCelular {
    * módulo, sin promesa) cuando no miran la descarga: así queda listo en el acto, como si viniera en la entrada.
    */
   bajarDespues?: () => Promise<typeof import("./despues")> | typeof import("./despues");
+  /** Recarga la página. Sin esto, `location.reload()`. Las pruebas lo cambian para ver que el celular recarga una sola vez. */
+  recargar?: () => void;
   /** Las cuentas elegidas y el enlace al comprobante, o null si todavía no hay resultado. */
   resultado: () => Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red">;
   /** Lleva a recibir el premio. */
@@ -556,6 +558,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   /** Cuántos reintentos del reloj fallaron con una pantalla esperando el trozo, y el reloj del siguiente (0 si no hay). */
   let fallasDelTrozo = 0;
   let relojDelTrozo = 0;
+  /** Cuántas veces seguidas falló el trozo con la red andando y una pantalla esperándolo: a la segunda, la página recarga. */
+  let fallasEnLinea = 0;
+  /** La marca de sessionStorage que deja la recarga en esta pestaña y para esta sala: impide recargar en bucle. */
+  const marcaDeRecarga = `tinkazo.cmp.recarga.${deps.sala}`;
 
   /**
    * Si la pantalla del estado vive en el trozo de después. La campaña terminada sin un resultado que recordar no: es un aviso
@@ -583,16 +589,44 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     bajandoDespues = true;
     pedido.then((modulo) => {
       despues = modulo;
+      // Bajó: si una recarga dejó su marca, ya no hace falta, y una falla de otra carga de la página puede volver a recargar.
+      try {
+        sessionStorage.removeItem(marcaDeRecarga);
+      } catch {
+        /* sin almacenamiento no hay marca que borrar */
+      }
       if (esperaElTrozo()) pintar(true);
     }, () => {
       bajandoDespues = false;
-      if (relojDelTrozo || desmontado || !esperaElTrozo()) return;
+      if (desmontado || !esperaElTrozo()) return;
+      // Repetir el mismo import() puede no servir: hay navegadores que recuerdan su fallo hasta recargar, y un despliegue retira el
+      // trozo viejo. A la segunda falla seguida con la red andando, la página recarga una vez: la memoria ya tiene el resultado,
+      // así que vuelve a esta pantalla y baja el trozo, el de la versión nueva si la hubo, junto con la primera consulta.
+      fallasEnLinea = navigator.onLine === false ? 0 : fallasEnLinea + 1;
+      if (fallasEnLinea >= 2) recargarUnaVez();
+      if (relojDelTrozo) return;
       relojDelTrozo = window.setTimeout(() => {
         relojDelTrozo = 0;
         // Con la pestaña escondida no se pide: al volver a verla se pide enseguida.
         if (deps.visible()) bajarDespues();
       }, Math.min(ESPERA_DEL_REINTENTO_MS * 2 ** fallasDelTrozo++, TOPE_DEL_REINTENTO_MS));
     });
+  }
+
+  /**
+   * Recarga la página una sola vez por pestaña y por sala: la marca de sessionStorage impide un bucle y se borra cuando el trozo
+   * baja. Solo con memoria, que es lo que devuelve al celular a su pantalla al recargar: la demostración y un navegador que bloquea
+   * el almacenamiento no recargan, y sin dónde dejar la marca tampoco. En esos casos siguen los reintentos de siempre.
+   */
+  function recargarUnaVez(): void {
+    if (deps.memoria === null) return;
+    try {
+      if (sessionStorage.getItem(marcaDeRecarga) !== null) return;
+      sessionStorage.setItem(marcaDeRecarga, "1");
+    } catch {
+      return;
+    }
+    (deps.recargar ?? (() => location.reload()))();
   }
 
   /** Lo vuelven a pedir las consultas y la vuelta a la pestaña, pasada la primera pintura o con una pantalla esperándolo. */
