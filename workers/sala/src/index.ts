@@ -954,6 +954,7 @@ export class Sala extends DurableObject<Env> {
    * reingreso: se resuelve acá, sin llamar al proveedor (`cuenta` trae su cuenta). Si no, `cuenta` es null y sigue la
    * verificación. Las reglas viven en `prealtaDeCampana`, que se prueba en Node. `cuentaDicha` es la cuenta que dice tener el
    * celular (o null): pasada la hora de cierre solo sigue a la verificación la de alguien de la lista, y `tarde` lo avisa.
+   * `reserva` es la ventana de la verificación tardía que se reservó para esa cuenta, si se reservó una.
    */
   async prealta(
     ip: string,
@@ -963,7 +964,7 @@ export class Sala extends DurableObject<Env> {
     llave: string,
     d?: string,
     cuentaDicha: string | null = null,
-  ): Promise<Resultado<{ cuenta: string | null; tarde?: true }>> {
+  ): Promise<Resultado<{ cuenta: string | null; tarde?: true; reserva?: number }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     // Una campaña de personas no entra por el proveedor de cuentas: ni se le pregunta ni se espera una billetera.
     if (this.esDePersonas()) return { ok: false, motivo: "forma" };
@@ -983,7 +984,8 @@ export class Sala extends DurableObject<Env> {
     });
     if (r.ok && r.nombre) this.avisarNombre(r.cuenta, r.nombre);
     if (!r.ok) return r;
-    return r.tarde ? { ok: true, cuenta: r.cuenta, tarde: true } : { ok: true, cuenta: r.cuenta };
+    if (!r.tarde) return { ok: true, cuenta: r.cuenta };
+    return r.reserva !== undefined ? { ok: true, cuenta: r.cuenta, tarde: true, reserva: r.reserva } : { ok: true, cuenta: r.cuenta, tarde: true };
   }
 
   /** Le dice a la pantalla que el nombre de una persona ya anotada cambió (volvió a escanear con la clave nueva). */
@@ -1007,12 +1009,12 @@ export class Sala extends DurableObject<Env> {
   }
 
   /**
-   * Pasada la hora de cierre, devuelve la verificación tardía que `prealta` reservó para esta cuenta cuando el proveedor no dio
-   * una respuesta (caído, lento o sin configurar): solo se cobran las verificaciones en que contestó.
+   * Pasada la hora de cierre, devuelve la verificación tardía que `prealta` reservó para esta cuenta en `ventana` cuando el
+   * proveedor no dio una respuesta (caído, lento o sin configurar), y la cuenta como una falla del proveedor de esa cuenta.
    */
-  async devolverVerificacionTardia(cuenta: string): Promise<Resultado> {
+  async devolverVerificacionTardia(cuenta: string, ventana: number): Promise<Resultado> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
-    devolverVerificacionTardia(this.sql, cuenta, Date.now());
+    devolverVerificacionTardia(this.sql, cuenta, ventana, Date.now());
     return { ok: true };
   }
 
@@ -2628,10 +2630,19 @@ const rutas = {
         // Pasada la hora, una sesión que no sirve contesta lo mismo que una cuenta que no está en la lista: con otra respuesta se
         // sabría que la cuenta que dijo el celular está anotada. El proveedor caído sigue siendo `pollar`: así se reintenta.
         const tarde = antes.tarde === true;
-        // Pasada la hora, la comprobación previa reservó una de las verificaciones tardías de la cuenta nombrada. Si el proveedor
-        // no da una respuesta, se devuelve: solo se cobran las que contestó, así los reintentos de quien vuelve no gastan su tope.
+        // Pasada la hora, la comprobación previa reservó una de las verificaciones tardías de la cuenta nombrada, en la ventana
+        // `reserva`. Si el proveedor no da una respuesta, se devuelve en esa ventana y cuenta como una falla del proveedor de esa
+        // cuenta, que tiene su propio tope: los reintentos de quien vuelve no gastan sus seis. Si la devolución no llega a la sala,
+        // la reserva queda gastada y el celular recibe igual la respuesta que se reintenta.
+        const reserva = antes.reserva;
         const sinRespuesta = async (motivo: "pollar" | "sin-pollar"): Promise<Response> => {
-          if (tarde && cuentaDicha !== null) await sala.devolverVerificacionTardia(cuentaDicha);
+          if (reserva !== undefined && cuentaDicha !== null) {
+            try {
+              await sala.devolverVerificacionTardia(cuentaDicha, reserva);
+            } catch {
+              // Sin devolución la reserva queda cobrada, que es lo seguro.
+            }
+          }
           return falla({ motivo }, h);
         };
         const proveedor = pollarDeLaSala(env);
@@ -2656,7 +2667,8 @@ const rutas = {
         let cuenta = sesion.cuenta;
         if (cuenta === null) {
           const billetera = await proveedor.billeteraDe(sesion.usuario);
-          if (!billetera.ok) return falla({ motivo: "pollar" }, h);
+          // El proveedor no dio la billetera: como con la sesión, una reserva tardía se devuelve (antes de la hora no hay ninguna).
+          if (!billetera.ok) return sinRespuesta("pollar");
           if (billetera.cuenta === null) {
             // Costó dos llamadas al proveedor: cuenta como un rechazo de esa ficha, así repetirla no lo llama sin límite.
             // La sesión es buena y solo espera su cuenta: no suma al tope de la conexión, que llenarían solas las

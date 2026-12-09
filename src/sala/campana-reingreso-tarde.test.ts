@@ -5,6 +5,7 @@ import {
   FichasVerificadas,
   RECHAZOS_POR_CONEXION,
   RECHAZOS_POR_FICHA,
+  FALLAS_DEL_PROVEEDOR_POR_CUENTA,
   VENTANA_CAMPANA_MS,
   VERIFICACIONES_TARDIAS_POR_CUENTA,
   anotarPersona,
@@ -241,7 +242,7 @@ describe("pasada la hora de cierre, con la lista todavía abierta, en una campa�
     expect(mundo.proveedor.llamadas).toEqual(llamadas);
   });
 
-  it("con el proveedor caído, veinte reintentos de Ana no gastan su tope, y cuando el proveedor vuelve, entra", async () => {
+  it("con el proveedor caído, veinte reintentos de Ana no gastan sus seis, se cuentan aparte, y cuando el proveedor vuelve, entra", async () => {
     mundo.proveedor.caido = true;
     const otro = anaEnOtroCelular(2);
     for (let i = 0; i < 20; i++) {
@@ -249,14 +250,17 @@ describe("pasada la hora de cierre, con la lista todavía abierta, en una campa�
       expect(r.status).toBe(502);
       expect(await r.json()).toEqual({ error: "pollar" });
     }
-    expect(mundo.ejecutar(`sala:${sala.id}`, "SELECT n FROM campana_rechazos WHERE grupo = ?", `cuenta:${ana.cuenta}`)).toEqual([{ n: 0 }]);
+    expect(contadores()).toEqual([
+      { grupo: `cuenta:${ana.cuenta}`, n: 0 },
+      { grupo: `fallas:${ana.cuenta}`, n: 20 },
+    ]);
     mundo.proveedor.caido = false;
     const r = await altaDe(mundo, sala.id, otro, { cuerpo: { cuenta: ana.cuenta } });
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({ cuenta: ana.cuenta, ya: true });
   });
 
-  it("sin el proveedor configurado, el alta tardía tampoco gasta el tope de la cuenta", async () => {
+  it("sin el proveedor configurado, el alta tardía tampoco gasta las seis de la cuenta: cuenta como falla", async () => {
     vi.setSystemTime(AHORA);
     mundo = await montarMundo({ POLLAR_SECRETO: "" });
     sala = await campanaAbierta(mundo, AHORA);
@@ -268,7 +272,83 @@ describe("pasada la hora de cierre, con la lista todavía abierta, en una campa�
       expect(r.status).toBe(503);
       expect(await r.json()).toEqual({ error: "sin-pollar" });
     }
-    expect(mundo.ejecutar(`sala:${sala.id}`, "SELECT n FROM campana_rechazos WHERE grupo = ?", `cuenta:${ana.cuenta}`)).toEqual([{ n: 0 }]);
+    expect(contadores()).toEqual([
+      { grupo: `cuenta:${ana.cuenta}`, n: 0 },
+      { grupo: `fallas:${ana.cuenta}`, n: 10 },
+    ]);
+  });
+
+  /** Los dos contadores de cada cuenta nombrada: sus verificaciones tardías y las fallas del proveedor en ellas. */
+  const contadores = (): unknown =>
+    mundo.ejecutar(`sala:${sala.id}`, "SELECT grupo, n FROM campana_rechazos WHERE grupo LIKE 'cuenta:%' OR grupo LIKE 'fallas:%' ORDER BY grupo");
+
+  it("con el proveedor caído, las fallas de la cuenta tienen tope: después de treinta, la sala contesta esperar sin llamar a nadie", async () => {
+    mundo.proveedor.caido = true;
+    const otro = anaEnOtroCelular(2);
+    for (let i = 0; i < FALLAS_DEL_PROVEEDOR_POR_CUENTA; i++) {
+      expect((await altaDe(mundo, sala.id, otro, { cuerpo: { cuenta: ana.cuenta } })).status).toBe(502);
+    }
+    const llamadas = { ...mundo.proveedor.llamadas };
+    expect(llamadas).toEqual({ [VERIFY]: FALLAS_DEL_PROVEEDOR_POR_CUENTA });
+    // Lleno, la misma respuesta que con las seis gastadas, para cualquier sesión que nombre a Ana.
+    for (const sesion of [otro, personaDePrueba(mundo, 4)]) {
+      const r = await altaDe(mundo, sala.id, sesion, { cuerpo: { cuenta: ana.cuenta } });
+      expect(r.status).toBe(429);
+      expect(await r.json()).toEqual({ error: "rechazos" });
+      expect(r.headers.get("Retry-After")).toBe(restoDeLaVentana);
+    }
+    expect(mundo.proveedor.llamadas).toEqual(llamadas);
+    expect(contadores()).toEqual([
+      { grupo: `cuenta:${ana.cuenta}`, n: 0 },
+      { grupo: `fallas:${ana.cuenta}`, n: FALLAS_DEL_PROVEEDOR_POR_CUENTA },
+    ]);
+    // En la ventana siguiente, con el proveedor de vuelta, Ana entra.
+    mundo.proveedor.caido = false;
+    vi.setSystemTime(TARDE + VENTANA_CAMPANA_MS);
+    expect((await altaDe(mundo, sala.id, otro, { cuerpo: { cuenta: ana.cuenta } })).status).toBe(200);
+  });
+
+  it("si el proveedor no da la billetera, la reserva tardía también se devuelve y cuenta como una falla", async () => {
+    // Para llegar a buscar la billetera con una reserva tardía, quien organiza corre la hora de cierre mientras se verifica la
+    // sesión: la sala reservó antes y, al volver, la lista ya recibe altas. La sesión no trae cuenta y el proveedor no tiene su fila.
+    const sinBilletera = personaDePrueba(mundo, 6, { wallet: null });
+    const delMundo = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit): Promise<Response> => {
+      if (new URL(url).pathname === VERIFY) mundo.ejecutar(`sala:${sala.id}`, "UPDATE sala SET v = ? WHERE k = 'cierra'", String(TARDE + 3_600_000));
+      return delMundo(url, init);
+    });
+    const r = await altaDe(mundo, sala.id, sinBilletera, { cuerpo: { cuenta: ana.cuenta } });
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "pollar" });
+    expect(mundo.proveedor.llamadas).toEqual({ [VERIFY]: 1, [USERS]: 1 });
+    expect(contadores()).toEqual([
+      { grupo: `cuenta:${ana.cuenta}`, n: 0 },
+      { grupo: `fallas:${ana.cuenta}`, n: 1 },
+    ]);
+  });
+
+  it("si la devolución no llega a la sala, el celular recibe igual el 502 que se reintenta, y la reserva queda gastada", async () => {
+    mundo.proveedor.caido = true;
+    const espacio = mundo.env.SALA as { idFromName(nombre: string): string; get(id: string): object };
+    mundo.env.SALA = {
+      idFromName: (nombre: string) => espacio.idFromName(nombre),
+      get: (id: string) =>
+        new Proxy(espacio.get(id), {
+          get: (destino, propiedad) => {
+            if (propiedad === "devolverVerificacionTardia") {
+              return async () => {
+                throw new Error("corte de prueba");
+              };
+            }
+            const valor: unknown = Reflect.get(destino, propiedad);
+            return typeof valor === "function" ? valor.bind(destino) : valor;
+          },
+        }),
+    };
+    const r = await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta } });
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "pollar" });
+    expect(contadores()).toEqual([{ grupo: `cuenta:${ana.cuenta}`, n: 1 }]);
   });
 
   it("antes de la hora no hay tope por cuenta: diez sesiones falsas que nombran a Ana dan sesion, y Ana vuelve igual", async () => {
@@ -280,7 +360,7 @@ describe("pasada la hora de cierre, con la lista todavía abierta, en una campa�
       expect(await r.json()).toEqual({ error: "sesion" });
     }
     expect(mundo.proveedor.llamadas).toEqual({ [VERIFY]: 10 });
-    expect(mundo.ejecutar(`sala:${sala.id}`, "SELECT grupo FROM campana_rechazos WHERE grupo LIKE 'cuenta:%'")).toEqual([]);
+    expect(contadores()).toEqual([]);
     expect((await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta } })).status).toBe(200);
   });
 
@@ -366,6 +446,9 @@ describe("las reglas de la sala pasada la hora de cierre, sin el Worker", () => 
   const T0 = 1_000 * VENTANA_CAMPANA_MS;
   const HORA = 3_600_000;
   const TARDE_PURA = T0 + HORA + 60_000;
+  /** La ventana de diez minutos de `TARDE_PURA`, y lo que contesta la comprobación previa cuando reserva una verificación en ella. */
+  const VENTANA_TARDE = Math.floor(TARDE_PURA / VENTANA_CAMPANA_MS);
+  const RESERVADA = { ok: true, tarde: true, reserva: VENTANA_TARDE };
   const huella = (s: string): string => createHash("sha256").update(s).digest("hex");
   const cuentaN = (i: number): string => `G${String(i).padStart(55, "B")}`;
   const siempre = (): boolean => true;
@@ -424,7 +507,7 @@ describe("las reglas de la sala pasada la hora de cierre, sin el Worker", () => 
     anotarPersona(sql, alta(2), siempre);
     expect(quitarPersona(sql, 2, "otro").ok).toBe(true);
     for (const cuenta of [cuentaN(1), cuentaN(2)]) {
-      expect(antesDeVerificar(sql, { grupo: "conexion-1", ficha: "f", paseVale: true, ahora: TARDE_PURA, cuenta })).toEqual({ ok: true, tarde: true });
+      expect(antesDeVerificar(sql, { grupo: "conexion-1", ficha: "f", paseVale: true, ahora: TARDE_PURA, cuenta })).toEqual(RESERVADA);
     }
     // Antes de la hora no se avisa nada: la respuesta es la de siempre.
     expect(antesDeVerificar(sql, { grupo: "conexion-1", ficha: "f", paseVale: true, ahora: T0, cuenta: cuentaN(9) })).toEqual({ ok: true });
@@ -453,11 +536,11 @@ describe("las reglas de la sala pasada la hora de cierre, sin el Worker", () => 
     anotarPersona(sql, alta(1), siempre);
     anotarPersona(sql, alta(2), siempre);
     const datos = (i: number, cuenta = cuentaN(1), ahora = TARDE_PURA) => ({ grupo: `conexion-${i}`, ficha: `ficha-${i}`, paseVale: true, ahora, cuenta });
-    for (let i = 0; i < VERIFICACIONES_TARDIAS_POR_CUENTA; i++) expect(antesDeVerificar(sql, datos(i))).toEqual({ ok: true, tarde: true });
+    for (let i = 0; i < VERIFICACIONES_TARDIAS_POR_CUENTA; i++) expect(antesDeVerificar(sql, datos(i))).toEqual(RESERVADA);
     const espera = { ok: false, motivo: "rechazos", esperaS: Math.ceil((VENTANA_CAMPANA_MS - (TARDE_PURA % VENTANA_CAMPANA_MS)) / 1000) };
     expect(antesDeVerificar(sql, datos(100))).toEqual(espera);
     // Otra cuenta de la lista no se entera.
-    expect(antesDeVerificar(sql, datos(101, cuentaN(2)))).toEqual({ ok: true, tarde: true });
+    expect(antesDeVerificar(sql, datos(101, cuentaN(2)))).toEqual(RESERVADA);
     // Una ficha reconocida no llama al proveedor: no la frena y no reserva nada.
     expect(antesDeVerificar(sql, { ...datos(102), reconocida: true })).toEqual({ ok: true, tarde: true });
     // Una cuenta que no está sigue recibiendo cerrada.
@@ -467,21 +550,58 @@ describe("las reglas de la sala pasada la hora de cierre, sin el Worker", () => 
       { grupo: `cuenta:${cuentaN(2)}`, n: 1 },
     ]);
     // La ventana siguiente empieza de cero.
-    expect(antesDeVerificar(sql, datos(104, cuentaN(1), TARDE_PURA + VENTANA_CAMPANA_MS))).toEqual({ ok: true, tarde: true });
+    expect(antesDeVerificar(sql, datos(104, cuentaN(1), TARDE_PURA + VENTANA_CAMPANA_MS))).toEqual({ ...RESERVADA, reserva: VENTANA_TARDE + 1 });
   });
 
-  it("lo devuelto vuelve a estar: veinte reservas devueltas no gastan nada, y devolver de más no baja de cero", () => {
+  it("lo devuelto vuelve a estar: veinte fallas del proveedor no gastan las seis, se cuentan aparte, y devolver de más no baja de cero", () => {
     const sql = nuevaSala();
     anotarPersona(sql, alta(1), siempre);
     const datos = (i: number) => ({ grupo: `conexion-${i}`, ficha: `ficha-${i}`, paseVale: true, ahora: TARDE_PURA, cuenta: cuentaN(1) });
     for (let i = 0; i < 20; i++) {
-      expect(antesDeVerificar(sql, datos(i))).toEqual({ ok: true, tarde: true });
-      devolverVerificacionTardia(sql, cuentaN(1), TARDE_PURA);
+      expect(antesDeVerificar(sql, datos(i))).toEqual(RESERVADA);
+      devolverVerificacionTardia(sql, cuentaN(1), VENTANA_TARDE, TARDE_PURA);
     }
-    devolverVerificacionTardia(sql, cuentaN(1), TARDE_PURA);
-    expect(sql("SELECT n FROM campana_rechazos")).toEqual([{ n: 0 }]);
-    for (let i = 0; i < VERIFICACIONES_TARDIAS_POR_CUENTA; i++) expect(antesDeVerificar(sql, datos(100 + i)).ok).toBe(true);
+    expect(sql("SELECT grupo, n FROM campana_rechazos ORDER BY grupo")).toEqual([
+      { grupo: `cuenta:${cuentaN(1)}`, n: 0 },
+      { grupo: `fallas:${cuentaN(1)}`, n: 20 },
+    ]);
+    for (let i = 0; i < VERIFICACIONES_TARDIAS_POR_CUENTA; i++) expect(antesDeVerificar(sql, datos(100 + i))).toEqual(RESERVADA);
     expect(antesDeVerificar(sql, datos(200)).ok).toBe(false);
+  });
+
+  it("las fallas del proveedor tienen su tope: con treinta, la cuenta espera lo que falta de la ventana aunque le queden verificaciones", () => {
+    expect(FALLAS_DEL_PROVEEDOR_POR_CUENTA).toBe(30);
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    anotarPersona(sql, alta(2), siempre);
+    const datos = (i: number, cuenta = cuentaN(1)) => ({ grupo: `conexion-${i}`, ficha: `ficha-${i}`, paseVale: true, ahora: TARDE_PURA, cuenta });
+    for (let i = 0; i < FALLAS_DEL_PROVEEDOR_POR_CUENTA; i++) {
+      expect(antesDeVerificar(sql, datos(i))).toEqual(RESERVADA);
+      devolverVerificacionTardia(sql, cuentaN(1), VENTANA_TARDE, TARDE_PURA);
+    }
+    const espera = { ok: false, motivo: "rechazos", esperaS: Math.ceil((VENTANA_CAMPANA_MS - (TARDE_PURA % VENTANA_CAMPANA_MS)) / 1000) };
+    expect(antesDeVerificar(sql, datos(100))).toEqual(espera);
+    // Las fallas son de cada cuenta: otra de la lista sigue.
+    expect(antesDeVerificar(sql, datos(101, cuentaN(2)))).toEqual(RESERVADA);
+    // En la ventana siguiente vuelven a estar.
+    expect(antesDeVerificar(sql, { ...datos(102), ahora: TARDE_PURA + VENTANA_CAMPANA_MS })).toEqual({ ...RESERVADA, reserva: VENTANA_TARDE + 1 });
+  });
+
+  it("la devolución es en la ventana de la reserva: si esa ventana ya pasó, no toca la nueva ni cuenta una falla", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    const datos = (i: number, ahora: number) => ({ grupo: `conexion-${i}`, ficha: `ficha-${i}`, paseVale: true, ahora, cuenta: cuentaN(1) });
+    // Una reserva en la ventana de la prueba, que vuelve recién en la siguiente, donde ya hay otra reserva de otro pedido.
+    expect(antesDeVerificar(sql, datos(1, TARDE_PURA))).toEqual(RESERVADA);
+    const siguiente = TARDE_PURA + VENTANA_CAMPANA_MS;
+    expect(antesDeVerificar(sql, datos(2, siguiente))).toEqual({ ...RESERVADA, reserva: VENTANA_TARDE + 1 });
+    devolverVerificacionTardia(sql, cuentaN(1), VENTANA_TARDE, siguiente);
+    expect(sql("SELECT grupo, ventana, n FROM campana_rechazos ORDER BY grupo")).toEqual([
+      { grupo: `cuenta:${cuentaN(1)}`, ventana: VENTANA_TARDE + 1, n: 1 },
+    ]);
+    // Una ventana que no es un número entero no toca nada.
+    devolverVerificacionTardia(sql, cuentaN(1), Number.NaN, siguiente);
+    expect(sql("SELECT n FROM campana_rechazos")).toEqual([{ n: 1 }]);
   });
 
   it("el tope de cada cuenta es solo de las campañas de cuentas, y antes de la hora no cuenta nada", () => {
@@ -521,7 +641,7 @@ describe("las reglas de la sala pasada la hora de cierre, sin el Worker", () => 
   it("sin ficha reconocida, con la cuenta de la lista, sigue a la verificación avisando que es tarde", () => {
     const sql = nuevaSala();
     anotarPersona(sql, alta(1), siempre);
-    expect(prealtaDeCampana(sql, new FichasVerificadas(), previa({ cuenta: cuentaN(1) }))).toEqual({ ok: true, cuenta: null, tarde: true });
+    expect(prealtaDeCampana(sql, new FichasVerificadas(), previa({ cuenta: cuentaN(1) }))).toEqual({ ok: true, cuenta: null, tarde: true, reserva: VENTANA_TARDE });
     expect(prealtaDeCampana(sql, new FichasVerificadas(), previa({ cuenta: cuentaN(9) }))).toEqual({ ok: false, motivo: "cerrada" });
   });
 

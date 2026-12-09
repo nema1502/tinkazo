@@ -43,14 +43,22 @@ export const RECHAZOS_DE_PERSONAS_POR_CONEXION = 1_000;
 export const RECHAZOS_POR_FICHA = 5;
 /**
  * Verificaciones tardías por cuenta nombrada y por ventana: las que, pasada la hora de cierre, llegan al proveedor porque el
- * celular dijo esa cuenta de la lista. Los topes de la ficha y de la conexión no frenan a quien reparte sesiones falsas entre
- * muchas conexiones nombrando una cuenta conocida, y este sí. Es de cada cuenta: quien ataca la de Ana frena solo a Ana en esa
- * ventana, y el total de llamadas queda acotado por el tamaño de la lista. Se cobran solo las verificaciones en que el proveedor
- * contestó (sesión buena o mala): con el proveedor caído o sin configurar no se gasta nada. Lleno, la sala contesta
- * `429 rechazos` con lo que falta de la ventana, que el celular ya lee como probar de nuevo en unos minutos. Solo en las campañas
- * de cuentas: en las de personas el token se verifica sin el proveedor.
+ * celular dijo esa cuenta de la lista y el proveedor contestó (sesión buena o mala). Los topes de la ficha y de la conexión no
+ * frenan a quien reparte sesiones falsas entre muchas conexiones nombrando una cuenta conocida, y este sí: un ataque a una cuenta
+ * frena solo a esa cuenta, y solo en esa ventana. Pero la lista es pública en el comprobante, y con muchas conexiones alguien puede
+ * recorrerla entera y trabar en esa ventana a todos los que vuelven desde otro celular: evitarlo pide una prueba de la persona que
+ * no pase por el proveedor. Lleno, la sala contesta `429 rechazos` con lo que falta de la ventana, que el celular ya lee como
+ * probar de nuevo en unos minutos. Solo en las campañas de cuentas: en las de personas el token se verifica sin el proveedor.
  */
 export const VERIFICACIONES_TARDIAS_POR_CUENTA = 6;
+/**
+ * Fallas del proveedor por cuenta nombrada y por ventana, pasada la hora de cierre: verificaciones en que el proveedor no dio una
+ * respuesta (caído, lento, una respuesta que no se entiende) o no está configurado. No gastan las de `VERIFICACIONES_TARDIAS_POR_CUENTA`,
+ * así los reintentos de quien vuelve durante una caída no la dejan afuera, pero tienen su propio tope para que las llamadas por
+ * cuenta queden acotadas también cuando el proveedor no contesta: como mucho 6 más 30 por cuenta de la lista y por ventana.
+ * Treinta son unos siete toques con sus reintentos. Lleno, la misma respuesta: `429 rechazos` con lo que falta de la ventana.
+ */
+export const FALLAS_DEL_PROVEEDOR_POR_CUENTA = 30;
 /** Veces que una misma persona ya anotada puede volver a entrar (otro celular, otra pestaña) en una hora. */
 export const REINGRESOS_POR_PERSONA_POR_HORA = 6;
 /** Cuánto se recuerda en la sala que una ficha ya fue verificada: el mismo minuto que recuerda el proveedor. */
@@ -645,7 +653,8 @@ export function crearTablasDeCampana(sql: Ejecutar): void {
   // Una persona, una vez: la huella del id del proveedor con la sal de la sala, y con qué cuenta entró.
   sql("CREATE TABLE IF NOT EXISTS personas (persona TEXT PRIMARY KEY, cuenta TEXT NOT NULL UNIQUE)");
   // Las sesiones que el proveedor rechazó, por conexión y por ventana de 10 minutos. Con otras claves que no chocan con un grupo
-  // de conexión: los tokens de Google rechazados (`p` y el grupo) y las verificaciones tardías de cada cuenta (`cuenta:` y la cuenta).
+  // de conexión: los tokens de Google rechazados (`p` y el grupo) y, por cada cuenta, sus verificaciones tardías (`cuenta:` y la
+  // cuenta) y las fallas del proveedor en ellas (`fallas:` y la cuenta).
   sql(
     "CREATE TABLE IF NOT EXISTS campana_rechazos " +
       "(grupo TEXT NOT NULL, ventana INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (grupo, ventana))",
@@ -754,38 +763,54 @@ function cuentaDeLaLista(sql: Ejecutar, cuenta: string): boolean {
 }
 
 /**
- * La clave del tope de una cuenta nombrada en la tabla de la conexión. No choca con ningún grupo (los de cuentas son huellas en
- * hexadecimal y los de personas empiezan con `p`, y ninguno lleva dos puntos) ni con la de otra cuenta.
+ * Las claves de los dos topes de una cuenta nombrada en la tabla de la conexión. No chocan con ningún grupo (los de cuentas son
+ * huellas en hexadecimal y los de personas empiezan con `p`, y ninguno lleva dos puntos), entre sí ni con las de otra cuenta.
  */
 const claveDeCuenta = (cuenta: string): string => `cuenta:${cuenta}`;
+const claveDeFallas = (cuenta: string): string => `fallas:${cuenta}`;
 
-/**
- * Reserva una de las verificaciones tardías de esta cuenta (`VERIFICACIONES_TARDIAS_POR_CUENTA`), si queda alguna en esta ventana.
- * Mira y suma en el mismo bloque, sin esperas: pedidos a la vez no pasan el tope. Si el proveedor después no contesta, el Worker
- * la devuelve (`devolverVerificacionTardia`): solo quedan cobradas las verificaciones en que contestó.
- */
-function reservarVerificacionTardia(sql: Ejecutar, cuenta: string, ahora: number): TopeDeRechazos {
-  const ventana = Math.floor(ahora / VENTANA_CAMPANA_MS);
-  sql("DELETE FROM campana_rechazos WHERE ventana < ?", ventana);
-  const clave = claveDeCuenta(cuenta);
-  const n = sql<{ n: number }>("SELECT n FROM campana_rechazos WHERE grupo = ? AND ventana = ?", clave, ventana)[0]?.n ?? 0;
-  if (n >= VERIFICACIONES_TARDIAS_POR_CUENTA) return { ok: false, motivo: "rechazos", esperaS: esperaDeVentana(ahora, ventana) };
+const contadorDe = (sql: Ejecutar, clave: string, ventana: number): number =>
+  sql<{ n: number }>("SELECT n FROM campana_rechazos WHERE grupo = ? AND ventana = ?", clave, ventana)[0]?.n ?? 0;
+
+const sumarA = (sql: Ejecutar, clave: string, ventana: number): void => {
   sql(
     "INSERT INTO campana_rechazos (grupo, ventana, n) VALUES (?, ?, 1) ON CONFLICT(grupo, ventana) DO UPDATE SET n = n + 1",
     clave,
     ventana,
   );
-  return { ok: true };
+};
+
+/**
+ * Reserva una de las verificaciones tardías de esta cuenta (`VERIFICACIONES_TARDIAS_POR_CUENTA`), si queda alguna en esta ventana
+ * y la cuenta no gastó sus fallas del proveedor (`FALLAS_DEL_PROVEEDOR_POR_CUENTA`). Mira y suma en el mismo bloque, sin esperas:
+ * pedidos a la vez no pasan el tope, y como mucho hay seis en vuelo por cuenta. Devuelve la ventana de la reserva: si el
+ * proveedor después no contesta, el Worker la devuelve en esa misma ventana (`devolverVerificacionTardia`).
+ */
+function reservarVerificacionTardia(
+  sql: Ejecutar,
+  cuenta: string,
+  ahora: number,
+): { ok: true; ventana: number } | { ok: false; motivo: "rechazos"; esperaS: number } {
+  const ventana = Math.floor(ahora / VENTANA_CAMPANA_MS);
+  sql("DELETE FROM campana_rechazos WHERE ventana < ?", ventana);
+  const llena =
+    contadorDe(sql, claveDeCuenta(cuenta), ventana) >= VERIFICACIONES_TARDIAS_POR_CUENTA ||
+    contadorDe(sql, claveDeFallas(cuenta), ventana) >= FALLAS_DEL_PROVEEDOR_POR_CUENTA;
+  if (llena) return { ok: false, motivo: "rechazos", esperaS: esperaDeVentana(ahora, ventana) };
+  sumarA(sql, claveDeCuenta(cuenta), ventana);
+  return { ok: true, ventana };
 }
 
 /**
- * Devuelve la verificación tardía reservada para esta cuenta cuando el proveedor no dio una respuesta (caído, lento o sin
- * configurar): así los reintentos de quien vuelve no gastan su tope. Nunca baja de cero. Si entre la reserva y la devolución
- * cambió la ventana, devuelve en la nueva: como mucho, una verificación de más para esa cuenta.
+ * El proveedor no dio una respuesta para la verificación tardía que esta cuenta reservó en `ventana` (caído, lento o sin
+ * configurar): la reserva se devuelve, sin bajar de cero, y suma una falla del proveedor para esa cuenta en esa misma ventana. Así
+ * los reintentos de quien vuelve no gastan sus seis, y las fallas tienen su propio tope. Si esa ventana ya pasó, no queda nada que
+ * devolver ni que contar.
  */
-export function devolverVerificacionTardia(sql: Ejecutar, cuenta: string, ahora: number): void {
-  const ventana = Math.floor(ahora / VENTANA_CAMPANA_MS);
+export function devolverVerificacionTardia(sql: Ejecutar, cuenta: string, ventana: number, ahora: number): void {
+  if (!Number.isSafeInteger(ventana) || ventana < Math.floor(ahora / VENTANA_CAMPANA_MS)) return;
   sql("UPDATE campana_rechazos SET n = n - 1 WHERE grupo = ? AND ventana = ? AND n > 0", claveDeCuenta(cuenta), ventana);
+  sumarA(sql, claveDeFallas(cuenta), ventana);
 }
 
 /**
@@ -793,12 +818,16 @@ export function devolverVerificacionTardia(sql: Ejecutar, cuenta: string, ahora:
  * rechazos gasta el tope de la conexión: no cuestan una llamada al proveedor. El de la ficha corta a quien repite una
  * ficha mala sin llamar a nadie. El de la conexión se saltea si la ficha es de una sesión que ya se verificó hace poco
  * (`reconocida`): esa no va a llamar al proveedor. Pasada la hora de cierre manda `antesDeVerificarTarde`, y lo que sigue a
- * la verificación lo sabe por `tarde`. `cuenta` es la que dice tener el celular, y solo se mira pasada la hora.
+ * la verificación lo sabe por `tarde`, y por `reserva`, la ventana de la verificación tardía reservada para la cuenta nombrada.
+ * `cuenta` es la que dice tener el celular, y solo se mira pasada la hora.
  */
 export function antesDeVerificar(
   sql: Ejecutar,
   a: { grupo: string; ficha: string; paseVale: boolean; ahora: number; reconocida?: boolean; cuenta?: string | null },
-): { ok: true; tarde?: true } | { ok: false; motivo: "cerrada" | "pase" } | { ok: false; motivo: "rechazos"; esperaS: number } {
+):
+  | { ok: true; tarde?: true; reserva?: number }
+  | { ok: false; motivo: "cerrada" | "pase" }
+  | { ok: false; motivo: "rechazos"; esperaS: number } {
   const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   if (fase !== "abierta") return { ok: false, motivo: "cerrada" };
   if (pasoLaHora(sql, a.ahora)) return antesDeVerificarTarde(sql, a);
@@ -816,15 +845,19 @@ export function antesDeVerificar(
  * Worker verifica su token solo, sin el proveedor) o la cuenta que dice tener el celular, si esa cuenta está en la lista o
  * salió de ella con su motivo. Todo lo demás contesta `cerrada` sin llamar a nadie, también un pase que no vale o un tope
  * agotado, y es la misma respuesta que recibe una cuenta que no está. En una campaña de cuentas, lo que llega al proveedor
- * reserva además una de las verificaciones tardías de la cuenta nombrada (`VERIFICACIONES_TARDIAS_POR_CUENTA`). Con las de esa
- * cuenta gastadas contesta `rechazos` con lo que falta de la ventana, que el celular lee como probar de nuevo en unos minutos:
- * esa respuesta sí deja ver que la cuenta está en la lista, que de todos modos se publica en el comprobante al sellar. Una ficha
- * reconocida no llama a nadie y no reserva ninguna.
+ * reserva además una de las verificaciones tardías de la cuenta nombrada (`VERIFICACIONES_TARDIAS_POR_CUENTA`), y `reserva` dice
+ * en qué ventana. Con las de esa cuenta gastadas, o con sus fallas del proveedor (`FALLAS_DEL_PROVEEDOR_POR_CUENTA`), contesta
+ * `rechazos` con lo que falta de la ventana, que el celular lee como probar de nuevo en unos minutos: esa respuesta sí deja ver
+ * que la cuenta está en la lista, que de todos modos se publica en el comprobante al sellar. Una ficha reconocida no llama a
+ * nadie y no reserva ninguna.
  */
 function antesDeVerificarTarde(
   sql: Ejecutar,
   a: { grupo: string; ficha: string; paseVale: boolean; ahora: number; reconocida?: boolean; cuenta?: string | null },
-): { ok: true; tarde: true } | { ok: false; motivo: "cerrada" } | { ok: false; motivo: "rechazos"; esperaS: number } {
+):
+  | { ok: true; tarde: true; reserva?: number }
+  | { ok: false; motivo: "cerrada" }
+  | { ok: false; motivo: "rechazos"; esperaS: number } {
   const cerrada = { ok: false, motivo: "cerrada" } as const;
   const sigue = { ok: true, tarde: true } as const;
   if (!a.paseVale) return cerrada;
@@ -836,7 +869,7 @@ function antesDeVerificarTarde(
   if (!topeDeConexion(sql, a.grupo, a.ahora).ok) return cerrada;
   if (dePersonas || typeof a.cuenta !== "string") return sigue;
   const deLaCuenta = reservarVerificacionTardia(sql, a.cuenta, a.ahora);
-  return deLaCuenta.ok ? sigue : deLaCuenta;
+  return deLaCuenta.ok ? { ...sigue, reserva: deLaCuenta.ventana } : deLaCuenta;
 }
 
 /**
@@ -923,9 +956,12 @@ export class FichasVerificadas {
   }
 }
 
-/** `tarde` viene solo pasada la hora de cierre: lo que sigue a la verificación ya no puede anotar a nadie nuevo. */
+/**
+ * `tarde` viene solo pasada la hora de cierre: lo que sigue a la verificación ya no puede anotar a nadie nuevo. `reserva` viene
+ * solo si se reservó una verificación tardía de la cuenta nombrada, con la ventana en que se reservó.
+ */
 export type PrealtaDeCampana =
-  | { ok: true; cuenta: string | null; nombre?: { n: number; v: number; d: string; estado: string }; tarde?: true }
+  | { ok: true; cuenta: string | null; nombre?: { n: number; v: number; d: string; estado: string }; tarde?: true; reserva?: number }
   | { ok: false; motivo: "cerrada" | "pase" | "quitada" }
   | { ok: false; motivo: "rechazos" | "cupo-conexion"; esperaS: number };
 
@@ -946,7 +982,10 @@ export function prealtaDeCampana(
   const antes = antesDeVerificar(sql, { ...a, reconocida: persona !== null });
   if (!antes.ok) return antes;
   const tarde = antes.tarde === true;
-  if (persona === null) return tarde ? { ok: true, cuenta: null, tarde } : { ok: true, cuenta: null };
+  if (persona === null) {
+    if (!tarde) return { ok: true, cuenta: null };
+    return antes.reserva !== undefined ? { ok: true, cuenta: null, tarde, reserva: antes.reserva } : { ok: true, cuenta: null, tarde };
+  }
   if (sql("SELECT persona FROM campana_quitadas WHERE persona = ? LIMIT 1", persona)[0]) {
     return { ok: false, motivo: "quitada" };
   }

@@ -93,7 +93,7 @@ describe("el alta de campaña y el proveedor", () => {
     expect(conCuentaDelCuerpo).toEqual(["const cuentaDicha = esCuentaValida(cuerpo.cuenta) ? cuerpo.cuenta : null;"]);
     expect(ruta.match(/cuentaDicha/g)).toHaveLength(4);
     expect(ruta).toContain(".prealta(ip, p, exigirPase, token, llave, d, cuentaDicha)");
-    expect(ruta).toContain("if (tarde && cuentaDicha !== null) await sala.devolverVerificacionTardia(cuentaDicha);");
+    expect(ruta).toContain("await sala.devolverVerificacionTardia(cuentaDicha, reserva);");
     expect(ruta).toMatch(/\.anotarPersona\(\{\s*usuario: sesion\.usuario,\s*cuenta,/);
   });
 
