@@ -20,6 +20,7 @@ import { anotarseSinBilleteraActivo } from "./campana/persona-bandera";
 import { campanasConGoogleActivo } from "./campana/con-google-bandera";
 import { UNIDADES_POR_DOLAR } from "./campana/crear/constantes";
 import { depsDelEvento, pedidoDeModo } from "./campana/crear/modo";
+import { esCompu } from "./campana/crear/tarjeta";
 import { eventoDelBuild } from "./stellar/evento-config";
 import { network } from "./stellar/config";
 
@@ -107,11 +108,17 @@ function depsReales(): DepsDelCreador {
     validar: (campana, ahora) => import("./sala/validar-campana").then((m) => m.validarCampanaParaElFirmador(campana, ahora)),
     descargar: bajarTexto,
     compartir: compartirConElSistema(),
-    // La tarjeta para compartir la campaña en redes: el dibujo se baja recién al llegar al último paso.
+    // La tarjeta para compartir la campaña en redes: el dibujo se baja recién al llegar al último paso. En una compu (puntero
+    // fino y sin pantalla táctil) se baja directo, y en el celular se comparte.
     tarjeta: {
       dibujar: (datos) =>
         import("./campana/tarjeta-para-compartir").then((m) => m.tarjetaPng(datos)).catch(() => null),
       bajar: bajarArchivo,
+      enLaCompu: () =>
+        esCompu({
+          punteroFino: typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches,
+          toques: navigator.maxTouchPoints ?? 0,
+        }),
     },
     costo: costoDelRetiroTexto,
     // Activar solo se ofrece con lo que cobra Tinkazo configurado: es el mismo cobro que después pide el panel. Sin eso, la

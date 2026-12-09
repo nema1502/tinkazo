@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Lang } from "../../idioma";
 import { TEXTOS_CAMPANA } from "../textos";
 import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
-import { diaConSemana, textosDeLaTarjeta, type CampanaDeLaTarjeta } from "./tarjeta";
+import { diaConSemana, esCompu, textosDeLaTarjeta, type CampanaDeLaTarjeta } from "./tarjeta";
 
 const LA_PAZ = "America/La_Paz";
 const HORA = 3_600_000;
@@ -104,6 +104,14 @@ describe("los textos de la tarjeta", () => {
         expect(valor).not.toMatch(azar);
       }
     }
+  });
+
+  it("es una compu solo con puntero fino y sin pantalla táctil: ahí la tarjeta se baja", () => {
+    expect(esCompu({ punteroFino: true, toques: 0 })).toBe(true);
+    // Una laptop con pantalla táctil comparte como un celular.
+    expect(esCompu({ punteroFino: true, toques: 10 })).toBe(false);
+    expect(esCompu({ punteroFino: false, toques: 5 })).toBe(false);
+    expect(esCompu({ punteroFino: false, toques: 0 })).toBe(false);
   });
 
   it("el inglés va sin tildes ni eñes", () => {

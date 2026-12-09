@@ -83,9 +83,14 @@ export interface DepsDelCreador {
   compartir: { puede: (archivo: File) => boolean; enviar: (archivo: File) => Promise<boolean> } | null;
   /**
    * La tarjeta para compartir la campaña en redes antes del evento (`../tarjeta-para-compartir.ts`): la dibuja como imagen, o
-   * null si el navegador no puede, y la baja cuando el navegador no comparte. Sin esto, el último paso no la ofrece.
+   * null si el navegador no puede, y la baja cuando el navegador no comparte. `enLaCompu` dice si la página está en una compu
+   * (`esCompu`): ahí el botón dice Bajar tarjeta y la baja directo. Sin esto, el último paso no la ofrece.
    */
-  tarjeta?: { dibujar: (datos: TarjetaDeCampana) => Promise<Blob | null>; bajar: (nombre: string, imagen: Blob) => void };
+  tarjeta?: {
+    dibujar: (datos: TarjetaDeCampana) => Promise<Blob | null>;
+    bajar: (nombre: string, imagen: Blob) => void;
+    enLaCompu?: () => boolean;
+  };
   costo: (idioma: Lang) => string | null;
   /**
    * Activar la campaña con la cuenta de Google de quien organiza: guarda el borrador (solo el JSON, nada personal) y lleva al
@@ -1105,8 +1110,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     nombre.append(marca);
     // La tarjeta para anunciar la campaña en redes, secundaria y en el renglón de la marca: se ve sin bajar, también en una laptop
     // de 768 de alto, y la barra de abajo sigue con su única acción principal. Se empieza a dibujar ya, para que el toque la comparta.
+    // En una compu se baja directo y el botón lo dice: se decide al pintar el paso, y el toque hace lo que dice el botón.
     if (deps.tarjeta) {
-      nombre.append(boton(tx("ccCompartirTarjeta"), "ccp-secundario ccp-tarjeta", () => void compartirTarjeta(), "ccp-tarjeta"));
+      const bajar = deps.tarjeta.enLaCompu?.() === true;
+      const rotulo = tx(bajar ? "ccBajarTarjeta" : "ccCompartirTarjeta");
+      nombre.append(boton(rotulo, "ccp-secundario ccp-tarjeta", () => void compartirTarjeta(bajar), "ccp-tarjeta"));
       const datos = datosDeLaTarjeta();
       if (datos) void pngDeLaTarjeta(datos);
     }
@@ -1303,9 +1311,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /**
    * Compartir tarjeta: la imagen como archivo con la hoja del sistema, y si el navegador no comparte imágenes o no deja (por
-   * ejemplo, porque se venció el toque), se baja. Quien cierra la hoja no la quiere: no se baja nada.
+   * ejemplo, porque se venció el toque), se baja. Quien cierra la hoja no la quiere: no se baja nada. Con `bajar` (en una compu,
+   * Bajar tarjeta) se baja directo.
    */
-  async function compartirTarjeta(): Promise<void> {
+  async function compartirTarjeta(bajar: boolean): Promise<void> {
     const primera = faltasDe()[0];
     if (primera) return mostrar(primera);
     const hecho = armadoDeAhora();
@@ -1318,7 +1327,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const archivo = new File([png], `${evento}.png`, { type: "image/png" });
     let puede = false;
     try {
-      puede = deps.compartir?.puede(archivo) === true;
+      puede = !bajar && deps.compartir?.puede(archivo) === true;
     } catch {
       puede = false;
     }

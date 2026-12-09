@@ -28,6 +28,14 @@ export interface CampanaDeLaTarjeta {
   sorteoMs: number;
 }
 
+/**
+ * Si la página está en una compu: puntero fino y ninguna pantalla táctil. Ahí la tarjeta se baja directo, porque la hoja de
+ * compartir de una compu no sirve para subirla a las redes. Una laptop con pantalla táctil comparte, como un celular.
+ */
+export function esCompu(aparato: { punteroFino: boolean; toques: number }): boolean {
+  return aparato.punteroFino && aparato.toques === 0;
+}
+
 /** El día con el de la semana, en la zona de la campaña y con mayúscula: Jueves, 19 de noviembre. */
 export function diaConSemana(ms: number, zona: string, idioma: Lang): string {
   const dia = new Intl.DateTimeFormat(idioma === "es" ? "es-BO" : "en-US", {

@@ -35,7 +35,9 @@ type Compartir = "no-sabe" | "comparte" | "no-puede" | "cierra" | "no-deja";
 
 const PNG = new Blob(["png"], { type: "image/png" });
 
-function crear(o: { cambios?: Partial<DepsDelCreador>; png?: Blob | null; compartir?: Compartir; sinTarjeta?: boolean } = {}): Mundo {
+function crear(
+  o: { cambios?: Partial<DepsDelCreador>; png?: Blob | null; compartir?: Compartir; sinTarjeta?: boolean; compu?: () => boolean } = {},
+): Mundo {
   document.body.innerHTML = '<span id="cmp-ejemplo" hidden></span><main id="ccp"></main>';
   const raiz = document.querySelector<HTMLElement>("#ccp") as HTMLElement;
   const dibujadas: TarjetaDeCampana[] = [];
@@ -85,6 +87,7 @@ function crear(o: { cambios?: Partial<DepsDelCreador>; png?: Blob | null; compar
               return o.png === undefined ? PNG : o.png;
             },
             bajar: (nombre: string, imagen: Blob) => void bajadas.push({ nombre, imagen }),
+            ...(o.compu ? { enLaCompu: o.compu } : {}),
           },
         }),
     ...o.cambios,
@@ -313,6 +316,53 @@ describe("compartir la tarjeta", () => {
     expect(m.bajadas).toHaveLength(1);
     expect(m.dibujadas.at(-1)?.marca).toBe("Alcancía Andina");
     expect(localStorage.length).toBe(0);
+  });
+});
+
+describe("en una compu la tarjeta se baja", () => {
+  it("el botón dice Bajar tarjeta y baja la imagen directo, aunque el navegador sepa compartir", async () => {
+    const m = crear({ compu: () => true, compartir: "comparte" });
+    llenarHastaElFinal();
+    expect(texto("#ccp-tarjeta")).toBe("Bajar tarjeta");
+    expect(q("#ccp-tarjeta").classList.contains("primary")).toBe(false);
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.compartidas).toHaveLength(0);
+    expect(m.bajadas.map((b) => b.nombre)).toEqual([`${EVENTO}.png`]);
+  });
+
+  it("en inglés dice Download the card", () => {
+    h.lang = "en";
+    crear({ compu: () => true });
+    llenarHastaElFinal();
+    expect(texto("#ccp-tarjeta")).toBe("Download the card");
+  });
+
+  it("con pantalla táctil dice Compartir tarjeta y comparte", async () => {
+    const m = crear({ compu: () => false, compartir: "comparte" });
+    llenarHastaElFinal();
+    expect(texto("#ccp-tarjeta")).toBe("Compartir tarjeta");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.compartidas).toHaveLength(1);
+    expect(m.bajadas).toHaveLength(0);
+  });
+
+  it("el rótulo se decide al pintar el paso: el toque hace lo que dice el botón hasta que se pinta de nuevo", async () => {
+    let compu = true;
+    const m = crear({ compu: () => compu, compartir: "comparte" });
+    llenarHastaElFinal();
+    expect(texto("#ccp-tarjeta")).toBe("Bajar tarjeta");
+    compu = false;
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas).toHaveLength(1);
+    expect(m.compartidas).toHaveLength(0);
+    m.creador.pintar();
+    expect(texto("#ccp-tarjeta")).toBe("Compartir tarjeta");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.compartidas).toHaveLength(1);
   });
 });
 
