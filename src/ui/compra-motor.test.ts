@@ -533,7 +533,8 @@ describe("el aviso de carga arregla solo lo que se puede arreglar sin preguntar"
     const p = pantallaDeCompra({ ...r, ahora: AHORA });
     expect(p.id).toBe("pago-raro");
     expect(p.donde).toBe("compraDondeCuenta");
-    expect(p.numero).not.toBe("MEDI4567");
+    // El número de la compra es el de la orden del paquete, no el de la orden a medias del aviso.
+    expect(p.numero).toBe(ID_DEL_PAQUETE.slice(-8).toUpperCase());
     expect(m.pagos).toEqual([]);
   });
 

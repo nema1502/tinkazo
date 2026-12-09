@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 /**
  * Activar la cuenta en modo Oficial es un voto, y cada voto cuesta: sale solo de un toque de la persona en «Activar mi
  * cuenta» o «Probar de nuevo», en la pantalla del paso (`src/ui/cuenta-lista.ts`). Ningún aviso, temporizador ni
- * suscripción lo llama. Esta prueba busca `activarCuenta(` en todo `src` (sin las pruebas) y exige que aparezca solo en
- * su definición y en esa pantalla. En la pantalla, esa llamada vive en `votarLaActivacion`, y a esa función la llaman
- * solo `activar` (Activar mi cuenta y Activar con mi cupón) y `seguirCadena` (lo que sigue al canje y su Probar de
- * nuevo), cada una una vez: ni desde un temporizador ni desde una lectura.
+ * suscripción lo llama. Esta prueba busca `activarCuenta` (con o sin paréntesis: una referencia guardada cuenta) en todo
+ * `src` (sin las pruebas) y exige que aparezca solo en su definición y en esa pantalla. En la pantalla, esa llamada vive
+ * en `votarLaActivacion`, y a esa función la llaman solo `activar` (Activar mi cuenta y Activar con mi cupón) y
+ * `seguirCadena` (lo que sigue al canje y su Probar de nuevo), cada una una vez: ni desde un temporizador ni desde una
+ * lectura. Dentro de `activar` y de `seguirCadena`, la referencia no cae en un temporizador ni en un oyente de eventos.
  */
 
 const SRC = resolve(process.cwd(), "src");
@@ -35,6 +36,37 @@ function cuerpo(texto: string, firma: string): string {
   return texto.slice(desde, fin ? fin.index : texto.length);
 }
 
+/** Los que nunca deben rodear a la activación: vota solo un toque, no un temporizador ni un oyente de eventos. */
+const TEMPORIZADORES = ["setTimeout", "setInterval", "addEventListener"];
+
+/** La posición del `)` que cierra el paréntesis abierto en `desde`, o null si no cierra en el texto. */
+function cierreDelParentesis(texto: string, desde: number): number | null {
+  let profundidad = 0;
+  for (let i = desde; i < texto.length; i++) {
+    if (texto[i] === "(") profundidad++;
+    else if (texto[i] === ")") {
+      profundidad--;
+      if (profundidad === 0) return i;
+    }
+  }
+  return null;
+}
+
+/** Si `.activarCuenta` en la posición `en` queda dentro de un temporizador o de un oyente de eventos. */
+function dentroDeTemporizador(texto: string, en: number): boolean {
+  for (const nombre of TEMPORIZADORES) {
+    const re = new RegExp(`\\b${nombre}\\s*\\(`, "g");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(texto))) {
+      if (m.index >= en) break;
+      const abierto = m.index + m[0].lastIndexOf("(");
+      const fin = cierreDelParentesis(texto, abierto);
+      if (fin !== null && fin >= en) return true;
+    }
+  }
+  return false;
+}
+
 function archivos(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     const ruta = join(dir, n);
@@ -56,9 +88,9 @@ describe("activarCuenta se llama solo desde el paso «Dejá tu cuenta lista»", 
     expect(otros).toEqual([]);
   });
 
-  it("en la pantalla hay una sola llamada, y el nombre no aparece en ningún otro archivo (ni sin paréntesis)", () => {
+  it("en la pantalla hay una sola aparición de activarCuenta, y el nombre no aparece en ningún otro archivo", () => {
     const pantalla = readFileSync(join(SRC, "ui", "cuenta-lista.ts"), "utf8");
-    expect((pantalla.match(/\.activarCuenta\(/g) ?? []).length).toBe(1);
+    expect((pantalla.match(/\.activarCuenta\b/g) ?? []).length).toBe(1);
     const fuera: string[] = [];
     for (const f of archivos(SRC)) {
       const ruta = relative(SRC, f).replaceAll("\\", "/");
@@ -72,7 +104,7 @@ describe("activarCuenta se llama solo desde el paso «Dejá tu cuenta lista»", 
   it("en la pantalla, la llamada a activarCuenta vive en votarLaActivacion, y a esa la llaman activar y la cadena que sigue al canje, una vez cada una", () => {
     const pantalla = pantallaSinComentarios();
     const llamadas = (texto: string): number => (texto.match(/(?<!function )\bvotarLaActivacion\(/g) ?? []).length;
-    const pideElVoto = (texto: string): number => (texto.match(/\.activarCuenta\(/g) ?? []).length;
+    const pideElVoto = (texto: string): number => (texto.match(/\.activarCuenta\b/g) ?? []).length;
     expect(pideElVoto(pantalla)).toBe(1);
     expect(pideElVoto(cuerpo(pantalla, "function votarLaActivacion("))).toBe(1);
     expect((pantalla.match(/\bfunction votarLaActivacion\(/g) ?? []).length).toBe(1);
@@ -81,5 +113,17 @@ describe("activarCuenta se llama solo desde el paso «Dejá tu cuenta lista»", 
     expect(llamadas(cuerpo(pantalla, "async function seguirCadena("))).toBe(1);
     // Tampoco pasada como valor (a un temporizador, a un aviso): el nombre aparece solo en su definición y en esas dos.
     expect((pantalla.match(/\bvotarLaActivacion\b/g) ?? []).length).toBe(3);
+  });
+
+  it("dentro de activar y de seguirCadena, la referencia a activarCuenta no cae en un temporizador ni en un oyente de eventos", () => {
+    const pantalla = pantallaSinComentarios();
+    for (const firma of ["async function activar(", "async function seguirCadena("]) {
+      const c = cuerpo(pantalla, firma);
+      const re = /\.activarCuenta\b/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(c))) {
+        expect(dentroDeTemporizador(c, m.index), `${firma} no debe votar desde un temporizador ni desde un oyente`).toBe(false);
+      }
+    }
   });
 });
