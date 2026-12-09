@@ -200,64 +200,83 @@ describe("el gajo trabado y el señuelo no dependen de qué vecinos están tomad
    * siguen están tomados, la rueda no puede avanzar a ellos: hasta la revisión de la rama (vuelta 1) bajaba a cero, y con
    * los dos siguientes tomados el trabado ganaba dos de cada tres veces.
    *
-   * Por cada patrón de tomados en los tres gajos que siguen al trabado, la tasa con que gana el trabado (o el señuelo),
-   * contra la del patrón sin tomados de los mismos giros: los mismos tramos y la misma señal (giros de lugar, último giro
-   * y Siguiente premio, cada uno con su vara). Con varias semillas, y con el umbral de `scripts/lib/delatores.mjs` entero,
-   * con su tamaño mínimo: es lo que el auditor llama delator, y un desvío más chico que eso no se aprende mirando.
+   * Hasta la vuelta 3, cuando ningún gajo libre entraba la rueda se quedaba: con una racha larga de tomados detrás del
+   * trabado (4 o más en un giro de lugar, 6 o más en un Siguiente premio), el trabado ganaba siempre.
+   *
+   * Por largo de la racha de tomados que siguen al trabado (0, 1, 2... hasta 8 o más), la tasa con que gana el trabado
+   * (o el señuelo), contra la de la racha 0 de los mismos giros: los mismos tramos y la misma señal (giros de lugar,
+   * último giro y Siguiente premio, cada uno con su vara). Con los Siguiente premio hasta el último lugar (n - 1), con 5,
+   * 8, 12, 18 y 40 personas y dos semillas. Delata si el umbral de `scripts/lib/delatores.mjs` entero (con su tamaño
+   * mínimo) lo dice, o si el desvío pasa la prueba del umbral y es de 0,10 o más: con varas de 0,35 a 0,5, el tamaño
+   * mínimo (1,25 veces) dejaba pasar desvíos que un ojo atento aprende.
+   *
+   * Un Siguiente premio por ronda, de un lugar al azar: el umbral supone vistas sueltas, y los lugares de una misma ronda
+   * se parecen entre sí (la misma rueda, casi los mismos tomados). Con todos los lugares de cada ronda, una semilla daba
+   * 0,68 contra 0,51 en la racha 6 con 18 personas, y diez semillas más, con 1.919 vistas, daban 0,51: era ruido.
    */
-  const SEMILLAS = [11, 12, 13];
-  const RONDAS_P = 1500;
-  /** Lo que ve quien mira en un giro con quienes ya ganaron: el grupo (tramos y señal), el patrón y si acierta. */
-  type Vista = { grupo: string; patron: string; acierta: boolean };
+  const SEMILLAS = [21, 22];
+  const RONDAS_POR_N: Record<number, number> = { 5: 4000, 8: 5000, 12: 6000, 18: 6000, 40: 6000 };
+  /** Lo que ve quien mira en un giro con quienes ya ganaron: el grupo (tramos y señal), la racha y si acierta. */
+  type Vista = { grupo: string; racha: number; acierta: boolean };
+  /** Cuántos gajos tomados siguen al gajo `seg`, de corrido. */
+  const rachaTras = (r: Rueda, seg: number, tomados: ReadonlySet<number>): number => {
+    let k = 0;
+    while (k < r.segs && gajoTomado(r, seg + k + 1, tomados)) k++;
+    return k;
+  };
   const observar = (r: Rueda, g: PlanDeGiro, tramos: string): Vista => {
     const v = relato(r, g);
     return {
       grupo: `${tramos} ${g.falsa ? "señuelo" : "trabado"}`,
-      patron: [1, 2, 3].map((d) => (gajoTomado(r, v.trabadoSeg + d, g.tomados) ? "T" : "-")).join(""),
+      racha: rachaTras(r, v.trabadoSeg, g.tomados),
       acierta: personasDe(r, v.trabado).includes(g.ganador),
     };
   };
-  /** Los patrones que delatan contra el patrón sin tomados de su grupo, con 40 vistas o más de cada lado. */
+  /** Las rachas que delatan contra la racha 0 de su grupo, con 40 vistas o más de cada lado. */
   function delatan(vistas: readonly Vista[]): { mal: string[]; medidos: number } {
-    const porGrupo = new Map<string, Map<string, boolean[]>>();
+    const porGrupo = new Map<string, Map<number, boolean[]>>();
     for (const x of vistas) {
-      const g = porGrupo.get(x.grupo) ?? new Map<string, boolean[]>();
-      g.set(x.patron, [...(g.get(x.patron) ?? []), x.acierta]);
+      const g = porGrupo.get(x.grupo) ?? new Map<number, boolean[]>();
+      const k = Math.min(8, x.racha);
+      g.set(k, [...(g.get(k) ?? []), x.acierta]);
       porGrupo.set(x.grupo, g);
     }
     const pares: [string, boolean[], number][] = [];
-    for (const [grupo, patrones] of porGrupo) {
-      const vara = patrones.get("---") ?? [];
+    for (const [grupo, rachas] of porGrupo) {
+      const vara = rachas.get(0) ?? [];
       if (vara.length < 40) continue;
       const tasa = vara.filter(Boolean).length / vara.length;
-      for (const [patron, aciertos] of patrones) if (patron !== "---" && aciertos.length >= 40) pares.push([`${grupo} ${patron} contra --- ${tasa.toFixed(3)}`, aciertos, tasa]);
+      for (const [k, aciertos] of rachas) if (k > 0 && aciertos.length >= 40) pares.push([`${grupo}, racha ${k === 8 ? "8 o más" : k}, contra la racha 0 (${tasa.toFixed(3)})`, aciertos, tasa]);
     }
     const mal: string[] = [];
     for (const [clave, aciertos, tasa] of pares) {
-      const r = juzgar(medir(aciertos.map((acierta) => ({ acierta, azar: tasa }))), pares.length);
-      if (r.veredicto === "delator") mal.push(`${clave}: ${(aciertos.filter(Boolean).length / aciertos.length).toFixed(3)} de ${aciertos.length}`);
+      const obs = aciertos.map((acierta) => ({ acierta, azar: tasa }));
+      const conTamano = juzgar(medir(obs), pares.length);
+      const sinTamano = juzgar(medir(obs), pares.length, { tamano: false });
+      const tasaAca = aciertos.filter(Boolean).length / aciertos.length;
+      if (conTamano.veredicto === "delator" || (sinTamano.veredicto === "delator" && Math.abs(tasaAca - tasa) >= 0.1)) mal.push(`${clave}: ${tasaAca.toFixed(3)} de ${aciertos.length}`);
     }
     return { mal, medidos: pares.length };
   }
 
-  for (const n of [5, 8, 12]) {
+  for (const n of [5, 8, 12, 18, 40]) {
     for (const semilla of SEMILLAS) {
-      it(`con ${n} personas, semilla ${semilla}: los giros 2 y 3 de un show de tres premios, y cada Siguiente premio`, () => {
+      it(`con ${n} personas, semilla ${semilla}: los giros 2 y 3 de un show de tres premios, y cada Siguiente premio hasta el último`, () => {
         const gen = sembrar(semilla * 1000 + n);
         const vistas: Vista[] = [];
-        for (let i = 0; i < RONDAS_P; i++) {
+        for (let i = 0; i < (RONDAS_POR_N[n] ?? 500); i++) {
           const ronda = hex(gen);
           const s = show(ronda, n, 3);
           for (const g of s.giros.slice(1)) vistas.push(observar(s.rueda, g, g.tiempos === TIEMPOS_ULTIMO ? "último" : "lugar"));
-          // El sorteo de a uno: cada Siguiente premio es un show de un premio con los anteriores tomados (`wheel.ts`).
-          const todos = ganadores(ronda, n, Math.min(n - 1, 6));
-          for (let lugar = 2; lugar <= todos.length; lugar++) {
-            const g = planGiro({ rng: azarDelLugar(ronda, lugar), rueda: s.rueda, ganador: todos[lugar - 1] as number, tomados: new Set(todos.slice(0, lugar - 1)) });
-            vistas.push(observar(s.rueda, g, "siguiente"));
-          }
+          // El sorteo de a uno: un Siguiente premio, de un lugar al azar del 2.º al último, es un show de un premio con los
+          // anteriores tomados (`wheel.ts`).
+          const lugar = 2 + Math.floor(gen() * (n - 2));
+          const todos = ganadores(ronda, n, lugar);
+          const g = planGiro({ rng: azarDelLugar(ronda, lugar), rueda: s.rueda, ganador: todos[lugar - 1] as number, tomados: new Set(todos.slice(0, lugar - 1)) });
+          vistas.push(observar(s.rueda, g, "siguiente"));
         }
         const { mal, medidos } = delatan(vistas);
-        // Los patrones con vecinos tomados tienen que aparecer: si no, la prueba no mira lo que dice mirar.
+        // Las rachas con tomados tienen que aparecer: si no, la prueba no mira lo que dice mirar.
         expect(medidos).toBeGreaterThan(3);
         expect(mal).toEqual([]);
       });
