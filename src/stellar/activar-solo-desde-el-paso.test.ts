@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  * `src` (sin las pruebas) y exige que aparezca solo en su definición y en esa pantalla. En la pantalla, esa llamada vive
  * en `votarLaActivacion`, y a esa función la llaman solo `activar` (Activar mi cuenta y Activar con mi cupón) y
  * `seguirCadena` (lo que sigue al canje y su Probar de nuevo), cada una una vez: ni desde un temporizador ni desde una
- * lectura. Dentro de `activar` y de `seguirCadena`, la referencia no cae en un temporizador ni en un oyente de eventos.
+ * lectura. La referencia a `activarCuenta` y las llamadas a `votarLaActivacion` no caen en un temporizador ni en un oyente de eventos.
  */
 
 const SRC = resolve(process.cwd(), "src");
@@ -37,7 +37,7 @@ function cuerpo(texto: string, firma: string): string {
 }
 
 /** Los que nunca deben rodear a la activación: vota solo un toque, no un temporizador ni un oyente de eventos. */
-const TEMPORIZADORES = ["setTimeout", "setInterval", "addEventListener"];
+const TEMPORIZADORES = ["setTimeout", "setInterval", "addEventListener", "requestAnimationFrame", "queueMicrotask"];
 
 /** La posición del `)` que cierra el paréntesis abierto en `desde`, o null si no cierra en el texto. */
 function cierreDelParentesis(texto: string, desde: number): number | null {
@@ -52,7 +52,7 @@ function cierreDelParentesis(texto: string, desde: number): number | null {
   return null;
 }
 
-/** Si `.activarCuenta` en la posición `en` queda dentro de un temporizador o de un oyente de eventos. */
+/** Si la posición `en` (una referencia a la activación o a quien la vota) queda dentro de un temporizador o de un oyente de eventos. */
 function dentroDeTemporizador(texto: string, en: number): boolean {
   for (const nombre of TEMPORIZADORES) {
     const re = new RegExp(`\\b${nombre}\\s*\\(`, "g");
@@ -115,15 +115,23 @@ describe("activarCuenta se llama solo desde el paso «Dejá tu cuenta lista»", 
     expect((pantalla.match(/\bvotarLaActivacion\b/g) ?? []).length).toBe(3);
   });
 
-  it("dentro de activar y de seguirCadena, la referencia a activarCuenta no cae en un temporizador ni en un oyente de eventos", () => {
+  it("la referencia a activarCuenta en votarLaActivacion, y las llamadas a votarLaActivacion en activar y seguirCadena, no caen en un temporizador ni en un oyente de eventos", () => {
     const pantalla = pantallaSinComentarios();
-    for (const firma of ["async function activar(", "async function seguirCadena("]) {
+    // Cada lugar mirado tiene que tener material: una prueba que no encuentra nada no comprueba nada.
+    const miradas: Array<[string, string, RegExp]> = [
+      ["function votarLaActivacion(", "la referencia a activarCuenta", /\.activarCuenta\b/g],
+      ["async function activar(", "la llamada a votarLaActivacion", /(?<!function )\bvotarLaActivacion\(/g],
+      ["async function seguirCadena(", "la llamada a votarLaActivacion", /(?<!function )\bvotarLaActivacion\(/g],
+    ];
+    for (const [firma, que, re] of miradas) {
       const c = cuerpo(pantalla, firma);
-      const re = /\.activarCuenta\b/g;
+      let n = 0;
       let m: RegExpExecArray | null;
       while ((m = re.exec(c))) {
-        expect(dentroDeTemporizador(c, m.index), `${firma} no debe votar desde un temporizador ni desde un oyente`).toBe(false);
+        n++;
+        expect(dentroDeTemporizador(c, m.index), `${que} en ${firma} no debe votar desde un temporizador ni desde un oyente`).toBe(false);
       }
+      expect(n, `${que} en ${firma}`).toBeGreaterThan(0);
     }
   });
 });

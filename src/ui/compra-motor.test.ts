@@ -1006,21 +1006,22 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     "con la orden a medias y ya tiene acceso, un %i al preguntar el pago muestra la ayuda con su número",
     async (estado) => {
       const m = mundoNuevo();
-    m.recibido = "4";
-    const mo = conYaTieneAcceso(m, async (x) => {
-      m.llamadas.push(`pago:${x}`);
-      return no(estado, "definitivo");
-    });
-    const r = await mo.hacer("reintentar", mo.inicio(), aviso());
-    const p = pantallaDeCompra({ ...r, ahora: AHORA });
-    expect(m.llamadas).toContain(`pago:${ID_DEL_PAQUETE}`);
-    expect(r.pago).toEqual({ fase: "raro", orden: ID_DEL_PAQUETE });
-    expect(p.id).toBe("pago-raro");
-    expect(p.donde).toBe("compraDondeTinkazo");
-    expect(p.numero).toBe(ID_DEL_PAQUETE);
-    expect(alQrDelBanco(m)).toBe(false);
-    expect(m.pagos).toEqual([]);
-  });
+      m.recibido = "4";
+      const mo = conYaTieneAcceso(m, async (x) => {
+        m.llamadas.push(`pago:${x}`);
+        return no(estado, "definitivo");
+      });
+      const r = await mo.hacer("reintentar", mo.inicio(), aviso());
+      const p = pantallaDeCompra({ ...r, ahora: AHORA });
+      expect(m.llamadas).toContain(`pago:${ID_DEL_PAQUETE}`);
+      expect(r.pago).toEqual({ fase: "raro", orden: ID_DEL_PAQUETE });
+      expect(p.id).toBe("pago-raro");
+      expect(p.donde).toBe("compraDondeTinkazo");
+      expect(p.numero).toBe(ID_DEL_PAQUETE);
+      expect(alQrDelBanco(m)).toBe(false);
+      expect(m.pagos).toEqual([]);
+    },
+  );
 
   it("con la orden a medias y ya tiene acceso, un 503 al preguntar el pago sigue en Probar de nuevo", async () => {
     const m = mundoNuevo();
