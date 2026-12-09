@@ -86,6 +86,24 @@ function deLaPersona(demostracion: DepsDelCelular): DepsDelCelular {
   };
 }
 
+/**
+ * La vista dentro del marco de la página para armar campañas: escucha los mensajes de esta ventana y le avisa a la de arriba
+ * cuando está lista. Vive acá y no en la página (`participar.ts`): quien escanea el QR de un evento no baja nada de esto.
+ */
+export function montarVistaEnLaPagina(o: Pick<OpcionesDeLaVista, "raiz" | "base" | "cambiarIdioma" | "alCambiarIdioma" | "red" | "alMontar">): () => void {
+  const origen = location.origin;
+  return montarVistaPrevia({
+    ...o,
+    escuchar: (f) => {
+      window.addEventListener("message", f);
+      return () => window.removeEventListener("message", f);
+    },
+    origen,
+    padre: window.parent,
+    avisarLista: () => avisarListaAlPadre(window.parent, origen),
+  });
+}
+
 /** Monta la escucha. Devuelve cómo dejar de escuchar y soltar la vista. */
 export function montarVistaPrevia(o: OpcionesDeLaVista): () => void {
   let vista: VistaDelCelular | null = null;

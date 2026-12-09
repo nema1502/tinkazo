@@ -255,18 +255,10 @@ function leerAlmacenDePestana(): Storage | null {
 /** El modo vista: baja la vista, la deja escuchando y muestra Cargando hasta que llegue la primera campaña. */
 async function entrarEnVistaPrevia(contenedor: HTMLElement): Promise<void> {
   mostrarCarga("cargando", () => undefined);
-  const { montarVistaPrevia, avisarListaAlPadre } = await import("./campana/vista-previa");
-  const origen = location.origin;
-  montarVistaPrevia({
+  const { montarVistaEnLaPagina } = await import("./campana/vista-previa");
+  montarVistaEnLaPagina({
     raiz: contenedor,
     base,
-    escuchar: (f) => {
-      window.addEventListener("message", f);
-      return () => window.removeEventListener("message", f);
-    },
-    origen,
-    padre: window.parent,
-    avisarLista: () => avisarListaAlPadre(window.parent, origen),
     cambiarIdioma: setLang,
     alCambiarIdioma: onLangChange,
     red: network.name,
