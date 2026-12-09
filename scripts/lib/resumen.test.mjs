@@ -99,16 +99,16 @@ describe("leer el resumen de la salida de un auditor", () => {
 });
 
 describe("los juegos de un `todos`", () => {
-  it("son los ocho del selector, sin ninguno de los que salieron", () => {
-    expect(SELECTOR).toHaveLength(10);
+  it("son los siete del selector, sin ninguno de los que salieron", () => {
+    expect(SELECTOR).toHaveLength(7);
     expect(juegosDe("todos")).toEqual(SELECTOR);
     expect(juegosDe()).toEqual(SELECTOR);
     for (const j of FUERA_DEL_SELECTOR) expect(SELECTOR).not.toContain(j);
   });
 
-  it("«doce» suma De pie y El Trueque, que salieron del selector pero siguen auditándose", () => {
+  it("«doce» suma la chovena, el teleférico, La Entrada, De pie y El Trueque, que salieron del selector pero siguen auditándose", () => {
     expect(LOS_DOCE).toHaveLength(12);
-    expect(juegosDe("doce")).toEqual([...SELECTOR, "quien", "trueque"]);
+    expect(juegosDe("doce")).toEqual([...SELECTOR, "chovena", "teleferico", "oruro", "quien", "trueque"]);
     expect(new Set(LOS_DOCE).size).toBe(12);
   });
 
@@ -127,7 +127,7 @@ describe("los juegos de un `todos`", () => {
 
   it("devuelve una copia: tocar el resultado no cambia la lista de todos", () => {
     juegosDe("todos").pop();
-    expect(SELECTOR).toHaveLength(10);
+    expect(SELECTOR).toHaveLength(7);
   });
 });
 

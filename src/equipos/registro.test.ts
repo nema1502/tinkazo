@@ -288,7 +288,9 @@ describe("anotar al equipo", () => {
     await vi.waitFor(() => expect(m.altas).toHaveLength(1));
     const alta = m.altas[0] as { cuenta: string; d: string };
     expect(alta.cuenta).toBe(g);
-    expect(alta.d).not.toMatch(/Cóndores|Ana|Beto/);
+    // El texto que viaja es solo cifrado: ningún espacio, comilla, llave ni tilde de los nombres en claro. Buscar los nombres
+    // sueltos fallaba al azar, porque el cifrado en base64url a veces trae "Ana" o "Beto" por casualidad.
+    expect(alta.d).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(await descifrarEquipo(SALA.clave, alta.d)).toEqual({ nombre: "Los Cóndores", integrantes: ["Ana", "Beto", "Carla"] });
     expect(await descifrarEquipo(generarClave(), alta.d)).toBeNull();
   });

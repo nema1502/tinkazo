@@ -1,18 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bufferFalso, ContextoFalso, type FuenteFalsa, type NodoFalso, type ParamFalso } from "./sonidos/audio-falso";
+import { bufferFalso, ContextoFalso, type NodoFalso, type ParamFalso } from "./sonidos/audio-falso";
 
 /**
- * La pista de archivo llega tarde (dentro de la gracia de un segundo y medio) a un juego que tiene cama de archivo.
- * Mientras la pista no llegó suena la cama; cuando llega, la cama se va y queda sola la pista: ni al soltar la retención
- * ni en el golpe vuelve a abrirse el bus de osciladores (donde está la cama), porque serían dos músicas a la vez.
+ * La pista de archivo que llega tarde (dentro de la gracia de un segundo y medio) a un sorteo que ya está sonando
+ * con los osciladores. Mientras la pista no llega suena la de osciladores; cuando llega, la pista toma la música y
+ * el secuenciador deja de armar notas: nunca suenan dos músicas a la vez.
+ *
+ * El nombre del archivo quedó de cuando esta prueba simulaba una cama de archivo (`camaDeMusica`). Esa cama ya no
+ * existe (issue 416): la música de archivo solo llega por pistas por secciones. Lo que queda de aquella prueba es
+ * justamente esto, la pista que reemplaza a los osciladores.
  */
-
-const cama = vi.hoisted(() => ({ buffer: null as unknown }));
-vi.mock("./sonidos/banco", async (original) => ({
-  ...(await original<typeof import("./sonidos/banco")>()),
-  camaDeMusica: () => cama.buffer,
-}));
 
 // Las pruebas ponen sus propias pistas: la lista de verdad no cuenta.
 vi.mock("./sonidos/pistas-lista", () => ({ PISTAS: {} }));
@@ -50,6 +48,15 @@ const PESOS: Record<string, number> = {
 const DURACION: Record<number, number> = { 101: 7.5, 102: 33, 103: 15, 104: 2.4, 105: 4 };
 
 const ctx = (): ContextoFalso => audio() as unknown as ContextoFalso;
+const osciladores = (): number => ctx().nodos.filter((n) => n.tipo === "oscilador").length;
+/** El volumen del bus de osciladores: la primera ganancia que arma la banda, la que va al compresor. */
+const busDeOsciladores = (desde: number): ParamFalso => {
+  const bus = ctx()
+    .nodos.slice(desde)
+    .find((n) => n.tipo === "ganancia" && (n.conectado[0] as NodoFalso | undefined)?.tipo === "compresor");
+  expect(bus).toBeDefined();
+  return (bus as NodoFalso).gain as unknown as ParamFalso;
+};
 let semilla = 5000;
 /** Las decodificaciones que esperan a que la prueba las suelte. */
 let esperando: (() => void)[] = [];
@@ -67,13 +74,6 @@ async function esperar(cond: () => boolean): Promise<void> {
   expect(cond()).toBe(true);
 }
 
-/** Las fuentes de la cama de archivo: un bucle que no es de la pista. */
-const camas = (): FuenteFalsa[] => ctx().fuentes.filter((f) => f.loop && f.__pista === undefined && f.buffer === cama.buffer);
-const nodo = (n: unknown): NodoFalso => n as NodoFalso;
-/** La cadena de la cama: fuente, filtro, volumen de la cama y bus de osciladores. */
-const volumenDeLaCama = (f: FuenteFalsa): ParamFalso => nodo(nodo(f.conectado[0]).conectado[0]).gain as unknown as ParamFalso;
-const busDeOsciladores = (f: FuenteFalsa): ParamFalso => nodo(nodo(nodo(f.conectado[0]).conectado[0]).conectado[0]).gain as unknown as ParamFalso;
-
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.stubGlobal(
@@ -89,7 +89,6 @@ beforeEach(async () => {
   ctx().currentTime = 0;
   ctx().fuentes.splice(0);
   semilla++;
-  cama.buffer = bufferFalso(8);
   // Las cinco secciones se bajan de una vez, pero se decodifican cuando la prueba lo suelta: la pista llega tarde.
   esperando = [];
   ctx().decodificar = (ab) => bufferFalso(DURACION[ab.byteLength] ?? 10);
@@ -107,72 +106,72 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.stubGlobal("AudioContext", ContextoDeLaPagina);
   reiniciarPistas();
-  cama.buffer = null;
 });
 
-/** Arranca la música con la pista todavía sin decodificar, y la deja llegar a los 0,4 s. */
-async function conLaPistaTarde(): Promise<FuenteFalsa> {
+/** Arranca la música con la pista todavía sin decodificar, la deja llegar a los 0,4 s y devuelve el bus de osciladores. */
+async function conLaPistaTarde(): Promise<ParamFalso> {
+  const desde = ctx().nodos.length;
   startMusic(semilla);
-  const [f] = camas();
-  expect(f).toBeDefined();
+  const bus = busDeOsciladores(desde);
   expect(estadoDePistas().suena).toBe(false);
+  // Suena la de osciladores mientras la pista todavía se decodifica.
+  expect(osciladores()).toBeGreaterThan(0);
   avanzar(0.4);
+  // Suelta la decodificación: la pista entra dentro de la gracia de un segundo y medio.
   esperando.splice(0).forEach((fn) => fn());
   await esperar(() => estadoDePistas().suena);
-  return f as FuenteFalsa;
+  return bus;
 }
 
-describe("la pista llega en la gracia a un juego con cama de archivo", () => {
-  it("la cama se va en el momento en que la pista toma la música", async () => {
-    const f = await conLaPistaTarde();
+describe("la pista que llega en la gracia", () => {
+  it("reemplaza a los osciladores sin que suenen dos músicas a la vez", async () => {
+    const bus = await conLaPistaTarde();
     avanzar(0.5);
-    expect(busDeOsciladores(f).en(ctx().currentTime)).toBeCloseTo(0, 6);
-    expect(volumenDeLaCama(f).en(ctx().currentTime)).toBeCloseTo(0, 6);
-    // Y la fuente de la cama se para sola, sin esperar al final del sorteo.
-    avanzar(0.8);
-    expect(f.parada).not.toBeNull();
+    // El bus de osciladores queda mudo en cuanto la pista toma la música.
+    expect(bus.en(ctx().currentTime)).toBeCloseTo(0, 6);
+    const antes = osciladores();
+    // Ya con la pista sonando, el secuenciador no arma ni una nota más.
+    avanzar(2);
+    expect(osciladores()).toBe(antes);
+    expect(bus.en(ctx().currentTime)).toBeCloseTo(0, 6);
+  });
+
+  it("sin pista el secuenciador sí sigue armando notas y el bus suena", () => {
+    const desde = ctx().nodos.length;
+    startMusic(semilla);
+    const bus = busDeOsciladores(desde);
+    avanzar(0.5);
+    const antes = osciladores();
+    // La pista no llega nunca: la decodificación queda sin soltar.
+    avanzar(2);
+    expect(estadoDePistas().suena).toBe(false);
+    expect(osciladores()).toBeGreaterThan(antes);
+    expect(bus.en(ctx().currentTime)).toBeGreaterThan(0.2);
   });
 
   it("al soltar la retención del juego el bus de osciladores no se vuelve a abrir", async () => {
-    const f = await conLaPistaTarde();
+    const bus = await conLaPistaTarde();
     avanzar(0.5);
+    const antes = osciladores();
     musicHold(true);
     avanzar(0.2);
     musicHold(false);
     avanzar(0.2);
     expect(estadoDePistas().suena).toBe(true);
-    expect(busDeOsciladores(f).en(ctx().currentTime)).toBe(0);
-    expect(volumenDeLaCama(f).en(ctx().currentTime)).toBeCloseTo(0, 6);
+    expect(osciladores()).toBe(antes);
+    expect(bus.en(ctx().currentTime)).toBeCloseTo(0, 6);
   });
 
   it("en el golpe del ganador tampoco, ni con el silencio de antes puesto", async () => {
-    const f = await conLaPistaTarde();
+    const bus = await conLaPistaTarde();
     avanzar(0.5);
+    const antes = osciladores();
     musicBreath();
     avanzar(0.4);
     musicCue(1);
     avanzar(0.2);
     expect(ctx().dePista("golpe")).toHaveLength(1);
-    expect(busDeOsciladores(f).en(ctx().currentTime)).toBe(0);
-    expect(volumenDeLaCama(f).en(ctx().currentTime)).toBeCloseTo(0, 6);
-  });
-
-  it("si la pista no llega, la cama sigue sonando como hoy y el golpe es el de siempre", async () => {
-    startMusic(semilla);
-    const [f] = camas();
-    expect(f).toBeDefined();
-    avanzar(2);
-    // Pasó la gracia: la pista que llega ahora ya no entra en este sorteo.
-    esperando.splice(0).forEach((fn) => fn());
-    await esperar(() => estadoDePistas().cargas.race === "lista");
-    avanzar(0.5);
-    expect(estadoDePistas().suena).toBe(false);
-    musicHold(true);
-    avanzar(0.2);
-    musicHold(false);
-    avanzar(0.2);
-    expect(busDeOsciladores(f as FuenteFalsa).en(ctx().currentTime)).toBeGreaterThan(0.2);
-    musicCue(1);
-    expect(ctx().dePista()).toHaveLength(0);
+    expect(osciladores()).toBe(antes);
+    expect(bus.en(ctx().currentTime)).toBeCloseTo(0, 6);
   });
 });

@@ -6,11 +6,13 @@
  *
  * 1. Saca el código de la sala de esa versión (git archive, a una carpeta temporal) y la levanta con `wrangler dev` y un almacén
  *    nuevo en disco. Crea ahí cuatro campañas como las de hoy: una abierta, una sin organizadora, una con la sala cerrada y una
- *    sellada. Apaga el servidor y mira el almacén: `eventos_campana` tiene que tener la forma vieja (sin `duena` ni `revisada`).
+ *    sellada. Apaga el servidor y mira el almacén: las comprobaciones de la forma anterior a Tus campañas se exigen solo
+ *    si esa forma estaba. Si la versión de partida ya traía esos datos, salen como NO APLICA, y el cierre cuenta cuántas son.
+ *    Si no aplicó ninguna, el cierre avisa que la corrida no probó una migración desde un almacén de antes de Tus campañas.
  * 2. Levanta el código de ahora sobre ESE almacén: `CREATE TABLE IF NOT EXISTS`, `PRAGMA table_info` y `ALTER TABLE ADD COLUMN`
  *    corren en el constructor del objeto de cupos. Comprueba que las campañas viejas siguen respondiendo a su token, que el
  *    barrido les encuentra dueña, que Tus campañas las lista, que la toma y la creación andan sobre las filas viejas, y que
- *    una sala sellada antes trae el número del sorteo pero no la ronda.
+ *    una sala sellada antes trae el número del sorteo y no la ronda si su almacén todavía no la guardaba.
  * 3. Apaga, mira el almacén (columnas, filas, tablas nuevas) y arranca una tercera vez: el `ALTER` no puede repetirse.
  *
  * Termina con 1 si algo falla. No toca la nube, no usa secretos reales y deja todo en `.wrangler/prueba-local/` (que git ignora).
@@ -23,6 +25,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { DatabaseSync } from "node:sqlite";
 import { AQUI, RAIZ, levantar } from "./servidor.mjs";
+import { TABLAS_NUEVAS, comprobacionesDeLaFormaVieja } from "./forma-del-almacen.mjs";
 
 const SITIO = { Origin: "https://tinkazo.app" };
 const JSONH = { "Content-Type": "application/json" };
@@ -39,6 +42,19 @@ let fallas = 0;
 const check = (nombre, ok, detalle = "") => {
   if (!ok) fallas++;
   console.log(`${ok ? "OK   " : "FALLA"} ${nombre}${detalle ? ` (${detalle})` : ""}`);
+};
+// Si la versión de partida ya traía lo nuevo, exigir su ausencia no prueba nada: se anota aparte, se cuenta y no cambia el
+// contador de fallas. Solo va con esto lo que depende de la forma vieja. Lo que vale con cualquier forma va con `check`.
+let noAplican = 0;
+let deFormaVieja = 0;
+const checkDeFormaVieja = (aplica, nombre, ok, detalle = "") => {
+  if (!aplica) {
+    noAplican++;
+    console.log(`NO APLICA ${nombre}`);
+    return;
+  }
+  deFormaVieja++;
+  check(nombre, ok, detalle);
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -184,6 +200,7 @@ try {
   console.log("\n== 1. Código viejo: se crean las campañas de hoy");
   servidor = await levantar({ main: join(arbol, "workers", "sala", "prueba-local", "entrada.mjs"), persistir: almacen, carpeta, extra, etiqueta: "viejo" });
   console.log(`wrangler dev (código viejo) en ${servidor.base}`);
+  let estadoViejo = null;
   {
     const base = servidor.base;
     for (const [nombre, cuenta] of [["abierta", cuentas.A], ["huerfana", null], ["muerta", cuentas.B], ["sellada", cuentas.A2]]) {
@@ -201,16 +218,52 @@ try {
     await http(base, "POST", "/__prueba/sello", { cuerpo: { sorteo: "7001", organizer: cuentas.A2, ronda: 100_000_000, numWinners: 1, cuentas: [] }, cabeceras: {} });
     const sello = await http(base, "PUT", `/v1/sala/${s.id}/campana/fase`, { cuerpo: { fase: "sellada", sorteo: "7001" }, token: s.token });
     check("viejo: la campaña sellada se sella con el código viejo", sello.estado === 204, JSON.stringify(sello.cuerpo));
-    const estadoViejo = await http(base, "GET", `/v1/sala/${s.id}/campana/estado`);
-    check("viejo: su estado dice sellada y no trae ronda", estadoViejo.cuerpo?.fase === "sellada" && !("ronda" in (estadoViejo.cuerpo ?? {})), JSON.stringify(estadoViejo.cuerpo));
+    estadoViejo = await http(base, "GET", `/v1/sala/${s.id}/campana/estado`);
   }
   const registroViejo = leerRegistro(servidor);
   await apagar();
   check("viejo: el servidor viejo no dejó errores de SQLite en su salida", !MALAS.test(registroViejo), (registroViejo.match(MALAS) ?? [""])[0]);
   const antes = mirar("antes");
-  check("viejo: el almacén de cupos tiene eventos_campana con la forma vieja (sin duena ni revisada)", !!antes.cupos && !antes.cupos.columnas.includes("duena") && !antes.cupos.columnas.includes("revisada") && antes.cupos.eventos.length === 4, JSON.stringify(antes.cupos?.columnas));
-  check("viejo: todavía no existen las tablas nuevas", !!antes.cupos && !antes.cupos.tablas.includes("campanas_de_cuenta") && !antes.cupos.tablas.includes("tomas") && !antes.cupos.tablas.includes("eventos_sellados"), JSON.stringify(antes.cupos?.tablas));
-  check("viejo: las salas son de la forma vieja: la sellada no guarda ronda_sello", antes.salas.length >= 3 && antes.salas.some((s) => s.fase === "sellada") && !antes.salas.some((s) => "ronda_sello" in s), `${antes.salas.length} salas`);
+  const forma = comprobacionesDeLaFormaVieja({
+    columnas: antes.cupos?.columnas ?? [],
+    tablas: antes.cupos?.tablas ?? [],
+    salas: antes.salas,
+  });
+  check("viejo: su estado dice sellada", estadoViejo.cuerpo?.fase === "sellada", JSON.stringify(estadoViejo.cuerpo));
+  checkDeFormaVieja(
+    forma.salasSinRondaSello,
+    "viejo: su estado no trae ronda",
+    !("ronda" in (estadoViejo.cuerpo ?? {})),
+    JSON.stringify(estadoViejo.cuerpo),
+  );
+  check("viejo: el almacén de cupos tiene sus cuatro campañas", !!antes.cupos && antes.cupos.eventos.length === 4, JSON.stringify(antes.cupos?.columnas));
+  checkDeFormaVieja(
+    forma.eventosSinColumnasNuevas,
+    "viejo: eventos_campana tiene la forma vieja (sin duena ni revisada)",
+    !!antes.cupos && !antes.cupos.columnas.includes("duena") && !antes.cupos.columnas.includes("revisada"),
+    JSON.stringify(antes.cupos?.columnas),
+  );
+  checkDeFormaVieja(
+    forma.tablasNuevasAusentes,
+    "viejo: todavía no existen las tablas nuevas",
+    !!antes.cupos && TABLAS_NUEVAS.every((t) => !antes.cupos.tablas.includes(t)),
+    JSON.stringify(antes.cupos?.tablas),
+  );
+  check(
+    "viejo: hay salas y una está sellada",
+    antes.salas.length >= 3 && antes.salas.some((s) => s.fase === "sellada"),
+    `${antes.salas.length} salas`,
+  );
+  checkDeFormaVieja(
+    forma.salasSinRondaSello,
+    "viejo: la sellada no guarda ronda_sello",
+    !antes.salas.some((s) => "ronda_sello" in s),
+    `${antes.salas.length} salas`,
+  );
+  // Lo inverso: si la partida ya guardaba la ronda del sello, la sala sellada de antes la trae y la de ahora no la puede perder.
+  const idDeSala = (s) => `${s.creada}|${s.organizadora ?? ""}`;
+  const salaSelladaAntes = antes.salas.find((s) => s.fase === "sellada" && s.sorteo === "7001");
+  const rondaSelloAntes = salaSelladaAntes?.ronda_sello;
 
   // =========================================================================================== 2. El código de ahora
   console.log("\n== 2. Código de ahora sobre el mismo almacén");
@@ -232,7 +285,16 @@ try {
     const estadoAbierta = await http(base, "GET", `/v1/sala/${abierta.id}/campana/estado`, { token: abierta.token });
     check("nuevo: su estado sigue igual y suma tuya true con su token", estadoAbierta.cuerpo?.fase === "abierta" && estadoAbierta.cuerpo?.tuya === true && !("sorteo" in estadoAbierta.cuerpo), JSON.stringify(estadoAbierta.cuerpo));
     const estadoSellada = await http(base, "GET", `/v1/sala/${sellada.id}/campana/estado`);
-    check("nuevo: la sellada de antes dice sellada con su sorteo y sin ronda (el celular hace lo de hoy)", estadoSellada.cuerpo?.fase === "sellada" && estadoSellada.cuerpo?.sorteo === "7001" && !("ronda" in estadoSellada.cuerpo), JSON.stringify(estadoSellada.cuerpo));
+    check("nuevo: la sellada de antes dice sellada con su sorteo 7001", estadoSellada.cuerpo?.fase === "sellada" && estadoSellada.cuerpo?.sorteo === "7001", JSON.stringify(estadoSellada.cuerpo));
+    checkDeFormaVieja(
+      forma.salasSinRondaSello,
+      "nuevo: la sellada de antes no trae ronda (el celular hace lo de hoy)",
+      !("ronda" in (estadoSellada.cuerpo ?? {})),
+      JSON.stringify(estadoSellada.cuerpo),
+    );
+    if (rondaSelloAntes !== undefined) {
+      check("nuevo: la sellada de antes trae la ronda que ya tenía guardada", estadoSellada.cuerpo?.ronda === Number(rondaSelloAntes), `${JSON.stringify(estadoSellada.cuerpo)} contra ronda_sello ${rondaSelloAntes}`);
+    }
 
     const listaA = await http(base, "POST", "/v1/mis-campanas", { cuerpo: { sesion: S.A } });
     const filaA = listaA.cuerpo?.campanas?.find((c) => c.evento === abierta.evento);
@@ -241,9 +303,21 @@ try {
     const filaA2 = listaA2.cuerpo?.campanas?.find((c) => c.evento === sellada.evento);
     check("barrido: la sellada de antes aparece viva en fase sellada", filaA2?.estado === "viva" && filaA2?.fase === "sellada", JSON.stringify(listaA2.cuerpo));
     const listaB = await http(base, "POST", "/v1/mis-campanas", { cuerpo: { sesion: S.B } });
-    check("barrido: la de la sala cerrada antes no tiene cómo saberse de quién es, y no sale (queda como hoy)", listaB.estado === 200 && listaB.cuerpo?.campanas?.length === 0, JSON.stringify(listaB.cuerpo));
+    check("barrido: la lista de la cuenta de la sala cerrada antes contesta 200", listaB.estado === 200, JSON.stringify(listaB.cuerpo));
+    checkDeFormaVieja(
+      forma.eventosSinColumnaDuena,
+      "barrido: la de la sala cerrada antes no tiene cómo saberse de quién es, y no sale (queda como hoy)",
+      listaB.cuerpo?.campanas?.length === 0,
+      JSON.stringify(listaB.cuerpo),
+    );
     const recMuerta = await http(base, "POST", "/v1/campana/recuperar", { cuerpo: { sesion: S.B, evento: muerta.evento } });
-    check("barrido: y esa tampoco se recupera (404 no-existe)", recMuerta.estado === 404 && recMuerta.cuerpo?.error === "no-existe", JSON.stringify(recMuerta.cuerpo));
+    check("barrido: recuperar la de la sala cerrada antes no rompe el servidor", recMuerta.estado < 500, JSON.stringify(recMuerta.cuerpo));
+    checkDeFormaVieja(
+      forma.eventosSinColumnaDuena,
+      "barrido: y esa tampoco se recupera (404 no-existe)",
+      recMuerta.estado === 404 && recMuerta.cuerpo?.error === "no-existe",
+      JSON.stringify(recMuerta.cuerpo),
+    );
     const recHuerfana = await http(base, "POST", "/v1/campana/recuperar", { cuerpo: { sesion: S.A, evento: huerfana.evento } });
     check("barrido: la que se firmó sin organizadora no es de nadie (404) y su token sigue valiendo", recHuerfana.estado === 404 && (await http(base, "GET", `/v1/sala/${huerfana.id}/campana/pase`, { token: huerfana.token })).estado === 200);
 
@@ -284,18 +358,37 @@ try {
   check("almacén: las cuatro filas viejas siguen, con su sala y su huella", !!c && ["abierta", "huerfana", "muerta", "sellada"].every((n) => c.eventos.some((e) => e.evento === viejas[n].evento && e.sala === viejas[n].id && typeof e.huella === "string")), JSON.stringify(c?.eventos.map((e) => [e.evento.slice(-8), e.duena ? "con dueña" : "sin dueña", e.revisada])));
   const fila = (n) => c?.eventos.find((e) => e.evento === viejas[n].evento);
   check("almacén: el barrido les puso dueña a las vivas con organizadora y las marcó revisadas", fila("abierta")?.duena === cuentas.A && fila("sellada")?.duena === cuentas.A2 && fila("abierta")?.revisada === 1 && fila("sellada")?.revisada === 1);
-  check("almacén: la sin organizadora y la de la sala muerta quedan sin dueña, revisadas", fila("huerfana")?.duena === null && fila("muerta")?.duena === null && fila("huerfana")?.revisada === 1 && fila("muerta")?.revisada === 1);
+  check("almacén: la sin organizadora y la de la sala muerta quedan revisadas", fila("huerfana")?.revisada === 1 && fila("muerta")?.revisada === 1);
+  checkDeFormaVieja(
+    forma.eventosSinColumnaDuena,
+    "almacén: la sin organizadora y la de la sala muerta quedan sin dueña",
+    fila("huerfana")?.duena === null && fila("muerta")?.duena === null,
+  );
   check("almacén: la huella de la campaña tomada es la del token nuevo", !!tomaA && fila("abierta")?.huella === sha(tomaA.cuerpo?.token ?? ""), "");
   check("almacén: la sellada de antes quedó anotada en eventos_sellados", !!c && c.sellados.some((s) => s.evento === viejas.sellada.evento) && c.sellados.length === 1, JSON.stringify(c?.sellados));
-  check("almacén: existen las tablas nuevas", !!c && ["campanas_de_cuenta", "tomas", "eventos_sellados", "cuenta_ritmo"].every((t) => c.tablas.includes(t)), JSON.stringify(c?.tablas));
+  check("almacén: existen las tablas nuevas", !!c && TABLAS_NUEVAS.every((t) => c.tablas.includes(t)), JSON.stringify(c?.tablas));
   check("almacén: la lista de cada cuenta tiene sus campañas (abierta, sellada y la nueva) y la toma quedó anotada", !!c && c.propias.some((p) => p.evento === viejas.abierta.evento && p.cuenta === cuentas.A) && c.propias.some((p) => p.evento === viejas.sellada.evento && p.cuenta === cuentas.A2) && c.propias.some((p) => p.evento === ev("nueva")) && c.tomas.some((t) => t.evento === viejas.abierta.evento && t.gen >= 1), JSON.stringify(c?.propias.map((p) => p.evento.slice(-8))));
+
+  if (!forma.salasSinRondaSello) {
+    // Cerrar una sala borra todo su almacén (deleteAll), y esta prueba cierra a propósito la sellada y la nueva. Por eso se
+    // comparan solo las salas que siguen: la ronda de la sellada ya la comprobó su estado antes de cerrarla.
+    const ronda = (lista, id) => lista.find((s) => idDeSala(s) === id)?.ronda_sello;
+    const siguen = antes.salas.filter((s) => despues.salas.some((d) => idDeSala(d) === idDeSala(s)));
+    const cambiadas = siguen.filter((s) => ronda(despues.salas, idDeSala(s)) !== s.ronda_sello).map((s) => idDeSala(s).slice(-12));
+    check(
+      "almacén: el ronda_sello de cada sala que sigue abierta queda idéntico al de antes",
+      siguen.length > 0 && cambiadas.length === 0,
+      JSON.stringify({ comparadas: siguen.length, cambiadas }),
+    );
+  }
 
   // =========================================================================================== 3. Otro arranque
   console.log("\n== 3. Otro arranque sobre el almacén ya cambiado");
   servidor = await levantar({ main: join(AQUI, "entrada.mjs"), persistir: almacen, carpeta, extra, etiqueta: "nuevo2" });
   {
     const base = servidor.base;
-    const S = `prueba-A-${nuevoToken()}`;
+    // Como en la segunda parte, la lista exige una sesión con la forma de tres partes.
+    const S = sesionConForma("A");
     await http(base, "POST", "/__prueba/sesiones", { cuerpo: { sesiones: { [S]: { userId: "usuario-A", cuenta: cuentas.A, via: "google" } } }, cabeceras: {} });
     const lista = await http(base, "POST", "/v1/mis-campanas", { cuerpo: { sesion: S } });
     check("segundo arranque: el ALTER no se repite y la lista sigue andando", lista.estado === 200 && lista.cuerpo?.campanas?.some((x) => x.evento === viejas.abierta.evento && x.estado === "viva"), JSON.stringify(lista.cuerpo));
@@ -316,6 +409,12 @@ try {
     /* queda en la carpeta temporal, que git ignora */
   }
 }
-writeFileSync(join(carpeta, "resultado.txt"), fallas ? `${fallas} FALLAS` : "Todo en verde");
-console.log(fallas ? `\n${fallas} FALLAS` : "\nTodo en verde");
+const sinAplicar = noAplican === 1 ? "1 comprobación no aplica" : `${noAplican} comprobaciones no aplican`;
+let cierre = fallas ? `${fallas} FALLAS` : "Todo en verde";
+if (noAplican) cierre += `, ${sinAplicar}`;
+// Sin ninguna comprobación de la forma vieja, la corrida solo probó la versión de partida contra sí misma.
+const sinFormaVieja = deFormaVieja === 0 && noAplican > 0;
+if (sinFormaVieja) cierre += "\nATENCION: ninguna comprobación de la forma vieja aplicó. Esta corrida no probó una migración desde un almacén de antes de Tus campañas.";
+writeFileSync(join(carpeta, "resultado.txt"), cierre);
+console.log(`\n${cierre}`);
 process.exit(fallas ? 1 : 0);
