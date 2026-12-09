@@ -17,7 +17,7 @@ import { presentarTeaser } from "./games-teaser";
 import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml } from "./espectador-enlace";
 import { isTurnOrder } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
-import { campanaDeLaLista, esSorteoDeCampana } from "../campana/en-curso";
+import { sorteoDeCampana } from "./sorteo-de-campana";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -542,7 +542,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
       equipo: nombreDelEquipo,
       personas: etiquetasSonDePersonas(),
       // Una campaña muestra todos sus premios en un solo show (`draw.ts`, deCampana): el celular también los encadena.
-      unShow: esSorteoDeCampana(app.frozen.raffleId) || campanaDeLaLista(app.frozen.listHash) !== null,
+      unShow: sorteoDeCampana(app.frozen.raffleId, app.frozen.listHash),
     });
     // Sin el número del sorteo en Stellar no hay QR: el celular no sabría cuándo la sala lo lanza (coronaría antes) ni
     // con qué comparar la lista del enlace.

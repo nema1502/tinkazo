@@ -1,5 +1,5 @@
 import { $, esc } from "../dom";
-import { campanaDeLaLista, esSorteoDeCampana } from "../campana/en-curso";
+import { sorteoDeCampana } from "./sorteo-de-campana";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
 import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
@@ -195,7 +195,7 @@ async function sortear(adelantado = false): Promise<void> {
   const juego = juegoDe(names.length, nWinners);
   // Los lugares de a uno (issue #102, ver `deAUno` más abajo): el show es del primer lugar, así que la tarjeta habla de un
   // premio. Con varios prometía que el cartel del final mostraba a los demás, y ese cartel muestra uno solo.
-  const deCampana = esSorteoDeCampana(raffleId) || campanaDeLaLista(listHash) !== null;
+  const deCampana = sorteoDeCampana(raffleId, listHash);
   // Un Amigo secreto tampoco: no hay show ni lugares que mostrar, el resultado es la lista entera con su enlace.
   const deAUnoPorElSello = nWinners > 1 && !orden && !amigo && !enEnsayo() && !enStand() && !deCampana;
   const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, undefined, deAUnoPorElSello ? 1 : undefined);
@@ -1310,7 +1310,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   const porPersona = modesVisible();
   // En el sorteo de una empresa no hay No está: el premio llega a la cuenta aunque la persona ya no esté en el stand. Una lista
   // de campaña que quedó sin sello (sin número de sorteo) tampoco lo ofrece.
-  const deCampana = esSorteoDeCampana(app.frozen?.raffleId) || campanaDeLaLista(app.frozen?.listHash ?? "") !== null;
+  const deCampana = sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? "");
   const reemplazo = !deCampana && contarPersonas(sinLasPersonasQueSalieron(names, winners, porPersona), porPersona).personas >= 2;
   // Hasta seis, una tarjeta cada uno; con más, el primero en tarjeta y los demás en una lista (`resultado-ganadores.ts`).
   // Los equipos con cupón se ven por el nombre de su equipo, con la cuenta al lado (`equipos/etiquetas.ts`).
