@@ -50,6 +50,22 @@ function esTopeDeSorteos(e: unknown): boolean {
   return x.name === "ErrorPortero" && x.motivo === "cupo-cuenta" && x.que === "sorteos";
 }
 
+/**
+ * La puerta del premio frenó la firma (`PremioGuardado` en `usdc-cuenta.ts`), por cualquiera de sus dos motivos. Corta justo
+ * antes de firmar: ese intento no mandó nada. Por el nombre, como `esTopeDeSorteos`.
+ */
+function esDeLaPuertaDelPremio(e: unknown): boolean {
+  return !!e && typeof e === "object" && (e as { name?: unknown }).name === "PremioGuardado";
+}
+
+/**
+ * Un error que, si llegó antes del paso `sending`, prueba que el intento no mandó nada: la puerta del premio, o un no del
+ * portero al mirar el acceso o quién paga (`submitElsewhere` en `envio-sdk.ts`), que se miran antes de pedir la firma.
+ */
+function cortaAntesDeMandar(e: unknown): boolean {
+  return esDeLaPuertaDelPremio(e) || (!!e && typeof e === "object" && (e as { name?: unknown }).name === "ErrorPortero");
+}
+
 const dormirDeVerdad = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const ahoraDeLaRondaMs = (): number => horaDeLaRonda() * 1000;
 
@@ -106,12 +122,15 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   // descuenta de los reintentos de ese camino, con un mínimo (`sorteo-seguro.ts`): la etapa del servicio tiene sus propios
   // topes y la sala puede esperar ese tiempo de más antes de que arranque el camino de siempre, pero nunca se queda sin
   // reintentos. Si ni siquiera se puede preparar el servicio (un módulo que no baja, una configuración que no se lee),
-  // todavía no se pidió nada y se sigue por el camino de siempre.
+  // todavía no se pidió nada y se sigue por el camino de siempre. Si ese camino no termina bien y llegó a mandar algo que puede
+  // seguir vivo, al final se marca el sorteo.
   let yaGastadoMs: number | undefined;
   let reservaPosible = false;
+  /** El módulo del servicio, si se pudo cargar: con él se mira la reserva y se marca el sorteo. */
+  let modulo: typeof import("./sorteo-del-servicio") | null = null;
+  /** El mismo módulo, solo si este sorteo se le pidió al servicio. */
+  let servicio: typeof import("./sorteo-del-servicio") | null = null;
   if (import.meta.env.VITE_SORTEO_SERVIDOR === "1") {
-    let servicio: typeof import("./sorteo-del-servicio") | null = null;
-    let modulo: typeof import("./sorteo-del-servicio") | null = null;
     try {
       const [{ sorteoPorServidor }, m] = await Promise.all([import("../stellar/alta-config"), import("./sorteo-del-servicio")]);
       modulo = m;
@@ -142,12 +161,31 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   // unos catorce minutos), un tope de sorteos del mes que aparece ahora puede ser de esa reserva: el sorteo quizás ya está o
   // está por entrar. No se da por definitivo ni se firma de nuevo: se sigue mirando la red con las esperas de siempre.
   let esperandoAlServicio: unknown = null;
+  /**
+   * Si algún intento del camino de siempre pudo dejar una transacción en el aire. Lo dicen sus pasos: `signing` sale antes de
+   * pedir la firma y `sending` con la transacción ya firmada. Un intento que no llegó a `signing` no mandó nada (se cortó en la
+   * cuenta o en la simulación), y tampoco uno que, sin llegar a `sending`, frenó la puerta del premio o un no del portero
+   * (`cortaAntesDeMandar`). Cualquier otro error después de `signing` cuenta como mandado: ante la duda, sí.
+   */
+  let pudoMandar = false;
   const fin = await sortearConReintentos<{ winners: number[]; randomness: string; txHash?: string }>({
     intentar: async () => {
       if (esperandoAlServicio) throw esperandoAlServicio;
+      const alPaso: (step: AnchorStep, detail?: string) => void = p.alPaso ?? (() => undefined);
+      const visto = { firma: false, envio: false };
+      // Solo con el módulo del servicio a mano, que es el que marca el sorteo. Sin él, los pasos van como siempre.
+      const pasos: typeof alPaso =
+        import.meta.env.VITE_SORTEO_SERVIDOR === "1" && modulo
+          ? (step, detail) => {
+              if (step === "signing") visto.firma = true;
+              if (step === "sending") visto.envio = true;
+              alPaso(step, detail);
+            }
+          : alPaso;
       try {
-        return await drawOnChain(p.raffleId, decompressG1(p.signature), p.alPaso ?? (() => undefined), { pagarConMiCuenta: !!p.pagarConMiCuenta });
+        return await drawOnChain(p.raffleId, decompressG1(p.signature), pasos, { pagarConMiCuenta: !!p.pagarConMiCuenta });
       } catch (e) {
+        if (visto.envio || (visto.firma && !cortaAntesDeMandar(e))) pudoMandar = true;
         if (reservaPosible && esTopeDeSorteos(e)) esperandoAlServicio = e;
         throw e;
       }
@@ -160,6 +198,9 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     dormir,
   });
   if (!fin.ok) {
+    // El camino de siempre llegó a mandar una transacción que puede seguir viva: otro Guardar de este sorteo en esta pestaña ya
+    // no le pregunta al servicio, que mandaría una segunda. Si no mandó nada, no se marca y el servicio sigue para este sorteo.
+    if (modulo && pudoMandar) modulo.marcarPorElCaminoDeSiempre(p.raffleId);
     // El tope de sorteos que se esperaba por la reserva del servicio y nunca se confirmó como real: si el envío del servicio no
     // llegó, la fecha del mes que viene sería falsa (el tope vuelve a aceptarse cuando el servicio cierra su reserva, unos
     // catorce minutos). Se dice lo que es verdad con el texto de siempre: no se pudo cubrir el sorteo ahora y queda en Mis sorteos.

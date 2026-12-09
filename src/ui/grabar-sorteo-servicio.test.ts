@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   sortearPorElServicio: vi.fn(),
   reserva: vi.fn(),
   clave: vi.fn(),
+  marcar: vi.fn(),
 }));
 vi.mock("./anchor", () => ({
   drawOnChain: (...a: unknown[]) => h.drawOnChain(...a),
@@ -26,6 +27,7 @@ vi.mock("./sorteo-del-servicio", () => ({
   loTomaElServicio: (...a: unknown[]) => h.loToma(...a),
   sortearPorElServicio: (...a: unknown[]) => h.sortearPorElServicio(...a),
   reservaDelServicioViva: (...a: unknown[]) => h.reserva(...a),
+  marcarPorElCaminoDeSiempre: (...a: unknown[]) => h.marcar(...a),
 }));
 
 const R = 32254977;
@@ -41,6 +43,7 @@ beforeEach(() => {
   h.sortearPorElServicio.mockReset();
   h.reserva.mockReset().mockReturnValue(false);
   h.clave.mockReset().mockReturnValue("rpcDown");
+  h.marcar.mockReset();
   vi.stubEnv("VITE_SORTEO_SERVIDOR", "1");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -110,7 +113,15 @@ describe("el servicio asegura que no lo manda", () => {
     expect(fin).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
     expect(h.sortearPorElServicio).toHaveBeenCalledTimes(1);
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
-    expect(h.drawOnChain).toHaveBeenCalledWith(7n, `96:${"ab".repeat(48)}`, alPaso, { pagarConMiCuenta: false });
+    expect(h.drawOnChain).toHaveBeenCalledWith(7n, `96:${"ab".repeat(48)}`, expect.any(Function), { pagarConMiCuenta: false });
+    // Los pasos del camino de siempre llegan a la pantalla tal cual: se miran al pasar, para saber si mandó algo.
+    const pasos = h.drawOnChain.mock.calls[0]?.[2] as (s: string, d?: string) => void;
+    pasos("signing", "0,1 XLM");
+    pasos("sending", HASH);
+    expect(alPaso.mock.calls).toEqual([
+      ["signing", "0,1 XLM"],
+      ["sending", HASH],
+    ]);
   });
 
   it("y si falla, conserva sus cinco intentos", async () => {
@@ -299,5 +310,118 @@ describe("el tope de sorteos del mes cuando el servicio pudo dejar una reserva",
     const { grabarElSorteo } = await import("./grabar-sorteo");
     expect(await grabarElSorteo({ ...base, ...reloj() })).toEqual({ estado: "fallo", error: e });
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+  });
+});
+
+/* ------------------------------------------- lo que pasa cuando el camino de siempre no termina bien */
+
+/** La puerta del premio de `usdc-cuenta.ts`, por su forma: corta antes de firmar. */
+const puerta = (que: "puede-guardar" | "no-se-sabe" = "puede-guardar"): Error =>
+  Object.assign(new Error(que === "puede-guardar" ? "premio-guardado" : "premio-sin-saber"), { name: "PremioGuardado", que });
+const sinConfirmar = (txHash?: string): Error => Object.assign(new Error("sin-confirmar"), txHash ? { txHash } : {});
+/** Las claves como las da la aplicación: la puerta cerrada y el no del portero no se reintentan, la puerta que no supo sí, y lo demás es la red. */
+const comoLaAplicacion = (e: unknown): string => {
+  const x = (e ?? {}) as { name?: string; que?: string; message?: string };
+  if (x.name === "PremioGuardado") return x.que === "puede-guardar" ? "premioGuardado" : "premioSinSaber";
+  if (x.name === "ErrorPortero") return "porteroCerrado";
+  if (x.message === "sin-confirmar") return "unconfirmed";
+  return "rpcDown";
+};
+type Pasos = (s: string, d?: string) => void;
+/** Un intento que firma y manda la transacción, y no se sabe cómo terminó. */
+const mandaYFalla = (e: unknown) => async (_id: bigint, _f: unknown, alPaso: Pasos): Promise<never> => {
+  alPaso("simulating");
+  alPaso("signing");
+  alPaso("sending", HASH);
+  throw e;
+};
+/** Un intento que llega a pedir la firma y falla ahí, sin el paso de mandar. */
+const firmaYFalla = (e: unknown) => async (_id: bigint, _f: unknown, alPaso: Pasos): Promise<never> => {
+  alPaso("simulating");
+  alPaso("signing");
+  throw e;
+};
+/** Un intento que falla antes de pedir la firma (la simulación, la cuenta). */
+const fallaAntes = (e: unknown) => async (_id: bigint, _f: unknown, alPaso: Pasos): Promise<never> => {
+  alPaso("simulating");
+  throw e;
+};
+
+describe("la marca: solo si el camino de siempre llegó a mandar algo que puede seguir vivo", () => {
+  beforeEach(() => h.clave.mockImplementation(comoLaAplicacion));
+
+  it("mandó una transacción y no terminó bien: el sorteo queda marcado, y los pasos llegan a la pantalla", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    h.drawOnChain.mockImplementation(mandaYFalla(sinConfirmar(HASH)));
+    const alPaso = vi.fn();
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    const fin = await grabarElSorteo({ ...base, alPaso });
+    expect(fin.estado).toBe("fallo");
+    expect(h.drawOnChain).toHaveBeenCalledTimes(5);
+    expect(h.marcar).toHaveBeenCalledTimes(1);
+    expect(h.marcar).toHaveBeenCalledWith(7n);
+    expect(alPaso).toHaveBeenCalledWith("sending", HASH);
+  });
+
+  it("un error después de pedir la firma que no es de la puerta cuenta como mandado: se marca", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    h.drawOnChain.mockImplementation(firmaYFalla(new Error("el proveedor no contestó")));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect((await grabarElSorteo(base)).estado).toBe("fallo");
+    expect(h.marcar).toHaveBeenCalledWith(7n);
+  });
+
+  it("la puerta del premio cortó antes de firmar: no se marca y el servicio sigue para este sorteo", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    const e = puerta();
+    h.drawOnChain.mockImplementation(firmaYFalla(e));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "fallo", error: e });
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    expect(h.marcar).not.toHaveBeenCalled();
+  });
+
+  it("un no del portero antes de mandar (el acceso, quién paga) no mandó nada: no se marca", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    const no = Object.assign(new Error("portero-cerrado"), { name: "ErrorPortero", motivo: "cerrado", estado: 0 });
+    h.drawOnChain.mockImplementation(firmaYFalla(no));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect((await grabarElSorteo(base)).estado).toBe("fallo");
+    expect(h.marcar).not.toHaveBeenCalled();
+  });
+
+  it("un no del portero después del paso de mandar sí cuenta como mandado: un envío anterior pudo quedar en el aire", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    const no = Object.assign(new Error("portero-cupo-ip"), { name: "ErrorPortero", motivo: "cupo-ip", estado: 429 });
+    h.drawOnChain.mockImplementation(mandaYFalla(no));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect((await grabarElSorteo(base)).estado).toBe("fallo");
+    expect(h.marcar).toHaveBeenCalledWith(7n);
+  });
+
+  it("el camino de siempre no llegó a pedir la firma: no se marca", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    h.drawOnChain.mockImplementation(fallaAntes(new Error("la red no contestó")));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect((await grabarElSorteo(base)).estado).toBe("fallo");
+    expect(h.drawOnChain).toHaveBeenCalledTimes(5);
+    expect(h.marcar).not.toHaveBeenCalled();
+  });
+
+  it("también cuando esta vez no se le preguntó al servicio: si mandó y no terminó bien, se marca", async () => {
+    h.loToma.mockReturnValue(false);
+    h.drawOnChain.mockImplementation(mandaYFalla(sinConfirmar(HASH)));
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect((await grabarElSorteo(base)).estado).toBe("fallo");
+    expect(h.sortearPorElServicio).not.toHaveBeenCalled();
+    expect(h.marcar).toHaveBeenCalledWith(7n);
+  });
+
+  it("si terminó bien no se marca: el sorteo ya está", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    h.drawOnChain.mockImplementationOnce(mandaYFalla(sinConfirmar(HASH))).mockResolvedValue({ ...GANADORES, txHash: HASH });
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo(base)).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
+    expect(h.marcar).not.toHaveBeenCalled();
   });
 });
