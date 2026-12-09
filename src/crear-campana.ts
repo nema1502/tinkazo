@@ -6,7 +6,7 @@ import "./campana/campana.css";
 import "./campana/crear.css";
 import { getLang, initialLang, onLangChange, setLang, texto, textos } from "./idioma";
 import { campanasActivo } from "./campana/bandera";
-import { escalaDelCelular, montarCreador, type DepsDelCreador } from "./campana/crear/panel";
+import { CONSULTA_DE_LAPTOP, escalaDeLaCaja, montarCreador, type DepsDelCreador } from "./campana/crear/panel";
 import { achicarLogo, depsDelNavegador } from "./campana/crear/logo";
 import { zonaDelNavegador } from "./campana/crear/horas";
 import { sufijoNuevo } from "./campana/crear/estado";
@@ -137,21 +137,25 @@ function depsReales(): DepsDelCreador {
       const temporizador = window.setTimeout(f, ms);
       return () => window.clearTimeout(temporizador);
     },
-    // La escala sale del alto de la caja y de un 40 % del ancho de la ventana: el ancho de la caja sale de la escala.
+    // La escala sale del alto de la caja y de un 40 % del ancho de la ventana, sin el borde del marco ni su sombra, y sin la
+    // columna de pestañas del costado: el ancho de la caja sale de la escala. Se vuelve a medir cuando cambian la caja, las
+    // pestañas (por el idioma), la ventana y las fuentes, que al cargar cambian lo que miden los rótulos.
     escala: (caja, alCambiar) => {
+      const pestanas = caja.querySelector<HTMLElement>(".ccp-pestanas");
+      const laptop = window.matchMedia(CONSULTA_DE_LAPTOP);
       const medir = (): void => {
-        // Las pestañas van dentro de la caja, arriba del celular: lo que le queda al celular es el alto de la caja sin ellas.
-        const pestanas = caja.querySelector<HTMLElement>(".ccp-pestanas");
-        const altoDelCelular = Math.max(0, caja.clientHeight - (pestanas?.offsetHeight ?? 0));
-        alCambiar(escalaDelCelular(window.innerWidth * 0.4, altoDelCelular));
+        alCambiar(escalaDeLaCaja(window.innerWidth, caja.clientHeight, laptop.matches ? (pestanas?.offsetWidth ?? 0) : 0));
       };
       medir();
-      if (typeof ResizeObserver !== "function") return () => undefined;
-      const mirador = new ResizeObserver(medir);
-      mirador.observe(caja);
+      void document.fonts?.ready.then(medir);
+      laptop.addEventListener("change", medir);
       window.addEventListener("resize", medir);
+      const mirador = typeof ResizeObserver === "function" ? new ResizeObserver(medir) : null;
+      mirador?.observe(caja);
+      if (pestanas) mirador?.observe(pestanas);
       return () => {
-        mirador.disconnect();
+        mirador?.disconnect();
+        laptop.removeEventListener("change", medir);
         window.removeEventListener("resize", medir);
       };
     },

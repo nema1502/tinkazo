@@ -300,24 +300,31 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
   flex-direction: column;
   background: var(--paper);
 }
-.ccp-vista-barra { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px; }
+.ccp-vista-barra { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px 6px; }
 .ccp-volver { min-height: 44px; border: 2px solid var(--ink); background: var(--card); color: var(--ink); font: inherit; font-weight: 800; cursor: pointer; }
-.ccp-pestanas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+/* En el celular las cuatro pestañas van arriba, con el mismo margen que el botón de volver, y la elegida se une al marco de abajo. */
+.ccp-pestanas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 0 16px; }
 .ccp-pestana {
+  position: relative;
+  z-index: 1;
   min-height: 44px;
-  padding: 2px 4px;
+  padding: 2px 2px;
   border: 2px solid var(--ink);
-  background: var(--card);
-  color: var(--ink);
+  border-radius: 10px 10px 0 0;
+  background: var(--field);
+  color: var(--ink2);
   font: inherit;
   font-size: 14px;
   font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: normal;
   cursor: pointer;
 }
-.ccp-pestana[aria-selected="true"] { background: var(--teal); color: var(--on-accent); }
+/* La elegida tapa la línea de arriba del marco: su color entra en el marco. Las otras quedan atrás, apagadas. */
+.ccp-pestana[aria-selected="true"] { z-index: 2; margin-bottom: -2px; border-bottom: 0; padding-bottom: 4px; background: var(--teal); color: var(--on-accent); }
 /* Las pestañas y el celular comparten la caja: arriba las pestañas, debajo el celular que llena lo que queda. */
-.ccp-caja { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 6px; }
-.ccp-marco { display: flex; flex: 1; min-height: 0; }
+.ccp-caja { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.ccp-marco { display: flex; flex: 1; min-height: 0; border-top: 2px solid var(--ink); }
 .ccp-marco iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--card); }
 
 /* --- laptop y celular acostado: dos columnas a ventana completa --- */
@@ -377,27 +384,38 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
     min-height: 0;
   }
   .ccp-vista-barra { display: none; }
-  /* Las pestañas van arriba del celular, pegadas a su marco, como pestañas de verdad. */
-  .ccp-pestanas { display: flex; flex-direction: row; gap: 4px; }
+  /*
+   * Las pestañas van en una columna pegada al costado izquierdo del celular, como pestañas de carpeta: ancho propio, que no
+   * depende de la escala, y el rótulo parte en dos renglones solo entre palabras. La elegida cruza el borde del marco y su color
+   * entra en él, y las otras quedan atrás, un poco corridas hacia afuera y apagadas.
+   */
+  .ccp-pestanas { display: flex; flex-direction: column; flex: none; align-self: center; width: var(--ccp-ancho-pestanas); gap: 6px; padding: 0; }
   .ccp-pestana {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    padding: 6px 4px;
-    font-size: 15px;
-    text-align: center;
-    border-radius: 10px 10px 0 0;
-  }
-  /* La elegida se une al celular sin borde de abajo y las otras quedan atrás, apagadas y cerradas. */
-  .ccp-pestana[aria-selected="true"] { border-bottom: 0; }
-  .ccp-pestana:not([aria-selected="true"]) { background: var(--field); color: var(--ink2); }
-  .ccp-caja {
-    flex: none;
-    flex-direction: column;
+    display: flex;
+    align-items: center;
     justify-content: center;
-    width: calc(390px * var(--ccp-escala, 1) + 12px);
+    min-width: 0;
+    min-height: 48px;
+    margin-right: 6px;
+    padding: 6px 8px;
+    border-radius: 10px 0 0 10px;
+    font-size: 14px;
+    text-align: center;
+  }
+  .ccp-pestana[aria-selected="true"] {
+    margin-right: -6px;
+    margin-bottom: 0;
+    padding: 6px 14px 6px 8px;
+    border-bottom: 2px solid var(--ink);
+    border-right: 0;
+  }
+  .ccp-caja {
+    --ccp-ancho-pestanas: 100px;
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    width: calc(var(--ccp-ancho-pestanas) + 390px * var(--ccp-escala, 1) + 12px);
     height: 100%;
-    gap: 0;
   }
   .ccp-marco {
     flex: none;

@@ -158,6 +158,22 @@ export function escalaDelCelular(ancho: number, alto: number): number {
   return Math.min(ancho / ANCHO_DEL_CELULAR, alto / ALTO_DEL_CELULAR, ESCALA_MAXIMA);
 }
 
+/** Desde este ancho de ventana la vista va al lado del formulario y las pestañas en columna al costado del celular. */
+export const CONSULTA_DE_LAPTOP = "(min-width: 900px)";
+/** Lo que el marco suma al celular: el borde de 6 px de cada lado, y la sombra de 6 px que cae abajo y a la derecha. */
+export const BORDE_DEL_MARCO = 12;
+export const SOMBRA_DEL_MARCO = 6;
+
+/**
+ * La escala del celular dentro de la caja de la laptop. Del alto de la caja se descuentan el borde del marco y su sombra, y
+ * del 40 % del ancho de la ventana, la columna de pestañas y el borde: así el celular entra entero sin tocar el borde de la ventana.
+ */
+export function escalaDeLaCaja(anchoDeVentana: number, altoDeLaCaja: number, anchoDePestanas: number): number {
+  const ancho = anchoDeVentana * 0.4 - anchoDePestanas - BORDE_DEL_MARCO;
+  const alto = altoDeLaCaja - BORDE_DEL_MARCO - SOMBRA_DEL_MARCO;
+  return escalaDelCelular(ancho, alto);
+}
+
 /** Qué pestaña de la vista acompaña a cada paso, y si el plegado de reglas se muestra abierto. */
 export function pestanaDelPaso(paso: NumeroDePaso): { pantalla: PantallaDeVista; reglasAbiertas: boolean } {
   if (paso === 4) return { pantalla: "hola", reglasAbiertas: false };
@@ -501,6 +517,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   raiz.append(columna, vista, entradaDeArchivo);
   // La medida corre después de pintar todo: así la caja ya tiene las pestañas y su alto se descuenta del celular.
   let dejarDeMedir: () => void = () => undefined;
+  const consultaDeLaptop = typeof window.matchMedia === "function" ? window.matchMedia(CONSULTA_DE_LAPTOP) : null;
+  const enLaptop = (): boolean => consultaDeLaptop?.matches === true;
 
   /* --- ayudas de dibujo --- */
 
@@ -1398,21 +1416,28 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   /**
-   * Con las flechas se salta de una pestaña a la otra, como pide el patrón de pestañas: se mueve el foco y se elige la de
-   * destino. Vale tanto con las pestañas en columna (celular) como en fila (laptop), por eso se escuchan las cuatro flechas.
+   * Teclado del patrón de pestañas con activación manual. Las flechas, Inicio y Fin solo mueven el foco: elegir es de Enter y
+   * Espacio, que el botón ya entiende como un clic. Así recorrer con flechas no festeja ni le manda un mensaje a la vista por
+   * cada paso. En columna (laptop) mueven Arriba y Abajo, en fila (celular) Izquierda y Derecha. Lo demás no se atrapa.
    */
   function moverPestanaConFlecha(e: KeyboardEvent): void {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight" && e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-    const activo = document.activeElement;
-    if (!(activo instanceof HTMLElement) || !pestanas.contains(activo)) return;
-    const indice = PANTALLAS.findIndex((p) => activo.id === `ccp-tab-${p}`);
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const vertical = enLaptop();
+    const [atras, adelante] = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+    if (e.key !== atras && e.key !== adelante && e.key !== "Home" && e.key !== "End") return;
+    const origen = e.target instanceof HTMLElement ? e.target : null;
+    const indice = PANTALLAS.findIndex((p) => origen?.id === `ccp-tab-${p}`);
     if (indice < 0) return;
-    const direccion = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
-    const destino = PANTALLAS[(indice + direccion + PANTALLAS.length) % PANTALLAS.length];
+    const posicion = e.key === "Home" ? 0 : e.key === "End" ? PANTALLAS.length - 1 : (indice + (e.key === atras ? -1 : 1) + PANTALLAS.length) % PANTALLAS.length;
+    const destino = PANTALLAS[posicion];
     if (!destino) return;
     e.preventDefault();
-    elegirPestana(destino);
     document.getElementById(`ccp-tab-${destino}`)?.focus();
+  }
+
+  /** Las pestañas van en columna en la laptop y en fila en el celular: el lector de pantalla lo oye según la misma consulta del CSS. */
+  function orientarPestanas(): void {
+    pestanas.setAttribute("aria-orientation", enLaptop() ? "vertical" : "horizontal");
   }
 
   function pintarPestanas(): void {
@@ -1421,12 +1446,15 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       pestanas.replaceChildren();
       pestanas.setAttribute("role", "tablist");
       pestanas.setAttribute("aria-label", tx("ccVistaTitulo"));
+      orientarPestanas();
       const actual = pestanaActual();
       for (const pantalla of PANTALLAS) {
         const b = boton(tx(CLAVE_DE_PESTANA[pantalla]), "ccp-pestana", () => elegirPestana(pantalla), `ccp-tab-${pantalla}`);
         b.setAttribute("role", "tab");
         b.setAttribute("aria-selected", String(actual === pantalla));
         b.setAttribute("aria-controls", "ccp-panel");
+        // Solo la elegida entra con Tab: de ahí se recorre con las flechas.
+        b.tabIndex = actual === pantalla ? 0 : -1;
         pestanas.append(b);
       }
       marco.setAttribute("aria-labelledby", `ccp-tab-${actual}`);
@@ -1459,6 +1487,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   volver.addEventListener("click", cerrarVista);
   pestanas.addEventListener("keydown", moverPestanaConFlecha);
+  consultaDeLaptop?.addEventListener("change", orientarPestanas);
 
   /** Con la vista abierta, Escape la cierra y Tab no sale de ella hacia lo que quedó detrás. */
   const alTocarTecla = (e: KeyboardEvent): void => {
@@ -1469,7 +1498,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       return;
     }
     if (e.key !== "Tab") return;
-    const botones = [...vista.querySelectorAll<HTMLButtonElement>("button")];
+    // Las pestañas que no están elegidas no entran con Tab: tampoco cuentan como primero ni último.
+    const botones = [...vista.querySelectorAll<HTMLButtonElement>('button:not([tabindex="-1"])')];
     const primero = botones[0];
     const ultimo = botones[botones.length - 1];
     if (!primero || !ultimo) return;
@@ -1563,6 +1593,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       document.removeEventListener("visibilitychange", alOcultar);
       document.removeEventListener("keydown", alTocarTecla);
       window.removeEventListener("message", alRecibir);
+      consultaDeLaptop?.removeEventListener("change", orientarPestanas);
       dejarDeMedir();
       raiz.replaceChildren();
     },
