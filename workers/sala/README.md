@@ -241,15 +241,25 @@ llamar a nadie si vale la pena verificar:
   el proveedor ni se contesta `sin-billetera`.
 - **El tope de cada cuenta.** Cada cuenta nombrada tiene además 6 verificaciones tardías cada diez minutos
   (`VERIFICACIONES_TARDIAS_POR_CUENTA`). Los topes de la ficha y de la conexión no frenan a quien reparte sesiones falsas entre
-  muchas conexiones nombrando una cuenta conocida, y este sí: quien ataca la cuenta de Ana solo frena a Ana, y solo en esa
-  ventana. Las demás personas de la lista vuelven igual, y el total de llamadas queda acotado por el tamaño de la lista, además
-  de los topes de la ficha y de la conexión. Se cobran solo las verificaciones en que el proveedor contestó, con una sesión
-  buena o mala: la sala reserva una antes de llamar y el Worker la devuelve si el proveedor no contesta (`502 pollar`) o no está
-  configurado (`503 sin-pollar`). Así los reintentos de quien vuelve durante una caída no gastan nada. Lleno, la sala contesta
+  muchas conexiones nombrando una cuenta conocida, y este sí. Esas 6 son las verificaciones en que el proveedor contestó, con
+  una sesión buena o mala: la sala reserva una antes de llamar, y si el proveedor no da una respuesta (`502 pollar`, también
+  al buscar la billetera) o no está configurado (`503 sin-pollar`), el Worker la devuelve en la ventana en que se reservó.
+  Esas fallas no gastan las 6, así los reintentos de quien vuelve durante una caída no la dejan afuera, pero tienen su propio
+  tope: 30 por cuenta y por ventana (`FALLAS_DEL_PROVEEDOR_POR_CUENTA`). Con cualquiera de los dos lleno, la sala contesta
   `429 {"error":"rechazos"}` sin llamar a nadie, con `Retry-After` hasta que termina la ventana, a cualquier sesión que nombre
-  esa cuenta. El celular ya lo lee como esperar: dice Probá de nuevo en unos minutos, sin texto nuevo en la página. Una ficha
-  verificada hace menos de un minuto no llama al proveedor y no gasta ninguna. Solo vale en las campañas de cuentas: en las de
-  personas no hay llamadas que cuidar. Se cuenta en la tabla de los rechazos de la conexión, con la clave `cuenta:` y la cuenta.
+  esa cuenta. El celular ya lo lee como esperar: dice Probá de nuevo en unos minutos, sin texto nuevo en la página. Si la
+  devolución no llega a la sala, el pedido contesta igual `502` o `503` y la reserva queda gastada. Una ficha verificada hace
+  menos de un minuto no llama al proveedor y no gasta nada. Solo vale en las campañas de cuentas: en las de personas no hay
+  llamadas que cuidar. Se cuenta en la tabla de los rechazos de la conexión, con las claves `cuenta:` y `fallas:` seguidas de
+  la cuenta: como mucho dos filas por cuenta de la lista y por ventana, que se borran solas al pasar.
+- **Lo que el tope cubre y lo que no.** Las llamadas al proveedor quedan acotadas a 6 más 30 por cada cuenta de la lista y por
+  ventana de diez minutos, además de los topes de la ficha y de la conexión. Un ataque a una cuenta, desde pocas conexiones,
+  frena solo a esa cuenta y solo en esa ventana. Pero la lista es pública en el comprobante, y alguien con muchas conexiones
+  puede recorrerla entera y trabar durante esa ventana a todas las personas que vuelven desde otro celular: le cuesta 6 pedidos
+  con sesiones inventadas por cada cuenta y por ventana, y mantener la traba no le cuesta más. Quien vuelve desde el mismo
+  celular no se entera, porque la sala la reconoce por la llave de ese celular. Evitarlo del todo pide algo que el atacante no
+  tenga: una prueba de la persona que no pase por el proveedor, como la llave de su celular anterior (el segundo camino del
+  issue #284).
 - **Lo que la respuesta deja ver.** Con el proveedor caído, quien dice una cuenta de la lista recibe `502 pollar` y quien no,
   `cerrada`. Se queda así a propósito: quien sí estaba tiene que saber que puede reintentar. Lo mismo con la sala sin el
   proveedor configurado, que da `503 sin-pollar`. Con esas respuestas, y con lo que tarda la verificación, quien prueba con la
