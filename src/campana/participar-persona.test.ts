@@ -360,8 +360,6 @@ describe("participar.html: una campaña de personas", () => {
       JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA, premio: "Auriculares de Alcancía Andina" }),
     );
     await abrir();
-    // La campaña terminada la pinta el trozo de las pantallas de después, que baja con import().
-    await hasta(() => texto("#cmp-estado h1") !== undefined);
     expect(texto("#cmp-estado h1")).toBe("Ganaste");
     const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
     expect(apoyo).toEqual(["Auriculares de Alcancía Andina", "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio."]);
@@ -386,7 +384,6 @@ describe("participar.html: una campaña de personas", () => {
     );
     h.lang = "en";
     await abrir();
-    await hasta(() => texto("#cmp-estado h1") !== undefined);
     expect(texto("#cmp-estado h1")).toBe("You won");
     const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
     expect(apoyo).toEqual(["Headphones from Alcancía Andina", "This draw is over. Talk to the organizer to get your prize."]);
@@ -408,7 +405,6 @@ describe("participar.html: una campaña de personas", () => {
     );
     h.lang = "en";
     await abrir();
-    await hasta(() => texto("#cmp-estado h1") !== undefined);
     expect(texto("#cmp-estado h1")).toBe("You won");
     const apoyo = [...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent);
     expect(apoyo[0]).toBe("Auriculares de Alcancía Andina");
@@ -421,7 +417,6 @@ describe("participar.html: una campaña de personas", () => {
       JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "gano", comprobante: "/verificar.html?x=1", guardado: AHORA }),
     );
     await abrir();
-    await hasta(() => texto("#cmp-estado h1") !== undefined);
     expect(texto("#cmp-estado h1")).toBe("Ganaste");
     expect([...document.querySelectorAll("#cmp-estado .cmp-apoyo")].map((p) => p.textContent)).toEqual([
       "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio.",
@@ -438,7 +433,6 @@ describe("participar.html: una campaña de personas", () => {
       JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "otra", comprobante: null, guardado: AHORA, premio: "Auriculares de Alcancía Andina" }),
     );
     await abrir();
-    await hasta(() => texto("#cmp-estado .cmp-grande") === "Este sorteo ya terminó");
     expect(texto("#cmp-estado .cmp-grande")).toBe("Este sorteo ya terminó");
     expect(texto("#cmp-estado")).not.toContain("Ganaste");
   });

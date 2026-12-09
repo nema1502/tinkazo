@@ -14,10 +14,11 @@ import {
   pintarHola,
   premioDeQuienGano,
   premioRecordado,
+  premioRecordadoEnIdioma,
 } from "./adentro";
 import type { DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
-import { pintarGano, premioRecordadoEnIdioma } from "./despues";
+import { pintarGano } from "./despues";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { campanaDeEjemplo } from "./ejemplo";
 import { SIN_CUENTA, type MemoriaDeCampana } from "./memoria";

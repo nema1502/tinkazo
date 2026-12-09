@@ -7,23 +7,11 @@
  * `partes-del-celular.ts`.
  */
 
-import type { Lang } from "../idioma";
-import type { NetworkName } from "../stellar/config";
-import {
-  boton,
-  parrafo,
-  pintarResultado,
-  pintarTerminoSinResultado,
-  premioDeQuienGano,
-  premioEnIdioma,
-  seccion,
-  titulo,
-} from "./adentro";
+import { boton, parrafo, pintarResultado, pintarTerminoSinResultado, premioDeQuienGano, seccion, titulo } from "./adentro";
 import type { DepsDelCelular, MotivoDeSalida } from "./celular";
-import { SIN_CUENTA, type MemoriaDeCampana } from "./memoria";
-import { caja, conDestacado, marcaDeTilde, pintarAviso } from "./piezas";
+import type { MemoriaDeCampana } from "./memoria";
+import { caja, conDestacado, marcaDeTilde } from "./piezas";
 import type { VarianteDeGanaste } from "./premio";
-import { destinoDeRecibir } from "./recibir";
 import { sustituir } from "./sustituir";
 
 const CLAVES_DE_SALIDA: Record<MotivoDeSalida, string> = {
@@ -171,37 +159,6 @@ export function pintarTermino(
     },
     memoria.comprobante ? { texto: deps.tx("cpComoSeEligio"), enlace: memoria.comprobante } : null,
   );
-}
-
-/**
- * El premio de un recuerdo en el idioma pedido, armado con sus datos. Un recuerdo de antes, o con datos que no sirven, trae solo
- * el texto ya escrito, y vuelve tal cual.
- */
-export const premioRecordadoEnIdioma = (m: MemoriaDeCampana, tx: (clave: string) => string, idioma: Lang): string =>
-  m.premioDatos ? premioEnIdioma(m.premioDatos, tx, idioma) : m.premio ?? "";
-
-/**
- * La sala ya no está (se borra a las 24 horas) pero este celular recuerda la campaña: quien ganó ve de nuevo Recibir mi premio y
- * quien no, el comprobante. Sin esto, la ganadora que vuelve al otro día vería que el QR no es del stand. En una campaña de
- * personas no hay cuenta con que recibir: quien ganó ve Ganaste, el premio que recuerda este celular y que hable con quien
- * organiza, como en el cierre de la página abierta. La pinta `participar.ts` antes de montar el celular, en su sección de avisos.
- */
-export function pintarSalaTerminada(
-  avisos: HTMLElement,
-  recuerdo: MemoriaDeCampana,
-  tx: (clave: string) => string,
-  idioma: Lang,
-  red: NetworkName,
-): void {
-  const comoSeEligio = recuerdo.comprobante ? { texto: tx("cpComoSeEligio"), enlace: recuerdo.comprobante } : null;
-  if (recuerdo.resultado !== "gano") pintarAviso(avisos, tx("cpTermino"), comoSeEligio);
-  else if (recuerdo.cuenta !== SIN_CUENTA) {
-    pintarAviso(avisos, tx("cpTermino"), { texto: tx("cpRecibir"), alHacer: () => location.assign(destinoDeRecibir(red)) });
-  } else {
-    const apoyo = [tx("cpTerminoGanaste")];
-    if (recuerdo.premio) apoyo.unshift(premioRecordadoEnIdioma(recuerdo, tx, idioma));
-    pintarResultado(avisos, "cmp-estado cmp-termino", { titulo: tx("cpGanaste"), apoyo }, comoSeEligio);
-  }
 }
 
 /**

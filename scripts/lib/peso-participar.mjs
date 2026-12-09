@@ -77,17 +77,19 @@ const KB = 1024;
  * reemplaza a algo que salga.
  *
  * El issue 403 partió la entrada y los topes bajaron. Las pantallas de después del sorteo (Ganaste, quien no ganó, la salida de
- * la lista y la campaña terminada que recuerda el celular) bajan en su propio trozo, que la página pide sola cuando quedó
- * pintada. Lo que solo pinta una campaña de personas (el botón de Google del sitio y No soy yo) baja con su conexión, y la vista
- * para armar campañas, con su módulo. Medido sobre el sitio construido, la entrada pasó de 16.531 a 15.826 bytes y el código
- * del celular de 31.016 a 30.311: los topes quedan en esa medida con el margen chico de siempre. El trozo de después pesa 1.532
- * bytes y tiene su propio tope, porque lo baja todo celular. Lo que se sume a esas pantallas va en su trozo, y lo que se sume a
- * la entrada se baja a pedido o reemplaza a algo que salga: los topes no suben.
+ * la lista y la campaña terminada con el resultado que recuerda el celular) bajan en su propio trozo, que la página pide sola
+ * cuando quedó pintada. Lo que solo pinta una campaña de personas (el botón de Google del sitio y No soy yo) baja con su
+ * conexión, y la vista para armar campañas, con su módulo. La sala que ya no existe y que el celular recuerda se sigue pintando
+ * desde la entrada: quien vuelve con mala señal la ve sin otra descarga. Medido sobre el sitio construido, la entrada pasó de
+ * 16.531 a 15.943 bytes y el código del celular de 31.016 a 30.428: los topes quedan en esa medida con el margen chico de
+ * siempre, por debajo de los de antes del issue (16,2 y 30,3 KB). El trozo de después pesa 1.344 bytes y tiene su propio tope,
+ * porque lo baja todo celular. Lo que se sume a esas pantallas va en su trozo, y lo que se sume a la entrada se baja a pedido o
+ * reemplaza a algo que salga.
  */
 export const TOPES = {
-  entrada: 15.5 * KB,
-  celular: 29.7 * KB,
-  despues: 1.6 * KB,
+  entrada: 15.6 * KB,
+  celular: 29.8 * KB,
+  despues: 1.4 * KB,
   html: 8 * KB,
   hoja: 5 * KB,
 };

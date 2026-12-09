@@ -319,7 +319,6 @@ describe("participar.html: con la sala", () => {
       JSON.stringify({ cuenta: CUENTA, fase: "sorteada", resultado: "gano", comprobante: "/verificar.html?id=7", guardado: AHORA }),
     );
     await abrir();
-    await hasta(() => texto("#cmp-estado .primary") === "Recibir mi premio");
     expect(texto("#cmp-estado .cmp-grande")).toBe("Este sorteo ya terminó");
     expect(texto("#cmp-estado .primary")).toBe("Recibir mi premio");
     cambiarAIngles();
@@ -333,7 +332,6 @@ describe("participar.html: con la sala", () => {
       JSON.stringify({ cuenta: CUENTA, fase: "sorteada", resultado: "otra", comprobante: "/verificar.html?id=7", guardado: AHORA }),
     );
     await abrir();
-    await hasta(() => document.querySelector("#cmp-estado a.primary") !== null);
     const enlace = document.querySelector<HTMLAnchorElement>("#cmp-estado a.primary");
     expect(enlace?.textContent).toBe("Ver cómo se eligió");
     expect(enlace?.getAttribute("href")).toBe("/verificar.html?id=7");

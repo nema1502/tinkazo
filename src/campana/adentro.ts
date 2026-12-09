@@ -4,7 +4,7 @@
  */
 
 import { horaTexto, textoDelPremio } from "./formato";
-import type { PremioRecordado } from "./memoria";
+import type { MemoriaDeCampana, PremioRecordado } from "./memoria";
 import type { PasoDeCampana, TipoDePaso } from "./modelo";
 import { caja, conDestacado, llama, marcaDeTilde, rotulosChicos } from "./piezas";
 import { pintarReglas, sustituir } from "./previa";
@@ -427,11 +427,18 @@ export const premioRecordado = (deps: DepsDelCelular): PremioRecordado => ({
 });
 
 /** El premio y quién lo da en el idioma pedido, con el mismo texto y la misma plantilla que Ganaste con la sala a la vista. */
-export const premioEnIdioma = (p: PremioRecordado, tx: (clave: string) => string, idioma: Lang): string =>
+const premioEnIdioma = (p: PremioRecordado, tx: (clave: string) => string, idioma: Lang): string =>
   sustituir(tx("cpPremioDe"), {
     premio: textoDelPremio({ premios: [BigInt(p.monto ?? "0")], premioEnMano: p.premioEnMano }, idioma),
     empresa: p.empresa,
   });
+
+/**
+ * El premio de un recuerdo en el idioma pedido, armado con sus datos. Un recuerdo de antes, o con datos que no sirven, trae solo
+ * el texto ya escrito, y vuelve tal cual.
+ */
+export const premioRecordadoEnIdioma = (m: MemoriaDeCampana, tx: (clave: string) => string, idioma: Lang): string =>
+  m.premioDatos ? premioEnIdioma(m.premioDatos, tx, idioma) : m.premio ?? "";
 
 /** Las líneas de un aviso grande, con el botón de abajo cuando hay un comprobante para ver. */
 export function pintarResultado(

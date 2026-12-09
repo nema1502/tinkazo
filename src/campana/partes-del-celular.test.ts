@@ -101,8 +101,8 @@ describe("las partes de la página del celular", () => {
     expect(aPedido.size).toBeGreaterThan(5);
   });
 
-  it("las pantallas de después del sorteo las piden con import() el celular y la página (la sala que ya no está), y solo así", () => {
-    expect([...(aPedido.get("src/campana/despues.ts") ?? [])].sort()).toEqual(["src/campana/celular.ts", "src/participar.ts"]);
+  it("las pantallas de después del sorteo las pide la página del celular con import(), y solo así", () => {
+    expect(aPedido.get("src/campana/despues.ts")).toEqual(["src/campana/celular.ts"]);
   });
 
   it("lo que baja aparte con los textos de la página existe, la página lo baja con import() y no está en la entrada", () => {
