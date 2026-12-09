@@ -242,6 +242,8 @@ const CORREO_DE_CONTACTO = "hola@tinkazo.app";
 /** El panel de quien organiza en el modo oficial, donde está Tus campañas: la misma dirección a la que lleva Activar mi campaña. */
 export const DIRECCION_DE_TUS_CAMPANAS = "/?campana&red=oficial";
 const MS_DE_ESPERA_PARA_GUARDAR = 300;
+/** Lo que dura el aviso de la tarjeta recién bajada en la barra de abajo. */
+const MS_DEL_AVISO_DE_LA_TARJETA = 4000;
 const FONDO_CLARO = "#ffffff";
 const FONDO_OSCURO = "#1b1530";
 
@@ -372,6 +374,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let tarjetaPedida: { clave: string; png: Promise<Blob | null> } | null = null;
   /** Si Compartir tarjeta (o Bajar tarjeta) está en curso: mientras tanto el botón queda ocupado y otro toque no hace nada. */
   let compartiendoTarjeta = false;
+  /**
+   * Si la barra dice que la tarjeta se bajó: es la línea de la barra durante unos segundos, como un error, y después vuelve la de
+   * siempre. Cualquier cambio la saca antes.
+   */
+  let tarjetaBajada = false;
+  let cancelarAvisoDeLaTarjeta: (() => void) | null = null;
   /** Si los enlaces a Tus campañas se muestran: desde el principio, o cuando la sala dice que tiene la función. */
   let tusHay = deps.tusDisponible === undefined;
 
@@ -1220,6 +1228,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function mostrar(falta: Falta): void {
     if (falta.paso !== f.paso) cambiar({ t: "ir", paso: falta.paso });
     faltaVisible = falta;
+    sacarAvisoDeLaTarjeta();
     if (falta.paso === 4) revisados = new Set(f.pasos.map((_, i) => i));
     pintarPaso();
     pintarAccion();
@@ -1276,6 +1285,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     deps.descargar(nombre, contenidoDelArchivo(hecho.archivo));
     descargada = nombre;
     faltaVisible = null;
+    sacarAvisoDeLaTarjeta();
     pintarAccion();
   }
 
@@ -1382,6 +1392,26 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       }
     }
     tarjeta.bajar(archivo.name, archivo);
+    if (!desmontado) avisarTarjetaBajada();
+  }
+
+  /** La barra dice que la tarjeta se bajó, unos segundos: al compartirla no hace falta, la hoja del sistema ya es la señal. */
+  function avisarTarjetaBajada(): void {
+    sacarAvisoDeLaTarjeta();
+    tarjetaBajada = true;
+    pintarAccion();
+    cancelarAvisoDeLaTarjeta = deps.esperar(() => {
+      cancelarAvisoDeLaTarjeta = null;
+      tarjetaBajada = false;
+      if (!desmontado) pintarAccion();
+    }, MS_DEL_AVISO_DE_LA_TARJETA);
+  }
+
+  /** Saca el aviso de la tarjeta bajada sin dibujar nada: quien llama dibuja después. */
+  function sacarAvisoDeLaTarjeta(): void {
+    cancelarAvisoDeLaTarjeta?.();
+    cancelarAvisoDeLaTarjeta = null;
+    tarjetaBajada = false;
   }
 
   function enlaceDeCorreo(): string {
@@ -1494,13 +1524,14 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
     if (ajustoGanan) dicho.push({ texto: tx("ccAjustoGananDolares"), error: false });
     if (aviso) dicho.push({ texto: aviso, error: false });
+    if (tarjetaBajada) dicho.push({ texto: tx("ccTarjetaBajada"), error: false });
     if (f.paso === 6) {
       const armado = armadoDeAhora();
       const t = instantesDe(f);
       if (armado && cambioUnaActivada(f, armado.archivo)) dicho.push({ texto: tx("ccCambiaste"), error: false });
       // Una sola línea en el último paso: qué falta para que esté activa, y después de bajarla qué hacer con ella.
-      // Si hay un error a la vista, el error es la línea: no se le suma otra.
-      const hayError = dicho.some((d) => d.error);
+      // Si hay un error a la vista, o el aviso de la tarjeta recién bajada, esa es la línea: no se le suma otra.
+      const hayError = dicho.some((d) => d.error) || tarjetaBajada;
       if (!hayError && descargada) dicho.push({ texto: tx("ccDescargada"), error: false });
       else if (!hayError && t) {
         const clave = puedeActivar() ? "ccListoLineaActivar" : "ccListoLinea";
@@ -1713,6 +1744,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (a.t !== "seguir" && a.t !== "ir") descargada = null;
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;
     faltaVisible = null;
+    sacarAvisoDeLaTarjeta();
     aviso = a.t === "fecha" && f.abre !== antes.abre ? fmt("ccHoraAjustada", { hora: f.abre }) : "";
     if (a.t !== "ir") guardarPronto();
     agendarEnvio();
@@ -1751,6 +1783,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     desmontar: () => {
       guardarYa();
       desmontado = true;
+      sacarAvisoDeLaTarjeta();
       window.removeEventListener("pagehide", guardarYa);
       document.removeEventListener("visibilitychange", alOcultar);
       document.removeEventListener("keydown", alTocarTecla);

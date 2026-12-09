@@ -424,6 +424,67 @@ describe("un toque doble y lo que falla al compartir", () => {
   });
 });
 
+describe("el aviso de la tarjeta bajada", () => {
+  const SIEMPRE = "Todavía no está activa. Mandala antes de las 10:00 y te la activamos.";
+
+  it("al bajarla, la barra dice Tarjeta bajada un rato, y después vuelve la línea de siempre", async () => {
+    crear({ compu: () => true });
+    llenarHastaElFinal();
+    expect(linea()).toBe(SIEMPRE);
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe("Tarjeta bajada.");
+    expect(q(".ccp-lineas p").classList.contains("ccp-error")).toBe(false);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(linea()).toBe(SIEMPRE);
+  });
+
+  it("en inglés dice Card downloaded", async () => {
+    h.lang = "en";
+    crear({ compu: () => true });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe("Card downloaded.");
+  });
+
+  it("también cuando la baja porque el navegador no pudo compartirla", async () => {
+    crear({ compartir: "no-deja" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe("Tarjeta bajada.");
+  });
+
+  it("al compartirla no dice nada: la hoja de compartir ya es la señal", async () => {
+    crear({ compartir: "comparte" });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe(SIEMPRE);
+  });
+
+  it("si se toca otra cosa, el aviso se va", async () => {
+    crear({ compu: () => true });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    clic("ccp-ir-5");
+    clic("ccp-ir-6");
+    expect(linea()).toBe(SIEMPRE);
+  });
+
+  it("al bajar la campaña después, la línea es la de la campaña bajada", async () => {
+    crear({ compu: () => true });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    clic("ccp-descargar");
+    await asentar();
+    expect(linea()).toBe("Listo. Mandásela a Tinkazo para que la active.");
+  });
+});
+
 describe("en una compu la tarjeta se baja", () => {
   it("el botón dice Bajar tarjeta y baja la imagen directo, aunque el navegador sepa compartir", async () => {
     const m = crear({ compu: () => true, compartir: "comparte" });
