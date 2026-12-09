@@ -12,6 +12,8 @@ import {
 import {
   ADELANTO_MAXIMO_S,
   ATRASO_MAXIMO_S,
+  problemaDeLosAjustes,
+  problemaDelUltimoLedger,
   REDES,
   type Lectura,
   type LineaBase,
@@ -396,7 +398,7 @@ function rpcFalso(params: unknown, { fallas = 0 } = {}) {
     metodos.push(pedido.method);
     if (pedido.method === "getLatestLedger") {
       const p = params as Record<string, unknown>;
-      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { sequence: 900, protocolVersion: p.protocol_version, closeTime: 1000 } }), { status: 200 });
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { sequence: 900, protocolVersion: p.protocol_version, closeTime: AHORA_S } }), { status: 200 });
     }
     if (pedido.method === "getLedgerEntries") {
       const p = params as Record<string, unknown>;
@@ -418,7 +420,7 @@ describe("la lectura del protocolo y de los parámetros", () => {
   it("pide dos cosas y no más: el ledger nuevo y los ajustes, y arma la lectura", async () => {
     const { fetchFalso, metodos } = rpcFalso(PARAMETROS);
     const call = makeCaller([RPC_TESTNET], { fetchImpl: fetchFalso, sleep: () => Promise.resolve() });
-    const r = await leerRed(call);
+    const r = await leerRed(call, () => AHORA);
     expect(metodos).toEqual(["getLatestLedger", "getLedgerEntries"]);
     expect(r.protocol).toBe(29);
     expect(r.ledger).toBe(900);
@@ -441,14 +443,14 @@ describe("la lectura del protocolo y de los parámetros", () => {
       return detalle.fetchFalso(url, init);
     };
     const call = makeCaller([RPC_TESTNET], { fetchImpl: fetchFalso, sleep: () => Promise.resolve() });
-    const r = await leerRed(call);
+    const r = await leerRed(call, () => AHORA);
     expect(r.params).toEqual({ protocol_version: 29, contract_ledger_cost_v0: PARAMETROS.contract_ledger_cost_v0, state_archival: PARAMETROS.state_archival });
     expect(tamanosPedidos).toEqual([21, 18]);
   });
 
   it("una respuesta sin los ajustes se rechaza diciendo por qué", async () => {
     const call = makeCaller([RPC_TESTNET], { fetchImpl: rpcFalso({}).fetchFalso, sleep: () => Promise.resolve() });
-    await expect(leerRed(call)).rejects.toThrow(/no trae los parámetros/);
+    await expect(leerRed(call, () => AHORA)).rejects.toThrow(/no trae los parámetros/);
   });
 
   it("un número ilegible en la respuesta del ledger se rechaza", async () => {
@@ -461,13 +463,13 @@ describe("la lectura del protocolo y de los parámetros", () => {
       return new Response(JSON.stringify(cuerpo), { status: 200 });
     };
     const call = makeCaller([RPC_TESTNET], { fetchImpl: fetchFalso, sleep: () => Promise.resolve() });
-    await expect(leerRed(call)).rejects.toThrow(/número/);
+    await expect(leerRed(call, () => AHORA)).rejects.toThrow(/número/);
   });
 
   it("una red cortada falla con el motivo del corte, sin colgarse: con reintentos y la falla de siempre", async () => {
     const { fetchFalso } = rpcFalso(PARAMETROS, { fallas: Infinity });
     const call = makeCaller([RPC_TESTNET], { fetchImpl: fetchFalso, sleep: () => Promise.resolve() });
-    await expect(leerRed(call)).rejects.toThrow("getLatestLedger: corte de red de mentira");
+    await expect(leerRed(call, () => AHORA)).rejects.toThrow("getLatestLedger: corte de red de mentira");
   });
 });
 
@@ -559,5 +561,39 @@ describe("una lectura buena a mitad de racha", () => {
       estado = r.siguiente;
     }
     expect(estado.miradaBase).toEqual({ sinMirar: 5, avisoSinMirar: false });
+  });
+});
+
+// ---------- lo que se le pide a la respuesta de cada nodo ----------
+
+describe("la validación de la respuesta de un nodo", () => {
+  const bueno = { sequence: 900, protocolVersion: 29, closeTime: String(AHORA_S) };
+
+  it("una respuesta fresca y legible no tiene problema", () => {
+    expect(problemaDelUltimoLedger(bueno, AHORA)).toBeNull();
+  });
+
+  it("dice qué campo falta, cuál no se lee y cuál es viejo", () => {
+    expect(problemaDelUltimoLedger({ ...bueno, closeTime: undefined }, AHORA)).toBe("no trae closeTime");
+    expect(problemaDelUltimoLedger({ ...bueno, closeTime: "ayer" }, AHORA)).toBe("trae un closeTime que no se puede leer");
+    expect(problemaDelUltimoLedger({ ...bueno, protocolVersion: undefined, sequence: "x" }, AHORA)).toBe(
+      "trae un sequence que no se puede leer, no trae protocolVersion",
+    );
+    expect(problemaDelUltimoLedger({ ...bueno, closeTime: String(AHORA_S - 15 * 60) }, AHORA)).toBe(
+      "ledger cerrado hace 15 minutos, más viejo que el límite de 10",
+    );
+    expect(problemaDelUltimoLedger({ ...bueno, closeTime: String(AHORA_S + 600) }, AHORA)).toContain("reloj");
+    expect(problemaDelUltimoLedger(null, AHORA)).toContain("no trae un ledger");
+  });
+
+  it("los ajustes sin parámetros o con un ledger de cambio ilegible no sirven", () => {
+    const entrada = (modificado: unknown) => ({
+      keyJson: { config_setting: { config_setting_id: "state_archival" } },
+      dataJson: { config_setting: { state_archival: { max_entry_ttl: 1 } } },
+      lastModifiedLedgerSeq: modificado,
+    });
+    expect(problemaDeLosAjustes({ entries: [entrada(899)] })).toBeNull();
+    expect(problemaDeLosAjustes({ entries: [] })).toContain("no trae los parámetros");
+    expect(problemaDeLosAjustes({ entries: [entrada("x")] })).toContain("lastModifiedLedgerSeq");
   });
 });

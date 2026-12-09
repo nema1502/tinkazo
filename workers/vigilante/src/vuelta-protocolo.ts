@@ -9,9 +9,11 @@
  *  2. Mira los canales: sin por dónde avisar, termina (no da nada por avisado, y la red no se le pide).
  *  3. Le pide la línea base al portero (`GET /v1/patrocinio/linea-base`), de lectura y sin llaves. Si no la
  *     contesta, no pide nada a la red y suma una vuelta sin mirar: a la sexta avisa, y al volver avisa la recuperación.
- *  4. Lee cada red con dos pedidos chicos (`getLatestLedger` y los ajustes). Una caída, una lectura sin protocolo o
- *     con un número ilegible, y un ledger cuya hora de cierre no es de ahora (hace más de 10 minutos o más de 2
- *     minutos en el futuro, contra el reloj del Worker) cuentan como vuelta sin mirar y no generan aviso de cambio.
+ *  4. Lee cada red con dos pedidos chicos (`getLatestLedger` y los ajustes). Cada respuesta se valida dentro del
+ *     pedido: un RPC que contesta 200 sin protocolo o sin hora de cierre, con un número ilegible o con un ledger
+ *     cuya hora de cierre no es de ahora (hace más de 10 minutos o más de 2 en el futuro, contra el reloj del
+ *     Worker) cuenta como caído y se prueba con el siguiente de la lista. Solo si ninguno sirve la vuelta cuenta
+ *     como sin mirar (el motivo dice qué falló en cada nodo) y no genera aviso de cambio.
  *     Un parámetro que la línea base tiene y la red ya no, en cambio, sí es un cambio (`removed`).
  *  5. Compara y decide (la lógica en `protocolo.ts`): un aviso por cambio o por seis vueltas sin mirar, una sola vez
  *     por racha, y uno corto al recuperar. Todo aviso cuenta si sale por al menos un canal. Si no sale por ninguno,
@@ -44,6 +46,9 @@ export const CLAVE_PROTOCOLO = "protocolo";
 
 /** La ruta de la línea base en el portero: read-mostly, sin llaves. La sirve `linea-base.ts` del portero. */
 export const RUTA_LINEA_BASE = "/v1/patrocinio/linea-base";
+
+/** Lo más largo que puede ser el motivo de una lectura que falló: el de cada nodo de la lista. */
+const MOTIVO_LARGO_MAXIMO = 600;
 
 /** Un pedido de línea base que no contesta en tanto tiempo se da por fallado: se prueba en la vuelta siguiente. */
 export const LINEA_BASE_TIEMPO_MS = 20_000;
@@ -97,13 +102,24 @@ function llamador(urls: string[], { fetchImpl, sleep }: { fetchImpl: typeof fetc
     return o.result;
   }
 
-  return async function call(metodo: string, params: unknown, { attempts = 3 } = {}): Promise<unknown> {
+  return async function call(
+    metodo: string,
+    params: unknown,
+    { attempts = 3, validar }: { attempts?: number; validar?: (resultado: unknown) => string | null } = {},
+  ): Promise<unknown> {
     const orden = [activo, ...urls.keys()].filter((indice, i, todos) => todos.indexOf(indice) === i);
     const caidas: Array<{ host: string; message: string }> = [];
     for (const indice of orden) {
       for (let intento = 1; intento <= attempts; intento++) {
         try {
           const resultado = await pedido(urls[indice]!, metodo, params);
+          // Un 200 con algo que no sirve (un ledger viejo, sin hora de cierre, con números ilegibles) es una falla
+          // de este nodo: no se reintenta en él y se prueba con el siguiente de la lista.
+          const motivo = validar?.(resultado) ?? null;
+          if (motivo !== null) {
+            caidas.push({ host: hostDe(urls[indice]!), message: motivo });
+            break;
+          }
           activo = indice;
           return resultado;
         } catch (e) {
@@ -183,9 +199,10 @@ export async function pasoProtocolo(env: Entorno, dep: Dependencias, opciones: O
         Object.keys(REDES).map(async (red) => {
           const call = llamador(REDES[red]!.rpcUrls, { fetchImpl: dep.fetch, sleep: opciones.dormir ?? dormirPorDefecto });
           try {
-            lecturas[red] = await leerRed(call);
+            lecturas[red] = await leerRed(call, dep.ahora);
           } catch (e) {
-            fallas[red] = motivoDe(e);
+            // Con tres nodos, el motivo trae uno por cada uno: no cabe en los 200 caracteres de `motivoDe`.
+            fallas[red] = (e instanceof Error ? e.message : String(e)).slice(0, MOTIVO_LARGO_MAXIMO);
           }
         }),
       );

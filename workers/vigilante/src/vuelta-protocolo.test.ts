@@ -61,6 +61,8 @@ interface RedDeMentira {
   antiguedadS?: number;
   latest?: Record<string, unknown>;
   falla?: boolean;
+  /** El nodo contesta 200 pero sin ningún ajuste. */
+  sinAjustes?: boolean;
 }
 
 interface Encendido {
@@ -70,6 +72,8 @@ interface Encendido {
   fallaBase?: "corte" | number;
   /** Cómo queda cada red al leerla: su protocolo, parámetros y datos del ledger que reemplazan a los de siempre. */
   porRed?: Partial<Record<"testnet" | "mainnet", RedDeMentira>>;
+  /** Lo que cambia en un nodo en particular, por una parte de su dirección (`lightsail`, `ankr`, `sorobanrpc`): pisa lo de su red. */
+  porNodo?: Record<string, RedDeMentira>;
   /** El RPC no contesta ("corte"). */
   fallaRpc?: boolean;
   fallaCorreo?: string | null;
@@ -107,7 +111,8 @@ function mundo(o: Encendido = {}) {
     // El RPC: JSON-RPC para las dos redes, con los parámetros de la red que toca.
     const pedido = JSON.parse(String(init?.body)) as { method: string };
     const redPedido = laUrl.includes("soroban-testnet") ? "testnet" : "mainnet";
-    const conf = o.porRed?.[redPedido as "testnet" | "mainnet"] ?? {};
+    const nodo = Object.entries(o.porNodo ?? {}).find(([parte]) => laUrl.includes(parte))?.[1] ?? {};
+    const conf: RedDeMentira = { ...(o.porRed?.[redPedido as "testnet" | "mainnet"] ?? {}), ...nodo };
     if (o.fallaRpc || conf.falla) throw new Error("corte de red de mentira");
     const protocolo = conf.protocolo ?? 29;
     const valores = { ...PARAMETROS, ...(conf.extras ?? {}) } as Record<string, unknown>;
@@ -117,6 +122,7 @@ function mundo(o: Encendido = {}) {
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: latest }), { status: 200 });
     }
     if (pedido.method === "getLedgerEntries") {
+      if (conf.sinAjustes) return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { entries: [] } }), { status: 200 });
       const entradas = Object.entries(valores).map(([nombre, valor]) => ({
         keyJson: { config_setting: { config_setting_id: nombre } },
         dataJson: { config_setting: { [nombre]: valor } },
@@ -592,5 +598,78 @@ describe("una lectura buena a mitad de racha, en el paso completo", () => {
     for (let vuelta = 1; vuelta <= 5; vuelta += 1) await m.paso();
     expect(m.correo.enviados).toEqual([]);
     expect(m.avisadoEn().miradaBase).toMatchObject({ sinMirar: 5, avisoSinMirar: false });
+  });
+});
+
+describe("cuando el primer RPC de la lista contesta algo que no sirve", () => {
+  const hostsPedidos = (m: ReturnType<typeof mundo>, red: string) =>
+    m.pedidos
+      .filter((p) => p.url.includes(red))
+      .map((p) => new URL(p.url).host)
+      .filter((h, i, todos) => todos.indexOf(h) === i);
+
+  it("un primer RPC con el ledger viejo y un segundo fresco: se compara con el segundo", async () => {
+    const m = mundo({ porNodo: { sorobanrpc: { protocolo: 30, antiguedadS: 15 * 60 }, lightsail: { protocolo: 30 } } });
+    await m.paso();
+    expect(hostsPedidos(m, "mainnet.sorobanrpc.com")).toHaveLength(1);
+    expect(hostsPedidos(m, "lightsail")).toHaveLength(1);
+    expect(hostsPedidos(m, "ankr")).toHaveLength(0);
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toMatch(/cambió de protocolo \(mainnet\)/);
+    expect(m.avisadoEn().observadas).toBeUndefined();
+  });
+
+  it("un primer RPC sin closeTime pasa al segundo", async () => {
+    const m = mundo({ porNodo: { sorobanrpc: { latest: { closeTime: undefined } }, lightsail: { protocolo: 30 } } });
+    await m.paso();
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toMatch(/cambió de protocolo \(mainnet\)/);
+  });
+
+  it("un primer RPC con un número ilegible pasa al segundo", async () => {
+    const m = mundo({ porNodo: { sorobanrpc: { latest: { sequence: "x" } }, lightsail: { protocolo: 30 } } });
+    await m.paso();
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+    expect(m.correo.enviados).toHaveLength(1);
+  });
+
+  it("un primer RPC que contesta 200 sin ajustes pasa al segundo", async () => {
+    const costoNuevo = { contract_ledger_cost_v0: { fee_write_ledger_entry: "2000", fee_disk_read1_kb: "223" } };
+    const m = mundo({ porNodo: { sorobanrpc: { sinAjustes: true }, lightsail: { extras: costoNuevo } } });
+    await m.paso();
+    expect(m.registros.join("\n")).not.toContain("protocolo-sin-red");
+    expect(m.correo.enviados).toHaveLength(1);
+    expect(m.correo.enviados[0]!.subject).toMatch(/cambió los costos \(mainnet\)/);
+  });
+
+  it("los tres con el ledger viejo: cuenta como no poder mirar y el motivo dice qué pasó en cada nodo", async () => {
+    const m = mundo({ porRed: { mainnet: { protocolo: 30, antiguedadS: 15 * 60 } } });
+    await m.paso();
+    expect(m.correo.enviados).toEqual([]);
+    expect(hostsPedidos(m, "mainnet.sorobanrpc.com")).toHaveLength(1);
+    expect(hostsPedidos(m, "lightsail")).toHaveLength(1);
+    expect(hostsPedidos(m, "ankr")).toHaveLength(1);
+    const linea = m.registros.find((r) => r.startsWith("protocolo-sin-red") && r.includes("mainnet"))!;
+    expect(linea).toContain("mainnet.sorobanrpc.com: ledger cerrado hace 15 minutos");
+    expect(linea).toContain("rpc.lightsail.network: ledger cerrado hace 15 minutos");
+    expect(linea).toContain("rpc.ankr.com: ledger cerrado hace 15 minutos");
+    expect(m.avisadoEn().observadas.mainnet).toMatchObject({ sinMirar: 1 });
+  });
+
+  it("los tres sin closeTime: el motivo nombra el campo", async () => {
+    const m = mundo({ porRed: { mainnet: { latest: { closeTime: undefined } } } });
+    await m.paso();
+    const linea = m.registros.find((r) => r.startsWith("protocolo-sin-red") && r.includes("mainnet"))!;
+    expect(linea).toContain("getLatestLedger: mainnet.sorobanrpc.com: no trae closeTime");
+    expect(linea).toContain("rpc.ankr.com: no trae closeTime");
+  });
+
+  it("testnet tiene un solo RPC: ledger viejo cuenta como no poder mirar con el motivo del campo", async () => {
+    const m = mundo({ porRed: { testnet: { antiguedadS: 15 * 60 } } });
+    await m.paso();
+    const linea = m.registros.find((r) => r.startsWith("protocolo-sin-red") && r.includes("testnet"))!;
+    expect(linea).toContain("getLatestLedger: ledger cerrado hace 15 minutos");
   });
 });
