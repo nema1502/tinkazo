@@ -69,10 +69,18 @@ describe("los tramos de cada giro (issue 424)", () => {
   it("en los giros de lugar el amague termina 0,8 s antes de la traba, y la marca llega medio segundo después", () => {
     for (const ti of [TIEMPOS_LUGAR, TIEMPOS_ULTIMO]) {
       expect(ti.lock - (ti.hold + ti.falsa)).toBeCloseTo(0.8, 9);
+      expect(ti.settle).toBeCloseTo(ti.hold + ti.falsa, 9);
       expect(ti.marca - ti.lock).toBeCloseTo(0.5, 9);
     }
     // El último es igual hasta el último tramo.
-    for (const k of ["wind", "spin", "brake", "creep", "falsa"] as const) expect(TIEMPOS_ULTIMO[k]).toBe(TIEMPOS_LUGAR[k]);
+    for (const k of ["wind", "spin", "brake", "creep", "formaFalsa", "arrastreMinimo"] as const) expect(TIEMPOS_ULTIMO[k]).toBe(TIEMPOS_LUGAR[k]);
+  });
+
+  it("se traban o amagan al 65 % del último tramo, como el giro de siempre", () => {
+    // Lo que queda para después de trabarse decide cuántas veces pasa al gajo siguiente: con menos, el último nombrado
+    // ganaba más que en el primer giro (`wheel-lugares.test.ts`).
+    const resto = (ti: TiemposGiro): number => (ti.lock - ti.hold) / (ti.lock - ti.creep);
+    for (const ti of [TIEMPOS_LUGAR, TIEMPOS_ULTIMO]) expect(resto(ti)).toBeCloseTo(resto(COMPLETO), 2);
   });
 
   it("el fin de los giros de lugar es lo que suma la cadena", () => {

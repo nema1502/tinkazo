@@ -1,0 +1,249 @@
+import { describe, expect, it } from "vitest";
+// @ts-expect-error La estadística del auditor de delatores, JavaScript sin tipos.
+import { colaNormal, evaluarRegla, evaluarSenal, veredicto, veredictoP } from "../../../scripts/lib/delatores.mjs";
+import { select } from "../../protocol/select";
+import { writeStory } from "../drama";
+import { gajoDe, repartir } from "../wheel-layout";
+import { sembrar, semillaDe } from "./kit/azar";
+import { TIEMPOS_LUGAR, TIEMPOS_ULTIMO } from "./wheel-beats";
+import { planWheelMotion } from "./wheel-motion";
+import { azarDelLugar, gajoTomado, personasDe, planDeLaCadena, planGiro, ruedaDe, unidadDe, type PlanDeGiro, type Rueda } from "./wheel-lugares";
+
+/**
+ * El plan de los giros de la ruleta cuando todos los premios van en un solo show (`wheel-lugares.ts`): el primero es el
+ * de siempre, los que siguen tienen su propio azar, y nada de lo que se ve antes del final de cada giro dice quién gana
+ * más que en el primero.
+ */
+
+type Veredicto = { veredicto: string; p: number; sentido: string | null };
+const evaluar = evaluarSenal as (familia: Record<string, { acierta: boolean; azar: number }[]>, opciones?: { tamano?: boolean }) => Veredicto & { mejor: { nombre: string; tasa: number; azar: number } | null };
+const juzgar = veredicto as (r: unknown, m?: number, opciones?: { tamano?: boolean }) => Veredicto;
+const medir = evaluarRegla as (obs: { acierta: boolean; azar: number }[]) => { n: number; tasa: number; azar: number };
+const cola = colaNormal as (z: number) => number;
+const porP = veredictoP as (p: number) => string;
+
+const hex = (rng: () => number): string => Array.from({ length: 64 }, () => Math.floor(rng() * 16).toString(16)).join("");
+const bytes = (h: string): Uint8Array => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
+/** La huella de la lista de la escena fija: el resultado depende de la ronda, que es lo que cambia en cada prueba. */
+const HUELLA = bytes("32e2099c7a8dde7b6892523dc7d3e34ac06a972fd67f142186c58dced51a21ef");
+
+/** Un azar que anota cada número que entrega. */
+function anotado(seed: number): { rng: () => number; dados: number[] } {
+  const base = sembrar(seed);
+  const dados: number[] = [];
+  return { rng: () => { const x = base(); dados.push(x); return x; }, dados };
+}
+
+/** El primer giro como lo calculaba `wheel.ts` antes de la cadena, paso por paso. */
+function primerGiroDeHoy(rng: () => number, n: number, ganador: number) {
+  const SEGS = 24;
+  const story = writeStory(rng, Math.max(2, n), ganador % Math.max(2, n));
+  const falsa = story.arc === "susto" && n >= 2;
+  const grupos = n > SEGS ? repartir(n) : null;
+  const rep = n <= 12 ? Math.max(1, Math.round(SEGS / n)) : 1;
+  const segs = grupos ? SEGS : n * rep;
+  const ganUnit = grupos ? gajoDe(grupos, ganador) : ganador;
+  const startSeg = rng() * segs;
+  const winSeg = grupos ? ganUnit : ganador + n * Math.floor(rng() * rep);
+  const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
+  const mov = planWheelMotion({ segs, ciclo: grupos ? segs : n, startSeg, landing, falsa, rng });
+  return { arco: story.arc, falsa, startSeg, winSeg, landing, mov };
+}
+
+/** Los ganadores de una ronda, con la selección del protocolo. */
+const ganadores = (ronda: string, n: number, k: number): number[] => select(bytes(ronda), HUELLA, n, k);
+
+/** Los giros de un show con `premios` premios: el primero con el azar del estadio y los que siguen con el suyo. */
+function show(ronda: string, n: number, premios: number): { rueda: Rueda; winners: number[]; giros: PlanDeGiro[] } {
+  const rueda = ruedaDe(n);
+  const winners = ganadores(ronda, n, premios);
+  const primero = planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: winners[0] as number });
+  return { rueda, winners, giros: [primero, ...planDeLaCadena({ ronda, rueda, winners, primero, giros: Math.min(3, premios) })] };
+}
+
+/** Dónde está la flecha a la hora `t` de un giro, en gajos. */
+const flecha = (g: PlanDeGiro, t: number): number => g.startSeg + g.mov.pos(t);
+
+/**
+ * Lo que dice el relator en un giro, como `wheel.ts`: desde 0,6 s después de empezar el último tramo y hasta trabarse, el
+ * gajo que pasa a paso de hombre (menos de 2,5 gajos por segundo), sin los de quien ya ganó, y en la parada falsa el
+ * señuelo. Devuelve el último nombrado, el señuelo, el gajo trabado y el del arranque del último tramo.
+ */
+function relato(r: Rueda, g: PlanDeGiro): { ultimo: number | null; senuelo: number | null; trabado: number; creep: number; creepSeg: number } {
+  const ti = g.tiempos;
+  const unidadEn = (t: number): number => unidadDe(r, Math.floor(flecha(g, t)));
+  const creepSeg = Math.floor(flecha(g, ti.creep));
+  const creep = unidadDe(r, creepSeg);
+  let nombrado = creep;
+  let ultimo: number | null = null;
+  for (let t = ti.creep; t < ti.hold; t += 1 / 60) {
+    const cur = unidadEn(t);
+    if (t >= ti.creep + 0.6 && g.mov.speed(t) < 2.5 && cur !== nombrado) {
+      nombrado = cur;
+      if (!gajoTomado(r, Math.floor(flecha(g, t)), g.tomados)) ultimo = cur;
+    }
+  }
+  const trabado = unidadEn(ti.hold);
+  const senuelo = g.falsa ? trabado : null;
+  return { ultimo: senuelo ?? ultimo, senuelo, trabado, creep, creepSeg };
+}
+
+describe("el plan de cada giro", () => {
+  it("el primer giro gasta el azar del estadio exactamente como antes de la cadena", () => {
+    for (const n of [2, 3, 5, 8, 12, 18, 24, 40, 200]) {
+      for (let seed = 1; seed <= 60; seed++) {
+        const ganador = (seed * 13) % n;
+        const a = anotado(seed * 977 + n);
+        const b = anotado(seed * 977 + n);
+        const nuevo = planGiro({ rng: a.rng, rueda: ruedaDe(n), ganador });
+        const viejo = primerGiroDeHoy(b.rng, n, ganador);
+        expect(a.dados).toEqual(b.dados);
+        expect([nuevo.arco, nuevo.falsa, nuevo.startSeg, nuevo.winSeg, nuevo.landing]).toEqual([viejo.arco, viejo.falsa, viejo.startSeg, viejo.winSeg, viejo.landing]);
+        for (let t = 0; t <= 18; t += 0.7) expect(nuevo.mov.pos(t)).toBe(viejo.mov.pos(t));
+      }
+    }
+  });
+
+  it("los giros que siguen no tocan el azar del estadio: el primero es el mismo con uno o con cinco premios", () => {
+    const gen = sembrar(77);
+    for (let i = 0; i < 40; i++) {
+      const ronda = hex(gen);
+      const rueda = ruedaDe(18);
+      const winners = ganadores(ronda, 18, 5);
+      const conCinco = anotado(semillaDe(ronda));
+      const primero = planGiro({ rng: conCinco.rng, rueda, ganador: winners[0] as number });
+      const gastados = conCinco.dados.length;
+      planDeLaCadena({ ronda, rueda, winners, primero, giros: 3 });
+      expect(conCinco.dados.length).toBe(gastados);
+      const conUno = planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: winners[0] as number });
+      expect(conUno.landing).toBe(primero.landing);
+      for (let t = 0; t <= 18; t += 0.9) expect(conUno.mov.pos(t)).toBe(primero.mov.pos(t));
+    }
+  });
+
+  it("cada giro para en quien gana su premio, o en su grupo, y arranca donde paró el anterior", () => {
+    const gen = sembrar(4242);
+    for (const n of [3, 4, 5, 8, 12, 18, 24, 25, 60, 200]) {
+      for (let i = 0; i < 80; i++) {
+        const ronda = hex(gen);
+        const premios = Math.min(5, n - 1);
+        const s = show(ronda, n, premios);
+        expect(s.giros).toHaveLength(Math.min(3, premios));
+        s.giros.forEach((g, k) => {
+          const fin = Math.floor(flecha(g, g.tiempos.lock));
+          expect(personasDe(s.rueda, unidadDe(s.rueda, fin))).toContain(s.winners[k]);
+          expect(g.ganador).toBe(s.winners[k]);
+          expect(g.tiempos).toBe(k === 0 ? g.tiempos : k === s.giros.length - 1 ? TIEMPOS_ULTIMO : TIEMPOS_LUGAR);
+          expect([...g.tomados].sort()).toEqual(s.winners.slice(0, k).sort());
+          if (k > 0) {
+            const antes = s.giros[k - 1] as PlanDeGiro;
+            const paro = (((antes.startSeg + antes.mov.total) % s.rueda.segs) + s.rueda.segs) % s.rueda.segs;
+            expect(g.startSeg).toBeCloseTo(paro, 9);
+            // Nunca amaga ni se traba en quien ya ganó.
+            expect(gajoTomado(s.rueda, Math.floor(flecha(g, g.tiempos.hold)), g.tomados)).toBe(false);
+          }
+        });
+      }
+    }
+  });
+
+  it("la misma ronda da los mismos giros, y cada premio tiene su azar", () => {
+    const ronda = "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829";
+    const a = show(ronda, 18, 3);
+    const b = show(ronda, 18, 3);
+    a.giros.forEach((g, k) => {
+      const h = b.giros[k] as PlanDeGiro;
+      for (let t = 0; t <= 12; t += 0.37) expect(h.mov.pos(t)).toBe(g.mov.pos(t));
+    });
+    expect(azarDelLugar(ronda, 2)()).not.toBe(azarDelLugar(ronda, 3)());
+    expect(azarDelLugar(ronda, 2)()).toBe(azarDelLugar(ronda, 2)());
+  });
+});
+
+describe("delatores a nivel del plan: los giros 2 y 3", () => {
+  /**
+   * Como la medida de la carrera: 1.500 rondas con 5, 18, 60 y 200 personas y tres premios, con el umbral del auditor de
+   * delatores (`scripts/lib/delatores.mjs`) sin pedirle tamaño: con tantas rondas, un desvío chico y real ya se ve.
+   */
+  const RONDAS = 1500;
+
+  for (const n of [5, 18, 60, 200]) {
+    describe(`con ${n} personas`, () => {
+      const gen = sembrar(9000 + n);
+      const datos = Array.from({ length: RONDAS }, () => {
+        const s = show(hex(gen), n, 3);
+        return { ...s, relatos: s.giros.map((g) => relato(s.rueda, g)) };
+      });
+
+      it("el gajo bajo la flecha al empezar el último tramo no le acierta a quien gana más que el azar", () => {
+        for (const k of [1, 2]) {
+          const familia: Record<string, { acierta: boolean; azar: number }[]> = { "el-del-gajo": [], "el-siguiente": [], "el-anterior": [] };
+          for (const d of datos) {
+            const g = d.giros[k] as PlanDeGiro;
+            const v = d.relatos[k] as ReturnType<typeof relato>;
+            const vivos = n - g.tomados.size;
+            const apuesta = (seg: number): { acierta: boolean; azar: number } => {
+              const G = personasDe(d.rueda, unidadDe(d.rueda, seg)).filter((p) => !g.tomados.has(p));
+              return { acierta: G.includes(g.ganador), azar: G.length / vivos };
+            };
+            familia["el-del-gajo"]?.push(apuesta(v.creepSeg));
+            familia["el-siguiente"]?.push(apuesta(v.creepSeg + 1));
+            familia["el-anterior"]?.push(apuesta(v.creepSeg - 1));
+          }
+          const r = evaluar(familia, { tamano: false });
+          expect(r.veredicto, `giro ${k + 1}: ${JSON.stringify(r.mejor)}`).not.toBe("delator");
+        }
+      });
+
+      it("el último nombrado, el gajo trabado y el señuelo no ganan más ni menos que en el primer giro", () => {
+        /** Cuántas veces gana lo que señala `que` en el giro `k`, sobre cuántas lo señala. */
+        const tasa = (k: number, que: (v: ReturnType<typeof relato>, g: PlanDeGiro) => number | null): { a: number; n: number } => {
+          let a = 0, total = 0;
+          for (const d of datos) {
+            const g = d.giros[k] as PlanDeGiro;
+            const u = que(d.relatos[k] as ReturnType<typeof relato>, g);
+            if (u === null) continue;
+            total++;
+            if (personasDe(d.rueda, u).includes(g.ganador)) a++;
+          }
+          return { a, n: total };
+        };
+        const reglas: [string, (v: ReturnType<typeof relato>, g: PlanDeGiro) => number | null][] = [
+          ["el último nombrado", (v) => v.ultimo],
+          ["el gajo trabado", (v, g) => (g.falsa ? null : v.trabado)],
+          ["el señuelo", (v) => v.senuelo],
+        ];
+        // Seis comparaciones (tres señales por dos giros): la probabilidad se corrige por las seis, como el auditor.
+        const m = reglas.length * 2;
+        for (const [nombre, que] of reglas) {
+          const hoy = tasa(0, que);
+          for (const k of [1, 2]) {
+            const ahora = tasa(k, que);
+            const p0 = (hoy.a + ahora.a) / (hoy.n + ahora.n);
+            const z = (ahora.a / ahora.n - hoy.a / hoy.n) / Math.sqrt(p0 * (1 - p0) * (1 / hoy.n + 1 / ahora.n));
+            const p = Math.min(1, m * cola(z));
+            expect(porP(p), `${nombre}, giro ${k + 1}: ${(ahora.a / ahora.n).toFixed(3)} contra ${(hoy.a / hoy.n).toFixed(3)} en el primero`).not.toBe("delator");
+          }
+        }
+      });
+
+      it("los giros de una misma ronda no repiten arco, recorrido ni avance más que el azar", () => {
+        const pares: [number, number][] = [[0, 1], [0, 2], [1, 2]];
+        const rasgos: [string, (g: PlanDeGiro) => number | string][] = [
+          ["arco", (g) => g.arco],
+          ["lo que falta al empezar el último tramo", (g) => Math.floor(g.mov.L)],
+          ["lo que avanza después de trabarse", (g) => g.mov.gajosDespues],
+        ];
+        for (const [nombre, rasgo] of rasgos) {
+          for (const [i, j] of pares) {
+            // Lo que se espera por azar: el mismo par de giros, pero de rondas distintas.
+            const azar = datos.filter((d, r) => rasgo(d.giros[i] as PlanDeGiro) === rasgo((datos[(r + 1) % RONDAS] as (typeof datos)[number]).giros[j] as PlanDeGiro)).length / RONDAS;
+            const obs = datos.map((d) => ({ acierta: rasgo(d.giros[i] as PlanDeGiro) === rasgo(d.giros[j] as PlanDeGiro), azar }));
+            const r = juzgar(medir(obs), pares.length * rasgos.length, { tamano: false });
+            expect(r.veredicto, `${nombre}, giros ${i + 1} y ${j + 1}`).not.toBe("delator");
+          }
+        }
+      });
+    });
+  }
+});

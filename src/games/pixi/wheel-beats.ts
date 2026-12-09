@@ -49,6 +49,16 @@ export interface TiemposGiro {
   marca: number;
   fin: number;
   falsa: number;
+  /**
+   * La forma del arrastre hasta la parada falsa: la velocidad baja como (1 - x) a esta potencia. Sin esto, la de
+   * siempre (1,6, en `wheel-motion.ts`). Más alta, frena antes y se arrastra más a paso de hombre.
+   */
+  formaFalsa?: number;
+  /**
+   * Lo mínimo que le falta a la rueda al empezar el último tramo, en gajos, cuando son pocos. Sin esto, el de siempre
+   * (`L_MIN`, cinco). Nunca pasa de lo que le falta con veinticuatro gajos: ver `planWheelMotion`.
+   */
+  arrastreMinimo?: number;
 }
 
 /** El giro de siempre, el del primer premio, en segundos de juego (el selector de duración los estira). */
@@ -70,32 +80,45 @@ export const COMPLETO: Readonly<TiemposGiro> = Object.freeze({
  * (`ruleta-giros.ts`). En segundos reales, iguales en los tres ritmos: carga, a fondo, frena con clics, último tramo con
  * nombres, se traba o amaga, traba y marca. Arranca con el anuncio de su premio, de 0 a 0,8 s.
  *
- * El último tramo empieza a los 3,6 s. El diseño lo ponía a los 4,9, y la prueba de movimiento (`wheel-motion.test.ts`)
- * lo midió corto: con veinticuatro gajos por recorrer, la parada falsa dejaba 0,72 s para nombrar y la velocidad
- * quebraba al empezar el tramo en 8 de 400 giros. Con 3,6 queda al menos 1,27 s a paso de hombre y sin quiebre; lo que
- * se acortó es la carga, el giro a fondo y el frenado, que con la rueda borrosa no se leen.
+ * El diseño los ponía así: último tramo a los 4,9, se traba a los 7,9 y amaga 0,6 s. La prueba de movimiento
+ * (`wheel-motion.test.ts`) y la de delatores (`wheel-lugares.test.ts`) los midieron y se ajustaron sin pasar de 11,6 s:
+ *
+ * - el último tramo empieza a los 3,6: con 4,9, y veinticuatro gajos por recorrer, la parada falsa dejaba 0,72 s para
+ *   nombrar y la velocidad quebraba en 8 de cada 400 giros. Lo que se acortó es la carga, el giro a fondo y el frenado,
+ *   que con la rueda borrosa no se leen;
+ * - se traba o amaga a los 7,3, el 65 % del último tramo, como el giro de siempre (14,4 de 10 a 16,8). Trabándose más
+ *   tarde lo que se arrastra después es menos, la rueda pasaba menos al gajo siguiente y el último nombrado ganaba más
+ *   que en el primer giro;
+ * - la parada falsa dura 1,2 s, como la del primer giro en Normal, y se destraba 0,8 s antes de la traba;
+ * - el arrastre hasta la parada falsa frena antes (`formaFalsa`): así quedan 1,2 s o más a paso de hombre para nombrar.
  */
 export const TIEMPOS_LUGAR: Readonly<TiemposGiro> = Object.freeze({
   wind: 0.8,
   spin: 1.4,
   brake: 2.5,
   creep: 3.6,
-  hold: 7.9,
+  hold: 7.3,
   settle: 8.5,
   lock: 9.3,
   marca: 9.8,
   fin: 11.6,
-  falsa: 0.6,
+  falsa: 1.2,
+  formaFalsa: 2.2,
+  arrastreMinimo: 16,
 });
 
-/** El último giro de la cadena: igual hasta el último tramo, que dura un segundo más, y termina con la corona de todos. */
+/**
+ * El último giro de la cadena: igual hasta el último tramo, que dura un segundo más (se traba al 65 % y la parada falsa
+ * se destraba 0,8 s antes de la traba), y termina con la corona de todos.
+ */
 export const TIEMPOS_ULTIMO: Readonly<TiemposGiro> = Object.freeze({
   ...TIEMPOS_LUGAR,
-  hold: 8.9,
+  hold: 7.95,
   settle: 9.5,
   lock: 10.3,
   marca: 10.8,
   fin: 12.0,
+  falsa: 1.55,
 });
 
 export type BeatKind = "shake" | "punch" | "push" | "none";

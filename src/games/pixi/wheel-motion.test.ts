@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMPLETO, FALSA, T_CREEP, T_HOLD, T_LOCK, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, type TiemposGiro } from "./wheel-beats";
-import { L_MIN, planWheelMotion } from "./wheel-motion";
+import { L_MIN, W0, planWheelMotion } from "./wheel-motion";
 
 /** Un rng sembrado y simple, solo para las pruebas (mulberry32). */
 function rngOf(seed: number): () => number {
@@ -225,7 +225,7 @@ describe.each([
         if (Math.abs(antesP - despuesP) > 1) quiebres++;
         // El último tramo arranca más lento que a fondo y frena todo el tiempo hasta pararse.
         const hasta = falsa ? ti.hold : ti.lock;
-        if (r.m.speed(ti.creep + 0.01) >= 24) fallas.push(`${caso}: el último tramo arranca a ${r.m.speed(ti.creep + 0.01).toFixed(1)} gajos por segundo`);
+        if (r.m.speed(ti.creep + 0.01) >= 0.75 * W0) fallas.push(`${caso}: el último tramo arranca a ${r.m.speed(ti.creep + 0.01).toFixed(1)} gajos por segundo`);
         for (let t = ti.creep; t + 0.05 <= hasta; t += 0.05) if (r.m.speed(t + 0.05) > r.m.speed(t) + 1e-9) fallas.push(`${caso}: acelera en el último tramo`);
         if (r.m.L < L_MIN) fallas.push(`${caso}: le falta menos que el mínimo`);
       }
