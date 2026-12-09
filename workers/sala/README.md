@@ -177,12 +177,14 @@ anotadas para el panel.
 
 #### El alta con la sesión verificada
 
-`POST /v1/sala/<id>/campana/alta` recibe `{"token","d","llave","p"?}`. La cuenta nunca se toma del cuerpo. El alta sigue
-este orden:
+`POST /v1/sala/<id>/campana/alta` recibe `{"token","d","llave","p"?,"cuenta"?}`. La cuenta que se anota nunca se toma del
+cuerpo: la da el proveedor. `cuenta` es la que el celular dice tener, y la sala la mira solo pasada la hora de cierre (ver Pasada
+la hora de cierre, más abajo). Lo que no tiene forma de cuenta es como si no viniera. El alta sigue este orden:
 
 1. Exige un origen permitido y revisa la forma de todos los campos antes de llamar a cualquier servicio.
 2. Si `PASE` no es `0`, exige el pase y lo comprueba junto con la fase y los topes de rechazos de la ficha y de la conexión. Lo que
    se rechaza en este paso o antes (forma, pase, fase) no gasta el tope de la conexión: no cuesta una llamada al proveedor.
+   Pasada la hora de cierre, con la fase todavía `abierta`, este paso cambia: ver Pasada la hora de cierre.
    Si la ficha es la de una sesión que el proveedor dio por buena hace menos de un minuto y su persona ya estaba anotada, es un
    reingreso y se resuelve acá, sin llamar al proveedor. Si esa persona salió con su motivo, contesta `409 quitada` también
    acá, sin llamar al proveedor.
@@ -217,6 +219,34 @@ Lo que estos topes no frenan: quien manda 300 fichas distintas y falsas desde la
 agota el tope de rechazos de esa conexión, y las personas nuevas de esa conexión esperan hasta que termine la ventana. Cada una
 de esas fichas costó una llamada al proveedor, que es lo que el tope protege. La regla de límite de Cloudflare delante de
 `s.tinkazo.app` (ver la sección Muchas direcciones) es la otra defensa.
+
+#### Pasada la hora de cierre
+
+La fase puede seguir `abierta` después de la hora de cierre, si nadie cerró la lista a mano. Desde esa hora no se anota a nadie
+nuevo, y lo único que hace el alta es devolverle su lugar a quien ya estaba, por ejemplo cuando abre el enlace desde otro celular
+o desde otro navegador (issue #284). El celular dice en el alta la cuenta de su sesión (`cuenta`), y con eso la sala decide sin
+llamar a nadie si vale la pena verificar:
+
+- **Una persona nueva no cuesta ninguna llamada al proveedor.** Antes de verificar, la sala sigue solo con una ficha que verificó
+  hace menos de un minuto, o con la `cuenta` del pedido si esa cuenta está en la lista o salió de ella con su motivo. Todo lo
+  demás contesta `409 cerrada` sin llamar a nadie: una cuenta que no está, un pedido sin cuenta (una página de antes de este
+  cambio), un pase que no vale y un tope de rechazos agotado.
+- **La cuenta del pedido no se anota ni se toma por cierta.** La sesión se verifica igual y su persona tiene que ser una de la lista. Si lo
+  es, contesta `200 {"cuenta","ya":true}` y el celular nuevo pasa a ser el suyo, con el mismo tope de 6 reingresos por hora. Su
+  lugar y su nombre no cambian, aunque el alta traiga otro nombre: el nombre nuevo entra solo mientras la lista recibe altas.
+- **Quien salió con su motivo** recibe `409 quitada`, como antes de la hora.
+- **Cualquier otra sesión** (de otra persona, una que el proveedor no conoce, una de otra app o una que no es de Google) recibe
+  `409 cerrada`, la misma respuesta que una cuenta que no está, y cuenta como un rechazo de su ficha y de la conexión: repetirlo
+  llega a los topes de siempre, y la misma sesión repetida en el mismo minuto ya no llama a nadie. Nunca se busca la cuenta en
+  el proveedor ni se contesta `sin-billetera`.
+- **Lo que la respuesta deja ver.** El proveedor caído sigue dando `502 pollar`, para que quien vuelve reintente, y la sala sin el
+  proveedor configurado sigue dando `503 sin-pollar`. Con esas dos respuestas, y con lo que tarda la verificación, quien prueba
+  con la cuenta de otra persona puede notar que esa cuenta está en la lista. Cada prueba así le cuesta una verificación y un
+  rechazo de los de siempre.
+- **La fase `cerrada` puesta a mano cierra igual que antes:** ni quien ya estaba vuelve, y no se llama a nadie.
+- **En una campaña de personas** no hace falta decir ninguna cuenta: el token de Google se verifica en el Worker, sin el
+  proveedor de cuentas, y si no es de nadie de la lista la sala contesta `409 cerrada`. Un token que no sirve sigue dando
+  `401 sesion`: ahí no hay ninguna cuenta que averiguar, y quien vuelve con un token vencido lee que entre de nuevo.
 
 `POST /v1/sala/<id>/campana/yo` no exige origen porque no escribe nada. Con la cuenta y la llave correctas devuelve
 `anotada: true`; con otra llave devuelve lo público y `anotada: false`. Nunca devuelve el número de anotación.
@@ -321,7 +351,8 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   `.gserviceaccount.com`, con el motivo `correo-sin-verificar`. Ninguna persona tiene un correo así. El campo `azp` no rechaza
   a nadie: solo se mide. No le pregunta nada al proveedor de cuentas y
   nunca contesta `sin-billetera`. Valen los mismos topes, el mismo pase del QR, el mismo cupo, la misma fase y el mismo cierre por
-  hora que en una campaña de cuentas. Un token rechazado da `401 sesion` y suma a los rechazos de su ficha y a un contador propio de
+  hora que en una campaña de cuentas, y pasada la hora quien ya estaba vuelve a su lugar desde otro celular igual que allá (ver
+  Pasada la hora de cierre). Un token rechazado da `401 sesion` y suma a los rechazos de su ficha y a un contador propio de
   la conexión, de mil por ventana de diez minutos, muy por encima de las 150 personas de un salón. Nunca suma al tope de la
   conexión de cuentas (300), que es de todo el salón detrás de la misma red. Pasado el tope de mil, la sala no frena a nadie: el
   Worker verifica el token primero, que es local, y contesta `401 sesion` a los falsos sin llamar a la sala ni escribir una fila más.
@@ -757,7 +788,7 @@ Con el mismo interruptor, los mismos permisos de origen y la misma verificación
 - **El número del sorteo y la ronda** salen en el estado y en la consulta propia solo con la lista `sellada` o `sorteada`. Antes del sello la clave `sorteo` de la sala guarda la hora del sorteo, no el número, y no se manda en ninguna otra fase. La ronda del sello se escribe junto con el sello (clave `ronda_sello`). Una sala sellada antes de esta versión trae el número y no la ronda: el celular hace lo de siempre.
 - **`tuya`** solo llega si el pedido trajo un token. Es lo que le dice a una compu, ya en su primer pedido, que otra tomó la campaña.
 - **La caché del borde** (`cache.ts`): `GET campana/estado` sin pase y sin token, y `GET campana/resultado`, se recuerdan 2 segundos con la caché de Cloudflare de ese mismo dominio. Se guarda solo el estado y el cuerpo, nunca las cabeceras de origen (cada pedido recibe las suyas), solo 200 y 404, y con el camino como clave: un parámetro inventado no la esquiva. El `404 sin-resultado` (todavía no hay resultado) no se guarda nunca, ni en el borde ni en el navegador (`Cache-Control: no-store`): es lo que cambia justo cuando quien organiza lo lee. Un pedido con pase o con token ni se sirve de ahí ni se guarda. Sin la caché (Node, o un entorno que no la tiene) todo sigue como siempre. La respuesta puede atrasar dos segundos un cambio de fase, nunca adelantarlo.
-- **El reingreso** de quien ya estaba anotada reemplaza el nombre cifrado de su fila por el que trae el alta nuevo, y le avisa a la pantalla. Es lo que le devuelve su nombre a quien vuelve a escanear el QR cuando la campaña pasó a otra compu y su clave es otra. Mientras la fase no acepte altas solo cambia la llave del celular, como antes. La clave que descifra los nombres nunca llega al servidor.
+- **El reingreso** de quien ya estaba anotada reemplaza el nombre cifrado de su fila por el que trae el alta nuevo, y le avisa a la pantalla. Es lo que le devuelve su nombre a quien vuelve a escanear el QR cuando la campaña pasó a otra compu y su clave es otra. Mientras la fase no acepte altas solo cambia la llave del celular, como antes, y pasada la hora de cierre tampoco las acepta aunque siga `abierta`. La clave que descifra los nombres nunca llega al servidor.
 
 ### El aviso por correo a quien gana
 
