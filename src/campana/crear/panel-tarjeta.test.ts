@@ -504,6 +504,19 @@ describe("el aviso de la tarjeta bajada", () => {
     expect(linea()).toBe(SIEMPRE);
   });
 
+  it("si la barra tenía un error de antes, se va: un error y Tarjeta bajada no conviven", async () => {
+    let veces = 0;
+    crear({ compu: () => true, dibujo: async () => (++veces === 1 ? null : PNG) });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe("Algo no salió. Probá de nuevo.");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe("Tarjeta bajada.");
+    expect(document.querySelectorAll(".ccp-lineas .ccp-error")).toHaveLength(0);
+  });
+
   it("al bajar la campaña después, la línea es la de la campaña bajada", async () => {
     crear({ compu: () => true });
     llenarHastaElFinal();

@@ -1396,9 +1396,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (!desmontado) avisarTarjetaBajada();
   }
 
-  /** La barra dice que la tarjeta se bajó, unos segundos: al compartirla no hace falta, la hoja del sistema ya es la señal. */
+  /**
+   * La barra dice que la tarjeta se bajó, unos segundos: al compartirla no hace falta, la hoja del sistema ya es la señal. El
+   * error que hubiera de antes se va, así no conviven un error y el aviso.
+   */
   function avisarTarjetaBajada(): void {
     sacarAvisoDeLaTarjeta();
+    faltaVisible = null;
     tarjetaBajada = true;
     pintarAccion();
     cancelarAvisoDeLaTarjeta = deps.esperar(() => {
