@@ -894,6 +894,10 @@ y toma contra sello). `almacen-viejo.mjs` saca con `git archive` el código de l
 hay publicada), crea campañas con él, las deja en disco y arranca el código de ahora sobre ese mismo almacén: comprueba el `ALTER TABLE` y el `PRAGMA table_info` del motor real, el barrido, la toma sobre filas viejas, que una
 sellada de antes no se reabre y que un segundo arranque no repite el `ALTER`.
 
+La prueba se adapta a lo que trae la versión de partida. Cuando esa versión ya traía Tus campañas, las comprobaciones que
+esperan la forma vieja salen como `NO APLICA`, sin contar como pasadas ni como fallas. Una falla real queda contada como
+`FALLA` y hace terminar la prueba con 1.
+
 Hace falta un wrangler a mano. Se busca en `WRANGLER_JS`, en `node_modules` del repositorio y, por último, en la memoria de npx de
 la máquina (se corre con `node`, sin instalar nada global). Si no hay, `npx wrangler@4 --version` una vez lo deja en esa memoria.
 El almacén y las salidas quedan en `.wrangler/prueba-local/`, que git ignora.
