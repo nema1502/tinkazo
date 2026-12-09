@@ -12,6 +12,7 @@ import { AHORA, asentar, prepararCelular, propio, publico, type Mundo } from "./
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type EstadoPropio, type Fase, type SesionDelCelular } from "./celular";
 import { SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const SALA = "evento-ejemplo";
 const CODIGO = "4821";
@@ -51,7 +52,7 @@ function salaFalsa(fase: Fase, ...respuestas: Respuesta[]) {
 async function montar(sala: ReturnType<typeof salaFalsa>, cambios: Partial<DepsDelCelular> = {}) {
   const g = googleFalso();
   const mundo = await prepararCelular({
-    persona: { google: g.google },
+    persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA },
     sala: SALA,
     llaveGuardada: () => true,
     publico: sala.publico,

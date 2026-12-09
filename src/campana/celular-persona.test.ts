@@ -11,6 +11,7 @@ import { asentar, prepararCelular, propio, publico, type Mundo } from "./celular
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const AHORA = Date.UTC(2026, 10, 21, 18);
 const SALA = "evento-ejemplo";
@@ -86,7 +87,7 @@ async function montarPersona(cambios: Partial<DepsDelCelular> = {}, memoria: Sto
   const entrar = vi.fn(async (): Promise<SesionDelCelular> => {
     throw new Error("no se usa");
   });
-  const mundo = await prepararCelular({ persona: { google: g.google }, anotar, entrar, memoria, ...cambios });
+  const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, anotar, entrar, memoria, ...cambios });
   return { mundo, g, anotar, entrar, memoria };
 }
 

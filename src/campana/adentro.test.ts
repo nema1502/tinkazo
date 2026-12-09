@@ -19,6 +19,7 @@ import {
 } from "./adentro";
 import type { DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { campanaDeEjemplo } from "./ejemplo";
 import { SIN_CUENTA, type MemoriaDeCampana } from "./memoria";
 import type { Campana } from "./modelo";
@@ -542,9 +543,14 @@ describe("la espera con la tarjeta de confirmar el correo a la vista", () => {
 
 describe("No soy yo en la espera", () => {
   const DATOS = { ya: false, total: 3, fase: "abierta" as const, cierraMs: AHORA + 3_600_000 };
+  /** Una campaña de personas: No soy yo lo pinta lo que trae su conexión. */
+  const dePersona = (): { raiz: HTMLElement; deps: DepsDelCelular } => {
+    const { raiz, deps } = preparar([]);
+    return { raiz, deps: { ...deps, persona: { google: { montar: () => () => undefined }, pantallas: PANTALLAS_DE_PERSONA } } };
+  };
 
   it("ofrece No soy yo y, al tocarlo, pide la confirmación sin olvidar todavía", () => {
-    const { raiz, deps } = preparar([]);
+    const { raiz, deps } = dePersona();
     const alPedir = vi.fn();
     const alConfirmar = vi.fn();
     const alCancelar = vi.fn();
@@ -567,7 +573,7 @@ describe("No soy yo en la espera", () => {
   });
 
   it("sin el objeto no hay botón", () => {
-    const { raiz, deps } = preparar([]);
+    const { raiz, deps } = dePersona();
     pintarAdentro(raiz, deps, DATOS);
     expect(raiz.querySelector(".cmp-olvidar")).toBeNull();
   });

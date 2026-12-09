@@ -13,6 +13,7 @@ import { AHORA, asentar, prepararCelular, propio, publico } from "./celular-fals
 import type { BotonDeGoogle, DepsDelCelular, EstadoPropio } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const SALA = "evento-ejemplo";
 const CODIGO = "4821";
@@ -53,7 +54,7 @@ const EN: Partial<DepsDelCelular> = { idioma: () => "en", tx: (clave) => TEXTOS_
 
 const sorteada = (propioDe: Partial<EstadoPropio>): Partial<DepsDelCelular> => ({
   sala: SALA,
-  persona: { google },
+  persona: { google, pantallas: PANTALLAS_DE_PERSONA },
   publico: async () => ({ ...publico(), fase: "sorteada" }),
   yo: async () => ({ ...propio("sorteada"), ...propioDe }),
   resultado: async () => ({ ganadoras: ["p1:aaaaaaaaaaaaaaaaaaaaaaaaaa"], comprobante: "/verificar.html?demo=1" }),
@@ -339,7 +340,7 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
 describe("quien salió de la lista en una campaña de personas", () => {
   it("por repetida ve su motivo sin hablar de una cuenta", async () => {
     const mundo = await prepararCelular({
-      persona: { google },
+      persona: { google, pantallas: PANTALLAS_DE_PERSONA },
       sala: SALA,
       yo: async () => ({ ...propio("abierta"), quitada: "repetida" }),
       memoria: memoriaDeAnotada(),
@@ -352,7 +353,7 @@ describe("quien salió de la lista en una campaña de personas", () => {
 
   it("en inglés dice duplicate person", async () => {
     const mundo = await prepararCelular({
-      persona: { google },
+      persona: { google, pantallas: PANTALLAS_DE_PERSONA },
       sala: SALA,
       yo: async () => ({ ...propio("abierta"), quitada: "repetida" }),
       memoria: memoriaDeAnotada(),
@@ -371,7 +372,7 @@ describe("quien salió de la lista en una campaña de personas", () => {
 
 describe("la sala ya no existe y el celular recuerda lo que pasó", () => {
   const sinSala = (memoria: Storage, cambios: Partial<DepsDelCelular> = {}): ReturnType<typeof prepararCelular> =>
-    prepararCelular({ persona: { google }, sala: SALA, publico: async () => "terminada", yo: async () => "terminada", memoria, ...cambios });
+    prepararCelular({ persona: { google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, publico: async () => "terminada", yo: async () => "terminada", memoria, ...cambios });
 
   it("quien recuerda que ganó en una campaña de personas oye que hable con quien organiza y no ve Recibir mi premio", async () => {
     const mundo = await sinSala(memoriaDeAnotada("gano"));
@@ -486,7 +487,7 @@ describe("la sala termina mientras quien ganó mira Ganaste", () => {
 
 describe("el mensaje de quien ya estaba anotada y pasó su tope de la hora", () => {
   const con = (persona: boolean): DepsDelCelular =>
-    ({ tx, ...(persona ? { persona: { google } } : {}) }) as unknown as DepsDelCelular;
+    ({ tx, ...(persona ? { persona: { google, pantallas: PANTALLAS_DE_PERSONA } } : {}) }) as unknown as DepsDelCelular;
 
   it("en una campaña de personas no manda a cambiar de red: dice que hubo demasiados intentos", () => {
     setLang("es");

@@ -198,49 +198,16 @@ async function montarDePersona(
     mostrarCarga("persona-apagada", () => undefined);
     return;
   }
-  let piezas: [typeof import("./campana/conectar-persona"), typeof import("./campana/google"), typeof import("./campana/aislar")];
+  // Lo de personas (su conexión, el botón de Google y el aislamiento de su guion) baja todo junto, solo para ella.
+  let persona: typeof import("./campana/conectar-persona");
   try {
-    piezas = await Promise.all([import("./campana/conectar-persona"), import("./campana/google"), import("./campana/aislar")]);
+    persona = await import("./campana/conectar-persona");
   } catch {
     mostrarCarga("sin-red", () => void cargar());
     return;
   }
   if (!raiz || montaje !== montajes) return;
-  const [{ depsDePersona }, { botonDeGoogle, cargarElGuionDeGoogle }, { aislarDelGuion }] = piezas;
-  const deps = depsDePersona({
-    base,
-    campana,
-    servicio: servicioDeSala(),
-    sala: enlace.sala,
-    clave: enlace.clave,
-    pase: enlace.pase,
-    google: botonDeGoogle({
-      clienteId,
-      idioma: getLang,
-      oscuro: temaOscuro,
-      // Antes de que el guion de Google entre a la página: sin referencia (ver `aislar.ts`).
-      cargar: () => {
-        aislarDelGuion();
-        return cargarElGuionDeGoogle();
-      },
-    }),
-    memoria: leerMemoriaDeCampana(),
-    red: network.name,
-    enLinea: () => navigator.onLine !== false,
-    enlace: () => location.href,
-    ...(typeof navigator.locks?.request === "function"
-      ? { bloquear: <T>(nombre: string, trabajo: () => Promise<T>): Promise<T> => navigator.locks.request(nombre, trabajo) }
-      : {}),
-  });
-  vista = montarCelular(raiz, deps);
-}
-
-/** Si la página está en tema oscuro: el de la dirección, o el del sistema si la dirección no fuerza ninguno. */
-function temaOscuro(): boolean {
-  const forzado = document.documentElement.dataset.theme;
-  if (forzado === "dark") return true;
-  if (forzado === "light") return false;
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  vista = montarCelular(raiz, persona.depsDePersonaEnElNavegador({ base, campana, enlace, clienteId, memoria: leerMemoriaDeCampana(), red: network.name }));
 }
 
 /** El almacenamiento de esta pestaña, o null si el navegador lo bloquea. */

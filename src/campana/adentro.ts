@@ -69,7 +69,7 @@ export function seccion(raiz: HTMLElement, selector: string, clase: string): HTM
   return encontrada;
 }
 
-function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
+export function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
   const p = document.createElement("p");
   if (clase) p.className = clase;
   p.textContent = texto;
@@ -83,7 +83,7 @@ export function titulo(raiz: HTMLElement, texto: string, nivel: "h1" | "h2" = "h
   raiz.append(elemento);
 }
 
-function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
+export function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
   const elemento = document.createElement("button");
   elemento.type = "button";
   elemento.className = clase;
@@ -272,6 +272,23 @@ export function pintarHola(
   if (acciones.tardando) parrafo(accion, deps.tx("cpTerminandoDeEntrar"), "cmp-apoyo");
 }
 
+/**
+ * Solo en una campaña de personas: No soy yo, que primero pide una confirmación corta y recién al confirmar olvida a la persona
+ * en este celular. Lo pinta la conexión de personas (`pantallas-persona.ts`).
+ */
+export interface OlvidoDeLaPersona {
+  /** El primer toque pide la confirmación en lugar de olvidar de una. */
+  alPedir: () => void;
+  /** Con la confirmación a la vista, en lugar del botón van la pregunta y dos acciones. */
+  confirmando: boolean;
+  /** Usar otra cuenta: suelta la sesión y borra el recuerdo de este celular. La anotación sigue. */
+  alConfirmar: () => void;
+  /** Cancelar: la confirmación se va y todo sigue como estaba. */
+  alCancelar: () => void;
+  /** Usar otra cuenta ya se tocó: las dos acciones quedan apagadas hasta que la pantalla cambie. */
+  ocupado?: boolean;
+}
+
 /** Sin una respuesta buena de la sala en tanto tiempo, la señal deja de decir Al día y pasa a buscar la conexión. */
 export const SIN_RESPUESTA_MS = 75_000;
 /** Cada cuánto la señal mira si ya pasó ese tiempo. No consulta nada: solo compara horas. */
@@ -348,22 +365,8 @@ export function pintarAdentro(
     conTarjeta?: boolean;
     salta?: boolean;
     respuestaDesde?: () => number;
-    /**
-     * Solo en una campaña de personas: No soy yo, que primero pide una confirmación corta y recién al confirmar olvida a la
-     * persona en este celular. Sin esto no hay botón.
-     */
-    olvido?: {
-      /** El primer toque pide la confirmación en lugar de olvidar de una. */
-      alPedir: () => void;
-      /** Con la confirmación a la vista, en lugar del botón van la pregunta y dos acciones. */
-      confirmando: boolean;
-      /** Usar otra cuenta: suelta la sesión y borra el recuerdo de este celular. La anotación sigue. */
-      alConfirmar: () => void;
-      /** Cancelar: la confirmación se va y todo sigue como estaba. */
-      alCancelar: () => void;
-      /** Usar otra cuenta ya se tocó: las dos acciones quedan apagadas hasta que la pantalla cambie. */
-      ocupado?: boolean;
-    };
+    /** Solo en una campaña de personas: No soy yo (`OlvidoDeLaPersona`). Sin esto no hay botón. */
+    olvido?: OlvidoDeLaPersona;
   },
 ): () => void {
   const raiz = seccion(raizPrincipal, "#cmp-adentro", "cmp-adentro cmp-dos");
@@ -379,28 +382,8 @@ export function pintarAdentro(
   titulo(izq, deps.tx(datos.ya ? "cpYaEstabas" : "cpAdentro"));
   const contador = parrafo(izq, "", "cmp-contador");
   conDestacado(contador, deps.tx(datos.total === 1 ? "cpEnLaLista1" : "cpEnLaListaN"), "n", String(datos.total), "cmp-numero");
-  if (datos.olvido) {
-    if (datos.olvido.confirmando) {
-      // No soy yo ya se tocó: en su lugar, la pregunta y dos acciones, sin salir de la pantalla ni usar ventanas del navegador.
-      // Es un grupo con nombre que recibe el foco al aparecer: un lector de pantalla lee la pregunta ahí, y no depende de
-      // una región viva que nace con el texto puesto.
-      const pregunta = caja("cmp-olvidar-pregunta");
-      pregunta.setAttribute("role", "group");
-      pregunta.tabIndex = -1;
-      const texto = parrafo(pregunta, deps.tx("cpOlvidarPregunta"));
-      texto.id = "cmp-olvidar-texto";
-      pregunta.setAttribute("aria-labelledby", texto.id);
-      const acciones = caja("cmp-olvidar-pregunta-acciones");
-      // Cancelar va primero: quien tocó No soy yo sin querer y toca de nuevo en el mismo lugar cae en la acción que no suelta nada.
-      const no = boton(acciones, deps.tx("cpOlvidarNo"), "cmp-otra-cuenta cmp-olvidar-no", datos.olvido.alCancelar);
-      const si = boton(acciones, deps.tx("cpOtraCuenta"), "cmp-otra-cuenta cmp-olvidar-si", datos.olvido.alConfirmar);
-      si.disabled = no.disabled = datos.olvido.ocupado === true;
-      pregunta.append(acciones);
-      izq.append(pregunta);
-    } else {
-      boton(izq, deps.tx("cpNoSoyYo"), "cmp-otra-cuenta cmp-olvidar", datos.olvido.alPedir);
-    }
-  }
+  // No soy yo, o su pregunta corta, lo pinta la conexión de personas: solo ella lo usa.
+  if (datos.olvido) deps.persona?.pantallas.olvido(izq, deps, datos.olvido);
   const der = caja("cmp-der");
   const horas = caja("cmp-horas");
   const claveFase = datos.fase === "abierta" ? "cpCierraA" : datos.fase === "cerrada" ? "cpYaCerro" : "cpSellada";

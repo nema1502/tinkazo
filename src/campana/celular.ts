@@ -6,6 +6,7 @@
 
 import type { Lang } from "../idioma";
 import type { LecturaDelCelular, OrigenDelAviso } from "../stellar/wallet-pollar";
+import type { PantallasDePersona } from "./pantallas-persona";
 import type { CuentaParaGanar } from "./premio";
 import type { MemoriaDelPlegado } from "./ganaste-dolares";
 import {
@@ -153,7 +154,14 @@ export interface DepsDelCelular {
    * pantalla Hola de siempre, con el nombre, los pedidos de quien organiza y No soy yo, y la persona se anota con un toque en
    * Acepto. No hay cuenta que leer ni confirmar. Sin esto (todas las demás campañas) la página es la de siempre.
    */
-  persona?: { google: BotonDeGoogle };
+  persona?: {
+    google: BotonDeGoogle;
+    /**
+     * Lo que solo pinta una campaña de personas en la vista previa y en la espera (`pantallas-persona.ts`). Baja con su conexión:
+     * la entrada de la página no lo trae.
+     */
+    pantallas: PantallasDePersona;
+  };
   /**
    * Solo en una campaña de personas: si hay una entrada con Google en curso (la persona tocó el botón y su ventana todavía no
    * contestó). Mientras es true, la previa no se repinta por ningún cambio que llegue de la sala, para no sacar el botón de
