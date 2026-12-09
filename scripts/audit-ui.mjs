@@ -51,11 +51,16 @@ import {
   AGRANDAR_LETRA,
   ANCHOS_CABECERA,
   ANCHOS_CELULAR,
+  ANCHOS_CELULAR_SIN_FILA,
   FORZAR_LETRA_ANCHA,
+  PAGINA_DE_LECTURA,
+  SESION_GUARDADA_JS,
+  SONDA_EMPRESAS_EN_MAS,
   SONDA_FILA_CABECERA,
   SONDA_FILA_CELULAR,
   SONDA_LISTA_MAS,
   cuentaAbiertaJs,
+  evaluarEmpresasEnMas,
   evaluarFilaCabecera,
   evaluarFilaCelular,
   evaluarListaMas,
@@ -1188,6 +1193,82 @@ async function run() {
               // Y la lista que abre Más: la regla que aprieta el relleno de la fila no puede quitarle a sus renglones los 16 px de aire.
               const lista = evaluarListaMas(JSON.parse(await c.eval(SONDA_LISTA_MAS)));
               check(`cabecera celular ${ancho} px ${idioma} con ${nombre}: la lista de Más conserva el relleno de sus renglones`, lista.ok, lista.detalle);
+            } finally {
+              await c.send("Page.close").catch(() => undefined);
+            }
+          }
+        }
+      }
+    }
+    // La cabecera de una página de lectura (issue 309), que lleva la misma entrada de las empresas que la portada y con sus mismas
+    // reglas. Se mide PAGINA_DE_LECTURA (juegos.html, la de los botones del idioma más grandes) con una sesión de Google guardada:
+    // su chip, Mi cuenta y la vía, es el más ancho de esas páginas, que no llevan la marca del modo. En escritorio, en los cuatro
+    // saltos y con la letra ancha, que el idioma y la cuenta queden en la fila del logo con su aire y que Empresas diga el nombre
+    // de su ancho. En el celular desde 412 px, con las dos letras, lo mismo que en la portada. Y por debajo de 412 px, en la
+    // portada y en la página, que Empresas siga dentro de Más. La evaluación vive en `lib/cabecera-fila.mjs`, con su prueba.
+    if (!soloPantalla || soloPantalla === "cabecera") {
+      const LISTO = "document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded'";
+      const abrir = async (ruta, ancho, movil, antes) => {
+        const c = await browser.open("about:blank");
+        await c.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: 800, deviceScaleFactor: movil ? 2 : 1, mobile: movil, screenWidth: ancho, screenHeight: 800 });
+        await antes(c);
+        await c.send("Page.navigate", { url: `${base}${ruta}` });
+        return c;
+      };
+      const conSesion = (c) => c.send("Page.addScriptToEvaluateOnNewDocument", { source: SESION_GUARDADA_JS });
+      for (const tema of ["dark", "light"]) {
+        for (const idioma of ["es", "en"]) {
+          for (const ancho of ANCHOS_CABECERA) {
+            const c = await abrir(`/${PAGINA_DE_LECTURA}?theme=${tema}&red=prueba&lang=${idioma}`, ancho, false, conSesion);
+            try {
+              await c.waitFor(`${LISTO} && !!document.querySelector('header .pg-lado .pg-auth')`, 20000);
+              const dentro = await c.eval("document.querySelector('header .pg-auth').dataset.estado === 'dentro'");
+              const cambiados = await c.eval(FORZAR_LETRA_ANCHA);
+              await sleep(400);
+              const medida = JSON.parse(await c.eval(SONDA_FILA_CABECERA));
+              const r = dentro !== true
+                ? { ok: false, detalle: "la sesión guardada no puso Mi cuenta en la cabecera: la medida no sería la del chip más ancho" }
+                : cambiados > 0
+                  ? evaluarFilaCabecera(medida)
+                  : { ok: false, detalle: "no se pudo poner la letra ancha en la cabecera: la medida no sería la del peor caso" };
+              check(`cabecera de ${PAGINA_DE_LECTURA} ${ancho} px ${tema} ${idioma} con la cuenta guardada: el idioma y la cuenta quedan en la fila del logo`, r.ok, r.detalle);
+              await c.screenshot(join(outDir, `ui-cabecera-lectura-${ancho}-${idioma}-${tema}.png`));
+            } finally {
+              await c.send("Page.close").catch(() => undefined);
+            }
+          }
+        }
+      }
+      for (const idioma of ["es", "en"]) {
+        for (const ancho of ANCHOS_CELULAR) {
+          for (const [nombre, preparar] of [["letra ancha", FORZAR_LETRA_ANCHA], ["letra del sistema al 120 %", AGRANDAR_LETRA]]) {
+            const c = await abrir(`/${PAGINA_DE_LECTURA}?theme=dark&red=prueba&lang=${idioma}`, ancho, true, sinSesionGuardada);
+            try {
+              await c.waitFor(`${LISTO} && !!document.querySelector('header .topnav .mas-btn')`, 20000);
+              await c.eval(preparar);
+              await sleep(400);
+              const r = evaluarFilaCelular(JSON.parse(await c.eval(SONDA_FILA_CELULAR)));
+              check(`cabecera de ${PAGINA_DE_LECTURA} celular ${ancho} px ${idioma} con ${nombre}: la flecha de Más queda a la vista y Empresas en la fila`, r.ok, r.detalle);
+              await c.screenshot(join(outDir, `ui-cabecera-lectura-celular-${ancho}-${idioma}-${nombre.startsWith("letra ancha") ? "ancha" : "x120"}.png`));
+              const lista = evaluarListaMas(JSON.parse(await c.eval(SONDA_LISTA_MAS)));
+              check(`cabecera de ${PAGINA_DE_LECTURA} celular ${ancho} px ${idioma} con ${nombre}: la lista de Más conserva el relleno de sus renglones`, lista.ok, lista.detalle);
+            } finally {
+              await c.send("Page.close").catch(() => undefined);
+            }
+          }
+        }
+      }
+      for (const [ruta, quien, archivo] of [["/?theme=dark&red=oficial", "la portada", "portada"], [`/${PAGINA_DE_LECTURA}?theme=dark&red=prueba`, PAGINA_DE_LECTURA, "lectura"]]) {
+        for (const idioma of ["es", "en"]) {
+          for (const ancho of ANCHOS_CELULAR_SIN_FILA) {
+            const c = await abrir(`${ruta}&lang=${idioma}`, ancho, true, sinSesionGuardada);
+            try {
+              await c.waitFor(`${LISTO} && !!document.querySelector('header .topnav .mas-btn')`, 20000);
+              await c.eval(FORZAR_LETRA_ANCHA);
+              await sleep(400);
+              const r = evaluarEmpresasEnMas(JSON.parse(await c.eval(SONDA_EMPRESAS_EN_MAS)));
+              check(`cabecera celular de ${quien} ${ancho} px ${idioma} con letra ancha: por debajo de 412 px Empresas va dentro de Más`, r.ok, r.detalle);
+              await c.screenshot(join(outDir, `ui-cabecera-sin-fila-${archivo}-${ancho}-${idioma}.png`));
             } finally {
               await c.send("Page.close").catch(() => undefined);
             }

@@ -3,6 +3,8 @@
 // del modo y la cuenta (.header-lado). Con la marca Oficial, que es la más ancha, y cinco entradas en la fila, ese grupo cayó
 // a una segunda fila, a la izquierda y debajo del logo, y ninguna comprobación lo avisó. Esta pieza mide las posiciones y
 // decide, sin navegador, si el grupo quedó en la fila del logo. Su prueba es scripts/lib/cabecera-fila.test.mjs.
+// Desde el issue 309 mide también una página de lectura, que lleva la misma entrada de las empresas: ahí el grupo de la
+// derecha es el idioma y la cuenta (.pg-lado, lo arma src/pagina.ts), sin la marca del modo.
 
 /** Cuántos píxeles de diferencia entre los centros todavía cuentan como la misma fila. */
 export const MARGEN_FILA_PX = 6;
@@ -40,10 +42,25 @@ export const ANCHO_NOMBRE_LARGO_PX = 1440;
 export const TOPE_NOMBRE_CORTO = "1439.98px";
 
 /**
+ * La página de lectura que mide el auditor: la de Juegos sube a 16 px los botones del idioma (styles.css, la regla de
+ * html[data-titulo-clave="titJuegos"]), que en las demás miden 14, así que su grupo de la derecha es el más ancho de todas.
+ */
+export const PAGINA_DE_LECTURA = "juegos.html";
+
+/**
+ * Se evalúa antes de que la página arranque: deja guardada una sesión de Google en la red de prueba, la de quien ya entró. Las
+ * páginas de lectura no saben el nombre ni la foto (src/pagina.ts), así que su chip dice Mi cuenta y la vía, y es el más ancho
+ * que pueden mostrar: sin la marca del modo, es su peor caso. Sin almacenamiento no hace nada y la página queda con Entrar.
+ */
+export const SESION_GUARDADA_JS =
+  "(() => { try { localStorage.setItem('tinkazo.session.kind.testnet', 'google'); localStorage.setItem('tinkazo.pollar.intent', 'google'); } catch {} })()";
+
+/**
  * Lo que se mide en la página. Las campañas se fuerzan abiertas (el atributo data-campanas del elemento html, que decide la
  * hoja de estilos): con ellas cerradas la fila lleva una entrada menos y la medida no sería la del peor caso. Devuelve el
  * texto JSON de las cajas del logo, de la fila de enlaces (hasta el último que se ve) y del grupo de la derecha, y de lo que dice
- * la consulta de ancho de la hoja (`largoPorCss`) para el nombre largo de Empresas.
+ * la consulta de ancho de la hoja (`largoPorCss`) para el nombre largo de Empresas. El grupo de la derecha es el de la portada
+ * (.header-lado) y, en una página de lectura, el que arma src/pagina.ts (.pg-lado): ahí `lectura` es verdadero.
  */
 export const SONDA_FILA_CABECERA = `JSON.stringify((() => {
   document.documentElement.setAttribute('data-campanas', '1');
@@ -54,7 +71,8 @@ export const SONDA_FILA_CABECERA = `JSON.stringify((() => {
   };
   const visibles = [...document.querySelectorAll('header .topnav a')].filter((a) => a.getClientRects().length > 0);
   const ultimo = visibles[visibles.length - 1] || null;
-  const lado = document.querySelector('header .header-lado');
+  const herramienta = document.querySelector('header .header-lado');
+  const lado = herramienta || document.querySelector('header .pg-lado');
   const visibleEmp = (sel) => { const e = document.querySelector(sel); return e ? e.getClientRects().length > 0 : null; };
   const largo = visibleEmp('header .topnav .nav-emp-l');
   const corto = visibleEmp('header .topnav .nav-emp-c');
@@ -66,6 +84,7 @@ export const SONDA_FILA_CABECERA = `JSON.stringify((() => {
     entradas: visibles.length,
     empresas,
     lado: caja(lado),
+    lectura: !herramienta && !!lado,
     marca: !!document.querySelector('header .auth .netbadge'),
     ladoTexto: lado ? (lado.textContent || '').replace(/\\s+/g, ' ').trim() : '',
     ancho: document.documentElement.clientWidth,
@@ -191,21 +210,81 @@ export function evaluarFilaCelular(m, aire = AIRE_BORDE_CELULAR_PX) {
   return { ok: true, detalle: `Más termina a ${aSobra} px del borde con ${m.ancho} px de ancho, ${estado} (${m.entradas} entradas)` };
 }
 
+/**
+ * Los anchos del celular por debajo del corte de 412 px, donde la fila no tiene lugar para Empresas y la entrada sigue dentro de
+ * Más: 390 px, el de un teléfono de todos los días, y 411 px, el último antes del corte.
+ */
+export const ANCHOS_CELULAR_SIN_FILA = [390, 411];
+
+/**
+ * Se evalúa en la página, con las campañas forzadas abiertas: abre Más con un toque y mide si Empresas quedó fuera de la fila y
+ * Para empresas dentro de la lista, con un solo nombre a la vista y su alto. También el ancho de la pantalla, lo que se recorre y
+ * dónde termina el botón de Más.
+ */
+export const SONDA_EMPRESAS_EN_MAS = `JSON.stringify((() => {
+  document.documentElement.setAttribute('data-campanas', '1');
+  const ve = (el) => !!el && el.getClientRects().length > 0;
+  const fila = document.querySelector('header .topnav a.nav-empresas-cel');
+  const mas = document.querySelector('header .topnav .mas');
+  const boton = document.querySelector('header .topnav .mas-btn');
+  if (boton && boton.getAttribute('aria-expanded') !== 'true') boton.click();
+  const dentro = document.querySelector('header .topnav .mas-lista a[data-campana-enlace]');
+  return {
+    ancho: document.documentElement.clientWidth,
+    scrollAncho: document.documentElement.scrollWidth,
+    enFila: ve(fila),
+    abierta: !!(mas && mas.classList.contains('abierto')),
+    enMas: ve(dentro),
+    nombresEnMas: dentro ? [...dentro.querySelectorAll('span')].filter(ve).map((s) => (s.textContent || '').trim()) : [],
+    altoEnMas: ve(dentro) ? dentro.getBoundingClientRect().height : 0,
+    masDerecha: ve(boton) ? boton.getBoundingClientRect().right : null,
+  };
+})())`;
+
+/**
+ * Evalúa la entrada por debajo de 412 px. Falla, con el motivo en claro, si no está el botón de Más, si Empresas entró a la fila,
+ * si la página se recorre de costado, si Más queda a menos de "aire" píxeles del borde, si la lista no se abrió, si Para
+ * empresas no está adentro, si se ve más de un nombre o ninguno, o si el renglón mide menos de 44 px de alto.
+ * @returns {{ ok: boolean, detalle: string }}
+ */
+export function evaluarEmpresasEnMas(m, aire = AIRE_BORDE_CELULAR_PX) {
+  if (!m || m.masDerecha === null || m.masDerecha === undefined) return { ok: false, detalle: "no se encontró el botón de Más en la fila del celular" };
+  if (m.enFila) return { ok: false, detalle: `Empresas está en la fila con ${m.ancho} px de ancho: por debajo de 412 px va dentro de Más` };
+  if (m.scrollAncho > m.ancho + 1) {
+    return { ok: false, detalle: `la página se recorre de costado: mide ${m.scrollAncho} px de ancho con una pantalla de ${m.ancho} px` };
+  }
+  const aSobra = Math.round(m.ancho - m.masDerecha);
+  if (aSobra < aire) {
+    return { ok: false, detalle: `Más termina a ${aSobra} px del borde con ${m.ancho} px de ancho (el mínimo es de ${aire} px)` };
+  }
+  if (!m.abierta) return { ok: false, detalle: `la lista de Más no se abrió con un toque al botón con ${m.ancho} px de ancho: no se midió` };
+  if (!m.enMas) return { ok: false, detalle: `Para empresas no está dentro de Más con ${m.ancho} px de ancho` };
+  if (m.nombresEnMas.length !== 1) {
+    return { ok: false, detalle: `dentro de Más se ven ${m.nombresEnMas.length} nombres de la entrada (${m.nombresEnMas.join(" y ")}) con ${m.ancho} px de ancho: tiene que verse uno` };
+  }
+  if (m.altoEnMas < 43.5) {
+    return { ok: false, detalle: `el renglón de ${m.nombresEnMas[0]} mide ${Math.round(m.altoEnMas)} px de alto dentro de Más (el mínimo es de 44 px)` };
+  }
+  return { ok: true, detalle: `${m.nombresEnMas[0]} va dentro de Más con ${m.ancho} px de ancho, y Más termina a ${aSobra} px del borde` };
+}
+
 const centro = (c) => (c.arriba + c.abajo) / 2;
 
 /**
  * Evalúa lo medido. Falla, con el motivo en claro, si falta una pieza, si el grupo de la derecha no está en la misma fila que el
  * logo (el centro a más de `margen` píxeles), si la fila de enlaces llega hasta pisarlo o si deja menos de `aireMinimo` píxeles de
- * aire, si la fila no lleva cinco entradas o si Empresas muestra el nombre que no corresponde al ancho.
+ * aire, si la fila no lleva cinco entradas o si Empresas muestra el nombre que no corresponde al ancho. La marca del modo se
+ * pide solo en la portada: las páginas de lectura no la tienen (`lectura` en la medida).
  * @returns {{ ok: boolean, detalle: string }}
  */
 export function evaluarFilaCabecera(m, margen = MARGEN_FILA_PX, aireMinimo = AIRE_MINIMO_PX) {
   if (!m || !m.logo || !m.lado) {
-    return { ok: false, detalle: "no se encontró el logo o el grupo de la derecha (.header-lado) en la cabecera" };
+    return { ok: false, detalle: "no se encontró el logo o el grupo de la derecha (.header-lado o .pg-lado) en la cabecera" };
   }
-  if (m.marca === false) {
+  if (m.marca === false && !m.lectura) {
     return { ok: false, detalle: "la marca del modo no aparece en la cabecera: la medida no es la del modo Oficial, que es el caso más ancho" };
   }
+  const grupo = m.lectura ? "idioma y cuenta" : "idioma, marca y cuenta";
   if (m.entradas !== ENTRADAS_ESCRITORIO) {
     return {
       ok: false,
@@ -233,7 +312,7 @@ export function evaluarFilaCabecera(m, margen = MARGEN_FILA_PX, aireMinimo = AIR
     return {
       ok: false,
       detalle:
-        `el grupo de la derecha (idioma, marca y cuenta) cayó a otra fila: su centro está ${caida} px ${caida > 0 ? "debajo" : "arriba"} del logo ` +
+        `el grupo de la derecha (${grupo}) cayó a otra fila: su centro está ${caida} px ${caida > 0 ? "debajo" : "arriba"} del logo ` +
         `(el margen es de ${margen} px) con ${m.ancho} px de ancho. La fila de enlaces no entra`,
     };
   }
