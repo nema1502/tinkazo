@@ -1,0 +1,431 @@
+import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  FichasVerificadas,
+  RECHAZOS_POR_CONEXION,
+  RECHAZOS_POR_FICHA,
+  VENTANA_CAMPANA_MS,
+  anotarPersona,
+  antesDeVerificar,
+  contarRechazo,
+  crearTablasDeCampana,
+  pasoLaHora,
+  prealtaDeCampana,
+  quitarPersona,
+  reingresoDeCampana,
+  siYaEsta,
+  type AltaDePersona,
+} from "../../workers/sala/src/campana";
+import type { Ejecutar, ValorSql } from "../../workers/sala/src/registro";
+import {
+  altaDe,
+  campanaAbierta,
+  montarMundo,
+  personaDePrueba,
+  sesionDePrueba,
+  type MundoDeSala,
+  type PersonaDePrueba,
+  type SalaDeCampana,
+} from "./mundo-sala";
+
+vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
+
+/**
+ * Pasada la hora de cierre, con la lista todavía abierta (issue #284). Quien ya estaba anotada y abre el enlace desde otro
+ * celular vuelve a su lugar. Una persona nueva recibe `cerrada` sin que la sala le pregunte nada al proveedor de cuentas: el
+ * celular dice qué cuenta tiene y la sala solo verifica la sesión si esa cuenta ya está en la lista. Lo cuenta el proveedor de
+ * mentira del mundo de la sala, que anota cada llamada.
+ */
+const AHORA = Date.UTC(2026, 11, 9, 15, 0, 0);
+/** La hora de cierre de `campanaDePrueba`: una hora después de crearla. */
+const CIERRA = AHORA + 3_600_000;
+const TARDE = CIERRA + 5 * 60_000;
+const VERIFY = "/v3/tokens/verify";
+const USERS = "/v3/users";
+const llaveN = (n: number): string => `otro-celular-${n}`.padEnd(22, "x");
+
+describe("pasada la hora de cierre, con la lista todavía abierta, en una campaña de cuentas", () => {
+  let mundo: MundoDeSala;
+  let sala: SalaDeCampana;
+  let ana: PersonaDePrueba;
+
+  /** Arma la sala, anota a Ana a tiempo, deja el contador del proveedor en cero y pasa la hora de cierre. */
+  async function montar(extra: Record<string, string> = {}, pase?: () => Promise<string>): Promise<void> {
+    vi.setSystemTime(AHORA);
+    mundo = await montarMundo(extra);
+    sala = await campanaAbierta(mundo, AHORA);
+    ana = personaDePrueba(mundo, 1);
+    const p = pase ? { p: await pase() } : {};
+    expect((await altaDe(mundo, sala.id, ana, { cuerpo: p })).status).toBe(201);
+    mundo.proveedor.llamadas = {};
+    vi.setSystemTime(TARDE);
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await montar();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** Ana desde otro celular: otra sesión del proveedor (otro token) de la misma persona, y la llave de ese celular. */
+  function anaEnOtroCelular(n: number): PersonaDePrueba {
+    const token = sesionDePrueba(`usuario1-celular${n}`);
+    mundo.proveedor.sesiones.set(token, { usuario: ana.usuario, contenido: { wallet: ana.cuenta } });
+    return { ...ana, token, llave: llaveN(n) };
+  }
+
+  const auth = (): Record<string, string> => ({ Authorization: `Bearer ${sala.token}` });
+
+  const filaDe = (cuenta: string): Record<string, ValorSql> | undefined =>
+    mundo.ejecutar(`sala:${sala.id}`, "SELECT n, d, llave, estado FROM equipos WHERE cuenta = ?", cuenta)[0];
+
+  async function total(): Promise<number> {
+    const r = await mundo.pedir(`/v1/sala/${sala.id}/campana/estado`);
+    return ((await r.json()) as { total: number }).total;
+  }
+
+  async function anotadaCon(cuenta: string, llave: string): Promise<boolean> {
+    const r = await mundo.pedir(`/v1/sala/${sala.id}/campana/yo`, { cuerpo: { cuenta, llave } });
+    return ((await r.json()) as { anotada: boolean }).anotada;
+  }
+
+  async function paseDeLaPantalla(): Promise<string> {
+    const r = await mundo.pedir(`/v1/sala/${sala.id}/campana/pase`, { cabeceras: auth() });
+    return ((await r.json()) as { p: string }).p;
+  }
+
+  it("quien ya estaba vuelve a su lugar desde otro celular: una sola verificación y ninguna búsqueda de cuenta", async () => {
+    const antes = filaDe(ana.cuenta);
+    const r = await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta, d: "B".repeat(60) } });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ cuenta: ana.cuenta, ya: true });
+    // El celular nuevo pasa a ser el suyo.
+    expect(await anotadaCon(ana.cuenta, llaveN(2))).toBe(true);
+    expect(await anotadaCon(ana.cuenta, ana.llave)).toBe(false);
+    // Ni su nombre ni su lugar cambian, aunque el alta traiga otro nombre, y nadie más entró.
+    const despues = filaDe(ana.cuenta);
+    expect({ n: despues?.n, d: despues?.d, estado: despues?.estado }).toEqual({ n: antes?.n, d: antes?.d, estado: antes?.estado });
+    expect(await total()).toBe(1);
+    expect(mundo.proveedor.llamadas).toEqual({ [VERIFY]: 1 });
+  });
+
+  it("repetir el toque en el mismo minuto no vuelve a llamar al proveedor", async () => {
+    const otro = anaEnOtroCelular(2);
+    expect((await altaDe(mundo, sala.id, otro, { cuerpo: { cuenta: ana.cuenta } })).status).toBe(200);
+    vi.setSystemTime(TARDE + 30_000);
+    const r = await altaDe(mundo, sala.id, otro, { cuerpo: { cuenta: ana.cuenta } });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ cuenta: ana.cuenta, ya: true });
+    expect(mundo.proveedor.llamadas).toEqual({ [VERIFY]: 1 });
+  });
+
+  it("una persona nueva recibe cerrada sin ninguna llamada al proveedor: diga su cuenta o no, y la tenga o no", async () => {
+    const conCuenta = personaDePrueba(mundo, 2);
+    const sinCuenta = personaDePrueba(mundo, 3, { wallet: null });
+    mundo.proveedor.billeteras.set(sinCuenta.usuario, null);
+    const respuestas = [
+      await altaDe(mundo, sala.id, conCuenta, { cuerpo: { cuenta: conCuenta.cuenta } }),
+      // Un celular con la página de antes no manda la cuenta.
+      await altaDe(mundo, sala.id, conCuenta),
+      await altaDe(mundo, sala.id, sinCuenta, { cuerpo: { cuenta: sinCuenta.cuenta } }),
+      await altaDe(mundo, sala.id, sinCuenta),
+      // Lo que no tiene forma de cuenta es como si no viniera.
+      await altaDe(mundo, sala.id, conCuenta, { cuerpo: { cuenta: "G123" } }),
+      await altaDe(mundo, sala.id, conCuenta, { cuerpo: { cuenta: 5 } }),
+    ];
+    for (const r of respuestas) {
+      expect(r.status).toBe(409);
+      expect(await r.json()).toEqual({ error: "cerrada" });
+    }
+    expect(mundo.proveedor.llamadas).toEqual({});
+    expect(await total()).toBe(1);
+  });
+
+  it("quien dice la cuenta de otra persona no entra ni toca su fila, y recibe lo mismo que con una cuenta que no está", async () => {
+    const antes = filaDe(ana.cuenta);
+    const intrusa = personaDePrueba(mundo, 4);
+    const respuestas = [
+      // Una sesión buena, de otra persona.
+      await altaDe(mundo, sala.id, intrusa, { cuerpo: { cuenta: ana.cuenta } }),
+      // Una sesión que el proveedor no conoce.
+      await altaDe(mundo, sala.id, { ...intrusa, token: sesionDePrueba("nadie") }, { cuerpo: { cuenta: ana.cuenta } }),
+      // Una sesión de correo, que antes de la hora daría solo-google.
+      await altaDe(mundo, sala.id, personaDePrueba(mundo, 5, { authProvider: "email" }), { cuerpo: { cuenta: ana.cuenta } }),
+      // Y una cuenta que no está.
+      await altaDe(mundo, sala.id, { ...intrusa, token: sesionDePrueba("nadie-2") }, { cuerpo: { cuenta: intrusa.cuenta } }),
+    ];
+    for (const r of respuestas) {
+      expect(r.status).toBe(409);
+      expect(await r.json()).toEqual({ error: "cerrada" });
+    }
+    expect(filaDe(ana.cuenta)).toEqual(antes);
+    expect(await total()).toBe(1);
+    expect(mundo.proveedor.llamadas[USERS] ?? 0).toBe(0);
+    // La misma sesión otra vez ya no llama a nadie: la sala recuerda esa ficha.
+    const llamadas = { ...mundo.proveedor.llamadas };
+    expect((await altaDe(mundo, sala.id, intrusa, { cuerpo: { cuenta: ana.cuenta } })).status).toBe(409);
+    expect(mundo.proveedor.llamadas).toEqual(llamadas);
+  });
+
+  it("las llamadas por conexión tienen tope: sesiones falsas sin fin con la cuenta de alguien de la lista no pasan del de siempre", async () => {
+    for (let i = 0; i < RECHAZOS_POR_CONEXION + 20; i++) {
+      const falsa = { ...ana, token: sesionDePrueba(`falsa-${i}`), llave: llaveN(100 + i) };
+      const r = await altaDe(mundo, sala.id, falsa, { cuerpo: { cuenta: ana.cuenta } });
+      expect(r.status).toBe(409);
+    }
+    expect(mundo.proveedor.llamadas).toEqual({ [VERIFY]: RECHAZOS_POR_CONEXION });
+    // Ana, desde otra conexión, vuelve igual.
+    const r = await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta }, ip: "200.87.1.2" });
+    expect(r.status).toBe(200);
+  });
+
+  it("la fase cerrada a mano cierra igual que antes: ni quien ya estaba vuelve, y no se llama a nadie", async () => {
+    const cerrar = await mundo.pedir(`/v1/sala/${sala.id}/campana/fase`, { metodo: "PUT", cuerpo: { fase: "cerrada" }, cabeceras: auth() });
+    expect(cerrar.status).toBe(204);
+    const r = await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta } });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "cerrada" });
+    expect(mundo.proveedor.llamadas).toEqual({});
+    expect(await anotadaCon(ana.cuenta, ana.llave)).toBe(true);
+  });
+
+  it("quien fue quitada recibe quitada desde otro celular, no cerrada, y no vuelve a la lista", async () => {
+    const quitar = await mundo.pedir(`/v1/sala/${sala.id}/campana/quitar`, { cuerpo: { n: 1, motivo: "evento" }, cabeceras: auth() });
+    expect(quitar.status).toBe(204);
+    const r = await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta } });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "quitada" });
+    expect(await total()).toBe(0);
+    expect(mundo.proveedor.llamadas[USERS] ?? 0).toBe(0);
+  });
+
+  it("con el pase del QR prendido, un pase que no vale da cerrada como a cualquiera, y con el de la pantalla vuelve", async () => {
+    await montar({ PASE: "1" }, paseDeLaPantalla);
+    const vencido = await altaDe(mundo, sala.id, anaEnOtroCelular(2), { cuerpo: { cuenta: ana.cuenta, p: "AAAAAAAAAAAA" } });
+    expect(vencido.status).toBe(409);
+    expect(await vencido.json()).toEqual({ error: "cerrada" });
+    expect(mundo.proveedor.llamadas).toEqual({});
+    const r = await altaDe(mundo, sala.id, anaEnOtroCelular(3), { cuerpo: { cuenta: ana.cuenta, p: await paseDeLaPantalla() } });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ cuenta: ana.cuenta, ya: true });
+  });
+});
+
+describe("antes de la hora de cierre la cuenta que dice el celular no cambia nada", () => {
+  let mundo: MundoDeSala;
+  let sala: SalaDeCampana;
+  let ana: PersonaDePrueba;
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AHORA);
+    mundo = await montarMundo();
+    sala = await campanaAbierta(mundo, AHORA);
+    ana = personaDePrueba(mundo, 1);
+    expect((await altaDe(mundo, sala.id, ana)).status).toBe(201);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("una persona nueva que dice la cuenta de otra se anota con la suya, la que da el proveedor", async () => {
+    const beto = personaDePrueba(mundo, 2);
+    const r = await altaDe(mundo, sala.id, beto, { cuerpo: { cuenta: ana.cuenta } });
+    expect(r.status).toBe(201);
+    expect(await r.json()).toEqual({ cuenta: beto.cuenta });
+  });
+
+  it("una sesión que no sirve sigue dando sesion, con la cuenta que sea", async () => {
+    const r = await altaDe(mundo, sala.id, { ...ana, token: sesionDePrueba("nadie") }, { cuerpo: { cuenta: ana.cuenta } });
+    expect(r.status).toBe(401);
+    expect(await r.json()).toEqual({ error: "sesion" });
+  });
+
+  it("el reingreso desde otro celular sigue trayendo el nombre nuevo mientras la lista recibe altas", async () => {
+    const token = sesionDePrueba("usuario1-celular2");
+    mundo.proveedor.sesiones.set(token, { usuario: ana.usuario, contenido: { wallet: ana.cuenta } });
+    const r = await altaDe(mundo, sala.id, { ...ana, token, llave: llaveN(2) }, { cuerpo: { cuenta: ana.cuenta, d: "B".repeat(60) } });
+    expect(r.status).toBe(200);
+    expect(mundo.ejecutar(`sala:${sala.id}`, "SELECT d FROM equipos")).toEqual([{ d: "B".repeat(60) }]);
+  });
+});
+
+describe("las reglas de la sala pasada la hora de cierre, sin el Worker", () => {
+  const T0 = 1_000 * VENTANA_CAMPANA_MS;
+  const HORA = 3_600_000;
+  const TARDE_PURA = T0 + HORA + 60_000;
+  const huella = (s: string): string => createHash("sha256").update(s).digest("hex");
+  const cuentaN = (i: number): string => `G${String(i).padStart(55, "B")}`;
+  const siempre = (): boolean => true;
+
+  function nuevaSala(personas = false): Ejecutar {
+    const db = new DatabaseSync(":memory:");
+    const sql: Ejecutar = <T,>(consulta: string, ...p: ValorSql[]): T[] => db.prepare(consulta).all(...p) as unknown as T[];
+    crearTablasDeCampana(sql);
+    sql("INSERT INTO sala (k, v) VALUES ('fase', 'abierta'), ('cierra', ?)", String(T0 + HORA));
+    if (personas) sql("INSERT INTO sala (k, v) VALUES ('identidad', 'persona')");
+    return sql;
+  }
+
+  const alta = (i: number): AltaDePersona => ({
+    persona: huella(`persona-${i}`),
+    cuenta: cuentaN(i),
+    d: "nombre-de-antes",
+    llave: huella(`llave-${i}-0`),
+    grupo: "conexion-1",
+    ahora: T0,
+    via: "google",
+  });
+
+  const previa = (o: { ficha?: string; cuenta?: string | null; paseVale?: boolean; k?: number; ahora?: number } = {}) => ({
+    grupo: "conexion-1",
+    ficha: o.ficha ?? "ficha-1",
+    llave: huella(`llave-1-${o.k ?? 1}`),
+    paseVale: o.paseVale ?? true,
+    ahora: o.ahora ?? TARDE_PURA,
+    d: "nombre-nuevo",
+    ...(o.cuenta !== undefined ? { cuenta: o.cuenta } : {}),
+  });
+
+  const filas = (sql: Ejecutar, tabla: string): unknown[] => sql(`SELECT * FROM ${tabla}`);
+
+  it("la hora de cierre cuenta desde su milisegundo, no antes", () => {
+    const sql = nuevaSala();
+    expect(pasoLaHora(sql, T0 + HORA - 1)).toBe(false);
+    expect(pasoLaHora(sql, T0 + HORA)).toBe(true);
+  });
+
+  it("sin cuenta, o con una que no está, da cerrada sin escribir nada", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    for (const cuenta of [undefined, null, cuentaN(9)]) {
+      const r = antesDeVerificar(sql, { grupo: "conexion-1", ficha: "f", paseVale: true, ahora: TARDE_PURA, ...(cuenta === undefined ? {} : { cuenta }) });
+      expect(r).toEqual({ ok: false, motivo: "cerrada" });
+    }
+    expect(filas(sql, "campana_rechazos")).toEqual([]);
+    expect(filas(sql, "campana_rechazos_ficha")).toEqual([]);
+  });
+
+  it("con la cuenta de alguien de la lista, o de quien salió, sigue a la verificación y avisa que es tarde", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    anotarPersona(sql, alta(2), siempre);
+    expect(quitarPersona(sql, 2, "otro").ok).toBe(true);
+    for (const cuenta of [cuentaN(1), cuentaN(2)]) {
+      expect(antesDeVerificar(sql, { grupo: "conexion-1", ficha: "f", paseVale: true, ahora: TARDE_PURA, cuenta })).toEqual({ ok: true, tarde: true });
+    }
+    // Antes de la hora no se avisa nada: la respuesta es la de siempre.
+    expect(antesDeVerificar(sql, { grupo: "conexion-1", ficha: "f", paseVale: true, ahora: T0, cuenta: cuentaN(9) })).toEqual({ ok: true });
+  });
+
+  it("en una campaña de personas sigue a la verificación sin cuenta: el token se verifica sin el proveedor", () => {
+    const sql = nuevaSala(true);
+    expect(antesDeVerificar(sql, { grupo: "conexion-1", ficha: "f", paseVale: true, ahora: TARDE_PURA })).toEqual({ ok: true, tarde: true });
+  });
+
+  it("un pase que no vale y los topes agotados también dan cerrada, la misma respuesta de una cuenta que no está", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    const datos = { grupo: "conexion-1", ficha: "f", paseVale: true, ahora: TARDE_PURA, cuenta: cuentaN(1) };
+    expect(antesDeVerificar(sql, { ...datos, paseVale: false })).toEqual({ ok: false, motivo: "cerrada" });
+    for (let i = 0; i < RECHAZOS_POR_FICHA; i++) contarRechazo(sql, "conexion-1", "f", TARDE_PURA);
+    expect(antesDeVerificar(sql, datos)).toEqual({ ok: false, motivo: "cerrada" });
+    for (let i = 0; i < RECHAZOS_POR_CONEXION; i++) contarRechazo(sql, "conexion-1", `mala-${i}`, TARDE_PURA);
+    expect(antesDeVerificar(sql, { ...datos, ficha: "otra" })).toEqual({ ok: false, motivo: "cerrada" });
+    // Una ficha reconocida no llamará al proveedor: no la frena el tope de la conexión.
+    expect(antesDeVerificar(sql, { ...datos, ficha: "otra", reconocida: true })).toEqual({ ok: true, tarde: true });
+  });
+
+  it("con la ficha reconocida vuelve a su lugar sin llamar a nadie: cambia la llave y deja el nombre", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    const fichas = new FichasVerificadas();
+    fichas.recordar("f1", huella("persona-1"), TARDE_PURA - 1_000, TARDE_PURA + HORA);
+    expect(prealtaDeCampana(sql, fichas, previa({ ficha: "f1", k: 2 }))).toEqual({ ok: true, cuenta: cuentaN(1) });
+    expect(sql("SELECT d, llave FROM equipos")).toEqual([{ d: "nombre-de-antes", llave: huella("llave-1-2") }]);
+  });
+
+  it("con la ficha reconocida de quien salió da quitada, y de quien no está da cerrada", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    expect(quitarPersona(sql, 1, "otro").ok).toBe(true);
+    const fichas = new FichasVerificadas();
+    fichas.recordar("f1", huella("persona-1"), TARDE_PURA - 1_000, TARDE_PURA + HORA);
+    fichas.recordar("f9", huella("persona-9"), TARDE_PURA - 1_000, TARDE_PURA + HORA);
+    expect(prealtaDeCampana(sql, fichas, previa({ ficha: "f1" }))).toEqual({ ok: false, motivo: "quitada" });
+    expect(prealtaDeCampana(sql, fichas, previa({ ficha: "f9" }))).toEqual({ ok: false, motivo: "cerrada" });
+  });
+
+  it("sin ficha reconocida, con la cuenta de la lista, sigue a la verificación avisando que es tarde", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    expect(prealtaDeCampana(sql, new FichasVerificadas(), previa({ cuenta: cuentaN(1) }))).toEqual({ ok: true, cuenta: null, tarde: true });
+    expect(prealtaDeCampana(sql, new FichasVerificadas(), previa({ cuenta: cuentaN(9) }))).toEqual({ ok: false, motivo: "cerrada" });
+  });
+
+  it("después de verificar: quien estaba vuelve, quien salió lee quitada y el resto cerrada, con un rechazo contado", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    anotarPersona(sql, alta(2), siempre);
+    expect(quitarPersona(sql, 2, "otro").ok).toBe(true);
+    const fichas = new FichasVerificadas();
+    const verificada = (i: number, ficha: string) => ({
+      persona: huella(`persona-${i}`),
+      llave: huella(`llave-${i}-5`),
+      grupo: "conexion-1",
+      ahora: TARDE_PURA,
+      d: "nombre-nuevo",
+      ficha,
+      vence: TARDE_PURA + HORA,
+    });
+    expect(reingresoDeCampana(sql, fichas, verificada(1, "f1"))).toEqual({ ok: true, cuenta: cuentaN(1) });
+    expect(sql("SELECT d FROM equipos")).toEqual([{ d: "nombre-de-antes" }]);
+    expect(reingresoDeCampana(sql, fichas, verificada(2, "f2"))).toEqual({ ok: false, motivo: "quitada" });
+    expect(filas(sql, "campana_rechazos")).toEqual([]);
+    expect(reingresoDeCampana(sql, fichas, verificada(9, "f9"))).toEqual({ ok: false, motivo: "cerrada" });
+    expect(sql("SELECT n FROM campana_rechazos")).toEqual([{ n: 1 }]);
+    expect(sql("SELECT n FROM campana_rechazos_ficha WHERE ficha = 'f9'")).toEqual([{ n: 1 }]);
+    // Las tres quedan recordadas: repetir el alta con esa sesión se contesta sin llamar al proveedor.
+    expect(fichas.personaDe("f9", TARDE_PURA + 1)).toBe(huella("persona-9"));
+    expect(sql("SELECT COUNT(*) AS c FROM equipos")).toEqual([{ c: 1 }]);
+  });
+
+  it("después de verificar, antes de la hora o con la fase cerrada a mano, sigue el alta de siempre", () => {
+    const sql = nuevaSala();
+    const datos = { persona: huella("persona-9"), llave: huella("llave-9-1"), grupo: "conexion-1", ficha: "f9", vence: T0 + 2 * HORA };
+    expect(reingresoDeCampana(sql, new FichasVerificadas(), { ...datos, ahora: T0 })).toBeNull();
+    sql("UPDATE sala SET v = 'cerrada' WHERE k = 'fase'");
+    expect(reingresoDeCampana(sql, new FichasVerificadas(), { ...datos, ahora: TARDE_PURA })).toBeNull();
+    expect(filas(sql, "campana_rechazos")).toEqual([]);
+  });
+
+  it("en una campaña de personas, quien no está recibe cerrada sin contar un rechazo: no costó ninguna llamada", () => {
+    const sql = nuevaSala(true);
+    const r = reingresoDeCampana(sql, new FichasVerificadas(), {
+      persona: huella("persona-9"),
+      llave: huella("llave-9-1"),
+      grupo: "conexion-1",
+      ahora: TARDE_PURA,
+      ficha: "f9",
+      vence: TARDE_PURA + HORA,
+    });
+    expect(r).toEqual({ ok: false, motivo: "cerrada" });
+    expect(filas(sql, "campana_rechazos")).toEqual([]);
+    expect(filas(sql, "campana_rechazos_ficha")).toEqual([]);
+  });
+
+  it("el reingreso con la fase abierta y pasada la hora cambia la llave y deja el nombre", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    const r = siYaEsta(sql, { persona: huella("persona-1"), llave: huella("llave-1-2"), grupo: "conexion-1", ahora: TARDE_PURA, d: "nombre-nuevo" });
+    expect(r).toEqual({ ok: true, cuenta: cuentaN(1) });
+    expect(sql("SELECT d, llave FROM equipos")).toEqual([{ d: "nombre-de-antes", llave: huella("llave-1-2") }]);
+  });
+});

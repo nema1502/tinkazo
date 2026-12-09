@@ -951,7 +951,8 @@ export class Sala extends DurableObject<Env> {
    * Las comprobaciones anteriores a la llamada externa, con todas las esperas resueltas primero: fase, pase y los topes de
    * rechazos. Si la ficha es de una sesión que ya se verificó hace menos de un minuto y su persona ya está anotada, es un
    * reingreso: se resuelve acá, sin llamar al proveedor (`cuenta` trae su cuenta). Si no, `cuenta` es null y sigue la
-   * verificación. Las reglas viven en `prealtaDeCampana`, que se prueba en Node.
+   * verificación. Las reglas viven en `prealtaDeCampana`, que se prueba en Node. `cuentaDicha` es la cuenta que dice tener el
+   * celular (o null): pasada la hora de cierre solo sigue a la verificación la de alguien de la lista, y `tarde` lo avisa.
    */
   async prealta(
     ip: string,
@@ -960,7 +961,8 @@ export class Sala extends DurableObject<Env> {
     token: string,
     llave: string,
     d?: string,
-  ): Promise<Resultado<{ cuenta: string | null }>> {
+    cuentaDicha: string | null = null,
+  ): Promise<Resultado<{ cuenta: string | null; tarde?: true }>> {
     if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
     // Una campaña de personas no entra por el proveedor de cuentas: ni se le pregunta ni se espera una billetera.
     if (this.esDePersonas()) return { ok: false, motivo: "forma" };
@@ -975,10 +977,12 @@ export class Sala extends DurableObject<Env> {
       llave: huella,
       paseVale,
       ahora,
+      cuenta: cuentaDicha,
       ...(d !== undefined ? { d } : {}),
     });
     if (r.ok && r.nombre) this.avisarNombre(r.cuenta, r.nombre);
-    return r.ok ? { ok: true, cuenta: r.cuenta } : r;
+    if (!r.ok) return r;
+    return r.tarde ? { ok: true, cuenta: r.cuenta, tarde: true } : { ok: true, cuenta: r.cuenta };
   }
 
   /** Le dice a la pantalla que el nombre de una persona ya anotada cambió (volvió a escanear con la clave nueva). */
@@ -1003,7 +1007,8 @@ export class Sala extends DurableObject<Env> {
 
   /**
    * El reingreso de una persona ya verificada, antes de buscar una cuenta que no hace falta consultar. Cada persona tiene su
-   * propio tope por hora: pasado, da `cupo-conexion` y no toca nada.
+   * propio tope por hora: pasado, da `cupo-conexion` y no toca nada. Pasada la hora de cierre, con la fase `abierta`, quien no
+   * está en la lista recibe `cerrada` (o `quitada`, si salió con su motivo) y el alta termina acá (`reingresoDeCampana`).
    */
   async yaEsta(
     usuario: string,
@@ -1100,6 +1105,8 @@ export class Sala extends DurableObject<Env> {
    * Lo mismo que `prealta` para una campaña de personas: fase, pase y topes de rechazos, y si la ficha ya se verificó hace poco y
    * su persona sigue anotada, es un reingreso y `ya` viene en verdadero. No devuelve la línea de la persona. `perfil` viene en
    * verdadero solo si esta campaña guarda el perfil (`guardaPerfil`): sin él, el Worker no guarda aunque el celular lo pida.
+   * Pasada la hora de cierre el token sigue a la verificación igual, que es local y no le cuesta nada al proveedor de cuentas: lo
+   * que decide si la persona vuelve a su lugar o recibe `cerrada` es `yaEsta`.
    */
   async prealtaDePersona(
     ip: string,
@@ -1962,7 +1969,9 @@ function cuerpoDeEstadoDeCelular(r: EstadoDeCelular): Record<string, unknown> {
  * audiencia, caducidad y correo verificado) y anota la línea de esa persona donde una campaña de cuentas anota su cuenta. No le
  * pregunta nada al proveedor de cuentas y no depende de que alguien tenga billetera. La respuesta no lleva la línea ni nada que
  * identifique a la persona: solo que quedó anotada. Valen los mismos topes, el mismo pase, el mismo cupo, la misma fase y el mismo
- * cierre por hora que en una campaña de cuentas, y una misma cuenta de Google entra una sola vez, desde cualquier celular.
+ * cierre por hora que en una campaña de cuentas, y una misma cuenta de Google entra una sola vez, desde cualquier celular. Pasada
+ * la hora de cierre, con la fase todavía abierta, quien ya estaba vuelve a su lugar desde otro celular y nadie nuevo entra: el
+ * token se verifica igual, y si no es de nadie de la lista la sala contesta `cerrada` (`yaEsta`).
  *
  * Qué se guarda del token. La sala de la campaña no guarda nada de él: ni el correo, ni el identificador de la cuenta de Google,
  * ni el token mismo. Con el interruptor `PERFILES` apagado, que es como nace, eso es todo. Con el interruptor prendido, y solo si
@@ -2569,6 +2578,7 @@ const rutas = {
           llave?: unknown;
           p?: unknown;
           perfil?: unknown;
+          cuenta?: unknown;
         } | null;
         if (!cuerpo) return json({ error: "forma" }, 400, h);
         // Con el token de Google y sin el del proveedor es el alta de una campaña de personas. Todo lo que trae el pedido de una
@@ -2595,19 +2605,25 @@ const rutas = {
         }
         const exigirPase = env.PASE !== "0";
         if (exigirPase && p === null) return falla({ motivo: "pase" }, h);
+        // La cuenta que dice tener el celular nunca es la que se anota (esa la da el proveedor): pasada la hora de cierre decide
+        // si vale la pena verificar la sesión. Lo que no tiene forma de cuenta es como si no viniera.
+        const cuentaDicha = esCuentaValida(cuerpo.cuenta) ? cuerpo.cuenta : null;
         const ip = req.headers.get("CF-Connecting-IP") ?? "sin-ip";
         const sala = salaDe(id);
         // Antes de llamar al proveedor: fase, pase, topes de rechazos y, si la ficha ya se verificó hace poco, el reingreso.
-        const antes = await sala.prealta(ip, p, exigirPase, token, llave, d);
+        const antes = await sala.prealta(ip, p, exigirPase, token, llave, d, cuentaDicha);
         if (!antes.ok) return falla(antes, h);
         if (antes.cuenta !== null) return json({ cuenta: antes.cuenta, ya: true }, 200, h);
+        // Pasada la hora, una sesión que no sirve contesta lo mismo que una cuenta que no está en la lista: con otra respuesta se
+        // sabría que la cuenta que dijo el celular está anotada. El proveedor caído sigue siendo `pollar`: así se reintenta.
+        const tarde = antes.tarde === true;
         const proveedor = pollarDeLaSala(env);
         if (!proveedor) return falla({ motivo: "sin-pollar" }, h);
         const sesion = await proveedor.verificar(token);
         if (!sesion.ok) {
           if (sesion.motivo === "pollar") return falla({ motivo: "pollar" }, h);
           await sala.rechazo(ip, token);
-          return falla({ motivo: sesion.motivo }, h);
+          return falla({ motivo: tarde ? "cerrada" : sesion.motivo }, h);
         }
         // Solo entra quien el proveedor dice que es de Google. El modo suave es solo un interruptor de emergencia.
         const via = viaPermitida(sesion.via, modoSoloGoogle(env.SOLO_GOOGLE));
@@ -2615,7 +2631,7 @@ const rutas = {
           // Una línea con lo que mandó el proveedor (ya saneado, sin nada de la persona): si todos quedaran afuera, se ve por qué.
           registrar("via-rechazada", { valor: sesion.viaCruda ?? "sin-campo", modo: modoSoloGoogle(env.SOLO_GOOGLE) });
           await sala.rechazo(ip, token);
-          return falla({ motivo: "solo-google" }, h);
+          return falla({ motivo: tarde ? "cerrada" : "solo-google" }, h);
         }
         const anterior = await sala.yaEsta(sesion.usuario, llave, ip, token, sesion.vence, d);
         if (!anterior.ok) return falla(anterior, h);
