@@ -32,6 +32,67 @@ export const T_CROWN = 17.6;
 /** Cuánto dura la falsa parada sobre el señuelo antes de moverse. */
 export const FALSA = 0.75;
 
+/**
+ * Los tramos de un giro, en el reloj de ese giro: cuándo carga (`wind`), cuándo va a fondo (`spin`), cuándo frena
+ * (`brake`), cuándo empieza el último tramo (`creep`), cuándo se traba o amaga (`hold`), cuándo se asienta (`settle`),
+ * cuándo queda trabada del todo (`lock`), cuándo sale la marca de su premio (`marca`) y cuándo termina (`fin`), más lo
+ * que dura quieta la parada falsa (`falsa`).
+ */
+export interface TiemposGiro {
+  wind: number;
+  spin: number;
+  brake: number;
+  creep: number;
+  hold: number;
+  settle: number;
+  lock: number;
+  marca: number;
+  fin: number;
+  falsa: number;
+}
+
+/** El giro de siempre, el del primer premio, en segundos de juego (el selector de duración los estira). */
+export const COMPLETO: Readonly<TiemposGiro> = Object.freeze({
+  wind: T_WIND,
+  spin: T_SPIN,
+  brake: T_BRAKE,
+  creep: T_CREEP,
+  hold: T_HOLD,
+  settle: T_SETTLE,
+  lock: T_LOCK,
+  marca: T_CROWN,
+  fin: T_CROWN,
+  falsa: FALSA,
+});
+
+/**
+ * El giro de un premio que sigue (el 2.º, y el 3.º si no es el último) cuando todos los premios van en un solo show
+ * (`ruleta-giros.ts`). En segundos reales, iguales en los tres ritmos: carga, a fondo, frena con clics, último tramo con
+ * nombres, se traba o amaga, traba y marca. Arranca con el anuncio de su premio, de 0 a 0,8 s.
+ */
+export const TIEMPOS_LUGAR: Readonly<TiemposGiro> = Object.freeze({
+  wind: 0.8,
+  spin: 1.5,
+  brake: 2.7,
+  creep: 4.9,
+  hold: 7.9,
+  settle: 8.5,
+  lock: 9.3,
+  marca: 9.8,
+  fin: 11.6,
+  falsa: 0.6,
+});
+
+/** El último giro de la cadena: igual hasta el último tramo, que dura un segundo más, y termina con la corona de todos. */
+export const TIEMPOS_ULTIMO: Readonly<TiemposGiro> = Object.freeze({
+  ...TIEMPOS_LUGAR,
+  hold: 8.9,
+  settle: 9.5,
+  lock: 10.3,
+  marca: 10.8,
+  fin: 12.0,
+});
+
 export type BeatKind = "shake" | "punch" | "push" | "none";
 export type BeatReason = "tease" | "lock" | "crown";
 

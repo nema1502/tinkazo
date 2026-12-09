@@ -1,0 +1,91 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { GIROS_MAX, MARCA_PRIMERO, extraRuleta, girosDeLaRuleta, segundosRuleta } from "./ruleta-giros";
+import { T_CROWN, TIEMPOS_LUGAR, TIEMPOS_ULTIMO } from "./wheel-beats";
+
+/**
+ * Cuántas veces gira la ruleta y cuánto promete el selector (`ruleta-giros.ts`). La tabla es la del encargo del issue
+ * 424: lo que dice el selector en Rápido, Normal y Épico, con la cuenta de la sala.
+ */
+
+type Ritmo = "rapido" | "normal" | "epico";
+const RITMOS: readonly Ritmo[] = ["rapido", "normal", "epico"];
+
+let state: typeof import("../../state");
+beforeAll(async () => {
+  // `state.ts` lee la dirección al cargarse, y esta prueba corre en Node.
+  vi.stubGlobal("location", { search: "" });
+  state = await import("../../state");
+});
+afterAll(() => vi.unstubAllGlobals());
+
+/** Lo que dice el selector para la ruleta con esa cantidad de premios y de personas, fuera del stand. */
+const promesa = (p: Ritmo, premios: number, personas: number): number =>
+  segundosRuleta(state.PACES[p], girosDeLaRuleta(premios, personas, false)) + (state.conCuenta(p) ? state.CUENTA_SECONDS : 0);
+
+describe("cuántas veces gira la ruleta", () => {
+  it("una con un premio, en el stand y cuando ganan todos", () => {
+    expect(girosDeLaRuleta(1, 18, false)).toBe(1);
+    expect(girosDeLaRuleta(0, 18, false)).toBe(1);
+    expect(girosDeLaRuleta(3, 18, true)).toBe(1);
+    expect(girosDeLaRuleta(18, 18, false)).toBe(1);
+    expect(girosDeLaRuleta(3, 3, false)).toBe(1);
+    expect(girosDeLaRuleta(2, 2, false)).toBe(1);
+  });
+
+  it("si no, una por premio hasta tres", () => {
+    expect(girosDeLaRuleta(2, 18, false)).toBe(2);
+    expect(girosDeLaRuleta(3, 18, false)).toBe(3);
+    expect(girosDeLaRuleta(2, 3, false)).toBe(2);
+    for (const premios of [4, 5, 8, 12, 20]) expect(girosDeLaRuleta(premios, 200, false)).toBe(GIROS_MAX);
+    expect(GIROS_MAX).toBe(3);
+  });
+
+  it("lo que suma la cadena: la marca del 1.º, los giros del medio y el último, que termina en la corona", () => {
+    expect(extraRuleta(1)).toBe(0);
+    expect(extraRuleta(2)).toBeCloseTo(13.8, 9);
+    expect(extraRuleta(3)).toBeCloseTo(25.4, 9);
+    expect(extraRuleta(2)).toBeCloseTo(MARCA_PRIMERO + TIEMPOS_ULTIMO.fin, 9);
+    expect(extraRuleta(3)).toBeCloseTo(MARCA_PRIMERO + TIEMPOS_LUGAR.fin + TIEMPOS_ULTIMO.fin, 9);
+  });
+});
+
+describe("lo que promete el selector", () => {
+  const tabla: Record<string, [number, number, number]> = {
+    "1 premio": [20, 41, 48],
+    "2 premios": [34, 55, 62],
+    "3 premios o más": [45, 66, 73],
+  };
+
+  it("con 1, 2 y 3 premios o más, en los tres ritmos y con la cuenta", () => {
+    for (const [i, p] of RITMOS.entries()) {
+      expect(promesa(p, 1, 18), p).toBe(tabla["1 premio"]?.[i]);
+      expect(promesa(p, 2, 18), p).toBe(tabla["2 premios"]?.[i]);
+      for (const premios of [3, 5, 8]) expect(promesa(p, premios, 18), `${p} ${premios}`).toBe(tabla["3 premios o más"]?.[i]);
+      // Veinte premios con más de veinte personas giran tres veces; veinte de veinte, una.
+      expect(promesa(p, 20, 60), p).toBe(tabla["3 premios o más"]?.[i]);
+      expect(promesa(p, 20, 20), p).toBe(tabla["1 premio"]?.[i]);
+    }
+  });
+
+  it("con tantos premios como personas, lo de un premio", () => {
+    for (const [i, p] of RITMOS.entries()) for (const n of [2, 3, 8, 18]) expect(promesa(p, n, n), `${p} ${n}`).toBe(tabla["1 premio"]?.[i]);
+  });
+
+  it("la escena fija con tres premios, sin tarjeta ni cuenta, dura cerca de lo prometido", () => {
+    // El primer giro, estirado como el de un premio (con el tope de estiramiento en Épico), la cadena y el sostén del cartel.
+    const SOSTEN = 3;
+    const esperado: Record<Ritmo, [number, number]> = { rapido: [45.4, 45], normal: [63.4, 63], epico: [67.1, 70] };
+    for (const p of RITMOS) {
+      state.forzarRitmo(p);
+      state.setCardSeconds(0);
+      state.setGameLength(T_CROWN, SOSTEN);
+      const real = T_CROWN * state.paceFactor() + extraRuleta(3) + SOSTEN;
+      expect(real, p).toBeCloseTo(esperado[p][0], 1);
+      expect(segundosRuleta(state.PACES[p], 3), p).toBe(esperado[p][1]);
+      // Dentro del 20 % que aceptan los auditores.
+      expect(Math.abs(real - esperado[p][1]) / esperado[p][1]).toBeLessThan(0.2);
+    }
+    state.forzarRitmo(null);
+    state.setGameLength(0);
+  });
+});
