@@ -97,6 +97,24 @@ export const app: { game: Game; frozen: Frozen | null; drawn: Drawn | null } = {
   drawn: null,
 };
 
+/**
+ * El show que se juega es de un solo lugar de un sorteo con varios («Siguiente premio», issue 424): cuál, y quiénes
+ * ganaron los lugares de antes, por su puesto en la lista. Lo pone `playGame` (ui/draw.ts) antes de lanzar el juego y lo
+ * saca al terminar. La ruleta lo usa para girar con el azar de ese lugar, y no con el del primero, y para mostrar con su
+ * medalla a quienes ya ganaron. Sin un lugar que seguir, `null`.
+ */
+export interface LugarDelShow {
+  lugar: number;
+  anteriores: readonly number[];
+  /** De cuántos lugares es el sorteo, para la placa («Premio 1 de 3»). */
+  total?: number;
+}
+let lugarEnShow: LugarDelShow | null = null;
+export function setLugarDelShow(v: LugarDelShow | null): void {
+  lugarEnShow = v;
+}
+export const lugarDelShow = (): LugarDelShow | null => lugarEnShow;
+
 /** Variables CSS de la paleta, en el orden que usan carriles y gajos. */
 export const LCOLORS = ["--magenta", "--orange", "--teal", "--purple", "--yellow"] as const;
 

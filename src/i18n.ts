@@ -161,6 +161,8 @@ export interface Dict {
   cWheelGroups: (gajos: number, max: number) => string;
   /** Quiénes son los del gajo que pasa: los primeros nombres, y cuántos más. */
   cWheelGroup: (nombres: string[], mas: number) => string;
+  /** La ruleta con varios premios en un solo show: la marca de cada premio, con quien se lo lleva (issue 424). */
+  cWheelPremio: (k: number, nombre: string) => string;
   cPasOut: (n: string) => string;
   /** Un co-ganador que sale antes del final: nunca se lo narra como perdedor. */
   cPrizeOut: (ns: string[]) => string;
@@ -1008,6 +1010,7 @@ export const T: Record<Lang, Dict> = {
     gameLedger: "Cierre de Libro", gameRockets: "Carrera de cohetes", gameWheel: "Ruleta",
     cWheelGroups: (gajos, max) => `¡${gajos} gajos, hasta ${max} personas en cada uno!`,
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} y ${mas} más` : nombres.length > 1 ? `${nombres[0]} y ${nombres[1]}` : (nombres[0] ?? "")),
+    cWheelPremio: (k, n) => pick([`¡El premio ${k} es para ${n}!`, `¡${n} se lleva el premio ${k}!`]),
     // --- Constelación Stellar. Un pago que salta de nodo en nodo, como el
     //     path payment de Stellar, hasta encontrar ruta al ganador.
     cConstBuild: ["¡Se arma el cielo!", "¡Miren arriba!", "¡Se prenden las estrellas!"],
@@ -4274,6 +4277,7 @@ export const T: Record<Lang, Dict> = {
     gameLedger: "Ledger Close", gameRockets: "Rocket race", gameWheel: "Wheel",
     cWheelGroups: (gajos, max) => `${gajos} slices, up to ${max} people on each!`,
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} and ${mas} more` : nombres.length > 1 ? `${nombres[0]} and ${nombres[1]}` : (nombres[0] ?? "")),
+    cWheelPremio: (k, n) => pick([`Prize ${k} goes to ${n}!`, `${n} takes prize ${k}!`]),
     cConstBuild: ["The sky is coming together!", "Look up!", "Stars switching on!"],
     cConstReady: ["Everyone gets a star!", "The sky is full!",
       "Eyes up: that's all of you!", "Every one of you is up there!"],

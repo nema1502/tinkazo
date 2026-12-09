@@ -25,3 +25,58 @@ describe("wheel camera guard", () => {
     expect(src).not.toMatch(/cam\.shake\(\s*2\s*\*/);
   });
 });
+
+/**
+ * Issue 424: con varios premios en un solo show la ruleta gira una vez por premio, y lo grande sale una sola vez, al
+ * final. Estas guardas leen el código: lo que no se puede probar sin la placa de video, se fija en el texto.
+ */
+describe("la ruleta que gira una vez por premio", () => {
+  const sinComentarios = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  /** El cuerpo de una función de wheel.ts, hasta su cierre con la sangría de dos espacios. */
+  const cuerpo = (nombre: string): string => new RegExp(`function ${nombre}\\([^)]*\\)[^{]*\\{([\\s\\S]*?)\\n  \\}`).exec(sinComentarios)?.[1] ?? "";
+
+  it("la sacudida, la corona y la fanfarria salen una sola vez, desde crowned", () => {
+    expect(sinComentarios.match(/camBeat\("crown"\)/g)).toHaveLength(1);
+    expect(cuerpo("crowned")).toContain('camBeat("crown")');
+    expect(sinComentarios.match(/cWin\(/g)).toHaveLength(1);
+    expect(cuerpo("crowned")).toMatch(/cWin\([^;]*\), 1\);/);
+    expect(sinComentarios.match(/fanfare\(\)/g)).toHaveLength(1);
+    expect(cuerpo("crowned")).toContain("fanfare()");
+    expect(sinComentarios.match(/cam\.golpe\(/g)).toHaveLength(1);
+    expect(cuerpo("crowned")).toContain("cam.golpe(");
+  });
+
+  it("el respiro de la música va solo en la puerta de la corona: la del show de un premio y la del último giro", () => {
+    const respiros = sinComentarios.split(/\r?\n/).filter((l) => l.includes("S.breath("));
+    expect(respiros).toHaveLength(2);
+    expect(respiros.some((l) => /if \(giros === 1\) S\.breath\(tAll, T_CROWN\);/.test(l))).toBe(true);
+    expect(respiros.some((l) => /if \(giros > 1 && V\.k === giros - 1\) S\.breath\(hl, ti\.fin, f\);/.test(l))).toBe(true);
+  });
+
+  it("el largo del juego es el de un premio: el primer giro dura lo mismo con uno o con tres", () => {
+    expect(sinComentarios.match(/setGameLength\(/g)).toHaveLength(1);
+    expect(sinComentarios).toContain("setGameLength(T_CROWN, WINNER_HOLD);");
+  });
+
+  it("sin Math.random: el azar de cada giro sale de la ronda", () => {
+    expect(sinComentarios).not.toContain("Math.random");
+  });
+
+  it("las marcas no llevan la tensión de la corona: la música no se queda en el remate", () => {
+    const marcas = [...sinComentarios.matchAll(/cWheelPremio\([^;]*?\),\s*([\d.]+)\)/g)].map((m) => Number(m[1]));
+    expect(marcas.length).toBeGreaterThan(0);
+    for (const t of marcas) expect(t).toBeLessThan(0.99);
+    // Y los anuncios del premio que sigue tampoco.
+    expect(sinComentarios).toMatch(/cSapNext\(k, winners\.length\), k === 2 \? 0\.6 : 0\.7\)/);
+  });
+
+  it("el 3D sigue leyendo las mismas líneas del 2D", () => {
+    expect(src).toContain("wheel.rotation = rot;");
+    expect(src).toContain("ganan: tAll >= T_CROWN ? gananJ : null");
+  });
+
+  it("los sonidos de después se cancelan al cerrar el estadio", () => {
+    expect(sinComentarios).not.toMatch(/(^|[^.\w])setTimeout\(\(\) =>/m);
+    expect(sinComentarios).toContain("S.onCleanup(() => pendientes.forEach((x) => clearTimeout(x)));");
+  });
+});
