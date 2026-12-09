@@ -342,13 +342,12 @@ describe("ruleta: sin trabarse ni amagar en quien ya ganó", () => {
           }
           // La ventana para nombrar (a menos de 2,5 gajos por segundo), en el reloj del giro, salvo en el caso raro.
           if (!r.m.forzado && hasta - bajaDe(r.m, 2.5, ti.creep, hasta) < 1.2) fallas.push(`${caso}: deja menos de 1,2 s para nombrar`);
-          // El caso raro con la forma de siempre (vuelta 4: con 0,25 frenaba en seco): de 1 en adelante, salvo con más de
-          // doce gajos por recorrer después de trabarse, y nunca tan pareja que deje de frenar.
-          if (r.m.forzado && !falsa) {
-            if (r.m.forma < 1 && r.m.despues <= 12) fallas.push(`${caso}: forma ${r.m.forma.toFixed(2)} con ${r.m.despues.toFixed(1)} gajos después de trabarse`);
-            if (r.m.forma <= 0.1) fallas.push(`${caso}: forma ${r.m.forma.toFixed(2)}, casi no frena`);
-            // Con la forma de siempre, se para despacio: 0,2 s antes de pararse va a menos de 1,5 gajos por segundo.
-            if (r.m.forma >= 1 && r.m.speed(ti.lock - 0.2) > 1.5) fallas.push(`${caso}: 0,2 s antes de pararse va a ${r.m.speed(ti.lock - 0.2).toFixed(2)} gajos por segundo`);
+          // Sin parada falsa, la forma de siempre o más, también en el caso raro y en su extremo (vuelta 4: con 0,25 frenaba
+          // en seco; vuelta 5: el extremo bajaba hasta 0,49), y se para despacio: 0,2 s antes de pararse va a menos de 1,5
+          // gajos por segundo.
+          if (!falsa) {
+            if (r.m.forma < 1 - 1e-9) fallas.push(`${caso}: forma ${r.m.forma.toFixed(3)} con ${r.m.despues.toFixed(1)} gajos después de trabarse`);
+            if (r.m.speed(ti.lock - 0.2) >= 1.5) fallas.push(`${caso}: 0,2 s antes de pararse va a ${r.m.speed(ti.lock - 0.2).toFixed(2)} gajos por segundo`);
           }
         }
       }
@@ -418,5 +417,139 @@ describe("ruleta: sin trabarse ni amagar en quien ya ganó", () => {
         for (let t = 0; t <= ti.lock; t += 0.25) expect(b.m.pos(t)).toBe(a.m.pos(t));
       }
     }
+  });
+});
+
+describe("ruleta: el caso raro y su extremo", () => {
+  /**
+   * Un giro como lo arma `wheel-lugares.ts`, con los gajos de quien gana fuera de la cuenta de libres (`propio`), en la
+   * rueda de `n` personas con `rep` gajos cada una (con 1, sin repetir gajos; con más de veinticuatro, en grupos).
+   */
+  function giroCon(n: number, rep: number, seed: number, falsa: boolean, ti: TiemposGiro, tomados: ReadonlySet<number>) {
+    const rng = rngOf(seed);
+    const ciclo = n > 24 ? 24 : n;
+    const segs = n > 24 ? 24 : n * rep;
+    const quien = (g: number): number => ((g % ciclo) + ciclo) % ciclo;
+    const ganador = (seed * 7) % ciclo;
+    const startSeg = rng() * segs;
+    const winSeg = ganador + ciclo * Math.floor(rng() * (segs / ciclo));
+    const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
+    const evitar = tomados.size ? { evitar: (k: number): boolean => tomados.has(quien(Math.floor(landing) - k)), propio: (k: number): boolean => quien(Math.floor(landing) - k) === ganador } : {};
+    const m = planWheelMotion({ segs, ciclo, startSeg, landing, falsa, rng, tiempos: ti, ...evitar });
+    return { m, ciclo, ganador, quien, gajo: (t: number): number => Math.floor(startSeg + m.pos(t)) };
+  }
+
+  const otrosQue = (g: number, c: number): number[] => Array.from({ length: c }, (_, i) => i).filter((i) => i !== g);
+  const barajar = (rng: () => number, xs: number[]): number[] => {
+    const o = [...xs];
+    for (let i = o.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [o[i], o[j]] = [o[j] as number, o[i] as number];
+    }
+    return o;
+  };
+  /** Los tomados de cada patrón, de la semilla: nunca quien gana. */
+  const PATRONES: [string, (rng: () => number, g: number, c: number) => Set<number>][] = [
+    ["nadie", () => new Set()],
+    // Una racha de tomados justo detrás de quien gana, que deja uno, dos o tres libres.
+    ["una racha larga", (rng, g, c) => new Set(Array.from({ length: Math.max(1, c - 2 - Math.floor(rng() * 3)) }, (_, i) => (((g - 1 - i) % c) + c) % c))],
+    [
+      "un solo libre",
+      (rng, g, c) => {
+        const otros = otrosQue(g, c);
+        const libre = otros[Math.floor(rng() * otros.length)];
+        return new Set(otros.filter((i) => i !== libre));
+      },
+    ],
+    ["el 80 % tomado", (rng, g, c) => new Set(barajar(rng, otrosQue(g, c)).slice(0, Math.min(c - 2, Math.round(0.8 * (c - 1)))))],
+    ["el 95 % tomado", (rng, g, c) => new Set(barajar(rng, otrosQue(g, c)).slice(0, Math.min(c - 2, Math.round(0.95 * (c - 1)))))],
+    ["todos menos quien gana", (_rng, g, c) => new Set(otrosQue(g, c))],
+  ];
+  /** Las ruedas: con 8 y 12 personas, con y sin repetir gajos; con 18 y 24, sin repetir; con 40, en grupos. */
+  const RUEDAS: [number, number][] = [
+    [8, 1],
+    [8, 3],
+    [12, 1],
+    [12, 2],
+    [18, 1],
+    [24, 1],
+    [40, 1],
+  ];
+
+  /** Lo que más frena en el último tramo, en gajos por segundo cada segundo, mirado cada 1/240 s. */
+  function frenadoMaximo(m: { speed(t: number): number }, ti: TiemposGiro): number {
+    const dt = 1 / 240;
+    let max = 0;
+    for (let t = ti.creep; t + dt <= ti.lock; t += dt) max = Math.max(max, (m.speed(t) - m.speed(t + dt)) / dt);
+    return max;
+  }
+
+  it.each([
+    ["el giro de siempre (un Siguiente premio)", COMPLETO],
+    ["un giro de lugar", TIEMPOS_LUGAR],
+    ["el último giro", TIEMPOS_ULTIMO],
+  ] as [string, TiemposGiro][])("%s: con rachas largas y casi todos tomados, nunca frena en seco ni más fuerte que un giro normal", (_nombre, ti) => {
+    // Vuelta 5 de la revisión de la rama: en el extremo del caso raro la forma bajaba hasta 0,49 y la rueda frenaba en
+    // seco (123,6 gajos por segundo cada segundo contra 17,1 de un giro normal). Ahora la forma nunca baja de la de
+    // siempre: el extremo va en dos partes y frena desde la traba (`enDosPartes`).
+    const resto = (ti.lock - ti.hold) / (ti.lock - ti.creep);
+    const Dc = ti.lock - ti.creep;
+    const fallas: string[] = [];
+    let normal = 0;
+    const forzados: { caso: string; frena: number }[] = [];
+    const extremosPorN = new Map<number, number>();
+    for (const [n, rep] of RUEDAS) {
+      for (const [patron, tomar] of PATRONES) {
+        for (let seed = 1; seed <= 100; seed++) {
+          for (const falsa of [false, true]) {
+            const ciclo = n > 24 ? 24 : n;
+            const tomados = tomar(rngOf(seed + 7000), (seed * 7) % ciclo, ciclo);
+            const r = giroCon(n, rep, seed, falsa, ti, tomados);
+            const caso = `n ${n}${rep > 1 ? ` con ${rep} gajos cada una` : ""}, ${patron}, semilla ${seed}${falsa ? " con amague" : ""}`;
+            if (r.quien(r.gajo(ti.lock)) !== r.ganador) fallas.push(`${caso}: no para en el ganador`);
+            if (tomados.has(r.quien(r.gajo(ti.hold)))) fallas.push(`${caso}: se traba en quien ya ganó`);
+            if (r.m.speed(ti.creep + 0.01) >= W0) fallas.push(`${caso}: el último tramo arranca a ${r.m.speed(ti.creep + 0.01).toFixed(1)} gajos por segundo`);
+            const hasta = falsa ? ti.hold : ti.lock;
+            for (let t = ti.creep; t + 0.02 <= hasta; t += 0.02) {
+              if (r.m.speed(t + 0.02) > r.m.speed(t) + 1e-9) {
+                fallas.push(`${caso}: acelera en el último tramo a los ${t.toFixed(2)} s`);
+                break;
+              }
+            }
+            if (falsa) continue;
+            // Sin saltos de velocidad, tampoco en la traba, donde se empalman las dos partes del extremo.
+            if (Math.abs(r.m.speed(ti.hold - 1e-7) - r.m.speed(ti.hold + 1e-7)) > 1e-3) fallas.push(`${caso}: salta la velocidad al trabarse`);
+            // La forma de siempre o más, y se para despacio: 0,2 s antes de pararse, a menos de 1,5 gajos por segundo.
+            if (r.m.forma < 1 - 1e-9) fallas.push(`${caso}: forma ${r.m.forma.toFixed(3)}`);
+            if (r.m.speed(ti.lock - 0.2) >= 1.5) fallas.push(`${caso}: 0,2 s antes de pararse va a ${r.m.speed(ti.lock - 0.2).toFixed(2)} gajos por segundo`);
+            const frena = frenadoMaximo(r.m, ti);
+            if (!r.m.forzado) normal = Math.max(normal, frena);
+            else forzados.push({ caso, frena });
+            // El extremo es exactamente cuando sumar vueltas haría arrancar más rápido que a fondo: con una sola curva desde
+            // el último tramo, la primera cantidad de vueltas enteras que llega a la forma de siempre arranca más rápido.
+            const formaDeUnaCurva = (l: number): number => Math.log(l / r.m.despues) / Math.log(1 / resto) - 1;
+            const span = ciclo * Math.ceil(8 / ciclo);
+            if (r.m.extremo) {
+              extremosPorN.set(n, (extremosPorN.get(n) ?? 0) + 1);
+              let l = r.m.L;
+              while (formaDeUnaCurva(l) < 1) l += span;
+              while (l - span >= L_MIN && formaDeUnaCurva(l - span) >= 1) l -= span;
+              const arranque = ((formaDeUnaCurva(l) + 1) * l) / Dc;
+              if (arranque <= W0) fallas.push(`${caso}: va en dos partes, y con la forma de siempre arrancaba a ${arranque.toFixed(1)}`);
+            } else if (r.m.forzado && Math.abs(formaDeUnaCurva(r.m.L) - r.m.forma) > 1e-9) {
+              fallas.push(`${caso}: forzado sin extremo, y no frena con una sola curva`);
+            }
+          }
+        }
+      }
+    }
+    expect(fallas.slice(0, 5)).toEqual([]);
+    // Ninguno forzado frena más fuerte que el giro normal que más frena, en estos mismos tramos.
+    const peor = forzados.reduce((a, b) => (b.frena > a.frena ? b : a), { caso: "ninguno", frena: 0 });
+    expect(peor.frena, `${peor.caso}: frena ${peor.frena.toFixed(2)} contra ${normal.toFixed(2)} de un giro normal`).toBeLessThanOrEqual(normal);
+    // Y la prueba mira lo que dice mirar: forzados, extremos, y extremos sin grupos con 12 y 18 personas.
+    expect(forzados.length).toBeGreaterThan(200);
+    expect(extremosPorN.get(12) ?? 0).toBeGreaterThan(0);
+    expect(extremosPorN.get(18) ?? 0).toBeGreaterThan(10);
   });
 });
