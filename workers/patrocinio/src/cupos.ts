@@ -228,10 +228,11 @@ export const PURGA_USO_MS = 35 * DIA_MS;
 export const VENTANA_MISMO_SORTEO_MS = 3 * DIA_MS;
 
 /**
- * Cuánto sigue `/cupo` anunciando la devolución que acaba de hacer. El tope de una por cuenta al día queda lleno con esa
- * misma devolución, y el aviso tiene que darle tiempo al sitio para verla y reintentar en lugar de mandar a escribir.
+ * Cuánto cuenta una devolución automática como reciente en `/cupo` (`devueltoReciente`). El tope de una por cuenta al
+ * día queda lleno con esa misma devolución, y el sitio tiene que poder decir que el sorteo ya volvió en lugar de mandar a
+ * escribir. No promete nada del futuro.
  */
-export const ANUNCIO_DEVOLUCION_RECIENTE_MS = 15 * 60_000;
+export const DEVOLUCION_RECIENTE_MS = 15 * 60_000;
 
 /** Por qué un sello que entró tarde quedó para devolverlo a mano (`anotarPorDevolver`): un tope, o el de cada sorteo sin su tabla. */
 export type MotivoPorDevolver = "tope" | "tope-general" | "mismo-sorteo" | "sin-tope-por-sorteo";
@@ -728,7 +729,7 @@ export class Cupos {
   /**
    * Qué tope de devoluciones está lleno ahora para esta cuenta, o `null` si ninguno: `tope` si la cuenta ya tuvo `tope`
    * devoluciones en las últimas 24 horas, y `tope-general` si el portero ya hizo `topeGeneral` entre todas las cuentas.
-   * Lo usan `devolverSelloTardio`, para no devolver, y `anunciarDevolucion`, para decidir qué promete `/cupo`.
+   * Lo usan `devolverSelloTardio`, para no devolver, y `prometeDevolucion`, para no prometer en `/cupo` lo que no va a pasar.
    */
   topeDeDevoluciones(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number }): "tope" | "tope-general" | null {
     if (this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND ms > ?", cuenta, ahora - DIA_MS) >= d.tope) return "tope";
@@ -738,34 +739,24 @@ export class Cupos {
   }
 
   /**
-   * Si `/cupo` anuncia que un sello tardío de esta cuenta vuelve solo. Una devolución automática recién hecha mantiene
-   * el anuncio durante `ANUNCIO_DEVOLUCION_RECIENTE_MS`, aunque haya llenado el tope de la cuenta con ella. Después,
-   * cualquier sorteo devuelto o apartado dentro de `VENTANA_MISMO_SORTEO_MS` lo corta: `/cupo` no recibe la huella de la
-   * próxima lista, así que no puede prometer que esa lista no chocará con la regla de una devolución por sorteo. El tope
-   * general siempre corta, también durante el margen. Sin la tabla, nada se promete.
+   * Si un sello tardío NUEVO de esta cuenta volvería solo. Es solo la promesa para lo que viene, y nunca dice que algo
+   * ya volvió (eso es `devolvioReciente`). Es `false` con el tope de la cuenta o el general lleno, con la tabla del tope
+   * de cada sorteo sin crear, y con cualquier fila de la cuenta en `sorteos_devueltos` dentro de la ventana de
+   * `VENTANA_MISMO_SORTEO_MS`, devuelta o apartada: `/cupo` no recibe la huella de la próxima lista, así que no puede
+   * descartar que choque con la regla de una devolución por sorteo.
    */
-  anunciarDevolucion(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number }): boolean {
+  prometeDevolucion(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number }): boolean {
     if (this.sinSorteosDevueltos) return false;
-    // `topeDeDevoluciones` informa primero el tope de la cuenta. El anuncio mira el general por separado para que
-    // una devolución reciente no lo tape cuando los dos están llenos.
-    const generalLleno =
-      d.topeGeneral !== undefined && this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE ms > ?", ahora - DIA_MS) >= d.topeGeneral;
-    if (generalLleno) return false;
-    const tope = this.topeDeDevoluciones(cuenta, ahora, d);
-    const ultimo = this.filas(
-      [
-        "SELECT s.ms AS ms, d.hash AS automatica FROM sorteos_devueltos s",
-        "LEFT JOIN devoluciones d ON d.hash = s.hash",
-        "WHERE s.cuenta = ? AND s.ms > ? ORDER BY s.ms DESC, s.rowid DESC LIMIT 1",
-      ].join(" "),
-      cuenta,
-      ahora - VENTANA_MISMO_SORTEO_MS,
-    )[0];
-    if (ultimo) {
-      const automatica = ultimo.automatica !== null && ultimo.automatica !== undefined;
-      return automatica && Number(ultimo.ms) > ahora - ANUNCIO_DEVOLUCION_RECIENTE_MS;
-    }
-    return tope === null;
+    if (this.topeDeDevoluciones(cuenta, ahora, d) !== null) return false;
+    return this.numero("SELECT COUNT(*) AS n FROM sorteos_devueltos WHERE cuenta = ? AND ms > ?", cuenta, ahora - VENTANA_MISMO_SORTEO_MS) === 0;
+  }
+
+  /**
+   * Si la última devolución automática de esta cuenta fue hace `DEVOLUCION_RECIENTE_MS` o menos. No promete nada del
+   * futuro: deja que el sitio diga que el sorteo ya volvió aunque esa misma devolución haya llenado el tope.
+   */
+  devolvioReciente(cuenta: string, ahora: number): boolean {
+    return this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND ms > ?", cuenta, ahora - DEVOLUCION_RECIENTE_MS) > 0;
   }
 
   /**

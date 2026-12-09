@@ -187,8 +187,8 @@ describe("una devolución por cuenta en 24 horas", () => {
     const org = s.admitida(2);
     await entraTardeYSeCierra(s, m, selloDeLista(org, 50, 100));
     expect(s.quedan(org)).toBe(2);
-    // La devolución recién hecha no apaga su propio anuncio aunque haya llenado el tope de la cuenta.
-    expect((await m.cupoDe(org.publicKey())).cuerpo.devuelve).toBe(true);
+    // El tope quedó lleno: no se promete otra. La que acaba de volver se cuenta aparte, en `devueltoReciente`.
+    expect((await m.cupoDe(org.publicKey())).cuerpo).toMatchObject({ devuelve: false, devueltoReciente: true });
     const segunda = selloDeLista(org, 51, 101);
     await entraTardeYSeCierra(s, m, segunda);
     expect(s.quedan(org)).toBe(1);

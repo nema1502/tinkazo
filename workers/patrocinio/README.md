@@ -142,14 +142,16 @@ de la app), y con `motivo:"pollar"` (y `rige:"pollar"`) si se devolvió a Pollar
 que el sitio ofrezca un patrocinio que va a dar `503`, y si `rige` es `pollar` el sitio usa a Pollar sin intentar el
 portero (que daría `503`). Un fallo al leer la llave sale en la bitácora (`wrangler tail`), nunca con la llave. Una
 cuenta mal escrita da `400 {motivo:"cuenta"}`. Desde el portero que devuelve los sellos tardíos (abajo), `/cupo` suma
-`devuelve`, sin cambiar nada de lo que ya mandaba. Después de una devolución automática queda en `true` durante 15
-minutos (`ANUNCIO_DEVOLUCION_RECIENTE_MS`), aunque esa misma devolución haya llenado el tope de la cuenta, así el
-sitio no apaga el aviso de lo que ya volvió. Fuera de ese margen es `true` solo si los topes del día están libres y la
-cuenta no tiene ninguna fila en `sorteos_devueltos` dentro de la ventana de tres días. Como `/cupo` no recibe la
-huella de la próxima lista, cualquiera de esas filas lo deja en `false`, también una apartada por un tope. El tope
-general lleno y la falta de la tabla siempre lo dejan en `false`. Se mira después de asentar los sellos en el aire de
-la cuenta. El sitio promete esa devolución solo con `true`, porque puede estar delante de un portero de antes, que no
-la hace, o de uno que ya sabe que no la va a hacer.
+`devuelve` y `devueltoReciente`, sin cambiar nada de lo que ya mandaba. Dicen cosas distintas. **`devuelve` es solo la
+promesa para el próximo sello**: `true` únicamente si un sello tardío nuevo de esa cuenta volvería solo. Es `false` con
+el tope de la cuenta o el general lleno, con la tabla del tope de cada sorteo sin crear y con cualquier fila de la
+cuenta en `sorteos_devueltos` dentro de la ventana de tres días (`VENTANA_MISMO_SORTEO_MS`), devuelta o apartada por
+un tope, porque `/cupo` no recibe la huella de la próxima lista y no puede descartar `mismo-sorteo`. Se mira después de
+asentar los sellos en el aire de la cuenta. **`devueltoReciente` no promete nada**: es `true` si la última devolución
+automática de la cuenta (la tabla `devoluciones`) fue hace 15 minutos o menos (`DEVOLUCION_RECIENTE_MS`). Con el tope
+de una por cuenta, esa misma devolución deja `devuelve:false` y `devueltoReciente:true`, y el sitio dice que el sorteo
+ya volvió en lugar de mandar a escribir. El sitio promete que vuelve solo únicamente con `devuelve:true`, porque puede
+estar delante de un portero de antes, que no la hace, o de uno que ya sabe que no la va a hacer.
 
 **Si la red la rechaza sin que entre, el cupo vuelve; si entró y falló, se pagó y cuenta, salvo un sello que el contrato rechazó por entrar tarde, que se le devuelve a la cuenta** (abajo, «El sello que entró tarde»). Lo que queda en el aire lo resuelve una alarma del objeto cada 20 s (`getTransaction` por el hash interno; si no apareció y pasaron 10 minutos del vencimiento, no entró nunca y se devuelve; el margen es largo porque un RPC atrasado puede decir que no la ve cuando sí entró). **La alarma se pide apenas se reserva**, antes de importar la llave y de mandar, y un objeto que arranca con cosas en el aire la vuelve a armar: una reserva de un objeto que murió en el medio se resuelve contra la red o se devuelve al vencer, no queda colgada. Entre un reintento y otro, antes de reenviar se mira si la red ya la cerró.
 
@@ -178,7 +180,7 @@ Lo pendiente no espera: `porDevolver24h` cuenta solo las filas del último día,
 
 **No hace falta migrar la base.** Las tablas de la devolución (`devoluciones`, `devoluciones_pendientes` y `sorteos_devueltos`) se crean solas al arrancar el objeto (`CREATE TABLE IF NOT EXISTS`) y no se agrega ninguna columna a las tablas que ya existen. `sorteos_devueltos` llegó con el tope de cada sorteo (issue 352): en el portero ya desplegado nace vacía, así que un sorteo devuelto antes de ese despliegue no cuenta como ya devuelto. Las devoluciones de antes sí cuentan para los topes del día, que se leen de `devoluciones`. Volver a la versión anterior tampoco rompe nada: esas tablas quedan sin usar. Si `sorteos_devueltos` no se pudiera crear al arrancar (la base llena o rota), el objeto arranca igual, pero ningún sello que entró tarde vuelve solo: sin esa tabla no se puede mirar el tope de cada sorteo, así que cada devolución queda para hacerla a mano (`sin-tope-por-sorteo`, arriba). Queda a la vista de quien opera: el registro dice `error-config` con `faltaAltas: ["tablas-sorteos-devueltos"]` y el error, y el estado trae `devolucionesAMano: true`, junto a `devueltos24h` y `porDevolver24h`, en las dos redes y con las altas prendidas o apagadas. No va en el `faltaAltas` del estado, porque no hay ninguna variable mal escrita y no queda nada cerrado: la vigilancia lo avisa con su propio correo, Las devoluciones de sellos quedan a mano. El exporte trae esa tabla vacía.
 
-**El orden del despliegue no importa**: sitio y portero pueden subir en cualquier orden. La pantalla promete la devolución solo con el anuncio de `/cupo`, y aun así dice a dónde escribir si no vuelve, porque hay casos en que no vuelve sola (abajo). La inexactitud del sitio de antes con el portero nuevo es la de hoy y queda a favor de la persona. El sitio promete la devolución solo si `/cupo` trae `devuelve:true` (un portero de antes no lo manda, y el sitio de antes no lo lee: el campo se suma sin tocar nada de lo que ya iba), y solo cuenta los intentos que entraron a la cadena y fallaron ahí, nunca los que fallaron en la simulación ni los que el portero rechazó antes de reservar, que no gastaron nada. Después de un sello que entró tarde y falló:
+**El orden del despliegue no importa**: sitio y portero pueden subir en cualquier orden. La pantalla promete la devolución solo con el anuncio de `/cupo`, y aun así dice a dónde escribir si no vuelve, porque hay casos en que no vuelve sola (abajo). La inexactitud del sitio de antes con el portero nuevo es la de hoy y queda a favor de la persona. El sitio promete la devolución solo si `/cupo` trae `devuelve:true`, y dice que ya volvió solo si trae `devueltoReciente:true` (un portero de antes no manda ninguno de los dos, y el sitio de antes no los lee: los campos se suman sin tocar nada de lo que ya iba), y solo cuenta los intentos que entraron a la cadena y fallaron ahí, nunca los que fallaron en la simulación ni los que el portero rechazó antes de reservar, que no gastaron nada. Después de un sello que entró tarde y falló:
 
 | Combinación | Qué pasa con el sorteo | Qué ve la persona |
 |---|---|---|
@@ -188,19 +190,22 @@ Lo pendiente no espera: `porDevolver24h` cuenta solo las filas del último día,
 
 Con el tope de la cuenta o el de todo el portero lleno, `/cupo` manda `devuelve:false` y el sitio no promete nada,
 como con un portero de antes: si la cuenta quedó en cero, que la lista no quedó sellada, que un intento alcanzó a
-enviarse y usó un sorteo oficial y a dónde escribir, sin afirmar la causa y nunca Se te acabaron. La única excepción
-del tope de la cuenta son los 15 minutos después de su última devolución automática, para no apagar el aviso de lo que
-ya volvió. El tope de cada sorteo se anticipa de forma conservadora: una fila de la cuenta dentro de la ventana de
-tres días deja `devuelve:false` fuera de ese margen, porque `/cupo` no sabe qué lista se va a sellar. Lo que puede
-quedar sin devolver aunque se haya prometido queda para devolver a mano, y por eso el texto con la devolución dice a
-dónde escribir si no vuelve:
+enviarse y usó un sorteo oficial y a dónde escribir, sin afirmar la causa y nunca Se te acabaron. La excepción son los
+15 minutos después de la última devolución automática de la cuenta: `devueltoReciente:true` hace que el sitio diga que
+el sorteo oficial de ese intento ya volvió a la cuenta (`selloTardeSinSorteosDevuelto` y `selloTardeAvisoDevuelto`),
+sin prometer otro y con a dónde escribir si no lo ve. El tope de cada sorteo se anticipa de forma conservadora: una fila
+de la cuenta dentro de la ventana de tres días deja `devuelve:false`, porque `/cupo` no sabe qué lista se va a sellar.
+Lo que puede quedar sin devolver aunque se haya prometido queda para devolver a mano, y por eso el texto con la
+devolución dice a dónde escribir si no vuelve:
 
 - un tope que se llenó entre la respuesta de `/cupo` y el cierre del sello,
 - un sorteo que ya se había devuelto,
 - una falla que no se pudo probar,
 - el segundo intento que entra tarde en el mismo sellado. El sitio reintenta solo con la misma lista y otra ronda, así que con la red lenta pueden entrar tarde dos intentos del mismo clic: el primero vuelve solo y el segundo no (es el mismo sorteo, y la cuenta ya tuvo su devolución del día). Si la cuenta tenía un solo sorteo, el último intento la encuentra en cero.
 
-Después de desplegar el portero con la devolución, comprobar que `/cupo?cuenta=<una cuenta>` trae `devuelve:true` (con una cuenta sin devoluciones en el día y el portero por debajo de su tope, que recién desplegado lo está) y que `estado` trae `devueltos24h` y `porDevolver24h` (en cero). Volver atrás es desplegar la versión anterior: `/cupo` deja de mandar `devuelve` y el sitio, en el pedido siguiente, deja de prometer la devolución.
+Después de desplegar el portero con la devolución, comprobar que `/cupo?cuenta=<una cuenta>` trae `devuelve:true` y `devueltoReciente:false` (con una cuenta sin devoluciones en los últimos 3 días y el portero por debajo de su tope, que recién desplegado lo está) y que `estado` trae `devueltos24h` y `porDevolver24h` (en cero). Volver atrás es desplegar la versión anterior: `/cupo` deja de mandar `devuelve` y `devueltoReciente`, y el sitio, en el pedido siguiente, deja de prometer la devolución y de decir que ya volvió.
+
+**Unir el sitio no despliega el portero, y el sitio funciona con el portero viejo y con el nuevo.** Con un portero que no manda `devueltoReciente` el sitio se porta como antes: promete que vuelve solo con `devuelve:true` y, si no, manda a escribir. El texto de que el sorteo ya volvió aparece recién cuando el portero nuevo está desplegado (desde `workers/patrocinio`, a mano). El orden no importa.
 
 ## La llave acotada
 
