@@ -55,6 +55,13 @@
  * después. Un avance largo se traba más rápido que uno corto, y el que se
  * queda, más despacio que todos, como en el giro de siempre. Esconderlo
  * pediría trabarse en un tomado o mover la hora de la traba.
+ *
+ * Se acepta como algo propio del final de la ruleta (9 de diciembre de 2026,
+ * docs/juegos.md, Varios premios): ya con un premio, trabada rápido el trabado
+ * no gana nunca. El caso forzado se traba más rápido todavía (mediana 7,84
+ * gajos por segundo de juego contra 1,33 de un avance normal y 0,35 del que se
+ * queda, en el Siguiente premio) y deja al relator sin ventana, pero no dice a
+ * quién gana más que cualquier avance rápido.
  */
 import { COMPLETO, NOMBRA_BAJO_DE, type TiemposGiro } from "./wheel-beats";
 
@@ -276,7 +283,8 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
         (j, l) => avance(j, u, 1, 0.12, 0.88) <= l * resto ** (Q_MIN + 1),
         (j, l) => aguantaElArrastre(forma(l, tras(j, l)), l, ti.lock - ti.creep),
         // El caso raro: vueltas enteras hasta la forma de siempre mientras no arranque más rápido que a fondo, y solo si ni
-        // así entra, la forma más pareja que haga falta, no menos de `Q_PISO`.
+        // así entra, la forma más pareja que haga falta, no menos de `Q_PISO`. Se traba más rápido que un avance normal y
+        // sin ventana para nombrar: es la física del final (arriba, y docs/juegos.md), aceptada, no un delator más.
         (j) => {
           while (forma(L, trasRaro(j, L)) < Q_MIN && L + span <= L_LIMITE && arranqueRaro(j, L + span) <= W0) L += span;
           while (forma(L, trasRaro(j, L)) < Q_PISO && L + span <= L_LIMITE && arranqueRaro(j, L + span) <= W0) L += span;
