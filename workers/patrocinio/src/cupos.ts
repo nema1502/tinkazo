@@ -227,13 +227,6 @@ export const PURGA_USO_MS = 35 * DIA_MS;
  */
 export const VENTANA_MISMO_SORTEO_MS = 3 * DIA_MS;
 
-/**
- * Cuánto cuenta una devolución automática como reciente en `/cupo` (`devueltoReciente`). El tope de una por cuenta al
- * día queda lleno con esa misma devolución, y el sitio tiene que poder decir que el sorteo ya volvió en lugar de mandar a
- * escribir. No promete nada del futuro.
- */
-export const DEVOLUCION_RECIENTE_MS = 15 * 60_000;
-
 /** Por qué un sello que entró tarde quedó para devolverlo a mano (`anotarPorDevolver`): un tope, o el de cada sorteo sin su tabla. */
 export type MotivoPorDevolver = "tope" | "tope-general" | "mismo-sorteo" | "sin-tope-por-sorteo";
 
@@ -752,11 +745,12 @@ export class Cupos {
   }
 
   /**
-   * Si la última devolución automática de esta cuenta fue hace `DEVOLUCION_RECIENTE_MS` o menos. No promete nada del
-   * futuro: deja que el sitio diga que el sorteo ya volvió aunque esa misma devolución haya llenado el tope.
+   * Si el sorteo de ESTE sello (el hash que mandó el sitio) volvió de verdad: una fila de la cuenta en `devoluciones`.
+   * Un sello apartado para devolver a mano (`devoluciones_pendientes`) no cuenta, y tampoco una devolución de otro sello
+   * de la misma cuenta. No promete nada del futuro: dice lo que ya pasó con ese intento.
    */
-  devolvioReciente(cuenta: string, ahora: number): boolean {
-    return this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND ms > ?", cuenta, ahora - DEVOLUCION_RECIENTE_MS) > 0;
+  devueltoEste(cuenta: string, hash: string): boolean {
+    return this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND hash = ?", cuenta, hash.toLowerCase()) > 0;
   }
 
   /**
