@@ -147,6 +147,31 @@ describe("el plan de cada giro", () => {
     }
   });
 
+  it("cada Siguiente premio gira con el azar de su lugar: no es un calco del primero ni se traba en quien ya ganó", () => {
+    // El show de un premio del lugar k (`lugarDelShow`): los tramos de siempre, el azar del lugar y los anteriores tomados.
+    const gen = sembrar(31337);
+    let iguales = 0;
+    let rondas = 0;
+    for (const n of [5, 18, 60]) {
+      const rueda = ruedaDe(n);
+      for (let i = 0; i < 120; i++) {
+        const ronda = hex(gen);
+        const w = ganadores(ronda, n, 3);
+        const primero = planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: w[0] as number });
+        for (const lugar of [2, 3]) {
+          const tomados = new Set(w.slice(0, lugar - 1));
+          const g = planGiro({ rng: azarDelLugar(ronda, lugar), rueda, ganador: w[lugar - 1] as number, tomados });
+          rondas++;
+          if (g.startSeg === primero.startSeg || (g.arco === primero.arco && g.mov.L === primero.mov.L)) iguales++;
+          expect(gajoTomado(rueda, Math.floor(flecha(g, g.tiempos.hold)), tomados), `n ${n} lugar ${lugar}`).toBe(false);
+          expect(personasDe(rueda, unidadDe(rueda, Math.floor(flecha(g, g.tiempos.lock))))).toContain(w[lugar - 1]);
+        }
+      }
+    }
+    expect(iguales).toBe(0);
+    expect(rondas).toBe(720);
+  });
+
   it("la misma ronda da los mismos giros, y cada premio tiene su azar", () => {
     const ronda = "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829";
     const a = show(ronda, 18, 3);

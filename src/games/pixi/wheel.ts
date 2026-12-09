@@ -198,7 +198,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   /** El número de premio de quien ya ganó o gana en este show: el de su medalla. */
   const numeroDe = new Map<number, number>();
   anteriores.forEach((p, j) => numeroDe.set(p, j + 1));
-  vueltas.forEach((W) => numeroDe.set(W.plan.ganador, W.k + 1));
+  if (giros > 1) vueltas.forEach((W) => numeroDe.set(W.plan.ganador, W.k + 1));
   /** Si la persona `p` ya ganó a esta altura del show: antes de este show, o en un giro con su marca. */
   const ganoYa = (p: number): boolean => anterioresSet.has(p) || vueltas.some((W) => W.didMarca && W.plan.ganador === p);
   /** Si el gajo `k` es de quien ya ganó antes del giro en curso (con grupos, si ya ganaron todos los de su gajo). */
