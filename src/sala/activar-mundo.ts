@@ -18,8 +18,8 @@ export const LLAVE_AUTO_HEX = Buffer.from(LLAVE_AUTO_PRIVADA).toString("hex");
 export const LLAVE_AUTO_PUBLICA = Buffer.from(ed25519.getPublicKey(LLAVE_AUTO_PRIVADA)).toString("hex");
 export const HORA_DE_LA_PRUEBA = Date.UTC(2026, 10, 21, 15, 0, 0);
 /**
- * El corte de las campañas de cuentas en la prueba (la primera vez que corrió la sala que ya no las activa solas): dos horas
- * antes de la hora de la prueba. El pago de `pagoCompleto` es de una hora antes, después del corte: no activa una de cuentas.
+ * El corte histórico de las campañas de cuentas: dos horas antes de la hora de la prueba. Sirve para comprobar que un pago
+ * anterior tampoco activa una de cuentas si su nota no figura ya como de cuentas.
  */
 export const CORTE_DE_LA_PRUEBA = HORA_DE_LA_PRUEBA - 2 * 3_600_000;
 const DIA_S = 86_400;

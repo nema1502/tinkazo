@@ -236,7 +236,8 @@ describe("los fondos de una campaña de personas", () => {
     m.horizon.saldo = "100.0000000";
     expect((await m.activar(pedido({}))).status).toBe(409);
     expect((await m.activar(pedido({ identidad: "cuenta" }))).status).toBe(409);
-    // Solo se miran los pagos de antes del corte (el de la prueba es de después), y el portero no da ningún acceso.
+    // La nota no figura como de cuentas: sale antes de mirar la red y el portero no da ningún acceso.
+    expect(m.horizon.paginasPedidas).toBe(0);
     expect(m.portero.llamadas).toEqual([]);
   });
 });
