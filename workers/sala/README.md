@@ -567,8 +567,9 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
 
    Antes de desplegar, se listan los eventos de campañas de cuentas pendientes con un pago a la cuenta de Tinkazo en los últimos
    30 días y sin la nota tomada como de cuentas, y a cada uno se le devuelve el total o se le firma a mano. Se encuentran como dice
-   Cómo se cuentan las campañas pagadas sin activar, en `docs/operacion.md`: los pagos de los últimos 30 días cuyo evento no tiene
-   fila en `campanas_de_cuenta`. Si el pago no deja saber la forma, se le pregunta a quien la armó.
+   Cómo se cuentan las campañas pagadas sin activar, en `docs/operacion.md`, con sus dos grupos: los pagos de los últimos 30 días
+   cuya nota no está en `activar_nota` (se busca a quien organiza por la cuenta que pagó) y las notas de `activar_nota` sin fila en
+   `campanas_de_cuenta`. Si el pago no deja saber la forma, se le pregunta a quien la armó.
 
    Pasados los 31 días la nota se libera, como antes, y para entonces el pago ya no cuenta (paso 5): una campaña de cuentas
    activada hace más de 30 días tampoco se volvía a activar con la sala de antes. El panel no cobra un borrador de cuentas (ver Lo
