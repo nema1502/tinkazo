@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { T } from "../i18n";
+import { T, setPickSeed } from "../i18n";
 
 /**
  * El recorte del resultado y de las pantallas sueltas del 20 de noviembre de 2026 (docs/ux.md, El resultado): cuatro
@@ -78,6 +78,32 @@ describe("las cadenas del resultado, más cortas", () => {
     }
     // El inglés, sin tildes ni eñes.
     for (const texto of [T.en.gcWheelMany, T.en.gcWheelPodio]) expect(texto).toMatch(/^[\x20-\x7e]+$/);
+  });
+
+  it("la marca de cada premio de la ruleta (cWheelPremio): sus variantes en es y en, con el número y el nombre (issue 424)", () => {
+    const AZARES = [0, 0.34, 0.67, 0.99];
+    const dichas = (lang: "es" | "en"): string[] =>
+      AZARES.flatMap((azar) => {
+        setPickSeed(() => azar);
+        return [T[lang].cWheelPremio(1, "Ana Vargas"), T[lang].cWheelPremio(3, "Beto")];
+      });
+    try {
+      const es = dichas("es");
+      const en = dichas("en");
+      expect(new Set(es)).toEqual(new Set(["¡El premio 1 es para Ana Vargas!", "¡Ana Vargas se lleva el premio 1!", "¡El premio 3 es para Beto!", "¡Beto se lleva el premio 3!"]));
+      expect(new Set(en)).toEqual(new Set(["Prize 1 goes to Ana Vargas!", "Ana Vargas takes prize 1!", "Prize 3 goes to Beto!", "Beto takes prize 3!"]));
+      for (const texto of [...es, ...en]) {
+        // Solo el signo de exclamación de todas las líneas del relator: nada de punto y coma, rayas, comillas angulares,
+        // punto medio ni flechas.
+        expect(texto).not.toMatch(/[;—·«»→←]/);
+        // Ninguna línea nueva del relator con última, last ni final (audit-emocion la cuenta como pasada vacía).
+        expect(texto).not.toMatch(/última|ultima|last|final/i);
+      }
+      // El inglés, sin tildes ni eñes (los nombres de la prueba son ASCII).
+      for (const texto of en) expect(texto).toMatch(/^[\x20-\x7e]+$/);
+    } finally {
+      setPickSeed(null);
+    }
   });
 
   it("ninguna cadena nueva lleva signos de exclamación, punto y coma ni raya larga", () => {
