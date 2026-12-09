@@ -255,11 +255,16 @@ describe("antes de la hora de cierre la cuenta que dice el celular no cambia nad
     vi.unstubAllGlobals();
   });
 
-  it("una persona nueva que dice la cuenta de otra se anota con la suya, la que da el proveedor", async () => {
+  it("una persona nueva que dice la cuenta de otra se anota con la suya, la que da el proveedor, y la fila de la otra no cambia", async () => {
+    const filaDeAna = (): unknown => mundo.ejecutar(`sala:${sala.id}`, "SELECT n, cuenta, d, llave FROM equipos WHERE cuenta = ?", ana.cuenta);
+    const antes = filaDeAna();
+    // Una sesión de Beto con la cuenta de Ana en el cuerpo.
     const beto = personaDePrueba(mundo, 2);
     const r = await altaDe(mundo, sala.id, beto, { cuerpo: { cuenta: ana.cuenta } });
     expect(r.status).toBe(201);
     expect(await r.json()).toEqual({ cuenta: beto.cuenta });
+    expect(filaDeAna()).toEqual(antes);
+    expect(mundo.ejecutar(`sala:${sala.id}`, "SELECT cuenta FROM equipos ORDER BY n")).toEqual([{ cuenta: ana.cuenta }, { cuenta: beto.cuenta }]);
   });
 
   it("una sesión que no sirve sigue dando sesion, con la cuenta que sea", async () => {
