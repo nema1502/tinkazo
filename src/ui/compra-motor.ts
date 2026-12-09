@@ -581,9 +581,9 @@ export class CompraDeVerdad implements MotorDeCompra {
           const c = await this.o.portero.pago(aMedias.orden);
           if (!c.ok) {
             if (esDeSesion(c)) return { ...s, sesionVencida: true };
-            throw new SinRed();
-          }
-          if (c.datos.pagada) {
+            // Un error definitivo no cambia al probar otra vez: con plata recibida, la ayuda con el número de la orden.
+            if (![400, 404, 409, 410].includes(c.estado)) throw new SinRed();
+          } else if (c.datos.pagada) {
             this.olvidarQueSalio(aMedias.nota);
             return this.listo(s, c.datos.sorteos.quedan);
           }

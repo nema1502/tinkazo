@@ -533,7 +533,8 @@ describe("el aviso de carga arregla solo lo que se puede arreglar sin preguntar"
     const p = pantallaDeCompra({ ...r, ahora: AHORA });
     expect(p.id).toBe("pago-raro");
     expect(p.donde).toBe("compraDondeCuenta");
-    expect(p.numero).not.toBe("MEDI4567");
+    // El número de la compra es el de la orden del paquete, no el de la orden a medias del aviso.
+    expect(p.numero).toBe(ID_DEL_PAQUETE.slice(-8).toUpperCase());
     expect(m.pagos).toEqual([]);
   });
 
@@ -999,6 +1000,42 @@ describe("un pago a medias de la orden del paquete: nadie ve, copia ni firma el 
     const sinSesion = conYaTieneAcceso(otra, async () => no(401, "sesion", { clave: "clErrSesion" }));
     expect(id(await mirarHastaQueCambie(sinSesion, sinSesion.inicio()))).toBe("sesion");
     expect(alQrDelBanco(otra)).toBe(false);
+  });
+
+  it.each([400, 404, 409, 410])(
+    "con la orden a medias y ya tiene acceso, un %i al preguntar el pago muestra la ayuda con su número",
+    async (estado) => {
+      const m = mundoNuevo();
+      m.recibido = "4";
+      const mo = conYaTieneAcceso(m, async (x) => {
+        m.llamadas.push(`pago:${x}`);
+        return no(estado, "definitivo");
+      });
+      const r = await mo.hacer("reintentar", mo.inicio(), aviso());
+      const p = pantallaDeCompra({ ...r, ahora: AHORA });
+      expect(m.llamadas).toContain(`pago:${ID_DEL_PAQUETE}`);
+      expect(r.pago).toEqual({ fase: "raro", orden: ID_DEL_PAQUETE });
+      expect(p.id).toBe("pago-raro");
+      expect(p.donde).toBe("compraDondeTinkazo");
+      expect(p.numero).toBe(ID_DEL_PAQUETE);
+      expect(alQrDelBanco(m)).toBe(false);
+      expect(m.pagos).toEqual([]);
+    },
+  );
+
+  it("con la orden a medias y ya tiene acceso, un 503 al preguntar el pago sigue en Probar de nuevo", async () => {
+    const m = mundoNuevo();
+    m.recibido = "4";
+    const mo = conYaTieneAcceso(m, async (x) => {
+      m.llamadas.push(`pago:${x}`);
+      return no(503, "pollar");
+    });
+    const r = await mo.hacer("reintentar", mo.inicio(), aviso());
+    const p = pantallaDeCompra({ ...r, ahora: AHORA });
+    expect(m.llamadas).toContain(`pago:${ID_DEL_PAQUETE}`);
+    expect(p.id).toBe("sin-red");
+    expect(p.principal.accion).toBe("reintentar");
+    expect(alQrDelBanco(m)).toBe(false);
   });
 
   it("el número de la ayuda son los últimos 8 del id de la orden a medias, en mayúsculas", async () => {

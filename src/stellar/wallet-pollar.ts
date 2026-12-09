@@ -3821,9 +3821,9 @@ class PollarWallet implements SubmittingWallet {
   }
 
   /**
-   * Un voto de esta página que no terminó en activada: cuenta una sola vez como fallado. Recibe el registro de ese voto,
-   * no el pedido: si un toque nuevo ya soltó ese voto y anotó otro sobre el mismo pedido, la continuación vieja no cuenta
-   * el voto nuevo.
+   * Cuenta una sola vez como fallado el voto indicado. La rama del corte ya lo marcó como contado si el pedido quedó
+   * aprobado: así no suma aunque la cuenta todavía no aparezca. Recibe el registro de ese voto, no el pedido: si un toque
+   * nuevo ya soltó ese voto y anotó otro sobre el mismo pedido, la continuación vieja no cuenta el voto nuevo.
    */
   #contarElVotoFallado(voto: { contado: boolean }): void {
     if (voto.contado) return;
@@ -3940,12 +3940,14 @@ class PollarWallet implements SubmittingWallet {
         return this.#mirarElPedido(client, pedido.id, memoria, false);
       }
       if (esCorteDelVoto(e)) {
-        // La respuesta se perdió y el voto pudo haber salido: no se vota otra vez, se mira cómo quedó el pedido. Si no
-        // quedó activada, cuenta como un voto fallado (una falla cerrada ya la cuenta `#comoQuedo`).
+        // La respuesta se perdió y el voto pudo haber salido: no se vota otra vez, se mira cómo quedó el pedido. Si sigue
+        // pendiente o no se pudo leer, cuenta como un voto fallado. Si quedó aprobado, se marca contado sin sumar al tope.
         console.warn("[tinkazo] activación: el voto no contestó, se mira el pedido");
         let r: ResultadoDeActivar;
         try {
-          r = await this.#mirarElPedido(client, pedido.id, memoria, true);
+          r = await this.#mirarElPedido(client, pedido.id, memoria, true, (leido) => {
+            if (leido.status === "APPROVED" && leido.submit?.status !== "FAILED") anotado.contado = true;
+          });
         } catch (e2) {
           // Cerró con falla: el voto ya contestó.
           contesto();
@@ -3985,9 +3987,16 @@ class PollarWallet implements SubmittingWallet {
    * borrado la lista de los votados mientras esta lectura seguía en camino), o con un voto de esta página sobre ese
    * pedido todavía sin respuesta y en su ventana, cualquier error de lectura es pendiente: no da el voto por contestado.
    * En los demás casos (un pedido ajeno, que ya traía un voto que esta página no mandó, o uno nuestro que ya tuvo
-   * respuesta), un error que no es un corte sube con su motivo, como siempre.
+   * respuesta), un error que no es un corte sube con su motivo, como siempre. `alLeer` recibe la última versión antes de
+   * resolverla: el voto cortado marca ahí el pedido aprobado para no contarlo como fallado.
    */
-  async #mirarElPedido(client: PollarClient, id: string, memoria: { activacion: boolean }, votamos: boolean): Promise<ResultadoDeActivar> {
+  async #mirarElPedido(
+    client: PollarClient,
+    id: string,
+    memoria: { activacion: boolean },
+    votamos: boolean,
+    alLeer?: (pedido: PedidoDeCofirma) => void,
+  ): Promise<ResultadoDeActivar> {
     let leido: PedidoDeCofirma;
     try {
       leido = (await client.cosign.get(id, { sync: true })) as PedidoDeCofirma;
@@ -3996,6 +4005,7 @@ class PollarWallet implements SubmittingWallet {
       if (votamos || this.#votoNuestroEnCamino(id) || esCorteDelVoto(e)) return "pendiente";
       throw errorDeActivar(e);
     }
+    alLeer?.(leido);
     return this.#comoQuedo(client, leido, memoria, votamos);
   }
 

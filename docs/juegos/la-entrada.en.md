@@ -2,6 +2,8 @@
 
 *English version of [la-entrada.md](la-entrada.md). If the two disagree, the Spanish one is up to date.*
 
+**Out of the selector since December 8, 2026** (project decision, [issue 333](https://github.com/nema1502/tinkazo/issues/333)): it is a dance of groups and the room sees crews, not people. It stays under observation to see if it can be fixed. It still opens with `?demo=oruro`; its capture stays as the background of its card and its code was not touched.
+
 The Oruro Carnival, told group by group. A brass band opens the parade and the fraternities follow, each one with its own dance: Diablada, Morenada, Caporales, Tinkus or Llamerada. Every group on the list is a fraternity, and while it passes the reviewing stand everyone's name can be read. At every arch a whole fraternity stays behind, its route finished, and waves from the sidewalk. In the last one people stay behind a few at a time until two are left, and those two face off in front of the Socavón: they jump in turns, either of them can stumble on any jump, and one of them ends the last jump on the ground. The one who arrives, arrives with bells and firecrackers.
 
 **Id:** `oruro` · **Try it:** [tinkazo.app/?demo=oruro](https://tinkazo.app/?demo=oruro) · **Added:** September 28, 2026, as Carnaval de Oruro · **By fraternities:** October 21, 2026
