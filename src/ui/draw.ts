@@ -2,7 +2,7 @@ import { $, esc } from "../dom";
 import { campanaDeLaLista, esSorteoDeCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, setCardSeconds, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, setCardSeconds, setLugarDelShow, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
 import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -1012,6 +1012,8 @@ function abrirTarjeta(
  * (el que entra tarde): si no, el juego duraría otra cosa y no quedaría a la par. Y sin el motor nuevo no hay show: el de
  * respaldo no sigue horario ni retiene el final, y podría coronar antes que la sala.
  * `extra.lugar`: el show es de ese lugar solo («Siguiente premio» de a uno), y la tarjeta dice el premio de ese lugar.
+ * `extra.anteriores`: quienes ganaron los lugares de antes (issue 424). Con el lugar, el juego lo sabe mientras dura el
+ * show (`lugarDelShow` en state.ts): la ruleta gira con el azar de ese lugar y muestra a quienes ya ganaron.
  */
 function playGame(
   names: string[],
@@ -1020,7 +1022,7 @@ function playGame(
   finish: () => void,
   orden: boolean,
   previa: Previa | null = null,
-  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number } = {},
+  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[] } = {},
 ): void {
   const conHora = extra.conHora ?? null;
   // Los equipos con cupón se ven por el nombre de su equipo; la lista sellada y el comprobante siguen con las cuentas.
@@ -1050,10 +1052,13 @@ function playGame(
   let cerrado = false;
   // Mientras corre, el selector de juegos se apaga y dice por qué (freeze.ts, `marcarShow`).
   marcarShow(true);
+  // El lugar del show, solo en un Siguiente premio (issue 424): los demás caminos juegan sin lugar.
+  setLugarDelShow(extra.lugar !== undefined && extra.anteriores ? { lugar: extra.lugar, anteriores: [...extra.anteriores], ...(app.drawn ? { total: app.drawn.winners.length } : {}) } : null);
   const fin = (): void => {
     if (cerrado) return;
     cerrado = true;
     marcarShow(false);
+    setLugarDelShow(null);
     card?.hide();
     setCardSeconds(0);
     setShowGate(null);
@@ -1688,7 +1693,7 @@ export function siguientePremio(): void {
     if (app.frozen !== frozen || app.drawn !== drawn) return;
     drawn.revelados = revelados;
     reveal(frozen.names, drawn.winners, drawn.beacon, frozen.listHash);
-  }, false, null, { lugar: sigue.lugar });
+  }, false, null, { lugar: sigue.lugar, anteriores: drawn.winners.slice(0, sigue.indice) });
 }
 
 /**
