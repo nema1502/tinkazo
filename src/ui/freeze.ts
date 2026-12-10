@@ -856,6 +856,8 @@ function startCountdown(): void {
   if (!enStand()) void medirElReloj().catch(() => undefined);
   if (app.frozen?.raffleId !== undefined) void import("../protocol/drand").catch(() => undefined);
   let preconectado = false;
+  // La ronda ya nació: la cuenta terminó y no tiene que quedar ningún intervalo armado.
+  let terminada = false;
   const tick = (): void => {
     const s = secondsToRound();
     if (s > 0) {
@@ -910,6 +912,7 @@ function startCountdown(): void {
       if (rotulo) rotulo.hidden = true;
       if (line) line.textContent = "";
       if (grande) grande.style.display = "none";
+      terminada = true;
       if (countdownTimer !== undefined) clearInterval(countdownTimer);
       countdownTimer = undefined;
       if (!app.drawn) preconectarDrand();
@@ -935,7 +938,8 @@ function startCountdown(): void {
     }
   };
   tick();
-  countdownTimer = window.setInterval(tick, 250);
+  // Si la ronda ya había nacido, el primer tic terminó la cuenta: armar el intervalo la dejaría viva, tocando la página.
+  if (!terminada) countdownTimer = window.setInterval(tick, 250);
 }
 
 /**

@@ -17,7 +17,8 @@ export function sinIntervalosSueltos(): void {
     window.setInterval = ((...a: Parameters<typeof window.setInterval>) => {
       // Los tipos de Node y los del navegador no se ponen de acuerdo en qué devuelve: en jsdom es un número.
       const id = original.apply(window, a) as unknown as number;
-      armados.push(id);
+      // El del cuadro de animación (`requestAnimationFrame`) es de jsdom: si se corta, jsdom no lo vuelve a armar y las pruebas siguientes se quedan sin cuadros.
+      if (!/requestAnimationFrame/.test(new Error().stack ?? "")) armados.push(id);
       return id;
     }) as typeof window.setInterval;
   });
