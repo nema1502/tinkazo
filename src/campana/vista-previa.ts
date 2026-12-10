@@ -11,6 +11,7 @@ import { montarCelular, type BotonDeGoogle, type DepsDelCelular, type VistaDelCe
 import { depsDeDemostracion } from "./demostracion";
 import { SIN_CUENTA } from "./memoria";
 import { leerCampana } from "./modelo";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import {
   ESTADO_DE_PANTALLA,
   VISTA_LISTA,
@@ -77,13 +78,31 @@ function deLaPersona(demostracion: DepsDelCelular): DepsDelCelular {
   };
   return {
     ...demostracion,
-    persona: { google: boton },
+    persona: { google: boton, pantallas: PANTALLAS_DE_PERSONA },
     yo: async () => {
       const propio = await demostracion.yo();
       return propio !== "red" && propio !== "terminada" && propio.gano === true ? { ...propio, codigo: CODIGO_DE_MUESTRA } : propio;
     },
     costoDelRetiro: () => null,
   };
+}
+
+/**
+ * La vista dentro del marco de la página para armar campañas: escucha los mensajes de esta ventana y le avisa a la de arriba
+ * cuando está lista. Vive acá y no en la página (`participar.ts`): quien escanea el QR de un evento no baja nada de esto.
+ */
+export function montarVistaEnLaPagina(o: Pick<OpcionesDeLaVista, "raiz" | "base" | "cambiarIdioma" | "alCambiarIdioma" | "red" | "alMontar">): () => void {
+  const origen = location.origin;
+  return montarVistaPrevia({
+    ...o,
+    escuchar: (f) => {
+      window.addEventListener("message", f);
+      return () => window.removeEventListener("message", f);
+    },
+    origen,
+    padre: window.parent,
+    avisarLista: () => avisarListaAlPadre(window.parent, origen),
+  });
 }
 
 /** Monta la escucha. Devuelve cómo dejar de escuchar y soltar la vista. */

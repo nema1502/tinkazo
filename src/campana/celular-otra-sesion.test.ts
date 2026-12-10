@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TOPE_DE_RECIBIR_MS } from "./celular";
+import { TOPE_DE_RECIBIR_MS } from "./despues";
 import { AHORA, CUENTA, OTRA_CUENTA, SESION, asentar, lectura, lecturasDe, pasar as pasarElReloj, prepararCelular, propio } from "./celular-falso";
 import { guardarMemoria, leerMemoria } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
