@@ -4290,7 +4290,7 @@
   .espera-juegos.pase .espera-juego-op.pase-viva { transform: scale(1.03); z-index: 2; }
   @media (prefers-reduced-motion: reduce) { .espera-juegos.pase .espera-juego-op { transition: none; } }
 
-  /* --- El temblor del botón principal de la portada y del par del cierre (estilos-atencion.ts): tras ~8 s
+  /* --- El temblor del botón principal de la portada y del par del cierre (estilos-atencion-temblor.ts): tras ~8 s
      sin interactuar, una sacudida sutil de ~0,5 s con dos vaivenes. --- */
   @keyframes temblor-atencion {
     0%, 100% { transform: none; }
