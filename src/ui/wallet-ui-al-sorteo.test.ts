@@ -21,6 +21,8 @@ const h = vi.hoisted(() => ({
   contar: vi.fn(),
   frase: "",
   activacion: "falta" as string,
+  saldo: 10,
+  pollar: null as null | { submitsItself: boolean },
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -46,7 +48,7 @@ vi.mock("../stellar/wallet-lite", async (orig) => ({
   guestAvailable: () => false,
   setActiveWallet: (w: unknown) => void (h.activa = w),
   activeWallet: () => h.activa,
-  xlmBalance: async () => 10,
+  xlmBalance: async () => h.saldo,
 }));
 vi.mock("../stellar/wallet-pollar", () => {
   const pollarWallet = {
@@ -67,6 +69,7 @@ vi.mock("../stellar/wallet-pollar", () => {
     hayMarca: () => false,
     disconnect: async () => undefined,
   };
+  h.pollar = pollarWallet;
   return {
     pollarWallet,
     pollarConfigured: () => false,
@@ -99,6 +102,8 @@ beforeEach(() => {
   h.activa = null;
   h.revisar.mockReset();
   h.activacion = "falta";
+  h.saldo = 10;
+  if (h.pollar) h.pollar.submitsItself = true;
   h.contar.mockReset();
   localStorage.clear();
   sessionStorage.clear();
@@ -286,6 +291,92 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     expect(aviso()).toBe("");
     expect(document.querySelectorAll(".wallet-notice")).toHaveLength(0);
     expect(h.contar).toHaveBeenCalledWith("abrio", "mainnet");
+  });
+
+  it("con una billetera externa y menos de 1 XLM, la entrada callada se anuncia antes de la pantalla de fondos", async () => {
+    pedirPasoDelCupon(false);
+    h.saldo = 0.5;
+    const { ui } = await (async () => {
+      const ui = await import("./wallet-ui");
+      const { t } = await import("../i18n");
+      if (h.pollar) h.pollar.submitsItself = false;
+      await ui.entrar();
+      await asentar();
+      return { ui, t };
+    })();
+    expect(ui.currentSession()?.address).toBe(DIR);
+    // El paso de la cuenta no se abre desde acá: la entrada no puede quedar sin decirse.
+    expect(h.revisar).not.toHaveBeenCalled();
+    expect(aviso()).toContain("Ana");
+  });
+
+  it("al cerrar sesión se van los avisos del flujo de la cuenta, y los de otros módulos quedan", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    h.revisar.mockResolvedValue(false);
+    const { ui } = await entrarConGoogle();
+    const { avisarQueNoCargo, avisarQueTarda } = await import("./aviso-no-cargo");
+    avisarQueNoCargo();
+    avisarQueTarda();
+    await ui.cerrarSesion();
+    expect(document.querySelectorAll(".cl-cuenta")).toHaveLength(0);
+    expect(document.querySelectorAll(".cl-no-cargo")).toHaveLength(1);
+  });
+
+  it("al entrar con otra cuenta se suelta el ciclo del sello: el intento viejo ya no vale", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    h.revisar.mockResolvedValue(false);
+    const { ui } = await entrarConGoogle();
+    const { avisarQueTarda, esElIntento, nuevoIntento } = await import("./aviso-no-cargo");
+    const intento = nuevoIntento();
+    avisarQueTarda();
+    await ui.cerrarSesion();
+    await ui.entrar();
+    await asentar();
+    expect(esElIntento(intento)).toBe(false);
+    expect(document.querySelectorAll(".cl-cuenta")).toHaveLength(0);
+  });
+
+  it("prendida, por Tengo un cupón: si el flujo rechaza o abre después de cerrar sesión, ni avisa de no cargó ni cuenta", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    pedirPasoDelCupon(false);
+    let rechazar: (e: unknown) => void = () => undefined;
+    let abrir: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValueOnce(new Promise<boolean>((_, no) => (rechazar = no)));
+    h.revisar.mockReturnValueOnce(new Promise<boolean>((r) => (abrir = r)));
+    const { ui } = await entrarConGoogle();
+    await ui.cerrarSesion();
+    await ui.entrar();
+    await asentar();
+    rechazar(new Error("no bajo"));
+    await asentar();
+    expect(document.querySelectorAll(".cl-no-cargo")).toHaveLength(0);
+    // La entrada nueva abre su paso: eso sí se cuenta, una vez.
+    abrir(true);
+    await asentar();
+    expect(h.contar).toHaveBeenCalledTimes(1);
+  });
+
+  it("prendida, por Tengo un cupón: un paso de una entrada soltada que abre tarde no se cuenta", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    pedirPasoDelCupon(false);
+    let abrirVieja: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValueOnce(new Promise<boolean>((r) => (abrirVieja = r)));
+    h.revisar.mockReturnValueOnce(new Promise<boolean>(() => undefined));
+    const { ui } = await entrarConGoogle();
+    await ui.cerrarSesion();
+    await ui.entrar();
+    await asentar();
+    abrirVieja(true);
+    await asentar();
+    expect(h.contar).not.toHaveBeenCalled();
+  });
+
+  it("sin la variable y sin cupón pedido, con la cuenta local ya lista: la entrada se anuncia enseguida, como en la rama principal", async () => {
+    h.activacion = "lista";
+    h.revisar.mockReturnValue(new Promise<boolean>(() => undefined));
+    await entrarConGoogle();
+    expect(aviso()).toContain("Ana");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
   });
 
   it.each([

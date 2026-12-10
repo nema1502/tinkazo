@@ -11,21 +11,37 @@ import { t } from "../i18n";
 export const CLASE_NO_CARGO = "cl-no-cargo";
 /** El aviso de tardanza lleva también la clase de no cargó, para que nada de la página lo tape, y esta para distinguirlo. */
 export const CLASE_TARDA = "cl-tarda";
+/** Lo que avisa el flujo del paso de la cuenta (tardanza, no cargó, ya cargó): un solo aviso suyo a la vez, y solo suyo. */
+export const CLASE_CUENTA = "cl-cuenta";
+export const CLASE_LISTO = "cl-listo";
 
 /**
- * El paso de la cuenta sigue bajando, lento pero sin fallar (el wifi de un evento). Recargar la página reiniciaría la
- * descarga en la misma red: el aviso no lo ofrece, dice que sigue cargando y que se toque de nuevo, y un toque nuevo
- * aprovecha la descarga que ya viene en camino. Si después la descarga falla de verdad, `avisarQueNoCargo` lo reemplaza.
+ * El ciclo del sello con la cuenta: cada toque en Sellar abre un intento, y cerrar sesión o cambiar de cuenta suelta el
+ * ciclo. Lo que llega tarde de un intento viejo no avisa sobre una sesión que ya no existe ni sobre un toque más nuevo.
  */
-export function avisarQueTarda(): void {
-  if (typeof document === "undefined" || !document.body) return;
-  // Solo el propio: los avisos de no cargó de otros módulos (campaña, cupo, sorteos) no se tocan.
-  document.querySelector(`.${CLASE_TARDA}`)?.remove();
-  const el = document.createElement("div");
-  el.className = `wallet-notice bad ${CLASE_NO_CARGO} ${CLASE_TARDA}`;
-  el.setAttribute("role", "status");
-  const frase = document.createElement("p");
-  frase.textContent = t("clTarda");
+let intentoActual = 0;
+export const nuevoIntento = (): number => ++intentoActual;
+export const esElIntento = (n: number): boolean => n === intentoActual;
+
+/** Los avisos del flujo de la cuenta, los de los dos tipos. Los de otros módulos (campaña, cupo, sorteos) no se tocan. */
+export function quitarAvisosDeLaCuenta(): void {
+  if (typeof document === "undefined") return;
+  for (const el of Array.from(document.querySelectorAll(`.${CLASE_CUENTA}`))) el.remove();
+}
+
+/** Cerrar sesión o cambiar de cuenta: el ciclo del sello se suelta y sus avisos se van. */
+export function soltarElCicloDeLaCuenta(): void {
+  intentoActual++;
+  quitarAvisosDeLaCuenta();
+}
+
+function ponerAviso(el: HTMLElement): void {
+  document.body.append(el);
+}
+
+function conCerrar(el: HTMLElement, frase: string, extra: HTMLElement[] = []): void {
+  const p = document.createElement("p");
+  p.textContent = frase;
   const acciones = document.createElement("div");
   acciones.className = "wallet-notice-acciones";
   const cerrar = document.createElement("button");
@@ -33,42 +49,57 @@ export function avisarQueTarda(): void {
   cerrar.className = "mini ghost";
   cerrar.textContent = t("loginClose");
   cerrar.addEventListener("click", () => el.remove());
-  acciones.append(cerrar);
-  el.append(frase, acciones);
-  document.body.append(el);
+  acciones.append(...extra, cerrar);
+  el.append(p, acciones);
 }
 
-/** Quita el aviso de tardanza: la persona volvió a tocar y el paso ya está en camino. */
-export function quitarAvisoDeTardanza(): void {
-  document.querySelector(`.${CLASE_TARDA}`)?.remove();
-}
-
-export function avisarQueNoCargo(recargar: () => void = () => location.reload()): void {
+/**
+ * El paso de la cuenta sigue bajando, lento pero sin fallar (el wifi de un evento). Recargar la página reiniciaría la
+ * descarga en la misma red: el aviso no lo ofrece, dice que sigue cargando y que se toque de nuevo, y un toque nuevo
+ * aprovecha la descarga que ya viene en camino. Si después la descarga falla de verdad, `avisarQueNoCargo` lo reemplaza;
+ * si llega bien, `avisarQueListo`. Reemplaza a los avisos del flujo (nunca a los de otros módulos).
+ */
+export function avisarQueTarda(): void {
   if (typeof document === "undefined" || !document.body) return;
-  // Reemplaza a otro de no cargó (el mismo aviso, no se apilan) o al de tardanza, que lleva esa clase y ya no es cierto.
-  document.querySelector(`.${CLASE_TARDA}`)?.remove();
-  document.querySelector(`.${CLASE_NO_CARGO}:not(.${CLASE_TARDA})`)?.remove();
+  quitarAvisosDeLaCuenta();
   const el = document.createElement("div");
-  el.className = `wallet-notice bad ${CLASE_NO_CARGO}`;
+  el.className = `wallet-notice bad ${CLASE_NO_CARGO} ${CLASE_CUENTA} ${CLASE_TARDA}`;
+  el.setAttribute("role", "status");
+  conCerrar(el, t("clTarda"));
+  ponerAviso(el);
+}
+
+/** La descarga que tardaba llegó bien: el paso no se abre solo, y el aviso dice que ya se puede tocar Sellar. */
+export function avisarQueListo(): void {
+  if (typeof document === "undefined" || !document.body) return;
+  quitarAvisosDeLaCuenta();
+  const el = document.createElement("div");
+  el.className = `wallet-notice ${CLASE_CUENTA} ${CLASE_LISTO}`;
+  el.setAttribute("role", "status");
+  conCerrar(el, t("clListo"));
+  ponerAviso(el);
+}
+
+/**
+ * El paso de la cuenta (o lo que necesita) no se pudo bajar. `de` dice quién avisa: el flujo de la cuenta reemplaza sus
+ * propios avisos (el de tardanza y el de no cargó, así no se apilan dos que se contradicen) y nunca los de otros módulos,
+ * que a su vez solo reemplazan a otro de no cargó de los suyos.
+ */
+export function avisarQueNoCargo(recargar: () => void = () => location.reload(), de: "cuenta" | "otro" = "otro"): void {
+  if (typeof document === "undefined" || !document.body) return;
+  if (de === "cuenta") quitarAvisosDeLaCuenta();
+  else document.querySelector(`.${CLASE_NO_CARGO}:not(.${CLASE_CUENTA})`)?.remove();
+  const el = document.createElement("div");
+  el.className = `wallet-notice bad ${CLASE_NO_CARGO}${de === "cuenta" ? ` ${CLASE_CUENTA}` : ""}`;
   el.setAttribute("role", "alert");
-  const frase = document.createElement("p");
-  frase.textContent = t("clNoCargo");
-  const acciones = document.createElement("div");
-  acciones.className = "wallet-notice-acciones";
   const otraVez = document.createElement("button");
   otraVez.type = "button";
   otraVez.className = "mini ghost";
   otraVez.dataset.accion = "recargar";
   otraVez.textContent = t("loginRecargar");
   otraVez.addEventListener("click", () => recargar());
-  const cerrar = document.createElement("button");
-  cerrar.type = "button";
-  cerrar.className = "mini ghost";
-  cerrar.textContent = t("loginClose");
-  cerrar.addEventListener("click", () => el.remove());
-  acciones.append(otraVez, cerrar);
-  el.append(frase, acciones);
-  document.body.append(el);
+  conCerrar(el, t("clNoCargo"), [otraVez]);
+  ponerAviso(el);
 }
 
 /**
@@ -85,6 +116,6 @@ export async function frenarSinElPaso(): Promise<boolean> {
   } catch {
     frenar = true;
   }
-  if (frenar) avisarQueNoCargo();
+  if (frenar) avisarQueNoCargo(undefined, "cuenta");
   return frenar;
 }

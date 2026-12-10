@@ -33,7 +33,7 @@ import { copiarTexto } from "./copiar-texto";
 import { AVISO_SIN_CUENTA, elegirSinCuenta, salirDeSinCuenta, sinCuentaElegido } from "./sin-cuenta";
 import { anunciarFranja, pintarFranja } from "./sin-cuenta-franja";
 import { esDeRed } from "../stellar/errores";
-import { CLASE_NO_CARGO, avisarQueNoCargo } from "./aviso-no-cargo";
+import { CLASE_NO_CARGO, avisarQueNoCargo, soltarElCicloDeLaCuenta } from "./aviso-no-cargo";
 import { animarEntradaIngreso, animarSalidaIngreso } from "../estilos-atencion";
 import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
 
@@ -644,6 +644,18 @@ function soltarLaEntrada(): void {
   entradaConReloj = false;
   clearTimeout(relojDeLaEntrada);
   relojDeLaEntrada = undefined;
+  // Cerrar sesión y cambiar de cuenta sueltan también el ciclo del sello: un aviso o un rechazo tardío de la descarga no
+  // habla de una sesión que ya no existe.
+  soltarElCicloDeLaCuenta();
+}
+
+/** La entrada quedó callada y el paso no se va a abrir (billetera externa con poco saldo): se anuncia y se suelta. */
+function anunciarLaEntradaCallada(): void {
+  if (!entradaCallada) return;
+  entradaCallada = false;
+  clearTimeout(relojDeLaEntrada);
+  relojDeLaEntrada = undefined;
+  anunciarEntrada();
 }
 
 /**
@@ -700,17 +712,20 @@ function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
     .then(
       (abrio) => {
         clearTimeout(reloj);
+        // Una entrada ya soltada (otra cuenta, otra sesión) no cuenta ni anuncia nada.
+        if (!vigente()) return;
         if (abrio) {
-          if (vigente()) entradaCallada = false;
+          entradaCallada = false;
           // El contador del embudo: la etapa «se abrió» del paso de la cuenta (solo se abre en Oficial).
           contarPasoOficial("abrio", network.name);
         } else anunciarSiCallada();
       },
       () => {
         clearTimeout(reloj);
+        if (!vigente()) return;
         // El flujo mismo no bajó: la entrada se anuncia y se dice que hay que volver a cargar.
         anunciarSiCallada();
-        avisarQueNoCargo();
+        avisarQueNoCargo(undefined, "cuenta");
       },
     );
 }
@@ -2032,6 +2047,8 @@ async function afterConnect(
       bal = await w.xlmBalance(address);
     }
     if (bal >= 0 && bal < 1) {
+      // Esta pantalla no abre el paso de la cuenta: si la entrada quedó callada, se anuncia ahora.
+      anunciarLaEntradaCallada();
       showFundStep(back, address);
       return;
     }
