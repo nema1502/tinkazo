@@ -709,6 +709,32 @@ function pintarSellos(): void {
 }
 
 /**
+ * Manda el sorteo que quedó sellado sin sortear y cuenta cada paso en `note`. Con el sorteo por el servicio prendido, este
+ * envío también deja su ficha (`marca-del-camino.ts`), antes de que la transacción pueda estar en la red (en el paso de mandar
+ * o, con Pollar, justo antes de que firme y mande): otra pestaña que guarde el mismo sorteo mientras vuela no se lo pide al
+ * servicio. Apagado en el build, no se escribe nada. Exportada para probar el cableado sin montar la página.
+ */
+export function mandarElSorteoPendiente(
+  anchor: Pick<typeof import("./ui/anchor"), "drawOnChain" | "stepLabel">,
+  id: bigint,
+  g1: Uint8Array,
+  note: { textContent: string | null },
+  conServicio: boolean = import.meta.env.VITE_SORTEO_SERVIDOR === "1",
+): Promise<unknown> {
+  const mandar = (ganchos: { alPaso: (step: string) => void; alMandar: () => void }): Promise<unknown> =>
+    anchor.drawOnChain(
+      id,
+      g1,
+      (step) => {
+        ganchos.alPaso(step);
+        note.textContent = anchor.stepLabel(step);
+      },
+      { alMandar: ganchos.alMandar },
+    );
+  return conServicio ? mandandoConFicha(id, mandar) : mandar({ alPaso: () => undefined, alMandar: () => undefined });
+}
+
+/**
  * Un sorteo puede quedar sellado sin sortear si al organizador se le cortó la
  * luz a mitad del evento. `draw` no pide permiso a nadie, así que cualquiera
  * que abra el comprobante puede cerrarlo, y el resultado es el mismo: lo fija
@@ -754,16 +780,7 @@ function offerToFinish(proof: Proof, r: Revision): void {
 
       note.textContent = t("fetching");
       const { signature } = await drand.fetchRound(r.ronda, { attempts: 8, delayMs: 1500, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
-      // Con el sorteo por el servicio prendido, este envío también deja su ficha (`marca-del-camino.ts`): otra pestaña que
-      // guarde el mismo sorteo mientras vuela no se lo pide al servicio. Apagado en el build, no se escribe nada.
-      const id = BigInt(proof.id as string);
-      const g1 = drand.decompressG1(signature);
-      const mandar = (alPaso: (step: string) => void): Promise<unknown> =>
-        anchor.drawOnChain(id, g1, (step) => {
-          alPaso(step);
-          note.textContent = anchor.stepLabel(step);
-        });
-      await (import.meta.env.VITE_SORTEO_SERVIDOR === "1" ? mandandoConFicha(id, mandar) : mandar(() => undefined));
+      await mandarElSorteoPendiente(anchor, BigInt(proof.id as string), drand.decompressG1(signature), note);
       note.textContent = t("vFinishDone");
       setTimeout(() => location.reload(), 1200);
     } catch (e) {

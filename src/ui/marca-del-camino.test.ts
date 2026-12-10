@@ -90,6 +90,15 @@ describe("una ficha por intento", () => {
 });
 
 describe("la ficha de un intento", () => {
+  it("alMandar la pone antes de que Pollar firme y mande, y con el paso de mandar después sigue siendo una sola", async () => {
+    const m = await import("./marca-del-camino");
+    const f = m.fichaDelIntento(7n, () => T);
+    f.alMandar();
+    expect(f.tiene()).toBe(true);
+    f.alPaso("sending");
+    expect(almacen.length).toBe(1);
+  });
+
   it("se pone en el paso de mandar, una sola vez, y los otros pasos no la ponen", async () => {
     const m = await import("./marca-del-camino");
     const f = m.fichaDelIntento(7n, () => T);
@@ -131,7 +140,7 @@ describe("mandandoConFicha, para lo que manda un sorteo fuera de la grabación (
     await expect(
       m.mandandoConFicha(
         7n,
-        async (alPaso) => {
+        async ({ alPaso }) => {
           alPaso("signing");
           expect(m.estaMarcado(m.claveDe(7n), Date.now())).toBe(false);
           alPaso("sending");
@@ -147,7 +156,7 @@ describe("mandandoConFicha, para lo que manda un sorteo fuera de la grabación (
   it("un no que dice que no quedó nada quita la ficha, y lo que devuelve el envío pasa tal cual", async () => {
     const m = await import("./marca-del-camino");
     await expect(
-      m.mandandoConFicha(7n, async (alPaso) => {
+      m.mandandoConFicha(7n, async ({ alPaso }) => {
         alPaso("sending");
         throw entregado(false);
       }),

@@ -100,6 +100,12 @@ export interface OpcionesDeSello {
    * la cuenta de prueba no cambia nada: ya pagan ellas.
    */
   pagarConMiCuenta?: boolean;
+  /**
+   * Justo antes de que Pollar firme y mande en una sola llamada, que no emite ningún paso mientras corre. No es un paso de
+   * pantalla: lo usa quien marca el sorteo (`marca-del-camino.ts`) para tener su ficha puesta antes de que la transacción
+   * pueda estar en la red.
+   */
+  alMandar?: () => void;
 }
 
 /**
@@ -620,7 +626,7 @@ async function sortearEnUnRpc(raffleId: bigint, signature96: Uint8Array, onStep:
 
   // Desde acá, lo que falla lo anota quien manda: si la transacción pudo llegar a la red o no.
   envio.empezo = true;
-  const delegated = await submitElsewhere(tx, onStep, SIN_RED_SORTEO_MS, undefined, { pagarConMiCuenta: !!opciones.pagarConMiCuenta });
+  const delegated = await submitElsewhere(tx, onStep, SIN_RED_SORTEO_MS, undefined, { pagarConMiCuenta: !!opciones.pagarConMiCuenta, ...(opciones.alMandar ? { alMandar: opciones.alMandar } : {}) });
   if (delegated) {
     const d = unwrap<{ winners: number[]; randomness: Uint8Array }>(delegated.value);
     return { winners: [...d.winners], randomness: toHex(d.randomness), txHash: delegated.hash };

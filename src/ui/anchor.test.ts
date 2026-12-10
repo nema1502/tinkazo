@@ -261,9 +261,8 @@ describe("con una cuenta de Pollar", () => {
     expect(h.fundWithFriendbot).toHaveBeenCalledWith(DIR);
     expect(h.seal).toHaveBeenCalledTimes(2);
     expect(enviar).toHaveBeenCalledTimes(2);
-    // Lo que ve la pantalla: arma, firma (sin costo), avisa que va a mandar (Pollar firma y manda de una vez, y lo avisa antes de
-    // entregarla), prepara la cuenta, y vuelve a armar y firmar.
-    expect(pasos.map(([p]) => p)).toEqual(["simulating", "signing", "sending", "funding", "simulating", "signing", "sending", "confirmed"]);
+    // Lo que ve la pantalla: arma, firma (sin costo), prepara la cuenta, y vuelve a armar y firmar.
+    expect(pasos.map(([p]) => p)).toEqual(["simulating", "signing", "funding", "simulating", "signing", "sending", "confirmed"]);
     expect(eventos).toEqual([]);
   });
 
@@ -1250,7 +1249,7 @@ describe("el sorteo (drawOnChain) se ayuda igual que el sellado", () => {
     expect(h.fundWithFriendbot).toHaveBeenCalledTimes(1);
     expect(h.draw).toHaveBeenCalledTimes(2);
     expect(enviar).toHaveBeenCalledTimes(2);
-    expect(pasos.map(([p]) => p)).toEqual(["simulating", "signing", "sending", "funding", "simulating", "signing", "sending", "confirmed"]);
+    expect(pasos.map(([p]) => p)).toEqual(["simulating", "signing", "funding", "simulating", "signing", "sending", "confirmed"]);
     // Sin costo a la vista: quizá lo paga la app.
     expect(pasos.some(([, detalle]) => detalle?.includes("XLM"))).toBe(false);
     expect(eventos).toEqual([]);

@@ -175,6 +175,8 @@ export function pudoQuedarEnElAire(e: unknown): boolean {
 export interface FichaDelIntento {
   /** Cada paso que emite el envío: en `sending`, pone la ficha (una sola por intento). */
   alPaso(step: string): void;
+  /** Justo antes de que el envío firme y mande sin avisar ningún paso (Pollar): pone la ficha, una sola por intento. */
+  alMandar(): void;
   /** El intento terminó mal: si pudo dejar algo, asegura la ficha; si no, quita la suya. Dice si queda alguna. */
   alFallar(e: unknown): boolean;
   /** Si este intento tiene su ficha puesta. */
@@ -195,6 +197,7 @@ export function fichaDelIntento(raffleId: bigint, ahora?: () => number): FichaDe
     alPaso(step) {
       if (step === "sending") poner();
     },
+    alMandar: poner,
     alFallar(e) {
       if (pudoQuedarEnElAire(e)) {
         poner();
@@ -216,13 +219,14 @@ export function fichaDelIntento(raffleId: bigint, ahora?: () => number): FichaDe
 
 /**
  * Manda un envío de sorteo que no pasa por `grabar-sorteo.ts` (la página de verificación) con la ficha de ese intento: se
- * pone en el paso `sending` y se quita si el envío termina diciendo que no quedó nada. `mandar` recibe el `alPaso` al que
- * tiene que avisar cada paso. Vuelve lo que devuelva el envío, o lanza su error.
+ * pone en el paso `sending`, o antes de que Pollar firme y mande (`alMandar`), y se quita si el envío termina diciendo que no
+ * quedó nada. `mandar` recibe el `alPaso` al que tiene que avisar cada paso y el `alMandar` para el envío. Vuelve lo que
+ * devuelva el envío, o lanza su error.
  */
-export async function mandandoConFicha<T>(raffleId: bigint, mandar: (alPaso: (step: string) => void) => Promise<T>, ahora?: () => number): Promise<T> {
+export async function mandandoConFicha<T>(raffleId: bigint, mandar: (ganchos: { alPaso: (step: string) => void; alMandar: () => void }) => Promise<T>, ahora?: () => number): Promise<T> {
   const ficha = fichaDelIntento(raffleId, ahora);
   try {
-    return await mandar(ficha.alPaso);
+    return await mandar({ alPaso: ficha.alPaso, alMandar: ficha.alMandar });
   } catch (e) {
     ficha.alFallar(e);
     throw e;

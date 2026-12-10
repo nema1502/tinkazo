@@ -311,6 +311,8 @@ interface OpcionesDeEntrega {
   yaVolvioAPreguntar?: boolean;
   antesDeMandar?: () => void;
   antesDeFirmar?: () => void;
+  /** Justo antes de que Pollar firme y mande de una vez: un gancho, no un paso de pantalla (lo usa la ficha del sorteo). */
+  alMandar?: () => void;
 }
 
 async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento: IntentoDeSello | undefined, opciones: OpcionesDeEntrega, entrega: Entrega): Promise<{ hash: string; value: unknown } | null> {
@@ -350,8 +352,6 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
   /** El portero dijo 503 y, al volver a preguntar, ahora rige Pollar. */
   let cambioDeDueno = false;
   let topeEnvioMs: number | undefined;
-  /** Pollar firma y manda de una vez: el paso de mandar se avisó antes de entregar la transacción. */
-  let avisoDeMandar = false;
   if (opciones.pagarConMiCuenta) {
     // Pollar solo firma (sin patrocinio) y la manda esta capa: la misma transacción las veces que haga
     // falta, con el mismo hash. Un fallo al firmar es antes de mandar nada: no hay nada en el aire.
@@ -435,11 +435,10 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
         }
       }, topeDelPago);
     } else {
-      // Pollar firma y manda en una sola llamada y no emite ningún paso mientras corre: se avisa antes de entregarla, para que
-      // quien marca el sorteo (`grabar-sorteo.ts`) lo haga antes de que la transacción pueda estar en la red. Si no salió
-      // nada, el error lo dice (`entregado` en `false`) y esa marca se quita.
-      onStep("sending");
-      avisoDeMandar = true;
+      // Pollar firma y manda en una sola llamada y no emite ningún paso mientras corre: quien marca el sorteo
+      // (`grabar-sorteo.ts`) pone su ficha con este gancho, que no es un paso de pantalla, antes de que la transacción pueda estar
+      // en la red. Si no salió nada, el error lo dice (`entregado` en `false`) y esa ficha se quita.
+      opciones.alMandar?.();
       try {
         hash = (await patrocinador.mandar(tx.toXDR(), opciones.antesDeFirmar)).hash;
       } catch (e) {
@@ -452,8 +451,7 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
       entrega.porPollar = true;
     }
   }
-  // Con el paso ya avisado antes de entregarla (Pollar), no se repite: los pasos de siempre quedan una vez cada uno.
-  if (!avisoDeMandar) onStep("sending", hash);
+  onStep("sending", hash);
   // Con Pollar patrocinando, ya la mandó (y a veces ya la vio entrar): solo se pregunta, mientras siga viva.
   const { enviarYConfirmar, SelloIncierto } = await import("../stellar/envio");
   const d = await enviarYConfirmar({ ...(enviar ? { enviar } : {}), ...(topeEnvioMs ? { topeEnvioMs } : {}), consultar: async () => leerConsulta(await server.getTransaction(hash)), venceEn, sinRedMs, alSaturada: avisarSaturacion });

@@ -116,7 +116,7 @@ describe("el servicio asegura que no lo manda", () => {
     expect(fin).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
     expect(h.sortearPorElServicio).toHaveBeenCalledTimes(1);
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
-    expect(h.drawOnChain).toHaveBeenCalledWith(7n, `96:${"ab".repeat(48)}`, expect.any(Function), { pagarConMiCuenta: false });
+    expect(h.drawOnChain).toHaveBeenCalledWith(7n, `96:${"ab".repeat(48)}`, expect.any(Function), { pagarConMiCuenta: false, alMandar: expect.any(Function) });
     // Los pasos llegan a la pantalla tal cual, con el detalle.
     (h.drawOnChain.mock.calls[0]?.[2] as Pasos)("signing", "x");
     expect(alPaso).toHaveBeenCalledWith("signing", "x");
@@ -403,6 +403,22 @@ describe("la marca: solo si el envío dice que pudo quedar algo en el aire", () 
     expect(estaMarcado(claveDe(7n), base.ahora())).toBe(true);
     soltar({ ...GANADORES, txHash: HASH });
     expect(await grabando).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
+  });
+
+  it("con Pollar, que firma y manda sin avisar ningún paso, la ficha ya está puesta cuando arranca el envío, y un no definitivo la quita", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    const { estaMarcado, claveDe } = await import("./marca-del-camino");
+    const alArrancar: boolean[] = [];
+    h.drawOnChain.mockImplementation(async (_id: bigint, _f: unknown, _alPaso: Pasos, op: { alMandar?: () => void }) => {
+      alArrancar.push(estaMarcado(claveDe(7n), base.ahora()));
+      op.alMandar?.();
+      alArrancar.push(estaMarcado(claveDe(7n), base.ahora()));
+      throw entregado(noDelPortero("cupo-cuenta", 429), false);
+    });
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect((await grabarElSorteo(base)).estado).toBe("fallo");
+    expect(alArrancar.slice(0, 2)).toEqual([false, true]);
+    expect(estaMarcado(claveDe(7n), base.ahora())).toBe(false);
   });
 
   it("un intento que falla antes de llegar a mandar no deja marca, ni en el aire ni al fallar", async () => {

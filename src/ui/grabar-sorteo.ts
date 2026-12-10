@@ -199,7 +199,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
                 alPasoDeSiempre(step, detail);
               }
             : alPasoDeSiempre,
-          { pagarConMiCuenta: !!p.pagarConMiCuenta },
+          { pagarConMiCuenta: !!p.pagarConMiCuenta, ...(ficha ? { alMandar: ficha.alMandar } : {}) },
         );
       } catch (e) {
         ficha?.alFallar(e);

@@ -79,18 +79,22 @@ describe("submitElsewhere con el portero", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
-  it("Pollar firma y manda en una sola llamada: el paso de mandar sale antes de entregarla, para que la marca del sorteo llegue antes", async () => {
+  it("Pollar firma y manda en una sola llamada: el gancho alMandar corre antes de entregarla, y los pasos de pantalla son los de siempre", async () => {
     vi.stubEnv("VITE_PATROCINIO_URL_TESTNET", "");
     const pasos: string[] = [];
-    const alEntregar: string[][] = [];
+    const alMandar = vi.fn();
+    const alEntregar: { ganchos: number; pasos: string[] }[] = [];
     signAndSubmit.mockImplementationOnce(async () => {
-      alEntregar.push([...pasos]);
+      alEntregar.push({ ganchos: alMandar.mock.calls.length, pasos: [...pasos] });
       return HASH;
     });
     const { submitElsewhere } = await import("./envio-sdk");
-    const r = await submitElsewhere(tx as never, (p) => void pasos.push(p), 5000, intento);
+    const r = await submitElsewhere(tx as never, (p, d) => void pasos.push(d ? `${p}:${d}` : p), 5000, intento, { alMandar });
     expect(r?.hash).toBe(HASH);
-    expect(alEntregar).toEqual([["sending"]]);
+    // El gancho ya corrió cuando Pollar empieza a firmar y mandar, y todavía no se avisó ningún paso.
+    expect(alEntregar).toEqual([{ ganchos: 1, pasos: [] }]);
+    // Después, el único paso de mandar, con su hash, donde siempre estuvo.
+    expect(pasos).toEqual([`sending:${HASH}`, `confirmed:${HASH}`]);
   });
 
   it("en tinkazo.app, sin la variable, se usa el portero por defecto", async () => {
