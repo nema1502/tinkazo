@@ -136,9 +136,9 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   // descuenta de los reintentos de ese camino, con un mínimo (`sorteo-seguro.ts`): la etapa del servicio tiene sus propios
   // topes y la sala puede esperar ese tiempo de más antes de que arranque el camino de siempre, pero nunca se queda sin
   // reintentos. Si ni siquiera se puede preparar el servicio (un módulo que no baja, una configuración que no se lee),
-  // todavía no se pidió nada y se sigue por el camino de siempre. Si ese camino no termina bien, al final se decide si se le
-  // vuelve a pedir al servicio (estaba ocupado y la puerta del premio frenó la firma) o si se marca el sorteo (ese camino
-  // llegó a mandar algo que puede seguir vivo).
+  // todavía no se pidió nada y se sigue por el camino de siempre. El sorteo se marca apenas un intento de ese camino pudo dejar
+  // algo en el aire, y si el camino no termina bien, al final se decide si se le vuelve a pedir al servicio (estaba ocupado y
+  // la puerta del premio frenó la firma).
   let yaGastadoMs: number | undefined;
   let reservaPosible = false;
   /** El módulo del servicio, si se pudo cargar: con él se mira la reserva y se marca el sorteo. */
@@ -179,7 +179,12 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   // unos catorce minutos), un tope de sorteos del mes que aparece ahora puede ser de esa reserva: el sorteo quizás ya está o
   // está por entrar. No se da por definitivo ni se firma de nuevo: se sigue mirando la red con las esperas de siempre.
   let esperandoAlServicio: unknown = null;
-  /** Si algún intento del camino de siempre pudo dejar una transacción en el aire (`pudoQuedarEnElAire`). */
+  /**
+   * Si algún intento del camino de siempre pudo dejar una transacción en el aire (`pudoQuedarEnElAire`). Ahí mismo, sin
+   * esperar al final, se marca el sorteo: en esta pestaña y en el navegador, así una recarga, u otra pestaña que lo vuelve a
+   * guardar mientras esta espera, tampoco se lo pide al servicio, que mandaría una segunda. Si nada pudo quedar, no se marca
+   * y el servicio sigue para este sorteo.
+   */
   let pudoMandar = false;
   const fin = await sortearConReintentos<{ winners: number[]; randomness: string; txHash?: string }>({
     intentar: async () => {
@@ -187,7 +192,10 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
       try {
         return await drawOnChain(p.raffleId, decompressG1(p.signature), p.alPaso ?? (() => undefined), { pagarConMiCuenta: !!p.pagarConMiCuenta });
       } catch (e) {
-        if (pudoQuedarEnElAire(e)) pudoMandar = true;
+        if (pudoQuedarEnElAire(e)) {
+          pudoMandar = true;
+          if (import.meta.env.VITE_SORTEO_SERVIDOR === "1" && modulo) marcarSinRomper(modulo, p);
+        }
         if (reservaPosible && esTopeDeSorteos(e)) esperandoAlServicio = e;
         throw e;
       }
@@ -218,10 +226,6 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
       // ocupado, un no del servicio, o sin tiempo para pedir) no mandó nada: queda el error de la puerta, que es lo que pasó.
       if (r.estado === "error" && esSinConfirmar(r.error)) return { estado: "fallo", error: r.error };
     }
-    // El camino de siempre llegó a mandar una transacción que puede seguir viva: otro Guardar de este sorteo ya no le pregunta
-    // al servicio, que mandaría una segunda. Tampoco tras recargar ni desde otra pestaña, mientras dure la marca guardada. Si
-    // no mandó nada, no se marca y el servicio sigue para este sorteo.
-    if (modulo && pudoMandar) modulo.marcarPorElCaminoDeSiempre(p.raffleId, p.ahora);
     // El tope de sorteos que se esperaba por la reserva del servicio y nunca se confirmó como real: si el envío del servicio no
     // llegó, la fecha del mes que viene sería falsa (el tope vuelve a aceptarse cuando el servicio cierra su reserva, unos
     // catorce minutos). Se dice lo que es verdad con el texto de siempre: no se pudo cubrir el sorteo ahora y queda en Mis sorteos.
@@ -229,6 +233,18 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     return { estado: "fallo", error: fin.error };
   }
   return comparar(p.esperados, fin.valor, fin.yaEstaba);
+}
+
+/**
+ * Marca el sorteo por el camino de siempre (`marcarPorElCaminoDeSiempre`). Lo que pase al marcar no corta el intento: el
+ * error que se ve sigue siendo el del envío.
+ */
+function marcarSinRomper(m: typeof import("./sorteo-del-servicio"), p: PedidoDeGrabacion): void {
+  try {
+    m.marcarPorElCaminoDeSiempre(p.raffleId, p.ahora);
+  } catch {
+    /* sin la marca, el siguiente Guardar le pregunta al servicio, como antes */
+  }
 }
 
 /**

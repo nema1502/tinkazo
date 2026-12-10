@@ -191,4 +191,30 @@ describe("el servicio ocupado y la puerta del premio, con la máquina de verdad"
     const luego = await cargar();
     expect(luego.loTomaElServicio(7n, false, r.ahora)).toBe(true);
   });
+
+  it("la marca ya está en el navegador mientras la grabación todavía espera el intento siguiente", async () => {
+    const almacen = almacenDeMentira();
+    vi.stubGlobal("localStorage", almacen);
+    const r = reloj();
+    h.pedir.mockResolvedValue(OCUPADO);
+    h.drawOnChain
+      .mockImplementationOnce(async (_id: bigint, _f: unknown, alPaso: Pasos) => {
+        alPaso("signing");
+        alPaso("sending", HASH);
+        throw anotarEntrega(Object.assign(new Error("sin-confirmar"), { txHash: HASH }), true);
+      })
+      .mockResolvedValue({ ...GANADORES, txHash: HASH });
+    const enLaEspera: number[] = [];
+    const dormir = async (ms: number): Promise<void> => {
+      enLaEspera.push(almacen.length);
+      await r.dormir(ms);
+    };
+    const { grabarElSorteo } = await cargar();
+    expect(await grabarElSorteo({ ...pedido(r), dormir })).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
+    expect(enLaEspera[0]).toBe(1);
+    // Otra pestaña que lo vuelve a guardar en ese momento tampoco se lo pide al servicio.
+    vi.resetModules();
+    const otra = await cargar();
+    expect(otra.loTomaElServicio(7n, false, r.ahora)).toBe(false);
+  });
 });

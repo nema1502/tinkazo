@@ -359,9 +359,20 @@ describe("la marca: solo si el envío dice que pudo quedar algo en el aire", () 
     const fin = await grabarElSorteo({ ...base, alPaso });
     expect(fin.estado).toBe("fallo");
     expect(h.drawOnChain).toHaveBeenCalledTimes(5);
-    expect(h.marcar).toHaveBeenCalledTimes(1);
-    expect(h.marcar).toHaveBeenCalledWith(7n, base.ahora);
+    expect(h.marcar).toHaveBeenCalled();
+    expect(h.marcar.mock.calls[0]).toEqual([7n, base.ahora]);
     expect(alPaso).toHaveBeenCalledWith("sending", HASH);
+  });
+
+  it("la marca queda escrita apenas falla el intento que pudo dejar algo, mientras la grabación todavía espera", async () => {
+    h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
+    h.drawOnChain.mockImplementationOnce(mandaYFalla(sinConfirmar(HASH))).mockResolvedValue({ ...GANADORES, txHash: HASH });
+    const marcasAlEsperar: number[] = [];
+    const dormir = async (): Promise<void> => void marcasAlEsperar.push(h.marcar.mock.calls.length);
+    const { grabarElSorteo } = await import("./grabar-sorteo");
+    expect(await grabarElSorteo({ ...base, dormir })).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
+    // La primera espera, la de antes del segundo intento, ya la encuentra escrita.
+    expect(marcasAlEsperar[0]).toBe(1);
   });
 
   it("el portero contesta 429 al recibir la transacción firmada, después de los pasos de firmar y mandar: no quedó nada, no se marca", async () => {
@@ -437,9 +448,9 @@ describe("la marca: solo si el envío dice que pudo quedar algo en el aire", () 
     expect(h.marcar).toHaveBeenCalledWith(7n, base.ahora);
   });
 
-  it("si terminó bien no se marca: el sorteo ya está", async () => {
+  it("si termina bien sin que ningún intento dejara algo en el aire, no se marca", async () => {
     h.sortearPorElServicio.mockResolvedValue({ estado: "camino-de-hoy" });
-    h.drawOnChain.mockImplementationOnce(mandaYFalla(sinConfirmar(HASH))).mockResolvedValue({ ...GANADORES, txHash: HASH });
+    h.drawOnChain.mockImplementationOnce(fallaAntes(entregado(new Error("la red no contestó"), false))).mockResolvedValue({ ...GANADORES, txHash: HASH });
     const { grabarElSorteo } = await import("./grabar-sorteo");
     expect(await grabarElSorteo(base)).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
     expect(h.marcar).not.toHaveBeenCalled();
