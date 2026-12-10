@@ -649,7 +649,7 @@ El campo `azp` del token no rechaza a nadie: solo se mide. Cada pedido con el to
 
 **Para apagar**, primero el sitio: se quita `VITE_GUARDAR_PERFIL`, se publica, y la pantalla deja de decir que se guarda y de mandar el permiso. Después la sala, con `PERFILES = "0"` y un despliegue: desde ese momento el estado público deja de traer `"perfil"` y cada celular que tenga abierta la pantalla de entrar, o la de Hola, vuelve a los textos de siempre en su consulta siguiente, unos 30 segundos, y deja de mandar el permiso. Apagar no borra los perfiles que ya están guardados.
 
-**Leer, contar y borrar un perfil.** El código no tiene ninguna ruta ni función que lo haga, y ninguna respuesta de la sala devuelve un perfil. Lo hace quien tiene acceso de edición al Worker en la cuenta de Cloudflare, desde el panel: Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, y como identificador del objeto el nombre `cupos`. El acceso al panel exige edición en la cuenta. Las consultas, para copiar tal cual:
+**Leer, contar y borrar un perfil.** El código no tiene ninguna ruta ni función que lo haga, y ninguna respuesta de la sala devuelve un perfil. Lo hace quien entra a la cuenta de Cloudflare de Tinkazo, desde el panel: Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, y como identificador del objeto el nombre `cupos`. Según la documentación de Cloudflare, Data Studio exige como mínimo acceso de Editor al Worker que implementa el objeto (https://developers.cloudflare.com/durable-objects/observability/data-studio/), y el acceso de solo metadatos no da los datos guardados. Las consultas, para copiar tal cual:
 
 ```sql
 SELECT count(*) FROM perfiles;

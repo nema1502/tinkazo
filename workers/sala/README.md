@@ -534,9 +534,11 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   `npx wrangler@4.160.0 tail --config wrangler.toml --search perfil-`.
 - **Las campañas de cuentas no cambian** con ninguna combinación de interruptores y nunca guardan un perfil.
 - **Nada los lee desde el código.** Ninguna ruta ni función de la sala devuelve, lista, cuenta ni borra perfiles, y `perfiles.ts`
-  no tiene ninguna. Quien tiene acceso de edición al Worker en la cuenta de Cloudflare los cuenta, los ve y borra a quien lo pide
+  no tiene ninguna. Quien entra a la cuenta de Cloudflare de Tinkazo los cuenta, los ve y borra a quien lo pide
   desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`).
-  El acceso al panel exige edición en la cuenta. Las consultas están escritas en `docs/operacion.md`, en Leer, contar y borrar
+  Según la documentación de Cloudflare, Data Studio exige como mínimo acceso de Editor al Worker que implementa el objeto
+  (https://developers.cloudflare.com/durable-objects/observability/data-studio/), y el acceso de solo metadatos no da los
+  datos guardados. Las consultas están escritas en `docs/operacion.md`, en Leer, contar y borrar
   un perfil.
 - **La línea y el perfil.** La línea de una persona sale del identificador de su cuenta de Google con la sal de la sala. Con el
   perfil guardado ese identificador queda en la tabla, así que mientras la sala viva (24 horas como máximo) quien tuviera a la vez

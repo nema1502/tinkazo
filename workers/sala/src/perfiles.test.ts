@@ -167,6 +167,47 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
     ))).toBe(true);
   });
 
+  it("una marca o un premio que es una promesa de borrar, de negar o de plazo sobre el correo sigue frenando", () => {
+    const casos: { bases: { es: string; en: string }; resto: Record<string, unknown> }[] = [
+      { bases: { es: "Organiza Tinkazo no guarda tu correo.", en: HOY_EN }, resto: { empresa: { nombre: "Tinkazo no guarda tu correo" } } },
+      { bases: { es: "Organiza Tu correo se borra en 24 horas.", en: HOY_EN }, resto: { empresa: { nombre: "Tu correo se borra en 24 horas" } } },
+      { bases: { es: "Premio: El correo se borra en 24 horas.", en: HOY_EN }, resto: { premio_en_mano: { es: "El correo se borra en 24 horas", en: "x" } } },
+      { bases: { es: HOY_ES, en: "Organiza Tinkazo does not keep your email." }, resto: { empresa: { nombre: "Tinkazo does not keep your email" } } },
+      { bases: { es: "Premio: Tus datos se borran al terminar.", en: HOY_EN }, resto: { premio_en_mano: { es: "Tus datos se borran al terminar", en: "y" } } },
+      {
+        bases: { es: "Organiza Café, Tu correo se borra en 24 horas. Lo que guarda Tinkazo está en sus Términos.", en: HOY_EN },
+        resto: { empresa: { nombre: "Café, Tu correo se borra en 24 horas" } },
+      },
+      { bases: { es: "Tu correo se borra al terminar.", en: HOY_EN }, resto: { premio_en_mano: { es: "Tu correo se borra al terminar", en: "z" } } },
+    ];
+    for (const { bases, resto } of casos) expect(basesDicenQueNoSeGuarda(firmado(bases, resto)), JSON.stringify(resto)).toBe(true);
+  });
+
+  it("una marca o un premio corto, o igual a una palabra de las bases, no cambia lo que las bases dicen", () => {
+    // La negación de Tinkazo no guarda tu correo no se pierde porque la marca sea no.
+    for (const marca of ["no", "No", "se", "s", "ar"]) {
+      expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo no guarda tu correo para tu cuenta.", en: "" }, { empresa: { nombre: marca } })), marca).toBe(true);
+    }
+    // Y la frase fija de los Términos no se rompe por una marca o un premio que se le parece.
+    for (const valor of ["no", "se", "s", "Tinkazo", "Términos", "Lo que", "guarda", "tinkazo"]) {
+      expect(basesDicenQueNoSeGuarda(automaticas({ marca: valor, premio: "una taza pintada a mano", hora: "19:00", n: "3" })), `marca ${valor}`).toBe(false);
+      expect(basesDicenQueNoSeGuarda(automaticas({ marca: "Café Nora", premio: valor, hora: "19:00", n: "3" })), `premio ${valor}`).toBe(false);
+    }
+    // La frase fija queda como está aunque la marca sea una parte de ella.
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "Organiza Tinkazo. Lo que guarda Tinkazo está en sus Términos.", en: HOY_EN }, { empresa: { nombre: "Tinkazo" } }))).toBe(false);
+    // Una palabra de plazo escrita a mano no desaparece porque la marca sea un pedazo suyo.
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "Plazo hasta el lunes.", en: "" }, { empresa: { nombre: "has" } }))).toBe(true);
+  });
+
+  it("la marca se aparta por palabra completa y sin importar mayúsculas, y deja una palabra neutra y no un espacio", () => {
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "hasta la vista café organiza.", en: HOY_EN }, { empresa: { nombre: "Hasta la Vista Café" } }))).toBe(false);
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "HASTA   LA VISTA CAFÉ organiza.", en: HOY_EN }, { empresa: { nombre: "Hasta la Vista Café" } }))).toBe(false);
+    // Un pedazo de otra palabra no se aparta: la marca hasta no esconde el Hastasiempre de unas bases escritas a mano.
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "Tu foto se usa hastasiempre.", en: "" }, { empresa: { nombre: "hasta" } }))).toBe(true);
+    // Si en su lugar quedara un espacio, la frase pasaría por una que solo dice que Tinkazo guarda.
+    expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo Datos Bolivia guarda tu correo para tu cuenta.", en: "" }, { empresa: { nombre: "Datos Bolivia" } }))).toBe(true);
+  });
+
   it("cualquier otra frase que nombre el correo lo frena, aunque no traiga una palabra conocida", () => {
     const otras = [
       "Tampoco guardamos tu correo.",
@@ -384,7 +425,7 @@ describe("lo que dicen los documentos de la sala", () => {
       /\*\*Para prender\*\*.{0,120}primero la sala.{0,200}después el sitio/,
       /\*\*Para apagar\*\*.{0,120}primero el sitio/,
       "Data Studio",
-      /acceso de edición/,
+      /exige como mínimo acceso de Editor al Worker/,
       "el nombre `cupos`",
       /[Nn]inguna ruta ni función/,
     ];
@@ -399,15 +440,19 @@ describe("lo que dicen los documentos de la sala", () => {
     expect(dice(plano(readme), "docs/operacion.md"), "el README remite a la hoja de operación").toBe(true);
   });
 
-  it("los cuatro documentos exigen edición para entrar al panel y no prometen un registro de las consultas", () => {
+  it("los cuatro documentos dicen lo mismo de quién lee la tabla desde el panel, con la fuente de Cloudflare, y no prometen un registro", () => {
+    const fuente = "https://developers.cloudflare.com/durable-objects/observability/data-studio/";
     const cuatro = [
-      ...documentos.map(([nombre, texto]) => [nombre, texto, /acceso de edición/] as const),
-      ["amenazas", plano(leer("docs/amenazas.md")), /acceso de edición/] as const,
-      ["modelo de amenazas en inglés", plano(leer("docs/threat-model.en.md")), /edit access/] as const,
+      ...documentos.map(([nombre, texto]) => [nombre, texto, /exige como mínimo acceso de Editor al Worker que implementa el objeto/] as const),
+      ["amenazas", plano(leer("docs/amenazas.md")), /exige como mínimo acceso de Editor al Worker que implementa el objeto/] as const,
+      ["modelo de amenazas en inglés", plano(leer("docs/threat-model.en.md")), /requires at least Editor access to the Worker that implements the object/] as const,
     ];
+    expect(cuatro).toHaveLength(4);
     for (const [nombre, texto, acceso] of cuatro) {
-      expect(dice(texto, acceso), `${nombre}: acceso de edición`).toBe(true);
-      expect(dice(texto, /registro de auditoría de la cuenta|account's audit log/u), `${nombre}: registro de consultas`).toBe(false);
+      expect(dice(texto, acceso), `${nombre}: el acceso que exige Data Studio`).toBe(true);
+      expect(dice(texto, fuente), `${nombre}: la fuente de Cloudflare`).toBe(true);
+      // Ninguna dice que se necesite menos que Editor, ni que cada consulta quede en un registro: no se comprobó.
+      expect(dice(texto, /registro de auditoría|audit (?:log|trail)|queda registrad|se registra cada|is logged/iu), `${nombre}: registro de consultas`).toBe(false);
     }
   });
 
