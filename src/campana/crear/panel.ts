@@ -388,6 +388,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    */
   let intentosDeLaTarjeta = 0;
   const intentosEnCurso = new Set<number>();
+  /**
+   * El número del último intento que entregó la tarjeta, compartiéndola o bajándola. Un intento que la entregó no la baja otra
+   * vez, y uno más viejo que falla después tampoco.
+   */
+  let ultimaEntrega = 0;
   /** Cómo soltar el botón del intento que lo tiene ocupado: al desmontar se suelta, con sus relojes y su oyente. */
   let soltarIntento: (() => void) | null = null;
   /**
@@ -1363,8 +1368,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    * (`bajar`, Bajar tarjeta), o si compartir falla con un error que no sea cerrar la hoja (`seBajaTrasFallar`). Con la hoja
    * abierta, el botón se suelta a los 20 segundos o cuando la página vuelve a la vista, lo que pase primero: así no queda trabado
    * si compartir no termina nunca. Soltar el botón solo lo deja tocable de nuevo: si compartir falla después, la tarjeta se baja
-   * igual, salvo que ya se haya bajado, que haya un intento más nuevo en curso o que la página ya no esté. El botón se suelta
-   * también al terminar, y con él vuelve el foco, si estaba ahí.
+   * igual, salvo que este intento u otro más nuevo ya la haya entregado (`ultimaEntrega`), que haya uno más nuevo en curso o que
+   * la página ya no esté. El botón se suelta también al terminar, y con él vuelve el foco, si estaba ahí.
    */
   async function compartirTarjeta(bajar: boolean): Promise<void> {
     if (compartiendoTarjeta) return;
@@ -1385,8 +1390,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     };
     const intento = ++intentosDeLaTarjeta;
     intentosEnCurso.add(intento);
-    // Si este intento ya bajó la tarjeta, y si su botón ya se soltó. Sus relojes se cancelan al soltarlo.
-    let yaBajo = false;
+    // Si el botón de este intento ya se soltó. Sus relojes se cancelan al soltarlo.
     let suelto = false;
     const relojes: Array<() => void> = [];
     const alVolver = (): void => {
@@ -1401,10 +1405,17 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       ocupar(false);
       if (conFoco) botonDeLaTarjeta()?.focus();
     }
-    /** Baja la tarjeta y avisa, una sola vez, y no si hay un intento más nuevo en curso o si la página ya no está. */
+    /** Marca que este intento entregó la tarjeta. */
+    const entregada = (): void => {
+      ultimaEntrega = Math.max(ultimaEntrega, intento);
+    };
+    /**
+     * Baja la tarjeta y avisa. No si este intento u otro más nuevo ya la entregó, si hay uno más nuevo en curso o si la página ya
+     * no está.
+     */
     const entregar = (archivo: File): void => {
-      if (yaBajo || desmontado || [...intentosEnCurso].some((otro) => otro > intento)) return;
-      yaBajo = true;
+      if (ultimaEntrega >= intento || desmontado || [...intentosEnCurso].some((otro) => otro > intento)) return;
+      entregada();
       bajarLaTarjeta(tarjeta, archivo);
     };
     ocupar(true);
@@ -1439,6 +1450,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       document.addEventListener("visibilitychange", alVolver);
       try {
         await deps.compartir.enviar(archivo);
+        entregada();
       } catch (e) {
         if (seBajaTrasFallar(e)) entregar(archivo);
       }

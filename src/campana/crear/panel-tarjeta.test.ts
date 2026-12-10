@@ -570,6 +570,55 @@ describe("el botón no queda trabado si compartir no termina", () => {
     expect(linea()).not.toContain("Tarjeta bajada");
   });
 
+  /** Un compartir que, en la primera llamada, falla a los 30 segundos, y en las siguientes hace lo que diga `despues`. */
+  function primeroFallaTarde(despues: (archivo: File) => Promise<boolean>) {
+    let llamadas = 0;
+    return vi.fn(async (archivo: File) => {
+      llamadas += 1;
+      if (llamadas > 1) return despues(archivo);
+      return new Promise<boolean>((_, rechazar) => {
+        window.setTimeout(() => rechazar(new DOMException("el destino falló", "DataError")), 30_000);
+      });
+    });
+  }
+
+  it("si un intento más nuevo ya compartió bien, el viejo que falla después no baja ni avisa", async () => {
+    const compartidas: File[] = [];
+    const enviar = primeroFallaTarde(async (archivo) => {
+      compartidas.push(archivo);
+      return true;
+    });
+    const m = crear({ cambios: { compartir: { puede: () => true, enviar } } });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    visibilidad("hidden");
+    visibilidad("visible");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(compartidas).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(m.bajadas).toHaveLength(0);
+    expect(linea()).not.toContain("Tarjeta bajada");
+  });
+
+  it("si un intento más nuevo ya bajó la tarjeta, el viejo que falla después no la baja otra vez", async () => {
+    const enviar = primeroFallaTarde(async () => {
+      throw new DOMException("sin toque", "NotAllowedError");
+    });
+    const m = crear({ cambios: { compartir: { puede: () => true, enviar } } });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    visibilidad("hidden");
+    visibilidad("visible");
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(m.bajadas).toHaveLength(1);
+  });
+
   it("un intento viejo que falla mientras uno más nuevo está en curso no baja ni avisa", async () => {
     // El primero falla a los 30 segundos. El segundo, con la hoja abierta, no termina.
     let llamadas = 0;
