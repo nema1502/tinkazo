@@ -1070,8 +1070,8 @@ function renumerarLaLista(): void {
 }
 
 /**
- * La compuerta del sello en modo Oficial. Mientras se revisa la cuenta (hasta 4 segundos), el botón queda apagado y dice
- * «Revisando tu cuenta…». Si el paso se abre, suelta la pantalla completa que pidió el toque; su botón del final la
+ * La compuerta del sello en modo Oficial. Mientras se revisa la cuenta (hasta 4 segundos; con `VITE_CUENTA_AL_SORTEO`
+ * prendida, hasta 20 mientras baja la pantalla del paso), el botón queda apagado y dice «Revisando tu cuenta…». Si el paso se abre, suelta la pantalla completa que pidió el toque; su botón del final la
  * vuelve a pedir dentro de su propio toque, con la misma condición que Sellar la lista. Con `conCupon` (Usar un
  * cupón), el paso se abre directo en el campo del cupón.
  */

@@ -12,7 +12,7 @@ import type { EstadoOficial } from "../stellar/wallet-pollar";
 import type { Acceso, Bienvenida, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
 import type { Para } from "./cuenta-lista-estado";
 import type { OpcionesDelPaso } from "./cuenta-lista";
-import { avisarQueNoCargo } from "./aviso-no-cargo";
+import { avisarQueNoCargo, avisarQueTarda, quitarAvisoDeTardanza } from "./aviso-no-cargo";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { pideElPremioAqui } from "./premio-pide";
 
@@ -504,6 +504,7 @@ let selloEnVuelo: Promise<boolean> | null = null;
 
 async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
   if (w.address && listaEnEstaCarga === w.address) return true;
+  quitarAvisoDeTardanza();
   o.alRevisar?.(true);
   let vigente = true;
   // La descarga empieza con la lectura. El paso la espera antes de pedir sus piezas: una sola descarga en vuelo.
@@ -528,16 +529,18 @@ async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Prom
     return prepararPaso("sello", { ...o, inicial: e, aPedido: "sorteo", sigue: () => vigente });
   };
   // El botón no vuelve a quedar activo mientras la descarga siga en vuelo: en ese tramo un toque nuevo no haría nada
-  // (el sello sigue esperando la pantalla). Vuelve con el paso abierto, si no se pudo bajar o si pasa el tope: ahí se
-  // avisa que no cargó, y una descarga que llegue después no abre nada solo.
+  // (el sello sigue esperando la pantalla). Vuelve con el paso abierto, si no se pudo bajar (ahí `prepararPaso` avisa
+  // que no cargó) o si pasa el tope sin error (se avisa que sigue cargando, sin ofrecer recargar). Una descarga que
+  // llegue después no abre nada solo: el toque nuevo reutiliza la misma descarga.
   const r = await Promise.race([cargar(), sinTiempo]).finally(() => {
     clearTimeout(reloj);
     o.alRevisar?.(false);
   });
   if (r === true) return true;
   if (r === null) {
+    // Sin error: la descarga sigue viva. No se ofrece recargar (la reiniciaría); un toque nuevo la aprovecha.
     vigente = false;
-    avisarQueNoCargo();
+    avisarQueTarda();
     return false;
   }
   const a = r;

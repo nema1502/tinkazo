@@ -9,6 +9,38 @@ import { t } from "../i18n";
  * `wallet-ui.ts`, también cuando lo que no bajó es el propio flujo.
  */
 export const CLASE_NO_CARGO = "cl-no-cargo";
+/** El aviso de tardanza lleva también la clase de no cargó, para que nada de la página lo tape, y esta para distinguirlo. */
+export const CLASE_TARDA = "cl-tarda";
+
+/**
+ * El paso de la cuenta sigue bajando, lento pero sin fallar (el wifi de un evento). Recargar la página reiniciaría la
+ * descarga en la misma red: el aviso no lo ofrece, dice que sigue cargando y que se toque de nuevo, y un toque nuevo
+ * aprovecha la descarga que ya viene en camino. Reemplaza al de no cargó si estaba.
+ */
+export function avisarQueTarda(): void {
+  if (typeof document === "undefined" || !document.body) return;
+  document.querySelector(`.${CLASE_NO_CARGO}`)?.remove();
+  const el = document.createElement("div");
+  el.className = `wallet-notice bad ${CLASE_NO_CARGO} ${CLASE_TARDA}`;
+  el.setAttribute("role", "status");
+  const frase = document.createElement("p");
+  frase.textContent = t("clTarda");
+  const acciones = document.createElement("div");
+  acciones.className = "wallet-notice-acciones";
+  const cerrar = document.createElement("button");
+  cerrar.type = "button";
+  cerrar.className = "mini ghost";
+  cerrar.textContent = t("loginClose");
+  cerrar.addEventListener("click", () => el.remove());
+  acciones.append(cerrar);
+  el.append(frase, acciones);
+  document.body.append(el);
+}
+
+/** Quita el aviso de tardanza: la persona volvió a tocar y el paso ya está en camino. */
+export function quitarAvisoDeTardanza(): void {
+  document.querySelector(`.${CLASE_TARDA}`)?.remove();
+}
 
 export function avisarQueNoCargo(recargar: () => void = () => location.reload()): void {
   if (typeof document === "undefined" || !document.body) return;

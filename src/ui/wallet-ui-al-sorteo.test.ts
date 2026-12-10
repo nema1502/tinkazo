@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   revisar: vi.fn(),
   contar: vi.fn(),
   frase: "",
+  activacion: "falta" as string,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -60,7 +61,7 @@ vi.mock("../stellar/wallet-pollar", () => {
     networkPassphrase: async (): Promise<string> => h.frase,
     profile: () => ({ name: "Ana", avatar: "", mail: "ana@gmail.com" }),
     // La cuenta nueva: el kit la está creando.
-    estadoOficialLocal: () => ({ activacion: "falta", proteccion: "no-se-sabe" }),
+    estadoOficialLocal: () => ({ activacion: h.activacion, proteccion: "no-se-sabe" }),
     estadoOficial: async () => ({ activacion: "falta", proteccion: "falta" }),
     restore: async () => null,
     hayMarca: () => false,
@@ -97,6 +98,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   h.activa = null;
   h.revisar.mockReset();
+  h.activacion = "falta";
   h.contar.mockReset();
   localStorage.clear();
   sessionStorage.clear();
@@ -108,6 +110,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -191,6 +194,45 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     await entrarConGoogle();
     expect(aviso()).toContain("Ana");
     expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
+  });
+
+  it.each([
+    ["lista", "lista"],
+    ["que no se sabe", "no-se-sabe"],
+  ])("prendida, por Tengo un cupón con la cuenta local %s: la entrada se calla igual mientras se abre el paso", async (_, activacion) => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    pedirPasoDelCupon(false);
+    h.activacion = activacion;
+    let abrir: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValue(new Promise<boolean>((r) => (abrir = r)));
+    await entrarConGoogle();
+    expect(aviso()).toBe("");
+    abrir(true);
+    await asentar();
+    expect(aviso()).toBe("");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(0);
+  });
+
+  it("prendida, por Tengo un cupón con un paso que no abre ni falla: a los 8 segundos la entrada se anuncia una vez, y si abre después no se repite", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    pedirPasoDelCupon(false);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let abrir: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValue(new Promise<boolean>((r) => (abrir = r)));
+    await entrarConGoogle();
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(aviso()).toBe("");
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(aviso()).toContain("Ana");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
+    const dicho = document.querySelector(".wallet-notice")?.textContent;
+    // El paso abre tarde: se cuenta, pero la entrada no se anuncia de nuevo.
+    document.querySelector(".wallet-notice")?.remove();
+    abrir(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.contar).toHaveBeenCalledWith("abrio", "mainnet");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(0);
+    expect(dicho).toContain("Ana");
   });
 
   it.each([

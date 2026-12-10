@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLASE_NO_CARGO } from "./aviso-no-cargo";
+import { CLASE_NO_CARGO, CLASE_TARDA } from "./aviso-no-cargo";
 
 /**
  * El botón Sellar la lista con `VITE_CUENTA_AL_SORTEO` cuando la pantalla del paso tarda en bajar (`cuenta-lista-flujo.ts`).
  * Dice Revisando tu cuenta y no vuelve a quedar activo mientras la descarga siga en vuelo: en ese tramo un toque nuevo
- * no haría nada. Vuelve con el paso abierto, si no se pudo bajar o a los 20 segundos del toque: ahí se avisa que no cargó y
- * una descarga que llegue después no abre el paso sola. Un segundo toque mientras carga no abre otro paso.
+ * no haría nada. Vuelve con el paso abierto, si no se pudo bajar (aviso de recargar) o a los 20 segundos del toque, con la
+ * descarga todavía viva: ahí se avisa que sigue cargando, sin ofrecer recargar, y una descarga que llegue después no abre
+ * el paso sola. Un toque nuevo reutiliza la descarga. Un segundo toque mientras carga no abre otro paso.
  */
 
 type Local = { activacion: "lista" | "falta" | "no-se-sabe"; proteccion: "lista" | "no-se-sabe" };
@@ -151,10 +152,10 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     expect(await p).toBe(false);
     expect(h.eventos).toEqual(["revisando", "listo"]);
     expect(h.abrir).not.toHaveBeenCalled();
-    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+    expect(document.querySelectorAll(`.${CLASE_TARDA}`)).toHaveLength(1);
   });
 
-  it("si la descarga cuelga más que el tope, el botón vuelve, se avisa que no cargó y no se sella", async () => {
+  it("si la descarga cuelga más que el tope, el botón vuelve, se avisa que sigue cargando sin ofrecer recargar y no se sella", async () => {
     const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
     vi.useFakeTimers();
     const p = cuentaListaParaGrabar("sello", { alRevisar });
@@ -164,7 +165,10 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     await vi.advanceTimersByTimeAsync(200);
     expect(await p).toBe(false);
     expect(h.eventos).toEqual(["revisando", "listo"]);
-    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+    expect(document.querySelectorAll(`.${CLASE_TARDA}`)).toHaveLength(1);
+    // No es el aviso de recargar: la descarga sigue viva y recargar la reiniciaría.
+    expect(document.querySelector(`.${CLASE_TARDA} [data-accion="recargar"]`)).toBeNull();
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}:not(.${CLASE_TARDA})`)).toHaveLength(0);
     expect(h.abrir).not.toHaveBeenCalled();
   });
 
@@ -180,7 +184,7 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     expect(h.abrir).not.toHaveBeenCalled();
     expect(h.eventos).toEqual(["revisando", "listo"]);
     expect(h.contar).not.toHaveBeenCalled();
-    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+    expect(document.querySelectorAll(`.${CLASE_TARDA}`)).toHaveLength(1);
   });
 
   it("un segundo toque mientras carga no abre dos pasos ni sella dos veces", async () => {
@@ -202,8 +206,12 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     await vi.advanceTimersByTimeAsync(20_100);
     expect(await p).toBe(false);
     vi.useRealTimers();
+    expect(document.querySelectorAll(`.${CLASE_TARDA}`)).toHaveLength(1);
+    // El toque nuevo reutiliza la descarga en curso (la misma que ya venía) y quita el aviso de tardanza.
+    const otra = cuentaListaParaGrabar("sello", { alRevisar });
+    expect(document.querySelector(`.${CLASE_TARDA}`)).toBeNull();
     h.soltar();
-    expect(await cuentaListaParaGrabar("sello", { alRevisar })).toBe(true);
+    expect(await otra).toBe(true);
     expect(h.abrir).toHaveBeenCalledTimes(1);
   });
 
@@ -217,5 +225,8 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     expect(await cuentaListaParaGrabar("sello", { alRevisar })).toBe(false);
     expect(h.eventos).toEqual(["revisando", "listo"]);
     expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+    // Cuando el import rechaza de verdad, sí se ofrece recargar, y no es el aviso de tardanza.
+    expect(document.querySelector(`.${CLASE_NO_CARGO} [data-accion="recargar"]`)).not.toBeNull();
+    expect(document.querySelector(`.${CLASE_TARDA}`)).toBeNull();
   });
 });

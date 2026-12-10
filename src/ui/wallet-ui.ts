@@ -632,11 +632,14 @@ let entradaCallada = false;
  */
 function pasoAlEntrar(wallet: import("../stellar/wallet-lite").WalletAdapter): boolean {
   if (network.name !== "mainnet" || sinGrabar()) return false;
+  // `revisarCuentaOficial` abre el paso del cupón pedido (Tengo un cupón) sin mirar la activación: la página lo calla
+  // igual. Si el paso no abre, `anunciarSiCallada` anuncia la entrada, y si tarda, el reloj de `revisarLaCuentaOficial`.
+  if (hayPedidoDePasoDelCupon()) return true;
   // Con `VITE_CUENTA_AL_SORTEO` el paso espera al primer sello: la página anuncia la entrada como con cualquier cuenta.
-  // Salvo quien entra con un cupón guardado en la pestaña o con la elección de Tengo un cupón pedida: vino a usarlo y el
-  // paso se abre enseguida (igual que en `revisarCuentaOficial`), así que la página no anuncia la entrada dos veces.
+  // Salvo quien entra con un cupón guardado en la pestaña: vino a usarlo y el paso se abre enseguida, así que la página
+  // no anuncia la entrada dos veces.
   if (cuentaAlSorteo(network.name)) {
-    if (cuponGuardado() === null && !hayPedidoDePasoDelCupon()) return false;
+    if (cuponGuardado() === null) return false;
     try {
       return (wallet as { estadoOficialLocal?: () => { activacion: string } }).estadoOficialLocal?.().activacion === "falta";
     } catch {
@@ -650,6 +653,9 @@ function pasoAlEntrar(wallet: import("../stellar/wallet-lite").WalletAdapter): b
   }
 }
 
+/** Lo que espera la página a que abra el paso callado antes de anunciar la entrada igual. */
+const TOPE_DEL_ANUNCIO_MS = 8_000;
+
 /** En modo Oficial, después de entrar o de retomar la sesión: si a la cuenta le falta algo, el paso a pantalla completa. */
 function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
   if (network.name !== "mainnet") {
@@ -661,10 +667,14 @@ function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
     entradaCallada = false;
     anunciarEntrada();
   };
+  // Un paso que no abre ni falla (la descarga cuelga) no deja la entrada sin decir: a los 8 segundos se anuncia igual,
+  // una sola vez, y si el paso abre después ya no se anuncia de nuevo.
+  const reloj = entradaCallada ? setTimeout(anunciarSiCallada, TOPE_DEL_ANUNCIO_MS) : undefined;
   void import("./cuenta-lista-flujo")
     .then((m) => m.revisarCuentaOficial(origen))
     .then(
       (abrio) => {
+        clearTimeout(reloj);
         if (abrio) {
           entradaCallada = false;
           // El contador del embudo: la etapa «se abrió» del paso de la cuenta (solo se abre en Oficial).
@@ -672,6 +682,7 @@ function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
         } else anunciarSiCallada();
       },
       () => {
+        clearTimeout(reloj);
         // El flujo mismo no bajó: la entrada se anuncia y se dice que hay que volver a cargar.
         anunciarSiCallada();
         avisarQueNoCargo();
