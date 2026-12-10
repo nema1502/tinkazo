@@ -23,6 +23,11 @@ const COPIADO_MS = 2_200;
 
 let n = 0;
 
+/**
+ * Reemplaza cada `{clave}` con `split/join`, que inserta el valor tal cual. Con `replaceAll` (que los Safari viejos no
+ * traen) un valor con `$&`, `$1` o `$$` se interpretaba como patrón de reemplazo: el cambio es intencional y ahora
+ * queda literal, como lo fija la prueba de `pago-panel.test.ts` con `a$&b`.
+ */
 const poner = (x: Texto): string => Object.entries(x.vars ?? {}).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t(x.clave));
 
 /** Elige el texto del elemento, para copiarlo a mano cuando el navegador no deja copiar. */

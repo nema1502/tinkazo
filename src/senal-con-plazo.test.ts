@@ -22,6 +22,7 @@ describe("senalConPlazo", () => {
     expect(senal.aborted).toBe(true);
     expect(senal.reason).toBeInstanceOf(DOMException);
     expect((senal.reason as DOMException).name).toBe("TimeoutError");
+    expect((senal.reason as DOMException).message).toBe("The operation timed out.");
     // El temporizador ya corrió: no queda ninguno colgado.
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -32,5 +33,26 @@ describe("senalConPlazo", () => {
     vi.advanceTimersByTime(0);
     expect(senal.aborted).toBe(true);
     expect((senal.reason as DOMException).name).toBe("TimeoutError");
+  });
+
+  it("suelta el temporizador con unref cuando existe, para no retener el proceso", () => {
+    const unref = vi.fn();
+    const falso = vi.spyOn(globalThis, "setTimeout").mockImplementation((() => ({ unref })) as unknown as typeof setTimeout);
+    try {
+      senalConPlazo(12_000);
+      expect(falso).toHaveBeenCalledWith(expect.any(Function), 12_000);
+      expect(unref).toHaveBeenCalledTimes(1);
+    } finally {
+      falso.mockRestore();
+    }
+  });
+
+  it("no falla si el temporizador no trae unref, como en el navegador", () => {
+    const falso = vi.spyOn(globalThis, "setTimeout").mockImplementation((() => 7) as unknown as typeof setTimeout);
+    try {
+      expect(senalConPlazo(1_000).aborted).toBe(false);
+    } finally {
+      falso.mockRestore();
+    }
   });
 });
