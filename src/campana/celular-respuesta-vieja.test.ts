@@ -11,6 +11,7 @@ import { AHORA, asentar, prepararCelular, propio, publico, SESION, type Mundo } 
 import type { BotonDeGoogle, DepsDelCelular, EstadoPropio, EstadoPublico, SesionDelCelular } from "./celular";
 import { guardarMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const SALA = "evento-ejemplo";
 const ANA: SesionDelCelular = { cuenta: SIN_CUENTA, nombre: "Ana P." };
@@ -100,7 +101,7 @@ describe("quien se anota mientras una consulta del estado está en vuelo", () =>
   it("en una campaña de personas, la respuesta vieja que dice que la lista cerró no pisa Ya estás adentro", async () => {
     const g = googleFalso();
     const estado = conFreno<EstadoPublico | "red" | "terminada">(() => publico());
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria: almacenFalso(), publico: estado.pedir });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria: almacenFalso(), publico: estado.pedir });
     g.entrar();
     await asentar();
     expect(titulo(mundo, "#cmp-hola")).toBe("Hola, Ana P.");
@@ -134,7 +135,7 @@ describe("quien se anota mientras una consulta del estado está en vuelo", () =>
     let fase: EstadoPublico["fase"] = "abierta";
     const resultado = conFreno<{ ganadoras: string[]; comprobante: string | null } | null | "red">(() => null);
     const mundo = await prepararCelular({
-      persona: { google: g.google },
+      persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA },
       sala: SALA,
       memoria: almacenFalso(),
       publico: async () => ({ ...publico(), fase }),
@@ -156,7 +157,7 @@ describe("quien se anota mientras una consulta del estado está en vuelo", () =>
   it("sin anotarse nadie, la respuesta que dice que la lista cerró se aplica como siempre", async () => {
     const g = googleFalso();
     const estado = conFreno<EstadoPublico | "red" | "terminada">(() => publico());
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria: almacenFalso(), publico: estado.pedir });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria: almacenFalso(), publico: estado.pedir });
     g.entrar();
     await asentar();
     estado.frenar();
@@ -173,7 +174,7 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     const g = googleFalso();
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria, yo });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria, yo });
     return { mundo, g };
   }
 
@@ -224,7 +225,7 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     const g = googleFalso();
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria, yo: propia.pedir, salir });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria, yo: propia.pedir, salir });
     propia.frenar();
     await mundo.disparar(15_000);
     expect(propia.enVuelo()).toBe(true);
@@ -261,7 +262,7 @@ describe("quien toca No soy yo mientras una consulta propia está en vuelo", () 
     const g = googleFalso();
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
-    const mundo = await prepararCelular({ persona: { google: g.google }, sala: SALA, memoria, yo: propia.pedir, publico: async () => ({ ...publico(), total }) });
+    const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, memoria, yo: propia.pedir, publico: async () => ({ ...publico(), total }) });
     propia.frenar();
     await mundo.disparar(15_000);
     tocarNoSoyYo(mundo);

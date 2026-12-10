@@ -13,6 +13,7 @@ import {
   type MotivoDeAlta,
 } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
+import * as despues from "./despues";
 import { campanaDeEjemplo } from "./ejemplo";
 import { claveDeMemoria, guardarMemoria } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
@@ -102,6 +103,8 @@ async function preparar(cambios: Partial<DepsDelCelular> = {}): Promise<Mundo> {
     movimientoReducido: () => false,
     memoria,
     sala: campana.evento,
+    // Las pantallas de después ya bajadas: estas pruebas miran las pantallas, no la descarga (la mira celular-despues.test.ts).
+    bajarDespues: () => despues,
     ...cambios,
   };
   montarCelular(raiz, deps);

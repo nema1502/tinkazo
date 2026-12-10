@@ -11,6 +11,7 @@ import { setLang } from "../idioma";
 import { AHORA, pasar, prepararCelular, propio, publico } from "./celular-falso";
 import type { BotonDeGoogle } from "./celular";
 import { guardarMemoria, SIN_CUENTA } from "./memoria";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const compuerta = vi.hoisted(() => {
   let soltar = (): void => undefined;
@@ -74,7 +75,7 @@ describe("el festejo de Ganaste con lo de los dólares bajando tarde", () => {
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
     const mundo = await prepararCelular({
       sala: SALA,
-      persona: { google },
+      persona: { google, pantallas: PANTALLAS_DE_PERSONA },
       memoria,
       publico: async () => ({ ...publico(), fase: "sorteada" }),
       yo: async () => ({ ...propio("sorteada"), gano: true, codigo: CODIGO }),
