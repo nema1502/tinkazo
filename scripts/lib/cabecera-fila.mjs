@@ -36,10 +36,10 @@ export const ANCHOS_CABECERA = [1101, 1200, 1280, 1440];
 /** Cuántas entradas lleva la fila de escritorio con las campañas abiertas: Sortear, Mis sorteos, Juegos, Cómo funciona y Para empresas. */
 export const ENTRADAS_ESCRITORIO = 5;
 
-/** El ancho desde el que el enlace de las empresas dice el nombre largo. Por debajo, y desde 1101 px, dice el corto. */
+/** El ancho desde el que el enlace de las empresas dice el nombre largo. Por debajo dice el corto, que es la regla base. */
 export const ANCHO_NOMBRE_LARGO_PX = 1440;
-/** El tope del tramo del nombre corto, escrito igual que en la hoja de estilos: la sonda pregunta por esa misma consulta. */
-export const TOPE_NOMBRE_CORTO = "1439.98px";
+/** La consulta de la hoja que decide el nombre largo, escrita igual que en la hoja de estilos: la sonda pregunta por esa misma consulta. */
+export const CONSULTA_NOMBRE_LARGO = "(min-width: 1440px)";
 
 /**
  * La página de lectura que mide el auditor: la de Juegos sube a 16 px los botones del idioma (styles.css, la regla de
@@ -88,7 +88,7 @@ export const SONDA_FILA_CABECERA = `JSON.stringify((() => {
     marca: !!document.querySelector('header .auth .netbadge'),
     ladoTexto: lado ? (lado.textContent || '').replace(/\\s+/g, ' ').trim() : '',
     ancho: document.documentElement.clientWidth,
-    largoPorCss: !matchMedia('(max-width: ${TOPE_NOMBRE_CORTO})').matches,
+    largoPorCss: matchMedia('${CONSULTA_NOMBRE_LARGO}').matches,
   };
 })())`;
 
@@ -138,31 +138,46 @@ export function cuentaAbiertaJs(idioma) {
 /** Cuántos píxeles de la pantalla tiene que dejar libres la flecha de Más en el celular. La fila deja 16 px de margen a cada lado. */
 export const AIRE_BORDE_CELULAR_PX = 8;
 
-/**
- * Los anchos del celular que mira el auditor: 412 px es el corte donde entra Empresas en la fila, 414 px el del iPhone grande
- * y 461 y 521 px los dos primeros anchos donde el relleno de las entradas cambia (de 7 a 11 px, y de 5 a 11 px): son los más
- * apretados de cada tramo.
- */
-export const ANCHOS_CELULAR = [412, 414, 461, 521];
-
-/** La letra del sistema agrandada: Android deja elegir el 110 %, el 120 % y más, y es común en quien lee de cerca. */
-export const ESCALA_LETRA_SISTEMA = 1.2;
+/** El ancho desde el que Empresas sale a la fila del celular. Por debajo vive dentro de Más. */
+export const ANCHO_EMPRESAS_EN_FILA_PX = 412;
 
 /**
- * Se evalúa en la página: agranda la letra de la fila de enlaces al 120 % (16 px a 19,2 px) con prioridad, sin cambiar de
- * familia. Es la letra del sistema agrandada y no la letra ancha: son dos peores casos distintos, y el auditor mira los dos.
+ * Los anchos del celular que mira el auditor. Por debajo de 412 px Empresas vive dentro de Más: se miran los anchos donde el
+ * defecto que fijó el corte apareció (375, 390 y 400 px, con la flecha de Más pegada o cortada) y 360 px, un celular angosto de
+ * hoy. Desde 412 px Empresas sale a la fila: 412 px es el corte, 414 px el del iPhone grande y 461 y 521 px los dos primeros
+ * anchos donde el relleno de las entradas cambia (de 7 a 11 px, y de 5 a 11 px): son los más apretados de cada tramo.
  */
-export const AGRANDAR_LETRA = `(() => {
+export const ANCHOS_CELULAR = [360, 375, 390, 400, 412, 414, 461, 521];
+
+/**
+ * La letra del sistema agrandada: Android deja elegir el 110 %, el 120 % y más, y es común en quien lee de cerca. El auditor
+ * mira el 120 % (lo común), el 130 % y el 150 % (donde la fila se apretaba y Empresas se cortaba o Más rozaba el borde).
+ */
+export const ESCALAS_LETRA_SISTEMA = [1.2, 1.3, 1.5];
+
+/**
+ * Se evalúa en la página: agranda la letra de la fila de enlaces a la escala pedida (16 px por el factor) con prioridad, sin
+ * cambiar de familia. Es la letra del sistema agrandada y no la letra ancha: son dos peores casos distintos, y el auditor mira
+ * los dos.
+ */
+export function agrandarLetra(escala = 1.2) {
+  const px = String(Math.round(16 * escala * 10) / 10);
+  return `(() => {
   const s = document.createElement('style');
-  s.textContent = 'header .topnav a, header .topnav .mas-btn { font-size: 19.2px !important; }';
+  s.textContent = 'header .topnav a, header .topnav .mas-btn { font-size: ${px}px !important; }';
   document.head.appendChild(s);
   return true;
 })()`;
+}
+
+/** La letra del sistema agrandada al 120 %, que es la escala de siempre. */
+export const AGRANDAR_LETRA = agrandarLetra(1.2);
 
 /**
- * Lo que se mide de la fila del celular, con las campañas forzadas abiertas (la fila lleva cuatro entradas): el ancho de la
- * pantalla y lo que se recorre, las cajas de la fila, del botón de Más y de Empresas, y si Empresas está achicada con puntos
- * suspensivos (su contenido es más ancho que ella).
+ * Lo que se mide de la fila del celular, con las campañas forzadas abiertas: el ancho de la pantalla y lo que se recorre, las
+ * cajas de la fila, del botón de Más y de Empresas (si está en la fila), y si Empresas está achicada con puntos suspensivos
+ * (su contenido es más ancho que ella). Desde 412 px la fila lleva cuatro entradas con Empresas; por debajo, tres y Empresas
+ * vive dentro de Más.
  */
 export const SONDA_FILA_CELULAR = `JSON.stringify((() => {
   document.documentElement.setAttribute('data-campanas', '1');
@@ -185,15 +200,18 @@ export const SONDA_FILA_CELULAR = `JSON.stringify((() => {
 })())`;
 
 /**
- * Evalúa la fila del celular. Falla, con el motivo en claro, si falta la medida o el botón de Más, si Empresas no está en la fila
- * (no se midió el caso de las cuatro entradas), si la página se recorre de costado o si la flecha de Más queda a menos de
- * "aire" píxeles del borde de la pantalla. Empresas puede estar achicada con puntos suspensivos: es lo que la fila hace
- * cuando no hay lugar, y se dice en el detalle.
+ * Evalúa la fila del celular. Falla, con el motivo en claro, si falta la medida o el botón de Más, si desde 412 px Empresas no
+ * está en la fila (no se midió el caso de las cuatro entradas), si la página se recorre de costado o si la flecha de Más queda a
+ * menos de "aire" píxeles del borde de la pantalla. Por debajo de 412 px Empresas vive dentro de Más y no se la exige. Empresas
+ * puede estar achicada con puntos suspensivos: es lo que la fila hace cuando no hay lugar, y se dice en el detalle.
  * @returns {{ ok: boolean, detalle: string }}
  */
 export function evaluarFilaCelular(m, aire = AIRE_BORDE_CELULAR_PX) {
   if (!m || !m.mas) return { ok: false, detalle: "no se encontró el botón de Más en la fila del celular" };
-  if (!m.empresas) {
+  // Desde el corte, Empresas va en la fila y son cuatro entradas. Por debajo vive dentro de Más y no se la exige: lo que se
+  // cuida ahí es que la flecha de Más no quede pegada al borde ni la página se recorra de costado.
+  const empresasEnLaFila = m.ancho >= ANCHO_EMPRESAS_EN_FILA_PX;
+  if (empresasEnLaFila && !m.empresas) {
     return { ok: false, detalle: `Empresas no está en la fila con ${m.ancho} px de ancho (${m.entradas} entradas a la vista): no se midió el caso de las cuatro entradas` };
   }
   if (m.scrollAncho > m.ancho + 1) {
@@ -206,7 +224,11 @@ export function evaluarFilaCelular(m, aire = AIRE_BORDE_CELULAR_PX) {
       detalle: `Más termina a ${aSobra} px del borde con ${m.ancho} px de ancho (el mínimo es de ${aire} px): la flecha queda pegada o fuera de la pantalla`,
     };
   }
-  const estado = m.empresasCortada ? "Empresas achicada con puntos suspensivos" : "Empresas entera";
+  const estado = !empresasEnLaFila
+    ? "Empresas dentro de Más"
+    : m.empresasCortada
+      ? "Empresas achicada con puntos suspensivos"
+      : "Empresas entera";
   return { ok: true, detalle: `Más termina a ${aSobra} px del borde con ${m.ancho} px de ancho, ${estado} (${m.entradas} entradas)` };
 }
 
