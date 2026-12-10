@@ -3513,7 +3513,7 @@ export const T: Record<Lang, Dict> = {
     "rec.bolillas.corto": "Con una sola persona no hay troya.",
     // --- amigo
     gameAmigo: "Amigo secreto", jgAmigoN: "Amigo secreto",
-    jgAmigoB: "La mesa de sobres del amigo secreto: un sobre por persona con su cara y, adentro, a quién le toca regalar. La ronda de regalos sale del sorteo, no de un generador aparte. Hasta doscientas.",
+    jgAmigoB: "La mesa de sobres del amigo secreto: un sobre por persona con su cara y, adentro, a quién le toca regalar. La ronda de regalos sale del sorteo, no de un generador aparte.",
     gcAmigo: "Cada uno abre su sobre y descubre a quién le toca regalar.",
     gcAmigoMany: "Con varias personas, cada una abre su sobre y descubre a quién le toca regalar.",
     loreAmigoQ: "¿De dónde sale el amigo secreto?",
@@ -6721,7 +6721,7 @@ export const T: Record<Lang, Dict> = {
     "rec.bolillas.corto": "With one person there is no troya.",
     // --- amigo
     gameAmigo: "Secret friend", jgAmigoN: "Secret friend",
-    jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the draw, not from a separate generator. Up to two hundred.",
+    jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the draw, not from a separate generator.",
     gcAmigo: "Everyone opens their envelope and finds out who they give their gift to.",
     gcAmigoMany: "With several people, each one opens their envelope and finds out who they give their gift to.",
     loreAmigoQ: "Where does Secret friend come from?",

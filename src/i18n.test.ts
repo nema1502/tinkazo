@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
+import { TEXTOS as TEXTOS_DEL_SHOW } from "./games/amigo-secreto/show";
 import { nameList } from "./i18n";
 import { setResultadoDeTurnos } from "./modos/turnos";
 import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
@@ -397,6 +398,37 @@ describe("el modo espectador", () => {
   });
 });
 
+/**
+ * Todas las cadenas del modo Amigo secreto, en los dos idiomas: las claves del diccionario que empiezan con
+ * amigo, espAmigo, espStickerAmigo, sigAmigo, gcAmigo, jgAmigo, gameAmigo o loreAmigo, más las de la lista que se
+ * repite en ellas (sigRepetido), las de la página del enlace personal (confirmar*) y los subtítulos del show
+ * (`TEXTOS` de src/games/amigo-secreto/show.ts). Las bases (amigoRules, amigoRulesPre) son funciones: se
+ * llaman con unos datos de ejemplo.
+ */
+function textosDelModo(): { clave: string; lang: "es" | "en"; texto: string }[] {
+  const propias = /^(amigo|espAmigo|espStickerAmigo|sigAmigo|gcAmigo|jgAmigo|gameAmigo|loreAmigo|confirmar)/;
+  const sueltas = ["sigRepetido"];
+  const ejemplo = {
+    prize: "Amigo secreto", count: 18, winners: 18, verifyUrl: "https://tinkazo.vercel.app/verificar.html#x",
+    listHash: "ab".repeat(32), sealedAt: "1 dic 2026, 10:00", round: 100, roundAt: "1 dic 2026, 10:05", raffleId: "7",
+  };
+  const salida: { clave: string; lang: "es" | "en"; texto: string }[] = [];
+  for (const lang of ["es", "en"] as const) {
+    for (const k of Object.keys(T[lang])) {
+      if (!propias.test(k) && !sueltas.includes(k)) continue;
+      const v = T[lang][k];
+      if (typeof v === "string") salida.push({ clave: `${lang}.${k}`, lang, texto: v });
+      else if (Array.isArray(v)) v.forEach((x, i) => salida.push({ clave: `${lang}.${k}[${i}]`, lang, texto: x }));
+      else if (typeof v === "function") {
+        const texto = (v as (p: typeof ejemplo) => string)(ejemplo);
+        salida.push({ clave: `${lang}.${k}`, lang, texto });
+      }
+    }
+    for (const [k, v] of Object.entries(TEXTOS_DEL_SHOW[lang])) salida.push({ clave: `${lang}.show.${k}`, lang, texto: v });
+  }
+  return salida;
+}
+
 describe("el amigo secreto (la mesa de sobres)", () => {
   const CLAVES = ["gameAmigo", "jgAmigoN", "jgAmigoB", "gcAmigo", "gcAmigoMany", "loreAmigoQ", "loreAmigoA"];
 
@@ -409,25 +441,25 @@ describe("el amigo secreto (la mesa de sobres)", () => {
     }
   });
 
-  it("los tres textos no hablan de premio ni de prize, en los dos idiomas", () => {
+  it("ningún texto del modo habla de premio ni de prize, en los dos idiomas", () => {
     // El amigo secreto no tiene premio: es un intercambio de regalos y Tinkazo solo arma las parejas
-    // (issue #132). El show sigue con su sobre destacado, su tarjeta amarilla y su confeti, pero los
-    // textos no pueden prometer un premio que el modo no tiene.
-    for (const k of ["jgAmigoB", "gcAmigo", "gcAmigoMany"]) {
-      expect(String(T.es[k]), `es.${k}`).not.toMatch(/premio/i);
-      expect(String(T.en[k]), `en.${k}`).not.toMatch(/prize/i);
+    // (issue #132). Se recorren TODAS las cadenas del modo, no solo las tres que se reescribieron.
+    for (const { clave, texto } of textosDelModo()) {
+      expect(texto, clave).not.toMatch(/premio|prize/i);
     }
   });
 
-  it("la ronda de regalos sale del sorteo, no de un generador aparte", () => {
-    // La palabra técnica "protocolo" no va a la vista en la descripción de un juego: la sala lee
-    // "sorteo", como en jgAutosB. El sorteo es el mismo que sella la lista, no un generador aparte.
-    expect(String(T.es.jgAmigoB), "es.jgAmigoB").toMatch(/sorteo/i);
-    expect(String(T.en.jgAmigoB), "en.jgAmigoB").toMatch(/draw/i);
-    expect(String(T.es.jgAmigoB), "es.jgAmigoB").toMatch(/no de un generador aparte/i);
-    expect(String(T.en.jgAmigoB), "en.jgAmigoB").toMatch(/not from a separate generator/i);
-    expect(String(T.es.jgAmigoB), "es.jgAmigoB").not.toMatch(/faro/i);
-    expect(String(T.en.jgAmigoB), "en.jgAmigoB").not.toMatch(/beacon/i);
+  it("la descripción del juego no usa la palabra técnica del faro", () => {
+    // La redacción de dónde sale la ronda no se fija acá: que `reparto()` use el orden de los ganadores
+    // del sorteo lo prueba src/modos/amigo.test.ts.
+    expect(String(T.es.jgAmigoB), "es.jgAmigoB").not.toMatch(/faro|protocolo/i);
+    expect(String(T.en.jgAmigoB), "en.jgAmigoB").not.toMatch(/beacon|protocol/i);
+  });
+
+  it("la descripción del juego no promete un tope de personas que no es el de la red", () => {
+    // El tope del modo sale de `topeDeGanadores` y la interfaz lo muestra con `amigoCap`.
+    expect(String(T.es.jgAmigoB), "es.jgAmigoB").not.toMatch(/hasta (doscientas|\d+)/i);
+    expect(String(T.en.jgAmigoB), "en.jgAmigoB").not.toMatch(/up to (two hundred|\d+)/i);
   });
 
   it("la regla que lee la sala dice el juego, no la mesa del generador viejo", () => {
@@ -437,14 +469,22 @@ describe("el amigo secreto (la mesa de sobres)", () => {
     expect(String(T.en.gcAmigo)).not.toMatch(/table eight at a time|final table/i);
   });
 
-  it("los tres textos van sin rayas, sin punto y coma y sin comillas angulares, y el inglés en ASCII", () => {
-    for (const k of ["jgAmigoB", "gcAmigo", "gcAmigoMany"]) {
-      for (const lang of ["es", "en"] as const) {
-        const texto = String(T[lang][k]);
-        expect(texto, `${lang}.${k}`).not.toMatch(/[\u2014\u2013]/);
-        expect(texto, `${lang}.${k}`).not.toMatch(/[\u00ab\u00bb;]/);
-      }
-      expect(String(T.en[k]), `en.${k}`).not.toMatch(/[^\x00-\x7F]/);
+  it("ningún texto del modo lleva rayas, punto y coma, punto medio ni comillas angulares, y el inglés va en ASCII", () => {
+    for (const { clave, lang, texto } of textosDelModo()) {
+      expect(texto, clave).not.toMatch(/[\u2014\u2013\u00b7\u00ab\u00bb;]/);
+      if (lang === "en") expect(texto, clave).not.toMatch(/[^\x00-\x7F]/);
+    }
+  });
+
+  it("la recorrida del modo encuentra las claves que usa la interfaz, en los dos idiomas", () => {
+    // Si alguien renombra o suma claves del modo y la recorrida no las ve, el chequeo de arriba no cubre nada.
+    const claves = new Set(textosDelModo().map((x) => x.clave));
+    for (const k of [
+      "jgAmigoB", "gcAmigo", "gcAmigoMany", "amigoCap", "amigoHelp", "amigoRulesNote", "amigoRules", "amigoRulesPre",
+      "espAmigoT", "espAmigoB", "espStickerAmigo", "sigAmigo", "sigRepetido", "confirmarNota", "show.ultimo",
+    ]) {
+      expect(claves.has(`es.${k}`), `es.${k}`).toBe(true);
+      expect(claves.has(`en.${k}`), `en.${k}`).toBe(true);
     }
   });
 });
