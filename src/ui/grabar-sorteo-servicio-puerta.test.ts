@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { roundTime } from "../protocol/quicknet";
 import { leerRespuestaDelSorteo } from "../stellar/sorteo-servidor-api";
+import { anotarEntrega } from "./envio-sdk";
 
 /**
  * El servicio ocupado, la puerta del premio y la marca, con la máquina del servicio de verdad (`sorteo-del-servicio.ts`):
  * de mentira solo el pedido al servicio, la cadena y la cuenta, y un reloj que corre con lo que se duerme y con lo que
  * tarda el camino de siempre. Que el segundo pedido salga solo si cabe en el minuto de la sala, sin espera de más, sin dejar
- * de lado al servicio y sin cambiar el error, y que el sorteo quede marcado solo si el camino de siempre llegó a mandar.
+ * de lado al servicio y sin cambiar el error, y que el sorteo quede marcado solo si el envío dice que pudo quedar algo en el
+ * aire, también tras recargar la página. Cada error de `drawOnChain` lleva lo que le anotaría el envío de verdad.
  */
 
 const h = vi.hoisted(() => ({ drawOnChain: vi.fn(), readDraw: vi.fn(), pedir: vi.fn() }));
@@ -32,8 +34,8 @@ const HASH = "cd".repeat(32);
 const OCUPADO = leerRespuestaDelSorteo(503, { motivo: "ocupado" });
 const YA = leerRespuestaDelSorteo(200, { ya: true });
 
-/** La puerta del premio de `usdc-cuenta.ts`, por su forma: corta justo antes de firmar. */
-const puerta = (): Error => Object.assign(new Error("premio-guardado"), { name: "PremioGuardado", que: "puede-guardar" });
+/** La puerta del premio de `usdc-cuenta.ts`, por su forma: corta justo antes de firmar, así que no se entregó nada. */
+const puerta = (): Error => anotarEntrega(Object.assign(new Error("premio-guardado"), { name: "PremioGuardado", que: "puede-guardar" }), false);
 
 /** El reloj de la prueba: corre con lo que se duerme y con lo que tarda cada intento del camino de siempre. */
 function reloj(): { ahora: () => number; dormir: (ms: number) => Promise<void>; pasar: (ms: number) => void } {
@@ -57,12 +59,30 @@ beforeEach(() => {
   h.pedir.mockReset();
   vi.stubEnv("VITE_SORTEO_SERVIDOR", "1");
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 /** La grabación y el módulo del servicio de la misma carga, para mirar después qué recuerda la pestaña. */
 async function cargar(): Promise<{ grabarElSorteo: typeof import("./grabar-sorteo").grabarElSorteo; loTomaElServicio: typeof import("./sorteo-del-servicio").loTomaElServicio }> {
   const [{ grabarElSorteo }, { loTomaElServicio }] = await Promise.all([import("./grabar-sorteo"), import("./sorteo-del-servicio")]);
   return { grabarElSorteo, loTomaElServicio };
+}
+
+/** El almacenamiento del navegador, de mentira: lo comparten la pestaña de antes y la de después de recargar. */
+function almacenDeMentira(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() {
+      return m.size;
+    },
+    key: (i: number) => [...m.keys()][i] ?? null,
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, String(v)),
+    removeItem: (k: string) => void m.delete(k),
+    clear: () => m.clear(),
+  };
 }
 
 const pedido = (r: ReturnType<typeof reloj>) => ({ raffleId: 7n, round: R, signature: "ab".repeat(48), esperados: [4, 11, 3], ahora: r.ahora, dormir: r.dormir });
@@ -131,7 +151,7 @@ describe("el servicio ocupado y la puerta del premio, con la máquina de verdad"
         r.pasar(3_000);
         alPaso("signing");
         alPaso("sending", HASH);
-        throw Object.assign(new Error("sin-confirmar"), { txHash: HASH });
+        throw anotarEntrega(Object.assign(new Error("sin-confirmar"), { txHash: HASH }), true);
       })
       .mockImplementation(frenaEnLaPuerta(r, 3_000, e));
     const { grabarElSorteo, loTomaElServicio } = await cargar();
@@ -143,5 +163,32 @@ describe("el servicio ocupado y la puerta del premio, con la máquina de verdad"
     h.pedir.mockClear();
     await grabarElSorteo(pedido(r));
     expect(h.pedir).not.toHaveBeenCalled();
+  });
+
+  it("con un envío anterior que puede seguir vivo, una recarga tampoco le pide el sorteo al servicio hasta que vence la marca", async () => {
+    vi.stubGlobal("localStorage", almacenDeMentira());
+    const r = reloj();
+    h.pedir.mockResolvedValue(OCUPADO);
+    h.drawOnChain.mockImplementation(async (_id: bigint, _f: unknown, alPaso: Pasos) => {
+      r.pasar(3_000);
+      alPaso("signing");
+      alPaso("sending", HASH);
+      throw anotarEntrega(Object.assign(new Error("sin-confirmar"), { txHash: HASH }), true);
+    });
+    const antes = await cargar();
+    expect((await antes.grabarElSorteo(pedido(r))).estado).toBe("fallo");
+    expect(h.pedir).toHaveBeenCalledTimes(1);
+    // La recarga: los módulos de nuevo, sin lo que recordaba la pestaña, con el mismo almacenamiento.
+    vi.resetModules();
+    h.pedir.mockClear();
+    const despues = await cargar();
+    expect(despues.loTomaElServicio(7n, false, r.ahora)).toBe(false);
+    await despues.grabarElSorteo(pedido(r));
+    expect(h.pedir).not.toHaveBeenCalled();
+    // Pasada la marca, el envío de antes ya no puede entrar: tras otra recarga, el servicio vuelve para este sorteo.
+    r.pasar(5 * 60_000);
+    vi.resetModules();
+    const luego = await cargar();
+    expect(luego.loTomaElServicio(7n, false, r.ahora)).toBe(true);
   });
 });

@@ -59,11 +59,12 @@ function esDeLaPuertaDelPremio(e: unknown): boolean {
 }
 
 /**
- * Un error que, si llegó antes del paso `sending`, prueba que el intento no mandó nada: la puerta del premio, o un no del
- * portero al mirar el acceso o quién paga (`submitElsewhere` en `envio-sdk.ts`), que se miran antes de pedir la firma.
+ * Si el intento pudo dejar una transacción en el aire. Lo dice quien manda (`anotarEntrega` en `envio-sdk.ts`): `entregado`
+ * en `false` cuando no salió nada (la cuenta, la simulación, la puerta del premio, una firma cancelada o que falló, un no
+ * del portero o de la red al recibirla). Sin el dato, ante la duda, sí.
  */
-function cortaAntesDeMandar(e: unknown): boolean {
-  return esDeLaPuertaDelPremio(e) || (!!e && typeof e === "object" && (e as { name?: unknown }).name === "ErrorPortero");
+function pudoQuedarEnElAire(e: unknown): boolean {
+  return !(!!e && typeof e === "object" && (e as { entregado?: unknown }).entregado === false);
 }
 
 /**
@@ -178,31 +179,15 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   // unos catorce minutos), un tope de sorteos del mes que aparece ahora puede ser de esa reserva: el sorteo quizás ya está o
   // está por entrar. No se da por definitivo ni se firma de nuevo: se sigue mirando la red con las esperas de siempre.
   let esperandoAlServicio: unknown = null;
-  /**
-   * Si algún intento del camino de siempre pudo dejar una transacción en el aire. Lo dicen sus pasos: `signing` sale antes de
-   * pedir la firma y `sending` con la transacción ya firmada. Un intento que no llegó a `signing` no mandó nada (se cortó en la
-   * cuenta o en la simulación), y tampoco uno que, sin llegar a `sending`, frenó la puerta del premio o un no del portero
-   * (`cortaAntesDeMandar`). Cualquier otro error después de `signing` cuenta como mandado: ante la duda, sí.
-   */
+  /** Si algún intento del camino de siempre pudo dejar una transacción en el aire (`pudoQuedarEnElAire`). */
   let pudoMandar = false;
   const fin = await sortearConReintentos<{ winners: number[]; randomness: string; txHash?: string }>({
     intentar: async () => {
       if (esperandoAlServicio) throw esperandoAlServicio;
-      const alPaso: (step: AnchorStep, detail?: string) => void = p.alPaso ?? (() => undefined);
-      const visto = { firma: false, envio: false };
-      // Solo con el módulo del servicio a mano, que es el que marca el sorteo. Sin él, los pasos van como siempre.
-      const pasos: typeof alPaso =
-        import.meta.env.VITE_SORTEO_SERVIDOR === "1" && modulo
-          ? (step, detail) => {
-              if (step === "signing") visto.firma = true;
-              if (step === "sending") visto.envio = true;
-              alPaso(step, detail);
-            }
-          : alPaso;
       try {
-        return await drawOnChain(p.raffleId, decompressG1(p.signature), pasos, { pagarConMiCuenta: !!p.pagarConMiCuenta });
+        return await drawOnChain(p.raffleId, decompressG1(p.signature), p.alPaso ?? (() => undefined), { pagarConMiCuenta: !!p.pagarConMiCuenta });
       } catch (e) {
-        if (visto.envio || (visto.firma && !cortaAntesDeMandar(e))) pudoMandar = true;
+        if (pudoQuedarEnElAire(e)) pudoMandar = true;
         if (reservaPosible && esTopeDeSorteos(e)) esperandoAlServicio = e;
         throw e;
       }
@@ -233,9 +218,10 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
       // ocupado, un no del servicio, o sin tiempo para pedir) no mandó nada: queda el error de la puerta, que es lo que pasó.
       if (r.estado === "error" && esSinConfirmar(r.error)) return { estado: "fallo", error: r.error };
     }
-    // El camino de siempre llegó a mandar una transacción que puede seguir viva: otro Guardar de este sorteo en esta pestaña ya
-    // no le pregunta al servicio, que mandaría una segunda. Si no mandó nada, no se marca y el servicio sigue para este sorteo.
-    if (modulo && pudoMandar) modulo.marcarPorElCaminoDeSiempre(p.raffleId);
+    // El camino de siempre llegó a mandar una transacción que puede seguir viva: otro Guardar de este sorteo ya no le pregunta
+    // al servicio, que mandaría una segunda. Tampoco tras recargar ni desde otra pestaña, mientras dure la marca guardada. Si
+    // no mandó nada, no se marca y el servicio sigue para este sorteo.
+    if (modulo && pudoMandar) modulo.marcarPorElCaminoDeSiempre(p.raffleId, p.ahora);
     // El tope de sorteos que se esperaba por la reserva del servicio y nunca se confirmó como real: si el envío del servicio no
     // llegó, la fecha del mes que viene sería falsa (el tope vuelve a aceptarse cuando el servicio cierra su reserva, unos
     // catorce minutos). Se dice lo que es verdad con el texto de siempre: no se pudo cubrir el sorteo ahora y queda en Mis sorteos.
