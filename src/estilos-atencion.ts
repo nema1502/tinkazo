@@ -46,7 +46,8 @@ export type PiezaDeAtencion = "pase" | "temblor" | "destello" | "hoverVivo";
  * vio a tamaño real:
  * - pase (`ui/espera.ts`): en Mostrar en grande, frente a la sala, la tarjeta
  *   elegida se apagaba a la mitad cada vuelta y parecía que el juego cambió
- *   solo. Arreglado (issue 71): la elegida nunca va hacia atrás. Prendido.
+ *   solo. Arreglado (issue 71): ninguna tarjeta se apaga ni se achica, y el
+ *   pase da una sola vuelta y espera el próximo toque. Prendido.
  * - temblor (`estilos-atencion-temblor.ts`): volvía cada 8,6 s sin fin, también
  *   en el recuadro del final de la demo y sobre la portada oculta, y una
  *   sacudida se lee como un error. Arreglado (issue 71): `TEMBLOR_VECES` por

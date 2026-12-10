@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RANGOS } from "./recomendar";
 import { QUEDA_MS, elegirAlAzar, enRueda, type JuegoAzar } from "./azar";
@@ -196,7 +197,7 @@ describe("el interruptor del pase de tarjetas", () => {
 });
 
 describe("el pase de tarjetas del selector", () => {
-  // El mecanismo, con el interruptor prendido a mano: el sitio lo trae apagado.
+  // El mecanismo, con el interruptor prendido a mano como lo trae el sitio: la prueba no depende de ese valor.
   beforeEach(async () => {
     const { forzarAtencion } = await import("../estilos-atencion");
     forzarAtencion("pase", true);
@@ -221,41 +222,70 @@ describe("el pase de tarjetas del selector", () => {
     expect(panel.classList.contains("pase")).toBe(true);
   });
 
-  it("tras ~6 s sin tocar el panel, las tarjetas entran en pase y se recorren en bucle", async () => {
+  it("tras ~6 s sin tocar el panel da una sola vuelta, de a una tarjeta, y queda quieto sin marcas ni temporizadores hasta un toque", async () => {
     const { panel } = await abrirEspera();
     vi.advanceTimersByTime(5900);
     expect(panel.classList.contains("pase")).toBe(false);
     vi.advanceTimersByTime(100);
     expect(panel.classList.contains("pase")).toBe(true);
-    // Una sola tarjeta adelante, y la anterior yéndose hacia atrás.
-    const primera = viva(panel);
-    expect(primera).toBeGreaterThanOrEqual(0);
-    expect(panel.querySelectorAll(".pase-viva")).toHaveLength(1);
-    expect(panel.querySelectorAll(".pase-atras")).toHaveLength(1);
-    // ~1,5 s por paso, en bucle: la siguiente adelante y la que estaba, hacia atrás (la elegida no: ver abajo).
-    vi.advanceTimersByTime(1500);
+    // Una vuelta: cada tarjeta pasa adelante una vez, en orden y de a una, ~1,5 s cada una.
     const tarjetas = [...panel.querySelectorAll<HTMLElement>("[data-game]")];
-    expect(viva(panel)).toBe((primera + 1) % tarjetas.length);
-    vi.advanceTimersByTime(1500);
-    expect(viva(panel)).toBe((primera + 2) % tarjetas.length);
-    const anterior = tarjetas[(primera + 1) % tarjetas.length];
-    if (anterior?.getAttribute("aria-pressed") !== "true") expect(anterior?.classList.contains("pase-atras")).toBe(true);
+    for (let i = 0; i < tarjetas.length; i++) {
+      expect(viva(panel)).toBe(i);
+      expect(panel.querySelectorAll(".pase-viva")).toHaveLength(1);
+      vi.advanceTimersByTime(1500);
+    }
+    // Pasada la última, vuelve a su lugar y el panel suelta la marca.
+    expect(panel.querySelectorAll(".pase-viva")).toHaveLength(0);
+    vi.advanceTimersByTime(600);
+    expect(panel.classList.contains("pase")).toBe(false);
+    // Quieto: un minuto después no hubo ningún paso más, y lo armado es solo lo de la espera (su reloj), igual que al terminar.
+    const quieto = vi.getTimerCount();
+    for (let t = 0; t < 60000; t += 500) {
+      vi.advanceTimersByTime(500);
+      expect(panel.classList.contains("pase")).toBe(false);
+      expect(panel.querySelectorAll(".pase-viva")).toHaveLength(0);
+    }
+    expect(vi.getTimerCount()).toBe(quieto);
+    // Un toque rearma solo la espera de ~6 s: un temporizador más. Si la vuelta hubiera dejado uno colgado, el toque lo
+    // habría cortado y la cuenta no subiría.
+    panel.dispatchEvent(new Event("pointermove"));
+    expect(vi.getTimerCount()).toBe(quieto + 1);
+    vi.advanceTimersByTime(5900);
+    expect(panel.classList.contains("pase")).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(panel.classList.contains("pase")).toBe(true);
+    // Y la vuelta nueva empieza por la primera.
+    expect(viva(panel)).toBe(0);
   });
 
-  it("en Mostrar en grande, la tarjeta elegida nunca se apaga durante el pase, vuelta tras vuelta", async () => {
+  it("ninguna tarjeta recibe opacidad baja ni se achica por el pase: el CSS solo agranda un poco la de adelante", () => {
+    const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const reglas = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((m) => ({ selector: (m[1] ?? "").trim(), cuerpo: m[2] ?? "" }))
+      .filter((r) => /\.pase\b/.test(r.selector));
+    // Las reglas del pase están: la prueba no pasa en vacío.
+    expect(reglas.some((r) => r.selector.includes(".pase-viva"))).toBe(true);
+    for (const r of reglas) {
+      expect(r.cuerpo, r.selector).not.toMatch(/opacity|filter|visibility/);
+      for (const m of r.cuerpo.matchAll(/scale\(\s*([\d.]+)/g)) expect(Number(m[1]), r.selector).toBeGreaterThanOrEqual(1);
+    }
+    // Y el código no manda ninguna tarjeta hacia atrás.
+    expect(readFileSync("src/ui/espera.ts", "utf8")).not.toContain("pase-atras");
+  });
+
+  it("en Mostrar en grande, durante toda la vuelta la elegida sigue siendo la única marcada y ninguna tarjeta va hacia atrás", async () => {
     const { panel } = await abrirEspera();
     // El panel es el de la espera en grande: la vista de Mostrar en grande.
     expect(panel.closest(".espera")).not.toBeNull();
     vi.advanceTimersByTime(6000);
     expect(panel.classList.contains("pase")).toBe(true);
     const tarjetas = [...panel.querySelectorAll<HTMLElement>("[data-game]")];
-    const elegida = panel.querySelector<HTMLElement>("[data-game][aria-pressed='true']");
-    expect(elegida?.dataset.game).toBe("race");
-    // Tres vueltas completas, mirando cada paso y la mitad de cada paso: la elegida nunca va hacia atrás (la que se apaga).
-    for (let paso = 0; paso < tarjetas.length * 3 * 2; paso++) {
-      expect(panel.classList.contains("pase")).toBe(true);
-      expect(elegida?.classList.contains("pase-atras")).toBe(false);
+    // Cada paso y la mitad de cada paso, hasta pasado el final: la única marca del pase es la de adelante, de a una.
+    for (let paso = 0; paso < tarjetas.length * 2 + 4; paso++) {
       expect(resaltadas(panel)).toEqual(["race"]);
+      for (const t of tarjetas) expect([...t.classList].filter((c) => c.startsWith("pase")), t.dataset.game).toEqual(t.classList.contains("pase-viva") ? ["pase-viva"] : []);
+      expect(panel.querySelectorAll(".pase-viva").length).toBeLessThanOrEqual(1);
       vi.advanceTimersByTime(750);
     }
   });
