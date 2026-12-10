@@ -48,9 +48,10 @@ import {
   type Accion,
   type FormularioDeCampana,
   type NumeroDePaso,
+  type TipoDeLogo,
 } from "./estado";
 import { hoyEn, instantesDe, nombreCortoDeZona, sumarDias } from "./horas";
-import { blobDeLogo, type LogoAchicado } from "./logo";
+import { blobDeLogo, logoEsClaro, type LogoAchicado } from "./logo";
 import {
   GANAN_MAXIMO_CON_ENVIO,
   modoDelFormulario,
@@ -76,6 +77,8 @@ export interface DepsDelCreador {
   demo: boolean;
   sufijo: () => string;
   achicar: (archivo: Blob, o: { blanco: boolean }) => Promise<LogoAchicado | null>;
+  /** Si un logo es claro y va sobre la placa oscura en la tarjeta chica (por defecto, la lectura de `./logo`). */
+  logoClaro?: (logo: { tipo: TipoDeLogo; datos: string }) => Promise<boolean>;
   leerArchivo: (archivo: Blob) => Promise<string>;
   validar: (texto: string, ahora: number) => Promise<ValidacionDeCampana>;
   descargar: (nombre: string, texto: string) => void;
@@ -279,17 +282,6 @@ function leerDelAlmacen(almacen: Storage | null): FormularioDeCampana | null {
 export function seBajaTrasFallar(e: unknown): boolean {
   const nombre = typeof e === "object" && e !== null ? (e as { name?: unknown }).name : undefined;
   return nombre !== "AbortError" && nombre !== "InvalidStateError";
-}
-
-/** Las iniciales de la marca para la tarjeta chica: la primera letra de cada palabra, en mayúsculas. */
-function inicialesDeLaMarca(nombre: string): string {
-  return nombre
-    .trim()
-    .split(/\s+/u)
-    .filter((palabra) => palabra !== "")
-    .map((palabra) => [...palabra][0] ?? "")
-    .join("")
-    .toUpperCase();
 }
 
 export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador {
@@ -1812,22 +1804,45 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- el dibujo de todo --- */
 
-  /** El premio de la tarjeta chica, igual al que dice la vista en vivo en este paso. */
-  function premioDeLaTarjeta(): string {
+  /**
+   * El premio de la tarjeta chica, el mismo que dice la vista en vivo, y si es de muestra. Sin monto elegido ni premio en mano la
+   * vista dice 40 dólares marcados como muestra: la tarjeta no repite esa cifra que nadie eligió, dice el texto de muestra.
+   */
+  function premioDeLaTarjeta(): { texto: string; muestra: boolean } {
     const idioma = deps.idioma();
     if (f.premioEnMano !== undefined) {
       const escrito = f.premioEnMano.trim();
       const premioEnMano = escrito === ""
         ? { es: deps.dic("es", "ccMuestraPremio"), en: deps.dic("en", "ccMuestraPremio") }
         : { es: escrito, en: escrito };
-      return textoDelPremio({ premios: Array.from({ length: f.ganan }, () => 0n), premioEnMano }, idioma);
+      return { texto: textoDelPremio({ premios: Array.from({ length: f.ganan }, () => 0n), premioEnMano }, idioma), muestra: escrito === "" };
     }
-    return textoDelPremio({ premios: premios() }, idioma);
+    if (f.monto === null) return { texto: tx("ccMuestraPremio"), muestra: true };
+    return { texto: textoDelPremio({ premios: premios() }, idioma), muestra: false };
+  }
+
+  /** Los logos que ya se leyeron para saber si van sobre la placa oscura, por sus datos. */
+  const logosClaros = new Map<string, boolean>();
+  const leerLogoClaro = deps.logoClaro ?? logoEsClaro;
+
+  /** Lee el logo una vez y, si es claro, pasa su placa a la oscura. Si mientras tanto cambió el logo, no hace nada. */
+  function ponerPlacaDelLogo(placa: HTMLElement, logo: { tipo: TipoDeLogo; datos: string }): void {
+    const clave = `${logo.tipo}:${logo.datos}`;
+    const conocido = logosClaros.get(clave);
+    placa.classList.toggle("ccp-tarjeta-placa-oscura", conocido === true);
+    if (conocido !== undefined) return;
+    void leerLogoClaro(logo)
+      .catch(() => false)
+      .then((claro) => {
+        logosClaros.set(clave, claro);
+        if (claro && placa.isConnected && f.logo?.datos === logo.datos) placa.classList.add("ccp-tarjeta-placa-oscura");
+      });
   }
 
   /**
-   * La tarjeta chica del paso 1 en el celular: la marca (logo o iniciales), el color y el premio, tal como los muestra la vista
-   * en vivo. Es decorativa: un lector de pantalla no la anuncia, porque lo mismo ya está en los campos del formulario.
+   * La tarjeta chica del paso 1 en el celular: la marca (el logo sobre su placa y el nombre), el color y el premio, tal como los
+   * muestra la vista en vivo. Sin nombre o sin premio dice el texto de muestra, marcado como tal. Es decorativa: un lector de
+   * pantalla no la anuncia, porque lo mismo ya está en los campos del formulario.
    */
   function pintarTarjeta(): void {
     tarjeta.replaceChildren();
@@ -1835,16 +1850,23 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     tarjeta.hidden = !mostrarla;
     if (!mostrarla) return;
     if (f.logo) {
+      const placa = el("span", "ccp-tarjeta-placa");
       const logo = el("img", "ccp-tarjeta-logo");
       logo.alt = "";
       logo.src = ["data:", f.logo.tipo, ";base64,", f.logo.datos].join("");
-      tarjeta.append(logo);
-    } else {
-      tarjeta.append(el("span", "ccp-tarjeta-iniciales", inicialesDeLaMarca(f.nombre)));
+      placa.append(logo);
+      ponerPlacaDelLogo(placa, f.logo);
+      tarjeta.append(placa);
     }
     const color = el("span", "ccp-tarjeta-color");
     color.style.background = f.color ? `var(--cmp-${f.color})` : "var(--magenta)";
-    tarjeta.append(color, el("span", "ccp-tarjeta-premio", premioDeLaTarjeta()));
+    const nombre = f.nombre.trim();
+    const marca = el("span", nombre === "" ? "ccp-tarjeta-marca ccp-tarjeta-muestra" : "ccp-tarjeta-marca", nombre || tx("ccMuestraMarca"));
+    const premio = premioDeLaTarjeta();
+    const textoPremio = el("span", premio.muestra ? "ccp-tarjeta-premio ccp-tarjeta-muestra" : "ccp-tarjeta-premio", premio.texto);
+    const textos = el("span", "ccp-tarjeta-textos");
+    textos.append(marca, textoPremio);
+    tarjeta.append(color, textos);
   }
 
   function pintarPaso(): void {

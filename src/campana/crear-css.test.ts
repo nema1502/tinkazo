@@ -125,9 +125,9 @@ describe("la página para armar campañas, en el celular", () => {
     }
   });
 
-  it("no usa colores sueltos: todo sale de las variables del sitio, salvo el fondo del marco del celular", () => {
+  it("no usa colores sueltos: todo sale de las variables del sitio, salvo el fondo del marco del celular y las dos placas del logo de la tarjeta chica (blanca, y la oscura de la tarjeta para compartir)", () => {
     const sueltos = [...css.matchAll(/#[0-9a-fA-F]{3,8}\b/gu)].map((m) => m[0]);
-    expect(sueltos).toEqual(["#fff"]);
+    expect(sueltos).toEqual(["#fff", "#171126", "#fff"]);
   });
 
   it("apaga las animaciones para quien lo pide", () => {
@@ -265,18 +265,22 @@ describe("el aire antes de la barra fija", () => {
 });
 
 describe("la tarjeta chica del paso 1", () => {
-  it("vive en las reglas del celular y no suma nada a la laptop", () => {
-    const chica = regla(".ccp-tarjeta-chica");
-    expect(chica).toMatch(/display:\s*flex\s*;/u);
-    expect(chica).toMatch(/border:\s*2px solid var\(--ink\)/u);
+  it("se esconde por el atributo hidden, que gana sobre su display", () => {
+    // Que no se vea en laptop ni fuera del paso 1 lo hace panel.ts con hidden: lo prueba panel.test.ts montándolo. Acá, que
+    // la regla de hidden pisa el display: flex de la tarjeta y que la hoja de laptop no la toca.
+    expect(regla(".ccp-tarjeta-chica")).toMatch(/display:\s*flex\s*;/u);
+    expect(regla(".ccp [hidden]")).toMatch(/display:\s*none\s*!important\s*;/u);
     expect(bloqueDeLaptop()).not.toContain("ccp-tarjeta");
   });
 
-  it("no se desborda a 320 px: lo que fija ancho es chico y el premio parte el texto", () => {
+  it("no se desborda a 320 px: lo que fija ancho es chico y los textos se recortan o se parten", () => {
     expect(regla(".ccp-tarjeta-chica")).toMatch(/min-width:\s*0\s*;/u);
-    expect(regla(".ccp-tarjeta-logo")).toMatch(/width:\s*40px\s*;/u);
-    expect(regla(".ccp-tarjeta-iniciales")).toMatch(/width:\s*40px\s*;/u);
+    expect(regla(".ccp-tarjeta-placa")).toMatch(/width:\s*44px\s*;/u);
     expect(regla(".ccp-tarjeta-color")).toMatch(/width:\s*22px\s*;/u);
+    expect(regla(".ccp-tarjeta-textos")).toMatch(/min-width:\s*0\s*;/u);
+    const marca = regla(".ccp-tarjeta-marca");
+    expect(marca).toMatch(/text-overflow:\s*ellipsis\s*;/u);
+    expect(marca).toMatch(/white-space:\s*nowrap\s*;/u);
     expect(regla(".ccp-tarjeta-premio")).toMatch(/overflow-wrap:\s*anywhere\s*;/u);
   });
 
@@ -284,5 +288,10 @@ describe("la tarjeta chica del paso 1", () => {
     expect(regla(".ccp-tarjeta-chica")).toMatch(/background:\s*var\(--card\)/u);
     expect(regla(".ccp-tarjeta-chica")).toMatch(/color:\s*var\(--ink\)/u);
     expect(regla(".ccp-tarjeta-premio")).toMatch(/color:\s*var\(--ink2\)/u);
+  });
+
+  it("la placa del logo es blanca y la de un logo claro es la oscura de la tarjeta para compartir", () => {
+    expect(regla(".ccp-tarjeta-placa")).toMatch(/background:\s*#fff\s*;/u);
+    expect(regla(".ccp-tarjeta-placa-oscura")).toMatch(/background:\s*#171126\s*;/u);
   });
 });

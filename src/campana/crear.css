@@ -349,27 +349,24 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
   color: var(--ink);
   box-sizing: border-box;
 }
-.ccp-tarjeta-logo {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  object-fit: contain;
-}
-.ccp-tarjeta-iniciales {
+/* La placa del logo, como la de la tarjeta para compartir: blanca, y oscura para un logo claro sobre transparente. */
+.ccp-tarjeta-placa {
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 2px solid var(--ink);
   border-radius: 8px;
-  background: var(--field);
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 800;
+  background: #fff;
   box-sizing: border-box;
-  overflow: hidden;
-  white-space: nowrap;
+}
+.ccp-tarjeta-placa-oscura { background: #171126; }
+.ccp-tarjeta-logo {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
 }
 .ccp-tarjeta-color {
   flex: none;
@@ -379,6 +376,21 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
   border-radius: 50%;
   box-sizing: border-box;
 }
+.ccp-tarjeta-textos {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.ccp-tarjeta-marca {
+  min-width: 0;
+  font-size: var(--letra-sec);
+  font-weight: 800;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ccp-tarjeta-premio {
   min-width: 0;
   font-size: var(--letra-sec);
@@ -386,6 +398,8 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
   color: var(--ink2);
   overflow-wrap: anywhere;
 }
+/* Lo que todavía es de muestra, no lo que se va a firmar. */
+.ccp-tarjeta-muestra { font-style: italic; font-weight: 600; color: var(--ink2); }
 
 /* --- laptop y celular acostado: dos columnas a ventana completa --- */
 

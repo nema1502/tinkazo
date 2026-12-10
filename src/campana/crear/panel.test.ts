@@ -10,7 +10,7 @@ import { TEXTOS_CREAR_CAMPANA } from "../textos-crear";
 import type { MensajeDeVista } from "../vista-protocolo";
 import { armarCampana } from "./armar";
 import { basesAutomaticas } from "./bases";
-import { CLAVE_DE_GUARDADO, formularioInicial, type FormularioDeCampana } from "./estado";
+import { CLAVE_DE_GUARDADO, MAXIMO_DEL_NOMBRE, formularioInicial, type FormularioDeCampana } from "./estado";
 import { instanteDe } from "./horas";
 import { BORDE_DEL_MARCO, DIRECCION_DE_TUS_CAMPANAS, SOMBRA_DEL_MARCO, accionesDelFinal, escalaDeLaCaja, escalaDelCelular, montarCreador, pestanaDelPaso, type Creador, type DepsDelCreador } from "./panel";
 import { DIRECCION_DE_LA_CAMPANA } from "../../ui/campana-pendiente";
@@ -1405,24 +1405,50 @@ describe("la tarjeta chica del paso 1 en el celular", () => {
     }));
   };
 
-  it("en el paso 1 existe, es decorativa para el lector y muestra iniciales, color y premio de la vista", () => {
+  it("en el paso 1 existe, es decorativa para el lector y sin datos dice lo que la vista: marca y premio de muestra", () => {
     crear();
     const chica = q(".ccp-tarjeta-chica");
     expect(chica.hasAttribute("hidden")).toBe(false);
     expect(chica.getAttribute("aria-hidden")).toBe("true");
     expect(chica.hasAttribute("aria-live")).toBe(false);
-    // Sin nombre ni color todavía: iniciales vacías y el color de muestra, como la vista.
-    expect(q(".ccp-tarjeta-iniciales").textContent).toBe("");
+    // Sin nombre, sin color y sin monto: nada de cajas vacías ni de una cifra que nadie eligió.
+    expect(q(".ccp-tarjeta-marca").textContent).toBe("Tu marca");
+    expect(q(".ccp-tarjeta-marca").classList.contains("ccp-tarjeta-muestra")).toBe(true);
     expect(q(".ccp-tarjeta-color").style.background).toBe("var(--magenta)");
-    expect(q(".ccp-tarjeta-premio").textContent).toBe("40 dólares digitales");
+    expect(q(".ccp-tarjeta-premio").textContent).toBe("Tu premio");
+    expect(q(".ccp-tarjeta-premio").classList.contains("ccp-tarjeta-muestra")).toBe(true);
+    expect(chica.textContent).not.toContain("40");
   });
 
-  it("cambia al escribir la marca: las iniciales siguen al nombre", () => {
+  it("la muestra sigue al idioma de la página", () => {
+    h.lang = "en";
+    try {
+      crear();
+      expect(q(".ccp-tarjeta-marca").textContent).toBe("Your brand");
+      expect(q(".ccp-tarjeta-premio").textContent).toBe("Your prize");
+    } finally {
+      h.lang = "es";
+    }
+  });
+
+  it("al escribir la marca muestra el nombre entero, sin iniciales ni marca de muestra", () => {
     crear();
     escribir("ccp-nombre", "Alcancía Andina");
-    expect(q(".ccp-tarjeta-iniciales").textContent).toBe("AA");
-    escribir("ccp-nombre", "Nora Café");
-    expect(q(".ccp-tarjeta-iniciales").textContent).toBe("NC");
+    expect(q(".ccp-tarjeta-marca").textContent).toBe("Alcancía Andina");
+    expect(q(".ccp-tarjeta-marca").classList.contains("ccp-tarjeta-muestra")).toBe(false);
+    expect(existe(".ccp-tarjeta-iniciales")).toBe(false);
+    escribir("ccp-nombre", "  Nora Café  ");
+    expect(q(".ccp-tarjeta-marca").textContent).toBe("Nora Café");
+    escribir("ccp-nombre", "");
+    expect(q(".ccp-tarjeta-marca").textContent).toBe("Tu marca");
+  });
+
+  it("un nombre del largo máximo va entero en el texto y lo recorta la hoja con puntos suspensivos", () => {
+    crear();
+    const largo = "Asociación Boliviana de Comunidades Digitales".slice(0, MAXIMO_DEL_NOMBRE);
+    expect(largo.length).toBe(MAXIMO_DEL_NOMBRE);
+    escribir("ccp-nombre", largo);
+    expect(q(".ccp-tarjeta-marca").textContent).toBe(largo);
   });
 
   it("cambia al elegir el color", () => {
@@ -1433,39 +1459,58 @@ describe("la tarjeta chica del paso 1 en el celular", () => {
     expect(q(".ccp-tarjeta-color").style.background).toBe("var(--cmp-morado)");
   });
 
-  it("cambia al elegir el premio, que se ve al volver al paso 1", () => {
+  it("cambia al elegir el premio, que se ve al volver al paso 1, y ya no es de muestra", () => {
     crear();
     escribir("ccp-nombre", "Alcancía Andina");
     clic("ccp-seguir");
     clic("ccp-monto-5");
     clic("ccp-ir-1");
     expect(q(".ccp-tarjeta-premio").textContent).toBe("5 dólares digitales");
+    expect(q(".ccp-tarjeta-premio").classList.contains("ccp-tarjeta-muestra")).toBe(false);
   });
 
-  it("con logo muestra el logo y sin logo las iniciales", async () => {
-    crear({ achicar: vi.fn(async () => ({ tipo: "image/png" as const, datos: "AAAA" })) });
+  it("sin logo no hay placa; con logo muestra el logo sobre la placa blanca", async () => {
+    crear({ achicar: vi.fn(async () => ({ tipo: "image/png" as const, datos: "AAAA" })), logoClaro: async () => false });
     expect(existe(".ccp-tarjeta-logo")).toBe(false);
-    expect(existe(".ccp-tarjeta-iniciales")).toBe(true);
+    expect(existe(".ccp-tarjeta-placa")).toBe(false);
     elegirArchivo("ccp-logo-archivo", "x", "logo.png", "image/png");
     await asentar();
-    expect(existe(".ccp-tarjeta-logo")).toBe(true);
-    expect(existe(".ccp-tarjeta-iniciales")).toBe(false);
     expect(q<HTMLImageElement>(".ccp-tarjeta-logo").getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    expect(q(".ccp-tarjeta-logo").parentElement?.classList.contains("ccp-tarjeta-placa")).toBe(true);
+    expect(q(".ccp-tarjeta-placa").classList.contains("ccp-tarjeta-placa-oscura")).toBe(false);
   });
 
-  it("no existe en los pasos 2 a 6", () => {
+  it("un logo claro va sobre la placa oscura, y se lee una sola vez aunque se repinte", async () => {
+    const leer = vi.fn(async () => true);
+    crear({ achicar: vi.fn(async () => ({ tipo: "image/png" as const, datos: "AAAA" })), logoClaro: leer });
+    elegirArchivo("ccp-logo-archivo", "x", "logo.png", "image/png");
+    await asentar();
+    expect(q(".ccp-tarjeta-placa").classList.contains("ccp-tarjeta-placa-oscura")).toBe(true);
+    escribir("ccp-nombre", "Alcancía");
+    escribir("ccp-nombre", "Alcancía Andina");
+    expect(q(".ccp-tarjeta-placa").classList.contains("ccp-tarjeta-placa-oscura")).toBe(true);
+    expect(leer).toHaveBeenCalledTimes(1);
+  });
+
+  it("no existe en los pasos 2 a 6: oculta y sin contenido", () => {
     crear();
     llenarHastaElFinal();
     for (const n of [2, 3, 4, 5, 6]) {
       clic(`ccp-ir-${n}`);
       expect(q(".ccp-tarjeta-chica").hasAttribute("hidden"), `paso ${n}`).toBe(true);
-      expect(q(".ccp-tarjeta-chica").textContent).toBe("");
+      expect(q(".ccp-tarjeta-chica").textContent, `paso ${n}`).toBe("");
     }
+    clic("ccp-ir-1");
+    expect(q(".ccp-tarjeta-chica").hasAttribute("hidden")).toBe(false);
   });
 
-  it("no existe en pantalla de laptop", () => {
+  it("montado en laptop está oculta y vacía en el paso 1, y sigue oculta al escribir", () => {
     enVentana(true);
     crear();
+    expect(q(".ccp-tarjeta-chica").hasAttribute("hidden")).toBe(true);
+    expect(q(".ccp-tarjeta-chica").textContent).toBe("");
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-color-verde");
     expect(q(".ccp-tarjeta-chica").hasAttribute("hidden")).toBe(true);
     expect(q(".ccp-tarjeta-chica").textContent).toBe("");
   });
