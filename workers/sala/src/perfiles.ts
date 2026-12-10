@@ -74,10 +74,10 @@ const palabras = (dicho: string): string[] =>
  */
 const REMITE_A_LOS_TERMINOS = new Set(["lo que guarda tinkazo está en sus términos", "what tinkazo keeps is in its terms"]);
 /**
- * Las palabras de borrar o de plazo, en los cuatro idiomas, al comienzo de una palabra. Una sola fuera de la marca y del
- * premio frena el guardado, hable o no esa frase del correo: contradice lo que dice la pantalla. Es una lista, y no una lista
+ * Las palabras de borrar o de plazo, en los cuatro idiomas, al comienzo de una palabra. Una sola en cualquier parte de las
+ * bases frena el guardado, hable o no esa frase del correo: contradice lo que dice la pantalla. Es una lista, y no una lista
  * cerrada: después de la frase que remite a los Términos, una promesa de borrar escrita sin ninguna de estas palabras no se
- * detecta. Las frases fijas que se escriben solas no usan ninguna.
+ * detecta. Las bases que se escriben solas no usan ninguna.
  */
 const BORRA_O_PLAZO = new RegExp(
   "(?:^|[^\\p{L}\\p{N}])(?:" +
@@ -119,77 +119,12 @@ function frenanElCorreo(textos: readonly string[]): boolean {
   return diceQueGuardaConSusPalabras && !frases.every(({ suyas }) => suyas.every((palabra) => SE_ADMITE.has(palabra)));
 }
 
-/** Las palabras de negar, sueltas o pegadas a un verbo (doesn't), para juzgar un valor leído solo. */
-const NEGACION =
-  /(?:^|[^\p{L}\p{N}])(?:no|nunca|jam[aá]s|ni|nada|tampoco|nadie|ningun[ao]?s?|ning[uú]n|not|never|nor|nothing|none|nobody|neither|n[aã]o|nao|jamais|rien|aucun[e]?)(?![\p{L}\p{N}])|n't/u;
-
-/** El valor que se pone en lugar de la marca o del premio: una palabra que no está en ninguna de las listas de arriba. */
-const NEUTRA = "valor";
-/** Un valor más corto que esto no se aparta: una marca de una o dos letras (no, se, s) borraría palabras ajenas. */
-const LARGO_MINIMO = 3;
-
-/**
- * Si un valor, leído solo, es una frase sobre los datos: nombra el correo o los datos de la persona y además borra, pone un
- * plazo, niega o guarda (Tu correo se borra en 24 horas, Tinkazo no guarda tu correo). Un nombre como Datos Bolivia (datos,
- * sin borrar) o Hasta la Vista Café (plazo, sin correo) no lo es.
- */
-function esFraseSobreLosDatos(valor: string): boolean {
-  const dicho = paraComparar(valor);
-  const nombraLosDatos = CORREO.test(dicho) || DATOS.test(dicho);
-  return nombraLosDatos && (BORRA_O_PLAZO.test(dicho) || NEGACION.test(dicho) || GUARDAR.test(dicho));
-}
-
-/** Todos los textos de un valor del archivo firmado, sea uno solo o uno por idioma. La pila evita suponer una forma. */
-function textosDe(valor: unknown): string[] {
-  const hallados: string[] = [];
-  const pendientes: unknown[] = [valor];
-  while (pendientes.length > 0) {
-    const parte = pendientes.pop();
-    if (typeof parte === "string") {
-      hallados.push(parte);
-    } else if (typeof parte === "object" && parte !== null) {
-      for (const interior of Object.values(parte)) pendientes.push(interior);
-    }
-  }
-  return hallados;
-}
-
-/**
- * La marca y el premio en mano son datos que el armador interpola en las bases, no frases sobre lo que se guarda. Se apartan
- * antes de leerlas para que un nombre como Datos Bolivia o un premio válido hasta marzo no apague el perfil, con tres
- * cuidados. Un valor que leído solo ya es una frase sobre los datos no se aparta (`esFraseSobreLosDatos`). Se aparta por
- * palabra completa y sin importar mayúsculas, nunca por pedazos de otra palabra, y no si tiene menos de `LARGO_MINIMO`
- * letras. Y las frases fijas del armador (`REMITE_A_LOS_TERMINOS`) se dejan como están. Lo apartado se reemplaza por una
- * palabra neutra y no por un espacio, para que no se junten las palabras de los lados. El resto de las bases conserva la guarda
- * de siempre, también cuando se escribió a mano.
- */
-function sinMarcaNiPremio(campana: Record<string, unknown>, textos: readonly string[]): string[] {
-  const empresa = campana.empresa;
-  const marca = typeof empresa === "object" && empresa !== null && !Array.isArray(empresa) ? (empresa as Record<string, unknown>).nombre : undefined;
-  const libres = [...new Set([...textosDe(marca), ...textosDe(campana.premio_en_mano)].map((valor) => valor.trim()))]
-    .filter((valor) => valor.length >= LARGO_MINIMO && !esFraseSobreLosDatos(valor))
-    .sort((a, b) => b.length - a.length);
-  if (libres.length === 0) return [...textos];
-  // Los espacios del valor valen por cualquier cantidad de espacios, como en la lectura de las frases.
-  const pedazos = libres.map((valor) => valor.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\s+/gu, "\\s+"));
-  const apartar = new RegExp(`(?<![\\p{L}\\p{N}])(?:${pedazos.join("|")})(?![\\p{L}\\p{N}])`, "giu");
-  return textos.map((texto) => {
-    // Las frases fijas se comparan primero, con los mismos cortes que usa la lectura, y no se tocan.
-    const fijas = [...texto.matchAll(/[^.!?]+/gu)]
-      .filter((frase) => REMITE_A_LOS_TERMINOS.has(palabras(paraComparar(frase[0])).join(" ")))
-      .map((frase) => [frase.index, frase.index + frase[0].length] as const);
-    return texto.replace(apartar, (hallado, desde: number) =>
-      fijas.some(([inicio, fin]) => desde < fin && desde + hallado.length > inicio) ? hallado : NEUTRA,
-    );
-  });
-}
-
 /**
  * Si las bases firmadas de una campaña dicen, en cualquiera de sus idiomas, que no se guarda el correo, o hablan de él sin
  * decir sin vueltas que se guarda (ver `frenanElCorreo`). Recibe el texto firmado entero y lee juntos todos los textos que haya
- * dentro de su campo `bases`, sin importar mayúsculas. La marca y el premio en mano se apartan como datos (`sinMarcaNiPremio`).
- * Una campaña así no guarda perfiles ni le dice al celular que se guardan: se porta como con el perfil apagado. Un texto que no
- * se puede leer cuenta como si trajera la frase, porque ante la duda no se guarda. Nunca lanza.
+ * dentro de su campo `bases`, sin importar mayúsculas. Una campaña así no guarda
+ * perfiles ni le dice al celular que se guardan: se porta como con el perfil apagado. Un texto que no se puede leer cuenta
+ * como si trajera la frase, porque ante la duda no se guarda. Nunca lanza.
  */
 export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
   try {
@@ -206,7 +141,7 @@ export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
         for (const valor of Object.values(parte)) pendientes.push(valor);
       }
     }
-    return frenanElCorreo(sinMarcaNiPremio(campana as Record<string, unknown>, textos));
+    return frenanElCorreo(textos);
   } catch {
     return true;
   }
