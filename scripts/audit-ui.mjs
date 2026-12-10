@@ -48,10 +48,10 @@ import { CUENTA_FALSA, freighterFalsa } from "./lib/freighter-falsa.mjs";
 import { UMBRALES, sondaTexto } from "./lib/texto-minimo.mjs";
 import { esLaLinea, frasesDeLaLinea } from "./lib/linea-sellar.mjs";
 import {
-  AGRANDAR_LETRA,
   ANCHOS_CABECERA,
   ANCHOS_CELULAR,
   ANCHOS_CELULAR_SIN_FILA,
+  ESCALAS_LETRA_SISTEMA,
   FORZAR_LETRA_ANCHA,
   PAGINA_DE_LECTURA,
   SESION_GUARDADA_JS,
@@ -59,6 +59,7 @@ import {
   SONDA_FILA_CABECERA,
   SONDA_FILA_CELULAR,
   SONDA_LISTA_MAS,
+  agrandarLetra,
   cuentaAbiertaJs,
   evaluarEmpresasEnMas,
   evaluarFilaCabecera,
@@ -1172,13 +1173,22 @@ async function run() {
         }
       }
     }
-    // La fila del celular con Empresas (cuatro entradas desde 412 px): con la letra ancha de las máquinas de GitHub y con la letra del
-    // sistema agrandada al 120 % (lo común en Android), en español y en inglés. La flecha de Más no puede quedar pegada al borde ni
-    // empujar la página de costado. Empresas puede achicarse con puntos suspensivos: es lo que la fila hace cuando no hay lugar.
+    // La fila del celular: con la letra ancha de las máquinas de GitHub y con la letra del sistema agrandada al 120 %, al 130 % y al
+    // 150 % (los saltos de Android), en español y en inglés, y también por debajo de 412 px, donde Empresas vive dentro de Más. La
+    // flecha de Más no puede quedar pegada al borde ni empujar la página de costado. Empresas puede achicarse con puntos suspensivos:
+    // es lo que la fila hace cuando no hay lugar. Las mismas letras miden la fila del celular de la página de lectura, más abajo.
+    const preparaciones = [
+      { nombre: "letra ancha", preparar: FORZAR_LETRA_ANCHA, marca: "ancha" },
+      ...ESCALAS_LETRA_SISTEMA.map((escala) => ({
+        nombre: `letra del sistema al ${Math.round(escala * 100)} %`,
+        preparar: agrandarLetra(escala),
+        marca: `x${Math.round(escala * 100)}`,
+      })),
+    ];
     if (!soloPantalla || soloPantalla === "cabecera") {
       for (const idioma of ["es", "en"]) {
         for (const ancho of ANCHOS_CELULAR) {
-          for (const [nombre, preparar] of [["letra ancha", FORZAR_LETRA_ANCHA], ["letra del sistema al 120 %", AGRANDAR_LETRA]]) {
+          for (const { nombre, preparar, marca } of preparaciones) {
             const c = await browser.open("about:blank");
             try {
               await c.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: 800, deviceScaleFactor: 2, mobile: true, screenWidth: ancho, screenHeight: 800 });
@@ -1188,8 +1198,8 @@ async function run() {
               await c.eval(preparar);
               await sleep(400);
               const r = evaluarFilaCelular(JSON.parse(await c.eval(SONDA_FILA_CELULAR)));
-              check(`cabecera celular ${ancho} px ${idioma} con ${nombre}: la flecha de Más queda a la vista y Empresas en la fila`, r.ok, r.detalle);
-              await c.screenshot(join(outDir, `ui-cabecera-celular-${ancho}-${idioma}-${nombre.startsWith("letra ancha") ? "ancha" : "x120"}.png`));
+              check(`cabecera celular ${ancho} px ${idioma} con ${nombre}: la flecha de Más queda a la vista`, r.ok, r.detalle);
+              await c.screenshot(join(outDir, `ui-cabecera-celular-${ancho}-${idioma}-${marca}.png`));
               // Y la lista que abre Más: la regla que aprieta el relleno de la fila no puede quitarle a sus renglones los 16 px de aire.
               const lista = evaluarListaMas(JSON.parse(await c.eval(SONDA_LISTA_MAS)));
               check(`cabecera celular ${ancho} px ${idioma} con ${nombre}: la lista de Más conserva el relleno de sus renglones`, lista.ok, lista.detalle);
@@ -1204,8 +1214,8 @@ async function run() {
     // reglas. Se mide PAGINA_DE_LECTURA (juegos.html, la de los botones del idioma más grandes) con una sesión de Google guardada:
     // su chip, Mi cuenta y la vía, es el más ancho de esas páginas, que no llevan la marca del modo. En escritorio, en los cuatro
     // saltos y con la letra ancha, que el idioma y la cuenta queden en la fila del logo con su aire y que Empresas diga el nombre
-    // de su ancho. En el celular desde 412 px, con las dos letras, lo mismo que en la portada. Y por debajo de 412 px, en la
-    // portada y en la página, que Empresas siga dentro de Más. La evaluación vive en `lib/cabecera-fila.mjs`, con su prueba.
+    // de su ancho. En el celular, en los mismos anchos y con las mismas letras, lo mismo que en la portada. Y por debajo de 412 px,
+    // en la portada y en la página, que Empresas siga dentro de Más. La evaluación vive en `lib/cabecera-fila.mjs`, con su prueba.
     if (!soloPantalla || soloPantalla === "cabecera") {
       const LISTO = "document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded'";
       const abrir = async (ruta, ancho, movil, antes) => {
@@ -1241,15 +1251,15 @@ async function run() {
       }
       for (const idioma of ["es", "en"]) {
         for (const ancho of ANCHOS_CELULAR) {
-          for (const [nombre, preparar] of [["letra ancha", FORZAR_LETRA_ANCHA], ["letra del sistema al 120 %", AGRANDAR_LETRA]]) {
+          for (const { nombre, preparar, marca } of preparaciones) {
             const c = await abrir(`/${PAGINA_DE_LECTURA}?theme=dark&red=prueba&lang=${idioma}`, ancho, true, sinSesionGuardada);
             try {
               await c.waitFor(`${LISTO} && !!document.querySelector('header .topnav .mas-btn')`, 20000);
               await c.eval(preparar);
               await sleep(400);
               const r = evaluarFilaCelular(JSON.parse(await c.eval(SONDA_FILA_CELULAR)));
-              check(`cabecera de ${PAGINA_DE_LECTURA} celular ${ancho} px ${idioma} con ${nombre}: la flecha de Más queda a la vista y Empresas en la fila`, r.ok, r.detalle);
-              await c.screenshot(join(outDir, `ui-cabecera-lectura-celular-${ancho}-${idioma}-${nombre.startsWith("letra ancha") ? "ancha" : "x120"}.png`));
+              check(`cabecera de ${PAGINA_DE_LECTURA} celular ${ancho} px ${idioma} con ${nombre}: la flecha de Más queda a la vista`, r.ok, r.detalle);
+              await c.screenshot(join(outDir, `ui-cabecera-lectura-celular-${ancho}-${idioma}-${marca}.png`));
               const lista = evaluarListaMas(JSON.parse(await c.eval(SONDA_LISTA_MAS)));
               check(`cabecera de ${PAGINA_DE_LECTURA} celular ${ancho} px ${idioma} con ${nombre}: la lista de Más conserva el relleno de sus renglones`, lista.ok, lista.detalle);
             } finally {

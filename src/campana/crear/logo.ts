@@ -134,3 +134,31 @@ export function depsDelNavegador(): DepsDelLogo<CanvasImageSource> {
     bytes: async (blob) => new Uint8Array(await blob.arrayBuffer()),
   };
 }
+
+/** El lado del lienzo donde se lee un logo para decidir su placa: alcanza para ver sus píxeles y no traba nada. */
+const LADO_DE_LECTURA = 64;
+
+/**
+ * Si el logo es claro sobre transparente y por eso va sobre la placa oscura, con la misma decisión de la tarjeta para compartir
+ * (`logoClaro`). Si no se puede leer, no lo es: va sobre la placa blanca. El módulo de la tarjeta se trae recién ahora.
+ */
+export async function logoEsClaro(logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> {
+  try {
+    const { logoClaro } = await import("../tarjeta-para-compartir");
+    const imagen = new Image();
+    imagen.src = ["data:", logo.tipo, ";base64,", logo.datos].join("");
+    await imagen.decode();
+    const mayor = Math.max(imagen.naturalWidth, imagen.naturalHeight);
+    if (!(mayor > 0)) return false;
+    const e = Math.min(1, LADO_DE_LECTURA / mayor);
+    const lienzo = document.createElement("canvas");
+    lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * e));
+    lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * e));
+    const c = lienzo.getContext("2d", { willReadFrequently: true });
+    if (!c) return false;
+    c.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+    return logoClaro(c.getImageData(0, 0, lienzo.width, lienzo.height).data);
+  } catch {
+    return false;
+  }
+}

@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
   cargoPaso: false,
   /** La descarga del paso falla: la importación se rechaza, como con el wifi de un evento cortado. */
   pasoRoto: false,
-  modo: { sale: true, puede: true } as { sale: boolean; puede: boolean },
+  modo: { sale: true, puede: true, real: false } as { sale: boolean; puede: boolean; real: boolean },
   abrir: vi.fn(),
   billetera: null as unknown,
   /** El correo de la sesión: una sesión retomada de Google lo trae después de la dirección. */
@@ -64,7 +64,16 @@ vi.mock("./wallet-ui", () => ({
   entrar: async () => undefined,
   openPicker: async () => undefined,
 }));
-vi.mock("./modo-ui", () => ({ pasarAModo: () => h.modo.sale, puedeCambiarDeModo: () => h.modo.puede, haceFaltaConfirmar: () => false, yaConfirmoPrimerOficial: () => true, marcarPrimerOficial: () => undefined }));
+vi.mock("./modo-ui", async (orig) => {
+  const real = await orig<typeof import("./modo-ui")>();
+  return {
+    pasarAModo: (...args: Parameters<typeof real.pasarAModo>) => (h.modo.real ? real.pasarAModo(...args) : h.modo.sale),
+    puedeCambiarDeModo: () => h.modo.puede,
+    haceFaltaConfirmar: () => false,
+    yaConfirmoPrimerOficial: () => true,
+    marcarPrimerOficial: () => undefined,
+  };
+});
 vi.mock("./participants", () => ({ parseNames: () => h.nombres }));
 vi.mock("./freeze", () => ({ freeze: async () => undefined }));
 vi.mock("@stellar/stellar-sdk", () => ({}));
@@ -93,6 +102,7 @@ beforeEach(() => {
   h.mail = "ana@mail.com";
   h.modo.sale = true;
   h.modo.puede = true;
+  h.modo.real = false;
   document.body.innerHTML = "";
   sessionStorage.clear();
 });
@@ -187,6 +197,21 @@ describe("el sello en modo Oficial", () => {
     expect(salidas.puedePasarAPrueba()).toBe(false);
     h.modo.puede = true;
     expect(salidas.puedePasarAPrueba()).toBe(true);
+  });
+
+  it("la salida delegada con la guarda cerrada devuelve falso", async () => {
+    h.billetera = pollar({ activacion: "lista", proteccion: "no-se-sabe" });
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    h.abrir.mockResolvedValue(false);
+    const f = await flujo();
+    await f.cuentaListaParaGrabar("sello");
+    const salidas = h.abrir.mock.calls[0]?.[1] as { pasarAPrueba: () => boolean };
+    // La guarda de verdad cierra con un sorteo sellado sin sortear. Que un `false` no cuente la etapa de Prueba lo prueba
+    // `cuenta-lista.test.ts`, que es donde está el clic que cuenta.
+    h.modo.real = true;
+    h.app.frozen = { round: 1 };
+    h.app.drawn = null;
+    expect(salidas.pasarAPrueba()).toBe(false);
   });
 
   it("el correo de la sesión se lee cuando el paso lo necesita: una sesión retomada lo trae después de abrirse", async () => {
