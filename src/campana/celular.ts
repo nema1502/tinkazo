@@ -341,6 +341,11 @@ const ENTRE_RELECTURAS_MS = 3_000;
  */
 export const ESPERA_DEL_REINTENTO_MS = 3_000;
 export const TOPE_DEL_REINTENTO_MS = 60_000;
+/**
+ * Antes de recargar porque el trozo de después no baja, la página se pide a sí misma y espera esto como mucho: recarga solo si
+ * contestó bien. Es un pedido a nuestro sitio, como el trozo.
+ */
+export const TOPE_DE_LA_COMPROBACION_MS = 4_000;
 /** El trozo de después se pide cuando el navegador queda libre tras la primera pintura, pero nunca más tarde que esto. */
 export const TOPE_DE_LA_CALMA_MS = 2_000;
 /** Donde el navegador no avisa cuándo queda libre (Safari), el trozo se pide este rato después de pintar. */
@@ -560,6 +565,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   let relojDelTrozo = 0;
   /** Cuántas veces seguidas falló el trozo con la red andando y una pantalla esperándolo: a la segunda, la página recarga. */
   let fallasEnLinea = 0;
+  /** La página se está pidiendo a sí misma antes de recargar: una falla de mientras no la vuelve a pedir. */
+  let comprobandoLaPagina = false;
   /** La marca de sessionStorage que deja la recarga en esta pestaña y para esta sala: impide recargar en bucle. */
   const marcaDeRecarga = `tinkazo.cmp.recarga.${deps.sala}`;
 
@@ -600,10 +607,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       bajandoDespues = false;
       if (desmontado || !esperaElTrozo()) return;
       // Repetir el mismo import() puede no servir: hay navegadores que recuerdan su fallo hasta recargar, y un despliegue retira el
-      // trozo viejo. A la segunda falla seguida con la red andando, la página recarga una vez: la memoria ya tiene el resultado,
-      // así que vuelve a esta pantalla y baja el trozo, el de la versión nueva si la hubo, junto con la primera consulta.
+      // trozo viejo. Desde la segunda falla seguida con la red andando, la página recarga una vez si se puede traer: la memoria
+      // ya tiene el resultado, así que vuelve a esta pantalla y baja el trozo, el de la versión nueva si la hubo, junto con la
+      // primera consulta.
       fallasEnLinea = navigator.onLine === false ? 0 : fallasEnLinea + 1;
-      if (fallasEnLinea >= 2) recargarUnaVez();
+      if (fallasEnLinea >= 2) void recargarUnaVez();
       if (relojDelTrozo) return;
       relojDelTrozo = window.setTimeout(() => {
         relojDelTrozo = 0;
@@ -616,17 +624,33 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   /**
    * Recarga la página una sola vez por pestaña y por sala: la marca de sessionStorage impide un bucle y se borra cuando el trozo
    * baja. Solo con memoria, que es lo que devuelve al celular a su pantalla al recargar: la demostración y un navegador que bloquea
-   * el almacenamiento no recargan, y sin dónde dejar la marca tampoco. En esos casos siguen los reintentos de siempre.
+   * el almacenamiento no recargan, y sin dónde dejar la marca tampoco.
+   *
+   * La red puede decir que anda y no entregar nada (un wifi sin salida, un portal cautivo, un 3G que no carga). Recargar ahí
+   * cambiaría la espera por la página de error del navegador. Por eso antes la página se pide a sí misma, sin caché y esperando
+   * `TOPE_DE_LA_COMPROBACION_MS` como mucho, y recarga solo si contestó bien. Recién entonces pone la marca. Si no contestó,
+   * siguen los reintentos de siempre y se vuelve a probar en la falla siguiente.
    */
-  function recargarUnaVez(): void {
-    if (deps.memoria === null) return;
+  async function recargarUnaVez(): Promise<void> {
+    if (deps.memoria === null || comprobandoLaPagina) return;
+    comprobandoLaPagina = true;
+    const corte = new AbortController();
+    const reloj = window.setTimeout(() => corte.abort(), TOPE_DE_LA_COMPROBACION_MS);
     try {
-      if (sessionStorage.getItem(marcaDeRecarga) !== null) return;
-      sessionStorage.setItem(marcaDeRecarga, "1");
+      if (
+        sessionStorage.getItem(marcaDeRecarga) === null
+        && (await fetch(location.href, { method: "HEAD", cache: "no-store", signal: corte.signal })).ok
+        // Mientras se comprobaba pudo bajar el trozo o cambiar la pantalla: se mira de nuevo.
+        && !despues && !desmontado && esperaElTrozo()
+      ) {
+        sessionStorage.setItem(marcaDeRecarga, "1");
+        (deps.recargar ?? (() => location.reload()))();
+      }
     } catch {
-      return;
+      /* Sin respuesta a tiempo, o sin almacenamiento: no se recarga. */
     }
-    (deps.recargar ?? (() => location.reload()))();
+    comprobandoLaPagina = false;
+    window.clearTimeout(reloj);
   }
 
   /** Lo vuelven a pedir las consultas y la vuelta a la pestaña, pasada la primera pintura o con una pantalla esperándolo. */

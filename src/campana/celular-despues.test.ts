@@ -4,15 +4,16 @@
  * pide sola cuando su primera pantalla quedó pintada. Con la red cortada entre esa primera pintura y el sorteo la página sigue
  * como siempre: la lista cierra, el resultado llega y queda a la vista la espera, sin una pantalla en blanco ni un error y con
  * las mismas consultas a la sala que con el trozo bajado. Cuando la red vuelve, el trozo baja y aparece el resultado con su
- * festejo. Si con la red andando el trozo falla dos veces seguidas con una pantalla esperándolo, la página recarga una sola vez.
- * Con una sala y un trozo de mentira: nada sale a la red.
+ * festejo. Si con la red andando el trozo falla dos veces seguidas con una pantalla esperándolo, la página recarga una sola vez:
+ * antes se pide a sí misma y recarga solo si contesta bien. Con una sala, un trozo y una página de mentira: nada sale a la red.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { setLang, texto } from "../idioma";
 import {
   ESPERA_DEL_REINTENTO_MS,
   ESPERA_SIN_AVISO_DE_CALMA_MS,
+  TOPE_DE_LA_COMPROBACION_MS,
   TOPE_DEL_REINTENTO_MS,
   type BotonDeGoogle,
   type DepsDelCelular,
@@ -66,6 +67,31 @@ function salaDeMentira(o: { gano: boolean; codigo?: string; persona?: boolean })
     },
     consultas: () => ({ yo: yo.mock.calls.length, resultado: resultado.mock.calls.length }),
   };
+}
+
+/**
+ * La página que se pide a sí misma antes de recargar. En cada prueba contesta bien enseguida, salvo que la prueba la cambie.
+ * Sin esto el pedido saldría a la red de verdad.
+ */
+let comprobacion: Mock<typeof fetch>;
+
+/**
+ * Una comprobación con la primera respuesta en manos de la prueba: contesta cuando la prueba dice, o se corta cuando vence su
+ * tope, como un pedido de verdad. Las siguientes contestan bien enseguida.
+ */
+function comprobacionEnVilo() {
+  let veces = 0;
+  let contestar: (ok: boolean) => void = () => undefined;
+  const pedido = vi.fn<typeof fetch>((_direccion, init) => {
+    veces += 1;
+    if (veces > 1) return Promise.resolve({ ok: true } as Response);
+    return new Promise<Response>((resolver, rechazar) => {
+      contestar = (ok) => resolver({ ok } as Response);
+      init?.signal?.addEventListener("abort", () => rechazar(new DOMException("Se cortó", "AbortError")));
+    });
+  });
+  vi.stubGlobal("fetch", pedido);
+  return { pedido, contestar: (ok = true) => contestar(ok) };
 }
 
 function almacenFalso(): Storage {
@@ -146,9 +172,12 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(AHORA);
   sessionStorage.clear();
+  comprobacion = vi.fn<typeof fetch>(async () => ({ ok: true }) as Response);
+  vi.stubGlobal("fetch", comprobacion);
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllTimers();
   vi.useRealTimers();
@@ -308,7 +337,9 @@ describe("quien recarga y ya sabe su resultado", () => {
     expect(aLaVista(mundo.raiz)).toEqual(["cmp-estado"]);
     expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).toBe(es.cpCargando);
     expect(errores(mundo.raiz)).toEqual([]);
-    // Con Ganaste esperando, el trozo ya falló dos veces seguidas con la red andando: la página recargó, una sola vez.
+    // Con Ganaste esperando, el trozo ya falló dos veces seguidas con la red andando: la página se pidió a sí misma, contestó y
+    // recargó, una sola vez.
+    expect(comprobacion).toHaveBeenCalledTimes(1);
     expect(recargar).toHaveBeenCalledTimes(1);
     red.volver();
     await pasar(ESPERA_DEL_REINTENTO_MS);
@@ -325,17 +356,22 @@ describe("si el trozo sigue sin bajar con la red andando, la página recarga una
   it("dos fallas seguidas con Ganaste esperando recargan una sola vez, y la marca evita la segunda", async () => {
     const recargar = vi.fn();
     const { red, mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
-    // Una falla con Ganaste esperando todavía no recarga.
+    // Una falla con Ganaste esperando todavía no recarga, ni pide la página.
     expect(recargar).not.toHaveBeenCalled();
+    expect(comprobacion).not.toHaveBeenCalled();
     await pasar(ESPERA_DEL_REINTENTO_MS);
+    // A la segunda, la página se pide a sí misma, sin caché y con un tope, contesta bien y recarga.
+    expect(comprobacion).toHaveBeenCalledTimes(1);
+    expect(comprobacion).toHaveBeenCalledWith(location.href, expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }));
     expect(recargar).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem(MARCA)).toBe("1");
-    // Si la recarga no se llevó la página, siguen los reintentos, y la marca no deja recargar de nuevo.
+    // Si la recarga no se llevó la página, siguen los reintentos, y la marca no deja recargar de nuevo ni pedir la página.
     await pasar(2 * ESPERA_DEL_REINTENTO_MS);
     await mundo.disparar(60_000);
     await pasar(4 * ESPERA_DEL_REINTENTO_MS);
     expect(red.pedido.mock.calls.length).toBeGreaterThan(5);
     expect(recargar).toHaveBeenCalledTimes(1);
+    expect(comprobacion).toHaveBeenCalledTimes(1);
     esperaALaVista(mundo);
     // Cuando el trozo baja, aparece Ganaste y la marca se va.
     red.volver();
@@ -344,12 +380,70 @@ describe("si el trozo sigue sin bajar con la red andando, la página recarga una
     expect(sessionStorage.getItem(MARCA)).toBeNull();
   });
 
+  it("recarga recién cuando la página contestó bien, y recién ahí pone la marca", async () => {
+    const enVilo = comprobacionEnVilo();
+    const recargar = vi.fn();
+    const { mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(enVilo.pedido).toHaveBeenCalledTimes(1);
+    // Mientras la página no contesta, ni recarga ni marca, y la espera sigue a la vista.
+    expect(recargar).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+    esperaALaVista(mundo);
+    enVilo.contestar(true);
+    await pasar(0);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(MARCA)).toBe("1");
+  });
+
+  it("si la página no se puede traer, no recarga ni pone la marca: siguen los reintentos y prueba de nuevo en la falla siguiente", async () => {
+    // La primera vez el pedido no sale (un wifi sin salida), la segunda contesta con un error y la tercera contesta bien.
+    comprobacion.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({ ok: false } as Response);
+    const recargar = vi.fn();
+    const { red, mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(comprobacion).toHaveBeenCalledTimes(1);
+    expect(recargar).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+    esperaALaVista(mundo);
+    await pasar(2 * ESPERA_DEL_REINTENTO_MS);
+    expect(comprobacion).toHaveBeenCalledTimes(2);
+    expect(recargar).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+    esperaALaVista(mundo);
+    // El trozo se siguió pidiendo en cada reintento, y a la falla siguiente la página contesta bien: recarga, una vez.
+    const pedidosDelTrozo = red.pedido.mock.calls.length;
+    await pasar(4 * ESPERA_DEL_REINTENTO_MS);
+    expect(red.pedido.mock.calls.length).toBe(pedidosDelTrozo + 1);
+    expect(comprobacion).toHaveBeenCalledTimes(3);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(MARCA)).toBe("1");
+  });
+
+  it("si la página no contesta a tiempo, el pedido se corta sin recargar ni marcar, y la falla siguiente prueba de nuevo", async () => {
+    const enVilo = comprobacionEnVilo();
+    const recargar = vi.fn();
+    const { mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    const senal = enVilo.pedido.mock.calls[0]?.[1]?.signal;
+    expect(senal?.aborted).toBe(false);
+    await pasar(TOPE_DE_LA_COMPROBACION_MS);
+    expect(senal?.aborted).toBe(true);
+    expect(recargar).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+    esperaALaVista(mundo);
+    await pasar(2 * ESPERA_DEL_REINTENTO_MS);
+    expect(enVilo.pedido).toHaveBeenCalledTimes(2);
+    expect(recargar).toHaveBeenCalledTimes(1);
+  });
+
   it("con la marca de una recarga anterior en esta pestaña no vuelve a recargar", async () => {
     sessionStorage.setItem(MARCA, "1");
     const recargar = vi.fn();
     const { mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
     await pasar(7 * ESPERA_DEL_REINTENTO_MS);
     expect(recargar).not.toHaveBeenCalled();
+    expect(comprobacion).not.toHaveBeenCalled();
     esperaALaVista(mundo);
   });
 
