@@ -12,7 +12,7 @@ import { armarCampana } from "./armar";
 import { basesAutomaticas } from "./bases";
 import { CLAVE_DE_GUARDADO, formularioInicial, type FormularioDeCampana } from "./estado";
 import { instanteDe } from "./horas";
-import { DIRECCION_DE_TUS_CAMPANAS, accionesDelFinal, escalaDelCelular, montarCreador, pestanaDelPaso, type Creador, type DepsDelCreador } from "./panel";
+import { BORDE_DEL_MARCO, DIRECCION_DE_TUS_CAMPANAS, SOMBRA_DEL_MARCO, accionesDelFinal, escalaDeLaCaja, escalaDelCelular, montarCreador, pestanaDelPaso, type Creador, type DepsDelCreador } from "./panel";
 import { DIRECCION_DE_LA_CAMPANA } from "../../ui/campana-pendiente";
 
 const AHORA = Date.UTC(2026, 10, 18, 15, 0);
@@ -176,6 +176,7 @@ afterEach(() => {
   for (const c of montados) c.desmontar();
   montados = [];
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   document.body.innerHTML = "";
 });
@@ -582,23 +583,171 @@ describe("la vista en vivo", () => {
     expect(document.activeElement).toBe(q("#ccp-seguir"));
   });
 
-  it("con la vista abierta Tab no sale de ella: del último botón vuelve al primero", () => {
+  /** Aprieta Tab (con Mayús o sin ella) desde un control y devuelve el id de a dónde fue el foco, o si la tecla quedó para el navegador. */
+  function tab(desde: string, shift: boolean): { foco: string; atrapada: boolean } {
+    const control = desde === "volver" ? q<HTMLButtonElement>(".ccp-volver") : q<HTMLButtonElement>(`#${desde}`);
+    control.focus();
+    const e = new KeyboardEvent("keydown", { key: "Tab", shiftKey: shift, bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    const foco = document.activeElement;
+    return { foco: foco === q(".ccp-volver") ? "volver" : (foco?.id ?? ""), atrapada: e.defaultPrevented };
+  }
+
+  it("con la vista abierta el espejo del celular no entra con Tab, y al cerrarla vuelve a como estaba", () => {
+    crear();
+    expect(q("#ccp-vista").hasAttribute("tabindex")).toBe(false);
+    clic("ccp-ver-vista");
+    expect(q("#ccp-vista").getAttribute("tabindex")).toBe("-1");
+    q<HTMLButtonElement>(".ccp-volver").click();
+    expect(q("#ccp-vista").hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("con la vista abierta Tab desde la elegida, la última a la que llega, vuelve a Volver", () => {
     crear();
     clic("ccp-ver-vista");
-    q<HTMLButtonElement>("#ccp-tab-ganaste").focus();
-    const tecla = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
-    document.dispatchEvent(tecla);
-    expect(tecla.defaultPrevented).toBe(true);
+    expect(tab("ccp-tab-previa", false)).toEqual({ foco: "volver", atrapada: true });
+  });
+
+  it("con la vista abierta Mayús y Tab desde Volver, el primero, va a la pestaña elegida", () => {
+    crear();
+    clic("ccp-ver-vista");
+    expect(tab("volver", true)).toEqual({ foco: "ccp-tab-previa", atrapada: true });
+    expect(tab("volver", false)).toEqual({ foco: "ccp-tab-previa", atrapada: true });
+  });
+
+  it("con la vista abierta una pestaña con el foco, antes o después de la elegida, cuenta como la elegida y no se escapa", () => {
+    crear();
+    clic("ccp-ver-vista");
+    clic("ccp-tab-adentro");
+    // Antes de la elegida (con las flechas el foco puede quedar en una pestaña que no es la elegida).
+    for (const desde of ["ccp-tab-previa", "ccp-tab-hola"]) {
+      expect(tab(desde, false), `${desde} Tab`).toEqual({ foco: "volver", atrapada: true });
+      expect(tab(desde, true), `${desde} Mayús+Tab`).toEqual({ foco: "volver", atrapada: true });
+    }
+    // La elegida y después de ella.
+    for (const desde of ["ccp-tab-adentro", "ccp-tab-ganaste"]) {
+      expect(tab(desde, false), `${desde} Tab`).toEqual({ foco: "volver", atrapada: true });
+      expect(tab(desde, true), `${desde} Mayús+Tab`).toEqual({ foco: "volver", atrapada: true });
+    }
+    // Desde Volver, a la elegida, nunca al espejo.
+    expect(tab("volver", false).foco).toBe("ccp-tab-adentro");
+    expect(document.activeElement).not.toBe(q("#ccp-vista"));
+  });
+
+  it("con la vista abierta y el foco fuera de ella, Tab entra a Volver y Mayús y Tab a la elegida", () => {
+    crear();
+    clic("ccp-ver-vista");
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.focus();
+    const e = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(q(".ccp-volver"));
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(q("#ccp-tab-previa"));
+  });
+
+  /** Una ventana cuya consulta de laptop se puede cambiar a mano, avisando a quien la escucha. */
+  function ventanaQueCambia(): { aLaptop: () => void } {
+    let laptop = false;
+    const oyentes: Array<() => void> = [];
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return laptop;
+      },
+      addEventListener: (_: string, f: () => void) => oyentes.push(f),
+      removeEventListener: (_: string, f: () => void) => oyentes.splice(oyentes.indexOf(f), 1),
+    }));
+    return {
+      aLaptop: () => {
+        laptop = true;
+        for (const f of [...oyentes]) f();
+      },
+    };
+  }
+
+  it("si con la vista abierta la ventana pasa a laptop, la vista se cierra: la columna deja de ser inerte y Tab no se atrapa", () => {
+    const ventana = ventanaQueCambia();
+    crear();
+    clic("ccp-ver-vista");
+    expect(q(".ccp-col").hasAttribute("inert")).toBe(true);
+    expect(q("#ccp-vista").getAttribute("tabindex")).toBe("-1");
+    ventana.aLaptop();
+    expect(q(".ccp-col").hasAttribute("inert")).toBe(false);
+    expect(q("#ccp-vista").hasAttribute("tabindex")).toBe(false);
+    expect(q(".ccp-vista").classList.contains("ccp-vista-abierta")).toBe(false);
+    expect(q(".ccp-vista").hasAttribute("role")).toBe(false);
+    q<HTMLButtonElement>("#ccp-seguir").focus();
+    const e = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it("si la ventana pasa a laptop con el foco en Volver, el foco va a la pestaña elegida y no queda en un botón escondido", () => {
+    const ventana = ventanaQueCambia();
+    crear();
+    clic("ccp-ver-vista");
+    expect(document.activeElement).toBe(q(".ccp-volver"));
+    ventana.aLaptop();
+    expect(document.activeElement).toBe(q('.ccp-pestana[aria-selected="true"]'));
+  });
+
+  it("si la ventana pasa a laptop con la vista cerrada no cambia nada", () => {
+    const ventana = ventanaQueCambia();
+    crear();
+    q<HTMLButtonElement>("#ccp-seguir").focus();
+    ventana.aLaptop();
+    expect(document.activeElement).toBe(q("#ccp-seguir"));
+    expect(q(".ccp-col").hasAttribute("inert")).toBe(false);
+  });
+
+  it("si el foco se va al espejo (un toque adentro), vuelve a la pestaña elegida en el cuadro siguiente", () => {
+    const cuadros: Array<() => void> = [];
+    crear({ cuadro: (f) => cuadros.push(f) });
+    clic("ccp-ver-vista");
+    clic("ccp-tab-hola");
+    cuadros.length = 0;
+    q<HTMLIFrameElement>("#ccp-vista").focus();
+    expect(document.activeElement).toBe(q("#ccp-vista"));
+    window.dispatchEvent(new Event("blur"));
+    // Todavía no: vuelve en el cuadro siguiente.
+    expect(document.activeElement).toBe(q("#ccp-vista"));
+    for (const f of cuadros.splice(0)) f();
+    expect(document.activeElement).toBe(q("#ccp-tab-hola"));
+    // Y la trampa vuelve a oír las teclas: Tab desde ahí va a Volver y no sale de la vista.
+    const e = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
     expect(document.activeElement).toBe(q(".ccp-volver"));
   });
 
-  it("con la vista abierta Mayús y Tab desde el primer botón va al último", () => {
+  it("el espejo sigue recibiendo toques: no tiene inert ni pointer-events none para que se pueda desplazar con el dedo", () => {
     crear();
     clic("ccp-ver-vista");
-    const tecla = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true });
-    document.dispatchEvent(tecla);
-    expect(tecla.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(q("#ccp-tab-ganaste"));
+    expect(q("#ccp-vista").hasAttribute("inert")).toBe(false);
+    expect(q("#ccp-vista").style.pointerEvents).not.toBe("none");
+  });
+
+  it("el foco en el espejo no se mueve con la vista cerrada ni si la ventana pierde el foco por otra cosa", () => {
+    const cuadros: Array<() => void> = [];
+    crear({ cuadro: (f) => cuadros.push(f) });
+    q<HTMLButtonElement>("#ccp-seguir").focus();
+    window.dispatchEvent(new Event("blur"));
+    expect(cuadros).toHaveLength(0);
+    clic("ccp-ver-vista");
+    cuadros.length = 0;
+    q<HTMLButtonElement>(".ccp-volver").focus();
+    window.dispatchEvent(new Event("blur"));
+    expect(cuadros).toHaveLength(0);
+    expect(document.activeElement).toBe(q(".ccp-volver"));
+  });
+
+  it("con la vista cerrada Tab no se atrapa", () => {
+    crear();
+    q<HTMLButtonElement>("#ccp-seguir").focus();
+    const e = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
   });
 
   it("tocar una pestaña de la vista deja el foco en esa pestaña", () => {
@@ -609,10 +758,153 @@ describe("la vista en vivo", () => {
     expect(document.activeElement?.id).toBe("ccp-tab-ganaste");
   });
 
-  it("las cuatro pestañas tienen su nombre y la de ahora está apretada", () => {
+  it("las cuatro pestañas tienen su nombre y la de ahora está elegida", () => {
     crear();
     expect([...document.querySelectorAll(".ccp-pestana")].map((b) => b.textContent)).toEqual(["Al escanear", "Los pedidos", "Ya anotada", "Ganó"]);
-    expect(q("#ccp-tab-previa").getAttribute("aria-pressed")).toBe("true");
+    expect(q("#ccp-tab-previa").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("las pestañas son un patrón de pestañas accesible que controla el panel del celular", () => {
+    crear();
+    expect(q(".ccp-pestanas").getAttribute("role")).toBe("tablist");
+    expect(q(".ccp-pestanas").getAttribute("aria-label")).toBe("Cómo lo ve tu gente");
+    for (const pantalla of ["previa", "hola", "adentro", "ganaste"]) {
+      const tab = q(`#ccp-tab-${pantalla}`);
+      expect(tab.getAttribute("role"), pantalla).toBe("tab");
+      expect(tab.getAttribute("aria-controls"), pantalla).toBe("ccp-panel");
+    }
+    const panel = q("#ccp-panel");
+    expect(panel.getAttribute("role")).toBe("tabpanel");
+    expect(panel.getAttribute("aria-labelledby")).toBe("ccp-tab-previa");
+  });
+
+  /** Simula la consulta de laptop del CSS: con ella las pestañas son una columna, sin ella una fila. */
+  function conVentana(laptop: boolean): void {
+    vi.stubGlobal("matchMedia", (consulta: string) => ({
+      matches: laptop,
+      media: consulta,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  }
+  const tecla = (id: string, key: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+    const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    q(`#${id}`).dispatchEvent(e);
+    return e;
+  };
+
+  it("solo la pestaña elegida entra con Tab: las otras tienen tabindex -1", () => {
+    crear();
+    const indices = () => ["previa", "hola", "adentro", "ganaste"].map((p) => q(`#ccp-tab-${p}`).getAttribute("tabindex"));
+    expect(indices()).toEqual(["0", "-1", "-1", "-1"]);
+    clic("ccp-tab-adentro");
+    expect(indices()).toEqual(["-1", "-1", "0", "-1"]);
+  });
+
+  it("la orientación de las pestañas sigue la consulta del CSS: vertical en laptop, horizontal en el celular", () => {
+    conVentana(true);
+    crear();
+    expect(q(".ccp-pestanas").getAttribute("aria-orientation")).toBe("vertical");
+    conVentana(false);
+    crear();
+    expect(q(".ccp-pestanas").getAttribute("aria-orientation")).toBe("horizontal");
+  });
+
+  it("la orientación se actualiza cuando la consulta cambia", () => {
+    let alCambiar: () => void = () => undefined;
+    let laptop = false;
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return laptop;
+      },
+      addEventListener: (_: string, f: () => void) => {
+        alCambiar = f;
+      },
+      removeEventListener: () => undefined,
+    }));
+    crear();
+    expect(q(".ccp-pestanas").getAttribute("aria-orientation")).toBe("horizontal");
+    laptop = true;
+    alCambiar();
+    expect(q(".ccp-pestanas").getAttribute("aria-orientation")).toBe("vertical");
+  });
+
+  it("en laptop, Arriba y Abajo mueven el foco entre las pestañas y vuelven a empezar en el borde", () => {
+    conVentana(true);
+    crear();
+    q<HTMLButtonElement>("#ccp-tab-previa").focus();
+    expect(tecla("ccp-tab-previa", "ArrowDown").defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe("ccp-tab-hola");
+    q<HTMLButtonElement>("#ccp-tab-ganaste").focus();
+    tecla("ccp-tab-ganaste", "ArrowDown");
+    expect(document.activeElement?.id).toBe("ccp-tab-previa");
+    tecla("ccp-tab-previa", "ArrowUp");
+    expect(document.activeElement?.id).toBe("ccp-tab-ganaste");
+  });
+
+  it("en el celular, Izquierda y Derecha mueven el foco, y Arriba y Abajo no se atrapan", () => {
+    conVentana(false);
+    crear();
+    q<HTMLButtonElement>("#ccp-tab-previa").focus();
+    expect(tecla("ccp-tab-previa", "ArrowRight").defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe("ccp-tab-hola");
+    tecla("ccp-tab-hola", "ArrowLeft");
+    tecla("ccp-tab-previa", "ArrowLeft");
+    expect(document.activeElement?.id).toBe("ccp-tab-ganaste");
+    expect(tecla("ccp-tab-ganaste", "ArrowDown").defaultPrevented).toBe(false);
+    expect(document.activeElement?.id).toBe("ccp-tab-ganaste");
+  });
+
+  it("en laptop, Izquierda y Derecha no se atrapan: la página puede desplazarse", () => {
+    conVentana(true);
+    crear();
+    q<HTMLButtonElement>("#ccp-tab-previa").focus();
+    expect(tecla("ccp-tab-previa", "ArrowRight").defaultPrevented).toBe(false);
+    expect(document.activeElement?.id).toBe("ccp-tab-previa");
+  });
+
+  it("Inicio y Fin van a la primera y a la última pestaña", () => {
+    conVentana(true);
+    crear();
+    q<HTMLButtonElement>("#ccp-tab-hola").focus();
+    expect(tecla("ccp-tab-hola", "End").defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe("ccp-tab-ganaste");
+    tecla("ccp-tab-ganaste", "Home");
+    expect(document.activeElement?.id).toBe("ccp-tab-previa");
+  });
+
+  it("las teclas que no son del patrón, y las flechas con Alt, Ctrl o Mayús, no se atrapan", () => {
+    conVentana(true);
+    crear();
+    q<HTMLButtonElement>("#ccp-tab-previa").focus();
+    for (const key of ["PageDown", "Tab", "a", " ", "Enter"]) expect(tecla("ccp-tab-previa", key).defaultPrevented, key).toBe(false);
+    for (const init of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+      expect(tecla("ccp-tab-previa", "ArrowDown", init).defaultPrevented).toBe(false);
+    }
+    expect(document.activeElement?.id).toBe("ccp-tab-previa");
+  });
+
+  it("recorrer con flechas solo mueve el foco: no elige, no festeja y no le manda nada a la vista", () => {
+    conVentana(true);
+    const m = crear();
+    q<HTMLButtonElement>("#ccp-tab-previa").focus();
+    const antes = m.mensajes.length;
+    for (const id of ["ccp-tab-previa", "ccp-tab-hola", "ccp-tab-adentro"]) tecla(id, "ArrowDown");
+    expect(document.activeElement?.id).toBe("ccp-tab-ganaste");
+    expect(q("#ccp-tab-previa").getAttribute("aria-selected")).toBe("true");
+    expect(q("#ccp-tab-ganaste").getAttribute("aria-selected")).toBe("false");
+    expect(m.mensajes).toHaveLength(antes);
+    expect(m.mensajes.some((x) => x.festejar)).toBe(false);
+  });
+
+  it("elegir con un clic o con Enter o Espacio (que el botón convierte en clic) cambia la vista y festeja solo en Ganó", () => {
+    const m = crear();
+    clic("ccp-tab-hola");
+    expect(q("#ccp-tab-hola").getAttribute("aria-selected")).toBe("true");
+    expect(m.mensajes[m.mensajes.length - 1]).toMatchObject({ pantalla: "hola", festejar: false });
+    clic("ccp-tab-ganaste");
+    expect(q("#ccp-tab-ganaste").getAttribute("aria-selected")).toBe("true");
+    expect(m.mensajes[m.mensajes.length - 1]).toMatchObject({ pantalla: "ganaste", festejar: true });
   });
 
   it("al montar no le manda nada a la vista: espera a que avise que está lista", () => {
@@ -1086,5 +1378,18 @@ describe("las piezas puras de la página", () => {
     expect(escalaDelCelular(546, 640)).toBeCloseTo(640 / 844, 5);
     expect(escalaDelCelular(2000, 3000)).toBe(1.25);
     expect(escalaDelCelular(0, 500)).toBe(1);
+  });
+
+  it("la escala de la caja descuenta el borde del marco y su sombra del alto, y las pestañas y el borde del ancho", () => {
+    // Una caja de 640 px de alto deja 640 - 12 - 6 para el celular.
+    expect(BORDE_DEL_MARCO).toBe(12);
+    expect(SOMBRA_DEL_MARCO).toBe(6);
+    expect(escalaDeLaCaja(2000, 640, 100)).toBeCloseTo((640 - 12 - 6) / 844, 5);
+    expect(escalaDeLaCaja(2000, 640, 100)).toBeLessThan(escalaDelCelular(2000 * 0.4, 640));
+    // Del ancho: el 40 % de la ventana menos la columna de pestañas y el borde.
+    expect(escalaDeLaCaja(900, 3000, 100)).toBeCloseTo((900 * 0.4 - 100 - 12) / 390, 5);
+    // Con el celular entero dentro de la caja: alto de celular + borde + sombra no pasa del alto de la caja.
+    const alto = 700;
+    expect(844 * escalaDeLaCaja(3000, alto, 100) + BORDE_DEL_MARCO + SOMBRA_DEL_MARCO).toBeLessThanOrEqual(alto + 1e-9);
   });
 });

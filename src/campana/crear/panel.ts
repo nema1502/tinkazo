@@ -158,6 +158,22 @@ export function escalaDelCelular(ancho: number, alto: number): number {
   return Math.min(ancho / ANCHO_DEL_CELULAR, alto / ALTO_DEL_CELULAR, ESCALA_MAXIMA);
 }
 
+/** Desde este ancho de ventana la vista va al lado del formulario y las pestañas en columna al costado del celular. */
+export const CONSULTA_DE_LAPTOP = "(min-width: 900px)";
+/** Lo que el marco suma al celular: el borde de 6 px de cada lado, y la sombra de 6 px que cae abajo y a la derecha. */
+export const BORDE_DEL_MARCO = 12;
+export const SOMBRA_DEL_MARCO = 6;
+
+/**
+ * La escala del celular dentro de la caja de la laptop. Del alto de la caja se descuentan el borde del marco y su sombra, y
+ * del 40 % del ancho de la ventana, la columna de pestañas y el borde: así el celular entra entero sin tocar el borde de la ventana.
+ */
+export function escalaDeLaCaja(anchoDeVentana: number, altoDeLaCaja: number, anchoDePestanas: number): number {
+  const ancho = anchoDeVentana * 0.4 - anchoDePestanas - BORDE_DEL_MARCO;
+  const alto = altoDeLaCaja - BORDE_DEL_MARCO - SOMBRA_DEL_MARCO;
+  return escalaDelCelular(ancho, alto);
+}
+
 /** Qué pestaña de la vista acompaña a cada paso, y si el plegado de reglas se muestra abierto. */
 export function pestanaDelPaso(paso: NumeroDePaso): { pantalla: PantallaDeVista; reglasAbiertas: boolean } {
   if (paso === 4) return { pantalla: "hola", reglasAbiertas: false };
@@ -486,9 +502,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const pestanas = el("div", "ccp-pestanas");
   const caja = el("div", "ccp-caja");
   const marco = el("div", "ccp-marco");
+  // El marco es el panel de las pestañas: todo lo que muestran vive en el celular que contiene.
+  marco.id = "ccp-panel";
+  marco.setAttribute("role", "tabpanel");
   marco.append(iframe);
-  caja.append(marco);
-  barraDeVista.append(volver, pestanas);
+  caja.append(pestanas, marco);
+  barraDeVista.append(volver);
   vista.append(barraDeVista, caja);
   const entradaDeArchivo = el("input");
   entradaDeArchivo.type = "file";
@@ -496,7 +515,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   entradaDeArchivo.hidden = true;
   entradaDeArchivo.id = "ccp-abrir-archivo";
   raiz.append(columna, vista, entradaDeArchivo);
-  const dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
+  // La medida corre después de pintar todo: así la caja ya tiene las pestañas y su alto se descuenta del celular.
+  let dejarDeMedir: () => void = () => undefined;
+  const consultaDeLaptop = typeof window.matchMedia === "function" ? window.matchMedia(CONSULTA_DE_LAPTOP) : null;
+  const enLaptop = (): boolean => consultaDeLaptop?.matches === true;
 
   /* --- ayudas de dibujo --- */
 
@@ -1385,20 +1407,57 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- la vista --- */
 
+  /** Elige una pestaña a mano: cambia lo que muestra la vista y festeja solo al tocar Ganó. */
+  function elegirPestana(pantalla: PantallaDeVista): void {
+    pestanaManual = pantalla;
+    festejar = pantalla === "ganaste";
+    pintarPestanas();
+    agendarEnvio();
+  }
+
+  /**
+   * Teclado del patrón de pestañas con activación manual. Las flechas, Inicio y Fin solo mueven el foco: elegir es de Enter y
+   * Espacio, que el botón ya entiende como un clic. Así recorrer con flechas no festeja ni le manda un mensaje a la vista por
+   * cada paso. En columna (laptop) mueven Arriba y Abajo, en fila (celular) Izquierda y Derecha. Lo demás no se atrapa.
+   */
+  function moverPestanaConFlecha(e: KeyboardEvent): void {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const vertical = enLaptop();
+    const [atras, adelante] = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+    if (e.key !== atras && e.key !== adelante && e.key !== "Home" && e.key !== "End") return;
+    const origen = e.target instanceof HTMLElement ? e.target : null;
+    const indice = PANTALLAS.findIndex((p) => origen?.id === `ccp-tab-${p}`);
+    if (indice < 0) return;
+    const posicion = e.key === "Home" ? 0 : e.key === "End" ? PANTALLAS.length - 1 : (indice + (e.key === atras ? -1 : 1) + PANTALLAS.length) % PANTALLAS.length;
+    const destino = PANTALLAS[posicion];
+    if (!destino) return;
+    e.preventDefault();
+    document.getElementById(`ccp-tab-${destino}`)?.focus();
+  }
+
+  /** Las pestañas van en columna en la laptop y en fila en el celular: el lector de pantalla lo oye según la misma consulta del CSS. */
+  function orientarPestanas(): void {
+    pestanas.setAttribute("aria-orientation", enLaptop() ? "vertical" : "horizontal");
+  }
+
   function pintarPestanas(): void {
     // Las pestañas se dibujan de nuevo al tocarlas: el foco vuelve a la que tenía.
     conservarFoco(() => {
       pestanas.replaceChildren();
+      pestanas.setAttribute("role", "tablist");
+      pestanas.setAttribute("aria-label", tx("ccVistaTitulo"));
+      orientarPestanas();
+      const actual = pestanaActual();
       for (const pantalla of PANTALLAS) {
-        const b = boton(tx(CLAVE_DE_PESTANA[pantalla]), "ccp-pestana", () => {
-          pestanaManual = pantalla;
-          festejar = pantalla === "ganaste";
-          pintarPestanas();
-          agendarEnvio();
-        }, `ccp-tab-${pantalla}`);
-        b.setAttribute("aria-pressed", String(pestanaActual() === pantalla));
+        const b = boton(tx(CLAVE_DE_PESTANA[pantalla]), "ccp-pestana", () => elegirPestana(pantalla), `ccp-tab-${pantalla}`);
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(actual === pantalla));
+        b.setAttribute("aria-controls", "ccp-panel");
+        // Solo la elegida entra con Tab: de ahí se recorre con las flechas.
+        b.tabIndex = actual === pantalla ? 0 : -1;
         pestanas.append(b);
       }
+      marco.setAttribute("aria-labelledby", `ccp-tab-${actual}`);
       volver.textContent = tx("ccCerrarVista");
     });
   }
@@ -1406,6 +1465,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   /** La vista a pantalla completa es un diálogo: la columna de los pasos queda inerte mientras está abierta. */
   function pintarVista(): void {
     vista.classList.toggle("ccp-vista-abierta", vistaAbierta);
+    // A pantalla completa el celular es un espejo y no se maneja con teclado: Tab no entra a él y el foco no se pierde adentro.
+    if (vistaAbierta) iframe.tabIndex = -1;
+    else iframe.removeAttribute("tabindex");
     columna.classList.toggle("ccp-oculta", vistaAbierta);
     columna.toggleAttribute("inert", vistaAbierta);
     if (vistaAbierta) {
@@ -1427,28 +1489,52 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   volver.addEventListener("click", cerrarVista);
+  pestanas.addEventListener("keydown", moverPestanaConFlecha);
+  /** Si la ventana pasa a laptop con la vista abierta (se gira el celular o se agranda la ventana), la vista ya está al lado: se cierra. */
+  function alCambiarLaConsulta(): void {
+    orientarPestanas();
+    if (!vistaAbierta || !enLaptop()) return;
+    // En laptop Volver se esconde: si el foco estaba en la vista (Volver, una pestaña o el espejo), pasa a la pestaña elegida.
+    const teniaElFoco = vista.contains(document.activeElement);
+    vistaAbierta = false;
+    pintarVista();
+    if (teniaElFoco) pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]')?.focus();
+  }
+  consultaDeLaptop?.addEventListener("change", alCambiarLaConsulta);
+
+  /**
+   * Un toque o un clic adentro del espejo le da el foco a su documento, y ahí la trampa de Tab no oye las teclas. El espejo sigue
+   * recibiendo toques (hay que poder desplazarlo con el dedo), pero el foco vuelve en el cuadro siguiente a la pestaña elegida.
+   */
+  function alPerderElFocoLaVentana(): void {
+    if (!vistaAbierta || document.activeElement !== iframe) return;
+    deps.cuadro(() => {
+      if (desmontado || !vistaAbierta || document.activeElement !== iframe) return;
+      (pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]') ?? volver).focus();
+    });
+  }
+  window.addEventListener("blur", alPerderElFocoLaVentana);
 
   /** Con la vista abierta, Escape la cierra y Tab no sale de ella hacia lo que quedó detrás. */
   const alTocarTecla = (e: KeyboardEvent): void => {
-    if (!vistaAbierta) return;
+    if (!vistaAbierta || enLaptop()) return;
     if (e.key === "Escape") {
       e.preventDefault();
       cerrarVista();
       return;
     }
     if (e.key !== "Tab") return;
-    const botones = [...vista.querySelectorAll<HTMLButtonElement>("button")];
-    const primero = botones[0];
-    const ultimo = botones[botones.length - 1];
-    if (!primero || !ultimo) return;
+    // Con Tab solo se llega a Volver y a la pestaña elegida (las otras y el espejo de la vista tienen tabindex -1). Una pestaña con
+    // el foco, elegida o no, cuenta como la elegida para el orden: de ahí Tab y Mayús+Tab van a Volver, y de Volver a la elegida.
+    // Se decide siempre a mano para que el foco no caiga en el espejo ni salga del diálogo.
+    const elegida = pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]');
+    if (!elegida) return;
     const activo = document.activeElement;
-    if (e.shiftKey && (activo === primero || !vista.contains(activo))) {
-      e.preventDefault();
-      ultimo.focus();
-    } else if (!e.shiftKey && (activo === ultimo || !vista.contains(activo))) {
-      e.preventDefault();
-      primero.focus();
-    }
+    e.preventDefault();
+    if (activo === volver) elegida.focus();
+    else if (activo instanceof HTMLElement && pestanas.contains(activo)) volver.focus();
+    else if (e.shiftKey) elegida.focus();
+    else volver.focus();
   };
   document.addEventListener("keydown", alTocarTecla);
 
@@ -1509,6 +1595,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   // La vista avisa cuando está lista y recién ahí se le manda el estado: antes de eso no hay quién escuche.
   pintarTodo();
+  dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
   if (deps.tusDisponible) {
     void deps
       .tusDisponible()
@@ -1530,6 +1617,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       document.removeEventListener("visibilitychange", alOcultar);
       document.removeEventListener("keydown", alTocarTecla);
       window.removeEventListener("message", alRecibir);
+      consultaDeLaptop?.removeEventListener("change", alCambiarLaConsulta);
+      window.removeEventListener("blur", alPerderElFocoLaVentana);
       dejarDeMedir();
       raiz.replaceChildren();
     },

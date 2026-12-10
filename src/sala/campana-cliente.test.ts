@@ -312,6 +312,20 @@ describe("anotarmeEnCampana: el token", () => {
     expect(JSON.parse(String(llamadas[0]?.init.body))).toEqual({ token: TOKEN, d: CUERPO.d, llave: CUERPO.llave, p: null });
     expect(llamadas[0]?.url).toBe(`${SERVICIO}/v1/sala/${SALA}/campana/alta`);
   });
+
+  it("con la cuenta de la sesión, el cuerpo la lleva al final: pasada la hora de cierre la sala la mira", async () => {
+    const { f, llamadas } = fetchFalso([{ estado: 201, cuerpo: { cuenta: CUENTA } }]);
+    await correr(anotarmeEnCampana(SERVICIO, SALA, { ...CUERPO, cuenta: CUENTA }, { fetch: f }));
+    expect(JSON.parse(String(llamadas[0]?.init.body))).toEqual({ token: TOKEN, d: CUERPO.d, llave: CUERPO.llave, p: CUERPO.p, cuenta: CUENTA });
+  });
+
+  it("con la cuenta en null el campo no viaja, igual que sin cuenta", async () => {
+    const { f, llamadas } = fetchFalso([{ estado: 201, cuerpo: { cuenta: CUENTA } }]);
+    await correr(anotarmeEnCampana(SERVICIO, SALA, { ...CUERPO, cuenta: null }, { fetch: f }));
+    const cuerpo = String(llamadas[0]?.init.body);
+    expect(JSON.parse(cuerpo)).toEqual({ token: TOKEN, d: CUERPO.d, llave: CUERPO.llave, p: CUERPO.p });
+    expect(cuerpo).not.toContain("cuenta");
+  });
 });
 
 describe("estadoPublico", () => {

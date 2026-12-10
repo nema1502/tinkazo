@@ -53,6 +53,13 @@ export interface CuerpoDeAlta {
   d: string;
   llave: string;
   p: string | null;
+  /**
+   * La cuenta de la sesión de este celular, si se sabe. No decide qué cuenta se anota: esa sale siempre del proveedor. Sirve
+   * pasada la hora de cierre, cuando la sala solo verifica la sesión de una cuenta que ya está en la lista: así quien vuelve
+   * desde otro celular recupera su lugar y una persona nueva no cuesta ninguna llamada al proveedor. Sin cuenta el campo no
+   * viaja, y la sala sigue como siempre: pasada la hora contesta `cerrada` sin verificar nada.
+   */
+  cuenta?: string | null;
 }
 
 export type AltaEnCampana =
@@ -323,7 +330,9 @@ export async function anotarmeEnCampana(
   alReintentar: (aviso: "mucha" | "creando") => void = () => undefined,
   opciones: OpcionesDeAlta = {},
 ): Promise<AltaEnCampana> {
-  const cuerpoJson = JSON.stringify({ token: cuerpo.token, d: cuerpo.d, llave: cuerpo.llave, p: cuerpo.p });
+  // El cuerpo son los campos de `CuerpoDeAlta`, que quien llama arma con esos y nada más. Sin cuenta, `undefined` o `null`, el
+  // campo no viaja: `JSON.stringify` deja afuera lo que vale `undefined`.
+  const cuerpoJson = JSON.stringify({ ...cuerpo, cuenta: cuerpo.cuenta ?? undefined });
   return anotarConLector(servicio, sala, cuerpoJson, leerAlta, dep, alReintentar, opciones);
 }
 

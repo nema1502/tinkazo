@@ -319,13 +319,17 @@ describe("el ritmo de las consultas", () => {
 });
 
 describe("anotar", () => {
-  it("anota con el token de la sesión, el nombre cifrado y el pase, y no manda la clave", async () => {
+  it("anota con el token de la sesión, el nombre cifrado, el pase y la cuenta de la sesión, y no manda la clave", async () => {
     const m = montar({ alta: [ALTA_OK] });
     await conSesion(m);
     expect(await alta(m)).toEqual({ ok: true, ya: false });
     const cuerpo = JSON.parse(String(m.llamadas[0]?.init.body)) as Record<string, string>;
     expect(cuerpo.token).toBe("tok_" + "x".repeat(30));
     expect(cuerpo.p).toBe(PASE);
+    // La cuenta de la sesión: pasada la hora de cierre, la sala le devuelve su lugar a quien ya estaba (issue #284).
+    expect(cuerpo.cuenta).toBe(CUENTA);
+    // El cuerpo se arma con los campos que le pasa esta página, y no viaja nada más.
+    expect(Object.keys(cuerpo).sort()).toEqual(["cuenta", "d", "llave", "p", "token"]);
     expect(cuerpo.d).not.toContain("Ana");
     expect(String(m.llamadas[0]?.init.body)).not.toContain(CLAVE);
     expect(m.llamadas[0]?.url).not.toContain(CLAVE);
