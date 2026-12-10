@@ -209,7 +209,7 @@ describe("con el primer cobro, el premio en mano", () => {
     clic("ccp-seguir");
     const renglones = q<HTMLTextAreaElement>("#ccp-bases").value.split("\n");
     expect(renglones).toHaveLength(9);
-    expect(renglones[2]).toBe("Se anotan hasta 300 personas. Con la lista completa no entra nadie más.");
+    expect(renglones[2]).toBe("El máximo es de 300 personas. Con la lista completa no entra nadie más.");
   });
 
   it("el último paso dice el servicio y el tamaño, y Activar es el principal", () => {
