@@ -320,12 +320,16 @@ export const ESPERA_TRAS_LIMITE_MS = 30_000;
 export const INTENTOS_POR_LA_LLAVE = 2;
 
 /**
- * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. El celular de
- * personas estira la primera espera a unos 30 segundos y la desparrama (`conectar-persona.ts`). Después del tercer intento el
- * reloj para y queda Probar de nuevo. Cuentan las consultas del reloj, conteste la sala o no: la de la entrada (quien recarga
- * y ya ganó), la de volver a la pestaña y la del botón no gastan ninguna.
+ * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. Tres esperas que
+ * crecen y después ocho de un minuto, unos 10 minutos en total: el celular de personas estira la primera a unos 30 segundos y
+ * les da a todas un poco de azar (`conectar-persona.ts`), así que son unos 30, 30 y 60 segundos y después ocho minutos más.
+ * Agotadas, el reloj para y queda Probar de nuevo, para que nada consulte sin fin. Cuentan las consultas del reloj, conteste la
+ * sala o no: la de la entrada (quien recarga y ya ganó), la de volver a la pestaña y la del botón no gastan ninguna. Son 11, y
+ * Probar de nuevo cuenta sus estados desde ahí (`sinCodigo`, y `reintentar` en `despues.ts`).
  */
-export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [15_000, 30_000, 60_000];
+export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [
+  15_000, 30_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000,
+];
 
 /** El ritmo de Ganaste cuando el código ya está a la vista. */
 const CONSULTA_DE_GANASTE_MS = 60_000;
@@ -437,8 +441,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   let sinRespuesta = 0;
   /**
    * Solo personas: cuántas consultas del reloj de Ganaste ya se hicieron sin recibir el código, para acotar el sondeo. Agotadas las
-   * esperas pasa a decir cómo va Probar de nuevo: 3 en reposo, 4 mientras consulta, 5 si la sala contestó sin el código y 6 si no
-   * hubo conexión.
+   * 11 esperas pasa a decir cómo va Probar de nuevo: 11 en reposo, 12 mientras consulta, 13 si la sala contestó sin el código y 14
+   * si no hubo conexión.
    */
   let sinCodigo = 0;
   /**
@@ -1162,8 +1166,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
 
   const intervaloDe = (pantalla: Pantalla): number | null => {
     if (pantalla === "previa" || pantalla === "hola" || pantalla === "adentro") return 15_000;
-    // Ganaste, en una campaña de personas, hace tres intentos espaciados por el código y después para hasta un toque o una
-    // vuelta a la pestaña. Quien ya lo tiene sigue con la consulta de cada minuto.
+    // Ganaste, en una campaña de personas, pide el código unos 10 minutos con las esperas de arriba y después para hasta un toque
+    // o una vuelta a la pestaña. Quien ya lo tiene sigue con la consulta de cada minuto.
     if (pantalla === "gano") return esperandoElCodigo() ? (ESPERAS_DEL_CODIGO_MS[sinCodigo] ?? null) : CONSULTA_DE_GANASTE_MS;
     if (pantalla === "otra") return 60_000;
     // Solo personas: antes de la primera pantalla, la consulta propia por la llave que quedó sin respuesta se repite a este ritmo.
@@ -1695,10 +1699,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
    * lo muestra. No reanuda el sondeo: cada toque es una consulta.
    */
   async function reintentarElCodigo(): Promise<void> {
-    if (sinCodigo === 4) return;
-    sinCodigo = 4;
+    if (sinCodigo === 12) return;
+    sinCodigo = 12;
     pintar();
-    sinCodigo = (await consultarPropio()) === false ? 6 : 5;
+    sinCodigo = (await consultarPropio()) === false ? 14 : 13;
     pintar();
     enfocar(".cmp-accion button");
   }

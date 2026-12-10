@@ -51,8 +51,9 @@ export function pintarGano(
     /** Solo personas: la sala ya no existe. En lugar de dónde se entrega el premio va la línea de que el sorteo terminó. */
     termino?: boolean;
     /**
-     * Solo personas: el sondeo del código ya se agotó y este botón vuelve a consultar una vez. `estado` es 4 mientras consulta (el
-     * botón queda apagado), 5 si la sala contestó sin el código y 6 si no hubo conexión: una línea lo dice y el botón vuelve.
+     * Solo personas: el sondeo del código ya se agotó y este botón vuelve a consultar una vez. `estado` cuenta después de las 11
+     * esperas del sondeo (`ESPERAS_DEL_CODIGO_MS` y `sinCodigo`, en `celular.ts`): 11 en reposo, 12 mientras consulta (el botón
+     * queda apagado), 13 si la sala contestó sin el código y 14 si no hubo conexión: una línea lo dice y el botón vuelve.
      */
     reintentar?: { alHacer: () => void; estado: number };
   },
@@ -82,8 +83,8 @@ export function pintarGano(
   const r = datos.reintentar;
   if (deps.persona) {
     if (r) {
-      if (r.estado > 4) parrafo(accion, deps.tx(r.estado === 6 ? "cpSinRed" : "cpCodigoNoLlego"), "cmp-apoyo");
-      boton(accion, deps.tx("cpProbarDeNuevo"), "primary", r.alHacer).disabled = r.estado === 4;
+      if (r.estado > 12) parrafo(accion, deps.tx(r.estado === 14 ? "cpSinRed" : "cpCodigoNoLlego"), "cmp-apoyo");
+      boton(accion, deps.tx("cpProbarDeNuevo"), "primary", r.alHacer).disabled = r.estado === 12;
       raiz.append(accion);
     }
     return;

@@ -48,6 +48,18 @@ describe("los documentos dicen lo que ve quien ganó y lo que no recupera", () =
     expect(parrafo).toContain("después del cierre ninguna pantalla ofrece olvidar");
   });
 
+  it("la operación dice el ritmo con que Ganaste pide el código y cuándo para, como lo hace el celular", () => {
+    // Las esperas mismas las fija `src/campana/celular-codigo.test.ts`: 15 segundos (que el celular de personas estira a 30), 30,
+    // y nueve de 60.
+    const operacion = leer("../docs/operacion.md");
+    const desde = operacion.indexOf("Si el código tarda, el celular lo vuelve a pedir solo");
+    expect(desde).toBeGreaterThan(-1);
+    const renglon = operacion.slice(desde, desde + 600);
+    expect(renglon).toContain("a los 30 segundos más o menos, otra vez a los 30, a los 60 y después una vez por minuto, hasta sumar unos 10 minutos");
+    expect(renglon).toContain("Después para y ofrece Probar de nuevo");
+    expect(operacion).not.toContain("lo pide tres veces (a los 15, 30 y 60 segundos)");
+  });
+
   it("la UX dice la pregunta de No soy yo con Cancelar primero, el aviso de después y el ritmo con que Ganaste pide el código", async () => {
     const { TEXTOS_CAMPANA } = await import("./campana/textos");
     const ux = leer("../docs/ux.md");
@@ -56,8 +68,11 @@ describe("los documentos dicen lo que ve quien ganó y lo que no recupera", () =
     expect(parrafo).toContain("ofrece Cancelar y Usar otra cuenta, en ese orden");
     expect(parrafo).toContain("el aviso de que quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta");
     expect(parrafo).toContain("El foco va a la pregunta cuando aparece y al aviso cuando vuelve la previa");
-    expect(parrafo).toContain("dos veces al ritmo de las consultas de siempre y después cada minuto, y también al volver a la pestaña");
-    expect(parrafo).toContain("Una consulta que no llega a la sala no cuenta para esas dos");
+    expect(parrafo).toContain("lo sigue pidiendo, sin botones, unos 10 minutos: a los 30 segundos más o menos, otra vez a los 30, a los 60 y después una vez por minuto");
+    expect(parrafo).toContain("Cuenta también la consulta que no llega a la sala, así una sala caída no deja al celular preguntando sin fin");
+    expect(parrafo).toContain("Pasado ese tiempo para y ofrece Probar de nuevo, que consulta una vez por toque");
+    expect(parrafo).toContain("Volver a la pestaña también consulta, sin gastar ese tiempo");
+    expect(parrafo).not.toContain("Una consulta que no llega a la sala no cuenta para esas dos");
     // Lo que dicen los documentos es lo que dice la pantalla.
     expect(TEXTOS_CAMPANA.es.cpOlvidarAviso).toBe("Listo. Quien ya se anotó sigue en la lista y puede volver a entrar con su cuenta.");
   });
