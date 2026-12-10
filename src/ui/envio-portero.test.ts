@@ -252,3 +252,105 @@ describe("submitElsewhere con el portero", () => {
     expect(f).not.toHaveBeenCalled();
   });
 });
+
+describe("cada error dice si la transacción firmada pudo llegar a la red (entregado)", () => {
+  const entregado = (e: unknown): unknown => (e && typeof e === "object" ? (e as { entregado?: unknown }).entregado : undefined);
+  const fallo = <T>(p: Promise<T>): Promise<unknown> => p.then(() => new Error("no falló"), (e: unknown) => e);
+
+  it("el portero contesta 429 al recibir el sorteo firmado: no llegó, aunque ya se vio el paso de mandar", async () => {
+    portero(cupo(), () => responder(429, { motivo: "cupo-cuenta", que: "sorteos", liberaEn: Date.UTC(2026, 11, 1), max: 40 }));
+    const pasos: string[] = [];
+    const { submitElsewhere } = await import("./envio-sdk");
+    const e = await fallo(submitElsewhere(tx as never, (p) => void pasos.push(p), 5000));
+    expect(e).toMatchObject({ name: "ErrorPortero", motivo: "cupo-cuenta" });
+    expect(pasos).toContain("sending");
+    expect(entregado(e)).toBe(false);
+  });
+
+  it.each([
+    [503, { motivo: "fondo" }],
+    [400, { motivo: "no-permitida", razon: "firma" }],
+    [403, { motivo: "cuenta-ajena" }],
+  ] as const)("el portero contesta %s al recibirlo: no llegó", async (estado, cuerpo) => {
+    portero(cupo(), () => responder(estado, cuerpo));
+    const { submitElsewhere } = await import("./envio-sdk");
+    expect(entregado(await fallo(submitElsewhere(tx as never, () => undefined, 5000)))).toBe(false);
+  });
+
+  it("un corte del pago y después el no del portero: el pago cortado pudo llegar", async () => {
+    let pagos = 0;
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      if (String(u).includes("/cupo")) return responder(200, cupo());
+      if (++pagos === 1) throw new TypeError("Failed to fetch");
+      return responder(429, { motivo: "cupo-cuenta", que: "sorteos", liberaEn: Date.UTC(2026, 11, 1), max: 40 });
+    }));
+    getTransaction.mockResolvedValue({ status: "NOT_FOUND", latestLedgerCloseTime: 1 });
+    const { submitElsewhere } = await import("./envio-sdk");
+    const e = await fallo(submitElsewhere(tx as never, () => undefined, 5000));
+    expect(e).toMatchObject({ name: "ErrorPortero", motivo: "cupo-cuenta" });
+    expect(pagos).toBe(2);
+    expect(entregado(e)).toBe(true);
+  });
+
+  it("el portero la toma y la red no contesta más: pudo llegar", async () => {
+    portero(cupo(), () => responder(200, { hash: HASH, status: "PENDING" }));
+    getTransaction.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { submitElsewhere } = await import("./envio-sdk");
+    const e = await fallo(submitElsewhere(tx as never, () => undefined, 50));
+    expect((e as Error).message).toBe("sin-confirmar");
+    expect(entregado(e)).toBe(true);
+  });
+
+  it("la firma que la persona no aprueba: no se le entregó nada al portero", async () => {
+    const f = portero(cupo(), () => responder(200, { hash: HASH, status: "PENDING" }));
+    signUnsponsored.mockRejectedValueOnce(new Error("User rejected the request"));
+    const { submitElsewhere } = await import("./envio-sdk");
+    const e = await fallo(submitElsewhere(tx as never, () => undefined, 5000));
+    expect(f.mock.calls.filter((c) => !String(c[0]).includes("/cupo"))).toEqual([]);
+    expect(entregado(e)).toBe(false);
+  });
+
+  it("una co-firma que quedó pendiente es un incierto: pudo llegar", async () => {
+    portero(cupo(), () => responder(200, { hash: HASH, status: "PENDING" }));
+    signUnsponsored.mockRejectedValueOnce(new Error("pollar-pending"));
+    const { submitElsewhere } = await import("./envio-sdk");
+    expect(entregado(await fallo(submitElsewhere(tx as never, () => undefined, 5000)))).toBe(true);
+  });
+
+  it("el portero cerrado antes de firmar: no salió nada", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    const { submitElsewhere } = await import("./envio-sdk");
+    const e = await fallo(submitElsewhere(tx as never, () => undefined, 5000));
+    expect(e).toMatchObject({ name: "ErrorPortero", motivo: "cerrado" });
+    expect(entregado(e)).toBe(false);
+  });
+
+  it("Pollar firma y manda de una vez: un corte pudo llegar, un no de la firma no", async () => {
+    vi.stubEnv("VITE_PATROCINIO_URL_TESTNET", "");
+    vi.stubGlobal("fetch", vi.fn());
+    const { submitElsewhere } = await import("./envio-sdk");
+    signAndSubmit.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(entregado(await fallo(submitElsewhere(tx as never, () => undefined, 5000)))).toBe(true);
+    signAndSubmit.mockRejectedValueOnce(new Error("txInsufficientBalance"));
+    expect(entregado(await fallo(submitElsewhere(tx as never, () => undefined, 5000)))).toBe(false);
+  });
+
+  it("Pollar la mandó y la red no contesta más: pudo llegar", async () => {
+    vi.stubEnv("VITE_PATROCINIO_URL_TESTNET", "");
+    vi.stubGlobal("fetch", vi.fn());
+    getTransaction.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { submitElsewhere } = await import("./envio-sdk");
+    const e = await fallo(submitElsewhere(tx as never, () => undefined, 50));
+    expect(signAndSubmit).toHaveBeenCalledTimes(1);
+    expect((e as Error).message).toBe("sin-confirmar");
+    expect(entregado(e)).toBe(true);
+  });
+
+  it("el dato no se enumera: el error se compara y se muestra igual que antes", async () => {
+    portero(cupo(), () => responder(429, { motivo: "cupo-cuenta", que: "sorteos", liberaEn: Date.UTC(2026, 11, 1), max: 40 }));
+    const { submitElsewhere } = await import("./envio-sdk");
+    const e = await fallo(submitElsewhere(tx as never, () => undefined, 5000));
+    expect(Object.keys(e as object)).not.toContain("entregado");
+    expect(JSON.stringify(e)).not.toContain("entregado");
+  });
+});

@@ -571,6 +571,11 @@ function cancelarSiCambiaLaSesion(address: string): { signal: AbortSignal; solta
  * Reintentarlo siempre es seguro: el contrato acepta un solo sorteo por sello
  * (`AlreadyDrawn`) y el resultado no depende de quién ni cuándo lo manda. Los
  * reintentos los hace `draw.ts`, que antes de cada uno mira si ya está.
+ *
+ * Cada error dice si la transacción pudo llegar a la red (`entregado`, ver
+ * `anotarEntrega` en `envio-sdk.ts`). Lo que falla antes de llegar al envío (la
+ * cuenta, la simulación, el costo) no mandó nada. Desde el envío, lo anota
+ * quien manda.
  */
 export function drawOnChain(
   raffleId: bigint,
@@ -580,15 +585,25 @@ export function drawOnChain(
 ): Promise<DrawResult> {
   if (sinGrabar()) return Promise.reject(new Error(SIN_GRABAR));
   pagaLaPersona = !!opciones.pagarConMiCuenta;
-  return conFondos(() => sortear(raffleId, signature96, onStep, opciones), onStep);
+  const envio = { empezo: false };
+  return conFondos(() => sortear(raffleId, signature96, onStep, opciones, envio), onStep).catch(async (e: unknown) => {
+    if (!envio.empezo) {
+      try {
+        (await sdk()).anotarEntrega(e, false);
+      } catch {
+        /* sin el módulo, el error queda sin el dato y cuenta como entregado */
+      }
+    }
+    throw e;
+  });
 }
 
-function sortear(raffleId: bigint, signature96: Uint8Array, onStep: OnStep, opciones: OpcionesDeSello): Promise<DrawResult> {
-  return conUnSoloRpc(() => sortearEnUnRpc(raffleId, signature96, onStep, opciones));
+function sortear(raffleId: bigint, signature96: Uint8Array, onStep: OnStep, opciones: OpcionesDeSello, envio: { empezo: boolean }): Promise<DrawResult> {
+  return conUnSoloRpc(() => sortearEnUnRpc(raffleId, signature96, onStep, opciones, envio));
 }
 
-async function sortearEnUnRpc(raffleId: bigint, signature96: Uint8Array, onStep: OnStep, opciones: OpcionesDeSello): Promise<DrawResult> {
-  const [{ getClient }, { armar, submitElsewhere, firmarYConfirmar, valorNativo, errorDelDesenlace }] = await Promise.all([import("../stellar/contract"), sdk()]);
+async function sortearEnUnRpc(raffleId: bigint, signature96: Uint8Array, onStep: OnStep, opciones: OpcionesDeSello, envio: { empezo: boolean }): Promise<DrawResult> {
+  const [{ getClient }, { armar, submitElsewhere, firmarYConfirmar, valorNativo, errorDelDesenlace, anotarEntrega }] = await Promise.all([import("../stellar/contract"), sdk()]);
   const client = await armar(() => getClient());
   onStep("simulating");
   const vida = await vidaDelSorteo();
@@ -603,6 +618,8 @@ async function sortearEnUnRpc(raffleId: bigint, signature96: Uint8Array, onStep:
   );
   onStep("signing", await costoVisible(tx));
 
+  // Desde acá, lo que falla lo anota quien manda: si la transacción pudo llegar a la red o no.
+  envio.empezo = true;
   const delegated = await submitElsewhere(tx, onStep, SIN_RED_SORTEO_MS, undefined, { pagarConMiCuenta: !!opciones.pagarConMiCuenta });
   if (delegated) {
     const d = unwrap<{ winners: number[]; randomness: Uint8Array }>(delegated.value);
@@ -616,7 +633,7 @@ async function sortearEnUnRpc(raffleId: bigint, signature96: Uint8Array, onStep:
     return { winners: [...draw.winners], randomness: toHex(draw.randomness), txHash: hash };
   }
   // Con el hash, para "Ver detalle": es lo que sirve para buscarla en el explorador.
-  if (desenlace.estado === "sin-respuesta") throw Object.assign(new Error("sin-confirmar", { cause: desenlace.error }), { txHash: hash });
+  if (desenlace.estado === "sin-respuesta") throw anotarEntrega(Object.assign(new Error("sin-confirmar", { cause: desenlace.error }), { txHash: hash }), true);
   throw errorDelDesenlace(desenlace);
 }
 
