@@ -22,6 +22,7 @@ import { clearSessionKind, loadSessionKind, pickRestore, saveSessionKind } from 
 import { hayCuentaGuardada } from "../stellar/cuenta-guardada";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { cuponGuardado } from "../stellar/cupon-guardado";
+import { hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "./contadores";
 import { crearChip } from "./cuenta-chip";
@@ -632,10 +633,10 @@ let entradaCallada = false;
 function pasoAlEntrar(wallet: import("../stellar/wallet-lite").WalletAdapter): boolean {
   if (network.name !== "mainnet" || sinGrabar()) return false;
   // Con `VITE_CUENTA_AL_SORTEO` el paso espera al primer sello: la página anuncia la entrada como con cualquier cuenta.
-  // Salvo quien entra con un cupón guardado en la pestaña: vino a usarlo y el paso se abre enseguida, así que la página
-  // no anuncia la entrada dos veces.
+  // Salvo quien entra con un cupón guardado en la pestaña o con la elección de Tengo un cupón pedida: vino a usarlo y el
+  // paso se abre enseguida (igual que en `revisarCuentaOficial`), así que la página no anuncia la entrada dos veces.
   if (cuentaAlSorteo(network.name)) {
-    if (cuponGuardado() === null) return false;
+    if (cuponGuardado() === null && !hayPedidoDePasoDelCupon()) return false;
     try {
       return (wallet as { estadoOficialLocal?: () => { activacion: string } }).estadoOficialLocal?.().activacion === "falta";
     } catch {

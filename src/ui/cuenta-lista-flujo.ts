@@ -235,8 +235,13 @@ function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
 
 export const TOPE_AL_ENTRAR_MS = 8_000;
 export const TOPE_AL_SELLAR_MS = 4_000;
+/** Lo que espera el botón Sellar a que baje la pantalla del paso antes de volver a su texto y avisar que no cargó. */
+export const TOPE_DE_LA_DESCARGA_MS = 20_000;
 
-type Extra = Pick<OpcionesDelPaso, "inicial" | "volverA" | "alSeguir" | "alAbrir" | "cupon" | "aPedido">;
+type Extra = Pick<OpcionesDelPaso, "inicial" | "volverA" | "alSeguir" | "alAbrir" | "cupon" | "aPedido"> & {
+  /** Si dice que no, la descarga llegó tarde: el paso no se abre solo ni se avisa otra vez. */
+  sigue?: () => boolean;
+};
 
 /** Cómo terminó el intento de abrir el paso: se abrió (y la promesa dice qué eligió la persona) o no se pudo bajar. */
 type Apertura = { abrio: true; eleccion: Promise<boolean> } | { abrio: false };
@@ -269,9 +274,12 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
     }
   } catch (e) {
     console.warn("[tinkazo] no se pudo bajar el paso de la cuenta", e);
+    if (extra.sigue && !extra.sigue()) return { abrio: false };
     avisarQueNoCargo();
     return { abrio: false };
   }
+  // Una descarga que llega después del tope ya se avisó como fallida: el paso no se abre solo.
+  if (extra.sigue && !extra.sigue()) return { abrio: false };
   const [{ abrirCuentaLista }, wp, ui, modo, { fuenteDelAcceso }] = mods;
   const cuentaQueAbre = billetera()?.address ?? null;
   // La activación lee la transacción con el SDK de Stellar: se baja mientras la persona mira el paso.
@@ -482,30 +490,57 @@ export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o
  *   cuenta hasta que el paso está abierto, no se pudo bajar o se supo que no hace falta;
  * - se abre con `aPedido: "sorteo"` y se cuenta la etapa «se abrió» del embudo.
  */
-async function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
+function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
+  // Un solo sello con la cuenta en vuelo: un segundo toque (o un segundo paso) no abre otro paso ni sella dos veces.
+  if (selloEnVuelo) return Promise.resolve(false);
+  const p = selloDeLaCuentaAlSorteo(w, o).finally(() => {
+    if (selloEnVuelo === p) selloEnVuelo = null;
+  });
+  selloEnVuelo = p;
+  return p;
+}
+
+let selloEnVuelo: Promise<boolean> | null = null;
+
+async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
   if (w.address && listaEnEstaCarga === w.address) return true;
   o.alRevisar?.(true);
+  let vigente = true;
   // La descarga empieza con la lectura. El paso la espera antes de pedir sus piezas: una sola descarga en vuelo.
   const bajada = import("./cuenta-lista").then(
     () => undefined,
     () => undefined,
   );
-  let e: EstadoOficial | null = null;
-  try {
-    e = await conTope(w.estadoOficial(true), TOPE_AL_SELLAR_MS);
-  } catch {
-    e = null;
-  }
-  if (e && e.activacion === "lista" && e.proteccion === "lista") {
-    o.alRevisar?.(false);
-    return true;
-  }
+  // El tope corre desde el toque y cubre la lectura, la descarga del paso y la de sus piezas.
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const sinTiempo = new Promise<null>((r) => {
+    reloj = setTimeout(() => r(null), TOPE_DE_LA_DESCARGA_MS);
+  });
+  const cargar = async (): Promise<Apertura | true> => {
+    let e: EstadoOficial | null = null;
+    try {
+      e = await conTope(w.estadoOficial(true), TOPE_AL_SELLAR_MS);
+    } catch {
+      e = null;
+    }
+    if (e && e.activacion === "lista" && e.proteccion === "lista") return true;
+    await bajada;
+    return prepararPaso("sello", { ...o, inicial: e, aPedido: "sorteo", sigue: () => vigente });
+  };
   // El botón no vuelve a quedar activo mientras la descarga siga en vuelo: en ese tramo un toque nuevo no haría nada
-  // (el sello sigue esperando la pantalla) y quedaría mudo. Vuelve solo con el paso abierto o si no se pudo bajar, y la
-  // descarga no se corta: si llega después, el paso se abre igual.
-  const a = await bajada
-    .then(() => prepararPaso("sello", { ...o, inicial: e, aPedido: "sorteo" }))
-    .finally(() => o.alRevisar?.(false));
+  // (el sello sigue esperando la pantalla). Vuelve con el paso abierto, si no se pudo bajar o si pasa el tope: ahí se
+  // avisa que no cargó, y una descarga que llegue después no abre nada solo.
+  const r = await Promise.race([cargar(), sinTiempo]).finally(() => {
+    clearTimeout(reloj);
+    o.alRevisar?.(false);
+  });
+  if (r === true) return true;
+  if (r === null) {
+    vigente = false;
+    avisarQueNoCargo();
+    return false;
+  }
+  const a = r;
   if (!a.abrio) return false;
   void import("./contadores").then(
     ({ contarPasoOficial }) => contarPasoOficial("abrio", network.name),

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CLASE_NO_CARGO } from "./aviso-no-cargo";
 
 /**
  * El botón Sellar la lista con `VITE_CUENTA_AL_SORTEO` cuando la pantalla del paso tarda en bajar (`cuenta-lista-flujo.ts`).
  * Dice Revisando tu cuenta y no vuelve a quedar activo mientras la descarga siga en vuelo: en ese tramo un toque nuevo
- * no haría nada. Vuelve solo con el paso abierto o si no se pudo bajar. La descarga no se corta: si llega después, el paso
- * se abre igual y el botón no se toca otra vez.
+ * no haría nada. Vuelve con el paso abierto, si no se pudo bajar o a los 20 segundos del toque: ahí se avisa que no cargó y
+ * una descarga que llegue después no abre el paso sola. Un segundo toque mientras carga no abre otro paso.
  */
 
 type Local = { activacion: "lista" | "falta" | "no-se-sabe"; proteccion: "lista" | "no-se-sabe" };
@@ -99,7 +100,7 @@ afterEach(() => {
 describe("prendida, con la pantalla del paso que tarda en bajar", () => {
   beforeEach(() => vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1"));
 
-  it("el botón no vuelve a su texto mientras la descarga sigue, y el paso se abre igual cuando llega", async () => {
+  it("el botón no vuelve a su texto mientras la descarga sigue dentro del tope, y el paso se abre cuando llega", async () => {
     const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
     vi.useFakeTimers();
     let termino = false;
@@ -110,11 +111,12 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     await vi.advanceTimersByTimeAsync(3_900);
     // La lectura ya contestó y la descarga sigue: todavía revisando.
     expect(h.eventos).toEqual(["revisando"]);
-    await vi.advanceTimersByTimeAsync(60_000);
-    // Mientras la descarga sigue en vuelo, el botón sigue apagado: un toque nuevo no haría nada y quedaría mudo.
+    await vi.advanceTimersByTimeAsync(15_000);
+    // Mientras la descarga sigue en vuelo y no pasó el tope, el botón sigue apagado: un toque nuevo no haría nada.
     expect(h.eventos).toEqual(["revisando"]);
     expect(h.abrir).not.toHaveBeenCalled();
     expect(termino).toBe(false);
+    expect(document.querySelector(`.${CLASE_NO_CARGO}`)).toBeNull();
     // La descarga llega: el paso se abre con lo que eligió la persona y recién ahí el botón vuelve a su texto.
     vi.useRealTimers();
     h.soltar();
@@ -138,15 +140,82 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     expect(h.eventos).toEqual(["revisando", "abrir", "listo"]);
   });
 
-  it("si la lectura no contesta y la pantalla tampoco baja, el botón sigue apagado diciendo Revisando", async () => {
+  it("si la lectura no contesta y la pantalla tampoco baja, el botón sigue apagado hasta el tope y ahí vuelve avisando", async () => {
     h.estado.mockReturnValue(new Promise(() => undefined));
     const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
     vi.useFakeTimers();
-    void cuentaListaParaGrabar("sello", { alRevisar });
-    await vi.advanceTimersByTimeAsync(7_900);
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(19_900);
     expect(h.eventos).toEqual(["revisando"]);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(h.eventos).toEqual(["revisando"]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await p).toBe(false);
+    expect(h.eventos).toEqual(["revisando", "listo"]);
     expect(h.abrir).not.toHaveBeenCalled();
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+  });
+
+  it("si la descarga cuelga más que el tope, el botón vuelve, se avisa que no cargó y no se sella", async () => {
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    vi.useFakeTimers();
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(19_900);
+    expect(h.eventos).toEqual(["revisando"]);
+    expect(document.querySelector(`.${CLASE_NO_CARGO}`)).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await p).toBe(false);
+    expect(h.eventos).toEqual(["revisando", "listo"]);
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+    expect(h.abrir).not.toHaveBeenCalled();
+  });
+
+  it("un resultado que llega después del tope se ignora: no abre el paso solo ni toca el botón", async () => {
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    vi.useFakeTimers();
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await p).toBe(false);
+    vi.useRealTimers();
+    h.soltar();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.abrir).not.toHaveBeenCalled();
+    expect(h.eventos).toEqual(["revisando", "listo"]);
+    expect(h.contar).not.toHaveBeenCalled();
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+  });
+
+  it("un segundo toque mientras carga no abre dos pasos ni sella dos veces", async () => {
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    const primero = cuentaListaParaGrabar("sello", { alRevisar });
+    const segundo = cuentaListaParaGrabar("sello", { alRevisar });
+    expect(await segundo).toBe(false);
+    h.soltar();
+    expect(await primero).toBe(true);
+    expect(h.abrir).toHaveBeenCalledTimes(1);
+    expect(h.eventos.filter((x) => x === "revisando")).toHaveLength(1);
+    expect(h.eventos.filter((x) => x === "abrir")).toHaveLength(1);
+  });
+
+  it("después del tope, un toque nuevo vuelve a intentar", async () => {
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    vi.useFakeTimers();
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await p).toBe(false);
+    vi.useRealTimers();
+    h.soltar();
+    expect(await cuentaListaParaGrabar("sello", { alRevisar })).toBe(true);
+    expect(h.abrir).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la pantalla del paso no se puede bajar, el botón vuelve en el acto", async () => {
+    vi.doMock("./cuenta-lista", async () => {
+      await h.bajada;
+      throw new Error("sin red");
+    });
+    h.soltar();
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    expect(await cuentaListaParaGrabar("sello", { alRevisar })).toBe(false);
+    expect(h.eventos).toEqual(["revisando", "listo"]);
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
   });
 });

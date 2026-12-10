@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { guardarCupon } from "../stellar/cupon-guardado";
+import { pedirPasoDelCupon } from "./cupon-paso";
 
 /**
  * Lo que dice la página al entrar con una cuenta nueva de Google en Oficial (`wallet-ui.ts`), según
@@ -153,6 +154,43 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     await asentar();
     expect(h.contar).toHaveBeenCalledWith("abrio", "mainnet");
     expect(aviso()).toBe("");
+  });
+
+  it.each([
+    ["no abre nada", () => Promise.resolve(false)],
+    ["falla", () => Promise.reject(new Error("no bajo"))],
+  ])("prendida, con un cupón guardado, si el paso callado %s: la entrada se anuncia una sola vez", async (_, resultado) => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    expect(guardarCupon("K7M29QXA4HTR")).toBe(true);
+    h.revisar.mockImplementation(resultado);
+    await entrarConGoogle();
+    expect(aviso()).toContain("Ana");
+    // El aviso de que el paso no cargó es otro: la entrada, una sola vez.
+    expect(document.querySelectorAll(".wallet-notice:not(.cl-no-cargo)")).toHaveLength(1);
+  });
+
+  it("prendida, por Tengo un cupón: la entrada se calla mientras se abre el paso y se cuenta al abrirse", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    pedirPasoDelCupon(false);
+    let abrir: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValue(new Promise<boolean>((r) => (abrir = r)));
+    await entrarConGoogle();
+    expect(aviso()).toBe("");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(0);
+    abrir(true);
+    await asentar();
+    expect(h.contar).toHaveBeenCalledWith("abrio", "mainnet");
+    expect(aviso()).toBe("");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(0);
+  });
+
+  it("prendida, por Tengo un cupón, si el paso no se abre: la entrada se anuncia una sola vez", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    pedirPasoDelCupon(false);
+    h.revisar.mockResolvedValue(false);
+    await entrarConGoogle();
+    expect(aviso()).toContain("Ana");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
   });
 
   it.each([
