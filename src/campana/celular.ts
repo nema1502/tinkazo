@@ -433,10 +433,12 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   };
   /** Solo personas: cuántas veces seguidas quedó sin respuesta la consulta propia por la llave de este celular. */
   let sinRespuesta = 0;
-  /** Solo personas: cuántas consultas del reloj de Ganaste ya se hicieron sin recibir el código, para acotar el sondeo. */
+  /**
+   * Solo personas: cuántas consultas del reloj de Ganaste ya se hicieron sin recibir el código, para acotar el sondeo. Agotadas las
+   * esperas pasa a decir cómo va Probar de nuevo: 3 en reposo, 4 mientras consulta, 5 si la sala contestó sin el código y 6 si no
+   * hubo conexión.
+   */
   let sinCodigo = 0;
-  /** Solo personas, con Probar de nuevo de Ganaste: 1 mientras consulta, 2 si no trajo el código, 3 si no hubo conexión, 0 en reposo. */
-  let reintento: 0 | 1 | 2 | 3 = 0;
   /**
    * Solo personas: la previa quedó sin repintar por un cambio que llegó de la sala (el cierre, el contador o el perfil), porque
    * había una entrada con Google en curso. Se pone al día en la primera consulta en que esa entrada ya no esté en curso.
@@ -1148,7 +1150,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     estado.codigo ?? "-",
     estado.comprobante ?? "-",
     estado.avisado ? "avisado" : "-",
-    esperandoElCodigo() && sinCodigo >= ESPERAS_DEL_CODIGO_MS.length ? "reintentar" + reintento : "-",
+    sinCodigo >= ESPERAS_DEL_CODIGO_MS.length ? sinCodigo : "-",
   ].join(":");
 
   /**
@@ -1209,7 +1211,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         variante: premio?.varianteDeGanaste(deps, cuentaParaGanar()) ?? null,
         codigo: estado.codigo,
         ...(esperandoElCodigo() && sinCodigo >= ESPERAS_DEL_CODIGO_MS.length
-          ? { reintentar: { alHacer: () => void reintentarElCodigo(), estado: reintento } }
+          ? { reintentar: { alHacer: () => void reintentarElCodigo(), estado: sinCodigo } }
           : {}),
       });
       // En una campaña de personas con el premio en dólares: a quién pasarle la dirección, y qué hacer si no se tiene dónde recibir.
@@ -1699,11 +1701,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
    * lo muestra. No reanuda el sondeo: cada toque es una consulta.
    */
   async function reintentarElCodigo(): Promise<void> {
-    if (reintento === 1) return;
-    reintento = 1;
+    if (sinCodigo === 4) return;
+    sinCodigo = 4;
     pintar();
-    const hubo = await consultarPropio();
-    reintento = esperandoElCodigo() ? (hubo === false ? 3 : 2) : 0;
+    sinCodigo = (await consultarPropio()) === false ? 6 : 5;
     pintar();
     enfocar(".cmp-accion button");
   }
@@ -1856,7 +1857,6 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     generacion += 1;
     sinRespuesta = 0;
     sinCodigo = 0;
-    reintento = 0;
     borrarMemoria(deps.memoria, deps.sala);
     estado.sesion = null;
     estado.memoria = null;

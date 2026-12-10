@@ -51,10 +51,10 @@ export function pintarGano(
     /** Solo personas: la sala ya no existe. En lugar de dónde se entrega el premio va la línea de que el sorteo terminó. */
     termino?: boolean;
     /**
-     * Solo personas: el sondeo del código ya se agotó y este botón vuelve a consultar una vez. `estado` es 1 mientras consulta (el
-     * botón queda apagado), 2 si la sala contestó sin el código y 3 si no hubo conexión: una línea lo dice y el botón vuelve.
+     * Solo personas: el sondeo del código ya se agotó y este botón vuelve a consultar una vez. `estado` es 4 mientras consulta (el
+     * botón queda apagado), 5 si la sala contestó sin el código y 6 si no hubo conexión: una línea lo dice y el botón vuelve.
      */
-    reintentar?: { alHacer: () => void; estado: 0 | 1 | 2 | 3 };
+    reintentar?: { alHacer: () => void; estado: number };
   },
 ): void {
   const raiz = seccion(raizPrincipal, "#cmp-estado", "cmp-estado cmp-gano cmp-dos");
@@ -82,8 +82,8 @@ export function pintarGano(
   const r = datos.reintentar;
   if (deps.persona) {
     if (r) {
-      if (r.estado > 1) parrafo(accion, deps.tx(r.estado === 3 ? "cpSinRed" : "cpCodigoNoLlego"), "cmp-apoyo");
-      boton(accion, deps.tx("cpProbarDeNuevo"), "primary", r.alHacer).disabled = r.estado === 1;
+      if (r.estado > 4) parrafo(accion, deps.tx(r.estado === 6 ? "cpSinRed" : "cpCodigoNoLlego"), "cmp-apoyo");
+      boton(accion, deps.tx("cpProbarDeNuevo"), "primary", r.alHacer).disabled = r.estado === 4;
       raiz.append(accion);
     }
     return;

@@ -232,12 +232,13 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     // Un segundo toque mientras busca no consulta de nuevo.
     boton()?.click();
     expect(preguntas).toBe(alAgotar + 1);
-    // La consulta falla por la red: una línea lo dice y el botón vuelve.
+    // La consulta falla por la red: una línea dice que no hay conexión (no que el código no llegó) y el botón vuelve.
     pendiente!("red");
     await asentar();
     expect(boton()?.disabled).toBe(false);
     expect(boton()?.textContent).toBe(TEXTOS_CAMPANA.es.cpProbarDeNuevo);
-    expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpCodigoNoLlego);
+    expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpSinRed);
+    expect(pantalla(mundo.raiz)).not.toContain(TEXTOS_CAMPANA.es.cpCodigoNoLlego);
     // Vuelve la sala, pero sin el código: lo mismo.
     boton()?.click();
     expect(boton()?.disabled).toBe(true);
@@ -256,6 +257,42 @@ describe("quien ve Ganaste antes de que llegue su código", () => {
     expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
     expect(boton()).toBeNull();
     expect(pantalla(mundo.raiz)).not.toContain(TEXTOS_CAMPANA.es.cpCodigoNoLlego);
+  });
+
+  it("Probar de nuevo con otra consulta ya en vuelo apaga el botón, consulta igual y no dice nada raro", async () => {
+    let pendientes: Array<(r: EstadoPropio | "red") => void> = [];
+    let enVuelo = false;
+    const mundo = await prepararCelular({
+      ...sorteada({}),
+      yo: () => {
+        if (!enVuelo) return Promise.resolve("red" as const);
+        return new Promise<EstadoPropio | "red">((resolver) => {
+          pendientes.push(resolver);
+        });
+      },
+      memoria: memoriaDeAnotada("gano"),
+    });
+    await mundo.disparar(15_000);
+    await mundo.disparar(30_000);
+    await mundo.disparar(60_000);
+    const boton = (): HTMLButtonElement | null => mundo.raiz.querySelector<HTMLButtonElement>("#cmp-estado button");
+    enVuelo = true;
+    // Una consulta de la vuelta a la pestaña queda en vuelo.
+    void mundo.volver();
+    await asentar();
+    expect(pendientes).toHaveLength(1);
+    // El toque no se pierde en silencio: el botón se apaga y consulta él mismo.
+    boton()?.click();
+    expect(boton()?.disabled).toBe(true);
+    expect(pendientes).toHaveLength(2);
+    pendientes[1]!({ ...propio("sorteada"), gano: true, codigo: CODIGO });
+    await asentar();
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    expect(boton()).toBeNull();
+    pendientes[0]!({ ...propio("sorteada"), gano: true, codigo: CODIGO });
+    await asentar();
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
+    pendientes = [];
   });
 
   it("la línea nueva de Probar de nuevo existe en los dos idiomas, sin signos prohibidos", () => {
