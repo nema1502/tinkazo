@@ -810,6 +810,10 @@ onLangChange(() => {
  * los segundos que le quedan.
  */
 function startCountdown(): void {
+  // Si se retoma un sorteo con otro ya sellado en pantalla (`resumeFrozen` no pasa por `unfreeze`), la cuenta anterior
+  // se corta: sin esto su intervalo se perdía y seguía vivo para siempre.
+  if (countdownTimer !== undefined) clearInterval(countdownTimer);
+  countdownTimer = undefined;
   arrancoSola = false;
   seAdelanto = false;
   const btn = $<HTMLButtonElement>("btn-draw");

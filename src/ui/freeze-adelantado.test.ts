@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * El sorteo que la espera en grande lanza unos segundos antes de que nazca el número (`freeze.ts`, `draw.ts`), con la
@@ -177,6 +178,8 @@ async function montar(): Promise<{ faltaParaNacer: () => number; ronda: number; 
   await vi.waitFor(() => expect(document.querySelector(".espera")).not.toBeNull());
   return { faltaParaNacer: () => roundTime(round) * 1000 - Date.now(), ronda: round, t: i18n.t };
 }
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   history.replaceState(null, "", "/");
