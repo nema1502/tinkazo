@@ -1,5 +1,6 @@
 import type { Container } from "pixi.js";
 import { unir, type Caja } from "../pixi/encuadre";
+import type { OpcionesDespeje } from "../pixi/stage";
 
 /**
  * El cierre de la carrera con el del estadio (`despejarGanador`, como la piñata, el teleférico, el sapo y la ruleta). Medido con
@@ -27,4 +28,21 @@ export function cajaVisible(elementos: readonly Container[]): Caja {
     const b = e.getBounds();
     return { x: b.x, y: b.y, w: b.width, h: b.height };
   }));
+}
+
+/** Lo que la carrera le pide al estadio (`PixiStage.despejarGanador`). */
+export interface Despeje {
+  despejarGanador(cuerpo: Caja, holgura?: number, opciones?: OpcionesDespeje): number;
+}
+
+/**
+ * El despeje de un cuadro: si hay algo de la ganadora a la vista (`elementosDelCierre`), el estadio la deja entre el cartel y el
+ * relator, una sola vez. Sin el chip del estadio: hasta el golpe su nombre lo lleva su propia ficha, que entra en la caja, y con el
+ * chip encima el mismo nombre se leía dos veces. Devuelve si despejó.
+ */
+export function despejarEnCierre(S: Despeje, o: Parameters<typeof elementosDelCierre>[0]): boolean {
+  const el = elementosDelCierre(o);
+  if (!el) return false;
+  S.despejarGanador(cajaVisible(el), 0, { sinChip: true });
+  return true;
 }

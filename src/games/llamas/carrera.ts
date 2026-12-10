@@ -10,7 +10,7 @@ import { armarEtiqueta, olvidarEtiqueta, ponerEtiqueta as ponerFicha, type Aspec
 import { formaEn, nivelesDe } from "./carrera-nombre-nivel";
 import { finalChipDecision, startChipShows } from "./carrera-final-fichas";
 import { carreraCuerpoGanador, carreraEstadoGanador } from "./carrera-cierre-auditor";
-import { cajaVisible, elementosDelCierre } from "./carrera-zoom-final";
+import { despejarEnCierre } from "./carrera-zoom-final";
 import { LLEGADA_ANTES, cajaFinal2D, crearCamara3D, grupoFinal2D, zoomDeCaja, zoomFinal2D, type Camara3D, type Puesto } from "./carrera-camara";
 import { unir } from "../pixi/encuadre";
 import { tarjetaRetrato, type DisenoTarjeta } from "./carrera-tarjeta";
@@ -1790,10 +1790,12 @@ const MARGEN_LETRERO_Y = 0.5;
     const c = cuerpoDe(p);
     return cam.toScreen(c.x + c.w / 2, c.y + c.h * 0.55, P.w, P.h);
   }
-  /** Desde la corona y con el cartel ya puesto en este cuadro, la ganadora (cuerpo y ficha, como se ven) queda entre el cartel y el relator (`carrera-zoom-final.ts`). */
+  /**
+   * Desde la corona y con el cartel ya puesto en este cuadro, la ganadora (cuerpo y ficha, como se ven) queda entre el cartel y el relator
+   * (`carrera-zoom-final.ts`). Sin el chip del estadio: su nombre ya lo lleva su ficha hasta el golpe, y con el chip se leía dos veces.
+   */
   function despejarGanadora(t: number): void {
-    const el = elementosDelCierre({ t, tCrown: d.tCrown, con3D: !!tres, ganadora: enUso.get(d.campeona) });
-    if (el) S.despejarGanador(cajaVisible(el));
+    despejarEnCierre(S, { t, tCrown: d.tCrown, con3D: !!tres, ganadora: enUso.get(d.campeona) });
   }
   function protegida(): { caja: Caja; zona: Zona } | null {
     const p = posicion(d.campeona, d.tCrown);
