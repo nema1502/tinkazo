@@ -248,6 +248,25 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
   });
 
+  it("si la respuesta se perdió y el reintento dice repetido, cuenta el canje que gastó un uso", async () => {
+    const { acceso, canjear } = accesoSimulado();
+    canjear
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
+        ok: true,
+        datos: { ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 3, proximoVence: null }, sigue: "lista" },
+      });
+    await abrir({ activacion: "lista" }, { acceso });
+    principal().click();
+    await pasa();
+    expect(enviados).toEqual([]);
+    principal().click();
+    await pasa();
+    expect(canjear).toHaveBeenCalledTimes(2);
+    expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
+    expect(validarConteo(enviados[0])).toMatchObject({ ok: true });
+  });
+
   it("el mismo cupón otra vez y ya gastado no cuenta: la pantalla dice que ese cupón ya se usó", async () => {
     const { acceso, canjear } = accesoSimulado();
     canjear.mockResolvedValueOnce({ ok: true, datos: { ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 0, proximoVence: null }, sigue: "lista" } });

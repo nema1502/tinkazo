@@ -235,6 +235,42 @@ function cuponDelAcceso(a: AccesoDelPaso): string | null {
   }
 }
 
+/**
+ * Los canjes que terminaron sin respuesta, por cuenta y código. Viven solo en esta pestaña: si el servidor aceptó pero
+ * la respuesta se perdió, el `repetido` del reintento confirma ese canje y permite contarlo. Nunca salen del navegador.
+ */
+const CANJES_SIN_RESPUESTA = "tinkazo.cl.canjes-sin-respuesta";
+
+function claveDelCanje(cuenta: string, codigo: string): string {
+  return `${cuenta}:${codigo}`;
+}
+
+function canjesSinRespuesta(): string[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(CANJES_SIN_RESPUESTA) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function marcarCanjeSinRespuesta(cuenta: string | null, codigo: string, si: boolean): void {
+  if (!cuenta) return;
+  const clave = claveDelCanje(cuenta, codigo);
+  const anteriores = canjesSinRespuesta();
+  const siguientes = si ? [...new Set([...anteriores, clave])] : anteriores.filter((x) => x !== clave);
+  try {
+    if (siguientes.length) sessionStorage.setItem(CANJES_SIN_RESPUESTA, JSON.stringify(siguientes));
+    else sessionStorage.removeItem(CANJES_SIN_RESPUESTA);
+  } catch {
+    /* sin almacenamiento no se puede recuperar el canje de otra carga */
+  }
+}
+
+function tuvoCanjeSinRespuesta(cuenta: string | null, codigo: string): boolean {
+  return cuenta !== null && canjesSinRespuesta().includes(claveDelCanje(cuenta, codigo));
+}
+
 function canjearUnaVez(a: AccesoDelPaso, codigo: string): Promise<ResultadoDeAlta<CanjeDeCupon>> {
   const cuenta = cuentaDelAcceso(a);
   if (cuenta && canjeEnVuelo && canjeEnVuelo.cuenta === cuenta && canjeEnVuelo.codigo === codigo) return canjeEnVuelo.promesa;
@@ -244,12 +280,16 @@ function canjearUnaVez(a: AccesoDelPaso, codigo: string): Promise<ResultadoDeAlt
     .catch((): ResultadoDeAlta<CanjeDeCupon> => sinServicio)
     .then((r) => {
       if (r.ok) {
-        // La etapa es el canje nuevo. Un repetido (el mismo cupón otra vez) no gastó otro uso: no cuenta, le queden o no
-        // sorteos, y menos el ya gastado, que la pantalla muestra como un cupón que ya se usó.
-        if (!r.datos.repetido) contarPasoOficial("cupon", network.name);
+        // Un repetido no gastó otro uso. Cuenta solo si confirma el canje de esta cuenta y este cupón cuya respuesta se
+        // perdió antes en esta pestaña. Un repetido de otra pestaña, o uno que ya se contó, sigue sin sumar.
+        if (!r.datos.repetido || tuvoCanjeSinRespuesta(cuenta, codigo)) contarPasoOficial("cupon", network.name);
+        marcarCanjeSinRespuesta(cuenta, codigo, false);
         // Un cupón ya canjeado no queda guardado; el de otra persona que entró después en la misma pestaña, sí.
         if (cuponDelAcceso(a) === codigo) a.olvidarCupon();
         if (cuentaDelAcceso(a) === cuenta) a.refrescarCupo();
+      } else {
+        // Solo sin red hay duda sobre si el canje salió. Una respuesta definitiva cierra esa duda.
+        marcarCanjeSinRespuesta(cuenta, codigo, r.motivo === "sin-red");
       }
       return r;
     })
