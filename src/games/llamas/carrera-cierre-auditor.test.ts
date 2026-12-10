@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { carreraCuerpoGanador, carreraEstadoGanador } from "./carrera-cierre-auditor";
+import { cajaDe3D, carreraCuerpoGanador, carreraEstadoGanador } from "./carrera-cierre-auditor";
 
 describe("lo que la carrera le dice al auditor del cierre", () => {
   it("el cierre se mide desde la corona, con el reloj del juego contado desde ahí", () => {
@@ -21,5 +22,14 @@ describe("lo que la carrera le dice al auditor del cierre", () => {
     expect(carreraCuerpoGanador({ dibujo2D: dibujo, pantalla3D: { x: 100, y: 50, alto: 80 } })).toEqual({ x: 56, y: 50, w: 88, h: 80 });
     // El 3D está pero la llama no está en su cuadro: no se cae al 2D, que está apagado.
     expect(carreraCuerpoGanador({ dibujo2D: dibujo, pantalla3D: null })).toBeNull();
+  });
+
+  it("la caja 3D de una llama se escribe una sola vez, y la usan el auditor de emoción, el del encuadre y el del cierre", () => {
+    expect(cajaDe3D({ x: 100, y: 50, alto: 80 })).toEqual({ x: 56, y: 50, w: 88, h: 80 });
+    // La carrera se dibuja con WebGL y no corre en estas pruebas: se cuida sobre la fuente que nadie vuelva a copiar la fórmula.
+    const carrera = readFileSync(new URL("./carrera.ts", import.meta.url), "utf8");
+    expect(carrera).not.toMatch(/alto \* 0\.55|alto \* 1\.1/);
+    expect(carrera).toContain("if (tres) return pan ? cajaDe3D(pan) : null;");
+    expect(carrera).toMatch(/const pan = tres\.pantallaDe\(q\);\s*if \(!pan\) return null;\s*const c = cajaDe3D\(pan\);\s*return \[c\.x, c\.y, c\.w, c\.h\];/);
   });
 });

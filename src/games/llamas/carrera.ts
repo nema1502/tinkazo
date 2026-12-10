@@ -9,7 +9,7 @@ import { cambiosDeCara, caraEn, cuantoCara, ponerCaras, quienDeCara } from "./ca
 import { armarEtiqueta, olvidarEtiqueta, ponerEtiqueta as ponerFicha, type AspectoFicha, type Etiqueta, type EstiloFicha } from "./carrera-etiqueta";
 import { formaEn, nivelesDe } from "./carrera-nombre-nivel";
 import { finalChipDecision, startChipShows } from "./carrera-final-fichas";
-import { carreraCuerpoGanador, carreraEstadoGanador } from "./carrera-cierre-auditor";
+import { cajaDe3D, carreraCuerpoGanador, carreraEstadoGanador } from "./carrera-cierre-auditor";
 import { despejarEnCierre } from "./carrera-zoom-final";
 import { LLEGADA_ANTES, cajaFinal2D, crearCamara3D, grupoFinal2D, zoomDeCaja, zoomFinal2D, type Camara3D, type Puesto } from "./carrera-camara";
 import { unir } from "../pixi/encuadre";
@@ -1895,7 +1895,7 @@ const MARGEN_LETRERO_Y = 0.5;
   S.ganadorEn(() => {
     // Con el prototipo 3D la llama se ve por su cámara: de la cabeza al pie, con un ancho parecido a su alto.
     const pan = tres?.pantallaDe(d.campeona);
-    if (tres) return pan ? { x: pan.x - pan.alto * 0.55, y: pan.y, w: pan.alto * 1.1, h: pan.alto } : null;
+    if (tres) return pan ? cajaDe3D(pan) : null;
     const c = cuerpoDe(posicion(d.campeona, d.tCrown));
     const a = cam.toScreen(c.x, c.y, P.w, P.h), b = cam.toScreen(c.x + c.w, c.y + c.h, P.w, P.h);
     return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
@@ -1972,7 +1972,9 @@ const MARGEN_LETRERO_Y = 0.5;
       m.cajas = d.lanes.map((q) => {
         if (tres) {
           const pan = tres.pantallaDe(q);
-          return pan ? [pan.x - pan.alto * 0.55, pan.y, pan.alto * 1.1, pan.alto] : null;
+          if (!pan) return null;
+          const c = cajaDe3D(pan);
+          return [c.x, c.y, c.w, c.h];
         }
         const c = cuerpoDe(posicion(q, t));
         const a = cam.toScreen(c.x, c.y, P.w, P.h), b = cam.toScreen(c.x + c.w, c.y + c.h, P.w, P.h);
