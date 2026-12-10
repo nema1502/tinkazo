@@ -263,3 +263,26 @@ describe("el aire antes de la barra fija", () => {
     expect(bloqueDeLaptop()).toMatch(/\.ccp-paso \{[^}]*padding-bottom:\s*0\s*;/u);
   });
 });
+
+describe("la tarjeta chica del paso 1", () => {
+  it("vive en las reglas del celular y no suma nada a la laptop", () => {
+    const chica = regla(".ccp-tarjeta-chica");
+    expect(chica).toMatch(/display:\s*flex\s*;/u);
+    expect(chica).toMatch(/border:\s*2px solid var\(--ink\)/u);
+    expect(bloqueDeLaptop()).not.toContain("ccp-tarjeta");
+  });
+
+  it("no se desborda a 320 px: lo que fija ancho es chico y el premio parte el texto", () => {
+    expect(regla(".ccp-tarjeta-chica")).toMatch(/min-width:\s*0\s*;/u);
+    expect(regla(".ccp-tarjeta-logo")).toMatch(/width:\s*40px\s*;/u);
+    expect(regla(".ccp-tarjeta-iniciales")).toMatch(/width:\s*40px\s*;/u);
+    expect(regla(".ccp-tarjeta-color")).toMatch(/width:\s*22px\s*;/u);
+    expect(regla(".ccp-tarjeta-premio")).toMatch(/overflow-wrap:\s*anywhere\s*;/u);
+  });
+
+  it("usa las variables del sitio para el fondo, el borde y el texto", () => {
+    expect(regla(".ccp-tarjeta-chica")).toMatch(/background:\s*var\(--card\)/u);
+    expect(regla(".ccp-tarjeta-chica")).toMatch(/color:\s*var\(--ink\)/u);
+    expect(regla(".ccp-tarjeta-premio")).toMatch(/color:\s*var\(--ink2\)/u);
+  });
+});

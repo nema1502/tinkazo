@@ -333,6 +333,60 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
 .ccp-marco { display: flex; flex: 1; min-height: 0; border-top: 2px solid var(--ink); }
 .ccp-marco iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--card); }
 
+/* --- la tarjeta chica del paso 1 en el celular --- */
+
+/* Muestra cómo queda la campaña mientras se escribe: la marca, el color y el premio de la vista. Es decorativa. */
+.ccp-tarjeta-chica {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 0 2px;
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  box-sizing: border-box;
+}
+.ccp-tarjeta-logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+.ccp-tarjeta-iniciales {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 800;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ccp-tarjeta-color {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.ccp-tarjeta-premio {
+  min-width: 0;
+  font-size: var(--letra-sec);
+  font-weight: 700;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
 /* --- laptop y celular acostado: dos columnas a ventana completa --- */
 
 @media (min-width: 900px) {

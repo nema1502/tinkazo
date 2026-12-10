@@ -281,6 +281,17 @@ export function seBajaTrasFallar(e: unknown): boolean {
   return nombre !== "AbortError" && nombre !== "InvalidStateError";
 }
 
+/** Las iniciales de la marca para la tarjeta chica: la primera letra de cada palabra, en mayúsculas. */
+function inicialesDeLaMarca(nombre: string): string {
+  return nombre
+    .trim()
+    .split(/\s+/u)
+    .filter((palabra) => palabra !== "")
+    .map((palabra) => [...palabra][0] ?? "")
+    .join("")
+    .toUpperCase();
+}
+
 export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador {
   const { tx } = deps;
   const fmt = (clave: string, valores: Record<string, string> = {}): string => sustituir(tx(clave), valores);
@@ -551,9 +562,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   raiz.replaceChildren();
   const columna = el("div", "ccp-col");
   const arriba = el("nav", "ccp-arriba");
+  // La tarjeta chica del paso 1: muestra cómo queda la campaña mientras se escribe, en el celular. Es decorativa.
+  const tarjeta = el("div", "ccp-tarjeta-chica");
+  tarjeta.setAttribute("aria-hidden", "true");
   const seccion = el("section", "ccp-paso");
   const barra = el("div", "ccp-accion");
-  columna.append(arriba, seccion, barra);
+  columna.append(arriba, tarjeta, seccion, barra);
   const vista = el("aside", "ccp-vista");
   const barraDeVista = el("div", "ccp-vista-barra");
   const volver = el("button", "ccp-volver", "");
@@ -1750,6 +1764,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   /** Si la ventana pasa a laptop con la vista abierta (se gira el celular o se agranda la ventana), la vista ya está al lado: se cierra. */
   function alCambiarLaConsulta(): void {
     orientarPestanas();
+    pintarTarjeta();
     if (!vistaAbierta || !enLaptop()) return;
     // En laptop Volver se esconde: si el foco estaba en la vista (Volver, una pestaña o el espejo), pasa a la pestaña elegida.
     const teniaElFoco = vista.contains(document.activeElement);
@@ -1797,6 +1812,41 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- el dibujo de todo --- */
 
+  /** El premio de la tarjeta chica, igual al que dice la vista en vivo en este paso. */
+  function premioDeLaTarjeta(): string {
+    const idioma = deps.idioma();
+    if (f.premioEnMano !== undefined) {
+      const escrito = f.premioEnMano.trim();
+      const premioEnMano = escrito === ""
+        ? { es: deps.dic("es", "ccMuestraPremio"), en: deps.dic("en", "ccMuestraPremio") }
+        : { es: escrito, en: escrito };
+      return textoDelPremio({ premios: Array.from({ length: f.ganan }, () => 0n), premioEnMano }, idioma);
+    }
+    return textoDelPremio({ premios: premios() }, idioma);
+  }
+
+  /**
+   * La tarjeta chica del paso 1 en el celular: la marca (logo o iniciales), el color y el premio, tal como los muestra la vista
+   * en vivo. Es decorativa: un lector de pantalla no la anuncia, porque lo mismo ya está en los campos del formulario.
+   */
+  function pintarTarjeta(): void {
+    tarjeta.replaceChildren();
+    const mostrarla = f.paso === 1 && !enLaptop();
+    tarjeta.hidden = !mostrarla;
+    if (!mostrarla) return;
+    if (f.logo) {
+      const logo = el("img", "ccp-tarjeta-logo");
+      logo.alt = "";
+      logo.src = ["data:", f.logo.tipo, ";base64,", f.logo.datos].join("");
+      tarjeta.append(logo);
+    } else {
+      tarjeta.append(el("span", "ccp-tarjeta-iniciales", inicialesDeLaMarca(f.nombre)));
+    }
+    const color = el("span", "ccp-tarjeta-color");
+    color.style.background = f.color ? `var(--cmp-${f.color})` : "var(--magenta)";
+    tarjeta.append(color, el("span", "ccp-tarjeta-premio", premioDeLaTarjeta()));
+  }
+
   function pintarPaso(): void {
     conservarFoco(() => {
       seccion.replaceChildren();
@@ -1815,6 +1865,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   function pintarTodo(): void {
     pintarArriba();
+    pintarTarjeta();
     pintarPaso();
     pintarAccion();
     pintarPestanas();
@@ -1837,7 +1888,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (a.t !== "ir") guardarPronto();
     agendarEnvio();
     if (repintar) pintarTodo();
-    else pintarAccion();
+    else {
+      pintarTarjeta();
+      pintarAccion();
+    }
   }
 
   function ir(paso: NumeroDePaso): void {
