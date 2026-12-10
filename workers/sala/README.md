@@ -13,6 +13,8 @@ Es un script aparte (`tinkazo-sala`) del de los enlaces (`tinkazo-enlaces`, en `
 
 ## La API
 
+Los orígenes desde los que se puede crear una sala son `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>`. Viven en un solo lugar, `workers/origenes.ts`, y cambiarlos es un renglón ahí.
+
 | Pedido | Qué hace | Límite |
 | --- | --- | --- |
 | `POST /v1/sala` | Crea la sala: `201 {"id", "token", "vence"}`. Solo desde `tinkazo.app`, `www`, las vistas de Vercel y `localhost` | 30 por dirección y por hora, 400 por día en total |

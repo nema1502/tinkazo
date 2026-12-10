@@ -3,6 +3,7 @@
  * se aceptan y los orígenes. Va aparte de `index.ts` (que importa
  * `cloudflare:workers`) para poder probarla en Node.
  */
+import { origenPermitido } from "../../origenes";
 
 export const SITIO = "https://tinkazo.app";
 /** Cuánto vive una sala: a las 10 h de creada se borra todo, sola. */
@@ -98,16 +99,8 @@ export function nombreCifradoValido(s: string): boolean {
   return bytes >= MIN_BYTES_NOMBRE && bytes <= MAX_BYTES_NOMBRE;
 }
 
-/**
- * Desde dónde se pueden crear salas y abrir la pantalla. Los celulares que se
- * suman no cuentan: abren la página que sirve este mismo Worker.
- */
-export function origenPermitido(origen: string | null): boolean {
-  if (!origen) return false;
-  if (origen === SITIO || origen === "https://www.tinkazo.app") return true;
-  if (/^https:\/\/tinkazo(-[a-z0-9-]+)?\.vercel\.app$/.test(origen)) return true;
-  return /^http:\/\/localhost:\d{2,5}$/.test(origen);
-}
+/** Desde dónde se pueden crear salas y abrir la pantalla: la regla compartida de `workers/origenes.ts` (cuenta, enlaces y sala). */
+export { origenPermitido };
 
 /** En IPv6 cuenta el bloque /64, no la dirección entera (con la entera, un solo bloque daba millones de topes). */
 export function grupoDeIp(ip: string): string {

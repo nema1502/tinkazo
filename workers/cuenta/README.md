@@ -20,7 +20,7 @@ Es un script aparte de los otros (enlaces, portero, sala, música): un error ac�
 
 ## La API
 
-Solo desde `https://tinkazo.app`, `www`, las vistas de Vercel y `localhost` (cabecera `Origin`). Todo en JSON, hasta 512 bytes por pedido, `Cache-Control: no-store`.
+**Orígenes.** Solo desde `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>` (cabecera `Origin`). La lista vive en un solo lugar, `workers/origenes.ts`, y cambiarla es un renglón ahí. Todo en JSON, hasta 512 bytes por pedido, `Cache-Control: no-store`.
 
 | Pedido | Qué hace |
 | --- | --- |
