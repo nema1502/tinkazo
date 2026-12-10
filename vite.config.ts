@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
@@ -26,6 +26,7 @@ import {
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
+import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 
 type Dict = Record<string, unknown>;
 
@@ -44,6 +45,10 @@ type Dict = Record<string, unknown>;
  * las cadenas entre comillas de su código (la entrada y lo que importa sin
  * `import()`) que son claves del diccionario. Sobra alguna, no falta ninguna:
  * así entran también las que el código pone a mano, como `t("vCheckList")`.
+ * Lo que la página baja aparte con `import()` y pinta con estos mismos textos
+ * suma también sus claves, de la lista de `src/campana/partes-del-celular.ts`:
+ * las pantallas de después del sorteo del celular bajan en su propio trozo y
+ * sus textos siguen llegando con la página.
  *
  * La herramienta (`index.html`) importa `i18n.ts` y sigue con el diccionario
  * entero, porque los juegos lo usan con `T[getLang()]` y `t()`.
@@ -127,7 +132,11 @@ function textosPorPagina(): Plugin {
           }
           claves.add(k);
         }
-        for (const archivo of entradas.flatMap(alcanzables)) {
+        // Lo que la página baja aparte y pinta con estos textos aporta sus claves como si lo importara la entrada.
+        const aparte = entradas.flatMap((e) =>
+          (BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA[relative(raiz, e).split("\\").join("/")] ?? []).map((f) => resolve(raiz, f)),
+        );
+        for (const archivo of new Set([...entradas, ...aparte].flatMap(alcanzables))) {
           for (const m of readFileSync(archivo, "utf8").matchAll(/(["'`])([A-Za-z][A-Za-z0-9]*)\1/g)) {
             const k = m[2] as string;
             if (typeof T.es[k] === "string" && typeof T.en[k] === "string") claves.add(k);
