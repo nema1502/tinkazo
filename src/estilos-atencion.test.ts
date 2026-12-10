@@ -11,6 +11,7 @@ import {
   iniciarDestelloPie,
   iniciarHoverVivo,
   iniciarTemblorHero,
+  TEMBLOR_VECES,
   type PiezaDeAtencion,
 } from "./estilos-atencion";
 
@@ -80,16 +81,21 @@ afterEach(() => {
 });
 
 /**
- * Las piezas que se mueven solas entran apagadas: en Mostrar en grande, en la portada quieta y en el pie se vieron mal o
- * podían confundir a la sala. El mecanismo de cada una sigue probado abajo con su interruptor prendido a mano.
+ * Las piezas que se mueven solas entraron apagadas: en Mostrar en grande, en la portada quieta y en el pie se vieron mal
+ * o podían confundir a la sala. El pase y el temblor ya están arreglados (issue 71) y vuelven prendidos; el destello y el
+ * hover vivo siguen apagados. El mecanismo de cada una sigue probado abajo con su interruptor puesto a mano.
  */
 describe("los interruptores de la decoración", () => {
-  it("el pase, el temblor, el destello y el hover vivo entran apagados", () => {
-    expect(ATENCION_PRENDIDA).toEqual({ pase: false, temblor: false, destello: false, hoverVivo: false });
-    for (const pieza of Object.keys(ATENCION_PRENDIDA) as PiezaDeAtencion[]) expect(atencionPrendida(pieza)).toBe(false);
+  it("el pase y el temblor entran prendidos; el destello y el hover vivo, apagados", () => {
+    expect(ATENCION_PRENDIDA).toEqual({ pase: true, temblor: true, destello: false, hoverVivo: false });
+    expect(atencionPrendida("pase")).toBe(true);
+    expect(atencionPrendida("temblor")).toBe(true);
+    expect(atencionPrendida("destello")).toBe(false);
+    expect(atencionPrendida("hoverVivo")).toBe(false);
   });
 
   it("apagado, el temblor no arma ningún temporizador ni sacude nada", () => {
+    forzarAtencion("temblor", false);
     armarHero();
     iniciarTemblorHero();
     expect(vi.getTimerCount()).toBe(0);
@@ -113,12 +119,16 @@ describe("los interruptores de la decoración", () => {
     expect(race.classList.contains("hover-vivo")).toBe(false);
   });
 
-  it("forzar prende una pieza sola, y null la devuelve a lo que trae el sitio", () => {
-    forzarAtencion("temblor", true);
-    expect(atencionPrendida("temblor")).toBe(true);
+  it("forzar cambia una pieza sola, y null la devuelve a lo que trae el sitio", () => {
+    forzarAtencion("destello", true);
+    expect(atencionPrendida("destello")).toBe(true);
+    expect(atencionPrendida("hoverVivo")).toBe(false);
+    forzarAtencion("destello", null);
     expect(atencionPrendida("destello")).toBe(false);
-    forzarAtencion("temblor", null);
+    forzarAtencion("temblor", false);
     expect(atencionPrendida("temblor")).toBe(false);
+    forzarAtencion("temblor", null);
+    expect(atencionPrendida("temblor")).toBe(true);
   });
 });
 
@@ -156,6 +166,84 @@ describe("el temblor de los botones del hero", () => {
     expect(cta.classList.contains("temblor")).toBe(false);
     vi.advanceTimersByTime(10);
     expect(cta.classList.contains("temblor")).toBe(true);
+  });
+
+  /** Cuántas sacudidas empiezan en `ms`, mirando de a 100 ms cuándo el botón pasa de quieto a temblando. */
+  function contarSacudidas(boton: HTMLElement, ms: number): number {
+    let veces = 0;
+    let antes = boton.classList.contains("temblor");
+    for (let t = 0; t < ms; t += 100) {
+      vi.advanceTimersByTime(100);
+      const ahora = boton.classList.contains("temblor");
+      if (ahora && !antes) veces++;
+      antes = ahora;
+    }
+    return veces;
+  }
+
+  it("tiembla pocas veces y no sin fin: quieta la página un buen rato, se detiene y no deja temporizadores", () => {
+    armarHero();
+    const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+    iniciarTemblorHero();
+    expect(contarSacudidas(cta, 120000)).toBe(TEMBLOR_VECES);
+    expect(TEMBLOR_VECES).toBeGreaterThanOrEqual(1);
+    expect(TEMBLOR_VECES).toBeLessThanOrEqual(3);
+    expect(cta.classList.contains("temblor")).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("las interacciones no le devuelven las sacudidas gastadas: el tope es por página", () => {
+    armarHero();
+    const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+    iniciarTemblorHero();
+    let veces = 0;
+    for (let i = 0; i < 10; i++) {
+      veces += contarSacudidas(cta, 9000);
+      document.dispatchEvent(new Event("pointermove"));
+    }
+    expect(veces).toBe(TEMBLOR_VECES);
+  });
+
+  it("con la portada tapada desde un ancestro (la herramienta abierta) no tiembla, y no gasta sacudidas", () => {
+    document.body.innerHTML =
+      `<section class="portada-fin" style="display:none"><div class="hero-ctas">` +
+      `<a class="primary cta" href="#sortear" data-cta-entrar><span class="cta-t">Entrar</span></a>` +
+      `<button type="button" data-entrar-ensayo>Probar con un ejemplo</button>` +
+      `</div></section>`;
+    const seccion = document.querySelector("section") as HTMLElement;
+    const [cta, ensayo] = [...document.querySelectorAll<HTMLElement>("[data-cta-entrar], [data-entrar-ensayo]")] as [HTMLElement, HTMLElement];
+    iniciarTemblorHero();
+    expect(contarSacudidas(cta, 60000)).toBe(0);
+    expect(ensayo.classList.contains("temblor")).toBe(false);
+    // Con el atributo hidden pasa lo mismo.
+    seccion.style.display = "";
+    seccion.hidden = true;
+    expect(contarSacudidas(cta, 30000)).toBe(0);
+    // Vuelve a verse: tiembla, con su tope entero.
+    seccion.hidden = false;
+    expect(contarSacudidas(cta, 120000)).toBe(TEMBLOR_VECES);
+  });
+
+  it("con la portada tapada por una capa encima (la espera, el show, una ventana) no tiembla", () => {
+    armarHero();
+    const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+    const capa = document.createElement("div");
+    capa.className = "espera";
+    document.body.appendChild(capa);
+    // jsdom no dibuja: el botón ocupa un lugar en pantalla y, en ese punto, lo de arriba es la capa.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ x: 10, y: 10, left: 10, top: 10, width: 200, height: 50, right: 210, bottom: 60, toJSON: () => ({}) } as DOMRect);
+    let arriba: Element = capa;
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => arriba });
+    try {
+      iniciarTemblorHero();
+      expect(contarSacudidas(cta, 60000)).toBe(0);
+      // Se va la capa: el botón queda arriba, y tiembla.
+      arriba = cta.querySelector(".cta-t") as Element;
+      expect(contarSacudidas(cta, 10000)).toBe(1);
+    } finally {
+      delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+      vi.restoreAllMocks();
+    }
   });
 
   it("con movimiento reducido no tiembla nunca, ni arma temporizadores", () => {

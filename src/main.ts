@@ -607,10 +607,11 @@ setLang(initialLang());
 // La palabra del sticker rota después de traducir: el texto sale del diccionario.
 rotateWords();
 // Las animaciones de atención (estilos-atencion.ts): el temblor de los botones
-// del hero tras ~8 s sin interactuar, el destello periódico del pie y el hover
-// vivo en las capturas de la portada. Ninguna decide nada del sorteo. Hoy entran
-// apagadas: cada una tiene su interruptor en ATENCION_PRENDIDA (ver TODO(merge-115)
-// en estilos-atencion.ts sobre los valores que traía guido/final).
+// del hero tras ~8 s sin interactuar (pocas veces, y solo si se ve), el destello
+// periódico del pie y el hover vivo en las capturas de la portada. Ninguna decide
+// nada del sorteo. Cada una tiene su interruptor en ATENCION_PRENDIDA: el temblor
+// corre, el destello y el hover vivo siguen apagados (ver TODO(merge-115) en
+// estilos-atencion.ts sobre los valores que traía guido/final).
 iniciarTemblorHero();
 iniciarDestelloPie();
 iniciarHoverVivo(".portada-juegos a");
