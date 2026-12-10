@@ -235,6 +235,59 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     expect(dicho).toContain("Ana");
   });
 
+  it("prendida, por Tengo un cupón: al cerrar sesión y entrar con otra cuenta, el reloj viejo no anuncia sobre la entrada nueva", async () => {
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    pedirPasoDelCupon(false);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let resolverVieja: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValueOnce(new Promise<boolean>((r) => (resolverVieja = r)));
+    h.revisar.mockReturnValueOnce(new Promise<boolean>(() => undefined));
+    const { ui } = await entrarConGoogle();
+    await vi.advanceTimersByTimeAsync(4_000);
+    await ui.cerrarSesion();
+    await ui.entrar();
+    await asentar();
+    expect(ui.currentSession()?.address).toBe(DIR);
+    // El reloj de la entrada vieja habría vencido a los 8 segundos: la nueva todavía no cumplió los suyos.
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(aviso()).not.toContain("Ana");
+    // La revisión vieja termina tarde y sin abrir nada: tampoco anuncia sobre la entrada nueva.
+    resolverVieja(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(aviso()).not.toContain("Ana");
+    // A los 8 segundos de la entrada nueva, ahora sí, una vez.
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(aviso()).toContain("Ana");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
+  });
+
+  it("sin la variable y sin Tengo un cupón: el reloj de 8 segundos no anuncia, la entrada sale una sola vez cuando se sabe que el paso no abre", async () => {
+    let abrir: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValue(new Promise<boolean>((r) => (abrir = r)));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await entrarConGoogle();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(aviso()).toBe("");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(0);
+    abrir(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(aviso()).toContain("Ana");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
+  });
+
+  it("sin la variable, si el paso abre pasados los 8 segundos, la entrada no se anuncia nunca por la página", async () => {
+    let abrir: (v: boolean) => void = () => undefined;
+    h.revisar.mockReturnValue(new Promise<boolean>((r) => (abrir = r)));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await entrarConGoogle();
+    await vi.advanceTimersByTimeAsync(9_000);
+    abrir(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(aviso()).toBe("");
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(0);
+    expect(h.contar).toHaveBeenCalledWith("abrio", "mainnet");
+  });
+
   it.each([
     ["sin definir", undefined],
     ["con 0", "0"],

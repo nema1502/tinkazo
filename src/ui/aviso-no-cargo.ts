@@ -15,11 +15,12 @@ export const CLASE_TARDA = "cl-tarda";
 /**
  * El paso de la cuenta sigue bajando, lento pero sin fallar (el wifi de un evento). Recargar la página reiniciaría la
  * descarga en la misma red: el aviso no lo ofrece, dice que sigue cargando y que se toque de nuevo, y un toque nuevo
- * aprovecha la descarga que ya viene en camino. Reemplaza al de no cargó si estaba.
+ * aprovecha la descarga que ya viene en camino. Si después la descarga falla de verdad, `avisarQueNoCargo` lo reemplaza.
  */
 export function avisarQueTarda(): void {
   if (typeof document === "undefined" || !document.body) return;
-  document.querySelector(`.${CLASE_NO_CARGO}`)?.remove();
+  // Solo el propio: los avisos de no cargó de otros módulos (campaña, cupo, sorteos) no se tocan.
+  document.querySelector(`.${CLASE_TARDA}`)?.remove();
   const el = document.createElement("div");
   el.className = `wallet-notice bad ${CLASE_NO_CARGO} ${CLASE_TARDA}`;
   el.setAttribute("role", "status");
@@ -44,7 +45,9 @@ export function quitarAvisoDeTardanza(): void {
 
 export function avisarQueNoCargo(recargar: () => void = () => location.reload()): void {
   if (typeof document === "undefined" || !document.body) return;
-  document.querySelector(`.${CLASE_NO_CARGO}`)?.remove();
+  // Reemplaza a otro de no cargó (el mismo aviso, no se apilan) o al de tardanza, que lleva esa clase y ya no es cierto.
+  document.querySelector(`.${CLASE_TARDA}`)?.remove();
+  document.querySelector(`.${CLASE_NO_CARGO}:not(.${CLASE_TARDA})`)?.remove();
   const el = document.createElement("div");
   el.className = `wallet-notice bad ${CLASE_NO_CARGO}`;
   el.setAttribute("role", "alert");

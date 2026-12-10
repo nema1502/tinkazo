@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLASE_NO_CARGO, CLASE_TARDA } from "./aviso-no-cargo";
+import { CLASE_NO_CARGO, CLASE_TARDA, avisarQueTarda } from "./aviso-no-cargo";
 
 /**
  * El botón Sellar la lista con `VITE_CUENTA_AL_SORTEO` cuando la pantalla del paso tarda en bajar (`cuenta-lista-flujo.ts`).
@@ -172,7 +172,7 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     expect(h.abrir).not.toHaveBeenCalled();
   });
 
-  it("un resultado que llega después del tope se ignora: no abre el paso solo ni toca el botón", async () => {
+  it("un resultado que llega bien después del tope no abre el paso solo, ni toca el botón, y quita el aviso de tardanza", async () => {
     const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
     vi.useFakeTimers();
     const p = cuentaListaParaGrabar("sello", { alRevisar });
@@ -184,7 +184,42 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     expect(h.abrir).not.toHaveBeenCalled();
     expect(h.eventos).toEqual(["revisando", "listo"]);
     expect(h.contar).not.toHaveBeenCalled();
+    // La descarga llegó: ya no tarda. El aviso se quita solo y el toque nuevo abre el paso con la descarga hecha.
+    expect(document.querySelector(`.${CLASE_TARDA}`)).toBeNull();
+    expect(document.querySelector(`.${CLASE_NO_CARGO}`)).toBeNull();
+  });
+
+  it("si la descarga falla de verdad después del tope, el aviso de tardanza pasa al de volver a cargar", async () => {
+    vi.doMock("./cuenta-lista", async () => {
+      await h.bajada;
+      throw new Error("sin red");
+    });
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    vi.useFakeTimers();
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await p).toBe(false);
     expect(document.querySelectorAll(`.${CLASE_TARDA}`)).toHaveLength(1);
+    vi.useRealTimers();
+    h.soltar();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelector(`.${CLASE_TARDA}`)).toBeNull();
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+    expect(document.querySelector(`.${CLASE_NO_CARGO} [data-accion="recargar"]`)).not.toBeNull();
+    expect(h.abrir).not.toHaveBeenCalled();
+  });
+
+  it("un toque nuevo quita el aviso de tardanza también cuando la cuenta ya terminó el paso en esta carga", async () => {
+    h.soltar();
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    // Primer sello: el paso abre y la persona sigue, así que esta carga ya no lo vuelve a abrir.
+    expect(await cuentaListaParaGrabar("sello", { alRevisar })).toBe(true);
+    await new Promise((r) => setTimeout(r, 0));
+    avisarQueTarda();
+    expect(document.querySelectorAll(`.${CLASE_TARDA}`)).toHaveLength(1);
+    expect(await cuentaListaParaGrabar("sello", { alRevisar })).toBe(true);
+    expect(document.querySelector(`.${CLASE_TARDA}`)).toBeNull();
+    expect(h.abrir).toHaveBeenCalledTimes(1);
   });
 
   it("un segundo toque mientras carga no abre dos pasos ni sella dos veces", async () => {

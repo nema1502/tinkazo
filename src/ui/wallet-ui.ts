@@ -596,6 +596,8 @@ async function activate(
     aMano: wallet.kind === "external" && (wallet as { submitsItself?: unknown }).submitsItself !== true,
   };
   pidiendoEntrar = false;
+  // Otra cuenta, otra entrada: lo que esperaba la anterior (su reloj, su anuncio callado) ya no vale.
+  soltarLaEntrada();
   // Una cuenta que se acaba de abrir se nota: la cabecera aparece con un pulso y una línea lo dice. Retomar una
   // sesión guardada no es entrar: no hace nada de eso.
   if (!restoring) {
@@ -614,6 +616,9 @@ async function activate(
   }
   // En modo Oficial, con una cuenta nueva, el paso «Dejá tu cuenta lista» se abre enseguida y dice él quién entró.
   if (!restoring) {
+    // El reloj solo corre donde esta rama lo agrega: con la variable prendida y con Tengo un cupón pedido. El camino de
+    // siempre queda como en la rama principal: si el paso no abre, la entrada se anuncia cuando se sabe que no abre.
+    entradaConReloj = cuentaAlSorteo(network.name) || hayPedidoDePasoDelCupon();
     entradaCallada = pasoAlEntrar(wallet);
     if (!entradaCallada) anunciarEntrada();
   }
@@ -624,6 +629,22 @@ async function activate(
  * la revisión dijo que no hacía falta), se anuncia igual: si no, la persona no veía ni el paso ni que había entrado.
  */
 let entradaCallada = false;
+/**
+ * El dueño de la entrada callada: su identificador, su reloj y si lo lleva. Una entrada vieja no anuncia sobre una nueva
+ * (`anunciarSiCallada` compara el identificador), y el reloj se suelta al armar otro, al abrir o fallar el paso, y al
+ * cerrar sesión o cambiar de cuenta.
+ */
+let entradaId = 0;
+let entradaConReloj = false;
+let relojDeLaEntrada: ReturnType<typeof setTimeout> | undefined;
+
+function soltarLaEntrada(): void {
+  entradaId++;
+  entradaCallada = false;
+  entradaConReloj = false;
+  clearTimeout(relojDeLaEntrada);
+  relojDeLaEntrada = undefined;
+}
 
 /**
  * El paso «Dejá tu cuenta lista» se va a abrir apenas entra: modo Oficial, una cuenta de Google o de correo y, sin
@@ -662,21 +683,25 @@ function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
     entradaCallada = false;
     return;
   }
+  const id = entradaId;
+  const vigente = (): boolean => id === entradaId;
   const anunciarSiCallada = (): void => {
-    if (!entradaCallada) return;
+    if (!vigente() || !entradaCallada) return;
     entradaCallada = false;
     anunciarEntrada();
   };
   // Un paso que no abre ni falla (la descarga cuelga) no deja la entrada sin decir: a los 8 segundos se anuncia igual,
   // una sola vez, y si el paso abre después ya no se anuncia de nuevo.
-  const reloj = entradaCallada ? setTimeout(anunciarSiCallada, TOPE_DEL_ANUNCIO_MS) : undefined;
+  clearTimeout(relojDeLaEntrada);
+  const reloj = entradaCallada && entradaConReloj ? setTimeout(anunciarSiCallada, TOPE_DEL_ANUNCIO_MS) : undefined;
+  relojDeLaEntrada = reloj;
   void import("./cuenta-lista-flujo")
     .then((m) => m.revisarCuentaOficial(origen))
     .then(
       (abrio) => {
         clearTimeout(reloj);
         if (abrio) {
-          entradaCallada = false;
+          if (vigente()) entradaCallada = false;
           // El contador del embudo: la etapa «se abrió» del paso de la cuenta (solo se abre en Oficial).
           contarPasoOficial("abrio", network.name);
         } else anunciarSiCallada();
@@ -2026,6 +2051,7 @@ async function disconnect(): Promise<void> {
   const dejo = (wallet as { ultimoCierreDejoNavegador?: boolean } | null)?.ultimoCierreDejoNavegador === true;
   w.setActiveWallet(null);
   session = null;
+  soltarLaEntrada();
   wrongNetwork = false;
   fraseDeLaBilletera = null;
   cajaDeUltimoRecurso = false;

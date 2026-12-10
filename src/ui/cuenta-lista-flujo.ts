@@ -244,7 +244,7 @@ type Extra = Pick<OpcionesDelPaso, "inicial" | "volverA" | "alSeguir" | "alAbrir
 };
 
 /** Cómo terminó el intento de abrir el paso: se abrió (y la promesa dice qué eligió la persona) o no se pudo bajar. */
-type Apertura = { abrio: true; eleccion: Promise<boolean> } | { abrio: false };
+type Apertura = { abrio: true; eleccion: Promise<boolean> } | { abrio: false; fallo?: true };
 
 /**
  * Baja lo que el paso necesita y lo abre, sin esperar a que se cierre. Si la descarga falla (el wifi de un evento), lo
@@ -274,9 +274,10 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
     }
   } catch (e) {
     console.warn("[tinkazo] no se pudo bajar el paso de la cuenta", e);
-    if (extra.sigue && !extra.sigue()) return { abrio: false };
+    // Una descarga que falla después del tope no avisa ella: lo cuenta `fallo` y lo cambia el dueño del aviso de tardanza.
+    if (extra.sigue && !extra.sigue()) return { abrio: false, fallo: true };
     avisarQueNoCargo();
-    return { abrio: false };
+    return { abrio: false, fallo: true };
   }
   // Una descarga que llega después del tope ya se avisó como fallida: el paso no se abre solo.
   if (extra.sigue && !extra.sigue()) return { abrio: false };
@@ -501,10 +502,14 @@ function selloConLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<b
 }
 
 let selloEnVuelo: Promise<boolean> | null = null;
+/** El último toque en Sellar: lo que llega tarde de un intento anterior no toca el aviso de uno más nuevo. */
+let intentoDelSello = 0;
 
 async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Promise<boolean> {
-  if (w.address && listaEnEstaCarga === w.address) return true;
+  // Un toque nuevo suelta el aviso de tardanza antes de cualquier salida: ya no dice nada cierto.
   quitarAvisoDeTardanza();
+  const intento = ++intentoDelSello;
+  if (w.address && listaEnEstaCarga === w.address) return true;
   o.alRevisar?.(true);
   let vigente = true;
   // La descarga empieza con la lectura. El paso la espera antes de pedir sus piezas: una sola descarga en vuelo.
@@ -532,7 +537,8 @@ async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Prom
   // (el sello sigue esperando la pantalla). Vuelve con el paso abierto, si no se pudo bajar (ahí `prepararPaso` avisa
   // que no cargó) o si pasa el tope sin error (se avisa que sigue cargando, sin ofrecer recargar). Una descarga que
   // llegue después no abre nada solo: el toque nuevo reutiliza la misma descarga.
-  const r = await Promise.race([cargar(), sinTiempo]).finally(() => {
+  const cargando = cargar();
+  const r = await Promise.race([cargando, sinTiempo]).finally(() => {
     clearTimeout(reloj);
     o.alRevisar?.(false);
   });
@@ -541,6 +547,18 @@ async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Prom
     // Sin error: la descarga sigue viva. No se ofrece recargar (la reiniciaría); un toque nuevo la aprovecha.
     vigente = false;
     avisarQueTarda();
+    // El aviso refleja lo que pasa con la descarga pendiente: si después falla de verdad, pasa al de volver a cargar, y
+    // si llega bien, se quita (el paso no se abre solo: el toque nuevo lo abre con la descarga ya hecha).
+    void cargando.then(
+      (tarde) => {
+        if (intento !== intentoDelSello) return;
+        if (tarde !== true && !tarde.abrio && tarde.fallo) avisarQueNoCargo();
+        else quitarAvisoDeTardanza();
+      },
+      () => {
+        if (intento === intentoDelSello) quitarAvisoDeTardanza();
+      },
+    );
     return false;
   }
   const a = r;
