@@ -341,17 +341,34 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     expect(marcas).toHaveLength(TOPE_CANJES_SIN_RESPUESTA);
   });
 
-  it("olvidar el cupón borra también los canjes que quedaron sin respuesta", async () => {
+  it("olvidar un cupón que no sirve deja la marca de otro canje sin respuesta", async () => {
+    const sim = accesoSimulado();
+    const USADO = { ok: false, clave: "altaErrUsado", vars: {}, motivo: "cupon-usado", estado: 409 } as const;
+    sim.canjear.mockResolvedValueOnce(SIN_RED).mockResolvedValueOnce(USADO);
+    await abrir({ activacion: "lista" }, { acceso: sim.acceso });
+    principal().click();
+    await pasa();
+    const marcaDe = (): { h: string }[] => JSON.parse(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA) ?? "[]") as { h: string }[];
+    const primera = marcaDe();
+    expect(primera).toHaveLength(1);
+    // Otro cupón que no sirve se olvida: la marca del primero sigue esperando su reintento.
+    sim.acceso.guardarCupon(OTRO_CODIGO);
+    principal().click();
+    await pasa();
+    expect(sim.acceso.olvidarCupon).toHaveBeenCalled();
+    expect(marcaDe()).toEqual(primera);
+  });
+
+  it("una respuesta definitiva del mismo canje borra su marca", async () => {
     const sim = accesoSimulado();
     sim.canjear.mockResolvedValueOnce(SIN_RED).mockResolvedValueOnce({ ok: false, clave: "altaErrUsado", vars: {}, motivo: "cupon-usado", estado: 409 });
     await abrir({ activacion: "lista" }, { acceso: sim.acceso });
     principal().click();
     await pasa();
     expect(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA)).not.toBeNull();
-    sim.acceso.guardarCupon(OTRO_CODIGO);
     principal().click();
     await pasa();
-    expect(sim.acceso.olvidarCupon).toHaveBeenCalled();
+    expect(sim.canjear).toHaveBeenCalledTimes(2);
     expect(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA)).toBeNull();
   });
 

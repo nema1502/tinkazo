@@ -299,9 +299,12 @@ function tuvoCanjeSinRespuesta(cuenta: string | null, codigo: string): boolean {
   return canjesSinRespuesta().some((x) => x.h === h);
 }
 
-/** Olvidar el cupón guardado también olvida los canjes que quedaron sin respuesta. */
-function olvidarElCupon(a: AccesoDelPaso): void {
-  borrarCanjesSinRespuesta();
+/**
+ * Olvidar el cupón guardado también olvida la marca de ese par de cuenta y código, y solo esa: la de otro canje que
+ * quedó sin respuesta sigue esperando su reintento. El borrado de todas queda para cerrar sesión y pasar a Prueba.
+ */
+function olvidarElCupon(a: AccesoDelPaso, codigo: string): void {
+  marcarCanjeSinRespuesta(cuentaDelAcceso(a), codigo, false);
   a.olvidarCupon();
 }
 
@@ -320,7 +323,7 @@ function canjearUnaVez(a: AccesoDelPaso, codigo: string): Promise<ResultadoDeAlt
         if (!r.datos.repetido || tuvoCanjeSinRespuesta(cuenta, codigo)) contarPasoOficial("cupon", network.name);
         marcarCanjeSinRespuesta(cuenta, codigo, false);
         // Un cupón ya canjeado no queda guardado; el de otra persona que entró después en la misma pestaña, sí.
-        if (cuponDelAcceso(a) === codigo) olvidarElCupon(a);
+        if (cuponDelAcceso(a) === codigo) olvidarElCupon(a, codigo);
         if (cuentaDelAcceso(a) === cuenta) a.refrescarCupo();
       } else {
         // Solo sin red hay duda sobre si el canje salió. Una respuesta definitiva cierra esa duda.
@@ -2258,7 +2261,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // no llegó), como siempre.
     const llegoElPago = pagosLlegados !== pagosAntes;
     if (!r.ok && llegoElPago) {
-      if (CUPON_QUE_NO_SIRVE.has(r.motivo)) olvidarElCupon(acceso);
+      if (CUPON_QUE_NO_SIRVE.has(r.motivo)) olvidarElCupon(acceso, codigo);
       pintar();
       return;
     }
@@ -2267,7 +2270,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       acc.arreglo = arregloDe(r);
       if (CUPON_QUE_NO_SIRVE.has(r.motivo)) {
         // Ese cupón no sirve: se olvida, y queda escrito en el campo para corregirlo (la principal, apagada hasta que cambie).
-        olvidarElCupon(acceso);
+        olvidarElCupon(acceso, codigo);
         acc.escribiendo = true;
         acc.codigoMalo = codigo;
         campoCupon.value = mostrar(codigo);
@@ -2284,13 +2287,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (r.datos.repetido && r.datos.sorteosSumados === 0 && r.datos.sorteos.quedan === 0) {
       // Con el pago llegado mientras se canjeaba, como un cupón que no sirve: no vuelve a abrir el campo.
       if (llegoElPago) {
-        olvidarElCupon(acceso);
+        olvidarElCupon(acceso, codigo);
         pintar();
         return;
       }
       acc.error = { clave: "altaErrUsado" };
       acc.arreglo = "probar";
-      olvidarElCupon(acceso);
+      olvidarElCupon(acceso, codigo);
       acc.escribiendo = true;
       acc.codigoMalo = codigo;
       campoCupon.value = mostrar(codigo);

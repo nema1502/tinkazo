@@ -1736,6 +1736,7 @@ class PollarWallet implements SubmittingWallet {
     this.#rechazadosAqui.clear();
     borrarMarca(MARCAS_DE_LA_CUENTA.distintas);
     borrarMarca(MARCAS_DE_LA_CUENTA.distintasLinea);
+    borrarMarca(MARCAS_DE_LA_CUENTA.canjesSinRespuesta);
   }
 
   /**
