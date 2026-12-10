@@ -497,6 +497,50 @@ describe("el alta de una persona con Google", () => {
     expect(filas(mundo, sala)).toEqual([]);
   });
 
+  /** Un token que sigue vigente pasada la hora de cierre (la de la campaña de prueba es una hora después de crearla). */
+  const tokenTardio = (n: number): Promise<string> => tokenDeGoogle(n, { payload: { iat: AHORA / 1000 + 3_600, exp: AHORA / 1000 + 9_000 } });
+
+  it("pasada la hora, quien ya estaba vuelve a su lugar desde otro celular y nadie nuevo entra (issue #284)", async () => {
+    expect((await altaGoogle(mundo, sala, await tokenDeGoogle(1), { llave: llaveDe(1, 1) })).status).toBe(201);
+    const nombre = (): unknown => mundo.ejecutar(`sala:${sala.id}`, "SELECT n, d FROM equipos");
+    const antes = nombre();
+    vi.setSystemTime(AHORA + 3_600_000 + 60_000);
+    const vuelve = await altaGoogle(mundo, sala, await tokenTardio(1), { llave: llaveDe(1, 2), cuerpo: { d: "B".repeat(60) } });
+    expect(vuelve.status).toBe(200);
+    expect(await vuelve.json()).toEqual({ anotada: true, ya: true });
+    expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 2))).json()).toMatchObject({ anotada: true });
+    expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 1))).json()).toMatchObject({ anotada: false });
+    // Ni su lugar ni su nombre cambian, aunque el alta traiga otro nombre.
+    expect(nombre()).toEqual(antes);
+    const nueva = await altaGoogle(mundo, sala, await tokenTardio(2), { llave: llaveDe(2) });
+    expect(nueva.status).toBe(409);
+    expect(await nueva.json()).toEqual({ error: "cerrada" });
+    expect(filas(mundo, sala)).toHaveLength(1);
+    // Nada de esto le pregunta al proveedor de cuentas.
+    expect(mundo.proveedor.llamadas).toEqual({});
+  });
+
+  it("pasada la hora, quien fue quitada recibe quitada desde otro celular, no cerrada", async () => {
+    expect((await altaGoogle(mundo, sala, await tokenDeGoogle(1), { llave: llaveDe(1, 1) })).status).toBe(201);
+    const quitar = await mundo.pedir(ruta(sala, "/campana/quitar"), { cuerpo: { n: 1, motivo: "evento" }, cabeceras: auth(sala) });
+    expect(quitar.status).toBe(204);
+    vi.setSystemTime(AHORA + 3_600_000 + 60_000);
+    const r = await altaGoogle(mundo, sala, await tokenTardio(1), { llave: llaveDe(1, 2) });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "quitada" });
+    expect(filas(mundo, sala)).toEqual([]);
+  });
+
+  it("con la lista cerrada a mano, ni quien ya estaba vuelve desde otro celular", async () => {
+    expect((await altaGoogle(mundo, sala, await tokenDeGoogle(1), { llave: llaveDe(1, 1) })).status).toBe(201);
+    expect((await mundo.pedir(ruta(sala, "/campana/fase"), { metodo: "PUT", cuerpo: { fase: "cerrada" }, cabeceras: auth(sala) })).status).toBe(204);
+    vi.setSystemTime(AHORA + 120_000);
+    const r = await altaGoogle(mundo, sala, await tokenDeGoogle(1, { payload: { iat: AHORA / 1000 + 100 } }), { llave: llaveDe(1, 2) });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "cerrada" });
+    expect(await (await yoPorLlave(mundo, sala, llaveDe(1, 1))).json()).toMatchObject({ anotada: true });
+  });
+
   it("la sala llena no recibe a nadie más", async () => {
     for (let i = 0; i < 300; i++) {
       mundo.ejecutar(`sala:${sala.id}`, "INSERT INTO equipos (cuenta, d, estado, v, llave) VALUES (?, 'x', 'aceptado', ?, ?)", `p1:relleno${i}`, i + 1, `llave${i}`);
