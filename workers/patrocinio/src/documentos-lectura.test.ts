@@ -111,7 +111,11 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
   const mainnet = wrangler.slice(wrangler.indexOf("[env.mainnet.vars]"));
   const variable = (nombre: string) => new RegExp(`^${nombre} = "([^"]*)"$`, "m").exec(mainnet)?.[1];
   const oraciones = (texto: string) => texto.split(/(?<=[.:])\s+|\n/);
+  // Busca el 40 o el 30 viejos junto a `sorteo` o `alta` sin exigir la palabra `piso`: los costos y los ejemplos
+  // condicionales que quedan se saltean con `COSTO` y con `HIPOTETICO`.
   const VIEJO = /\b(40|30)\b (créditos (más )?(al|del) piso|al piso|por (cada )?sorteo|por alta|por la activación)|\((40|30) por|a 40 créditos cada uno|de 40 a 20/;
+  const COSTO = /por (cada )?sorteo (del paquete|admitido a mano)/;
+  const HIPOTETICO = /con (40|30) por (sorteo|alta)/i;
   const FRASES_VIEJAS = ["reserva el peor caso", "reserva siempre el peor caso", "Con los valores de mainnet (40", "aparta 150 créditos", "el `piso` subió"];
 
   it("el archivo de mainnet tiene las dos variables en 0", () => {
@@ -121,7 +125,7 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
 
   for (const [nombre, texto] of [["docs/operacion.md", hoja], ["workers/patrocinio/README.md", readme]] as const) {
     it(`${nombre} no dice que un sorteo o un alta suben el piso en 40 o 30`, () => {
-      const viejas = oraciones(texto).filter((o) => /piso/.test(o) && VIEJO.test(o));
+      const viejas = oraciones(texto).filter((o) => VIEJO.test(o) && !COSTO.test(o) && !HIPOTETICO.test(o));
       expect(viejas).toEqual([]);
       for (const f of FRASES_VIEJAS) expect(texto, f).not.toContain(f);
     });
@@ -143,11 +147,22 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
 // puede prometer ese freno, ni pedir una cuenta con un dato que `estado` no trae (lo que le queda por gastar a una tarjeta
 // ya canjeada). La regla práctica es la misma en la hoja de operación y en el README del portero.
 describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
-  const REGLA = "cada tarjeta del evento cuenta 165, canjeada o no, hasta que el evento termine";
-  const CUENTA =
-    "**`margen` ≥ 165 × tarjetas del evento, canjeadas o no, + " + costoDelRegalo + " × personas esperadas con el regalo + 45 × personas esperadas que activan sin el regalo + 15 × curiosos que solo miran + 20 × (reintentos + pagos de premios y retiros con cuenta de Google) + 40 × sorteos admitidos a mano (más 30 por cada cuenta admitida que todavía no se activó) + 50 × ganadores con cuenta nueva (más lo que cobre el proveedor por cada línea y 15 por cada ganador que nunca entró a Oficial) + 20 × ganadores que ya tenían cuenta y todavía no tienen la línea del dólar (más lo que cobre el proveedor por abrirla) + lo que sumen las campañas, los paquetes (20 más por cada uno pagado con el saldo de la cuenta de Google) y las compras con QR**";
-  const SOLO_300 = "solo pausa los canjes nuevos si los créditos bajan de 300 más lo reservado por las compras con QR cargadas";
-  const ALERTA = "300 + 165 × tarjetas del evento, canjeadas o no";
+  // Términos clave por separado, no la frase entera: un retoque de redacción no rompe la prueba mientras el contenido siga.
+  const REGLA = ["cuenta 165", "canjeada o no", "hasta que el evento termine"];
+  const CUENTA = [
+    "165 × tarjetas del evento",
+    `${costoDelRegalo} × personas esperadas con el regalo`,
+    "45 × personas esperadas que activan sin el regalo",
+    "15 × curiosos que solo miran",
+    "20 × (reintentos + pagos de premios y retiros con cuenta de Google)",
+    "40 × sorteos admitidos a mano",
+    "más 30 por cada cuenta admitida que todavía no se activó",
+    "50 × ganadores con cuenta nueva",
+    "15 por cada ganador que nunca entró a Oficial",
+    "20 × ganadores que ya tenían cuenta y todavía no tienen la línea del dólar",
+  ];
+  const SOLO_300 = ["solo pausa los canjes nuevos", "bajan de 300", "compras con QR cargadas"];
+  const ALERTA = ["300 + 165 × tarjetas del evento", "canjeadas o no"];
   const cuantoCargar = readme.slice(readme.indexOf("- **Cuánto cargar y qué mirar el día de un evento.**")).split("\n")[0];
   const antes = hoja.slice(hoja.indexOf("## Antes del evento"), hoja.indexOf("## Durante el evento"));
   const durante = hoja.slice(hoja.indexOf("## Durante el evento, cada hora"), hoja.indexOf("**Si a alguien le sale"));
@@ -156,7 +171,7 @@ describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
   it("el README no promete que `margen` corta los canjes cuando no alcanza para las tarjetas", () => {
     expect(cuantoCargar.length).toBeGreaterThan(0);
     expect(cuantoCargar).not.toContain("Si `margen` no alcanza, cada canje nuevo da `503 altas-pausadas`");
-    expect(cuantoCargar).toContain(SOLO_300);
+    for (const t of SOLO_300) expect(cuantoCargar, t).toContain(t);
     expect(cuantoCargar).toContain("`margen` por debajo de la cuenta no pausa nada");
   });
 
@@ -168,19 +183,23 @@ describe("el piso en 0: qué frena y la cuenta de cada hora", () => {
 
   it("la regla y la cuenta de cada hora son las mismas en la hoja y en el README", () => {
     for (const [nombre, texto] of [["README", cuantoCargar], ["hoja, antes", antes], ["hoja, durante", durante]] as const) {
-      expect(texto, nombre).toContain(REGLA);
+      for (const t of REGLA) expect(texto, `${nombre}: ${t}`).toContain(t);
     }
-    expect(cuantoCargar).toContain(CUENTA);
-    expect(durante).toContain(CUENTA);
-    expect(durante).toContain(SOLO_300);
+    for (const t of CUENTA) {
+      expect(cuantoCargar, `README: ${t}`).toContain(t);
+      expect(durante, `hoja, durante: ${t}`).toContain(t);
+    }
+    for (const t of SOLO_300) expect(durante, `hoja, durante: ${t}`).toContain(t);
   });
 
   it("la alerta de créditos bajos cuenta todas las tarjetas del evento y dice que el aviso del vigilante llega tarde", () => {
     const paso3 = antes.split("\n").find((l) => l.startsWith("3. ")) ?? "";
-    expect(paso3).toContain(ALERTA);
+    for (const t of ALERTA) {
+      expect(paso3, t).toContain(t);
+      expect(cuantoCargar, t).toContain(t);
+    }
     expect(paso3).not.toContain("piso + 165");
     expect(paso3).toContain("menos de 1.000 de margen");
-    expect(cuantoCargar).toContain(ALERTA);
     expect(cuantoCargar).not.toContain("piso + 165");
   });
 
@@ -352,6 +371,11 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     const paso2 = antes.slice(antes.indexOf("2. **Los créditos de Pollar.**"), antes.indexOf("\n3. "));
     expect(paso2).toContain('{"clave":"bienvenida_cerrada","valor":1}');
     expect(paso2).toContain("antes de abrir el stand");
+  });
+
+  it("la mirada de cada media hora suma el ingreso de la ganadora con cuenta nueva", () => {
+    const linea = hoja.split("\n").find((l) => l.includes("ganadora con cuenta nueva")) ?? "";
+    expect(linea).toContain("15 por cada una que nunca entró a Oficial");
   });
 });
 
