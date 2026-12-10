@@ -271,6 +271,40 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
 .ccp-marca { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; }
 .ccp-tarjeta { margin-left: auto; }
 
+/* --- la tarjeta chica del paso 1: la campaña en miniatura, arriba del formulario --- */
+
+/*
+ * Solo en el celular: la marca con su logo o sus iniciales, el color de la campaña en la franja de la izquierda y el premio. En la
+ * laptop no se muestra: ahí la vista en vivo ya está al lado del formulario.
+ */
+.ccp-mini {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 3px solid var(--ink);
+  border-left: 10px solid var(--cmp-acento, var(--magenta));
+  background: var(--card);
+  box-shadow: var(--sh-sm);
+}
+.ccp-mini-marca { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ccp-mini-placa {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--ink);
+  background: var(--cmp-acento, var(--magenta));
+  color: var(--on-accent);
+  overflow: hidden;
+}
+/* El logo va sobre el color de la campaña: la placa clara lo despega de cualquier color. */
+.ccp-mini-logo { max-width: 90%; max-height: 90%; background: var(--card); }
+.ccp-mini-iniciales { font-size: 18px; font-weight: 800; line-height: 1; }
+.ccp-mini-nombre { min-width: 0; font-size: var(--letra-sec); font-weight: 800; overflow-wrap: anywhere; }
+.ccp-mini-premio { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.15; }
+
 /* --- la barra de abajo: lo que falta y el botón principal --- */
 
 .ccp-accion {
@@ -382,6 +416,7 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
   .ccp-horas { gap: 16px; }
   .ccp-accion { position: static; margin: 0; padding: 14px 0 0; border-top: 3px solid var(--ink); background: none; }
   .ccp-ver-vista, .ccp-volver { display: none; }
+  .ccp-mini { display: none; }
   .ccp-vista {
     display: flex;
     flex-direction: row;

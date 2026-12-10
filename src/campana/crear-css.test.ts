@@ -47,6 +47,12 @@ describe("la página para armar campañas, en el celular", () => {
     expect(regla(".ccp-premio")).toMatch(/font-size:\s*clamp\(32px,\s*10vw,\s*56px\)/u);
   });
 
+  it("la tarjeta chica del paso 1 lleva el color de la campaña en su franja y no agrega colores sueltos", () => {
+    expect(regla(".ccp-mini")).toMatch(/border-left:\s*10px solid var\(--cmp-acento, var\(--magenta\)\)\s*;/u);
+    expect(regla(".ccp-mini-placa")).toMatch(/background:\s*var\(--cmp-acento, var\(--magenta\)\)\s*;/u);
+    expect(regla(".ccp-mini")).toMatch(/background:\s*var\(--card\)\s*;/u);
+  });
+
   it("usa todo el ancho menos 16 px por lado", () => {
     expect(regla(".ccp")).toMatch(/padding:\s*0 16px\s*;/u);
     expect(regla(".ccp")).toMatch(/width:\s*100%\s*;/u);
@@ -204,6 +210,11 @@ describe("la página para armar campañas, en una laptop", () => {
 
   it("el botón de ver la vista y el de volver no se muestran", () => {
     expect(laptop).toMatch(/\.ccp-ver-vista, \.ccp-volver \{\s*display:\s*none\s*;/u);
+  });
+
+  it("la tarjeta chica del paso 1 no se muestra: en la laptop la vista en vivo ya está al lado del formulario", () => {
+    expect(laptop).toMatch(/\.ccp-mini \{\s*display:\s*none\s*;\s*\}/u);
+    expect(regla(".ccp-mini")).toMatch(/display:\s*grid\s*;/u);
   });
 
   it("el texto de en qué paso está se ve", () => {
