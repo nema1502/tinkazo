@@ -359,14 +359,14 @@ describe("la cabecera de una página de lectura en una sola fila (issue 309)", (
   });
 });
 
-/** Por debajo de 412 px, con Más abierto: Empresas fuera de la fila y Para empresas adentro de la lista. */
+/** Por debajo de 412 px, con Más abierto: Empresas fuera de la fila y adentro de la lista, con su nombre corto. */
 const empresasEnMas = (extra = {}) => ({
   ancho: 390,
   scrollAncho: 390,
   enFila: false,
   abierta: true,
   enMas: true,
-  nombresEnMas: ["Para empresas"],
+  nombresEnMas: ["Empresas"],
   altoEnMas: 44,
   masDerecha: 330,
   ...extra,
@@ -377,10 +377,10 @@ describe("por debajo de 412 px Empresas queda dentro de Más", () => {
     expect(ANCHOS_CELULAR_SIN_FILA).toEqual([390, 411]);
   });
 
-  it("pasa cuando Empresas no está en la fila y Para empresas está en la lista, con un solo nombre y 44 px de alto", () => {
+  it("pasa cuando Empresas no está en la fila y sí en la lista, con un solo nombre y 44 px de alto", () => {
     const r = evaluarEmpresasEnMas(empresasEnMas());
     expect(r.ok).toBe(true);
-    expect(r.detalle).toContain("Para empresas");
+    expect(r.detalle).toContain("Empresas va dentro de Más");
     expect(r.detalle).toContain("390 px");
     expect(r.detalle).toContain("60 px del borde");
   });
@@ -392,7 +392,7 @@ describe("por debajo de 412 px Empresas queda dentro de Más", () => {
     expect(r.detalle).toContain("412 px");
   });
 
-  it("falla si la lista no se abrió, si Para empresas no está adentro o si muestra los dos nombres o ninguno", () => {
+  it("falla si la lista no se abrió, si la entrada no está adentro o si muestra los dos nombres o ninguno", () => {
     expect(evaluarEmpresasEnMas(empresasEnMas({ abierta: false })).detalle).toMatch(/no se abrió/);
     expect(evaluarEmpresasEnMas(empresasEnMas({ enMas: false, nombresEnMas: [] })).detalle).toMatch(/no está dentro de Más/);
     expect(evaluarEmpresasEnMas(empresasEnMas({ nombresEnMas: ["Para empresas", "Empresas"] })).ok).toBe(false);
@@ -417,7 +417,7 @@ describe("por debajo de 412 px Empresas queda dentro de Más", () => {
     });
     const abierta = () => toques > 0;
     const nombre = (texto, v) => visible(v, [0, 0, 0, 0], { textContent: ` ${texto} ` });
-    const dentro = visible(abierta, [120, 164, 150, 360], { querySelectorAll: () => [nombre("Para empresas", abierta), nombre("Empresas", () => false)] });
+    const dentro = visible(abierta, [120, 164, 150, 360], { querySelectorAll: () => [nombre("Para empresas", () => false), nombre("Empresas", abierta)] });
     const piezas = {
       "header .topnav a.nav-empresas-cel": visible(() => false),
       "header .topnav .mas": { classList: { contains: (c) => c === "abierto" && abierta() } },
@@ -431,7 +431,7 @@ describe("por debajo de 412 px Empresas queda dentro de Más", () => {
     const medido = JSON.parse(vm.runInNewContext(SONDA_EMPRESAS_EN_MAS, { document: documento }));
     expect(atributos["data-campanas"]).toBe("1");
     expect(toques).toBe(1);
-    expect(medido).toEqual({ ancho: 390, scrollAncho: 390, enFila: false, abierta: true, enMas: true, nombresEnMas: ["Para empresas"], altoEnMas: 44, masDerecha: 330 });
+    expect(medido).toEqual({ ancho: 390, scrollAncho: 390, enFila: false, abierta: true, enMas: true, nombresEnMas: ["Empresas"], altoEnMas: 44, masDerecha: 330 });
     expect(evaluarEmpresasEnMas(medido).ok).toBe(true);
   });
 });

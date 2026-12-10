@@ -240,8 +240,8 @@ export const ANCHOS_CELULAR_SIN_FILA = [390, 411];
 
 /**
  * Se evalúa en la página, con las campañas forzadas abiertas: abre Más con un toque y mide si Empresas quedó fuera de la fila y
- * Para empresas dentro de la lista, con un solo nombre a la vista y su alto. También el ancho de la pantalla, lo que se recorre y
- * dónde termina el botón de Más.
+ * dentro de la lista, con un solo nombre a la vista (el corto: el largo entra solo desde 1440 px) y su alto. También el ancho de
+ * la pantalla, lo que se recorre y dónde termina el botón de Más.
  */
 export const SONDA_EMPRESAS_EN_MAS = `JSON.stringify((() => {
   document.documentElement.setAttribute('data-campanas', '1');
@@ -265,8 +265,8 @@ export const SONDA_EMPRESAS_EN_MAS = `JSON.stringify((() => {
 
 /**
  * Evalúa la entrada por debajo de 412 px. Falla, con el motivo en claro, si no está el botón de Más, si Empresas entró a la fila,
- * si la página se recorre de costado, si Más queda a menos de "aire" píxeles del borde, si la lista no se abrió, si Para
- * empresas no está adentro, si se ve más de un nombre o ninguno, o si el renglón mide menos de 44 px de alto.
+ * si la página se recorre de costado, si Más queda a menos de "aire" píxeles del borde, si la lista no se abrió, si la entrada
+ * no está adentro, si se ve más de un nombre o ninguno, o si el renglón mide menos de 44 px de alto.
  * @returns {{ ok: boolean, detalle: string }}
  */
 export function evaluarEmpresasEnMas(m, aire = AIRE_BORDE_CELULAR_PX) {
@@ -280,7 +280,7 @@ export function evaluarEmpresasEnMas(m, aire = AIRE_BORDE_CELULAR_PX) {
     return { ok: false, detalle: `Más termina a ${aSobra} px del borde con ${m.ancho} px de ancho (el mínimo es de ${aire} px)` };
   }
   if (!m.abierta) return { ok: false, detalle: `la lista de Más no se abrió con un toque al botón con ${m.ancho} px de ancho: no se midió` };
-  if (!m.enMas) return { ok: false, detalle: `Para empresas no está dentro de Más con ${m.ancho} px de ancho` };
+  if (!m.enMas) return { ok: false, detalle: `la entrada de las empresas no está dentro de Más con ${m.ancho} px de ancho` };
   if (m.nombresEnMas.length !== 1) {
     return { ok: false, detalle: `dentro de Más se ven ${m.nombresEnMas.length} nombres de la entrada (${m.nombresEnMas.join(" y ")}) con ${m.ancho} px de ancho: tiene que verse uno` };
   }
