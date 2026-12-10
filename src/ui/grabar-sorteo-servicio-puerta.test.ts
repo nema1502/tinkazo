@@ -211,7 +211,8 @@ describe("el servicio ocupado y la puerta del premio, con la máquina de verdad"
     };
     const { grabarElSorteo } = await cargar();
     expect(await grabarElSorteo({ ...pedido(r), dormir })).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
-    expect(enLaEspera[0]).toBe(1);
+    // La ficha del intento y la clave vieja.
+    expect(enLaEspera[0]).toBe(2);
     // Otra pestaña que lo vuelve a guardar en ese momento tampoco se lo pide al servicio.
     vi.resetModules();
     const otra = await cargar();

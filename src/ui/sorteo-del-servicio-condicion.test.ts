@@ -437,11 +437,13 @@ describe("lo que se recuerda de un sorteo que siguió por el camino de siempre",
       vi.stubGlobal("localStorage", almacen);
       const t = Date.now();
       marcarPorElCaminoDeSiempre(7n, () => t);
-      const clave = almacen.key(0) ?? "";
-      almacen.setItem(clave, String(t + 10 * MARCA_GUARDADA_MS));
+      // La ficha y la clave vieja: las dos dicen más de lo que dura una marca.
+      const claves = Array.from({ length: almacen.length }, (_, i) => almacen.key(i) ?? "");
+      expect(claves.length).toBe(2);
+      for (const clave of claves) almacen.setItem(clave, String(t + 10 * MARCA_GUARDADA_MS));
       const otra = await otraPestana();
       expect(otra.loTomaElServicio(7n, false, () => t + 1_000)).toBe(true);
-      expect(almacen.getItem(clave)).toBeNull();
+      for (const clave of claves) expect(almacen.getItem(clave)).toBeNull();
     });
 
     it("al marcar otro sorteo se borran las marcas vencidas", async () => {
@@ -450,7 +452,8 @@ describe("lo que se recuerda de un sorteo que siguió por el camino de siempre",
       const t = Date.now();
       marcarPorElCaminoDeSiempre(7n, () => t);
       marcarPorElCaminoDeSiempre(8n, () => t + MARCA_GUARDADA_MS + 1);
-      expect(almacen.length).toBe(1);
+      // Las del sorteo 7 vencieron y se borraron: quedan la ficha del 8 y su clave vieja.
+      expect(almacen.length).toBe(2);
       const otra = await otraPestana();
       expect(otra.loTomaElServicio(8n, false, () => t + MARCA_GUARDADA_MS + 2)).toBe(false);
     });

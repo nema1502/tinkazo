@@ -7,7 +7,10 @@ import { network } from "../stellar/config";
  * peso: solo usa la configuración de la red, que la grabación ya trae.
  */
 
-/** Los sorteos que el servicio dejó de lado en esta pestaña (`marcarEnLaPestana`): no se le vuelven a pedir hasta recargar. */
+/**
+ * Los sorteos que el servicio dejó de lado en esta pestaña (`marcarEnLaPestana`): no se le vuelven a pedir hasta recargar. Es la
+ * única marca que dura hasta recargar: toda ficha de un intento dura cinco minutos, en la pestaña y en el navegador.
+ */
 const marcados = new Set<string>();
 
 /**
@@ -25,6 +28,12 @@ const PREFIJO_DE_LA_MARCA = "tinkazo.sorteo.camino-de-siempre.";
  * sorteo` escrita por un sitio anterior en otra pestaña, cuenta como una ficha que nadie puede quitar hasta que vence.
  */
 const SEPARADOR_DE_FICHA = "#";
+/**
+ * Mientras haya pestañas con el sitio anterior abierto (durante un despliegue), que solo lee la clave vieja, cada ficha escribe
+ * también esa clave con su vencimiento. Acá, lo último que escribió esta pestaña en esa clave: solo esa se quita, y solo
+ * cuando no queda ninguna ficha viva del sorteo. Una clave vieja que escribió otro (otra pestaña, un sitio anterior) no se toca.
+ */
+const viejasPropias = new Map<string, string>();
 /** Las fichas de esta pestaña: sorteo, id y hora en que vence. */
 const fichasDeLaPestana = new Map<string, Map<string, number>>();
 
@@ -71,6 +80,7 @@ function olvidarLasMarcasGuardadas(cuales: (hasta: number) => boolean): void {
 export function olvidarLasMarcas(): void {
   marcados.clear();
   fichasDeLaPestana.clear();
+  viejasPropias.clear();
   olvidarLasMarcasGuardadas(() => true);
 }
 
@@ -133,20 +143,56 @@ export function ponerFicha(raffleId: bigint, ahora: () => number = Date.now): Fi
   if (!delSorteo) fichasDeLaPestana.set(clave, (delSorteo = new Map()));
   delSorteo.set(ficha.id, hasta);
   try {
-    guardadas()?.setItem(PREFIJO_DE_LA_MARCA + clave + SEPARADOR_DE_FICHA + ficha.id, String(hasta));
+    const a = guardadas();
+    if (a) {
+      // La clave vieja, para el sitio anterior: solo si no hay ya una que dure igual o más.
+      const vieja = a.getItem(PREFIJO_DE_LA_MARCA + clave);
+      if (vieja === null || !(Number(vieja) >= hasta)) {
+        a.setItem(PREFIJO_DE_LA_MARCA + clave, String(hasta));
+        viejasPropias.set(clave, String(hasta));
+      }
+      a.setItem(PREFIJO_DE_LA_MARCA + clave + SEPARADOR_DE_FICHA + ficha.id, String(hasta));
+    }
   } catch {
     /* sin almacenamiento queda la ficha de la pestaña */
   }
   return ficha;
 }
 
-/** Quita solo esa ficha: las de otros intentos, en esta pestaña o en otra, siguen. */
-export function quitarFicha(f: Ficha): void {
+/** Si el sorteo tiene alguna ficha viva, en esta pestaña o en el navegador (sin contar la clave vieja). */
+function quedanFichasVivas(clave: string, ahora: number): boolean {
+  const f = fichasDeLaPestana.get(clave);
+  if (f) for (const hasta of f.values()) if (ahora < hasta) return true;
+  const a = guardadas();
+  if (!a) return false;
+  const propia = PREFIJO_DE_LA_MARCA + clave + SEPARADOR_DE_FICHA;
+  try {
+    for (let i = a.length - 1; i >= 0; i--) {
+      const k = a.key(i);
+      if (k?.startsWith(propia) && ahora < Number(a.getItem(k))) return true;
+    }
+  } catch {
+    /* un almacenamiento que no se deja recorrer: no se ve ninguna más */
+  }
+  return false;
+}
+
+/**
+ * Quita solo esa ficha: las de otros intentos, en esta pestaña o en otra, siguen. Cuando era la última del sorteo, quita también
+ * la clave vieja, si es la que escribió esta pestaña.
+ */
+export function quitarFicha(f: Ficha, ahora: () => number = Date.now): void {
   const delSorteo = fichasDeLaPestana.get(f.clave);
   delSorteo?.delete(f.id);
   if (delSorteo?.size === 0) fichasDeLaPestana.delete(f.clave);
   try {
-    guardadas()?.removeItem(PREFIJO_DE_LA_MARCA + f.clave + SEPARADOR_DE_FICHA + f.id);
+    const a = guardadas();
+    a?.removeItem(PREFIJO_DE_LA_MARCA + f.clave + SEPARADOR_DE_FICHA + f.id);
+    if (a && !quedanFichasVivas(f.clave, ahora())) {
+      const propia = viejasPropias.get(f.clave);
+      if (propia !== undefined && a.getItem(PREFIJO_DE_LA_MARCA + f.clave) === propia) a.removeItem(PREFIJO_DE_LA_MARCA + f.clave);
+      viejasPropias.delete(f.clave);
+    }
   } catch {
     /* sin almacenamiento, ya no queda nada que quitar */
   }
@@ -205,7 +251,7 @@ export function fichaDelIntento(raffleId: bigint, ahora?: () => number): FichaDe
       }
       if (ficha) {
         try {
-          quitarFicha(ficha);
+          quitarFicha(ficha, ahora);
         } catch {
           /* la ficha vence sola */
         }

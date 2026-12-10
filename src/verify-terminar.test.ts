@@ -82,3 +82,16 @@ describe("terminar el sorteo desde el comprobante", () => {
     expect(marcado()).toBe(false);
   });
 });
+
+describe("el botón de terminar del comprobante", () => {
+  it("manda por mandarElSorteoPendiente y no llama a drawOnChain por su cuenta (guarda de texto: montar la página con una ronda sellada es demasiado)", () => {
+    const fuente = readFileSync(join(process.cwd(), "src", "verify.ts"), "utf8");
+    const desde = fuente.indexOf("function offerToFinish(");
+    expect(desde).toBeGreaterThan(-1);
+    const hasta = fuente.indexOf(String.fromCharCode(10) + "}" + String.fromCharCode(10), desde);
+    const cuerpo = fuente.slice(desde, hasta);
+    expect(cuerpo).toContain('btn.addEventListener("click"');
+    expect(cuerpo).toContain("mandarElSorteoPendiente(anchor,");
+    expect(cuerpo).not.toContain("drawOnChain");
+  });
+});

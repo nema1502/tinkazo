@@ -41,17 +41,42 @@ describe("una ficha por intento", () => {
     const m = await import("./marca-del-camino");
     const a = m.ponerFicha(7n, () => T);
     const b = m.ponerFicha(7n, () => T);
-    expect(almacen.length).toBe(2);
+    // Las dos fichas y la clave vieja, que es una sola.
+    expect(almacen.length).toBe(3);
     const otra = await pestana();
     const c = otra.ponerFicha(7n, () => T);
-    expect(almacen.length).toBe(3);
-    otra.quitarFicha(c);
+    expect(almacen.length).toBe(4);
+    otra.quitarFicha(c, () => T + 1);
     expect(otra.estaMarcado(otra.claveDe(7n), T + 1)).toBe(true);
-    otra.quitarFicha(a);
-    expect(otra.estaMarcado(otra.claveDe(7n), T + 1)).toBe(true);
-    otra.quitarFicha(b);
-    expect(otra.estaMarcado(otra.claveDe(7n), T + 1)).toBe(false);
+    m.quitarFicha(a, () => T + 1);
+    expect(m.estaMarcado(m.claveDe(7n), T + 1)).toBe(true);
+    m.quitarFicha(b, () => T + 1);
+    expect(m.estaMarcado(m.claveDe(7n), T + 1)).toBe(false);
     expect(almacen.length).toBe(0);
+  });
+
+  it("escribe también la clave vieja, para el sitio anterior: quitar una de dos fichas la deja, quitar la última la saca", async () => {
+    const m = await import("./marca-del-camino");
+    const vieja = `tinkazo.sorteo.camino-de-siempre.${m.claveDe(7n)}`;
+    const a = m.ponerFicha(7n, () => T);
+    const b = m.ponerFicha(7n, () => T);
+    expect(almacen.getItem(vieja)).toBe(String(T + m.MARCA_GUARDADA_MS));
+    m.quitarFicha(a, () => T + 1);
+    expect(almacen.getItem(vieja)).toBe(String(T + m.MARCA_GUARDADA_MS));
+    m.quitarFicha(b, () => T + 1);
+    expect(almacen.getItem(vieja)).toBeNull();
+    expect(almacen.length).toBe(0);
+  });
+
+  it("si otra pestaña nueva tiene su ficha, la clave vieja se queda aunque esta quite las suyas", async () => {
+    const m = await import("./marca-del-camino");
+    const vieja = `tinkazo.sorteo.camino-de-siempre.${m.claveDe(7n)}`;
+    const a = m.ponerFicha(7n, () => T);
+    const otra = await pestana();
+    otra.ponerFicha(7n, () => T + 1_000);
+    m.quitarFicha(a, () => T + 1);
+    expect(almacen.getItem(vieja)).not.toBeNull();
+    expect(otra.estaMarcado(otra.claveDe(7n), T + 2)).toBe(true);
   });
 
   it("una ficha vence a los cinco minutos y se borra del navegador", async () => {
@@ -96,7 +121,7 @@ describe("la ficha de un intento", () => {
     f.alMandar();
     expect(f.tiene()).toBe(true);
     f.alPaso("sending");
-    expect(almacen.length).toBe(1);
+    expect(almacen.length).toBe(2);
   });
 
   it("se pone en el paso de mandar, una sola vez, y los otros pasos no la ponen", async () => {
@@ -107,7 +132,8 @@ describe("la ficha de un intento", () => {
     f.alPaso("sending");
     f.alPaso("sending");
     expect(f.tiene()).toBe(true);
-    expect(almacen.length).toBe(1);
+    // La ficha y la clave vieja.
+    expect(almacen.length).toBe(2);
   });
 
   it("un no definitivo (nada quedó) quita solo la suya; cualquier otro final la deja", async () => {

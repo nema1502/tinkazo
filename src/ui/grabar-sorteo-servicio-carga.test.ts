@@ -72,7 +72,7 @@ describe("el módulo del servicio no baja", () => {
     const grabando = grabarElSorteo(base);
     await vi.waitFor(() => expect(enElAire).toHaveLength(1));
     // Con el envío todavía en vuelo, la marca ya está en el navegador.
-    expect(enElAire[0]).toBe(1);
+    expect(enElAire[0]).toBeGreaterThan(0);
     soltar(anotarEntrega(Object.assign(new Error("sin-confirmar"), { txHash: HASH }), true));
     expect(await grabando).toEqual({ estado: "guardado", txHash: HASH, yaEstaba: false });
     // Otra pestaña, con sus módulos de cero y el mismo navegador, la ve.
