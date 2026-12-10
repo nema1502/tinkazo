@@ -438,11 +438,12 @@ describe("después de un sello que entró a la cadena y falló", () => {
   const fallaConHash = (): Error => Object.assign(new Error("tx-FAILED"), { txHash: HASH });
   const sinSorteos = (): Error => errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 });
   /** Contesta una cosa al `/cupo` de antes de sellar y otra al que lleva el hash del sello que falló. */
-  function porteroDelIntento(antes: Record<string, unknown>, delIntento: Record<string, unknown> | "caido" | "viejo") {
+  function porteroDelIntento(antes: Record<string, unknown>, delIntento: Record<string, unknown> | "caido" | "viejo" | 429 | 500) {
     const f = vi.fn(async (u: string) => {
       if (!String(u).includes("/v1/patrocinio/cupo")) throw new Error(`pedido inesperado: ${u}`);
       const conHash = String(u).includes("&hash=");
       if (conHash && delIntento === "caido") throw new TypeError("Failed to fetch");
+      if (conHash && (delIntento === 429 || delIntento === 500)) return new Response(JSON.stringify({ motivo: "cupo-ip" }), { status: delIntento, headers: { "Content-Type": "application/json" } });
       // Un portero de antes ignora el hash: contesta lo mismo que antes.
       const r = conHash && delIntento !== "viejo" ? delIntento : antes;
       return new Response(JSON.stringify(r), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -503,6 +504,19 @@ describe("después de un sello que entró a la cadena y falló", () => {
     await freeze().catch(() => undefined);
     expect(status()).toBe(t("selloTardeSinSorteos"));
     expect(status()).not.toMatch(/ya volvió|already back/);
+  });
+
+  it("si el segundo /cupo contesta 429 o 500, no se pierde la promesa de antes: el texto de hoy, nunca que ya volvió", async () => {
+    for (const estado of [429, 500] as const) {
+      vi.resetModules();
+      h.sealOnChain.mockReset();
+      porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: true }, estado);
+      h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
+      const { freeze } = await import("./freeze");
+      const { t } = await import("../i18n");
+      await freeze().catch(() => undefined);
+      expect(status(), String(estado)).toBe(t("selloTardeSinSorteos"));
+    }
   });
 
   it("si el segundo /cupo no llega y no se prometía nada, escribinos", async () => {

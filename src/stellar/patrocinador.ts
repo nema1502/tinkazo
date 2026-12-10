@@ -33,6 +33,9 @@ const CUENTA_DE_CONSULTA = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 /** Cuánto se espera la respuesta de `/cupo` la primera vez. */
 export const TOPE_CUPO_MS = 6_000;
+
+/** La consulta de `/cupo` con el hash de un sello que falló: si no llega, se usa lo que ya se sabía, así que no vale esperar tanto. */
+export const TOPE_CUPO_DEL_INTENTO_MS = 3_000;
 /**
  * Cuánto se espera después de una vez que no contestó a tiempo: con el servicio caído, la pantalla espera el tope entero
  * una sola vez por carga y no en cada chequeo. Una respuesta cualquiera vuelve al tope de siempre.
@@ -256,14 +259,14 @@ export function porteroDevuelveLosSellosTardios(g: string): boolean {
  * a la cuenta), `devuelve` (la promesa de arriba, recién leída) y `quedan` (los sellos que le quedan a la cuenta, o `null`
  * si no se supo: lo que decide si se la invita a sellar otra vez). Pregunta a `/cupo` sin la caché y con el hash del sello
  * que el sitio mandó. Con un portero de antes, que ignora el hash, `devuelto` es `false`: nunca se dice que algo volvió
- * sin que el portero lo haya dicho de ese intento. Si no contesta o contesta algo que no se entiende, es `null` y quien
+ * sin que el portero lo haya dicho de ese intento. Si no contesta o contesta algo que no se entiende (un 429, un 5xx, un cuerpo ilegible), es `null`, no toca lo que se sabía y quien
  * llama usa lo que ya sabía (`porteroDevuelveLosSellosTardios`).
  */
 export async function devolucionDeEsteIntento(g: string, hash: string, o: OpcionesDeEstado = {}): Promise<{ devuelto: boolean; devuelve: boolean; quedan: number | null } | null> {
   const { url } = configDe(o);
   if (!url || !g || !/^[0-9a-f]{64}$/i.test(hash)) return null;
   const control = new AbortController();
-  const reloj = setTimeout(() => control.abort(), TOPE_CUPO_MS);
+  const reloj = setTimeout(() => control.abort(), TOPE_CUPO_DEL_INTENTO_MS);
   try {
     const r = await (o.fetch ?? fetch)(`${url}/v1/patrocinio/cupo?cuenta=${encodeURIComponent(g)}&hash=${hash.toLowerCase()}`, { method: "GET", cache: "no-store", signal: control.signal });
     let cuerpo: unknown = null;
@@ -272,8 +275,10 @@ export async function devolucionDeEsteIntento(g: string, hash: string, o: Opcion
     } catch {
       /* sin cuerpo que se entienda */
     }
-    anotarLectura(g, r.status, cuerpo);
+    // Solo una 200 legible cambia lo que se sabía: un 429, un 5xx o un cuerpo que no se entiende no borran la promesa
+    // de antes de esta cuenta (que sigue valiendo por `VIGENCIA_DE_LA_PROMESA_MS`).
     if (r.status !== 200 || !cuerpo || typeof cuerpo !== "object") return null;
+    anotarLectura(g, r.status, cuerpo);
     const c = cuerpo as { devuelve?: unknown; devuelto?: unknown };
     const cupo = leerCupo(r.status, cuerpo);
     return { devuelto: c.devuelto === true, devuelve: c.devuelve === true, quedan: cupo.rige === "portero" ? cupo.cupo.sellos.quedan : null };

@@ -733,7 +733,7 @@ export class Cupos {
 
   /**
    * Si un sello tardío NUEVO de esta cuenta volvería solo. Es solo la promesa para lo que viene, y nunca dice que algo
-   * ya volvió (eso es `devolvioReciente`). Es `false` con el tope de la cuenta o el general lleno, con la tabla del tope
+   * ya volvió (eso es `devueltoEste`). Es `false` con el tope de la cuenta o el general lleno, con la tabla del tope
    * de cada sorteo sin crear, y con cualquier fila de la cuenta en `sorteos_devueltos` dentro de la ventana de
    * `VENTANA_MISMO_SORTEO_MS`, devuelta o apartada: `/cupo` no recibe la huella de la próxima lista, así que no puede
    * descartar que choque con la regla de una devolución por sorteo.

@@ -126,17 +126,32 @@ describe("lo que el portero dice del sello que falló (devolucionDeEsteIntento)"
     }
   });
 
-  it("si no llega, o llega un error del portero, es null y no queda la bandera de antes", async () => {
+  it("si no llega o llega un no (429, 500, 503, un cuerpo ilegible), es null y queda la promesa de antes de esa cuenta", async () => {
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
     const caido = vi.fn(async () => {
       throw new TypeError("Failed to fetch");
     });
     expect(await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: caido })).toBeNull();
-    // Un corte no enseña nada: queda lo que se sabía.
+    for (const estado of [429, 500, 503]) {
+      expect(await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: contesta(estado, { motivo: "cupo-ip", devuelto: true }) }), String(estado)).toBeNull();
+      expect(p.porteroDevuelveLosSellosTardios(G), String(estado)).toBe(true);
+    }
+    const ilegible = vi.fn(async () => new Response("no es json", { status: 200 }));
+    expect(await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: ilegible })).toBeNull();
     expect(p.porteroDevuelveLosSellosTardios(G)).toBe(true);
-    expect(await p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: contesta(503, { motivo: "apagado", devuelto: true }) })).toBeNull();
-    // Un error del portero, en cambio, borra lo que se sabía.
-    expect(p.porteroDevuelveLosSellosTardios(G)).toBe(false);
+  });
+
+  it("no espera más de 3 segundos", async () => {
+    vi.useFakeTimers();
+    try {
+      const colgado = vi.fn((_u: unknown, init?: RequestInit) => new Promise<Response>((_ok, no) => init?.signal?.addEventListener("abort", () => no(new DOMException("abort", "AbortError")))));
+      const espera = p.devolucionDeEsteIntento(G, HASH, { url: URL, fetch: colgado });
+      vi.advanceTimersByTime(p.TOPE_CUPO_DEL_INTENTO_MS);
+      expect(await espera).toBeNull();
+      expect(p.TOPE_CUPO_DEL_INTENTO_MS).toBe(3_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sin dirección del portero, sin cuenta o con un hash que no es un hash, no pregunta nada", async () => {
