@@ -461,6 +461,97 @@ describe("los pasos", () => {
   });
 });
 
+describe("la tarjeta chica del paso 1", () => {
+  it("va arriba del formulario y muestra la marca con sus iniciales y el color de la campaña", () => {
+    crear();
+    const chica = q("#ccp-mini");
+    expect(chica.parentElement).toBe(q(".ccp-paso .ccp-cuerpo"));
+    expect(q(".ccp-cuerpo").firstElementChild).toBe(chica);
+    // Sin nada escrito la marca va de muestra, como en el resumen del último paso, y la placa espera sus iniciales.
+    expect(texto("#ccp-mini .ccp-mini-nombre")).toBe("Tu marca");
+    expect(q("#ccp-mini .ccp-mini-nombre").classList.contains("ccp-muestra")).toBe(true);
+    expect(texto("#ccp-mini .ccp-mini-iniciales")).toBe("");
+    expect(chica.style.getPropertyValue("--cmp-acento")).toBe("var(--magenta)");
+  });
+
+  it("cambia al escribir la marca, sin volver a dibujar el paso que deja el teclado en su campo", () => {
+    crear();
+    const campo = q("#ccp-nombre");
+    escribir("ccp-nombre", "Alcancía Andina");
+    expect(texto("#ccp-mini .ccp-mini-nombre")).toBe("Alcancía Andina");
+    expect(texto("#ccp-mini .ccp-mini-iniciales")).toBe("AA");
+    expect(q("#ccp-nombre")).toBe(campo);
+    escribir("ccp-nombre", "Banco de la Plaza");
+    expect(texto("#ccp-mini .ccp-mini-nombre")).toBe("Banco de la Plaza");
+    expect(texto("#ccp-mini .ccp-mini-iniciales")).toBe("BP");
+  });
+
+  it("toma el color en cuanto se elige uno y lo deja en la franja de la tarjeta", () => {
+    crear();
+    clic("ccp-color-verde");
+    expect(q("#ccp-mini").style.getPropertyValue("--cmp-acento")).toBe("var(--cmp-verde)");
+    clic("ccp-color-morado");
+    expect(q("#ccp-mini").style.getPropertyValue("--cmp-acento")).toBe("var(--cmp-morado)");
+  });
+
+  it("muestra el premio de muestra y cambia al cambiarlo, al volver del paso 2 al paso 1", () => {
+    crear();
+    escribir("ccp-nombre", "Alcancía Andina");
+    expect(texto("#ccp-mini .ccp-mini-premio")).toBe("Tu premio");
+    expect(q("#ccp-mini .ccp-mini-premio").classList.contains("ccp-muestra")).toBe(true);
+    clic("ccp-seguir");
+    clic("ccp-monto-40");
+    clic("ccp-ir-1");
+    expect(texto("#ccp-mini .ccp-mini-premio")).toBe("40 dólares digitales");
+    expect(q("#ccp-mini .ccp-mini-premio").classList.contains("ccp-muestra")).toBe(false);
+    clic("ccp-ir-2");
+    clic("ccp-monto-200");
+    clic("ccp-ganan-mas");
+    clic("ccp-ir-1");
+    expect(texto("#ccp-mini .ccp-mini-premio")).toBe("2 premios de 200 dólares digitales");
+  });
+
+  it("en una campaña de personas muestra el premio que se escribe", () => {
+    crear({ identidad: "persona" });
+    escribir("ccp-nombre", "Alcancía Andina");
+    expect(texto("#ccp-mini .ccp-mini-premio")).toBe("Tu premio");
+    clic("ccp-seguir");
+    escribir("ccp-premio-mano", "Auriculares");
+    clic("ccp-ir-1");
+    expect(texto("#ccp-mini .ccp-mini-premio")).toBe("Auriculares");
+    expect(q("#ccp-mini .ccp-mini-premio").classList.contains("ccp-muestra")).toBe(false);
+  });
+
+  it("con el logo subido la placa lo muestra en lugar de las iniciales, y al quitarlo vuelven", async () => {
+    crear();
+    escribir("ccp-nombre", "Alcancía Andina");
+    elegirArchivo("ccp-logo-archivo", "x", "logo.png", "image/png");
+    await asentar();
+    expect(q("#ccp-mini .ccp-mini-logo").getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    expect(existe("#ccp-mini .ccp-mini-iniciales")).toBe(false);
+    clic("ccp-logo-quitar");
+    expect(existe("#ccp-mini .ccp-mini-logo")).toBe(false);
+    expect(texto("#ccp-mini .ccp-mini-iniciales")).toBe("AA");
+  });
+
+  it("se va del paso 1: no se muestra en los demás pasos", () => {
+    crear();
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-seguir");
+    expect(existe("#ccp-mini")).toBe(false);
+    clic("ccp-ir-1");
+    expect(existe("#ccp-mini")).toBe(true);
+  });
+
+  it("se dice en los dos idiomas", () => {
+    h.lang = "en";
+    crear();
+    expect(texto("#ccp-mini .ccp-mini-nombre")).toBe("Your brand");
+    expect(texto("#ccp-mini .ccp-mini-premio")).toBe("Your prize");
+    expect(q("#ccp-mini").getAttribute("aria-label")).toBe("How your people see it");
+  });
+});
+
 describe("la vista en vivo", () => {
   it("escribir el nombre manda a la vista una campaña con ese nombre", () => {
     const m = crear();

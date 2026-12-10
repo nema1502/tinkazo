@@ -12,7 +12,7 @@ import { fechaTexto, horaTexto, premiosTexto, textoDelPremio } from "../formato"
 import type { Bilingue, ColorDeCampana, TipoDePaso } from "../modelo";
 import { direccionDelPanel } from "../direccion-del-panel";
 import { sustituir } from "../sustituir";
-import type { TarjetaDeCampana } from "../tarjeta-para-compartir";
+import { iniciales, type TarjetaDeCampana } from "../tarjeta-para-compartir";
 import { PANTALLAS, VISTA_LISTA, VISTA_PREVIA, type MensajeDeVista, type PantallaDeVista } from "../vista-protocolo";
 import {
   armarCampana,
@@ -552,6 +552,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const columna = el("div", "ccp-col");
   const arriba = el("nav", "ccp-arriba");
   const seccion = el("section", "ccp-paso");
+  // La tarjeta chica del paso 1: se crea una sola vez y se vuelve a llenar, para que cambie al escribir sin dibujar el paso.
+  const chica = el("div", "ccp-mini");
+  chica.id = "ccp-mini";
   const barra = el("div", "ccp-accion");
   columna.append(arriba, seccion, barra);
   const vista = el("aside", "ccp-vista");
@@ -753,8 +756,60 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /* --- los pasos --- */
 
+  /**
+   * El premio de la tarjeta chica, como el del resumen del último paso, y si todavía es el de muestra: en una campaña de personas
+   * es lo que se escribió y en las demás los montos elegidos.
+   */
+  function premioDeLaChica(): { texto: string; muestra: boolean } {
+    if (f.premioEnMano === undefined) {
+      return f.monto === null
+        ? { texto: tx("ccMuestraPremio"), muestra: true }
+        : { texto: premiosTexto(premios(), deps.idioma()), muestra: false };
+    }
+    const escrito = f.premioEnMano.trim();
+    // Todavía sin escribir: va el premio de muestra, nunca un monto que nadie eligió.
+    if (escrito === "") return { texto: tx("ccMuestraPremio"), muestra: true };
+    const sinMontos = Array.from({ length: f.ganan }, () => 0n);
+    return { texto: textoDelPremio({ premios: sinMontos, premioEnMano: { es: escrito, en: escrito } }, deps.idioma()), muestra: false };
+  }
+
+  /**
+   * La tarjeta chica del paso 1: la campaña en miniatura arriba del formulario, con la marca (su logo o sus iniciales), el color y
+   * el premio. Se llena de nuevo en cada cambio sin dibujar el paso, para que siga el teclado de quien escribe. En la laptop no se
+   * muestra, que la esconde la hoja: ahí la vista en vivo ya está al lado.
+   */
+  function pintarChica(): void {
+    // El color de la campaña es el acento de la vista, el mismo que usa el celular de la gente. Sin color, el magenta del sitio.
+    chica.style.setProperty("--cmp-acento", f.color === null ? "var(--magenta)" : `var(--cmp-${f.color})`);
+    chica.setAttribute("role", "group");
+    chica.setAttribute("aria-label", tx("ccVistaTitulo"));
+    const marca = el("div", "ccp-mini-marca");
+    const placa = el("span", "ccp-mini-placa");
+    if (f.logo) {
+      const logo = el("img", "ccp-mini-logo");
+      // El nombre va al lado: el logo no lo repite.
+      logo.alt = "";
+      logo.src = ["data:", f.logo.tipo, ";base64,", f.logo.datos].join("");
+      placa.append(logo);
+    } else {
+      // Sin logo, las iniciales del nombre. Sin nombre todavía la placa queda vacía y el color ya se ve.
+      placa.append(el("span", "ccp-mini-iniciales", iniciales(f.nombre)));
+    }
+    const nombre = f.nombre.trim();
+    const dicho = el("strong", "ccp-mini-nombre", nombre === "" ? tx("ccMuestraMarca") : nombre);
+    if (nombre === "") dicho.classList.add("ccp-muestra");
+    marca.append(placa, dicho);
+    const premio = premioDeLaChica();
+    const linea = el("p", "ccp-mini-premio", premio.texto);
+    if (premio.muestra) linea.classList.add("ccp-muestra");
+    chica.replaceChildren(marca, linea);
+  }
+
   function paso1(): HTMLElement {
     const b = el("div", "ccp-cuerpo");
+    // Arriba del formulario, la campaña en chiquito: la marca, su color y el premio, al día mientras se escribe.
+    pintarChica();
+    b.append(chica);
     b.append(
       campo(tx("ccNombre"), "ccp-nombre", entrada("ccp-nombre", f.nombre, MAXIMO_DEL_NOMBRE, (v) => cambiar({ t: "nombre", valor: v }, false))),
     );
@@ -1837,7 +1892,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (a.t !== "ir") guardarPronto();
     agendarEnvio();
     if (repintar) pintarTodo();
-    else pintarAccion();
+    else {
+      pintarAccion();
+      // Lo escrito en el paso 1 se ve en la tarjeta chica sin dibujar el paso de nuevo, que cerraría el teclado.
+      if (chica.isConnected) pintarChica();
+    }
   }
 
   function ir(paso: NumeroDePaso): void {

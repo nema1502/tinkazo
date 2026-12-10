@@ -14,7 +14,7 @@ vi.mock("./campana/campana.css", () => ({}));
 vi.mock("./campana/crear.css", () => ({}));
 vi.mock("./campana/bandera", () => ({ campanasActivo: () => h.activa }));
 // El dibujo de la tarjeta se baja al llegar al último paso: acá no hay lienzo, y no hace falta.
-vi.mock("./campana/tarjeta-para-compartir", () => ({ tarjetaPng: async () => null }));
+vi.mock("./campana/tarjeta-para-compartir", () => ({ tarjetaPng: async () => null, iniciales: () => "AA" }));
 vi.mock("./idioma", () => {
   const palabra = (l: "es" | "en", k: string): string => TEXTOS_CREAR_CAMPANA[l][k] ?? TEXTOS_CAMPANA[l][k] ?? (k === "navMas" ? "Más" : k);
   return {
