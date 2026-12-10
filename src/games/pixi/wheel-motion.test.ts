@@ -575,12 +575,15 @@ describe("ruleta: el avance después de la parada falsa con quien ya ganó", () 
   ] as [string, TiemposGiro][])("%s: se destraba antes si hace falta, frena parejo y llega despacio", (_nombre, ti) => {
     // Revisión de la rama, vuelta 5: después del amague la rueda avanzaba con una joroba en tiempo fijo, y con una racha de
     // tomados frenaba en seco (41,6 gajos por segundo cada segundo en un Siguiente premio, 53,5 en la cadena). Ahora frena
-    // como el último tramo, y si el avance es largo la parada se acorta hasta `PAUSA_MINIMA` (`soltarDelAmague`).
+    // como el último tramo, y si el avance es largo la parada se acorta hasta `PAUSA_MINIMA` (`soltarDelAmague`). Y si ni
+    // así entra, ese giro no amaga (`sinAmague`): se arma sin parada falsa y termina con la traba de siempre.
     const fallas: string[] = [];
     let normal = 0;
-    const conTomados: { caso: string; frena: number; apretado: boolean; cadena: boolean }[] = [];
+    /** Lo que frena cada giro que se ve con quien ya ganó y el arco del amague: con amague, o sin él si no entraba. */
+    const vistos: { caso: string; frena: number }[] = [];
     let acortadas = 0;
     let largos = 0;
+    let sinAmague = 0;
     for (const [n, rep] of ruedas) {
       for (const [patron, tomar] of patrones) {
         for (let seed = 1; seed <= 100; seed++) {
@@ -589,13 +592,30 @@ describe("ruleta: el avance después de la parada falsa con quien ya ganó", () 
             const tomados = tomar(rngOf(seed + 9000), (seed * 7) % ciclo, ciclo);
             const r = giroCon(n, rep, seed, falsa, ti, tomados);
             const caso = `n ${n}${rep > 1 ? ` con ${rep} gajos cada una` : ""}, ${patron}, semilla ${seed}${falsa ? " con amague" : ""}`;
-            if (!tomados.size) {
-              // Sin nadie tomado, la parada falsa de siempre, cuadro por cuadro; y lo que frena un giro normal, con amague o sin él.
+            if (!tomados.size || (!falsa && !r.m.forzado)) {
+              // Lo que frena un giro normal: sin nadie tomado, con amague o sin él, y con tomados sin amague ni el caso raro.
               normal = Math.max(normal, frenadoMaximo(r.m, ti));
-              if (falsa && (r.m.destraba !== ti.hold + ti.falsa || r.m.formaAlFinal !== 1 || r.m.amagueApretado)) fallas.push(`${caso}: sin nadie tomado, la parada falsa cambió`);
+              if (!tomados.size && falsa && (r.m.destraba !== ti.hold + ti.falsa || r.m.formaAlFinal !== 1 || r.m.sinAmague)) fallas.push(`${caso}: sin nadie tomado, la parada falsa cambió`);
               continue;
             }
-            if (!falsa || r.m.seQueda) continue;
+            // Una parada falsa pide dos o más todavía en juego, como en `planGiro`.
+            if (!falsa || tomados.size >= ciclo - 1) continue;
+            if (r.m.sinAmague) {
+              // No entra ni con la parada más corta: quien arma el giro lo vuelve a armar sin amague, con la traba de siempre.
+              sinAmague++;
+              if (patron === "como en la cadena") fallas.push(`${caso}: como en la cadena deja de amagar`);
+              const t = giroCon(n, rep, seed, false, ti, tomados);
+              if (t.quien(t.gajo(ti.lock)) !== t.ganador) fallas.push(`${caso}, sin amague: no para en el ganador`);
+              if (tomados.has(t.quien(t.gajo(ti.hold)))) fallas.push(`${caso}, sin amague: se traba en quien ya ganó`);
+              if (t.m.forma < 1 - 1e-9) fallas.push(`${caso}, sin amague: forma ${t.m.forma}`);
+              if (t.m.speed(ti.lock - 0.2) >= 1.5) fallas.push(`${caso}, sin amague: 0,2 s antes de pararse va a ${t.m.speed(ti.lock - 0.2).toFixed(2)}`);
+              vistos.push({ caso: `${caso}, sin amague`, frena: frenadoMaximo(t.m, ti) });
+              continue;
+            }
+            if (r.m.seQueda) {
+              vistos.push({ caso, frena: frenadoMaximo(r.m, ti) });
+              continue;
+            }
             if (r.quien(r.gajo(ti.lock)) !== r.ganador) fallas.push(`${caso}: no para en el ganador`);
             if (tomados.has(r.quien(r.gajo(ti.hold)))) fallas.push(`${caso}: amaga en quien ya ganó`);
             const pausa = r.m.destraba - ti.hold;
@@ -617,23 +637,18 @@ describe("ruleta: el avance después de la parada falsa con quien ya ganó", () 
             // La forma de 1 en adelante, y despacio al final: 0,2 s antes de pararse, a menos de 1,5 gajos por segundo.
             if (r.m.formaAlFinal < 1) fallas.push(`${caso}: forma ${r.m.formaAlFinal}`);
             if (r.m.speed(ti.lock - 0.2) >= 1.5) fallas.push(`${caso}: 0,2 s antes de pararse va a ${r.m.speed(ti.lock - 0.2).toFixed(2)} gajos por segundo`);
-            // Si no entra ni con la parada más corta, usa la más corta.
-            if (r.m.amagueApretado && Math.abs(pausa - PAUSA_MINIMA * ti.falsa) > 1e-9) fallas.push(`${caso}: no entra y no usa la parada más corta`);
-            conTomados.push({ caso, frena: frenadoMaximo(r.m, ti), apretado: r.m.amagueApretado, cadena: patron === "como en la cadena" });
+            vistos.push({ caso, frena: frenadoMaximo(r.m, ti) });
           }
         }
       }
     }
     expect(fallas.slice(0, 5)).toEqual([]);
-    // Lo que entra (con la parada de siempre o acortada) nunca frena más que el giro normal que más frena en estos tramos.
-    // Lo que no entra ni con la parada más corta (rachas muy largas, solo con muchos tomados) queda aparte: llega despacio
-    // al final, pero frena más; está contado en docs/juegos.md.
-    const peor = conTomados.filter((c) => !c.apretado).reduce((a, b) => (b.frena > a.frena ? b : a), { caso: "ninguno", frena: 0 });
+    // Ninguno de los que se ven, con amague o sin él, frena más que el giro normal que más frena en estos tramos.
+    const peor = vistos.reduce((a, b) => (b.frena > a.frena ? b : a), { caso: "ninguno", frena: 0 });
     expect(peor.frena, `${peor.caso}: frena ${peor.frena.toFixed(2)} contra ${normal.toFixed(2)} de un giro normal`).toBeLessThanOrEqual(normal);
-    // Como en la cadena, con uno o dos tomados, entra siempre.
-    expect(conTomados.filter((c) => c.cadena && c.apretado).map((c) => c.caso)).toEqual([]);
-    // Y la prueba mira lo que dice mirar: avances largos y paradas acortadas.
+    // Y la prueba mira lo que dice mirar: avances largos, paradas acortadas y giros que dejan de amagar.
     expect(largos).toBeGreaterThan(100);
     expect(acortadas).toBeGreaterThan(20);
+    expect(sinAmague).toBeGreaterThan(20);
   });
 });

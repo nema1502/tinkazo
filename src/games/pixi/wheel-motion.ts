@@ -163,10 +163,12 @@ export interface WheelMotion {
    */
   formaAlFinal: number;
   /**
-   * Con quien ya ganó, si el avance después de la parada falsa no entra ni con la parada más corta (`PAUSA_MINIMA`): llega
-   * igual despacio al final, pero frena más que un giro normal. Pasa solo con rachas muy largas de tomados.
+   * Con parada falsa y quien ya ganó: si este giro no puede amagar, porque después del amague el avance podría correr
+   * tanto que no entraría en el frenado de un giro normal ni con la parada más corta (`PAUSA_MINIMA`). Quien arma el giro
+   * lo vuelve a armar sin parada falsa, con la traba de siempre (`planGiro` en `wheel-lugares.ts`): un amague que después
+   * corre quince gajos o más no se lee como susto sino como otro arranque.
    */
-  amagueApretado: boolean;
+  sinAmague: boolean;
 }
 
 export interface WheelMotionInput {
@@ -304,8 +306,8 @@ interface Suelta {
  * Se queda con la parada más larga, y con ella la forma más pareja, que llegue 0,2 s antes de pararse a `FIN_SUAVE` o
  * menos sin frenar más que un giro normal (el 95 % de lo que frena como mucho el último tramo sin nadie tomado: la forma
  * `Q_MAX` arrancando con `L_TOPE` por recorrer). La parada se acorta de a un 1 % de la de siempre hasta `PAUSA_MINIMA`, y
- * el giro termina a la misma hora. Si ni así entra (`apretado`), la parada más corta y la forma que menos frena llegando
- * despacio al final.
+ * el giro termina a la misma hora. Si ni así entra (`apretado`), ese giro no amaga (`sinAmague`, en `planWheelMotion`):
+ * lo que devuelve para ese caso (la parada más corta y la forma que menos frena) no llega a verse.
  */
 function soltarDelAmague(despues: number, ti: Readonly<TiemposGiro>): Suelta {
   const hasta = ti.lock - ti.hold;
@@ -378,6 +380,8 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   let partes: DosPartes | null = null;
   /** Con parada falsa y quien ya ganó, el avance después de destrabarse. */
   let suelta: Suelta | null = null;
+  /** Con parada falsa y quien ya ganó, si este giro no puede amagar. */
+  let sinAmague = false;
   /**
    * Con `evitar`, cuando ya se decidió que avanza: el `kl`-ésimo gajo libre de otros, el que pidió el azar, como sin
    * tomados (si no hay tantos, el último que haya). Entra con lo que le falta, sumando vueltas enteras si hace falta y
@@ -440,6 +444,20 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     // Con `evitar` pero nadie tomado, la de siempre.
     const hayTomados = Array.from({ length: segs - 1 }, (_, i) => i + 1).some(tomado);
     if (hayTomados && !seQueda) suelta = soltarDelAmague(despues, ti);
+    // Con quien ya ganó, si después del amague el avance podría correr tanto que no entra en el frenado de un giro normal,
+    // este giro no amaga (`sinAmague`): quien lo arma lo vuelve a armar con la traba de siempre (`planGiro`). Se mira lo
+    // que se ve desde el señuelo, se quede o avance: hasta el segundo gajo sin apagar después de él, con la flecha en lo
+    // peor de los dos gajos. Mirar solo el avance que tocaba dejaría a la vista amagues delante de una racha larga que se
+    // quedan siempre, y el señuelo diría quién gana.
+    if (hayTomados) {
+      let i = 0;
+      let vistos = 0;
+      while (vistos < 2 && i < segs) {
+        i++;
+        if (!o.evitar?.(k - i)) vistos++;
+      }
+      sinAmague = soltarDelAmague(i + 0.8 - 0.15, ti).apretado || (suelta?.apretado ?? false);
+    }
   } else {
     // Sin parada falsa, la rueda llega a trabarse y se sigue arrastrando: la
     // mitad de las veces se queda en ese gajo, y si no pasa al siguiente o,
@@ -586,6 +604,6 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     forma: q,
     destraba: a,
     formaAlFinal,
-    amagueApretado: suelta?.apretado ?? false,
+    sinAmague,
   };
 }

@@ -192,6 +192,77 @@ describe("el plan de cada giro", () => {
     expect(azarDelLugar(ronda, 2)()).not.toBe(azarDelLugar(ronda, 3)());
     expect(azarDelLugar(ronda, 2)()).toBe(azarDelLugar(ronda, 2)());
   });
+
+  /** Lo que más frena en el último tramo, en gajos por segundo cada segundo, mirado cada 1/240 s. */
+  const frenado = (g: PlanDeGiro): number => {
+    let max = 0;
+    for (let t = g.tiempos.creep; t + 1 / 240 <= g.tiempos.lock; t += 1 / 240) max = Math.max(max, (g.mov.speed(t) - g.mov.speed(t + 1 / 240)) * 240);
+    return max;
+  };
+
+  it("con un avance largo después de quien ya ganó no amaga: termina con la traba de siempre en el gajo del ganador", () => {
+    // Vuelta 5 de la revisión de la rama: un amague que después corre quince gajos o más no se lee como susto sino como otro
+    // arranque, y no entra en el frenado de un giro normal. Ese giro no amaga (`sinAmague` en wheel-motion.ts). Se mira en
+    // los últimos Siguiente premio, con casi todos los premios dados.
+    const gen = sembrar(4242);
+    let sustos = 0;
+    let sinAmague = 0;
+    let normal = 0;
+    let peor = 0;
+    for (const n of [12, 18, 24, 40]) {
+      const rueda = ruedaDe(n);
+      for (let i = 0; i < 50; i++) {
+        const ronda = hex(gen);
+        const todos = ganadores(ronda, n, n - 1);
+        normal = Math.max(normal, frenado(planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: todos[0] as number })));
+        for (let lugar = Math.max(2, n - 10); lugar <= todos.length; lugar++) {
+          const tomados = new Set(todos.slice(0, lugar - 1));
+          const ganador = todos[lugar - 1] as number;
+          const g = planGiro({ rng: azarDelLugar(ronda, lugar), rueda, ganador, tomados });
+          if (g.arco !== "susto" || n - tomados.size < 2) {
+            // Lo que frena un giro de siempre, también con quien ya ganó, salvo el caso raro.
+            if (!g.mov.forzado) normal = Math.max(normal, frenado(g));
+            continue;
+          }
+          sustos++;
+          peor = Math.max(peor, frenado(g));
+          if (g.falsa) {
+            expect(g.mov.sinAmague).toBe(false);
+            continue;
+          }
+          sinAmague++;
+          const caso = `n ${n}, lugar ${lugar}, ronda ${ronda.slice(0, 8)}`;
+          // Sin amague: se traba en un gajo que no es de quien ya ganó y para en quien gana, despacio y con la forma de siempre.
+          expect(g.mov.sinAmague, caso).toBe(false);
+          expect(gajoTomado(rueda, Math.floor(flecha(g, g.tiempos.hold)), tomados), caso).toBe(false);
+          expect(personasDe(rueda, unidadDe(rueda, Math.floor(flecha(g, g.tiempos.lock)))), caso).toContain(ganador);
+          expect(g.mov.forma, caso).toBeGreaterThanOrEqual(1 - 1e-9);
+          expect(g.mov.speed(g.tiempos.lock - 0.2), caso).toBeLessThan(1.5);
+        }
+      }
+    }
+    // Ninguno, con amague o sin él, frena más que el giro de siempre que más frena en las mismas rondas y con quien ya ganó.
+    expect(peor).toBeLessThanOrEqual(normal);
+    // Y la prueba mira lo que dice mirar: sustos que dejan de amagar, y muchos más que amagan igual.
+    expect(sinAmague).toBeGreaterThan(10);
+    expect(sustos).toBeGreaterThan(5 * sinAmague);
+  });
+
+  it("sin nadie tomado, el arco del susto amaga siempre: la regla de los avances largos no cambia nada", () => {
+    const gen = sembrar(2424);
+    let sustos = 0;
+    for (const n of [5, 18, 60]) {
+      const rueda = ruedaDe(n);
+      for (let i = 0; i < 200; i++) {
+        const ronda = hex(gen);
+        const g = planGiro({ rng: sembrar(semillaDe(ronda)), rueda, ganador: ganadores(ronda, n, 1)[0] as number });
+        expect(g.falsa).toBe(g.arco === "susto");
+        expect(g.mov.sinAmague).toBe(false);
+        if (g.falsa) sustos++;
+      }
+    }
+    expect(sustos).toBeGreaterThan(50);
+  });
 });
 
 describe("el gajo trabado y el señuelo no dependen de qué vecinos están tomados", () => {

@@ -70,7 +70,10 @@ export function azarDelLugar(ronda: string, k: number): () => number {
 /** El plan de un giro: lo que el juego necesita para contarlo. */
 export interface PlanDeGiro {
   arco: Arc;
-  /** El arco susto: la parada falsa. */
+  /**
+   * Si amaga (la parada falsa): con el arco susto y dos o más que todavía pueden ganar, salvo que con quien ya ganó el avance
+   * después del amague pudiera correr tanto que no entra en el frenado de un giro normal (`sinAmague` en `wheel-motion.ts`).
+   */
   falsa: boolean;
   /** El puesto de la lista que gana este giro. */
   ganador: number;
@@ -103,14 +106,16 @@ export interface EntradaDeGiro {
  * no viene dado), en cuál de los gajos de quien gana para, dónde cae dentro de ese gajo y cómo gira hasta ahí. El primer
  * giro de un show gasta el `S.rng` exactamente como antes de la cadena.
  *
- * Amaga (la parada falsa) si el arco es susto y quedan dos o más que todavía pueden ganar.
+ * Amaga (la parada falsa) si el arco es susto y quedan dos o más que todavía pueden ganar, salvo que con quien ya ganó el
+ * avance después del amague pudiera correr tanto que no entra en el frenado de un giro normal: ese giro termina con la
+ * traba de siempre.
  */
 export function planGiro(o: EntradaDeGiro): PlanDeGiro {
   const { rng, rueda: r, ganador } = o;
   const { n, segs, rep, grupos } = r;
   const tomados = o.tomados ?? new Set<number>();
   const story = writeStory(rng, Math.max(2, n), ganador % Math.max(2, n));
-  const falsa = story.arc === "susto" && n - tomados.size >= 2;
+  const susto = story.arc === "susto" && n - tomados.size >= 2;
   const unidad = grupos ? gajoDe(grupos, ganador) : ganador;
   const startSeg = o.startSeg ?? rng() * segs;
   const winSeg = grupos ? unidad : ganador + n * Math.floor(rng() * rep);
@@ -120,7 +125,14 @@ export function planGiro(o: EntradaDeGiro): PlanDeGiro {
   const evitar = tomados.size ? (k: number): boolean => gajoTomado(r, Math.floor(landing) - k, tomados) : undefined;
   // Lo que avanza después de trabarse se cuenta en gajos libres de otros: ni tomados ni de quien gana (`wheel-motion.ts`).
   const propio = (k: number): boolean => unidadDe(r, Math.floor(landing) - k) === unidad;
-  const mov = planWheelMotion({ segs, ciclo: grupos ? segs : n, startSeg, landing, falsa, rng, tiempos, ...(evitar ? { evitar, propio } : {}) });
+  const giro = (falsa: boolean): WheelMotion =>
+    planWheelMotion({ segs, ciclo: grupos ? segs : n, startSeg, landing, falsa, rng, tiempos, ...(evitar ? { evitar, propio } : {}) });
+  let mov = giro(susto);
+  // Con quien ya ganó, si después del amague el avance podría correr tanto que no entra en el frenado de un giro normal,
+  // ese giro no amaga: se arma otra vez, con el mismo azar que sigue, y termina con la traba de siempre (`sinAmague` en
+  // `wheel-motion.ts`). Sin nadie tomado no pasa nunca, y el giro es el de siempre.
+  const falsa = susto && !mov.sinAmague;
+  if (susto && !falsa) mov = giro(false);
   return { arco: story.arc, falsa, ganador, unidad, startSeg, winSeg, landing, mov, tiempos, tomados };
 }
 
