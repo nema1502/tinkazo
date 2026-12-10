@@ -304,6 +304,29 @@ describe("el premio en mano al firmar", () => {
     expect(() => firmarComoTinkazo({ identidad: undefined, premios: ["0"] })).toThrow(/premios/);
   });
 
+  it("al firmar, el premio en mano pasa por la regla estricta: una mitad de emoji suelta no se firma y sesenta emojis sí", () => {
+    const sesenta = "\u{1F381}".repeat(60);
+    expect(sesenta).toHaveLength(120);
+    expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: { es: sesenta, en: sesenta } }), AHORA)).toEqual({ ok: true });
+    const firmada = firmarComoTinkazo({ ...MANO, premio_en_mano: { es: sesenta, en: sesenta } });
+    expect(leerCampanaFirmada(firmada, publicaHex, AHORA)).toMatchObject({ ok: true, identidad: "persona" });
+    expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: { es: `${sesenta}\u{1F381}`, en: "b" } }), AHORA)).toEqual({
+      ok: false,
+      quien: "sala",
+      campo: "premio_en_mano",
+      motivo: "forma",
+    });
+    for (const premio of [{ es: "Auriculares\uD83D", en: "Headphones" }, { es: "Auriculares", en: "\uDE00Headphones" }]) {
+      expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: premio }), AHORA), JSON.stringify(premio)).toEqual({
+        ok: false,
+        quien: "sala",
+        campo: "premio_en_mano",
+        motivo: "forma",
+      });
+      expect(() => firmarComoTinkazo({ ...MANO, premio_en_mano: premio }), JSON.stringify(premio)).toThrow(/premio_en_mano/);
+    }
+  });
+
   it("el firmador y el armador validan lo mismo: lo que leen la sala y el sitio, sin ninguna regla de más", () => {
     expect(validarCampanaParaElFirmador(cruda({ identidad: "persona" }), AHORA)).toEqual({ ok: true });
     expect(validarCampanaParaFirmar(cruda({ identidad: "persona" }), AHORA)).toEqual({ ok: true });
