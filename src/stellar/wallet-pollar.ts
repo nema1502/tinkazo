@@ -12,7 +12,7 @@ import { errorKey, esDeRed } from "./errores";
 import { ACTIVACION_TARDA, type FinDelIntento, IntentoDeActivar, VOTO_EN_VUELO_MS, relojDelNavegador } from "./activacion-intento";
 import type { LecturaDeCotizacion, LoQueFalta, PasoDeVerificacion, PrecioDeCarga, QueSeAprueba, RutaDeBolivia } from "./rampa-pollar";
 import { ingresoPlanB } from "./ingreso-bandera";
-import { LEGACY_POLLAR_INTENT_KEY, TOPE_TOKEN_MS, VENTANA_RETOMA_MS, VENTANA_TOKEN_MS, leerMarcaPollar, pollarIntentKey, pollarKeyFor } from "./pollar-config";
+import { CLAVE_CANJES_SIN_RESPUESTA, LEGACY_POLLAR_INTENT_KEY, TOPE_TOKEN_MS, VENTANA_RETOMA_MS, VENTANA_TOKEN_MS, leerMarcaPollar, pollarIntentKey, pollarKeyFor } from "./pollar-config";
 import type { SignedTx, WalletAdapter } from "./wallet";
 import { contarVentanaDeGoogle, marcarEntrada, tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "../ui/contadores";
@@ -647,7 +647,8 @@ export const TOPE_DE_VOTOS_FALLADOS = 2;
  * Lo que la cuenta de la red principal deja en `sessionStorage`, sin datos de la cuenta: los votos fallados de esta
  * pestaña (un número), que este navegador se sumó a la cuenta en esta pestaña, que se mandó un código, y las negativas
  * de esta pestaña de la regla del voto por contenido (un número, `distintas`) y de la regla de la línea del dólar digital
- * (otro número, `distintasLinea`). Se borran al cerrar sesión.
+ * (otro número, `distintasLinea`). También los canjes de cupón que terminaron sin respuesta (`canjesSinRespuesta`): de cada
+ * uno, un resumen de 16 caracteres del par cuenta y código y la hora, nunca la dirección ni el código. Se borran al cerrar sesión.
  */
 export const MARCAS_DE_LA_CUENTA = {
   votos: "tinkazo.cl.votos",
@@ -655,6 +656,7 @@ export const MARCAS_DE_LA_CUENTA = {
   codigo: "tinkazo.cl.codigo",
   distintas: "tinkazo.cl.distintas",
   distintasLinea: "tinkazo.cl.distintas-linea",
+  canjesSinRespuesta: CLAVE_CANJES_SIN_RESPUESTA,
 } as const;
 
 /** El canal con que una pestaña avisa a las otras que la cuenta cambió. El mensaje es `{ tipo: "cambio" }`, sin la dirección. */

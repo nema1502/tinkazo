@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_PASO_CUPON } from "../stellar/cupon-paso-guardado";
-import { probarCon } from "../contar";
 
 /**
  * Cuándo se abre «Dejá tu cuenta lista» (`cuenta-lista-flujo.ts`). En Prueba, con Freighter, en la demo y en el ensayo,
@@ -200,34 +199,19 @@ describe("el sello en modo Oficial", () => {
     expect(salidas.puedePasarAPrueba()).toBe(true);
   });
 
-  it("la salida delegada con la guarda cerrada devuelve falso y no cuenta la etapa de Prueba", async () => {
-    const enviados: unknown[] = [];
-    vi.stubGlobal("location", { hostname: "tinkazo.app", search: "", pathname: "/", hash: "" });
-    vi.stubGlobal("navigator", { doNotTrack: null });
-    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
-      enviados.push(JSON.parse(String(init.body)));
-      return { status: 204 };
-    }));
-    probarCon("https://contador.invalid/v1/contar");
-    try {
-      h.billetera = pollar({ activacion: "lista", proteccion: "no-se-sabe" });
-      h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
-      h.abrir.mockResolvedValue(false);
-      const f = await flujo();
-      await f.cuentaListaParaGrabar("sello");
-      const salidas = h.abrir.mock.calls[0]?.[1] as { pasarAPrueba: () => boolean };
-      // La guarda de verdad cierra con un sorteo sellado sin sortear. La emisión con salidas falsas ya la cubre
-      // `cuenta-lista.test.ts`: acá se comprueba que el flujo le entrega el `false` real y que no sale ningún conteo.
-      h.modo.real = true;
-      h.app.frozen = { round: 1 };
-      h.app.drawn = null;
-      expect(salidas.pasarAPrueba()).toBe(false);
-      await Promise.resolve();
-      expect(enviados).toEqual([]);
-    } finally {
-      probarCon("");
-      vi.unstubAllGlobals();
-    }
+  it("la salida delegada con la guarda cerrada devuelve falso", async () => {
+    h.billetera = pollar({ activacion: "lista", proteccion: "no-se-sabe" });
+    h.estado.mockResolvedValue({ ...TODO, proteccion: "falta" });
+    h.abrir.mockResolvedValue(false);
+    const f = await flujo();
+    await f.cuentaListaParaGrabar("sello");
+    const salidas = h.abrir.mock.calls[0]?.[1] as { pasarAPrueba: () => boolean };
+    // La guarda de verdad cierra con un sorteo sellado sin sortear. Que un `false` no cuente la etapa de Prueba lo prueba
+    // `cuenta-lista.test.ts`, que es donde está el clic que cuenta.
+    h.modo.real = true;
+    h.app.frozen = { round: 1 };
+    h.app.drawn = null;
+    expect(salidas.pasarAPrueba()).toBe(false);
   });
 
   it("el correo de la sesión se lee cuando el paso lo necesita: una sesión retomada lo trae después de abrirse", async () => {

@@ -34,6 +34,12 @@ export const hasPollarKey = (name: NetworkName = network.name, env?: PollarKeyEn
 /** La clave de la marca de entrada de Pollar en este navegador, por red. */
 export const pollarIntentKey = (name: NetworkName): string => `tinkazo.pollar.intent.${name}`;
 
+/**
+ * La marca de los canjes de cupón que terminaron sin respuesta (`ui/cuenta-lista.ts`): un resumen corto del par cuenta y
+ * código con la hora, nunca la dirección ni el código. Está en `MARCAS_DE_LA_CUENTA`, así que cerrar sesión la borra.
+ */
+export const CLAVE_CANJES_SIN_RESPUESTA = "tinkazo.cl.canjes-sin-respuesta";
+
 /** La clave vieja, sin red: solo se lee en Prueba, para no perder la sesión de quien ya entró. */
 export const LEGACY_POLLAR_INTENT_KEY = "tinkazo.pollar.intent";
 
