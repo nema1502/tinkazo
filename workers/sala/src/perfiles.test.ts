@@ -121,10 +121,17 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
     expect(basesDicenQueNoSeGuarda(firmado({ es: "Tinkazo guarda tu correo para tu cuenta.", en: "Your email is stored for your account." }))).toBe(false);
   });
 
-  it("las bases que se escriben solas en una campaña de personas no lo frenan, en ningún idioma", () => {
+  /**
+   * Las bases que escribe el armador, con la marca y el premio ya interpolados en el texto. Lo que se prueba es ese texto: la sala
+   * lee solo `bases` y no mira `empresa` ni `premio_en_mano`, que se firman aparte y aquí van solo para que el archivo sea el de
+   * una campaña de verdad.
+   */
+  const automaticas = (valores: Record<string, string>): string => {
     const textos = readFileSync(fileURLToPath(new URL("../../../src/campana/textos-crear.ts", import.meta.url)), "utf8");
-    const claves = ["ccBase1", "ccBase2Redes", "ccBase2Sin", "ccBase3ManoUno", "ccBase3ManoVarios", "ccBase4Mano", "ccBase5", "ccBase6Mano", "ccBase7", "ccBase8"];
-    const valores: Record<string, string> = { marca: "Café Nora", premio: "una taza pintada a mano", hora: "19:00", n: "3" };
+    const claves = [
+      "ccBase1", "ccBase2Redes", "ccBase2Sin", "ccBase3ManoUno", "ccBase3ManoVarios",
+      "ccBase4Mano", "ccBase5", "ccBase6Mano", "ccBase7", "ccBase8",
+    ];
     const renglones = (idioma: 0 | 1): string =>
       claves
         .map((clave) => {
@@ -133,11 +140,89 @@ describe("las bases firmadas que dicen que no se guarda el correo", () => {
           return (hallados[idioma] ?? "").replace(/\{(\w+)\}/gu, (_todo, nombre: string) => valores[nombre] ?? nombre);
         })
         .join("\n");
-    const es = renglones(0);
-    const en = renglones(1);
-    expect(es).toContain("Lo que guarda Tinkazo está en sus Términos.");
-    expect(en).toContain("What Tinkazo keeps is in its Terms.");
-    expect(basesDicenQueNoSeGuarda(firmado({ es, en }))).toBe(false);
+    return firmado(
+      { es: renglones(0), en: renglones(1) },
+      { empresa: { nombre: valores.marca }, premio_en_mano: { es: valores.premio, en: valores.premio } },
+    );
+  };
+
+  it("las bases que se escriben solas en una campaña de personas no lo frenan, en ningún idioma", () => {
+    const texto = automaticas({ marca: "Café Nora", premio: "una taza pintada a mano", hora: "19:00", n: "3" });
+    const bases = (JSON.parse(texto) as { bases: { es: string; en: string } }).bases;
+    expect(bases.es).toContain("Lo que guarda Tinkazo está en sus Términos.");
+    expect(bases.en).toContain("What Tinkazo keeps is in its Terms.");
+    expect(basesDicenQueNoSeGuarda(texto)).toBe(false);
+  });
+
+  it("una marca o un premio con una palabra de plazo o de borrado apaga el perfil: es un límite conocido", () => {
+    const casos = [
+      { marca: "Hasta la Vista Café", premio: "una taza pintada a mano" },
+      { marca: "Café Nora", premio: "Cena para dos, válida hasta marzo" },
+      { marca: "Café Nora", premio: "Una entrada que vence el viernes" },
+      // Frena todo lo que empieza como una palabra de la lista, aunque no parezca de plazo ni de borrado.
+      { marca: "Temporada Café", premio: "una taza pintada a mano" },
+      { marca: "Café Nora", premio: "Un menú exclusivo para dos" },
+    ];
+    for (const caso of casos) {
+      const texto = automaticas({ ...caso, hora: "19:00", n: "3" });
+      expect(basesDicenQueNoSeGuarda(texto), `${caso.marca} / ${caso.premio}`).toBe(true);
+    }
+    // Sin esa palabra en la marca ni en el premio, las mismas bases no frenan.
+    expect(basesDicenQueNoSeGuarda(automaticas({ marca: "La Vista Café", premio: "Cena para dos, válida en marzo", hora: "19:00", n: "3" }))).toBe(false);
+  });
+
+  it("una marca o un premio que es una promesa de borrar, de negar o de plazo sobre el correo sigue frenando", () => {
+    const casos: { bases: { es: string; en: string }; resto: Record<string, unknown> }[] = [
+      { bases: { es: "Organiza Tinkazo no guarda tu correo.", en: HOY_EN }, resto: { empresa: { nombre: "Tinkazo no guarda tu correo" } } },
+      { bases: { es: "Organiza Tu correo se borra en 24 horas.", en: HOY_EN }, resto: { empresa: { nombre: "Tu correo se borra en 24 horas" } } },
+      { bases: { es: "Premio: El correo se borra en 24 horas.", en: HOY_EN }, resto: { premio_en_mano: { es: "El correo se borra en 24 horas", en: "x" } } },
+      { bases: { es: HOY_ES, en: "Organiza Tinkazo does not keep your email." }, resto: { empresa: { nombre: "Tinkazo does not keep your email" } } },
+      { bases: { es: "Premio: Tus datos se borran al terminar.", en: HOY_EN }, resto: { premio_en_mano: { es: "Tus datos se borran al terminar", en: "y" } } },
+      {
+        bases: { es: "Organiza Café, Tu correo se borra en 24 horas. Lo que guarda Tinkazo está en sus Términos.", en: HOY_EN },
+        resto: { empresa: { nombre: "Café, Tu correo se borra en 24 horas" } },
+      },
+      { bases: { es: "Tu correo se borra al terminar.", en: HOY_EN }, resto: { premio_en_mano: { es: "Tu correo se borra al terminar", en: "z" } } },
+    ];
+    for (const { bases, resto } of casos) expect(basesDicenQueNoSeGuarda(firmado(bases, resto)), JSON.stringify(resto)).toBe(true);
+  });
+
+  it("la frase vieja del tamaño, exacta y entera, no frena a las campañas ya firmadas", () => {
+    const vieja = (n: number | string): string => `Se anotan hasta ${n} personas. Con la lista completa no entra nadie más.`;
+    for (const n of [2, 150, 300, 2000]) {
+      expect(basesDicenQueNoSeGuarda(firmado({ es: `Participar es gratis.\n${vieja(n)}\n${HOY_ES}`, en: HOY_EN })), String(n)).toBe(false);
+      // Sola, al comienzo o al final del texto, también.
+      expect(basesDicenQueNoSeGuarda(firmado({ es: vieja(n), en: HOY_EN })), `sola ${n}`).toBe(false);
+      expect(basesDicenQueNoSeGuarda(firmado({ es: `${HOY_ES}\n${vieja(n)}`, en: "" })), `al final ${n}`).toBe(false);
+    }
+    // Las bases viejas completas, las que la sala firmó con aforo en español y en inglés.
+    const es = [
+      "Participar es gratis y es una vez por persona, entrando con tu cuenta de Google.",
+      "Para participar hay que estar en el evento. Seguir a Alcancía Andina en sus redes es un pedido y no cambia quién gana.",
+      vieja(150),
+      "Hay 3 premios, uno para cada persona que gana: Auriculares. El sorteo es a las 18:30 y cualquiera puede comprobar el resultado.",
+      "El premio se entrega en mano en el evento, a la persona que ganó. Si no está, Alcancía Andina decide qué hacer con él.",
+      "Recibir el premio es gratis.",
+      HOY_ES,
+    ].join(`\n`);
+    expect(basesDicenQueNoSeGuarda(firmado({ es, en: "Up to 150 people can sign up. Once the list is full, no one else gets in.", }))).toBe(false);
+  });
+
+  it("de la frase vieja del tamaño solo cuenta la frase entera: un pedazo, una variante o un agregado frenan", () => {
+    const vieja = "Se anotan hasta 150 personas. Con la lista completa no entra nadie más.";
+    const casos: [string, string][] = [
+      ["solo la primera mitad", "Se anotan hasta 150 personas."],
+      ["otra cantidad escrita con letras", "Se anotan hasta ciento cincuenta personas. Con la lista completa no entra nadie más."],
+      ["otra cantidad con signos", "Se anotan hasta 1,5 personas. Con la lista completa no entra nadie más."],
+      ["otras palabras en la segunda frase", "Se anotan hasta 150 personas. Con la lista completa se borra tu correo."],
+      ["otro verbo", "Se anotan hasta 150 personas y se borran después. Con la lista completa no entra nadie más."],
+      ["un agregado en el mismo renglón", `${vieja} Tu foto se usa hasta el lunes.`],
+      ["un agregado antes en el mismo renglón", `Tu correo se usa hasta el lunes. ${vieja}`],
+      ["otro texto antes en el mismo renglón", `Hay plazo. ${vieja}`],
+      ["con mayúsculas distintas", vieja.toUpperCase()],
+      ["el renglón anterior sin cerrar su frase", `Hay un plazo\n${vieja}`],
+    ];
+    for (const [nombre, es] of casos) expect(basesDicenQueNoSeGuarda(firmado({ es, en: HOY_EN })), nombre).toBe(true);
   });
 
   it("cualquier otra frase que nombre el correo lo frena, aunque no traiga una palabra conocida", () => {
@@ -357,7 +442,7 @@ describe("lo que dicen los documentos de la sala", () => {
       /\*\*Para prender\*\*.{0,120}primero la sala.{0,200}después el sitio/,
       /\*\*Para apagar\*\*.{0,120}primero el sitio/,
       "Data Studio",
-      "registro de auditoría de la cuenta",
+      /exige como mínimo acceso de Editor al Worker/,
       "el nombre `cupos`",
       /[Nn]inguna ruta ni función/,
     ];
@@ -370,6 +455,35 @@ describe("lo que dicen los documentos de la sala", () => {
     }
     // El README no repite las consultas: remite a la hoja, que las trae.
     expect(dice(plano(readme), "docs/operacion.md"), "el README remite a la hoja de operación").toBe(true);
+  });
+
+  it("los cuatro documentos dicen lo mismo de quién lee la tabla desde el panel y de qué queda registrado, con sus dos fuentes de Cloudflare", () => {
+    const fuentes = [
+      "https://developers.cloudflare.com/durable-objects/observability/data-studio/",
+      "https://developers.cloudflare.com/workers/authorization/durable-objects/",
+    ];
+    const es = [
+      /exige como mínimo acceso de Editor al Worker que implementa el objeto/,
+      /el acceso de solo metadatos \(Metadata Read-Only\) incluye las métricas, los logs y las trazas del objeto, sin dar acceso a los datos guardados en él/,
+      /todas las consultas que se corren en Data Studio quedan en el registro de auditoría de la cuenta/,
+    ];
+    const en = [
+      /requires at least Editor access to the Worker that implements the object/,
+      /the Metadata Read-Only role includes the object's metrics, logs and traces, without granting access to the data stored in it/,
+      /every query run in Data Studio is recorded in the account's audit log/,
+    ];
+    const cuatro = [
+      ...documentos.map(([nombre, texto]) => [nombre, texto, es] as const),
+      ["amenazas", plano(leer("docs/amenazas.md")), es] as const,
+      ["modelo de amenazas en inglés", plano(leer("docs/threat-model.en.md")), en] as const,
+    ];
+    expect(cuatro).toHaveLength(4);
+    for (const [nombre, texto, frases] of cuatro) {
+      for (const frase of frases) expect(dice(texto, frase), `${nombre}: ${String(frase)}`).toBe(true);
+      for (const fuente of fuentes) expect(dice(texto, fuente), `${nombre}: ${fuente}`).toBe(true);
+      // Ninguna dice que se necesite menos que Editor.
+      expect(dice(texto, /acceso de (?:solo )?lectura al Worker|read-only access to the Worker can/iu), `${nombre}: acceso menor`).toBe(false);
+    }
   });
 
   it("las consultas de la hoja corren de verdad: cuentan, listan y borran a quien lo pide por su correo, contando antes y después", () => {

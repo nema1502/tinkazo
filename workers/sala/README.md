@@ -510,11 +510,18 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   frase suelta que solo niega también frena. Las bases se leen enteras, con todos sus idiomas juntos: si una frase dice con
   sus palabras que Tinkazo guarda, todas las demás tienen que estar hechas con `SE_ADMITE`, y solo la frase que se escribe
   sola y remite a los Términos convive con frases de otra cosa. Una palabra de borrar o de plazo (`BORRA_O_PLAZO`) en
-  cualquier parte de las bases también frena. Esa es una lista y no una lista cerrada: junto a la frase que remite a los
-  Términos, una promesa de borrar escrita sin ninguna de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
+  cualquier parte de las bases también frena, y la marca y el premio en mano entran a las bases y se leen como el resto. Esa
+  es una lista y no una lista cerrada: junto a la frase que remite a los Términos, una promesa de borrar escrita sin ninguna
+  de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
   las que se escriben solas en una campaña de personas, no frenan. Lo decide la sala de esa campaña
   en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.
+  Límite conocido: frena cualquier palabra que empiece como las de la lista `BORRA_O_PLAZO` de `perfiles.ts`, esté donde
+  esté, también en la marca o en el premio en mano. No son solo palabras de plazo o de borrado a simple vista: además de
+  hasta, durante o vence, frenan temporada, exclusivo o apagado. Con Hasta la Vista Café, un menú exclusivo o un premio válido
+  hasta marzo la campaña no guarda perfiles, y se resuelve escribiendo la marca o el premio sin esa palabra. La frase
+  automática del tamaño de la campaña no cuenta: la de ahora (El máximo es de N personas) no trae ninguna, y la de las
+  campañas firmadas antes (Se anotan hasta N personas, entera y en su renglón) la sala la reconoce y no frena por ella.
 - **Cuándo se guarda.** Después de que el token de Google se verificó y el alta terminó bien: un alta nueva (`201`) o una persona
   que ya estaba y volvió con un token que la sala verificó (`200` con `ya`). En ese segundo caso la fila se pone al día con el
   correo, el nombre y la foto del token nuevo, `ultima_ms` pasa a ser la hora de esa vuelta (los términos la llaman la última vez
@@ -531,10 +538,14 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   `npx wrangler@4.160.0 tail --config wrangler.toml --search perfil-`.
 - **Las campañas de cuentas no cambian** con ninguna combinación de interruptores y nunca guardan un perfil.
 - **Nada los lee desde el código.** Ninguna ruta ni función de la sala devuelve, lista, cuenta ni borra perfiles, y `perfiles.ts`
-  no tiene ninguna. Quien tiene acceso de edición al Worker en la cuenta de Cloudflare los cuenta, los ve y borra a quien lo pide
-  desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`), y cada
-  consulta queda en el registro de auditoría de la cuenta. Las consultas están escritas en `docs/operacion.md`, en Leer, contar
-  y borrar un perfil.
+  no tiene ninguna. Quien entra a la cuenta de Cloudflare de Tinkazo los cuenta, los ve y borra a quien lo pide
+  desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`).
+  Según la documentación de Cloudflare, Data Studio exige como mínimo acceso de Editor al Worker que implementa el objeto y
+  todas las consultas que se corren en Data Studio quedan en el registro de auditoría de la cuenta
+  (https://developers.cloudflare.com/durable-objects/observability/data-studio/). Según la página de autorización de Workers para Durable Objects
+  (https://developers.cloudflare.com/workers/authorization/durable-objects/), el acceso de solo metadatos (Metadata Read-Only) incluye las
+  métricas, los logs y las trazas del objeto, sin dar acceso a los datos guardados en él. Las consultas están escritas en `docs/operacion.md`, en Leer, contar y borrar
+  un perfil.
 - **La línea y el perfil.** La línea de una persona sale del identificador de su cuenta de Google con la sal de la sala. Con el
   perfil guardado ese identificador queda en la tabla, así que mientras la sala viva (24 horas como máximo) quien tuviera a la vez
   la tabla y la sal podría recalcular la línea de cada perfil. Ningún código lo hace. Borrada la sala, la sal ya no existe y no se
