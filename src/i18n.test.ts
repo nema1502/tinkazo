@@ -397,7 +397,7 @@ describe("el modo espectador", () => {
   });
 });
 
-describe("el amigo secreto (el juego del sobre del premio)", () => {
+describe("el amigo secreto (la mesa de sobres)", () => {
   const CLAVES = ["gameAmigo", "jgAmigoN", "jgAmigoB", "gcAmigo", "gcAmigoMany", "loreAmigoQ", "loreAmigoA"];
 
   it("sus textos existen en los dos idiomas", () => {
@@ -409,16 +409,23 @@ describe("el amigo secreto (el juego del sobre del premio)", () => {
     }
   });
 
-  it("cuentan el modelo del sobre del premio: el show destaca el premio al final, en los dos idiomas", () => {
+  it("los tres textos no hablan de premio ni de prize, en los dos idiomas", () => {
+    // El amigo secreto no tiene premio: es un intercambio de regalos y Tinkazo solo arma las parejas
+    // (issue #132). El show sigue con su sobre destacado, su tarjeta amarilla y su confeti, pero los
+    // textos no pueden prometer un premio que el modo no tiene.
     for (const k of ["jgAmigoB", "gcAmigo", "gcAmigoMany"]) {
-      expect(String(T.es[k]), `es.${k}`).toMatch(/premio/i);
-      expect(String(T.en[k]), `en.${k}`).toMatch(/prize/i);
+      expect(String(T.es[k]), `es.${k}`).not.toMatch(/premio/i);
+      expect(String(T.en[k]), `en.${k}`).not.toMatch(/prize/i);
     }
   });
 
-  it("la ronda de regalos sale del protocolo, no de un generador propio", () => {
-    expect(String(T.es.jgAmigoB), "es.jgAmigoB").toMatch(/protocolo/i);
-    expect(String(T.en.jgAmigoB), "en.jgAmigoB").toMatch(/protocol/i);
+  it("la ronda de regalos sale del sorteo, no de un generador aparte", () => {
+    // La palabra técnica "protocolo" no va a la vista en la descripción de un juego: la sala lee
+    // "sorteo", como en jgAutosB. El sorteo es el mismo que sella la lista, no un generador aparte.
+    expect(String(T.es.jgAmigoB), "es.jgAmigoB").toMatch(/sorteo/i);
+    expect(String(T.en.jgAmigoB), "en.jgAmigoB").toMatch(/draw/i);
+    expect(String(T.es.jgAmigoB), "es.jgAmigoB").toMatch(/no de un generador aparte/i);
+    expect(String(T.en.jgAmigoB), "en.jgAmigoB").toMatch(/not from a separate generator/i);
     expect(String(T.es.jgAmigoB), "es.jgAmigoB").not.toMatch(/faro/i);
     expect(String(T.en.jgAmigoB), "en.jgAmigoB").not.toMatch(/beacon/i);
   });
@@ -428,6 +435,17 @@ describe("el amigo secreto (el juego del sobre del premio)", () => {
     // que quedan (issue #132, S4): el texto no habla de la mesa de a ocho ni de la mesa final.
     expect(String(T.es.gcAmigo)).not.toMatch(/mesa de a ocho|mesa final/i);
     expect(String(T.en.gcAmigo)).not.toMatch(/table eight at a time|final table/i);
+  });
+
+  it("los tres textos van sin rayas, sin punto y coma y sin comillas angulares, y el inglés en ASCII", () => {
+    for (const k of ["jgAmigoB", "gcAmigo", "gcAmigoMany"]) {
+      for (const lang of ["es", "en"] as const) {
+        const texto = String(T[lang][k]);
+        expect(texto, `${lang}.${k}`).not.toMatch(/[\u2014\u2013]/);
+        expect(texto, `${lang}.${k}`).not.toMatch(/[\u00ab\u00bb;]/);
+      }
+      expect(String(T.en[k]), `en.${k}`).not.toMatch(/[^\x00-\x7F]/);
+    }
   });
 });
 
