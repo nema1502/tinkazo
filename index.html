@@ -560,6 +560,8 @@
       </div>
       <!-- En qué modo se sella (src/ui/freeze.ts): solo cuando existe el modo Oficial. Nace escondida. -->
       <p class="note sellar-modo" id="sellar-modo" style="display:none"></p>
+      <!-- Pasar a Oficial desde Prueba (src/ui/freeze.ts): un botón aparte de la línea, para que la reescritura de la línea no lo borre. Nace escondido. -->
+      <button class="ghost mini" id="sellar-oficial" type="button" style="display:none">Pasar a Oficial</button>
       <!-- La red antes de sellar (src/ui/red.ts): una frase, una acción, el detalle plegado. Nace escondida. Va pegada a los botones: explica la acción que reemplaza a "Sellar la lista". -->
       <aside class="red-estado" id="red-estado" role="status" aria-live="polite" data-i-aria="redRegion" aria-label="Estado de la red" style="display:none"></aside>
       <!-- Lo que le queda a la cuenta con el patrocinio de Tinkazo (src/ui/cupo-patrocinio.ts): solo cuando paga el servicio y hay cuenta. Nace escondida. -->
@@ -707,6 +709,8 @@
             <button class="primary" id="btn-again-sin">Siguiente premio</button>
             <button class="ghost" id="btn-proof" data-i="shareProof">Compartir el resultado</button>
             <button class="ghost" id="btn-again-nueva" data-i="againNueva">Usar otra lista</button>
+            <!-- Pasar a Oficial al terminar un sorteo de Prueba (src/ui/draw.ts). Nace escondido. -->
+            <button class="ghost" id="btn-pasar-oficial" type="button" style="display:none">Pasar a Oficial</button>
           </div>
           <!-- Qué sigue para la sala y para quien organiza: una línea, sin botón (draw.ts, showAgain). -->
           <p class="note again-sigue" id="again-sigue"></p>
