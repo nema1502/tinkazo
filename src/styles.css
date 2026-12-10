@@ -742,7 +742,7 @@
   /* Con el Amigo secreto elegido o sellado (data-modo-lista en <html>, src/ui/turnos.ts), el paso 2 no ofrece juegos: en
      este modo no se juega nada. Quedan la caja del número, Lanzar el sorteo y Mostrar la espera en grande. */
   html[data-modo-lista="amigo"] :is(
-    #pick-label, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual, #wait-box .wait-vol
+    #pick-label, #rec-leyenda, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual, #wait-box .wait-vol
   ) {
     display: none !important;
   }
@@ -2447,7 +2447,7 @@
   body[data-stand="1"]:has(#sala-abierta:not([hidden])) #names { display: none !important; }
   /* Entre Otra ronda y el estadio no asoman la lista ni el selector, y la página conserva foco y posición. */
   body[data-stand-arrancando="1"] #sec-participants, body[data-stand-arrancando="1"] #gamepick,
-  body[data-stand-arrancando="1"] #pick-label, body[data-stand-arrancando="1"] #rec-head,
+  body[data-stand-arrancando="1"] #pick-label, body[data-stand-arrancando="1"] #rec-leyenda, body[data-stand-arrancando="1"] #rec-head,
   body[data-stand-arrancando="1"] #rec-sel-nota, body[data-stand-arrancando="1"] #juego-nota,
   body[data-stand-arrancando="1"] #ver3d-row { display: none !important; }
   @media (min-width: 900px) {
@@ -3270,6 +3270,12 @@
   }
   .rec-sel-nota { font-size: 16px; font-weight: 700; color: var(--ink2); margin: 8px 0 0; }
   .rec-sel-nota:empty { display: none; }
+  /* Qué quiere decir la estrella de los juegos recomendados: una línea bajo el título Juego, que sale solo cuando
+     el selector tiene alguna tarjeta con estrella (la marca .rec-tag la pone freeze.ts). La estrella va del color de
+     la leyenda de la espera en grande para que los dos lugares digan lo mismo. */
+  .rec-leyenda { display: none; margin: 4px 0 10px; font-size: 16px; font-weight: 700; color: var(--ink2); }
+  .rec-leyenda i { font-style: normal; color: var(--magenta-ink); }
+  #sec-frozen:has(#gamepick .rec-tag) .rec-leyenda { display: block; }
   /* Mientras corre el show el selector no se toca: apagado (inert) y con su motivo arriba. Con el resultado puesto sirve para verlo de nuevo con otro juego. */
   .juego-nota { font-size: 16px; font-weight: 700; color: var(--ink); margin: 8px 0 10px; }
   .juego-nota[hidden] { display: none; }
