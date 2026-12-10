@@ -195,10 +195,11 @@ function validarModoPremios(): Plugin {
 }
 
 /**
- * Los diccionarios cuyos textos se leen en las páginas aunque el sitio abra en Prueba: el base, el del modo Oficial y la
- * respuesta de la portada con el costo del retiro, que se pone encima de los dos.
+ * Los diccionarios cuyos textos se leen en las páginas aunque el sitio abra en Prueba: el base, el del modo Oficial, los
+ * textos sin la comisión de las campañas, que se ponen encima de los dos mientras la comisión no está configurada, y la
+ * respuesta de la portada con el costo del retiro, que va encima de todos.
  */
-const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/costo-del-retiro-portada.ts"];
+const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/comision-en-textos.ts", "src/costo-del-retiro-portada.ts"];
 
 /**
  * La publicación de producción con la venta de sorteos abierta no sale mientras las páginas, como salen construidas
