@@ -20,6 +20,7 @@ import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
+import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
 import { cuentaPatrocinada, escribirError, existenciaDelSorteo, limpiarDetalle, showTxStatus } from "./anchor";
 import type { AccionError } from "./error-accion";
 import { loreFor } from "../games/lore";
@@ -1768,14 +1769,11 @@ function showAgain(): HTMLButtonElement {
     sigue.textContent = t(sigue.dataset.i);
   }
   $("again-row").style.display = "block";
-  // En Prueba, terminado un sorteo que graba, se ofrece pasar a Oficial, como debajo de Sellar. No en el Ensayo, la
-  // demo ni el stand, que no graban, y nunca en Oficial. Es un botón secundario: la acción principal sigue arriba.
-  const aOficial = document.getElementById("btn-pasar-oficial");
-  if (aOficial) {
-    const ofrecer = hayModoOficial && network.name === "testnet" && !sinGrabar();
-    aOficial.style.display = ofrecer ? "" : "none";
-    if (ofrecer) aOficial.textContent = t("switchToLive");
-  }
+  // En Prueba, terminado un sorteo que graba, se ofrece pasar a Oficial, como debajo de Sellar. No en el Ensayo, la demo
+  // ni el stand, que no graban, ni en Oficial. Tampoco en un Amigo secreto (de esta fila queda solo «Usar otra lista») ni
+  // con lugares sellados que la sala todavía no vio: cambiar de modo recarga la página y los pierde. Es secundario, y el
+  // toque pide confirmar en la misma fila (`pasar-a-oficial.ts`).
+  ofrecerPasarAOficial(hayModoOficial && network.name === "testnet" && !sinGrabar() && !amigo && !pendiente);
   actualizarPaso();
   return principal;
 }
@@ -1811,12 +1809,6 @@ onLangChange(() => {
   if (app.drawn && $("again-row").style.display !== "none") showAgain();
   // La línea del lugar («Lugar 2 de 5») se repinta con el idioma, como la fila del siguiente premio.
   pintarLugarActual();
-});
-
-// El botón de pasar a Oficial en el resultado de un sorteo de Prueba. `pasarAModo` se carga al tocarlo, como lo hacen
-// la hoja del modo y Mis sorteos, para no traer sus dependencias hasta que haga falta.
-document.getElementById("btn-pasar-oficial")?.addEventListener("click", () => {
-  void import("./modo-ui").then((m) => m.pasarAModo("mainnet"));
 });
 
 /**
@@ -1912,6 +1904,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
   // El aviso del comprobante del Amigo secreto y sus enlaces: se arman de nuevo con el próximo resultado.
   document.getElementById("amigo-aviso")?.remove();
   enlacesAmigo = null;
+  olvidarPasarAOficial();
   // El pliegue del resultado («Otra lista, copiar el mensaje y más») vuelve a salir cerrado con el próximo ganador.
   const masResultado = document.getElementById("mas-resultado");
   if (masResultado instanceof HTMLDetailsElement) masResultado.open = false;

@@ -38,7 +38,7 @@ import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-comple
 import type { OpcionDeJuego } from "./espera";
 import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, frenarPorOtraRed, openPicker } from "./wallet-ui";
 import type { AccionError } from "./error-accion";
-import { cerrarLista, olvidarBorrador, parseNames, setList } from "./participants";
+import { cerrarLista, guardarBorrador, olvidarBorrador, parseNames, setList } from "./participants";
 import { contar as contarPersonas, cuentaParaMostrar, renumerarSufijos, seCuentaPorPersona } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { preloadGame } from "../games/engine";
@@ -59,7 +59,7 @@ import { type OpcionesDeSellado, chequearAntesDeSellar, hayAccionDeRed, limpiarR
 import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { pintarVer3D } from "./ver3d";
-import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo } from "./modo-ui";
+import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import { frenarSinElPaso } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
@@ -980,13 +980,45 @@ export function pintarLineaDelModo(): void {
     boton.style.display = mostrar ? "" : "none";
     if (mostrar) boton.textContent = t("switchToLive");
   }
+  // Un repintado (el idioma, el modo, la cuenta) cierra el aviso del toque anterior: ya no dice nada vigente.
+  ponerAvisoDelSalto(null);
 }
 
 onLangChange(pintarLineaDelModo);
 
-// El botón que ofrece pasar a Oficial desde la línea de Prueba. La guarda del cambio de modo (sello en curso, sorteo
-// sellado sin sortear) la respeta `pasarAModo`, que también recarga la página.
-document.getElementById("sellar-oficial")?.addEventListener("click", () => pasarAModo("mainnet"));
+// El botón que ofrece pasar a Oficial desde la línea de Prueba. No pide confirmar: antes de sellar no hay nada que perder,
+// porque la lista, el premio y la cantidad se guardan como borrador de la pestaña y vuelven al recargar. Se guardan acá
+// mismo y no solo al salir de la página, así no dependen de que `pagehide` llegue antes de la recarga. La guarda del cambio
+// de modo (sello en curso, sorteo sellado sin sortear) la respeta `pasarAModo`; si frena, el botón dice por qué en vez de
+// quedar mudo.
+document.getElementById("sellar-oficial")?.addEventListener("click", () => {
+  guardarBorrador();
+  if (pasarAModo("mainnet")) return;
+  ponerAvisoDelSalto(puedeCambiarDeModo() ? "modeSwitchFail" : "modeSwitchBlocked");
+});
+
+/** La línea que explica por qué el salto a Oficial no se hizo. Se arma al hacer falta, pegada al botón. */
+function ponerAvisoDelSalto(clave: "modeSwitchFail" | "modeSwitchBlocked" | null): void {
+  let aviso = document.getElementById("sellar-oficial-aviso");
+  if (!aviso) {
+    if (!clave) return;
+    const boton = document.getElementById("sellar-oficial");
+    if (!boton) return;
+    aviso = document.createElement("p");
+    aviso.id = "sellar-oficial-aviso";
+    aviso.className = "note";
+    aviso.setAttribute("role", "status");
+    boton.after(aviso);
+    // Una región viva recién puesta en la página no se lee: el texto entra un instante después, ya con la región armada.
+    const nuevo = aviso;
+    window.setTimeout(() => {
+      if (nuevo.style.display !== "none") nuevo.textContent = t(clave);
+    }, 50);
+    return;
+  }
+  aviso.textContent = clave ? t(clave) : "";
+  aviso.style.display = clave ? "" : "none";
+}
 
 /** Cuándo se soltó el último sorteo para armar el siguiente (`unfreeze`), y cuánto no responde "Sellar" después. */
 let soltadoEn = -Infinity;

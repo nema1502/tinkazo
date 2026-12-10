@@ -7,15 +7,17 @@ import { T } from "../i18n";
 /**
  * El botón de pasar a Oficial en el resultado de un sorteo de Prueba (`showAgain`, en draw.ts).
  *
- * Sale solo cuando la red es Prueba, hay modo Oficial y el sorteo graba: no en el Ensayo, la demo ni el stand, y nunca en
- * Oficial. Es secundario: la acción principal sigue siendo la de siempre (Siguiente premio o compartir). No se ofrece
- * repetir el sorteo en Oficial, porque ya se conoce el ganador de Prueba.
+ * Sale solo cuando la red es Prueba, hay modo Oficial, el sorteo graba y terminó del todo: no en el Ensayo, la demo ni el
+ * stand, no en Oficial, no en un Amigo secreto y no mientras quedan lugares sellados por mostrar (cambiar de modo recarga
+ * la página y los pierde). El toque no recarga de una: pide confirmar en la misma fila, con Quedarme. Es secundario: la
+ * acción principal sigue siendo la de siempre. No se ofrece repetir el sorteo en Oficial, porque ya se conoce el ganador.
  */
 
 const h = vi.hoisted(() => ({
   red: "testnet" as "testnet" | "mainnet",
   sinGrabar: false,
   pasar: vi.fn(),
+  puede: true,
   juego: vi.fn(),
   fin: null as null | (() => void),
   fetchRound: vi.fn(),
@@ -39,7 +41,10 @@ vi.mock("../ensayo-modo", async (orig) => ({
   ...(await orig<typeof import("../ensayo-modo")>()),
   sinGrabar: () => h.sinGrabar,
 }));
-vi.mock("./modo-ui", () => ({ pasarAModo: (...a: unknown[]) => h.pasar(...a) }));
+vi.mock("./modo-ui", () => ({
+  pasarAModo: (...a: unknown[]) => h.pasar(...a),
+  puedeCambiarDeModo: () => h.puede,
+}));
 vi.mock("./anchor", () => ({
   cuentaPatrocinada: async () => true,
   drawOnChain: async () => ({ winners: [0], txHash: "cd".repeat(32) }),
@@ -129,6 +134,7 @@ beforeEach(() => {
   h.red = "testnet";
   h.sinGrabar = false;
   h.pasar.mockReset();
+  h.puede = true;
   h.juego.mockReset();
   h.fin = null;
   h.fetchRound.mockReset().mockResolvedValue({ round: 1, signature: "01".repeat(48) });
@@ -137,62 +143,148 @@ beforeEach(() => {
 });
 
 const boton = (): HTMLElement => document.getElementById("btn-pasar-oficial") as HTMLElement;
+const confirma = (): HTMLElement => document.getElementById("pasar-oficial-confirma") as HTMLElement;
+const ir = (): HTMLButtonElement => document.getElementById("pasar-oficial-confirma-ir") as HTMLButtonElement;
+const quedar = (): HTMLButtonElement => document.getElementById("pasar-oficial-confirma-quedar") as HTMLButtonElement;
+
+/** Corre el sorteo hasta el resultado, con `fin` del juego, y espera a que aparezca la fila de lo que sigue. */
+async function terminar(numWinners = 1, prize = "Una pizza"): Promise<void> {
+  await sellarCon(numWinners, prize);
+  const { draw } = await import("./draw");
+  await draw();
+  await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+  h.fin?.();
+  await vi.waitFor(() => expect(document.getElementById("again-row")?.style.display).not.toBe("none"));
+}
 
 describe("el botón de pasar a Oficial en el resultado", () => {
-  it("un sorteo de Prueba lo lleva y no ofrece repetir en Oficial: al tocarlo llama a pasarAModo(\"mainnet\")", async () => {
-    await sellarCon();
-    const { draw } = await import("./draw");
-    await draw();
-    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    h.fin?.();
-    await vi.waitFor(() => expect(document.getElementById("again-row")?.style.display).not.toBe("none"));
+  it("un sorteo de Prueba terminado lo lleva, secundario, y no ofrece repetir en Oficial", async () => {
+    await terminar();
     expect(boton().style.display).toBe("");
     expect(boton().textContent).toBe(T.es.switchToLive);
+    expect(boton().className).toBe("ghost");
     // La principal sigue siendo la de siempre: el siguiente premio.
     const acciones = document.getElementById("again-acciones") as HTMLElement;
     expect(acciones.firstElementChild?.id).toBe("btn-again-sin");
-    expect((document.getElementById("btn-again-sin") as HTMLButtonElement).textContent).toContain("Siguiente premio");
-    // No se ofrece repetir el sorteo en Oficial: el botón nuevo dice Pasar a Oficial, no Sortear de nuevo.
     expect(boton().textContent).not.toMatch(/repetir|de nuevo|again/i);
+  });
+
+  it("el toque no recarga: confirma en la misma fila, con el foco en Quedarme", async () => {
+    await terminar();
     boton().click();
-    // El toque carga `modo-ui` con un import dinámico: se espera a que la promesa se resuelva y llame a `pasarAModo`.
+    expect(h.pasar).not.toHaveBeenCalled();
+    expect(confirma().hidden).toBe(false);
+    expect(confirma().parentElement?.id).toBe("again-acciones");
+    expect(boton().style.display).toBe("none");
+    expect(confirma().querySelector("p")?.textContent).toBe(T.es.switchToLiveConfirma);
+    expect(confirma().getAttribute("role")).toBe("group");
+    expect(document.getElementById(confirma().getAttribute("aria-labelledby") ?? "")?.textContent).toBe(T.es.switchToLiveConfirma);
+    expect(ir().textContent).toBe(T.es.switchToLive);
+    expect(quedar().textContent).toBe(T.es.switchToLiveQuedar);
+    expect(document.activeElement).toBe(quedar());
+  });
+
+  it("Quedarme no recarga: cierra la línea y el foco vuelve al botón", async () => {
+    await terminar();
+    boton().click();
+    quedar().click();
+    expect(h.pasar).not.toHaveBeenCalled();
+    expect(confirma().hidden).toBe(true);
+    expect(boton().style.display).toBe("");
+    expect(document.activeElement).toBe(boton());
+  });
+
+  it("Escape también se queda", async () => {
+    await terminar();
+    boton().click();
+    quedar().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(h.pasar).not.toHaveBeenCalled();
+    expect(confirma().hidden).toBe(true);
+    expect(document.activeElement).toBe(boton());
+  });
+
+  it("confirmar llama a pasarAModo(\"mainnet\") una sola vez", async () => {
+    h.pasar.mockReturnValue(true);
+    await terminar();
+    boton().click();
+    ir().click();
     await vi.waitFor(() => expect(h.pasar).toHaveBeenCalledTimes(1));
     expect(h.pasar).toHaveBeenCalledWith("mainnet");
   });
 
+  it("si la guarda frena el cambio, la línea dice por qué y no queda muda", async () => {
+    h.pasar.mockReturnValue(false);
+    h.puede = false;
+    await terminar();
+    boton().click();
+    ir().click();
+    await vi.waitFor(() => expect(confirma().querySelector("p")?.textContent).toBe(T.es.modeSwitchBlocked));
+    expect(confirma().hidden).toBe(false);
+    // No hay nada más que confirmar: queda solo la salida.
+    expect(ir().style.display).toBe("none");
+    expect(quedar().textContent).toBe(T.es.switchToLiveEntendido);
+    expect(document.activeElement).toBe(quedar());
+    quedar().click();
+    expect(confirma().hidden).toBe(true);
+    expect(boton().style.display).toBe("");
+  });
+
+  it("si el cambio falla con la guarda abierta, lo dice", async () => {
+    h.pasar.mockReturnValue(false);
+    h.puede = true;
+    await terminar();
+    boton().click();
+    ir().click();
+    await vi.waitFor(() => expect(confirma().querySelector("p")?.textContent).toBe(T.es.modeSwitchFail));
+  });
+
+  it("un Amigo secreto no lo lleva: de esa fila queda solo Usar otra lista", async () => {
+    // El Amigo secreto no pasa por un juego: el resultado sale directo del número.
+    const names = ["Ana", "Beto", "Carla"];
+    const winners = [1, 2, 0];
+    const beacon = { round: 7, randomness: "00".repeat(32), signature: "00" };
+    const { app } = await import("../state");
+    app.drawn = { winners, beacon } as never;
+    app.frozen = { names, listHash: "00".repeat(32), ts: 1, at: "", prize: "Amigo secreto", round: 1, raffleId: 5n } as never;
+    const { reveal } = await import("./draw");
+    reveal(names, winners, beacon, "00".repeat(32));
+    await vi.waitFor(() => expect(document.getElementById("again-row")?.style.display).not.toBe("none"));
+    expect(document.getElementById("btn-again-sin")?.style.display).toBe("none");
+    expect(boton().style.display).toBe("none");
+    expect(document.getElementById(confirma()?.id ?? "x")?.hidden ?? true).toBe(true);
+  });
+
+  it("con lugares sellados por mostrar no lo lleva: recargar tira los ganadores que la sala no vio", async () => {
+    await terminar(2);
+    const { app } = await import("../state");
+    expect(app.drawn?.winners.length).toBe(2);
+    expect(app.drawn?.revelados).toBe(1);
+    expect(boton().style.display).toBe("none");
+    expect(document.getElementById("btn-again-sin")?.textContent).toBe(T.es.againLugarBoton);
+  });
+
   it("un sorteo en Oficial no lo lleva", async () => {
     h.red = "mainnet";
-    await sellarCon();
-    const { draw } = await import("./draw");
-    await draw();
-    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    h.fin?.();
-    await vi.waitFor(() => expect(document.getElementById("again-row")?.style.display).not.toBe("none"));
+    await terminar();
     expect(boton().style.display).toBe("none");
   });
 
   it("no se ve en el Ensayo ni en la demo ni en el stand, que no graban", async () => {
     h.sinGrabar = true;
-    await sellarCon();
-    const { draw } = await import("./draw");
-    await draw();
-    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    h.fin?.();
-    await vi.waitFor(() => expect(document.getElementById("again-row")?.style.display).not.toBe("none"));
+    await terminar();
     expect(boton().style.display).toBe("none");
   });
 
-  it("cambia de idioma con la página", async () => {
-    await sellarCon();
-    const { draw } = await import("./draw");
+  it("cambia de idioma con la página, también con la pregunta abierta", async () => {
+    await terminar();
     const { setLang } = await import("../i18n");
-    await draw();
-    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
-    h.fin?.();
-    await vi.waitFor(() => expect(document.getElementById("again-row")?.style.display).not.toBe("none"));
     setLang("en");
     expect(boton().textContent).toBe(T.en.switchToLive);
+    boton().click();
+    expect(confirma().querySelector("p")?.textContent).toBe(T.en.switchToLiveConfirma);
+    expect(quedar().textContent).toBe(T.en.switchToLiveQuedar);
     setLang("es");
-    expect(boton().textContent).toBe(T.es.switchToLive);
+    expect(confirma().querySelector("p")?.textContent).toBe(T.es.switchToLiveConfirma);
+    expect(confirma().hidden).toBe(false);
   });
 });

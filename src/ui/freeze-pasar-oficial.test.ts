@@ -8,7 +8,8 @@ import { T } from "../i18n";
  * Se ve solo cuando la línea muestra el aviso de Prueba: con el modo Oficial disponible, sin ser Ensayo, demo ni stand,
  * sin el plan B de seguir sin cuenta y con la billetera en su red. En Oficial no hay a qué pasar, y con la billetera en
  * la otra red la línea avisa cómo volver, sin ofrecer el salto. El toque pasa por `pasarAModo`, que respeta la guarda del
- * cambio de modo y recarga la página.
+ * cambio de modo y recarga la página. Antes de sellar no se pide confirmar (la lista queda guardada como borrador, y se guarda
+ * en el toque). Si la guarda frena el cambio, el botón dice por qué en una línea en vez de quedar mudo.
  */
 
 const h = vi.hoisted(() => ({
@@ -18,6 +19,8 @@ const h = vi.hoisted(() => ({
   sinGrabar: false,
   sinCuenta: false,
   pasar: vi.fn(),
+  puede: true,
+  guardar: vi.fn(),
   confirmar: vi.fn(),
   sealOnChain: vi.fn(),
 }));
@@ -85,9 +88,11 @@ vi.mock("./modo-ui", () => ({
   confirmarPrimerSelloOficial: () => h.confirmar(),
   marcarSellandoAhora: () => undefined,
   pasarAModo: (...a: unknown[]) => h.pasar(...a),
+  puedeCambiarDeModo: () => h.puede,
 }));
 vi.mock("./participants", () => ({
   cerrarLista: () => undefined,
+  guardarBorrador: () => h.guardar(),
   olvidarBorrador: () => undefined,
   parseNames: () => ["Ana", "Beto", "Carla"],
   setList: () => undefined,
@@ -143,6 +148,8 @@ beforeEach(() => {
   h.sinGrabar = false;
   h.sinCuenta = false;
   h.pasar.mockReset();
+  h.puede = true;
+  h.guardar.mockReset();
   h.confirmar.mockReset();
   h.confirmar.mockResolvedValue(true);
   h.sealOnChain.mockReset();
@@ -156,15 +163,50 @@ afterEach(() => {
 });
 
 describe("el botón de pasar a Oficial debajo de Sellar", () => {
-  it("en Prueba la línea lo muestra y tocarlo llama a pasarAModo(\"mainnet\") una sola vez", async () => {
+  it("en Prueba la línea lo muestra y tocarlo llama a pasarAModo(\"mainnet\") una sola vez, sin confirmar", async () => {
     const { refreshFreezeLabel } = await import("./freeze");
     refreshFreezeLabel();
     expect(linea().textContent).toBe(T.es.sealModeTest);
     expect(boton().style.display).toBe("");
     expect(boton().textContent).toBe(T.es.switchToLive);
+    expect(boton().className).not.toContain("primary");
+    h.pasar.mockReturnValue(true);
     boton().click();
     expect(h.pasar).toHaveBeenCalledTimes(1);
     expect(h.pasar).toHaveBeenCalledWith("mainnet");
+    expect(document.getElementById("sellar-oficial-aviso")).toBeNull();
+  });
+
+  it("guarda el borrador de la lista antes de recargar, para que vuelva", async () => {
+    const orden: string[] = [];
+    h.guardar.mockImplementation(() => orden.push("guardar"));
+    h.pasar.mockImplementation(() => {
+      orden.push("pasar");
+      return true;
+    });
+    const { refreshFreezeLabel } = await import("./freeze");
+    refreshFreezeLabel();
+    boton().click();
+    expect(orden).toEqual(["guardar", "pasar"]);
+  });
+
+  it("si la guarda frena el cambio, dice por qué en una línea y no queda mudo", async () => {
+    h.pasar.mockReturnValue(false);
+    h.puede = false;
+    const { refreshFreezeLabel } = await import("./freeze");
+    refreshFreezeLabel();
+    boton().click();
+    const aviso = (): HTMLElement => document.getElementById("sellar-oficial-aviso") as HTMLElement;
+    await vi.waitFor(() => expect(aviso().textContent).toBe(T.es.modeSwitchBlocked));
+    expect(aviso().getAttribute("role")).toBe("status");
+    expect(boton().nextElementSibling).toBe(aviso());
+    // Con la guarda abierta pero el cambio sin hacerse, dice que no se pudo.
+    h.puede = true;
+    boton().click();
+    expect(aviso().textContent).toBe(T.es.modeSwitchFail);
+    // Un repintado (por ejemplo el idioma) lo cierra: ya no dice nada vigente.
+    refreshFreezeLabel();
+    expect(aviso().style.display).toBe("none");
   });
 
   it("en Oficial no hay botón", async () => {

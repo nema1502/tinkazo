@@ -1268,6 +1268,11 @@
   .again h3 { font-size: 18px; font-weight: 800; text-wrap: balance; }
   .again-left { font-size: 18px; color: var(--ink2); margin-top: 4px; }
   .again .row { margin-top: 12px; }
+  /* La confirmación de pasar a Oficial: una línea y dos botones en la misma fila, sin ventana (pasar-a-oficial.ts). */
+  .pasar-confirma { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pasar-confirma[hidden] { display: none; }
+  .pasar-confirma .note { flex: 1 1 100%; margin: 0; color: var(--ink2); }
+  .pasar-confirma button { flex: 1 1 140px; }
   /* Arriba del cuadro, después de "sin los ganadores": quién salió de la lista. */
   .again-note {
     margin: 0 0 12px; padding: 10px 14px; font-size: 16px; font-weight: 700;
@@ -1550,6 +1555,7 @@
   .sellar-resumen { margin: 10px 0 0; font-size: 16px; color: var(--ink2); }
   /* El botón de pasar a Oficial, pegado a la línea del modo debajo de Sellar (freeze.ts). */
   #sellar-oficial { margin-top: 10px; }
+  #sellar-oficial-aviso { margin: 8px 0 0; }
   .ya-entraste {
     margin: 14px 0 0; padding: 10px 14px; background: var(--card); color: var(--ink);
     border: 2px solid var(--ink); border-left: 8px solid var(--teal); font-weight: 800; font-size: 16px;
