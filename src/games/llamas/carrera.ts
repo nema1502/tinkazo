@@ -9,6 +9,8 @@ import { cambiosDeCara, caraEn, cuantoCara, ponerCaras, quienDeCara } from "./ca
 import { armarEtiqueta, olvidarEtiqueta, ponerEtiqueta as ponerFicha, type AspectoFicha, type Etiqueta, type EstiloFicha } from "./carrera-etiqueta";
 import { formaEn, nivelesDe } from "./carrera-nombre-nivel";
 import { finalChipDecision, startChipShows } from "./carrera-final-fichas";
+import { carreraCuerpoGanador, carreraEstadoGanador } from "./carrera-cierre-auditor";
+import { cajaVisible, elementosDelCierre } from "./carrera-zoom-final";
 import { LLEGADA_ANTES, cajaFinal2D, crearCamara3D, grupoFinal2D, zoomDeCaja, zoomFinal2D, type Camara3D, type Puesto } from "./carrera-camara";
 import { unir } from "../pixi/encuadre";
 import { tarjetaRetrato, type DisenoTarjeta } from "./carrera-tarjeta";
@@ -1788,6 +1790,11 @@ const MARGEN_LETRERO_Y = 0.5;
     const c = cuerpoDe(p);
     return cam.toScreen(c.x + c.w / 2, c.y + c.h * 0.55, P.w, P.h);
   }
+  /** Desde la corona y con el cartel ya puesto en este cuadro, la ganadora (cuerpo y ficha, como se ven) queda entre el cartel y el relator (`carrera-zoom-final.ts`). */
+  function despejarGanadora(t: number): void {
+    const el = elementosDelCierre({ t, tCrown: d.tCrown, con3D: !!tres, ganadora: enUso.get(d.campeona) });
+    if (el) S.despejarGanador(cajaVisible(el));
+  }
   function protegida(): { caja: Caja; zona: Zona } | null {
     const p = posicion(d.campeona, d.tCrown);
     const c = cuerpoDe(p, true);
@@ -1890,7 +1897,14 @@ const MARGEN_LETRERO_Y = 0.5;
     const c = cuerpoDe(posicion(d.campeona, d.tCrown));
     const a = cam.toScreen(c.x, c.y, P.w, P.h), b = cam.toScreen(c.x + c.w, c.y + c.h, P.w, P.h);
     return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
-  });
+  }, () => {
+    // Para el auditor del cierre (`audit-ganador-altura.mjs --comprobar`): lo dibujado de la ganadora en este cuadro, y desde cuándo se mide.
+    const c = enUso.get(d.campeona);
+    return carreraCuerpoGanador({
+      dibujo2D: c ? { visible: c.raiz.visible, bounds: c.llama.root.getBounds() } : null,
+      pantalla3D: tres ? tres.pantallaDe(d.campeona) : undefined,
+    });
+  }, () => carreraEstadoGanador(k.t, d.tCrown));
 
   /**
    * `?auditar=encuadre`, para `scripts/audit-encuadre.mjs`, `medir-escala-carrera.mjs` y `medir-final-carrera.mjs --navegador`: cuadro a
@@ -1975,8 +1989,9 @@ const MARGEN_LETRERO_Y = 0.5;
     auditoria.muestras.push(m);
   }
 
-  const escena: EscenaCarrera & { rebuild(): void; draw(t: number): void } = {
+  const escena: EscenaCarrera & { rebuild(): void; draw(t: number): void; despejar(t: number): void } = {
     rebuild: reconstruir,
+    despejar: despejarGanadora,
     draw: (t) => {
       dibujar(t);
       anotarEncuadre(t);
@@ -2024,6 +2039,9 @@ const definicion = (fabrica3d: Fabrica3D | null): DefJuego<Datos, Escena> => ({
   },
   cuadro(_k, _plan, escena, t) {
     escena.draw(t);
+  },
+  trasCorona(_k, _plan, escena, t) {
+    escena.despejar(t);
   },
 });
 

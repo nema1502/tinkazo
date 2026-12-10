@@ -49,8 +49,9 @@ La definición puede agregar `trasCorona(k, plan, escena, t)` para una separaci�
 geométrica propia del juego. Se llama sólo desde el inicio de la corona, después
 de actualizar el cartel al cuadro actual y antes del cierre. No vuelve a dibujar
 la escena ni cambia relojes, duración o selección. Si falta, el orden anterior
-se conserva. Hoy ningún juego lo usa: la carrera de llamas queda para una etapa
-posterior. No instala una corrección global ni modifica el director o el estadio.
+se conserva. Lo usa la carrera de llamas en 2D (`carrera-zoom-final.ts`, issue
+68): desde la corona despeja a la llama ganadora y su nombre debajo del cartel.
+El cierre en 3D sigue con la cámara propia de la carrera. No instala una corrección global ni modifica el director o el estadio.
 
 En el celular apaisado, el cierre se acerca a quien gana: el sapo encuadra el
 aro elegido (`sapo-zoom-final.ts`) y la ruleta el gajo elegido con la flecha
