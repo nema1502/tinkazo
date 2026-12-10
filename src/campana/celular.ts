@@ -10,11 +10,11 @@
 import type { Lang } from "../idioma";
 import type { LecturaDelCelular, OrigenDelAviso } from "../stellar/wallet-pollar";
 import type { PantallasDePersona } from "./pantallas-persona";
-import type { CuentaParaGanar } from "./premio";
 import type { MemoriaDelPlegado } from "./ganaste-dolares";
 import {
   actualizarElContador,
   latirAlDia,
+  parrafo,
   pintarAdentro,
   pintarHola,
   pintarTerminoSinResultado,
@@ -307,7 +307,9 @@ const ESPERA_DEL_REFRESCO_MS = 1000;
  * 40 segundos y después cada 60, como mucho 12 veces y solo con la pestaña a la vista. Nunca en bucle: cada lectura cuenta
  * en el cupo del servicio de cuentas, y 150 celulares comparten la misma conexión.
  */
-export const ESPERAS_DE_LA_LECTURA_MS: readonly number[] = [5_000, 10_000, 20_000, 40_000, ...Array.from({ length: 8 }, () => 60_000)];
+export const ESPERAS_DE_LA_LECTURA_MS: readonly number[] = [
+  5_000, 10_000, 20_000, 40_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000, 60_000,
+];
 /** Si el servicio de cuentas frenó el pedido por límite, la próxima lectura espera al menos esto. */
 export const ESPERA_TRAS_LIMITE_MS = 30_000;
 /**
@@ -386,8 +388,8 @@ function guardarAvisada(sala: string, cuenta: string): void {
   }
 }
 
-/** El almacenamiento de esta pestaña, o null si el navegador lo bloquea. */
-function leerAlmacenDePestana(): Storage | null {
+/** El almacenamiento de esta pestaña, o null si el navegador lo bloquea. También lo usa la entrada de la página. */
+export function leerAlmacenDePestana(): Storage | null {
   try {
     return sessionStorage;
   } catch {
@@ -523,12 +525,6 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
 
   let premio: typeof import("./premio") | null = null;
   let cargandoElPremio = false;
-
-  /** Lo que Ganaste sabe de la cuenta de este navegador, o null si no se sabe. */
-  const cuentaParaGanar = (): CuentaParaGanar | null => {
-    const dicho = lecturaVigente();
-    return dicho ? { estado: dicho.estado, protegida: dicho.protegida } : null;
-  };
 
   /**
    * Baja lo que Ganaste necesita para decir lo que corresponde, apenas se sabe que la cuenta lo pide: así, al llegar el
@@ -781,7 +777,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       ahora: deps.ahora,
       cada: deps.cada,
       visible: deps.visible,
-      enLinea: () => typeof navigator === "undefined" || navigator.onLine !== false,
+      enLinea: () => navigator.onLine !== false,
       marca: leerAlmacenDePestana(),
       acciones,
       alIrse: (motivo) => {
@@ -1208,7 +1204,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       d.pintarGano(raiz, depsDeRecibir, {
         avisado: estado.avisado,
         comprobante: estado.comprobante,
-        variante: premio?.varianteDeGanaste(deps, cuentaParaGanar()) ?? null,
+        variante: premio?.varianteDeGanaste(deps, lecturaVigente()) ?? null,
         codigo: estado.codigo,
         ...(esperandoElCodigo() && sinCodigo >= ESPERAS_DEL_CODIGO_MS.length
           ? { reintentar: { alHacer: () => void reintentarElCodigo(), estado: sinCodigo } }
@@ -1334,7 +1330,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     if (estado.pantalla === "pase") {
       const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
-      if (seccion) pintarEstadoDeCarga(seccion, deps.tx, "pase-vencido", () => undefined);
+      if (seccion) pintarEstadoDeCarga(seccion, deps.tx, "pase-vencido");
       return;
     }
     if (estado.pantalla === "llena" || estado.pantalla === "apagada") {
@@ -1355,12 +1351,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (estado.pantalla === "sorteada") {
       avisoPublico(deps.tx("cpSorteado"), estado.comprobante);
       // Quien se anotó y abre el enlace en otro navegador después del sorteo no recupera su código: se le dice con quién hablar.
-      if (deps.persona) {
-        const apoyo = document.createElement("p");
-        apoyo.className = "cmp-apoyo";
-        apoyo.textContent = deps.tx("cpPreguntaEnStand");
-        raiz.querySelector("#cmp-estado .cmp-hero")?.append(apoyo);
-      }
+      const hero = deps.persona ? raiz.querySelector<HTMLElement>("#cmp-estado .cmp-hero") : null;
+      if (hero) parrafo(hero, deps.tx("cpPreguntaEnStand"), "cmp-apoyo");
     }
   };
 
@@ -1381,11 +1373,13 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   function ir(pantalla: Pantalla): void {
     if (desmontado) return;
     const llega = estado.pantalla !== pantalla;
-    if (llega) generacion += 1;
-    // Ganaste se pinta de nuevo cuando es otra pantalla (o vuelve a serlo): la comparación de lo pintado vale solo para ella.
-    if (llega) pintadoGanaste = null;
-    // La confirmación de No soy yo es de la pantalla en que se pidió: al salir de ella se cierra.
-    if (llega) estado.confirmandoOlvido = false;
+    if (llega) {
+      generacion += 1;
+      // Ganaste se pinta de nuevo cuando es otra pantalla (o vuelve a serlo): la comparación de lo pintado vale solo para ella.
+      pintadoGanaste = null;
+      // La confirmación de No soy yo es de la pantalla en que se pidió: al salir de ella se cierra.
+      estado.confirmandoOlvido = false;
+    }
     estado.pantalla = pantalla;
     if (pantalla === "hola" && estado.sesion) buscarElNombre(estado.sesion);
     if (pantalla === "hola") ajustarElAviso();

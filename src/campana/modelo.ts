@@ -212,18 +212,20 @@ export function leerUrl(url: unknown, tipo: TipoDePaso): string | null {
   }
 }
 
+/** La clave del texto de cada tipo de pedido. Lo usan el lector, para el pedido que no trae texto, y la espera del celular. */
+export const CLAVES_DE_PASO: Record<TipoDePaso, string> = {
+  instagram: "cpPasoInstagram",
+  tiktok: "cpPasoTiktok",
+  x: "cpPasoX",
+  youtube: "cpPasoYoutube",
+  facebook: "cpPasoFacebook",
+  whatsapp: "cpPasoWhatsapp",
+  enlace: "cpPasoEnlace",
+  texto: "cpPasoEnlace",
+};
+
 function textoPorTipo(tipo: TipoDePaso, idioma: "es" | "en"): string {
-  const claves: Record<TipoDePaso, string> = {
-    instagram: "cpPasoInstagram",
-    tiktok: "cpPasoTiktok",
-    x: "cpPasoX",
-    youtube: "cpPasoYoutube",
-    facebook: "cpPasoFacebook",
-    whatsapp: "cpPasoWhatsapp",
-    enlace: "cpPasoEnlace",
-    texto: "cpPasoEnlace",
-  };
-  return TEXTOS_CAMPANA[idioma][claves[tipo]] ?? "";
+  return TEXTOS_CAMPANA[idioma][CLAVES_DE_PASO[tipo]] ?? "";
 }
 
 function leerTextoDePaso(x: unknown, tipo: TipoDePaso): Bilingue | FalloDeCampana {

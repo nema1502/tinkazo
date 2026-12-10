@@ -5,22 +5,11 @@
 
 import { horaTexto, textoDelPremio } from "./formato";
 import type { MemoriaDeCampana, PremioRecordado } from "./memoria";
-import type { PasoDeCampana, TipoDePaso } from "./modelo";
+import { CLAVES_DE_PASO, type PasoDeCampana, type TipoDePaso } from "./modelo";
 import { caja, conDestacado, llama, marcaDeTilde, rotulosChicos } from "./piezas";
 import { pintarReglas, sustituir } from "./previa";
 import type { DepsDelCelular, Fase, MotivoDeAlta } from "./celular";
 import type { Lang } from "../idioma";
-
-const CLAVES_DE_PASO: Record<TipoDePaso, string> = {
-  instagram: "cpPasoInstagram",
-  tiktok: "cpPasoTiktok",
-  x: "cpPasoX",
-  youtube: "cpPasoYoutube",
-  facebook: "cpPasoFacebook",
-  whatsapp: "cpPasoWhatsapp",
-  enlace: "cpPasoEnlace",
-  texto: "cpPasoEnlace",
-};
 
 const CLAVES_DE_ALTA: Record<Exclude<MotivoDeAlta, "quitada">, string> = {
   llena: "cpErrLlena",
