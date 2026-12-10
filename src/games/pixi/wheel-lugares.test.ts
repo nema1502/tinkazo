@@ -243,9 +243,9 @@ describe("el plan de cada giro", () => {
     }
     // Ninguno, con amague o sin él, frena más que el giro de siempre que más frena en las mismas rondas y con quien ya ganó.
     expect(peor).toBeLessThanOrEqual(normal);
-    // Y la prueba mira lo que dice mirar: sustos que dejan de amagar, y muchos más que amagan igual.
+    // Y la prueba mira lo que dice mirar: sustos que dejan de amagar, y más que amagan igual, aun en los últimos premios.
     expect(sinAmague).toBeGreaterThan(10);
-    expect(sustos).toBeGreaterThan(5 * sinAmague);
+    expect(sustos - sinAmague).toBeGreaterThan(sinAmague);
   });
 
   it("sin nadie tomado, el arco del susto amaga siempre: la regla de los avances largos no cambia nada", () => {

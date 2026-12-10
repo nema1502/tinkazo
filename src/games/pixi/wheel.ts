@@ -7,7 +7,7 @@ import { beep, beepFor, fanfare, note } from "../../sound";
 import { WINNER_HOLD, shorten, winnersLabel } from "../overlay";
 import { formaQueEntra } from "../nombres";
 import { gajoDe } from "../wheel-layout";
-import { T_CREEP, T_CROWN, T_SETTLE, T_SPIN, T_WIND, beatFor, nombraAlEntrar, sePuedeNombrar, type BeatReason, type TiemposGiro } from "./wheel-beats";
+import { LINEA_TRAS_UN_NOMBRE, T_CREEP, T_CROWN, T_SETTLE, T_SPIN, T_WIND, beatFor, lineaTrasElAmague, nombraAlEntrar, sePuedeNombrar, type BeatReason, type TiemposGiro } from "./wheel-beats";
 import { lugarDe } from "./kit/respuestas";
 import { exponerNino } from "./nino";
 import { W0 } from "./wheel-motion";
@@ -1036,7 +1036,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
           beep(note(0), 0.25, "sine", 0.06);
         }
       }
-      if (!V.saidPeg && hl >= V.ultimaLinea + 0.4) {
+      if (!V.saidPeg && hl >= V.ultimaLinea + LINEA_TRAS_UN_NOMBRE) {
         V.saidPeg = true;
         S.say(V.plan.falsa ? T[getLang()].cWheelFalse(etiqueta(cur)) : t("cWheelPeg"), 0.9);
         V.ultimaLinea = hl;
@@ -1045,9 +1045,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // La parada falsa se resuelve: se destraba y avanza uno o dos gajos, o se
     // queda en el nombrado. Hasta el 21 de octubre de 2026 avanzaba siempre
     // uno, y el nombrado no ganaba nunca. A la hora en que se destraba según el
-    // plan: con quien ya ganó, si el avance es largo, antes de la de siempre, y
-    // entonces la línea nunca sale a menos de 0,5 s de la de la parada.
-    const sueltaDesde = V.plan.tomados.size ? Math.max(V.plan.mov.destraba, V.ultimaLinea + 0.5) : V.plan.mov.destraba;
+    // plan, con el movimiento: con quien ya ganó, antes de la de siempre si lo
+    // que se ve desde el señuelo lo pide, la misma se quede o avance. La parada
+    // más corta (`paradaMinima` en wheel-motion.ts) deja siempre `lineaTrasElAmague`
+    // después de la línea de la parada; el máximo de acá es solo un resguardo.
+    const sueltaDesde = V.plan.tomados.size ? Math.max(V.plan.mov.destraba, V.ultimaLinea + lineaTrasElAmague(ti)) : V.plan.mov.destraba;
     if (V.plan.falsa && V.saidPeg && hl >= sueltaDesde && !V.saidLast) {
       V.saidLast = true;
       if (V.plan.mov.seQueda) {

@@ -137,6 +137,18 @@ export const sePuedeNombrar = (ti: Readonly<TiemposGiro>, t: number, w: number):
  * estirado y se nombra el gajo de ese momento, como siempre.
  */
 export const nombraAlEntrar = (ti: Readonly<TiemposGiro>): boolean => ti !== COMPLETO;
+/**
+ * En los giros que nombran al entrar (`nombraAlEntrar`), la línea de la traba o de la parada falsa espera esto después del
+ * último nombre, para que el relator no tartamudee. Lo usan `wheel.ts` y la parada más corta de `wheel-motion.ts`.
+ */
+export const LINEA_TRAS_UN_NOMBRE = 0.4;
+/**
+ * Lo que la línea de que se movió (o de que se queda) sale, como mínimo, después de la línea de la parada falsa, en el
+ * reloj de cada giro: 0,35 s en los giros que nombran al entrar, que van en segundos reales, y 0,5 s de juego en el giro
+ * de siempre, que el ritmo rápido acorta hasta unos 0,33 s reales (20 s contra 38 de Normal). Siempre por encima de los
+ * 0,3 s con que el auditor exigente da por pisada una línea.
+ */
+export const lineaTrasElAmague = (ti: Readonly<TiemposGiro>): number => (nombraAlEntrar(ti) ? 0.35 : 0.5);
 
 export type BeatKind = "shake" | "punch" | "push" | "none";
 export type BeatReason = "tease" | "lock" | "crown";

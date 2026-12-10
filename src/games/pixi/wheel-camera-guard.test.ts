@@ -111,11 +111,16 @@ describe("la ruleta que gira una vez por premio", () => {
   });
 
   it("la parada falsa se destraba a la hora del plan, no a una supuesta fija", () => {
-    // Con quien ya ganó, si el avance es largo, el plan acorta la parada (`soltarDelAmague` en wheel-motion.ts): el
-    // latido y la línea de que se movió van con `destraba`, y la línea nunca sale encima de la de la parada.
+    // Con quien ya ganó, el plan acorta la parada si lo que se ve desde el señuelo lo pide (`paradaParaLaVista` en
+    // wheel-motion.ts): el latido y la línea de que se movió van con `destraba`, y la línea nunca sale encima de la de la
+    // parada. Las esperas del relator son las mismas que usa la parada más corta (`LINEA_TRAS_UN_NOMBRE` y
+    // `lineaTrasElAmague`, de wheel-beats.ts), no números escritos a mano.
     expect(sinComentarios).not.toMatch(/ti\.hold \+ ti\.falsa/);
     expect(sinComentarios.match(/V\.plan\.mov\.destraba/g)).toHaveLength(3);
     expect(sinComentarios).toContain("hl < V.plan.mov.destraba - 0.15");
     expect(sinComentarios).toContain("if (V.plan.falsa && V.saidPeg && hl >= sueltaDesde && !V.saidLast)");
+    expect(sinComentarios).toContain("Math.max(V.plan.mov.destraba, V.ultimaLinea + lineaTrasElAmague(ti))");
+    expect(sinComentarios).toContain("hl >= V.ultimaLinea + LINEA_TRAS_UN_NOMBRE");
+    expect(sinComentarios).not.toMatch(/ultimaLinea \+ 0\.[45]/);
   });
 });

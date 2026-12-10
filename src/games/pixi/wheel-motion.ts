@@ -57,10 +57,12 @@
  * extremo la forma bajaba hasta 0,49 y la rueda frenaba en seco.
  *
  * Con la parada falsa pasa lo mismo después de destrabarse: con quien ya ganó,
- * el avance frena como el último tramo, con la forma de 1 en adelante, y si es
- * largo se destraba antes, acortando la parada sin mover la hora en que el giro
- * termina (`soltarDelAmague`, y `destraba` para quien cuenta el show). Sin nadie
- * tomado, la parada falsa es la de siempre, cuadro por cuadro.
+ * el avance frena como el último tramo, con la forma de 1 en adelante (`entraElAvance`).
+ * La parada se acorta si lo que se ve desde el señuelo lo pide, se quede o
+ * avance, sin mover la hora en que el giro termina (`paradaParaLaVista`, y
+ * `destraba` para quien cuenta el show), y si ni así entraría, ese giro no amaga
+ * (`sinAmague`). Sin nadie tomado, la parada falsa es la de siempre, cuadro por
+ * cuadro.
  *
  * Lo que no se puede esconder: entre la traba y la parada final el tiempo es
  * fijo, así que la velocidad al trabarse crece con lo que falta recorrer
@@ -77,7 +79,7 @@
  * docs/juegos.md) y deja al relator sin ventana, pero no dice a quién gana más
  * que cualquier avance rápido.
  */
-import { COMPLETO, NOMBRA_BAJO_DE, type TiemposGiro } from "./wheel-beats";
+import { COMPLETO, LINEA_TRAS_UN_NOMBRE, NOMBRA_BAJO_DE, lineaTrasElAmague, nombraAlEntrar, type TiemposGiro } from "./wheel-beats";
 
 /** Velocidad a fondo, en gajos por segundo. */
 export const W0 = 38.4;
@@ -116,14 +118,41 @@ const Q_MAX = 3.5;
 export const TIEMBLA = 0.06;
 /**
  * Con quien ya ganó, después de la parada falsa la rueda se destraba de golpe y frena como el último tramo
- * (`soltarDelAmague`): la velocidad va como (1 - z)^q - (1 - z)^(q + SUELTA), que sube enseguida y baja con la forma `q`.
+ * (`entraElAvance`): la velocidad va como (1 - z)^q - (1 - z)^(q + SUELTA), que sube enseguida y baja con la forma `q`.
  * Más alto, arranca más de golpe.
  */
 const SUELTA = 6;
 /** Las formas que puede tomar ese avance: de 1 en adelante, de la más pareja a la que más se apoya al final. */
 const FORMAS_DEL_AVANCE = [1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-/** Lo más corta que puede quedar la parada falsa con quien ya ganó, como parte de la de siempre. */
-export const PAUSA_MINIMA = 0.3;
+/**
+ * Lo más corta que puede quedar la parada falsa con quien ya ganó: que la línea de que se movió salga con el movimiento y
+ * a `lineaTrasElAmague` o más de la línea de la parada, que en los giros que nombran al entrar puede salir hasta
+ * `LINEA_TRAS_UN_NOMBRE` después de trabarse. Nunca más que la de siempre. Es una hora fija: no dice nada de quién gana.
+ * Vuelta 6 de la revisión: con 0,5 s también en los giros de lugar, dejaban de amagar 161 de 2.449 sustos de la cadena.
+ */
+export function paradaMinima(ti: Readonly<TiemposGiro>): number {
+  return Math.min(ti.falsa, (nombraAlEntrar(ti) ? LINEA_TRAS_UN_NOMBRE : 0) + lineaTrasElAmague(ti));
+}
+
+/**
+ * Con quien ya ganó, lo que se ve desde el señuelo de la parada falsa (el gajo `senuelo`): cuántos gajos hay hasta el más
+ * lejano sin apagar que podría ser el del ganador con el señuelo como su primer o segundo gajo libre de otros, contados
+ * como los cuenta `libre` (ni apagados ni de la persona de ese gajo). Así cubre siempre el avance de verdad, y como mira
+ * solo lo que se ve (qué gajos están apagados y de quién es cada uno), da lo mismo se quede o avance. Un gajo de la misma
+ * persona que el señuelo no cuenta como el del ganador: si el señuelo avanza, es de otra persona.
+ */
+export function vistaDesdeElSenuelo(segs: number, ciclo: number, senuelo: number, apagado: (gajo: number) => boolean): number {
+  const persona = (g: number): number => ((g % ciclo) + ciclo) % ciclo;
+  let lejos = 0;
+  for (let i = 1; i < segs; i++) {
+    const g = senuelo + i;
+    if (apagado(g) || persona(g) === persona(senuelo)) continue;
+    let otros = 0;
+    for (let h = 1; h < i && otros <= 1; h++) if (!apagado(senuelo + h) && persona(senuelo + h) !== persona(g)) otros++;
+    if (otros <= 1) lejos = i;
+  }
+  return lejos;
+}
 
 export interface WheelMotion {
   /** Gajos recorridos desde el arranque hasta la hora `t`. */
@@ -153,8 +182,9 @@ export interface WheelMotion {
    */
   forma: number;
   /**
-   * Con parada falsa, la hora en que se destraba, en el reloj del giro: la de siempre (`hold + falsa`), o antes si con
-   * quien ya ganó el avance es largo (`soltarDelAmague`). Sin parada falsa, la de siempre, y no se usa.
+   * Con parada falsa, la hora en que se destraba, en el reloj del giro: la de siempre (`hold + falsa`), o con quien ya
+   * ganó, antes si lo que se ve desde el señuelo lo pide (`paradaParaLaVista`), la misma se quede o avance. Sin parada
+   * falsa, la de siempre, y no se usa.
    */
   destraba: number;
   /**
@@ -163,10 +193,10 @@ export interface WheelMotion {
    */
   formaAlFinal: number;
   /**
-   * Con parada falsa y quien ya ganó: si este giro no puede amagar, porque después del amague el avance podría correr
-   * tanto que no entraría en el frenado de un giro normal ni con la parada más corta (`PAUSA_MINIMA`). Quien arma el giro
-   * lo vuelve a armar sin parada falsa, con la traba de siempre (`planGiro` en `wheel-lugares.ts`): un amague que después
-   * corre quince gajos o más no se lee como susto sino como otro arranque.
+   * Con parada falsa y quien ya ganó: si este giro no puede amagar, porque visto desde el señuelo el avance después del
+   * amague podría correr tanto que no entraría en el frenado de un giro normal ni con la parada más corta (`paradaMinima`).
+   * Quien arma el giro lo vuelve a armar sin parada falsa, con la traba de siempre (`planGiro` en `wheel-lugares.ts`): un
+   * amague que después corre quince gajos o más no se lee como susto sino como otro arranque.
    */
   sinAmague: boolean;
 }
@@ -283,65 +313,53 @@ function enDosPartes(despues: number, L0: number, span: number, Tb: number, Tr: 
   return { q, c: q - 1, vh, p, D, vc: vh * (D / (p * Tr)) ** p, B, L };
 }
 
-/** Con quien ya ganó, el avance después de la parada falsa (`soltarDelAmague`). */
+/** Con quien ya ganó, el avance después de la parada falsa: frena con la forma `q`, de 1 en adelante. */
 interface Suelta {
-  /** Cuánto dura la parada falsa: la de siempre, o menos si el avance es largo. */
-  pausa: number;
-  /** La forma con que frena hasta pararse, de 1 en adelante. */
   q: number;
   /** Lo que recorre con esa forma, sobre lo que recorrería sin frenar a la velocidad `V` de `V ((1 - z)^q - (1 - z)^(q + SUELTA))`. */
   K: number;
-  /** Si no entra ni con la parada más corta. */
-  apretado: boolean;
+}
+
+/** Lo que recorre la forma `q`, sobre lo que recorrería sin frenar a su velocidad `V`. */
+const kDeLaForma = (q: number): number => 1 / (q + 1) - 1 / (q + SUELTA + 1);
+/** Lo más que baja (1 - z)^q - (1 - z)^(q + SUELTA) por unidad de z: con q = 1, al final; si no, donde se anula su segunda derivada. */
+function gDeLaForma(q: number): number {
+  if (q <= 1) return 1;
+  const w = ((q * (q - 1)) / ((q + SUELTA) * (q + SUELTA - 1))) ** (1 / SUELTA);
+  return (w ** (q - 1) * q * SUELTA) / (q + SUELTA - 1);
 }
 
 /**
- * Con quien ya ganó, el avance de `despues` gajos después de la parada falsa puede pasar por encima de una racha de
- * tomados, y con la parada de siempre quedaba poco tiempo: hasta el 9 de diciembre de 2026 iba como siempre, una joroba
- * en tiempo fijo, y frenaba en seco (hasta 41,6 gajos por segundo cada segundo en un Siguiente premio y 53,5 en la cadena,
- * y 0,2 s antes de pararse a 8,1 y 9,6 gajos por segundo). Ahora se destraba de golpe y frena como el último tramo, con la
- * forma de 1 en adelante: la velocidad va como (1 - z)^q - (1 - z)^(q + SUELTA), desde que se destraba (z = 0) hasta
- * pararse en `T_LOCK` (z = 1).
- *
- * Se queda con la parada más larga, y con ella la forma más pareja, que llegue 0,2 s antes de pararse a `FIN_SUAVE` o
- * menos sin frenar más que un giro normal (el 95 % de lo que frena como mucho el último tramo sin nadie tomado: la forma
- * `Q_MAX` arrancando con `L_TOPE` por recorrer). La parada se acorta de a un 1 % de la de siempre hasta `PAUSA_MINIMA`, y
- * el giro termina a la misma hora. Si ni así entra (`apretado`), ese giro no amaga (`sinAmague`, en `planWheelMotion`):
- * lo que devuelve para ese caso (la parada más corta y la forma que menos frena) no llega a verse.
+ * Con quien ya ganó, si un avance de `despues` gajos en `d` segundos, con la forma `q`, llega 0,2 s antes de pararse a
+ * `FIN_SUAVE` o menos sin frenar más que un giro normal: el 95 % de lo que frena como mucho el último tramo sin nadie
+ * tomado (la forma `Q_MAX` arrancando con `L_TOPE` por recorrer). Hasta el 9 de diciembre de 2026 el avance después de la
+ * parada falsa iba como siempre, una joroba en tiempo fijo, y con tomados frenaba en seco (hasta 41,6 gajos por segundo
+ * cada segundo en un Siguiente premio y 53,5 en la cadena). Ahora se destraba de golpe y frena como el último tramo: la
+ * velocidad va como (1 - z)^q - (1 - z)^(q + SUELTA), desde que se destraba (z = 0) hasta pararse en `T_LOCK` (z = 1).
  */
-function soltarDelAmague(despues: number, ti: Readonly<TiemposGiro>): Suelta {
+function entraElAvance(despues: number, d: number, q: number, ti: Readonly<TiemposGiro>): boolean {
+  const V = despues / (d * kDeLaForma(q));
+  const w = 0.2 / d;
+  const freno = (0.95 * Q_MAX * (Q_MAX + 1) * L_TOPE) / (ti.lock - ti.creep) ** 2;
+  return V * (w ** q - w ** (q + SUELTA)) <= FIN_SUAVE && (V * gDeLaForma(q)) / d <= freno;
+}
+
+/**
+ * Con quien ya ganó, cuánto dura la parada falsa: la más larga, de la de siempre a `paradaMinima` de a un 1 %, en la que
+ * entra un avance de `vista` gajos (lo más que podría tener que avanzar, visto desde el señuelo) con alguna de las formas.
+ * Sale solo de lo que se ve desde el señuelo: se quede o avance, la rueda se destraba a la misma hora (vuelta 6 de la
+ * revisión: con la parada acortada solo para el que avanzaba, una rueda todavía quieta insinuaba que se quedaba). `null`
+ * si ni con la más corta entra: ese giro no amaga (`sinAmague`).
+ */
+function paradaParaLaVista(vista: number, ti: Readonly<TiemposGiro>): number | null {
   const hasta = ti.lock - ti.hold;
-  const frenoNormal = (0.95 * Q_MAX * (Q_MAX + 1) * L_TOPE) / (ti.lock - ti.creep) ** 2;
-  const K = (q: number): number => 1 / (q + 1) - 1 / (q + SUELTA + 1);
-  /** Lo más que baja (1 - z)^q - (1 - z)^(q + SUELTA) por unidad de z: con q = 1, al final; si no, donde se anula su segunda derivada. */
-  const G = (q: number): number => {
-    if (q <= 1) return 1;
-    const w = ((q * (q - 1)) / ((q + SUELTA) * (q + SUELTA - 1))) ** (1 / SUELTA);
-    return (w ** (q - 1) * q * SUELTA) / (q + SUELTA - 1);
-  };
-  /** La velocidad 0,2 s antes de pararse y lo más que frena, con esa parada y esa forma. */
-  const mide = (pausa: number, q: number): { fin: number; freno: number } => {
-    const d = hasta - pausa;
-    const V = despues / (d * K(q));
-    const w = 0.2 / d;
-    return { fin: V * (w ** q - w ** (q + SUELTA)), freno: (V * G(q)) / d };
-  };
+  const minima = paradaMinima(ti);
   const PASOS = 70;
   for (let i = 0; i <= PASOS; i++) {
-    const pausa = ti.falsa * (1 - ((1 - PAUSA_MINIMA) * i) / PASOS);
-    for (const q of FORMAS_DEL_AVANCE) {
-      const m = mide(pausa, q);
-      if (m.fin <= FIN_SUAVE && m.freno <= frenoNormal) return { pausa, q, K: K(q), apretado: false };
-    }
+    const pausa = i === PASOS ? minima : ti.falsa - ((ti.falsa - minima) * i) / PASOS;
+    if (FORMAS_DEL_AVANCE.some((q) => entraElAvance(vista, hasta - pausa, q, ti))) return pausa;
   }
-  const pausa = ti.falsa * PAUSA_MINIMA;
-  let mejor = FORMAS_DEL_AVANCE[FORMAS_DEL_AVANCE.length - 1] as number;
-  for (const q of FORMAS_DEL_AVANCE) {
-    const m = mide(pausa, q);
-    const b = mide(pausa, mejor);
-    if (m.fin <= FIN_SUAVE ? b.fin > FIN_SUAVE || m.freno < b.freno : b.fin > FIN_SUAVE && m.fin < b.fin) mejor = q;
-  }
-  return { pausa, q: mejor, K: K(mejor), apretado: true };
+  return null;
 }
 
 export function planWheelMotion(o: WheelMotionInput): WheelMotion {
@@ -382,6 +400,8 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   let suelta: Suelta | null = null;
   /** Con parada falsa y quien ya ganó, si este giro no puede amagar. */
   let sinAmague = false;
+  /** Cuánto dura la parada falsa: la de siempre, o con quien ya ganó, la que pide lo que se ve desde el señuelo. */
+  let pausa = ti.falsa;
   /**
    * Con `evitar`, cuando ya se decidió que avanza: el `kl`-ésimo gajo libre de otros, el que pidió el azar, como sin
    * tomados (si no hay tantos, el último que haya). Entra con lo que le falta, sumando vueltas enteras si hace falta y
@@ -440,23 +460,27 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     seQueda = k === 0;
     despues = seQueda ? TIEMBLA : avance(k, u, rng(), desde(k), 0.85);
     q = ti.formaFalsa ?? Q0;
-    // Con quien ya ganó, el avance después de la parada falsa frena como el último tramo y, si es largo, se destraba antes.
-    // Con `evitar` pero nadie tomado, la de siempre.
+    // Con quien ya ganó, todo sale de lo que se ve desde el señuelo (`vistaDesdeElSenuelo`), con la flecha en lo peor de
+    // los dos gajos, se quede o avance: cuánto dura la parada (`paradaParaLaVista`) y si este giro puede amagar. Si ni con la
+    // parada más corta entra lo más que podría tener que avanzar, no amaga (`sinAmague`): quien lo arma lo vuelve a armar
+    // con la traba de siempre (`planGiro`). Mirar el avance de verdad dejaría a la vista amagues delante de una racha larga
+    // que se quedan siempre, o que se destraban antes solo cuando avanzan, y el señuelo diría quién gana. El avance de
+    // verdad nunca es más largo que el de la vista: con esa parada entra, y frena como el último tramo con la forma más
+    // pareja que entra. Con `evitar` pero nadie tomado, la de siempre.
     const hayTomados = Array.from({ length: segs - 1 }, (_, i) => i + 1).some(tomado);
-    if (hayTomados && !seQueda) suelta = soltarDelAmague(despues, ti);
-    // Con quien ya ganó, si después del amague el avance podría correr tanto que no entra en el frenado de un giro normal,
-    // este giro no amaga (`sinAmague`): quien lo arma lo vuelve a armar con la traba de siempre (`planGiro`). Se mira lo
-    // que se ve desde el señuelo, se quede o avance: hasta el segundo gajo sin apagar después de él, con la flecha en lo
-    // peor de los dos gajos. Mirar solo el avance que tocaba dejaría a la vista amagues delante de una racha larga que se
-    // quedan siempre, y el señuelo diría quién gana.
     if (hayTomados) {
-      let i = 0;
-      let vistos = 0;
-      while (vistos < 2 && i < segs) {
-        i++;
-        if (!o.evitar?.(k - i)) vistos++;
+      const senuelo = Math.floor(o.landing) - k;
+      const vista = vistaDesdeElSenuelo(segs, ciclo, senuelo, (g) => !!o.evitar?.(Math.floor(o.landing) - g)) + 0.8 - 0.15;
+      const parada = paradaParaLaVista(vista, ti);
+      if (parada === null) sinAmague = true;
+      else {
+        pausa = parada;
+        if (!seQueda) {
+          const d = ti.lock - ti.hold - parada;
+          const f = FORMAS_DEL_AVANCE.find((g) => entraElAvance(despues, d, g, ti)) ?? (FORMAS_DEL_AVANCE[FORMAS_DEL_AVANCE.length - 1] as number);
+          suelta = { q: f, K: kDeLaForma(f) };
+        }
       }
-      sinAmague = soltarDelAmague(i + 0.8 - 0.15, ti).apretado || (suelta?.apretado ?? false);
     }
   } else {
     // Sin parada falsa, la rueda llega a trabarse y se sigue arrastrando: la
@@ -539,8 +563,8 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   const extra = (2 * delta) / Df;
 
   const S_FULL = S_SPIN + W0 * Df + delta;
-  // Cuándo se destraba: a la hora de siempre, o antes si con quien ya ganó el avance es largo.
-  const a = suelta ? ti.hold + suelta.pausa : ti.hold + ti.falsa;
+  // Cuándo se destraba: a la hora de siempre, o con quien ya ganó, antes si lo que se ve desde el señuelo lo pide.
+  const a = ti.hold + pausa;
   const d = ti.lock - a;
   /** Cuánto dura la segunda parte, desde la traba, en el extremo. */
   const Tr = ti.lock - ti.hold;
