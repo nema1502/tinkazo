@@ -32,6 +32,19 @@ La ruta acepta cualquier nombre de letras minúsculas, números y guiones, de ha
 
 **Qué es y qué no es esta puerta.** La cabecera `Origin` la mandan los navegadores y la puede escribir cualquiera con `curl`: esto impide que otra página enlace nuestra música o que el sitio de alguien la sirva, y que un buscador la indexe como colección, pero no es un secreto. Lo que cuida el espíritu de los términos es que no hay lista, que el servicio no es una descarga y que el sitio la usa como parte de un juego.
 
+## Cabeceras de seguridad
+
+Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que cuenta, enlaces y sala
+(`workers/cabeceras.ts`, las pone el `fetch` del Worker). Si algo falla sin que el servicio lo espere, contesta un `500` con
+`{"error":"interno"}` y las cabeceras de seguridad, pero sin las de CORS. Las cabeceras son estas:
+
+| Cabecera | Valor |
+| --- | --- |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (dos años, con los subdominios, sin la lista de precarga) |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `no-referrer` |
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'`, solo en las respuestas JSON: el `lista.json` del kit y el `500` de una excepción sin atrapar |
+
 ## Las pistas
 
 Cada juego con pista tiene cinco archivos, uno por sección, que el sitio encadena durante el show:
