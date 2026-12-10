@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ATENCION_PRENDIDA,
@@ -10,10 +10,9 @@ import {
   forzarAtencion,
   iniciarDestelloPie,
   iniciarHoverVivo,
-  iniciarTemblorHero,
-  TEMBLOR_VECES,
   type PiezaDeAtencion,
 } from "./estilos-atencion";
+import { iniciarTemblorHero, TEMBLOR_VECES } from "./estilos-atencion-temblor";
 
 /**
  * Las animaciones de atención (`estilos-atencion.ts`): decoración que avisa por
@@ -404,6 +403,22 @@ describe("el temblor de los botones del hero", () => {
       expect(vi.getTimerCount()).toBe(0);
       expect(contarSacudidas(cta, 60000)).toBe(0);
     });
+  });
+});
+
+/**
+ * `estilos-atencion.ts` también lo importan, por `pagina.ts`, las páginas de lectura y la del celular de quien participa, y
+ * todo lo que tiene viaja en un trozo que esas páginas bajan al abrir. La del celular está al límite de peso: el temblor,
+ * que es solo de la portada, vive aparte y no va con él.
+ */
+describe("el temblor es solo de la portada", () => {
+  it("vive en su archivo, lo importa solo main.ts, y estilos-atencion.ts no lo trae ni lo reexporta", () => {
+    expect(readFileSync("src/estilos-atencion.ts", "utf8")).not.toMatch(/iniciarTemblorHero\s*\(|estilos-atencion-temblor["']/);
+    const importan = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .map((f) => f.replace(/\\/g, "/"))
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+      .filter((f) => /from\s*["'](?:\.{1,2}\/)+(?:[\w-]+\/)*estilos-atencion-temblor["']/.test(readFileSync(`src/${f}`, "utf8")));
+    expect(importan).toEqual(["main.ts"]);
   });
 });
 
