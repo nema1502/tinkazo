@@ -74,16 +74,40 @@ async function esPendiente(e: unknown): Promise<boolean> {
   return /pollar-pending/.test((await import("../stellar/errores")).textoDelError(e));
 }
 
+/** Lo que pudo llegar a la red en una entrega (`submitElsewhere`). Las dos marcas solo suben: nada las vuelve a bajar. */
+interface Entrega {
+  /**
+   * Algún envío a la red o al portero pudo quedar: lo tomaron (`PENDING`, `DUPLICATE`), contestó que lo intente más tarde
+   * (`TRY_AGAIN_LATER`, que también puede querer decir que ya entró), contestó algo que no se conoce, se cortó o no volvió
+   * en su tope de tiempo. Solo un `ERROR` al recibirlo dice que ese envío no quedó en ningún lado, y no le quita nada a otro.
+   */
+  algunoPudoQuedar: boolean;
+  /** Pollar la firmó y la mandó de una vez. */
+  porPollar: boolean;
+}
+
+/** El tope de cada envío cuando no se dice otro: el mismo que usa `enviarYConfirmar`. */
+const TOPE_DEL_ENVIO_MS = 10_000;
+
 /**
- * Un envío a la red o al portero, contado en `enVuelo` mientras pudo quedar en algún lado: lo tomaron, se cortó o no volvió
- * a tiempo. Solo un no al recibirlo (el del portero, o el rechazo o la saturación de la red) lo descuenta.
+ * Un envío a la red o al portero que anota en `entrega` si pudo quedar. `topeMs` es el que le da `enviarYConfirmar`: si no
+ * vuelve antes, se lo da por cortado y pudo quedar, conteste lo que conteste después.
  */
-function contarEnvio(entrega: { enVuelo: number }, enviar: () => Promise<RespuestaEnvio>): () => Promise<RespuestaEnvio> {
+function contarEnvio(entrega: Entrega, enviar: () => Promise<RespuestaEnvio>, topeMs: number): () => Promise<RespuestaEnvio> {
   return async () => {
-    entrega.enVuelo++;
-    const r = await enviar();
-    if (r.status !== "PENDING" && r.status !== "DUPLICATE") entrega.enVuelo--;
-    return r;
+    const reloj = setTimeout(() => {
+      entrega.algunoPudoQuedar = true;
+    }, topeMs);
+    try {
+      const r = await enviar();
+      if (r.status !== "ERROR") entrega.algunoPudoQuedar = true;
+      return r;
+    } catch (e) {
+      entrega.algunoPudoQuedar = true;
+      throw e;
+    } finally {
+      clearTimeout(reloj);
+    }
   };
 }
 
@@ -274,12 +298,11 @@ async function pollarNoSabe(e: unknown): Promise<boolean> {
  * sorteo sabe si un envío puede seguir vivo, y no lo infiere de los pasos de la pantalla.
  */
 export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento?: IntentoDeSello, opciones: OpcionesDeEntrega = {}): Promise<{ hash: string; value: unknown } | null> {
-  /** Lo que pudo llegar a la red en esta entrega: los envíos que no volvieron con un no, y lo que mandó Pollar de una vez. */
-  const entrega = { enVuelo: 0, porPollar: false };
+  const entrega: Entrega = { algunoPudoQuedar: false, porPollar: false };
   try {
     return await entregar(tx, onStep, sinRedMs, intento, opciones, entrega);
   } catch (e) {
-    throw anotarEntrega(e, entrega.enVuelo > 0 || entrega.porPollar);
+    throw anotarEntrega(e, entrega.algunoPudoQuedar || entrega.porPollar);
   }
 }
 
@@ -290,7 +313,7 @@ interface OpcionesDeEntrega {
   antesDeFirmar?: () => void;
 }
 
-async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento: IntentoDeSello | undefined, opciones: OpcionesDeEntrega, entrega: { enVuelo: number; porPollar: boolean }): Promise<{ hash: string; value: unknown } | null> {
+async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento: IntentoDeSello | undefined, opciones: OpcionesDeEntrega, entrega: Entrega): Promise<{ hash: string; value: unknown } | null> {
   const [{ activeWallet }, { submitsItself }] = await Promise.all([
     import("../stellar/wallet"),
     import("../stellar/wallet-pollar"),
@@ -338,7 +361,8 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
     }
     hash = toHex(firmada.hash());
     venceEn = Number(firmada.timeBounds?.maxTime) || venceEn;
-    enviar = contarEnvio(entrega, async () => leerEnvio(await server.sendTransaction(firmada as unknown as Parameters<typeof server.sendTransaction>[0])));
+    topeEnvioMs = TOPE_DEL_ENVIO_MS;
+    enviar = contarEnvio(entrega, async () => leerEnvio(await server.sendTransaction(firmada as unknown as Parameters<typeof server.sendTransaction>[0])), topeEnvioMs);
   } else {
     // Quién paga lo dice el portero (`patrocinador.ts`). Sin portero configurado, Pollar, como siempre. Con él
     // y sin respuesta, esto lanza antes de pedirle a la persona que firme nada: cerrado ante la duda.
@@ -367,7 +391,8 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
       const xdrFirmado = firmada.toXDR();
       venceEn = Number(firmada.timeBounds?.maxTime) || venceEn;
       hash = propia;
-      topeEnvioMs = (await import("../stellar/patrocinador")).TOPE_PAGO_MS + 5_000;
+      const topeDelPago = (await import("../stellar/patrocinador")).TOPE_PAGO_MS + 5_000;
+      topeEnvioMs = topeDelPago;
       const { esErrorDelPortero, AVISO_DE_ESPERA_MS } = await import("../stellar/patrocinador");
       let hablo = false;
       enviar = contarEnvio(entrega, async () => {
@@ -406,7 +431,7 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
           }
           throw e;
         }
-      });
+      }, topeDelPago);
     } else {
       try {
         hash = (await patrocinador.mandar(tx.toXDR(), opciones.antesDeFirmar)).hash;
@@ -435,15 +460,16 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
       value = await valorNativo(d.valor);
     } catch (sinValor) {
       // Entró y no se pudo leer lo que devolvió: con un sello, nunca "otra ronda" (serían dos).
-      if (intento) throw new SelloIncierto({ ...intento, hash }, sinValor);
-      throw sinValor;
+      if (intento) throw anotarEntrega(new SelloIncierto({ ...intento, hash }, sinValor), true);
+      throw anotarEntrega(sinValor, true);
     }
     onStep("confirmed", hash);
     return { hash, value };
   }
   if (d.estado === "sin-respuesta") {
-    if (intento) throw new SelloIncierto({ ...intento, hash }, d.error);
-    throw Object.assign(new Error("sin-confirmar", { cause: d.error }), { txHash: hash });
+    // Sin respuesta no se sabe nada: pudo llegar, como en `anchor.ts`.
+    if (intento) throw anotarEntrega(new SelloIncierto({ ...intento, hash }, d.error), true);
+    throw anotarEntrega(Object.assign(new Error("sin-confirmar", { cause: d.error }), { txHash: hash }), true);
   }
   // Con el hash de este intento: si entró y falló, el portero dice con él si el sorteo de ESE intento volvió.
   throw Object.assign(errorDelDesenlace(d), { txHash: hash });

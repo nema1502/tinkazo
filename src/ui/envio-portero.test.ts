@@ -346,6 +346,74 @@ describe("cada error dice si la transacción firmada pudo llegar a la red (entre
     expect(entregado(e)).toBe(true);
   });
 
+  /** Corre la entrega con el reloj de mentira, de a un segundo, hasta que termina. */
+  async function conElReloj(corrida: Promise<unknown>, hastaMs = 300_000): Promise<unknown> {
+    let listo = false;
+    void corrida.then(() => (listo = true));
+    for (let t = 0; t < hastaMs && !listo; t += 1_000) await vi.advanceTimersByTimeAsync(1_000);
+    return corrida;
+  }
+
+  describe("con el reloj de mentira", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+    afterEach(() => vi.useRealTimers());
+
+    it("el portero la toma y en un reenvío contesta que no: la primera pudo quedar", async () => {
+      let pagos = 0;
+      vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+        if (String(u).includes("/cupo")) return responder(200, cupo());
+        return ++pagos === 1 ? responder(200, { hash: HASH, status: "PENDING" }) : responder(429, { motivo: "cupo-cuenta", que: "sorteos", liberaEn: Date.UTC(2026, 11, 1), max: 40 });
+      }));
+      getTransaction.mockResolvedValue({ status: "NOT_FOUND", latestLedgerCloseTime: 1 });
+      const { submitElsewhere } = await import("./envio-sdk");
+      const e = await conElReloj(fallo(submitElsewhere(tx as never, () => undefined, 5000)));
+      expect(pagos).toBeGreaterThanOrEqual(2);
+      expect(entregado(e)).toBe(true);
+    });
+
+    it("un envío al portero que no vuelve en su tope y después un no definitivo: el primero pudo quedar", async () => {
+      let pagos = 0;
+      vi.stubGlobal("fetch", vi.fn((u: string) => {
+        if (String(u).includes("/cupo")) return Promise.resolve(responder(200, cupo()));
+        return ++pagos === 1 ? new Promise<Response>(() => undefined) : Promise.resolve(responder(429, { motivo: "cupo-cuenta", que: "sorteos", liberaEn: Date.UTC(2026, 11, 1), max: 40 }));
+      }));
+      getTransaction.mockResolvedValue({ status: "NOT_FOUND", latestLedgerCloseTime: 1 });
+      const { submitElsewhere } = await import("./envio-sdk");
+      const e = await conElReloj(fallo(submitElsewhere(tx as never, () => undefined, 5000)));
+      expect(e).toMatchObject({ name: "ErrorPortero", motivo: "cupo-cuenta" });
+      expect(pagos).toBe(2);
+      expect(entregado(e)).toBe(true);
+    });
+
+    it("pagando con la cuenta: la red contesta que lo intente más tarde y después no contesta más, pudo quedar", async () => {
+      sendTransaction.mockResolvedValue({ status: "TRY_AGAIN_LATER" });
+      getTransaction.mockRejectedValue(new TypeError("Failed to fetch"));
+      const { submitElsewhere } = await import("./envio-sdk");
+      const e = await conElReloj(fallo(submitElsewhere(tx as never, () => undefined, 5000, undefined, { pagarConMiCuenta: true })));
+      expect((e as Error).message).toBe("sin-confirmar");
+      expect(entregado(e)).toBe(true);
+    });
+
+    it("pagando con la cuenta: lo intente más tarde y después un rechazo en el reenvío, pudo quedar (más tarde puede querer decir que ya entró)", async () => {
+      sendTransaction.mockResolvedValueOnce({ status: "TRY_AGAIN_LATER" }).mockResolvedValue({ status: "ERROR", errorResult: { result: "tx_bad_seq" } });
+      getTransaction.mockResolvedValue({ status: "NOT_FOUND", latestLedgerCloseTime: 1 });
+      const { submitElsewhere } = await import("./envio-sdk");
+      const e = await conElReloj(fallo(submitElsewhere(tx as never, () => undefined, 5000, undefined, { pagarConMiCuenta: true })));
+      expect((e as Error).message).toBe("tx-REJECTED tx_bad_seq");
+      expect(sendTransaction).toHaveBeenCalledTimes(2);
+      expect(entregado(e)).toBe(true);
+    });
+  });
+
+  it("pagando con la cuenta: un solo envío que la red rechaza al recibirlo no quedó en ningún lado", async () => {
+    sendTransaction.mockResolvedValue({ status: "ERROR", errorResult: { result: "tx_insufficient_balance" } });
+    const { submitElsewhere } = await import("./envio-sdk");
+    const e = await fallo(submitElsewhere(tx as never, () => undefined, 5000, undefined, { pagarConMiCuenta: true }));
+    expect((e as Error).message).toBe("tx-REJECTED tx_insufficient_balance");
+    expect(sendTransaction).toHaveBeenCalledTimes(1);
+    expect(entregado(e)).toBe(false);
+  });
+
   it("el dato no se enumera: el error se compara y se muestra igual que antes", async () => {
     portero(cupo(), () => responder(429, { motivo: "cupo-cuenta", que: "sorteos", liberaEn: Date.UTC(2026, 11, 1), max: 40 }));
     const { submitElsewhere } = await import("./envio-sdk");
