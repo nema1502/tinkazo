@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IntentoDeSello } from "../stellar/envio";
 
 /**
@@ -114,7 +114,16 @@ async function almacen() {
   };
 }
 
+/** La cuenta regresiva de `freeze.ts` (`setInterval`) se corta al terminar cada prueba: ver `freeze-sin-sello-pendiente.test.ts`. */
+const setIntervalReal = window.setInterval.bind(window);
+const intervalos: number[] = [];
+
 beforeEach(() => {
+  vi.spyOn(window, "setInterval").mockImplementation(((...a: Parameters<typeof setInterval>) => {
+    const id = setIntervalReal(...a);
+    intervalos.push(id);
+    return id;
+  }) as typeof window.setInterval);
   vi.resetModules();
   localStorage.clear();
   h.names = LISTA_B;
@@ -126,6 +135,11 @@ beforeEach(() => {
   h.reintentarSello.mockImplementation(() => ({ fin: new Promise(() => undefined), reintentarYa: () => undefined, cancelar: () => undefined, enCurso: () => false }));
   armarPagina();
   vi.spyOn(performance, "now").mockReturnValue(10_000);
+});
+
+afterEach(() => {
+  for (const id of intervalos.splice(0)) clearInterval(id);
+  vi.mocked(window.setInterval).mockRestore();
 });
 
 describe("el intento guardado de un sello es de su cuenta y su lista", () => {

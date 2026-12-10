@@ -1680,16 +1680,34 @@
   .nota { background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh-sm); padding: 18px 20px; }
   .nota h3 { font-size: 17px; font-weight: 800; text-wrap: balance; }
   .nota p { font-size: 16px; color: var(--ink2); margin-top: 8px; }
-  /* La navegación del pie, en todas las páginas. */
-  .pies { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  /* La navegación del pie, en todas las páginas. Cinco enlaces a la vista en la letra del texto y el resto
+     plegado en Más páginas (issue 266): la monoespaciada mayúscula de `footer .bar` queda solo para los dos
+     textos de los costados, que no cambian. */
+  .pies {
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; text-transform: none; letter-spacing: 0;
+  }
   /* El blanco de toque manda sobre el tamaño de la letra: en un celular, un
      enlace de 18 px de alto no se acierta con el pulgar. El auditor de
      interfaz exige 44. */
   .pies a {
-    color: var(--ink2); text-decoration: none; font-size: 14px; font-weight: 700;
+    color: var(--ink2); text-decoration: none; font-size: var(--letra-sec); font-weight: 700;
     display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px;
   }
   .pies a:hover { color: var(--ink); text-decoration: underline; }
+  /* Lo plegado abre con un toque y se lee como un enlace más: el "+" dice que hay algo abajo. Los enlaces
+     siguen en el HTML, así los buscadores los encuentran igual. */
+  .pies-mas { min-width: 0; max-width: 100%; }
+  .pies-mas > summary {
+    cursor: pointer; color: var(--ink2); font-size: var(--letra-sec); font-weight: 700;
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; list-style: none;
+  }
+  .pies-mas > summary::-webkit-details-marker { display: none; }
+  .pies-mas > summary::before { content: "+"; margin-right: 8px; font-weight: 800; }
+  .pies-mas[open] > summary::before { content: "\2212"; }
+  .pies-mas > summary:hover { color: var(--ink); text-decoration: underline; }
+  /* Abierto, el resto ocupa los renglones que haga falta, con el mismo aire que los de arriba. */
+  .pies-lista { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   @media (max-width: 700px) {
     footer .bar { justify-content: center; text-align: center; }
     /* En el celular cada enlace ocupaba una fila y el pie medía unos 540 px:
@@ -1697,10 +1715,16 @@
     footer .pies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; width: 100%; }
     footer .pies a { justify-content: center; padding-block: 6px; line-height: 1.25; letter-spacing: 0.06em; }
     /* Con cantidad impar, el último enlace ocupa las dos columnas: solo abajo a
-       la izquierda se leía como un renglón suelto. */
+       la izquierda se leía como un renglón suelto. El plegado, que va último,
+       deja de ser el último enlace: el de la vista es el penúltimo hijo. */
     footer .pies a:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    footer .pies > a:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; }
     /* Con las campañas cerradas Para empresas sigue en el marcado, escondido: cuenta como hijo y los visibles quedan impares. */
     html[data-campanas]:not([data-campanas="1"]):not([data-campanas="true"]) footer .pies a:last-child { grid-column: 1 / -1; }
+    /* Lo plegado ocupa la fila entera, cerrado o abierto, y sus enlaces van en las mismas dos columnas. */
+    footer .pies .pies-mas { grid-column: 1 / -1; }
+    footer .pies-mas > summary { justify-content: center; width: 100%; padding-block: 6px; line-height: 1.25; letter-spacing: 0.06em; }
+    footer .pies-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
   }
 
   /* ------------------------------------------------ la ventana de importar
