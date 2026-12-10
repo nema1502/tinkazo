@@ -212,6 +212,31 @@ describe("el botón de pasar a Oficial en el resultado", () => {
     expect(h.pasar).toHaveBeenCalledWith("mainnet");
   });
 
+  it("un toque doble en confirmar llama a pasarAModo una sola vez y apaga los botones", async () => {
+    h.pasar.mockReturnValue(true);
+    await terminar();
+    boton().click();
+    ir().click();
+    ir().click();
+    ir().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.waitFor(() => expect(h.pasar).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(h.pasar).toHaveBeenCalledTimes(1);
+    expect(ir().disabled).toBe(true);
+    expect((boton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("si el cambio no se hizo, los botones vuelven a andar para un nuevo intento", async () => {
+    h.pasar.mockReturnValue(false);
+    h.puede = true;
+    await terminar();
+    boton().click();
+    ir().click();
+    await vi.waitFor(() => expect(confirma().querySelector("p")?.textContent).toBe(T.es.modeSwitchFail));
+    expect(ir().disabled).toBe(false);
+    expect(quedar().disabled).toBe(false);
+  });
+
   it("si la guarda frena el cambio, la línea dice por qué y no queda muda", async () => {
     h.pasar.mockReturnValue(false);
     h.puede = false;

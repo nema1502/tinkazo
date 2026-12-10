@@ -204,9 +204,39 @@ describe("el botón de pasar a Oficial debajo de Sellar", () => {
     h.puede = true;
     boton().click();
     expect(aviso().textContent).toBe(T.es.modeSwitchFail);
-    // Un repintado (por ejemplo el idioma) lo cierra: ya no dice nada vigente.
+    // Un cambio de sesión repinta la línea del modo (`refreshFreezeLabel`) y no borra el motivo mientras el botón siga a la vista.
     refreshFreezeLabel();
+    refreshFreezeLabel();
+    expect(aviso().style.display).toBe("");
+    expect(aviso().textContent).toBe(T.es.modeSwitchFail);
+    // El idioma sí lo borra: estaba escrito en el anterior.
+    const { setLang } = await import("./../i18n");
+    setLang("en");
     expect(aviso().style.display).toBe("none");
+    setLang("es");
+  });
+
+  it("el aviso se va cuando el botón deja de verse", async () => {
+    h.pasar.mockReturnValue(false);
+    h.puede = false;
+    const { refreshFreezeLabel } = await import("./freeze");
+    refreshFreezeLabel();
+    boton().click();
+    await vi.waitFor(() => expect(document.getElementById("sellar-oficial-aviso")?.textContent).toBe(T.es.modeSwitchBlocked));
+    h.red = "mainnet";
+    refreshFreezeLabel();
+    expect(document.getElementById("sellar-oficial-aviso")?.style.display).toBe("none");
+  });
+
+  it("un toque doble llama a pasarAModo una sola vez y apaga el botón", async () => {
+    h.pasar.mockReturnValue(true);
+    const { refreshFreezeLabel } = await import("./freeze");
+    refreshFreezeLabel();
+    boton().click();
+    boton().click();
+    boton().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(h.pasar).toHaveBeenCalledTimes(1);
+    expect((boton() as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("en Oficial no hay botón", async () => {

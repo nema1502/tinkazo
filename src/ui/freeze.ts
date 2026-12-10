@@ -980,20 +980,33 @@ export function pintarLineaDelModo(): void {
     boton.style.display = mostrar ? "" : "none";
     if (mostrar) boton.textContent = t("switchToLive");
   }
-  // Un repintado (el idioma, el modo, la cuenta) cierra el aviso del toque anterior: ya no dice nada vigente.
-  ponerAvisoDelSalto(null);
+  // Esta función corre con cada cambio de sesión: no borra el aviso del toque anterior mientras el botón siga a la vista.
+  // Sin botón, el aviso no tiene a qué explicar.
+  if (!boton || boton.style.display === "none") ponerAvisoDelSalto(null);
 }
 
-onLangChange(pintarLineaDelModo);
+// Con el idioma el aviso se borra: estaba escrito en el anterior. El siguiente toque lo vuelve a escribir.
+onLangChange(() => {
+  ponerAvisoDelSalto(null);
+  pintarLineaDelModo();
+});
 
+/** Se pidió el cambio de modo y la página nueva todavía no cargó: un toque doble no llama a `pasarAModo` dos veces. */
+let saltandoDeSellar = false;
 // El botón que ofrece pasar a Oficial desde la línea de Prueba. No pide confirmar: antes de sellar no hay nada que perder,
 // porque la lista, el premio y la cantidad se guardan como borrador de la pestaña y vuelven al recargar. Se guardan acá
 // mismo y no solo al salir de la página, así no dependen de que `pagehide` llegue antes de la recarga. La guarda del cambio
 // de modo (sello en curso, sorteo sellado sin sortear) la respeta `pasarAModo`; si frena, el botón dice por qué en vez de
 // quedar mudo.
-document.getElementById("sellar-oficial")?.addEventListener("click", () => {
+document.getElementById("sellar-oficial")?.addEventListener("click", (ev) => {
+  if (saltandoDeSellar) return;
   guardarBorrador();
-  if (pasarAModo("mainnet")) return;
+  if (pasarAModo("mainnet")) {
+    saltandoDeSellar = true;
+    const boton = ev.currentTarget as HTMLButtonElement;
+    boton.disabled = true;
+    return;
+  }
   ponerAvisoDelSalto(puedeCambiarDeModo() ? "modeSwitchFail" : "modeSwitchBlocked");
 });
 

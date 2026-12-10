@@ -15,6 +15,8 @@ type Estado = "cerrada" | "pregunta" | "bloqueado" | "fallo";
 
 let estado: Estado = "cerrada";
 let ofrecido = false;
+/** Ya se pidió el cambio de modo y la página nueva todavía no cargó: un segundo toque no llama a `pasarAModo` otra vez. */
+let saltando = false;
 
 const ID_CONFIRMA = "pasar-oficial-confirma";
 
@@ -69,9 +71,11 @@ function pintar(): void {
   grupo.hidden = !abierta;
   const texto = grupo.querySelector("p") as HTMLElement;
   texto.textContent = t(estado === "bloqueado" ? "modeSwitchBlocked" : estado === "fallo" ? "modeSwitchFail" : "switchToLiveConfirma");
-  const ir = document.getElementById(`${ID_CONFIRMA}-ir`) as HTMLElement;
+  const ir = document.getElementById(`${ID_CONFIRMA}-ir`) as HTMLButtonElement;
   ir.textContent = t("switchToLive");
   ir.style.display = estado === "pregunta" ? "" : "none";
+  ir.disabled = saltando;
+  origen.disabled = saltando;
   (document.getElementById(`${ID_CONFIRMA}-quedar`) as HTMLElement).textContent = t(estado === "pregunta" ? "switchToLiveQuedar" : "switchToLiveEntendido");
 }
 
@@ -84,14 +88,20 @@ function cerrar(devolverElFoco: boolean): void {
 }
 
 async function pasar(): Promise<void> {
+  // Un toque doble llega antes de que baje `modo-ui`: la bandera se pone acá, antes del primer await.
+  if (saltando) return;
+  saltando = true;
+  pintar();
   try {
     const m = await import("./modo-ui");
+    // Pedido el cambio, la página se recarga: los botones quedan apagados hasta que cargue la nueva.
     if (m.pasarAModo("mainnet")) return;
     estado = m.puedeCambiarDeModo() ? "fallo" : "bloqueado";
   } catch {
     // El trozo de la hoja del modo no bajó (red lenta o caída): se dice, no se queda mudo.
     estado = "fallo";
   }
+  saltando = false;
   pintar();
   (document.getElementById(`${ID_CONFIRMA}-quedar`) as HTMLElement | null)?.focus();
 }
@@ -104,7 +114,7 @@ export function ofrecerPasarAOficial(ofrecer: boolean): void {
   if (!origen.dataset.pasarListo) {
     origen.dataset.pasarListo = "1";
     origen.addEventListener("click", () => {
-      if (!confirma()) return;
+      if (saltando || !confirma()) return;
       estado = "pregunta";
       pintar();
       (document.getElementById(`${ID_CONFIRMA}-quedar`) as HTMLElement | null)?.focus();
