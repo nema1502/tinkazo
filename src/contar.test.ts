@@ -463,6 +463,9 @@ describe("los motivos del portero del patrocinio entran al contador", () => {
   });
 });
 
+/** El código de un archivo sin sus comentarios: una llamada que solo queda en un comentario no es una llamada. */
+const sinComentarios = (fuente: string): string => fuente.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
 describe("los términos dicen lo que hace el contador", () => {
   it("con el contador apagado dicen que todavía no se cuenta nada, y con el contador prendido ya no lo dicen", () => {
     // Al prender CONTADOR hay que cambiar tmMore2 y tmMore4 en el mismo cambio (es, en y terminos.html): ver src/contar.ts.
@@ -515,23 +518,33 @@ describe("los términos dicen lo que hace el contador", () => {
   it("cada paso que los términos nombran tiene quien lo cuente en el sitio", () => {
     // Si una frase de los términos nombra un paso, alguno de sus eventos tiene que salir de un archivo del sitio que no
     // sea contar.ts ni una prueba. Al sumar el paso a los términos, se suma su llamada en el mismo cambio.
-    const pasos: [RegExp, RegExp, string[]][] = [
+    // Un evento va como su nombre entre comillas. Una expresión pide una llamada real, en código sin comentarios.
+    const pasos: [RegExp, RegExp, (string | RegExp)[]][] = [
       [/sacar a otra persona/, /picking someone else/, ["reveal_next", "absent_marked"]],
       [/guardar o volver a usar una lista/, /saving or reusing a list/, ["list_saved", "list_reused"]],
       [/probar con tu lista|con una lista propia/, /with your own list/, ["preview_own_list"]],
       [/hacer o mandar un video/, /making or sending a video/, ["video_made", "video_shared"]],
       [/etapa del paso para dejar la cuenta lista/, /stage of the get-your-account-ready step/, ["oficial_step"]],
+      [/canjear un cupón/, /redeeming a coupon/, [/\bcontarPasoOficial\(\s*"cupon"/]],
+      [/pasar a Prueba/, /switching to Test/, [/\bcontarPasoOficial\(\s*"prueba"/]],
       [/abrir el enlace de un cupón/, /opening a coupon link/, ["cupon_llegada"]],
     ];
     const fuentes = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
         d.isDirectory() ? fuentes(`${dir}/${d.name}`) : /\.ts$/.test(d.name) && !/\.test\.ts$/.test(d.name) && d.name !== "contar.ts" ? [readFileSync(`${dir}/${d.name}`, "utf8")] : [],
       );
-    const codigo = fuentes("src").join("\n");
+    const codigo = fuentes("src").map(sinComentarios).join("\n");
     for (const [es, en, eventos] of pasos) {
       const nombrado = es.test(String(T.es.tmMore2)) || en.test(String(T.en.tmMore2));
       if (!nombrado) continue;
-      expect(eventos.some((e) => codigo.includes(`"${e}"`)), `${eventos.join(" o ")}: los términos lo nombran y nadie lo cuenta`).toBe(true);
+      expect(eventos.some((e) => (typeof e === "string" ? codigo.includes(`"${e}"`) : e.test(codigo))), `${eventos.join(" o ")}: los términos lo nombran y nadie lo cuenta`).toBe(true);
     }
+  });
+
+  it("una llamada que solo queda en un comentario no cuenta como quien cuenta el paso", () => {
+    const llamada = /\bcontarPasoOficial\(\s*"cupon"/;
+    const soloComentada = ['// contarPasoOficial("cupon", red);', '/* contarPasoOficial("cupon", red) */', 'const x = 1; // contarPasoOficial("cupon")'].join("\n");
+    expect(llamada.test(sinComentarios(soloComentada))).toBe(false);
+    expect(llamada.test(sinComentarios('if (ok) contarPasoOficial("cupon", red); // y se cuenta'))).toBe(true);
   });
 });

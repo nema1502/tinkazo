@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { chooseLang, getLang, onLangChange, t } from "../i18n";
 import { altaLibre } from "../stellar/alta-config";
 import {
@@ -20,7 +22,7 @@ import { network } from "../stellar/config";
 import { enlaceParaMandar } from "../campana/recibir";
 import { mostrar, normalizar } from "../stellar/cupon-codigo";
 import { esDeRed } from "../stellar/errores";
-import { TOPE_TOKEN_MS, VENTANA_TOKEN_MS } from "../stellar/pollar-config";
+import { CLAVE_CANJES_SIN_RESPUESTA, TOPE_TOKEN_MS, VENTANA_TOKEN_MS } from "../stellar/pollar-config";
 import type { EstadoOficial, OpcionesDeActivar, ResultadoDeActivar } from "../stellar/wallet-pollar";
 import { TRAS_EL_VOTO_MS, VOTO_EN_VUELO_MS } from "../stellar/activacion-intento";
 import { ocultarCorreo } from "./cuenta-estado";
@@ -235,6 +237,77 @@ function cuponDelAcceso(a: AccesoDelPaso): string | null {
   }
 }
 
+/**
+ * Los canjes que terminaron sin respuesta, por cuenta y código. Viven solo en esta pestaña: si el servidor aceptó pero
+ * la respuesta se perdió, el `repetido` del reintento confirma ese canje y permite contarlo. Nunca salen del navegador.
+ *
+ * No se guarda la dirección ni el código: solo los primeros 16 caracteres hexadecimales de un SHA-256 del par (el hash
+ * de `@noble/hashes` es síncrono, y así la marca queda escrita antes de que el próximo toque pregunte por ella), con la
+ * hora. Lo de más de diez minutos se descarta y no hay más de cuatro. Cerrar sesión, olvidar el cupón y pasar a Prueba
+ * la borran (`CLAVE_CANJES_SIN_RESPUESTA` está en `MARCAS_DE_LA_CUENTA`).
+ */
+const CANJES_SIN_RESPUESTA = CLAVE_CANJES_SIN_RESPUESTA;
+export const VIGENCIA_CANJE_SIN_RESPUESTA_MS = 10 * 60_000;
+export const TOPE_CANJES_SIN_RESPUESTA = 4;
+
+interface CanjeSinRespuesta {
+  h: string;
+  t: number;
+}
+
+function resumenDelCanje(cuenta: string, codigo: string): string {
+  return bytesToHex(sha256(new TextEncoder().encode(`${cuenta}:${codigo}`))).slice(0, 16);
+}
+
+function canjesSinRespuesta(): CanjeSinRespuesta[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(CANJES_SIN_RESPUESTA) ?? "[]");
+    if (!Array.isArray(v)) return [];
+    const ahora = Date.now();
+    return v
+      .filter((x): x is CanjeSinRespuesta => !!x && typeof x.h === "string" && typeof x.t === "number" && ahora - x.t <= VIGENCIA_CANJE_SIN_RESPUESTA_MS)
+      .slice(-TOPE_CANJES_SIN_RESPUESTA);
+  } catch {
+    return [];
+  }
+}
+
+function borrarCanjesSinRespuesta(): void {
+  try {
+    sessionStorage.removeItem(CANJES_SIN_RESPUESTA);
+  } catch {
+    /* sin almacenamiento no hay nada que borrar */
+  }
+}
+
+function marcarCanjeSinRespuesta(cuenta: string | null, codigo: string, si: boolean): void {
+  if (!cuenta) return;
+  const h = resumenDelCanje(cuenta, codigo);
+  const otros = canjesSinRespuesta().filter((x) => x.h !== h);
+  const siguientes = si ? [...otros, { h, t: Date.now() }].slice(-TOPE_CANJES_SIN_RESPUESTA) : otros;
+  try {
+    if (siguientes.length) sessionStorage.setItem(CANJES_SIN_RESPUESTA, JSON.stringify(siguientes));
+    else sessionStorage.removeItem(CANJES_SIN_RESPUESTA);
+  } catch {
+    /* sin almacenamiento no se puede recuperar el canje de otra carga */
+  }
+}
+
+function tuvoCanjeSinRespuesta(cuenta: string | null, codigo: string): boolean {
+  if (cuenta === null) return false;
+  const h = resumenDelCanje(cuenta, codigo);
+  return canjesSinRespuesta().some((x) => x.h === h);
+}
+
+/**
+ * Olvidar el cupón guardado también olvida la marca de ese par de cuenta y código, y solo esa: la de otro canje que
+ * quedó sin respuesta sigue esperando su reintento. El borrado de todas queda para cerrar sesión y pasar a Prueba.
+ */
+function olvidarElCupon(a: AccesoDelPaso, codigo: string): void {
+  marcarCanjeSinRespuesta(cuentaDelAcceso(a), codigo, false);
+  a.olvidarCupon();
+}
+
 function canjearUnaVez(a: AccesoDelPaso, codigo: string): Promise<ResultadoDeAlta<CanjeDeCupon>> {
   const cuenta = cuentaDelAcceso(a);
   if (cuenta && canjeEnVuelo && canjeEnVuelo.cuenta === cuenta && canjeEnVuelo.codigo === codigo) return canjeEnVuelo.promesa;
@@ -244,12 +317,17 @@ function canjearUnaVez(a: AccesoDelPaso, codigo: string): Promise<ResultadoDeAlt
     .catch((): ResultadoDeAlta<CanjeDeCupon> => sinServicio)
     .then((r) => {
       if (r.ok) {
-        // La etapa es el canje nuevo. Un repetido (el mismo cupón otra vez) no gastó otro uso: no cuenta, le queden o no
-        // sorteos, y menos el ya gastado, que la pantalla muestra como un cupón que ya se usó.
-        if (!r.datos.repetido) contarPasoOficial("cupon", network.name);
+        // Un repetido no gastó otro uso. Cuenta solo si esta pestaña dejó antes un canje de esta cuenta y este cupón sin
+        // respuesta. Límite conocido: ese repetido también puede venir de un canje que hizo la misma cuenta en otra pestaña o
+        // en otro aparato, y entonces se cuenta de más, porque la métrica deduplica por pestaña y no por cuenta.
+        if (!r.datos.repetido || tuvoCanjeSinRespuesta(cuenta, codigo)) contarPasoOficial("cupon", network.name);
+        marcarCanjeSinRespuesta(cuenta, codigo, false);
         // Un cupón ya canjeado no queda guardado; el de otra persona que entró después en la misma pestaña, sí.
-        if (cuponDelAcceso(a) === codigo) a.olvidarCupon();
+        if (cuponDelAcceso(a) === codigo) olvidarElCupon(a, codigo);
         if (cuentaDelAcceso(a) === cuenta) a.refrescarCupo();
+      } else {
+        // Solo sin red hay duda sobre si el canje salió. Una respuesta definitiva cierra esa duda.
+        marcarCanjeSinRespuesta(cuenta, codigo, r.motivo === "sin-red");
       }
       return r;
     })
@@ -2183,7 +2261,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     // no llegó), como siempre.
     const llegoElPago = pagosLlegados !== pagosAntes;
     if (!r.ok && llegoElPago) {
-      if (CUPON_QUE_NO_SIRVE.has(r.motivo)) acceso.olvidarCupon();
+      if (CUPON_QUE_NO_SIRVE.has(r.motivo)) olvidarElCupon(acceso, codigo);
       pintar();
       return;
     }
@@ -2192,7 +2270,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       acc.arreglo = arregloDe(r);
       if (CUPON_QUE_NO_SIRVE.has(r.motivo)) {
         // Ese cupón no sirve: se olvida, y queda escrito en el campo para corregirlo (la principal, apagada hasta que cambie).
-        acceso.olvidarCupon();
+        olvidarElCupon(acceso, codigo);
         acc.escribiendo = true;
         acc.codigoMalo = codigo;
         campoCupon.value = mostrar(codigo);
@@ -2209,13 +2287,13 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (r.datos.repetido && r.datos.sorteosSumados === 0 && r.datos.sorteos.quedan === 0) {
       // Con el pago llegado mientras se canjeaba, como un cupón que no sirve: no vuelve a abrir el campo.
       if (llegoElPago) {
-        acceso.olvidarCupon();
+        olvidarElCupon(acceso, codigo);
         pintar();
         return;
       }
       acc.error = { clave: "altaErrUsado" };
       acc.arreglo = "probar";
-      acceso.olvidarCupon();
+      olvidarElCupon(acceso, codigo);
       acc.escribiendo = true;
       acc.codigoMalo = codigo;
       campoCupon.value = mostrar(codigo);
@@ -2680,12 +2758,18 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       // La etapa de salir a Prueba se cuenta cuando el cambio de modo se pidió y salió. La recarga empieza después de este
       // toque, así que el conteo todavía sale de esta página.
       case "pasar-a-prueba":
-        if (salidas.puedePasarAPrueba() && salidas.pasarAPrueba()) contarPasoOficial("prueba", network.name);
+        if (salidas.puedePasarAPrueba() && salidas.pasarAPrueba()) {
+          borrarCanjesSinRespuesta();
+          contarPasoOficial("prueba", network.name);
+        }
         return;
       case "practicar": {
         if (!salidas.puedePasarAPrueba()) return;
         const salio = salidas.practicarEnPrueba ? salidas.practicarEnPrueba() : salidas.pasarAPrueba();
-        if (salio) contarPasoOficial("prueba", network.name);
+        if (salio) {
+          borrarCanjesSinRespuesta();
+          contarPasoOficial("prueba", network.name);
+        }
         return;
       }
       case "salir-y-entrar":
