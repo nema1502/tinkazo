@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
+import { T } from "./i18n";
 
 /**
  * Para quién (#264): cada una de las cuatro tarjetas lleva un dibujo en SVG en línea dentro de su cuadro de color
@@ -305,12 +306,24 @@ describe("los dibujos de Para quién", () => {
     expect(regla).toMatch(/height:\s*\d+px/);
   });
 
-  it("los textos de las cuatro tarjetas no cambian", () => {
-    expect(tarjetas().map((t) => [t.querySelector("h3")?.textContent, t.querySelector("p")?.textContent])).toEqual([
-      ["Meetups y comunidades", "El sorteo del final, con el proyector y todos mirando. Subís el CSV de Luma y sorteás solo entre los que vinieron."],
-      ["Aulas y talleres", "Quién expone primero, quién se lleva el libro. Sin que nadie diga que lo eligió a su antojo."],
-      ["Equipos de trabajo", "Sorteá el regalo de fin de año o el orden de los turnos, con un resultado que cualquiera revisa."],
-      ["Ferias y eventos", "Premios para quienes vinieron, sin papeleo ni sospechas. Participar es gratis, siempre."],
-    ]);
+  it("cada texto de las tarjetas tiene su clave en español y en inglés, y el dibujo queda fuera de los textos", () => {
+    const lista = tarjetas();
+    expect(lista).toHaveLength(4);
+    for (const t of lista) {
+      // El título y la línea de cada tarjeta se traducen.
+      expect(t.querySelector("h3[data-i]"), t.innerHTML).not.toBeNull();
+      expect(t.querySelector("p[data-i]"), t.innerHTML).not.toBeNull();
+      for (const el of t.querySelectorAll<HTMLElement>("[data-i]")) {
+        const clave = el.dataset.i ?? "";
+        for (const idioma of ["es", "en"] as const) {
+          const v = T[idioma][clave];
+          expect(typeof v === "string" ? v.trim() : "", `${idioma}.${clave}`).not.toBe("");
+        }
+      }
+      // Al cambiar de idioma se reemplaza todo el contenido de cada data-i: el dibujo no puede quedar adentro.
+      const ico = t.querySelector(".ico");
+      expect(ico?.closest("[data-i], [data-i-html]"), t.innerHTML).toBeNull();
+      expect(ico?.querySelector("[data-i], [data-i-html]"), t.innerHTML).toBeNull();
+    }
   });
 });
