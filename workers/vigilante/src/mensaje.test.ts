@@ -321,13 +321,25 @@ describe("las cifras", () => {
     expect(prendidosLimpios(["b", "a\n"])).toEqual(["a", "b"]);
   });
 
-  it("con el patrocinio como se espera, el resumen dice lo esperado y no que está todo apagado", () => {
+  it("con el patrocinio como se espera, el resumen nombra lo aceptado que está prendido y no dice todo apagado", () => {
     const resumen = mensajeDeResumen(
+      { leyo: true, claves: [], problemas: [], horas: 24 },
+      ctx(
+        estadoBien({
+          patrocinioPollar: { esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"], motivo: "pagos" },
+        }),
+      ),
+    );
+    expect(resumen.texto).toContain(
+      "- Patrocinio de la app en Pollar: lo esperado (prendido y aceptado: sponsor_trustlines, por los pagos)",
+    );
+    expect(resumen.texto).not.toMatch(/Patrocinio de la app en Pollar: todo apagado/);
+    // Un portero anterior no manda el detalle: el resumen dice lo esperado sin afirmar que está todo apagado.
+    const anterior = mensajeDeResumen(
       { leyo: true, claves: [], problemas: [], horas: 24 },
       ctx(estadoBien({ patrocinioPollar: { esperado: true, prendidos: [] } })),
     );
-    expect(resumen.texto).toContain("- Patrocinio de la app en Pollar: lo esperado (todo apagado salvo lo permitido)");
-    expect(resumen.texto).not.toMatch(/Patrocinio de la app en Pollar: todo apagado/);
+    expect(anterior.texto).toContain("- Patrocinio de la app en Pollar: lo esperado\n");
     // Sin leer sigue siendo sin leer.
     expect(
       mensajeDeResumen({ leyo: true, claves: [], problemas: [], horas: 24 }, ctx(estadoBien({ patrocinioPollar: null }))).texto,

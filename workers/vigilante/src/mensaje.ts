@@ -329,10 +329,22 @@ function cifras(c: Contexto): string[] {
   const patrocinio = objeto(e.patrocinioPollar);
   // Las mismas banderas, limpias y acotadas, que entran a la clave del problema.
   const prendidos = prendidosLimpios(patrocinio.prendidos).join(", ");
+  const permitidosPrendidos = prendidosLimpios(patrocinio.aceptados);
+  const aceptacion = permitidosPrendidos.length === 1 ? "prendido y aceptado" : "prendidos y aceptados";
+  const motivo =
+    patrocinio.motivo === "pagos"
+      ? ", por los pagos"
+      : patrocinio.motivo === "venta"
+        ? ", por la venta"
+        : patrocinio.motivo === "venta-y-pagos"
+          ? ", por la venta y los pagos"
+          : "";
+  const aceptado =
+    permitidosPrendidos.length > 0 ? ` (${aceptacion}: ${permitidosPrendidos.join(", ")}${motivo})` : "";
   const altas = e.altasPausadas === true ? "pausadas a mano" : e.altasPausadas === false ? "andando" : SIN_LEER;
   const elPatrocinio =
     patrocinio.esperado === true
-      ? "lo esperado (todo apagado salvo lo permitido)"
+      ? `lo esperado${aceptado}`
       : patrocinio.esperado === false
         ? `prendido: ${prendidos || "sin detalle"}`
         : SIN_LEER;

@@ -175,7 +175,14 @@ describe("PuertaAltas.vigilancia, para /v1/patrocinio/estado", () => {
     const permitido = "sponsor_trustlines,sponsor_transfer_cosigned";
     const conPagos = montarAltas({ PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido });
     conPagos.pm.patrocinio = { sponsor_trustlines: true, sponsor_transfer_cosigned: false, sponsor_all_contracts: false };
-    expect(await conPagos.puerta.vigilancia()).toMatchObject({ patrocinioPollar: { esperado: true, prendidos: [] } });
+    expect(await conPagos.puerta.vigilancia()).toMatchObject({
+      patrocinioPollar: {
+        esperado: true,
+        prendidos: [],
+        aceptados: ["sponsor_trustlines"],
+        motivo: "pagos",
+      },
+    });
     expect(conPagos.anotado.filter(([e]) => e === "error-patrocinio")).toEqual([]);
     // Una bandera fuera de la lista sigue siendo un problema.
     conPagos.pm.patrocinio = { sponsor_trustlines: true, sponsor_all_contracts: true };
