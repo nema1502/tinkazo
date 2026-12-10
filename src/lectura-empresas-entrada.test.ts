@@ -10,8 +10,8 @@ import { setLang, usarTextos } from "./idioma";
  * (src/portada-empresas-entrada.test.ts), y quien llegaba a Juegos, Precios o Términos no tenía cómo ir a armar una campaña
  * sin volver a la portada. Va igual que en la portada y con sus mismas reglas: el mismo marcado, el mismo atributo
  * data-campanas en el elemento html (puesto al construir) y la misma hoja de estilos. Así se ve solo con las campañas
- * abiertas, dice Empresas de 1101 a 1439 px y Para empresas en los demás anchos de escritorio, y en el celular entra a la
- * fila desde 412 px y por debajo queda dentro de Más. Lo que se ve en un navegador lo miden scripts/audit-ui.mjs y
+ * abiertas, dice Empresas por debajo de 1440 px y Para empresas desde ahí, y en el celular entra a la fila desde 412 px y
+ * por debajo queda dentro de Más. Lo que se ve en un navegador lo miden scripts/audit-ui.mjs y
  * scripts/check-paginas.mjs.
  */
 

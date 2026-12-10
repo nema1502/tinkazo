@@ -1880,6 +1880,15 @@
     .topnav a.nav-empresas-cel { display: block; line-height: 41px; flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
     .topnav .mas-lista a[data-campana-enlace] { display: none; }
   }
+  /* Por debajo de 412 px la fila lleva tres entradas (Sortear, Mis sorteos y Más) y Empresas va dentro de Más. Con la letra del
+     sistema al 150 %, a 360 px y en español, no entraban: Más quedaba un píxel fuera de la pantalla (audit-ui, 9 de diciembre de
+     2026). Ahí la fila aprieta su relleno (la regla de 412 px, después de la de 460 px) y, si aun así no entran, cede Mis
+     sorteos, igual que Empresas desde 412 px: se achica con puntos suspensivos hasta 44 px y Más, con su flecha, nunca se corre
+     del borde. Desde 412 px no se achica, porque la que cede es Empresas. Sortear y Más no se achican nunca. */
+  @media (max-width: 760px) {
+    .topnav > a[data-i="navMis"] { display: block; line-height: 41px; flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (min-width: 412px) and (max-width: 760px) { .topnav > a[data-i="navMis"] { flex-shrink: 0; } }
   /* Y de 412 a 520 px, con las campañas abiertas, la fila aprieta el relleno de sus cuatro entradas y el aire junto a Sortear: unos
      veinte píxeles que, en los celulares de 412 y 414 px, son la diferencia entre entrar con la letra del sistema al 120 % o no.
      Cerradas las campañas la fila lleva tres entradas y queda como era. Los selectores son de hijos directos (>): los renglones de la
@@ -1893,17 +1902,16 @@
      de 2026; Seguridad y Precios bajaron al pie el 8 de noviembre). Con siete, entre 1101 y 1279 px y con la cuenta abierta,
      se apretaban contra el nombre. Un poco menos de aire en cada una alcanza. */
   @media (min-width: 1101px) and (max-width: 1439.98px) { .topnav a { padding: 0 8px; } }
-  /* El enlace de las empresas lleva los dos nombres y se ve uno. Con cinco entradas, entre 1101 y 1439 px la fila de una línea no
-     deja lugar al grupo de la derecha (idioma, marca del modo y cuenta) si dice Para empresas: con la marca Oficial y la cuenta
-     abierta el grupo caía a una segunda fila, debajo del logo, el mismo defecto del 26 de octubre. Ahí dice Empresas. Por
-     debajo de 1101 px la fila va en su propia línea y desde 1440 px sobra lugar: dice Para empresas. El nombre que no se ve va con
-     display none, así el lector de pantalla lee uno solo. La fila del celular (nav-empresas-cel) tiene su propio nombre corto.
-     El tope es 1439.98px y no 1439px, para que un ancho con decimales entre 1439 y 1440 caiga en este tramo. Entre 1439.98 y
-     1440 px queda un hueco de dos centésimas de píxel, que es lo que deja la sintaxis de siempre. */
-  .topnav a .nav-emp-c { display: none; }
-  @media (min-width: 1101px) and (max-width: 1439.98px) {
-    .topnav a .nav-emp-l { display: none; }
-    .topnav a .nav-emp-c { display: inline; }
+  /* El enlace de las empresas lleva los dos nombres y se ve uno. El corto (Empresas) es la regla base, así un ancho de ventana
+     con decimales (el zoom del navegador o la escala de pantalla) no puede quedar en un hueco entre dos consultas: por debajo de
+     1440 px siempre dice Empresas. Desde 1440 px la fila de una línea tiene lugar para el largo y dice Para empresas. El nombre
+     que no se ve va con display none, así el lector de pantalla lee uno solo. La fila del celular (nav-empresas-cel) tiene su
+     propio nombre corto. */
+  .topnav a .nav-emp-l { display: none; }
+  .topnav a .nav-emp-c { display: inline; }
+  @media (min-width: 1440px) {
+    .topnav a .nav-emp-l { display: inline; }
+    .topnav a .nav-emp-c { display: none; }
   }
   /* Con la cuenta (26 de octubre de 2026): la insignia de la red y el chip de la cuenta no entraban en la fila de 1240 px
      y la cuenta caía a una segunda fila, a la izquierda, debajo del logo: donde nadie la mira. Desde 1440 px la fila es más
@@ -2340,9 +2348,13 @@
     .puerta-media, .puerta-empresa .puerta-media { grid-row: 1 / span 2; width: 64px; height: 64px; aspect-ratio: auto; flex: none; margin: 0; border: 2px solid var(--ink); background: var(--field); overflow: hidden; }
     .puerta-t { grid-column: 2; font-size: 18px; }
     .puerta-b { display: none; }
+    /* La acción de cada puerta sigue siendo un botón con borde, no un enlace subrayado: un enlace solo se reconoce peor como
+       acción debajo de la primera pantalla. El botón no se mueve al pasar el mouse (la tarjeta entera es su área, ver la regla
+       del ::after). */
     .puerta .puerta-a, .puerta .puerta-a:hover:not(:disabled) {
-      grid-column: 2; width: auto; justify-self: start; min-height: 44px; margin: 0; padding: 2px 0 0; align-items: flex-start; border: 0; background: none; box-shadow: none; transform: none;
-      font-size: 16px; font-weight: 700; color: var(--purple-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-align: start;
+      grid-column: 2; width: auto; justify-self: start; min-height: 44px; margin: 0; padding: 6px 14px; align-items: center; transform: none;
+      background: var(--card); color: var(--ink); border: 2px solid var(--ink); box-shadow: var(--sh-sm);
+      font-size: 16px; font-weight: 700; text-decoration: none; text-align: center;
     }
     .puerta-empresa .cp-ejemplo { display: none; }
     .puerta-empresa .puerta-media { background: var(--yellow); }
@@ -3778,6 +3790,16 @@
       overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
     }
     header .auth .netbadge.bad + .hello { border-left: 7px double var(--orange); }
+  }
+  /* Por debajo de 412 px la fila lleva tres entradas (Sortear, Mis sorteos y Más) y aprieta el relleno y el aire junto a Sortear
+     como de 412 a 520 px con las campañas abiertas: 5 px a cada lado y 4 px. Son 16 px que, con la letra del sistema al 150 %, a
+     360 px y en español, son la diferencia entre entrar o dejar a Más un píxel fuera de la pantalla (audit-ui, 9 de diciembre de
+     2026). Si aun así no entran, cede Mis sorteos con puntos suspensivos (la regla de más arriba, junto a la de Empresas). Va
+     después de la regla de 460 px, que pone 7 px, y toma solo hijos directos: los renglones de la lista que abre Más conservan
+     sus 16 px. */
+  @media (max-width: 411.98px) {
+    header .topnav > a, header .topnav .mas-btn { padding-inline: 5px; }
+    header .topnav > a.nav-app { margin-right: 4px; }
   }
   /* Con la marca del modo como botón (cuando existe el modo Oficial) la fila del logo no entraba entre 320 y 374 px ni
      entre 461 y 560 px: idioma, marca y cuenta caían juntos a una fila nueva y la cabecera crecía 54 px (medido el 10 de
