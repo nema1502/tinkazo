@@ -19,6 +19,7 @@ import {
   esElIntento,
   nuevoIntento,
   quitarAvisosDeLaCuenta,
+  tardaSigueA,
 } from "./aviso-no-cargo";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { pideElPremioAqui } from "./premio-pide";
@@ -283,11 +284,13 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
     console.warn("[tinkazo] no se pudo bajar el paso de la cuenta", e);
     // Una descarga que falla después del tope no avisa ella: lo cuenta `fallo` y lo cambia el dueño del aviso de tardanza.
     if (extra.sigue && !extra.sigue()) return { abrio: false, fallo: true };
-    avisarQueNoCargo(undefined, "cuenta");
+    avisarQueNoCargo();
     return { abrio: false, fallo: true };
   }
   // Una descarga que llega después del tope ya se avisó como fallida: el paso no se abre solo.
   if (extra.sigue && !extra.sigue()) return { abrio: false };
+  // Un paso que se abre ya no necesita decir que carga ni que cargó.
+  quitarAvisosDeLaCuenta();
   const [{ abrirCuentaLista }, wp, ui, modo, { fuenteDelAcceso }] = mods;
   const cuentaQueAbre = billetera()?.address ?? null;
   // La activación lee la transacción con el SDK de Stellar: se baja mientras la persona mira el paso.
@@ -338,7 +341,7 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
     return { abrio: true, eleccion };
   } catch (e) {
     console.warn("[tinkazo] no se pudo abrir el paso de la cuenta", e);
-    avisarQueNoCargo(undefined, "cuenta");
+    avisarQueNoCargo();
     return { abrio: false };
   }
 }
@@ -466,6 +469,8 @@ export interface ParaGrabar {
  * decide si sigue (`alAbrir` le avisa que se abrió).
  */
 export async function cuentaListaParaGrabar(para: "sello" | "sorteo" | "pago", o: ParaGrabar = {}): Promise<boolean> {
+  // Empezar cualquier sello, sorteo o pago: los avisos de tardanza y de listo de un intento anterior ya no valen.
+  quitarAvisosDeLaCuenta();
   if (!aplica()) return true;
   const w = billetera();
   if (!w) return true;
@@ -551,14 +556,15 @@ async function selloDeLaCuentaAlSorteo(w: BilleteraOficial, o: ParaGrabar): Prom
   if (r === null) {
     // Sin error: la descarga sigue viva. No se ofrece recargar (la reiniciaría); un toque nuevo la aprovecha.
     vigente = false;
-    avisarQueTarda();
+    avisarQueTarda(intento);
     // El aviso refleja lo que pasa con la descarga pendiente: si después falla de verdad, pasa al de volver a cargar, y
     // si llega bien, pasa al de ya cargó (el paso no se abre solo: el toque nuevo lo abre con la descarga ya hecha). Si
     // la sesión se cerró o cambió mientras tanto, o hubo otro toque, no se avisa nada.
     void cargando.then(
       (tarde) => {
-        if (!esElIntento(intento)) return;
-        if (tarde !== true && !tarde.abrio && tarde.fallo) avisarQueNoCargo(undefined, "cuenta");
+        // Solo si el aviso de tardanza de este intento sigue a la vista: si otro aviso lo pisó o la persona lo cerró, nada.
+        if (!esElIntento(intento) || !tardaSigueA(intento)) return;
+        if (tarde !== true && !tarde.abrio && tarde.fallo) avisarQueNoCargo();
         else avisarQueListo();
       },
       () => {
@@ -615,7 +621,7 @@ export async function abrirSumarSorteos(o: { producto?: string | null } = {}): P
     mods = await Promise.all([import("./pago-paquete"), import("../stellar/wallet-pollar"), import("./wallet-ui"), import("./cuenta-lista-acceso"), import("./cuenta-estado")]);
   } catch (e) {
     console.warn("[tinkazo] no se pudo bajar la ventana de sumar sorteos", e);
-    avisarQueNoCargo(undefined, "cuenta");
+    avisarQueNoCargo();
     return false;
   }
   const [paquete, wp, ui, { fuenteDelAcceso }, { ocultarCorreo }] = mods;
@@ -870,7 +876,7 @@ async function compraConQr(
         });
       })().catch((e: unknown) => {
         console.warn("[tinkazo] no se pudo abrir Tu compra", e);
-        avisarQueNoCargo(undefined, "cuenta");
+        avisarQueNoCargo();
       });
     };
     return { alQr, medio: entrada.medio, compraQr: entrada.compraQr };

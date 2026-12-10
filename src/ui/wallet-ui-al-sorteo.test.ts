@@ -379,6 +379,20 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
   });
 
+  it("sin la variable: el rechazo y la apertura de una entrada ya soltada no avisan ni cuentan, y la vigente sí", async () => {
+    let rechazar: (e: unknown) => void = () => undefined;
+    h.revisar.mockReturnValueOnce(new Promise<boolean>((_, no) => (rechazar = no)));
+    h.revisar.mockReturnValueOnce(new Promise<boolean>(() => undefined));
+    const { ui } = await entrarConGoogle();
+    await ui.cerrarSesion();
+    await ui.entrar();
+    await asentar();
+    rechazar(new Error("no bajo"));
+    await asentar();
+    expect(document.querySelectorAll(".cl-no-cargo")).toHaveLength(0);
+    expect(h.contar).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["sin definir", undefined],
     ["con 0", "0"],

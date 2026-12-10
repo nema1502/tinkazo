@@ -60,7 +60,7 @@ import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { pintarVer3D } from "./ver3d";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora } from "./modo-ui";
-import { frenarSinElPaso } from "./aviso-no-cargo";
+import { frenarSinElPaso, quitarAvisosDeLaCuenta } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { PUERTA_DEL_PREMIO_EN, modoDeRampa } from "../stellar/cuenta-config";
@@ -1013,6 +1013,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // soltaba el bloqueo del cambio de modo mientras el primero seguía sellando).
   if (sellandoYa) return;
   sellandoYa = true;
+  // Empezar cualquier sello (por la cuenta, el acceso o el error): el aviso de que el paso carga o cargó ya no vale.
+  quitarAvisosDeLaCuenta();
   try {
     // El clic de "Sellar la lista" es el gesto que el navegador exige para la pantalla completa: se pide acá,
     // sincrónica y antes de cualquier `await` (la firma con Pollar o con Freighter abre después, y para entonces

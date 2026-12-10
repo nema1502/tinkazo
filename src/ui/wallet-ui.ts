@@ -725,7 +725,7 @@ function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
         if (!vigente()) return;
         // El flujo mismo no bajó: la entrada se anuncia y se dice que hay que volver a cargar.
         anunciarSiCallada();
-        avisarQueNoCargo(undefined, "cuenta");
+        avisarQueNoCargo();
       },
     );
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLASE_CUENTA, CLASE_LISTO, CLASE_NO_CARGO, CLASE_TARDA, avisarQueNoCargo, avisarQueTarda } from "./aviso-no-cargo";
+import { CLASE_CUENTA, CLASE_LISTO, CLASE_NO_CARGO, CLASE_TARDA, avisarQueListo, avisarQueNoCargo, avisarQueTarda } from "./aviso-no-cargo";
 
 /**
  * El botón Sellar la lista con `VITE_CUENTA_AL_SORTEO` cuando la pantalla del paso tarda en bajar (`cuenta-lista-flujo.ts`).
@@ -223,10 +223,11 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     expect(h.abrir).toHaveBeenCalledTimes(1);
   });
 
-  it("un toque nuevo quita los dos avisos del flujo, y no los de otros módulos", async () => {
+  it("un toque nuevo quita los avisos de tardanza y de listo, y no los de no cargó de otros módulos", async () => {
     const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
     avisarQueNoCargo();
-    avisarQueNoCargo(undefined, "cuenta");
+    avisarQueTarda(1);
+    avisarQueListo();
     expect(document.querySelectorAll(`.${CLASE_CUENTA}`)).toHaveLength(1);
     void cuentaListaParaGrabar("sello", { alRevisar });
     expect(document.querySelectorAll(`.${CLASE_CUENTA}`)).toHaveLength(0);
@@ -234,15 +235,88 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     h.soltar();
   });
 
-  it("si el primer intento falló y el segundo pasa el tope, no quedan dos avisos que se contradicen", async () => {
+  it("el aviso de tardanza no quita un aviso de no cargó que ya estaba", async () => {
     const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
-    avisarQueNoCargo(undefined, "cuenta");
+    avisarQueNoCargo();
     vi.useFakeTimers();
     const p = cuentaListaParaGrabar("sello", { alRevisar });
     await vi.advanceTimersByTimeAsync(20_100);
     expect(await p).toBe(false);
-    expect(document.querySelectorAll(`.${CLASE_CUENTA}`)).toHaveLength(1);
-    expect(document.querySelector('[data-accion="recargar"]')).toBeNull();
+    expect(document.querySelectorAll(`.${CLASE_TARDA}`)).toHaveLength(1);
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}:not(.${CLASE_TARDA})`)).toHaveLength(1);
+    expect(document.querySelector(`.${CLASE_TARDA} [data-accion="recargar"]`)).toBeNull();
+  });
+
+  it("si el aviso de tardanza ya no está (lo pisó otro aviso), una descarga que llega bien no pone nada", async () => {
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    vi.useFakeTimers();
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await p).toBe(false);
+    // Otro módulo avisa que no cargó lo suyo y pisa el de tardanza.
+    avisarQueNoCargo();
+    expect(document.querySelectorAll(`.${CLASE_TARDA}`)).toHaveLength(0);
+    vi.useRealTimers();
+    h.soltar();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelectorAll(`.${CLASE_LISTO}`)).toHaveLength(0);
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
+  });
+
+  it("si la persona cerró el aviso de tardanza, una descarga que llega bien no lo vuelve a poner", async () => {
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    vi.useFakeTimers();
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await p).toBe(false);
+    document.querySelector(`.${CLASE_TARDA}`)?.remove();
+    vi.useRealTimers();
+    h.soltar();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.body.querySelector(`.${CLASE_CUENTA}`)).toBeNull();
+  });
+
+  it("si la descarga falla de verdad y el aviso de tardanza ya no está, no se agrega otro de no cargó", async () => {
+    vi.doMock("./cuenta-lista", async () => {
+      await h.bajada;
+      throw new Error("sin red");
+    });
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    vi.useFakeTimers();
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await p).toBe(false);
+    document.querySelector(`.${CLASE_TARDA}`)?.remove();
+    vi.useRealTimers();
+    h.soltar();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(0);
+  });
+
+  it("empezar cualquier compuerta quita el aviso de listo que había quedado", async () => {
+    const { cuentaListaParaGrabar } = await import("./cuenta-lista-flujo");
+    vi.useFakeTimers();
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
+    await vi.advanceTimersByTimeAsync(20_100);
+    expect(await p).toBe(false);
+    vi.useRealTimers();
+    h.soltar();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.querySelectorAll(`.${CLASE_LISTO}`)).toHaveLength(1);
+    // Cualquier compuerta que empiece (aquí la del pago) suelta el aviso de listo.
+    expect(await cuentaListaParaGrabar("pago", { alRevisar })).toBe(true);
+    expect(document.querySelectorAll(`.${CLASE_LISTO}`)).toHaveLength(0);
+  });
+
+  it("abrir el paso por el error del sello quita los avisos de tardanza y de listo", async () => {
+    h.soltar();
+    const { abrirParaElError } = await import("./cuenta-lista-flujo");
+    avisarQueListo();
+    avisarQueNoCargo();
+    avisarQueTarda(3);
+    expect(await abrirParaElError("sello", null)).toBe(true);
+    expect(h.abrir).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll(`.${CLASE_CUENTA}`)).toHaveLength(0);
   });
 
   it("cerrar sesión durante la espera: un rechazo tardío no avisa sobre una sesión que ya no existe", async () => {
