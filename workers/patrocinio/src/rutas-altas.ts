@@ -652,7 +652,7 @@ export class PuertaAltas {
    * (`Cupos.firmasExplicadas`, y de la compra con QR, `ComprasQr.firmas`), nunca menos de cero; null si Pollar no
    * contestó (nunca cero por no saber). `completo: false` si vino la página llena de movimientos: lo cobrado es lo menos.
    * `patrocinioPollar` dice si el patrocinio de la app está todo apagado salvo `PATROCINIO_PERMITIDO`, como se espera, y
-   * qué está prendido sin permiso. Con alguna permitida prendida, `aceptados` la nombra y `motivo` dice por qué vale la lista.
+   * qué está prendido sin permiso. Con alguna permitida prendida, `aceptados` la nombra y `motivo` dice por qué vale la lista permitida (no por qué está prendida cada bandera).
    * Pasado el tope, o con algo prendido sin permiso, queda en la bitácora (solo cifras).
    * Va aparte de `resumen`, que es lo del piso.
    */
@@ -679,7 +679,7 @@ export class PuertaAltas {
       const motivo = conVenta && conPagos ? "venta-y-pagos" : conVenta ? "venta" : conPagos ? "pagos" : null;
       patrocinio = {
         ...patrocinioEsperado(pat.banderas, cfg.patrocinioPermitido),
-        // El resumen nombra lo permitido que está prendido. Sin ninguna bandera aceptada, la respuesta queda como antes.
+        // El resumen nombra lo permitido que está prendido; `motivo` es de toda la lista, no de cada bandera. Sin ninguna bandera aceptada, la respuesta queda como antes.
         ...(aceptados.length > 0 ? { aceptados, motivo } : {}),
       };
     }

@@ -321,6 +321,28 @@ describe("las cifras", () => {
     expect(prendidosLimpios(["b", "a\n"])).toEqual(["a", "b"]);
   });
 
+  it("el resumen del patrocinio acepta varias banderas, cada motivo, un motivo que no conoce y un aceptados que no es lista", () => {
+    const linea = (patrocinioPollar: unknown) =>
+      mensajeDeResumen({ leyo: true, claves: [], problemas: [], horas: 24 }, ctx(estadoBien({ patrocinioPollar })))
+        .texto.split("\n")
+        .find((l) => l.startsWith("- Patrocinio de la app en Pollar:"));
+    const base = "- Patrocinio de la app en Pollar: lo esperado";
+    // Varias banderas: plural y en orden.
+    expect(linea({ esperado: true, prendidos: [], aceptados: ["sponsor_transfer_cosigned", "sponsor_trustlines"], motivo: "venta-y-pagos" })).toBe(
+      `${base}. Prendidos y aceptados: sponsor_transfer_cosigned, sponsor_trustlines. La lista permitida vale por la venta y los pagos.`,
+    );
+    expect(linea({ esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"], motivo: "venta" })).toBe(
+      `${base}. Prendido y aceptado: sponsor_trustlines. La lista permitida vale por la venta.`,
+    );
+    // Un motivo que no conoce no se dice ni se inventa otro.
+    expect(linea({ esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"], motivo: "regalo" })).toBe(`${base}. Prendido y aceptado: sponsor_trustlines.`);
+    expect(linea({ esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"] })).toBe(`${base}. Prendido y aceptado: sponsor_trustlines.`);
+    // Aceptados que no es una lista: no rompe y no inventa nada.
+    for (const aceptados of ["sponsor_trustlines", { 0: "sponsor_trustlines" }, 7, null, []]) {
+      expect(linea({ esperado: true, prendidos: [], aceptados, motivo: "pagos" })).toBe(base);
+    }
+  });
+
   it("con el patrocinio como se espera, el resumen nombra lo aceptado que está prendido y no dice todo apagado", () => {
     const resumen = mensajeDeResumen(
       { leyo: true, claves: [], problemas: [], horas: 24 },
@@ -331,7 +353,7 @@ describe("las cifras", () => {
       ),
     );
     expect(resumen.texto).toContain(
-      "- Patrocinio de la app en Pollar: lo esperado (prendido y aceptado: sponsor_trustlines, por los pagos)",
+      "- Patrocinio de la app en Pollar: lo esperado. Prendido y aceptado: sponsor_trustlines. La lista permitida vale por los pagos.",
     );
     expect(resumen.texto).not.toMatch(/Patrocinio de la app en Pollar: todo apagado/);
     // Un portero anterior no manda el detalle: el resumen dice lo esperado sin afirmar que está todo apagado.

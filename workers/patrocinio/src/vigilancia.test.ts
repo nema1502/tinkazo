@@ -197,6 +197,33 @@ describe("PuertaAltas.vigilancia, para /v1/patrocinio/estado", () => {
     expect(await cerrada.puerta.vigilancia()).toMatchObject({ patrocinioPollar: { esperado: false, prendidos: ["sponsor_all_contracts"] } });
   });
 
+  it("el estado dice por qué vale la lista: venta sola, venta y pagos con dos banderas, y sin campos si todo está apagado", async () => {
+    const permitido = "sponsor_trustlines,sponsor_transfer_cosigned";
+    // Venta sola.
+    const venta = montarAltas({ CARGAS: "1", PATROCINIO_PERMITIDO: permitido });
+    venta.pm.patrocinio = { sponsor_trustlines: true, sponsor_transfer_cosigned: false, sponsor_all_contracts: false };
+    expect(await venta.puerta.vigilancia()).toMatchObject({
+      patrocinioPollar: { esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"], motivo: "venta" },
+    });
+    // Venta y pagos, con las dos banderas permitidas prendidas.
+    const ambos = montarAltas({ CARGAS: "1", PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido });
+    ambos.pm.patrocinio = { sponsor_trustlines: true, sponsor_transfer_cosigned: true, sponsor_all_contracts: false };
+    expect(await ambos.puerta.vigilancia()).toMatchObject({
+      patrocinioPollar: {
+        esperado: true,
+        prendidos: [],
+        aceptados: ["sponsor_transfer_cosigned", "sponsor_trustlines"],
+        motivo: "venta-y-pagos",
+      },
+    });
+    expect(ambos.anotado.filter(([e]) => e === "error-patrocinio")).toEqual([]);
+    // Permitidas, pero todas apagadas: los dos campos no salen.
+    const apagadas = montarAltas({ CARGAS: "1", PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido });
+    apagadas.pm.patrocinio = { sponsor_trustlines: false, sponsor_transfer_cosigned: false, sponsor_all_contracts: false };
+    const vigilancia = await apagadas.puerta.vigilancia();
+    expect(vigilancia.patrocinioPollar).toEqual({ esperado: true, prendidos: [] });
+  });
+
   it("con Pollar caído, sin lectura: null, nunca cero", async () => {
     const m = montarAltas();
     m.pm.caido = true;
