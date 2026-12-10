@@ -37,7 +37,7 @@ const CLAVES_DE_CARGA: Record<EstadoDeCarga, string> = {
 /** Desde este largo el premio se escribe más chico para que quepa en la pantalla sin cortarse. */
 const TEXTO_LARGO_DEL_PREMIO = 26;
 
-const CLAVES_DE_ENTRADA: Record<FallaDeEntrada, string> = {
+export const CLAVES_DE_ENTRADA: Record<FallaDeEntrada, string> = {
   ventana: "cpErrVentana",
   cerrada: "cpErrCerrada",
   google: "cpErrGoogle",
@@ -90,7 +90,7 @@ function mostrarRespaldoDeCopia(deps: DepsDelCelular, raiz: HTMLElement, enlace:
   campo.select();
 }
 
-function copiarEnlace(
+export function copiarEnlace(
   deps: DepsDelCelular,
   aviso: HTMLElement,
   raiz: HTMLElement,
@@ -259,32 +259,8 @@ export function pintarLaCampana(
     return limpiarTemporizadores;
   }
   if (deps.persona) {
-    // Una campaña de personas: el botón de Google del sitio en lugar de Entrar. Al entrar sigue Hola, como en las demás.
-    parrafo(accion, deps.tx("cpEntrarNotaPersona"), "cmp-apoyo");
-    const falla = parrafo(accion, "", "cmp-error");
-    falla.hidden = true;
-    const sitio = caja("cmp-google");
-    accion.append(sitio);
-    const persona = deps.persona;
-    let sacar: () => void = () => undefined;
-    // Si Google no baja o no entrega nada, se dice y queda un solo botón: probar de nuevo, que arma el de Google otra vez.
-    const armar = (): void => {
-      sacar = persona.google.montar(sitio, alEntrar, (motivo) => {
-        sacar();
-        falla.textContent = deps.tx(CLAVES_DE_ENTRADA[motivo]);
-        falla.hidden = false;
-        boton(sitio, deps.tx("cpProbarDeNuevo"), "primary", () => {
-          falla.hidden = true;
-          sitio.replaceChildren();
-          armar();
-        });
-        // Quien abrió el enlace desde una aplicación que Google no deja entrar puede copiarlo y abrirlo en el navegador, aunque
-        // esta página no haya reconocido esa aplicación.
-        const aviso = parrafo(sitio, deps.tx("cpEnApp"), "cmp-en-app");
-        boton(sitio, deps.tx("cpCopiar"), "cmp-de-texto", () => copiarEnlace(deps, aviso, sitio, programar));
-      }, deps.tx("cpCargando"));
-    };
-    armar();
+    // Una campaña de personas: el botón de Google del sitio en lugar de Entrar, que pinta su conexión. Al entrar sigue Hola.
+    const sacar = deps.persona.pantallas.entrada(accion, deps, deps.persona.google, alEntrar, programar);
     return () => {
       limpiarTemporizadores();
       sacar();

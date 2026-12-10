@@ -597,7 +597,7 @@
   /* El selector recomienda según la cantidad (auditoría, sección 8.1). Encajar
      lleva una etiqueta y una nota corta. Lo que no encaja se atenúa, pero sigue
      tocable: su nota dice por qué. */
-  .gamepick .rec-tag {
+  .gamepick .rec-tag, .rec-leyenda .rec-tag {
     align-self: center; font-style: normal; font-size: 14px; font-weight: 800; letter-spacing: 0.06em;
     text-transform: uppercase; line-height: 1.4; padding: 1px 6px;
     background: var(--teal); color: var(--on-accent); border: 2px solid var(--ink);
@@ -742,7 +742,7 @@
   /* Con el Amigo secreto elegido o sellado (data-modo-lista en <html>, src/ui/turnos.ts), el paso 2 no ofrece juegos: en
      este modo no se juega nada. Quedan la caja del número, Lanzar el sorteo y Mostrar la espera en grande. */
   html[data-modo-lista="amigo"] :is(
-    #pick-label, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual, #wait-box .wait-vol
+    #pick-label, #rec-leyenda, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual, #wait-box .wait-vol
   ) {
     display: none !important;
   }
@@ -2447,7 +2447,7 @@
   body[data-stand="1"]:has(#sala-abierta:not([hidden])) #names { display: none !important; }
   /* Entre Otra ronda y el estadio no asoman la lista ni el selector, y la página conserva foco y posición. */
   body[data-stand-arrancando="1"] #sec-participants, body[data-stand-arrancando="1"] #gamepick,
-  body[data-stand-arrancando="1"] #pick-label, body[data-stand-arrancando="1"] #rec-head,
+  body[data-stand-arrancando="1"] #pick-label, body[data-stand-arrancando="1"] #rec-leyenda, body[data-stand-arrancando="1"] #rec-head,
   body[data-stand-arrancando="1"] #rec-sel-nota, body[data-stand-arrancando="1"] #juego-nota,
   body[data-stand-arrancando="1"] #ver3d-row { display: none !important; }
   @media (min-width: 900px) {
@@ -3258,7 +3258,7 @@
   .pick-label { font-size: 16px; letter-spacing: 0; text-transform: none; font-weight: 800; color: var(--ink); }
   .gamepick button { position: relative; }
   .gamepick button span { font-size: 16px; line-height: 1.2; }
-  .gamepick .rec-tag { font-size: 18px; line-height: 1; padding: 2px 8px; text-transform: none; letter-spacing: 0; }
+  .gamepick .rec-tag, .rec-leyenda .rec-tag { font-size: 18px; line-height: 1; padding: 2px 8px; text-transform: none; letter-spacing: 0; }
   /* La nota de cada botón queda para el lector de pantalla; la del juego elegido se lee debajo. */
   .gamepick .rec-nota {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -3270,6 +3270,16 @@
   }
   .rec-sel-nota { font-size: 16px; font-weight: 700; color: var(--ink2); margin: 8px 0 0; }
   .rec-sel-nota:empty { display: none; }
+  /* Qué quiere decir la estrella de los juegos recomendados: una línea bajo el título Juego, que sale solo cuando
+     el selector tiene alguna tarjeta con estrella (la marca .rec-tag la pone freeze.ts). La estrella de la línea es la
+     misma insignia .rec-tag de las tarjetas (fondo, borde, tamaño y color de texto salen de las mismas reglas de arriba),
+     para que quien la lee reconozca lo que ve en los botones, en los dos temas.
+     Se enciende con :has(). En los navegadores que no lo traen (Safari antes de 15.4, Chrome antes de 105) la regla se
+     descarta entera: la línea no aparece y la página queda como antes de tenerla. Es una falla segura y se acepta; no se
+     apoya en freeze.ts a propósito (es de la dirección). */
+  .rec-leyenda { display: none; margin: 4px 0 10px; font-size: 16px; font-weight: 700; color: var(--ink2); }
+  .rec-leyenda .rec-tag { flex: none; }
+  #sec-frozen:has(#gamepick .rec-tag) .rec-leyenda { display: flex; align-items: center; gap: 8px; }
   /* Mientras corre el show el selector no se toca: apagado (inert) y con su motivo arriba. Con el resultado puesto sirve para verlo de nuevo con otro juego. */
   .juego-nota { font-size: 16px; font-weight: 700; color: var(--ink); margin: 8px 0 10px; }
   .juego-nota[hidden] { display: none; }

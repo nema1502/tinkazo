@@ -17,6 +17,7 @@ vi.mock("@pollar/core", async (orig) => {
 });
 
 const { pollarWallet, MARCAS_DE_LA_CUENTA } = await import("./wallet-pollar");
+const { CLAVE_CANJES_SIN_RESPUESTA } = await import("./pollar-config");
 
 const P = "GDVZABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRS5ZLE";
 const LLAVE = "02aa11";
@@ -128,6 +129,13 @@ describe("al cerrar sesión, este navegador sale de la cuenta si se sumó en est
     await cerrando;
     expect(h.argumentos.revokeDevice).toEqual([["d-este", { force: true }]]);
     expect(h.llamadas.indexOf("revokeDevice")).toBeLessThan(h.llamadas.indexOf("logout"));
+  });
+
+  it("cerrar sesión borra la marca de los canjes de cupón sin respuesta", async () => {
+    sessionStorage.setItem(CLAVE_CANJES_SIN_RESPUESTA, JSON.stringify([{ h: "0123456789abcdef", t: Date.now() }]));
+    h.impl.devices = async () => ({ devices: [] });
+    await pollarWallet.disconnect();
+    expect(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA)).toBeNull();
   });
 
   it("cerrar sesión borra el contador de votos y las marcas", async () => {

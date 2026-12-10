@@ -1,12 +1,14 @@
-/** Pantallas de quien ya entró: solo pintan los datos recibidos y avisan las acciones de la persona. */
+/**
+ * Pantallas de quien entra y espera (Hola y la espera) y las piezas que comparten con las de después del sorteo (`despues.ts`,
+ * que bajan aparte): solo pintan los datos recibidos y avisan las acciones de la persona.
+ */
 
 import { horaTexto, textoDelPremio } from "./formato";
 import type { MemoriaDeCampana, PremioRecordado } from "./memoria";
 import type { PasoDeCampana, TipoDePaso } from "./modelo";
 import { caja, conDestacado, llama, marcaDeTilde, rotulosChicos } from "./piezas";
 import { pintarReglas, sustituir } from "./previa";
-import type { DepsDelCelular, Fase, MotivoDeAlta, MotivoDeSalida } from "./celular";
-import type { VarianteDeGanaste } from "./premio";
+import type { DepsDelCelular, Fase, MotivoDeAlta } from "./celular";
 import type { Lang } from "../idioma";
 
 const CLAVES_DE_PASO: Record<TipoDePaso, string> = {
@@ -39,13 +41,6 @@ const CLAVES_DE_ALTA: Record<Exclude<MotivoDeAlta, "quitada">, string> = {
   otro: "cpErrOtro",
 };
 
-const CLAVES_DE_SALIDA: Record<MotivoDeSalida, string> = {
-  repetida: "cpMotivoRepetida",
-  evento: "cpMotivoEvento",
-  pidio: "cpMotivoPidio",
-  otro: "cpMotivoOtro",
-};
-
 export interface AccionesDeHola {
   alAnotar: () => void;
   /** Anotarse aunque la cuenta ya se haya usado en otro navegador. Solo con el aviso a la vista y el botón principal cambiado. */
@@ -69,7 +64,7 @@ export function seccion(raiz: HTMLElement, selector: string, clase: string): HTM
   return encontrada;
 }
 
-function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
+export function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
   const p = document.createElement("p");
   if (clase) p.className = clase;
   p.textContent = texto;
@@ -83,7 +78,7 @@ export function titulo(raiz: HTMLElement, texto: string, nivel: "h1" | "h2" = "h
   raiz.append(elemento);
 }
 
-function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
+export function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
   const elemento = document.createElement("button");
   elemento.type = "button";
   elemento.className = clase;
@@ -91,14 +86,6 @@ function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => v
   elemento.addEventListener("click", alHacer);
   raiz.append(elemento);
   return elemento;
-}
-
-function enlaceComprobante(raiz: HTMLElement, deps: DepsDelCelular, url: string): void {
-  const enlace = document.createElement("a");
-  enlace.className = "cmp-suave";
-  enlace.href = url;
-  enlace.textContent = deps.tx("cpComoSeEligio");
-  raiz.append(enlace);
 }
 
 /** Traduce el motivo con claves completas para que el armado del sitio las incluya. */
@@ -272,6 +259,23 @@ export function pintarHola(
   if (acciones.tardando) parrafo(accion, deps.tx("cpTerminandoDeEntrar"), "cmp-apoyo");
 }
 
+/**
+ * Solo en una campaña de personas: No soy yo, que primero pide una confirmación corta y recién al confirmar olvida a la persona
+ * en este celular. Lo pinta la conexión de personas (`pantallas-persona.ts`).
+ */
+export interface OlvidoDeLaPersona {
+  /** El primer toque pide la confirmación en lugar de olvidar de una. */
+  alPedir: () => void;
+  /** Con la confirmación a la vista, en lugar del botón van la pregunta y dos acciones. */
+  confirmando: boolean;
+  /** Usar otra cuenta: suelta la sesión y borra el recuerdo de este celular. La anotación sigue. */
+  alConfirmar: () => void;
+  /** Cancelar: la confirmación se va y todo sigue como estaba. */
+  alCancelar: () => void;
+  /** Usar otra cuenta ya se tocó: las dos acciones quedan apagadas hasta que la pantalla cambie. */
+  ocupado?: boolean;
+}
+
 /** Sin una respuesta buena de la sala en tanto tiempo, la señal deja de decir Al día y pasa a buscar la conexión. */
 export const SIN_RESPUESTA_MS = 75_000;
 /** Cada cuánto la señal mira si ya pasó ese tiempo. No consulta nada: solo compara horas. */
@@ -348,22 +352,8 @@ export function pintarAdentro(
     conTarjeta?: boolean;
     salta?: boolean;
     respuestaDesde?: () => number;
-    /**
-     * Solo en una campaña de personas: No soy yo, que primero pide una confirmación corta y recién al confirmar olvida a la
-     * persona en este celular. Sin esto no hay botón.
-     */
-    olvido?: {
-      /** El primer toque pide la confirmación en lugar de olvidar de una. */
-      alPedir: () => void;
-      /** Con la confirmación a la vista, en lugar del botón van la pregunta y dos acciones. */
-      confirmando: boolean;
-      /** Usar otra cuenta: suelta la sesión y borra el recuerdo de este celular. La anotación sigue. */
-      alConfirmar: () => void;
-      /** Cancelar: la confirmación se va y todo sigue como estaba. */
-      alCancelar: () => void;
-      /** Usar otra cuenta ya se tocó: las dos acciones quedan apagadas hasta que la pantalla cambie. */
-      ocupado?: boolean;
-    };
+    /** Solo en una campaña de personas: No soy yo (`OlvidoDeLaPersona`). Sin esto no hay botón. */
+    olvido?: OlvidoDeLaPersona;
   },
 ): () => void {
   const raiz = seccion(raizPrincipal, "#cmp-adentro", "cmp-adentro cmp-dos");
@@ -379,28 +369,8 @@ export function pintarAdentro(
   titulo(izq, deps.tx(datos.ya ? "cpYaEstabas" : "cpAdentro"));
   const contador = parrafo(izq, "", "cmp-contador");
   conDestacado(contador, deps.tx(datos.total === 1 ? "cpEnLaLista1" : "cpEnLaListaN"), "n", String(datos.total), "cmp-numero");
-  if (datos.olvido) {
-    if (datos.olvido.confirmando) {
-      // No soy yo ya se tocó: en su lugar, la pregunta y dos acciones, sin salir de la pantalla ni usar ventanas del navegador.
-      // Es un grupo con nombre que recibe el foco al aparecer: un lector de pantalla lee la pregunta ahí, y no depende de
-      // una región viva que nace con el texto puesto.
-      const pregunta = caja("cmp-olvidar-pregunta");
-      pregunta.setAttribute("role", "group");
-      pregunta.tabIndex = -1;
-      const texto = parrafo(pregunta, deps.tx("cpOlvidarPregunta"));
-      texto.id = "cmp-olvidar-texto";
-      pregunta.setAttribute("aria-labelledby", texto.id);
-      const acciones = caja("cmp-olvidar-pregunta-acciones");
-      // Cancelar va primero: quien tocó No soy yo sin querer y toca de nuevo en el mismo lugar cae en la acción que no suelta nada.
-      const no = boton(acciones, deps.tx("cpOlvidarNo"), "cmp-otra-cuenta cmp-olvidar-no", datos.olvido.alCancelar);
-      const si = boton(acciones, deps.tx("cpOtraCuenta"), "cmp-otra-cuenta cmp-olvidar-si", datos.olvido.alConfirmar);
-      si.disabled = no.disabled = datos.olvido.ocupado === true;
-      pregunta.append(acciones);
-      izq.append(pregunta);
-    } else {
-      boton(izq, deps.tx("cpNoSoyYo"), "cmp-otra-cuenta cmp-olvidar", datos.olvido.alPedir);
-    }
-  }
+  // No soy yo, o su pregunta corta, lo pinta la conexión de personas: solo ella lo usa.
+  if (datos.olvido) deps.persona?.pantallas.olvido(izq, deps, datos.olvido);
   const der = caja("cmp-der");
   const horas = caja("cmp-horas");
   const claveFase = datos.fase === "abierta" ? "cpCierraA" : datos.fase === "cerrada" ? "cpYaCerro" : "cpSellada";
@@ -470,66 +440,6 @@ const premioEnIdioma = (p: PremioRecordado, tx: (clave: string) => string, idiom
 export const premioRecordadoEnIdioma = (m: MemoriaDeCampana, tx: (clave: string) => string, idioma: Lang): string =>
   m.premioDatos ? premioEnIdioma(m.premioDatos, tx, idioma) : m.premio ?? "";
 
-/**
- * El resultado favorable y el camino para recibir el primer premio. La línea de siempre pide dejar la cuenta lista; con la
- * variante de `premio.ts` (cuando la cuenta de este navegador es de las que cambian algo) dice lo que de verdad corresponde, y
- * con una cuenta que se usó en otro navegador la principal pasa a llevar el enlace allá y Recibir queda de texto.
- */
-export function pintarGano(
-  raizPrincipal: HTMLElement,
-  deps: DepsDelCelular,
-  datos: {
-    avisado: boolean;
-    comprobante: string | null;
-    variante?: VarianteDeGanaste | null;
-    codigo?: string | null;
-    /** Solo personas: la sala ya no existe. En lugar de dónde se entrega el premio va la línea de que el sorteo terminó. */
-    termino?: boolean;
-  },
-): void {
-  const raiz = seccion(raizPrincipal, "#cmp-estado", "cmp-estado cmp-gano cmp-dos");
-  if (!raiz) return;
-  const izq = caja("cmp-izq cmp-hero");
-  izq.append(marcaDeTilde());
-  titulo(izq, deps.tx("cpGanaste"));
-  parrafo(izq, premioDeQuienGano(deps), "cmp-premio-resultado");
-  // En una campaña de personas no hay nada que recibir desde el celular: la misma pantalla trae el código y, mientras no llegó,
-  // dice dónde se entrega el premio. Con la sala ya terminada, con código o sin él, dice que hable con quien organiza.
-  if (deps.persona && (!lineaDelCodigo(izq, deps, datos.codigo) || datos.termino)) {
-    parrafo(izq, deps.tx(datos.termino ? "cpTerminoGanaste" : "cpEntregaL"), "cmp-apoyo");
-  }
-  // El enlace para ver cómo se eligió va al pie del bloque, y el cartel del stand arriba del bloque.
-  if (datos.comprobante) enlaceComprobante(izq, deps, datos.comprobante);
-  if (datos.avisado) {
-    const der = caja("cmp-der");
-    parrafo(der, deps.tx("cpTeEsperan"), "cmp-cartel");
-    raiz.append(der);
-  }
-  raiz.append(izq);
-  // Sin botón de recibir ni línea que lo pida: quien ganó se lo muestra a quien organiza.
-  if (deps.persona) return;
-  const accion = caja("cmp-accion");
-  raiz.append(accion);
-  parrafo(accion, datos.variante?.linea ?? deps.tx("cpParaRecibir"), "cmp-apoyo");
-  const llevar = datos.variante?.llevar;
-  if (!llevar) {
-    boton(accion, deps.tx("cpRecibir"), "primary", deps.recibir);
-    return;
-  }
-  boton(accion, llevar.texto, "primary", () => llevar.alHacer(accion));
-  boton(accion, deps.tx("cpRecibir"), "cmp-de-texto", deps.recibir);
-}
-
-/** Cuatro cifras, y nada más: lo que la sala da a quien ganó. Cualquier otra cosa no se muestra. */
-const ES_CODIGO = /^[0-9]{4}$/u;
-
-/** El código de entrega de quien ganó, con la línea que dice que se lo muestre a quien organiza. Sin código válido no pone nada y dice false. */
-function lineaDelCodigo(destino: HTMLElement, deps: DepsDelCelular, codigo: string | null | undefined): boolean {
-  if (!codigo || !ES_CODIGO.test(codigo)) return false;
-  conDestacado(parrafo(destino, "", "cmp-apoyo cmp-codigo-linea"), deps.tx("cpTuCodigo"), "codigo", codigo, "cmp-hora cmp-codigo");
-  return true;
-}
-
 /** Las líneas de un aviso grande, con el botón de abajo cuando hay un comprobante para ver. */
 export function pintarResultado(
   raizPrincipal: HTMLElement,
@@ -555,69 +465,20 @@ export function pintarResultado(
   raiz.append(barra);
 }
 
-/** El resultado cuando la cuenta de este celular no fue elegida. */
-export function pintarOtra(
-  raizPrincipal: HTMLElement,
-  deps: DepsDelCelular,
-  datos: { comprobante: string | null },
-): void {
-  pintarResultado(
-    raizPrincipal,
-    "cmp-estado cmp-otra",
-    { titulo: deps.tx("cpOtraPersona"), apoyo: [deps.tx("cpGracias")] },
-    datos.comprobante ? { texto: deps.tx("cpComoSeEligio"), enlace: datos.comprobante } : null,
-  );
-}
-
-/** La salida de la lista siempre explica el motivo que informó la sala. */
-export function pintarSalio(raizPrincipal: HTMLElement, deps: DepsDelCelular, motivo: MotivoDeSalida): void {
-  pintarResultado(raizPrincipal, "cmp-estado cmp-salio", {
-    titulo: deps.tx("cpSaliste"),
-    apoyo: [
-      sustituir(deps.tx("cpTeSacaron"), { motivo: deps.tx(deps.persona && motivo === "repetida" ? "cpMotivoRepetidaPersona" : CLAVES_DE_SALIDA[motivo]) }),
-      deps.tx("cpSiFueError"),
-    ],
-    problema: true,
-  }, null);
-}
-
 /**
- * El cierre conserva lo que este celular llegó a saber del resultado. Quien ganó sigue viendo que ganó y puede
- * recibir su premio: la campaña terminó, pero el premio se recibe aunque ya no esté en el stand.
- * `ganaba`, solo en una campaña de personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo Ganaste, con el
- * código que la página ya tenía y la línea de que el sorteo terminó.
+ * La campaña terminada para quien no recuerda ningún resultado: un aviso público, como el de la lista cerrada, que puede ser la
+ * primera pantalla de quien abre el enlace tarde. Por eso vive en la entrada. Con un resultado que recordar, la pinta
+ * `despues.ts`.
  */
-export function pintarTermino(
-  raizPrincipal: HTMLElement,
-  deps: DepsDelCelular,
-  memoria: MemoriaDeCampana | null,
-  ganaba: { codigo: string | null; comprobante: string | null } | null = null,
-): void {
-  const gano = memoria?.resultado === "gano";
-  if (ganaba) {
-    pintarGano(raizPrincipal, deps, { avisado: false, ...ganaba, termino: true });
-    return;
-  }
-  if (gano && !deps.persona) {
-    pintarGano(raizPrincipal, deps, { avisado: false, comprobante: memoria?.comprobante ?? null });
-    return;
-  }
-  // En una campaña de personas la sala ya no existe: desde el celular no se puede recibir nada. Quien ganó sigue sabiéndolo, y
-  // se le dice con quién hablar.
-  const apoyo = gano
-    ? [premioDeQuienGano(deps), deps.tx("cpTerminoGanaste")]
-    : memoria?.resultado === "otra"
-      ? [deps.tx("cpOtraPersona"), deps.tx("cpGracias")]
-      : [deps.tx("cpPreguntaEnStand")];
-  const comprobante = memoria?.resultado && memoria.comprobante ? memoria.comprobante : null;
+export function pintarTerminoSinResultado(raizPrincipal: HTMLElement, deps: DepsDelCelular): void {
   pintarResultado(
     raizPrincipal,
     "cmp-estado cmp-termino",
     {
-      titulo: deps.tx(gano ? "cpGanaste" : "cpTermino"),
+      titulo: deps.tx("cpTermino"),
       rotulos: [sustituir(deps.tx("cpTitulo"), { empresa: deps.campana.empresa.nombre })],
-      apoyo,
+      apoyo: [deps.tx("cpPreguntaEnStand")],
     },
-    comprobante ? { texto: deps.tx("cpComoSeEligio"), enlace: comprobante } : null,
+    null,
   );
 }

@@ -37,7 +37,7 @@ describe("las bases con el tamaño", () => {
       const en = con.en.split("\n");
       expect(es).toHaveLength(9);
       expect(en).toHaveLength(9);
-      expect(es[2]).toBe("Se anotan hasta 150 personas. Con la lista completa no entra nadie más.");
+      expect(es[2]).toBe("El máximo es de 150 personas. Con la lista completa no entra nadie más.");
       expect(en[2]).toBe("Up to 150 people can sign up. Once the list is full, no one else gets in.");
       expect([...es.slice(0, 2), ...es.slice(3)]).toEqual(hoy.es.split("\n"));
       expect([...en.slice(0, 2), ...en.slice(3)]).toEqual(hoy.en.split("\n"));

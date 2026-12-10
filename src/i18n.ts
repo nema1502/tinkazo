@@ -1031,6 +1031,8 @@ export const T: Record<Lang, Dict> = {
     // son claves "rec.<juego>.<lado>": ideal, bajo y alto dentro del rango, y
     // largo o corto cuando no encaja. Las que llevan números son funciones.
     recBadge: "Recomendado",
+    // La leyenda del selector: explica la estrella en una línea, con la misma idea que espRecomendadas.
+    recLeyenda: "Los que mejor andan con esta cantidad de personas",
     // La llama que acompaña los recorridos largos (`ui/llama-guia.ts`): el paso arriba del camino, el nombre de la barra
     // de progreso para el lector de pantalla y el nombre de cada tramo.
     llamaPaso: (p: number, total: number) => `Paso ${p} de ${total}`,
@@ -4285,6 +4287,8 @@ export const T: Record<Lang, Dict> = {
     // "rec.<game>.<side>" keys: ideal, bajo (low) and alto (high) within the
     // range; largo (too many) and corto (too few) when it doesn't fit.
     recBadge: "Recommended",
+    // The selector's legend: one line explaining the star, matching espRecomendadas.
+    recLeyenda: "Best with this many people",
     llamaPaso: (p: number, total: number) => `Step ${p} of ${total}`,
     llamaPasoAria: (p: number, total: number, tramo: string) => `Step ${p} of ${total}: ${tramo}`,
     llamaAvance: "Your progress",
