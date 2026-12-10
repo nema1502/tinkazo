@@ -56,7 +56,7 @@ describe("el pedido", () => {
   });
 });
 
-const hoy = (m: Partial<{ marca: boolean; disyuntor: boolean; olvidar: boolean; disyuntorCorto: true }> = {}): RespuestaDelSorteo => ({ accion: "hoy", marca: false, disyuntor: false, olvidar: false, ...m });
+const hoy = (m: Partial<{ marca: boolean; disyuntor: boolean; olvidar: boolean; disyuntorCorto: true; ocupado: true }> = {}): RespuestaDelSorteo => ({ accion: "hoy", marca: false, disyuntor: false, olvidar: false, ...m });
 
 describe("la tabla de respuestas", () => {
   const filas: [string, number, unknown, RespuestaDelSorteo][] = [
@@ -84,7 +84,7 @@ describe("la tabla de respuestas", () => {
     ["500 de otro motivo con el detalle de sin mandar", 500, { motivo: "otro", detalle: "sin-mandar" }, { accion: "incierto" }],
     ["200 DUPLICATE con estado", 200, { hash: HASH, status: "DUPLICATE", estado: "enviado" }, { accion: "mandado", hash: HASH, pendiente: false }],
     ["200 PENDING con estado", 200, { hash: HASH, status: "PENDING", estado: "enviado" }, { accion: "mandado", hash: HASH, pendiente: true }],
-    ["503 ocupado", 503, { motivo: "ocupado" }, hoy()],
+    ["503 ocupado", 503, { motivo: "ocupado" }, hoy({ ocupado: true })],
     ["503 tarde", 503, { motivo: "tarde" }, hoy({ disyuntor: true })],
     ["503 de otro motivo", 503, { motivo: "lleno" }, { accion: "incierto" }],
     ["520 de Cloudflare", 520, null, { accion: "incierto" }],
@@ -119,6 +119,19 @@ describe("la tabla de respuestas", () => {
     expect(e.que).toBe("sorteos");
     expect(e.liberaEn).toBe(1_800_000_000_000);
     expect(e.max).toBe(20);
+  });
+
+  it("solo el ocupado dice que estaba con otro sorteo: ningún otro no lleva la señal para volver a pedir", () => {
+    expect(leerRespuestaDelSorteo(503, { motivo: "ocupado" })).toMatchObject({ accion: "hoy", ocupado: true });
+    for (const [estado, cuerpo] of [
+      [503, { motivo: "tarde" }],
+      [503, { motivo: "apagado" }],
+      [400, { motivo: "fee-alta" }],
+      [403, { motivo: "no-es-nuestro" }],
+      [500, { motivo: "interno", detalle: "sin-mandar" }],
+    ] as const) {
+      expect(leerRespuestaDelSorteo(estado, cuerpo)).not.toHaveProperty("ocupado");
+    }
   });
 
   it("los ganadores o el número al azar que traiga el cuerpo no se leen", () => {

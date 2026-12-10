@@ -64,7 +64,7 @@ export interface ArgollaSapo {
   /** El centro del agujero en cuyo borde baila, o null. */
   borde: PuntoMesa | null;
   /**
-   * El suspenso del borde: la 2D lo marca (`suspensoDe`) cuando esta argolla hace el momento de rodar en el
+   * El suspenso del borde: la 2D lo marca (`ruedaEnElAro`) cuando esta argolla hace el momento de rodar en el
    * borde del agujero. Opcional: sin la marca el 3D no inventa nada, y la ganadora jamás lo lleva.
    */
   suspenso?: boolean;
@@ -305,14 +305,6 @@ export function munecaDe(fase: number | undefined, swing: number): number {
 }
 
 /**
- * El suspenso del borde: qué tiros hacen el momento de rodar en el borde, elegido de forma determinista con el
- * índice del tiro y el hash de la casa, sin consumir aleatoriedad nueva. La 2D lo usa para marcar
- * `ArgollaSapo.suspenso`; el 3D solo viste la marca, nunca la inventa, y la ganadora jamás la lleva.
- */
-export const SAL_SUSPENSO = 121;
-export const suspensoDe = (i: number): boolean => hash(i, SAL_SUSPENSO) >= 0.45;
-
-/**
  * La pose del suspenso: la argolla marcada da vueltas sobre el borde del agujero (`a.borde`) como si se fuera
  * a caer, y termina exactamente donde el plan la puso (la onda muere en `u` 0 y 1). Sin la marca, sin borde, en la
  * ganadora o fuera del baile, devuelve la pose del plan tal cual. Nunca baja de la tapa: si al ladearse su punto más
@@ -497,7 +489,7 @@ export function encajarAntes(cam: Camara2D, medir: (c: Camara2D) => CajaPantalla
 /* ===================================================================== las tomas de los tiros */
 
 /**
- * Las tomas de los tiros (`tomasDeTiros` en el plan): la cámara es cosmética, nunca cambia dónde cae una argolla ni
+ * Las tomas de los tiros: la cámara es cosmética, nunca cambia dónde cae una argolla ni
  * quién gana; solo cambia desde dónde se mira lo que el 2D ya puso. Cada cuadro sigue siendo función de lo que llega.
  *
  * - `seguir`: mientras la argolla vuela la cámara baja, gira hacia el lado de la mano (se ve el tiro desde quien tira)
@@ -506,7 +498,7 @@ export function encajarAntes(cam: Camara2D, medir: (c: Camara2D) => CajaPantalla
  * - `moneda`: la última argolla. La cámara se va detrás de ella desde la suelta, la sigue con zoom y la ve entrar.
  *
  * El 2D marca la última argolla con `ultima` (es `final` en `tiemposDeTiros`, el último tiro del plan): por las
- * pruebas del plan, ese tiro es siempre el acierto del último premio, así que es la misma marca que `tomasDeTiros`.
+ * pruebas del plan, ese tiro es siempre el acierto del último premio.
  */
 export const tomaDeArgolla = (a: ArgollaSapo): Toma => (a.ultima ? "moneda" : "seguir");
 

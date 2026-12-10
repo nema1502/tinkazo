@@ -20,7 +20,7 @@ body:has(#cpo-panel:is([data-vista="elegir"], [data-vista="previa"], [data-vista
     [data-vista="cargando"], [data-vista="sin-red"], [data-vista="olvidar"], [data-vista="otra-pestana"],
     [data-vista="tus"], [data-vista="seguir"], [data-vista="tomada"]
   )) :is(
-    #btn-stand, #mas-opciones, #logo-fila, #ganadores-control, .sellar-acciones, #sellar-modo, #freeze-hint, #free-rule,
+    #btn-stand, #mas-opciones, #logo-fila, #ganadores-control, .sellar-acciones, #sellar-modo, #sellar-oficial, #freeze-hint, #free-rule,
     #sellar-sin-cuenta, #sec-participants > .head
   ) { display: none !important; }
 /* Con la inscripción abierta o por confirmar tampoco van los otros caminos de la herramienta: el ejemplo, los juegos interactivos
@@ -53,7 +53,7 @@ body:has(#cpo-panel:is([data-vista="tus"], [data-vista="seguir"], [data-vista="t
    Es lo mismo que se esconde mientras el panel carga. */
 html[data-campana] body:not(:has(#cpo-panel)) :is(
     #origenes, #pegar-ayuda, #ta, #lista-cuenta, #lista-cuenta-nota, #btn-otro-nombre, #btn-stand, #mas-opciones, #logo-fila,
-    #ganadores-control, .sellar-acciones, #sellar-modo, #freeze-hint, #free-rule, #sellar-sin-cuenta, #sec-participants > .head,
+    #ganadores-control, .sellar-acciones, #sellar-modo, #sellar-oficial, #freeze-hint, #free-rule, #sellar-sin-cuenta, #sec-participants > .head,
     #btn-ensayo, #btn-interactivos, #cupo-linea, #primera-vez, #gate, #turnos-opcion, #como-panel, #siguiente
   ) {
   display: none !important;
@@ -69,7 +69,7 @@ body:has(#cpo-panel:is([data-vista="cerrada"], [data-vista="sellada"], [data-vis
 }
 /* Con la lista sellada o sorteada el sello ya está hecho: el botón de sellar del editor, la nota de su modo y la de los términos
    serían otra acción que contradice al panel, y apretarlo sellaría una lista vacía. Lo que sigue lo dice el panel. */
-body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) :is(#btn-freeze, #sellar-modo, #free-rule) {
+body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) :is(#btn-freeze, #sellar-modo, #sellar-oficial, #free-rule) {
   display: none !important;
 }
 /* Y la barra de abajo tampoco ofrece Entrar para sellar (el paso 2) ahí: ya sellada, lo que sigue es la espera de la ronda (paso 3). */
