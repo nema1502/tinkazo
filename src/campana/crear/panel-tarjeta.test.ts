@@ -71,6 +71,8 @@ function crear(
     compu?: () => boolean;
     /** El dibujo de la tarjeta, para que una prueba decida cuándo termina. */
     dibujo?: () => Promise<Blob | null>;
+    /** Cómo se baja la tarjeta, para que una prueba haga fallar la descarga. */
+    bajar?: (nombre: string, imagen: Blob) => void;
   } = {},
 ): Mundo {
   document.body.innerHTML = '<span id="cmp-ejemplo" hidden></span><main id="ccp"></main>';
@@ -129,7 +131,7 @@ function crear(
               if (o.dibujo) return o.dibujo();
               return o.png === undefined ? PNG : o.png;
             },
-            bajar: (nombre: string, imagen: Blob) => void bajadas.push({ nombre, imagen }),
+            bajar: o.bajar ?? ((nombre: string, imagen: Blob) => void bajadas.push({ nombre, imagen })),
             ...(o.compu ? { enLaCompu: o.compu } : {}),
           },
         }),
@@ -414,6 +416,42 @@ describe("un toque doble y lo que falla al compartir", () => {
     espera.soltar();
     await asentar();
     expect(m.compartidas).toHaveLength(1);
+    expect(ocupado()).toEqual({ ocupado: null, apagado: false });
+  });
+
+  it("si bajar la tarjeta falla, la barra dice el error de siempre, el botón se suelta y otro toque vuelve a intentar", async () => {
+    let falla = true;
+    const bajadas: string[] = [];
+    crear({
+      compu: () => true,
+      bajar: (nombre) => {
+        if (falla) throw new Error("el navegador no dejó bajar");
+        bajadas.push(nombre);
+      },
+    });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe("Algo no salió. Probá de nuevo.");
+    expect(ocupado()).toEqual({ ocupado: null, apagado: false });
+    falla = false;
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(bajadas).toHaveLength(1);
+    expect(linea()).toBe("Tarjeta bajada.");
+  });
+
+  it("en el celular, si compartir falla y bajarla también, la barra dice el error de siempre", async () => {
+    crear({
+      compartir: "no-deja",
+      bajar: () => {
+        throw new Error("el navegador no dejó bajar");
+      },
+    });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(linea()).toBe("Algo no salió. Probá de nuevo.");
     expect(ocupado()).toEqual({ ocupado: null, apagado: false });
   });
 

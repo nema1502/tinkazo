@@ -1415,8 +1415,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
      */
     const entregar = (archivo: File): void => {
       if (ultimaEntrega >= intento || desmontado || [...intentosEnCurso].some((otro) => otro > intento)) return;
-      entregada();
-      bajarLaTarjeta(tarjeta, archivo);
+      if (bajarLaTarjeta(tarjeta, archivo)) entregada();
     };
     ocupar(true);
     soltarIntento = soltar;
@@ -1465,10 +1464,19 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
   }
 
-  /** Baja la tarjeta y la barra lo dice. */
-  function bajarLaTarjeta(tarjeta: NonNullable<DepsDelCreador["tarjeta"]>, archivo: File): void {
-    tarjeta.bajar(archivo.name, archivo);
+  /**
+   * Baja la tarjeta y la barra lo dice. Si bajarla falla, la barra dice el error de siempre, así nadie queda sin tarjeta y sin
+   * señal. Devuelve si se bajó.
+   */
+  function bajarLaTarjeta(tarjeta: NonNullable<DepsDelCreador["tarjeta"]>, archivo: File): boolean {
+    try {
+      tarjeta.bajar(archivo.name, archivo);
+    } catch {
+      if (!desmontado) mostrar({ paso: 6, clave: "ccNoSalio" });
+      return false;
+    }
     if (!desmontado) avisarTarjetaBajada();
+    return true;
   }
 
   /**
