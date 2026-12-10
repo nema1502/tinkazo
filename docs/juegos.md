@@ -50,8 +50,16 @@ geométrica propia del juego. Se llama sólo desde el inicio de la corona, despu
 de actualizar el cartel al cuadro actual y antes del cierre. No vuelve a dibujar
 la escena ni cambia relojes, duración o selección. Si falta, el orden anterior
 se conserva. Lo usa la carrera de llamas en 2D (`carrera-zoom-final.ts`, issue
-68): desde la corona despeja a la llama ganadora y su nombre debajo del cartel.
-El cierre en 3D sigue con la cámara propia de la carrera. No instala una corrección global ni modifica el director o el estadio.
+68): desde la corona despeja a la llama ganadora y su ficha debajo del cartel.
+Lo hace sin el chip del nombre del estadio (`despejarGanador` con `sinChip`):
+hasta el golpe el nombre lo lleva su propia ficha, y con el chip encima se leía
+dos veces. La llama entra al despeje con todo su brinco del festejo, de lo más
+alto del salto hasta donde pisa: con la caja de cada cuadro la escena subía y
+bajaba con cada brinco. El cierre en 3D sigue con la cámara propia de la
+carrera. Totora y Rockets, que salieron del selector pero abren con `?demo=`,
+se dibujan con `pixi-race.ts` y no tienen este despeje: en el celular el cartel
+todavía puede tapar a quien gana. El gancho no instala una corrección global ni
+modifica el director.
 
 En el celular apaisado, el cierre se acerca a quien gana: el sapo encuadra el
 aro elegido (`sapo-zoom-final.ts`) y la ruleta el gajo elegido con la flecha
