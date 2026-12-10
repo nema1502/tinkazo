@@ -571,7 +571,7 @@ En cada paso, mirar `estado` del portero (la sección de los pagos explica sus r
 
 **Qué mirar durante el evento**, cada media hora:
 
-- `estado` del portero, como en Durante el evento, y el bloque `pagos`. El margen, contando cada persona que todavía puede anotarse como un curioso (15) y cada ganadora con cuenta nueva como 50, más lo que cobre el proveedor por su línea. Si el margen baja de eso, se carga otro tramo o se cierra la lista antes.
+- `estado` del portero, como en Durante el evento, y el bloque `pagos`. El margen, contando cada persona que todavía puede anotarse como un curioso (15) y cada ganadora con cuenta nueva como 50, más lo que cobre el proveedor por su línea y 15 por cada una que nunca entró a Oficial. Si el margen baja de eso, se carga otro tramo o se cierra la lista antes.
 - **Los créditos del proveedor de cuentas y el tope de usuarios de su plan**, en el panel del proveedor. Cada cuenta nueva que entra con Google gasta créditos y ocupa un lugar del plan, se anote o no. Una sala admite 300 personas y el plan puede tener un tope más bajo: si quedan pocos lugares, se cierra la lista con quienes ya están antes de que alguien se quede afuera sin saber por qué.
 - El panel: el contador, de dónde entraron (`vias`, que solo ve quien organiza) y, en el estado público de la sala, `"correo"`.
 
