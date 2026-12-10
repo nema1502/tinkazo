@@ -355,6 +355,22 @@ describe("depsDePersona", () => {
     }
   });
 
+  it("si la respuesta se perdió y al repetir la sala frena con su tope, sea cual sea, queda el motivo de la red como antes", async () => {
+    // La recuperación de una campaña de personas es repetir el alta, y solo después de una falla de red o del proveedor: un 429
+    // contestado nunca la disparó. Con el campo `por` (conexión o persona) o sin él, el resultado es el mismo que en una sala
+    // anterior: ni el aviso de la wifi ni una consulta por la llave.
+    for (const cuerpo of [{ error: "cupo-conexion" }, { error: "cupo-conexion", por: "conexion" }, { error: "cupo-conexion", por: "persona" }]) {
+      const { deps, llamadas, entrar } = montar({
+        alta: ["corte", "corte", { estado: 429, cuerpo }],
+        yo: [{ estado: 200, cuerpo: YO_ANOTADA }],
+      }, { congelado: true });
+      entrar(tokenDe("Ana"));
+      expect(await correrDeAPoco(deps.anotar("Ana", () => undefined)), JSON.stringify(cuerpo)).toEqual({ ok: false, motivo: "red" });
+      expect(llamadas.filter((l) => l.ruta === "alta"), JSON.stringify(cuerpo)).toHaveLength(3);
+      expect(llamadas.some((l) => l.ruta === "yo"), JSON.stringify(cuerpo)).toBe(false);
+    }
+  });
+
   it("No soy yo suelta la llave de este celular: la próxima persona no hereda lo que anotó la anterior", async () => {
     const { deps, llamadas, entrar, memoria } = montar({ alta: [ALTA_OK], yo: [{ estado: 200, cuerpo: YO_ANOTADA }] });
     entrar(tokenDe("Ana"));
