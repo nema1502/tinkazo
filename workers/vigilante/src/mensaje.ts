@@ -329,10 +329,23 @@ function cifras(c: Contexto): string[] {
   const patrocinio = objeto(e.patrocinioPollar);
   // Las mismas banderas, limpias y acotadas, que entran a la clave del problema.
   const prendidos = prendidosLimpios(patrocinio.prendidos).join(", ");
+  // Lo permitido que está prendido. `motivo` dice por qué vale la lista permitida, no por qué está prendida cada
+  // bandera: se cuenta aparte, en otra oración, sin atribuirlo a ninguna. Un motivo que no se conoce no se dice.
+  const permitidosPrendidos = prendidosLimpios(patrocinio.aceptados);
+  const aceptacion = permitidosPrendidos.length === 1 ? "Prendido y aceptado" : "Prendidos y aceptados";
+  const valePor =
+    patrocinio.motivo === "pagos"
+      ? " La lista permitida vale por los pagos."
+      : patrocinio.motivo === "venta"
+        ? " La lista permitida vale por la venta."
+        : patrocinio.motivo === "venta-y-pagos"
+          ? " La lista permitida vale por la venta y los pagos."
+          : "";
+  const aceptado = permitidosPrendidos.length > 0 ? `. ${aceptacion}: ${permitidosPrendidos.join(", ")}.${valePor}` : "";
   const altas = e.altasPausadas === true ? "pausadas a mano" : e.altasPausadas === false ? "andando" : SIN_LEER;
   const elPatrocinio =
     patrocinio.esperado === true
-      ? "lo esperado (todo apagado salvo lo permitido)"
+      ? `lo esperado${aceptado}`
       : patrocinio.esperado === false
         ? `prendido: ${prendidos || "sin detalle"}`
         : SIN_LEER;
