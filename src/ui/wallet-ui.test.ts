@@ -142,11 +142,14 @@ describe("los ganchos quedan puestos donde el consejo vive", () => {
 
   it("el canje nuevo y la salida a Prueba los cuenta cuenta-lista.ts, con la red de config y después de saber el resultado", () => {
     const lista = fuente("./cuenta-lista.ts");
-    // El canje: solo si no es repetido, con la respuesta del servicio en la mano.
-    expect(lista).toMatch(/if \(!r\.datos\.repetido\) contarPasoOficial\("cupon",\s*network\.name\)/);
+    // El canje: solo si es nuevo, o si es un repetido de un par de cuenta y cupón que quedó sin respuesta, y con la respuesta
+    // del servicio en la mano (dentro de `if (r.ok)`). La marca de ese par se borra después de contar, no antes.
+    expect(lista).toMatch(
+      /if \(r\.ok\) \{\s*(?:\/\/[^\n]*\s*)*if \(!r\.datos\.repetido \|\| tuvoCanjeSinRespuesta\(cuenta, codigo\)\) contarPasoOficial\("cupon",\s*network\.name\);\s*marcarCanjeSinRespuesta\(cuenta, codigo, false\);/,
+    );
     // La salida: recién cuando el cambio de modo se pidió y salió, en los dos botones.
-    expect(lista).toMatch(/salidas\.puedePasarAPrueba\(\) && salidas\.pasarAPrueba\(\)\) contarPasoOficial\("prueba",\s*network\.name\)/);
-    expect(lista).toMatch(/const salio = salidas\.practicarEnPrueba \? salidas\.practicarEnPrueba\(\) : salidas\.pasarAPrueba\(\);\s*if \(salio\) contarPasoOficial\("prueba",\s*network\.name\)/);
+    expect(lista).toMatch(/salidas\.puedePasarAPrueba\(\) && salidas\.pasarAPrueba\(\)\) \{\s*borrarCanjesSinRespuesta\(\);\s*contarPasoOficial\("prueba",\s*network\.name\)/);
+    expect(lista).toMatch(/const salio = salidas\.practicarEnPrueba \? salidas\.practicarEnPrueba\(\) : salidas\.pasarAPrueba\(\);\s*if \(salio\) \{\s*borrarCanjesSinRespuesta\(\);\s*contarPasoOficial\("prueba",\s*network\.name\)/);
     expect(lista.match(/contarPasoOficial\(/g)).toHaveLength(3);
   });
 
