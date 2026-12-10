@@ -10,7 +10,7 @@
  *        200 {hash, status, quedan, quedanSorteos}     429 {motivo:"cupo-cuenta", liberaEn, max}
  *        503 {motivo:"fondo"|"apagado"}   400 {motivo:"no-permitida"|"fallaria"|"rechazada"}
  *        403 {motivo:"cuenta-ajena"|"origen"}   502 {motivo:"red"}
- *   GET  /v1/patrocinio/cupo?cuenta=G…   lo que queda, si está prendido y quién rige (portero o pollar)
+ *   GET  /v1/patrocinio/cupo?cuenta=G…   lo que queda, si está prendido y quién rige (portero o pollar). Con &hash=<64 hex> de un sello que falló, suma `devuelto`
  *
  * Solo en mainnet con ALTAS=1, con la sesión de Pollar (Authorization: Bearer <token>), ver `rutas-altas.ts`:
  *   POST /v1/alta/estado   POST /v1/alta/cupon   POST /v1/alta/abrir   POST /v1/alta/orden   POST /v1/alta/pago
@@ -502,8 +502,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
    * `GET /v1/patrocinio/cupo`: lo de siempre y, con alguna forma de pago prendida, el bloque `pagos`. Ese bloque nunca hace fallar
    * al cupo: si no se puede armar, el cupo sale como antes (y el sitio lo toma como un portero sin pagos).
    */
-  async cupo(cuenta: string): Promise<Respuesta> {
-    const r = await (await this.obtener()).cupoDe(cuenta);
+  async cupo(cuenta: string, hash?: string): Promise<Respuesta> {
+    const r = await (await this.obtener()).cupoDe(cuenta, hash);
     if (r.estado !== 200 || !this.pagos) return r;
     try {
       const pagos = this.pagos.cupoDe(cuenta);
@@ -855,7 +855,7 @@ export default {
     if (url.pathname === "/v1/patrocinio/cupo" && request.method === "GET") {
       const ip = request.headers.get("CF-Connecting-IP") ?? "0.0.0.0";
       if (!cupoPorIp.toca(ip, cupoPorHora(env.RED ?? ""))) return json({ motivo: "cupo-ip" }, 429, cors(origen, true));
-      const r = await objeto.cupo(url.searchParams.get("cuenta") ?? "");
+      const r = await objeto.cupo(url.searchParams.get("cuenta") ?? "", url.searchParams.get("hash") ?? undefined);
       return json(r.cuerpo, r.estado, cors(origen, true));
     }
 

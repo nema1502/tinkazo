@@ -722,14 +722,35 @@ export class Cupos {
   /**
    * Qué tope de devoluciones está lleno ahora para esta cuenta, o `null` si ninguno: `tope` si la cuenta ya tuvo `tope`
    * devoluciones en las últimas 24 horas, y `tope-general` si el portero ya hizo `topeGeneral` entre todas las cuentas.
-   * Lo usan las dos puntas: `devolverSelloTardio`, para no devolver, y `/cupo`, para no prometer una devolución que el
-   * portero ya sabe que no va a hacer (`devuelve`).
+   * Lo usan `devolverSelloTardio`, para no devolver, y `prometeDevolucion`, para no prometer en `/cupo` lo que no va a pasar.
    */
   topeDeDevoluciones(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number }): "tope" | "tope-general" | null {
     if (this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND ms > ?", cuenta, ahora - DIA_MS) >= d.tope) return "tope";
     // Además del de la cuenta, el de todo el portero (`topeGeneral`): muchas cuentas no lo pasan entre todas.
     if (d.topeGeneral !== undefined && this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE ms > ?", ahora - DIA_MS) >= d.topeGeneral) return "tope-general";
     return null;
+  }
+
+  /**
+   * Si un sello tardío NUEVO de esta cuenta volvería solo. Es solo la promesa para lo que viene, y nunca dice que algo
+   * ya volvió (eso es `devueltoEste`). Es `false` con el tope de la cuenta o el general lleno, con la tabla del tope
+   * de cada sorteo sin crear, y con cualquier fila de la cuenta en `sorteos_devueltos` dentro de la ventana de
+   * `VENTANA_MISMO_SORTEO_MS`, devuelta o apartada: `/cupo` no recibe la huella de la próxima lista, así que no puede
+   * descartar que choque con la regla de una devolución por sorteo.
+   */
+  prometeDevolucion(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number }): boolean {
+    if (this.sinSorteosDevueltos) return false;
+    if (this.topeDeDevoluciones(cuenta, ahora, d) !== null) return false;
+    return this.numero("SELECT COUNT(*) AS n FROM sorteos_devueltos WHERE cuenta = ? AND ms > ?", cuenta, ahora - VENTANA_MISMO_SORTEO_MS) === 0;
+  }
+
+  /**
+   * Si el sorteo de ESTE sello (el hash que mandó el sitio) volvió de verdad: una fila de la cuenta en `devoluciones`.
+   * Un sello apartado para devolver a mano (`devoluciones_pendientes`) no cuenta, y tampoco una devolución de otro sello
+   * de la misma cuenta. No promete nada del futuro: dice lo que ya pasó con ese intento.
+   */
+  devueltoEste(cuenta: string, hash: string): boolean {
+    return this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND hash = ?", cuenta, hash.toLowerCase()) > 0;
   }
 
   /**

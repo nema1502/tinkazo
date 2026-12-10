@@ -373,7 +373,8 @@ export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: nu
     if (intento) throw new SelloIncierto({ ...intento, hash }, d.error);
     throw Object.assign(new Error("sin-confirmar", { cause: d.error }), { txHash: hash });
   }
-  throw errorDelDesenlace(d);
+  // Con el hash de este intento: si entró y falló, el portero dice con él si el sorteo de ESE intento volvió.
+  throw Object.assign(errorDelDesenlace(d), { txHash: hash });
 }
 
 /**

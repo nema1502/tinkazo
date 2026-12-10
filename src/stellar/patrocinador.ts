@@ -1,3 +1,4 @@
+import { marcaDeTiempo } from "./marca-de-tiempo";
 import type { RespuestaEnvio } from "./envio";
 import { network, type NetworkName } from "./config";
 import { configDelPortero } from "./patrocinio-config";
@@ -33,6 +34,9 @@ const CUENTA_DE_CONSULTA = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 /** Cuánto se espera la respuesta de `/cupo` la primera vez. */
 export const TOPE_CUPO_MS = 6_000;
+
+/** La consulta de `/cupo` con el hash de un sello que falló: si no llega, se usa lo que ya se sabía, así que no vale esperar tanto. */
+export const TOPE_CUPO_DEL_INTENTO_MS = 3_000;
 /**
  * Cuánto se espera después de una vez que no contestó a tiempo: con el servicio caído, la pantalla espera el tope entero
  * una sola vez por carga y no en cada chequeo. Una respuesta cualquiera vuelve al tope de siempre.
@@ -226,15 +230,66 @@ export function leerCupo(estado: number, cuerpo: unknown, redEsperada: NetworkNa
 let seAgotoElTiempo = false;
 
 /**
- * Si la última respuesta de `/cupo` dijo que el portero devuelve solo el sorteo de un sello que entró tarde
- * (`devuelve: true`). Solo el portero nuevo lo manda: el sitio puede subir antes o después que el portero, y sin el
- * campo la pantalla no promete esa devolución. Lo cambia cada respuesta 200 que se pudo leer. Una que no llegó, no.
+ * Lo que dijo `/cupo` de la devolución, de UNA cuenta y de cuándo: `devuelve: true` es la promesa de que un sello tardío
+ * nuevo de esa cuenta volvería solo. Solo el portero nuevo lo manda: el sitio puede subir antes o después que el portero,
+ * y sin el campo la pantalla no promete esa devolución. Lo cambia cada respuesta que se pudo leer. Un error del portero,
+ * una respuesta que no se entiende o la de otra cuenta la borran: nunca queda la bandera de otra cuenta ni de un no que
+ * ya no vale. Una que no llegó (un corte) no cambia lo que ya se sabía, hasta `VIGENCIA_DE_LA_PROMESA_MS`.
  */
-let devuelveLosSellosTardios = false;
+let lectura: { g: string; devuelve: boolean; ms: number } | null = null;
 
-/** Si el portero anunció en `/cupo` que devuelve el sorteo de un sello que entró tarde (ver arriba). */
-export function porteroDevuelveLosSellosTardios(): boolean {
-  return devuelveLosSellosTardios;
+/** Cuánto vale una lectura de `devuelve` para decir algo después de un sello fallido: unos intentos de sello, no más. */
+const VIGENCIA_DE_LA_PROMESA_MS = 10 * 60_000;
+
+/** Anota lo que dijo una respuesta de `/cupo` de la cuenta `g`: solo una 200 legible la deja puesta. */
+function anotarLectura(g: string, estado: number, cuerpo: unknown): void {
+  if (estado === 200 && cuerpo && typeof cuerpo === "object") lectura = { g, devuelve: (cuerpo as { devuelve?: unknown }).devuelve === true, ms: marcaDeTiempo() };
+  else lectura = null;
+}
+
+/**
+ * Si el portero anunció en `/cupo` que un sello tardío nuevo de esta cuenta volvería solo (ver arriba). Es `false` sin
+ * lectura, con la de otra cuenta, con una vieja y con un portero de antes. Con `desde` (la `marcaDeTiempo` de un fallo en la
+ * cadena), solo vale una lectura hecha en ese instante o después: un sí de antes del fallo no cuenta, porque ese
+ * mismo fallo pudo gastar el tope del día o el del sorteo, y prometer de más es peor que mandar a escribir.
+ */
+export function porteroDevuelveLosSellosTardios(g: string, desde = 0): boolean {
+  return !!lectura && lectura.g === g && lectura.devuelve && lectura.ms >= desde && Date.now() - lectura.ms <= VIGENCIA_DE_LA_PROMESA_MS;
+}
+
+/**
+ * Lo que dice el portero de UN sello que falló en la cadena: `devuelto` (el sorteo de ese sello, el de ese hash, ya volvió
+ * a la cuenta), `devuelve` (la promesa de arriba, recién leída) y `quedan` (los sellos que le quedan a la cuenta, o `null`
+ * si no se supo: lo que decide si se la invita a sellar otra vez). Pregunta a `/cupo` sin la caché y con el hash del sello
+ * que el sitio mandó. Con un portero de antes, que ignora el hash, `devuelto` es `false`: nunca se dice que algo volvió
+ * sin que el portero lo haya dicho de ese intento. Si no contesta o contesta algo que no se entiende (un 429, un 5xx, un cuerpo ilegible), es `null`, no toca lo que se sabía y quien
+ * llama usa lo que ya sabía (`porteroDevuelveLosSellosTardios`).
+ */
+export async function devolucionDeEsteIntento(g: string, hash: string, o: OpcionesDeEstado = {}): Promise<{ devuelto: boolean; devuelve: boolean; quedan: number | null } | null> {
+  const { url } = configDe(o);
+  if (!url || !g || !/^[0-9a-f]{64}$/i.test(hash)) return null;
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), TOPE_CUPO_DEL_INTENTO_MS);
+  try {
+    const r = await (o.fetch ?? fetch)(`${url}/v1/patrocinio/cupo?cuenta=${encodeURIComponent(g)}&hash=${hash.toLowerCase()}`, { method: "GET", cache: "no-store", signal: control.signal });
+    let cuerpo: unknown = null;
+    try {
+      cuerpo = await r.json();
+    } catch {
+      /* sin cuerpo que se entienda */
+    }
+    // Solo una 200 legible cambia lo que se sabía: un 429, un 5xx o un cuerpo que no se entiende no borran la promesa
+    // de antes de esta cuenta (que sigue valiendo por `VIGENCIA_DE_LA_PROMESA_MS`).
+    if (r.status !== 200 || !cuerpo || typeof cuerpo !== "object") return null;
+    anotarLectura(g, r.status, cuerpo);
+    const c = cuerpo as { devuelve?: unknown; devuelto?: unknown };
+    const cupo = leerCupo(r.status, cuerpo);
+    return { devuelto: c.devuelto === true, devuelve: c.devuelve === true, quedan: cupo.rige === "portero" ? cupo.cupo.sellos.quedan : null };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(reloj);
+  }
 }
 
 /**
@@ -259,7 +314,7 @@ async function preguntar(url: string, g: string, f: Fetch, porDefecto: boolean):
     } catch {
       /* sin cuerpo que se entienda: cerrado */
     }
-    if (r.status === 200 && cuerpo && typeof cuerpo === "object") devuelveLosSellosTardios = (cuerpo as { devuelve?: unknown }).devuelve === true;
+    anotarLectura(g, r.status, cuerpo);
     return leerCupo(r.status, cuerpo);
   } catch (e) {
     if (control.signal.aborted && tope === TOPE_CUPO_MS) seAgotoElTiempo = true;

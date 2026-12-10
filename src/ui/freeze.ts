@@ -1,4 +1,5 @@
 import { $ } from "../dom";
+import { marcaDeTiempo } from "../stellar/marca-de-tiempo";
 import { T, getLang, onLangChange, t } from "../i18n";
 import {
   ANCHOR_LEAD_SECONDS,
@@ -1406,6 +1407,10 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
     // Los intentos pagados por el portero que entraron a la cadena y fallaron ahí: si el sello no se termina, la pantalla
     // dice qué pasó con el sorteo oficial que usaron (`sello-tarde-aviso.ts`).
     let fallosEnLaCadena = 0;
+    // El hash del último intento que falló ahí: con él el portero dice si el sorteo de ese intento ya volvió.
+    let hashDelUltimoFallo: string | undefined;
+    // Cuándo fue ese fallo: la promesa de que vuelve solo solo vale con una lectura de `/cupo` hecha después.
+    let instanteDelUltimoFallo = 0;
     try {
       // La red, antes de armar nada: si no deja sellar, se dice acá y la acción del caso
       // reemplaza a este botón. Si anda lenta, se avisa y se sigue. Un chequeo que se rompe no frena.
@@ -1464,7 +1469,12 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
           rondaNueva,
           sinGrabar: (e) => {
             if (selloSinGrabar(e)) console.warn("[tinkazo] el sello no entró; se reintenta con otra ronda", e);
-            if (conPortero && entroYFalloEnLaCadena(e)) fallosEnLaCadena++;
+            if (conPortero && entroYFalloEnLaCadena(e)) {
+              fallosEnLaCadena++;
+              instanteDelUltimoFallo = marcaDeTiempo();
+              const h = (e as { txHash?: unknown }).txHash;
+              hashDelUltimoFallo = typeof h === "string" ? h : undefined;
+            }
             return selloSinGrabar(e);
           },
           // El lugar de esta cuenta y esta lista: guardar o borrar acá no toca el intento de otra lista ni de otra cuenta.
@@ -1537,16 +1547,22 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
       }
       // Antes, algún intento entró a la cadena y falló ahí, pagado por el portero (`sello-tarde-aviso.ts`). Si el último
       // encontró la cuenta sin sorteos, no fue la persona quien los usó: en lugar de Se te acabaron, qué pasó y qué hacer.
-      // La devolución se promete solo si el portero la anunció en `/cupo`: el sitio puede estar delante de uno que no la hace.
-      const devuelve = fallosEnLaCadena > 0 && (await import("../stellar/patrocinador").then((m) => m.porteroDevuelveLosSellosTardios()).catch(() => false));
-      const tarde = avisoTrasFallarEnLaCadena(e, { fallosEnLaCadena, cobroPorUso: cobroPorUso(), devuelve });
-      if (tarde === "sin-sorteos" || tarde === "sin-sorteos-sin-devolucion") {
+      // La devolución se promete solo si el portero la anunció en una lectura de `/cupo` POSTERIOR al fallo: el sitio puede
+      // estar delante de uno que no la hace, y una lectura de antes no sabe si este fallo ya gastó el tope del día o el del sorteo.
+      // Que ya volvió se dice solo si el portero lo dice de ESE intento: se le pregunta de nuevo, con el hash del sello que
+      // falló (`devolucionDeEsteIntento`). Si no contesta, o es un portero de antes, no hay lectura nueva y el aviso sale sin promesa.
+      const patrocinador = fallosEnLaCadena > 0 ? await import("../stellar/patrocinador").catch(() => null) : null;
+      const delIntento = patrocinador && hashDelUltimoFallo ? await patrocinador.devolucionDeEsteIntento(session.address, hashDelUltimoFallo).catch(() => null) : null;
+      const devuelve = patrocinador?.porteroDevuelveLosSellosTardios(session.address, instanteDelUltimoFallo) ?? false;
+      const devuelto = delIntento?.devuelto === true;
+      const tarde = avisoTrasFallarEnLaCadena(e, { fallosEnLaCadena, cobroPorUso: cobroPorUso(), devuelve, devuelto });
+      if (tarde === "sin-sorteos" || tarde === "sin-sorteos-sin-devolucion" || tarde === "sin-sorteos-devuelto") {
         const status = $("seal-status");
         status.style.display = "block";
         status.className = "txstatus bad";
         // El detalle plegado de siempre, y arriba lo que se lee.
         await escribirError(status, e, "sello", numWinners);
-        status.textContent = t(tarde === "sin-sorteos" ? "selloTardeSinSorteos" : "selloTardeSinSorteosSinDevolucion");
+        status.textContent = t(tarde === "sin-sorteos" ? "selloTardeSinSorteos" : tarde === "sin-sorteos-devuelto" ? ((delIntento?.quedan ?? 0) > 0 ? "selloTardeSinSorteosDevuelto" : "selloTardeSinSorteosDevueltoSinReintento") : "selloTardeSinSorteosSinDevolucion");
         verError(status);
         return;
       }
@@ -1580,7 +1596,9 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
       status.className = "txstatus bad";
       await escribirError(status, e, "sello", numWinners);
       // Si antes algún intento entró a la cadena y falló, qué pasa con el sorteo oficial que usó.
-      if (tarde === "aviso" || tarde === "aviso-sin-devolucion") status.textContent = `${status.textContent ?? ""} ${t(tarde === "aviso" ? "selloTardeAviso" : "selloTardeAvisoSinDevolucion")}`.trim();
+      if (tarde === "aviso" || tarde === "aviso-sin-devolucion" || tarde === "aviso-devuelto") {
+        status.textContent = `${status.textContent ?? ""} ${t(tarde === "aviso" ? "selloTardeAviso" : tarde === "aviso-devuelto" ? "selloTardeAvisoDevuelto" : "selloTardeAvisoSinDevolucion")}`.trim();
+      }
       // Si se apretó la barra, el botón de verdad (y este mensaje) están fuera de la pantalla.
       verError(status);
       return;
