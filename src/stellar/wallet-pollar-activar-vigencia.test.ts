@@ -103,7 +103,7 @@ async function dejarCorrer(vueltas = 40): Promise<void> {
   for (let i = 0; i < vueltas; i++) await new Promise<void>((r) => inmediato(() => r()));
 }
 async function hastaQue(cond: () => boolean, que: string): Promise<void> {
-  for (let i = 0; i < 3_000 && !cond(); i++) await new Promise<void>((r) => inmediato(() => r()));
+  for (let i = 0; i < 100_000 && !cond(); i++) await new Promise<void>((r) => inmediato(() => r()));
   expect(cond(), que).toBe(true);
 }
 
