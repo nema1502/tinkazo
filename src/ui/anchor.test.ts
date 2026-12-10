@@ -1770,3 +1770,127 @@ describe("el voto por contenido que no votó: el texto del sello y el del sorteo
     expect(errorKey(tope)).toBe("cofirmaDistinta");
   });
 });
+
+describe("si el sorteo pudo llegar a la red (entregado)", () => {
+  /** Lo que anota el envío en el error (`anotarEntrega`): `grabar-sorteo.ts` marca el sorteo solo si no es `false`. */
+  const entregado = (e: unknown): unknown => (e && typeof e === "object" ? (e as { entregado?: unknown }).entregado : undefined);
+  /** Una wallet que firma acá y envía el SDK: no es de Pollar. */
+  const otra = () => ({ kind: "external", address: DIR, signTransaction: vi.fn() });
+
+  it("la simulación que falla no mandó nada", async () => {
+    h.wallet = otra();
+    h.draw.mockRejectedValue(new Error("HostError: Error(Contract, #8)"));
+    const { error } = await sortear();
+    expect(entregado(error)).toBe(false);
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
+  it("la persona cancela la firma en su billetera: no se mandó nada, aunque se vio el paso de firmar", async () => {
+    h.wallet = otra();
+    const tx = txSimulada();
+    tx.sign.mockRejectedValue(new Error("User declined access"));
+    h.draw.mockImplementation(async () => tx);
+    const { error, pasos } = await sortear();
+    expect(pasos.map(([p]) => p)).toContain("signing");
+    expect(entregado(error)).toBe(false);
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
+  it("la red la rechaza al recibirla: no quedó nada", async () => {
+    h.wallet = otra();
+    h.send.mockResolvedValue({ status: "ERROR", hash: HASH_FIRMADA, errorResult: { fee_charged: "100", result: "tx_bad_seq", ext: "v0" } });
+    const { error } = await sortear();
+    expect((error as Error).message).toBe("tx-REJECTED tx_bad_seq");
+    expect(entregado(error)).toBe(false);
+  });
+
+  it("entró a un ledger y falló: llegó", async () => {
+    h.wallet = otra();
+    h.getTx.mockResolvedValue({ status: "FAILED", latestLedgerCloseTime: cierre() });
+    const { error } = await sortear();
+    expect((error as Error).message).toBe("tx-FAILED");
+    expect(entregado(error)).toBe(true);
+  });
+
+  describe("en la red principal, con una cuenta de Pollar", () => {
+    beforeEach(() => {
+      h.red.name = "mainnet";
+      h.red.friendbotUrl = null;
+    });
+
+    it("el portero contesta 429 al recibir la transacción firmada, después de los pasos de firmar y mandar: no quedó nada", async () => {
+      const f = porteroDeMentira("portero", () => responder(429, { motivo: "cupo-cuenta", que: "sorteos", liberaEn: Date.UTC(2026, 11, 1), max: 40 }));
+      const { wallet, deshacer } = pollarParaElPortero();
+      try {
+        await import("@stellar/stellar-sdk");
+        h.wallet = wallet;
+        const { error, pasos } = await sortear();
+        expect(error).toMatchObject({ name: "ErrorPortero", motivo: "cupo-cuenta", que: "sorteos" });
+        expect(pasos.map(([p]) => p)).toEqual(expect.arrayContaining(["signing", "sending"]));
+        expect(pagosAlPortero(f)).toHaveLength(1);
+        expect(entregado(error)).toBe(false);
+      } finally {
+        deshacer();
+      }
+    });
+
+    it("la firma sin patrocinio que no se aprueba: no se le entregó nada al portero", async () => {
+      const f = porteroDeMentira("portero");
+      const { wallet, deshacer } = pollarParaElPortero(
+        vi.fn(async (_xdr: string): Promise<string> => {
+          throw new Error("User rejected the request");
+        }),
+      );
+      try {
+        await import("@stellar/stellar-sdk");
+        h.wallet = wallet;
+        const { error } = await sortear();
+        expect(pagosAlPortero(f)).toHaveLength(0);
+        expect(entregado(error)).toBe(false);
+      } finally {
+        deshacer();
+      }
+    });
+
+    it("Pollar firma y manda de una vez y se corta: pudo llegar", async () => {
+      porteroDeMentira("pollar");
+      h.wallet = pollar(
+        vi.fn(async (): Promise<string> => {
+          throw new TypeError("Failed to fetch");
+        }),
+      );
+      const { error } = await sortear();
+      expect(entregado(error)).toBe(true);
+    });
+
+    it("Pollar firma y manda de una vez y contesta que no hay saldo: no salió", async () => {
+      porteroDeMentira("pollar");
+      h.wallet = pollar(
+        vi.fn(async (): Promise<string> => {
+          throw sinSaldo();
+        }),
+      );
+      const { error } = await sortear();
+      expect((error as Error).message).toContain("txInsufficientBalance");
+      expect(entregado(error)).toBe(false);
+    });
+  });
+
+  describe("con la red que se corta después de mandar", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+    afterEach(() => vi.useRealTimers());
+
+    it("sin respuesta de la red después de mandar: pudo llegar", async () => {
+      h.wallet = otra();
+      h.send.mockRejectedValue(new TypeError("Load failed"));
+      h.getTx.mockRejectedValue(new TypeError("Load failed"));
+      let listo = false;
+      const corrida = sortear();
+      void corrida.then(() => (listo = true));
+      await correrElReloj(() => listo, 120_000);
+      const { error } = await corrida;
+      expect((error as Error).message).toBe("sin-confirmar");
+      expect(entregado(error)).toBe(true);
+    });
+  });
+});
