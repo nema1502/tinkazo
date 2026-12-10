@@ -10,7 +10,7 @@ Un Worker de Cloudflare en `c.tinkazo.app` que guarda el comprobante de un sorte
 
 ## La API
 
-Los orígenes desde los que se puede **crear** un enlace son `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>`. Viven en un solo lugar, `workers/origenes.ts`, y cambiarlos es un renglón ahí. **Leer** sigue abierto a cualquier origen, a propósito: lo que guarda está cifrado.
+Los orígenes desde los que se puede **crear** un enlace son `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>`. Viven en un solo lugar, `workers/origenes.ts`, y cambiarlos es un renglón ahí. El portero tiene su propia copia de la regla, en `workers/patrocinio/src/http.ts`: cambiar la lista pide cambiarla también ahí. **Leer** sigue abierto a cualquier origen, a propósito: lo que guarda está cifrado.
 
 | Pedido | Qué hace |
 | --- | --- |

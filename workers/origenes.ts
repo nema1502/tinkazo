@@ -7,6 +7,9 @@
  * confirma el dueño del proyecto: cuando quede confirmada, el cambio es de un
  * renglón por constante, acá y nada más.
  *
+ * El portero (`workers/patrocinio/src/http.ts`) tiene su propia copia de esta
+ * regla y no la importa: cambiar la lista pide cambiarla también ahí.
+ *
  * Esta comprobación no protege datos. La defensa son los tokens, las listas
  * blancas y los topes. Lo que decide es qué páginas pueden hacer que el
  * navegador de alguien use los cupos de los servicios.

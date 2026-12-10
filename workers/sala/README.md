@@ -13,7 +13,7 @@ Es un script aparte (`tinkazo-sala`) del de los enlaces (`tinkazo-enlaces`, en `
 
 ## La API
 
-Los orígenes desde los que se puede crear una sala son `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>`. Viven en un solo lugar, `workers/origenes.ts`, y cambiarlos es un renglón ahí.
+Los orígenes desde los que se puede crear, administrar y abrir la pantalla de una sala (casi toda la API de la sala, y también lo que decide el `Access-Control-Allow-Origin` del CORS) son `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>`. Viven en un solo lugar, `workers/origenes.ts`, y cambiarlos es un renglón ahí. El portero tiene su propia copia de la regla, en `workers/patrocinio/src/http.ts`: cambiar la lista pide cambiarla también ahí.
 
 | Pedido | Qué hace | Límite |
 | --- | --- | --- |
