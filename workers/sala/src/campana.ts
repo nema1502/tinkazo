@@ -41,6 +41,24 @@ export const RECHAZOS_POR_CONEXION = 300;
 export const RECHAZOS_DE_PERSONAS_POR_CONEXION = 1_000;
 /** Rechazos de una misma ficha por ventana. Repetir una ficha mala no sirve: cuando se pasa, ni se le pregunta al proveedor. */
 export const RECHAZOS_POR_FICHA = 5;
+/**
+ * Verificaciones tardías por cuenta nombrada y por ventana: las que, pasada la hora de cierre, llegan al proveedor porque el
+ * celular dijo esa cuenta de la lista y el proveedor contestó (sesión buena o mala). Los topes de la ficha y de la conexión no
+ * frenan a quien reparte sesiones falsas entre muchas conexiones nombrando una cuenta conocida, y este sí: un ataque a una cuenta
+ * frena solo a esa cuenta, y solo en esa ventana. Pero la lista es pública en el comprobante, y con muchas conexiones alguien puede
+ * recorrerla entera y trabar en esa ventana a todos los que vuelven desde otro celular: evitarlo pide una prueba de la persona que
+ * no pase por el proveedor. Lleno, la sala contesta `429 rechazos` con lo que falta de la ventana, que el celular ya lee como
+ * probar de nuevo en unos minutos. Solo en las campañas de cuentas: en las de personas el token se verifica sin el proveedor.
+ */
+export const VERIFICACIONES_TARDIAS_POR_CUENTA = 6;
+/**
+ * Fallas del proveedor por cuenta nombrada y por ventana, pasada la hora de cierre: verificaciones en que el proveedor no dio una
+ * respuesta (caído, lento, una respuesta que no se entiende) o no está configurado. No gastan las de `VERIFICACIONES_TARDIAS_POR_CUENTA`,
+ * así los reintentos de quien vuelve durante una caída no la dejan afuera, pero tienen su propio tope para que las llamadas por
+ * cuenta queden acotadas también cuando el proveedor no contesta: como mucho 6 más 30 por cuenta de la lista y por ventana.
+ * Treinta son unos siete toques con sus reintentos. Lleno, la misma respuesta: `429 rechazos` con lo que falta de la ventana.
+ */
+export const FALLAS_DEL_PROVEEDOR_POR_CUENTA = 30;
 /** Veces que una misma persona ya anotada puede volver a entrar (otro celular, otra pestaña) en una hora. */
 export const REINGRESOS_POR_PERSONA_POR_HORA = 6;
 /** Cuánto se recuerda en la sala que una ficha ya fue verificada: el mismo minuto que recuerda el proveedor. */
@@ -634,7 +652,9 @@ export function crearTablasDeCampana(sql: Ejecutar): void {
   crearTablasDeVigilancia(sql);
   // Una persona, una vez: la huella del id del proveedor con la sal de la sala, y con qué cuenta entró.
   sql("CREATE TABLE IF NOT EXISTS personas (persona TEXT PRIMARY KEY, cuenta TEXT NOT NULL UNIQUE)");
-  // Las sesiones que el proveedor rechazó, por conexión y por ventana de 10 minutos.
+  // Las sesiones que el proveedor rechazó, por conexión y por ventana de 10 minutos. Con otras claves que no chocan con un grupo
+  // de conexión: los tokens de Google rechazados (`p` y el grupo) y, por cada cuenta, sus verificaciones tardías (`cuenta:` y la
+  // cuenta) y las fallas del proveedor en ellas (`fallas:` y la cuenta).
   sql(
     "CREATE TABLE IF NOT EXISTS campana_rechazos " +
       "(grupo TEXT NOT NULL, ventana INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (grupo, ventana))",
@@ -715,33 +735,141 @@ export function topeDeConexion(sql: Ejecutar, grupo: string, ahora: number): Top
   return { ok: true };
 }
 
+/** El tope de una ficha: la que ya se rechazó `RECHAZOS_POR_FICHA` veces en esta ventana no llega al proveedor. */
+function topeDeFicha(sql: Ejecutar, ficha: string, ahora: number): TopeDeRechazos {
+  const ventana = Math.floor(ahora / VENTANA_CAMPANA_MS);
+  sql("DELETE FROM campana_rechazos_ficha WHERE ventana < ?", ventana);
+  const n = sql<{ n: number }>("SELECT n FROM campana_rechazos_ficha WHERE ficha = ? AND ventana = ?", ficha, ventana)[0]?.n ?? 0;
+  if (n >= RECHAZOS_POR_FICHA) return { ok: false, motivo: "rechazos", esperaS: esperaDeVentana(ahora, ventana) };
+  return { ok: true };
+}
+
+/**
+ * Si ya pasó la hora de cierre de la campaña. La fase puede seguir `abierta` después de esa hora (nadie la cambió, o la
+ * pantalla se quedó sin quien la maneje): desde ahí no se anota a nadie nuevo, y lo único que hace el alta es devolverle su
+ * lugar a quien ya estaba en la lista (`antesDeVerificar` y `reingresoDeCampana`).
+ */
+export function pasoLaHora(sql: Ejecutar, ahora: number): boolean {
+  const cierra = Number(sql<{ v: string }>("SELECT v FROM sala WHERE k = 'cierra'")[0]?.v ?? 0);
+  return Number.isSafeInteger(cierra) && cierra > 0 && ahora >= cierra;
+}
+
+/** Si la cuenta está en la lista o salió de ella con su motivo. Solo lee. */
+function cuentaDeLaLista(sql: Ejecutar, cuenta: string): boolean {
+  return (
+    sql("SELECT 1 FROM equipos WHERE cuenta = ? LIMIT 1", cuenta).length > 0 ||
+    sql("SELECT 1 FROM campana_quitadas WHERE cuenta = ? LIMIT 1", cuenta).length > 0
+  );
+}
+
+/**
+ * Las claves de los dos topes de una cuenta nombrada en la tabla de la conexión. No chocan con ningún grupo (los de cuentas son
+ * huellas en hexadecimal y los de personas empiezan con `p`, y ninguno lleva dos puntos), entre sí ni con las de otra cuenta.
+ */
+const claveDeCuenta = (cuenta: string): string => `cuenta:${cuenta}`;
+const claveDeFallas = (cuenta: string): string => `fallas:${cuenta}`;
+
+const contadorDe = (sql: Ejecutar, clave: string, ventana: number): number =>
+  sql<{ n: number }>("SELECT n FROM campana_rechazos WHERE grupo = ? AND ventana = ?", clave, ventana)[0]?.n ?? 0;
+
+const sumarA = (sql: Ejecutar, clave: string, ventana: number): void => {
+  sql(
+    "INSERT INTO campana_rechazos (grupo, ventana, n) VALUES (?, ?, 1) ON CONFLICT(grupo, ventana) DO UPDATE SET n = n + 1",
+    clave,
+    ventana,
+  );
+};
+
+/**
+ * Reserva una de las verificaciones tardías de esta cuenta (`VERIFICACIONES_TARDIAS_POR_CUENTA`), si queda alguna en esta ventana
+ * y la cuenta no gastó sus fallas del proveedor (`FALLAS_DEL_PROVEEDOR_POR_CUENTA`). Mira y suma en el mismo bloque, sin esperas:
+ * pedidos a la vez no pasan el tope, y como mucho hay seis en vuelo por cuenta. Devuelve la ventana de la reserva: si el
+ * proveedor después no contesta, el Worker la devuelve en esa misma ventana (`devolverVerificacionTardia`).
+ */
+function reservarVerificacionTardia(
+  sql: Ejecutar,
+  cuenta: string,
+  ahora: number,
+): { ok: true; ventana: number } | { ok: false; motivo: "rechazos"; esperaS: number } {
+  const ventana = Math.floor(ahora / VENTANA_CAMPANA_MS);
+  sql("DELETE FROM campana_rechazos WHERE ventana < ?", ventana);
+  const llena =
+    contadorDe(sql, claveDeCuenta(cuenta), ventana) >= VERIFICACIONES_TARDIAS_POR_CUENTA ||
+    contadorDe(sql, claveDeFallas(cuenta), ventana) >= FALLAS_DEL_PROVEEDOR_POR_CUENTA;
+  if (llena) return { ok: false, motivo: "rechazos", esperaS: esperaDeVentana(ahora, ventana) };
+  sumarA(sql, claveDeCuenta(cuenta), ventana);
+  return { ok: true, ventana };
+}
+
+/**
+ * El proveedor no dio una respuesta para la verificación tardía que esta cuenta reservó en `ventana` (caído, lento o sin
+ * configurar): la reserva se devuelve, sin bajar de cero, y suma una falla del proveedor para esa cuenta en esa misma ventana. Así
+ * los reintentos de quien vuelve no gastan sus seis, y las fallas tienen su propio tope. Si esa ventana ya pasó, no queda nada que
+ * devolver ni que contar.
+ */
+export function devolverVerificacionTardia(sql: Ejecutar, cuenta: string, ventana: number, ahora: number): void {
+  if (!Number.isSafeInteger(ventana) || ventana < Math.floor(ahora / VENTANA_CAMPANA_MS)) return;
+  sql("UPDATE campana_rechazos SET n = n - 1 WHERE grupo = ? AND ventana = ? AND n > 0", claveDeCuenta(cuenta), ventana);
+  sumarA(sql, claveDeFallas(cuenta), ventana);
+}
+
 /**
  * Lo que se mira antes de verificar la sesión: la fase, el pase ya comprobado y los topes de rechazos. Ninguno de estos
  * rechazos gasta el tope de la conexión: no cuestan una llamada al proveedor. El de la ficha corta a quien repite una
  * ficha mala sin llamar a nadie. El de la conexión se saltea si la ficha es de una sesión que ya se verificó hace poco
- * (`reconocida`): esa no va a llamar al proveedor.
+ * (`reconocida`): esa no va a llamar al proveedor. Pasada la hora de cierre manda `antesDeVerificarTarde`, y lo que sigue a
+ * la verificación lo sabe por `tarde`, y por `reserva`, la ventana de la verificación tardía reservada para la cuenta nombrada.
+ * `cuenta` es la que dice tener el celular, y solo se mira pasada la hora.
  */
 export function antesDeVerificar(
   sql: Ejecutar,
-  a: { grupo: string; ficha: string; paseVale: boolean; ahora: number; reconocida?: boolean },
-): { ok: true } | { ok: false; motivo: "cerrada" | "pase" } | { ok: false; motivo: "rechazos"; esperaS: number } {
+  a: { grupo: string; ficha: string; paseVale: boolean; ahora: number; reconocida?: boolean; cuenta?: string | null },
+):
+  | { ok: true; tarde?: true; reserva?: number }
+  | { ok: false; motivo: "cerrada" | "pase" }
+  | { ok: false; motivo: "rechazos"; esperaS: number } {
   const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   if (fase !== "abierta") return { ok: false, motivo: "cerrada" };
-  // Entre las horas de la campaña: la fase puede seguir «abierta» después de la hora de cierre (nadie la cambió, o la
-  // pantalla se quedó sin quien la maneje). Pasada la hora de cierre, el alta no entra y no pregunta nada a nadie.
-  const cierra = Number(sql<{ v: string }>("SELECT v FROM sala WHERE k = 'cierra'")[0]?.v ?? 0);
-  if (Number.isSafeInteger(cierra) && cierra > 0 && a.ahora >= cierra) return { ok: false, motivo: "cerrada" };
+  if (pasoLaHora(sql, a.ahora)) return antesDeVerificarTarde(sql, a);
   if (!a.paseVale) return { ok: false, motivo: "pase" };
-  const ventana = Math.floor(a.ahora / VENTANA_CAMPANA_MS);
-  sql("DELETE FROM campana_rechazos_ficha WHERE ventana < ?", ventana);
-  const deFicha = sql<{ n: number }>(
-    "SELECT n FROM campana_rechazos_ficha WHERE ficha = ? AND ventana = ?",
-    a.ficha,
-    ventana,
-  )[0]?.n ?? 0;
-  if (deFicha >= RECHAZOS_POR_FICHA) return { ok: false, motivo: "rechazos", esperaS: esperaDeVentana(a.ahora, ventana) };
+  const deFicha = topeDeFicha(sql, a.ficha, a.ahora);
+  if (!deFicha.ok) return deFicha;
   if (a.reconocida === true) return { ok: true };
   return topeDeConexion(sql, a.grupo, a.ahora);
+}
+
+/**
+ * Pasada la hora de cierre, con la fase todavía `abierta`: no se anota a nadie nuevo, y solo vuelve a su lugar quien ya estaba,
+ * por ejemplo desde otro celular. Para que una persona nueva no cueste ninguna llamada al proveedor, sigue a la verificación
+ * solo lo que puede ser alguien de la lista: una ficha que se verificó hace menos de un minuto, una campaña de personas (el
+ * Worker verifica su token solo, sin el proveedor) o la cuenta que dice tener el celular, si esa cuenta está en la lista o
+ * salió de ella con su motivo. Todo lo demás contesta `cerrada` sin llamar a nadie, también un pase que no vale o un tope
+ * agotado, y es la misma respuesta que recibe una cuenta que no está. En una campaña de cuentas, lo que llega al proveedor
+ * reserva además una de las verificaciones tardías de la cuenta nombrada (`VERIFICACIONES_TARDIAS_POR_CUENTA`), y `reserva` dice
+ * en qué ventana. Con las de esa cuenta gastadas, o con sus fallas del proveedor (`FALLAS_DEL_PROVEEDOR_POR_CUENTA`), contesta
+ * `rechazos` con lo que falta de la ventana, que el celular lee como probar de nuevo en unos minutos: esa respuesta sí deja ver
+ * que la cuenta está en la lista, que de todos modos se publica en el comprobante al sellar. Una ficha reconocida no llama a
+ * nadie y no reserva ninguna.
+ */
+function antesDeVerificarTarde(
+  sql: Ejecutar,
+  a: { grupo: string; ficha: string; paseVale: boolean; ahora: number; reconocida?: boolean; cuenta?: string | null },
+):
+  | { ok: true; tarde: true; reserva?: number }
+  | { ok: false; motivo: "cerrada" }
+  | { ok: false; motivo: "rechazos"; esperaS: number } {
+  const cerrada = { ok: false, motivo: "cerrada" } as const;
+  const sigue = { ok: true, tarde: true } as const;
+  if (!a.paseVale) return cerrada;
+  const dePersonas = esCampanaDePersonas(sql);
+  const deLaLista = a.reconocida === true || dePersonas || (typeof a.cuenta === "string" && cuentaDeLaLista(sql, a.cuenta));
+  if (!deLaLista) return cerrada;
+  if (!topeDeFicha(sql, a.ficha, a.ahora).ok) return cerrada;
+  if (a.reconocida === true) return sigue;
+  if (!topeDeConexion(sql, a.grupo, a.ahora).ok) return cerrada;
+  if (dePersonas || typeof a.cuenta !== "string") return sigue;
+  const deLaCuenta = reservarVerificacionTardia(sql, a.cuenta, a.ahora);
+  return deLaCuenta.ok ? { ...sigue, reserva: deLaCuenta.ventana } : deLaCuenta;
 }
 
 /**
@@ -828,8 +956,12 @@ export class FichasVerificadas {
   }
 }
 
+/**
+ * `tarde` viene solo pasada la hora de cierre: lo que sigue a la verificación ya no puede anotar a nadie nuevo. `reserva` viene
+ * solo si se reservó una verificación tardía de la cuenta nombrada, con la ventana en que se reservó.
+ */
 export type PrealtaDeCampana =
-  | { ok: true; cuenta: string | null; nombre?: { n: number; v: number; d: string; estado: string } }
+  | { ok: true; cuenta: string | null; nombre?: { n: number; v: number; d: string; estado: string }; tarde?: true; reserva?: number }
   | { ok: false; motivo: "cerrada" | "pase" | "quitada" }
   | { ok: false; motivo: "rechazos" | "cupo-conexion"; esperaS: number };
 
@@ -838,23 +970,30 @@ export type PrealtaDeCampana =
  * (ver `antesDeVerificar`). Y si la ficha es de una sesión que ya se verificó hace menos de un minuto y su persona sigue
  * anotada, es un reingreso: se resuelve acá, sin llamar al proveedor, y `cuenta` trae su cuenta. Si no, `cuenta` es null
  * y sigue la verificación. El reingreso tiene su propio tope por persona. Si esa persona salió con su motivo, la respuesta
- * es `quitada`, también sin llamar al proveedor: repetir el alta no le sirve y no gasta nada de nadie.
+ * es `quitada`, también sin llamar al proveedor: repetir el alta no le sirve y no gasta nada de nadie. Pasada la hora de
+ * cierre, la cuenta que dice tener el celular (`cuenta` del pedido) decide si vale la pena verificar (`antesDeVerificarTarde`).
  */
 export function prealtaDeCampana(
   sql: Ejecutar,
   fichas: FichasVerificadas,
-  a: { grupo: string; ficha: string; llave: string; paseVale: boolean; ahora: number; d?: string },
+  a: { grupo: string; ficha: string; llave: string; paseVale: boolean; ahora: number; d?: string; cuenta?: string | null },
 ): PrealtaDeCampana {
   const persona = fichas.personaDe(a.ficha, a.ahora);
   const antes = antesDeVerificar(sql, { ...a, reconocida: persona !== null });
   if (!antes.ok) return antes;
-  if (persona === null) return { ok: true, cuenta: null };
+  const tarde = antes.tarde === true;
+  if (persona === null) {
+    if (!tarde) return { ok: true, cuenta: null };
+    return antes.reserva !== undefined ? { ok: true, cuenta: null, tarde, reserva: antes.reserva } : { ok: true, cuenta: null, tarde };
+  }
   if (sql("SELECT persona FROM campana_quitadas WHERE persona = ? LIMIT 1", persona)[0]) {
     return { ok: false, motivo: "quitada" };
   }
   const anterior = siYaEsta(sql, { persona, llave: a.llave, grupo: a.grupo, ahora: a.ahora, ...(a.d !== undefined ? { d: a.d } : {}) });
   if (anterior === null) {
-    // La persona ya no está y no salió con motivo: hay que llamar al proveedor, así que vale el tope de la conexión.
+    // La persona ya no está y no salió con motivo. Pasada la hora no entra nadie nuevo. Antes, hay que llamar al proveedor,
+    // así que vale el tope de la conexión.
+    if (tarde) return { ok: false, motivo: "cerrada" };
     const tope = topeDeConexion(sql, a.grupo, a.ahora);
     return tope.ok ? { ok: true, cuenta: null } : tope;
   }
@@ -864,15 +1003,28 @@ export function prealtaDeCampana(
 /**
  * El reingreso de una persona ya verificada por el proveedor: su cuenta si ya estaba anotada (y la llave de este
  * celular pasa a ser la suya), con su tope por hora. Recuerda la ficha para no llamar al proveedor otra vez en un minuto.
+ * Si no estaba anotada, antes de la hora de cierre da null y sigue el alta de siempre. Pasada la hora, con la fase `abierta`,
+ * ya no se anota a nadie nuevo: quien salió con su motivo recibe `quitada` y todo lo demás `cerrada`, sin buscar su cuenta en el
+ * proveedor. En una campaña de cuentas eso costó una verificación por una sesión que no es de nadie de la lista, así que cuenta
+ * como un rechazo de la ficha y de la conexión (`contarRechazo`): repetirlo llega a los mismos topes de siempre.
  */
 export function reingresoDeCampana(
   sql: Ejecutar,
   fichas: FichasVerificadas,
   a: Reingreso & { ficha: string; vence: number },
-): ReingresoDePersona | null {
+): ReingresoDePersona | { ok: false; motivo: "cerrada" | "quitada" } | null {
   const r = siYaEsta(sql, a);
   if (r?.ok === true) fichas.recordar(a.ficha, a.persona, a.ahora, a.vence);
-  return r;
+  if (r !== null) return r;
+  const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
+  if (fase !== "abierta" || !pasoLaHora(sql, a.ahora)) return null;
+  // Se recuerda la ficha también acá: si la persona repite el alta con la misma sesión, la sala contesta sin llamar a nadie.
+  fichas.recordar(a.ficha, a.persona, a.ahora, a.vence);
+  if (sql("SELECT persona FROM campana_quitadas WHERE persona = ? LIMIT 1", a.persona)[0]) {
+    return { ok: false, motivo: "quitada" };
+  }
+  if (!esCampanaDePersonas(sql)) contarRechazo(sql, a.grupo, a.ficha, a.ahora);
+  return { ok: false, motivo: "cerrada" };
 }
 
 export type ModoSoloGoogle = "estricto" | "suave";
@@ -940,7 +1092,8 @@ type Reanotada =
  * Reconoce a la persona y cambia la huella de su celular sin crear otra fila ni alterar sus datos cifrados. Cada persona
  * puede reingresar `REINGRESOS_POR_PERSONA_POR_HORA` veces por hora: pasado el tope no se escribe nada, así nadie gira la
  * llave de su otro celular ni llena el almacén repitiendo el alta. Si el alta trae su nombre cifrado y la fase todavía acepta
- * altas, la fila pasa también al nombre nuevo (con la clave de la compu nueva): sube `v` igual y la clave nunca viaja.
+ * altas, la fila pasa también al nombre nuevo (con la clave de la compu nueva): sube `v` igual y la clave nunca viaja. Pasada
+ * la hora de cierre la fase ya no acepta altas aunque siga `abierta`: el reingreso cambia solo la llave y el nombre queda.
  */
 function reanotar(sql: Ejecutar, a: Reingreso): Reanotada | null {
   const hay = sql<{ cuenta: string; n: number; d: string; estado: string }>(
@@ -962,7 +1115,7 @@ function reanotar(sql: Ejecutar, a: Reingreso): Reanotada | null {
   );
   const v = siguienteVersion(sql);
   const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
-  const nombreNuevo = a.d !== undefined && fase === "abierta";
+  const nombreNuevo = a.d !== undefined && fase === "abierta" && !pasoLaHora(sql, a.ahora);
   if (nombreNuevo && a.d !== undefined) sql("UPDATE equipos SET llave = ?, d = ?, v = ? WHERE n = ?", a.llave, a.d, v, hay.n);
   else sql("UPDATE equipos SET llave = ?, v = ? WHERE n = ?", a.llave, v, hay.n);
   const ventana = Math.floor(a.ahora / VENTANA_CAMPANA_MS);
@@ -1009,11 +1162,7 @@ export function anotarPersona(
   // Se repite la hora de cierre acá, después de todas las esperas: lo que se comprueba antes puede ser viejo cuando el
   // pedido vuelve de la red. Fuera de hora la respuesta es «cerrada», como con la fase, y el envío de la conexión se
   // cuenta igual: también costó una llamada al proveedor.
-  const cierra = Number(sql<{ v: string }>("SELECT v FROM sala WHERE k = 'cierra'")[0]?.v ?? 0);
-  if (
-    fase !== "abierta" ||
-    (Number.isSafeInteger(cierra) && cierra > 0 && alta.ahora >= cierra)
-  ) {
+  if (fase !== "abierta" || pasoLaHora(sql, alta.ahora)) {
     contarEnvio(sql, alta.grupo, ritmo.ventana, false);
     return { ok: false, motivo: "cerrada" };
   }
