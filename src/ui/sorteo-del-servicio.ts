@@ -10,6 +10,7 @@ import { rpcRed } from "../stellar/rpc-red";
 import { pedirElSorteo, type RespuestaDelSorteo } from "../stellar/sorteo-servidor-api";
 import { activeWallet } from "../stellar/wallet-lite";
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
+import { claveDe, estaMarcado, MARCA_GUARDADA_MS, marcarEnLaPestana, marcarPorElCaminoDeSiempre, olvidarLasMarcas } from "./marca-del-camino";
 import type { AnchorStep } from "./anchor";
 
 /**
@@ -40,10 +41,11 @@ import type { AnchorStep } from "./anchor";
  *   en el minuto de la sala.
  * - **La marca.** Un sorteo marcado ya no se le pide al servicio en esta pestaña. Lo marca esta máquina cuando el
  *   servicio aseguró que no es suyo o cuando la red dijo que el sorteo no está, y `grabar-sorteo.ts` cuando el camino de
- *   siempre llegó a mandar una transacción que puede seguir viva y no terminó bien (lo dice el envío, con `entregado`).
+ *   siempre puede haber mandado una transacción: en el paso de mandar, antes de esperar la respuesta, y de respaldo al
+ *   fallar un intento que el envío dice que pudo dejar algo (`entregado`).
  *   Esa última se guarda además en el navegador por `MARCA_GUARDADA_MS`, así una recarga u otra pestaña tampoco le piden
  *   el sorteo al servicio mientras ese envío pueda entrar. Un ocupado, un tarde, o un camino de siempre que no mandó nada
- *   (la puerta del premio corta antes de firmar, una firma cancelada, un no del portero al recibirla) no marcan: el
+ *   (la puerta del premio corta antes de firmar, una firma cancelada) no marcan: el
  *   siguiente Guardar vuelve a preguntar.
  * - **Un pedido que no contestó en su tope se vuelve a pedir mientras queden en la etapa al menos
  *   `TOPE_MINIMO_DEL_PEDIDO_MS`.** El servicio junta en un solo trabajo los pedidos iguales de un sorteo y no empieza a
@@ -179,8 +181,6 @@ interface Visto {
   cierre?: number;
 }
 const vistos = new Map<string, Visto>();
-/** Los sorteos que ya quedaron por el camino de siempre: no se le vuelve a pedir al servicio. */
-const marcados = new Set<string>();
 /**
  * Los sorteos para los que el servicio pudo dejar una reserva en su cupo del mes sin saber si el envío llegó, y hasta
  * cuándo. Esa reserva se cierra sola en unos catorce minutos, y mientras tanto cuenta como un sorteo más de la cuenta.
@@ -200,59 +200,9 @@ const dejarDeLado = (hasta: number): void => {
  */
 export function reiniciarElServicio(): void {
   vistos.clear();
-  marcados.clear();
   reservas.clear();
   disyuntorHasta = 0;
-  olvidarLasMarcasGuardadas(() => true);
-}
-
-/**
- * La marca de un sorteo que el camino de siempre llegó a mandar se guarda también en el navegador, con su vencimiento: así
- * una recarga, u otra pestaña que lo vuelve a guardar desde Mis sorteos, tampoco le pide ese sorteo al servicio mientras el
- * envío pueda seguir vivo. Dura más que la vida de cualquier envío (240 segundos el del servicio, un minuto el de hoy).
- */
-export const MARCA_GUARDADA_MS = 5 * 60_000;
-const PREFIJO_DE_LA_MARCA = "tinkazo.sorteo.camino-de-siempre.";
-
-const guardadas = (): Storage | null => {
-  try {
-    return typeof localStorage !== "undefined" ? localStorage : null;
-  } catch {
-    return null;
-  }
-};
-
-/** Borra las marcas guardadas que cumplen `cuales` (por su vencimiento). Sin almacenamiento, nada. */
-function olvidarLasMarcasGuardadas(cuales: (hasta: number) => boolean): void {
-  const a = guardadas();
-  if (!a) return;
-  try {
-    for (let i = a.length - 1; i >= 0; i--) {
-      const k = a.key(i);
-      if (k?.startsWith(PREFIJO_DE_LA_MARCA) && cuales(Number(a.getItem(k)))) a.removeItem(k);
-    }
-  } catch {
-    /* un almacenamiento que no se deja recorrer queda como está */
-  }
-}
-
-/**
- * Si este sorteo tiene una marca guardada y viva. Una vencida, o una que dice más de lo que dura una marca (el reloj del
- * aparato cambió), se borra y no vale.
- */
-function marcaGuardada(clave: string, ahora: number): boolean {
-  const a = guardadas();
-  if (!a) return false;
-  try {
-    const crudo = a.getItem(PREFIJO_DE_LA_MARCA + clave);
-    if (crudo === null) return false;
-    const hasta = Number(crudo);
-    if (Number.isFinite(hasta) && ahora < hasta && hasta - ahora <= MARCA_GUARDADA_MS) return true;
-    a.removeItem(PREFIJO_DE_LA_MARCA + clave);
-  } catch {
-    /* sin almacenamiento queda la marca de la pestaña */
-  }
-  return false;
+  olvidarLasMarcas();
 }
 
 /**
@@ -265,27 +215,11 @@ export function reservaDelServicioViva(raffleId: bigint, ahora: () => number = D
   return hasta !== undefined && ahora() < hasta;
 }
 
-/** El sorteo en esta red y en este contrato: los números arrancan en 1 en cada contrato. */
-const claveDe = (id: bigint): string => `${network.name}|${network.contractId ?? ""}|${String(id)}`;
-
 /**
- * Deja este sorteo por el camino de siempre: un Guardar posterior ya no le pregunta al servicio. En esta pestaña, hasta
- * recargarla, y en el navegador, también en otras pestañas, por `MARCA_GUARDADA_MS`. Lo usa `grabar-sorteo.ts` solo cuando
- * el camino de siempre llegó a mandar una transacción que puede seguir viva y no terminó bien. Si el servicio mandara otra
- * mientras tanto, una de las dos fallaría con `AlreadyDrawn` y costaría una comisión y una cofirma.
+ * Deja este sorteo por el camino de siempre (la marca vive en `marca-del-camino.ts`, que la escribe también `grabar-sorteo.ts`
+ * en cuanto el envío puede haber salido).
  */
-export function marcarPorElCaminoDeSiempre(raffleId: bigint, ahora: () => number = Date.now): void {
-  const clave = claveDe(raffleId);
-  marcados.add(clave);
-  const t = ahora();
-  // De paso se borran las vencidas: cada una es de un sorteo que ya no corre peligro.
-  olvidarLasMarcasGuardadas((hasta) => !Number.isFinite(hasta) || hasta <= t);
-  try {
-    guardadas()?.setItem(PREFIJO_DE_LA_MARCA + clave, String(t + MARCA_GUARDADA_MS));
-  } catch {
-    /* sin almacenamiento queda la marca de la pestaña */
-  }
-}
+export { marcarPorElCaminoDeSiempre, MARCA_GUARDADA_MS };
 
 /** Si este sorteo lo manda el servicio, según lo que hay en esta pestaña y la marca guardada en el navegador. */
 export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ahora: () => number = Date.now): boolean {
@@ -299,7 +233,7 @@ export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ah
     pagarConMiCuenta,
     url: url !== null && formaDePortero(url) !== null ? url : null,
     apagadoPorAhora: ahora() < disyuntorHasta,
-    noParaEsteSorteo: marcados.has(clave) || marcaGuardada(clave, ahora()),
+    noParaEsteSorteo: estaMarcado(clave, ahora()),
   });
 }
 
@@ -493,7 +427,7 @@ export async function sortearPorElServicio(p: PedidoDelServicio, f: Fuentes = fu
   alPaso("sending");
 
   const caminoDeHoy = (o: { marca?: boolean; disyuntor?: boolean; disyuntorCorto?: boolean; ocupado?: boolean } = {}): FinDelServicio => {
-    if (o.marca) marcados.add(clave);
+    if (o.marca) marcarEnLaPestana(clave);
     if (o.disyuntor) dejarDeLado(ahora() + DISYUNTOR_MS);
     else if (o.disyuntorCorto) dejarDeLado(ahora() + DISYUNTOR_CORTO_MS);
     return { estado: "camino-de-hoy", ...(o.ocupado ? { ocupado: true as const } : {}) };
