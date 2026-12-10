@@ -262,8 +262,14 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
 .ccp-desfasadas .ccp-error { flex-basis: 100%; }
 
 .ccp-resumen { display: grid; gap: 2px; padding: 10px 0; border-bottom: 2px solid var(--line); font-size: var(--letra-prin); }
-.ccp-resumen-marca { display: flex; align-items: center; gap: 10px; }
+.ccp-resumen-marca { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ccp-resumen strong { font-size: clamp(22px, 6vw, 30px); }
+/*
+ * Compartir tarjeta va en el renglón de la marca, a la derecha: se ve sin bajar. El logo y el nombre van juntos y, con un
+ * nombre largo, el que pasa debajo es el botón.
+ */
+.ccp-marca { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; }
+.ccp-tarjeta { margin-left: auto; }
 
 /* --- la barra de abajo: lo que falta y el botón principal --- */
 
