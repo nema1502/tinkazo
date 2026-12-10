@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
 import { conGratisMes, conGratisMesEnLaPagina } from "./alta-textos-con-cobro";
-import { PAGINAS_CON_LA_COMISION, TEXTOS_SIN_COMISION, sinLaComisionEnLaPagina, textosSinComision } from "./comision-en-textos";
-import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
+import { PAGINAS_CON_LA_COMISION, PORTADA_CON_LA_COMISION, TEXTOS_SIN_COMISION, sinLaComisionEnLaPagina, textosSinComision } from "./comision-en-textos";
+import { problemasDeLaPortadaConRetiro, textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
+import { paginaConCobro } from "./paginas-con-cobro-build";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 
 /**
@@ -24,7 +25,12 @@ const CON_COMISION = {
 const GRATIS_MES = { VITE_GRATIS_MES: "1", VITE_GRATIS_MES_SORTEOS: "5" };
 
 const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
-const HOY = { "ruleta-de-nombres.html": leer("ruleta-de-nombres.html"), "precios.html": leer("precios.html") };
+const HOY = { "index.html": leer("index.html"), "ruleta-de-nombres.html": leer("ruleta-de-nombres.html"), "precios.html": leer("precios.html") };
+const PORTERO = "https://pm.tinkazo.app";
+/** El costo del retiro de producción, con la publicación de producción, sin la comisión. */
+const PRODUCCION_SIN_COMISION = { ...RETIRO, VERCEL_ENV: "production" };
+/** La compra de sorteos abierta a todos. */
+const CON_COMPRA = { VITE_ALTA: "1", VITE_ALTA_PAGO: "1", VITE_VENTA_ABIERTA: "1", VITE_PATROCINIO_URL_MAINNET: PORTERO };
 
 const largo = (s: string): number => [...s].length;
 const meta = (html: string, nombre: string): string => html.match(new RegExp(`<meta (?:name|property)="${nombre}" content="([^"]*)"`))?.[1] ?? "";
@@ -271,6 +277,7 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
       const nuevo = sinLaComisionEnLaPagina({}, pagina, html).html;
       let vuelta = nuevo;
       if (pagina === "ruleta-de-nombres.html") vuelta = vuelta.split(TEXTOS_SIN_COMISION.es.rulF3B).join(TEXTOS_MODO_OFICIAL.es.rulF3B as string);
+      else if (pagina === "index.html") vuelta = vuelta.split(TEXTOS_SIN_COMISION.es.faq3a).join(PORTADA_CON_LA_COMISION);
       else {
         vuelta = vuelta.split(TEXTOS_SIN_COMISION.es.descPrecios).join(DESCPRECIOS_CON_COMISION.es);
         vuelta = vuelta.split(TEXTOS_SIN_COMISION.en.descPrecios).join(DESCPRECIOS_CON_COMISION.en);
@@ -290,7 +297,7 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
   it("una página que no es de la lista sale idéntica", () => {
     const otra = leer("terminos.html");
     expect(sinLaComisionEnLaPagina({}, "terminos.html", otra)).toEqual({ html: otra, avisos: [] });
-    expect([...PAGINAS_CON_LA_COMISION].sort()).toEqual(["precios.html", "ruleta-de-nombres.html"]);
+    expect([...PAGINAS_CON_LA_COMISION].sort()).toEqual(["index.html", "precios.html", "ruleta-de-nombres.html"]);
   });
 
   it("aplicarlo dos veces no cambia nada ni avisa", () => {
@@ -303,7 +310,7 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
   });
 
   it("nunca frena: si la frase no está, no toca la página y avisa", () => {
-    for (const [pagina, html] of Object.entries({ "ruleta-de-nombres.html": "<p>otra cosa</p>", "precios.html": "<p>otra cosa</p>" })) {
+    for (const [pagina, html] of Object.entries({ "index.html": "<p>otra cosa</p>", "ruleta-de-nombres.html": "<p>otra cosa</p>", "precios.html": "<p>otra cosa</p>" })) {
       let r: { html: string; avisos: string[] } | undefined;
       expect(() => {
         r = sinLaComisionEnLaPagina({ VERCEL_ENV: "production" }, pagina, html);
@@ -331,5 +338,64 @@ describe("el HTML de la ruleta y de Precios sin la comisión", () => {
     const orden = ["compraEnLasPaginas()", "sinLaComisionEnLasPaginas()", "gratisPorMesEnLasPaginas()"].map((p) => lista.indexOf(p));
     expect(orden.every((i) => i >= 0)).toBe(true);
     expect([...orden].sort((a, b) => a - b)).toEqual(orden);
+  });
+});
+
+describe("la portada sin la comisión", () => {
+  /** La portada como la ve el freno del costo del retiro en vite.config.ts: con la compra y sin el anuncio de la comisión. */
+  const construida = (env: Record<string, string>): string => sinLaComisionEnLaPagina(env, "index.html", paginaConCobro(env, HOY["index.html"])).html;
+  const faq = (html: string): string => /data-i="faq3a">([^<]*)</.exec(html)?.[1] ?? "";
+
+  it("el HTML de origen trae la respuesta de producción, con la comisión y el costo del retiro, una sola vez", () => {
+    expect(HOY["index.html"].split(PORTADA_CON_LA_COMISION).length - 1).toBe(1);
+    expect(faq(HOY["index.html"])).toBe(PORTADA_CON_LA_COMISION);
+  });
+
+  it("sin comisión y con el costo del retiro, sale con la respuesta del retiro sin la comisión y el freno del retiro no se queja", () => {
+    const html = construida(PRODUCCION_SIN_COMISION);
+    expect(faq(html)).toBe(textoDeLaPortadaConRetiro(5_000_000n).es);
+    expect(faq(html)).not.toMatch(/2\s?%|1,50|premios en dólares digitales/);
+    expect(problemasDeLaPortadaConRetiro(PRODUCCION_SIN_COMISION, { "index.html": html })).toEqual([]);
+    // Lo demás de la página queda igual.
+    expect(html.split(faq(html)).join(PORTADA_CON_LA_COMISION)).toBe(HOY["index.html"]);
+  });
+
+  it("sin comisión y sin el costo del retiro, sale con la respuesta del modo Oficial sin el anuncio, como el diccionario", () => {
+    const html = construida({ VERCEL_ENV: "production" });
+    expect(faq(html)).toBe(TEXTOS_SIN_COMISION.es.faq3a);
+    expect(faq(html)).not.toMatch(/Retirar|2\s?%|1,50/);
+    expect(problemasDeLaPortadaConRetiro({ VERCEL_ENV: "production" }, { "index.html": html })).toEqual([]);
+  });
+
+  it("con la compra abierta y el costo del retiro, sale con la respuesta de la compra y el freno no se queja", () => {
+    const env = { ...PRODUCCION_SIN_COMISION, ...CON_COMPRA };
+    const html = construida(env);
+    expect(html).not.toBe(HOY["index.html"]);
+    expect(faq(html)).toBe(textoDeLaPortadaConRetiro(5_000_000n, null, true).es);
+    expect(problemasDeLaPortadaConRetiro(env, { "index.html": html })).toEqual([]);
+  });
+
+  it("con las variables de producción, la portada sale idéntica al fuente y el freno no se queja", () => {
+    const env = { ...CON_COMISION, VERCEL_ENV: "production" };
+    expect(construida(env)).toBe(HOY["index.html"]);
+    expect(problemasDeLaPortadaConRetiro(env, { "index.html": construida(env) })).toEqual([]);
+  });
+
+  it("el retiro a medio poner sigue frenando: la portada que no dice el costo no sale, con o sin comisión", () => {
+    const vieja = HOY["index.html"].replace(PORTADA_CON_LA_COMISION, "Hoy es gratis para todos.");
+    for (const env of [PRODUCCION_SIN_COMISION, { ...CON_COMISION, VERCEL_ENV: "production" }]) {
+      const construidaVieja = sinLaComisionEnLaPagina(env, "index.html", paginaConCobro(env, vieja)).html;
+      expect(problemasDeLaPortadaConRetiro(env, { "index.html": construidaVieja }), JSON.stringify(Object.keys(env))).toHaveLength(1);
+    }
+    // El costo que dice la portada es el del entorno: con otro monto, sin comisión, la portada se arma con ese monto.
+    const otro = { ...PRODUCCION_SIN_COMISION, VITE_RETIRO_COSTO: "1.25" };
+    expect(faq(construida(otro))).toBe(textoDeLaPortadaConRetiro(12_500_000n).es);
+    expect(problemasDeLaPortadaConRetiro(otro, { "index.html": construida(otro) })).toEqual([]);
+  });
+
+  it("vite.config.ts le pasa al freno del costo del retiro la portada ya reescrita", () => {
+    const config = leer("vite.config.ts");
+    expect(config).toMatch(/sinLaComisionEnLaPagina\(env, "index\.html", conLaCompra\)/);
+    expect(config).toMatch(/problemasDeLaPortadaConRetiro\(env, portada\)/);
   });
 });

@@ -1,5 +1,7 @@
 import { cobroEnElBuild } from "./alta-textos-con-cobro";
+import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 import { comisionDelBuild } from "./stellar/comision-config";
+import { costoDelRetiro } from "./stellar/retiro-config";
 import { entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
 
 /**
@@ -8,8 +10,9 @@ import { entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
  * build anunciaría un cobro que no hace, así que:
  *
  * - el diccionario se cambia por las frases de acá (`textosSinComision`), y
- * - el HTML de la ruleta y de Precios sale reescrito con esas mismas frases (`sinLaComisionEnLaPagina`, que usa
- *   `vite.config.ts`). Nunca frena una publicación: si la frase no está, avisa y sigue.
+ * - el HTML de la ruleta, de Precios y de la portada sale reescrito con esas mismas frases (`sinLaComisionEnLaPagina`, que
+ *   usa `vite.config.ts`, también el freno del costo del retiro para mirar la portada ya reescrita). Nunca frena una
+ *   publicación: si la frase no está, avisa y sigue.
  *
  * Con la comisión configurada nada cambia, ni el diccionario ni el HTML. Es la misma forma que el costo del retiro
  * (`costo-del-retiro-portada.ts`), sin nada del navegador. La respuesta de la portada con el costo del retiro la sigue
@@ -68,20 +71,38 @@ const DESCPRECIOS_CON_LA_COMISION = {
 };
 
 /**
+ * Lo que la portada dice hoy en la respuesta de cuánto cuesta, con los valores de producción (retirar 0,50 y la comisión
+ * del 2 % con mínimo de 1,50). Es la que está escrita en index.html, y la fija una prueba contra el HTML.
+ */
+export const PORTADA_CON_LA_COMISION: string = textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, minimo: 15_000_000n }).es;
+
+/**
  * Las frases con la comisión que el HTML de origen trae en cada página (el párrafo o la meta, la vista previa y los datos
  * para buscadores) y por cuál se cambian cuando la comisión no está configurada: las del diccionario, para que la página
- * diga lo mismo antes y después de que cargue el JavaScript.
+ * diga lo mismo antes y después de que cargue el JavaScript. La portada depende del costo del retiro del entorno: con él,
+ * la respuesta que arma \`costo-del-retiro-portada.ts\` sin la comisión (la misma que ve \`validarCostoDelRetiro\`); sin él, la
+ * del modo Oficial sin el anuncio, como el diccionario.
  */
-const FRASES_CON_LA_COMISION: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> = {
-  "ruleta-de-nombres.html": [[RULETA_CON_LA_COMISION, TEXTOS_SIN_COMISION.es.rulF3B]],
-  "precios.html": [
-    [DESCPRECIOS_CON_LA_COMISION.es, TEXTOS_SIN_COMISION.es.descPrecios],
-    [DESCPRECIOS_CON_LA_COMISION.en, TEXTOS_SIN_COMISION.en.descPrecios],
-  ],
-};
+function frasesDeLaPagina(env: Entorno, pagina: string): ReadonlyArray<readonly [string, string]> {
+  switch (pagina) {
+    case "ruleta-de-nombres.html":
+      return [[RULETA_CON_LA_COMISION, TEXTOS_SIN_COMISION.es.rulF3B]];
+    case "precios.html":
+      return [
+        [DESCPRECIOS_CON_LA_COMISION.es, TEXTOS_SIN_COMISION.es.descPrecios],
+        [DESCPRECIOS_CON_LA_COMISION.en, TEXTOS_SIN_COMISION.en.descPrecios],
+      ];
+    case "index.html": {
+      const retiro = costoDelRetiro(env);
+      return [[PORTADA_CON_LA_COMISION, retiro === null ? TEXTOS_SIN_COMISION.es.faq3a : textoDeLaPortadaConRetiro(retiro).es]];
+    }
+    default:
+      return [];
+  }
+}
 
 /** Las páginas cuyo HTML se reescribe sin la comisión. */
-export const PAGINAS_CON_LA_COMISION: readonly string[] = Object.keys(FRASES_CON_LA_COMISION);
+export const PAGINAS_CON_LA_COMISION: readonly string[] = ["index.html", "precios.html", "ruleta-de-nombres.html"];
 
 /**
  * El HTML de una página sin el anuncio de la comisión cuando el build no la tiene configurada (`comisionDelBuild`, las
@@ -91,8 +112,8 @@ export const PAGINAS_CON_LA_COMISION: readonly string[] = Object.keys(FRASES_CON
  * que la página ya diga la frase sin la comisión o que la venta abierta la haya reescrito antes (`paginaConCobro`).
  */
 export function sinLaComisionEnLaPagina(env: Entorno, pagina: string, html: string): { html: string; avisos: string[] } {
-  const frases = FRASES_CON_LA_COMISION[pagina];
-  if (!frases || comisionDelBuild(env) !== null) return { html, avisos: [] };
+  if (!PAGINAS_CON_LA_COMISION.includes(pagina) || comisionDelBuild(env) !== null) return { html, avisos: [] };
+  const frases = frasesDeLaPagina(env, pagina);
   const conLaCompra = cobroEnElBuild(env) && ventaAbiertaATodos(env);
   const avisos: string[] = [];
   let nuevo = html;

@@ -332,8 +332,11 @@ function validarCostoDelRetiro(): Plugin {
     apply: "build",
     config(_config, { mode }) {
       const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
-      // La portada como sale construida: con la venta abierta, con la respuesta de la compra (`paginaConCobro`).
-      const portada = { "index.html": paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8")) };
+      // La portada como sale construida: con la venta abierta, con la respuesta de la compra (`paginaConCobro`), y sin la
+      // comisión configurada, sin su anuncio (`sinLaComisionEnLaPagina`). Así este freno solo mira lo del retiro: sin la
+      // comisión no puede parar una publicación.
+      const conLaCompra = paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8"));
+      const portada = { "index.html": sinLaComisionEnLaPagina(env, "index.html", conLaCompra).html };
       const problemas = [
         ...problemasDelRetiro(env, { cuentaDeCobros: cuentaDeCobrosDelWrangler() }),
         ...problemasDeLaPortadaConRetiro(env, portada),
