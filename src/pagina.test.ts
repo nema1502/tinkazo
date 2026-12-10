@@ -131,16 +131,16 @@ describe("el hover vivo de las tarjetas de juego", () => {
     document.body.innerHTML = "";
   });
 
-  it("entra apagado: la página de juegos no anima sus tarjetas", async () => {
-    document.body.innerHTML = `<article class="juego"><img src="/juegos/race.webp" alt="race" /></article>`;
+  it("entra prendido: la página de juegos anima sus tarjetas sin forzar nada", async () => {
+    document.body.innerHTML = `<article class="juego"><picture><img src="/juegos/race.webp" alt="race" /></picture></article>`;
     await import("./pagina");
     const tarjeta = document.querySelector(".juego") as HTMLElement;
     tarjeta.dispatchEvent(new Event("pointerenter"));
-    expect(tarjeta.classList.contains("hover-vivo")).toBe(false);
+    expect(tarjeta.classList.contains("hover-vivo")).toBe(true);
   });
 
   it("la página de juegos conecta el hover vivo a sus tarjetas .juego", async () => {
-    // El mecanismo, con el interruptor prendido a mano: el sitio lo trae apagado.
+    // El mecanismo, con el interruptor prendido a mano: no depende de lo que traiga el sitio.
     const { forzarAtencion } = await import("./estilos-atencion");
     forzarAtencion("hoverVivo", true);
     // Las tarjetas van antes de importar la página: el cableado se hace al arrancar.
@@ -170,13 +170,11 @@ describe("el hover vivo de las tarjetas de juego", () => {
 
   it("el CSS del movimiento respeta el marco (la captura no se sale de su tarjeta) y movimiento reducido", () => {
     const css = readFileSync("src/styles.css", "utf8");
-    // El marco recorta: la captura escalada no pisa las tarjetas vecinas.
-    expect(css).toContain(".portada-juegos a.hover-vivo { overflow: clip; }");
-    // Con movimiento reducido, la animación se apaga.
-    expect(css).toContain("@keyframes ken-burns-atencion");
-    expect(css).toContain(".portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { animation: none; }");
-    // En pantalla táctil no aplica: todo el bloque vive dentro de (hover: hover).
-    expect(css).toContain("@media (hover: hover) {");
-    expect(css).toContain(".portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { animation: ken-burns-atencion");
+    // El marco recorta y su borde no crece: lo pone el <picture>, no la captura escalada.
+    expect(css).toContain(".juego picture { display: block; overflow: hidden; border-bottom: var(--bw) solid var(--ink); }");
+    // En pantalla táctil y con movimiento reducido no aplica: todo el bloque vive dentro de esta media.
+    expect(css).toContain("@media (hover: hover) and (prefers-reduced-motion: no-preference) {");
+    // Crece con una transición, que al salir vuelve suave desde donde estaba.
+    expect(css).toContain(".portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { transform: scale(1.06); transition-duration: 7s;");
   });
 });

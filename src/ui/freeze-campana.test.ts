@@ -184,7 +184,16 @@ async function conCampana(cambios: { premios?: number; organizadora?: string | n
   });
 }
 
+/** La cuenta regresiva de `freeze.ts` (`setInterval`) se corta al terminar cada prueba: ver `freeze-sin-sello-pendiente.test.ts`. */
+const setIntervalReal = window.setInterval.bind(window);
+const intervalos: number[] = [];
+
 beforeEach(() => {
+  vi.spyOn(window, "setInterval").mockImplementation(((...a: Parameters<typeof setInterval>) => {
+    const id = setIntervalReal(...a);
+    intervalos.push(id);
+    return id;
+  }) as typeof window.setInterval);
   vi.resetModules();
   vi.stubEnv("VITE_CAMPANAS", "1");
   localStorage.clear();
@@ -213,6 +222,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  for (const id of intervalos.splice(0)) clearInterval(id);
+  vi.mocked(window.setInterval).mockRestore();
 });
 
 /** Cuántos segundos faltan para la ronda del sello, desde el momento en que se eligió. */

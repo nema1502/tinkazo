@@ -1662,7 +1662,10 @@
      esquinas no se cortan y el amarillo de la Ruleta se distingue del papel.
      Las otras páginas que usan .juego no llevan franja. */
   .juego.juego-franja::before { content: ""; display: block; height: 6px; background: var(--juego-color, var(--ink)); }
-  .juego img { display: block; width: 100%; height: auto; border-bottom: var(--bw) solid var(--ink); }
+  /* El borde de abajo lo pone el <picture>, que además recorta: cuando la captura crece en el hover vivo (más abajo), el
+     borde queda quieto y la imagen no se sale de su marco. */
+  .juego picture { display: block; overflow: hidden; border-bottom: var(--bw) solid var(--ink); }
+  .juego img { display: block; width: 100%; height: auto; }
   .juego-txt { padding: 16px 18px 18px; }
   .juego-txt h2 { font-family: inherit; font-size: var(--letra-prin); font-weight: 900; line-height: 1.15; letter-spacing: -0.02em; color: var(--ink); }
   .juego-txt p { font-size: 16px; color: var(--ink2); margin-top: 10px; }
@@ -4314,32 +4317,39 @@
 
   /* --- El destello del pie (estilos-atencion.ts): cada ~4 s un brillo cruza el
      badge en ~0,8 s y se apaga: sin glow permanente. El recorte del marco lo da
-     la propia caja del badge (un ítem flex de `.bar`). --- */
-  footer .bar [data-i="footR"] { position: relative; overflow: clip; }
+     la propia caja del badge (un ítem flex de `.bar`), que aísla su capa: el
+     brillo va detrás de las letras, así el texto se lee siempre. Es amarillo de
+     la marca y no `currentColor`: la tinta del pie es gris, y en el tema claro
+     eso se veía como una mancha gris encima de las letras. Con el show a la
+     vista el JS no lo cruza: el pie queda debajo y no se ve. --- */
+  footer .bar [data-i="footR"] { position: relative; overflow: clip; isolation: isolate; }
   @keyframes destello-atencion { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
   [data-i="footR"].destello::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(100deg, transparent 40%, color-mix(in srgb, currentColor 28%, transparent) 50%, transparent 60%);
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+    background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--yellow) 55%, transparent) 50%, transparent 65%);
     animation: destello-atencion 0.8s ease;
   }
   @media (prefers-reduced-motion: reduce) { [data-i="footR"].destello::after { animation: none; content: none; } }
 
   /* --- El hover vivo de las capturas (estilos-atencion.ts): la captura de la
-     tarjeta bajo el mouse se mueve suave dentro de su marco (Ken Burns) mientras
-     el hover dura, y al salir vuelve. En pantalla táctil no hay hover: todo el
-     bloque vive dentro de (hover: hover). `.juego` ya recorta con overflow
-     hidden; la tarjeta de la portada recorta con hover-vivo. --- */
-  @keyframes ken-burns-atencion {
-    from { transform: scale(1) translate(0, 0); }
-    to { transform: scale(1.06) translate(-1.2%, -1%); }
-  }
-  @media (hover: hover) {
-    .portada-juegos a.hover-vivo { overflow: clip; }
-    .portada-juegos a .pj-img, .juego img { transition: transform 1s ease; }
-    .portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { animation: ken-burns-atencion 7s ease-in-out infinite alternate; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { animation: none; }
+     tarjeta bajo el mouse crece despacio dentro de su marco mientras el hover
+     dura, y al salir vuelve suave desde donde estaba: es una transición, no una
+     animación infinita que se corta. Crece solo la imagen: el borde no va en
+     ella. En juegos.html el borde y el recorte los pone el <picture> (ver
+     `.juego picture`); en la portada el marco lo dibuja la tarjeta encima de la
+     captura, en la misma caja, y la captura se recorta con clip-path a esa caja.
+     La escala sale del punto 40% 35%, y el recorte de cada lado es ese tramo por
+     (1 - 1/1,06), redondeado hacia arriba: 1,99% 3,4% 3,68% 2,27%. Así lo que
+     se ve nunca pisa el aire del marco. En pantalla táctil no hay hover, y con
+     movimiento reducido no se mueve: todo el bloque vive dentro de esta media. --- */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .portada-juegos a { position: relative; }
+    .portada-juegos a::after { content: ""; position: absolute; top: 8px; left: 8px; right: 8px; aspect-ratio: 16 / 9; border: 2px solid var(--ink); pointer-events: none; }
+    .portada-juegos .pj-img { border-color: transparent; }
+    .portada-juegos .pj-img, .juego img { transform-origin: 40% 35%; transition: transform 0.6s ease-out, clip-path 0.6s ease-out; }
+    .portada-juegos .pj-img { clip-path: inset(0); }
+    .portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { transform: scale(1.06); transition-duration: 7s; transition-timing-function: ease-in-out; }
+    .portada-juegos a.hover-vivo .pj-img { clip-path: inset(1.99% 3.4% 3.68% 2.27%); }
   }
 
   /* --- La entrada de la ventana de ingreso (estilos-atencion.ts, wallet-ui.ts):
