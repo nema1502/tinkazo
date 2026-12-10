@@ -16,7 +16,7 @@ import { type FinDeLaGrabacion, grabarElSorteo } from "./grabar-sorteo";
 import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
-import { network, txUrl } from "../stellar/config";
+import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
@@ -1768,6 +1768,14 @@ function showAgain(): HTMLButtonElement {
     sigue.textContent = t(sigue.dataset.i);
   }
   $("again-row").style.display = "block";
+  // En Prueba, terminado un sorteo que graba, se ofrece pasar a Oficial, como debajo de Sellar. No en el Ensayo, la
+  // demo ni el stand, que no graban, y nunca en Oficial. Es un botón secundario: la acción principal sigue arriba.
+  const aOficial = document.getElementById("btn-pasar-oficial");
+  if (aOficial) {
+    const ofrecer = hayModoOficial && network.name === "testnet" && !sinGrabar();
+    aOficial.style.display = ofrecer ? "" : "none";
+    if (ofrecer) aOficial.textContent = t("switchToLive");
+  }
   actualizarPaso();
   return principal;
 }
@@ -1803,6 +1811,12 @@ onLangChange(() => {
   if (app.drawn && $("again-row").style.display !== "none") showAgain();
   // La línea del lugar («Lugar 2 de 5») se repinta con el idioma, como la fila del siguiente premio.
   pintarLugarActual();
+});
+
+// El botón de pasar a Oficial en el resultado de un sorteo de Prueba. `pasarAModo` se carga al tocarlo, como lo hacen
+// la hoja del modo y Mis sorteos, para no traer sus dependencias hasta que haga falta.
+document.getElementById("btn-pasar-oficial")?.addEventListener("click", () => {
+  void import("./modo-ui").then((m) => m.pasarAModo("mainnet"));
 });
 
 /**

@@ -59,7 +59,7 @@ import { type OpcionesDeSellado, chequearAntesDeSellar, hayAccionDeRed, limpiarR
 import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { pintarVer3D } from "./ver3d";
-import { confirmarPrimerSelloOficial, marcarSellandoAhora } from "./modo-ui";
+import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo } from "./modo-ui";
 import { frenarSinElPaso } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
@@ -965,15 +965,28 @@ export function pintarLineaDelModo(): void {
   const verLinea = hayModoOficial && !sinGrabar();
   // Quien siguió sin cuenta (plan B del ingreso) tampoco la ve: no hay nada que se registre, y su propia línea lo dice.
   const seMuestra = verLinea && !sinCuentaElegido();
+  const otraRed = billeteraEnOtraRed();
   lineaModo.textContent = !seMuestra
     ? ""
-    : billeteraEnOtraRed()
+    : otraRed
       ? t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name)))
       : t(network.name === "mainnet" ? "sealModeOfficial" : "sealModeTest");
   lineaModo.style.display = seMuestra ? "" : "none";
+  // El botón de pasar a Oficial va pegado a la línea de Prueba, solo cuando esa línea está a la vista y no la tapa el
+  // aviso de la billetera en otra red. Es un elemento aparte de `#sellar-modo`, que se reescribe con `textContent`.
+  const boton = document.getElementById("sellar-oficial");
+  if (boton) {
+    const mostrar = seMuestra && !otraRed && network.name === "testnet";
+    boton.style.display = mostrar ? "" : "none";
+    if (mostrar) boton.textContent = t("switchToLive");
+  }
 }
 
 onLangChange(pintarLineaDelModo);
+
+// El botón que ofrece pasar a Oficial desde la línea de Prueba. La guarda del cambio de modo (sello en curso, sorteo
+// sellado sin sortear) la respeta `pasarAModo`, que también recarga la página.
+document.getElementById("sellar-oficial")?.addEventListener("click", () => pasarAModo("mainnet"));
 
 /** Cuándo se soltó el último sorteo para armar el siguiente (`unfreeze`), y cuánto no responde "Sellar" después. */
 let soltadoEn = -Infinity;

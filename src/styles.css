@@ -1548,6 +1548,8 @@
   .lista-cuenta-nota { margin: 2px 0 8px; }
   /* Lo que se va a sellar, debajo del botón; y al volver de entrar, lo que sigue. */
   .sellar-resumen { margin: 10px 0 0; font-size: 16px; color: var(--ink2); }
+  /* El botón de pasar a Oficial, pegado a la línea del modo debajo de Sellar (freeze.ts). */
+  #sellar-oficial { margin-top: 10px; }
   .ya-entraste {
     margin: 14px 0 0; padding: 10px 14px; background: var(--card); color: var(--ink);
     border: 2px solid var(--ink); border-left: 8px solid var(--teal); font-weight: 800; font-size: 16px;
