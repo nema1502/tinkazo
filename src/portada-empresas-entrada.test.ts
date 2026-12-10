@@ -100,15 +100,44 @@ describe("la fila del celular aguanta la letra agrandada", () => {
   const bloque412 = css.match(/@media \(min-width: 412px\) and \(max-width: 760px\) \{([^}]*\{[^}]*\}[^}]*\{[^}]*\})\s*\}/)?.[1] ?? "";
   const regla = bloque412.match(/\.topnav a\.nav-empresas-cel \{([^}]*)\}/)?.[1] ?? "";
 
-  it("Empresas es lo único que cede si no hay lugar: se achica con puntos suspensivos y no empuja a Más fuera de la pantalla", () => {
+  it("desde 412 px Empresas es lo único que cede si no hay lugar: se achica con puntos suspensivos y no empuja a Más fuera de la pantalla", () => {
     expect(regla).toMatch(/flex: 0 1 auto/);
     expect(regla).toMatch(/min-width: 44px/);
     expect(regla).toMatch(/overflow: hidden/);
     expect(regla).toMatch(/text-overflow: ellipsis/);
     // Un renglón de 41 px más los 3 px del borde de abajo son los 44 px de siempre.
     expect(regla).toMatch(/line-height: 41px/);
-    // Ninguna otra entrada de la fila se achica ni se corta.
+    // Ninguna otra entrada de la fila se achica ni se corta: Mis sorteos solo por debajo de 412 px (la prueba de abajo).
     expect(css).not.toMatch(/\.topnav a:not\(\.nav-empresas-cel\)[^{]*\{[^}]*overflow/);
+    expect(css).toMatch(/@media \(min-width: 412px\) and \(max-width: 760px\) \{ \.topnav > a\[data-i="navMis"\] \{ flex-shrink: 0; \} \}/);
+  });
+
+  it("por debajo de 412 px, donde Empresas va dentro de Más, cede Mis sorteos del mismo modo, y Sortear y Más no se achican nunca", () => {
+    // Con la letra del sistema al 150 %, a 360 px y en español, Más quedaba un píxel fuera de la pantalla (audit-ui).
+    const mis = css.match(/@media \(max-width: 760px\) \{\s*\.topnav > a\[data-i="navMis"\] \{([^}]*)\}\s*\}/)?.[1] ?? "";
+    expect(mis).toMatch(/flex: 0 1 auto/);
+    expect(mis).toMatch(/min-width: 44px/);
+    expect(mis).toMatch(/overflow: hidden/);
+    expect(mis).toMatch(/text-overflow: ellipsis/);
+    expect(mis).toMatch(/line-height: 41px/);
+    // La regla toma el enlace por su clave de idioma, la misma en todas las páginas.
+    expect(html).toMatch(/<a href="\/#mis-sorteos" data-i="navMis">/);
+    expect(css).not.toMatch(/\.nav-app[^{]*\{[^}]*text-overflow/);
+    expect(css).not.toMatch(/\.mas-btn[^{]*\{[^}]*text-overflow/);
+  });
+
+  it("por debajo de 412 px la fila aprieta su relleno como de 412 a 520 px, después de la regla de 460 px y solo en la fila", () => {
+    const m = css.match(/@media \(max-width: 411\.98px\) \{([\s\S]*?)\r?\n  \}/);
+    expect(m, "falta el tramo de menos de 412 px").not.toBeNull();
+    const cuerpo = m?.[1] ?? "";
+    expect(cuerpo).toMatch(/header \.topnav > a, header \.topnav \.mas-btn \{ padding-inline: 5px; \}/);
+    expect(cuerpo).toMatch(/header \.topnav > a\.nav-app \{ margin-right: 4px; \}/);
+    // Con el mismo peso que la regla de 460 px, que pone 7 px, gana por ir después en la hoja.
+    expect(css.indexOf("@media (max-width: 411.98px)")).toBeGreaterThan(css.indexOf("header .topnav a, header .topnav .mas-btn { padding-inline: 7px; }"));
+    // Solo hijos directos: los renglones de la lista que abre Más conservan sus 16 px.
+    const selectores = (cuerpo.match(/[^{}]+(?=\{)/g) ?? []).flatMap((g) => g.split(","));
+    for (const s of selectores) expect(s.trim(), s).not.toMatch(/\.topnav a/);
+    expect(cuerpo).not.toMatch(/min-height: (?:[0-3]\d|4[0-3])px/);
   });
 
   it("de 412 a 520 px, con las campañas abiertas, la fila aprieta el relleno de sus cuatro entradas para ganar unos veinte píxeles", () => {

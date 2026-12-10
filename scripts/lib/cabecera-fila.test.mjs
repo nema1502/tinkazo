@@ -485,6 +485,16 @@ describe("la fila de la cabecera del celular", () => {
     expect(r.detalle).toContain("achicada con puntos suspensivos");
   });
 
+  it("por debajo de 412 px la que cede es Mis sorteos: pasa si Más sigue dentro, y lo dice", () => {
+    const abajo = filaDelCelular({ ancho: 360, scrollAncho: 360, empresas: null, entradas: 3, misCortada: true, mas: { arriba: 60, abajo: 104, izquierda: 290, derecha: 346 } });
+    const r = evaluarFilaCelular(abajo);
+    expect(r.ok).toBe(true);
+    expect(r.detalle).toContain("Mis sorteos achicada con puntos suspensivos");
+    expect(r.detalle).toContain("14 px del borde");
+    // Entera, el detalle no la nombra.
+    expect(evaluarFilaCelular({ ...abajo, misCortada: false }).detalle).not.toContain("Mis sorteos");
+  });
+
   it("falla si la flecha de Más queda a menos de 8 px del borde de la pantalla", () => {
     const justo = filaDelCelular({ mas: { arriba: 60, abajo: 104, izquierda: 340, derecha: 412 - AIRE_BORDE_CELULAR_PX } });
     expect(evaluarFilaCelular(justo).ok).toBe(true);
@@ -533,6 +543,7 @@ describe("la fila de la cabecera del celular", () => {
       "header .topnav": el([60, 104, 16, 396]),
       "header .topnav .mas-btn": el([60, 104, 340, 382]),
       "header .topnav a.nav-empresas-cel": el([60, 104, 240, 330], { scrollWidth: 120, clientWidth: 90 }),
+      'header .topnav > a[data-i="navMis"]': el([60, 104, 110, 230], { scrollWidth: 120, clientWidth: 120 }),
     };
     const documento = {
       documentElement: { setAttribute: (k, v) => (atributos[k] = v), clientWidth: 412, scrollWidth: 412 },
@@ -546,6 +557,8 @@ describe("la fila de la cabecera del celular", () => {
     expect(medido.mas.derecha).toBe(382);
     expect(medido.empresas.izquierda).toBe(240);
     expect(medido.empresasCortada).toBe(true);
+    // Mis sorteos entra entera: su contenido mide lo mismo que su caja.
+    expect(medido.misCortada).toBe(false);
     expect(medido.entradas).toBe(4);
   });
 });

@@ -1872,6 +1872,15 @@
     .topnav a.nav-empresas-cel { display: block; line-height: 41px; flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
     .topnav .mas-lista a[data-campana-enlace] { display: none; }
   }
+  /* Por debajo de 412 px la fila lleva tres entradas (Sortear, Mis sorteos y Más) y Empresas va dentro de Más. Con la letra del
+     sistema al 150 %, a 360 px y en español, no entraban: Más quedaba un píxel fuera de la pantalla (audit-ui, 9 de diciembre de
+     2026). Ahí la fila aprieta su relleno (la regla de 412 px, después de la de 460 px) y, si aun así no entran, cede Mis
+     sorteos, igual que Empresas desde 412 px: se achica con puntos suspensivos hasta 44 px y Más, con su flecha, nunca se corre
+     del borde. Desde 412 px no se achica, porque la que cede es Empresas. Sortear y Más no se achican nunca. */
+  @media (max-width: 760px) {
+    .topnav > a[data-i="navMis"] { display: block; line-height: 41px; flex: 0 1 auto; min-width: 44px; overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (min-width: 412px) and (max-width: 760px) { .topnav > a[data-i="navMis"] { flex-shrink: 0; } }
   /* Y de 412 a 520 px, con las campañas abiertas, la fila aprieta el relleno de sus cuatro entradas y el aire junto a Sortear: unos
      veinte píxeles que, en los celulares de 412 y 414 px, son la diferencia entre entrar con la letra del sistema al 120 % o no.
      Cerradas las campañas la fila lleva tres entradas y queda como era. Los selectores son de hijos directos (>): los renglones de la
@@ -3773,6 +3782,16 @@
       overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
     }
     header .auth .netbadge.bad + .hello { border-left: 7px double var(--orange); }
+  }
+  /* Por debajo de 412 px la fila lleva tres entradas (Sortear, Mis sorteos y Más) y aprieta el relleno y el aire junto a Sortear
+     como de 412 a 520 px con las campañas abiertas: 5 px a cada lado y 4 px. Son 16 px que, con la letra del sistema al 150 %, a
+     360 px y en español, son la diferencia entre entrar o dejar a Más un píxel fuera de la pantalla (audit-ui, 9 de diciembre de
+     2026). Si aun así no entran, cede Mis sorteos con puntos suspensivos (la regla de más arriba, junto a la de Empresas). Va
+     después de la regla de 460 px, que pone 7 px, y toma solo hijos directos: los renglones de la lista que abre Más conservan
+     sus 16 px. */
+  @media (max-width: 411.98px) {
+    header .topnav > a, header .topnav .mas-btn { padding-inline: 5px; }
+    header .topnav > a.nav-app { margin-right: 4px; }
   }
   /* Con la marca del modo como botón (cuando existe el modo Oficial) la fila del logo no entraba entre 320 y 374 px ni
      entre 461 y 560 px: idioma, marca y cuenta caían juntos a una fila nueva y la cabecera crecía 54 px (medido el 10 de

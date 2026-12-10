@@ -177,7 +177,7 @@ export const AGRANDAR_LETRA = agrandarLetra(1.2);
  * Lo que se mide de la fila del celular, con las campañas forzadas abiertas: el ancho de la pantalla y lo que se recorre, las
  * cajas de la fila, del botón de Más y de Empresas (si está en la fila), y si Empresas está achicada con puntos suspensivos
  * (su contenido es más ancho que ella). Desde 412 px la fila lleva cuatro entradas con Empresas; por debajo, tres y Empresas
- * vive dentro de Más.
+ * vive dentro de Más. Ahí la que cede es Mis sorteos, y `misCortada` dice si está achicada.
  */
 export const SONDA_FILA_CELULAR = `JSON.stringify((() => {
   document.documentElement.setAttribute('data-campanas', '1');
@@ -187,6 +187,7 @@ export const SONDA_FILA_CELULAR = `JSON.stringify((() => {
     return { arriba: r.top, abajo: r.bottom, izquierda: r.left, derecha: r.right };
   };
   const empresas = document.querySelector('header .topnav a.nav-empresas-cel');
+  const mis = document.querySelector('header .topnav > a[data-i="navMis"]');
   const visibles = [...document.querySelectorAll('header .topnav > a, header .topnav .mas-btn')].filter((a) => a.getClientRects().length > 0);
   return {
     ancho: document.documentElement.clientWidth,
@@ -195,6 +196,7 @@ export const SONDA_FILA_CELULAR = `JSON.stringify((() => {
     mas: caja(document.querySelector('header .topnav .mas-btn')),
     empresas: caja(empresas),
     empresasCortada: empresas ? empresas.scrollWidth > empresas.clientWidth : null,
+    misCortada: mis ? mis.scrollWidth > mis.clientWidth : null,
     entradas: visibles.length,
   };
 })())`;
@@ -203,7 +205,8 @@ export const SONDA_FILA_CELULAR = `JSON.stringify((() => {
  * Evalúa la fila del celular. Falla, con el motivo en claro, si falta la medida o el botón de Más, si desde 412 px Empresas no
  * está en la fila (no se midió el caso de las cuatro entradas), si la página se recorre de costado o si la flecha de Más queda a
  * menos de "aire" píxeles del borde de la pantalla. Por debajo de 412 px Empresas vive dentro de Más y no se la exige. Empresas
- * puede estar achicada con puntos suspensivos: es lo que la fila hace cuando no hay lugar, y se dice en el detalle.
+ * (desde 412 px) o Mis sorteos (por debajo) pueden estar achicadas con puntos suspensivos: es lo que la fila hace cuando no hay
+ * lugar, y se dice en el detalle.
  * @returns {{ ok: boolean, detalle: string }}
  */
 export function evaluarFilaCelular(m, aire = AIRE_BORDE_CELULAR_PX) {
@@ -229,7 +232,8 @@ export function evaluarFilaCelular(m, aire = AIRE_BORDE_CELULAR_PX) {
     : m.empresasCortada
       ? "Empresas achicada con puntos suspensivos"
       : "Empresas entera";
-  return { ok: true, detalle: `Más termina a ${aSobra} px del borde con ${m.ancho} px de ancho, ${estado} (${m.entradas} entradas)` };
+  const mis = m.misCortada ? ", Mis sorteos achicada con puntos suspensivos" : "";
+  return { ok: true, detalle: `Más termina a ${aSobra} px del borde con ${m.ancho} px de ancho, ${estado}${mis} (${m.entradas} entradas)` };
 }
 
 /**
