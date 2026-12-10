@@ -129,11 +129,44 @@ describe("el paso del premio en una campaña de personas", () => {
     expect(texto(".ccp-mano-marca")).toBe("Premio en mano");
     expect(texto(".ccp-cuerpo")).toContain("Cada persona que gana se lleva");
     expect(texto(".ccp-mano-linea")).toBe("Lo entregás en mano en el evento.");
-    expect(q<HTMLInputElement>("#ccp-premio-mano").maxLength).toBe(60);
+    // El navegador cuenta unidades de UTF-16: 120 unidades permiten 60 emojis, y el estado conserva el tope de 60 puntos.
+    expect(q<HTMLInputElement>("#ccp-premio-mano").maxLength).toBe(120);
     expect(existe("#ccp-monto-40")).toBe(false);
     expect(existe("#ccp-otro")).toBe(false);
     expect(texto(".ccp-cuerpo")).toContain("Cuántas personas ganan");
     expect(existe("#ccp-ganan-mas")).toBe(true);
+  });
+
+  it("al pasar de 60 puntos de código el campo se corrige al instante a lo que se guarda y se firma", () => {
+    crear({ identidad: "persona" });
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-seguir");
+    const campo = q<HTMLInputElement>("#ccp-premio-mano");
+    // 100 letras: el campo no puede quedar mostrando más de lo que el estado guarda.
+    escribir("ccp-premio-mano", "a".repeat(100));
+    expect(campo.value).toBe("a".repeat(60));
+    // 61 emojis (122 unidades de UTF-16, más que el maxlength del navegador): quedan 60 enteros, sin partir ninguno.
+    escribir("ccp-premio-mano", "\u{1F381}".repeat(61));
+    expect(campo.value).toBe("\u{1F381}".repeat(60));
+    expect(Array.from(campo.value)).toHaveLength(60);
+  });
+
+  it("el campo se corrige sin mover el cursor más allá del texto y deja intacto lo que cabe", () => {
+    crear({ identidad: "persona" });
+    escribir("ccp-nombre", "Alcancía Andina");
+    clic("ccp-seguir");
+    const campo = q<HTMLInputElement>("#ccp-premio-mano");
+    escribir("ccp-premio-mano", "b".repeat(60));
+    expect(campo.value).toBe("b".repeat(60));
+    campo.value = "c".repeat(75);
+    campo.setSelectionRange(10, 10);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(campo.value).toBe("c".repeat(60));
+    expect(campo.selectionStart).toBe(10);
+    campo.value = "d".repeat(75);
+    campo.setSelectionRange(75, 75);
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(campo.selectionStart).toBe(60);
   });
 
   it("no muestra ningún total ni dólares", () => {

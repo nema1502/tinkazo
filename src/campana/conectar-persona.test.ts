@@ -342,6 +342,19 @@ describe("depsDePersona", () => {
     expect(llamadas.some((l) => l.ruta === "yo")).toBe(false);
   });
 
+  it("si la sala dice que el tope es de la conexión, o de la persona, lo distingue sin repetir ni preguntar", async () => {
+    for (const [por, motivo] of [["conexion", "wifi-conexion"], ["persona", "wifi"]] as const) {
+      const { deps, llamadas, entrar } = montar({
+        alta: [{ estado: 429, cuerpo: { error: "cupo-conexion", por } }],
+        yo: [{ estado: 200, cuerpo: YO_ANOTADA }],
+      });
+      entrar(tokenDe("Ana"));
+      expect(await correr(deps.anotar("Ana", () => undefined)), por).toEqual({ ok: false, motivo });
+      expect(llamadas.filter((l) => l.ruta === "alta")).toHaveLength(1);
+      expect(llamadas.some((l) => l.ruta === "yo")).toBe(false);
+    }
+  });
+
   it("No soy yo suelta la llave de este celular: la próxima persona no hereda lo que anotó la anterior", async () => {
     const { deps, llamadas, entrar, memoria } = montar({ alta: [ALTA_OK], yo: [{ estado: 200, cuerpo: YO_ANOTADA }] });
     entrar(tokenDe("Ana"));

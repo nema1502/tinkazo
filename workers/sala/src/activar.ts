@@ -195,7 +195,7 @@ const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "obj
  */
 export function leerParaActivar(texto: string, ahora: number, cobro: CobroDelEvento | null = null): LecturaParaActivar {
   const forma = (campo: string): LecturaParaActivar => ({ ok: false, error: "forma", campo });
-  const base = leerTextoDeCampana(texto, ahora);
+  const base = leerTextoDeCampana(texto, ahora, true);
   if (!base.ok) return forma(base.campo);
   if (base.red !== "mainnet") return { ok: false, error: "red", campo: "red" };
   const c = JSON.parse(texto) as unknown;

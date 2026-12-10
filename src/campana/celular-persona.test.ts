@@ -218,6 +218,13 @@ describe("una campaña de personas: la previa", () => {
     expect(texto(mundo, "#cmp-adentro h1")).toBe("Ya estás adentro");
   });
 
+  it("si la sala dice que el tope fue el de la conexión, sí aconseja probar con los datos del celular", async () => {
+    const anotar = vi.fn(async () => ({ ok: false, motivo: "wifi-conexion" }) as const);
+    const { mundo, g } = await montarPersona({ anotar });
+    await entrarYAceptar(mundo, g);
+    expect(texto(mundo, "#cmp-hola .cmp-error")).toBe("No pudimos anotarte por la wifi del lugar. Probá con los datos del celular.");
+  });
+
   it("un token que la sala rechaza dice que hay que entrar de nuevo y el botón principal lleva a Google", async () => {
     const { mundo, g } = await montarPersona({ anotar: vi.fn(async () => ({ ok: false, motivo: "sesion" }) as const) });
     await entrarYAceptar(mundo, g);

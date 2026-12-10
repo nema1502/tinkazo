@@ -335,6 +335,12 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const esCadena = (x: unknown, maximo: number): x is string => typeof x === "string" && x.length <= maximo;
 const esCadenaONulo = (x: unknown, maximo: number): x is string | null => x === null || esCadena(x, maximo);
+/**
+ * Un premio guardado se lee con holgura: un borrador o un archivo hecho con la regla anterior (60 unidades de UTF-16, a veces con
+ * media letra suelta de un emoji) tiene que seguir abriendo. Entra hasta cuatro veces el tope (un punto de código son dos unidades como mucho, y el campo deja pasar un poco) y
+ * después se limpia y se corta (`cortarSinPartirEmoji`), que saca las mitades sueltas.
+ */
+const esPremioGuardado = (x: unknown): x is string => esCadena(x, MAXIMO_DEL_PREMIO_EN_MANO * 4);
 const esHora = (x: unknown): x is string => typeof x === "string" && (x === "" || /^\d{2}:\d{2}$/u.test(x));
 const esFecha = (x: unknown): x is string => typeof x === "string" && (x === "" || /^\d{4}-\d{2}-\d{2}$/u.test(x));
 const esPaso = (x: unknown): x is NumeroDePaso => typeof x === "number" && Number.isInteger(x) && x >= 1 && x <= 6;
@@ -383,8 +389,8 @@ function leerConservado(x: unknown): ConservadoDelArchivo | null | undefined {
   const lugar = esObjeto(x.lugar) && esCadena(x.lugar.es, 400) && esCadena(x.lugar.en, 400) ? { es: x.lugar.es, en: x.lugar.en } : null;
   const premioEnMano =
     esObjeto(x.premioEnMano) &&
-    esCadena(x.premioEnMano.es, MAXIMO_DEL_PREMIO_EN_MANO) &&
-    esCadena(x.premioEnMano.en, MAXIMO_DEL_PREMIO_EN_MANO)
+    esPremioGuardado(x.premioEnMano.es) &&
+    esPremioGuardado(x.premioEnMano.en)
       ? {
           es: cortarSinPartirEmoji(limpiarTexto(x.premioEnMano.es), MAXIMO_DEL_PREMIO_EN_MANO),
           en: cortarSinPartirEmoji(limpiarTexto(x.premioEnMano.en), MAXIMO_DEL_PREMIO_EN_MANO),
@@ -452,7 +458,7 @@ export function leerGuardado(texto: string | null): FormularioDeCampana | null {
   const monto = typeof x.monto === "number" && Number.isInteger(x.monto) && x.monto >= 1 && x.monto <= 100_000 ? x.monto : null;
   const ganan = typeof x.ganan === "number" && Number.isInteger(x.ganan) ? entre(x.ganan, 1, MAXIMO_DE_GANAN) : null;
   if (!esCadena(x.nombre, MAXIMO_DEL_NOMBRE) || !esCadena(x.lugar, MAXIMO_DEL_LUGAR) || ganan === null) return null;
-  if (x.premioEnMano !== undefined && !esCadena(x.premioEnMano, MAXIMO_DEL_PREMIO_EN_MANO)) return null;
+  if (x.premioEnMano !== undefined && !esPremioGuardado(x.premioEnMano)) return null;
   if (!esFecha(x.fecha) || !esHora(x.abre) || !esHora(x.cierra) || !esHora(x.sorteo) || !zonaValida(x.zona)) return null;
   if (typeof x.sufijo !== "string" || !/^[a-z0-9]{4}$/u.test(x.sufijo)) return null;
   const premioEnMano =

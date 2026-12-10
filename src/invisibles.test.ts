@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stripInvisibles, stripInvisiblesByLine, withoutInvisibles } from "./invisibles";
+import { cortarSinPartirEmoji, stripInvisibles, stripInvisiblesByLine, tieneSustitutoSuelto, withoutInvisibles } from "./invisibles";
 import { buscar, repetidos, vecesExacto } from "./buscar";
 import { canonicalList, listHash } from "./protocol/canonical";
 import { bytesToHex } from "./protocol/quicknet";
@@ -71,6 +71,19 @@ describe("stripInvisibles: lo que sale al cargar la lista", () => {
     for (const n of ["María Quispe", "Óscar Limachi", "Ñusta Mamani", "Ana-Lucía de la Cruz", `José ${ch(0x2764, 0xfe0f)}`, "李小龍", `Nico ${ch(0x1f1e7, 0x1f1f4)}`]) {
       expect(stripInvisibles(n)).toBe(n);
     }
+  });
+});
+
+describe("cortarSinPartirEmoji: el tope por puntos de código", () => {
+  it("conserva 60 emojis y deja afuera el 61, sin partir ninguno", () => {
+    const sesenta = ch(0x1f381).repeat(60);
+    expect(cortarSinPartirEmoji(sesenta + "x", 60)).toBe(sesenta);
+  });
+
+  it("reconoce una mitad suelta y acepta el par entero", () => {
+    expect(tieneSustitutoSuelto("\uD83D")).toBe(true);
+    expect(tieneSustitutoSuelto("\uDE00")).toBe(true);
+    expect(tieneSustitutoSuelto(ch(0x1f381))).toBe(false);
   });
 });
 

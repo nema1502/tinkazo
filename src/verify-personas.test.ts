@@ -48,8 +48,8 @@ const nombres = (): string[] => [...document.querySelectorAll<HTMLElement>("#v-w
 const premios = (): string[] => tarjetas().map((c) => c.querySelector(".winner-prize")?.textContent ?? "");
 
 const lineas = [1, 2, 3, 4, 5].map((n) => lineaDePrueba(n));
-const ES = "Hay líneas que no dicen a quién pertenecen. Se muestran como su lugar en la lista.";
-const EN = "Some lines don't say who they belong to. They show as their spot on the list.";
+const ES = "No se puede mostrar el nombre de algunas personas. Se muestran como su lugar en la lista.";
+const EN = "Some people's names can't be shown. They appear as their spot on the list.";
 
 const revision = (names: string[], ganadores: number[]): never =>
   ({ ronda: 7, firma: "ab", semilla: "cd", ganadores, nombres: names, ancla: { tipo: "libre" } }) as never;

@@ -82,6 +82,8 @@ export type MotivoDeAlta =
   | "mucha"
   | "creando"
   | "wifi"
+  /** Solo en una campaña de personas, y solo si la sala dice que el tope fue el de la conexión: ahí sí sirve cambiar a datos móviles. */
+  | "wifi-conexion"
   | "espera"
   | "cuentas"
   | "proveedor"
@@ -313,17 +315,17 @@ export const ESPERA_TRAS_LIMITE_MS = 30_000;
  * por la llave de su celular antes de pintar la pantalla pública. Las repeticiones van con el ritmo de las consultas de siempre,
  * nunca más seguido, y agotadas queda Probar de nuevo: con 150 celulares en la misma conexión, una consulta perdida es esperable.
  */
-export const INTENTOS_POR_LA_LLAVE = 4;
+export const INTENTOS_POR_LA_LLAVE = 2;
 
 /**
- * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. Las dos primeras
- * veces van al ritmo de las consultas de siempre (el celular de personas lo estira a unos 30 segundos y lo desparrama, en
- * `conectar-persona.ts`) y después queda en el de cada minuto, el mismo de quien ya lo tiene. Cuentan solo las consultas del
- * reloj: la de la entrada (quien recarga y ya ganó) y la de volver a la pestaña no gastan ninguna.
+ * Solo en una campaña de personas: el ritmo con que Ganaste vuelve a pedir el código que todavía no llegó. El celular de
+ * personas estira la primera espera a unos 30 segundos y la desparrama (`conectar-persona.ts`). Después del tercer intento el
+ * reloj para y queda Probar de nuevo. Cuentan las consultas del reloj, conteste la sala o no: la de la entrada (quien recarga
+ * y ya ganó), la de volver a la pestaña y la del botón no gastan ninguna.
  */
-export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [15_000, 15_000];
+export const ESPERAS_DEL_CODIGO_MS: readonly number[] = [15_000, 30_000, 60_000];
 
-/** El ritmo de Ganaste cuando ya no hay nada que apurar: con el código a la vista, o después de las esperas de arriba. */
+/** El ritmo de Ganaste cuando el código ya está a la vista. */
 const CONSULTA_DE_GANASTE_MS = 60_000;
 
 /**
@@ -431,8 +433,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   };
   /** Solo personas: cuántas veces seguidas quedó sin respuesta la consulta propia por la llave de este celular. */
   let sinRespuesta = 0;
-  /** Solo personas: cuántas consultas seguidas de Ganaste quedaron sin el código, para espaciar las siguientes. */
+  /** Solo personas: cuántas consultas del reloj de Ganaste ya se hicieron sin recibir el código, para acotar el sondeo. */
   let sinCodigo = 0;
+  /** Solo personas, con Probar de nuevo de Ganaste: 1 mientras consulta, 2 si no trajo el código, 3 si no hubo conexión, 0 en reposo. */
+  let reintento: 0 | 1 | 2 | 3 = 0;
   /**
    * Solo personas: la previa quedó sin repintar por un cambio que llegó de la sala (el cierre, el contador o el perfil), porque
    * había una entrada con Google en curso. Se pone al día en la primera consulta en que esa entrada ya no esté en curso.
@@ -1140,23 +1144,29 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   const esperandoElCodigo = (): boolean => !!deps.persona && estado.pantalla === "gano" && estado.codigo === null;
 
   /** Lo que identifica lo que muestra Ganaste: si cambia hay que repintarla, y si no, no. */
-  const claveDeGanaste = (): string => [estado.codigo ?? "-", estado.comprobante ?? "-", estado.avisado ? "avisado" : "-"].join(":");
+  const claveDeGanaste = (): string => [
+    estado.codigo ?? "-",
+    estado.comprobante ?? "-",
+    estado.avisado ? "avisado" : "-",
+    esperandoElCodigo() && sinCodigo >= ESPERAS_DEL_CODIGO_MS.length ? "reintentar" + reintento : "-",
+  ].join(":");
 
   /**
-   * Solo personas: una consulta de Ganaste volvió sin el código. Se anota para espaciar la siguiente, hasta quedar en el
-   * ritmo de cada minuto. La pantalla no cambia: sigue diciendo dónde se entrega el premio.
+   * Solo personas: una consulta del reloj de Ganaste terminó sin traer el código, incluso si fue por una falla de red. Al
+   * agotar las esperas el sondeo para y aparece Probar de nuevo, sin sacar la línea que dice dónde se entrega el premio.
    */
   function anotarIntentoDeCodigo(): void {
     if (!esperandoElCodigo() || sinCodigo >= ESPERAS_DEL_CODIGO_MS.length) return;
     sinCodigo += 1;
     programar();
+    if (sinCodigo >= ESPERAS_DEL_CODIGO_MS.length) pintar();
   }
 
   const intervaloDe = (pantalla: Pantalla): number | null => {
     if (pantalla === "previa" || pantalla === "hola" || pantalla === "adentro") return 15_000;
-    // Ganaste, en una campaña de personas, pide el código con un ritmo que se espacia hasta el de cada minuto: quien recargó no
-    // queda sin él, y quien ya lo tiene sigue con esa misma consulta de cada minuto.
-    if (pantalla === "gano") return esperandoElCodigo() ? (ESPERAS_DEL_CODIGO_MS[sinCodigo] ?? CONSULTA_DE_GANASTE_MS) : CONSULTA_DE_GANASTE_MS;
+    // Ganaste, en una campaña de personas, hace tres intentos espaciados por el código y después para hasta un toque o una
+    // vuelta a la pestaña. Quien ya lo tiene sigue con la consulta de cada minuto.
+    if (pantalla === "gano") return esperandoElCodigo() ? (ESPERAS_DEL_CODIGO_MS[sinCodigo] ?? null) : CONSULTA_DE_GANASTE_MS;
     if (pantalla === "otra") return 60_000;
     // Solo personas: antes de la primera pantalla, la consulta propia por la llave que quedó sin respuesta se repite a este ritmo.
     return pantalla === "inicial" && sinRespuesta > 0 ? 15_000 : null;
@@ -1198,6 +1208,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         comprobante: estado.comprobante,
         variante: premio?.varianteDeGanaste(deps, cuentaParaGanar()) ?? null,
         codigo: estado.codigo,
+        ...(esperandoElCodigo() && sinCodigo >= ESPERAS_DEL_CODIGO_MS.length
+          ? { reintentar: { alHacer: () => void reintentarElCodigo(), estado: reintento } }
+          : {}),
       });
       // En una campaña de personas con el premio en dólares: a quién pasarle la dirección, y qué hacer si no se tiene dónde recibir.
       premio?.completarEnDolares(raiz, deps, plegadoDeDolares);
@@ -1566,11 +1579,15 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
   }
 
-  async function consultarPropio(porElCodigo = false): Promise<void> {
+  async function consultarPropio(porElCodigo = false): Promise<boolean | void> {
     const vale = alSalir();
     const propio = await pedirPropio();
-    // Una consulta que falla por la red no dice nada del código: no gasta ninguno de los pasos cortos.
-    if (!vale() || propio === "red") return;
+    if (!vale()) return;
+    // Una consulta del reloj que falla por la red también cuenta: si no, una sala caída dejaría el sondeo andando sin fin.
+    if (propio === "red") {
+      if (porElCodigo) anotarIntentoDeCodigo();
+      return false;
+    }
     huboRespuesta();
     if (propio === "terminada") {
       // En una campaña de personas, quien miraba Ganaste no lo pierde, ni su código, porque la sala ya no exista.
@@ -1673,6 +1690,22 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     // Con la llave de este celular (personas) quien ya estaba anotada se reconoce sin sesión.
     await mostrarFase(publico.fase);
+  }
+
+  /**
+   * Solo personas: el toque de Probar de nuevo en Ganaste, con el sondeo del código ya agotado. Consulta una sola vez, con el
+   * botón apagado mientras busca (también si justo había otra consulta en vuelo: no la espera, pregunta ella misma). Sin
+   * conexión lo dice, y si la sala contesta sin el código también, en una línea, y el botón queda a la mano; si llega, Ganaste
+   * lo muestra. No reanuda el sondeo: cada toque es una consulta.
+   */
+  async function reintentarElCodigo(): Promise<void> {
+    if (reintento === 1) return;
+    reintento = 1;
+    pintar();
+    const hubo = await consultarPropio();
+    reintento = esperandoElCodigo() ? (hubo === false ? 3 : 2) : 0;
+    pintar();
+    enfocar(".cmp-accion button");
   }
 
   /** `delReloj` dice que la consulta la dispara el intervalo, y no la vuelta a la pestaña o la conexión que volvió. */
@@ -1823,6 +1856,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     generacion += 1;
     sinRespuesta = 0;
     sinCodigo = 0;
+    reintento = 0;
     borrarMemoria(deps.memoria, deps.sala);
     estado.sesion = null;
     estado.memoria = null;
