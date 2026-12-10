@@ -1994,6 +1994,8 @@
   .cards3 article:nth-child(4n+2) .ico { background: var(--orange); }
   .cards3 article:nth-child(4n+3) .ico { background: var(--teal); }
   .cards3 article:nth-child(4n+4) .ico { background: var(--yellow); }
+  /* Los dibujos de Para quién (#264): el trazo de los íconos de los modos, en el color de texto sobre un acento. */
+  .cards3 .ico svg { width: 28px; height: 28px; color: var(--on-accent); }
   /* La tarjeta única de confianza: a todo el ancho, con la marca a un lado y la frase en letra más grande. Con el
      texto debajo de la marca, a 1366 px quedaban dos renglones sueltos en una caja de mil píxeles. */
   .cards3 .conf-unica { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: start; }
