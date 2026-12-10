@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Container, Graphics } from "pixi.js";
 import { describe, expect, it, vi } from "vitest";
-import { cajaVisible, despejarEnCierre, elementosDelCierre } from "./carrera-zoom-final";
+import { cajaVisible, conBrinco, despejarEnCierre, elementosDelCierre } from "./carrera-zoom-final";
 
 // Transformaciones y cajas reales de Pixi; no son pruebas de navegador, letra ni dibujo.
 describe("el cierre de la carrera mide lo que se ve de la ganadora", () => {
@@ -71,6 +71,29 @@ describe("el despeje de un cuadro", () => {
     g.escena.destroy({ children: true });
   });
 
+  it("la llama entra con todo su brinco y la ficha como se ve: la caja no sube ni baja con cada brinco", () => {
+    // Una llama de 40 de alto que en reposo pisa en 140, en un brinco que llega a 20: arriba hasta 80, abajo hasta donde pisa.
+    for (let ahora = 0; ahora <= 20; ahora += 2.5) {
+      const caja = conBrinco({ x: 10, y: 100 - ahora, w: 30, h: 40 }, { alto: 20, ahora });
+      expect(caja.x).toBe(10);
+      expect(caja.w).toBe(30);
+      expect(caja.y).toBeCloseTo(80, 9);
+      expect(caja.y + caja.h).toBeCloseTo(140, 9);
+    }
+    // Sin brinco, la caja es la que se ve.
+    expect(conBrinco({ x: 1, y: 2, w: 3, h: 4 }, { alto: 0, ahora: 0 })).toEqual({ x: 1, y: 2, w: 3, h: 4 });
+    // Al estadio va el brinco solo del cuerpo: la ficha no salta.
+    const g = ganadoraDePrueba();
+    const S = { despejarGanador: vi.fn(() => 0) };
+    despejarEnCierre(S, { t: 30.5, tCrown: 30, con3D: false, ganadora: g.ganadora }, { alto: 12, ahora: 5 });
+    const cuerpo = cajaVisible([g.cuerpo]), ficha = cajaVisible([g.ficha]);
+    const conElBrinco = { x: cuerpo.x, y: cuerpo.y - 7, w: cuerpo.w, h: cuerpo.h + 12 };
+    const x0 = Math.min(conElBrinco.x, ficha.x), y0 = Math.min(conElBrinco.y, ficha.y);
+    const x1 = Math.max(conElBrinco.x + conElBrinco.w, ficha.x + ficha.w), y1 = Math.max(conElBrinco.y + conElBrinco.h, ficha.y + ficha.h);
+    cajaPedida(S, 0, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    g.escena.destroy({ children: true });
+  });
+
   it("sin nada de la ganadora a la vista no llama al estadio: antes de la corona, con el 3D, sin ella o escondida", () => {
     const g = ganadoraDePrueba();
     const S = { despejarGanador: vi.fn(() => 0) };
@@ -102,9 +125,15 @@ describe("el cableado del cierre de la carrera", () => {
     expect(fin).toBeGreaterThan(0);
     const cuerpo = carrera.slice(desde, desde + fin);
     expect(cuerpo.split("despejarEnCierre(").length - 1).toBe(1);
-    expect(cuerpo).toContain("despejarEnCierre(S, { t, tCrown: d.tCrown, con3D: !!tres, ganadora: enUso.get(d.campeona) });");
+    expect(cuerpo).toContain("const g = enUso.get(d.campeona);");
+    expect(cuerpo).toContain("despejarEnCierre(S, { t, tCrown: d.tCrown, con3D: !!tres, ganadora: g }, { alto: saltoFestejo(s) * z, ahora: saltoEn(s) * z });");
     expect(carrera.split("despejarEnCierre(").length - 1).toBe(1);
     expect(carrera).not.toContain("despejarGanador(");
+  });
+
+  it("el brinco que se despeja es el mismo que se dibuja", () => {
+    expect(carrera).toContain("c.raiz.position.y = p.y - saltoEn(s);");
+    expect(carrera).toMatch(/function saltoEn\(s: number\): number \{\s*return Math\.abs\(Math\.sin\(s \* 7\)\) \* saltoFestejo\(s\);\s*\}/);
   });
 
   it("con sinChip el estadio no crea ni muestra el chip del nombre, y no le reserva lugar", () => {

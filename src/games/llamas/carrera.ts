@@ -1280,6 +1280,10 @@ const MARGEN_LETRERO_Y = 0.5;
   function saltoFestejo(s: number): number {
     return s < 0 ? 0 : 20 * P.u * Math.max(0, 1 - s / 3);
   }
+  /** Cuánto está subida quien gana en el festejo, `s` segundos después de cruzar, en píxeles del mundo: dos brincos por segundo. */
+  function saltoEn(s: number): number {
+    return Math.abs(Math.sin(s * 7)) * saltoFestejo(s);
+  }
 
   function dibujar(t: number): void {
     const vz = cam.zoom || 1;
@@ -1354,7 +1358,7 @@ const MARGEN_LETRERO_Y = 0.5;
       if (corona >= 0 && q === d.campeona) {
         // Festeja: salta.
         const s = corona;
-        c.raiz.position.y = p.y - Math.abs(Math.sin(s * 7)) * saltoFestejo(s);
+        c.raiz.position.y = p.y - saltoEn(s);
         momento = null;
       }
       post.pose(ph, corona >= 0 && q !== d.campeona ? 0 : p.velocidad, momento);
@@ -1793,9 +1797,13 @@ const MARGEN_LETRERO_Y = 0.5;
   /**
    * Desde la corona y con el cartel ya puesto en este cuadro, la ganadora (cuerpo y ficha, como se ven) queda entre el cartel y el relator
    * (`carrera-zoom-final.ts`). Sin el chip del estadio: su nombre ya lo lleva su ficha hasta el golpe, y con el chip se leía dos veces.
+   * La llama entra con todo su brinco, pasado a la pantalla con la escala de su capa: así la escena no sube y baja con cada brinco.
    */
   function despejarGanadora(t: number): void {
-    despejarEnCierre(S, { t, tCrown: d.tCrown, con3D: !!tres, ganadora: enUso.get(d.campeona) });
+    const g = enUso.get(d.campeona);
+    const z = g?.raiz.parent ? Math.abs(g.raiz.parent.getGlobalTransform().d) : 0;
+    const s = t - d.tCrown;
+    despejarEnCierre(S, { t, tCrown: d.tCrown, con3D: !!tres, ganadora: g }, { alto: saltoFestejo(s) * z, ahora: saltoEn(s) * z });
   }
   function protegida(): { caja: Caja; zona: Zona } | null {
     const p = posicion(d.campeona, d.tCrown);
