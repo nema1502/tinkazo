@@ -8,6 +8,7 @@
  * paleta solo dan un empujón de zoom, sin sacudida, para que el espectador no
  * lea "es este" dos veces.
  */
+import { MIN_STRETCH } from "../../estiramiento";
 
 export const T_WIND = 1.2;
 export const T_SPIN = 2.6;
@@ -143,12 +144,20 @@ export const nombraAlEntrar = (ti: Readonly<TiemposGiro>): boolean => ti !== COM
  */
 export const LINEA_TRAS_UN_NOMBRE = 0.4;
 /**
- * Lo que la línea de que se movió (o de que se queda) sale, como mínimo, después de la línea de la parada falsa, en el
- * reloj de cada giro: 0,35 s en los giros que nombran al entrar, que van en segundos reales, y 0,5 s de juego en el giro
- * de siempre, que el ritmo rápido acorta hasta unos 0,33 s reales (20 s contra 38 de Normal). Siempre por encima de los
- * 0,3 s con que el auditor exigente da por pisada una línea.
+ * Lo menos que separa dos líneas del relator, en segundos reales: más juntas, el auditor exigente las da por pisadas
+ * (`audit-rigor.mjs`, el relator no tartamudea).
  */
-export const lineaTrasElAmague = (ti: Readonly<TiemposGiro>): number => (nombraAlEntrar(ti) ? 0.35 : 0.5);
+export const ENTRE_LINEAS_S = 0.3;
+/**
+ * Lo que la línea de que se movió (o de que se queda) sale, como mínimo, después de la línea de la parada falsa, en el
+ * reloj de cada giro: 0,35 s en los giros que nombran al entrar, que van en segundos reales, y `ENTRE_LINEAS_S /
+ * MIN_STRETCH` de juego (0,545 s) en el giro de siempre. El selector estira el giro de siempre por (los segundos del
+ * ritmo - `WINNER_HOLD` - `LECTURA_DE_LA_TARJETA_S`) / `T_CROWN`, que en Rápido es (20 - 3 - 3,5) / 17,6 = 0,77: unos
+ * 0,42 s reales. Y ese factor nunca baja de `MIN_STRETCH` (`paceFactor` en `state.ts`), así que son 0,3 s reales o más
+ * con cualquier ritmo y cualquier tarjeta. Hasta la vuelta 7 de la revisión del issue 424 eran 0,5 s de juego fijos:
+ * 0,38 s reales en Rápido, pero 0,275 con el factor mínimo.
+ */
+export const lineaTrasElAmague = (ti: Readonly<TiemposGiro>): number => (nombraAlEntrar(ti) ? 0.35 : ENTRE_LINEAS_S / MIN_STRETCH);
 
 export type BeatKind = "shake" | "punch" | "push" | "none";
 export type BeatReason = "tease" | "lock" | "crown";

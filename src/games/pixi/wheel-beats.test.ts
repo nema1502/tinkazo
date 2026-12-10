@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { MIN_STRETCH } from "../../estiramiento";
 import { MARCA_PRIMERO, extraRuleta } from "./ruleta-giros";
-import { COMPLETO, FALSA, T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, beatFor, cameraBeats, type TiemposGiro } from "./wheel-beats";
+import { COMPLETO, ENTRE_LINEAS_S, FALSA, LINEA_TRAS_UN_NOMBRE, T_BRAKE, T_CREEP, T_CROWN, T_HOLD, T_LOCK, T_SETTLE, T_SPIN, T_WIND, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, beatFor, cameraBeats, lineaTrasElAmague, type TiemposGiro } from "./wheel-beats";
+import { paradaMinima } from "./wheel-motion";
 
 describe.each([false, true])("cameraBeats (falsa=%s)", (falsa) => {
   const beats = cameraBeats(falsa);
@@ -81,6 +83,19 @@ describe("los tramos de cada giro (issue 424)", () => {
     // ganaba más que en el primer giro (`wheel-lugares.test.ts`).
     const resto = (ti: TiemposGiro): number => (ti.lock - ti.hold) / (ti.lock - ti.creep);
     for (const ti of [TIEMPOS_LUGAR, TIEMPOS_ULTIMO]) expect(resto(ti)).toBeCloseTo(resto(COMPLETO), 2);
+  });
+
+  it("la línea de que se movió sale 0,3 s reales o más después de la de la parada, con cualquier ritmo", () => {
+    // Vuelta 7 de la revisión: en el giro de siempre eran 0,5 s de juego fijos, que con el estiramiento mínimo daban 0,275 s
+    // reales, por debajo de lo que el auditor exigente da por pisado. El giro de siempre va en segundos de juego, que el
+    // selector nunca acorta por debajo de `MIN_STRETCH`, y los giros de lugar en segundos reales, donde la línea de la
+    // parada puede esperar `LINEA_TRAS_UN_NOMBRE` después de trabarse.
+    expect(lineaTrasElAmague(COMPLETO) * MIN_STRETCH).toBeGreaterThanOrEqual(ENTRE_LINEAS_S - 1e-12);
+    expect(paradaMinima(COMPLETO) * MIN_STRETCH).toBeGreaterThanOrEqual(ENTRE_LINEAS_S - 1e-12);
+    for (const ti of [TIEMPOS_LUGAR, TIEMPOS_ULTIMO]) {
+      expect(lineaTrasElAmague(ti)).toBeGreaterThanOrEqual(ENTRE_LINEAS_S);
+      expect(paradaMinima(ti)).toBeGreaterThanOrEqual(LINEA_TRAS_UN_NOMBRE + ENTRE_LINEAS_S);
+    }
   });
 
   it("el fin de los giros de lugar es lo que suma la cadena", () => {

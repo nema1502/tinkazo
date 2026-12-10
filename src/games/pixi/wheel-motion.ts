@@ -467,6 +467,10 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     // que se quedan siempre, o que se destraban antes solo cuando avanzan, y el señuelo diría quién gana. El avance de
     // verdad nunca es más largo que el de la vista: con esa parada entra, y frena como el último tramo con la forma más
     // pareja que entra. Con `evitar` pero nadie tomado, la de siempre.
+    // Límite aceptado (vuelta 7 de la revisión): con una racha de nueve tomados pegados o más, desde los dos gajos de justo
+    // antes se ven 11,65 gajos o más y ahí nunca amaga, así que un giro sin amague hace más probables a los vecinos de la
+    // racha (hasta 1,27 veces, con 24 personas). Hacen falta nueve ganadores pegados en la rueda: las cifras, en
+    // docs/juegos/ruleta.md (Lo que se acepta).
     const hayTomados = Array.from({ length: segs - 1 }, (_, i) => i + 1).some(tomado);
     if (hayTomados) {
       const senuelo = Math.floor(o.landing) - k;

@@ -150,6 +150,8 @@ describe("el plan de cada giro", () => {
             expect(g.startSeg).toBeCloseTo(paro, 9);
             // Nunca amaga ni se traba en quien ya ganó.
             expect(gajoTomado(s.rueda, Math.floor(flecha(g, g.tiempos.hold)), g.tomados)).toBe(false);
+            // Y en la cadena de verdad el arco del susto amaga siempre: ningún giro deja de amagar (`sinAmague`).
+            if (g.arco === "susto" && n - g.tomados.size >= 2) expect(g.falsa, `n ${n}, giro ${k + 1}, ronda ${ronda.slice(0, 8)}`).toBe(true);
           }
         });
       }
@@ -243,9 +245,11 @@ describe("el plan de cada giro", () => {
     }
     // Ninguno, con amague o sin él, frena más que el giro de siempre que más frena en las mismas rondas y con quien ya ganó.
     expect(peor).toBeLessThanOrEqual(normal);
-    // Y la prueba mira lo que dice mirar: sustos que dejan de amagar, y más que amagan igual, aun en los últimos premios.
+    // Y la prueba mira lo que dice mirar: sustos que dejan de amagar, pero pocos, con un tope fijo cerca de lo medido. En
+    // estos últimos premios, con casi todos dados, dejan de amagar 111 de 517 sustos (21,5 %). Con los ganadores del
+    // protocolo en todos los lugares, de 8 a 40 personas, son 524 de 4.998 (10,5 %, docs/juegos.md).
     expect(sinAmague).toBeGreaterThan(10);
-    expect(sustos - sinAmague).toBeGreaterThan(sinAmague);
+    expect(sinAmague / sustos).toBeLessThan(0.25);
   });
 
   it("sin nadie tomado, el arco del susto amaga siempre: la regla de los avances largos no cambia nada", () => {

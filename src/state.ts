@@ -1,5 +1,6 @@
 import { girosDeLaRuleta, normalCarrera, normalGuajojo, segundosDe, segundosRuleta } from "./duraciones";
 import { enStand } from "./ensayo-modo";
+import { MAX_STRETCH, MIN_STRETCH } from "./estiramiento";
 import { hasWebGL } from "./games/webgl";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
 
@@ -356,16 +357,8 @@ export function forzarRitmo(p: Pace | null): void {
 }
 const ritmo = (): Pace => forzado ?? pace;
 
-/**
- * Hasta dónde se deja estirar un juego.
- *
- * Más que esto no es más emoción, es cámara lenta. La ruleta tenía dos segundos
- * de crucero en los que la imagen es un borrón: multiplicarlos por tres y medio
- * son ocho segundos de nada. Un juego que topa acá necesita más contenido, no
- * ir más despacio.
- */
-const MAX_STRETCH = 2.2;
-const MIN_STRETCH = 0.55;
+// Hasta dónde se deja estirar un juego (`MIN_STRETCH` y `MAX_STRETCH`): en `estiramiento.ts`, sin DOM, porque los
+// tramos de la ruleta también lo leen.
 
 /** Segundos de juego del juego en curso, y los que no se estiran nunca. */
 let nominal = 0;

@@ -81,9 +81,11 @@ describe("la portada no baja el show de la carrera", () => {
   it("duraciones.ts solo importa carrera-duracion, guajojo-duracion y ruleta-giros", () => {
     expect(importes("./duraciones.ts").sort()).toEqual(["./games/llamas/carrera-duracion", "./games/pixi/guajojo-duracion", "./games/pixi/ruleta-giros"]);
   });
-  it("ruleta-giros.ts solo trae los tramos del giro, y esos no importan nada", () => {
+  it("ruleta-giros.ts solo trae los tramos del giro, y esos solo el estiramiento del selector, que no importa nada", () => {
+    // Los tramos leen `MIN_STRETCH` para la línea tras el amague: son dos números que la portada ya carga con `state.ts`.
     expect(importes("./games/pixi/ruleta-giros.ts")).toEqual(["./wheel-beats"]);
-    expect(importes("./games/pixi/wheel-beats.ts")).toEqual([]);
+    expect(importes("./games/pixi/wheel-beats.ts")).toEqual(["../../estiramiento"]);
+    expect(importes("./estiramiento.ts")).toEqual([]);
   });
   it("guajojo-duracion.ts no importa nada: ni Pixi, ni el kit, ni el DOM", () => {
     expect(importes("./games/pixi/guajojo-duracion.ts")).toEqual([]);
