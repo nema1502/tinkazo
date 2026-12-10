@@ -608,6 +608,15 @@
   .gamepick button.atenuado:not(.on) .sel-img { opacity: 0.55; filter: saturate(0.7); }
   .gamepick button.atenuado:not(.on) .rec-nota { color: var(--muted); }
   .gamepick button.on .rec-nota { color: var(--on-purple); }
+  /* La leyenda de la estrella del selector (issue 263), debajo del título Juego: dice lo mismo que la espera en grande y
+     se ve solo cuando alguna tarjeta del selector lleva estrella. Sin estrellas no se muestra, y no hay código que la
+     esconda: alcanza la hoja, porque la estrella la pone y la saca `pintarRecomendacion` (`ui/freeze.ts`). */
+  #rec-leyenda {
+    display: none; margin: 0 0 10px; align-items: baseline; gap: 6px;
+    font-size: 16px; font-weight: 700; line-height: 1.4; color: var(--ink2);
+  }
+  #rec-leyenda i { font-style: normal; color: var(--teal-ink); }
+  body:has(#gamepick .rec-tag) #rec-leyenda { display: flex; }
   #rec-head { margin: 4px 0 10px; }
   /* Siete juegos en cuatro columnas, con la última fila centrada: cuatro y tres, sin un hueco a la derecha. (Con ocho eran
      dos filas parejas; con cinco columnas quedaba una segunda fila de tres.) El ancho tope deja cada botón del ancho que
@@ -742,7 +751,7 @@
   /* Con el Amigo secreto elegido o sellado (data-modo-lista en <html>, src/ui/turnos.ts), el paso 2 no ofrece juegos: en
      este modo no se juega nada. Quedan la caja del número, Lanzar el sorteo y Mostrar la espera en grande. */
   html[data-modo-lista="amigo"] :is(
-    #pick-label, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual, #wait-box .wait-vol
+    #pick-label, #rec-leyenda, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual, #wait-box .wait-vol
   ) {
     display: none !important;
   }
@@ -2448,7 +2457,8 @@
   /* Entre Otra ronda y el estadio no asoman la lista ni el selector, y la página conserva foco y posición. */
   body[data-stand-arrancando="1"] #sec-participants, body[data-stand-arrancando="1"] #gamepick,
   body[data-stand-arrancando="1"] #pick-label, body[data-stand-arrancando="1"] #rec-head,
-  body[data-stand-arrancando="1"] #rec-sel-nota, body[data-stand-arrancando="1"] #juego-nota,
+  body[data-stand-arrancando="1"] #rec-leyenda, body[data-stand-arrancando="1"] #rec-sel-nota,
+  body[data-stand-arrancando="1"] #juego-nota,
   body[data-stand-arrancando="1"] #ver3d-row { display: none !important; }
   @media (min-width: 900px) {
     /* Hasta 1200 px de contenido: el resultado y la lista armada aprovechan la laptop sin cambiar su orden. */
