@@ -215,8 +215,12 @@ export class Portero {
    * Antes de contar se le pregunta a la red por los sellos de la cuenta que siguen en el aire (`asentarSellosDe`): si uno
    * entró tarde y el contrato lo rechazó, su sorteo vuelve ahora y no recién con la alarma. Es lo que pregunta el sitio
    * antes de la firma del reintento, segundos después de ver la falla.
+   *
+   * Con `hash` (el de la transacción de un intento que el sitio mandó y falló en la cadena) suma `devuelto`: `true` solo si
+   * ese hash de esa cuenta está en `devoluciones`, o sea, si el sorteo de ESE intento ya volvió. No suma el campo sin un
+   * hash que se entienda, y un portero de antes lo ignora: el sitio no dice que algo volvió sin él.
    */
-  async cupoDe(cuenta: string): Promise<Respuesta> {
+  async cupoDe(cuenta: string, hash?: string): Promise<Respuesta> {
     if (!esCuenta(cuenta)) return r(400, { motivo: "cuenta" });
     await this.asentarSellosDe(cuenta);
     const modo = this.modo();
@@ -237,11 +241,13 @@ export class Portero {
       sorteos: { usados: c.sorteos, max: c.maxSorteos, quedan: c.quedanSorteos },
       liberaEn: c.liberaEn,
       ...(oficial ? { oficial } : {}),
-      // Si el portero devolvería ahora el sorteo de un sello de esta cuenta que entró tarde (`devolverSiEntroTarde`): sí
-      // mientras ni la cuenta ni el portero llegaron a su tope de devoluciones del día. Se mira después de asentar, con lo
-      // que se acaba de cerrar contado. El sitio promete la devolución solo con `true`. Un portero de antes no lo manda.
-      // Sin la tabla del tope de cada sorteo nada vuelve solo: no.
-      devuelve: !this.cupos.faltaSorteosDevueltos() && this.cupos.topeDeDevoluciones(cuenta, ahora, TOPES_DE_DEVOLUCION) === null,
+      // `devuelve` es solo la promesa para el próximo sello tardío de esta cuenta: `true` si volvería solo, `false` con un
+      // tope lleno o con una fila de la cuenta en `sorteos_devueltos` dentro de la ventana (sin la huella de la próxima
+      // lista no se puede descartar `mismo-sorteo`) y sin la tabla del tope de cada sorteo. Se mira después de asentar, con
+      // lo que se acaba de cerrar contado. Un portero de antes no lo manda, y el sitio no promete nada.
+      devuelve: this.cupos.prometeDevolucion(cuenta, ahora, TOPES_DE_DEVOLUCION),
+      // `devuelto` dice lo que ya pasó con un intento, y solo si el sitio pregunta por él (su hash, ya asentado arriba).
+      ...(hash !== undefined && /^[0-9a-f]{64}$/i.test(hash) ? { devuelto: this.cupos.devueltoEste(cuenta, hash) } : {}),
     });
   }
 
