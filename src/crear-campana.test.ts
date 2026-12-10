@@ -107,7 +107,13 @@ describe("crear-campana.html", () => {
 describe("el botón de la tarjeta según el aparato", () => {
   /** El aparato de mentira: si el puntero es fino y cuántos toques admite la pantalla. */
   function aparato(punteroFino: boolean, toques: number): void {
-    vi.stubGlobal("matchMedia", (consulta: string) => ({ matches: punteroFino && consulta === "(pointer: fine)", media: consulta }));
+    vi.stubGlobal("matchMedia", (consulta: string) => ({
+      matches: punteroFino && consulta === "(pointer: fine)",
+      media: consulta,
+      // Como una consulta de verdad: el armador escucha cuándo cambia el ancho de laptop.
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
     Object.defineProperty(navigator, "maxTouchPoints", { value: toques, configurable: true });
   }
   const rotulo = (): string | null | undefined => document.querySelector("#ccp-tarjeta")?.textContent;
