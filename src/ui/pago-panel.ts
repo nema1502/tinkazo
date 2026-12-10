@@ -23,7 +23,7 @@ const COPIADO_MS = 2_200;
 
 let n = 0;
 
-const poner = (x: Texto): string => Object.entries(x.vars ?? {}).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, v), t(x.clave));
+const poner = (x: Texto): string => Object.entries(x.vars ?? {}).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t(x.clave));
 
 /** Elige el texto del elemento, para copiarlo a mano cuando el navegador no deja copiar. */
 function elegir(el: HTMLElement): void {

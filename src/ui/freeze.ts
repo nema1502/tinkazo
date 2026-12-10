@@ -486,7 +486,7 @@ function frenarLaCampana(clave: string, vars: Record<string, string> = {}): void
   status.style.display = "block";
   status.className = "txstatus bad";
   let texto = TEXTOS_SALA_CAMPANA[getLang()][clave] ?? "";
-  for (const [k, v] of Object.entries(vars)) texto = texto.replaceAll(`{${k}}`, v);
+  for (const [k, v] of Object.entries(vars)) texto = texto.split(`{${k}}`).join(v);
   status.textContent = texto;
   verError(status);
 }

@@ -1,5 +1,6 @@
 import type { xdr as XdrNs } from "@stellar/stellar-sdk";
 import type { Proof } from "../protocol/proof";
+import { senalConPlazo } from "../senal-con-plazo";
 import { RPC_URLS } from "./config";
 import { esFalloDeRpc, respaldoDe, rpcRed } from "./rpc-red";
 
@@ -36,7 +37,7 @@ async function rpcUna(url: string, method: string, params: unknown): Promise<Rec
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    signal: AbortSignal.timeout(15_000),
+    signal: senalConPlazo(15_000),
   });
   // Un RPC saturado o caído contesta 429 o 5xx, a veces con una página que no es JSON: eso es "el RPC no sirve".
   if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
