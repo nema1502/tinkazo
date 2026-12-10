@@ -681,7 +681,7 @@ Si la primera cuenta da 0, esa persona no tiene perfil guardado: se le contesta 
 
 **Cómo se arma.** Quien arma abre `crear-campana.html?identidad=persona`. El armador no muestra ningún control del modo: lo deciden la dirección y la bandera, y sin la bandera la dirección no cambia nada. Con el modo puesto:
 
-1. En el paso del premio, la marca Premio en mano y un campo de texto, de hasta 60 puntos de código (un emoji cuenta uno), donde se escribe qué se lleva cada persona que gana. No hay botones de monto ni total, y sin el texto no se sigue.
+1. En el paso del premio, la marca Premio en mano y un campo de texto, de hasta 60 caracteres, donde se escribe qué se lleva cada persona que gana. Cuenta como la sala publicada hoy: un emoji vale dos, y el campo nunca corta uno por la mitad. Cuando la sala nueva esté publicada, el tope pasa a 60 con cada emoji contando uno, en un pedido aparte (`workers/sala/README.md`, El premio en mano). No hay botones de monto ni total, y sin el texto no se sigue.
 2. En las bases, los renglones propios del premio en mano: dicen que el premio se entrega en mano en el evento y que, si quien ganó no está, decide quien organiza.
 3. Con el cobro del evento apagado, que es como nace, en el último paso no hay costos, ni comisión, ni Activar. El único botón es Descargar mi campaña y el título es Mandala a Tinkazo. Quien arma manda ese archivo a quien firma. Con el cobro prendido, el paso 3 pide el tamaño y el último paso dice el servicio del evento y ofrece Activar (El cobro del evento, más abajo).
 

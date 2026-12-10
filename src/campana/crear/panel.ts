@@ -855,18 +855,20 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function paso2EnMano(premio: string): HTMLElement {
     const b = el("div", "ccp-cuerpo");
     b.append(el("p", "ccp-mano-marca", tx("ccManoMarca")));
-    // El maxlength del navegador cuenta unidades de UTF-16: el doble deja escribir 60 emojis, y el estado corta por puntos de
-    // código. Lo que se ve es lo que se guarda y se firma: si el texto pasa del tope, el campo se corrige al instante al texto
-    // cortado, con el cursor donde estaba (o al final, si ya no llega).
+    // El tope del campo es el de la sala desplegada hoy: 60 unidades de UTF-16, que es lo que cuenta el maxlength del navegador, y
+    // el estado corta igual sin partir un emoji (`MAXIMO_DEL_PREMIO_EN_MANO`, que sube a 60 puntos de código en un pedido aparte,
+    // cuando la sala nueva esté desplegada). Lo que se ve es lo que se guarda y se firma: si el texto pasa del tope (un navegador
+    // que cuenta letras y no unidades, o algo pegado), el campo se corrige al instante al texto cortado, con el cursor donde estaba
+    // (o al final, si ya no llega).
     const escribir = (v: string): void => {
       cambiar({ t: "premio-mano", valor: v }, false);
       const cortado = f.premioEnMano;
-      if (cortado === undefined || Array.from(v).length <= MAXIMO_DEL_PREMIO_EN_MANO || cortado === campoDelPremio.value) return;
+      if (cortado === undefined || v.length <= MAXIMO_DEL_PREMIO_EN_MANO || cortado === campoDelPremio.value) return;
       const cursor = campoDelPremio.selectionStart ?? cortado.length;
       campoDelPremio.value = cortado;
       campoDelPremio.setSelectionRange(Math.min(cursor, cortado.length), Math.min(cursor, cortado.length));
     };
-    const campoDelPremio = entrada("ccp-premio-mano", premio, MAXIMO_DEL_PREMIO_EN_MANO * 2, escribir);
+    const campoDelPremio = entrada("ccp-premio-mano", premio, MAXIMO_DEL_PREMIO_EN_MANO, escribir);
     b.append(campo(tx("ccCadaUno"), "ccp-premio-mano", campoDelPremio));
     b.append(el("p", "ccp-linea ccp-mano-linea", tx("ccManoLinea")));
     b.append(cuantosGanan());

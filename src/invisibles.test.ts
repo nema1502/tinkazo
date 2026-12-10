@@ -87,6 +87,38 @@ describe("cortarSinPartirEmoji: el tope por puntos de código", () => {
   });
 });
 
+describe("cortarSinPartirEmoji contando unidades de UTF-16, como la sala publicada antes de los puntos de código", () => {
+  const regalo = ch(0x1f381);
+
+  it("cada emoji cuenta dos: entran treinta enteros y el siguiente queda afuera", () => {
+    const treinta = regalo.repeat(30);
+    expect(cortarSinPartirEmoji(treinta + regalo, 60, true)).toBe(treinta);
+    expect(cortarSinPartirEmoji(regalo.repeat(60), 60, true)).toBe(treinta);
+    expect(cortarSinPartirEmoji(regalo.repeat(60), 60)).toBe(regalo.repeat(60));
+  });
+
+  it("el emoji que no cabe entero queda afuera, y lo que ya entra no se toca", () => {
+    expect(cortarSinPartirEmoji(`${"x".repeat(59)}${ch(0x1f600)}cola`, 60, true)).toBe("x".repeat(59));
+    expect(cortarSinPartirEmoji(`${"x".repeat(58)}${ch(0x1f600)}`, 60, true)).toBe(`${"x".repeat(58)}${ch(0x1f600)}`);
+    expect(cortarSinPartirEmoji("x".repeat(60), 60, true)).toBe("x".repeat(60));
+  });
+
+  it("no deja media bandera ni una unión colgando, y saca las mitades sueltas antes de contar", () => {
+    expect(cortarSinPartirEmoji(`${"x".repeat(58)}${ch(0x1f1e7, 0x1f1f4)}cola`, 60, true)).toBe("x".repeat(58));
+    expect(cortarSinPartirEmoji(`${"x".repeat(57)}${ch(0x1f469, 0x200d, 0x1f4bb)}`, 60, true)).toBe(`${"x".repeat(57)}${ch(0x1f469)}`);
+    expect(cortarSinPartirEmoji(`\uD83D${"x".repeat(60)}`, 60, true)).toBe("x".repeat(60));
+  });
+
+  it("lo que corta entra en las dos medidas: nunca pasa de 60 unidades ni de 60 puntos de código, ni deja una mitad suelta", () => {
+    for (const texto of ["x".repeat(100), regalo.repeat(45), `a${ch(0x1f469, 0x200d, 0x1f4bb)}${"b".repeat(70)}`, `${"x".repeat(59)}${regalo}`]) {
+      const cortado = cortarSinPartirEmoji(texto, 60, true);
+      expect(cortado.length, texto).toBeLessThanOrEqual(60);
+      expect(Array.from(cortado).length, texto).toBeLessThanOrEqual(60);
+      expect(tieneSustitutoSuelto(cortado), texto).toBe(false);
+    }
+  });
+});
+
 describe("withoutInvisibles: lo que no se mira al comparar", () => {
   it("saca todo lo que no se dibuja, también lo que se deja al cargar", () => {
     for (const [, c] of TODOS) expect(withoutInvisibles(conInvisible(c))).toBe("Ana Quispe");

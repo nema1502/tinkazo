@@ -199,7 +199,8 @@ la hora de cierre, más abajo). Lo que no tiene forma de cuenta es como si no vi
    tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada. En una campaña de personas el cuerpo suma
    un campo aditivo, `"por"`: `"persona"` si fue ese tope de reingresos (cambiar de red no lo destraba, solo esperar) o `"conexion"` si fue
    el de la conexión (800 envíos en 10 minutos). El código no cambia: una sala sin el campo sigue contestando como antes y el celular
-   de personas la lee como tope de la persona. Publicar el sitio y la sala en cualquier orden es seguro.
+   de personas la lee como tope de la persona. Con este tope, un sitio de antes con esta sala, o este sitio con la sala de antes, se
+   portan como hoy. Eso vale solo para el tope: el premio en mano tiene su propio orden (El premio en mano, más abajo).
 7. Si la sesión no trae cuenta, la consulta al proveedor; una falla da `502 pollar` y la ausencia da `409 sin-billetera`, que
    cuenta como un rechazo de esa ficha (costó dos llamadas) y no como un rechazo de la conexión: la misma sesión sin billetera
    se consulta como mucho 5 veces en diez minutos. El celular no tiene que reintentar más que eso con la misma sesión.
@@ -365,7 +366,14 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 - **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 puntos de código (un emoji cuenta uno),
   de una sola línea y sin caracteres invisibles. Para lo que se firma por primera vez (el firmador, el armador y la activación al pagar)
   tiene que tener además algo que se vea y ninguna mitad suelta de un emoji; al leer una campaña ya firmada con la regla anterior (hasta
-  60 unidades de UTF-16, con algo escrito) se acepta como antes. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
+  60 unidades de UTF-16, con algo escrito) se acepta como antes. La sala publicada antes de esta regla mide 60 unidades de UTF-16 (un
+  emoji cuenta dos) y contesta `400 forma` con el campo `premio_en_mano` a un premio más largo, también al activar. El sitio se publica
+  al unir el pedido y esta sala se publica a mano, después. Por eso, mientras tanto, el armador del sitio cuenta como la sala de antes:
+  60 unidades de UTF-16, sin partir un emoji (`MAXIMO_DEL_PREMIO_EN_MANO` en `src/campana/crear/estado.ts`), y todo lo que arma entra
+  en las dos salas. El tope del armador sube a 60 puntos de código en un pedido aparte, cuando esta sala esté publicada (orden 1 de En
+  qué orden se publican el sitio y la sala). Para el premio en mano el orden no da lo mismo: el firmador ya acepta 60 puntos de código,
+  así que hasta publicar esta sala Tinkazo no firma a mano un premio de más de 60 unidades de UTF-16 (más de 30 emojis), que la sala
+  de antes no dejaría crear. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
   `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. Con `EVENTO_AL_PAGAR` apagada, la activación al

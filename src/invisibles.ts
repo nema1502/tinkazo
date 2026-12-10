@@ -94,19 +94,30 @@ export const sinSustitutosSueltos = (texto: string): string => texto.replace(SUS
 export const tieneSustitutoSuelto = (texto: string): boolean => sinSustitutosSueltos(texto) !== texto;
 
 /**
- * Quita las mitades sueltas de un par sustituto y corta el texto a `maximo` puntos de código, así nunca deja medio emoji.
- * Si el corte deja un indicador regional sin su pareja (media bandera), también lo descarta. Después se vuelven a sacar los
- * invisibles: un corte dentro de una secuencia con unión deja la unión colgando al final, y la sala rechaza un texto que
- * cambia al sacarle los invisibles.
+ * Quita las mitades sueltas de un par sustituto y corta el texto a `maximo` puntos de código, así nunca deja medio emoji. Con
+ * `enUnidades` cuenta unidades de UTF-16, como la sala publicada antes de que el premio en mano pasara a puntos de código (un
+ * emoji cuenta dos), y el emoji que no cabe entero queda afuera. Si el corte deja un indicador regional sin su pareja (media
+ * bandera), también lo descarta. Después se vuelven a sacar los invisibles: un corte dentro de una secuencia con unión deja la
+ * unión colgando al final, y la sala rechaza un texto que cambia al sacarle los invisibles.
  */
-export function cortarSinPartirEmoji(texto: string, maximo: number): string {
+export function cortarSinPartirEmoji(texto: string, maximo: number, enUnidades = false): string {
   const completo = sinSustitutosSueltos(texto);
   const puntos = Array.from(completo);
-  if (puntos.length <= maximo) return completo;
-  const entero = puntos.slice(0, maximo).join("");
+  // Cuántos puntos de código entran enteros: `maximo`, o los que caben en `maximo` unidades de UTF-16.
+  let entran = Math.min(puntos.length, maximo);
+  if (enUnidades) {
+    let unidades = 0;
+    entran = 0;
+    for (const punto of puntos) {
+      unidades += punto.length;
+      if (unidades > maximo) break;
+      entran += 1;
+    }
+  }
+  if (entran === puntos.length) return completo;
   let regionales = 0;
-  while (esIndicadorRegional(puntos[maximo - 1 - regionales]?.codePointAt(0))) regionales += 1;
-  return stripInvisibles(regionales % 2 === 1 ? puntos.slice(0, maximo - 1).join("") : entero);
+  while (esIndicadorRegional(puntos[entran - 1 - regionales]?.codePointAt(0))) regionales += 1;
+  return stripInvisibles(puntos.slice(0, regionales % 2 === 1 ? entran - 1 : entran).join(""));
 }
 
 /** Lo que no se ve: espacios de cualquier clase, caracteres que Unicode marca como ignorables al dibujar y el espacio braille. */
