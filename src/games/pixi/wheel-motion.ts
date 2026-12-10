@@ -208,6 +208,9 @@ interface DosPartes {
  *
  * Así la forma nunca baja de `Q_MIN` y la rueda nunca frena en seco: lo que no entra en la forma de siempre se recorre
  * antes de la traba, más rápido. En el extremo lo que avanza después de trabarse no depende de `L`.
+ *
+ * Aceptado el 9 de diciembre de 2026: en un giro de lugar el extremo frena hasta 14,8 contra 15,8 del giro normal que más
+ * frena (el mínimo posible es 12,8), y solo pasa en la prueba: fuera de ella el extremo se da en un Siguiente premio.
  */
 function enDosPartes(despues: number, L0: number, span: number, Tb: number, Tr: number): DosPartes {
   /** Lo que recorre la segunda parte con la forma `f`, sobre lo que recorrería sin frenar a la velocidad de la traba. */
