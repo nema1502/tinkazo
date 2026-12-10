@@ -635,9 +635,12 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   async function recargarUnaVez(): Promise<void> {
     if (deps.memoria === null || comprobandoLaPagina) return;
     comprobandoLaPagina = true;
-    const corte = new AbortController();
-    const reloj = window.setTimeout(() => corte.abort(), TOPE_DE_LA_COMPROBACION_MS);
+    let reloj: number | undefined;
+    // Todo lo que puede lanzar va adentro, también armar el corte (un navegador sin AbortController): el candado se suelta
+    // siempre, y la falla siguiente puede volver a probar.
     try {
+      const corte = new AbortController();
+      reloj = window.setTimeout(() => corte.abort(), TOPE_DE_LA_COMPROBACION_MS);
       if (
         sessionStorage.getItem(marcaDeRecarga) === null
         && !tarjeta?.enCurso()
@@ -650,10 +653,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         (deps.recargar ?? (() => location.reload()))();
       }
     } catch {
-      /* Sin respuesta a tiempo, o sin almacenamiento: no se recarga. */
+      /* Sin respuesta a tiempo, sin almacenamiento o sin cómo cortar el pedido: no se recarga. */
+    } finally {
+      comprobandoLaPagina = false;
+      window.clearTimeout(reloj);
     }
-    comprobandoLaPagina = false;
-    window.clearTimeout(reloj);
   }
 
   /** Lo vuelven a pedir las consultas y la vuelta a la pestaña, pasada la primera pintura o con una pantalla esperándolo. */

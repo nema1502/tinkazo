@@ -439,6 +439,38 @@ describe("si el trozo sigue sin bajar con la red andando, la página recarga una
     expect(recargar).toHaveBeenCalledTimes(1);
   });
 
+  it("si armar el corte de la comprobación falla, la página no queda trabada: la falla siguiente vuelve a probar", async () => {
+    const recargar = vi.fn();
+    const { mundo } = await hastaElSorteo({ cortar: true, cambios: conMemoria(recargar) });
+    // Un navegador sin AbortController: armar el corte de la comprobación lanza.
+    const deVerdad = globalThis.AbortController;
+    let armados = 0;
+    class SinCorte {
+      constructor() {
+        armados += 1;
+        throw new TypeError("AbortController is not a constructor");
+      }
+    }
+    vi.stubGlobal("AbortController", SinCorte);
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(armados).toBe(1);
+    expect(comprobacion).not.toHaveBeenCalled();
+    expect(recargar).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+    esperaALaVista(mundo);
+    // La falla siguiente vuelve a intentarlo: la primera no dejó nada puesto que lo impida.
+    await pasar(2 * ESPERA_DEL_REINTENTO_MS);
+    expect(armados).toBe(2);
+    expect(recargar).not.toHaveBeenCalled();
+    esperaALaVista(mundo);
+    // Con el corte de vuelta, la falla siguiente comprueba la página y recarga, una vez.
+    vi.stubGlobal("AbortController", deVerdad);
+    await pasar(4 * ESPERA_DEL_REINTENTO_MS);
+    expect(comprobacion).toHaveBeenCalledTimes(1);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(MARCA)).toBe("1");
+  });
+
   it("con la tarjeta de confirmar el correo en curso no recarga: lo deja para la falla siguiente", async () => {
     const enVilo = comprobacionEnVilo();
     let fallarElCodigo: (error: Error) => void = () => undefined;
