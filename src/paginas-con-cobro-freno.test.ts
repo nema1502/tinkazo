@@ -152,6 +152,6 @@ describe("problemasDeLasPaginasConCobro", () => {
     expect(config).toMatch(/problemasDeLasPaginasConCobro\(entorno, paginas, undefined, textosDeLasPaginasConCobro\(entorno\) \?\? undefined\)/);
     expect(config).toMatch(/plugins: \[[^\]]*validarPaginasConCobro\(\)/);
     // La compra en el HTML va antes que el gratis por mes, como en el diccionario.
-    expect(config).toMatch(/plugins: \[[^\]]*compraEnLasPaginas\(\),\s*gratisPorMesEnLasPaginas\(\)/);
+    expect(config).toMatch(/plugins: \[[^\]]*compraEnLasPaginas\(\),\s*(?:sinLaComisionEnLasPaginas\(\),\s*)?gratisPorMesEnLasPaginas\(\)/);
   });
 });

@@ -87,15 +87,23 @@ describe("lo que se cobra hoy, en precios y en la respuesta de cuánto cuesta", 
   });
 
   it("faq3a del diccionario dice el regalo, que una campaña con premios en dólares digitales paga y que participar y comprobar es gratis, sin montos", () => {
-    expect(T.es.faq3a).toContain("Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón.");
-    expect(T.es.faq3a).toContain("Participar y comprobar es gratis, siempre.");
-    expect(T.es.faq3a).toContain("Los precios están en la página Precios.");
-    expect(T.en.faq3a).toContain("Run your first 3 Live draws for free. For more, use a coupon.");
-    expect(T.en.faq3a).toContain("Taking part and checking are always free.");
-    expect(T.en.faq3a).toContain("The prices are on the Pricing page.");
+    // El diccionario del modo Oficial dice lo de la comisión. El del build sin la comisión configurada (como en las
+    // pruebas) no la anuncia: la frase entra solo con la comisión (comision-en-textos.ts).
+    for (const faq of [T.es.faq3a, TEXTOS_MODO_OFICIAL.es.faq3a]) {
+      expect(faq).toContain("Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón.");
+      expect(faq).toContain("Participar y comprobar es gratis, siempre.");
+    }
+    for (const faq of [T.en.faq3a, TEXTOS_MODO_OFICIAL.en.faq3a]) {
+      expect(faq).toContain("Run your first 3 Live draws for free. For more, use a coupon.");
+      expect(faq).toContain("Taking part and checking are always free.");
+    }
+    expect(TEXTOS_MODO_OFICIAL.es.faq3a).toContain("Los precios están en la página Precios.");
+    expect(TEXTOS_MODO_OFICIAL.en.faq3a).toContain("The prices are on the Pricing page.");
     // Con el verbo de quien organiza: el precio lo paga quien arma la campaña, nunca quien participa.
-    expect(String(T.es.faq3a)).toMatch(/Si organizás una campaña con premios en dólares digitales, pagás una comisión\./);
-    expect(String(T.en.faq3a)).toMatch(/If you run a campaign with prizes in digital dollars, you pay a fee\./);
+    expect(String(TEXTOS_MODO_OFICIAL.es.faq3a)).toMatch(/Si organizás una campaña con premios en dólares digitales, pagás una comisión\./);
+    expect(String(TEXTOS_MODO_OFICIAL.en.faq3a)).toMatch(/If you run a campaign with prizes in digital dollars, you pay a fee\./);
+    expect(T.es.faq3a).toBe(TEXTOS_SIN_COMISION.es.faq3a);
+    expect(T.en.faq3a).toBe(TEXTOS_SIN_COMISION.en.faq3a);
     // Los montos salen de la configuración (costo-del-retiro-portada.ts): escritos a mano, un build sin comisión
     // anunciaría un cobro que no hace.
     for (const l of IDIOMAS) {

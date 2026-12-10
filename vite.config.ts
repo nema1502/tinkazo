@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
@@ -24,7 +24,7 @@ import {
   sorteosDelGratisMes,
 } from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
-import { problemasDeLaComisionFija } from "./src/comision-en-textos";
+import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
@@ -388,23 +388,26 @@ function validarComision(): Plugin {
 }
 
 /**
- * La publicación de producción sin la comisión configurada no sale mientras el HTML de la ruleta o de Precios diga que
- * una campaña paga una comisión (`src/comision-en-textos.ts`): ese build no cobra eso, y el HTML es lo que leen los
- * buscadores. Con la comisión configurada no frena, y fuera de producción tampoco: el diccionario quita la frase en
- * pantalla y las vistas previas sirven para probar.
+ * El HTML de la ruleta y de Precios sin el anuncio de la comisión cuando el build no la tiene configurada
+ * (`src/comision-en-textos.ts`): ese build no la cobra, y el HTML es lo que leen los buscadores y la vista previa al
+ * compartir. Reescribe las frases con las mismas que dice el diccionario sin la comisión. Con la comisión configurada el
+ * HTML sale tal cual. Nunca frena una publicación: si la frase no está, avisa y sigue. Va después de la compra y antes del
+ * gratis por mes, como en `i18n.ts`.
  */
-function validarComisionFija(): Plugin {
+function sinLaComisionEnLasPaginas(): Plugin {
+  let entorno: Record<string, string> = {};
   return {
-    name: "tinkazo:comision-fija",
-    apply: "build",
-    config(_config, { mode }) {
-      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
-      const paginas = {
-        "ruleta-de-nombres.html": readFileSync(resolve(__dirname, "ruleta-de-nombres.html"), "utf8"),
-        "precios.html": readFileSync(resolve(__dirname, "precios.html"), "utf8"),
-      };
-      const problemas = problemasDeLaComisionFija(env, paginas);
-      if (problemas.length) throw new Error(`La comisión está escrita sin estar configurada:\n- ${problemas.join("\n- ")}`);
+    name: "tinkazo:sin-la-comision",
+    configResolved(c) {
+      entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, ctx) {
+        const { html: nuevo, avisos } = sinLaComisionEnLaPagina(entorno, basename(ctx.filename), html);
+        for (const aviso of avisos) console.warn(`[tinkazo:sin-la-comision] ${aviso}`);
+        return nuevo;
+      },
     },
   };
 }
@@ -639,10 +642,10 @@ export default defineConfig({
     validarModoPremios(),
     validarCostoDelRetiro(),
     validarComision(),
-    validarComisionFija(),
     publicarBanderas(),
     validarPaginasConCobro(),
     compraEnLasPaginas(),
+    sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
     textosPorPagina(),
     adelantarLectura(),

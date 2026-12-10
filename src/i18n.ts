@@ -7024,14 +7024,20 @@ if (HAY_MODO_OFICIAL) {
   }
 }
 
-// Sin la comisión configurada, la ruleta y la descripción de Precios no anuncian que una campaña paga una comisión
-// (`comision-en-textos.ts`): un build así no cobra eso. Va antes de la compra, que manda sobre estos textos.
+// Sin la comisión configurada, la descripción de Precios, la ruleta y la respuesta de la portada del modo Oficial no anuncian
+// que una campaña paga una comisión (`comision-en-textos.ts`): un build así no cobra eso. La ruleta y la respuesta son textos
+// del modo Oficial, así que solo se cambian donde ese modo existe; sin él quedan los de siempre. Va antes de la compra, que
+// manda sobre estos textos, y antes del costo del retiro, que arma su propia respuesta de la portada.
 const sinComision = textosSinComision();
 if (sinComision) {
-  T.es.rulF3B = sinComision.es.rulF3B;
-  T.en.rulF3B = sinComision.en.rulF3B;
   T.es.descPrecios = sinComision.es.descPrecios;
   T.en.descPrecios = sinComision.en.descPrecios;
+  if (HAY_MODO_OFICIAL) {
+    for (const l of ["es", "en"] as const) {
+      T[l].rulF3B = sinComision[l].rulF3B;
+      T[l].faq3a = sinComision[l].faq3a;
+    }
+  }
 }
 
 // Con la compra de sorteos a la vista (en piloto, solo en una pestaña con su marca), las páginas públicas dicen que se

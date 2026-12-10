@@ -788,8 +788,9 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
     // Desde el 26 de noviembre de 2026 las campañas con premios en dólares digitales pagan (issue 339): ya no se dice
     // que los precios se publican pronto ni que avisamos antes de cobrar.
     // Los montos de faq3a los pone la configuración del build (costo-del-retiro-portada.ts): el diccionario no los escribe.
-    expect(T.es.faq3a).toContain("Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios.");
-    expect(T.en.faq3a).toContain("If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page.");
+    // Con la comisión configurada la dice el diccionario del modo Oficial. Sin ella (como acá) no se anuncia (comision-en-textos.ts).
+    expect(TEXTOS_MODO_OFICIAL.es.faq3a).toContain("Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios.");
+    expect(TEXTOS_MODO_OFICIAL.en.faq3a).toContain("If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page.");
     // La frase de la ruleta entra solo con la comisión configurada (comision-en-textos.ts): acá, sin esa configuración, la
     // dice el diccionario crudo del modo Oficial y el HTML, que es el de producción.
     expect(TEXTOS_MODO_OFICIAL.es.rulF3B).toContain(
