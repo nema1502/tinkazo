@@ -17,6 +17,7 @@ import { presentarTeaser } from "./games-teaser";
 import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml } from "./espectador-enlace";
 import { isTurnOrder } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
+import { registrarVistasPrevias } from "./vistas-previas";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -266,9 +267,9 @@ export const rangoConUnidad = (rango: string): string => rangoParaLeer(rango, t(
  *
  * Es una frontera entre la espera y los juegos: la espera arma el marco (el canvas chico de la tarjeta, la regla de
  * cuándo entra y cuándo sale de la vista, el corte por tiempo y la vuelta a la captura) y cada juego trae su dibujo,
- * registrado por su id desde acá o desde el propio juego en una tarea con autorización de `src/games` (la de hoy no
- * alcanza: los lanzadores `Lanzador` corren en el estadio entero, con la baliza del sorteo, y no saben nacer chicos).
- * Sin registro para un juego (hoy todos) queda la captura estática de siempre, exactamente como estaba: nada se baja,
+ * registrado por su id en `vistas-previas.ts`. Las escenas pequeñas viven en `games/previas`: no abren el estadio,
+ * no usan la lista sellada y no arrancan sonido. El registro se instala al abrir la espera, sin descargar las escenas.
+ * Sin registro para un juego queda la captura estática de siempre, exactamente como estaba: nada se baja,
  * nada se monta y la carga de la página no cambia.
  */
 
@@ -290,7 +291,13 @@ export interface VistaPreviaJuego {
    * que elige, como siempre), sin tocar la elección ni el orden, y con lo propio del juego (código, texturas) bajado
    * recién adentro de `montar`: nada pesado viaja en la página ni se pide por una tarjeta fuera de vista.
    */
-  montar(marco: HTMLCanvasElement): { parar(): void; pausar(): void; reanudar(): void };
+  montar(marco: HTMLCanvasElement): {
+    /** Si carga a demanda, se resuelve después de dibujar el primer cuadro. Hasta entonces queda la captura. */
+    listo?: Promise<void>;
+    parar(): void;
+    pausar(): void;
+    reanudar(): void;
+  };
 }
 
 /** Las vistas previas registradas por juego. Un juego que no está acá no tiene vista: queda su captura. */
@@ -311,7 +318,7 @@ export const previaDe = (game: string): VistaPreviaJuego | null => vistasPrevias
 
 /** Lo que una vista previa corriendo deja anotado, para pausarla y soltarla entera. */
 interface Corriendo {
-  control: { parar(): void; pausar(): void; reanudar(): void };
+  control: ReturnType<VistaPreviaJuego["montar"]>;
   canvas: HTMLCanvasElement;
   capturas: HTMLImageElement[];
   vencer: number;
@@ -332,7 +339,10 @@ function soltarVista(corriendo: Corriendo): void {
     /* la vista ya corrió: soltar la captura no puede fallar por ella */
   }
   corriendo.canvas.remove();
-  for (const img of corriendo.capturas) img.style.removeProperty("display");
+  for (const img of corriendo.capturas) {
+    img.style.removeProperty("display");
+    if (!img.getAttribute("style")) img.removeAttribute("style");
+  }
 }
 
 /**
@@ -350,7 +360,7 @@ export function pararVistasPrevias(): void {
 /**
  * Arma las vistas previas de un panel ya lleno: deja mirando la vista de cada tarjeta con vista registrada y monta la
  * miniatura recién cuando la tarjeta entra en vista (más de la mitad); al salir la pausa, al volver la reanuda, al
- * cumplir sus segundos suelta la miniatura y la captura vuelve. Solo un juego de los que están a la vista corre: nada
+ * cumplir sus segundos suelta la miniatura y la captura vuelve. Solo los juegos que están a la vista corren: nada
  * se baja ni se pide fuera de vista, y con movimiento reducido (como la ruleta del panel) no hay nada en movimiento.
  * Sin la API de vista (un navegador de pruebas), la captura estática se queda tal cual.
  */
@@ -386,7 +396,12 @@ export function armarVistasPrevias(panel: HTMLElement | null): void {
       const primera = capturas[0];
       if (primera) tarjeta.insertBefore(canvas, primera);
       else tarjeta.append(canvas);
-      for (const img of capturas) img.style.setProperty("display", "none");
+      // Nunca una caja vacía durante la descarga: la captura ocupa su lugar hasta el primer cuadro.
+      canvas.style.display = "none";
+      const mostrar = (): void => {
+        canvas.style.removeProperty("display");
+        for (const img of capturas) img.style.setProperty("display", "none");
+      };
       let control: Corriendo["control"];
       try {
         control = hook.montar(canvas);
@@ -402,6 +417,15 @@ export function armarVistasPrevias(panel: HTMLElement | null): void {
         corriendo.delete(game);
       }, (hook.segundos ?? PREVIA_SEGUNDOS) * 1000);
       corriendo.set(game, anotar);
+      if (control.listo) {
+        void control.listo.then(() => {
+          if (estado === armada && corriendo.get(game) === anotar) mostrar();
+        }, () => {
+          if (estado !== armada || corriendo.get(game) !== anotar) return;
+          soltarVista(anotar);
+          corriendo.delete(game);
+        });
+      } else mostrar();
     } else if (corriendoAhora) {
       // Salir de la vista pausa; el tiempo de la vista previa sigue corriendo, que es lo que la mantiene corta.
       corriendoAhora.control.pausar();
@@ -459,6 +483,7 @@ export function opcionesHtml(juegos: OpcionDeJuego[]): string {
 export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   const f = app.frozen;
   if (!f || app.drawn || abierta || segundos() <= 0) return false;
+  registrarVistasPrevias();
   // Todavía no hay ganadores: con la cantidad elegida alcanza para saber si la lista sellada es un orden.
   const orden = isTurnOrder(f.names.length, sorteo.premios(), f.prize);
   // Un Amigo secreto, con lo sellado si ya está: el orden que va a salir es el reparto entero (issue #99).

@@ -414,14 +414,137 @@ describe("la vista previa en movimiento del panel de elección", () => {
     vi.stubGlobal("matchMedia", (pregunta: string) => ({ matches: pregunta.includes("prefers-reduced-motion") && reducido }));
     ioFalso.ultimo = null;
     ioFalso.cortado = false;
+    reducido = false;
   });
   afterEach(async () => {
     // El registro de vistas es del módulo: sin limpieza, una prueba contamina a la siguiente.
     const m = await espera();
     m.pararVistasPrevias();
-    for (const game of ["race", "sapo", "fantasma"]) m.quitarVistaPrevia(game);
+    for (const game of [...SELECTOR, "fantasma"]) m.quitarVistaPrevia(game);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("registra exactamente los diez juegos elegibles sin cargar escenas ni tocar los retirados", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const cargar = vi.fn();
+    registrarVistasPrevias(cargar);
+    for (const game of SELECTOR) expect(m.previaDe(game)?.game, game).toBe(game);
+    for (const game of ["quien", "trueque", "autos", "amigo", "bolillas", "fantasma"]) expect(m.previaDe(game)).toBeNull();
+    expect(cargar).not.toHaveBeenCalled();
+  });
+
+  it("carga solo al entrar al 60 %, conserva la captura hasta dibujar y la devuelve a los ocho segundos", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const control = { parar: vi.fn(), pausar: vi.fn(), reanudar: vi.fn() };
+    const montar = vi.fn(() => control);
+    let resolver!: (v: { montar: typeof montar }) => void;
+    const cargar = vi.fn(() => new Promise<{ montar: typeof montar }>((r) => { resolver = r; }));
+    registrarVistasPrevias(cargar);
+    const panel = panelDe([fila(), fila({ game: "sapo" })]);
+    const tarjeta = tarjetaDe(panel, "race");
+    const original = tarjeta.innerHTML;
+    m.armarVistasPrevias(panel);
+    expect(cargar).not.toHaveBeenCalled();
+    ioFalso.ultimo!.aviso([tarjeta], true, 0.59);
+    expect(cargar).not.toHaveBeenCalled();
+    ioFalso.ultimo!.aviso([tarjeta], true, 0.6);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    expect(montar).not.toHaveBeenCalled();
+    expect(tarjeta.querySelector("canvas")?.style.display).toBe("none");
+    for (const img of tarjeta.querySelectorAll("img")) expect(img.style.display).toBe("");
+    resolver({ montar });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(montar).toHaveBeenCalledExactlyOnceWith("race", tarjeta.querySelector("canvas"));
+    expect(tarjeta.querySelector("canvas")?.style.display).toBe("");
+    for (const img of tarjeta.querySelectorAll("img")) expect(img.style.display).toBe("none");
+    expect(tarjeta.getAttribute("aria-pressed")).toBe("false");
+    expect(tarjetaDe(panel, "sapo").querySelector("canvas")).toBeNull();
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(control.parar).toHaveBeenCalledTimes(1);
+    expect(tarjeta.innerHTML).toBe(original);
+  });
+
+  it("si la carga falla restaura la captura, no reintenta y deja elegir", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const cargar = vi.fn().mockRejectedValue(new Error("sin conexión"));
+    registrarVistasPrevias(cargar);
+    const panel = panelDe([fila()]);
+    const tarjeta = tarjetaDe(panel, "race") as HTMLButtonElement;
+    const original = tarjeta.innerHTML;
+    const elegir = vi.fn();
+    tarjeta.onclick = elegir;
+    m.armarVistasPrevias(panel);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    expect(tarjeta.innerHTML).toBe(original);
+    ioFalso.ultimo!.aviso([tarjeta], false, 0);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    expect(cargar).toHaveBeenCalledTimes(1);
+    tarjeta.click();
+    expect(elegir).toHaveBeenCalledTimes(1);
+  });
+
+  it("cerrar antes de descargar no monta después ni altera la tarjeta reabierta", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const montar = vi.fn();
+    let resolver!: (v: { montar: typeof montar }) => void;
+    registrarVistasPrevias(() => new Promise<{ montar: typeof montar }>((r) => { resolver = r; }));
+    const panel = panelDe([fila()]);
+    const tarjeta = tarjetaDe(panel, "race");
+    m.armarVistasPrevias(panel);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    m.pararVistasPrevias();
+    m.armarVistasPrevias(panel);
+    resolver({ montar });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(montar).not.toHaveBeenCalled();
+    expect(tarjeta.querySelector("canvas")).toBeNull();
+    for (const img of tarjeta.querySelectorAll("img")) expect(img.style.display).toBe("");
+  });
+
+  it("si sale mientras carga nace pausada, reanuda al volver y cierra una sola vez", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const control = { parar: vi.fn(), pausar: vi.fn(), reanudar: vi.fn() };
+    const montar = vi.fn(() => control);
+    let resolver!: (v: { montar: typeof montar }) => void;
+    registrarVistasPrevias(() => new Promise<{ montar: typeof montar }>((r) => { resolver = r; }));
+    const panel = panelDe([fila()]);
+    const tarjeta = tarjetaDe(panel, "race");
+    m.armarVistasPrevias(panel);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    ioFalso.ultimo!.aviso([tarjeta], false, 0);
+    resolver({ montar });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(control.pausar).toHaveBeenCalledTimes(1);
+    ioFalso.ultimo!.aviso([tarjeta], true, 1);
+    expect(control.reanudar).toHaveBeenCalledTimes(1);
+    m.pararVistasPrevias();
+    m.pararVistasPrevias();
+    expect(control.parar).toHaveBeenCalledTimes(1);
+  });
+
+  it("el registro real no descarga con movimiento reducido ni sin observador", async () => {
+    const m = await espera();
+    const { registrarVistasPrevias } = await import("./vistas-previas");
+    const cargar = vi.fn();
+    registrarVistasPrevias(cargar);
+    const panel = panelDe(SELECTOR.map((game) => fila({ game })));
+    const original = panel.innerHTML;
+    reducido = true;
+    m.armarVistasPrevias(panel);
+    expect(ioFalso.ultimo).toBeNull();
+    reducido = false;
+    vi.stubGlobal("IntersectionObserver", undefined);
+    m.armarVistasPrevias(panel);
+    expect(cargar).not.toHaveBeenCalled();
+    expect(panel.innerHTML).toBe(original);
   });
 
   it("sin vista registrada no cambia nada: la tarjeta queda con su pareja de capturas y sin canvas", async () => {
