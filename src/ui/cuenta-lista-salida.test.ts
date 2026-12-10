@@ -545,7 +545,7 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
   });
 
-  it("sin conexión, una lectura vencida durante la activación no cambia la acción: el voto sigue y es uno solo", async () => {
+  it("sin conexión, una lectura vencida durante la activación avisa en el pie sin cambiar la acción: el voto sigue y es uno solo", async () => {
     const reg: Registro = [];
     const cf = cuentaFalsa(reg);
     activarColgada(cf, reg);
@@ -553,17 +553,73 @@ describe("el camino directo: la salida a los 45 segundos y nada se corta", () =>
     await tocar();
     cf.cuenta.estadoOficial.mockImplementation(() => new Promise<Est>(() => undefined));
     await vi.advanceTimersByTimeAsync(5_000);
+    const lineaDeSiempre = t("clActivarLento");
+    const accionAntes = principal().dataset.accion;
+    const enfocadoAntes = document.activeElement;
     const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     window.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(12_000);
-    // Ni falla ni Probar de nuevo: con el voto sin resolver, la principal sigue ocupada y nada invita a votar otra vez.
+    // El aviso de red va en la línea de estado del pie: la principal sigue ocupada y nada invita a votar otra vez.
     expect(errores()).toBe(0);
-    expect(alerta()).not.toContain(t("clErrRed"));
+    expect(pie()).toBe(t("clSinRedEspera"));
     expect(principal().disabled).toBe(true);
+    expect(principal().dataset.accion).toBe(accionAntes);
     expect(principal().dataset.accion).not.toBe("leer");
+    expect(document.activeElement).toBe(enfocadoAntes);
     // Recargar sin conexión sigue sin ofrecerse, como antes.
     expect(recargarDelPaso()).toBeNull();
     expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+    // Vuelve la red: la línea se quita en el acto y vuelve la de lo que corre, sin tocar la principal ni el foco.
+    enLinea.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+    expect(pie()).toBe(lineaDeSiempre);
+    expect(pie()).not.toBe(t("clSinRedEspera"));
+    expect(principal().disabled).toBe(true);
+    expect(principal().dataset.accion).toBe(accionAntes);
+    expect(document.activeElement).toBe(enfocadoAntes);
+    expect(cf.cuenta.activarCuenta).toHaveBeenCalledTimes(1);
+    enLinea.mockRestore();
+  });
+
+  it("sin conexión desde el primer segundo, el aviso sale mientras gira y no queda pegado en la falla que sigue", async () => {
+    const reg: Registro = [];
+    const cf = cuentaFalsa(reg);
+    const d = diferido<ResultadoDeActivar>();
+    cf.cuenta.activarCuenta.mockImplementation(() => (reg.push("activarCuenta"), d.p));
+    await abrir(servidorFalso(reg, { acceso: "cupon" }), cf);
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await tocar();
+    expect(principal().disabled).toBe(true);
+    expect(pie()).toBe(t("clSinRedEspera"));
+    // La activación falla con la red todavía caída: es el repintado en que la espera termina. Nada gira, y el aviso no queda.
+    d.mal(new Error("SDK_NETWORK_TIMEOUT"));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(pie()).not.toBe(t("clSinRedEspera"));
+    expect(alerta()).toContain(t("clErrRed"));
+    expect(principal().dataset.accion).toBe("leer");
+    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+    expect(principal().disabled).toBe(false);
+    // Pasados los 45 s, con la falla a la vista, sigue sin aparecer.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(pie()).not.toBe(t("clSinRedEspera"));
+    enLinea.mockRestore();
+  });
+
+  it("sin conexión y con la cuenta que ya quedó lista, la vista final no lleva el aviso", async () => {
+    const reg: Registro = [];
+    const cf = cuentaFalsa(reg);
+    const d = diferido<ResultadoDeActivar>();
+    cf.cuenta.activarCuenta.mockImplementation(() => (reg.push("activarCuenta"), d.p));
+    await abrir(servidorFalso(reg, { acceso: "cupon" }), cf);
+    await tocar();
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    window.dispatchEvent(new Event("offline"));
+    expect(pie()).toBe(t("clSinRedEspera"));
+    cf.estado.est = { ...cf.estado.est, activacion: "lista" };
+    d.ok("activada");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(parteActual()).toBe("proteger");
+    expect(pie()).not.toBe(t("clSinRedEspera"));
     enLinea.mockRestore();
   });
 

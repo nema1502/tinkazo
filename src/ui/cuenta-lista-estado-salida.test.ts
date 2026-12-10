@@ -268,3 +268,61 @@ describe("la salida de una espera larga", () => {
     }
   });
 });
+
+describe("sin conexión mientras algo gira (issue 317)", () => {
+  const sinRed = (e: EntradaVista): Vista => vistaDe({ ...e, sinConexion: true });
+  const CEDEN = ["clActivarHaciendo", "clActivarLento", "altaRevisando"];
+
+  it("solo cambia la línea del pie, y solo si algo gira con salida y la línea no es más específica", () => {
+    let cambiadas = 0;
+    let conservadas = 0;
+    for (const e of MUESTRA) {
+      const v = vistaDe(e);
+      const r = sinRed(e);
+      const ctx = JSON.stringify(e);
+      const gira = esperaDelPaso(e, v);
+      const cede = v.estado === null || CEDEN.includes(v.estado.clave);
+      if (gira && cede) {
+        cambiadas++;
+        expect(r.estado, ctx).toEqual({ clave: "clSinRedEspera" });
+      } else {
+        // Una falla, una caja de Probar de nuevo, una vista final o una línea más específica: nada cambia.
+        if (gira) conservadas++;
+        expect(r, ctx).toEqual(v);
+      }
+      // La acción principal, las cajas y las salidas son las mismas en todos los casos.
+      expect({ ...r, estado: null }, ctx).toEqual({ ...v, estado: null });
+    }
+    expect(cambiadas).toBeGreaterThan(100);
+    expect(conservadas).toBeGreaterThan(0);
+  });
+
+  it("con una salida a la vista (hora pasada), el aviso de sin conexión no pisa la línea de la salida", () => {
+    for (const e of MUESTRA) {
+      for (const demora of ["recargar", "pedido"] as const) {
+        expect(vistaDe({ ...e, demora, sinConexion: true }), `${demora} ${JSON.stringify(e)}`).toEqual(con(e, demora));
+      }
+    }
+  });
+
+  it("una falla y la vista final nunca reciben la línea", () => {
+    const falla: EntradaVista = { ...base, falla: "red" };
+    expect(esperaDelPaso(falla, vistaDe(falla))).toBe(false);
+    expect(sinRed(falla)).toEqual(vistaDe(falla));
+    const lista: EntradaVista = { ...base, activacion: "lista", proteccion: "lista" };
+    expect(vistaDe(lista).final).toBe(true);
+    expect(sinRed(lista)).toEqual(vistaDe(lista));
+    // Cerrando la sesión no es una espera con salida.
+    const cerrando: EntradaVista = { ...base, corre: "cerrando" };
+    expect(sinRed(cerrando)).toEqual(vistaDe(cerrando));
+  });
+
+  it("una línea más específica que la de lo que corre se conserva", () => {
+    const pagando: EntradaVista = { ...base, activacion: "lista", corre: "revisando", acceso: conAcceso({ pago: { ...pagoInicial("es", ALTA), fase: "pagando", orden: ORDEN, buscando: true } }) };
+    expect(sinRed(pagando)).toEqual(vistaDe(pagando));
+    const aviso: EntradaVista = { ...base, corre: "activando", aviso: "clErrTarda" };
+    const v = vistaDe(aviso);
+    expect(v.estado?.clave).toBe("clActivarHaciendo");
+    expect(sinRed(aviso).estado).toEqual({ clave: "clSinRedEspera" });
+  });
+});

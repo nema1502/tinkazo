@@ -845,10 +845,15 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     return "recargar";
   }
 
-  /** Lo que la entrada dice de la espera: la salida de ahora, o nada (sin decirlo, no hay salida). */
-  const demoraEnLaEntrada = (): { demora?: "recargar" | "pedido" } => {
+  /**
+   * Lo que la entrada dice de la espera: la salida de ahora, o que no hay conexión, o nada. Sin conexión no hay salida
+   * (así lo acepta el diseño), pero el pie lo dice para que el paso no quede girando en silencio. La vista lo usa solo si
+   * algo gira de verdad en este cuadro: no depende del reloj de la espera, que se actualiza después de armarla.
+   */
+  const demoraEnLaEntrada = (): { demora?: "recargar" | "pedido"; sinConexion?: boolean } => {
     const d = demoraDeAhora();
-    return d ? { demora: d } : {};
+    if (d) return { demora: d };
+    return sinConexion() ? { sinConexion: true } : {};
   };
 
   const entrada = (): EntradaVista => ({
