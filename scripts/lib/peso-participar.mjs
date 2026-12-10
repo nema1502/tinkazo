@@ -82,10 +82,10 @@ const KB = 1024;
  * conexión, y la vista para armar campañas, con su módulo. La sala que ya no existe y que el celular recuerda se sigue pintando
  * desde la entrada: quien vuelve con mala señal la ve sin otra descarga. Y si el trozo de después falla dos veces seguidas con
  * la red andando y una pantalla esperándolo, la página se pide a sí misma y, si contesta y la persona no está en medio de algo,
- * recarga una vez. Medido sobre el sitio construido, la entrada pasó de 16.532 a 16.117 bytes y el código del celular de
- * 31.009 a 30.594: los topes quedan en esa medida con el margen chico de siempre, por debajo de los de antes del issue (16,2 y
+ * recarga una vez. Medido sobre el sitio construido, la entrada pasó de 16.541 a 16.119 bytes y el código del celular de
+ * 31.020 a 30.598: los topes quedan en esa medida con el margen chico de siempre, por debajo de los de antes del issue (16,2 y
  * 30,3 KB). La comprobación antes de recargar suma 93 bytes a la entrada, y por ella su tope queda en 15,8 KB y no en 15,7. El
- * trozo de después pesa 1.343 bytes y tiene su propio tope, porque lo baja todo celular. Lo que se sume a esas pantallas va en
+ * trozo de después pesa 1.341 bytes y tiene su propio tope, porque lo baja todo celular. Lo que se sume a esas pantallas va en
  * su trozo, y lo que se sume a la entrada se baja a pedido o reemplaza a algo que salga.
  */
 export const TOPES = {
