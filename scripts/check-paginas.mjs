@@ -12,6 +12,12 @@
  * ninguna pieza se ve, y con ellas cada una se ve donde va
  * (`lib/entrada-empresas.mjs`).
  *
+ * El pie de hoy (issue 266) lleva cinco enlaces a la vista y el resto plegado en
+ * un `<details>` con el título Más páginas, que sigue en el HTML para los
+ * buscadores: se exige que el pie lleve a todas las páginas y que cada enlace
+ * mida 44 px, y los de adentro se miden con el plegado abierto, que cerrado un
+ * enlace escondido mide 0 px y no se distingue de uno que se rompió.
+ *
  * Uso:
  *   pnpm preview &                     # sirve dist/ en :4173
  *   node scripts/check-paginas.mjs     # o: pnpm check:paginas
@@ -99,6 +105,18 @@ const check = (ok, que, detalle = "") => {
   console.log(`  ${ok ? "✓" : "✗"} ${que}${detalle ? ` · ${detalle}` : ""}`);
 };
 
+/**
+ * Abre el resto del pie, que va plegado en un `<details>` (issue 266), y dice cuántos plegados había.
+ * Cerrado, lo de adentro mide 0 px de alto: un enlace escondido no se distingue de uno roto. Se mide
+ * abierto, como lo abre quien busca una página.
+ */
+const abrirElPlegado = (page) =>
+  page.eval(`(() => {
+    const plegados = [...document.querySelectorAll('footer .pies details')];
+    for (const d of plegados) d.open = true;
+    return plegados.length;
+  })()`);
+
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width: 1280, height: 900 });
 try {
   for (const p of PAGINAS) {
@@ -138,6 +156,13 @@ try {
       // sí, sin reintento y con diez recargas sin caché, la mira
       // check-tema-capturas.mjs.
       await page.waitFor("[...document.images].every((i) => i.complete)", 10000);
+      // Primero se cuentan los enlaces que se ven con el pie cerrado, que son los cinco del issue 266, y
+      // después se abre el resto: lo de adentro no tiene alto hasta que el plegado se abre, y el blanco de
+      // toque de 44 px se mide ahí, como lo mide una persona que busca una página.
+      const aLaVista = await page.eval(
+        "[...document.querySelectorAll('.pies > a')].filter((a) => a.getClientRects().length > 0).length",
+      );
+      const plegados = await abrirElPlegado(page);
       const mirar = async () => JSON.parse(await page.eval(`JSON.stringify((() => {
         const pedidas = [...document.images];
         const rotas = pedidas.filter((i) => i.complete && i.naturalWidth === 0)
@@ -183,6 +208,13 @@ try {
       const faltan = PAGINAS.filter((p) => !r.enlaces.includes(`/${p}.html`));
       const propios = sinEmpresas(r.enlaces);
       check(faltan.length === 0 && propios.length === PAGINAS.length + 3, `${etiqueta}: el pie lleva a todas`, faltan.length ? `falta ${faltan.join(", ")}` : `${propios.length} enlaces y ${r.enlaces.length - propios.length} a la campaña`);
+      // Cinco a la vista, que sin las campañas abiertas son cuatro: Para empresas no se ve, no se esconde un
+      // enlace de más. El resto, adentro del plegado, se cuenta con el pie abierto.
+      check(
+        plegados === 1 && aLaVista >= 4 && aLaVista <= 5 && r.enlaces.length > aLaVista,
+        `${etiqueta}: cinco enlaces a la vista y el resto plegado`,
+        `${aLaVista} a la vista, ${plegados} plegado y ${r.enlaces.length} en total`,
+      );
       const empresas = evaluarEntradaEmpresas(JSON.parse(await page.eval(SONDA_ENTRADA_EMPRESAS)));
       check(empresas.ok, `${etiqueta}: la entrada de las empresas, en la cabecera y en el pie`, empresas.detalle);
       if (como === "celular") check(r.toque, `${etiqueta}: blancos de toque de 44 px`);
@@ -216,6 +248,7 @@ try {
       // terminen, hasta 10 segundos. La que sigue sin terminar se cuenta
       // aparte, como colgada, y no como rota.
       await page.waitFor("[...document.images].every((i) => i.complete)", 10000);
+      await abrirElPlegado(page);
       const r = JSON.parse(await page.eval(`JSON.stringify((() => {
         const pedidas = [...document.images];
         const rotas = pedidas.filter((i) => i.complete && i.naturalWidth === 0)
