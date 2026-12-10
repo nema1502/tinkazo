@@ -135,10 +135,24 @@ describe("los interruptores de la decoración", () => {
 describe("el temblor de los botones del hero", () => {
   beforeEach(() => forzarAtencion("temblor", true));
 
+  /**
+   * Cada temblor que arranca una prueba se suelta al terminarla: si no, sus escuchas quedan en el documento y, en la
+   * prueba siguiente, un toque o un cambio de pestaña lo vuelven a armar.
+   */
+  const limpiezas: (() => void)[] = [];
+  function iniciar(): () => void {
+    const limpiar = iniciarTemblorHero();
+    limpiezas.push(limpiar);
+    return limpiar;
+  }
+  afterEach(() => {
+    for (const limpiar of limpiezas.splice(0)) limpiar();
+  });
+
   it("tras ~8 s de inactividad tiemblan los dos, y la sacudida se corta sola y rearma", () => {
     armarHero();
     const [cta, ensayo] = ([...document.querySelectorAll("[data-cta-entrar], [data-entrar-ensayo]")] as [HTMLElement, HTMLElement]);
-    const limpiar = iniciarTemblorHero();
+    const limpiar = iniciar();
     vi.advanceTimersByTime(7990);
     expect(cta.classList.contains("temblor")).toBe(false);
     vi.advanceTimersByTime(10);
@@ -156,7 +170,7 @@ describe("el temblor de los botones del hero", () => {
   it("cualquier interacción corta el temblor en el acto y rearma el temporizador", () => {
     armarHero();
     const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
-    iniciarTemblorHero();
+    iniciar();
     vi.advanceTimersByTime(8000);
     expect(cta.classList.contains("temblor")).toBe(true);
     document.dispatchEvent(new Event("pointermove"));
@@ -184,7 +198,7 @@ describe("el temblor de los botones del hero", () => {
   it("tiembla pocas veces y no sin fin: quieta la página un buen rato, se detiene y no deja temporizadores", () => {
     armarHero();
     const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
-    iniciarTemblorHero();
+    iniciar();
     expect(contarSacudidas(cta, 120000)).toBe(TEMBLOR_VECES);
     expect(TEMBLOR_VECES).toBeGreaterThanOrEqual(1);
     expect(TEMBLOR_VECES).toBeLessThanOrEqual(3);
@@ -195,7 +209,7 @@ describe("el temblor de los botones del hero", () => {
   it("las interacciones no le devuelven las sacudidas gastadas: el tope es por página", () => {
     armarHero();
     const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
-    iniciarTemblorHero();
+    iniciar();
     let veces = 0;
     for (let i = 0; i < 10; i++) {
       veces += contarSacudidas(cta, 9000);
@@ -212,7 +226,7 @@ describe("el temblor de los botones del hero", () => {
       `</div></section>`;
     const seccion = document.querySelector("section") as HTMLElement;
     const [cta, ensayo] = [...document.querySelectorAll<HTMLElement>("[data-cta-entrar], [data-entrar-ensayo]")] as [HTMLElement, HTMLElement];
-    iniciarTemblorHero();
+    iniciar();
     expect(contarSacudidas(cta, 60000)).toBe(0);
     expect(ensayo.classList.contains("temblor")).toBe(false);
     // Con el atributo hidden pasa lo mismo.
@@ -235,7 +249,7 @@ describe("el temblor de los botones del hero", () => {
     let arriba: Element = capa;
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => arriba });
     try {
-      iniciarTemblorHero();
+      iniciar();
       expect(contarSacudidas(cta, 60000)).toBe(0);
       // Se va la capa: el botón queda arriba, y tiembla.
       arriba = cta.querySelector(".cta-t") as Element;
@@ -249,10 +263,147 @@ describe("el temblor de los botones del hero", () => {
   it("con movimiento reducido no tiembla nunca, ni arma temporizadores", () => {
     h.reduce = true;
     armarHero();
-    iniciarTemblorHero();
+    iniciar();
     vi.advanceTimersByTime(60000);
     for (const b of document.querySelectorAll<HTMLElement>(".hero-ctas *")) expect(b.classList.contains("temblor")).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("el movimiento reducido pedido con la página abierta se respeta en la sacudida siguiente, y el temblor suelta todo", () => {
+    armarHero();
+    const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+    iniciar();
+    expect(contarSacudidas(cta, 9000)).toBe(1);
+    // La persona pide poco movimiento con la página abierta: la sacudida que seguía no llega, y no queda nada armado.
+    h.reduce = true;
+    expect(contarSacudidas(cta, 60000)).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    // Ni un toque lo vuelve a armar: las escuchas se soltaron.
+    h.reduce = false;
+    document.dispatchEvent(new Event("pointermove"));
+    expect(vi.getTimerCount()).toBe(0);
+    expect(contarSacudidas(cta, 30000)).toBe(0);
+  });
+
+  describe("en la demo no tiembla nada", () => {
+    /** La portada y el recuadro del final de la demo (index.html, `.demo-fin`), que la demo deja a la vista. */
+    function armarConDemoFin(): HTMLElement[] {
+      armarHero();
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        `<div class="demo-fin"><div class="hero-ctas"><a class="primary cta" href="/#sortear" data-cta-entrar data-cta-corto><span class="cta-t">Entrar</span></a></div></div>`,
+      );
+      return [...document.querySelectorAll<HTMLElement>("[data-cta-entrar], [data-entrar-ensayo]")];
+    }
+
+    afterEach(() => {
+      delete document.body.dataset.demo;
+      history.replaceState(null, "", "/");
+    });
+
+    it("con body[data-demo] ni el botón del recuadro del final ni el de la portada tiemblan, y no se arma nada", () => {
+      document.body.dataset.demo = "1";
+      const botones = armarConDemoFin();
+      expect(botones).toHaveLength(3);
+      iniciar();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(60000);
+      for (const b of botones) expect(b.classList.contains("temblor")).toBe(false);
+    });
+
+    it("con ?demo= en la dirección tampoco, aunque la marca del body todavía no esté", () => {
+      history.replaceState(null, "", "/?demo=race&lead=3");
+      const botones = armarConDemoFin();
+      iniciar();
+      expect(vi.getTimerCount()).toBe(0);
+      vi.advanceTimersByTime(60000);
+      for (const b of botones) expect(b.classList.contains("temblor")).toBe(false);
+    });
+
+    it("si la marca de la demo llega con el temblor ya armado, la sacudida no sale y se suelta todo", () => {
+      const botones = armarConDemoFin();
+      iniciar();
+      document.body.dataset.demo = "1";
+      vi.advanceTimersByTime(60000);
+      for (const b of botones) expect(b.classList.contains("temblor")).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe("con la pestaña en segundo plano", () => {
+    let visibilidad: DocumentVisibilityState = "visible";
+    /** La pestaña cambia de estado y el navegador avisa, como al ir a otra pestaña y volver. */
+    function pestana(estado: DocumentVisibilityState, avisar = true): void {
+      visibilidad = estado;
+      if (avisar) document.dispatchEvent(new Event("visibilitychange"));
+    }
+
+    beforeEach(() => {
+      visibilidad = "visible";
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibilidad });
+    });
+    afterEach(() => {
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    });
+
+    it("abierta de fondo (un enlace desde un chat) no gasta ninguna sacudida, y al volver espera los ~8 s enteros", () => {
+      visibilidad = "hidden";
+      armarHero();
+      const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+      iniciar();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(contarSacudidas(cta, 60000)).toBe(0);
+      pestana("visible");
+      expect(contarSacudidas(cta, 7900)).toBe(0);
+      expect(contarSacudidas(cta, 200)).toBe(1);
+      // Con su tope entero: la que se gastó de fondo no existió.
+      expect(contarSacudidas(cta, 120000)).toBe(TEMBLOR_VECES - 1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("si se va a otra pestaña a mitad de la espera, se corta, no cuenta y vuelve a empezar al volver", () => {
+      armarHero();
+      const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+      iniciar();
+      vi.advanceTimersByTime(5000);
+      pestana("hidden");
+      expect(vi.getTimerCount()).toBe(0);
+      expect(contarSacudidas(cta, 60000)).toBe(0);
+      pestana("visible");
+      expect(contarSacudidas(cta, 120000)).toBe(TEMBLOR_VECES);
+    });
+
+    it("aunque el aviso del cambio no llegue, oculta no cuenta: la sacudida espera a que la pestaña vuelva", () => {
+      armarHero();
+      const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+      iniciar();
+      pestana("hidden", false);
+      expect(contarSacudidas(cta, 60000)).toBe(0);
+      pestana("visible");
+      expect(contarSacudidas(cta, 120000)).toBe(TEMBLOR_VECES);
+    });
+
+    it("gastadas las sacudidas, ir y volver de la pestaña no arma nada: la escucha se soltó", () => {
+      armarHero();
+      const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+      iniciar();
+      expect(contarSacudidas(cta, 120000)).toBe(TEMBLOR_VECES);
+      pestana("hidden");
+      pestana("visible");
+      expect(vi.getTimerCount()).toBe(0);
+      expect(contarSacudidas(cta, 60000)).toBe(0);
+    });
+
+    it("la limpieza suelta también la escucha de la pestaña", () => {
+      armarHero();
+      const cta = document.querySelector("[data-cta-entrar]") as HTMLElement;
+      const limpiar = iniciar();
+      limpiar();
+      pestana("hidden");
+      pestana("visible");
+      expect(vi.getTimerCount()).toBe(0);
+      expect(contarSacudidas(cta, 60000)).toBe(0);
+    });
   });
 });
 

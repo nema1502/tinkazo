@@ -7,8 +7,8 @@
  *
  * Las piezas:
  * - `iniciarTemblorHero`: el botón principal de la portada (y el par del cierre)
- *   tiembla sutilmente tras ~8 s sin interactuar, pocas veces por página y solo
- *   si se ve; cualquier interacción corta el ciclo y lo rearma.
+ *   tiembla sutilmente tras ~8 s sin interactuar, pocas veces por página, solo
+ *   si se ve y nunca en la demo; cualquier interacción corta el ciclo y lo rearma.
  * - `iniciarDestelloPie`: cada ~4 s un brillo cruza el badge del pie de la
  *   página (el «sello» de la marca), en ~0,8 s, y se apaga solo.
  * - `iniciarHoverVivo`: la captura de la tarjeta bajo el mouse se mueve suave
@@ -46,8 +46,8 @@ export type PiezaDeAtencion = "pase" | "temblor" | "destello" | "hoverVivo";
  *   solo. Arreglado (issue 71): la elegida nunca va hacia atrás. Prendido.
  * - temblor: volvía cada 8,6 s sin fin, también en el recuadro del final de la
  *   demo y sobre la portada oculta, y una sacudida se lee como un error.
- *   Arreglado (issue 71): `TEMBLOR_VECES` por página, y solo si el botón se
- *   ve. Prendido.
+ *   Arreglado (issue 71): `TEMBLOR_VECES` por página, solo si el botón se ve
+ *   y la pestaña está adelante, y nunca en la demo. Prendido.
  * - destello: en el tema claro es una mancha gris sobre el texto del pie, y
  *   corre cada 4 s en todas las páginas, también tapado por el show.
  * - hoverVivo: al crecer la captura, su borde de abajo baja y engorda, en la
@@ -117,14 +117,24 @@ function seVe(b: HTMLElement): boolean {
 }
 
 /**
+ * ¿Es la demostración (`?demo=`, que `main.ts` marca en `body[data-demo]`)? Ahí no tiembla nada: ni el botón del
+ * recuadro del final (`.demo-fin`), que la demo deja a la vista, ni el de la portada.
+ */
+function enDemo(): boolean {
+  return document.body.dataset.demo === "1" || new URLSearchParams(location.search).has("demo");
+}
+
+/**
  * El botón principal de la portada (y el par del cierre) tiembla cuando nadie interactúa hace
- * ~8 s: una sacudida corta, y se vuelve a armar, hasta `TEMBLOR_VECES` en toda la página
- * (también en el recuadro del final de la demo). Cualquier interacción corta el ciclo en el
- * acto. Solo tiemblan los botones que se ven (`seVe`): con la portada oculta o tapada no se
- * sacude nada ni se gasta una vez. Devuelve la limpieza.
+ * ~8 s: una sacudida corta, y se vuelve a armar, hasta `TEMBLOR_VECES` en toda la página.
+ * Cualquier interacción corta el ciclo en el acto. Solo cuenta una sacudida que alguien puede
+ * ver: con la portada oculta o tapada (`seVe`), o con la pestaña en segundo plano, no se sacude
+ * nada ni se gasta una vez, y al volver a la pestaña la espera de ~8 s empieza de cero. En la
+ * demo no tiembla nada. El movimiento reducido se mira al arrancar y en cada sacudida: pedido
+ * con la página abierta, el temblor se calla y suelta todo. Devuelve la limpieza.
  */
 export function iniciarTemblorHero(raiz: ParentNode = document): () => void {
-  if (!atencionPrendida("temblor") || movimientoReducido()) return () => undefined;
+  if (!atencionPrendida("temblor") || movimientoReducido() || enDemo()) return () => undefined;
   const botones = (): HTMLElement[] => [...raiz.querySelectorAll<HTMLElement>(BOTONES_HERO)];
   let tArmado = 0;
   let tSacudida = 0;
@@ -144,12 +154,20 @@ export function iniciarTemblorHero(raiz: ParentNode = document): () => void {
       soltar();
       return;
     }
+    // Con la pestaña en segundo plano no corre nada: la rearma la vuelta (`visibilitychange`, en `tipos`).
+    if (document.visibilityState !== "visible") return;
     tArmado = window.setTimeout(sacudir, TEMBLOR_TRAS_MS);
   };
   const sacudir = (): void => {
     tArmado = 0;
-    // La portada puede estar oculta o tapada (la herramienta, la espera, el show): no tiembla nada que no se ve.
-    const visibles = botones().filter(seVe);
+    // La demo, o el movimiento reducido pedido con la página abierta: no tiembla más, y se suelta todo.
+    if (movimientoReducido() || enDemo()) {
+      soltar();
+      return;
+    }
+    // La portada puede estar oculta o tapada (la herramienta, la espera, el show), o la pestaña en segundo plano aunque
+    // su aviso no haya llegado: no tiembla nada que no se ve, y no se gasta una vez.
+    const visibles = document.visibilityState === "visible" ? botones().filter(seVe) : [];
     if (!visibles.length) {
       armar();
       return;
@@ -166,7 +184,8 @@ export function iniciarTemblorHero(raiz: ParentNode = document): () => void {
     cortar();
     armar();
   };
-  const tipos = ["pointermove", "pointerdown", "keydown", "wheel", "click"] as const;
+  // Ir a otra pestaña y volver también corta y rearma: de fondo no se arma nada (`armar`), y al volver la espera empieza de cero.
+  const tipos = ["pointermove", "pointerdown", "keydown", "wheel", "click", "visibilitychange"] as const;
   const soltar = (): void => {
     for (const tipo of tipos) document.removeEventListener(tipo, alInteraccion, { capture: true });
   };
