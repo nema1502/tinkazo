@@ -628,7 +628,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
    *
    * La red puede decir que anda y no entregar nada (un wifi sin salida, un portal cautivo, un 3G que no carga). Recargar ahí
    * cambiaría la espera por la página de error del navegador. Por eso antes la página se pide a sí misma, sin caché y esperando
-   * `TOPE_DE_LA_COMPROBACION_MS` como mucho, y recarga solo si contestó bien. Recién entonces pone la marca. Si no contestó,
+   * `TOPE_DE_LA_COMPROBACION_MS` como mucho, y recarga solo si contestó bien. Recién entonces pone la marca. Tampoco recarga con
+   * la tarjeta de confirmar el correo en curso, que perdería el código escrito o el desbloqueo a medias. En todos esos casos
    * siguen los reintentos de siempre y se vuelve a probar en la falla siguiente.
    */
   async function recargarUnaVez(): Promise<void> {
@@ -639,9 +640,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     try {
       if (
         sessionStorage.getItem(marcaDeRecarga) === null
+        && !tarjeta?.enCurso()
         && (await fetch(location.href, { method: "HEAD", cache: "no-store", signal: corte.signal })).ok
-        // Mientras se comprobaba pudo bajar el trozo o cambiar la pantalla: se mira de nuevo.
-        && !despues && !desmontado && esperaElTrozo()
+        // Mientras se comprobaba pudo bajar el trozo, cambiar la pantalla o empezar la tarjeta: se mira de nuevo. Recibir (y la
+        // comparación de la sesión que hace antes de ir) vive en el trozo: si la persona lo tocó, el trozo ya bajó y no se recarga.
+        && !despues && !desmontado && esperaElTrozo() && !tarjeta?.enCurso()
       ) {
         sessionStorage.setItem(marcaDeRecarga, "1");
         (deps.recargar ?? (() => location.reload()))();

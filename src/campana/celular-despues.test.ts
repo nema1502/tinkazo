@@ -5,7 +5,8 @@
  * como siempre: la lista cierra, el resultado llega y queda a la vista la espera, sin una pantalla en blanco ni un error y con
  * las mismas consultas a la sala que con el trozo bajado. Cuando la red vuelve, el trozo baja y aparece el resultado con su
  * festejo. Si con la red andando el trozo falla dos veces seguidas con una pantalla esperándolo, la página recarga una sola vez:
- * antes se pide a sí misma y recarga solo si contesta bien. Con una sala, un trozo y una página de mentira: nada sale a la red.
+ * antes se pide a sí misma y recarga solo si contesta bien, y nunca con la persona en medio de algo. Con una sala, un trozo y una
+ * página de mentira: nada sale a la red.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -15,13 +16,14 @@ import {
   ESPERA_SIN_AVISO_DE_CALMA_MS,
   TOPE_DE_LA_COMPROBACION_MS,
   TOPE_DEL_REINTENTO_MS,
+  type AccionesDeLaCuenta,
   type BotonDeGoogle,
   type DepsDelCelular,
   type EstadoPropio,
   type EstadoPublico,
   type Fase,
 } from "./celular";
-import { AHORA, CUENTA, OTRA_CUENTA, SESION, pasar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
+import { AHORA, CUENTA, OTRA_CUENTA, SESION, asentar, lectura, lecturasDe, pasar, prepararCelular, propio, publico, type Mundo } from "./celular-falso";
 import * as despuesDeVerdad from "./despues";
 import { guardarMemoria, SIN_CUENTA, type MemoriaDeCampana } from "./memoria";
 import { pintarAviso } from "./piezas";
@@ -435,6 +437,108 @@ describe("si el trozo sigue sin bajar con la red andando, la página recarga una
     await pasar(2 * ESPERA_DEL_REINTENTO_MS);
     expect(enVilo.pedido).toHaveBeenCalledTimes(2);
     expect(recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("con la tarjeta de confirmar el correo en curso no recarga: lo deja para la falla siguiente", async () => {
+    const enVilo = comprobacionEnVilo();
+    let fallarElCodigo: (error: Error) => void = () => undefined;
+    const acciones: AccionesDeLaCuenta = {
+      puedeDesbloqueo: vi.fn(async () => false),
+      mandarCodigo: vi.fn(() => new Promise<void>((_resolver, rechazar) => {
+        fallarElCodigo = rechazar;
+      })),
+      confirmarCodigo: vi.fn(async () => lectura("lista", { protegida: true, correoDeLaSesionConfirmado: true })),
+      usarDesbloqueo: vi.fn(async () => false),
+      alCambiar: vi.fn(() => () => undefined),
+    };
+    const red = trozoConRed();
+    const sala = salaDeMentira({ gano: true });
+    const recargar = vi.fn();
+    const mundo = await prepararCelular({
+      sesion: async () => SESION,
+      yo: sala.yo,
+      resultado: sala.resultado,
+      bajarDespues: red.pedido,
+      cuenta: { leer: lecturasDe(lectura("falta", { puedeMandar: true, correoTapado: "a•••@ejemplo.com" })), confirmar: async () => acciones },
+      ...conMemoria(recargar),
+    });
+    red.cortar();
+    // En la espera aparece la tarjeta, todavía sin tocar.
+    const tarjeta = mundo.raiz.querySelector<HTMLElement>("#cmp-cuenta") as HTMLElement;
+    await vi.waitFor(() => expect(tarjeta.querySelector(".primary")).not.toBeNull());
+    for (const fase of ["cerrada", "sellada", "sorteada"] as const) {
+      sala.pasarA(fase);
+      await mundo.disparar(15_000);
+    }
+    // Llegó el resultado sin el trozo: dos fallas, y la página se está comprobando.
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(enVilo.pedido).toHaveBeenCalledTimes(1);
+    // Mientras tanto la persona pide el código: la tarjeta queda en curso, esperando el correo.
+    tarjeta.querySelector<HTMLButtonElement>(".primary")?.click();
+    await pasar(100);
+    expect(acciones.mandarCodigo).toHaveBeenCalledTimes(1);
+    expect(tarjeta.hidden).toBe(false);
+    // La página contesta bien, pero no recarga: se llevaría el código a medias.
+    enVilo.contestar(true);
+    await pasar(0);
+    expect(recargar).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+    // Con la tarjeta en curso, las fallas siguientes ni siquiera piden la página.
+    await pasar(2 * ESPERA_DEL_REINTENTO_MS);
+    expect(red.pedido.mock.calls.length).toBeGreaterThan(3);
+    expect(enVilo.pedido).toHaveBeenCalledTimes(1);
+    expect(recargar).not.toHaveBeenCalled();
+    // El pedido del código falla y la tarjeta queda libre: en la falla siguiente la página se comprueba y recarga, una vez.
+    fallarElCodigo(new Error("sin respuesta"));
+    await pasar(4 * ESPERA_DEL_REINTENTO_MS);
+    expect(enVilo.pedido).toHaveBeenCalledTimes(2);
+    expect(recargar).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(MARCA)).toBe("1");
+  });
+
+  it("con Recibir en curso no recarga: si el trozo baja mientras se comprueba la página, la respuesta no se lleva Ganaste", async () => {
+    const enVilo = comprobacionEnVilo();
+    const red = trozoConRed();
+    red.cortar();
+    const recargar = vi.fn();
+    const recibir = vi.fn();
+    let decir: (quien: "si") => void = () => undefined;
+    const laSesionEs = vi.fn(() => new Promise<"si" | "otra" | "no-se-sabe">((resolver) => {
+      decir = resolver;
+    }));
+    const mundo = await prepararCelular({
+      memoria: memoriaDe({ fase: "sorteada", resultado: "gano" }),
+      sala: SALA,
+      publico: async () => ({ ...publico(), fase: "sorteada" }),
+      yo: async () => ({ ...propio("sorteada"), gano: true }),
+      bajarDespues: red.pedido,
+      recargar,
+      recibir,
+      cuenta: { leer: async () => lectura("lista", { protegida: true, correoDeLaSesionConfirmado: true }), laSesionEs },
+    });
+    await pasar(50);
+    // Con Ganaste esperando, el trozo falló dos veces: la página se está comprobando.
+    expect(enVilo.pedido).toHaveBeenCalledTimes(1);
+    // Vuelve la red: el trozo baja y aparece Ganaste, con la comprobación todavía en camino.
+    red.volver();
+    await pasar(ESPERA_DEL_REINTENTO_MS);
+    expect(tituloDe(mundo.raiz, "#cmp-estado")).toBe(es.cpGanaste);
+    // La persona toca Recibir, que antes de ir compara la sesión con la cuenta.
+    const boton = [...mundo.raiz.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === es.cpRecibir);
+    boton?.click();
+    await asentar();
+    expect(boton?.getAttribute("aria-busy")).toBe("true");
+    // La página contesta bien, pero ya no recarga: nada le corta Recibir.
+    enVilo.contestar(true);
+    await pasar(0);
+    expect(recargar).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(MARCA)).toBeNull();
+    // Termina la comparación y Recibir sigue a su destino.
+    await vi.waitFor(() => expect(laSesionEs).toHaveBeenCalledTimes(1));
+    decir("si");
+    await pasar(0);
+    expect(recibir).toHaveBeenCalledTimes(1);
+    expect(recargar).not.toHaveBeenCalled();
   });
 
   it("con la marca de una recarga anterior en esta pestaña no vuelve a recargar", async () => {
