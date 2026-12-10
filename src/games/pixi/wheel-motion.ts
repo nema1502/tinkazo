@@ -56,6 +56,12 @@
  * detrás del trabado el trabado ganaba siempre. Hasta la vuelta 5, en el
  * extremo la forma bajaba hasta 0,49 y la rueda frenaba en seco.
  *
+ * Con la parada falsa pasa lo mismo después de destrabarse: con quien ya ganó,
+ * el avance frena como el último tramo, con la forma de 1 en adelante, y si es
+ * largo se destraba antes, acortando la parada sin mover la hora en que el giro
+ * termina (`soltarDelAmague`, y `destraba` para quien cuenta el show). Sin nadie
+ * tomado, la parada falsa es la de siempre, cuadro por cuadro.
+ *
  * Lo que no se puede esconder: entre la traba y la parada final el tiempo es
  * fijo, así que la velocidad al trabarse crece con lo que falta recorrer
  * después. Un avance largo se traba más rápido que uno corto, y el que se
@@ -108,6 +114,16 @@ const Q_MIN = 1;
 const Q_MAX = 3.5;
 /** En la parada falsa que se queda, la rueda tiembla apenas, sin salir del gajo. */
 export const TIEMBLA = 0.06;
+/**
+ * Con quien ya ganó, después de la parada falsa la rueda se destraba de golpe y frena como el último tramo
+ * (`soltarDelAmague`): la velocidad va como (1 - z)^q - (1 - z)^(q + SUELTA), que sube enseguida y baja con la forma `q`.
+ * Más alto, arranca más de golpe.
+ */
+const SUELTA = 6;
+/** Las formas que puede tomar ese avance: de 1 en adelante, de la más pareja a la que más se apoya al final. */
+const FORMAS_DEL_AVANCE = [1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+/** Lo más corta que puede quedar la parada falsa con quien ya ganó, como parte de la de siempre. */
+export const PAUSA_MINIMA = 0.3;
 
 export interface WheelMotion {
   /** Gajos recorridos desde el arranque hasta la hora `t`. */
@@ -136,6 +152,21 @@ export interface WheelMotion {
    * segunda parte, desde la traba. Sin parada falsa, nunca menos de `Q_MIN`.
    */
   forma: number;
+  /**
+   * Con parada falsa, la hora en que se destraba, en el reloj del giro: la de siempre (`hold + falsa`), o antes si con
+   * quien ya ganó el avance es largo (`soltarDelAmague`). Sin parada falsa, la de siempre, y no se usa.
+   */
+  destraba: number;
+  /**
+   * La forma con que se para del todo: sin parada falsa, `forma`; con parada falsa y sin nadie tomado, 1 (el avance de
+   * siempre baja parejo al final); con quien ya ganó, la del avance después de destrabarse, de 1 en adelante.
+   */
+  formaAlFinal: number;
+  /**
+   * Con quien ya ganó, si el avance después de la parada falsa no entra ni con la parada más corta (`PAUSA_MINIMA`): llega
+   * igual despacio al final, pero frena más que un giro normal. Pasa solo con rachas muy largas de tomados.
+   */
+  amagueApretado: boolean;
 }
 
 export interface WheelMotionInput {
@@ -250,6 +281,67 @@ function enDosPartes(despues: number, L0: number, span: number, Tb: number, Tr: 
   return { q, c: q - 1, vh, p, D, vc: vh * (D / (p * Tr)) ** p, B, L };
 }
 
+/** Con quien ya ganó, el avance después de la parada falsa (`soltarDelAmague`). */
+interface Suelta {
+  /** Cuánto dura la parada falsa: la de siempre, o menos si el avance es largo. */
+  pausa: number;
+  /** La forma con que frena hasta pararse, de 1 en adelante. */
+  q: number;
+  /** Lo que recorre con esa forma, sobre lo que recorrería sin frenar a la velocidad `V` de `V ((1 - z)^q - (1 - z)^(q + SUELTA))`. */
+  K: number;
+  /** Si no entra ni con la parada más corta. */
+  apretado: boolean;
+}
+
+/**
+ * Con quien ya ganó, el avance de `despues` gajos después de la parada falsa puede pasar por encima de una racha de
+ * tomados, y con la parada de siempre quedaba poco tiempo: hasta el 9 de diciembre de 2026 iba como siempre, una joroba
+ * en tiempo fijo, y frenaba en seco (hasta 41,6 gajos por segundo cada segundo en un Siguiente premio y 53,5 en la cadena,
+ * y 0,2 s antes de pararse a 8,1 y 9,6 gajos por segundo). Ahora se destraba de golpe y frena como el último tramo, con la
+ * forma de 1 en adelante: la velocidad va como (1 - z)^q - (1 - z)^(q + SUELTA), desde que se destraba (z = 0) hasta
+ * pararse en `T_LOCK` (z = 1).
+ *
+ * Se queda con la parada más larga, y con ella la forma más pareja, que llegue 0,2 s antes de pararse a `FIN_SUAVE` o
+ * menos sin frenar más que un giro normal (el 95 % de lo que frena como mucho el último tramo sin nadie tomado: la forma
+ * `Q_MAX` arrancando con `L_TOPE` por recorrer). La parada se acorta de a un 1 % de la de siempre hasta `PAUSA_MINIMA`, y
+ * el giro termina a la misma hora. Si ni así entra (`apretado`), la parada más corta y la forma que menos frena llegando
+ * despacio al final.
+ */
+function soltarDelAmague(despues: number, ti: Readonly<TiemposGiro>): Suelta {
+  const hasta = ti.lock - ti.hold;
+  const frenoNormal = (0.95 * Q_MAX * (Q_MAX + 1) * L_TOPE) / (ti.lock - ti.creep) ** 2;
+  const K = (q: number): number => 1 / (q + 1) - 1 / (q + SUELTA + 1);
+  /** Lo más que baja (1 - z)^q - (1 - z)^(q + SUELTA) por unidad de z: con q = 1, al final; si no, donde se anula su segunda derivada. */
+  const G = (q: number): number => {
+    if (q <= 1) return 1;
+    const w = ((q * (q - 1)) / ((q + SUELTA) * (q + SUELTA - 1))) ** (1 / SUELTA);
+    return (w ** (q - 1) * q * SUELTA) / (q + SUELTA - 1);
+  };
+  /** La velocidad 0,2 s antes de pararse y lo más que frena, con esa parada y esa forma. */
+  const mide = (pausa: number, q: number): { fin: number; freno: number } => {
+    const d = hasta - pausa;
+    const V = despues / (d * K(q));
+    const w = 0.2 / d;
+    return { fin: V * (w ** q - w ** (q + SUELTA)), freno: (V * G(q)) / d };
+  };
+  const PASOS = 70;
+  for (let i = 0; i <= PASOS; i++) {
+    const pausa = ti.falsa * (1 - ((1 - PAUSA_MINIMA) * i) / PASOS);
+    for (const q of FORMAS_DEL_AVANCE) {
+      const m = mide(pausa, q);
+      if (m.fin <= FIN_SUAVE && m.freno <= frenoNormal) return { pausa, q, K: K(q), apretado: false };
+    }
+  }
+  const pausa = ti.falsa * PAUSA_MINIMA;
+  let mejor = FORMAS_DEL_AVANCE[FORMAS_DEL_AVANCE.length - 1] as number;
+  for (const q of FORMAS_DEL_AVANCE) {
+    const m = mide(pausa, q);
+    const b = mide(pausa, mejor);
+    if (m.fin <= FIN_SUAVE ? b.fin > FIN_SUAVE || m.freno < b.freno : b.fin > FIN_SUAVE && m.fin < b.fin) mejor = q;
+  }
+  return { pausa, q: mejor, K: K(mejor), apretado: true };
+}
+
 export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   const { segs, rng, falsa } = o;
   const ti = o.tiempos ?? COMPLETO;
@@ -284,6 +376,8 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   let extremo = false;
   /** En el extremo, el último tramo en dos partes. */
   let partes: DosPartes | null = null;
+  /** Con parada falsa y quien ya ganó, el avance después de destrabarse. */
+  let suelta: Suelta | null = null;
   /**
    * Con `evitar`, cuando ya se decidió que avanza: el `kl`-ésimo gajo libre de otros, el que pidió el azar, como sin
    * tomados (si no hay tantos, el último que haya). Entra con lo que le falta, sumando vueltas enteras si hace falta y
@@ -342,6 +436,10 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     seQueda = k === 0;
     despues = seQueda ? TIEMBLA : avance(k, u, rng(), desde(k), 0.85);
     q = ti.formaFalsa ?? Q0;
+    // Con quien ya ganó, el avance después de la parada falsa frena como el último tramo y, si es largo, se destraba antes.
+    // Con `evitar` pero nadie tomado, la de siempre.
+    const hayTomados = Array.from({ length: segs - 1 }, (_, i) => i + 1).some(tomado);
+    if (hayTomados && !seQueda) suelta = soltarDelAmague(despues, ti);
   } else {
     // Sin parada falsa, la rueda llega a trabarse y se sigue arrastrando: la
     // mitad de las veces se queda en ese gajo, y si no pasa al siguiente o,
@@ -423,7 +521,8 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
   const extra = (2 * delta) / Df;
 
   const S_FULL = S_SPIN + W0 * Df + delta;
-  const a = ti.hold + ti.falsa;
+  // Cuándo se destraba: a la hora de siempre, o antes si con quien ya ganó el avance es largo.
+  const a = suelta ? ti.hold + suelta.pausa : ti.hold + ti.falsa;
   const d = ti.lock - a;
   /** Cuánto dura la segunda parte, desde la traba, en el extremo. */
   const Tr = ti.lock - ti.hold;
@@ -447,6 +546,11 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     // La parada falsa: quieta, y después se destraba (o tiembla).
     if (t <= a) return base + C;
     if (t >= ti.lock) return base + L;
+    if (suelta) {
+      const { q: f, K } = suelta;
+      const w = 1 - (t - a) / d;
+      return base + C + despues * (1 - (w ** (f + 1) / (f + 1) - w ** (f + SUELTA + 1) / (f + SUELTA + 1)) / K);
+    }
     return base + C + (despues / 2) * (1 - Math.cos((Math.PI * (t - a)) / d));
   };
   const speed = (t: number): number => {
@@ -461,8 +565,27 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
       return partes.vh * (1 - y) ** q * (1 + partes.c * y);
     }
     if (!falsa || t <= a || t >= ti.lock) return 0;
+    if (suelta) {
+      const w = 1 - (t - a) / d;
+      return (despues / (d * suelta.K)) * (w ** suelta.q - w ** (suelta.q + SUELTA));
+    }
     return ((Math.PI * despues) / (2 * d)) * Math.sin((Math.PI * (t - a)) / d);
   };
   const gajosDespues = Math.floor(o.landing) - Math.floor(o.landing - despues);
-  return { pos, speed, total: S_FULL + S_BRAKE + L, L, despues, gajosDespues, seQueda, forzado, extremo, forma: q };
+  const formaAlFinal = !falsa ? q : suelta ? suelta.q : 1;
+  return {
+    pos,
+    speed,
+    total: S_FULL + S_BRAKE + L,
+    L,
+    despues,
+    gajosDespues,
+    seQueda,
+    forzado,
+    extremo,
+    forma: q,
+    destraba: a,
+    formaAlFinal,
+    amagueApretado: suelta?.apretado ?? false,
+  };
 }

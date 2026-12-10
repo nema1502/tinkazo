@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMPLETO, FALSA, T_CREEP, T_HOLD, T_LOCK, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, type TiemposGiro } from "./wheel-beats";
-import { L_LIMITE, L_MIN, L_TOPE, W0, planWheelMotion } from "./wheel-motion";
+import { L_LIMITE, L_MIN, L_TOPE, PAUSA_MINIMA, W0, planWheelMotion } from "./wheel-motion";
 
 /** Un rng sembrado y simple, solo para las pruebas (mulberry32). */
 function rngOf(seed: number): () => number {
@@ -420,70 +420,70 @@ describe("ruleta: sin trabarse ni amagar en quien ya ganó", () => {
   });
 });
 
+/**
+ * Un giro como lo arma `wheel-lugares.ts`, con los gajos de quien gana fuera de la cuenta de libres (`propio`), en la
+ * rueda de `n` personas con `rep` gajos cada una (con 1, sin repetir gajos; con más de veinticuatro, en grupos).
+ */
+function giroCon(n: number, rep: number, seed: number, falsa: boolean, ti: TiemposGiro, tomados: ReadonlySet<number>) {
+  const rng = rngOf(seed);
+  const ciclo = n > 24 ? 24 : n;
+  const segs = n > 24 ? 24 : n * rep;
+  const quien = (g: number): number => ((g % ciclo) + ciclo) % ciclo;
+  const ganador = (seed * 7) % ciclo;
+  const startSeg = rng() * segs;
+  const winSeg = ganador + ciclo * Math.floor(rng() * (segs / ciclo));
+  const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
+  const evitar = tomados.size ? { evitar: (k: number): boolean => tomados.has(quien(Math.floor(landing) - k)), propio: (k: number): boolean => quien(Math.floor(landing) - k) === ganador } : {};
+  const m = planWheelMotion({ segs, ciclo, startSeg, landing, falsa, rng, tiempos: ti, ...evitar });
+  return { m, ciclo, ganador, quien, gajo: (t: number): number => Math.floor(startSeg + m.pos(t)) };
+}
+
+const otrosQue = (g: number, c: number): number[] => Array.from({ length: c }, (_, i) => i).filter((i) => i !== g);
+const barajar = (rng: () => number, xs: number[]): number[] => {
+  const o = [...xs];
+  for (let i = o.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [o[i], o[j]] = [o[j] as number, o[i] as number];
+  }
+  return o;
+};
+/** Los tomados de cada patrón, de la semilla: nunca quien gana. */
+const PATRONES: [string, (rng: () => number, g: number, c: number) => Set<number>][] = [
+  ["nadie", () => new Set()],
+  // Una racha de tomados justo detrás de quien gana, que deja uno, dos o tres libres.
+  ["una racha larga", (rng, g, c) => new Set(Array.from({ length: Math.max(1, c - 2 - Math.floor(rng() * 3)) }, (_, i) => (((g - 1 - i) % c) + c) % c))],
+  [
+    "un solo libre",
+    (rng, g, c) => {
+      const otros = otrosQue(g, c);
+      const libre = otros[Math.floor(rng() * otros.length)];
+      return new Set(otros.filter((i) => i !== libre));
+    },
+  ],
+  ["el 80 % tomado", (rng, g, c) => new Set(barajar(rng, otrosQue(g, c)).slice(0, Math.min(c - 2, Math.round(0.8 * (c - 1)))))],
+  ["el 95 % tomado", (rng, g, c) => new Set(barajar(rng, otrosQue(g, c)).slice(0, Math.min(c - 2, Math.round(0.95 * (c - 1)))))],
+  ["todos menos quien gana", (_rng, g, c) => new Set(otrosQue(g, c))],
+];
+/** Las ruedas: con 8 y 12 personas, con y sin repetir gajos; con 18 y 24, sin repetir; con 40, en grupos. */
+const RUEDAS: [number, number][] = [
+  [8, 1],
+  [8, 3],
+  [12, 1],
+  [12, 2],
+  [18, 1],
+  [24, 1],
+  [40, 1],
+];
+
+/** Lo que más frena en el último tramo, en gajos por segundo cada segundo, mirado cada 1/240 s. */
+function frenadoMaximo(m: { speed(t: number): number }, ti: TiemposGiro): number {
+  const dt = 1 / 240;
+  let max = 0;
+  for (let t = ti.creep; t + dt <= ti.lock; t += dt) max = Math.max(max, (m.speed(t) - m.speed(t + dt)) / dt);
+  return max;
+}
+
 describe("ruleta: el caso raro y su extremo", () => {
-  /**
-   * Un giro como lo arma `wheel-lugares.ts`, con los gajos de quien gana fuera de la cuenta de libres (`propio`), en la
-   * rueda de `n` personas con `rep` gajos cada una (con 1, sin repetir gajos; con más de veinticuatro, en grupos).
-   */
-  function giroCon(n: number, rep: number, seed: number, falsa: boolean, ti: TiemposGiro, tomados: ReadonlySet<number>) {
-    const rng = rngOf(seed);
-    const ciclo = n > 24 ? 24 : n;
-    const segs = n > 24 ? 24 : n * rep;
-    const quien = (g: number): number => ((g % ciclo) + ciclo) % ciclo;
-    const ganador = (seed * 7) % ciclo;
-    const startSeg = rng() * segs;
-    const winSeg = ganador + ciclo * Math.floor(rng() * (segs / ciclo));
-    const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
-    const evitar = tomados.size ? { evitar: (k: number): boolean => tomados.has(quien(Math.floor(landing) - k)), propio: (k: number): boolean => quien(Math.floor(landing) - k) === ganador } : {};
-    const m = planWheelMotion({ segs, ciclo, startSeg, landing, falsa, rng, tiempos: ti, ...evitar });
-    return { m, ciclo, ganador, quien, gajo: (t: number): number => Math.floor(startSeg + m.pos(t)) };
-  }
-
-  const otrosQue = (g: number, c: number): number[] => Array.from({ length: c }, (_, i) => i).filter((i) => i !== g);
-  const barajar = (rng: () => number, xs: number[]): number[] => {
-    const o = [...xs];
-    for (let i = o.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [o[i], o[j]] = [o[j] as number, o[i] as number];
-    }
-    return o;
-  };
-  /** Los tomados de cada patrón, de la semilla: nunca quien gana. */
-  const PATRONES: [string, (rng: () => number, g: number, c: number) => Set<number>][] = [
-    ["nadie", () => new Set()],
-    // Una racha de tomados justo detrás de quien gana, que deja uno, dos o tres libres.
-    ["una racha larga", (rng, g, c) => new Set(Array.from({ length: Math.max(1, c - 2 - Math.floor(rng() * 3)) }, (_, i) => (((g - 1 - i) % c) + c) % c))],
-    [
-      "un solo libre",
-      (rng, g, c) => {
-        const otros = otrosQue(g, c);
-        const libre = otros[Math.floor(rng() * otros.length)];
-        return new Set(otros.filter((i) => i !== libre));
-      },
-    ],
-    ["el 80 % tomado", (rng, g, c) => new Set(barajar(rng, otrosQue(g, c)).slice(0, Math.min(c - 2, Math.round(0.8 * (c - 1)))))],
-    ["el 95 % tomado", (rng, g, c) => new Set(barajar(rng, otrosQue(g, c)).slice(0, Math.min(c - 2, Math.round(0.95 * (c - 1)))))],
-    ["todos menos quien gana", (_rng, g, c) => new Set(otrosQue(g, c))],
-  ];
-  /** Las ruedas: con 8 y 12 personas, con y sin repetir gajos; con 18 y 24, sin repetir; con 40, en grupos. */
-  const RUEDAS: [number, number][] = [
-    [8, 1],
-    [8, 3],
-    [12, 1],
-    [12, 2],
-    [18, 1],
-    [24, 1],
-    [40, 1],
-  ];
-
-  /** Lo que más frena en el último tramo, en gajos por segundo cada segundo, mirado cada 1/240 s. */
-  function frenadoMaximo(m: { speed(t: number): number }, ti: TiemposGiro): number {
-    const dt = 1 / 240;
-    let max = 0;
-    for (let t = ti.creep; t + dt <= ti.lock; t += dt) max = Math.max(max, (m.speed(t) - m.speed(t + dt)) / dt);
-    return max;
-  }
-
   it.each([
     ["el giro de siempre (un Siguiente premio)", COMPLETO],
     ["un giro de lugar", TIEMPOS_LUGAR],
@@ -551,5 +551,89 @@ describe("ruleta: el caso raro y su extremo", () => {
     expect(forzados.length).toBeGreaterThan(200);
     expect(extremosPorN.get(12) ?? 0).toBeGreaterThan(0);
     expect(extremosPorN.get(18) ?? 0).toBeGreaterThan(10);
+  });
+});
+
+describe("ruleta: el avance después de la parada falsa con quien ya ganó", () => {
+  /** Como en la cadena de un show de varios premios: uno o dos tomados, la mitad de las veces uno justo detrás de quien gana. */
+  const comoEnLaCadena = (rng: () => number, g: number, c: number): Set<number> => {
+    const otros = barajar(rng, otrosQue(g, c));
+    const tomados = new Set<number>();
+    if (rng() < 0.5) tomados.add((((g - 1) % c) + c) % c);
+    const cuantos = 1 + Math.floor(rng() * 2);
+    while (tomados.size < cuantos && otros.length) tomados.add(otros.pop() as number);
+    return tomados;
+  };
+  const patrones: [string, (rng: () => number, g: number, c: number) => Set<number>][] = [...PATRONES, ["como en la cadena", comoEnLaCadena]];
+  /** Con 4 y 5 personas, las ruedas donde la cadena avanza más después del amague; y las de siempre. */
+  const ruedas: [number, number][] = [[4, 6], [5, 5], ...RUEDAS];
+
+  it.each([
+    ["en un Siguiente premio", COMPLETO],
+    ["en un giro de lugar de la cadena", TIEMPOS_LUGAR],
+    ["en el último giro de la cadena", TIEMPOS_ULTIMO],
+  ] as [string, TiemposGiro][])("%s: se destraba antes si hace falta, frena parejo y llega despacio", (_nombre, ti) => {
+    // Revisión de la rama, vuelta 5: después del amague la rueda avanzaba con una joroba en tiempo fijo, y con una racha de
+    // tomados frenaba en seco (41,6 gajos por segundo cada segundo en un Siguiente premio, 53,5 en la cadena). Ahora frena
+    // como el último tramo, y si el avance es largo la parada se acorta hasta `PAUSA_MINIMA` (`soltarDelAmague`).
+    const fallas: string[] = [];
+    let normal = 0;
+    const conTomados: { caso: string; frena: number; apretado: boolean; cadena: boolean }[] = [];
+    let acortadas = 0;
+    let largos = 0;
+    for (const [n, rep] of ruedas) {
+      for (const [patron, tomar] of patrones) {
+        for (let seed = 1; seed <= 100; seed++) {
+          for (const falsa of [false, true]) {
+            const ciclo = n > 24 ? 24 : n;
+            const tomados = tomar(rngOf(seed + 9000), (seed * 7) % ciclo, ciclo);
+            const r = giroCon(n, rep, seed, falsa, ti, tomados);
+            const caso = `n ${n}${rep > 1 ? ` con ${rep} gajos cada una` : ""}, ${patron}, semilla ${seed}${falsa ? " con amague" : ""}`;
+            if (!tomados.size) {
+              // Sin nadie tomado, la parada falsa de siempre, cuadro por cuadro; y lo que frena un giro normal, con amague o sin él.
+              normal = Math.max(normal, frenadoMaximo(r.m, ti));
+              if (falsa && (r.m.destraba !== ti.hold + ti.falsa || r.m.formaAlFinal !== 1 || r.m.amagueApretado)) fallas.push(`${caso}: sin nadie tomado, la parada falsa cambió`);
+              continue;
+            }
+            if (!falsa || r.m.seQueda) continue;
+            if (r.quien(r.gajo(ti.lock)) !== r.ganador) fallas.push(`${caso}: no para en el ganador`);
+            if (tomados.has(r.quien(r.gajo(ti.hold)))) fallas.push(`${caso}: amaga en quien ya ganó`);
+            const pausa = r.m.destraba - ti.hold;
+            if (pausa < PAUSA_MINIMA * ti.falsa - 1e-9 || pausa > ti.falsa + 1e-9) fallas.push(`${caso}: la parada dura ${pausa.toFixed(3)}`);
+            if (pausa < ti.falsa - 1e-9) acortadas++;
+            if (r.m.despues > 4) largos++;
+            // Quieta durante la parada; después, nunca para atrás, y termina a la hora de siempre donde tiene que terminar.
+            if (Math.abs(r.m.pos(r.m.destraba - 1e-6) - r.m.pos(ti.hold)) > 1e-9) fallas.push(`${caso}: se mueve durante la parada`);
+            let antes = r.m.pos(r.m.destraba);
+            for (let t = r.m.destraba; t <= ti.lock + 0.05; t += 0.01) {
+              const p = r.m.pos(t);
+              if (p < antes - 1e-9 || r.m.speed(t) < 0) {
+                fallas.push(`${caso}: va para atrás a los ${t.toFixed(2)}`);
+                break;
+              }
+              antes = p;
+            }
+            if (Math.abs(r.m.pos(ti.lock) - r.m.total) > 1e-9) fallas.push(`${caso}: no termina en su lugar a la hora de siempre`);
+            // La forma de 1 en adelante, y despacio al final: 0,2 s antes de pararse, a menos de 1,5 gajos por segundo.
+            if (r.m.formaAlFinal < 1) fallas.push(`${caso}: forma ${r.m.formaAlFinal}`);
+            if (r.m.speed(ti.lock - 0.2) >= 1.5) fallas.push(`${caso}: 0,2 s antes de pararse va a ${r.m.speed(ti.lock - 0.2).toFixed(2)} gajos por segundo`);
+            // Si no entra ni con la parada más corta, usa la más corta.
+            if (r.m.amagueApretado && Math.abs(pausa - PAUSA_MINIMA * ti.falsa) > 1e-9) fallas.push(`${caso}: no entra y no usa la parada más corta`);
+            conTomados.push({ caso, frena: frenadoMaximo(r.m, ti), apretado: r.m.amagueApretado, cadena: patron === "como en la cadena" });
+          }
+        }
+      }
+    }
+    expect(fallas.slice(0, 5)).toEqual([]);
+    // Lo que entra (con la parada de siempre o acortada) nunca frena más que el giro normal que más frena en estos tramos.
+    // Lo que no entra ni con la parada más corta (rachas muy largas, solo con muchos tomados) queda aparte: llega despacio
+    // al final, pero frena más; está contado en docs/juegos.md.
+    const peor = conTomados.filter((c) => !c.apretado).reduce((a, b) => (b.frena > a.frena ? b : a), { caso: "ninguno", frena: 0 });
+    expect(peor.frena, `${peor.caso}: frena ${peor.frena.toFixed(2)} contra ${normal.toFixed(2)} de un giro normal`).toBeLessThanOrEqual(normal);
+    // Como en la cadena, con uno o dos tomados, entra siempre.
+    expect(conTomados.filter((c) => c.cadena && c.apretado).map((c) => c.caso)).toEqual([]);
+    // Y la prueba mira lo que dice mirar: avances largos y paradas acortadas.
+    expect(largos).toBeGreaterThan(100);
+    expect(acortadas).toBeGreaterThan(20);
   });
 });

@@ -1016,6 +1016,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     }
     if (!alEntrar && hl >= ti.hold && !V.saidPeg) {
       V.saidPeg = true;
+      V.ultimaLinea = hl;
       S.say(V.plan.falsa ? T[getLang()].cWheelFalse(etiqueta(cur)) : t("cWheelPeg"), 0.9);
       cam.punch(0.06);
       // La parada falsa tiene que sonar a parada: un clac como el de la traba,
@@ -1043,8 +1044,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     }
     // La parada falsa se resuelve: se destraba y avanza uno o dos gajos, o se
     // queda en el nombrado. Hasta el 21 de octubre de 2026 avanzaba siempre
-    // uno, y el nombrado no ganaba nunca.
-    if (V.plan.falsa && hl >= ti.hold + ti.falsa && !V.saidLast) {
+    // uno, y el nombrado no ganaba nunca. A la hora en que se destraba según el
+    // plan: con quien ya ganó, si el avance es largo, antes de la de siempre, y
+    // entonces la línea nunca sale a menos de 0,5 s de la de la parada.
+    const sueltaDesde = V.plan.tomados.size ? Math.max(V.plan.mov.destraba, V.ultimaLinea + 0.5) : V.plan.mov.destraba;
+    if (V.plan.falsa && V.saidPeg && hl >= sueltaDesde && !V.saidLast) {
       V.saidLast = true;
       if (V.plan.mov.seQueda) {
         S.say(t("cWheelStays"), 0.95);
@@ -1388,7 +1392,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     }
     // Mientras dura la parada falsa, un latido. Los últimos 0,15 s van en
     // silencio, para que la sala crea que paró antes del "¡se movió!".
-    if (V.plan.falsa && hl >= ti.hold && hl < ti.hold + ti.falsa - 0.15) {
+    if (V.plan.falsa && hl >= ti.hold && hl < V.plan.mov.destraba - 0.15) {
       const want = Math.floor((hl - ti.hold) / 0.25);
       while (V.holdBeats < want) {
         V.holdBeats++;
