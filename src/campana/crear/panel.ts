@@ -1422,9 +1422,14 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     soltarIntento = soltar;
     try {
       const png = await new Promise<Blob | null>((resolver) => {
-        const cancelar = deps.esperar(() => resolver(null), MS_TOPE_DEL_DIBUJO);
+        const enEspera = pngDeLaTarjeta(datos);
+        const cancelar = deps.esperar(() => {
+          // El dibujo quedó colgado: se olvida, así Probá de nuevo lo pide otra vez de verdad y no espera el mismo.
+          if (tarjetaPedida?.png === enEspera) tarjetaPedida = null;
+          resolver(null);
+        }, MS_TOPE_DEL_DIBUJO);
         relojes.push(cancelar);
-        pngDeLaTarjeta(datos).then(
+        enEspera.then(
           (imagen) => {
             cancelar();
             resolver(imagen);

@@ -519,6 +519,25 @@ describe("el botón no queda trabado si compartir no termina", () => {
     expect(m.bajadas).toHaveLength(0);
   });
 
+  it("pasados los 60 segundos, el dibujo colgado se olvida y Probá de nuevo dibuja otra vez de verdad", async () => {
+    // El primer dibujo no termina nunca. El segundo sale enseguida.
+    let dibujos = 0;
+    const m = crear({
+      compu: () => true,
+      dibujo: () => (++dibujos === 1 ? new Promise<Blob | null>(() => undefined) : Promise.resolve(PNG)),
+    });
+    llenarHastaElFinal();
+    clic("ccp-tarjeta");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(linea()).toBe("Algo no salió. Probá de nuevo.");
+    // Al pintarse otra vez, el paso ya pidió un dibujo nuevo: no el colgado.
+    expect(m.dibujadas).toHaveLength(2);
+    clic("ccp-tarjeta");
+    await asentar();
+    expect(m.bajadas).toHaveLength(1);
+    expect(linea()).toBe("Tarjeta bajada.");
+  });
+
   it("volver la página a la vista mientras se dibuja no suelta el botón: eso es solo con la hoja abierta", async () => {
     const m = crear({ compartir: "comparte", dibujo: () => new Promise((r) => window.setTimeout(() => r(PNG), 5_000)) });
     llenarHastaElFinal();
