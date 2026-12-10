@@ -19,6 +19,7 @@ import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { decodeProof, esSinSello, type Proof } from "./protocol/proof";
 import { anclaDe, premioDe, revisarComprobante, type Revision } from "./protocol/verificacion";
 import { hayModoOficial, network, shortAddress, txUrl } from "./stellar/config";
+import { mandandoConFicha } from "./ui/marca-del-camino";
 import { crearLectorDeHistorial, type SelloDelHistorial } from "./stellar/historial";
 import { leerRegistroConRespaldo } from "./registro-con-respaldo";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "./pedido-con-plazo";
@@ -753,9 +754,16 @@ function offerToFinish(proof: Proof, r: Revision): void {
 
       note.textContent = t("fetching");
       const { signature } = await drand.fetchRound(r.ronda, { attempts: 8, delayMs: 1500, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
-      await anchor.drawOnChain(BigInt(proof.id as string), drand.decompressG1(signature), (step) => {
-        note.textContent = anchor.stepLabel(step);
-      });
+      // Con el sorteo por el servicio prendido, este envío también deja su ficha (`marca-del-camino.ts`): otra pestaña que
+      // guarde el mismo sorteo mientras vuela no se lo pide al servicio. Apagado en el build, no se escribe nada.
+      const id = BigInt(proof.id as string);
+      const g1 = drand.decompressG1(signature);
+      const mandar = (alPaso: (step: string) => void): Promise<unknown> =>
+        anchor.drawOnChain(id, g1, (step) => {
+          alPaso(step);
+          note.textContent = anchor.stepLabel(step);
+        });
+      await (import.meta.env.VITE_SORTEO_SERVIDOR === "1" ? mandandoConFicha(id, mandar) : mandar(() => undefined));
       note.textContent = t("vFinishDone");
       setTimeout(() => location.reload(), 1200);
     } catch (e) {

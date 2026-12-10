@@ -2,7 +2,7 @@ import { arranqueDelShow, msHasta } from "../arranque-del-show";
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
 import { drawOnChain, readDraw, type AnchorStep } from "./anchor";
 import { unaGrabacionALaVez } from "./grabacion-en-curso";
-import { marcarPorElCaminoDeSiempre } from "./marca-del-camino";
+import { fichaDelIntento, type FichaDelIntento } from "./marca-del-camino";
 
 /**
  * Grabar el sorteo en la cadena, aparte del show.
@@ -57,15 +57,6 @@ function esTopeDeSorteos(e: unknown): boolean {
  */
 function esDeLaPuertaDelPremio(e: unknown): boolean {
   return !!e && typeof e === "object" && (e as { name?: unknown }).name === "PremioGuardado";
-}
-
-/**
- * Si el intento pudo dejar una transacción en el aire. Lo dice quien manda (`anotarEntrega` en `envio-sdk.ts`): `entregado`
- * en `false` cuando no salió nada (la cuenta, la simulación, la puerta del premio, una firma cancelada o que falló, un no
- * del portero o de la red al recibirla). Sin el dato, ante la duda, sí.
- */
-function pudoQuedarEnElAire(e: unknown): boolean {
-  return !(!!e && typeof e === "object" && (e as { entregado?: unknown }).entregado === false);
 }
 
 /**
@@ -181,35 +172,37 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   // está por entrar. No se da por definitivo ni se firma de nuevo: se sigue mirando la red con las esperas de siempre.
   let esperandoAlServicio: unknown = null;
   /**
-   * Si algún intento del camino de siempre pudo dejar una transacción en el aire. El sorteo se marca en cuanto el envío puede
-   * haber salido (el paso `sending`, que el envío emite justo antes de mandar), sin esperar el resultado: en esta pestaña y en
-   * el navegador, así una recarga, u otra pestaña que lo vuelve a guardar mientras el envío está en vuelo, tampoco se lo pide
-   * al servicio, que mandaría una segunda. La marca se escribe con `marca-del-camino.ts`, que se importa de forma estática:
-   * no depende de que el módulo del servicio se haya podido bajar. Si un intento falla con una transacción quizás en la red sin
-   * haber pasado por `sending` (`pudoQuedarEnElAire`), se marca al fallar. Si nada pudo quedar, no se marca y el servicio sigue
-   * para este sorteo.
+   * La ficha de cada intento del camino de siempre (`marca-del-camino.ts`, que se importa de forma estática: no depende de que
+   * el módulo del servicio se haya podido bajar). Se pone en cuanto el envío puede haber salido (el paso `sending`, que el
+   * envío emite justo antes de mandar), sin esperar el resultado: en esta pestaña y en el navegador, así una recarga, u otra
+   * pestaña que lo vuelve a guardar mientras el envío está en vuelo, tampoco se lo pide al servicio, que mandaría una segunda.
+   * Si el intento termina diciendo que no quedó nada (un no definitivo del portero o un rechazo de la red al recibir), quita
+   * solo la suya: las de otros intentos o pestañas siguen. Si falla con algo quizás en la red sin haber pasado por `sending`,
+   * se pone al fallar. Si ningún intento tiene su ficha, el servicio sigue para este sorteo.
    */
-  let pudoMandar = false;
-  const marcar = (): void => {
-    pudoMandar = true;
-    if (import.meta.env.VITE_SORTEO_SERVIDOR === "1") marcarSinRomper(p);
-  };
+  const intentos: FichaDelIntento[] = [];
+  const pudoMandar = (): boolean => intentos.some((i) => i.tiene());
   const alPasoDeSiempre = p.alPaso ?? (() => undefined);
-  // Apagado en el build, los pasos van tal cual, como siempre.
-  const alPasoDelIntento: typeof alPasoDeSiempre =
-    import.meta.env.VITE_SORTEO_SERVIDOR === "1"
-      ? (step, detail) => {
-          if (step === "sending") marcar();
-          alPasoDeSiempre(step, detail);
-        }
-      : alPasoDeSiempre;
   const fin = await sortearConReintentos<{ winners: number[]; randomness: string; txHash?: string }>({
     intentar: async () => {
       if (esperandoAlServicio) throw esperandoAlServicio;
+      // Apagado en el build, los pasos van tal cual y no se escribe nada, como siempre.
+      const ficha = import.meta.env.VITE_SORTEO_SERVIDOR === "1" ? fichaDelIntento(p.raffleId, p.ahora) : null;
+      if (ficha) intentos.push(ficha);
       try {
-        return await drawOnChain(p.raffleId, decompressG1(p.signature), alPasoDelIntento, { pagarConMiCuenta: !!p.pagarConMiCuenta });
+        return await drawOnChain(
+          p.raffleId,
+          decompressG1(p.signature),
+          ficha
+            ? (step, detail) => {
+                ficha.alPaso(step);
+                alPasoDeSiempre(step, detail);
+              }
+            : alPasoDeSiempre,
+          { pagarConMiCuenta: !!p.pagarConMiCuenta },
+        );
       } catch (e) {
-        if (pudoQuedarEnElAire(e)) marcar();
+        ficha?.alFallar(e);
         if (reservaPosible && esTopeDeSorteos(e)) esperandoAlServicio = e;
         throw e;
       }
@@ -225,7 +218,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     // El servicio estaba con otro sorteo y el camino de siempre se frenó en la puerta del premio sin mandar nada: esta cuenta no
     // firma el sorteo, pero el servicio no firma con ella y sí puede mandarlo. Se le pide otra vez, una sola, con la entrada del
     // primer pedido: los topes de la sala no se reinician y, si ya no cabe un pedido entero, no se pide nada.
-    if (servicio && ocupadoDesde !== undefined && !pudoMandar && esPuertaCerrada(fin.error) && sigueSiendoDelServicio(servicio, p)) {
+    if (servicio && ocupadoDesde !== undefined && !pudoMandar() && esPuertaCerrada(fin.error) && sigueSiendoDelServicio(servicio, p)) {
       const r = await servicio.sortearPorElServicio({
         raffleId: p.raffleId,
         firma96: decompressG1(p.signature),
@@ -247,18 +240,6 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     return { estado: "fallo", error: fin.error };
   }
   return comparar(p.esperados, fin.valor, fin.yaEstaba);
-}
-
-/**
- * Marca el sorteo por el camino de siempre (`marcarPorElCaminoDeSiempre`). Lo que pase al marcar no corta el intento: el
- * error que se ve sigue siendo el del envío.
- */
-function marcarSinRomper(p: PedidoDeGrabacion): void {
-  try {
-    marcarPorElCaminoDeSiempre(p.raffleId, p.ahora);
-  } catch {
-    /* sin la marca, el siguiente Guardar le pregunta al servicio, como antes */
-  }
 }
 
 /**

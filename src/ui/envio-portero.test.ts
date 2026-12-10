@@ -79,6 +79,20 @@ describe("submitElsewhere con el portero", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it("Pollar firma y manda en una sola llamada: el paso de mandar sale antes de entregarla, para que la marca del sorteo llegue antes", async () => {
+    vi.stubEnv("VITE_PATROCINIO_URL_TESTNET", "");
+    const pasos: string[] = [];
+    const alEntregar: string[][] = [];
+    signAndSubmit.mockImplementationOnce(async () => {
+      alEntregar.push([...pasos]);
+      return HASH;
+    });
+    const { submitElsewhere } = await import("./envio-sdk");
+    const r = await submitElsewhere(tx as never, (p) => void pasos.push(p), 5000, intento);
+    expect(r?.hash).toBe(HASH);
+    expect(alEntregar).toEqual([["sending"]]);
+  });
+
   it("en tinkazo.app, sin la variable, se usa el portero por defecto", async () => {
     vi.stubEnv("VITE_PATROCINIO_URL_TESTNET", "");
     vi.stubGlobal("location", { hostname: "tinkazo.app" });

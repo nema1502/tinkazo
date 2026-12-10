@@ -217,4 +217,60 @@ describe("el servicio ocupado y la puerta del premio, con la máquina de verdad"
     const otra = await cargar();
     expect(otra.loTomaElServicio(7n, false, r.ahora)).toBe(false);
   });
+
+  it.each([
+    ["429", 429, "cupo-cuenta"],
+    ["503", 503, "fondo"],
+  ] as const)("un %s del portero al recibir la transacción no deja nada en la red: la ficha de ese intento se quita y el servicio puede tomar el sorteo enseguida", async (_n, estado, motivo) => {
+    vi.stubGlobal("localStorage", almacenDeMentira());
+    const r = reloj();
+    h.pedir.mockResolvedValue(OCUPADO);
+    const { ErrorPortero } = await import("../stellar/patrocinador");
+    h.drawOnChain.mockImplementation(async (_id: bigint, _f: unknown, alPaso: Pasos) => {
+      alPaso("signing");
+      alPaso("sending");
+      throw anotarEntrega(new ErrorPortero(motivo, estado, estado === 429 ? { que: "sorteos" } : {}), false);
+    });
+    const { grabarElSorteo, loTomaElServicio } = await cargar();
+    expect((await grabarElSorteo(pedido(r))).estado).toBe("fallo");
+    expect(loTomaElServicio(7n, false, r.ahora)).toBe(true);
+    // Otra pestaña tampoco ve marca.
+    vi.resetModules();
+    expect((await cargar()).loTomaElServicio(7n, false, r.ahora)).toBe(true);
+  });
+
+  it("un envío en vuelo en otra pestaña conserva su ficha aunque esta pestaña reciba un 429; cuando también el de la otra termina sin dejar nada, el servicio vuelve", async () => {
+    vi.stubGlobal("localStorage", almacenDeMentira());
+    const r = reloj();
+    h.pedir.mockResolvedValue(OCUPADO);
+    const { ErrorPortero } = await import("../stellar/patrocinador");
+    const no = (): Error => anotarEntrega(new ErrorPortero("cupo-cuenta", 429, { que: "sorteos" }), false);
+    let enVuelo = false;
+    let soltar: () => void = () => undefined;
+    // La primera pestaña: manda y se queda esperando la respuesta.
+    h.drawOnChain.mockImplementationOnce(async (_id: bigint, _f: unknown, alPaso: Pasos) => {
+      alPaso("signing");
+      alPaso("sending");
+      enVuelo = true;
+      await new Promise<void>((res) => (soltar = res));
+      throw no();
+    });
+    // La segunda: el portero le dice que no al recibir.
+    h.drawOnChain.mockImplementationOnce(async (_id: bigint, _f: unknown, alPaso: Pasos) => {
+      alPaso("signing");
+      alPaso("sending");
+      throw no();
+    });
+    const primera = await cargar();
+    const grabandoA = primera.grabarElSorteo(pedido(r));
+    await vi.waitFor(() => expect(enVuelo).toBe(true));
+    vi.resetModules();
+    const segunda = await cargar();
+    expect((await segunda.grabarElSorteo(pedido(r))).estado).toBe("fallo");
+    // El 429 de esta pestaña no se lleva la ficha del envío que sigue en vuelo en la otra.
+    expect(segunda.loTomaElServicio(7n, false, r.ahora)).toBe(false);
+    soltar();
+    expect((await grabandoA).estado).toBe("fallo");
+    expect(segunda.loTomaElServicio(7n, false, r.ahora)).toBe(true);
+  });
 });

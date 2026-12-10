@@ -40,13 +40,14 @@ import type { AnchorStep } from "./anchor";
  *   `grabar-sorteo.ts` le pide el sorteo otra vez, una sola, con `inicioMs`, y ese pedido sale solo si todavía cabe entero
  *   en el minuto de la sala.
  * - **La marca.** Un sorteo marcado ya no se le pide al servicio en esta pestaña. Lo marca esta máquina cuando el
- *   servicio aseguró que no es suyo o cuando la red dijo que el sorteo no está, y `grabar-sorteo.ts` cuando el camino de
- *   siempre puede haber mandado una transacción: en el paso de mandar, antes de esperar la respuesta, y de respaldo al
- *   fallar un intento que el envío dice que pudo dejar algo (`entregado`).
- *   Esa última se guarda además en el navegador por `MARCA_GUARDADA_MS`, así una recarga u otra pestaña tampoco le piden
- *   el sorteo al servicio mientras ese envío pueda entrar. Un ocupado, un tarde, o un camino de siempre que no mandó nada
- *   (la puerta del premio corta antes de firmar, una firma cancelada) no marcan: el
- *   siguiente Guardar vuelve a preguntar.
+ *   servicio aseguró que no es suyo o cuando la red dijo que el sorteo no está, y cada intento de `grabar-sorteo.ts` con su
+ *   propia ficha (`marca-del-camino.ts`) en cuanto el camino de siempre puede haber mandado una transacción: en el paso de
+ *   mandar, antes de esperar la respuesta, y de respaldo al fallar un intento que el envío dice que pudo dejar algo
+ *   (`entregado`). La ficha se guarda además en el navegador por `MARCA_GUARDADA_MS`, así una recarga u otra pestaña tampoco
+ *   le piden el sorteo al servicio mientras ese envío pueda entrar. El intento que termina diciendo que no quedó nada (un no
+ *   definitivo del portero o un rechazo de la red al recibir) quita solo su ficha. Un ocupado, un tarde, o un camino de
+ *   siempre que no mandó nada (la puerta del premio corta antes de firmar, una firma cancelada) no marcan: el siguiente
+ *   Guardar vuelve a preguntar.
  * - **Un pedido que no contestó en su tope se vuelve a pedir mientras queden en la etapa al menos
  *   `TOPE_MINIMO_DEL_PEDIDO_MS`.** El servicio junta en un solo trabajo los pedidos iguales de un sorteo y no empieza a
  *   mandar uno que ya lleva 9 segundos, así que está hecho para que su respuesta (el envío, ocupado o tarde) salga dentro de los 20 segundos de la etapa, y el segundo pedido es el que la
