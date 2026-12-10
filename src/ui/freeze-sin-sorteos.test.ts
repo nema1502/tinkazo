@@ -392,8 +392,9 @@ describe("después de un sello que entró a la cadena y falló", () => {
   const queDevuelve = (oficial: unknown, sellosQuedan: number): Record<string, unknown> => ({ ...cupo(oficial, sellosQuedan), devuelve: true });
 
   it("con cero sorteos en el reintento no sale Se te acabaron: se dice que no fue su error y que el sorteo vuelve", async () => {
-    portero(queDevuelve(conSorteos(1), 1));
-    h.sealOnChain.mockRejectedValueOnce(enLaCadena()).mockRejectedValueOnce(errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 }));
+    // La promesa viene de la lectura de /cupo posterior al fallo (la del hash del sello que falló), no de la de antes.
+    porteroDelIntento(queDevuelve(conSorteos(1), 1), { ...queDevuelve(conSorteos(1), 1), devuelto: false });
+    h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(errorDeRespuesta(402, { motivo: "sin-sorteos", vencieron: 0 }));
     const { freeze } = await import("./freeze");
     const { t } = await import("../i18n");
     await freeze().catch(() => undefined);
@@ -496,17 +497,17 @@ describe("después de un sello que entró a la cadena y falló", () => {
     expect(status()).toBe(`tx-FAILED ${t("selloTardeAvisoDevuelto")}`);
   });
 
-  it("si el segundo /cupo no llega, vale lo que se sabía: la promesa de antes, nunca que ya volvió", async () => {
+  it("si el segundo /cupo no llega, la lectura de antes del fallo no alcanza para prometer: escribinos, nunca que ya volvió", async () => {
     porteroDelIntento({ ...cupo(conSorteos(1), 1), devuelve: true }, "caido");
     h.sealOnChain.mockRejectedValueOnce(fallaConHash()).mockRejectedValueOnce(sinSorteos());
     const { freeze } = await import("./freeze");
     const { t } = await import("../i18n");
     await freeze().catch(() => undefined);
-    expect(status()).toBe(t("selloTardeSinSorteos"));
+    expect(status()).toBe(t("selloTardeSinSorteosSinDevolucion"));
     expect(status()).not.toMatch(/ya volvió|already back/);
   });
 
-  it("si el segundo /cupo contesta 429 o 500, no se pierde la promesa de antes: el texto de hoy, nunca que ya volvió", async () => {
+  it("si el segundo /cupo contesta 429 o 500, tampoco se promete con la lectura de antes del fallo: escribinos, nunca que ya volvió", async () => {
     for (const estado of [429, 500] as const) {
       vi.resetModules();
       h.sealOnChain.mockReset();
@@ -515,7 +516,7 @@ describe("después de un sello que entró a la cadena y falló", () => {
       const { freeze } = await import("./freeze");
       const { t } = await import("../i18n");
       await freeze().catch(() => undefined);
-      expect(status(), String(estado)).toBe(t("selloTardeSinSorteos"));
+      expect(status(), String(estado)).toBe(t("selloTardeSinSorteosSinDevolucion"));
     }
   });
 
@@ -552,7 +553,8 @@ describe("después de un sello que entró a la cadena y falló", () => {
     const { t } = await import("../i18n");
     await freeze().catch(() => undefined);
     expect(hashesPreguntados(f)).toHaveLength(0);
-    expect(status()).toBe(t("selloTardeSinSorteos"));
+    // Sin hash no hay lectura nueva: la de antes del fallo no alcanza para prometer.
+    expect(status()).toBe(t("selloTardeSinSorteosSinDevolucion"));
   });
 
   it("con un portero de antes y otro error al final: el de siempre y que no fue su error, sin prometer que vuelve", async () => {
@@ -577,13 +579,25 @@ describe("después de un sello que entró a la cadena y falló", () => {
   });
 
   it("los tres intentos fallaron en la cadena: el error de siempre y, después, qué pasa con el sorteo", async () => {
-    portero(queDevuelve(conSorteos(5), 5));
-    h.sealOnChain.mockRejectedValue(enLaCadena());
+    porteroDelIntento(queDevuelve(conSorteos(5), 5), { ...queDevuelve(conSorteos(5), 5), devuelto: false });
+    h.sealOnChain.mockRejectedValue(fallaConHash());
     const { freeze } = await import("./freeze");
     const { t } = await import("../i18n");
     await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(3);
     expect(status()).toBe(`tx-FAILED ${t("selloTardeAviso")}`);
+  });
+
+  it("dos fallos seguidos con la caché de 15 segundos (sin relectura): la lectura de antes del primero no promete", async () => {
+    // El /cupo de antes de sellar dice que vuelve, y los intentos siguientes lo reusan de la caché. Después de los fallos,
+    // el segundo /cupo no llega: esa lectura es anterior al fallo y el aviso sale sin promesa.
+    porteroDelIntento(queDevuelve(conSorteos(5), 5), "caido");
+    h.sealOnChain.mockRejectedValue(fallaConHash());
+    const { freeze } = await import("./freeze");
+    const { t } = await import("../i18n");
+    await freeze().catch(() => undefined);
+    expect(h.sealOnChain).toHaveBeenCalledTimes(3);
+    expect(status()).toBe(`tx-FAILED ${t("selloTardeAvisoSinDevolucion")}`);
   });
 
   it("con la billetera propia no pasa por el portero ni gasta sorteos oficiales: el error de siempre, sin nada más", async () => {

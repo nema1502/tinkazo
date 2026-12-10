@@ -1,3 +1,4 @@
+import { marcaDeTiempo } from "./marca-de-tiempo";
 import type { RespuestaEnvio } from "./envio";
 import { network, type NetworkName } from "./config";
 import { configDelPortero } from "./patrocinio-config";
@@ -242,16 +243,18 @@ const VIGENCIA_DE_LA_PROMESA_MS = 10 * 60_000;
 
 /** Anota lo que dijo una respuesta de `/cupo` de la cuenta `g`: solo una 200 legible la deja puesta. */
 function anotarLectura(g: string, estado: number, cuerpo: unknown): void {
-  if (estado === 200 && cuerpo && typeof cuerpo === "object") lectura = { g, devuelve: (cuerpo as { devuelve?: unknown }).devuelve === true, ms: Date.now() };
+  if (estado === 200 && cuerpo && typeof cuerpo === "object") lectura = { g, devuelve: (cuerpo as { devuelve?: unknown }).devuelve === true, ms: marcaDeTiempo() };
   else lectura = null;
 }
 
 /**
  * Si el portero anunció en `/cupo` que un sello tardío nuevo de esta cuenta volvería solo (ver arriba). Es `false` sin
- * lectura, con la de otra cuenta, con una vieja y con un portero de antes.
+ * lectura, con la de otra cuenta, con una vieja y con un portero de antes. Con `desde` (la `marcaDeTiempo` de un fallo en la
+ * cadena), solo vale una lectura hecha en ese instante o después: un sí de antes del fallo no cuenta, porque ese
+ * mismo fallo pudo gastar el tope del día o el del sorteo, y prometer de más es peor que mandar a escribir.
  */
-export function porteroDevuelveLosSellosTardios(g: string): boolean {
-  return !!lectura && lectura.g === g && lectura.devuelve && Date.now() - lectura.ms <= VIGENCIA_DE_LA_PROMESA_MS;
+export function porteroDevuelveLosSellosTardios(g: string, desde = 0): boolean {
+  return !!lectura && lectura.g === g && lectura.devuelve && lectura.ms >= desde && Date.now() - lectura.ms <= VIGENCIA_DE_LA_PROMESA_MS;
 }
 
 /**

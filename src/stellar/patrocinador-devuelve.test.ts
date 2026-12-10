@@ -86,6 +86,26 @@ describe("lo que el portero dice de la devolución", () => {
     }
   });
 
+  it("con `desde`, solo vale una lectura hecha después del fallo: un sí de antes no promete, ni en el mismo milisegundo", async () => {
+    vi.useFakeTimers();
+    try {
+      const { marcaDeTiempo } = await import("./marca-de-tiempo");
+      const antesDeLeer = marcaDeTiempo();
+      await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
+      expect(p.porteroDevuelveLosSellosTardios(G, antesDeLeer)).toBe(true);
+      // El fallo, sin que pase ni un milisegundo desde la lectura: la lectura es anterior.
+      const fallo = marcaDeTiempo();
+      expect(p.porteroDevuelveLosSellosTardios(G, fallo)).toBe(false);
+      vi.advanceTimersByTime(5_000);
+      expect(p.porteroDevuelveLosSellosTardios(G, fallo)).toBe(false);
+      // Una lectura de después del fallo sí.
+      await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }), forzar: true });
+      expect(p.porteroDevuelveLosSellosTardios(G, fallo)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("un portero que no contesta (un corte) no cambia lo que ya se sabía", async () => {
     await p.estadoDelPatrocinio(G, { url: URL, fetch: contesta(200, { ...CUPO, devuelve: true }) });
     const caido = vi.fn(async () => {
