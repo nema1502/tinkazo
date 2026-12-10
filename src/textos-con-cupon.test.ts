@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
+import { TEXTOS_SIN_COMISION } from "./comision-en-textos";
 import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { FRASES_CUPON_DE_ENTRADA, problemasDeLasPaginasEnOficial } from "./alta-textos-con-cobro";
 import { problemasDeAlta } from "./stellar/alta-build";
@@ -26,16 +27,13 @@ const REGALO = {
 const texto = (l: (typeof IDIOMAS)[number], k: string): string => String(T[l][k]);
 /**
  * Las únicas frases que pueden nombrar dólares: lo que paga hoy quien organiza una campaña con premios en dólares
- * digitales, que ya se cobra (issue 339). Sin montos: los pone la configuración del build.
+ * digitales, que ya se cobra (issue 339). Sin montos: los pone la configuración del build. La ruleta ya no está acá:
+ * su frase entra solo con la comisión configurada (comision-en-textos.ts), así que sin ella no nombra dólares.
  */
 const FRASE_COMISION: Readonly<Record<string, { es: string; en: string }>> = {
   faq3a: {
     es: "Si organizás una campaña con premios en dólares digitales, pagás una comisión.",
     en: "If you run a campaign with prizes in digital dollars, you pay a fee.",
-  },
-  rulF3B: {
-    es: "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
-    en: "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
   },
 };
 
@@ -60,7 +58,9 @@ describe("los textos del regalo de las páginas de lectura", () => {
     for (const l of IDIOMAS) {
       for (const k of CLAVES) {
         expect(Object.keys(TEXTOS_MODO_OFICIAL[l]), `${l} ${k}`).toContain(k);
-        expect(T[l][k], `${l} ${k}`).toBe(TEXTOS_MODO_OFICIAL[l][k]);
+        // rulF3B es la excepción: sin la comisión configurada (como en las pruebas) el diccionario la cambia por la
+        // frase sin el cobro.
+        expect(T[l][k], `${l} ${k}`).toBe(k === "rulF3B" ? TEXTOS_SIN_COMISION[l].rulF3B : TEXTOS_MODO_OFICIAL[l][k]);
       }
     }
   });

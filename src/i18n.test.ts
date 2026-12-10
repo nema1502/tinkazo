@@ -163,6 +163,8 @@ describe("diccionario", () => {
       for (const k of Object.keys(TEXTOS_MODO_OFICIAL[l])) {
         // Esta frase depende del modo activo, no solo de que Oficial exista. Tiene su prueba propia abajo.
         if (k === "cuentaPideGoogle") continue;
+        // La ruleta anuncia la comisión solo con la comisión configurada: sin ella (como en las pruebas) dice la frase sin el cobro.
+        if (k === "rulF3B") continue;
         expect(T[l][k], `${l}.${k}`).toBe(TEXTOS_MODO_OFICIAL[l][k]);
       }
     }

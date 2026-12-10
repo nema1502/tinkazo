@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 import { T } from "./i18n";
+import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { metasDePagina } from "./idioma";
 
 /**
@@ -388,11 +389,18 @@ const sinVersionEn = (clave: string): boolean => {
   return typeof valor !== "string" || valor.trim() === "";
 };
 
+/** La ruleta trae en producción la frase con la comisión, que el diccionario sin comisión no tiene (comision-en-textos.ts). */
+const RULF3B_CON_COMISION = TEXTOS_MODO_OFICIAL.es.rulF3B as string;
+
+/** El texto escrito en el HTML coincide con el del diccionario, salvo la excepción de la ruleta con la comisión. */
+const coincideConElDiccionario = (clave: string, texto: string): boolean =>
+  texto === textoEs(clave) || (clave === "rulF3B" && texto === RULF3B_CON_COMISION);
+
 describe("el texto escrito en las páginas nuevas y en las tarjetas es el del diccionario", () => {
   it.each(Object.keys(NUEVAS))("%s repite en español el texto de T.es, y cada clave tiene su versión en inglés", (archivo) => {
     const elementos = elementosConClave(leer(archivo));
     expect(elementos.length).toBeGreaterThan(0);
-    expect(elementos.filter((e) => e.texto !== textoEs(e.clave)).map((e) => `${e.clave}: ${e.texto}`)).toEqual([]);
+    expect(elementos.filter((e) => !coincideConElDiccionario(e.clave, e.texto)).map((e) => `${e.clave}: ${e.texto}`)).toEqual([]);
     expect(elementos.filter((e) => sinVersionEn(e.clave)).map((e) => e.clave)).toEqual([]);
   });
 });
@@ -529,6 +537,7 @@ const PORTADA_CON_COSTO = textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, mini
 
 const diferencia = (c: Copia): string | null => {
   if (c.clave === "faq3a" && c.valor === espacios(PORTADA_CON_COSTO)) return null;
+  if (c.clave === "rulF3B" && c.valor === espacios(RULF3B_CON_COMISION)) return null;
   const es = T.es[c.clave];
   if (typeof es !== "string") return `${c.clave}: sin texto en T.es`;
   const igual = c.tipo === "texto" || c.tipo === "html" ? c.valor === espacios(es) : c.valor === es;
@@ -781,16 +790,18 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
     // Los montos de faq3a los pone la configuración del build (costo-del-retiro-portada.ts): el diccionario no los escribe.
     expect(T.es.faq3a).toContain("Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios.");
     expect(T.en.faq3a).toContain("If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page.");
-    expect(T.es.rulF3B).toContain(
+    // La frase de la ruleta entra solo con la comisión configurada (comision-en-textos.ts): acá, sin esa configuración, la
+    // dice el diccionario crudo del modo Oficial y el HTML, que es el de producción.
+    expect(TEXTOS_MODO_OFICIAL.es.rulF3B).toContain(
       "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
     );
-    expect(T.en.rulF3B).toContain(
+    expect(TEXTOS_MODO_OFICIAL.en.rulF3B).toContain(
       "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
     );
     // La ruleta trae la misma frase en el HTML visible y en los datos para buscadores (FAQPage).
     const ruleta = leer("ruleta-de-nombres.html");
-    expect(ruleta).toContain(`data-i="rulF3B">${T.es.rulF3B as string}</p>`);
-    expect(ruleta).toContain(`"text":"${T.es.rulF3B as string}"`);
+    expect(ruleta).toContain(`data-i="rulF3B">${TEXTOS_MODO_OFICIAL.es.rulF3B as string}</p>`);
+    expect(ruleta).toContain(`"text":"${TEXTOS_MODO_OFICIAL.es.rulF3B as string}"`);
     for (const clave of ["faq3a", "rulF3B"] as const) {
       expect(T.es[clave]).not.toMatch(/muy pronto|antes de cobrar/);
       expect(T.en[clave]).not.toMatch(/very soon|before we charge/);

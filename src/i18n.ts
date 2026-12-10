@@ -13,6 +13,7 @@ import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
 import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
+import { textosSinComision } from "./comision-en-textos";
 import { faqConElEvento } from "./evento-texto";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
@@ -7021,6 +7022,16 @@ if (HAY_MODO_OFICIAL) {
     T.es.cuentaPideGoogle = puertaOficialEs!;
     T.en.cuentaPideGoogle = puertaOficialEn!;
   }
+}
+
+// Sin la comisión configurada, la ruleta y la descripción de Precios no anuncian que una campaña paga una comisión
+// (`comision-en-textos.ts`): un build así no cobra eso. Va antes de la compra, que manda sobre estos textos.
+const sinComision = textosSinComision();
+if (sinComision) {
+  T.es.rulF3B = sinComision.es.rulF3B;
+  T.en.rulF3B = sinComision.en.rulF3B;
+  T.es.descPrecios = sinComision.es.descPrecios;
+  T.en.descPrecios = sinComision.en.descPrecios;
 }
 
 // Con la compra de sorteos a la vista (en piloto, solo en una pestaña con su marca), las páginas públicas dicen que se

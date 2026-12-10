@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
 import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
+import { TEXTOS_SIN_COMISION } from "./comision-en-textos";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 
@@ -78,8 +79,10 @@ describe("lo que se cobra hoy, en precios y en la respuesta de cuánto cuesta", 
     expect(precios).toContain(`"description":"${DESCRIPCION.es}"`);
     expect(meta('property="og:description"')).toBe(DESCRIPCION.en);
     expect(meta('name="twitter:description"')).toBe(DESCRIPCION.en);
-    expect(T.es.descPrecios).toBe(DESCRIPCION.es);
-    expect(T.en.descPrecios).toBe(DESCRIPCION.en);
+    // El diccionario sin la comisión configurada (como en las pruebas) no anuncia el cobro: la frase entra solo con la
+    // comisión (comision-en-textos.ts), y el HTML de arriba es el de producción, que la trae.
+    expect(T.es.descPrecios).toBe(TEXTOS_SIN_COMISION.es.descPrecios);
+    expect(T.en.descPrecios).toBe(TEXTOS_SIN_COMISION.en.descPrecios);
     for (const frase of YA_NO_ES_CIERTO) expect(String(T.en.descPrecios), frase.source).not.toMatch(frase);
   });
 

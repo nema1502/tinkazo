@@ -24,6 +24,7 @@ import {
   sorteosDelGratisMes,
 } from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
+import { problemasDeLaComisionFija } from "./src/comision-en-textos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
@@ -387,6 +388,28 @@ function validarComision(): Plugin {
 }
 
 /**
+ * La publicación de producción sin la comisión configurada no sale mientras el HTML de la ruleta o de Precios diga que
+ * una campaña paga una comisión (`src/comision-en-textos.ts`): ese build no cobra eso, y el HTML es lo que leen los
+ * buscadores. Con la comisión configurada no frena, y fuera de producción tampoco: el diccionario quita la frase en
+ * pantalla y las vistas previas sirven para probar.
+ */
+function validarComisionFija(): Plugin {
+  return {
+    name: "tinkazo:comision-fija",
+    apply: "build",
+    config(_config, { mode }) {
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
+      const paginas = {
+        "ruleta-de-nombres.html": readFileSync(resolve(__dirname, "ruleta-de-nombres.html"), "utf8"),
+        "precios.html": readFileSync(resolve(__dirname, "precios.html"), "utf8"),
+      };
+      const problemas = problemasDeLaComisionFija(env, paginas);
+      if (problemas.length) throw new Error(`La comisión está escrita sin estar configurada:\n- ${problemas.join("\n- ")}`);
+    },
+  };
+}
+
+/**
  * Deja `banderas.json` en la carpeta publicada, en todo armado: cada variable `VITE_` del entorno de ese armado, menos las
  * del sistema de publicación. El código del sitio lee por su nombre solo lo que usa (issue 341), así que ya no queda escrito
  * el entorno entero, y la vigilancia de banderas (`pnpm check:banderas`) lee de este archivo lo que antes sacaba del código.
@@ -616,6 +639,7 @@ export default defineConfig({
     validarModoPremios(),
     validarCostoDelRetiro(),
     validarComision(),
+    validarComisionFija(),
     publicarBanderas(),
     validarPaginasConCobro(),
     compraEnLasPaginas(),
