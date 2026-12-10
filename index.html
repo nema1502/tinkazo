@@ -616,6 +616,9 @@
       </div>
       <p class="txstatus" id="draw-status" style="display:none"></p>
       <p class="kicker pick-label" id="pick-label" data-i="gameLabel">Juego</p>
+      <!-- La leyenda de la estrella del selector (issue 263): debajo del título Juego y arriba de las tarjetas. La hoja la
+           muestra solo cuando alguna tarjeta lleva estrella (`:has(.rec-tag)`): sin estrellas no ocupa un renglón. -->
+      <p class="rec-leyenda" id="rec-leyenda"><i aria-hidden="true">★</i><span data-i="recLeyenda">Los que mejor andan con esta cantidad de personas</span></p>
       <p class="note" id="rec-head" style="display:none"></p>
       <p class="note rec-sel-nota" id="rec-sel-nota" aria-live="polite"></p>
       <!-- Cuando el selector no es el de siempre: mientras corre el show no se cambia, y con el resultado puesto sirve para verlo de nuevo con otro juego (freeze.ts, pintarNotaDelJuego). -->
