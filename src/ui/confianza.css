@@ -9,3 +9,8 @@
 .confianza-form button { min-height: 44px; order: 2; }
 .confianza-form .note { order: 3; flex-basis: 100%; margin: 4px 0 0; font-size: 14px; }
 .confianza-form :focus-visible { outline: 3px solid var(--magenta-ink); outline-offset: 4px; }
+/* Para el pulgar: 48 px en las pantallas táctiles, el botón y cada opción (Sí y No no bajan de 48 px de ancho). */
+@media (pointer: coarse), (max-width: 760px) {
+  .confianza-form button { min-height: 48px; }
+  .confianza-opciones label { min-height: 48px; min-width: 48px; }
+}

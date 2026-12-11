@@ -22,7 +22,7 @@ Los orígenes desde los que se puede **crear** un enlace son `https://tinkazo.ap
 | `DELETE /v1/<id>` con `Authorization: Bearer <ADMIN_TOKEN>` | Lo borra Tinkazo, a pedido. Existe solo si el Worker tiene el secreto `ADMIN_TOKEN`, de 32 caracteres o más; se compara en tiempo constante |
 | `GET /<id>` | Redirige a `https://tinkazo.app/c/<id>`; el navegador conserva el fragmento |
 
-Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en memoria, sin guardar la IP) y 2.000 altas por día en total (`POR_DIA` en `src/index.ts`). El tope del día era de 20.000, y 20.000 × 256 KB llenan los 5 GB gratis de la cuenta en un día; con 2.000 son 512 MB por día y llenarlos lleva unos diez. Si el uso real pasa de 2.000 enlaces por día, se sube `POR_DIA` a la vez que se pasa a Workers Paid.
+Límites: 256 KB por enlace, 60 altas por hora por dirección IP (se cuentan en memoria, sin guardar la IP) y 2.000 altas por día en total (`POR_DIA` en `src/index.ts`). El tope del día era de 20.000, y 20.000 × 256 KB llenan los 5 GB gratis de la cuenta en un día. Con 2.000 son 512 MB por día y llenarlos lleva unos diez. Si el uso real pasa de 2.000 enlaces por día, se sube `POR_DIA` (la cuenta ya está en Workers Paid).
 
 ### Cabeceras de seguridad
 
@@ -118,7 +118,7 @@ Para medir el recorrido del organizador sin datos personales: sin nombres y sin 
 | `share` | Se copia o se comparte el mensaje, se avisa al ganador o se muestra el QR en grande | `channel`: `copy`, `native`, `whatsapp`, `email`, `qr_big`, `event`; `ref` si el sorteo está anclado (un evento va sin `ref`) |
 | `proof_open` | Se abre un comprobante anclado (con `ref`) o un enlace de evento (sin `ref`) | `via`: `long`, `short`, `qr`, `video` |
 | `proof_verdict` | Termina la verificación de un comprobante anclado | `verdict`: `green`, `yellow`, `red`, `error`; `ref` siempre |
-| `proof_trust` | Respuesta opcional después de comprobar, incluso si la comprobación queda roja o incompleta; servicio del sitio aún apagado | `answer`: `yes`, `no`, `unsure`; `ref` siempre |
+| `proof_trust` | Respuesta opcional después de comprobar, solo si hay un resultado sobre el que opinar: en verde, o en rojo cuando el sorteo se hizo y lo que no cuadra es el comprobante (mientras se espera el sorteo, si no se pudo terminar de comprobar, o si el rojo es de un sorteo que no se hizo o que no existe, la pregunta no aparece). El sitio la manda desde el 30 de noviembre de 2026 | `answer`: `yes`, `no`, `unsure`; `ref` siempre |
 | `reveal_next` | Quien sortea pasa al siguiente en la revelación de a uno | — |
 | `absent_marked` | Quien sortea marca "No está" y se saca a otra persona | — |
 | `list_saved` | Se guarda una lista para volver a usarla en el mismo navegador | — |
@@ -154,17 +154,44 @@ cambio de lo que se guarda.
 
 **Si el sitio sale antes que este servicio:** el servicio publicado hoy rechaza (400) lo que todavía no conoce. El sitio lo toma así. La cuenta conectada con la red o con el origen tarjeta se reenvía una vez sin esa novedad, y se cuenta como antes. Las etapas del paso de la cuenta (`oficial_step`) y la llegada con cupón (`cupon_llegada`) no tienen equivalente anterior: el sitio manda la primera, ve el rechazo y descarta en silencio las demás de esa pestaña. Hasta desplegar este servicio no se cuentan. Con el servicio ya desplegado, todo sale una sola vez y completo.
 
-**Lo que los topes no cuidan:** en el plan gratis, la cuenta de Cloudflare tiene 100.000 pedidos por día para todos sus Workers, y un conteo rechazado también es un pedido. Pasado eso, `c.tinkazo.app` deja de abrir enlaces y QR hasta la medianoche UTC. Por eso, antes de encenderlo, una de dos, que decide quien mantiene el proyecto (§4.8): Workers Paid (US$5 por mes; 10 millones de pedidos por mes) o una regla de límite de pedidos de Cloudflare delante de `/v1/contar`.
+**Lo que los topes no cuidan, y cómo se resolvió:** en el plan gratis, la cuenta de Cloudflare tiene 100.000 pedidos por día para todos sus Workers, y un conteo rechazado también es un pedido. Pasado eso, `c.tinkazo.app` dejaría de abrir enlaces y QR hasta la medianoche UTC. Había dos caminos (§4.8): Workers Paid (US$5 por mes, 10 millones de pedidos por mes) o una regla de límite de pedidos de Cloudflare delante de `/v1/contar`. Se eligió el primero: la cuenta está en Workers Paid, como dice `workers/vigilante/README.md`, y no hay una regla de límite delante de `/v1/contar`. Los conteos y las respuestas de confianza comparten ese cupo con los enlaces, y los topes de abajo siguen valiendo.
 
 **Del lado del sitio** (`src/contar.ts`): solo en `tinkazo.app` (ni localhost, ni las vistas previas, ni los auditores), ni desde un navegador automatizado (`navigator.webdriver`), ni si el navegador pide que no lo sigan (`globalPrivacyControl` o `doNotTrack`). En la demo (`?demo=`) y en el ensayo salen solo `practice_done`, `tutorial_open` y `preview_own_list`. Un verde de un contrato que no es oficial se cuenta como `red` (y el Worker, igual, no lo suma). Se manda con `navigator.sendBeacon` y un cuerpo de texto: sin consulta previa (CORS), sin esperar respuesta y sin frenar nada; si falla, no pasa nada. El QR de un comprobante lleva `?o=qr` antes del `#`, y la página del enlace corto pasa `?o=short`, para saber por dónde se abrió; la página lo saca de la dirección al abrir. Los términos lo cuentan (`tmMore2`, en `terminos.html` y `src/i18n.ts`).
 
-### Respuestas de confianza: preparadas y apagadas
+### Respuestas de confianza: prendidas desde el 30 de noviembre de 2026
 
-El emisor explícito (`src/respuestas-confianza.ts`) reutiliza las guardas del embudo, pero **no usa beacon**: usa fetch CORS legible, sin credenciales ni referente. Solo confirma POST 204; sin confirmación no reintenta solo y advierte que reintentar podría contar dos veces. Una marca de confirmación por sorteo se guarda en el navegador (`localStorage`), una respuesta por navegador y por sorteo, y nunca viaja en la solicitud. No representa una identidad.
+La pregunta aparece en `verificar.html` solo cuando hay un resultado sobre el que opinar (`preguntaConResultado` en `src/verify.ts`): en verde siempre, y en rojo solo si el sorteo se hizo, es decir, si el contrato oficial tiene grabado el resultado de ese número y lo que no cuadra es el comprobante. Un rojo de un sorteo que todavía no se hizo, de un número que nunca existió o de un contrato que no es el de Tinkazo no la muestra. Mientras se espera el sorteo, si no se pudo leer la cadena o si la ronda no llega, tampoco aparece y no sale nada: aparece cuando se vuelve a abrir el comprobante con el resultado.
+
+El emisor explícito (`src/respuestas-confianza.ts`) reutiliza las guardas del embudo, pero **no usa beacon**: usa fetch CORS legible, sin credenciales ni referente, con un plazo de 10 segundos. Nunca reintenta solo. La pregunta se ofrece solo si el navegador deja escribir y volver a leer en `localStorage` una clave y un valor del largo de la marca real, y eso se prueba una vez, al montarla. Si después el navegador no deja escribir la marca al responder, no sale nada y la pregunta dice que este navegador no deja recordar que respondiste, sin culpar al servicio.
+
+Hay una marca por sorteo en el navegador, que nunca guarda la respuesta ni viaja en la solicitud, y no representa una identidad. Antes de mandar se escribe `saliendo:<código>:<hora>`, con un código al azar propio de ese envío y la hora en que salió, y se vuelve a leer: si no quedó, no sale nada. Con 204 la marca pasa a `1`. Los estados que ve quien responde:
+
+- **Recibida**, con 204, o si la marca ya dice `1` (también si la puso otra pestaña).
+- **Enviando**, en otra pestaña (o después de recargar) mientras el envío está en camino: hasta 12 segundos desde la hora de la marca (el plazo y un margen). El botón queda desactivado y, si vence sin confirmación, pasa a la duda.
+- **En duda**, sin red, con 5xx, con otra respuesta inesperada o con el plazo vencido: la marca `saliendo:` queda, también al recargar y en otras pestañas, y solo un reintento pedido después de avisar que podría contar dos veces vuelve a mandar.
+- **No se guardó**, con 400, 403, 411, 413 o 429, y solo si no queda otro envío de ese sorteo en duda. El envío rechazado se anota como rechazado en `tinkazo.confianza-descartada:<sorteo>`, deshace solo su propia marca (devuelve la que había antes) y nunca toca la de otra pestaña ni una confirmación. Una marca anotada como rechazada no cuenta como duda: si dos envíos se rechazan, en cualquier orden, no queda ninguna. La anotación se borra cuando la marca deja de estar en duda. Si queda una duda anterior o de otra pestaña, se ve el aviso de duda mientras esa marca siga, y la duda no pasa a ser de esta pestaña: si la otra se rechaza después, esta dice que no se guardó.
+
+La vista (`src/ui/confianza.ts`) decide con lo que mostró: si la marca cambió entre el último repintado y el clic, repinta y no manda nada en ese clic. Cuando otra pestaña confirma, manda o deshace su marca, se entera por el evento `storage` y se repinta, y cuando vence el plazo de un envío en camino de otra pestaña, se repinta sola.
 
 El POST existente espera `Contador.sumar` y devuelve 204 solo con `ok`, sin cambiar SQL ni desactivar output gates. La [documentación de SQLite Durable Objects](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) describe que las salidas de red esperan las escrituras anteriores; un fallo reinicia el objeto y descarta salidas. No se usa `allowUnconfirmed`. El booleano de beacon no prueba almacenamiento.
 
-`SERVICIO_CONFIANZA` en `src/confianza-activacion.ts` está vacío, independiente de `CONTADOR`, que se enciende aparte. Los términos ES/EN describen el servicio en futuro, apagado y sin fecha nueva. Activarlo espera la protección de cuota **y** el despliegue del Worker; esta implementación no autoriza ninguno.
+`SERVICIO_CONFIANZA` en `src/confianza-activacion.ts` apunta a `https://c.tinkazo.app/v1/contar` desde el 30 de noviembre de 2026, independiente de `CONTADOR`, que se enciende aparte. Los términos ES/EN lo describen en presente, con esa vigencia. La condición de la cuota se cumplió con Workers Paid (arriba).
+
+**Comprobación del servicio publicado, hecha el 6 de diciembre de 2026** contra `https://c.tinkazo.app`, con cuatro pedidos inválidos a propósito, que no suman nada:
+
+- `POST /v1/contar` con `{"e":"evento_que_no_existe"}` respondió `400 {"error":"evento"}`.
+- `POST /v1/contar` con `{"e":"proof_trust","p":{"answer":"quizas"}}` respondió `400 {"error":"valor"}`.
+- `POST /v1/contar` con `{"e":"proof_trust","p":{"answer":"yes"}}`, sin referencia, respondió `400 {"error":"ref"}`.
+- `POST /v1/contar` con `{"e":"proof_trust","p":{"respuesta":"yes"}}` respondió `400 {"error":"prop"}`.
+- `GET /v1/conteos` respondió 200 con 270 filas. De ellas, 21 traen referencia de la red principal, todas del contrato oficial de hoy, y ninguna es de `proof_trust`.
+
+`validarConteo` (`workers/enlaces/src/conteo.ts`) revisa en este orden: cuerpo, campo, evento, props, prop, valor, falta y ref. Que `proof_trust` con un valor fuera de lista falle por `valor`, y que con `answer` en `yes` y sin referencia falle por `ref`, dice que el servicio publicado conoce el evento `proof_trust`, su propiedad `answer` y sus valores, y que le exige referencia. Eso es lo que se vio.
+
+Lo que no se vio es una respuesta válida aceptada. No se mandó ninguna, a propósito: habría sumado a los totales públicos una respuesta que nadie dio. Lo que hay es una deducción por el código. Las 21 filas con referencia de la red principal son de otros eventos, que validan la referencia con `validarRef` contra `OFICIALES`, y `OFICIALES` sale del `contractId` de `src/stellar/deployments.json` que el servicio lleva adentro: el servicio publicado tiene como oficial el contrato de hoy. La referencia de `proof_trust` se valida por otro camino, `validarRefConfianza`, que lee ese mismo `contractId` y entró al código en el mismo cambio que el evento. Un servicio que conoce `proof_trust` trae entonces esa validación, y con el contrato de hoy como oficial tiene que aceptar la respuesta de un sorteo de ese contrato.
+
+La prueba directa se hace el día en que se prenda la pregunta, con la primera respuesta real: tiene que volver con 204 y sumar una fila de `proof_trust` en `GET /v1/conteos`, que se guarda en memoria hasta cinco minutos.
+
+Para apagarlo, en el mismo cambio: `SERVICIO_CONFIANZA` vuelve a vacío, y se escriben un `tmTrust` y un `tmMore4` nuevos (es y en, en `src/i18n.ts` y `src/i18n-modo-oficial.ts`, y su texto en `terminos.html`) con la fecha en que se apaga: que la pregunta se hizo desde el 30 de noviembre de 2026 hasta ese día, que ya no se hace y que los totales que ya se publicaron siguen públicos. No se vuelve al texto de antes de prenderla, que dejaría de ser cierto. También se escribe igual la vigencia que arma `vigenciaDeLosTerminos` en `src/alta-textos-con-cobro.ts` (es y en), y se saca la marca de la pregunta de `tmQ4B` (`src/i18n.ts`, `src/i18n-modo-oficial.ts` y `terminos.html`), como dice el comentario de `src/confianza-activacion.ts`. Con la vigencia cambia también el `lastmod` de `terminos.html` en `public/sitemap.xml`.
 
 Totales de solo lectura: `node scripts/conteos-confianza.mjs --desde AAAA-MM-DD --hasta AAAA-MM-DD` desde la raíz. Ambas fechas son obligatorias, reales e inclusivas UTC. Ventanas disjuntas de hasta 92 días; solo se subdivide 413 `muchas`, sin cambiar el GET de fechas ni el rechazo de más de 5.000 filas. Un error cancela stdout entero (exit 1). Publica red, contrato, número, Sí/No/No sé y respuestas recibidas, nunca personas únicas. El día actual puede retrasarse cinco minutos por caché. Ver `--help`. Las pruebas del script corren con `pnpm exec vitest run scripts/lib/conteos-confianza.test.mjs`.
 
@@ -182,7 +209,7 @@ ADMIN_TOKEN=<el secreto> node probar.mjs https://c.tinkazo.app   # no suma conte
 curl -s https://c.tinkazo.app/v1/conteos                          # [] mientras nadie cuente
 ```
 
-2. Lo que cuida los 100.000 pedidos por día (de arriba): Workers Paid o la regla de límite de pedidos delante de `c.tinkazo.app/v1/contar`.
+2. Lo que cuida los 100.000 pedidos por día (de arriba): ya resuelto, la cuenta está en Workers Paid.
 
 3. Subir el sitio. En `src/contar.ts` ya está `CONTADOR = "https://c.tinkazo.app/v1/contar"`, y `tmMore2` y `tmMore4` (en `src/i18n.ts` en los dos idiomas y en `terminos.html`) ya dicen que se cuenta. Si el sitio sube en otro día que el 4 de noviembre de 2026, cambiar la fecha de `tmMore4` en esos tres lugares y el `lastmod` de `terminos.html` en `public/sitemap.xml`: el día en que empieza a contar. El sitio sube después del Worker, nunca antes: antes de eso, cada conteo cae en el Worker viejo y gasta un pedido del tope.
 
