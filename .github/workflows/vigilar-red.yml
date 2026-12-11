@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # Solo scripts/: el guion y su línea base. El resto del repo no hace falta.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # scripts/lib/umbrales-red.mjs lee los umbrales de src/stellar/red-umbrales.json
           # y scripts/check-banderas.mjs lee la tabla de banderas de docs/operacion.md
@@ -74,11 +74,11 @@ jobs:
             src/stellar/red-umbrales.json
             docs/operacion.md
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Recuperar lo que se avisó en la corrida anterior
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .estado-red
           key: vigilar-red-${{ github.run_id }}
@@ -101,7 +101,7 @@ jobs:
       # Aunque la corrida haya fallado: el aviso de hoy no se repite mañana a esta hora.
       - name: Guardar lo avisado para la próxima corrida
         if: always()
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .estado-red
           key: vigilar-red-${{ github.run_id }}
