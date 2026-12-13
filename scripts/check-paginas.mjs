@@ -12,11 +12,14 @@
  * ninguna pieza se ve, y con ellas cada una se ve donde va
  * (`lib/entrada-empresas.mjs`).
  *
- * El pie de hoy (issue 266) lleva cinco enlaces a la vista y el resto plegado en
- * un `<details>` con el título Más páginas, que sigue en el HTML para los
- * buscadores: se exige que el pie lleve a todas las páginas y que cada enlace
- * mida 44 px, y los de adentro se miden con el plegado abierto, que cerrado un
- * enlace escondido mide 0 px y no se distingue de uno que se rompió.
+ * El pie de hoy (issue 266) lleva a la vista Juegos, Cómo funciona, Precios,
+ * Para empresas (con las campañas abiertas), Términos y Contanos qué mejorar, y
+ * el resto plegado en un `<details>` con el título Más páginas, que sigue en el
+ * HTML para los buscadores. Se exige que el pie lleve a todas las páginas, y el
+ * pie se mide cerrado, que es lo que ve casi todo el mundo, y abierto, como lo
+ * abre quien busca una página: el desborde, los enlaces cortados y, en el
+ * celular, los blancos de toque de 44 px. Cerrado, la opinión tiene que verse y
+ * la página actual no puede quedar escondida (`lib/pie-corto.mjs`).
  *
  * Uso:
  *   pnpm preview &                     # sirve dist/ en :4173
@@ -26,6 +29,7 @@
 
 import { launch, sleep } from "./lib/browser.mjs";
 import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas, sinEmpresas } from "./lib/entrada-empresas.mjs";
+import { SONDA_PIE_CORTO, evaluarPieCorto } from "./lib/pie-corto.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -106,16 +110,13 @@ const check = (ok, que, detalle = "") => {
 };
 
 /**
- * Abre el resto del pie, que va plegado en un `<details>` (issue 266), y dice cuántos plegados había.
- * Cerrado, lo de adentro mide 0 px de alto: un enlace escondido no se distingue de uno roto. Se mide
- * abierto, como lo abre quien busca una página.
+ * El pie, medido cerrado y abierto (issue 266): cada comprobación de `lib/pie-corto.mjs` con la etiqueta de la vista. La
+ * sonda deja el plegado como estaba.
  */
-const abrirElPlegado = (page) =>
-  page.eval(`(() => {
-    const plegados = [...document.querySelectorAll('footer .pies details')];
-    for (const d of plegados) d.open = true;
-    return plegados.length;
-  })()`);
+const mirarElPie = async (page, etiqueta, como) => {
+  const pie = JSON.parse(await page.eval(SONDA_PIE_CORTO));
+  for (const c of evaluarPieCorto(pie, { celular: como === "celular" })) check(c.ok, `${etiqueta}: ${c.que}`, c.detalle);
+};
 
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width: 1280, height: 900 });
 try {
@@ -156,13 +157,6 @@ try {
       // sí, sin reintento y con diez recargas sin caché, la mira
       // check-tema-capturas.mjs.
       await page.waitFor("[...document.images].every((i) => i.complete)", 10000);
-      // Primero se cuentan los enlaces que se ven con el pie cerrado, que son los cinco del issue 266, y
-      // después se abre el resto: lo de adentro no tiene alto hasta que el plegado se abre, y el blanco de
-      // toque de 44 px se mide ahí, como lo mide una persona que busca una página.
-      const aLaVista = await page.eval(
-        "[...document.querySelectorAll('.pies > a')].filter((a) => a.getClientRects().length > 0).length",
-      );
-      const plegados = await abrirElPlegado(page);
       const mirar = async () => JSON.parse(await page.eval(`JSON.stringify((() => {
         const pedidas = [...document.images];
         const rotas = pedidas.filter((i) => i.complete && i.naturalWidth === 0)
@@ -179,8 +173,6 @@ try {
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
           enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          // Todos menos Para empresas escondido: con las campañas cerradas sigue en el pie sin verse y no se toca. Cualquier otro enlace escondido por error mide 0 y falla.
-          toque: [...document.querySelectorAll('.pies a')].filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
         };
       })())`));
       let r = await mirar();
@@ -208,16 +200,11 @@ try {
       const faltan = PAGINAS.filter((p) => !r.enlaces.includes(`/${p}.html`));
       const propios = sinEmpresas(r.enlaces);
       check(faltan.length === 0 && propios.length === PAGINAS.length + 3, `${etiqueta}: el pie lleva a todas`, faltan.length ? `falta ${faltan.join(", ")}` : `${propios.length} enlaces y ${r.enlaces.length - propios.length} a la campaña`);
-      // Cinco a la vista, que sin las campañas abiertas son cuatro: Para empresas no se ve, no se esconde un
-      // enlace de más. El resto, adentro del plegado, se cuenta con el pie abierto.
-      check(
-        plegados === 1 && aLaVista >= 4 && aLaVista <= 5 && r.enlaces.length > aLaVista,
-        `${etiqueta}: cinco enlaces a la vista y el resto plegado`,
-        `${aLaVista} a la vista, ${plegados} plegado y ${r.enlaces.length} en total`,
-      );
+      // Seis a la vista con las campañas abiertas y cinco con ellas cerradas, la opinión a la vista, la página actual sin
+      // esconder, y el pie cerrado y abierto sin salirse de la pantalla.
+      await mirarElPie(page, etiqueta, como);
       const empresas = evaluarEntradaEmpresas(JSON.parse(await page.eval(SONDA_ENTRADA_EMPRESAS)));
       check(empresas.ok, `${etiqueta}: la entrada de las empresas, en la cabecera y en el pie`, empresas.detalle);
-      if (como === "celular") check(r.toque, `${etiqueta}: blancos de toque de 44 px`);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");
     }
     // Y en inglés: si una clave falta, el texto queda en español y se nota acá.
@@ -248,7 +235,6 @@ try {
       // terminen, hasta 10 segundos. La que sigue sin terminar se cuenta
       // aparte, como colgada, y no como rota.
       await page.waitFor("[...document.images].every((i) => i.complete)", 10000);
-      await abrirElPlegado(page);
       const r = JSON.parse(await page.eval(`JSON.stringify((() => {
         const pedidas = [...document.images];
         const rotas = pedidas.filter((i) => i.complete && i.naturalWidth === 0)
@@ -271,7 +257,6 @@ try {
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
           enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          toque: [...document.querySelectorAll('.pies a')].filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
           pasos: (() => { const e = document.getElementById('v-steps'); return e ? e.scrollWidth - e.clientWidth : 0; })(),
         };
       })())`));
@@ -289,7 +274,9 @@ try {
       const ajenas = r.enlaces.filter((h) => h.startsWith("/") && !PAGINAS.some((q) => h === `/${q}.html`));
       check(r.enlaces.length > 0 && ajenas.length === 0, `${etiqueta}: el pie lleva a páginas que existen`, ajenas.join(", "));
       if (p === "verificar") check(r.pasos <= 1, `${etiqueta}: los pasos para rehacerlo no se cortan`, `${r.pasos}px de más`);
-      if (como === "celular") check(r.toque, `${etiqueta}: blancos de toque de 44 px`);
+      // El pie corto de verificar, evento, c y confirmar se mide como el de las páginas de lectura. El de un solo enlace
+      // (participar y verificado) no tiene plegado y solo se mira en el blanco de toque del celular.
+      await mirarElPie(page, etiqueta, como);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");
       await page.send("Page.close").catch(() => {});
     }
