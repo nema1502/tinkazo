@@ -3,8 +3,9 @@
  * La prueba de peso de la página del celular (participar.html).
  *
  * La abren 150 celulares con datos: lo que se le suma tiene tope, y se corre en cada cambio de esa página. Mide sobre
- * `dist/` el código comprimido y sale con 1 si algo pasa su tope (los números y su razón, en scripts/lib/peso-participar.mjs).
- * Lo que se baja con `import()` no cuenta: se baja solo cuando hace falta.
+ * `dist/` el código comprimido y sale con 1 si algo pasa su tope (los números y su razón, en scripts/lib/peso-participar.mjs)
+ * o si las pantallas de después del sorteo dejaron de bajar en su propio trozo. Lo demás que se baja con `import()` no cuenta:
+ * se baja solo cuando hace falta.
  *
  * Uso:
  *   node scripts/peso-participar.mjs               mide el dist/ que ya hay
@@ -33,7 +34,7 @@ if (args.includes("--construir")) {
 try {
   const medida = medir(dist);
   console.log(informe(medida));
-  process.exit(excesos(medida).length > 0 ? 1 : 0);
+  process.exit(excesos(medida).length > 0 || medida.problemas.length > 0 ? 1 : 0);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);

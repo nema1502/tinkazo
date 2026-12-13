@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * La cabecera del selector dice la verdad cuando hay varias participaciones por persona
@@ -8,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const REPARTO = ["Ana (1/3)", "Ana (2/3)", "Ana (3/3)", "Beto (1/2)", "Beto (2/2)", "Carla", "Dora"];
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();

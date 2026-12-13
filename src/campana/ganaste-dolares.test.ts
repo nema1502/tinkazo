@@ -10,7 +10,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLang, setLang, texto, usarTextos } from "../idioma";
-import { pintarGano } from "./adentro";
+import { pintarGano } from "./despues";
 import type { BotonDeGoogle, DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
@@ -19,6 +19,7 @@ import type { Campana } from "./modelo";
 import * as premio from "./premio";
 import { TEXTOS_CAMPANA } from "./textos";
 import { TEXTOS_GANASTE_DOLARES } from "./textos-ganaste-dolares";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const main = /<main[\s\S]*<\/main>/.exec(readFileSync("participar.html", "utf8"))?.[0] ?? "";
 const AHORA = Date.UTC(2026, 10, 25, 18, 0);
@@ -49,7 +50,7 @@ function preparar(campana: Campana, o: { persona?: boolean; idioma?: "es" | "en"
     movimientoReducido: () => false,
   };
   const deps = depsDeDemostracion(base, campana, null);
-  return { raiz, deps: o.persona === false ? deps : { ...deps, persona: { google } } };
+  return { raiz, deps: o.persona === false ? deps : { ...deps, persona: { google, pantallas: PANTALLAS_DE_PERSONA } } };
 }
 
 /** Pinta Ganaste como lo pinta la página y después lo completa. */

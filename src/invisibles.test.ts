@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stripInvisibles, stripInvisiblesByLine, withoutInvisibles } from "./invisibles";
+import { cortarSinPartirEmoji, stripInvisibles, stripInvisiblesByLine, tieneSustitutoSuelto, withoutInvisibles } from "./invisibles";
 import { buscar, repetidos, vecesExacto } from "./buscar";
 import { canonicalList, listHash } from "./protocol/canonical";
 import { bytesToHex } from "./protocol/quicknet";
@@ -70,6 +70,51 @@ describe("stripInvisibles: lo que sale al cargar la lista", () => {
   it("no toca un nombre limpio", () => {
     for (const n of ["María Quispe", "Óscar Limachi", "Ñusta Mamani", "Ana-Lucía de la Cruz", `José ${ch(0x2764, 0xfe0f)}`, "李小龍", `Nico ${ch(0x1f1e7, 0x1f1f4)}`]) {
       expect(stripInvisibles(n)).toBe(n);
+    }
+  });
+});
+
+describe("cortarSinPartirEmoji: el tope por puntos de código", () => {
+  it("conserva 60 emojis y deja afuera el 61, sin partir ninguno", () => {
+    const sesenta = ch(0x1f381).repeat(60);
+    expect(cortarSinPartirEmoji(sesenta + "x", 60)).toBe(sesenta);
+  });
+
+  it("reconoce una mitad suelta y acepta el par entero", () => {
+    expect(tieneSustitutoSuelto("\uD83D")).toBe(true);
+    expect(tieneSustitutoSuelto("\uDE00")).toBe(true);
+    expect(tieneSustitutoSuelto(ch(0x1f381))).toBe(false);
+  });
+});
+
+describe("cortarSinPartirEmoji contando unidades de UTF-16, como la sala publicada antes de los puntos de código", () => {
+  const regalo = ch(0x1f381);
+
+  it("cada emoji cuenta dos: entran treinta enteros y el siguiente queda afuera", () => {
+    const treinta = regalo.repeat(30);
+    expect(cortarSinPartirEmoji(treinta + regalo, 60, true)).toBe(treinta);
+    expect(cortarSinPartirEmoji(regalo.repeat(60), 60, true)).toBe(treinta);
+    expect(cortarSinPartirEmoji(regalo.repeat(60), 60)).toBe(regalo.repeat(60));
+  });
+
+  it("el emoji que no cabe entero queda afuera, y lo que ya entra no se toca", () => {
+    expect(cortarSinPartirEmoji(`${"x".repeat(59)}${ch(0x1f600)}cola`, 60, true)).toBe("x".repeat(59));
+    expect(cortarSinPartirEmoji(`${"x".repeat(58)}${ch(0x1f600)}`, 60, true)).toBe(`${"x".repeat(58)}${ch(0x1f600)}`);
+    expect(cortarSinPartirEmoji("x".repeat(60), 60, true)).toBe("x".repeat(60));
+  });
+
+  it("no deja media bandera ni una unión colgando, y saca las mitades sueltas antes de contar", () => {
+    expect(cortarSinPartirEmoji(`${"x".repeat(58)}${ch(0x1f1e7, 0x1f1f4)}cola`, 60, true)).toBe("x".repeat(58));
+    expect(cortarSinPartirEmoji(`${"x".repeat(57)}${ch(0x1f469, 0x200d, 0x1f4bb)}`, 60, true)).toBe(`${"x".repeat(57)}${ch(0x1f469)}`);
+    expect(cortarSinPartirEmoji(`\uD83D${"x".repeat(60)}`, 60, true)).toBe("x".repeat(60));
+  });
+
+  it("lo que corta entra en las dos medidas: nunca pasa de 60 unidades ni de 60 puntos de código, ni deja una mitad suelta", () => {
+    for (const texto of ["x".repeat(100), regalo.repeat(45), `a${ch(0x1f469, 0x200d, 0x1f4bb)}${"b".repeat(70)}`, `${"x".repeat(59)}${regalo}`]) {
+      const cortado = cortarSinPartirEmoji(texto, 60, true);
+      expect(cortado.length, texto).toBeLessThanOrEqual(60);
+      expect(Array.from(cortado).length, texto).toBeLessThanOrEqual(60);
+      expect(tieneSustitutoSuelto(cortado), texto).toBe(false);
     }
   });
 });

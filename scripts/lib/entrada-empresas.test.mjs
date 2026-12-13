@@ -34,7 +34,7 @@ describe("la entrada de las empresas, para check-paginas", () => {
     expect(evaluarEntradaEmpresas({ ...cerrada, escritorio: false, fila: true }).ok).toBe(false);
   });
 
-  it("en escritorio, con las campañas abiertas, pasa con el nombre corto de 1101 a 1439 px y el largo en los demás", () => {
+  it("en escritorio, con las campañas abiertas, pasa con el nombre corto por debajo de 1440 px y el largo desde ahí", () => {
     expect(evaluarEntradaEmpresas(abiertaEnEscritorio()).ok).toBe(true);
     expect(evaluarEntradaEmpresas(abiertaEnEscritorio({ corto: false, mas: ["nav-emp-l"] })).ok).toBe(true);
     const r = evaluarEntradaEmpresas(abiertaEnEscritorio({ mas: ["nav-emp-l"] }));
@@ -87,11 +87,13 @@ describe("la entrada de las empresas, para check-paginas", () => {
     const consultas = [];
     const matchMedia = (q) => {
       consultas.push(q);
-      return { matches: q === "(min-width: 761px)" || q === "(min-width: 1101px) and (max-width: 1439.98px)" };
+      return { matches: q === "(min-width: 761px)" };
     };
     const medido = JSON.parse(vm.runInNewContext(SONDA_ENTRADA_EMPRESAS, { document: documento, matchMedia }));
     expect(medido).toEqual({ campanas: true, marcados: true, fila: false, mas: ["nav-emp-c"], pie: true, escritorio: true, filaCelular: false, corto: true });
     expect(consultas).toContain("(min-width: 412px) and (max-width: 760px)");
+    // El nombre corto es la regla base: la sonda pregunta por la misma consulta que enciende el largo en la hoja.
+    expect(consultas).toContain("(min-width: 1440px)");
     expect(evaluarEntradaEmpresas(medido).ok).toBe(true);
   });
 

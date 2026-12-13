@@ -721,7 +721,7 @@ export type Resultado<T = object> =
         | "personas-apagadas"
         | "cupon";
     }
-  | { ok: false; motivo: "cupo-conexion" | "rechazos"; esperaS: number };
+  | { ok: false; motivo: "cupo-conexion" | "rechazos"; esperaS: number; por?: "persona" | "conexion" };
 
 export class Sala extends DurableObject<Env> {
   private porMinuto = new VentanaPorMinuto(NOMBRES_POR_MINUTO);
@@ -1015,8 +1015,9 @@ export class Sala extends DurableObject<Env> {
 
   /**
    * El reingreso de una persona ya verificada, antes de buscar una cuenta que no hace falta consultar. Cada persona tiene su
-   * propio tope por hora: pasado, da `cupo-conexion` y no toca nada. Pasada la hora de cierre, con la fase `abierta`, quien no
-   * está en la lista recibe `cerrada` (o `quitada`, si salió con su motivo) y el alta termina acá (`reingresoDeCampana`).
+   * propio tope por hora: pasado, da `cupo-conexion` (con `por: persona` en una campaña de personas) y no toca nada. Pasada la
+   * hora de cierre, con la fase `abierta`, quien no está en la lista recibe `cerrada` (o `quitada`, si salió con su motivo) y
+   * el alta termina acá (`reingresoDeCampana`).
    */
   async yaEsta(
     usuario: string,
@@ -1944,7 +1945,7 @@ const MOTIVOS: Record<string, number> = {
   "sin-pollar": 503,
 };
 
-function falla(r: { motivo: string; esperaS?: number }, h: Record<string, string>): Response {
+function falla(r: { motivo: string; esperaS?: number; por?: string }, h: Record<string, string>): Response {
   const espera = r.motivo === "cupo-conexion" || r.motivo === "rechazos";
   const extra =
     r.motivo === "rapido"
@@ -1952,7 +1953,8 @@ function falla(r: { motivo: string; esperaS?: number }, h: Record<string, string
       : espera
         ? { ...h, "Retry-After": String(r.esperaS ?? 600) }
         : h;
-  return json({ error: r.motivo }, MOTIVOS[r.motivo] ?? 400, extra);
+  // `por` solo viene en una campaña de personas, con el tope `cupo-conexion`: dice si fue el de la persona o el de la conexión.
+  return json(r.por !== undefined ? { error: r.motivo, por: r.por } : { error: r.motivo }, MOTIVOS[r.motivo] ?? 400, extra);
 }
 
 /** Lo que el celular ve de sí mismo: lo mismo en las campañas de cuentas y en las de personas. */

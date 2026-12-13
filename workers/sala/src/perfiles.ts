@@ -91,6 +91,26 @@ const BORRA_O_PLAZO = new RegExp(
 );
 
 /**
+ * La frase del tamaño que las campañas de personas con aforo firmaron en sus bases automáticas en español antes de que dijera
+ * El máximo es de N personas: Se anotan hasta N personas. Con la lista completa no entra nadie más. Lleva una palabra de plazo
+ * (hasta) que no promete nada sobre el correo, y esas campañas ya están firmadas. Solo esa frase exacta, entera, con el número
+ * en dígitos, sola en su renglón y después de un renglón que cerró su frase, deja de contar: nunca un pedazo de ella.
+ */
+const FRASE_VIEJA_DEL_TAMANO = /^Se anotan hasta [0-9]{1,6} personas\. Con la lista completa no entra nadie más\.$/u;
+
+/** El texto sin los renglones que son, enteros, la frase vieja del tamaño. */
+function sinLaFraseVieja(texto: string): string {
+  const renglones = texto.split("\n");
+  return renglones
+    .filter((renglon, i) => {
+      if (!FRASE_VIEJA_DEL_TAMANO.test(renglon)) return true;
+      const anterior = renglones.slice(0, i).reverse().find((otro) => otro.trim() !== "");
+      return anterior !== undefined && !/[.!?]\s*$/u.test(anterior);
+    })
+    .join("\n");
+}
+
+/**
  * Si las bases frenan el guardado. Se leen enteras: todos sus textos, en todos sus idiomas, cortados en frases en cada punto
  * o signo de cierre y no en los saltos de línea (una frase partida en dos renglones sigue siendo una). Frenan si una frase es
  * una negación suelta, si una frase habla de lo que se guarda sin decir solo que Tinkazo lo guarda (ver `CORREO`), o si
@@ -141,7 +161,7 @@ export function basesDicenQueNoSeGuarda(textoFirmado: string): boolean {
         for (const valor of Object.values(parte)) pendientes.push(valor);
       }
     }
-    return frenanElCorreo(textos);
+    return frenanElCorreo(textos.map(sinLaFraseVieja));
   } catch {
     return true;
   }

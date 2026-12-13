@@ -16,10 +16,11 @@ import { type FinDeLaGrabacion, grabarElSorteo } from "./grabar-sorteo";
 import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
-import { network, txUrl } from "../stellar/config";
+import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto } from "./amigo-enlaces";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
+import { ofrecerPasarAOficial, olvidarPasarAOficial } from "./pasar-a-oficial";
 import { cuentaPatrocinada, escribirError, existenciaDelSorteo, limpiarDetalle, showTxStatus } from "./anchor";
 import type { AccionError } from "./error-accion";
 import { loreFor } from "../games/lore";
@@ -1768,6 +1769,11 @@ function showAgain(): HTMLButtonElement {
     sigue.textContent = t(sigue.dataset.i);
   }
   $("again-row").style.display = "block";
+  // En Prueba, terminado un sorteo que graba, se ofrece pasar a Oficial, como debajo de Sellar. No en el Ensayo, la demo
+  // ni el stand, que no graban, ni en Oficial. Tampoco en un Amigo secreto (de esta fila queda solo «Usar otra lista») ni
+  // con lugares sellados que la sala todavía no vio: cambiar de modo recarga la página y los pierde. Es secundario, y el
+  // toque pide confirmar en la misma fila (`pasar-a-oficial.ts`).
+  ofrecerPasarAOficial(hayModoOficial && network.name === "testnet" && !sinGrabar() && !amigo && !pendiente);
   actualizarPaso();
   return principal;
 }
@@ -1898,6 +1904,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1):
   // El aviso del comprobante del Amigo secreto y sus enlaces: se arman de nuevo con el próximo resultado.
   document.getElementById("amigo-aviso")?.remove();
   enlacesAmigo = null;
+  olvidarPasarAOficial();
   // El pliegue del resultado («Otra lista, copiar el mensaje y más») vuelve a salir cerrado con el próximo ganador.
   const masResultado = document.getElementById("mas-resultado");
   if (masResultado instanceof HTMLDetailsElement) masResultado.open = false;

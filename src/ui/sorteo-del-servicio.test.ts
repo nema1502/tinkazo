@@ -6,7 +6,9 @@ import {
   DISYUNTOR_CORTO_MS,
   DISYUNTOR_MS,
   TOPE_DE_LA_DUDA_SIN_RED_MS,
+  TOPE_DE_LA_SALA_MS,
   TOPE_DE_LECTURA_MS,
+  TOPE_DEL_PEDIDO_MS,
   type Fuentes,
   type FinDelServicio,
   type Ganadores,
@@ -107,7 +109,7 @@ function sortear(m: Mock, pasos: [string, string?][] = [], id = 7n): Promise<Fin
   return sortearPorElServicio({ raffleId: id, firma96: FIRMA, alPaso: (s, d) => void pasos.push(d === undefined ? [s] : [s, d]), ahora, dormir }, m.fuentes);
 }
 const mandado = (hash: string, pendiente = true): RespuestaDelSorteo => ({ accion: "mandado", hash, pendiente });
-const hoy = (m: Partial<{ marca: boolean; disyuntor: boolean; olvidar: boolean; disyuntorCorto: true }> = {}): RespuestaDelSorteo => ({ accion: "hoy", marca: false, disyuntor: false, olvidar: false, ...m });
+const hoy = (m: Partial<{ marca: boolean; disyuntor: boolean; olvidar: boolean; disyuntorCorto: true; ocupado: true }> = {}): RespuestaDelSorteo => ({ accion: "hoy", marca: false, disyuntor: false, olvidar: false, ...m });
 const transcurrido = (): number => Date.now() - T0;
 const entro = async (): Promise<{ status: string; cierre: number; valor: unknown }> => ({ status: "SUCCESS", cierre: Date.now() / 1000, valor: "x" });
 
@@ -790,6 +792,67 @@ describe("la vuelta por un sello gemelo no estira la espera de la sala", () => {
     expect(await correr(sortear(m))).toEqual({ estado: "camino-de-hoy" });
     expect(m.pedir).toHaveBeenCalledTimes(2);
     expect(transcurrido()).toBeLessThanOrEqual(62_000);
+  });
+});
+
+describe("el ocupado vuelve con su señal", () => {
+  it("ocupado: camino de siempre con `ocupado`, en el acto y sin leer la red", async () => {
+    const m = armar({ pedir: async () => hoy({ ocupado: true }) });
+    expect(await correr(sortear(m))).toEqual({ estado: "camino-de-hoy", ocupado: true });
+    expect(m.leer).not.toHaveBeenCalled();
+  });
+
+  it("cualquier otro camino de siempre no la lleva", async () => {
+    const m = armar({ pedir: async () => hoy({ disyuntor: true }) });
+    expect(await correr(sortear(m))).not.toHaveProperty("ocupado");
+  });
+});
+
+describe("un pedido que vuelve en la misma grabación (inicioMs)", () => {
+  /** Lo que falta en el minuto de la sala, contado desde la primera entrada, al volver a pedir. */
+  const conLugar = (quedanMs: number): number => T0 - (TOPE_DE_LA_SALA_MS - quedanMs);
+
+  it("sin lugar para un pedido entero en el minuto de la sala, no pide, no lee, no avisa ningún paso y no espera nada", async () => {
+    const m = armar({ pedir: async () => mandado(H1), leer: async () => GANADORES });
+    const pasos: [string, string?][] = [];
+    const espera = vi.fn(dormir);
+    const r = await sortearPorElServicio({ raffleId: 7n, firma96: FIRMA, alPaso: (s, d) => void pasos.push(d === undefined ? [s] : [s, d]), ahora, dormir: espera, inicioMs: conLugar(TOPE_DEL_PEDIDO_MS - 1) }, m.fuentes);
+    expect(r).toEqual({ estado: "camino-de-hoy" });
+    expect(m.pedir).not.toHaveBeenCalled();
+    expect(m.leer).not.toHaveBeenCalled();
+    expect(m.consultar).not.toHaveBeenCalled();
+    expect(m.alFallar).not.toHaveBeenCalled();
+    expect(espera).not.toHaveBeenCalled();
+    expect(pasos).toEqual([]);
+    expect(transcurrido()).toBe(0);
+  });
+
+  it("con un pedido entero de lugar, sale y confirma como siempre", async () => {
+    const m = armar({ pedir: async () => mandado(H1), consultar: entro, leer: async () => GANADORES });
+    const r = await correr(sortearPorElServicio({ raffleId: 7n, firma96: FIRMA, ahora, dormir, inicioMs: conLugar(TOPE_DEL_PEDIDO_MS) }, m.fuentes));
+    expect(r).toEqual({ estado: "listo", valor: { ...GANADORES, txHash: H1 }, yaEstaba: false });
+    expect(m.pedir).toHaveBeenCalledTimes(1);
+  });
+
+  it("los topes no se reinician: con todo colgado termina a los 90 segundos de la primera entrada, no de esta", async () => {
+    const colgada = (() => new Promise(() => undefined)) as never;
+    const m = armar();
+    m.pedir.mockImplementation(colgada);
+    m.leer.mockImplementation(colgada);
+    m.consultar.mockImplementation(colgada);
+    // La primera entrada fue hace 40 segundos: quedan 20 del minuto de la sala y 50 de los 90.
+    const r = await correr(sortearPorElServicio({ raffleId: 7n, firma96: FIRMA, ahora, dormir, inicioMs: conLugar(20_000) }, m.fuentes));
+    expect(pasoDe(r)).toBe("error");
+    expect((r as { error: Error }).error.message).toBe("sin-confirmar");
+    expect(transcurrido()).toBeLessThanOrEqual(TOPE_DE_LA_DUDA_SIN_RED_MS - 40_000 + 500);
+  });
+
+  it("un envío del servicio que la red no cierra se espera hasta el minuto de la primera entrada, no un minuto más", async () => {
+    const m = armar({ pedir: async () => mandado(H1), leer: async () => null });
+    // Quedan 15 segundos del minuto de la sala: sin el inicio compartido, la espera sería de un minuto entero.
+    const r = await correr(sortearPorElServicio({ raffleId: 7n, firma96: FIRMA, ahora, dormir, inicioMs: conLugar(15_000) }, m.fuentes));
+    expect(r).toEqual({ estado: "camino-de-hoy" });
+    expect(transcurrido()).toBeLessThanOrEqual(15_000 + TOPE_DE_LECTURA_MS);
   });
 });
 
