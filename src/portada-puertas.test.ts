@@ -241,11 +241,11 @@ describe("cada puerta dice lo que hace su botón, en los dos idiomas", () => {
 });
 
 describe("los pasos 01 a 03 de la portada", () => {
-  it("el paso 2 y el paso 3 dicen por qué es justo, sin hablar de un número que no se explica", () => {
+  it("el paso 2 dice por qué es justo y el paso 3 habla del juego", () => {
     expect(T.es.s2b).toBe("Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.");
-    expect(T.es.s3b).toBe("Gana quien sale de un número que nadie elige.");
+    expect(T.es.s3b).toBe("Siete juegos para el show: todos dan el mismo ganador.");
     expect(T.en.s2b).toBe("It is locked before the draw: nobody can change it without it showing.");
-    expect(T.en.s3b).toMatch(/nobody picks/);
+    expect(T.en.s3b).toBe("Seven games for the show: they all give the same winner.");
   });
 
   it("cada uno trae un dibujo o una captura, un título y una línea", () => {
@@ -402,6 +402,16 @@ describe("la portada en el celular y en la laptop", () => {
     expect(b).toMatch(/grid-template-columns: minmax\(0, 1fr\)/);
     expect(b).not.toMatch(/max-width: 520px|margin-inline: auto/);
     expect(css).not.toMatch(/@media \(min-width: 701px\) and \(max-width: 859px\) \{\s*\.puertas/);
+  });
+
+  it("en el celular y en las pantallas bajas la acción de cada puerta es un botón con borde, no un enlace subrayado", () => {
+    const b = bloque(/@media \(max-width: 859px\), \(min-width: 860px\) and \(max-height: 820px\) \{\s*\.puerta \{ display: grid;/);
+    const regla = b.match(/\.puerta \.puerta-a, \.puerta \.puerta-a:hover:not\(:disabled\) \{([^}]*)\}/)?.[1] ?? "";
+    expect(regla).toMatch(/background: var\(--card\)/);
+    expect(regla).toMatch(/border: 2px solid var\(--ink\)/);
+    expect(regla).toMatch(/box-shadow: var\(--sh-sm\)/);
+    expect(regla).toMatch(/text-decoration: none/);
+    expect(regla).not.toMatch(/text-decoration: underline/);
   });
 
   it("en el tema oscuro, la llama y el candado del paso 02 llevan el color oscuro fijo sobre el amarillo", () => {

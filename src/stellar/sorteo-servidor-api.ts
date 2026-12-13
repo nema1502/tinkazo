@@ -39,9 +39,10 @@ export type RespuestaDelSorteo =
    * El servicio aseguró que no lo va a mandar: sigue el camino de siempre. `marca`: este sorteo ya no es suyo.
    * `disyuntor`: el problema es del servicio y no del sorteo, así que por un rato no se le pregunta más.
    * `olvidar`: lo que se sabía del portero ya no vale. `disyuntorCorto`: un tropiezo interno del servicio que ya devolvió lo
-   * reservado: un minuto.
+   * reservado: un minuto. `ocupado`: el no fue porque estaba con otro sorteo, así que más tarde sí puede mandarlo
+   * (`grabar-sorteo.ts` le vuelve a pedir una vez si el camino de siempre se frena en la puerta del premio).
    */
-  | { accion: "hoy"; marca: boolean; disyuntor: boolean; olvidar: boolean; disyuntorCorto?: true }
+  | { accion: "hoy"; marca: boolean; disyuntor: boolean; olvidar: boolean; disyuntorCorto?: true; ocupado?: true }
   /** Un no que se muestra tal cual, sin pasar por el camino de siempre. */
   | { accion: "error"; error: ErrorPortero }
   /** No se sabe si lo mandó. */
@@ -51,12 +52,13 @@ export type RespuestaDelSorteo =
 export const ESPERA_RONDA_NO_LISTA_MS = 5_000;
 
 const HASH = /^[0-9a-f]{64}$/i;
-const hoy = (m: { marca?: boolean; disyuntor?: boolean; olvidar?: boolean; disyuntorCorto?: boolean } = {}): RespuestaDelSorteo => ({
+const hoy = (m: { marca?: boolean; disyuntor?: boolean; olvidar?: boolean; disyuntorCorto?: boolean; ocupado?: boolean } = {}): RespuestaDelSorteo => ({
   accion: "hoy",
   marca: !!m.marca,
   disyuntor: !!m.disyuntor,
   olvidar: !!m.olvidar,
   ...(m.disyuntorCorto ? { disyuntorCorto: true as const } : {}),
+  ...(m.ocupado ? { ocupado: true as const } : {}),
 });
 /** Un no que habla del servicio y no del sorteo: se sigue por el camino de siempre y por un rato no se le pregunta. */
 const delServicio = (olvidar = false): RespuestaDelSorteo => hoy({ disyuntor: true, olvidar });
@@ -100,7 +102,7 @@ export function leerRespuestaDelSorteo(estado: number, cuerpo: unknown): Respues
   if (estado === 503) {
     if (motivo === "apagado" || motivo === "fondo") return delServicio(true);
     // El servicio está con otro sorteo: no mandó ni va a mandar este. Anda bien, así que no se lo deja de lado.
-    if (motivo === "ocupado") return hoy();
+    if (motivo === "ocupado") return hoy({ ocupado: true });
     // Su red anduvo tan lenta que no empezó a mandar: tampoco lo va a mandar, y el siguiente sorteo pagaría la misma espera.
     if (motivo === "tarde") return delServicio();
     return { accion: "incierto" };

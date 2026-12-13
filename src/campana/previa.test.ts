@@ -12,6 +12,7 @@ import { campanaDeEjemplo } from "./ejemplo";
 import { pintarEstadoDeCarga, pintarLaCampana, pintarReglas, sustituir, type EstadoDeCarga } from "./previa";
 import { TEXTOS_CAMPANA } from "./textos";
 import { TEXTOS_DEL_PERFIL, terminosDelPerfil } from "./textos-perfil";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const html = readFileSync("participar.html", "utf8");
 const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
@@ -276,7 +277,7 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
 
   /** Pinta la previa y devuelve su marcado entero, para comparar una pantalla con otra. */
   async function previa(dePersonas: boolean, idioma: "es" | "en" = "es", salaGuarda = true): Promise<{ raiz: HTMLElement; marcado: string }> {
-    const { raiz, deps, publico } = preparar(dePersonas ? { persona: { google }, tx: await txDePersona(salaGuarda) } : {});
+    const { raiz, deps, publico } = preparar(dePersonas ? { persona: { google, pantallas: PANTALLAS_DE_PERSONA }, tx: await txDePersona(salaGuarda) } : {});
     setLang(idioma);
     pintarLaCampana(raiz, deps, publico, () => undefined);
     return { raiz, marcado: raiz.querySelector("#cmp-saber")?.innerHTML ?? "" };
@@ -371,7 +372,7 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
   });
 
   it("las reglas que se repiten en las demás pantallas dicen lo mismo que la previa", async () => {
-    const { raiz, deps } = preparar({ persona: { google }, tx: await txDePersona() });
+    const { raiz, deps } = preparar({ persona: { google, pantallas: PANTALLAS_DE_PERSONA }, tx: await txDePersona() });
     const seccion = raiz.querySelector<HTMLElement>("#cmp-saber") as HTMLElement;
     pintarReglas(seccion, deps);
     expect(seccion.textContent).toContain(TEXTOS_CAMPANA.es.cpQueGuardamosPersona);

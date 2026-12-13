@@ -1,4 +1,5 @@
 import { HORIZON_URLS, network } from "../stellar/config";
+import { senalConPlazo } from "../senal-con-plazo";
 import { CUPON_MONTO, memoCupon } from "./modelo";
 
 /**
@@ -20,7 +21,7 @@ export interface OpcionesDeHorizon {
 
 const base = (o: OpcionesDeHorizon): string => (o.horizon ?? HORIZON_URLS[network.name]).replace(/\/$/, "");
 const pedir = (o: OpcionesDeHorizon, url: string, init: RequestInit = {}): Promise<Response> =>
-  (o.fetch ?? fetch)(url, { ...init, signal: AbortSignal.timeout(o.tiempoMs ?? 12_000) });
+  (o.fetch ?? fetch)(url, { ...init, signal: senalConPlazo(o.tiempoMs ?? 12_000) });
 
 /* ------------------------------------------------------------------ cuentas */
 

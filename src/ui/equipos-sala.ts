@@ -230,7 +230,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   let marcaDeSala = 0;
 
   const fmt = (clave: string, vars: Record<string, string | number>): string =>
-    Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), tx(clave));
+    Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), tx(clave));
 
   /* ---------------------------------------------------------------- armado */
 

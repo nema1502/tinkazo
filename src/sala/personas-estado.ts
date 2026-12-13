@@ -10,6 +10,7 @@
  */
 import type { CobroDelEvento } from "../campana/cobro-evento";
 import { clienteDeGoogleDelSitio } from "../campana/persona-bandera";
+import { senalConPlazo } from "../senal-con-plazo";
 import { servicioDeSala } from "./cliente";
 
 /** Cuánto se espera la respuesta de la sala antes de darla por perdida. */
@@ -33,7 +34,7 @@ async function preguntar(dep: DependenciasDePersonas, servicio: string): Promise
     const delSitio = (dep.cliente ?? clienteDeGoogleDelSitio)();
     // Un sitio sin identificador no abre ninguna campaña de personas: no hay con qué comparar ni nada que preguntar.
     if (delSitio === null || delSitio === "") return "sin-cliente";
-    const senal = (dep.senal ?? ((): AbortSignal => AbortSignal.timeout(PLAZO_DE_PERSONAS_MS)))();
+    const senal = (dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_PERSONAS_MS)))();
     const r = await (dep.fetch ?? fetch)(`${servicio}/v1/personas/estado`, { signal: senal });
     if (r.status !== 200) return "sin-respuesta";
     const x: unknown = await r.json();

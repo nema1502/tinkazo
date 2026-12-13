@@ -87,24 +87,37 @@ const esIndicadorRegional = (punto: number | undefined): boolean => punto !== un
 /** Una mitad de un par sustituto que no tiene la otra. Se mira por unidades de UTF-16 a propósito. */
 const SUSTITUTO_SUELTO = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
+/** El texto sin las mitades sueltas de un par sustituto. */
+export const sinSustitutosSueltos = (texto: string): string => texto.replace(SUSTITUTO_SUELTO, "");
+
+/** Verdadero si el texto trae una mitad de un par sustituto sin la otra. */
+export const tieneSustitutoSuelto = (texto: string): boolean => sinSustitutosSueltos(texto) !== texto;
+
 /**
- * Quita las mitades sueltas de un par sustituto y corta el texto a `maximo` unidades de UTF-16 sin dejar medio emoji. Si el
- * corte cae entre las dos mitades de un carácter, esa mitad se descarta, y si deja un indicador regional sin su pareja (media
- * bandera), también. Después se vuelven a sacar los invisibles: un corte dentro de una secuencia con unión deja la unión
- * colgando al final, y la sala rechaza un texto que cambia al sacarle los invisibles.
+ * Quita las mitades sueltas de un par sustituto y corta el texto a `maximo` puntos de código, así nunca deja medio emoji. Con
+ * `enUnidades` cuenta unidades de UTF-16, como la sala publicada antes de que el premio en mano pasara a puntos de código (un
+ * emoji cuenta dos), y el emoji que no cabe entero queda afuera. Si el corte deja un indicador regional sin su pareja (media
+ * bandera), también lo descarta. Después se vuelven a sacar los invisibles: un corte dentro de una secuencia con unión deja la
+ * unión colgando al final, y la sala rechaza un texto que cambia al sacarle los invisibles.
  */
-export function cortarSinPartirEmoji(texto: string, maximo: number): string {
-  const completo = texto.replace(SUSTITUTO_SUELTO, "");
-  if (completo.length <= maximo) return completo;
-  const corte = completo.slice(0, maximo);
-  const ultimo = corte.charCodeAt(corte.length - 1);
-  const siguiente = completo.charCodeAt(maximo);
-  const partido = ultimo >= 0xd800 && ultimo <= 0xdbff && siguiente >= 0xdc00 && siguiente <= 0xdfff;
-  const entero = partido ? corte.slice(0, -1) : corte;
-  const puntos = Array.from(entero);
+export function cortarSinPartirEmoji(texto: string, maximo: number, enUnidades = false): string {
+  const completo = sinSustitutosSueltos(texto);
+  const puntos = Array.from(completo);
+  // Cuántos puntos de código entran enteros: `maximo`, o los que caben en `maximo` unidades de UTF-16.
+  let entran = Math.min(puntos.length, maximo);
+  if (enUnidades) {
+    let unidades = 0;
+    entran = 0;
+    for (const punto of puntos) {
+      unidades += punto.length;
+      if (unidades > maximo) break;
+      entran += 1;
+    }
+  }
+  if (entran === puntos.length) return completo;
   let regionales = 0;
-  while (esIndicadorRegional(puntos[puntos.length - 1 - regionales]?.codePointAt(0))) regionales += 1;
-  return stripInvisibles(regionales % 2 === 1 ? puntos.slice(0, -1).join("") : entero);
+  while (esIndicadorRegional(puntos[entran - 1 - regionales]?.codePointAt(0))) regionales += 1;
+  return stripInvisibles(puntos.slice(0, regionales % 2 === 1 ? entran - 1 : entran).join(""));
 }
 
 /** Lo que no se ve: espacios de cualquier clase, caracteres que Unicode marca como ignorables al dibujar y el espacio braille. */

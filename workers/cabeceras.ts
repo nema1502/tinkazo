@@ -1,6 +1,6 @@
 /**
- * Las cabeceras de seguridad de los servicios de `workers/`, en un solo lugar (issue 269). Hoy las mandan cuenta, enlaces
- * y sala. Musica, vigilante y patrocinio todavía no.
+ * Las cabeceras de seguridad de los servicios de `workers/`, en un solo lugar (issue 269). Hoy las mandan cuenta, enlaces,
+ * sala y musica. Vigilante y patrocinio todavía no.
  *
  * Los servicios atienden celulares en redes de eventos que nadie controla. Tres defensas baratas van en cada respuesta:
  * forzar HTTPS en el subdominio, no adivinar el tipo de un archivo y no mandarle a nadie de afuera la dirección de

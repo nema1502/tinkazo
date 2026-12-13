@@ -12,6 +12,7 @@ import {
   currentPace,
   paceSeconds,
   params,
+  setPremiosEnShow,
   type Game,
 } from "../state";
 import { campanaDeLaLista, esListaDeCampana, listaCambiadaDeLaCampana } from "../campana/en-curso";
@@ -38,7 +39,7 @@ import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-comple
 import type { OpcionDeJuego } from "./espera";
 import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, frenarPorOtraRed, openPicker } from "./wallet-ui";
 import type { AccionError } from "./error-accion";
-import { cerrarLista, olvidarBorrador, parseNames, setList } from "./participants";
+import { cerrarLista, guardarBorrador, olvidarBorrador, parseNames, setList } from "./participants";
 import { contar as contarPersonas, cuentaParaMostrar, renumerarSufijos, seCuentaPorPersona } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { preloadGame } from "../games/engine";
@@ -59,8 +60,8 @@ import { type OpcionesDeSellado, chequearAntesDeSellar, hayAccionDeRed, limpiarR
 import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { pintarVer3D } from "./ver3d";
-import { confirmarPrimerSelloOficial, marcarSellandoAhora } from "./modo-ui";
-import { frenarSinElPaso } from "./aviso-no-cargo";
+import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
+import { frenarSinElPaso, quitarAvisosDeLaCuenta } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { PUERTA_DEL_PREMIO_EN, modoDeRampa } from "../stellar/cuenta-config";
@@ -486,7 +487,7 @@ function frenarLaCampana(clave: string, vars: Record<string, string> = {}): void
   status.style.display = "block";
   status.className = "txstatus bad";
   let texto = TEXTOS_SALA_CAMPANA[getLang()][clave] ?? "";
-  for (const [k, v] of Object.entries(vars)) texto = texto.replaceAll(`{${k}}`, v);
+  for (const [k, v] of Object.entries(vars)) texto = texto.split(`{${k}}`).join(v);
   status.textContent = texto;
   verError(status);
 }
@@ -810,6 +811,10 @@ onLangChange(() => {
  * los segundos que le quedan.
  */
 function startCountdown(): void {
+  // Si se retoma un sorteo con otro ya sellado en pantalla (`resumeFrozen` no pasa por `unfreeze`), la cuenta anterior
+  // se corta: sin esto su intervalo se perdía y seguía vivo para siempre.
+  if (countdownTimer !== undefined) clearInterval(countdownTimer);
+  countdownTimer = undefined;
   arrancoSola = false;
   seAdelanto = false;
   const btn = $<HTMLButtonElement>("btn-draw");
@@ -852,6 +857,8 @@ function startCountdown(): void {
   if (!enStand()) void medirElReloj().catch(() => undefined);
   if (app.frozen?.raffleId !== undefined) void import("../protocol/drand").catch(() => undefined);
   let preconectado = false;
+  // La ronda ya nació: la cuenta terminó y no tiene que quedar ningún intervalo armado.
+  let terminada = false;
   const tick = (): void => {
     const s = secondsToRound();
     if (s > 0) {
@@ -906,6 +913,7 @@ function startCountdown(): void {
       if (rotulo) rotulo.hidden = true;
       if (line) line.textContent = "";
       if (grande) grande.style.display = "none";
+      terminada = true;
       if (countdownTimer !== undefined) clearInterval(countdownTimer);
       countdownTimer = undefined;
       if (!app.drawn) preconectarDrand();
@@ -931,7 +939,8 @@ function startCountdown(): void {
     }
   };
   tick();
-  countdownTimer = window.setInterval(tick, 250);
+  // Si la ronda ya había nacido, el primer tic terminó la cuenta: armar el intervalo la dejaría viva, tocando la página.
+  if (!terminada) countdownTimer = window.setInterval(tick, 250);
 }
 
 /**
@@ -965,15 +974,73 @@ export function pintarLineaDelModo(): void {
   const verLinea = hayModoOficial && !sinGrabar();
   // Quien siguió sin cuenta (plan B del ingreso) tampoco la ve: no hay nada que se registre, y su propia línea lo dice.
   const seMuestra = verLinea && !sinCuentaElegido();
+  const otraRed = billeteraEnOtraRed();
   lineaModo.textContent = !seMuestra
     ? ""
-    : billeteraEnOtraRed()
+    : otraRed
       ? t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name)))
       : t(network.name === "mainnet" ? "sealModeOfficial" : "sealModeTest");
   lineaModo.style.display = seMuestra ? "" : "none";
+  // El botón de pasar a Oficial va pegado a la línea de Prueba, solo cuando esa línea está a la vista y no la tapa el
+  // aviso de la billetera en otra red. Es un elemento aparte de `#sellar-modo`, que se reescribe con `textContent`.
+  const boton = document.getElementById("sellar-oficial");
+  if (boton) {
+    const mostrar = seMuestra && !otraRed && network.name === "testnet";
+    boton.style.display = mostrar ? "" : "none";
+    if (mostrar) boton.textContent = t("switchToLive");
+  }
+  // Esta función corre con cada cambio de sesión: no borra el aviso del toque anterior mientras el botón siga a la vista.
+  // Sin botón, el aviso no tiene a qué explicar.
+  if (!boton || boton.style.display === "none") ponerAvisoDelSalto(null);
 }
 
-onLangChange(pintarLineaDelModo);
+// Con el idioma el aviso se borra: estaba escrito en el anterior. El siguiente toque lo vuelve a escribir.
+onLangChange(() => {
+  ponerAvisoDelSalto(null);
+  pintarLineaDelModo();
+});
+
+/** Se pidió el cambio de modo y la página nueva todavía no cargó: un toque doble no llama a `pasarAModo` dos veces. */
+let saltandoDeSellar = false;
+// El botón que ofrece pasar a Oficial desde la línea de Prueba. No pide confirmar: antes de sellar no hay nada que perder,
+// porque la lista, el premio y la cantidad se guardan como borrador de la pestaña y vuelven al recargar. Se guardan acá
+// mismo y no solo al salir de la página, así no dependen de que `pagehide` llegue antes de la recarga. La guarda del cambio
+// de modo (sello en curso, sorteo sellado sin sortear) la respeta `pasarAModo`; si frena, el botón dice por qué en vez de
+// quedar mudo.
+document.getElementById("sellar-oficial")?.addEventListener("click", (ev) => {
+  if (saltandoDeSellar) return;
+  guardarBorrador();
+  if (pasarAModo("mainnet")) {
+    saltandoDeSellar = true;
+    const boton = ev.currentTarget as HTMLButtonElement;
+    boton.disabled = true;
+    return;
+  }
+  ponerAvisoDelSalto(puedeCambiarDeModo() ? "modeSwitchFail" : "modeSwitchBlocked");
+});
+
+/** La línea que explica por qué el salto a Oficial no se hizo. Se arma al hacer falta, pegada al botón. */
+function ponerAvisoDelSalto(clave: "modeSwitchFail" | "modeSwitchBlocked" | null): void {
+  let aviso = document.getElementById("sellar-oficial-aviso");
+  if (!aviso) {
+    if (!clave) return;
+    const boton = document.getElementById("sellar-oficial");
+    if (!boton) return;
+    aviso = document.createElement("p");
+    aviso.id = "sellar-oficial-aviso";
+    aviso.className = "note";
+    aviso.setAttribute("role", "status");
+    boton.after(aviso);
+    // Una región viva recién puesta en la página no se lee: el texto entra un instante después, ya con la región armada.
+    const nuevo = aviso;
+    window.setTimeout(() => {
+      if (nuevo.style.display !== "none") nuevo.textContent = t(clave);
+    }, 50);
+    return;
+  }
+  aviso.textContent = clave ? t(clave) : "";
+  aviso.style.display = clave ? "" : "none";
+}
 
 /** Cuándo se soltó el último sorteo para armar el siguiente (`unfreeze`), y cuánto no responde "Sellar" después. */
 let soltadoEn = -Infinity;
@@ -1013,6 +1080,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // soltaba el bloqueo del cambio de modo mientras el primero seguía sellando).
   if (sellandoYa) return;
   sellandoYa = true;
+  // Empezar cualquier sello (por la cuenta, el acceso o el error): el aviso de que el paso carga o cargó ya no vale.
+  quitarAvisosDeLaCuenta();
   try {
     // El clic de "Sellar la lista" es el gesto que el navegador exige para la pantalla completa: se pide acá,
     // sincrónica y antes de cualquier `await` (la firma con Pollar o con Freighter abre después, y para entonces
@@ -1070,8 +1139,8 @@ function renumerarLaLista(): void {
 }
 
 /**
- * La compuerta del sello en modo Oficial. Mientras se revisa la cuenta (hasta 4 segundos), el botón queda apagado y dice
- * «Revisando tu cuenta…». Si el paso se abre, suelta la pantalla completa que pidió el toque; su botón del final la
+ * La compuerta del sello en modo Oficial. Mientras se revisa la cuenta (hasta 4 segundos; con `VITE_CUENTA_AL_SORTEO`
+ * prendida, hasta 20 mientras baja la pantalla del paso), el botón queda apagado y dice «Revisando tu cuenta…». Si el paso se abre, suelta la pantalla completa que pidió el toque; su botón del final la
  * vuelve a pedir dentro de su propio toque, con la misma condición que Sellar la lista. Con `conCupon` (Usar un
  * cupón), el paso se abre directo en el campo del cupón.
  */
@@ -1963,6 +2032,9 @@ export function unfreeze(lista: string): void {
   cuadroConLineas(false);
   // Después de soltar el sello, el contador de ganadoras vuelve a ser de quien sortea (el paso de la campaña lo vuelve a fijar).
   if (fijoPorCampana()) fijarPorCampana(false);
+  // Y la duración que se promete vuelve a ser la de un premio por show: la de la campaña (todos en un show) quedaba viva
+  // y un sorteo normal de después prometía los giros de todos (issue 424). El ensayo la sigue diciendo hasta salir.
+  if (!enEnsayo()) setPremiosEnShow(1);
   ponerPremio("");
   // `ponerPremio` vacía solo el 1.er premio: los de los lugares siguientes se borran también, o el próximo sello los
   // llevaba sin que nadie los volviera a escribir. (Las pruebas que reemplazan `premios.ts` no lo traen.)

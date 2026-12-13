@@ -1367,7 +1367,7 @@ export function respuestasDe(f: RequirementForm, entrada: Record<string, string>
 
 /** Un texto de la compra en ese idioma, con sus datos puestos. */
 const decir = (idioma: "es" | "en", clave: string, vars: Record<string, string> = {}): string =>
-  Object.entries(vars).reduce((x, [k, v]) => x.replaceAll(`{${k}}`, v), (TEXTOS_COMPRA[idioma][clave] as string | undefined) ?? clave);
+  Object.entries(vars).reduce((x, [k, v]) => x.split(`{${k}}`).join(v), (TEXTOS_COMPRA[idioma][clave] as string | undefined) ?? clave);
 
 /** Los datos que se comparan con el SEGIP (a la vista) y cómo se separan los apellidos y el complemento (para elegir). */
 export function detalleDelSegip(p: { givenNames: string; surname1: string; surname2?: string; birthdate: string; documentNumber: string; complementNumber?: string }, idioma: "es" | "en"): DetalleDePantalla {

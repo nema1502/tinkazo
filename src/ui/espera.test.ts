@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RANGOS } from "./recomendar";
 import { QUEDA_MS, elegirAlAzar, enRueda, type JuegoAzar } from "./azar";
@@ -13,7 +14,22 @@ import { QUEDA_MS, elegirAlAzar, enRueda, type JuegoAzar } from "./azar";
  * ruleta: queda el elegido directo, con la misma marca y la misma espera.
  */
 
-const h = vi.hoisted(() => ({ reduce: false, ancho: 1366, semilla: 0, elegido: "race", armarQr: vi.fn((..._a: unknown[]): any => Promise.resolve(undefined)) }));
+const h = vi.hoisted(() => ({
+  reduce: false,
+  ancho: 1366,
+  semilla: 0,
+  elegido: "race",
+  armarQr: vi.fn((..._a: unknown[]): any => Promise.resolve(undefined)),
+  /** Si el sorteo es de una campaña (`sorteo-de-campana.ts`), y con qué se preguntó. */
+  campana: false,
+  preguntas: [] as unknown[][],
+}));
+vi.mock("./sorteo-de-campana", () => ({
+  sorteoDeCampana: (...a: unknown[]) => {
+    h.preguntas.push(a);
+    return h.campana;
+  },
+}));
 
 vi.mock("../sound", () => ({ beep: () => undefined, note: (n: number) => n }));
 vi.mock("./vista-grande", () => ({ rechazarGrande: () => undefined }));
@@ -164,17 +180,25 @@ function temporizadoresAsentados(): number {
 const SEMILLAS = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 144, 12345, 2147483647, 4294967295];
 
 /**
- * El pase entra apagado: en Mostrar en grande la tarjeta elegida se apagaba a la mitad cada vuelta, frente a la sala, y
- * se podía leer como si el juego cambiara solo. Apagado, ni con el panel quieto ni después de un toque arranca.
+ * El pase entró apagado el 13 de noviembre de 2026: en Mostrar en grande la tarjeta elegida se apagaba a la mitad cada
+ * vuelta, frente a la sala, y se podía leer como si el juego cambiara solo. Arreglado eso (issue 71), vuelve prendido;
+ * el interruptor sigue y, apagado, ni con el panel quieto ni después de un toque arranca.
  */
-describe("el pase de tarjetas entra apagado", () => {
-  it("el interruptor viene apagado", async () => {
-    const { ATENCION_PRENDIDA, atencionPrendida } = await import("../estilos-atencion");
-    expect(ATENCION_PRENDIDA.pase).toBe(false);
-    expect(atencionPrendida("pase")).toBe(false);
+describe("el interruptor del pase de tarjetas", () => {
+  afterEach(async () => {
+    const { forzarAtencion } = await import("../estilos-atencion");
+    forzarAtencion("pase", null);
   });
 
-  it("con el panel quieto no arranca, y un toque dentro del panel tampoco lo arma", async () => {
+  it("el interruptor viene prendido", async () => {
+    const { ATENCION_PRENDIDA, atencionPrendida } = await import("../estilos-atencion");
+    expect(ATENCION_PRENDIDA.pase).toBe(true);
+    expect(atencionPrendida("pase")).toBe(true);
+  });
+
+  it("apagado, con el panel quieto no arranca, y un toque dentro del panel tampoco lo arma", async () => {
+    const { forzarAtencion } = await import("../estilos-atencion");
+    forzarAtencion("pase", false);
     const { panel } = await abrirEspera();
     vi.advanceTimersByTime(12000);
     expect(panel.classList.contains("pase")).toBe(false);
@@ -188,7 +212,7 @@ describe("el pase de tarjetas entra apagado", () => {
 });
 
 describe("el pase de tarjetas del selector", () => {
-  // El mecanismo, con el interruptor prendido a mano: el sitio lo trae apagado.
+  // El mecanismo, con el interruptor prendido a mano como lo trae el sitio: la prueba no depende de ese valor.
   beforeEach(async () => {
     const { forzarAtencion } = await import("../estilos-atencion");
     forzarAtencion("pase", true);
@@ -213,22 +237,72 @@ describe("el pase de tarjetas del selector", () => {
     expect(panel.classList.contains("pase")).toBe(true);
   });
 
-  it("tras ~6 s sin tocar el panel, las tarjetas entran en pase y se recorren en bucle", async () => {
+  it("tras ~6 s sin tocar el panel da una sola vuelta, de a una tarjeta, y queda quieto sin marcas ni temporizadores hasta un toque", async () => {
     const { panel } = await abrirEspera();
     vi.advanceTimersByTime(5900);
     expect(panel.classList.contains("pase")).toBe(false);
     vi.advanceTimersByTime(100);
     expect(panel.classList.contains("pase")).toBe(true);
-    // Una sola tarjeta adelante, y la anterior yéndose hacia atrás.
-    const primera = viva(panel);
-    expect(primera).toBeGreaterThanOrEqual(0);
-    expect(panel.querySelectorAll(".pase-viva")).toHaveLength(1);
-    expect(panel.querySelectorAll(".pase-atras")).toHaveLength(1);
-    // ~1,5 s por paso, en bucle: la siguiente adelante y la que estaba, hacia atrás.
-    vi.advanceTimersByTime(1500);
+    // Una vuelta: cada tarjeta pasa adelante una vez, en orden y de a una, ~1,5 s cada una.
     const tarjetas = [...panel.querySelectorAll<HTMLElement>("[data-game]")];
-    expect(viva(panel)).toBe((primera + 1) % tarjetas.length);
-    expect(tarjetas[primera]?.classList.contains("pase-atras")).toBe(true);
+    for (let i = 0; i < tarjetas.length; i++) {
+      expect(viva(panel)).toBe(i);
+      expect(panel.querySelectorAll(".pase-viva")).toHaveLength(1);
+      vi.advanceTimersByTime(1500);
+    }
+    // Pasada la última, vuelve a su lugar y el panel suelta la marca.
+    expect(panel.querySelectorAll(".pase-viva")).toHaveLength(0);
+    vi.advanceTimersByTime(600);
+    expect(panel.classList.contains("pase")).toBe(false);
+    // Quieto: un minuto después no hubo ningún paso más, y lo armado es solo lo de la espera (su reloj), igual que al terminar.
+    const quieto = vi.getTimerCount();
+    for (let t = 0; t < 60000; t += 500) {
+      vi.advanceTimersByTime(500);
+      expect(panel.classList.contains("pase")).toBe(false);
+      expect(panel.querySelectorAll(".pase-viva")).toHaveLength(0);
+    }
+    expect(vi.getTimerCount()).toBe(quieto);
+    // Un toque rearma solo la espera de ~6 s: un temporizador más. Si la vuelta hubiera dejado uno colgado, el toque lo
+    // habría cortado y la cuenta no subiría.
+    panel.dispatchEvent(new Event("pointermove"));
+    expect(vi.getTimerCount()).toBe(quieto + 1);
+    vi.advanceTimersByTime(5900);
+    expect(panel.classList.contains("pase")).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(panel.classList.contains("pase")).toBe(true);
+    // Y la vuelta nueva empieza por la primera.
+    expect(viva(panel)).toBe(0);
+  });
+
+  it("ninguna tarjeta recibe opacidad baja ni se achica por el pase: el CSS solo agranda un poco la de adelante", () => {
+    const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const reglas = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((m) => ({ selector: (m[1] ?? "").trim(), cuerpo: m[2] ?? "" }))
+      .filter((r) => /\.pase\b/.test(r.selector));
+    // Las reglas del pase están: la prueba no pasa en vacío.
+    expect(reglas.some((r) => r.selector.includes(".pase-viva"))).toBe(true);
+    for (const r of reglas) {
+      expect(r.cuerpo, r.selector).not.toMatch(/opacity|filter|visibility/);
+      for (const m of r.cuerpo.matchAll(/scale\(\s*([\d.]+)/g)) expect(Number(m[1]), r.selector).toBeGreaterThanOrEqual(1);
+    }
+    // Y el código no manda ninguna tarjeta hacia atrás.
+    expect(readFileSync("src/ui/espera.ts", "utf8")).not.toContain("pase-atras");
+  });
+
+  it("en Mostrar en grande, durante toda la vuelta la elegida sigue siendo la única marcada y ninguna tarjeta va hacia atrás", async () => {
+    const { panel } = await abrirEspera();
+    // El panel es el de la espera en grande: la vista de Mostrar en grande.
+    expect(panel.closest(".espera")).not.toBeNull();
+    vi.advanceTimersByTime(6000);
+    expect(panel.classList.contains("pase")).toBe(true);
+    const tarjetas = [...panel.querySelectorAll<HTMLElement>("[data-game]")];
+    // Cada paso y la mitad de cada paso, hasta pasado el final: la única marca del pase es la de adelante, de a una.
+    for (let paso = 0; paso < tarjetas.length * 2 + 4; paso++) {
+      expect(resaltadas(panel)).toEqual(["race"]);
+      for (const t of tarjetas) expect([...t.classList].filter((c) => c.startsWith("pase")), t.dataset.game).toEqual(t.classList.contains("pase-viva") ? ["pase-viva"] : []);
+      expect(panel.querySelectorAll(".pase-viva").length).toBeLessThanOrEqual(1);
+      vi.advanceTimersByTime(750);
+    }
   });
 
   it("una interacción corta el pase y el panel vuelve al estado normal", async () => {
@@ -624,6 +698,16 @@ describe("al volver a abrir el panel, el juego elegido se ve", () => {
 });
 
 describe("si nace el número con la ruleta andando", () => {
+  // Se cuentan los temporizadores de la ruleta: el del pase (armado al abrir el panel, cortado por la ruleta) no entra.
+  beforeEach(async () => {
+    const { forzarAtencion } = await import("../estilos-atencion");
+    forzarAtencion("pase", false);
+  });
+  afterEach(async () => {
+    const { forzarAtencion } = await import("../estilos-atencion");
+    forzarAtencion("pase", null);
+  });
+
   it("a mitad de la ruleta: no elige nada, no queda ningún temporizador suyo y el show sigue con el juego de partida", async () => {
     h.semilla = 5;
     const { nacioElNumero } = await import("./espera");
@@ -849,6 +933,25 @@ describe("el QR del espectador durante la espera", () => {
     expect(p[0]?.datos).toMatchObject({ r: 1, g: "race", p: "normal", w: 2, z: "Un premio", n: ["Ana", "Beto", "Cami"], net: "testnet", i: "42" });
     // El lugar del QR está en la espera, junto a la cuenta, aunque el dibujo llegue después.
     expect(document.querySelector(".espera .espera-qr img")).toBeTruthy();
+  });
+
+  it("con una campaña de tres premios el QR lleva c: 1: la sala los muestra en un solo show y el celular también (issue 424)", async () => {
+    h.campana = true;
+    h.preguntas = [];
+    try {
+      await abrirEspera(3, { nombres: ["Ana", "Beto", "Cami", "Dani"], raffleId: 42n });
+      expect(pedidos()[0]?.datos).toMatchObject({ w: 3, c: 1 });
+      // La misma condición que el sorteo, con el número y la lista de este sello.
+      expect(h.preguntas[0]).toEqual([42n, "ab"]);
+    } finally {
+      h.campana = false;
+    }
+  });
+
+  it("con el sorteo de a uno de tres premios, el QR va sin c: el celular gira una vez, como la sala en cada show", async () => {
+    await abrirEspera(3, { nombres: ["Ana", "Beto", "Cami", "Dani"], raffleId: 42n });
+    expect(pedidos()[0]?.datos.w).toBe(3);
+    expect(pedidos()[0]?.datos.c).toBeUndefined();
   });
 
   it("la línea de la cuenta va pegada al reloj y el QR después: su leyenda no se lee junto con esa línea", async () => {

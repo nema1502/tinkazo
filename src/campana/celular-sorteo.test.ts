@@ -20,6 +20,7 @@ import { guardarMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
 import { TEXTOS_CONFIRMAR } from "./textos-confirmar";
 import { TEXTOS_EMPIEZA } from "./textos-empieza";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 // Lo que la página baja con import() llega en unos pocos turnos si ya está cargado.
 await import("./empieza");
@@ -394,7 +395,7 @@ describe("el resultado en una campaña de personas", () => {
     return montar({
       estado: yo,
       resultado: () => (hayResultado() ? { ganadoras: [LINEA], comprobante: null } : null),
-      cambios: { persona: { google }, sesion: async () => null, memoria, sala: SALA_DE_PERSONAS },
+      cambios: { persona: { google, pantallas: PANTALLAS_DE_PERSONA }, sesion: async () => null, memoria, sala: SALA_DE_PERSONAS },
     });
   }
 

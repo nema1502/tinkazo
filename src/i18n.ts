@@ -13,6 +13,7 @@ import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
 import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
+import { textosSinComision } from "./comision-en-textos";
 import { faqConElEvento } from "./evento-texto";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
@@ -160,6 +161,8 @@ export interface Dict {
   cWheelGroups: (gajos: number, max: number) => string;
   /** Quiénes son los del gajo que pasa: los primeros nombres, y cuántos más. */
   cWheelGroup: (nombres: string[], mas: number) => string;
+  /** La ruleta con varios premios en un solo show: la marca de cada premio, con quien se lo lleva (issue 424). */
+  cWheelPremio: (k: number, nombre: string) => string;
   cPasOut: (n: string) => string;
   /** Un co-ganador que sale antes del final: nunca se lo narra como perdedor. */
   cPrizeOut: (ns: string[]) => string;
@@ -483,7 +486,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Sellá la lista",
     s2b: "Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.",
     s3t: "Elegí el juego",
-    s3b: "Gana quien sale de un número que nadie elige.",
+    s3b: "Siete juegos para el show: todos dan el mismo ganador.",
     s1c: "Pegá los nombres o subí el CSV de Luma.",
     pasoMas: "Más detalle",
     p1: "Participantes", p2: "Lista sellada", p3: "El sorteo",
@@ -532,6 +535,11 @@ export const T: Record<Lang, Dict> = {
     modeCurrent: "Estás en este modo",
     modeSwitchToOfficial: "Pasar a Oficial",
     modeSwitchToTest: "Pasar a Prueba",
+    switchToLive: "Pasar a Oficial",
+    switchToLiveConfirma: "Dejás este sorteo de Prueba. Lo vas a encontrar en Mis sorteos de Prueba.",
+    switchToLiveQuedar: "Quedarme",
+    switchToLiveEntendido: "Entendido",
+    modeSwitchFail: "No se pudo cambiar de modo. Probá de nuevo.",
     modeSwitchAccount: "En {otro} entrás de nuevo. Tu cuenta de {actual} te espera.",
     modeSwitchGuestAccount: "La Cuenta de prueba es solo de Prueba. En Oficial entrás con Google.",
     modeHaveCoupon: "Tengo un cupón",
@@ -1002,6 +1010,8 @@ export const T: Record<Lang, Dict> = {
     gameLedger: "Cierre de Libro", gameRockets: "Carrera de cohetes", gameWheel: "Ruleta",
     cWheelGroups: (gajos, max) => `¡${gajos} gajos, hasta ${max} personas en cada uno!`,
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} y ${mas} más` : nombres.length > 1 ? `${nombres[0]} y ${nombres[1]}` : (nombres[0] ?? "")),
+    // En el stand la ruleta gira una sola vez (`ruleta-giros.ts`): esto no se dice ahí, pero si se dijera, sin premios.
+    cWheelPremio: (k, n) => (enStand() ? `¡Persona ${k}: ${n}!` : pick([`¡El premio ${k} es para ${n}!`, `¡${n} se lleva el premio ${k}!`])),
     // --- Constelación Stellar. Un pago que salta de nodo en nodo, como el
     //     path payment de Stellar, hasta encontrar ruta al ganador.
     cConstBuild: ["¡Se arma el cielo!", "¡Miren arriba!", "¡Se prenden las estrellas!"],
@@ -1031,6 +1041,8 @@ export const T: Record<Lang, Dict> = {
     // son claves "rec.<juego>.<lado>": ideal, bajo y alto dentro del rango, y
     // largo o corto cuando no encaja. Las que llevan números son funciones.
     recBadge: "Recomendado",
+    // La leyenda del selector: explica la estrella en una línea, con la misma idea que espRecomendadas.
+    recLeyenda: "Los que mejor andan con esta cantidad de personas",
     // La llama que acompaña los recorridos largos (`ui/llama-guia.ts`): el paso arriba del camino, el nombre de la barra
     // de progreso para el lector de pantalla y el nombre de cada tramo.
     llamaPaso: (p: number, total: number) => `Paso ${p} de ${total}`,
@@ -2361,6 +2373,9 @@ export const T: Record<Lang, Dict> = {
     gcTombola: "Cada uno tiene una bola con su número, y la lista está al lado del bombo. Gana la que cae en el vaso.",
     gcWheel: "Gana el gajo que queda bajo la flecha.",
     gcWheelOrden: "El gajo bajo la flecha tiene el turno 1. El orden completo sale al final.",
+    // La ruleta con varios premios en un solo show gira una vez por premio, hasta el tercero (issue 424).
+    gcWheelMany: "La rueda gira una vez por cada premio. Gana el gajo que queda bajo la flecha.",
+    gcWheelPodio: "La rueda gira para los tres primeros premios. Los demás salen en el resultado.",
     gcTeleferico: "Cada estación baja un grupo. Gana quien llega a la cumbre.",
     gcPasanaku: "La tela se cierra y los bultos se caen. Gana el que queda en el nudo.",
     gcStellar: "Un paquete salta de estrella en estrella. Gana la última que toca.",
@@ -2382,7 +2397,7 @@ export const T: Record<Lang, Dict> = {
     hiReglaB: "Si un elemento se puede sacar sin que nada deje de funcionar, es decoración y sobra. Cada cosa boliviana del producto hace algo: el nombre, la llama de la mascota, el perno tricolor de la ruleta que marca la vuelta, el ruedo de tiza del trompo, que marca hasta dónde se sale, el surazo del Toborochi, que se va llevando las flores hasta que quedan las finalistas, y el canto del Guajojó, que dice cuándo caminar y cuándo quedarse quieto. No hay wiphalas de fondo ni cholitas de stock.",
     hiQuienT: "Quién lo hace",
     hiQuienB: "Lo construyo yo, Nicolás, desde Santa Cruz de la Sierra. Es código abierto con licencia MIT, y el protocolo del sorteo está escrito paso a paso para que cualquiera pueda rehacerlo con sus propias herramientas.",
-    navTerminos: "Términos",
+    navTerminos: "Términos", navMasPaginas: "Más páginas",
     tmKicker: "Términos",
     tmTitle: "Términos y privacidad",
     tmLead: "Cortos, como tienen que ser. Tinkazo es una herramienta para sortear, y quien sortea sos vos.",
@@ -3441,6 +3456,8 @@ export const T: Record<Lang, Dict> = {
     clErrRed: "No hay conexión, revisá tu internet y probá de nuevo.",
     clSinRedEspera: "Sin conexión. Seguimos cuando vuelva internet.",
     clNoCargo: "No se pudo cargar el paso de tu cuenta. Revisá tu internet y volvé a cargar la página.",
+    clTarda: "El paso de tu cuenta sigue cargando. Esperá unos segundos y tocá Sellar la lista de nuevo.",
+    clListo: "Ya cargó. Tocá Sellar la lista.",
     clErrTarda: "Está tardando más de lo normal, probá de nuevo en un momento.",
     clErrFallo: "No se pudo activar tu cuenta, probá de nuevo.",
     clErrTope: "No pudimos activar tu cuenta, cerrá sesión y entrá de nuevo o escribinos a hola@tinkazo.app.",
@@ -3506,9 +3523,9 @@ export const T: Record<Lang, Dict> = {
     "rec.bolillas.corto": "Con una sola persona no hay troya.",
     // --- amigo
     gameAmigo: "Amigo secreto", jgAmigoN: "Amigo secreto",
-    jgAmigoB: "La mesa de sobres del amigo secreto: una tarjeta con la cara de cada uno y, adentro, a quién le toca regalar. La ronda de regalos sale del protocolo —nadie la elige— y al final se abre el sobre del premio, con su tarjeta amarilla y confeti. Hasta doscientas.",
-    gcAmigo: "Cada uno abre su sobre y descubre a quién le toca regalar. El premio lo destaca el show al final.",
-    gcAmigoMany: "Con varios premios, el sobre destacado al final se lleva el primero. Los demás premios salen en el cartel del final.",
+    jgAmigoB: "La mesa de sobres del amigo secreto: un sobre por persona con su cara y, adentro, a quién le toca regalar. La ronda de regalos sale del sorteo, no de un generador aparte.",
+    gcAmigo: "Cada uno abre su sobre y descubre a quién le toca regalar.",
+    gcAmigoMany: "Con varias personas, cada una abre su sobre y descubre a quién le toca regalar.",
     loreAmigoQ: "¿De dónde sale el amigo secreto?",
     loreAmigoA: "Borrador: todavía no tiene su historia ni su fuente, y no sale en ningún sorteo hasta que se escriba.",
     // --- /amigo
@@ -3742,7 +3759,7 @@ export const T: Record<Lang, Dict> = {
     sorteoMasTarde: "Tu sorteo queda en Mis sorteos: podés retomarlo desde ahí más tarde.",
     txCubriendo: "Estamos cubriendo el costo de la red por vos…",
     // Las campañas de personas: el comprobante, el show y el espectador de una lista de líneas de persona.
-    vListaDePersonas: "Hay líneas que no dicen a quién pertenecen. Se muestran como su lugar en la lista.",
+    vListaDePersonas: "No se puede mostrar el nombre de algunas personas. Se muestran como su lugar en la lista.",
     vLugarDeLaLista: "Lugar {n} de la lista",
     vLugar: "Lugar {n}",
     vPersonaAnotada: "Sin nombre",
@@ -3760,7 +3777,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Seal the list",
     s2b: "It is locked before the draw: nobody can change it without it showing.",
     s3t: "Pick a game",
-    s3b: "The winner comes from a number nobody picks.",
+    s3b: "Seven games for the show: they all give the same winner.",
     s1c: "Paste the names or upload the Luma CSV.",
     pasoMas: "More detail",
     p1: "Participants", p2: "Sealed list", p3: "The draw",
@@ -3807,6 +3824,11 @@ export const T: Record<Lang, Dict> = {
     modeCurrent: "You are in this mode",
     modeSwitchToOfficial: "Switch to Live",
     modeSwitchToTest: "Switch to Test",
+    switchToLive: "Switch to Live",
+    switchToLiveConfirma: "You are leaving this Test draw. You will find it in My draws, in Test.",
+    switchToLiveQuedar: "Stay here",
+    switchToLiveEntendido: "Got it",
+    modeSwitchFail: "Could not switch modes. Try again.",
     modeSwitchAccount: "In {otro} you sign in again. Your {actual} account will be waiting.",
     modeSwitchGuestAccount: "The test account only works in Test. In Live, sign in with Google.",
     modeHaveCoupon: "I have a coupon",
@@ -4259,6 +4281,7 @@ export const T: Record<Lang, Dict> = {
     gameLedger: "Ledger Close", gameRockets: "Rocket race", gameWheel: "Wheel",
     cWheelGroups: (gajos, max) => `${gajos} slices, up to ${max} people on each!`,
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} and ${mas} more` : nombres.length > 1 ? `${nombres[0]} and ${nombres[1]}` : (nombres[0] ?? "")),
+    cWheelPremio: (k, n) => (enStand() ? `Person ${k}: ${n}!` : pick([`Prize ${k} goes to ${n}!`, `${n} takes prize ${k}!`])),
     cConstBuild: ["The sky is coming together!", "Look up!", "Stars switching on!"],
     cConstReady: ["Everyone gets a star!", "The sky is full!",
       "Eyes up: that's all of you!", "Every one of you is up there!"],
@@ -4285,6 +4308,8 @@ export const T: Record<Lang, Dict> = {
     // "rec.<game>.<side>" keys: ideal, bajo (low) and alto (high) within the
     // range; largo (too many) and corto (too few) when it doesn't fit.
     recBadge: "Recommended",
+    // The selector's legend: one line explaining the star, matching espRecomendadas.
+    recLeyenda: "Best with this many people",
     llamaPaso: (p: number, total: number) => `Step ${p} of ${total}`,
     llamaPasoAria: (p: number, total: number, tramo: string) => `Step ${p} of ${total}: ${tramo}`,
     llamaAvance: "Your progress",
@@ -5584,6 +5609,8 @@ export const T: Record<Lang, Dict> = {
     gcTombola: "Everyone has a ball with their number, listed next to the drum. The one that drops into the cup wins.",
     gcWheel: "The slice under the pointer wins.",
     gcWheelOrden: "The slice under the pointer has turn 1. The full order appears at the end.",
+    gcWheelMany: "The wheel spins once for each prize. The slice under the pointer wins.",
+    gcWheelPodio: "The wheel spins for the first three prizes. The rest show up in the results.",
     gcTeleferico: "Each station drops a group. Whoever reaches the top wins.",
     gcPasanaku: "The cloth closes and the bundles fall out. The one left in the knot wins.",
     gcStellar: "A packet hops from star to star. The last star it touches wins.",
@@ -5605,7 +5632,7 @@ export const T: Record<Lang, Dict> = {
     hiReglaB: "If an element can be removed and nothing stops working, it is decoration and it goes. Every Bolivian thing in the product does something: the name, the llama mascot, the wheel's tricolor pin that marks each full turn, the chalk ring of the spinning tops, which marks where you are out, the south wind of the Toborochi, which carries the flowers off until only the finalists remain, and the Guajojó's song, which says when to walk and when to freeze. No wiphalas in the background, no stock photos.",
     hiQuienT: "Who builds it",
     hiQuienB: "I'm Nicolás, from Santa Cruz de la Sierra, and I build it. It is open source under the MIT license, and the draw protocol is written step by step so anyone can redo it with their own tools.",
-    navTerminos: "Terms",
+    navTerminos: "Terms", navMasPaginas: "More pages",
     tmKicker: "Terms",
     tmTitle: "Terms and privacy",
     tmLead: "Short, as they should be. Tinkazo is a tool for running draws, and you are the one running them.",
@@ -6643,6 +6670,8 @@ export const T: Record<Lang, Dict> = {
     clErrRed: "No connection, check your internet and try again.",
     clSinRedEspera: "No connection. We will continue when the internet is back.",
     clNoCargo: "Your account step didn't load. Check your internet and reload the page.",
+    clTarda: "Your account step is still loading. Wait a few seconds and tap Seal the list again.",
+    clListo: "It's ready. Tap Seal the list.",
     clErrTarda: "This is taking longer than usual, try again in a moment.",
     clErrFallo: "We couldn't activate your account, try again.",
     clErrTope: "We couldn't activate your account, sign out and back in or write to hola@tinkazo.app.",
@@ -6707,9 +6736,9 @@ export const T: Record<Lang, Dict> = {
     "rec.bolillas.corto": "With one person there is no troya.",
     // --- amigo
     gameAmigo: "Secret friend", jgAmigoN: "Secret friend",
-    jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the protocol — nobody picks it — and at the end the prize envelope opens, with its yellow card and confetti. Up to two hundred.",
-    gcAmigo: "Everyone opens their envelope and finds out who they give their gift to. The show highlights the prize at the end.",
-    gcAmigoMany: "With several prizes, the envelope highlighted at the end takes the first one. The other prizes show on the final banner.",
+    jgAmigoB: "The secret friend table: one envelope per person with their face on it, and inside, who they give their gift to. The gift round comes from the draw, not from a separate generator.",
+    gcAmigo: "Everyone opens their envelope and finds out who they give their gift to.",
+    gcAmigoMany: "With several people, each one opens their envelope and finds out who they give their gift to.",
     loreAmigoQ: "Where does Secret friend come from?",
     loreAmigoA: "Draft: it has no story or source yet, and it does not show in any draw until one is written.",
     // --- /amigo
@@ -6935,7 +6964,7 @@ export const T: Record<Lang, Dict> = {
     sorteoMasTarde: "Your draw stays in My draws: you can pick it up from there later.",
     txCubriendo: "We're covering the network cost for you…",
     // People campaigns: the receipt, the show and the viewer of a list of person lines.
-    vListaDePersonas: "Some lines don't say who they belong to. They show as their spot on the list.",
+    vListaDePersonas: "Some people's names can't be shown. They appear as their spot on the list.",
     vLugarDeLaLista: "Spot {n} on the list",
     vLugar: "Spot {n}",
     vPersonaAnotada: "No name",
@@ -7006,6 +7035,22 @@ if (HAY_MODO_OFICIAL) {
   if (network.name === "mainnet") {
     T.es.cuentaPideGoogle = puertaOficialEs!;
     T.en.cuentaPideGoogle = puertaOficialEn!;
+  }
+}
+
+// Sin la comisión configurada, la descripción de Precios, la ruleta y la respuesta de la portada del modo Oficial no anuncian
+// que una campaña paga una comisión (`comision-en-textos.ts`): un build así no cobra eso. La ruleta y la respuesta son textos
+// del modo Oficial, así que solo se cambian donde ese modo existe; sin él quedan los de siempre. Va antes de la compra, que
+// manda sobre estos textos, y antes del costo del retiro, que arma su propia respuesta de la portada.
+const sinComision = textosSinComision();
+if (sinComision) {
+  T.es.descPrecios = sinComision.es.descPrecios;
+  T.en.descPrecios = sinComision.en.descPrecios;
+  if (HAY_MODO_OFICIAL) {
+    for (const l of ["es", "en"] as const) {
+      T[l].rulF3B = sinComision[l].rulF3B;
+      T[l].faq3a = sinComision[l].faq3a;
+    }
   }
 }
 

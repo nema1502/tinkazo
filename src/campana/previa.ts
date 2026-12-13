@@ -37,7 +37,7 @@ const CLAVES_DE_CARGA: Record<EstadoDeCarga, string> = {
 /** Desde este largo el premio se escribe más chico para que quepa en la pantalla sin cortarse. */
 const TEXTO_LARGO_DEL_PREMIO = 26;
 
-const CLAVES_DE_ENTRADA: Record<FallaDeEntrada, string> = {
+export const CLAVES_DE_ENTRADA: Record<FallaDeEntrada, string> = {
   ventana: "cpErrVentana",
   cerrada: "cpErrCerrada",
   google: "cpErrGoogle",
@@ -90,7 +90,7 @@ function mostrarRespaldoDeCopia(deps: DepsDelCelular, raiz: HTMLElement, enlace:
   campo.select();
 }
 
-function copiarEnlace(
+export function copiarEnlace(
   deps: DepsDelCelular,
   aviso: HTMLElement,
   raiz: HTMLElement,
@@ -226,14 +226,8 @@ export function pintarLaCampana(
   izq.append(premio);
   const der = caja("cmp-der");
   const datos = caja("cmp-datos");
-  const claveContador = publico.total === 0
-    ? "cpContador0"
-    : publico.total === 1
-      ? "cpContador1"
-      : "cpContadorN";
   const contador = parrafo(datos, "", "cmp-contador");
-  conDestacado(contador, deps.tx(claveContador), "n", String(publico.total), "cmp-cifra");
-  contador.dataset.total = String(publico.total);
+  escribirElContador(contador, deps, publico.total);
   if (anterior >= 0 && publico.total > anterior && !deps.movimientoReducido()) {
     contador.classList.add("sube");
     programar(() => contador.classList.remove("sube"), 400);
@@ -259,32 +253,8 @@ export function pintarLaCampana(
     return limpiarTemporizadores;
   }
   if (deps.persona) {
-    // Una campaña de personas: el botón de Google del sitio en lugar de Entrar. Al entrar sigue Hola, como en las demás.
-    parrafo(accion, deps.tx("cpEntrarNotaPersona"), "cmp-apoyo");
-    const falla = parrafo(accion, "", "cmp-error");
-    falla.hidden = true;
-    const sitio = caja("cmp-google");
-    accion.append(sitio);
-    const persona = deps.persona;
-    let sacar: () => void = () => undefined;
-    // Si Google no baja o no entrega nada, se dice y queda un solo botón: probar de nuevo, que arma el de Google otra vez.
-    const armar = (): void => {
-      sacar = persona.google.montar(sitio, alEntrar, (motivo) => {
-        sacar();
-        falla.textContent = deps.tx(CLAVES_DE_ENTRADA[motivo]);
-        falla.hidden = false;
-        boton(sitio, deps.tx("cpProbarDeNuevo"), "primary", () => {
-          falla.hidden = true;
-          sitio.replaceChildren();
-          armar();
-        });
-        // Quien abrió el enlace desde una aplicación que Google no deja entrar puede copiarlo y abrirlo en el navegador, aunque
-        // esta página no haya reconocido esa aplicación.
-        const aviso = parrafo(sitio, deps.tx("cpEnApp"), "cmp-en-app");
-        boton(sitio, deps.tx("cpCopiar"), "cmp-de-texto", () => copiarEnlace(deps, aviso, sitio, programar));
-      }, deps.tx("cpCargando"));
-    };
-    armar();
+    // Una campaña de personas: el botón de Google del sitio en lugar de Entrar, que pinta su conexión. Al entrar sigue Hola.
+    const sacar = deps.persona.pantallas.entrada(accion, deps, deps.persona.google, alEntrar, programar);
     return () => {
       limpiarTemporizadores();
       sacar();
@@ -368,19 +338,23 @@ export function pintarLaCampana(
 export function actualizarElContadorDeLaPrevia(raizPrincipal: HTMLElement, deps: DepsDelCelular, total: number): boolean {
   const contador = raizPrincipal.querySelector<HTMLElement>("#cmp-saber .cmp-contador");
   if (!contador) return false;
-  if (contador.dataset.total === String(total)) return true;
-  const claveContador = total === 0 ? "cpContador0" : total === 1 ? "cpContador1" : "cpContadorN";
-  conDestacado(contador, deps.tx(claveContador), "n", String(total), "cmp-cifra");
-  contador.dataset.total = String(total);
+  if (contador.dataset.total !== String(total)) escribirElContador(contador, deps, total);
   return true;
 }
 
-/** Pinta un estado de carga antes de que exista una sesión o una respuesta de la sala. */
+/** Escribe cuántas personas van, con el número destacado, y lo anota en el contador para saber si cambió. */
+function escribirElContador(contador: HTMLElement, deps: DepsDelCelular, total: number): void {
+  const clave = total === 0 ? "cpContador0" : total === 1 ? "cpContador1" : "cpContadorN";
+  conDestacado(contador, deps.tx(clave), "n", String(total), "cmp-cifra");
+  contador.dataset.total = String(total);
+}
+
+/** Pinta un estado de carga antes de que exista una sesión o una respuesta de la sala. `reintentar` es el botón de sin-red. */
 export function pintarEstadoDeCarga(
   raiz: HTMLElement,
   tx: (clave: string) => string,
   estado: EstadoDeCarga,
-  reintentar: () => void,
+  reintentar?: () => void,
 ): void {
   const accion = estado === "sin-red" ? { texto: tx("cpProbarDeNuevo"), alHacer: reintentar } : null;
   const problema = estado !== "cerrada";

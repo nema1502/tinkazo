@@ -11,6 +11,7 @@ import { asentar, prepararCelular, propio, publico, type Mundo } from "./celular
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type ResultadoDelAlta, type SesionDelCelular } from "./celular";
 import { guardarMemoria, leerMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const AHORA = Date.UTC(2026, 10, 21, 18);
 const SALA = "evento-ejemplo";
@@ -86,7 +87,7 @@ async function montarPersona(cambios: Partial<DepsDelCelular> = {}, memoria: Sto
   const entrar = vi.fn(async (): Promise<SesionDelCelular> => {
     throw new Error("no se usa");
   });
-  const mundo = await prepararCelular({ persona: { google: g.google }, anotar, entrar, memoria, ...cambios });
+  const mundo = await prepararCelular({ persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA }, anotar, entrar, memoria, ...cambios });
   return { mundo, g, anotar, entrar, memoria };
 }
 
@@ -215,6 +216,13 @@ describe("una campaña de personas: la previa", () => {
     await asentar();
     expect(anotar).toHaveBeenCalledTimes(2);
     expect(texto(mundo, "#cmp-adentro h1")).toBe("Ya estás adentro");
+  });
+
+  it("si la sala dice que el tope fue el de la conexión, sí aconseja probar con los datos del celular", async () => {
+    const anotar = vi.fn(async () => ({ ok: false, motivo: "wifi-conexion" }) as const);
+    const { mundo, g } = await montarPersona({ anotar });
+    await entrarYAceptar(mundo, g);
+    expect(texto(mundo, "#cmp-hola .cmp-error")).toBe("No pudimos anotarte por la wifi del lugar. Probá con los datos del celular.");
   });
 
   it("un token que la sala rechaza dice que hay que entrar de nuevo y el botón principal lleva a Google", async () => {

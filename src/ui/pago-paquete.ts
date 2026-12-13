@@ -458,7 +458,7 @@ function conTope<T>(p: Promise<T>, ms: number): Promise<T> {
 
 function poner(x: Texto): string {
   let s = t(x.clave);
-  for (const [k, v] of Object.entries(x.vars ?? {})) s = s.replaceAll(`{${k}}`, v);
+  for (const [k, v] of Object.entries(x.vars ?? {})) s = s.split(`{${k}}`).join(v);
   return s;
 }
 

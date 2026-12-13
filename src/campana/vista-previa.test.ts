@@ -2,7 +2,7 @@
 /** La vista en vivo por dentro: lo que acepta, lo que monta y lo que no deja hacer. Con el marcado de participar.html. */
 
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Lang } from "../idioma";
 import { network } from "../stellar/config";
 import type { BaseDelCelular } from "./conectar";
@@ -133,6 +133,12 @@ function montar(cambios: Partial<OpcionesDeLaVista> = {}, enApp = false): Mundo 
 }
 
 const titulo = (m: Mundo): string => m.raiz.querySelector("#cmp-saber h1")?.textContent ?? "";
+
+beforeAll(async () => {
+  // Con las pantallas de después ya bajadas, el import() de la pestaña Ganó se resuelve enseguida y la prueba no depende de cuánto
+  // tarde en transformarse el módulo.
+  await import("./despues");
+});
 
 beforeEach(() => {
   vi.useRealTimers();

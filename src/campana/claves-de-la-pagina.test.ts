@@ -1,8 +1,12 @@
-/** Comprueba que el armado del diccionario vea todas las claves que usa participar.html. */
+/**
+ * Comprueba que el armado del diccionario vea todas las claves que usa participar.html: las de lo que la entrada importa sin
+ * import() y las de lo que la página baja aparte pintando con los mismos textos (`partes-del-celular.ts`).
+ */
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./partes-del-celular";
 import { TEXTOS_CAMPANA } from "./textos";
 
 function resolver(desde: string, especificador: string): string | null {
@@ -15,7 +19,7 @@ function resolver(desde: string, especificador: string): string | null {
 
 function archivosDeLaPagina(): string[] {
   const vistos = new Set<string>();
-  const pendientes = [resolve("src/participar.ts")];
+  const pendientes = [resolve("src/participar.ts"), ...(BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA["src/participar.ts"] ?? []).map((f) => resolve(f))];
   while (pendientes.length > 0) {
     const archivo = pendientes.pop() as string;
     if (vistos.has(archivo) || !archivo.endsWith(".ts")) continue;
@@ -31,7 +35,7 @@ function archivosDeLaPagina(): string[] {
 }
 
 describe("las claves de texto de participar.html", () => {
-  it("existen en español y en inglés en todos los archivos importados sin import()", () => {
+  it("existen en español y en inglés en todos los archivos importados sin import() y en lo que baja aparte con los mismos textos", () => {
     const faltantes: string[] = [];
     for (const archivo of archivosDeLaPagina()) {
       const codigo = readFileSync(archivo, "utf8");
