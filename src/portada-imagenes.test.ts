@@ -42,6 +42,22 @@ beforeEach(() => {
   document.body.innerHTML = html.slice(html.indexOf("<body>") + 6, html.indexOf("</body>"));
 });
 
+it("cada tarjeta de Para quién conserva su título y tiene un dibujo propio, decorativo y sin imágenes externas", () => {
+  const tarjetas = [...document.querySelectorAll("#para-quien .cards3 > article")];
+  expect(tarjetas.map((tarjeta) => tarjeta.querySelector("h3")?.textContent)).toEqual([
+    "Meetups y comunidades", "Aulas y talleres", "Equipos de trabajo", "Ferias y eventos",
+  ]);
+  const dibujos = tarjetas.map((tarjeta) => {
+    expect(tarjeta.querySelector("img, image, use")).toBeNull();
+    const iconos = tarjeta.querySelectorAll('.ico > svg[aria-hidden="true"][stroke="currentColor"]');
+    expect(iconos).toHaveLength(1);
+    const dibujo = iconos.item(0);
+    expect(dibujo.querySelector("path")).not.toBeNull();
+    return dibujo.innerHTML;
+  });
+  expect(new Set(dibujos).size).toBe(4);
+});
+
 describe("las imágenes de la portada en dos tamaños", () => {
   it("hay al menos siete tarjetas, dos imágenes por tarjeta de la grilla y cuatro en las puertas", () => {
     const tarjetas = document.querySelectorAll("#juegos .portada-juegos > a");
