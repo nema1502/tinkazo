@@ -34,6 +34,12 @@ const VISTAS = [
   { tema: "light", ancho: 1280, alto: 900, como: "escritorio" },
   { tema: "dark", ancho: 390, alto: 844, como: "celular" },
 ];
+/**
+ * Las páginas de lectura se miran además a 1440 px, con un solo tema: desde ese ancho la entrada de las empresas de la
+ * cabecera dice el nombre largo (Para empresas) y por debajo el corto (Empresas), que es la regla base de la hoja. A 1280 px
+ * solo se ve el corto, así que sin esta vista un cambio que rompiera el nombre largo pasaba en verde (issue 308).
+ */
+const VISTAS_LECTURA = [...VISTAS, { tema: "dark", ancho: 1440, alto: 900, como: "escritorio de 1440 px" }];
 
 /**
  * Las páginas que se abren desde un enlace: verificar, evento y la del enlace
@@ -103,7 +109,7 @@ const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width
 try {
   for (const p of PAGINAS) {
     console.log(`\n${p}.html`);
-    for (const { tema, ancho, alto, como } of VISTAS) {
+    for (const { tema, ancho, alto, como } of VISTAS_LECTURA) {
       const page = await browser.open(`${base}/${p}.html?theme=${tema}`);
       await page.send("Emulation.setDeviceMetricsOverride", {
         width: ancho, height: alto, deviceScaleFactor: 1, mobile: ancho < 500,

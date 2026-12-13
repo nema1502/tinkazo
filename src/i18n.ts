@@ -483,7 +483,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Sellá la lista",
     s2b: "Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.",
     s3t: "Elegí el juego",
-    s3b: "Gana quien sale de un número que nadie elige.",
+    s3b: "Siete juegos para el show: todos dan el mismo ganador.",
     s1c: "Pegá los nombres o subí el CSV de Luma.",
     pasoMas: "Más detalle",
     p1: "Participantes", p2: "Lista sellada", p3: "El sorteo",
@@ -532,6 +532,11 @@ export const T: Record<Lang, Dict> = {
     modeCurrent: "Estás en este modo",
     modeSwitchToOfficial: "Pasar a Oficial",
     modeSwitchToTest: "Pasar a Prueba",
+    switchToLive: "Pasar a Oficial",
+    switchToLiveConfirma: "Dejás este sorteo de Prueba. Lo vas a encontrar en Mis sorteos de Prueba.",
+    switchToLiveQuedar: "Quedarme",
+    switchToLiveEntendido: "Entendido",
+    modeSwitchFail: "No se pudo cambiar de modo. Probá de nuevo.",
     modeSwitchAccount: "En {otro} entrás de nuevo. Tu cuenta de {actual} te espera.",
     modeSwitchGuestAccount: "La Cuenta de prueba es solo de Prueba. En Oficial entrás con Google.",
     modeHaveCoupon: "Tengo un cupón",
@@ -1031,6 +1036,8 @@ export const T: Record<Lang, Dict> = {
     // son claves "rec.<juego>.<lado>": ideal, bajo y alto dentro del rango, y
     // largo o corto cuando no encaja. Las que llevan números son funciones.
     recBadge: "Recomendado",
+    // La leyenda del selector: explica la estrella en una línea, con la misma idea que espRecomendadas.
+    recLeyenda: "Los que mejor andan con esta cantidad de personas",
     // La llama que acompaña los recorridos largos (`ui/llama-guia.ts`): el paso arriba del camino, el nombre de la barra
     // de progreso para el lector de pantalla y el nombre de cada tramo.
     llamaPaso: (p: number, total: number) => `Paso ${p} de ${total}`,
@@ -3760,7 +3767,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Seal the list",
     s2b: "It is locked before the draw: nobody can change it without it showing.",
     s3t: "Pick a game",
-    s3b: "The winner comes from a number nobody picks.",
+    s3b: "Seven games for the show: they all give the same winner.",
     s1c: "Paste the names or upload the Luma CSV.",
     pasoMas: "More detail",
     p1: "Participants", p2: "Sealed list", p3: "The draw",
@@ -3807,6 +3814,11 @@ export const T: Record<Lang, Dict> = {
     modeCurrent: "You are in this mode",
     modeSwitchToOfficial: "Switch to Live",
     modeSwitchToTest: "Switch to Test",
+    switchToLive: "Switch to Live",
+    switchToLiveConfirma: "You are leaving this Test draw. You will find it in My draws, in Test.",
+    switchToLiveQuedar: "Stay here",
+    switchToLiveEntendido: "Got it",
+    modeSwitchFail: "Could not switch modes. Try again.",
     modeSwitchAccount: "In {otro} you sign in again. Your {actual} account will be waiting.",
     modeSwitchGuestAccount: "The test account only works in Test. In Live, sign in with Google.",
     modeHaveCoupon: "I have a coupon",
@@ -4285,6 +4297,8 @@ export const T: Record<Lang, Dict> = {
     // "rec.<game>.<side>" keys: ideal, bajo (low) and alto (high) within the
     // range; largo (too many) and corto (too few) when it doesn't fit.
     recBadge: "Recommended",
+    // The selector's legend: one line explaining the star, matching espRecomendadas.
+    recLeyenda: "Best with this many people",
     llamaPaso: (p: number, total: number) => `Step ${p} of ${total}`,
     llamaPasoAria: (p: number, total: number, tramo: string) => `Step ${p} of ${total}: ${tramo}`,
     llamaAvance: "Your progress",

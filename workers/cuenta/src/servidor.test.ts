@@ -93,7 +93,7 @@ describe("la puerta", () => {
     for (const origen of [SITIO, "https://www.tinkazo.app", "https://tinkazo-git-rama-x.vercel.app", "http://localhost:5173"]) {
       expect((await m.pedir(`/v1/monedas/${YO}`, { origen })).status, origen).toBe(200);
     }
-    for (const origen of ["https://evil.example", "https://tinkazo.app.evil.com", "http://tinkazo.app", null]) {
+    for (const origen of ["https://evil.example", "https://tinkazo.app.evil.com", "https://tinkazo.app.malo.com", "https://tinkazo.vercel.app.otro.com", "http://tinkazo.app", null]) {
       expect((await m.pedir(`/v1/monedas/${YO}`, { origen })).status, String(origen)).toBe(403);
     }
   });

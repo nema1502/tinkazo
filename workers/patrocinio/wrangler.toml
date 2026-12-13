@@ -86,9 +86,10 @@ PATROCINADORES_APP = ""
 CUENTA_URL = ""
 # El libro, las rutas /v1/alta y la puerta del libro. Mientras el libro esté vacío, no pasa nadie.
 ALTAS = "1"
-# Las órdenes de pago nuevas y el sorteo del servidor, apagados hasta su prueba. El pago se prende con ALTAS_PAGO = "1",
+# Las órdenes de pago nuevas, apagadas hasta su prueba, y el sorteo del servidor. El pago se prende con ALTAS_PAGO = "1",
 # con CUENTA_COBROS cargada y comprobada en la red (existe, tiene la línea del USDC de Circle y es propia). El sorteo del
-# servidor sigue en "0" mientras el sitio no lo use: la persona firma su sorteo y los precios cubren esa firma.
+# servidor va en "0" en este archivo a propósito: en mainnet está prendido desde el 30 de noviembre de 2026, y el "1" y
+# CUENTA_SORTEADORA se ponen al desplegar. Un despliegue con este archivo tal cual lo apaga (docs/operacion.md).
 ALTAS_PAGO = "0"
 SORTEO_SERVIDOR = "0"
 # Con ALTAS, el portero paga un draw solo de un sello que pagó él (lo mande la persona o la sorteadora). Solo "0" lo

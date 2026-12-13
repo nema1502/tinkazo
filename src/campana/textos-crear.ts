@@ -163,7 +163,7 @@ export const TEXTOS_CREAR_CAMPANA: { es: Record<string, string>; en: Record<stri
     ccFaltaTamano: "Elegí cuánta gente se anota.",
     ccResumenEnManoTamano: "Se anotan hasta {aforo} personas, sin cuenta. El premio se entrega en mano.",
     ccResumenConGoogleTamano: "Se anotan hasta {aforo} personas, con Google. Después del sorteo le mandás el premio a cada persona que gana.",
-    ccBaseTamano: "Se anotan hasta {aforo} personas. Con la lista completa no entra nadie más.",
+    ccBaseTamano: "El máximo es de {aforo} personas. Con la lista completa no entra nadie más.",
     ccPasarAEnMano: "¿El premio se entrega en mano? Armalo acá.",
     ccPasarADolares: "¿El premio es en dólares digitales? Armalo acá.",
     ccTopeGananDolares: "Hasta 8 personas: cada premio se envía por separado.",
