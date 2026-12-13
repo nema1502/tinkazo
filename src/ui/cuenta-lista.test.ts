@@ -731,6 +731,30 @@ describe("la sucesión de una cuenta nueva", () => {
     expect(cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 
+  it("si el voto guardado vence entre las dos preguntas de la pantalla, igual lee al vencer y ofrece la activación", async () => {
+    // La pantalla pregunta si hay un voto guardado en curso (todavía sí) y enseguida cuánto falta: en ese instante venció.
+    let vencio = false;
+    const estadoOficial = vi.fn(async () => ({ ...NUEVA, activacion: vencio ? ("falta" as const) : ("preparando" as const) }));
+    const { cuenta } = await abrir(
+      { activacion: "preparando" },
+      {},
+      {
+        estadoOficial,
+        hayVotoDeActivacionEnCurso: () => !vencio,
+        votoDeActivacionFalta: () => {
+          vencio = true;
+          return 0;
+        },
+      },
+    );
+    await pasa(5_000);
+    // Sin ningún aviso externo hubo otra lectura después de la primera, y la pantalla ofrece la activación.
+    expect(estadoOficial.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(principal().dataset.accion).toBe("activar");
+    expect(alerta()).not.toContain(t("clErrTarda"));
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["pollar-activacion-tope", "clErrTope", "clSalirYEntrar"],
     ["pollar-activacion-rara", "clErrRara", "clProbarDeNuevo"],

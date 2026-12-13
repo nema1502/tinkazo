@@ -714,14 +714,18 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * cuando la cuenta aparece, con un toque nuevo que activa y al cerrar el paso.
    */
   let votoSalioEn: number | null = null;
-  const votoSalio = (): boolean => {
+  /** Si la billetera tiene un voto guardado antes de recargar que todavía puede estar en camino. */
+  const votoGuardadoEnCurso = (): boolean => {
     try {
-      if (cuenta.hayVotoDeActivacionEnCurso?.()) return true;
+      return cuenta.hayVotoDeActivacionEnCurso?.() === true;
     } catch {
       /* sin poder leer la marca vale la ventana en memoria, como antes */
+      return false;
     }
-    return votoSalioEn !== null && performance.now() - votoSalioEn < VOTO_EN_VUELO_MS;
   };
+  /** `guardado`: lo que ya contestó `votoGuardadoEnCurso`, para decidir con una sola pregunta a la billetera. */
+  const votoSalio = (guardado = votoGuardadoEnCurso()): boolean =>
+    guardado || (votoSalioEn !== null && performance.now() - votoSalioEn < VOTO_EN_VUELO_MS);
   /** Desde cuándo gira una espera con salida (hora de verdad), o 0. Lo lleva `seguirLaEspera`. */
   let giraDesde = 0;
   /** El mismo comienzo con un reloj monótono: un salto de la hora de pared no adelanta la salida. */
@@ -1371,7 +1375,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (acc.cadena) return pintar();
     if (st.corre === "revisando") st.corre = null;
     if (e.activacion === "lista") votoSalioEn = null;
-    const marca = votoSalio();
+    const guardado = votoGuardadoEnCurso();
+    const marca = votoSalio(guardado);
     // Con un voto en curso (activando o esperando que la cuenta aparezca) el sondeo sin pedido no arranca. Durante los
     // 65 segundos después de un voto que salió, tampoco: la cuenta se ve preparando hasta que existe. Sin nada corriendo,
     // eso es que tarda (también si decía sin conexión: esta lectura contestó), y la falla no se borra. La de un toque
@@ -1414,7 +1419,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       sondeoCompleto = true;
     }
     if (e.activacion === "preparando" && !conUnVoto && !marca && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
-    if (e.activacion === "preparando" && !conUnVoto && marca) releerCuandoVenzaElVoto();
+    if (e.activacion === "preparando" && !conUnVoto && marca) releerCuandoVenzaElVoto(guardado);
     else if (relojDelVotoGuardado) {
       clearTimeout(relojDelVotoGuardado);
       relojes.delete(relojDelVotoGuardado);
@@ -1441,12 +1446,19 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * personas comparten el wifi. Si la última lectura al vencer el voto no contesta, se lee una vez más con ese retroceso, y si
    * sigue sin saberse, se lee de la forma normal: la pantalla dice lo que pasa y vuelve a tener su botón. Nunca queda sin una
    * lectura pendiente ni sin botón. Termina cuando ya no hay voto, la cuenta aparece o se cierra el paso.
+   *
+   * `vioElVoto`: quien llama acaba de ver el voto guardado en curso (`aplicar`, que por eso no arrancó el sondeo). Si venció
+   * entre esa pregunta y la de cuánto falta, la lectura de justo después del vencimiento se arma igual: sin ella la pantalla
+   * quedaba en preparando sin ninguna lectura pendiente. Vencido el voto, esa lectura ya no vuelve a armar otra.
    */
-  function releerCuandoVenzaElVoto(): void {
+  function releerCuandoVenzaElVoto(vioElVoto = false): void {
     if (relojDelVotoGuardado || cerrado || !cuenta.votoDeActivacionFalta) return;
     if (st.est.activacion !== "preparando" || st.corre === "activando" || st.corre === "esperando") return;
     const falta = faltaDelVotoGuardado();
-    if (!(falta > 0)) return;
+    if (!(falta > 0)) {
+      if (vioElVoto) armarLecturaDelVoto(500);
+      return;
+    }
     const espera = fallasDeLaRelectura > 0 ? Math.min(30_000, 9_000 * 2 ** (fallasDeLaRelectura - 1)) : CADA_LECTURA_MS + 500;
     armarLecturaDelVoto(Math.min(espera, falta + 500));
   }
