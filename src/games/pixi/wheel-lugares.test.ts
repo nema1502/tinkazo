@@ -245,11 +245,61 @@ describe("el plan de cada giro", () => {
     }
     // Ninguno, con amague o sin él, frena más que el giro de siempre que más frena en las mismas rondas y con quien ya ganó.
     expect(peor).toBeLessThanOrEqual(normal);
-    // Y la prueba mira lo que dice mirar: sustos que dejan de amagar, pero pocos, con un tope fijo cerca de lo medido. En
-    // estos últimos premios, con casi todos dados, dejan de amagar 111 de 517 sustos (21,5 %). Con los ganadores del
-    // protocolo en todos los lugares, de 8 a 40 personas, son 524 de 4.998 (10,5 %, docs/juegos.md).
-    expect(sinAmague).toBeGreaterThan(10);
-    expect(sinAmague / sustos).toBeLessThan(0.25);
+    // Y la prueba mira lo que dice mirar: sustos que dejan de amagar, entre topes fijos cerca de lo medido. En estos últimos
+    // premios, con casi todos dados, dejan de amagar 233 de 517 sustos (45,1 %). Con los ganadores del protocolo en todos
+    // los lugares, de 8 a 40 personas, son 1.005 de 4.998 (20,1 %, docs/juegos.md). Hasta la vuelta 7 de la revisión, cuando
+    // se decidía desde el señuelo de cada ganador, eran 111 de 517 y 524 de 4.998.
+    expect(sinAmague / sustos).toBeGreaterThan(0.4);
+    expect(sinAmague / sustos).toBeLessThan(0.5);
+  });
+
+  it("que un susto amague o no depende solo de quiénes ya ganaron: es lo mismo para todos los ganadores posibles", () => {
+    // Vuelta 7 de la revisión: decidirlo desde el señuelo de cada ganador hacía que, con nueve tomados pegados o más, el
+    // giro no amagara nunca con el señuelo justo antes de la racha, y un giro sin amague hacía hasta 1,27 veces más
+    // probables a los vecinos de la racha (con 24 personas). Ahora lo decide lo que ve la sala, desde todos los gajos
+    // encendidos (`vistaMasLarga` en wheel-motion.ts), en los tres relojes. Con la regla de antes, 71 de estos 252 casos
+    // (84 listas en tres relojes) daban decisiones distintas según quién ganaba.
+    const gen = sembrar(9191);
+    let todosAmagan = 0;
+    let nadieAmaga = 0;
+    for (const n of [4, 5, 8, 12, 18, 24, 40]) {
+      const rueda = ruedaDe(n);
+      for (let i = 0; i < 12; i++) {
+        // Quienes ya ganaron: de 1 a n - 2, al azar o en una racha pegada.
+        const cuantos = 1 + Math.floor(gen() * (n - 2));
+        const lista = Array.from({ length: n }, (_, p) => p);
+        if (i % 2 === 0) {
+          for (let j = n - 1; j > 0; j--) {
+            const k = Math.floor(gen() * (j + 1));
+            [lista[j], lista[k]] = [lista[k] as number, lista[j] as number];
+          }
+        } else {
+          const desde = Math.floor(gen() * n);
+          for (let j = 0; j < n; j++) lista[j] = (desde + j) % n;
+        }
+        const tomados = new Set(lista.slice(0, cuantos));
+        const candidatos = Array.from({ length: n }, (_, p) => p).filter((p) => !tomados.has(p));
+        for (const tiempos of [COMPLETO, TIEMPOS_LUGAR, TIEMPOS_ULTIMO]) {
+          // Dos sustos por cada ganador posible, cada uno con su azar: todos amagan o ninguno.
+          const decisiones = new Set<boolean>();
+          for (const ganador of candidatos) {
+            let sustos = 0;
+            for (let semilla = 1; sustos < 2 && semilla < 400; semilla++) {
+              const g = planGiro({ rng: sembrar(semilla * 7919 + ganador), rueda, ganador, tomados, tiempos });
+              if (g.arco !== "susto") continue;
+              sustos++;
+              decisiones.add(g.falsa);
+            }
+          }
+          expect([...decisiones], `n ${n}, ya ganaron ${[...tomados].join(", ")}, ${tiempos === COMPLETO ? "Siguiente premio" : tiempos === TIEMPOS_LUGAR ? "giro de lugar" : "último giro"}`).toHaveLength(1);
+          if (decisiones.has(true)) todosAmagan++;
+          else nadieAmaga++;
+        }
+      }
+    }
+    // Y la prueba mira lo que dice mirar: listas con las que amagan todos (163) y listas con las que no amaga nadie (89).
+    expect(todosAmagan).toBeGreaterThan(100);
+    expect(nadieAmaga).toBeGreaterThan(50);
   });
 
   it("sin nadie tomado, el arco del susto amaga siempre: la regla de los avances largos no cambia nada", () => {

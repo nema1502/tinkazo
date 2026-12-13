@@ -71,8 +71,9 @@ export function azarDelLugar(ronda: string, k: number): () => number {
 export interface PlanDeGiro {
   arco: Arc;
   /**
-   * Si amaga (la parada falsa): con el arco susto y dos o más que todavía pueden ganar, salvo que con quien ya ganó el avance
-   * después del amague pudiera correr tanto que no entra en el frenado de un giro normal (`sinAmague` en `wheel-motion.ts`).
+   * Si amaga (la parada falsa): con el arco susto y dos o más que todavía pueden ganar, salvo que con quien ya ganó, desde
+   * algún gajo encendido, el avance después del amague pudiera correr tanto que no entra en el frenado de un giro normal
+   * (`sinAmague` en `wheel-motion.ts`). Lo decide lo que ve la sala: es lo mismo para todos los ganadores posibles.
    */
   falsa: boolean;
   /** El puesto de la lista que gana este giro. */
@@ -106,9 +107,9 @@ export interface EntradaDeGiro {
  * no viene dado), en cuál de los gajos de quien gana para, dónde cae dentro de ese gajo y cómo gira hasta ahí. El primer
  * giro de un show gasta el `S.rng` exactamente como antes de la cadena.
  *
- * Amaga (la parada falsa) si el arco es susto y quedan dos o más que todavía pueden ganar, salvo que con quien ya ganó el
- * avance después del amague pudiera correr tanto que no entra en el frenado de un giro normal: ese giro termina con la
- * traba de siempre.
+ * Amaga (la parada falsa) si el arco es susto y quedan dos o más que todavía pueden ganar, salvo que con quien ya ganó,
+ * desde algún gajo encendido, el avance después del amague pudiera correr tanto que no entra en el frenado de un giro
+ * normal: ese giro termina con la traba de siempre, gane quien gane.
  */
 export function planGiro(o: EntradaDeGiro): PlanDeGiro {
   const { rng, rueda: r, ganador } = o;
@@ -128,9 +129,9 @@ export function planGiro(o: EntradaDeGiro): PlanDeGiro {
   const giro = (falsa: boolean): WheelMotion =>
     planWheelMotion({ segs, ciclo: grupos ? segs : n, startSeg, landing, falsa, rng, tiempos, ...(evitar ? { evitar, propio } : {}) });
   let mov = giro(susto);
-  // Con quien ya ganó, si después del amague el avance podría correr tanto que no entra en el frenado de un giro normal,
-  // ese giro no amaga: se arma otra vez, con el mismo azar que sigue, y termina con la traba de siempre (`sinAmague` en
-  // `wheel-motion.ts`). Sin nadie tomado no pasa nunca, y el giro es el de siempre.
+  // Con quien ya ganó, si desde algún gajo encendido el avance después del amague podría correr tanto que no entra en el
+  // frenado de un giro normal, ese giro no amaga, gane quien gane: se arma otra vez, con el mismo azar que sigue, y termina
+  // con la traba de siempre (`sinAmague` en `wheel-motion.ts`). Sin nadie tomado no pasa nunca, y el giro es el de siempre.
   const falsa = susto && !mov.sinAmague;
   if (susto && !falsa) mov = giro(false);
   return { arco: story.arc, falsa, ganador, unidad, startSeg, winSeg, landing, mov, tiempos, tomados };

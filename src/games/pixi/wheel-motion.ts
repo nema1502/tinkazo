@@ -60,9 +60,11 @@
  * el avance frena como el último tramo, con la forma de 1 en adelante (`entraElAvance`).
  * La parada se acorta si lo que se ve desde el señuelo lo pide, se quede o
  * avance, sin mover la hora en que el giro termina (`paradaParaLaVista`, y
- * `destraba` para quien cuenta el show), y si ni así entraría, ese giro no amaga
- * (`sinAmague`). Sin nadie tomado, la parada falsa es la de siempre, cuadro por
- * cuadro.
+ * `destraba` para quien cuenta el show). Si desde algún gajo encendido de la
+ * rueda la vista no entraría ni con la parada más corta, ese giro no amaga
+ * (`sinAmague`, `vistaMasLarga`): lo decide solo lo que ve la sala, igual para
+ * todos los ganadores posibles. Sin nadie tomado, la parada falsa es la de
+ * siempre, cuadro por cuadro.
  *
  * Lo que no se puede esconder: entre la traba y la parada final el tiempo es
  * fijo, así que la velocidad al trabarse crece con lo que falta recorrer
@@ -154,6 +156,19 @@ export function vistaDesdeElSenuelo(segs: number, ciclo: number, senuelo: number
   return lejos;
 }
 
+/**
+ * Con quien ya ganó, lo más lejos que se ve desde cualquier gajo encendido de la rueda, contado como en
+ * `vistaDesdeElSenuelo`. Cualquier gajo encendido puede ser el señuelo de algún ganador posible (el suyo, si se queda), y
+ * los que avanzan amagan en gajos encendidos, así que esto cubre todos los señuelos de todos los ganadores. Sale solo de
+ * lo que ve la sala (qué gajos están apagados y de quién es cada uno): es lo mismo gane quien gane. Cuesta poco: la rueda
+ * tiene a lo sumo veinticuatro gajos, también con doscientas personas.
+ */
+export function vistaMasLarga(segs: number, ciclo: number, apagado: (gajo: number) => boolean): number {
+  let lejos = 0;
+  for (let s = 0; s < segs; s++) if (!apagado(s)) lejos = Math.max(lejos, vistaDesdeElSenuelo(segs, ciclo, s, apagado));
+  return lejos;
+}
+
 export interface WheelMotion {
   /** Gajos recorridos desde el arranque hasta la hora `t`. */
   pos(t: number): number;
@@ -193,10 +208,12 @@ export interface WheelMotion {
    */
   formaAlFinal: number;
   /**
-   * Con parada falsa y quien ya ganó: si este giro no puede amagar, porque visto desde el señuelo el avance después del
-   * amague podría correr tanto que no entraría en el frenado de un giro normal ni con la parada más corta (`paradaMinima`).
-   * Quien arma el giro lo vuelve a armar sin parada falsa, con la traba de siempre (`planGiro` en `wheel-lugares.ts`): un
-   * amague que después corre quince gajos o más no se lee como susto sino como otro arranque.
+   * Con parada falsa y quien ya ganó: si este giro no puede amagar, porque desde algún gajo encendido de la rueda (el
+   * señuelo posible de algún ganador posible) el avance después del amague podría correr tanto que no entraría en el
+   * frenado de un giro normal ni con la parada más corta (`paradaMinima`, `vistaMasLarga`). Depende solo de qué gajos
+   * están apagados y de quién es cada uno: es lo mismo gane quien gane. Quien arma el giro lo vuelve a armar sin parada
+   * falsa, con la traba de siempre (`planGiro` en `wheel-lugares.ts`): un amague que después corre quince gajos o más no se
+   * lee como susto sino como otro arranque.
    */
   sinAmague: boolean;
 }
@@ -349,7 +366,8 @@ function entraElAvance(despues: number, d: number, q: number, ti: Readonly<Tiemp
  * entra un avance de `vista` gajos (lo más que podría tener que avanzar, visto desde el señuelo) con alguna de las formas.
  * Sale solo de lo que se ve desde el señuelo: se quede o avance, la rueda se destraba a la misma hora (vuelta 6 de la
  * revisión: con la parada acortada solo para el que avanzaba, una rueda todavía quieta insinuaba que se quedaba). `null`
- * si ni con la más corta entra: ese giro no amaga (`sinAmague`).
+ * si ni con la más corta entra. Si eso pasa con lo que se ve desde algún gajo encendido (`vistaMasLarga`), el giro no
+ * amaga (`sinAmague`). Entrar es más difícil cuanto más se ve, así que si entra desde todos, entra desde el señuelo.
  */
 function paradaParaLaVista(vista: number, ti: Readonly<TiemposGiro>): number | null {
   const hasta = ti.lock - ti.hold;
@@ -460,22 +478,24 @@ export function planWheelMotion(o: WheelMotionInput): WheelMotion {
     seQueda = k === 0;
     despues = seQueda ? TIEMBLA : avance(k, u, rng(), desde(k), 0.85);
     q = ti.formaFalsa ?? Q0;
-    // Con quien ya ganó, todo sale de lo que se ve desde el señuelo (`vistaDesdeElSenuelo`), con la flecha en lo peor de
-    // los dos gajos, se quede o avance: cuánto dura la parada (`paradaParaLaVista`) y si este giro puede amagar. Si ni con la
-    // parada más corta entra lo más que podría tener que avanzar, no amaga (`sinAmague`): quien lo arma lo vuelve a armar
-    // con la traba de siempre (`planGiro`). Mirar el avance de verdad dejaría a la vista amagues delante de una racha larga
-    // que se quedan siempre, o que se destraban antes solo cuando avanzan, y el señuelo diría quién gana. El avance de
-    // verdad nunca es más largo que el de la vista: con esa parada entra, y frena como el último tramo con la forma más
-    // pareja que entra. Con `evitar` pero nadie tomado, la de siempre.
-    // Límite aceptado (vuelta 7 de la revisión): con una racha de nueve tomados pegados o más, desde los dos gajos de justo
-    // antes se ven 11,65 gajos o más y ahí nunca amaga, así que un giro sin amague hace más probables a los vecinos de la
-    // racha (hasta 1,27 veces, con 24 personas). Hacen falta nueve ganadores pegados en la rueda: las cifras, en
-    // docs/juegos/ruleta.md (Lo que se acepta).
+    // Con quien ya ganó, si este giro puede amagar sale de lo que se ve desde cualquier gajo encendido (`vistaMasLarga`),
+    // con la flecha en lo peor de los dos gajos: si desde alguno no entraría ni con la parada más corta, no amaga
+    // (`sinAmague`), gane quien gane, y quien lo arma lo vuelve a armar con la traba de siempre (`planGiro`). Si amaga,
+    // cuánto dura la parada sale de lo que se ve desde su señuelo (`vistaDesdeElSenuelo`, `paradaParaLaVista`), que la sala
+    // ve, se quede o avance. Mirar el avance de verdad dejaría a la vista amagues delante de una racha larga que se quedan
+    // siempre, o que se destraban antes solo cuando avanzan (vuelta 6 de la revisión). Y decidir si amaga desde el señuelo
+    // de este ganador hacía que, con nueve tomados pegados o más, el giro no amagara nunca con el señuelo justo antes de la
+    // racha: un giro sin amague hacía hasta 1,27 veces más probables a los vecinos de la racha, con 24 personas (vuelta 7).
+    // El avance de verdad nunca es más largo que el de la vista: con esa parada entra, y frena como el último tramo con la
+    // forma más pareja que entra. Con `evitar` pero nadie tomado, la de siempre.
     const hayTomados = Array.from({ length: segs - 1 }, (_, i) => i + 1).some(tomado);
     if (hayTomados) {
-      const senuelo = Math.floor(o.landing) - k;
-      const vista = vistaDesdeElSenuelo(segs, ciclo, senuelo, (g) => !!o.evitar?.(Math.floor(o.landing) - g)) + 0.8 - 0.15;
-      const parada = paradaParaLaVista(vista, ti);
+      const base = Math.floor(o.landing);
+      // Qué gajos están apagados, mirado una vez por gajo (con grupos, mirar un gajo es mirar a toda su gente).
+      const apagados = Array.from({ length: segs }, (_, g) => !!o.evitar?.(base - g));
+      const apagado = (g: number): boolean => apagados[((g % segs) + segs) % segs] as boolean;
+      // Si desde todos los gajos encendidos entra, desde el señuelo de este giro también: lo que se ve nunca es más.
+      const parada = paradaParaLaVista(vistaMasLarga(segs, ciclo, apagado) + 0.8 - 0.15, ti) === null ? null : paradaParaLaVista(vistaDesdeElSenuelo(segs, ciclo, base - k, apagado) + 0.8 - 0.15, ti);
       if (parada === null) sinAmague = true;
       else {
         pausa = parada;

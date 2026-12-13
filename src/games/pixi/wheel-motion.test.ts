@@ -567,6 +567,17 @@ describe("ruleta: el avance después de la parada falsa con quien ya ganó", () 
   const patrones: [string, (rng: () => number, g: number, c: number) => Set<number>][] = [...PATRONES, ["como en la cadena", comoEnLaCadena]];
   /** Con 4 y 5 personas, las ruedas donde la cadena avanza más después del amague; y las de siempre. */
   const ruedas: [number, number][] = [[4, 6], [5, 5], ...RUEDAS];
+  /**
+   * Lo que la prueba tiene que ver en cada reloj, cerca de lo medido con la regla de la vuelta 7 (si amaga lo decide lo que
+   * se ve desde todos los gajos encendidos): avances de más de cuatro gajos (hay 498, 18 y 289) y, de los 4.500 sustos con
+   * tomados, los que dejan de amagar (1.935, 3.411 y 2.620). Decidiéndolo desde el señuelo de cada ganador eran 1.147, 2.589
+   * y 1.803: el piso avisa si se vuelve a esa regla.
+   */
+  const MEDIDO = new Map<TiemposGiro, { largos: number; sinAmague: [number, number] }>([
+    [COMPLETO, { largos: 420, sinAmague: [1750, 2150] }],
+    [TIEMPOS_LUGAR, { largos: 15, sinAmague: [3100, 3750] }],
+    [TIEMPOS_ULTIMO, { largos: 245, sinAmague: [2350, 2900] }],
+  ]);
 
   it.each([
     ["en un Siguiente premio", COMPLETO],
@@ -575,9 +586,10 @@ describe("ruleta: el avance después de la parada falsa con quien ya ganó", () 
   ] as [string, TiemposGiro][])("%s: se destraba antes si hace falta, frena parejo y llega despacio", (_nombre, ti) => {
     // Revisión de la rama, vuelta 5: después del amague la rueda avanzaba con una joroba en tiempo fijo, y con una racha de
     // tomados frenaba en seco (41,6 gajos por segundo cada segundo en un Siguiente premio, 53,5 en la cadena). Ahora frena
-    // como el último tramo. Vuelta 6: cuánto dura la parada y si amaga salen solo de lo que se ve desde el señuelo
-    // (`vistaDesdeElSenuelo`), se quede o avance; la parada se acorta hasta `paradaMinima`, y si ni así entra, ese giro no
-    // amaga (`sinAmague`): se arma sin parada falsa y termina con la traba de siempre.
+    // como el último tramo. Vuelta 6: cuánto dura la parada sale solo de lo que se ve desde el señuelo
+    // (`vistaDesdeElSenuelo`), se quede o avance, y se acorta hasta `paradaMinima`. Vuelta 7: si desde algún gajo encendido
+    // ni así entra (`vistaMasLarga`), ese giro no amaga (`sinAmague`), gane quien gane: se arma sin parada falsa y termina
+    // con la traba de siempre.
     const fallas: string[] = [];
     let normal = 0;
     /** Lo que frena cada giro que se ve con quien ya ganó y el arco del amague: con amague, o sin él si no entraba. */
@@ -609,9 +621,9 @@ describe("ruleta: el avance después de la parada falsa con quien ya ganó", () 
               sinAmague++;
               // Como en la cadena amaga siempre, con cualquier rueda. La única excepción es un giro de lugar con 4 personas y
               // dos tomados, que en la cadena no existe: el giro de lugar es siempre el 2.º de tres (`GIROS_MAX`), con un solo
-              // tomado. Ahí, con 6 gajos por persona y la mitad de la rueda apagada, desde el señuelo se ven 6,65 o 7,65 gajos,
-              // que no entran en el 1,25 s que queda después de la parada más corta (5,65 sí): 33 de los 45 giros con dos
-              // tomados no amagan. En el último giro, con 1,6 s, amagan todos.
+              // tomado. Ahí, con 6 gajos por persona y la mitad de la rueda apagada, desde algún gajo encendido se ven 6,65 o
+              // 7,65 gajos, que no entran en el 1,25 s que queda después de la parada más corta (5,65 sí): no amaga ninguno de
+              // los 45 giros con dos tomados. En el último giro, con 1,6 s, amagan todos.
               const noExisteEnLaCadena = ti === TIEMPOS_LUGAR && tomados.size === 2 && n === 4;
               if (patron === "como en la cadena" && !noExisteEnLaCadena) fallas.push(`${caso}: como en la cadena deja de amagar`);
               const t = giroCon(n, rep, seed, false, ti, tomados);
@@ -666,11 +678,12 @@ describe("ruleta: el avance después de la parada falsa con quien ya ganó", () 
     // Ninguno de los que se ven, con amague o sin él, frena más que el giro normal que más frena en estos tramos.
     const peor = vistos.reduce((a, b) => (b.frena > a.frena ? b : a), { caso: "ninguno", frena: 0 });
     expect(peor.frena, `${peor.caso}: frena ${peor.frena.toFixed(2)} contra ${normal.toFixed(2)} de un giro normal`).toBeLessThanOrEqual(normal);
-    // Y la prueba mira lo que dice mirar: avances largos, paradas acortadas y giros que dejan de amagar. Avances de más de
-    // cuatro gajos hay 695 en el Siguiente premio, 89 en el giro de lugar y 404 en el último giro.
-    expect(largos).toBeGreaterThan(80);
+    // Y la prueba mira lo que dice mirar: avances largos, paradas acortadas y giros que dejan de amagar, cerca de lo medido.
+    const medido = MEDIDO.get(ti) as { largos: number; sinAmague: [number, number] };
+    expect(largos).toBeGreaterThan(medido.largos);
     expect(acortadas).toBeGreaterThan(20);
     expect(acortadasQueSeQuedan).toBeGreaterThan(5);
-    expect(sinAmague).toBeGreaterThan(20);
+    expect(sinAmague).toBeGreaterThan(medido.sinAmague[0]);
+    expect(sinAmague).toBeLessThan(medido.sinAmague[1]);
   });
 });
