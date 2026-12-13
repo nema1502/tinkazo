@@ -1937,14 +1937,14 @@ const MARGEN_LETRERO_Y = 0.5;
       pantalla3D: tres ? tres.pantallaDe(d.campeona) : undefined,
     });
   }, () => carreraEstadoGanador(k.t, d.tCrown));
-  // Para el auditor del cierre: la ficha de la ganadora como se ve en este cuadro (si está encendida, su transparencia y su caja en la pantalla).
+  // Para el auditor del cierre: la ficha de la ganadora como se ve en este cuadro (si está encendida, su transparencia y su caja en la pantalla) y la ficha misma, para apagarla en la prueba.
   const T = (window as unknown as { __tinkazo?: { fichaGanadora?: unknown } }).__tinkazo;
   if (T) {
     T.fichaGanadora = () => {
       const f = enUso.get(d.campeona)?.etiqueta.raiz;
       if (!f || f.destroyed) return null;
       const b = f.getBounds();
-      return { visible: f.visible, alfa: f.visible ? f.getGlobalAlpha() : 0, caja: { x: b.x, y: b.y, w: b.width, h: b.height } };
+      return { visible: f.visible, alfa: f.visible ? f.getGlobalAlpha() : 0, caja: { x: b.x, y: b.y, w: b.width, h: b.height }, raiz: f };
     };
   }
 
