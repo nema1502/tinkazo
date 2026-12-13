@@ -10,13 +10,13 @@ import { leerEnlaceDeCampana } from "./campana/enlace";
 import { campanasActivo } from "./campana/bandera";
 import { pintarResultado, premioRecordadoEnIdioma } from "./campana/adentro";
 import { montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
-import { cargarConUnReintento, depsConectadas, type BaseDelCelular } from "./campana/conectar";
+import type { BaseDelCelular } from "./campana/conectar";
+import { cargarConUnReintento } from "./campana/conexion-base";
 import { leerMemoria, SIN_CUENTA } from "./campana/memoria";
 import { clienteDeGoogleDelSitio } from "./campana/persona-bandera";
 import { destinoDeRecibir } from "./campana/recibir";
 import { pintarAviso } from "./campana/piezas";
 import { pintarEstadoDeCarga, type EstadoDeCarga } from "./campana/previa";
-import { sesionDeGoogle } from "./campana/sesion";
 import type { Campana } from "./campana/modelo";
 import { servicioDeSala } from "./sala/cliente";
 import { network } from "./stellar/config";
@@ -119,7 +119,7 @@ function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
   return true;
 }
 
-function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: string; clave: string; pase: string | null } | null): void {
+async function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: string; clave: string; pase: string | null } | null): Promise<void> {
   if (!raiz) return;
   repintarAviso = null;
   vista?.desmontar();
@@ -143,6 +143,15 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: { sala: strin
   const hayGoogle = hasPollarKey(network.name);
   // El módulo de Google baja ahora, en paralelo con la primera consulta: así la ventana sale del toque sin esperas.
   if (hayGoogle && !deApp) void cargaOpcional(import("./stellar/wallet-pollar").then((m) => m.precargarSdk()));
+  // La sesión de billetera solo se necesita en campañas de cuentas, antes de mostrar la entrada.
+  const modulos = await Promise.all([import("./campana/sesion"), import("./campana/conectar")]).catch(() => null);
+  if (montaje !== montajes) return;
+  if (!modulos) {
+    // El navegador puede recordar un import fallido hasta que se recargue la página. Solo al tocar Probar de nuevo.
+    mostrarCarga("sin-red", () => location.reload());
+    return;
+  }
+  const [{ sesionDeGoogle }, { depsConectadas }] = modulos;
   const memoria = leerMemoriaDeCampana();
   /** Si este navegador guardó una entrada con el proveedor de cuentas: sin ella no hay sesión que retomar ni módulo que bajar. */
   const hayMarcaDelProveedor = (): boolean => {
@@ -204,7 +213,7 @@ async function montarDePersona(
   try {
     persona = await import("./campana/conectar-persona");
   } catch {
-    mostrarCarga("sin-red", () => void cargar());
+    mostrarCarga("sin-red", cargarConRed);
     return;
   }
   if (!raiz || montaje !== montajes) return;
@@ -250,7 +259,7 @@ async function cargar(): Promise<void> {
   }
   if (ejemplo) {
     const { campanaDeEjemplo } = await import("./campana/ejemplo");
-    montarVista(campanaDeEjemplo(Date.now()), true, null);
+    await montarVista(campanaDeEjemplo(Date.now()), true, null);
     return;
   }
   const enlace = leerEnlaceDeCampana(location.search, location.hash);
@@ -259,12 +268,12 @@ async function cargar(): Promise<void> {
     return;
   }
   const { sala, clave, pase } = enlace;
-  mostrarCarga("cargando", () => void cargar());
+  mostrarCarga("cargando", cargarConRed);
   const resultado = await cargarConUnReintento(fetch, servicioDeSala(), sala, enlace.evento);
   if (!resultado.ok) {
     if (resultado.estado === "no-esta"
       && mostrarSalaTerminada(sala, () => location.assign(destinoDeRecibir(network.name)))) return;
-    const reintentar = resultado.estado === "sin-red" ? () => void cargar() : () => undefined;
+    const reintentar = resultado.estado === "sin-red" ? cargarConRed : () => undefined;
     mostrarCarga(resultado.estado, reintentar);
     return;
   }
@@ -272,7 +281,7 @@ async function cargar(): Promise<void> {
     mostrarCarga("mal", () => undefined);
     return;
   }
-  montarVista(resultado.campana, false, { sala, clave, pase });
+  await montarVista(resultado.campana, false, { sala, clave, pase });
 }
 
 onLangChange(() => {

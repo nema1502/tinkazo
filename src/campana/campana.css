@@ -808,6 +808,31 @@ a.cmp-suave {
   text-decoration: underline;
 }
 
+/* El control ocupa el lugar del adorno, no el de la acción principal ni el del código de entrega. */
+.cmp-comprobar + .cmp-marca,
+.cmp-comprobar + .cmp-llama {
+  display: none;
+}
+
+.cmp-comprobar {
+  display: grid;
+  place-items: center;
+  /* Reservar tres líneas del veredicto para que no se desplace el código de entrega. */
+  min-height: 3lh;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cmp-comprobar button {
+  min-height: 44px;
+  padding: 2px 8px;
+  border: 2px solid currentColor;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
 /* Los pedidos de la empresa. */
 .cmp-pasos {
   display: flex;

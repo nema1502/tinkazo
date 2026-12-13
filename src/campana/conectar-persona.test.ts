@@ -397,7 +397,7 @@ describe("depsDePersona", () => {
   it("el resultado nombra a las ganadoras por su línea", async () => {
     const linea = "p1:aaaaaaaaaaaaaaaaaaaaaaaaaa";
     const { deps } = montar({ resultado: [{ estado: 200, cuerpo: { sorteo: "5", ganadoras: [linea], comprobante: "/verificar.html?x=1" } }] });
-    expect(await deps.resultado()).toEqual({ ganadoras: [linea], comprobante: "/verificar.html?x=1" });
+    expect(await deps.resultado()).toEqual({ sorteo: "5", ganadoras: [linea], comprobante: "/verificar.html?x=1" });
   });
 
   it("las consultas de cada 15 segundos se estiran a 30, y las exactas y las del resultado no", () => {

@@ -7,7 +7,7 @@
  * se usa. Los errores que salen de acá son siempre una `FallaDeEntrada` y nunca copian el mensaje del proveedor.
  */
 
-import { stripInvisibles } from "../invisibles";
+import { nombreParaLaPantalla } from "./nombre-pantalla";
 import { cuentaValida } from "../sala/campana";
 import type { AccionesDeLaCuenta, FallaDeEntrada, SesionDelCelular } from "./celular";
 import type { LecturaDelCelular } from "../stellar/wallet-pollar";
@@ -33,7 +33,6 @@ export const ESPERA_DEL_RESTAURO_MS = 1_000;
 export const FRENO_DE_ENTRADA_MS = 30_000;
 /** Una segunda falla de Google dentro de este tiempo se dice como falla de la cuenta: nadie insiste en un bucle. */
 export const VENTANA_DE_REPETICION_MS = 120_000;
-const LARGO_DEL_NOMBRE = 30;
 /** Lo que se dice de la cuenta cuando la lectura no pudo ni empezar: que no se sabe. */
 const SIN_DATOS_DE_LA_CUENTA: LecturaDelCelular = {
   estado: "no-se-sabe",
@@ -44,17 +43,7 @@ const SIN_DATOS_DE_LA_CUENTA: LecturaDelCelular = {
   limite: false,
 };
 
-/** El nombre con que sale una persona en la pantalla del stand: la primera palabra y la inicial de la última. */
-export function nombreParaLaPantalla(nombre: string | null | undefined): string | null {
-  if (!nombre) return null;
-  const palabras = stripInvisibles(nombre).trim().split(/\s+/u).filter((palabra) => palabra !== "");
-  const primera = palabras[0];
-  if (primera === undefined) return null;
-  const ultima = palabras[palabras.length - 1] ?? primera;
-  const inicial = Array.from(ultima)[0] ?? "";
-  const corto = palabras.length === 1 ? primera : `${primera} ${inicial.toLocaleUpperCase()}.`;
-  return Array.from(corto).slice(0, LARGO_DEL_NOMBRE).join("");
-}
+export { nombreParaLaPantalla };
 
 export interface SesionDeGoogle {
   /** La sesión que ya hay en este navegador, sin abrir ninguna ventana. Una sesión de correo no sirve y se cierra. */

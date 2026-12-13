@@ -24,7 +24,7 @@ import {
 } from "../sala/campana";
 import type { NetworkName } from "../stellar/config";
 import type { LecturaDelCelular } from "../stellar/wallet-pollar";
-import { cargarCampana, type ResultadoDeCarga } from "./carga";
+import { almacenEnMemoria, CONSULTA_ESTIRADA_MS, ESPERA_DE_LA_PRIMERA_MS, esperar } from "./conexion-base";
 import type { DepsDelCelular, EstadoPublico, MotivoDeAlta, ResultadoDelAlta, SesionDelCelular } from "./celular";
 import type { Campana } from "./modelo";
 import { MARCA_DE_CORREO_ENCENDIDA } from "./marca-de-correo";
@@ -33,29 +33,14 @@ import { leerMemoria } from "./memoria";
 import { destinoDeRecibir, enlaceParaMandar } from "./recibir";
 import type { SesionDeGoogle } from "./sesion";
 
-/** Lo que el celular consulta cada 15 segundos se estira a 30: 150 pestañas visibles suman 18.000 pedidos por hora. */
-export const CONSULTA_ESTIRADA_MS = 30_000;
+export { almacenEnMemoria, CONSULTA_ESTIRADA_MS, ESPERA_DE_LA_PRIMERA_MS, cargarConUnReintento } from "./conexion-base";
 /** Un retraso corto al azar antes de leer la cuenta: 150 celulares que entran juntos no le pegan al servicio en el mismo segundo. */
 export const RETRASO_DE_LA_LECTURA_MS = 1_500;
-/** Cuánto se espera para repetir la primera carga o la primera consulta, si fallaron. */
-export const ESPERA_DE_LA_PRIMERA_MS = 3_000;
 
 export type BaseDelCelular = Pick<
   DepsDelCelular,
   "tx" | "idioma" | "enApp" | "ahora" | "cada" | "visible" | "alVolver" | "vibrar" | "movimientoReducido"
 >;
-
-/** Un almacenamiento en memoria para cuando el navegador bloquea el de verdad: la llave vale mientras la página esté abierta. */
-export function almacenEnMemoria(): Pick<Storage, "getItem" | "setItem"> {
-  const datos = new Map<string, string>();
-  return {
-    getItem: (clave) => datos.get(clave) ?? null,
-    setItem: (clave, valor) => {
-      datos.set(clave, valor);
-    },
-  };
-}
-
 
 /** Una huella corta del token para saber si es el mismo que ya se rechazó. El token en claro no se guarda. */
 async function huellaDe(token: string): Promise<string> {
@@ -68,25 +53,6 @@ async function huellaDe(token: string): Promise<string> {
     for (let i = 0; i < token.length; i += 1) huella = Math.imul(huella ^ token.charCodeAt(i), 16777619);
     return (huella >>> 0).toString(16);
   }
-}
-
-const esperar = (ms: number): Promise<void> =>
-  new Promise((resolver) => {
-    setTimeout(resolver, ms);
-  });
-
-/** Baja la campaña de la sala. Si no hubo respuesta, repite una vez a los 3 segundos: es el momento más probable de falla. */
-export async function cargarConUnReintento(
-  fetchServicio: typeof fetch,
-  servicio: string,
-  sala: string,
-  evento: string,
-  espera: (ms: number) => Promise<void> = esperar,
-): Promise<ResultadoDeCarga> {
-  const primera = await cargarCampana(fetchServicio, servicio, sala, evento);
-  if (primera.ok || primera.estado !== "sin-red") return primera;
-  await espera(ESPERA_DE_LA_PRIMERA_MS);
-  return cargarCampana(fetchServicio, servicio, sala, evento);
 }
 
 export interface PiezasDelCelular {

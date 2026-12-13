@@ -40,8 +40,8 @@ import {
   almacenEnMemoria,
   CONSULTA_ESTIRADA_MS,
   ESPERA_DE_LA_PRIMERA_MS,
-  type BaseDelCelular,
-} from "./conectar";
+} from "./conexion-base";
+import type { BaseDelCelular } from "./conectar";
 import { SIN_CUENTA } from "./memoria";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { permisoDePerfil } from "./persona-bandera";

@@ -550,6 +550,8 @@ describe("participar.html: una campaña de siempre no cambia", () => {
 
   it("con las banderas nuevas prendidas no pide el guion de Google y ofrece el Entrar de siempre", async () => {
     await abrir();
+    // La primera campaña de cuentas baja su sesión a pedido.
+    await hasta(() => !!document.querySelector("#cmp-saber button.primary"));
     expect(guiones).toHaveLength(0);
     expect(gis.initialize).not.toHaveBeenCalled();
     expect(document.querySelector(".cmp-google")).toBeNull();

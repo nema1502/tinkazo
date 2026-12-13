@@ -1,4 +1,4 @@
-import type { EstadoPropio, EstadoPublico, Fase, MotivoDeAlta, MotivoDeSalida } from "../campana/celular";
+import type { EstadoPropio, EstadoPublico, Fase, MotivoDeAlta, MotivoDeSalida, ResultadoDeSala } from "../campana/celular";
 import type { Dependencias } from "./cliente";
 import { horaDeLaSala } from "./hora";
 
@@ -235,14 +235,14 @@ export async function resultadoDeCampana(
   dep: Dependencias = {},
   /** Qué forma tiene cada ganadora: una cuenta, o una línea de persona en las campañas de personas. */
   valida: (x: unknown) => boolean = cuentaValida,
-): Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red" | "terminada"> {
+): Promise<ResultadoDeSala | null | "red" | "terminada"> {
   const r = await pedir(dep, direccionDe(servicio, sala, "/resultado"), { method: "GET" }, TOPE_PEDIDO_MS);
   if (!r) return "red";
   const c = r.cuerpo;
   if (r.estado === 404) return esObjeto(c) && c.error === "sin-resultado" ? null : "terminada";
   if (r.estado !== 200 || !esObjeto(c) || !Array.isArray(c.ganadoras) || !c.ganadoras.every((g) => valida(g))) return "red";
   const comprobante = typeof c.comprobante === "string" && c.comprobante.startsWith("/verificar.html") ? c.comprobante : null;
-  return { ganadoras: [...(c.ganadoras as string[])], comprobante };
+  return { ...(esSorteo(c.sorteo) ? { sorteo: c.sorteo } : {}), ganadoras: [...(c.ganadoras as string[])], comprobante };
 }
 
 type Familia = keyof typeof ESPERAS_MS;

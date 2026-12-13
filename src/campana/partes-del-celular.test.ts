@@ -23,6 +23,10 @@ const ENTRADA = "src/participar.ts";
 const FUERA_DE_LA_ENTRADA = [
   // Ganaste, quien no ganó, quien salió de la lista y la campaña terminada con un resultado.
   "src/campana/despues.ts",
+  // Solo al tocar Comprobar yo, nunca con el trozo de después.
+  "src/campana/comprobar.ts",
+  "src/protocol/verificacion.ts",
+  "src/stellar/registro.ts",
   // La cuenta regresiva del sorteo y su ritmo de consultas.
   "src/campana/empieza.ts",
   // Ganaste según la cuenta, y lo de los dólares de una campaña de personas.
@@ -43,6 +47,8 @@ const FUERA_DE_LA_ENTRADA = [
   "src/campana/ejemplo.ts",
   "src/campana/vista-previa.ts",
   // El cliente del proveedor de cuentas.
+  "src/campana/conectar.ts",
+  "src/campana/sesion.ts",
   "src/stellar/wallet-pollar.ts",
 ] as const;
 

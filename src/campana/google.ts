@@ -11,7 +11,7 @@
 import type { Lang } from "../idioma";
 import { stripInvisibles } from "../invisibles";
 import type { FallaDeEntrada } from "./celular";
-import { nombreParaLaPantalla } from "./sesion";
+import { nombreParaLaPantalla } from "./nombre-pantalla";
 
 export const URL_DEL_GUION_DE_GOOGLE = "https://accounts.google.com/gsi/client";
 /** Cuánto se espera a que el guion baje: pasado, se dice que Google no pudo entrar y se puede volver a probar. */

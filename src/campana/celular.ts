@@ -21,6 +21,7 @@ import {
   premioDeQuienGano,
   premioRecordado,
 } from "./adentro";
+import { crearComprobacion } from "./boton-comprobar";
 import type { TarjetaMontada } from "./confirmar";
 import type { Regresiva, Sorteo } from "./empieza";
 import { festejar } from "./festejo";
@@ -56,6 +57,13 @@ export interface DatosDeLaRonda {
   sorteo?: string;
   horaSala?: number;
 }
+
+export interface ResultadoDeSala {
+  sorteo?: string;
+  ganadoras: string[];
+  comprobante: string | null;
+}
+
 export interface EstadoPublico extends DatosDeLaRonda {
   fase: Fase;
   total: number;
@@ -218,7 +226,7 @@ export interface DepsDelCelular {
   /** Recarga la página. Sin esto, `location.reload()`. Las pruebas lo cambian para ver que el celular recarga una sola vez. */
   recargar?: () => void;
   /** Las cuentas elegidas y el enlace al comprobante, o null si todavía no hay resultado. */
-  resultado: () => Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red">;
+  resultado: () => Promise<ResultadoDeSala | null | "red">;
   /** Lleva a recibir el premio. */
   recibir: () => void;
   /** El enlace entero de Recibir mi premio, para llevarlo a otro navegador. Sin esto no se ofrece mandarlo. */
@@ -452,6 +460,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   let pintadoAdentro: { fase: Fase; total: number; cierraMs: number; ya: boolean; clave: string } | null = null;
   /** Lo último que se pintó en Ganaste, en una campaña de personas: con eso se sabe si una respuesta cambia algo o no. */
   let pintadoGanaste: string | null = null;
+  // El resultado público solo vive en esta pantalla, no en la memoria del navegador.
+  let resultadoDeSala: ResultadoDeSala | "red" | null = null;
+  let sellada: Pick<EstadoPropio, "sorteo" | "ronda" | "total"> | null = null;
+  let comprobacion: ReturnType<typeof crearComprobacion> | null = null;
   /** La línea de fase cambió con la pantalla abierta: la próxima vez que se pinte la espera, salta una vez. */
   let saltarLaFase = false;
   /** Cuándo la sala contestó bien por última vez, y cuándo esta pestaña volvió a verse. La señal de conexión usa el más nuevo. */
@@ -1219,6 +1231,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     } else {
       d.pintarTermino(raiz, depsDeRecibir, estado.memoria, ganabaAlTerminar ? { codigo: estado.codigo, comprobante: estado.comprobante } : null);
     }
+    if ((estado.pantalla === "gano" || estado.pantalla === "otra") && resultadoDeSala && estado.propio) {
+      comprobacion ??= crearComprobacion(deps, estado.propio, resultadoDeSala, sellada, pedirResultado);
+      comprobacion.pintar(raiz);
+    }
   };
 
   const pintarLaPantalla = (forzar = false): void => {
@@ -1403,11 +1419,15 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     guardarMemoria(deps.memoria, deps.sala, memoria);
   }
 
-  async function pedirResultado(): Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red"> {
+  // La consulta del código y el toque de comprobación pueden coincidir.
+  let enCurso: ReturnType<DepsDelCelular["resultado"]> | null = null;
+  async function pedirResultado(): ReturnType<DepsDelCelular["resultado"]> {
     try {
-      return await deps.resultado();
+      return await (enCurso ??= deps.resultado());
     } catch {
       return "red";
+    } finally {
+      enCurso = null;
     }
   }
 
@@ -1471,12 +1491,23 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
    * las elegidas.
    */
   async function aplicarResultado(
-    resultado: { ganadoras: string[]; comprobante: string | null },
+    resultado: ResultadoDeSala,
     propio: EstadoPropio | null,
+    sinLista = false,
   ): Promise<void> {
     if (desmontado) return;
     const avisadoAntes = estado.avisado;
     estado.comprobante = resultado.comprobante;
+    // La consulta del minuto o la llegada del código no deben borrar una comprobación en curso.
+    // Si cambia algún dato público sí se descarta, incluso si el enlace quedó igual.
+    const sala = propio ?? estado.propio;
+    const publico = sinLista ? "red" : resultado;
+    if (sala && !comprobacion?.misma(sala, publico)) {
+      // Las salas anteriores que no daban ningún número conservan el enlace de siempre.
+      resultadoDeSala = sala.sorteo || resultado.sorteo ? publico : null;
+      if (resultadoDeSala || comprobacion) pintadoGanaste = null;
+      comprobacion = null;
+    }
     if (propio) estado.avisado = propio.avisado === true;
     // En una campaña de personas solo la sala sabe si esta persona ganó, y solo si la llave de este celular sigue siendo la de su
     // fila (anotada desde otro celular, la fila pasó a la llave del otro). Sin esa certeza nunca se dice que no ganó: quien ya
@@ -1526,8 +1557,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       const sinLista = resultado === "red" || resultado === null;
       // En una campaña de personas la lista de elegidas no decide nada: ya dijo la sala si esta persona ganó. Sin ella la pantalla sale igual.
       if (!vale() || (sinLista && !deps.persona)) return;
-      await aplicarResultado(sinLista ? { ganadoras: [], comprobante: estado.comprobante } : resultado, propio);
+      await aplicarResultado(sinLista ? { ganadoras: [], comprobante: estado.comprobante } : resultado, propio, sinLista);
       return;
+    }
+    if (propio.fase === "sellada" && propio.sorteo) {
+      sellada ??= { sorteo: propio.sorteo, ronda: propio.ronda, total: propio.total };
     }
     anotarLaRonda(propio);
     guardar({ fase: propio.fase });

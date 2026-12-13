@@ -130,6 +130,7 @@ async function abrir(direccion = ENLACE): Promise<void> {
   window.history.replaceState(null, "", `/participar.html${direccion}`);
   await import("../participar");
   await asentar();
+  await vi.dynamicImportSettled();
 }
 
 /**
@@ -281,11 +282,65 @@ describe("participar.html: antes de la sala", () => {
     expect(document.querySelector("#cmp-estado button")?.textContent).toBe("Try again");
   });
 
+  it("si vuelve la sala, Probar de nuevo abre la campaña sin recargar la página", async () => {
+    const caida = { estado: 500, texto: "caído" };
+    ponerSala({ campana: [caida, caida, envuelta()], estado: [estadoDeSala()] });
+    await abrir();
+    await asentar(3_100);
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...location, reload });
+    document.querySelector<HTMLButtonElement>("#cmp-estado button")!.click();
+    await hasta(() => texto("h1") === "Sorteo de Alcancía Andina");
+    expect(texto("h1")).toBe("Sorteo de Alcancía Andina");
+    expect(reload).not.toHaveBeenCalled();
+    expect(h.oyentes).toBe(1);
+  });
+
+  it.each(["./conectar", "./sesion"])("si falla la descarga de %s al reintentar la sala, solo recarga al tocar de nuevo", async (modulo) => {
+    const caida = { estado: 500, texto: "caído" };
+    ponerSala({ campana: [caida, caida, envuelta(), envuelta()], estado: [estadoDeSala()] });
+    const boton = () => document.querySelector<HTMLButtonElement>("#cmp-estado button");
+    const descarga = vi.fn(() => { throw new Error("sin conexión"); });
+    const reload = vi.fn();
+    vi.doMock(modulo, descarga);
+    try {
+      await abrir();
+      await asentar(3_100);
+      expect(boton()?.textContent).toBe("Probar de nuevo");
+      expect(descarga).not.toHaveBeenCalled();
+      vi.stubGlobal("location", { ...location, reload });
+      sessionStorage.setItem("testigo", "misma pestaña");
+      boton()!.click();
+      await asentar();
+      await vi.dynamicImportSettled();
+      expect(descarga).toHaveBeenCalledTimes(1);
+      expect(boton()?.textContent).toBe("Probar de nuevo");
+    } finally {
+      vi.doUnmock(modulo);
+    }
+    expect(reload).not.toHaveBeenCalled();
+    expect(llamadas).toHaveLength(3);
+    expect(h.oyentes).toBe(1);
+    boton()!.click();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(llamadas).toHaveLength(3);
+    expect(sessionStorage.getItem("testigo")).toBe("misma pestaña");
+    // Nueva página en la misma pestaña: los módulos se vuelven a descargar.
+    vi.resetModules();
+    document.body.innerHTML = main;
+    await abrir();
+    expect(h.oyentes).toBe(2);
+    await hasta(() => texto("h1") === "Sorteo de Alcancía Andina");
+    expect(texto("h1")).toBe("Sorteo de Alcancía Andina");
+    expect(sessionStorage.getItem("testigo")).toBe("misma pestaña");
+  });
+
   it("una primera carga que falla y una segunda buena pintan la campaña sin pasar por sin conexión", async () => {
     ponerSala({ campana: [{ estado: 500, texto: "caído" }, envuelta()], estado: [estadoDeSala()] });
     await abrir();
     expect(texto("#cmp-estado")).toBe("Un momento…");
     await asentar(3_100, 8);
+    await vi.dynamicImportSettled();
     expect(texto("#cmp-estado")).not.toContain("No hay conexión");
     expect(texto("h1")).toBe("Sorteo de Alcancía Andina");
   });

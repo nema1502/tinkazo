@@ -439,6 +439,7 @@ describe("resultadoDeCampana", () => {
   it("devuelve las ganadoras y el comprobante", async () => {
     const cuerpo = { sorteo: "9", ganadoras: [CUENTA], comprobante: "/verificar.html?id=9" };
     expect(await resultadoDeCampana(SERVICIO, SALA, { fetch: fetchFalso([{ estado: 200, cuerpo }]).f })).toEqual({
+      sorteo: "9",
       ganadoras: [CUENTA],
       comprobante: "/verificar.html?id=9",
     });

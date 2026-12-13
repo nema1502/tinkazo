@@ -229,7 +229,7 @@ describe("resultadoDeCampanaDePersona", () => {
 
   it("lee las líneas de las ganadoras y el comprobante", async () => {
     const { f, llamadas } = fetchFalso([cuerpo([LINEA])]);
-    expect(await resultadoDeCampanaDePersona(SERVICIO, SALA, { fetch: f })).toEqual({ ganadoras: [LINEA], comprobante: "/verificar.html?x=1" });
+    expect(await resultadoDeCampanaDePersona(SERVICIO, SALA, { fetch: f })).toEqual({ sorteo: "5", ganadoras: [LINEA], comprobante: "/verificar.html?x=1" });
     expect(llamadas[0]?.url).toBe(`${SERVICIO}/v1/sala/${SALA}/campana/resultado`);
   });
 
@@ -237,6 +237,7 @@ describe("resultadoDeCampanaDePersona", () => {
     expect(await resultadoDeCampanaDePersona(SERVICIO, SALA, { fetch: fetchFalso([cuerpo([CUENTA])]).f })).toBe("red");
     expect(await resultadoDeCampana(SERVICIO, SALA, { fetch: fetchFalso([cuerpo([LINEA])]).f })).toBe("red");
     expect(await resultadoDeCampana(SERVICIO, SALA, { fetch: fetchFalso([cuerpo([CUENTA])]).f })).toEqual({
+      sorteo: "5",
       ganadoras: [CUENTA],
       comprobante: "/verificar.html?x=1",
     });
