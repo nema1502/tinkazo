@@ -72,12 +72,14 @@ function archivosTs(dir: string): string[] {
  * se recorre como código, para no dejar pasar un uso escondido ahí.
  *
  * Una `/` abre una expresión regular (y se quita entera, hasta la `/` sin escape, saltando las clases `[...]`) cuando
- * viene después de `(`, `,`, `=`, `:`, `[`, `!`, `&`, `|`, `?`, `{`, `}`, `;`, `return` o del inicio. En cualquier otro
- * lugar es una división. Sin esto, una comilla dentro de una expresión regular (`/"/g`) abría una cadena que no cerraba
+ * viene después de `(`, `,`, `=`, `:`, `[`, `!`, `&`, `|`, `?`, `{`, `}`, `;`, `=>`, `return` o del inicio. En cualquier
+ * otro lugar es una división. Sin esto, una comilla dentro de una expresión regular (`/"/g`) abría una cadena que no cerraba
  * y la guardia quedaba ciega hasta la próxima comilla.
  *
- * Con `conservarCadenas` las cadenas de comillas simples y dobles se dejan como están (los comentarios y las
- * expresiones regulares se siguen quitando): sirve para ver `Object["hasOwn"]`.
+ * Con `conservarCadenas` se dejan como están solo los literales que se usan como clave, los de `x["clave"]` y
+ * ``x[`clave`]`` (una plantilla sin interpolación también), y el resto de las cadenas se quita igual: sirve para ver
+ * `Object["hasOwn"]` sin marcar una cadena que solo trae ese texto de ejemplo. Los comentarios y las expresiones
+ * regulares se siguen quitando.
  */
 function soloCodigo(texto: string, conservarCadenas = false): string {
   const n = texto.length;
@@ -88,8 +90,13 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
   /** Lo último que se vio en el código (sin espacios ni comentarios) y la palabra que termina ahí. */
   let ultimo = "";
   let palabra = "";
+  /** Penúltimo carácter de código, para reconocer la flecha `=>`. */
+  let antes = "";
+  /** El último `[` visto abre un acceso (`x[`, `f()[`, `a[0][`) y no una lista (`= [`, `return [`). */
+  let corcheteDeAcceso = false;
   /** Acaba de cerrarse un valor (cadena, plantilla o expresión regular): lo que sigue es una división. */
   const valor = (): void => {
+    antes = ultimo;
     ultimo = "v";
     palabra = "";
   };
@@ -97,15 +104,21 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
   const codigo = (c: string): void => {
     escribir(c);
     if (/\s/.test(c)) return;
+    if (c === "[") corcheteDeAcceso = /[\w$)\]]/.test(ultimo) && palabra !== "return";
+    antes = ultimo;
     ultimo = c;
     palabra = /[\w$]/.test(c) ? palabra + c : "";
   };
-  const abreRegex = (): boolean => palabra === "return" || ultimo === "" || "(,=:[!&|?{};".includes(ultimo);
+  const abreRegex = (): boolean =>
+    palabra === "return" || ultimo === "" || "(,=:[!&|?{};".includes(ultimo) || (ultimo === ">" && antes === "=");
+  /** Lo que sigue es el literal de una clave, como en `x["clave"]`: solo ahí se conserva el contenido. */
+  const esClave = (): boolean => conservarCadenas && ultimo === "[" && corcheteDeAcceso;
 
   /** Una cadena de comillas simples o dobles: se quita entera, conservando los saltos de línea. */
   function cadena(comilla: string): void {
-    const sale = (c: string): string => (conservarCadenas ? c : vacio(c));
-    escribir(conservarCadenas ? comilla : " ");
+    const clave = esClave();
+    const sale = (c: string): string => (clave ? c : vacio(c));
+    escribir(clave ? comilla : " ");
     i++;
     while (i < n) {
       const c = texto[i] as string;
@@ -117,7 +130,7 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
           i++;
         }
       } else if (c === comilla) {
-        escribir(conservarCadenas ? comilla : " ");
+        escribir(clave ? comilla : " ");
         i++;
         break;
       } else {
@@ -154,6 +167,17 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
     valor();
   }
 
+  /** La plantilla que abre en `desde` se cierra sin que haya un `${` adentro. */
+  function plantillaSinInterpolar(desde: number): boolean {
+    for (let j = desde + 1; j < n; j++) {
+      const c = texto[j] as string;
+      if (c === "\\") j++;
+      else if (c === "`") return true;
+      else if (c === "$" && texto[j + 1] === "{") return false;
+    }
+    return false;
+  }
+
   /** El código desde `i`. Con `hastaLlave` se detiene en la llave que cierra el `${}` que lo abrió. */
   function recorrer(hastaLlave: boolean): void {
     let abiertas = 0;
@@ -183,19 +207,22 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
       } else if (c === '"' || c === "'") {
         cadena(c);
       } else if (c === "`") {
-        escribir(" ");
+        // La plantilla de una clave sin ninguna interpolación se conserva entera; con una, la clave no se puede leer.
+        const clave = esClave() && plantillaSinInterpolar(i);
+        const sale = (x: string): string => (clave ? x : vacio(x));
+        escribir(clave ? c : " ");
         i++;
         while (i < n) {
           const p = texto[i] as string;
           if (p === "\\") {
-            escribir(vacio(p));
+            escribir(sale(p));
             i++;
             if (i < n) {
-              escribir(vacio(texto[i] as string));
+              escribir(sale(texto[i] as string));
               i++;
             }
           } else if (p === "`") {
-            escribir(" ");
+            escribir(clave ? p : " ");
             i++;
             valor();
             break;
@@ -210,7 +237,7 @@ function soloCodigo(texto: string, conservarCadenas = false): string {
               i++;
             }
           } else {
-            escribir(vacio(p));
+            escribir(sale(p));
             i++;
           }
         }
@@ -308,6 +335,41 @@ describe("los métodos que los Safari viejos no traen, en la herramienta de quie
       expect(usosProhibidos(`${regex}\n${final}`), regex).toHaveLength(1);
     }
     expect(usosProhibidos('const a = s.replace(/"/g, "x"); x.replaceAll("a", "b");')).toHaveLength(1);
+  });
+
+  it("la guardia no queda ciega después de una expresión regular que viene justo tras una flecha", () => {
+    const final = "const b = arr.at(-1);";
+    const flechas = [
+      'const f = (s: string) => /"/.test(s);',
+      "const f = (s: string) => /'/.test(s);",
+      'const f = async (s: string) => /"/.test(s);',
+      'const f = (s: string): boolean =>\n  /"/.test(s);',
+    ];
+    for (const flecha of flechas) {
+      expect(usosProhibidos(`${flecha}\n${final}`), flecha).toHaveLength(1);
+    }
+  });
+
+  it("la guardia ve las claves escritas con plantillas sin interpolación, y no las que llevan una interpolación", () => {
+    expect(usosProhibidos("Object[`hasOwn`](o, k);")).toHaveLength(1);
+    expect(usosProhibidos('x[`replaceAll`]("a", "b");')).toHaveLength(1);
+    expect(usosProhibidos("AbortSignal[`timeout`](5000);")).toHaveLength(1);
+    expect(usosProhibidos("Object[ `hasOwn` ](o, k);")).toHaveLength(1);
+    // Con una interpolación la clave se arma en tiempo de ejecución: no se puede leer.
+    expect(usosProhibidos("Object[`has${'Own'}`](o, k);")).toEqual([]);
+  });
+
+  it("una cadena que solo trae un ejemplo no se toma por un uso, ni en comillas ni en plantillas", () => {
+    expect(usosProhibidos('const s = \'Object["hasOwn"](o, k)\';')).toEqual([]);
+    expect(usosProhibidos('const s = "x[\'replaceAll\'](a, b)";')).toEqual([]);
+    expect(usosProhibidos("const s = `Object[\"hasOwn\"](o, k)`;")).toEqual([]);
+    expect(usosProhibidos("const s = `AbortSignal['timeout']`;")).toEqual([]);
+    // Una lista de nombres tampoco es un acceso.
+    expect(usosProhibidos('const nombres = ["hasOwn", "replaceAll"];')).toEqual([]);
+    // Pero la clave de verdad, en cualquier forma de acceso, sigue marcándose.
+    expect(usosProhibidos('const f = () => Object["hasOwn"](o, k);')).toHaveLength(1);
+    expect(usosProhibidos('(o as any)["replaceAll"]("a", "b");')).toHaveLength(1);
+    expect(usosProhibidos('lista[0]["replaceAll"]("a", "b");')).toHaveLength(1);
   });
 
   it("una división no se toma por una expresión regular", () => {
