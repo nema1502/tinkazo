@@ -94,7 +94,8 @@
       <h3 data-i="tmRetiroT">Si retirás tu dinero</h3>
       <p data-i="tmRetiroB">Recibir un premio en tu cuenta de Tinkazo es gratis, e ingresar dólares digitales a tu cuenta también.
         Retirar dólares digitales de tu cuenta de Google de Tinkazo a otra cuenta cuesta {c} dólares digitales por retiro,
-        sea cual sea el monto, y lo ves antes de confirmar.</p>
+        sea cual sea el monto, y lo ves antes de confirmar.
+        Lo menos que se retira son {k} dólares digitales: llega {l} y el costo es {c}.</p>
     </article>
     </template>
     <!-- La inscripción en tu evento: entra solo con el cobro del evento prendido (src/evento-texto.ts), que cambia {chico} y {grande} por los precios. -->
@@ -105,12 +106,13 @@
       <p data-i-html="tmEventoDia">Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo. Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> y te devolvemos el pago anterior, menos la parte del pago que corresponde a los sorteos que ya usaste. Los que no usaste se quitan.</p>
     </article>
     </template>
-    <!-- Lo que cuesta una campaña de empresa: entra solo con la comisión configurada (src/comision-texto.ts), que cambia {p} y {m} por los números. -->
+    <!-- Lo que cuesta una campaña de empresa: entra solo con la comisión configurada (src/comision-texto.ts), que cambia {p}, {m} y {c} por los números. -->
     <template data-con-comision>
     <article class="nota" id="comision" data-comision>
       <h3 data-i="tmComisionT">Si tu empresa sortea premios</h3>
       <p data-i="tmComisionB">Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m},
-        antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. Participar es gratis, siempre.</p>
+        antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos.
+        Mandar cada premio a quien gana cuesta {c} dólares digitales más, y también lo paga la empresa. Participar es gratis, siempre.</p>
     </article>
     </template>
     <article class="nota">

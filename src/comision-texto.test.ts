@@ -24,6 +24,9 @@ const leer = (f: string): string => readFileSync(resolve(process.cwd(), f), "utf
 const cuerpo = (f: string): string => /<body>([\s\S]*)<\/body>/.exec(leer(f))?.[1]?.replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
 const dicho = (el: Element | null): string => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
+/** Los números de la configuración de siempre, a mano, para las pruebas de los moldes. */
+const NUMEROS = { p: "2 %", m: "1,50", c: "0,50", r: "120", n: "3", u: "40", e: "123,90" };
+
 let prendida = false;
 beforeAll(() => {
   onLangChange((l) => pintarLaComision(document, prendida ? comisionTexto(l, CONFIGURADA) : null));
@@ -47,8 +50,8 @@ describe("los números", () => {
     expect(comisionTexto("en", {})).toBeNull();
   });
 
-  it("con la configuración, en español: 2 %, 1,50 y 122,40", () => {
-    expect(comisionTexto("es", CONFIGURADA)).toEqual({ p: "2\u00a0%", m: "1,50", e: "122,40" });
+  it("con la configuración, en español: 2 %, 1,50, 0,50 de envío y 123,90 para repartir 120 en 3 premios de 40", () => {
+    expect(comisionTexto("es", CONFIGURADA)).toEqual({ p: "2\u00a0%", m: "1,50", c: "0,50", r: "120", n: "3", u: "40", e: "123,90" });
   });
 
   it("en español el número y el signo van con un espacio que no se parte, para que el signo no quede solo en otro renglón", () => {
@@ -63,13 +66,13 @@ describe("los números", () => {
     expect(document.querySelector('[data-i="prComision"]')?.textContent).toContain("paga a Tinkazo 2\u00a0% del total");
   });
 
-  it("con la configuración, en inglés: 2%, 1.50 y 122.40", () => {
-    expect(comisionTexto("en", CONFIGURADA)).toEqual({ p: "2%", m: "1.50", e: "122.40" });
+  it("con la configuración, en inglés: 2%, 1.50, 0.50 de envío y 123.90", () => {
+    expect(comisionTexto("en", CONFIGURADA)).toEqual({ p: "2%", m: "1.50", c: "0.50", r: "120", n: "3", u: "40", e: "123.90" });
   });
 
   it("con otro porcentaje y otro mínimo, otros números", () => {
     const c = comisionTexto("es", { ...CONFIGURADA, VITE_COMISION_PB: "250", VITE_COMISION_MINIMO: "2" });
-    expect(c).toEqual({ p: "2,5\u00a0%", m: "2,00", e: "123,00" });
+    expect(c).toEqual({ p: "2,5\u00a0%", m: "2,00", c: "0,50", r: "120", n: "3", u: "40", e: "124,50" });
   });
 
   it("con una variable de menos no se dice nada", () => {
@@ -81,8 +84,8 @@ describe("los números", () => {
   });
 
   it("cambia cada marcador del texto por su número", () => {
-    expect(conLaComision("{p} de todo, mínimo {m}, ejemplo {e}, otra vez {p}", { p: "2 %", m: "1,50", e: "122,40" })).toBe(
-      "2 % de todo, mínimo 1,50, ejemplo 122,40, otra vez 2 %",
+    expect(conLaComision("{p} de todo, mínimo {m}, envío {c}, {r} en {n} de {u}, ejemplo {e}, otra vez {p}", NUMEROS)).toBe(
+      "2 % de todo, mínimo 1,50, envío 0,50, 120 en 3 de 40, ejemplo 123,90, otra vez 2 %",
     );
   });
 });
@@ -94,14 +97,14 @@ describe("los moldes de una página", () => {
 
   it("con la comisión abre el molde y cambia los marcadores en cada texto del bloque", () => {
     document.body.innerHTML = molde();
-    pintarLaComision(document, { p: "2 %", m: "1,50", e: "122,40" });
+    pintarLaComision(document, NUMEROS);
     expect(document.querySelector("template")).toBeNull();
-    expect(document.querySelector('[data-i="y"]')?.textContent).toBe("Paga 2 %, mínimo 1,50, carga 122,40.");
+    expect(document.querySelector('[data-i="y"]')?.textContent).toBe("Paga 2 %, mínimo 1,50, carga 123,90.");
   });
 
   it("no toca los textos de afuera del bloque", () => {
     document.body.innerHTML = molde();
-    pintarLaComision(document, { p: "2 %", m: "1,50", e: "122,40" });
+    pintarLaComision(document, NUMEROS);
     expect(document.querySelector('[data-i="z"]')?.textContent).toBe("Afuera {p} queda como está.");
   });
 
@@ -121,15 +124,15 @@ describe("los moldes de una página", () => {
 
   it("llamarla dos veces deja lo mismo", () => {
     document.body.innerHTML = molde();
-    pintarLaComision(document, { p: "2 %", m: "1,50", e: "122,40" });
+    pintarLaComision(document, NUMEROS);
     const una = document.body.innerHTML;
-    pintarLaComision(document, { p: "2 %", m: "1,50", e: "122,40" });
+    pintarLaComision(document, NUMEROS);
     expect(document.body.innerHTML).toBe(una);
   });
 
   it("un elemento con otra clave para cuando hay comisión pasa a usarla", () => {
     document.body.innerHTML = `<p data-i="prNote" data-i-con-comision="prNoteComision">hoy</p>`;
-    pintarLaComision(document, { p: "2 %", m: "1,50", e: "122,40" });
+    pintarLaComision(document, NUMEROS);
     const p = document.querySelector("p");
     expect(p?.dataset.i).toBe("prNoteComision");
     expect(p?.textContent).toBe(T.es.prNoteComision);
@@ -179,7 +182,7 @@ describe.each([
     montar();
     setLang("es");
     expect(document.querySelector("[data-comision]")).toBeNull();
-    expect(document.body.textContent).not.toMatch(/\{p\}|\{m\}|\{e\}/);
+    expect(document.body.textContent).not.toMatch(/\{[pmcrnue]\}/);
   });
 
   it("con la comisión, en español, dice 2 %, 1,50 y no deja marcadores", () => {
@@ -191,7 +194,7 @@ describe.each([
     expect(bloque).not.toBeNull();
     expect(dicho(bloque)).toContain("2 %");
     expect(dicho(bloque)).toContain("1,50");
-    expect(dicho(bloque)).not.toMatch(/\{[pme]\}/);
+    expect(dicho(bloque)).not.toMatch(/\{[pmcrnue]\}/);
   });
 
   it("con la comisión, en inglés, dice 2%, 1.50 y no deja marcadores", () => {
@@ -201,7 +204,7 @@ describe.each([
     const bloque = document.querySelector("[data-comision]");
     expect(dicho(bloque)).toContain("2%");
     expect(dicho(bloque)).toContain("1.50");
-    expect(dicho(bloque)).not.toMatch(/\{[pme]\}/);
+    expect(dicho(bloque)).not.toMatch(/\{[pmcrnue]\}/);
   });
 
   it("vuelve a pintar tras cambiar de idioma", () => {

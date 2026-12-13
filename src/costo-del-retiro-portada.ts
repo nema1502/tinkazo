@@ -38,11 +38,11 @@ const FAQ_CON_RETIRO = {
 const FAQ_CON_RETIRO_Y_COMISION = {
   es:
     "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
-    "Si tu empresa sortea premios en dólares digitales, paga {p} de los premios, con un mínimo de {m}. " +
+    "Si tu empresa sortea premios en dólares digitales, paga {p} de los premios, con un mínimo de {m}, y {c} por cada premio que envía. " +
     "Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta {c}.",
   en:
     "Run your first 3 Live draws for free. For more, use a coupon. " +
-    "If your company gives away prizes in digital dollars, it pays {p} of the prizes, with a minimum of {m}. " +
+    "If your company gives away prizes in digital dollars, it pays {p} of the prizes, with a minimum of {m}, and {c} for each prize it sends. " +
     "Taking part, checking and receiving a prize are always free. Withdrawing costs {c}.",
 };
 
@@ -67,7 +67,7 @@ export function textoDeLaPortadaConRetiro(stroops: bigint, comision: ComisionDeL
   }
   const dicho = (l: "es" | "en"): string => {
     const m = `${dolaresEnTexto(comision.minimo, l)} ${l === "es" ? "dólares digitales" : "digital dollars"}`;
-    return cobro(l, FAQ_CON_RETIRO_Y_COMISION[l].replace("{p}", porcentajeEnTexto(comision.pb, l)).replace("{m}", m).replace("{c}", montoEnPalabras(stroops, l)));
+    return cobro(l, FAQ_CON_RETIRO_Y_COMISION[l].split("{p}").join(porcentajeEnTexto(comision.pb, l)).split("{m}").join(m).split("{c}").join(montoEnPalabras(stroops, l)));
   };
   return { es: dicho("es"), en: dicho("en") };
 }

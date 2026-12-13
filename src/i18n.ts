@@ -2511,23 +2511,27 @@ export const T: Record<Lang, Dict> = {
     prNever2: "El premio llega entero a quien gana.",
     prNever3: "Comprobar un sorteo es gratis, siempre.",
     prNever4: "Nunca vendemos los nombres de tu lista.",
-    // El costo de retirar, dicho en precios, en los términos y en la ventana del saldo. {c} es el monto (src/costo-del-retiro.ts).
+    // El costo de retirar, dicho en precios, en los términos y en la ventana del saldo. {c} es el monto, {k} lo menos que se retira y {l} lo que tiene que llegar (src/costo-del-retiro.ts).
     prRetiroT: "Lo que cuesta retirar",
     prRetiro:
       "Recibir un premio es gratis, e ingresar dólares digitales a tu cuenta también. " +
-      "Retirarlos a otra cuenta cuesta {c} dólares digitales por retiro, sea cual sea el monto.",
+      "Retirarlos a otra cuenta cuesta {c} dólares digitales por retiro, sea cual sea el monto. " +
+      "Lo menos que se retira son {k} dólares digitales: llega {l} y el costo es {c}.",
     tmRetiroT: "Si retirás tu dinero",
     tmRetiroB:
       "Recibir un premio en tu cuenta de Tinkazo es gratis, e ingresar dólares digitales a tu cuenta también. " +
       "Retirar dólares digitales de tu cuenta de Google de Tinkazo a otra cuenta cuesta {c} dólares digitales por retiro, " +
-      "sea cual sea el monto, y lo ves antes de confirmar.",
+      "sea cual sea el monto, y lo ves antes de confirmar. " +
+      "Lo menos que se retira son {k} dólares digitales: llega {l} y el costo es {c}.",
     // Lo que cobra Tinkazo a una campaña de empresa, dicho en precios y en los términos. {p} es el porcentaje, {m} el mínimo y
-    // {e} lo que carga una empresa que reparte 120 (src/comision-texto.ts). Solo entran con la comisión configurada.
+    // {c} lo que cuesta mandar cada premio, {r}, {n} y {u} el ejemplo (repartir 120 en 3 premios de 40) y {e} lo que carga quien
+    // organiza ese ejemplo, con los envíos (src/comision-texto.ts). Solo entran con la comisión configurada.
     prComisionT: "Lo que cuesta una campaña de empresa",
     prComisionLink: "Armá tu campaña →",
     prComision:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción. " +
-      "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio: para repartir 120, carga {e}. Quien gana recibe el premio entero y anotarse es gratis.",
+      "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Mandar cada premio a quien gana cuesta {c} dólares digitales más: para repartir {r} en {n} premios de {u}, carga {e}. " +
+      "Quien gana recibe el premio entero y anotarse es gratis.",
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
@@ -2562,7 +2566,8 @@ export const T: Record<Lang, Dict> = {
     tmComisionT: "Si tu empresa sortea premios",
     tmComisionB:
       "Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, " +
-      "antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. Participar es gratis, siempre.",
+      "antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. " +
+      "Mandar cada premio a quien gana cuesta {c} dólares digitales más, y también lo paga la empresa. Participar es gratis, siempre.",
     tmCampDatosT: "Lo que se guarda en una campaña",
     tmCampDatosB:
       "Si te anotás en una campaña de empresa, en la sala queda esto: una huella de la persona, que se calcula con una clave propia de la sala y nunca es su identificador, " +
@@ -5741,23 +5746,27 @@ export const T: Record<Lang, Dict> = {
     prNever2: "The prize goes in full to whoever wins.",
     prNever3: "Checking a draw is free, always.",
     prNever4: "We never sell the names on your list.",
-    // The cost of withdrawing, said in pricing, in the terms and in the balance window. {c} is the amount (src/costo-del-retiro.ts).
+    // The cost of withdrawing, said in pricing, in the terms and in the balance window. {c} is the amount, {k} the least you can withdraw and {l} what has to arrive (src/costo-del-retiro.ts).
     prRetiroT: "What withdrawing costs",
     prRetiro:
       "Receiving a prize is free, and so is adding digital dollars to your account. " +
-      "Withdrawing them to another account costs {c} digital dollars per withdrawal, whatever the amount.",
+      "Withdrawing them to another account costs {c} digital dollars per withdrawal, whatever the amount. " +
+      "The least you can withdraw is {k} digital dollars: {l} arrives and the cost is {c}.",
     tmRetiroT: "If you withdraw your money",
     tmRetiroB:
       "Receiving a prize in your Tinkazo account is free, and so is adding digital dollars to your account. " +
       "Withdrawing digital dollars from your Tinkazo Google account to another account costs {c} digital dollars per withdrawal, " +
-      "whatever the amount, and you see it before you confirm.",
+      "whatever the amount, and you see it before you confirm. " +
+      "The least you can withdraw is {k} digital dollars: {l} arrives and the cost is {c}.",
     // What Tinkazo charges a company campaign, said on pricing and in the terms. {p} is the percentage, {m} the minimum and {e}
-    // what a company giving away 120 loads (src/comision-texto.ts). They only appear with the charge configured.
+    // what sending each prize costs, {r}, {n} and {u} the example (giving away 120 in 3 prizes of 40) and {e} what the organizer loads
+    // for that example, sending included (src/comision-texto.ts). They only appear with the charge configured.
     prComisionT: "What a company campaign costs",
     prComisionLink: "Build your campaign →",
     prComision:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, before sign-up opens. " +
-      "It pays it straight from its own account, added to what the company loads and never out of the prize: to give away 120, it loads {e}. " +
+      "It pays it straight from its own account, added to what the company loads and never out of the prize. " +
+      "Sending each prize to a winner costs {c} digital dollars more: to give away {r} in {n} prizes of {u}, it loads {e}. " +
       "The winner gets the full prize and signing up is free.",
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
@@ -5793,7 +5802,8 @@ export const T: Record<Lang, Dict> = {
     tmComisionT: "If your company gives away prizes",
     tmComisionB:
       "A company campaign with prizes in digital dollars pays Tinkazo {p} of the prize total, with a minimum of {m}, " +
-      "before sign-up opens. The company pays it straight from its own account. It is added to the prizes and never comes out of them. Taking part is always free.",
+      "before sign-up opens. The company pays it straight from its own account. It is added to the prizes and never comes out of them. " +
+      "Sending each prize to a winner costs {c} digital dollars more, also paid by the company. Taking part is always free.",
     tmCampDatosT: "What a campaign keeps",
     tmCampDatosB:
       "If you sign up for a company campaign, here is what the room keeps: a fingerprint of the person, computed with a key unique to the room and never their identifier, " +

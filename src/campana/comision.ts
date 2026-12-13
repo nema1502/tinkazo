@@ -46,6 +46,14 @@ export function comisionDe(premios: readonly bigint[], pb: bigint, minimo: bigin
 /** Lo que la empresa tiene que cargar en total: los premios más la comisión. */
 export const totalACargar = (premios: readonly bigint[], comision: bigint): bigint => totalDePremios(premios) + comision;
 
+/**
+ * Lo que tiene que cargar quien organiza una campaña de personas con premios en dólares: los premios, la comisión y el costo de
+ * mandar cada premio (`costoPorEnvio`, el del retiro), que se suma encima para que el premio llegue entero. Es la cuenta que
+ * hace el panel (`estadoDeComision`) y exige la sala al activar.
+ */
+export const totalConEnvios = (premios: readonly bigint[], comision: bigint, costoPorEnvio: bigint): bigint =>
+  totalACargar(premios, comision) + costoPorEnvio * BigInt(premios.length);
+
 /** Lo que alcanza a ver la red para dar por pagada la comisión: lo que llega al destino, que es la comisión menos el costo del retiro. */
 export const umbralPagado = (comision: bigint, costo: bigint): bigint => comision - costo;
 

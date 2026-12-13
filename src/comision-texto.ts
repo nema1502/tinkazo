@@ -1,4 +1,4 @@
-import { DOLAR, comisionDe, dolaresEnTexto, porcentajeEnTexto, totalACargar } from "./campana/comision";
+import { DOLAR, comisionDe, dolaresEnTexto, porcentajeEnTexto, totalConEnvios } from "./campana/comision";
 import { type Lang, getLang, textos } from "./idioma";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { entornoDelBuild } from "./stellar/venta-piloto";
@@ -13,15 +13,24 @@ import { entornoDelBuild } from "./stellar/venta-piloto";
  *
  * - `{p}`: el porcentaje (`2 %` o `2%`), en español con un espacio que no se parte entre el número y el signo.
  * - `{m}`: el mínimo, con dos decimales (`1,50` o `1.50`).
- * - `{e}`: lo que carga una empresa que reparte 120 dólares digitales (`122,40` o `122.40`): el ejemplo del texto.
+ * - `{c}`: lo que cuesta mandar cada premio, con dos decimales (`0,50` o `0.50`): el costo del retiro, que quien organiza paga
+ *   encima de cada premio.
+ * - `{r}`, `{n}` y `{u}`: el ejemplo, dicho con sus números: cuánto se reparte (`120`), en cuántos premios (`3`) y de cuánto cada
+ *   uno (`40`).
+ * - `{e}`: lo que carga quien organiza ese ejemplo (`123,90` o `123.90`): los premios, la comisión y el envío de cada premio,
+ *   con la misma cuenta del panel y de la sala (`totalConEnvios`), no una cifra escrita a mano.
  *
  * Con la misma forma que el costo del retiro (`costo-del-retiro.ts`): sin la comisión configurada no se dice nada. Las páginas
  * traen su bloque dentro de un `<template data-con-comision>`, que no se ve ni lo lee un buscador mientras nadie lo ponga en
  * la página. No importa el diccionario entero (`i18n.ts`): lo usan también las páginas de lectura.
  */
 
-/** Lo que se reparte en el ejemplo de los textos: 120 dólares digitales. */
-const EJEMPLO = 120n * DOLAR;
+/** El premio de cada persona en el ejemplo de los textos: 40 dólares digitales. */
+export const PREMIO_DEL_EJEMPLO = 40n * DOLAR;
+/** Cuántos premios tiene el ejemplo: tres, así que se reparten 120. */
+export const PREMIOS_DEL_EJEMPLO = 3;
+/** Los premios del ejemplo, uno por uno, como los arma una campaña. */
+export const premiosDelEjemplo = (): bigint[] => Array.from({ length: PREMIOS_DEL_EJEMPLO }, () => PREMIO_DEL_EJEMPLO);
 
 /** El espacio entre el número y el signo (`2 %`) no se parte: el signo nunca queda solo en el renglón de abajo. */
 const ESPACIO_DURO = "\u00a0";
@@ -29,6 +38,10 @@ const ESPACIO_DURO = "\u00a0";
 export interface TextoDeLaComision {
   p: string;
   m: string;
+  c: string;
+  r: string;
+  n: string;
+  u: string;
   e: string;
 }
 
@@ -36,17 +49,29 @@ export interface TextoDeLaComision {
 export function comisionTexto(idioma: Lang = getLang(), env: Record<string, unknown> = entornoDelBuild()): TextoDeLaComision | null {
   const c = comisionDelBuild(env);
   if (c === null) return null;
-  const comision = comisionDe([EJEMPLO], c.pb, c.minimo);
+  const premios = premiosDelEjemplo();
+  const comision = comisionDe(premios, c.pb, c.minimo);
   return {
     p: porcentajeEnTexto(c.pb, idioma).replace(" ", ESPACIO_DURO),
     m: dolaresEnTexto(c.minimo, idioma),
-    e: dolaresEnTexto(totalACargar([EJEMPLO], comision), idioma),
+    c: dolaresEnTexto(c.costo, idioma),
+    r: (premios.reduce((a, b) => a + b, 0n) / DOLAR).toString(),
+    n: String(PREMIOS_DEL_EJEMPLO),
+    u: (PREMIO_DEL_EJEMPLO / DOLAR).toString(),
+    e: dolaresEnTexto(totalConEnvios(premios, comision, c.costo), idioma),
   };
 }
 
 /** Cambia los marcadores de un texto por los números. */
 export function conLaComision(texto: string, c: TextoDeLaComision): string {
-  return texto.split("{p}").join(c.p).split("{m}").join(c.m).split("{e}").join(c.e);
+  return texto
+    .split("{p}").join(c.p)
+    .split("{m}").join(c.m)
+    .split("{c}").join(c.c)
+    .split("{r}").join(c.r)
+    .split("{n}").join(c.n)
+    .split("{u}").join(c.u)
+    .split("{e}").join(c.e);
 }
 
 /**
