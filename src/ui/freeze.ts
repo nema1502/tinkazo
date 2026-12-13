@@ -32,7 +32,7 @@ import { anotar } from "../stellar/registro-red";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { type AnchorStep, clienteListo, cuentaPatrocinada, escribirError, hideTxStatus, margenParaAprobar, pagaElPortero, precargarParaElSorteo, resolverSelloEnLaRed, sealOnChain, selloSinGrabar, showTxStatus, stepLabel } from "./anchor";
 import { precargarQr } from "./qr";
-import { juegoPorDefecto, juegoSiguiente, rangoParaLeer, rangoVisible, recomendar } from "./recomendar";
+import { cabenLosPremios, juegoPorDefecto, juegoSiguiente, rangoParaLeer, rangoVisible, recomendar } from "./recomendar";
 import { entornoDeAhora, grandeAlSellar } from "./vista-grande";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
 import type { OpcionDeJuego } from "./espera";
@@ -131,6 +131,7 @@ export function alElegirDespuesDelResultado(f: (g: Game) => void): void {
 
 /** Un toque en el selector: el juego que se eligió, y que ya no se cambia solo. */
 export function elegirJuego(g: Game): void {
+  if (g === "bolillas" && app.frozen && !cabenLosPremios(g, premiosDeLaTroya(app.frozen.names.length))) return;
   // Ya hay resultado: el juego no cambia lo que salió, solo cómo se ve. Se vuelve a ver con el juego tocado,
   // salvo mientras corre el show (el selector está apagado y dice por qué: `marcarShow`).
   if (app.drawn) {
@@ -264,6 +265,9 @@ function frase(clave: string, args: readonly number[] = []): string {
  */
 const premiosElegidos = (n: number): number => Math.min(ganadoresPedidos(), Math.max(1, n));
 
+// La troya debe reservar una canica por cada premio del sello, incluso al retomar una lista.
+const premiosDeLaTroya = (n: number): number => app.frozen?.numWinners ?? premiosElegidos(n);
+
 /**
  * La clave de la línea bajo la cuenta. Sin sello manda: dice que no se puede comprobar. Con sello, un orden de turnos o un
  * Amigo secreto no tienen quién gane: dicen que nadie elige el número, como la espera en grande en esos dos modos.
@@ -321,15 +325,20 @@ export function pintarRecomendacion(names: readonly string[]): void {
   // Un orden de turnos no tiene premios: las notas de capacidad dicen turnos. Se decide como en el resto de
   // la pantalla, por la lista sellada y su nombre; antes de sellar vale el nombre del campo.
   const premio = app.frozen?.prize ?? premioLeido();
-  const turnos = isTurnOrder(n, premiosElegidos(n), premio);
-  recomendar(n, premiosElegidos(n), turnos).games.forEach((r, i) => {
-    const el = botones.get(r.game);
+  const pedidos = premiosElegidos(n);
+  const turnos = isTurnOrder(n, pedidos, premio);
+  const sellados = premiosDeLaTroya(n);
+  recomendar(n, pedidos, turnos).games.forEach((opcion, i) => {
+    const el = botones.get(opcion.game);
     if (!el) return;
+    // Al retomar, la capacidad de Bolillas se decide con el sello, no con el formulario anterior.
+    const r = opcion.game === "bolillas" && pedidos !== sellados
+      ? recomendar(n, sellados, isTurnOrder(n, sellados, premio)).games.find((j) => j.game === "bolillas") ?? opcion
+      : opcion;
     // Cada botón va a su lugar en el orden de la recomendación; se mueve solo el que está fuera de sitio.
     if (gp.children[i] !== el) gp.insertBefore(el, gp.children[i] ?? null);
     el.classList.toggle("atenuado", r.fits === false);
-    // Un orden de turnos solo ofrece los juegos que lo cuentan bien: el resto se apaga y no se puede elegir. Lo que este modo
-    // apagó se vuelve a encender con una lista que no es un orden, y nada más: la ruleta apagada por su tope no es cosa de acá.
+    // Turnos y el tope de Bolillas: solo se vuelve a encender lo que apagó la recomendación, no la ruleta por su tope.
     const boton = el as HTMLButtonElement;
     if (r.apagado) {
       boton.disabled = true;
@@ -391,10 +400,12 @@ export function dejarUnJuegoQueSeOfrezca(names: readonly string[], prize: string
 export function dejarUnJuegoQueSirva(names: readonly string[], prize: string): void {
   if (params.has("demo")) return;
   const n = names.length;
-  // La misma decisión que `pintarRecomendacion`: si ahí no se apagó nada, acá tampoco se cambia nada.
-  if (!isTurnOrder(n, premiosElegidos(n), prize)) return;
-  if (!recomendar(n, premiosElegidos(n), true).games.find((r) => r.game === app.game)?.apagado) return;
-  const g = juegoPorDefecto(n, premiosElegidos(n), true);
+  // Una elección anterior de Bolillas tampoco puede dejar premios fuera de la troya.
+  const premios = app.game === "bolillas" ? premiosDeLaTroya(n) : premiosElegidos(n);
+  const turnos = isTurnOrder(n, premios, prize);
+  const sinLugar = app.game === "bolillas" && !cabenLosPremios(app.game, premios);
+  if (!sinLugar && !(turnos && recomendar(n, premios, true).games.find((r) => r.game === app.game)?.apagado)) return;
+  const g = juegoPorDefecto(n, premios, turnos);
   if (g !== app.game) setGame(g);
 }
 

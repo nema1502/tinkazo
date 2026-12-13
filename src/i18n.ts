@@ -3509,6 +3509,8 @@ export const T: Record<Lang, Dict> = {
     // El selector recomienda según la cantidad (`ui/recomendar.ts`). Las notas de Bolillas, el recinto del
     // círculo: la troya se luce cuando cada canica se lee y cada tiro se siente, se achica la tanpa con
     // pocas, y con muchas las canicas quedan chicas y cruza la tanda previa.
+    "rec.bolillas.premios": (_n: number, premios: number, max: number) => `Con ${premios} premios no entra: en la final caben ${max} canicas.`,
+    "rec.bolillas.turnos": (_n: number, turnos: number, max: number) => `Con ${turnos} turnos no entra: en la final caben ${max} canicas.`,
     "rec.bolillas.ideal": "El círculo se llena y cada tiro se siente.",
     "rec.bolillas.bajo": "Con pocas canicas, el círculo queda vacío y los tiros se suceden sin pausa.",
     "rec.bolillas.alto": "Con mucha gente, la tanda previa cruza nombres antes de la troya.",
@@ -6719,6 +6721,8 @@ export const T: Record<Lang, Dict> = {
     // --- /bolillas
     // The selector recommends by head count (`ui/recomendar.ts`). Bolillas's notes: the circle sings when
     // every marble reads and every throw lands; with few it looks empty, and with many the heads sit out.
+    "rec.bolillas.premios": (_n: number, premios: number, max: number) => `With ${premios} prizes it doesn't fit: the final round holds ${max} marbles.`,
+    "rec.bolillas.turnos": (_n: number, turnos: number, max: number) => `With ${turnos} turns it doesn't fit: the final round holds ${max} marbles.`,
     "rec.bolillas.ideal": "The circle fills up and every throw counts.",
     "rec.bolillas.bajo": "With few marbles, the circle looks empty and throws run together.",
     "rec.bolillas.alto": "With a big list, a first round crosses out names before the troya.",

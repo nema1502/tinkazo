@@ -691,6 +691,17 @@ describe("el juego que ya estaba elegido", () => {
 });
 
 describe("los premios que se sortean", () => {
+  it.each([12, 13])("Sorprendeme solo incluye Bolillas si caben los %i premios", async (premios) => {
+    const juegos = [...BASE.filter((j) => j.game === "wheel"), { game: "bolillas", nombre: "Bolillas", rango: "2–200", recomendado: true }];
+    const nombres = Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`);
+    const { elegirJuego, panel } = await abrirEspera(premios, { juegos, nombres });
+    expect(botonAzar().hidden).toBe(premios > 12);
+    if (premios === 12) {
+      const salieron = SEMILLAS.map((s) => sortearUna(elegirJuego, panel, s).quedo);
+      expect(salieron).toContain("bolillas");
+    }
+  });
+
   it("con 9 premios la carrera, que cuenta hasta 8, no sale ni se enciende nunca, y el sapo, que cuenta 12, sí", async () => {
     const { elegirJuego, panel } = await abrirEspera(9);
     const salieron = new Set<string>();

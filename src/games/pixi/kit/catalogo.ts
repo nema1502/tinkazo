@@ -42,8 +42,8 @@ export interface EntradaCatalogo {
   forma: Forma;
   /** ¿Se puede elegir en el selector? */
   selector: boolean;
-  /** Para cuántas personas anda el juego (`ui/recomendar.ts`). */
-  rango: { minimo?: number; ideal?: readonly [number, number]; maximo?: number };
+  /** Para cuántas personas y premios anda el juego (`ui/recomendar.ts`). */
+  rango: { minimo?: number; ideal?: readonly [number, number]; maximo?: number; premios?: number };
   /** Existe `public/juegos/<id>.webp`. */
   captura: boolean;
   historia?: HistoriaDelKit;
@@ -161,7 +161,8 @@ export const CATALOGO = [
     // La forma decide la pregunta propia de la prueba del niño: "carrera", "de-pie", "rueda" o "acumulacion".
     forma: "de-pie",
     selector: false,
-    rango: { minimo: 2, ideal: [5, 12], maximo: 200 },
+    // Cada premio conserva una canica en el círculo hasta el final (CANICAS_MAX).
+    rango: { minimo: 2, ideal: [5, 12], maximo: 200, premios: 12 },
     captura: false,
     historia: { q: "loreBolillasQ", a: "loreBolillasA", href: "https://es.wikipedia.org/wiki/Canica", src: "es.wikipedia.org, Canica", hue: "teal", borrador: true },
   },
