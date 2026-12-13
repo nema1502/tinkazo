@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
@@ -24,6 +24,7 @@ import {
   sorteosDelGratisMes,
 } from "./src/alta-textos-con-cobro";
 import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
+import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
@@ -194,10 +195,11 @@ function validarModoPremios(): Plugin {
 }
 
 /**
- * Los diccionarios cuyos textos se leen en las páginas aunque el sitio abra en Prueba: el base, el del modo Oficial y la
- * respuesta de la portada con el costo del retiro, que se pone encima de los dos.
+ * Los diccionarios cuyos textos se leen en las páginas aunque el sitio abra en Prueba: el base, el del modo Oficial, los
+ * textos sin la comisión de las campañas, que se ponen encima de los dos mientras la comisión no está configurada, y la
+ * respuesta de la portada con el costo del retiro, que va encima de todos.
  */
-const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/costo-del-retiro-portada.ts"];
+const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/comision-en-textos.ts", "src/costo-del-retiro-portada.ts"];
 
 /**
  * La publicación de producción con la venta de sorteos abierta no sale mientras las páginas, como salen construidas
@@ -331,8 +333,11 @@ function validarCostoDelRetiro(): Plugin {
     apply: "build",
     config(_config, { mode }) {
       const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
-      // La portada como sale construida: con la venta abierta, con la respuesta de la compra (`paginaConCobro`).
-      const portada = { "index.html": paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8")) };
+      // La portada como sale construida: con la venta abierta, con la respuesta de la compra (`paginaConCobro`), y sin la
+      // comisión configurada, sin su anuncio (`sinLaComisionEnLaPagina`). Así este freno solo mira lo del retiro: sin la
+      // comisión no puede parar una publicación.
+      const conLaCompra = paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8"));
+      const portada = { "index.html": sinLaComisionEnLaPagina(env, "index.html", conLaCompra).html };
       const problemas = [
         ...problemasDelRetiro(env, { cuentaDeCobros: cuentaDeCobrosDelWrangler() }),
         ...problemasDeLaPortadaConRetiro(env, portada),
@@ -382,6 +387,31 @@ function validarComision(): Plugin {
     },
     generateBundle() {
       if (publicar) this.emitFile({ type: "asset", fileName: "comision.json", source: `${JSON.stringify(publicar)}\n` });
+    },
+  };
+}
+
+/**
+ * El HTML de la ruleta y de Precios sin el anuncio de la comisión cuando el build no la tiene configurada
+ * (`src/comision-en-textos.ts`): ese build no la cobra, y el HTML es lo que leen los buscadores y la vista previa al
+ * compartir. Reescribe las frases con las mismas que dice el diccionario sin la comisión. Con la comisión configurada el
+ * HTML sale tal cual. Nunca frena una publicación: si la frase no está, avisa y sigue. Va después de la compra y antes del
+ * gratis por mes, como en `i18n.ts`.
+ */
+function sinLaComisionEnLasPaginas(): Plugin {
+  let entorno: Record<string, string> = {};
+  return {
+    name: "tinkazo:sin-la-comision",
+    configResolved(c) {
+      entorno = loadEnv(c.mode, __dirname, ["VITE_"]);
+    },
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, ctx) {
+        const { html: nuevo, avisos } = sinLaComisionEnLaPagina(entorno, basename(ctx.filename), html);
+        for (const aviso of avisos) console.warn(`[tinkazo:sin-la-comision] ${aviso}`);
+        return nuevo;
+      },
     },
   };
 }
@@ -619,6 +649,7 @@ export default defineConfig({
     publicarBanderas(),
     validarPaginasConCobro(),
     compraEnLasPaginas(),
+    sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
     textosPorPagina(),
     adelantarLectura(),

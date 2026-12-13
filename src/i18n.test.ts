@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
 import { nameList } from "./i18n";
 import { setResultadoDeTurnos } from "./modos/turnos";
+import { TEXTOS_SIN_COMISION } from "./comision-en-textos";
 import { HAY_MODO_OFICIAL, TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 
 /**
@@ -163,7 +164,10 @@ describe("diccionario", () => {
       for (const k of Object.keys(TEXTOS_MODO_OFICIAL[l])) {
         // Esta frase depende del modo activo, no solo de que Oficial exista. Tiene su prueba propia abajo.
         if (k === "cuentaPideGoogle") continue;
-        expect(T[l][k], `${l}.${k}`).toBe(TEXTOS_MODO_OFICIAL[l][k]);
+        // La ruleta y la respuesta de la portada anuncian la comisión solo con la comisión configurada: sin ella (como en
+        // las pruebas) dicen la frase sin el cobro (comision-en-textos.ts, que tiene su prueba con la comisión puesta).
+        const esperado = k === "rulF3B" || k === "faq3a" ? (TEXTOS_SIN_COMISION[l] as Record<string, string>)[k] : TEXTOS_MODO_OFICIAL[l][k];
+        expect(T[l][k], `${l}.${k}`).toBe(esperado);
       }
     }
   });

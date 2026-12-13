@@ -524,6 +524,12 @@ type Cambios = { es: ReadonlyArray<readonly [string, string]>; en: ReadonlyArray
 export function cambiosDelGratisMes(n: number): Cambios {
   return {
     es: [
+      // La descripción de Precios sin la comisión configurada (`comision-en-textos.ts`), entera y antes que las frases generales:
+      // con ellas pasaría de 160 caracteres con 10 sorteos. Con la comisión, la frase de más abajo.
+      [
+        "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Mirá qué incluye cada sorteo.",
+        `Participar y comprobar es gratis, siempre. Quien organiza tiene ${n} sorteos oficiales gratis cada mes, mientras haya lugar. Para más, usá un cupón.`,
+      ],
       ["Organizá tus primeros 3 sorteos oficiales gratis.", `Organizá ${n} sorteos oficiales gratis cada mes, mientras haya lugar.`],
       [
         "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
@@ -544,6 +550,10 @@ export function cambiosDelGratisMes(n: number): Cambios {
       ["Tus primeros sorteos oficiales. Después, pagás cada uno.", "Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pagás cada uno."],
     ],
     en: [
+      [
+        "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. For more, use a coupon. See what each draw includes.",
+        `Taking part and checking a draw are always free. Organizers run ${n} Live draws for free every month, while there's room. For more, use a coupon.`,
+      ],
       ["Run your first 3 Live draws for free.", `Run ${n} Live draws for free every month, while there's room.`],
       [
         "The 3 free Live draws are given only once per person and last 60 days from when you get them.",
