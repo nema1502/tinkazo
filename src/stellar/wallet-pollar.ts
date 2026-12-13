@@ -654,8 +654,10 @@ export const TOPE_DE_VOTOS_FALLADOS = 2;
  * de cupón que terminaron sin respuesta (`canjesSinRespuesta`): de cada uno, un resumen de 16 caracteres del par cuenta y
  * código y la hora, nunca la dirección ni el código. Se borran al cerrar sesión. Los pedidos de activación votados (`votados`)
  * viven también en `localStorage`, con la misma clave, para que otra pestaña los vea; cada marca lleva un resumen corto de la
- * cuenta (nunca la dirección), y cerrar sesión borra solo las de esa cuenta. Al cerrar, `localStorage` guarda además la hora
- * del cierre de esa cuenta (`tinkazo.cl.votados-cierre.` y el resumen), que se borra sola al leerla pasados cinco minutos.
+ * cuenta (nunca la dirección), y cerrar sesión borra solo las de esa cuenta (sin dirección, la copia de esta pestaña entera y,
+ * de la compartida, las que no tienen resumen). Al cerrar, si quedaban marcas de esa cuenta, `localStorage` guarda además la
+ * hora del cierre de esa cuenta (`tinkazo.cl.votados-cierre.` y el resumen). Las horas de cierre de más de cinco minutos se
+ * borran al arrancar la billetera y cada vez que se leen los votos guardados, haya o no marcas de esa cuenta.
  */
 export const MARCAS_DE_LA_CUENTA = {
   votos: "tinkazo.cl.votos",
@@ -707,9 +709,10 @@ function borrarMarca(clave: string): void {
 const VOTO_RECUPERADO_MIN_MS = 20_000;
 /**
  * Una marca con más edad que esto no se acota: ya no es un salto de la hora que se pueda atribuir a un reloj corrido, vale
- * como vencida y la cuenta como voto fallado, si todavía no contó, la decide `#soltarElVotoQueNoEntro` cuando el pedido
- * sigue pendiente y sin actividad. Límite que queda: un salto de la hora de más de este tiempo entre el voto y la recarga
- * sigue viéndose como vencido, porque la hora de pared es lo único que sobrevive a la recarga.
+ * como vencida, y su voto fallado, si todavía no contó, lo suma `#soltarElVotoQueNoEntro` si el pedido sigue pendiente y sin
+ * actividad, o `#soltarVotosRecuperadosSinPedido` si ya no está pendiente. Límite que queda: un salto de la hora de más de
+ * este tiempo entre el voto y la recarga sigue viéndose como vencido, porque la hora de pared es lo único que sobrevive a la
+ * recarga.
  */
 const MARCA_VIEJA_MS = 5 * 60_000;
 
@@ -786,30 +789,56 @@ const CLAVE_DEL_CIERRE_DE_SESION = "tinkazo.cl.votados-cierre";
 const claveDelCierre = (c: string): string => `${CLAVE_DEL_CIERRE_DE_SESION}.${c}`;
 
 /**
+ * La hora de cierre guardada, si todavía filtra algo, o 0. No sirve una de más de `MARCA_VIEJA_MS` (las marcas de la memoria
+ * compartida anteriores a ella ya se descartan por viejas), una ilegible, ni una en el futuro: esa es de un reloj corrido y no
+ * se sabe cuándo fue el cierre de verdad (reescribirla con la hora de ahora descartaría los votos hechos entre el cierre y ahora).
+ */
+function cierreQueSirve(crudo: string | null, ahora: number): number {
+  const cierre = Number(crudo);
+  return Number.isFinite(cierre) && cierre > 0 && cierre <= ahora && ahora - cierre <= MARCA_VIEJA_MS ? cierre : 0;
+}
+
+/**
+ * Borra las horas de cierre que ya no sirven (`cierreQueSirve`), de cualquier cuenta, aunque esa cuenta no tenga ninguna marca:
+ * así ninguna queda guardada para siempre. Corre al arrancar la billetera y cada vez que se leen los votos guardados.
+ */
+function barrerCierresViejos(ahora: number): void {
+  try {
+    const viejas: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const clave = localStorage.key(i);
+      if (clave?.startsWith(`${CLAVE_DEL_CIERRE_DE_SESION}.`) && cierreQueSirve(localStorage.getItem(clave), ahora) === 0) viejas.push(clave);
+    }
+    for (const clave of viejas) borrarCompartida(clave);
+  } catch {
+    /* sin almacenamiento compartido no hay nada que barrer */
+  }
+}
+
+/** Si alguna de las dos memorias guarda una marca de voto de esa cuenta (por su resumen): solo entonces el cierre deja su hora. */
+function hayMarcasDeLaCuenta(c: string): boolean {
+  const deEsta = (crudo: string | null): boolean => Object.values(mapaDeVotos(crudo)).some((v) => resumenDelVoto(v) === c);
+  return deEsta(leerMarca(MARCAS_DE_LA_CUENTA.votados)) || deEsta(leerCompartida(CLAVE_COMPARTIDA_DE_VOTOS));
+}
+
+/**
  * Las marcas crudas de los pedidos votados, de las dos memorias. De cada pedido vale la más reciente, y si alguna ya
  * contó, contó. Lo que no tiene la forma de un objeto no aporta ningún pedido. No valen las anteriores al último cierre de
  * sesión (otra pestaña con la marca vieja no la vuelve a escribir en la compartida), y de la memoria compartida se
  * descartan, reescribiéndola sin ellas, las de más de `MARCA_VIEJA_MS`: una visita anterior no cuenta un voto fallado.
+ * Antes de leer, barre las horas de cierre que ya no sirven.
  */
 function votosDeActivacionGuardados(): Record<string, unknown> {
   const ahora = Date.now();
+  barrerCierresViejos(ahora);
   const cierres = new Map<string, number>();
-  /** La hora de cierre de esa cuenta. Una hora de cierre en el futuro (un reloj corrido) no sirve: se reescribe con la de ahora. */
+  /** La hora de cierre de esa cuenta, si todavía sirve. La que ya no sirve se borra al leerla. */
   const cierreDe = (c: string): number => {
     const conocido = cierres.get(c);
     if (conocido !== undefined) return conocido;
-    let cierre = Number(leerCompartida(claveDelCierre(c)));
-    if (!Number.isFinite(cierre) || cierre <= 0) cierre = 0;
-    else if (ahora - cierre > MARCA_VIEJA_MS) {
-      // Ninguna marca anterior sobrevive más que eso: la hora de cierre ya no filtra nada y no queda guardada para siempre.
-      cierre = 0;
-      borrarCompartida(claveDelCierre(c));
-    } else if (cierre > ahora) {
-      // Una hora de cierre en el futuro es de un reloj corrido: no se sabe cuándo fue el cierre de verdad, así que no sirve
-      // y se borra. Reescribirla con la hora de ahora descartaría los votos hechos entre el cierre y ahora.
-      cierre = 0;
-      borrarCompartida(claveDelCierre(c));
-    }
+    const crudo = leerCompartida(claveDelCierre(c));
+    const cierre = cierreQueSirve(crudo, ahora);
+    if (cierre === 0 && crudo !== null) borrarCompartida(claveDelCierre(c));
     cierres.set(c, cierre);
     return cierre;
   };
@@ -1010,6 +1039,13 @@ const cuentaCreada = (w: { existsOnStellar?: boolean | undefined; provisioning?:
 
 /** El pedido de crear esta cuenta, todavía pendiente. */
 const esPedidoDeCrear = (p: PedidoDeCofirma, cuenta: string): boolean => p.intent === "account_create" && p.status === "PENDING" && p.account === cuenta;
+
+/**
+ * Los estados con que el proveedor cierra un pedido sin aprobarlo (`status` de `CosignRequest` en `@pollar/core`): falló, se
+ * rechazó o venció. Son los únicos que sueltan un voto recuperado dentro de su ventana. APPROVED no (el proveedor lo aceptó y
+ * la cuenta se puede estar creando), ni ningún otro estado, conocido o no.
+ */
+const CERRADO_SIN_APROBAR: ReadonlySet<string> = new Set(["FAILED", "REJECTED", "EXPIRED"]);
 
 /** El más nuevo por `createdAt`; con fechas iguales o ilegibles, el último de la lista. */
 function elMasNuevo(lista: readonly PedidoDeCofirma[]): PedidoDeCofirma | null {
@@ -1765,6 +1801,23 @@ class PollarWallet implements SubmittingWallet {
   readonly #votados = new Map<string, { enMonotono: number; contado: boolean; sinRespuesta: boolean; recuperado?: boolean }>();
   /** Los pedidos cuyo voto esta página ya soltó (`#soltarVoto`): no se recuperan de la marca. Se vacía al cerrar sesión. */
   readonly #soltados = new Set<string>();
+  /**
+   * Los pedidos cuyo voto ya contó en esta página (`#marcarElVotoContado`). Un voto soltado por ausencia no se recuerda en
+   * `#soltados` (si el pedido reaparece, frena otra vez): si su marca no se pudo borrar y se recupera de nuevo, vuelve como
+   * contado y no suma dos veces. Un voto nuevo sobre ese pedido lo saca. Se vacía al cerrar sesión.
+   */
+  readonly #contados = new Set<string>();
+
+  constructor() {
+    // Al arrancar (cada carga de la página que usa la billetera), la lectura de los votos guardados barre las horas de cierre
+    // que ya no sirven y descarta de la memoria compartida las marcas de más de cinco minutos, haya o no una cuenta. Nada de
+    // eso puede impedir que la billetera arranque.
+    try {
+      votosDeActivacionGuardados();
+    } catch {
+      /* sin almacenamiento no hay nada que barrer */
+    }
+  }
 
   /**
    * Recupera los votos que esta pestaña mandó antes de recargar. La hora de pared guardada se convierte en una edad del
@@ -1773,9 +1826,10 @@ class PollarWallet implements SubmittingWallet {
    * en vuelo al menos `VOTO_RECUPERADO_MIN_MS` desde la recarga: la edad se acota para que un salto de la hora hacia
    * adelante no los venza de golpe, y la marca se reescribe con esa edad y `recuperado` para que el vencimiento corra desde la
    * primera recarga y no se reinicie ni se alargue en las siguientes. Una hora ilegible o futura vale como ahora. Una marca de más de
-   * `MARCA_VIEJA_MS` no se acota: vuelve vencida, y su voto fallado, si no había contado, lo suma `#soltarElVotoQueNoEntro`
-   * como con cualquier otro. Las marcas de otra cuenta (su resumen es distinto) no se recuperan. Los pedidos que esta página ya soltó no vuelven aunque su marca no se haya podido borrar. Nada
-   * de esto puede lanzar: sin marca legible no hay votos recuperados.
+   * `MARCA_VIEJA_MS` no se acota: vuelve vencida, y su voto fallado, si no había contado, lo suma `#soltarElVotoQueNoEntro` o
+   * `#soltarVotosRecuperadosSinPedido`, como con cualquier otro. Un voto que ya contó en esta página vuelve como contado. Las
+   * marcas de otra cuenta (su resumen es distinto) no se recuperan. Los pedidos que esta página ya soltó no vuelven aunque su
+   * marca no se haya podido borrar. Nada de esto puede lanzar: sin marca legible no hay votos recuperados.
    */
   #recuperarVotados(): void {
     try {
@@ -1792,7 +1846,7 @@ class PollarWallet implements SubmittingWallet {
         if (miCuenta !== null && deQuien !== null && deQuien !== miCuenta) continue;
         const en = horaLegibleDelVoto(crudo, ahora);
         const edad = en === null ? 0 : ahora - en;
-        const contado = votoGuardadoContado(crudo);
+        const contado = votoGuardadoContado(crudo) || this.#contados.has(id);
         // Solo la primera recarga acota la edad: la marca queda con la edad acotada y `recuperado`, y las siguientes la
         // dejan correr hasta vencer, sin sumar otros 20 segundos en cada recarga.
         const acotada = votoGuardadoRecuperado(crudo) || edad > MARCA_VIEJA_MS ? edad : Math.min(edad, VOTO_EN_VUELO_MS - VOTO_RECUPERADO_MIN_MS);
@@ -1827,13 +1881,22 @@ class PollarWallet implements SubmittingWallet {
   }
 
   /**
-   * Cuándo sale un voto recuperado de la lista y de la marca. Dentro de su ventana, solo si la lista trae ese mismo pedido con
-   * un estado final (ya no pendiente: falló, se rechazó o terminó). Que la lista no lo traiga no basta, haya o no otros pedidos
-   * de la cuenta: una lectura que omite el pedido votado y trae uno viejo todavía pendiente no puede abrir un segundo voto
-   * sobre el mismo pedido, así que frena hasta que pase su ventana. Pasada la ventana, sale si la lista ya no lo trae pendiente
-   * (sin recordarlo: si reaparece, frena otra vez). Límite conocido: con un voto guardado de un pedido viejo de la misma
-   * cuenta, la pantalla puede seguir en «preparando» hasta que venza la ventana, unos 65 segundos. Los votos de esta página
-   * no se tocan.
+   * Cuándo sale un voto recuperado de la lista y de la marca, y cuándo cuenta en el tope de votos fallados (una sola vez, si
+   * todavía no contó, como el voto de la misma página).
+   *
+   * Dentro de su ventana, solo si la lista trae ese mismo pedido cerrado sin aprobarse (`CERRADO_SIN_APROBAR`: falló, se
+   * rechazó o venció), y entonces cuenta. APPROVED frena (la cuenta se puede estar creando), y cualquier otro estado también.
+   * Que la lista no lo traiga no basta, haya o no otros pedidos de la cuenta: una lectura que omite el pedido votado y trae
+   * uno viejo todavía pendiente no puede abrir un segundo voto, así que frena hasta que pase su ventana.
+   *
+   * Pasada la ventana, sale si la lista ya no lo trae pendiente: si no lo trae, sin recordarlo (si reaparece, frena otra vez).
+   * Cuenta, salvo que la lista lo traiga aprobado sin falla del envío. Que ya no aparezca también cuenta: a esa altura la
+   * cuenta tendría que existir si el voto hubiera entrado (quien llama la mira antes, y con la cuenta creada el tope ya no
+   * frena nada), y un voto sin respuesta que no se sabe si entró cuenta en la misma página (el corte, o el pedido pendiente sin
+   * actividad de `#soltarElVotoQueNoEntro`). Así una recarga a mitad del voto no lo saca del tope.
+   *
+   * Límite conocido: con un voto guardado de un pedido viejo de la misma cuenta, la pantalla puede seguir en «preparando» hasta
+   * que venza la ventana, unos 65 segundos. Los votos de esta página no se tocan.
    */
   #soltarVotosRecuperadosSinPedido(lista: PedidoDeCofirma[], cuenta: string): void {
     try {
@@ -1842,10 +1905,15 @@ class PollarWallet implements SubmittingWallet {
         if (!voto.recuperado) continue;
         const enLista = lista.find((p) => p.id === id);
         if (enSuVentana(voto)) {
-          if (enLista && enLista.status !== "PENDING") this.#soltarVoto(id);
+          if (!enLista || !CERRADO_SIN_APROBAR.has(enLista.status ?? "")) continue;
+          this.#marcarElVotoContado(id, voto, true);
+          this.#soltarVoto(id);
           continue;
         }
-        if (!pendientes.has(id)) this.#soltarVoto(id, enLista !== undefined);
+        if (pendientes.has(id)) continue;
+        const aprobado = enLista?.status === "APPROVED" && enLista.submit?.status !== "FAILED";
+        this.#marcarElVotoContado(id, voto, !aprobado);
+        this.#soltarVoto(id, enLista !== undefined);
       }
     } catch {
       /* la marca vence sola */
@@ -2697,12 +2765,19 @@ class PollarWallet implements SubmittingWallet {
     this.#memoria = null;
     this.#votados.clear();
     this.#soltados.clear();
+    this.#contados.clear();
     // Las marcas de los votos se borran solo las de la cuenta que sale: las de otra cuenta del navegador quedan.
     for (const clave of Object.values(MARCAS_DE_LA_CUENTA)) if (clave !== MARCAS_DE_LA_CUENTA.votados) borrarMarca(clave);
-    borrarVotosDeLaCuenta(cuentaQueSale);
-    // Otra pestaña con una marca de esta cuenta anterior a este cierre no la vuelve a escribir en la memoria compartida.
     const resumen = resumenDeLaCuenta(cuentaQueSale);
-    if (resumen) ponerCompartida(claveDelCierre(resumen), String(Date.now()));
+    // Otra pestaña con una marca de esta cuenta anterior a este cierre no la vuelve a escribir en la memoria compartida. La
+    // hora se guarda solo si había alguna marca de esta cuenta: sin marcas no hay nada que invalidar.
+    const conMarcas = resumen !== null && hayMarcasDeLaCuenta(resumen);
+    borrarVotosDeLaCuenta(cuentaQueSale);
+    if (resumen && conMarcas) ponerCompartida(claveDelCierre(resumen), String(Date.now()));
+    // Sin dirección no se sabe de qué cuenta era la sesión, así que no se adivina una ni se deja su hora de cierre: se borra
+    // entera la copia de esta pestaña, que ninguna otra lee (cada pestaña escribe sus votos también en la compartida, y ahí
+    // las marcas con resumen quedan hasta vencer a los cinco minutos y barrerse).
+    if (!resumen) borrarMarca(MARCAS_DE_LA_CUENTA.votados);
     borrarMarca(MARCA_DE_APROBACIONES);
     this.#fallasDeAprobar.clear();
     this.#clavesDeVerificacion.clear();
@@ -4186,17 +4261,16 @@ class PollarWallet implements SubmittingWallet {
 
   /**
    * Un pedido que esta página votó hace `VOTO_EN_VUELO_MS` o más y que sigue pendiente y sin actividad: ese voto no entró.
-   * Sale de la lista y cuenta como un voto fallado, si todavía no había contado. Devuelve si contó uno ahora. Con
-   * actividad, u otro estado, queda en la lista: se mira y no se vota nunca.
+   * Sale de la lista y cuenta como un voto fallado, si todavía no había contado. Con actividad, u otro estado, queda en la
+   * lista: se mira y no se vota nunca.
    */
-  #soltarElVotoQueNoEntro(p: PedidoDeCofirma): boolean {
+  #soltarElVotoQueNoEntro(p: PedidoDeCofirma): void {
     const voto = this.#votados.get(p.id);
-    if (!voto || enSuVentana(voto) || p.status !== "PENDING" || p.activityId) return false;
+    if (!voto || enSuVentana(voto) || p.status !== "PENDING" || p.activityId) return;
     this.#soltarVoto(p.id);
-    if (voto.contado) return false;
+    if (voto.contado) return;
     sumarVotoFallado();
     voto.contado = true;
-    return true;
   }
 
   /**
@@ -4214,7 +4288,9 @@ class PollarWallet implements SubmittingWallet {
     if (sumar) sumarVotoFallado();
     voto.contado = true;
     // Una continuación vieja no puede marcar como contado el voto nuevo que ya ocupa ese id.
-    if (this.#votados.get(id) === voto) marcarVotoDeActivacionContado(id);
+    if (this.#votados.get(id) !== voto) return;
+    this.#contados.add(id);
+    marcarVotoDeActivacionContado(id);
   }
 
   /** Con `soloMirar` (sin el candado), se mira la cuenta y no se vota nunca: si haría falta votar, pendiente. */
@@ -4247,12 +4323,15 @@ class PollarWallet implements SubmittingWallet {
       return "no-hay";
     }
     // Un voto de esta página que pasado su tiempo no entró sale de la lista, y cuenta en el tope si no había contado.
-    if (this.#soltarElVotoQueNoEntro(candidato) && votosFallados() >= TOPE_DE_VOTOS_FALLADOS) throw new Error(ACTIVACION_TOPE);
+    this.#soltarElVotoQueNoEntro(candidato);
     // Ya tiene un voto, de antes o de esta página: no se pide de nuevo ni se vota, se mira cómo termina.
     if (candidato.activityId || this.#votados.has(candidato.id)) {
       intento.mirar();
       return this.#mirarElPedido(client, candidato.id, memoria, false);
     }
+    // Lo que se acaba de soltar (ese voto que no entró, o un voto recuperado que falló o pasó su ventana) pudo llegar al tope:
+    // entonces no se vota otra vez.
+    if (votosFallados() >= TOPE_DE_VOTOS_FALLADOS) throw new Error(ACTIVACION_TOPE);
     // 5. La transacción envejece mientras la persona decide: se pide de nuevo, una sola vez, y se revisa esa versión.
     const pedido = (candidato.refreshable ? await intento.paso(delKit(client.cosign.refresh(candidato.id)), "pedido") : candidato) as PedidoDeCofirma;
     if (pedido.id !== candidato.id) throw noAprobada("otro pedido");
@@ -4300,6 +4379,7 @@ class PollarWallet implements SubmittingWallet {
     const anotado = { enMonotono: monotono(), contado: false, sinRespuesta: true };
     this.#votados.set(pedido.id, anotado);
     this.#soltados.delete(pedido.id);
+    this.#contados.delete(pedido.id);
     guardarVotoDeActivacion(pedido.id, cuenta);
     /** El voto ya no está en camino: el proveedor contestó, o el pedido ya cerró. Suelta el candado cuando corresponda. */
     const contesto = (): void => {
@@ -4402,7 +4482,11 @@ class PollarWallet implements SubmittingWallet {
     return this.#comoQuedo(client, leido, memoria, votamos);
   }
 
-  /** Lo que dice un pedido que terminó (o no). `votamos`: si el voto fue de este llamado, una falla cuenta en el tope. */
+  /**
+   * Lo que dice un pedido que terminó (o no). `votamos`: si el voto fue de este llamado, una falla cuenta en el tope. Un voto
+   * recuperado tras recargar no es de este llamado, pero su falla también cuenta, una sola vez: es el voto de esta pestaña que
+   * la recarga dejó sin respuesta.
+   */
   async #comoQuedo(client: PollarClient, r: PedidoDeCofirma, memoria: { activacion: boolean }, votamos: boolean): Promise<ResultadoDeActivar> {
     if (r.status === "PENDING") return "pendiente";
     if (r.status === "APPROVED" && r.submit?.status !== "FAILED") {
@@ -4417,13 +4501,14 @@ class PollarWallet implements SubmittingWallet {
       return "activada";
     }
     // El proveedor ya contestó que no entró: la marca de ese voto no protege nada. Se suelta de las dos memorias (el tope
-    // de votos fallados sigue contando) y, tras recargar, el reintento no espera la ventana. En esta página el pedido sigue
-    // anotado, ya con respuesta: un toque nuevo lo mira y no lo vota otra vez.
+    // de votos fallados sigue contando, también el voto recuperado tras recargar) y, tras recargar, el reintento no espera la
+    // ventana. En esta página el pedido sigue anotado, ya con respuesta: un toque nuevo lo mira y no lo vota otra vez.
     const anotado = this.#votados.get(r.id);
     if (anotado) anotado.sinRespuesta = false;
+    if (votamos) sumarVotoFallado();
+    else if (anotado?.recuperado) this.#marcarElVotoContado(r.id, anotado, true);
     this.#soltados.add(r.id);
     borrarVotoDeActivacion(r.id);
-    if (votamos) sumarVotoFallado();
     throw new Error(ACTIVACION_FALLO);
   }
 
