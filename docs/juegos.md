@@ -51,11 +51,15 @@ de actualizar el cartel al cuadro actual y antes del cierre. No vuelve a dibujar
 la escena ni cambia relojes, duración o selección. Si falta, el orden anterior
 se conserva. Lo usa la carrera de llamas en 2D (`carrera-zoom-final.ts`, issue
 68): desde la corona despeja a la llama ganadora y su ficha debajo del cartel.
-Lo hace sin el chip del nombre del estadio (`despejarGanador` con `sinChip`):
-hasta el golpe el nombre lo lleva su propia ficha, y con el chip encima se leía
-dos veces. La llama entra al despeje con todo su brinco del festejo, de lo más
-alto del salto hasta donde pisa: con la caja de cada cuadro la escena subía y
-bajaba con cada brinco. El cierre en 3D sigue con la cámara propia de la
+Mientras la ficha de la ganadora se ve lo hace sin el chip del nombre del
+estadio (`despejarGanador` con `sinChip`): su nombre lo lleva ella, y con el chip
+encima se leía dos veces; desde la corona la ficha no se calla por pisar a otra, y
+si aun así un cuadro no la muestra, ese cuadro deja el chip del estadio. La llama
+entra al despeje con todo su brinco del festejo, de lo más alto del salto hasta
+donde pisa (el brinco del mundo por la escala de la capa): con la caja de cada
+cuadro la escena subía y bajaba con cada brinco. Al nombre se le reserva su lugar
+fijo, se vea o no la ficha en ese cuadro, para que la escena no se corra cuando
+la ficha parpadea. El cierre en 3D sigue con la cámara propia de la
 carrera. Totora y Rockets, que salieron del selector pero abren con `?demo=`,
 se dibujan con `pixi-race.ts` y no tienen este despeje: en el celular el cartel
 todavía puede tapar a quien gana. El gancho no instala una corrección global ni
