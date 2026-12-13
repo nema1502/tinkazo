@@ -8,8 +8,9 @@ export interface EscenasPrevias {
 
 /**
  * Registro liviano para el panel de elección (#116). No importa motores, audio ni imágenes.
- * Las diez escenas viajan juntas en un trozo pequeño, recién al montar la primera tarjeta visible.
- * `espera.ts` conserva la captura hasta `listo`, y la restaura si la descarga o el dibujo fallan.
+ * Las escenas de los juegos del selector viajan juntas en un trozo pequeño, recién al montar la primera tarjeta visible.
+ * `espera.ts` conserva la captura hasta `listo`, cuenta los segundos desde ahí y la restaura si la descarga o el
+ * dibujo fallan. Un juego que sale del selector deja de registrarse, y su escena sale del trozo.
  */
 export function registrarVistasPrevias(cargar: () => Promise<EscenasPrevias> = () => import("../games/previas/escenas")): void {
   for (const game of SELECTOR) {
