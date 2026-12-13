@@ -612,9 +612,8 @@ rotateWords();
 // demo, en estilos-atencion-temblor.ts: es solo de la portada y así no viaja a
 // la página del celular), el destello periódico del pie y el hover vivo en las
 // capturas de la portada. Ninguna decide nada del sorteo. Cada una tiene su
-// interruptor en ATENCION_PRENDIDA: el temblor corre, el destello y el hover vivo
-// siguen apagados (ver TODO(merge-115) en estilos-atencion.ts sobre los valores
-// que traía guido/final).
+// interruptor en ATENCION_PRENDIDA: las cuatro piezas corren desde que se
+// arreglaron (issues 70 y 71).
 iniciarTemblorHero();
 iniciarDestelloPie();
 iniciarHoverVivo(".portada-juegos a");

@@ -60,6 +60,8 @@ beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers();
   document.body.innerHTML = "";
+  // `innerHTML` no limpia los atributos del body: el show de una prueba no tapa el pie de la siguiente.
+  document.body.removeAttribute("data-show");
   h.reduce = false;
   h.hover = true;
   // jsdom no tiene matchMedia: el módulo consulta movimiento reducido y hover.
@@ -80,17 +82,18 @@ afterEach(() => {
 });
 
 /**
- * Las piezas que se mueven solas entraron apagadas: en Mostrar en grande, en la portada quieta y en el pie se vieron mal
- * o podían confundir a la sala. El pase y el temblor ya están arreglados (issue 71) y vuelven prendidos; el destello y el
- * hover vivo siguen apagados. El mecanismo de cada una sigue probado abajo con su interruptor puesto a mano.
+ * Las cuatro piezas que se mueven solas entraron apagadas: en Mostrar en grande, en la portada quieta y en el pie se
+ * vieron mal o podían confundir a la sala. Las cuatro ya están arregladas (el pase y el temblor, issue 71; el destello y
+ * el hover vivo, issue 70) y corren. El mecanismo de cada una se prueba abajo con su interruptor puesto a mano.
  */
 describe("los interruptores de la decoración", () => {
-  it("el pase y el temblor entran prendidos; el destello y el hover vivo, apagados", () => {
-    expect(ATENCION_PRENDIDA).toEqual({ pase: true, temblor: true, destello: false, hoverVivo: false });
+  it("las cuatro piezas entran prendidas, cada una con su interruptor", () => {
+    expect(ATENCION_PRENDIDA).toEqual({ pase: true, temblor: true, destello: true, hoverVivo: true });
     expect(atencionPrendida("pase")).toBe(true);
     expect(atencionPrendida("temblor")).toBe(true);
-    expect(atencionPrendida("destello")).toBe(false);
-    expect(atencionPrendida("hoverVivo")).toBe(false);
+    expect(atencionPrendida("destello")).toBe(true);
+    expect(atencionPrendida("hoverVivo")).toBe(true);
+    expect(Object.keys(ATENCION_PRENDIDA).sort()).toEqual(["destello", "hoverVivo", "pase", "temblor"]);
   });
 
   it("apagado, el temblor no arma ningún temporizador ni sacude nada", () => {
@@ -103,6 +106,7 @@ describe("los interruptores de la decoración", () => {
   });
 
   it("apagado, el destello del pie no arma su intervalo", () => {
+    forzarAtencion("destello", false);
     armarPie();
     iniciarDestelloPie();
     expect(vi.getTimerCount()).toBe(0);
@@ -111,6 +115,7 @@ describe("los interruptores de la decoración", () => {
   });
 
   it("apagado, el hover vivo no engancha las tarjetas", () => {
+    forzarAtencion("hoverVivo", false);
     armarPortadaJuegos();
     const race = document.querySelector(".tarjeta") as HTMLElement;
     iniciarHoverVivo(".tarjeta");
@@ -118,16 +123,17 @@ describe("los interruptores de la decoración", () => {
     expect(race.classList.contains("hover-vivo")).toBe(false);
   });
 
-  it("forzar cambia una pieza sola, y null la devuelve a lo que trae el sitio", () => {
-    forzarAtencion("destello", true);
-    expect(atencionPrendida("destello")).toBe(true);
-    expect(atencionPrendida("hoverVivo")).toBe(false);
-    forzarAtencion("destello", null);
-    expect(atencionPrendida("destello")).toBe(false);
-    forzarAtencion("temblor", false);
-    expect(atencionPrendida("temblor")).toBe(false);
-    forzarAtencion("temblor", null);
-    expect(atencionPrendida("temblor")).toBe(true);
+  it("forzar apaga o prende una pieza sola, y null la devuelve a lo que trae el sitio", () => {
+    for (const pieza of ["pase", "temblor", "destello", "hoverVivo"] as const) {
+      const otras = (["pase", "temblor", "destello", "hoverVivo"] as const).filter((p) => p !== pieza);
+      forzarAtencion(pieza, false);
+      expect(atencionPrendida(pieza)).toBe(false);
+      for (const o of otras) expect(atencionPrendida(o)).toBe(true);
+      forzarAtencion(pieza, true);
+      expect(atencionPrendida(pieza)).toBe(true);
+      forzarAtencion(pieza, null);
+      expect(atencionPrendida(pieza)).toBe(true);
+    }
   });
 });
 
@@ -448,6 +454,52 @@ describe("el destello del pie", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("con el show a la vista no cruza: el pie queda tapado, y al terminar el show vuelve", () => {
+    armarPie();
+    const pie = document.querySelector('[data-i="footR"]') as HTMLElement;
+    const limpiar = iniciarDestelloPie();
+    // `marcarShow` (ui/freeze.ts) marca el body mientras el show corre.
+    document.body.setAttribute("data-show", "");
+    vi.advanceTimersByTime(12000);
+    expect(pie.classList.contains("destello")).toBe(false);
+    document.body.removeAttribute("data-show");
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(true);
+    limpiar();
+  });
+
+  it("si el show arranca a mitad de un cruce, ese cruce termina solo y no vuelve otro", () => {
+    armarPie();
+    const pie = document.querySelector('[data-i="footR"]') as HTMLElement;
+    const limpiar = iniciarDestelloPie();
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(true);
+    document.body.setAttribute("data-show", "");
+    vi.advanceTimersByTime(800);
+    expect(pie.classList.contains("destello")).toBe(false);
+    // A los 8 s y a los 12 s tocaba otro cruce: el show lo tapa, no corre.
+    vi.advanceTimersByTime(3300);
+    expect(pie.classList.contains("destello")).toBe(false);
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(false);
+    limpiar();
+  });
+
+  it("en el tema claro el brillo no es una mancha gris: es amarillo de la marca y va detrás de las letras, no en currentColor", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    const bloque = css.slice(
+      css.indexOf("@keyframes destello-atencion"),
+      css.indexOf('@media (prefers-reduced-motion: reduce) { [data-i="footR"].destello'),
+    );
+    expect(bloque).toContain('[data-i="footR"].destello::after {');
+    // currentColor es la tinta del pie, que es gris: en el tema claro cae sobre las letras y se lee como una mancha.
+    expect(bloque).not.toContain("currentColor");
+    expect(bloque).toContain("var(--yellow)");
+    // Y va detrás de las letras: el badge aísla su capa y el brillo lleva z-index negativo.
+    expect(css).toContain('footer .bar [data-i="footR"] { position: relative; overflow: clip; isolation: isolate; }');
+    expect(bloque).toContain("z-index: -1;");
+  });
+
   it("con movimiento reducido no hay destello", () => {
     h.reduce = true;
     armarPie();
@@ -455,6 +507,77 @@ describe("el destello del pie", () => {
     vi.advanceTimersByTime(12000);
     expect(document.querySelector('[data-i="footR"]')?.classList.contains("destello")).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("sin hover (celular) no se arma", () => {
+    h.hover = false;
+    armarPie();
+    iniciarDestelloPie();
+    vi.advanceTimersByTime(12000);
+    expect(document.querySelector('[data-i="footR"]')?.classList.contains("destello")).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("con la pestaña de fondo no cruza, y al volver sigue", () => {
+    armarPie();
+    const pie = document.querySelector('[data-i="footR"]') as HTMLElement;
+    const limpiar = iniciarDestelloPie();
+    let estado: DocumentVisibilityState = "hidden";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => estado });
+    try {
+      vi.advanceTimersByTime(12000);
+      expect(pie.classList.contains("destello")).toBe(false);
+      estado = "visible";
+      vi.advanceTimersByTime(4000);
+      expect(pie.classList.contains("destello")).toBe(true);
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+      limpiar();
+    }
+  });
+
+  it("solo cruza mientras el pie está en pantalla, y la limpieza suelta el observador", () => {
+    let aviso: (e: { target: Element; isIntersecting: boolean }[]) => void = () => undefined;
+    const desconectar = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(cb: typeof aviso) {
+          aviso = cb;
+        }
+        observe(): void {}
+        disconnect = desconectar;
+      },
+    );
+    armarPie();
+    const pie = document.querySelector('[data-i="footR"]') as HTMLElement;
+    const limpiar = iniciarDestelloPie();
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(false);
+    aviso([{ target: pie, isIntersecting: true }]);
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(true);
+    vi.advanceTimersByTime(800);
+    aviso([{ target: pie, isIntersecting: false }]);
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(false);
+    limpiar();
+    expect(desconectar).toHaveBeenCalled();
+  });
+
+  it("si el movimiento reducido se prende después de armar, el cruce lo respeta", () => {
+    armarPie();
+    const pie = document.querySelector('[data-i="footR"]') as HTMLElement;
+    const limpiar = iniciarDestelloPie();
+    h.reduce = true;
+    vi.advanceTimersByTime(8000);
+    expect(pie.classList.contains("destello")).toBe(false);
+    limpiar();
+  });
+
+  it("el brillo es del 12 %: la tinta del pie sigue en 4,5:1 sobre el brillo, también en oscuro", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toContain("color-mix(in srgb, var(--yellow) 12%, transparent) 50%");
   });
 });
 
@@ -489,6 +612,40 @@ describe("el hover vivo de las capturas", () => {
     iniciarHoverVivo(".tarjeta");
     race.dispatchEvent(new Event("pointerenter"));
     expect(race.classList.contains("hover-vivo")).toBe(false);
+  });
+});
+
+/*
+ * Lo que se vio mal del hover vivo (issue 70): el borde iba en la propia captura, así que al crecer la captura su borde de
+ * abajo bajaba y engordaba; en la portada la captura se comía el aire del marco; y al salir volvía de golpe, porque se
+ * quitaba una animación infinita. Ahora el borde lo pone el marco, la captura se recorta en su lugar y el movimiento es una
+ * transición, que al salir vuelve desde donde estaba. Se mira el CSS: el tamaño y el recorte no se pueden medir en jsdom.
+ */
+describe("el CSS del hover vivo", () => {
+  const css = readFileSync("src/styles.css", "utf8");
+
+  it("en la página de juegos el borde de abajo lo pone el <picture>, que recorta: la captura crece sin tocarlo", () => {
+    expect(css).toContain(".juego picture { display: block; overflow: hidden; border-bottom: var(--bw) solid var(--ink); }");
+    expect(css).toContain(".juego img { display: block; width: 100%; height: auto; }");
+    expect(css).not.toMatch(/\.juego img \{[^}]*border/);
+  });
+
+  it("en la portada el marco de la captura no crece: lo dibuja la tarjeta encima, y la captura se recorta a su lugar", () => {
+    expect(css).toContain('.portada-juegos a::after { content: ""; position: absolute; top: 8px; left: 8px; right: 8px; aspect-ratio: 16 / 9; border: 2px solid var(--ink); pointer-events: none; }');
+    expect(css).toContain(".portada-juegos .pj-img { border-color: transparent; }");
+    // El recorte va con la escala: lo que queda a la vista es siempre la caja quieta de la captura, sin el aire del marco.
+    expect(css).toContain(".portada-juegos a.hover-vivo .pj-img { clip-path: inset(");
+    expect(css).toContain(".portada-juegos .pj-img { clip-path: inset(0); }");
+  });
+
+  it("entra lento y sale suave desde donde estaba: transición, no una animación infinita que se corta", () => {
+    expect(css).not.toContain("ken-burns-atencion");
+    expect(css).toContain(".portada-juegos .pj-img, .juego img { transform-origin: 40% 35%; transition: transform 0.6s ease-out, clip-path 0.6s ease-out; }");
+    expect(css).toContain(".portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { transform: scale(1.06); transition-duration: 7s; transition-timing-function: ease-in-out; }");
+  });
+
+  it("con movimiento reducido o sin mouse no se mueve: el bloque vive en (hover: hover) and (prefers-reduced-motion: no-preference)", () => {
+    expect(css).toContain("@media (hover: hover) and (prefers-reduced-motion: no-preference) {");
   });
 });
 
@@ -555,7 +712,7 @@ describe("el FOUC de la recarga de la portada", () => {
       "[data-i=\"footR\"].destello::after { animation: none; content: none; }",
       ".modal-back.ingreso-entra, .modal-back.ingreso-entra .modal-card.login,",
     ]) expect(css).toContain(clave);
-    for (const clave of ["@keyframes temblor-atencion", "@keyframes destello-atencion", "@keyframes ken-burns-atencion", "@keyframes ingreso-entra-fondo", "@keyframes ingreso-entra-panel"]) {
+    for (const clave of ["@keyframes temblor-atencion", "@keyframes destello-atencion", "@keyframes ingreso-entra-fondo", "@keyframes ingreso-entra-panel"]) {
       expect(css).toContain(clave);
     }
   });
