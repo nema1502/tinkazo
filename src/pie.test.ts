@@ -106,7 +106,8 @@ describe("el pie corto en la hoja", () => {
     expect(css).toContain('.pies-mas[open] > summary::before { content: "\\2212"; content: "\\2212" / ""; }');
   });
 
-  it("abierto, el plegado ocupa su fila", () => {
+  it("abierto, el plegado ocupa su fila, con el resumen centrado", () => {
     expect(de(".pies-mas[open]")[0]).toContain("flex: 1 1 100%");
+    expect(de(".pies-mas[open]")[0]).toContain("text-align: center");
   });
 });

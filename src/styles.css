@@ -1718,8 +1718,8 @@
   .pies-mas[open] > summary::before { content: "\2212"; content: "\2212" / ""; }
   .pies-mas > summary:hover { color: var(--ink); text-decoration: underline; }
   /* Abierto, el plegado ocupa su propia fila y el resto se acomoda en los renglones que haga falta, con el mismo aire
-     que los de arriba. */
-  .pies-mas[open] { flex: 1 1 100%; }
+     que los de arriba. El resumen va centrado como lo demás: en escritorio quedaba solo contra el borde izquierdo. */
+  .pies-mas[open] { flex: 1 1 100%; text-align: center; }
   .pies-lista { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   @media (max-width: 700px) {
     footer .bar { justify-content: center; text-align: center; }
