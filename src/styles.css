@@ -4311,12 +4311,14 @@
      brillo va detrás de las letras, así el texto se lee siempre. Es amarillo de
      la marca y no `currentColor`: la tinta del pie es gris, y en el tema claro
      eso se veía como una mancha gris encima de las letras. Con el show a la
-     vista el JS no lo cruza: el pie queda debajo y no se ve. --- */
+     vista el JS no lo cruza: el pie queda debajo y no se ve. La mezcla es del 12 %:
+     con más, la tinta del pie baja de 4,5:1 sobre el brillo en el tema oscuro
+     (55 % daba 1,31:1 en oscuro y 4,33:1 en claro; 12 % da 4,60 y 5,13). --- */
   footer .bar [data-i="footR"] { position: relative; overflow: clip; isolation: isolate; }
   @keyframes destello-atencion { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
   [data-i="footR"].destello::after {
     content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
-    background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--yellow) 55%, transparent) 50%, transparent 65%);
+    background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--yellow) 12%, transparent) 50%, transparent 65%);
     animation: destello-atencion 0.8s ease;
   }
   @media (prefers-reduced-motion: reduce) { [data-i="footR"].destello::after { animation: none; content: none; } }
