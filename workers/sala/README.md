@@ -355,7 +355,7 @@ La activación al pagar firma las campañas de personas con premios en dólares,
 ruta `POST /v1/activar`, con el mismo costo del servicio que pagaba una campaña de cuentas (que desde el 30 de noviembre de 2026
 ya no se activa sola: ver el paso 4a de Activar una campaña al pagar). Con las personas apagadas contesta
 `503 personas-apagadas` antes de mirar la sesión o la red, así nadie gasta un tope ni paga por una campaña que la sala después no
-puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace, el premio en mano no se activa solo: un texto con `premio_en_mano`
+puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace en el código, el premio en mano no se activa solo: un texto con `premio_en_mano`
 da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
 evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
@@ -609,7 +609,7 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    pago del costo del servicio. Desde el 28 de noviembre de 2026, además, ninguno de esos premios puede ser menor a 1 dólar
    digital, lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`, en `activar.ts`): con uno así, `400 forma` con el campo
    `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Con `premio_en_mano` y
-   `EVENTO_AL_PAGAR` apagada, que es como nace, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
+   `EVENTO_AL_PAGAR` apagada, que es como nace en el código, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
    su modo (El costo del evento, más abajo), una campaña de personas sin `aforo`, o con uno que no es 150 ni 300, da `400 forma` con
    el campo `aforo`. El premio en mano que paga el evento lleva de 1 a 10 premios, todos en `"0"`, y los topes de 8 premios y de 1
    dólar no le tocan.
@@ -733,7 +733,7 @@ de la red principal prende la primera desde el 13 de diciembre de 2026:
 - `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en
   dólares digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
 
-Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). Nacen vacíos y ningún precio está escrito en el código: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
+Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). El archivo de la red principal los trae desde el 13 de diciembre de 2026. En el código nacen vacíos y ningún precio está escrito ahí: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
 
 `configDelEvento` (`activar.ts`) exige la activación configurada y los dos precios bien escritos, cada uno de al menos el costo del
 retiro más 1 dólar, y el grande no menor que el chico. Si algo no cuadra devuelve `null` y todo queda como si no existiera: nunca se
