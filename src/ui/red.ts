@@ -177,7 +177,7 @@ let pidiendo = false;
 const botonDeSellar = (): HTMLButtonElement => $<HTMLButtonElement>("btn-freeze");
 
 /** El texto de una clave del diccionario con sus huecos completados. */
-const decir = (clave: string, huecos: Record<string, string> = {}): string => Object.entries(huecos).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, v), t(clave));
+const decir = (clave: string, huecos: Record<string, string> = {}): string => Object.entries(huecos).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t(clave));
 const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 function detenerReloj(): void {

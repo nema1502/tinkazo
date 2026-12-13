@@ -54,7 +54,7 @@ function limpio(x: unknown): Almacen {
       salida.m[h] = { ...ok.logo, w: ok.w, h: ok.h, u: typeof u === "number" ? u : 0 };
     }
   }
-  if (typeof actual === "string" && Object.hasOwn(salida.m, actual)) salida.actual = actual;
+  if (typeof actual === "string" && Object.prototype.hasOwnProperty.call(salida.m, actual)) salida.actual = actual;
   return salida;
 }
 
@@ -127,7 +127,7 @@ export function quitarLogo(): void {
 export function logoActual(): { huella: string; logo: Logo } | null {
   if (esDePrueba()) return { huella: huellaLogo(LOGO_DE_PRUEBA), logo: LOGO_DE_PRUEBA };
   const a = leer();
-  const g = a.actual && Object.hasOwn(a.m, a.actual) ? a.m[a.actual] : undefined;
+  const g = a.actual && Object.prototype.hasOwnProperty.call(a.m, a.actual) ? a.m[a.actual] : undefined;
   return a.actual && g ? { huella: a.actual, logo: { t: g.t, b: g.b } } : null;
 }
 
@@ -136,7 +136,7 @@ export function logoPorHuella(huella: string | undefined): Logo | null {
   if (!huella) return null;
   if (esDePrueba() && huella === huellaLogo(LOGO_DE_PRUEBA)) return LOGO_DE_PRUEBA;
   const guardados = leer().m;
-  const g = Object.hasOwn(guardados, huella) ? guardados[huella] : undefined;
+  const g = Object.prototype.hasOwnProperty.call(guardados, huella) ? guardados[huella] : undefined;
   if (g) return { t: g.t, b: g.b };
   return enMemoria.get(huella) ?? null;
 }
