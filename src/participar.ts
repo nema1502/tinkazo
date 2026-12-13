@@ -97,7 +97,8 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar: () => void):
  * La sala ya no está (se borra a las 24 horas) pero este celular recuerda la campaña: quien ganó ve de nuevo Recibir mi
  * premio y quien no, el comprobante. Sin esto, la ganadora que vuelve al otro día vería que el QR no es del stand. En una
  * campaña de personas no hay cuenta con que recibir: quien ganó ve Ganaste, el premio que recuerda este celular y que hable con
- * quien organiza, como en el cierre de la página abierta.
+ * quien organiza, como en el cierre de la página abierta. Vive en la entrada y no en el trozo de las pantallas de después: quien
+ * vuelve con mala señal lo ve sin otra descarga, apenas la sala dice que ya no está.
  */
 function mostrarSalaTerminada(sala: string, recibir: () => void): boolean {
   const recuerdo = leerMemoria(leerMemoriaDeCampana(), sala, Date.now());
@@ -198,49 +199,16 @@ async function montarDePersona(
     mostrarCarga("persona-apagada", () => undefined);
     return;
   }
-  let piezas: [typeof import("./campana/conectar-persona"), typeof import("./campana/google"), typeof import("./campana/aislar")];
+  // Lo de personas (su conexión, el botón de Google y el aislamiento de su guion) baja todo junto, solo para ella.
+  let persona: typeof import("./campana/conectar-persona");
   try {
-    piezas = await Promise.all([import("./campana/conectar-persona"), import("./campana/google"), import("./campana/aislar")]);
+    persona = await import("./campana/conectar-persona");
   } catch {
     mostrarCarga("sin-red", () => void cargar());
     return;
   }
   if (!raiz || montaje !== montajes) return;
-  const [{ depsDePersona }, { botonDeGoogle, cargarElGuionDeGoogle }, { aislarDelGuion }] = piezas;
-  const deps = depsDePersona({
-    base,
-    campana,
-    servicio: servicioDeSala(),
-    sala: enlace.sala,
-    clave: enlace.clave,
-    pase: enlace.pase,
-    google: botonDeGoogle({
-      clienteId,
-      idioma: getLang,
-      oscuro: temaOscuro,
-      // Antes de que el guion de Google entre a la página: sin referencia (ver `aislar.ts`).
-      cargar: () => {
-        aislarDelGuion();
-        return cargarElGuionDeGoogle();
-      },
-    }),
-    memoria: leerMemoriaDeCampana(),
-    red: network.name,
-    enLinea: () => navigator.onLine !== false,
-    enlace: () => location.href,
-    ...(typeof navigator.locks?.request === "function"
-      ? { bloquear: <T>(nombre: string, trabajo: () => Promise<T>): Promise<T> => navigator.locks.request(nombre, trabajo) }
-      : {}),
-  });
-  vista = montarCelular(raiz, deps);
-}
-
-/** Si la página está en tema oscuro: el de la dirección, o el del sistema si la dirección no fuerza ninguno. */
-function temaOscuro(): boolean {
-  const forzado = document.documentElement.dataset.theme;
-  if (forzado === "dark") return true;
-  if (forzado === "light") return false;
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  vista = montarCelular(raiz, persona.depsDePersonaEnElNavegador({ base, campana, enlace, clienteId, memoria: leerMemoriaDeCampana(), red: network.name }));
 }
 
 /** El almacenamiento de esta pestaña, o null si el navegador lo bloquea. */
@@ -255,18 +223,10 @@ function leerAlmacenDePestana(): Storage | null {
 /** El modo vista: baja la vista, la deja escuchando y muestra Cargando hasta que llegue la primera campaña. */
 async function entrarEnVistaPrevia(contenedor: HTMLElement): Promise<void> {
   mostrarCarga("cargando", () => undefined);
-  const { montarVistaPrevia, avisarListaAlPadre } = await import("./campana/vista-previa");
-  const origen = location.origin;
-  montarVistaPrevia({
+  const { montarVistaEnLaPagina } = await import("./campana/vista-previa");
+  montarVistaEnLaPagina({
     raiz: contenedor,
     base,
-    escuchar: (f) => {
-      window.addEventListener("message", f);
-      return () => window.removeEventListener("message", f);
-    },
-    origen,
-    padre: window.parent,
-    avisarLista: () => avisarListaAlPadre(window.parent, origen),
     cambiarIdioma: setLang,
     alCambiarIdioma: onLangChange,
     red: network.name,

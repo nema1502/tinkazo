@@ -13,6 +13,7 @@ import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
 import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
+import { textosSinComision } from "./comision-en-textos";
 import { faqConElEvento } from "./evento-texto";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
@@ -483,7 +484,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Sellá la lista",
     s2b: "Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.",
     s3t: "Elegí el juego",
-    s3b: "Gana quien sale de un número que nadie elige.",
+    s3b: "Siete juegos para el show: todos dan el mismo ganador.",
     s1c: "Pegá los nombres o subí el CSV de Luma.",
     pasoMas: "Más detalle",
     p1: "Participantes", p2: "Lista sellada", p3: "El sorteo",
@@ -532,6 +533,11 @@ export const T: Record<Lang, Dict> = {
     modeCurrent: "Estás en este modo",
     modeSwitchToOfficial: "Pasar a Oficial",
     modeSwitchToTest: "Pasar a Prueba",
+    switchToLive: "Pasar a Oficial",
+    switchToLiveConfirma: "Dejás este sorteo de Prueba. Lo vas a encontrar en Mis sorteos de Prueba.",
+    switchToLiveQuedar: "Quedarme",
+    switchToLiveEntendido: "Entendido",
+    modeSwitchFail: "No se pudo cambiar de modo. Probá de nuevo.",
     modeSwitchAccount: "En {otro} entrás de nuevo. Tu cuenta de {actual} te espera.",
     modeSwitchGuestAccount: "La Cuenta de prueba es solo de Prueba. En Oficial entrás con Google.",
     modeHaveCoupon: "Tengo un cupón",
@@ -1031,6 +1037,8 @@ export const T: Record<Lang, Dict> = {
     // son claves "rec.<juego>.<lado>": ideal, bajo y alto dentro del rango, y
     // largo o corto cuando no encaja. Las que llevan números son funciones.
     recBadge: "Recomendado",
+    // La leyenda del selector: explica la estrella en una línea, con la misma idea que espRecomendadas.
+    recLeyenda: "Los que mejor andan con esta cantidad de personas",
     // La llama que acompaña los recorridos largos (`ui/llama-guia.ts`): el paso arriba del camino, el nombre de la barra
     // de progreso para el lector de pantalla y el nombre de cada tramo.
     llamaPaso: (p: number, total: number) => `Paso ${p} de ${total}`,
@@ -3441,6 +3449,8 @@ export const T: Record<Lang, Dict> = {
     clErrRed: "No hay conexión, revisá tu internet y probá de nuevo.",
     clSinRedEspera: "Sin conexión. Seguimos cuando vuelva internet.",
     clNoCargo: "No se pudo cargar el paso de tu cuenta. Revisá tu internet y volvé a cargar la página.",
+    clTarda: "El paso de tu cuenta sigue cargando. Esperá unos segundos y tocá Sellar la lista de nuevo.",
+    clListo: "Ya cargó. Tocá Sellar la lista.",
     clErrTarda: "Está tardando más de lo normal, probá de nuevo en un momento.",
     clErrFallo: "No se pudo activar tu cuenta, probá de nuevo.",
     clErrTope: "No pudimos activar tu cuenta, cerrá sesión y entrá de nuevo o escribinos a hola@tinkazo.app.",
@@ -3760,7 +3770,7 @@ export const T: Record<Lang, Dict> = {
     s2t: "Seal the list",
     s2b: "It is locked before the draw: nobody can change it without it showing.",
     s3t: "Pick a game",
-    s3b: "The winner comes from a number nobody picks.",
+    s3b: "Seven games for the show: they all give the same winner.",
     s1c: "Paste the names or upload the Luma CSV.",
     pasoMas: "More detail",
     p1: "Participants", p2: "Sealed list", p3: "The draw",
@@ -3807,6 +3817,11 @@ export const T: Record<Lang, Dict> = {
     modeCurrent: "You are in this mode",
     modeSwitchToOfficial: "Switch to Live",
     modeSwitchToTest: "Switch to Test",
+    switchToLive: "Switch to Live",
+    switchToLiveConfirma: "You are leaving this Test draw. You will find it in My draws, in Test.",
+    switchToLiveQuedar: "Stay here",
+    switchToLiveEntendido: "Got it",
+    modeSwitchFail: "Could not switch modes. Try again.",
     modeSwitchAccount: "In {otro} you sign in again. Your {actual} account will be waiting.",
     modeSwitchGuestAccount: "The test account only works in Test. In Live, sign in with Google.",
     modeHaveCoupon: "I have a coupon",
@@ -4285,6 +4300,8 @@ export const T: Record<Lang, Dict> = {
     // "rec.<game>.<side>" keys: ideal, bajo (low) and alto (high) within the
     // range; largo (too many) and corto (too few) when it doesn't fit.
     recBadge: "Recommended",
+    // The selector's legend: one line explaining the star, matching espRecomendadas.
+    recLeyenda: "Best with this many people",
     llamaPaso: (p: number, total: number) => `Step ${p} of ${total}`,
     llamaPasoAria: (p: number, total: number, tramo: string) => `Step ${p} of ${total}: ${tramo}`,
     llamaAvance: "Your progress",
@@ -6643,6 +6660,8 @@ export const T: Record<Lang, Dict> = {
     clErrRed: "No connection, check your internet and try again.",
     clSinRedEspera: "No connection. We will continue when the internet is back.",
     clNoCargo: "Your account step didn't load. Check your internet and reload the page.",
+    clTarda: "Your account step is still loading. Wait a few seconds and tap Seal the list again.",
+    clListo: "It's ready. Tap Seal the list.",
     clErrTarda: "This is taking longer than usual, try again in a moment.",
     clErrFallo: "We couldn't activate your account, try again.",
     clErrTope: "We couldn't activate your account, sign out and back in or write to hola@tinkazo.app.",
@@ -7006,6 +7025,22 @@ if (HAY_MODO_OFICIAL) {
   if (network.name === "mainnet") {
     T.es.cuentaPideGoogle = puertaOficialEs!;
     T.en.cuentaPideGoogle = puertaOficialEn!;
+  }
+}
+
+// Sin la comisión configurada, la descripción de Precios, la ruleta y la respuesta de la portada del modo Oficial no anuncian
+// que una campaña paga una comisión (`comision-en-textos.ts`): un build así no cobra eso. La ruleta y la respuesta son textos
+// del modo Oficial, así que solo se cambian donde ese modo existe; sin él quedan los de siempre. Va antes de la compra, que
+// manda sobre estos textos, y antes del costo del retiro, que arma su propia respuesta de la portada.
+const sinComision = textosSinComision();
+if (sinComision) {
+  T.es.descPrecios = sinComision.es.descPrecios;
+  T.en.descPrecios = sinComision.en.descPrecios;
+  if (HAY_MODO_OFICIAL) {
+    for (const l of ["es", "en"] as const) {
+      T[l].rulF3B = sinComision[l].rulF3B;
+      T[l].faq3a = sinComision[l].faq3a;
+    }
   }
 }
 

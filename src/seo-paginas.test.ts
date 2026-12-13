@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { sinLaComisionEnLaPagina } from "./comision-en-textos";
 import { T } from "./i18n";
 import { esRastreador } from "./idioma";
 
@@ -64,7 +65,9 @@ describe("cada página que se indexa", () => {
       expect(`${t} ${d}`.match(/Tinkazo/g)?.length ?? 0).toBeLessThanOrEqual(2);
     }
     expect(titulo(html)).toBe(T.es[claves[0] as string]);
-    expect(meta(html, "description")).toBe(T.es[claves[1] as string]);
+    // El HTML como sale construido en este entorno de pruebas, que no tiene la comisión configurada: sin su anuncio, igual
+    // que el diccionario. El de producción, con la comisión, se compara con el diccionario en comision-en-textos.test.ts.
+    expect(meta(sinLaComisionEnLaPagina({}, archivo, html).html, "description")).toBe(T.es[claves[1] as string]);
   });
 
   it.each(PAGINAS)("%s: canonical a la dirección limpia, hreflang es, en y x-default, y og:locale", (archivo) => {

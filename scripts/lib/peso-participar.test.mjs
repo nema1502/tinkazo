@@ -9,14 +9,17 @@ afterEach(() => {
   for (const c of carpetas.splice(0)) rmSync(c, { recursive: true, force: true });
 });
 
-/** Un dist de mentira: el HTML, los trozos y, si se pide, el mapa de cada uno. */
-function armarDist(trozos, entrada = "/assets/participar-a.js") {
+/**
+ * Un dist de mentira: el HTML, los trozos y, si se pide, el mapa de cada uno. Los de `aparte` están en el sitio pero el HTML no
+ * los pide: son los que la página baja con import().
+ */
+function armarDist(trozos, entrada = "/assets/participar-a.js", aparte = []) {
   const dist = mkdtempSync(join(tmpdir(), "peso-"));
   carpetas.push(dist);
   mkdirSync(join(dist, "assets"));
   const precargas = trozos.filter((t) => `/assets/${t.nombre}` !== entrada).map((t) => `<link rel="modulepreload" crossorigin href="/assets/${t.nombre}">`);
   writeFileSync(join(dist, "participar.html"), `<html><head><script type="module" crossorigin src="${entrada}"></script>${precargas.join("")}</head></html>`);
-  for (const t of trozos) {
+  for (const t of [...trozos, ...aparte]) {
     writeFileSync(join(dist, "assets", t.nombre), t.codigo);
     if (t.fuentes) writeFileSync(join(dist, "assets", `${t.nombre}.map`), JSON.stringify({ sources: t.fuentes }));
   }
@@ -24,6 +27,9 @@ function armarDist(trozos, entrada = "/assets/participar-a.js") {
 }
 
 const ruido = (n) => Array.from({ length: n }, (_, i) => String((i * 2654435761) % 1000003)).join(",");
+
+/** El trozo de las pantallas de después, como lo deja el armado: aparte, con su mapa. */
+const despuesAparte = (n = 300) => ({ nombre: "despues-d.js", codigo: ruido(n), fuentes: ["../src/campana/despues.ts"] });
 
 describe("la prueba de peso de la página del celular", () => {
   it("lee el script de entrada y lo que precarga", () => {
@@ -79,19 +85,66 @@ describe("la prueba de peso de la página del celular", () => {
   });
 
   it("pasa cuando todo entra", () => {
-    const dist = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }]);
+    const dist = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }], undefined, [despuesAparte()]);
     const medida = medir(dist);
     expect(excesos(medida)).toEqual([]);
+    expect(medida.problemas).toEqual([]);
     expect(informe(medida)).not.toContain("PASA EL TOPE");
+    expect(informe(medida)).not.toContain("EL ARMADO CAMBIÓ");
   });
 
-  it("los topes son los más altos aceptados para esta página, y en ellos caben los textos del perfil", () => {
+  it("mide aparte el trozo de las pantallas de después, que la página pide sola, sin sumarlo a lo que baja al abrir", () => {
+    const dist = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts", "../src/campana/celular.ts"] }], undefined, [despuesAparte()]);
+    const medida = medir(dist);
+    expect(medida.trozoDeDespues).toBe("/assets/despues-d.js");
+    expect(medida.despues).toBeGreaterThan(0);
+    expect(medida.detalle.map((d) => d.ruta)).toEqual(["/assets/participar-a.js"]);
+    expect(medida.celular).toBe(medida.entrada);
+    expect(informe(medida)).toContain("Pantallas de después del sorteo (/assets/despues-d.js)");
+  });
+
+  it("falla si un import estático vuelve a meter las pantallas de después en la entrada", () => {
+    const dist = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts", "../src/campana/despues.ts"] }]);
+    const medida = medir(dist);
+    expect(medida.problemas).toHaveLength(1);
+    expect(medida.problemas[0]).toContain("participar.html baja /assets/participar-a.js al abrir");
+    expect(informe(medida)).toContain("EL ARMADO CAMBIÓ");
+  });
+
+  it("falla si el HTML precarga el trozo de después aunque esté aparte", () => {
+    const dist = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }, despuesAparte()]);
+    expect(medir(dist).problemas[0]).toContain("participar.html baja /assets/despues-d.js al abrir");
+  });
+
+  it("falla si ningún trozo trae las pantallas de después, y si las trae más de uno", () => {
+    const sinNinguno = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }]);
+    expect(medir(sinNinguno).problemas[0]).toContain("Ningún trozo trae src/campana/despues.ts");
+    const conDos = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }], undefined, [
+      despuesAparte(),
+      { ...despuesAparte(), nombre: "despues-e.js" },
+    ]);
+    expect(medir(conDos).problemas[0]).toContain("está en más de un trozo");
+  });
+
+  it("el trozo de después tiene su propio tope", () => {
+    const dist = armarDist([{ nombre: "participar-a.js", codigo: ruido(500), fuentes: ["../src/participar.ts"] }], undefined, [despuesAparte(60000)]);
+    const medida = medir(dist);
+    expect(medida.despues).toBeGreaterThan(TOPES.despues);
+    expect(excesos(medida).map((e) => e.nombre)).toEqual(["despues"]);
+  });
+
+  it("los topes bajaron con la entrada partida y nunca suben", () => {
     const KB = 1024;
     // La entrada es lo que baja un celular antes de mostrar nada: ese tope es el que manda.
-    expect(TOPES.entrada).toBe(16.2 * KB);
-    expect(TOPES.celular).toBe(30.3 * KB);
+    expect(TOPES.entrada).toBe(15.8 * KB);
+    expect(TOPES.celular).toBe(29.9 * KB);
+    // Las pantallas de después del sorteo las baja todo celular, una vez, apenas pintó la primera.
+    expect(TOPES.despues).toBe(1.4 * KB);
     expect(TOPES.html).toBe(8 * KB);
     expect(TOPES.hoja).toBe(5 * KB);
+    // Los de antes del issue 403: ninguno puede volver a subir hasta ahí.
+    expect(TOPES.entrada).toBeLessThan(16.2 * KB);
+    expect(TOPES.celular).toBeLessThan(30.3 * KB);
   });
 
   it("avisa claro si no hay sitio construido o si falta un trozo", () => {

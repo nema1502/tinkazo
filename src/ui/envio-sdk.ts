@@ -45,9 +45,70 @@ export interface TxArmada {
  *   `tx_insufficient_balance`…).
  */
 export function errorDelDesenlace(d: Exclude<Desenlace, { estado: "entro" } | { estado: "sin-respuesta" }>): Error {
-  if (d.estado === "fallo") return new Error("tx-FAILED");
-  if (d.estado === "vencida") return new Error("tx-EXPIRED");
-  return new Error(`tx-REJECTED ${d.codigo}`);
+  if (d.estado === "fallo") return anotarEntrega(new Error("tx-FAILED"), true);
+  if (d.estado === "vencida") return anotarEntrega(new Error("tx-EXPIRED"), true);
+  return anotarEntrega(new Error(`tx-REJECTED ${d.codigo}`), false);
+}
+
+/**
+ * Anota en un error si la transacción firmada pudo llegar a la red (`entregado`). Es `true` cuando el portero o la red la
+ * tomaron, o cuando no se sabe (un corte, un tope de tiempo, una respuesta perdida, un incierto). Es `false` cuando no salió
+ * nada: se cortó antes de firmar o de entregarla, la persona canceló, falló la billetera, o el portero o la red contestaron
+ * un no al recibirla. Un `true` pisa a un `false` y nunca al revés: ante la duda, pudo llegar. Quien lee el error sin el
+ * dato lo toma como entregado (`grabar-sorteo.ts`). El campo no se enumera: no cambia cómo se compara ni cómo se muestra.
+ */
+export function anotarEntrega<E>(e: E, entregado: boolean): E {
+  if (!e || typeof e !== "object") return e;
+  const previo = (e as { entregado?: unknown }).entregado;
+  if (previo === true || (previo === false && !entregado)) return e;
+  try {
+    Object.defineProperty(e, "entregado", { value: entregado, configurable: true, writable: true, enumerable: false });
+  } catch {
+    /* un error que no se deja anotar queda sin el dato, y sin el dato cuenta como entregado */
+  }
+  return e;
+}
+
+/** Una co-firma de Pollar que no se sabe cómo terminó (`pollar-pending`): es un incierto, así que cuenta como entregada. */
+async function esPendiente(e: unknown): Promise<boolean> {
+  return /pollar-pending/.test((await import("../stellar/errores")).textoDelError(e));
+}
+
+/** Lo que pudo llegar a la red en una entrega (`submitElsewhere`). Las dos marcas solo suben: nada las vuelve a bajar. */
+interface Entrega {
+  /**
+   * Algún envío a la red o al portero pudo quedar: lo tomaron (`PENDING`, `DUPLICATE`), contestó que lo intente más tarde
+   * (`TRY_AGAIN_LATER`, que también puede querer decir que ya entró), contestó algo que no se conoce, se cortó o no volvió
+   * en su tope de tiempo. Solo un `ERROR` al recibirlo dice que ese envío no quedó en ningún lado, y no le quita nada a otro.
+   */
+  algunoPudoQuedar: boolean;
+  /** Pollar la firmó y la mandó de una vez. */
+  porPollar: boolean;
+}
+
+/** El tope de cada envío cuando no se dice otro: el mismo que usa `enviarYConfirmar`. */
+const TOPE_DEL_ENVIO_MS = 10_000;
+
+/**
+ * Un envío a la red o al portero que anota en `entrega` si pudo quedar. `topeMs` es el que le da `enviarYConfirmar`: si no
+ * vuelve antes, se lo da por cortado y pudo quedar, conteste lo que conteste después.
+ */
+function contarEnvio(entrega: Entrega, enviar: () => Promise<RespuestaEnvio>, topeMs: number): () => Promise<RespuestaEnvio> {
+  return async () => {
+    const reloj = setTimeout(() => {
+      entrega.algunoPudoQuedar = true;
+    }, topeMs);
+    try {
+      const r = await enviar();
+      if (r.status !== "ERROR") entrega.algunoPudoQuedar = true;
+      return r;
+    } catch (e) {
+      entrega.algunoPudoQuedar = true;
+      throw e;
+    } finally {
+      clearTimeout(reloj);
+    }
+  };
 }
 
 /** Pasa el valor que devolvió el contrato (un `ScVal`) a JavaScript. */
@@ -93,10 +154,15 @@ const avisarSaturacion = (): void => void import("../stellar/registro-red").then
  * que la red aplica una sola vez.
  */
 export async function firmarYConfirmar(tx: TxArmada, onStep: OnStep, sinRedMs: number, revisar?: () => void): Promise<{ hash: string; desenlace: Desenlace }> {
-  await tx.sign();
-  revisar?.();
+  try {
+    await tx.sign();
+    revisar?.();
+  } catch (e) {
+    // La persona canceló, la billetera falló o la ronda ya no alcanza: no se mandó nada.
+    throw anotarEntrega(e, false);
+  }
   const firmada = tx.signed;
-  if (!firmada) throw new Error("tx-sin-firma");
+  if (!firmada) throw anotarEntrega(new Error("tx-sin-firma"), false);
   return mandarYConfirmar(firmada, onStep, sinRedMs);
 }
 
@@ -227,8 +293,29 @@ async function pollarNoSabe(e: unknown): Promise<boolean> {
  *
  * `antesDeFirmar` es lo mismo para el camino en que paga Pollar y firma y manda de una vez: corre dentro de la billetera, tras
  * la puerta del premio y antes de firmar, porque la lectura de la red de esa puerta gasta margen de la ronda.
+ *
+ * Todo error que sale de acá dice si la transacción firmada pudo llegar a la red (`anotarEntrega`): con eso la grabación del
+ * sorteo sabe si un envío puede seguir vivo, y no lo infiere de los pasos de la pantalla.
  */
-export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento?: IntentoDeSello, opciones: { pagarConMiCuenta?: boolean; yaVolvioAPreguntar?: boolean; antesDeMandar?: () => void; antesDeFirmar?: () => void } = {}): Promise<{ hash: string; value: unknown } | null> {
+export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento?: IntentoDeSello, opciones: OpcionesDeEntrega = {}): Promise<{ hash: string; value: unknown } | null> {
+  const entrega: Entrega = { algunoPudoQuedar: false, porPollar: false };
+  try {
+    return await entregar(tx, onStep, sinRedMs, intento, opciones, entrega);
+  } catch (e) {
+    throw anotarEntrega(e, entrega.algunoPudoQuedar || entrega.porPollar);
+  }
+}
+
+interface OpcionesDeEntrega {
+  pagarConMiCuenta?: boolean;
+  yaVolvioAPreguntar?: boolean;
+  antesDeMandar?: () => void;
+  antesDeFirmar?: () => void;
+  /** Justo antes de que Pollar firme y mande de una vez: un gancho, no un paso de pantalla (lo usa la ficha del sorteo). */
+  alMandar?: () => void;
+}
+
+async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento: IntentoDeSello | undefined, opciones: OpcionesDeEntrega, entrega: Entrega): Promise<{ hash: string; value: unknown } | null> {
   const [{ activeWallet }, { submitsItself }] = await Promise.all([
     import("../stellar/wallet"),
     import("../stellar/wallet-pollar"),
@@ -268,10 +355,16 @@ export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: nu
   if (opciones.pagarConMiCuenta) {
     // Pollar solo firma (sin patrocinio) y la manda esta capa: la misma transacción las veces que haga
     // falta, con el mismo hash. Un fallo al firmar es antes de mandar nada: no hay nada en el aire.
-    const firmada = await firmarSinPatrocinio(tx, wallet);
+    let firmada: Firmada;
+    try {
+      firmada = await firmarSinPatrocinio(tx, wallet);
+    } catch (e) {
+      throw anotarEntrega(e, await esPendiente(e));
+    }
     hash = toHex(firmada.hash());
     venceEn = Number(firmada.timeBounds?.maxTime) || venceEn;
-    enviar = async () => leerEnvio(await server.sendTransaction(firmada as unknown as Parameters<typeof server.sendTransaction>[0]));
+    topeEnvioMs = TOPE_DEL_ENVIO_MS;
+    enviar = contarEnvio(entrega, async () => leerEnvio(await server.sendTransaction(firmada as unknown as Parameters<typeof server.sendTransaction>[0])), topeEnvioMs);
   } else {
     // Quién paga lo dice el portero (`patrocinador.ts`). Sin portero configurado, Pollar, como siempre. Con él
     // y sin respuesta, esto lanza antes de pedirle a la persona que firme nada: cerrado ante la duda.
@@ -287,10 +380,11 @@ export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: nu
       } catch (e) {
         // Con el voto por contenido, un voto que no se sabe cómo terminó es un sello incierto: antes de armar otro se
         // averigua en la red, con el hash de la armada. Sin el voto a mano, como siempre.
-        if (intento && conVoto && /pollar-pending/.test((await import("../stellar/errores")).textoDelError(e))) {
-          throw new (await import("../stellar/envio")).SelloIncierto({ ...intento, ...(propio ? { hash: propio } : {}) }, e);
+        const pendiente = await esPendiente(e);
+        if (intento && conVoto && pendiente) {
+          throw anotarEntrega(new (await import("../stellar/envio")).SelloIncierto({ ...intento, ...(propio ? { hash: propio } : {}) }, e), true);
         }
-        throw e;
+        throw anotarEntrega(e, pendiente);
       }
       // La firma puede haber tardado (el 13 de noviembre de 2026, medio minuto): quien llama mira si todavía vale mandarla.
       // Lo firmado no sale de acá: si no se le entrega al portero, no llega a la red.
@@ -299,10 +393,11 @@ export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: nu
       const xdrFirmado = firmada.toXDR();
       venceEn = Number(firmada.timeBounds?.maxTime) || venceEn;
       hash = propia;
-      topeEnvioMs = (await import("../stellar/patrocinador")).TOPE_PAGO_MS + 5_000;
+      const topeDelPago = (await import("../stellar/patrocinador")).TOPE_PAGO_MS + 5_000;
+      topeEnvioMs = topeDelPago;
       const { esErrorDelPortero, AVISO_DE_ESPERA_MS } = await import("../stellar/patrocinador");
       let hablo = false;
-      enviar = async () => {
+      enviar = contarEnvio(entrega, async () => {
         // Si el portero tarda, la persona lo sabe: "Estamos cubriendo la comisión por vos…", en el lugar de los avisos de la red.
         let aviso: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
           aviso = undefined;
@@ -338,14 +433,22 @@ export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: nu
           }
           throw e;
         }
-      };
+      }, topeDelPago);
     } else {
+      // Pollar firma y manda en una sola llamada y no emite ningún paso mientras corre: quien marca el sorteo
+      // (`grabar-sorteo.ts`) pone su ficha con este gancho, que no es un paso de pantalla, antes de que la transacción pueda estar
+      // en la red. Si no salió nada, el error lo dice (`entregado` en `false`) y esa ficha se quita.
+      opciones.alMandar?.();
       try {
         hash = (await patrocinador.mandar(tx.toXDR(), opciones.antesDeFirmar)).hash;
       } catch (e) {
-        if (intento && (await pollarNoSabe(e))) throw new (await import("../stellar/envio")).SelloIncierto({ ...intento, ...(propio ? { hash: propio } : {}) }, e);
-        throw e;
+        // Pollar firma y manda de una vez: si no sabe si la mandó, pudo llegar. Lo demás (la puerta del premio, una firma que
+        // no se aprobó, sin saldo, la secuencia) es la respuesta de que no salió.
+        const noSabe = await pollarNoSabe(e);
+        if (intento && noSabe) throw anotarEntrega(new (await import("../stellar/envio")).SelloIncierto({ ...intento, ...(propio ? { hash: propio } : {}) }, e), true);
+        throw anotarEntrega(e, noSabe);
       }
+      entrega.porPollar = true;
     }
   }
   onStep("sending", hash);
@@ -363,15 +466,16 @@ export async function submitElsewhere(tx: TxArmada, onStep: OnStep, sinRedMs: nu
       value = await valorNativo(d.valor);
     } catch (sinValor) {
       // Entró y no se pudo leer lo que devolvió: con un sello, nunca "otra ronda" (serían dos).
-      if (intento) throw new SelloIncierto({ ...intento, hash }, sinValor);
-      throw sinValor;
+      if (intento) throw anotarEntrega(new SelloIncierto({ ...intento, hash }, sinValor), true);
+      throw anotarEntrega(sinValor, true);
     }
     onStep("confirmed", hash);
     return { hash, value };
   }
   if (d.estado === "sin-respuesta") {
-    if (intento) throw new SelloIncierto({ ...intento, hash }, d.error);
-    throw Object.assign(new Error("sin-confirmar", { cause: d.error }), { txHash: hash });
+    // Sin respuesta no se sabe nada: pudo llegar, como en `anchor.ts`.
+    if (intento) throw anotarEntrega(new SelloIncierto({ ...intento, hash }, d.error), true);
+    throw anotarEntrega(Object.assign(new Error("sin-confirmar", { cause: d.error }), { txHash: hash }), true);
   }
   // Con el hash de este intento: si entró y falló, el portero dice con él si el sorteo de ESE intento volvió.
   throw Object.assign(errorDelDesenlace(d), { txHash: hash });
