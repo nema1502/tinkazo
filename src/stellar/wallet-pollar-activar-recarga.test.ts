@@ -1,0 +1,611 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Account, Keypair, Networks, Operation, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import type { CosignRequest } from "@pollar/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { almacenEnMemoria, reiniciar } from "./pollar-falso";
+import { candadoDePrueba } from "./candado-de-prueba";
+import { TRAS_EL_VOTO_MS, VOTO_EN_VUELO_MS } from "./activacion-intento";
+
+/** Lo que un voto recuperado sigue en vuelo después de recargar, como mínimo (`VOTO_RECUPERADO_MIN_MS` de wallet-pollar). */
+const VOTO_RECUPERADO_MIN_MS = 20_000;
+/** Las marcas de más de esto se descartan al recuperarlas (`MARCA_VIEJA_MS` de wallet-pollar). */
+const MARCA_VIEJA_MS = 5 * 60_000;
+
+/**
+ * La marca de un voto de activación sobrevive a la recarga de esta pestaña, sin guardar la cuenta. Una billetera nueva
+ * sobre el mismo `sessionStorage` representa esa recarga. El reloj y el kit son los de mentira de las pruebas vecinas,
+ * sin red. La regla comprobada es que el pedido solo se mira durante la ventana del voto, y que después puede votarse
+ * una vez más con el contador y el tope de siempre.
+ */
+
+const h = await vi.hoisted(async () => (await import("./pollar-falso")).estadoPollarFalso());
+
+vi.mock("./config", async (orig) => ({ ...(await orig<typeof import("./config")>()), network: h.red }));
+vi.mock("@pollar/core", async (orig) => {
+  const real = await orig<typeof import("@pollar/core")>();
+  const { clienteFalso } = await import("./pollar-falso");
+  return { ...real, PollarClient: clienteFalso(h) };
+});
+
+const { pollarWallet, MARCAS_DE_LA_CUENTA } = await import("./wallet-pollar");
+const kit = await vi.importActual<typeof import("@pollar/core")>("@pollar/core");
+const kitReal = new kit.CosignManager({
+  api: {} as never,
+  keyManager: {} as never,
+  logger: { debug() {}, info() {}, warn() {}, error() {} } as never,
+  networkPassphrase: () => Networks.PUBLIC,
+  onRequest: () => undefined,
+});
+
+const inmediato = globalThis.setImmediate;
+const T0 = Date.parse("2026-12-08T12:00:00.000Z");
+const patrocinador = Keypair.random();
+const persona = Keypair.random();
+const P = persona.publicKey();
+const SUB = "sub-org-de-ana";
+
+type Pedido = Record<string, unknown> & { id: string };
+type Billetera = typeof pollarWallet;
+
+function buena(): Transaction {
+  const b = new TransactionBuilder(new Account(patrocinador.publicKey(), "1"), { fee: "300", networkPassphrase: Networks.PUBLIC });
+  b.addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: P }));
+  b.addOperation(Operation.createAccount({ destination: P, startingBalance: "0" }));
+  b.addOperation(Operation.endSponsoringFutureReserves({ source: P }));
+  const tx = b.setTimeout(300).build();
+  tx.sign(patrocinador);
+  return tx;
+}
+
+function pedidoDe(tx: Transaction): Pedido {
+  return {
+    id: "pedido-1",
+    kind: "TX",
+    network: "STELLAR",
+    status: "PENDING",
+    intent: "account_create",
+    operation: "create_account",
+    account: P,
+    signWith: P,
+    appPaysFee: true,
+    refreshable: true,
+    unsignedPayload: tx.toXDR(),
+    payloadHash: Buffer.from(tx.hash()).toString("hex"),
+    activityId: null,
+    subOrgId: SUB,
+    createdAt: "2026-11-10T23:30:00.000Z",
+    expiresAt: "2026-11-11T23:30:00.000Z",
+  };
+}
+
+const aprobado = (p: Pedido): Pedido => ({ ...p, status: "APPROVED", activityId: "actividad-1", submit: { hash: "abc", status: "SUCCESS" } });
+const nunca = <T>(): Promise<T> => new Promise<T>(() => undefined);
+
+interface Seguida<T> {
+  listo: boolean;
+  valor?: T;
+  error?: unknown;
+}
+function seguir<T>(p: Promise<T>): Seguida<T> {
+  const estado: Seguida<T> = { listo: false };
+  p.then(
+    (v) => Object.assign(estado, { listo: true, valor: v }),
+    (e: unknown) => Object.assign(estado, { listo: true, error: e }),
+  );
+  return estado;
+}
+async function hastaQue(cond: () => boolean, que: string): Promise<void> {
+  for (let i = 0; i < 100_000 && !cond(); i++) await new Promise<void>((r) => inmediato(() => r()));
+  expect(cond(), que).toBe(true);
+}
+
+let pedido: Pedido;
+let refrescado: Pedido | null;
+let nuevas: Billetera[];
+
+const veces = (nombre: string): number => h.llamadas.filter((n) => n === nombre).length;
+const votosFallados = (): string | null => sessionStorage.getItem(MARCAS_DE_LA_CUENTA.votos);
+const votosGuardados = (): string | null => sessionStorage.getItem(MARCAS_DE_LA_CUENTA.votados);
+/** La marca sin el resumen de la cuenta (`c`), que es lo que no depende de la dirección de prueba. */
+const sinResumen = (texto: string | null): string | null => {
+  if (texto === null) return null;
+  const m = JSON.parse(texto) as Record<string, Record<string, unknown>>;
+  for (const v of Object.values(m)) delete v.c;
+  return JSON.stringify(m);
+};
+const marca = (en: unknown, contado = false): string => JSON.stringify({ "pedido-1": { en, contado } });
+
+function billeteraRecargada(): Billetera {
+  // La clase no se exporta: su constructor público basta para armar otra billetera sin cambiar la API del sitio.
+  const nueva = Reflect.construct(pollarWallet.constructor, []) as Billetera;
+  nueva.address = P;
+  nuevas.push(nueva);
+  return nueva;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(T0);
+  reiniciar(h);
+  nuevas = [];
+  vi.stubEnv("VITE_POLLAR_PUBLISHABLE_KEY_MAINNET", "pub_mainnet_prueba");
+  vi.stubGlobal("sessionStorage", almacenEnMemoria());
+  vi.stubGlobal("localStorage", almacenEnMemoria());
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  Object.defineProperty(navigator, "locks", { value: candadoDePrueba().locks, configurable: true, writable: true });
+  h.billetera = { address: P, provisioning: "CREATING", existsOnStellar: false };
+  pollarWallet.address = P;
+  pedido = pedidoDe(buena());
+  refrescado = null;
+  h.impl.pending = async () => [structuredClone(pedido)];
+  h.impl.refresh = async (id: string) => {
+    refrescado = { ...structuredClone(pedido), id };
+    return refrescado;
+  };
+  h.impl["recovery.status"] = async () => ({
+    required: true,
+    configured: false,
+    subOrgId: SUB,
+    email: { address: null, verified: false },
+    passkeys: [],
+    devices: [],
+  });
+  h.impl.verify = (r: CosignRequest) => kitReal.verify(r);
+  h.impl.relay = async () => ({ status: 200, body: {}, request: aprobado(refrescado ?? pedido) });
+  h.impl.get = async (id: string) => aprobado({ ...pedido, id });
+});
+
+afterEach(async () => {
+  expect(h.llamadas).not.toContain("approve");
+  expect(h.llamadas).not.toContain("reject");
+  expect(h.llamadas).not.toContain("cancel");
+  await pollarWallet.disconnect();
+  for (const billetera of nuevas.splice(0)) await billetera.disconnect();
+  Reflect.deleteProperty(navigator, "locks");
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("el voto anotado sobrevive a la recarga", () => {
+  it("la respuesta se pierde y la billetera nueva solo mira el pedido, sin votar otra vez", async () => {
+    h.impl.relay = () => nunca();
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const primera = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    // La marca ya está cuando sale el voto, no cuando llega una respuesta que puede perderse.
+    expect(sinResumen(votosGuardados())).toBe(marca(T0));
+    expect(votosGuardados()).not.toContain(P);
+    expect(votosGuardados()).not.toContain(SUB);
+    await vi.advanceTimersByTimeAsync(TRAS_EL_VOTO_MS);
+    expect(primera.valor).toBe("pendiente");
+
+    const recargada = billeteraRecargada();
+    const segunda = seguir(recargada.activarCuenta());
+    await hastaQue(() => segunda.listo, "termina después de recargar");
+    expect(segunda.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(1);
+    expect(veces("refresh")).toBe(1);
+    expect(veces("get")).toBe(1);
+    expect(votosFallados()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS - TRAS_EL_VOTO_MS);
+    h.impl.relay = async () => ({ status: 200, body: {}, request: aprobado(refrescado ?? pedido) });
+    h.impl.get = async (id: string) => aprobado({ ...pedido, id });
+    const despues = seguir(recargada.activarCuenta());
+    await hastaQue(() => despues.listo, "vota después de la ventana");
+    expect(despues.valor).toBe("activada");
+    expect(veces("relay")).toBe(2);
+    expect(votosFallados()).toBe("1");
+    expect(votosGuardados()).toBeNull();
+  });
+
+  it("pasados los 65 segundos vota otra vez y el corte ya contado no suma dos veces", async () => {
+    let vez = 0;
+    h.impl.relay = async () => {
+      if (++vez === 1) throw new kit.PollarNetworkError("Request timed out after 60000ms");
+      return { status: 200, body: {}, request: aprobado(refrescado ?? pedido) };
+    };
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const primera = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => primera.listo, "termina el voto cortado");
+    expect(primera.valor).toBe("pendiente");
+    expect(votosFallados()).toBe("1");
+    expect(sinResumen(votosGuardados())).toBe(marca(T0, true));
+
+    const recargada = billeteraRecargada();
+    const dentro = seguir(recargada.activarCuenta());
+    await hastaQue(() => dentro.listo, "mira dentro de la ventana");
+    expect(veces("relay")).toBe(1);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+
+    h.impl.get = async (id: string) => aprobado({ ...pedido, id });
+    const despues = seguir(recargada.activarCuenta());
+    await hastaQue(() => despues.listo, "vota después de la ventana");
+    expect(despues.valor).toBe("activada");
+    expect(veces("relay")).toBe(2);
+    // El primer corte ya había contado antes de recargar: soltar su marca no lo cuenta otra vez.
+    expect(votosFallados()).toBe("1");
+    expect(votosGuardados()).toBeNull();
+  });
+
+  it("una marca vencida que todavía no contó llega al tope sin votar otra vez, 20 segundos después de recargar", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votos, "1");
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - VOTO_EN_VUELO_MS));
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    // Recién recargada, un voto que por su hora ya venció cuenta como en vuelo: se mira y no se vota.
+    const primera = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => primera.listo, "mira recién recargada");
+    expect(primera.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(0);
+    expect(votosFallados()).toBe("1");
+    await vi.advanceTimersByTimeAsync(VOTO_RECUPERADO_MIN_MS);
+    const r = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r.listo, "termina en el tope");
+    expect(r.error).toBeInstanceOf(Error);
+    expect((r.error as Error).message).toBe("pollar-activacion-tope");
+    expect(votosFallados()).toBe("2");
+    expect(votosGuardados()).toBeNull();
+    expect(veces("relay")).toBe(0);
+  });
+
+  it.each([T0 + 120_000, "ilegible"])("con la hora guardada %s no vota", async (en) => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(en));
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const r = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r.listo, "termina mirando");
+    expect(r.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(0);
+    expect(veces("refresh")).toBe(0);
+    expect(votosFallados()).toBeNull();
+    expect(pollarWallet.hayVotoDeActivacionEnCurso()).toBe(true);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    // La primera recuperación fija la hora inválida o futura: no empieza una ventana nueva en cada lectura.
+    expect(pollarWallet.hayVotoDeActivacionEnCurso()).toBe(false);
+  });
+
+  it("activar y el rechazo del proveedor antes de mandar borran la marca", async () => {
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
+    expect(votosGuardados()).toBeNull();
+
+    h.billetera = { address: P, provisioning: "CREATING", existsOnStellar: false };
+    h.impl.relay = async () => {
+      throw new kit.PollarApiError("SDK_COSIGN_DEVICE_NOT_ENROLLED", { code: "SDK_COSIGN_DEVICE_NOT_ENROLLED" });
+    };
+    const recargada = billeteraRecargada();
+    const r = seguir(recargada.activarCuenta());
+    await hastaQue(() => r.listo, "termina el rechazo");
+    expect(r.error).toBeInstanceOf(Error);
+    expect(votosGuardados()).toBeNull();
+  });
+
+  it("cerrar sesión borra la marca", async () => {
+    h.impl.relay = () => nunca();
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    expect(sinResumen(votosGuardados())).toBe(marca(T0));
+    await pollarWallet.disconnect();
+    expect(votosGuardados()).toBeNull();
+  });
+
+  it("con sessionStorage y localStorage que lanzan, la activación sigue en memoria y no se bloquea", async () => {
+    const roto: Storage = {
+      get length(): number {
+        throw new Error("sin almacenamiento");
+      },
+      clear(): never {
+        throw new Error("sin almacenamiento");
+      },
+      getItem(): never {
+        throw new Error("sin almacenamiento");
+      },
+      key(): never {
+        throw new Error("sin almacenamiento");
+      },
+      removeItem(): never {
+        throw new Error("sin almacenamiento");
+      },
+      setItem(): never {
+        throw new Error("sin almacenamiento");
+      },
+    };
+    vi.stubGlobal("sessionStorage", roto);
+    vi.stubGlobal("localStorage", roto);
+    await expect(pollarWallet.activarCuenta()).resolves.toBe("activada");
+    expect(veces("relay")).toBe(1);
+  });
+});
+
+describe("los bordes de la marca", () => {
+  it("sin Object.hasOwn (iOS anterior a 15.4) la activación anda y borra la marca", async () => {
+    // Quitarlo del todo rompe al propio Vitest, que lo usa por dentro: para el código de `src/` (menos las pruebas) no
+    // existe y lanza lo que lanzaría un iOS viejo; para el resto sigue andando. Cuenta las llamadas que vienen de `src/`.
+    const original = Object.hasOwn;
+    let desdeSrc = 0;
+    const senuelo = (o: object, k: PropertyKey): boolean => {
+      const pila = (new Error().stack ?? "").split(String.fromCharCode(10));
+      if (pila.some((l) => /[\\/]src[\\/]/.test(l) && !/\.test\./.test(l) && !/node_modules/.test(l))) {
+        desdeSrc++;
+        throw new TypeError("Object.hasOwn is not a function");
+      }
+      return original(o, k);
+    };
+    Object.defineProperty(Object, "hasOwn", { value: senuelo, configurable: true, writable: true });
+    try {
+      const r = seguir(pollarWallet.activarCuenta());
+      await hastaQue(() => r.listo, "termina sin Object.hasOwn");
+      expect(r.error).toBeUndefined();
+      expect(r.valor).toBe("activada");
+      expect(veces("relay")).toBe(1);
+      expect(votosGuardados()).toBeNull();
+      // Recuperar una marca y soltarla por un voto que no entró tampoco lo necesita.
+      sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 10_000, true));
+      expect(billeteraRecargada().hayVotoDeActivacionEnCurso()).toBe(true);
+      // El señuelo siguió puesto durante toda la activación, y ningún código de `src/` lo llamó.
+      expect(Object.hasOwn).toBe(senuelo);
+      expect(desdeSrc).toBe(0);
+    } finally {
+      Object.defineProperty(Object, "hasOwn", { value: original, configurable: true, writable: true });
+    }
+  });
+
+  it("un salto de la hora hacia adelante entre el voto y la recarga no permite un segundo voto", async () => {
+    // El voto salió hace instantes, pero la hora de pared de la recarga ya corrió 100 s.
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 100_000));
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const recargada = billeteraRecargada();
+    const mirando = seguir(recargada.activarCuenta());
+    await hastaQue(() => mirando.listo, "termina mirando");
+    expect(mirando.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(0);
+    // Sigue en vuelo hasta 20 s después de la recarga, y la marca quedó con esa edad: otra recarga no la alarga.
+    await vi.advanceTimersByTimeAsync(VOTO_RECUPERADO_MIN_MS - 1);
+    const otraRecarga = billeteraRecargada();
+    expect(otraRecarga.hayVotoDeActivacionEnCurso()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(billeteraRecargada().hayVotoDeActivacionEnCurso()).toBe(false);
+  });
+
+  it("una hora ilegible se reescribe con la de ahora y vence aunque se recargue", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca("ilegible"));
+    expect(billeteraRecargada().hayVotoDeActivacionEnCurso()).toBe(true);
+    expect(JSON.parse(votosGuardados() ?? "{}")).toMatchObject({ "pedido-1": { en: T0, contado: false, recuperado: true } });
+
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(billeteraRecargada().hayVotoDeActivacionEnCurso()).toBe(true);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(billeteraRecargada().hayVotoDeActivacionEnCurso()).toBe(false);
+  });
+
+  it("una marca de un pedido que ya no existe se descarta al leer la cuenta pasada su ventana", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-viejo": { en: T0 - 5_000, contado: false } }));
+    const recargada = billeteraRecargada();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
+    // Dentro de su ventana la ausencia del pedido no lo suelta.
+    expect((await recargada.estadoOficial()).activacion).toBe("preparando");
+    expect(votosGuardados()).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    expect((await recargada.estadoOficial()).activacion).toBe("falta");
+    expect(votosGuardados()).toBeNull();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+  });
+
+  it("una lista de pendientes que omite el pedido una vez no suelta el voto ni deja votar otra vez", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 5_000));
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const recargada = billeteraRecargada();
+    h.impl.pending = async () => [];
+    expect((await recargada.estadoOficial()).activacion).toBe("preparando");
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
+    h.impl.pending = async () => [structuredClone(pedido)];
+    const r = seguir(recargada.activarCuenta());
+    await hastaQue(() => r.listo, "mira sin votar");
+    expect(r.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(0);
+    expect(votosGuardados()).not.toBeNull();
+  });
+
+  it("otra pestaña, con otro sessionStorage y el mismo localStorage, no vota mientras el voto está en vuelo", async () => {
+    h.impl.relay = () => nunca();
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota la primera pestaña");
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBe(votosGuardados());
+    expect(sinResumen(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados))).toBe(marca(T0));
+
+    // La recarga de la primera pestaña pierde su candado: la otra pestaña tiene su propio almacén de pestaña.
+    Object.defineProperty(navigator, "locks", { value: candadoDePrueba().locks, configurable: true, writable: true });
+    vi.stubGlobal("sessionStorage", almacenEnMemoria());
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const otra = billeteraRecargada();
+    const r = seguir(otra.activarCuenta());
+    await hastaQue(() => r.listo, "la otra pestaña solo mira");
+    expect(r.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(1);
+    expect(otra.hayVotoDeActivacionEnCurso()).toBe(true);
+  });
+
+  it("cerrar sesión borra la marca compartida", async () => {
+    h.impl.relay = () => nunca();
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).not.toBeNull();
+    await pollarWallet.disconnect();
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
+    expect(votosGuardados()).toBeNull();
+  });
+
+  it("la marca compartida más reciente gana y un voto que ya contó en una de las dos cuenta como contado", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 40_000, false));
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 10_000, true));
+    const recargada = billeteraRecargada();
+    expect(recargada.votoDeActivacionFalta()).toBe(VOTO_EN_VUELO_MS - 10_000);
+    const guardado = JSON.parse(votosGuardados() ?? "{}") as Record<string, { contado: boolean }>;
+    expect(guardado["pedido-1"]?.contado).toBe(true);
+  });
+
+  it("una marca de más de cinco minutos que no contó suma su voto fallado y frena en el tope", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votos, "1");
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - MARCA_VIEJA_MS - 1));
+    // Sin acotar: vuelve vencida, no en vuelo.
+    expect(billeteraRecargada().hayVotoDeActivacionEnCurso()).toBe(false);
+    const r = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r.listo, "termina en el tope");
+    expect((r.error as Error).message).toBe("pollar-activacion-tope");
+    expect(votosFallados()).toBe("2");
+    expect(votosGuardados()).toBeNull();
+    expect(veces("relay")).toBe(0);
+  });
+
+  it("una marca de más de cinco minutos que ya contó no suma otra vez y deja votar", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votos, "1");
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - MARCA_VIEJA_MS - 1, true));
+    const r = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => r.listo, "vota otra vez");
+    expect(r.valor).toBe("activada");
+    expect(veces("relay")).toBe(1);
+    expect(votosFallados()).toBe("1");
+  });
+
+  it("un voto que esta página soltó no vuelve aunque la marca no se pueda borrar", async () => {
+    const base = almacenEnMemoria();
+    base.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-viejo": { en: T0 - 5_000, contado: false } }));
+    const roto: Storage = Object.assign(base, {
+      removeItem: (): never => {
+        throw new Error("sin almacenamiento");
+      },
+      setItem: (): never => {
+        throw new Error("sin almacenamiento");
+      },
+    });
+    vi.stubGlobal("sessionStorage", roto);
+    vi.stubGlobal("localStorage", roto);
+    const recargada = billeteraRecargada();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
+    // El pedido ya no está y su ventana pasó: se suelta, y la marca que no se pudo borrar no lo trae de vuelta.
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    expect((await recargada.estadoOficial()).activacion).toBe("falta");
+    expect(base.getItem(MARCAS_DE_LA_CUENTA.votados)).not.toBeNull();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(recargada.votoDeActivacionFalta()).toBe(0);
+  });
+
+  it("votoDeActivacionFalta dice cuánto falta para que venza el voto recuperado", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 100_000));
+    const recargada = billeteraRecargada();
+    expect(recargada.votoDeActivacionFalta()).toBe(VOTO_RECUPERADO_MIN_MS);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(recargada.votoDeActivacionFalta()).toBe(VOTO_RECUPERADO_MIN_MS - 5_000);
+    await vi.advanceTimersByTimeAsync(VOTO_RECUPERADO_MIN_MS);
+    expect(recargada.votoDeActivacionFalta()).toBe(0);
+  });
+
+  it("wallet-pollar.ts no llama a Object.hasOwn: no existe en iOS anterior a 15.4", () => {
+    const fuente = readFileSync(resolve(__dirname, "wallet-pollar.ts"), "utf8");
+    const sinComentarios = fuente
+      .split(String.fromCharCode(10))
+      .filter((l) => !/^\s*(\/\/|\/?\*)/.test(l))
+      .join(String.fromCharCode(10));
+    expect(sinComentarios).not.toMatch(/Object\.hasOwn\s*\(/);
+  });
+
+  it("cerrar sesión borra también la marca recuperada tras una recarga", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 5_000));
+    const recargada = billeteraRecargada();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
+    await recargada.disconnect();
+    expect(votosGuardados()).toBeNull();
+  });
+});
+
+describe("la pantalla y las marcas de otra cuenta o de otra sesión", () => {
+  const OTRA = Keypair.random().publicKey();
+
+  it("recargada con un voto vigente, lee sin votar y ve la cuenta apenas aparece, antes de que venza el voto", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 5_000));
+    const recargada = billeteraRecargada();
+    expect((await recargada.estadoOficial()).activacion).toBe("preparando");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await recargada.estadoOficial()).activacion).toBe("preparando");
+    expect(recargada.votoDeActivacionFalta()).toBeGreaterThan(0);
+    // A los 10 s la cuenta aparece, con el voto todavía en su ventana.
+    await vi.advanceTimersByTimeAsync(5_000);
+    h.billetera = { address: P, provisioning: "READY", existsOnStellar: true };
+    expect((await recargada.estadoOficial()).activacion).toBe("lista");
+    expect(veces("relay")).toBe(0);
+    expect(veces("refresh")).toBe(0);
+    expect(votosGuardados()).toBeNull();
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
+  });
+
+  it("la marca lleva un resumen de la cuenta y no la dirección", async () => {
+    h.impl.relay = () => nunca();
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    const crudo = localStorage.getItem(MARCAS_DE_LA_CUENTA.votados) ?? "";
+    expect(crudo).not.toContain(P);
+    expect(JSON.parse(crudo)["pedido-1"].c).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  it("el voto de otra cuenta del mismo navegador no deja esta en preparando ni se recupera", async () => {
+    h.impl.relay = () => nunca();
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota la primera cuenta");
+    const guardada = localStorage.getItem(MARCAS_DE_LA_CUENTA.votados);
+    vi.stubGlobal("sessionStorage", almacenEnMemoria());
+    const deOtra = billeteraRecargada();
+    deOtra.address = OTRA;
+    expect(deOtra.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(deOtra.votoDeActivacionFalta()).toBe(0);
+    // Su marca sigue donde estaba para la otra cuenta.
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBe(guardada);
+    // La primera cuenta, desde otra pestaña, sí la ve.
+    const lamisma = billeteraRecargada();
+    expect(lamisma.hayVotoDeActivacionEnCurso()).toBe(true);
+  });
+
+  it("una marca de la memoria compartida de más de cinco minutos se descarta sin contar un voto fallado", async () => {
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - MARCA_VIEJA_MS - 1));
+    const recargada = billeteraRecargada();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
+    const r = seguir(recargada.activarCuenta());
+    await hastaQue(() => r.listo, "vota");
+    expect(r.valor).toBe("activada");
+    expect(veces("relay")).toBe(1);
+    expect(votosFallados()).toBeNull();
+  });
+
+  it("una pestaña con la sesión ya cerrada no vuelve a escribir su marca en la compartida", async () => {
+    // La primera pestaña cierra sesión: borra la compartida y deja la hora del cierre. La otra pestaña conserva su marca.
+    localStorage.setItem("tinkazo.cl.votados-cierre", String(T0));
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 5_000));
+    const otra = billeteraRecargada();
+    expect(otra.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(otra.votoDeActivacionFalta()).toBe(0);
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
+    // Un voto de después del cierre sí se anota y se comparte.
+    h.impl.relay = () => nunca();
+    seguir(otra.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota tras el cierre");
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).not.toBeNull();
+  });
+
+  it("cerrar sesión deja la hora del cierre y borra la marca compartida", async () => {
+    h.impl.relay = () => nunca();
+    seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => veces("relay") === 1, "vota");
+    await pollarWallet.disconnect();
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
+    expect(Number(localStorage.getItem("tinkazo.cl.votados-cierre"))).toBeGreaterThan(0);
+  });
+});
