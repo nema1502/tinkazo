@@ -72,7 +72,14 @@ fn seal_assigns_sequential_ids_and_stores_the_raffle() {
     let client = TinkazoRaffleClient::new(&env, &contract_id);
 
     assert_eq!(client.next_id(), 1);
-    let id = client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &3, &ROUND, &meta(&env));
+    let id = client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &3,
+        &ROUND,
+        &meta(&env),
+    );
     assert_eq!(id, 1);
     // La autorización del organizador se exigió en esta invocación.
     assert_eq!(env.auths()[0].0, organizer);
@@ -98,7 +105,14 @@ fn seal_assigns_sequential_ids_and_stores_the_raffle() {
 fn seal_emits_sealed_event() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &ROUND,
+        &meta(&env),
+    );
     let expected = Sealed {
         raffle_id: 1,
         organizer: organizer.clone(),
@@ -107,7 +121,10 @@ fn seal_emits_sealed_event() {
         num_winners: 1,
         round: ROUND,
     };
-    assert_eq!(env.events().all(), std::vec![expected.to_xdr(&env, &contract_id)]);
+    assert_eq!(
+        env.events().all(),
+        std::vec![expected.to_xdr(&env, &contract_id)]
+    );
 }
 
 #[test]
@@ -135,12 +152,26 @@ fn seal_rejects_invalid_inputs() {
     );
     let long = "x".repeat(161);
     assert_eq!(
-        client.try_seal(&organizer, &h, &5, &1, &ROUND, &String::from_str(&env, &long)),
+        client.try_seal(
+            &organizer,
+            &h,
+            &5,
+            &1,
+            &ROUND,
+            &String::from_str(&env, &long)
+        ),
         Err(Ok(Error::MetaTooLong))
     );
     let exact = "x".repeat(160);
     assert!(client
-        .try_seal(&organizer, &h, &5, &1, &ROUND, &String::from_str(&env, &exact))
+        .try_seal(
+            &organizer,
+            &h,
+            &5,
+            &1,
+            &ROUND,
+            &String::from_str(&env, &exact)
+        )
         .is_ok());
 }
 
@@ -168,7 +199,9 @@ fn seal_enforces_round_window() {
     // Primera ronda que nace a los 30 s o después: aceptada.
     let ok_round = drand::round_at(now + MIN_LEAD_SECS + PERIOD_MARGIN);
     assert!(drand::round_time(ok_round) >= now + MIN_LEAD_SECS);
-    assert!(client.try_seal(&organizer, &h, &5, &1, &ok_round, &m).is_ok());
+    assert!(client
+        .try_seal(&organizer, &h, &5, &1, &ok_round, &m)
+        .is_ok());
     // Más de 30 días: demasiado lejos.
     let far = drand::round_at(now + MAX_LEAD_SECS + 60);
     assert_eq!(
@@ -185,7 +218,14 @@ const PERIOD_MARGIN: u64 = drand::PERIOD;
 fn draw_verifies_the_real_quicknet_signature_and_records_the_result() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &3, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &3,
+        &ROUND,
+        &meta(&env),
+    );
 
     env.ledger().set_timestamp(ROUND_TIME + 5);
     env.ledger().set_sequence_number(1_024);
@@ -237,7 +277,10 @@ fn select_matches_cross_language_vectors() {
         )
     );
     assert_eq!(select::select(&env, &r, &h, 18, 1), to_vec(&env, &[4]));
-    assert_eq!(select::select(&env, &r, &h, 18, 3), to_vec(&env, &[4, 11, 3]));
+    assert_eq!(
+        select::select(&env, &r, &h, 18, 3),
+        to_vec(&env, &[4, 11, 3])
+    );
     assert_eq!(
         select::select(&env, &r, &h, 18, 5),
         to_vec(&env, &[4, 11, 3, 17, 0])
@@ -260,7 +303,14 @@ fn select_matches_cross_language_vectors() {
 fn draw_emits_drawn_event() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &ROUND,
+        &meta(&env),
+    );
     env.ledger().set_timestamp(ROUND_TIME);
     let draw = client.draw(&1, &sig_uncompressed(&env));
     let expected = Drawn {
@@ -269,14 +319,24 @@ fn draw_emits_drawn_event() {
         randomness: expected_randomness(&env),
         winners: draw.winners.clone(),
     };
-    assert_eq!(env.events().all(), std::vec![expected.to_xdr(&env, &contract_id)]);
+    assert_eq!(
+        env.events().all(),
+        std::vec![expected.to_xdr(&env, &contract_id)]
+    );
 }
 
 #[test]
 fn draw_rejects_before_the_round_exists() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &ROUND,
+        &meta(&env),
+    );
     env.ledger().set_timestamp(ROUND_TIME - 1);
     assert_eq!(
         client.try_draw(&1, &sig_uncompressed(&env)),
@@ -288,7 +348,14 @@ fn draw_rejects_before_the_round_exists() {
 fn draw_rejects_a_valid_point_that_is_not_the_round_signature() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &ROUND,
+        &meta(&env),
+    );
     env.ledger().set_timestamp(ROUND_TIME + 3);
     assert_eq!(
         client.try_draw(&1, &g1_generator(&env)),
@@ -303,7 +370,14 @@ fn draw_rejects_the_signature_of_another_round() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
     // Sellado contra la ronda siguiente: la firma de ROUND no sirve.
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &(ROUND + 1), &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &(ROUND + 1),
+        &meta(&env),
+    );
     env.ledger().set_timestamp(ROUND_TIME + 10);
     assert_eq!(
         client.try_draw(&1, &sig_uncompressed(&env)),
@@ -315,7 +389,14 @@ fn draw_rejects_the_signature_of_another_round() {
 fn draw_only_once_and_only_existing_raffles() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &ROUND,
+        &meta(&env),
+    );
     env.ledger().set_timestamp(ROUND_TIME + 3);
     client.draw(&1, &sig_uncompressed(&env));
     assert_eq!(
@@ -332,7 +413,14 @@ fn draw_only_once_and_only_existing_raffles() {
 fn draw_needs_no_authorization() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &ROUND,
+        &meta(&env),
+    );
     env.ledger().set_timestamp(ROUND_TIME + 3);
     client.draw(&1, &sig_uncompressed(&env));
     assert!(env.auths().is_empty());
@@ -345,7 +433,14 @@ fn extend_works_for_existing_raffles_only() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
     assert_eq!(client.try_extend(&1), Err(Ok(Error::NotFound)));
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &ROUND,
+        &meta(&env),
+    );
     client.extend(&1);
     env.ledger().set_timestamp(ROUND_TIME + 3);
     client.draw(&1, &sig_uncompressed(&env));
@@ -361,7 +456,14 @@ fn ttl_de(env: &Env, contract_id: &Address, clave: DataKey) -> u32 {
 fn las_entradas_del_sorteo_viven_120_dias_y_extend_las_renueva_bajo_los_30() {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &SAMPLE_COUNT, &1, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &SAMPLE_COUNT,
+        &1,
+        &ROUND,
+        &meta(&env),
+    );
     // La red de pruebas las crea con un mínimo bajo; el contrato las deja en 120 días.
     assert_eq!(
         ttl_de(&env, &contract_id, DataKey::Raffle(1)),
@@ -517,7 +619,14 @@ fn winners_digest(env: &Env, winners: &Vec<u32>) -> BytesN<32> {
 fn sorteo_con(count: u32, k: u32) -> (Env, Draw) {
     let (env, contract_id, organizer) = setup();
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &count, &k, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &count,
+        &k,
+        &ROUND,
+        &meta(&env),
+    );
     env.ledger().set_timestamp(ROUND_TIME + 5);
     let draw = client.draw(&1, &sig_uncompressed(&env));
     (env, draw)
@@ -596,7 +705,14 @@ fn seal_accepts_the_cap_and_rejects_one_more() {
 
     // Uno más: por el tope, aunque las entradas alcancen.
     assert_eq!(
-        client.try_seal(&organizer, &h, &ENTRADAS_LARGAS, &(MAX_WINNERS + 1), &ROUND, &m),
+        client.try_seal(
+            &organizer,
+            &h,
+            &ENTRADAS_LARGAS,
+            &(MAX_WINNERS + 1),
+            &ROUND,
+            &m
+        ),
         Err(Ok(Error::BadWinnerCount))
     );
     // Y por las entradas, aunque el tope alcance.
@@ -709,7 +825,14 @@ fn medir_draw(count: u32, k: u32, wasm: Option<&[u8]>) -> Costo {
     let contract_id = registrar(&env, wasm);
     let organizer = Address::generate(&env);
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &count, &k, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &count,
+        &k,
+        &ROUND,
+        &meta(&env),
+    );
     env.ledger().set_timestamp(ROUND_TIME + 5);
     let draw = client.draw(&1, &sig_uncompressed(&env));
     let r = env.cost_estimate().resources();
@@ -732,7 +855,14 @@ fn medir_seal(count: u32, k: u32, wasm: Option<&[u8]>) -> Costo {
     let contract_id = registrar(&env, wasm);
     let organizer = Address::generate(&env);
     let client = TinkazoRaffleClient::new(&env, &contract_id);
-    client.seal(&organizer, &list_hash(&env), &count, &k, &ROUND, &meta(&env));
+    client.seal(
+        &organizer,
+        &list_hash(&env),
+        &count,
+        &k,
+        &ROUND,
+        &meta(&env),
+    );
     let r = env.cost_estimate().resources();
     Costo {
         instrucciones: r.instructions,
@@ -756,7 +886,14 @@ fn imprimir_tabla(titulo: &str, wasm: Option<&[u8]>) -> std::vec::Vec<(u32, u32,
     std::println!("\n{titulo}");
     std::println!(
         "{:>9} {:>13} | {:>13} {:>10} | {:>8} {:>12} {:>16} {:>10}",
-        "ganadores", "participantes", "instrucciones", "memoria", "Draw (B)", "escritos (B)", "renta (ledger-B)", "evento (B)"
+        "ganadores",
+        "participantes",
+        "instrucciones",
+        "memoria",
+        "Draw (B)",
+        "escritos (B)",
+        "renta (ledger-B)",
+        "evento (B)"
     );
     let mut filas = std::vec::Vec::new();
     for (k, count) in [
@@ -772,7 +909,14 @@ fn imprimir_tabla(titulo: &str, wasm: Option<&[u8]>) -> std::vec::Vec<(u32, u32,
         let c = medir_draw(count, k, wasm);
         std::println!(
             "{:>9} {:>13} | {:>13} {:>10} | {:>8} {:>12} {:>16} {:>10}",
-            k, count, c.instrucciones, c.memoria, c.bytes_draw, c.bytes_escritos, c.renta_ledger_bytes, c.evento_bytes
+            k,
+            count,
+            c.instrucciones,
+            c.memoria,
+            c.bytes_draw,
+            c.bytes_escritos,
+            c.renta_ledger_bytes,
+            c.evento_bytes
         );
         filas.push((k, count, c));
     }
@@ -847,7 +991,13 @@ fn peor_semilla_de_la_seleccion_con_el_tope_de_ganadores() {
     let mut budget = env.cost_estimate().budget();
 
     budget.reset_unlimited();
-    let _ = select::select(&env, &expected_randomness(&env), &h, MAX_WINNERS, MAX_WINNERS);
+    let _ = select::select(
+        &env,
+        &expected_randomness(&env),
+        &h,
+        MAX_WINNERS,
+        MAX_WINNERS,
+    );
     let real = budget.cpu_instruction_cost() as i64;
 
     let mut peor = 0i64;
