@@ -1350,15 +1350,15 @@ export function toCsv(organizer: string): string {
   ];
   // Una planilla toma por fórmula lo que empieza con =, +, -, @, una tabulación o un retorno de carro, y la ejecuta al abrir
   // el archivo. En un sorteo cuya lista sellada tiene alguna línea de persona, el nombre de quien ganó lo eligió cada
-  // persona en su cuenta: ahí esos valores llevan un apóstrofo adelante, en todas las columnas, y la planilla los lee como
-  // texto. Un sorteo sin líneas da el archivo de siempre, letra por letra.
+  // persona en su cuenta: solo esa celda lleva un apóstrofo adelante si empieza así, y la planilla la lee como texto. Un
+  // sorteo sin líneas da el archivo de siempre, letra por letra.
   const qBase = (v: string | number | undefined, conLineas: boolean): string => {
     const s = String(v ?? "");
     return `"${(conLineas && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
   };
   const rows = historyOf(organizer).map((e) => {
     const conLineas = (e.names ?? []).some((n) => esLineaDePersona(n));
-    const q = (v: string | number | undefined): string => qBase(v, conLineas);
+    const q = (v: string | number | undefined): string => qBase(v, false);
     return [
       q(e.id ?? ""),
       q(new Date(e.sealedAt * 1000).toISOString()),
@@ -1368,7 +1368,7 @@ export function toCsv(organizer: string): string {
       // Sin nombres, el puesto en la lista, contado desde uno como lo cuenta
       // una persona. En un Amigo secreto, nada: los puestos son el reparto. El comprobante sí queda, como registro de
       // quien organiza, y lo dice su aviso en la pantalla del resultado.
-      q(esDeAmigo(e) ? "" : (ganadoresDe(e).join(" | ") || e.winnerIdx?.map((i) => `#${i + 1}`).join(" | ") || "")),
+      qBase(esDeAmigo(e) ? "" : (ganadoresDe(e).join(" | ") || e.winnerIdx?.map((i) => `#${i + 1}`).join(" | ") || ""), conLineas),
       q(e.round),
       q(e.prize),
       q(e.sealTx ?? ""),

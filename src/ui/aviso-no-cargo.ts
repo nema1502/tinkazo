@@ -9,30 +9,97 @@ import { t } from "../i18n";
  * `wallet-ui.ts`, también cuando lo que no bajó es el propio flujo.
  */
 export const CLASE_NO_CARGO = "cl-no-cargo";
+/** El aviso de tardanza lleva también la clase de no cargó, para que nada de la página lo tape, y esta para distinguirlo. */
+export const CLASE_TARDA = "cl-tarda";
+/** Los avisos que solo existen con `VITE_CUENTA_AL_SORTEO` (sigue cargando, ya cargó): solo se quitan entre sí. */
+export const CLASE_CUENTA = "cl-cuenta";
+export const CLASE_LISTO = "cl-listo";
 
+/**
+ * El ciclo del sello con la cuenta: cada toque en Sellar abre un intento, y cerrar sesión o cambiar de cuenta suelta el
+ * ciclo. Lo que llega tarde de un intento viejo no avisa sobre una sesión que ya no existe ni sobre un toque más nuevo.
+ */
+let intentoActual = 0;
+export const nuevoIntento = (): number => ++intentoActual;
+export const esElIntento = (n: number): boolean => n === intentoActual;
+
+/** Los avisos de tardanza y de listo. Nunca toca los de no cargó de otros módulos (campaña, cupo, sorteos). */
+export function quitarAvisosDeLaCuenta(): void {
+  if (typeof document === "undefined") return;
+  for (const el of Array.from(document.querySelectorAll(`.${CLASE_CUENTA}`))) el.remove();
+}
+
+/** Cerrar sesión o cambiar de cuenta: el ciclo del sello se suelta y sus avisos se van. */
+export function soltarElCicloDeLaCuenta(): void {
+  intentoActual++;
+  quitarAvisosDeLaCuenta();
+}
+
+/** El aviso de tardanza de ese intento sigue a la vista: nadie lo pisó ni la persona lo cerró. */
+export function tardaSigueA(intento: number): boolean {
+  return typeof document !== "undefined" && document.querySelector(`.${CLASE_TARDA}[data-intento="${intento}"]`) !== null;
+}
+
+function conCerrar(el: HTMLElement, frase: string, extra: HTMLElement[] = []): void {
+  const p = document.createElement("p");
+  p.textContent = frase;
+  const acciones = document.createElement("div");
+  acciones.className = "wallet-notice-acciones";
+  const cerrar = document.createElement("button");
+  cerrar.type = "button";
+  cerrar.className = "mini ghost";
+  cerrar.textContent = t("loginClose");
+  cerrar.addEventListener("click", () => el.remove());
+  acciones.append(...extra, cerrar);
+  el.append(p, acciones);
+}
+
+/**
+ * El paso de la cuenta sigue bajando, lento pero sin fallar (el wifi de un evento). Recargar la página reiniciaría la
+ * descarga en la misma red: el aviso no lo ofrece, dice que sigue cargando y que se toque de nuevo, y un toque nuevo
+ * aprovecha la descarga que ya viene en camino. Si después la descarga falla de verdad, `avisarQueNoCargo` lo reemplaza;
+ * si llega bien, `avisarQueListo`. Solo reemplaza a los de su familia (tardanza y listo), nunca a uno de no cargó.
+ */
+export function avisarQueTarda(intento = 0): void {
+  if (typeof document === "undefined" || !document.body) return;
+  quitarAvisosDeLaCuenta();
+  const el = document.createElement("div");
+  el.className = `wallet-notice bad ${CLASE_NO_CARGO} ${CLASE_CUENTA} ${CLASE_TARDA}`;
+  el.dataset.intento = String(intento);
+  el.setAttribute("role", "status");
+  conCerrar(el, t("clTarda"));
+  document.body.append(el);
+}
+
+/** La descarga que tardaba llegó bien: el paso no se abre solo, y el aviso dice que ya se puede tocar Sellar. */
+export function avisarQueListo(): void {
+  if (typeof document === "undefined" || !document.body) return;
+  quitarAvisosDeLaCuenta();
+  const el = document.createElement("div");
+  el.className = `wallet-notice ${CLASE_CUENTA} ${CLASE_LISTO}`;
+  el.setAttribute("role", "status");
+  conCerrar(el, t("clListo"));
+  document.body.append(el);
+}
+
+/**
+ * El paso de la cuenta (o lo que necesita) no se pudo bajar. Como siempre, reemplaza a cualquier otro aviso de no cargó
+ * (de la campaña, el cupo, los sorteos o el paso: nunca hay dos iguales), y además a los de tardanza y de listo, que ya
+ * no dicen nada cierto.
+ */
 export function avisarQueNoCargo(recargar: () => void = () => location.reload()): void {
   if (typeof document === "undefined" || !document.body) return;
-  document.querySelector(`.${CLASE_NO_CARGO}`)?.remove();
+  for (const el of Array.from(document.querySelectorAll(`.${CLASE_NO_CARGO}, .${CLASE_LISTO}`))) el.remove();
   const el = document.createElement("div");
   el.className = `wallet-notice bad ${CLASE_NO_CARGO}`;
   el.setAttribute("role", "alert");
-  const frase = document.createElement("p");
-  frase.textContent = t("clNoCargo");
-  const acciones = document.createElement("div");
-  acciones.className = "wallet-notice-acciones";
   const otraVez = document.createElement("button");
   otraVez.type = "button";
   otraVez.className = "mini ghost";
   otraVez.dataset.accion = "recargar";
   otraVez.textContent = t("loginRecargar");
   otraVez.addEventListener("click", () => recargar());
-  const cerrar = document.createElement("button");
-  cerrar.type = "button";
-  cerrar.className = "mini ghost";
-  cerrar.textContent = t("loginClose");
-  cerrar.addEventListener("click", () => el.remove());
-  acciones.append(otraVez, cerrar);
-  el.append(frase, acciones);
+  conCerrar(el, t("clNoCargo"), [otraVez]);
   document.body.append(el);
 }
 

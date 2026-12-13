@@ -20,6 +20,7 @@
  * - ningún camino compra monedas, las transfiere, las cambia por dinero ni da más probabilidades en un sorteo.
  */
 import { conSeguridad } from "../../cabeceras";
+import { origenPermitido } from "../../origenes";
 import { type ContextoHorizon, buscarCarga, buscarPagosDePlan, cuentaExiste } from "./pagos";
 import type { PorIp } from "./por-ip";
 import { type Cuenta, type Red, acreditar, activarPlan, canjear, esCuenta, esTipoDeEvento, leerCanjes, leerCuenta, planParaElPortero, planVigente, vistaDe } from "./reglas";
@@ -65,15 +66,8 @@ export const PLAN_POR_HORA = 6000;
 /** Cuánto puede guardar una respuesta del plan quien la recibe, en segundos: corto, para que un plan nuevo se note enseguida. */
 export const PLAN_CACHE_S = 30;
 
-const SITIO = "https://tinkazo.app";
-
-/** Desde dónde se puede hablar con el Worker: el sitio, las vistas de Vercel y localhost. */
-export function origenPermitido(origen: string | null): boolean {
-  if (!origen) return false;
-  if (origen === SITIO || origen === "https://www.tinkazo.app") return true;
-  if (/^https:\/\/tinkazo(-[a-z0-9-]+)?\.vercel\.app$/.test(origen)) return true;
-  return /^http:\/\/localhost:\d{2,5}$/.test(origen);
-}
+/** Desde dónde se puede hablar con el Worker: la regla compartida de `workers/origenes.ts` (cuenta, enlaces y sala). */
+export { origenPermitido };
 
 function cabeceras(origen: string | null, metodos: string): Record<string, string> {
   return {

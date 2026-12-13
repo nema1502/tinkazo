@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { configDeActivar, configDelEvento } from "../../workers/sala/src/activar";
 
 /**
- * El cobro del evento nace apagado en el archivo de la sala: los dos interruptores en "0" y los precios vacíos, después de
- * `PORTERO_URL`. Con el archivo tal cual, la activación sigue prendida y el cobro del evento no existe. La hoja de operación dice
- * las cuatro variables de la sala con el valor que trae su archivo, y las cuatro del sitio con `sin definir`.
+ * El cobro del evento en el archivo de la sala, después de `PORTERO_URL`: desde el 13 de diciembre de 2026 el de la campaña con
+ * premio en mano va prendido, a 3 y 5 dólares digitales, y el de los premios en dólares sigue apagado. Con el archivo tal cual, la
+ * activación sigue prendida y el cobro del evento cobra solo al premio en mano. La hoja de operación dice las cuatro variables de
+ * la sala con el valor que trae su archivo, y las cuatro del sitio con `sin definir` hasta el ensayo de 3 dólares.
  */
 const leer = (ruta: string): string => readFileSync(join(process.cwd(), ruta), "utf8");
 const NOMBRES = ["EVENTO_AL_PAGAR", "EVENTO_CON_DOLARES", "EVENTO_PRECIO_CHICO", "EVENTO_PRECIO_GRANDE"] as const;
@@ -22,24 +23,25 @@ function variablesDelArchivo(): [string, string][] {
 }
 
 describe("el archivo de la sala", () => {
-  it("trae los dos interruptores en 0 y los precios vacíos, justo después de PORTERO_URL", () => {
+  it("trae el cobro del premio en mano prendido a 3 y 5 y el de los premios en dólares apagado, justo después de PORTERO_URL", () => {
     const vars = variablesDelArchivo();
     const nombres = vars.map(([n]) => n);
     const desde = nombres.indexOf("PORTERO_URL");
     expect(desde).toBeGreaterThan(-1);
     expect(vars.slice(desde + 1, desde + 5)).toEqual([
-      ["EVENTO_AL_PAGAR", "0"],
+      ["EVENTO_AL_PAGAR", "1"],
       ["EVENTO_CON_DOLARES", "0"],
-      ["EVENTO_PRECIO_CHICO", ""],
-      ["EVENTO_PRECIO_GRANDE", ""],
+      ["EVENTO_PRECIO_CHICO", "3"],
+      ["EVENTO_PRECIO_GRANDE", "5"],
     ]);
     for (const nombre of NOMBRES) expect(nombres.filter((n) => n === nombre), nombre).toHaveLength(1);
   });
 
-  it("con el archivo tal cual, la activación sigue prendida y el cobro del evento no existe", () => {
+  it("con el archivo tal cual, la activación sigue prendida y el cobro del evento cobra 3 y 5 solo al premio en mano", () => {
     const env = { ...Object.fromEntries(variablesDelArchivo()) };
     expect(configDeActivar(env)).not.toBeNull();
-    expect(configDelEvento(env)).toBeNull();
+    // En stroops, con siete ceros más que el dólar: 3 es 30000000 y 5 es 50000000.
+    expect(configDelEvento(env)).toEqual({ enMano: true, conDolares: false, precios: { 150: 30_000_000n, 300: 50_000_000n } });
   });
 });
 
