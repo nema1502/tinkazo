@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { T } from "../../../src/i18n";
 import { barraDiceElTope, esNotaDelTope, nombresDePrueba, topeDePrueba } from "./tope.mjs";
+
+const sustituir = (texto, valores) => Object.entries(valores).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, String(v)), String(texto));
 
 describe("el tope del orden de turnos en Prueba (issue #95)", () => {
   it("lee el tope del contrato de pruebas en deployments.json: hoy 32", () => {
@@ -33,4 +36,33 @@ describe("el tope del orden de turnos en Prueba (issue #95)", () => {
     expect(barraDiceElTope("Paso 2 de 4: Sellando la lista", 32)).toBe(false);
     expect(barraDiceElTope("Paso 2 de 4: lista de 33 personas", 32)).toBe(false);
   });
+
+  describe("los textos son los de src/i18n.ts, en los dos idiomas", () => {
+    for (const lang of ["es", "en"]) {
+      it(`${lang}: la nota del tope (turnsLimit) la acepta la comprobacion, con la cifra de la red y no con otra`, () => {
+        const nota = sustituir(T[lang].turnsLimit, { n: 32 });
+        expect(nota).not.toContain("{");
+        expect(esNotaDelTope(nota, 32)).toBe(true);
+        expect(esNotaDelTope(nota, 300)).toBe(false);
+        // La nota de al elegir el modo (turnsCap) es otra frase: no es la del tope pasado.
+        expect(esNotaDelTope(sustituir(T[lang].turnsCap, { n: 32 }), 32)).toBe(false);
+      });
+
+      it(`${lang}: la barra (sigTope) la acepta la comprobacion, y la de sellando no`, () => {
+        const barra = `${sustituir(T[lang].sigPaso, { n: 2 })}: ${sustituir(T[lang].sigTope, { tope: 32 })}`;
+        expect(barra).not.toContain("{");
+        expect(barraDiceElTope(barra, 32)).toBe(true);
+        expect(barraDiceElTope(barra, 300)).toBe(false);
+        expect(barraDiceElTope(`${sustituir(T[lang].sigPaso, { n: 2 })}: ${T[lang].sigSellando}`, 32)).toBe(false);
+      });
+
+      it(`${lang}: el resumen junto al boton con la lista pasada (turnsSellarTope) lleva la nota del tope; sin tope, no`, () => {
+        expect(esNotaDelTope(T[lang].turnsSellarTope(33, 33, 32), 32)).toBe(true);
+        expect(esNotaDelTope(T[lang].turnsSellarTope(40, 40), 32)).toBe(false);
+        // La del resumen de una lista que cabe (turnsSellarResumen) tampoco es la del tope.
+        expect(esNotaDelTope(T[lang].turnsSellarResumen(32), 32)).toBe(false);
+      });
+    }
+  });
+
 });
