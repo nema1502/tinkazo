@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMPLETO, FALSA, T_CREEP, T_HOLD, T_LOCK, TIEMPOS_LUGAR, TIEMPOS_ULTIMO, type TiemposGiro } from "./wheel-beats";
 import { L_LIMITE, L_MIN, L_TOPE, W0, paradaMinima, planWheelMotion, vistaDesdeElSenuelo } from "./wheel-motion";
+import { planWheelMotion as planWheelMotionDeMain } from "./wheel-motion-main-15e7adb0";
 
 /** Un rng sembrado y simple, solo para las pruebas (mulberry32). */
 function rngOf(seed: number): () => number {
@@ -119,19 +120,19 @@ describe("ruleta: cómo gira", () => {
 
 /* ------------------------------------------------------------------------ issue 424 */
 
-/** Una huella de 64 bits de una lista de números, bit por bit: cualquier cambio en un decimal la cambia. */
-function huella(v: readonly number[]): string {
-  const bytes = new Uint8Array(new Float64Array(v).buffer);
-  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
-  for (const x of bytes) {
-    a = Math.imul(a ^ x, 0x01000193);
-    b = Math.imul(b ^ x, 0x5bd1e995) ^ (b >>> 13);
-  }
-  return `${(a >>> 0).toString(16).padStart(8, "0")}${(b >>> 0).toString(16).padStart(8, "0")}`;
+/** El primer lugar donde dos listas de números difieren en algún bit (también el signo del cero), o -1 si son iguales. */
+function primeraDiferencia(a: readonly number[], b: readonly number[]): number {
+  if (a.length !== b.length) return Math.min(a.length, b.length);
+  const x = new BigUint64Array(new Float64Array(a).buffer);
+  const y = new BigUint64Array(new Float64Array(b).buffer);
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return i;
+  return -1;
 }
 
-/** Lo que hace el giro de siempre con 16 semillas, 200 horas, 2, 5, 18 y 40 personas, con y sin amague. */
-function valoresDelGiroDeSiempre(tiempos?: TiemposGiro): number[] {
+type PlanDelGiro = (o: Parameters<typeof planWheelMotionDeMain>[0]) => ReturnType<typeof planWheelMotionDeMain>;
+
+/** Lo que hace un giro con 16 semillas, 200 horas, 2, 5, 18 y 40 personas, con y sin amague. */
+function valoresDelGiro(plan: PlanDelGiro): number[] {
   const out: number[] = [];
   for (const n of [2, 5, 18, 40]) {
     for (let seed = 1; seed <= 16; seed++) {
@@ -144,7 +145,7 @@ function valoresDelGiroDeSiempre(tiempos?: TiemposGiro): number[] {
         const startSeg = rng() * segs;
         const winSeg = ganador + ciclo * Math.floor(rng() * (segs / ciclo));
         const landing = winSeg + 0.5 + (rng() - 0.5) * 0.6;
-        const m = planWheelMotion({ segs, ciclo, startSeg, landing, falsa, rng, ...(tiempos ? { tiempos } : {}) });
+        const m = plan({ segs, ciclo, startSeg, landing, falsa, rng });
         for (let i = 0; i < 200; i++) {
           const t = (i / 199) * (T_LOCK + 1);
           out.push(m.pos(t), m.speed(t));
@@ -158,10 +159,12 @@ function valoresDelGiroDeSiempre(tiempos?: TiemposGiro): number[] {
 
 describe("ruleta: el giro de siempre no cambia", () => {
   it("con los tramos de siempre y sin evitar, cada posición y cada velocidad son las de main (15e7adb0), bit por bit", () => {
-    // La huella se tomó con el `wheel-motion.ts` de main antes de este cambio: 51.840 números.
-    const HUELLA_DE_MAIN = "4675205475d8734a";
-    expect(huella(valoresDelGiroDeSiempre())).toBe(HUELLA_DE_MAIN);
-    expect(huella(valoresDelGiroDeSiempre(COMPLETO))).toBe(HUELLA_DE_MAIN);
+    // 51.840 números, contra la copia congelada del `wheel-motion.ts` de main, corrida en el mismo Node: una huella
+    // fija no sirve, porque Node 22 y Node 24 no dan los mismos últimos bits.
+    const deMain = valoresDelGiro(planWheelMotionDeMain);
+    expect(deMain.length).toBe(51840);
+    expect(primeraDiferencia(valoresDelGiro(planWheelMotion), deMain)).toBe(-1);
+    expect(primeraDiferencia(valoresDelGiro((o) => planWheelMotion({ ...o, tiempos: COMPLETO })), deMain)).toBe(-1);
   });
 });
 
