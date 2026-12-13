@@ -126,6 +126,28 @@ describe("el reparto del orden sellado", () => {
     }
   });
 
+  it("la ronda de regalos sigue el orden de los ganadores del sorteo que recibe, no uno propio", () => {
+    // El show y las bases dicen que la ronda sale del sorteo: `reparto` solo convierte ese orden en parejas.
+    // Cada persona le regala a la que sigue en el orden de `winners`, y la última a la primera.
+    const names = ["Ana", "Beto", "Carla", "Diego", "Eva"];
+    const winners = [3, 0, 4, 1, 2];
+    expect(reparto(names, winners)).toEqual([
+      { from: "Diego", to: "Ana" },
+      { from: "Ana", to: "Eva" },
+      { from: "Eva", to: "Beto" },
+      { from: "Beto", to: "Carla" },
+      { from: "Carla", to: "Diego" },
+    ]);
+    // Otro orden del sorteo, otra ronda: nada del reparto depende de la lista ni del azar.
+    const otro = [2, 1, 0, 4, 3];
+    expect(reparto(names, otro)).not.toEqual(reparto(names, winners));
+    expect(reparto(names, otro)[0]).toEqual({ from: "Carla", to: "Beto" });
+    // Y con el orden invertido la ronda gira al revés.
+    const alReves = [...winners].reverse();
+    const adelante = new Map(reparto(names, winners).map((a) => [a.from, a.to]));
+    for (const a of reparto(names, alReves)) expect(adelante.get(a.to), `${a.from} -> ${a.to}`).toBe(a.from);
+  });
+
   it("el mismo orden da siempre el mismo reparto y no cambia las entradas", () => {
     const names = [...vectors.list];
     const winners = [...caso.winners];
