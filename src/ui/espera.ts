@@ -929,18 +929,19 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
 
   /* ------------------------------------------------------------- el pase */
   /**
-   * El pase de tarjetas cuando nadie toca el panel (~6 s de inactividad): la
-   * tarjeta marcada se va "hacia atrás" y la siguiente aparece adelante, en
-   * bucle suave de ~1,5 s por paso. El primer toque o movimiento lo corta y el
-   * panel vuelve al estado normal. Es decoración de atención: no toca
-   * `aria-pressed` (esa es la elección de verdad) ni decide nada del sorteo, y
-   * con la ruleta de Al azar corriendo no arranca — la de ella manda.
+   * El pase de tarjetas cuando nadie toca el panel (~6 s de inactividad): una sola vuelta, ~1,5 s por tarjeta, en la que
+   * cada una pasa un poco adelante y vuelve a su lugar. Terminada la vuelta, el panel queda quieto y sin marcas hasta el
+   * próximo toque o movimiento, que corta lo que haya y rearma la espera. Ninguna tarjeta se apaga ni se achica: en
+   * Mostrar en grande, frente a la sala, la tarjeta que se apagaba se leía como un juego que no encaja, y la vuelta sin
+   * fin, como la ruleta de Sorprendeme andando sola. Es decoración de atención: no toca `aria-pressed` (esa es la
+   * elección de verdad) ni decide nada del sorteo, y con la ruleta de Al azar corriendo no arranca — la de ella manda.
    */
   const PASE_TRAS = 6000;
   const PASE_PASO = 1500;
+  /** Lo que tarda la última tarjeta en volver a su lugar (la transición del CSS) antes de que el panel suelte la marca. */
+  const PASE_SALIDA = 600;
   let tPase = 0;
   let tPasePaso = 0;
-  let paseIndice = 0;
   const tarjetasPase = (): HTMLElement[] => (panel ? [...panel.querySelectorAll<HTMLElement>("[data-game]")] : []);
   /** Corta el pase: sin temporizadores colgados ni marcas puestas. */
   const pararPase = (): void => {
@@ -949,26 +950,32 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     tPase = 0;
     tPasePaso = 0;
     panel?.classList.remove("pase");
-    for (const t of tarjetasPase()) t.classList.remove("pase-viva", "pase-atras");
+    for (const t of tarjetasPase()) t.classList.remove("pase-viva");
   };
-  /** La tarjeta `i` adelante y la anterior yéndose hacia atrás: el bucle da la vuelta sola. */
-  const marcarPase = (i: number): void => {
-    const tarjetas = tarjetasPase();
-    for (const t of tarjetas) t.classList.remove("pase-viva", "pase-atras");
-    const viva = tarjetas[i % Math.max(1, tarjetas.length)];
-    viva?.classList.add("pase-viva");
-    tarjetas[(i + tarjetas.length - 1) % Math.max(1, tarjetas.length)]?.classList.add("pase-atras");
-  };
+  /**
+   * Un paso de la vuelta: la tarjeta `i` adelante y las demás en su lugar. Pasada la última, la vuelta termina: esa
+   * tarjeta vuelve con la transición del CSS, el panel suelta la marca y no queda nada armado hasta el próximo toque.
+   */
   const pasoPase = (i: number): void => {
-    paseIndice = i;
-    marcarPase(i);
+    const tarjetas = tarjetasPase();
+    for (const t of tarjetas) t.classList.remove("pase-viva");
+    const viva = tarjetas[i];
+    if (!viva) {
+      tPasePaso = window.setTimeout(() => {
+        tPasePaso = 0;
+        panel?.classList.remove("pase");
+      }, PASE_SALIDA);
+      return;
+    }
+    viva.classList.add("pase-viva");
     tPasePaso = window.setTimeout(() => pasoPase(i + 1), PASE_PASO);
   };
   const entrarEnPase = (): void => {
+    tPase = 0;
     if (!panel || panel.hidden || azarCorriendo || tarjetasPase().length < 2) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     panel.classList.add("pase");
-    pasoPase(paseIndice % Math.max(1, tarjetasPase().length));
+    pasoPase(0);
   };
   /** Rearma la espera del pase: solo con el panel abierto y sin ruleta corriendo. */
   const armarPase = (): void => {

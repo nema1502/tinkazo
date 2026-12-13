@@ -4323,16 +4323,16 @@
   html[data-cta-espera] [data-cta-entrar]:not([data-cta-listo]) .cta-t { visibility: hidden; }
 
   /* --- El pase de tarjetas del selector "Elegí el juego" (espera.ts): tras ~6 s
-     sin toques, las tarjetas se recorren una a una en bucle; la que va adelante
-     se marca `pase-viva` y la que se va hacia atrás, `pase-atras`. El primer
-     toque lo corta. No toca aria-pressed: esa es la elección de verdad. --- */
+     sin toques, una sola vuelta: cada tarjeta pasa un poco adelante (`pase-viva`)
+     y vuelve a su lugar, y el panel queda quieto hasta el próximo toque. Ninguna
+     se apaga ni se achica: apagada, frente a la sala, se leía como un juego que
+     no encaja. No toca aria-pressed: esa es la elección de verdad. --- */
   .espera-juego-op { position: relative; }
-  .espera-juegos.pase .espera-juego-op { transition: opacity 0.55s ease, transform 0.55s ease; }
-  .espera-juegos.pase .espera-juego-op.pase-viva { opacity: 1; transform: scale(1.03); z-index: 2; }
-  .espera-juegos.pase .espera-juego-op.pase-atras { opacity: 0.5; transform: scale(0.96); z-index: 1; }
+  .espera-juegos.pase .espera-juego-op { transition: transform 0.55s ease; }
+  .espera-juegos.pase .espera-juego-op.pase-viva { transform: scale(1.03); z-index: 2; }
   @media (prefers-reduced-motion: reduce) { .espera-juegos.pase .espera-juego-op { transition: none; } }
 
-  /* --- El temblor del botón principal de la portada y del par del cierre (estilos-atencion.ts): tras ~8 s
+  /* --- El temblor del botón principal de la portada y del par del cierre (estilos-atencion-temblor.ts): tras ~8 s
      sin interactuar, una sacudida sutil de ~0,5 s con dos vaivenes. --- */
   @keyframes temblor-atencion {
     0%, 100% { transform: none; }
