@@ -120,11 +120,13 @@ describe("la regla de varios premios", () => {
 
 describe("la ruleta que gira una vez por premio (issue 424)", () => {
   /** Abre la tarjeta con todo lo que puede cambiar su regla, lee lo que se ve y la cierra. */
-  function tarjeta(o: { personas?: number; premios: number; orden?: boolean; stand?: boolean; motorNuevo?: boolean; encadena?: boolean; cambiar?: boolean }): Leido {
+  function tarjeta(o: { personas?: number; premios: number; orden?: boolean; stand?: boolean; motorNuevo?: boolean; encadena?: boolean; cambiar?: boolean; repintarConMotor?: boolean }): Leido {
     const t = showGameCard("wheel", o.personas ?? 18, o.premios, 0, undefined, "", undefined, o.orden ?? false, undefined, o.stand ?? false, o.motorNuevo ?? true, o.encadena ?? true);
     try {
       // El motor nuevo no arrancó: el de respaldo repinta la tarjeta con el mismo juego.
       if (o.cambiar) t.update("wheel", false);
+      // Al revés: arrancó con el motor anterior y se repinta con el nuevo. Ahí la regla sí mira la cadena.
+      if (o.repintarConMotor) t.update("wheel", true);
       const texto = (css: string): string => document.querySelector(css)?.textContent ?? "";
       return { nombre: texto(".gc-nombre"), regla: texto(".gc-regla"), extras: [...document.querySelectorAll(".gc-extra")].map((e) => e.textContent ?? "") };
     } finally {
@@ -171,6 +173,11 @@ describe("la ruleta que gira una vez por premio (issue 424)", () => {
       for (const premios of [2, 3, 4, 12]) {
         expect(tarjeta({ premios, encadena: false }), `${lang} ${premios}`).toMatchObject({ regla: T[lang].gcWheel, extras: [T[lang].gcPrizesNote(premios)] });
         expect(tarjeta({ premios, encadena: false, cambiar: true }), `${lang} ${premios} repintada`).toMatchObject({ regla: T[lang].gcWheel });
+      }
+      // Se abre con el motor anterior (la regla no mira la cadena) y se repinta con el nuevo: sin la cadena
+      // sigue diciendo un giro. Si update olvidara pasarle la cadena a la caja, diría los de varios giros.
+      for (const premios of [3, 12]) {
+        expect(tarjeta({ premios, motorNuevo: false, encadena: false, repintarConMotor: true }).regla, `${lang} ${premios} del motor anterior al nuevo`).toBe(T[lang].gcWheel);
       }
       // Con la cadena (la sala de una campaña o un ensayo, o Ver de nuevo), la de varios giros.
       expect(tarjeta({ premios: 3, encadena: true }).regla).toBe(T[lang].gcWheelMany);
