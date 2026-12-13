@@ -128,6 +128,8 @@ describe("al abrir el enlace solo con la llave del celular, si la consulta propi
   });
 
   it("después del segundo intento ya queda Probar de nuevo y la página deja de pedir sola", async () => {
+    // Dos consultas en total: unos 30 segundos de Un momento como mucho, y después la pantalla pública con su botón.
+    expect(INTENTOS_POR_LA_LLAVE).toBe(2);
     const sala = salaFalsa("sorteada", "red");
     const { mundo } = await montar(sala);
     expect(sala.yo).toHaveBeenCalledTimes(1);

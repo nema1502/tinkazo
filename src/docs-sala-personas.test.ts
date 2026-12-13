@@ -148,7 +148,12 @@ describe("los documentos dicen lo que el panel mira antes de abrir y lo que el c
     const desde = operacion.indexOf("Quien ya se anotó y abre su página después del cierre");
     expect(desde).toBeGreaterThan(-1);
     const renglon = operacion.slice(desde, desde + 900);
-    expect(renglon).toContain("hasta cuatro veces");
+    // Dos consultas en total, como `INTENTOS_POR_LA_LLAVE` en `src/campana/celular.ts`, y después la pantalla pública con su botón.
+    expect(renglon).toContain("la repite una sola vez, al ritmo de las consultas de siempre (unos 30 segundos después");
+    expect(renglon).toContain("son dos consultas en total antes de mostrar una pantalla final");
+    expect(renglon).toContain("con el botón Probar de nuevo, que vuelve a preguntar por la llave del celular");
+    expect(renglon).not.toContain("hasta cuatro veces");
+    expect(renglon).not.toContain("un minuto y medio");
     expect(renglon).toContain(String(TEXTOS_CAMPANA.es.cpProbarDeNuevo));
     const rastro = operacion.indexOf("**Cuándo se pierde el rastro.**");
     expect(rastro).toBeGreaterThan(-1);

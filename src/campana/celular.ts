@@ -316,6 +316,8 @@ export const ESPERA_TRAS_LIMITE_MS = 30_000;
  * Solo en una campaña de personas: cuántas veces seguidas puede quedar sin respuesta la consulta propia de quien se reconoce
  * por la llave de su celular antes de pintar la pantalla pública. Las repeticiones van con el ritmo de las consultas de siempre,
  * nunca más seguido, y agotadas queda Probar de nuevo: con 150 celulares en la misma conexión, una consulta perdida es esperable.
+ * Son dos (la de la entrada y una repetición, unos 30 segundos después) y no más: así nadie queda más de medio minuto en Un
+ * momento sin un botón (issue 320, punto 2), y Probar de nuevo vuelve a preguntar por la llave.
  */
 export const INTENTOS_POR_LA_LLAVE = 2;
 
