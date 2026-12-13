@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * "Seguir sin sello" cuando de esa misma lista quedó un sello que se mandó y no se sabe si entró.
@@ -114,6 +115,8 @@ function armarPagina(): void {
     '<textarea id="ta"></textarea><button id="btn-draw"></button><button id="g-wheel"></button>';
   Element.prototype.scrollIntoView = () => undefined;
 }
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();
