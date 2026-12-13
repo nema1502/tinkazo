@@ -120,8 +120,8 @@ describe("la regla de varios premios", () => {
 
 describe("la ruleta que gira una vez por premio (issue 424)", () => {
   /** Abre la tarjeta con todo lo que puede cambiar su regla, lee lo que se ve y la cierra. */
-  function tarjeta(o: { personas?: number; premios: number; orden?: boolean; stand?: boolean; motorNuevo?: boolean; cambiar?: boolean }): Leido {
-    const t = showGameCard("wheel", o.personas ?? 18, o.premios, 0, undefined, "", undefined, o.orden ?? false, undefined, o.stand ?? false, o.motorNuevo ?? true);
+  function tarjeta(o: { personas?: number; premios: number; orden?: boolean; stand?: boolean; motorNuevo?: boolean; encadena?: boolean; cambiar?: boolean }): Leido {
+    const t = showGameCard("wheel", o.personas ?? 18, o.premios, 0, undefined, "", undefined, o.orden ?? false, undefined, o.stand ?? false, o.motorNuevo ?? true, o.encadena ?? true);
     try {
       // El motor nuevo no arrancó: el de respaldo repinta la tarjeta con el mismo juego.
       if (o.cambiar) t.update("wheel", false);
@@ -163,5 +163,18 @@ describe("la ruleta que gira una vez por premio (issue 424)", () => {
     expect(tarjeta({ premios: 3, cambiar: true })).toMatchObject({ regla: T.es.gcWheel, extras: [T.es.gcPrizesNote(3)] });
     // Con un premio, la de siempre.
     expect(tarjeta({ premios: 1 })).toMatchObject({ regla: T.es.gcWheel, extras: [] });
+  });
+
+  it("sin la cadena en el show (el celular del sorteo normal) dice la regla de un giro, con tres premios y con más, y también al repintarla", () => {
+    for (const lang of ["es", "en"] as const) {
+      setLang(lang);
+      for (const premios of [2, 3, 4, 12]) {
+        expect(tarjeta({ premios, encadena: false }), `${lang} ${premios}`).toMatchObject({ regla: T[lang].gcWheel, extras: [T[lang].gcPrizesNote(premios)] });
+        expect(tarjeta({ premios, encadena: false, cambiar: true }), `${lang} ${premios} repintada`).toMatchObject({ regla: T[lang].gcWheel });
+      }
+      // Con la cadena (la sala de una campaña o un ensayo, o Ver de nuevo), la de varios giros.
+      expect(tarjeta({ premios: 3, encadena: true }).regla).toBe(T[lang].gcWheelMany);
+      expect(tarjeta({ premios: 4, encadena: true }).regla).toBe(T[lang].gcWheelPodio);
+    }
   });
 });
