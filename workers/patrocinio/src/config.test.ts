@@ -540,9 +540,11 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     ]);
   });
 
-  it("ningún precio de mainnet pierde en el peor caso con la persona firmando el sorteo, y el piso dice lo que corre", () => {
+  it("ningún paquete pierde en el peor caso con la persona firmando el sorteo, y el piso dice lo que corre", () => {
     const vars = varsDeMainnet();
-    const precios = leerPrecios(vars.PRECIOS ?? "");
+    // Los paquetes (los que vende la compra con QR, y los del código con PRECIOS vacía). El archivo de la red principal
+    // vende por unidad desde el 13 de diciembre de 2026: esa venta tiene su propia cuenta, en la prueba de abajo.
+    const precios = leerPrecios(PRECIOS_POR_DEFECTO);
     expect(precios).not.toBeNull();
     // Las cuentas del costo de un paquete, en micro-dólares: el crédito de Pollar a US$0,01, 35 por la cuenta, 10 por mes
     // con un sorteo por mes (hasta 12), 20 por firma, y US$0,156 de red por sorteo en el peor caso. Sin el sorteo del
@@ -559,6 +561,25 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     expect(vars.SORTEO_SERVIDOR).toBe("0");
     expect(vars.CREDITOS_POR_SORTEO).toBe("0");
     expect(vars.CREDITOS_POR_ALTA).toBe("0");
+  });
+
+  it("la venta por unidad no pierde en el peor caso con el sorteo del servidor, y perdería con la persona firmando el sorteo", () => {
+    const vars = varsDeMainnet();
+    const unidad = unidadDe({ precios: leerPrecios(vars.PRECIOS ?? "") });
+    expect(unidad).not.toBeNull();
+    // El precio por unidad del archivo se eligió con el sorteo del servidor, que en la red principal corre desde el 30 de
+    // noviembre de 2026 y se pone al desplegar (el archivo lo trae en "0" a propósito, ver arriba). Las cuentas de un
+    // sorteo comprado, en micro-dólares, con el crédito de Pollar a US$0,01: quien compra ya tiene su cuenta activada por
+    // sus sorteos gratis, y la cuota mensual del proveedor la paga el mes de esos sorteos. Cada sorteo usa la firma del
+    // sello (20) y, en el peor caso, la de un sello tardío, que se devuelve una sola vez por sorteo (otra de 20). La red,
+    // US$0,03 por sorteo. Sin el sorteo del servidor la persona firma también el sorteo: una firma más. Entra el 95 %.
+    const costo = (firmas: number) => firmas * 200_000 + 30_000;
+    const entra = Math.floor(((unidad?.monto ?? 0) * 95) / 1000);
+    expect(entra - costo(1), "un sorteo sin sello tardío").toBeGreaterThanOrEqual(0);
+    expect(entra - costo(2), "el peor caso, con el sello tardío").toBeGreaterThanOrEqual(0);
+    expect({ normal: entra - costo(1), peor: entra - costo(2) }).toEqual({ normal: 245_000, peor: 45_000 });
+    // Con la persona firmando el sorteo, el peor caso pierde: todo despliegue de la red principal lleva el sorteo del servidor.
+    expect(entra - costo(3)).toBeLessThan(0);
   });
 
   it("mainnet paga el draw solo de los sellos del portero desde el primer despliegue; testnet no tiene la variable", () => {
