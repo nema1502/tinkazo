@@ -152,11 +152,12 @@ describe("problemasDeLasPaginasEnOficial, las páginas sin el cupón de entrada"
 });
 
 describe("problemasDelRegaloSinDar, las páginas no prometen el regalo antes de que se dé", () => {
-  /** Las páginas de hoy y las fuentes de los dos diccionarios, con los nombres que les pone vite.config.ts. */
+  /** Las páginas de hoy y las fuentes de los diccionarios, con los nombres que les pone vite.config.ts. */
   const TEXTOS: Readonly<Record<string, string>> = {
     ...HOY,
     "src/i18n.ts": readFileSync(new URL("../i18n.ts", import.meta.url), "utf8"),
     "src/i18n-modo-oficial.ts": readFileSync(new URL("../i18n-modo-oficial.ts", import.meta.url), "utf8"),
+    "src/comision-en-textos.ts": readFileSync(new URL("../comision-en-textos.ts", import.meta.url), "utf8"),
     "src/costo-del-retiro-portada.ts": readFileSync(new URL("../costo-del-retiro-portada.ts", import.meta.url), "utf8"),
   };
   const PRODUCCION = { VERCEL_ENV: "production", VITE_ALTA: "1" };
@@ -177,6 +178,7 @@ describe("problemasDelRegaloSinDar, las páginas no prometen el regalo antes de 
       "index.html",
       "src/i18n.ts",
       "src/i18n-modo-oficial.ts",
+      "src/comision-en-textos.ts",
       "src/costo-del-retiro-portada.ts",
     ];
     for (const nombre of nombres) expect(p.some((x) => x.startsWith(`${nombre} `)), nombre).toBe(true);
@@ -223,9 +225,11 @@ describe("problemasDelRegaloSinDar, las páginas no prometen el regalo antes de 
     expect(FRASES_DEL_REGALO).toHaveLength(frases.length);
   });
 
-  it("vite.config.ts frena el build con esta regla, con el entorno de la publicación, las páginas y los dos diccionarios", () => {
+  it("vite.config.ts frena el build con esta regla, con el entorno de la publicación, las páginas y los diccionarios", () => {
     const config = readFileSync(new URL("../../vite.config.ts", import.meta.url), "utf8");
-    expect(config).toContain('const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/costo-del-retiro-portada.ts"];');
+    expect(config).toContain(
+      'const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src/comision-en-textos.ts", "src/costo-del-retiro-portada.ts"];',
+    );
     const entorno = 'loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"])';
     expect(config).toContain(`problemasDelRegaloSinDar(${entorno}, { ...paginas, ...diccionarios })`);
   });

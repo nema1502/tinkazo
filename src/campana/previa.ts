@@ -226,14 +226,8 @@ export function pintarLaCampana(
   izq.append(premio);
   const der = caja("cmp-der");
   const datos = caja("cmp-datos");
-  const claveContador = publico.total === 0
-    ? "cpContador0"
-    : publico.total === 1
-      ? "cpContador1"
-      : "cpContadorN";
   const contador = parrafo(datos, "", "cmp-contador");
-  conDestacado(contador, deps.tx(claveContador), "n", String(publico.total), "cmp-cifra");
-  contador.dataset.total = String(publico.total);
+  escribirElContador(contador, deps, publico.total);
   if (anterior >= 0 && publico.total > anterior && !deps.movimientoReducido()) {
     contador.classList.add("sube");
     programar(() => contador.classList.remove("sube"), 400);
@@ -344,19 +338,23 @@ export function pintarLaCampana(
 export function actualizarElContadorDeLaPrevia(raizPrincipal: HTMLElement, deps: DepsDelCelular, total: number): boolean {
   const contador = raizPrincipal.querySelector<HTMLElement>("#cmp-saber .cmp-contador");
   if (!contador) return false;
-  if (contador.dataset.total === String(total)) return true;
-  const claveContador = total === 0 ? "cpContador0" : total === 1 ? "cpContador1" : "cpContadorN";
-  conDestacado(contador, deps.tx(claveContador), "n", String(total), "cmp-cifra");
-  contador.dataset.total = String(total);
+  if (contador.dataset.total !== String(total)) escribirElContador(contador, deps, total);
   return true;
 }
 
-/** Pinta un estado de carga antes de que exista una sesión o una respuesta de la sala. */
+/** Escribe cuántas personas van, con el número destacado, y lo anota en el contador para saber si cambió. */
+function escribirElContador(contador: HTMLElement, deps: DepsDelCelular, total: number): void {
+  const clave = total === 0 ? "cpContador0" : total === 1 ? "cpContador1" : "cpContadorN";
+  conDestacado(contador, deps.tx(clave), "n", String(total), "cmp-cifra");
+  contador.dataset.total = String(total);
+}
+
+/** Pinta un estado de carga antes de que exista una sesión o una respuesta de la sala. `reintentar` es el botón de sin-red. */
 export function pintarEstadoDeCarga(
   raiz: HTMLElement,
   tx: (clave: string) => string,
   estado: EstadoDeCarga,
-  reintentar: () => void,
+  reintentar?: () => void,
 ): void {
   const accion = estado === "sin-red" ? { texto: tx("cpProbarDeNuevo"), alHacer: reintentar } : null;
   const problema = estado !== "cerrada";
