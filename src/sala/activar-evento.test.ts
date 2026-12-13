@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notaDeLaComision } from "../campana/comision";
 import { configDelEvento, leerParaActivar } from "../../workers/sala/src/activar";
+import { leerTextoDeCampana } from "../../workers/sala/src/campana";
 import { verificarFirma } from "../../workers/sala/src/firma";
 import { HORA_DE_LA_PRUEBA, LLAVE_AUTO_PUBLICA, montarMundoDeActivar, type MundoDeActivar } from "./activar-mundo";
 
@@ -98,6 +99,28 @@ describe("el lector", () => {
       error: "forma",
       campo: "empresa.nombre",
     });
+  });
+
+  it("al activar, el premio en mano pasa por la regla estricta: una mitad de emoji suelta es forma y sesenta emojis entran", () => {
+    const base = { ...EN_MANO, aforo: 150 };
+    const sesenta = "\u{1F381}".repeat(60);
+    expect(sesenta).toHaveLength(120);
+    expect(leerParaActivar(texto({ ...base, premio_en_mano: { es: sesenta, en: sesenta } }), HORA_DE_LA_PRUEBA, cobro())).toMatchObject({
+      ok: true,
+      enMano: true,
+    });
+    const otroMas = `${sesenta}\u{1F381}`;
+    expect(leerParaActivar(texto({ ...base, premio_en_mano: { es: otroMas, en: "Headphones" } }), HORA_DE_LA_PRUEBA, cobro())).toEqual({
+      ok: false,
+      error: "forma",
+      campo: "premio_en_mano",
+    });
+    for (const premio of [{ es: "Auriculares\uD83D", en: "Headphones" }, { es: "Auriculares", en: "\uDE00Headphones" }]) {
+      const conMitad = texto({ ...base, premio_en_mano: premio });
+      expect(leerParaActivar(conMitad, HORA_DE_LA_PRUEBA, cobro()), JSON.stringify(premio)).toEqual({ ok: false, error: "forma", campo: "premio_en_mano" });
+      // La lectura de siempre, la de una campaña ya firmada que la sala abre, sigue aceptando la mitad suelta: solo activar la frena.
+      expect(leerTextoDeCampana(conMitad, HORA_DE_LA_PRUEBA), JSON.stringify(premio)).toMatchObject({ ok: true });
+    }
   });
 
   it("una campaña de cuentas y una de dólares se leen como siempre: el segundo cobro está apagado", () => {

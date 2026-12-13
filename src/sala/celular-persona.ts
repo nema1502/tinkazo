@@ -59,6 +59,9 @@ export function leerAltaDePersona(estado: number, cuerpo: unknown): Lectura {
   }
   // Apagado, o con el identificador de Google de la sala distinto del del sitio: en los dos casos esperar no lo arregla.
   if (estado === 503 && (error === "personas-apagadas" || error === "personas-configuracion")) return { tipo: "final", motivo: "apagada" };
+  // El tope de la conexión de una sala nueva dice que lo es (`por`): ahí sí sirve probar con los datos del celular. El de la persona
+  // y el de una sala vieja, que no dice cuál fue, siguen como siempre en personas: esperar un rato.
+  if (estado === 429 && error === "cupo-conexion" && esObjeto(cuerpo) && cuerpo.por === "conexion") return { tipo: "final", motivo: "wifi-conexion" };
   return leerAlta(estado, cuerpo);
 }
 

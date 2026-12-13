@@ -3752,7 +3752,7 @@ export const T: Record<Lang, Dict> = {
     sorteoMasTarde: "Tu sorteo queda en Mis sorteos: podés retomarlo desde ahí más tarde.",
     txCubriendo: "Estamos cubriendo el costo de la red por vos…",
     // Las campañas de personas: el comprobante, el show y el espectador de una lista de líneas de persona.
-    vListaDePersonas: "Hay líneas que no dicen a quién pertenecen. Se muestran como su lugar en la lista.",
+    vListaDePersonas: "No se puede mostrar el nombre de algunas personas. Se muestran como su lugar en la lista.",
     vLugarDeLaLista: "Lugar {n} de la lista",
     vLugar: "Lugar {n}",
     vPersonaAnotada: "Sin nombre",
@@ -6954,7 +6954,7 @@ export const T: Record<Lang, Dict> = {
     sorteoMasTarde: "Your draw stays in My draws: you can pick it up from there later.",
     txCubriendo: "We're covering the network cost for you…",
     // People campaigns: the receipt, the show and the viewer of a list of person lines.
-    vListaDePersonas: "Some lines don't say who they belong to. They show as their spot on the list.",
+    vListaDePersonas: "Some people's names can't be shown. They appear as their spot on the list.",
     vLugarDeLaLista: "Spot {n} on the list",
     vLugar: "Spot {n}",
     vPersonaAnotada: "No name",

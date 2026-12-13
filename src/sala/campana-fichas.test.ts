@@ -302,6 +302,31 @@ describe("el tope de reingresos de cada persona", () => {
     expect(siYaEsta(sql, entrada(1, 78, T0 + HORA))?.ok).toBe(true);
   });
 
+  it("en una campaña de personas el tope sigue siendo cupo-conexion y suma por: persona, también al repetir el alta completo", () => {
+    const sql = nuevaSala();
+    sql("INSERT INTO sala (k, v) VALUES ('identidad', 'persona')");
+    anotarPersona(sql, alta(1), siempre);
+    for (let k = 1; k <= REINGRESOS_POR_PERSONA_POR_HORA; k++) expect(siYaEsta(sql, entrada(1, k))?.ok).toBe(true);
+    expect(siYaEsta(sql, entrada(1, 77))).toMatchObject({ ok: false, motivo: "cupo-conexion", por: "persona" });
+    expect(anotarPersona(sql, { ...alta(1), llave: huella("llave-1-78") }, siempre)).toMatchObject({
+      ok: false,
+      motivo: "cupo-conexion",
+      por: "persona",
+    });
+  });
+
+  it("en una campaña de cuentas el tope no suma ningún campo: la respuesta es la de siempre", () => {
+    const sql = nuevaSala();
+    anotarPersona(sql, alta(1), siempre);
+    for (let k = 1; k <= REINGRESOS_POR_PERSONA_POR_HORA; k++) siYaEsta(sql, entrada(1, k));
+    expect(siYaEsta(sql, entrada(1, 77))).toEqual({ ok: false, motivo: "cupo-conexion", esperaS: expect.any(Number) });
+    expect(anotarPersona(sql, { ...alta(1), llave: huella("llave-1-78") }, siempre)).toEqual({
+      ok: false,
+      motivo: "cupo-conexion",
+      esperaS: expect.any(Number),
+    });
+  });
+
   it("una persona que no está anotada da null y no gasta el tope", () => {
     const sql = nuevaSala();
     expect(siYaEsta(sql, entrada(9, 1))).toBeNull();

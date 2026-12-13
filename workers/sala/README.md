@@ -196,7 +196,11 @@ la hora de cierre, más abajo). Lo que no tiene forma de cuenta es como si no vi
    campo que no viene, da `403 solo-google` y deja una línea `via-rechazada` en el registro (ver `SOLO_GOOGLE`). En el modo suave, que es un interruptor de emergencia, entra además quien no dice
    por dónde entró y se cuenta aparte.
 6. Si la persona ya estaba, reconoce su nueva llave y contesta `200 {"cuenta","ya":true}` sin duplicarla. Cada persona
-   tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada.
+   tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada. En una campaña de personas el cuerpo suma
+   un campo aditivo, `"por"`: `"persona"` si fue ese tope de reingresos (cambiar de red no lo destraba, solo esperar) o `"conexion"` si fue
+   el de la conexión (800 envíos en 10 minutos). El código no cambia: una sala sin el campo sigue contestando como antes y el celular
+   de personas la lee como tope de la persona. Con este tope, un sitio de antes con esta sala, o este sitio con la sala de antes, se
+   portan como hoy. Eso vale solo para el tope: el premio en mano tiene su propio orden (El premio en mano, más abajo).
 7. Si la sesión no trae cuenta, la consulta al proveedor; una falla da `502 pollar` y la ausencia da `409 sin-billetera`, que
    cuenta como un rechazo de esa ficha (costó dos llamadas) y no como un rechazo de la conexión: la misma sesión sin billetera
    se consulta como mucho 5 veces en diez minutos. El celular no tiene que reintentar más que eso con la misma sesión.
@@ -359,8 +363,19 @@ gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan h
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
 mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 
-- **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 caracteres, de una sola
-  línea, con algo escrito y sin caracteres invisibles. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
+- **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 puntos de código (un emoji cuenta uno),
+  de una sola línea y sin caracteres invisibles. Para lo que se firma por primera vez (el firmador, el armador y la activación al pagar)
+  tiene que tener además algo que se vea y ninguna mitad suelta de un emoji; al leer una campaña ya firmada con la regla anterior (hasta
+  60 unidades de UTF-16, con algo escrito) se acepta como antes. La sala publicada antes de esta regla mide 60 unidades de UTF-16 (un
+  emoji cuenta dos) y contesta `400 forma` con el campo `premio_en_mano` a un premio más largo, también al activar. El sitio se publica
+  al unir el pedido y esta sala se publica a mano, después. Por eso, mientras tanto, el armador del sitio y el firmador cuentan como la
+  sala de antes: 60 unidades de UTF-16. El armador corta ahí sin partir un emoji (`MAXIMO_DEL_PREMIO_EN_MANO` en
+  `src/campana/crear/estado.ts`), y el firmador no firma un premio más largo (`UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY` en
+  `src/sala/validar-campana.ts`), así un archivo armado a mano no queda firmado para fallar recién al crear la sala el día del evento.
+  Todo lo que arma o firma el sitio entra en las dos salas. Los dos topes suben juntos a 60 puntos de código, en el mismo pedido aparte,
+  cuando esta sala esté publicada (orden 1 de En qué orden se publican el sitio y la sala): el día que sube el del armador sube también
+  el del firmador. Para el premio en mano el orden no da lo mismo: ninguno de los dos sube antes de publicar esta sala. Solo vale con
+  `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
   `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. Con `EVENTO_AL_PAGAR` apagada, la activación al
