@@ -1422,13 +1422,22 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   // La consulta del código y el toque de comprobación pueden coincidir.
   let enCurso: ReturnType<DepsDelCelular["resultado"]> | null = null;
   async function pedirResultado(): ReturnType<DepsDelCelular["resultado"]> {
+    let pedido;
     try {
-      return await (enCurso ??= deps.resultado());
+      pedido = enCurso ??= deps.resultado();
+      return await pedido;
     } catch {
       return "red";
     } finally {
-      enCurso = null;
+      if (pedido === enCurso) enCurso = null;
     }
+  }
+
+  function descartarComprobacion(): void {
+    comprobacion?.descartar();
+    comprobacion = null;
+    resultadoDeSala = null;
+    pintadoGanaste = null;
   }
 
   async function mostrarSorteoPublico(): Promise<void> {
@@ -1502,11 +1511,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Si cambia algún dato público sí se descarta, incluso si el enlace quedó igual.
     const sala = propio ?? estado.propio;
     const publico = sinLista ? "red" : resultado;
-    if (sala && !comprobacion?.misma(sala, publico)) {
+    if (sala && !comprobacion?.misma(publico)) {
       // Las salas anteriores que no daban ningún número conservan el enlace de siempre.
-      resultadoDeSala = sala.sorteo || resultado.sorteo ? publico : null;
-      if (resultadoDeSala || comprobacion) pintadoGanaste = null;
-      comprobacion = null;
+      const nuevo = sala.sorteo || resultado.sorteo ? publico : null;
+      if (nuevo || comprobacion) descartarComprobacion();
+      resultadoDeSala = nuevo;
     }
     if (propio) estado.avisado = propio.avisado === true;
     // En una campaña de personas solo la sala sabe si esta persona ganó, y solo si la llave de este celular sigue siendo la de su
@@ -1532,11 +1541,17 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
   }
 
-  async function aplicarPropio(propio: EstadoPropio): Promise<void> {
+  async function aplicarPropio(propio: EstadoPropio, consulta = ultimaConsultaPropia): Promise<void> {
     if (desmontado) return;
     // Con la lista cerrada el sorteo se acerca: si el trozo de después no llegó, se pide ya, sin esperar a la consulta siguiente.
     if (propio.fase !== "lista" && propio.fase !== "abierta") bajarDespues();
     const avisadoAntes = estado.avisado;
+    // No dejar el botón anterior mientras llega la lista nueva, incluso si se conserva Ganaste.
+    const antes = estado.propio;
+    if (antes && (antes.sorteo !== propio.sorteo || antes.ronda !== propio.ronda || antes.total !== propio.total)) {
+      enCurso = null;
+      descartarComprobacion();
+    }
     estado.propio = propio;
     estado.codigo = propio.codigo ?? estado.codigo;
     estado.publico = {
@@ -1556,7 +1571,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       const resultado = await pedirResultado();
       const sinLista = resultado === "red" || resultado === null;
       // En una campaña de personas la lista de elegidas no decide nada: ya dijo la sala si esta persona ganó. Sin ella la pantalla sale igual.
-      if (!vale() || (sinLista && !deps.persona)) return;
+      if (!vale() || consulta !== ultimaConsultaPropia || (sinLista && !deps.persona)) return;
       await aplicarResultado(sinLista ? { ganadoras: [], comprobante: estado.comprobante } : resultado, propio, sinLista);
       return;
     }
@@ -1600,11 +1615,14 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
   }
 
+  // Al volver a la pestaña puede seguir pendiente la consulta inicial del resultado recordado.
+  let ultimaConsultaPropia = 0;
   async function consultarPropio(porElCodigo = false): Promise<void> {
+    const consulta = ++ultimaConsultaPropia;
     const vale = alSalir();
     const propio = await pedirPropio();
     // Una consulta que falla por la red no dice nada del código: no gasta ninguno de los pasos cortos.
-    if (!vale() || propio === "red") return;
+    if (!vale() || consulta !== ultimaConsultaPropia || propio === "red") return;
     huboRespuesta();
     if (propio === "terminada") {
       // En una campaña de personas, quien miraba Ganaste no lo pierde, ni su código, porque la sala ya no exista.
@@ -1612,8 +1630,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       ir("termino");
       return;
     }
-    await aplicarPropio(propio);
-    if (porElCodigo && esperandoElCodigo()) anotarIntentoDeCodigo();
+    await aplicarPropio(propio, consulta);
+    if (consulta === ultimaConsultaPropia && porElCodigo && esperandoElCodigo()) anotarIntentoDeCodigo();
   }
 
   function mostrarMemoria(memoria: MemoriaDeCampana): void {

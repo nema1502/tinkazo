@@ -24,7 +24,9 @@ export function crearComprobacion(
   const linea = caja("cmp-comprobar");
   linea.setAttribute("aria-live", "polite");
   let estado: Comprobacion | "inicio" | "leyendo" = "inicio";
+  let vigente = true;
   const actualizar = (): void => {
+    if (!vigente) return;
     const texto = deps.tx(CLAVES[estado]);
     linea.replaceChildren();
     if (estado === "inicio" || estado === "red" || estado === "leyendo") {
@@ -33,14 +35,16 @@ export function crearComprobacion(
     } else linea.textContent = texto;
   };
   async function consultar(): Promise<void> {
-    if (estado === "leyendo") return;
+    if (!vigente || estado === "leyendo") return;
     estado = "leyendo";
     actualizar();
     try {
       if (resultado === "red") resultado = await pedir() ?? "red";
+      if (!vigente) return;
       if (resultado === "red") estado = "red";
       else {
         const { comprobar } = await import("./comprobar");
+        if (!vigente) return;
         estado = await comprobar({ campana: deps.campana, sala, resultado, sellada });
       }
     } catch {
@@ -49,10 +53,14 @@ export function crearComprobacion(
     actualizar();
   }
   return {
-    misma: (s: EstadoPropio, r: ResultadoDeSala | "red") => s.sorteo === sorteo && s.ronda === ronda && s.total === total
+    descartar() {
+      vigente = false;
+      linea.remove();
+    },
+    misma: (r: ResultadoDeSala | "red") =>
       // El reloj y el toque esperan la misma lista. Si el reloj llega primero, conservar el renglón
       // donde consultar() va a mostrar el veredicto; con la lista ya recibida sí se compara completa.
-      && ((resultado === "red" && estado === "leyendo") || JSON.stringify(r) === JSON.stringify(resultado)),
+      (resultado === "red" && estado === "leyendo") || JSON.stringify(r) === JSON.stringify(resultado),
     pintar(raiz: HTMLElement) {
       actualizar();
       raiz.querySelector("#cmp-estado .cmp-hero")?.prepend(linea);
