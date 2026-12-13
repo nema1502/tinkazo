@@ -240,6 +240,17 @@ describe("la compuerta del sello en modo Oficial", () => {
     expect(h.gate).not.toHaveBeenCalled();
   });
 
+  it("al empezar a sellar, los avisos de tardanza y de listo se van y los de no cargó de otros módulos quedan", async () => {
+    const { avisarQueListo, avisarQueNoCargo, avisarQueTarda } = await import("./aviso-no-cargo");
+    avisarQueNoCargo();
+    avisarQueTarda(1);
+    avisarQueListo();
+    const { freeze } = await import("./freeze");
+    await freeze().catch(() => undefined);
+    expect(document.querySelectorAll(".cl-cuenta")).toHaveLength(0);
+    expect(document.querySelectorAll(".cl-no-cargo")).toHaveLength(1);
+  });
+
   it("si el paso no se pudo bajar, con una cuenta de Google no sella, pero lo dice con el aviso de volver a cargar", async () => {
     romperFlujo();
     const { freeze } = await import("./freeze");
