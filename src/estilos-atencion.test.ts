@@ -79,14 +79,10 @@ afterEach(() => {
   for (const pieza of Object.keys(ATENCION_PRENDIDA) as PiezaDeAtencion[]) forzarAtencion(pieza, null);
 });
 
-/**
- * Las piezas que se mueven solas entran apagadas: en Mostrar en grande, en la portada quieta y en el pie se vieron mal o
- * podían confundir a la sala. El mecanismo de cada una sigue probado abajo con su interruptor prendido a mano.
- */
 describe("los interruptores de la decoración", () => {
-  it("el pase, el temblor, el destello y el hover vivo entran apagados", () => {
-    expect(ATENCION_PRENDIDA).toEqual({ pase: false, temblor: false, destello: false, hoverVivo: false });
-    for (const pieza of Object.keys(ATENCION_PRENDIDA) as PiezaDeAtencion[]) expect(atencionPrendida(pieza)).toBe(false);
+  it("solo el destello y el hover vivo entran prendidos", () => {
+    expect(ATENCION_PRENDIDA).toEqual({ pase: false, temblor: false, destello: true, hoverVivo: true });
+    for (const pieza of Object.keys(ATENCION_PRENDIDA) as PiezaDeAtencion[]) expect(atencionPrendida(pieza)).toBe(ATENCION_PRENDIDA[pieza]);
   });
 
   it("apagado, el temblor no arma ningún temporizador ni sacude nada", () => {
@@ -98,6 +94,7 @@ describe("los interruptores de la decoración", () => {
   });
 
   it("apagado, el destello del pie no arma su intervalo", () => {
+    forzarAtencion("destello", false);
     armarPie();
     iniciarDestelloPie();
     expect(vi.getTimerCount()).toBe(0);
@@ -106,6 +103,7 @@ describe("los interruptores de la decoración", () => {
   });
 
   it("apagado, el hover vivo no engancha las tarjetas", () => {
+    forzarAtencion("hoverVivo", false);
     armarPortadaJuegos();
     const race = document.querySelector(".tarjeta") as HTMLElement;
     iniciarHoverVivo(".tarjeta");
@@ -116,7 +114,7 @@ describe("los interruptores de la decoración", () => {
   it("forzar prende una pieza sola, y null la devuelve a lo que trae el sitio", () => {
     forzarAtencion("temblor", true);
     expect(atencionPrendida("temblor")).toBe(true);
-    expect(atencionPrendida("destello")).toBe(false);
+    expect(atencionPrendida("destello")).toBe(true);
     forzarAtencion("temblor", null);
     expect(atencionPrendida("temblor")).toBe(false);
   });
@@ -194,6 +192,28 @@ describe("el destello del pie", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("el show corta el brillo y el intervalo hasta cerrar, incluso si ya está abierto al iniciar", async () => {
+    armarPie();
+    const estadio = document.createElement("div");
+    estadio.id = "stadium";
+    estadio.style.display = "block";
+    document.body.append(estadio);
+    const limpiar = iniciarDestelloPie();
+    expect(vi.getTimerCount()).toBe(0);
+    estadio.style.display = "none";
+    await Promise.resolve();
+    vi.advanceTimersByTime(4000);
+    expect(document.querySelector("footer .destello")).not.toBeNull();
+    estadio.style.display = "block";
+    await Promise.resolve();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(document.querySelector("footer .destello")).toBeNull();
+    limpiar();
+    estadio.style.display = "none";
+    await Promise.resolve();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("con movimiento reducido no hay destello", () => {
     h.reduce = true;
     armarPie();
@@ -212,6 +232,7 @@ describe("el hover vivo de las capturas", () => {
     const [race, sapo] = [...document.querySelectorAll(".tarjeta")] as [HTMLElement, HTMLElement];
     iniciarHoverVivo(".tarjeta");
     race.dispatchEvent(new Event("pointerenter"));
+    expect(race.querySelector(".pj-marco > .pj-img")).not.toBeNull();
     // Solo la tarjeta hovered: la otra queda quieta.
     expect(race.classList.contains("hover-vivo")).toBe(true);
     expect(sapo.classList.contains("hover-vivo")).toBe(false);
@@ -301,7 +322,7 @@ describe("el FOUC de la recarga de la portada", () => {
       "[data-i=\"footR\"].destello::after { animation: none; content: none; }",
       ".modal-back.ingreso-entra, .modal-back.ingreso-entra .modal-card.login,",
     ]) expect(css).toContain(clave);
-    for (const clave of ["@keyframes temblor-atencion", "@keyframes destello-atencion", "@keyframes ken-burns-atencion", "@keyframes ingreso-entra-fondo", "@keyframes ingreso-entra-panel"]) {
+    for (const clave of ["@keyframes temblor-atencion", "@keyframes destello-atencion", "@keyframes ingreso-entra-fondo", "@keyframes ingreso-entra-panel"]) {
       expect(css).toContain(clave);
     }
   });

@@ -23,12 +23,7 @@
  *   `data-cta-espera`).
  *
  * El pase, el temblor, el destello y el hover vivo tienen su interruptor en
- * `ATENCION_PRENDIDA`, y hoy entran apagados.
- * TODO(merge-115): conflicto de valores por resolver a revisión: guido/final
- * trae estas animaciones prendidas (su versión no tenía interruptor y siempre
- * corrían, conectadas desde `wallet-ui.ts` y `main.ts`); origin/main las trae
- * apagadas por defecto con este interruptor. Se tomó el default de main; para
- * volver al estado de guido/final, prender las piezas en `ATENCION_PRENDIDA`.
+ * `ATENCION_PRENDIDA`.
  */
 
 /* -------------------------------------------------- los interruptores */
@@ -37,24 +32,18 @@
 export type PiezaDeAtencion = "pase" | "temblor" | "destello" | "hoverVivo";
 
 /**
- * Qué piezas corren en el sitio. Entran apagadas el 13 de noviembre de 2026,
- * la víspera del primer evento con sorteos en la red principal, por lo que se
- * vio a tamaño real:
+ * Siguen apagadas por lo que se vio a tamaño real:
  * - pase (`ui/espera.ts`): en Mostrar en grande, frente a la sala, la tarjeta
  *   elegida se apaga a la mitad cada vuelta y parece que el juego cambió solo.
  * - temblor: vuelve cada 8,6 s sin fin, también en el recuadro del final de la
  *   demo y sobre la portada oculta, y una sacudida se lee como un error.
- * - destello: en el tema claro es una mancha gris sobre el texto del pie, y
- *   corre cada 4 s en todas las páginas, también tapado por el show.
- * - hoverVivo: al crecer la captura, su borde de abajo baja y engorda, en la
- *   portada se come el aire del marco, y al salir vuelve de golpe.
  * Para prender una, primero se arregla lo que dice su renglón.
  */
 export const ATENCION_PRENDIDA: Readonly<Record<PiezaDeAtencion, boolean>> = {
   pase: false,
   temblor: false,
-  destello: false,
-  hoverVivo: false,
+  destello: true,
+  hoverVivo: true,
 };
 
 const forzadas: Partial<Record<PiezaDeAtencion, boolean>> = {};
@@ -158,6 +147,7 @@ export const SELECTOR_PIE = 'footer [data-i="footR"]';
  */
 export function iniciarDestelloPie(selector: string = SELECTOR_PIE, raiz: ParentNode = document): () => void {
   if (!atencionPrendida("destello") || movimientoReducido()) return () => undefined;
+  if (!raiz.querySelector(selector)) return () => undefined;
   const pendientes = new Set<number>();
   const cruzar = (): void => {
     for (const el of raiz.querySelectorAll<HTMLElement>(selector)) {
@@ -169,12 +159,26 @@ export function iniciarDestelloPie(selector: string = SELECTOR_PIE, raiz: Parent
       pendientes.add(quitar);
     }
   };
-  const id = setInterval(cruzar, DESTELLO_CADA_MS);
-  return () => {
-    clearInterval(id);
+  let intervalo = 0;
+  const apagar = (): void => {
+    clearInterval(intervalo);
+    intervalo = 0;
     for (const t of pendientes) clearTimeout(t);
     pendientes.clear();
     for (const el of raiz.querySelectorAll<HTMLElement>(selector)) el.classList.remove("destello");
+  };
+  // games/overlay.ts muestra y oculta el estadio cambiando su display en línea.
+  const estadio = document.getElementById("stadium");
+  const sincronizar = (): void => {
+    if (estadio?.style.display === "block") apagar();
+    else if (!intervalo) intervalo = window.setInterval(cruzar, DESTELLO_CADA_MS);
+  };
+  const observador = estadio && new MutationObserver(sincronizar);
+  if (estadio) observador?.observe(estadio, { attributeFilter: ["style"] });
+  sincronizar();
+  return () => {
+    observador?.disconnect();
+    apagar();
   };
 }
 
@@ -189,6 +193,15 @@ export function iniciarHoverVivo(selector: string, raiz: ParentNode = document):
   if (!atencionPrendida("hoverVivo") || movimientoReducido() || !conHover()) return () => undefined;
   const sueltos: { el: HTMLElement; entra: () => void; sale: () => void }[] = [];
   for (const el of raiz.querySelectorAll<HTMLElement>(selector)) {
+    // En juegos.html ya hay un picture. En portada las dos variantes de tema
+    // comparten un marco fijo que conserva el espacio de la captura al salir.
+    const variantes = el.querySelectorAll(":scope > .pj-img");
+    if (variantes.length) {
+      const marco = document.createElement("span");
+      marco.className = "pj-marco";
+      variantes[0]!.before(marco);
+      marco.append(...variantes);
+    }
     const entra = (): void => el.classList.add("hover-vivo");
     const sale = (): void => el.classList.remove("hover-vivo");
     el.addEventListener("pointerenter", entra);

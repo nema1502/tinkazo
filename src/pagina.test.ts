@@ -131,7 +131,9 @@ describe("el hover vivo de las tarjetas de juego", () => {
     document.body.innerHTML = "";
   });
 
-  it("entra apagado: la página de juegos no anima sus tarjetas", async () => {
+  it("si se apaga, la página de juegos no anima sus tarjetas", async () => {
+    const { forzarAtencion } = await import("./estilos-atencion");
+    forzarAtencion("hoverVivo", false);
     document.body.innerHTML = `<article class="juego"><img src="/juegos/race.webp" alt="race" /></article>`;
     await import("./pagina");
     const tarjeta = document.querySelector(".juego") as HTMLElement;
@@ -140,9 +142,6 @@ describe("el hover vivo de las tarjetas de juego", () => {
   });
 
   it("la página de juegos conecta el hover vivo a sus tarjetas .juego", async () => {
-    // El mecanismo, con el interruptor prendido a mano: el sitio lo trae apagado.
-    const { forzarAtencion } = await import("./estilos-atencion");
-    forzarAtencion("hoverVivo", true);
     // Las tarjetas van antes de importar la página: el cableado se hace al arrancar.
     document.body.innerHTML = ["race", "sapo"]
       .map((g) => `<article class="juego"><picture><img src="/juegos/${g}.webp" alt="${g}" /></picture></article>`)
@@ -170,13 +169,10 @@ describe("el hover vivo de las tarjetas de juego", () => {
 
   it("el CSS del movimiento respeta el marco (la captura no se sale de su tarjeta) y movimiento reducido", () => {
     const css = readFileSync("src/styles.css", "utf8");
-    // El marco recorta: la captura escalada no pisa las tarjetas vecinas.
-    expect(css).toContain(".portada-juegos a.hover-vivo { overflow: clip; }");
-    // Con movimiento reducido, la animación se apaga.
-    expect(css).toContain("@keyframes ken-burns-atencion");
-    expect(css).toContain(".portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { animation: none; }");
-    // En pantalla táctil no aplica: todo el bloque vive dentro de (hover: hover).
-    expect(css).toContain("@media (hover: hover) {");
-    expect(css).toContain(".portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { animation: ken-burns-atencion");
+    expect(css).toContain(".pj-marco, .juego picture { display: block; overflow: clip; }");
+    expect(css).toContain("@media (hover: hover) and (prefers-reduced-motion: no-preference)");
+    // La transición queda en la imagen también al quitar la clase.
+    expect(css).toContain(".pj-marco img, .juego picture img { transition: transform");
+    expect(css).toContain(".hover-vivo .pj-marco img, .juego.hover-vivo picture img { transform: scale(");
   });
 });
