@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { COBROS, montarPagos } from "./cobros-prueba";
-import { type Env, leerConfig } from "./config";
+import { type Env, PRECIOS_POR_DEFECTO, leerConfig } from "./config";
 import { compraCerradaDe } from "./rutas-altas";
 
 /**
@@ -72,7 +72,7 @@ describe("los números de esta semana en el archivo de la red principal", () => 
   const mainnet = texto.slice(texto.indexOf("[env.mainnet.vars]"));
   const vars = Object.fromEntries([...mainnet.matchAll(/^([A-Z_]+)\s*=\s*"([^"]*)"$/gm)].map((x) => [x[1] as string, x[2] as string]));
 
-  it("RESERVA_CARGA_CREDITOS en 400, RECARGO_QR en 4:0.50, la venta cerrada y sin todos", () => {
+  it("RESERVA_CARGA_CREDITOS en 400, RECARGO_QR en 4:0.50, la compra con QR cerrada y sin todos, y la venta por unidad prendida", () => {
     expect(vars.RESERVA_CARGA_CREDITOS).toBe("400");
     expect(vars.RECARGO_QR).toBe("4:0.50");
     expect(vars.COMPRAS_QR).toBe("0");
@@ -80,14 +80,16 @@ describe("los números de esta semana en el archivo de la red principal", () => 
     expect(vars.COMPRAS_QR_TODOS).toBeUndefined();
     expect(vars.ORDEN_USDC_TODOS).toBeUndefined();
     expect(vars.ORDEN_USDC_PILOTO).toBeUndefined();
-    // La cuenta de cobros nueva, propia y con su suma de control: con ALTAS_PAGO en "0" no vende, solo se lee.
+    // La cuenta de cobros nueva, propia y con su suma de control: con ALTAS_PAGO en "1" (la venta por unidad, desde el 13 de
+    // diciembre de 2026) recibe los pagos de las órdenes.
     expect(vars.CUENTA_COBROS).toBe("GDMIGGM2J7GL24JL3UB5DLSTMMWFP5XTE3SDTTDZSPUFH7VMKFINKAO6");
-    expect(vars.ALTAS_PAGO).toBe("0");
-    expect(leerConfig(vars)).toMatchObject({ reservaCargaCreditos: 400, recargoQr: { primera: 40_000_000, siguientes: 5_000_000 }, comprasQr: false, comprasQrTodos: false, altasPago: false, cuentaCobros: vars.CUENTA_COBROS, faltaAltas: [] });
+    expect(vars.ALTAS_PAGO).toBe("1");
+    expect(leerConfig(vars)).toMatchObject({ reservaCargaCreditos: 400, recargoQr: { primera: 40_000_000, siguientes: 5_000_000 }, comprasQr: false, comprasQrTodos: false, altasPago: true, cuentaCobros: vars.CUENTA_COBROS, faltaAltas: [] });
   });
 
   it("con esos números, el primer paquete por QR sale 8 dólares: 4 del paquete y 4 de recargo; el de diez, 10,50 después", async () => {
-    const m = montarPagos({ ...ABIERTA, PRECIOS: vars.PRECIOS as string, RECARGO_QR: vars.RECARGO_QR as string, RESERVA_CARGA_CREDITOS: vars.RESERVA_CARGA_CREDITOS as string, COMPRAS_QR_PILOTO: ANA });
+    // La compra con QR vende los paquetes (la venta por unidad no tiene compra con QR): su recargo se mide con ellos.
+    const m = montarPagos({ ...ABIERTA, PRECIOS: PRECIOS_POR_DEFECTO, RECARGO_QR: vars.RECARGO_QR as string, RESERVA_CARGA_CREDITOS: vars.RESERVA_CARGA_CREDITOS as string, COMPRAS_QR_PILOTO: ANA });
     const ana = m.persona("usr_ana", ANA);
     expect(await m.empezar(ana.token, "alta")).toMatchObject({ estado: 200, cuerpo: { permiso: { recargo: "4", total: "8", primera: true } } });
     await m.cargar(ana.token, "alta");

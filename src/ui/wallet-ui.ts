@@ -21,6 +21,8 @@ import { enNavegadorDeApp as esDeApp } from "../navegador";
 import { clearSessionKind, loadSessionKind, pickRestore, saveSessionKind } from "../stellar/session-store";
 import { hayCuentaGuardada } from "../stellar/cuenta-guardada";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
+import { cuponGuardado } from "../stellar/cupon-guardado";
+import { hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "./contadores";
 import { crearChip } from "./cuenta-chip";
@@ -31,7 +33,7 @@ import { copiarTexto } from "./copiar-texto";
 import { AVISO_SIN_CUENTA, elegirSinCuenta, salirDeSinCuenta, sinCuentaElegido } from "./sin-cuenta";
 import { anunciarFranja, pintarFranja } from "./sin-cuenta-franja";
 import { esDeRed } from "../stellar/errores";
-import { CLASE_NO_CARGO, avisarQueNoCargo } from "./aviso-no-cargo";
+import { CLASE_NO_CARGO, avisarQueNoCargo, soltarElCicloDeLaCuenta } from "./aviso-no-cargo";
 import { animarEntradaIngreso, animarSalidaIngreso } from "../estilos-atencion";
 import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
 
@@ -594,6 +596,8 @@ async function activate(
     aMano: wallet.kind === "external" && (wallet as { submitsItself?: unknown }).submitsItself !== true,
   };
   pidiendoEntrar = false;
+  // Otra cuenta, otra entrada: lo que esperaba la anterior (su reloj, su anuncio callado) ya no vale.
+  soltarLaEntrada();
   // Una cuenta que se acaba de abrir se nota: la cabecera aparece con un pulso y una línea lo dice. Retomar una
   // sesión guardada no es entrar: no hace nada de eso.
   if (!restoring) {
@@ -612,6 +616,9 @@ async function activate(
   }
   // En modo Oficial, con una cuenta nueva, el paso «Dejá tu cuenta lista» se abre enseguida y dice él quién entró.
   if (!restoring) {
+    // El reloj solo corre donde esta rama lo agrega: con la variable prendida y con Tengo un cupón pedido. El camino de
+    // siempre queda como en la rama principal: si el paso no abre, la entrada se anuncia cuando se sabe que no abre.
+    entradaConReloj = cuentaAlSorteo(network.name) || hayPedidoDePasoDelCupon();
     entradaCallada = pasoAlEntrar(wallet);
     if (!entradaCallada) anunciarEntrada();
   }
@@ -622,6 +629,34 @@ async function activate(
  * la revisión dijo que no hacía falta), se anuncia igual: si no, la persona no veía ni el paso ni que había entrado.
  */
 let entradaCallada = false;
+/**
+ * El dueño de la entrada callada: su identificador, su reloj y si lo lleva. Una entrada vieja no anuncia sobre una nueva
+ * (`anunciarSiCallada` compara el identificador), y el reloj se suelta al armar otro, al abrir o fallar el paso, y al
+ * cerrar sesión o cambiar de cuenta.
+ */
+let entradaId = 0;
+let entradaConReloj = false;
+let relojDeLaEntrada: ReturnType<typeof setTimeout> | undefined;
+
+function soltarLaEntrada(): void {
+  entradaId++;
+  entradaCallada = false;
+  entradaConReloj = false;
+  clearTimeout(relojDeLaEntrada);
+  relojDeLaEntrada = undefined;
+  // Cerrar sesión y cambiar de cuenta sueltan también el ciclo del sello: un aviso o un rechazo tardío de la descarga no
+  // habla de una sesión que ya no existe.
+  soltarElCicloDeLaCuenta();
+}
+
+/** La entrada quedó callada y el paso no se va a abrir (billetera externa con poco saldo): se anuncia y se suelta. */
+function anunciarLaEntradaCallada(): void {
+  if (!entradaCallada) return;
+  entradaCallada = false;
+  clearTimeout(relojDeLaEntrada);
+  relojDeLaEntrada = undefined;
+  anunciarEntrada();
+}
 
 /**
  * El paso «Dejá tu cuenta lista» se va a abrir apenas entra: modo Oficial, una cuenta de Google o de correo y, sin
@@ -630,8 +665,20 @@ let entradaCallada = false;
  */
 function pasoAlEntrar(wallet: import("../stellar/wallet-lite").WalletAdapter): boolean {
   if (network.name !== "mainnet" || sinGrabar()) return false;
+  // `revisarCuentaOficial` abre el paso del cupón pedido (Tengo un cupón) sin mirar la activación: la página lo calla
+  // igual. Si el paso no abre, `anunciarSiCallada` anuncia la entrada, y si tarda, el reloj de `revisarLaCuentaOficial`.
+  if (hayPedidoDePasoDelCupon()) return true;
   // Con `VITE_CUENTA_AL_SORTEO` el paso espera al primer sello: la página anuncia la entrada como con cualquier cuenta.
-  if (cuentaAlSorteo(network.name)) return false;
+  // Salvo quien entra con un cupón guardado en la pestaña: vino a usarlo y el paso se abre enseguida, así que la página
+  // no anuncia la entrada dos veces.
+  if (cuentaAlSorteo(network.name)) {
+    if (cuponGuardado() === null) return false;
+    try {
+      return (wallet as { estadoOficialLocal?: () => { activacion: string } }).estadoOficialLocal?.().activacion === "falta";
+    } catch {
+      return false;
+    }
+  }
   try {
     return (wallet as { estadoOficialLocal?: () => { activacion: string } }).estadoOficialLocal?.().activacion === "falta";
   } catch {
@@ -639,21 +686,34 @@ function pasoAlEntrar(wallet: import("../stellar/wallet-lite").WalletAdapter): b
   }
 }
 
+/** Lo que espera la página a que abra el paso callado antes de anunciar la entrada igual. */
+const TOPE_DEL_ANUNCIO_MS = 8_000;
+
 /** En modo Oficial, después de entrar o de retomar la sesión: si a la cuenta le falta algo, el paso a pantalla completa. */
 function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
   if (network.name !== "mainnet") {
     entradaCallada = false;
     return;
   }
+  const id = entradaId;
+  const vigente = (): boolean => id === entradaId;
   const anunciarSiCallada = (): void => {
-    if (!entradaCallada) return;
+    if (!vigente() || !entradaCallada) return;
     entradaCallada = false;
     anunciarEntrada();
   };
+  // Un paso que no abre ni falla (la descarga cuelga) no deja la entrada sin decir: a los 8 segundos se anuncia igual,
+  // una sola vez, y si el paso abre después ya no se anuncia de nuevo.
+  clearTimeout(relojDeLaEntrada);
+  const reloj = entradaCallada && entradaConReloj ? setTimeout(anunciarSiCallada, TOPE_DEL_ANUNCIO_MS) : undefined;
+  relojDeLaEntrada = reloj;
   void import("./cuenta-lista-flujo")
     .then((m) => m.revisarCuentaOficial(origen))
     .then(
       (abrio) => {
+        clearTimeout(reloj);
+        // Una entrada ya soltada (otra cuenta, otra sesión) no cuenta ni anuncia nada.
+        if (!vigente()) return;
         if (abrio) {
           entradaCallada = false;
           // El contador del embudo: la etapa «se abrió» del paso de la cuenta (solo se abre en Oficial).
@@ -661,6 +721,8 @@ function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
         } else anunciarSiCallada();
       },
       () => {
+        clearTimeout(reloj);
+        if (!vigente()) return;
         // El flujo mismo no bajó: la entrada se anuncia y se dice que hay que volver a cargar.
         anunciarSiCallada();
         avisarQueNoCargo();
@@ -1985,6 +2047,8 @@ async function afterConnect(
       bal = await w.xlmBalance(address);
     }
     if (bal >= 0 && bal < 1) {
+      // Esta pantalla no abre el paso de la cuenta: si la entrada quedó callada, se anuncia ahora.
+      anunciarLaEntradaCallada();
       showFundStep(back, address);
       return;
     }
@@ -2004,6 +2068,7 @@ async function disconnect(): Promise<void> {
   const dejo = (wallet as { ultimoCierreDejoNavegador?: boolean } | null)?.ultimoCierreDejoNavegador === true;
   w.setActiveWallet(null);
   session = null;
+  soltarLaEntrada();
   wrongNetwork = false;
   fraseDeLaBilletera = null;
   cajaDeUltimoRecurso = false;

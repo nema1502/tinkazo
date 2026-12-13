@@ -9,7 +9,7 @@ import { getLang, initialLang, onLangChange, setLang, texto } from "./idioma";
 import { leerEnlaceDeCampana } from "./campana/enlace";
 import { campanasActivo } from "./campana/bandera";
 import { pintarResultado, premioRecordadoEnIdioma } from "./campana/adentro";
-import { montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
+import { leerAlmacenDePestana, montarCelular, type DepsDelCelular, type VistaDelCelular } from "./campana/celular";
 import { cargarConUnReintento, depsConectadas, type BaseDelCelular } from "./campana/conectar";
 import { leerMemoria, SIN_CUENTA } from "./campana/memoria";
 import { clienteDeGoogleDelSitio } from "./campana/persona-bandera";
@@ -81,7 +81,8 @@ function pintarUltimoAviso(): void {
   repintarAviso();
 }
 
-function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar: () => void): void {
+/** `reintentar` es lo que hace Probar de nuevo: solo lo lleva sin-red. */
+function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void): void {
   repintarAviso = () => {
     if (!estado) return;
     if (tipo !== "cargando") {
@@ -196,7 +197,7 @@ async function montarDePersona(
 ): Promise<void> {
   const clienteId = clienteDeGoogleDelSitio();
   if (clienteId === null) {
-    mostrarCarga("persona-apagada", () => undefined);
+    mostrarCarga("persona-apagada");
     return;
   }
   // Lo de personas (su conexión, el botón de Google y el aislamiento de su guion) baja todo junto, solo para ella.
@@ -211,18 +212,9 @@ async function montarDePersona(
   vista = montarCelular(raiz, persona.depsDePersonaEnElNavegador({ base, campana, enlace, clienteId, memoria: leerMemoriaDeCampana(), red: network.name }));
 }
 
-/** El almacenamiento de esta pestaña, o null si el navegador lo bloquea. */
-function leerAlmacenDePestana(): Storage | null {
-  try {
-    return sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
 /** El modo vista: baja la vista, la deja escuchando y muestra Cargando hasta que llegue la primera campaña. */
 async function entrarEnVistaPrevia(contenedor: HTMLElement): Promise<void> {
-  mostrarCarga("cargando", () => undefined);
+  mostrarCarga("cargando");
   const { montarVistaEnLaPagina } = await import("./campana/vista-previa");
   montarVistaEnLaPagina({
     raiz: contenedor,
@@ -245,7 +237,7 @@ async function cargar(): Promise<void> {
   }
   // Primero la bandera y la demostración: con las campañas apagadas, nada de lo de la sala ni de Google corre.
   if (!campanasActivo() && !ejemplo) {
-    mostrarCarga("cerrada", () => undefined);
+    mostrarCarga("cerrada");
     return;
   }
   if (ejemplo) {
@@ -255,21 +247,20 @@ async function cargar(): Promise<void> {
   }
   const enlace = leerEnlaceDeCampana(location.search, location.hash);
   if (!enlace?.sala || !enlace.clave) {
-    mostrarCarga("no-esta", () => undefined);
+    mostrarCarga("no-esta");
     return;
   }
   const { sala, clave, pase } = enlace;
-  mostrarCarga("cargando", () => void cargar());
+  mostrarCarga("cargando");
   const resultado = await cargarConUnReintento(fetch, servicioDeSala(), sala, enlace.evento);
   if (!resultado.ok) {
     if (resultado.estado === "no-esta"
       && mostrarSalaTerminada(sala, () => location.assign(destinoDeRecibir(network.name)))) return;
-    const reintentar = resultado.estado === "sin-red" ? () => void cargar() : () => undefined;
-    mostrarCarga(resultado.estado, reintentar);
+    mostrarCarga(resultado.estado, () => void cargar());
     return;
   }
   if (resultado.campana.red !== network.name) {
-    mostrarCarga("mal", () => undefined);
+    mostrarCarga("mal");
     return;
   }
   montarVista(resultado.campana, false, { sala, clave, pase });

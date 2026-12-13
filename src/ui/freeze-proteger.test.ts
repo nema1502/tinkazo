@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 import { t } from "../i18n";
 import { roundTime } from "../protocol/quicknet";
 
@@ -104,6 +105,8 @@ function armarPagina(): void {
   // jsdom no trae scrollIntoView.
   Element.prototype.scrollIntoView = () => undefined;
 }
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * Lo que pasa con la pestaña y con la pantalla completa mientras se sella en modo Oficial (`freeze.ts`). Se prueba
@@ -107,6 +108,8 @@ function intentarSalir(): boolean {
   window.dispatchEvent(ev);
   return ev.defaultPrevented;
 }
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();

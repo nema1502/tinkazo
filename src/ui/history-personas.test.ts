@@ -150,8 +150,8 @@ describe("Mis sorteos con una lista de personas", () => {
 /**
  * El archivo que se baja se abre en una planilla, y una planilla ejecuta como fórmula lo que empieza con =, +, -, @, una
  * tabulación o un retorno de carro. En una campaña de personas el nombre de quien ganó lo eligió cada persona en su cuenta,
- * así que esos valores llevan un apóstrofo adelante, en todas las columnas. Solo en un sorteo cuya lista sellada tiene
- * alguna línea de persona: un sorteo sin líneas da el archivo de siempre, letra por letra. Lo demás del archivo no cambia.
+ * así que su celda lleva un apóstrofo adelante. Solo en un sorteo cuya lista sellada tiene alguna línea de persona: un
+ * sorteo sin líneas da el archivo de siempre, letra por letra. Las demás columnas no cambian.
  */
 describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
   const CABECERA = '"id","fecha","cuenta","list_hash","participantes","ganadores","ronda","premio","tx_sello","tx_sorteo","comprobante","origen","contrato"';
@@ -168,7 +168,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     expect(csv).not.toContain("p1:");
   });
 
-  it("vale para cada forma de empezar una fórmula y en todas las columnas", async () => {
+  it("vale para cada forma de empezar una fórmula, solo en la celda de los nombres de persona", async () => {
     const hist = await import("./history");
     const casos = ["=1+1", "+1+1", "-1+1", "@SUMA(A1)", "\tcmd", "\rcmd"];
     casos.forEach((valor, i) => {
@@ -178,12 +178,12 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     const filas = hist.toCsv(WHO).split("\n").slice(1);
     expect(filas).toHaveLength(casos.length);
     for (const valor of casos) {
-      const suya = filas.map(celdas).find((c) => c[7] === `'${valor}`);
+      const suya = filas.map(celdas).find((c) => c[7] === valor);
       expect(suya, JSON.stringify(valor)).toBeDefined();
-      expect(suya?.[0]).toBe(`'${valor}`);
+      expect(suya?.[0]).toBe(valor);
       expect(suya?.[5]).toBe(`'${valor} | Beto`);
+      expect(suya?.[7]).toBe(valor);
     }
-    for (const f of filas) for (const celda of celdas(f)) expect(celda).not.toMatch(/^[=+\-@\t\r]/u);
   });
 
   it("un signo que no está al principio de la celda queda como estaba", async () => {
@@ -222,12 +222,14 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     expect(celda[7]).toBe("=premio");
   });
 
-  it("en un mismo archivo, el apóstrofo va solo en las filas de sorteos con líneas de persona", async () => {
+  it("en un mismo archivo, el apóstrofo va solo en los nombres de persona", async () => {
     const hist = await import("./history");
     hist.remember(sorteoDePersonas({ names: ["=Ana", "Beto"], winners: ["=Ana"], prize: "=uno", round: 201 }) as never);
     hist.remember(sorteoDePersonas({ names: ["=Ana", LINEAS[0]], winners: ["=Ana"], prize: "=dos", round: 202 }) as never);
     const filas = hist.toCsv(WHO).split("\n").slice(1).map(celdas);
+    expect(filas.find((c) => c[6] === "201")?.[5]).toBe("=Ana");
     expect(filas.find((c) => c[6] === "201")?.[7]).toBe("=uno");
-    expect(filas.find((c) => c[6] === "202")?.[7]).toBe("'=dos");
+    expect(filas.find((c) => c[6] === "202")?.[5]).toBe("'=Ana");
+    expect(filas.find((c) => c[6] === "202")?.[7]).toBe("=dos");
   });
 });

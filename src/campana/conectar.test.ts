@@ -523,6 +523,20 @@ describe("anotar", () => {
     expect(m.llamadas.filter((l) => l.ruta === "yo")).toHaveLength(1);
   });
 
+  it("el tope de la conexión pregunta una vez por la cuenta, diga o no la sala cuál tope fue: quien ya estaba queda anotada", async () => {
+    // El campo `por` de la sala nueva solo viaja en las campañas de personas. Si llegara a una de cuentas, la lectura de cuentas lo
+    // ignora: sigue siendo `wifi` y la recuperación de un alta cuya respuesta se perdió sale como antes.
+    for (const cuerpo of [{ error: "cupo-conexion" }, { error: "cupo-conexion", por: "conexion" }, { error: "cupo-conexion", por: "persona" }]) {
+      const anotada = montar({ alta: [{ estado: 429, cuerpo }], yo: [{ estado: 200, cuerpo: YO_ANOTADA }] });
+      await conSesion(anotada);
+      expect(await alta(anotada), JSON.stringify(cuerpo)).toEqual({ ok: true, ya: true });
+      expect(anotada.llamadas.filter((l) => l.ruta === "yo"), JSON.stringify(cuerpo)).toHaveLength(1);
+      const sinAnotar = montar({ alta: [{ estado: 429, cuerpo }], yo: [{ estado: 200, cuerpo: { ...YO_ANOTADA, anotada: false } }] });
+      await conSesion(sinAnotar);
+      expect(await alta(sinAnotar), JSON.stringify(cuerpo)).toEqual({ ok: false, motivo: "wifi" });
+    }
+  });
+
   it("un alta que corta y un yo con anotada false devuelve el motivo original", async () => {
     const m = montar({ alta: ["colgado"], yo: [{ estado: 200, cuerpo: { ...YO_ANOTADA, anotada: false } }] });
     await conSesion(m);
