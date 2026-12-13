@@ -1959,6 +1959,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     pintar: () => pintar(true),
     desmontar: () => {
       desmontado = true;
+      comprobacion?.descartar();
       limpiarPintura?.();
       cancelarIntervalo?.();
       cancelarVuelta();

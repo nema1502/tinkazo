@@ -1,3 +1,4 @@
+import { cargaOpcional } from "../carga-opcional";
 import { boton } from "./adentro";
 import type { DepsDelCelular, EstadoPropio, ResultadoDeSala } from "./celular";
 import type { Comprobacion, DatosParaComprobar } from "./comprobar";
@@ -25,6 +26,30 @@ export function crearComprobacion(
   linea.setAttribute("aria-live", "polite");
   let estado: Comprobacion | "inicio" | "leyendo" = "inicio";
   let vigente = true;
+  let falloDescarga = false;
+  let cancelar: (() => void) | undefined;
+
+  // Chromium recuerda un import fallido. Un hilo nuevo vuelve a descargar sin recargar el premio.
+  function reintentar(datos: DatosParaComprobar): Promise<Comprobacion> {
+    return new Promise((resolver) => {
+      const hilo = new Worker(new URL("./comprobar.worker.ts", import.meta.url), { type: "module" });
+      const cerrar = (valor: Comprobacion) => {
+        clearTimeout(plazo);
+        hilo.terminate();
+        cancelar = undefined;
+        resolver(valor);
+      };
+      cancelar = () => cerrar("red");
+      const plazo = setTimeout(cancelar, 30_000);
+      hilo.onmessage = ({ data }: MessageEvent<Comprobacion>) => cerrar(data);
+      hilo.onerror = hilo.onmessageerror = cancelar;
+      try {
+        hilo.postMessage(datos);
+      } catch {
+        cancelar();
+      }
+    });
+  }
   const actualizar = (): void => {
     if (!vigente) return;
     const texto = deps.tx(CLAVES[estado]);
@@ -43,9 +68,15 @@ export function crearComprobacion(
       if (!vigente) return;
       if (resultado === "red") estado = "red";
       else {
-        const { comprobar } = await import("./comprobar");
-        if (!vigente) return;
-        estado = await comprobar({ campana: deps.campana, sala, resultado, sellada });
+        if (falloDescarga) {
+          const { red, identidad, premios } = deps.campana;
+          estado = await reintentar({ campana: { red, identidad, premios }, sala, resultado, sellada });
+        } else {
+          const modulo = await cargaOpcional(import("./comprobar"));
+          if (!vigente) return;
+          falloDescarga = !modulo;
+          estado = modulo ? await modulo.comprobar({ campana: deps.campana, sala, resultado, sellada }) : "red";
+        }
       }
     } catch {
       estado = "red";
@@ -55,6 +86,7 @@ export function crearComprobacion(
   return {
     descartar() {
       vigente = false;
+      cancelar?.();
       linea.remove();
     },
     misma: (r: ResultadoDeSala | "red") =>
