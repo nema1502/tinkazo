@@ -43,7 +43,7 @@ const VISTAS_LECTURA = [...VISTAS, { tema: "dark", ancho: 1440, alto: 900, como:
 
 /**
  * Las páginas que se abren desde un enlace: verificar, evento y la del enlace
- * corto (c.html). No son de lectura: su pie no lleva a las páginas de sorteo y
+ * corto (c.html). No son de lectura:
  * su titular lo escribe el script. Se miran igual, en los dos temas, en celular y en inglés, con lo que
  * se les rompió alguna vez (revisión visual, 21 de octubre de 2026): con
  * `?theme=` verificar no cambiaba de tema, en el celular los pasos para
@@ -97,6 +97,30 @@ const HERRAMIENTAS = [
   },
 ];
 
+// El pie suelto de verificado no tiene plegado. En los demás se mide también
+// el control que permite llegar a los enlaces de la segunda parte.
+const SONDA_PIE = `
+  const mas = document.querySelector('.pies details');
+  const abierto = mas?.open;
+  const medirDesborde = () => document.documentElement.scrollWidth - window.innerWidth;
+  const enlaces = [...document.querySelectorAll('.pies a')].map(a => a.getAttribute('href'));
+  let desborde, toque;
+  try {
+    // También en los reintentos, sin depender de cómo quedó el pie.
+    if (mas) mas.open = false;
+    desborde = medirDesborde();
+    if (mas) {
+      mas.open = true;
+      desborde = Math.max(desborde, medirDesborde());
+    }
+    toque = [...document.querySelectorAll('.pies a, .pies summary')]
+      .filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0)
+      .every(a => a.getBoundingClientRect().height >= 44);
+  } finally {
+    if (mas) mas.open = abierto;
+  }
+`;
+
 let fallos = 0;
 const registro = [];
 const check = (ok, que, detalle = "") => {
@@ -145,6 +169,7 @@ try {
       // check-tema-capturas.mjs.
       await page.waitFor("[...document.images].every((i) => i.complete)", 10000);
       const mirar = async () => JSON.parse(await page.eval(`JSON.stringify((() => {
+        ${SONDA_PIE}
         const pedidas = [...document.images];
         const rotas = pedidas.filter((i) => i.complete && i.naturalWidth === 0)
           .map((i) => (i.currentSrc || i.getAttribute("src") || "(sin src)").slice(0, 120));
@@ -152,16 +177,14 @@ try {
           .map((i) => ((i.getAttribute("src") || "(sin src)").slice(0, 120)));
         return {
           titulo: document.title,
-          desborde: document.documentElement.scrollWidth - window.innerWidth,
+          desborde,
           total: pedidas.length,
           rotas: rotas.length,
           cualesRotas: rotas.slice(0, 5).join(" | "),
           colgadas: colgadas.length,
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
-          enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          // Todos menos Para empresas escondido: con las campañas cerradas sigue en el pie sin verse y no se toca. Cualquier otro enlace escondido por error mide 0 y falla.
-          toque: [...document.querySelectorAll('.pies a')].filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
+          enlaces, toque,
         };
       })())`));
       let r = await mirar();
@@ -223,6 +246,7 @@ try {
       // aparte, como colgada, y no como rota.
       await page.waitFor("[...document.images].every((i) => i.complete)", 10000);
       const r = JSON.parse(await page.eval(`JSON.stringify((() => {
+        ${SONDA_PIE}
         const pedidas = [...document.images];
         const rotas = pedidas.filter((i) => i.complete && i.naturalWidth === 0)
           .map((i) => (i.currentSrc || i.getAttribute("src") || "(sin src)").slice(0, 120));
@@ -236,15 +260,14 @@ try {
             return !e || getComputedStyle(e).display === 'none';
           })(),
           tema: document.documentElement.dataset.theme || '',
-          desborde: document.documentElement.scrollWidth - window.innerWidth,
+          desborde,
           total: pedidas.length,
           rotas: rotas.length,
           cualesRotas: rotas.slice(0, 5).join(" | "),
           colgadas: colgadas.length,
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
-          enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          toque: [...document.querySelectorAll('.pies a')].filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
+          enlaces, toque,
           pasos: (() => { const e = document.getElementById('v-steps'); return e ? e.scrollWidth - e.clientWidth : 0; })(),
         };
       })())`));
@@ -259,7 +282,8 @@ try {
       check(r.rotas === 0, `${etiqueta}: sin imágenes rotas`, r.rotas ? `${r.rotas} de ${r.total}: ${r.cualesRotas}` : `${r.total} imágenes`);
       check(r.colgadas === 0, `${etiqueta}: las imágenes terminan de cargar`, r.colgadas ? `${r.colgadas} de ${r.total} sin terminar: ${r.cualesColgadas}` : `${r.total} imágenes`);
       check(r.vacios === 0, `${etiqueta}: sin textos sin traducir`);
-      const ajenas = r.enlaces.filter((h) => h.startsWith("/") && !PAGINAS.some((q) => h === `/${q}.html`));
+      const propios = p === "verificado" ? r.enlaces : sinEmpresas(r.enlaces);
+      const ajenas = propios.filter((h) => h.startsWith("/") && !PAGINAS.some((q) => h === `/${q}.html`));
       check(r.enlaces.length > 0 && ajenas.length === 0, `${etiqueta}: el pie lleva a páginas que existen`, ajenas.join(", "));
       if (p === "verificar") check(r.pasos <= 1, `${etiqueta}: los pasos para rehacerlo no se cortan`, `${r.pasos}px de más`);
       if (como === "celular") check(r.toque, `${etiqueta}: blancos de toque de 44 px`);

@@ -1689,26 +1689,36 @@
   .nota h3 { font-size: 17px; font-weight: 800; text-wrap: balance; }
   .nota p { font-size: 16px; color: var(--ink2); margin-top: 8px; }
   /* La navegación del pie, en todas las páginas. */
-  .pies { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  footer .pies {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    text-transform: none; letter-spacing: normal; font-size: 16px;
+  }
+  footer .pies, footer .pies details > div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  footer .pies details[open] { flex-basis: 100%; }
+  footer .pies summary { cursor: pointer; min-height: 44px; line-height: 44px; color: var(--ink2); text-align: center; }
+  html:lang(en) footer .pies [lang="es"], html:not(:lang(en)) footer .pies [lang="en"] { display: none; }
   /* El blanco de toque manda sobre el tamaño de la letra: en un celular, un
      enlace de 18 px de alto no se acierta con el pulgar. El auditor de
      interfaz exige 44. */
-  .pies a {
-    color: var(--ink2); text-decoration: none; font-size: 14px; font-weight: 700;
+  footer .pies a {
+    color: var(--ink2); text-decoration: none; font-weight: 700;
     display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px;
   }
-  .pies a:hover { color: var(--ink); text-decoration: underline; }
+  footer .pies a:hover, footer .pies summary:hover { color: var(--ink); text-decoration: underline; }
   @media (max-width: 700px) {
     footer .bar { justify-content: center; text-align: center; }
     /* En el celular cada enlace ocupaba una fila y el pie medía unos 540 px:
        dos columnas que se acomodan solas, con el blanco de toque intacto. */
-    footer .pies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; width: 100%; }
-    footer .pies a { justify-content: center; padding-block: 6px; line-height: 1.25; letter-spacing: 0.06em; }
+    footer .pies, footer .pies details > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; width: 100%; }
+    footer .pies a { justify-content: center; padding-block: 6px; line-height: 1.25; }
     /* Con cantidad impar, el último enlace ocupa las dos columnas: solo abajo a
        la izquierda se leía como un renglón suelto. */
     footer .pies a:last-child:nth-child(odd) { grid-column: 1 / -1; }
-    /* Con las campañas cerradas Para empresas sigue en el marcado, escondido: cuenta como hijo y los visibles quedan impares. */
-    html[data-campanas]:not([data-campanas="1"]):not([data-campanas="true"]) footer .pies a:last-child { grid-column: 1 / -1; }
+    /* Al desplegar, el resto necesita ambas columnas. Cerrado comparte fila con Términos si hay cinco enlaces. */
+    footer .pies details[open],
+    html[data-campanas]:not([data-campanas="1"]):not([data-campanas="true"]) footer .pies details { grid-column: 1 / -1; }
+    html[data-campanas="1"] footer .pies:has(details[open]) > a:last-of-type,
+    html[data-campanas="true"] footer .pies:has(details[open]) > a:last-of-type { grid-column: 1 / -1; }
   }
 
   /* ------------------------------------------------ la ventana de importar
