@@ -83,9 +83,9 @@ const RANGOS_BASE: Partial<Record<Game, Rango>> = {
   pinata: { maximo: 200 },
 };
 
-/** Los rangos de la tabla y los de los juegos del kit encendidos; la tabla manda. */
+/** Sorprendeme consulta también los topes de premios. Solo SELECTOR decide qué juegos se ofrecen. */
 export const RANGOS: Partial<Record<Game, Rango>> = {
-  ...Object.fromEntries(JUEGOS.filter((j) => j.selector).map((j) => [j.id, j.rango])),
+  ...Object.fromEntries(JUEGOS.filter((j) => j.selector || j.rango.premios !== undefined).map((j) => [j.id, j.rango])),
   ...RANGOS_BASE,
 };
 
@@ -135,9 +135,8 @@ export interface Recomendacion {
   /** Lo que completa la nota: la cantidad, el mínimo y el máximo del juego. */
   args: number[];
   /**
-   * En un orden de turnos este juego no se ofrece: se ve apagado, con su motivo a la vista, y no se puede elegir. A
-   * diferencia de `fits: false`, que atenúa pero deja tocar. Solo en un orden de turnos y solo si algún juego de
-   * `JUEGOS_DE_TURNOS` puede con la lista.
+   * No se puede elegir y muestra el motivo, a diferencia de `fits: false`, que solo atenúa.
+   * Se usa para los juegos que no cuentan turnos y para Bolillas si no caben todos los premios.
    */
   apagado?: boolean;
 }
@@ -159,8 +158,10 @@ function evaluar(game: Game, n: number, premios = 1, turnos = false): Recomendac
   if (!r) return { game, fits: null, ideal: false, note: null, args };
   // Cada premio es un carril de la recta (la carrera) o un agujero de la final (el sapo): con más, el juego echaría o dejaría
   // afuera a quien después anuncia como ganador. En un orden de turnos la nota dice turnos: ahí no hay premios.
-  if (r.premios !== undefined && premios > r.premios)
-    return { game, fits: false, ideal: false, note: `rec.${game}.${turnos ? "turnos" : "premios"}`, args: [n, premios, r.premios] };
+  if (r.premios !== undefined && premios > r.premios) {
+    const nota = { game, fits: false, ideal: false, note: `rec.${game}.${turnos ? "turnos" : "premios"}`, args: [n, premios, r.premios] };
+    return game === "bolillas" ? { ...nota, apagado: true } : nota;
+  }
   if (r.maximo !== undefined && n > r.maximo) return { game, fits: false, ideal: false, note: `rec.${game}.largo`, args };
   if (r.minimo === undefined) return { game, fits: null, ideal: false, note: null, args };
   if (n < r.minimo) return { game, fits: false, ideal: false, note: `rec.${game}.corto`, args };

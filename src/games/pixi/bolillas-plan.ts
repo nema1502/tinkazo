@@ -410,7 +410,8 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
   const ganados = new Set(ganadores);
 
   /** La rival: un puesto que no gana; si la historia cayó en un premio, el que sigue con el azar de la ronda. */
-  let rival = n > 1 ? historia.rival % n : -1;
+  // Si los premios llenan el círculo, la tanda previa elimina a todos los demás.
+  let rival = n > 1 && ganados.size < CANICAS_MAX ? historia.rival % n : -1;
   if (rival >= 0 && (ganados.has(rival) || rival === ganador)) {
     const otros = mezclar(
       Array.from({ length: n }, (_, i) => i).filter((i) => !ganados.has(i)),
@@ -607,6 +608,7 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
     };
   };
 
+  const ultimo = tiros.at(-1);
   const momentos: Momentos = {
     // Plano entero mientras cada uno se busca y se tachan las oleadas.
     presentacion: { hasta: T_INTRO, toma: planoEntero((k) => {
@@ -621,20 +623,18 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
       // La persecución de la ganadora (S24): en el último turno, cuando adentro solo quedan ella y la rival, la
       // toma se pega a su canica y la acompaña hasta el golpe, con un punto adelantado para ver a quién le pega.
       // La tensión del cierre toma el relevo cuando arranca el casi.
-      {
-        desde: tiros.at(-1)?.tMano ?? tTroya,
+      ...(ultimo ? [{
+        desde: ultimo.tMano,
         toma: planoSobre(
           (k, tt) => {
             const p = k.pantalla();
-            const ultimo = tiros.at(-1);
-            if (!ultimo) return [cajaDelCirculo(p)];
             const c = trayectoriaDe({ posiciones, tiros, casi, duracion }, ultimo.mio, tt).p;
             const adelante = { x: c.x + ultimo.empuje.dir.x * 0.35, y: c.y + ultimo.empuje.dir.y * 0.35 };
             return [cajaDeCanica(p, c), cajaDeCanica(p, adelante)];
           },
           { margen: 70, zoomMax: 1.9 },
         ),
-      },
+      }] : []),
     ],
     // La tensión sigue a la canica que gana (S32): la toma se queda con ella, rodando al aro y titilando, hasta el
     // final del show, así la animación termina con la bolilla en grande y no volviendo al plano entero.
@@ -657,7 +657,8 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
       const t = Number.isFinite(k.t) ? k.t : duracion;
       const c = trayectoriaDe({ posiciones, tiros, casi, duracion }, asientoDe(ganador), t).p;
       const m = mapeoDe(p);
-      const s = aMundo(m, c);
+      const mundo = aMundo(m, c);
+      const s = k.cam.toScreen(mundo.x, mundo.y, p.w, p.h);
       const z = Math.max(0.3, k.cam.toScreen(1, 0, p.w, p.h).x - k.cam.toScreen(0, 0, p.w, p.h).x);
       // El foco se mide sobre la canica, no sobre un cuerpo de persona: con 40 unidades el resplandor del cierre se
       // comía la escena en el teléfono (S32). Acá quien gana es un vidrio chico.
@@ -715,8 +716,10 @@ export function finalistasDe(d: Pick<Datos, "n" | "oleadas" | "tiros">, t: numbe
  * a los que tienen canica en el círculo (los de la tanda previa no llevan ficha sobre la troya).
  * Pura: misma hora, mismos nombres, en la 2D y en la 3D (que consume el mismo chip del 2D).
  */
-export function fichasDe(d: Pick<Datos, "canicas" | "n" | "oleadas" | "tiros">, t: number): number[] {
+export function fichasDe(d: Pick<Datos, "canicas" | "n" | "oleadas" | "tiros" | "casi">, t: number): number[] {
   if (t < T_INTRO) return [...d.canicas];
+  // Sin rival no hay último tiro: el casi identifica el primer premio aunque queden más de tres.
+  if (!d.tiros.length && d.canicas.length > 3 && t >= d.casi.t) return [d.casi.ganador];
   return finalistasDe(d, t).filter((i) => d.canicas.includes(i));
 }
 

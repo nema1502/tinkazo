@@ -133,6 +133,17 @@ describe("Bolillas: el plan", () => {
     }
   });
 
+  it("con doce premios no entra una rival extra: los demás salen en la tanda previa", () => {
+    const premios = Array.from({ length: CANICAS_MAX }, (_, i) => 17 - i);
+    const { datos: d, duracion } = planBolillas(contexto(18, premios));
+    expect(d.canicas).toHaveLength(CANICAS_MAX);
+    expect(d.rival).toBe(-1);
+    expect(d.tiros).toEqual([]);
+    expect(d.oleadas.flatMap((o) => o.gente).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(adentro(d, duracion)).toEqual([...premios].reverse());
+    expect(d.casi.ganador).toBe(premios[0]);
+  });
+
   it("los tiros sacan de a una, en orden sembrado, con la rival al final", () => {
     for (const n of LISTAS) {
       const { datos: d } = planBolillas(contexto(n, ganadoresDe(n)));
@@ -493,6 +504,26 @@ describe("Bolillas: los textos", () => {
 });
 
 describe("Bolillas: la toma de la persecución (S24)", () => {
+  it("sin rival no cambia de plano para perseguir un tiro inexistente", () => {
+    const p = planBolillas(contexto(18, Array.from({ length: CANICAS_MAX }, (_, i) => i)));
+    expect(p.datos.tiros).toEqual([]);
+    expect(p.momentos.tomas?.map((toma) => toma.desde)).toEqual([T_INTRO]);
+    expect(problemasDeMomentos(p)).toEqual([]);
+  });
+
+  it("el foco del cierre protege la primera canica en pantalla, no su posición sin cámara", () => {
+    for (const premios of [[3], Array.from({ length: CANICAS_MAX }, (_, i) => 17 - i)]) {
+      const p = planBolillas(contexto(18, premios));
+      for (const pant of PANTALLAS) {
+        const k = kitFalso(pant);
+        const proyectar = (x: number, y: number) => ({ x: 1.2 * x - 100, y: 1.2 * y - 70 });
+        k.cam.toScreen = proyectar;
+        const posicion = aMundo(mapeoDe(pant), p.datos.casi.titila);
+        expect(p.momentos.foco(k)).toMatchObject(proyectar(posicion.x, posicion.y));
+      }
+    }
+  });
+
   it("la persecución de la ganadora tiene su toma, después del tiro y antes de la tensión", () => {
     for (const n of LISTAS) {
       const plan = planBolillas(contexto(n, ganadoresDe(n)));
