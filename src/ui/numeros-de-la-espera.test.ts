@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 import { roundTime } from "../protocol/quicknet";
 import { T } from "../i18n";
 
@@ -188,6 +189,9 @@ const paginaDeVerdad = (): void => {
     removeListener: nada,
   })) as unknown as typeof window.matchMedia;
 };
+
+// La cuenta de la página y la espera en grande de la segunda parte (relojes de verdad) no sobreviven a su prueba.
+sinIntervalosSueltos();
 
 describe("sin el interruptor, la espera no arma la fila de números", () => {
   beforeEach(() => {

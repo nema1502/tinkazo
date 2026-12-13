@@ -7,9 +7,10 @@ import type { EstadoOficial } from "../stellar/wallet-pollar";
 import { validarConteo } from "../../workers/enlaces/src/conteo";
 import { probarCon } from "../contar";
 import { network } from "../stellar/config";
+import { CLAVE_CANJES_SIN_RESPUESTA } from "../stellar/pollar-config";
 import type { CanjeDeCupon, EstadoDeAlta, ReclamoDelRegalo, ResultadoDeAlta } from "../stellar/alta-api";
 import type { AccesoDelPaso } from "./cuenta-lista";
-import { type CuentaDelPaso, GUARDA_DE_TOQUE_MS, MARCA_CODIGO, TOPE_CERRAR_MS, type OpcionesDelPaso, type SalidasDelPaso, abrirCuentaLista, aceptarClicsDePrueba, cuentaListaAbierta } from "./cuenta-lista";
+import { type CuentaDelPaso, GUARDA_DE_TOQUE_MS, MARCA_CODIGO, TOPE_CANJES_SIN_RESPUESTA, TOPE_CERRAR_MS, VIGENCIA_CANJE_SIN_RESPUESTA_MS, type OpcionesDelPaso, type SalidasDelPaso, abrirCuentaLista, aceptarClicsDePrueba, cuentaListaAbierta } from "./cuenta-lista";
 
 /**
  * «Dejá tu cuenta lista» (`cuenta-lista.ts`) contra una cuenta simulada: sin Pollar, sin red. Lo que se mira es lo que ve
@@ -248,6 +249,129 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
   });
 
+  it("si la respuesta se perdió y el reintento dice repetido, cuenta el canje que gastó un uso", async () => {
+    const { acceso, canjear } = accesoSimulado();
+    canjear
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
+        ok: true,
+        datos: { ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 3, proximoVence: null }, sigue: "lista" },
+      });
+    await abrir({ activacion: "lista" }, { acceso });
+    principal().click();
+    await pasa();
+    expect(enviados).toEqual([]);
+    principal().click();
+    await pasa();
+    expect(canjear).toHaveBeenCalledTimes(2);
+    expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "cupon" } }]);
+    expect(validarConteo(enviados[0])).toMatchObject({ ok: true });
+  });
+
+  const SIN_RED = { ok: false, clave: "altaErrServicio", vars: {}, motivo: "sin-red", estado: 0 } as const;
+  const REPETIDO = { ok: true, datos: { ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 3, proximoVence: null }, sigue: "lista" } } as const;
+  const OTRO_CODIGO = "B8N30RYC5JVS";
+
+  async function sinRespuestaYReintento(cambia: (a: ReturnType<typeof accesoSimulado>) => void) {
+    const sim = accesoSimulado();
+    sim.canjear.mockResolvedValueOnce(SIN_RED).mockResolvedValueOnce(REPETIDO);
+    await abrir({ activacion: "lista" }, { acceso: sim.acceso });
+    principal().click();
+    await pasa();
+    expect(enviados).toEqual([]);
+    cambia(sim);
+    principal().click();
+    await pasa();
+    expect(sim.canjear).toHaveBeenCalledTimes(2);
+    return sim;
+  }
+
+  it("un repetido de otra cuenta que la del sin-red no cuenta", async () => {
+    await sinRespuestaYReintento(({ datos }) => { datos.cuenta = "GOTRA_CUENTA_SINTETICA"; });
+    expect(enviados).toEqual([]);
+  });
+
+  it("un repetido de otro código que el del sin-red no cuenta", async () => {
+    const sim = await sinRespuestaYReintento(({ acceso }) => acceso.guardarCupon(OTRO_CODIGO));
+    expect(sim.canjear).toHaveBeenLastCalledWith(OTRO_CODIGO);
+    expect(enviados).toEqual([]);
+  });
+
+  it("la marca del canje sin respuesta no guarda la cuenta ni el código, solo un resumen corto con la hora", async () => {
+    const { acceso, canjear } = accesoSimulado();
+    canjear.mockResolvedValueOnce(SIN_RED);
+    await abrir({ activacion: "lista" }, { acceso });
+    principal().click();
+    await pasa();
+    const crudo = sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA) ?? "";
+    expect(crudo).not.toBe("");
+    expect(crudo).not.toContain("GCUENTA_SINTETICA");
+    expect(crudo).not.toContain(CODIGO);
+    const marcas = JSON.parse(crudo) as { h: string; t: number }[];
+    expect(marcas).toHaveLength(1);
+    expect(marcas[0]?.h).toMatch(/^[0-9a-f]{16}$/);
+    expect(Date.now() - (marcas[0]?.t ?? 0)).toBeLessThan(5_000);
+  });
+
+  it("una marca de más de diez minutos no confirma nada: el repetido de después no cuenta", async () => {
+    const sim = accesoSimulado();
+    sim.canjear.mockResolvedValueOnce(SIN_RED).mockResolvedValueOnce(REPETIDO);
+    await abrir({ activacion: "lista" }, { acceso: sim.acceso });
+    principal().click();
+    await pasa();
+    vi.setSystemTime(Date.now() + VIGENCIA_CANJE_SIN_RESPUESTA_MS + 1_000);
+    principal().click();
+    await pasa();
+    expect(sim.canjear).toHaveBeenCalledTimes(2);
+    expect(enviados).toEqual([]);
+  });
+
+  it("las marcas no pasan del tope: la más vieja se descarta", async () => {
+    const sim = accesoSimulado();
+    sim.canjear.mockResolvedValue(SIN_RED);
+    await abrir({ activacion: "lista" }, { acceso: sim.acceso });
+    const codigos = ["B8N30RYC5JVS", "C9P41SZD6KWT", "D0Q52TAE7MXV", "E1R63VBF8NYW", "F2S74WCG9PZX"];
+    for (const c of codigos.slice(0, TOPE_CANJES_SIN_RESPUESTA + 1)) {
+      sim.acceso.guardarCupon(c);
+      principal().click();
+      await pasa();
+      vi.setSystemTime(Date.now() + 1_000);
+    }
+    const marcas = JSON.parse(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA) ?? "[]") as unknown[];
+    expect(marcas).toHaveLength(TOPE_CANJES_SIN_RESPUESTA);
+  });
+
+  it("olvidar un cupón que no sirve deja la marca de otro canje sin respuesta", async () => {
+    const sim = accesoSimulado();
+    const USADO = { ok: false, clave: "altaErrUsado", vars: {}, motivo: "cupon-usado", estado: 409 } as const;
+    sim.canjear.mockResolvedValueOnce(SIN_RED).mockResolvedValueOnce(USADO);
+    await abrir({ activacion: "lista" }, { acceso: sim.acceso });
+    principal().click();
+    await pasa();
+    const marcaDe = (): { h: string }[] => JSON.parse(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA) ?? "[]") as { h: string }[];
+    const primera = marcaDe();
+    expect(primera).toHaveLength(1);
+    // Otro cupón que no sirve se olvida: la marca del primero sigue esperando su reintento.
+    sim.acceso.guardarCupon(OTRO_CODIGO);
+    principal().click();
+    await pasa();
+    expect(sim.acceso.olvidarCupon).toHaveBeenCalled();
+    expect(marcaDe()).toEqual(primera);
+  });
+
+  it("una respuesta definitiva del mismo canje borra su marca", async () => {
+    const sim = accesoSimulado();
+    sim.canjear.mockResolvedValueOnce(SIN_RED).mockResolvedValueOnce({ ok: false, clave: "altaErrUsado", vars: {}, motivo: "cupon-usado", estado: 409 });
+    await abrir({ activacion: "lista" }, { acceso: sim.acceso });
+    principal().click();
+    await pasa();
+    expect(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA)).not.toBeNull();
+    principal().click();
+    await pasa();
+    expect(sim.canjear).toHaveBeenCalledTimes(2);
+    expect(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA)).toBeNull();
+  });
+
   it("el mismo cupón otra vez y ya gastado no cuenta: la pantalla dice que ese cupón ya se usó", async () => {
     const { acceso, canjear } = accesoSimulado();
     canjear.mockResolvedValueOnce({ ok: true, datos: { ok: true, repetido: true, sorteosSumados: 0, sorteos: { quedan: 0, proximoVence: null }, sigue: "lista" } });
@@ -299,6 +423,17 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     expect(alSalir).toEqual([[], [{ e: "oficial_step", p: { paso: "prueba" } }]]);
     expect(enviados).toEqual([{ e: "oficial_step", p: { paso: "prueba" } }]);
     expect(validarConteo(enviados[0])).toMatchObject({ ok: true });
+  });
+
+  it("pasar a Prueba borra los canjes sin respuesta, y un cambio que no salió los deja", async () => {
+    const { salidas } = await abrir({}, { acceso: "libre" });
+    sessionStorage.setItem(CLAVE_CANJES_SIN_RESPUESTA, JSON.stringify([{ h: "0123456789abcdef", t: Date.now() }]));
+    salidas.pasarAPrueba.mockReturnValue(false);
+    boton(t("modeSwitchToTest")).click();
+    expect(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA)).not.toBeNull();
+    salidas.pasarAPrueba.mockReturnValue(true);
+    boton(t("modeSwitchToTest")).click();
+    expect(sessionStorage.getItem(CLAVE_CANJES_SIN_RESPUESTA)).toBeNull();
   });
 
   it("un cambio de modo que no salió no cuenta ni gasta la etapa, y el que sale después sí", async () => {

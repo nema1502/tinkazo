@@ -17,6 +17,7 @@ import { presentarTeaser } from "./games-teaser";
 import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml } from "./espectador-enlace";
 import { isTurnOrder } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
+import { registrarVistasPrevias } from "./vistas-previas";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -262,26 +263,42 @@ export const rangoConUnidad = (rango: string): string => rangoParaLeer(rango, t(
 /* ------------------------------------------------- vista previa en movimiento */
 /*
  * La vista previa de un juego en el panel de elección (issue #116): ver cada juego en movimiento unos segundos antes de
- * elegirlo, con el propio juego en tamaño reducido (o un video liviano), en lugar de depender solo de la captura.
+ * elegirlo, con una escena chica que muestra su acción, en lugar de depender solo de la captura.
  *
  * Es una frontera entre la espera y los juegos: la espera arma el marco (el canvas chico de la tarjeta, la regla de
- * cuándo entra y cuándo sale de la vista, el corte por tiempo y la vuelta a la captura) y cada juego trae su dibujo,
- * registrado por su id desde acá o desde el propio juego en una tarea con autorización de `src/games` (la de hoy no
- * alcanza: los lanzadores `Lanzador` corren en el estadio entero, con la baliza del sorteo, y no saben nacer chicos).
- * Sin registro para un juego (hoy todos) queda la captura estática de siempre, exactamente como estaba: nada se baja,
- * nada se monta y la carga de la página no cambia.
+ * cuándo entra y cuándo sale de la vista, cuántas se mueven a la vez, el corte por tiempo y la vuelta a la captura) y
+ * cada juego trae su dibujo, registrado por su id en `vistas-previas.ts`. Las escenas pequeñas viven en
+ * `games/previas`: no abren el estadio, no usan la lista sellada, no arrancan sonido y no muestran un resultado. El
+ * registro se instala al abrir la espera, sin descargar las escenas. Sin registro para un juego queda la captura
+ * estática de siempre, exactamente como estaba: nada se baja, nada se monta y la carga de la página no cambia.
  */
 
-/** Cuántos segundos corre la vista previa de un juego que no declare lo suyo: corta, que es lo que la sala mira. */
+/** Cuántos segundos corre la vista previa de un juego que no declare lo suyo, desde su primer cuadro: corta, que es lo que la sala mira. */
 const PREVIA_SEGUNDOS = 8;
 /** Qué tan dentro de la vista tiene que estar la tarjeta para montar su vista: más de la mitad. */
 const PREVIA_EN_VISTA = 0.6;
 
-/** Una vista previa en movimiento que un juego registra: miniatura chiquita del propio juego o un video liviano. */
+/**
+ * Cuántas vistas previas se mueven a la vez como mucho: tres, y dos en un equipo justo (4 GB o menos, o 4 núcleos o
+ * menos). La espera ya tiene las cintas y el sonido, y en esos equipos la animación y el audio no se pueden trabar.
+ */
+function previasALaVez(): number {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return (nav.deviceMemory ?? 8) <= 4 || (nav.hardwareConcurrency || 8) <= 4 ? 2 : 3;
+}
+
+/** Con ahorro de datos (el del navegador o el del sistema) no se baja ni se mueve nada: queda la captura. */
+function ahorraDatos(): boolean {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (nav.connection?.saveData === true) return true;
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-data: reduce)").matches;
+}
+
+/** Una vista previa en movimiento que un juego registra: una escena chica que muestra la acción del juego. */
 export interface VistaPreviaJuego {
   /** El id del juego en el catálogo (`race`, `wheel`…). */
   game: string;
-  /** Cuántos segundos corre antes de volver a la captura. Sin dato, unos pocos. */
+  /** Cuántos segundos corre desde su primer cuadro antes de volver a la captura. Sin dato, unos pocos. */
   segundos?: number;
   /**
    * Monta la vista previa en el marco: un canvas de 320 x 180 con la clase `sel-img`, dentro de la tarjeta, con la
@@ -290,7 +307,16 @@ export interface VistaPreviaJuego {
    * que elige, como siempre), sin tocar la elección ni el orden, y con lo propio del juego (código, texturas) bajado
    * recién adentro de `montar`: nada pesado viaja en la página ni se pide por una tarjeta fuera de vista.
    */
-  montar(marco: HTMLCanvasElement): { parar(): void; pausar(): void; reanudar(): void };
+  montar(marco: HTMLCanvasElement): {
+    /**
+     * Si carga a demanda, se resuelve después de dibujar el primer cuadro. Hasta entonces queda la captura, y recién
+     * desde ahí cuentan sus segundos.
+     */
+    listo?: Promise<void>;
+    parar(): void;
+    pausar(): void;
+    reanudar(): void;
+  };
 }
 
 /** Las vistas previas registradas por juego. Un juego que no está acá no tiene vista: queda su captura. */
@@ -309,16 +335,18 @@ export function quitarVistaPrevia(game: string): void {
 /** La vista previa de un juego, o nada: `null` es el de siempre, la captura. */
 export const previaDe = (game: string): VistaPreviaJuego | null => vistasPrevias.get(game) ?? null;
 
-/** Lo que una vista previa corriendo deja anotado, para pausarla y soltarla entera. */
+/** Lo que una vista previa montada deja anotado, para pausarla, reanudarla y soltarla entera. */
 interface Corriendo {
-  control: { parar(): void; pausar(): void; reanudar(): void };
+  control: ReturnType<VistaPreviaJuego["montar"]>;
   canvas: HTMLCanvasElement;
   capturas: HTMLImageElement[];
   vencer: number;
+  /** Quieta, fuera de la vista o esperando su lugar: no se mueve y no cuenta entre las que se mueven. */
+  pausada: boolean;
 }
 
-/** El armado vigente: su observador de vista, lo que corre y las vistas que ya corrieron (una vez por apertura). */
-let armada: { observar: IntersectionObserver | null; corriendo: Map<string, Corriendo> } | null = null;
+/** El armado vigente: su observador de vista, las vistas montadas y cómo soltar la escucha del movimiento reducido. */
+let armada: { observar: IntersectionObserver | null; corriendo: Map<string, Corriendo>; soltarEscucha: () => void } | null = null;
 
 /**
  * Suelta una vista corriendo: la para, saca la miniatura y deja la captura como estaba, sin estilo puesto a mano.
@@ -332,7 +360,10 @@ function soltarVista(corriendo: Corriendo): void {
     /* la vista ya corrió: soltar la captura no puede fallar por ella */
   }
   corriendo.canvas.remove();
-  for (const img of corriendo.capturas) img.style.removeProperty("display");
+  for (const img of corriendo.capturas) {
+    img.style.removeProperty("display");
+    if (!img.getAttribute("style")) img.removeAttribute("style");
+  }
 }
 
 /**
@@ -341,87 +372,139 @@ function soltarVista(corriendo: Corriendo): void {
  */
 export function pararVistasPrevias(): void {
   if (!armada) return;
-  armada.observar?.disconnect();
-  for (const corriendo of armada.corriendo.values()) soltarVista(corriendo);
-  armada.corriendo.clear();
+  const { observar, corriendo, soltarEscucha } = armada;
   armada = null;
+  observar?.disconnect();
+  soltarEscucha();
+  for (const vista of corriendo.values()) soltarVista(vista);
+  corriendo.clear();
 }
 
 /**
  * Arma las vistas previas de un panel ya lleno: deja mirando la vista de cada tarjeta con vista registrada y monta la
- * miniatura recién cuando la tarjeta entra en vista (más de la mitad); al salir la pausa, al volver la reanuda, al
- * cumplir sus segundos suelta la miniatura y la captura vuelve. Solo un juego de los que están a la vista corre: nada
- * se baja ni se pide fuera de vista, y con movimiento reducido (como la ruleta del panel) no hay nada en movimiento.
- * Sin la API de vista (un navegador de pruebas), la captura estática se queda tal cual.
+ * miniatura recién cuando la tarjeta entra en vista (más de la mitad). Se mueven como mucho tres a la vez (dos en un
+ * equipo justo), la tarjeta más visible primero, y las demás esperan su lugar con su captura. Al salir de la vista la
+ * miniatura se pausa y deja su lugar, al volver se reanuda si hay lugar, y a los segundos de su primer cuadro se suelta
+ * y la captura vuelve. Nada se baja ni se pide fuera de vista ni con ahorro de datos. Con movimiento reducido (como la
+ * ruleta del panel) no hay nada en movimiento, y si se prende con el panel abierto todo se para. Sin la API de vista
+ * (un navegador de pruebas), la captura estática se queda tal cual.
  */
 export function armarVistasPrevias(panel: HTMLElement | null): void {
   // Re abrir el panel rehace la lista: lo que quedaba de la apertura anterior se suelta entero antes de mirar de nuevo.
   pararVistasPrevias();
-  if (!panel || vistasPrevias.size === 0) return;
+  if (!panel || vistasPrevias.size === 0 || ahorraDatos()) return;
   // Movimiento reducido: nada en movimiento, igual que la ruleta del panel (matchMedia falta en el entorno de pruebas).
-  if (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const movimiento = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  if (movimiento?.matches) return;
   if (typeof IntersectionObserver === "undefined") return;
+  const tope = previasALaVez();
   const corriendo = new Map<string, Corriendo>();
+  // Una vista ya soltada por su tiempo (o que falló) no vuelve a montar: la vista previa es corta, una por apertura.
   const tocadas = new Set<string>();
-  const estado = { observar: null as IntersectionObserver | null, corriendo };
-  const mirar = (tarjeta: HTMLElement, hook: VistaPreviaJuego, en: boolean, parte: number): void => {
-    // El armado se fue (el panel se cerró o se rehizo): lo que el observador viejo avise no cuenta.
-    if (estado !== armada) return;
-    const game = tarjeta.dataset.game ?? "";
-    const corriendoAhora = corriendo.get(game);
-    if (en && parte >= PREVIA_EN_VISTA) {
-      if (corriendoAhora) {
-        corriendoAhora.control.reanudar();
-        return;
-      }
-      // Una vista ya soltada por su tiempo no vuelve a montar: la vista previa es corta, una por apertura del panel.
-      if (tocadas.has(game)) return;
-      tocadas.add(game);
-      const canvas = document.createElement("canvas");
-      canvas.className = "sel-img previa-viva";
-      canvas.width = 320;
-      canvas.height = 180;
-      canvas.setAttribute("aria-hidden", "true");
-      const capturas = [...tarjeta.querySelectorAll<HTMLImageElement>("img")];
-      const primera = capturas[0];
-      if (primera) tarjeta.insertBefore(canvas, primera);
-      else tarjeta.append(canvas);
+  /** Lo último que avisó la vista de cada tarjeta mirada: cuánto se ve y su lugar en la grilla, para desempatar. */
+  const vistas = new Map<string, { tarjeta: HTMLElement; hook: VistaPreviaJuego; parte: number; orden: number }>();
+  // El movimiento reducido se escucha mientras haya vistas armadas: si se prende, se para todo y se suelta la escucha.
+  const alCambiarMovimiento = (e: { matches: boolean }): void => {
+    if (e.matches && armada === estado) pararVistasPrevias();
+  };
+  const estado = {
+    observar: null as IntersectionObserver | null,
+    corriendo,
+    soltarEscucha: (): void => movimiento?.removeEventListener?.("change", alCambiarMovimiento),
+  };
+  const seMueven = (): number => [...corriendo.values()].filter((vista) => !vista.pausada).length;
+  /** Suelta una vista que cumplió sus segundos o no pudo bajar, y le da su lugar a la que espera. */
+  const terminar = (game: string, vista: Corriendo): void => {
+    if (estado !== armada || corriendo.get(game) !== vista) return;
+    soltarVista(vista);
+    corriendo.delete(game);
+    repartir();
+  };
+  const montarEn = (game: string, tarjeta: HTMLElement, hook: VistaPreviaJuego): void => {
+    tocadas.add(game);
+    const canvas = document.createElement("canvas");
+    canvas.className = "sel-img previa-viva";
+    canvas.width = 320;
+    canvas.height = 180;
+    canvas.setAttribute("aria-hidden", "true");
+    const capturas = [...tarjeta.querySelectorAll<HTMLImageElement>("img")];
+    const primera = capturas[0];
+    if (primera) tarjeta.insertBefore(canvas, primera);
+    else tarjeta.append(canvas);
+    // Nunca una caja vacía durante la descarga: la captura ocupa su lugar hasta el primer cuadro.
+    canvas.style.display = "none";
+    let control: Corriendo["control"];
+    try {
+      control = hook.montar(canvas);
+    } catch {
+      // El juego no pudo armarse: la tarjeta vuelve a como estaba, con su captura a la vista, y no se reintenta.
+      canvas.remove();
+      return;
+    }
+    const vista: Corriendo = { control, canvas, capturas, vencer: 0, pausada: false };
+    corriendo.set(game, vista);
+    // Con el primer cuadro dibujado el canvas reemplaza a la captura, y recién ahí empiezan a contar sus segundos: una
+    // descarga lenta no se come la vista previa.
+    const mostrar = (): void => {
+      canvas.style.removeProperty("display");
       for (const img of capturas) img.style.setProperty("display", "none");
-      let control: Corriendo["control"];
-      try {
-        control = hook.montar(canvas);
-      } catch {
-        // El juego no pudo armarse: la tarjeta vuelve a como estaba, con su captura a la vista, y no se reintenta.
-        canvas.remove();
-        for (const img of capturas) img.style.removeProperty("display");
-        return;
-      }
-      const anotar: Corriendo = { control, canvas, capturas, vencer: 0 };
-      anotar.vencer = window.setTimeout(() => {
-        soltarVista(anotar);
-        corriendo.delete(game);
-      }, (hook.segundos ?? PREVIA_SEGUNDOS) * 1000);
-      corriendo.set(game, anotar);
-    } else if (corriendoAhora) {
-      // Salir de la vista pausa; el tiempo de la vista previa sigue corriendo, que es lo que la mantiene corta.
-      corriendoAhora.control.pausar();
+      vista.vencer = window.setTimeout(() => terminar(game, vista), (hook.segundos ?? PREVIA_SEGUNDOS) * 1000);
+    };
+    if (!control.listo) {
+      mostrar();
+      return;
+    }
+    void control.listo.then(
+      () => {
+        if (estado === armada && corriendo.get(game) === vista) mostrar();
+      },
+      () => terminar(game, vista),
+    );
+  };
+  /**
+   * Reparte los lugares: lo que salió de la vista se pausa, y lo que está a la vista se mueve hasta el tope, la tarjeta
+   * más visible primero (y entre dos iguales, la que va antes en la grilla). Lo que no entra espera quieto.
+   */
+  const repartir = (): void => {
+    if (estado !== armada) return;
+    for (const [game, vista] of corriendo) {
+      if (vista.pausada || (vistas.get(game)?.parte ?? 0) >= PREVIA_EN_VISTA) continue;
+      // Salir de la vista pausa. Sus segundos siguen corriendo, que es lo que la mantiene corta.
+      vista.pausada = true;
+      vista.control.pausar();
+    }
+    const candidatas = [...vistas]
+      .filter(([game, v]) => v.parte >= PREVIA_EN_VISTA && (corriendo.get(game)?.pausada ?? !tocadas.has(game)))
+      .sort(([, a], [, b]) => b.parte - a.parte || a.orden - b.orden);
+    for (const [game, v] of candidatas) {
+      if (seMueven() >= tope) return;
+      const quieta = corriendo.get(game);
+      if (quieta) {
+        quieta.pausada = false;
+        quieta.control.reanudar();
+      } else montarEn(game, v.tarjeta, v.hook);
     }
   };
+  const tarjetas = [...panel.querySelectorAll<HTMLElement>(".espera-juego-op[data-game].con-captura")];
   const observar = new IntersectionObserver(
     (entradas) => {
+      // El armado se fue (el panel se cerró o se rehizo): lo que el observador viejo avise no cuenta.
+      if (estado !== armada) return;
       for (const entrada of entradas) {
         const tarjeta = entrada.target as HTMLElement;
-        const hook = previaDe(tarjeta.dataset.game ?? "");
+        const game = tarjeta.dataset.game ?? "";
+        const hook = previaDe(game);
         if (!hook) continue;
-        mirar(tarjeta, hook, entrada.isIntersecting, entrada.intersectionRatio);
+        vistas.set(game, { tarjeta, hook, parte: entrada.isIntersecting ? entrada.intersectionRatio : 0, orden: tarjetas.indexOf(tarjeta) });
       }
+      repartir();
     },
-    { root: panel, threshold: [PREVIA_EN_VISTA] },
+    // Además del umbral para entrar, dos más para saber cuál se ve más.
+    { root: panel, threshold: [PREVIA_EN_VISTA, 0.8, 1] },
   );
   estado.observar = observar;
-  for (const tarjeta of panel.querySelectorAll<HTMLElement>(".espera-juego-op[data-game].con-captura")) {
-    if (previaDe(tarjeta.dataset.game ?? "")) observar.observe(tarjeta);
-  }
+  for (const tarjeta of tarjetas) if (previaDe(tarjeta.dataset.game ?? "")) observar.observe(tarjeta);
+  movimiento?.addEventListener?.("change", alCambiarMovimiento);
   // Recién con el observador listo es el armado válido: un aviso viejo que llegue antes no cuenta.
   armada = estado;
 }
@@ -459,6 +542,7 @@ export function opcionesHtml(juegos: OpcionDeJuego[]): string {
 export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   const f = app.frozen;
   if (!f || app.drawn || abierta || segundos() <= 0) return false;
+  registrarVistasPrevias();
   // Todavía no hay ganadores: con la cantidad elegida alcanza para saber si la lista sellada es un orden.
   const orden = isTurnOrder(f.names.length, sorteo.premios(), f.prize);
   // Un Amigo secreto, con lo sellado si ya está: el orden que va a salir es el reparto entero (issue #99).
@@ -845,18 +929,19 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
 
   /* ------------------------------------------------------------- el pase */
   /**
-   * El pase de tarjetas cuando nadie toca el panel (~6 s de inactividad): la
-   * tarjeta marcada se va "hacia atrás" y la siguiente aparece adelante, en
-   * bucle suave de ~1,5 s por paso. El primer toque o movimiento lo corta y el
-   * panel vuelve al estado normal. Es decoración de atención: no toca
-   * `aria-pressed` (esa es la elección de verdad) ni decide nada del sorteo, y
-   * con la ruleta de Al azar corriendo no arranca — la de ella manda.
+   * El pase de tarjetas cuando nadie toca el panel (~6 s de inactividad): una sola vuelta, ~1,5 s por tarjeta, en la que
+   * cada una pasa un poco adelante y vuelve a su lugar. Terminada la vuelta, el panel queda quieto y sin marcas hasta el
+   * próximo toque o movimiento, que corta lo que haya y rearma la espera. Ninguna tarjeta se apaga ni se achica: en
+   * Mostrar en grande, frente a la sala, la tarjeta que se apagaba se leía como un juego que no encaja, y la vuelta sin
+   * fin, como la ruleta de Sorprendeme andando sola. Es decoración de atención: no toca `aria-pressed` (esa es la
+   * elección de verdad) ni decide nada del sorteo, y con la ruleta de Al azar corriendo no arranca — la de ella manda.
    */
   const PASE_TRAS = 6000;
   const PASE_PASO = 1500;
+  /** Lo que tarda la última tarjeta en volver a su lugar (la transición del CSS) antes de que el panel suelte la marca. */
+  const PASE_SALIDA = 600;
   let tPase = 0;
   let tPasePaso = 0;
-  let paseIndice = 0;
   const tarjetasPase = (): HTMLElement[] => (panel ? [...panel.querySelectorAll<HTMLElement>("[data-game]")] : []);
   /** Corta el pase: sin temporizadores colgados ni marcas puestas. */
   const pararPase = (): void => {
@@ -865,26 +950,32 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     tPase = 0;
     tPasePaso = 0;
     panel?.classList.remove("pase");
-    for (const t of tarjetasPase()) t.classList.remove("pase-viva", "pase-atras");
+    for (const t of tarjetasPase()) t.classList.remove("pase-viva");
   };
-  /** La tarjeta `i` adelante y la anterior yéndose hacia atrás: el bucle da la vuelta sola. */
-  const marcarPase = (i: number): void => {
-    const tarjetas = tarjetasPase();
-    for (const t of tarjetas) t.classList.remove("pase-viva", "pase-atras");
-    const viva = tarjetas[i % Math.max(1, tarjetas.length)];
-    viva?.classList.add("pase-viva");
-    tarjetas[(i + tarjetas.length - 1) % Math.max(1, tarjetas.length)]?.classList.add("pase-atras");
-  };
+  /**
+   * Un paso de la vuelta: la tarjeta `i` adelante y las demás en su lugar. Pasada la última, la vuelta termina: esa
+   * tarjeta vuelve con la transición del CSS, el panel suelta la marca y no queda nada armado hasta el próximo toque.
+   */
   const pasoPase = (i: number): void => {
-    paseIndice = i;
-    marcarPase(i);
+    const tarjetas = tarjetasPase();
+    for (const t of tarjetas) t.classList.remove("pase-viva");
+    const viva = tarjetas[i];
+    if (!viva) {
+      tPasePaso = window.setTimeout(() => {
+        tPasePaso = 0;
+        panel?.classList.remove("pase");
+      }, PASE_SALIDA);
+      return;
+    }
+    viva.classList.add("pase-viva");
     tPasePaso = window.setTimeout(() => pasoPase(i + 1), PASE_PASO);
   };
   const entrarEnPase = (): void => {
+    tPase = 0;
     if (!panel || panel.hidden || azarCorriendo || tarjetasPase().length < 2) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     panel.classList.add("pase");
-    pasoPase(paseIndice % Math.max(1, tarjetasPase().length));
+    pasoPase(0);
   };
   /** Rearma la espera del pase: solo con el panel abierto y sin ruleta corriendo. */
   const armarPase = (): void => {

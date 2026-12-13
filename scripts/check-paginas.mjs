@@ -12,6 +12,17 @@
  * ninguna pieza se ve, y con ellas cada una se ve donde va
  * (`lib/entrada-empresas.mjs`).
  *
+ * El pie de hoy (issue 266) lleva a la vista Juegos, Cómo funciona, Precios,
+ * Para empresas (con las campañas abiertas), Términos y Contanos qué mejorar, y
+ * el resto plegado en un `<details>` con el título Más páginas, que sigue en el
+ * HTML para los buscadores. Se exige que el pie lleve a todas las páginas, y el
+ * pie se mide cerrado, que es lo que ve casi todo el mundo, y abierto, como lo
+ * abre quien busca una página: el desborde, los enlaces cortados y, en el
+ * celular, los blancos de toque de 44 px. Cerrado, la opinión tiene que verse y
+ * la página actual no puede quedar escondida (`lib/pie-corto.mjs`). Se mide
+ * también en inglés, a 320 y 390 px. Si la última fila queda con un enlace solo
+ * que se podía evitar, sale un aviso con ! que no hace fallar.
+ *
  * Uso:
  *   pnpm preview &                     # sirve dist/ en :4173
  *   node scripts/check-paginas.mjs     # o: pnpm check:paginas
@@ -20,6 +31,7 @@
 
 import { launch, sleep } from "./lib/browser.mjs";
 import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas, sinEmpresas } from "./lib/entrada-empresas.mjs";
+import { SONDA_PIE_CORTO, evaluarPieCorto } from "./lib/pie-corto.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -34,6 +46,12 @@ const VISTAS = [
   { tema: "light", ancho: 1280, alto: 900, como: "escritorio" },
   { tema: "dark", ancho: 390, alto: 844, como: "celular" },
 ];
+/**
+ * Las páginas de lectura se miran además a 1440 px, con un solo tema: desde ese ancho la entrada de las empresas de la
+ * cabecera dice el nombre largo (Para empresas) y por debajo el corto (Empresas), que es la regla base de la hoja. A 1280 px
+ * solo se ve el corto, así que sin esta vista un cambio que rompiera el nombre largo pasaba en verde (issue 308).
+ */
+const VISTAS_LECTURA = [...VISTAS, { tema: "dark", ancho: 1440, alto: 900, como: "escritorio de 1440 px" }];
 
 /**
  * Las páginas que se abren desde un enlace: verificar, evento y la del enlace
@@ -99,11 +117,43 @@ const check = (ok, que, detalle = "") => {
   console.log(`  ${ok ? "✓" : "✗"} ${que}${detalle ? ` · ${detalle}` : ""}`);
 };
 
+/** Lo que conviene mirar pero no hace fallar: se cuenta aparte y queda en el registro como aprobado. */
+let avisos = 0;
+const avisar = (que, detalle) => {
+  avisos++;
+  registro.push({ nombre: que, ok: true, detalle: `aviso: ${detalle}` });
+  console.log(`  ! ${que} · ${detalle}`);
+};
+
+/**
+ * El pie, medido cerrado y abierto (issue 266): cada comprobación de `lib/pie-corto.mjs` con la etiqueta de la vista. La
+ * sonda deja el plegado como estaba. La de un enlace solo en la última fila, cuando se podía evitar, es un aviso.
+ */
+const mirarElPie = async (page, etiqueta, como) => {
+  const pie = JSON.parse(await page.eval(SONDA_PIE_CORTO));
+  for (const c of evaluarPieCorto(pie, { celular: como === "celular" })) {
+    if (c.aviso) avisar(`${etiqueta}: ${c.que}`, c.detalle);
+    else check(c.ok, `${etiqueta}: ${c.que}`, c.detalle);
+  }
+};
+
+/**
+ * El pie en inglés, en los dos anchos de celular más angostos que se miran: los nombres cambian de largo (Tell us what to
+ * improve es más largo que Contanos qué mejorar) y la fila se arma distinta. La página ya está abierta en inglés.
+ */
+const mirarElPieEnIngles = async (page) => {
+  for (const [ancho, alto] of [[320, 640], [390, 844]]) {
+    await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: true });
+    await sleep(300);
+    await mirarElPie(page, `inglés ${ancho} px`, "celular");
+  }
+};
+
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width: 1280, height: 900 });
 try {
   for (const p of PAGINAS) {
     console.log(`\n${p}.html`);
-    for (const { tema, ancho, alto, como } of VISTAS) {
+    for (const { tema, ancho, alto, como } of VISTAS_LECTURA) {
       const page = await browser.open(`${base}/${p}.html?theme=${tema}`);
       await page.send("Emulation.setDeviceMetricsOverride", {
         width: ancho, height: alto, deviceScaleFactor: 1, mobile: ancho < 500,
@@ -154,8 +204,6 @@ try {
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
           enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          // Todos menos Para empresas escondido: con las campañas cerradas sigue en el pie sin verse y no se toca. Cualquier otro enlace escondido por error mide 0 y falla.
-          toque: [...document.querySelectorAll('.pies a')].filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
         };
       })())`));
       let r = await mirar();
@@ -183,9 +231,11 @@ try {
       const faltan = PAGINAS.filter((p) => !r.enlaces.includes(`/${p}.html`));
       const propios = sinEmpresas(r.enlaces);
       check(faltan.length === 0 && propios.length === PAGINAS.length + 3, `${etiqueta}: el pie lleva a todas`, faltan.length ? `falta ${faltan.join(", ")}` : `${propios.length} enlaces y ${r.enlaces.length - propios.length} a la campaña`);
+      // Seis a la vista con las campañas abiertas y cinco con ellas cerradas, la opinión a la vista, la página actual sin
+      // esconder, y el pie cerrado y abierto sin salirse de la pantalla.
+      await mirarElPie(page, etiqueta, como);
       const empresas = evaluarEntradaEmpresas(JSON.parse(await page.eval(SONDA_ENTRADA_EMPRESAS)));
       check(empresas.ok, `${etiqueta}: la entrada de las empresas, en la cabecera y en el pie`, empresas.detalle);
-      if (como === "celular") check(r.toque, `${etiqueta}: blancos de toque de 44 px`);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");
     }
     // Y en inglés: si una clave falta, el texto queda en español y se nota acá.
@@ -193,6 +243,8 @@ try {
     await sleep(1200);
     const ingles = await en.eval(`document.querySelector('h1')?.textContent || ''`);
     check(ingles.length > 0, "inglés: el titular está traducido", ingles);
+    await mirarElPieEnIngles(en);
+    await en.send("Page.close").catch(() => {});
   }
 
   for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "" } of HERRAMIENTAS) {
@@ -238,7 +290,6 @@ try {
           cualesColgadas: colgadas.slice(0, 5).join(" | "),
           vacios: [...document.querySelectorAll('[data-i], [data-i-html]')].filter(e => !e.textContent.trim()).length,
           enlaces: [...document.querySelectorAll('.pies a')].map((a) => a.getAttribute('href')),
-          toque: [...document.querySelectorAll('.pies a')].filter(a => !a.hasAttribute('data-campana-enlace') || a.getClientRects().length > 0).every(a => a.getBoundingClientRect().height >= 44),
           pasos: (() => { const e = document.getElementById('v-steps'); return e ? e.scrollWidth - e.clientWidth : 0; })(),
         };
       })())`));
@@ -256,7 +307,9 @@ try {
       const ajenas = r.enlaces.filter((h) => h.startsWith("/") && !PAGINAS.some((q) => h === `/${q}.html`));
       check(r.enlaces.length > 0 && ajenas.length === 0, `${etiqueta}: el pie lleva a páginas que existen`, ajenas.join(", "));
       if (p === "verificar") check(r.pasos <= 1, `${etiqueta}: los pasos para rehacerlo no se cortan`, `${r.pasos}px de más`);
-      if (como === "celular") check(r.toque, `${etiqueta}: blancos de toque de 44 px`);
+      // El pie corto de verificar, evento, c y confirmar se mide como el de las páginas de lectura. El de un solo enlace
+      // (participar y verificado) no tiene plegado y solo se mira en el blanco de toque del celular.
+      await mirarElPie(page, etiqueta, como);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");
       await page.send("Page.close").catch(() => {});
     }
@@ -269,12 +322,14 @@ try {
     // La que pide su título por clave (data-titulo-clave) lo cambia de idioma: sin la clave quedaba en castellano.
     const enTitulo = JSON.parse(await en.eval("JSON.stringify([document.title, !!document.documentElement.dataset.tituloClave])"));
     if (enTitulo[1]) check(enTitulo[0] !== titulo, "inglés: el título de la pestaña está traducido", `${enTitulo[0]} · en español: ${titulo}`);
+    await mirarElPieEnIngles(en);
     await en.send("Page.close").catch(() => {});
   }
 } finally {
   await browser.close();
 }
 
+if (avisos) console.log(`\n${avisos} ${avisos === 1 ? "aviso" : "avisos"} (marcados con !): no hacen fallar, pero conviene mirarlos.`);
 console.log(fallos ? `\nRECHAZADO: ${fallos} comprobaciones` : "\nAPROBADO: las páginas de lectura están sanas");
 emitirJson({ auditor: "check-paginas", objetivo: "paginas", checks: registro });
 process.exit(fallos ? 1 : 0);

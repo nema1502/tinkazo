@@ -7,6 +7,10 @@ import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 /** La respuesta de la portada con los valores de producción (docs/operacion.md): retirar 0,50 y la comisión del 2 % con mínimo de 1,50. */
 const PORTADA_CON_COSTO = textoDeLaPortadaConRetiro(5_000_000n, { pb: 200n, minimo: 15_000_000n }).es;
 
+/** La descripción de Precios de producción, con la comisión que solo se anuncia configurada. */
+const DESCPRECIOS_DE_PRODUCCION =
+  "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis, y paga una comisión por premios en dólares digitales.";
+
 const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
 const t = (idioma: "es" | "en", clave: string): string => String(T[idioma][clave]);
 
@@ -36,6 +40,9 @@ describe("revisión de redacción de los textos visibles", () => {
         vistas.push(`${pagina}:${clave}`);
         // La portada con el costo de retirar y la comisión prendidos: el build de producción exige esa frase en el HTML.
         if (pagina === "index.html" && clave === "faq3a" && html.includes(`data-i="faq3a">${PORTADA_CON_COSTO}<`)) continue;
+        // La ruleta con la comisión prendida: el HTML de producción trae la frase con la comisión, que el diccionario sin
+        // la comisión configurada (como en las pruebas) no tiene.
+        if (pagina === "ruleta-de-nombres.html" && clave === "rulF3B" && html.includes(`data-i="rulF3B">${TEXTOS_MODO_OFICIAL.es.rulF3B}<`)) continue;
         if (!html.includes(`data-i="${clave}">${t("es", clave)}<`)) desfasadas.push(`${pagina}, data-i="${clave}"`);
       }
     }
@@ -64,7 +71,8 @@ describe("revisión de redacción de los textos visibles", () => {
     expect(t("es", "prNever3")).toBe("Comprobar un sorteo es gratis, siempre.");
     expect(t("es", "titPrecios")).toBe("Precios de Tinkazo: participar y comprobar es gratis");
     expect(html).toContain(`<title>${t("es", "titPrecios")}</title>`);
-    expect(html).toContain(t("es", "descPrecios"));
+    // El HTML trae la descripción de producción; el diccionario sin comisión la dice sin el cobro (comision-en-textos.ts).
+    expect(html).toContain(DESCPRECIOS_DE_PRODUCCION);
     expect(t("es", "descPrecios")).not.toMatch(/verificar/i);
   });
 

@@ -559,9 +559,19 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     // Lo que dice Precios en la portada y en su descripción, también con el gratis por mes.
     expect(T.es.masPreciosB).toBe("Participar y comprobar un sorteo es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar.");
     expect(T.en.masPreciosB).toBe("Taking part in a draw and checking it are always free. Organizers run 5 Live draws for free every month, while there's room.");
-    expect(T.es.descPrecios).toBe("Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión.");
-    expect(T.en.descPrecios).toBe("Taking part and checking a draw are always free. Organizers get up to 5 free Live draws a month, and campaigns with prizes pay a fee.");
-    for (const l of IDIOMAS) expect([...String(T[l].descPrecios)].length, l).toBeLessThanOrEqual(160);
+    // La descripción de Precios con el gratis por mes y sin la comisión configurada (como en las pruebas): la comisión
+    // entra solo con su configuración (comision-en-textos.ts).
+    expect(T.es.descPrecios).toBe(
+      "Participar y comprobar es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar. Para más, usá un cupón.",
+    );
+    expect(T.en.descPrecios).toBe(
+      "Taking part and checking a draw are always free. Organizers run 5 Live draws for free every month, while there's room. For more, use a coupon.",
+    );
+    // Con el largo que pide el SEO. Con la comisión configurada, la prueba está en comision-en-textos.test.ts.
+    for (const l of IDIOMAS) {
+      expect([...String(T[l].descPrecios)].length, l).toBeGreaterThanOrEqual(140);
+      expect([...String(T[l].descPrecios)].length, l).toBeLessThanOrEqual(160);
+    }
     expect(T.es.tmPatrocinio).toContain(
       "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.",
     );

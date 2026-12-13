@@ -33,6 +33,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import { conSeguridad } from "../../cabeceras";
+import { origenPermitido } from "../../origenes";
 import { CONTEOS_POR_IP_POR_HORA, type ConteoValido, type Fila, MAX_CUERPO, claveDeProps, claveDeRef, diaUtc, filaDe, grupoDeIp, rangoDeDias, validarConteo } from "./conteo";
 import { type Decision, decidirReescritura, etiqueta } from "./reescribir";
 
@@ -68,16 +69,8 @@ const ADMIN_MINIMO = 32;
 const REESCRITURAS_POR_IP_POR_HORA = 300;
 const REESCRITURAS_POR_DIA = 20_000;
 
-/**
- * Desde dónde se pueden crear enlaces. Leer, desde cualquier lado: los bytes van
- * cifrados. Borrar pide el permiso de ese enlace o el secreto de administración.
- */
-function origenPermitido(origen: string | null): boolean {
-  if (!origen) return false;
-  if (origen === SITIO || origen === "https://www.tinkazo.app") return true;
-  if (/^https:\/\/tinkazo(-[a-z0-9-]+)?\.vercel\.app$/.test(origen)) return true;
-  return /^http:\/\/localhost:\d{2,5}$/.test(origen);
-}
+// Desde dónde se pueden crear enlaces: la regla compartida de `workers/origenes.ts`.
+// Leer, desde cualquier lado: los bytes van cifrados. Borrar pide el permiso de ese enlace o el secreto de administración.
 
 function cors(origen: string | null, metodos: string): Record<string, string> {
   return {

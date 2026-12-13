@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leerRespuestaDelSorteo, type RespuestaDelSorteo } from "../stellar/sorteo-servidor-api";
-import { DISYUNTOR_CORTO_MS, DISYUNTOR_MS, type Fuentes, type FinDelServicio, fuentesDeVerdad, loTomaElServicio, reiniciarElServicio, reservaDelServicioViva, sortearPorElServicio } from "./sorteo-del-servicio";
+import { DISYUNTOR_CORTO_MS, DISYUNTOR_MS, type Fuentes, type FinDelServicio, fuentesDeVerdad, loTomaElServicio, MARCA_GUARDADA_MS, marcarPorElCaminoDeSiempre, reiniciarElServicio, reservaDelServicioViva, sortearPorElServicio, TOPE_DE_LA_SALA_MS, TOPE_DEL_PEDIDO_MS } from "./sorteo-del-servicio";
 
 /**
  * Cuándo toma el servicio un sorteo en esta pestaña, con la red principal, una cuenta de Google y la bandera prendida
@@ -221,9 +221,9 @@ describe("lo que deja de lado al servicio y por cuánto", () => {
 describe("los noes seguros del servicio no dejan marca ni reserva", () => {
   const respuesta = (estado: number, cuerpo: unknown) => async (): Promise<RespuestaDelSorteo> => leerRespuestaDelSorteo(estado, cuerpo);
 
-  it("ocupado: camino de siempre, y el servicio sigue valiendo para este sorteo y para los demás", async () => {
+  it("ocupado: camino de siempre con su señal, y el servicio sigue valiendo para este sorteo y para los demás", async () => {
     const r = await correr(fuentes({ pedir: respuesta(503, { motivo: "ocupado" }) }));
-    expect(r).toEqual({ estado: "camino-de-hoy" });
+    expect(r).toEqual({ estado: "camino-de-hoy", ocupado: true });
     expect(loTomaElServicio(7n, false)).toBe(true);
     expect(loTomaElServicio(8n, false)).toBe(true);
     expect(reservaDelServicioViva(7n)).toBe(false);
@@ -370,5 +370,103 @@ describe("la reserva que el servicio puede tener viva", () => {
     expect(reservaDelServicioViva(7n)).toBe(true);
     expect(reservaDelServicioViva(7n, () => Date.now() + 14 * 60_000)).toBe(true);
     expect(reservaDelServicioViva(7n, () => Date.now() + 16 * 60_000)).toBe(false);
+  });
+});
+
+describe("lo que se recuerda de un sorteo que siguió por el camino de siempre", () => {
+  it("marcarlo deja solo ese sorteo por el camino de siempre, sin dejar de lado al servicio", () => {
+    expect(loTomaElServicio(7n, false)).toBe(true);
+    marcarPorElCaminoDeSiempre(7n);
+    expect(loTomaElServicio(7n, false)).toBe(false);
+    expect(loTomaElServicio(8n, false)).toBe(true);
+  });
+
+  it("un pedido que vuelve sin lugar en el minuto de la sala no pide nada, no marca, no deja reserva y no deja de lado al servicio", async () => {
+    const pedir = vi.fn(async () => ({ accion: "mandado", hash: H1, pendiente: true }) as RespuestaDelSorteo);
+    const leer = vi.fn(async () => null);
+    const r = await sortearPorElServicio({ raffleId: 7n, firma96: FIRMA, inicioMs: Date.now() - (TOPE_DE_LA_SALA_MS - TOPE_DEL_PEDIDO_MS) - 1_000 }, fuentes({ pedir, leer }));
+    expect(r).toEqual({ estado: "camino-de-hoy" });
+    expect(pedir).not.toHaveBeenCalled();
+    expect(leer).not.toHaveBeenCalled();
+    expect(loTomaElServicio(7n, false)).toBe(true);
+    expect(loTomaElServicio(8n, false)).toBe(true);
+    expect(reservaDelServicioViva(7n)).toBe(false);
+  });
+
+  describe("la marca guardada en el navegador", () => {
+    /** El almacenamiento del navegador, de mentira: lo comparten esta pestaña, la recargada y otra. */
+    function almacenDeMentira(): Storage {
+      const m = new Map<string, string>();
+      return {
+        get length() {
+          return m.size;
+        },
+        key: (i: number) => [...m.keys()][i] ?? null,
+        getItem: (k: string) => m.get(k) ?? null,
+        setItem: (k: string, v: string) => void m.set(k, String(v)),
+        removeItem: (k: string) => void m.delete(k),
+        clear: () => m.clear(),
+      };
+    }
+    /** La pestaña recargada, u otra: el módulo de nuevo, sin lo que recordaba esta, con el mismo almacenamiento. */
+    async function otraPestana(): Promise<typeof import("./sorteo-del-servicio")> {
+      vi.resetModules();
+      return import("./sorteo-del-servicio");
+    }
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("vale tras recargar y en otra pestaña, solo para ese sorteo, y al vencer se borra", async () => {
+      const almacen = almacenDeMentira();
+      vi.stubGlobal("localStorage", almacen);
+      const t = Date.now();
+      marcarPorElCaminoDeSiempre(7n, () => t);
+      const otra = await otraPestana();
+      expect(otra.loTomaElServicio(7n, false, () => t + 1_000)).toBe(false);
+      expect(otra.loTomaElServicio(8n, false, () => t + 1_000)).toBe(true);
+      expect(otra.loTomaElServicio(7n, false, () => t + MARCA_GUARDADA_MS - 1)).toBe(false);
+      expect(otra.loTomaElServicio(7n, false, () => t + MARCA_GUARDADA_MS)).toBe(true);
+      expect(almacen.length).toBe(0);
+    });
+
+    it("dura más que la vida de cualquier envío: los 240 segundos del servicio y el minuto del camino de siempre", () => {
+      expect(MARCA_GUARDADA_MS).toBeGreaterThan(240_000);
+    });
+
+    it("una marca que dice durar más de lo que dura una marca (el reloj del aparato cambió) no vale y se borra", async () => {
+      const almacen = almacenDeMentira();
+      vi.stubGlobal("localStorage", almacen);
+      const t = Date.now();
+      marcarPorElCaminoDeSiempre(7n, () => t);
+      // La ficha y la clave vieja: las dos dicen más de lo que dura una marca.
+      const claves = Array.from({ length: almacen.length }, (_, i) => almacen.key(i) ?? "");
+      expect(claves.length).toBe(2);
+      for (const clave of claves) almacen.setItem(clave, String(t + 10 * MARCA_GUARDADA_MS));
+      const otra = await otraPestana();
+      expect(otra.loTomaElServicio(7n, false, () => t + 1_000)).toBe(true);
+      for (const clave of claves) expect(almacen.getItem(clave)).toBeNull();
+    });
+
+    it("al marcar otro sorteo se borran las marcas vencidas", async () => {
+      const almacen = almacenDeMentira();
+      vi.stubGlobal("localStorage", almacen);
+      const t = Date.now();
+      marcarPorElCaminoDeSiempre(7n, () => t);
+      marcarPorElCaminoDeSiempre(8n, () => t + MARCA_GUARDADA_MS + 1);
+      // Las del sorteo 7 vencieron y se borraron: quedan la ficha del 8 y su clave vieja.
+      expect(almacen.length).toBe(2);
+      const otra = await otraPestana();
+      expect(otra.loTomaElServicio(8n, false, () => t + MARCA_GUARDADA_MS + 2)).toBe(false);
+    });
+
+    it("sin almacenamiento, o con uno que falla, queda la marca de la pestaña y nada se rompe", async () => {
+      const falla = (): never => {
+        throw new Error("almacenamiento lleno");
+      };
+      vi.stubGlobal("localStorage", { get length(): number { return falla(); }, key: falla, getItem: falla, setItem: falla, removeItem: falla, clear: falla });
+      expect(() => marcarPorElCaminoDeSiempre(7n)).not.toThrow();
+      expect(loTomaElServicio(7n, false)).toBe(false);
+      const otra = await otraPestana();
+      expect(otra.loTomaElServicio(7n, false)).toBe(true);
+    });
   });
 });

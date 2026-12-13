@@ -4,7 +4,7 @@
  */
 import { listHash } from "../../../src/protocol/canonical";
 import { roundTime } from "../../../src/protocol/quicknet";
-import { stripInvisibles } from "../../../src/invisibles";
+import { cortarSinPartirEmoji, sinNadaQueSeVea, stripInvisibles, tieneSustitutoSuelto } from "../../../src/invisibles";
 import { diaUtc, esCuentaValida, grupoDeIp, iguales } from "./logica";
 import { crearTablasDeEquipos, siguienteVersion } from "./registro";
 import type { Ejecutar } from "./registro";
@@ -119,28 +119,34 @@ const ES_PREMIO = /^\d{1,16}$/u;
 export const MAX_PREMIO_EN_MANO = 60;
 
 /**
- * El premio en mano: un objeto con `es` y `en`, cada uno de 1 a 60 caracteres, de una sola línea, con algo escrito y sin nada que
- * no se vea. Es la misma regla que aplica el lector del sitio a los textos que van en dos idiomas.
+ * El premio en mano: un objeto con `es` y `en`, cada uno de 1 a 60 puntos de código, de una sola línea, sin invisibles sueltos y
+ * con algo que se vea una vez sacadas las mitades sueltas de un emoji (así lo lee el sitio). Hay dos medidas. La de siempre
+ * (`alFirmar` falso) deja abrir toda campaña ya firmada con la regla anterior, también la que trae una mitad de emoji suelta:
+ * una campaña en curso no puede dejar de abrir. La estricta (`alFirmar` verdadero) vale para lo que se firma por primera vez,
+ * igual que el armador, y tampoco acepta mitades sueltas.
  */
-function esPremioEnMano(x: unknown): boolean {
+function esPremioEnMano(x: unknown, alFirmar: boolean): boolean {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
   const { es, en } = x as Record<string, unknown>;
-  return [es, en].every(
-    (texto) =>
-      typeof texto === "string" &&
-      texto.length >= 1 &&
-      texto.length <= MAX_PREMIO_EN_MANO &&
-      texto.trim() !== "" &&
+  return [es, en].every((texto) => {
+    if (typeof texto !== "string") return false;
+    const largo = Array.from(texto).length;
+    return largo >= 1 &&
+      largo <= MAX_PREMIO_EN_MANO &&
+      !sinNadaQueSeVea(cortarSinPartirEmoji(texto, MAX_PREMIO_EN_MANO)) &&
+      !(alFirmar && tieneSustitutoSuelto(texto)) &&
       stripInvisibles(texto) === texto &&
-      !/[\u0000-\u001F\u007F-\u009F]/u.test(texto),
-  );
+      !/[\u0000-\u001F\u007F-\u009F]/u.test(texto);
+  });
 }
 
 /**
  * Lee del texto de una campaña lo que la sala necesita. La sala lo corre después de comprobar la firma y el firmador de
- * Tinkazo lo corre antes de firmar: lo que este lector rechaza, Tinkazo no lo firma.
+ * Tinkazo lo corre antes de firmar: lo que este lector rechaza, Tinkazo no lo firma. `alFirmar` pide la regla estricta del
+ * premio en mano (ver `esPremioEnMano`): lo usan el firmador, el armador y la activación. Sin él, el lector deja abrir todo lo
+ * que la regla anterior aceptaba.
  */
-export function leerTextoDeCampana(texto: string, ahora: number): LecturaDelTexto {
+export function leerTextoDeCampana(texto: string, ahora: number, alFirmar = false): LecturaDelTexto {
   const forma = (campo: string): LecturaDelTexto => ({ ok: false, motivo: "forma", campo });
   if (texto.length < 1 || texto.length > MAX_TEXTO_CAMPANA) return forma("texto");
   let datos: unknown;
@@ -171,7 +177,7 @@ export function leerTextoDeCampana(texto: string, ahora: number): LecturaDelText
   // El premio en mano: qué se entrega en persona, en lugar de un monto. Solo con identidad persona y con todos los premios en "0".
   const enMano = c.premio_en_mano;
   if (enMano !== undefined) {
-    if (!esPremioEnMano(enMano) || identidad !== "persona") return forma("premio_en_mano");
+    if (!esPremioEnMano(enMano, alFirmar) || identidad !== "persona") return forma("premio_en_mano");
     if (premios.some((premio) => premio !== "0")) return forma("premios");
   }
   // Hasta cuántas personas se anotan: solo en una campaña de personas y entre 2 y el tope de la sala. Un texto sin el campo se lee
@@ -963,7 +969,8 @@ export class FichasVerificadas {
 export type PrealtaDeCampana =
   | { ok: true; cuenta: string | null; nombre?: { n: number; v: number; d: string; estado: string }; tarde?: true; reserva?: number }
   | { ok: false; motivo: "cerrada" | "pase" | "quitada" }
-  | { ok: false; motivo: "rechazos" | "cupo-conexion"; esperaS: number };
+  | { ok: false; motivo: "rechazos"; esperaS: number }
+  | TopeDeEnvios;
 
 /**
  * Todo lo que se decide antes de llamar al proveedor, con las huellas ya calculadas. Fase, pase y los topes de rechazos
@@ -1127,16 +1134,26 @@ function reanotar(sql: Ejecutar, a: Reingreso): Reanotada | null {
 /** `nombre` viene solo si el reingreso cambió el nombre cifrado de la fila (con `v` y `n` para avisar a la pantalla). */
 export type ReingresoDePersona =
   | { ok: true; cuenta: string; nombre?: { n: number; v: number; d: string; estado: string } }
-  | { ok: false; motivo: "cupo-conexion"; esperaS: number };
+  | TopeDeEnvios;
+
+/**
+ * Un tope de la sala contestado como `cupo-conexion`. En una campaña de personas lleva además `por`, que dice cuál fue: el de esa
+ * persona (`persona`, sus reingresos de la hora: cambiar de red no lo destraba) o el de la conexión (`conexion`). El código es
+ * el mismo de siempre: un sitio o una sala de otra versión leen la respuesta como antes, y el campo solo suma.
+ */
+export type TopeDeEnvios = { ok: false; motivo: "cupo-conexion"; esperaS: number; por?: "persona" | "conexion" };
+
+const topeDeEnvios = (sql: Ejecutar, esperaS: number, por: "persona" | "conexion"): TopeDeEnvios =>
+  esCampanaDePersonas(sql) ? { ok: false, motivo: "cupo-conexion", esperaS, por } : { ok: false, motivo: "cupo-conexion", esperaS };
 
 /**
  * Si la persona ya está anotada: su cuenta, y la llave de este celular pasa a ser la suya (es ella en otro celular).
- * Con el tope de la hora agotado da `cupo-conexion` y no toca nada. Si no está anotada, null.
+ * Con el tope de la hora agotado da `cupo-conexion` (con `por: persona` en una campaña de personas) y no toca nada. Si no está anotada, null.
  */
 export function siYaEsta(sql: Ejecutar, a: Reingreso): ReingresoDePersona | null {
   const r = reanotar(sql, a);
   if (r === null) return null;
-  if (!r.ok) return { ok: false, motivo: "cupo-conexion", esperaS: r.esperaS };
+  if (!r.ok) return topeDeEnvios(sql, r.esperaS, "persona");
   return r.nombre ? { ok: true, cuenta: r.cuenta, nombre: { n: r.n, v: r.v, ...r.nombre } } : { ok: true, cuenta: r.cuenta };
 }
 
@@ -1149,7 +1166,7 @@ export interface AltaDePersona extends Reingreso {
 export type ResultadoDeAltaDePersona =
   | { ok: true; cuenta: string; ya: boolean; v: number; n: number; nombre?: { d: string; estado: string } }
   | { ok: false; motivo: "cerrada" | "quitada" | "ajena" | "rapido" | "llena" }
-  | { ok: false; motivo: "cupo-conexion"; esperaS: number };
+  | TopeDeEnvios;
 
 /** Anota a una persona ya verificada. Desde la primera lectura hasta la última escritura no hay ninguna espera. */
 export function anotarPersona(
@@ -1177,7 +1194,7 @@ export function anotarPersona(
   }
   // Se repite la consulta después de la espera del proveedor: dos celulares de la misma persona no se duplican.
   const existente = reanotar(sql, alta);
-  if (existente?.ok === false) return { ok: false, motivo: "cupo-conexion", esperaS: existente.esperaS };
+  if (existente?.ok === false) return topeDeEnvios(sql, existente.esperaS, "persona");
   if (existente) {
     return { ok: true, cuenta: existente.cuenta, n: existente.n, v: existente.v, ya: true, ...(existente.nombre ? { nombre: existente.nombre } : {}) };
   }
@@ -1194,7 +1211,7 @@ export function anotarPersona(
     return { ok: false, motivo: "llena" };
   }
   if (ritmo.envios >= ENVIOS_CAMPANA_POR_CONEXION) {
-    return { ok: false, motivo: "cupo-conexion", esperaS: ritmo.esperaS };
+    return topeDeEnvios(sql, ritmo.esperaS, "conexion");
   }
   // Recién cuentan las sesiones verificadas: un token malo no gasta el ritmo de toda la sala.
   if (!porMinuto()) {

@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * Retomar desde Mis sorteos un sorteo sellado cuya lista tiene líneas de persona (`resumeFrozen` en `freeze.ts`). El
@@ -96,6 +97,8 @@ async function montar() {
   });
   return { freeze, fila };
 }
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   history.replaceState(null, "", "/");

@@ -41,3 +41,66 @@ describe("el pie en el celular", () => {
     expect(enlace).toContain("min-height: 44px");
   });
 });
+
+/**
+ * El pie corto (issue 266): cinco o seis enlaces a la vista y el resto en un plegado (`.pies-mas`). Sus reglas van
+ * acotadas al pie que lleva la clase `pies-corto`, para que el pie de un solo enlace de crear-campana y participar
+ * quede como estaba. La clase no depende de :has(), así que ningún navegador lo muestra con dos letras.
+ */
+describe("el pie corto en la hoja", () => {
+  const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
+  const reglas = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: (m[1] ?? "").trim().replace(/\s+/g, " "),
+    cuerpo: m[2] ?? "",
+  }));
+  /** Los cuerpos de las reglas con ese selector exacto. */
+  const de = (selector: string): string[] => reglas.filter((r) => r.selector === selector).map((r) => r.cuerpo);
+
+  it("las reglas comunes del pie son las de antes: sin letra nueva, y los enlaces en 14 px", () => {
+    const [base] = de(".pies");
+    const [enlace] = de(".pies a");
+    expect(base).toContain("display: flex");
+    for (const cuerpo of [base, enlace]) expect(cuerpo).not.toMatch(/font-family|text-transform|letter-spacing/);
+    expect(enlace).toContain("font-size: 14px");
+  });
+
+  it("la letra del texto, sin versalitas, va solo en el pie corto, y en 16 px", () => {
+    const conLetra = reglas.filter((r) => r.selector.includes("pies") && /font-family|text-transform/.test(r.cuerpo));
+    expect(conLetra.map((r) => r.selector)).toEqual([".pies.pies-corto"]);
+    const [letra] = conLetra.map((r) => r.cuerpo);
+    expect(letra).toContain("system-ui");
+    expect(letra).toContain("text-transform: none");
+    expect(letra).toContain("letter-spacing: normal");
+    // El tamaño vale para los de la vista y los de adentro por igual.
+    expect(de(".pies.pies-corto a")[0]).toContain("font-size: var(--letra-sec)");
+  });
+
+  it("ninguna regla del pie depende de :has(): sin él, el pie corto no queda con dos letras", () => {
+    expect(reglas.filter((r) => r.selector.includes("pies") && r.selector.includes(":has(")).map((r) => r.selector)).toEqual([]);
+  });
+
+  it("en el celular el pie corto va en fila corrida y el de un enlace sigue en la grilla", () => {
+    expect(de("footer .pies.pies-corto")[0]).toMatch(/display: flex;\s*gap: 6px/);
+    expect(de("footer .pies")[0]).toMatch(/display: grid/);
+    expect(de("footer .pies.pies-corto a")[0]).toContain("letter-spacing: normal");
+    expect(de("footer .pies-mas > summary")[0]).toContain("padding-block: 6px");
+  });
+
+  it("el resumen mide 44 px, se toca y no muestra el triángulo del navegador", () => {
+    const [resumen] = de(".pies-mas > summary");
+    expect(resumen).toContain("min-height: 44px");
+    expect(resumen).toContain("cursor: pointer");
+    expect(resumen).toContain("list-style: none");
+    expect(de(".pies-mas > summary::-webkit-details-marker")[0]).toContain("display: none");
+  });
+
+  it("el + y el signo menos del resumen llevan texto alternativo vacío, con la forma vieja delante", () => {
+    expect(css).toContain('.pies-mas > summary::before { content: "+"; content: "+" / "";');
+    expect(css).toContain('.pies-mas[open] > summary::before { content: "\\2212"; content: "\\2212" / ""; }');
+  });
+
+  it("abierto, el plegado ocupa su fila, con el resumen centrado", () => {
+    expect(de(".pies-mas[open]")[0]).toContain("flex: 1 1 100%");
+    expect(de(".pies-mas[open]")[0]).toContain("text-align: center");
+  });
+});
