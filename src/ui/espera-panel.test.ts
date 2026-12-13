@@ -330,10 +330,10 @@ describe("el nombre del juego en la barra de arriba de la espera", () => {
 
 /**
  * La vista previa en movimiento (issue #116): en el panel de elección, la captura estática puede dejar su lugar unos
- * segundos a la miniatura del propio juego (el canvas del juego, chico, sin audio y sin interacción), montada recién
- * cuando la tarjeta entra en la vista y pausada al salir, con la captura volviendo a su lugar al terminar. Nada se
- * baja ni se monta fuera de vista, con movimiento reducido no hay nada en movimiento, y un juego sin vista registrada
- * queda con su captura de siempre (la elección y el orden no cambian).
+ * segundos a una escena chica del juego (un canvas sin audio y sin interacción), montada recién cuando la tarjeta entra
+ * en la vista y pausada al salir, con la captura volviendo a su lugar al terminar. Se mueven como mucho tres a la vez,
+ * la más visible primero. Nada se baja ni se monta fuera de vista ni con ahorro de datos, con movimiento reducido no hay
+ * nada en movimiento, y un juego sin vista registrada queda con su captura de siempre (la elección y el orden no cambian).
  *
  * Las funciones se cargan aparte (`await import`) para que una función que falta no tire abajo las pruebas de arriba:
  * el fallo de RED tiene que ser el de la función que falta y no un módulo roto entero.
