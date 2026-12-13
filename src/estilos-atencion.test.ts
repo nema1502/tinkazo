@@ -60,6 +60,8 @@ beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers();
   document.body.innerHTML = "";
+  // `innerHTML` no limpia los atributos del body: el show de una prueba no tapa el pie de la siguiente.
+  document.body.removeAttribute("data-show");
   h.reduce = false;
   h.hover = true;
   // jsdom no tiene matchMedia: el módulo consulta movimiento reducido y hover.
@@ -259,6 +261,77 @@ describe("el destello del pie", () => {
     vi.advanceTimersByTime(12000);
     expect(document.querySelector('[data-i="footR"]')?.classList.contains("destello")).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("sin hover (celular) no se arma", () => {
+    h.hover = false;
+    armarPie();
+    iniciarDestelloPie();
+    vi.advanceTimersByTime(12000);
+    expect(document.querySelector('[data-i="footR"]')?.classList.contains("destello")).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("con la pestaña de fondo no cruza, y al volver sigue", () => {
+    armarPie();
+    const pie = document.querySelector('[data-i="footR"]') as HTMLElement;
+    const limpiar = iniciarDestelloPie();
+    let estado: DocumentVisibilityState = "hidden";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => estado });
+    try {
+      vi.advanceTimersByTime(12000);
+      expect(pie.classList.contains("destello")).toBe(false);
+      estado = "visible";
+      vi.advanceTimersByTime(4000);
+      expect(pie.classList.contains("destello")).toBe(true);
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+      limpiar();
+    }
+  });
+
+  it("solo cruza mientras el pie está en pantalla, y la limpieza suelta el observador", () => {
+    let aviso: (e: { target: Element; isIntersecting: boolean }[]) => void = () => undefined;
+    const desconectar = vi.fn();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(cb: typeof aviso) {
+          aviso = cb;
+        }
+        observe(): void {}
+        disconnect = desconectar;
+      },
+    );
+    armarPie();
+    const pie = document.querySelector('[data-i="footR"]') as HTMLElement;
+    const limpiar = iniciarDestelloPie();
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(false);
+    aviso([{ target: pie, isIntersecting: true }]);
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(true);
+    vi.advanceTimersByTime(800);
+    aviso([{ target: pie, isIntersecting: false }]);
+    vi.advanceTimersByTime(4000);
+    expect(pie.classList.contains("destello")).toBe(false);
+    limpiar();
+    expect(desconectar).toHaveBeenCalled();
+  });
+
+  it("si el movimiento reducido se prende después de armar, el cruce lo respeta", () => {
+    armarPie();
+    const pie = document.querySelector('[data-i="footR"]') as HTMLElement;
+    const limpiar = iniciarDestelloPie();
+    h.reduce = true;
+    vi.advanceTimersByTime(8000);
+    expect(pie.classList.contains("destello")).toBe(false);
+    limpiar();
+  });
+
+  it("el brillo es del 12 %: la tinta del pie sigue en 4,5:1 sobre el brillo, también en oscuro", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toContain("color-mix(in srgb, var(--yellow) 12%, transparent) 50%");
   });
 });
 

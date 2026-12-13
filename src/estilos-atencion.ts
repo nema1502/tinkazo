@@ -167,15 +167,28 @@ function showALaVista(): boolean {
 
 /**
  * Cada ~4 s un brillo cruza el badge del pie en ~0,8 s y se apaga solo: una
- * clase con temporizador limpio, no un glow permanente. Con el show a la vista
- * no cruza: queda debajo y no se ve. Devuelve la limpieza.
+ * clase con temporizador limpio, no un glow permanente. No cruza con el show a
+ * la vista, con la pestaña de fondo, con el pie fuera de pantalla ni con
+ * movimiento reducido (se mira en cada cruce), y no se arma sin hover, igual
+ * que el hover vivo. Devuelve la limpieza.
  */
 export function iniciarDestelloPie(selector: string = SELECTOR_PIE, raiz: ParentNode = document): () => void {
-  if (!atencionPrendida("destello") || movimientoReducido()) return () => undefined;
+  if (!atencionPrendida("destello") || movimientoReducido() || !conHover()) return () => undefined;
   const pendientes = new Set<number>();
+  const pies = [...raiz.querySelectorAll<HTMLElement>(selector)];
+  // Sin IntersectionObserver (pruebas) se da por visto: lo demás igual frena.
+  const vistos = new Set<HTMLElement>(typeof IntersectionObserver === "function" ? [] : pies);
+  const ojo =
+    typeof IntersectionObserver === "function"
+      ? new IntersectionObserver((entradas) => {
+          for (const e of entradas) e.isIntersecting ? vistos.add(e.target as HTMLElement) : vistos.delete(e.target as HTMLElement);
+        })
+      : null;
+  for (const el of pies) ojo?.observe(el);
   const cruzar = (): void => {
-    if (showALaVista()) return;
-    for (const el of raiz.querySelectorAll<HTMLElement>(selector)) {
+    if (showALaVista() || document.visibilityState !== "visible" || movimientoReducido()) return;
+    for (const el of pies) {
+      if (!vistos.has(el)) continue;
       el.classList.add("destello");
       const quitar = window.setTimeout(() => {
         pendientes.delete(quitar);
@@ -187,9 +200,10 @@ export function iniciarDestelloPie(selector: string = SELECTOR_PIE, raiz: Parent
   const id = setInterval(cruzar, DESTELLO_CADA_MS);
   return () => {
     clearInterval(id);
+    ojo?.disconnect();
     for (const t of pendientes) clearTimeout(t);
     pendientes.clear();
-    for (const el of raiz.querySelectorAll<HTMLElement>(selector)) el.classList.remove("destello");
+    for (const el of pies) el.classList.remove("destello");
   };
 }
 
