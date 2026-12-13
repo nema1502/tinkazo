@@ -3,10 +3,11 @@
  * los tramos del giro (`wheel-beats.ts`): lo carga la portada por `duraciones.ts`, para que el selector prometa lo que
  * dura la ruleta con varios premios.
  *
- * Cuando todos los premios van en un solo show (la campaña, el ensayo, el celular de quien mira, Ver de nuevo y la
+ * Cuando todos los premios van en un solo show (la campaña, con el celular de quien mira de su QR, el ensayo, Ver de nuevo y la
  * escena fija con `?nw=`), la ruleta gira una vez por premio, del 1.º al 3.º, en la misma rueda. El primer giro es el de
  * un premio, cuadro por cuadro; cada premio cierra con su marca, y la corona sale una sola vez, al final, con todos.
- * Del 4.º en adelante, como con un premio: salen en el cartel y en el resultado.
+ * Del 4.º en adelante, como con un premio: salen en el cartel y en el resultado. En el sorteo normal (de a un premio por
+ * show) no hay cadena, tampoco en el celular que lo mira: gira una vez, como la sala.
  *
  * No encadena con un premio, en el stand (rondas rápidas que arrancan solas) ni cuando ganan todos (`premios >=
  * personas`, que incluye todo orden de turnos).

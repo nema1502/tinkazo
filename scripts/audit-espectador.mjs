@@ -25,7 +25,7 @@
  * Uso:
  *   CDP_PORT=<puerto> node scripts/audit-espectador.mjs --base http://localhost:4173 [--out DIR] [--sin-red]
  *     [--escenarios normal,rapido,tarde,cambio] [--servicio-nuevo] [--solo-de-verdad] [--json ARCHIVO]
- *     [--nw 3 --juego wheel]   el sorteo normal con tres premios y la ruleta: el celular gira una vez por premio
+ *     [--nw 3 --juego wheel]   el sorteo normal con tres premios y la ruleta: el celular gira una vez, a la par de la sala
  *
  * `--sin-red` corre solo lo de antes (un par de minutos, sin sellar nada). Cada sorteo de verdad tarda unos tres
  * minutos: el sello, la ronda y el show en las dos pestañas. Sale con código 1 si algo falla.
@@ -50,8 +50,8 @@ const escenarios = opt("--escenarios", "normal").split(",").filter(Boolean);
 const archivoJson = opt("--json", "");
 /**
  * `--nw 3`: el sorteo normal con tres premios. La sala ve el primero en su show (y los demás con Siguiente premio); el
- * celular juega los tres en un solo show, y con la ruleta gira una vez por premio (issue 424): el primer giro va a la par
- * de la sala y su corona, con todos, llega después de la de la sala. `--juego wheel` lo juega con la ruleta.
+ * celular, sin la marca `c` del enlace (solo una campaña la lleva), juega un solo show: con la ruleta gira una vez, como
+ * la sala (issue 424), corona a la par de ella y muestra los tres en Lo que salió. `--juego wheel` lo juega con la ruleta.
  */
 const premios = Math.max(1, Math.floor(Number(opt("--nw", "1")) || 1));
 const juegoPedido = opt("--juego", "");
