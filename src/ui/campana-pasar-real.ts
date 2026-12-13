@@ -13,7 +13,7 @@ import { getLang, t } from "../i18n";
 import { bytesToHex } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { type RedDeCampana, leerOrganizadora, leerTodasLasAnotadas } from "../sala/campana-org";
-import { app } from "../state";
+import { app, setPremiosEnShow } from "../state";
 import { network } from "../stellar/config";
 import { fijarPorCampana, ponerGanadores } from "./ganadores";
 import { listaBloqueada, parseNames, setList } from "./participants";
@@ -39,6 +39,8 @@ function contratoDeLaRed(red: RedDeCampana): string | null {
 function fijarCantidadDeLaCampana(si: boolean): void {
   fijarPorCampana(si);
   actualizarLugares();
+  // Los premios de una campaña van todos en un solo show: la duración que se promete los cuenta (issue 424).
+  setPremiosEnShow(si ? () => app.frozen?.numWinners ?? 1 : 1);
 }
 
 export function depsDelPasoReales(): DepsDelPaso {

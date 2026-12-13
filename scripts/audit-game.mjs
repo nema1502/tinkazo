@@ -398,8 +398,121 @@ async function run() {
       check(`la escena se dibuja en tema ${theme === "light" ? "claro" : "oscuro"}`, painted.ok);
       if (painted.ok) await p.screenshot(join(outDir, `juego-${game}-${theme}.png`));
     }
+
+    // --------------------------- 11. la ruleta con varios premios en un show
+    if (game === "wheel") await ruletaConVariosPremios(browser);
   } finally {
     await browser.close();
+  }
+}
+
+/**
+ * Lo que dice el relator en una escena, en orden y sin repetir la línea que sigue a la vista, hasta que el estadio se
+ * cierra. Devuelve las líneas, la lista y los ganadores de la escena (`window.__pose`).
+ */
+async function relatoDeLaEscena(browser, url) {
+  const p = await browser.open(url);
+  const lineas = [];
+  let visto = false;
+  let cerro = false;
+  for (let i = 0; i < 1500; i++) {
+    const e = JSON.parse(await p.eval(`JSON.stringify({
+      l: ((document.querySelector('.commentary') || {}).textContent || '').trim(),
+      v: document.getElementById('stadium')?.style.display === 'block',
+    })`));
+    if (e.v) visto = true;
+    if (e.l && lineas[lineas.length - 1] !== e.l) lineas.push(e.l);
+    if (visto && !e.v) {
+      cerro = true;
+      break;
+    }
+    await sleep(120);
+  }
+  const pose = JSON.parse(await p.eval(`JSON.stringify(window.__pose || null)`));
+  const excepciones = [...p.exceptions];
+  try {
+    await p.send("Page.close");
+  } catch {
+    /* ya cerrada */
+  }
+  return { lineas, pose, excepciones, cerro };
+}
+
+/**
+ * Issue 424: con varios premios en un solo show la ruleta gira una vez por premio, del 1.º al 3.º, y cada premio cierra
+ * con su marca ("¡El premio 2 es para Beto!"). Se mira con el relato de la escena fija (`&nw=3`, con dieciocho y con
+ * sesenta personas): cada ganador nombrado en su giro y en orden, y la línea del cartel final con los tres. Y en el sorteo
+ * normal, cada Siguiente premio gira con su propio azar y no nombra a quien ya ganó antes de su corona. Con el motor
+ * anterior la ruleta gira una vez y el cartel nombra a todos.
+ */
+async function ruletaConVariosPremios(browser) {
+  const marca = (linea, k, nombre) => linea.includes(nombre) && new RegExp(`(premio|prize) ${k}\\b`, "i").test(linea);
+  for (const gente of [0, 60]) {
+    const conGente = gente ? `&n=${gente}` : "";
+    const r = await relatoDeLaEscena(browser, `${base}/?pose=wheel&nw=3&pace=rapido&theme=dark${conGente}${conMotor}`);
+    const ganadores = (r.pose?.winners ?? []).slice(0, 3).map((i) => r.pose.names[i]);
+    const donde = ganadores.map((nombre, k) => r.lineas.findIndex((l) => marca(l, k + 1, nombre)));
+    const final = r.lineas.findLastIndex((l) => ganadores.length === 3 && ganadores.every((nombre) => l.includes(nombre)));
+    const quien = `${gente || 18} personas`;
+    if (motor === "clasico") {
+      // El motor anterior gira una vez: ninguna marca de premio, y el cartel con todos.
+      check(
+        `con tres premios y ${quien}, el motor anterior gira una vez y el cartel nombra a todos`,
+        r.cerro && donde.every((x) => x < 0) && final >= 0 && r.excepciones.length === 0,
+        `marcas ${JSON.stringify(donde)} · cartel ${final >= 0 ? `"${r.lineas[final].slice(0, 60)}"` : "sin los tres"}`,
+      );
+      continue;
+    }
+    const enOrden = donde.every((x) => x >= 0) && donde[0] < donde[1] && donde[1] < donde[2] && final > donde[2];
+    check(
+      `con tres premios y ${quien}, la ruleta nombra a cada uno en su giro, en orden, y el cartel a los tres`,
+      r.cerro && enOrden && r.excepciones.length === 0,
+      donde.every((x) => x >= 0)
+        ? `${donde.map((x) => `"${r.lineas[x].slice(0, 44)}"`).join(" | ")} · final ${final >= 0 ? `"${r.lineas[final].slice(0, 48)}"` : "sin los tres"}`
+        : `marcas ${JSON.stringify(donde)} de ${JSON.stringify(ganadores)} en ${r.lineas.length} líneas${r.excepciones[0] ? ` · ${r.excepciones[0].slice(0, 80)}` : ""}`,
+    );
+  }
+  if (motor === "clasico") return;
+
+  // El sorteo normal con tres lugares: el primer show es del 1.º, y Siguiente premio juega el 2.º con su propio giro.
+  // Mientras gira, quien ganó el 1.º no se nombra (ni como señuelo del amague) hasta que sale la corona del 2.º.
+  const p = await browser.open(`${base}/?demo=wheel&nw=3&lead=${lead}&pace=rapido${conMotor}`);
+  const primero = await p.waitFor("document.querySelectorAll('.winner-name').length > 0", 240_000);
+  let detalle = "el primer show no terminó";
+  let ok = false;
+  if (primero.ok) {
+    const proof = String(await p.eval(`document.getElementById('proof')?.textContent || ''`));
+    const sellados = (/winners=\[([0-9,]+)\]/.exec(proof)?.[1] ?? "").split(",").filter(Boolean).map(Number);
+    const n1 = SAMPLE[sellados[0]] ?? "";
+    const n2 = SAMPLE[sellados[1]] ?? "";
+    await sleep(2000);
+    await p.eval(`document.getElementById('btn-again-sin')?.click(); true`);
+    const lineas = [];
+    let visto = false;
+    for (let i = 0; i < 900; i++) {
+      const e = JSON.parse(await p.eval(`JSON.stringify({
+        l: ((document.querySelector('.commentary') || {}).textContent || '').trim(),
+        v: document.getElementById('stadium')?.style.display === 'block',
+      })`));
+      if (e.v) visto = true;
+      if (visto && e.l && lineas[lineas.length - 1] !== e.l) lineas.push(e.l);
+      if (visto && !e.v) break;
+      await sleep(150);
+    }
+    // La corona: "¡GANA X!", "¡SE LO LLEVA X!", "¡ES PARA X!" o "¡EL TINKAZO ES PARA X!", en mayúsculas.
+    const corona = lineas.findIndex((l) => l.includes(n2) && /GANA|LLEVA|ES PARA|TINKAZO|WINS|TAKES|IT'S/.test(l));
+    const antes = corona >= 0 ? lineas.slice(0, corona) : lineas;
+    const nombraAlPrimero = antes.filter((l) => n1 && l.includes(n1));
+    ok = visto && corona >= 0 && nombraAlPrimero.length === 0 && sellados.length === 3;
+    detalle = corona >= 0
+      ? `${lineas.length} líneas del 2.º show · ${nombraAlPrimero.length ? `nombra a ${n1}: "${nombraAlPrimero[0]}"` : `${n1} no se nombra`} · corona "${lineas[corona].slice(0, 44)}"`
+      : `el segundo show ${visto ? "no llegó a la corona" : "no arrancó"} (${lineas.length} líneas)`;
+  }
+  check("en un Siguiente premio de la ruleta, quien ya ganó no se nombra antes de la corona", ok, detalle);
+  try {
+    await p.send("Page.close");
+  } catch {
+    /* ya cerrada */
   }
 }
 

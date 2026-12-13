@@ -229,6 +229,20 @@ describe("el tamaño del enlace", () => {
     expect(datosDeLaEspera(f, { juego: "race", ritmo: "normal", premios: 1, red: "testnet", contrato: CONTRATO_PRUEBA, personas: true })?.q).toBeUndefined();
   });
 
+  it("una campaña con varios premios en un solo show viaja con c: 1, y el sorteo de a uno sin ella (issue 424)", () => {
+    const f = { names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: "", round: 10, raffleId: 7n };
+    const base = { juego: "wheel" as const, ritmo: "normal" as const, red: "testnet" as const, contrato: CONTRATO_PRUEBA };
+    const deCampana = datosDeLaEspera(f, { ...base, premios: 3, unShow: true });
+    expect(deCampana?.c).toBe(1);
+    expect(datosDelEnlace(new URL(enlaceEspectador(deCampana as DatosEspectador, "https://tinkazo.app")).hash)?.c).toBe(1);
+    // De a uno, o con un premio, no hay nada que encadenar.
+    expect(datosDeLaEspera(f, { ...base, premios: 3 })?.c).toBeUndefined();
+    expect(datosDeLaEspera(f, { ...base, premios: 1, unShow: true })?.c).toBeUndefined();
+    expect(datosDelEnlace(new URL(enlaceEspectador(datos(), "https://tinkazo.app")).hash)?.c).toBeUndefined();
+    // Cualquier otro valor es un enlace roto.
+    expect(datosDelEnlace(new URL(enlaceEspectador({ ...datos(), c: 2 } as unknown as DatosEspectador, "https://tinkazo.app")).hash)).toBeNull();
+  });
+
   it("un enlace de una sala anterior, con etiquetas y sin marca, se lee sin marca: no se sabe de qué son", () => {
     const cuentas = ["G" + "A".repeat(55), "G" + "B".repeat(55)];
     const viejo = { ...datos(), n: cuentas, e: [[cuentas[0], "Ana R."]] } as unknown as DatosEspectador;

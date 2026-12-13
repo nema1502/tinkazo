@@ -36,6 +36,9 @@ const CASOS: ReadonlyArray<[string, unknown[][]]> = [
   ["cOruFratStay", [[2, "los", "Caporales", 0], [2, "los", "Caporales", 1], [2, "las", "Morenadas", 3]]],
   ["cOruMemPrize", [[3, 1, 1], [3, 4, 1], [3, 4, 2]]],
   ["cPrizeOut", [[["Ana"]], [["Ana", "Beto"]], [["Ana", "Beto", "Nora"]]]],
+  // La marca de cada premio de la ruleta que gira una vez por premio. En el stand la ruleta gira una vez y no la dice
+  // (`girosDeLaRuleta` con el stand da uno), pero si alguna vez la dijera, dice quién sale.
+  ["cWheelPremio", [[1, "Ana"], [3, "Beto"]]],
 ];
 
 function variantes(lang: "es" | "en", clave: string, args: unknown[]): string[] {
