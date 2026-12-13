@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * La compuerta del sello en modo Oficial (`freeze.ts`, «Dejá tu cuenta lista»). Con la cuenta lista, el sello sigue sin
@@ -150,6 +151,8 @@ function armarPagina(): void {
   Element.prototype.scrollIntoView = () => undefined;
 }
 
+sinIntervalosSueltos();
+
 beforeEach(() => {
   vi.resetModules();
   h.orden = [];
@@ -238,6 +241,17 @@ describe("la compuerta del sello en modo Oficial", () => {
     const { freeze } = await import("./freeze");
     await freeze().catch(() => undefined);
     expect(h.gate).not.toHaveBeenCalled();
+  });
+
+  it("al empezar a sellar, los avisos de tardanza y de listo se van y los de no cargó de otros módulos quedan", async () => {
+    const { avisarQueListo, avisarQueNoCargo, avisarQueTarda } = await import("./aviso-no-cargo");
+    avisarQueNoCargo();
+    avisarQueTarda(1);
+    avisarQueListo();
+    const { freeze } = await import("./freeze");
+    await freeze().catch(() => undefined);
+    expect(document.querySelectorAll(".cl-cuenta")).toHaveLength(0);
+    expect(document.querySelectorAll(".cl-no-cargo")).toHaveLength(1);
   });
 
   it("si el paso no se pudo bajar, con una cuenta de Google no sella, pero lo dice con el aviso de volver a cargar", async () => {

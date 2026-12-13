@@ -13,6 +13,7 @@ import { TEXTOS_ALTA } from "./alta-textos";
 import { TEXTOS_ALTA_PAGO } from "./alta-textos-pago";
 import { TEXTOS_COBRO, aplicarGratisMes, cobroEnElBuild, gratisMesEnElBuild, sorteosDelGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { faqConElRetiro } from "./costo-del-retiro-portada";
+import { textosSinComision } from "./comision-en-textos";
 import { faqConElEvento } from "./evento-texto";
 import { TEXTOS_ALTA_SIN_PAGO, TEXTOS_ALTA_SIN_VENTA } from "./alta-textos-sin-pago";
 import { altaPagoActivo } from "./stellar/alta-config";
@@ -3448,6 +3449,8 @@ export const T: Record<Lang, Dict> = {
     clErrRed: "No hay conexión, revisá tu internet y probá de nuevo.",
     clSinRedEspera: "Sin conexión. Seguimos cuando vuelva internet.",
     clNoCargo: "No se pudo cargar el paso de tu cuenta. Revisá tu internet y volvé a cargar la página.",
+    clTarda: "El paso de tu cuenta sigue cargando. Esperá unos segundos y tocá Sellar la lista de nuevo.",
+    clListo: "Ya cargó. Tocá Sellar la lista.",
     clErrTarda: "Está tardando más de lo normal, probá de nuevo en un momento.",
     clErrFallo: "No se pudo activar tu cuenta, probá de nuevo.",
     clErrTope: "No pudimos activar tu cuenta, cerrá sesión y entrá de nuevo o escribinos a hola@tinkazo.app.",
@@ -6657,6 +6660,8 @@ export const T: Record<Lang, Dict> = {
     clErrRed: "No connection, check your internet and try again.",
     clSinRedEspera: "No connection. We will continue when the internet is back.",
     clNoCargo: "Your account step didn't load. Check your internet and reload the page.",
+    clTarda: "Your account step is still loading. Wait a few seconds and tap Seal the list again.",
+    clListo: "It's ready. Tap Seal the list.",
     clErrTarda: "This is taking longer than usual, try again in a moment.",
     clErrFallo: "We couldn't activate your account, try again.",
     clErrTope: "We couldn't activate your account, sign out and back in or write to hola@tinkazo.app.",
@@ -7020,6 +7025,22 @@ if (HAY_MODO_OFICIAL) {
   if (network.name === "mainnet") {
     T.es.cuentaPideGoogle = puertaOficialEs!;
     T.en.cuentaPideGoogle = puertaOficialEn!;
+  }
+}
+
+// Sin la comisión configurada, la descripción de Precios, la ruleta y la respuesta de la portada del modo Oficial no anuncian
+// que una campaña paga una comisión (`comision-en-textos.ts`): un build así no cobra eso. La ruleta y la respuesta son textos
+// del modo Oficial, así que solo se cambian donde ese modo existe; sin él quedan los de siempre. Va antes de la compra, que
+// manda sobre estos textos, y antes del costo del retiro, que arma su propia respuesta de la portada.
+const sinComision = textosSinComision();
+if (sinComision) {
+  T.es.descPrecios = sinComision.es.descPrecios;
+  T.en.descPrecios = sinComision.en.descPrecios;
+  if (HAY_MODO_OFICIAL) {
+    for (const l of ["es", "en"] as const) {
+      T[l].rulF3B = sinComision[l].rulF3B;
+      T[l].faq3a = sinComision[l].faq3a;
+    }
   }
 }
 
