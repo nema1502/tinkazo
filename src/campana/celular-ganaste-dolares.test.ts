@@ -13,6 +13,7 @@ import type { BotonDeGoogle, DepsDelCelular, EstadoPropio } from "./celular";
 import { campanaDeEjemplo } from "./ejemplo";
 import { guardarMemoria, SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const SALA = "evento-ejemplo";
 const CODIGO = "0421";
@@ -53,7 +54,7 @@ const EN: Partial<DepsDelCelular> = { idioma: () => "en", tx: (clave) => TEXTOS_
 /** Una campaña de personas ya sorteada: la sala le dice a este celular lo que se le pase. */
 const sorteada = (propioDe: Partial<EstadoPropio>): Partial<DepsDelCelular> => ({
   sala: SALA,
-  persona: { google },
+  persona: { google, pantallas: PANTALLAS_DE_PERSONA },
   publico: async () => ({ ...publico(), fase: "sorteada" }),
   yo: async () => ({ ...propio("sorteada"), ...propioDe }),
   resultado: async () => ({ ganadoras: ["p1:aaaaaaaaaaaaaaaaaaaaaaaaaa"], comprobante: "/verificar.html?demo=1" }),
@@ -256,7 +257,7 @@ describe("donde no corresponde no aparece nada", () => {
   });
 
   it("con la sala ya borrada, quien recuerda que ganó ve con quién hablar, sin el plegado", async () => {
-    const mundo = await prepararCelular({ persona: { google }, sala: SALA, publico: async () => "terminada", yo: async () => "terminada", memoria: memoriaDeAnotada("gano") });
+    const mundo = await prepararCelular({ persona: { google, pantallas: PANTALLAS_DE_PERSONA }, sala: SALA, publico: async () => "terminada", yo: async () => "terminada", memoria: memoriaDeAnotada("gano") });
     await pasar(50);
     expect(mundo.raiz.querySelector("#cmp-estado")?.textContent).toContain(TEXTOS_CAMPANA.es.cpTerminoGanaste);
     expect(linea(mundo.raiz)).toBeNull();

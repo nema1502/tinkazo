@@ -1,20 +1,25 @@
 /**
  * Lo que pesa la página del celular de quien participa (participar.html), comprimido como lo recibe el navegador.
  *
- * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con tres números:
+ * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con cinco números:
  *
- *  - `entrada`: el trozo de código de la página (participar-*.js). Es lo que el diseño llama "participar" y su tope es 16,2 KB.
+ *  - `entrada`: el trozo de código de la página (participar-*.js), lo que baja un celular antes de mostrar nada. Trae lo de la
+ *    primera pintura (la vista previa, anotarse y la espera) y lo que decide qué pantalla se pinta.
  *  - `celular`: la suma de todos los trozos que la página carga al abrir y que son solo del celular, o sea los que no
  *    traen nada de la herramienta ni de otras páginas. El armado reparte los textos y el cliente de la sala en trozos
  *    propios, y sin esta suma lo que se agregue ahí no se vería en la entrada.
+ *  - `despues`: el trozo de las pantallas de después del sorteo (`src/campana/despues.ts`: Ganaste, quien no ganó, la salida de
+ *    la lista y la campaña terminada). El HTML no lo pide: la página lo pide sola apenas quedó pintada, así que lo baja todo
+ *    celular, una vez, y tiene su propio tope. Además se comprueba que esté aparte: si un import estático lo metiera en la
+ *    entrada o en lo que el HTML precarga, esta prueba falla aunque los pesos entren.
  *  - `html`: participar.html con los textos que lleva adentro, en español y en inglés.
  *  - `hoja`: la hoja de estilos de la campaña (la que trae las reglas de `.cmp-hero`), que la página pide aparte.
  *
- * Lo que se baja con `import()` (la tarjeta de confirmar el correo, la pantalla encendida) no cuenta: se baja solo cuando
- * hace falta. Sin red ni navegador.
+ * Lo demás que se baja con `import()` (la tarjeta de confirmar el correo, la pantalla encendida) no cuenta: se baja solo
+ * cuando hace falta. Sin red ni navegador.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -69,15 +74,30 @@ const KB = 1024;
  * repinta con una entrada con Google en curso y el premio recordado se arma en el idioma de quien mira. Medido sobre el sitio
  * construido, la entrada pasó de 15.771 a 16.516 bytes y el código del celular, que la incluye, de 30.128 a 30.973. El tope
  * del celular sube menos porque tenía más margen. La regla de arriba no cambia: lo que se sume después se baja a pedido o
- * reemplaza a algo que salga. El issue 403 pide partir la entrada, con las pantallas de después del sorteo en un trozo
- * aparte, para devolver este margen y bajar los topes.
+ * reemplaza a algo que salga.
+ *
+ * El issue 403 partió la entrada y los topes bajaron. Las pantallas de después del sorteo (Ganaste, quien no ganó, la salida de
+ * la lista y la campaña terminada con el resultado que recuerda el celular) bajan en su propio trozo, que la página pide sola
+ * cuando quedó pintada. Lo que solo pinta una campaña de personas (el botón de Google del sitio y No soy yo) baja con su
+ * conexión, y la vista para armar campañas, con su módulo. La sala que ya no existe y que el celular recuerda se sigue pintando
+ * desde la entrada: quien vuelve con mala señal la ve sin otra descarga. Y si el trozo de después falla dos veces seguidas con
+ * la red andando y una pantalla esperándolo, la página se pide a sí misma y, si contesta y la persona no está en medio de algo,
+ * recarga una vez. Medido sobre el sitio construido, la entrada pasó de 16.541 a 16.121 bytes y el código del celular de
+ * 31.020 a 30.600: los topes quedan en esa medida con el margen chico de siempre, por debajo de los de antes del issue (16,2 y
+ * 30,3 KB). La comprobación antes de recargar suma unos 95 bytes a la entrada, y por ella su tope queda en 15,8 KB y no en
+ * 15,7. El trozo de después pesa 1.341 bytes y tiene su propio tope, porque lo baja todo celular. Lo que se sume a esas
+ * pantallas va en su trozo, y lo que se sume a la entrada se baja a pedido o reemplaza a algo que salga.
  */
 export const TOPES = {
-  entrada: 16.2 * KB,
-  celular: 30.3 * KB,
+  entrada: 15.8 * KB,
+  celular: 29.9 * KB,
+  despues: 1.4 * KB,
   html: 8 * KB,
   hoja: 5 * KB,
 };
+
+/** El módulo de las pantallas de después del sorteo, que baja en su propio trozo (ver `despues` arriba). */
+export const MODULO_DE_DESPUES = "src/campana/despues.ts";
 
 /** Lo que cuenta como código del celular: sus carpetas y el cliente de la sala de campañas. */
 const ES_DEL_CELULAR = /^(?:src\/campana\/|src\/participar\.ts$|src\/sala\/campana\.ts$)/u;
@@ -117,7 +137,46 @@ function fuentesDelTrozo(dist, ruta) {
   }
 }
 
-/** Mide `dist/participar.html`. Devuelve los tres números en bytes y el detalle de cada trozo del celular. */
+/**
+ * Los trozos del sitio construido que traen un archivo fuente, según sus mapas, con su ruta como la pide el HTML. Un mapa que no
+ * nombra el archivo ni en su texto se descarta sin leerlo entero.
+ */
+export function trozosQueTraen(dist, fuente) {
+  const carpeta = join(dist, "assets");
+  if (!existsSync(carpeta)) return [];
+  const nombre = fuente.split("/").pop();
+  return readdirSync(carpeta)
+    .filter((f) => f.endsWith(".js") && existsSync(join(carpeta, `${f}.map`)))
+    .filter((f) => readFileSync(join(carpeta, `${f}.map`), "utf8").includes(nombre))
+    .filter((f) => fuentesDelTrozo(dist, `assets/${f}`).map(rutaLimpia).includes(fuente))
+    .map((f) => `/assets/${f}`);
+}
+
+/**
+ * El trozo de las pantallas de después: tiene que haber uno solo, aparte, que el HTML no pida ni precargue. Devuelve su ruta y su
+ * peso, o los problemas que encontró.
+ */
+function trozoDeDespues(dist, delHtml) {
+  const trozos = trozosQueTraen(dist, MODULO_DE_DESPUES);
+  if (trozos.length === 0) {
+    return { ruta: null, peso: 0, problemas: [`Ningún trozo trae ${MODULO_DE_DESPUES}: las pantallas de después del sorteo ya no bajan aparte (o el sitio se construyó sin mapas).`] };
+  }
+  if (trozos.length > 1) return { ruta: null, peso: 0, problemas: [`${MODULO_DE_DESPUES} está en más de un trozo: ${trozos.join(", ")}.`] };
+  const ruta = trozos[0];
+  if (delHtml.includes(ruta)) {
+    return {
+      ruta,
+      peso: 0,
+      problemas: [`participar.html baja ${ruta} al abrir: las pantallas de después del sorteo tienen que bajar aparte, con import(). Un import estático de ${MODULO_DE_DESPUES} las volvió a meter en la entrada o en lo que precarga.`],
+    };
+  }
+  return { ruta, peso: comprimido(readFileSync(join(dist, ruta.replace(/^\//u, "")))), problemas: [] };
+}
+
+/**
+ * Mide `dist/participar.html`. Devuelve los números en bytes, el detalle de cada trozo del celular, el trozo de después y los
+ * problemas del armado que no son de peso.
+ */
 export function medir(dist) {
   const archivo = join(dist, "participar.html");
   if (!existsSync(archivo)) throw new Error(`No hay ${archivo}. Construí el sitio primero (pnpm exec vite build).`);
@@ -133,6 +192,7 @@ export function medir(dist) {
     detalle.push({ ruta, crudo: contenido.length, comprimido: comprimido(contenido), delCelular });
   }
   const propios = detalle.filter((d) => d.delCelular);
+  const despues = trozoDeDespues(dist, js);
   // La hoja de la campaña es la que trae `.cmp-hero` (el bloque de color de sus pantallas): las demás son de todo el sitio.
   let hoja = 0;
   for (const ruta of hojasDelHtml(html.toString("utf8"))) {
@@ -144,15 +204,18 @@ export function medir(dist) {
   return {
     entrada: propios.find((d) => d.ruta === entrada)?.comprimido ?? 0,
     celular: propios.reduce((suma, d) => suma + d.comprimido, 0),
+    despues: despues.peso,
     html: comprimido(html),
     hoja,
     detalle: propios,
+    trozoDeDespues: despues.ruta,
+    problemas: despues.problemas,
   };
 }
 
 /** Qué números pasan de su tope. Lista vacía si todo entra. */
 export function excesos(medida, topes = TOPES) {
-  return ["entrada", "celular", "html", "hoja"]
+  return ["entrada", "celular", "despues", "html", "hoja"]
     .filter((nombre) => medida[nombre] > topes[nombre])
     .map((nombre) => ({ nombre, medida: medida[nombre], tope: topes[nombre] }));
 }
@@ -164,6 +227,7 @@ export function informe(medida, topes = TOPES) {
   const renglones = [
     `Entrada (participar-*.js): ${enKb(medida.entrada)} de ${enKb(topes.entrada)}`,
     `Código solo del celular, en todos sus trozos: ${enKb(medida.celular)} de ${enKb(topes.celular)}`,
+    `Pantallas de después del sorteo (${medida.trozoDeDespues ?? "sin trozo"}), que la página pide sola al pintar: ${enKb(medida.despues)} de ${enKb(topes.despues)}`,
     `participar.html con sus textos: ${enKb(medida.html)} de ${enKb(topes.html)}`,
     `Hoja de estilos de la campaña: ${enKb(medida.hoja)} de ${enKb(topes.hoja)}`,
     "",
@@ -171,5 +235,6 @@ export function informe(medida, topes = TOPES) {
     ...medida.detalle.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}  (${enKb(d.crudo)} sin comprimir)`),
   ];
   for (const e of excesos(medida, topes)) renglones.push("", `PASA EL TOPE: ${e.nombre} pesa ${enKb(e.medida)} y el tope es ${enKb(e.tope)} (${e.medida} bytes contra ${Math.round(e.tope)}).`);
+  for (const p of medida.problemas ?? []) renglones.push("", `EL ARMADO CAMBIÓ: ${p}`);
   return renglones.join("\n");
 }

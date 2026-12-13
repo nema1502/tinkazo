@@ -30,10 +30,12 @@ import {
   resultadoDeCampanaDePersona,
   type CuerpoDeAltaDePersona,
 } from "../sala/celular-persona";
+import { servicioDeSala } from "../sala/cliente";
 import type { NetworkName } from "../stellar/config";
+import { aislarDelGuion } from "./aislar";
 import type { DepsDelCelular, EstadoPublico, ResultadoDelAlta } from "./celular";
 import type { Campana } from "./modelo";
-import { nombreDeLaCredencial, type BotonDeGoogleDeVerdad } from "./google";
+import { botonDeGoogle, cargarElGuionDeGoogle, nombreDeLaCredencial, type BotonDeGoogleDeVerdad } from "./google";
 import {
   almacenEnMemoria,
   CONSULTA_ESTIRADA_MS,
@@ -41,6 +43,7 @@ import {
   type BaseDelCelular,
 } from "./conectar";
 import { SIN_CUENTA } from "./memoria";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { permisoDePerfil } from "./persona-bandera";
 import { TEXTOS_DEL_PERFIL, claveConPerfil, enlaceALosTerminos } from "./textos-perfil";
 
@@ -78,6 +81,55 @@ const esperar = (ms: number): Promise<void> =>
   new Promise((resolver) => {
     setTimeout(resolver, ms);
   });
+
+/**
+ * Las dependencias del celular de personas con lo del navegador: el botón de Google del sitio (su guion baja recién cuando la
+ * pantalla necesita el botón, y antes la página deja de decir de dónde viene, ver `aislar.ts`), la sala de esta página, el
+ * almacenamiento y el candado entre pestañas. Vive acá y no en la página (`participar.ts`): solo lo usa una campaña de personas,
+ * y así baja con su conexión en lugar de con la entrada que baja todo celular.
+ */
+export function depsDePersonaEnElNavegador(o: {
+  base: BaseDelCelular;
+  campana: Campana;
+  enlace: { sala: string; clave: string; pase: string | null };
+  clienteId: string;
+  memoria: Storage | null;
+  red: NetworkName;
+}): DepsDelCelular {
+  return depsDePersona({
+    base: o.base,
+    campana: o.campana,
+    servicio: servicioDeSala(),
+    sala: o.enlace.sala,
+    clave: o.enlace.clave,
+    pase: o.enlace.pase,
+    google: botonDeGoogle({
+      clienteId: o.clienteId,
+      idioma: o.base.idioma,
+      oscuro: temaOscuro,
+      // Antes de que el guion de Google entre a la página: sin referencia (ver `aislar.ts`).
+      cargar: () => {
+        aislarDelGuion();
+        return cargarElGuionDeGoogle();
+      },
+    }),
+    memoria: o.memoria,
+    red: o.red,
+    enLinea: () => navigator.onLine !== false,
+    enlace: () => location.href,
+    ...(typeof navigator.locks?.request === "function"
+      ? { bloquear: <T>(nombre: string, trabajo: () => Promise<T>): Promise<T> => navigator.locks.request(nombre, trabajo) }
+      : {}),
+  });
+}
+
+/** Si la página está en tema oscuro: el de la dirección, o el del sistema si la dirección no fuerza ninguno. */
+function temaOscuro(): boolean {
+  const forzado = document.documentElement.dataset.theme;
+  if (forzado === "dark") return true;
+  if (forzado === "light") return false;
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
 
 /** Las dependencias del celular de una campaña de personas, con lo de verdad. */
 export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
@@ -210,6 +262,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     // La entrada es el botón de Google (`persona.google`): esto no se usa y no abre ninguna ventana.
     entrar: () => Promise.reject(new Error("google")),
     persona: {
+      pantallas: PANTALLAS_DE_PERSONA,
       google: {
         montar: (contenedor, alEntrar, alFallar, textoDeEspera) => {
           // La nota que se pintó junto a este botón. Cambia solo con una pintura nueva de la previa, que arma otro botón.

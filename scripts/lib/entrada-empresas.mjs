@@ -14,7 +14,8 @@ export const sinEmpresas = (enlaces) => enlaces.filter((h) => h !== HREF_EMPRESA
 /**
  * Se evalúa en la página. La bandera se lee como la lee la hoja de estilos: abierta solo con 1 o true. Devuelve si cada pieza
  * está y se ve (null si falta), las clases de los nombres que se ven del enlace de Más (vacío si no se ve) y en qué tramo de la
- * cabecera está la pantalla, con las mismas consultas de la hoja.
+ * cabecera está la pantalla, con las mismas consultas de la hoja. El nombre corto es la regla base de la hoja y el largo entra
+ * con (min-width: 1440px), así que `corto` es lo contrario de esa consulta.
  */
 export const SONDA_ENTRADA_EMPRESAS = `JSON.stringify((() => {
   const ve = (e) => !!e && e.getClientRects().length > 0;
@@ -31,7 +32,7 @@ export const SONDA_ENTRADA_EMPRESAS = `JSON.stringify((() => {
     pie: pie.length === 1 ? ve(pie[0]) : null,
     escritorio: matchMedia('(min-width: 761px)').matches,
     filaCelular: matchMedia('(min-width: 412px) and (max-width: 760px)').matches,
-    corto: matchMedia('(min-width: 1101px) and (max-width: 1439.98px)').matches,
+    corto: !matchMedia('(min-width: 1440px)').matches,
   };
 })())`;
 
@@ -40,7 +41,7 @@ const nombres = (clases) => (clases.length ? clases.map((c) => NOMBRE[c] ?? c).j
 
 /**
  * Evalúa lo medido. Con las campañas cerradas no se ve ninguna pieza. Abiertas, el pie la muestra siempre. En escritorio la fila
- * lleva el enlace de Más con un solo nombre, Empresas de 1101 a 1439 px y Para empresas en los demás anchos, y el corto del
+ * lleva el enlace de Más con un solo nombre, Empresas por debajo de 1440 px y Para empresas desde ahí, y el corto del
  * celular no se ve. En el celular el corto entra a la fila desde 412 px y por debajo no, y con Más cerrado no se ve el de la lista.
  * @returns {{ ok: boolean, detalle: string }}
  */

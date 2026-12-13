@@ -13,6 +13,8 @@ Es un script aparte (`tinkazo-sala`) del de los enlaces (`tinkazo-enlaces`, en `
 
 ## La API
 
+Los orígenes desde los que se puede crear, administrar y abrir la pantalla de una sala (casi toda la API de la sala, y también lo que decide el `Access-Control-Allow-Origin` del CORS) son `https://tinkazo.app`, `https://www.tinkazo.app`, `https://tinkazo(-algo).vercel.app` y `http://localhost:<puerto>`. Viven en un solo lugar, `workers/origenes.ts`, y cambiarlos es un renglón ahí. El portero tiene su propia copia de la regla, en `workers/patrocinio/src/http.ts`: cambiar la lista pide cambiarla también ahí.
+
 | Pedido | Qué hace | Límite |
 | --- | --- | --- |
 | `POST /v1/sala` | Crea la sala: `201 {"id", "token", "vence"}`. Solo desde `tinkazo.app`, `www`, las vistas de Vercel y `localhost` | 30 por dirección y por hora, 400 por día en total |
@@ -194,7 +196,11 @@ la hora de cierre, más abajo). Lo que no tiene forma de cuenta es como si no vi
    campo que no viene, da `403 solo-google` y deja una línea `via-rechazada` en el registro (ver `SOLO_GOOGLE`). En el modo suave, que es un interruptor de emergencia, entra además quien no dice
    por dónde entró y se cuenta aparte.
 6. Si la persona ya estaba, reconoce su nueva llave y contesta `200 {"cuenta","ya":true}` sin duplicarla. Cada persona
-   tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada.
+   tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada. En una campaña de personas el cuerpo suma
+   un campo aditivo, `"por"`: `"persona"` si fue ese tope de reingresos (cambiar de red no lo destraba, solo esperar) o `"conexion"` si fue
+   el de la conexión (800 envíos en 10 minutos). El código no cambia: una sala sin el campo sigue contestando como antes y el celular
+   de personas la lee como tope de la persona. Con este tope, un sitio de antes con esta sala, o este sitio con la sala de antes, se
+   portan como hoy. Eso vale solo para el tope: el premio en mano tiene su propio orden (El premio en mano, más abajo).
 7. Si la sesión no trae cuenta, la consulta al proveedor; una falla da `502 pollar` y la ausencia da `409 sin-billetera`, que
    cuenta como un rechazo de esa ficha (costó dos llamadas) y no como un rechazo de la conexión: la misma sesión sin billetera
    se consulta como mucho 5 veces en diez minutos. El celular no tiene que reintentar más que eso con la misma sesión.
@@ -349,7 +355,7 @@ La activación al pagar firma las campañas de personas con premios en dólares,
 ruta `POST /v1/activar`, con el mismo costo del servicio que pagaba una campaña de cuentas (que desde el 30 de noviembre de 2026
 ya no se activa sola: ver el paso 4a de Activar una campaña al pagar). Con las personas apagadas contesta
 `503 personas-apagadas` antes de mirar la sesión o la red, así nadie gasta un tope ni paga por una campaña que la sala después no
-puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace, el premio en mano no se activa solo: un texto con `premio_en_mano`
+puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace en el código, el premio en mano no se activa solo: un texto con `premio_en_mano`
 da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
 evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
@@ -357,8 +363,19 @@ gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan h
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
 mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 
-- **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 caracteres, de una sola
-  línea, con algo escrito y sin caracteres invisibles. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
+- **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 puntos de código (un emoji cuenta uno),
+  de una sola línea y sin caracteres invisibles. Para lo que se firma por primera vez (el firmador, el armador y la activación al pagar)
+  tiene que tener además algo que se vea y ninguna mitad suelta de un emoji; al leer una campaña ya firmada con la regla anterior (hasta
+  60 unidades de UTF-16, con algo escrito) se acepta como antes. La sala publicada antes de esta regla mide 60 unidades de UTF-16 (un
+  emoji cuenta dos) y contesta `400 forma` con el campo `premio_en_mano` a un premio más largo, también al activar. El sitio se publica
+  al unir el pedido y esta sala se publica a mano, después. Por eso, mientras tanto, el armador del sitio y el firmador cuentan como la
+  sala de antes: 60 unidades de UTF-16. El armador corta ahí sin partir un emoji (`MAXIMO_DEL_PREMIO_EN_MANO` en
+  `src/campana/crear/estado.ts`), y el firmador no firma un premio más largo (`UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY` en
+  `src/sala/validar-campana.ts`), así un archivo armado a mano no queda firmado para fallar recién al crear la sala el día del evento.
+  Todo lo que arma o firma el sitio entra en las dos salas. Los dos topes suben juntos a 60 puntos de código, en el mismo pedido aparte,
+  cuando esta sala esté publicada (orden 1 de En qué orden se publican el sitio y la sala): el día que sube el del armador sube también
+  el del firmador. Para el premio en mano el orden no da lo mismo: ninguno de los dos sube antes de publicar esta sala. Solo vale con
+  `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
   `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. Con `EVENTO_AL_PAGAR` apagada, la activación al
@@ -510,11 +527,18 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   frase suelta que solo niega también frena. Las bases se leen enteras, con todos sus idiomas juntos: si una frase dice con
   sus palabras que Tinkazo guarda, todas las demás tienen que estar hechas con `SE_ADMITE`, y solo la frase que se escribe
   sola y remite a los Términos convive con frases de otra cosa. Una palabra de borrar o de plazo (`BORRA_O_PLAZO`) en
-  cualquier parte de las bases también frena. Esa es una lista y no una lista cerrada: junto a la frase que remite a los
-  Términos, una promesa de borrar escrita sin ninguna de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
+  cualquier parte de las bases también frena, y la marca y el premio en mano entran a las bases y se leen como el resto. Esa
+  es una lista y no una lista cerrada: junto a la frase que remite a los Términos, una promesa de borrar escrita sin ninguna
+  de esas palabras no se detecta (ver `docs/operacion.md`). Ante la duda no se guarda. Unas bases que no hablan de lo que se guarda, como
   las que se escriben solas en una campaña de personas, no frenan. Lo decide la sala de esa campaña
   en un solo lugar (`basesDicenQueNoSeGuarda`, en `perfiles.ts`), para
   el estado y para el alta: la pantalla y el guardado no pueden decir cosas distintas.
+  Límite conocido: frena cualquier palabra que empiece como las de la lista `BORRA_O_PLAZO` de `perfiles.ts`, esté donde
+  esté, también en la marca o en el premio en mano. No son solo palabras de plazo o de borrado a simple vista: además de
+  hasta, durante o vence, frenan temporada, exclusivo o apagado. Con Hasta la Vista Café, un menú exclusivo o un premio válido
+  hasta marzo la campaña no guarda perfiles, y se resuelve escribiendo la marca o el premio sin esa palabra. La frase
+  automática del tamaño de la campaña no cuenta: la de ahora (El máximo es de N personas) no trae ninguna, y la de las
+  campañas firmadas antes (Se anotan hasta N personas, entera y en su renglón) la sala la reconoce y no frena por ella.
 - **Cuándo se guarda.** Después de que el token de Google se verificó y el alta terminó bien: un alta nueva (`201`) o una persona
   que ya estaba y volvió con un token que la sala verificó (`200` con `ya`). En ese segundo caso la fila se pone al día con el
   correo, el nombre y la foto del token nuevo, `ultima_ms` pasa a ser la hora de esa vuelta (los términos la llaman la última vez
@@ -531,10 +555,14 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   `npx wrangler@4.160.0 tail --config wrangler.toml --search perfil-`.
 - **Las campañas de cuentas no cambian** con ninguna combinación de interruptores y nunca guardan un perfil.
 - **Nada los lee desde el código.** Ninguna ruta ni función de la sala devuelve, lista, cuenta ni borra perfiles, y `perfiles.ts`
-  no tiene ninguna. Quien tiene acceso de edición al Worker en la cuenta de Cloudflare los cuenta, los ve y borra a quien lo pide
-  desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`), y cada
-  consulta queda en el registro de auditoría de la cuenta. Las consultas están escritas en `docs/operacion.md`, en Leer, contar
-  y borrar un perfil.
+  no tiene ninguna. Quien entra a la cuenta de Cloudflare de Tinkazo los cuenta, los ve y borra a quien lo pide
+  desde el panel (Durable Objects, el espacio de la clase `Cupos` de `tinkazo-sala`, Data Studio, el nombre `cupos`).
+  Según la documentación de Cloudflare, Data Studio exige como mínimo acceso de Editor al Worker que implementa el objeto y
+  todas las consultas que se corren en Data Studio quedan en el registro de auditoría de la cuenta
+  (https://developers.cloudflare.com/durable-objects/observability/data-studio/). Según la página de autorización de Workers para Durable Objects
+  (https://developers.cloudflare.com/workers/authorization/durable-objects/), el acceso de solo metadatos (Metadata Read-Only) incluye las
+  métricas, los logs y las trazas del objeto, sin dar acceso a los datos guardados en él. Las consultas están escritas en `docs/operacion.md`, en Leer, contar y borrar
+  un perfil.
 - **La línea y el perfil.** La línea de una persona sale del identificador de su cuenta de Google con la sal de la sala. Con el
   perfil guardado ese identificador queda en la tabla, así que mientras la sala viva (24 horas como máximo) quien tuviera a la vez
   la tabla y la sal podría recalcular la línea de cada perfil. Ningún código lo hace. Borrada la sala, la sal ya no existe y no se
@@ -581,7 +609,7 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    pago del costo del servicio. Desde el 28 de noviembre de 2026, además, ninguno de esos premios puede ser menor a 1 dólar
    digital, lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`, en `activar.ts`): con uno así, `400 forma` con el campo
    `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Con `premio_en_mano` y
-   `EVENTO_AL_PAGAR` apagada, que es como nace, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
+   `EVENTO_AL_PAGAR` apagada, que es como nace en el código, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
    su modo (El costo del evento, más abajo), una campaña de personas sin `aforo`, o con uno que no es 150 ni 300, da `400 forma` con
    el campo `aforo`. El premio en mano que paga el evento lleva de 1 a 10 premios, todos en `"0"`, y los topes de 8 premios y de 1
    dólar no le tocan.
@@ -697,14 +725,15 @@ histórico del cambio (paso 4a).
 #### El costo del evento
 
 Una campaña de personas puede pagar también el evento, según su tamaño (`aforo`, en Campañas de personas): hasta 150 o hasta 300
-personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`, y nacen apagadas y vacías:
+personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`. En el código nacen apagadas y vacías, y el archivo
+de la red principal prende la primera desde el 13 de diciembre de 2026:
 
-- `EVENTO_AL_PAGAR = "0"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
+- `EVENTO_AL_PAGAR = "1"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
 - `EVENTO_CON_DOLARES = "0"`: solo con `"1"`, la campaña de personas con premios en dólares paga también el evento.
-- `EVENTO_PRECIO_CHICO = ""` y `EVENTO_PRECIO_GRANDE = ""`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en dólares
-  digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
+- `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en
+  dólares digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
 
-Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). Nacen vacíos y ningún precio está escrito en el código: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
+Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). El archivo de la red principal los trae desde el 13 de diciembre de 2026. En el código nacen vacíos y ningún precio está escrito ahí: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
 
 `configDelEvento` (`activar.ts`) exige la activación configurada y los dos precios bien escritos, cada uno de al menos el costo del
 retiro más 1 dólar, y el grande no menor que el chico. Si algo no cuadra devuelve `null` y todo queda como si no existiera: nunca se

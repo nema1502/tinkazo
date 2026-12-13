@@ -12,6 +12,7 @@ import { AHORA, asentar, prepararCelular, propio, publico, type Mundo } from "./
 import { INTENTOS_POR_LA_LLAVE, type BotonDeGoogle, type DepsDelCelular, type EstadoPropio, type Fase, type SesionDelCelular } from "./celular";
 import { SIN_CUENTA } from "./memoria";
 import { TEXTOS_CAMPANA } from "./textos";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
 const SALA = "evento-ejemplo";
 const CODIGO = "4821";
@@ -51,7 +52,7 @@ function salaFalsa(fase: Fase, ...respuestas: Respuesta[]) {
 async function montar(sala: ReturnType<typeof salaFalsa>, cambios: Partial<DepsDelCelular> = {}) {
   const g = googleFalso();
   const mundo = await prepararCelular({
-    persona: { google: g.google },
+    persona: { google: g.google, pantallas: PANTALLAS_DE_PERSONA },
     sala: SALA,
     llaveGuardada: () => true,
     publico: sala.publico,
@@ -99,10 +100,8 @@ describe("al abrir el enlace solo con la llave del celular, si la consulta propi
   });
 
   it("con el sorteo hecho no manda a preguntar en el stand: quien ganó ve Ganaste con su código en cuanto la sala contesta", async () => {
-    const sala = salaFalsa("sorteada", "red", "red", ganadora());
+    const sala = salaFalsa("sorteada", "red", ganadora());
     const { mundo } = await montar(sala);
-    expect(dice(mundo)).not.toContain(ES.cpSorteado);
-    await turno(mundo);
     expect(dice(mundo)).not.toContain(ES.cpSorteado);
     await turno(mundo);
     expect(titulo(mundo, "#cmp-estado")).toBe("Ganaste");
@@ -126,6 +125,21 @@ describe("al abrir el enlace solo con la llave del celular, si la consulta propi
     await turno(mundo);
     await mundo.disparar(60_000);
     expect(sala.yo).toHaveBeenCalledTimes(INTENTOS_POR_LA_LLAVE);
+  });
+
+  it("después del segundo intento ya queda Probar de nuevo y la página deja de pedir sola", async () => {
+    // Dos consultas en total: unos 30 segundos de Un momento como mucho, y después la pantalla pública con su botón.
+    expect(INTENTOS_POR_LA_LLAVE).toBe(2);
+    const sala = salaFalsa("sorteada", "red");
+    const { mundo } = await montar(sala);
+    expect(sala.yo).toHaveBeenCalledTimes(1);
+    await turno(mundo);
+    expect(sala.yo).toHaveBeenCalledTimes(2);
+    expect(dice(mundo)).toContain(ES.cpSorteado);
+    expect(boton(mundo)?.textContent).toBe(ES.cpProbarDeNuevo);
+    await turno(mundo);
+    await mundo.disparar(60_000);
+    expect(sala.yo).toHaveBeenCalledTimes(2);
   });
 
   it("Probar de nuevo vuelve a consultar: si la sala contesta, quien ganó ve Ganaste, y si no, la pantalla queda con su botón", async () => {
