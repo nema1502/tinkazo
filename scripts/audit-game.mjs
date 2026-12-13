@@ -414,6 +414,7 @@ async function relatoDeLaEscena(browser, url) {
   const p = await browser.open(url);
   const lineas = [];
   let visto = false;
+  let cerro = false;
   for (let i = 0; i < 1500; i++) {
     const e = JSON.parse(await p.eval(`JSON.stringify({
       l: ((document.querySelector('.commentary') || {}).textContent || '').trim(),
@@ -421,7 +422,10 @@ async function relatoDeLaEscena(browser, url) {
     })`));
     if (e.v) visto = true;
     if (e.l && lineas[lineas.length - 1] !== e.l) lineas.push(e.l);
-    if (visto && !e.v) break;
+    if (visto && !e.v) {
+      cerro = true;
+      break;
+    }
     await sleep(120);
   }
   const pose = JSON.parse(await p.eval(`JSON.stringify(window.__pose || null)`));
@@ -431,7 +435,7 @@ async function relatoDeLaEscena(browser, url) {
   } catch {
     /* ya cerrada */
   }
-  return { lineas, pose, excepciones, cerro: visto };
+  return { lineas, pose, excepciones, cerro };
 }
 
 /**
