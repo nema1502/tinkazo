@@ -49,8 +49,21 @@ La definición puede agregar `trasCorona(k, plan, escena, t)` para una separaci�
 geométrica propia del juego. Se llama sólo desde el inicio de la corona, después
 de actualizar el cartel al cuadro actual y antes del cierre. No vuelve a dibujar
 la escena ni cambia relojes, duración o selección. Si falta, el orden anterior
-se conserva. Hoy ningún juego lo usa: la carrera de llamas queda para una etapa
-posterior. No instala una corrección global ni modifica el director o el estadio.
+se conserva. Lo usa la carrera de llamas en 2D (`carrera-zoom-final.ts`, issue
+68): desde la corona despeja a la llama ganadora y su ficha debajo del cartel.
+Mientras la ficha de la ganadora se ve lo hace sin el chip del nombre del
+estadio (`despejarGanador` con `sinChip`): su nombre lo lleva ella, y con el chip
+encima se leía dos veces; desde la corona la ficha no se calla por pisar a otra, y
+si aun así un cuadro no la muestra, ese cuadro deja el chip del estadio. La llama
+entra al despeje con todo su brinco del festejo, de lo más alto del salto hasta
+donde pisa (el brinco del mundo por la escala de la capa): con la caja de cada
+cuadro la escena subía y bajaba con cada brinco. Al nombre se le reserva su lugar
+fijo, se vea o no la ficha en ese cuadro, para que la escena no se corra cuando
+la ficha parpadea. El cierre en 3D sigue con la cámara propia de la
+carrera. Totora y Rockets, que salieron del selector pero abren con `?demo=`,
+se dibujan con `pixi-race.ts` y no tienen este despeje: en el celular el cartel
+todavía puede tapar a quien gana. El gancho no instala una corrección global ni
+modifica el director.
 
 En el celular apaisado, el cierre se acerca a quien gana: el sapo encuadra el
 aro elegido (`sapo-zoom-final.ts`) y la ruleta el gajo elegido con la flecha
