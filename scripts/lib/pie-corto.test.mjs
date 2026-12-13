@@ -1,6 +1,9 @@
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
-import { A_LA_VISTA, SONDA_PIE_CORTO, evaluarPieCorto } from "./pie-corto.mjs";
+import { A_LA_VISTA, SONDA_PIE_CORTO, evaluarPieCorto, soloAlFinal } from "./pie-corto.mjs";
+
+/** Una fila medida: cada pieza con su texto y 100 px de ancho, salvo que se diga otro. */
+const fila = (...piezas) => piezas.map((p) => (typeof p === "string" ? { t: p, w: 100 } : p));
 
 /** Una medida buena de una página de lectura a 390 px con las campañas abiertas: seis a la vista y diez adentro. */
 const buena = (extra = {}) => ({
@@ -16,8 +19,9 @@ const buena = (extra = {}) => ({
     bajos: [],
     aLaVista: ["Juegos", "Cómo funciona", "Precios", "Para empresas", "Términos", "Contanos qué mejorar"],
     opinion: { alto: 46, plegada: false },
+    filas: { ancho: 362, hueco: 6, filas: [fila("Juegos", "Cómo funciona", "Precios"), fila("Para empresas", "Términos"), fila("Contanos qué mejorar", "Más páginas")] },
   },
-  abierto: { desborde: 0, cortados: [], bajos: [] },
+  abierto: { desborde: 0, cortados: [], bajos: [], filas: { ancho: 362, hueco: 6, filas: [fila("Historia", "Marca", "Seguridad"), fila("Código", "Instagram")] } },
   ...extra,
 });
 
@@ -40,9 +44,12 @@ describe("el pie corto, para check-paginas", () => {
       "el pie abierto, sin scroll horizontal ni enlaces cortados",
       "blancos de toque de 44 px con el pie cerrado",
       "blancos de toque de 44 px con el pie abierto",
+      "la última fila a la vista no deja un enlace solo que se podía evitar",
+      "la última fila del plegado abierto no deja un enlace solo que se podía evitar",
     ]);
+    expect(checks.some((c) => c.aviso)).toBe(false);
     // En escritorio no se miden los blancos de toque, como antes.
-    expect(evaluarPieCorto(buena(), { celular: false })).toHaveLength(5);
+    expect(evaluarPieCorto(buena(), { celular: false })).toHaveLength(7);
   });
 
   it("con las campañas cerradas exige cinco, y el pie sin Para empresas, cinco siempre", () => {
@@ -95,6 +102,39 @@ describe("el pie corto, para check-paginas", () => {
     expect(evaluarPieCorto(corto, { celular: false })).toEqual([]);
   });
 
+  it("la última fila con uno solo se puede evitar si arriba hay tres o más y la última de arriba entra junto", () => {
+    const medida = (filas, ancho = 362) => ({ ancho, hueco: 6, filas });
+    // Arriba cuatro y abajo uno: Código baja y entra junto a Instagram.
+    expect(soloAlFinal(medida([fila("Historia", "Marca", "Seguridad", "Código"), fila("Instagram")]))).toEqual({ sola: "Instagram", evitable: true, pasaria: "Código" });
+    // Con dos arriba no se puede: la que baja deja sola a la otra.
+    expect(soloAlFinal(medida([fila("Términos", "Contanos qué mejorar"), fila("Más páginas")])).evitable).toBe(false);
+    // Arriba tres, pero las dos de abajo no entran en el ancho.
+    expect(soloAlFinal(medida([fila("A", "B", { t: "C", w: 200 }), fila({ t: "D", w: 170 })])).evitable).toBe(false);
+    // Justo entran: 200 + 6 + 156 = 362.
+    expect(soloAlFinal(medida([fila("A", "B", { t: "C", w: 200 }), fila({ t: "D", w: 156 })])).evitable).toBe(true);
+    // La última con dos, una sola fila, o sin medida: no hay nada que evitar.
+    expect(soloAlFinal(medida([fila("A", "B", "C"), fila("D", "E")]))).toBeNull();
+    expect(soloAlFinal(medida([fila("A")]))).toBeNull();
+    expect(soloAlFinal(null)).toBeNull();
+  });
+
+  it("un enlace solo que se podía evitar sale como aviso y nunca hace fallar", () => {
+    const abierto = { ...buena().abierto, filas: { ancho: 362, hueco: 6, filas: [fila("Historia", "Marca", "Seguridad", "Código"), fila("Instagram")] } };
+    const checks = evaluarPieCorto(buena({ abierto }), { celular: true });
+    expect(checks.every((c) => c.ok)).toBe(true);
+    const avisos = checks.filter((c) => c.aviso);
+    expect(avisos.map((c) => [c.que, c.detalle])).toEqual([
+      ["la última fila del plegado abierto no deja un enlace solo que se podía evitar", "Instagram queda solo y podía ir con Código (filas 4-1)"],
+    ]);
+    // Uno solo que no se podía evitar no avisa: queda la forma de las filas en el detalle.
+    const cerrado = { ...buena().cerrado, filas: { ancho: 292, hueco: 6, filas: [fila("Juegos", "Cómo funciona"), fila("Precios", "Términos"), fila("Contanos qué mejorar"), fila("Más páginas")] } };
+    const sinAviso = evaluarPieCorto(buena({ cerrado }), { celular: true }).find((c) => c.que.startsWith("la última fila a la vista"));
+    expect(sinAviso).toMatchObject({ ok: true, aviso: false, detalle: "filas 2-2-1-1" });
+    // Sin lo de adentro a la vista (cerrado del todo) lo dice y tampoco avisa.
+    const sinAdentro = evaluarPieCorto(buena({ abierto: { ...buena().abierto, filas: null } }), { celular: true }).at(-1);
+    expect(sinAdentro).toMatchObject({ ok: true, aviso: false, detalle: "no se ve" });
+  });
+
   it("sin pie falla", () => {
     expect(evaluarPieCorto({ hay: false }, { celular: true })[0].ok).toBe(false);
     expect(evaluarPieCorto(null, { celular: true })[0].ok).toBe(false);
@@ -104,11 +144,11 @@ describe("el pie corto, para check-paginas", () => {
 /**
  * Una página falsa con el pie corto, para correr la sonda sin navegador. Cada pieza mide según esté a la vista: adentro del
  * plegado cerrado no tiene caja. `oculto` es un enlace escondido por la hoja (Para empresas con las campañas cerradas), y
- * `alto` y `derecha` cambian lo que mide.
+ * `alto`, `derecha`, `arriba` (la altura a la que empieza, que dice en qué fila va) y `largo` (el ancho) cambian lo que mide.
  */
-function paginaFalsa({ campanas = "1", plegadoAlCargar = false, ancho = 390, desbordeAbierto = 0, piezas }) {
+function paginaFalsa({ campanas = "1", plegadoAlCargar = false, ancho = 390, anchoDelPie = 362, desbordeAbierto = 0, piezas }) {
   const details = { tagName: "DETAILS", open: plegadoAlCargar };
-  const crear = ({ texto, plegado = false, oculto = false, empresas = false, opinion = false, actual = false, alto = 46, derecha = 120, resumen = false }) => {
+  const crear = ({ texto, plegado = false, oculto = false, empresas = false, opinion = false, actual = false, alto = 46, derecha = 120, arriba = 0, largo = 100, resumen = false }) => {
     const ve = () => !oculto && (resumen || !plegado || details.open);
     return {
       tagName: resumen ? "SUMMARY" : "A",
@@ -119,7 +159,7 @@ function paginaFalsa({ campanas = "1", plegadoAlCargar = false, ancho = 390, des
       resumen,
       hasAttribute: (k) => k === "data-campana-enlace" && empresas,
       getClientRects: () => (ve() ? [{}] : []),
-      getBoundingClientRect: () => (ve() ? { height: alto, left: 10, right: derecha } : { height: 0, left: 0, right: 0 }),
+      getBoundingClientRect: () => (ve() ? { height: alto, left: 10, right: derecha, top: arriba, width: largo } : { height: 0, left: 0, right: 0, top: 0, width: 0 }),
       closest: (s) => (s === "details" && plegado ? details : null),
     };
   };
@@ -127,9 +167,20 @@ function paginaFalsa({ campanas = "1", plegadoAlCargar = false, ancho = 390, des
   const enlaces = todas.filter((p) => !p.resumen);
   const resumen = todas.find((p) => p.resumen);
   details.querySelectorAll = (s) => (s === "a" ? enlaces.filter((a) => a.plegado) : []);
+  // Lo de adentro del plegado: tiene caja solo con el plegado abierto.
+  const adentro = {
+    clientWidth: anchoDelPie,
+    getClientRects: () => (details.open ? [{}] : []),
+    querySelectorAll: (s) => (s === "a" ? enlaces.filter((a) => a.plegado) : []),
+  };
   const nav = {
+    clientWidth: anchoDelPie,
+    getClientRects: () => [{}],
     children: [...enlaces.filter((a) => !a.plegado), details],
-    querySelector: (s) => (s === 'a[data-feedback="pie"]' ? (enlaces.find((a) => a.opinion) ?? null) : null),
+    querySelector: (s) =>
+      s === 'a[data-feedback="pie"]' ? (enlaces.find((a) => a.opinion) ?? null)
+      : s === "details .pies-lista" ? adentro
+      : null,
     querySelectorAll: (s) =>
       s === "details" ? [details]
       : s === 'a[aria-current="page"]' ? enlaces.filter((a) => a.actual)
@@ -161,7 +212,8 @@ const PIEZAS = [
   { texto: "Marca", plegado: true },
 ];
 
-const correr = (pagina) => JSON.parse(vm.runInNewContext(SONDA_PIE_CORTO, { document: pagina.document, window: pagina.window }));
+const correr = (pagina) =>
+  JSON.parse(vm.runInNewContext(SONDA_PIE_CORTO, { document: pagina.document, window: pagina.window, getComputedStyle: () => ({ columnGap: "6px" }) }));
 
 describe("la sonda del pie corto", () => {
   it("cuenta los de la vista con el plegado cerrado, mide abierto y deja el plegado como estaba", () => {
@@ -220,6 +272,32 @@ describe("la sonda del pie corto", () => {
     const m = correr(paginaFalsa({ piezas }));
     expect(m.cerrado.bajos).toEqual(["Precios"]);
     expect(m.abierto.bajos).toEqual(["Precios", "Historia"]);
+  });
+
+  it("arma las filas por la altura de cada pieza, cerrado con el resumen y abierto con lo de adentro", () => {
+    // Cerrado: tres arriba, dos al medio y el resumen solo abajo. Abierto: Historia y Marca en una fila.
+    const enFila = { Juegos: 0, "Cómo funciona": 0, Precios: 0, "Para empresas": 50, Términos: 50, "Contanos qué mejorar": 100, "Más páginas": 100, Historia: 150, Marca: 150 };
+    const piezas = PIEZAS.map((p) => ({ ...p, arriba: enFila[p.texto] }));
+    const m = correr(paginaFalsa({ piezas }));
+    expect(m.cerrado.filas.ancho).toBe(362);
+    expect(m.cerrado.filas.hueco).toBe(6);
+    expect(m.cerrado.filas.filas.map((f) => f.map((x) => x.t))).toEqual([
+      ["Juegos", "Cómo funciona", "Precios"],
+      ["Para empresas", "Términos"],
+      ["Contanos qué mejorar", "Más páginas"],
+    ]);
+    expect(m.abierto.filas.filas.map((f) => f.map((x) => x.t))).toEqual([["Historia", "Marca"]]);
+    expect(m.cerrado.filas.filas[0][0]).toEqual({ t: "Juegos", w: 100 });
+  });
+
+  it("una pieza sola abajo que podía subir sale en las filas y en el aviso", () => {
+    const enFila = { Juegos: 0, "Cómo funciona": 0, Precios: 0, "Para empresas": 0, Términos: 50, "Contanos qué mejorar": 50, "Más páginas": 50 };
+    const piezas = PIEZAS.filter((p) => !p.plegado).map((p) => ({ ...p, arriba: enFila[p.texto] }))
+      .concat([{ texto: "Historia", plegado: true }, { texto: "Marca", plegado: true }, { texto: "Seguridad", plegado: true }, { texto: "Código", plegado: true, arriba: 0 }, { texto: "Instagram", plegado: true, arriba: 60 }]);
+    const m = correr(paginaFalsa({ piezas }));
+    expect(m.abierto.filas.filas.map((f) => f.length)).toEqual([4, 1]);
+    const aviso = evaluarPieCorto(m, { celular: true }).filter((c) => c.aviso);
+    expect(aviso.map((c) => c.detalle)).toEqual(["Instagram queda solo y podía ir con Código (filas 4-1)"]);
   });
 
   it("sin pie lo dice", () => {

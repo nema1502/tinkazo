@@ -13,6 +13,9 @@ export const A_LA_VISTA = 5;
  * cuenta el desborde horizontal, las piezas que se salen por los costados y las que miden menos de 44 px de alto. Cerrado
  * cuentan los enlaces a la vista y el resumen, y abierto, todos. Para empresas escondido (las campañas cerradas) no cuenta:
  * sigue en el pie sin verse. Cualquier otro enlace escondido por error mide 0 y aparece entre los bajos.
+ *
+ * También arma las filas: las piezas a la vista agrupadas por la altura a la que empieza cada una, con su ancho, más el
+ * ancho y el hueco del contenedor. Cerrado son los enlaces a la vista con el resumen, y abierto, los de adentro del plegado.
  */
 export const SONDA_PIE_CORTO = `JSON.stringify((() => {
   const nav = document.querySelector('.pies');
@@ -35,6 +38,21 @@ export const SONDA_PIE_CORTO = `JSON.stringify((() => {
       bajos: piezas.filter((e) => alto(e) < 44).map(nombre),
     };
   };
+  const filasDe = (contenedor, piezas) => {
+    if (!contenedor || !ve(contenedor)) return null;
+    const filas = [];
+    for (const p of piezas.filter(ve)) {
+      const c = p.getBoundingClientRect();
+      const pieza = { t: nombre(p), w: Math.round(c.width * 10) / 10 };
+      const fila = filas.find((f) => Math.abs(f.arriba - c.top) < 6);
+      if (fila) fila.piezas.push(pieza); else filas.push({ arriba: c.top, piezas: [pieza] });
+    }
+    return {
+      filas: filas.sort((a, b) => a.arriba - b.arriba).map((f) => f.piezas),
+      ancho: Math.round(contenedor.clientWidth * 10) / 10,
+      hueco: parseFloat(getComputedStyle(contenedor).columnGap) || 0,
+    };
+  };
   const directos = [...nav.children].filter((e) => e.tagName === 'A');
   plegados.forEach((d) => { d.open = false; });
   const opinion = nav.querySelector('a[data-feedback="pie"]');
@@ -42,9 +60,14 @@ export const SONDA_PIE_CORTO = `JSON.stringify((() => {
     ...medir(directos),
     aLaVista: directos.filter(ve).map(nombre),
     opinion: opinion ? { alto: alto(opinion), plegada: !!opinion.closest('details') } : null,
+    filas: filasDe(nav, [...directos.filter(cuentan), ...resumenes]),
   };
   plegados.forEach((d) => { d.open = true; });
-  const abierto = medir([...nav.querySelectorAll('a')]);
+  const adentro = nav.querySelector('details .pies-lista');
+  const abierto = {
+    ...medir([...nav.querySelectorAll('a')]),
+    filas: filasDe(adentro, adentro ? [...adentro.querySelectorAll('a')] : []),
+  };
   plegados.forEach((d, i) => { d.open = antes[i]; });
   return {
     hay: true,
@@ -61,14 +84,35 @@ export const SONDA_PIE_CORTO = `JSON.stringify((() => {
 const lista = (nombres) => (nombres.length ? nombres.join(", ") : "ninguno");
 
 /**
+ * La última fila de unas filas medidas por la sonda. Devuelve null si no quedó con una sola pieza. Si quedó con una, dice
+ * cuál y si se podía evitar: pasa si la fila de arriba tiene tres o más y su última pieza entra junto a la que quedó sola,
+ * así arriba quedan dos o más y abajo dos. Con dos arriba no se puede: la que baja deja sola a la otra.
+ * @param {{ filas: { t: string, w: number }[][], ancho: number, hueco: number } | null} medida
+ * @returns {{ sola: string, evitable: boolean, pasaria: string } | null}
+ */
+export function soloAlFinal(medida) {
+  const filas = medida?.filas ?? [];
+  if (filas.length < 2 || filas[filas.length - 1].length !== 1) return null;
+  const arriba = filas[filas.length - 2];
+  const sola = filas[filas.length - 1][0];
+  const pasaria = arriba[arriba.length - 1];
+  const evitable = arriba.length >= 3 && pasaria.w + medida.hueco + sola.w <= medida.ancho + 0.5;
+  return { sola: sola.t, evitable, pasaria: pasaria.t };
+}
+
+/**
  * Evalúa lo medido y devuelve las comprobaciones, cada una con su nombre y su detalle. Un pie sin plegado, como el de un
  * solo enlace de participar, solo se mira en el blanco de toque del celular: el resto de las comprobaciones son del pie
  * corto. Con el plegado se exige uno solo, con algo adentro, y a la vista seis enlaces con las campañas abiertas y cinco
  * con ellas cerradas (el pie que no lleva Para empresas, cinco siempre). La opinión va a la vista con el pie cerrado, la
  * página actual no queda escondida, y cerrado y abierto el pie no se sale de la pantalla.
+ *
+ * Las dos últimas son avisos y nunca fallan: si la última fila de lo que se ve cerrado, o de lo de adentro del plegado
+ * abierto, queda con un enlace solo que se podía evitar, la comprobación sale con `aviso` en true para que quien la corre
+ * lo muestre aparte.
  * @param {object} m lo que devolvió la sonda
  * @param {{ celular: boolean }} vista
- * @returns {{ ok: boolean, que: string, detalle: string }[]}
+ * @returns {{ ok: boolean, que: string, detalle: string, aviso?: boolean }[]}
  */
 export function evaluarPieCorto(m, { celular }) {
   if (!m || !m.hay) return [{ ok: false, que: "el pie está", detalle: "la página no tiene .pies" }];
@@ -78,6 +122,16 @@ export function evaluarPieCorto(m, { celular }) {
   const vistos = m.cerrado.aLaVista.length;
   const op = m.cerrado.opinion;
   const sinSalirse = (medida) => medida.desborde <= 1 && medida.cortados.length === 0;
+  const filas = (medida, cual) => {
+    const forma = medida?.filas?.map((f) => f.length).join("-");
+    const r = soloAlFinal(medida);
+    return {
+      ok: true,
+      aviso: !!r?.evitable,
+      que: `la última fila ${cual} no deja un enlace solo que se podía evitar`,
+      detalle: !medida ? "no se ve" : r?.evitable ? `${r.sola} queda solo y podía ir con ${r.pasaria} (filas ${forma})` : `filas ${forma}`,
+    };
+  };
   const checks = [
     {
       ok: m.plegados === 1 && m.enlacesPlegados > 0 && vistos === esperados,
@@ -106,5 +160,6 @@ export function evaluarPieCorto(m, { celular }) {
     },
   ];
   if (celular) checks.push(toque(m.cerrado, "blancos de toque de 44 px con el pie cerrado"), toque(m.abierto, "blancos de toque de 44 px con el pie abierto"));
+  checks.push(filas(m.cerrado.filas, "a la vista"), filas(m.abierto.filas, "del plegado abierto"));
   return checks;
 }

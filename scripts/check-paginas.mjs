@@ -19,7 +19,9 @@
  * pie se mide cerrado, que es lo que ve casi todo el mundo, y abierto, como lo
  * abre quien busca una página: el desborde, los enlaces cortados y, en el
  * celular, los blancos de toque de 44 px. Cerrado, la opinión tiene que verse y
- * la página actual no puede quedar escondida (`lib/pie-corto.mjs`).
+ * la página actual no puede quedar escondida (`lib/pie-corto.mjs`). Se mide
+ * también en inglés, a 320 y 390 px. Si la última fila queda con un enlace solo
+ * que se podía evitar, sale un aviso con ! que no hace fallar.
  *
  * Uso:
  *   pnpm preview &                     # sirve dist/ en :4173
@@ -109,13 +111,36 @@ const check = (ok, que, detalle = "") => {
   console.log(`  ${ok ? "✓" : "✗"} ${que}${detalle ? ` · ${detalle}` : ""}`);
 };
 
+/** Lo que conviene mirar pero no hace fallar: se cuenta aparte y queda en el registro como aprobado. */
+let avisos = 0;
+const avisar = (que, detalle) => {
+  avisos++;
+  registro.push({ nombre: que, ok: true, detalle: `aviso: ${detalle}` });
+  console.log(`  ! ${que} · ${detalle}`);
+};
+
 /**
  * El pie, medido cerrado y abierto (issue 266): cada comprobación de `lib/pie-corto.mjs` con la etiqueta de la vista. La
- * sonda deja el plegado como estaba.
+ * sonda deja el plegado como estaba. La de un enlace solo en la última fila, cuando se podía evitar, es un aviso.
  */
 const mirarElPie = async (page, etiqueta, como) => {
   const pie = JSON.parse(await page.eval(SONDA_PIE_CORTO));
-  for (const c of evaluarPieCorto(pie, { celular: como === "celular" })) check(c.ok, `${etiqueta}: ${c.que}`, c.detalle);
+  for (const c of evaluarPieCorto(pie, { celular: como === "celular" })) {
+    if (c.aviso) avisar(`${etiqueta}: ${c.que}`, c.detalle);
+    else check(c.ok, `${etiqueta}: ${c.que}`, c.detalle);
+  }
+};
+
+/**
+ * El pie en inglés, en los dos anchos de celular más angostos que se miran: los nombres cambian de largo (Tell us what to
+ * improve es más largo que Contanos qué mejorar) y la fila se arma distinta. La página ya está abierta en inglés.
+ */
+const mirarElPieEnIngles = async (page) => {
+  for (const [ancho, alto] of [[320, 640], [390, 844]]) {
+    await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: true });
+    await sleep(300);
+    await mirarElPie(page, `inglés ${ancho} px`, "celular");
+  }
 };
 
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width: 1280, height: 900 });
@@ -212,6 +237,8 @@ try {
     await sleep(1200);
     const ingles = await en.eval(`document.querySelector('h1')?.textContent || ''`);
     check(ingles.length > 0, "inglés: el titular está traducido", ingles);
+    await mirarElPieEnIngles(en);
+    await en.send("Page.close").catch(() => {});
   }
 
   for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "" } of HERRAMIENTAS) {
@@ -289,12 +316,14 @@ try {
     // La que pide su título por clave (data-titulo-clave) lo cambia de idioma: sin la clave quedaba en castellano.
     const enTitulo = JSON.parse(await en.eval("JSON.stringify([document.title, !!document.documentElement.dataset.tituloClave])"));
     if (enTitulo[1]) check(enTitulo[0] !== titulo, "inglés: el título de la pestaña está traducido", `${enTitulo[0]} · en español: ${titulo}`);
+    await mirarElPieEnIngles(en);
     await en.send("Page.close").catch(() => {});
   }
 } finally {
   await browser.close();
 }
 
+if (avisos) console.log(`\n${avisos} ${avisos === 1 ? "aviso" : "avisos"} (marcados con !): no hacen fallar, pero conviene mirarlos.`);
 console.log(fallos ? `\nRECHAZADO: ${fallos} comprobaciones` : "\nAPROBADO: las páginas de lectura están sanas");
 emitirJson({ auditor: "check-paginas", objetivo: "paginas", checks: registro });
 process.exit(fallos ? 1 : 0);
