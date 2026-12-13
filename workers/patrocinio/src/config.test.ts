@@ -499,15 +499,16 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     expect(valor("env.mainnet.durable_objects.bindings", "class_name")).toBe('"Patrocinio"');
     expect(valor("env.mainnet.vars", "RED")).toBe('"mainnet"');
     expect(valor("env.mainnet.vars", "ALTAS")).toBe('"1"');
-    // El pago se prende cambiando ALTAS_PAGO a "1" (ver abajo); el sorteo del servidor, todavía no: el sitio no lo usa.
-    expect(['"0"', '"1"']).toContain(valor("env.mainnet.vars", "ALTAS_PAGO"));
+    // El pago, prendido desde el 13 de diciembre de 2026 para la venta por unidad. El sorteo del servidor va en "0" en el
+    // archivo a propósito: se prende al desplegar.
+    expect(valor("env.mainnet.vars", "ALTAS_PAGO")).toBe('"1"');
     expect(valor("env.mainnet.vars", "SORTEO_SERVIDOR")).toBe('"0"');
     expect(valor("env.mainnet.vars", "MAX_SELLOS_MES")).toBe('"100"');
     expect(valor("env.mainnet.vars", "RESERVA_SORTEO_STROOPS")).toBe('"1236000"');
     // Vacía a propósito: con el libro, la puerta no mira quién abrió la cuenta.
     expect(valor("env.mainnet.vars", "PATROCINADORES_APP")).toBe('""');
-    const precios = valor("env.mainnet.vars", "PRECIOS");
-    expect(precios && leerPrecios(JSON.parse(precios) as string)).toEqual(leerPrecios(PRECIOS_POR_DEFECTO));
+    // La venta por unidad, desde el 13 de diciembre de 2026: el producto por unidad solo, a 0,50 por sorteo.
+    expect(valor("env.mainnet.vars", "PRECIOS")).toBe('"sorteo:0.50:1:365"');
   });
 
   /** Las variables de `[env.mainnet.vars]`, como las lee el Worker. */
@@ -524,7 +525,7 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     const cobros = Keypair.random().publicKey();
     const cfg = leerConfig({ ...vars, ALTAS_PAGO: "1", CUENTA_COBROS: cobros });
     expect(cfg).toMatchObject({ red: "mainnet", altas: true, altasPago: true, sorteoServidor: false, cuentaCobros: cobros, faltaAltas: [] });
-    expect(cfg.precios).toEqual(leerPrecios(PRECIOS_POR_DEFECTO));
+    expect(cfg.precios).toEqual(leerPrecios("sorteo:0.50:1:365"));
     // Lo que diga el archivo hoy: con el pago prendido, su cuenta de cobros es válida y propia.
     const hoy = leerConfig(vars);
     expect(hoy.faltaAltas).toEqual([]);
