@@ -92,3 +92,60 @@ it("sin canvas 2D o con un juego desconocido rechaza el montaje para conservar l
   expect(() => montar("race", canvas)).toThrow();
   expect(frames.size).toBe(0);
 });
+
+it("los juegos que salieron del selector ya no traen escena", () => {
+  for (const game of ["chovena", "teleferico", "oruro"]) expect(() => montar(game, canvas), game).toThrow();
+});
+
+it("dibuja como mucho unos treinta cuadros por segundo, aunque la pantalla pida sesenta", () => {
+  const control = montar("race", canvas);
+  frame(0);
+  commands = [];
+  frame(16.7);
+  expect(commands, "a 16,7 ms del anterior no dibuja").toHaveLength(0);
+  expect(frames.size, "pero sigue pidiendo el cuadro siguiente").toBe(1);
+  frame(33.4);
+  expect(commands.length).toBeGreaterThan(20);
+  control.parar();
+});
+
+it("el tema se lee al montar y cuando cambia, no en cada cuadro, y parar suelta la escucha", async () => {
+  const preguntas = vi.fn(() => ({ matches: false }));
+  vi.stubGlobal("matchMedia", preguntas);
+  document.documentElement.dataset.theme = "light";
+  const control = montar("wheel", canvas);
+  for (let ms = 0; ms <= 1_000; ms += 33.4) frame(ms);
+  expect(preguntas).toHaveBeenCalledTimes(1);
+  const fondo = (): unknown[] => commands.filter(([name, value]) => name === "fillStyle" && (value === "#fff4df" || value === "#222b32")).map(([, value]) => value);
+  expect(fondo().at(-1)).toBe("#fff4df");
+  // Cambia el tema con la escena pausada: se repinta enseguida, sin esperar al cuadro siguiente.
+  control.pausar();
+  commands = [];
+  document.documentElement.dataset.theme = "dark";
+  await new Promise((r) => setTimeout(r, 0));
+  expect(fondo()).toEqual(["#222b32"]);
+  expect(preguntas).toHaveBeenCalledTimes(1);
+  control.parar();
+  commands = [];
+  document.documentElement.dataset.theme = "light";
+  await new Promise((r) => setTimeout(r, 0));
+  expect(commands, "parada no escucha más el tema").toHaveLength(0);
+});
+
+it("cada apertura arranca distinta por un contador, sin Math.random", () => {
+  const azar = vi.spyOn(Math, "random");
+  const first = (): string => {
+    commands = [];
+    const control = montar("wheel", canvas);
+    const drawn = JSON.stringify(commands);
+    control.parar();
+    return drawn;
+  };
+  expect(first()).not.toBe(first());
+  for (const game of SELECTOR) {
+    const control = montar(game, canvas);
+    for (let ms = 0; ms <= 8_000; ms += 40) frame(ms);
+    control.parar();
+  }
+  expect(azar).not.toHaveBeenCalled();
+});
