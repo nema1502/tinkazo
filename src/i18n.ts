@@ -161,6 +161,8 @@ export interface Dict {
   cWheelGroups: (gajos: number, max: number) => string;
   /** Quiénes son los del gajo que pasa: los primeros nombres, y cuántos más. */
   cWheelGroup: (nombres: string[], mas: number) => string;
+  /** La ruleta con varios premios en un solo show: la marca de cada premio, con quien se lo lleva (issue 424). */
+  cWheelPremio: (k: number, nombre: string) => string;
   cPasOut: (n: string) => string;
   /** Un co-ganador que sale antes del final: nunca se lo narra como perdedor. */
   cPrizeOut: (ns: string[]) => string;
@@ -1008,6 +1010,8 @@ export const T: Record<Lang, Dict> = {
     gameLedger: "Cierre de Libro", gameRockets: "Carrera de cohetes", gameWheel: "Ruleta",
     cWheelGroups: (gajos, max) => `¡${gajos} gajos, hasta ${max} personas en cada uno!`,
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} y ${mas} más` : nombres.length > 1 ? `${nombres[0]} y ${nombres[1]}` : (nombres[0] ?? "")),
+    // En el stand la ruleta gira una sola vez (`ruleta-giros.ts`): esto no se dice ahí, pero si se dijera, sin premios.
+    cWheelPremio: (k, n) => (enStand() ? `¡Persona ${k}: ${n}!` : pick([`¡El premio ${k} es para ${n}!`, `¡${n} se lleva el premio ${k}!`])),
     // --- Constelación Stellar. Un pago que salta de nodo en nodo, como el
     //     path payment de Stellar, hasta encontrar ruta al ganador.
     cConstBuild: ["¡Se arma el cielo!", "¡Miren arriba!", "¡Se prenden las estrellas!"],
@@ -2369,6 +2373,9 @@ export const T: Record<Lang, Dict> = {
     gcTombola: "Cada uno tiene una bola con su número, y la lista está al lado del bombo. Gana la que cae en el vaso.",
     gcWheel: "Gana el gajo que queda bajo la flecha.",
     gcWheelOrden: "El gajo bajo la flecha tiene el turno 1. El orden completo sale al final.",
+    // La ruleta con varios premios en un solo show gira una vez por premio, hasta el tercero (issue 424).
+    gcWheelMany: "La rueda gira una vez por cada premio. Gana el gajo que queda bajo la flecha.",
+    gcWheelPodio: "La rueda gira para los tres primeros premios. Los demás salen en el resultado.",
     gcTeleferico: "Cada estación baja un grupo. Gana quien llega a la cumbre.",
     gcPasanaku: "La tela se cierra y los bultos se caen. Gana el que queda en el nudo.",
     gcStellar: "Un paquete salta de estrella en estrella. Gana la última que toca.",
@@ -4274,6 +4281,7 @@ export const T: Record<Lang, Dict> = {
     gameLedger: "Ledger Close", gameRockets: "Rocket race", gameWheel: "Wheel",
     cWheelGroups: (gajos, max) => `${gajos} slices, up to ${max} people on each!`,
     cWheelGroup: (nombres, mas) => (mas ? `${nombres.join(", ")} and ${mas} more` : nombres.length > 1 ? `${nombres[0]} and ${nombres[1]}` : (nombres[0] ?? "")),
+    cWheelPremio: (k, n) => (enStand() ? `Person ${k}: ${n}!` : pick([`Prize ${k} goes to ${n}!`, `${n} takes prize ${k}!`])),
     cConstBuild: ["The sky is coming together!", "Look up!", "Stars switching on!"],
     cConstReady: ["Everyone gets a star!", "The sky is full!",
       "Eyes up: that's all of you!", "Every one of you is up there!"],
@@ -5601,6 +5609,8 @@ export const T: Record<Lang, Dict> = {
     gcTombola: "Everyone has a ball with their number, listed next to the drum. The one that drops into the cup wins.",
     gcWheel: "The slice under the pointer wins.",
     gcWheelOrden: "The slice under the pointer has turn 1. The full order appears at the end.",
+    gcWheelMany: "The wheel spins once for each prize. The slice under the pointer wins.",
+    gcWheelPodio: "The wheel spins for the first three prizes. The rest show up in the results.",
     gcTeleferico: "Each station drops a group. Whoever reaches the top wins.",
     gcPasanaku: "The cloth closes and the bundles fall out. The one left in the knot wins.",
     gcStellar: "A packet hops from star to star. The last star it touches wins.",

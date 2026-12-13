@@ -12,7 +12,11 @@ const h = vi.hoisted(() => ({
   sealOnChain: vi.fn(),
   /** La campaña de la lista que se sella, o null si no es de una campaña. */
   campana: null as null | { premios: number; organizadora: string | null },
+  /** Si la página está en el ensayo. */
+  ensayo: false,
 }));
+// El equipo tiene WebGL: la ruleta la dibuja el motor nuevo, que encadena los giros.
+vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 
 vi.mock("./anchor", () => ({
   clienteListo: async () => undefined,
@@ -47,7 +51,7 @@ vi.mock("../campana/en-curso", async (orig) => ({
 }));
 vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => undefined }));
 vi.mock("../contar", () => ({ contar: () => undefined, errorContable: (c: string) => c }));
-vi.mock("../ensayo-modo", () => ({ ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => false, enStand: () => false, sinGrabar: () => false }));
+vi.mock("../ensayo-modo", () => ({ ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => h.ensayo, enStand: () => false, sinGrabar: () => false }));
 vi.mock("./wallet-ui", () => ({
   apruebaAMano: () => false,
   billeteraEnOtraRed: () => false,
@@ -137,6 +141,7 @@ beforeEach(() => {
   h.sealOnChain.mockReset();
   h.sealOnChain.mockRejectedValue(new Error("fin de la prueba"));
   h.campana = null;
+  h.ensayo = false;
   history.replaceState(null, "", "/");
   sessionStorage.clear();
   // Pasada la guarda de "recién se soltó el sorteo anterior".
@@ -173,6 +178,39 @@ describe("los premios por lugar no pasan al sorteo siguiente", () => {
       { meta: premio, numWinners: 3 },
     ]);
     expect((document.getElementById("prize-lugares") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("al soltar el sello, la ruleta vuelve a prometer un premio por show; en el ensayo sigue con todos (issue 424)", async () => {
+    armarPagina(3);
+    const state = await import("../state");
+    const { unfreeze } = await import("./freeze");
+    const nombres = Array.from({ length: 18 }, (_, i) => `Persona ${i + 1}`);
+    /** Un sorteo de ruleta sellado con tres premios, antes de sortear. */
+    const sellado = (): void => {
+      state.app.game = "wheel";
+      state.app.frozen = { names: nombres, listHash: "00", ts: 0, at: "", prize: "", round: 1, numWinners: 3 };
+      state.app.drawn = null;
+    };
+    try {
+      // Una campaña (o el ensayo) dice que van todos juntos: con la ruleta, tres giros.
+      state.setPremiosEnShow(() => state.app.frozen?.numWinners ?? 1);
+      sellado();
+      expect(state.paceSeconds("normal")).toBe(66);
+      // Se suelta el sello fuera del ensayo, y el sorteo que sigue es uno normal de a uno: un giro por show.
+      unfreeze("");
+      sellado();
+      expect(state.paceSeconds("normal")).toBe(41);
+      // En el ensayo, soltar el sello entre una prueba y otra no lo cambia: sigue con todos juntos.
+      h.ensayo = true;
+      state.setPremiosEnShow(() => state.app.frozen?.numWinners ?? 1);
+      unfreeze("");
+      sellado();
+      expect(state.paceSeconds("normal")).toBe(66);
+    } finally {
+      state.setPremiosEnShow(1);
+      state.app.frozen = null;
+      state.app.game = "race";
+    }
   });
 
   it("al dejar la campaña, los campos vuelven con la cantidad de ahora y vacíos", async () => {

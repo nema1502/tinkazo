@@ -1,4 +1,5 @@
 import { entradaDe, clavesDe } from "../games/pixi/kit/catalogo";
+import { girosDeLaRuleta } from "../games/pixi/ruleta-giros";
 import { T, getLang, t } from "../i18n";
 import type { Game } from "../state";
 import { esSoloMirar } from "../solo-mirar";
@@ -95,16 +96,30 @@ export interface GameCard {
   ready: Promise<void>;
   /** La saca, con un fundido corto. Se puede llamar varias veces. */
   hide: () => void;
-  /** Cambia el juego que anuncia, sin reiniciar su tiempo: si el motor nuevo no arrancó, se juega otro. */
-  update: (game: Game) => void;
+  /**
+   * Cambia el juego que anuncia, sin reiniciar su tiempo: si el motor nuevo no arrancó, se juega otro. `motorNuevo`:
+   * si lo juega el motor nuevo; sin decirlo, el de antes del cambio.
+   */
+  update: (game: Game, motorNuevo?: boolean) => void;
+}
+
+/**
+ * La regla de la ruleta cuando gira una vez por premio (issue 424): con el motor nuevo, fuera del stand y de un orden, y
+ * con varios premios entre más personas. Con dos o tres, que gira por cada uno; con más, que gira para los tres primeros.
+ * Si no encadena, ninguna: la de siempre. Cuenta los giros como la rueda (`wheel.ts`): sin la cadena en el show
+ * (`encadena`, el celular de quien mira en el sorteo normal), gira una vez.
+ */
+function reglaDeLaRueda(game: Game, people: number, prizes: number, orden: boolean, stand: boolean, motorNuevo: boolean, encadena: boolean): string | undefined {
+  if (game !== "wheel" || orden || stand || !motorNuevo || (encadena ? girosDeLaRuleta(prizes, people, false) : 1) < 2) return undefined;
+  return prizes <= 3 ? "gcWheelMany" : "gcWheelPodio";
 }
 
 /** El contenido de la tarjeta para un juego. */
-function caja(game: Game, people: number, prizes: number, premio = "", orden = false, stand = false): string {
+function caja(game: Game, people: number, prizes: number, premio = "", orden = false, stand = false, motorNuevo = true, encadena = true): string {
   const L = T[getLang()];
   // En el stand nadie gana ni hay premios: la regla dice quién sale (un orden de turnos no existe ahí).
   const enElStand = stand && !orden;
-  const varios = !orden && prizes > 1 ? (enElStand ? VARIOS_STAND[game] : claveVarios(game)) : undefined;
+  const varios = !orden && prizes > 1 ? (enElStand ? VARIOS_STAND[game] : (reglaDeLaRueda(game, people, prizes, orden, stand, motorNuevo, encadena) ?? claveVarios(game))) : undefined;
   // Lo único que la tarjeta suma a la regla: con varios premios, en un juego que cuenta solo el primero, que el
   // cartel del final los muestra a todos. El pelotón, las tandas, la clasificatoria y cuántas personas y premios son
   // se fueron (regla de letra, 26 de octubre de 2026): la sala los ve en el juego, y la tarjeta se lee en tres segundos.
@@ -161,7 +176,12 @@ export function showGameCard(
   textoDeEspera = "cortinaNumero",
   /** Una ronda del stand: la regla dice quién sale, no quién gana (`REGLA_STAND`). */
   stand = false,
+  /** Si lo juega el motor nuevo: con el de antes, la ruleta gira una sola vez aunque haya varios premios. */
+  motorNuevo = true,
+  /** Si el show encadena los giros de la ruleta (`hayCadenaEnElShow`): el celular de quien mira en el sorteo normal, no. */
+  encadena = true,
 ): GameCard {
+  let motor = motorNuevo;
   const el = document.createElement("div");
   el.className = "game-card";
   // Un diálogo de verdad para el lector de pantalla: se anuncia porque el foco
@@ -182,7 +202,7 @@ export function showGameCard(
     (espera
       ? `<p class="gc-graba" role="status"><span>${esc(t(textoDeEspera))}</span><span class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></span></p>`
       : "") +
-    `<div class="gc-caja">${caja(game, people, prizes, premio, orden, stand)}</div>` +
+    `<div class="gc-caja">${caja(game, people, prizes, premio, orden, stand, motor, encadena)}</div>` +
     // En la vista de espectador no hay Saltar: saltada mientras se graba, largaba sin la cuenta y antes que la sala.
     (esSoloMirar() ? "" : `<button class="gc-saltar" type="button">${esc(t("skip"))}</button>`) +
     `<div class="gc-barra" aria-hidden="true"><i></i></div>`;
@@ -345,9 +365,10 @@ export function showGameCard(
   addEventListener("keydown", tecla, true);
   el.addEventListener("click", saltar);
 
-  const update = (g: Game): void => {
+  const update = (g: Game, motorNuevo = motor): void => {
+    motor = motorNuevo;
     const c = el.querySelector(".gc-caja");
-    if (c) c.innerHTML = caja(g, people, prizes, premio, orden, stand);
+    if (c) c.innerHTML = caja(g, people, prizes, premio, orden, stand, motor, encadena);
     fondo(g);
   };
   return { ready, hide, update };

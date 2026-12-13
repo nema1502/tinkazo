@@ -35,6 +35,9 @@
  * `--extremos` cambia seis nombres por los difíciles (1 y 40 caracteres, con
  * acentos, con emojis, sin espacios): `?extremos=1` en la escena fija. La
  * ruleta con más de veinticuatro se mide con `--gente 8,18,50,100,200`.
+ * `--nw 1,3` mide también con varios premios en un solo show (`&nw=`): la ruleta
+ * gira una vez por premio (issue 424) y cada ganador de esos giros tiene que
+ * leerse antes del cartel final (su placa grande, en su marca, o su renglón).
  */
 import { launch } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
@@ -69,6 +72,8 @@ const EXTREMOS = args.includes("--extremos");
 /** `--vista 390x844`: la pantalla en que se mide (por defecto 1280x720): celular, tablet, girado. */
 const VISTA = (opt("--vista", "1280x720").match(/^(\d+)x(\d+)$/) ?? [, "1280", "720"]).slice(1).map(Number);
 const GENTE = opt("--gente", "8,18,30,50").split(",").map((x) => Number(x.trim())).filter((x) => x > 0);
+/** `--nw 1,3`: con cuántos premios en un solo show se mide cada cantidad (por defecto, uno). */
+const PREMIOS = opt("--nw", "1").split(",").map((x) => Math.floor(Number(x.trim()))).filter((x) => x >= 1);
 process.env.TINKAZO_GPU = "1";
 
 const TURBO = `(() => {
@@ -90,13 +95,15 @@ const TURBO = `(() => {
   RAF(bombear);
 })()`;
 
-async function correr(browser, juego, gente) {
+async function correr(browser, juego, gente, premios = 1) {
   const page = await browser.open("about:blank");
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: TURBO });
   await page.send("Emulation.setDeviceMetricsOverride", { width: VISTA[0], height: VISTA[1], deviceScaleFactor: 1, mobile: VISTA[0] < 600 });
-  await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}${motor ? `&motor=${motor}` : ""}&pace=normal&auditar=identidad&n=${gente}${EXTREMOS ? "&extremos=1" : ""}` });
+  await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}${motor ? `&motor=${motor}` : ""}&pace=normal&auditar=identidad&n=${gente}${premios > 1 ? `&nw=${premios}` : ""}${EXTREMOS ? "&extremos=1" : ""}` });
   const ok = await page.waitFor("window.__identidad && window.__identidad.revelado !== null", 120_000);
   const est = ok.ok ? JSON.parse(await page.eval("JSON.stringify(window.__identidad)")) : null;
+  // Los ganadores de la escena: el primero es el de siempre (`GANADOR`) y los demás quedan repartidos por la lista.
+  const ganadores = ok.ok ? JSON.parse(await page.eval("JSON.stringify((window.__pose && window.__pose.winners) || [])")) : [];
   const errores = Number(await page.eval("window.__errores || 0").catch(() => 0));
   const excepciones = [...page.exceptions];
   try {
@@ -104,7 +111,7 @@ async function correr(browser, juego, gente) {
   } catch {
     /* ya cerrada */
   }
-  return { est, errores, excepciones };
+  return { est, ganadores, errores, excepciones };
 }
 
 const checks = [];
@@ -116,29 +123,40 @@ const resumen = [];
 
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9471), width: VISTA[0], height: VISTA[1] });
 try {
-  for (const juego of juegos) {
+  for (const juego of juegos) for (const premios of PREMIOS) {
     const tope = PROMETE[juego] ?? 200;
-    console.log(`\n${juego} (promete hasta ${tope})`);
-    const fila = { juego };
+    const conPremios = premios > 1 ? ` con ${premios} premios en un show` : "";
+    console.log(`\n${juego}${conPremios} (promete hasta ${tope})`);
+    const fila = { juego: premios > 1 ? `${juego} x${premios}` : juego };
     for (const gente of GENTE) {
       if (gente > tope) {
         fila[gente] = "—";
         continue;
       }
-      const r = await correr(browser, juego, gente);
+      const r = await correr(browser, juego, gente, premios);
       if (!r.est) {
-        check(`con ${gente}: la escena corre y llega al ganador`, false, "no llegó en 120 s");
+        check(`con ${gente}${conPremios}: la escena corre y llega al ganador`, false, "no llegó en 120 s");
         fila[gente] = "?";
         continue;
+      }
+      // Con varios premios en un show, la ruleta gira para los tres primeros: cada uno se lee antes del cartel final.
+      if (premios > 1 && juego === "wheel") {
+        const giraron = r.ganadores.slice(0, Math.min(3, premios, gente - 1));
+        const sinLeer = giraron.filter((i) => !(r.est.vistos[i] >= 0));
+        check(
+          `con ${gente}${conPremios}: cada ganador de los giros se lee antes del cartel final`,
+          giraron.length > 0 && sinLeer.length === 0,
+          `${giraron.map((i) => `${i}: ${r.est.vistos[i] >= 0 ? `a los ${r.est.vistos[i].toFixed(1)} s` : "no"}`).join(", ")}; el cartel a los ${r.est.revelado.toFixed(1)} s`,
+        );
       }
       const vistos = r.est.vistos.filter((t) => t >= 0);
       const pct = Math.round((vistos.length / r.est.n) * 100);
       const ultimo = vistos.length ? Math.max(...vistos) : 0;
       const detalle = `${vistos.length} de ${r.est.n} (${pct}%) antes del ganador, a los ${r.est.revelado.toFixed(1)} s${vistos.length ? `; el último en verse, a los ${ultimo.toFixed(1)} s` : ""}`;
       fila[gente] = `${pct}%`;
-      if (r.errores + r.excepciones.length) check(`con ${gente}: sin errores`, false, r.excepciones[0]?.slice(0, 100) ?? `${r.errores} errores`);
-      if (gente === 8) check("con 8, todos se ven", vistos.length === r.est.n, detalle);
-      else if (gente === 18) check("con 18, se ven 9 de cada 10", vistos.length >= Math.ceil(r.est.n * 0.9), detalle);
+      if (r.errores + r.excepciones.length) check(`con ${gente}${conPremios}: sin errores`, false, r.excepciones[0]?.slice(0, 100) ?? `${r.errores} errores`);
+      if (gente === 8) check(`con 8${conPremios}, todos se ven`, vistos.length === r.est.n, detalle);
+      else if (gente === 18) check(`con 18${conPremios}, se ven 9 de cada 10`, vistos.length >= Math.ceil(r.est.n * 0.9), detalle);
       else console.log(`  · con ${gente}: ${detalle}`);
       // El nombre entero, la versión estricta: se informa siempre y se exige donde se promete.
       const enteros = (r.est.completos ?? []).filter((t) => t >= 0);
@@ -151,7 +169,7 @@ try {
       // Tiene que leerse antes del cartel, si no nadie sabe de quién es.
       if (gente >= 4) {
         const v = r.est.vistos[GANADOR];
-        check(`con ${gente}: el nombre del ganador se lee antes del cartel`, v >= 0, v >= 0 ? `a los ${v.toFixed(1)} s, el cartel a los ${r.est.revelado.toFixed(1)} s` : "no se leyó antes del cartel");
+        check(`con ${gente}${conPremios}: el nombre del ganador se lee antes del cartel`, v >= 0, v >= 0 ? `a los ${v.toFixed(1)} s, el cartel a los ${r.est.revelado.toFixed(1)} s` : "no se leyó antes del cartel");
       }
     }
     resumen.push(fila);
