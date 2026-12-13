@@ -1698,6 +1698,32 @@
     display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px;
   }
   .pies a:hover { color: var(--ink); text-decoration: underline; }
+  /* El pie corto (issue 266): cinco enlaces a la vista, seis con las campañas abiertas, y el resto plegado en Más
+     páginas. Todo lo nuevo va acotado al pie que lleva el plegado, marcado con la clase pies-corto, así el pie de un
+     solo enlace de crear-campana y participar queda como estaba. La clase no depende de :has(): los enlaces a la vista,
+     el resumen y los de adentro van en la misma letra en cualquier navegador. Es la letra del texto, sin versalitas:
+     la monoespaciada mayúscula de `footer .bar` queda para los dos textos de los costados. */
+  .pies.pies-corto {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; text-transform: none; letter-spacing: normal;
+  }
+  .pies.pies-corto a { font-size: var(--letra-sec); }
+  /* Lo plegado abre con un toque y se lee como un enlace más: el + dice que hay algo abajo. Los enlaces siguen en el
+     HTML, así los buscadores los encuentran igual. */
+  .pies-mas { min-width: 0; max-width: 100%; }
+  .pies-mas > summary {
+    cursor: pointer; color: var(--ink2); font-size: var(--letra-sec); font-weight: 700;
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; list-style: none;
+  }
+  .pies-mas > summary::-webkit-details-marker { display: none; }
+  /* El + y el signo menos son decoración: el texto alternativo vacío evita que el lector de pantalla los lea. La
+     primera línea es para los navegadores que todavía no entienden la barra. */
+  .pies-mas > summary::before { content: "+"; content: "+" / ""; margin-right: 8px; font-weight: 800; }
+  .pies-mas[open] > summary::before { content: "\2212"; content: "\2212" / ""; }
+  .pies-mas > summary:hover { color: var(--ink); text-decoration: underline; }
+  /* Abierto, el plegado ocupa su propia fila y el resto se acomoda en los renglones que haga falta, con el mismo aire
+     que los de arriba. El resumen va centrado como lo demás: en escritorio quedaba solo contra el borde izquierdo. */
+  .pies-mas[open] { flex: 1 1 100%; text-align: center; }
+  .pies-lista { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   @media (max-width: 700px) {
     footer .bar { justify-content: center; text-align: center; }
     /* En el celular cada enlace ocupaba una fila y el pie medía unos 540 px:
@@ -1709,6 +1735,13 @@
     footer .pies a:last-child:nth-child(odd) { grid-column: 1 / -1; }
     /* Con las campañas cerradas Para empresas sigue en el marcado, escondido: cuenta como hijo y los visibles quedan impares. */
     html[data-campanas]:not([data-campanas="1"]):not([data-campanas="true"]) footer .pies a:last-child { grid-column: 1 / -1; }
+    /* El pie corto no usa la grilla: en dos columnas, un enlace quedaba solo en su fila según cuántos se vieran (con
+       las campañas cerradas, Precios o Términos). En fila corrida cada renglón lleva lo que entra, centrado, sin
+       depender de la cantidad. Si alguna vez la última fila queda con uno solo y se podía evitar, check-paginas lo
+       avisa. El plegado cerrado se toca como un enlace más. */
+    footer .pies.pies-corto { display: flex; gap: 6px; }
+    footer .pies.pies-corto a { letter-spacing: normal; }
+    footer .pies-mas > summary { justify-content: center; padding-block: 6px; line-height: 1.25; }
   }
 
   /* ------------------------------------------------ la ventana de importar
