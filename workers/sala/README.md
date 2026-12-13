@@ -725,12 +725,13 @@ histórico del cambio (paso 4a).
 #### El costo del evento
 
 Una campaña de personas puede pagar también el evento, según su tamaño (`aforo`, en Campañas de personas): hasta 150 o hasta 300
-personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`, y nacen apagadas y vacías:
+personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`. En el código nacen apagadas y vacías, y el archivo
+de la red principal prende la primera desde el 13 de diciembre de 2026:
 
-- `EVENTO_AL_PAGAR = "0"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
+- `EVENTO_AL_PAGAR = "1"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
 - `EVENTO_CON_DOLARES = "0"`: solo con `"1"`, la campaña de personas con premios en dólares paga también el evento.
-- `EVENTO_PRECIO_CHICO = ""` y `EVENTO_PRECIO_GRANDE = ""`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en dólares
-  digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
+- `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en
+  dólares digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
 
 Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). Nacen vacíos y ningún precio está escrito en el código: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
 
