@@ -115,10 +115,30 @@ describe("el pie corto", () => {
     expect(/\sopen\b/.test(apertura), "el plegado nace abierto sin la página actual adentro, o al revés").toBe(actualAdentro);
   });
 
-  it("la página actual que va plegada es la de Marca, y su plegado nace abierto", () => {
-    const { apertura, plegado } = partes("marca.html");
-    expect(plegado).toMatch(/<a href="\/marca\.html" aria-current="page"/);
-    expect(apertura).toBe('<details class="pies-mas" open>');
+  it.each(CASOS)("%s: el enlace del pie a la misma página la marca como la actual, y es el único", (archivo) => {
+    const { pie } = partes(archivo);
+    const propio = pie.match(new RegExp(`<a href="/${archivo.replace(".", "\\.")}"[^>]*>`))?.[0];
+    const actuales = pie.match(/aria-current="page"/g) ?? [];
+    if (propio === undefined) {
+      expect(actuales).toHaveLength(0);
+    } else {
+      expect(propio).toContain('aria-current="page"');
+      expect(actuales).toHaveLength(1);
+    }
+  });
+
+  it("nacen abiertas justo las páginas que tienen su enlace adentro del plegado", () => {
+    const abiertas = CASOS.map(([archivo]) => archivo).filter((archivo) => /\sopen\b/.test(partes(archivo).apertura));
+    expect(abiertas.sort()).toEqual([
+      "historia.html",
+      "marca.html",
+      "ruleta-de-nombres.html",
+      "seguridad.html",
+      "sorteo-en-clase.html",
+      "sorteo-para-eventos.html",
+      "sorteo-para-meetup.html",
+      "sorteo-verificable.html",
+    ]);
   });
 
   it("todo pie de más de un enlace lleva el plegado, y el de un enlace queda sin él", () => {
