@@ -679,6 +679,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let lecturaSinRespuesta = false;
   /** Cuántas relecturas seguidas del voto guardado no contestaron. */
   let fallasDeLaRelectura = 0;
+  /** Cuántas lecturas seguidas sin respuesta hubo ya vencido el voto guardado. */
+  let relecturasTrasVencer = 0;
   const despues = (f: () => void, ms: number): ReturnType<typeof setTimeout> => {
     const r = setTimeout(() => {
       relojes.delete(r);
@@ -1421,32 +1423,54 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     pintar();
   }
 
+  /** Cuánto falta para que venza el voto guardado, o 0 si no hay o no se pudo saber. */
+  function faltaDelVotoGuardado(): number {
+    try {
+      return cuenta.votoDeActivacionFalta?.() ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
   /**
    * Con un voto guardado antes de recargar la pantalla no sondea el pedido (el voto ya salió), pero sí lee la cuenta, solo
    * lectura: cada 4 segundos y medio mientras el voto siga en su ventana, y una vez más justo después de que venza. Así la
    * cuenta que aparece se ve enseguida y, vencido el voto, la pantalla ofrece la activación sin ningún aviso. Leer nunca
-   * vota. Una lectura que no contesta (un error, un 429, un tope) no cambia la pantalla, como con «activando», y la
-   * siguiente espera más (9 segundos, el doble después, hasta 30) para no cargar al proveedor cuando muchas personas
-   * comparten el wifi. Termina cuando ya no hay voto, la cuenta aparece o se cierra el paso.
+   * vota. Una lectura que no contesta (un error, un 429, un tope, o un «no se sabe») no cambia la pantalla, como con
+   * «activando», y la siguiente espera más (9 segundos, el doble después, hasta 30) para no cargar al proveedor cuando muchas
+   * personas comparten el wifi. Si la última lectura al vencer el voto no contesta, se lee una vez más con ese retroceso, y si
+   * sigue sin saberse, se lee de la forma normal: la pantalla dice lo que pasa y vuelve a tener su botón. Nunca queda sin una
+   * lectura pendiente ni sin botón. Termina cuando ya no hay voto, la cuenta aparece o se cierra el paso.
    */
   function releerCuandoVenzaElVoto(): void {
     if (relojDelVotoGuardado || cerrado || !cuenta.votoDeActivacionFalta) return;
     if (st.est.activacion !== "preparando" || st.corre === "activando" || st.corre === "esperando") return;
-    let falta = 0;
-    try {
-      falta = cuenta.votoDeActivacionFalta();
-    } catch {
-      return;
-    }
+    const falta = faltaDelVotoGuardado();
     if (!(falta > 0)) return;
     const espera = fallasDeLaRelectura > 0 ? Math.min(30_000, 9_000 * 2 ** (fallasDeLaRelectura - 1)) : CADA_LECTURA_MS + 500;
+    armarLecturaDelVoto(Math.min(espera, falta + 500));
+  }
+
+  function armarLecturaDelVoto(ms: number): void {
     relojDelVotoGuardado = despues(() => {
       relojDelVotoGuardado = null;
       void leer(true, undefined, false, true).finally(() => {
-        fallasDeLaRelectura = lecturaSinRespuesta || st.est.activacion === "no-se-sabe" ? fallasDeLaRelectura + 1 : 0;
+        if (cerrado) return;
+        const sinRespuesta = lecturaSinRespuesta;
+        fallasDeLaRelectura = sinRespuesta ? fallasDeLaRelectura + 1 : 0;
+        if (!sinRespuesta) relecturasTrasVencer = 0;
+        else if (!(faltaDelVotoGuardado() > 0)) {
+          // El voto ya venció y la última lectura no contestó: una más con retroceso, y si sigue igual, la lectura normal.
+          if (relecturasTrasVencer++ === 0) armarLecturaDelVoto(Math.min(30_000, 9_000 * 2 ** (fallasDeLaRelectura - 1)));
+          else {
+            relecturasTrasVencer = 0;
+            void leer(true);
+          }
+          return;
+        }
         releerCuandoVenzaElVoto();
       });
-    }, Math.min(espera, falta + 500));
+    }, ms);
   }
 
   function cuentaSesionViva(): boolean {
@@ -1477,7 +1501,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     } finally {
       enVuelo--;
     }
-    lecturaSinRespuesta = e === null;
+    lecturaSinRespuesta = e === null || (silenciosa && e.activacion === "no-se-sabe");
     // Un aviso que llegó mientras se leía se atiende una vez, al terminar: nunca dos lecturas por un mismo aviso.
     if (enVuelo === 0 && releerAlTerminar) {
       releerAlTerminar = false;
@@ -1486,9 +1510,9 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (cerrado || n !== lecturas) return;
     if (soloSiLista && e?.activacion !== "lista") return;
     if (!e && acc.cadena) return;
+    // La relectura del voto guardado es de fondo: si no contesta o no sabe, la pantalla queda como está (salvo sin sesión).
+    if (silenciosa && lecturaSinRespuesta && cuentaSesionViva()) return;
     if (!e) {
-      // La relectura del voto guardado es de fondo: si no contesta, la pantalla queda como está (salvo sin sesión).
-      if (silenciosa && cuentaSesionViva()) return;
       // Con el voto en vuelo o esperando el pedido, una lectura de fondo que no contestó no dice que algo no salió: lo que
       // corre sigue girando y termina solo, a la hora de su toque. Tampoco sin conexión: mostrar ahí la falla de red cambia
       // la acción principal con el voto todavía sin resolver.

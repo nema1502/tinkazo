@@ -652,7 +652,10 @@ export const TOPE_DE_VOTOS_FALLADOS = 2;
  * cuenta en esta pestaña, que se mandó un código, y las negativas de esta pestaña de la regla del voto por contenido
  * (un número, `distintas`) y de la regla de la línea del dólar digital (otro número, `distintasLinea`). También los canjes
  * de cupón que terminaron sin respuesta (`canjesSinRespuesta`): de cada uno, un resumen de 16 caracteres del par cuenta y
- * código y la hora, nunca la dirección ni el código. Se borran al cerrar sesión.
+ * código y la hora, nunca la dirección ni el código. Se borran al cerrar sesión. Los pedidos de activación votados (`votados`)
+ * viven también en `localStorage`, con la misma clave, para que otra pestaña los vea; cada marca lleva un resumen corto de la
+ * cuenta (nunca la dirección), y cerrar sesión borra solo las de esa cuenta. Al cerrar, `localStorage` guarda además la hora
+ * del cierre de esa cuenta (`tinkazo.cl.votados-cierre.` y el resumen), que se borra sola al leerla pasados cinco minutos.
  */
 export const MARCAS_DE_LA_CUENTA = {
   votos: "tinkazo.cl.votos",
@@ -797,7 +800,11 @@ function votosDeActivacionGuardados(): Record<string, unknown> {
     if (conocido !== undefined) return conocido;
     let cierre = Number(leerCompartida(claveDelCierre(c)));
     if (!Number.isFinite(cierre) || cierre <= 0) cierre = 0;
-    else if (cierre > ahora) {
+    else if (ahora - cierre > MARCA_VIEJA_MS) {
+      // Ninguna marca anterior sobrevive más que eso: la hora de cierre ya no filtra nada y no queda guardada para siempre.
+      cierre = 0;
+      borrarCompartida(claveDelCierre(c));
+    } else if (cierre > ahora) {
       // Una hora de cierre en el futuro es de un reloj corrido: no se sabe cuándo fue el cierre de verdad, así que no sirve
       // y se borra. Reescribirla con la hora de ahora descartaría los votos hechos entre el cierre y ahora.
       cierre = 0;
@@ -856,7 +863,7 @@ function escribirVotosDeActivacion(todos: Record<string, unknown>): void {
 
 /**
  * Quita de las dos memorias las marcas de esa cuenta (y las viejas sin resumen), y deja las de otra cuenta del mismo
- * navegador donde están. Quita la clave cuando no queda ninguna.
+ * navegador donde están. Sin dirección, quita solo las que no tienen resumen. Quita la clave cuando no queda ninguna.
  */
 function borrarVotosDeLaCuenta(dir: string | null | undefined): void {
   try {
@@ -865,7 +872,8 @@ function borrarVotosDeLaCuenta(dir: string | null | undefined): void {
       const resto: Record<string, unknown> = {};
       for (const [id, v] of Object.entries(mapa)) {
         const deQuien = resumenDelVoto(v);
-        if (c !== null && deQuien !== null && deQuien !== c) resto[id] = v;
+        // Sin dirección no hay resumen: se quitan solo las marcas que tampoco lo tienen, nunca las de otra cuenta.
+        if (deQuien !== null && (c === null || deQuien !== c)) resto[id] = v;
       }
       return resto;
     };
@@ -1757,12 +1765,6 @@ class PollarWallet implements SubmittingWallet {
   readonly #votados = new Map<string, { enMonotono: number; contado: boolean; sinRespuesta: boolean; recuperado?: boolean }>();
   /** Los pedidos cuyo voto esta página ya soltó (`#soltarVoto`): no se recuperan de la marca. Se vacía al cerrar sesión. */
   readonly #soltados = new Set<string>();
-  /**
-   * Los pedidos de crear esta cuenta que trajo la última lista de pendientes, o `null` si no se leyó ninguna o vino sin
-   * pedidos de esta cuenta (el lado seguro: ahí todo voto recuperado sigue frenando dentro de su ventana). Con la lista a
-   * la vista, un voto recuperado de otro id es de un pedido viejo y no frena.
-   */
-  #pedidosDeCrear: Set<string> | null = null;
 
   /**
    * Recupera los votos que esta pestaña mandó antes de recargar. La hora de pared guardada se convierte en una edad del
@@ -1808,12 +1810,13 @@ class PollarWallet implements SubmittingWallet {
   }
 
   /**
-   * Saca el voto de la lista y de la marca, y recuerda en memoria que esta página lo soltó: si la marca no se pudo borrar,
-   * una lectura siguiente no lo vuelve a recuperar como un voto en vuelo.
+   * Saca el voto de la lista y de la marca. Con `recordar` (lo normal), también recuerda en memoria que esta página lo soltó:
+   * si la marca no se pudo borrar, una lectura siguiente no lo vuelve a recuperar como un voto en vuelo. Un voto soltado
+   * solo porque la lista ya no trae su pedido, pasada su ventana, no se recuerda: si el pedido reaparece, vuelve a frenar.
    */
-  #soltarVoto(id: string): void {
+  #soltarVoto(id: string, recordar = true): void {
     this.#votados.delete(id);
-    this.#soltados.add(id);
+    if (recordar) this.#soltados.add(id);
     borrarVotoDeActivacion(id);
   }
 
@@ -1824,29 +1827,29 @@ class PollarWallet implements SubmittingWallet {
   }
 
   /**
-   * Los votos recuperados de un pedido que ya no es de crear esta cuenta salen de la lista y de la marca. Si la lista trae un
-   * pedido de crear de esta cuenta con otro id, el voto recuperado es de un pedido viejo: sale aunque esté en su ventana. Si
-   * la lista viene sin pedidos de crear de esta cuenta, una lectura que omite el pedido no basta para soltarlo: sale solo
-   * pasada su ventana. Los votos de esta página no se tocan.
+   * Cuándo sale un voto recuperado de la lista y de la marca. Dentro de su ventana, solo si la lista trae ese mismo pedido con
+   * un estado final (ya no pendiente: falló, se rechazó o terminó). Que la lista no lo traiga no basta, haya o no otros pedidos
+   * de la cuenta: una lectura que omite el pedido votado y trae uno viejo todavía pendiente no puede abrir un segundo voto
+   * sobre el mismo pedido, así que frena hasta que pase su ventana. Pasada la ventana, sale si la lista ya no lo trae pendiente
+   * (sin recordarlo: si reaparece, frena otra vez). Límite conocido: con un voto guardado de un pedido viejo de la misma
+   * cuenta, la pantalla puede seguir en «preparando» hasta que venza la ventana, unos 65 segundos. Los votos de esta página
+   * no se tocan.
    */
   #soltarVotosRecuperadosSinPedido(lista: PedidoDeCofirma[], cuenta: string): void {
     try {
-      const vivos = new Set(lista.filter((p) => esPedidoDeCrear(p, cuenta)).map((p) => p.id));
-      this.#pedidosDeCrear = vivos.size > 0 ? vivos : null;
+      const pendientes = new Set(lista.filter((p) => esPedidoDeCrear(p, cuenta)).map((p) => p.id));
       for (const [id, voto] of [...this.#votados]) {
-        if (!voto.recuperado || vivos.has(id)) continue;
-        if (vivos.size === 0 && enSuVentana(voto)) continue;
-        this.#soltarVoto(id);
+        if (!voto.recuperado) continue;
+        const enLista = lista.find((p) => p.id === id);
+        if (enSuVentana(voto)) {
+          if (enLista && enLista.status !== "PENDING") this.#soltarVoto(id);
+          continue;
+        }
+        if (!pendientes.has(id)) this.#soltarVoto(id, enLista !== undefined);
       }
     } catch {
       /* la marca vence sola */
     }
-  }
-
-  /** El voto puede estar en camino y, si es recuperado, puede ser del pedido vigente (la última lista de pendientes). */
-  #puedeEstarEnCamino(id: string, voto: { sinRespuesta: boolean; enMonotono: number; recuperado?: boolean }): boolean {
-    if (!voto.sinRespuesta || !enSuVentana(voto)) return false;
-    return !(voto.recuperado && this.#pedidosDeCrear !== null && !this.#pedidosDeCrear.has(id));
   }
 
   /** Una confirmación de este navegador en curso: cerrar sesión la espera antes de sacarlo de la cuenta. */
@@ -2694,7 +2697,6 @@ class PollarWallet implements SubmittingWallet {
     this.#memoria = null;
     this.#votados.clear();
     this.#soltados.clear();
-    this.#pedidosDeCrear = null;
     // Las marcas de los votos se borran solo las de la cuenta que sale: las de otra cuenta del navegador quedan.
     for (const clave of Object.values(MARCAS_DE_LA_CUENTA)) if (clave !== MARCAS_DE_LA_CUENTA.votados) borrarMarca(clave);
     borrarVotosDeLaCuenta(cuentaQueSale);
@@ -4153,7 +4155,7 @@ class PollarWallet implements SubmittingWallet {
    * y esta misma página puede tener el candado por él.
    */
   #hayUnVotoEnCamino(): boolean {
-    for (const [id, voto] of this.#votados) if (this.#puedeEstarEnCamino(id, voto)) return true;
+    for (const voto of this.#votados.values()) if (voto.sinRespuesta && enSuVentana(voto)) return true;
     return false;
   }
 
@@ -4170,8 +4172,8 @@ class PollarWallet implements SubmittingWallet {
   votoDeActivacionFalta(): number {
     this.#recuperarVotados();
     let falta = 0;
-    for (const [id, voto] of this.#votados) {
-      if (this.#puedeEstarEnCamino(id, voto)) falta = Math.max(falta, VOTO_EN_VUELO_MS - (monotono() - voto.enMonotono));
+    for (const voto of this.#votados.values()) {
+      if (voto.sinRespuesta && enSuVentana(voto)) falta = Math.max(falta, VOTO_EN_VUELO_MS - (monotono() - voto.enMonotono));
     }
     return Math.ceil(falta);
   }

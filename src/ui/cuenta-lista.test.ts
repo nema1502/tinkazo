@@ -688,6 +688,49 @@ describe("la sucesión de una cuenta nueva", () => {
     expect(cuenta.activarCuenta).not.toHaveBeenCalled();
   });
 
+  it("si la última relectura al vencer el voto no contesta, lee una vez más con retroceso y no queda sin botón", async () => {
+    const t0 = Date.now();
+    const venceEn = t0 + 12_000;
+    const llamadas: number[] = [];
+    // Desde los 9 s y hasta los 22 s nada contesta: la lectura que cae justo al vencer el voto tampoco, ni la siguiente.
+    const estadoOficial = vi.fn(async () => {
+      llamadas.push(Date.now() - t0);
+      if (Date.now() >= t0 + 9_000 && Date.now() < t0 + 60_000) throw new Error("sin red");
+      return { ...NUEVA, activacion: Date.now() < venceEn ? ("preparando" as const) : ("falta" as const) };
+    });
+    const { cuenta } = await abrir(
+      { activacion: "preparando" },
+      {},
+      { estadoOficial, hayVotoDeActivacionEnCurso: () => Date.now() < venceEn, votoDeActivacionFalta: () => Math.max(0, venceEn - Date.now()) },
+    );
+    await pasa(40_000);
+    // Hubo lecturas después de que venció el voto: una con retroceso y, como seguía sin saberse, la normal.
+    const despuesDelVoto = llamadas.filter((ms) => ms >= 12_000);
+    expect(despuesDelVoto.length).toBeGreaterThanOrEqual(2);
+    // La pantalla no queda girando: dice lo que pasa y vuelve a tener su botón de siempre.
+    expect(principal().dataset.accion).toBe("leer");
+    expect(alerta().includes(t("clErrRed")) || alerta().includes(t("clErrTarda"))).toBe(true);
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("si la última relectura al vencer el voto no contesta pero la siguiente sí, ofrece la activación sin ningún aviso", async () => {
+    const t0 = Date.now();
+    const venceEn = t0 + 12_000;
+    // Solo la lectura que cae al vencer el voto falla.
+    const estadoOficial = vi.fn(async () => {
+      if (Date.now() >= t0 + 11_000 && Date.now() < t0 + 14_000) throw new Error("sin red");
+      return { ...NUEVA, activacion: Date.now() < venceEn ? ("preparando" as const) : ("falta" as const) };
+    });
+    const { cuenta } = await abrir(
+      { activacion: "preparando" },
+      {},
+      { estadoOficial, hayVotoDeActivacionEnCurso: () => Date.now() < venceEn, votoDeActivacionFalta: () => Math.max(0, venceEn - Date.now()) },
+    );
+    await pasa(40_000);
+    expect(principal().dataset.accion).not.toBe("leer");
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["pollar-activacion-tope", "clErrTope", "clSalirYEntrar"],
     ["pollar-activacion-rara", "clErrRara", "clProbarDeNuevo"],
