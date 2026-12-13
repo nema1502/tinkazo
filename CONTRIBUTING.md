@@ -56,6 +56,8 @@ pnpm test
 pnpm build
 ```
 
+Para correr todo de una vez desde una rama con `origin/main` al día, usá `pnpm bateria` después de instalar las dependencias. Comprueba los espacios del cambio, tipos, armado, reglas del sitio, páginas, dependencias, pruebas, sala local, formato y lint de Rust, contrato y auditoría nocturna. Se detiene en el primer error. Necesita el puerto 4173 libre, Chrome con WebGL, Rust con el destino del contrato y acceso a la red. La auditoría puede durar más de una hora y hace sorteos en la red de prueba.
+
 Según lo que tocaste:
 
 - Texto que lee la gente: `pnpm check:escritura`, `pnpm check:glosario` y `pnpm audit:palabras`.

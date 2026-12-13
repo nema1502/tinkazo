@@ -1898,6 +1898,13 @@
     html[data-campanas="1"] header .topnav .mas-btn, html[data-campanas="true"] header .topnav .mas-btn { padding-inline: 5px; }
     html[data-campanas="1"] header .topnav > a.nav-app, html[data-campanas="true"] header .topnav > a.nav-app { margin-right: 4px; }
   }
+  /* A 412 px con letra al 150 % faltaban 27 px aun con Empresas en su mínimo. De 16 a 24 px de letra,
+     el relleno baja de 5 a 1 px por lado y el hueco de la flecha de 7 a 3 px. Mis sorteos queda entero. */
+  @media (min-width: 412px) and (max-width: 460px) {
+    html[data-campanas="1"] header .topnav > a, html[data-campanas="true"] header .topnav > a,
+    html[data-campanas="1"] header .topnav .mas-btn, html[data-campanas="true"] header .topnav .mas-btn { padding-inline: clamp(1px, 13px - .5em, 5px); }
+    html[data-campanas="1"] header .topnav .mas-btn, html[data-campanas="true"] header .topnav .mas-btn { gap: clamp(3px, 15px - .5em, 7px); }
+  }
   /* En la fila quedan cinco: Sortear, Mis sorteos, Juegos, Cómo funciona y Para empresas (la quinta se sumó el 25 de noviembre
      de 2026; Seguridad y Precios bajaron al pie el 8 de noviembre). Con siete, entre 1101 y 1279 px y con la cuenta abierta,
      se apretaban contra el nombre. Un poco menos de aire en cada una alcanza. */

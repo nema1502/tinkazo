@@ -110,6 +110,9 @@ describe("la fila del celular aguanta la letra agrandada", () => {
     // Ninguna otra entrada de la fila se achica ni se corta: Mis sorteos solo por debajo de 412 px (la prueba de abajo).
     expect(css).not.toMatch(/\.topnav a:not\(\.nav-empresas-cel\)[^{]*\{[^}]*overflow/);
     expect(css).toMatch(/@media \(min-width: 412px\) and \(max-width: 760px\) \{ \.topnav > a\[data-i="navMis"\] \{ flex-shrink: 0; \} \}/);
+    // Una excepción más específica (por ejemplo, con campañas abiertas) no debe anular ese límite.
+    const ajustesMis = [...css.matchAll(/\[data-i="navMis"\][^{}]*\{[^}]*?\b(flex(?:-shrink)?:[^;}]*)/g)];
+    expect(ajustesMis.map((m) => m[1])).toEqual(["flex: 0 1 auto", "flex-shrink: 0"]);
   });
 
   it("por debajo de 412 px, donde Empresas va dentro de Más, cede Mis sorteos del mismo modo, y Sortear y Más no se achican nunca", () => {
