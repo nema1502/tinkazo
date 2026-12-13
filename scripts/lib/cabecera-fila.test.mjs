@@ -5,13 +5,13 @@ import {
   AIRE_BORDE_CELULAR_PX,
   AIRE_MINIMO_PX,
   ANCHO_NOMBRE_LARGO_PX,
-  TOPE_NOMBRE_CORTO,
+  CONSULTA_NOMBRE_LARGO,
   ANCHOS_CABECERA,
   ANCHOS_CELULAR,
   ANCHOS_CELULAR_SIN_FILA,
   AGRANDAR_LETRA,
   ENTRADAS_ESCRITORIO,
-  ESCALA_LETRA_SISTEMA,
+  ESCALAS_LETRA_SISTEMA,
   FORZAR_LETRA_ANCHA,
   LETRA_ANCHA,
   LETRA_MONO_ANCHA,
@@ -23,6 +23,7 @@ import {
   SONDA_FILA_CELULAR,
   SONDA_LISTA_MAS,
   RELLENO_LISTA_MAS_PX,
+  agrandarLetra,
   cuentaAbiertaJs,
   evaluarEmpresasEnMas,
   evaluarFilaCabecera,
@@ -34,7 +35,7 @@ const caja = (arriba, abajo, izquierda, derecha) => ({ arriba, abajo, izquierda,
 /** Lo que la página le da a la sonda: el documento y la consulta de ancho, que acá se resuelve con el ancho del documento. */
 const contextoDeLaSonda = (documento) => ({
   document: documento,
-  matchMedia: (consulta) => ({ matches: consulta === "(max-width: 1439.98px)" && documento.documentElement.clientWidth <= 1439.98 }),
+  matchMedia: (consulta) => ({ matches: consulta === "(min-width: 1440px)" && documento.documentElement.clientWidth >= 1440 }),
 });
 /** Una cabecera de una sola fila: el logo a la izquierda, los enlaces en el medio y el grupo a la derecha. */
 const enUnaFila = (extra = {}) => {
@@ -64,8 +65,8 @@ describe("la cabecera de escritorio en una sola fila", () => {
   it("las constantes: cinco entradas y el nombre largo desde 1440 px", () => {
     expect(ENTRADAS_ESCRITORIO).toBe(5);
     expect(ANCHO_NOMBRE_LARGO_PX).toBe(1440);
-    // El tope del nombre corto es el de la hoja de estilos: la sonda pregunta por esa misma consulta.
-    expect(TOPE_NOMBRE_CORTO).toBe("1439.98px");
+    // La consulta del nombre largo es la de la hoja de estilos: la sonda pregunta por esa misma consulta.
+    expect(CONSULTA_NOMBRE_LARGO).toBe("(min-width: 1440px)");
   });
 
   it("pasa cuando el grupo de la derecha está en la fila del logo y no lo pisa la fila de enlaces", () => {
@@ -358,14 +359,14 @@ describe("la cabecera de una página de lectura en una sola fila (issue 309)", (
   });
 });
 
-/** Por debajo de 412 px, con Más abierto: Empresas fuera de la fila y Para empresas adentro de la lista. */
+/** Por debajo de 412 px, con Más abierto: Empresas fuera de la fila y adentro de la lista, con su nombre corto. */
 const empresasEnMas = (extra = {}) => ({
   ancho: 390,
   scrollAncho: 390,
   enFila: false,
   abierta: true,
   enMas: true,
-  nombresEnMas: ["Para empresas"],
+  nombresEnMas: ["Empresas"],
   altoEnMas: 44,
   masDerecha: 330,
   ...extra,
@@ -376,10 +377,10 @@ describe("por debajo de 412 px Empresas queda dentro de Más", () => {
     expect(ANCHOS_CELULAR_SIN_FILA).toEqual([390, 411]);
   });
 
-  it("pasa cuando Empresas no está en la fila y Para empresas está en la lista, con un solo nombre y 44 px de alto", () => {
+  it("pasa cuando Empresas no está en la fila y sí en la lista, con un solo nombre y 44 px de alto", () => {
     const r = evaluarEmpresasEnMas(empresasEnMas());
     expect(r.ok).toBe(true);
-    expect(r.detalle).toContain("Para empresas");
+    expect(r.detalle).toContain("Empresas va dentro de Más");
     expect(r.detalle).toContain("390 px");
     expect(r.detalle).toContain("60 px del borde");
   });
@@ -391,7 +392,7 @@ describe("por debajo de 412 px Empresas queda dentro de Más", () => {
     expect(r.detalle).toContain("412 px");
   });
 
-  it("falla si la lista no se abrió, si Para empresas no está adentro o si muestra los dos nombres o ninguno", () => {
+  it("falla si la lista no se abrió, si la entrada no está adentro o si muestra los dos nombres o ninguno", () => {
     expect(evaluarEmpresasEnMas(empresasEnMas({ abierta: false })).detalle).toMatch(/no se abrió/);
     expect(evaluarEmpresasEnMas(empresasEnMas({ enMas: false, nombresEnMas: [] })).detalle).toMatch(/no está dentro de Más/);
     expect(evaluarEmpresasEnMas(empresasEnMas({ nombresEnMas: ["Para empresas", "Empresas"] })).ok).toBe(false);
@@ -416,7 +417,7 @@ describe("por debajo de 412 px Empresas queda dentro de Más", () => {
     });
     const abierta = () => toques > 0;
     const nombre = (texto, v) => visible(v, [0, 0, 0, 0], { textContent: ` ${texto} ` });
-    const dentro = visible(abierta, [120, 164, 150, 360], { querySelectorAll: () => [nombre("Para empresas", abierta), nombre("Empresas", () => false)] });
+    const dentro = visible(abierta, [120, 164, 150, 360], { querySelectorAll: () => [nombre("Para empresas", () => false), nombre("Empresas", abierta)] });
     const piezas = {
       "header .topnav a.nav-empresas-cel": visible(() => false),
       "header .topnav .mas": { classList: { contains: (c) => c === "abierto" && abierta() } },
@@ -430,7 +431,7 @@ describe("por debajo de 412 px Empresas queda dentro de Más", () => {
     const medido = JSON.parse(vm.runInNewContext(SONDA_EMPRESAS_EN_MAS, { document: documento }));
     expect(atributos["data-campanas"]).toBe("1");
     expect(toques).toBe(1);
-    expect(medido).toEqual({ ancho: 390, scrollAncho: 390, enFila: false, abierta: true, enMas: true, nombresEnMas: ["Para empresas"], altoEnMas: 44, masDerecha: 330 });
+    expect(medido).toEqual({ ancho: 390, scrollAncho: 390, enFila: false, abierta: true, enMas: true, nombresEnMas: ["Empresas"], altoEnMas: 44, masDerecha: 330 });
     expect(evaluarEmpresasEnMas(medido).ok).toBe(true);
   });
 });
@@ -448,10 +449,27 @@ const filaDelCelular = (extra = {}) => ({
 });
 
 describe("la fila de la cabecera del celular", () => {
-  it("mira los anchos donde cambia el relleno: el corte de 412 px, 414 y el salto de 461 y de 521 px", () => {
-    expect(ANCHOS_CELULAR).toEqual([412, 414, 461, 521]);
-    expect(ESCALA_LETRA_SISTEMA).toBe(1.2);
+  it("mira los anchos de abajo del corte y los saltos del relleno", () => {
+    // Por debajo de 412 px Empresas vive dentro de Más: se miran los anchos donde el corte se fijó (375, 390 y 400) y 360 px.
+    expect(ANCHOS_CELULAR).toEqual([360, 375, 390, 400, 412, 414, 461, 521]);
+    expect(ESCALAS_LETRA_SISTEMA).toEqual([1.2, 1.3, 1.5]);
     expect(AIRE_BORDE_CELULAR_PX).toBe(8);
+  });
+
+  it("agranda la letra a la escala pedida y produce el tamaño en píxeles justo", () => {
+    expect(agrandarLetra(1.2)).toContain("19.2px");
+    expect(agrandarLetra(1.3)).toContain("20.8px");
+    expect(agrandarLetra(1.5)).toContain("24px");
+    // La de siempre sigue siendo la del 120 %, para quien la importa como constante.
+    expect(AGRANDAR_LETRA).toBe(agrandarLetra(1.2));
+  });
+
+  it("por debajo de 412 px no exige Empresas en la fila: vive dentro de Más y se cuida la flecha", () => {
+    const abajo = filaDelCelular({ ancho: 375, scrollAncho: 375, empresas: null, entradas: 3, mas: { arriba: 60, abajo: 104, izquierda: 300, derecha: 342 } });
+    const r = evaluarFilaCelular(abajo);
+    expect(r.ok).toBe(true);
+    expect(r.detalle).toContain("Empresas dentro de Más");
+    expect(r.detalle).toContain("33 px del borde");
   });
 
   it("pasa cuando la flecha de Más queda dentro del borde y Empresas está en la fila", () => {
@@ -465,6 +483,16 @@ describe("la fila de la cabecera del celular", () => {
     const r = evaluarFilaCelular(filaDelCelular({ empresasCortada: true }));
     expect(r.ok).toBe(true);
     expect(r.detalle).toContain("achicada con puntos suspensivos");
+  });
+
+  it("por debajo de 412 px la que cede es Mis sorteos: pasa si Más sigue dentro, y lo dice", () => {
+    const abajo = filaDelCelular({ ancho: 360, scrollAncho: 360, empresas: null, entradas: 3, misCortada: true, mas: { arriba: 60, abajo: 104, izquierda: 290, derecha: 346 } });
+    const r = evaluarFilaCelular(abajo);
+    expect(r.ok).toBe(true);
+    expect(r.detalle).toContain("Mis sorteos achicada con puntos suspensivos");
+    expect(r.detalle).toContain("14 px del borde");
+    // Entera, el detalle no la nombra.
+    expect(evaluarFilaCelular({ ...abajo, misCortada: false }).detalle).not.toContain("Mis sorteos");
   });
 
   it("falla si la flecha de Más queda a menos de 8 px del borde de la pantalla", () => {
@@ -483,7 +511,7 @@ describe("la fila de la cabecera del celular", () => {
     expect(r.detalle).toMatch(/recorre de costado/);
   });
 
-  it("falla si Empresas no está en la fila: no se midió el caso de las cuatro entradas", () => {
+  it("desde 412 px falla si Empresas no está en la fila: no se midió el caso de las cuatro entradas", () => {
     const r = evaluarFilaCelular(filaDelCelular({ empresas: null, entradas: 3 }));
     expect(r.ok).toBe(false);
     expect(r.detalle).toMatch(/Empresas/);
@@ -515,6 +543,7 @@ describe("la fila de la cabecera del celular", () => {
       "header .topnav": el([60, 104, 16, 396]),
       "header .topnav .mas-btn": el([60, 104, 340, 382]),
       "header .topnav a.nav-empresas-cel": el([60, 104, 240, 330], { scrollWidth: 120, clientWidth: 90 }),
+      'header .topnav > a[data-i="navMis"]': el([60, 104, 110, 230], { scrollWidth: 120, clientWidth: 120 }),
     };
     const documento = {
       documentElement: { setAttribute: (k, v) => (atributos[k] = v), clientWidth: 412, scrollWidth: 412 },
@@ -528,6 +557,8 @@ describe("la fila de la cabecera del celular", () => {
     expect(medido.mas.derecha).toBe(382);
     expect(medido.empresas.izquierda).toBe(240);
     expect(medido.empresasCortada).toBe(true);
+    // Mis sorteos entra entera: su contenido mide lo mismo que su caja.
+    expect(medido.misCortada).toBe(false);
     expect(medido.entradas).toBe(4);
   });
 });

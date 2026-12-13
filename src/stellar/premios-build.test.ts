@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
+import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import viteConfig from "../../vite.config";
+import { TEXTOS_SIN_COMISION, sinLaComisionEnLaPagina } from "../comision-en-textos";
 import { pagarConGoogle, votoPorContenido } from "./cuenta-config";
 import { avisosDelRetiro, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./premios-build";
 import { cuentaDeCobrosDelPortero } from "./retiro-config";
@@ -405,18 +408,77 @@ describe("el control del costo del retiro, armado como lo arma el build", () => 
   const wrangler = readFileSync(new URL("../../workers/patrocinio/wrangler.toml", import.meta.url), "utf8");
   const cobrosDeVerdad = cuentaDeCobrosDelPortero(wrangler) as string;
 
-  /** Pone el entorno del build: lo que no se dice queda vacío, aunque la máquina tenga esas variables en su `.env.local`. */
+  /**
+   * Pone el entorno del build: lo que no se dice queda vacío, aunque la máquina tenga esas variables en su `.env.local`.
+   * Vacía también la comisión de las campañas y la venta abierta, que cambian lo que la portada tiene que decir.
+   */
   function entorno(env: Record<string, string>): void {
-    const nombres = ["VITE_RETIRO_COSTO", "VITE_RETIRO_CUENTA", "VITE_VOTO_POR_CONTENIDO", "VITE_PATROCINIO_URL_MAINNET", "VERCEL_ENV"];
+    const nombres = [
+      "VITE_RETIRO_COSTO",
+      "VITE_RETIRO_CUENTA",
+      "VITE_VOTO_POR_CONTENIDO",
+      "VITE_PATROCINIO_URL_MAINNET",
+      "VERCEL_ENV",
+      "VITE_COMISION_PB",
+      "VITE_COMISION_MINIMO",
+      "VITE_COMISION_CUENTA",
+      "VITE_ALTA",
+      "VITE_ALTA_PAGO",
+      "VITE_VENTA_ABIERTA",
+    ];
     for (const k of nombres) vi.stubEnv(k, env[k] ?? "");
   }
-  const correr = (mode = "production"): void => control.config({}, { mode, command: "build" });
+  const correr = (mode = "production", armado: ControlDelBuild = control): void => armado.config({}, { mode, command: "build" });
   const completo = {
     VITE_RETIRO_COSTO: "0.50",
     VITE_RETIRO_CUENTA: cobrosDeVerdad,
     VITE_VOTO_POR_CONTENIDO: "1",
     VITE_PATROCINIO_URL_MAINNET: PORTERO,
   };
+  /** La comisión de las campañas como está en producción (el 2 %, con mínimo de 1,50), a otra cuenta que la de cobros. */
+  const CON_COMISION = { VITE_COMISION_PB: "200", VITE_COMISION_MINIMO: "1.50", VITE_COMISION_CUENTA: OTRA };
+
+  /** La portada como está escrita hoy: su respuesta de cuánto cuesta dice la comisión y el costo del retiro. */
+  const PORTADA = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  /** La respuesta de cuánto cuesta de una portada. */
+  const respuesta = (html: string): string => /data-i="faq3a">([^<]*)</.exec(html)?.[1] ?? "";
+  /** La portada de hoy con otra respuesta de cuánto cuesta. */
+  const conRespuesta = (texto: string): string => PORTADA.replace(/(data-i="faq3a">)[^<]*(<)/, `$1${texto}$2`);
+  /** La respuesta que tenía la portada mientras Tinkazo no cobraba nada, hasta el 18 de noviembre de 2026. */
+  const NO_COBRA_NADA =
+    "Hoy Tinkazo no cobra nada. Muy pronto publicamos los precios para quien organiza, y te avisamos antes de cobrar. " +
+    "Participar y comprobar son gratis siempre. En el modo Oficial, con el cupón de tu evento, Tinkazo cubre la comisión de la red. " +
+    "En ese modo, quien entra con su propia billetera la paga de su cuenta.";
+
+  /**
+   * El control armado como lo arma el build, pero leyendo `portada` en lugar de index.html: vite.config.ts se carga de
+   * nuevo con `node:fs` cambiado solo para ese archivo. `lecturas` dice cuántas veces la leyó, para saber que el freno
+   * miró esa portada y no la de verdad.
+   */
+  async function controlConPortada(portada: string): Promise<{ armado: ControlDelBuild; lecturas: () => number }> {
+    const raiz = fileURLToPath(new URL("../../", import.meta.url));
+    let lecturas = 0;
+    vi.resetModules();
+    vi.doMock("node:fs", async (importOriginal) => {
+      const fs = await importOriginal<typeof import("node:fs")>();
+      const leer = (ruta: unknown, ...resto: unknown[]): unknown => {
+        if (typeof ruta === "string" && relative(raiz, ruta) === "index.html") {
+          lecturas += 1;
+          return portada;
+        }
+        return Reflect.apply(fs.readFileSync, fs, [ruta, ...resto]) as unknown;
+      };
+      return { ...fs, readFileSync: leer, default: { ...fs, readFileSync: leer } };
+    });
+    try {
+      const { default: config } = await import("../../vite.config");
+      const armado = (config.plugins as unknown as ControlDelBuild[]).find((p) => p?.name === "tinkazo:costo-del-retiro") as ControlDelBuild;
+      return { armado, lecturas: () => lecturas };
+    } finally {
+      vi.doUnmock("node:fs");
+      vi.resetModules();
+    }
+  }
 
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -460,9 +522,32 @@ describe("el control del costo del retiro, armado como lo arma el build", () => 
     expect(() => correr()).toThrow(/VITE_VOTO_POR_CONTENIDO=1/);
   });
 
-  it("en producción con el costo prendido, el build no sale mientras la portada diga que no se cobra nada", () => {
+  it("en producción con el costo prendido, el build no sale mientras la portada diga que no se cobra nada", async () => {
+    // La portada de hoy ya dice el costo, así que el freno mira una que todavía dice lo de antes, con o sin la comisión.
+    const { armado, lecturas } = await controlConPortada(conRespuesta(NO_COBRA_NADA));
+    for (const comision of [{}, CON_COMISION]) {
+      entorno({ ...completo, ...comision, VERCEL_ENV: "production" });
+      expect(() => correr("production", armado), JSON.stringify(Object.keys(comision))).toThrow(/index\.html todavía dice lo de antes/);
+    }
+    expect(lecturas()).toBeGreaterThan(0);
+  });
+
+  it("la portada reescrita sin la comisión que igual dice que no se cobra nada tampoco sale en producción con el costo prendido", async () => {
+    // Lo que deja la reescritura sin la comisión cuando no hay costo del retiro: la respuesta del modo Oficial, sin el costo.
+    const reescrita = sinLaComisionEnLaPagina({}, "index.html", PORTADA).html;
+    expect(respuesta(reescrita)).toBe(TEXTOS_SIN_COMISION.es.faq3a);
+    expect(respuesta(reescrita)).not.toMatch(/Retirar|cuesta/);
+    const { armado, lecturas } = await controlConPortada(reescrita);
     entorno({ ...completo, VERCEL_ENV: "production" });
-    expect(() => correr()).toThrow(/index\.html todavía dice lo de antes/);
+    expect(() => correr("production", armado)).toThrow(/index\.html todavía dice lo de antes/);
+    expect(lecturas()).toBeGreaterThan(0);
+  });
+
+  it("en producción con el costo prendido, la portada de hoy sale con o sin la comisión: la falta de la comisión, sola, no frena", () => {
+    for (const comision of [{}, CON_COMISION]) {
+      entorno({ ...completo, ...comision, VERCEL_ENV: "production" });
+      expect(() => correr(), JSON.stringify(Object.keys(comision))).not.toThrow();
+    }
   });
 
   it("con el costo sin la cuenta, el build sale y deja un aviso en la bitácora, sin valores", () => {

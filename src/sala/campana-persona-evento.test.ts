@@ -399,6 +399,21 @@ describe("los mismos topes que una campaña de cuentas", () => {
     expect(REINGRESOS_POR_PERSONA_POR_HORA).toBeGreaterThanOrEqual(2);
   });
 
+  it("el tope por persona sale como cupo-conexion, con por: persona, y no se confunde con el de la conexión", async () => {
+    const e = await armarEvento("persona");
+    expect((await enviar(e, 1, null)).status).toBe(201);
+    for (let k = 1; k <= REINGRESOS_POR_PERSONA_POR_HORA; k++) expect((await enviar(e, 1, null)).status).toBe(200);
+    const frenada = await leer(await enviar(e, 1, null));
+    expect(frenada.estado).toBe(429);
+    expect(JSON.parse(frenada.cuerpo)).toEqual({ error: "cupo-conexion", por: "persona" });
+    expect(Number(frenada.espera)).toBeGreaterThan(0);
+    // El celular nuevo lo lee como el tope de la persona (en personas, `wifi` es ese aviso); el de antes ni se entera del campo.
+    expect(queEntiendeElCelular("persona", frenada)).toEqual({ tipo: "final", motivo: "wifi" });
+    expect(queEntiendeElCelular("cuenta", frenada)).toEqual({ tipo: "final", motivo: "wifi" });
+    // El tope no frena a otra persona desde la misma conexión.
+    expect((await enviar(e, 2, null)).status).toBe(201);
+  });
+
   /** Lleva cada tope a su borde y anota lo que contesta la sala y lo que entiende el celular. */
   async function bordes(modo: Modo): Promise<{ envios: Respuesta[]; llena: Respuesta }> {
     const e = await armarEvento(modo);
@@ -432,17 +447,19 @@ describe("los mismos topes que una campaña de cuentas", () => {
     const cuentas = await bordes("cuenta");
     const [ultima, frenada, otraVez, yaEstaba] = personas.envios;
     expect(ultima?.estado).toBe(201);
-    expect(frenada).toEqual({ estado: 429, cuerpo: '{"error":"cupo-conexion"}', espera: "600" });
+    // En personas la respuesta suma `por: conexion`, que dice cuál fue el tope. Lo demás es lo mismo que en cuentas.
+    expect(frenada).toEqual({ estado: 429, cuerpo: '{"error":"cupo-conexion","por":"conexion"}', espera: "600" });
     expect(otraVez).toEqual(frenada);
     // Quien ya estaba anotada no se frena.
     expect(yaEstaba?.estado).toBe(200);
-    // La respuesta es la misma en los dos modos, estado, cuerpo y espera.
+    // En cuentas el cuerpo es el de siempre, sin el campo, y los estados son los mismos.
     expect(cuentas.envios.map((r) => r.estado)).toEqual(personas.envios.map((r) => r.estado));
-    expect(cuentas.envios[1]).toEqual(frenada);
-    // Y el celular la lee igual: es un final, no se reintenta, y le sugiere salir por los datos del celular.
-    const final = { tipo: "final", motivo: "wifi" };
-    expect(queEntiendeElCelular("persona", frenada!)).toEqual(final);
-    expect(queEntiendeElCelular("cuenta", cuentas.envios[1]!)).toEqual(final);
+    expect(cuentas.envios[1]).toEqual({ ...frenada, cuerpo: '{"error":"cupo-conexion"}' });
+    // El celular lo lee como final y no reintenta. Con `por: conexion` en personas le sugiere salir por los datos del celular.
+    expect(queEntiendeElCelular("persona", frenada!)).toEqual({ tipo: "final", motivo: "wifi-conexion" });
+    expect(queEntiendeElCelular("cuenta", cuentas.envios[1]!)).toEqual({ tipo: "final", motivo: "wifi" });
+    // El celular de antes (que no conoce el campo) lo lee como siempre.
+    expect(queEntiendeElCelular("cuenta", frenada!)).toEqual({ tipo: "final", motivo: "wifi" });
   }, 60_000);
 
   it("la sala con 300 personas contesta llena igual que en cuentas, y el celular no reintenta", async () => {

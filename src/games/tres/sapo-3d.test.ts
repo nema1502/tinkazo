@@ -3,7 +3,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { writeStory } from "../drama";
 import { planQualifier } from "../pixi/qualifier";
-import { HAND, MOMENTOS_MONEDA, MOUTH, SAPO_MAX, holeLayout, optsForArc, planThrows, tomasDeTiros, type Point } from "../pixi/sapo-plan";
+import { HAND, MOMENTOS_MONEDA, MOUTH, SAPO_MAX, holeLayout, optsForArc, planThrows, type Point } from "../pixi/sapo-plan";
 import { AFTER_FINAL, Q_FLY, Q_SHOW, Q_WAVE, SINK, WOBBLE, tiemposDeTiros } from "../pixi/sapo-tiempos";
 import { assignSlots } from "../pixi/slots";
 import { aplicarPose, crearMapa, poseCamara, type Pose3D } from "./camara";
@@ -11,7 +11,7 @@ import { compararPuestos, type Puesto2D } from "./prueba";
 import {
   ACENTOS, CAJON_MESA, MADERA_RUSTICA, SEGUIR, SOBRE_TAPA, TAPA_Y, TORO_R, TORO_T, ZOOM_MAX, agarraDe, alturaRana, anchoCajon, aroDestacado, cajaDeAro,
   camaraDelSapo, camaraDelTiro, cercaniaDelTiro, colorTabla, deltaCamara, elevacionDe, encajarAntes, fondoCajon, franjaAguayo, lugarDelMundo,
-  luzDelGolpe, mezclarPose, munecaDe, perfilDelTiro, perfilSapo, pesoMoneda, poseArgolla, poseMoneda, proyectorDe, suspensoDe, teeterSapo,
+  luzDelGolpe, mezclarPose, munecaDe, perfilDelTiro, perfilSapo, pesoMoneda, poseArgolla, poseMoneda, proyectorDe, teeterSapo,
   tomaDeArgolla, type AgujeroSapo, type ArgollaSapo, type AroDestacado, type EstadoArgolla, type PoseArgolla,
 } from "./sapo-3d";
 
@@ -610,13 +610,13 @@ describe("la última argolla, desde la argolla: del lanzamiento con zoom hasta v
       for (const semilla of [1, 2, 3, 4, 5, 6]) {
         const ganadores = [semilla % personas, (semilla + 2) % personas].slice(0, semilla % 2 ? 1 : 2);
         const { throws, linea, plan, last } = planSapo(personas, ganadores, semilla);
-        const tomas = tomasDeTiros(throws);
         // El 2D le pasa `ultima: o.final` (sapo.ts, argollas3): el 3D elige la toma con eso.
         throws.forEach((_, i) => {
           const final = (linea.tiros[i] as { final: boolean }).final;
-          expect(tomaDeArgolla(arg("vuelo", { ultima: final }))).toBe(tomas[i]);
+          expect(tomaDeArgolla(arg("vuelo", { ultima: final }))).toBe(i === throws.length - 1 ? "moneda" : "seguir");
         });
-        expect(throws[tomas.indexOf("moneda")]?.targetSlot).toBe(plan.winnerSlots[last]);
+        expect(throws[throws.length - 1]?.kind).toBe("hit");
+        expect(throws[throws.length - 1]?.targetSlot).toBe(plan.winnerSlots[last]);
       }
     }
     // La mano todavía no es la toma de la moneda: el 2D la manda sin `ultima`.
@@ -868,17 +868,10 @@ describe("el suspenso del borde: teeter en el aro y caer donde el plan puso", ()
     }
   });
 
-  it("la marca se fija de forma determinista con el índice del tiro (sin azar nuevo) y toca a algunos, no a todos", () => {
-    const marcas = new Set<boolean>();
-    for (let i = 0; i < 64; i++) {
-      expect(suspensoDe(i)).toBe(suspensoDe(i));
-      marcas.add(suspensoDe(i));
-    }
-    expect(marcas.size).toBe(2);
-    const si = Array.from({ length: 64 }, (_, i) => suspensoDe(i)).filter(Boolean).length;
-    expect(si).toBeGreaterThan(8);
-    expect(si).toBeLessThan(56);
-    expect(fuente("sapo-3d.ts")).not.toMatch(/Math\.random/);
+  it("el 3D no duplica la elección del suspenso que ya hace el recorrido 2D", () => {
+    const src = fuente("sapo-3d.ts");
+    expect(src).not.toMatch(/\b(?:suspensoDe|SAL_SUSPENSO)\b/);
+    expect(src).not.toMatch(/Math\.random/);
   });
 
   it("el cuadro viste la marca: envuelve la pose del plan con `teeterSapo`, y la ganadora queda protegida en la función", () => {
