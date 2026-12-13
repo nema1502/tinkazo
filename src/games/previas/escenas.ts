@@ -25,8 +25,17 @@ const clamp = (n: number): number => Math.max(0, Math.min(1, n));
 export const RACE_SECONDS = 8;
 /** Dónde está la meta de la carrera, en el dibujo de 320 x 180. */
 export const RACE_FINISH = 292;
-/** La escala de la llama en la escena: de la cola a la punta del hocico mide 22 de su dibujo. */
-export const LLAMA_SCALE = 0.65;
+/** Dónde larga la cola de cada llama. */
+export const RACE_START = 26;
+/**
+ * La escala de la llama en la escena: su dibujo mide 22 de la cola a la punta del hocico y 26 de la oreja a las patas.
+ * En 1, cada llama mide lo que su carril menos un hueco, y se lee también en la tarjeta de un celular.
+ */
+export const LLAMA_SCALE = 1;
+/** Dónde terminan los cerros, dónde arranca el primer carril y cuánto hay de un carril al siguiente. */
+export const RACE_HORIZON = 80;
+export const RACE_LANE_TOP = 84;
+export const RACE_LANE_GAP = 32;
 /** Los gajos de la ruleta. El puntero está arriba, fijo. */
 export const WHEEL_SLICES = 18;
 /** Los seis agujeros de la mesa del sapo. */
@@ -36,13 +45,14 @@ const THROWS = [2, 3, 1, 5, 0, 4];
 
 /**
  * Dónde va la llama del carril `lane` a los `seconds` segundos. Las tres corren a la misma velocidad y cada una tiene
- * su fase, repartidas en tercios: se pasan por turnos y cada una va adelante el mismo tiempo. Largan parejas y llegan
- * parejas al corte, todavía lejos de la meta. `turn` cambia quién arranca adelante en cada apertura.
+ * su fase, repartidas en tercios: se pasan por turnos y cada una va adelante el mismo tiempo, y ninguna afloja tanto
+ * como para quedarse quieta. Largan parejas y llegan parejas al corte, a más de un cuerpo de la meta. `turn` cambia
+ * quién arranca adelante en cada apertura.
  */
 export function raceX(lane: number, seconds: number, turn: number): number {
   const run = Math.min(Math.max(seconds, 0), RACE_SECONDS);
-  const swing = 10 * Math.sin((Math.PI * run) / RACE_SECONDS);
-  return 32 + run * 25 + swing * Math.sin((run * TAU) / 4 + ((lane + turn) * TAU) / 3);
+  const swing = 12 * Math.sin((Math.PI * run) / RACE_SECONDS);
+  return RACE_START + run * 27 + swing * Math.sin((run * TAU) / 4 + ((lane + turn) * TAU) / 3);
 }
 
 /**
@@ -79,18 +89,20 @@ function walker(c: Context, x: number, y: number, i: number, step: number): void
 
 const scenes: Record<string, Scene> = {
   race(c, t, ink, turn) {
-    // Tres carriles y la meta, con las patas del propio dibujo de la carrera. Nadie la cruza: ver `raceX`.
+    // Tres carriles y la meta, con la llama del propio dibujo de la carrera. Nadie la cruza: ver `raceX`.
     c.fillStyle = "#8e9b87";
     c.beginPath(); c.moveTo(0, 65); c.lineTo(65, 20); c.lineTo(115, 65);
-    c.lineTo(185, 12); c.lineTo(260, 65); c.lineTo(320, 28); c.lineTo(320, 85); c.lineTo(0, 85); c.fill();
+    c.lineTo(185, 12); c.lineTo(260, 65); c.lineTo(320, 28); c.lineTo(320, RACE_HORIZON); c.lineTo(0, RACE_HORIZON); c.fill();
     for (let i = 0; i < 3; i++) {
-      const y = 87 + i * 32;
-      line(c, 15, y + 17, 305, y + 17, ink, 1);
-      THEMES.andes.drawRunner(c, raceX(i, t, turn), y, LLAMA_SCALE, color(i), t * 9 + i);
+      const y = RACE_LANE_TOP + i * RACE_LANE_GAP;
+      line(c, 15, y + 25 * LLAMA_SCALE, 305, y + 25 * LLAMA_SCALE, ink, 1);
+      const x = raceX(i, t, turn);
+      // Las patas van con lo que avanza: la que afloja da pasos más lentos y no corre en el lugar.
+      THEMES.andes.drawRunner(c, x, y, LLAMA_SCALE, color(i), (x - RACE_START) / 3 + i);
     }
     for (let i = 0; i < 12; i++) {
       c.fillStyle = i % 2 ? "#ffffff" : "#191919";
-      c.fillRect(RACE_FINISH, 65 + i * 8, 8, 8);
+      c.fillRect(RACE_FINISH, RACE_HORIZON + i * 8, 8, 8);
     }
   },
   sapo(c, t, ink, turn) {

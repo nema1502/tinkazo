@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LLAMA_SCALE, RACE_FINISH, RACE_SECONDS, WHEEL_SLICES, raceX, wheelRotation } from "./escenas";
+import { LLAMA_SCALE, RACE_FINISH, RACE_HORIZON, RACE_LANE_GAP, RACE_LANE_TOP, RACE_SECONDS, WHEEL_SLICES, raceX, wheelRotation } from "./escenas";
 
 /**
  * Las vistas previas muestran la acción y nunca un resultado (issue #116, revisión del pedido 465): el show no decide
@@ -15,10 +15,26 @@ const nose = (x: number): number => x + 22 * LLAMA_SCALE;
 const leader = (t: number, turn: number): number => LANES.reduce((best, lane) => (raceX(lane, t, turn) > raceX(best, t, turn) ? lane : best), 0);
 
 describe("la carrera de la vista previa", () => {
-  it("nadie llega a la meta, ni siquiera si la escena siguiera después del corte", () => {
+  it("nadie llega a la meta: queda a más de un cuerpo, ni siquiera si la escena siguiera después del corte", () => {
     for (const turn of TURNS)
       for (let t = 0; t <= 30; t += 0.01)
-        for (const lane of LANES) expect(nose(raceX(lane, t, turn)), `carril ${lane}, ${t.toFixed(2)} s`).toBeLessThan(RACE_FINISH - 30);
+        for (const lane of LANES) expect(nose(raceX(lane, t, turn)), `carril ${lane}, ${t.toFixed(2)} s`).toBeLessThan(RACE_FINISH - 22 * LLAMA_SCALE);
+  });
+
+  it("las llamas se ven grandes y no se tocan entre carriles, ni con los cerros, ni se salen del dibujo", () => {
+    // El dibujo de la llama va de la oreja (2 por encima de su origen) a las patas (24 por debajo), y la línea del carril
+    // va justo debajo de las patas.
+    expect(LLAMA_SCALE).toBeGreaterThanOrEqual(0.95);
+    expect(RACE_LANE_GAP - 26 * LLAMA_SCALE, "hueco entre una llama y la del carril de abajo").toBeGreaterThanOrEqual(4);
+    expect(RACE_LANE_TOP - 2 * LLAMA_SCALE, "la oreja de arriba, debajo de los cerros").toBeGreaterThan(RACE_HORIZON);
+    expect(RACE_LANE_TOP + 2 * RACE_LANE_GAP + 25 * LLAMA_SCALE, "la línea del último carril, dentro del dibujo").toBeLessThan(180);
+  });
+
+  it("siempre avanzan: la que afloja no se queda quieta ni retrocede", () => {
+    const dt = 0.01;
+    for (const turn of TURNS)
+      for (let t = 0; t + dt <= RACE_SECONDS; t += dt)
+        for (const lane of LANES) expect((raceX(lane, t + dt, turn) - raceX(lane, t, turn)) / dt, `carril ${lane}, ${t.toFixed(2)} s`).toBeGreaterThan(5);
   });
 
   it("corren a la misma velocidad: largan parejas y llegan parejas al corte", () => {
@@ -47,9 +63,9 @@ describe("la carrera de la vista previa", () => {
     }
   });
 
-  it("la distancia entre la primera y la última se ve a mitad de carrera", () => {
+  it("la distancia entre la primera y la última se ve a mitad de carrera: más de medio cuerpo", () => {
     const xs = LANES.map((lane) => raceX(lane, RACE_SECONDS / 2, 0));
-    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(12);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(11 * LLAMA_SCALE);
   });
 
   it("de una apertura a la otra cambia quién arranca adelante", () => {
