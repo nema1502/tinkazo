@@ -56,9 +56,9 @@ const PIE = {
 
 const leer = (archivo: string): string => readFileSync(new URL(`../${archivo}`, import.meta.url), "utf8");
 
-/** El `<nav class="pies">` de la página, entero, o vacío si no tiene. */
+/** El `<nav class="pies">` de la página (con la clase pies-corto o sin ella), entero, o vacío si no tiene. */
 const pieDe = (html: string): string => {
-  const inicio = html.indexOf('<nav class="pies"');
+  const inicio = html.search(/<nav class="pies[ "]/);
   if (inicio < 0) return "";
   const fin = html.indexOf("</nav>", inicio);
   return html.slice(inicio, fin + "</nav>".length);
@@ -141,9 +141,9 @@ describe("el pie corto", () => {
     ]);
   });
 
-  it("todo pie de más de un enlace lleva el plegado, y el de un enlace queda sin él", () => {
-    // Las reglas del celular para el navegador sin :has() cuentan con eso: en la grilla de dos columnas tocan al enlace
-    // que va antes del plegado, y un pie largo sin plegado quedaría con un enlace estirado de más.
+  it("todo pie de más de un enlace lleva el plegado y la clase pies-corto, y el de un enlace no lleva ninguno", () => {
+    // La clase acota la letra y la fila del celular al pie corto (styles.css): un pie con plegado sin ella quedaría con
+    // la letra de antes, y un pie de un enlace con ella cambiaría.
     const paginas = [
       ...readdirSync(new URL("../", import.meta.url)).filter((f) => f.endsWith(".html")),
       ...readdirSync(new URL("../public/", import.meta.url)).filter((f) => f.endsWith(".html")).map((f) => `public/${f}`),
@@ -152,9 +152,11 @@ describe("el pie corto", () => {
     expect(conPie.length).toBeGreaterThan(DE_LECTURA.length + HERRAMIENTAS.length);
     for (const archivo of conPie) {
       const pie = pieDe(leer(archivo));
-      const enlaces = hrefsDe(pie).length;
-      if (enlaces > 1) expect(pie, archivo).toContain('<details class="pies-mas"');
-      else expect(pie, archivo).not.toContain("<details");
+      const apertura = pie.slice(0, pie.indexOf(">") + 1);
+      const conPlegado = pie.includes('<details class="pies-mas"');
+      expect(conPlegado, archivo).toBe(hrefsDe(pie).length > 1);
+      expect(/\bpies-corto\b/.test(apertura), archivo).toBe(conPlegado);
+      if (!conPlegado) expect(pie, archivo).not.toContain("<details");
     }
     for (const archivo of [...DE_LECTURA, ...HERRAMIENTAS]) expect(conPie).toContain(archivo);
   });

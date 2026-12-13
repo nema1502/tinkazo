@@ -661,7 +661,7 @@ describe("enlaces a las páginas nuevas", () => {
   ];
 
   it.each(conPie)("%s enlaza a las cinco páginas de aterrizaje desde el pie", (archivo) => {
-    const pie = leer(archivo).match(/<nav class="pies"[\s\S]*?<\/nav>/)?.[0] ?? "";
+    const pie = leer(archivo).match(/<nav class="pies[ "][\s\S]*?<\/nav>/)?.[0] ?? "";
     for (const nueva of Object.keys(NUEVAS)) {
       expect(pie).toContain(`href="/${nueva}"`);
     }

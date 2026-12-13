@@ -44,8 +44,8 @@ describe("el pie en el celular", () => {
 
 /**
  * El pie corto (issue 266): cinco o seis enlaces a la vista y el resto en un plegado (`.pies-mas`). Sus reglas van
- * acotadas a los pies que llevan el plegado, para que el pie de un solo enlace de crear-campana y participar quede
- * como estaba.
+ * acotadas al pie que lleva la clase `pies-corto`, para que el pie de un solo enlace de crear-campana y participar
+ * quede como estaba. La clase no depende de :has(), así que ningún navegador lo muestra con dos letras.
  */
 describe("el pie corto en la hoja", () => {
   const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
@@ -64,33 +64,26 @@ describe("el pie corto en la hoja", () => {
     expect(enlace).toContain("font-size: 14px");
   });
 
-  it("la letra del texto, sin versalitas, va solo en los pies con plegado", () => {
+  it("la letra del texto, sin versalitas, va solo en el pie corto, y en 16 px", () => {
     const conLetra = reglas.filter((r) => r.selector.includes("pies") && /font-family|text-transform/.test(r.cuerpo));
-    expect(conLetra.map((r) => r.selector).sort()).toEqual([".pies-mas", ".pies:has(> .pies-mas)"]);
-    for (const { cuerpo } of conLetra) {
-      expect(cuerpo).toContain("system-ui");
-      expect(cuerpo).toContain("text-transform: none");
-      expect(cuerpo).toContain("letter-spacing: normal");
-    }
-    // El tamaño, también acotado: con :has() los de la vista y por la clase los de adentro.
-    expect(de(".pies:has(> .pies-mas) a")[0]).toContain("font-size: var(--letra-sec)");
-    expect(de(".pies .pies-mas a")[0]).toContain("font-size: var(--letra-sec)");
+    expect(conLetra.map((r) => r.selector)).toEqual([".pies.pies-corto"]);
+    const [letra] = conLetra.map((r) => r.cuerpo);
+    expect(letra).toContain("system-ui");
+    expect(letra).toContain("text-transform: none");
+    expect(letra).toContain("letter-spacing: normal");
+    // El tamaño vale para los de la vista y los de adentro por igual.
+    expect(de(".pies.pies-corto a")[0]).toContain("font-size: var(--letra-sec)");
   });
 
-  it("las reglas del pie con :has() van solas: un navegador sin :has() descarta la regla entera", () => {
-    const conHas = reglas.filter((r) => r.selector.includes("pies") && r.selector.includes(":has("));
-    expect(conHas.length).toBeGreaterThan(0);
-    for (const { selector } of conHas) expect(selector).not.toContain(",");
+  it("ninguna regla del pie depende de :has(): sin él, el pie corto no queda con dos letras", () => {
+    expect(reglas.filter((r) => r.selector.includes("pies") && r.selector.includes(":has(")).map((r) => r.selector)).toEqual([]);
   });
 
-  it("en el celular el pie con plegado va en fila corrida y el de un enlace sigue en la grilla", () => {
-    expect(de("footer .pies:has(> .pies-mas)")[0]).toMatch(/display: flex;\s*gap: 6px/);
+  it("en el celular el pie corto va en fila corrida y el de un enlace sigue en la grilla", () => {
+    expect(de("footer .pies.pies-corto")[0]).toMatch(/display: flex;\s*gap: 6px/);
     expect(de("footer .pies")[0]).toMatch(/display: grid/);
-    expect(de("footer .pies:has(> .pies-mas) a")[0]).toContain("letter-spacing: normal");
-    expect(de("footer .pies .pies-mas a")[0]).toContain("letter-spacing: normal");
-    // Sin :has() queda la grilla: el plegado en su fila y el último de la vista estirado si quedan impares.
-    expect(de("footer .pies > .pies-mas")[0]).toContain("grid-column: 1 / -1");
-    expect(de("footer .pies > a:nth-last-child(2):nth-child(odd)")[0]).toContain("grid-column: 1 / -1");
+    expect(de("footer .pies.pies-corto a")[0]).toContain("letter-spacing: normal");
+    expect(de("footer .pies-mas > summary")[0]).toContain("padding-block: 6px");
   });
 
   it("el resumen mide 44 px, se toca y no muestra el triángulo del navegador", () => {

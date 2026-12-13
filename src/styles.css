@@ -1691,19 +1691,14 @@
   }
   .pies a:hover { color: var(--ink); text-decoration: underline; }
   /* El pie corto (issue 266): cinco enlaces a la vista, seis con las campañas abiertas, y el resto plegado en Más
-     páginas. Todo lo nuevo va acotado a los pies que llevan el plegado, así el pie de un solo enlace de crear-campana
-     y participar queda como estaba. Va en la letra del texto y sin versalitas: la monoespaciada mayúscula de
-     `footer .bar` queda para los dos textos de los costados. El plegado y lo de adentro llevan sus reglas por la
-     clase, y los enlaces a la vista las suyas con :has(), en reglas aparte: un navegador sin :has() descarta la regla
-     entera que lo nombra, deja esos enlaces como eran antes y el plegado igual se ve y se abre. */
-  .pies:has(> .pies-mas) {
+     páginas. Todo lo nuevo va acotado al pie que lleva el plegado, marcado con la clase pies-corto, así el pie de un
+     solo enlace de crear-campana y participar queda como estaba. La clase no depende de :has(): los enlaces a la vista,
+     el resumen y los de adentro van en la misma letra en cualquier navegador. Es la letra del texto, sin versalitas:
+     la monoespaciada mayúscula de `footer .bar` queda para los dos textos de los costados. */
+  .pies.pies-corto {
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; text-transform: none; letter-spacing: normal;
   }
-  .pies-mas {
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; text-transform: none; letter-spacing: normal;
-  }
-  .pies:has(> .pies-mas) a { font-size: var(--letra-sec); }
-  .pies .pies-mas a { font-size: var(--letra-sec); }
+  .pies.pies-corto a { font-size: var(--letra-sec); }
   /* Lo plegado abre con un toque y se lee como un enlace más: el + dice que hay algo abajo. Los enlaces siguen en el
      HTML, así los buscadores los encuentran igual. */
   .pies-mas { min-width: 0; max-width: 100%; }
@@ -1732,18 +1727,13 @@
     footer .pies a:last-child:nth-child(odd) { grid-column: 1 / -1; }
     /* Con las campañas cerradas Para empresas sigue en el marcado, escondido: cuenta como hijo y los visibles quedan impares. */
     html[data-campanas]:not([data-campanas="1"]):not([data-campanas="true"]) footer .pies a:last-child { grid-column: 1 / -1; }
-    /* El pie corto no usa la grilla: en dos columnas, un enlace suelto quedaba solo en su fila según cuántos se vieran
-       (con las campañas cerradas, Precios o Términos). En fila corrida cada renglón lleva lo que entra, centrado, y
-       no depende de la cantidad. El plegado cerrado se toca como un enlace más. */
-    footer .pies:has(> .pies-mas) { display: flex; gap: 6px; }
-    footer .pies:has(> .pies-mas) a { letter-spacing: normal; }
-    footer .pies .pies-mas a { letter-spacing: normal; }
+    /* El pie corto no usa la grilla: en dos columnas, un enlace quedaba solo en su fila según cuántos se vieran (con
+       las campañas cerradas, Precios o Términos). En fila corrida cada renglón lleva lo que entra, centrado, sin
+       depender de la cantidad. Si alguna vez la última fila queda con uno solo y se podía evitar, check-paginas lo
+       avisa. El plegado cerrado se toca como un enlace más. */
+    footer .pies.pies-corto { display: flex; gap: 6px; }
+    footer .pies.pies-corto a { letter-spacing: normal; }
     footer .pies-mas > summary { justify-content: center; padding-block: 6px; line-height: 1.25; }
-    /* Sin :has() el pie corto queda en la grilla de dos columnas: el plegado va en su fila y, si los enlaces a la vista
-       son impares, el último también, para que no quede uno solo a la izquierda. */
-    footer .pies > .pies-mas { grid-column: 1 / -1; }
-    footer .pies > a:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; }
-    html[data-campanas]:not([data-campanas="1"]):not([data-campanas="true"]) footer .pies > a:nth-last-child(2) { grid-column: 1 / -1; }
   }
 
   /* ------------------------------------------------ la ventana de importar
