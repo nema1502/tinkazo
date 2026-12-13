@@ -49,7 +49,7 @@ import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
 import { esperadoSinElParametro, evaluarRepetidos } from "./lib/modos-comprobaciones.mjs";
-import { barraDiceElTope, esNotaDelTope, nombresDePrueba, topeDePrueba } from "./lib/modos/tope.mjs";
+import { FRASES_DE_OTROS_MODOS, barraDiceElTope, esNotaDelTope, nombresDePrueba, topeDePrueba } from "./lib/modos/tope.mjs";
 
 const args = process.argv.slice(2);
 if (args.includes("--ayuda") || args.includes("-h")) {
@@ -242,20 +242,22 @@ async function sortear(page) {
 
 /**
  * Lo que se lee en la pantalla ahora mismo: solo el texto que de verdad se ve, nada de lo escondido ni de lo que esta fuera de la ventana.
- * Tampoco lo que nombra a los otros modos y juegos: las opciones del selector de modo (.modo-op, «Sortear premios / Gana una
- * persona o varias») y la nota de los juegos que el orden de turnos apaga ([data-sin-turnos], «Este juego es para premios.»)
- * hablan de premios a propósito, para decir que eso es otra cosa.
+ * Tampoco las tres frases que hablan de premios a propósito, para decir que eso es otro modo: dos de las opciones del selector
+ * («Sortear premios», «Gana una persona o varias») y la nota de los juegos que el orden de turnos apaga («Este juego es para
+ * premios.»). Se saltan por su texto exacto (`FRASES_DE_OTROS_MODOS`), no por el contenedor: un texto de premio que se cuele en
+ * esas opciones o en esa nota sí se lee.
  */
 const LEER_VISIBLE = `JSON.stringify((() => {
+  const permitidas = ${JSON.stringify(FRASES_DE_OTROS_MODOS)};
   const dentro = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
   const sale = [];
   const paseo = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (paseo.nextNode()) {
     const n = paseo.currentNode;
     const t = n.textContent.trim();
-    if (!t) continue;
+    if (!t || permitidas.includes(t)) continue;
     const el = n.parentElement;
-    if (!el || el.closest('script,style,[inert],svg,.sr-only,.modo-op,[data-sin-turnos]')) continue;
+    if (!el || el.closest('script,style,[inert],svg,.sr-only')) continue;
     let tapado = false;
     for (let p = el; p && p !== document.body; p = p.parentElement) {
       const pcs = getComputedStyle(p);

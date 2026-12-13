@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { T } from "../../../src/i18n";
-import { barraDiceElTope, esNotaDelTope, nombresDePrueba, topeDePrueba } from "./tope.mjs";
+import { FRASES_DE_OTROS_MODOS, barraDiceElTope, esNotaDelTope, nombresDePrueba, topeDePrueba } from "./tope.mjs";
 
 const sustituir = (texto, valores) => Object.entries(valores).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, String(v)), String(texto));
 
@@ -63,6 +63,17 @@ describe("el tope del orden de turnos en Prueba (issue #95)", () => {
         expect(esNotaDelTope(T[lang].turnsSellarResumen(32), 32)).toBe(false);
       });
     }
+  });
+
+  it("las frases de otros modos que el auditor deja pasar son exactamente las de src/i18n.ts", () => {
+    const deI18n = ["es", "en"].flatMap((lang) => [T[lang].modoSorteo, T[lang].modoSorteoSub, T[lang]["rec.sinTurnos"]]);
+    expect([...FRASES_DE_OTROS_MODOS].sort()).toEqual([...deI18n].sort());
+  });
+
+  it("solo esas frases pasan: un texto de premio que se cuele no es una de ellas", () => {
+    expect(FRASES_DE_OTROS_MODOS).toContain("Sortear premios");
+    expect(FRASES_DE_OTROS_MODOS).not.toContain("Premio: un auricular");
+    expect(FRASES_DE_OTROS_MODOS).not.toContain("Sortear premios y mas");
   });
 
 });

@@ -26,3 +26,18 @@ export const esNotaDelTope = (texto, tope) =>
 export const barraDiceElTope = (texto, tope) =>
   new RegExp(`(no se puede sellar, el orden llega hasta ${tope} turnos|can't seal, the order goes up to ${tope} turns)`).test(String(texto)) &&
   !/sellando|sealing/i.test(String(texto));
+
+/**
+ * Las únicas frases que pueden decir «premio» o «gana» en pantalla con el orden de turnos: son de las opciones del selector de
+ * modo («Sortear premios», «Gana una persona o varias») y de la nota de los juegos que el orden apaga («Este juego es para
+ * premios.»), y hablan de eso a propósito. Se sacan por su texto exacto, no por el contenedor: cualquier otra cosa que se
+ * cuele en esos lugares la sigue viendo `checkSinGanador`. Que sean las de `src/i18n.ts` lo prueba `tope.test.mjs`.
+ */
+export const FRASES_DE_OTROS_MODOS = [
+  "Sortear premios",
+  "Gana una persona o varias",
+  "Este juego es para premios.",
+  "Draw prizes",
+  "One or more people win",
+  "This game is for prizes.",
+];
