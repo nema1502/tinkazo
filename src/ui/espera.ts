@@ -266,10 +266,8 @@ export const rangoConUnidad = (rango: string): string => rangoParaLeer(rango, t(
  *
  * Es una frontera entre la espera y los juegos: la espera arma el marco (el canvas chico de la tarjeta, la regla de
  * cuándo entra y cuándo sale de la vista, el corte por tiempo y la vuelta a la captura) y cada juego trae su dibujo,
- * registrado por su id desde acá o desde el propio juego en una tarea con autorización de `src/games` (la de hoy no
- * alcanza: los lanzadores `Lanzador` corren en el estadio entero, con la baliza del sorteo, y no saben nacer chicos).
- * Sin registro para un juego (hoy todos) queda la captura estática de siempre, exactamente como estaba: nada se baja,
- * nada se monta y la carga de la página no cambia.
+ * registrado por su id. Los clips salen de las escenas de ejemplo (?pose), sin abrir el estadio ni usar la lista
+ * de la sala. Sin registro o si el navegador no puede reproducir el clip, queda la captura estática de siempre.
  */
 
 /** Cuántos segundos corre la vista previa de un juego que no declare lo suyo: corta, que es lo que la sala mira. */
@@ -290,7 +288,13 @@ export interface VistaPreviaJuego {
    * que elige, como siempre), sin tocar la elección ni el orden, y con lo propio del juego (código, texturas) bajado
    * recién adentro de `montar`: nada pesado viaja en la página ni se pide por una tarjeta fuera de vista.
    */
-  montar(marco: HTMLCanvasElement): { parar(): void; pausar(): void; reanudar(): void };
+  montar(marco: HTMLCanvasElement, terminar?: () => void): {
+    parar(): void;
+    pausar(): void;
+    reanudar(): void;
+    /** Si el primer cuadro demora, la captura queda a la vista hasta que llegue. */
+    alPrimerCuadro?(mostrar: () => void): void;
+  };
 }
 
 /** Las vistas previas registradas por juego. Un juego que no está acá no tiene vista: queda su captura. */
@@ -309,9 +313,69 @@ export function quitarVistaPrevia(game: string): void {
 /** La vista previa de un juego, o nada: `null` es el de siempre, la captura. */
 export const previaDe = (game: string): VistaPreviaJuego | null => vistasPrevias.get(game) ?? null;
 
+/** Un video mudo por tema. No se inserta en la página: el único destino de los cuadros es el marco. */
+for (const game of SELECTOR) {
+  registrarVistaPrevia({
+    game,
+    montar(marco, terminar = () => {}) {
+      const ctx = marco.getContext("2d");
+      if (!ctx) throw new Error("Sin canvas para la vista previa");
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      const tema = document.documentElement.dataset.theme;
+      const oscuro = tema === "dark" || (!tema && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
+      video.src = `/juegos/previas/${game}${oscuro ? "" : "-light"}.webm`;
+      video.onerror = video.onended = terminar;
+      let mostrar: (() => void) | undefined;
+      let cuadro = 0;
+      // Los clips tienen diez cuadros por segundo: no repintar las siete tarjetas en cada refresco de pantalla.
+      const porCuadro = typeof video.requestVideoFrameCallback === "function";
+      let intento: Promise<void> | undefined;
+      const pintar = (): void => {
+        if (!intento) return;
+        if (video.readyState >= 2) {
+          ctx.drawImage(video, 0, 0, marco.width, marco.height);
+          mostrar?.();
+          mostrar = undefined;
+        }
+        cuadro = porCuadro ? video.requestVideoFrameCallback(pintar) : requestAnimationFrame(pintar);
+      };
+      const pausar = (): void => {
+        intento = undefined;
+        if (porCuadro) video.cancelVideoFrameCallback(cuadro);
+        else cancelAnimationFrame(cuadro);
+        video.pause();
+      };
+      const reanudar = (): void => {
+        if (intento) return;
+        const actual = video.play();
+        intento = actual;
+        // Una pausa puede rechazar el play anterior aun después de reanudar.
+        void actual.then(
+          () => { if (intento === actual) pintar(); },
+          () => { if (intento === actual) terminar(); },
+        );
+      };
+      reanudar();
+      return {
+        alPrimerCuadro: (fn) => { mostrar = fn; },
+        pausar,
+        reanudar,
+        parar() {
+          video.onerror = video.onended = null;
+          pausar();
+          video.removeAttribute("src");
+          video.load();
+        },
+      };
+    },
+  });
+}
+
 /** Lo que una vista previa corriendo deja anotado, para pausarla y soltarla entera. */
 interface Corriendo {
-  control: { parar(): void; pausar(): void; reanudar(): void };
+  control: ReturnType<VistaPreviaJuego["montar"]>;
   canvas: HTMLCanvasElement;
   capturas: HTMLImageElement[];
   vencer: number;
@@ -386,10 +450,23 @@ export function armarVistasPrevias(panel: HTMLElement | null): void {
       const primera = capturas[0];
       if (primera) tarjeta.insertBefore(canvas, primera);
       else tarjeta.append(canvas);
-      for (const img of capturas) img.style.setProperty("display", "none");
+      const mostrar = (): void => {
+        canvas.style.removeProperty("display");
+        for (const img of capturas) img.style.setProperty("display", "none");
+      };
+      const terminar = (): void => {
+        const vista = corriendo.get(game);
+        if (!vista) return;
+        corriendo.delete(game);
+        soltarVista(vista);
+      };
       let control: Corriendo["control"];
       try {
-        control = hook.montar(canvas);
+        control = hook.montar(canvas, terminar);
+        if (control.alPrimerCuadro) {
+          canvas.style.display = "none";
+          control.alPrimerCuadro(mostrar);
+        } else mostrar();
       } catch {
         // El juego no pudo armarse: la tarjeta vuelve a como estaba, con su captura a la vista, y no se reintenta.
         canvas.remove();
@@ -397,10 +474,7 @@ export function armarVistasPrevias(panel: HTMLElement | null): void {
         return;
       }
       const anotar: Corriendo = { control, canvas, capturas, vencer: 0 };
-      anotar.vencer = window.setTimeout(() => {
-        soltarVista(anotar);
-        corriendo.delete(game);
-      }, (hook.segundos ?? PREVIA_SEGUNDOS) * 1000);
+      anotar.vencer = window.setTimeout(terminar, (hook.segundos ?? PREVIA_SEGUNDOS) * 1000);
       corriendo.set(game, anotar);
     } else if (corriendoAhora) {
       // Salir de la vista pausa; el tiempo de la vista previa sigue corriendo, que es lo que la mantiene corta.
