@@ -1,8 +1,8 @@
 import { $, esc } from "../dom";
-import { campanaDeLaLista, esSorteoDeCampana } from "../campana/en-curso";
+import { sorteoDeCampana } from "./sorteo-de-campana";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
-import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, setCardSeconds, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
+import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
 import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -195,7 +195,7 @@ async function sortear(adelantado = false): Promise<void> {
   const juego = juegoDe(names.length, nWinners);
   // Los lugares de a uno (issue #102, ver `deAUno` más abajo): el show es del primer lugar, así que la tarjeta habla de un
   // premio. Con varios prometía que el cartel del final mostraba a los demás, y ese cartel muestra uno solo.
-  const deCampana = esSorteoDeCampana(raffleId) || campanaDeLaLista(listHash) !== null;
+  const deCampana = sorteoDeCampana(raffleId, listHash);
   // Un Amigo secreto tampoco: no hay show ni lugares que mostrar, el resultado es la lista entera con su enlace.
   const deAUnoPorElSello = nWinners > 1 && !orden && !amigo && !enEnsayo() && !enStand() && !deCampana;
   const card = abrirTarjeta(juego, names.length, deAUnoPorElSello ? 1 : nWinners, orden, resultadoListo, undefined, deAUnoPorElSello ? 1 : undefined);
@@ -291,7 +291,7 @@ async function sortear(adelantado = false): Promise<void> {
     // Issue #102: con más de un lugar sellado (y sin ser un orden de turnos), la sala ve un lugar
     // por show y «Siguiente premio» muestra el que sigue del mismo resultado, con su show y sin
     // sellar de nuevo. El ensayo y el stand terminan a su manera: ahí el resultado sale completo,
-    // como siempre, igual que un resultado retomado de Mis sorteos o la vista de espectador.
+    // como siempre, igual que en la vista de espectador. (Mis sorteos solo retoma sellos sin sortear.)
     // El sorteo de una campaña tampoco (`deCampana`, arriba): su panel esconde «Siguiente premio» y avisa a los celulares
     // con los lugares todos al revelar, así que la sala ve sus premios en un solo show. Es la misma pregunta que hace `reveal`.
     const deAUno = winners.length > 1 && deAUnoPorElSello;
@@ -992,7 +992,9 @@ function abrirTarjeta(
   const sellado = app.frozen?.prize ?? "";
   const premio = lugar === undefined ? sellado : premioDeLugarEn(sellado, lugar) ?? sellado;
   const sonar = (n: number): void => beep(note(n > 1 ? 12 : 15), 0.16, "triangle", 0.07);
-  return showGameCard(game, people, prizes, cuenta, sonar, premio, espera, orden, textoDeEspera, enStand());
+  // Si lo juega el motor nuevo: con el de antes, la ruleta gira una vez aunque haya varios premios (issue 424).
+  // Y si el show encadena los giros: el celular de quien mira en el sorteo normal gira una vez, como la sala en cada show.
+  return showGameCard(game, people, prizes, cuenta, sonar, premio, espera, orden, textoDeEspera, enStand(), usePixi(), hayCadenaEnElShow());
 }
 
 /**
@@ -1012,6 +1014,8 @@ function abrirTarjeta(
  * (el que entra tarde): si no, el juego duraría otra cosa y no quedaría a la par. Y sin el motor nuevo no hay show: el de
  * respaldo no sigue horario ni retiene el final, y podría coronar antes que la sala.
  * `extra.lugar`: el show es de ese lugar solo («Siguiente premio» de a uno), y la tarjeta dice el premio de ese lugar.
+ * `extra.anteriores`: quienes ganaron los lugares de antes (issue 424). Con el lugar, el juego lo sabe mientras dura el
+ * show (`lugarDelShow` en state.ts): la ruleta gira con el azar de ese lugar y muestra a quienes ya ganaron.
  */
 function playGame(
   names: string[],
@@ -1020,7 +1024,7 @@ function playGame(
   finish: () => void,
   orden: boolean,
   previa: Previa | null = null,
-  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number } = {},
+  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[] } = {},
 ): void {
   const conHora = extra.conHora ?? null;
   // Los equipos con cupón se ven por el nombre de su equipo; la lista sellada y el comprobante siguen con las cuentas.
@@ -1050,10 +1054,13 @@ function playGame(
   let cerrado = false;
   // Mientras corre, el selector de juegos se apaga y dice por qué (freeze.ts, `marcarShow`).
   marcarShow(true);
+  // El lugar del show, solo en un Siguiente premio (issue 424): los demás caminos juegan sin lugar.
+  setLugarDelShow(extra.lugar !== undefined && extra.anteriores ? { lugar: extra.lugar, anteriores: [...extra.anteriores], ...(app.drawn ? { total: app.drawn.winners.length } : {}) } : null);
   const fin = (): void => {
     if (cerrado) return;
     cerrado = true;
     marcarShow(false);
+    setLugarDelShow(null);
     card?.hide();
     setCardSeconds(0);
     setShowGate(null);
@@ -1076,7 +1083,8 @@ function playGame(
     }
     const real = classicPlayable(app.game, names.length);
     if (app.drawn) app.drawn.juego = real;
-    if (card && real !== game) card.update(real);
+    // La tarjeta dice lo que juega el motor de antes, también con el mismo juego: su ruleta gira una vez (issue 424).
+    if (card) card.update(real, false);
     const carga = classicModule(real);
     carga.catch(() => undefined);
     if (card) {
@@ -1303,7 +1311,7 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   const porPersona = modesVisible();
   // En el sorteo de una empresa no hay No está: el premio llega a la cuenta aunque la persona ya no esté en el stand. Una lista
   // de campaña que quedó sin sello (sin número de sorteo) tampoco lo ofrece.
-  const deCampana = esSorteoDeCampana(app.frozen?.raffleId) || campanaDeLaLista(app.frozen?.listHash ?? "") !== null;
+  const deCampana = sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? "");
   const reemplazo = !deCampana && contarPersonas(sinLasPersonasQueSalieron(names, winners, porPersona), porPersona).personas >= 2;
   // Hasta seis, una tarjeta cada uno; con más, el primero en tarjeta y los demás en una lista (`resultado-ganadores.ts`).
   // Los equipos con cupón se ven por el nombre de su equipo, con la cuenta al lado (`equipos/etiquetas.ts`).
@@ -1448,7 +1456,13 @@ export function verDeNuevo(juego?: Game): void {
   const btn = document.getElementById("btn-replay") as HTMLButtonElement | null;
   if (btn) btn.disabled = true;
   forceMotion(true);
-  playGame(frozen.names, drawn.winners, drawn.beacon, () => {
+  // Se repiten los lugares que la sala ya vio, no los que todavía esperan su Siguiente premio (issue 424): con la ruleta,
+  // un giro por cada uno. Sin la progresión de a uno, todos, como siempre. Si es un orden lo dice la cantidad entera.
+  const vistos = drawn.winners.slice(0, drawn.revelados ?? drawn.winners.length);
+  // Lo que se promete mientras dura la repetición es lo de esos lugares (`paceSeconds`).
+  setRepeticion(true);
+  playGame(frozen.names, vistos, drawn.beacon, () => {
+    setRepeticion(false);
     replaying = false;
     if (btn) btn.disabled = false;
     forceMotion(false);
@@ -1611,8 +1625,8 @@ function sinGanadores(): string[] {
 
 /**
  * Cuántos lugares sellados todavía no vio la sala. Cero cuando la progresión no está en marcha:
- * la vista de espectador, un resultado retomado de Mis sorteos, un solo lugar o un orden de
- * turnos muestran todo de una vez, como siempre.
+ * la vista de espectador, el ensayo, el stand, una campaña, un solo lugar o un orden de turnos
+ * muestran todo de una vez, como siempre.
  */
 export function lugaresSinMostrar(winners: readonly unknown[], revelados: number | undefined): number {
   if (revelados === undefined) return 0;
@@ -1688,7 +1702,7 @@ export function siguientePremio(): void {
     if (app.frozen !== frozen || app.drawn !== drawn) return;
     drawn.revelados = revelados;
     reveal(frozen.names, drawn.winners, drawn.beacon, frozen.listHash);
-  }, false, null, { lugar: sigue.lugar });
+  }, false, null, { lugar: sigue.lugar, anteriores: drawn.winners.slice(0, sigue.indice) });
 }
 
 /**

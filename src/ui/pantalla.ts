@@ -12,6 +12,7 @@ import { pintarQrDelComprobante } from "./qr";
 import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 // El enlace del espectador exige un sorteo sellado en un contrato oficial (espectador-enlace.ts): se arma con datosDeLaEspera.
 import { datosDeLaEspera } from "./espectador-enlace";
+import { sorteoDeCampana } from "./sorteo-de-campana";
 import { network } from "../stellar/config";
 import { piezaParaLaSala } from "./logo-sorteo";
 import { premioDeLugarEn } from "./lugares-de-meta";
@@ -201,6 +202,8 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
       premios: d.winners.length,
       red: network.name,
       contrato: network.contractId,
+      // Una campaña muestra todos sus premios en un solo show: el celular también los encadena (como en la espera).
+      unShow: sorteoDeCampana(f.raffleId, f.listHash),
     });
     if (!datos) return;
     void import("./espectador").then((m) => m.abrirPanelQrEspectador(m.enlaceEspectador(datos)));

@@ -33,6 +33,8 @@
  * Uso:
  *   pnpm preview &
  *   node scripts/audit-rigor.mjs [juego|todos] [--base http://localhost:4173]
+ *        [--nw 3]  la escena fija con varios premios en un solo show (la ruleta gira una vez por premio)
+ *        [--huellas carpeta/{juego}.json [--comparar otra/{juego}.json]]  las huellas cuadro por cuadro, y contra las de otra versión
  */
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -87,8 +89,20 @@ const NORMAL_CARRERA = { 9: 39, 10: 41, 11: 44, 12: 48, 13: 51, 14: 53, 15: 55, 
  * con la lista de ejemplo (18) son 44 s. Una prueba (`src/duraciones.test.ts`) compara esta tabla con la función.
  */
 const NORMAL_GUAJOJO = { 2: 27, 3: 32, 8: 38, 18: 40, 30: 48, 200: 55 };
-/** Lo que promete cada posición del selector con `gente` personas en este juego. */
-function prometido(juego, pace, gente) {
+/**
+ * La ruleta con varios premios en un solo show gira una vez por premio, del 1.º al 3.º (`girosDeLaRuleta` en
+ * `src/games/pixi/ruleta-giros.ts`), y suma estos segundos reales a lo de todos (`extraRuleta`). Una prueba
+ * (`src/duraciones.test.ts`) compara esta tabla con la función, así que no se puede despegar.
+ */
+const EXTRA_RULETA = { 2: 13.8, 3: 25.4 };
+/** Cuántas veces gira la ruleta con `nw` premios entre `gente` personas, fuera del stand. */
+const girosDeLaRuleta = (nw, gente) => (!(nw >= 2) || nw >= gente ? 1 : Math.min(Math.floor(nw), 3));
+/** Lo que promete cada posición del selector con `gente` personas y `nw` premios en este juego. */
+function prometido(juego, pace, gente, premios = 1) {
+  if (juego === "wheel" && motor !== "clasico") {
+    const giros = girosDeLaRuleta(premios, gente);
+    if (giros > 1) return Math.round(PACES[pace] + EXTRA_RULETA[giros]);
+  }
   const normal = juego === "race" ? NORMAL_CARRERA[gente] : juego === "guajojo" ? NORMAL_GUAJOJO[gente] : undefined;
   if (!normal) return PACES[pace];
   return pace === "normal" ? normal : pace === "rapido" ? Math.max(20, Math.round(normal * 0.9)) : Math.round(normal * 1.18);
@@ -289,8 +303,18 @@ const check = (name, ok, detail = "") => {
  */
 const semillaN = opt("--semilla", "");
 const semilla = semillaN ? createHash("sha256").update(`semilla-${semillaN}`).digest("hex") : "";
+/**
+ * `--nw N`: la escena fija con N premios en un solo show (`&nw=`): la ruleta gira una vez por premio, del 1.º al 3.º
+ * (issue 424), y la promesa del selector suma lo que dura eso.
+ */
+const premiosPedidos = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
+/**
+ * `--huellas archivo`: deja escritas las huellas de la primera corrida, cuadro por cuadro, y lo que se oyó: para
+ * comparar la misma escena entre dos versiones del sitio (por ejemplo, main y una rama) con `--comparar`.
+ */
+const huellasEn = opt("--huellas", "");
 const urlDe = (juego, extra = "") =>
-  `${base}/?pose=${juego === "race" ? "1" : juego}${extra}${semilla ? `&semilla=${semilla}` : ""}${motor ? `&motor=${motor}` : ""}${motor === "3d" ? "&auditar=3d" : ""}`;
+  `${base}/?pose=${juego === "race" ? "1" : juego}${extra}${premiosPedidos ? `&nw=${premiosPedidos}` : ""}${semilla ? `&semilla=${semilla}` : ""}${motor ? `&motor=${motor}` : ""}${motor === "3d" ? "&auditar=3d" : ""}`;
 
 /**
  * Corre la escena de un juego con el reloj cambiado y devuelve lo que midió.
@@ -467,6 +491,36 @@ async function auditar(browser, juego) {
   const b = await correr(browser, juego);
   check("la escena arranca y cierra sola", a.arranco && a.cerro, a.duracion ? `${a.duracion.toFixed(1)} s de juego` : "no cerró");
   if (!a.arranco || !a.cerro) return;
+  // Las huellas de esta versión, para compararlas con las de otra (`--huellas` y `--comparar`).
+  if (huellasEn) {
+    const propias = { juego, url: urlDe(juego, "&theme=dark&pace=normal"), duracion: a.duracion, huellas: a.muestras.map((m) => m.h), hechos: a.hechos };
+    await writeFile(huellasEn.replace(/\{juego\}/g, juego), JSON.stringify(propias));
+    const otra = opt("--comparar", "");
+    if (otra) {
+      const { readFile } = await import("node:fs/promises");
+      const ellas = JSON.parse(await readFile(otra.replace(/\{juego\}/g, juego), "utf8"));
+      const nn = Math.min(ellas.huellas.length, propias.huellas.length);
+      const distintas = [];
+      for (let i = 0; i < nn; i++) if (ellas.huellas[i] !== propias.huellas[i]) distintas.push(((i + 1) * SEG_POR_MUESTRA).toFixed(1));
+      // Las líneas del relator, cuadro por cuadro desde la primera: la hora de los hechos cuenta desde que abrió la página,
+      // y cada versión tarda distinto en cargar. Los sonidos no se comparan: la música programa sus notas con el reloj de
+      // verdad, no con el cambiado, y caen en otros cuadros en cada corrida.
+      const dichos = (h) => {
+        const l = h.filter((x) => x.que === "comentario").map((x) => x.t);
+        return l.map((t) => (t - (l[0] ?? 0)).toFixed(4)).join(",");
+      };
+      check(
+        `las huellas, cuadro por cuadro, son las de ${otra.replace(/\{juego\}/g, juego)}`,
+        distintas.length === 0 && ellas.huellas.length === propias.huellas.length,
+        distintas.length ? `${distintas.length} de ${nn} distintas, desde los ${distintas[0]} s` : `${nn} huellas iguales`,
+      );
+      check(
+        "el relator habla en los mismos cuadros",
+        dichos(ellas.hechos) === dichos(propias.hechos),
+        `${propias.hechos.filter((x) => x.que === "comentario").length} líneas`,
+      );
+    }
+  }
   // La corrida entera queda escrita, para poder mirar qué pasó en un hueco
   // sin volver a correr nada: cuándo sonó algo, qué dijo el comentario y
   // cuánto cambió la pantalla en cada décimo de segundo.
@@ -586,11 +640,11 @@ async function auditar(browser, juego) {
   const durs = { normal: a.duracion };
   for (const p of ["rapido", "epico"]) durs[p] = (await correr(browser, juego, { pace: p })).duracion;
   // La lista de la escena fija tiene EJEMPLO personas: eso es lo que se promete.
-  const lejos = Object.entries(durs).filter(([p, d]) => !d || Math.abs(d - prometido(juego, p, EJEMPLO)) / prometido(juego, p, EJEMPLO) > 0.2);
+  const lejos = Object.entries(durs).filter(([p, d]) => !d || Math.abs(d - prometido(juego, p, EJEMPLO, premiosPedidos)) / prometido(juego, p, EJEMPLO, premiosPedidos) > 0.2);
   check(
     "dura lo que se eligió en el selector",
     lejos.length === 0,
-    Object.entries(durs).map(([p, d]) => `${p} ${d ? d.toFixed(1) : "?"}/${prometido(juego, p, EJEMPLO)} s`).join(" · "),
+    Object.entries(durs).map(([p, d]) => `${p} ${d ? d.toFixed(1) : "?"}/${prometido(juego, p, EJEMPLO, premiosPedidos)} s`).join(" · "),
   );
   // La carrera con 30: lo mismo, con la lista más larga que mira el pelotón.
   if (juego === "race") {
