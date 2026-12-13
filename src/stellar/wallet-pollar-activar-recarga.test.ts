@@ -548,17 +548,21 @@ describe("los bordes de la marca", () => {
     expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
   });
 
-  it("un voto soltado por ausencia ya contó: si su marca compartida no se pudo borrar y vuelve, no suma otra vez", async () => {
+  it("un voto soltado por ausencia no cuenta: si su marca compartida no se pudo borrar, vuelve y la lista lo trae fallado, cuenta una sola vez", async () => {
     vi.stubGlobal("localStorage", almacenQueNoSeBorra({ "pedido-1": { en: T0 - 5_000, contado: false } }));
     h.impl.pending = async () => [];
     const recargada = billeteraRecargada();
     expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
     await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
     await recargada.estadoOficial();
-    expect(votosFallados()).toBe("1");
-    // La marca de la memoria compartida quedó: vuelve y frena otra vez, pero como un voto que ya contó.
+    // Pasada su ventana sale por ausencia, sin contar: no se sabe si se aprobó o si falló.
+    expect(votosFallados()).toBeNull();
+    // La marca de la memoria compartida quedó: vuelve y frena otra vez. Ahora la lista lo trae fallado, y cuenta una vez.
     expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
-    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    h.impl.pending = async () => [{ ...structuredClone(pedido), status: "FAILED", activityId: "actividad-1" }];
+    await recargada.estadoOficial();
+    expect(votosFallados()).toBe("1");
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
     await recargada.estadoOficial();
     expect(votosFallados()).toBe("1");
   });
@@ -588,6 +592,63 @@ describe("los bordes de la marca", () => {
     expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
     await recargada.disconnect();
     expect(votosGuardados()).toBeNull();
+  });
+});
+
+describe("varias pestañas sobre la misma memoria compartida", () => {
+  it("una pestaña no vuelve a poner en la compartida el voto que otra ya soltó, y su copia guarda solo sus votos", () => {
+    const c = resumenDeLaCuenta(P);
+    // La copia de esta pestaña todavía tiene «pedido-1», que otra pestaña ya soltó de la compartida. La compartida trae otro
+    // voto de la misma cuenta, «pedido-2», que esta pestaña recupera y reescribe.
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-1": { en: T0 - 5_000, contado: false, c } }));
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-2": { en: T0 - 3_000, contado: false, c } }));
+    const pestana = billeteraRecargada();
+    expect(pestana.hayVotoDeActivacionEnCurso()).toBe(true);
+    expect(Object.keys(JSON.parse(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados) ?? "{}"))).toEqual(["pedido-2"]);
+    expect(Object.keys(JSON.parse(votosGuardados() ?? "{}"))).toEqual(["pedido-1"]);
+    // Las dos quedaron con la hora de la recuperación, cada una en su memoria.
+    expect(JSON.parse(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados) ?? "{}")["pedido-2"]).toMatchObject({ recuperado: true });
+    expect(JSON.parse(votosGuardados() ?? "{}")["pedido-1"]).toMatchObject({ recuperado: true });
+  });
+
+  it("al arrancar no reescribe la compartida si queda un voto vigente: el que otra pestaña anota en ese momento no se pierde", () => {
+    const c = resumenDeLaCuenta(P);
+    const clave = MARCAS_DE_LA_CUENTA.votados;
+    const compartida = almacenEnMemoria();
+    compartida.setItem(clave, JSON.stringify({ "pedido-viejo": { en: T0 - MARCA_VIEJA_MS - 1, contado: false, c }, "pedido-1": { en: T0 - 5_000, contado: false, c } }));
+    const leer = compartida.getItem.bind(compartida);
+    let otraPestanaVoto = false;
+    // Justo después de que esta carga lee la compartida, otra pestaña anota su voto en ella: no hay candado entre pestañas.
+    vi.stubGlobal(
+      "localStorage",
+      Object.assign(compartida, {
+        getItem: (k: string): string | null => {
+          const valor = leer(k);
+          if (k === clave && !otraPestanaVoto) {
+            otraPestanaVoto = true;
+            const marcas = JSON.parse(valor ?? "{}") as Record<string, unknown>;
+            compartida.setItem(k, JSON.stringify({ ...marcas, "pedido-otra-pestana": { en: T0, contado: false, c } }));
+          }
+          return valor;
+        },
+      }),
+    );
+    billeteraRecargada();
+    expect(otraPestanaVoto).toBe(true);
+    const quedan = Object.keys(JSON.parse(leer(clave) ?? "{}"));
+    expect(quedan).toContain("pedido-otra-pestana");
+    // La marca vieja la descarta la lectura de los votos guardados, no la carga.
+    expect(quedan).toContain("pedido-viejo");
+  });
+
+  it("al arrancar, si todo lo que guarda la compartida ya venció, la carga borra la clave entera", () => {
+    const c = resumenDeLaCuenta(P);
+    localStorage.setItem(
+      MARCAS_DE_LA_CUENTA.votados,
+      JSON.stringify({ "pedido-viejo": { en: T0 - MARCA_VIEJA_MS - 1, contado: false, c }, "pedido-otro": { en: T0 - MARCA_VIEJA_MS - 60_000, contado: true } }),
+    );
+    billeteraRecargada();
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
   });
 });
 
@@ -635,6 +696,36 @@ describe("la pantalla y las marcas de otra cuenta o de otra sesión", () => {
     // La primera cuenta, desde otra pestaña, sí la ve.
     const lamisma = billeteraRecargada();
     expect(lamisma.hayVotoDeActivacionEnCurso()).toBe(true);
+  });
+
+  it("sin dirección no recupera los votos guardados de ninguna cuenta", () => {
+    const c = resumenDeLaCuenta(P);
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-1": { en: T0 - 5_000, contado: false, c } }));
+    const sinSesion = billeteraRecargada();
+    sinSesion.address = null;
+    expect(sinSesion.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(sinSesion.votoDeActivacionFalta()).toBe(0);
+    // Con la sesión de esa cuenta, sí.
+    sinSesion.address = P;
+    expect(sinSesion.hayVotoDeActivacionEnCurso()).toBe(true);
+  });
+
+  it("si la sesión pasa a otra cuenta sin cerrar, los votos que la página recordaba no quedan para ella ni cuentan en su tope", async () => {
+    const c = resumenDeLaCuenta(P);
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-1": { en: T0 - 5_000, contado: false, c } }));
+    const billetera = billeteraRecargada();
+    expect(billetera.hayVotoDeActivacionEnCurso()).toBe(true);
+    // Entra otra cuenta sin cerrar la sesión de la primera, y su lista no trae pedidos de crear.
+    h.billetera = { address: OTRA, provisioning: "CREATING", existsOnStellar: false };
+    billetera.address = OTRA;
+    h.impl.pending = async () => [];
+    expect(billetera.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(billetera.votoDeActivacionFalta()).toBe(0);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    expect((await billetera.estadoOficial()).activacion).toBe("preparando");
+    expect(votosFallados()).toBeNull();
+    // La marca de la primera cuenta sigue donde estaba, para ella.
+    expect(JSON.parse(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados) ?? "{}")).toHaveProperty("pedido-1");
   });
 
   it("una marca de la memoria compartida de más de cinco minutos se descarta sin contar un voto fallado", async () => {
@@ -714,7 +805,36 @@ describe("la pantalla y las marcas de otra cuenta o de otra sesión", () => {
 });
 
 describe("el cierre de sesión y la hora de cierre", () => {
-  it("sin dirección, cerrar sesión borra entera la copia de esta pestaña y de la compartida solo las marcas sin resumen", async () => {
+  it("sin dirección, con marcas de una sola cuenta en esta pestaña, cerrar sesión las borra de las dos memorias y deja su hora de cierre", async () => {
+    const c = resumenDeLaCuenta(P) as string;
+    const marcas = { "pedido-1": { en: T0 - 5_000, contado: false, c } };
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify(marcas));
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify(marcas));
+    // La retoma no encontró la sesión al recargar, y la salida cierra igual.
+    pollarWallet.address = null;
+    await pollarWallet.disconnect();
+    expect(votosGuardados()).toBeNull();
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
+    expect(Number(localStorage.getItem(`tinkazo.cl.votados-cierre.${c}`))).toBeGreaterThan(0);
+    // Otra pestaña con esa marca de antes del cierre no la recupera, y la misma cuenta que entra de nuevo tampoco.
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify(marcas));
+    expect(billeteraRecargada().hayVotoDeActivacionEnCurso()).toBe(false);
+  });
+
+  it("sin dirección, cerrar sesión usa la última cuenta que la página conoció por sus votos", async () => {
+    const c = resumenDeLaCuenta(P) as string;
+    // El voto de esta cuenta vino de otra pestaña: está solo en la memoria compartida.
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-1": { en: T0 - 5_000, contado: false, c } }));
+    const billetera = billeteraRecargada();
+    expect(billetera.hayVotoDeActivacionEnCurso()).toBe(true);
+    // La sesión se pierde y la salida cierra sin dirección.
+    billetera.address = null;
+    await billetera.disconnect();
+    expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
+    expect(Number(localStorage.getItem(`tinkazo.cl.votados-cierre.${c}`))).toBeGreaterThan(0);
+  });
+
+  it("sin dirección y con marcas de varias cuentas en esta pestaña, cerrar sesión borra entera esa copia y de la compartida solo las marcas sin resumen", async () => {
     const c = resumenDeLaCuenta(P) as string;
     const deOtra = resumenDeLaCuenta(Keypair.random().publicKey()) as string;
     const marcas = {
@@ -728,7 +848,8 @@ describe("el cierre de sesión y la hora de cierre", () => {
     await pollarWallet.disconnect();
     // La copia de esta pestaña, que ninguna otra lee, se va entera: también la marca con el resumen de la cuenta de la sesión.
     expect(votosGuardados()).toBeNull();
-    // En la compartida no se sabe de qué cuenta era la sesión: quedan las que tienen resumen y se va la que no lo tiene.
+    // Con marcas de dos cuentas en esta pestaña no se sabe de cuál era la sesión: en la compartida quedan las que tienen
+    // resumen y se va la que no lo tiene.
     expect(JSON.parse(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados) ?? "null")).toEqual({ "pedido-1": marcas["pedido-1"], "pedido-ajeno": marcas["pedido-ajeno"] });
     // Y no se adivina una cuenta para dejarle la hora de cierre.
     expect(localStorage.getItem(`tinkazo.cl.votados-cierre.${c}`)).toBeNull();
@@ -823,6 +944,32 @@ describe("un voto que el proveedor ya contestó con falla", () => {
     expect(pollarWallet.hayVotoDeActivacionEnCurso()).toBe(false);
   });
 
+  it("el voto propio que falla queda contado en su marca: si no se puede borrar, la recarga no lo suma otra vez", async () => {
+    // Las dos memorias se leen y se escriben, pero no dejan borrar.
+    const sinBorrar = (): Storage =>
+      Object.assign(almacenEnMemoria(), {
+        removeItem: (): never => {
+          throw new Error("sin almacenamiento");
+        },
+      });
+    vi.stubGlobal("sessionStorage", sinBorrar());
+    vi.stubGlobal("localStorage", sinBorrar());
+    h.impl.relay = async () => ({ status: 200, body: {}, request: falla() });
+    const primera = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => primera.listo, "termina con la falla");
+    expect((primera.error as Error).message).toBe("pollar-activacion-fallo");
+    expect(votosFallados()).toBe("1");
+    // La marca no se pudo borrar, pero quedó como contada.
+    expect(JSON.parse(votosGuardados() ?? "{}")["pedido-1"]).toMatchObject({ contado: true });
+    // Recargada, la lista trae ese pedido cerrado con falla: sale sin sumar otro voto fallado.
+    h.impl.pending = async () => [{ ...structuredClone(pedido), status: "FAILED", activityId: "actividad-1" }];
+    const recargada = billeteraRecargada();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
+    await recargada.estadoOficial();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(votosFallados()).toBe("1");
+  });
+
   it("tras recargar no hay voto que esperar, y un reintento con otro pedido vota enseguida", async () => {
     h.impl.relay = async () => ({ status: 200, body: {}, request: falla() });
     const primera = seguir(pollarWallet.activarCuenta());
@@ -857,11 +1004,11 @@ describe("lo que suelta un voto recuperado y cómo cuenta en el tope", () => {
       await hastaQue(() => r.listo, "mira sin votar");
       expect(r.valor).toBe("pendiente");
       expect(veces("relay")).toBe(0);
-      // Pasada su ventana sale: aprobado no cuenta en el tope, y un estado que no se conoce cuenta como un cierre sin cuenta.
+      // Pasada su ventana sale, y no cuenta en el tope: ni aprobado ni un estado que no se conoce confirman una falla.
       await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
       expect((await recargada.estadoOficial()).activacion).toBe("falta");
       expect(votosGuardados()).toBeNull();
-      expect(votosFallados()).toBe(estado === "APPROVED" ? null : "1");
+      expect(votosFallados()).toBeNull();
     },
   );
 
@@ -885,10 +1032,7 @@ describe("lo que suelta un voto recuperado y cómo cuenta en el tope", () => {
     expect(veces("relay")).toBe(0);
   });
 
-  it.each([
-    [false, "1"],
-    [true, null],
-  ] as const)("pasada su ventana, un voto recuperado que la lista ya no trae sale y cuenta si no había contado (contado: %s)", async (contado, despues) => {
+  it.each([false, true])("pasada su ventana, un voto recuperado que la lista ya no trae sale sin contar en el tope (contado: %s)", async (contado) => {
     sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 5_000, contado));
     h.impl.pending = async () => [];
     const recargada = billeteraRecargada();
@@ -896,11 +1040,31 @@ describe("lo que suelta un voto recuperado y cómo cuenta en el tope", () => {
     // Dentro de la ventana, que no aparezca no lo suelta ni lo cuenta.
     expect(votosFallados()).toBeNull();
     await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    // Pasada la ventana sale, pero la lista trae solo pendientes: que no aparezca no dice si se aprobó (con la cuenta todavía
+    // en camino) o si falló, y no gasta uno de los votos fallados del tope.
     await recargada.estadoOficial();
     expect(votosGuardados()).toBeNull();
-    expect(votosFallados()).toBe(despues);
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(votosFallados()).toBeNull();
     await recargada.estadoOficial();
-    expect(votosFallados()).toBe(despues);
+    expect(votosFallados()).toBeNull();
+  });
+
+  it.each([
+    ["FAILED", null],
+    ["APPROVED", "FAILED"],
+  ] as const)("pasada su ventana, la lista que trae el voto recuperado %s (envío: %s) confirma la falla: cuenta una sola vez", async (estado, envio) => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 5_000));
+    h.impl.pending = async () => [];
+    const recargada = billeteraRecargada();
+    expect((await recargada.estadoOficial()).activacion).toBe("preparando");
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    h.impl.pending = async () => [{ ...structuredClone(pedido), status: estado, activityId: "actividad-1", ...(envio ? { submit: { hash: "abc", status: envio } } : {}) }];
+    await recargada.estadoOficial();
+    expect(votosGuardados()).toBeNull();
+    expect(votosFallados()).toBe("1");
+    await recargada.estadoOficial();
+    expect(votosFallados()).toBe("1");
   });
 
   it("un voto recuperado que al mirarlo ya falló suma un voto fallado una sola vez y no se vota otra vez", async () => {
