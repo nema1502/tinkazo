@@ -28,7 +28,7 @@ vi.mock("@pollar/core", async (orig) => {
   return { ...real, PollarClient: clienteFalso(h) };
 });
 
-const { pollarWallet, MARCAS_DE_LA_CUENTA } = await import("./wallet-pollar");
+const { pollarWallet, MARCAS_DE_LA_CUENTA, resumenDeLaCuenta } = await import("./wallet-pollar");
 const kit = await vi.importActual<typeof import("@pollar/core")>("@pollar/core");
 const kitReal = new kit.CosignManager({
   api: {} as never,
@@ -385,17 +385,37 @@ describe("los bordes de la marca", () => {
     expect(billeteraRecargada().hayVotoDeActivacionEnCurso()).toBe(false);
   });
 
-  it("una marca de un pedido que ya no existe se descarta al leer la cuenta pasada su ventana", async () => {
+  it("una marca de un pedido viejo, con otro pedido de crear de esta cuenta a la vista, no frena y se suelta", async () => {
     sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-viejo": { en: T0 - 5_000, contado: false } }));
     const recargada = billeteraRecargada();
+    // Antes de leer la lista, el lado seguro: frena.
     expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
-    // Dentro de su ventana la ausencia del pedido no lo suelta.
-    expect((await recargada.estadoOficial()).activacion).toBe("preparando");
-    expect(votosGuardados()).not.toBeNull();
-    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    // La lista trae el pedido vigente, con otro número: el voto guardado es de uno viejo.
     expect((await recargada.estadoOficial()).activacion).toBe("falta");
     expect(votosGuardados()).toBeNull();
     expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(recargada.votoDeActivacionFalta()).toBe(0);
+  });
+
+  it("con la lista sin pedidos de crear de esta cuenta, el voto guardado sigue frenando hasta que pasa su ventana", async () => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-viejo": { en: T0 - 5_000, contado: false } }));
+    const recargada = billeteraRecargada();
+    h.impl.pending = async () => [];
+    expect((await recargada.estadoOficial()).activacion).toBe("preparando");
+    expect(votosGuardados()).not.toBeNull();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
+    await vi.advanceTimersByTimeAsync(VOTO_EN_VUELO_MS);
+    expect((await recargada.estadoOficial()).activacion).toBe("preparando");
+    expect(votosGuardados()).toBeNull();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+  });
+
+  it("un voto recuperado después de leer la lista, de un pedido que no está en ella, no cuenta como en camino", async () => {
+    const recargada = billeteraRecargada();
+    expect((await recargada.estadoOficial()).activacion).toBe("falta");
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-viejo": { en: T0 - 1_000, contado: false } }));
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+    expect(recargada.votoDeActivacionFalta()).toBe(0);
   });
 
   it("una lista de pendientes que omite el pedido una vez no suelta el voto ni deja votar otra vez", async () => {
@@ -586,9 +606,10 @@ describe("la pantalla y las marcas de otra cuenta o de otra sesión", () => {
   });
 
   it("una pestaña con la sesión ya cerrada no vuelve a escribir su marca en la compartida", async () => {
-    // La primera pestaña cierra sesión: borra la compartida y deja la hora del cierre. La otra pestaña conserva su marca.
-    localStorage.setItem("tinkazo.cl.votados-cierre", String(T0));
-    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, marca(T0 - 5_000));
+    // La primera pestaña cierra sesión: borra la compartida y deja la hora del cierre de esa cuenta. La otra conserva su marca.
+    const c = resumenDeLaCuenta(P);
+    localStorage.setItem(`tinkazo.cl.votados-cierre.${c}`, String(T0));
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-1": { en: T0 - 5_000, contado: false, c } }));
     const otra = billeteraRecargada();
     expect(otra.hayVotoDeActivacionEnCurso()).toBe(false);
     expect(otra.votoDeActivacionFalta()).toBe(0);
@@ -600,12 +621,72 @@ describe("la pantalla y las marcas de otra cuenta o de otra sesión", () => {
     expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).not.toBeNull();
   });
 
-  it("cerrar sesión deja la hora del cierre y borra la marca compartida", async () => {
+  it("la hora de cierre en el futuro (reloj corrido) no sirve: se borra y los votos nuevos valen", async () => {
+    const c = resumenDeLaCuenta(P);
+    localStorage.setItem(`tinkazo.cl.votados-cierre.${c}`, String(T0 + 3_600_000));
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-1": { en: T0 - 5_000, contado: false, c } }));
+    const recargada = billeteraRecargada();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(true);
+    expect(localStorage.getItem(`tinkazo.cl.votados-cierre.${c}`)).toBeNull();
+    h.impl.get = async (id: string) => ({ ...pedido, id });
+    h.impl.settle = async (x: Pedido) => x;
+    const r = seguir(recargada.activarCuenta());
+    await hastaQue(() => r.listo, "mira sin votar");
+    expect(r.valor).toBe("pendiente");
+    expect(veces("relay")).toBe(0);
+  });
+
+  it("cerrar sesión deja la hora del cierre de esa cuenta y borra solo las marcas de esa cuenta", async () => {
+    const c = resumenDeLaCuenta(P);
+    const deOtra = resumenDeLaCuenta(Keypair.random().publicKey()) as string;
     h.impl.relay = () => nunca();
     seguir(pollarWallet.activarCuenta());
     await hastaQue(() => veces("relay") === 1, "vota");
+    // Una marca de otra cuenta del mismo navegador, en las dos memorias.
+    const ajena = { "pedido-ajeno": { en: T0 - 1_000, contado: false, c: deOtra } };
+    const mia = JSON.parse(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados) ?? "{}") as Record<string, unknown>;
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ ...mia, ...ajena }));
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ ...mia, ...ajena }));
     await pollarWallet.disconnect();
+    expect(JSON.parse(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados) ?? "null")).toEqual(ajena);
+    expect(JSON.parse(votosGuardados() ?? "null")).toEqual(ajena);
+    expect(Number(localStorage.getItem(`tinkazo.cl.votados-cierre.${c}`))).toBeGreaterThan(0);
+    expect(localStorage.getItem(`tinkazo.cl.votados-cierre.${deOtra}`)).toBeNull();
+  });
+
+  it("ver la cuenta lista borra solo las marcas de esa cuenta", async () => {
+    const c = resumenDeLaCuenta(P);
+    const deOtra = resumenDeLaCuenta(Keypair.random().publicKey());
+    const mixta = {
+      "pedido-1": { en: T0 - 5_000, contado: false, c },
+      "pedido-ajeno": { en: T0 - 1_000, contado: false, c: deOtra },
+    };
+    localStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify(mixta));
+    const recargada = billeteraRecargada();
+    h.billetera = { address: P, provisioning: "READY", existsOnStellar: true };
+    expect((await recargada.estadoOficial()).activacion).toBe("lista");
+    expect(JSON.parse(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados) ?? "null")).toEqual({ "pedido-ajeno": mixta["pedido-ajeno"] });
+  });
+});
+
+describe("un voto que el proveedor ya contestó con falla", () => {
+  it("suelta su marca en las dos memorias, cuenta en el tope y el toque siguiente puede votar enseguida", async () => {
+    h.impl.relay = async () => ({ status: 200, body: {}, request: { ...aprobado(refrescado ?? pedido), submit: { hash: "abc", status: "FAILED" } } });
+    const primera = seguir(pollarWallet.activarCuenta());
+    await hastaQue(() => primera.listo, "termina con la falla");
+    expect((primera.error as Error).message).toBe("pollar-activacion-fallo");
+    expect(votosFallados()).toBe("1");
+    expect(votosGuardados()).toBeNull();
     expect(localStorage.getItem(MARCAS_DE_LA_CUENTA.votados)).toBeNull();
-    expect(Number(localStorage.getItem("tinkazo.cl.votados-cierre"))).toBeGreaterThan(0);
+
+    // Recarga: no hay voto que esperar. El reintento llega con otro pedido.
+    const recargada = billeteraRecargada();
+    expect(recargada.hayVotoDeActivacionEnCurso()).toBe(false);
+    pedido.id = "pedido-2";
+    h.impl.relay = async () => ({ status: 200, body: {}, request: aprobado(refrescado ?? pedido) });
+    const segunda = seguir(recargada.activarCuenta());
+    await hastaQue(() => segunda.listo, "vota enseguida");
+    expect(segunda.valor).toBe("activada");
+    expect(veces("relay")).toBe(2);
   });
 });

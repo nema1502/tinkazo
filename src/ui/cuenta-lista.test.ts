@@ -656,12 +656,12 @@ describe("la sucesión de una cuenta nueva", () => {
 
   it("con un voto guardado vigente lee cada pocos segundos sin votar y ve la cuenta antes de que venza el voto", async () => {
     const venceEn = Date.now() + 40_000;
-    const apareceEn = Date.now() + 10_000;
+    const apareceEn = Date.now() + 15_000;
     const llamadas: number[] = [];
     let intento = 0;
     const estadoOficial = vi.fn(async () => {
       llamadas.push(Date.now());
-      // La primera relectura falla: la siguiente se arma igual.
+      // La tercera lectura falla: la pantalla queda como está y la siguiente espera más.
       if (++intento === 3) throw new Error("sin red");
       return { ...NUEVA, activacion: Date.now() < apareceEn ? ("preparando" as const) : ("lista" as const) };
     });
@@ -670,11 +670,19 @@ describe("la sucesión de una cuenta nueva", () => {
       {},
       { estadoOficial, hayVotoDeActivacionEnCurso: () => Date.now() < venceEn, votoDeActivacionFalta: () => Math.max(0, venceEn - Date.now()) },
     );
-    const antes = llamadas.length;
     await pasa(14_000);
-    expect(llamadas.length).toBeGreaterThan(antes + 1);
-    // Entre lectura y lectura no pasan más de cinco segundos, y la falla de una no corta las siguientes.
-    for (let i = 1; i < llamadas.length; i++) expect(llamadas[i]! - llamadas[i - 1]!).toBeLessThanOrEqual(5_000);
+    const hastaLaFalla = llamadas.length;
+    // Sin falla, las lecturas van cada cuatro segundos y medio.
+    for (let i = 1; i < hastaLaFalla; i++) expect(llamadas[i]! - llamadas[i - 1]!).toBeLessThanOrEqual(5_000);
+    expect(hastaLaFalla).toBeGreaterThanOrEqual(3);
+    // La lectura que falló no pinta una falla de red: queda lo de siempre con un voto en camino (que tarda).
+    expect(alerta()).not.toContain(t("clErrRed"));
+    expect(principal().dataset.accion).toBe("leer");
+    // Tras la falla se espera más antes de la lectura siguiente: nueve segundos, no cuatro y medio.
+    await pasa(12_000);
+    const despuesDeLaFalla = llamadas[3]! - llamadas[2]!;
+    expect(despuesDeLaFalla).toBeGreaterThanOrEqual(9_000);
+    // La cuenta aparece a los 15 s, con el voto todavía en su ventana, y la pantalla la ve sola.
     expect(Date.now()).toBeLessThan(venceEn);
     expect(principal().dataset.accion).not.toBe("leer");
     expect(cuenta.activarCuenta).not.toHaveBeenCalled();
