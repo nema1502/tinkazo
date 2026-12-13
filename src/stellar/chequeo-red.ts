@@ -1,4 +1,5 @@
 import type { NetworkName } from "./config";
+import { senalConPlazo } from "../senal-con-plazo";
 import umbralesJson from "./red-umbrales.json";
 
 /**
@@ -400,7 +401,7 @@ export async function llamarRpc(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: metodo, params }),
-    signal: AbortSignal.timeout(ms),
+    signal: senalConPlazo(ms),
   });
   if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
   const cuerpo = (await res.json()) as { result?: Record<string, unknown>; error?: { message?: string } };

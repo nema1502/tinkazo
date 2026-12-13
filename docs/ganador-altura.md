@@ -35,6 +35,13 @@ una estimación fija.
   solo el nombre del primero, que es el cuerpo que se despeja (`nombreDeLaFicha`).
   Los demás nombres llegan con su cartel, cada uno a su hora, y nunca se
   adelantan en el chip.
+- **Sin chip, si el juego ya lo nombra.** Con `sinChip` el estadio no crea el
+  chip, no lo muestra y no le reserva lugar arriba del cuerpo. Lo pide la
+  carrera de llamas mientras la ficha de la ganadora se ve (encendida y con
+  transparencia): su nombre lo lleva ella y con el chip se leía dos veces. En
+  el cuadro en que la ficha no se ve, la carrera no pasa `sinChip` y el chip
+  del estadio nombra a la ganadora hasta que el cartel toma el nombre: nunca
+  queda un cuadro sin nombre ni con los dos.
 - **CUMBRE.** En el Teleférico, si el ajuste movió la escena, el letrero CUMBRE
   baja lo justo para no quedar detrás del cartel.
 

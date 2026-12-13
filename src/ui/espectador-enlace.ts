@@ -59,6 +59,12 @@ export interface DatosEspectador {
    * espera lo grabado como antes.
    */
   h?: 1;
+  /**
+   * 1 si la sala muestra todos los premios en un solo show (una campaña): con la ruleta gira una vez por premio, y el
+   * celular también (issue 424). Sin esto (el sorteo de a un premio, que la sala muestra con Siguiente premio, o un enlace
+   * de una sala anterior), el celular gira una vez, como la sala en cada show.
+   */
+  c?: 1;
 }
 
 const VERSION = 1;
@@ -120,7 +126,7 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
   try {
     const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown };
     if (j.v !== VERSION) return null;
-    const { r, g, p, w, z, n, net, k, i, e, h, q } = j;
+    const { r, g, p, w, z, n, net, k, i, e, h, q, c } = j;
     if (!Number.isSafeInteger(r) || (r as number) < 1) return null;
     if (typeof g !== "string" || !ES_JUEGO.test(g)) return null;
     // Sin `Object.hasOwn`: hay navegadores en uso que no lo traen.
@@ -131,9 +137,11 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
     if (typeof i !== "string" || !ES_ID.test(i) || !contratoOficial(net, k)) return null;
     if (h !== undefined && h !== 1) return null;
     if (q !== undefined && q !== 0 && q !== 1) return null;
+    if (c !== undefined && c !== 1) return null;
     const datos: DatosEspectador = { r: r as number, g: g as Game, p: p as Pace, w: w as number, n, net: net as NetworkName, k: k as string, i };
     if (z) datos.z = z;
     if (h === 1) datos.h = 1;
+    if (c === 1) datos.c = 1;
     if (e !== undefined) {
       if (!Array.isArray(e)) return null;
       const deLaLista = new Set(n);
@@ -173,6 +181,8 @@ export interface DeLaEspera {
   equipo?: (cuenta: string) => string | undefined;
   /** Si esos nombres son de personas (los de una campaña de empresa) y no de equipos. */
   personas?: boolean;
+  /** Si la sala muestra todos los premios en un solo show (una campaña), y no de a uno con Siguiente premio. */
+  unShow?: boolean;
 }
 
 /**
@@ -194,6 +204,8 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
     i: String(f.raffleId),
     // La sala sigue la línea de tiempo común: el celular juega a la par.
     h: 1,
+    // Con todos los premios en un solo show, el celular también los encadena (la ruleta gira una vez por premio).
+    ...(d.unShow && d.premios > 1 ? { c: 1 as const } : {}),
   };
   const equipos = d.equipo ? f.names.flatMap((c): [string, string][] => {
     const nombre = d.equipo?.(c);

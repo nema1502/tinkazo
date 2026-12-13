@@ -196,7 +196,11 @@ la hora de cierre, más abajo). Lo que no tiene forma de cuenta es como si no vi
    campo que no viene, da `403 solo-google` y deja una línea `via-rechazada` en el registro (ver `SOLO_GOOGLE`). En el modo suave, que es un interruptor de emergencia, entra además quien no dice
    por dónde entró y se cuenta aparte.
 6. Si la persona ya estaba, reconoce su nueva llave y contesta `200 {"cuenta","ya":true}` sin duplicarla. Cada persona
-   tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada.
+   tiene su propio tope de 6 reingresos por hora: pasado, contesta `429 {"error":"cupo-conexion"}` con `Retry-After` y no toca nada. En una campaña de personas el cuerpo suma
+   un campo aditivo, `"por"`: `"persona"` si fue ese tope de reingresos (cambiar de red no lo destraba, solo esperar) o `"conexion"` si fue
+   el de la conexión (800 envíos en 10 minutos). El código no cambia: una sala sin el campo sigue contestando como antes y el celular
+   de personas la lee como tope de la persona. Con este tope, un sitio de antes con esta sala, o este sitio con la sala de antes, se
+   portan como hoy. Eso vale solo para el tope: el premio en mano tiene su propio orden (El premio en mano, más abajo).
 7. Si la sesión no trae cuenta, la consulta al proveedor; una falla da `502 pollar` y la ausencia da `409 sin-billetera`, que
    cuenta como un rechazo de esa ficha (costó dos llamadas) y no como un rechazo de la conexión: la misma sesión sin billetera
    se consulta como mucho 5 veces en diez minutos. El celular no tiene que reintentar más que eso con la misma sesión.
@@ -351,7 +355,7 @@ La activación al pagar firma las campañas de personas con premios en dólares,
 ruta `POST /v1/activar`, con el mismo costo del servicio que pagaba una campaña de cuentas (que desde el 30 de noviembre de 2026
 ya no se activa sola: ver el paso 4a de Activar una campaña al pagar). Con las personas apagadas contesta
 `503 personas-apagadas` antes de mirar la sesión o la red, así nadie gasta un tope ni paga por una campaña que la sala después no
-puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace, el premio en mano no se activa solo: un texto con `premio_en_mano`
+puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace en el código, el premio en mano no se activa solo: un texto con `premio_en_mano`
 da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
 evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
@@ -359,8 +363,19 @@ gana, desde su cuenta, a la dirección que esa persona le pasa. Por eso llevan h
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
 mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 
-- **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 caracteres, de una sola
-  línea, con algo escrito y sin caracteres invisibles. Solo vale con `"identidad": "persona"` y con todos los `premios` en `"0"`:
+- **El premio en mano.** El texto firmado puede traer `"premio_en_mano": {"es","en"}`, cada uno de 1 a 60 puntos de código (un emoji cuenta uno),
+  de una sola línea y sin caracteres invisibles. Para lo que se firma por primera vez (el firmador, el armador y la activación al pagar)
+  tiene que tener además algo que se vea y ninguna mitad suelta de un emoji; al leer una campaña ya firmada con la regla anterior (hasta
+  60 unidades de UTF-16, con algo escrito) se acepta como antes. La sala publicada antes de esta regla mide 60 unidades de UTF-16 (un
+  emoji cuenta dos) y contesta `400 forma` con el campo `premio_en_mano` a un premio más largo, también al activar. El sitio se publica
+  al unir el pedido y esta sala se publica a mano, después. Por eso, mientras tanto, el armador del sitio y el firmador cuentan como la
+  sala de antes: 60 unidades de UTF-16. El armador corta ahí sin partir un emoji (`MAXIMO_DEL_PREMIO_EN_MANO` en
+  `src/campana/crear/estado.ts`), y el firmador no firma un premio más largo (`UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY` en
+  `src/sala/validar-campana.ts`), así un archivo armado a mano no queda firmado para fallar recién al crear la sala el día del evento.
+  Todo lo que arma o firma el sitio entra en las dos salas. Los dos topes suben juntos a 60 puntos de código, en el mismo pedido aparte,
+  cuando esta sala esté publicada (orden 1 de En qué orden se publican el sitio y la sala): el día que sube el del armador sube también
+  el del firmador. Para el premio en mano el orden no da lo mismo: ninguno de los dos sube antes de publicar esta sala. Solo vale con
+  `"identidad": "persona"` y con todos los `premios` en `"0"`:
   sin la identidad de persona da `400 forma` con el campo `premio_en_mano`, y con algún monto distinto de `"0"` da `400 forma` con
   el campo `premios`. La sala no guarda ni usa el texto: solo lo deja pasar. Una campaña de personas con montos y sin
   `premio_en_mano` se sigue aceptando al leerla: es la de premios en dólares. Con `EVENTO_AL_PAGAR` apagada, la activación al
@@ -594,7 +609,7 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    pago del costo del servicio. Desde el 28 de noviembre de 2026, además, ninguno de esos premios puede ser menor a 1 dólar
    digital, lo menos que llega con un envío (`PREMIO_MINIMO_CON_ENVIO`, en `activar.ts`): con uno así, `400 forma` con el campo
    `premios`. Es un piso propio, que no baja si algún día baja el de todas las campañas. Con `premio_en_mano` y
-   `EVENTO_AL_PAGAR` apagada, que es como nace, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
+   `EVENTO_AL_PAGAR` apagada, que es como nace en el código, `400 forma` con el campo `premio_en_mano`. Con el cobro del evento prendido para
    su modo (El costo del evento, más abajo), una campaña de personas sin `aforo`, o con uno que no es 150 ni 300, da `400 forma` con
    el campo `aforo`. El premio en mano que paga el evento lleva de 1 a 10 premios, todos en `"0"`, y los topes de 8 premios y de 1
    dólar no le tocan.
@@ -710,14 +725,15 @@ histórico del cambio (paso 4a).
 #### El costo del evento
 
 Una campaña de personas puede pagar también el evento, según su tamaño (`aforo`, en Campañas de personas): hasta 150 o hasta 300
-personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`, y nacen apagadas y vacías:
+personas. Son cuatro variables más en `wrangler.toml`, después de `PORTERO_URL`. En el código nacen apagadas y vacías, y el archivo
+de la red principal prende la primera desde el 13 de diciembre de 2026:
 
-- `EVENTO_AL_PAGAR = "0"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
+- `EVENTO_AL_PAGAR = "1"`: solo con `"1"`, la campaña de personas con premio en mano se activa sola al pagar el evento.
 - `EVENTO_CON_DOLARES = "0"`: solo con `"1"`, la campaña de personas con premios en dólares paga también el evento.
-- `EVENTO_PRECIO_CHICO = ""` y `EVENTO_PRECIO_GRANDE = ""`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en dólares
-  digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
+- `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`: lo que cuesta el evento de hasta 150 y de hasta 300 personas, en
+  dólares digitales con punto y hasta dos decimales, con la misma forma que `COMISION_MINIMO`.
 
-Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). Nacen vacíos y ningún precio está escrito en el código: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
+Los valores que se ponen al prender son 3 y 5: `EVENTO_PRECIO_CHICO = "3"` y `EVENTO_PRECIO_GRANDE = "5"`, con los mismos números en el sitio (`VITE_EVENTO_PRECIO_*`). El archivo de la red principal los trae desde el 13 de diciembre de 2026. En el código nacen vacíos y ningún precio está escrito ahí: los 7 y 12 de abajo son números de ejemplo. El orden, el ensayo con 3 dólares antes de abrirlo a todos y la devolución cuando cambia el día están en `docs/operacion.md`, en El cobro del evento.
 
 `configDelEvento` (`activar.ts`) exige la activación configurada y los dos precios bien escritos, cada uno de al menos el costo del
 retiro más 1 dólar, y el grande no menor que el chico. Si algo no cuadra devuelve `null` y todo queda como si no existiera: nunca se

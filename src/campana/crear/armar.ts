@@ -12,6 +12,7 @@ import { basesFinales } from "./bases";
 import {
   COLORES_EN_ORDEN,
   MAXIMO_DEL_LUGAR,
+  cortarElPremio,
   type FormularioDeCampana,
   type NumeroDePaso,
   type OrigenDelArchivo,
@@ -480,7 +481,9 @@ export function formularioDesdeTexto(crudo: string, o: OpcionesDeApertura): { ok
     blanco: false,
     color,
     monto: iguales && c.premioEnMano === undefined ? Number(primero / UNIDADES_POR_DOLAR) : null,
-    ...(c.premioEnMano !== undefined ? { premioEnMano: c.premioEnMano.es } : {}),
+    // El premio se abre con el tope del armador, que puede ser más corto que el del lector del sitio (`cortarElPremio`): lo que se
+    // vuelve a armar entra siempre en la sala desplegada.
+    ...(c.premioEnMano !== undefined ? { premioEnMano: cortarElPremio(c.premioEnMano.es) } : {}),
     ...(aforo !== undefined ? { aforo } : {}),
     otroMonto: false,
     ganan: c.premios.length,
@@ -513,7 +516,9 @@ export function formularioDesdeTexto(crudo: string, o: OpcionesDeApertura): { ok
       red: datos.red === "testnet" ? "testnet" : "mainnet",
       anotadas: c.anotadas,
       ...(c.identidad === "persona" ? { identidad: "persona" as const } : {}),
-      ...(c.premioEnMano !== undefined ? { premioEnMano: { es: c.premioEnMano.es, en: c.premioEnMano.en } } : {}),
+      ...(c.premioEnMano !== undefined
+        ? { premioEnMano: { es: cortarElPremio(c.premioEnMano.es), en: cortarElPremio(c.premioEnMano.en) } }
+        : {}),
       lugar: { es: c.lugar.es, en: c.lugar.en },
     },
     origen: {

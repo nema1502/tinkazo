@@ -33,7 +33,8 @@ describe("el resultado de una campaña en draw.ts", () => {
   });
 
   it("No está mira si el sorteo es de una campaña, también sin número de sorteo", () => {
-    expect(reveal).toContain("const deCampana = esSorteoDeCampana(app.frozen?.raffleId) || campanaDeLaLista(app.frozen?.listHash ?? \"\") !== null;");
+    // Por número o por lista (`sorteo-de-campana.ts`, la misma condición que usan los enlaces de quien mira).
+    expect(reveal).toContain("const deCampana = sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? \"\");");
     expect(reveal).toMatch(/const reemplazo = !deCampana && /u);
   });
 

@@ -102,7 +102,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   let disp: Disposicion | null = null;
 
   const fmt = (clave: string, vars: Record<string, string | number>): string =>
-    Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), tx(clave));
+    Object.entries(vars).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), tx(clave));
 
   /** La letra de los nombres: la de la sala (3,4 % del alto) como mínimo, y hasta el 5 %. En un celular, la de siempre. */
   function letras(): { min: number; max: number } {
