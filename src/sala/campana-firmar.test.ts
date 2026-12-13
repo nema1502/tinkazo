@@ -7,7 +7,7 @@ import { Keypair } from "@stellar/stellar-sdk/base";
 import { afterAll, describe, expect, it } from "vitest";
 import { leerCampanaFirmada } from "../../workers/sala/src/campana";
 import { verificarFirma } from "../../workers/sala/src/firma";
-import { validarCampanaParaElFirmador, validarCampanaParaFirmar } from "./validar-campana";
+import { UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY, validarCampanaParaElFirmador, validarCampanaParaFirmar } from "./validar-campana";
 
 const modulo = (await import(
   /* @vite-ignore */ new URL("../../scripts/campana-firmar.mjs", import.meta.url).href
@@ -304,18 +304,31 @@ describe("el premio en mano al firmar", () => {
     expect(() => firmarComoTinkazo({ identidad: undefined, premios: ["0"] })).toThrow(/premios/);
   });
 
-  it("al firmar, el premio en mano pasa por la regla estricta: una mitad de emoji suelta no se firma y sesenta emojis sí", () => {
-    const sesenta = "\u{1F381}".repeat(60);
-    expect(sesenta).toHaveLength(120);
-    expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: { es: sesenta, en: sesenta } }), AHORA)).toEqual({ ok: true });
-    const firmada = firmarComoTinkazo({ ...MANO, premio_en_mano: { es: sesenta, en: sesenta } });
+  it("mientras la sala desplegada sea la de antes, el firmador mide el premio en mano como ella: 30 emojis se firman y 31 no", () => {
+    expect(UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY).toBe(60);
+    const treinta = "\u{1F381}".repeat(30);
+    expect(treinta).toHaveLength(60);
+    expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: { es: treinta, en: treinta } }), AHORA)).toEqual({ ok: true });
+    const firmada = firmarComoTinkazo({ ...MANO, premio_en_mano: { es: treinta, en: treinta } });
     expect(leerCampanaFirmada(firmada, publicaHex, AHORA)).toMatchObject({ ok: true, identidad: "persona" });
-    expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: { es: `${sesenta}\u{1F381}`, en: "b" } }), AHORA)).toEqual({
-      ok: false,
-      quien: "sala",
-      campo: "premio_en_mano",
-      motivo: "forma",
-    });
+    // 31 emojis, en español o en inglés, y 59 letras con un emoji: 60 puntos de código o menos, que la sala nueva aceptaría, pero
+    // más de 60 unidades de UTF-16, que la sala de hoy rechaza al crear o al activar.
+    const treintaYUno = `${treinta}\u{1F381}`;
+    for (const premio of [{ es: treintaYUno, en: "Headphones" }, { es: "Auriculares", en: treintaYUno }, { es: `${"a".repeat(59)}\u{1F381}`, en: "b" }]) {
+      expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: premio }), AHORA), JSON.stringify(premio)).toEqual({
+        ok: false,
+        quien: "sala",
+        campo: "premio_en_mano",
+        motivo: "forma",
+      });
+      expect(validarCampanaParaElFirmador(cruda({ ...MANO, premio_en_mano: premio }), AHORA), JSON.stringify(premio)).toMatchObject({ ok: false });
+      expect(() => firmarComoTinkazo({ ...MANO, premio_en_mano: premio }), JSON.stringify(premio)).toThrow(/la sala rechazaría.*premio_en_mano/);
+    }
+    // Sesenta letras siguen entrando: es el tope de la sala de hoy, no uno más corto.
+    expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: { es: "a".repeat(60), en: "b".repeat(60) } }), AHORA)).toEqual({ ok: true });
+  });
+
+  it("al firmar, el premio en mano pasa por la regla estricta: una mitad de emoji suelta no se firma", () => {
     for (const premio of [{ es: "Auriculares\uD83D", en: "Headphones" }, { es: "Auriculares", en: "\uDE00Headphones" }]) {
       expect(validarCampanaParaFirmar(cruda({ ...MANO, premio_en_mano: premio }), AHORA), JSON.stringify(premio)).toEqual({
         ok: false,

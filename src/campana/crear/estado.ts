@@ -117,7 +117,8 @@ export const MAXIMO_DEL_LUGAR = 60;
  * El tope del premio en mano en el armador: 60 unidades de UTF-16 (un emoji cuenta dos), como lo mide la sala publicada hoy, con
  * un corte que no parte un emoji (`cortarElPremio`). El sitio se publica al unir y la sala nueva se despliega a mano, después: la
  * sala nueva y el lector del sitio aceptan 60 puntos de código, así que lo que arma el sitio entra en las dos. Este tope sube a 60
- * puntos de código en un pedido aparte, cuando la sala nueva esté desplegada (`workers/sala/README.md`, El premio en mano).
+ * puntos de código en un pedido aparte, cuando la sala nueva esté desplegada, junto con el del firmador
+ * (`UNIDADES_DEL_PREMIO_EN_LA_SALA_DE_HOY` en `src/sala/validar-campana.ts`). Lo cuenta `workers/sala/README.md`, El premio en mano.
  */
 export const MAXIMO_DEL_PREMIO_EN_MANO = 60;
 export const MAXIMO_DEL_PEDIDO = 120;
