@@ -572,12 +572,13 @@ describe("wrangler.toml: el portero de testnet no cambia y el de mainnet es otro
     // sorteo comprado, en micro-dólares, con el crédito de Pollar a US$0,01: quien compra ya tiene su cuenta activada por
     // sus sorteos gratis, y la cuota mensual del proveedor la paga el mes de esos sorteos. Cada sorteo usa la firma del
     // sello (20) y, en el peor caso, la de un sello tardío, que se devuelve una sola vez por sorteo (otra de 20). La red,
-    // US$0,03 por sorteo. Sin el sorteo del servidor la persona firma también el sorteo: una firma más. Entra el 95 %.
-    const costo = (firmas: number) => firmas * 200_000 + 30_000;
+    // US$0,05 por sorteo: lo medido con 50 ganadores, lo más que lleva un sorteo comprado (docs/deployments.md). Sin el
+    // sorteo del servidor la persona firma también el sorteo: una firma más. Entra el 95 %.
+    const costo = (firmas: number) => firmas * 200_000 + 50_000;
     const entra = Math.floor(((unidad?.monto ?? 0) * 95) / 1000);
     expect(entra - costo(1), "un sorteo sin sello tardío").toBeGreaterThanOrEqual(0);
     expect(entra - costo(2), "el peor caso, con el sello tardío").toBeGreaterThanOrEqual(0);
-    expect({ normal: entra - costo(1), peor: entra - costo(2) }).toEqual({ normal: 245_000, peor: 45_000 });
+    expect({ normal: entra - costo(1), peor: entra - costo(2) }).toEqual({ normal: 225_000, peor: 25_000 });
     // Con la persona firmando el sorteo, el peor caso pierde: todo despliegue de la red principal lleva el sorteo del servidor.
     expect(entra - costo(3)).toBeLessThan(0);
   });

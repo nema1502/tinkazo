@@ -1070,7 +1070,7 @@ Frena las órdenes nuevas (`503 venta-pausada`), sin desplegar. Las órdenes abi
 
 ### La prueba con plata de verdad
 
-El código del pago no se puede probar en la red de prueba: Horizon, el USDC de Circle y las rutas del pago son solo de la red principal. Antes de abrir la venta al público, alguien del proyecto compra el primer paquete con plata de verdad, con los dos despliegues ya hechos: el primero con `CUENTA_COBROS` cargada y `ALTAS_PAGO = "0"`, que tiene que dejar `sueltos` vacío y `pagosSueltos: 0` (si no, la cuenta tenía historia), y el segundo con `ALTAS_PAGO = "1"`.
+El código del pago no se puede probar en la red de prueba: Horizon, el USDC de Circle y las rutas del pago son solo de la red principal. Antes de abrir la venta al público, alguien del proyecto compra el primer paquete con plata de verdad, con los dos despliegues ya hechos: el primero con `CUENTA_COBROS` cargada y `ALTAS_PAGO = "0"`, que tiene que dejar `sueltos` vacío y `pagosSueltos: 0` (si no, la cuenta tenía historia), y el segundo con `ALTAS_PAGO = "1"`. Con la venta por unidad la prueba va con el despliegue del paso 1 de Cómo se abre la venta por unidad, más arriba: el despliegue cerrado de antes no aplica, porque el archivo ya trae el pago prendido.
 
 Hace falta una vista previa del sitio con `VITE_ALTA=1`, `VITE_ALTA_PAGO=1` y `VITE_PATROCINIO_URL_MAINNET=https://pm.tinkazo.app`, un correo que nunca entró al modo Oficial (una cuenta no se activa dos veces) y unos 8 USDC en una app que deje escribir una nota de texto. En los pasos, M es el precio del primer paquete en `PRECIOS` y el mínimo es su 95 %: con 4 USDC, 3,80.
 
