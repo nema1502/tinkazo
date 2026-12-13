@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * "Seguir sin sello" cuando de esa misma lista quedó un sello que se mandó y no se sabe si entró.
@@ -115,20 +116,9 @@ function armarPagina(): void {
   Element.prototype.scrollIntoView = () => undefined;
 }
 
-/**
- * La cuenta regresiva de `freeze.ts` corre con `setInterval` hasta que nace la ronda, y cada prueba carga un módulo
- * nuevo (`vi.resetModules`): sin cortarla, seguía después del desmontaje de jsdom y, al nacer la ronda, tocaba
- * `document` (`preconectarDrand`) con un error sin capturar.
- */
-const setIntervalReal = window.setInterval.bind(window);
-const intervalos: number[] = [];
+sinIntervalosSueltos();
 
 beforeEach(() => {
-  vi.spyOn(window, "setInterval").mockImplementation(((...a: Parameters<typeof setInterval>) => {
-    const id = setIntervalReal(...a);
-    intervalos.push(id);
-    return id;
-  }) as typeof window.setInterval);
   vi.resetModules();
   h.orden = [];
   h.guardados = [];
@@ -144,11 +134,6 @@ beforeEach(() => {
   h.pendiente = null;
   armarPagina();
   vi.spyOn(performance, "now").mockReturnValue(10_000);
-});
-
-afterEach(() => {
-  for (const id of intervalos.splice(0)) clearInterval(id);
-  vi.mocked(window.setInterval).mockRestore();
 });
 
 describe("Seguir sin sello con un sello de esta lista que no se sabe si entró", () => {

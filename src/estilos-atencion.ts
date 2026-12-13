@@ -6,8 +6,11 @@
  * (`styles.css`, bloque "Animaciones de atención") apaga las animaciones.
  *
  * Las piezas:
- * - `iniciarTemblorHero`: el botón principal de la portada (y el par del cierre)
- *   tiembla sutilmente tras ~8 s sin interactuar; cualquier interacción corta el
+ * - `iniciarTemblorHero` (en `estilos-atencion-temblor.ts`, que importa solo la
+ *   portada: así no viaja a las páginas de lectura ni a la del celular, que
+ *   importan este archivo por `pagina.ts`): el botón principal de la portada (y
+ *   el par del cierre) tiembla sutilmente tras ~8 s sin interactuar, pocas veces
+ *   por página, solo si se ve y nunca en la demo; cualquier interacción corta el
  *   ciclo y lo rearma.
  * - `iniciarDestelloPie`: cada ~4 s un brillo cruza el badge del pie de la
  *   página (el «sello» de la marca), en ~0,8 s, y se apaga solo.
@@ -23,8 +26,8 @@
  *   `data-cta-espera`).
  *
  * El pase, el temblor, el destello y el hover vivo tienen su interruptor en
- * `ATENCION_PRENDIDA`: el destello y el hover vivo entran prendidos desde que se
- * arreglaron (issue 70); el pase y el temblor siguen apagados.
+ * `ATENCION_PRENDIDA`. El pase y el temblor corren (issue 71); el destello y el
+ * hover vivo siguen apagados.
  * TODO(merge-115): conflicto de valores por resolver a revisión: guido/final
  * trae estas animaciones prendidas (su versión no tenía interruptor y siempre
  * corrían, conectadas desde `wallet-ui.ts` y `main.ts`); origin/main las trae
@@ -38,28 +41,29 @@
 export type PiezaDeAtencion = "pase" | "temblor" | "destello" | "hoverVivo";
 
 /**
- * Qué piezas corren en el sitio. Entran apagadas el 13 de noviembre de 2026,
+ * Qué piezas corren en el sitio. Entraron apagadas el 13 de noviembre de 2026,
  * la víspera del primer evento con sorteos en la red principal, por lo que se
  * vio a tamaño real:
  * - pase (`ui/espera.ts`): en Mostrar en grande, frente a la sala, la tarjeta
- *   elegida se apaga a la mitad cada vuelta y parece que el juego cambió solo.
- * - temblor: vuelve cada 8,6 s sin fin, también en el recuadro del final de la
- *   demo y sobre la portada oculta, y una sacudida se lee como un error.
- * - destello: en el tema claro era una mancha gris sobre el texto del pie, y
- *   corría cada 4 s en todas las páginas, también tapado por el show.
- *   Arreglado (issue 70): el brillo es amarillo de la marca y va detrás de las
- *   letras, y no cruza mientras el body lleva `data-show`.
- * - hoverVivo: al crecer la captura, su borde de abajo bajaba y engordaba, en
- *   la portada se comía el aire del marco, y al salir volvía de golpe.
- *   Arreglado (issue 70): el borde lo pone el marco, la captura se recorta a su
- *   caja y el movimiento es una transición, que al salir vuelve suave.
+ *   elegida se apagaba a la mitad cada vuelta y parecía que el juego cambió
+ *   solo. Arreglado (issue 71): ninguna tarjeta se apaga ni se achica, y el
+ *   pase da una sola vuelta y espera el próximo toque. Prendido.
+ * - temblor (`estilos-atencion-temblor.ts`): volvía cada 8,6 s sin fin, también
+ *   en el recuadro del final de la demo y sobre la portada oculta, y una
+ *   sacudida se lee como un error. Arreglado (issue 71): `TEMBLOR_VECES` por
+ *   página, solo si el botón se ve y la pestaña está adelante, y nunca en la
+ *   demo. Prendido.
+ * - destello: en el tema claro es una mancha gris sobre el texto del pie, y
+ *   corre cada 4 s en todas las páginas, también tapado por el show.
+ * - hoverVivo: al crecer la captura, su borde de abajo baja y engorda, en la
+ *   portada se come el aire del marco, y al salir vuelve de golpe.
  * Para prender una, primero se arregla lo que dice su renglón.
  */
 export const ATENCION_PRENDIDA: Readonly<Record<PiezaDeAtencion, boolean>> = {
-  pase: false,
-  temblor: false,
-  destello: true,
-  hoverVivo: true,
+  pase: true,
+  temblor: true,
+  destello: false,
+  hoverVivo: false,
 };
 
 const forzadas: Partial<Record<PiezaDeAtencion, boolean>> = {};
@@ -75,77 +79,14 @@ export function atencionPrendida(pieza: PiezaDeAtencion): boolean {
   return forzadas[pieza] ?? ATENCION_PRENDIDA[pieza];
 }
 
-/** ¿Pide el navegador poco movimiento? Sin `matchMedia` (pruebas sin stub) no anima. */
-function movimientoReducido(): boolean {
+/** ¿Pide el navegador poco movimiento? Sin `matchMedia` (pruebas sin stub) no anima. También lo mira el temblor de la portada. */
+export function movimientoReducido(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** ¿Hay hover de verdad (mouse)? En pantalla táctil el hover vivo no aplica. */
 function conHover(): boolean {
   return !(typeof matchMedia === "function") || matchMedia("(hover: hover)").matches;
-}
-
-/* -------------------------------------------------- el temblor del hero */
-
-/** Los ms de inactividad (sin mouse, toque ni tecla) antes del temblor del hero. */
-export const TEMBLOR_TRAS_MS = 8000;
-/** Cuánto dura una sacudida: ~0,5 s con dos vaivenes dentro; el tiempo exacto lo manda el CSS. */
-export const TEMBLOR_DURACION_MS = 600;
-/**
- * Los botones de la portada que tiemblan: el grande de entrar (arriba y en el cierre) y el "Probar con un ejemplo" del cierre,
- * que va en la misma fila. El de arriba ya no está en la fila del botón grande, vive en su puerta, y no tiembla: el temblor del
- * hero queda en el botón principal.
- */
-const BOTONES_HERO = ".hero-ctas [data-cta-entrar], .hero-ctas [data-entrar-ensayo]";
-
-/**
- * El botón principal de la portada (y el par del cierre) tiembla cuando nadie interactúa hace
- * ~8 s: una sacudida corta, y se vuelve a armar. Cualquier interacción corta el
- * ciclo en el acto. El filtro de lo visible mira el display del propio botón:
- * la portada oculta desde un ancestro no lo frena. Devuelve la limpieza.
- */
-export function iniciarTemblorHero(raiz: ParentNode = document): () => void {
-  if (!atencionPrendida("temblor") || movimientoReducido()) return () => undefined;
-  const botones = (): HTMLElement[] => [...raiz.querySelectorAll<HTMLElement>(BOTONES_HERO)];
-  let tArmado = 0;
-  let tSacudida = 0;
-  const cortar = (): void => {
-    if (tArmado) clearTimeout(tArmado);
-    if (tSacudida) clearTimeout(tSacudida);
-    tArmado = 0;
-    tSacudida = 0;
-    for (const b of botones()) b.classList.remove("temblor");
-  };
-  const armar = (): void => {
-    if (tArmado) clearTimeout(tArmado);
-    tArmado = window.setTimeout(sacudir, TEMBLOR_TRAS_MS);
-  };
-  const sacudir = (): void => {
-    tArmado = 0;
-    // La portada puede estar oculta (la herramienta abierta): no tiembla nada que no se ve.
-    const visibles = botones().filter((b) => getComputedStyle(b).display !== "none");
-    if (!visibles.length) {
-      armar();
-      return;
-    }
-    for (const b of visibles) b.classList.add("temblor");
-    tSacudida = window.setTimeout(() => {
-      tSacudida = 0;
-      for (const b of botones()) b.classList.remove("temblor");
-      armar();
-    }, TEMBLOR_DURACION_MS);
-  };
-  const alInteraccion = (): void => {
-    cortar();
-    armar();
-  };
-  const tipos = ["pointermove", "pointerdown", "keydown", "wheel", "click"] as const;
-  for (const tipo of tipos) document.addEventListener(tipo, alInteraccion, { passive: true, capture: true });
-  armar();
-  return () => {
-    cortar();
-    for (const tipo of tipos) document.removeEventListener(tipo, alInteraccion, { capture: true });
-  };
 }
 
 /* -------------------------------------------------- el destello del pie */
@@ -158,37 +99,14 @@ export const DESTELLO_BRILLO_MS = 800;
 export const SELECTOR_PIE = 'footer [data-i="footR"]';
 
 /**
- * ¿Está el show a la vista? `marcarShow` (`ui/freeze.ts`) marca el body mientras
- * corre, y el show tapa el pie: ahí el destello no se ve.
- */
-function showALaVista(): boolean {
-  return typeof document !== "undefined" && document.body?.hasAttribute("data-show") === true;
-}
-
-/**
  * Cada ~4 s un brillo cruza el badge del pie en ~0,8 s y se apaga solo: una
- * clase con temporizador limpio, no un glow permanente. No cruza con el show a
- * la vista, con la pestaña de fondo, con el pie fuera de pantalla ni con
- * movimiento reducido (se mira en cada cruce), y no se arma sin hover, igual
- * que el hover vivo. Devuelve la limpieza.
+ * clase con temporizador limpio, no un glow permanente. Devuelve la limpieza.
  */
 export function iniciarDestelloPie(selector: string = SELECTOR_PIE, raiz: ParentNode = document): () => void {
-  if (!atencionPrendida("destello") || movimientoReducido() || !conHover()) return () => undefined;
+  if (!atencionPrendida("destello") || movimientoReducido()) return () => undefined;
   const pendientes = new Set<number>();
-  const pies = [...raiz.querySelectorAll<HTMLElement>(selector)];
-  // Sin IntersectionObserver (pruebas) se da por visto: lo demás igual frena.
-  const vistos = new Set<HTMLElement>(typeof IntersectionObserver === "function" ? [] : pies);
-  const ojo =
-    typeof IntersectionObserver === "function"
-      ? new IntersectionObserver((entradas) => {
-          for (const e of entradas) e.isIntersecting ? vistos.add(e.target as HTMLElement) : vistos.delete(e.target as HTMLElement);
-        })
-      : null;
-  for (const el of pies) ojo?.observe(el);
   const cruzar = (): void => {
-    if (showALaVista() || document.visibilityState !== "visible" || movimientoReducido()) return;
-    for (const el of pies) {
-      if (!vistos.has(el)) continue;
+    for (const el of raiz.querySelectorAll<HTMLElement>(selector)) {
       el.classList.add("destello");
       const quitar = window.setTimeout(() => {
         pendientes.delete(quitar);
@@ -200,19 +118,18 @@ export function iniciarDestelloPie(selector: string = SELECTOR_PIE, raiz: Parent
   const id = setInterval(cruzar, DESTELLO_CADA_MS);
   return () => {
     clearInterval(id);
-    ojo?.disconnect();
     for (const t of pendientes) clearTimeout(t);
     pendientes.clear();
-    for (const el of pies) el.classList.remove("destello");
+    for (const el of raiz.querySelectorAll<HTMLElement>(selector)) el.classList.remove("destello");
   };
 }
 
 /* -------------------------------------------------- el hover vivo */
 
 /**
- * La captura de la tarjeta bajo el mouse crece despacio mientras el hover dura
- * (la clase `hover-vivo` engancha el movimiento del CSS) y al salir vuelve
- * suave. En pantalla táctil no hay hover: no aplica. Devuelve la limpieza.
+ * La captura de la tarjeta bajo el mouse se anima mientras el hover dura (la
+ * clase `hover-vivo` conecta el Ken Burns del CSS) y al salir vuelve. En
+ * pantalla táctil no hay hover: no aplica. Devuelve la limpieza.
  */
 export function iniciarHoverVivo(selector: string, raiz: ParentNode = document): () => void {
   if (!atencionPrendida("hoverVivo") || movimientoReducido() || !conHover()) return () => undefined;
