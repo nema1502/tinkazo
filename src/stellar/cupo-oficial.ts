@@ -40,7 +40,7 @@ function sorteosDe(estado: EstadoDelPatrocinio | null): Sorteos | null {
   return oficial.sorteos;
 }
 
-const poner = (texto: string, datos: Record<string, string | number>): string => Object.entries(datos).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), texto);
+const poner = (texto: string, datos: Record<string, string | number>): string => Object.entries(datos).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), texto);
 
 /** «Te quedan 13 sorteos oficiales.» (o «Te queda 1 sorteo oficial.»), con la clave que corresponde a n. */
 function cuantosQuedan(n: number, decir: Decir, pocos: boolean): string {

@@ -1,4 +1,5 @@
 import type { TipoDeEvento, VistaDeCuenta } from "../../workers/cuenta/src/reglas";
+import { senalConPlazo } from "../senal-con-plazo";
 
 /**
  * Cómo habla el sitio con el Worker de la cuenta (`workers/cuenta`). Cada función devuelve `null` o un estado de
@@ -11,7 +12,7 @@ const ESPERA_MS = 12_000;
 
 async function pedir(f: Fetcher, url: string, init: RequestInit = {}): Promise<Response | null> {
   try {
-    return await f(url, { ...init, signal: AbortSignal.timeout(ESPERA_MS), credentials: "omit", referrerPolicy: "no-referrer" });
+    return await f(url, { ...init, signal: senalConPlazo(ESPERA_MS), credentials: "omit", referrerPolicy: "no-referrer" });
   } catch {
     return null;
   }

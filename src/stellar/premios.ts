@@ -1,6 +1,7 @@
 import type { xdr as XdrNs } from "@stellar/stellar-sdk";
 import { listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/quicknet";
+import { senalConPlazo } from "../senal-con-plazo";
 import type { ContratoDePremios, ContratoOficial } from "./oficiales";
 
 /**
@@ -220,7 +221,7 @@ async function consultar(url: string, keys: string[], op: OpcionesDeLaPromocion)
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLedgerEntries", params: { keys } }),
-        signal: AbortSignal.timeout(op.tiempoMs ?? TIEMPO_MS),
+        signal: senalConPlazo(op.tiempoMs ?? TIEMPO_MS),
       });
       if (!res.ok) throw new Error(`rpc ${res.status}`);
       const cuerpo = (await res.json()) as { result?: { entries?: unknown; latestLedger?: unknown }; error?: { message?: string } };
