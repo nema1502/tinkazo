@@ -28,6 +28,24 @@ export const barraDiceElTope = (texto, tope) =>
   !/sellando|sealing/i.test(String(texto));
 
 /**
+ * ¿Este pedido a la red de Stellar es de un sello? Los que se miran: mandar una transacción o simularla (RPC de Soroban,
+ * por POST de JSON-RPC) y cualquier POST a Horizon. Leer el ledger o el estado no cuenta: la página lo hace sola. Devuelve
+ * qué pedido es, o "" si no es de un sello. `request` es el del protocolo del navegador: `{ url, method, postData }`.
+ */
+export function pedidoDeSello(request) {
+  const url = String(request?.url ?? "");
+  if (String(request?.method ?? "").toUpperCase() !== "POST") return "";
+  if (/horizon/i.test(url)) return `POST ${url}`;
+  if (!/soroban|rpc\./i.test(url)) return "";
+  try {
+    const metodo = String(JSON.parse(request.postData ?? "{}").method ?? "");
+    return metodo === "sendTransaction" || metodo === "simulateTransaction" ? metodo : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
  * Las únicas frases que pueden decir «premio» o «gana» en pantalla con el orden de turnos: son de las opciones del selector de
  * modo («Sortear premios», «Gana una persona o varias») y de la nota de los juegos que el orden apaga («Este juego es para
  * premios.»), y hablan de eso a propósito. Se sacan por su texto exacto, no por el contenedor: cualquier otra cosa que se

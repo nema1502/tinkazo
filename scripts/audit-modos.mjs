@@ -49,7 +49,7 @@ import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
 import { esperadoSinElParametro, evaluarRepetidos } from "./lib/modos-comprobaciones.mjs";
-import { FRASES_DE_OTROS_MODOS, barraDiceElTope, esNotaDelTope, nombresDePrueba, topeDePrueba } from "./lib/modos/tope.mjs";
+import { FRASES_DE_OTROS_MODOS, barraDiceElTope, esNotaDelTope, nombresDePrueba, pedidoDeSello, topeDePrueba } from "./lib/modos/tope.mjs";
 
 const args = process.argv.slice(2);
 if (args.includes("--ayuda") || args.includes("-h")) {
@@ -1241,6 +1241,29 @@ async function casoF(browser, vista, tema) {
   }
 }
 
+/** Cuánto se espera después de tocar un botón de sellar que no tiene que sellar: más de lo que tarda la firma y el pedido a la red. */
+const ESPERA_DEL_SELLO_MS = 6000;
+
+/**
+ * Mira con el protocolo del navegador todo lo que la página le pide a la red de Stellar (el RPC de Soroban y Horizon) y
+ * anota los pedidos de un sello (`pedidoDeSello`: mandar o simular una transacción). Lo que manda una transacción se corta
+ * antes de que salga: la prueba no gasta nada de la cuenta de prueba. Lo demás sigue su camino. Devuelve la lista, que se llena sola.
+ */
+async function vigilarSellos(page) {
+  const pedidos = [];
+  page.ws.addEventListener("message", (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.method !== "Fetch.requestPaused") return;
+    const { requestId, request } = m.params;
+    const cual = pedidoDeSello(request);
+    if (cual) pedidos.push(cual);
+    if (cual === "sendTransaction" || /^POST /.test(cual)) page.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(() => {});
+    else page.send("Fetch.continueRequest", { requestId }).catch(() => {});
+  });
+  await page.send("Fetch.enable", { patterns: [{ urlPattern: "*soroban*" }, { urlPattern: "*rpc.ankr.com*" }, { urlPattern: "*horizon*" }] });
+  return pedidos;
+}
+
 /** Caso G: con una persona mas que el tope de la red de pruebas, el boton de sellar queda apagado y se ve la nota del tope. No sella. */
 async function casoG(browser, vista, tema) {
   const tope = topeDePrueba();
@@ -1267,11 +1290,23 @@ async function casoG(browser, vista, tema) {
     await page.eval("(() => { const b = document.getElementById('btn-freeze'); if (b) b.scrollIntoView({ block: 'center' }); return true; })()");
     await sleep(300);
     await page.screenshot(join(outDir, `g-boton-${vista.etiqueta}-${tema}.png`));
-    // Tocar el botón apagado no sella: la lista sigue sin sellar.
-    await page.eval("document.getElementById('btn-freeze').click(); true");
-    await sleep(1500);
+    // Tocar el botón no sella: ni una transacción sale a la red de Stellar. Un click() sobre un botón con `disabled` no dispara nada
+    // (no probaría la guarda del código), así que se lo prende un instante y se toca de verdad: el manejador de `main.ts` llama a
+    // `freeze()` y es `puedeSellar()` (el tope de `ordenNoCabe`) lo que tiene que frenar. Sin esa guarda, la lista seguiría hasta
+    // simular y mandar el sello. Todo lo que va a la red de Stellar se mira (y lo que manda una transacción se corta, por si acaso).
+    const pedidos = await vigilarSellos(page);
+    const antesDelToque = await leerTope(page);
+    await page.eval("(() => { const b = document.getElementById('btn-freeze'); b.disabled = false; b.click(); b.disabled = true; return true; })()");
+    // Lo que tarda un sello de verdad (la firma y la red) con margen: si la guarda faltara, en este rato llegaría el pedido.
+    const hasta = Date.now() + ESPERA_DEL_SELLO_MS;
+    while (Date.now() < hasta && pedidos.length === 0) await sleep(250);
+    await sleep(500);
+    const despues = await leerTope(page);
     const sellada = String(await page.eval("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'"));
-    check(`${quien}: tocar el boton apagado no sella`, sellada === "false", sellada === "false" ? "sin sellar" : "se sello");
+    check(`${quien}: tocar el boton no manda ningun sello a la red de Stellar`, pedidos.length === 0, pedidos.length === 0 ? "cero pedidos" : pedidos.slice(0, 3).join(" | "));
+    check(`${quien}: tocar el boton no sella`, sellada === "false", sellada === "false" ? "sin sellar" : "se sello");
+    check(`${quien}: despues del toque la barra sigue diciendo el tope y el boton apagado`, barraDiceElTope(despues.barra, tope) && despues.apagado, `"${despues.barra.trim()}"`);
+    check(`${quien}: el toque no cambio la lista ni la cantidad de turnos`, despues.nw === antesDelToque.nw, `${antesDelToque.nw} -> ${despues.nw}`);
     check(`${quien}: sin excepciones de la pagina`, page.exceptions.length === 0, page.exceptions.slice(0, 2).join(" | "));
     await page.send("Page.close").catch(() => {});
   } catch (e) {

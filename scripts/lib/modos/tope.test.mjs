@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { T } from "../../../src/i18n";
-import { FRASES_DE_OTROS_MODOS, barraDiceElTope, esNotaDelTope, nombresDePrueba, topeDePrueba } from "./tope.mjs";
+import { FRASES_DE_OTROS_MODOS, barraDiceElTope, esNotaDelTope, nombresDePrueba, pedidoDeSello, topeDePrueba } from "./tope.mjs";
 
 const sustituir = (texto, valores) => Object.entries(valores).reduce((t, [k, v]) => t.replaceAll(`{${k}}`, String(v)), String(texto));
 
@@ -76,4 +76,14 @@ describe("el tope del orden de turnos en Prueba (issue #95)", () => {
     expect(FRASES_DE_OTROS_MODOS).not.toContain("Sortear premios y mas");
   });
 
+  it("un pedido de sello es mandar o simular una transaccion, o un POST a Horizon, y nada de lo que la pagina lee sola", () => {
+    const rpc = (metodo, url = "https://soroban-testnet.stellar.org") => ({ url, method: "POST", postData: JSON.stringify({ jsonrpc: "2.0", id: 1, method: metodo }) });
+    expect(pedidoDeSello(rpc("sendTransaction"))).toBe("sendTransaction");
+    expect(pedidoDeSello(rpc("simulateTransaction", "https://rpc.ankr.com/stellar_testnet_soroban"))).toBe("simulateTransaction");
+    expect(pedidoDeSello({ url: "https://horizon-testnet.stellar.org/transactions", method: "POST", postData: "tx=AAAA" })).toMatch(/^POST /);
+    expect(pedidoDeSello(rpc("getLatestLedger"))).toBe("");
+    expect(pedidoDeSello({ url: "https://horizon-testnet.stellar.org/accounts/G", method: "GET" })).toBe("");
+    expect(pedidoDeSello({ url: "https://soroban-testnet.stellar.org", method: "POST", postData: "no es json" })).toBe("");
+    expect(pedidoDeSello({ url: "https://tinkazo.vercel.app/api", method: "POST", postData: "{}" })).toBe("");
+  });
 });
