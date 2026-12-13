@@ -409,23 +409,103 @@ describe("la vista previa en movimiento del panel de elección", () => {
   let reducido = false;
 
   beforeEach(() => {
+    reducido = false;
     vi.useFakeTimers();
     vi.stubGlobal("IntersectionObserver", ioFalso);
     vi.stubGlobal("matchMedia", (pregunta: string) => ({ matches: pregunta.includes("prefers-reduced-motion") && reducido }));
     ioFalso.ultimo = null;
     ioFalso.cortado = false;
   });
+  const originales = new Map<string, import("./espera").VistaPreviaJuego>();
+  beforeEach(async () => {
+    const m = await espera();
+    for (const game of SELECTOR) {
+      const vista = m.previaDe(game);
+      if (vista) originales.set(game, vista);
+    }
+  });
   afterEach(async () => {
-    // El registro de vistas es del módulo: sin limpieza, una prueba contamina a la siguiente.
     const m = await espera();
     m.pararVistasPrevias();
     for (const game of ["race", "sapo", "fantasma"]) m.quitarVistaPrevia(game);
+    for (const vista of originales.values()) m.registrarVistaPrevia(vista);
+    vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
+  it("un rechazo atrasado no corta el clip reanudado", async () => {
+    const m = await espera();
+    let rechazar!: () => void;
+    const previo = new Promise<void>((_, no) => { rechazar = no; });
+    let iniciar!: () => void;
+    const nuevo = new Promise<void>((si) => { iniciar = si; });
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play")
+      .mockReturnValueOnce(previo).mockReturnValueOnce(nuevo);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(2);
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      { drawImage } as unknown as ReturnType<HTMLCanvasElement["getContext"]>,
+    );
+    const panel = panelDe([fila()]);
+    m.armarVistasPrevias(panel);
+    const b = tarjetaDe(panel, "race");
+    const img = b.querySelector("img")!;
+    for (const en of [true, false, true]) ioFalso.ultimo!.aviso([b], en, Number(en));
+    rechazar();
+    await Promise.resolve();
+    expect(img.style.display).toBe("");
+    iniciar();
+    await Promise.resolve();
+    expect(drawImage).toHaveBeenCalledOnce();
+    expect(img.style.display).toBe("none");
+    const video = play.mock.contexts[1] as HTMLVideoElement;
+    video.dispatchEvent(new Event("ended"));
+    expect(video.hasAttribute("src")).toBe(false);
+    expect(img.style.display).toBe("");
+    expect(b.querySelector("canvas")).toBeNull();
+  });
+
+  it("mantiene la firma de montaje de un argumento", () => {
+    const { v, llamadas } = vista("race");
+    const canvas = document.createElement("canvas");
+    v.montar(canvas);
+    expect(llamadas.marcos).toEqual([canvas]);
+  });
+
+  it("cada juego trae un clip mudo y lo solicita recién al entrar en vista", async () => {
+    const m = await espera();
+    const clips: HTMLVideoElement[] = [];
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async function (this: HTMLVideoElement) {
+      clips.push(this);
+    });
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    const ctx = { drawImage: vi.fn() } as unknown as ReturnType<HTMLCanvasElement["getContext"]>;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx);
+    const panel = panelDe(SELECTOR.map((game) => fila({ game })));
+    m.armarVistasPrevias(panel);
+    expect(clips).toHaveLength(0);
+    for (const game of SELECTOR) {
+      expect(m.previaDe(game)?.game).toBe(game);
+      const tarjeta = tarjetaDe(panel, game);
+      ioFalso.ultimo!.aviso([tarjeta], true, 1);
+      const clip = clips.at(-1)!;
+      expect(clip.muted && clip.playsInline).toBe(true);
+      expect(clip.getAttribute("src")).toBe(`/juegos/previas/${game}-light.webm`);
+      for (const sufijo of ["", "-light"]) expect(existsSync(`public/juegos/previas/${game}${sufijo}.webm`)).toBe(true);
+      clip.dispatchEvent(new Event("error"));
+      expect(tarjeta.querySelector("canvas")).toBeNull();
+      for (const img of tarjeta.querySelectorAll("img")) expect(img.style.display).toBe("");
+    }
+    expect(clips).toHaveLength(SELECTOR.length);
+  });
+
   it("sin vista registrada no cambia nada: la tarjeta queda con su pareja de capturas y sin canvas", async () => {
     const m = await espera();
+    for (const game of SELECTOR) m.quitarVistaPrevia(game);
     const panel = panelDe([fila()]);
     m.armarVistasPrevias(panel);
     expect(ioFalso.ultimo, "sin vistas registradas ni siquiera hay que mirar la vista").toBeNull();
@@ -437,6 +517,7 @@ describe("la vista previa en movimiento del panel de elección", () => {
   it("la vista registrada a mano se encuentra por el juego y se la puede quitar", async () => {
     const m = await espera();
     const { v, llamadas } = vista("race");
+    m.quitarVistaPrevia("race");
     expect(m.previaDe("race")).toBeNull();
     m.registrarVistaPrevia(v);
     expect(m.previaDe("race")?.montar).toBe(v.montar);
