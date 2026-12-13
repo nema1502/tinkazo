@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * Después de elegir seguir sin cuenta (plan B del ingreso), "Sellar la lista" sella de verdad en el modo libre, con
@@ -117,6 +118,8 @@ interface LoSellado {
 }
 
 const ids = ["freeze-hint", "free-rule", "sec-frozen", "k-n", "k-entries", "k-digest", "k-status", "frozen-ts", "wheel-cap", "wait-box", "wait-round", "wait-left", "wait-id", "entities", "gamepick", "rules-text", "rules-pre-text", "fund-box", "cuenta-aviso", "gate"];
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * Los premios por lugar de un sorteo no pasan al siguiente: soltar el sello los borra todos, no solo el 1.º, y la lista
@@ -128,6 +129,8 @@ async function escribirPremios(premios: readonly string[]): Promise<void> {
 /** Lo que llegó a la red en cada sello: el premio y la cantidad de ganadoras. */
 const sellos = (): { meta: string; numWinners: number }[] =>
   (h.sealOnChain.mock.calls as [{ meta: string; numWinners: number }][]).map(([s]) => ({ meta: s.meta, numWinners: s.numWinners }));
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();

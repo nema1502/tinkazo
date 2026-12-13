@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * Lo que se sella como premio con los campos de verdad (`premios.ts` sin reemplazar): con un solo premio, el texto de
@@ -116,6 +117,8 @@ const metaSellado = (): string | null => {
   const llamada = h.sealOnChain.mock.calls[0] as [{ meta: string }] | undefined;
   return llamada ? llamada[0].meta : null;
 };
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();
