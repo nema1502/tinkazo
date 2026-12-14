@@ -56,6 +56,14 @@ describe("el panel del pago", () => {
     expect(valor(el, "destino")).toBe("GBRP…OX2H");
   });
 
+  it("lo que rellena un hueco va tal cual: un valor con signo de dólar no se interpreta", () => {
+    const el = armarPanelDePago({ ...PANEL, detalles: [{ clave: "pagoParaCuenta", vars: { correo: "a$&b" } }] });
+    const detalle = el.querySelector(".pago-detalle");
+    expect(detalle?.textContent).toBe(t("pagoParaCuenta").split("{correo}").join("a$&b"));
+    expect(detalle?.textContent).toContain("a$&b");
+    expect(detalle?.textContent).not.toContain("a{correo}b");
+  });
+
   it("la línea de ayuda es la de pagar desde tu app, sin la moneda: la moneda va como dato", () => {
     expect(t("compraAppLinea")).not.toMatch(/USDC|Stellar/);
   });

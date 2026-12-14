@@ -211,10 +211,10 @@
     <span class="kicker" data-i="usosKicker">Para quién</span>
     <h2 class="sec-t" data-i="usosT">Para cuando a alguien le toca repartir.</h2>
     <div class="cards3">
-      <article><h3 data-i="uso1t">Meetups y comunidades</h3><p data-i="uso1b">El sorteo del final, con el proyector y todos mirando. Subís el CSV de Luma y sorteás solo entre los que vinieron.</p></article>
-      <article><h3 data-i="uso2t">Aulas y talleres</h3><p data-i="uso2b">Quién expone primero, quién se lleva el libro. Sin que nadie diga que lo eligió a su antojo.</p></article>
-      <article><h3 data-i="uso3t">Equipos de trabajo</h3><p data-i="uso3b">Sorteá el regalo de fin de año o el orden de los turnos, con un resultado que cualquiera revisa.</p></article>
-      <article><h3 data-i="uso4t">Ferias y eventos</h3><p data-i="uso4b">Premios para quienes vinieron, sin papeleo ni sospechas. Participar es gratis, siempre.</p></article>
+      <article><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><circle cx="8" cy="9.25" r="2.75"/><path d="M2.5 22v-1.5a3.5 3.5 0 0 1 3.5-3.5h4a3.5 3.5 0 0 1 3.5 3.5v1.5"/><circle cx="17.5" cy="5" r="2.5"/><path d="M16.5 12.5h1.5a3.5 3.5 0 0 1 3.5 3.5v2"/></svg></span><h3 data-i="uso1t">Meetups y comunidades</h3><p data-i="uso1b">El sorteo del final, con el proyector y todos mirando. Subís el CSV de Luma y sorteás solo entre los que vinieron.</p></article>
+      <article><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="2" width="19" height="15"/><path d="M7.5 7h9M7.5 12h5"/><path d="M8 17l-2 5M16 17l2 5"/></svg></span><h3 data-i="uso2t">Aulas y talleres</h3><p data-i="uso2b">Quién expone primero, quién se lleva el libro. Sin que nadie diga que lo eligió a su antojo.</p></article>
+      <article><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="2.5" y="8" width="19" height="12.5"/><path d="M8.5 8V3.5h7V8"/><path d="M2.5 13.5h19"/></svg></span><h3 data-i="uso3t">Equipos de trabajo</h3><p data-i="uso3b">Sorteá el regalo de fin de año o el orden de los turnos, con un resultado que cualquiera revisa.</p></article>
+      <article><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9l2-6h14l2 6a3 3 0 0 1-6 0a3 3 0 0 1-6 0a3 3 0 0 1-6 0z"/><path d="M9 9l.67-6M15 9l-.67-6"/><path d="M4.5 11.6V17M19.5 11.6V17"/><rect x="4.5" y="17" width="15" height="4.5"/></svg></span><h3 data-i="uso4t">Ferias y eventos</h3><p data-i="uso4b">Premios para quienes vinieron, sin papeleo ni sospechas. Participar es gratis, siempre.</p></article>
     </div>
   </section>
 
@@ -817,24 +817,29 @@
 
 <footer><div class="bar">
   <span data-i="footL">Tinkazo</span>
-  <nav class="pies" aria-label="secciones">
+  <nav class="pies pies-corto" aria-label="secciones">
     <a href="/juegos.html" data-i="navJuegos">Juegos</a>
     <a href="/como-funciona.html" data-i="navComo">Cómo funciona</a>
-    <a href="/historia.html" data-i="navHistoria">Historia</a>
-    <a href="/marca.html" data-i="navMarca">Marca</a>
-    <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
     <a href="/precios.html" data-i="navPrecios">Precios</a>
     <!-- Se ve solo con las campañas abiertas, igual que el de la cabecera (el atributo data-campanas de html y styles.css). -->
     <a href="/crear-campana.html" data-campana-enlace data-i="navEmpresas">Para empresas</a>
     <a href="/terminos.html" data-i="navTerminos">Términos</a>
-    <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
-    <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
-    <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
-    <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
-    <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
-    <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
-    <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
     <a href="https://tally.so/r/KpzoAA" target="_blank" rel="noopener" data-feedback="pie" data-i="navFeedback">Contanos qué mejorar</a>
+    <details class="pies-mas">
+      <summary data-i="navMasPaginas">Más páginas</summary>
+      <div class="pies-lista">
+        <a href="/historia.html" data-i="navHistoria">Historia</a>
+        <a href="/marca.html" data-i="navMarca">Marca</a>
+        <a href="/seguridad.html" data-i="navSeguridad">Seguridad</a>
+        <a href="/sorteo-para-meetup.html" data-i="navMeetup">Sorteo para meetup</a>
+        <a href="/sorteo-en-clase.html" data-i="navClase">Sorteo en clase</a>
+        <a href="/sorteo-verificable.html" data-i="navVerif">Sorteo verificable</a>
+        <a href="/ruleta-de-nombres.html" data-i="navRuleta">Ruleta de nombres</a>
+        <a href="/sorteo-para-eventos.html" data-i="navEventos">Sorteo para eventos</a>
+        <a href="https://github.com/nema1502/tinkazo" target="_blank" rel="noopener" data-i="navCodigo">Código</a>
+        <a href="https://www.instagram.com/tinkazo.app/" target="_blank" rel="noopener" data-i="navInstagram">Instagram</a>
+      </div>
+    </details>
   </nav>
   <span data-i="footR">Hecho con ♥ en Bolivia</span>
 </div></footer>

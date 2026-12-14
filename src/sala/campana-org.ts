@@ -16,6 +16,7 @@ import { esCuentaValida } from "../../workers/sala/src/logica";
 import { formaDeLista } from "../campana/forma-de-lista";
 import { type Dependencias, type EquipoDeSala, type Sala, servicioDeSala } from "./cliente";
 import { horaDeLaSala } from "./hora";
+import { senalConPlazo } from "../senal-con-plazo";
 
 export type { MotivoDeSalida };
 export { puedeMoverLaSala, seVeDesde } from "../campana/de-quien";
@@ -72,7 +73,7 @@ export interface DependenciasOrg extends Dependencias {
   senal?: () => AbortSignal;
 }
 
-const senalPorDefecto = (): AbortSignal => AbortSignal.timeout(PLAZO_MS);
+const senalPorDefecto = (): AbortSignal => senalConPlazo(PLAZO_MS);
 
 /** Hace la llamada con su límite de tiempo. `null` si no hubo respuesta (sin red, cortada o pasado el plazo). */
 async function llamar(dep: DependenciasOrg, url: string, init: RequestInit): Promise<Response | null> {
@@ -179,7 +180,7 @@ export async function personasSePuedenAbrir(
   servicio = servicioDeSala(),
 ): Promise<boolean | null> {
   if (clienteDelSitio === null) return false;
-  const conPlazo: DependenciasOrg = { ...dep, senal: dep.senal ?? ((): AbortSignal => AbortSignal.timeout(PLAZO_DE_PERSONAS_MS)) };
+  const conPlazo: DependenciasOrg = { ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_PERSONAS_MS)) };
   const r = await llamar(conPlazo, `${servicio}/v1/personas/estado`, {});
   if (!r || r.status !== 200) return null;
   const x: unknown = await r.json().catch(() => null);
@@ -253,7 +254,7 @@ export const PLAZO_DE_PREGUNTAR_MS = 15_000;
  * antes (sin la ruta) contestan otra cosa, y sin respuesta tampoco se sabe: en todos esos casos no se cobra.
  */
 export async function salaPuedeActivar(dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<boolean> {
-  const conPlazo: DependenciasOrg = { ...dep, senal: dep.senal ?? ((): AbortSignal => AbortSignal.timeout(PLAZO_DE_PREGUNTAR_MS)) };
+  const conPlazo: DependenciasOrg = { ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_PREGUNTAR_MS)) };
   const r = await llamar(conPlazo, `${servicio}/v1/activar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -276,7 +277,7 @@ export async function activarCampana(
   dep: DependenciasOrg = {},
   servicio = servicioDeSala(),
 ): Promise<ResultadoDeActivar> {
-  const conPlazo: DependenciasOrg = { ...dep, senal: dep.senal ?? ((): AbortSignal => AbortSignal.timeout(PLAZO_DE_ACTIVAR_MS)) };
+  const conPlazo: DependenciasOrg = { ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_ACTIVAR_MS)) };
   const r = await llamar(conPlazo, `${servicio}/v1/activar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -517,7 +518,7 @@ export async function ponerSellada(
   dep: DependenciasOrg = {},
   plazoMs?: number,
 ): Promise<{ r: RespuestaDeSellada; horaSala: number | null }> {
-  const conPlazo: DependenciasOrg = plazoMs === undefined ? dep : { ...dep, senal: () => AbortSignal.timeout(Math.max(1, Math.floor(plazoMs))) };
+  const conPlazo: DependenciasOrg = plazoMs === undefined ? dep : { ...dep, senal: () => senalConPlazo(Math.max(1, Math.floor(plazoMs))) };
   const r = await llamar(conPlazo, rutaDe(s, "/campana/fase"), {
     method: "PUT",
     headers: conCuerpo(s),
@@ -769,7 +770,7 @@ const pedidoDeTus = (cuerpo: Record<string, string>): RequestInit => ({
   body: JSON.stringify(cuerpo),
 });
 
-const conPlazoDeTus = (dep: DependenciasOrg): DependenciasOrg => ({ ...dep, senal: dep.senal ?? ((): AbortSignal => AbortSignal.timeout(PLAZO_DE_TUS_MS)) });
+const conPlazoDeTus = (dep: DependenciasOrg): DependenciasOrg => ({ ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_TUS_MS)) });
 
 /**
  * Si la sala tiene Tus campañas, antes de ofrecerla. Se le manda el pedido de la lista con el cuerpo vacío, que no verifica ninguna
@@ -781,7 +782,7 @@ const conPlazoDeTus = (dep: DependenciasOrg): DependenciasOrg => ({ ...dep, sena
  */
 export async function salaTieneTusCampanas(dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<boolean | null> {
   const r = await llamar(
-    { ...dep, senal: dep.senal ?? ((): AbortSignal => AbortSignal.timeout(PLAZO_DE_PREGUNTAR_MS)) },
+    { ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_PREGUNTAR_MS)) },
     `${servicio}/v1/mis-campanas`,
     pedidoDeTus({}),
   );

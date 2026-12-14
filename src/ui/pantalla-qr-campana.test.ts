@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * El QR de quien mira desde el resultado en grande (`pantalla.ts`, el botón del espectador): con una campaña lleva la
+ * marca de que la sala muestra todos los premios en un solo show (`c: 1`), como el de la espera, y el celular que lo
+ * escanea encadena los giros de la ruleta igual que la sala (issue 424). Con el sorteo de a uno, sin la marca.
+ */
+
+const h = vi.hoisted(() => ({
+  campana: false,
+  preguntas: [] as unknown[][],
+  datos: null as Record<string, unknown> | null,
+}));
+
+vi.mock("../enlace-corto", () => ({ acortar: async () => null, enlaceParaElQr: async () => ({ ahora: "", despues: Promise.resolve(null) }) }));
+vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => false }));
+vi.mock("./logo-sorteo", () => ({ piezaParaLaSala: () => null }));
+vi.mock("./sorteo-de-campana", () => ({
+  sorteoDeCampana: (...a: unknown[]) => {
+    h.preguntas.push(a);
+    return h.campana;
+  },
+}));
+// Un contrato oficial de Prueba, como el de la sala.
+vi.mock("../stellar/config", async (orig) => {
+  const o = await orig<typeof import("../stellar/config")>();
+  return { ...o, network: { ...o.network, name: "testnet", contractId: "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A" } };
+});
+// El panel del QR: se anotan los datos con que se arma el enlace.
+vi.mock("./espectador", () => ({
+  enlaceEspectador: (d: Record<string, unknown>) => {
+    h.datos = d;
+    return "https://tinkazo.app/#espectador=x";
+  },
+  abrirPanelQrEspectador: () => undefined,
+}));
+
+const NOMBRES = ["Ana", "Beto", "Carla", "Dani", "Eva", "Fede"];
+
+/** Abre el resultado en grande de un sorteo sellado con tres premios y toca el QR de quien mira. */
+async function tocarElQr(): Promise<Record<string, unknown> | null> {
+  vi.resetModules();
+  document.body.innerHTML = "";
+  h.datos = null;
+  h.preguntas = [];
+  const { app } = await import("../state");
+  app.game = "wheel";
+  app.frozen = { names: [...NOMBRES], listHash: "ab".repeat(32), ts: 1, at: "", prize: "Termo", round: 7, raffleId: 42n } as never;
+  app.drawn = { beacon: { round: 7, randomness: "00".repeat(32), signature: "" }, winners: [1, 3, 5] } as never;
+  const { mostrarResultado } = await import("./pantalla");
+  await mostrarResultado("https://tinkazo.app/v#x");
+  document.querySelector<HTMLButtonElement>("[data-espectador]")?.click();
+  await vi.waitFor(() => expect(h.datos).not.toBeNull());
+  return h.datos;
+}
+
+beforeEach(() => {
+  document.body.innerHTML = "";
+  h.campana = false;
+});
+
+describe("el QR de quien mira desde el resultado en grande", () => {
+  it("con una campaña de tres premios lleva c: 1, con la misma condición que el sorteo", async () => {
+    h.campana = true;
+    const d = await tocarElQr();
+    expect(d).toMatchObject({ w: 3, c: 1, i: "42" });
+    expect(h.preguntas[0]).toEqual([42n, "ab".repeat(32)]);
+  });
+
+  it("con el sorteo de a uno, sin la marca: el celular gira una vez, como la sala en cada show", async () => {
+    const d = await tocarElQr();
+    expect(d?.w).toBe(3);
+    expect(d?.c).toBeUndefined();
+  });
+});

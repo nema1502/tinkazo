@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   fin: null as null | (() => void),
   ancla: null as null | { llegada: number; retenido: boolean; idaYVuelta: number | null; firma: string | null },
   espera: null as null | Promise<unknown>,
+  tarjetas: [] as unknown[][],
   horario: vi.fn(),
   show: null as null | Record<string, unknown>,
   alDia: vi.fn(),
@@ -77,8 +78,9 @@ vi.mock("./freeze", () => ({ rotarJuego: () => undefined, secondsToRound: () => 
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
 vi.mock("./gamecard", () => ({
   CARD_SECONDS: 3.5,
-  showGameCard: (_g: unknown, _p: unknown, _w: unknown, _c: unknown, _s: unknown, _pr: unknown, espera?: Promise<unknown>) => {
-    h.espera = espera ?? null;
+  showGameCard: (...args: unknown[]) => {
+    h.tarjetas.push(args);
+    h.espera = (args[6] as Promise<unknown> | undefined) ?? null;
     return { ready: Promise.resolve(), hide: () => undefined, update: () => undefined };
   },
 }));
@@ -137,6 +139,7 @@ beforeEach(async () => {
   h.horario.mockReset();
   h.fin = null;
   h.espera = null;
+  h.tarjetas = [];
   h.show = null;
   h.alDia.mockReset();
   h.ancla = { llegada: 50_000, retenido: true, idaYVuelta: 80, firma: V.quicknet.signature };
@@ -292,6 +295,28 @@ describe("el show del celular a la par (showALaPar)", () => {
       h.show = show;
       h.fin?.();
       expect(alTerminar).toHaveBeenCalledWith(conShow);
+    });
+  }
+
+  /**
+   * La tarjeta dice lo que la rueda va a hacer (issue 424): el celular de quien mira, sin la marca de que la sala muestra
+   * todos en un solo show, gira una vez aunque haya tres premios, y la tarjeta tiene que saberlo. La sala siempre encadena.
+   */
+  for (const [caso, cadena] of [
+    ["el celular del sorteo normal (el enlace sin c) le dice a la tarjeta que la ruleta no encadena", false],
+    ["el celular de una campaña (el enlace con c) le dice que sí", true],
+  ] as const) {
+    it(caso, async () => {
+      const state = await sellar();
+      state.app.game = "wheel";
+      state.setCadenaEnElShow(cadena);
+      const { showALaPar } = await import("./draw");
+      showALaPar({ personas: V.list.length, premios: 3, orden: false, resultado: Promise.resolve(undefined) });
+      expect(h.tarjetas).toHaveLength(1);
+      const [juego, , premios, , , , , , , , , encadena] = h.tarjetas[0] ?? [];
+      expect(juego).toBe("wheel");
+      expect(premios).toBe(3);
+      expect(encadena).toBe(cadena);
     });
   }
 });

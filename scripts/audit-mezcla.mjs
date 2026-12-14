@@ -41,6 +41,7 @@
  *   node scripts/audit-mezcla.mjs [juego|todos] [--base http://localhost:4173] [--sin-musica] [--motor pixi] [--espectro]
  *   node scripts/audit-mezcla.mjs race --sonido musica:a,final:b   # la carrera con esas candidatas de sonido (src/sonidos/carrera.ts)
  *   node scripts/audit-mezcla.mjs race --consulta "musica=pistas&pistasdesde=http://127.0.0.1:8796/"   # la carrera con su música de archivo
+ *   node scripts/audit-mezcla.mjs wheel --nw 3   # la escena fija con tres premios en un show: la ruleta gira por cada uno
  *
  * La grabación sale de un AudioWorklet, que corre en el hilo del audio y no pierde bloques cuando la página está
  * ocupada, y todo se cuenta con el reloj del audio. Sigue grabando hasta 2 s después del cartel del ganador; si lo
@@ -87,6 +88,10 @@ const wavEntero = opt("--segundos", "20") === "todo";
 const segundosWav = wavEntero ? 0 : Number(opt("--segundos", "20"));
 const colaSeg = Math.max(0, Number(opt("--cola", String(DESPUES_DEL_CARTEL))) || 0);
 const demo = args.includes("--demo");
+// Con `--nw 3`, la escena fija con tres premios en un solo show (`&nw=3`): la ruleta gira una vez por premio (issue 424) y
+// se mide la cadena entera, con la corona final.
+const premiosEnShow = Math.max(0, Math.floor(Number(opt("--nw", "0")) || 0));
+const conPremios = premiosEnShow > 1 && !demo ? `&nw=${premiosEnShow}` : "";
 /** Un WAV de 16 bits y dos canales con el comienzo de la mezcla. */
 function escribirWav(ruta, L, R, sr, seg) {
   const n = Math.min(L.length, Math.round(seg * sr));
@@ -376,7 +381,7 @@ async function activarAudio(page) {
 async function calentarPista(browser, juego, enDemo = false) {
   const page = await browser.open("about:blank");
   try {
-    const escena = enDemo || demo ? `demo=${juego}&lead=3&pace=normal` : `pose=${juego === "race" ? "1" : juego}`;
+    const escena = enDemo || demo ? `demo=${juego}&lead=3&pace=normal` : `pose=${juego === "race" ? "1" : juego}${conPremios}`;
     await page.send("Page.navigate", { url: `${base}/?${escena}&auditar=mezcla${motor ? `&motor=${motor}` : ""}${sonidoCarrera ? `&sonido=${encodeURIComponent(sonidoCarrera)}` : ""}${consulta ? `&${consulta}` : ""}` });
     if (!(await activarAudio(page))) return false;
     for (let i = 0; i < 100; i++) {
@@ -403,7 +408,7 @@ async function medirUna(browser, juego, enDemo = false) {
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: OIDO });
     if (sinMusica) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: SIN_MUSICA });
-    const escena = enDemo || demo ? `demo=${juego}&lead=3&pace=normal` : `pose=${juego === "race" ? "1" : juego}`;
+    const escena = enDemo || demo ? `demo=${juego}&lead=3&pace=normal` : `pose=${juego === "race" ? "1" : juego}${conPremios}`;
     await page.send("Page.navigate", { url: `${base}/?${escena}&auditar=mezcla${motor ? `&motor=${motor}` : ""}${sonidoCarrera ? `&sonido=${encodeURIComponent(sonidoCarrera)}` : ""}${consulta ? `&${consulta}` : ""}` });
     // El gesto de la persona, antes de que el juego pida la pista: si no entra, la línea de "música de archivo" lo dice.
     if (!(await activarAudio(page))) console.log(`${juego.padEnd(11)} no se pudo hacer el gesto del usuario: si el juego tiene pista de archivo, la medición cae a la música de siempre`);

@@ -118,7 +118,7 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
   /** Costos vigentes, con su cifra y lo que los rodea: se quitan del texto antes de partirlo en oraciones. */
   const COSTOS_VIGENTES = [
     // La línea del paquete pagado en dólares, entera: el costo va por sorteo del paquete y no sube el piso.
-    /\(apagado hoy, `ALTAS_PAGO` en `"0"`\): 40 por sorteo del paquete, más 30 si la cuenta es nueva\./,
+    /\(la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de 2026\): 40 por sorteo del paquete, más 30 si la cuenta es nueva\./,
     // El ejemplo de la hoja, con su cola: lo admitido a mano cuesta 40 por sorteo, no sube el piso.
     /más 40 por cada sorteo admitido a mano \(con 5, a una cuenta ya activada, 8\.900\)/,
     // El valor por defecto de la variable y lo que vale en mainnet, dichos juntos.
@@ -165,7 +165,7 @@ describe("el piso de créditos en mainnet: los documentos dicen lo que corre", (
   ];
   // Las frases legítimas que existen hoy, tal como las dicen los documentos.
   const LEGITIMAS = [
-    "   - Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `\"0\"`): 40 por sorteo del paquete, más 30 si la cuenta es nueva.",
+    "   - Cada paquete pagado en dólares (la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de 2026): 40 por sorteo del paquete, más 30 si la cuenta es nueva.",
     "**8.700** (300 + 6.600 + 1.500 + 300), más 40 por cada sorteo admitido a mano (con 5, a una cuenta ya activada, 8.900) y 50 por cada ganador con cuenta nueva.",
     "Con 40 por sorteo y 30 por alta, cada persona nueva con su regalo apartaría 150 créditos:",
     "(300 créditos con 30 por alta y nada con la variable en `\"0\"`, como en mainnet), así una tanda de activaciones no se come el lugar de quien ganó.",
@@ -272,8 +272,8 @@ describe("lo que gasta créditos de Pollar: la misma lista en los tres lugares",
     "Cada ganador que ya tenía cuenta y todavía no tiene la línea del dólar: 20 del voto de la línea, más lo que cobre el proveedor por abrirla.",
     "Cada pago de un premio o retiro firmado con una cuenta de Google: 20.",
     "Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la cuenta es nueva.",
-    'Cada paquete pagado en dólares (apagado hoy, `ALTAS_PAGO` en `"0"`): 40 por sorteo del paquete, más 30 si la cuenta es nueva.',
-    'Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy, `ALTAS_PAGO` en `"0"`): 20 de la firma del pago, más lo del paquete.',
+    "Cada paquete pagado en dólares (la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de 2026): 40 por sorteo del paquete, más 30 si la cuenta es nueva.",
+    "Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy en el sitio, sin `VITE_PAGO_CON_SALDO`): 20 de la firma del pago, más lo del paquete.",
     'Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): hasta 380 de la carga mientras la persona no pagó su primera compra con QR y hasta 150 desde ahí, más lo del paquete.',
   ];
   const NO_RESERVA =

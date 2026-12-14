@@ -819,9 +819,9 @@ export async function anchorErrorText(e: unknown, paso?: "sello" | "sorteo", gan
     // El cupo dice cuándo vuelve; si el día no es uno que se pueda decir, "primero del mes que viene".
     if (esNoDelPortero(e) && texto.includes("{fecha}")) {
       const { fechaOCercana } = await import("../stellar/patrocinador");
-      texto = texto.replaceAll("{fecha}", fechaOCercana((e as unknown as { liberaEn?: unknown }).liberaEn, getLang(), t("errAnchor.cupoPronto")));
+      texto = texto.split("{fecha}").join(fechaOCercana((e as unknown as { liberaEn?: unknown }).liberaEn, getLang(), t("errAnchor.cupoPronto")));
     }
-    const dicho = texto.replaceAll("{fecha}", t("errAnchor.cupoPronto")).replaceAll("{tope}", String(TOPE_DE_LOS_CONTRATOS_VIEJOS));
+    const dicho = texto.split("{fecha}").join(t("errAnchor.cupoPronto")).split("{tope}").join(String(TOPE_DE_LOS_CONTRATOS_VIEJOS));
     // Con el sorteo sin hacer, no se pierde: queda en Mis sorteos para sortearlo después.
     return paso === "sorteo" && (tipo === "porteroFondoSorteo" || tipo === "porteroCupoSorteos") ? `${dicho} ${t("sorteoMasTarde")}` : dicho;
   } catch {

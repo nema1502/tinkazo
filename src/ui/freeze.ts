@@ -12,6 +12,7 @@ import {
   currentPace,
   paceSeconds,
   params,
+  setPremiosEnShow,
   type Game,
 } from "../state";
 import { campanaDeLaLista, esListaDeCampana, listaCambiadaDeLaCampana } from "../campana/en-curso";
@@ -486,7 +487,7 @@ function frenarLaCampana(clave: string, vars: Record<string, string> = {}): void
   status.style.display = "block";
   status.className = "txstatus bad";
   let texto = TEXTOS_SALA_CAMPANA[getLang()][clave] ?? "";
-  for (const [k, v] of Object.entries(vars)) texto = texto.replaceAll(`{${k}}`, v);
+  for (const [k, v] of Object.entries(vars)) texto = texto.split(`{${k}}`).join(v);
   status.textContent = texto;
   verError(status);
 }
@@ -2031,6 +2032,9 @@ export function unfreeze(lista: string): void {
   cuadroConLineas(false);
   // Después de soltar el sello, el contador de ganadoras vuelve a ser de quien sortea (el paso de la campaña lo vuelve a fijar).
   if (fijoPorCampana()) fijarPorCampana(false);
+  // Y la duración que se promete vuelve a ser la de un premio por show: la de la campaña (todos en un show) quedaba viva
+  // y un sorteo normal de después prometía los giros de todos (issue 424). El ensayo la sigue diciendo hasta salir.
+  if (!enEnsayo()) setPremiosEnShow(1);
   ponerPremio("");
   // `ponerPremio` vacía solo el 1.er premio: los de los lugares siguientes se borran también, o el próximo sello los
   // llevaba sin que nadie los volviera a escribir. (Las pruebas que reemplazan `premios.ts` no lo traen.)

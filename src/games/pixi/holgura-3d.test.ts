@@ -14,8 +14,8 @@ describe("3D clearance slack", () => {
 
   it("widens both margins of the band, and defaults to none", () => {
     const stage = src("./stage.ts");
-    expect(stage).toMatch(/despejarGanador\(cuerpo: \{ x: number; y: number; w: number; h: number \}, holgura\?: number\): number;/);
-    expect(stage).toMatch(/despejarGanador\(cuerpo, holgura = 0\) \{/);
+    expect(stage).toMatch(/despejarGanador\(cuerpo: \{ x: number; y: number; w: number; h: number \}, holgura\?: number, opciones\?: OpcionesDespeje\): number;/);
+    expect(stage).toMatch(/despejarGanador\(cuerpo, holgura = 0, opciones: OpcionesDespeje = \{\}\) \{/);
     expect(stage).toMatch(/fondo\.y \+ fondo\.h \+ 4 \+ holgura/);
     expect(stage).toMatch(/relator\.top - r\.top - 4 - holgura - reservaPop/);
   });
