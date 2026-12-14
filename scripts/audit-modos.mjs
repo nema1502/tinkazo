@@ -23,13 +23,17 @@
  * participaciones con tres ganadores), D (varias participaciones puestas
  * tocando el contador del panel, sin numeros en la lista, y el aire entre el
  * boton y el panel abierto) y E (el cartel final
- * del primer orden de turnos, con el juego corriendo de verdad). Si la cuenta de
+ * del primer orden de turnos, con el juego corriendo de verdad). Dos mas miran el tope
+ * de la red de pruebas (issue #95, `maxWinners` de testnet en src/stellar/deployments.json, hoy 32):
+ * F (un orden con tantas personas como el tope se sella, se sortea y se verifica) y G (con una
+ * persona mas, el boton de sellar queda apagado y se ve la nota del tope; no sella nada). No
+ * corren si no se piden: `--casos F,G`. Si la cuenta de
  * prueba no puede sellar (sin red, sin saldo), lo dice en una linea clara y
  * sale con 2.
  *
  * Uso:
  *   node scripts/audit-modos.mjs [--base http://localhost:4173] [--out DIR]
- *                                 [--temas dark,light] [--casos A,B,C,D,E]
+ *                                 [--temas dark,light] [--casos A,B,C,D,E,F,G]
  *                                 [--vistas celular,escritorio] [--bandera]
  *
  * --bandera: la construccion que se mira se hizo con VITE_MODOS=1 (los modos a la vista aunque la direccion no traiga
@@ -45,6 +49,7 @@ import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
 import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
 import { esperadoSinElParametro, evaluarRepetidos } from "./lib/modos-comprobaciones.mjs";
+import { FRASES_DE_OTROS_MODOS, barraDiceElTope, esNotaDelTope, nombresDePrueba, pedidoDeSello, topeDePrueba } from "./lib/modos/tope.mjs";
 
 const args = process.argv.slice(2);
 if (args.includes("--ayuda") || args.includes("-h")) {
@@ -54,7 +59,8 @@ if (args.includes("--ayuda") || args.includes("-h")) {
       "",
       "Uso:",
       "  node scripts/audit-modos.mjs [--base http://localhost:4173] [--out DIR]",
-      "                                [--temas dark,light] [--casos A,B,C,D,E]",
+      "                                [--temas dark,light] [--casos A,B,C,D,E,F,G]",
+      "                                (F y G, el tope de Prueba, solo si se piden)",
       "                                [--vistas celular,escritorio] [--bandera]",
       "",
       "--bandera: la construccion se hizo con VITE_MODOS=1; el caso C espera la verificacion agrupada sin el parametro.",
@@ -86,10 +92,10 @@ if (
   desconocidas.length ||
   vistasPedidas.length === 0 ||
   temas.some((t) => t !== "dark" && t !== "light") ||
-  casos.some((c) => !["A", "B", "C", "D", "E"].includes(c)) ||
+  casos.some((c) => !["A", "B", "C", "D", "E", "F", "G"].includes(c)) ||
   casos.length === 0
 ) {
-  console.error("uso: --vistas celular,escritorio --temas dark,light --casos A,B,C,D,E");
+  console.error("uso: --vistas celular,escritorio --temas dark,light --casos A,B,C,D,E,F,G");
   process.exit(2);
 }
 const vistas = vistasPedidas.map((v) => VISTAS[v]);
@@ -234,15 +240,22 @@ async function sortear(page) {
   await quieto(page, 1200, 6000);
 }
 
-/** Lo que se lee en la pantalla ahora mismo: solo el texto que de verdad se ve, nada de lo escondido ni de lo que esta fuera de la ventana. */
+/**
+ * Lo que se lee en la pantalla ahora mismo: solo el texto que de verdad se ve, nada de lo escondido ni de lo que esta fuera de la ventana.
+ * Tampoco las tres frases que hablan de premios a propósito, para decir que eso es otro modo: dos de las opciones del selector
+ * («Sortear premios», «Gana una persona o varias») y la nota de los juegos que el orden de turnos apaga («Este juego es para
+ * premios.»). Se saltan por su texto exacto (`FRASES_DE_OTROS_MODOS`), no por el contenedor: un texto de premio que se cuele en
+ * esas opciones o en esa nota sí se lee.
+ */
 const LEER_VISIBLE = `JSON.stringify((() => {
+  const permitidas = ${JSON.stringify(FRASES_DE_OTROS_MODOS)};
   const dentro = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
   const sale = [];
   const paseo = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (paseo.nextNode()) {
     const n = paseo.currentNode;
     const t = n.textContent.trim();
-    if (!t) continue;
+    if (!t || permitidas.includes(t)) continue;
     const el = n.parentElement;
     if (!el || el.closest('script,style,[inert],svg,.sr-only')) continue;
     let tapado = false;
@@ -1128,7 +1141,182 @@ async function casoE(browser, vista, tema, ctx) {
   }
 }
 
-const CASOS = { A: casoA, B: casoB, C: casoC, D: casoD, E: casoE };
+/** Lo que dice la herramienta del tope con la lista puesta: la nota del selector, la barra, el resumen y el botón de sellar. */
+const leerTope = async (page) =>
+  JSON.parse(
+    await page.eval(`JSON.stringify({
+      nota: (() => { const n = document.getElementById('turnos-nota'); return n && !n.hidden && getComputedStyle(n).display !== 'none' ? n.textContent.trim() : ''; })(),
+      barra: (document.getElementById('sig-paso') || {}).textContent || '',
+      resumen: (document.getElementById('sellar-resumen') || {}).textContent || '',
+      apagado: !!document.getElementById('btn-freeze')?.disabled,
+      nw: (document.getElementById('nw') || {}).value || '',
+    })`),
+  );
+
+/** Lleva la nota del selector al medio de la pantalla, para que la captura la muestre junto al botón. */
+const mostrarNota = (page) =>
+  page.eval("(() => { const n = document.getElementById('turnos-nota'); if (n) n.scrollIntoView({ block: 'center' }); return true; })()");
+
+/** Caso F: un orden de turnos con tantas personas como el tope de la red de pruebas se sella, se sortea y se verifica. */
+async function casoF(browser, vista, tema) {
+  const tope = topeDePrueba();
+  const nombres = nombresDePrueba(tope);
+  const quien = `F ${vista.etiqueta} ${tema}`;
+  console.log(`\n  ${quien} - orden de turnos con ${tope} personas, el tope de Prueba`);
+  const page = await browser.open("about:blank");
+  try {
+    await page.send("Emulation.setDeviceMetricsOverride", { width: vista.ancho, height: vista.alto, deviceScaleFactor: vista.dpr, mobile: vista.movil, screenWidth: vista.ancho, screenHeight: vista.alto });
+    await page.send("Page.navigate", { url: `${base}/?modo=turnos&instant=1&pace=rapido&theme=${tema}&lang=es&red=prueba#sortear` });
+    await page.waitFor("document.readyState === 'complete'", 20000);
+    await conectarCuentaDePrueba(page);
+
+    const n = await escribirLista(page, nombres.join("\n"));
+    check(`${quien}: la lista quedo con los ${tope} nombres`, n === tope, `${n} nombres`);
+    const antes = await leerTope(page);
+    check(`${quien}: la cantidad de turnos sigue a la lista`, antes.nw === String(tope), `cuantos ganan: ${antes.nw}`);
+    check(`${quien}: con ${tope} el boton de sellar esta prendido`, !antes.apagado);
+    check(`${quien}: la nota no es la del tope pasado`, !esNotaDelTope(antes.nota, tope) && !barraDiceElTope(antes.barra, tope), `"${antes.nota}" / "${antes.barra.trim()}"`);
+    check(`${quien}: el resumen dice turnos del 1 al ${tope}`, new RegExp(`turnos del 1 al ${tope}\\b`, "i").test(antes.resumen), antes.resumen.slice(0, 80));
+    check(`${quien}: sin scroll horizontal antes de sellar`, (await sinScrollX(page)) <= 1, `${await sinScrollX(page)}px`);
+    await mostrarNota(page);
+    await sleep(300);
+    await page.screenshot(join(outDir, `f-lista-${vista.etiqueta}-${tema}.png`));
+
+    await sellar(page);
+    await quieto(page);
+    await page.screenshot(join(outDir, `f-sellada-${vista.etiqueta}-${tema}.png`));
+
+    await sortear(page);
+    const res = await leerResultado(page);
+    check(`${quien}: el titulo habla del orden de los turnos`, /El orden de los turnos|The turn order/.test(res.titulo), `"${res.titulo}"`);
+    const todos = res.nombres.length === tope && nombres.every((x) => res.nombres.includes(x));
+    check(`${quien}: estan los ${tope} en orden, sin repetir ni faltar`, res.filas === tope && todos && new Set(res.nombres).size === tope, `${res.filas} filas`);
+    const turnosBien = res.turnos.length === tope && res.turnos.every((t, k) => new RegExp(`\\b${k + 1}\\b`).test(t));
+    check(`${quien}: cada renglon dice su turno, del 1 al ${tope}`, turnosBien, `${res.turnos[0] ?? ""} ... ${res.turnos.at(-1) ?? ""}`);
+    checkSinGanador(quien, await palabraProhibida(page));
+    check(`${quien}: sin scroll horizontal en el resultado`, (await sinScrollX(page)) <= 1, `${await sinScrollX(page)}px`);
+    await page.eval("(() => { const b = document.getElementById('winner-box'); if (b) b.scrollIntoView({ block: 'start' }); return true; })()");
+    await sleep(300);
+    await page.screenshot(join(outDir, `f-resultado-${vista.etiqueta}-${tema}.png`));
+    await page.eval("(() => { const fs = document.querySelectorAll('#winner-cards .winner-fila'); const u = fs[fs.length - 1]; if (u) u.scrollIntoView({ block: 'center' }); return true; })()");
+    await sleep(300);
+    await page.screenshot(join(outDir, `f-resultado-${vista.etiqueta}-${tema}-fin.png`));
+
+    const enlace = await enlaceDeVerificacion(page);
+    check(`${quien}: el resultado trae el enlace de verificacion`, esEnlaceDeVerificacion(enlace), enlace.slice(0, 60));
+    check(`${quien}: sin excepciones de la pagina`, page.exceptions.length === 0, page.exceptions.slice(0, 2).join(" | "));
+    await page.send("Page.close").catch(() => {});
+    if (!esEnlaceDeVerificacion(enlace)) {
+      check(`${quien}: la verificacion muestra el orden como orden`, false, "sin enlace no hay pagina que abrir");
+      return;
+    }
+    // El enlace es de la red de pruebas y lleva solo los nombres inventados: se anota para revisarlo a mano.
+    info(`comprobante: ${enlace}`);
+    const ver = await browser.open("about:blank");
+    try {
+      await ver.send("Emulation.setDeviceMetricsOverride", { width: vista.ancho, height: vista.alto, deviceScaleFactor: vista.dpr, mobile: vista.movil, screenWidth: vista.ancho, screenHeight: vista.alto });
+      await ver.send("Page.navigate", { url: conTema(enlace, tema) });
+      await ver.waitFor("document.readyState === 'complete'", 20000);
+      const veredicto = await esperarVeredicto(ver);
+      check(`${quien}: la verificacion mostro su veredicto`, !!veredicto, `"${veredicto}"`);
+      const titulo = String(await ver.eval("(document.getElementById('v-result-t') || {}).textContent || ''"));
+      check(`${quien}: la verificacion muestra el orden como orden`, /El orden de los turnos|The turn order/.test(titulo), `"${titulo}"`);
+      const vNombres = JSON.parse(await ver.eval("JSON.stringify([...document.querySelectorAll('#v-winners .winner-name')].map((el) => el.textContent.trim()))"));
+      const mismoOrden = vNombres.length === tope && vNombres.every((x, k) => x === res.nombres[k]);
+      check(`${quien}: la verificacion trae los ${tope} en el mismo orden`, mismoOrden, `${vNombres.length} nombres`);
+      check(`${quien}: sin scroll horizontal en la verificacion`, (await sinScrollX(ver)) <= 1, `${await sinScrollX(ver)}px`);
+      await ver.screenshot(join(outDir, `f-verificacion-${vista.etiqueta}-${tema}.png`));
+      await ver.eval("(() => { const w = document.getElementById('v-winners'); if (w) w.scrollIntoView({ block: 'start' }); return true; })()");
+      await sleep(300);
+      await ver.screenshot(join(outDir, `f-verificacion-${vista.etiqueta}-${tema}-orden.png`));
+      check(`${quien}: la verificacion no trae excepciones`, ver.exceptions.length === 0, ver.exceptions.slice(0, 2).join(" | "));
+    } finally {
+      await ver.send("Page.close").catch(() => {});
+    }
+  } catch (e) {
+    if (e?.codigo === "sello") throw e;
+    check(`${quien}: el recorrido llego hasta el final`, false, String(e?.message ?? e).slice(0, 140));
+    await page.screenshot(join(outDir, `f-falla-${vista.etiqueta}-${tema}.png`)).catch(() => {});
+    await page.send("Page.close").catch(() => {});
+  }
+}
+
+/** Cuánto se espera después de tocar un botón de sellar que no tiene que sellar: más de lo que tarda la firma y el pedido a la red. */
+const ESPERA_DEL_SELLO_MS = 6000;
+
+/**
+ * Mira con el protocolo del navegador todo lo que la página le pide a la red de Stellar (el RPC de Soroban y Horizon) y
+ * anota los pedidos de un sello (`pedidoDeSello`: mandar o simular una transacción). Lo que manda una transacción se corta
+ * antes de que salga: la prueba no gasta nada de la cuenta de prueba. Lo demás sigue su camino. Devuelve la lista, que se llena sola.
+ */
+async function vigilarSellos(page) {
+  const pedidos = [];
+  page.ws.addEventListener("message", (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.method !== "Fetch.requestPaused") return;
+    const { requestId, request } = m.params;
+    const cual = pedidoDeSello(request);
+    if (cual) pedidos.push(cual);
+    if (cual === "sendTransaction" || /^POST /.test(cual)) page.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(() => {});
+    else page.send("Fetch.continueRequest", { requestId }).catch(() => {});
+  });
+  await page.send("Fetch.enable", { patterns: [{ urlPattern: "*soroban*" }, { urlPattern: "*rpc.ankr.com*" }, { urlPattern: "*horizon*" }] });
+  return pedidos;
+}
+
+/** Caso G: con una persona mas que el tope de la red de pruebas, el boton de sellar queda apagado y se ve la nota del tope. No sella. */
+async function casoG(browser, vista, tema) {
+  const tope = topeDePrueba();
+  const quien = `G ${vista.etiqueta} ${tema}`;
+  console.log(`\n  ${quien} - orden de turnos con ${tope + 1} personas, una mas que el tope de Prueba`);
+  const page = await browser.open("about:blank");
+  try {
+    await page.send("Emulation.setDeviceMetricsOverride", { width: vista.ancho, height: vista.alto, deviceScaleFactor: vista.dpr, mobile: vista.movil, screenWidth: vista.ancho, screenHeight: vista.alto });
+    await page.send("Page.navigate", { url: `${base}/?modo=turnos&instant=1&pace=rapido&theme=${tema}&lang=es&red=prueba#sortear` });
+    await page.waitFor("document.readyState === 'complete'", 20000);
+    await conectarCuentaDePrueba(page);
+
+    const n = await escribirLista(page, nombresDePrueba(tope + 1).join("\n"));
+    check(`${quien}: la lista quedo con los ${tope + 1} nombres`, n === tope + 1, `${n} nombres`);
+    const m = await leerTope(page);
+    check(`${quien}: con ${tope + 1} el boton de sellar esta apagado`, m.apagado);
+    check(`${quien}: se ve la nota del tope, con ${tope}`, esNotaDelTope(m.nota, tope), `"${m.nota}"`);
+    check(`${quien}: la barra dice que no se puede sellar por el tope`, barraDiceElTope(m.barra, tope), `"${m.barra.trim()}"`);
+    check(`${quien}: el resumen junto al boton dice el tope`, esNotaDelTope(m.resumen, tope), m.resumen.slice(0, 120));
+    check(`${quien}: sin scroll horizontal`, (await sinScrollX(page)) <= 1, `${await sinScrollX(page)}px`);
+    await mostrarNota(page);
+    await sleep(300);
+    await page.screenshot(join(outDir, `g-tope-${vista.etiqueta}-${tema}.png`));
+    await page.eval("(() => { const b = document.getElementById('btn-freeze'); if (b) b.scrollIntoView({ block: 'center' }); return true; })()");
+    await sleep(300);
+    await page.screenshot(join(outDir, `g-boton-${vista.etiqueta}-${tema}.png`));
+    // Tocar el botón no sella: ni una transacción sale a la red de Stellar. Un click() sobre un botón con `disabled` no dispara nada
+    // (no probaría la guarda del código), así que se lo prende un instante y se toca de verdad: el manejador de `main.ts` llama a
+    // `freeze()` y es `puedeSellar()` (el tope de `ordenNoCabe`) lo que tiene que frenar. Sin esa guarda, la lista seguiría hasta
+    // simular y mandar el sello. Todo lo que va a la red de Stellar se mira (y lo que manda una transacción se corta, por si acaso).
+    const pedidos = await vigilarSellos(page);
+    const antesDelToque = await leerTope(page);
+    await page.eval("(() => { const b = document.getElementById('btn-freeze'); b.disabled = false; b.click(); b.disabled = true; return true; })()");
+    // Lo que tarda un sello de verdad (la firma y la red) con margen: si la guarda faltara, en este rato llegaría el pedido.
+    const hasta = Date.now() + ESPERA_DEL_SELLO_MS;
+    while (Date.now() < hasta && pedidos.length === 0) await sleep(250);
+    await sleep(500);
+    const despues = await leerTope(page);
+    const sellada = String(await page.eval("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'"));
+    check(`${quien}: tocar el boton no manda ningun sello a la red de Stellar`, pedidos.length === 0, pedidos.length === 0 ? "cero pedidos" : pedidos.slice(0, 3).join(" | "));
+    check(`${quien}: tocar el boton no sella`, sellada === "false", sellada === "false" ? "sin sellar" : "se sello");
+    check(`${quien}: despues del toque la barra sigue diciendo el tope y el boton apagado`, barraDiceElTope(despues.barra, tope) && despues.apagado, `"${despues.barra.trim()}"`);
+    check(`${quien}: el toque no cambio la lista ni la cantidad de turnos`, despues.nw === antesDelToque.nw, `${antesDelToque.nw} -> ${despues.nw}`);
+    check(`${quien}: sin excepciones de la pagina`, page.exceptions.length === 0, page.exceptions.slice(0, 2).join(" | "));
+    await page.send("Page.close").catch(() => {});
+  } catch (e) {
+    check(`${quien}: el recorrido llego hasta el final`, false, String(e?.message ?? e).slice(0, 140));
+    await page.screenshot(join(outDir, `g-falla-${vista.etiqueta}-${tema}.png`)).catch(() => {});
+    await page.send("Page.close").catch(() => {});
+  }
+}
+
+const CASOS = { A: casoA, B: casoB, C: casoC, D: casoD, E: casoE, F: casoF, G: casoG };
 
 async function main() {
   await mkdir(outDir, { recursive: true });

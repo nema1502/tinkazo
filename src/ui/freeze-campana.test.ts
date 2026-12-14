@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 /**
  * Sellar la lista de una campaña de empresa: el sello apunta a una ronda a 90 segundos o más, la cantidad de ganadoras es la
@@ -183,6 +184,8 @@ async function conCampana(cambios: { premios?: number; organizadora?: string | n
     pasadaEn: Date.now(),
   });
 }
+
+sinIntervalosSueltos();
 
 beforeEach(() => {
   vi.resetModules();

@@ -28,6 +28,8 @@ const MANO = { identidad: "persona", premio_en_mano: EN_MANO, premios: ["0", "0"
 const llaveDe = (n: number): string => `celular${n}`.padEnd(22, "x");
 
 const lee = (cambios: Record<string, unknown>) => leerTextoDeCampana(JSON.stringify(campanaDePrueba(AHORA, cambios)), AHORA);
+/** La lectura estricta de lo que se firma por primera vez: el firmador, el armador y la activación. */
+const leeAlFirmar = (cambios: Record<string, unknown>) => leerTextoDeCampana(JSON.stringify(campanaDePrueba(AHORA, cambios)), AHORA, true);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -46,14 +48,16 @@ describe("premio_en_mano en el texto firmado", () => {
     expect(lee({ ...MANO, premios: Array(10).fill("0") })).toMatchObject({ ok: true, premios: 10 });
   });
 
-  it("de 1 a 60 caracteres en cada idioma", () => {
+  it("de 1 a 60 puntos de código en cada idioma", () => {
     expect(lee({ ...MANO, premio_en_mano: { es: "a", en: "b" } })).toMatchObject({ ok: true });
     expect(lee({ ...MANO, premio_en_mano: { es: "a".repeat(60), en: "b".repeat(60) } })).toMatchObject({ ok: true });
+    expect(lee({ ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(60), en: "\u{1F381}".repeat(60) } })).toMatchObject({ ok: true });
     for (const malo of [
       { es: "", en: "Headphones" },
       { es: "Auriculares", en: "" },
       { es: "a".repeat(61), en: "Headphones" },
       { es: "Auriculares", en: "b".repeat(61) },
+      { es: "\u{1F381}".repeat(61), en: "Headphones" },
     ]) {
       expect(lee({ ...MANO, premio_en_mano: malo }), JSON.stringify(malo)).toEqual({ ok: false, motivo: "forma", campo: "premio_en_mano" });
     }
@@ -79,10 +83,37 @@ describe("premio_en_mano en el texto firmado", () => {
       { es: "Auriculares", en: "Head\u0085phones" },
       { es: "   ", en: "Headphones" },
       { es: "Auriculares", en: " " },
+      { es: "\u{2800}", en: "Headphones" },
+      { es: "Auriculares", en: "\u{FE0F}" },
+      { es: "\u{2028}", en: "Headphones" },
+      { es: "\uD83D", en: "Headphones" },
     ];
     for (const malo of malos) {
       expect(lee({ ...MANO, premio_en_mano: malo }), JSON.stringify(malo)).toEqual({ ok: false, motivo: "forma", campo: "premio_en_mano" });
+      expect(leeAlFirmar({ ...MANO, premio_en_mano: malo }), JSON.stringify(malo)).toEqual({ ok: false, motivo: "forma", campo: "premio_en_mano" });
     }
+  });
+
+  it("lo firmado con la regla anterior sigue abriendo: una mitad de emoji suelta y 60 unidades con emojis", () => {
+    for (const viejo of [
+      { es: "\uD83DAuriculares", en: "Headphones" },
+      { es: "Auriculares\uDE00", en: "Headphones" },
+      { es: "\u{1F381}".repeat(30), en: "\u{1F381}".repeat(30) },
+      { es: `${"x".repeat(58)}\uD83D\u{1F381}`.slice(0, 60), en: "b" },
+    ]) {
+      expect(lee({ ...MANO, premio_en_mano: viejo }), JSON.stringify(viejo)).toMatchObject({ ok: true });
+    }
+  });
+
+  it("lo que se firma por primera vez no acepta una mitad suelta, y sí 60 emojis enteros", () => {
+    for (const malo of [
+      { es: "\uD83DAuriculares", en: "Headphones" },
+      { es: "Auriculares", en: "Headphones\uDE00" },
+    ]) {
+      expect(leeAlFirmar({ ...MANO, premio_en_mano: malo }), JSON.stringify(malo)).toEqual({ ok: false, motivo: "forma", campo: "premio_en_mano" });
+    }
+    expect(leeAlFirmar({ ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(60), en: "b" } })).toMatchObject({ ok: true });
+    expect(leeAlFirmar({ ...MANO, premio_en_mano: { es: "\u{1F381}".repeat(61), en: "b" } })).toEqual({ ok: false, motivo: "forma", campo: "premio_en_mano" });
   });
 
   it("sin identidad persona no vale, con o sin identidad cuenta", () => {

@@ -1,6 +1,6 @@
 import { esc } from "../dom";
 import { getLang, setLang, t, T, type Lang } from "../i18n";
-import { app, avatar, conCuenta, forzarRitmo, paceSeconds, type Beacon } from "../state";
+import { app, avatar, conCuenta, forzarRitmo, paceSeconds, setCadenaEnElShow, type Beacon } from "../state";
 import { setSoloMirar } from "../solo-mirar";
 import { beep, note } from "../sound";
 import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
@@ -272,6 +272,9 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   // El show se mira entero: sin el Saltar del estadio ni el de la tarjeta. Saltarlo mostraba quién gana unos 40 s antes
   // que la sala (`solo-mirar.ts`).
   setSoloMirar(true);
+  // Con varios premios, la sala los muestra de a uno (un giro de la ruleta por show), salvo que el enlace diga que van
+  // todos en un solo show (una campaña): el celular hace lo mismo que la sala (issue 424).
+  setCadenaEnElShow(datos.c === 1);
   document.getElementById("st-skip")?.setAttribute("hidden", "");
   // Los equipos con cupón se ven por su nombre, como en la sala: la lista sellada son cuentas.
   if (datos.e) ponerEtiquetas(new Map(datos.e), datos.q ? "personas" : "equipos");
@@ -746,6 +749,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     app.frozen = null;
     app.drawn = null;
     setSoloMirar(false);
+    setCadenaEnElShow(true);
     avisarAmigoSinVivo(getLang());
   };
 

@@ -198,7 +198,7 @@ const PALABRA: Record<string, string> = {
 const idioma = (): "es" | "en" => (getLang() === "en" ? "en" : "es");
 
 /** Un texto de la máquina, en el idioma de la página. */
-const render = (x: Texto): string => Object.entries(x.vars ?? {}).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, v), t(x.clave));
+const render = (x: Texto): string => Object.entries(x.vars ?? {}).reduce((s, [k, v]) => s.split(`{${k}}`).join(v), t(x.clave));
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, clase?: string, texto?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);

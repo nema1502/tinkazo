@@ -1,6 +1,6 @@
 import { $ } from "../dom";
 import { onLangChange, t } from "../i18n";
-import { app, currentPace, forzarRitmo, params } from "../state";
+import { app, currentPace, forzarRitmo, params, setPremiosEnShow } from "../state";
 import { ENSAYO_ESPERA_S, LISTA_ENSAYO, enEnsayo, enStand, marcarEnsayo } from "../ensayo-modo";
 import { guardarBorrador, renderNames, setList } from "./participants";
 import { MARCA_INGRESAR, currentSession, refrescarPuerta } from "./wallet-ui";
@@ -49,6 +49,8 @@ function medirCabecera(): void {
 /** Monta el ensayo en la herramienta. */
 function montar(): void {
   document.body.dataset.ensayo = "1";
+  // En el ensayo los premios van todos en un solo show: la duración que se promete cuenta los que se sellen (issue 424).
+  setPremiosEnShow(() => app.frozen?.numWinners ?? 1);
   medirCabecera();
   addEventListener("resize", medirCabecera, { passive: true });
   // El ensayo corre en el ritmo de quien organiza: en Rápido la carrera echaba una por segundo y no se alcanzaba a ver a nadie.
@@ -121,6 +123,7 @@ export function entrarAlEnsayo(): void {
 export function salirDelEnsayo(o: { conMiLista?: boolean; aTutorial?: boolean } = {}): void {
   marcarEnsayo(false);
   forzarRitmo(null);
+  setPremiosEnShow(1);
   if (o.conMiLista && !currentSession()) {
     try {
       sessionStorage.setItem(MARCA_INGRESAR, "1");

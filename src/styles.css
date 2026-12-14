@@ -1670,7 +1670,10 @@
      esquinas no se cortan y el amarillo de la Ruleta se distingue del papel.
      Las otras páginas que usan .juego no llevan franja. */
   .juego.juego-franja::before { content: ""; display: block; height: 6px; background: var(--juego-color, var(--ink)); }
-  .juego img { display: block; width: 100%; height: auto; border-bottom: var(--bw) solid var(--ink); }
+  /* El borde de abajo lo pone el <picture>, que además recorta: cuando la captura crece en el hover vivo (más abajo), el
+     borde queda quieto y la imagen no se sale de su marco. */
+  .juego picture { display: block; overflow: hidden; border-bottom: var(--bw) solid var(--ink); }
+  .juego img { display: block; width: 100%; height: auto; }
   .juego-txt { padding: 16px 18px 18px; }
   .juego-txt h2 { font-family: inherit; font-size: var(--letra-prin); font-weight: 900; line-height: 1.15; letter-spacing: -0.02em; color: var(--ink); }
   .juego-txt p { font-size: 16px; color: var(--ink2); margin-top: 10px; }
@@ -1698,6 +1701,32 @@
     display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px;
   }
   .pies a:hover { color: var(--ink); text-decoration: underline; }
+  /* El pie corto (issue 266): cinco enlaces a la vista, seis con las campañas abiertas, y el resto plegado en Más
+     páginas. Todo lo nuevo va acotado al pie que lleva el plegado, marcado con la clase pies-corto, así el pie de un
+     solo enlace de crear-campana y participar queda como estaba. La clase no depende de :has(): los enlaces a la vista,
+     el resumen y los de adentro van en la misma letra en cualquier navegador. Es la letra del texto, sin versalitas:
+     la monoespaciada mayúscula de `footer .bar` queda para los dos textos de los costados. */
+  .pies.pies-corto {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; text-transform: none; letter-spacing: normal;
+  }
+  .pies.pies-corto a { font-size: var(--letra-sec); }
+  /* Lo plegado abre con un toque y se lee como un enlace más: el + dice que hay algo abajo. Los enlaces siguen en el
+     HTML, así los buscadores los encuentran igual. */
+  .pies-mas { min-width: 0; max-width: 100%; }
+  .pies-mas > summary {
+    cursor: pointer; color: var(--ink2); font-size: var(--letra-sec); font-weight: 700;
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; list-style: none;
+  }
+  .pies-mas > summary::-webkit-details-marker { display: none; }
+  /* El + y el signo menos son decoración: el texto alternativo vacío evita que el lector de pantalla los lea. La
+     primera línea es para los navegadores que todavía no entienden la barra. */
+  .pies-mas > summary::before { content: "+"; content: "+" / ""; margin-right: 8px; font-weight: 800; }
+  .pies-mas[open] > summary::before { content: "\2212"; content: "\2212" / ""; }
+  .pies-mas > summary:hover { color: var(--ink); text-decoration: underline; }
+  /* Abierto, el plegado ocupa su propia fila y el resto se acomoda en los renglones que haga falta, con el mismo aire
+     que los de arriba. El resumen va centrado como lo demás: en escritorio quedaba solo contra el borde izquierdo. */
+  .pies-mas[open] { flex: 1 1 100%; text-align: center; }
+  .pies-lista { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   @media (max-width: 700px) {
     footer .bar { justify-content: center; text-align: center; }
     /* En el celular cada enlace ocupaba una fila y el pie medía unos 540 px:
@@ -1709,6 +1738,13 @@
     footer .pies a:last-child:nth-child(odd) { grid-column: 1 / -1; }
     /* Con las campañas cerradas Para empresas sigue en el marcado, escondido: cuenta como hijo y los visibles quedan impares. */
     html[data-campanas]:not([data-campanas="1"]):not([data-campanas="true"]) footer .pies a:last-child { grid-column: 1 / -1; }
+    /* El pie corto no usa la grilla: en dos columnas, un enlace quedaba solo en su fila según cuántos se vieran (con
+       las campañas cerradas, Precios o Términos). En fila corrida cada renglón lleva lo que entra, centrado, sin
+       depender de la cantidad. Si alguna vez la última fila queda con uno solo y se podía evitar, check-paginas lo
+       avisa. El plegado cerrado se toca como un enlace más. */
+    footer .pies.pies-corto { display: flex; gap: 6px; }
+    footer .pies.pies-corto a { letter-spacing: normal; }
+    footer .pies-mas > summary { justify-content: center; padding-block: 6px; line-height: 1.25; }
   }
 
   /* ------------------------------------------------ la ventana de importar
@@ -2010,6 +2046,8 @@
   .cards3 article:nth-child(4n+2) .ico { background: var(--orange); }
   .cards3 article:nth-child(4n+3) .ico { background: var(--teal); }
   .cards3 article:nth-child(4n+4) .ico { background: var(--yellow); }
+  /* Los dibujos de Para quién (#264): el trazo de los íconos de los modos, en el color de texto sobre un acento. */
+  .cards3 .ico svg { width: 28px; height: 28px; color: var(--on-accent); }
   /* La tarjeta única de confianza: a todo el ancho, con la marca a un lado y la frase en letra más grande. Con el
      texto debajo de la marca, a 1366 px quedaban dos renglones sueltos en una caja de mil píxeles. */
   .cards3 .conf-unica { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: start; }
@@ -4321,16 +4359,16 @@
   html[data-cta-espera] [data-cta-entrar]:not([data-cta-listo]) .cta-t { visibility: hidden; }
 
   /* --- El pase de tarjetas del selector "Elegí el juego" (espera.ts): tras ~6 s
-     sin toques, las tarjetas se recorren una a una en bucle; la que va adelante
-     se marca `pase-viva` y la que se va hacia atrás, `pase-atras`. El primer
-     toque lo corta. No toca aria-pressed: esa es la elección de verdad. --- */
+     sin toques, una sola vuelta: cada tarjeta pasa un poco adelante (`pase-viva`)
+     y vuelve a su lugar, y el panel queda quieto hasta el próximo toque. Ninguna
+     se apaga ni se achica: apagada, frente a la sala, se leía como un juego que
+     no encaja. No toca aria-pressed: esa es la elección de verdad. --- */
   .espera-juego-op { position: relative; }
-  .espera-juegos.pase .espera-juego-op { transition: opacity 0.55s ease, transform 0.55s ease; }
-  .espera-juegos.pase .espera-juego-op.pase-viva { opacity: 1; transform: scale(1.03); z-index: 2; }
-  .espera-juegos.pase .espera-juego-op.pase-atras { opacity: 0.5; transform: scale(0.96); z-index: 1; }
+  .espera-juegos.pase .espera-juego-op { transition: transform 0.55s ease; }
+  .espera-juegos.pase .espera-juego-op.pase-viva { transform: scale(1.03); z-index: 2; }
   @media (prefers-reduced-motion: reduce) { .espera-juegos.pase .espera-juego-op { transition: none; } }
 
-  /* --- El temblor del botón principal de la portada y del par del cierre (estilos-atencion.ts): tras ~8 s
+  /* --- El temblor del botón principal de la portada y del par del cierre (estilos-atencion-temblor.ts): tras ~8 s
      sin interactuar, una sacudida sutil de ~0,5 s con dos vaivenes. --- */
   @keyframes temblor-atencion {
     0%, 100% { transform: none; }
@@ -4344,32 +4382,41 @@
 
   /* --- El destello del pie (estilos-atencion.ts): cada ~4 s un brillo cruza el
      badge en ~0,8 s y se apaga: sin glow permanente. El recorte del marco lo da
-     la propia caja del badge (un ítem flex de `.bar`). --- */
-  footer .bar [data-i="footR"] { position: relative; overflow: clip; }
+     la propia caja del badge (un ítem flex de `.bar`), que aísla su capa: el
+     brillo va detrás de las letras, así el texto se lee siempre. Es amarillo de
+     la marca y no `currentColor`: la tinta del pie es gris, y en el tema claro
+     eso se veía como una mancha gris encima de las letras. Con el show a la
+     vista el JS no lo cruza: el pie queda debajo y no se ve. La mezcla es del 12 %:
+     con más, la tinta del pie baja de 4,5:1 sobre el brillo en el tema oscuro
+     (55 % daba 1,31:1 en oscuro y 4,33:1 en claro; 12 % da 4,60 y 5,13). --- */
+  footer .bar [data-i="footR"] { position: relative; overflow: clip; isolation: isolate; }
   @keyframes destello-atencion { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
   [data-i="footR"].destello::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(100deg, transparent 40%, color-mix(in srgb, currentColor 28%, transparent) 50%, transparent 60%);
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+    background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--yellow) 12%, transparent) 50%, transparent 65%);
     animation: destello-atencion 0.8s ease;
   }
   @media (prefers-reduced-motion: reduce) { [data-i="footR"].destello::after { animation: none; content: none; } }
 
   /* --- El hover vivo de las capturas (estilos-atencion.ts): la captura de la
-     tarjeta bajo el mouse se mueve suave dentro de su marco (Ken Burns) mientras
-     el hover dura, y al salir vuelve. En pantalla táctil no hay hover: todo el
-     bloque vive dentro de (hover: hover). `.juego` ya recorta con overflow
-     hidden; la tarjeta de la portada recorta con hover-vivo. --- */
-  @keyframes ken-burns-atencion {
-    from { transform: scale(1) translate(0, 0); }
-    to { transform: scale(1.06) translate(-1.2%, -1%); }
-  }
-  @media (hover: hover) {
-    .portada-juegos a.hover-vivo { overflow: clip; }
-    .portada-juegos a .pj-img, .juego img { transition: transform 1s ease; }
-    .portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { animation: ken-burns-atencion 7s ease-in-out infinite alternate; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { animation: none; }
+     tarjeta bajo el mouse crece despacio dentro de su marco mientras el hover
+     dura, y al salir vuelve suave desde donde estaba: es una transición, no una
+     animación infinita que se corta. Crece solo la imagen: el borde no va en
+     ella. En juegos.html el borde y el recorte los pone el <picture> (ver
+     `.juego picture`); en la portada el marco lo dibuja la tarjeta encima de la
+     captura, en la misma caja, y la captura se recorta con clip-path a esa caja.
+     La escala sale del punto 40% 35%, y el recorte de cada lado es ese tramo por
+     (1 - 1/1,06), redondeado hacia arriba: 1,99% 3,4% 3,68% 2,27%. Así lo que
+     se ve nunca pisa el aire del marco. En pantalla táctil no hay hover, y con
+     movimiento reducido no se mueve: todo el bloque vive dentro de esta media. --- */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .portada-juegos a { position: relative; }
+    .portada-juegos a::after { content: ""; position: absolute; top: 8px; left: 8px; right: 8px; aspect-ratio: 16 / 9; border: 2px solid var(--ink); pointer-events: none; }
+    .portada-juegos .pj-img { border-color: transparent; }
+    .portada-juegos .pj-img, .juego img { transform-origin: 40% 35%; transition: transform 0.6s ease-out, clip-path 0.6s ease-out; }
+    .portada-juegos .pj-img { clip-path: inset(0); }
+    .portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { transform: scale(1.06); transition-duration: 7s; transition-timing-function: ease-in-out; }
+    .portada-juegos a.hover-vivo .pj-img { clip-path: inset(1.99% 3.4% 3.68% 2.27%); }
   }
 
   /* --- La entrada de la ventana de ingreso (estilos-atencion.ts, wallet-ui.ts):

@@ -1,5 +1,6 @@
 import type { xdr as XdrNs } from "@stellar/stellar-sdk";
 import type { Registro, Resultado, Sello } from "../protocol/verificacion";
+import { senalConPlazo } from "../senal-con-plazo";
 import type { ContratoOficial } from "./oficiales";
 
 /**
@@ -122,7 +123,7 @@ async function consultarUnaVez(url: string, keys: string[], fetchFn: Fetch): Pro
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLedgerEntries", params: { keys } }),
-    signal: AbortSignal.timeout(15_000),
+    signal: senalConPlazo(15_000),
   });
   if (!res.ok) throw new Error(`rpc ${res.status}`);
   const body = (await res.json()) as { result?: { entries?: unknown; latestLedger?: unknown }; error?: { message?: string } };

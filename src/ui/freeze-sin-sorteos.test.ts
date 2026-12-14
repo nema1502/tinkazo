@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 import { errorDeRespuesta } from "../stellar/patrocinador";
 
 /**
@@ -160,6 +161,8 @@ async function esperar(cond: () => boolean, ms = 2_000): Promise<void> {
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+sinIntervalosSueltos();
 
 beforeEach(async () => {
   vi.resetModules();

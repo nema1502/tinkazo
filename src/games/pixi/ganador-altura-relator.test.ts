@@ -9,7 +9,7 @@ import { ENTRADA_RELATOR, escalaMaxRelator, reservaRelator, sobrepasoRelator } f
  */
 
 const escenario = readFileSync(new URL("./stage.ts", import.meta.url), "utf8");
-const despeje = escenario.slice(escenario.indexOf("despejarGanador(cuerpo, holgura = 0) {"), escenario.indexOf("placaBajo: (m) =>"));
+const despeje = escenario.slice(escenario.indexOf("despejarGanador(cuerpo, holgura = 0, opciones: OpcionesDespeje = {}) {"), escenario.indexOf("placaBajo: (m) =>"));
 
 describe("lo que el rebote del relator pasa de su caja final", () => {
   it("la escala más grande del rebote pasa apenas de 1", () => {
