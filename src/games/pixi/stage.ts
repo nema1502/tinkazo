@@ -1,4 +1,8 @@
 import { Application, CanvasSource, Container, Graphics, Sprite, Text, Texture, WebGLRenderer, loadEnvironmentExtensions, type Filter, type TextStyleOptions } from "pixi.js";
+// La política de contenido del sitio (`vercel.json`) no deja evaluar texto como código, y PixiJS arma por defecto con
+// `new Function` lo que sube los uniformes de cada sombreador: sin esto, `app.init` lanza "does not allow unsafe-eval" y
+// todos los juegos caen al motor anterior. Este módulo cambia esas funciones por las mismas sin evaluar texto.
+import "pixi.js/unsafe-eval";
 import { gsap } from "gsap";
 import { avatarColor } from "../../avatar";
 import { $ } from "../../dom";
