@@ -258,6 +258,12 @@ export interface PixiStage {
    */
   placaBajo(m: number): number;
   /**
+   * El borde de abajo del cartel de la corona como se dibujó en el último cuadro, en píxeles de pantalla, o null si no
+   * se ve. Mientras entra con su rebote pasa de `placaBajo`: la ruleta lo mira para que el cartel no le tape el gajo
+   * ganador (issue 507).
+   */
+  cartelBajo(): number | null;
+  /**
    * Dónde está quien gana en la pantalla (la caja de su cuerpo o su agujero y, donde lo lleva al lado, su nombre, en
    * píxeles de la pantalla), para el auditor de emoción: con el golpe de la cámara tiene que quedar entero a la vista y
    * sin el cartel encima. El juego da una función que lo calcula con la cámara de ese cuadro; solo se llama con
@@ -1500,6 +1506,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         ? cartelAlto.ph
         : altoCartelDe(filas, k, 1.2 * letra(LEGIBLE.prin));
       return centroCartel(ph, k, sh(), portrait()) + ph / 2 + 10 * k;
+    },
+    cartelBajo: () => {
+      const b = fondoGanador();
+      return b ? b.y + b.h : null;
     },
     ganadorEn(fn, cuerpo, estado) {
       const T = (window as unknown as { __tinkazo?: { ganador: unknown; cuerpoGanador: unknown; estadoGanador: unknown } }).__tinkazo;

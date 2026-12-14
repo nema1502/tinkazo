@@ -3,6 +3,8 @@ import { MAX_STRETCH } from "../../estiramiento";
 import { cabe, dentro, enPantalla, type Caja, type Zona } from "./encuadre";
 import { ATAQUE_GOLPE, zoomDeEmocion, type Golpe } from "./zoom-emocion";
 import {
+  ALEJA_MAX,
+  BANDA_DEL_GAJO,
   GOLPE_SOSTEN_S,
   GOLPE_VUELTA_S,
   HOLGURA,
@@ -10,19 +12,24 @@ import {
   MEDALLA_EN,
   RITMO_DE_ANTES,
   cajaDeLaRueda,
+  cartelQueViene,
+  gajoDeLaFlecha,
   golpeDeLaCorona,
   radioDeMedalla,
   ritmoDeLaCorona,
+  ritmoSinSaltos,
+  techoDelRebote,
   tomaDeLaCorona,
 } from "./wheel-corona";
 import { wheelInBox } from "./wheel-zoom-final";
 
 /**
  * La corona de la ruleta (issue 507): la cámara llega a la rueda entera en un segundo real y, con varios premios, ninguna
- * medalla queda debajo de la caja del relator. Las pantallas son las medidas en la revisión de producción, cuadro a
- * cuadro con `?pose=wheel` y `?pose=wheel&nw=3`: el radio de la rueda, la unidad, la cámara del cuadro de antes del
- * cartel, el borde de abajo del cartel con uno y con tres premios y el techo de la caja del relator (en el celular, la
- * corona con tres nombres va en tres renglones).
+ * medalla queda debajo de la caja del relator. Las pantallas son las medidas cuadro a cuadro con `?pose=wheel` y
+ * `?pose=wheel&nw=3`: el radio de la rueda, la unidad, dónde queda la rueda de ancho, la cámara del cuadro de antes del
+ * cartel, el borde de abajo del cartel y el techo de la caja del relator con la línea de la corona. En el celular, con
+ * tres nombres, esa línea va en tres renglones; en 1440x900 con la columna de nombres (doce personas), en dos; y en
+ * 1920x1080 la caja con un renglón ya pasa de la franja del relator.
  */
 
 interface Pantalla {
@@ -31,6 +38,8 @@ interface Pantalla {
   sh: number;
   R: number;
   u: number;
+  /** Dónde queda el centro de la rueda de ancho, como lo arma la disposición (a la derecha con la columna de nombres). */
+  cx: number;
   /** Lo que reserva el estadio para el relator (`S.bottom()`), y el techo de verdad de su caja con la línea de la corona. */
   abajo: number;
   techo: number;
@@ -45,14 +54,21 @@ interface Pantalla {
 }
 
 const PANTALLAS: Pantalla[] = [
-  { nombre: "1440x900, tres premios", sw: 1440, sh: 900, R: 325.75, u: 1.25, abajo: 106, techo: 786, placa: 384.3, z0: 2.370064, y0: -254.1, golpe: 0.3, zMax: 0.84, medallas: true },
-  { nombre: "1440x900, un premio", sw: 1440, sh: 900, R: 325.75, u: 1.25, abajo: 106, techo: 786, placa: 335, z0: 2.299999, y0: -254.1, golpe: 0.3, zMax: 0.84, medallas: false },
-  { nombre: "390x844, tres premios", sw: 390, sh: 844, R: 156, u: 0.9286, abajo: 118, techo: 698, placa: 353.5, z0: 1.16763, y0: -111.56, golpe: 0.55, zMax: 0.96, medallas: true },
-  { nombre: "390x844, un premio", sw: 390, sh: 844, R: 156, u: 0.9286, abajo: 118, techo: 758, placa: 295.5, z0: 1.16763, y0: -63.58, golpe: 0.55, zMax: 0.96, medallas: false },
+  { nombre: "1440x900, tres premios", sw: 1440, sh: 900, R: 325.75, u: 1.25, cx: 720, abajo: 106, techo: 786, placa: 384.3, z0: 2.370064, y0: -254.1, golpe: 0.3, zMax: 0.84, medallas: true },
+  { nombre: "1440x900, un premio", sw: 1440, sh: 900, R: 325.75, u: 1.25, cx: 720, abajo: 106, techo: 786, placa: 335, z0: 2.299999, y0: -254.1, golpe: 0.3, zMax: 0.84, medallas: false },
+  { nombre: "1440x900, tres premios con la columna (corona en dos renglones)", sw: 1440, sh: 900, R: 355.5, u: 1.25, cx: 945.5, abajo: 106, techo: 727.2, placa: 384.3, z0: 2.370064, y0: -277.29, golpe: 0.3, zMax: 0.84, medallas: true },
+  { nombre: "1920x1080, un premio", sw: 1920, sh: 1080, R: 407.5, u: 1.5, cx: 960, abajo: 106, techo: 946.1, placa: 402.3, z0: 2.299999, y0: -317.85, golpe: 0.3, zMax: 0.84, medallas: false },
+  { nombre: "1920x1080, tres premios", sw: 1920, sh: 1080, R: 407.5, u: 1.5, cx: 960, abajo: 106, techo: 946.1, placa: 461.9, z0: 2.370064, y0: -317.85, golpe: 0.3, zMax: 0.84, medallas: true },
+  { nombre: "390x844, tres premios", sw: 390, sh: 844, R: 156, u: 0.9286, cx: 195, abajo: 118, techo: 698, placa: 353.5, z0: 1.16763, y0: -111.56, golpe: 0.55, zMax: 0.96, medallas: true },
+  { nombre: "390x844, un premio", sw: 390, sh: 844, R: 156, u: 0.9286, cx: 195, abajo: 118, techo: 758, placa: 295.5, z0: 1.16763, y0: -63.58, golpe: 0.55, zMax: 0.96, medallas: false },
 ];
 
-/** La zona de la corona como la arma `wheel.ts` (`zonaCorona`). */
-const zonaDe = (p: Pantalla): Zona => ({ x0: 8 * p.u, y0: p.placa + 12 * p.u, x1: p.sw - 8 * p.u, y1: Math.min(p.sh - p.abajo - 10 * p.u, p.techo - 4) });
+/** La franja del relator (`S.sh() - S.bottom() - 10u`). */
+const franjaDe = (p: Pantalla): number => p.sh - p.abajo - 10 * p.u;
+/** La zona del gajo de la flecha hasta que la cámara llega, como la arma `wheel.ts` (`zonaDelGajo`): la de siempre. */
+const zonaDelGajo = (p: Pantalla): Zona => ({ x0: 8 * p.u, y0: p.placa + 12 * p.u, x1: p.sw - 8 * p.u, y1: franjaDe(p) });
+/** La zona de la corona como la arma `wheel.ts` (`zonaCorona`): abajo, la franja o el techo de verdad del relator. */
+const zonaDe = (p: Pantalla): Zona => ({ ...zonaDelGajo(p), y1: Math.min(franjaDe(p), p.techo - 4) });
 
 /**
  * Los ritmos que puede tener la ruleta (`paceFactor`: los segundos del ritmo, menos el cartel y la tarjeta, sobre los
@@ -61,33 +77,40 @@ const zonaDe = (p: Pantalla): Zona => ({ x0: 8 * p.u, y0: p.placa + 12 * p.u, x1
  */
 const RITMOS = [13.5 / 17.6, 17 / 17.6, 31.5 / 17.6, 35 / 17.6, 38.5 / 17.6, MAX_STRETCH];
 
+interface Cuadro {
+  t: number;
+  s: number;
+  x: number;
+  y: number;
+}
+
 /**
  * La corona cuadro a cuadro, de a 1/64 s real como los auditores, con las cuentas de `camera.ts`: el objetivo se alcanza
  * como `update` (un paso de `1 - e^(-ritmo·dt)`), el golpe sale de `zoomDeEmocion` y lo protegido se cuida como
- * `respetar` (con `dentro`). Arriba, el gajo de la flecha desde el golpe; desde `LLEGA_S`, la rueda entera. `antes`
- * corre la corona de antes: el golpe de 0,6 y 1,1 s de juego, a ritmo 6 de juego, sobre la rueda de siempre.
+ * `respetar` (con `dentro`). Hasta `LLEGA_S`, el gajo de la flecha en su zona de siempre; desde ahí, la rueda entera. El
+ * ritmo, pasado el cuadro del cartel, frenado con `ritmoSinSaltos`, como en `wheel.ts`. `antes` corre la corona de antes
+ * del issue 507: el golpe de 0,6 y 1,1 s de juego, a ritmo 6 de juego, sobre la rueda de siempre.
  */
-function corona(p: Pantalla, f: number, antes = false): { t: number; s: number; x: number; y: number }[] {
+function corona(p: Pantalla, f: number, antes = false): Cuadro[] {
   const zona = zonaDe(p);
   const dt = 1 / 64 / f;
-  const vieja = antes ? wheelInBox({ ...p, cx: p.sw / 2 }, p.placa + 10 * p.u, p.sh - p.abajo - 10 * p.u, p.zMax, false) : null;
-  const toma = vieja ?? tomaDeLaCorona({ ...p, cx: p.sw / 2 }, cajaDeLaRueda(p.R, p.u, true, p.medallas), zona, p.zMax);
+  const vieja = antes ? wheelInBox(p, p.placa + 10 * p.u, franjaDe(p), p.zMax, false) : null;
+  const toma = vieja ?? tomaDeLaCorona(p, cajaDeLaRueda(p.R, p.u, true, p.medallas), zona, p.zMax);
   const gc = golpeDeLaCorona(f);
   const golpe: Golpe = antes ? { t0: 0, amt: p.golpe, hold: 0.6, vuelta: 1.1 } : { t0: 0, amt: p.golpe, hold: gc.sosten, vuelta: gc.vuelta };
-  const cuña: Caja = { x: -0.2 * p.R, y: -1.02 * p.R, w: 0.4 * p.R, h: 0.62 * p.R };
-  const zonaCuña = antes ? { ...zona, y1: p.sh - p.abajo - 10 * p.u } : zona;
-  let x = 0, y = p.y0, zoom = p.z0, reloj = 0;
-  const filas: { t: number; s: number; x: number; y: number }[] = [];
+  let x = 0, y = p.y0, zoom = p.z0, reloj = 0, escala = p.z0;
+  const filas: Cuadro[] = [];
   for (let i = 0; i <= 3 * 64; i++) {
     const real = i / 64;
-    const ritmo = antes ? 6 : ritmoDeLaCorona(real, f);
+    let ritmo = antes ? 6 : ritmoDeLaCorona(real, f);
+    if (!antes && i > 0) ritmo = ritmoSinSaltos(ritmo, zoom, toma.z, escala, zoomDeEmocion(reloj + dt, null, golpe), dt, f);
     const k = 1 - Math.exp(-ritmo * dt);
     x += (toma.x - x) * k;
     y += (toma.y - y) * k;
     zoom += (toma.z - zoom) * k;
     reloj += dt;
     let s = zoom * (1 + zoomDeEmocion(reloj, null, golpe));
-    const guardia = !antes && real >= LLEGA_S ? { caja: cajaDeLaRueda(p.R, p.u, false, p.medallas), zona } : { caja: cuña, zona: zonaCuña };
+    const guardia = !antes && real >= LLEGA_S ? { caja: cajaDeLaRueda(p.R, p.u, false, p.medallas), zona } : { caja: gajoDeLaFlecha(p.R), zona: zonaDelGajo(p) };
     const v = dentro(guardia.caja, guardia.zona, { x, y, z: s }, p.sw, p.sh);
     if (v.z < s) {
       zoom *= v.z / s;
@@ -95,26 +118,27 @@ function corona(p: Pantalla, f: number, antes = false): { t: number; s: number; 
     }
     x = v.x;
     y = v.y;
+    escala = s;
     filas.push({ t: real, s, x, y });
   }
   return filas;
 }
 
 /** La rueda (el aro y las medallas, sin la sombra) en la pantalla, con la cámara de un cuadro. */
-const ruedaEn = (p: Pantalla, c: { s: number; x: number; y: number }): Caja => enPantalla(cajaDeLaRueda(p.R, p.u, false, p.medallas), { x: c.x, y: c.y, z: c.s }, p.sw, p.sh);
+const ruedaEn = (p: Pantalla, c: Cuadro): Caja => enPantalla(cajaDeLaRueda(p.R, p.u, false, p.medallas), { x: c.x, y: c.y, z: c.s }, p.sw, p.sh);
 
 /** Si la rueda entera queda encima del techo de la caja del relator, debajo del cartel y adentro de la pantalla. */
-function entera(p: Pantalla, c: { s: number; x: number; y: number }): boolean {
+function entera(p: Pantalla, c: Cuadro): boolean {
   const b = ruedaEn(p, c);
   return b.y + b.h <= p.techo + 1e-6 && b.y >= zonaDe(p).y0 - 1e-6 && b.x >= -1e-6 && b.x + b.w <= p.sw + 1e-6;
 }
 
-/** El mayor cambio de escala entre dos cuadros seguidos, desde el cuadro `desde`. */
-const mayorCambio = (filas: { s: number }[], desde = 1): number => {
-  let peor = 0;
-  for (let i = Math.max(1, desde); i < filas.length; i++) peor = Math.max(peor, Math.abs((filas[i] as { s: number }).s / (filas[i - 1] as { s: number }).s - 1));
-  return peor;
-};
+/** El cambio de escala de cada cuadro contra el anterior (el primero, contra la cámara de antes del cartel). */
+const cambios = (p: Pantalla, filas: Cuadro[]): number[] => filas.map((c, i) => c.s / (i ? (filas[i - 1] as Cuadro).s : p.z0) - 1);
+/** El mayor cambio de escala entre dos cuadros seguidos, sin contar el del cartel. */
+const mayorCambio = (p: Pantalla, filas: Cuadro[]): number => Math.max(...cambios(p, filas).slice(1).map(Math.abs));
+/** Lo más que puede alejarse la escena en un cuadro de 1/64 s. */
+const ALEJA_POR_CUADRO = 1 - Math.exp(-ALEJA_MAX / 64);
 
 describe("el golpe de la corona dura en segundos reales", () => {
   it("con cualquier ritmo del selector, termina antes de que la cámara llegue", () => {
@@ -144,8 +168,61 @@ describe("el golpe de la corona dura en segundos reales", () => {
         previo = r;
       }
       expect(ritmoDeLaCorona(0, f) / f).toBeGreaterThanOrEqual(3);
-      expect(ritmoDeLaCorona(LLEGA_S, f) / f).toBeGreaterThanOrEqual(7 - 1e-9);
+      expect(ritmoDeLaCorona(LLEGA_S, f) / f).toBeGreaterThanOrEqual(14 - 1e-9);
     }
+  });
+});
+
+describe("el freno de la cámara", () => {
+  const dt = 1 / 64 / (35 / 17.6);
+  const f = 35 / 17.6;
+
+  it("sin peligro de alejarse de más, deja el ritmo como está", () => {
+    expect(ritmoSinSaltos(9, 1.01, 1, 1.01, 0, dt, f)).toBe(9);
+    // Acercarse no se frena: el golpe entra como siempre.
+    expect(ritmoSinSaltos(9, 0.8, 1.2, 0.8, 0.3, dt, f)).toBe(9);
+  });
+
+  it("si la escena se alejaría de más, la frena justo en ALEJA_MAX por segundo real", () => {
+    const zoom = 2, destino = 0.5, escala = 2.2, golpe = 0.1;
+    const r = ritmoSinSaltos(40, zoom, destino, escala, golpe, dt, f);
+    expect(r).toBeLessThan(40);
+    const siguiente = (zoom + (destino - zoom) * (1 - Math.exp(-r * dt))) * (1 + golpe);
+    expect(Math.log(escala / siguiente)).toBeCloseTo(ALEJA_MAX * dt * f, 9);
+  });
+
+  it("si el golpe solo ya la aleja de más, la cámara se queda quieta, sin ritmo negativo", () => {
+    expect(ritmoSinSaltos(40, 1, 0.5, 1.5, 0, dt, f)).toBe(0);
+  });
+
+  it("el freno va en segundos reales: con cuadros más largos se aleja lo mismo por segundo", () => {
+    const zoom = 2, destino = 0.5;
+    for (const dtReal of [1 / 120, 1 / 64, 1 / 60, 1 / 30]) {
+      const dtJuego = dtReal / f;
+      const r = ritmoSinSaltos(60, zoom, destino, zoom, 0, dtJuego, f);
+      const siguiente = zoom + (destino - zoom) * (1 - Math.exp(-r * dtJuego));
+      expect(Math.log(zoom / siguiente) / dtReal).toBeCloseTo(ALEJA_MAX, 9);
+    }
+  });
+});
+
+describe("el cartel que rebota no tapa el gajo ganador", () => {
+  it("el borde del cartel en el cuadro que viene: suma lo que bajó, hasta un tope, y no resta lo que subió", () => {
+    expect(cartelQueViene(null, null, 10)).toBeNull();
+    expect(cartelQueViene(300, null, 10)).toBeNull();
+    expect(cartelQueViene(null, 300, 10)).toBe(300);
+    expect(cartelQueViene(296, 300, 10)).toBe(304);
+    expect(cartelQueViene(280, 300, 10)).toBe(310);
+    expect(cartelQueViene(305, 300, 10)).toBe(300);
+  });
+
+  it("sin cartel no cambia nada; con cartel, la banda del gajo (desde 0,95 R) queda debajo de su borde con el margen", () => {
+    expect(techoDelRebote(null, 1, 300, 2)).toBe(-Infinity);
+    const R = 325.75, escala = 0.8, cartel = 420, margen = 2.5;
+    const techo = techoDelRebote(cartel, escala, R, margen);
+    // La guardia pone el borde de arriba del gajo de la flecha (1,02 R) en el techo: la banda queda debajo del cartel.
+    const banda = techo + (gajoDeLaFlecha(R).y + BANDA_DEL_GAJO * R) * -escala;
+    expect(banda).toBeCloseTo(cartel + margen, 9);
   });
 });
 
@@ -180,7 +257,7 @@ describe("la caja de la rueda en la corona", () => {
     for (const p of PANTALLAS) {
       const zona = zonaDe(p);
       const caja = cajaDeLaRueda(p.R, p.u, true, p.medallas);
-      const v = tomaDeLaCorona({ ...p, cx: p.sw / 2 }, caja, zona, p.zMax);
+      const v = tomaDeLaCorona(p, caja, zona, p.zMax);
       const b = enPantalla(caja, v, p.sw, p.sh);
       expect(v.z).toBeLessThanOrEqual(p.zMax);
       expect(v.z).toBeCloseTo(Math.min(p.zMax, cabe(caja, zona) * (1 - HOLGURA)), 9);
@@ -218,29 +295,42 @@ describe("la corona, cuadro a cuadro", () => {
 
     it(`${p.nombre}: antes no llegaba en el primer segundo`, () => {
       const filas = corona(p, 35 / 17.6, true);
-      expect(entera(p, filas[64] as { s: number; x: number; y: number })).toBe(false);
+      expect(entera(p, filas[64] as Cuadro)).toBe(false);
     });
 
-    it(`${p.nombre}: el golpe se sigue sintiendo y ningún cuadro cambia más que en la corona de antes`, () => {
+    it(`${p.nombre}: el cuadro del cartel no salta más que antes`, () => {
       for (const f of RITMOS) {
-        const nueva = corona(p, f);
-        const vieja = corona(p, f, true);
-        // El cuadro del cartel es casi el mismo: el gajo de la flecha protegido desde el golpe, y el golpe que entra.
-        expect(Math.abs((nueva[0] as { s: number }).s / (vieja[0] as { s: number }).s - 1)).toBeLessThan(0.002);
-        // Con el cuadro de antes del cartel, el mayor cambio de escala entre dos cuadros no pasa del de la corona de antes.
-        const conElDeAntes = (filas: { s: number }[]): number => Math.max(Math.abs((filas[0] as { s: number }).s / p.z0 - 1), mayorCambio(filas));
-        expect(conElDeAntes(nueva), `ritmo ${f.toFixed(2)}`).toBeLessThanOrEqual(conElDeAntes(vieja) + 1e-9);
-        // El golpe se ve: en el primer medio segundo de juego la rueda se acerca casi tanto como antes.
-        const pico = (filas: { t: number; s: number }[]): number => Math.max(...filas.filter((x) => x.t <= 0.5 * f).map((x) => x.s));
-        expect(pico(nueva), `ritmo ${f.toFixed(2)}`).toBeGreaterThanOrEqual(pico(vieja) * 0.97);
+        const nueva = cambios(p, corona(p, f));
+        const vieja = cambios(p, corona(p, f, true));
+        // El gajo de la flecha protegido en la misma zona y el golpe que entra igual: el mismo cuadro, o casi.
+        expect(Math.abs((1 + (nueva[0] as number)) / (1 + (vieja[0] as number)) - 1), `ritmo ${f.toFixed(2)}`).toBeLessThan(0.002);
+        expect(Math.abs(nueva[0] as number), `ritmo ${f.toFixed(2)}`).toBeLessThanOrEqual(Math.abs(vieja[0] as number) + 1e-9);
+      }
+    });
+
+    it(`${p.nombre}: pasado el cartel, la escena nunca se aleja más que ALEJA_MAX y el golpe no acerca más rápido que antes`, () => {
+      for (const f of RITMOS) {
+        const nueva = cambios(p, corona(p, f)).slice(1);
+        const vieja = cambios(p, corona(p, f, true)).slice(1);
+        expect(Math.max(...nueva.map((c) => -c)), `ritmo ${f.toFixed(2)}`).toBeLessThanOrEqual(ALEJA_POR_CUADRO + 1e-9);
+        expect(Math.max(...nueva), `ritmo ${f.toFixed(2)}`).toBeLessThanOrEqual(Math.max(0, ...vieja) + 1e-9);
+      }
+    });
+
+    it(`${p.nombre}: el golpe se sigue sintiendo`, () => {
+      for (const f of RITMOS) {
+        // En el primer medio segundo de juego la rueda se acerca casi tanto como antes.
+        const pico = (filas: Cuadro[]): number => Math.max(...filas.filter((x) => x.t <= 0.5 * f).map((x) => x.s));
+        expect(pico(corona(p, f)), `ritmo ${f.toFixed(2)}`).toBeGreaterThanOrEqual(pico(corona(p, f, true)) * 0.97);
       }
     });
   }
 
-  it("en el escritorio, con el ritmo normal o el épico, pasado el cuadro del cartel la rueda se aleja sin cambiar más de 3,5 % entre dos cuadros", () => {
-    // Llega en un segundo y no en más de tres: se aleja más rápido que antes (que cambiaba de 2,3 a 2,8 % por cuadro), con
-    // la cámara cada vez más seca y sin saltos. En el rápido la cámara ya llegaba así de seca y queda como estaba.
-    for (const p of PANTALLAS.filter((x) => x.sw > x.sh)) for (const f of RITMOS.filter((x) => x > 1.5)) expect(mayorCambio(corona(p, f)), `${p.nombre}, ritmo ${f.toFixed(2)}`).toBeLessThan(0.035);
+  it("en el escritorio, con el ritmo normal, ningún cuadro pasado el del cartel cambia más que lo que cambiaba antes", () => {
+    for (const p of PANTALLAS.filter((x) => x.sw > x.sh)) {
+      const f = 35 / 17.6;
+      expect(mayorCambio(p, corona(p, f)), p.nombre).toBeLessThanOrEqual(mayorCambio(p, corona(p, f, true)) + 1e-9);
+    }
   });
 
   it("es determinista: la misma corona da los mismos cuadros", () => {

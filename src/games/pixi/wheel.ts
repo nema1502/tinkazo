@@ -14,10 +14,11 @@ import { W0 } from "./wheel-motion";
 import { MARCA_PRIMERO, extraRuleta, girosDeLaRuleta } from "./ruleta-giros";
 import { azarDelLugar, planDeLaCadena, planGiro, ruedaDe, unidadDe, type PlanDeGiro } from "./wheel-lugares";
 import { wheelFinalView, wheelInBox, wheelSelectedBody } from "./wheel-zoom-final";
-import { LLEGA_S, MEDALLA_EN, cajaDeLaRueda, golpeDeLaCorona, radioDeMedalla, ritmoDeLaCorona, tomaDeLaCorona } from "./wheel-corona";
+import { BANDA_DEL_GAJO, LLEGA_S, MEDALLA_EN, cajaDeLaRueda, cartelQueViene, gajoDeLaFlecha, golpeDeLaCorona, radioDeMedalla, ritmoDeLaCorona, ritmoSinSaltos, techoDelRebote, tomaDeLaCorona } from "./wheel-corona";
 import { respuestasDeLaCadena, respuestasRuleta } from "./wheel-nino";
 import { CREAM, INK, YELLOW, contorno, mountPixi, type PixiStage } from "./stage";
 import type { Zona } from "./encuadre";
+import { zoomDeEmocion, type Golpe } from "./zoom-emocion";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
@@ -757,6 +758,14 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   let buildTick = 0;
   let cur = personOf(Math.floor(primero.startSeg));
   let flash = 0, bump = 0, didCrown = false;
+  /**
+   * La corona, para la cámara (`wheel-corona.ts`): la hora del cuadro del cartel (ese cuadro queda como siempre), el golpe
+   * tal como se le pidió a la cámara (para saber cuánto acerca en el cuadro que viene) y el borde del cartel del cuadro
+   * anterior, para saber hacia dónde va mientras rebota.
+   */
+  let coronaEn = Infinity;
+  let golpeCorona: Golpe | null = null;
+  let cartelAntes: number | null = null;
   /** Los sonidos que suenan un poco después: se cancelan al cerrar el estadio. */
   const pendientes: ReturnType<typeof setTimeout>[] = [];
   const luego = (fn: () => void, ms: number): void => {
@@ -858,13 +867,24 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
    * línea de la corona va en tres renglones y la caja sube casi 30 px sobre la franja.
    */
   const zonaCorona = (): Zona => {
-    const u = G.u;
     const techo = relator?.textContent ? relator.offsetTop - 4 : Infinity;
-    return { x0: 8 * u, y0: S.placaBajo(winners.length) + 12 * u, x1: S.sw() - 8 * u, y1: Math.min(S.sh() - S.bottom() - 10 * u, techo) };
+    return { ...zonaDelGajo(), y1: Math.min(S.sh() - S.bottom() - 10 * G.u, techo) };
+  };
+  /**
+   * Dónde queda el gajo de la flecha desde el golpe hasta que la cámara llega: la zona de siempre, con la franja del
+   * relator abajo. En el cuadro del cartel la cámara todavía está en el primer plano de la flecha y lo que cambia la guardia
+   * entra de una vez: con el techo de verdad de una frase de dos renglones, ese cuadro saltaba más que antes (de 26,8 a
+   * 38 % en 1440x900 con la columna de nombres, comprobación del issue 507). El techo de verdad entra por la toma, que la
+   * cámara suaviza, y por la guardia de la rueda entera.
+   */
+  const zonaDelGajo = (): Zona => {
+    const u = G.u;
+    return { x0: 8 * u, y0: S.placaBajo(winners.length) + 12 * u, x1: S.sw() - 8 * u, y1: S.sh() - S.bottom() - 10 * u };
   };
   function crowned(): void {
     if (didCrown) return;
     didCrown = true;
+    coronaEn = tAll;
     cur = V.plan.unidad;
     S.say(T[getLang()].cWin(winnersLabel(names, winners), winners.length > 1), 1);
     fanfare();
@@ -877,8 +897,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // cartel y encima del relator con cualquier acercamiento: la cámara se corre lo justo (nunca antes del golpe:
     // protegerlo antes lo delataría).
     const golpe = golpeDeLaCorona(f || paceFactor());
-    S.mark("golpe", cam.golpe(G.alto ? 0.55 : 0.3, golpe.sosten, golpe.vuelta).toFixed(3));
-    cam.proteger({ x: -0.2 * G.R, y: -1.02 * G.R, w: 0.4 * G.R, h: 0.62 * G.R }, zonaCorona());
+    const amt = G.alto ? 0.55 : 0.3;
+    const t0 = cam.golpe(amt, golpe.sosten, golpe.vuelta);
+    golpeCorona = { t0, amt, hold: golpe.sosten, vuelta: golpe.vuelta };
+    S.mark("golpe", t0.toFixed(3));
+    cam.proteger(gajoDeLaFlecha(G.R), zonaDelGajo());
     camBeat("crown");
   }
   /**
@@ -1120,8 +1143,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   /** Solo el gajo donde aterrizó la flecha en el giro en curso y la flecha física, sin aro ni halo. */
   const selectedBody = (world: boolean) => wheelSelectedBody(segG[V.plan.winSeg]!, pointer, world ? S.scene : undefined);
 
-  /** La cámara: pegada al cubo al armar, abierta al girar, encima del puntero al frenar. */
-  function direct(): void {
+  /** La cámara: pegada al cubo al armar, abierta al girar, encima del puntero al frenar. `dt` es el paso de este cuadro. */
+  function direct(dt: number): void {
     const rest = restView();
     const R = G.R;
     const u = G.u;
@@ -1155,13 +1178,25 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         // dura tres (`wheel-corona.ts`): hasta el 13 de diciembre de 2026 iba en la hora del juego, que con el ritmo
         // normal corre a la mitad de la real, y con varios premios la caja tapaba la medalla de alguno casi todo el
         // cartel (issue 507). Desde que llega, la rueda entera, con el aro y las medallas, queda protegida en esa zona:
-        // ni el sacudón la mete debajo del cartel o de la caja.
+        // ni el sacudón la mete debajo del cartel o de la caja. Pasado el cuadro del cartel, la escena nunca se aleja más
+        // rápido que `ALEJA_MAX`: llega igual antes del segundo, sin tirones.
         const fr = f || paceFactor();
         const real = (tAll - tCorona) * fr;
         const zona = zonaCorona();
         const c = tomaDeLaCorona({ ...G, sw: S.sw(), sh: S.sh() }, cajaDeLaRueda(R, u, true, conMarcas), zona, G.alto ? 0.96 : 0.84);
-        cam.lookAt(c.x, c.y, c.z, ritmoDeLaCorona(real, fr));
+        const escala = S.scene.scale.x;
+        let ritmoCam = ritmoDeLaCorona(real, fr);
+        if (tAll > coronaEn) ritmoCam = ritmoSinSaltos(ritmoCam, cam.zoom, c.z, escala, golpeCorona ? zoomDeEmocion(cam.tiempo + dt, null, golpeCorona) : 0, dt, fr);
+        cam.lookAt(c.x, c.y, c.z, ritmoCam);
+        // Hasta que llega, el gajo de la flecha en su zona de siempre, y debajo del cartel de verdad mientras rebota.
+        const cartel = S.cartelBajo();
+        const borde = cartelQueViene(cartelAntes, cartel, 8 * u);
+        cartelAntes = cartel;
         if (real >= LLEGA_S) cam.proteger(cajaDeLaRueda(R, u, false, conMarcas), zona);
+        else {
+          const gajo = zonaDelGajo();
+          cam.proteger(gajoDeLaFlecha(R), { ...gajo, y0: Math.max(gajo.y0, techoDelRebote(borde, escala, R, 2 * u)) });
+        }
       }
     } else if (V.k > 0 && hl < ti.wind) {
       // El anuncio del premio que sigue: la cámara vuelve al reposo.
@@ -1388,7 +1423,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const sw = S.sw(), sh = S.sh();
     const z = cam.toScreen(1, 0, sw, sh).x - cam.toScreen(0, 0, sw, sh).x;
     // La rueda está en el origen del mundo; la cámara es la que la lleva adonde manda la disposición.
-    const a = cam.toScreen(0, -G.R * 0.95, sw, sh), b = cam.toScreen(0, -G.R * 0.4, sw, sh);
+    // La banda de 0,95 R a 0,4 R: la que la corona cuida del cartel mientras rebota (`BANDA_DEL_GAJO`, `wheel-corona.ts`).
+    const a = cam.toScreen(0, -G.R * BANDA_DEL_GAJO, sw, sh), b = cam.toScreen(0, -G.R * 0.4, sw, sh);
     const ancho = G.R * 0.34 * z;
     return { x: a.x - ancho / 2, y: a.y, w: ancho, h: b.y - a.y };
   }, () => (v3 ? null : selectedBody(false)), () => ({ activa: didCrown, tiempo: tAll - tCorona, fase: "wheel-final" }));
@@ -1452,7 +1488,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // En el primer plano se mide el gajo con el giro, la salida del disco y la flexión de la flecha de ESTE cuadro.
     const final = finalApaisado();
     if (final) draw(w, now, dt);
-    direct();
+    direct(dt);
     cam.update(dt);
     cam.apply(S.scene, S.sw(), S.sh(), now);
     // El cartel y el relator ya están puestos: el estadio separa el gajo y la flecha y deja el nombre completo a la vista.
