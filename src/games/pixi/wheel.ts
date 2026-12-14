@@ -14,8 +14,10 @@ import { W0 } from "./wheel-motion";
 import { MARCA_PRIMERO, extraRuleta, girosDeLaRuleta } from "./ruleta-giros";
 import { azarDelLugar, planDeLaCadena, planGiro, ruedaDe, unidadDe, type PlanDeGiro } from "./wheel-lugares";
 import { wheelFinalView, wheelInBox, wheelSelectedBody } from "./wheel-zoom-final";
+import { LLEGA_S, MEDALLA_EN, cajaDeLaRueda, golpeDeLaCorona, radioDeMedalla, ritmoDeLaCorona, tomaDeLaCorona } from "./wheel-corona";
 import { respuestasDeLaCadena, respuestasRuleta } from "./wheel-nino";
 import { CREAM, INK, YELLOW, contorno, mountPixi, type PixiStage } from "./stage";
+import type { Zona } from "./encuadre";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import { decisivo as momentoDecisivo } from "./decisivo";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
@@ -543,11 +545,12 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     medallas = [];
     capaMarca = conMarcas ? new Container() : null;
     if (capaMarca) {
-      const radio = Math.max(R * 0.07, 11 * u, 9);
+      // El radio y el lugar de `wheel-corona.ts`: la corona encuadra la rueda con sus medallas enteras.
+      const radio = radioDeMedalla(R, u);
       const enGajo = (capa: Container, seg: number, corrido: number, numero: number, persona: number, vuelta: Vuelta | null): void => {
         const { cont: m, num } = medalla(numero, radio);
         const mid = seg * A - Math.PI / 2 + A / 2 + corrido;
-        m.position.set(Math.cos(mid) * R * 0.94, Math.sin(mid) * R * 0.94);
+        m.position.set(Math.cos(mid) * R * MEDALLA_EN, Math.sin(mid) * R * MEDALLA_EN);
         // Las cintas apuntan al centro; el número se endereza en cada cuadro (`pintarGajos`).
         m.rotation = mid + Math.PI / 2;
         m.visible = false;
@@ -846,6 +849,19 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     if (b.kind === "shake") cam.shake(b.strength * G.u);
     else if (b.kind === "punch" || b.kind === "push") cam.punch(b.strength);
   }
+  /** La caja del relator, medida de verdad: una frase larga la hace crecer hacia arriba. */
+  const relator = document.getElementById("commentary");
+  /**
+   * Dónde va la rueda en la corona, en la pantalla: debajo del cartel, encima de la caja del relator y lejos de los
+   * costados. Abajo cuenta la franja del relator o, si la frase de la corona la hizo crecer más que ella, su borde de
+   * arriba de verdad (`offsetTop`, sin el acercamiento con que entra cada frase): en un celular, con tres nombres, la
+   * línea de la corona va en tres renglones y la caja sube casi 30 px sobre la franja.
+   */
+  const zonaCorona = (): Zona => {
+    const u = G.u;
+    const techo = relator?.textContent ? relator.offsetTop - 4 : Infinity;
+    return { x0: 8 * u, y0: S.placaBajo(winners.length) + 12 * u, x1: S.sw() - 8 * u, y1: Math.min(S.sh() - S.bottom() - 10 * u, techo) };
+  };
   function crowned(): void {
     if (didCrown) return;
     didCrown = true;
@@ -855,10 +871,14 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     luego(() => beep(note(17), 0.12, "triangle", 0.045), 520);
     luego(() => beep(note(19), 0.12, "triangle", 0.035), 700);
     // En un celular la rueda entera ya llena la pantalla y el golpe de 0,3 llegaba a 1,4 veces el plano general (se pide
-    // 1,6): sube a 0,55. El gajo ganador, debajo de la flecha, queda entero debajo del cartel y encima del relator con
-    // cualquier acercamiento: la cámara se corre lo justo (nunca antes del golpe: protegerlo antes lo delataría).
-    S.mark("golpe", cam.golpe(G.alto ? 0.55 : 0.3, 0.6, 1.1).toFixed(3));
-    cam.proteger({ x: -0.2 * G.R, y: -1.02 * G.R, w: 0.4 * G.R, h: 0.62 * G.R }, { x0: 8 * G.u, y0: S.placaBajo(winners.length) + 12 * G.u, x1: S.sw() - 8 * G.u, y1: S.sh() - S.bottom() - 10 * G.u });
+    // 1,6): sube a 0,55. Entra como siempre, pero se sostiene y vuelve en segundos reales (`wheel-corona.ts`): en la hora
+    // del juego, que con el ritmo normal corre a la mitad de la real, duraba casi todo el cartel y la caja del relator
+    // tapaba la parte de abajo de la rueda (issue 507). El gajo ganador, debajo de la flecha, queda entero debajo del
+    // cartel y encima del relator con cualquier acercamiento: la cámara se corre lo justo (nunca antes del golpe:
+    // protegerlo antes lo delataría).
+    const golpe = golpeDeLaCorona(f || paceFactor());
+    S.mark("golpe", cam.golpe(G.alto ? 0.55 : 0.3, golpe.sosten, golpe.vuelta).toFixed(3));
+    cam.proteger({ x: -0.2 * G.R, y: -1.02 * G.R, w: 0.4 * G.R, h: 0.62 * G.R }, zonaCorona());
     camBeat("crown");
   }
   /**
@@ -1121,19 +1141,28 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       ? enCaja(grupos ? S.top() + 8 * u : plateBox.y + plateBox.h + 12 * u, grupos ? panelTop - 10 * u : cajaArriba, closeZoom(), true)
       : null;
     if (tAll >= tCorona) {
-      // Con el ganador, la rueda entera entre el cartel, que sale arriba al
-      // centro, y la caja del relator: el gajo ganador queda arriba, bajo la
-      // flecha, y no lo tapa el cartel. Antes bajaba un 17 % de la pantalla y
-      // la caja le tapaba la parte de abajo (revisión visual, 21 de octubre de
-      // 2026). Llega en un segundo: el cartel dura tres, y al ritmo de antes la
-      // rueda recién terminaba de abrirse cuando el estadio se cerraba.
-      // En la pantalla baja apaisada, el gajo elegido y la flecha de cerca (`wheel-zoom-final.ts`).
-      const final = finalApaisado();
-      const body = final ? selectedBody(true) : { x: -0.2 * R, y: -1.02 * R, w: 0.4 * R, h: 0.62 * R };
-      const safe = { x0: 8 * u, y0: S.placaBajo(winners.length) + 10 * u, x1: S.sw() - 8 * u, y1: cajaArriba };
-      const c = final ? wheelFinalView({ ...G, sw: S.sw(), sh: S.sh() }, G.alto, body, safe) : enCaja(safe.y0, safe.y1, G.alto ? 0.96 : 0.84, false);
-      if (final) cam.proteger(body, safe);
-      cam.lookAt(c.x, c.y, c.z, 6);
+      if (finalApaisado()) {
+        // En la pantalla baja apaisada, el gajo elegido y la flecha de cerca (`wheel-zoom-final.ts`).
+        const body = selectedBody(true);
+        const safe = { x0: 8 * u, y0: S.placaBajo(winners.length) + 10 * u, x1: S.sw() - 8 * u, y1: cajaArriba };
+        const c = wheelFinalView({ ...G, sw: S.sw(), sh: S.sh() }, G.alto, body, safe);
+        cam.proteger(body, safe);
+        cam.lookAt(c.x, c.y, c.z, 6);
+      } else {
+        // Con el ganador, la rueda entera entre el cartel, que sale arriba al centro, y la caja del relator: el gajo
+        // ganador queda arriba, bajo la flecha, y no lo tapa el cartel. Antes bajaba un 17 % de la pantalla y la caja le
+        // tapaba la parte de abajo (revisión visual, 21 de octubre de 2026). Llega en un segundo real, porque el cartel
+        // dura tres (`wheel-corona.ts`): hasta el 13 de diciembre de 2026 iba en la hora del juego, que con el ritmo
+        // normal corre a la mitad de la real, y con varios premios la caja tapaba la medalla de alguno casi todo el
+        // cartel (issue 507). Desde que llega, la rueda entera, con el aro y las medallas, queda protegida en esa zona:
+        // ni el sacudón la mete debajo del cartel o de la caja.
+        const fr = f || paceFactor();
+        const real = (tAll - tCorona) * fr;
+        const zona = zonaCorona();
+        const c = tomaDeLaCorona({ ...G, sw: S.sw(), sh: S.sh() }, cajaDeLaRueda(R, u, true, conMarcas), zona, G.alto ? 0.96 : 0.84);
+        cam.lookAt(c.x, c.y, c.z, ritmoDeLaCorona(real, fr));
+        if (real >= LLEGA_S) cam.proteger(cajaDeLaRueda(R, u, false, conMarcas), zona);
+      }
     } else if (V.k > 0 && hl < ti.wind) {
       // El anuncio del premio que sigue: la cámara vuelve al reposo.
       cam.lookAt(rest.x, rest.y, 1, ritmo(2.5));
