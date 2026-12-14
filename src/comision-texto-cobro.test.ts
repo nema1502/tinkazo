@@ -6,6 +6,7 @@ import { CENTAVO, DOLAR, comisionDe } from "./campana/comision";
 import { type EntradaDeComision, estadoDeComision } from "./campana/comision-panel";
 import { comisionDelArmado, costoDeLaCampana } from "./campana/crear/costo";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
+import { enviosDe } from "./campana/personas-dolares";
 import { comisionTexto, pintarLaComision, premiosDelEjemplo } from "./comision-texto";
 import { costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { T, onLangChange, setLang } from "./i18n";
@@ -46,6 +47,8 @@ const enTexto = (stroops: bigint, idioma: "es" | "en"): string => {
 };
 
 /** Lo que pide cargar el panel de la sala para esos premios: lo que hace `estadoDeComision` con el saldo en cero. */
+const deLaCampana = (premios: bigint[]): { identidad: "persona"; premios: bigint[] } => ({ identidad: "persona", premios });
+
 function loQuePideElPanel(premios: bigint[], comision: bigint, costo: bigint): bigint {
   const entrada: EntradaDeComision = {
     red: { tipo: "no-pagada", suma: 0n },
@@ -60,7 +63,8 @@ function loQuePideElPanel(premios: bigint[], comision: bigint, costo: bigint): b
     comision,
     umbral: comision - costo,
     costo,
-    envios: costo * BigInt(premios.length),
+    // Los envíos los saca el código que cobra (`enviosDe`), con una campaña de personas con dólares armada con los premios del ejemplo.
+    envios: enviosDe(deLaCampana(premios), costo),
     portero: "atiende",
     rechazos: 0,
   };
@@ -85,10 +89,19 @@ describe.each(CONFIGURACIONES)("el ejemplo, $nombre", ({ env }) => {
     const monto = Number(premios[0]) / Number(DOLAR);
     const servicio = comisionDelArmado({ pb: cfg.pb, minimo: cfg.minimo })?.({ monto, ganan: premios.length });
     expect(servicio).not.toBeNull();
-    const envios = (Number(cfg.costo) / Number(DOLAR)) * premios.length;
+    const envios = Number(enviosDe(deLaCampana(premios), cfg.costo)) / Number(DOLAR);
     const costo = costoDeLaCampana({ premios: { monto, ganan: premios.length }, comision: servicio ?? null, envios });
     const enCentavos = BigInt(Math.round(costo.total * 100)) * CENTAVO;
     expect(comisionTexto("es", env)?.e).toBe(enTexto(enCentavos, "es"));
+  });
+
+  it("el envío solo se cobra en una campaña de personas con dólares: el texto lo dice acotado a ese caso", () => {
+    expect(enviosDe(deLaCampana(premios), cfg.costo)).toBe(cfg.costo * BigInt(premios.length));
+    expect(enviosDe({ identidad: undefined, premios }, cfg.costo)).toBe(0n);
+    expect(enviosDe({ identidad: "persona", premioEnMano: { es: "Auriculares", en: "Headphones" }, premios }, cfg.costo)).toBe(0n);
+    for (const idioma of ["es", "en"] as const) {
+      expect(String(T[idioma].prComision)).toMatch(idioma === "es" ? /Si los premios se mandan desde Tinkazo a quienes ganan/ : /When the prizes are sent to the winners from Tinkazo/);
+    }
   });
 
   it("dice cuántos premios supone y cuánto cuesta mandar cada uno", () => {

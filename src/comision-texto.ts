@@ -45,7 +45,16 @@ export interface TextoDeLaComision {
   e: string;
 }
 
-/** Los tres números como se escriben en un idioma, o `null` si la comisión no está configurada. Sin entorno, el de este sitio. */
+/**
+ * Los números como se escriben en un idioma, o `null` si la comisión no está configurada. Sin entorno, el de este sitio.
+ *
+ * El ejemplo (`{e}`) y el costo de mandar cada premio (`{c}`) valen para una campaña de personas con premios en dólares, que es
+ * la única donde se cobra el envío (`enviosDe`, `campana/personas-dolares.ts`): por eso los textos lo dicen acotado a "si los
+ * premios se mandan desde Tinkazo". Decisión: no se condiciona a `VITE_CAMPANAS_CON_GOOGLE` (`campanasConGoogleActivo`). Con esa
+ * bandera apagada el armador hace campañas de cuentas y el ejemplo sumaría un envío que ahí no se cobra, pero el texto sigue
+ * siendo cierto porque dice cuándo se cobra, y toda campaña nueva de producción es de personas. Si algún día vuelve la campaña
+ * de cuentas como forma normal, hay que revisar estos textos.
+ */
 export function comisionTexto(idioma: Lang = getLang(), env: Record<string, unknown> = entornoDelBuild()): TextoDeLaComision | null {
   const c = comisionDelBuild(env);
   if (c === null) return null;

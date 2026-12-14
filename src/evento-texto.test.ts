@@ -387,6 +387,17 @@ describe("la tarjeta y el detalle de la campaña de empresa", () => {
     expect(detalle).not.toMatch(/\{[a-z]+\}/);
   });
 
+  it("con el evento prendido, el detalle también dice lo que cuesta mandar cada premio, en los dos idiomas", () => {
+    abrir(AMBOS);
+    const es = dicho(document.querySelector('[data-i="prComisionEvento"]'));
+    expect(es).toContain("Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta 0,50 dólares digitales más");
+    expect(es).not.toMatch(/\{[a-z]+\}/);
+    abrir(AMBOS, "en");
+    const en = dicho(document.querySelector('[data-i="prComisionEvento"]'));
+    expect(en).toContain("When the prizes are sent to the winners from Tinkazo, each one costs 0.50 digital dollars more");
+    expect(en).not.toMatch(/\{[a-z]+\}/);
+  });
+
   it("en inglés, el detalle dice el tamaño que se elige y no cuánta gente se anota", () => {
     abrir(AMBOS, "en");
     const detalle = dicho(document.querySelector('[data-i="prComisionEvento"]'));

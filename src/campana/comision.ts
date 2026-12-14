@@ -15,8 +15,11 @@ export const DOLAR = 10_000_000n;
 export const CENTAVO = 100_000n;
 /** Los puntos básicos de una unidad entera: 10.000 son el 100 %. */
 export const BASE_PB = 10_000n;
-/** Lo menos que tiene que llegar con un retiro con costo: es el piso del camino por el que viaja este cobro. */
-export const LLEGA_MINIMO_DEL_RETIRO = DOLAR;
+/**
+ * Lo menos que tiene que llegar con un retiro con costo: es el piso del camino por el que viaja este cobro. Se define una sola vez,
+ * en `stellar/retiro-config.ts`, y de ahí salen también el mínimo de la ventana del saldo y lo que dicen los textos.
+ */
+export { LLEGA_MINIMO_DEL_RETIRO } from "../stellar/retiro-config";
 /** La nota de la comisión vive entre 2^40 y 10^15: nunca es una orden de compra (menos de 2^40) y no pasa de 15 cifras. */
 const NOTA_DESDE = 1n << 40n;
 const NOTA_HASTA = 10n ** 15n;

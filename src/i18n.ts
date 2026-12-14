@@ -2530,7 +2530,7 @@ export const T: Record<Lang, Dict> = {
     prComisionLink: "Armá tu campaña →",
     prComision:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción. " +
-      "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Mandar cada premio a quien gana cuesta {c} dólares digitales más: para repartir {r} en {n} premios de {u}, carga {e}. " +
+      "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}. " +
       "Quien gana recibe el premio entero y anotarse es gratis.",
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
@@ -2552,7 +2552,8 @@ export const T: Record<Lang, Dict> = {
       "Para repartir 120 en 3 premios de 40, con la inscripción de hasta 150 personas, ponés {x}.",
     prComisionEvento:
       "Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, y el precio del evento según el tamaño que elijas, hasta 150 o hasta 300 personas, " +
-      "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Quien gana recibe el premio entero y anotarse es gratis.",
+      "todo antes de abrir la inscripción. Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. " +
+      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Quien gana recibe el premio entero y anotarse es gratis.",
     tmEventoT: "Si organizás un evento con inscripción",
     tmEventoB:
       "Si querés que la gente se anote sola desde su celular en un evento con premio en mano, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
@@ -2567,7 +2568,7 @@ export const T: Record<Lang, Dict> = {
     tmComisionB:
       "Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, " +
       "antes de abrir la inscripción. Lo paga directo desde su cuenta. Se suma a los premios y no sale de ellos. " +
-      "Mandar cada premio a quien gana cuesta {c} dólares digitales más, y también lo paga la empresa. Participar es gratis, siempre.",
+      "Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más, y también lo paga la empresa. Participar es gratis, siempre.",
     tmCampDatosT: "Lo que se guarda en una campaña",
     tmCampDatosB:
       "Si te anotás en una campaña de empresa, en la sala queda esto: una huella de la persona, que se calcula con una clave propia de la sala y nunca es su identificador, " +
@@ -3034,7 +3035,7 @@ export const T: Record<Lang, Dict> = {
     cargaYaTengo: "Ya tengo dólares digitales",
     cargaComoSaco: "¿Cómo saco mi dinero?",
     cargaComoSacoTexto: "Tus dólares digitales están en tu cuenta y son tuyos. Pasarlos a tu banco todavía no se puede desde acá. Mientras tanto, podés mandarlos a otra cuenta tuya o a una app que los cambie a bolivianos.",
-    saldoRetiroPorQue: "Cada retiro cuesta {c} dólares digitales, sea cual sea el monto. Recibir premios es gratis.",
+    saldoRetiroPorQue: "Cada retiro cuesta {c} dólares digitales, sea cual sea el monto. Lo menos que se retira son {k} dólares digitales. Recibir premios es gratis.",
     cargaCuentaPrimero: "Para cargar, primero dejá tu cuenta lista.",
     cargaCuentaPrimeroBtn: "Dejar mi cuenta lista",
     saldoPremioPrimero: "Para recibir tu premio, dejá tu cuenta lista.",
@@ -5766,7 +5767,7 @@ export const T: Record<Lang, Dict> = {
     prComision:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, before sign-up opens. " +
       "It pays it straight from its own account, added to what the company loads and never out of the prize. " +
-      "Sending each prize to a winner costs {c} digital dollars more: to give away {r} in {n} prizes of {u}, it loads {e}. " +
+      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. For example, to give away {r} in {n} prizes of {u}, it loads {e}. " +
       "The winner gets the full prize and signing up is free.",
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
@@ -5788,7 +5789,8 @@ export const T: Record<Lang, Dict> = {
       "To give away 120 in 3 prizes of 40, with the sign-up for up to 150 people, you put in {x}.",
     prComisionEvento:
       "When a company gives away prizes in digital dollars, it pays Tinkazo {p} of the prize total, with a minimum of {m}, and the price of the event according to the size you choose, up to 150 or up to 300 people, " +
-      "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. The winner gets the full prize and signing up is free.",
+      "all before sign-up opens. It pays it straight from its own account, added to what the company loads and never out of the prize. " +
+      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. The winner gets the full prize and signing up is free.",
     tmEventoT: "If you run an event with sign-up",
     tmEventoB:
       "If you want people to sign up on their own from their phones at an event with a prize handed over in person, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
@@ -5803,7 +5805,7 @@ export const T: Record<Lang, Dict> = {
     tmComisionB:
       "A company campaign with prizes in digital dollars pays Tinkazo {p} of the prize total, with a minimum of {m}, " +
       "before sign-up opens. The company pays it straight from its own account. It is added to the prizes and never comes out of them. " +
-      "Sending each prize to a winner costs {c} digital dollars more, also paid by the company. Taking part is always free.",
+      "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more, also paid by the company. Taking part is always free.",
     tmCampDatosT: "What a campaign keeps",
     tmCampDatosB:
       "If you sign up for a company campaign, here is what the room keeps: a fingerprint of the person, computed with a key unique to the room and never their identifier, " +
@@ -6255,7 +6257,7 @@ export const T: Record<Lang, Dict> = {
     cargaYaTengo: "I already have digital dollars",
     cargaComoSaco: "How do I take my money out?",
     cargaComoSacoTexto: "Your digital dollars are in your account and they're yours. Moving them to your bank isn't possible from here yet. In the meantime, you can send them to another account of yours or to an app that changes them into bolivianos.",
-    saldoRetiroPorQue: "Each withdrawal costs {c} digital dollars, whatever the amount. Receiving prizes is free.",
+    saldoRetiroPorQue: "Each withdrawal costs {c} digital dollars, whatever the amount. The least you can withdraw is {k} digital dollars. Receiving prizes is free.",
     cargaCuentaPrimero: "To add money, first get your account ready.",
     cargaCuentaPrimeroBtn: "Get my account ready",
     saldoPremioPrimero: "To receive your prize, get your account ready.",

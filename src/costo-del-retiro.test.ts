@@ -258,8 +258,8 @@ describe("lo que dicen los textos del costo", () => {
   });
 
   it("el plegado del saldo dice el costo por retiro y que recibir premios es gratis", () => {
-    expect(T.es.saldoRetiroPorQue).toBe("Cada retiro cuesta {c} dólares digitales, sea cual sea el monto. Recibir premios es gratis.");
-    expect(T.en.saldoRetiroPorQue).toBe("Each withdrawal costs {c} digital dollars, whatever the amount. Receiving prizes is free.");
+    expect(T.es.saldoRetiroPorQue).toBe("Cada retiro cuesta {c} dólares digitales, sea cual sea el monto. Lo menos que se retira son {k} dólares digitales. Recibir premios es gratis.");
+    expect(T.en.saldoRetiroPorQue).toBe("Each withdrawal costs {c} digital dollars, whatever the amount. The least you can withdraw is {k} digital dollars. Receiving prizes is free.");
   });
 
   it("los términos dicen que el costo se ve antes de confirmar", () => {
