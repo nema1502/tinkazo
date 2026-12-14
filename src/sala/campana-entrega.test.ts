@@ -26,6 +26,17 @@ const llaveDe = (n: number): string => `celular${n}`.padEnd(22, "x");
 const auth = (sala: SalaDeCampana): Record<string, string> => ({ Authorization: `Bearer ${sala.token}` });
 const ruta = (sala: SalaDeCampana, resto: string): string => `/v1/sala/${sala.id}${resto}`;
 
+/**
+ * ¿Aparece `secreto` suelto en `texto`, sin otras cifras pegadas? Un código de entrega son cuatro cifras al azar: buscado como pedazo
+ * de texto, a veces caía adentro de un número más largo que la respuesta trae por su cuenta (el número del sorteo, la hora de cierre)
+ * y la prueba fallaba sin que nada estuviera mal (issue 490). Filtrado de verdad, un código aparece solo: entre comillas, después de
+ * dos puntos o separado por cualquier cosa que no sea una cifra.
+ */
+function apareceSuelto(texto: string, secreto: string): boolean {
+  const literal = secreto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^0-9])${literal}([^0-9]|$)`).test(texto);
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(AHORA);
@@ -204,7 +215,16 @@ describe("GET campana/entrega", () => {
     await entrega({});
     await yo(llaveDeLinea(ganadoras[0] as string));
     const escrito = JSON.stringify(consola.map((c) => c.mock.calls));
-    for (const secreto of [...codigos, sala.token, ...ganadoras]) expect(escrito).not.toContain(secreto);
+    for (const secreto of [...codigos, sala.token, ...ganadoras]) expect(apareceSuelto(escrito, secreto), secreto).toBe(false);
+  });
+
+  it("la búsqueda de un secreto no se confunde con un número más largo, y sí lo ve filtrado", () => {
+    expect(apareceSuelto(`{"sorteo":"${SORTEO}","codigo":"1796"}`, "4567")).toBe(false);
+    expect(apareceSuelto(`{"cierraMs":1795622400000}`, "9562")).toBe(false);
+    expect(apareceSuelto(`{"sorteo":"${SORTEO}","codigo":"4567"}`, "4567")).toBe(true);
+    expect(apareceSuelto(`codigo 4567 en el registro`, "4567")).toBe(true);
+    expect(apareceSuelto(`4567`, "4567")).toBe(true);
+    expect(apareceSuelto(`{"token":"t0k3n-de-sala"}`, "t0k3n-de-sala")).toBe(true);
   });
 });
 
@@ -216,7 +236,7 @@ describe("el código propio en la consulta del celular de una persona", () => {
     for (const [puesto, linea] of ganadoras.entries()) {
       const r = await yo(llaveDeLinea(linea));
       expect(r).toMatchObject({ fase: "sorteada", anotada: true, gano: true, puesto, codigo: codigos[puesto] });
-      expect(JSON.stringify(r)).not.toContain(codigos[1 - puesto] as string);
+      expect(apareceSuelto(JSON.stringify(r), codigos[1 - puesto] as string)).toBe(false);
     }
   });
 
