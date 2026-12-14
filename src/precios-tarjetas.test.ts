@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { conCobroEnLaPagina, problemasDeLasPaginasConCobro, textosConCobro } from "./alta-textos-con-cobro";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
 import { comisionTexto, conLaComision, pintarLaComision } from "./comision-texto";
-import { costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
+import { conElCostoDelRetiro, costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { T, setLang } from "./i18n";
 
 const html = readFileSync(resolve("precios.html"), "utf8");
@@ -178,7 +178,7 @@ describe("las tarjetas de precios", () => {
     expect(document.querySelector("template[data-con-retiro]")).not.toBeNull();
     pintarElCostoDelRetiro(document, costoDelRetiroTexto("es", configured));
     expect(document.querySelector("template[data-con-retiro]")).toBeNull();
-    expect(text('[data-i="prRetiro"]')).toBe(String(T.es.prRetiro).replace("{c}", "0,50"));
+    expect(text('[data-i="prRetiro"]')).toBe(conElCostoDelRetiro(String(T.es.prRetiro), "0,50"));
     expect(document.querySelectorAll(".precios-tarjetas > .precios-tarjeta")).toHaveLength(commission ? 3 : 2);
     expect(document.querySelector(".precios-tarjetas [data-retiro]")).toBeNull();
   });

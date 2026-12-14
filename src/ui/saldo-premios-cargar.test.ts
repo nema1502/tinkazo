@@ -194,7 +194,7 @@ describe("con el voto por contenido y el kit votando a mano", () => {
   it("el plegado dice solo lo que cuesta retirar, y sin costo no hay plegado", async () => {
     await abrir(mundo({ costoDelRetiro: () => "0,50" }));
     const parrafos = [...document.querySelectorAll(".saldo-mas p")].map((p) => p.textContent);
-    expect(parrafos).toEqual(["Cada retiro cuesta 0,50 dólares digitales, sea cual sea el monto. Recibir premios es gratis."]);
+    expect(parrafos).toEqual(["Cada retiro cuesta 0,50 dólares digitales, sea cual sea el monto. Lo menos que se retira son 1,50 dólares digitales. Recibir premios es gratis."]);
     document.body.innerHTML = "";
     await abrir(mundo({ costoDelRetiro: () => null }));
     expect(document.querySelector(".saldo-mas")).toBeNull();

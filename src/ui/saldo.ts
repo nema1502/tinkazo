@@ -1,5 +1,5 @@
 import { type Lectura, type Pago, pagosEntrantes } from "../../workers/cuenta/src/pagos";
-import { costoDelRetiroTexto } from "../costo-del-retiro";
+import { costoDelRetiroTexto, minimoDelRetiroTexto } from "../costo-del-retiro";
 import { esc } from "../dom";
 import { getLang, t } from "../i18n";
 import { contextoHorizon, revisarCarga } from "../stellar/carga";
@@ -305,7 +305,7 @@ function textoDelSaldo(v: Ventana, saldo: string): string {
 function textoDelCostoDelRetiro(v: Ventana): string[] {
   if (v.billetera?.tipo !== "google" || v.deps.red !== "mainnet") return [];
   const costo = v.deps.costoDelRetiro?.() ?? null;
-  return costo === null ? [] : [con(t("saldoRetiroPorQue"), { c: costo })];
+  return costo === null ? [] : [con(t("saldoRetiroPorQue"), { c: costo, k: minimoDelRetiroTexto(costo) ?? costo })];
 }
 
 /** Lo que tapa todo: sin resolverlo no hay nada más que hacer en la ventana. */

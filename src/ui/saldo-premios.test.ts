@@ -220,7 +220,7 @@ describe("el modo premios, con una cuenta de Google", () => {
   it("el plegado suma lo que cuesta retirar, después de decir que retirar llega más adelante", async () => {
     await abrir(mundo({ costoDelRetiro: () => "0,50" }));
     const parrafos = [...document.querySelectorAll(".saldo-mas p")].map((p) => p.textContent);
-    const porQue = "Cada retiro cuesta 0,50 dólares digitales, sea cual sea el monto. Recibir premios es gratis.";
+    const porQue = "Cada retiro cuesta 0,50 dólares digitales, sea cual sea el monto. Lo menos que se retira son 1,50 dólares digitales. Recibir premios es gratis.";
     expect(parrafos).toEqual([T.es.saldoPremioRetirarLuego, porQue]);
     expect(document.body.textContent).not.toContain("{c}");
   });
