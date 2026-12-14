@@ -11,7 +11,7 @@
 [![drand quicknet](https://img.shields.io/badge/randomness-drand%20quicknet-14b8a6?style=flat-square)](https://drand.love)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ffc629?style=flat-square)](LICENSE)
 
-**[Try it](https://tinkazo.app)**, [How it works](#how-it-works), [Check a draw](#check-a-draw), [Security](#security), [What is live](#what-is-live-today), [Costs](#costs), [Run it locally](#run-it-locally), [Español](README.es.md)
+**[Try it](https://tinkazo.app)**, [How it works](#how-it-works), [Check a draw](#check-a-draw), [Security](#security), [What is live](#what-is-live-today), [Costs](#costs), [Run it locally](#run-it-locally), [Spanish](README.es.md)
 
 <img src="docs/capturas/readme/hero.webp" alt="Tinkazo home page in Live mode: fair winner selection on the big screen, with a button to sign in and draw for free and a llama race reaching the finish line" width="860">
 
@@ -25,7 +25,7 @@ Every community has things to share out: conference tickets, books, software lic
 
 **The contract has been live on Stellar's main network since November 11, 2026**, at [`CANQLUVT...VL3K`](https://stellar.expert/explorer/public/contract/CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K). The published site opens in Live mode, on Stellar's main network, and Test mode, on the test network, is one tap away in the header or with `?red=prueba`. Locally, without the `VITE_STELLAR_NETWORK` variable, it opens in Test.
 
-Participants need nothing: no wallet, no account, no app. Only two things ask them for an account: an event's team registration with a coupon, where whoever signs up their team signs in with Google because the coupon goes to that account, and a company campaign, where each person signs up once with their Google account and the prize goes to them.
+Participants need nothing: no wallet, no account, no app. Only two things ask them to sign in with Google: registering a team for an event with a coupon, because the coupon goes to the account of whoever registers the team, and signing up for a company campaign, once per person. When someone wins digital dollars in a campaign, the organizer sends the prize to the address that person gives.
 
 The draw is where it starts. What Tinkazo is for is broader: whenever people share something out (a prize, a speaking slot, a grant, a spot on a trip), it should be fair, and anyone should be able to check it from their phone, without knowing there is a blockchain underneath.
 
@@ -36,8 +36,8 @@ Tinkazo selects who receives something that is already being given away. Nobody 
 - **Entering is free, always.** No entry fees and nothing to buy. The [terms](https://tinkazo.app/terminos.html) forbid using Tinkazo for draws that charge to take part.
 - **Nobody puts money in.** The prize comes from the organizer or a sponsor, never from the participants, so nobody's winnings come out of other participants' pockets.
 - **The contract holds no funds.** It stores the list's fingerprint, the draw's details and the result, never the names on the list.
-- **Tinkazo never touches what is shared out.** The organizer hands it over, as always, and Tinkazo takes no cut of it. For a company campaign with prizes in digital dollars (USDC), the company pays Tinkazo a service fee, today 2% of the prize total with a minimum of 1.50 digital dollars, straight from its own account and before sign-up opens. Each prize sent to a winner from the campaign panel costs 0.50 more, also paid by the company. Both are added on top of the prizes and never come out of them. Taking part stays free, and the winner receives the full prize ([docs/premios.md](docs/premios.md)).
-- **Receiving a prize is free.** Getting it in a Tinkazo account costs nothing. Withdrawing those digital dollars to another account costs 0.50 per withdrawal, and the least you can withdraw is 1.50 ([pricing](https://tinkazo.app/precios.html)).
+- **Tinkazo never touches what is shared out.** The organizer hands it over, as always, and Tinkazo takes no cut of it. A company campaign with prizes in digital dollars (USDC) pays Tinkazo a service fee from the company's own account, on top of the prizes and never out of them ([Costs](#costs)). Taking part stays free, and the winner receives the full prize ([docs/premios.md](docs/premios.md)).
+- **Receiving a prize is free.** That includes a prize sent to a Tinkazo Google account. Only withdrawing from that account to another one has a fee ([Costs](#costs)).
 
 Joining a draw is free, always, with nothing to buy. The legal framework, country by country, is in [docs/legal.md](docs/legal.md). A few identifiers in the contract still say *raffle* (`tinkazo-raffle`, `raffle_id`), from before the name settled. They are part of the deployed contract's interface, so they stay.
 
@@ -82,7 +82,7 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 - **Verifying public randomness on chain is cheap here.** Stellar's native BLS12-381 host functions ([CAP-0059](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0059.md)) let the contract check drand's signature itself. The verification itself costs **0.003 XLM** (measured on testnet on September 16, 2026). The rest of a draw's cost is storage rent, which the network sets and has changed more than once ([history, with dates](docs/deployments.md)). On mainnet, a three-winner draw is projected at 0.178 XLM ([costs](#costs)).
 - **No oracle to run.** The proof is drand's own signature, checkable against its public key years from now. There is no node to keep alive and no operator to trust.
 - **Immutable and custody-free.** The contract has no admin, no upgrade path and holds no funds. A new version is a new address: mainnet runs version 0.2.0 at its own address, and every deployment is recorded in [docs/deployments.md](docs/deployments.md).
-- **Onboarding that works at a meetup.** In Test mode, organizers sign in with Google through Pollar, which holds the key for them, with Varial (formerly Freighter), or with a test account the browser creates and funds, and Tinkazo covers the network fee. In Live mode, an organizer who signs in with Google can get 5 free Live draws every month, while there's room, and more with a coupon from their event. Tinkazo covers the network fee while they have Live draws left. One who signs in with their own wallet pays the fee from it, a few cents. The test account works only in Test mode. Nobody needs a wallet to take part.
+- **Onboarding that works at a meetup.** In Test mode, organizers sign in with Google through Pollar, which holds the key for them, with Varial (formerly Freighter), or with a test account the browser creates and funds, and Tinkazo covers the network fee. In Live mode, an organizer who signs in with Google can get free Live draws every month, while there's room, and more with a coupon from their event ([Costs](#costs)). Tinkazo covers the network fee while they have Live draws left. One who signs in with their own wallet pays the fee from it, a few cents. The test account works only in Test mode. Nobody needs a wallet to take part.
 
 ## What is live today
 
@@ -97,8 +97,8 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 | Soroban contract `tinkazo-raffle` on mainnet | Deployed on November 11, 2026, version 0.2.0, up to 300 winners per draw | [`CANQLUVT...VL3K`](https://stellar.expert/explorer/public/contract/CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K), the 11,737-byte WASM of the `v0.2.0` release built by GitHub Actions ([how to check the build](docs/deployments.md#verificar-la-compilación)) |
 | Soroban contract on testnet | Deployed on October 25, 2026, up to 32 winners per draw. Stellar wipes testnet from time to time | [`CDNWNY26...YV3A`](https://stellar.expert/explorer/testnet/contract/CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A), 11,687-byte WASM |
 | Web app | Live | [tinkazo.app](https://tinkazo.app), Test and Live modes, Spanish and English, light and dark. The result does not depend on a server of ours: the contract decides it and anyone can finalize a draw. Small Cloudflare Workers cover the network fee and track how many Live draws each account has left ([workers/patrocinio](workers/patrocinio/README.md)), run company campaigns and team sign-ups ([workers/sala](workers/sala/README.md)) and keep the short links ([workers/enlaces](workers/enlaces/README.md)) |
-| Live draws for organizers | Live | Organizers who sign in with Google can get 5 free Live draws every month, while there's room, and more with a coupon. Tinkazo covers the network fee while they have Live draws left ([Costs](#costs)) |
-| Draw modes | Live | Prizes, turn order (everyone on the list, in order) and Secret Santa, all sealed and checked the same way |
+| Live draws for organizers | Live | Organizers who sign in with Google can get 5 free Live draws every month, while there's room, and more with a coupon. Tinkazo covers the network fee while they have Live draws left ([pricing](https://tinkazo.app/precios.html)) |
+| Draw modes | Live | Prizes, turn order (everyone on the list, in order) and Secret Santa, all sealed the same way. In Secret Santa each person gets a private link with only their match, and the full proof stays with the organizer |
 | Company campaigns | Live | A company gives away prizes in digital dollars from [tinkazo.app/crear-campana.html](https://tinkazo.app/crear-campana.html). People sign up from their phone with Google, the list is sealed like any other, and the company pays its service fee before sign-up opens ([Costs](#costs)) |
 | Paying a prize in digital dollars | Live | When a winner is a Stellar account, the organizer pays from their own account, and the result screen and the proof page show anyone whether it was paid ([docs/premios.md](docs/premios.md)) |
 | Luma import | Live | Drop the guest export and pick who gets in: those who checked in, the approved ones, or by hand |
@@ -106,7 +106,7 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 | Organizer guide | Live | [tinkazo.app/sorteo-para-meetup.html](https://tinkazo.app/sorteo-para-meetup.html), in Spanish and English, with printable cards for the tables ([docs/kit-organizador.md](docs/kit-organizador.md)) |
 | Seven animated reveals | Live | Deterministic: the same round tells the same story on any device, in 3D (six of the seven, where the device can take it) or in 2D |
 | Protocol v2 | Specified | [docs/protocolo.md](docs/protocolo.md) ([in English](docs/protocol.en.md)) and shared vectors that both implementations must pass |
-| Quality gates | Tests in CI, auditors before every push | CI runs more than 25,000 tests for the site, its services and its tools, plus 26 contract tests, one of them with a real quicknet round. The 27 auditors in [`scripts/`](scripts) (below) check the site and its games |
+| Quality gates | Tests in CI, auditors before review | CI runs more than 25,000 tests for the site, its services and its tools, plus 26 contract tests, one of them with a real quicknet round. The 27 auditors in [`scripts/`](scripts) (below) check the site and its games |
 
 Tested with a thousand participants (September 22, with the previous engine): the draw ran at 60 frames per second and anchored the same way. Today's reveals are built for up to 200 names on screen.
 
@@ -127,13 +127,13 @@ Fairness is math. The reveal is what makes a room care. Seven reveals, most of t
 
 | Reveal | What it is |
 |---|---|
-| Llama Race | They all start together, lie down one by one along the way, and up to eight make it to the final straight. With more than 30, they run in heats. The first across the finish line is the one selected |
+| Llama Race | They all start together, drop out one by one as they lie down along the track, and up to eight make it to the final straight. With more than 30, they run in heats. The first across the finish line is the one selected |
 | Spinning Tops | The schoolyard game: tops thrown into a chalk ring clash and knock each other out, down to a head-to-head |
 | Sapo | The frog toss from fairs and patios: a hole for each name around the frog. Rings hit, dance on a rim and roll out, and the last one drops into the selected name's hole. With more than twelve people, names are crossed out in waves until twelve are left |
 | Pinata | The seven-pointed star from the posadas: every swing knocks names out, and the last candy inside is the one selected |
 | Guajojo | A forest trail at night: while the guajojo sings, everyone walks. When it goes quiet, they freeze, and whoever snaps a twig sits down. The one still standing at dawn is selected |
 | Toborochi | The toborochi in bloom, the tree of Santa Cruz: names arrive eight at a time and the south wind carries the flowers off little by little, until the finalists remain. Then a hummingbird lands on the selected flower |
-| Wheel | The classic, readable even with two people. When all the prizes go in one show (a company campaign or the rehearsal), it spins once for each of the first three, and each prize leaves a medal on its slice |
+| Wheel | The classic, readable even with two people. When all the prizes go in one show (a company campaign, or a practice run with the sample list), it spins once for each of the first three, and each prize leaves a medal on its slice |
 
 While the room waits for the public number, each game in the selector shows an eight-second moving preview, so the organizer can still pick or switch. No preview shows a winner: no llama reaches the finish line and the wheel never quite stops.
 
@@ -143,7 +143,7 @@ A camera director frames every reveal like a broadcast: it follows the leader, p
 
 Music follows the tension and goes silent for a breath right before every winner. In the llama race and the pinata it is a track from Tinkazo's own music service, cut into parts the show strings together, from the intro to the celebration. The other five play Andean music with a beat, synthesized in the browser, which also steps in whenever a track does not arrive. Short captions call each moment on screen, and after the winner a card explains a piece of the story with its primary source.
 
-In a real draw, the waiting screen also shows a QR. Whoever scans it watches the same countdown and the same show live on their phone, about a second behind the room, and the phone holds at the decisive moment until it sees the draw recorded with the same winners.
+In a real draw, the waiting screen also shows a QR code. Whoever scans it watches the same countdown and the same show live on their phone, about a second behind the room, and the phone holds at the decisive moment until it sees the draw recorded with the same winners.
 
 ## Security
 
@@ -170,7 +170,7 @@ In a real draw, the waiting screen also shows a QR. Whoever scans it watches the
 
 Mainnet runs version 0.2.0 of this contract, which changes two things from the one on testnet: up to 300 winners per draw instead of 32, and a draw's entries renewed to 120 days ([deployments](docs/deployments.md)). It does not cap open draws per account or let anyone cancel one, and the round is picked by whoever seals (the contract only requires it to be at least thirty seconds away). Since it cannot be upgraded, any of that would take a new contract at a new address. The full STRIDE analysis is in [docs/amenazas.md](docs/amenazas.md) ([summary in English](docs/threat-model.en.md)), and the plain-language version on the [security page](https://tinkazo.app/seguridad.html).
 
-**Privacy.** The chain keeps the list's fingerprint and other draw data, never the names. The proof travels in the URL fragment, which browsers do not send to servers. The site counts visits with Vercel Web Analytics, without cookies, and cuts every address down to its path before counting ([src/analytics.ts](src/analytics.ts)). Sharing or showing the result big makes a short link, which stores on Cloudflare a copy encrypted in the browser, with the key only in the link's fragment: Tinkazo can't read it. It doesn't expire, so the draw can be checked again. If someone needs it deleted, they ask at hola@tinkazo.app ([workers/enlaces](workers/enlaces/README.md)).
+**Privacy.** The chain keeps the list's fingerprint and other draw data, never the names. The proof travels in the URL fragment, which browsers do not send to servers. The site counts visits with Vercel Web Analytics, without cookies, and cuts every address down to its path before counting ([src/analytics.ts](src/analytics.ts)). Sharing or showing the result big makes a short link, which stores on Cloudflare a copy encrypted in the browser, with the key only in the link's fragment: Tinkazo can't read it. It doesn't expire, so the draw can be checked again. If someone needs it deleted, they ask at hola@tinkazo.app ([workers/enlaces](workers/enlaces/README.md)). When someone signs up for a company campaign with Google and the screen says so, Tinkazo keeps their email, name and photo, as the [terms](https://tinkazo.app/terminos.html) explain.
 
 ## How it compares
 
@@ -201,12 +201,12 @@ On mainnet, from [docs/deployments.md](docs/deployments.md):
 | A draw with 100 winners | 0.331 | Projected |
 | A draw with 300 winners | 0.647 | Projected |
 
-The projections hold while the network's live state stays under 2,000 MB (it was at 1,608 MB on November 11, 2026). Above that, rent multiplies, and docs/deployments.md has the table for each level. In Test mode Tinkazo covers the network fee. In Live mode it covers it while the organizer has Live draws left, and an organizer who signs in with their own wallet pays it from there.
+The projections hold while the network's live state stays under 2,000 MB (it was at 1,608 MB on November 11, 2026). Above that, rent multiplies, and docs/deployments.md has the table for each level. In Test mode Tinkazo covers the network fee. In Live mode it does so while the organizer has Live draws left, and an organizer who signs in with their own wallet pays it from there.
 
 **What Tinkazo charges.** Taking part, checking a draw and receiving a prize are always free.
 
 - **Live draws.** Organizers who sign in with Google can get 5 free Live draws every month, while there's room. The first 5 last 60 days, and the ones for each later month last until that month ends. A coupon adds more, and a draw with more than 50 winners uses two.
-- **Company campaigns.** A campaign with prizes in digital dollars (USDC) pays Tinkazo 2% of the prize total, at least 1.50 digital dollars, plus 0.50 for each prize sent to a winner from the campaign panel. The company pays the service fee from its own account before sign-up opens, and all of it is added on top of the prizes, never taken out of them: to give away 120 in three prizes of 40, it loads 123.90.
+- **Company campaigns.** A campaign with prizes in digital dollars (USDC) pays Tinkazo 2% of the prize total, at least 1.50 digital dollars, plus 0.50 for each prize sent to a winner from the campaign panel. The company pays the service fee from its own account before sign-up opens, and all of it is added on top of the prizes, never taken out of them: to give away 120 in three prizes of 40, it puts in 123.90.
 - **Withdrawals.** Moving digital dollars from a Tinkazo Google account to another account costs 0.50 per withdrawal, and the least you can withdraw is 1.50.
 
 The current numbers are always on the [pricing page](https://tinkazo.app/precios.html) ([design](docs/premios.md)).
@@ -233,10 +233,10 @@ Each item has a check anyone can run from outside:
 | Item | Done when |
 |---|---|
 | Five real draws on mainnet, at least three run by someone else with their own account | Five green proof links on mainnet, five organizer addresses, and a short note from each organizer |
-| A guide to randomness in Soroban contracts, for the Stellar docs | Done: [stellar-docs#3223](https://github.com/stellar/stellar-docs/pull/3223) is ready for review, linked to [stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874), and covers the [accepted scope](https://github.com/stellar/stellar-docs/issues/2874#issuecomment-5888723019) |
+| A guide to randomness in Soroban contracts, for the Stellar docs. It is written and waiting for review in [stellar-docs#3223](https://github.com/stellar/stellar-docs/pull/3223), which is linked to [stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874) and covers the [accepted scope](https://github.com/stellar/stellar-docs/issues/2874#issuecomment-5888723019) | The guide is merged into the Stellar docs |
 | Buying more Live draws, at 0.50 digital dollars each, from 1 to 50 at a time, valid for a year. It runs as a pilot today, and the site does not show it to everyone yet | The [pricing page](https://tinkazo.app/precios.html) shows the sale to everyone |
-| Sign-up from the phone for events with a prize handed over in person, which the organizer opens on their own by paying once for the whole event: 3 digital dollars for up to 150 people or 5 for up to 300. Signing up stays free | The pricing page shows the event price, and an organizer opens an event by paying for it from their account |
-| A Tinkazo account with a passkey, so organizers sign their seals from their own phone or computer. Participants still need nothing | A Live draw that verifies green, sealed by an organizer account that signs with a passkey |
+| Phone sign-up for events with a prize handed over in person. The organizer turns it on by paying once for the whole event: 3 digital dollars for up to 150 people or 5 for up to 300. Signing up stays free | The pricing page shows the event price, and an organizer opens an event by paying for it from their account |
+| Signing seals with a passkey, from the organizer's own phone or computer. Participants still need nothing | A Live draw that verifies green, sealed by an organizer account that signs with a passkey |
 
 Participants still pay nothing, and Tinkazo never holds or moves the prize money: it goes from the organizer's account to the winner's ([design](docs/premios.md)).
 
@@ -277,13 +277,13 @@ In English: the [protocol](docs/protocol.en.md) and a [threat model summary](doc
 
 ## Team
 
-Tinkazo was created in Bolivia by **Nicolas Emir Mejia Agreda** ([@nema1502](https://github.com/nema1502)), founder and lead developer, with **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), frontend developer. Who looks after each part of the code is pinned in [issue #277](https://github.com/nema1502/tinkazo/issues/277).
+Tinkazo was created in Bolivia by **Nicolas Emir Mejia Agreda** ([@nema1502](https://github.com/nema1502)), founder and lead developer, with **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), frontend developer. Who looks after each part of the code is pinned in [issue #277](https://github.com/nema1502/tinkazo/issues/277) (in Spanish).
 
 The name is Bolivian: a *tinkazo* is a hunch, a gut feeling.
 
 ## Contributing
 
-Issues and pull requests are welcome. Before writing much code, open an issue, and read [CONTRIBUTING.md](CONTRIBUTING.md) (in Spanish) for how branches, commits and reviews work. To add a reveal, read [docs/juegos.md](docs/juegos.md). A new one starts switched off and gets into the selector only after it passes the auditors, a cultural review and a check of its big moment, and with the maintainer's yes.
+Issues and pull requests are welcome. Before writing much code, open an issue, and read [CONTRIBUTING.md](CONTRIBUTING.md) (in Spanish) for how branches, commits and reviews work. To add a reveal, read [docs/juegos.md](docs/juegos.md). A new one starts switched off and gets into the selector only after it passes the auditors, a cultural review and a check of its big moment, and once the maintainer says yes.
 
 **If you find a way to skew a draw, or to make one of the services pay or sign something it should not, email hola@tinkazo.app before making it public** ([how to report](SECURITY.md)). It is the most useful report there is.
 
