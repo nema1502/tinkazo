@@ -25,7 +25,7 @@ Toda comunidad tiene algo que repartir: entradas, libros, licencias, becas, turn
 
 **El contrato está en la red principal de Stellar desde el 11 de noviembre de 2026**, en [`CANQLUVT…VL3K`](https://stellar.expert/explorer/public/contract/CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K). El sitio publicado abre en el modo Oficial, sobre la red principal de Stellar, y el modo Prueba, sobre la red de prueba, se elige en la cabecera o con `?red=prueba`. En local, sin la variable `VITE_STELLAR_NETWORK`, abre en Prueba.
 
-Los participantes no necesitan nada: ni billetera, ni cuenta, ni aplicación. Solamente el registro de equipos de un evento con cupón pide una cuenta: quien anota a su equipo entra con Google, porque el cupón va a esa cuenta.
+Los participantes no necesitan nada: ni billetera, ni cuenta, ni aplicación. Solamente dos cosas les piden una cuenta: el registro de equipos de un evento con cupón, donde quien anota a su equipo entra con Google porque el cupón va a esa cuenta, y la campaña de una empresa, donde cada persona entra una sola vez con su cuenta de Google y el premio le llega a ella.
 
 El sorteo es por donde empieza. Para lo que existe Tinkazo es más amplio: que repartir entre la gente sea justo (un premio, un turno para exponer, una beca, un cupo en un viaje), y que cualquiera lo pueda comprobar desde su celular, sin saber que abajo hay una blockchain.
 
@@ -35,8 +35,9 @@ Tinkazo decide quién se lleva algo que ya se está regalando. Nadie paga por pa
 
 - **Participar es gratis, siempre.** No hay entrada paga ni nada que comprar. Los [términos](https://tinkazo.app/terminos.html) prohíben usar Tinkazo para sorteos que cobren por participar.
 - **Nadie pone plata.** El premio lo pone quien organiza o un patrocinador, nunca los participantes, así que nadie gana con la plata de otros participantes.
-- **El contrato no guarda fondos.** Guarda la huella de la lista y el resultado, nada más.
-- **Tinkazo nunca toca lo que se reparte.** Lo entrega quien organiza, como siempre, y Tinkazo no se queda con ninguna parte. En una campaña de empresa con premios en dólares digitales, la empresa le paga a Tinkazo el costo del servicio, un porcentaje del total de los premios con un mínimo, desde su propia cuenta y antes de abrir la inscripción: se suma a lo que carga y nunca sale de ellos. Participar sigue gratis, y quien ganó recibe el premio entero ([docs/premios.md](docs/premios.md)).
+- **El contrato no guarda fondos.** Guarda la huella de la lista, los datos del sorteo y el resultado, nunca los nombres de la lista.
+- **Tinkazo nunca toca lo que se reparte.** Lo entrega quien organiza, como siempre, y Tinkazo no se queda con ninguna parte. En una campaña de empresa con premios en dólares digitales (USDC), la empresa le paga a Tinkazo el costo del servicio, hoy el 2 % del total de los premios con un mínimo de 1,50 dólares digitales, desde su propia cuenta y antes de abrir la inscripción. Cada premio que se le manda a quien ganó desde el panel de la campaña cuesta 0,50 más, y también lo paga la empresa. Los dos se suman a lo que carga y nunca salen de los premios. Participar sigue gratis, y quien ganó recibe el premio entero ([docs/premios.md](docs/premios.md)).
+- **Recibir un premio es gratis.** Que llegue a una cuenta de Tinkazo no cuesta nada. Retirar esos dólares digitales a otra cuenta cuesta 0,50 por retiro, y lo menos que se retira son 1,50 ([precios](https://tinkazo.app/precios.html)).
 
 Entrar a un sorteo es gratis, siempre, sin nada que comprar. El marco legal, país por país, está en [docs/legal.md](docs/legal.md). Algunos identificadores del contrato todavía dicen *raffle* (`tinkazo-raffle`, `raffle_id`), de antes de que el nombre se asentara. Son parte de la interfaz del contrato desplegado, así que quedan como están.
 
@@ -49,13 +50,13 @@ sequenceDiagram
     participant C as tinkazo-raffle (Soroban)
     participant D as drand quicknet
     participant A as Cualquiera
-    O->>O: lista canónica → huella SHA-256
+    O->>O: lista canónica, y de ahí su huella SHA-256
     O->>C: seal(huella, cantidad, ganadores, ronda R)
     Note over C: R tiene que estar al menos 30 s en el futuro:<br/>la semilla todavía no existe
     D-->>A: se publica la ronda R con su firma BLS12-381
     A->>C: draw(id, firma), sin pedir permiso
-    C->>C: verifica la firma en la cadena (CAP-0059)<br/>semilla = SHA-256(firma) → ganadores
-    A->>A: abre el comprobante → rehace el sorteo → veredicto
+    C->>C: verifica la firma en la cadena (CAP-0059)<br/>semilla = SHA-256(firma), y de ahí los ganadores
+    A->>A: abre el comprobante, rehace el sorteo y recibe el veredicto
 ```
 
 1. **Sellar.** La lista se normaliza y se resume con SHA-256. El contrato anota, entre otras cosas, la huella, la cantidad de personas, cuántos ganan y una ronda **futura** de drand, y rechaza una ronda a menos de treinta segundos.
@@ -74,15 +75,14 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 
 <div align="center">
 <img src="docs/capturas/readme/resultado-celular-es.webp" alt="El resultado de un sorteo en un celular: la tarjeta de quien ganó y el botón para mostrarlo en grande" width="250">
-<img src="docs/capturas/readme/verificar-es.webp" alt="La página de verificación: un sorteo del modo Prueba rehecho en el navegador, con el veredicto en verde y quien ganó" width="560">
 </div>
 
 ## Por qué Stellar
 
-- **Verificar azar público en la cadena acá es barato.** Las funciones nativas de BLS12-381 ([CAP-0059](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0059.md)) dejan que el contrato compruebe la firma de drand por su cuenta. La verificación en sí cuesta **0,003 XLM** (medido en testnet el 3 de octubre de 2026). El resto de lo que cuesta un sorteo es renta de almacenamiento, que la red fija y ya cambió más de una vez ([historial con fechas](docs/deployments.md)). En mainnet, un sorteo de tres ganadores se proyecta en 0,178 XLM ([qué cuesta](#qué-cuesta)).
+- **Verificar azar público en la cadena acá es barato.** Las funciones nativas de BLS12-381 ([CAP-0059](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0059.md)) dejan que el contrato compruebe la firma de drand por su cuenta. La verificación en sí cuesta **0,003 XLM** (medido en testnet el 16 de septiembre de 2026). El resto de lo que cuesta un sorteo es renta de almacenamiento, que la red fija y ya cambió más de una vez ([historial con fechas](docs/deployments.md)). En mainnet, un sorteo de tres ganadores se proyecta en 0,178 XLM ([qué cuesta](#qué-cuesta)).
 - **Sin oráculo que operar.** La prueba es la firma del propio drand, verificable contra su clave pública dentro de años. No hay nodo que mantener vivo ni operador en quien confiar.
 - **Inmutable y sin custodia.** El contrato no tiene administrador ni forma de actualizarse, y no guarda fondos. Una versión nueva es una dirección nueva: mainnet corre la versión 0.2.0 en su propia dirección, y cada despliegue está anotado en [docs/deployments.md](docs/deployments.md).
-- **Entrar funciona en un meetup.** En el modo Prueba, quien organiza entra con Google mediante Pollar, que guarda la llave de su cuenta, con Varial (antes Freighter), o con una cuenta de prueba que el navegador crea y fondea, y Tinkazo cubre la comisión de la red. En el modo Oficial, quien organiza entra con Google y sortea gratis con el cupón de su evento: Tinkazo cubre la comisión de la red mientras le queden sorteos oficiales. Quien entra con su propia billetera paga de ahí la comisión de la red, que es de centavos. La cuenta de prueba solo funciona en el modo Prueba. Los participantes no tocan Stellar nunca.
+- **Entrar funciona en un meetup.** En el modo Prueba, quien organiza entra con Google mediante Pollar, que guarda la llave de su cuenta, con Varial (antes Freighter), o con una cuenta de prueba que el navegador crea y fondea, y Tinkazo cubre la comisión de la red. En el modo Oficial, quien organiza y entra con Google puede recibir 5 sorteos oficiales gratis cada mes, mientras haya lugar, y más con el cupón de su evento. Tinkazo cubre la comisión de la red mientras le queden sorteos oficiales. Quien entra con su propia billetera paga de ahí la comisión de la red, que es de centavos. La cuenta de prueba solo funciona en el modo Prueba. Para participar nadie necesita una billetera.
 
 ## Qué está andando hoy
 
@@ -96,13 +96,17 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 |---|---|---|
 | Contrato Soroban `tinkazo-raffle` en mainnet | Desplegado el 11 de noviembre de 2026, versión 0.2.0, hasta 300 ganadores por sorteo | [`CANQLUVT…VL3K`](https://stellar.expert/explorer/public/contract/CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K), el WASM de 11.737 bytes del release `v0.2.0` que compila GitHub Actions ([cómo comprobar la compilación](docs/deployments.md#verificar-la-compilación)) |
 | Contrato Soroban en testnet | Desplegado el 25 de octubre de 2026, hasta 32 ganadores por sorteo. Stellar borra testnet entera cada tanto | [`CDNWNY26…YV3A`](https://stellar.expert/explorer/testnet/contract/CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A), WASM de 11.687 bytes |
-| Sitio | En producción | [tinkazo.app](https://tinkazo.app), modos Prueba y Oficial, español e inglés, tema claro y oscuro, sin servidor para sortear (los enlaces cortos corren en un Worker chico de Cloudflare, [workers/enlaces](workers/enlaces/README.md)) |
+| Sitio | En producción | [tinkazo.app](https://tinkazo.app), modos Prueba y Oficial, español e inglés, tema claro y oscuro. El resultado no depende de un servidor nuestro: lo decide el contrato y cualquiera puede finalizar un sorteo. Unos Workers chicos de Cloudflare cubren la comisión de la red y llevan los sorteos oficiales que le quedan a cada cuenta ([workers/patrocinio](workers/patrocinio/README.md)), atienden las campañas de empresa y el registro de equipos ([workers/sala](workers/sala/README.md)) y guardan los enlaces cortos ([workers/enlaces](workers/enlaces/README.md)) |
+| Sorteos oficiales para quien organiza | En producción | Quien organiza y entra con Google puede recibir 5 sorteos oficiales gratis cada mes, mientras haya lugar, y más con un cupón. Tinkazo cubre la comisión de la red mientras le queden sorteos oficiales ([Qué cuesta](#qué-cuesta)) |
+| Modos del sorteo | En producción | Premios, orden de turnos (toda la lista, en orden) y Amigo secreto, que se sellan y se comprueban igual |
+| Campañas de empresa | En producción | Una empresa reparte premios en dólares digitales desde [tinkazo.app/crear-campana.html](https://tinkazo.app/crear-campana.html). La gente se anota desde el celular con Google, la lista se sella como cualquier otra y la empresa paga el costo del servicio antes de abrir la inscripción ([Qué cuesta](#qué-cuesta)) |
+| Pagar un premio en dólares digitales | En producción | Cuando quien ganó es una cuenta de Stellar, quien organiza le paga desde su propia cuenta, y la pantalla del resultado y el comprobante le muestran a cualquiera si se pagó ([docs/premios.md](docs/premios.md)) |
 | Importar de Luma | En producción | Se suelta el export de invitados y se elige quién entra: los que hicieron check-in, los aprobados o a mano |
 | Página de verificación | En producción | Rehace cualquier sorteo en el navegador desde su comprobante ([Comprobar un sorteo](#comprobar-un-sorteo)) |
 | Guía para organizar | En producción | [tinkazo.app/sorteo-para-meetup.html](https://tinkazo.app/sorteo-para-meetup.html), en español y en inglés, con tarjetas para imprimir y dejar en las mesas ([docs/kit-organizador.md](docs/kit-organizador.md)) |
-| Siete juegos de estadio | En producción | Deterministas: la misma ronda dibuja los mismos cuadros en cualquier máquina |
+| Siete juegos de estadio | En producción | Deterministas: la misma ronda cuenta la misma historia en cualquier equipo, en 3D (seis de los siete, donde el equipo lo aguanta) o en 2D |
 | Protocolo v2 | Especificado | [docs/protocolo.md](docs/protocolo.md) y vectores que las dos implementaciones tienen que pasar |
-| Controles de calidad | Tests en la CI, auditores antes de cada subida | Más de 7.400 tests de TypeScript y 26 del contrato, entre ellos uno con una ronda real de quicknet, corren en la CI; 24 auditores en [`scripts/`](scripts) (abajo) corren contra el sitio construido |
+| Controles de calidad | Tests en la CI, auditores antes de cada subida | La CI corre más de 25.000 tests del sitio, sus servicios y sus herramientas, y 26 del contrato, uno de ellos con una ronda real de quicknet. Los 27 auditores de [`scripts/`](scripts) (abajo) revisan el sitio y sus juegos |
 
 Probado con mil participantes (el 22 de septiembre, con el motor anterior): el sorteo andaba a sesenta cuadros por segundo y se anclaba igual. Los juegos de hoy están pensados para hasta doscientas personas en pantalla.
 
@@ -115,27 +119,31 @@ Probado con mil participantes (el 22 de septiembre, con el motor anterior): el s
 
 ## El show
 
-La justicia es matemática; el show es lo que hace que a la sala le importe. Siete juegos, casi todos de la cultura boliviana y latinoamericana, sembrados con la misma ronda de drand, así que la animación de un sorteo se puede reproducir:
+La justicia es matemática. El show es lo que hace que a la sala le importe. Siete juegos, casi todos de la cultura boliviana y latinoamericana, sembrados con la misma ronda de drand, así que la animación de un sorteo se puede reproducir:
 
 <div align="center">
-<img src="docs/capturas/readme/partidas-es.webp" alt="Los siete juegos del selector: carrera de llamas, trompo, piñata, ruleta, sapo, Guajojó y El Toborochi" width="860">
+<img src="docs/capturas/readme/partidas-es.webp" alt="Los siete juegos del selector: carrera de llamas, sapo, trompo, piñata, ruleta, Guajojó y El Toborochi" width="860">
 </div>
 
 | Juego | Qué es |
 |---|---|
-| Carrera de llamas | Ocho carriles hasta la meta |
+| Carrera de llamas | Salen todas juntas, se van echando de a una en el camino y hasta ocho llegan a la recta final. Con más de 30, corren por tandas. Sale elegida la primera que cruza la meta |
 | Trompo | El juego de patio: los trompos se tiran al ruedo de tiza, chocan y se sacan hasta el mano a mano |
-| Sapo | El de las ferias y los patios: un agujero con cada nombre alrededor de la rana; las argollas pegan, bailan en el borde y salen, y la última entra en el del nombre elegido |
+| Sapo | El de las ferias y los patios: un agujero con cada nombre alrededor de la rana. Las argollas pegan, bailan en el borde y salen, y la última entra en el del nombre elegido. Con más de doce personas, los nombres se tachan en oleadas hasta que quedan doce |
 | Piñata | La estrella de siete picos de las posadas: con cada palo caen nombres, y sale elegido el último caramelo que quedaba adentro |
-| Guajojó | Un sendero del monte de noche: mientras canta el guajojó todos caminan; cuando calla, quietos, y al que hace crujir una rama lo escucha y se sienta. Sale elegido quien llega de pie al amanecer |
-| Toborochi | El toborochi en flor, el árbol de Santa Cruz: los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas |
-| Ruleta | La de siempre, que se ve bien hasta con dos personas |
+| Guajojó | Un sendero del monte de noche: mientras canta el guajojó todos caminan. Cuando calla, quietos, y al que hace crujir una rama lo escucha y se sienta. Sale elegido quien llega de pie al amanecer |
+| Toborochi | El toborochi en flor, el árbol de Santa Cruz: los nombres llegan de a ocho y el surazo se va llevando las flores de a poco, hasta que quedan las finalistas. Ahí un colibrí se posa en la flor elegida |
+| Ruleta | La de siempre, que se ve bien hasta con dos personas. Cuando todos los premios van en un solo show (una campaña de empresa o el ensayo), gira una vez por cada uno de los tres primeros, y cada premio deja una medalla en su gajo |
 
-**Ninguno decide nada.** Un *director de emoción* escribe la historia de cada sorteo con la misma ronda: en la carrera una llama se planta, otra tropieza y dos se escupen; la ruleta se para en otro nombre y después avanza un gajo; en el trompo, a uno lo mandan contra la tiza y vuelve. El final no se adivina, y un auditor comprueba en dieciséis semillas por juego que la historia no delata al ganador.
+Mientras la sala espera el número público, cada juego del selector muestra una vista previa en movimiento de ocho segundos, para elegirlo o cambiarlo ahí mismo. Ninguna muestra un ganador: ninguna llama llega a la meta y la ruleta nunca termina de frenar.
 
-Un director de cámara filma cada juego como una transmisión: sigue a la punta, se mete en el susto, va en cámara lenta en la foto final y sacude en los choques. Los juegos corren en PixiJS, y en un equipo sin WebGL toma la posta el motor anterior: el sorteo nunca se queda en blanco.
+**Ninguno decide nada.** Un *director de emoción* escribe la historia de cada sorteo con la misma ronda. En la carrera una llama se planta, otra tropieza y dos se escupen. La ruleta a veces se para del todo en un nombre y después se queda o avanza uno o dos gajos. En el trompo, a uno lo mandan contra la tiza y vuelve. El final no se adivina, y un auditor comprueba en dieciséis semillas por juego que la historia no delata al ganador.
 
-De fondo suena música andina con beat que sigue la tensión y se calla un respiro justo antes de cada ganador; unos subtítulos cortos cuentan cada momento en pantalla, y después del ganador una tarjeta cuenta un pedazo de la historia con su fuente primaria.
+Un director de cámara filma cada juego como una transmisión: sigue a la punta, se mete en el susto, va en cámara lenta en la foto final, sacude en los choques y, cuando sale quien gana, lo deja a la vista debajo del cartel, también en el celular. Seis de los siete (todos menos la ruleta) se ven en 3D con three.js en los equipos que lo aguantan, y un interruptor debajo del selector los vuelve al 2D. La ruleta, y cualquier juego en un equipo que no aguanta el 3D, corre en 2D sobre PixiJS. En un equipo sin WebGL toma la posta el motor anterior: el sorteo nunca se queda en blanco.
+
+La música sigue la tensión y se calla un respiro justo antes de cada ganador. En la carrera de llamas y en la piñata es una pista del servicio de música propio de Tinkazo, cortada en partes que el show encadena, de la entrada al festejo. Los otros cinco suenan con música andina con beat, generada en el navegador, que también entra cuando una pista no llega. Unos subtítulos cortos cuentan cada momento en pantalla, y después del ganador una tarjeta cuenta un pedazo de la historia con su fuente primaria.
+
+En un sorteo de verdad, la espera también muestra un QR. Quien lo escanea ve en su celular la misma cuenta regresiva y el mismo show, en vivo y un segundo detrás de la sala, y el celular se detiene en el momento decisivo hasta ver el sorteo grabado con los mismos ganadores.
 
 ## Seguridad
 
@@ -162,7 +170,7 @@ De fondo suena música andina con beat que sigue la tensión y se calla un respi
 
 En mainnet corre la versión 0.2.0 de este contrato, que cambia dos cosas respecto del de testnet: hasta 300 ganadores por sorteo en vez de 32, y las entradas de cada sorteo se renuevan a 120 días ([despliegues](docs/deployments.md)). No limita los sorteos abiertos de una cuenta ni deja cancelar uno, y la ronda la elige quien sella (el contrato solo exige que falten al menos treinta segundos). Como no se puede actualizar, cualquiera de esas cosas pediría un contrato nuevo, en otra dirección. El análisis completo, con el método STRIDE, está en [docs/amenazas.md](docs/amenazas.md), y la versión para todo público en la [página de seguridad](https://tinkazo.app/seguridad.html).
 
-**Privacidad.** En la cadena va la huella de la lista y otros datos del sorteo, nunca los nombres. El comprobante viaja en el fragmento de la URL, que el navegador no le manda a ningún servidor. El sitio cuenta visitas con la analítica de Vercel, sin cookies, y corta cada dirección hasta la ruta antes de contar ([src/analytics.ts](src/analytics.ts)). Compartir o mostrar el resultado en grande arma un enlace corto, que guarda en Cloudflare una copia cifrada en el navegador, con la clave solo en el fragmento del enlace: Tinkazo no la puede leer. No vence, para que el sorteo se pueda volver a comprobar; si alguien necesita que se borre, lo pide a hola@tinkazo.app ([workers/enlaces](workers/enlaces/README.md)).
+**Privacidad.** En la cadena va la huella de la lista y otros datos del sorteo, nunca los nombres. El comprobante viaja en el fragmento de la URL, que el navegador no le manda a ningún servidor. El sitio cuenta visitas con la analítica de Vercel, sin cookies, y corta cada dirección hasta la ruta antes de contar ([src/analytics.ts](src/analytics.ts)). Compartir o mostrar el resultado en grande arma un enlace corto, que guarda en Cloudflare una copia cifrada en el navegador, con la clave solo en el fragmento del enlace: Tinkazo no la puede leer. No vence, para que el sorteo se pueda volver a comprobar. Si alguien necesita que se borre, lo pide a hola@tinkazo.app ([workers/enlaces](workers/enlaces/README.md)).
 
 ## Cómo se compara
 
@@ -177,11 +185,11 @@ El azar de drand en Stellar ya lo resolvió más de un proyecto, y vale nombrarl
 
 Los tres verifican la firma BLS de drand quicknet en la cadena con CAP-0059. Stellar-VRF y Drand-Relay son primitivas para otros contratos, y buenas. Tinkazo es el producto para la gente, encima de la misma idea: una lista comprometida antes de que exista la semilla, un `draw` que cualquiera puede disparar y una página de prueba que corre en el celular. Fuera de la cadena, [Wallop](https://wallop.run) hace compromiso y drand para sorteos sin un ledger.
 
-Por eso Tinkazo no publica otro crate verificador más. Su comprobación en la cadena, [`drand.rs`](contracts/raffle/src/drand.rs), son 112 líneas; lo que el ecosistema está pidiendo es una guía que compare los enfoques ([stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874)), y eso está en el plan de abajo.
+Por eso Tinkazo no publica otro crate verificador más. Su comprobación en la cadena, [`drand.rs`](contracts/raffle/src/drand.rs), son 112 líneas. Lo que el ecosistema está pidiendo es una guía que compare los enfoques ([stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874)), y eso está en el plan de abajo.
 
 ## Qué cuesta
 
-Lo que cuesta un sorteo lo fija la red, no nosotros, y se mueve. Casi todo es alquiler de almacenamiento, y Stellar cambia esa tarifa: el 16 de septiembre de 2026 el mismo contrato pagaba 0,18 XLM por sorteo en testnet, tres semanas después la renta de testnet lo había multiplicado por cuatro, y el 25 de octubre se disparó mucho más cuando el estado vivo de la red cruzó su objetivo, hasta que la red subió ese objetivo. Lo único que no se mueve es la verificación BLS: **0,003 XLM**, medido en testnet el 3 de octubre de 2026.
+Lo que cuesta un sorteo en la red lo fija la red, no nosotros, y se mueve. Casi todo es alquiler de almacenamiento, y Stellar cambia esa tarifa: el 16 de septiembre de 2026 el mismo contrato pagaba 0,18 XLM por sorteo en testnet, tres semanas después la renta de testnet lo había multiplicado por cuatro, y el 25 de octubre se disparó mucho más cuando el estado vivo de la red cruzó su objetivo, hasta que la red subió ese objetivo. Lo único que no se mueve es la verificación BLS: **0,003 XLM**, medido en testnet el 16 de septiembre de 2026.
 
 En mainnet, según [docs/deployments.md](docs/deployments.md):
 
@@ -193,11 +201,19 @@ En mainnet, según [docs/deployments.md](docs/deployments.md):
 | Un sorteo de 100 ganadores | 0,331 | Proyectado |
 | Un sorteo de 300 ganadores | 0,647 | Proyectado |
 
-Las proyecciones valen mientras el estado vivo de la red siga bajo los 2.000 MB (el 11 de noviembre de 2026 estaba en 1.608 MB). Por encima, la renta se multiplica, y docs/deployments.md tiene la tabla de cada nivel. En el modo Oficial, con el cupón de un evento la comisión la cubre Tinkazo, y quien entra con su propia billetera la paga de ahí; en el modo Prueba la cubre Tinkazo. **Participar y verificar son gratis siempre.** Las campañas de empresa, además, le pagan a Tinkazo el costo del servicio desde la cuenta de la empresa, antes de abrir la inscripción ([docs/premios.md](docs/premios.md)).
+Las proyecciones valen mientras el estado vivo de la red siga bajo los 2.000 MB (el 11 de noviembre de 2026 estaba en 1.608 MB). Por encima, la renta se multiplica, y docs/deployments.md tiene la tabla de cada nivel. En el modo Prueba la comisión de la red la cubre Tinkazo. En el modo Oficial la cubre mientras a quien organiza le queden sorteos oficiales, y quien entra con su propia billetera la paga de ahí.
+
+**Lo que cobra Tinkazo.** Participar, comprobar un sorteo y recibir un premio son gratis siempre.
+
+- **Sorteos oficiales.** Quien organiza y entra con Google puede recibir 5 sorteos oficiales gratis cada mes, mientras haya lugar. Los primeros 5 valen 60 días, y los de cada mes siguiente, hasta que ese mes termina. Un cupón suma más, y un sorteo de más de 50 ganadores usa dos.
+- **Campañas de empresa.** Una campaña con premios en dólares digitales (USDC) le paga a Tinkazo el 2 % del total de los premios, con un mínimo de 1,50 dólares digitales, y 0,50 por cada premio que se le manda a quien ganó desde el panel de la campaña. La empresa paga el costo del servicio desde su propia cuenta antes de abrir la inscripción, y todo se suma a los premios, nunca sale de ellos: para repartir 120 en tres premios de 40, carga 123,90.
+- **Retiros.** Pasar dólares digitales de una cuenta de Google de Tinkazo a otra cuenta cuesta 0,50 por retiro, y lo menos que se retira son 1,50.
+
+Los números vigentes están siempre en la [página de precios](https://tinkazo.app/precios.html) ([diseño](docs/premios.md)).
 
 ## Calidad
 
-24 auditores en [`scripts/`](scripts) corren el sitio de verdad en Chrome sin interfaz. Estos son los principales:
+27 auditores en [`scripts/`](scripts) revisan el sitio y sus juegos, la mayoría corriendo el sitio de verdad en Chrome sin interfaz. Estos son los principales:
 
 - **El de juegos**, veinte comprobaciones por juego contra drand de verdad. La que importa: el nombre en pantalla es el que fijó el protocolo.
 - **El exigente**, que cambia el reloj del navegador para comparar dos corridas cuadro contra cuadro: la misma ronda dibuja lo mismo, ni un `Math.random`, nunca cuatro segundos sin novedad, el cartel del ganador se lee desde el fondo de la sala, con dos personas y con doscientas, en un celular.
@@ -217,19 +233,21 @@ Cada punto tiene una comprobación que cualquiera puede hacer desde afuera:
 | Qué | Está hecho cuando |
 |---|---|
 | Cinco sorteos reales en mainnet, al menos tres hechos por otra persona con su propia cuenta | Cinco enlaces de comprobación en verde en mainnet, cinco direcciones de organizador y un comentario corto de cada uno |
-| Una guía sobre aleatoriedad en contratos de Soroban, para la documentación de Stellar | Un pull request listo para revisar y enlazado a [stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874), que cubre el [alcance que se aceptó](https://github.com/stellar/stellar-docs/issues/2874#issuecomment-5888723019) |
-| Entrar con Google en el modo Oficial, con un cupón de evento y la comisión cubierta | Alguien que entró con Google y canjeó un cupón de evento, con 0 XLM, sella y sortea en el modo Oficial un sorteo que da verde |
+| Una guía sobre aleatoriedad en contratos de Soroban, para la documentación de Stellar | Hecho: [stellar-docs#3223](https://github.com/stellar/stellar-docs/pull/3223) está listo para revisar, enlazado a [stellar-docs#2874](https://github.com/stellar/stellar-docs/issues/2874), y cubre el [alcance que se aceptó](https://github.com/stellar/stellar-docs/issues/2874#issuecomment-5888723019) |
+| Comprar más sorteos oficiales, a 0,50 dólares digitales cada uno, de 1 a 50 por vez, que valen un año. Hoy es un piloto, y el sitio todavía no lo muestra a todos | La [página de precios](https://tinkazo.app/precios.html) muestra la venta a todos |
+| La inscripción desde el celular para eventos con premio en mano, que quien organiza abre por su cuenta pagando una sola vez por todo el evento: 3 dólares digitales hasta 150 personas o 5 hasta 300. Anotarse sigue gratis | La página de precios muestra el precio del evento, y quien organiza abre un evento pagándolo desde su cuenta |
+| Una cuenta de Tinkazo con passkey, para que quien organiza firme sus sellos desde su propio celular o computadora. Los participantes siguen sin necesitar nada | Un sorteo oficial que da verde, sellado por una cuenta de quien organiza que firma con passkey |
 
-Después, solo si las comunidades lo piden: una constancia de entrega, para que quien organiza deje anotado que entregó el premio (por ejemplo, con un pago en USDC de su cuenta a la de quien ganó). Los participantes siguen sin pagar nada, y Tinkazo no custodia ni mueve la plata ([diseño](docs/premios.md)).
+Los participantes siguen sin pagar nada, y Tinkazo nunca guarda ni mueve el dinero de los premios: va de la cuenta de quien organiza a la de quien ganó ([diseño](docs/premios.md)).
 
 ## Correr en local
 
-Hace falta Node 22 o más y pnpm 11. Copiá `.env.example` a `.env.local`: la llave de Pollar es opcional, y sin ella no aparece la entrada con Google (Varial y la cuenta de prueba andan igual).
+Hace falta Node 24 y pnpm 11. Copiá `.env.example` a `.env.local`: la llave de Pollar es opcional, y sin ella no aparece la entrada con Google (Varial y la cuenta de prueba andan igual).
 
 ```bash
 pnpm install
 pnpm dev          # http://localhost:5173
-pnpm test         # más de 7.400 tests, entre ellos el protocolo v2 contra los vectores compartidos
+pnpm test         # más de 25.000 tests, entre ellos el protocolo v2 contra los vectores compartidos
 pnpm build
 ```
 
@@ -240,7 +258,7 @@ cargo test --workspace
 cargo build --release --target wasm32v1-none -p tinkazo-raffle
 ```
 
-Parámetros de URL útiles: `?lang=en`, `?theme=light|dark`, `?red=prueba|oficial` (el modo Prueba u Oficial; el sitio publicado abre en Oficial), `?demo=race|sapo|trompo|pinata|wheel|guajojo|toborochi` (los que salieron del selector, entre ellos `chovena`, `teleferico`, `oruro`, `quien` y `trueque`, siguen abriendo con su identificador, que está en [docs/juegos.md](docs/juegos.md)), `?instant=1`, `?pose=1`, `?motor=clasico` (el motor anterior) y `?grifo=0` (solo en el modo Prueba: apaga el grifo de XLM de prueba, para probar con una cuenta de verdad vacía; `?grifo=1` lo vuelve a prender).
+Parámetros de URL útiles: `?lang=en`, `?theme=light|dark`, `?red=prueba|oficial` (el modo Prueba u Oficial, y el sitio publicado abre en Oficial), `?demo=race|sapo|trompo|pinata|wheel|guajojo|toborochi` (los que salieron del selector, entre ellos `chovena`, `teleferico`, `oruro`, `quien` y `trueque`, siguen abriendo con su identificador, que está en [docs/juegos.md](docs/juegos.md)), `?instant=1`, `?pose=1`, `?motor=2d` o `?motor=3d` (el 2D o el 3D, el 3D solo donde el equipo lo aguanta), `?motor=clasico` (el motor anterior) y `?grifo=0` (solo en el modo Prueba: apaga el grifo de XLM de prueba, para probar con una cuenta de verdad vacía, y `?grifo=1` lo vuelve a prender).
 
 ## El repositorio
 
@@ -259,13 +277,15 @@ Documentación: [protocolo](docs/protocolo.md), [arquitectura](docs/architecture
 
 ## Quién lo hace
 
-Tinkazo lo creó en Bolivia **Nicolás Emir Mejía Agreda** ([@nema1502](https://github.com/nema1502)), fundador y desarrollador principal, con **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), desarrollador frontend.
+Tinkazo lo creó en Bolivia **Nicolás Emir Mejía Agreda** ([@nema1502](https://github.com/nema1502)), fundador y desarrollador principal, con **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), desarrollador frontend. Quién lleva cada parte del código está fijado en el [issue #277](https://github.com/nema1502/tinkazo/issues/277).
 
 El nombre es boliviano: un *tinkazo* es un presentimiento, una corazonada.
 
 ## Contribuir
 
-Issues y pull requests son bienvenidos. **Si encontrás una forma de torcer un sorteo, escribí a hola@tinkazo.app antes de contarlo en público** ([cómo avisar](SECURITY.md)): es el reporte que más sirve. Para agregar un juego, mirá [docs/juegos.md](docs/juegos.md); tiene que pasar los auditores para entrar.
+Issues y pull requests son bienvenidos. Antes de escribir mucho código, abrí un issue, y para ver cómo van las ramas, los commits y la revisión, leé [CONTRIBUTING.md](CONTRIBUTING.md). Para agregar un juego, mirá [docs/juegos.md](docs/juegos.md). Un juego nuevo nace apagado y entra al selector recién cuando pasa los auditores, la revisión cultural y la de su momento, y con el sí de quien mantiene el proyecto.
+
+**Si encontrás una forma de torcer un sorteo, o de lograr que uno de los servicios pague o firme algo que no corresponde, escribí a hola@tinkazo.app antes de contarlo en público** ([cómo avisar](SECURITY.md)). Es el reporte que más sirve.
 
 ## Licencia
 
