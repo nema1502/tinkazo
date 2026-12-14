@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PASSPHRASE_TESTNET, almacenEnMemoria, reiniciar } from "./pollar-falso";
+import { VOTO_EN_VUELO_MS } from "./activacion-intento";
 
 /**
  * Cómo está la cuenta de la red principal (N5 del diseño de «Dejá tu cuenta lista»): si falta activarla, si falta
@@ -16,7 +17,7 @@ vi.mock("@pollar/core", async (orig) => {
   return { ...real, PollarClient: clienteFalso(h) };
 });
 
-const { pollarWallet, puedeUsarDesbloqueo, CANAL_DE_LA_CUENTA } = await import("./wallet-pollar");
+const { pollarWallet, puedeUsarDesbloqueo, CANAL_DE_LA_CUENTA, MARCAS_DE_LA_CUENTA } = await import("./wallet-pollar");
 
 const P = "GDVZABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRS5ZLE";
 const LLAVE = "02aa11";
@@ -46,6 +47,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await pollarWallet.disconnect();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -59,6 +61,23 @@ describe("la activación", () => {
   it("creándose y sin pedido: se está preparando", async () => {
     h.impl.pending = async () => [];
     expect((await pollarWallet.estadoOficial()).activacion).toBe("preparando");
+  });
+
+  it.each([
+    ["vigente", 0],
+    ["vencida por su hora, recién recargada", VOTO_EN_VUELO_MS],
+  ] as const)("con la marca de un voto %s después de recargar (%s ms): preparando", async (_que, pasado) => {
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-1": { en: Date.now() - pasado, contado: false } }));
+    expect((await pollarWallet.estadoOficial()).activacion).toBe("preparando");
+  });
+
+  it("una marca vencida deja de contar a los 20 segundos de la recarga y el pedido vuelve a ofrecer la activación", async () => {
+    // Solo los relojes: los temporizadores siguen siendo reales.
+    vi.useFakeTimers({ toFake: ["Date", "performance"] });
+    sessionStorage.setItem(MARCAS_DE_LA_CUENTA.votados, JSON.stringify({ "pedido-1": { en: Date.now() - VOTO_EN_VUELO_MS, contado: false } }));
+    expect((await pollarWallet.estadoOficial()).activacion).toBe("preparando");
+    vi.advanceTimersByTime(20_000);
+    expect((await pollarWallet.estadoOficial()).activacion).toBe("falta");
   });
 
   it("lista aunque haya un pedido pendiente: lo que dice la cuenta gana siempre", async () => {

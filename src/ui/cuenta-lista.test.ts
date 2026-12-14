@@ -615,6 +615,146 @@ describe("la sucesión de una cuenta nueva", () => {
     expect(cuenta.activarCuenta).toHaveBeenCalledTimes(1);
   });
 
+  it("después de recargar con un voto vigente sigue preparando y Probar de nuevo solo lee, sin votar", async () => {
+    const hayVotoDeActivacionEnCurso = vi.fn(() => true);
+    const { cuenta, llamadas } = await abrir({ activacion: "preparando" }, {}, { hayVotoDeActivacionEnCurso });
+    await pasa(25_000);
+    expect(hayVotoDeActivacionEnCurso).toHaveBeenCalled();
+    expect(alerta()).toContain(t("clErrTarda"));
+    expect(alerta()).not.toContain(t("clErrSinPedido"));
+    expect(principal().textContent).toBe(t("clProbarDeNuevo"));
+    expect(principal().dataset.accion).toBe("leer");
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+    const lecturas = llamadas.filter((x) => x === "estadoOficial").length;
+    principal().click();
+    await pasa();
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+    expect(llamadas.filter((x) => x === "estadoOficial").length).toBeGreaterThan(lecturas);
+  });
+
+  it("con un voto guardado que vence, la pantalla vuelve a leer sola cuando vence y ofrece la activación", async () => {
+    const venceEn = Date.now() + 20_000;
+    const estado = { ...NUEVA };
+    const llamadas: number[] = [];
+    const estadoOficial = vi.fn(async () => {
+      llamadas.push(Date.now());
+      return { ...estado, activacion: Date.now() < venceEn ? ("preparando" as const) : ("falta" as const) };
+    });
+    const { cuenta } = await abrir(
+      { activacion: "preparando" },
+      {},
+      { estadoOficial, hayVotoDeActivacionEnCurso: () => Date.now() < venceEn, votoDeActivacionFalta: () => Math.max(0, venceEn - Date.now()) },
+    );
+    expect(principal().dataset.accion).toBe("leer");
+    // Sin ningún aviso externo: pasado el vencimiento hubo una lectura y la pantalla ya no gira.
+    await pasa(25_000);
+    expect(llamadas.some((cuando) => cuando >= venceEn)).toBe(true);
+    expect(principal().dataset.accion).not.toBe("leer");
+    expect(alerta()).not.toContain(t("clErrTarda"));
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("con un voto guardado vigente lee cada pocos segundos sin votar y ve la cuenta antes de que venza el voto", async () => {
+    const venceEn = Date.now() + 40_000;
+    const apareceEn = Date.now() + 15_000;
+    const llamadas: number[] = [];
+    let intento = 0;
+    const estadoOficial = vi.fn(async () => {
+      llamadas.push(Date.now());
+      // La tercera lectura falla: la pantalla queda como está y la siguiente espera más.
+      if (++intento === 3) throw new Error("sin red");
+      return { ...NUEVA, activacion: Date.now() < apareceEn ? ("preparando" as const) : ("lista" as const) };
+    });
+    const { cuenta } = await abrir(
+      { activacion: "preparando" },
+      {},
+      { estadoOficial, hayVotoDeActivacionEnCurso: () => Date.now() < venceEn, votoDeActivacionFalta: () => Math.max(0, venceEn - Date.now()) },
+    );
+    await pasa(14_000);
+    const hastaLaFalla = llamadas.length;
+    // Sin falla, las lecturas van cada cuatro segundos y medio.
+    for (let i = 1; i < hastaLaFalla; i++) expect(llamadas[i]! - llamadas[i - 1]!).toBeLessThanOrEqual(5_000);
+    expect(hastaLaFalla).toBeGreaterThanOrEqual(3);
+    // La lectura que falló no pinta una falla de red: queda lo de siempre con un voto en camino (que tarda).
+    expect(alerta()).not.toContain(t("clErrRed"));
+    expect(principal().dataset.accion).toBe("leer");
+    // Tras la falla se espera más antes de la lectura siguiente: nueve segundos, no cuatro y medio.
+    await pasa(12_000);
+    const despuesDeLaFalla = llamadas[3]! - llamadas[2]!;
+    expect(despuesDeLaFalla).toBeGreaterThanOrEqual(9_000);
+    // La cuenta aparece a los 15 s, con el voto todavía en su ventana, y la pantalla la ve sola.
+    expect(Date.now()).toBeLessThan(venceEn);
+    expect(principal().dataset.accion).not.toBe("leer");
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("si la última relectura al vencer el voto no contesta, lee una vez más con retroceso y no queda sin botón", async () => {
+    const t0 = Date.now();
+    const venceEn = t0 + 12_000;
+    const llamadas: number[] = [];
+    // Desde los 9 s y hasta los 22 s nada contesta: la lectura que cae justo al vencer el voto tampoco, ni la siguiente.
+    const estadoOficial = vi.fn(async () => {
+      llamadas.push(Date.now() - t0);
+      if (Date.now() >= t0 + 9_000 && Date.now() < t0 + 60_000) throw new Error("sin red");
+      return { ...NUEVA, activacion: Date.now() < venceEn ? ("preparando" as const) : ("falta" as const) };
+    });
+    const { cuenta } = await abrir(
+      { activacion: "preparando" },
+      {},
+      { estadoOficial, hayVotoDeActivacionEnCurso: () => Date.now() < venceEn, votoDeActivacionFalta: () => Math.max(0, venceEn - Date.now()) },
+    );
+    await pasa(40_000);
+    // Hubo lecturas después de que venció el voto: una con retroceso y, como seguía sin saberse, la normal.
+    const despuesDelVoto = llamadas.filter((ms) => ms >= 12_000);
+    expect(despuesDelVoto.length).toBeGreaterThanOrEqual(2);
+    // La pantalla no queda girando: dice lo que pasa y vuelve a tener su botón de siempre.
+    expect(principal().dataset.accion).toBe("leer");
+    expect(alerta().includes(t("clErrRed")) || alerta().includes(t("clErrTarda"))).toBe(true);
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("si la última relectura al vencer el voto no contesta pero la siguiente sí, ofrece la activación sin ningún aviso", async () => {
+    const t0 = Date.now();
+    const venceEn = t0 + 12_000;
+    // Solo la lectura que cae al vencer el voto falla.
+    const estadoOficial = vi.fn(async () => {
+      if (Date.now() >= t0 + 11_000 && Date.now() < t0 + 14_000) throw new Error("sin red");
+      return { ...NUEVA, activacion: Date.now() < venceEn ? ("preparando" as const) : ("falta" as const) };
+    });
+    const { cuenta } = await abrir(
+      { activacion: "preparando" },
+      {},
+      { estadoOficial, hayVotoDeActivacionEnCurso: () => Date.now() < venceEn, votoDeActivacionFalta: () => Math.max(0, venceEn - Date.now()) },
+    );
+    await pasa(40_000);
+    expect(principal().dataset.accion).not.toBe("leer");
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
+  it("si el voto guardado vence entre las dos preguntas de la pantalla, igual lee al vencer y ofrece la activación", async () => {
+    // La pantalla pregunta si hay un voto guardado en curso (todavía sí) y enseguida cuánto falta: en ese instante venció.
+    let vencio = false;
+    const estadoOficial = vi.fn(async () => ({ ...NUEVA, activacion: vencio ? ("falta" as const) : ("preparando" as const) }));
+    const { cuenta } = await abrir(
+      { activacion: "preparando" },
+      {},
+      {
+        estadoOficial,
+        hayVotoDeActivacionEnCurso: () => !vencio,
+        votoDeActivacionFalta: () => {
+          vencio = true;
+          return 0;
+        },
+      },
+    );
+    await pasa(5_000);
+    // Sin ningún aviso externo hubo otra lectura después de la primera, y la pantalla ofrece la activación.
+    expect(estadoOficial.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(principal().dataset.accion).toBe("activar");
+    expect(alerta()).not.toContain(t("clErrTarda"));
+    expect(cuenta.activarCuenta).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["pollar-activacion-tope", "clErrTope", "clSalirYEntrar"],
     ["pollar-activacion-rara", "clErrRara", "clProbarDeNuevo"],
