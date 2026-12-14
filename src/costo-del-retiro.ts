@@ -1,5 +1,5 @@
 import { type Lang, getLang, textos } from "./idioma";
-import { costoDelRetiro, montoEnTexto } from "./stellar/retiro-config";
+import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, costoDelRetiro, minimoDelRetiro, montoEnTexto } from "./stellar/retiro-config";
 import { entornoDelBuild } from "./stellar/venta-piloto";
 
 /**
@@ -34,9 +34,29 @@ export function costoDelRetiroTexto(idioma: Lang = getLang(), env: Record<string
   return stroops === null ? null : montoDelRetiro(idioma, stroops);
 }
 
-/** Cambia el marcador `{c}` de un texto por el monto. */
+/** Un monto escrito como lo escribe `montoDelRetiro` (`0,50` o `0.50`): de acá sale el idioma y los stroops. */
+const FORMA_DEL_MONTO = /^(\d{1,3})([.,])(\d{1,7})$/;
+
+/**
+ * Lo menos que se retira, escrito igual que el costo que se le pasa: el dólar que tiene que llegar más ese costo (`1,50` si el
+ * costo es `0,50`). Sale de la misma cuenta que usa la ventana del saldo (`minimoDelRetiro`). `null` si el costo no está escrito
+ * como un monto.
+ */
+export function minimoDelRetiroTexto(costo: string): string | null {
+  const m = FORMA_DEL_MONTO.exec(costo);
+  if (m === null) return null;
+  const stroops = BigInt(m[1] ?? "0") * STROOPS_POR_DOLAR + BigInt((m[3] ?? "").padEnd(7, "0"));
+  return montoDelRetiro(m[2] === "," ? "es" : "en", minimoDelRetiro(stroops));
+}
+
+/** Lo que tiene que llegar con un retiro con costo (`1`): lo que `{l}` dice en los textos. */
+const LLEGA_TEXTO = (LLEGA_MINIMO_DEL_RETIRO / STROOPS_POR_DOLAR).toString();
+
+/** Cambia el marcador `{c}` de un texto por el monto, `{k}` por lo menos que se retira con ese costo y `{l}` por lo que llega. */
 export function conElCostoDelRetiro(texto: string, costo: string): string {
-  return texto.split("{c}").join(costo);
+  const minimo = minimoDelRetiroTexto(costo);
+  const con = texto.split("{c}").join(costo).split("{l}").join(LLEGA_TEXTO);
+  return minimo === null ? con : con.split("{k}").join(minimo);
 }
 
 /**

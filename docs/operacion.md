@@ -946,7 +946,7 @@ Antes de un día con muchos eventos se mira cuántas hay.
 
 ## El cobro a las campañas de empresa
 
-Una empresa que sortea premios en dólares digitales paga a Tinkazo un porcentaje del total de los premios, con un mínimo, **antes de abrir la inscripción**. Se suma a lo que la empresa carga (para repartir 120, carga 122,40) y nunca sale del premio. Participar sigue siendo gratis. Viaja por el camino del retiro: una transacción con dos pagos, el cobro menos el costo del retiro a la cuenta que cobra y el costo exacto a `CUENTA_COBROS`. Con el costo de 0,50 el **mínimo real es 1,50**, no 1: el retiro pide que lleguen al menos 1 dólar digital a su destino. Un premio de 1 paga 1,50 y se cargan 2,50.
+Una empresa que sortea premios en dólares digitales paga a Tinkazo un porcentaje del total de los premios, con un mínimo, **antes de abrir la inscripción**. Se suma a lo que la empresa carga (para repartir 120 en 3 premios de 40, carga 123,90: los premios, 2,40 de comisión y 0,50 por cada premio que se envía, en una campaña de personas) y nunca sale del premio. Participar sigue siendo gratis. Viaja por el camino del retiro: una transacción con dos pagos, el cobro menos el costo del retiro a la cuenta que cobra y el costo exacto a `CUENTA_COBROS`. Con el costo de 0,50 el **mínimo real es 1,50**, no 1: el retiro pide que lleguen al menos 1 dólar digital a su destino. Un premio de 1 paga 1,50 de comisión: en una campaña de personas se cargan 3,00 (1, 1,50 y 0,50 del envío) y en el ensayo, que no envía, 2,50.
 
 **Las tres variables del build** (`.env.example`), que van juntas y nacen vacías. Sin las tres, el panel de quien organiza es el de siempre y no cambia ninguna pantalla:
 
