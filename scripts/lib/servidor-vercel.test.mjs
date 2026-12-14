@@ -1,0 +1,80 @@
+// El servidor mínimo con que scripts/audit-politica.mjs sirve el armado como Vercel: las cabeceras de vercel.json por la
+// ruta pedida, las reescrituras, la portada en / y 404.html para lo que no existe. Contra una carpeta de mentira, en esta
+// misma compu y sin red.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { leerVercel } from "./politica-de-guiones.mjs";
+import { servirComoVercel } from "./servidor-vercel.mjs";
+
+const vercel = leerVercel(resolve(dirname(fileURLToPath(import.meta.url)), "../../vercel.json"));
+let dist;
+let servidor;
+
+beforeAll(async () => {
+  dist = mkdtempSync(join(tmpdir(), "tinkazo-servidor-vercel-"));
+  for (const [ruta, texto] of [
+    ["index.html", "<p>portada</p>"],
+    ["c.html", "<p>enlace corto</p>"],
+    ["participar.html", "<p>celular</p>"],
+    ["404.html", "<p>no existe</p>"],
+    ["assets/a.js", "export const a = 1;"],
+  ]) {
+    mkdirSync(dirname(join(dist, ruta)), { recursive: true });
+    writeFileSync(join(dist, ruta), texto);
+  }
+  servidor = await servirComoVercel({ dist, vercel });
+});
+
+afterAll(async () => {
+  await servidor?.cerrar();
+  rmSync(dist, { recursive: true, force: true });
+});
+
+const pedir = async (ruta) => {
+  const r = await fetch(`${servidor.base}${ruta}`);
+  return { estado: r.status, tipo: r.headers.get("content-type"), politica: r.headers.get("content-security-policy"), robots: r.headers.get("x-robots-tag"), cache: r.headers.get("cache-control"), texto: await r.text() };
+};
+
+describe("servirComoVercel", () => {
+  it("la portada en /, con la política general", async () => {
+    const r = await pedir("/");
+    expect(r.estado).toBe(200);
+    expect(r.texto).toBe("<p>portada</p>");
+    expect(r.tipo).toMatch(/^text\/html/);
+    expect(r.politica).toMatch(/^default-src 'self'; script-src 'self' 'sha256-/);
+    expect(r.politica).not.toContain("accounts.google.com");
+  });
+
+  it("la página del celular, con la política de las campañas y una sola cabecera", async () => {
+    const r = await pedir("/participar.html");
+    expect(r.estado).toBe(200);
+    expect(r.politica).toContain("https://accounts.google.com/gsi/client");
+    expect(r.politica).toContain("frame-ancestors 'self'");
+    expect(r.politica?.match(/default-src/g)).toHaveLength(1);
+  });
+
+  it("el enlace corto se reescribe a c.html y lleva su noindex", async () => {
+    const r = await pedir("/c/abc123");
+    expect(r.estado).toBe(200);
+    expect(r.texto).toBe("<p>enlace corto</p>");
+    expect(r.robots).toBe("noindex");
+  });
+
+  it("lo que no existe da 404.html con estado 404, y los trozos van con su tipo y su caché", async () => {
+    const r = await pedir("/no-existe");
+    expect(r.estado).toBe(404);
+    expect(r.texto).toBe("<p>no existe</p>");
+    const a = await pedir("/assets/a.js");
+    expect(a.tipo).toMatch(/^text\/javascript/);
+    expect(a.cache).toBe("public, max-age=31536000, immutable");
+  });
+
+  it("no sale de la carpeta del armado", async () => {
+    const r = await pedir("/..%2f..%2fetc%2fpasswd");
+    expect(r.estado).toBe(404);
+    expect(r.texto).toBe("<p>no existe</p>");
+  });
+});

@@ -269,6 +269,19 @@ describe("la política de vercel.json", () => {
   });
 });
 
+describe("la integración continua", () => {
+  it("mira el sitio armado con la política, después de armarlo y en el mismo trabajo", () => {
+    const ci = leer(".github/workflows/ci.yml").split("\r").join("");
+    const calidad = ci.slice(ci.indexOf("\n  calidad:"), ci.indexOf("\n  sala:"));
+    const armado = calidad.indexOf("- run: pnpm build");
+    const revision = calidad.indexOf("run: node scripts/check-politica-de-guiones.mjs dist\n");
+    expect(armado).toBeGreaterThan(0);
+    expect(revision).toBeGreaterThan(armado);
+    const paso = calidad.slice(calidad.lastIndexOf("- name:", revision), revision);
+    expect(paso).not.toMatch(/continue-on-error|\bif:/);
+  });
+});
+
 /** Los archivos del código que se leen buscando direcciones: todo src/ menos las pruebas, las páginas y lo de public/. */
 function archivosDelCodigo() {
   const salida = [];
