@@ -27,13 +27,20 @@ const auth = (sala: SalaDeCampana): Record<string, string> => ({ Authorization: 
 const ruta = (sala: SalaDeCampana, resto: string): string => `/v1/sala/${sala.id}${resto}`;
 
 /**
- * ¿Aparece `secreto` suelto en `texto`, sin otras cifras pegadas? Un código de entrega son cuatro cifras al azar: buscado como pedazo
- * de texto, a veces caía adentro de un número más largo que la respuesta trae por su cuenta (el número del sorteo, la hora de cierre)
- * y la prueba fallaba sin que nada estuviera mal (issue 490). Filtrado de verdad, un código aparece solo: entre comillas, después de
- * dos puntos o separado por cualquier cosa que no sea una cifra.
+ * Un código de entrega son cuatro cifras al azar. Buscado como pedazo de texto, a veces caía adentro de un número más largo que trae
+ * la respuesta o el registro por su cuenta (el número del sorteo, la ronda, la hora de cierre) y la prueba fallaba sin que nada
+ * estuviera mal (issue 490). Por eso hay dos búsquedas:
+ * - En la respuesta del celular se sacan esos tres números, que no son secretos, y el código se busca como siempre, como pedazo de
+ *   texto: así se ve también un código pegado a otras cifras en cualquier otro campo.
+ * - En los registros de consola, donde puede haber horas y números de cualquier largo, el código se busca suelto, sin otras cifras
+ *   pegadas antes ni después. Ceguera aceptada solo ahí: un código pegado a otras cifras en un registro no se ve. El token y las
+ *   líneas, que no se confunden con números, se buscan como pedazo de texto.
  */
-function apareceSuelto(texto: string, secreto: string): boolean {
-  const literal = secreto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const NO_SECRETOS = ["sorteo", "ronda", "cierraMs"];
+const sinNumerosPropios = (r: object): string =>
+  JSON.stringify(Object.fromEntries(Object.entries(r).filter(([clave]) => !NO_SECRETOS.includes(clave))));
+function apareceSuelto(texto: string, codigo: string): boolean {
+  const literal = codigo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^0-9])${literal}([^0-9]|$)`).test(texto);
 }
 
@@ -215,16 +222,24 @@ describe("GET campana/entrega", () => {
     await entrega({});
     await yo(llaveDeLinea(ganadoras[0] as string));
     const escrito = JSON.stringify(consola.map((c) => c.mock.calls));
-    for (const secreto of [...codigos, sala.token, ...ganadoras]) expect(apareceSuelto(escrito, secreto), secreto).toBe(false);
+    for (const codigo of codigos) expect(apareceSuelto(escrito, codigo), codigo).toBe(false);
+    for (const secreto of [sala.token, ...ganadoras]) expect(escrito).not.toContain(secreto);
   });
 
-  it("la búsqueda de un secreto no se confunde con un número más largo, y sí lo ve filtrado", () => {
+  it("las búsquedas de un código no se confunden con un número más largo, y sí lo ven filtrado", () => {
+    // En la respuesta del celular: sin los tres números propios, el código se ve donde esté, también pegado a otras cifras.
+    expect(sinNumerosPropios({ sorteo: SORTEO, ronda: RONDA, cierraMs: 1795622400000, codigo: "1796" })).not.toContain("4567");
+    expect(sinNumerosPropios({ sorteo: SORTEO, ronda: RONDA, cierraMs: 1795622400000, codigo: "1796" })).not.toContain("9562");
+    expect(sinNumerosPropios({ sorteo: SORTEO, codigo: "4567" })).toContain("4567");
+    expect(sinNumerosPropios({ sorteo: SORTEO, otro: "45671234" })).toContain("4567");
+    expect(sinNumerosPropios({ sorteo: SORTEO, otro: "04567" })).toContain("4567");
+    // En los registros: el código suelto se ve, y pegado a otras cifras no (la ceguera aceptada, solo en los registros).
     expect(apareceSuelto(`{"sorteo":"${SORTEO}","codigo":"1796"}`, "4567")).toBe(false);
     expect(apareceSuelto(`{"cierraMs":1795622400000}`, "9562")).toBe(false);
-    expect(apareceSuelto(`{"sorteo":"${SORTEO}","codigo":"4567"}`, "4567")).toBe(true);
     expect(apareceSuelto(`codigo 4567 en el registro`, "4567")).toBe(true);
-    expect(apareceSuelto(`4567`, "4567")).toBe(true);
-    expect(apareceSuelto(`{"token":"t0k3n-de-sala"}`, "t0k3n-de-sala")).toBe(true);
+    expect(apareceSuelto(`["4567"]`, "4567")).toBe(true);
+    expect(apareceSuelto(`45671234`, "4567")).toBe(false);
+    expect(apareceSuelto(`04567`, "4567")).toBe(false);
   });
 });
 
@@ -236,7 +251,7 @@ describe("el código propio en la consulta del celular de una persona", () => {
     for (const [puesto, linea] of ganadoras.entries()) {
       const r = await yo(llaveDeLinea(linea));
       expect(r).toMatchObject({ fase: "sorteada", anotada: true, gano: true, puesto, codigo: codigos[puesto] });
-      expect(apareceSuelto(JSON.stringify(r), codigos[1 - puesto] as string)).toBe(false);
+      expect(sinNumerosPropios(r)).not.toContain(codigos[1 - puesto] as string);
     }
   });
 
@@ -259,7 +274,7 @@ describe("el código propio en la consulta del celular de una persona", () => {
     const r = await yo(llaveDeLinea(perdedora));
     expect(r).toMatchObject({ fase: "sorteada", anotada: true, gano: false });
     expect("codigo" in r).toBe(false);
-    for (const codigo of await codigosDeEntrega(sal, ganadoras)) expect(JSON.stringify(r)).not.toContain(codigo);
+    for (const codigo of await codigosDeEntrega(sal, ganadoras)) expect(sinNumerosPropios(r)).not.toContain(codigo);
   });
 
   it("una llave que no es de nadie no recibe ningún código", async () => {
