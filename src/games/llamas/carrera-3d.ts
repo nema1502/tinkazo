@@ -1,8 +1,9 @@
 import {
   BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
   Euler, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, SphereGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Texture, Vector3, WebGLRenderer,
+  Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Texture, Vector3, WebGLRenderer,
 } from "three";
+import { guirnalda } from "../navidad";
 import { LLAMA_ALTO } from "./carrera-forma";
 import {
   TAM3D, ZC, altoPostePorton, camara3D, colocar, corrimientoLider, escala3D, escalaMarca, finishPostOpacity, MARCA_ALTO, PUNTOS_LLAMA,
@@ -95,7 +96,33 @@ interface LlamaRig {
   cabeza: number;
 }
 
+function formaDelGorro(b: Basura): ConeGeometry {
+  const cono = b.add(new ConeGeometry(1, 1, 10, 5));
+  const p = cono.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) + 0.5;
+    const giro = Math.PI * t;
+    const ancho = p.getX(i) * 10;
+    p.setXYZ(i, ancho * Math.cos(giro) - 23 * t, (ancho + 10) * Math.sin(giro) - 3 * t, p.getZ(i) * 8);
+  }
+  return cono;
+}
+
+function tejido(b: Basura): MeshBasicMaterial {
+  const c = lienzo(256, 64);
+  if (!c) return b.add(new MeshBasicMaterial({ color: 0xf3328f }));
+  c.fillStyle = "#f3328f";
+  c.fillRect(0, 0, 256, 64);
+  c.lineWidth = 7;
+  c.strokeStyle = "#ffd24d";
+  c.beginPath();
+  for (let i = 0; i <= 16; i++) c.lineTo(16 * i, i % 2 ? 48 : 29);
+  c.stroke();
+  return b.add(new MeshBasicMaterial({ map: texturaDe(c, b) }));
+}
+
 interface Piezas {
+  gorro: { forma: ConeGeometry; lana: MeshBasicMaterial; crema: MeshLambertMaterial } | null;
   esfera: SphereGeometry;
   cilindro: CylinderGeometry;
   caja: BoxGeometry;
@@ -107,7 +134,7 @@ interface Piezas {
   avisos: { "!": Texture | null; "?!": Texture | null; zZ: Texture | null };
 }
 
-function crearPiezas(b: Basura): Piezas {
+function crearPiezas(b: Basura, navidad = false): Piezas {
   const sombra = b.add(new CircleGeometry(1, 18));
   sombra.rotateX(-Math.PI / 2);
   const cilindro = b.add(new CylinderGeometry(1, 1, 1, 7, 1));
@@ -128,6 +155,7 @@ function crearPiezas(b: Basura): Piezas {
     return texturaDe(cx, b);
   };
   return {
+    gorro: navidad ? { forma: formaDelGorro(b), lana: tejido(b), crema: b.add(new MeshLambertMaterial({ color: 0xfff6e9 })) } : null,
     esfera: b.add(new SphereGeometry(1, 10, 8)),
     cilindro,
     caja: b.add(new BoxGeometry(1, 1, 1)),
@@ -219,6 +247,13 @@ function crearLlama3D(P: Piezas, b: Basura, color: { pelaje: number; manta: numb
     const o = pieza(P.cono, f === 1 ? pelaje : pelajeLejos, x, 43, z, 3.6, 12 * f, 3.4);
     cuello.add(o);
     orejas.push(o);
+  }
+  if (P.gorro) {
+    const { lana, crema } = P.gorro;
+    const punta = pieza(P.gorro.forma, lana, 4, 46, 0, 1, 1, 1);
+    const borde = pieza(P.cilindro, crema, 4, 46, 0, 11, 4.5, 8.5);
+    borde.rotation.z = 0.14;
+    cuello.add(punta, borde, pieza(P.esfera, crema, -19, 43, 0, 4.5, 4.5, 4.5));
   }
   cuerpo.add(cuello);
 
@@ -319,7 +354,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);
   const basura = new Basura();
-  const piezas = crearPiezas(basura);
+  const piezas = crearPiezas(basura, o.navidad);
   // La luz del tema (`carrera-luz.ts`): el día en el claro, el atardecer de siempre en el oscuro.
   const luz = luzDe(o.tema);
   // El color del horizonte: donde el cielo y la niebla se juntan.
@@ -638,6 +673,18 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
       if (malla.instanceColor) malla.instanceColor.needsUpdate = true;
       fijo.add(malla);
       tribuna = { malla, base, dummy };
+      if (o.navidad) {
+        const c = lienzo(400, 160);
+        if (c) {
+          guirnalda(c);
+          const mapa = texturaDe(c, B);
+          mapa.wrapS = RepeatWrapping;
+          mapa.repeat.x = 9;
+          const ramas = new Mesh(B.add(new PlaneGeometry(x1 - x0, 4.8)), B.add(new MeshBasicMaterial({ map: mapa, alphaTest: 0.4 })));
+          ramas.position.set((x0 + x1) / 2, 3, baseZ + 0.1);
+          fijo.add(ramas);
+        }
+      }
     }
 
     // Los cerros del fondo.

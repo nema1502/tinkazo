@@ -1,8 +1,9 @@
 import {
   BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide,
   ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
-  Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, type Material,
+  PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, type Material,
 } from "three";
+import { coronaDeRamas, estrella } from "../navidad";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { perfil, type Pose3D } from "./camara";
 import { crearAmbiente, esparcirPorHash, Rafagas, type Ambiente } from "./escena";
@@ -35,6 +36,7 @@ export interface GajoEntrada {
 }
 
 export interface EntradaRueda extends EntradaBase {
+  navidad?: boolean;
   /** El radio de la rueda en píxeles del mundo 2D. */
   R: number;
   /** Cambia cada vez que el 2D rearma los gajos (otro tamaño de pantalla): la textura del disco se vuelve a pintar. */
@@ -393,6 +395,28 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
   const llama = new Mesh(llamaGeo, lambert(ACENTOS[0] as number));
   llama.position.z = 0.07;
   cubo.add(llama);
+
+  const vestirDeNavidad = (): void => {
+    const fondo = document.createElement("canvas");
+    fondo.width = fondo.height = 1024;
+    const c = fondo.getContext("2d");
+    if (!c) return;
+    coronaDeRamas(c);
+    const mapa = B.add(new CanvasTexture(fondo));
+    mapa.colorSpace = SRGBColorSpace;
+    const ramas = new Mesh(B.add(new PlaneGeometry(2, 2)), B.add(new MeshBasicMaterial({ map: mapa, alphaTest: 0.4 })));
+    ramas.position.z = 0.07;
+    rueda.add(ramas);
+    foquitos.visible = false;
+    llama.visible = false;
+    hubCuerpo.material = basico(INK);
+    const forma = new Shape();
+    estrella(0.16).forEach(([x, y], i) => i ? forma.lineTo(x, -y) : forma.moveTo(x, -y));
+    forma.closePath();
+    const centro = new Mesh(B.add(new ExtrudeGeometry(forma, { depth: 0.022, bevelEnabled: false })), basico(YELLOW));
+    centro.position.z = 0.071;
+    cubo.add(centro);
+  };
   inclina.add(cubo);
 
   // La flecha: un prisma triangular amarillo con el contorno de tinta, que cuelga del brazo y se dobla contra los pernos.
@@ -559,6 +583,7 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
         const segs = e.gajos.length;
         const k = mapa.s * e.R;
         mundo.scale.setScalar(k);
+        if (version === -1 && e.navidad) vestirDeNavidad();
         if (version !== e.version) pintarDisco(e);
         if (pernosPara !== segs) armarPernos(segs);
 

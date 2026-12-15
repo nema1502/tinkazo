@@ -1,3 +1,4 @@
+import { gorro } from "../navidad-pixi";
 import { Container, Graphics, type Text } from "pixi.js";
 import type { Estadio } from "../pixi/kit/anfitrion";
 import { CREAM, INK, YELLOW } from "../pixi/stage";
@@ -46,7 +47,7 @@ const mezcla = (a: number, b: number, k: number): number => {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 };
 
-export function crearLlama(S: Estadio, o: { pelaje: number; manta: number }): Llama {
+export function crearLlama(S: Estadio, o: { pelaje: number; manta: number; navidad?: boolean }): Llama {
   const fur = o.pelaje;
   const root = new Container();
   root.addChild(new Graphics().ellipse(0, 0, 24, 5).fill({ color: 0x000000, alpha: 0.28 }));
@@ -97,6 +98,7 @@ export function crearLlama(S: Estadio, o: { pelaje: number; manta: number }): Ll
   const orejaD = new Graphics().poly([-3, 0, 0, -12, 3, 0]).fill(oscurecer(fur, 0.85)).stroke({ width: 1.8, color: INK });
   orejaD.position.set(6, -45);
   cuello.addChild(orejaD, cuelloG, orejaI);
+  if (o.navidad) cuello.addChild(gorro(3, -46, 0.92));
   body.addChild(cuello);
   const marca = S.text("!", { fontSize: 26, fontWeight: "900", fill: YELLOW, stroke: { color: INK, width: 5 } });
   marca.anchor.set(0.5, 1);

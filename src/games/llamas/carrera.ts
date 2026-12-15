@@ -1,7 +1,9 @@
+import { temporadaDe } from "../temporada";
+import { guirnaldas } from "../navidad-pixi";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { auditaCon, paceFactor, params } from "../../state";
 import { colorDeNombre } from "../pixi/foco-vista";
-import { crearJuego, minimoPx, nivelPorCantidad, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Nivel, type Zona } from "../pixi/kit";
+import { crearJuego, minimoPx, nivelPorCantidad, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type Nivel, type Zona } from "../pixi/kit";
 import { anfitrionTinkazo } from "../pixi/kit/anfitrion";
 import { CREAM, INK, YELLOW, contorno, hash, mountPixi } from "../pixi/stage";
 import { TAM3D, ZC, camara3D, type Borla3D, type Corredora3D, type Efecto3D, type Fabrica3D, type Geometria3D, type SolidoDibujado, type Valla3D, type Vista3D, type ZonaSuelo } from "./carrera-3d-mapa";
@@ -77,7 +79,7 @@ interface Corredora {
   usada: boolean;
 }
 
-function crearEscena(k: Kit, d: Datos, fabrica3d: Fabrica3D | null = null) {
+function crearEscena(k: Kit, d: Datos, navidad: boolean, fabrica3d: Fabrica3D | null) {
   const S = k.S;
   const cam = k.cam;
   // La luz del tema (`carrera-luz.ts`): de día en el claro, el atardecer de siempre en el oscuro. Solo colores; el plan no la lee.
@@ -365,7 +367,7 @@ const MARGEN_LETRERO_Y = 0.5;
     let c = enUso.get(persona);
     if (c) return c;
     // La carrera nueva dibuja la llama de aguayo (la B del diseño); la de siempre, la de lana.
-    const llama = (d.nueva ? crearLlamaAguayo : crearLlama)(S, { pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) });
+    const llama = (d.nueva ? crearLlamaAguayo : crearLlama)(S, { navidad, pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) });
     const raiz = new Container();
     raiz.addChild(llama.root);
     const etiqueta = crearEtiqueta();
@@ -749,6 +751,8 @@ const MARGEN_LETRERO_Y = 0.5;
   cursorCaras.mask = cursorMascara;
   cursor.addChild(cursorAro, cursorCaras, cursorMascara);
   cinta.addChild(cintaG, cursor);
+  const ramas = navidad ? guirnaldas() : null;
+  if (ramas) hud.addChild(ramas);
   hud.addChild(cinta);
   let hudG = hudDe(P);
   // De quién es la cara en cada hora y cuándo puede cambiar (cuando pasa la marca): `carrera-cara.ts`.
@@ -760,6 +764,11 @@ const MARGEN_LETRERO_Y = 0.5;
     hudG = hudDe(P);
     const c = hudG.cinta;
     const u = P.u;
+    if (ramas) {
+      ramas.width = Math.min(P.w * 0.62, 620 * u);
+      ramas.height = Math.min(ramas.width * 0.13, P.top * 0.8);
+      ramas.x = (P.w - ramas.width) / 2;
+    }
     cintaG.clear();
     cintaG.roundRect(c.x0 - 4 * u, c.y - 4 * u, c.x1 - c.x0 + 8 * u, c.h + 8 * u, 10 * u).fill(INK);
     const r = c.h * 0.72;
@@ -1886,6 +1895,7 @@ const MARGEN_LETRERO_Y = 0.5;
   if (fabrica3d) {
     try {
       tres = fabrica3d({
+        navidad,
         lienzoPixi: S.view,
         geometria: geometria3D,
         colores: (persona) => ({ pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) }),
@@ -2071,13 +2081,13 @@ function partirEn2(nombre: string): string[] {
 
 export type Escena = ReturnType<typeof crearEscena>;
 
-const definicion = (fabrica3d: Fabrica3D | null): DefJuego<Datos, Escena> => ({
+const definicion = (fabrica3d: Fabrica3D | null, navidad: boolean): DefJuego<Datos, Escena> => ({
   id: "race",
   textos: TEXTOS_CARRERA,
   // `?carrera=nueva`: la carrera nueva, hasta que pase las compuertas. Sin la bandera, la de siempre.
   plan: (ctx) => planCarrera(ctx, { nueva: params.get("carrera") === "nueva" }),
   arma(k, plan, previa) {
-    if (!previa) return crearEscena(k, plan.datos, fabrica3d);
+    if (!previa) return crearEscena(k, plan.datos, navidad, fabrica3d);
     previa.rebuild();
     return previa;
   },
@@ -2089,13 +2099,21 @@ const definicion = (fabrica3d: Fabrica3D | null): DefJuego<Datos, Escena> => ({
   },
 });
 
-export const carreraPixi = crearJuego<Datos, Escena>(definicion(null));
+function lanzador(fabrica: Fabrica3D | null): Lanzador {
+  return (nombres, ganadores, beacon, listo) => {
+    const juego = definicion(fabrica, temporadaDe(beacon.round) === "navidad");
+    const lanzar = crearJuego(juego, fabrica ? {
+      ...anfitrionTinkazo,
+      montar: (baliza, fin, alSaltar, o) => mountPixi(baliza, fin, alSaltar, { music: o.musica, transparente: true }),
+    } : anfitrionTinkazo);
+    return lanzar(nombres, ganadores, beacon, listo);
+  };
+}
+
+export const carreraPixi = lanzador(null);
 
 /**
  * El prototipo en 3D (`?motor=3d`, docs/motores.md): el mismo juego, con el lienzo de PixiJS transparente y la vista 3D
  * debajo. `index.ts` la pide solo cuando `engine.ts` lo permite, y trae three.js recién ahí.
  */
-export const carreraPixi3D = (fabrica: Fabrica3D) => crearJuego<Datos, Escena>(definicion(fabrica), {
-  ...anfitrionTinkazo,
-  montar: (baliza, listo, alSaltar, o) => mountPixi(baliza, listo, alSaltar, { music: o.musica, transparente: true }),
-});
+export const carreraPixi3D = (fabrica: Fabrica3D) => lanzador(fabrica);
