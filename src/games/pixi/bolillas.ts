@@ -1,18 +1,20 @@
 import { Container, Graphics } from "pixi.js";
 import { isMuted } from "../../sound";
+import { planNombres } from "../nombres";
 import { pedirHorario } from "../en-hora";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { EntradaBolillas } from "../tres/bolillas-3d";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
 import { INK, crearJuego, type DefJuego, type Lanzador } from "./kit";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
+import { MARCADOR, medidasMarcador, reservaDeMarcas } from "./kit/marcador";
 import { mountPixi } from "./stage";
 import {
   CANICA_R,
   CIRCULO_R,
   aMundo,
   cabenEnLaTroya,
-  finalistasDe,
+  tandaDe,
   fichasDe,
   indicesValidos,
   mapeoDe,
@@ -93,6 +95,9 @@ interface Escena {
   fx: Graphics;
   /** La mano de la pegadora, encima de todo. */
   mano: Graphics;
+  /** La grilla de la clasificatoria y sus tachados en orden de lista. */
+  tanda: Container;
+  rayas: Graphics[];
   /** Un chip por canica (la figura con cara y nombre), creado cuando se ve por primera vez. */
   chips: Map<number, Container>;
   /** La escala de esos chips: la etiqueta más chica que se lee, en proporción al círculo (`escalaChipDe`). */
@@ -214,7 +219,37 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     } else if (!traza("fondo")) fondo.visible = false;
     const entrada3 = v3 ? previa?.entrada3 ?? entrada3Vacia() : null;
     const sacudidas = previa?.sacudidas ?? new Set<string>();
-    return { fondo, mundo, sombra, fx, mano, anuncio, chips: new Map(), bol: new Map(), sacudidas, m, escala, v3, entrada3 };
+    // La clasificación va en pantalla, fuera del zoom del círculo y debajo del marcador.
+    const tanda = previa?.tanda ?? S.hud.addChild(new Container());
+    tanda.removeChildren().forEach((c) => c.destroy({ children: true }));
+    const rayas: Graphics[] = [];
+    if (plan.datos.oleadas.length) {
+      const lista = planNombres(k.nombres).formas.map((f, i) => tanda.addChild(S.chip(f[2], 1, k.nombres[i])));
+      const marcas = reservaDeMarcas(lista.length, p.k, p.w);
+      const techo = p.top + (MARCADOR.y + 10) * p.k + medidasMarcador(p.k).alto + marcas.alto;
+      const alto = Math.max(1, p.bottom - techo);
+      const ancho = p.w * 0.96;
+      const celda = Math.max(...lista.map((c) => c.width)) + 6 * p.k;
+      const fila = Math.max(...lista.map((c) => c.height)) + 4 * p.k;
+      let columnas = 1, escala = 0;
+      for (let cols = 1; cols <= lista.length; cols++) {
+        const s = Math.min(1.3, ancho / (cols * celda), alto / (Math.ceil(lista.length / cols) * fila));
+        if (s > escala) {
+          columnas = cols;
+          escala = s;
+        }
+      }
+      const filas = Math.ceil(lista.length / columnas);
+      lista.forEach((chip, i) => {
+        const x = p.w / 2 + (i % columnas - (columnas - 1) / 2) * celda * escala;
+        const y = techo + alto / 2 + (Math.floor(i / columnas) - (filas - 1) / 2) * fila * escala;
+        const raya = new Graphics().moveTo(0, chip.pivot.y).lineTo(chip.width, chip.pivot.y).stroke({ color: 0xc02c21, width: 4 * p.k });
+        rayas.push(chip.addChild(raya));
+        chip.scale.set(escala);
+        chip.position.set(x - chip.width / 2, y);
+      });
+    }
+    return { fondo, mundo, sombra, fx, mano, anuncio, tanda, rayas, chips: new Map(), bol: new Map(), sacudidas, m, escala, v3, entrada3 };
   },
 
   cuadro(k, plan, e, t) {
@@ -230,9 +265,15 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     const achica = Math.min(1, 1 / zoomCam);
     const mano = manoDe(d, t);
     const uTitila = (t - d.casi.t) / Math.max(0.001, d.duracion - d.casi.t);
-    // Los finalistas del segundo (S15) envueltos en la puerta de la intro (S18): las fichas se ven durante el
-    // arranque (quiénes juegan), desaparecen toda la troya y vuelven solo para los últimos tres.
-    const fichas = fichasDe(d, t);
+    // Si hay tanda, la grilla presenta también a los doce del círculo, sin repetir sus fichas.
+    const tachados = tandaDe(d, t, k.coronado);
+    e.tanda.visible = tachados.length > 0 && traza("chips");
+    if (e.tanda.visible) {
+      e.rayas.forEach((raya, i) => {
+        raya.visible = !!tachados[i];
+      });
+    }
+    const fichas = tachados.length ? [] : fichasDe(d, t);
     // El anuncio de la diana (S19): el anillo con rayas alrededor de la canica que le va a tocar a la
     // pegadora, con su pulso que muere antes del golpe. La cuenta es la del arte puro; acá solo se dibuja.
     const digo = en3d ? null : anuncioDeDiana(d, t);

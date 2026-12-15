@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { writeStory } from "../drama";
 import { azarDe, sembrar } from "./kit/azar";
 import { letraMinima } from "./letra";
-import { adentro, mapeoDe, planBolillas, finalistasDe, fichasDe, T_INTRO, type Datos, type Pant } from "./bolillas-plan";
+import { adentro, mapeoDe, planBolillas, tandaDe, finalistasDe, fichasDe, T_INTRO, type Datos, type Pant } from "./bolillas-plan";
 import { TEXTOS } from "./bolillas-textos";
 import { CHIP_ALTO_FRACCION, CHIP_GENTE, escalaChipDe } from "./bolillas-arte";
 
@@ -85,6 +85,28 @@ describe("bolillas: la escala de las fichas del nombre (S11)", () => {
     expect(escalaChipDe(PANTALLA.k, ePantalla, 12)).toBe(escalaChipDe(PANTALLA.k, ePantalla, 12));
     // La cantidad sí cambia la ficha donde puede (con poco gente crece; con mucha queda en el piso).
     expect(escalaChipDe(PANTALLA.k, ePantalla, 2)).not.toBe(escalaChipDe(PANTALLA.k, ePantalla, 12));
+  });
+});
+
+describe("bolillas: presentación y cruces de la tanda previa", () => {
+  it.each([12, 13, 18, 60, 200])("con %i personas, cada nombre aparece una sola vez y solo sale en su oleada", (n) => {
+    for (const ganadores of [[3], [n - 1, 0, 5]]) {
+      const { datos: d } = planBolillas({ ...contexto(n), ganadores });
+      const inicio = tandaDe(d, 0, false);
+      expect(inicio.length || fichasDe(d, 0).length).toBe(n);
+      expect(inicio).toEqual(Array(n > 12 ? n : 0).fill(false));
+      const tachados = new Set<number>();
+      for (const o of d.oleadas) {
+        const marcas = () => Array.from({ length: n }, (_, i) => tachados.has(i));
+        expect(tandaDe(d, o.t - 0.001, false)).toEqual(marcas());
+        o.gente.forEach((i) => tachados.add(i));
+        expect(tandaDe(d, o.t, false)).toEqual(marcas());
+        for (const i of ganadores) expect(tachados.has(i)).toBe(false);
+      }
+      expect(tandaDe(d, d.tTroya, false)).toEqual([]);
+      expect(tandaDe(d, 0, true)).toEqual([]);
+      expect(tandaDe(d, d.duracion, true)).toEqual([]);
+    }
   });
 });
 

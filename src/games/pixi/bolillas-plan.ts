@@ -702,6 +702,17 @@ export function salidaDe(d: Pick<Datos, "oleadas" | "tiros">, i: number): number
   return null;
 }
 
+/** Una casilla por persona, tachada desde su oleada. Sin tanda se usan las fichas del círculo. */
+export function tandaDe(d: Datos, t: number, coronado: boolean): boolean[] {
+  if (!d.oleadas.length || coronado || t >= d.tTroya) return [];
+  const tachados = Array<boolean>(d.n).fill(false);
+  for (const o of d.oleadas) {
+    if (t < o.t) break;
+    for (const i of o.gente) tachados[i] = true;
+  }
+  return tachados;
+}
+
 /** Quiénes siguen adentro en el segundo `t`, en el orden de la lista. */
 export function adentro(d: Pick<Datos, "n" | "oleadas" | "tiros">, t: number): number[] {
   return Array.from({ length: d.n }, (_, i) => i).filter((i) => {

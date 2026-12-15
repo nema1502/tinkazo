@@ -1,6 +1,14 @@
 # Bolillas: prueba parcial y comparación a ciegas
 
-[Pedido 72](https://github.com/nema1502/tinkazo/issues/72) · 15 de diciembre de 2026 (UTC). **No alcanza para encender Bolillas ni para decidir el motor.** Se corrigió el límite de premios después de las auditorías. Siguen pendientes identidad, historia, rigor, emoción, física, rendimiento y la comparación humana.
+[Pedido 72](https://github.com/nema1502/tinkazo/issues/72) · 15 de diciembre de 2026 (UTC). **No alcanza para encender Bolillas ni para decidir el motor.** Después de las auditorías se corrigieron el límite de premios y la presentación en oleadas. Siguen pendientes identidad en listas grandes, historia, rigor, emoción, física, rendimiento y la comparación humana.
+
+## Tanda previa sobre `910845d6` (después de corregir los premios)
+
+Con más de doce personas, una grilla de Pixi común a ambos motores presenta a todos en el orden de la lista. Las rayas aparecen al tiempo de cada oleada del plan. La grilla sustituye las fichas del círculo sin duplicarlas y se retira al entrar a la troya. No cambian los tiempos ni los tiros.
+
+- **Regresión:** sin la grilla se presentaban solo 12 de 13, 18, 60 y 200. Con el cambio pasaron los cinco tamaños (incluido 12), con uno y tres premios. Las pruebas verifican los tachados antes y en cada oleada y la retirada de la grilla. No miden el tamaño de la letra.
+- **Identidad en Chromium, Pixi 1280×720:** `node scripts/audit-identidad.mjs bolillas --gente 8,18 --base http://127.0.0.1:14772` sobre Vite local, 4/4 en 240 s. Se vieron 8/8 y **18/18** (antes 12/18), incluido el ganador desde el inicio y antes del cartel de los 35 s. Son abreviaturas: el auditor contó **cero nombres completos**. No se repitieron los casos de 30 y 50.
+- **Capturas locales** en `docs/capturas/auditorias/bolillas-tanda/` (sin versionar, con `capturar.mjs`, `capturas.log` e `identidad.log`). Con 18, en 390×844 (Pixi claro, 3D oscuro) y 1280×720 (Pixi oscuro, 3D claro), se distinguen las fichas sin superposición a 1 s, seis tachados a 3,6 s y el círculo sin grilla a 5,6 s. En Pixi con 60 en escritorio se distinguen las filas; **con 200 en celular la letra es demasiado chica**. Presentar a todos no garantiza que todos se lean. Es una revisión de capturas con reloj controlado, no un veredicto humano ni una prueba en teléfono físico.
 
 ## Corrección de premios sobre `10b1917a`
 
