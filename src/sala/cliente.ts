@@ -22,6 +22,8 @@ export const SERVICIO = "https://s.tinkazo.app";
 export const SONDEO_MS = 3_000;
 /** Cada cuánto se intenta reabrir el WebSocket cuando se cortó. */
 export const REINTENTO_MS = 8_000;
+/** Plazo para que el WebSocket abra, antes de pasar al sondeo. */
+const OPEN_TIMEOUT_MS = 10_000;
 /**
  * Cada cuánto se consulta de respaldo con el WebSocket «en vivo»: un socket que quedó medio muerto (un cambio de wifi, un
  * celular que se durmió) no avisa que se cortó, y sin esto la lista no subía hasta que algo la repintara. Cada consulta son
@@ -199,6 +201,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   let parado = false;
   let estado: EstadoDeConexion = "conectando";
   let ws: WebSocket | null = null;
+  let openTimeout: ReturnType<typeof setTimeout> | undefined;
   let sondeo: ReturnType<typeof setTimeout> | undefined;
   let reintento: ReturnType<typeof setTimeout> | undefined;
   let respaldo: ReturnType<typeof setTimeout> | undefined;
@@ -293,6 +296,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   const conectar = (): void => {
     if (parado) return;
     cambiar("conectando");
+    if (parado) return;
     let abierto = false;
     let socket: WebSocket;
     try {
@@ -301,12 +305,21 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
       return caer();
     }
     ws = socket;
+    openTimeout = poner(() => {
+      if (ws !== socket || abierto) return;
+      // Descartarlo antes de cerrar: el evento de cierre puede llegar después del reintento.
+      ws = null;
+      socket.close();
+      caer();
+    }, OPEN_TIMEOUT_MS);
     socket.addEventListener("open", () => {
+      if (ws !== socket) return;
+      sacar(openTimeout);
       abierto = true;
       socket.send(JSON.stringify({ t: "hola", token: s.token }));
     });
     socket.addEventListener("message", (ev: MessageEvent) => {
-      if (typeof ev.data !== "string" || ev.data === "pong") return;
+      if (ws !== socket || typeof ev.data !== "string" || ev.data === "pong") return;
       let m: { t?: string; n?: number; d?: string; r?: number[]; v?: number; cuenta?: string; estado?: string; ronda?: unknown };
       try {
         m = JSON.parse(ev.data);
@@ -337,6 +350,8 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
     });
     socket.addEventListener("close", (ev: CloseEvent) => {
       if (ws !== socket) return;
+      sacar(openTimeout);
+      ws = null;
       // 1000 es «cerrada» o «vencida»; 4000 es otra pantalla de la misma sala: esta no vuelve a pelear por ella.
       if (ev.code === 1000 && abierto) return cerrada();
       if (ev.code === 4000) {
@@ -357,6 +372,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   function caer(): void {
     if (parado) return;
     cambiar("sondeo");
+    if (parado) return;
     sacar(sondeo);
     sondear();
     sacar(reintento);
@@ -368,8 +384,11 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
     sacar(sondeo);
     sacar(reintento);
     sacar(respaldo);
+    sacar(openTimeout);
+    const socket = ws;
+    ws = null;
     try {
-      ws?.close(1000, "listo");
+      socket?.close(1000, "listo");
     } catch {
       /* ya cerrado */
     }

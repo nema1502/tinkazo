@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { escucharSala, type Sala } from "./cliente";
+import { escucharSala, REINTENTO_MS, type Sala } from "./cliente";
 
 /**
  * Cuando otra compu toma la campaña con la misma cuenta, la sala deja de aceptar el token de esta pantalla: cierra el socket
@@ -35,6 +35,45 @@ beforeEach(() => {
   SocketFalso.creados = 0;
 });
 afterEach(() => vi.useRealTimers());
+
+describe("el plazo para abrir el socket", () => {
+  it("si no abre, sondea y reintenta una sola vez aunque el socket viejo avise tarde", async () => {
+    const alEstado = vi.fn();
+    const fetch = vi.fn(async () => respuesta([]));
+    const escucha = escucharSala(sala, { alNombre: vi.fn(), alEstado }, { fetch, socket });
+    const first = SocketFalso.ultimo as SocketFalso;
+    const close = vi.spyOn(first, "close");
+    const send = vi.spyOn(first, "send");
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(close).toHaveBeenCalledOnce();
+    expect(alEstado).toHaveBeenLastCalledWith("sondeo");
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    first.emitir("open");
+    first.emitir("message", { data: '{"t":"listo"}' });
+    first.emitir("close", { code: 4000 });
+    expect(send).not.toHaveBeenCalled();
+    expect(alEstado).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(REINTENTO_MS - 1_000);
+    expect(SocketFalso.creados).toBe(2);
+    const second = SocketFalso.ultimo as SocketFalso;
+    second.emitir("open");
+    second.emitir("message", { data: '{"t":"listo"}' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(alEstado).toHaveBeenLastCalledWith("en-vivo");
+    expect(SocketFalso.creados).toBe(2);
+    escucha.parar();
+  });
+
+  it("parar antes de abrir cancela todos los temporizadores", () => {
+    const escucha = escucharSala(sala, { alNombre: vi.fn() }, { fetch: async () => respuesta([]), socket });
+    escucha.parar();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
 
 describe("el socket cerrado por la sala", () => {
   it.each([4001, 4401])("con el cierre %i avisa que la tomaron y no vuelve a intentar", async (codigo) => {
