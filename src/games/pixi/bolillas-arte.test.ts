@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { shorten } from "../overlay";
 import { writeStory } from "../drama";
 import { azarDe, sembrar } from "./kit/azar";
 import { problemasDeTono } from "./kit/sonido";
@@ -40,7 +41,7 @@ import {
   MANO_COBRA,
   MANO_PREPARA,
   nombreCorto,
-  etiquetasDe,
+  etiquetasDe as etiquetasCon,
   MANO_SUELTA,
   PERSEC_ENTRA,
   PERSEC_SALE,
@@ -90,6 +91,11 @@ import {
   type Pincel,
 } from "./bolillas-arte";
 import { VENTANA, eventosDe } from "./bolillas-sonido";
+
+// El recorte real del estadio, sin cargar el estado del sitio en Node.
+vi.mock("../../state", () => ({}));
+vi.mock("../../music", () => ({}));
+vi.mock("../../i18n", () => ({}));
 
 const RONDA = "6e049991d7e23bdc566d3adfff08cd81798c644bc54dd5daa18eb0a8938b2829";
 
@@ -1121,10 +1127,36 @@ describe("el estallido del cierre en cámara lenta (S31)", () => {
 });
 
 describe("el nombre corto de la ficha (S33)", () => {
+  const etiquetasDe = (lista: readonly string[]) => etiquetasCon(lista, shorten);
+  it.each([4, 13, 18, 200])("con %i conserva las iniciales que el chip distingue después del recorte", (n) => {
+    const lista = ["Florentina María Fernández", "Florentina Victoria Fernández", "Ana Paz", "Ana Pérez"];
+    const visibles = etiquetasDe([...lista, ...Array.from({ length: n - 4 }, (_, i) => `Equipo${i}`)]).map((s) => shorten(s, 20));
+    expect(visibles.slice(0, 2)).toEqual(["Florentina MF", "Florentina VF"]);
+    expect(new Set(visibles).size).toBe(n);
+  });
+
+  it("un ordinal escrito a mano no pisa al duplicado ni a su vez a otra posición", () => {
+    const lista = Object.freeze(["Juan", "Juan", "Juan (2)", "Juan (2) #3", "Juan (2) #3 #3"]);
+    const visibles = etiquetasDe(lista).map((s) => shorten(s, 20));
+    expect(visibles.slice(0, 3)).toEqual(["Juan", "Juan (2)", "Juan (2) #3.1"]);
+    expect(etiquetasDe(["Juan (2)", "Juan", "Juan"])).toEqual(["Juan (2) #1", "Juan", "Juan (2)"]);
+    expect(new Set(visibles).size).toBe(lista.length);
+  });
+
+  it("si solo cambia el medio que corta el chip, distingue por posición sin perder el ordinal", () => {
+    const a = "AlejandrinaxxxMaríazzzFernández";
+    const b = "AlejandrinaxxxVictoriazzzFernández";
+    const lista = [a, b, a, b];
+    const visibles = etiquetasDe(lista).map((s) => shorten(s, 20));
+    expect(new Set(visibles).size).toBe(lista.length);
+    expect(visibles.slice(2).every((s) => s.includes("(2)"))).toBe(true);
+  });
+
   it("distingue apellidos similares y conserva el ordinal de una repetición real", () => {
     const lista = ["Ana Paz", "Ana Pérez", "Ana Paz"];
     expect(etiquetasDe(lista)).toEqual(["Ana Pa.", "Ana Pé.", "Ana Pa. (2)"]);
     expect(etiquetasDe(["Juan", "Juan"])).toEqual(["Juan", "Juan (2)"]);
+    expect(etiquetasDe(["Ana Ávila", "Ana A\u0301vila"])).toEqual(["Ana Á.", "Ana Á. (2)"]);
   });
 
   it("con tanda, también la ficha de cierre usa la distinción hecha para la lista completa", () => {

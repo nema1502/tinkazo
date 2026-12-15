@@ -1,5 +1,6 @@
 import { Container, Graphics } from "pixi.js";
 import { isMuted } from "../../sound";
+import { shorten } from "../overlay";
 import { pedirHorario } from "../en-hora";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { EntradaBolillas } from "../tres/bolillas-3d";
@@ -220,7 +221,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     const entrada3 = v3 ? previa?.entrada3 ?? entrada3Vacia() : null;
     const sacudidas = previa?.sacudidas ?? new Set<string>();
     // La clasificación va en pantalla, fuera del zoom del círculo y debajo del marcador.
-    const etiquetas = previa?.etiquetas ?? etiquetasDe(k.nombres);
+    const etiquetas = previa?.etiquetas ?? etiquetasDe(k.nombres, shorten);
     const tanda = previa?.tanda ?? S.hud.addChild(new Container());
     tanda.removeChildren().forEach((c) => c.destroy({ children: true }));
     const rayas: Graphics[] = [];

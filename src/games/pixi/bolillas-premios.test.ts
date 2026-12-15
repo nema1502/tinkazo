@@ -7,6 +7,7 @@ import type { Lanzador } from "./kit";
 const jugar = vi.hoisted(() => vi.fn<Lanzador>());
 vi.mock("./kit", () => ({ crearJuego: () => jugar, INK: 0 }));
 vi.mock("./kit/anfitrion", () => ({ anfitrionTinkazo: {} }));
+vi.mock("../overlay", () => ({}));
 vi.mock("./stage", () => ({ mountPixi: vi.fn() }));
 vi.mock("../../sound", () => ({ isMuted: () => true }));
 vi.mock("../tres/enchufe", () => ({}));

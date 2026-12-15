@@ -2,6 +2,12 @@
 
 [Pedido 72](https://github.com/nema1502/tinkazo/issues/72) · 15 de diciembre de 2026 (UTC). **No alcanza para encender Bolillas ni para decidir el motor.** Después de las auditorías se corrigieron el límite de premios y la presentación en oleadas. Siguen pendientes identidad en listas grandes, historia, rigor, emoción, física, rendimiento y la comparación humana.
 
+## Colisiones después del recorte sobre `0ab86c51`
+
+El estadio recorta cada etiqueta a 20 caracteres. Con el recorte real, las dos Florentinas quedaban como «Florentina …ernández» y el segundo Juan compartía «Juan (2)» con otra entrada escrita así. Fallaron seis pruebas. Al probar también la misma tilde escrita de dos maneras se reprodujo la pérdida del ordinal. Ahora Bolillas conserva las iniciales que distinguen, reserva las etiquetas ya recortadas y resuelve los choques restantes con la posición de lista. Si la marca ya está escrita, prueba la siguiente variante. No usa los ganadores para formar las etiquetas ni modifica la lista.
+
+En Chromium local, Pixi y 3D mostraron «Florentina MF» y «Florentina VF» en celular claro y cinco etiquetas distintas en escritorio oscuro incluso con «Juan (2) #3» escrito a mano. Con grilla se conservó la etiqueta de la ganadora hasta antes del cartel. Evidencia en `docs/capturas/auditorias/bolillas-tanda/recorte-*`: primero se probaron 4, 5, 13 y 18 personas; después de normalizar las tildes, `recorte-nfc-*` con 4, 5 y 13, incluida «Rosa Á. (2)». Con 200 se probó la distinción del texto en Vitest, no la legibilidad en pantalla. No se repitió el auditor de identidad ni cambian sus resultados anteriores.
+
 ## Nombres de la grilla y del círculo sobre `4b8fb82f`
 
 **Antes del ajuste.** Las dos escenas de 30 y 50 agotaron los 120 s oficiales. Una sonda aparte, con reloj de plan y más tiempo, llegó al cartel en 150,37 y 203,56 s reales, sin excepciones. Las capturas muestran 30 y 50 etiquetas distintas dentro de la pantalla. El auditor identificó 6/30 y 0/50: «Carlos C.» puede corresponder a «Carlos Choque» o a «Carlos Choque 2», y en «Carlos C. 2» la inicial intermedia no coincide con la palabra «Choque». No se cambió la grilla para satisfacer ese criterio.

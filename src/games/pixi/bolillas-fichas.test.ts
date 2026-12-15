@@ -186,7 +186,7 @@ describe("bolillas: la coronación sin nombre duplicado (S12)", () => {
     const f = codigo("bolillas.ts");
     expect(f).not.toMatch(/escalaDeFigura/);
     expect(f).toMatch(/escalaChipDe\(/);
-    expect(f).toMatch(/etiquetasDe\(k\.nombres\)/);
+    expect(f).toMatch(/etiquetasDe\(k\.nombres, shorten\)/);
     expect(f).toMatch(/etiquetas\.map\(\(nombre, i\) => tanda\.addChild\(S\.chip\(nombre, 1, k\.nombres\[i\]/);
     expect(f).toMatch(/S\.chip\(e\.etiquetas\[persona\] \?\? "", e\.escala, k\.nombres\[persona\]/);
   });
