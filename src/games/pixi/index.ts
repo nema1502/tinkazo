@@ -1,6 +1,7 @@
 import { playableGame, type Beacon, type Game } from "../../state";
 import { sonidoDelJuego } from "../../sound";
 import { usa3D } from "../engine";
+import { finDeJuego } from "./detalle-navidad";
 import { JUEGOS } from "./kit/catalogo";
 import { PixiInitError, warmPixi } from "./stage";
 
@@ -93,7 +94,7 @@ export async function playPixi(game: Game, names: string[], winners: readonly nu
     return false;
   }
   try {
-    await launch(names, winners, beacon, done);
+    await launch(names, winners, beacon, finDeJuego(game, done));
   } catch (err) {
     if (err instanceof PixiInitError) return false;
     throw err;

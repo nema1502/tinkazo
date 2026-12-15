@@ -10,6 +10,7 @@ import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-ho
 import { finalPropio } from "../../sonidos/carrera-eleccion";
 import { registerSkip, releaseScreen, shorten, takeOverScreen, winnerNames } from "../overlay";
 import { Camera } from "./camera";
+import { dibujarGuirnalda, llevaGuirnalda } from "./detalle-navidad";
 import { Gobernador, ajustesDe, aprender, dibujaPorSoftware, esPorPlaca, nivelInicial, nivelMedido, type Nivel } from "./calidad";
 import { guardiaNombre, meter } from "./encuadre";
 import { GOLPE_GANADOR, vibrar } from "../../vibrar";
@@ -855,6 +856,12 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   let dead = false;
   let loopFn: ((dt: number, now: number) => void) | null = null;
   const resizers: (() => void)[] = [];
+  if (llevaGuirnalda(done)) {
+    const luces = app.stage.addChildAt(new Graphics(), app.stage.getChildIndex(hud));
+    const dibujar = (): void => dibujarGuirnalda(luces, innerWidth, top());
+    dibujar();
+    resizers.push(dibujar);
+  }
   const cleaners: (() => void)[] = [];
   const crowns: Crown[] = [];
   const onResize = (): void => {
