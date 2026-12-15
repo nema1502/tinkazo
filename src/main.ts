@@ -1,4 +1,5 @@
 import "./styles.css";
+import "./navidad";
 import { cargaOpcional } from "./version-nueva";
 import { $ } from "./dom";
 import { chooseLang, initialLang, onLangChange, setLang, t } from "./i18n";

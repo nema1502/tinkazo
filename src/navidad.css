@@ -1,0 +1,27 @@
+@media screen and (forced-colors: none) {
+  [data-navidad] header .stripe {
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='10'%3E%3Cpath fill='%2300776a' d='M0 0h48v10H0z'/%3E%3Cpath fill='%23ce275d' d='M0 0h20l5 5-5 5H0l5-5z'/%3E%3Cpath fill='%23fff6e9' d='M6 5l6-5 6 5-6 5zM30 5l6-5 6 5-6 5z'/%3E%3Cpath fill='%23ffc629' d='M9 5l3-3 3 3-3 3zM33 5l3-3 3 3-3 3zM21 5l3-3 3 3-3 3zM45 5l3-3v6zM0 2l3 3-3 3z'/%3E%3C/svg%3E") center;
+  }
+
+  [data-navidad] :is(#sec-participants, #sec-frozen, #sec-draw) > .head,
+  [data-navidad] #verdict {
+    position: relative;
+  }
+
+  [data-navidad] :is(#sec-participants, #sec-frozen, #sec-draw) > .head::after,
+  [data-navidad] :is(.hero-shot, #verdict)::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    right: -10px;
+    bottom: calc(100% - 8px);
+    width: clamp(70px, 10vw, 108px);
+    aspect-ratio: 4;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 27'%3E%3Cg fill='none' stroke-linecap='round' stroke-width='4'%3E%3Cpath stroke='%23005649' d='M3 21Q40 10 73 15L105 22M18 17l-8-5m18 4L16 8m10 8-10 8m24-10L28 4m11 10L27 24m25-10L41 3m11 11L40 24m32-8L83 4M74 16l10 9m0-7 11-9m-6 10 7 6'/%3E%3Cpath stroke='%2316b497' d='M20 17l15-2m-5 1L21 9m22 5-9 7m19-7L44 6m14 8-6 9m25-7 9-7m-1 9 12 2'/%3E%3C/g%3E%3Cg fill='%23e63860' stroke='%2368193d' stroke-width='1.5'%3E%3Ccircle cx='60' cy='10' r='5'/%3E%3Ccircle cx='71' cy='11' r='5'/%3E%3Ccircle cx='65' cy='19' r='5'/%3E%3C/g%3E%3Cpath fill='%23ffc629' d='M93 0l2 5 5 2-5 2-2 5-2-5-5-2 5-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  [data-navidad] #verdict::after {
+    top: 10px;
+    bottom: auto;
+  }
+}
