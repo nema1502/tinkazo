@@ -251,21 +251,36 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
     e.alEquipo?.(x);
   };
 
+  // Cancelar el temporizador no basta: una consulta en vuelo podría volver a programarlo.
+  let pollGeneration = 0;
+  const cancelPolling = (): void => {
+    pollGeneration++;
+    sacar(sondeo);
+  };
+
   /** Pide lo que falta. Sirve para recargar la pantalla, para el sondeo y para ponerse al día al reconectar. */
   const consultar = async (): Promise<void> => {
     if (parado) return;
+    const generation = pollGeneration;
+    const stale = (): boolean => generation !== pollGeneration;
     try {
       const r = await f(`${s.servicio}/v1/sala/${s.id}/nombres?desde=${ultimo}`, { headers: auth(s) });
+      if (stale()) return;
       if (r.status === 404) return cerrada();
-      if (await sinToken(r)) return tomada();
-      if (!r.ok) return;
-      for (const x of (await r.json()) as { n: number; d: string; r?: number[] }[]) recibir(x.n, x.d, x.r);
-      if (e.alEquipo) {
+      if ((await sinToken(r)) && !stale()) return tomada();
+      if (stale() || !r.ok) return;
+      for (const x of (await r.json()) as { n: number; d: string; r?: number[] }[]) {
+        if (stale()) return;
+        recibir(x.n, x.d, x.r);
+      }
+      if (!stale() && e.alEquipo) {
         const q = await f(`${s.servicio}/v1/sala/${s.id}/equipos?desde=${desdeV}`, { headers: auth(s) });
+        if (stale()) return;
         if (q.status === 404) return cerrada();
-        if (await sinToken(q)) return tomada();
-        if (q.ok) {
+        if ((await sinToken(q)) && !stale()) return tomada();
+        if (!stale() && q.ok) {
           for (const x of (await q.json()) as EquipoDeSala[]) {
+            if (stale()) return;
             desdeV = Math.max(desdeV, x.v);
             recibirEquipo(x);
           }
@@ -278,8 +293,9 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
 
   const sondear = (): void => {
     if (parado || estado === "en-vivo") return;
+    const generation = pollGeneration;
     void consultar().finally(() => {
-      if (!parado && estado !== "en-vivo") sondeo = poner(sondear, otraPantalla ? SONDEO_DE_OTRA_PANTALLA_MS : SONDEO_MS);
+      if (generation === pollGeneration) sondeo = poner(sondear, otraPantalla ? SONDEO_DE_OTRA_PANTALLA_MS : SONDEO_MS);
     });
   };
 
@@ -327,6 +343,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
         return;
       }
       if (m.t === "listo") {
+        cancelPolling();
         cambiar("en-vivo");
         // Al presentarse, la sala dice el estado de la lista y la ronda compartida (si ya se mandó): la pantalla que se
         // recarga se pone al día sin pedir nada más.
@@ -357,7 +374,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
       if (ev.code === 4000) {
         otraPantalla = true;
         cambiar("sondeo");
-        sacar(sondeo);
+        cancelPolling();
         sondear();
         return;
       }
@@ -373,7 +390,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
     if (parado) return;
     cambiar("sondeo");
     if (parado) return;
-    sacar(sondeo);
+    cancelPolling();
     sondear();
     sacar(reintento);
     reintento = poner(conectar, REINTENTO_MS);
@@ -381,7 +398,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
 
   function parar(): void {
     parado = true;
-    sacar(sondeo);
+    cancelPolling();
     sacar(reintento);
     sacar(respaldo);
     sacar(openTimeout);

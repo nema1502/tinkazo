@@ -68,6 +68,40 @@ describe("el plazo para abrir el socket", () => {
     escucha.parar();
   });
 
+  it("un sondeo anterior al segundo plazo no entrega datos ni deja otra cadena de consultas", async () => {
+    vi.setSystemTime(0);
+    const calls: number[] = [];
+    const alNombre = vi.fn();
+    const fetch = async (): Promise<Response> => {
+      calls.push(Date.now());
+      if (Date.now() === 25_000) {
+        await new Promise((resolve) => setTimeout(resolve, 4_000));
+        return respuesta([{ n: 1, d: "viejo" }]);
+      }
+      return respuesta([]);
+    };
+    const escucha = escucharSala(sala, { alNombre }, { fetch, socket });
+    await vi.advanceTimersByTimeAsync(35_000);
+    escucha.parar();
+    expect.soft(calls).toEqual([0, 10_000, 13_000, 16_000, 19_000, 22_000, 25_000, 28_000, 31_000, 34_000]);
+    expect.soft(alNombre).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("parar con un sondeo pendiente descarta su respuesta y no vuelve a programarlo", async () => {
+    const alNombre = vi.fn();
+    const fetch = vi.fn().mockResolvedValueOnce(respuesta([])).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      return respuesta([{ n: 1, d: "tarde" }]);
+    });
+    const escucha = escucharSala(sala, { alNombre }, { fetch, socket });
+    await vi.advanceTimersByTimeAsync(10_000);
+    escucha.parar();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(alNombre).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("parar antes de abrir cancela todos los temporizadores", () => {
     const escucha = escucharSala(sala, { alNombre: vi.fn() }, { fetch: async () => respuesta([]), socket });
     escucha.parar();
