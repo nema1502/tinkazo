@@ -142,6 +142,24 @@ describe("Bolillas: el plan", () => {
     }
   });
 
+  it.each([
+    { n: 12, indices: [1, 12], validos: [1] },
+    { n: 3, indices: [1, -1], validos: [1] },
+    { n: 8, indices: [-1, 6, 1.5, 0, 8, 2], validos: [6, 0, 2] },
+    { n: 18, indices: [18, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], validos: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0] },
+  ])("con $n personas solo siembra índices válidos y respeta su orden de premio", ({ n, indices, validos }) => {
+    const { datos: d } = planBolillas(contexto(n, indices));
+    expect(d.canicas).toHaveLength(Math.min(n, CANICAS_MAX));
+    expect(d.ganadores).toEqual(validos);
+    expect(d.ganador).toBe(validos[0]);
+    expect(adentro(d, d.duracion)).toEqual([...validos].sort((a, b) => a - b));
+  });
+
+  it("sin índices válidos no inventa un ganador", () => {
+    expect(() => planBolillas(contexto(3, [-1, 3]))).toThrow(RangeError);
+    expect(() => planBolillas(contexto(3, []))).toThrow(RangeError);
+  });
+
   it("con once premios queda un lugar para la rival y ningún premio sale en las oleadas ni en el último tiro", () => {
     const premios = Array.from({ length: 11 }, (_, i) => i);
     const { datos: d } = planBolillas(contexto(18, premios));

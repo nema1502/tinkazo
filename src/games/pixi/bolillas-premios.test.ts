@@ -16,6 +16,24 @@ const baliza = { round: 1, randomness: "ab".repeat(32), signature: "" };
 const motores = [bolillasPixi, bolillasPixi3D(() => null)];
 
 describe.each(motores.map((lanzar, i) => ({ lanzar, motor: i ? "3D" : "2D" })))("Bolillas $motor", ({ lanzar }) => {
+  it("filtra antes de contar los lugares y de elegir el primer premio", async () => {
+    const nombres = Array.from({ length: 18 }, (_, i) => `Persona ${i + 1}`);
+    const premios = Array.from({ length: 11 }, (_, i) => 17 - i);
+    const listo = vi.fn();
+    jugar.mockReset().mockResolvedValue(undefined);
+    await lanzar(nombres, Object.freeze([-1, ...premios, 18, 2.5]), baliza, listo);
+    expect(jugar).toHaveBeenCalledExactlyOnceWith(nombres, premios, baliza, listo);
+    expect(listo).not.toHaveBeenCalled();
+  });
+
+  it("sin ganador válido cierra una vez sin montar la escena", async () => {
+    const listo = vi.fn();
+    jugar.mockReset().mockResolvedValue(undefined);
+    await lanzar(["A", "B"], [-1, 2, NaN], baliza, listo);
+    expect(jugar).not.toHaveBeenCalled();
+    expect(listo).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [18, 11, true],
     [18, 12, false],

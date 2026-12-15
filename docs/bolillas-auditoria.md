@@ -9,6 +9,8 @@ La troya tiene doce lugares. Si alguien no ganó, hace falta reservar uno para l
 - **Regresión:** antes fallaron 15 de 51 pruebas de plan y lanzadores. Después pasaron las 177 pruebas de Bolillas y las 3337 afectadas, los tipos y la compilación. Incluye el límite de 11 con rival y el de 12 sin rival. El máximo del protocolo (300 premios) no cambia.
 - **Chromium con Vite local:** se invocaron `bolillasPixi` y el lanzador de `lanzador3D()` con nombres sintéticos y ganadores en orden descendente. El callback pintó `htmlDeGanadores` en `#winner-cards`. En los dos motores, para 18 personas con 12, 13 y 18 premios, 200 con 150 y 200, y 300 con 300, se llamó una vez, no apareció el estadio y los textos de `.winner-name` coincidieron en cantidad y orden con todos los ganadores. Fueron 12 casos sin excepciones. Es una prueba de presentación, no un sorteo con red.
 
+**Índices fuera de la lista.** En `a7345c17`, una llamada directa con 12 personas e índices `[1, 12]` sembraba 13 canicas. Con 3 y `[1, -1]`, sembraba 4. No se comprobó que el protocolo produzca esas entradas. El plan y ambos lanzadores ahora descartan los índices que no sean enteros de la lista antes de contar los premios. Se conserva el orden de los válidos. Si no queda ninguno, los lanzadores cierran sin montar la escena y el plan directo rechaza la entrada en vez de inventar al ganador de índice 0. Las nueve pruebas nuevas fallaron antes del ajuste y pasaron después (186 de Bolillas, 3346 afectadas).
+
 Las dos pasadas de auditores que siguen son **anteriores a la corrección**. No se repitió la batería del juego después del cambio.
 
 ## Segunda pasada: `10b1917a`

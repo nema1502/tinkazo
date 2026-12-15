@@ -14,6 +14,7 @@ import {
   cabenEnLaTroya,
   finalistasDe,
   fichasDe,
+  indicesValidos,
   mapeoDe,
   planBolillas,
   trayectoriaDe,
@@ -536,12 +537,13 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
 /** Si no caben, pasar directo al resultado completo antes de montar el estadio, en ambos motores. */
 function conPremios(jugar: Lanzador): Lanzador {
   return async (nombres, ganadores, baliza, listo) => {
-    if (!cabenEnLaTroya(nombres.length, ganadores.length)) {
+    const validos = indicesValidos(nombres.length, ganadores);
+    if (!validos.length || !cabenEnLaTroya(nombres.length, validos.length)) {
       pedirHorario(null);
       listo();
       return;
     }
-    return jugar(nombres, ganadores, baliza, listo);
+    return jugar(nombres, validos, baliza, listo);
   };
 }
 
