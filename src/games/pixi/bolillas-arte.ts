@@ -1,7 +1,9 @@
+import { planNombres } from "../nombres";
 import { hashDe, sembrar } from "./kit/azar";
 import { escalaChipLegible } from "./letra";
 import {
   CANICA_R,
+  CANICAS_MAX,
   CIRCULO_R,
   trayectoriaDe,
   type Datos,
@@ -1082,4 +1084,13 @@ export function nombreCorto(nombre: string): string {
   if (!primero) return "";
   const iniciales = partes.slice(1).map((p) => (p[0] ?? "").toUpperCase()).join("");
   return iniciales ? `${primero} ${iniciales}` : primero;
+}
+
+/** Una misma etiqueta desde la presentación hasta la última canica, aunque el homónimo ya haya salido. */
+export function etiquetasDe(nombres: readonly string[]): string[] {
+  if (nombres.length <= CANICAS_MAX) {
+    const cortos = nombres.map(nombreCorto);
+    if (new Set(cortos.map((s) => s.normalize("NFC").toLowerCase())).size === nombres.length) return cortos;
+  }
+  return planNombres(nombres).formas.map((f) => f[2]);
 }

@@ -1,6 +1,5 @@
 import { Container, Graphics } from "pixi.js";
 import { isMuted } from "../../sound";
-import { planNombres } from "../nombres";
 import { pedirHorario } from "../en-hora";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { EntradaBolillas } from "../tres/bolillas-3d";
@@ -44,7 +43,7 @@ import {
   flashDe,
   golpesDe,
   manoDe,
-  nombreCorto,
+  etiquetasDe,
   persecucionDe,
   palpitoDe,
   polvoDe,
@@ -97,6 +96,7 @@ interface Escena {
   mano: Graphics;
   /** La grilla de la clasificatoria y sus tachados en orden de lista. */
   tanda: Container;
+  etiquetas: string[];
   rayas: Graphics[];
   /** Un chip por canica (la figura con cara y nombre), creado cuando se ve por primera vez. */
   chips: Map<number, Container>;
@@ -220,11 +220,12 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
     const entrada3 = v3 ? previa?.entrada3 ?? entrada3Vacia() : null;
     const sacudidas = previa?.sacudidas ?? new Set<string>();
     // La clasificación va en pantalla, fuera del zoom del círculo y debajo del marcador.
+    const etiquetas = previa?.etiquetas ?? etiquetasDe(k.nombres);
     const tanda = previa?.tanda ?? S.hud.addChild(new Container());
     tanda.removeChildren().forEach((c) => c.destroy({ children: true }));
     const rayas: Graphics[] = [];
     if (plan.datos.oleadas.length) {
-      const lista = planNombres(k.nombres).formas.map((f, i) => tanda.addChild(S.chip(f[2], 1, k.nombres[i])));
+      const lista = etiquetas.map((nombre, i) => tanda.addChild(S.chip(nombre, 1, k.nombres[i])));
       const marcas = reservaDeMarcas(lista.length, p.k, p.w);
       const techo = p.top + (MARCADOR.y + 10) * p.k + medidasMarcador(p.k).alto + marcas.alto;
       const alto = Math.max(1, p.bottom - techo);
@@ -249,7 +250,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
         chip.position.set(x - chip.width / 2, y);
       });
     }
-    return { fondo, mundo, sombra, fx, mano, anuncio, tanda, rayas, chips: new Map(), bol: new Map(), sacudidas, m, escala, v3, entrada3 };
+    return { fondo, mundo, sombra, fx, mano, anuncio, tanda, etiquetas, rayas, chips: new Map(), bol: new Map(), sacudidas, m, escala, v3, entrada3 };
   },
 
   cuadro(k, plan, e, t) {
@@ -363,7 +364,7 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
 
       let chip = e.chips.get(persona);
       if (!chip) {
-        chip = k.S.chip(nombreCorto(k.nombres[persona] ?? ""), e.escala);
+        chip = k.S.chip(e.etiquetas[persona] ?? "", e.escala, k.nombres[persona]);
         e.chips.set(persona, chip);
         e.mundo.addChild(chip);
       }

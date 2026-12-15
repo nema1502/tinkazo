@@ -40,6 +40,7 @@ import {
   MANO_COBRA,
   MANO_PREPARA,
   nombreCorto,
+  etiquetasDe,
   MANO_SUELTA,
   PERSEC_ENTRA,
   PERSEC_SALE,
@@ -1120,6 +1121,21 @@ describe("el estallido del cierre en cámara lenta (S31)", () => {
 });
 
 describe("el nombre corto de la ficha (S33)", () => {
+  it("distingue apellidos similares y conserva el ordinal de una repetición real", () => {
+    const lista = ["Ana Paz", "Ana Pérez", "Ana Paz"];
+    expect(etiquetasDe(lista)).toEqual(["Ana Pa.", "Ana Pé.", "Ana Pa. (2)"]);
+    expect(etiquetasDe(["Juan", "Juan"])).toEqual(["Juan", "Juan (2)"]);
+  });
+
+  it("con tanda, también la ficha de cierre usa la distinción hecha para la lista completa", () => {
+    const lista = ["Sol Vargas", "Sol Vargas 10", "Sol Vargas 11", ...Array.from({ length: 10 }, (_, i) => `Equipo${i}`)];
+    expect(etiquetasDe(lista).slice(0, 3)).toEqual(["Sol V.", "Sol V. 10", "Sol V. 11"]);
+  });
+
+  it("sin tanda ni choques conserva las iniciales de siempre", () => {
+    expect(etiquetasDe(["Ana Saavedra Vega", "María Quispe"])).toEqual(["Ana SV", "María Q"]);
+  });
+
   it("queda el primer nombre y las iniciales del resto", () => {
     expect(nombreCorto("Ana Saavedra Vega")).toBe("Ana SV");
     expect(nombreCorto("María Quispe")).toBe("María Q");

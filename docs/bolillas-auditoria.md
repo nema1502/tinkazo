@@ -2,6 +2,14 @@
 
 [Pedido 72](https://github.com/nema1502/tinkazo/issues/72) · 15 de diciembre de 2026 (UTC). **No alcanza para encender Bolillas ni para decidir el motor.** Después de las auditorías se corrigieron el límite de premios y la presentación en oleadas. Siguen pendientes identidad en listas grandes, historia, rigor, emoción, física, rendimiento y la comparación humana.
 
+## Nombres de la grilla y del círculo sobre `4b8fb82f`
+
+**Antes del ajuste.** Las dos escenas de 30 y 50 agotaron los 120 s oficiales. Una sonda aparte, con reloj de plan y más tiempo, llegó al cartel en 150,37 y 203,56 s reales, sin excepciones. Las capturas muestran 30 y 50 etiquetas distintas dentro de la pantalla. El auditor identificó 6/30 y 0/50: «Carlos C.» puede corresponder a «Carlos Choque» o a «Carlos Choque 2», y en «Carlos C. 2» la inicial intermedia no coincide con la palabra «Choque». No se cambió la grilla para satisfacer ese criterio.
+
+**Problema del juego.** Al pasar al círculo se volvía a abreviar. «Ana Paz», «Ana Pérez» y otra «Ana Paz» daban tres «Ana P»; «Sol Vargas 10» y «Sol Vargas 11» daban dos «Sol V1». Fallaron ambas pruebas. Ahora el círculo conserva la etiqueta de la grilla y usa el nombre original para la cara. Sin grilla se mantienen las iniciales anteriores si no chocan. Si chocan se usa el mismo nivel compacto de `planNombres` que en la grilla. El cartel compartido sigue mostrando los nombres originales: no se añadió un ordinal al resultado.
+
+**Después del ajuste, compilación nueva.** En Chromium, con la segunda Ana Paz ganadora, se leyeron «Ana Pa.», «Ana Pé.» y «Ana Pa. (2)» al inicio y solo «Ana Pa. (2)» antes del cartel (Pixi claro 390×844 con 3 personas y 3D oscuro 1280×720 con 13). El auditor oficial de identidad terminó **0/4, salida 1**: 8, 18, 30 y 50 agotaron 120 s cada uno, sin mediciones finales. En una sonda separada al segundo 1, el registro de identidad contó 8/8 y 18/18 con ganador, 6/30 y 0/50 sin ganador reconocido. No es una aprobación. Evidencia local en `docs/capturas/auditorias/bolillas-tanda/`: `diagnostico-*` y `grilla-*` anteriores; `nombres-*.png`, `nombres-*.json` e `identidad-nombres-4b8fb82f.log` posteriores.
+
 ## Tanda previa sobre `910845d6` (después de corregir los premios)
 
 Con más de doce personas, una grilla de Pixi común a ambos motores presenta a todos en el orden de la lista. Las rayas aparecen al tiempo de cada oleada del plan. La grilla sustituye las fichas del círculo sin duplicarlas y se retira al entrar a la troya. No cambian los tiempos ni los tiros.
