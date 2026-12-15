@@ -2,8 +2,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { conElCostoDelRetiro, costoDelRetiroTexto, montoDelRetiro, pintarElCostoDelRetiro } from "./costo-del-retiro";
+import { conElCostoDelRetiro, costoDelRetiroTexto, minimoDelRetiroTexto, montoDelRetiro, pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { T, onLangChange, setLang } from "./i18n";
+import { montoEnTexto } from "./stellar/retiro-config";
+import { minimoParaRetirar } from "./ui/mandar-usdc";
 
 /**
  * El costo de retirar dicho donde corresponde: los términos, la página de precios y el plegado de la ventana del saldo
@@ -165,7 +167,7 @@ describe("los moldes de una página", () => {
     document.body.innerHTML = `<template data-con-retiro><section data-retiro><p data-i="prRetiro">{c}</p></section></template>`;
     setLang("en");
     pintarElCostoDelRetiro(document, "0.50");
-    expect(document.querySelector('[data-i="prRetiro"]')?.textContent).toBe((T.en.prRetiro as string).replace("{c}", "0.50"));
+    expect(document.querySelector('[data-i="prRetiro"]')?.textContent).toBe(conElCostoDelRetiro(T.en.prRetiro as string, "0.50"));
   });
 
   it("una página sin moldes no cambia", () => {
@@ -244,7 +246,7 @@ describe("lo que dicen los textos del costo", () => {
     for (const idioma of ["es", "en"] as const) {
       const texto = T[idioma][clave] as string;
       expect(texto, `${idioma}.${clave}`).toContain("{c}");
-      expect(texto.replace("{c}", ""), `${idioma}.${clave}`).not.toMatch(/\d/);
+      expect(texto.split("{c}").join(""), `${idioma}.${clave}`).not.toMatch(/\d/);
     }
   });
 
@@ -256,8 +258,8 @@ describe("lo que dicen los textos del costo", () => {
   });
 
   it("el plegado del saldo dice el costo por retiro y que recibir premios es gratis", () => {
-    expect(T.es.saldoRetiroPorQue).toBe("Cada retiro cuesta {c} dólares digitales, sea cual sea el monto. Recibir premios es gratis.");
-    expect(T.en.saldoRetiroPorQue).toBe("Each withdrawal costs {c} digital dollars, whatever the amount. Receiving prizes is free.");
+    expect(T.es.saldoRetiroPorQue).toBe("Cada retiro cuesta {c} dólares digitales, sea cual sea el monto. Lo menos que se retira son {k} dólares digitales. Recibir premios es gratis.");
+    expect(T.en.saldoRetiroPorQue).toBe("Each withdrawal costs {c} digital dollars, whatever the amount. The least you can withdraw is {k} digital dollars. Receiving prizes is free.");
   });
 
   it("los términos dicen que el costo se ve antes de confirmar", () => {
@@ -284,5 +286,40 @@ describe("pagina.ts", () => {
     const primero = fuente.indexOf("setLang(initialLang())");
     expect(registro).toBeGreaterThan(-1);
     expect(primero).toBeGreaterThan(registro);
+  });
+});
+
+describe("lo menos que se retira", () => {
+  it("es el dólar que tiene que llegar más el costo, escrito como el costo: 1,50 con 0,50 y 1.50 con 0.50", () => {
+    expect(minimoDelRetiroTexto("0,50")).toBe("1,50");
+    expect(minimoDelRetiroTexto("0.50")).toBe("1.50");
+    expect(minimoDelRetiroTexto("1,25")).toBe("2,25");
+  });
+
+  it("sale de la misma cuenta que usa la ventana del saldo para decir Necesitás al menos", () => {
+    expect(minimoDelRetiroTexto(montoDelRetiro("es", CINCUENTA_CENTAVOS))).toBe(montoEnTexto(minimoParaRetirar(CINCUENTA_CENTAVOS), "es"));
+    expect(minimoDelRetiroTexto(montoDelRetiro("en", 12_500_000n))).toBe(montoEnTexto(minimoParaRetirar(12_500_000n), "en"));
+  });
+
+  it("con un costo que no es un monto no dice nada", () => {
+    expect(minimoDelRetiroTexto("50 centavos")).toBeNull();
+    expect(minimoDelRetiroTexto("")).toBeNull();
+  });
+
+  it("cambia el marcador {k} junto con {c}", () => {
+    expect(conElCostoDelRetiro("Lo menos son {k}: llega {l} y el costo es {c}.", "0,50")).toBe("Lo menos son 1,50: llega 1 y el costo es 0,50.");
+  });
+
+  it("precios y términos lo dicen en español y en inglés, con el mínimo y lo que llega", () => {
+    for (const [pagina, clave] of [["precios.html", "prRetiro"], ["terminos.html", "tmRetiroB"]] as const) {
+      document.body.innerHTML = cuerpo(pagina);
+      costoPrendido = true;
+      setLang("en");
+      expect(dicho(document.querySelector(`[data-i="${clave}"]`))).toContain("The least you can withdraw is 1.50 digital dollars: 1 arrives and the cost is 0.50.");
+      setLang("es");
+      expect(dicho(document.querySelector(`[data-i="${clave}"]`))).toContain("Lo menos que se retira son 1,50 dólares digitales: llega 1 y el costo es 0,50.");
+      expect(document.body.textContent).not.toMatch(/\{[ck]\}/);
+      document.body.innerHTML = "";
+    }
   });
 });

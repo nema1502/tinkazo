@@ -139,6 +139,22 @@ describe("ver de nuevo con otro juego", () => {
     expect(h.orden).toEqual(["selector"]);
   });
 
+  it("repite los lugares que la sala ya vio: uno de tres, dos de tres, y sin la progresión de a uno, todos (issue 424)", async () => {
+    const { app } = await import("../state");
+    const { verDeNuevo } = await import("./draw");
+    app.frozen = { names: ["Ana", "Beto", "Carla", "Dani", "Eva"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 777, raffleId: 5n } as never;
+    app.game = "race";
+    for (const [revelados, esperados] of [[1, [2]], [2, [2, 0]], [3, [2, 0, 4]], [undefined, [2, 0, 4]]] as const) {
+      app.drawn = { beacon: BEACON, winners: [2, 0, 4], ...(revelados !== undefined ? { revelados } : {}) } as never;
+      h.juego.mockReset();
+      verDeNuevo();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+      expect(h.juego, `revelados ${String(revelados)}`).toHaveBeenCalledWith(["Ana", "Beto", "Carla", "Dani", "Eva"], [...esperados], 777);
+      // El resultado no cambia: solo lo que se vuelve a mostrar.
+      expect((app.drawn as unknown as { winners: number[] }).winners).toEqual([2, 0, 4]);
+    }
+  });
+
   it("un show a la vez: mientras uno corre, otro toque no monta un segundo", async () => {
     await prepararEstado();
     // El primer juego no termina hasta que se lo diga la prueba.

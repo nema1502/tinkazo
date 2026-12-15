@@ -87,6 +87,10 @@ export interface CuentaDelPaso {
   estadoOficial(fresco?: boolean): Promise<EstadoOficial>;
   /** Con la hora límite del toque (`hasta`): nada de la activación espera más que eso. */
   activarCuenta(o?: OpcionesDeActivar): Promise<ResultadoDeActivar>;
+  /** Si un voto guardado antes de recargar todavía puede estar en camino. La billetera real lo trae, las muestras no lo necesitan. */
+  hayVotoDeActivacionEnCurso?(): boolean;
+  /** Cuántos milisegundos faltan para que venza el voto guardado: la pantalla vuelve a leer cuando pasan. */
+  votoDeActivacionFalta?(): number;
   alCambiarLaCuenta(cb: () => void): () => void;
   sesionViva(): boolean;
   confirmarAparatoConDesbloqueo(): Promise<boolean>;
@@ -669,6 +673,14 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
   let enVuelo = 0;
   let releerAlTerminar = false;
   const relojes = new Set<ReturnType<typeof setTimeout>>();
+  /** La relectura de solo lectura mientras dura un voto guardado antes de recargar (`releerCuandoVenzaElVoto`). */
+  let relojDelVotoGuardado: ReturnType<typeof setTimeout> | null = null;
+  /** La última lectura no contestó (falló o se pasó del tope). Lo mira la relectura del voto guardado para esperar más. */
+  let lecturaSinRespuesta = false;
+  /** Cuántas relecturas seguidas del voto guardado no contestaron. */
+  let fallasDeLaRelectura = 0;
+  /** Cuántas lecturas seguidas sin respuesta hubo ya vencido el voto guardado. */
+  let relecturasTrasVencer = 0;
   const despues = (f: () => void, ms: number): ReturnType<typeof setTimeout> => {
     const r = setTimeout(() => {
       relojes.delete(r);
@@ -696,12 +708,24 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * Cuándo la activación de un toque dijo pendiente, con el reloj que solo avanza, o `null`: el voto salió (o lo tiene
    * otra pestaña) y la cuenta todavía no aparece. Durante `VOTO_EN_VUELO_MS` desde ahí (`votoSalio`), la cuenta que se ve
    * preparando es ese voto, no que falte el pedido: no arranca el sondeo sin pedido, y una lectura que dice preparando
-   * deja la falla en tarda. Pasado ese tiempo, la pantalla vuelve a buscar el pedido como siempre: si la cuenta no
-   * aparece nunca, llega igual al aviso de salir y entrar. Un salto de la hora de pared no la vence antes. Se limpia
+   * deja la falla en tarda. Después de recargar pregunta a la billetera por la marca guardada, con la misma hora que usa
+   * el motor. Pasado ese tiempo, la pantalla vuelve a buscar el pedido como siempre: si la cuenta no aparece nunca,
+   * llega igual al aviso de salir y entrar. Un salto de la hora de pared no vence antes la ventana en memoria. Se limpia
    * cuando la cuenta aparece, con un toque nuevo que activa y al cerrar el paso.
    */
   let votoSalioEn: number | null = null;
-  const votoSalio = (): boolean => votoSalioEn !== null && performance.now() - votoSalioEn < VOTO_EN_VUELO_MS;
+  /** Si la billetera tiene un voto guardado antes de recargar que todavía puede estar en camino. */
+  const votoGuardadoEnCurso = (): boolean => {
+    try {
+      return cuenta.hayVotoDeActivacionEnCurso?.() === true;
+    } catch {
+      /* sin poder leer la marca vale la ventana en memoria, como antes */
+      return false;
+    }
+  };
+  /** `guardado`: lo que ya contestó `votoGuardadoEnCurso`, para decidir con una sola pregunta a la billetera. */
+  const votoSalio = (guardado = votoGuardadoEnCurso()): boolean =>
+    guardado || (votoSalioEn !== null && performance.now() - votoSalioEn < VOTO_EN_VUELO_MS);
   /** Desde cuándo gira una espera con salida (hora de verdad), o 0. Lo lleva `seguirLaEspera`. */
   let giraDesde = 0;
   /** El mismo comienzo con un reloj monótono: un salto de la hora de pared no adelanta la salida. */
@@ -1351,7 +1375,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (acc.cadena) return pintar();
     if (st.corre === "revisando") st.corre = null;
     if (e.activacion === "lista") votoSalioEn = null;
-    const marca = votoSalio();
+    const guardado = votoGuardadoEnCurso();
+    const marca = votoSalio(guardado);
     // Con un voto en curso (activando o esperando que la cuenta aparezca) el sondeo sin pedido no arranca. Durante los
     // 65 segundos después de un voto que salió, tampoco: la cuenta se ve preparando hasta que existe. Sin nada corriendo,
     // eso es que tarda (también si decía sin conexión: esta lectura contestó), y la falla no se borra. La de un toque
@@ -1394,7 +1419,70 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       sondeoCompleto = true;
     }
     if (e.activacion === "preparando" && !conUnVoto && !marca && e.proteccion !== "aparato-nuevo" && e.proteccion !== "sin-forma") sondear();
+    if (e.activacion === "preparando" && !conUnVoto && marca) releerCuandoVenzaElVoto(guardado);
+    else if (relojDelVotoGuardado) {
+      clearTimeout(relojDelVotoGuardado);
+      relojes.delete(relojDelVotoGuardado);
+      relojDelVotoGuardado = null;
+    }
     pintar();
+  }
+
+  /** Cuánto falta para que venza el voto guardado, o 0 si no hay o no se pudo saber. */
+  function faltaDelVotoGuardado(): number {
+    try {
+      return cuenta.votoDeActivacionFalta?.() ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Con un voto guardado antes de recargar la pantalla no sondea el pedido (el voto ya salió), pero sí lee la cuenta, solo
+   * lectura: cada 4 segundos y medio mientras el voto siga en su ventana, y una vez más justo después de que venza. Así la
+   * cuenta que aparece se ve enseguida y, vencido el voto, la pantalla ofrece la activación sin ningún aviso. Leer nunca
+   * vota. Una lectura que no contesta (un error, un 429, un tope, o un «no se sabe») no cambia la pantalla, como con
+   * «activando», y la siguiente espera más (9 segundos, el doble después, hasta 30) para no cargar al proveedor cuando muchas
+   * personas comparten el wifi. Si la última lectura al vencer el voto no contesta, se lee una vez más con ese retroceso, y si
+   * sigue sin saberse, se lee de la forma normal: la pantalla dice lo que pasa y vuelve a tener su botón. Nunca queda sin una
+   * lectura pendiente ni sin botón. Termina cuando ya no hay voto, la cuenta aparece o se cierra el paso.
+   *
+   * `vioElVoto`: quien llama acaba de ver el voto guardado en curso (`aplicar`, que por eso no arrancó el sondeo). Si venció
+   * entre esa pregunta y la de cuánto falta, la lectura de justo después del vencimiento se arma igual: sin ella la pantalla
+   * quedaba en preparando sin ninguna lectura pendiente. Vencido el voto, esa lectura ya no vuelve a armar otra.
+   */
+  function releerCuandoVenzaElVoto(vioElVoto = false): void {
+    if (relojDelVotoGuardado || cerrado || !cuenta.votoDeActivacionFalta) return;
+    if (st.est.activacion !== "preparando" || st.corre === "activando" || st.corre === "esperando") return;
+    const falta = faltaDelVotoGuardado();
+    if (!(falta > 0)) {
+      if (vioElVoto) armarLecturaDelVoto(500);
+      return;
+    }
+    const espera = fallasDeLaRelectura > 0 ? Math.min(30_000, 9_000 * 2 ** (fallasDeLaRelectura - 1)) : CADA_LECTURA_MS + 500;
+    armarLecturaDelVoto(Math.min(espera, falta + 500));
+  }
+
+  function armarLecturaDelVoto(ms: number): void {
+    relojDelVotoGuardado = despues(() => {
+      relojDelVotoGuardado = null;
+      void leer(true, undefined, false, true).finally(() => {
+        if (cerrado) return;
+        const sinRespuesta = lecturaSinRespuesta;
+        fallasDeLaRelectura = sinRespuesta ? fallasDeLaRelectura + 1 : 0;
+        if (!sinRespuesta) relecturasTrasVencer = 0;
+        else if (!(faltaDelVotoGuardado() > 0)) {
+          // El voto ya venció y la última lectura no contestó: una más con retroceso, y si sigue igual, la lectura normal.
+          if (relecturasTrasVencer++ === 0) armarLecturaDelVoto(Math.min(30_000, 9_000 * 2 ** (fallasDeLaRelectura - 1)));
+          else {
+            relecturasTrasVencer = 0;
+            void leer(true);
+          }
+          return;
+        }
+        releerCuandoVenzaElVoto();
+      });
+    }, ms);
   }
 
   function cuentaSesionViva(): boolean {
@@ -1410,7 +1498,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
    * esa hora. Con `soloSiLista`, no cambia la pantalla salvo que la cuenta esté lista: así una lectura de fondo no borra
    * la falla que se acaba de mostrar.
    */
-  async function leer(fresco = true, hasta?: number, soloSiLista = false): Promise<void> {
+  async function leer(fresco = true, hasta?: number, soloSiLista = false, silenciosa = false): Promise<void> {
     const n = ++lecturas;
     let e: EstadoOficial | null = null;
     /** La lectura no contestó a tiempo: con conexión, tarda. Sin ella, o si falló, de red. */
@@ -1425,6 +1513,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     } finally {
       enVuelo--;
     }
+    lecturaSinRespuesta = e === null || (silenciosa && e.activacion === "no-se-sabe");
     // Un aviso que llegó mientras se leía se atiende una vez, al terminar: nunca dos lecturas por un mismo aviso.
     if (enVuelo === 0 && releerAlTerminar) {
       releerAlTerminar = false;
@@ -1433,6 +1522,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     if (cerrado || n !== lecturas) return;
     if (soloSiLista && e?.activacion !== "lista") return;
     if (!e && acc.cadena) return;
+    // La relectura del voto guardado es de fondo: si no contesta o no sabe, la pantalla queda como está (salvo sin sesión).
+    if (silenciosa && lecturaSinRespuesta && cuentaSesionViva()) return;
     if (!e) {
       // Con el voto en vuelo o esperando el pedido, una lectura de fondo que no contestó no dice que algo no salió: lo que
       // corre sigue girando y termina solo, a la hora de su toque. Tampoco sin conexión: mostrar ahí la falla de red cambia

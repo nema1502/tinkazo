@@ -15,8 +15,11 @@ export const DOLAR = 10_000_000n;
 export const CENTAVO = 100_000n;
 /** Los puntos básicos de una unidad entera: 10.000 son el 100 %. */
 export const BASE_PB = 10_000n;
-/** Lo menos que tiene que llegar con un retiro con costo: es el piso del camino por el que viaja este cobro. */
-export const LLEGA_MINIMO_DEL_RETIRO = DOLAR;
+/**
+ * Lo menos que tiene que llegar con un retiro con costo: es el piso del camino por el que viaja este cobro. Se define una sola vez,
+ * en `stellar/retiro-config.ts`, y de ahí salen también el mínimo de la ventana del saldo y lo que dicen los textos.
+ */
+export { LLEGA_MINIMO_DEL_RETIRO } from "../stellar/retiro-config";
 /** La nota de la comisión vive entre 2^40 y 10^15: nunca es una orden de compra (menos de 2^40) y no pasa de 15 cifras. */
 const NOTA_DESDE = 1n << 40n;
 const NOTA_HASTA = 10n ** 15n;
@@ -45,6 +48,14 @@ export function comisionDe(premios: readonly bigint[], pb: bigint, minimo: bigin
 
 /** Lo que la empresa tiene que cargar en total: los premios más la comisión. */
 export const totalACargar = (premios: readonly bigint[], comision: bigint): bigint => totalDePremios(premios) + comision;
+
+/**
+ * Lo que tiene que cargar quien organiza una campaña de personas con premios en dólares: los premios, la comisión y el costo de
+ * mandar cada premio (`costoPorEnvio`, el del retiro), que se suma encima para que el premio llegue entero. Es la cuenta que
+ * hace el panel (`estadoDeComision`) y exige la sala al activar.
+ */
+export const totalConEnvios = (premios: readonly bigint[], comision: bigint, costoPorEnvio: bigint): bigint =>
+  totalACargar(premios, comision) + costoPorEnvio * BigInt(premios.length);
 
 /** Lo que alcanza a ver la red para dar por pagada la comisión: lo que llega al destino, que es la comisión menos el costo del retiro. */
 export const umbralPagado = (comision: bigint, costo: bigint): bigint => comision - costo;

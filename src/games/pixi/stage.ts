@@ -176,8 +176,12 @@ export interface PixiStage {
   /** Dónde empieza el juego debajo de la barra de arriba, y dónde termina encima del relator. */
   top(): number;
   bottom(): number;
-  /** Encaja el cuerpo entre cartel físico y relator transformado; reduce solo si no cabe por traslación. */
-  despejarGanador(cuerpo: { x: number; y: number; w: number; h: number }, holgura?: number): number;
+  /**
+   * Encaja el cuerpo entre cartel físico y relator transformado; reduce solo si no cabe por traslación. Con `sinChip`, el
+   * juego ya nombra a quien gana con su propia ficha: el chip con el nombre completo no se crea ni se muestra, y no se le
+   * reserva lugar arriba del cuerpo.
+   */
+  despejarGanador(cuerpo: { x: number; y: number; w: number; h: number }, holgura?: number, opciones?: OpcionesDespeje): number;
   rng: () => number;
   dark: boolean;
   color(k: number): number;
@@ -254,6 +258,12 @@ export interface PixiStage {
    */
   placaBajo(m: number): number;
   /**
+   * El borde de abajo del cartel de la corona como se dibujó en el último cuadro, en píxeles de pantalla, o null si no
+   * se ve. Mientras entra con su rebote pasa de `placaBajo`: la ruleta lo mira para que el cartel no le tape el gajo
+   * ganador (issue 507).
+   */
+  cartelBajo(): number | null;
+  /**
    * Dónde está quien gana en la pantalla (la caja de su cuerpo o su agujero y, donde lo lleva al lado, su nombre, en
    * píxeles de la pantalla), para el auditor de emoción: con el golpe de la cámara tiene que quedar entero a la vista y
    * sin el cartel encima. El juego da una función que lo calcula con la cámara de ese cuadro; solo se llama con
@@ -278,6 +288,12 @@ export interface PixiStage {
 /** Dónde está quien gana en la pantalla y cómo se corona: lo que pide el foco. */
 export interface FocoAt extends FocoPunto {
   arco: Arc;
+}
+
+/** Lo que un juego pide distinto de lo de siempre al despejar a quien gana (`despejarGanador`). */
+export interface OpcionesDespeje {
+  /** Sin el chip con el nombre completo: el juego ya lo muestra en su propia ficha, y dos nombres apilados sobran. */
+  sinChip?: boolean;
 }
 
 /** Lo que un juego pide distinto de lo de siempre al coronar con foco. */
@@ -1438,10 +1454,11 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
 
   const stage: PixiStage = {
     app, view, bg, scene, hud, cam, sw, sh, u, letra, compartir, portrait, top, bottom, rng, dark, reservarContador,
-    despejarGanador(cuerpo, holgura = 0) {
-      // Por encima de la penumbra del foco, pero fuera de la superficie del cartel.
-      nombrePrevio ??= podium.addChild(chip(textoGanador, Math.max(1, escalaChipLegible(u())), textoGanador, null, true, true));
-      nombrePrevio.visible = !nombreListo();
+    despejarGanador(cuerpo, holgura = 0, opciones: OpcionesDespeje = {}) {
+      // Por encima de la penumbra del foco, pero fuera de la superficie del cartel. Con `sinChip` no se crea: el juego ya
+      // nombra a quien gana con su ficha.
+      if (!opciones.sinChip) nombrePrevio ??= podium.addChild(chip(textoGanador, Math.max(1, escalaChipLegible(u())), textoGanador, null, true, true));
+      if (nombrePrevio) nombrePrevio.visible = !opciones.sinChip && !nombreListo();
       const fondo = fondoGanador(), r = view.getBoundingClientRect();
       const techo = fondo ? Math.max(top(), fondo.y + fondo.h + 4 + holgura) : top();
       // El relator ya entrado, a escala 1, y no el de este cuadro: su entrada es una animación del DOM con el reloj de
@@ -1458,7 +1475,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       if (A) A.encuadreGanador = { timestamp: performance.now(), frase: commentEl.textContent,
         relator: { x: relator.x, y: relator.top, w: relator.width, h: relator.height }, reservaPop, pisoReal,
         animacion: { activa: animando, tiempo: animacionRelator?.currentTime ?? null, estado: animacionRelator?.playState ?? null } };
-      const reserva = nombrePrevio.visible ? nombrePrevio.height + 4 : 0;
+      const reserva = nombrePrevio?.visible ? nombrePrevio.height + 4 : 0;
       const zona = { x0: 2 + seguro.left, y0: techo + reserva, x1: sw() - 2 - seguro.right, y1: pisoReal };
       if (zona.y1 <= zona.y0) return 0; // Banda imposible: el auditor debe informar la restricción.
       const a = ajusteGanador(cuerpo, zona), cx = cuerpo.x + cuerpo.w / 2, cy = cuerpo.y + cuerpo.h / 2;
@@ -1470,7 +1487,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           x: p.x - ((1 - a.s) * (cx - sw() / 2) + a.dx) / z,
           y: p.y - ((1 - a.s) * (cy - sh() / 2) + a.dy) / z });
       }
-      if (nombrePrevio.visible) {
+      if (nombrePrevio?.visible) {
         const b = nombrePrevio.getBounds();
         nombrePrevio.position.x += Math.max(zona.x0, Math.min(a.caja.x + a.caja.w / 2 - b.width / 2, zona.x1 - b.width)) - b.x;
         nombrePrevio.position.y += a.caja.y - 4 - b.height - b.y;
@@ -1489,6 +1506,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         ? cartelAlto.ph
         : altoCartelDe(filas, k, 1.2 * letra(LEGIBLE.prin));
       return centroCartel(ph, k, sh(), portrait()) + ph / 2 + 10 * k;
+    },
+    cartelBajo: () => {
+      const b = fondoGanador();
+      return b ? b.y + b.h : null;
     },
     ganadorEn(fn, cuerpo, estado) {
       const T = (window as unknown as { __tinkazo?: { ganador: unknown; cuerpoGanador: unknown; estadoGanador: unknown } }).__tinkazo;

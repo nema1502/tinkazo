@@ -31,7 +31,10 @@ pub fn select(
         pre[..32].copy_from_slice(&r);
         pre[32..64].copy_from_slice(&l);
         pre[64..].copy_from_slice(&ctr.to_be_bytes());
-        let h: [u8; 32] = env.crypto().sha256(&Bytes::from_array(env, &pre)).to_array();
+        let h: [u8; 32] = env
+            .crypto()
+            .sha256(&Bytes::from_array(env, &pre))
+            .to_array();
         let mut eight = [0u8; 8];
         eight.copy_from_slice(&h[..8]);
         let idx = (u64::from_be_bytes(eight) % count as u64) as u32;

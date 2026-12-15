@@ -14,7 +14,22 @@ import { QUEDA_MS, elegirAlAzar, enRueda, type JuegoAzar } from "./azar";
  * ruleta: queda el elegido directo, con la misma marca y la misma espera.
  */
 
-const h = vi.hoisted(() => ({ reduce: false, ancho: 1366, semilla: 0, elegido: "race", armarQr: vi.fn((..._a: unknown[]): any => Promise.resolve(undefined)) }));
+const h = vi.hoisted(() => ({
+  reduce: false,
+  ancho: 1366,
+  semilla: 0,
+  elegido: "race",
+  armarQr: vi.fn((..._a: unknown[]): any => Promise.resolve(undefined)),
+  /** Si el sorteo es de una campaña (`sorteo-de-campana.ts`), y con qué se preguntó. */
+  campana: false,
+  preguntas: [] as unknown[][],
+}));
+vi.mock("./sorteo-de-campana", () => ({
+  sorteoDeCampana: (...a: unknown[]) => {
+    h.preguntas.push(a);
+    return h.campana;
+  },
+}));
 
 vi.mock("../sound", () => ({ beep: () => undefined, note: (n: number) => n }));
 vi.mock("./vista-grande", () => ({ rechazarGrande: () => undefined }));
@@ -918,6 +933,25 @@ describe("el QR del espectador durante la espera", () => {
     expect(p[0]?.datos).toMatchObject({ r: 1, g: "race", p: "normal", w: 2, z: "Un premio", n: ["Ana", "Beto", "Cami"], net: "testnet", i: "42" });
     // El lugar del QR está en la espera, junto a la cuenta, aunque el dibujo llegue después.
     expect(document.querySelector(".espera .espera-qr img")).toBeTruthy();
+  });
+
+  it("con una campaña de tres premios el QR lleva c: 1: la sala los muestra en un solo show y el celular también (issue 424)", async () => {
+    h.campana = true;
+    h.preguntas = [];
+    try {
+      await abrirEspera(3, { nombres: ["Ana", "Beto", "Cami", "Dani"], raffleId: 42n });
+      expect(pedidos()[0]?.datos).toMatchObject({ w: 3, c: 1 });
+      // La misma condición que el sorteo, con el número y la lista de este sello.
+      expect(h.preguntas[0]).toEqual([42n, "ab"]);
+    } finally {
+      h.campana = false;
+    }
+  });
+
+  it("con el sorteo de a uno de tres premios, el QR va sin c: el celular gira una vez, como la sala en cada show", async () => {
+    await abrirEspera(3, { nombres: ["Ana", "Beto", "Cami", "Dani"], raffleId: 42n });
+    expect(pedidos()[0]?.datos.w).toBe(3);
+    expect(pedidos()[0]?.datos.c).toBeUndefined();
   });
 
   it("la línea de la cuenta va pegada al reloj y el QR después: su leyenda no se lee junto con esa línea", async () => {

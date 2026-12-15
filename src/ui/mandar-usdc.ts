@@ -16,7 +16,7 @@ import {
   motivoContraElRetiro,
   notaParecidaAUnaOrden,
 } from "../stellar/pagos-regla";
-import { costoDelRetiro, cuentaDelRetiro, montoEnTexto } from "../stellar/retiro-config";
+import { LLEGA_MINIMO_DEL_RETIRO, costoDelRetiro, cuentaDelRetiro, minimoDelRetiro, montoEnTexto } from "../stellar/retiro-config";
 import { type CuentaMirada, type LecturaDeCuenta, mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { SubmittingWallet } from "../stellar/wallet-pollar";
@@ -104,11 +104,11 @@ export function deAUnDolar(monto: bigint, signo: 1 | -1, saldo: bigint): bigint 
 
 /* ------------------------------------------------------------ los montos de un retiro con costo */
 
-/** Lo menos que tiene que llegar con un retiro con costo: 1 dólar digital. */
-const LLEGA_MINIMO = UN_DOLAR;
+/** Lo menos que tiene que llegar con un retiro con costo (1 dólar digital): el de `stellar/retiro-config.ts`, que dicen también los textos. */
+const LLEGA_MINIMO = LLEGA_MINIMO_DEL_RETIRO;
 
 /** Lo menos que tiene que salir de la cuenta para retirar con costo: el dólar que llega más el costo. */
-export const minimoParaRetirar = (costo: bigint): bigint => costo + LLEGA_MINIMO;
+export const minimoParaRetirar = minimoDelRetiro;
 
 /** ¿Alcanza `sale` para un retiro con costo? Lo que llega (`sale` menos el costo) tiene que ser 1 dólar o más. */
 export const puedeRetirar = (sale: bigint, costo: bigint): boolean => sale >= minimoParaRetirar(costo);

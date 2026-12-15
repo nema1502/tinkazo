@@ -575,7 +575,7 @@ describe("Ya lo mandé", () => {
 });
 
 describe("lo que cuesta retirar, al final de cómo sacar el dinero", () => {
-  const POR_QUE = "Cada retiro cuesta 0,50 dólares digitales, sea cual sea el monto. Recibir premios es gratis.";
+  const POR_QUE = "Cada retiro cuesta 0,50 dólares digitales, sea cual sea el monto. Lo menos que se retira son 1,50 dólares digitales. Recibir premios es gratis.";
   const plegado = (): string => document.querySelector(".saldo-mas")?.textContent ?? "";
   /** Una ventana con el costo del retiro configurado: hoy el sitio no lo configura, y la ventana lo recibe de afuera. */
   const conCosto = (o: Partial<Mundo> = {}, costo = "0,50"): Mundo => mundo({ costoDelRetiro: () => costo, ...o });
@@ -596,7 +596,7 @@ describe("lo que cuesta retirar, al final de cómo sacar el dinero", () => {
   it("en inglés lo dice con el punto decimal", async () => {
     setLang("en");
     await abrir(conCosto({}, "0.50"));
-    expect(plegado()).toContain("Each withdrawal costs 0.50 digital dollars, whatever the amount. Receiving prizes is free.");
+    expect(plegado()).toContain("Each withdrawal costs 0.50 digital dollars, whatever the amount. The least you can withdraw is 1.50 digital dollars. Receiving prizes is free.");
   });
 
   it("el plegado sigue cerrado: el costo no se abre solo", async () => {

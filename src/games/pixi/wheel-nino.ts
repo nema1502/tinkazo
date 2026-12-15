@@ -1,5 +1,5 @@
 import type { Respuestas } from "./kit/respuestas";
-import { T_CROWN, T_HOLD, T_LOCK, T_WIND } from "./wheel-beats";
+import { T_CROWN, T_HOLD, T_LOCK, T_WIND, type TiemposGiro } from "./wheel-beats";
 
 /**
  * Las respuestas de la prueba del niño para la ruleta (`kit/respuestas.ts`).
@@ -85,4 +85,64 @@ export function respuestasRuleta(p: PlanDeLaRuleta, t: number): Respuestas {
     progresoVisible: tt >= T_HOLD,
     paso,
   };
+}
+
+/** Un giro de la cadena, con sus tramos y cuándo arranca en la hora del show. */
+export interface GiroEnCadena extends PlanDeLaRuleta {
+  tiempos: Readonly<TiemposGiro>;
+  /** Cuándo arranca, en la hora del show (segundos de juego). */
+  desde: number;
+  /** Segundos del reloj del giro por segundo de juego: 1 en el primero, el factor del ritmo en los que siguen. */
+  escala: number;
+}
+
+/**
+ * Las respuestas de la ruleta cuando gira una vez por premio (issue 424), en la hora del show (segundos de juego). El
+ * giro en curso responde como uno solo, en su propio reloj, con dos diferencias: en su marca gana quien gana ese premio
+ * (`gano`), y hasta que el giro siguiente empieza a girar, lo último que pasó sigue siendo esa marca. Con la corona,
+ * adelante van todos los que giraron, y gana el primero, que es el que el cartel pone primero. El progreso es el del
+ * show entero hasta la corona (`corona`), y solo sube.
+ */
+export function respuestasDeLaCadena(giros: readonly GiroEnCadena[], corona: number, t: number): Respuestas {
+  const tt = Math.max(0, t);
+  const ganadores = giros.map((g) => g.ganador).filter((x, i, a) => a.indexOf(x) === i);
+  const progreso = Math.min(1, tt / corona);
+  if (tt >= corona) {
+    return { adelante: { quienes: ganadores, lugar: "arriba" }, hacia: SENTIDO_RULETA, progreso: 1, progresoVisible: true, paso: { tipo: "gano", quien: ganadores[0] ?? 0, desde: corona } };
+  }
+  let i = 0;
+  while (i + 1 < giros.length && tt >= (giros[i + 1] as GiroEnCadena).desde) i++;
+  const g = giros[i] as GiroEnCadena;
+  const ti = g.tiempos;
+  const local = Math.max(0, (tt - g.desde) * g.escala);
+  /** Una hora del giro, en la hora del show. */
+  const enShow = (l: number): number => g.desde + l / g.escala;
+  const unidad = (k: number): number[] => {
+    const s = mod(k, g.segs);
+    return g.grupos ? [...(g.grupos[s] ?? [])] : [mod(s, g.n)];
+  };
+  const bajoLaFlecha = (hora: number): { seg: number; f: number } => {
+    const s = mod(g.startSeg + g.mov.pos(hora), g.segs);
+    const seg = Math.floor(s);
+    return { seg, f: s - seg };
+  };
+  let quienes: number[];
+  if (local >= ti.marca) quienes = [g.ganador];
+  else {
+    const ahora = bajoLaFlecha(local);
+    quienes = unidad(ahora.seg);
+    if (ahora.f < CERCA_DEL_BORDE) quienes = quienes.concat(unidad(ahora.seg - 1));
+    else if (ahora.f > 1 - CERCA_DEL_BORDE) quienes = quienes.concat(unidad(ahora.seg + 1));
+    quienes = quienes.filter((x, j, a) => a.indexOf(x) === j);
+  }
+  const anterior = i > 0 ? (giros[i - 1] as GiroEnCadena) : null;
+  let paso: Respuestas["paso"];
+  if (local >= ti.marca) paso = { tipo: "gano", quien: g.ganador, desde: enShow(ti.marca) };
+  else if (local >= ti.lock) paso = { tipo: "freno", quien: g.ganador, desde: enShow(ti.lock) };
+  else if (g.falsa && local >= ti.hold) paso = { tipo: "casi", quien: unidad(bajoLaFlecha(ti.hold).seg)[0] ?? 0, desde: enShow(ti.hold) };
+  else if (local < ti.wind) {
+    // Mientras se anuncia el premio que sigue, lo último que pasó es la marca del anterior.
+    paso = anterior ? { tipo: "gano", quien: anterior.ganador, desde: anterior.desde + anterior.tiempos.marca / anterior.escala } : { tipo: "empezo", desde: 0 };
+  } else paso = tt - enShow(ti.wind) > VENTANA ? { tipo: "nada", desde: enShow(ti.wind) } : { tipo: "empezo", desde: enShow(ti.wind) };
+  return { adelante: { quienes, lugar: "arriba" }, hacia: SENTIDO_RULETA, progreso, progresoVisible: local >= ti.hold, paso };
 }

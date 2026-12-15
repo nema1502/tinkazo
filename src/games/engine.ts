@@ -2,6 +2,7 @@ import { precargarPista } from "../sonidos/pistas-enganche";
 import { paraCompartir, params, playableGame, ver3DGuardado, type Game } from "../state";
 import { aptoPorDefecto3D, permite3D, quiere3D, type Entorno3D } from "./permite3d";
 import { ofrece3D } from "./tres/ofrecidos";
+import { hasWebGL } from "./webgl";
 
 /**
  * Qué motor dibuja los juegos.
@@ -53,23 +54,6 @@ function entorno3D(): Entorno3D {
     memoriaGB: nav.deviceMemory ?? null,
     nucleos: nav.hardwareConcurrency ?? null,
   };
-}
-
-let webgl: boolean | null = null;
-
-function hasWebGL(): boolean {
-  if (webgl !== null) return webgl;
-  try {
-    const c = document.createElement("canvas");
-    const gl = c.getContext("webgl2") ?? c.getContext("webgl");
-    webgl = !!gl;
-    // Un contexto de prueba no tiene que ocupar un lugar: los navegadores
-    // aguantan pocos a la vez.
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  } catch {
-    webgl = false;
-  }
-  return webgl;
 }
 
 /**
