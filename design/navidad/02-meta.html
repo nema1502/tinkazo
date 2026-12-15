@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tinkazo · Navidad · Carrera de llamas</title>
+<style>
+:root {
+  --paper: #fff6e9;
+  --card: #ffffff;
+  --ink: #191919;
+  --ink2: #4b4437;
+  --muted: #6b655b;
+  --field: #f6f4f0;
+  --line: #e2ddd4;
+  --magenta: #e93d9c;
+  --orange: #ff7a1a;
+  --teal: #00a896;
+  --yellow: #ffc629;
+  --purple: #6c4ce0;
+  --on-accent: #191919;
+  --on-purple: #ffffff;
+  --magenta-ink: #c9247f;
+  --teal-ink: #00776a;
+  --purple-ink: #5b3ad0;
+  --bw: 3px;
+  --sh: 6px 6px 0 var(--ink);
+  --sh-sm: 3px 3px 0 var(--ink);
+  --letra-sec: 16px;
+  --letra-prin: 22px;
+  --letra-sala-sec: max(16px, 2.7vh);
+  --letra-sala-prin: max(22px, 4.5vh);
+  --cmp-rojo: #e93d9c;
+  --cmp-naranja: #ff7a1a;
+  --cmp-amarillo: #ffc629;
+  --cmp-verde: #00a896;
+  --cmp-azul: #2b8cbe;
+  --cmp-morado: #9b7bff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+  --paper: #171126;
+  --card: #221a33;
+  --ink: #f6efe2;
+  --ink2: #cfc6b4;
+  --muted: #97909f;
+  --field: #2b2240;
+  --line: #40355a;
+  --magenta: #ff5cb3;
+  --orange: #ff8b3d;
+  --teal: #17c3b2;
+  --yellow: #ffd24d;
+  --purple: #9b7bff;
+  --on-accent: #191919;
+  --on-purple: #191919;
+  --magenta-ink: var(--magenta);
+  --teal-ink: var(--teal);
+  --purple-ink: var(--purple);
+  --cmp-rojo: #ff5cb3;
+  --cmp-naranja: #ff8b3d;
+  --cmp-amarillo: #ffd24d;
+  --cmp-verde: #17c3b2;
+  --cmp-azul: #62c4ff;
+  --cmp-morado: #9b7bff;
+  }
+}
+* { box-sizing: border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif }
+:focus-visible { outline:3px solid var(--magenta); outline-offset:4px }
+main { max-width:1200px; margin:auto; padding:16px }
+header { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px }
+h1 { margin:0; font-size:var(--letra-prin); font-weight:900 }
+aside { font-weight:700; color:var(--ink2) }
+figure { margin:16px 0; border:var(--bw) solid; background:var(--card); box-shadow:var(--sh); overflow:hidden }
+figcaption { position:relative; width:fit-content; max-width:92%; padding:8px 24px; margin:16px auto; border:var(--bw) solid var(--on-accent); background:var(--yellow); color:var(--on-accent); box-shadow:3px 3px 0 var(--on-accent); font-weight:900; font-size:clamp(22px,4vw,40px); line-height:1.2; overflow-wrap:anywhere }
+svg { display:block; stroke-linejoin:round; stroke-linecap:round }
+.cream { fill:#fff6e9 }
+.pink { fill:var(--magenta) }
+.gold { fill:var(--yellow) }
+.green { fill:var(--teal) }
+.line { stroke:var(--on-accent); stroke-width:3 }
+p { margin:0; color:var(--ink2) }
+.stands { width:100%; max-height:96px; background:var(--field); border-block:var(--bw) solid }
+section { position:relative; background:linear-gradient(155deg,var(--orange),var(--magenta)) }
+section::before { content:""; position:absolute; inset:0 12% 0 auto; width:32px; background:repeating-conic-gradient(#fff6e9 0 25%,var(--on-accent) 0 50%) 0 0 / 32px 32px; transform:skew(-5deg) }
+.lane { position:relative; display:flex; justify-content:flex-end; align-items:center; gap:8px; padding:8px 28% 8px 8px; border-bottom:3px solid #fff6e9 }
+.lane:nth-child(2) { padding-right:10% }
+.lane:last-child { padding-right:39%; border:0 }
+.lane svg { position:relative; width:clamp(80px,26vw,156px); flex:none }
+b { background:var(--on-accent); color:#fff6e9; border-radius:8px; padding:4px 8px; font-size:clamp(16px,2.2vw,26px); line-height:1.2; overflow-wrap:anywhere }
+.lane:nth-child(2)::before { content:""; position:absolute; right:11%; bottom:0; width:min(26vw,156px); height:15%; border:5px solid var(--yellow); border-radius:50% }
+@media (max-width:540px) {
+  .lane:nth-child(2)::before { right:6% }
+  .lane:first-child { padding-right:19% }
+  .lane:last-child { padding-right:24% }
+  .lane:nth-child(2) { padding-right:5% }
+  section::before { width:20px; background-size:20px 20px; right:8%; transform:skew(-2deg) }
+}
+</style>
+<main>
+<header><h1>Carrera de llamas</h1><aside>Navidad · Boceto 02</aside></header>
+<figure>
+<figcaption>¡Ganó Luz Quispe!</figcaption>
+<svg class="stands" viewBox="0 0 600 80" role="img" aria-label="Guirnaldas de Navidad sobre la tribuna">
+<defs>
+<path id="star" d="M0-19 5-6 18-6 8 3 11 16 0 9-11 16-8 3-18-6-5-6Z" class="gold line"/>
+<g id="sprig" class="green line">
+  <path d="M0 0Q-24-30-41-11Q-29 8 0 0M0 0Q-3-31-23-34Q-33-13 0 0"/>
+  <circle r="7" class="pink"/>
+</g>
+<g id="strand">
+  <path d="M0 0Q100 94 200 0" fill="none" stroke="var(--ink)" stroke-width="4"/>
+  <use href="#star" y="50" x="100"/>
+  <use href="#sprig" x="50" y="36"/>
+  <use href="#sprig" transform="translate(150 36) scale(-1 1)"/>
+</g>
+<g id="runner" class="line cream">
+  <path d="M54 100 40 132 13 142 20 152 51 142 69 106M101 96 120 139 142 144 145 134 129 128 119 93" fill="#cfc6b4"/>
+  <circle cx="36" cy="87" r="12"/>
+  <path d="M58 87 66 137 48 151 58 158 80 144 78 94M94 93 88 125 101 154 114 154 102 124 116 95"/>
+  <path d="M142 46Q119 41 112 54L106 75H53Q36 75 36 96Q36 116 62 116H102Q126 116 126 91L130 66Q157 73 153 56Z"/>
+  <path d="M101 39 99 17 114 37M124 35 136 15 135 41"/>
+  <circle cx="130" cy="50" r="3" fill="var(--on-accent)"/>
+  <path d="M148 54Q162 56 151 66Q142 66 148 54" fill="var(--on-accent)"/>
+  <path d="M103 37Q89-3 67 24Q93 15 89 47L126 36 117 25Z" class="pink"/>
+  <path d="M86 17 93 26 96 20 105 29" stroke="var(--yellow)" fill="none"/>
+  <path d="M90 37 123 26 129 36 95 47Z"/>
+  <circle cx="68" cy="24" r="8"/>
+  <path d="M54 72H102V108H54Z" fill="currentColor"/>
+  <path d="M55 84 66 95 78 84 90 95 101 84" stroke="#fff6e9" stroke-width="6" fill="none"/>
+</g>
+</defs>
+<use href="#strand"/><use href="#strand" x="200"/><use href="#strand" x="400"/>
+</svg>
+<section aria-label="Meta">
+<div class="lane">
+  <b>Sol Arce</b>
+  <svg viewBox="0 0 160 164" aria-hidden="true" style="color:var(--magenta)">
+    <use href="#runner"/>
+  </svg>
+</div>
+<div class="lane">
+  <b>Luz Quispe</b>
+  <svg viewBox="0 0 160 164" aria-hidden="true" style="color:var(--teal)">
+    <use href="#runner"/>
+  </svg>
+</div>
+<div class="lane">
+  <b>Iván Toro</b>
+  <svg viewBox="0 0 160 164" aria-hidden="true" style="color:var(--purple)">
+    <use href="#runner"/>
+  </svg>
+</div>
+</section>
+</figure>
+<p>Gorros con pompón y guirnaldas en la tribuna. El aro amarillo sigue marcando a la llama que va en punta.</p>
+</main>
+</html>

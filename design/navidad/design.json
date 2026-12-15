@@ -1,0 +1,21 @@
+{
+  "title": "Navidad en Tinkazo",
+  "brief": "Dos fotogramas para revisar la decoración de la ruleta y la carrera antes de programarla.",
+  "feature": "odd/tasks/guido-trenes.md",
+  "artboards": [
+    {
+      "file": "01-corona.html",
+      "title": "Ruleta · Corona de ramas",
+      "tradeoff": "El follaje queda en el aro y deja libres los sectores. La vista completa muestra nombres cortos en vez del acercamiento final.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-meta.html",
+      "title": "Carrera · Gorros de aguayo",
+      "tradeoff": "La vista lateral separa las siluetas y muestra la meta. No representa los cambios de cámara del estadio en 3D.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tinkazo · Sistema visual</title>
+<style>
+:root {
+  --paper: #fff6e9;
+  --card: #ffffff;
+  --ink: #191919;
+  --ink2: #4b4437;
+  --muted: #6b655b;
+  --field: #f6f4f0;
+  --line: #e2ddd4;
+  --magenta: #e93d9c;
+  --orange: #ff7a1a;
+  --teal: #00a896;
+  --yellow: #ffc629;
+  --purple: #6c4ce0;
+  --on-accent: #191919;
+  --on-purple: #ffffff;
+  --magenta-ink: #c9247f;
+  --teal-ink: #00776a;
+  --purple-ink: #5b3ad0;
+  --bw: 3px;
+  --sh: 6px 6px 0 var(--ink);
+  --sh-sm: 3px 3px 0 var(--ink);
+  --letra-sec: 16px;
+  --letra-prin: 22px;
+  --letra-sala-sec: max(16px, 2.7vh);
+  --letra-sala-prin: max(22px, 4.5vh);
+  --cmp-rojo: #e93d9c;
+  --cmp-naranja: #ff7a1a;
+  --cmp-amarillo: #ffc629;
+  --cmp-verde: #00a896;
+  --cmp-azul: #2b8cbe;
+  --cmp-morado: #9b7bff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+  --paper: #171126;
+  --card: #221a33;
+  --ink: #f6efe2;
+  --ink2: #cfc6b4;
+  --muted: #97909f;
+  --field: #2b2240;
+  --line: #40355a;
+  --magenta: #ff5cb3;
+  --orange: #ff8b3d;
+  --teal: #17c3b2;
+  --yellow: #ffd24d;
+  --purple: #9b7bff;
+  --on-accent: #191919;
+  --on-purple: #191919;
+  --magenta-ink: var(--magenta);
+  --teal-ink: var(--teal);
+  --purple-ink: var(--purple);
+  --cmp-rojo: #ff5cb3;
+  --cmp-naranja: #ff8b3d;
+  --cmp-amarillo: #ffd24d;
+  --cmp-verde: #17c3b2;
+  --cmp-azul: #62c4ff;
+  --cmp-morado: #9b7bff;
+  }
+}
+* { box-sizing: border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif }
+:focus-visible { outline:3px solid var(--magenta); outline-offset:4px }
+main { max-width:1440px; margin:auto; padding:24px }
+section { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px }
+div { padding:12px 16px; background:var(--card); border:var(--bw) solid; border-radius:8px }
+i { display:block; height:44px; border:1px solid }
+b,strong { display:inline-block; margin:8px; box-shadow:var(--sh-sm); border:2px solid var(--ink); padding:10px 18px; background:var(--card) }
+strong { padding:12px 24px; background:var(--magenta); color:var(--on-accent); font-weight:800; font-size:var(--letra-prin); border-width:var(--bw) }
+h1 { font-size:var(--letra-sala-prin) }
+h2 { font-size:var(--letra-sala-sec) }
+p { padding:16px; border:var(--bw) solid; box-shadow:var(--sh); border-radius:10px }
+</style>
+<main><h1>Tinkazo · Sistema visual</h1>
+<section>
+<div><i style="background:var(--paper)"></i>--paper</div>
+<div><i style="background:var(--card)"></i>--card</div>
+<div><i style="background:var(--ink)"></i>--ink</div>
+<div><i style="background:var(--ink2)"></i>--ink2</div>
+<div><i style="background:var(--muted)"></i>--muted</div>
+<div><i style="background:var(--field)"></i>--field</div>
+<div><i style="background:var(--line)"></i>--line</div>
+<div><i style="background:var(--magenta)"></i>--magenta</div>
+<div><i style="background:var(--orange)"></i>--orange</div>
+<div><i style="background:var(--teal)"></i>--teal</div>
+<div><i style="background:var(--yellow)"></i>--yellow</div>
+<div><i style="background:var(--purple)"></i>--purple</div>
+<div><i style="background:var(--on-accent)"></i>--on-accent</div>
+<div><i style="background:var(--on-purple)"></i>--on-purple</div>
+<div><i style="background:var(--magenta-ink)"></i>--magenta-ink</div>
+<div><i style="background:var(--teal-ink)"></i>--teal-ink</div>
+<div><i style="background:var(--purple-ink)"></i>--purple-ink</div>
+<div><i style="background:var(--cmp-rojo)"></i>--cmp-rojo</div>
+<div><i style="background:var(--cmp-naranja)"></i>--cmp-naranja</div>
+<div><i style="background:var(--cmp-amarillo)"></i>--cmp-amarillo</div>
+<div><i style="background:var(--cmp-verde)"></i>--cmp-verde</div>
+<div><i style="background:var(--cmp-azul)"></i>--cmp-azul</div>
+<div><i style="background:var(--cmp-morado)"></i>--cmp-morado</div></section>
+<h2>Botones · 22 y 16 px</h2>
+<strong>Sortear</strong><b>Ver la lista</b>
+<p>Separación 16 px · Radios 8 y 10 px · Sombras 3 y 6 px<br>
+Botón 80 ms · Giro 180 ms · Puntos cada 150 ms · Marca quieta con movimiento reducido</p></main></html>
