@@ -400,13 +400,19 @@ function siembra(m: number, rng: () => number): Pun[] {
 
 // ------------------------------------------------------------ la historia
 
+/** Si alguien queda sin premio, la última tirada necesita sitio para una rival. */
+export function cabenEnLaTroya(personas: number, premios: number): boolean {
+  return premios + (personas > premios ? 1 : 0) <= CANICAS_MAX;
+}
+
 export function planBolillas(ctx: Contexto): Plan<Datos> {
   const n = ctx.nombres.length;
+  if (!cabenEnLaTroya(n, ctx.ganadores.length)) throw new RangeError("No caben todos los premios en la troya");
   const ganador = ctx.ganadores[0] ?? 0;
   // La historia del director de emoción: su arco da el sabor de la cámara y del foco.
   // El plan la pide acá, antes de gastar el azar en otra cosa: así el orden es siempre el mismo.
   const historia = ctx.historia(Math.max(2, n), ganador % Math.max(2, n));
-  const ganadores = ctx.ganadores.filter((g) => g >= 0 && g < n).slice(0, Math.max(1, Math.min(ctx.ganadores.length, CANICAS_MAX)));
+  const ganadores = [...ctx.ganadores];
   const ganados = new Set(ganadores);
 
   /** La rival: un puesto que no gana; si la historia cayó en un premio, el que sigue con el azar de la ronda. */

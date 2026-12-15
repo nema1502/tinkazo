@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from "vitest";
+import { bolillasPixi, bolillasPixi3D } from "./bolillas";
+import { pedirHorario, tomarHorario } from "../en-hora";
+import type { Lanzador } from "./kit";
+
+// Sustituimos el montaje, no la decisión del lanzador sobre qué hacer con los premios.
+const jugar = vi.hoisted(() => vi.fn<Lanzador>());
+vi.mock("./kit", () => ({ crearJuego: () => jugar, INK: 0 }));
+vi.mock("./kit/anfitrion", () => ({ anfitrionTinkazo: {} }));
+vi.mock("./stage", () => ({ mountPixi: vi.fn() }));
+vi.mock("../../sound", () => ({ isMuted: () => true }));
+vi.mock("../tres/enchufe", () => ({}));
+vi.mock("pixi.js", () => ({}));
+
+const baliza = { round: 1, randomness: "ab".repeat(32), signature: "" };
+const motores = [bolillasPixi, bolillasPixi3D(() => null)];
+
+describe.each(motores.map((lanzar, i) => ({ lanzar, motor: i ? "3D" : "2D" })))("Bolillas $motor", ({ lanzar }) => {
+  it.each([
+    [18, 11, true],
+    [18, 12, false],
+    [18, 13, false],
+    [12, 12, true],
+    [13, 13, false],
+    [200, 150, false],
+    [200, 200, false],
+    [300, 300, false],
+  ] as const)("con %i personas y %i premios, solo monta si caben los premios y la rival", async (n, cantidad, cabe) => {
+    const nombres = Array.from({ length: n }, (_, i) => `Persona ${i + 1}`);
+    const premios = Array.from({ length: cantidad }, (_, i) => n - 1 - i);
+    const ganadores = Object.freeze([...premios]);
+    const listo = vi.fn();
+    jugar.mockReset().mockResolvedValue(undefined);
+    if (!cabe) pedirHorario({ inicio: 100 });
+    await lanzar(nombres, ganadores, baliza, listo);
+    expect(ganadores).toEqual(premios);
+    if (cabe) {
+      expect(jugar).toHaveBeenCalledExactlyOnceWith(nombres, premios, baliza, listo);
+      expect(listo).not.toHaveBeenCalled();
+    } else {
+      expect(jugar).not.toHaveBeenCalled();
+      expect(listo).toHaveBeenCalledTimes(1);
+      expect(tomarHorario()).toBeNull();
+    }
+  });
+});

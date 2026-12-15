@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeStory } from "../drama";
 import { azarDe, sembrar } from "./kit/azar";
-import { problemasDeMomentos } from "./kit/director";
+import { elegirToma, problemasDeMomentos } from "./kit/director";
 import { validarGuion } from "./kit/guion";
 import { problemasDeMarcador } from "./kit/marcador";
 import { DIRECCIONES, problemasDeRespuestas } from "./kit/respuestas";
@@ -16,6 +16,7 @@ import {
   T_INTRO,
   aMundo,
   adentro,
+  fichasDe,
   mapeoDe,
   planBolillas,
   salidaDe,
@@ -131,6 +132,37 @@ describe("Bolillas: el plan", () => {
         expect(adentro(d, duracion).sort((a, b) => a - b), `con ${n}`).toEqual([...gs].sort((a, b) => a - b));
       }
     }
+  });
+
+  it("con oleadas, cada nombre pertenece a una sola tanda: ficha de la troya o baja de una oleada", () => {
+    for (const n of [18, 60, 200]) {
+      const { datos: d } = planBolillas(contexto(n, [0]));
+      const nombres = [...fichasDe(d, 0), ...d.oleadas.flatMap((o) => o.gente)];
+      expect(nombres.sort((a, b) => a - b)).toEqual(Array.from({ length: n }, (_, i) => i));
+    }
+  });
+
+  it("con once premios queda un lugar para la rival y ningún premio sale en las oleadas ni en el último tiro", () => {
+    const premios = Array.from({ length: 11 }, (_, i) => i);
+    const { datos: d } = planBolillas(contexto(18, premios));
+    expect(d.canicas).toHaveLength(CANICAS_MAX);
+    expect(d.tiros).toHaveLength(1);
+    expect(d.tiros[0]?.diana).toBe(d.rival);
+    expect(adentro(d, d.duracion).sort((a, b) => a - b)).toEqual(premios);
+  });
+
+  it("si todos tienen premio y caben las doce canicas, no suma una rival ni cambia el orden", () => {
+    const premios = Array.from({ length: 12 }, (_, i) => 11 - i);
+    const { datos: d } = planBolillas(contexto(12, premios));
+    expect(d.ganadores).toEqual(premios);
+    expect(d.canicas).toHaveLength(CANICAS_MAX);
+    expect(d.tiros).toEqual([]);
+    expect(d.oleadas).toEqual([]);
+  });
+
+  it.each([12, 13, 18])("el plan directo no recorta %i premios ni siembra una canica de más", (cantidad) => {
+    const premios = Array.from({ length: cantidad }, (_, i) => 17 - i);
+    expect(() => planBolillas(contexto(18, premios))).toThrow(RangeError);
   });
 
   it("los tiros sacan de a una, en orden sembrado, con la rival al final", () => {
@@ -502,6 +534,8 @@ describe("Bolillas: la toma de la persecución (S24)", () => {
       expect(tomas, `con ${n}: la toma de la persecución`).toContain(ultimo.tMano);
       expect(Math.max(...tomas), `con ${n}: es la última toma`).toBe(ultimo.tMano);
       expect(plan.momentos.tension?.desde ?? Infinity, `con ${n}: la tensión llega después`).toBeGreaterThan(ultimo.tMano);
+      expect(elegirToma(plan.momentos, ultimo.t), `con ${n}: el segundo impacto sigue en la persecución`).toBe(plan.momentos.tomas?.at(-1)?.toma);
+      expect(elegirToma(plan.momentos, plan.datos.casi.t)).toBe(plan.momentos.tension.toma);
     }
   });
 });

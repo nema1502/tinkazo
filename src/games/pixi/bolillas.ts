@@ -1,5 +1,6 @@
 import { Container, Graphics } from "pixi.js";
 import { isMuted } from "../../sound";
+import { pedirHorario } from "../en-hora";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { EntradaBolillas } from "../tres/bolillas-3d";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
@@ -10,6 +11,7 @@ import {
   CANICA_R,
   CIRCULO_R,
   aMundo,
+  cabenEnLaTroya,
   finalistasDe,
   fichasDe,
   mapeoDe,
@@ -531,11 +533,23 @@ const definicion = (tres?: Montaje3D<EntradaBolillas>): DefJuego<Datos, Escena> 
   },
 });
 
-export const bolillasPixi = crearJuego<Datos, Escena>(definicion());
+/** Si no caben, pasar directo al resultado completo antes de montar el estadio, en ambos motores. */
+function conPremios(jugar: Lanzador): Lanzador {
+  return async (nombres, ganadores, baliza, listo) => {
+    if (!cabenEnLaTroya(nombres.length, ganadores.length)) {
+      pedirHorario(null);
+      listo();
+      return;
+    }
+    return jugar(nombres, ganadores, baliza, listo);
+  };
+}
+
+export const bolillasPixi = conPremios(crearJuego<Datos, Escena>(definicion()));
 
 /** El mismo juego con el 3D debajo: lo lanza `src/games/tres/bolillas-3d.ts` (con `?motor=3d`; Bolillas nace apagada). */
 const anfitrion3D: Anfitrion = { ...anfitrionTinkazo, montar: (baliza, listo, alSaltar, o) => mountPixi(baliza, listo, alSaltar, { music: o.musica, transparente: true }) };
-export const bolillasPixi3D = (tres: Montaje3D<EntradaBolillas>): Lanzador => crearJuego<Datos, Escena>(definicion(tres), anfitrion3D);
+export const bolillasPixi3D = (tres: Montaje3D<EntradaBolillas>): Lanzador => conPremios(crearJuego<Datos, Escena>(definicion(tres), anfitrion3D));
 
 /**
  * Una canica de vidrio, en píxeles de mundo: el cuerpo translúcido, la llama adentro y el brillo arriba. El dibujo entero
