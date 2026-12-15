@@ -33,7 +33,7 @@ import {
   leerMemoria,
   type MemoriaDeCampana,
 } from "./memoria";
-import { pintarAviso } from "./piezas";
+import { crearComprobacion, pintarAviso } from "./piezas";
 import {
   actualizarElContadorDeLaPrevia,
   COLORES,
@@ -217,6 +217,8 @@ export interface DepsDelCelular {
    * módulo, sin promesa) cuando no miran la descarga: así queda listo en el acto, como si viniera en la entrada.
    */
   bajarDespues?: () => Promise<typeof import("./despues")> | typeof import("./despues");
+  /** La comprobación de la red se pide solo al tocar el botón del resultado. */
+  bajarComprobacion?: () => Promise<typeof import("./comprobar")>;
   /** Recarga la página. Sin esto, `location.reload()`. Las pruebas lo cambian para ver que el celular recarga una sola vez. */
   recargar?: () => void;
   /** Las cuentas elegidas y el enlace al comprobante, o null si todavía no hay resultado. */
@@ -563,6 +565,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
 
   /** Ganaste, quien no ganó, quien salió de la lista y la campaña terminada con un resultado (`despues.ts`). Null hasta que llega. */
   let despues: typeof import("./despues") | null = null;
+  let comprobacion: ReturnType<typeof crearComprobacion> | null = null;
   let bajandoDespues = false;
   /** El primer pedido del trozo ya está programado: sale una sola vez, después de la primera pintura. */
   let despuesProgramado = false;
@@ -1151,6 +1154,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   const claveDeGanaste = (): string => [
     estado.codigo ?? "-",
     estado.comprobante ?? "-",
+    comprobacion?.clave ?? "-",
     estado.avisado ? "avisado" : "-",
     sinCodigo >= ESPERAS_DEL_CODIGO_MS.length ? sinCodigo : "-",
   ].join(":");
@@ -1236,6 +1240,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     } else {
       d.pintarTermino(raiz, depsDeRecibir, estado.memoria, ganabaAlTerminar ? { codigo: estado.codigo, comprobante: estado.comprobante } : null);
     }
+    const actual = comprobacion;
+    if (actual) actual.pintar(raiz, () => !desmontado && comprobacion === actual
+      && (actual.cuenta === null || actual.cuenta === cuentaDeLaPagina())
+      && (estado.pantalla === "gano" || estado.pantalla === "otra"));
   };
 
   const pintarLaPantalla = (forzar = false): void => {
@@ -1503,6 +1511,10 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     const cuenta = estado.sesion?.cuenta ?? estado.memoria?.cuenta;
     const gano = propio?.gano === true || (cuenta !== undefined && resultado.ganadoras.includes(cuenta));
+    // /resultado solo da las cuentas y el enlace. /yo trae el número y la ronda incluso antes de la ventana rápida.
+    const { sorteo, ronda } = propio ?? estado.propio ?? estado.publico ?? {};
+    const siguiente = crearComprobacion(deps, resultado, sorteo, ronda, cuenta, gano);
+    if (comprobacion?.clave !== siguiente?.clave) comprobacion = siguiente;
     guardar({
       fase: "sorteada",
       resultado: gano ? "gano" : "otra",
@@ -1864,6 +1876,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     estado.codigo = null;
     estado.errorAlta = null;
     estado.festejoGrandeHecho = false;
+    comprobacion = null;
     estado.confirmandoOlvido = false;
     entrada.desde = null;
     entrada.falla = null;

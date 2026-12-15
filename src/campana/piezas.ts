@@ -1,5 +1,8 @@
 /** Piezas que comparten las pantallas de la campaña: contenedores, datos destacados y avisos a pantalla completa. */
 
+import type { Consulta, Dictamen } from "./comprobar";
+import type { DepsDelCelular } from "./celular";
+
 /** Un contenedor con su clase, para armar las columnas y la barra de acción. */
 export function caja(clase: string): HTMLDivElement {
   const elemento = document.createElement("div");
@@ -105,15 +108,25 @@ export function pintarAviso(
   raiz.replaceChildren();
   raiz.hidden = false;
   raiz.className = "cmp-estado cmp-solo";
-  const hero = caja(problema ? "cmp-izq cmp-hero cmp-alerta" : "cmp-izq cmp-hero");
-  if (rotulos.length > 0) hero.append(rotulosChicos(rotulos));
-  hero.append(llama());
+  const hero = marcoDelAviso(raiz, accion, problema, rotulos);
   const mensaje = document.createElement("p");
   mensaje.className = "cmp-grande";
   mensaje.textContent = texto;
   hero.append(mensaje);
+}
+
+/** El resultado y los avisos comparten el bloque de color y la barra de acción principal. */
+export function marcoDelAviso(
+  raiz: HTMLElement,
+  accion: AccionDeAviso | null,
+  problema = false,
+  rotulos: readonly string[] = [],
+): HTMLElement {
+  const hero = caja(problema ? "cmp-izq cmp-hero cmp-alerta" : "cmp-izq cmp-hero");
+  if (rotulos.length > 0) hero.append(rotulosChicos(rotulos));
+  hero.append(llama());
   raiz.append(hero);
-  if (!accion) return;
+  if (!accion) return hero;
   const barra = caja("cmp-accion");
   if (accion.enlace) {
     const enlace = document.createElement("a");
@@ -130,4 +143,89 @@ export function pintarAviso(
     barra.append(boton);
   }
   raiz.append(barra);
+  return hero;
+}
+
+/** Solo cambia el renglón del botón. Si el idioma o la consulta periódica repintan, conserva el pedido en curso. */
+export function crearComprobacion(
+  deps: DepsDelCelular,
+  { comprobante, ganadoras }: { comprobante: string | null; ganadoras: string[] },
+  sorteo: string | undefined,
+  ronda: number | undefined,
+  cuenta: string | undefined,
+  gano: boolean,
+) {
+  const { red, contrato, promo, premios } = deps.campana;
+  if (!comprobante || !sorteo || !ronda || ganadoras.length !== premios.length) return null;
+  if (!deps.persona && (!cuenta || gano !== ganadoras.includes(cuenta))) return null;
+  const datos: Consulta = {
+    cuenta: deps.persona ? null : cuenta ?? null, red, contrato, promo, premios: premios.length, comprobante, sorteo, ronda, ganadoras,
+  };
+  type Estado = Dictamen | "lista" | "leyendo";
+  const pedido: { estado: Estado; mostrar: () => void } = { estado: "lista", mostrar: () => undefined };
+  return { clave: JSON.stringify(datos), cuenta: datos.cuenta, pintar };
+
+  function pintar(raiz: HTMLElement, vigente: () => boolean): void {
+    const hero = raiz.querySelector<HTMLElement>("#cmp-estado .cmp-hero");
+    if (!hero || !vigente()) return;
+    const fila = caja("cmp-comprobar");
+    const enlace = hero.querySelector<HTMLAnchorElement>("a.cmp-suave");
+    if (enlace) {
+      enlace.title = deps.tx("cpComoSeEligio");
+      enlace.textContent = deps.tx("cpDetallesSorteo");
+      fila.append(enlace);
+    }
+    const aviso = caja("cmp-comprobacion");
+    aviso.setAttribute("role", "status");
+    fila.append(aviso);
+    hero.append(fila);
+    const control = document.createElement("button");
+    control.className = "cmp-suave";
+    control.type = "button";
+    control.addEventListener("click", () => void iniciar());
+    aviso.append(control);
+    pedido.mostrar = () => {
+      if (!vigente()) return;
+      if (pedido.estado === "coincide") {
+        aviso.textContent = deps.tx("cpCoincide");
+        return;
+      }
+      control.disabled = pedido.estado === "leyendo";
+      control.textContent = {
+        lista: deps.tx("cpComprobarYo"), leyendo: deps.tx("cpComprobando"),
+        red: deps.tx("cpReintentarRed"), "sin-confirmar": deps.tx("cpSinConfirmar"),
+      }[pedido.estado];
+    };
+    pedido.mostrar();
+
+    async function iniciar(): Promise<void> {
+      if (!vigente() || pedido.estado === "leyendo" || pedido.estado === "coincide") return;
+      pedido.estado = "leyendo";
+      pedido.mostrar();
+      // Un solo plazo desde el toque, incluida la descarga del SDK que el historial hace después de Horizon.
+      const plazo = new AbortController();
+      const verificar = async (): Promise<Dictamen> => {
+        const modulo = await (deps.bajarComprobacion?.() ?? import("./comprobar"));
+        if (plazo.signal.aborted || !vigente()) return "red";
+        return modulo.comprobar({ ...datos, signal: plazo.signal });
+      };
+      let reloj = 0;
+      try {
+        pedido.estado = await Promise.race([
+          verificar(),
+          new Promise<Dictamen>((resolver) => {
+            reloj = window.setTimeout(() => {
+              plazo.abort();
+              resolver("red");
+            }, 15_000);
+          }),
+        ]);
+      } catch {
+        pedido.estado = "red";
+      } finally {
+        window.clearTimeout(reloj);
+      }
+      pedido.mostrar();
+    }
+  }
 }

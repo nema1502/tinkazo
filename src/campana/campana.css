@@ -808,6 +808,27 @@ a.cmp-suave {
   text-decoration: underline;
 }
 
+/* Junto al enlace, en sus mismos 44 px. El resultado no desplaza Recibir mi premio. */
+.cmp-comprobar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.cmp-comprobar button.cmp-suave {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
 /* Los pedidos de la empresa. */
 .cmp-pasos {
   display: flex;
@@ -1257,7 +1278,8 @@ a.cmp-suave {
   }
 
   /* El enlace de dentro del bloque conserva su toque de 44 px pero se mete en el relleno. */
-  .cmp-hero > a.cmp-suave {
+  .cmp-hero > a.cmp-suave,
+  .cmp-hero > .cmp-comprobar {
     margin-block: -6px;
   }
 

@@ -5,7 +5,7 @@
 
 import { sinNadaQueSeVea, sinSustitutosSueltos, stripInvisibles } from "../invisibles";
 import { network } from "../stellar/config";
-import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_DE_FORMATO as TEXTOS_CAMPANA } from "./textos-de-formato";
 
 /** Tipos de pasos que una empresa puede pedir. */
 export type TipoDePaso = "instagram" | "tiktok" | "x" | "youtube" | "facebook" | "whatsapp" | "enlace" | "texto";

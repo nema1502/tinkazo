@@ -483,6 +483,23 @@ describe("una campaña de personas: el resultado", () => {
     expect(recibir).not.toHaveBeenCalled();
   });
 
+  it("puede cotejar las líneas publicadas sin revelar una cuenta ni cambiar el código", async () => {
+    const comprobar = vi.fn(async () => "coincide" as const);
+    const { mundo } = await montarPersona({
+      ...sorteada(true),
+      yo: async () => ({ ...propio("sorteada"), gano: true, codigo: "1234", sorteo: "7", ronda: 1000 }),
+      bajarComprobacion: async () => ({ comprobar }),
+    }, adentro());
+    const boton = () => mundo.raiz.querySelector<HTMLButtonElement>(".cmp-comprobar button");
+    await mundo.volver();
+    expect(comprobar).not.toHaveBeenCalled();
+    boton()!.click();
+    await asentar();
+    expect(comprobar).toHaveBeenCalledWith(expect.objectContaining({ cuenta: null, ganadoras: [LINEA] }));
+    expect(texto(mundo, "#cmp-estado")).toContain("1234");
+    expect(texto(mundo, "#cmp-estado")).not.toContain(LINEA);
+  });
+
   it("quien no ganó ve que salió otra persona, con la forma de siempre", async () => {
     const { mundo } = await montarPersona(sorteada(false), adentro());
     expect(texto(mundo, "#cmp-estado h1")).toBe("Esta vez salió otra persona");

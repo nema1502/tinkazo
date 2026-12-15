@@ -5,7 +5,7 @@
 
 import type { Lang } from "../idioma";
 import type { Campana } from "./modelo";
-import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_DE_FORMATO as TEXTOS_CAMPANA } from "./textos-de-formato";
 
 /** Convierte unidades de siete decimales a un monto visible, truncado a centavos. */
 export function montoTexto(unidades: bigint, idioma: Lang): string {
