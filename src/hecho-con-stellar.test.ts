@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
 
 /**
- * La firma "Hecho con" y el logo oficial de Stellar en la portada, y el aviso de marca de Stellar,
+ * La firma "Hecho con" y el logo oficial de Stellar en la portada, en sus dos lugares (la primera pantalla y la tarjeta
+ * que explica por qué se puede confiar), y el aviso de marca de Stellar,
  * que va al final de la página de términos y no en la portada (docs/marca.md, "Marcas de otros").
  * Se lee el HTML y el CSS tal como están escritos.
  */
@@ -19,19 +20,41 @@ const LIMITE_BYTES = 20 * 1024;
 /** El logo oficial, ya achicado parejo: 511 por 128 píxeles. */
 const PROPORCION = 511 / 128;
 
-const linea = html.match(/<p class="built-on">[\s\S]*?<\/p>/)?.[0] ?? "";
+const lineas = html.match(/<p class="built-on">[\s\S]*?<\/p>/g) ?? [];
 const atributo = (etiqueta: string, nombre: string): string | undefined => new RegExp(`\\s${nombre}="([^"]*)"`).exec(etiqueta)?.[1];
-const imagenes = [...linea.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+const seccion = (apertura: RegExp): string => html.match(new RegExp(`${apertura.source}[\\s\\S]*?<\\/section>`))?.[0] ?? "";
 
-describe("la firma «Hecho con» Stellar en la portada", () => {
-  it("la línea está en el bloque de arriba de la portada, debajo del botón principal", () => {
-    const hero = html.match(/<section class="hero hero-portada[^"]*">[\s\S]*?<\/section>/)?.[0] ?? "";
-    expect(linea).not.toBe("");
-    expect(hero).toContain(linea);
-    expect(hero.indexOf("data-cta-entrar")).toBeGreaterThan(-1);
-    expect(hero.indexOf(linea)).toBeGreaterThan(hero.indexOf("data-cta-entrar"));
-    expect(html.match(/class="built-on"/g)).toHaveLength(1);
+describe("la firma «Hecho con» Stellar va en dos lugares de la portada", () => {
+  it("son dos, ni una más", () => {
+    expect(lineas).toHaveLength(2);
+    expect(html.match(/class="built-on"/g)).toHaveLength(2);
   });
+
+  it("la primera está en el bloque de arriba, debajo del botón principal", () => {
+    const hero = seccion(/<section class="hero hero-portada[^"]*">/);
+    const primera = hero.indexOf('<p class="built-on">');
+    expect(hero.indexOf("data-cta-entrar")).toBeGreaterThan(-1);
+    expect(primera).toBeGreaterThan(hero.indexOf("data-cta-entrar"));
+    expect(hero.match(/class="built-on"/g)).toHaveLength(1);
+  });
+
+  it("la segunda está en la tarjeta que explica por qué se puede confiar, después del texto, y se baja recién al llegar", () => {
+    const confiar = seccion(/<section class="portada-sec portada-only" id="confiar">/);
+    const tarjeta = confiar.match(/<article class="conf-unica">[\s\S]*?<\/article>/)?.[0] ?? "";
+    expect(tarjeta.match(/class="built-on"/g)).toHaveLength(1);
+    expect(tarjeta.indexOf('<p class="built-on">')).toBeGreaterThan(tarjeta.indexOf('data-i="conf1b"'));
+    for (const img of tarjeta.match(/<img\b[^>]*>/g) ?? []) expect(atributo(img, "loading")).toBe("lazy");
+    // En la columna del texto: sin esto cae debajo de la marca de la izquierda.
+    expect(css).toMatch(/\.cards3 \.conf-unica \.built-on \{[^}]*grid-column: 2;/);
+  });
+});
+
+describe.each([
+  ["la primera pantalla", 0],
+  ["la tarjeta de confianza", 1],
+])("la firma de %s", (_donde, cual) => {
+  const linea = lineas[cual] ?? "";
+  const imagenes = [...linea.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
 
   it("toda la línea es un enlace a stellar.org que abre en otra pestaña, con noopener", () => {
     const enlaces = [...linea.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]);
@@ -104,8 +127,8 @@ describe("el aviso de marca de Stellar va en la página de términos y no en la 
     expect(html).not.toContain("Stellar Development Foundation");
     expect(html).not.toContain("marca registrada");
     expect(css).not.toContain("trademark-note");
-    // La firma, en cambio, sigue donde estaba: «Hecho con» y el logo.
-    expect(html.match(/class="built-on"/g)).toHaveLength(1);
+    // La firma, en cambio, está en sus dos lugares: «Hecho con» y el logo.
+    expect(html.match(/class="built-on"/g)).toHaveLength(2);
     // La clave vieja ya no existe en ningún idioma.
     for (const idioma of ["es", "en"] as const) expect(T[idioma].stellarNotice, idioma).toBeUndefined();
   });
