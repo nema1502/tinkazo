@@ -340,7 +340,8 @@ function act(s: Open, el: HTMLElement): void {
             return false;
           }
           closeAccount();
-          return m.abrirParaElError("sello", null, { cupon: "escribir" });
+          // Desde Tu cuenta nadie está sellando: el campo del cupón se abre como al entrar, con Seguir al final.
+          return m.abrirElCupon("cuenta");
         })
         .catch(() => avisarQueNoCargo());
       break;

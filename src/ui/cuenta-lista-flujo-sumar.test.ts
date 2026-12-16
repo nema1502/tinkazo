@@ -21,6 +21,9 @@ const h = vi.hoisted(() => ({
   pasos: [] as unknown[],
   practicar: vi.fn(() => true),
   puede: true,
+  llave: false,
+  contesto: true,
+  vacia: false,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -60,13 +63,15 @@ vi.mock("./cuenta-lista-acceso", () => ({
     cuenta: () => "GAAA",
     ...(h.venta
       ? {
-          oferta: async (): Promise<Oferta> => ({ alta: null, paquetes: [UNIDAD] }),
+          oferta: async (): Promise<Oferta> => ({ alta: null, paquetes: h.vacia ? [] : [UNIDAD] }),
           orden: vi.fn(),
           pago: vi.fn(),
         }
       : {}),
   }),
 }));
+vi.mock("../llave/sin-resolver", () => ({ hayCuentaGuardada: (_red: string, _almacen: unknown, persona: string | null) => h.llave && persona === "GAAA" }));
+vi.mock("../stellar/alta-oferta", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-oferta")>()), ofertaContesto: () => h.contesto }));
 vi.mock("./sumar-sorteos", () => ({
   abrirHojaDeSumar: async (f: FuentesDeLaHoja) => {
     h.hojas.push(f);
@@ -98,6 +103,10 @@ beforeEach(() => {
   h.pasos = [];
   h.practicar.mockClear();
   h.puede = true;
+  h.llave = false;
+  h.contesto = true;
+  h.vacia = false;
+  vi.unstubAllEnvs();
 });
 
 describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
@@ -141,6 +150,25 @@ describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
     expect((h.pasos[0] as { para?: string }).para).toBe("sello");
   });
 
+  it.each(["cuenta", "ficha"] as const)("desde %s nadie está sellando: el cupón abre el paso como al entrar, con Seguir al final", async (desde) => {
+    h.eleccion = { que: "cupon" };
+    await expect(flujo.abrirSumarSorteos({ desde })).resolves.toBe(true);
+    expect(h.pasos).toHaveLength(1);
+    expect((h.pasos[0] as { cupon?: string }).cupon).toBe("escribir");
+    expect((h.pasos[0] as { para?: string }).para).toBe("entrada");
+  });
+
+  it.each([
+    ["cuenta", "entrada"],
+    ["ficha", "entrada"],
+    ["sello", "sello"],
+  ] as const)("abrirElCupon desde %s abre el campo del cupón para %s", async (desde, para) => {
+    await expect(flujo.abrirElCupon(desde)).resolves.toBe(true);
+    expect(h.pasos).toHaveLength(1);
+    expect((h.pasos[0] as { cupon?: string }).cupon).toBe("escribir");
+    expect((h.pasos[0] as { para?: string }).para).toBe(para);
+  });
+
   it("Prueba llama a practicarEnPrueba y devuelve false", async () => {
     h.eleccion = { que: "prueba" };
     await expect(flujo.abrirSumarSorteos({ desde: "sello" })).resolves.toBe(false);
@@ -157,6 +185,45 @@ describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
     h.venta = false;
     await expect(flujo.abrirSumarSorteos({ desde: "cuenta" })).resolves.toBe(false);
     expect(h.hojas[0]?.venta).toBe(false);
+    await expect(h.hojas[0]?.oferta()).resolves.toEqual({ alta: null, paquetes: [] });
+  });
+
+  it("en un aparato que sella con la llave, la hoja no ofrece pagar ni el cupón: lo comprado y el cupón no le sirven a la llave", async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    h.llave = true;
+    for (const desde of ["sello", "ficha", "cuenta"] as const) {
+      h.hojas = [];
+      await flujo.abrirSumarSorteos({ desde });
+      expect(h.hojas[0]?.venta, desde).toBe(false);
+      expect(h.hojas[0]?.cupon, desde).toBe(false);
+      // El regalo del mes sí le sirve a la llave: la hoja lo sigue ofreciendo.
+      expect(typeof h.hojas[0]?.regalo, desde).toBe("function");
+    }
+    // Aunque la hoja eligiera pagar o el cupón, no sigue a ningún lado.
+    for (const eleccion of [{ que: "pagar", producto: UNIDAD, cantidad: 1 }, { que: "cupon" }] as EleccionDeLaHoja[]) {
+      h.eleccion = eleccion;
+      await expect(flujo.abrirSumarSorteos({ desde: "ficha" })).resolves.toBe(false);
+    }
+    expect(h.paquetes).toEqual([]);
+    expect(h.pasos).toEqual([]);
+    // Sin la llave guardada para esta persona, como siempre.
+    h.llave = false;
+    h.hojas = [];
+    await flujo.abrirSumarSorteos({ desde: "ficha" });
+    expect(h.hojas[0]?.venta).toBe(true);
+    expect(h.hojas[0]?.cupon).toBe(true);
+  });
+
+  it("lo que se vende: vacío porque el servidor de precios no contestó es null (la fila de pagar sale sin precio), vacío contestado es vacío (en pausa, no sale)", async () => {
+    await flujo.abrirSumarSorteos({ desde: "ficha" });
+    await expect(h.hojas[0]?.oferta()).resolves.toEqual({ alta: null, paquetes: [UNIDAD] });
+    h.venta = true;
+    h.vacia = true;
+    h.contesto = false;
+    h.hojas = [];
+    await flujo.abrirSumarSorteos({ desde: "ficha" });
+    await expect(h.hojas[0]?.oferta()).resolves.toBeNull();
+    h.contesto = true;
     await expect(h.hojas[0]?.oferta()).resolves.toEqual({ alta: null, paquetes: [] });
   });
 

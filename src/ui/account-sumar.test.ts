@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   sinGrabar: false,
   aplica: true,
   sumar: vi.fn(async () => false),
-  error: vi.fn(async () => false),
+  cupon: vi.fn(async (_desde: string) => false),
   noCargo: vi.fn(),
 }));
 
@@ -29,7 +29,7 @@ vi.mock("../stellar/config", async (orig) => {
 });
 vi.mock("../stellar/alta-config", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-config")>()), altaActiva: () => h.alta }));
 vi.mock("../ensayo-modo", async (orig) => ({ ...(await orig<typeof import("../ensayo-modo")>()), sinGrabar: () => h.sinGrabar }));
-vi.mock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error, aplica: () => h.aplica }));
+vi.mock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirElCupon: h.cupon, aplica: () => h.aplica }));
 vi.mock("./aviso-no-cargo", async (orig) => ({ ...(await orig<typeof import("./aviso-no-cargo")>()), avisarQueNoCargo: h.noCargo }));
 
 async function abrirElPanel(label = "Google"): Promise<void> {
@@ -47,7 +47,7 @@ beforeEach(() => {
   h.sinGrabar = false;
   h.aplica = true;
   h.sumar.mockClear();
-  h.error.mockClear();
+  h.cupon.mockClear();
   h.noCargo.mockClear();
   localStorage.clear();
   document.body.innerHTML = "";
@@ -70,7 +70,8 @@ describe("Sumar sorteos en Tu cuenta", () => {
     expect(document.querySelector(".acct-card")).toBeNull();
     await abrirElPanel(label);
     boton("cupon")?.click();
-    await vi.waitFor(() => expect(h.error).toHaveBeenCalledWith("sello", null, { cupon: "escribir" }));
+    // Desde Tu cuenta nadie está sellando: el campo del cupón se abre como al entrar.
+    await vi.waitFor(() => expect(h.cupon).toHaveBeenCalledWith("cuenta"));
   });
 
   it("no salen en Prueba, con Varial, con la cuenta de prueba, sin el acceso por cupón ni en la demo", async () => {
@@ -103,9 +104,9 @@ describe("Sumar sorteos en Tu cuenta", () => {
       await vi.waitFor(() => expect(h.noCargo).toHaveBeenCalledTimes(1));
       expect(document.querySelector(".acct-card")).not.toBeNull();
       expect(h.sumar).not.toHaveBeenCalled();
-      expect(h.error).not.toHaveBeenCalled();
+      expect(h.cupon).not.toHaveBeenCalled();
     } finally {
-      vi.doMock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error, aplica: () => h.aplica }));
+      vi.doMock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirElCupon: h.cupon, aplica: () => h.aplica }));
     }
   });
 
@@ -116,7 +117,7 @@ describe("Sumar sorteos en Tu cuenta", () => {
     await vi.waitFor(() => expect(h.noCargo).toHaveBeenCalledTimes(1));
     expect(document.querySelector(".acct-card")).not.toBeNull();
     expect(h.sumar).not.toHaveBeenCalled();
-    expect(h.error).not.toHaveBeenCalled();
+    expect(h.cupon).not.toHaveBeenCalled();
   });
 
   it("en un aparato que sella con la llave no salen", async () => {

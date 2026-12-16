@@ -17,7 +17,8 @@ const SIN_VENTA: Oferta = { alta: null, paquetes: [] };
 const PROHIBIDAS = /\b(USDC|Stellar|billetera|wallet|red|network|Pollar|Stereum|KYC|token|hash|transacci[oó]n|transaction|rifa|raffle|loter[ií]a|lottery|apuesta|bet|ticket|boleto)\b/iu;
 const SIGNOS = /[;«»·—→!¡]/u;
 
-type Venta = "cerrada" | "unidad" | "pausa";
+/** `sin-respuesta`: la venta a la vista, pero el servidor de precios no contestó (lo que se vende no se leyó). */
+type Venta = "cerrada" | "unidad" | "pausa" | "sin-respuesta";
 
 function entrada(desde: DesdeDeLaHoja, venta: Venta, regalo: boolean, acceso: boolean, prueba: boolean, qr: boolean, idioma: "es" | "en"): EntradaDeLaHoja {
   return {
@@ -25,7 +26,7 @@ function entrada(desde: DesdeDeLaHoja, venta: Venta, regalo: boolean, acceso: bo
     idioma,
     regalo: regalo ? 5 : null,
     venta: venta !== "cerrada",
-    // En pausa, el servidor no lo ofrece: lo que se vende viene vacío.
+    // En pausa, el servidor contestó y no lo ofrece: lo que se vende viene vacío. Sin respuesta, no se leyó.
     oferta: venta === "unidad" ? VENTA : venta === "pausa" ? SIN_VENTA : null,
     acceso,
     cupon: true,
@@ -36,7 +37,7 @@ function entrada(desde: DesdeDeLaHoja, venta: Venta, regalo: boolean, acceso: bo
 
 function* todas(): Generator<{ e: EntradaDeLaHoja; caso: string }> {
   for (const desde of ["sello", "ficha", "cuenta"] as const)
-    for (const venta of ["cerrada", "unidad", "pausa"] as const)
+    for (const venta of ["cerrada", "unidad", "pausa", "sin-respuesta"] as const)
       for (const regalo of [false, true])
         for (const acceso of [true, false])
           for (const prueba of [true, false])
@@ -50,11 +51,12 @@ describe("la tabla de la hoja", () => {
     for (const { e, caso } of todas()) {
       filas++;
       const v = vistaDeLaHoja(e);
-      // En pausa lo que se vende llega vacío, igual que si el servidor no contestó: Dólares digitales sale sin precio y la
-      // ventana de los paquetes lo lee ella misma.
-      const vendeAhora = e.venta && e.acceso === true && !(e.desde === "sello" && e.regalo !== null);
+      // En pausa el servidor contestó que no vende: Dólares digitales no sale, ni Pagar. Si el servidor de precios no
+      // contestó, sale sin precio y la ventana de los paquetes lo lee ella misma.
+      const vendeAhora = e.venta && e.acceso === true && !(e.desde === "sello" && e.regalo !== null) && e.oferta !== SIN_VENTA;
       const esperadas = [...(e.regalo !== null ? ["regalo"] : []), ...(vendeAhora ? ["dolares"] : [])];
-      if (vendeAhora && e.oferta === SIN_VENTA) expect(v.opciones.find((o) => o.forma === "dolares"), caso).toMatchObject({ precio: null, contador: null });
+      if (vendeAhora && e.oferta === null) expect(v.opciones.find((o) => o.forma === "dolares"), caso).toMatchObject({ precio: null, contador: null });
+      if (e.oferta === SIN_VENTA) expect(v.tecla?.accion, caso).not.toBe("pagar");
       expect(v.opciones.map((o) => o.forma), caso).toEqual(esperadas);
       // Viene elegido el regalo. Con dos formas, círculos; con una, no.
       expect(v.elegida, caso).toBe(esperadas[0] ?? null);
@@ -75,7 +77,7 @@ describe("la tabla de la hoja", () => {
         expect(x, caso).not.toMatch(SIGNOS);
       }
     }
-    expect(filas).toBe(3 * 3 * 2 * 2 * 2 * 2 * 2);
+    expect(filas).toBe(3 * 4 * 2 * 2 * 2 * 2 * 2);
   });
 
   it("las palabras de las vistas del plan, contadas", () => {
@@ -130,16 +132,25 @@ describe("la tabla de la hoja", () => {
     expect(vistaDeLaHoja({ ...entrada("ficha", "unidad", false, true, false, false, "es"), cantidad: 51 }).cantidad).toBe(1);
   });
 
-  it("lo que se vende llegó vacío (el servidor de precios no contestó): Dólares digitales sale sin precio y Pagar sigue a la ventana", () => {
+  it("con la venta en pausa (el servidor contestó y no vende), ni Dólares digitales ni Pagar", () => {
+    for (const desde of ["sello", "ficha", "cuenta"] as const)
+      for (const idioma of ["es", "en"] as const) {
+        const v = vistaDeLaHoja(entrada(desde, "pausa", false, true, false, false, idioma));
+        expect(v.opciones).toEqual([]);
+        expect(v.tecla).toBeNull();
+      }
+  });
+
+  it("el servidor de precios no contestó: Dólares digitales sale sin precio y Pagar sigue a la ventana", () => {
     for (const idioma of ["es", "en"] as const) {
-      const v = vistaDeLaHoja(entrada("ficha", "pausa", false, true, false, false, idioma));
+      const v = vistaDeLaHoja(entrada("ficha", "sin-respuesta", false, true, false, false, idioma));
       expect(v.opciones).toEqual([{ forma: "dolares", icono: "celular", nombre: idioma === "es" ? "Dólares digitales" : "Digital dollars", precio: null, contador: null }]);
       expect(v.tecla).toEqual({ accion: "pagar", icono: "celular", texto: idioma === "es" ? "Pagar" : "Pay" });
       expect(v.producto).toBeNull();
     }
     // Sin acceso o sin saberlo, no.
-    expect(vistaDeLaHoja({ ...entrada("cuenta", "pausa", false, true, false, false, "es"), acceso: null }).opciones).toEqual([]);
-    expect(vistaDeLaHoja(entrada("cuenta", "pausa", false, false, false, false, "es")).opciones).toEqual([]);
+    expect(vistaDeLaHoja({ ...entrada("cuenta", "sin-respuesta", false, true, false, false, "es"), acceso: null }).opciones).toEqual([]);
+    expect(vistaDeLaHoja(entrada("cuenta", "sin-respuesta", false, false, false, false, "es")).opciones).toEqual([]);
   });
 
   it("con paquetes fijos y no uno solo, la tecla dice Pagar, nunca el título", () => {

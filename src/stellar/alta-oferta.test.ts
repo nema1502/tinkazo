@@ -13,6 +13,7 @@ import {
   totalDe,
   varsDelTotal,
   montoVisible,
+  ofertaContesto,
   ofertaDe,
   olvidarOferta,
   olvidarRegalo,
@@ -149,6 +150,29 @@ describe("la lectura", () => {
     const { f, espia } = servidor(() => PRECIOS);
     expect(await leerOferta({ pago: true, url: null, fetch: f })).toEqual(SIN_OFERTA);
     expect(espia).not.toHaveBeenCalled();
+  });
+
+  it("ofertaContesto distingue la venta en pausa (el servidor contestó) de un servidor que no contestó", async () => {
+    let ahora = 1_800_000_000_000;
+    const reloj = () => ahora;
+    expect(ofertaContesto(ahora)).toBe(false);
+    // Contestó con todo en pausa: nada a la venta, pero contestó.
+    const pausa = servidor(() => ({ ...PRECIOS, alta: conPausa(PRECIOS.alta, true), paquetes: [{ id: "p10", ...conPausa({ usdc: "9", sorteos: 10, dias: 365 }, true) }] }));
+    expect(await leerOferta({ pago: true, url: URL, fetch: pausa.f, ahora: reloj })).toEqual(SIN_OFERTA);
+    expect(ofertaContesto(ahora)).toBe(true);
+    // Pasado lo que se recuerda, ya no se sabe.
+    ahora += CACHE_OFERTA_MS;
+    expect(ofertaContesto(ahora)).toBe(false);
+    // No contestó (sin red o con un error): vacío, y no contestó.
+    olvidarOferta();
+    const roto = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    expect(await leerOferta({ pago: true, url: URL, fetch: roto, ahora: reloj })).toEqual(SIN_OFERTA);
+    expect(ofertaContesto(ahora)).toBe(false);
+    const caido = servidor(() => ({ motivo: "apagado" }), 503);
+    expect(await leerOferta({ pago: true, url: URL, fetch: caido.f, ahora: reloj })).toEqual(SIN_OFERTA);
+    expect(ofertaContesto(ahora)).toBe(false);
   });
 
   it("se recuerda 5 minutos, como el servidor; un error no se recuerda", async () => {

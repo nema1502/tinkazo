@@ -12,8 +12,9 @@ import { type ClaveDeSumar, textoDeSumar } from "../sumar-textos";
  * - Dólares digitales, si la venta está a la vista, el servidor la ofrece y la cuenta tiene acceso. Con el producto por
  *   unidad, con su contador, y lo que cuesta es el total de la cantidad elegida, lo mismo que dice la tecla. Desde el
  *   sello, si ya está el regalo, no se ofrece: el regalo alcanza en un toque y la ventana de antes tampoco ofrece
- *   comprar con el regalo a mano. Si lo que se vende (o el acceso) todavía viene en camino, o llegó vacío con acceso, la
- *   fila sale igual, sin precio ni contador, y Pagar sigue a la ventana de los paquetes, que pregunta cuántos ella misma.
+ *   comprar con el regalo a mano. Si lo que se vende (o el acceso) todavía viene en camino, o el servidor de precios no
+ *   contestó, la fila sale igual, sin precio ni contador, y Pagar sigue a la ventana de los paquetes, que pregunta
+ *   cuántos ella misma. Si contestó sin nada a la venta (en pausa), la fila no sale.
  * - Tengo un cupón, con el acceso por cupón prendido. Sortear en Prueba, solo desde el sello y si se puede cambiar de modo.
  * - Al final, la fila QR de tu banco con la marca Muy pronto, siempre que la compra con QR siga apagada. No paga ni pide
  *   nada: abre su vista.
@@ -33,7 +34,10 @@ export interface EntradaDeLaHoja {
   regalo: number | null;
   /** La venta está a la vista en este sitio (`altaPagoActivo`). */
   venta: boolean;
-  /** Lo que el servidor vende ahora, o `null` si no se leyó. */
+  /**
+   * Lo que el servidor vende ahora, o `null` si no se leyó (no contestó). Contestado y vacío es que no vende: la venta
+   * en pausa o apagada.
+   */
   oferta: Oferta | null;
   /** Si la cuenta tiene acceso al modo Oficial: `null` si no se sabe. */
   acceso: boolean | null;
@@ -138,15 +142,14 @@ function productoDe(e: EntradaDeLaHoja): ProductoALaVenta | null {
 }
 
 /**
- * Dólares digitales sin lo que se vende todavía: la venta a la vista, en camino, y sin saberse que no hay acceso. O lo
- * que se vende llegó vacío con el acceso sabido: la lectura no distingue un servidor de precios que no contestó de una
- * venta en pausa, así que la forma de pagar no se pierde y la ventana de los paquetes lo lee ella misma (si de verdad no
- * hay, ella lo dice).
+ * Dólares digitales sin lo que se vende todavía: la venta a la vista, en camino, y sin saberse que no hay acceso. O el
+ * servidor de precios no contestó (`oferta` en `null`) con el acceso sabido: la forma de pagar no se pierde y la ventana
+ * de los paquetes lo lee ella misma. Si contestó vacío, la venta está en pausa: no se ofrece pagar.
  */
 function dolaresEnCamino(e: EntradaDeLaHoja): boolean {
   if (!e.venta || conElRegaloEnElSello(e)) return false;
   if (e.ventaEnCamino === true) return e.acceso !== false;
-  return e.acceso === true && e.oferta !== null && e.oferta.paquetes.length === 0;
+  return e.acceso === true && e.oferta === null;
 }
 
 /** Lo que dice el contador: «1 sorteo» o «{n} sorteos». */

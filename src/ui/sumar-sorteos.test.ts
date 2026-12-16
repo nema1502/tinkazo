@@ -100,8 +100,8 @@ describe("mientras lee", () => {
     expect(tecla().textContent).toBe("Dame mis 5 sorteos");
   });
 
-  it("lo que se vende llega vacío a tiempo (el servidor de precios no contestó): Dólares digitales sale sin precio y Pagar sigue a la ventana", async () => {
-    const { eleccion } = await abrir(fuentes({ regalo: async () => null, oferta: async () => ({ alta: null, paquetes: [] }) }));
+  it("el servidor de precios no contestó a tiempo: Dólares digitales sale sin precio y Pagar sigue a la ventana", async () => {
+    const { eleccion } = await abrir(fuentes({ regalo: async () => null, oferta: async () => null }));
     await pasa();
     expect([...(hoja()?.querySelectorAll(".opcion") ?? [])].map((x) => (x as HTMLElement).dataset.forma)).toEqual(["dolares"]);
     expect(hoja()?.querySelector(".opcion-precio")).toBeNull();
@@ -111,14 +111,34 @@ describe("mientras lee", () => {
     await expect(eleccion).resolves.toEqual({ que: "pagar", producto: null, cantidad: null });
   });
 
-  it("lo que se vende llega tarde y vacío, con acceso: Dólares digitales se queda", async () => {
-    let dar: (o: Oferta) => void = () => undefined;
+  it("la venta en pausa llega a tiempo (el servidor contestó y no vende): ni Dólares digitales ni Pagar", async () => {
+    await abrir(fuentes({ regalo: async () => null, oferta: async () => ({ alta: null, paquetes: [] }) }));
+    await pasa();
+    expect(hoja()?.querySelector('[data-forma="dolares"]')).toBeNull();
+    expect(accion("pagar")).toBeNull();
+    expect(tecla().dataset.accion).not.toBe("pagar");
+    expect(tecla().hidden).toBe(true);
+  });
+
+  it("el servidor de precios contesta tarde sin respuesta, con acceso: Dólares digitales se queda", async () => {
+    let dar: (o: Oferta | null) => void = () => undefined;
     await abrir(fuentes({ regalo: async () => null, oferta: () => new Promise((r) => (dar = r)) }));
     await pasa(TOPE_DE_LECTURA_MS);
-    dar({ alta: null, paquetes: [] });
+    dar(null);
     await pasa(100);
     expect(hoja()?.querySelector('[data-forma="dolares"]')).not.toBeNull();
     expect(tecla().textContent).toBe("Pagar");
+  });
+
+  it("la venta en pausa llega tarde: Dólares digitales se va y Pagar con ella", async () => {
+    let dar: (o: Oferta | null) => void = () => undefined;
+    await abrir(fuentes({ oferta: () => new Promise((r) => (dar = r)) }));
+    await pasa(TOPE_DE_LECTURA_MS);
+    expect([...(hoja()?.querySelectorAll(".opcion") ?? [])].map((x) => (x as HTMLElement).dataset.forma)).toEqual(["regalo", "dolares"]);
+    dar({ alta: null, paquetes: [] });
+    await pasa(100);
+    expect(hoja()?.querySelector('[data-forma="dolares"]')).toBeNull();
+    expect(tecla().textContent).toBe("Dame mis 5 sorteos");
   });
 
   it("sin la venta a la vista no le pregunta nada a nadie sobre la venta", async () => {

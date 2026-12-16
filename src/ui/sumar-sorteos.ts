@@ -43,8 +43,11 @@ export interface FuentesDeLaHoja {
   puedePrueba(): boolean;
   /** Cuántos sorteos del mes se pueden pedir ahora, o `null`. */
   regalo(): Promise<number | null>;
-  /** Lo que se vende: solo se llama con la venta a la vista. */
-  oferta(): Promise<Oferta>;
+  /**
+   * Lo que se vende: solo se llama con la venta a la vista. `null` si el servidor de precios no contestó: la fila de pagar
+   * sale sin precio. Vacío si contestó que no vende (en pausa): no se ofrece pagar.
+   */
+  oferta(): Promise<Oferta | null>;
   /** Si la cuenta tiene acceso al modo Oficial, o `null` si no se sabe. */
   acceso(): Promise<boolean | null>;
   /** Pedir el regalo (`recibirRegalo` del flujo). */
@@ -525,10 +528,11 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     enCamino = f.venta && aTiempo === null;
     pintar();
     if (!enCamino) return;
-    // Llegó tarde: la fila queda como está, y Pagar sigue a la ventana de los paquetes. Solo si dice que no hay acceso,
-    // la fila se va. Lo que se vende vacío no alcanza: puede ser que el servidor de precios no contestó.
-    const [, acceso] = await venta;
-    if (listo || acceso === true) return;
+    // Llegó tarde: la fila queda como está, y Pagar sigue a la ventana de los paquetes. Se va si dice que no hay acceso,
+    // o si el servidor contestó que no vende (en pausa). Si no contestó, se queda.
+    const [oferta, acceso] = await venta;
+    if (listo) return;
+    if (acceso === true && (oferta === null || oferta.paquetes.length > 0)) return;
     enCamino = false;
     pintar();
   })();
