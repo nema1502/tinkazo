@@ -49,7 +49,7 @@ export interface DatosDeLaPagina {
   redDeLaPagina: "mainnet" | "testnet";
   /** La cuenta del proveedor ya está activada (sella hoy sin pedir nada). */
   cuentaDelProveedorActiva: boolean;
-  /** La persona ya selló algún sorteo. */
+  /** La persona ya selló algún sorteo con la cuenta del proveedor (los de la llave no cuentan). */
   yaSello: boolean;
 }
 

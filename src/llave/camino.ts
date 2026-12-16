@@ -8,10 +8,10 @@
  * - si este aparato ya tiene su cuenta sembrada: dentro del navegador de una app gana la salida de la app (F2a, copiar el
  *   enlace y abrirlo en el navegador, donde vive la llave); en un aparato que sirve, sella con la llave; si el aparato ya no
  *   puede sellar o todavía no se miró, el camino de hoy;
- * - si no, se pide preparar el aparato solo a una persona nueva (sin la cuenta del proveedor activada y sin sorteos
- *   sellados), en un aparato que puede (no el navegador de una app, no sin bloqueo de pantalla) y que no eligió Ahora no en
- *   los últimos 30 días. Quien ya sella con la cuenta del proveedor sigue como hoy (en la primera entrega, solo un enlace en
- *   el panel).
+ * - si no, se pide preparar el aparato solo a quien no usa la cuenta del proveedor (sin activarla y sin sorteos sellados con
+ *   ella: los que selló con la llave en otro aparato no cuentan), en un aparato que puede (no el navegador de una app, no sin
+ *   bloqueo de pantalla) y que no eligió Ahora no en los últimos 30 días. Quien ya sella con la cuenta del proveedor sigue como
+ *   hoy (en la primera entrega, solo un enlace en el panel).
  *
  * Que el aparato sirve lo decide `aparatoSirveParaLaLlave`, la misma función que mira la precarga (`carga.ts`): el camino
  * nunca queda en la llave en un aparato donde el módulo no se baja.
@@ -46,7 +46,7 @@ export interface DatosDelCamino {
   aparato: Aparato | null;
   /** La cuenta del proveedor ya está activada (sella hoy sin pedir nada). */
   cuentaDelProveedorActiva: boolean;
-  /** La persona ya selló algún sorteo. */
+  /** La persona ya selló algún sorteo con la cuenta del proveedor. Los que selló con la llave, en cualquier aparato, no cuentan. */
   yaSello: boolean;
   /** Eligió Ahora no hace menos de 30 días en este aparato. */
   ahoraNo: boolean;
