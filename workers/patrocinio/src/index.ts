@@ -108,6 +108,7 @@ import { RpcRedLlave } from "./llave/red-llave";
 import { type DependenciasDeSellar, duenoDeLaCuenta, haySellosPendientes, sellosSinDecidir, terminarSellos } from "./llave/sellar";
 import { FrenoDeSellar } from "./llave/freno-por-hora";
 import { devolverSelloAMano } from "./llave/devolver-a-mano";
+import { cuentasDelCorreo, marcarPerdidaAMano } from "./llave/perdida-a-mano";
 import { GrupoDeSelladoras, asegurarSelladoras } from "./llave/selladoras";
 import { EVENTO_EN_EL_AIRE_MS, crearTablaDeRenta, eventoEnCurso, proximaEnElAire, proximaRenta, rentaEnElAire, vueltaDeRenta } from "./llave/renta";
 import { estadoDeLaLlave } from "./llave/estado-llave";
@@ -503,6 +504,19 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     if (!leerConfig(this.env).llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
     if (this.tablasLlave.sinCierre || this.cupos.columnasDeLlaveQueFaltan().length > 0) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
     return devolverSelloAMano({ sql: this.sql, cupos: this.cupos, registrar }, datos);
+  }
+
+  /**
+   * `POST /v1/admin/llave/cuentas` y `/perdida` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): las cuentas de
+   * sellar de quien escribe desde un correo, y marcar perdida una suya (`llave/perdida-a-mano.ts`).
+   */
+  private async aparatoPerdido(accion: "llave-cuentas" | "llave-perdida", datos: unknown): Promise<Respuesta> {
+    const cfg = leerConfig(this.env);
+    if (!cfg.llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
+    if (this.tablasLlave.sinLlaves) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    const aviso = accion === "llave-perdida" ? this.avisoDeLlave(cfg) : null;
+    const d = { sql: this.sql, cupos: this.cupos, secretoDelCorreo: this.env.CORREO_SECRETO_V1 ?? "", registrar, ...(aviso ? { aviso } : {}) };
+    return accion === "llave-cuentas" ? cuentasDelCorreo(d, datos) : marcarPerdidaAMano(d, datos);
   }
 
   /**
@@ -1170,6 +1184,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     try {
       if (accion === "regalos-huellas") return await this.rellenarHuellas(datos);
       if (accion === "llave-devolver") return this.devolverDeLlave(datos);
+      if (accion === "llave-cuentas" || accion === "llave-perdida") return await this.aparatoPerdido(accion, datos);
       return await this.administracion.atender(accion, datos);
     } catch (e) {
       registrar("error-interno", { donde: "admin", error: e instanceof Error ? e.name : "desconocido" });

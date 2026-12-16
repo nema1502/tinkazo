@@ -13,7 +13,8 @@
  *    cuenta deja además su marca (`anotarPerdidaHecha`), para contestar igual al mismo pedido repetido (`perdidaRepetida`).
  *  - El regalo único de la persona (`darRegalo`): sus sorteos oficiales con `ref` `llave-gratis:{persona}` y `pagador` igual a
  *    `portero`, uno por persona y uno por correo entre los dos caminos (`regalos_unicos`), con frenos por día y por hora.
- *  - Las cuentas de la persona (`cuentas_llave`): leerlas para el estado y marcar una como perdida.
+ *  - Las cuentas de la persona (`cuentas_llave`): leerlas para el estado y marcar una como perdida, ella o quien opera con el correo
+ *    desde el que escribió.
  *  - Los topes de crear de una persona (`topesDeCrear`), que mira el estado y que la creación usa para frenar.
  *
  * Todo lo que escribe es síncrono y sin esperas: los HMAC se calculan antes y entran ya hechos.
@@ -343,6 +344,41 @@ export class Personas {
       this.sql.exec("UPDATE cuentas_llave SET estado = 'perdida', actualizada = ? WHERE cuenta = ? AND persona = ?", ahora, p.cuenta, p.persona);
     } else if (f.estado !== "perdida") return "sin-llave";
     this.asegurar({ persona: p.persona, huella: p.huella }, ahora);
+    return "ok";
+  }
+
+  /**
+   * Las cuentas de sellar de quien tiene ese correo (su huella), de la más vieja a la más nueva, con su estado y sus fechas: para que
+   * quien opera encuentre la de un aparato perdido (`perdida-a-mano.ts`). Las que nunca llegaron a existir (`rechazada`) no van.
+   */
+  cuentasDeLaHuella(huella: string): Array<{ cuenta: string; estado: string; creada: number; ultimoSello: number | null; perdida: number | null }> {
+    return this.filas(
+      "SELECT c.cuenta, c.estado, c.creada, c.ultimo_sello, c.actualizada FROM personas p JOIN cuentas_llave c ON c.persona = p.persona WHERE p.huella_correo = ? AND c.estado <> 'rechazada' ORDER BY c.creada, c.cuenta",
+      huella,
+    ).map((f) => ({
+      cuenta: String(f.cuenta),
+      estado: String(f.estado),
+      creada: Number(f.creada),
+      ultimoSello: f.ultimo_sello === null || f.ultimo_sello === undefined ? null : Number(f.ultimo_sello),
+      perdida: f.estado === "perdida" ? Number(f.actualizada) : null,
+    }));
+  }
+
+  /**
+   * Marca perdida una cuenta a mano, solo si su dueña es la de ese correo (su huella), y le corta las sesiones en la misma jugada:
+   * `cuenta` si no existe o nunca llegó a existir, `otro-correo` si su dueña tiene otro (o no se sabe cuál), `creando` si todavía se
+   * está creando, como en `marcarPerdida`, y `repetida` si ya estaba, sin tocar nada. Anota la hora en `perdida_a_mano`. No mira si
+   * la persona está bloqueada (marcarla solo le saca, y así el aparato sigue frenado si después se la desbloquea) ni toca lo demás de
+   * su fila: no es ella quien entró.
+   */
+  marcarPerdidaAMano(p: { huella: string; cuenta: string }, ahora: number): "ok" | "repetida" | "cuenta" | "otro-correo" | "creando" {
+    const f = this.filas("SELECT c.persona, c.estado, p.huella_correo FROM cuentas_llave c LEFT JOIN personas p ON p.persona = c.persona WHERE c.cuenta = ?", p.cuenta)[0];
+    if (!f || f.estado === "rechazada") return "cuenta";
+    if (f.huella_correo !== p.huella) return "otro-correo";
+    if (f.estado === "creando") return "creando";
+    if (f.estado === "perdida") return "repetida";
+    this.sql.exec("UPDATE cuentas_llave SET estado = 'perdida', actualizada = ?, perdida_a_mano = ? WHERE cuenta = ?", ahora, ahora, p.cuenta);
+    this.cortarSesiones(String(f.persona), ahora + 1);
     return "ok";
   }
 

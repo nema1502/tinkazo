@@ -2,9 +2,12 @@
  * El correo de aviso de la llave de quien organiza (decisión 5 del diseño, interruptor `LLAVE_AVISO_CORREO`): cuando se está
  * preparando un aparato nuevo para sellar (una vez por creación, apenas su sobre salió a la red) y al marcar uno perdido. Dice
  * solo lo que es verdad en ese momento, también si la creación después falla: que se está preparando, y que la ayuda es
- * respondiendo el correo, porque la pantalla de los aparatos todavía no existe. Va a la dirección del token de Google de ese pedido, que vive en
- * memoria y nunca se guarda, se anota ni se devuelve. Si el envío falla, la acción sigue: el aviso nunca hace fallar ni esperar
- * a la ruta.
+ * respondiendo el correo, porque la pantalla de los aparatos todavía no existe (lo marca quien opera: `perdida-a-mano.ts`). Va a la
+ * dirección del token de Google de ese pedido, o a la que escribió si lo marca quien opera. Esa dirección vive en memoria y nunca se
+ * guarda, se anota ni se devuelve. Si el envío falla, la acción sigue: el aviso nunca hace fallar ni esperar a la ruta.
+ *
+ * El de perdido dice lo mismo en los dos casos, sin decir quién lo marcó: si alguien escribió haciéndose pasar por la persona, este
+ * correo es el que le llega a ella. No dice que se cerró su sesión del sitio, porque marcarlo solo corta las de este servicio.
  *
  * Usa el camino de correo que ya tiene el portero (`correo-bienvenida.ts`: el enlace de envío de Cloudflare, el remitente de
  * `CORREO_DE` y su tope de espera). Los dos idiomas en el mismo correo, español primero, como la bienvenida sin idioma. Sin
@@ -29,11 +32,11 @@ const PALABRAS: Record<QueAviso, Record<"es" | "en", { asunto: string; lineas: s
   perdida: {
     es: {
       asunto: "Un aparato ya no sella tus sorteos",
-      lineas: ["Hola.", "Marcaste un aparato como perdido. Ya no puede sellar los sorteos oficiales de tu cuenta, y cerramos tus sesiones abiertas.", "Si no fuiste vos, respondé este correo y te ayudamos."],
+      lineas: ["Hola.", "Un aparato quedó marcado como perdido. Ya no puede sellar los sorteos oficiales de tu cuenta.", "Tus sorteos siguen en tu cuenta. Si tenés ese aparato, podés prepararlo otra vez desde Tinkazo.", "Si no lo pediste vos, respondé este correo y te ayudamos."],
     },
     en: {
       asunto: "A device can no longer seal your draws",
-      lineas: ["Hi.", "You marked a device as lost. It can no longer seal the official draws of your account, and we signed you out everywhere.", "If this wasn't you, reply to this email and we will help you."],
+      lineas: ["Hi.", "A device was marked as lost. It can no longer seal the official draws of your account.", "Your draws are still in your account. If you have that device, you can set it up again from Tinkazo.", "If you didn't ask for this, reply to this email and we will help you."],
     },
   },
 };

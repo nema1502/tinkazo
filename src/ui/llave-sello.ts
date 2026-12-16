@@ -38,7 +38,7 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { VIDA_DEL_PENDIENTE_MS, anotarMisCuentas, anotarSelladoConLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, anotarMisCuentas, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -76,6 +76,7 @@ export interface PaginaDelSello {
 /** Un sorteo de Mis sorteos con su lista, lo que hace falta para retomarlo. */
 export type SelladaEnMisSorteos = import("./history").Entry & { names: string[] };
 
+/** `yaSello`: si cada persona ya selló con la cuenta del proveedor. Sin su dato, todavía no se leyó. Un sí no se borra. */
 const cache: { aparato: Aparato | null; mirando: boolean; activa: Map<string, boolean>; yaSello: Map<string, boolean> } = { aparato: null, mirando: false, activa: new Map(), yaSello: new Map() };
 
 /** Un sello con la llave en curso (desde el toque hasta saber en qué quedó): el botón es de él y lo de fondo no lo pinta. */
@@ -117,7 +118,7 @@ function correoDeLaSesion(): string | null {
 
 /**
  * Lo que sabe la página de quien está adentro, o null sin sesión. Lo que todavía no se leyó cuenta para el lado prudente:
- * la cuenta del proveedor como activada y la persona como que ya selló (no se ofrece preparar el aparato a ciegas).
+ * la cuenta del proveedor como activada y la persona como que ya selló con ella (no se ofrece preparar el aparato a ciegas).
  */
 function datosDeLaPagina(): DatosDeLaPagina | null {
   const s = currentSession();
@@ -134,12 +135,29 @@ function datosDeLaPagina(): DatosDeLaPagina | null {
   };
 }
 
-/** Mis sorteos, ya bajado: con él, si la persona ya selló se mira en cada pintada (una lectura del almacén). */
+/** Mis sorteos, ya bajado: con él, si la persona ya selló con la cuenta del proveedor se mira en cada pintada (una lectura del almacén). */
 let historia: typeof import("./history") | null = null;
+let bajandoHistoria = false;
 
 /**
- * Un sello terminó (por la llave o por el camino de hoy, `tinkazo:sellado`): la persona ya selló, y la activación de la cuenta
- * del proveedor se vuelve a leer. Sin esto, en el premio siguiente se volvía a ofrecer preparar el aparato.
+ * Si esa fila de Mis sorteos se selló con la cuenta del proveedor. No cuenta la que se selló con la llave, en este aparato o en otro
+ * (lo dice la fila, o lo que la llave anotó en este navegador al sellar): quien ya usa la llave en el celular tiene que poder preparar
+ * también la compu, aunque acá vea los sorteos del celular.
+ */
+const selladaConElProveedor = (e: import("./history").Entry): boolean =>
+  !e.sinSello && !filaDeLaLlave(e) && !(e.id && e.contract && selladoConLlave(network.name === "mainnet" ? "mainnet" : "testnet", e.contract, e.id, Date.now(), almacenDelNavegador()));
+
+/** Mira en Mis sorteos, si ya bajó, si quien está adentro selló con la cuenta del proveedor. */
+function mirarMisSorteos(): void {
+  const quien = persona();
+  if (!historia || quien === null || cache.yaSello.get(quien)) return;
+  cache.yaSello.set(quien, historia.historyOf(quien).some(selladaConElProveedor));
+}
+
+/**
+ * Un sello terminó (`tinkazo:sellado`). Por el camino de hoy: la persona ya selló con la cuenta del proveedor, y su activación se
+ * vuelve a leer. Sin esto, en el premio siguiente se volvía a ofrecer preparar el aparato. Con la llave no cambia nada de eso. Y si
+ * otra pestaña anota un sorteo, se vuelve a mirar Mis sorteos: el toque de acá no ofrece lo que la otra ya cerró.
  */
 let oyendoSellos = false;
 function oirSellos(alCambiar: () => void): void {
@@ -147,10 +165,15 @@ function oirSellos(alCambiar: () => void): void {
   oyendoSellos = true;
   document.addEventListener("tinkazo:sellado", () => {
     const s = currentSession();
-    if (s) {
+    if (s && !app.frozen?.selladaConLlave) {
       cache.yaSello.set(s.address, true);
       cache.activa.delete(s.address);
     }
+    alCambiar();
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key !== claveDeMisSorteos(network.name)) return;
+    mirarMisSorteos();
     alCambiar();
   });
 }
@@ -167,19 +190,18 @@ function leerDeFondo(alCambiar: () => void): void {
   }
   const s = currentSession();
   if (!s) return;
-  if (historia) {
-    // Con Mis sorteos a mano, en cada lectura: lo anotado después de la primera vez también cuenta.
-    if (historia.historyOf(s.address).some((e) => !e.sinSello)) cache.yaSello.set(s.address, true);
-    else if (!cache.yaSello.has(s.address)) cache.yaSello.set(s.address, false);
-  } else if (!cache.yaSello.has(s.address)) {
-    cache.yaSello.set(s.address, true);
+  // Con Mis sorteos a mano, en cada lectura: lo anotado después de la primera vez también cuenta.
+  mirarMisSorteos();
+  if (!historia && !bajandoHistoria) {
+    bajandoHistoria = true;
     void import("./history")
       .then((h) => {
         historia = h;
-        cache.yaSello.set(s.address, h.historyOf(s.address).some((e) => !e.sinSello));
+        mirarMisSorteos();
         alCambiar();
       })
-      .catch(() => undefined);
+      // No bajó: se vuelve a probar en la próxima pintada. Mientras tanto no se ofrece a ciegas.
+      .catch(() => void (bajandoHistoria = false));
   }
   if (network.name === "mainnet" && !cache.activa.has(s.address) && ingresoDe(s.label) === "google") {
     cache.activa.set(s.address, true);

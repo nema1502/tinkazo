@@ -31,6 +31,14 @@ describe("el texto del aviso", () => {
     expect(textoDeAviso("perdida").texto).toContain("como perdido");
   });
 
+  it("el de perdido sirve igual si lo marcó la persona o quien opera: no dice quién, ni promete que se cerró su sesión del sitio", () => {
+    const { texto } = textoDeAviso("perdida");
+    expect(texto).toContain("Un aparato quedó marcado como perdido. Ya no puede sellar los sorteos oficiales de tu cuenta.");
+    expect(texto).toContain("Si no lo pediste vos, respondé este correo y te ayudamos.");
+    expect(texto).toContain("If you didn't ask for this, reply to this email and we will help you.");
+    expect(texto).not.toMatch(/Marcaste|You marked|sesi[oó]n|signed/i);
+  });
+
   it("el HTML escapa lo que pone y no trae imágenes ni nada de afuera", () => {
     const { html } = textoDeAviso("perdida");
     expect(html).not.toMatch(/<img|<script|src=/i);
