@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fechaDeLosTerminos, textosConCobro, vigenciaDeLosTerminos } from "../alta-textos-con-cobro";
 import { T } from "../i18n";
+import type { Aviso } from "../../workers/enlaces/src/errores";
 import { DIAS } from "../../workers/enlaces/src/libro-errores";
 import { ERRORES_URL } from "./avisar";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./fecha";
@@ -14,8 +15,10 @@ const en = String(T.en.tmErrores ?? "");
 
 /** Cada cosa que el aviso lleva o hace, y cómo se dice. */
 const DICE: Record<string, [RegExp, RegExp]> = {
-  "el código": [/código del error/, /error code/],
+  "el código y la clase del error": [/el código y la clase del error/, /the error code and type/],
+  "la pista": [/una pista de la causa sacada de una lista fija/, /a hint of the cause taken from a fixed list/],
   "la página y el paso": [/en qué página y en qué paso/, /on which page and at which step/],
+  "la parte del sitio": [/en qué parte del sitio/, /in which part of the site/],
   "la versión": [/la versión publicada/, /the published version/],
   "el idioma": [/el idioma/, /the language/],
   "el modo": [/Oficial, Prueba o ensayo/, /Live, Test or rehearsal/],
@@ -31,7 +34,17 @@ const DICE: Record<string, [RegExp, RegExp]> = {
   "quién no avisa": [/pide que no te sigan, no sale ningún aviso/, /asks not to be tracked, no report is sent/],
 };
 
+/** Qué cosa de las de arriba cuenta cada campo del aviso. Uno nuevo sin su renglón no compila. */
+const CAMPOS: Record<keyof Aviso, keyof typeof DICE> = {
+  c: "el código y la clase del error", t: "el código y la clase del error", k: "la pista", p: "la página y el paso", s: "la página y el paso",
+  u: "la parte del sitio", v: "la versión", l: "el idioma", m: "el modo", o: "la conexión",
+};
+
 describe("los Términos y el aviso de errores", () => {
+  it("cada campo que sale está contado", () => {
+    for (const [campo, que] of Object.entries(CAMPOS)) expect(Object.keys(DICE), campo).toContain(que);
+  });
+
   it("con el aviso prendido cuentan cada cosa, en español, en inglés y en la página", () => {
     expect(ERRORES_URL === "").toBe(es === "");
     for (const [que, [enEs, enEn]] of Object.entries(DICE)) {
