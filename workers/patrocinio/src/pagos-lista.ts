@@ -1,6 +1,6 @@
 /**
- * La forma de los pagos clásicos que el portero paga: el pago de un premio y el retiro con su costo. Es el lector de pagos, y es
- * puro: lee un sobre firmado y dice si tiene exactamente la forma de una de las dos. No tiene red, ni reloj, ni cuentas
+ * La forma de los pagos clásicos que el portero paga: el pago de un premio y el retiro, cada uno con su costo. Es el lector de
+ * pagos, y es puro: lee un sobre firmado y dice si tiene exactamente la forma de una de las dos. No tiene red, ni reloj, ni cuentas
  * guardadas: lo que necesita de afuera (la hora, los firmantes de la cuenta) entra como argumento. Por eso se prueba
  * entero con sobres armados a propósito (`armar-pago.ts`).
  *
@@ -12,12 +12,15 @@
  *   2. `ventanaDelPago`: que no haya vencido ni venza demasiado lejos. Se corre después de buscar el hash.
  *   3. `firmasDelPago`: que las firmas lleguen al umbral de la cuenta. También después de buscar el hash.
  *
- * Las dos formas, exactas:
- *   - premio: un solo `payment` de USDC de Circle a otra cuenta G, con la nota `tk:premio:<sorteo>:<puesto>`.
- *   - retiro: dos `payment` de USDC de Circle, el primero a otra cuenta G y el segundo a la cuenta de cobros por el costo
- *     exacto, sin una nota que se lea como una orden. El orden es fijo: primero la persona y después el costo.
- * En las dos: sobre común (ni fee-bump ni la versión vieja), origen G que no es del portero, ninguna operación con origen
- * propio, solo condiciones de tiempo, sin datos de Soroban y una comisión declarada de 1000 por operación como mucho.
+ * Las dos formas llevan dos `payment` de USDC de Circle, en un orden fijo: el primero a otra cuenta G (quien gana o quien
+ * recibe) y el segundo a la cuenta de cobros por el costo exacto. Lo que las separa es la nota:
+ *   - premio: la nota `tk:premio:<sorteo>:<puesto>`. El costo lo pone quien paga, así el premio llega entero, y es el mismo
+ *     que el de un retiro y que el del envío de cada premio de una campaña.
+ *   - retiro: sin una nota que se lea como una orden ni que empiece con `tk:`.
+ * Un envío con un solo pago no trae su costo y se rechaza (`sin-costo`): si el pago no entra, el costo tampoco, y nunca sale
+ * un premio sin él. En las dos: sobre común (ni fee-bump ni la versión vieja), origen G que no es del portero, ninguna
+ * operación con origen propio, solo condiciones de tiempo, sin datos de Soroban y una comisión declarada de 1000 por
+ * operación como mucho.
  *
  * Lo que este archivo no mira, porque pide la red: la existencia de las cuentas, sus líneas y sus saldos, que el sorteo
  * del premio exista y sea de quien paga, y los topes.
@@ -55,7 +58,7 @@ const NOTA_DE_PREMIO = /^tk:premio:([1-9]\d{0,19}):(0|[1-9]\d{0,2})$/;
 export type RazonDePago =
   | "xdr"
   | "sobre"
-  | "forma"
+  | "sin-costo"
   | "origen"
   | "origen-del-portero"
   | "recursos"
@@ -80,10 +83,13 @@ export interface ReglasDePago {
   passphrase: string;
   /** La forma que dice el pedido: tiene que coincidir con lo que trae el sobre. */
   forma: FormaDePago;
-  /** La cuenta de cobros (G…), o null si no está cargada: sin ella no hay retiro. */
+  /** La cuenta de cobros (G…), o null si no está cargada: sin ella no hay ni premio ni retiro. */
   cuentaCobros: string | null;
-  /** El costo exacto del retiro, en diezmillonésimas de USDC, o null si no está configurado: sin él no hay retiro. */
-  costoRetiro: number | null;
+  /**
+   * El costo exacto de cada envío, en diezmillonésimas de USDC, o null si no está configurado: sin él no hay ni premio ni retiro.
+   * Es el mismo en las dos formas (`COSTO_RETIRO`).
+   */
+  costo: number | null;
   /** Las cuentas del portero que hay: la que paga las comisiones, la sorteadora y la de cobros. Ninguna puede ser el origen. */
   cuentasDelPortero: readonly string[];
 }
@@ -337,14 +343,13 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
     return no("ventana", "sin-limite");
   }
 
-  // La cantidad de operaciones es la de la forma. La cantidad de la otra forma dice que se la mandó con otro nombre.
+  // Las dos formas llevan dos pagos: el de la persona y el costo. Uno solo es un envío sin su costo, que no sale nunca: ni el
+  // premio de antes, que no lo traía, ni un retiro sin costo.
   const cantidad = t.operations.length;
-  const esperadas = reglas.forma === "premio" ? 1 : 2;
-  const deLaOtra = reglas.forma === "premio" ? 2 : 1;
-  if (cantidad === deLaOtra) {
-    return no("forma", reglas.forma === "premio" ? "de-retiro" : "de-premio");
+  if (cantidad === 1) {
+    return no("sin-costo", reglas.forma);
   }
-  if (cantidad !== esperadas) {
+  if (cantidad !== 2) {
     return no("operaciones", String(cantidad));
   }
 
@@ -369,36 +374,34 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
   if (nota === null) {
     return no("nota", "tipo");
   }
+
+  // Las dos formas: primero lo de la persona, que no va a cobros, y después el costo exacto a cobros. Sin cobros o sin costo
+  // no hay envío. Una sola transacción: si el pago a la persona no entra, el costo tampoco.
+  if (reglas.cuentaCobros === null || reglas.costo === null || !Number.isSafeInteger(reglas.costo)) {
+    return no("costo-destino", "sin-configurar");
+  }
+  const [persona, costo] = salidas as [SalidaDePago, SalidaDePago];
+  if (persona.destino === reglas.cuentaCobros) {
+    return no("destino-cobros", reglas.forma === "premio" ? "premio" : "primera");
+  }
+  if (costo.destino !== reglas.cuentaCobros) {
+    return no("costo-destino", "segunda");
+  }
+  if (costo.monto !== BigInt(reglas.costo)) {
+    return no("costo-monto", "segunda");
+  }
+
   let premio: PagoLeido["premio"] = null;
   if (reglas.forma === "premio") {
-    // El premio: la nota exacta de su sorteo y su puesto, y el destino no es la cuenta de cobros.
+    // El premio: la nota exacta de su sorteo y su puesto. Un retiro mandado como premio cae acá: su nota no es la de un premio.
     const dicho = leerNotaDePremio(nota);
     if (dicho === null) {
       return no("nota", "premio");
     }
-    const destino = (salidas[0] as SalidaDePago).destino;
-    if (reglas.cuentaCobros !== null && destino === reglas.cuentaCobros) {
-      return no("destino-cobros", "premio");
-    }
-    premio = { sorteo: dicho.sorteo, puesto: dicho.puesto, destino };
-  } else {
-    // El retiro: primero lo de la persona, que no va a cobros, y después el costo exacto a cobros. Sin cobros o sin costo no hay retiro.
-    if (reglas.cuentaCobros === null || reglas.costoRetiro === null || !Number.isSafeInteger(reglas.costoRetiro)) {
-      return no("costo-destino", "sin-configurar");
-    }
-    const [persona, costo] = salidas as [SalidaDePago, SalidaDePago];
-    if (persona.destino === reglas.cuentaCobros) {
-      return no("destino-cobros", "primera");
-    }
-    if (costo.destino !== reglas.cuentaCobros) {
-      return no("costo-destino", "segunda");
-    }
-    if (costo.monto !== BigInt(reglas.costoRetiro)) {
-      return no("costo-monto", "segunda");
-    }
-    if (!notaDeRetiroValida(nota)) {
-      return no("nota", "retiro");
-    }
+    premio = { sorteo: dicho.sorteo, puesto: dicho.puesto, destino: persona.destino };
+  } else if (!notaDeRetiroValida(nota)) {
+    // El retiro: su nota no se lee como una orden ni empieza con `tk:`. Un premio mandado como retiro cae acá.
+    return no("nota", "retiro");
   }
 
   return {
