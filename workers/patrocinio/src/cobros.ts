@@ -25,11 +25,12 @@
  *   completa, salvo un pago que ya estaba en camino: si entró a la red como mucho 2 minutos después del reemplazo y
  *   llega al 95 %, se honra. Lo que entró después, o no llega, va a los sueltos como `cerrada`.
  * - El cursor de Horizon y los pagos de cada vuelta se escriben en la misma transacción, y el cursor nunca retrocede.
- * - **El costo de un retiro que pagó el portero no es un pago suelto ni de una orden.** Es el segundo pago de una transacción
- *   que el portero guardó en `retiros_cobrados` (`pagos-uso.ts`): se reconoce por el hash de esa transacción, de la misma
- *   cuenta y por el costo exacto, antes de mirar la nota. Queda en `pagos_sueltos` como `costo-retiro` y `cobrado`, fuera de lo
- *   que se lista, se asigna o se devuelve, y sin atarse a ninguna orden aunque su nota se lea como una. Sin esa tabla (`costos`
- *   no se pasa o no está disponible) la lectura es la de siempre.
+ * - **El costo de un retiro o de un premio que pagó el portero no es un pago suelto ni de una orden.** Es el segundo pago de
+ *   una transacción que el portero guardó en `retiros_cobrados` (`pagos-uso.ts`): se reconoce por el hash de esa transacción,
+ *   de la misma cuenta y por el costo exacto, antes de mirar la nota (la de un premio, `tk:premio:...`, no es de ninguna orden).
+ *   Queda en `pagos_sueltos` como `costo-retiro` y `cobrado`, fuera de lo que se lista, se asigna o se devuelve, y sin atarse
+ *   a ninguna orden aunque su nota se lea como una. Sin esa tabla (`costos` no se pasa o no está disponible) la lectura es la
+ *   de siempre.
  *
  * Todo lo que escribe es síncrono (el objeto atiende de a uno mientras no haya un `await`); lo único que espera es la
  * lectura de Horizon, que va antes. El servidor de Horizon va fijo en el código (`servidores.ts`). El reloj y el
@@ -467,14 +468,14 @@ export type EventoCobro =
   /** `orden-parte`: una orden por unidad dio parte de sus sorteos. `orden-convertida`: lo de más o repetido se volvió sorteos. */
   | { evento: "orden-parte" | "orden-convertida"; producto: string }
   | { evento: "pago-suelto"; motivo: MotivoSuelto }
-  /** El costo de un retiro que pagó el portero, reconocido por su transacción: no es un suelto ni una orden. */
+  /** El costo de un retiro o de un premio que pagó el portero, reconocido por su transacción: no es un suelto ni una orden. */
   | { evento: "costo-retiro" }
   /** Cuántos pagos chicos sin orden de esta vuelta no escribieron fila (con la venta por unidad). Solo la cifra. */
   | { evento: "pagos-chicos"; cuantos: number };
 
 /**
  * Por qué un pago quedó suelto. `repetido`: llegó a una orden ya pagada (no da otro paquete). `cerrada`: a una cerrada.
- * `costo-retiro`: el costo de un retiro que pagó el portero. Ese no es un suelto: queda `cobrado` y no se resuelve.
+ * `costo-retiro`: el costo de un retiro o de un premio que pagó el portero. Ese no es un suelto: queda `cobrado` y no se resuelve.
  */
 export type MotivoSuelto = "sin-nota" | "nota-desconocida" | "otro-activo" | "sobrante" | "repetido" | "cerrada" | "costo-retiro";
 /** Lo suelto de USDC que se puede asignar a mano a una orden abierta. Lo que sobra de una orden, otro activo y un costo, no. */
@@ -490,7 +491,7 @@ export interface FilaSuelto {
   cantidad: string;
   nota: string | null;
   motivo: MotivoSuelto;
-  /** `cobrado`: el costo de un retiro, que ya es nuestro. No se lista, no se asigna y no se devuelve. */
+  /** `cobrado`: el costo de un retiro o de un premio, que ya es nuestro. No se lista, no se asigna y no se devuelve. */
   estado: "suelto" | "asignado" | "devuelto" | "cobrado";
   orden: string | null;
   ref: string | null;
@@ -796,7 +797,7 @@ export class Cobros {
   }
 
   /**
-   * Anota el costo de un retiro que pagó el portero: un cobro, no un suelto. Queda `cobrado` y sin orden, así `sueltos`, la
+   * Anota el costo de un retiro o de un premio que pagó el portero: un cobro, no un suelto. Queda `cobrado` y sin orden, así `sueltos`, la
    * cuenta de `/estado`, `asignar` y `devolver` no lo ven (todos miran `estado = 'suelto'`).
    */
   private costoCobrado(p: { operacion: string; tx: string; de: string; activo: string; monto: number; nota: string | null }, ms: number): void {
@@ -816,8 +817,8 @@ export class Cobros {
   }
 
   /**
-   * Si este pago es el costo de un retiro que pagó el portero: de USDC, de una transacción que el portero guardó (por el hash
-   * de afuera o el de adentro), de la cuenta que pagó el retiro y por el costo exacto que exigía. Sin `costos`, o con sus tablas
+   * Si este pago es el costo de un retiro o de un premio que pagó el portero: de USDC, de una transacción que el portero guardó
+   * (por el hash de afuera o el de adentro), de la cuenta que la pagó y por el costo exacto que exigía. Sin `costos`, o con sus tablas
    * rotas, nunca: la lectura es la de siempre.
    */
   private esCostoDeRetiro(p: PagoLeido): boolean {
@@ -887,7 +888,10 @@ export class Cobros {
     return Number(this.filas(consulta, dia)[0]?.n ?? 0);
   }
 
-  /** Los costos de retiro cobrados desde `desde` (ms): cuántos y cuánto suman, en diezmillonésimas de USDC. Para `/estado`. */
+  /**
+   * Los costos de los retiros y de los premios cobrados desde `desde` (ms): cuántos y cuánto suman, en diezmillonésimas de
+   * USDC. Para `/estado`.
+   */
   costosDeRetiro(desde: number): { cuantos: number; monto: number } {
     const f = this.filas("SELECT COUNT(*) AS n, COALESCE(SUM(monto), 0) AS m FROM pagos_sueltos WHERE motivo = 'costo-retiro' AND ms > ?", desde)[0];
     return { cuantos: Number(f?.n ?? 0), monto: Number(f?.m ?? 0) };

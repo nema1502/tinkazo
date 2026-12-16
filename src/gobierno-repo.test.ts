@@ -34,7 +34,7 @@ const ci = perezoso(() => leer(".github/workflows/ci.yml"));
 const paquete = perezoso(() => JSON.parse(leer("package.json")) as { scripts: Record<string, string> });
 const guiaRamas = perezoso(() => leer("docs/git/workflow.md"));
 
-const URL_REPARTO = "https://github.com/nema1502/tinkazo/issues/277";
+const URL_REPARTO = "https://github.com/nema1502/tinkazo/blob/main/CONTRIBUTING.md#las-zonas";
 const REPO = "https://github.com/nema1502/tinkazo";
 const SITIO = "https://tinkazo.app/";
 
@@ -79,8 +79,29 @@ describe("CONTRIBUTING.md", () => {
     expect(enlaces.filter((r) => !existe(r))).toEqual([]);
   });
 
-  it("enlaza el reparto del trabajo con su dirección completa", () => {
-    expect(contribuir()).toContain(URL_REPARTO);
+  it("trae el reparto del trabajo entero: cada zona con quien la lleva, y ya no manda a leer un issue", () => {
+    const zonas = seccion(contribuir(), "Las zonas");
+    for (const [zona, cuenta] of [["Frente", "GuidoSV7"], ["Servicios", "muimui69"], ["Dirección", "nema1502"]] as const) {
+      const fila = zonas.split("\n").find((linea) => linea.startsWith(`| ${zona} |`));
+      expect(fila, `la fila de ${zona}`).toBeDefined();
+      expect(fila, `quien lleva ${zona}`).toContain(`[@${cuenta}](https://github.com/${cuenta})`);
+    }
+    expect(zonas).not.toMatch(/Esta semana/);
+    expect(contribuir()).not.toMatch(/issues\/277|issue #?277/);
+  });
+
+  it("cada ruta de la tabla de zonas existe", () => {
+    const rutas = [...seccion(contribuir(), "Las zonas").matchAll(/`((?:[\w.-]+\/)*[\w.-]+\.(?:html|ts|mjs|json|md|yml|toml)|(?:[\w.-]+\/)+)`/g)].map((m) => m[1]!);
+    expect(rutas.length).toBeGreaterThan(10);
+    expect(rutas.filter((r) => !existe(r))).toEqual([]);
+  });
+
+  it("los demás textos públicos mandan al reparto de la guía y no al issue", () => {
+    for (const archivo of ["README.md", "README.es.md", "docs/git/workflow.md", ".github/ISSUE_TEMPLATE/trabajo.yml"]) {
+      const texto = leer(archivo);
+      expect(texto, archivo).not.toMatch(/issues\/277/);
+      expect(texto, archivo).toMatch(/CONTRIBUTING\.md#las-zonas/);
+    }
   });
 
   it("las comprobaciones que exige para unir existen en la integración continua", () => {

@@ -792,3 +792,44 @@ describe("después de sellar", () => {
     expect(caja().botones()).toHaveLength(0);
   });
 });
+
+describe("el reloj del aparato corrido (issue 529)", () => {
+  /** La red va `s` segundos por delante del aparato, y el contrato mira la ronda de la muestra con su hora. */
+  async function redAdelante(s: number, conHora = true): Promise<void> {
+    const ahora = (): number => Date.now() + s * 1000;
+    falsa = redFalsa(bien(), ahora);
+    const [{ TransactionBuilder, Networks, scValToNative }, { roundTime }] = await Promise.all([import("@stellar/stellar-sdk"), import("../protocol/quicknet")]);
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      const pedido = JSON.parse(init.body) as { method: string; params: { transaction: string } };
+      const r = await falsa.fetch(url, init);
+      const cuerpo = (await r.json()) as { result: Record<string, unknown> };
+      if (pedido.method === "getLatestLedger" && !conHora) delete cuerpo.result.closeTime;
+      if (pedido.method === "simulateTransaction") {
+        const tx = TransactionBuilder.fromXDR(pedido.params.transaction, Networks.TESTNET) as unknown as { operations: { func: { invokeContract: { args: Parameters<typeof scValToNative>[0][] } } }[] };
+        const ronda = Number(scValToNative(tx.operations[0]?.func.invokeContract.args[4] as Parameters<typeof scValToNative>[0]));
+        const falta = roundTime(ronda) - ahora() / 1000;
+        if (falta < 30) cuerpo.result = { error: "HostError: Error(Contract, #5)" };
+        if (falta > 30 * 86_400) cuerpo.result = { error: "HostError: Error(Contract, #6)" };
+      }
+      return { status: 200, ok: true, json: async () => cuerpo };
+    });
+  }
+
+  it.each([5, 20, 300, 3 * 3600, 2 * 365 * 86_400])("atrasado %i segundos: el chequeo deja sellar y la hora queda sabida", async (s) => {
+    await redAdelante(s);
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    expect(visible()).toBe(false);
+    const { correccionDelReloj } = await import("../stellar/hora-de-la-red");
+    if (s === 5) expect(correccionDelReloj()).toBe(0);
+    else expect(Math.abs(correccionDelReloj() - s)).toBeLessThanOrEqual(5);
+  });
+
+  it("atrasado y sin que el servicio diga la hora: no culpa a la red, y deja que el sello diga lo suyo", async () => {
+    await redAdelante(300, false);
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    const { seSabeLaHora } = await import("../stellar/hora-de-la-red");
+    expect(seSabeLaHora()).toBe(false);
+  });
+});

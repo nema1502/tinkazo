@@ -14,7 +14,7 @@ import {
 } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
-import { AHORA_DE_PRUEBA, armarPago, comoFeeBump, type VariantePago } from "./armar-pago";
+import { AHORA_DE_PRUEBA, armarPago, comoFeeBump, pagoUsdc, type VariantePago } from "./armar-pago";
 import { EMISOR_USDC } from "./cobros";
 import { DIA_MS, type Env, leerConfig } from "./config";
 import { Cupos } from "./cupos";
@@ -252,7 +252,7 @@ const fallo = (feeCharged = 200): Consulta => ({ status: "FAILED", feeCharged })
 // ---------- un pago nuevo ----------
 
 describe("un premio pagado", () => {
-  it("lo envuelve en un fee-bump de la patrocinadora con 2 veces la inclusión, firmado solo con la llave del Worker, y queda enviado", async () => {
+  it("lo envuelve en un fee-bump de la patrocinadora con 3 veces la inclusión, firmado solo con la llave del Worker, y queda enviado", async () => {
     const m = await montar();
     const org = delLibro(m);
     sorteoSellado(m, org.publicKey());
@@ -265,7 +265,7 @@ describe("un premio pagado", () => {
     expect(m.red.enviados).toHaveLength(1);
     const bump = aLaRed(m);
     expect(bump.feeSource).toBe(patrocinadora.publicKey());
-    expect(bump.fee).toBe(String(2 * 10_000));
+    expect(bump.fee).toBe(String(3 * 10_000));
     expect(hex(bump.innerTransaction.hash())).toBe(t.hash);
     expect(bump.signatures).toHaveLength(1);
     const firma = bump.signatures[0] as unknown as { signature: { value: Uint8Array } };
@@ -279,10 +279,90 @@ describe("un premio pagado", () => {
       sorteo: SORTEO,
       puesto: 0,
       envuelta: hex(bump.hash()),
-      estimado: 20_000,
+      estimado: 30_000,
       vence: VENCE,
     });
     expect(m.estado.alAire).toBeGreaterThan(0);
+  });
+
+  it("guarda el costo que se exigió, como el del retiro: así la cuenta de cobros lo reconoce por la transacción", async () => {
+    const m = await montar();
+    const org = delLibro(m);
+    sorteoSellado(m, org.publicKey());
+    const t = premio(org);
+    expect(await m.p.procesar("premio", t.xdr)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    const bump = aLaRed(m);
+    expect(m.sql.exec("SELECT * FROM retiros_cobrados").toArray()).toEqual([
+      { hash: t.hash, envuelta: hex(bump.hash()), cuenta: org.publicKey(), costo: COSTO, ms: T0 },
+    ]);
+    expect(m.uso.costoDeRetiro([hex(bump.hash())], org.publicKey(), COSTO)).toBe(true);
+  });
+});
+
+describe("el premio sin los 0,50 no sale", () => {
+  it("(ataque) un premio con un solo pago, como el que armaba el sitio antes, se rechaza sin tocar la red ni reservar nada", async () => {
+    const m = await montar();
+    const org = delLibro(m);
+    sorteoSellado(m, org.publicKey());
+    const soloElPremio = premio(org, { operaciones: [pagoUsdc(Keypair.random().publicKey(), "3.0000000")] });
+    expect(await m.p.procesar("premio", soloElPremio.xdr)).toEqual({
+      estado: 400,
+      cuerpo: { motivo: "no-permitida", razon: "sin-costo", detalle: "premio", pudoSalir: false },
+    });
+    expect(m.red.enviados).toHaveLength(0);
+    expect(m.horizon.pedidos).toHaveLength(0);
+    expect(m.sql.exec("SELECT COUNT(*) AS n FROM pagos_portero").toArray()).toEqual([{ n: 0 }]);
+    expect(m.sql.exec("SELECT COUNT(*) AS n FROM retiros_cobrados").toArray()).toEqual([{ n: 0 }]);
+  });
+
+  it("(ataque) un premio con otro costo que el del portero da costo-monto, sin tocar la red", async () => {
+    const m = await montar();
+    const org = delLibro(m);
+    sorteoSellado(m, org.publicKey());
+    expect(await m.p.procesar("premio", premio(org, { costo: "0.4000000" }).xdr)).toEqual({
+      estado: 400,
+      cuerpo: { motivo: "no-permitida", razon: "costo-monto", detalle: "segunda", pudoSalir: false },
+    });
+    expect(m.red.enviados).toHaveLength(0);
+  });
+
+  it("con los 0,50 pasa, y Horizon mira que la cuenta tenga el premio más el costo: con el premio justo, no se paga", async () => {
+    const m = await montar();
+    const org = delLibro(m);
+    sorteoSellado(m, org.publicKey());
+    const conTres = { ...linea, balance: "3.0000000" };
+    m.horizon.cuentas.set(org.publicKey(), () => respuesta({ id: "G", balances: [nativo, conTres], data: {} }));
+    expect(await m.p.procesar("premio", premio(org).xdr)).toEqual({
+      estado: 400,
+      cuerpo: { motivo: "fallaria", detalle: "origen-sin-saldo", pudoSalir: false },
+    });
+    expect(m.red.enviados).toHaveLength(0);
+    const conTresYMedio = { ...linea, balance: "3.5000000" };
+    m.horizon.cuentas.set(org.publicKey(), () => respuesta({ id: "G", balances: [nativo, conTresYMedio], data: {} }));
+    expect(await m.p.procesar("premio", premio(org, { secuencia: "101" }).xdr)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+  });
+
+  it("Horizon mira también la cuenta de cobros: si no puede recibir el costo, no se paga", async () => {
+    const m = await montar();
+    const org = delLibro(m);
+    sorteoSellado(m, org.publicKey());
+    m.horizon.cuentas.set(COBROS, () => respuesta({ id: "G", balances: [nativo], data: {} }));
+    expect(await m.p.procesar("premio", premio(org).xdr)).toEqual({
+      estado: 400,
+      cuerpo: { motivo: "fallaria", detalle: "destino-sin-linea", pudoSalir: false },
+    });
+    expect(m.red.enviados).toHaveLength(0);
+  });
+
+  it("sin COSTO_RETIRO o sin CUENTA_COBROS el premio no se atiende: no hay premio sin su costo", async () => {
+    for (const env of [{ COSTO_RETIRO: "" }, { CUENTA_COBROS: "" }]) {
+      const m = await montar(env);
+      const org = delLibro(m);
+      sorteoSellado(m, org.publicKey());
+      expect(m.cfg.pagosPremio, JSON.stringify(env)).toBe(false);
+      expect(await m.p.procesar("premio", premio(org).xdr)).toMatchObject({ estado: 503, cuerpo: { motivo: "apagado", forma: "premio" } });
+      expect(m.red.enviados).toHaveLength(0);
+    }
   });
 });
 
@@ -500,7 +580,7 @@ describe("el premio mira el sorteo en la red", () => {
     expect(ra).toMatchObject({ estado: 200, cuerpo: { hash: t.hash, estado: "en-camino" } });
     expect(rb).toMatchObject({ estado: 200, cuerpo: { hash: t.hash, estado: "en-camino" } });
     expect(m.sql.exec("SELECT COUNT(*) AS n FROM pagos_portero").toArray()).toEqual([{ n: 1 }]);
-    expect(m.uso.resumen(T0).gasto24h).toBe(20_000);
+    expect(m.uso.resumen(T0).gasto24h).toBe(30_000);
   });
 
   it("(ataque) el mismo sobre dos veces a la vez, TRY_AGAIN_LATER para uno y PENDING para el otro: sigue en el aire y ocupa su puesto", async () => {
@@ -1201,7 +1281,7 @@ describe("la bitácora", () => {
 // ---------- lo que se ve de afuera ----------
 
 describe("el bloque pagos de /cupo", () => {
-  it("dice las tres formas, el costo y lo que está en curso", async () => {
+  it("dice las tres formas, el costo de cada una y lo que está en curso", async () => {
     const m = await montar();
     const org = delLibro(m);
     expect(m.p.cupoDe(org.publicKey())).toEqual({
@@ -1209,6 +1289,7 @@ describe("el bloque pagos de /cupo", () => {
       retiro: true,
       altaPremio: false,
       costoRetiro: { usdc: "0.50", monto: COSTO },
+      costoPremio: { usdc: "0.50", monto: COSTO },
       enCurso: null,
     });
     const t = retiro(org);
@@ -1235,6 +1316,7 @@ describe("el bloque pagos de /cupo", () => {
       retiro: false,
       altaPremio: false,
       costoRetiro: null,
+      costoPremio: null,
       enCurso: null,
     });
   });
@@ -1258,7 +1340,7 @@ describe("el bloque pagos de /estado", () => {
     m.estado.ahora += 20_000;
     await m.p.reconciliar();
     expect(m.p.resumenDeEstado(m.estado.ahora, () => ({ cuantos: 2, monto: 10_000_000 }))).toEqual({
-      premio: { prendido: true, pausado: false, enElAire: 0, ok24h: 0, fallo24h: 0 },
+      premio: { prendido: true, pausado: false, enElAire: 0, ok24h: 0, fallo24h: 0, costo: { usdc: "0.50", monto: COSTO } },
       retiro: { prendido: true, pausado: false, enElAire: 0, ok24h: 1, fallo24h: 0, costo: { usdc: "0.50", monto: COSTO } },
       altaPremio: { prendido: false, pausado: false, hoy: 0 },
       gasto24h: 300,

@@ -53,6 +53,18 @@ describe("las imágenes de la portada en dos tamaños", () => {
     expect(imagenes()).toHaveLength(grilla.length + puertas.length);
   });
 
+  it("cada tarjeta de la grilla guarda sus dos capturas en una caja, la que las recorta debajo del marco cuando crecen con el mouse", () => {
+    const tarjetas = [...document.querySelectorAll("#juegos .portada-juegos > a")];
+    expect(tarjetas.length).toBeGreaterThanOrEqual(7);
+    for (const a of tarjetas) {
+      const caja = a.firstElementChild;
+      expect(caja?.matches("span.pj-caja"), a.getAttribute("href") ?? "").toBe(true);
+      // Las dos capturas (la del tema oscuro y la del claro) y nada más: el nombre y el Ver demo quedan afuera de la caja.
+      expect([...(caja?.children ?? [])].map((c) => c.className), a.getAttribute("href") ?? "").toEqual(["pj-img pj-osc", "pj-img pj-cla"]);
+      expect(a.querySelectorAll(":scope > .pj-img"), a.getAttribute("href") ?? "").toHaveLength(0);
+    }
+  });
+
   it("las de la grilla ofrecen la chica de 360 y la de 640, con el tamaño real que anuncian", () => {
     for (const img of document.querySelectorAll<HTMLImageElement>("#juegos .pj-img")) {
       const src = img.getAttribute("src") ?? "";

@@ -4403,20 +4403,31 @@
      dura, y al salir vuelve suave desde donde estaba: es una transición, no una
      animación infinita que se corta. Crece solo la imagen: el borde no va en
      ella. En juegos.html el borde y el recorte los pone el <picture> (ver
-     `.juego picture`); en la portada el marco lo dibuja la tarjeta encima de la
-     captura, en la misma caja, y la captura se recorta con clip-path a esa caja.
-     La escala sale del punto 40% 35%, y el recorte de cada lado es ese tramo por
-     (1 - 1/1,06), redondeado hacia arriba: 1,99% 3,4% 3,68% 2,27%. Así lo que
-     se ve nunca pisa el aire del marco. En pantalla táctil no hay hover, y con
-     movimiento reducido no se mueve: todo el bloque vive dentro de esta media. --- */
+     `.juego picture`). En la portada el marco lo dibuja la tarjeta encima de la
+     captura (::after), con box-sizing: border-box: la regla de * no alcanza a
+     los seudoelementos, y sin eso el marco medía 1,75 px más que la captura y
+     dejaba una franja del fondo abajo (issue 508). Las dos capturas de cada
+     tarjeta van en una caja (.pj-caja) que recorta lo que crece 1 px adentro
+     del borde de afuera de esa línea, con un borde propio de 1 px, y la
+     captura sobresale ese píxel por lado: llena la caja entera, mide lo mismo
+     que el marco y su orilla queda recortada debajo de la línea. Así lo que
+     crece no asoma afuera del marco, tampoco con la pantalla a 125 % o 150 %
+     (con el recorte en el borde de afuera de la línea, el redondeo a los
+     píxeles de la pantalla lo dejaba asomar), la orilla suavizada de la capa en
+     la que crece la captura no queda a la vista, y del lado de adentro la línea
+     se mezcla con la captura y no con la tarjeta. La tarjeta se levanta con top
+     y left, no con transform: con transform, mientras subía, pasaba por medios
+     píxeles y la captura asomaba una línea afuera del marco. En pantalla táctil
+     no hay hover, y con movimiento reducido no se mueve: todo el bloque vive
+     dentro de esta media. --- */
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .portada-juegos a { position: relative; }
-    .portada-juegos a::after { content: ""; position: absolute; top: 8px; left: 8px; right: 8px; aspect-ratio: 16 / 9; border: 2px solid var(--ink); pointer-events: none; }
-    .portada-juegos .pj-img { border-color: transparent; }
-    .portada-juegos .pj-img, .juego img { transform-origin: 40% 35%; transition: transform 0.6s ease-out, clip-path 0.6s ease-out; }
-    .portada-juegos .pj-img { clip-path: inset(0); }
+    .portada-juegos a { position: relative; top: 0; left: 0; transition: top 0.12s ease, left 0.12s ease, box-shadow 0.12s ease; }
+    .portada-juegos a:hover { transform: none; top: -2px; left: -2px; }
+    .portada-juegos a::after { content: ""; position: absolute; top: 8px; left: 8px; right: 8px; aspect-ratio: 16 / 9; box-sizing: border-box; border: 2px solid var(--ink); pointer-events: none; }
+    .portada-juegos .pj-caja { display: block; overflow: hidden; border: 1px solid var(--ink); }
+    .portada-juegos .pj-img { border-width: 0; width: calc(100% + 2px); margin: -1px; }
+    .portada-juegos .pj-img, .juego img { transform-origin: 40% 35%; transition: transform 0.6s ease-out; }
     .portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { transform: scale(1.06); transition-duration: 7s; transition-timing-function: ease-in-out; }
-    .portada-juegos a.hover-vivo .pj-img { clip-path: inset(1.99% 3.4% 3.68% 2.27%); }
   }
 
   /* --- La entrada de la ventana de ingreso (estilos-atencion.ts, wallet-ui.ts):
