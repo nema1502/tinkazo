@@ -38,6 +38,13 @@ const CON_UN_BOTON = ["tmLlavePerdido", "tmLlaveBorraste"];
 const atributo = (k: string): string => `${CON_UN_BOTON.includes(k) ? "data-i-html" : "data-i"}="${k}"`;
 const EN_EL_PLEGADO = ["tmLlaveTopes", "tmLlaveDatos", "tmLlaveGuarda", "tmLlaveCorreo", "tmLlaveSesion", "tmLlaveBorrar"];
 const CLAVES = ["tmLlaveT", ...A_LA_VISTA, "tmLlaveMas", ...EN_EL_PLEGADO];
+/** Lo que el recuadro dice de los sorteos gratis: llegan por un solo camino por persona. */
+const UN_CAMINO = {
+  es: "Los sorteos oficiales gratis te llegan por un solo camino, al preparar tu aparato o con tu cuenta de siempre, nunca por los dos.",
+  en: "Your free Live draws come through one path only, when you set up your device or with your usual account, never both.",
+} as const;
+/** Lo que decían los textos cuando los sorteos gratis del aparato eran una sola vez y nunca los de cada mes. */
+const SOLO_UNA_VEZ = /para sellar (son|se dan) una sola vez|para sellar, es una sola vez|recibís sorteos oficiales gratis, es una sola vez|to seal (come|are given) only once|to seal, that happens only once|set it up, that happens only once|no cada mes|not every month/u;
 
 /**
  * Las columnas de una tabla de la llave, por su nombre. Se leen del texto del archivo: traerlo acá arrastra los tipos del Worker,
@@ -228,39 +235,35 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(prometeSinPoder(prendido, sinRuta, correo.replace(/marcar ese aparato como perdido|mark that device as lost/giu, "revisarlo"))).toBe(false);
   });
 
-  it("los sorteos gratis que llegan al preparar un aparato son una sola vez, también con el gratis de cada mes", () => {
-    // `darRegalo` no mira el mes: el día que lo mire, estos textos cambian en el mismo cambio.
-    const personas = leer("workers/patrocinio/src/llave/personas.ts");
-    expect(personas).toContain('if (this.tieneRegalo(p.persona)) return { dado: false, motivo: "ya" };');
-    expect(personas).not.toMatch(/gratisMes|mesBolivia/u);
-    expect(texto("es", "tmLlaveB")).toContain("Si al prepararlo recibís sorteos oficiales gratis, es una sola vez.");
-    expect(texto("en", "tmLlaveB")).toContain("If you get free Live draws when you set it up, that happens only once.");
-    expect(TEXTOS_MODO_OFICIAL.es.tmPatrocinio).toContain("Si los recibís al preparar un aparato para sellar, es una sola vez.");
-    expect(TEXTOS_MODO_OFICIAL.en.tmPatrocinio).toContain("If you get them when you set up a device to seal, that happens only once.");
-    expect(TEXTOS_MODO_OFICIAL.es.nextBody).toContain("Los sorteos gratis que recibís al preparar tu celular o tu compu para sellar se dan una sola vez.");
-    expect(TEXTOS_MODO_OFICIAL.en.nextBody).toContain("The free draws you get when you set up your phone or computer to seal are given only once.");
-    // Donde el sitio promete los sorteos gratis en sus páginas, dice también que estos son una sola vez.
-    for (const k of ["faq3a", "cfCostoB", "rulF3B", "prNote"]) {
-      expect(TEXTOS_MODO_OFICIAL.es[k], k).toContain("Los gratis que recibís al preparar tu aparato para sellar son una sola vez.");
-      expect(TEXTOS_MODO_OFICIAL.en[k], k).toContain("The free ones you get when you set up your device to seal come only once.");
+  it("los sorteos gratis llegan por un solo camino, el aparato o la cuenta de siempre, y ningún texto dice que los del aparato son una sola vez", () => {
+    // El camino de siempre no le da a un correo que ya tomó la llave: un solo camino por persona.
+    expect(leer("workers/patrocinio/src/altas.ts")).toContain('return f !== undefined && !(f.camino === "proveedor" && f.quien === usuario);');
+    expect(texto("es", "tmLlaveB")).toContain(UN_CAMINO.es);
+    expect(texto("en", "tmLlaveB")).toContain(UN_CAMINO.en);
+    // Sin el gratis por mes no dice nada de cada mes: el regalo es uno por persona, por cualquiera de los dos caminos.
+    for (const l of IDIOMAS) expect(texto(l, "tmLlaveB"), l).not.toMatch(/cada mes|each month|every month/u);
+    for (const pagina of ["terminos.html"]) expect(leer(pagina), pagina).toContain(`data-i="tmLlaveB">${texto("es", "tmLlaveB")}<`);
+    for (const k of ["faq3a", "cfCostoB", "rulF3B", "prNote", "prNoteComision", "nextBody", "tmPatrocinio"]) {
+      for (const l of IDIOMAS) {
+        for (const de of [texto(l, k), String(TEXTOS_MODO_OFICIAL[l][k] ?? "")]) {
+          for (const t of [de, conGratisMes(de, l, 5)]) expect(t, `${l} ${k}`).not.toMatch(SOLO_UNA_VEZ);
+        }
+        expect(texto(l, k), `${l} ${k}`).not.toBe("");
+      }
+    }
+    for (const l of IDIOMAS) expect(conGratisMes(texto(l, "tmLlaveB"), l, 5), l).not.toMatch(SOLO_UNA_VEZ);
+    for (const pagina of ["index.html", "como-funciona.html", "ruleta-de-nombres.html", "precios.html", "terminos.html"]) {
+      expect(leer(pagina), pagina).not.toMatch(SOLO_UNA_VEZ);
+      expect(conGratisMes(leer(pagina), "es", 5), pagina).not.toMatch(SOLO_UNA_VEZ);
     }
   });
 
-  it("con el gratis de cada mes, el texto dice que quien los recibió al preparar un aparato no recibe los de cada mes", () => {
-    // Su correo queda anotado con el camino de la llave, y el camino de siempre no le da a ese correo.
-    expect(leer("workers/patrocinio/src/altas.ts")).toContain('return f !== undefined && !(f.camino === "proveedor" && f.quien === usuario);');
-    const mes = (l: Idioma, t: unknown): string => conGratisMes(String(t), l, 5);
-    expect(mes("es", T.es.tmLlaveB)).toContain("es una sola vez, y después no recibís los de cada mes, tampoco con tu cuenta de siempre.");
-    expect(mes("en", T.en.tmLlaveB)).toContain("that happens only once, and after that you don't get the monthly ones, not even with your usual account.");
-    for (const k of ["tmPatrocinio", "nextBody"]) {
-      expect(mes("es", TEXTOS_MODO_OFICIAL.es[k]), k).toContain("una sola vez, y después no recibís los de cada mes.");
-      expect(mes("en", TEXTOS_MODO_OFICIAL.en[k]), k).toContain("only once, and after that you don't get the monthly ones.");
-    }
-    for (const k of ["faq3a", "cfCostoB", "rulF3B", "prNote"]) {
-      expect(mes("es", TEXTOS_MODO_OFICIAL.es[k]), k).toContain("son una sola vez, no cada mes.");
-      expect(mes("en", TEXTOS_MODO_OFICIAL.en[k]), k).toContain("come only once, not every month.");
-    }
-    for (const pagina of ["index.html", "como-funciona.html", "ruleta-de-nombres.html", "precios.html"]) expect(mes("es", leer(pagina)), pagina).toContain("son una sola vez, no cada mes.");
+  it("con el gratis de cada mes, quien preparó su aparato pide los de cada mes por ese camino, con un botón", () => {
+    const mes = (l: Idioma): string => conGratisMes(texto(l, "tmLlaveB"), l, 5);
+    expect(mes("es")).toContain(`${UN_CAMINO.es.replace(/\.$/u, "")}, y los de cada mes los pedís por ese mismo camino, con un botón, mientras haya lugar.`);
+    expect(mes("en")).toContain(`${UN_CAMINO.en.replace(/\.$/u, "")}, and you ask for the monthly ones that same way, with a button, while there's room.`);
+    expect(conGratisMes(leer("terminos.html"), "es", 5)).toContain(`data-i="tmLlaveB">${mes("es")}<`);
+    for (const l of IDIOMAS) expect(mes(l), l).not.toMatch(/tampoco con tu cuenta de siempre|not even with your usual account|no recibís los de cada mes|don't get the monthly/u);
   });
 
   it("la llave lleva el primer nombre de la persona entre las contraseñas del aparato, y el texto lo dice", () => {

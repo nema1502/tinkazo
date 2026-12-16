@@ -782,8 +782,8 @@ describe("la página de precios, revisada con mirada de marketing (26 de octubre
   });
 
   it("abre con los primeros 3 sorteos oficiales gratis, el cupón para más, y participar y comprobar gratis siempre", () => {
-    expect(T.es.prNote).toBe("Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre.");
-    expect(T.en.prNote).toBe("Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free.");
+    expect(T.es.prNote).toBe("Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.");
+    expect(T.en.prNote).toBe("Run your first 3 Live draws for free. For more, use a coupon. Taking part and checking are always free.");
     // El HTML trae el mismo texto, que es lo que ven los buscadores y quien no tiene JavaScript.
     expect(leer("precios.html")).toContain(`data-i="prNote">${T.es.prNote as string}</p>`);
   });

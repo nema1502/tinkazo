@@ -35,18 +35,18 @@ export interface TextosSinComision {
  */
 export const TEXTOS_SIN_COMISION: TextosSinComision = {
   es: {
-    rulF3B: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre.",
+    rulF3B: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.",
     descPrecios:
       "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Mirá qué incluye cada sorteo.",
     faq3a:
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre. En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta.",
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre. En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta.",
   },
   en: {
-    rulF3B: "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free.",
+    rulF3B: "Run your first 3 Live draws for free. For more, use a coupon. Taking part and checking are always free.",
     descPrecios:
       "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. For more, use a coupon. See what each draw includes.",
     faq3a:
-      "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free. In Live mode, Tinkazo covers the network's charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account.",
+      "Run your first 3 Live draws for free. For more, use a coupon. Taking part and checking are always free. In Live mode, Tinkazo covers the network's charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account.",
   },
 };
 

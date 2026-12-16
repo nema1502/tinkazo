@@ -82,24 +82,24 @@ const DEPLOYMENTS = '<a href="https://github.com/nema1502/tinkazo/blob/main/docs
  */
 const CON_COBRO: Textos = {
   es: {
-    prNote: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre.",
+    prNote: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre.",
     // precios.html: la nota de arriba con la comisión de las campañas (`data-i-con-comision`) dice lo mismo que prNote, más la comisión.
     prNoteComision:
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. " +
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
     prCardOrganizeLine: "Tus primeros sorteos oficiales. Después, pagás cada uno.",
     // La descripción de precios.html, para buscadores: de 140 a 160 caracteres, también con el gratis por mes.
     descPrecios: "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, paga cada uno que organiza.",
     faq3a:
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre. Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios. En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta.",
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Si organizás una campaña con premios en dólares digitales, pagás una comisión. Los precios están en la página Precios. En el modo Oficial, Tinkazo cubre la comisión de la red mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta.",
     rulF3B:
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre. " +
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. " +
       "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.",
     nextBody:
-      "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. Los sorteos gratis que recibís al preparar tu celular o tu compu para sellar se dan una sola vez. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.",
-    cfCostoB: `Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. En el modo Prueba lo paga Tinkazo. En el modo Oficial lo paga Tinkazo mientras te queden sorteos oficiales, y quien entra con su propia billetera lo paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre. Las cifras medidas, con su fecha, están en ${DEPLOYMENTS}.`,
+      "Al cerrar la lista, se sella antes de que exista el número que decide, y cualquier cambio posterior se nota. El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos. En el modo Prueba, guardá el comprobante de tus sorteos, porque sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto.",
+    cfCostoB: `Grabar cada sorteo en la red tiene un costo. Lo cobra la red, no Tinkazo, y casi todo es renta de almacenamiento: cambia con el uso de la red. En el modo Prueba lo paga Tinkazo. En el modo Oficial lo paga Tinkazo mientras te queden sorteos oficiales, y quien entra con su propia billetera lo paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Las cifras medidas, con su fecha, están en ${DEPLOYMENTS}.`,
     tmPatrocinio:
-      "En el modo Prueba, Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas. En el modo Oficial, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís. Si los recibís al preparar un aparato para sellar, es una sola vez.",
+      "En el modo Prueba, Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas. En el modo Oficial, Tinkazo cubre esa comisión mientras te queden sorteos oficiales. En ese modo, quien entra con su propia billetera la paga de su cuenta. Organizá tus primeros 3 sorteos oficiales gratis. Para más, pagás cada sorteo que organizás. Participar y comprobar es gratis, siempre. Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
     // La portada y la página para meetups: el título y la descripción dicen que participar es gratis, no que todo lo es.
     titPortada: "Tinkazo: sorteo verificable para tus eventos y clases",
     descPortada: "Sorteá en tu evento o clase con ruleta de nombres y otros juegos en pantalla grande. Cualquiera comprueba el resultado. Participar es gratis, siempre.",
@@ -110,22 +110,22 @@ const CON_COBRO: Textos = {
     "errAnchor.porteroSinAlta": "Tu cuenta todavía no tiene acceso al modo Oficial. Dejala lista para organizar sorteos oficiales.",
   },
   en: {
-    prNote: "Run your first 3 Live draws for free. For more, you pay for each draw you run. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free.",
+    prNote: "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free.",
     prNoteComision:
-      "Run your first 3 Live draws for free. For more, you pay for each draw you run. The free ones you get when you set up your device to seal come only once. " +
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
     prCardOrganizeLine: "Your first Live draws. After that, you pay for each one.",
     descPrecios: "Taking part and checking a draw are always free. Organizers run their first 3 Live draws for free. For more, they pay for each one they run.",
     faq3a:
-      "Run your first 3 Live draws for free. For more, you pay for each draw you run. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free. If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page. In Live mode, Tinkazo covers the network's charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account.",
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. If you run a campaign with prizes in digital dollars, you pay a fee. The prices are on the Pricing page. In Live mode, Tinkazo covers the network's charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account.",
     rulF3B:
-      "Run your first 3 Live draws for free. For more, you pay for each draw you run. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free. " +
+      "Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. " +
       "If you run a campaign with prizes in digital dollars, you pay a fee, as the Pricing page says.",
     nextBody:
-      "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Tinkazo pays the cost of sealing in Test mode, and in Live mode too while you have Live draws left. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents. The free draws you get when you set up your phone or computer to seal are given only once. In Test mode, keep the receipts of your draws, because they let anyone check them again even if the test network gets wiped, which happens from time to time.",
-    cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it while you have Live draws left, and if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
+      "When you close the list, it is sealed before the number that decides exists, and any later change shows up. Tinkazo pays the cost of sealing in Test mode, and in Live mode too while you have Live draws left. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents. In Test mode, keep the receipts of your draws, because they let anyone check them again even if the test network gets wiped, which happens from time to time.",
+    cfCostoB: `Recording each draw on the network has a cost. The network charges it, not Tinkazo, and almost all of it is storage rent: it changes with how much the network is used. In Test mode Tinkazo pays it. In Live mode Tinkazo pays it while you have Live draws left, and if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The measured figures, with their dates, are in ${DEPLOYMENTS}.`,
     tmPatrocinio:
-      "In Test mode, Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists. In Live mode, Tinkazo covers that charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The 3 free Live draws are given only once per person and last 60 days from when you get them. If you get them when you set up a device to seal, that happens only once.",
+      "In Test mode, Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists. In Live mode, Tinkazo covers that charge while you have Live draws left. In that mode, if you sign in with your own wallet, you pay it from your account. Run your first 3 Live draws for free. For more, you pay for each draw you run. Taking part and checking are always free. The 3 free Live draws are given only once per person and last 60 days from when you get them.",
     titPortada: "Tinkazo: verifiable draws for your events and classes",
     descPortada: "Run a draw at your event or class with a name wheel and other big-screen games. The result comes from a public number and anyone can check it. Free to enter.",
     descMeetup: "Run the draw at your meetup on a big screen, with a result anyone can check from their phone. Paste the list or upload the Luma CSV. Taking part is free.",
@@ -371,7 +371,7 @@ export const ESTATICOS_CON_COBRO: Readonly<Record<string, readonly string[]>> = 
 
 /** La respuesta de `rulF3B` como está hoy en el HTML de la ruleta: en el párrafo de la página y en el FAQPage de los datos para buscadores. */
 const RULF3B_DE_HOY =
-  "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre. " +
+  "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre. " +
   "Si organizás una campaña con premios en dólares digitales, pagás una comisión, como dice la página Precios.";
 
 /**
@@ -644,17 +644,11 @@ export function cambiosDelGratisMes(n: number): Cambios {
         "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
         `La primera vez, tus ${n} sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir ${n} más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.`,
       ],
-      // Los que se reciben al preparar un aparato para sellar son una sola vez: el portero no le da después los de cada mes a esa
-      // persona (`darRegalo` en `workers/patrocinio/src/llave/personas.ts` y `huellaDeOtro` en `altas.ts`).
-      ["Los gratis que recibís al preparar tu aparato para sellar son una sola vez.", "Los gratis que recibís al preparar tu aparato para sellar son una sola vez, no cada mes."],
+      // Quien prepara su aparato recibe los de cada mes por ese camino, y nunca también por la cuenta de siempre (un solo camino
+      // por persona, `docs/operacion.md`, El gratis por mes).
       [
-        "Los sorteos gratis que recibís al preparar tu celular o tu compu para sellar se dan una sola vez.",
-        "Los sorteos gratis que recibís al preparar tu celular o tu compu para sellar se dan una sola vez, y después no recibís los de cada mes.",
-      ],
-      ["Si los recibís al preparar un aparato para sellar, es una sola vez.", "Si los recibís al preparar un aparato para sellar, es una sola vez, y después no recibís los de cada mes."],
-      [
-        "Si al prepararlo recibís sorteos oficiales gratis, es una sola vez.",
-        "Si al prepararlo recibís sorteos oficiales gratis, es una sola vez, y después no recibís los de cada mes, tampoco con tu cuenta de siempre.",
+        "Los sorteos oficiales gratis te llegan por un solo camino, al preparar tu aparato o con tu cuenta de siempre, nunca por los dos.",
+        "Los sorteos oficiales gratis te llegan por un solo camino, al preparar tu aparato o con tu cuenta de siempre, nunca por los dos, y los de cada mes los pedís por ese mismo camino, con un botón, mientras haya lugar.",
       ],
       ["Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio", `Para darte tus ${n} sorteos oficiales gratis de cada mes, ese servicio`],
       // La descripción de Precios con la compra, como en inglés: en español la frase general ya cabe en los 160 caracteres.
@@ -680,15 +674,9 @@ export function cambiosDelGratisMes(n: number): Cambios {
         "The 3 free Live draws are given only once per person and last 60 days from when you get them.",
         `Your first ${n} free Live draws last 60 days. After that, each month, while there's room, you can get ${n} more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.`,
       ],
-      ["The free ones you get when you set up your device to seal come only once.", "The free ones you get when you set up your device to seal come only once, not every month."],
       [
-        "The free draws you get when you set up your phone or computer to seal are given only once.",
-        "The free draws you get when you set up your phone or computer to seal are given only once, and after that you don't get the monthly ones.",
-      ],
-      ["If you get them when you set up a device to seal, that happens only once.", "If you get them when you set up a device to seal, that happens only once, and after that you don't get the monthly ones."],
-      [
-        "If you get free Live draws when you set it up, that happens only once.",
-        "If you get free Live draws when you set it up, that happens only once, and after that you don't get the monthly ones, not even with your usual account.",
+        "Your free Live draws come through one path only, when you set up your device or with your usual account, never both.",
+        "Your free Live draws come through one path only, when you set up your device or with your usual account, never both, and you ask for the monthly ones that same way, with a button, while there's room.",
       ],
       ["To give you your 3 free Live draws only once, that service", `To give you your ${n} free Live draws each month, that service`],
       // La descripción de Precios con la compra (`CON_COBRO.descPrecios`), antes que la frase general: con ella pasaría de 160

@@ -2576,7 +2576,7 @@ export const T: Record<Lang, Dict> = {
       "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}. " +
       "Quien gana recibe el premio entero y anotarse es gratis.",
     prNoteComision:
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. " +
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
     // El costo de mandar un premio desde la cuenta de Google: el mismo que el del retiro y que el del envío de cada premio de
     // una campaña, con el mismo marcador {c}. Dicho en precios y en los términos.
@@ -3434,7 +3434,7 @@ export const T: Record<Lang, Dict> = {
     // El recuadro de quien prepara su aparato para sellar (la llave de quien organiza). Lo ata al código src/terminos-llave.test.ts.
     tmLlaveT: "Si sellás con tu huella, tu cara o tu PIN",
     tmLlaveA: "Si organizás sorteos y entraste con Google, el sitio te puede ofrecer preparar tu celular o tu compu para sellar en el modo Oficial. La huella de tu dedo, tu cara y tu PIN nunca salen de tu aparato. Tinkazo no los ve ni los recibe: lo que le llega es la confirmación de que lo desbloqueaste y los datos públicos de tu llave, que solos no sirven para sellar. Quizás conozcas esto como passkey.",
-    tmLlaveB: "Al preparar un aparato se crea una cuenta para él. Es pública en la red, sin tu nombre ni tu correo. La usamos solo para dejar registrados como tuyos los sorteos que sellás así. No la usamos para guardar dinero: los premios en dólares digitales van por tu cuenta de siempre. Si al prepararlo recibís sorteos oficiales gratis, es una sola vez.",
+    tmLlaveB: "Al preparar un aparato se crea una cuenta para él. Es pública en la red, sin tu nombre ni tu correo. La usamos solo para dejar registrados como tuyos los sorteos que sellás así. No la usamos para guardar dinero: los premios en dólares digitales van por tu cuenta de siempre. Los sorteos oficiales gratis te llegan por un solo camino, al preparar tu aparato o con tu cuenta de siempre, nunca por los dos.",
     tmLlavePerdido: "Si perdés el aparato, quien lo encuentre no puede sellar sin desbloquearlo. Los sorteos que ya hiciste siguen valiendo. Para que deje de sellar con Tinkazo se toca <strong>Ya no uso este aparato</strong>, en ese mismo aparato. Si no lo tenés a mano, escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y lo marcamos por vos.",
     tmLlaveOtro: "En otro aparato, entrás con la misma cuenta de Google y, al sellar, el sitio te puede ofrecer prepararlo. No lo ofrece si ya activaste tu cuenta de siempre: ahí sellás con esa. Los sorteos oficiales que te quedan siguen con tu cuenta de Google, y se usan solo desde un aparato preparado.",
     tmLlaveBorraste: "Si borrás los datos del navegador, hay que preparar el aparato de nuevo, con las mismas condiciones que otro aparato. Se crea otra llave con otra cuenta, y ocupa un lugar más en el tope de aparatos. Tus sorteos de antes los traés con <strong>Buscarlo</strong>, en Mis sorteos. Los nombres de tus listas se borran de ese navegador, y nosotros no tenemos una copia que podamos leer. Para sortear una lista que ya estaba sellada, pegás la misma, con los mismos nombres y en el mismo orden.",
@@ -5869,7 +5869,7 @@ export const T: Record<Lang, Dict> = {
       "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. For example, to give away {r} in {n} prizes of {u}, it loads {e}. " +
       "The winner gets the full prize and signing up is free.",
     prNoteComision:
-      "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. " +
+      "Run your first 3 Live draws for free. For more, use a coupon. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
     // The cost of sending a prize from the Google account: the same as withdrawing and as sending each prize of a campaign,
     // with the same {c} placeholder. Said on pricing and in the terms.
@@ -6705,7 +6705,7 @@ export const T: Record<Lang, Dict> = {
     logoComprobar: "This logo was added by whoever made this link. Tinkazo did not review it, and it is not part of what gets checked. Something wrong? Write to hola@tinkazo.app.",
     tmLlaveT: "If you seal with your fingerprint, face or PIN",
     tmLlaveA: "If you run draws and signed in with Google, the site may offer to set up your phone or computer to seal in Live mode. Your fingerprint, face and PIN never leave your device. Tinkazo never sees or receives them: what it gets is the confirmation that you unlocked it and the public data of your key, which can't seal anything on its own. You may know this as a passkey.",
-    tmLlaveB: "When you set up a device, an account is created for it. It is public on the network, without your name or your email. We use it only to record the draws you seal this way as yours. We don't use it to hold money: prizes in digital dollars go through your usual account. If you get free Live draws when you set it up, that happens only once.",
+    tmLlaveB: "When you set up a device, an account is created for it. It is public on the network, without your name or your email. We use it only to record the draws you seal this way as yours. We don't use it to hold money: prizes in digital dollars go through your usual account. Your free Live draws come through one path only, when you set up your device or with your usual account, never both.",
     tmLlavePerdido: "If you lose the device, whoever finds it can't seal without unlocking it. The draws you already ran are still valid. To make it stop sealing with Tinkazo, go to that same device and tap <strong>I don't use this device anymore</strong>. If you don't have it with you, write to us at hola@tinkazo.app from the email of your Google account and we'll mark it for you.",
     tmLlaveOtro: "On another device, sign in with the same Google account and, when you seal, the site may offer to set it up. It doesn't if you already activated your usual account: there you seal with that one. The Live draws you have left stay with your Google account, and they only work from a device you set up.",
     tmLlaveBorraste: "If you clear your browser's data, the device has to be set up again, under the same conditions as another device. That makes another key with another account, and it takes one more spot in the device limit. Bring your earlier draws with <strong>Find it</strong>, in My draws. The names on your lists are erased from that browser, and we have no copy we can read. To draw a list that was already sealed, paste the same one, with the same names in the same order.",

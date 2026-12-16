@@ -19,15 +19,8 @@ const IDIOMAS = ["es", "en"] as const;
 const CLAVES = ["nextBody", "faq3a", "cfCostoB", "tmPatrocinio", "tmMore1", "prNote", "rulF3B"];
 const DE_QUIEN_PAGA = ["nextBody", "faq3a", "cfCostoB", "tmPatrocinio"];
 /** Las claves que dicen el regalo, con la frase entera, letra por letra. */
-const DEL_REGALO = ["prNote", "faq3a", "cfCostoB", "rulF3B"];
-/** Las que dicen el regalo y cuentan aparte, con más detalle, el que se recibe al preparar un aparato para sellar. */
-const DEL_REGALO_CON_DETALLE = ["nextBody", "tmPatrocinio"];
+const DEL_REGALO = ["prNote", "faq3a", "nextBody", "cfCostoB", "tmPatrocinio", "rulF3B"];
 const REGALO = {
-  es: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre.",
-  en: "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free.",
-} as const;
-/** La misma frase sin lo del aparato, que esas dos claves dicen más abajo. */
-const REGALO_SOLO = {
   es: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.",
   en: "Run your first 3 Live draws for free. For more, use a coupon. Taking part and checking are always free.",
 } as const;
@@ -77,11 +70,6 @@ describe("los textos del regalo de las páginas de lectura", () => {
     for (const k of DEL_REGALO) {
       for (const l of IDIOMAS) expect(texto(l, k), `${l} ${k}`).toContain(REGALO[l]);
     }
-    for (const k of DEL_REGALO_CON_DETALLE) {
-      for (const l of IDIOMAS) expect(texto(l, k), `${l} ${k}`).toContain(REGALO_SOLO[l]);
-      expect(texto("es", k), k).toMatch(/al preparar .* para sellar.* una sola vez\./);
-      expect(texto("en", k), k).toMatch(/when you set up .* to seal.* only once\./);
-    }
   });
 
   it("precios abre con el regalo y nada más", () => {
@@ -91,11 +79,11 @@ describe("los textos del regalo de las páginas de lectura", () => {
 
   it("con la comisión de las campañas, la nota de arriba de precios también abre con el regalo", () => {
     expect(texto("es", "prNoteComision")).toBe(
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Las campañas de empresa con premios pagan un porcentaje. " +
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Las campañas de empresa con premios pagan un porcentaje. " +
         "Participar y comprobar es gratis, siempre.",
     );
     expect(texto("en", "prNoteComision")).toBe(
-      "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. Company campaigns with prizes pay a percentage. " +
+      "Run your first 3 Live draws for free. For more, use a coupon. Company campaigns with prizes pay a percentage. " +
         "Taking part and checking are always free.",
     );
   });
@@ -122,11 +110,11 @@ describe("los textos del regalo de las páginas de lectura", () => {
     }
     expect(texto("es", "nextBody")).toContain(
       "El costo de sellar lo paga Tinkazo en el modo Prueba, y también en el modo Oficial mientras te queden sorteos oficiales. " +
-        `${REGALO_SOLO.es} En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos.`,
+        `${REGALO.es} En el modo Oficial, quien entra con su propia billetera paga la comisión de la red, que es de centavos.`,
     );
     expect(texto("en", "nextBody")).toContain(
       "Tinkazo pays the cost of sealing in Test mode, and in Live mode too while you have Live draws left. " +
-        `${REGALO_SOLO.en} In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents.`,
+        `${REGALO.en} In Live mode, if you sign in with your own wallet, you pay the network's charge, which is a few cents.`,
     );
     expect(
       texto("es", "faq3a").endsWith(
@@ -175,8 +163,8 @@ describe("los textos del regalo de las páginas de lectura", () => {
   });
 
   it("los términos dicen que el regalo es una vez por persona y que vale 60 días", () => {
-    const es = "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís. Si los recibís al preparar un aparato para sellar, es una sola vez.";
-    const en = "The 3 free Live draws are given only once per person and last 60 days from when you get them. If you get them when you set up a device to seal, that happens only once.";
+    const es = "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.";
+    const en = "The 3 free Live draws are given only once per person and last 60 days from when you get them.";
     expect(texto("es", "tmPatrocinio").endsWith(es)).toBe(true);
     expect(texto("en", "tmPatrocinio").endsWith(en)).toBe(true);
   });
