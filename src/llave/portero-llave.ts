@@ -1,0 +1,197 @@
+/**
+ * El cliente de las rutas de la llave (`/v1/llave/*`). Cada respuesta se valida con el contrato (`problemaDeRespuesta`): lo
+ * que no es del contrato no se toma por bueno.
+ *
+ * Lo que manda a la red (crear y sellar) tiene una regla más: un corte, un tiempo vencido, un 500 o cualquier respuesta que no
+ * es del contrato se trata como que la transacción PUDO haber salido (`incierto`). Antes de repetir se pregunta el estado
+ * (ruta 3 para crear, ruta 9 para sellar), nunca se repite a ciegas. Este cliente no repite nada solo: quien llama decide con
+ * `resolverSelloIncierto` y `buscarLlaveEnElEstado`.
+ */
+import {
+  ERRORES,
+  PREFIJO_RUTAS,
+  RUTAS,
+  esMotivo,
+  problemaDeRespuesta,
+  pudoSalir,
+  type FilaDeError,
+  type LlaveDeEstado,
+  type Motivo,
+  type PedidoCrear,
+  type PedidoSellar,
+  type Proposito,
+  type RespuestasDe,
+  type RutaLlave,
+} from "./contrato-portero";
+import { plazoDe } from "./plazo";
+import type { LecturaDelLedger } from "./rpc-llave";
+
+export type RespuestaDelPortero<R extends RutaLlave> =
+  /** 200 (o 202 en crear) con la forma del contrato. */
+  | { tipo: "ok"; estado: number; cuerpo: RespuestasDe[R] }
+  /** Un error del contrato, con su fila de la tabla y si la transacción pudo haber salido. */
+  | { tipo: "error"; estado: number; motivo: Motivo; cuerpo: Record<string, unknown>; fila: FilaDeError; pudoSalir: boolean }
+  /** Crear o sellar sin una respuesta del contrato: pudo haber salido. Se pregunta antes de nada. */
+  | { tipo: "incierto"; detalle: string }
+  /** Las demás rutas sin una respuesta del contrato: no se sabe nada, y no mandaron nada a la red. */
+  | { tipo: "sin-respuesta"; detalle: string };
+
+export interface OpcionesDelCliente {
+  /** La base del portero de la red (sin la barra del final). */
+  base: string;
+  fetch?: typeof fetch;
+  /** Cuánto se espera cada pedido, en milisegundos. */
+  topeMs?: number;
+  /** Cabeceras de más en cada pedido (solo para pruebas contra el portero de mentira). */
+  cabeceras?: Record<string, string>;
+}
+
+/** Las rutas que mandan una transacción a la red. */
+const MANDAN: ReadonlySet<RutaLlave> = new Set(["crear", "sellar"]);
+
+export interface ClientePortero {
+  desafio(proposito: Proposito): Promise<RespuestaDelPortero<"desafio">>;
+  entrar(token: string): Promise<RespuestaDelPortero<"entrar">>;
+  estado(sesion: string): Promise<RespuestaDelPortero<"estado">>;
+  regalo(sesion: string): Promise<RespuestaDelPortero<"regalo">>;
+  crear(pedido: PedidoCrear): Promise<RespuestaDelPortero<"crear">>;
+  perdida(token: string, cuenta: string): Promise<RespuestaDelPortero<"perdida">>;
+  cerrarSesiones(sesion: string): Promise<RespuestaDelPortero<"cerrar-sesiones">>;
+  sellar(pedido: PedidoSellar): Promise<RespuestaDelPortero<"sellar">>;
+  sello(cuenta: string, nonce: string): Promise<RespuestaDelPortero<"sello">>;
+}
+
+export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
+  const base = o.base.replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/?#]+$/.test(base)) throw new Error("portero-base");
+  const f = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const topeMs = o.topeMs ?? 25_000;
+
+  async function pedir<R extends RutaLlave>(ruta: R, x: { cuerpo?: unknown; sesion?: string; consulta?: Record<string, string> } = {}): Promise<RespuestaDelPortero<R>> {
+    const def = RUTAS[ruta];
+    const manda = MANDAN.has(ruta);
+    const incierto = (detalle: string): RespuestaDelPortero<R> => (manda ? { tipo: "incierto", detalle } : { tipo: "sin-respuesta", detalle });
+    const cabeceras: Record<string, string> = { ...(o.cabeceras ?? {}) };
+    if (def.metodo === "POST") cabeceras["Content-Type"] = "application/json";
+    if (def.sesion) cabeceras.Authorization = `Bearer ${x.sesion ?? ""}`;
+    const consulta = x.consulta ? `?${new URLSearchParams(x.consulta).toString()}` : "";
+    // El plazo cubre el pedido y la lectura del cuerpo (`plazo.ts`: sin AbortSignal.timeout, que Safari viejo no trae).
+    const plazo = plazoDe(topeMs);
+    let r: Response;
+    let cuerpo: unknown;
+    try {
+      try {
+        r = await f(`${base}${PREFIJO_RUTAS}${ruta}${consulta}`, {
+          method: def.metodo,
+          headers: cabeceras,
+          ...(def.metodo === "POST" ? { body: JSON.stringify(x.cuerpo ?? {}) } : {}),
+          credentials: "omit",
+          cache: "no-store",
+          signal: plazo.signal,
+        });
+      } catch {
+        return incierto("corte");
+      }
+      try {
+        cuerpo = await r.json();
+      } catch {
+        return incierto(`ilegible-${r.status}`);
+      }
+    } finally {
+      plazo.soltar();
+    }
+    const problema = problemaDeRespuesta(ruta, r.status, cuerpo);
+    if (problema) return incierto(`fuera-del-contrato-${r.status}`);
+    if (r.status === 200 || r.status === 202) return { tipo: "ok", estado: r.status, cuerpo: cuerpo as RespuestasDe[R] };
+    const c = cuerpo as Record<string, unknown>;
+    const motivo = c.motivo;
+    if (!esMotivo(motivo)) return incierto(`fuera-del-contrato-${r.status}`);
+    return { tipo: "error", estado: r.status, motivo, cuerpo: c, fila: ERRORES[motivo], pudoSalir: pudoSalir(ruta, r.status, cuerpo) };
+  }
+
+  return {
+    desafio: (proposito) => pedir("desafio", { cuerpo: { proposito } }),
+    entrar: (token) => pedir("entrar", { cuerpo: { token } }),
+    estado: (sesion) => pedir("estado", { sesion }),
+    regalo: (sesion) => pedir("regalo", { sesion, cuerpo: {} }),
+    crear: (pedido) => pedir("crear", { cuerpo: pedido }),
+    perdida: (token, cuenta) => pedir("perdida", { cuerpo: { token, cuenta } }),
+    cerrarSesiones: (sesion) => pedir("cerrar-sesiones", { sesion, cuerpo: {} }),
+    sellar: (pedido) => pedir("sellar", { cuerpo: pedido }),
+    sello: (cuenta, nonce) => pedir("sello", { consulta: { cuenta, nonce } }),
+  };
+}
+
+// ---------- preguntar antes de repetir ----------
+
+/**
+ * Lo que se sabe de un sello después de una respuesta incierta, por la ruta 9:
+ * - `sellado`: entró (con el número del sorteo);
+ * - `en-curso`: el portero lo tiene (reservado o enviado): se sigue por el hash, no se manda otro;
+ * - `ajeno`: el nonce ya se usó por fuera del portero: la lista quedó sellada por otro envío. Con `sorteo`, el número que el
+ *   portero leyó en el contrato (paquete D, campo opcional);
+ * - `fallo`: entró y falló: no se selló, y otro intento es otro toque;
+ * - `devuelto` o `no-recibido` con la firma todavía viva: se puede reenviar la MISMA entrada firmada;
+ * - `no-entro`: no se recibió y el vencimiento de la firma ya pasó: no entró ni puede entrar;
+ * - `sin-respuesta`: tampoco contestó la ruta 9. No se decide nada.
+ */
+export type SaberDelSello =
+  | { saber: "sellado"; sorteo: string; hash?: string }
+  | { saber: "en-curso"; hash?: string }
+  | { saber: "ajeno"; sorteo?: string }
+  | { saber: "fallo" }
+  | { saber: "reenviable"; venceLedger?: number }
+  | { saber: "no-entro" }
+  | { saber: "sin-respuesta" };
+
+/** El sello que se pregunta: la cuenta, el nonce de la entrada y el vencimiento con que se firmó. */
+export interface SelloPreguntado {
+  cuenta: string;
+  nonce: string;
+  vence: number;
+}
+
+/**
+ * Pregunta por un sello incierto. `leido` es la última lectura del ledger (`leerUltimoLedger`): con ella se sabe si la firma
+ * ya venció (el vencimiento que diga el portero o, si no lo dice, el que se firmó). Para eso cuenta el MENOR de los nodos
+ * leídos: un nodo adelantado o equivocado no da por vencida una firma que sigue viva.
+ */
+export async function resolverSelloIncierto(cliente: ClientePortero, s: SelloPreguntado, leido?: Pick<LecturaDelLedger, "menor">): Promise<SaberDelSello> {
+  const r = await cliente.sello(s.cuenta, s.nonce);
+  if (r.tipo !== "ok") return { saber: "sin-respuesta" };
+  const e = r.cuerpo;
+  switch (e.estado) {
+    case "ok":
+      // El contrato exige el número del sorteo con `ok` (`problemaDeRespuesta`).
+      return { saber: "sellado", sorteo: e.sorteo ?? "", ...(e.hash ? { hash: e.hash } : {}) };
+    case "reservado":
+    case "enviado":
+      return { saber: "en-curso", ...(e.hash ? { hash: e.hash } : {}) };
+    case "ajeno":
+      return { saber: "ajeno", ...(e.sorteo !== undefined ? { sorteo: e.sorteo } : {}) };
+    case "fallo":
+      return { saber: "fallo" };
+    case "devuelto":
+    case "no-recibido": {
+      const vence = e.venceLedger ?? s.vence;
+      if (leido !== undefined && leido.menor > vence) return { saber: "no-entro" };
+      return { saber: "reenviable", venceLedger: vence };
+    }
+  }
+  return { saber: "sin-respuesta" };
+}
+
+/**
+ * La llave de un par credencial y llave en el estado de la persona (ruta 3): para saber en qué quedó una creación incierta o
+ * una que se está creando. `no-esta` quiere decir que el portero no la tiene: crear de nuevo con el MISMO par es seguro (es
+ * idempotente por el par), y nunca se registra otra passkey para eso.
+ */
+export type SaberDeLaLlave = { saber: "esta"; llave: LlaveDeEstado } | { saber: "no-esta" } | { saber: "sesion" } | { saber: "sin-respuesta" };
+
+export async function buscarLlaveEnElEstado(cliente: ClientePortero, sesion: string, credentialId: string, publicKey: string): Promise<SaberDeLaLlave> {
+  const r = await cliente.estado(sesion);
+  if (r.tipo === "error" && r.motivo === "sesion") return { saber: "sesion" };
+  if (r.tipo !== "ok") return { saber: "sin-respuesta" };
+  const llave = r.cuerpo.llaves.find((l) => l.credentialId === credentialId && l.publicKey === publicKey);
+  return llave ? { saber: "esta", llave } : { saber: "no-esta" };
+}

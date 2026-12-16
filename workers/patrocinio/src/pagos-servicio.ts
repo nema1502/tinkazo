@@ -983,8 +983,8 @@ export class PorteroDePagos {
 
 /** Una parte de lo que hace la alarma: los sellos o los pagos. */
 export interface ParteDeAlarma {
-  /** Cómo se anota si lanza: `alarma-sellos` o `alarma-pagos`. */
-  donde: "alarma-sellos" | "alarma-pagos";
+  /** Cómo se anota si lanza: `alarma-sellos`, `alarma-pagos` o `alarma-creaciones` (las cuentas de la llave). */
+  donde: "alarma-sellos" | "alarma-pagos" | "alarma-creaciones";
   /** Devuelve si queda algo en el aire. */
   correr: () => Promise<boolean>;
 }

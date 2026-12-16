@@ -1,0 +1,1008 @@
+/**
+ * La llave de quien organiza en el botón de sellar (paquete F). Solo la usa `freeze.ts`, siempre detrás del literal de
+ * `import.meta.env.VITE_LLAVE`: sin la bandera el armado borra esas llamadas y este archivo no viaja.
+ *
+ * - `sellarConLlave`: lo que hace el clic de Sellar la lista con el camino de la llave. Con la cuenta de este aparato y la
+ *   revisión al día, el desbloqueo es lo primero que espera algo (`tocarSellar`), y la pantalla completa se pide justo después
+ *   de pedirlo, en el mismo turno. Con el camino de preparar el aparato abre esa parte (P0a y lo que sigue), y dentro de una
+ *   app, F2a. Con el camino de hoy devuelve null y `freeze` sigue como siempre.
+ * - `caminoDelBoton` y `pintarElBoton`: el camino del botón de sellar (con el de la llave, la caja de la red de hoy no lo
+ *   toma), lo de fondo (mirar el aparato, bajar el módulo, la revisión previa) y Revisando… mientras corre la revisión (P4).
+ *
+ * Lo que es de `freeze.ts` (la lista, el premio, cerrar la lista, la espera en grande, lo que pasa al quedar sellada) llega en
+ * `PaginaDelSello`, así no se repite nada de lo que ya hace el camino de hoy.
+ */
+import { getLang, t } from "../i18n";
+import { armadoDeLlave, redDeLaLlave } from "../llave/bandera";
+import { cargarLlave, llaveCargada, precargarLlave } from "../llave/carga";
+import { caminoDeSello, type Camino, type Ingreso } from "../llave/camino";
+import { revisarAparato, type Aparato } from "../llave/dispositivo";
+import { lineaDeLaEspera } from "../llave/espera";
+import { rpDeLaLlave } from "../llave/rp";
+import type { AccionesDeLaPagina, DatosDeLaPagina, LlaveDeLaPagina } from "../llave/pagina";
+import { bytesToHex } from "../protocol/quicknet";
+import { listHash } from "../protocol/canonical";
+import { esListaDeCampana, listaCambiadaDeLaCampana } from "../campana/en-curso";
+import { contar as contarEnElEmbudo, errorContable } from "../contar";
+import { leerPendiente as pendienteDelCaminoDeHoy } from "./sello-seguro";
+import { pedirPantallaCompleta } from "./pantalla-completa";
+import { sinGrabar } from "../ensayo-modo";
+import { network } from "../stellar/config";
+import { hideTxStatus, resolverSelloEnLaRed, showTxStatus, stepLabel, type AnchorStep } from "./anchor";
+import { viaDe } from "./cuenta-estado";
+import { haceFaltaConfirmar, marcarPrimerOficial, pasarAModo, puedeCambiarDeModo, yaConfirmoPrimerOficial } from "./modo-ui";
+import { abrirDialogo, botonPrincipal } from "./dialogo";
+import { cerrarSesion, claveDeSellar, currentSession } from "./wallet-ui";
+import { listaBloqueada, parseNames } from "./participants";
+import { amigoRepetido, ordenNoCabe } from "./turnos";
+import { contar } from "../participaciones";
+import { modesVisible } from "../modos/bandera";
+import { app } from "../state";
+import { VIDA_DEL_PENDIENTE_MS, anotarMisCuentas, anotarSelladoConLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
+
+/** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
+export interface PaginaDelSello {
+  /** Hay con qué sellar ahora (`puedeSellar`). */
+  puedeSellar(): boolean;
+  nombres(): string[];
+  /** El nombre del premio como se sella (con los turnos, el de los turnos). */
+  premio(): string;
+  ganadores(cuantos: number): number;
+  cerrarLista(cerrada: boolean): void;
+  marcarSellado(v: boolean): void;
+  marcarMandando(v: boolean): void;
+  /** Suelta la pantalla completa y la espera en grande que se hubieran pedido. */
+  soltarLoPedido(): void;
+  /**
+   * Al pedir el desbloqueo (y después, si no quedó puesta): la espera en grande se abre al quedar sellada y, si el toque todavía
+   * vale, la pantalla completa. Devuelve si la página la quiere (la misma condición del camino de hoy: no en el stand, el ensayo
+   * ni con la grande apagada). Si no la quiere, no pide nada.
+   */
+  pedirLaGrande(conActivacion: boolean): boolean;
+  /** Sellar en un toque nuevo (otro clic): `freeze()`. Con `sinLlave`, por el camino de hoy, y con `cupon`, con su caja. */
+  sellar(o?: { sinLlave?: boolean; cupon?: boolean }): void;
+  /** Un sello retomado quedó con su premio y su cantidad de ganadores: los campos vuelven a eso (como en el camino de hoy). */
+  reponerCampos(premio: string, ganadores: number): void;
+  /**
+   * La lista quedó sellada con la llave: lo mismo que el camino de hoy hace al final. `cuenta` es la cuenta de sellar (la C que
+   * figura en el contrato): su fila de Mis sorteos la guarda, y con ella se sabe siempre que se selló así. `quien` es quien lo
+   * pidió: si mientras se mandaba cerró sesión y entró otra persona, el sorteo no queda a nombre de la segunda.
+   */
+  alQuedarSellada(d: { names: string[]; hash: string; prize: string; numWinners: number; round: number; ts: number; raffleId: bigint; sealTx?: string; cuenta?: string; quien?: string }): void;
+  /** Esta lista quedó sellada en otra pestaña y sin sortear: la página la retoma como Mis sorteos (`resumeFrozen`). */
+  retomarSellada(e: SelladaEnMisSorteos): void;
+}
+
+/** Un sorteo de Mis sorteos con su lista, lo que hace falta para retomarlo. */
+export type SelladaEnMisSorteos = import("./history").Entry & { names: string[] };
+
+const cache: { aparato: Aparato | null; mirando: boolean; activa: Map<string, boolean>; yaSello: Map<string, boolean> } = { aparato: null, mirando: false, activa: new Map(), yaSello: new Map() };
+
+/** Un sello con la llave en curso (desde el toque hasta saber en qué quedó): el botón es de él y lo de fondo no lo pinta. */
+let selloEnCurso = false;
+
+/** Cómo entró la persona, por la etiqueta de la sesión. */
+function ingresoDe(label: string): Ingreso {
+  // El auditor del armado local puede pedir el camino de Google con la cuenta de prueba: solo con `VITE_LLAVE=prueba` y en
+  // localhost. Con cualquier otro armado este bloque no existe (la revisión de `dist` exige que la marca no esté en el código).
+  if (import.meta.env.VITE_LLAVE === "prueba" && typeof location !== "undefined" && location.hostname === "localhost") {
+    try {
+      if (sessionStorage.getItem("tinkazo.llave.prueba.ingreso") === "google") return "google";
+    } catch {
+      /* sin almacén de la pestaña */
+    }
+  }
+  const via = viaDe(label);
+  return via === "google" ? "google" : via === "email" ? "correo" : via === "freighter" ? "varial" : "prueba";
+}
+
+/** Quién está adentro (la dirección de su sesión), o null sin nadie: lo guardado en este aparato se usa solo si es suyo. */
+const persona = (): string | null => currentSession()?.address ?? null;
+
+/**
+ * El correo de la cuenta de Google con la que entró, o null si la sesión todavía no lo trae: con él se mira que en la confirmación
+ * elija la misma cuenta (`ingreso.ts`). La cuenta de prueba del auditor no tiene correo: en el armado local dice cuál es.
+ */
+function correoDeLaSesion(): string | null {
+  if (import.meta.env.VITE_LLAVE === "prueba" && typeof location !== "undefined" && location.hostname === "localhost") {
+    try {
+      const delAuditor = sessionStorage.getItem("tinkazo.llave.prueba.correo");
+      if (delAuditor) return delAuditor;
+    } catch {
+      /* sin almacén de la pestaña */
+    }
+  }
+  return currentSession()?.mail || null;
+}
+
+/**
+ * Lo que sabe la página de quien está adentro, o null sin sesión. Lo que todavía no se leyó cuenta para el lado prudente:
+ * la cuenta del proveedor como activada y la persona como que ya selló (no se ofrece preparar el aparato a ciegas).
+ */
+function datosDeLaPagina(): DatosDeLaPagina | null {
+  const s = currentSession();
+  // Con la lista sellada (la espera y el sorteo) no hay nada que sellar: la revisión y su reloj se paran.
+  if (!s || sinGrabar() || app.frozen) return null;
+  const red = network.name === "mainnet" ? "mainnet" : "testnet";
+  const ingreso = ingresoDe(s.label);
+  return {
+    ingreso,
+    redDeLaPagina: red,
+    // En la red de prueba la cuenta del proveedor no se activa: nunca cuenta como activada.
+    cuentaDelProveedorActiva: red === "mainnet" ? (cache.activa.get(s.address) ?? true) : false,
+    yaSello: cache.yaSello.get(s.address) ?? true,
+  };
+}
+
+/** Mis sorteos, ya bajado: con él, si la persona ya selló se mira en cada pintada (una lectura del almacén). */
+let historia: typeof import("./history") | null = null;
+
+/**
+ * Un sello terminó (por la llave o por el camino de hoy, `tinkazo:sellado`): la persona ya selló, y la activación de la cuenta
+ * del proveedor se vuelve a leer. Sin esto, en el premio siguiente se volvía a ofrecer preparar el aparato.
+ */
+let oyendoSellos = false;
+function oirSellos(alCambiar: () => void): void {
+  if (oyendoSellos || typeof document === "undefined") return;
+  oyendoSellos = true;
+  document.addEventListener("tinkazo:sellado", () => {
+    const s = currentSession();
+    if (s) {
+      cache.yaSello.set(s.address, true);
+      cache.activa.delete(s.address);
+    }
+    alCambiar();
+  });
+}
+
+/** Lee de fondo lo que el camino necesita y no se sabe todavía. Nunca lanza. */
+function leerDeFondo(alCambiar: () => void): void {
+  oirSellos(alCambiar);
+  if (!cache.aparato && !cache.mirando) {
+    cache.mirando = true;
+    void revisarAparato().then((a) => {
+      cache.aparato = a;
+      alCambiar();
+    });
+  }
+  const s = currentSession();
+  if (!s) return;
+  if (historia) {
+    // Con Mis sorteos a mano, en cada lectura: lo anotado después de la primera vez también cuenta.
+    if (historia.historyOf(s.address).some((e) => !e.sinSello)) cache.yaSello.set(s.address, true);
+    else if (!cache.yaSello.has(s.address)) cache.yaSello.set(s.address, false);
+  } else if (!cache.yaSello.has(s.address)) {
+    cache.yaSello.set(s.address, true);
+    void import("./history")
+      .then((h) => {
+        historia = h;
+        cache.yaSello.set(s.address, h.historyOf(s.address).some((e) => !e.sinSello));
+        alCambiar();
+      })
+      .catch(() => undefined);
+  }
+  if (network.name === "mainnet" && !cache.activa.has(s.address) && ingresoDe(s.label) === "google") {
+    cache.activa.set(s.address, true);
+    void import("../stellar/wallet-pollar")
+      .then((w) => w.pollarWallet.estadoOficial(false))
+      .then((e) => {
+        if (e.activacion !== "no-se-sabe") cache.activa.set(s.address, e.activacion === "lista");
+        alCambiar();
+      })
+      .catch(() => undefined);
+  }
+}
+
+/** La llave de esta página, si su módulo ya está cargado y se ofrece acá. */
+export function laLlave(): LlaveDeLaPagina | null {
+  const m = llaveCargada();
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion }) : null;
+}
+
+/** Las salidas de una pantalla de la llave y a dónde vuelve el foco. Sin una lista de por medio, sellar no hace nada. */
+export function accionesSinLista(volverA: HTMLElement | null): AccionesDeLaPagina {
+  return {
+    sellar: () => undefined,
+    otraForma: () => undefined,
+    volverA,
+    modo: network.name === "mainnet" ? "main" : "test",
+    salidas: {
+      ...(network.name === "mainnet" ? { pasarAPrueba: () => pasarAModo("testnet"), puedePasarAPrueba: () => puedeCambiarDeModo() } : {}),
+      cerrarSesion: () => cerrarSesion(),
+    },
+  };
+}
+
+function accionesDe(p: PaginaDelSello): AccionesDeLaPagina {
+  return {
+    ...accionesSinLista(document.getElementById("btn-freeze")),
+    sellar: () => p.sellar(),
+    otraForma: (o) => p.sellar({ sinLlave: true, ...(o?.cupon ? { cupon: true } : {}) }),
+  };
+}
+
+/**
+ * Si a quien está adentro se le ofrece la llave en esta página: la bandera, el anfitrión, la red y que haya entrado con Google. Sin
+ * mirar el aparato: Mis sorteos lo usa para ofrecer buscar los que se sellaron con otro (`llave-historia.ts`).
+ */
+export function laLlaveEsParaQuienEntro(): boolean {
+  const s = currentSession();
+  if (!s || sinGrabar() || ingresoDe(s.label) !== "google") return false;
+  const red = network.name === "mainnet" ? "mainnet" : "testnet";
+  return redDeLaLlave() === red && seOfreceAca();
+}
+
+/** Si la llave se ofrece en esta página: su anfitrión y su origen (`rp.ts`). */
+const seOfreceAca = (): boolean => rpDeLaLlave({ armado: armadoDeLlave(), host: location.hostname, origen: location.origin, rpIdDelArmado: import.meta.env.VITE_LLAVE_RP_ID }) !== null;
+
+/** Revisando… en los dos idiomas, para cuando el módulo todavía no llegó (el mismo texto de `llRevisando`). */
+const REVISANDO = { es: "Revisando…", en: "Checking..." } as const;
+
+/** El botón de sellar mientras la revisión previa corre (P4): apagado y con Revisando…, hasta que la llave avisa. */
+function pintarRevisando(btn: HTMLButtonElement, lp: LlaveDeLaPagina | null): void {
+  delete btn.dataset.i;
+  btn.dataset.llave = "revisando";
+  btn.disabled = true;
+  btn.textContent = lp ? lp.texto("llRevisando") : REVISANDO[getLang() === "en" ? "en" : "es"];
+}
+
+/**
+ * El camino con lo que la página sabe sin bajar el módulo (la puerta de la llave: bandera, anfitrión y aparato, y si este
+ * aparato guarda una cuenta o eligió Ahora no). Sirve para saber si el módulo va a hacer falta: el de verdad lo decide él.
+ */
+function caminoPreliminar(datos: DatosDeLaPagina): Camino {
+  const red = datos.redDeLaPagina;
+  let ahoraNo = false;
+  try {
+    const cuando = Number(localStorage.getItem(`tinkazo.llave.${red}.ahora-no`));
+    ahoraNo = Number.isSafeInteger(cuando) && cuando > 0 && Date.now() - cuando < 30 * 24 * 3600_000;
+  } catch {
+    /* sin almacén */
+  }
+  return caminoDeSello({
+    redDeLaLlave: redDeLaLlave(),
+    seOfreceAca: seOfreceAca(),
+    redDeLaPagina: red,
+    ingreso: datos.ingreso,
+    cuentaEnEsteAparato: hayCuentaGuardada(red, almacenDelNavegador(), persona()),
+    aparato: cache.aparato,
+    cuentaDelProveedorActiva: datos.cuentaDelProveedorActiva,
+    yaSello: datos.yaSello,
+    ahoraNo,
+  });
+}
+
+/*
+ * Un toque que llegó antes que lo de la llave (el módulo, el aparato mirado o la revisión previa): la línea de abajo del botón
+ * (`src/llave/espera.ts`) dice que se está preparando y, cuando todo está, sigue sola si el navegador todavía toma ese toque como de la persona, o pide otro. Así
+ * el primer toque nunca queda mudo, tampoco con el ahorro de datos prendido. Si no se pudo bajar, la línea dice que el toque
+ * siguiente sella como siempre.
+ */
+
+/** El toque que espera: cómo seguir solo (`sellar` de la página) y hasta cuándo vale. `movida`: después tocó otra cosa. */
+let toqueEnEspera: { sellar: () => void; hasta: number; movida: boolean } | null = null;
+/** Cuánto se espera a que esté todo para seguir con ese toque: pasado eso, la línea se va y la persona toca cuando quiera. */
+const TOPE_DE_LA_ESPERA_MS = 30_000;
+/** Cualquier gesto después de ese toque (cambiar el premio, editar la lista): ya no se sigue solo, se pide otro toque. */
+let mirandoGestos = false;
+function mirarOtrosGestos(): void {
+  if (mirandoGestos) return;
+  mirandoGestos = true;
+  for (const tipo of ["pointerdown", "keydown"])
+    document.addEventListener(
+      tipo,
+      () => {
+        if (toqueEnEspera) toqueEnEspera.movida = true;
+      },
+      true,
+    );
+}
+
+/** La línea de ese toque, en el idioma de la página. */
+const decirDeLaEspera = (cual: Parameters<typeof lineaDeLaEspera>[0]): void => lineaDeLaEspera(cual, getLang() === "en" ? "en" : "es");
+
+/** Anota un toque que espera (lo llama también `freeze.ts`, cuando ni este archivo había bajado). */
+export function esperarElToque(sellar: () => void): void {
+  mirarOtrosGestos();
+  toqueEnEspera = { sellar, hasta: Date.now() + TOPE_DE_LA_ESPERA_MS, movida: false };
+  decirDeLaEspera("preparando");
+}
+
+/**
+ * Lo mira cada pintada del botón: con todo listo, el toque que esperaba sigue solo. Con el camino de la llave, solo si el gesto
+ * todavía vale (el navegador pide la huella solo dentro de un gesto). Si ya no vale, o la persona hizo otra cosa mientras tanto, la
+ * línea pide otro toque.
+ */
+function seguirElToque(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
+  const espera = toqueEnEspera;
+  if (!espera) return;
+  if (Date.now() > espera.hasta || !laListaDejaSellar()) {
+    toqueEnEspera = null;
+    decirDeLaEspera(null);
+    return;
+  }
+  const conLlave = btn.dataset.llaveCamino === "llave";
+  if (btn.disabled || (conLlave && lp.estadoDelBoton() !== "listo")) return;
+  toqueEnEspera = null;
+  if (espera.movida || (conLlave && !gestoVivo())) {
+    decirDeLaEspera("otraVez");
+    return;
+  }
+  decirDeLaEspera(null);
+  // En el turno siguiente: esta pintada puede venir de adentro del toque que todavía no terminó (`freeze` no admite dos a la vez).
+  setTimeout(() => espera.sellar(), 0);
+}
+
+/** Cómo se vuelve a pintar el botón de sellar (`refreshFreezeLabel`), cuando ya se pintó una vez. */
+let repintarElBoton: (() => void) | null = null;
+
+/** La precarga del módulo (con la página quieta): cuando llega, el botón se vuelve a pintar (con su camino de verdad). */
+let esperandoElModulo = false;
+/** Lo que espera el toque que necesita el módulo (con tope): todos los que lo pidieron, que se avisan al terminar. */
+let tocandoSinModulo: Array<() => void> | null = null;
+/** El módulo no bajó cuando hizo falta: en esta página se sella por el camino de hoy. */
+let moduloQueNoBajo = false;
+/** Lo más que un toque espera al módulo: después el botón vuelve y el toque siguiente sigue por el camino de hoy. */
+export const TOPE_DEL_MODULO_MS = 10_000;
+function cuandoLlegueElModulo(repintar: () => void, ya: boolean): void {
+  if (ya) {
+    // Un toque lo necesita: se baja ya, con tope. Si no baja (sin conexión en ese momento) o se cuelga, el botón vuelve y el
+    // toque siguiente sigue por el camino de hoy: nunca Revisando para siempre, haya o no una precarga en curso. Lo que llegue
+    // después del tope ya no cambia el camino de esta página.
+    // Si ya hay una espera en curso, este también se avisa cuando termine (nada queda sin cierre).
+    if (tocandoSinModulo) {
+      tocandoSinModulo.push(repintar);
+      return;
+    }
+    const esperan: Array<() => void> = [repintar];
+    tocandoSinModulo = esperan;
+    let hecho = false;
+    const una = (noBajo: boolean): void => {
+      if (hecho) return;
+      hecho = true;
+      clearTimeout(tope);
+      tocandoSinModulo = null;
+      if (noBajo) moduloQueNoBajo = true;
+      for (const f of esperan) f();
+    };
+    const tope = setTimeout(() => una(true), TOPE_DEL_MODULO_MS);
+    void cargarLlave().then(
+      () => una(false),
+      () => una(true),
+    );
+    return;
+  }
+  if (esperandoElModulo) return;
+  esperandoElModulo = true;
+  // La precarga baja el módulo con la página quieta: se mira cada medio segundo, hasta 20 s.
+  let vueltas = 0;
+  const reloj = setInterval(() => {
+    vueltas += 1;
+    if (llaveCargada()) {
+      clearInterval(reloj);
+      esperandoElModulo = false;
+      repintar();
+    } else if (vueltas >= 40) {
+      clearInterval(reloj);
+      esperandoElModulo = false;
+    }
+  }, 500);
+}
+
+/**
+ * El camino del botón de sellar, y lo de fondo (mirar el aparato, bajar el módulo, la revisión previa). Lo llama
+ * `refreshFreezeLabel` antes de mirar la caja de la red: deja el camino en el botón (`data-llave-camino`, que también lee el
+ * auditor) y dice si el botón va por la llave (la llave o preparar el aparato). Cuando algo de fondo cambia, `repintar` vuelve a
+ * pintar el botón.
+ */
+export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => void): boolean {
+  // Lo de fondo avisa cuando cambia algo: con un sello en curso el botón es de ese sello, y no se pinta.
+  const repintar = (): void => {
+    if (!selloEnCurso) repintarDeVerdad();
+  };
+  repintarElBoton = repintar;
+  if (selloEnCurso) return tomaElBoton();
+  leerDeFondo(repintar);
+  const datos = datosDeLaPagina();
+  if (!datos || datos.ingreso !== "google") {
+    delete btn.dataset.llaveCamino;
+    return false;
+  }
+  const lp = laLlave();
+  if (!lp) {
+    // El módulo se baja de fondo solo si va a hacer falta: con la cuenta de este aparato, o para ofrecer prepararlo.
+    const preliminar = caminoPreliminar(datos);
+    if (cache.aparato && (preliminar === "llave" || preliminar === "pedir-aparato")) {
+      precargarLlave({ ingreso: datos.ingreso, camino: preliminar, aparato: cache.aparato });
+      cuandoLlegueElModulo(repintar, false);
+    }
+    // Dentro de una app con la cuenta de este aparato: la pantalla que dice cómo salir (F2a) es del módulo. Se baja sin esperar
+    // a la página quieta (la precarga no lo baja dentro de una app, donde la llave no anda).
+    if (preliminar === "salir-de-la-app" && !moduloQueNoBajo) cuandoLlegueElModulo(repintar, true);
+    delete btn.dataset.llaveCamino;
+    return false;
+  }
+  lp.vigilar(datosDeLaPagina, repintar);
+  // Para quien opera y para el auditor: el camino que tomaría el toque de ahora.
+  btn.dataset.llaveCamino = lp.camino(datos);
+  return tomaElBoton();
+}
+
+/**
+ * Lo que el botón de sellar dice con el camino de la llave (P4): Revisando… (apagado) mientras corre la revisión previa, y lo de
+ * siempre cuando está. Lo llama `refreshFreezeLabel` después de poner su texto.
+ */
+export function pintarElBoton(btn: HTMLButtonElement): void {
+  if (selloEnCurso) return;
+  const lp = laLlave();
+  // La lista de la página quedó sin resolver: el botón sigue encendido y pregunta (aunque la lista esté cerrada). También si
+  // mientras tanto lo resolvió otra pestaña: el toque mira Mis sorteos antes de sellar (`sellarConLlave`), y la lista sigue
+  // cerrada hasta ese toque. Nunca un botón apagado con la lista cerrada.
+  if (lp && estadoSinResolver) {
+    if (currentSession() && bytesToHex(listHash(parseNames())) === estadoSinResolver.huella) {
+      pintarSinResolver(btn, lp, estadoSinResolver);
+      return;
+    }
+    estadoSinResolver = null;
+  }
+  if (lp && btn.dataset.llaveCamino === "llave" && lp.estadoDelBoton() === "revisando") pintarRevisando(btn, lp);
+  else soltarRevisando(btn);
+  if (lp) seguirElToque(btn, lp);
+}
+
+/**
+ * Si el botón de sellar va por la llave (su camino es la llave o preparar el aparato): la caja de la red de hoy no lo toma
+ * (`refreshFreezeLabel` la suelta y `red.ts` no vuelve a mirar mientras tanto).
+ */
+export function tomaElBoton(): boolean {
+  const camino = document.getElementById("btn-freeze")?.dataset.llaveCamino;
+  return camino === "llave" || camino === "pedir-aparato";
+}
+
+/**
+ * Si la lista deja sellar, con el mismo criterio con que `participants.ts` apaga el botón: dos personas distintas o más, la lista
+ * abierta, un orden de turnos que entra y nadie dos veces en un Amigo secreto.
+ */
+function laListaDejaSellar(): boolean {
+  const nombres = parseNames();
+  return !(contar(nombres, modesVisible()).personas < 2 || listaBloqueada() || ordenNoCabe(nombres.length) || !!amigoRepetido(nombres));
+}
+
+/** Si el botón quedó en Revisando por la llave, vuelve a lo de siempre: con su texto, y encendido solo si la lista deja sellar. */
+function soltarRevisando(btn: HTMLButtonElement): void {
+  if (btn.dataset.llave !== "revisando") return;
+  delete btn.dataset.llave;
+  btn.disabled = !laListaDejaSellar();
+  btn.dataset.i = claveDeSellar();
+  btn.textContent = t(btn.dataset.i);
+}
+
+/** El almacén de la pestaña (`sessionStorage`), donde vive el id de esta pestaña. */
+function almacenDeLaPestana(): Storage | null {
+  try {
+    return typeof sessionStorage === "undefined" ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** El almacén del navegador, o ninguno si no deja leerlo. */
+function almacenDelNavegador(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Comprobando si la lista ya se selló, y todavía no se sabe: las líneas de estado sin el módulo (el mismo texto que los suyos). */
+const COMPROBANDO = { es: "Comprobando si la lista ya se selló", en: "Checking if the list was already sealed" } as const;
+const TODAVIA_NO_SE_SABE = { es: "Todavía no sabemos si se selló. Probá de nuevo en un momento.", en: "We don't know yet if it was sealed. Try again in a moment." } as const;
+
+/**
+ * Un toque con algo sin resolver de esta lista y sin el módulo de la llave: Revisando… con la línea Comprobando, y se baja el
+ * módulo (con su tope). Cuando llega, el toque siguiente pregunta por la ruta 9. Si no llega, el botón vuelve con la línea de que
+ * todavía no se sabe, y cada toque vuelve a probar: nunca por el camino de hoy mientras eso siga sin resolver.
+ */
+function esperarElModuloSinResolver(): void {
+  const btn = document.getElementById("btn-freeze") as HTMLButtonElement | null;
+  const estado = document.getElementById("seal-status");
+  const idioma = getLang() === "en" ? "en" : "es";
+  if (btn) pintarRevisando(btn, null);
+  if (estado) {
+    estado.style.display = "block";
+    estado.className = "txstatus";
+    estado.textContent = COMPROBANDO[idioma];
+  }
+  moduloQueNoBajo = false;
+  cuandoLlegueElModulo(() => {
+    if (btn) soltarRevisando(btn);
+    // Con la llave a mano, el toque siguiente pregunta. Sin ella (no bajó, o no se ofrece en esta página), la línea dice que
+    // todavía no se sabe: nunca un toque que no muestra nada.
+    const conLlave = laLlave() !== null;
+    if (estado) estado.textContent = conLlave ? "" : TODAVIA_NO_SE_SABE[getLang() === "en" ? "en" : "es"];
+    if (estado && conLlave) estado.style.display = "none";
+    // Si el módulo llega después del tope, esa línea ya no dice la verdad (el toque siguiente pregunta): se va.
+    if (!conLlave)
+      void cargarLlave().then(
+        () => {
+          if (estado && laLlave() && (estado.textContent === TODAVIA_NO_SE_SABE.es || estado.textContent === TODAVIA_NO_SE_SABE.en)) {
+            estado.textContent = "";
+            estado.style.display = "none";
+          }
+          repintarElBoton?.();
+        },
+        () => undefined,
+      );
+    repintarElBoton?.();
+  }, true);
+}
+
+/** Un toque antes de saber si este aparato puede sellar (se mira al entrar y tarda un instante): Revisando… y sigue con lo que diga. */
+function esperarAlAparato(p: PaginaDelSello, btn: HTMLButtonElement | null): Promise<void> {
+  esperarElToque(() => p.sellar());
+  if (btn) pintarRevisando(btn, laLlave());
+  void revisarAparato().then(
+    (a) => {
+      cache.aparato = a;
+      if (btn) soltarRevisando(btn);
+      // Sin el módulo, el mismo toque sigue por donde diga el aparato (bajarlo, o el camino de hoy): todavía no pide nada.
+      if (!laLlave() && toqueEnEspera && !toqueEnEspera.movida) {
+        toqueEnEspera = null;
+        decirDeLaEspera(null);
+        setTimeout(() => p.sellar(), 0);
+      } else repintarElBoton?.();
+    },
+    () => undefined,
+  );
+  return Promise.resolve();
+}
+
+/** Mis sorteos se está bajando para saber si otra pestaña resolvió la lista: el botón es de esa espera. */
+let esperandoMisSorteos = false;
+
+/**
+ * Lo que quedó sin resolver en esta página lo resolvió otra pestaña, y Mis sorteos todavía no bajó: se baja (con tope) antes de
+ * reabrir la lista y firmar otro sello. Revisando…, con la línea Comprobando. Con Mis sorteos: sellada la retoma, sorteada lo
+ * dice, y si no está la lista se abre y el toque siguiente sella. Si no baja, todavía no se sabe: la lista sigue cerrada y el
+ * botón pregunta de nuevo. Nunca un sello a ciegas.
+ */
+function esperarMisSorteos(intento: IntentoSinResolver, names: string[], p: PaginaDelSello): void {
+  if (esperandoMisSorteos) return;
+  esperandoMisSorteos = true;
+  selloEnCurso = true;
+  const btn = document.getElementById("btn-freeze") as HTMLButtonElement | null;
+  const estado = document.getElementById("seal-status");
+  const lp = laLlave();
+  if (btn) pintarRevisando(btn, lp);
+  if (estado) {
+    estado.style.display = "block";
+    estado.className = "txstatus";
+    estado.textContent = lp ? lp.texto("llComprobandoSello") : COMPROBANDO[getLang() === "en" ? "en" : "es"];
+  }
+  let hecho = false;
+  const terminar = (h: typeof import("./history") | null): void => {
+    if (hecho) return;
+    hecho = true;
+    clearTimeout(tope);
+    esperandoMisSorteos = false;
+    selloEnCurso = false;
+    if (btn) soltarRevisando(btn);
+    const lpAhora = laLlave();
+    if (!h || !lpAhora) {
+      estadoSinResolver = intento;
+      if (btn && lpAhora) pintarSinResolver(btn, lpAhora, intento);
+      else if (estado) estado.textContent = TODAVIA_NO_SE_SABE[getLang() === "en" ? "en" : "es"];
+      return;
+    }
+    historia = h;
+    estadoSinResolver = null;
+    if (resueltaEnOtraPestana(intento, names, p)) return;
+    // No está en Mis sorteos: la lista se abre y el toque siguiente sella (con su propio gesto).
+    p.cerrarLista(false);
+    hideTxStatus("seal-status");
+    if (btn) {
+      btn.disabled = false;
+      btn.dataset.i = claveDeSellar();
+      btn.textContent = t(btn.dataset.i);
+    }
+    repintarElBoton?.();
+  };
+  const tope = setTimeout(() => terminar(null), TOPE_DEL_MODULO_MS);
+  void import("./history").then(terminar, () => terminar(null));
+}
+
+/**
+ * El clic de Sellar la lista con la llave. Sincrónico hasta pedir el desbloqueo: lo llama `freeze` antes de la pantalla
+ * completa y antes de cualquier espera. Devuelve null si sigue el camino de hoy, o la promesa de lo que hizo la llave.
+ */
+export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSello): Promise<void> | null {
+  const datos = datosDeLaPagina();
+  if (!datos || !p.puedeSellar()) return null;
+  const names = p.nombres();
+  const huella = listHash(names);
+  const huellaHex = bytesToHex(huella);
+  // Algo de esta lista quedó sin resolver con la llave (un sello guardado que pudo salir, o una pestaña firmándola): ningún camino
+  // la sella, ni el de hoy ni Sellar de otra forma (`sinLlave`), hasta que la ruta 9 diga en qué quedó. Se lee del almacén, sin
+  // el módulo (la marca de esta misma pestaña no cuenta).
+  const sinResolver = hayAlgoSinResolver(datos.redDeLaPagina, huellaHex, Date.now(), almacenDelNavegador(), pestanaGuardada(almacenDeLaPestana()), persona());
+  // Esta página quedó con un "no se sabe" de esta lista y ya no queda nada sin resolver: lo resolvió otra pestaña (la que la
+  // estaba firmando, o la que preguntó por el sello guardado). Si Mis sorteos dice que se selló, no se sella otra vez.
+  if (!sinResolver && estadoSinResolver && estadoSinResolver.huella === huellaHex) {
+    const intento = estadoSinResolver;
+    // Sin Mis sorteos todavía no se sabe si la otra pestaña la selló: se espera a que baje antes de reabrir la lista y firmar.
+    if (!historia) {
+      esperarMisSorteos(intento, names, p);
+      return Promise.resolve();
+    }
+    estadoSinResolver = null;
+    if (resueltaEnOtraPestana(intento, names, p)) return Promise.resolve();
+    p.cerrarLista(false);
+  }
+  if (!sinResolver) estadoSinResolver = null;
+  if (opciones.sinLlave && !sinResolver) return null;
+  const lp = laLlave();
+  if (!lp && sinResolver) {
+    esperarElModuloSinResolver();
+    return Promise.resolve();
+  }
+  if (!lp) {
+    // El módulo todavía no llegó y va a hacer falta: Revisando… con la línea que lo dice, se baja ya (también con el ahorro de datos
+    // prendido, que es cuando la precarga no lo baja) y el toque sigue con él. Sin esto, un toque apurado caería en el camino de hoy.
+    const preliminar = caminoPreliminar(datos);
+    const btn = document.getElementById("btn-freeze") as HTMLButtonElement | null;
+    if (moduloQueNoBajo) {
+      decirDeLaEspera(null);
+      return null;
+    }
+    if (!cache.aparato && hayCuentaGuardada(datos.redDeLaPagina, almacenDelNavegador(), persona())) return esperarAlAparato(p, btn);
+    if (!cache.aparato || (preliminar !== "llave" && preliminar !== "pedir-aparato" && preliminar !== "salir-de-la-app")) return null;
+    esperarElToque(() => p.sellar());
+    if (btn) pintarRevisando(btn, null);
+    cuandoLlegueElModulo(() => {
+      if (btn) soltarRevisando(btn);
+      if (moduloQueNoBajo) {
+        toqueEnEspera = null;
+        decirDeLaEspera("comoSiempre");
+      }
+      repintarElBoton?.();
+    }, true);
+    return Promise.resolve();
+  }
+  // Con la cuenta de este aparato y el aparato todavía sin mirar (un toque apurado), el camino de ahora diría el de hoy: se espera.
+  if (!sinResolver && !cache.aparato && lp.cuentaDeEsteAparato()) return esperarAlAparato(p, document.getElementById("btn-freeze") as HTMLButtonElement | null);
+  toqueEnEspera = null;
+  // La misma revisión previa al sello que el camino de hoy (`sellar` en `freeze.ts`): una lista de campaña se sella con la cuenta
+  // que la campaña pide, y la que se cambió después de pasarla la frena su aviso. Las dos, por el camino de hoy. Lo demás que mira
+  // `sellar` antes de firmar es de la cuenta del proveedor (la otra red, la puerta del premio, la cuenta lista, el acceso por
+  // uso): la llave no la usa, y su propia cuenta de sorteos oficiales la lleva el portero (F8). La primera vez en Oficial va más
+  // abajo, con su confirmación.
+  if (!sinResolver && (esListaDeCampana(huellaHex) || listaCambiadaDeLaCampana(huellaHex))) return null;
+  // Y al revés: si el camino de hoy dejó un sello de esta lista que no se sabe si entró (`sello-seguro.ts`), lo averigua él antes
+  // de nada. La llave no firma otro de la misma lista (serían dos sellos, uno con cada cuenta).
+  const sesion = currentSession();
+  if (!sinResolver && sesion && network.contractId && pendienteDelCaminoDeHoy(sesion.address, huellaHex, network.name, network.contractId)) return null;
+  const acciones = accionesDe(p);
+  const camino = lp.camino(datos);
+  // Con algo sin resolver de esta lista, el toque pregunta por eso (la ruta 9), sea cual sea el camino de ahora.
+  if (!sinResolver) {
+    if (camino === "proveedor") return null;
+    if (camino === "pedir-aparato") {
+      p.soltarLoPedido();
+      lp.abrirAparato(acciones);
+      return Promise.resolve();
+    }
+    if (camino === "salir-de-la-app") {
+      lp.mostrarFallo("F2a", acciones);
+      return Promise.resolve();
+    }
+  }
+  // La primera vez que se sella en Oficial en este navegador, la misma confirmación corta que el camino de hoy
+  // (`confirmarPrimerSelloOficial`): Este sorteo cuenta. Su Sellar es el gesto de la llave (el desbloqueo se pide en ese clic,
+  // como en Sellar la lista). Una pregunta por un sello que pudo salir no la necesita: no sella otro.
+  if (!sinResolver && haceFaltaConfirmar(network.name, yaConfirmoPrimerOficial())) {
+    p.soltarLoPedido();
+    confirmarElPrimerOficial(p);
+    return Promise.resolve();
+  }
+  const btn = document.getElementById("btn-freeze") as HTMLButtonElement;
+  const prize = p.premio();
+  const numWinners = p.ganadores(names.length);
+  const lista = { huella, huellaHex, cantidad: names.length, ganadores: numWinners, meta: lp.meta(prize || t("defaultMeta")), premio: prize };
+  const pasos = (step: AnchorStep, detalle?: string): void => {
+    btn.textContent = stepLabel(step);
+    showTxStatus("seal-status", step, detalle);
+  };
+  // La hora del sello: la del toque, como el camino de hoy (no la de cuando terminó de confirmarse).
+  const ts = Math.floor(Date.now() / 1000);
+  // Lo primero que espera algo es el desbloqueo (adentro de `tocarSellar`). Si no hay nada que desbloquear (un sello de esta
+  // lista que pudo salir, u otra pestaña firmándola), el toque solo pregunta, y la pantalla dice eso.
+  let soloPregunta = false;
+  grandeSinGesto = false;
+  const toque = lp.tocarSellar(
+    lista,
+    () => {
+      pasos("sending");
+      p.marcarMandando(true);
+      // Si la pantalla completa no quedó puesta al tocar (el navegador la negó, o el gesto ya no valía), con el gesto vivo se pide
+      // ahora, y si no, la espera en grande se abre igual y la pide el primer toque en ella (`completaAlPrimerToque`). Solo si la
+      // página la quiere: en el stand, el ensayo o con la grande apagada, nada.
+      pedirLaGrandeAhora(p);
+    },
+    () => {
+      // Solo pregunta por un sello que pudo salir (sin desbloqueo de por medio). No pide la pantalla completa: mientras no se sepa en
+      // qué quedó, cada toque la pondría y la sacaría. Se pide cuando la respuesta es que quedó sellada (`seguir`).
+      soloPregunta = true;
+    },
+    // En el mismo turno del toque, justo después de pedir el desbloqueo (que sigue siendo lo primero que espera algo): la pantalla
+    // completa, sin depender de cuánto tarde el desbloqueo. Si el gesto ya no vale, `pedirPantallaCompleta` no la pide. Antes del
+    // desbloqueo no: la pantalla completa gasta el gesto (medido en Chrome) y en Safari la llave puede necesitarlo. Pedir la llave
+    // no lo gasta en Chrome (medido).
+    () => p.pedirLaGrande(true),
+  );
+  if (!toque) {
+    // Lo que quedaba sin resolver se resolvió entre la lectura y el toque: el toque siguiente sigue su camino.
+    if (sinResolver && camino !== "llave") return null;
+    pintarRevisando(btn, lp);
+    return Promise.resolve();
+  }
+  // El embudo de los sellos, como el camino de hoy: un sello que sale (no una pregunta por uno que ya salió).
+  if (!soloPregunta) contarEnElEmbudo("seal_sent", { network: network.name === "mainnet" ? "mainnet" : "testnet" });
+  // Mientras el sistema pide el desbloqueo: la lista no se toca y el botón lo dice.
+  selloEnCurso = true;
+  const quien = persona();
+  p.cerrarLista(true);
+  p.marcarSellado(true);
+  delete btn.dataset.i;
+  btn.disabled = true;
+  btn.textContent = lp.texto(soloPregunta ? "llRevisando" : "llDesbloquea");
+  const estado = document.getElementById("seal-status");
+  if (estado) {
+    estado.style.display = "block";
+    estado.className = "txstatus";
+    estado.textContent = lp.texto(soloPregunta ? "llComprobandoSello" : "llEsperandoDesbloqueo");
+  }
+  return seguir(toque, lista, names, prize, numWinners, ts, lp, acciones, p, btn, soloPregunta, quien);
+}
+
+/**
+ * La lista de la página quedó sin resolver con la llave (F3-incierto: no se sabe si se selló, o ajeno: pudo quedar sellada): la
+ * lista sigue cerrada hasta saberlo, y el botón de sellar NO queda apagado: dice Probar de nuevo, con la línea de qué pasó, y su
+ * toque pregunta por la ruta 9 (con la línea Comprobando). Nunca una página sin una acción.
+ */
+let estadoSinResolver: IntentoSinResolver | null = null;
+
+/**
+ * Lo que quedó sin resolver en esta página: la lista, el fallo, desde cuándo y, en F3-incierto, hasta cuándo ese sello todavía
+ * puede entrar (para decir cuánto falta para poder saberlo).
+ */
+interface IntentoSinResolver {
+  huella: string;
+  fallo: "F3-incierto" | "ajeno";
+  desde: number;
+  hasta?: number;
+}
+
+/**
+ * Lo que quedó sin resolver en esta página lo resolvió otra pestaña: si en Mis sorteos está esta lista (la misma huella) sellada
+ * desde entonces (el sello guardado vive 30 horas), sin sortear la página la retoma con el premio y los ganadores de ESA entrada,
+ * como Mis sorteos con un sorteo sellado y sin sortear, y ya sorteada lo dice. El premio o los ganadores del formulario no
+ * cuentan: la otra pestaña pudo sellar la misma lista con otros. En los dos casos no se sella otra vez: serían dos sellos de la
+ * misma lista. Devuelve si la encontró. Sin Mis sorteos bajado, quien llama espera a que baje (`esperarMisSorteos`).
+ */
+function resueltaEnOtraPestana(intento: IntentoSinResolver, names: string[], p: PaginaDelSello): boolean {
+  const s = currentSession();
+  if (!s || !historia) return false;
+  const desde = intento.desde - VIDA_DEL_PENDIENTE_MS;
+  // La más nueva que coincide.
+  const sellada = historia
+    .historyOf(s.address)
+    .filter((e) => e.listHash === intento.huella && e.id !== undefined && !e.sinSello && e.sealedAt * 1000 >= desde)
+    .sort((x, y) => y.sealedAt - x.sealedAt)[0];
+  if (!sellada) return false;
+  hideTxStatus("seal-status");
+  const sorteada = (sellada.winners?.length ?? 0) > 0 || (sellada.winnerIdx?.length ?? 0) > 0;
+  if (!sorteada) {
+    // La lista es la de la página (la misma huella), aunque Mis sorteos la haya traído de la cadena sin los nombres.
+    p.retomarSellada({ ...sellada, names: sellada.names?.length ? sellada.names : names });
+    return true;
+  }
+  // Ya sorteada: se dice, la lista se abre y el botón vuelve. Otro toque sella, a propósito.
+  p.cerrarLista(false);
+  const btn = document.getElementById("btn-freeze") as HTMLButtonElement | null;
+  if (btn) {
+    btn.disabled = false;
+    btn.dataset.i = claveDeSellar();
+    btn.textContent = t(btn.dataset.i);
+  }
+  const estado = document.getElementById("seal-status");
+  const lp = laLlave();
+  if (estado && lp) {
+    estado.style.display = "block";
+    estado.className = "txstatus";
+    estado.textContent = lp.texto("llYaSorteada");
+  }
+  return true;
+}
+
+/** El botón de sellar con la lista sin resolver: encendido, Probar de nuevo y la línea de qué pasó (con cuánto falta, si se sabe). */
+function pintarSinResolver(btn: HTMLButtonElement, lp: LlaveDeLaPagina, e: { fallo: "F3-incierto" | "ajeno"; hasta?: number }): void {
+  delete btn.dataset.llave;
+  delete btn.dataset.i;
+  btn.disabled = false;
+  btn.textContent = lp.texto("llProbarDeNuevo");
+  const estado = document.getElementById("seal-status");
+  if (estado) {
+    estado.style.display = "block";
+    estado.className = "txstatus";
+    estado.textContent = lp.lineaSinResolver(e.fallo, e.hasta);
+  }
+}
+
+/** El desbloqueo de este toque terminó sin la pantalla completa puesta y sin gesto para pedirla. */
+let grandeSinGesto = false;
+
+/**
+ * La espera en grande al quedar sellada, si la página la quiere, y la pantalla completa ya si el toque todavía vale (y no está
+ * puesta). Si la quiere y el gesto ya no vale, la pide el primer toque en la espera (`grandeSinGesto`).
+ */
+function pedirLaGrandeAhora(p: PaginaDelSello): void {
+  const yaEnPantalla = typeof document !== "undefined" && !!document.fullscreenElement;
+  const vivo = gestoVivo();
+  const quiere = p.pedirLaGrande(!yaEnPantalla && vivo);
+  grandeSinGesto = quiere && !yaEnPantalla && !vivo;
+}
+
+/** Si el toque de la persona todavía vale como gesto (sin la API, se supone que no: lo recupera el primer toque en la espera). */
+function gestoVivo(): boolean {
+  return typeof navigator !== "undefined" && (navigator as { userActivation?: { isActive?: boolean } }).userActivation?.isActive === true;
+}
+/** El oyente del primer toque que sigue esperando, para no dejar dos. */
+let alPrimerToque: (() => void) | null = null;
+
+/**
+ * La pantalla completa de la espera en grande, en el primer toque siguiente: como el camino de hoy, se pide dentro de un gesto
+ * (`pedirPantallaCompleta`, que respeta si la persona la soltó antes). Con la llave se pide en el toque de sellar, justo después
+ * de pedir el desbloqueo; si el navegador no la dio (o pedir la llave le gastó el gesto), el primer toque de la persona en la
+ * espera la recupera. Una sola vez. El oyente va en la burbuja del documento, después de los de la espera: si ese toque la
+ * cerró ("Volver a la página"), la espera ya no está y no se pide nada.
+ */
+export function completaAlPrimerToque(): void {
+  if (typeof document === "undefined" || document.fullscreenElement) return;
+  if (alPrimerToque) document.removeEventListener("click", alPrimerToque);
+  const alTocar = (): void => {
+    document.removeEventListener("click", alTocar);
+    if (alPrimerToque === alTocar) alPrimerToque = null;
+    if (document.querySelector(".espera") && !document.fullscreenElement) pedirPantallaCompleta();
+  };
+  alPrimerToque = alTocar;
+  document.addEventListener("click", alTocar);
+}
+
+/**
+ * Este sorteo cuenta: la confirmación de la primera vez en Oficial, como la del camino de hoy (los mismos textos y salidas). Sellar
+ * vuelve a tocar Sellar la lista en este mismo clic, así el desbloqueo se pide con este gesto. Practicar en Prueba pasa a Prueba.
+ * Cerrarla no hace nada.
+ */
+function confirmarElPrimerOficial(p: PaginaDelSello): void {
+  const dlg = abrirDialogo({ titulo: t("firstOfficialTitle") });
+  const cuerpo = document.createElement("p");
+  cuerpo.textContent = t("firstOfficialBody");
+  dlg.cuerpo.appendChild(cuerpo);
+  const sellar = botonPrincipal(t("firstOfficialSeal"));
+  sellar.addEventListener("click", () => {
+    marcarPrimerOficial();
+    dlg.cerrar();
+    p.sellar();
+  });
+  const aPrueba = document.createElement("button");
+  aPrueba.type = "button";
+  aPrueba.className = "mini ghost";
+  aPrueba.textContent = t("firstOfficialToTest");
+  aPrueba.addEventListener("click", () => {
+    dlg.cerrar();
+    pasarAModo("testnet");
+  });
+  dlg.pie.append(sellar, aPrueba);
+}
+
+/** La clave contable de un fallo de la llave (la lista cerrada de `errorContable`). */
+function errorDelFallo(fallo: string): string {
+  if (fallo === "F1") return "userRejected";
+  if (fallo === "F6") return "roundTooSoon";
+  if (fallo === "F3-incierto" || fallo === "ajeno") return "unconfirmed";
+  return "unknown";
+}
+
+async function seguir(
+  toque: ReturnType<LlaveDeLaPagina["tocarSellar"]> & object,
+  lista: Parameters<LlaveDeLaPagina["seguirSello"]>[1],
+  names: string[],
+  prize: string,
+  numWinners: number,
+  ts: number,
+  lp: LlaveDeLaPagina,
+  acciones: AccionesDeLaPagina,
+  p: PaginaDelSello,
+  btn: HTMLButtonElement,
+  soloPregunta: boolean,
+  quien: string | null,
+): Promise<void> {
+  let fin: Awaited<ReturnType<LlaveDeLaPagina["seguirSello"]>>;
+  try {
+    const r = await toque;
+    fin = await lp.seguirSello(r, lista, (intento) => resolverSelloEnLaRed(intento, (step) => (btn.textContent = stepLabel(step))));
+  } catch {
+    // Algo que no se esperaba después de pedir el desbloqueo: no se sabe si salió. El pendiente guardado pregunta la próxima vez.
+    fin = { tipo: "fallo", fallo: "F3-incierto" };
+  } finally {
+    selloEnCurso = false;
+  }
+  if (fin.tipo === "sellado") {
+    estadoSinResolver = null;
+    showTxStatus("seal-status", "confirmed", fin.hash);
+    // Un sello retomado (uno guardado, de un toque anterior) quedó con SU cantidad de ganadores, SU premio y SU hora, no con el
+    // formulario de ahora: se anota así y los campos vuelven a eso, como el camino de hoy con un sello retomado. El premio es el
+    // que escribió la persona (la meta es lo sellado, recortado o con el nombre de siempre si estaba vacío).
+    const ganadores = fin.retomado ? fin.retomado.ganadores : numWinners;
+    const premio = fin.retomado ? (fin.retomado.premio ?? fin.retomado.meta) : prize;
+    const cuando = fin.retomado ? Math.floor(fin.retomado.desde / 1000) : ts;
+    if (fin.retomado && (premio !== prize || ganadores !== numWinners)) p.reponerCampos(premio, ganadores);
+    // Que se selló con la llave: el sorteo de esta lista no pasa por las compuertas de la cuenta del proveedor (`draw.ts`), también
+    // después de recargar o desde otra pestaña.
+    const red = network.name === "mainnet" ? "mainnet" : "testnet";
+    anotarSelladoConLlave(red, network.contractId ?? "", String(fin.raffleId), Date.now(), almacenDelNavegador());
+    anotarMisCuentas(red, quien, [fin.sello.cuenta], almacenDelNavegador());
+    // Un toque que solo preguntaba: ahora que se sabe que quedó sellada, la espera en grande se abre como al sellar, con la pantalla
+    // completa si el toque todavía vale (si no, la pide el primer toque en la espera).
+    if (soloPregunta) pedirLaGrandeAhora(p);
+    p.alQuedarSellada({ names, hash: lista.huellaHex, prize: premio, numWinners: ganadores, round: fin.sello.ronda, ts: cuando, raffleId: fin.raffleId, cuenta: fin.sello.cuenta, ...(quien ? { quien } : {}), ...(fin.hash ? { sealTx: fin.hash } : {}) });
+    if (grandeSinGesto) completaAlPrimerToque();
+    return;
+  }
+  // No quedó sellada (o no se sabe): el botón vuelve, y la lista se reabre solo si se sabe que no se selló.
+  p.marcarMandando(false);
+  p.marcarSellado(false);
+  p.soltarLoPedido();
+  hideTxStatus("seal-status");
+  btn.disabled = false;
+  btn.dataset.i = claveDeSellar();
+  btn.textContent = t(btn.dataset.i);
+  if (fin.tipo === "revisando") {
+    estadoSinResolver = null;
+    p.cerrarLista(false);
+    pintarRevisando(btn, lp);
+    return;
+  }
+  contarEnElEmbudo("seal_failed", { network: network.name === "mainnet" ? "mainnet" : "testnet", error: errorContable(errorDelFallo(fin.fallo)) });
+  if (fin.fallo === "F3-incierto" || fin.fallo === "ajeno") {
+    // Si entró, figura en el contrato a nombre de esta cuenta: con ella anotada, Mis sorteos lo encuentra al volver a abrir la página,
+    // aunque la persona deje de usar este aparato.
+    const deEste = persona() === quien ? lp.cuentaDeEsteAparato() : null;
+    if (deEste) anotarMisCuentas(network.name === "mainnet" ? "mainnet" : "testnet", quien, [deEste.cuenta], almacenDelNavegador());
+    // La lista sigue cerrada hasta saber en qué quedó, pero el botón no se apaga: pregunta por la ruta 9 (y si no contesta, la red).
+    estadoSinResolver = { huella: lista.huellaHex, fallo: fin.fallo, desde: Date.now(), ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}) };
+    p.cerrarLista(true);
+    pintarSinResolver(btn, lp, estadoSinResolver);
+  } else {
+    estadoSinResolver = null;
+    p.cerrarLista(false);
+  }
+  lp.mostrarFallo(fin.fallo, acciones, fin.hasta !== undefined ? { hasta: fin.hasta } : {});
+}
+
+/**
+ * La parte de la llave en el panel de la cuenta (`account.ts`, detrás del literal de la bandera): solo si el módulo ya está y
+ * este aparato sella con la llave. Va después de la sección de la red y el saldo.
+ */
+export function llaveEnElPanel(cuerpo: HTMLElement): void {
+  const lp = laLlave();
+  if (!lp || !lp.cuentaDeEsteAparato()) return;
+  const lugar = document.createElement("div");
+  lugar.className = "ll-panel-lugar";
+  const primera = cuerpo.querySelector(".acct-sec");
+  if (primera) primera.after(lugar);
+  else cuerpo.prepend(lugar);
+  const acciones = accionesSinLista(document.getElementById("btn-freeze"));
+  lp.panel(lugar, { ...acciones, salidas: { cerrarSesion: acciones.salidas.cerrarSesion } });
+}

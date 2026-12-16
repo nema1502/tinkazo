@@ -190,4 +190,35 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     const despues = qrsGrandes().at(-1) ?? "";
     expect(((await decodeFragment(new URL(despues).hash)) as { dtx?: string }).dtx).toBe(TX);
   });
+
+  it("si lo graba la llave de quien organiza y tarda, la línea de que tarda va separada de la de que se está guardando", async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    const g = { avisar: null as null | ((tarda: boolean) => void) };
+    vi.doMock("./llave-grabar", () => ({
+      grabarConLlave: () => new Promise(() => undefined),
+      escucharLaTardanza: (_id: bigint, fn: (tarda: boolean) => void) => {
+        g.avisar = fn;
+        return () => undefined;
+      },
+      textoDeLaTardanza: async () => "Está tardando más de lo normal. Dejá esta pantalla abierta.",
+      textoAlNoGuardar: async () => null,
+    }));
+    try {
+      const { draw } = await sellarEnGrande();
+      const { app } = await import("../state");
+      if (app.frozen) app.frozen.selladaConLlave = true;
+      void draw();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+      h.fin?.();
+      await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando el sorteo/));
+      await vi.waitFor(() => expect(g.avisar).not.toBeNull());
+      g.avisar?.(true);
+      // La pantalla grande junta los textos de la caja: con un espacio en el medio, no pegados.
+      await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(`${String(T.es.grabGuardando)} Está tardando más de lo normal. Dejá esta pantalla abierta.`));
+      expect(h.drawOnChain).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("./llave-grabar");
+      vi.unstubAllEnvs();
+    }
+  });
 });

@@ -24,6 +24,7 @@
     "check:escritura": "node scripts/check-escritura.mjs",
     "check:verificacion": "node scripts/check-verificacion.mjs",
     "check:sin-prueba-de-llave": "node scripts/check-sin-prueba-de-llave.mjs dist",
+    "check:tipos-llave": "node workers/patrocinio/tipos-llave.mjs",
     "recorrido:llave": "node scripts/recorrido-llave.mjs",
     "preflight:mainnet": "node scripts/preflight-mainnet.mjs",
     "audit:game": "node scripts/audit-game.mjs",
@@ -35,7 +36,8 @@
     "audit:palabras": "node scripts/audit-palabras.mjs",
     "audit:todo": "node scripts/audit-todo.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "metricas:cadena": "node scripts/metricas-cadena.mjs"
+    "metricas:cadena": "node scripts/metricas-cadena.mjs",
+    "metricas:costos": "node scripts/metricas-cadena.mjs --costos --red mainnet"
   },
   "engines": {
     "node": ">=24 <25"

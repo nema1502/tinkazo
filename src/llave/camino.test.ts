@@ -1,0 +1,130 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { aparatoSirveParaLaLlave, caminoDeSello, type DatosDelCamino } from "./camino";
+import { revisarAparato, tipoDeAparato, type Aparato } from "./dispositivo";
+
+/** Si el aparato puede sellar con la llave, y por qué camino sella cada persona. */
+
+const IPHONE_SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+const IPHONE_INSTAGRAM = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 300.0.0";
+const ANDROID_CHROME = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const WINDOWS_CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+
+const conAutenticador = (puede: boolean | "lanza") => ({
+  isUserVerifyingPlatformAuthenticatorAvailable: () => (puede === "lanza" ? Promise.reject(new Error("x")) : Promise.resolve(puede)),
+});
+
+describe("el aparato", () => {
+  it("celular o compu", () => {
+    expect(tipoDeAparato(IPHONE_SAFARI)).toBe("celular");
+    expect(tipoDeAparato(ANDROID_CHROME)).toBe("celular");
+    expect(tipoDeAparato(WINDOWS_CHROME)).toBe("compu");
+    expect(tipoDeAparato(IPAD, 5)).toBe("celular");
+    expect(tipoDeAparato(IPAD, 0)).toBe("compu");
+  });
+
+  it("en el navegador de una app no puede, sin preguntar nada", async () => {
+    let preguntado = false;
+    const r = await revisarAparato({
+      ua: IPHONE_INSTAGRAM,
+      clave: {
+        isUserVerifyingPlatformAuthenticatorAvailable: () => {
+          preguntado = true;
+          return Promise.resolve(true);
+        },
+      },
+    });
+    expect(r).toEqual({ enApp: true, puedeSellar: false, tipo: "celular" });
+    expect(preguntado).toBe(false);
+  });
+
+  it("sin WebAuthn, sin autenticador del aparato o si la pregunta falla: no puede", async () => {
+    expect(await revisarAparato({ ua: WINDOWS_CHROME })).toEqual({ enApp: false, puedeSellar: false, tipo: "compu" });
+    expect(await revisarAparato({ ua: WINDOWS_CHROME, clave: conAutenticador(false) })).toMatchObject({ puedeSellar: false });
+    expect(await revisarAparato({ ua: ANDROID_CHROME, clave: conAutenticador("lanza") })).toMatchObject({ puedeSellar: false });
+    expect(await revisarAparato({ ua: ANDROID_CHROME, clave: conAutenticador(true) })).toEqual({ enApp: false, puedeSellar: true, tipo: "celular" });
+    expect(await revisarAparato({ ua: IPHONE_SAFARI, clave: conAutenticador(true), pantallaDeInicio: true })).toMatchObject({ enApp: false, puedeSellar: true });
+  });
+});
+
+describe("caminoDeSello", () => {
+  const puede: Aparato = { enApp: false, puedeSellar: true, tipo: "celular" };
+  const base: DatosDelCamino = {
+    redDeLaLlave: "mainnet",
+    seOfreceAca: true,
+    redDeLaPagina: "mainnet",
+    ingreso: "google",
+    cuentaEnEsteAparato: false,
+    aparato: puede,
+    cuentaDelProveedorActiva: false,
+    yaSello: false,
+    ahoraNo: false,
+  };
+
+  it("la persona nueva con Google, en un aparato que puede: se pide preparar el aparato", () => {
+    expect(caminoDeSello(base)).toBe("pedir-aparato");
+  });
+
+  it("con su cuenta ya sembrada en este aparato: sella con la llave", () => {
+    expect(caminoDeSello({ ...base, cuentaEnEsteAparato: true })).toBe("llave");
+    // Aunque ya selle con el proveedor o haya elegido Ahora no: el aparato ya está preparado.
+    expect(caminoDeSello({ ...base, cuentaEnEsteAparato: true, cuentaDelProveedorActiva: true, ahoraNo: true })).toBe("llave");
+  });
+
+  it("con la cuenta sembrada, dentro de una app gana la salida de la app (F2a), y en un aparato que no puede no es la llave", () => {
+    const sembrada = { ...base, cuentaEnEsteAparato: true };
+    // El navegador de una app: copiar el enlace y abrirlo en el navegador, también si ya sella con el proveedor.
+    expect(caminoDeSello({ ...sembrada, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } })).toBe("salir-de-la-app");
+    expect(caminoDeSello({ ...sembrada, aparato: { enApp: true, puedeSellar: true, tipo: "celular" } })).toBe("salir-de-la-app");
+    expect(caminoDeSello({ ...sembrada, cuentaDelProveedorActiva: true, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } })).toBe("salir-de-la-app");
+    // Un aparato que ya no puede sellar (sin bloqueo de pantalla), o que todavía no se miró: el camino de hoy.
+    expect(caminoDeSello({ ...sembrada, aparato: { ...puede, puedeSellar: false } })).toBe("proveedor");
+    expect(caminoDeSello({ ...sembrada, aparato: null })).toBe("proveedor");
+    // Sin la cuenta sembrada, en una app sigue el camino de hoy: no hay llave que salir a buscar.
+    expect(caminoDeSello({ ...base, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } })).toBe("proveedor");
+  });
+
+  it("el camino y la precarga miran el aparato con la misma función: la llave nunca queda en un aparato donde no se baja el módulo", () => {
+    const aparatos: Array<Aparato | null> = [null, puede, { ...puede, puedeSellar: false }, { ...puede, enApp: true }, { enApp: true, puedeSellar: false, tipo: "compu" }];
+    for (const aparato of aparatos) {
+      for (const cuentaEnEsteAparato of [true, false]) {
+        const camino = caminoDeSello({ ...base, aparato, cuentaEnEsteAparato });
+        const nombre = `${JSON.stringify(aparato)} ${cuentaEnEsteAparato}`;
+        if (camino === "llave" || camino === "pedir-aparato") expect(aparatoSirveParaLaLlave(aparato), nombre).toBe(true);
+        else expect(camino === "proveedor" || camino === "salir-de-la-app", nombre).toBe(true);
+      }
+    }
+    expect(aparatoSirveParaLaLlave(puede)).toBe(true);
+    expect(aparatoSirveParaLaLlave(null)).toBe(false);
+    expect(aparatoSirveParaLaLlave({ ...puede, enApp: true })).toBe(false);
+    expect(aparatoSirveParaLaLlave({ ...puede, puedeSellar: false })).toBe(false);
+    // La precarga usa esa misma función (no una copia de la condición).
+    const carga = readFileSync(new URL("./carga.ts", import.meta.url), "utf8");
+    expect(carga).toContain("aparatoSirveParaLaLlave(condiciones.aparato)");
+    expect(carga).not.toMatch(/aparato\.enApp|aparato\.puedeSellar/);
+  });
+
+  it("nunca ofrece la llave a quien entró con Varial, con la cuenta de prueba o con el correo del proveedor", () => {
+    for (const ingreso of ["varial", "prueba", "correo", null] as const) {
+      expect(caminoDeSello({ ...base, ingreso }), String(ingreso)).toBe("proveedor");
+      expect(caminoDeSello({ ...base, ingreso, cuentaEnEsteAparato: true }), String(ingreso)).toBe("proveedor");
+    }
+  });
+
+  it("sin la llave en el armado, fuera de su página o en la otra red: el camino de hoy", () => {
+    expect(caminoDeSello({ ...base, redDeLaLlave: null })).toBe("proveedor");
+    expect(caminoDeSello({ ...base, seOfreceAca: false })).toBe("proveedor");
+    expect(caminoDeSello({ ...base, redDeLaPagina: "testnet" })).toBe("proveedor");
+    expect(caminoDeSello({ ...base, redDeLaPagina: "testnet", cuentaEnEsteAparato: true })).toBe("proveedor");
+  });
+
+  it("quien ya sella con el proveedor, ya selló, eligió Ahora no o está en un aparato que no puede: el camino de hoy", () => {
+    expect(caminoDeSello({ ...base, cuentaDelProveedorActiva: true })).toBe("proveedor");
+    expect(caminoDeSello({ ...base, yaSello: true })).toBe("proveedor");
+    expect(caminoDeSello({ ...base, ahoraNo: true })).toBe("proveedor");
+    expect(caminoDeSello({ ...base, aparato: null })).toBe("proveedor");
+    expect(caminoDeSello({ ...base, aparato: { ...puede, enApp: true } })).toBe("proveedor");
+    expect(caminoDeSello({ ...base, aparato: { ...puede, puedeSellar: false } })).toBe("proveedor");
+  });
+});

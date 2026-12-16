@@ -1,0 +1,334 @@
+import { describe, expect, it } from "vitest";
+import type { ResultadoDePreparar } from "./aparato";
+import { CODIGOS_DE_CEREMONIA } from "./ceremonia";
+import { MOTIVOS } from "./contrato-portero";
+import type { ResultadoDelToque, SelloFirmado } from "./desbloqueo";
+import { FALLOS, falloDePreparar, falloDelMotivo, falloDelToque, principalDelFallo, type Fallo } from "./fallos";
+import { TEXTOS_LLAVE } from "./textos";
+import { vistaDe, type Pantalla, type Vista } from "./vista";
+
+/**
+ * La vista de cada pantalla de la parte del aparato, sin DOM: una sola acción principal, lo que se dice de la lista en cada
+ * fallo, la regla del segundo fallo seguido, y de qué resultado sale cada fallo.
+ */
+
+const TODOS = Object.keys(FALLOS) as Fallo[];
+const IDIOMAS = ["es", "en"] as const;
+const APARATOS = ["celular", "compu"] as const;
+const SELLO: SelloFirmado = { cuenta: "C", func: "f", auth: "a", nonce: "1", vence: 10, ronda: 20 };
+
+/** Las principales que se ven: el botón principal, o el de Google en su lugar. Nunca las dos, nunca ninguna. */
+const principales = (v: Vista): number => (v.principal ? 1 : 0) + (v.google ? 1 : 0);
+
+describe("la vista de cada pantalla", () => {
+  const pantallas: Pantalla[] = [
+    { p: "P0a", proposito: "crear" },
+    { p: "P0a", proposito: "crear", otraVez: true },
+    { p: "P0a", proposito: "entrar", otraVez: true },
+    { p: "P0a", proposito: "perdida" },
+    { p: "P0" },
+    { p: "P2", fase: "corre" },
+    { p: "P2", fase: "probar" },
+    { p: "P2", fase: "casi-listo" },
+    { p: "P2", fase: "otra-pestana" },
+    { p: "P2b" },
+    { p: "P2b", corre: true },
+    { p: "P3", sorteos: 3, revision: "listo" },
+    { p: "P3", sorteos: null, revision: "revisando" },
+    { p: "huerfana", aviso: { nombreVisible: "Sorteos de Ana", motivo: "registro", creada: Date.UTC(2026, 11, 9, 14, 42), fin: "ab3F", id: "x" } },
+    { p: "ya-no-usa", fase: "confirmar" },
+    { p: "ya-no-usa", fase: "hecho" },
+    { p: "ya-no-usa", fase: "sin-conexion" },
+    { p: "ya-no-usa", fase: "ayuda" },
+    ...TODOS.flatMap((fallo): Pantalla[] => [
+      { p: "fallo", fallo, repetido: false },
+      { p: "fallo", fallo, repetido: true },
+    ]),
+  ];
+
+  it("cada pantalla tiene una sola acción principal, en los dos idiomas y para celular y compu", () => {
+    for (const p of pantallas)
+      for (const l of IDIOMAS)
+        for (const a of APARATOS) {
+          const v = vistaDe(p, l, a);
+          expect(principales(v), `${JSON.stringify(p)} ${l} ${a}`).toBe(1);
+          // Lo que se lee no queda vacío: un título (o el de P0a) y su texto.
+          if (v.titulo !== null) expect(v.titulo.trim().length, v.pantalla).toBeGreaterThan(0);
+          else expect(v.google, v.pantalla).not.toBeNull();
+          if (v.principal) expect(v.principal.texto.trim().length, v.pantalla).toBeGreaterThan(0);
+          if (v.secundario) expect(v.secundario.accion, v.pantalla).not.toBe(v.principal?.accion);
+        }
+  });
+
+  it("todo fallo dice si la lista se selló, y lo dice en la línea", () => {
+    for (const fallo of TODOS)
+      for (const l of IDIOMAS) {
+        const v = vistaDe({ p: "fallo", fallo, repetido: false }, l, "celular");
+        expect(v.lista, fallo).toBe(FALLOS[fallo].lista);
+        const linea = v.lineas.join(" ");
+        if (v.lista === "no-sellada") expect(linea.startsWith(TEXTOS_LLAVE[l].llNoSeSello), `${l} ${fallo}`).toBe(true);
+        if (v.lista === "no-se-sabe") expect(linea, `${l} ${fallo}`).toBe(TEXTOS_LLAVE[l].llF3InciertoLinea);
+        if (v.lista === "pudo-quedar") expect(linea, `${l} ${fallo}`).toBe(TEXTOS_LLAVE[l].llAjenoLinea);
+      }
+  });
+
+  it("al segundo fallo seguido de lo mismo, la principal pasa a Sellar de otra forma y lo de antes queda de texto", () => {
+    for (const fallo of ["F1", "F3", "F6", "no-se-pudo"] as const) {
+      const primero = vistaDe({ p: "fallo", fallo, repetido: false }, "es", "celular");
+      const segundo = vistaDe({ p: "fallo", fallo, repetido: true }, "es", "celular");
+      expect(primero.principal?.accion, fallo).toBe("probar-de-nuevo");
+      expect(segundo.principal, fallo).toEqual({ accion: "otra-forma", texto: "Sellar de otra forma" });
+      expect(segundo.secundario, fallo).toEqual({ accion: "probar-de-nuevo", texto: "Probar de nuevo" });
+    }
+    // Los que ya ofrecen otra cosa no cambian.
+    for (const fallo of TODOS.filter((f) => !FALLOS[f].alSegundoOtraForma)) expect(principalDelFallo(fallo, true), fallo).toBe(FALLOS[fallo].principal);
+  });
+
+  it("nunca se ofrece preparar otro aparato como salida de un fallo, ni sellar de otra forma si la lista pudo quedar sellada", () => {
+    for (const fallo of TODOS)
+      for (const repetido of [false, true]) {
+        const v = vistaDe({ p: "fallo", fallo, repetido }, "es", "celular");
+        expect([v.principal?.accion, v.secundario?.accion], fallo).not.toContain("preparar");
+      }
+    const ajeno = vistaDe({ p: "fallo", fallo: "ajeno", repetido: true }, "es", "celular");
+    expect([ajeno.principal?.accion, ajeno.secundario?.accion]).not.toContain("otra-forma");
+    // Lo que no se sabe solo pregunta: nunca firma otra cosa ni sella de otra forma.
+    const incierto = vistaDe({ p: "fallo", fallo: "F3-incierto", repetido: true }, "es", "celular");
+    expect([incierto.principal?.accion, incierto.secundario?.accion]).toEqual(["preguntar", undefined]);
+  });
+
+  it("P3 dice cuántos sorteos oficiales hay solo con la cifra del portero, y Sellar la lista espera la revisión", () => {
+    expect(vistaDe({ p: "P3", sorteos: 3, revision: "listo" }, "es", "celular")).toMatchObject({ titulo: "Listo, este celular ya sella", lineas: ["Tenés 3 sorteos oficiales."], principal: { accion: "sellar", texto: "Sellar la lista" } });
+    expect(vistaDe({ p: "P3", sorteos: 1, revision: "listo" }, "en", "compu")).toMatchObject({ titulo: "Done, this computer can seal now", lineas: ["You have 1 official draw."] });
+    expect(vistaDe({ p: "P3", sorteos: null, revision: "listo" }, "es", "celular").lineas).toEqual([]);
+    expect(vistaDe({ p: "P3", sorteos: 0, revision: "listo" }, "es", "celular").lineas).toEqual([]);
+    expect(vistaDe({ p: "P3", sorteos: 3, revision: "revisando" }, "es", "celular").principal).toEqual({ accion: "sellar", texto: "Revisando…", ocupado: true, apagado: true });
+  });
+
+  it("P0, P2 y P2b hablan del celular o de la compu", () => {
+    expect(vistaDe({ p: "P0" }, "es", "celular")).toMatchObject({ titulo: "Prepará este celular para sellar", principal: { accion: "preparar", texto: "Preparar este celular" }, secundario: { accion: "ahora-no" } });
+    expect(vistaDe({ p: "P0" }, "es", "compu")).toMatchObject({ titulo: "Prepará esta compu para sellar", principal: { texto: "Preparar esta compu" } });
+    expect(vistaDe({ p: "P0" }, "en", "celular")).toMatchObject({ titulo: "Set up this phone to seal", principal: { texto: "Set up this phone" }, secundario: { texto: "Not now" } });
+    expect(vistaDe({ p: "P2", fase: "corre" }, "es", "celular").principal).toMatchObject({ ocupado: true, apagado: true, texto: "Preparando…" });
+    expect(vistaDe({ p: "P2", fase: "probar" }, "es", "celular").principal).toEqual({ accion: "seguir-creacion", texto: "Probar de nuevo" });
+    expect(vistaDe({ p: "P2", fase: "casi-listo" }, "es", "celular")).toMatchObject({ lineas: ["Falta un último paso de nuestro lado. No tenés que desbloquear de nuevo."], principal: { accion: "volver-a-comprobar" } });
+    expect(vistaDe({ p: "P2b" }, "es", "compu")).toMatchObject({ titulo: "Esta compu ya tiene tu llave", principal: { accion: "usar-llave", texto: "Usar esta llave" } });
+  });
+
+  it("P0a lleva su título en la cabeza del armazón, ofrece Ahora no solo en la oferta, y F7 dice por qué", () => {
+    expect(vistaDe({ p: "P0a", proposito: "crear" }, "es", "celular")).toMatchObject({ pantalla: "P0a", titulo: "Confirmá que sos vos", lineas: ["Elegí tu cuenta de Google."], google: "crear", principal: null, secundario: { accion: "ahora-no" } });
+    expect(vistaDe({ p: "P0a", proposito: "perdida" }, "es", "celular").secundario).toBeNull();
+    const f7 = vistaDe({ p: "P0a", proposito: "entrar", otraVez: true }, "es", "celular");
+    expect(f7).toMatchObject({ pantalla: "F7", titulo: "Confirmá que sos vos", google: "entrar", lista: "no-sellada", principal: null });
+    expect(f7.lineas).toEqual(["La lista no se selló. Pasó mucho tiempo. Elegí tu cuenta de Google de nuevo."]);
+  });
+
+  it("la llave que sobra se nombra con su hora y el final de su credencial, sin nada más", () => {
+    const v = vistaDe({ p: "huerfana", aviso: { nombreVisible: "Sorteos de Ana", motivo: "registro", creada: new Date(2026, 11, 9, 10, 42).getTime(), fin: "ab3F", id: "x" } }, "es", "celular");
+    expect(v.lineas[0]).toBe("Quedó en este aparato una llave que no sirve, con el nombre Sorteos de Ana.");
+    expect(v.lineas[1]).toMatch(/^Es la de las 10:42, termina en ab3F\./u);
+    expect(vistaDe({ p: "huerfana", aviso: { nombreVisible: "Your draws", motivo: "registro", id: "x" } }, "en", "celular").lineas).toHaveLength(1);
+  });
+
+  it("F2a copia el enlace y lo dice, con Sellar de otra forma de texto", () => {
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false }, "es", "celular")).toMatchObject({ principal: { accion: "copiar-enlace" }, secundario: { accion: "otra-forma" }, estado: null });
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiado: true }, "es", "celular").estado).toBe("Copiado. Pegalo en Chrome o Safari.");
+  });
+});
+
+describe("de qué resultado sale cada fallo", () => {
+  it("cada motivo del contrato tiene su fallo, y los que la persona no arregla van a ayuda", () => {
+    const esperados: Partial<Record<string, Fallo>> = {
+      "sin-sorteos": "F8",
+      "cupo-mes": "F4b-mes",
+      bolsa: "F4b",
+      "tope-crear": "F4a",
+      "ronda-cerca": "F6",
+      "firma-vieja": "F6",
+      vencimiento: "F6",
+      "llave-perdida": "F5b",
+      "llave-desconocida": "F5b",
+      "cuenta-alterada": "F5b",
+      firma: "F5",
+      apagado: "apagada",
+      "no-existe": "apagada",
+      archivado: "apagada",
+      token: "F7",
+      sesion: "F7",
+      ocupado: "F3",
+      red: "F3",
+      interno: "F3",
+      bloqueada: "ayuda",
+      fallaria: "ayuda",
+      "no-permitida": "ayuda",
+      "de-otra-persona": "ayuda",
+    };
+    for (const m of MOTIVOS) {
+      const f = falloDelMotivo(m);
+      expect(FALLOS[f], m).toBeDefined();
+      if (esperados[m]) expect(f, m).toBe(esperados[m]);
+    }
+    expect(falloDelMotivo("tope-persona", { que: "activas" })).toBe("F4c");
+    expect(falloDelMotivo("tope-persona", { que: "dia" })).toBe("F4a");
+    expect(falloDelMotivo("tope-persona", { que: "30d" })).toBe("F4a");
+  });
+
+  it("preparar: cada desenlace a su pantalla", () => {
+    const casos: Array<[ResultadoDePreparar, Fallo | null]> = [
+      [{ tipo: "ya-tiene" }, null],
+      [{ tipo: "preparando" }, null],
+      [{ tipo: "no-se-registro", codigo: "cancelada" }, "F1"],
+      [{ tipo: "no-se-registro", codigo: "desbloqueo" }, "F1"],
+      [{ tipo: "no-se-registro", codigo: "no-puede" }, "F2b"],
+      // Lo que el aparato dio y no sirve no culpa al bloqueo (F2c), y elegir otra llave es probar de nuevo (F1).
+      [{ tipo: "no-se-registro", codigo: "credencial-larga" }, "F2c"],
+      [{ tipo: "no-se-registro", codigo: "llave" }, "F2c"],
+      [{ tipo: "no-se-registro", codigo: "registro" }, "F2c"],
+      [{ tipo: "no-se-registro", codigo: "otra-credencial" }, "F1"],
+      [{ tipo: "no-se-registro", codigo: "rp" }, "apagada"],
+      [{ tipo: "rechazada", motivo: "tope-persona", salida: "otra-forma", tope: { que: "activas" } }, "F4c"],
+      [{ tipo: "rechazada", motivo: "tope-persona", salida: "otra-forma", tope: { que: "dia" } }, "F4a"],
+      [{ tipo: "rechazada", motivo: "tope-crear", salida: "otra-forma" }, "F4a"],
+      [{ tipo: "rechazada", motivo: "bolsa", salida: "otra-forma" }, "F4a"],
+      [{ tipo: "rechazada", motivo: "token", salida: "entrar" }, "F7"],
+      [{ tipo: "rechazada", motivo: "token", salida: "otra-forma" }, "apagada"],
+      [{ tipo: "rechazada", motivo: "perdida", salida: "ayuda" }, "F5b"],
+      [{ tipo: "rechazada", motivo: "rechazada", salida: "reintentar" }, "no-se-pudo"],
+      [{ tipo: "rechazada", motivo: "ocupado", salida: "reintentar" }, "F3"],
+      [{ tipo: "rechazada", motivo: "fallo-en-red", salida: "otra-forma" }, "no-se-pudo"],
+      [{ tipo: "no-se-comprobo", motivo: "creacion-sal" }, "F5"],
+      [{ tipo: "alterada", motivo: "dos-reglas" }, "F5b"],
+      [{ tipo: "sin-respuesta", detalle: "nacimiento" }, "F3"],
+      [{ tipo: "otro-camino", motivo: "sin-almacen" }, "sin-almacen"],
+      [{ tipo: "otro-camino", motivo: "otra-cuenta" }, "otra-cuenta"],
+    ];
+    for (const [r, f] of casos) expect(falloDePreparar(r), JSON.stringify(r)).toBe(f);
+    // Todo código de la ceremonia cae en algún lado.
+    for (const codigo of CODIGOS_DE_CEREMONIA) expect(falloDePreparar({ tipo: "no-se-registro", codigo }), codigo).not.toBeNull();
+  });
+
+  it("el toque de sellar: cada desenlace a su pantalla, y lo que siguió no es un fallo", () => {
+    const casos: Array<[ResultadoDelToque, Fallo | null]> = [
+      [{ tipo: "revisando" }, null],
+      [{ tipo: "sellado", sorteo: "7", sello: SELLO }, null],
+      [{ tipo: "enviado", hash: "h", sello: SELLO }, null],
+      [{ tipo: "en-curso", nonce: "2", hash: "h", sello: SELLO }, null],
+      [{ tipo: "no-se-desbloqueo", codigo: "cancelada" }, "F1"],
+      [{ tipo: "no-se-desbloqueo", codigo: "no-puede" }, "F2b"],
+      [{ tipo: "no-se-desbloqueo", codigo: "otra-credencial" }, "F1"],
+      [{ tipo: "no-se-desbloqueo", codigo: "registro" }, "F2c"],
+      [{ tipo: "no-se-comprobo", motivo: "firma" }, "F5"],
+      // El navegador no dejó guardar el sello antes de mandarlo: es la pantalla de este navegador, no la de comprobar el aparato.
+      [{ tipo: "no-se-comprobo", motivo: "sin-almacen" }, "sin-almacen"],
+      [{ tipo: "ajeno", sello: SELLO }, "ajeno"],
+      [{ tipo: "rechazado", motivo: "sin-sorteos", salida: "otra-forma", sello: SELLO }, "F8"],
+      [{ tipo: "rechazado", motivo: "bolsa", salida: "otra-forma", sello: SELLO }, "F4b"],
+      [{ tipo: "rechazado", motivo: "cupo-mes", salida: "esperar", sello: SELLO }, "F4b-mes"],
+      [{ tipo: "rechazado", motivo: "ronda-cerca", salida: "reintentar", sello: SELLO }, "F6"],
+      [{ tipo: "rechazado", motivo: "cuenta-alterada", salida: "otra-forma", sello: SELLO }, "F5b"],
+      [{ tipo: "rechazado", motivo: "fallo", salida: "reintentar", sello: SELLO }, "no-se-pudo"],
+      [{ tipo: "rechazado", motivo: "ocupado", salida: "reintentar", sello: SELLO }, "F3"],
+      [{ tipo: "no-entro", sello: SELLO }, "no-se-pudo"],
+      [{ tipo: "tiempo", sello: SELLO }, "F6"],
+      [{ tipo: "incierto", sello: SELLO }, "F3-incierto"],
+    ];
+    for (const [r, f] of casos) expect(falloDelToque(r), JSON.stringify(r)).toBe(f);
+  });
+});
+
+describe("lo que dicen F2b, F2c, F4c y F5b-perdida", () => {
+  it("F2b dice que falta el bloqueo, F2c no culpa al bloqueo, y los dos ofrecen sellar de otra forma", () => {
+    for (const l of IDIOMAS)
+      for (const a of APARATOS) {
+        const b = vistaDe({ p: "fallo", fallo: "F2b", repetido: false }, l, a);
+        const c = vistaDe({ p: "fallo", fallo: "F2c", repetido: false }, l, a);
+        expect(b.lineas.join(" ")).toMatch(l === "es" ? /bloqueo/u : /lock/u);
+        expect(c.lineas.join(" ")).not.toMatch(/bloqueo|huella|lock|fingerprint/iu);
+        expect(c.principal?.accion).toBe("otra-forma");
+      }
+  });
+
+  it("F4c no promete marcar un aparato desde la cuenta (desde acá no se puede): usá uno de ellos o sellá de otra forma", () => {
+    for (const l of IDIOMAS) {
+      const v = vistaDe({ p: "fallo", fallo: "F4c", repetido: false }, l, "celular");
+      expect(v.lineas.join(" ")).not.toMatch(/marc|mark|tu cuenta|your account/iu);
+      expect(v.principal?.accion).toBe("otra-forma");
+    }
+  });
+
+  it("F5b-perdida ofrece preparar este aparato otra vez, con Sellar de otra forma de texto", () => {
+    expect(vistaDe({ p: "fallo", fallo: "F5b-perdida", repetido: false }, "es", "compu")).toMatchObject({
+      lista: "no-sellada",
+      principal: { accion: "preparar-aparato", texto: "Preparar esta compu" },
+      secundario: { accion: "otra-forma", texto: "Sellar de otra forma" },
+    });
+  });
+
+  it("F2a: copiado lo dice, y si no se pudo copiar muestra el enlace para copiarlo a mano", () => {
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiado: true }, "es", "celular").estado).toBe("Copiado. Pegalo en Chrome o Safari.");
+    const no = vistaDe({ p: "fallo", fallo: "F2a", repetido: false, copiado: false, enlace: "https://tinkazo.vercel.app/#sortear" }, "en", "celular");
+    expect(no.estado).toContain("https://tinkazo.vercel.app/#sortear");
+    expect(vistaDe({ p: "fallo", fallo: "F2a", repetido: false }, "es", "celular").estado).toBeNull();
+  });
+});
+
+describe("lo que dice la página cuando el servicio no contesta (vuelta 4 de la revisión)", () => {
+  it("F3-no-entro: la lista no se selló, y recién ahí Sellar de otra forma es la principal, con Probar de nuevo de texto", () => {
+    for (const repetido of [false, true])
+      for (const l of IDIOMAS) {
+        const v = vistaDe({ p: "fallo", fallo: "F3-no-entro", repetido }, l, "celular");
+        expect(v.lista).toBe("no-sellada");
+        expect(v.principal?.accion).toBe("otra-forma");
+        expect(v.secundario?.accion).toBe("probar-de-nuevo");
+        expect(v.lineas).toEqual([`${TEXTOS_LLAVE[l].llNoSeSello} ${TEXTOS_LLAVE[l].llF3NoEntroLinea}`]);
+      }
+  });
+
+  it("F3-incierto con cuánto falta para poder saberlo: unos segundos, un minuto o los minutos; sin eso, lo de siempre, y nunca otra forma", () => {
+    const vista = (faltaMs?: number, l: "es" | "en" = "es"): Vista => vistaDe({ p: "fallo", fallo: "F3-incierto", repetido: false, ...(faltaMs === undefined ? {} : { faltaMs }) }, l, "celular");
+    expect(vista(30_000).lineas).toEqual(["En unos segundos vamos a poder saberlo. Probá de nuevo entonces. No vamos a sellar dos veces."]);
+    expect(vista(70_000).lineas[0]).toContain("En un minuto vamos");
+    expect(vista(4 * 60_000).lineas[0]).toContain("En 4 minutos vamos");
+    for (const ms of [0, -5, undefined]) expect(vista(ms).lineas, String(ms)).toEqual([TEXTOS_LLAVE.es.llF3InciertoLinea]);
+    expect(vista(30_000, "en").lineas).toEqual(["We'll be able to know in a few seconds. Try again then. We won't seal it twice."]);
+    for (const ms of [30_000, undefined]) {
+      const v = vista(ms);
+      expect(v.lista).toBe("no-se-sabe");
+      expect([v.principal?.accion, v.secundario?.accion]).toEqual(["preguntar", undefined]);
+    }
+  });
+});
+
+describe("el tope de preparar aparatos dice la verdad según la causa y lo que falta", () => {
+  const HORA = 3600_000;
+  const casos: Array<[string, Extract<Pantalla, { p: "fallo" }>, string, string]> = [
+    ["uno por día, con cuánto falta", { p: "fallo", fallo: "F4a", repetido: false, tope: "dia", faltaMs: 19.5 * HORA }, "Ya preparaste un aparato hace poco", "La lista no se selló. Vas a poder preparar otro en 20 horas. Mientras tanto podés sellar de otra forma."],
+    ["los de 30 días, con cuántos días faltan", { p: "fallo", fallo: "F4a", repetido: false, tope: "30d", faltaMs: 11.2 * 24 * HORA }, "Ya preparaste varios aparatos este último mes", "La lista no se selló. Vas a poder preparar otro en 12 días. Mientras tanto podés sellar de otra forma."],
+    ["por hora, entre todas las personas", { p: "fallo", fallo: "F4a", repetido: false, tope: "hora" }, "Hay mucha gente preparando su aparato", "La lista no se selló. Probá de nuevo en una hora. Mientras tanto podés sellar de otra forma."],
+    ["por conexión", { p: "fallo", fallo: "F4a", repetido: false, tope: "ip" }, "Ya se prepararon varios aparatos con esta conexión", "La lista no se selló. Probá mañana, o con otra conexión a internet. Mientras tanto podés sellar de otra forma."],
+    ["sin saber cuánto", { p: "fallo", fallo: "F4a", repetido: false, tope: "bolsa" }, "Por ahora no podemos preparar más aparatos", "La lista no se selló. Probá más tarde. Mientras tanto podés sellar de otra forma."],
+  ];
+  it.each(casos)("%s", (_nombre, pantalla, titulo, linea) => {
+    const v = vistaDe(pantalla, "es", "celular");
+    expect(v.pantalla).toBe("F4a");
+    expect(v.titulo).toBe(titulo);
+    expect(v.lineas).toEqual([linea]);
+    expect(v.principal?.accion).toBe("otra-forma");
+    // Y en inglés no queda ningún hueco sin llenar.
+    expect(vistaDe(pantalla, "en", "celular").lineas.join(" ")).not.toMatch(/[{}]/);
+  });
+
+  it("solo el de la conexión dice mañana: los demás no prometen un día que no es", () => {
+    for (const [nombre, pantalla] of casos) if (pantalla.tope !== "ip") expect(vistaDe(pantalla, "es", "compu").lineas.join(" "), nombre).not.toMatch(/mañana|por hoy/iu);
+  });
+});
+
+describe("buscar los sorteos de otro aparato", () => {
+  it("cada fase con una sola acción, y ninguna habla de una lista que se selló o no", () => {
+    expect(vistaDe({ p: "buscar", fase: "confirmar" }, "es", "compu")).toMatchObject({ google: "entrar", principal: null, secundario: null });
+    expect(vistaDe({ p: "buscar", fase: "corre" }, "es", "compu").principal).toMatchObject({ apagado: true, ocupado: true });
+    expect(vistaDe({ p: "buscar", fase: "sin-conexion" }, "es", "compu").principal?.accion).toBe("buscar-otra-vez");
+    expect(vistaDe({ p: "buscar", fase: "ayuda" }, "es", "compu").principal?.accion).toBe("volver-a-la-lista");
+    for (const fase of ["confirmar", "corre", "sin-conexion", "ayuda"] as const) expect(vistaDe({ p: "buscar", fase }, "es", "compu").lista, fase).toBeNull();
+  });
+});

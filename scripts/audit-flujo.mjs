@@ -71,6 +71,10 @@
  *                                [--anchos 320,360,375,414 | none]
  *                                [--solo-anchos | --solo-fallos] [--casos "costo alto,sin saldo"]
  *                                [--sello-max 240] [--reintentos 2]
+ *   node scripts/audit-flujo.mjs --llave --base http://localhost:4183 [--vistas ...] [--temas dark,light]
+ *                                [--casos oferta,F1,F2a,...] [--sin-variantes] [--servir <carpeta armada>]
+ *     Las pantallas de la llave de quien organiza (P0a a P3 y los fallos F1 a F8), en el armado local de la llave y contra un
+ *     portero y una red de mentira: ver `scripts/lib/auditoria-llave.mjs` para cómo se arma y se sirve ese sitio.
  *
  * Un Chrome a la vez y con su propio puerto: CDP_PORT=<puerto> node ...
  * Sale con código 1 si algo falla.
@@ -109,6 +113,28 @@ const reintentos = Number(opt("--reintentos", "2"));
 const anchos = opt("--anchos", "320,360,375,414").split(",").filter((a) => a && a !== "none").map(Number);
 const soloAnchos = args.includes("--solo-anchos");
 const soloFallos = args.includes("--solo-fallos");
+
+// Las pantallas de la llave de quien organiza (paquete F): su propio recorrido, en el armado local de la llave, contra un
+// portero y una red de mentira (`scripts/lib/auditoria-llave.mjs`). `--desplegador` imprime la cuenta de mentira que el armado
+// tiene que llevar en VITE_LLAVE_DESPLEGADOR. Con `--casos F1,F6` solo esos; `--sin-variantes` saltea las del autenticador.
+if (args.includes("--llave")) {
+  const { auditarLaLlave, DESPLEGADOR } = await import("./lib/auditoria-llave.mjs");
+  if (args.includes("--desplegador")) {
+    console.log(DESPLEGADOR);
+    process.exit(0);
+  }
+  const codigo = await auditarLaLlave({
+    base,
+    out: opt("--out", "docs/capturas/flujo-llave"),
+    vistas: quieren,
+    temas: opt("--temas", "dark,light").split(",").filter(Boolean),
+    casos: opt("--casos", "").split(",").filter(Boolean),
+    variantes: !args.includes("--sin-variantes"),
+    cdpPort: Number(process.env.CDP_PORT || 9222),
+    servir: opt("--servir", ""),
+  });
+  process.exit(codigo);
+}
 
 // [etiqueta, ancho, alto, dpr, celular]
 const TODAS = [

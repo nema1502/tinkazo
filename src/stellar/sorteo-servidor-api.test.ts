@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { errorKey } from "./errores";
 import { ErrorPortero } from "./patrocinador";
 import { ESPERA_RONDA_NO_LISTA_MS, leerRespuestaDelSorteo, pedirElSorteo, type RespuestaDelSorteo } from "./sorteo-servidor-api";
 
@@ -121,11 +122,24 @@ describe("la tabla de respuestas", () => {
     expect(e.max).toBe(20);
   });
 
+  it("503 archivado (un sello con la llave cuyo sorteo pide restaurar algo): un no seguro que se muestra, no reintentable, nunca incierto", () => {
+    for (const cuerpo of [{ motivo: "archivado" }, { motivo: "archivado", que: "compartido" }]) {
+      const r = leerRespuestaDelSorteo(503, cuerpo);
+      expect(r.accion, JSON.stringify(cuerpo)).toBe("error");
+      const e = (r as { error: ErrorPortero }).error;
+      expect(e).toBeInstanceOf(ErrorPortero);
+      // Lo archivado no es de la cuenta: la pantalla dice que no se pudo y no le pide nada a la persona.
+      expect(e).toMatchObject({ motivo: "no-permitida", razon: "restaurar", estado: 503, reintentable: false });
+      expect(errorKey(e, { enLinea: true })).toBe("unknown");
+    }
+  });
+
   it("solo el ocupado dice que estaba con otro sorteo: ningún otro no lleva la señal para volver a pedir", () => {
     expect(leerRespuestaDelSorteo(503, { motivo: "ocupado" })).toMatchObject({ accion: "hoy", ocupado: true });
     for (const [estado, cuerpo] of [
       [503, { motivo: "tarde" }],
       [503, { motivo: "apagado" }],
+      [503, { motivo: "archivado" }],
       [400, { motivo: "fee-alta" }],
       [403, { motivo: "no-es-nuestro" }],
       [500, { motivo: "interno", detalle: "sin-mandar" }],
