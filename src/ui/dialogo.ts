@@ -21,13 +21,18 @@ const FOCUSABLE = 'a[href], button:not([disabled]), select:not([disabled]), inpu
 
 let n = 0;
 
-export function abrirDialogo(o: { titulo: string; onCerrar?: () => void }): Dialogo {
+/**
+ * `forma: "hoja"`: la hoja del sistema nuevo (sube desde abajo en el celular, centrada desde 700 px y al costado desde
+ * 900 px). Sus estilos cuelgan de `.hoja` en `hoja.css`, que importa quien la abre. Sin decirlo, el diálogo de siempre,
+ * con el mismo HTML.
+ */
+export function abrirDialogo(o: { titulo: string; onCerrar?: () => void; forma?: "hoja" }): Dialogo {
   const id = `dlg-${++n}`;
   const volverA = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const back = document.createElement("div");
   back.className = "modal-back acct-back";
   const card = document.createElement("div");
-  card.className = "modal-card acct-card dlg-card";
+  card.className = o.forma === "hoja" ? "modal-card acct-card dlg-card hoja" : "modal-card acct-card dlg-card";
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-labelledby", id);

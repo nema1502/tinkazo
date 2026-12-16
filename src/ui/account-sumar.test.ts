@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Sumar sorteos y Tengo un cupón en Tu cuenta (`account.ts`): salen en la red principal, con una cuenta de Google o de
+ * correo, el acceso por cupón a la vista y fuera de la demo, el ensayo y el stand. No salen en Prueba, con Varial, con la
+ * cuenta de prueba, en la demo ni en un aparato que sella con la llave. Abren la hoja desde Tu cuenta y el campo del cupón.
+ */
+
+const h = vi.hoisted(() => ({
+  red: "mainnet",
+  alta: true,
+  sinGrabar: false,
+  sumar: vi.fn(async () => false),
+  error: vi.fn(async () => false),
+}));
+
+vi.mock("./history", () => ({ historyOf: () => [], renderHistory: () => undefined }));
+vi.mock("../stellar/config", async (orig) => {
+  const o = await orig<typeof import("../stellar/config")>();
+  return {
+    ...o,
+    get network() {
+      return { ...o.network, name: h.red };
+    },
+  };
+});
+vi.mock("../stellar/alta-config", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-config")>()), altaActiva: () => h.alta }));
+vi.mock("../ensayo-modo", async (orig) => ({ ...(await orig<typeof import("../ensayo-modo")>()), sinGrabar: () => h.sinGrabar }));
+vi.mock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error }));
+
+async function abrirElPanel(label = "Google"): Promise<void> {
+  const { openAccount, closeAccount } = await import("./account");
+  closeAccount(false);
+  openAccount({ address: "GAAA", label, name: "Ana", balance: 0, onDisconnect: () => undefined, onFund: () => undefined });
+  for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+}
+
+const boton = (k: string): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>(`.acct-card [data-k="${k}"]`);
+
+beforeEach(() => {
+  h.red = "mainnet";
+  h.alta = true;
+  h.sinGrabar = false;
+  h.sumar.mockClear();
+  h.error.mockClear();
+  localStorage.clear();
+  document.body.innerHTML = "";
+});
+afterEach(async () => {
+  const { closeAccount } = await import("./account");
+  closeAccount(false);
+  vi.unstubAllEnvs();
+});
+
+describe("Sumar sorteos en Tu cuenta", () => {
+  it.each(["Google", "Email"])("con %s en la red principal salen los dos, con su ícono, y abren la hoja y el cupón", async (label) => {
+    await abrirElPanel(label);
+    expect(boton("sumar")?.textContent).toBe("Sumar sorteos");
+    expect(boton("sumar")?.dataset.ico).toBe("mas");
+    expect(boton("cupon")?.textContent).toBe("Tengo un cupón");
+    expect(boton("cupon")?.dataset.ico).toBe("etiqueta");
+    boton("sumar")?.click();
+    await vi.waitFor(() => expect(h.sumar).toHaveBeenCalledWith({ desde: "cuenta" }));
+    expect(document.querySelector(".acct-card")).toBeNull();
+    await abrirElPanel(label);
+    boton("cupon")?.click();
+    await vi.waitFor(() => expect(h.error).toHaveBeenCalledWith("sello", null, { cupon: "escribir" }));
+  });
+
+  it("no salen en Prueba, con Varial, con la cuenta de prueba, sin el acceso por cupón ni en la demo", async () => {
+    const casos: [string, () => void][] = [
+      ["Google", () => (h.red = "testnet")],
+      ["Varial", () => undefined],
+      ["Freighter", () => undefined],
+      ["Prueba", () => undefined],
+      ["Google", () => (h.alta = false)],
+      ["Google", () => (h.sinGrabar = true)],
+    ];
+    for (const [label, poner] of casos) {
+      h.red = "mainnet";
+      h.alta = true;
+      h.sinGrabar = false;
+      poner();
+      await abrirElPanel(label);
+      expect(boton("sumar"), label).toBeNull();
+      expect(boton("cupon"), label).toBeNull();
+    }
+  });
+
+  it("en un aparato que sella con la llave no salen", async () => {
+    vi.stubEnv("VITE_LLAVE", "1");
+    vi.doMock("./llave-sello", () => ({ llaveEnElPanel: vi.fn() }));
+    const [{ claveDeLasCuentas }, { marcaPara }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../llave/dueno"), import("../stellar/config")]);
+    localStorage.setItem(claveDeLasCuentas(network.name), JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", dueno: marcaPara("GAAA") }]));
+    await abrirElPanel("Google");
+    expect(boton("sumar")).toBeNull();
+    expect(boton("cupon")).toBeNull();
+    vi.doUnmock("./llave-sello");
+  });
+});

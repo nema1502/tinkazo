@@ -771,7 +771,8 @@ describe("mirar el pago solo, por unidad", () => {
     await pasa(100);
     const ya = boton("mirar-ya");
     expect(ya?.textContent).toBe(t("pagoYaPague"));
-    expect(ya?.className).toBe("cl-texto");
+    expect(ya?.className).toBe("hoja-tono");
+    expect(ya?.dataset.ico).toBe("listo");
     expect(principal().textContent).toBe(t("pagoBuscando"));
     const antes = srv.compra.pago.mock.calls.length;
     await tocar(ya);
@@ -1332,5 +1333,51 @@ describe("el monto del panel con un pago a medias", () => {
     await pasa();
     expect(card()).toBeNull();
     expect(document.querySelector('[data-pago="panel"]')).toBeNull();
+  });
+});
+
+describe("abierta desde la hoja Sumar sorteos", () => {
+  const UNO: ProductoALaVenta = { id: "sorteo", usdc: "0.5", sorteos: 1, dias: 365, unidad: { minimo: 1, maximo: 50, paso: 1 } };
+
+  it("con la cantidad elegida arranca pidiendo la orden de esa cantidad, sin el paso de cuántos", async () => {
+    const srv = servidorFalso([UNO]);
+    void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", cantidad: 7 });
+    await pasa();
+    expect(srv.compra.orden).toHaveBeenCalledWith("sorteo", 7);
+    expect(card()?.querySelector(".pago-contador")).toBeNull();
+    expect(card()?.classList.contains("hoja")).toBe(true);
+    // Cuánto valen los sorteos queda a la vista como un dato del panel, sin nombrar la moneda.
+    expect(panel()?.querySelector('[data-dato="vigencia"]')?.textContent).toBe("1 año");
+  });
+
+  it("con una cantidad que el servidor no acepta, el paso de cuántos de siempre", async () => {
+    const srv = servidorFalso([UNO]);
+    void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", cantidad: 51 });
+    await pasa();
+    expect(srv.compra.orden).not.toHaveBeenCalled();
+    expect(card()?.querySelector(".pago-contador")).not.toBeNull();
+  });
+
+  it("con conPrueba, Sortear en Prueba va en el pie como botón de tono: cierra sin el pago y pasa a Prueba", async () => {
+    const srv = servidorFalso([UNO]);
+    const conPrueba = vi.fn();
+    const resultado = abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", cantidad: 1, conPrueba });
+    await pasa();
+    const prueba = card()?.querySelector<HTMLButtonElement>('.dlg-pie [data-accion="prueba"]');
+    expect(prueba?.textContent).toBe(t("pagoSortearEnPrueba"));
+    expect(prueba?.className).toBe("hoja-tono");
+    expect(prueba?.dataset.ico).toBe("prueba");
+    expect(card()?.querySelectorAll(".dlg-pie .dlg-main").length).toBe(1);
+    await tocar(prueba);
+    await expect(resultado).resolves.toBe(false);
+    expect(conPrueba).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin conPrueba no hay Prueba en el pie, y Más detalles es un botón de tono con ícono", async () => {
+    const srv = servidorFalso([UNO]);
+    void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", cantidad: 1 });
+    await pasa();
+    expect(card()?.querySelector('.dlg-pie [data-accion="prueba"]')).toBeNull();
+    expect(panel()?.querySelector("summary")?.dataset.ico).toBe("mas");
   });
 });

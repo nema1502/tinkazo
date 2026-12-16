@@ -19,6 +19,9 @@
  * - **Quién compra de verdad** lo decide el servidor, con su propia lista del piloto. Acá no hay ninguna cuenta.
  * - **Sumar sorteos.** Con la marca y sin la venta abierta para todos, el botón aparece con cualquier cantidad de
  *   sorteos oficiales (`sumarConCualquierCupo`). Si no, solo con pocos (`POCOS_SORTEOS`, `cupo-oficial.ts`).
+ * - **La hoja Sumar sorteos** (`ui/sumar-sorteos.ts`) existe también sin la venta: con lo que no se compra (el regalo
+ *   del mes y el cupón) y con la fila del QR del banco marcada Muy pronto, que no vende, no pide órdenes y no le
+ *   pregunta nada al servidor. Lo que se paga sale en la hoja solo con la venta a la vista, como en todo lo demás.
  *
  * Con un entorno en la mano (`banderasDeVenta(env)`), las banderas son las de ese entorno tal cual: es lo que usan el
  * control del build (`alta-build.ts`) y las pruebas. El sitio pregunta sin entorno y pasa por la marca: que nadie lea

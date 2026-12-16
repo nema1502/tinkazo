@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLang } from "../i18n";
+import { type Oferta, varsDelTotal } from "../stellar/alta-oferta";
+import type { ReciboDelRegalo } from "./cuenta-lista-flujo";
+import { AVISO_MS, CIERRE_TRAS_REGALO_MS, type EleccionDeLaHoja, type FuentesDeLaHoja, MOTIVO_MS, PIDIENDO_TRAS_MS, abrirHojaDeSumar } from "./sumar-sorteos";
+import { TOPE_DE_LECTURA_MS } from "./sumar-sorteos-vista";
+
+/**
+ * La hoja Sumar sorteos con DOM y fuentes de mentira: lo que hace cada acción, el foco, Escape, la tecla trabajando, lo
+ * que llega tarde y el contador. Sin red, con el reloj de mentira.
+ */
+
+const UNIDAD = { id: "unidad", usdc: "0.5", sorteos: 1, dias: 365, unidad: { minimo: 1, maximo: 50, paso: 1 } };
+const VENTA: Oferta = { alta: null, paquetes: [UNIDAD] };
+
+function fuentes(o: Partial<FuentesDeLaHoja> & { recibo?: ReciboDelRegalo } = {}): FuentesDeLaHoja & { recibir: ReturnType<typeof vi.fn> } {
+  const recibir = vi.fn(() => new Promise<ReciboDelRegalo>((r) => setTimeout(() => r(o.recibo ?? "dado"), 2_000)));
+  return {
+    desde: "cuenta",
+    venta: true,
+    cupon: true,
+    qrActiva: false,
+    puedePrueba: () => true,
+    regalo: async () => 5,
+    oferta: async () => VENTA,
+    acceso: async () => true,
+    ...o,
+    recibir,
+  };
+}
+
+const hoja = (): HTMLElement | null => document.querySelector('[data-hoja="sumar"]');
+const tecla = (): HTMLButtonElement => hoja()?.querySelector(".tecla") as HTMLButtonElement;
+const accion = (a: string): HTMLElement | null => hoja()?.querySelector<HTMLElement>(`[data-accion="${a}"]`) ?? null;
+const pasa = (ms = 0): Promise<void> => vi.advanceTimersByTimeAsync(ms).then(() => undefined);
+let opener: HTMLButtonElement;
+
+async function abrir(f: FuentesDeLaHoja): Promise<{ eleccion: Promise<EleccionDeLaHoja> }> {
+  const eleccion = abrirHojaDeSumar(f);
+  await pasa();
+  return { eleccion };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  setLang("es");
+  document.body.innerHTML = "";
+  opener = document.createElement("button");
+  opener.textContent = "Tu cuenta";
+  document.body.append(opener);
+  opener.focus();
+});
+afterEach(async () => {
+  (hoja()?.querySelector('[data-dlg="x"]') as HTMLButtonElement | null)?.click();
+  await pasa(10_000);
+  vi.useRealTimers();
+});
+
+describe("mientras lee", () => {
+  it("solo el título y la tecla trabajando con Revisando tu cuenta, y después todo de una vez", async () => {
+    let dar: (n: number | null) => void = () => undefined;
+    await abrir(fuentes({ regalo: () => new Promise((r) => (dar = r)) }));
+    expect(hoja()?.querySelector(".dlg-h")?.textContent).toBe("Sumar sorteos");
+    expect(hoja()?.querySelector(".dlg-cuerpo")?.children.length).toBe(0);
+    expect(tecla().textContent).toBe("Revisando tu cuenta…");
+    expect(tecla().getAttribute("aria-busy")).toBe("true");
+    dar(5);
+    await pasa();
+    expect(tecla().textContent).toBe("Dame mis 5 sorteos");
+    expect([...(hoja()?.querySelectorAll(".opcion") ?? [])].map((x) => (x as HTMLElement).dataset.forma)).toEqual(["regalo", "dolares"]);
+  });
+
+  it("lo que llega después de 1,2 s no mueve nada en esta apertura", async () => {
+    let dar: (o: Oferta) => void = () => undefined;
+    await abrir(fuentes({ oferta: () => new Promise((r) => (dar = r)) }));
+    await pasa(TOPE_DE_LECTURA_MS);
+    const antes = hoja()?.querySelector(".dlg-cuerpo")?.innerHTML;
+    expect(accion("menos")).toBeNull();
+    dar(VENTA);
+    await pasa(100);
+    expect(hoja()?.querySelector(".dlg-cuerpo")?.innerHTML).toBe(antes);
+    expect(hoja()?.querySelectorAll(".tecla").length).toBe(1);
+  });
+
+  it("sin la venta a la vista no le pregunta nada a nadie sobre la venta", async () => {
+    const oferta = vi.fn(async () => VENTA);
+    const acceso = vi.fn(async () => true);
+    await abrir(fuentes({ venta: false, regalo: async () => null, oferta, acceso }));
+    expect(oferta).not.toHaveBeenCalled();
+    expect(acceso).not.toHaveBeenCalled();
+    // Sin ninguna forma no hay tecla: el cupón y el QR.
+    expect(tecla().hidden).toBe(true);
+    expect(accion("cupon")?.textContent).toBe("Tengo un cupón");
+    expect(accion("qr")).not.toBeNull();
+  });
+});
+
+describe("Dame mis 5 sorteos", () => {
+  it("trabajando no acepta otro toque, a los 0,9 s dice Pidiendo 5, y desde Tu cuenta llega, avisa y Listo cierra", async () => {
+    const f = fuentes();
+    const { eleccion } = await abrir(f);
+    tecla().click();
+    await pasa();
+    tecla().click();
+    expect(f.recibir).toHaveBeenCalledTimes(1);
+    expect(tecla().getAttribute("aria-busy")).toBe("true");
+    expect(tecla().textContent).toBe("Dame mis 5 sorteos");
+    await pasa(PIDIENDO_TRAS_MS);
+    expect(tecla().textContent).toBe("Pidiendo 5");
+    await pasa(2_000);
+    const aviso = hoja()?.querySelector('[role="status"]');
+    expect(aviso?.textContent).toBe("Llegaron tus 5 sorteos");
+    expect(tecla().textContent).toBe("Listo");
+    await pasa(AVISO_MS);
+    expect(hoja()?.querySelector(".hoja-aviso")).toBeNull();
+    tecla().click();
+    await expect(eleccion).resolves.toEqual({ que: "regalo" });
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it.each(["sello", "ficha"] as const)("desde %s, si llega, la hoja se cierra sola y devuelve que sumó", async (desde) => {
+    const { eleccion } = await abrir(fuentes({ desde, recibo: "ya-con-sorteos" }));
+    tecla().click();
+    await pasa(2_000);
+    expect(hoja()?.querySelector('[role="status"]')?.textContent).toBe("Llegaron tus 5 sorteos");
+    await pasa(CIERRE_TRAS_REGALO_MS);
+    await expect(eleccion).resolves.toEqual({ que: "regalo" });
+    expect(hoja()).toBeNull();
+  });
+
+  it.each([
+    ["lleno", "Ahora no hay", false],
+    ["sin-sorteos", "Ahora no hay", false],
+    ["ya", "Ya los pediste", false],
+    ["error", "No hubo respuesta", true],
+  ] as const)("si no llega (%s), el motivo va 1,5 s en la tecla y la opción %s", async (recibo, motivo, queda) => {
+    await abrir(fuentes({ recibo }));
+    tecla().click();
+    await pasa(2_000);
+    expect(tecla().textContent).toBe(motivo);
+    expect(tecla().classList.contains("tecla-motivo")).toBe(true);
+    await pasa(MOTIVO_MS);
+    expect(!!hoja()?.querySelector('[data-forma="regalo"]')).toBe(queda);
+    expect(tecla().textContent).toBe(queda ? "Dame mis 5 sorteos" : "Pagar 0,50 dólares");
+  });
+});
+
+describe("pagar, el cupón, Prueba y cerrar", () => {
+  it("el contador respeta el mínimo y el máximo, y Pagar devuelve el producto y la cantidad con el total de varsDelTotal", async () => {
+    const { eleccion } = await abrir(fuentes({ regalo: async () => null }));
+    expect((accion("menos") as HTMLButtonElement).disabled).toBe(true);
+    const marcas: string[] = [];
+    for (let n = 1; n < 50; n++) {
+      if ([1, 2, 7].includes(n)) marcas.push(tecla().textContent ?? "");
+      (accion("mas") as HTMLButtonElement).click();
+      await pasa();
+    }
+    marcas.push(tecla().textContent ?? "");
+    expect(marcas).toEqual([1, 2, 7, 50].map((n) => `Pagar ${varsDelTotal(UNIDAD, n, "es").total}`));
+    expect((accion("mas") as HTMLButtonElement).disabled).toBe(true);
+    expect(hoja()?.querySelector(".paso-dice")?.textContent).toBe("50 sorteos");
+    tecla().click();
+    await expect(eleccion).resolves.toEqual({ que: "pagar", producto: UNIDAD, cantidad: 50 });
+  });
+
+  it("con las dos formas, tocar el contador elige Dólares digitales", async () => {
+    await abrir(fuentes());
+    expect(tecla().textContent).toBe("Dame mis 5 sorteos");
+    (accion("mas") as HTMLButtonElement).click();
+    await pasa();
+    expect(tecla().textContent).toBe("Pagar 1 dólar");
+    expect((hoja()?.querySelector('input[value="dolares"]') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("Tengo un cupón y Sortear en Prueba cierran la hoja y devuelven lo elegido", async () => {
+    const a = await abrir(fuentes({ desde: "sello" }));
+    accion("cupon")?.click();
+    await expect(a.eleccion).resolves.toEqual({ que: "cupon" });
+    const b = await abrir(fuentes({ desde: "sello" }));
+    accion("prueba")?.click();
+    await expect(b.eleccion).resolves.toEqual({ que: "prueba" });
+  });
+
+  it("Escape cierra, devuelve cerrar y el foco vuelve a quien la abrió", async () => {
+    const { eleccion } = await abrir(fuentes());
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await expect(eleccion).resolves.toEqual({ que: "cerrar" });
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("la fila del QR", () => {
+  it("no paga: abre su vista sin tecla, Volver deja el foco en la fila y Escape cierra la hoja entera", async () => {
+    const f = fuentes();
+    const { eleccion } = await abrir(f);
+    const fila = accion("qr") as HTMLButtonElement;
+    expect(fila.getAttribute("aria-label")).toBe("QR de tu banco. Muy pronto. Todavía no se puede pagar así.");
+    fila.click();
+    await pasa();
+    expect(hoja()?.querySelector(".dlg-h")?.textContent).toBe("QR de tu banco");
+    expect(hoja()?.querySelector(".acct-head .hoja-marca")?.textContent).toBe("Muy pronto");
+    expect([...(hoja()?.querySelectorAll(".hoja-dato") ?? [])].map((x) => x.textContent)).toEqual([
+      "Tu identidad, una vez",
+      "Primera vez: 4 dólares más y 2 sorteos de regalo",
+      "Después: 0,50 dólares más",
+    ]);
+    expect((hoja()?.querySelector(".dlg-pie") as HTMLElement).hidden).toBe(true);
+    expect(f.recibir).not.toHaveBeenCalled();
+    const volver = hoja()?.querySelector<HTMLButtonElement>(".hoja-volver");
+    expect(volver?.getAttribute("aria-label")).toBe("Volver");
+    volver?.click();
+    await pasa();
+    expect(document.activeElement).toBe(accion("qr"));
+    expect(hoja()?.querySelector(".dlg-h")?.textContent).toBe("Sumar sorteos");
+    accion("qr")?.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await expect(eleccion).resolves.toEqual({ que: "cerrar" });
+  });
+
+  it("con la compra con QR prendida no sale", async () => {
+    await abrir(fuentes({ qrActiva: true }));
+    expect(accion("qr")).toBeNull();
+  });
+});

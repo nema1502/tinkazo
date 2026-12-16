@@ -1,0 +1,202 @@
+import { TEXTOS_ALTA } from "../alta-textos";
+import { TEXTOS_ALTA_PAGO } from "../alta-textos-pago";
+import { type Oferta, type ProductoALaVenta, cantidadInicial, cantidadesDe, precioVisible, varsDelProducto, varsDelTotal } from "../stellar/alta-oferta";
+import { type ClaveDeSumar, textoDeSumar } from "../sumar-textos";
+
+/**
+ * Qué va en la hoja Sumar sorteos, sin DOM: qué formas salen, cuál viene elegida, qué dice la tecla y cuántas palabras
+ * quedan a la vista. La pinta `sumar-sorteos.ts`.
+ *
+ * Cada pieza sale solo si su puerta está abierta para esa cuenta:
+ * - Tus 5 del mes, si el servidor dice que hay regalo para pedir ahora.
+ * - Dólares digitales, si la venta está a la vista, el servidor la ofrece y la cuenta tiene acceso. Con el producto por
+ *   unidad, con su contador. Desde el sello, si ya está el regalo, no se ofrece: el regalo alcanza en un toque y la
+ *   ventana de antes tampoco ofrece comprar con el regalo a mano.
+ * - Tengo un cupón, con el acceso por cupón prendido. Sortear en Prueba, solo desde el sello y si se puede cambiar de modo.
+ * - Al final, la fila QR de tu banco con la marca Muy pronto, siempre que la compra con QR siga apagada. No paga ni pide
+ *   nada: abre su vista.
+ *
+ * Una sola tecla como mucho. Ninguna vista pasa de `TOPE_DE_PALABRAS`, contando las cifras.
+ */
+
+export type DesdeDeLaHoja = "sello" | "ficha" | "cuenta";
+export type FormaDeSumar = "regalo" | "dolares";
+export type Idioma = "es" | "en";
+
+/** Lo que se sabe al pintar la hoja. */
+export interface EntradaDeLaHoja {
+  desde: DesdeDeLaHoja;
+  idioma: Idioma;
+  /** Cuántos sorteos del mes se pueden pedir ahora, o `null`. */
+  regalo: number | null;
+  /** La venta está a la vista en este sitio (`altaPagoActivo`). */
+  venta: boolean;
+  /** Lo que el servidor vende ahora, o `null` si no se leyó. */
+  oferta: Oferta | null;
+  /** Si la cuenta tiene acceso al modo Oficial: `null` si no se sabe. */
+  acceso: boolean | null;
+  /** El acceso por cupón está a la vista (`altaActiva`). */
+  cupon: boolean;
+  /** Se puede pasar a Prueba ahora (`puedeCambiarDeModo`). */
+  puedePrueba: boolean;
+  /** La compra con QR está prendida (`compraQrActiva`). */
+  qrActiva: boolean;
+  /** La forma que tocó la persona, o `null` (la que viene elegida). */
+  elegida?: FormaDeSumar | null;
+  /** La cantidad del contador, o `null` (la inicial). */
+  cantidad?: number | null;
+}
+
+export interface ContadorDeLaHoja {
+  cantidad: number;
+  /** «1 sorteo», «7 sorteos». */
+  dice: string;
+  menosApagado: boolean;
+  masApagado: boolean;
+}
+
+export interface OpcionDeLaHoja {
+  forma: FormaDeSumar;
+  icono: string;
+  nombre: string;
+  /** Lo que cuesta, a la derecha, o `null` (el regalo no tiene precio). */
+  precio: string | null;
+  contador: ContadorDeLaHoja | null;
+}
+
+export interface AlternativaDeLaHoja {
+  accion: "cupon" | "prueba";
+  icono: string;
+  texto: string;
+}
+
+export interface TeclaDeLaHoja {
+  accion: "regalo" | "pagar";
+  icono: string;
+  texto: string;
+}
+
+export interface VistaDeLaHoja {
+  titulo: string;
+  opciones: OpcionDeLaHoja[];
+  elegida: FormaDeSumar | null;
+  /** Con dos formas a la vista, se elige con círculos. Con una, no. */
+  circulos: boolean;
+  alternativas: AlternativaDeLaHoja[];
+  /** La fila del QR, o `null` con la compra con QR prendida. Nunca tiene una acción de pago. */
+  qr: { texto: string; marca: string; lector: string; abre: "vista" } | null;
+  tecla: TeclaDeLaHoja | null;
+  /** El producto que se pagaría, y la cantidad (solo con el producto por unidad). */
+  producto: ProductoALaVenta | null;
+  cantidad: number | null;
+  /** Todo lo que se lee a la vista, en orden: para contar las palabras. */
+  aLaVista: string[];
+}
+
+/** Lo más que puede decir una vista, contando las cifras. */
+export const TOPE_DE_PALABRAS = 25;
+
+/**
+ * Cuánto espera la hoja, como mucho, el regalo, lo que se vende y el acceso antes de pintar: el mismo tope de la ventana
+ * Se te acabaron (`TOPE_DE_LECTURA_MS` de `sin-sorteos.ts`, que una prueba compara).
+ */
+export const TOPE_DE_LECTURA_MS = 1_200;
+
+/**
+ * Lo que dice la vista del QR, en una sola constante: la primera compra suma 4 dólares de recargo y trae 2 sorteos
+ * oficiales de regalo, y las siguientes suman 0,50. El recargo es el del servicio (`RECARGO_QR` de la red principal, que
+ * una prueba compara con esta constante). El regalo de 2 sorteos todavía no lo da el servidor: antes de prender la compra
+ * con QR, la primera compra tiene que darlo de verdad.
+ */
+export const QR_MUY_PRONTO = Object.freeze({ primera: "4", siguientes: "0.50", regalo: 2 });
+
+const s = (clave: ClaveDeSumar, idioma: Idioma, vars: Record<string, string | number> = {}): string => textoDeSumar(clave, idioma, vars);
+const alta = (clave: string, idioma: Idioma): string => TEXTOS_ALTA[idioma][clave] as string;
+const pago = (clave: string, idioma: Idioma): string => TEXTOS_ALTA_PAGO[idioma][clave] as string;
+
+/** Cuántas palabras tiene un texto: cada tramo separado por espacios, también las cifras. */
+export const palabrasDe = (texto: string): number => texto.split(/\s+/u).filter((x) => x !== "").length;
+
+/** Las palabras de todo lo que se lee a la vista. */
+export const contarPalabras = (aLaVista: readonly string[]): number => aLaVista.reduce((n, x) => n + palabrasDe(x), 0);
+
+/** El producto que vende la hoja: el primero que ofrece el servidor (el producto por unidad va primero), o `null`. */
+function productoDe(e: EntradaDeLaHoja): ProductoALaVenta | null {
+  if (!e.venta || e.acceso !== true || !e.oferta) return null;
+  if (e.desde === "sello" && e.regalo !== null && e.regalo > 0) return null;
+  return e.oferta.paquetes[0] ?? null;
+}
+
+/** Lo que dice el contador: «1 sorteo» o «{n} sorteos». */
+export const diceElContador = (n: number, idioma: Idioma): string => (n === 1 ? s("sumarSorteo1", idioma) : s("sumarSorteosN", idioma, { n }));
+
+/** La cantidad que vale para el contador: la elegida si se puede pedir, y si no, la inicial. */
+export function cantidadDeLaHoja(u: NonNullable<ProductoALaVenta["unidad"]>, n: number | null | undefined): number {
+  return n !== null && n !== undefined && cantidadesDe(u).includes(n) ? n : cantidadInicial(u);
+}
+
+/** Qué va en la hoja con lo que se sabe. */
+export function vistaDeLaHoja(e: EntradaDeLaHoja): VistaDeLaHoja {
+  const { idioma } = e;
+  const titulo = alta("cupoOfSumar", idioma);
+  const opciones: OpcionDeLaHoja[] = [];
+  const regalo = e.regalo !== null && e.regalo > 0 ? e.regalo : null;
+  if (regalo !== null) opciones.push({ forma: "regalo", icono: "regalo", nombre: s("sumarRegaloFila", idioma, { n: regalo }), precio: null, contador: null });
+  const producto = productoDe(e);
+  let cantidad: number | null = null;
+  if (producto) {
+    const u = producto.unidad;
+    let contador: ContadorDeLaHoja | null = null;
+    if (u) {
+      cantidad = cantidadDeLaHoja(u, e.cantidad);
+      const lista = cantidadesDe(u);
+      contador = { cantidad, dice: diceElContador(cantidad, idioma), menosApagado: cantidad <= (lista[0] ?? cantidad), masApagado: cantidad >= (lista[lista.length - 1] ?? cantidad) };
+    }
+    // El precio de un sorteo, como lo dice el servidor. Con paquetes fijos, el del primero solo si es el único.
+    const unico = !u && (e.oferta?.paquetes.length ?? 0) === 1;
+    const precio = u || unico ? varsDelProducto(producto, idioma).precio : null;
+    opciones.push({ forma: "dolares", icono: "celular", nombre: s("sumarDolares", idioma), precio, contador });
+  }
+  const formas = opciones.map((o) => o.forma);
+  const elegida: FormaDeSumar | null = e.elegida && formas.includes(e.elegida) ? e.elegida : (formas[0] ?? null);
+
+  const alternativas: AlternativaDeLaHoja[] = [];
+  if (e.cupon) alternativas.push({ accion: "cupon", icono: "etiqueta", texto: alta("altaTengoCupon", idioma) });
+  if (e.desde === "sello" && e.puedePrueba) alternativas.push({ accion: "prueba", icono: "prueba", texto: pago("pagoSortearEnPrueba", idioma) });
+
+  const qr = e.qrActiva ? null : { texto: s("sumarQr", idioma), marca: s("sumarMuyPronto", idioma), lector: s("sumarQrLector", idioma), abre: "vista" as const };
+
+  let tecla: TeclaDeLaHoja | null = null;
+  if (elegida === "regalo" && regalo !== null) tecla = { accion: "regalo", icono: "regalo", texto: s("sumarRegaloTecla", idioma, { n: regalo }) };
+  else if (elegida === "dolares" && producto) {
+    const total = producto.unidad && cantidad !== null ? varsDelTotal(producto, cantidad, idioma).total : (e.oferta?.paquetes.length ?? 0) === 1 ? varsDelProducto(producto, idioma).precio : null;
+    tecla = { accion: "pagar", icono: "celular", texto: total !== null ? s("sumarPagar", idioma, { total }) : titulo };
+  }
+
+  const aLaVista = [
+    titulo,
+    ...opciones.flatMap((o) => [o.nombre, ...(o.precio ? [o.precio] : []), ...(o.contador ? [o.contador.dice] : [])]),
+    ...alternativas.map((a) => a.texto),
+    ...(qr ? [qr.texto, qr.marca] : []),
+    ...(tecla ? [tecla.texto] : []),
+  ];
+  return { titulo, opciones, elegida, circulos: opciones.length > 1, alternativas, qr, tecla, producto, cantidad, aLaVista };
+}
+
+/** Un dato de la vista del QR: su ícono y lo que dice. */
+export interface DatoDelQr {
+  icono: string;
+  texto: string;
+}
+
+/** La vista del QR: el título, la marca y tres datos. Sin tecla. Los números salen de `QR_MUY_PRONTO`. */
+export function vistaDelQr(idioma: Idioma): { titulo: string; marca: string; volver: string; datos: DatoDelQr[]; aLaVista: string[] } {
+  const titulo = s("sumarQr", idioma);
+  const marca = s("sumarMuyPronto", idioma);
+  const datos: DatoDelQr[] = [
+    { icono: "cuenta", texto: s("sumarQrIdentidad", idioma) },
+    { icono: "pago", texto: s("sumarQrPrimera", idioma, { primera: precioVisible(QR_MUY_PRONTO.primera, idioma), regalo: QR_MUY_PRONTO.regalo }) },
+    { icono: "historial", texto: s("sumarQrDespues", idioma, { siguientes: precioVisible(QR_MUY_PRONTO.siguientes, idioma) }) },
+  ];
+  return { titulo, marca, volver: s("sumarVolver", idioma), datos, aLaVista: [titulo, marca, ...datos.map((d) => d.texto)] };
+}

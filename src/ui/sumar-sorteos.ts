@@ -1,0 +1,478 @@
+import { getLang, t } from "../i18n";
+import type { Oferta, ProductoALaVenta } from "../stellar/alta-oferta";
+import { moverCantidad } from "../stellar/alta-oferta";
+import { textoDeSumar } from "../sumar-textos";
+import type { ReciboDelRegalo } from "./cuenta-lista-flujo";
+import { abrirDialogo } from "./dialogo";
+import "./hoja.css";
+import { type DesdeDeLaHoja, type FormaDeSumar, type Idioma, TOPE_DE_LECTURA_MS, type VistaDeLaHoja, vistaDeLaHoja, vistaDelQr } from "./sumar-sorteos-vista";
+
+/**
+ * La hoja Sumar sorteos: todas las formas de conseguir sorteos oficiales que andan para esta cuenta, en un solo lugar. La
+ * abre solo `abrirSumarSorteos` de `cuenta-lista-flujo.ts` (desde la ventana Se te acabaron, desde la línea del cupo y
+ * desde Tu cuenta), nunca se abre sola, y qué va adentro lo decide `sumar-sorteos-vista.ts`.
+ *
+ * La UX, para cuando se escriba en la guía de la experiencia:
+ * - Arriba, las formas que suman ahora (Tus 5 del mes y Dólares digitales), cada una con su ícono y lo que cuesta. Con
+ *   las dos se elige con círculos y viene elegido el regalo. Abajo, el cupón y, desde el sello, Prueba. Al final, la
+ *   fila QR de tu banco con la marca Muy pronto, que abre su vista y no paga nada.
+ * - Una sola tecla, fija en el pie: la de la forma elegida. Sin ninguna forma no hay tecla.
+ * - Mientras lee (hasta `TOPE_DE_LECTURA_MS`), solo el título y la tecla trabajando. Después se pinta todo de una vez, y
+ *   lo que llega más tarde no cambia nada: nada salta bajo el dedo.
+ * - Pedir el regalo deja la tecla trabajando. Si llegó, el aviso va en el lugar de la fila y, desde Tu cuenta, la tecla
+ *   pasa a Listo; desde el sello o la ficha la hoja se cierra sola para que el sello vuelva a mirar. Si no llegó, el
+ *   motivo va un momento dentro de la misma tecla.
+ *
+ * Recibe sus fuentes de datos como argumento (las pruebas y la demo las reemplazan) y devuelve lo que eligió la persona:
+ * quien la abrió hace lo que sigue (pagar, el cupón o Prueba).
+ */
+
+export interface FuentesDeLaHoja {
+  desde: DesdeDeLaHoja;
+  /** La venta está a la vista en este sitio (`altaPagoActivo`). Sin ella, no se le pregunta nada a nadie sobre la venta. */
+  venta: boolean;
+  /** El acceso por cupón está a la vista (`altaActiva`). */
+  cupon: boolean;
+  /** La compra con QR está prendida (`compraQrActiva`): la fila Muy pronto no sale. */
+  qrActiva: boolean;
+  puedePrueba(): boolean;
+  /** Cuántos sorteos del mes se pueden pedir ahora, o `null`. */
+  regalo(): Promise<number | null>;
+  /** Lo que se vende: solo se llama con la venta a la vista. */
+  oferta(): Promise<Oferta>;
+  /** Si la cuenta tiene acceso al modo Oficial, o `null` si no se sabe. */
+  acceso(): Promise<boolean | null>;
+  /** Pedir el regalo (`recibirRegalo` del flujo). */
+  recibir(): Promise<ReciboDelRegalo>;
+}
+
+export type EleccionDeLaHoja =
+  | { que: "regalo" }
+  | { que: "pagar"; producto: ProductoALaVenta; cantidad: number | null }
+  | { que: "cupon" }
+  | { que: "prueba" }
+  | { que: "cerrar" };
+
+/** Después de este tiempo pidiendo el regalo, la tecla dice Pidiendo. */
+export const PIDIENDO_TRAS_MS = 900;
+/** Cuánto queda el motivo de un regalo que no llegó dentro de la tecla. */
+export const MOTIVO_MS = 1_500;
+/** Cuánto queda a la vista el aviso de que llegaron los sorteos. */
+export const AVISO_MS = 4_000;
+/** Desde el sello o la ficha, cuánto se ve el aviso antes de que la hoja se cierre sola. */
+export const CIERRE_TRAS_REGALO_MS = 1_200;
+
+/** Los recibos que dejan sorteos en la cuenta: el sello vuelve a mirar. */
+const LLEGO: readonly ReciboDelRegalo[] = ["dado", "lleno-con-sorteos", "ya-con-sorteos"];
+
+let abierta: Promise<EleccionDeLaHoja> | null = null;
+
+function conTope<T>(p: Promise<T>, ms: number, sinRespuesta: T): Promise<T> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const tope = new Promise<T>((r) => {
+    reloj = setTimeout(() => r(sinRespuesta), ms);
+  });
+  return Promise.race([p.catch(() => sinRespuesta), tope]).finally(() => clearTimeout(reloj));
+}
+
+const ico = (el: HTMLElement, nombre: string): HTMLElement => {
+  el.dataset.ico = nombre;
+  return el;
+};
+
+function span(clase: string, texto?: string): HTMLSpanElement {
+  const s = document.createElement("span");
+  s.className = clase;
+  if (texto !== undefined) s.textContent = texto;
+  return s;
+}
+
+function boton(clase: string, accion: string): HTMLButtonElement {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = clase;
+  b.dataset.accion = accion;
+  return b;
+}
+
+/** Abre la hoja y espera lo que elija la persona. Solo una a la vez: un doble toque no abre dos. Nunca lanza. */
+export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> {
+  if (abierta) return abierta;
+  let resolver!: (e: EleccionDeLaHoja) => void;
+  const promesa = new Promise<EleccionDeLaHoja>((r) => (resolver = r));
+  abierta = promesa;
+  let listo = false;
+  /** Llegaron los sorteos del regalo: cerrar la hoja de cualquier forma devuelve que sumó. */
+  let llego = false;
+  const relojes = new Set<ReturnType<typeof setTimeout>>();
+  const despues = (ms: number, fn: () => void): void => {
+    const r = setTimeout(() => {
+      relojes.delete(r);
+      fn();
+    }, ms);
+    relojes.add(r);
+  };
+  const terminar = (e: EleccionDeLaHoja): void => {
+    if (listo) return;
+    listo = true;
+    for (const r of relojes) clearTimeout(r);
+    relojes.clear();
+    abierta = null;
+    resolver(e);
+  };
+
+  const dlg = abrirDialogo({ titulo: t("cupoOfSumar"), forma: "hoja", onCerrar: () => terminar(llego ? { que: "regalo" } : { que: "cerrar" }) });
+  dlg.card.classList.add("sumar-hoja");
+  dlg.card.dataset.hoja = "sumar";
+  const h2 = dlg.card.querySelector<HTMLElement>(".dlg-h") as HTMLElement;
+  const cabeza = dlg.card.querySelector<HTMLElement>(".acct-head") as HTMLElement;
+  const tecla = boton("tecla", "leyendo");
+  dlg.pie.append(tecla);
+
+  /** Lo que se supo al tope: no cambia en esta apertura. */
+  let leido: { regalo: number | null; oferta: Oferta | null; acceso: boolean | null; prueba: boolean } | null = null;
+  let elegida: FormaDeSumar | null = null;
+  /** La forma que tocó la persona (el círculo o el contador), o `null`. */
+  let tocada: FormaDeSumar | null = null;
+  let cantidad: number | null = null;
+  /** Pidiendo el regalo: la tecla no acepta otro toque. */
+  let pidiendo = false;
+  let pidiendoLargo = false;
+  /** El motivo de un regalo que no llegó, dentro de la tecla, por un momento. */
+  let motivo: string | null = null;
+  /** El aviso de que llegaron, en el lugar de la fila del regalo. */
+  let aviso: string | null = null;
+  let enQr = false;
+  const idioma = (): Idioma => (getLang() === "en" ? "en" : "es");
+
+  const vista = (): VistaDeLaHoja =>
+    vistaDeLaHoja({
+      desde: f.desde,
+      idioma: idioma(),
+      regalo: leido?.regalo ?? null,
+      venta: f.venta,
+      oferta: leido?.oferta ?? null,
+      acceso: leido?.acceso ?? null,
+      cupon: f.cupon,
+      puedePrueba: leido?.prueba ?? false,
+      qrActiva: f.qrActiva,
+      elegida,
+      cantidad,
+    });
+
+  /** La tecla: trabajando mientras lee, la de la forma elegida, el motivo, Listo o nada. */
+  function pintarTecla(v: VistaDeLaHoja | null): void {
+    tecla.hidden = false;
+    tecla.removeAttribute("aria-busy");
+    tecla.removeAttribute("aria-disabled");
+    tecla.classList.remove("tecla-motivo");
+    if (!leido) {
+      tecla.dataset.accion = "leyendo";
+      tecla.setAttribute("aria-busy", "true");
+      tecla.setAttribute("aria-disabled", "true");
+      tecla.textContent = t("clRevisando");
+      delete tecla.dataset.ico;
+      return;
+    }
+    if (motivo !== null) {
+      tecla.dataset.accion = "motivo";
+      tecla.classList.add("tecla-motivo");
+      tecla.setAttribute("aria-disabled", "true");
+      ico(tecla, "cerrar").textContent = motivo;
+      return;
+    }
+    // Llegaron los sorteos: Listo cierra, salvo que la persona haya elegido pagar más. Desde el sello o la ficha, la hoja
+    // también se cierra sola.
+    if (llego && !(tocada === "dolares" && v?.tecla?.accion === "pagar")) {
+      tecla.dataset.accion = "listo";
+      ico(tecla, "listo").textContent = textoDeSumar("sumarListo", idioma());
+      return;
+    }
+    const k = v?.tecla ?? null;
+    if (!k) {
+      tecla.hidden = true;
+      tecla.dataset.accion = "ninguna";
+      return;
+    }
+    tecla.dataset.accion = k.accion;
+    ico(tecla, k.icono);
+    if (pidiendo) {
+      tecla.setAttribute("aria-busy", "true");
+      tecla.textContent = pidiendoLargo ? textoDeSumar("sumarRegaloPidiendo", idioma(), { n: leido.regalo ?? "" }) : k.texto;
+      return;
+    }
+    tecla.textContent = k.texto;
+  }
+
+  /** La fila de una forma: con círculo si hay dos, sin él si hay una. */
+  function fila(o: VistaDeLaHoja["opciones"][number], v: VistaDeLaHoja): HTMLElement {
+    const nombre = span("opcion-nombre", o.nombre);
+    const icono = ico(span("opcion-ico"), o.icono);
+    icono.setAttribute("aria-hidden", "true");
+    const partes: HTMLElement[] = [icono, nombre];
+    if (o.precio) partes.push(span("opcion-precio", o.precio));
+    let el: HTMLElement;
+    if (v.circulos) {
+      const label = document.createElement("label");
+      label.className = "opcion";
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "sumar-forma";
+      input.value = o.forma;
+      input.checked = v.elegida === o.forma;
+      input.addEventListener("change", () => {
+        if (!input.checked) return;
+        elegida = o.forma;
+        tocada = o.forma;
+        pintar();
+      });
+      const marca = document.createElement("i");
+      marca.setAttribute("aria-hidden", "true");
+      label.append(input, ...partes, marca);
+      el = label;
+    } else {
+      el = document.createElement("div");
+      el.className = "opcion sola";
+      el.append(...partes);
+    }
+    el.dataset.forma = o.forma;
+    return el;
+  }
+
+  /** El contador de menos y más: se toca, nunca se escribe. Tocarlo elige Dólares digitales. */
+  function contador(c: NonNullable<VistaDeLaHoja["opciones"][number]["contador"]>): HTMLElement {
+    const paso = document.createElement("div");
+    paso.className = "paso";
+    paso.setAttribute("role", "group");
+    paso.setAttribute("aria-label", t("pagoCuantos"));
+    const lado = (accion: "menos" | "mas", clave: string, apagado: boolean): HTMLButtonElement => {
+      const b = ico(boton("paso-boton", accion), accion) as HTMLButtonElement;
+      b.setAttribute("aria-label", t(clave));
+      b.disabled = apagado;
+      b.addEventListener("click", () => mover(accion === "menos" ? -1 : 1));
+      return b;
+    };
+    const dice = document.createElement("output");
+    dice.className = "paso-dice";
+    dice.setAttribute("aria-live", "polite");
+    dice.textContent = c.dice;
+    paso.append(lado("menos", "pagoMenos", c.menosApagado), dice, lado("mas", "pagoMas", c.masApagado));
+    return paso;
+  }
+
+  function mover(hacia: -1 | 1): void {
+    const u = vista().producto?.unidad;
+    if (!u || listo) return;
+    elegida = "dolares";
+    tocada = "dolares";
+    cantidad = moverCantidad(u, vista().cantidad ?? u.minimo, hacia);
+    pintar();
+  }
+
+  /** Pinta la vista principal. Conserva el foco en lo mismo que lo tenía. */
+  function pintar(): void {
+    if (listo) return;
+    if (enQr) return pintarQr();
+    const antes = document.activeElement instanceof HTMLElement && dlg.card.contains(document.activeElement) ? document.activeElement : null;
+    const clave = antes ? claveDelFoco(antes) : null;
+    h2.textContent = t("cupoOfSumar");
+    if (!leido) {
+      dlg.cuerpo.replaceChildren();
+      pintarTecla(null);
+      return;
+    }
+    const v = vista();
+    elegida = v.elegida;
+    const hijos: HTMLElement[] = [];
+    const formas = document.createElement("div");
+    formas.className = "opciones";
+    if (v.circulos) {
+      formas.setAttribute("role", "radiogroup");
+      formas.setAttribute("aria-labelledby", h2.id);
+    }
+    for (const o of v.opciones) {
+      if (o.forma === "regalo" && aviso !== null) {
+        const a = ico(span("opcion sola hoja-aviso", aviso), "listo");
+        a.setAttribute("role", "status");
+        formas.append(a);
+        continue;
+      }
+      if (o.contador) {
+        const bloque = document.createElement("div");
+        bloque.className = "opcion-bloque";
+        bloque.append(fila(o, v), contador(o.contador));
+        formas.append(bloque);
+      } else formas.append(fila(o, v));
+    }
+    if (aviso !== null && !v.opciones.some((o) => o.forma === "regalo")) {
+      const a = ico(span("opcion sola hoja-aviso", aviso), "listo");
+      a.setAttribute("role", "status");
+      formas.prepend(a);
+    }
+    if (formas.childElementCount > 0) hijos.push(formas);
+    if (v.alternativas.length > 0) {
+      const cuadros = document.createElement("div");
+      cuadros.className = `cuadros${v.alternativas.length === 1 ? " uno" : ""}`;
+      for (const a of v.alternativas) {
+        const b = ico(boton("cuadro", a.accion), a.icono) as HTMLButtonElement;
+        b.textContent = a.texto;
+        b.addEventListener("click", () => elegir(a.accion === "cupon" ? { que: "cupon" } : { que: "prueba" }));
+        cuadros.append(b);
+      }
+      hijos.push(cuadros);
+    }
+    if (v.qr) {
+      const q = boton("hoja-qr", "qr");
+      q.setAttribute("aria-label", v.qr.lector);
+      const icono = ico(span("hoja-qr-ico"), "qr");
+      icono.setAttribute("aria-hidden", "true");
+      const punta = ico(span("hoja-qr-punta"), "derecha");
+      punta.setAttribute("aria-hidden", "true");
+      q.append(icono, span("hoja-qr-texto", v.qr.texto), span("hoja-marca", v.qr.marca), punta);
+      q.addEventListener("click", () => abrirQr());
+      hijos.push(q);
+    }
+    dlg.cuerpo.replaceChildren(...hijos);
+    pintarTecla(v);
+    if (clave) volverAlFoco(clave);
+  }
+
+  function claveDelFoco(el: HTMLElement): string | null {
+    if (el instanceof HTMLInputElement && el.type === "radio") return `input[value="${el.value}"]`;
+    if (el.dataset.accion) return `[data-accion="${el.dataset.accion}"]`;
+    return null;
+  }
+
+  function volverAlFoco(clave: string): void {
+    const el = dlg.card.querySelector<HTMLElement>(clave);
+    if (el && !(el as HTMLButtonElement).disabled && !el.hidden) el.focus({ preventScroll: true });
+    else if (clave.includes("menos") || clave.includes("mas")) dlg.card.querySelector<HTMLElement>('.paso button:not(:disabled)')?.focus({ preventScroll: true });
+  }
+
+  /** La vista del QR, dentro de la misma hoja: volver, el título, la marca y tres datos. Sin tecla. */
+  function pintarQr(): void {
+    const q = vistaDelQr(idioma());
+    h2.textContent = q.titulo;
+    let volver = cabeza.querySelector<HTMLButtonElement>(".hoja-volver");
+    if (!volver) {
+      volver = ico(boton("hoja-volver", "volver"), "izquierda") as HTMLButtonElement;
+      volver.addEventListener("click", () => cerrarQr());
+      cabeza.prepend(volver);
+    }
+    volver.setAttribute("aria-label", q.volver);
+    let marca = cabeza.querySelector<HTMLElement>(".hoja-marca");
+    if (!marca) {
+      marca = span("hoja-marca");
+      h2.after(marca);
+    }
+    marca.textContent = q.marca;
+    const lista = document.createElement("ul");
+    lista.className = "hoja-datos";
+    for (const d of q.datos) {
+      const li = document.createElement("li");
+      li.className = "hoja-dato";
+      const icono = ico(span("hoja-dato-ico"), d.icono);
+      icono.setAttribute("aria-hidden", "true");
+      li.append(icono, span("hoja-dato-texto", d.texto));
+      lista.append(li);
+    }
+    dlg.cuerpo.replaceChildren(lista);
+    tecla.hidden = true;
+    dlg.pie.hidden = true;
+  }
+
+  function abrirQr(): void {
+    if (listo) return;
+    enQr = true;
+    pintarQr();
+    cabeza.querySelector<HTMLElement>(".hoja-volver")?.focus({ preventScroll: true });
+  }
+
+  function cerrarQr(): void {
+    if (listo) return;
+    enQr = false;
+    cabeza.querySelector(".hoja-volver")?.remove();
+    cabeza.querySelector(".hoja-marca")?.remove();
+    dlg.pie.hidden = false;
+    pintar();
+    dlg.card.querySelector<HTMLElement>(".hoja-qr")?.focus({ preventScroll: true });
+  }
+
+  function elegir(e: EleccionDeLaHoja): void {
+    if (listo) return;
+    terminar(e);
+    dlg.cerrar();
+  }
+
+  async function pedirRegalo(): Promise<void> {
+    if (pidiendo || !leido) return;
+    pidiendo = true;
+    pidiendoLargo = false;
+    despues(PIDIENDO_TRAS_MS, () => {
+      if (!pidiendo) return;
+      pidiendoLargo = true;
+      pintar();
+    });
+    pintar();
+    let r: ReciboDelRegalo;
+    try {
+      r = await f.recibir();
+    } catch {
+      r = "error";
+    }
+    pidiendo = false;
+    pidiendoLargo = false;
+    if (listo) return;
+    const n = leido.regalo ?? 0;
+    if (LLEGO.includes(r)) {
+      llego = true;
+      aviso = textoDeSumar("sumarRegaloLlegaron", idioma(), { n });
+      elegida = null;
+      pintar();
+      // El regalo ya se pidió: la fila se va cuando pasa el aviso.
+      despues(AVISO_MS, () => {
+        aviso = null;
+        if (leido) leido = { ...leido, regalo: null };
+        pintar();
+      });
+      if (f.desde !== "cuenta") despues(CIERRE_TRAS_REGALO_MS, () => elegir({ que: "regalo" }));
+      return;
+    }
+    motivo = textoDeSumar(r === "ya" ? "sumarRegaloYa" : r === "error" ? "sumarRegaloSinRespuesta" : "sumarRegaloNoHay", idioma());
+    pintar();
+    despues(MOTIVO_MS, () => {
+      motivo = null;
+      // Ahora no hay o ya los pidió: la opción se va. Sin respuesta, queda para probar de nuevo.
+      if (r !== "error" && leido) {
+        leido = { ...leido, regalo: null };
+        elegida = null;
+      }
+      pintar();
+    });
+  }
+
+  tecla.addEventListener("click", () => {
+    if (listo || tecla.getAttribute("aria-disabled") === "true" || tecla.getAttribute("aria-busy") === "true") return;
+    const accion = tecla.dataset.accion;
+    if (accion === "regalo") return void pedirRegalo();
+    if (accion === "listo") return elegir({ que: "regalo" });
+    if (accion === "pagar") {
+      const v = vista();
+      if (v.producto) elegir({ que: "pagar", producto: v.producto, cantidad: v.producto.unidad ? v.cantidad : null });
+    }
+  });
+
+  pintar();
+  void (async () => {
+    const sinVenta: Oferta = { alta: null, paquetes: [] };
+    const [regalo, oferta, acceso] = await Promise.all([
+      conTope(f.regalo(), TOPE_DE_LECTURA_MS, null),
+      f.venta ? conTope(f.oferta(), TOPE_DE_LECTURA_MS, null as Oferta | null) : Promise.resolve(sinVenta),
+      f.venta ? conTope(f.acceso(), TOPE_DE_LECTURA_MS, null) : Promise.resolve(null),
+    ]);
+    if (listo) return;
+    leido = { regalo, oferta, acceso, prueba: f.puedePrueba() };
+    pintar();
+  })();
+  return promesa;
+}

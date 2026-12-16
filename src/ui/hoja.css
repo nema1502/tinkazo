@@ -1,0 +1,175 @@
+/* La hoja del sistema nuevo: Sumar sorteos (sumar-sorteos.ts), el paso de pagar (pago-paquete.ts) y los dos botones de
+   Tu cuenta (account.ts). Todo cuelga de .hoja: fuera de ella no cambia nada.
+
+   Los tonos y los íconos son copias de los de la ficha nueva, con los mismos nombres y valores. Se borran de acá cuando
+   la ficha nueva esté en el sitio y los declare para todos. */
+
+.hoja {
+  --f-tono: #f4ead9; --f-tono2: #ebdfc9; --f-linea: #e6dac4; --t-borde: #8a8172; --t-canto: #9c1f63; --t-esquina: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .hoja { --f-tono: #322843; --f-tono2: #403353; --f-linea: #3f3452; --t-borde: #8d84a0; --t-canto: #a52f6e; --t-esquina: 12px; }
+}
+:root[data-theme="dark"] .hoja { --f-tono: #322843; --f-tono2: #403353; --f-linea: #3f3452; --t-borde: #8d84a0; --t-canto: #a52f6e; --t-esquina: 12px; }
+
+/* Los íconos: grilla de 24, trazo 2 y la máscara en ::before, que toma el color de la letra. */
+.hoja [data-ico]::before, .hoja[data-ico]::before {
+  content: ""; flex: none; width: var(--ico-lado, 22px); height: var(--ico-lado, 22px);
+  background-color: currentColor; forced-color-adjust: none;
+  -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat;
+}
+.hoja [data-ico="regalo"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3.5 8h17v4.5h-17zM5 12.5V20h14v-7.5M12 8v12M12 8C10.6 4 6.7 3.2 6.7 5.7 6.7 7.6 9.4 8 12 8zM12 8c1.4-4 5.3-4.8 5.3-2.3C17.3 7.6 14.6 8 12 8z'/></svg>"); }
+.hoja [data-ico="celular"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10.8 17.8h2.4'/></svg>"); }
+.hoja [data-ico="etiqueta"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 4h8l8 8-8 8-8-8z'/><circle cx='8.300' cy='8.300' r='.8' fill='black'/></svg>"); }
+.hoja [data-ico="mas"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 5v14M5 12h14'/></svg>"); }
+.hoja [data-ico="menos"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12h14'/></svg>"); }
+.hoja [data-ico="cerrar"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 6l12 12M18 6 6 18'/></svg>"); }
+.hoja [data-ico="listo"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.800l4.600 4.600L19.200 7.200'/></svg>"); }
+.hoja [data-ico="historial"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='8.700'/><path d='M12 7v5.300l3.300 2'/></svg>"); }
+.hoja [data-ico="qr"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5M20 14v2.5M14 17.5V20h2.5M20 20v0'/></svg>"); }
+.hoja [data-ico="prueba"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9.5 3.5h5M10.5 3.5v6L5 18.8a1.1 1.1 0 0 0 1 1.7h12a1.1 1.1 0 0 0 1-1.7L13.5 9.5v-6M8 14.5h8'/></svg>"); }
+.hoja [data-ico="cuenta"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='8' r='4'/><path d='M4 20.5c0-4.2 3.5-6.5 8-6.5s8 2.3 8 6.5'/></svg>"); }
+.hoja [data-ico="pago"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 6h18v12.5H3zM3 10.3h18M6.5 15h3'/></svg>"); }
+.hoja [data-ico="izquierda"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14.5 6l-6 6 6 6'/></svg>"); }
+.hoja [data-ico="derecha"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9.5 6l6 6-6 6'/></svg>"); }
+
+/* ------------------------------------------------------------------ la forma de hoja */
+
+/* En el celular sube desde abajo, a todo el ancho, con las esquinas de arriba redondas. */
+.modal-back:has(> .dlg-card.hoja) { padding: 0; align-items: flex-end; overflow: hidden; }
+.dlg-card.hoja {
+  width: 100%; max-width: none; margin: auto 0 0; padding: 0; gap: 0;
+  max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+  border: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 30px rgb(0 0 0 / 0.28); overflow: hidden;
+  font-size: 16px;
+}
+.dlg-card.hoja:focus, .dlg-card.hoja:focus-visible { outline: none; box-shadow: 0 -8px 30px rgb(0 0 0 / 0.28); }
+@media (prefers-reduced-motion: no-preference) {
+  .dlg-card.hoja { animation: hoja-sube 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes hoja-sube { from { transform: translateY(40px); opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) { .dlg-card.hoja { animation: none; } }
+/* Desde 700 px, centrada, hasta 640 px de ancho. */
+@media (min-width: 700px) {
+  .modal-back:has(> .dlg-card.hoja) { align-items: center; justify-content: center; padding: 12px; }
+  .dlg-card.hoja { max-width: 640px; margin: auto; border-radius: 22px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+}
+/* Desde 900 px, al costado derecho, con 460 px de ancho y todo el alto. */
+@media (min-width: 900px) {
+  .modal-back:has(> .dlg-card.hoja) { justify-content: flex-end; align-items: stretch; padding: 0; }
+  .dlg-card.hoja { width: 460px; max-width: 460px; margin: 0; height: 100vh; height: 100dvh; max-height: none; border-radius: 22px 0 0 22px; }
+}
+/* La cabecera: título de 22 en 900 y la X de 48. Fija, como el pie: el cuerpo se recorre adentro. */
+.dlg-card.hoja > .acct-head { min-height: 64px; padding: 8px 8px 8px 18px; border-bottom: 0; gap: 8px; }
+.dlg-card.hoja .dlg-h { font-size: 22px; font-weight: 900; line-height: 1.2; }
+.dlg-card.hoja .acct-x, .dlg-card.hoja .hoja-volver {
+  flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0;
+  background: none; color: var(--ink); border: 0; border-radius: var(--t-esquina); box-shadow: none; transform: none; cursor: pointer;
+}
+.dlg-card.hoja .acct-x:hover, .dlg-card.hoja .hoja-volver:hover { background: var(--f-tono); transform: none; box-shadow: none; }
+.dlg-card.hoja .acct-x svg { width: 22px; height: 22px; }
+.dlg-card.hoja > .acct-head:has(.hoja-volver) { padding-left: 4px; }
+.dlg-card.hoja > .dlg-cuerpo { padding: 4px 16px 16px; gap: 12px; }
+.dlg-card.hoja > .dlg-pie { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--f-linea); background: var(--card); }
+.dlg-card.hoja > .dlg-pie[hidden] { display: none; }
+/* El foco: el anillo de tinta, sin el halo amarillo del resto del sitio (el amarillo es de quien ganó). */
+.hoja :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+.hoja .tecla:focus-visible, .dlg-card.hoja .dlg-pie > .dlg-main:focus-visible { box-shadow: 0 5px 0 var(--t-canto); }
+
+/* La tecla: una sola, magenta, 60 px, esquina de 14, el canto de 5 px y letra 20 en 900. */
+.hoja .tecla, .dlg-card.hoja .dlg-pie > .dlg-main {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 60px; margin: 0 0 5px; padding: 8px 14px;
+  background: var(--magenta); color: var(--on-accent); border: 0; border-radius: 14px; box-shadow: 0 5px 0 var(--t-canto);
+  font: inherit; font-size: 20px; font-weight: 900; line-height: 1.2; cursor: pointer;
+}
+.hoja .tecla[hidden] { display: none; }
+.hoja .tecla:active, .hoja .tecla[aria-busy="true"] { transform: translateY(4px); box-shadow: 0 1px 0 var(--t-canto); }
+.hoja .tecla[aria-busy="true"] { cursor: progress; }
+.hoja .tecla[aria-disabled="true"]:not([aria-busy="true"]), .hoja .tecla.tecla-motivo, .dlg-card.hoja .dlg-pie > .dlg-main:disabled {
+  background: var(--f-tono); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--f-linea); transform: none; cursor: default;
+}
+.hoja .tecla[data-accion="leyendo"] { background: var(--f-tono); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--f-linea); transform: none; }
+
+/* Las formas que suman ahora: opciones de 64 px con ícono, nombre y lo que cuesta. La elegida, con borde de tinta y tilde. */
+.hoja .opciones { display: grid; gap: 8px; }
+.hoja .opcion {
+  position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px;
+  border-radius: var(--t-esquina); background: var(--f-tono); color: var(--ink); font-size: 18px; font-weight: 700; line-height: 1.25;
+}
+.hoja label.opcion { cursor: pointer; }
+.hoja label.opcion:hover { background: var(--f-tono2); }
+.hoja .opcion input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.hoja .opcion-nombre { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hoja .opcion-precio { flex: none; font-weight: 800; white-space: nowrap; }
+.hoja .opcion > i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--t-borde); border-radius: 50%; }
+.hoja .opcion:has(:checked) { box-shadow: inset 0 0 0 2px var(--ink); }
+.hoja .opcion:has(:checked) > i { background: var(--ink); border-color: var(--ink); }
+.hoja .opcion:has(:checked) > i::after { content: ""; width: 6px; height: 11px; margin-top: -3px; border: solid var(--card); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.hoja .opcion:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.hoja .opcion.hoja-aviso { font-weight: 800; }
+.hoja .opcion-bloque { display: grid; gap: 6px; }
+
+/* El contador de menos y más, debajo de Dólares digitales. Blancos de 48. */
+.hoja .paso { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--f-tono); border-radius: var(--t-esquina); }
+.hoja .paso-boton {
+  flex: none; display: grid; place-items: center; width: 58px; height: 52px; padding: 0;
+  border: 0; border-radius: var(--t-esquina); background: none; color: var(--ink); cursor: pointer;
+}
+.hoja .paso-boton:hover:not(:disabled) { background: var(--f-tono2); }
+.hoja .paso-boton:disabled { color: var(--ink2); opacity: 0.6; cursor: default; }
+.hoja .paso-dice { font-size: 18px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Las alternativas: botones de tono con el ícono arriba, del mismo ancho. Si queda uno, a lo ancho. */
+.hoja .cuadros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hoja .cuadros.uno { grid-template-columns: 1fr; }
+.hoja .cuadro {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; padding: 10px 8px;
+  background: var(--f-tono); color: var(--ink); border: 0; border-radius: var(--t-esquina);
+  font: inherit; font-size: 16px; font-weight: 700; line-height: 1.25; text-align: center; cursor: pointer; overflow-wrap: anywhere;
+}
+.hoja .cuadros.uno .cuadro { flex-direction: row; min-height: 56px; }
+.hoja .cuadro:hover { background: var(--f-tono2); }
+
+/* La fila del QR, Muy pronto: sin fondo, línea de 1 px, letra en tinta-2, sin círculo y con la punta a la derecha. */
+.hoja .hoja-qr {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px 8px 14px;
+  background: none; color: var(--ink2); border: 1px solid var(--f-linea); border-radius: var(--t-esquina);
+  font: inherit; font-size: 16px; font-weight: 700; text-align: start; cursor: pointer;
+}
+.hoja .hoja-qr:hover { background: var(--f-tono); }
+.hoja .hoja-qr-texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hoja .hoja-qr-ico, .hoja .hoja-qr-punta, .hoja .opcion-ico, .hoja .hoja-dato-ico { display: inline-flex; }
+/* La marca Muy pronto: neutra, de tono y tinta, 16 px en 800. */
+.hoja .hoja-marca {
+  flex: none; display: inline-flex; align-items: center; min-height: 30px; padding: 2px 10px; border-radius: 9px;
+  background: var(--f-tono); color: var(--ink); font-size: 16px; font-weight: 800; line-height: 1.2; white-space: nowrap;
+}
+.dlg-card.hoja > .acct-head .hoja-marca { margin-right: 4px; }
+
+/* La vista del QR: tres datos, cada uno con su ícono. */
+.hoja .hoja-datos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hoja .hoja-dato { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px; border-radius: var(--t-esquina); background: var(--f-tono); color: var(--ink); font-size: 17px; font-weight: 700; line-height: 1.3; }
+
+/* ------------------------------------------------------------------ el paso de pagar en forma de hoja */
+
+/* Ya pagué, Más detalles y lo que eran enlaces: botones de tono con ícono, nada subrayado. */
+.hoja .hoja-tono, .dlg-card.hoja details.mas.pago-mas > summary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 16px; align-self: stretch;
+  background: var(--f-tono); color: var(--ink); border: 0; border-radius: var(--t-esquina); box-shadow: none;
+  font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer; list-style: none;
+}
+.dlg-card.hoja details.mas.pago-mas > summary::after { content: none; }
+.dlg-card.hoja details.mas.pago-mas > summary::-webkit-details-marker { display: none; }
+.hoja .hoja-tono:hover, .dlg-card.hoja details.mas.pago-mas > summary:hover { background: var(--f-tono2); }
+.hoja .hoja-tono:disabled { color: var(--ink2); cursor: default; }
+/* La nota de lo que pasó con el pago: sin la raya amarilla (el amarillo es de quien ganó). Fondo de tono y tinta. */
+.dlg-card.hoja .pago-nota, .dlg-card.hoja .cl-nota-caja { border-left: 0; padding: 10px 12px; border-radius: var(--t-esquina); background: var(--f-tono); color: var(--ink); }
+.dlg-card.hoja .pago-valor[data-dato="nota"] { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.dlg-card.hoja .pago-contador-boton, .dlg-card.hoja .pago-copiar { border-radius: var(--t-esquina); }
+.dlg-card.hoja .dlg-pie > .hoja-tono { width: 100%; }
+
+/* ------------------------------------------------------------------ Tu cuenta */
+
+/* Sumar sorteos y Tengo un cupón, debajo de la red y el saldo: dos botones de tono con el ícono arriba. */
+.acct-sumar.hoja { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.acct-sumar.hoja .cuadro { min-height: 72px; }
