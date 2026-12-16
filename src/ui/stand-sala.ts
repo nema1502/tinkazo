@@ -16,6 +16,7 @@ import {
   repintarGuia,
   soltarResultadoDelStand,
 } from "./stand";
+import { avisarError } from "../errores/aviso";
 
 /**
  * La sala por QR, en la pantalla del stand: la gente escanea, escribe su nombre
@@ -255,6 +256,7 @@ async function quitarDeVerdad(s: Sala, n: number, e: Entrada, dejado: boolean): 
   if (sala !== s) return;
   reponer(n, e, dejado);
   mensaje = t("standSalaErrQuitar");
+  avisarError("standSalaErrQuitar", "sala", undefined, "#sala-error");
   pintar();
 }
 
@@ -405,7 +407,9 @@ async function crear(): Promise<void> {
     ponerGrande(true);
   } catch (e) {
     const motivo = e instanceof Error ? e.message : "otro";
-    mensaje = t(motivo === "red" ? "standSalaErrRed" : motivo === "cupo-ip" ? "standSalaErrCupoIp" : motivo === "cupo-dia" ? "standSalaErrCupoDia" : "standSalaErrOtro");
+    const clave = motivo === "red" ? "standSalaErrRed" : motivo === "cupo-ip" ? "standSalaErrCupoIp" : motivo === "cupo-dia" ? "standSalaErrCupoDia" : "standSalaErrOtro";
+    mensaje = t(clave);
+    avisarError(clave, "sala", e, "#sala-error");
   }
   boton.disabled = false;
   pintar();
@@ -503,6 +507,7 @@ async function cerrarDeVerdad(s: Sala): Promise<void> {
   if (bien || sala) return;
   seguirConLaSala(s);
   mensaje = t("standSalaErrCerrar");
+  avisarError("standSalaErrCerrar", "sala", undefined, "#sala-error");
   pintar();
 }
 

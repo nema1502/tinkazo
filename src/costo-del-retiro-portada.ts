@@ -1,5 +1,5 @@
 import { PARA_MAS_CON_COBRO, cobroEnElBuild } from "./alta-textos-con-cobro";
-import { dolaresEnTexto, porcentajeEnTexto } from "./campana/comision";
+import { dolaresEnTexto, porcentajeEnTexto } from "./campana/comision-cuenta";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { costoDelRetiro, montoEnPalabras } from "./stellar/retiro-config";
 import { entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";

@@ -167,6 +167,7 @@ Módulos y responsabilidades:
 | `src/music.ts` | La música de fondo, andina con beat, generada en el navegador con la semilla de la ronda. Arranca prendida y más baja que los efectos; sigue la tensión de cada línea de la caja del estadio. Desde el 28 de septiembre de 2026 no hay relator con voz: lo sacó el autor porque no le gustaba, y quedaron los subtítulos |
 | `src/stellar/contract.ts` | `contract.Client` tipado de `tinkazo-raffle`: `seal`, `draw`, `getRaffle`, `getDraw` |
 | `src/stellar/errores.ts` | Qué le pasó a una transacción, en una clave de mensaje (`errorKey`), y el código técnico para "Ver detalle". Sin el SDK (D-17) |
+| `src/errores/*.ts` | El código de cada error junto a su mensaje y el aviso que nos llega, sin datos de la persona. Lo que bajan todas las páginas es `aviso.ts`, y lo demás baja solo si algo falla. Los códigos están en [errores.md](errores.md) y el servicio en [workers/enlaces](../workers/enlaces/README.md) |
 | `src/stellar/envio.ts` | Mandar la misma transacción hasta saber cómo terminó y averiguar si un sello entró, con la red inyectada (D-17) |
 | `src/stellar/sorteo-servidor-api.ts` | El pedido del sorteo al servicio y qué quiere decir cada respuesta, con `fetch` inyectable y sin tocar la pantalla (D-31) |
 | `src/ui/marca-del-camino.ts` | La marca de un sorteo que el camino de siempre pudo dejar en la red, aparte del servicio para escribirla sin depender de él (D-31) |

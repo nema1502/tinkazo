@@ -440,6 +440,28 @@ function publicarBanderas(): Plugin {
   };
 }
 
+/**
+ * La versión publicada y el nombre de la página, en el HTML (`<meta name="version" content="abc1234 precios">`), y
+ * `errores.json`, con la versión y los nombres de los guiones de ese armado (issue 525). Con la etiqueta, un aviso de error
+ * dice de qué publicación y de qué página viene sin mirar la dirección. Con el archivo, el servicio que junta los avisos
+ * comprueba que lo que dicen existe de verdad (`workers/enlaces/src/libro-errores.ts`).
+ *
+ * Van afuera del código a propósito: una versión adentro cambiaría el nombre de los guiones en cada publicación, y la
+ * cinta de versión nueva saldría siempre. Son los siete primeros del commit, que ya es público.
+ */
+function versionEnLasPaginas(): Plugin {
+  const commit = (process.env.VERCEL_GIT_COMMIT_SHA ?? "").toLowerCase();
+  const version = /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 7) : "local";
+  return {
+    name: "tinkazo:version-en-las-paginas",
+    transformIndexHtml: (_html, ctx) => [{ tag: "meta", attrs: { name: "version", content: `${version} ${basename(ctx.filename, ".html")}` }, injectTo: "head" }],
+    generateBundle(_salida, bundle) {
+      const guiones = Object.keys(bundle).filter((f) => f.startsWith("assets/") && f.endsWith(".js")).map((f) => f.slice("assets/".length)).sort();
+      this.emitFile({ type: "asset", fileName: "errores.json", source: `${JSON.stringify({ v: version, guiones })}\n` });
+    },
+  };
+}
+
 /** El módulo que reemplaza al par opcional del kit (`@creit-tech/stellar-wallets-kit`), que la prueba nunca usa. */
 const SIN_WALLETS_KIT = "\0tinkazo-sin-wallets-kit";
 
@@ -693,6 +715,7 @@ export default defineConfig({
     sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
     textosPorPagina(),
+    versionEnLasPaginas(),
     adelantarLectura(),
     enlacesCortos(),
     avisoDeTrozosGrandes(),

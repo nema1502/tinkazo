@@ -60,6 +60,7 @@ import { MEDIOS_DE_PAGO, type MedioDePago, NO_SE_VENDE, type PanelDePago, faltaD
 import { recordarMedio } from "./medio-de-pago";
 import { soltarPantallaCompleta } from "./pantalla-completa";
 import { SIN_RESPUESTA, cancelo, codigoMalo, conTope, mailOk, noPermitido } from "./proteger-cuenta";
+import { avisarError } from "../errores/aviso";
 
 /**
  * «Dejá tu cuenta lista»: el paso a pantalla completa y obligatorio del modo Oficial.
@@ -1177,7 +1178,12 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
           const err = document.createElement("div");
           err.className = "cl-error";
           err.setAttribute("role", "alert");
-          for (const x of c.error) err.append(parrafo(x, "cl-error-texto"));
+          for (const x of c.error) {
+            const p = parrafo(x, "cl-error-texto");
+            err.append(p);
+            // La clave dice si es nuestro o de la persona (un cupón usado no avisa). Repintar no repite el aviso.
+            avisarError(x.clave, c.campo === "cupon" ? "cupon" : "cuenta", undefined, p);
+          }
           return err;
         };
         // El error del cupón va debajo del campo, junto a lo que hay que corregir; los demás, antes.

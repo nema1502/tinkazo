@@ -16,6 +16,7 @@ import { type AccionRed, type ContextoDelPanel, NOMBRE_DE_ACCION, type Panel, TE
 import { verError } from "./siguiente";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { canAnchor, claveDeSellar, currentSession } from "./wallet-ui";
+import { avisarError } from "../errores/aviso";
 
 /**
  * La red, a la vista antes de sellar.
@@ -316,6 +317,8 @@ function pintar(): void {
     case "respuesta": {
       nivel = vista.p.nivel === "verde" ? "verde" : vista.p.nivel;
       texto.textContent = vista.p.nivel === "verde" && vista.tipo === "respuesta" ? t("redVerde") : frase(vista.p, vista.d, vista.tipo);
+      // En rojo no se puede sellar: si la causa es nuestra o de la red, lleva su código. Repintar no repite el aviso.
+      if (vista.p.nivel === "rojo") avisarError(vista.p.frase.replace("errAnchor.", ""), "sellar", undefined, texto);
       if (vista.p.frase === "redSinRpc") ponerCuenta(texto);
       // Lo secundario va en chiquito. "Seguir sin sello" nunca es la principal si hay otra cosa que hacer.
       for (const a of vista.p.secundarias) sub(a);

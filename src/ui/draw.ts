@@ -66,6 +66,7 @@ import { ponerNombresEnteros } from "../games/nombres-enteros";
 import { pagosActivos } from "../stellar/pagos-bandera";
 import { cobroPorUso } from "../stellar/cobro-oficial";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
+import { avisarError } from "../errores/aviso";
 
 /** Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). */
 async function resolveBeacon(
@@ -264,7 +265,9 @@ async function sortear(adelantado = false): Promise<void> {
       btn.classList.add("lista");
       btn.textContent = t("drawRetry");
       status.className = "txstatus bad";
-      status.textContent = t(e instanceof Error && e.message === "bad-signature" ? "badSig" : "drandDown");
+      const clave = e instanceof Error && e.message === "bad-signature" ? "badSig" : "drandDown";
+      status.textContent = t(clave);
+      avisarError(clave, "sortear", e, status);
       verError(status);
       return;
     }
@@ -382,10 +385,12 @@ async function sortear(adelantado = false): Promise<void> {
     // la grabación se iba a pedir al terminar el show, así que se pide ahora. Hasta el 16 de noviembre de 2026 ese
     // sorteo quedaba sin grabar, sin resultado a la vista y con un botón que no hacía nada.
     if (fijado && app.frozen === sello && app.drawn?.beacon === fijado.beacon) {
+      avisarError("SITIO-03", "show", e);
       try {
         reveal(names, fijado.winners, fijado.beacon, listHash);
       } catch (r) {
         console.warn("[tinkazo] el resultado no se pudo mostrar", r);
+        avisarError("SITIO-06", "resultado", r);
       }
       // El resultado ya está a la vista: si la grabación esperaba eso, ya puede salir.
       coronar();
@@ -518,6 +523,7 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
     else await alNoGuardar(g, fin.error);
   } catch (e) {
     console.warn("[tinkazo] no se pudo decir cómo terminó la grabación", e);
+    avisarError("SITIO-07", "resultado", e);
   }
 }
 
@@ -573,6 +579,8 @@ function alGuardar(g: PorGrabar, txHash: string | undefined): void {
 function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): void {
   console.error("[tinkazo] error grave: el sorteo grabado no coincide con el resultado de la pantalla", { esperados, grabados });
   contar("draw_failed", { network: network.name, error: errorContable("unknown") });
+  // Es lo más grave que puede pasar: sale siempre, también si la pantalla ya pasó a otro sorteo.
+  avisarError("grabNoCoincide", "resultado");
   anotarEnMisSorteos(g, { porGrabar: false, noCoincide: true });
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
@@ -586,6 +594,7 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   caja.dataset.grabacion = "no-coincide";
   caja.setAttribute("role", "alert");
   caja.textContent = t("grabNoCoincide");
+  avisarError("grabNoCoincide", "resultado", undefined, caja);
   verError(caja);
 }
 
@@ -634,6 +643,7 @@ async function alNoGuardar(g: PorGrabar, error: unknown): Promise<void> {
   contar("draw_failed", { network: network.name, error: errorContable(errorKey(error, { patrocinada: await cuentaPatrocinada() }), error) });
   console.warn("[tinkazo] el sorteo no se pudo grabar", error);
   if (!sigueEnPantalla(g)) {
+    avisarError(errorKey(error, { patrocinada: await cuentaPatrocinada() }), "sortear", error);
     anotarEnMisSorteos(g, { porGrabar: true });
     return;
   }
@@ -1110,7 +1120,10 @@ function playGame(
         respaldo,
       )
       // Un error con el juego a medio armar: sin show, pero con ganador.
-      .catch(() => fin());
+      .catch((e: unknown) => {
+        avisarError("SITIO-03", "show", e);
+        fin();
+      });
     return;
   }
   respaldo();

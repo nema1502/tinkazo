@@ -5,6 +5,7 @@ import { guardarEquipoLocal, leerEquipoLocal, llaveDelCelular, prepararPrimerSor
 import { cifrarEquipo } from "./datos";
 import type { SalaDeRegistro } from "./enlace";
 import { type ConfigEquipos, type DatosDeEquipo, type EstadoEquipo, ES_CUENTA, MAX_INTEGRANTES, cuentaCorta, esCuenta, limpiarEquipo } from "./modelo";
+import { avisarError } from "../errores/aviso";
 
 /**
  * La página de registro del celular (`equipos.html`): el encargado de un equipo lo anota con su cuenta.
@@ -240,6 +241,8 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       llave ??= llaveDelCelular(sala.id, deps.local);
       const r = await deps.anotar(sala.servicio, sala.id, cuenta, await deps.cifrar(sala.clave, hecho.equipo), llave, {}, cuentaAnterior ?? undefined);
       if (!r.ok) {
+        if (r.motivo === "cupo-conexion") avisarError("eqpErrCupoConexion", "anotarse", undefined, "#eqp-msg");
+        if (r.motivo === "origen" || r.motivo === "forma") avisarError("eqpErrOtro", "anotarse", r, "#eqp-msg");
         if (r.motivo === "ajena") return mensaje("eqpErrAjena");
         if (r.motivo === "cupo-conexion") return mensaje("eqpErrCupoConexion");
         if (r.motivo === "cupon") return mensaje("eqpErrCupon");

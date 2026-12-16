@@ -284,6 +284,16 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 .cpo-motivos { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
 .cpo-motivos p { width: 100%; margin: 0; font-weight: 800; }
 .cpo-nota { margin: 0 0 8px; font-weight: 800; }
+.cpo-nota:empty { margin: 0; }
+/* El código que se abrió (src/ui/campana-codigos.ts): se lee de un vistazo, porque dura diez segundos. */
+#cpo-codigo-abierto { font-size: 22px; font-weight: 900; font-variant-numeric: tabular-nums; }
+/* Las personas quitadas (src/ui/campana-quitadas.ts): un renglón plegado arriba de la lista. */
+.cpo-quitadas { margin: 0 0 8px; border: var(--bw) solid var(--ink); padding: 0 12px; }
+.cpo-quitadas > summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; font-weight: 800; cursor: pointer; list-style: none; }
+.cpo-quitadas > summary::-webkit-details-marker { display: none; }
+.cpo-quitadas > summary::after { content: "+"; font-size: 24px; line-height: 1; }
+.cpo-quitadas[open] > summary::after { content: "\2212"; }
+.cpo-quitadas .cpo-fila:last-child { border-bottom: 0; }
 .cpo-pie { margin-top: 12px; font-size: 16px; color: var(--ink2); }
 
 /* La pantalla grande. `.sala` (styles.css) la pone fija y a ventana completa: acá se reparte el lugar. */

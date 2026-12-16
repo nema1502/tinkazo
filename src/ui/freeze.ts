@@ -67,6 +67,7 @@ import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { PUERTA_DEL_PREMIO_EN, modoDeRampa } from "../stellar/cuenta-config";
 import { avisoTrasFallarEnLaCadena, entroYFalloEnLaCadena } from "./sello-tarde-aviso";
+import { avisarError } from "../errores/aviso";
 
 /**
  * Los botones del selector, en el orden en que se muestran. Hasta el 29 de
@@ -1627,6 +1628,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
       // el sello de verdad cuesta más de lo que el patrocinador paga, o el patrocinador no tiene con qué.
       if (esCostoAlto(e)) {
         hideTxStatus("seal-status");
+        avisarError("costo-alto", "sellar", e);
         await mostrarCostoAlto(e.costoXlm, e.restaurar);
         return;
       }
@@ -1648,6 +1650,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
         // El detalle plegado de siempre, y arriba lo que se lee.
         await escribirError(status, e, "sello", numWinners);
         status.textContent = t(tarde === "sin-sorteos" ? "selloTardeSinSorteos" : tarde === "sin-sorteos-devuelto" ? ((delIntento?.quedan ?? 0) > 0 ? "selloTardeSinSorteosDevuelto" : "selloTardeSinSorteosDevueltoSinReintento") : "selloTardeSinSorteosSinDevolucion");
+        avisarError("selloTarde", "sellar", e, status);
         verError(status);
         return;
       }
@@ -1660,17 +1663,20 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
       const sinPatrocinio = patrocinioDelError(e);
       if (sinPatrocinio) {
         hideTxStatus("seal-status");
+        void import("../stellar/errores").then((m) => avisarError(m.errorKey(e, { patrocinada: true }), "sellar", e)).catch(() => undefined);
         await mostrarSinPatrocinio(sinPatrocinio);
         return;
       }
       if (await esSinSaldoDelPatrocinador(e)) {
         hideTxStatus("seal-status");
+        avisarError("sponsorEmpty", "sellar", e);
         await mostrarSinSaldo();
         return;
       }
       // Un corte del RPC con la red "bien" de hace un momento: se mira de nuevo, y si está caída se dice con su acción.
       if (await esCorteDelRpc(e)) {
         if (await verLaRedTrasFallar()) {
+          avisarError("rpcDown", "sellar", e);
           hideTxStatus("seal-status");
           return;
         }

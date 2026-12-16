@@ -28,6 +28,7 @@ import { type Dialogo, abrirDialogo, botonPrincipal, copiar, lineaDeEstado } fro
 import { type FilaViva, crearFilaViva } from "./fila-viva";
 import { con } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { avisarError } from "../errores/aviso";
 
 /**
  * «Tus dólares digitales»: el saldo de dólares digitales (USDC) de la cuenta de la persona, y cómo traerlos desde otra
@@ -697,6 +698,7 @@ async function activar(v: Ventana): Promise<void> {
     // la pestaña ya no se ofrece pedirla otra vez en esta ventana, y se dice que escriba.
     if (r === "no-coincide-tope") v.activado = true;
     fallar(v, `${t("saldoActivarNoCoincide")} ${t(r === "no-coincide" ? "cofirmaOtraVez" : "cofirmaEscribinos")}`);
+    avisarError("saldoActivarNoCoincide", "cuenta", undefined, v.estadoLinea);
     return;
   }
   // Lo que se pidió puede seguir vivo: en esta ventana ya no se ofrece pedirlo otra vez (cada pedido nuevo se apila).
@@ -712,7 +714,10 @@ async function activar(v: Ventana): Promise<void> {
     v.fila.llego(t("saldoActivadoOk"));
   } else if (r === "hecho" || r === "en-curso" || r === "enviada") decir(v, t("saldoActivandoEspera"));
   else if (r === "no-patrocina") fallar(v, t("saldoNoPuedeApp"));
-  else if (r === "no-salio") fallar(v, t("saldoActivarNoSalio"));
+  else if (r === "no-salio") {
+    fallar(v, t("saldoActivarNoSalio"));
+    avisarError("saldoActivarNoSalio", "cuenta", undefined, v.estadoLinea);
+  }
 }
 
 /** La primera vez que la cuenta puede recibir en este aparato: el pago más nuevo que ya había. No pisa una guardada. */
@@ -819,6 +824,7 @@ async function mirarSiLlego(v: Ventana, callado: boolean): Promise<void> {
     if (typeof lectura === "object") v.lectura = lectura;
     pintar(v);
     v.fila.noSalio(t("saldoError"));
+    avisarError("saldoError", "cuenta", undefined, ".fv-no-salio .fv-texto");
     return;
   }
   v.fila.mirada();
