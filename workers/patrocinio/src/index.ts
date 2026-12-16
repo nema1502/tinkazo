@@ -56,6 +56,8 @@
  *   existe solo con la llave prendida (la corrida local).
  * Con la clave de administración y solo en mainnet, aunque la llave esté apagada:
  *   POST /v1/admin/regalos/huellas {despues, cuantos}   la huella del correo de los regalos de antes (`llave/relleno-huellas.ts`)
+ * Con la clave de administración, solo en mainnet y solo con la llave prendida:
+ *   POST /v1/admin/llave/devolver {hash, ref}   devuelve un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`)
  *
  * Solo en mainnet con ALTAS=1 y CORREO_BIENVENIDA=1 (nace en 0): el correo de bienvenida, unos 20 minutos después del regalo,
  * desde la alarma y después de los sellos y los pagos (`correo-envios.ts`). La dirección se lee de la ficha y no se guarda.
@@ -105,6 +107,7 @@ import { Cerrojo, Desplegador } from "./llave/desplegador";
 import { RpcRedLlave } from "./llave/red-llave";
 import { type DependenciasDeSellar, duenoDeLaCuenta, haySellosPendientes, sellosSinDecidir, terminarSellos } from "./llave/sellar";
 import { FrenoDeSellar } from "./llave/freno-por-hora";
+import { devolverSelloAMano } from "./llave/devolver-a-mano";
 import { GrupoDeSelladoras, asegurarSelladoras } from "./llave/selladoras";
 import { EVENTO_EN_EL_AIRE_MS, crearTablaDeRenta, eventoEnCurso, proximaEnElAire, proximaRenta, rentaEnElAire, vueltaDeRenta } from "./llave/renta";
 import { estadoDeLaLlave } from "./llave/estado-llave";
@@ -490,6 +493,16 @@ export class Patrocinio extends DurableObject<EnvPortero> {
    */
   async topeDeDesafios(): Promise<number> {
     return desafiosPorHora((clave) => this.cupos.ajuste(clave));
+  }
+
+  /**
+   * `POST /v1/admin/llave/devolver` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): devuelve a su persona lo
+   * que gastó un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`).
+   */
+  private devolverDeLlave(datos: unknown): Respuesta {
+    if (!leerConfig(this.env).llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
+    if (this.tablasLlave.sinCierre || this.cupos.columnasDeLlaveQueFaltan().length > 0) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    return devolverSelloAMano({ sql: this.sql, cupos: this.cupos, registrar }, datos);
   }
 
   /**
@@ -1156,6 +1169,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     if (!this.administracion) return { estado: 503, cuerpo: { motivo: "apagado" } };
     try {
       if (accion === "regalos-huellas") return await this.rellenarHuellas(datos);
+      if (accion === "llave-devolver") return this.devolverDeLlave(datos);
       return await this.administracion.atender(accion, datos);
     } catch (e) {
       registrar("error-interno", { donde: "admin", error: e instanceof Error ? e.name : "desconocido" });

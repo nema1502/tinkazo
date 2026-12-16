@@ -30,8 +30,13 @@
  *     POST /v1/admin/regalos/huellas  {despues, cuantos}   200 {vistos, guardados, sinCorreo, pasajeras, repetidas, faltan, siguiente}
  *          409 relleno-en-curso
  *          (la huella del correo de los regalos de antes, para la llave de quien organiza: `llave/relleno-huellas.ts`)
+ *     POST /v1/admin/llave/devolver   {hash, ref}          200 {ok, repetido, devueltos, sorteos}   404 sello
+ *          409 no-fallo | no-pendiente | en-prueba | sin-consumo
+ *          (devuelve a su persona lo que gastó un sello tardío con la llave que no volvió solo: `llave/devolver-a-mano.ts`. Solo con
+ *          la llave prendida: apagada, esta ruta no existe)
  *
- * La clave de operar no crea cupones ni da sorteos, y la de cupones no apaga ni pausa nada. Sin la clave de una ruta
+ * La clave de operar no crea cupones ni da sorteos (devolver un sello con la llave solo repone lo que ese sello gastó, una vez), y
+ * la de cupones no apaga ni pausa nada. Sin la clave de una ruta
  * cargada, esa ruta no existe (404, como las de administración de siempre). Solo en mainnet con `ALTAS=1`: en testnet
  * `/v1/admin/` sigue sin existir.
  *
@@ -92,7 +97,8 @@ export type AccionAdmin =
   | "pagos-pausar"
   | "pagos-reanudar"
   | "pagos-tope"
-  | "regalos-huellas";
+  | "regalos-huellas"
+  | "llave-devolver";
 
 /** El id de una operación de Horizon: un entero más grande que uno seguro de JavaScript, siempre en texto. */
 const OPERACION = /^\d{1,30}$/;
@@ -517,7 +523,8 @@ export async function claveIgual(dado: string, secreto: string): Promise<boolean
   return diferencia === 0;
 }
 
-const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Record<string, AccionAdmin>> }> = {
+/** `soloConLlave`: la ruta existe solo con la llave de quien organiza prendida. Apagada, contesta como una que no existe. */
+const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Record<string, AccionAdmin>>; soloConLlave?: true }> = {
   "/v1/admin/cupones": { clave: "cupones", metodos: { POST: "cupones-crear", GET: "cupones-estado" } },
   "/v1/admin/cupones/anular": { clave: "cupones", metodos: { POST: "cupones-anular" } },
   "/v1/admin/altas": { clave: "cupones", metodos: { POST: "altas-admitir" } },
@@ -540,6 +547,8 @@ const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Reco
   // El relleno de las huellas de los regalos de antes, para la llave de quien organiza (`llave/relleno-huellas.ts`): lo atiende el
   // objeto con el proveedor y el secreto del correo, no `Administracion`.
   "/v1/admin/regalos/huellas": { clave: "operar", metodos: { POST: "regalos-huellas" } },
+  // Un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`): también lo atiende el objeto.
+  "/v1/admin/llave/devolver": { clave: "operar", metodos: { POST: "llave-devolver" }, soloConLlave: true },
 };
 
 /**
@@ -556,7 +565,7 @@ export async function atenderAdmin(
   const url = new URL(request.url);
   if (cfg.red !== "mainnet" || !url.pathname.startsWith("/v1/admin/")) return null;
   const ruta = RUTAS[url.pathname];
-  if (!ruta) return json({ motivo: "no-existe" }, 404);
+  if (!ruta || (ruta.soloConLlave && !cfg.llave.activa)) return json({ motivo: "no-existe" }, 404);
   const operar = env.ADMIN_TOKEN ?? "";
   const cupones = env.CUPONES_TOKEN ?? "";
   const secreto = ruta.clave === "cupones" ? cupones : operar;

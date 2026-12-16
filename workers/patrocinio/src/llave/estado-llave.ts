@@ -5,8 +5,10 @@
  *
  * Lleva lo que pide el contrato: las personas, las cuentas por estado, los sorteos prometidos del portero, los regalos por camino y
  * los del proveedor sin huella (`Personas.resumen`), lo gastado de cada bolsa en 24 horas con su tope de ahora, las selladoras
- * libres y tomadas, las cuentas alteradas, lo archivado (las cuentas que la renta vio archivadas y todavía no restauró, sin las que
- * pasan su tope ni las que no tienen nada que restaurar, que van aparte en la renta) y el bloque de la renta (`resumenDeRenta`). Si
+ * libres y tomadas, las cuentas alteradas, las devoluciones de sellos tardíos de las personas separadas de las de las demás cuentas
+ * (`Cupos.resumenDeDevoluciones`: los `devueltos24h` y `porDevolver24h` de siempre son el total), lo archivado (las cuentas que la
+ * renta vio archivadas y todavía no restauró, sin las que pasan su tope ni las que no tienen nada que restaurar, que van aparte en
+ * la renta) y el bloque de la renta (`resumenDeRenta`). Si
  * la renta no puede pagar nada, su bloque lo dice con `apagada`: `tabla` (sin su tabla), `error` (su resumen no se pudo leer), el
  * motivo que da el objeto (`sin-cuenta`, `sin-patrocinadora`, `sin-firmante` o `firmante-renta`) o `cuenta-inexistente` (la red
  * dice que la cuenta de la renta no está). Nunca queda apagada en silencio. Sale solo con la llave prendida: apagada, el estado es
@@ -71,6 +73,7 @@ export function estadoDeLaLlave(o: OpcionesDelEstado): Record<string, unknown> {
       return { libres: Math.max(0, o.selladorasConfiguradas - tomadas), tomadas };
     }),
     alteradas: llaves ? (llaves.alterada ?? 0) : null,
+    devoluciones: parte("devoluciones", () => o.cupos.resumenDeDevoluciones(o.ahora)),
     archivado: resumen ? { cuentas: resumen.archivadas } : null,
     renta,
   };

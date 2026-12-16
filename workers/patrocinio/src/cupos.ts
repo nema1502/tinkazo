@@ -285,6 +285,8 @@ export class Cupos {
    * que ningún sello que entró tarde se devuelve solo: todos quedan para devolverlos a mano (`sin-tope-por-sorteo`).
    */
   private sinSorteosDevueltos = false;
+  /** Si la tabla `devoluciones_a_mano` no se pudo crear al arrancar: ver `crearDevolucionesAMano`. */
+  private sinDevolucionesAMano = false;
   private errorAlCrearSorteosDevueltos: string | null = null;
   /**
    * Si `sorteos_conocidos` no se creó al arrancar, y el error recortado. Sin ella el servicio no sabe en el acto qué sorteos
@@ -325,6 +327,7 @@ export class Cupos {
     this.sumarColumnasDeLlave();
     this.crearSorteosDeSellos();
     this.crearSorteosDevueltos();
+    this.crearDevolucionesAMano();
     this.crearSorteosConocidos();
   }
 
@@ -365,6 +368,20 @@ export class Cupos {
     } catch (e) {
       this.sinSorteosDevueltos = true;
       this.errorAlCrearSorteosDevueltos = String(e instanceof Error ? e.message : e).slice(0, 120);
+    }
+  }
+
+  /**
+   * Los sellos con la llave que se devolvieron a mano (`devolverSelloAMano`): a qué persona, por qué motivo habían quedado
+   * pendientes, con qué referencia y cuándo. Cada uno tiene además su fila en `devoluciones`, como los que vuelven solos. Esta los
+   * distingue, para que lo hecho a mano no ocupe los topes del día de lo que vuelve solo. Con su propio try/catch, como
+   * `sorteos_devueltos`: si falla, solo la devolución a mano queda cerrada. Nace vacía, y el código que no la conoce no la mira.
+   */
+  private crearDevolucionesAMano(): void {
+    try {
+      this.sql.exec("CREATE TABLE IF NOT EXISTS devoluciones_a_mano (hash TEXT PRIMARY KEY, persona TEXT NOT NULL, motivo TEXT NOT NULL, ref TEXT NOT NULL, sorteos INTEGER NOT NULL, ms INTEGER NOT NULL)");
+    } catch {
+      this.sinDevolucionesAMano = true;
     }
   }
 
@@ -886,26 +903,72 @@ export class Cupos {
     const lleno = this.topeDeDevoluciones(clave, ahora, d);
     if (lleno) return { que: lleno };
     return this.sql.transaccion(() => {
-      let sorteos = 0;
-      let aNuevo = 0;
-      const consumos = this.consumosDe(hash);
-      for (const c of consumos) {
-        const cuantos = Number(c.cuantos);
-        sorteos += cuantos;
-        if (c.vence !== null && c.vence !== undefined && Number(c.vence) - ahora >= MINIMO_PARA_USAR_MS) {
-          this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
-          continue;
-        }
-        // Vencido o por vencer (o un derecho que ya no está): vuelve en uno nuevo, con el mismo dueño, origen y pagador.
-        this.derechoDevuelto(f, c, hash, cuantos, ahora, "admin");
-        aNuevo += cuantos;
-      }
-      this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
-      this.sql.exec("UPDATE cuentas SET sellos = MAX(0, sellos - 1) WHERE cuenta = ? AND mes = ?", clave, f.mes);
-      this.sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, ?, ?, ?)", hash, clave, ahora, sorteos, d.ronda, Math.round(d.faltaban));
-      this.anotarSorteoDevuelto(clave, huella, hash, ahora);
-      this.sql.exec("DELETE FROM devoluciones_pendientes WHERE hash = ?", hash);
+      const { sorteos, aNuevo } = this.devolverLoGastado(f, ahora, { ronda: d.ronda, huella, faltaban: d.faltaban });
       return { que: "devuelto" as const, sorteos, ...(aNuevo ? { aNuevo } : {}) };
+    });
+  }
+
+  /**
+   * Lo que hace una devolución, sola o a mano, dentro de la transacción de quien llama: los sorteos que gastó el sello vuelven a
+   * sus derechos (o a uno nuevo, si el suyo venció o está por vencer), vuelve su lugar en el mes, y queda anotado en
+   * `devoluciones` y en `sorteos_devueltos`. Con titular, todo es de la persona.
+   */
+  private devolverLoGastado(f: FilaUso, ahora: number, d: { ronda: number; huella: string; faltaban: number }): { sorteos: number; aNuevo: number } {
+    const { hash } = f;
+    const clave = f.titular ?? f.cuenta;
+    let sorteos = 0;
+    let aNuevo = 0;
+    const consumos = this.consumosDe(hash);
+    for (const c of consumos) {
+      const cuantos = Number(c.cuantos);
+      sorteos += cuantos;
+      if (c.vence !== null && c.vence !== undefined && Number(c.vence) - ahora >= MINIMO_PARA_USAR_MS) {
+        this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
+        continue;
+      }
+      // Vencido o por vencer (o un derecho que ya no está): vuelve en uno nuevo, con el mismo dueño, origen y pagador.
+      this.derechoDevuelto(f, c, hash, cuantos, ahora, "admin");
+      aNuevo += cuantos;
+    }
+    this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
+    this.sql.exec("UPDATE cuentas SET sellos = MAX(0, sellos - 1) WHERE cuenta = ? AND mes = ?", clave, f.mes);
+    this.sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, ?, ?, ?)", hash, clave, ahora, sorteos, d.ronda, Math.round(d.faltaban));
+    this.anotarSorteoDevuelto(clave, d.huella, hash, ahora);
+    this.sql.exec("DELETE FROM devoluciones_pendientes WHERE hash = ?", hash);
+    return { sorteos, aNuevo };
+  }
+
+  /**
+   * Devuelve a mano lo que gastó un sello con la llave que quedó en `devoluciones_pendientes` (un tope, o una falla que no se pudo
+   * probar): lo pide quien opera después de mirar ese sello (`llave/devolver-a-mano.ts`). Vuelve a su persona exactamente lo que
+   * ese sello gastó, con las reglas de `devolverSelloTardio` menos sus topes, y queda anotado con su motivo y su referencia.
+   *
+   * Nunca crea sorteos: solo un `seal` con titular, cobrado y fallido, que sigue pendiente y con algo gastado. Una sola vez por
+   * sello: con su fila en `devoluciones`, vuelta sola o a mano, `repetido`. Uno que la alarma todavía prueba (`sin-datos`) espera:
+   * `en-prueba`. No cuenta en los topes del día (`topeDeDevoluciones`), pero su sorteo sí queda como ya devuelto. Síncrono.
+   */
+  devolverSelloAMano(
+    hash: string,
+    ahora: number,
+    d: { ref: string; ronda: number; huellaLista: string },
+  ): { que: "devuelto"; sorteos: number; aNuevo: number; motivo: string } | { que: "repetido"; sorteos: number } | { que: "sin-tabla" | "sello" | "no-fallo" | "no-pendiente" | "en-prueba" | "sin-consumo" } {
+    if (this.sinDevolucionesAMano) return { que: "sin-tabla" };
+    const f = this.buscar(hash);
+    const persona = f?.titular;
+    if (!f || f.metodo !== "seal" || persona === null || persona === undefined) return { que: "sello" };
+    const ya = this.filas("SELECT sorteos FROM devoluciones WHERE hash = ?", hash)[0];
+    if (ya) return { que: "repetido", sorteos: Number(ya.sorteos) };
+    if (f.estado !== "fallo") return { que: "no-fallo" };
+    const pendiente = this.filas("SELECT motivo FROM devoluciones_pendientes WHERE hash = ?", hash)[0];
+    if (!pendiente) return { que: "no-pendiente" };
+    const motivo = String(pendiente.motivo);
+    if (motivo === "sin-datos") return { que: "en-prueba" };
+    if (this.consumosDe(hash).length === 0) return { que: "sin-consumo" };
+    return this.sql.transaccion(() => {
+      // `faltaban` en 0: a mano no se mide cuánto le faltaba a la ronda.
+      const { sorteos, aNuevo } = this.devolverLoGastado(f, ahora, { ronda: d.ronda, huella: d.huellaLista.toLowerCase(), faltaban: 0 });
+      this.sql.exec("INSERT INTO devoluciones_a_mano (hash, persona, motivo, ref, sorteos, ms) VALUES (?, ?, ?, ?, ?, ?)", hash, persona, motivo, d.ref, sorteos, ahora);
+      return { que: "devuelto" as const, sorteos, aNuevo, motivo };
     });
   }
 
@@ -936,15 +999,17 @@ export class Cupos {
    * devoluciones en las últimas 24 horas, y `tope-general` si el portero ya hizo su tope de todas en 24 horas. Ese tope de
    * todas tiene dos bolsas que no se cruzan: las cuentas G (`topeGeneral`, sin contar a ninguna persona de la llave) y las
    * personas de la llave (`v1:…`, `topePersonas`). Así las devoluciones de unas nunca frenan las de las otras. Lo usan
-   * `devolverSelloTardio`, para no devolver, y `prometeDevolucion`, para no prometer en `/cupo` lo que no va a pasar.
+   * `devolverSelloTardio`, para no devolver, y `prometeDevolucion`, para no prometer en `/cupo` lo que no va a pasar. Lo que se
+   * le devolvió a mano a una persona (`devolverSelloAMano`) no cuenta: ponerse al día con lo pendiente no frena lo que vuelve solo.
    */
   topeDeDevoluciones(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number; topePersonas?: number }): "tope" | "tope-general" | null {
-    if (this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND ms > ?", cuenta, ahora - DIA_MS) >= d.tope) return "tope";
-    // Además del de la cuenta, el de todo el portero, en la bolsa de su lado: muchas cuentas no lo pasan entre todas.
     const esPersona = ES_PERSONA.test(cuenta);
+    const solas = esPersona && !this.sinDevolucionesAMano ? " AND hash NOT IN (SELECT hash FROM devoluciones_a_mano)" : "";
+    if (this.numero(`SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND ms > ?${solas}`, cuenta, ahora - DIA_MS) >= d.tope) return "tope";
+    // Además del de la cuenta, el de todo el portero, en la bolsa de su lado: muchas cuentas no lo pasan entre todas.
     const deTodas = esPersona ? d.topePersonas : d.topeGeneral;
     const delLado = esPersona ? "substr(cuenta, 1, 3) = 'v1:'" : "substr(cuenta, 1, 3) <> 'v1:'";
-    if (deTodas !== undefined && this.numero(`SELECT COUNT(*) AS n FROM devoluciones WHERE ${delLado} AND ms > ?`, ahora - DIA_MS) >= deTodas) return "tope-general";
+    if (deTodas !== undefined && this.numero(`SELECT COUNT(*) AS n FROM devoluciones WHERE ${delLado} AND ms > ?${solas}`, ahora - DIA_MS) >= deTodas) return "tope-general";
     return null;
   }
 
@@ -1412,6 +1477,7 @@ export class Cupos {
     this.sql.exec("DELETE FROM devoluciones WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM devoluciones_pendientes WHERE ms < ?", ahora - PURGA_USO_MS);
     if (!this.sinSorteosDevueltos) this.sql.exec("DELETE FROM sorteos_devueltos WHERE ms < ?", ahora - PURGA_USO_MS);
+    if (!this.sinDevolucionesAMano) this.sql.exec("DELETE FROM devoluciones_a_mano WHERE ms < ?", ahora - PURGA_USO_MS);
     // Los sorteos que reservó el servicio, con la misma ventana que `uso` y `reserva`: de ahí sale el repetido del camino completo.
     if (!this.sinSorteosConocidos) this.sql.exec("DELETE FROM sorteos_conocidos WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM cuentas WHERE mes < ?", mesUtc(ahora - 400 * DIA_MS));
@@ -1477,6 +1543,8 @@ export class Cupos {
             devoluciones_pendientes: this.filas("SELECT * FROM devoluciones_pendientes ORDER BY ms, hash"),
             // Los sorteos que ya se devolvieron una vez, con la huella de su lista.
             sorteos_devueltos: this.sinSorteosDevueltos ? [] : this.filas("SELECT * FROM sorteos_devueltos ORDER BY ms, cuenta"),
+            // Los sellos con la llave que se devolvieron a mano, con su motivo y su referencia. Solo con la llave, como lo demás suyo.
+            ...(conLlave ? { devoluciones_a_mano: this.sinDevolucionesAMano ? [] : this.filas("SELECT * FROM devoluciones_a_mano ORDER BY ms, hash") } : {}),
             // Los sorteos cuyo `draw` reservó el servicio, con la hora: los que reconoce en el acto con la sorteadora tomada.
             sorteos_conocidos: this.sinSorteosConocidos ? [] : this.filas("SELECT * FROM sorteos_conocidos ORDER BY ms, sorteo"),
             sellos_portero: this.filas("SELECT * FROM sellos_portero ORDER BY ms"),
@@ -1510,6 +1578,29 @@ export class Cupos {
       enElAire: this.enElAire(),
       devueltos24h: this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE ms > ?", ahora - DIA_MS),
       porDevolver24h: this.numero("SELECT COUNT(*) AS n FROM devoluciones_pendientes WHERE motivo <> 'sin-datos' AND ms > ?", ahora - DIA_MS),
+    };
+  }
+
+  /**
+   * Las devoluciones de `resumen` (`devueltos24h` y `porDevolver24h` son el total de los dos caminos) separadas: las de las
+   * personas de la llave y las de las demás cuentas. De las personas, además, cuántas de las del día se hicieron a mano y cuántas
+   * siguen pendientes en total, también las de antes: la fila sale de pendientes al devolverla. Va al bloque `passkey` del estado.
+   */
+  resumenDeDevoluciones(ahora: number): { personas: { devueltos24h: number; aMano24h: number; porDevolver24h: number; porDevolver: number }; cuentas: { devueltos24h: number; porDevolver24h: number } } {
+    const desde = ahora - DIA_MS;
+    // En `devoluciones`, la persona (`v1:…`) o la cuenta G. En las pendientes, siempre la cuenta: la C es la de una persona.
+    const dePersona = "substr(cuenta, 1, 3) = 'v1:'";
+    const deContrato = "substr(cuenta, 1, 1) = 'C'";
+    const devueltos = (donde: string): number => this.numero(`SELECT COUNT(*) AS n FROM devoluciones WHERE ${donde} AND ms > ?`, desde);
+    const pendientes = (donde: string, hace: number): number => this.numero(`SELECT COUNT(*) AS n FROM devoluciones_pendientes WHERE motivo <> 'sin-datos' AND ${donde} AND ms > ?`, hace);
+    return {
+      personas: {
+        devueltos24h: devueltos(dePersona),
+        aMano24h: this.sinDevolucionesAMano ? 0 : this.numero("SELECT COUNT(*) AS n FROM devoluciones_a_mano WHERE ms > ?", desde),
+        porDevolver24h: pendientes(deContrato, desde),
+        porDevolver: pendientes(deContrato, 0),
+      },
+      cuentas: { devueltos24h: devueltos(`NOT ${dePersona}`), porDevolver24h: pendientes(`NOT ${deContrato}`, desde) },
     };
   }
 }
