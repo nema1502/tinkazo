@@ -71,6 +71,7 @@ import { esSoloMirar, setSoloMirar } from "../solo-mirar";
 import { T, type Lang } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
 import { abrirEspectador, abrirPanelQrEspectador, abrirParticipante, avisarEnlaceRoto, datosDelEnlace, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
+import type { DatosParticipante } from "../sala/participante";
 import { decodeProof } from "../protocol/proof";
 import { mensajeDeSorteo } from "./compartir";
 import { LARGA_IGUAL_TRAS_MS, MARGEN_DEL_FINAL_PARTE, MARGEN_DE_LA_CADENA_S, RETRASO_TRAS_LO_GRABADO_MS } from "./espectador-regla";
@@ -729,7 +730,7 @@ describe("la vista del participante", () => {
   });
 
   // El enlace de una pantalla de ahora, que lleva la marca de los nombres de 60 letras.
-  const PARTICIPANTE = { id: "AbCd1234", clave: "c".repeat(22), largos: true };
+  const PARTICIPANTE: DatosParticipante = { id: "AbCd1234", clave: "c".repeat(22), largos: true };
   /** La escucha que la vista dejó registrada en seguirVivo (los callbacks que el falso puede disparar). */
   type EscuchaDeVista = Parameters<typeof import("../sala/participante").seguirVivo>[3];
   const vista = (): HTMLElement => document.querySelector(".participante") as HTMLElement;

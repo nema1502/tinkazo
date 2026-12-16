@@ -517,6 +517,7 @@ async function probarTusCampanas() {
 async function probarNombresLargos() {
   const pagina = await (await fetch(`${base}/AbCd1234`)).text();
   check("la página del celular deja escribir más de 60 para poder avisar el tope", pagina.includes('maxlength="200"'));
+  check("la página del celular lee la marca t=60 del QR: sin ella corta en 40", pagina.includes("t=60") && pagina.includes("maxLength=40"));
   check("la página del celular dice el tope en español y en inglés", pagina.includes("Entran hasta 60 letras.") && pagina.includes("Up to 60 letters fit."));
   const creada = await crear();
   if (creada.status !== 201) return check("nombres largos: se pudo crear una sala", false, String(creada.status));
@@ -531,7 +532,8 @@ async function probarNombresLargos() {
     };
     const angeles = "María de los Ángeles Fernández de Córdova y Villarroel";
     const sesenta = "Á".repeat(60);
-    const conComa = "Quispe Mamani Juan";
+    // La coma sale antes de cifrar en la página y la pantalla, pero a la sala le da igual lo que viaje: entra y vuelve igual.
+    const conComa = "Quispe Mamani, Juan";
     for (const nombre of [angeles, sesenta, conComa]) check(`nombres largos: ${Array.from(nombre).length} letras entran (201)`, (await alta(nombre)).status === 201, nombre.slice(0, 20));
     const guardados = await (await fetch(`${base}/v1/sala/${sala.id}/nombres?desde=0`, { headers: auth(sala.token) })).json();
     const claros = await Promise.all(guardados.map((f) => descifrar(claveDeLaSala, f.d)));
