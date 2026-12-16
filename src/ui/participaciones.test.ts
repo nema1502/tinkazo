@@ -200,6 +200,22 @@ describe("el panel de contadores", () => {
     expect(document.getElementById("varias-sin")?.hidden).toBe(false);
   });
 
+  it("el buscador del panel encuentra por palabras, en cualquier orden y sin tildes (#528)", async () => {
+    await montar("varias");
+    const doce = ["María Fernanda Gutiérrez Villarroel", "Juan Mamani", "Sean O'Brien", ...Array.from({ length: 9 }, (_, i) => `Persona ${i + 1}`)].join("\n");
+    escribir(doce);
+    abrirPanel();
+    const buscar = document.getElementById("varias-buscar") as HTMLInputElement;
+    const nombresVistos = (q: string): Array<string | null | undefined> => {
+      buscar.value = q;
+      buscar.dispatchEvent(new Event("input", { bubbles: true }));
+      return filas().map((f) => f.querySelector(".varias-nombre")?.textContent);
+    };
+    expect(nombresVistos("maria gutierrez")).toEqual(["María Fernanda Gutiérrez Villarroel"]);
+    expect(nombresVistos("Mamani Juan")).toEqual(["Juan Mamani"]);
+    expect(nombresVistos("OBrien")).toEqual(["Sean O'Brien"]);
+  });
+
   it("sin buscador con diez personas o menos", async () => {
     await montar("varias");
     escribir("Ana Quispe\nBeto Rojas");

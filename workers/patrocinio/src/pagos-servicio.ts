@@ -1,7 +1,7 @@
 /**
- * El portero de los pagos clásicos: lo que pasa cuando llega el pago de un premio o un retiro con su costo y hay que pagar su
- * comisión de la red. No sabe de Cloudflare: recibe sus dependencias (las tablas, los cupos, la red, Horizon, la llave y el
- * reloj), así que se prueba entero con una red de mentira.
+ * El portero de los pagos clásicos: lo que pasa cuando llega el pago de un premio o un retiro, cada uno con su costo, y hay que
+ * pagar su comisión de la red. No sabe de Cloudflare: recibe sus dependencias (las tablas, los cupos, la red, Horizon, la llave y
+ * el reloj), así que se prueba entero con una red de mentira.
  *
  * Es aparte de `servicio.ts` a propósito: el sello y el sorteo siguen su camino de siempre y un pago clásico no pasa por él.
  * Los pagos tienen su propia tabla, su propio presupuesto y sus propios topes (`pagos-uso.ts`).
@@ -210,8 +210,8 @@ export class PorteroDePagos {
 
   /**
    * Por qué el portero no atendería esta forma, o null si la atiende: `variable` (apagada en la configuración), `modo` (el portero
-   * está apagado o devuelto a Pollar) o `config` (falta la llave, la cuenta que paga, las tablas, el contrato o, en el retiro, la
-   * cuenta de cobros y el costo). No mira la pausa: la pausa frena lo nuevo y deja pasar el reenvío de lo ya reservado.
+   * está apagado o devuelto a Pollar) o `config` (falta la llave, la cuenta que paga, las tablas, la cuenta de cobros, el costo o,
+   * en el premio, el contrato). No mira la pausa: la pausa frena lo nuevo y deja pasar el reenvío de lo ya reservado.
    */
   private porQueNo(forma: FormaDePago): "variable" | "modo" | "config" | null {
     const cfg = this.d.cfg;
@@ -222,7 +222,9 @@ export class PorteroDePagos {
       return "modo";
     }
     const sinLlave = this.d.firmante === null || this.d.cuentaPatrocinadora === null || !this.d.uso.disponible();
-    const sinLaForma = forma === "premio" ? cfg.contractId === null : cfg.cuentaCobros === null || cfg.costoRetiro === null;
+    // Las dos formas cobran su costo: sin la cuenta de cobros o sin el costo no se paga ninguna.
+    const sinCosto = cfg.cuentaCobros === null || cfg.costoRetiro === null;
+    const sinLaForma = sinCosto || (forma === "premio" && cfg.contractId === null);
     return sinLlave || sinLaForma ? "config" : null;
   }
 
@@ -243,7 +245,7 @@ export class PorteroDePagos {
       passphrase: cfg.passphrase,
       forma,
       cuentaCobros: cfg.cuentaCobros,
-      costoRetiro: cfg.costoRetiro?.monto ?? null,
+      costo: cfg.costoRetiro?.monto ?? null,
       cuentasDelPortero: delPortero.filter((c): c is string => c !== null),
     };
   }
@@ -460,7 +462,10 @@ export class PorteroDePagos {
     return this.d.cfg.inclusionBump * (pago.salidas.length + 1);
   }
 
-  /** Lo que se reserva de este pago. `ganadores` solo se usa en el premio, donde tiene que ser lo que dice el sorteo. */
+  /**
+   * Lo que se reserva de este pago. `ganadores` solo se usa en el premio, donde tiene que ser lo que dice el sorteo. El costo va en
+   * las dos formas: con él, la cuenta de cobros reconoce el pago del costo por la transacción (`retiros_cobrados`).
+   */
   private pedido(c: Contexto, envuelta: string | null, ganadores: number): PedidoDePago {
     const { forma, pago } = c;
     const premio = pago.premio;
@@ -476,7 +481,7 @@ export class PorteroDePagos {
         premio === null
           ? null
           : { contrato: this.d.cfg.contractId as string, sorteo: premio.sorteo, puesto: premio.puesto, destino: premio.destino, ganadores },
-      costo: forma === "retiro" ? (this.d.cfg.costoRetiro?.monto ?? null) : null,
+      costo: this.d.cfg.costoRetiro?.monto ?? null,
     };
   }
 
@@ -915,8 +920,11 @@ export class PorteroDePagos {
   /**
    * El bloque `pagos` de `/v1/patrocinio/cupo`, o null si ninguna forma está prendida en la configuración (entonces `/cupo` es
    * el de siempre). Dice qué formas atendería el portero ahora (la variable, la pausa, el modo, la configuración y las tablas),
-   * el costo del retiro que exige y el pago de esta cuenta que sigue en el aire, si lo hay. El sitio lo mira antes de pedir una
+   * el costo que exige en cada una y el pago de esta cuenta que sigue en el aire, si lo hay. El sitio lo mira antes de pedir una
    * firma, que le cuesta créditos a Tinkazo.
+   *
+   * `costoPremio` es el costo que lleva el pago de un premio. Lo trae solo este portero: el de antes pagaba el premio sin costo, y
+   * un sitio que no lo ve no pide la firma de un premio con costo que ese portero rechazaría.
    */
   cupoDe(cuenta: string): Cuerpo | null {
     const cfg = this.d.cfg;
@@ -924,20 +932,23 @@ export class PorteroDePagos {
       return null;
     }
     const enCurso = this.d.uso.disponible() ? this.d.uso.enElAireDe(cuenta) : null;
+    const costo = cfg.costoRetiro ? { usdc: cfg.costoRetiro.usdc, monto: cfg.costoRetiro.monto } : null;
     return {
       premio: this.atiende("premio"),
       retiro: this.atiende("retiro"),
       // El alta de quien ganó la conoce la puerta de las altas: el objeto (`index.ts`) pone acá si se atendería ahora.
       altaPremio: false,
-      costoRetiro: cfg.retiros && cfg.costoRetiro ? { usdc: cfg.costoRetiro.usdc, monto: cfg.costoRetiro.monto } : null,
+      costoRetiro: cfg.retiros ? costo : null,
+      costoPremio: cfg.pagosPremio ? costo : null,
       enCurso: enCurso ? { hash: enCurso.hash, forma: enCurso.forma, vence: enCurso.vence } : null,
     };
   }
 
   /**
    * El bloque `pagos` de `/v1/patrocinio/estado`, o null si no hay nada que mostrar: ninguna forma prendida, ningún pago en las
-   * últimas 24 horas y ninguna pausa puesta. Solo cifras, sin cuentas ni sorteos. `costos` da cuántos costos de retiro cobró la
-   * cuenta de cobros y cuánto suman, en diezmillonésimas de USDC.
+   * últimas 24 horas y ninguna pausa puesta. Solo cifras, sin cuentas ni sorteos. `costos` da cuántos costos cobró la cuenta de
+   * cobros y cuánto suman, en diezmillonésimas de USDC: los de los retiros y, desde que el premio lleva el suyo, también los de
+   * los premios (`costosRetiro24h` y `cobradoRetiros24h` conservan su nombre, que leen las herramientas de operación).
    */
   resumenDeEstado(ahora: number, costos: (desde: number) => { cuantos: number; monto: number }): Cuerpo | null {
     const cfg = this.d.cfg;
@@ -954,7 +965,7 @@ export class PorteroDePagos {
     const cobrado = costos(ahora - DIA_MS);
     const costo = cfg.costoRetiro ? { usdc: cfg.costoRetiro.usdc, monto: cfg.costoRetiro.monto } : null;
     return {
-      premio: { prendido: cfg.pagosPremio, pausado: pausas.premio, ...r.premio },
+      premio: { prendido: cfg.pagosPremio, pausado: pausas.premio, ...r.premio, costo },
       retiro: { prendido: cfg.retiros, pausado: pausas.retiro, ...r.retiro, costo },
       // El alta de quien ganó la conoce la puerta de las altas: el objeto (`index.ts`) pone acá si está prendida y cuántas se dieron.
       altaPremio: { prendido: false, pausado: pausas.altaPremio, hoy: 0 },

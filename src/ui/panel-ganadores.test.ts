@@ -240,6 +240,23 @@ describe("el buscador y 'Ver los N'", () => {
     expect(visibles(raiz).some((fila) => fila.textContent?.includes("Equipo de las zetas"))).toBe(true);
   });
 
+  it("el buscador encuentra por palabras, en cualquier orden y sin tildes (#528)", () => {
+    const { raiz } = montar({
+      entradas: [A, B, "María Fernanda Gutiérrez", ...cuentas.slice(3)],
+      etiquetaDe: (c) => (c === A ? "Equipo de las zetas" : undefined),
+    });
+    const buscador = raiz.querySelector(".gan-buscar") as HTMLInputElement;
+    const vistas = (q: string): number => {
+      buscador.value = q;
+      buscador.dispatchEvent(new Event("input"));
+      return visibles(raiz).length;
+    };
+    expect(vistas("gutierrez maria")).toBe(1);
+    expect(visibles(raiz)[0]?.textContent).toContain("María Fernanda Gutiérrez");
+    expect(vistas("zetas equipo")).toBe(1);
+    expect(vistas("equipo gutierrez")).toBe(0);
+  });
+
   it("si nadie coincide lo dice, y al borrar vuelve todo", () => {
     const { raiz } = montar({ entradas: cuentas, etiquetaDe: etiquetas });
     const buscador = raiz.querySelector(".gan-buscar") as HTMLInputElement;
@@ -250,7 +267,7 @@ describe("el buscador y 'Ver los N'", () => {
     expect(visibles(raiz)).toHaveLength(0);
     const nadie = raiz.querySelector(".gan-nadie") as HTMLElement;
     expect(nadie.hidden).toBe(false);
-    expect(nadie.textContent).toBe("Nadie con ese nombre entre los ganadores.");
+    expect(nadie.textContent).toBe("Nadie con ese nombre entre los ganadores. Probá solo con el apellido.");
     buscador.value = "";
     buscador.dispatchEvent(new Event("input"));
     expect(visibles(raiz)).toHaveLength(10);

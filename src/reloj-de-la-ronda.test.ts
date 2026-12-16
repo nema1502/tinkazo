@@ -12,6 +12,8 @@ import {
   horaDeLaRonda,
   medirElReloj,
   olvidarElReloj,
+  partirDelDesfase,
+  relojComprobado,
   salaALaParPorElAncla,
 } from "./reloj-de-la-ronda";
 
@@ -257,5 +259,27 @@ describe("la medida del reloj: una ronda que nace, vista desde acá", () => {
     expect(r.comprobado).toBe(false);
     expect(desfaseDeLaRonda()).toBe(0);
     expect(anclaVirtual(R)).toBeNull();
+  });
+});
+
+describe("partir de lo que ya se sabe del reloj (issue 529)", () => {
+  it("con un reloj corrido minutos, la hora de la ronda sale corregida antes de medir", () => {
+    partirDelDesfase(300);
+    expect(desfaseDeLaRonda()).toBe(300);
+    expect(relojComprobado()).toBe(false);
+    expect(horaDeLaRonda(() => 1_000)).toBe(1_300);
+  });
+
+  it("una diferencia chica, o no saber, no toca nada", () => {
+    partirDelDesfase(12);
+    expect(desfaseDeLaRonda()).toBe(0);
+    partirDelDesfase(null);
+    expect(desfaseDeLaRonda()).toBe(0);
+  });
+
+  it("si el reloj ya se corrigió, la medida vieja se va", () => {
+    partirDelDesfase(300);
+    partirDelDesfase(0);
+    expect(desfaseDeLaRonda()).toBe(0);
   });
 });
