@@ -320,9 +320,13 @@ function act(s: Open, el: HTMLElement): void {
       break;
     case "sumar":
       // La hoja Sumar sorteos, abierta desde Tu cuenta: el foco vuelve al botón de la cuenta al cerrarla. Tu cuenta se
-      // cierra recién cuando bajó lo que abre la hoja: si no baja, queda abierta y se dice.
+      // cierra recién cuando bajó lo que abre la hoja y la sesión de la cuenta sigue viva: si no, queda abierta y se dice.
       void import("./cuenta-lista-flujo")
         .then((m) => {
+          if (!m.aplica()) {
+            avisarQueNoCargo();
+            return false;
+          }
           closeAccount();
           return m.abrirSumarSorteos({ desde: "cuenta" });
         })
@@ -331,6 +335,10 @@ function act(s: Open, el: HTMLElement): void {
     case "cupon":
       void import("./cuenta-lista-flujo")
         .then((m) => {
+          if (!m.aplica()) {
+            avisarQueNoCargo();
+            return false;
+          }
           closeAccount();
           return m.abrirParaElError("sello", null, { cupon: "escribir" });
         })

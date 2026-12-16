@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   red: "mainnet",
   alta: true,
   sinGrabar: false,
+  aplica: true,
   sumar: vi.fn(async () => false),
   error: vi.fn(async () => false),
   noCargo: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock("../stellar/config", async (orig) => {
 });
 vi.mock("../stellar/alta-config", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-config")>()), altaActiva: () => h.alta }));
 vi.mock("../ensayo-modo", async (orig) => ({ ...(await orig<typeof import("../ensayo-modo")>()), sinGrabar: () => h.sinGrabar }));
-vi.mock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error }));
+vi.mock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error, aplica: () => h.aplica }));
 vi.mock("./aviso-no-cargo", async (orig) => ({ ...(await orig<typeof import("./aviso-no-cargo")>()), avisarQueNoCargo: h.noCargo }));
 
 async function abrirElPanel(label = "Google"): Promise<void> {
@@ -44,6 +45,7 @@ beforeEach(() => {
   h.red = "mainnet";
   h.alta = true;
   h.sinGrabar = false;
+  h.aplica = true;
   h.sumar.mockClear();
   h.error.mockClear();
   h.noCargo.mockClear();
@@ -103,8 +105,18 @@ describe("Sumar sorteos en Tu cuenta", () => {
       expect(h.sumar).not.toHaveBeenCalled();
       expect(h.error).not.toHaveBeenCalled();
     } finally {
-      vi.doMock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error }));
+      vi.doMock("./cuenta-lista-flujo", () => ({ abrirSumarSorteos: h.sumar, abrirParaElError: h.error, aplica: () => h.aplica }));
     }
+  });
+
+  it.each(["sumar", "cupon"])("sin la sesión de la cuenta viva, %s no cierra Tu cuenta: lo dice y queda abierta", async (k) => {
+    h.aplica = false;
+    await abrirElPanel();
+    boton(k)?.click();
+    await vi.waitFor(() => expect(h.noCargo).toHaveBeenCalledTimes(1));
+    expect(document.querySelector(".acct-card")).not.toBeNull();
+    expect(h.sumar).not.toHaveBeenCalled();
+    expect(h.error).not.toHaveBeenCalled();
   });
 
   it("en un aparato que sella con la llave no salen", async () => {

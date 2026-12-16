@@ -1375,6 +1375,18 @@ describe("abierta desde la hoja Sumar sorteos", () => {
     expect(conPrueba).toHaveBeenCalledTimes(1);
   });
 
+  it("la tecla principal lleva su ícono antes del texto: celular para pagar y listo para Ya pagué", async () => {
+    const srv = servidorFalso([UNO]);
+    void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", cantidad: 51 });
+    await pasa();
+    expect(principal().dataset.accion).toBe("seguir");
+    expect(principal().dataset.ico).toBe("celular");
+    await cerrar();
+    await abrir(servidorFalso());
+    expect(principal().textContent).toBe(t("pagoYaPague"));
+    expect(principal().dataset.ico).toBe("listo");
+  });
+
   it("sin conPrueba no hay Prueba en el pie, y Más detalles es un botón de tono con ícono", async () => {
     const srv = servidorFalso([UNO]);
     void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", cantidad: 1 });

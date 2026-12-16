@@ -50,8 +50,11 @@ describe("la tabla de la hoja", () => {
     for (const { e, caso } of todas()) {
       filas++;
       const v = vistaDeLaHoja(e);
-      const vendeAhora = e.venta && e.oferta === VENTA && e.acceso === true && !(e.desde === "sello" && e.regalo !== null);
+      // En pausa lo que se vende llega vacío, igual que si el servidor no contestó: Dólares digitales sale sin precio y la
+      // ventana de los paquetes lo lee ella misma.
+      const vendeAhora = e.venta && e.acceso === true && !(e.desde === "sello" && e.regalo !== null);
       const esperadas = [...(e.regalo !== null ? ["regalo"] : []), ...(vendeAhora ? ["dolares"] : [])];
+      if (vendeAhora && e.oferta === SIN_VENTA) expect(v.opciones.find((o) => o.forma === "dolares"), caso).toMatchObject({ precio: null, contador: null });
       expect(v.opciones.map((o) => o.forma), caso).toEqual(esperadas);
       // Viene elegido el regalo. Con dos formas, círculos; con una, no.
       expect(v.elegida, caso).toBe(esperadas[0] ?? null);
@@ -125,6 +128,27 @@ describe("la tabla de la hoja", () => {
         expect(v.opciones[0]?.contador?.masApagado).toBe(n === 50);
       }
     expect(vistaDeLaHoja({ ...entrada("ficha", "unidad", false, true, false, false, "es"), cantidad: 51 }).cantidad).toBe(1);
+  });
+
+  it("lo que se vende llegó vacío (el servidor de precios no contestó): Dólares digitales sale sin precio y Pagar sigue a la ventana", () => {
+    for (const idioma of ["es", "en"] as const) {
+      const v = vistaDeLaHoja(entrada("ficha", "pausa", false, true, false, false, idioma));
+      expect(v.opciones).toEqual([{ forma: "dolares", icono: "celular", nombre: idioma === "es" ? "Dólares digitales" : "Digital dollars", precio: null, contador: null }]);
+      expect(v.tecla).toEqual({ accion: "pagar", icono: "celular", texto: idioma === "es" ? "Pagar" : "Pay" });
+      expect(v.producto).toBeNull();
+    }
+    // Sin acceso o sin saberlo, no.
+    expect(vistaDeLaHoja({ ...entrada("cuenta", "pausa", false, true, false, false, "es"), acceso: null }).opciones).toEqual([]);
+    expect(vistaDeLaHoja(entrada("cuenta", "pausa", false, false, false, false, "es")).opciones).toEqual([]);
+  });
+
+  it("con paquetes fijos y no uno solo, la tecla dice Pagar, nunca el título", () => {
+    const fijos: Oferta = { alta: null, paquetes: [{ id: "p5", usdc: "4", sorteos: 5, dias: 365 }, { id: "p10", usdc: "9", sorteos: 10, dias: 365 }] };
+    for (const idioma of ["es", "en"] as const) {
+      const v = vistaDeLaHoja({ ...entrada("ficha", "unidad", false, true, false, false, idioma), oferta: fijos });
+      expect(v.opciones.map((o) => [o.forma, o.precio, o.contador])).toEqual([["dolares", null, null]]);
+      expect(v.tecla).toEqual({ accion: "pagar", icono: "celular", texto: idioma === "es" ? "Pagar" : "Pay" });
+    }
   });
 
   it("sin acceso sabido, la fila de pagar no sale", () => {

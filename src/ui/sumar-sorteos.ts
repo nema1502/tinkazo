@@ -20,8 +20,8 @@ import { type DesdeDeLaHoja, type FormaDeSumar, type Idioma, TOPE_DE_LECTURA_MS,
  * - Mientras lee (hasta `TOPE_DE_LECTURA_MS`), solo el título y la tecla trabajando. Después se pinta todo de una vez, y
  *   lo que llega más tarde no cambia nada: nada salta bajo el dedo. Si lo que se vende todavía no llegó, Dólares
  *   digitales sale igual en su lugar, sin precio ni contador, y Pagar sigue a la ventana de los paquetes, que lo lee ella
- *   misma: con la red lenta no se pierde la forma de pagar. Solo si lo que llega tarde dice que no hay cómo pagar, la
- *   fila se va.
+ *   misma: con la red lenta, o con el servidor de precios que no contestó, no se pierde la forma de pagar. Solo si lo
+ *   que llega tarde dice que no hay acceso, la fila se va.
  * - Pedir el regalo deja la tecla trabajando. Si llegó, el aviso va en el lugar de la fila y, desde Tu cuenta, la tecla
  *   pasa a Listo; desde el sello o la ficha la hoja se cierra sola para que el sello vuelva a mirar. Si no llegó, el
  *   motivo va un momento dentro de la misma tecla. Si no llegó pero la cuenta igual tiene sorteos, también el motivo, y
@@ -350,7 +350,11 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       for (const a of v.alternativas) {
         const b = ico(boton("cuadro", a.accion), a.icono) as HTMLButtonElement;
         b.textContent = a.texto;
-        b.addEventListener("click", () => elegir(a.accion === "cupon" ? { que: "cupon" } : { que: "prueba" }));
+        // Mientras se pide el regalo, apagadas: elegir otra cosa perdería la respuesta.
+        b.disabled = pidiendo;
+        b.addEventListener("click", () => {
+          if (!pidiendo) elegir(a.accion === "cupon" ? { que: "cupon" } : { que: "prueba" });
+        });
         cuadros.append(b);
       }
       hijos.push(cuadros);
@@ -455,7 +459,6 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       if (cerradaPidiendo) resolver(CON_SORTEOS.includes(r) ? { que: "regalo" } : { que: "cerrar" });
       return;
     }
-    const n = leido.regalo ?? 0;
     if (r === "lleno-con-sorteos" || r === "ya-con-sorteos") {
       // El regalo no se dio, pero la cuenta tiene sorteos: el motivo, sin decir que llegaron, y después como si llegaran.
       llego = true;
@@ -472,7 +475,8 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     }
     if (r === "dado") {
       llego = true;
-      aviso = textoDeSumar("sumarRegaloLlegaron", idioma(), { n });
+      // Sin cifra: el recibo no dice cuántos dio, y lo leído al abrir puede no ser lo que llegó.
+      aviso = textoDeSumar("sumarRegaloLlegaron", idioma());
       elegida = null;
       pintar();
       // El regalo ya se pidió: la fila se va cuando pasa el aviso.
@@ -521,10 +525,10 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     enCamino = f.venta && aTiempo === null;
     pintar();
     if (!enCamino) return;
-    // Llegó tarde: la fila queda como está, y Pagar sigue a la ventana de los paquetes. Solo si dice que no hay cómo
-    // pagar (sin acceso o sin nada a la venta), la fila se va.
-    const [oferta, acceso] = await venta;
-    if (listo || (acceso === true && (oferta?.paquetes.length ?? 0) > 0)) return;
+    // Llegó tarde: la fila queda como está, y Pagar sigue a la ventana de los paquetes. Solo si dice que no hay acceso,
+    // la fila se va. Lo que se vende vacío no alcanza: puede ser que el servidor de precios no contestó.
+    const [, acceso] = await venta;
+    if (listo || acceso === true) return;
     enCamino = false;
     pintar();
   })();

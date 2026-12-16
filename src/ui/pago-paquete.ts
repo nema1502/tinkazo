@@ -498,6 +498,8 @@ export interface OpcionesDeSumar {
 
 /** El ícono de cada acción secundaria que era un texto chico: ahora es un botón de tono con su ícono. */
 const ICONO_DE_ACCION: Partial<Record<AccionDelPaquete, string>> = { "ya-pague": "listo", "mirar-ya": "listo", "no-llego": "cerrar", "saldo-otro-medio": "celular" };
+/** El ícono de la tecla principal, por lo que dice: pagar lleva el celular y Ya pagué el tilde. Las demás, sin ícono. */
+const ICONO_DE_LA_PRINCIPAL: Readonly<Record<string, string>> = { pagoSeguirTotal: "celular", pagoYaPague: "listo" };
 
 /**
  * Abre «Sumar sorteos» y espera. `true` si llegó el pago (los sorteos ya están en la cuenta); `false` si se cerró sin
@@ -629,6 +631,9 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     if (p.producto) principal.dataset.producto = p.producto;
     else delete principal.dataset.producto;
     principal.textContent = poner(p);
+    const icoPrincipal = ICONO_DE_LA_PRINCIPAL[p.clave];
+    if (icoPrincipal) principal.dataset.ico = icoPrincipal;
+    else delete principal.dataset.ico;
     principal.disabled = p.apagado;
     if (p.ocupado) principal.setAttribute("aria-busy", "true");
     else principal.removeAttribute("aria-busy");

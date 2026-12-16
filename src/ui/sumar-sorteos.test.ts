@@ -100,6 +100,27 @@ describe("mientras lee", () => {
     expect(tecla().textContent).toBe("Dame mis 5 sorteos");
   });
 
+  it("lo que se vende llega vacío a tiempo (el servidor de precios no contestó): Dólares digitales sale sin precio y Pagar sigue a la ventana", async () => {
+    const { eleccion } = await abrir(fuentes({ regalo: async () => null, oferta: async () => ({ alta: null, paquetes: [] }) }));
+    await pasa();
+    expect([...(hoja()?.querySelectorAll(".opcion") ?? [])].map((x) => (x as HTMLElement).dataset.forma)).toEqual(["dolares"]);
+    expect(hoja()?.querySelector(".opcion-precio")).toBeNull();
+    expect(tecla().hidden).toBe(false);
+    expect(tecla().textContent).toBe("Pagar");
+    tecla().click();
+    await expect(eleccion).resolves.toEqual({ que: "pagar", producto: null, cantidad: null });
+  });
+
+  it("lo que se vende llega tarde y vacío, con acceso: Dólares digitales se queda", async () => {
+    let dar: (o: Oferta) => void = () => undefined;
+    await abrir(fuentes({ regalo: async () => null, oferta: () => new Promise((r) => (dar = r)) }));
+    await pasa(TOPE_DE_LECTURA_MS);
+    dar({ alta: null, paquetes: [] });
+    await pasa(100);
+    expect(hoja()?.querySelector('[data-forma="dolares"]')).not.toBeNull();
+    expect(tecla().textContent).toBe("Pagar");
+  });
+
   it("sin la venta a la vista no le pregunta nada a nadie sobre la venta", async () => {
     const oferta = vi.fn(async () => VENTA);
     const acceso = vi.fn(async () => true);
@@ -128,7 +149,7 @@ describe("Dame mis 5 sorteos", () => {
     expect(tecla().textContent).toBe("Pidiendo 5");
     await pasa(2_000);
     const aviso = hoja()?.querySelector('[role="status"]');
-    expect(aviso?.textContent).toBe("Llegaron tus 5 sorteos");
+    expect(aviso?.textContent).toBe("Llegaron tus sorteos");
     expect(tecla().textContent).toBe("Listo");
     await pasa(AVISO_MS);
     expect(hoja()?.querySelector(".hoja-aviso")).toBeNull();
@@ -141,7 +162,7 @@ describe("Dame mis 5 sorteos", () => {
     const { eleccion } = await abrir(fuentes({ desde, recibo: "dado" }));
     tecla().click();
     await pasa(2_000);
-    expect(hoja()?.querySelector('[role="status"]')?.textContent).toBe("Llegaron tus 5 sorteos");
+    expect(hoja()?.querySelector('[role="status"]')?.textContent).toBe("Llegaron tus sorteos");
     await pasa(CIERRE_TRAS_REGALO_MS);
     await expect(eleccion).resolves.toEqual({ que: "regalo" });
     expect(hoja()).toBeNull();
@@ -255,6 +276,18 @@ describe("pagar, el cupón, Prueba y cerrar", () => {
     const b = await abrir(fuentes({ desde: "sello" }));
     accion("prueba")?.click();
     await expect(b.eleccion).resolves.toEqual({ que: "prueba" });
+  });
+
+  it("mientras se pide el regalo, Tengo un cupón y Sortear en Prueba quedan apagados y la respuesta no se pierde", async () => {
+    const { eleccion } = await abrir(fuentes({ desde: "sello", recibo: "dado" }));
+    tecla().click();
+    await pasa(100);
+    expect((accion("cupon") as HTMLButtonElement).disabled).toBe(true);
+    expect((accion("prueba") as HTMLButtonElement).disabled).toBe(true);
+    accion("cupon")?.click();
+    accion("prueba")?.click();
+    await pasa(2_000 + CIERRE_TRAS_REGALO_MS);
+    await expect(eleccion).resolves.toEqual({ que: "regalo" });
   });
 
   it("Escape cierra, devuelve cerrar y el foco vuelve a quien la abrió", async () => {
