@@ -42,9 +42,13 @@ describe("cuándo arranca el show del espectador", () => {
     );
     expect(draw).toMatch(/hayResultado\(terminaEn !== null \? \{ terminaEn \} : undefined\);[\s\S]*?if \(graba && !despuesDelShow\) grabando = grabarAparte\(graba, puerta\);[\s\S]*?playGame\(names, winners\.slice\(0, visibles\), beacon, finish, orden, tarjeta, /);
     expect(draw).toMatch(/const finish = \(\): void => \{\s*reveal\(names, winners, beacon, listHash\);\s*coronar\(\);\s*if \(graba && despuesDelShow\) void grabarAparte\(graba\);/);
-    // Ningún otro lugar de la sala graba el sorteo. Las seis: la declaración, el reintento del botón con el sorteo ya
-    // jugado, las dos de arriba, la del show que falla con el resultado fijado y la de después de proteger la cuenta.
-    expect(draw.match(/grabarAparte\(/g)?.length).toBe(6);
+    // Ningún otro lugar de la sala graba el sorteo. Las siete: la declaración, el reintento del botón con el sorteo ya
+    // jugado, las dos de arriba, la del show que falla con el resultado fijado, la de después de proteger la cuenta y la
+    // que vuelve a probar sola cada minuto lo que quedó por guardar (issue 482), que sale recién después de un intento de
+    // las otras que no pudo.
+    expect(draw.match(/grabarAparte\(/g)?.length).toBe(7);
+    expect(draw).toMatch(/reintentosSolos\.delete\(g\.sello\);\s*void grabarAparte\(g, null, \{ solo: true \}\);/);
+    expect(draw.match(/programarElReintento\(g\)/g)?.length).toBe(1);
     expect(draw).not.toContain("drawOnChain(");
     // Y el celular sí lo espera: así queda detrás de la sala.
     expect(reglaDelShow(true).esperaLoGrabado).toBe(true);

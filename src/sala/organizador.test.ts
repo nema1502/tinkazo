@@ -315,7 +315,7 @@ describe("el panel del organizador", () => {
     const socket = sala.sockets.at(-1) as InstanceType<typeof sala.SocketDeMentira>;
     socket.emitir("open");
     await vi.advanceTimersByTimeAsync(0);
-    const escritos = ["Mamani, Rosa", "Mamani, Juan", "Ana Quispe, Pagado"];
+    const escritos = ["Mamani, Rosa", "Mamani, Juan", "Ana Quispe"];
     for (const [i, nombre] of escritos.entries()) await anotarseEnSala(sala.st.id, clave(), nombre, SERVICIO, celular(sala, i + 1));
     await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === 3);
     expect([...panel.raiz.querySelectorAll(".ji-nombres .ji-nombre")].map((li) => li.textContent)).toEqual(["Mamani Rosa", "Mamani Juan", "Ana Quispe"]);

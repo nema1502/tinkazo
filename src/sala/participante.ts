@@ -1,9 +1,9 @@
 import { validarRondaDeSala } from "../../workers/sala/src/logica";
 import type { RondaDeSala } from "../../workers/sala/src/logica";
-import { nombreDeSala } from "../comas";
 import { listHash, canonicalList } from "../protocol/canonical";
 import { select } from "../protocol/select";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre } from "./cifra";
+import { sinSeparadores } from "./nombre-de-sala";
 
 /**
  * El participante de los juegos interactivos, visto desde su celular: entra por el QR de la sala
@@ -302,6 +302,8 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
 export interface DatosParticipante {
   id: string;
   clave: string;
+  /** El enlace lo armó una pantalla que lee nombres de hasta 60 letras. Sin esto, es de una pantalla anterior, que borra lo de más de 40. */
+  largos?: true;
 }
 
 const VERSION_ENLACE = 1;
@@ -324,7 +326,7 @@ function deB64url(s: string): string {
  * QR del stand: con ella el celular descifra los nombres de la lista.
  */
 export function enlaceDeParticipante(d: DatosParticipante, origen = location.origin): string {
-  return `${origen}/#participante=${aB64url(JSON.stringify({ v: VERSION_ENLACE, ...d }))}`;
+  return `${origen}/#participante=${aB64url(JSON.stringify({ v: VERSION_ENLACE, id: d.id, clave: d.clave, t: 60 }))}`;
 }
 
 /** Los datos que trae el fragmento `#participante=…`, o `null` si no es ese enlace o está roto. */
@@ -332,11 +334,11 @@ export function datosDeParticipante(hash: string = location.hash): DatosParticip
   const m = /^#participante=([A-Za-z0-9_-]+)$/.exec(hash);
   if (!m?.[1]) return null;
   try {
-    const j = JSON.parse(deB64url(m[1])) as Partial<DatosParticipante> & { v?: unknown };
+    const j = JSON.parse(deB64url(m[1])) as Partial<DatosParticipante> & { v?: unknown; t?: unknown };
     if (j.v !== VERSION_ENLACE) return null;
     if (typeof j.id !== "string" || !/^[0-9A-Za-z]{8}$/.test(j.id)) return null;
     if (typeof j.clave !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(j.clave)) return null;
-    return { id: j.id, clave: j.clave };
+    return j.t === 60 ? { id: j.id, clave: j.clave, largos: true } : { id: j.id, clave: j.clave };
   } catch {
     return null;
   }
@@ -346,7 +348,7 @@ export function datosDeParticipante(hash: string = location.hash): DatosParticip
 
 /** El nombre sin distinguir mayúsculas ni espacios de más (la misma normalización de la pantalla del stand). */
 function claveDe(nombre: string): string {
-  return nombre.normalize("NFC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+  return sinSeparadores(nombre).normalize("NFC").toLocaleLowerCase();
 }
 
 function bytesDeHex(hex: string): Uint8Array | null {
@@ -369,13 +371,14 @@ export function listaEnOrden(nombres: ReadonlyMap<number, string>): string[] {
 export type ResultadoPersonal = "te-toco" | "no-gano" | "lista-distinta";
 
 /**
- * La lista que se selló, o `null` si la del celular no es esa. Cada nombre va sin su coma, como lo pone la pantalla
- * (`nombreDeSala`). Una pantalla abierta desde antes de ese cambio selló los nombres con la lista tal cual (`tal`): el
- * celular prueba también esa, y la huella dice cuál es.
+ * La lista que se selló, o `null` si la del celular no es esa. La pantalla lee cada nombre sin coma, sin punto y coma y sin
+ * tabulador (`revisarNombre`), y un nombre que llegó con coma de una página del celular de antes se lee igual acá. Una
+ * pantalla abierta desde antes de ese cambio selló los nombres tal cual (`tal`): el celular prueba también esa, y la huella
+ * dice cuál es.
  */
 function listaSellada(nombres: string[], ronda: RondaViva): { lista: string[]; hash: Uint8Array; tal: boolean } | null {
   for (const tal of [false, true]) {
-    const lista = canonicalList((tal ? nombres : nombres.map(nombreDeSala)).join("\n"));
+    const lista = canonicalList((tal ? nombres : nombres.map(sinSeparadores)).join("\n"));
     if (lista.length < 2) continue;
     const hash = listHash(lista);
     if (Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") === ronda.listHash) return { lista, hash, tal };
@@ -413,6 +416,6 @@ export function resultadoPersonal(nombres: string[], ronda: RondaViva, miNombre:
   if (!ganadores) return "lista-distinta";
   // Con la lista tal cual, un nombre con coma quedó cortado y pudo quedar junto con otro: no se puede afirmar nada.
   if (miNombre.includes(",") && listaSellada(nombres, ronda)?.tal) return "lista-distinta";
-  const mios = claveDe(nombreDeSala(miNombre));
+  const mios = claveDe(miNombre);
   return ganadores.some((g) => claveDe(g) === mios) ? "te-toco" : "no-gano";
 }

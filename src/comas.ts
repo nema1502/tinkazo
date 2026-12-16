@@ -9,7 +9,8 @@ import { stripInvisibles } from "./invisibles";
  * solo. Esto encuentra los renglones por los que vale la pena preguntar y arma cómo quedarían, y la persona responde con
  * un toque (`ui/pregunta-comas.ts`).
  *
- * Es puro y liviano, sin pantalla ni textos: lo usan el cuadro, las salas, los celulares y el importador.
+ * Es puro, sin pantalla ni textos: lo usan el cuadro y el importador. El nombre que alguien escribe en su celular no pasa
+ * por acá: es de una sola persona, y ahí la coma es siempre un espacio (`sala/nombre-de-sala.ts`).
  */
 
 const RENGLON = /\r?\n/;
@@ -107,16 +108,4 @@ export function comasPorJuntar(texto: string, omitir?: (renglon: string) => bool
   [salida.antes, salida.despues] = ejemplo;
   salida.texto = todos.join("\n");
   return salida;
-}
-
-/**
- * El nombre que alguien escribió en su celular, como va a la lista: sin ninguna coma. Ahí no hay a quién preguntarle: cada
- * celular es una persona que escribió su propio nombre, y si lo de después se lee como un nombre, es suyo. Lo demás, un
- * número también, no pasa a la lista. Depende solo de ese nombre y nunca de los otros: la pantalla y cada celular usan esta
- * misma función y llegan a la misma lista.
- */
-export function nombreDeSala(nombre: string): string {
-  if (!nombre.includes(",")) return nombre;
-  const uno = (comasPorJuntar(nombre).texto.split(",")[0] ?? "").replace(/\s+/g, " ").trim();
-  return uno.length >= 2 ? uno : nombre.replace(/[\s,]+/g, " ").trim();
 }

@@ -142,7 +142,7 @@ describe("el comprobante: el renglón de la lista de personas", () => {
     const buscar = document.getElementById("v-buscar") as HTMLInputElement;
     buscar.value = "Nora";
     buscar.dispatchEvent(new Event("input"));
-    expect(document.getElementById("v-buscar-out")?.textContent).toBe("No aparece nadie con ese nombre.");
+    expect(document.getElementById("v-buscar-out")?.textContent).toBe("No aparece nadie con ese nombre. Probá solo con el apellido.");
     renderList({ names: lineas } as never);
     expect(buscar.value).toBe("");
     expect(document.getElementById("v-buscar-out")?.textContent).toBe("");
@@ -152,6 +152,22 @@ describe("el comprobante: el renglón de la lista de personas", () => {
     buscar.dispatchEvent(new Event("input"));
     expect(document.getElementById("v-buscar-out")?.textContent).toBe("");
     expect(document.body.textContent).not.toContain("p1:");
+  });
+
+  it("el buscador de la comprobación busca por palabras (#528)", async () => {
+    const { renderList } = await montar();
+    renderList({ names: ["Ana", "María Fernanda Gutiérrez Villarroel", "Sean O'Brien", "Jean-Pierre Dupont"] } as never);
+    const buscar = document.getElementById("v-buscar") as HTMLInputElement;
+    const escribir = (q: string): string => {
+      buscar.value = q;
+      buscar.dispatchEvent(new Event("input"));
+      return document.getElementById("v-buscar-out")?.textContent ?? "";
+    };
+    expect(escribir("Maria Gutierrez")).toBe("Estás en el puesto 2 de 4.");
+    expect(escribir("Villarroel Fernanda")).toBe("Estás en el puesto 2 de 4.");
+    expect(escribir("OBrien")).toBe("Estás en el puesto 3 de 4.");
+    expect(escribir("Jean Pierre")).toBe("Estás en el puesto 4 de 4.");
+    expect(escribir("Jean Gutierrez")).toBe("No aparece nadie con ese nombre. Probá solo con el apellido.");
   });
 
   it("con una lista de nombres o de cuentas el buscador queda como siempre", async () => {
@@ -165,7 +181,7 @@ describe("el comprobante: el renglón de la lista de personas", () => {
     expect(document.getElementById("v-buscar-out")?.textContent).toBe("Estás en el puesto 2 de 3.");
     buscar.value = "Nora";
     buscar.dispatchEvent(new Event("input"));
-    expect(document.getElementById("v-buscar-out")?.textContent).toBe("No aparece nadie con ese nombre.");
+    expect(document.getElementById("v-buscar-out")?.textContent).toBe("No aparece nadie con ese nombre. Probá solo con el apellido.");
     const cuentas = [cuentaDePrueba(1), cuentaDePrueba(2)];
     renderList({ names: cuentas } as never);
     for (const parte of buscador()) expect(parte.style.display).toBe("");

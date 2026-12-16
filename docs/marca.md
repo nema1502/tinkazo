@@ -357,10 +357,10 @@ Viven en `public/terceros/`, aparte de `public/marca/`: esa carpeta es el kit de
 
 El logo, solo en la portada (`index.html`); el aviso de marca, solo en la página de términos (`terminos.html`):
 
-- La línea «Hecho con» y el logo, al final del bloque de texto de arriba (`.hero-copy`), debajo de los botones. Las clases son `built-on`, `built-on-link`, `built-on-text` y `built-on-logo`, con `built-on-logo-light` (el negro) y `built-on-logo-dark` (el blanco). Los estilos están en `src/styles.css`, junto a `.hero-note`.
+- La línea «Hecho con» y el logo, en dos lugares: al final del bloque de texto de arriba (`.hero-copy`), debajo de los botones, y al pie de la tarjeta que explica por qué se puede confiar (`#confiar`, `.conf-unica`). Son la misma línea, con las mismas reglas. Las clases son `built-on`, `built-on-link`, `built-on-text` y `built-on-logo`, con `built-on-logo-light` (el negro) y `built-on-logo-dark` (el blanco). Los estilos están en `src/styles.css`, junto a `.hero-note`.
 - El aviso de marca, al final de `terminos.html`, en un párrafo con la clase `note` (la nota chica de las páginas de lectura). La portada ya no lleva el aviso en su pie.
 - Los textos son las claves `builtOn` (la línea) y `tmStellarMarca` (el aviso) de `src/i18n.ts`.
-- `src/hecho-con-stellar.test.ts` vigila la línea, el enlace, las dos imágenes, las claves, que la portada no lleve el aviso, que `terminos.html` lo lleve con el texto exacto en los dos idiomas y el peso de los archivos.
+- `src/hecho-con-stellar.test.ts` vigila la línea en sus dos lugares, el enlace, las dos imágenes, las claves, que la portada no lleve el aviso, que `terminos.html` lo lleve con el texto exacto en los dos idiomas y el peso de los archivos.
 
 Si el logo pasa a otra página, hay que cumplir las mismas reglas; el aviso sigue en la página de términos y no se repite en el pie.
 

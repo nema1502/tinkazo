@@ -509,10 +509,12 @@ export function actualizarPaso(): void {
  *
  * Si el sorteo arrancó desde la espera en grande, la pantalla es ella: se le
  * ofrece el mensaje primero (`tinkazo:error`), y si lo muestra, con la acción
- * para reintentar, la página de atrás no se mueve (espera.ts).
+ * para reintentar, la página de atrás no se mueve (espera.ts). Con `sigueSolo`
+ * no hay nada que reintentar: la página sigue probando sola, y la espera lo
+ * dice sin botón.
  */
-export function verError(mensaje: HTMLElement, accion?: AccionError, segunda?: AccionError): void {
-  const enGrande = eventoError(mensaje.textContent?.trim() ?? "", accion, segunda);
+export function verError(mensaje: HTMLElement, accion?: AccionError, segunda?: AccionError, o: { sigueSolo?: boolean } = {}): void {
+  const enGrande = eventoError(mensaje.textContent?.trim() ?? "", accion, segunda, o);
   if (!document.dispatchEvent(enGrande)) return;
   const r = mensaje.getBoundingClientRect();
   const cab = document.querySelector("header");

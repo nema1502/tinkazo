@@ -818,19 +818,75 @@ describe("en mainnet una cuenta de Pollar nunca ve la caja de fondos", () => {
     expect(await anchorErrorText(error)).toBe("Ahora no se pudo sellar, y no es por tu cuenta: no pudimos cubrir el costo de la red. Avisanos en hola@tinkazo.app y probá de nuevo más tarde.");
   });
 
-  it("al sortear, con la lista ya sellada, el patrocinio vacío habla de sortear y no culpa a la cuenta", async () => {
+  it("al guardar un sorteo que la sala ya vio, el patrocinio vacío dice que el ganador ya salió y no culpa a la cuenta", async () => {
     const { anchorErrorText } = await import("./anchor");
-    const alSortear =
-      "Tu lista sigue sellada y el ganador va a ser el mismo. No pudimos cubrir el costo de sortear. Tu sorteo queda en Mis sorteos: podés retomarlo desde ahí más tarde.";
+    const alGuardar =
+      "El ganador ya salió y no cambia. Falta guardar el sorteo. Ahora no pudimos cubrir el costo de la red. Queda en Mis sorteos para guardarlo más tarde.";
     h.wallet = pollar();
     // Las dos formas en que se queda sin con qué pagar el patrocinio de Pollar, y la del portero de Tinkazo.
     for (const e of [new Error("txInsufficientBalance"), new Error("SDK_CREDITS_INSUFFICIENT"), { name: "ErrorPortero", motivo: "fondo", estado: 503 }]) {
-      const texto = await anchorErrorText(e, "sorteo");
-      expect(texto, String((e as Error).message ?? (e as { motivo: string }).motivo)).toBe(alSortear);
+      const texto = await anchorErrorText(e, "guardar");
+      expect(texto, String((e as Error).message ?? (e as { motivo: string }).motivo)).toBe(alGuardar);
       expect(texto).not.toContain("sellar");
     }
     // Al sellar sigue diciendo "sellar", que es lo que pasa en ese paso.
     expect(await anchorErrorText(new Error("SDK_CREDITS_INSUFFICIENT"), "sello")).toContain("no se pudo sellar");
+  });
+
+  describe("al guardar un sorteo que la sala ya vio, ningún motivo habla de un sorteo que no pasó", () => {
+    const portero = (motivo: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(`portero-${motivo}`), { name: "ErrorPortero", motivo, estado: 403, ...extra });
+    const CASOS: [string, unknown][] = [
+      ["el tope del mes", portero("cupo-cuenta", { que: "sorteos", liberaEn: Date.UTC(2027, 0, 1) })],
+      ["el fondo", portero("fondo")],
+      ["el servicio apagado", portero("apagado")],
+      ["sin acceso", portero("sin-alta")],
+      ["una cuenta que el servicio no cubre", portero("cuenta-ajena")],
+      ["la cuenta sin activar", new Error("account-not-ready")],
+      ["la red", new TypeError("Failed to fetch")],
+      ["la persona no lo aprobó", new Error("User rejected the request")],
+      ["algo que no se reconoce", new Error("quién sabe")],
+    ];
+    it.each(CASOS)("%s: dice que el ganador no cambia y que falta guardarlo, en los dos idiomas", async (_caso, e) => {
+      const { anchorErrorText } = await import("./anchor");
+      const { setLang } = await import("../i18n");
+      h.wallet = pollar();
+      const es = await anchorErrorText(e, "guardar");
+      expect(es).toMatch(/El ganador (ya salió y )?no cambia/);
+      expect(es).toMatch(/guardar/);
+      expect(es).not.toMatch(/va a ser el mismo|podés sortear|sortearla|lista sigue|retomarlo|otra cuenta/);
+      expect(es.match(/no cambia/g)).toHaveLength(1);
+      // La página, con lo justo para cambiar de idioma.
+      vi.stubGlobal("document", { documentElement: { lang: "", dataset: {} }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], dispatchEvent: () => true });
+      try {
+        setLang("en");
+        const en = await anchorErrorText(e, "guardar");
+        expect(en).toMatch(/winner (is out and won't change|stays the same)/);
+        expect(en).toMatch(/saved?\b/);
+        expect(en).not.toMatch(/will be the same|run it again|can draw again|list stays|another/);
+      } finally {
+        setLang("es");
+      }
+    });
+
+    it("el tope del mes dice desde cuándo se puede guardar, y dónde", async () => {
+      const { anchorErrorText } = await import("./anchor");
+      const texto = await anchorErrorText(CASOS[0]?.[1], "guardar");
+      expect(texto).toMatch(/^El ganador ya salió y no cambia\. Falta guardar el sorteo\. Ya usaste los sorteos gratis de este mes: podés guardarlo desde Mis sorteos el .*enero.*\.$/);
+    });
+
+    it("los que ya lo dicen, o no saben si entró, van tal cual", async () => {
+      const { anchorErrorText } = await import("./anchor");
+      const { T } = await import("../i18n");
+      const premio = Object.assign(new Error("premio"), { name: "PremioGuardado", que: "puede-guardar" });
+      expect(await anchorErrorText(premio, "guardar")).toBe(T.es["errAnchor.premioGuardadoSorteo"]);
+      const incierto = Object.assign(new Error("x"), { name: "SelloIncierto" });
+      expect(await anchorErrorText(incierto, "guardar")).toBe(T.es["errAnchor.unconfirmed"]);
+    });
+
+    it("antes de que haya ganador (sortear) no se dice que ya salió", async () => {
+      const { anchorErrorText } = await import("./anchor");
+      for (const [, e] of CASOS) expect(await anchorErrorText(e, "sorteo")).not.toContain("ya salió");
+    });
   });
 });
 
@@ -1892,5 +1948,102 @@ describe("si el sorteo pudo llegar a la red (entregado)", () => {
       expect((error as Error).message).toBe("sin-confirmar");
       expect(entregado(error)).toBe(true);
     });
+  });
+});
+
+describe("el reloj del aparato corrido (issue 529)", () => {
+  const ahora = (): number => Date.now() / 1000;
+  /** El aparato difiere `s` segundos de la red (positivo, atrasado): se anota como lo hace el chequeo de antes de sellar. */
+  async function relojCorrido(s: number): Promise<void> {
+    const { anotarLaHora } = await import("../stellar/hora-de-la-red");
+    await anotarLaHora(ahora() + s - 3, { numero: async () => s });
+  }
+  /** Los argumentos del sello con la ronda que elige `freeze.ts`: con la hora de la red. */
+  const argsEnLaRed = (s: number) => ({ ...argsDeAhora(), round: targetRound(ahora() + s, MARGEN_CON_PORTERO_S) });
+  /** La transacción que arma y simula el SDK de verdad, con su vencimiento contado desde el reloj del aparato. */
+  async function txDeVerdad(timeoutInSeconds: number) {
+    const { Account, Address, Networks, Operation, SorobanDataBuilder, TransactionBuilder } = await import("@stellar/stellar-sdk");
+    const built = new TransactionBuilder(new Account(DIR, "7"), { fee: "100", networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.invokeContractFunction({ contract: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM", function: "seal", args: [new Address(DIR).toScVal()] }))
+      .setSorobanData(new SorobanDataBuilder().setResourceFee("64099").build())
+      .setTimeout(timeoutInSeconds)
+      .build();
+    return {
+      built,
+      simulationData: {},
+      signed: undefined,
+      sign: vi.fn(),
+      toXDR(): string {
+        return this.built.toEnvelope().toXdr("base64");
+      },
+    };
+  }
+  async function leer(xdr: string) {
+    const { Networks, TransactionBuilder } = await import("@stellar/stellar-sdk");
+    const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+    return tx as unknown as { fee: string; sequence: string; timeBounds: { maxTime: string }; operations: unknown[]; toEnvelope(): { value: { tx: { ext: { type: string } } } } };
+  }
+
+  it.each([20, 300, 3 * 3600, 2 * 365 * 86_400])("atrasado %i segundos: el sello se arma, y vence en la hora de la red", async (s) => {
+    h.wallet = pollar();
+    await relojCorrido(s);
+    const args = argsEnLaRed(s);
+    const { r, error } = await sellar(args);
+    expect(error).toBeUndefined();
+    expect(r?.txHash).toBe("deadbeef");
+    const { timeoutInSeconds } = h.seal.mock.calls[0]?.[1] as { timeoutInSeconds: number };
+    // El SDK le suma el reloj del aparato.
+    expect(Math.abs(ahora() + timeoutInSeconds - (roundTime(args.round) - 15))).toBeLessThanOrEqual(3);
+  });
+
+  it.each([300, 3 * 3600, 2 * 365 * 86_400])("adelantado %i segundos: lo que se entrega vence en la hora de la red, con la misma comisión", async (s) => {
+    const entregado = vi.fn(async () => "deadbeef");
+    h.wallet = pollar(entregado);
+    h.seal.mockImplementation(async (_a: unknown, o: { timeoutInSeconds: number }) => txDeVerdad(o.timeoutInSeconds));
+    await relojCorrido(-s);
+    const args = argsEnLaRed(-s);
+    const antes = await leer((await txDeVerdad(60)).toXDR());
+    const { error } = await sellar(args);
+    expect(error).toBeUndefined();
+    const tx = await leer(String((entregado.mock.calls[0] as unknown[])[0]));
+    expect(Number(tx.timeBounds.maxTime)).toBe(roundTime(args.round) - 15);
+    expect(tx.fee).toBe(antes.fee);
+    expect(tx.sequence).toBe(antes.sequence);
+    expect(tx.operations).toEqual(antes.operations);
+    expect(tx.toEnvelope().value.tx.ext).toEqual(antes.toEnvelope().value.tx.ext);
+  });
+
+  it("una ronda elegida con el reloj atrasado se frena antes de armar nada", async () => {
+    h.wallet = pollar();
+    await relojCorrido(300);
+    const { error } = await sellar(argsDeAhora());
+    expect(selloSinGrabar(error)).toBe(true);
+    expect(h.seal).not.toHaveBeenCalled();
+  });
+
+  it("el sorteo vale un minuto de la red, aunque el aparato atrase cinco", async () => {
+    h.wallet = pollar();
+    h.getTx.mockImplementation(async () => resultadoDelSorteo());
+    await relojCorrido(300);
+    const { error } = await sortear();
+    expect(error).toBeUndefined();
+    const { timeoutInSeconds } = h.draw.mock.calls[0]?.[1] as { timeoutInSeconds: number };
+    expect(Math.abs(timeoutInSeconds - 360)).toBeLessThanOrEqual(2);
+  });
+
+  it("si la hora de la red no se pudo leer y la ronda quedó cerca, dice que se revise la hora", async () => {
+    h.wallet = pollar();
+    const cerca = new Error("la ronda quedó cerca antes de mandar el sello (faltan 0 s): Error(Contract, #5)");
+    const { anchorErrorText } = await import("./anchor");
+    // `setLang` también escribe en la página: alcanza con lo que toca.
+    vi.stubGlobal("document", { documentElement: { lang: "", dataset: {} }, title: "", dispatchEvent: () => true, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] });
+    const { setLang } = await import("../i18n");
+    expect(await anchorErrorText(cerca, "sello")).toBe("No se pudo sellar. Revisá que la hora de tu celular o tu compu esté bien y tocá Sellar la lista otra vez.");
+    setLang("en");
+    expect(await anchorErrorText(cerca, "sello")).toBe("We couldn't seal your list. Check that the time on your phone or computer is right, then tap Seal the list again.");
+    setLang("es");
+    // Con la hora sabida, la causa es otra: el mensaje de siempre.
+    await relojCorrido(0);
+    expect(await anchorErrorText(cerca, "sello")).toBe("El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.");
   });
 });

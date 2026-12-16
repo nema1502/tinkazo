@@ -1,4 +1,4 @@
-import { normalizar } from "../buscar";
+import { filtroDeBusqueda } from "../buscar";
 import { getLang, onLangChange, textos } from "../idioma";
 import { type NetworkName, shortAddress, txUrl } from "../stellar/config";
 import { type ActivoDePago, type EstadoDePago, esDireccionG, estadoDelPago, montoLegible, notaDelPremio } from "../stellar/pagos";
@@ -185,7 +185,7 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
       est,
       det,
       caja,
-      texto: normalizar(`${g.puesto + 1} ${mostrado} ${cuenta ?? ""}`),
+      texto: `${g.puesto + 1} ${mostrado} ${cuenta ?? ""}`,
     };
   });
   const conCuenta = filas.filter((f) => f.cuenta !== null);
@@ -308,15 +308,15 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
 
   /** Cuáles filas se ven: las primeras diez, todas con "Ver los N", o las que coinciden con lo que se busca. */
   function aplicarVisibilidad(): void {
-    const q = normalizar(buscador.value);
+    const q = filtroDeBusqueda(buscador.value);
     let vistas = 0;
     filas.forEach((f, i) => {
-      const dentro = q ? f.texto.includes(q) : expandido || i < FILAS_A_LA_VISTA;
+      const dentro = q ? q(f.texto) : expandido || i < FILAS_A_LA_VISTA;
       f.li.hidden = !dentro;
       if (dentro) vistas++;
     });
-    nadie.hidden = !(q && vistas === 0);
-    verTodos.hidden = filas.length <= FILAS_A_LA_VISTA || q !== "";
+    nadie.hidden = !(q !== null && vistas === 0);
+    verTodos.hidden = filas.length <= FILAS_A_LA_VISTA || q !== null;
   }
 
   /* ---- la red */

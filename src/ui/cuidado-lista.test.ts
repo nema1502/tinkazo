@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comasPorJuntar, nombreDeSala } from "../comas";
+import { comasPorJuntar } from "../comas";
 import { canonicalList } from "../protocol/canonical";
 import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
 
@@ -102,21 +102,6 @@ describe("la coma de «Apellido, Nombre»", () => {
   it("los renglones que se piden omitir quedan como están", () => {
     const p = comasPorJuntar("Ana Quispe, Entregado\nMamani, Juan", (r) => r === "Ana Quispe, Entregado");
     expect(p).toMatchObject({ texto: "Ana Quispe, Entregado\nMamani Juan", renglones: ["Mamani, Juan"] });
-  });
-});
-
-describe("el nombre que alguien escribió en su celular", () => {
-  it.each([
-    ["Mamani, Rosa", "Mamani Rosa"],
-    ["Pérez López, juan", "Pérez López juan"],
-    ["García, M.", "García M."],
-    ["Luis Rojas, 9", "Luis Rojas"],
-    ["Ana Quispe, soy de la sucursal", "Ana Quispe"],
-    ["A, 3", "A 3"],
-    ["Ana Quispe", "Ana Quispe"],
-  ])("%s entra como %s, y nunca con una coma", (escrito, entra) => {
-    expect(nombreDeSala(escrito)).toBe(entra);
-    expect(nombreDeSala(entra)).toBe(entra);
   });
 });
 

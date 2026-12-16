@@ -63,7 +63,7 @@ describe("dejar una campaña de personas ya sorteada", () => {
     expect(leerOrg(m.almacen, m.ahora, "testnet", null)?.sala.id).toBe(SALA.id);
   });
 
-  it("Cancelar vuelve al resultado con los códigos a la vista", async () => {
+  it("Cancelar vuelve al resultado con los códigos a mano", async () => {
     const m = mundo();
     const p = await enSorteada(m);
     ponerPaso(TODAS_MARCADAS);
@@ -71,8 +71,7 @@ describe("dejar una campaña de personas ya sorteada", () => {
     boton(p, "Cancelar").click();
     expect(vistaDe(p)).toBe("sorteada");
     expect(texto(p, "#cpo-linea")).toBe("Entregá cada premio a quien te muestre su código.");
-    expect(texto(p, "#cpo-ganadoras")).toContain("Código 0042");
-    expect(texto(p, "#cpo-ganadoras")).toContain("Código 7310");
+    expect(texto(p, "#cpo-ganadoras").match(/Ver código/gu)).toHaveLength(2);
     expect(leerOrg(m.almacen, m.ahora, "testnet", null)?.sala.id).toBe(SALA.id);
   });
 

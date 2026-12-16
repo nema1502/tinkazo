@@ -1,3 +1,4 @@
+import { filtroDeBusqueda } from "../buscar";
 import { esc } from "../dom";
 import { T, getLang, t } from "../i18n";
 import { avatar } from "../state";
@@ -240,11 +241,17 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const statusOf = (i: number): string => (scol >= 0 ? (tb.rows[i]?.[scol] ?? "").trim() : "");
   const dupeRows = (): Set<number> => new Set(built.dupes.flat());
 
+  /** Lo que se busca en una fila: el nombre como vino y como queda. Lo que se ve al buscar es lo mismo que marcan los botones. */
+  const textoDeLaFila = (r: readonly string[], i: number): string => {
+    const raw = cleanName(r[s.nameCol] ?? "");
+    return `${raw} ${built.final[i] || raw}`;
+  };
+
   const renderRows = (): void => {
     const faces = tb.rows.length <= MAX_FACES;
     const rep = dupeRows();
     const notes = mailNotes(tb, ecol, built.dupes);
-    const needle = nameKey(search);
+    const needle = filtroDeBusqueda(search);
     const html: string[] = [];
     // Con un filtro, primero los que lo pasan y después el resto, cada grupo
     // con su título. El orden sale del filtro y no de las casillas: marcar a
@@ -265,7 +272,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
       }
       const raw = cleanName(r[s.nameCol] ?? "");
       const shown = built.final[i] || raw;
-      if (needle && !nameKey(`${raw} ${shown}`).includes(needle)) return;
+      if (needle && !needle(textoDeLaFila(r, i))) return;
       const on = !!s.picked[i];
       const badges: string[] = [];
       const c = came(i);
@@ -468,9 +475,10 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     renderRows();
   });
   const setVisible = (on: boolean): void => {
-    const needle = nameKey(search);
-    tb.rows.forEach((r, i) => {
-      if (needle && !nameKey(cleanName(r[s.nameCol] ?? "")).includes(needle)) return;
+    const needle = filtroDeBusqueda(search);
+    const visibles = tb.rows.map((r, i) => !needle || needle(textoDeLaFila(r, i)));
+    tb.rows.forEach((_, i) => {
+      if (!visibles[i]) return;
       if (s.picked[i] !== on) s.hand++;
       s.picked[i] = on;
     });

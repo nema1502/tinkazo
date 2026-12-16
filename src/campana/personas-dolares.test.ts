@@ -173,7 +173,7 @@ describe("los textos del modo en el panel", () => {
       "Entrá con Google y poné {total} dólares digitales: {premios} de premio, {envios} de envío y {servicio} del servicio.",
       "Sign in with Google and put in {total} digital dollars: {premios} for the prize, {envios} to send it and {servicio} for the service.",
     ],
-    ["cpoMandarPara", "{nombre}, código {codigo}", "{nombre}, code {codigo}"],
+    ["cpoMandarPara", "{nombre}, lugar {n}", "{nombre}, place {n}"],
     // Mandar no culpa a la conexión cuando es la sesión la que ya no manda.
     [
       "cpoMandarSinCuenta",

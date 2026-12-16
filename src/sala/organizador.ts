@@ -1,10 +1,10 @@
 import { esc } from "../dom";
 import { onLangChange, t } from "../i18n";
-import { nombreDeSala } from "../comas";
 import { canonicalList, listHash } from "../protocol/canonical";
 import { pintarQr, precargarQr } from "../ui/qr";
 import { descifrarNombre } from "./cifra";
 import { revisarNombre } from "./filtro";
+import { HOLGURA_DE_LA_PANTALLA } from "./nombre-de-sala";
 import {
   type Dependencias,
   type EstadoDeConexion,
@@ -143,15 +143,13 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
       pintar();
       return;
     }
-    const v = revisarNombre(claro);
+    const v = revisarNombre(claro, HOLGURA_DE_LA_PANTALLA);
     if (v.estado === "descartar") {
       void quitarNombreEnSala(s, n, deps.dep);
       return;
     }
-    // «Mamani, Rosa» y «Mamani, Juan» son dos personas: la lista que se sella corta en la coma y las dejaba en una.
-    const nombre = nombreDeSala(v.nombre);
-    const repetido = !dejados.has(n) && [...entradas.values()].some((x) => claveDe(x.nombre) === claveDe(nombre));
-    entradas.set(n, { nombre, estado: (v.estado === "revisar" || repetido) && !dejados.has(n) ? "revisar" : "ok", repetido });
+    const repetido = !dejados.has(n) && [...entradas.values()].some((x) => claveDe(x.nombre) === claveDe(v.nombre));
+    entradas.set(n, { nombre: v.nombre, estado: (v.estado === "revisar" || repetido) && !dejados.has(n) ? "revisar" : "ok", repetido });
     pintar();
   }
 

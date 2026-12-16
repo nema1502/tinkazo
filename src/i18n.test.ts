@@ -500,7 +500,7 @@ describe("los juegos interactivos", () => {
       "jiErrRonda", "jiResultadoT", "jiRondaEjemplo", "jiPRotulo", "jiPEstadoEntra", "jiPNombreEt", "jiPNombrePh", "jiPNombreBtn",
       "jiPListo", "jiPListaAria", "jiPCerrada", "jiPTarde", "jiPNoGano", "jiPGanadores", "jiPNoSePudo", "jiPFin",
       "jiPErrLlena", "jiPErrRed", "jiPErrOtro", "jiPNombreMalo", "jiPEjemplo", "jiPErrRepetido", "jiErrNoDisponible",
-      "jiPMarcaEjemplo",
+      "jiPMarcaEjemplo", "jiPNombreTope", "jiPNombreAcortado", "jiPNombrePesado",
     ]) {
       expect(typeof T.es[k], `es.${k}`).toBe("string");
       expect(typeof T.en[k], `en.${k}`).toBe("string");
@@ -534,6 +534,15 @@ describe("la excepción del registro de equipos con cupón, donde se dice que no
     }
     expect(T.es.s1b, "es.s1b").toMatch(/comprobar/);
     expect(T.en.s1b, "en.s1b").toMatch(/check/i);
+  });
+
+  it("el paso 1 y las preguntas frecuentes nombran también la campaña de una empresa, en los dos idiomas", () => {
+    for (const k of ["s1b", "faq2a"] as const) {
+      expect(T.es[k], `es.${k}`).toMatch(/campaña de una empresa/);
+      expect(T.en[k], `en.${k}`).toMatch(/company's campaign/);
+      expect(T.es[k], `es.${k}`).toMatch(/Google/);
+      expect(T.en[k], `en.${k}`).toMatch(/Google/);
+    }
   });
 
   it("las bases del sorteo, antes de sellar, nombran la excepción en los dos idiomas", () => {
@@ -728,5 +737,18 @@ describe("la presentación durante la cuenta (issue #78)", () => {
       // El lugar de cada persona en la lista sellada ("1 de 3"), con su palabra en cada idioma.
       expect(T[l].espTeaserDe(1, 3)).toBe(l === "es" ? "1 de 3" : "1 of 3");
     }
+  });
+});
+
+describe("lo que dice la página de juegos del tope del sapo", () => {
+  it("dice el mismo tope que el selector y el HTML dice lo mismo que el diccionario", async () => {
+    const { RANGOS } = await import("./ui/recomendar");
+    expect(RANGOS.sapo?.maximo).toBe(40);
+    expect(T.es.jgSapoB).toMatch(/Hasta cuarenta, con hasta doce ganadores/);
+    expect(T.en.jgSapoB).toMatch(/Up to forty, with up to twelve winners/);
+    expect(T.es.jgSapoB).not.toMatch(/doscientas/);
+    expect(T.en.jgSapoB).not.toMatch(/two hundred/);
+    const enElHtml = readFileSync("juegos.html", "utf8").match(/data-i="jgSapoB">([^<]+)</)?.[1];
+    expect(enElHtml).toBe(T.es.jgSapoB);
   });
 });

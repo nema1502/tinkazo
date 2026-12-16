@@ -1,5 +1,5 @@
 import { anotarEquipoEnSala, leerEstadoDeEquipo, leerPublico } from "../sala/equipos";
-import { revisarNombre } from "../sala/filtro";
+import { revisarTexto } from "../sala/filtro";
 import type { NetworkName } from "../stellar/config";
 import { guardarEquipoLocal, leerEquipoLocal, llaveDelCelular, prepararPrimerSorteo, sorteoPropioLocal } from "./celular";
 import { cifrarEquipo } from "./datos";
@@ -229,7 +229,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     if (!hecho.ok) return mensaje(hecho.motivo === "nombre" ? "eqpErrNombre" : hecho.motivo === "pocos" ? "eqpErrPocos" : "eqpErrLargo");
     // Un enlace no se muestra en la pantalla: se avisa acá y no después, cuando ya no se puede arreglar.
     const conEnlace = [hecho.equipo.nombre, ...hecho.equipo.integrantes].some((s) => {
-      const v = revisarNombre(s);
+      const v = revisarTexto(s);
       return v.estado === "descartar";
     });
     if (conEnlace) return mensaje("eqpErrEnlace");

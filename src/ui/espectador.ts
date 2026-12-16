@@ -13,8 +13,8 @@ import { cintas } from "./espera";
 import { acortar, enlaceParaElQr } from "../enlace-corto";
 import { pintarQr } from "./qr";
 import { servicioDeSala } from "../sala/cliente";
-import { revisarNombre } from "../sala/filtro";
-import { nombreDeSala } from "../comas";
+import { nombreLimpio, revisarNombre } from "../sala/filtro";
+import { acortarSinCortarPalabras, entraEnLaSala, pasaDeLetras, sinSeparadores } from "../sala/nombre-de-sala";
 import {
   anotarseEnSala,
   seguirVivo,
@@ -953,7 +953,8 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
     ol.setAttribute("aria-label", t("jiPListaAria"));
     for (const nombre of listaEnOrden(nombres)) {
       const li = document.createElement("li");
-      li.textContent = nombreDeSala(nombre);
+      // Uno que llegó con coma de una página de antes se lee como en la pantalla.
+      li.textContent = sinSeparadores(nombre);
       ol.append(li);
     }
     nodo.replaceChildren(ol);
@@ -1030,7 +1031,10 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
     label.textContent = t("jiPNombreEt");
     const input = document.createElement("input");
     input.className = "ji-p-nombre";
-    input.maxLength = 40;
+    // El campo no corta nada por su cuenta: contar letras de las que se ven (una familia de emojis es una) y avisar es cosa
+    // de acá abajo, y `maxLength` cuenta unidades de texto. Es solo un freno para un pegado enorme.
+    // Con el enlace de una pantalla anterior (sin la marca) esa pantalla borra de la sala lo de más de 40: el campo corta ahí, como siempre.
+    input.maxLength = d.largos ? 200 : 40;
     input.autocomplete = "off";
     input.placeholder = t("jiPNombrePh");
     label.append(input);
@@ -1049,16 +1053,20 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
       }
       const revisado = revisarNombre(input.value);
       if (revisado.estado === "descartar") {
-        aviso.textContent = t("jiPNombreMalo");
+        if (revisado.motivo === "largo") {
+          // No se corta en silencio: el campo queda con lo que entra, sin partir una palabra, y se dice. El segundo toque lo manda.
+          input.value = acortarSinCortarPalabras(nombreLimpio(input.value));
+          aviso.textContent = t("jiPNombreAcortado");
+        } else aviso.textContent = t("jiPNombreMalo");
         input.focus();
         return;
       }
       aviso.textContent = t("jiPEstadoEntra");
       boton.disabled = true;
-      void anotarseEnSala(d.id, d.clave, revisado.estado === "ok" ? revisado.nombre : input.value.trim(), servicio).then((r) => {
+      void anotarseEnSala(d.id, d.clave, revisado.nombre, servicio).then((r) => {
         boton.disabled = false;
         if (r.ok) {
-          miNombre = revisado.estado === "ok" ? revisado.nombre : input.value.trim();
+          miNombre = revisado.nombre;
           miNumero = r.n;
           nombres.set(r.n, miNombre);
           aviso.textContent = "";
@@ -1072,6 +1080,12 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
       });
     };
     boton.addEventListener("click", mandar);
+    // Al pasar el tope se dice mientras escribe, debajo del campo, y se deja de decir al volver a entrar.
+    input.addEventListener("input", () => {
+      const limpio = nombreLimpio(input.value);
+      if (!entraEnLaSala(limpio)) aviso.textContent = t(pasaDeLetras(limpio) ? "jiPNombreTope" : "jiPNombrePesado");
+      else if ([t("jiPNombreTope"), t("jiPNombrePesado"), t("jiPNombreAcortado")].includes(aviso.textContent ?? "")) aviso.textContent = "";
+    });
     input.addEventListener("keydown", (ev: KeyboardEvent) => {
       if (ev.key === "Enter") {
         ev.preventDefault();

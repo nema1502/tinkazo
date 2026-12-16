@@ -10,7 +10,7 @@ import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, r
 import { PREGUNTAR_POR_LAS_COMAS, dejarLasComas, faltaResponderLasComas, preguntaDeComas, sinLosDejados } from "./pregunta-comas";
 import { type ImportResult, type ImportState, initialState, openImporter } from "./importer";
 import { stripInvisibles, stripInvisiblesByLine } from "../invisibles";
-import { parecidos } from "../buscar";
+import { filtroDeBusqueda, parecidos } from "../buscar";
 import { ponerPremio, premiosDeLosCampos, reponerLugares, sincronizarPremios } from "./premios";
 import { premioDelResumen } from "./premios-escritos";
 import { isTurnOrder } from "../modos/turnos";
@@ -942,8 +942,8 @@ function pintarVarias(): void {
 function pintarFilasDelPanel(personas = personasDelCuadro($<HTMLTextAreaElement>("ta").value)): void {
   const lista = document.getElementById("varias-lista");
   if (!lista) return;
-  const buscado = ($<HTMLInputElement>("varias-buscar").value ?? "").trim().toLocaleLowerCase();
-  const visibles = buscado ? personas.filter((p) => p.nombre.toLocaleLowerCase().includes(buscado)) : personas;
+  const buscado = filtroDeBusqueda($<HTMLInputElement>("varias-buscar").value ?? "");
+  const visibles = buscado ? personas.filter((p) => buscado(p.nombre)) : personas;
   const turnos = modoTurnosActivo();
   lista.textContent = "";
   for (const p of visibles) {

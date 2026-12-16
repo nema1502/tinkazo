@@ -114,19 +114,15 @@ describe("un nombre con coma que llega desde un celular", () => {
     expect(cuadro.value).toBe("Mamani Luis");
   });
 
-  it("lo que no es un nombre no se muestra ni llega al cuadro, y un número no le da más participaciones", async () => {
+  it("un número después de la coma no le da más participaciones", async () => {
     armarPagina();
     sessionStorage.setItem("tinkazo.sala", JSON.stringify({ sala: SALA, dejados: [] }));
     initStandSala();
     document.dispatchEvent(new Event("tinkazo:stand"));
-    const escucha = h.escucha as Escucha;
-    for (const [i, nombre] of ["Rosa Flores, soy de la sucursal", "Luis Rojas, 9"].entries()) {
-      escucha.alNombre(i + 11, "dato");
-      h.resolver?.(nombre);
-      for (let v = 0; v < 4; v++) await Promise.resolve();
-    }
-    expect((document.getElementById("ta") as HTMLTextAreaElement).value).toBe("Rosa Flores\nLuis Rojas");
-    expect(document.getElementById("sala-nombres")?.textContent).not.toContain("sucursal");
+    (h.escucha as Escucha).alNombre(11, "dato");
+    h.resolver?.("Luis Rojas, 9");
+    for (let v = 0; v < 4; v++) await Promise.resolve();
+    expect((document.getElementById("ta") as HTMLTextAreaElement).value).toBe("Luis Rojas 9");
   });
 });
 

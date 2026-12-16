@@ -455,3 +455,120 @@ describe("con un solo lugar sellado no cambia nada", () => {
     expect(app.drawn).toBeNull();
   });
 });
+
+describe("con lugares sin mostrar no se pierde a nadie que ya ganó (issue 529)", () => {
+  const noEsta = (): number => document.querySelectorAll("#winner-cards [data-ausente]").length;
+  const otraLista = (): string | undefined => document.getElementById("btn-again-nueva")?.style.display;
+  const linea = (): string => document.getElementById("lugares-fijos")?.textContent ?? "";
+
+  /** Sortea lo sellado y deja a la vista los primeros `vistos` lugares. */
+  async function mostrar(vistos: number): Promise<typeof import("./draw")> {
+    const m = await import("./draw");
+    const { app } = await import("../state");
+    await m.draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    for (let lugar = 2; lugar <= vistos; lugar++) {
+      m.siguientePremio();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(lugar));
+      h.fin?.();
+      await vi.waitFor(() => expect(app.drawn?.revelados).toBe(lugar));
+    }
+    return m;
+  }
+
+  it("tres lugares con dos mostrados: ni No está ni Usar otra lista, y una línea dice qué va primero", async () => {
+    const { app } = await sellarCon(3);
+    const { newDraw } = await mostrar(2);
+    expect(cards()).toContain(N2);
+    expect(noEsta()).toBe(0);
+    expect(otraLista()).toBe("none");
+    expect(linea()).toBe("Todos los lugares ya están decididos. Primero se muestran los que faltan.");
+    expect(document.querySelector("#mas-resultado > summary")?.textContent ?? "").not.toContain("Otra lista");
+    // Tampoco por otro camino: la tercera persona sigue en el resultado.
+    newDraw("ausente", 1);
+    newDraw("otraLista");
+    expect(h.unfreeze).not.toHaveBeenCalled();
+    expect(app.drawn?.winners).toEqual(ESPERADOS);
+    // El comprobante lleva los tres desde el principio.
+    expect(document.getElementById("proof")?.textContent).toContain(`winners=[${ESPERADOS.join(",")}]`);
+  });
+
+  it("la línea cambia de idioma con lo demás", async () => {
+    await sellarCon(3);
+    await mostrar(1);
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    expect(linea()).toBe("Every place is already decided. The ones left are shown first.");
+    setLang("es");
+    expect(linea()).toContain("Primero se muestran los que faltan.");
+  });
+
+  it("con los tres mostrados vuelven No está, en los tres, y Usar otra lista", async () => {
+    const { app } = await sellarCon(3);
+    const { newDraw } = await mostrar(3);
+    expect(noEsta()).toBe(3);
+    expect(otraLista()).not.toBe("none");
+    expect(linea()).toBe("Todos los lugares ya están decididos.");
+    newDraw("ausente", 1);
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+    expect(app.drawn).toBeNull();
+    // Ninguno de los tres vuelve a la lista del reemplazo.
+    const quedan = String(h.unfreeze.mock.calls[0]?.[0]).split("\n");
+    for (const n of [N1, N2, N3]) expect(quedan).not.toContain(n);
+  });
+
+  it("con un solo lugar no cambia nada: No está y Usar otra lista, como siempre", async () => {
+    await sellarCon(1);
+    const { newDraw } = await mostrar(1);
+    expect(noEsta()).toBe(1);
+    expect(otraLista()).not.toBe("none");
+    newDraw("otraLista");
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it("un orden de turnos sale entero: Usar otra lista queda a la vista", async () => {
+    await sellarCon(V.list.length, "Turnos");
+    const m = await import("./draw");
+    await m.draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).not.toBe(""));
+    expect(noEsta()).toBe(0);
+    expect(otraLista()).not.toBe("none");
+    m.newDraw("otraLista");
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it("un Amigo secreto sale entero: Usar otra lista es lo único de la fila", async () => {
+    await sellarCon(V.list.length, "Amigo secreto");
+    const m = await import("./draw");
+    await m.draw();
+    await vi.waitFor(() => expect(cards()).not.toBe(""));
+    expect(noEsta()).toBe(0);
+    expect(otraLista()).not.toBe("none");
+    m.newDraw("otraLista");
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+  });
+
+  it("un sorteo retomado después de recargar sigue la misma regla", async () => {
+    const { app } = await sellarCon(3);
+    // Lo que arma `resumeFrozen` (freeze.ts): sin el logo, con la fecha y la transacción del sello.
+    app.frozen = { ...(app.frozen as NonNullable<typeof app.frozen>), at: "16/12/2026", sealTx: TX };
+    await mostrar(2);
+    expect(noEsta()).toBe(0);
+    expect(otraLista()).toBe("none");
+  });
+
+  it("si lo grabado no coincide, los lugares no se pueden seguir mostrando: Usar otra lista es la salida", async () => {
+    h.drawOnChain.mockResolvedValue({ winners: [...ESPERADOS].reverse(), randomness: V.quicknet.randomness, txHash: TX });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { app } = await sellarCon(3);
+    const { newDraw } = await mostrar(1);
+    await vi.waitFor(() => expect(app.drawn?.noCoincide).toBe(true));
+    expect(otraLista()).not.toBe("none");
+    newDraw("otraLista");
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+  });
+});
