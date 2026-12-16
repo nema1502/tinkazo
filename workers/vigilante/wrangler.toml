@@ -31,7 +31,14 @@ id = "fc4a53dd04fa4ba6899d487352437025"
 [[send_email]]
 name = "CORREO"
 
-# Valores que no son secretos. Los secretos (PORTERO_TOKEN_LECTURA, PORTERO_ADMIN_TOKEN, AVISAR_A y, si se prende Telegram, TELEGRAM_BOT_TOKEN y
+# Los errores de la gente (issue 525): se leen del servicio de enlaces por adentro de la cuenta. c.tinkazo.app es una ruta de la
+# misma zona y Cloudflare no deja que un servicio le pida a otro por ahí. Sin la clave ERRORES_TOKEN (la misma que tiene
+# el servicio de enlaces), el paso no hace nada y lo demás sigue igual.
+[[services]]
+binding = "ENLACES"
+service = "tinkazo-enlaces"
+
+# Valores que no son secretos. Los secretos (PORTERO_TOKEN_LECTURA, PORTERO_ADMIN_TOKEN, AVISAR_A, ERRORES_TOKEN y, si se prende Telegram, TELEGRAM_BOT_TOKEN y
 # TELEGRAM_CHAT_ID) van por `wrangler secret put` y, en local, en .dev.vars (que no se versiona).
 [vars]
 # El portero que se mira: el de mainnet.
