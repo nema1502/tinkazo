@@ -26,6 +26,8 @@ La prueba mide, en cada paso (crear la cuenta, sellar, sortear), lo que cobró l
 
 La prueba usa el kit de cuentas inteligentes de Stellar (`smart-account-kit`, versión exacta en `package.json`) sobre las cuentas de contrato de OpenZeppelin v0.8.0. El propio kit dice en su README y en su política de seguridad que no tiene una auditoría independiente de terceros y que sus fallas pueden causar transacciones no autorizadas o la pérdida del acceso. Por eso esto es solo una prueba en la red de prueba, con listas de ejemplo y nada de valor.
 
+Desde diciembre de 2026 quien organiza puede sellar en la red principal con el mismo código de cuenta (la llave de quien organiza, D-32 en [architecture.md](architecture.md)). Ahí esas cuentas no se usan para guardar dinero y el servicio les acepta solo sellar, con los límites que dice [amenazas.md](amenazas.md). Esa parte vive en `src/llave/` y no usa esta página, que sigue siendo solo la prueba.
+
 El desplegador compartido que trae el kit tiene una llave pública: cualquiera puede cambiarle los firmantes. La prueba lo mira antes de cada recorrido (`scripts/lib/previo-llave.mjs`) y no sigue si cambió.
 
 ## Dónde vive

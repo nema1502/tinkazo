@@ -569,3 +569,22 @@ export function comparar(tabla, variables) {
   }
   return { filas, fallas };
 }
+
+/** Lo que tiene que traer escrito el portero de la red principal para que la llave de quien organiza esté prendida de verdad. */
+export const VARIABLES_DE_LA_LLAVE_EN_EL_PORTERO = ["LLAVE", "LLAVE_MAINNET", "LLAVE_AVISO_CORREO"];
+
+/**
+ * Lo que falta para que la fila VITE_LLAVE en `1` sea cierta. El valor de la variable no alcanza: sin el desplegador en
+ * `src/llave/fila-principal.ts` el sitio lleva el módulo y no se lo ofrece a nadie, y sin las variables del portero el servicio
+ * contesta que no existe. `filaPrincipal` y `toml` son el texto de esos dos archivos. Con la fila en otro valor, nada.
+ */
+export function faltaParaLaLlave(filas, filaPrincipal, toml) {
+  if (filas.find((f) => f.variable === "VITE_LLAVE")?.produccion !== "1") return [];
+  const faltan = [];
+  if (!/^\s*desplegador:\s*"G[A-Z2-7]{55}"/m.test(filaPrincipal)) faltan.push("el desplegador de la red principal en src/llave/fila-principal.ts");
+  const seccion = toml.split(/^\s*\[{1,2}/m).find((s) => s.startsWith("env.mainnet.vars]")) ?? "";
+  for (const nombre of VARIABLES_DE_LA_LLAVE_EN_EL_PORTERO) {
+    if (!new RegExp(`^\\s*${nombre}\\s*=\\s*"1"`, "m").test(seccion)) faltan.push(`${nombre} en "1" en [env.mainnet.vars] de workers/patrocinio/wrangler.toml`);
+  }
+  return faltan;
+}

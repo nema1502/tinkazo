@@ -513,7 +513,7 @@ export const T: Record<Lang, Dict> = {
     listaCuentaNotaEquipos: "Cada renglón es la cuenta de un equipo. Sus nombres están abajo.",
     histTitle: "Mis sorteos",
     histCount: "{n} con tu cuenta",
-    histWhy: "Este navegador se acuerda de los sorteos que hiciste acá, con los nombres. Los que registraste desde otro equipo se traen del registro público: ahí están la fecha, el premio y qué puesto de la lista ganó, pero no los nombres, que nunca se publican. Si borrás los datos del sitio se pierde la lista de este navegador, no los sorteos, y con el comprobante la cuenta se puede rehacer siempre. Si compartiste un sorteo o lo mostraste en grande, queda además una copia para su enlace corto, que solo se abre con el enlace: Tinkazo no la puede leer, y no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, escribinos a hola@tinkazo.app.",
+    histWhy: "Este navegador se acuerda de los sorteos que hiciste acá, con los nombres. Los que registraste desde otro equipo se traen del registro público. Si los sellaste con otro aparato preparado, tocá Buscarlo. En ese registro están la fecha, el premio y qué puesto de la lista ganó, pero no los nombres, que nunca se publican. Si borrás los datos del sitio se pierde la lista de este navegador, no los sorteos, y con el comprobante la cuenta se puede rehacer siempre. Si compartiste un sorteo o lo mostraste en grande, queda además una copia para su enlace corto, que solo se abre con el enlace: Tinkazo no la puede leer, y no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, escribinos a hola@tinkazo.app.",
     histFromChain: "traído del registro",
     // Arriba de la lista, solo si algún contrato tiene más sorteos de los que se leen.
     histTruncated: "Mostramos los sorteos más recientes. Hay sorteos más viejos que no entran en esta lista.",
@@ -1845,7 +1845,7 @@ export const T: Record<Lang, Dict> = {
     plAviso: "¿El premio es dinero? Con una campaña, quien gana lo recibe en dólares digitales.",
     plCerrar: "Cerrar aviso",
     appTitle: "Tu sorteo",
-    histNoAcct: "Entrá con tu cuenta para ver tus sorteos. Los que registraste aparecen en cualquier equipo donde entres.",
+    histNoAcct: "Entrá con tu cuenta para ver tus sorteos.",
     histNone: "Todavía no hay sorteos con esta cuenta. El primero aparece acá en cuanto sellás una lista.",
     histDraw: "Sorteo",
     histResume: "Sortear ahora",
@@ -1939,7 +1939,7 @@ export const T: Record<Lang, Dict> = {
     cf5t: "Cualquiera lo comprueba",
     cf5b: "El comprobante trae la lista, la ronda y la firma. Desde un celular, el sitio rehace todo y dice si da lo mismo. Si alguien tocó algo, no da.",
     cfGuardaT: "Qué queda guardado y dónde",
-    cfGuardaB: "Lo que se graba en Stellar sigue a tu cuenta en cualquier equipo. Los nombres no: quedan en el navegador donde sellaste y en el comprobante. Si lo compartís o lo mostrás en grande, queda además una copia en Cloudflare para el enlace corto, protegida con una clave que va solo en el enlace: Tinkazo no la puede leer.",
+    cfGuardaB: "Lo que se graba en Stellar es público y queda a nombre de la cuenta con que sellaste. Los nombres no van ahí: quedan en el navegador donde sellaste y en el comprobante. Si lo compartís o lo mostrás en grande, queda además una copia en Cloudflare para el enlace corto, protegida con una clave que va solo en el enlace: Tinkazo no la puede leer.",
     cfColQue: "Qué",
     cfColDonde: "Dónde",
     cfColQuien: "Quién lo ve",
@@ -1947,7 +1947,7 @@ export const T: Record<Lang, Dict> = {
     cfG1b: "En Stellar, a nombre de tu cuenta",
     cfG1c: "Cualquiera",
     cfG2a: "Tus sorteos",
-    cfG2b: "En Mis sorteos, desde cualquier equipo donde entres con tu cuenta",
+    cfG2b: "En Mis sorteos, desde cualquier equipo donde entres con tu cuenta. Los que sellaste con otro aparato preparado los traés con Buscarlo",
     cfG2c: "Vos, y cualquiera con tu dirección",
     cfG3a: "Los nombres",
     cfG3b: "En tu equipo y en el comprobante que compartís: nunca en la cadena",
@@ -2476,7 +2476,7 @@ export const T: Record<Lang, Dict> = {
     sgOpenT: "El ataque que sigue abierto",
     sgOpenK: "selección del compromiso",
     sgOpenB: "Un organizador puede sellar la misma lista cinco veces contra cinco rondas distintas y publicar solo el comprobante que le convino. Cada uno de esos sorteos es, por separado, perfectamente legítimo. Es la única forma conocida de torcer un sorteo de Tinkazo con la lista ya sellada, y no está cerrada.",
-    sgOpenD: "<b>Lo que hay contra eso:</b> el número del sorteo se muestra bien grande durante la espera, para que quede en las fotos de la sala antes de que exista el número que decide. La página de verificación trae los sellos de esa misma cuenta, marca sola los que repiten la huella o la cantidad de gente, y avisa si otra cuenta selló la misma lista. Si alguien reordena los nombres y usa otra cuenta, no se ve. Cerrarlo del todo exigiría que el organizador anuncie el número del sorteo antes de la ronda, por un canal que él no controle, y eso Tinkazo no lo puede imponer.",
+    sgOpenD: "<b>Lo que hay contra eso:</b> el número del sorteo se muestra bien grande durante la espera, para que quede en las fotos de la sala antes de que exista el número que decide. La página de verificación trae los sellos de esa misma cuenta, marca sola los que repiten la huella o la cantidad de gente, y avisa si otra cuenta selló la misma lista. Quien prepara varios aparatos para sellar tiene una cuenta en cada uno, y la página no las junta. Si alguien reordena los nombres y usa otra cuenta, no se ve. Cerrarlo del todo exigiría que el organizador anuncie el número del sorteo antes de la ronda, por un canal que él no controle, y eso Tinkazo no lo puede imponer.",
     sgLimitT: "Los límites que hay que decir",
     sgLimit1: "Sin anclar en Stellar, la cuenta cierra igual, pero nadie más que el organizador atestigua que esa era la lista. La página lo dice con un veredicto amarillo, en vez de un verde fácil.",
     sgLimit2: "Los nombres nunca suben a la cadena. Suben la huella de la lista, la cantidad de entradas, cuántos ganadores, la ronda, la hora del sello y su número de bloque, el premio o título que escribiste, la dirección de quien organiza y el número del sorteo. Al sortear se suman la prueba que publicó la ronda, el número que decidió la ronda, la hora del sorteo, si ya se sorteó, su número de bloque y las posiciones de los ganadores.",
@@ -2576,7 +2576,7 @@ export const T: Record<Lang, Dict> = {
       "Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}. " +
       "Quien gana recibe el premio entero y anotarse es gratis.",
     prNoteComision:
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
     // El costo de mandar un premio desde la cuenta de Google: el mismo que el del retiro y que el del envío de cada premio de
     // una campaña, con el mismo marcador {c}. Dicho en precios y en los términos.
@@ -2892,7 +2892,7 @@ export const T: Record<Lang, Dict> = {
     freighterHint: "Varial (antes Freighter), la billetera del navegador. Aprobás vos, nadie más.",
     freighterInstall: "No tenés la billetera Varial (antes Freighter). Bajala de varialwallet.com ↗",
     googleHint: "En dos pasos y sin instalar nada. Es lo más rápido.",
-    byPollar: "Con Google o con tu correo, Pollar protege tu cuenta. Con Varial la protege tu extensión, y con la cuenta de prueba, este navegador. Tinkazo nunca ve tu clave.",
+    byPollar: "Con Google o con tu correo, Pollar protege tu cuenta. Con Varial la protege tu extensión, y con la cuenta de prueba, este navegador. Si preparás tu aparato para sellar, esa llave queda entre sus contraseñas. Tinkazo nunca ve ninguna.",
     // La ventana de ingreso, con la forma de la de Pollar (8 de octubre de 2026).
     loginTitle: "Entrá o creá tu cuenta",
     // Desde "Sellar la lista", sin cuenta (evaluación crítica de experiencia, hallazgo 7).
@@ -3431,6 +3431,20 @@ export const T: Record<Lang, Dict> = {
     logoQuitado: "Logo quitado.",
     logoSinGuardar: "Logo puesto, pero no pudimos guardarlo en este navegador: vale hasta que recargues la página.",
     logoComprobar: "Este logo lo puso quien armó este enlace. Tinkazo no lo revisó y no es parte de lo que se comprueba. ¿Algo está mal? Escribinos a hola@tinkazo.app.",
+    // El recuadro de quien prepara su aparato para sellar (la llave de quien organiza). Lo ata al código src/terminos-llave.test.ts.
+    tmLlaveT: "Si sellás con tu huella, tu cara o tu PIN",
+    tmLlaveA: "Si organizás sorteos y entraste con Google, el sitio te puede ofrecer preparar tu celular o tu compu para sellar en el modo Oficial. La huella de tu dedo, tu cara y tu PIN nunca salen de tu aparato. Tinkazo no los ve ni los recibe: lo que le llega es la confirmación de que lo desbloqueaste y los datos públicos de tu llave, que solos no sirven para sellar. Quizás conozcas esto como passkey.",
+    tmLlaveB: "Al preparar un aparato se crea una cuenta para él. Es pública en la red, sin tu nombre ni tu correo. La usamos solo para dejar registrados como tuyos los sorteos que sellás así. No la usamos para guardar dinero: los premios en dólares digitales van por tu cuenta de siempre. Si al prepararlo recibís sorteos oficiales gratis, es una sola vez.",
+    tmLlavePerdido: "Si perdés el aparato, quien lo encuentre no puede sellar sin desbloquearlo. Los sorteos que ya hiciste siguen valiendo. Para que deje de sellar con Tinkazo se toca <strong>Ya no uso este aparato</strong>, en ese mismo aparato. Si no lo tenés a mano, escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y lo marcamos por vos.",
+    tmLlaveOtro: "En otro aparato, entrás con la misma cuenta de Google y, al sellar, el sitio te puede ofrecer prepararlo. No lo ofrece si ya activaste tu cuenta de siempre: ahí sellás con esa. Los sorteos oficiales que te quedan siguen con tu cuenta de Google, y se usan solo desde un aparato preparado.",
+    tmLlaveBorraste: "Si borrás los datos del navegador, hay que preparar el aparato de nuevo, con las mismas condiciones que otro aparato. Se crea otra llave con otra cuenta, y ocupa un lugar más en el tope de aparatos. Tus sorteos de antes los traés con <strong>Buscarlo</strong>, en Mis sorteos. Los nombres de tus listas se borran de ese navegador, y nosotros no tenemos una copia que podamos leer. Para sortear una lista que ya estaba sellada, pegás la misma, con los mismos nombres y en el mismo orden.",
+    tmLlaveMas: "Cuántos aparatos, qué guardamos y cómo pedir que se borre",
+    tmLlaveTopes: "Podés preparar un aparato por día y 3 cada 30 días, o alguno más si marcaste uno que ya no usás. Podés tener hasta 4 a la vez. Ahí cuentan también los perdidos y los que quedaron sin los datos del navegador, hasta que los marcás o nos escribís para que los marquemos. Los topes frenan abusos.",
+    tmLlaveDatos: "Para confirmar que sos vos, Google manda tu correo, tu nombre, tu foto y el identificador de tu cuenta. Nuestro servicio, que corre en Cloudflare, los recibe en ese momento y no guarda ninguno. En su lugar guarda dos códigos, uno de tu identificador y otro de tu correo, hechos con claves nuestras. Con ellos te reconoce y evita dar dos veces los sorteos gratis. Por eso guarda también el código del correo de quien recibe, o ya había recibido, los sorteos gratis sin preparar un aparato. Ese correo se lo pide a Pollar y no lo guarda.",
+    tmLlaveGuarda: "También guarda cuándo entraste por primera y por última vez, y los sorteos oficiales que te quedan. De cada aparato guarda su cuenta, los datos públicos de su llave, si es un celular o una compu, cuándo lo preparaste, cuándo selló por última vez, cuándo se marcó que ya no lo usás y si lo marcamos nosotros. De cada sello guarda la hora y los datos que se mandan a la red, que es pública. No guarda la lista ni los nombres de quienes participan. Para frenar abusos, cuenta cuántos aparatos se preparan y cuántas veces se dan los sorteos gratis por día desde una misma conexión, con un código y nunca con tu dirección IP.",
+    tmLlaveCorreo: "Al crear la cuenta de un aparato, o cuando se marca que ya no lo usás, te mandamos un correo, por si no fuiste vos. Lo entrega Cloudflare. Usamos la dirección que da Google en ese momento y no la guardamos.",
+    tmLlaveSesion: "La llave queda entre las contraseñas de tu aparato, con tu primer nombre para que la reconozcas. Algunos sistemas la copian a tus otros equipos, y ahí puede usarse la misma cuenta. Tinkazo nunca la tiene. En tu navegador quedan las cuentas de tus aparatos y los datos públicos de la llave, sin tu nombre ni tu correo. Si un aparato no termina de prepararse, queda también un código de tu cuenta de Google, hasta que lo prepares de nuevo o borres los datos del navegador. La confirmación con Google queda solo en esa pestaña y vale 12 horas como máximo. Sellar no la necesita.",
+    tmLlaveBorrar: "Una parte del registro de cada sello se borra de nuestro servicio a los 35 días. Lo demás no tiene un plazo. Todo puede seguir en nuestras copias de respaldo, también lo borrado. El sitio todavía no tiene un botón para borrar lo tuyo. Si querés que se borre, escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y te decimos qué podemos borrar. Lo que quedó en la red es público y no se puede borrar. La llave de tu aparato la borrás vos, desde sus contraseñas. Sin ella, esa cuenta no vuelve a sellar.",
     tmLogoT: "Tu logo",
     tmLogoB: "Si subís un logo, tu navegador lo achica y lo guarda acá. No lo guardamos en una cuenta. Sale en el sorteo, en la foto y, cifrado, en el enlace corto: quien tenga el enlace lo ve. No es parte del sorteo: no se registra y no cambia quién gana. Tinkazo no lo revisa. Subí solo el logo de tu comunidad u organización, que tengas derecho a usar. El de un sponsor o el de otra persona no va. Si un logo se hace pasar por otro o ofende, escribinos a hola@tinkazo.app con el enlace completo y borramos ese enlace corto. El sorteo y su enlace largo siguen funcionando. Una foto ya compartida no la podemos borrar.",
     prLogoNota: "El logo de tu comunidad en el sorteo es gratis, para todos, y siempre lleva al lado la leyenda Hecho con Tinkazo. Lo previsto para los planes pagos es otra cosa: sacar esa leyenda, los colores propios, el acta y el informe del evento. Todavía no existen, y te avisamos antes de cobrarlos.",
@@ -3850,7 +3864,7 @@ export const T: Record<Lang, Dict> = {
     listaCuentaNotaEquipos: "Each line is one team's account. Their names are below.",
     histTitle: "My draws",
     histCount: "{n} on your account",
-    histWhy: "This browser remembers the draws you ran here, names included. The ones you recorded from another device come from the public record: the date, the prize and which spot on the list won are there, but not the names, which are never published. Clearing the site data loses this browser's list, not the draws, and with the receipt the math can always be redone. If you shared a draw or showed it big, there is also a copy for its short link, which only opens with the link: Tinkazo can't read it, and it doesn't expire, so the draw can be checked again. If it needs to be deleted, write to hola@tinkazo.app.",
+    histWhy: "This browser remembers the draws you ran here, names included. The ones you recorded from another device come from the public record. If you sealed them with another device you set up, tap Find it. That record has the date, the prize and which spot on the list won, but not the names, which are never published. Clearing the site data loses this browser's list, not the draws, and with the receipt the math can always be redone. If you shared a draw or showed it big, there is also a copy for its short link, which only opens with the link: Tinkazo can't read it, and it doesn't expire, so the draw can be checked again. If it needs to be deleted, write to hola@tinkazo.app.",
     histFromChain: "from the public record",
     // Above the list, only when some contract has more draws than are read.
     histTruncated: "We're showing the most recent draws. Some older draws don't fit in this list.",
@@ -5129,7 +5143,7 @@ export const T: Record<Lang, Dict> = {
     plAviso: "Is the prize money? With a campaign, the winner gets it in digital dollars.",
     plCerrar: "Close notice",
     appTitle: "Your draw",
-    histNoAcct: "Sign in to see your draws. The ones you recorded show up on any device you sign in from.",
+    histNoAcct: "Sign in to see your draws.",
     histNone: "No draws with this account yet. The first one shows up here as soon as you seal a list.",
     histDraw: "Draw",
     histResume: "Draw now",
@@ -5222,7 +5236,7 @@ export const T: Record<Lang, Dict> = {
     cf5t: "Anyone can check it",
     cf5b: "The receipt carries the list, the round and the signature. From a phone, the site redoes everything and says whether it matches. If anyone touched anything, it won't.",
     cfGuardaT: "What gets saved, and where",
-    cfGuardaB: "What goes to Stellar follows your account on any device. The names don't: they stay in the browser where you sealed and in the receipt. If you share it or show it big, a copy is also kept on Cloudflare for the short link, locked with a key that travels only in the link: Tinkazo can't read it.",
+    cfGuardaB: "What goes to Stellar is public and stays under the account you sealed with. The names don't go there: they stay in the browser where you sealed and in the receipt. If you share it or show it big, a copy is also kept on Cloudflare for the short link, locked with a key that travels only in the link: Tinkazo can't read it.",
     cfColQue: "What",
     cfColDonde: "Where",
     cfColQuien: "Who sees it",
@@ -5230,7 +5244,7 @@ export const T: Record<Lang, Dict> = {
     cfG1b: "On Stellar, under your account",
     cfG1c: "Anyone",
     cfG2a: "Your draws",
-    cfG2b: "In My draws, from any device you sign in from",
+    cfG2b: "In My draws, from any device you sign in from. Tap Find it to bring the ones you sealed with another device you set up",
     cfG2c: "You, and anyone with your address",
     cfG3a: "The names",
     cfG3b: "On your device and in the receipt you share: never on the chain",
@@ -5755,7 +5769,7 @@ export const T: Record<Lang, Dict> = {
     sgOpenT: "The attack still open",
     sgOpenK: "commitment selection",
     sgOpenB: "An organizer can seal the same list five times against five different rounds and publish only the receipt that suited them. Each of those draws is, on its own, perfectly legitimate. It is the only known way to skew a Tinkazo draw once the list is sealed, and it is not closed.",
-    sgOpenD: "<b>What stands against it:</b> the draw number is shown big during the wait, so it ends up in the room's photos before the deciding number exists. The verification page brings the seals from that same account, flags on its own the ones that repeat the fingerprint or the head count, and warns if another account sealed the same list. If someone reorders the names and uses another account, it doesn't show. Closing it for good would require the organizer to announce the draw number before the round, through a channel they do not control, and Tinkazo cannot impose that.",
+    sgOpenD: "<b>What stands against it:</b> the draw number is shown big during the wait, so it ends up in the room's photos before the deciding number exists. The verification page brings the seals from that same account, flags on its own the ones that repeat the fingerprint or the head count, and warns if another account sealed the same list. Someone who sets up several devices to seal has one account on each, and the page doesn't group them. If someone reorders the names and uses another account, it doesn't show. Closing it for good would require the organizer to announce the draw number before the round, through a channel they do not control, and Tinkazo cannot impose that.",
     sgLimitT: "The limits worth saying",
     sgLimit1: "Without anchoring on Stellar the math still adds up, but nobody other than the organizer witnesses that this was the list. The page says so with a yellow verdict instead of an easy green.",
     sgLimit2: "Names never go on chain. What goes on chain is the list's fingerprint, the number of entries, how many winners, the round, the seal's time and block number, the prize or title you wrote, the organizer's address and the draw's number. Running the draw adds the proof the round published, the number the round decided, the draw's time, whether it has been drawn, its block number and the winners' positions.",
@@ -5855,7 +5869,7 @@ export const T: Record<Lang, Dict> = {
       "When the prizes are sent to the winners from Tinkazo, each one costs {c} digital dollars more. For example, to give away {r} in {n} prizes of {u}, it loads {e}. " +
       "The winner gets the full prize and signing up is free.",
     prNoteComision:
-      "Run your first 3 Live draws for free. For more, use a coupon. " +
+      "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
     // The cost of sending a prize from the Google account: the same as withdrawing and as sending each prize of a campaign,
     // with the same {c} placeholder. Said on pricing and in the terms.
@@ -6161,7 +6175,7 @@ export const T: Record<Lang, Dict> = {
     freighterHint: "Varial (formerly Freighter), the browser wallet. You approve it, nobody else.",
     freighterInstall: "You don't have the Varial (formerly Freighter) wallet. Get it at varialwallet.com ↗",
     googleHint: "Two taps, nothing to install. It's the quickest way.",
-    byPollar: "With Google or your email, Pollar keeps your account safe. With Varial, your extension keeps it safe, and with the test account, this browser does. Tinkazo never sees your key.",
+    byPollar: "With Google or your email, Pollar keeps your account safe. With Varial, your extension keeps it safe, and with the test account, this browser does. If you set up your device to seal, that key stays among its passwords. Tinkazo never sees any of them.",
     // The sign-in window, shaped like Pollar's (8 October 2026).
     loginTitle: "Sign in or create your account",
     // The word follows the list in the box: a list of coupon teams says teams (src/equipos/etiquetas.ts).
@@ -6689,6 +6703,19 @@ export const T: Record<Lang, Dict> = {
     logoQuitado: "Logo removed.",
     logoSinGuardar: "Logo added, but we couldn't save it in this browser: it lasts until you reload the page.",
     logoComprobar: "This logo was added by whoever made this link. Tinkazo did not review it, and it is not part of what gets checked. Something wrong? Write to hola@tinkazo.app.",
+    tmLlaveT: "If you seal with your fingerprint, face or PIN",
+    tmLlaveA: "If you run draws and signed in with Google, the site may offer to set up your phone or computer to seal in Live mode. Your fingerprint, face and PIN never leave your device. Tinkazo never sees or receives them: what it gets is the confirmation that you unlocked it and the public data of your key, which can't seal anything on its own. You may know this as a passkey.",
+    tmLlaveB: "When you set up a device, an account is created for it. It is public on the network, without your name or your email. We use it only to record the draws you seal this way as yours. We don't use it to hold money: prizes in digital dollars go through your usual account. If you get free Live draws when you set it up, that happens only once.",
+    tmLlavePerdido: "If you lose the device, whoever finds it can't seal without unlocking it. The draws you already ran are still valid. To make it stop sealing with Tinkazo, go to that same device and tap <strong>I don't use this device anymore</strong>. If you don't have it with you, write to us at hola@tinkazo.app from the email of your Google account and we'll mark it for you.",
+    tmLlaveOtro: "On another device, sign in with the same Google account and, when you seal, the site may offer to set it up. It doesn't if you already activated your usual account: there you seal with that one. The Live draws you have left stay with your Google account, and they only work from a device you set up.",
+    tmLlaveBorraste: "If you clear your browser's data, the device has to be set up again, under the same conditions as another device. That makes another key with another account, and it takes one more spot in the device limit. Bring your earlier draws with <strong>Find it</strong>, in My draws. The names on your lists are erased from that browser, and we have no copy we can read. To draw a list that was already sealed, paste the same one, with the same names in the same order.",
+    tmLlaveMas: "How many devices, what we keep and how to ask us to delete it",
+    tmLlaveTopes: "You can set up one device a day and 3 every 30 days, or a few more if you marked one you don't use anymore. You can have up to 4 at a time. That includes lost devices and devices whose browser data was cleared, until you mark them or write to us so we mark them. The limits stop abuse.",
+    tmLlaveDatos: "To confirm it's you, Google sends your email, your name, your photo and your account identifier. Our service, which runs on Cloudflare, receives them at that moment and keeps none of them. Instead it keeps two codes, one for your identifier and one for your email, made with keys of ours. They let it recognize you and avoid giving the free draws twice. That is why it also keeps the code for the email of anyone who gets, or had already gotten, the free draws without setting up a device. It asks Pollar for that email and doesn't keep it.",
+    tmLlaveGuarda: "It also keeps when you signed in for the first and the last time, and how many Live draws you have left. For each device it keeps its account, the public data of its key, whether it is a phone or a computer, when you set it up, when it last sealed, when it was marked as no longer in use and whether we marked it. For each seal it keeps the time and the data sent to the network, which is public. It doesn't keep the list or the names of the people taking part. To stop abuse, it counts how many devices are set up and how many times the free draws are given per day from the same connection, with a code and never with your IP address.",
+    tmLlaveCorreo: "When a device's account is created, or when it is marked as no longer in use, we send you an email in case it wasn't you. Cloudflare delivers it. We use the address Google gives at that moment and we don't keep it.",
+    tmLlaveSesion: "The key stays among your device's passwords, with your first name so you can recognize it. Some systems copy it to your other devices, and the same account can be used there. Tinkazo never has it. Your browser keeps your devices' accounts and the key's public data, without your name or your email. If a device doesn't finish setting up, it also keeps a code for your Google account until you set it up again or clear your browser's data. The confirmation with Google stays only in that tab and lasts 12 hours at most. Sealing doesn't need it.",
+    tmLlaveBorrar: "Part of the record of each seal is deleted from our service after 35 days. The rest has no set time limit. All of it may still be in our backups, including what was deleted. The site doesn't have a button to delete your data yet. If you want it deleted, write to us at hola@tinkazo.app from the email of your Google account and we'll tell you what we can delete. What was recorded on the network is public and can't be deleted. You delete your device's key yourself, from its passwords. Without it, that account can't seal again.",
     tmLogoT: "Your logo",
     tmLogoB: "If you upload a logo, your browser shrinks it and keeps it here. We don't store it in an account. It shows in the draw, in the image and, encrypted, in the short link: anyone with the link can see it. It is not part of the draw: it isn't recorded and it doesn't change who wins. Tinkazo doesn't review it. Upload only your own community or organization's logo, one you have the right to use. A sponsor's or someone else's doesn't belong here. If a logo impersonates someone or is offensive, write to hola@tinkazo.app with the full link and we'll delete that short link. The draw and its long link keep working. We can't delete an image that has already been shared.",
     prLogoNota: "Your community's logo in the draw is free, for everyone, and always carries the Made with Tinkazo label beside it. What's planned for the paid plans is something else: removing that label, your own colors, the record and the event report. None of that exists yet, and we'll tell you before charging for it.",

@@ -434,7 +434,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
         { sumado: "errores", fecha: "2027-01-01" },
       ]),
     ]);
-  const PRNOTE_HOY = "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.";
+  const PRNOTE_HOY = "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre.";
   /** La frase de arriba con el gratis por mes de 5, que dice que es mientras haya lugar. */
   const CADA_MES_ES = "Organizá 5 sorteos oficiales gratis cada mes, mientras haya lugar.";
   const CADA_MES_EN = "Run 5 Live draws for free every month, while there's room.";
@@ -511,7 +511,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     };
     const T = { es, en: {} as Record<string, unknown> };
     expect(() => aplicarGratisMes(T, 5)).not.toThrow();
-    expect(es.prNote).toBe(`${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.`);
+    expect(es.prNote).toBe(`${CADA_MES_ES} Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez, no cada mes. Participar y comprobar es gratis, siempre.`);
     expect(es.lista).toBe("Sellá tu lista de personas.");
     expect(es.nota).toBe(CADA_MES_ES);
     equipos = true;
@@ -559,8 +559,8 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
   it("prendida, dice 5 por mes en el paso, el cupo, la hoja del modo, las páginas y los términos", async () => {
     const T = await diccionario("1");
     for (const l of IDIOMAS) for (const [k, v] of Object.entries(TEXTOS_GRATIS_MES[l])) expect(T[l][k], `${l} ${k}`).toBe(v);
-    expect(T.es.prNote).toBe(`${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.`);
-    expect(T.en.prNote).toBe(`${CADA_MES_EN} For more, use a coupon. Taking part and checking are always free.`);
+    expect(T.es.prNote).toBe(`${CADA_MES_ES} Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez, no cada mes. Participar y comprobar es gratis, siempre.`);
+    expect(T.en.prNote).toBe(`${CADA_MES_EN} For more, use a coupon. The free ones you get when you set up your device to seal come only once, not every month. Taking part and checking are always free.`);
     for (const k of ["nextBody", "cfCostoB", "rulF3B", "prNoteComision", "faq3a"]) {
       expect(T.es[k], k).toContain(CADA_MES_ES);
       expect(T.en[k], k).toContain(CADA_MES_EN);
@@ -627,7 +627,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
       expect(conGratisMesEnLaPagina(con, 5), p).toBe(con);
     }
     const precios = conGratisMesEnLaPagina(leer("precios.html"), 5);
-    expect(precios).toContain(`data-i="prNote">${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.<`);
+    expect(precios).toContain(`data-i="prNote">${CADA_MES_ES} Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez, no cada mes. Participar y comprobar es gratis, siempre.<`);
     expect(precios).toContain('data-i="prCardOrganizeFree">5 gratis por mes<');
     expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, un cupón.<');
     expect(precios).not.toMatch(/primeros|3 gratis|first 3/);

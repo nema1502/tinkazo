@@ -11,6 +11,9 @@
  * lo dice: no busca en el código lo que un sitio nuevo ya no trae. El informe dice siempre de
  * dónde salieron los valores.
  *
+ * Con VITE_LLAVE en 1 en la tabla mira además, en el repositorio, lo que esa bandera necesita para prender de verdad: el
+ * desplegador de la red principal y las variables del portero (`faltaParaLaLlave`).
+ *
  * Falla, con un mensaje por cada diferencia, si una fila no coincide con el sitio o si el
  * sitio trae una variable que la tabla no nombra. Las variables del sistema de publicación
  * (VITE_VERCEL_*) no se leen ni se muestran. El valor de una variable reservada (un monto,
@@ -42,6 +45,7 @@ import {
   comparar,
   describirNoBajaron,
   explicarSinVariables,
+  faltaParaLaLlave,
   leerDelSitio,
   leerTabla,
   TITULO_SECCION,
@@ -89,6 +93,13 @@ check(tabla.encontrada, `la tabla de banderas está en ${opcion("--doc", "docs/o
 if (tabla.encontrada) {
   check(tabla.problemas.length === 0, "la tabla está bien escrita", tabla.problemas.join(". "));
   if (tabla.lectura) console.log(`Fecha de lectura que dice la tabla: ${tabla.lectura}`);
+}
+
+// VITE_LLAVE en 1 no alcanza para que la llave esté prendida: se miran también el desplegador y el portero, en el repositorio.
+if (tabla.filas.some((f) => f.variable === "VITE_LLAVE" && f.produccion === "1")) {
+  const [fila, toml] = await Promise.all(["src/llave/fila-principal.ts", "workers/patrocinio/wrangler.toml"].map((f) => readFile(join(RAIZ, f), "utf8").catch(() => "")));
+  const faltan = faltaParaLaLlave(tabla.filas, fila, toml);
+  check(faltan.length === 0, "la llave que la tabla da por prendida tiene su desplegador y su portero", faltan.length ? `falta ${faltan.join(", ")}` : "");
 }
 
 let sitio = null;

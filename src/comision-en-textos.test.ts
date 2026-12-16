@@ -69,10 +69,10 @@ async function diccionario(env: Record<string, string>, sinModoOficial = false):
 describe("los textos sin la comisión", () => {
   it("son la frase de siempre sin el anuncio del cobro", () => {
     expect(TEXTOS_SIN_COMISION.es.rulF3B).toBe(
-      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.",
+      "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar y comprobar es gratis, siempre.",
     );
     expect(TEXTOS_SIN_COMISION.en.rulF3B).toBe(
-      "Run your first 3 Live draws for free. For more, use a coupon. Taking part and checking are always free.",
+      "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. Taking part and checking are always free.",
     );
     expect(TEXTOS_SIN_COMISION.es.descPrecios).toBe(
       "Participar y comprobar es gratis, siempre. Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Mirá qué incluye cada sorteo.",

@@ -27,8 +27,8 @@ type Entorno = Record<string, unknown>;
 
 /** La respuesta de la portada con el costo. `{c}` es el monto dicho de palabra (`50 centavos`). */
 const FAQ_CON_RETIRO = {
-  es: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar, comprobar y recibir un premio son gratis siempre. Retirar dinero de tu cuenta cuesta {c}.",
-  en: "Run your first 3 Live draws for free. For more, use a coupon. Taking part, checking and receiving a prize are always free. Withdrawing money from your account costs {c}.",
+  es: "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. Participar, comprobar y recibir un premio son gratis siempre. Retirar dinero de tu cuenta cuesta {c}.",
+  en: "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. Taking part, checking and receiving a prize are always free. Withdrawing money from your account costs {c}.",
 };
 
 /**
@@ -37,11 +37,11 @@ const FAQ_CON_RETIRO = {
  */
 const FAQ_CON_RETIRO_Y_COMISION = {
   es:
-    "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
+    "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Los gratis que recibís al preparar tu aparato para sellar son una sola vez. " +
     "Si tu empresa sortea premios en dólares digitales, paga {p} de los premios, con un mínimo de {m}, y {c} por cada premio que se manda desde Tinkazo a quien gana. " +
     "Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta {c}.",
   en:
-    "Run your first 3 Live draws for free. For more, use a coupon. " +
+    "Run your first 3 Live draws for free. For more, use a coupon. The free ones you get when you set up your device to seal come only once. " +
     "If your company gives away prizes in digital dollars, it pays {p} of the prizes, with a minimum of {m}, and {c} for each prize sent to a winner from Tinkazo. " +
     "Taking part, checking and receiving a prize are always free. Withdrawing costs {c}.",
 };

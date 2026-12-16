@@ -5,8 +5,9 @@
  * La política dice de dónde puede venir cada cosa que carga una página: guiones, estilos, imágenes, audio, marcos,
  * trabajadores y conexiones. Dice también quién puede meter una página en un marco: solo el sitio mismo
  * (`frame-ancestors 'self'`), para que nadie ponga la página donde se entra y se firma dentro de otra. Vive en
- * `vercel.json`, en dos reglas que no se pisan (cada ruta cae en una sola): la general y la de las dos páginas de las
- * campañas (`/participar.html` y `/crear-campana.html`), que suma lo del botón de Google.
+ * `vercel.json`, en reglas que no se pisan (cada ruta cae en una sola): la general, y la de las páginas con el botón de
+ * Google, que lo suma. Esa va escrita dos veces: para `/`, y para `/index.html` (la herramienta, donde quien organiza confirma
+ * su cuenta al preparar su aparato) con las dos de las campañas (`/participar.html` y `/crear-campana.html`).
  *
  * Este archivo no decide nada de la política: la lee y dice si deja pasar algo. Lo usan el armado
  * (`politicaDeGuiones` en `vite.config.ts`, que frena si un guion en línea no tiene su hash), la prueba
@@ -15,7 +16,7 @@
  * recorrido en un navegador (`scripts/audit-politica.mjs`, que sirve el armado con estas cabeceras).
  *
  * Para sumar un origen: si el sitio lo carga, va en la directiva que corresponde de la regla general de `vercel.json`
- * (y de la de las campañas, que repite la general). Si solo es un enlace, un texto o un espacio de nombres, va en
+ * (y de las dos con el botón de Google, que repiten la general). Si solo es un enlace, un texto o un espacio de nombres, va en
  * `ORIGENES_QUE_NO_SE_CARGAN`, con el motivo.
  *
  * JavaScript sin dependencias, para el armado (con los tipos de `politica-de-guiones.d.mts`), Vitest y Node.
@@ -486,7 +487,7 @@ export function variablesQueLaPoliticaNoDeja(vercel, entorno) {
       continue;
     }
     if (esDeMentira(url.hostname)) continue;
-    if (!permite(conexiones, url.href)) problemas.push(`${nombre} apunta a un servicio que connect-src de vercel.json no deja usar: sumalo a las dos políticas o cambiá la variable`);
+    if (!permite(conexiones, url.href)) problemas.push(`${nombre} apunta a un servicio que connect-src de vercel.json no deja usar: sumalo a todas las políticas o cambiá la variable`);
   }
   return problemas;
 }

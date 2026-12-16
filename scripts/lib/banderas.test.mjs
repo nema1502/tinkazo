@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { archivosDeLaPortada, comparar, leerTabla, referenciasRelativas, RESERVADAS, sacarVariables } from "./banderas.mjs";
+import { archivosDeLaPortada, comparar, faltaParaLaLlave, leerTabla, referenciasRelativas, RESERVADAS, sacarVariables } from "./banderas.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 
@@ -225,5 +225,29 @@ describe("comparar", () => {
     expect(raro.fallas.join(" ")).toContain("otro valor");
     const conocido = comparar(tabla, sitio({ ...base, VITE_PAGOS: "0" }));
     expect(conocido.fallas.join(" ")).toContain("trae 0");
+  });
+});
+
+describe("faltaParaLaLlave", () => {
+  const PRENDIDA = [{ variable: "VITE_LLAVE", produccion: "1" }];
+  const FILA = (desplegador) => `export const FILA_PRINCIPAL = Object.freeze({\n  desplegador: ${desplegador},\n});`;
+  const TOML = '[vars]\nLLAVE = "0"\n\n[env.mainnet.vars]\nLLAVE = "1"\nLLAVE_MAINNET = "1"\nLLAVE_AVISO_CORREO = "1"\n\n[[env.mainnet.unsafe.bindings]]\nname = "x"\n';
+  const G = `"G${"A".repeat(55)}"`;
+
+  it("con el desplegador escrito y el portero prendido no falta nada", () => {
+    expect(faltaParaLaLlave(PRENDIDA, FILA(G), TOML)).toEqual([]);
+  });
+
+  it("con el desplegador en hueco, o el portero sin sus variables, dice qué falta", () => {
+    expect(faltaParaLaLlave(PRENDIDA, FILA("null"), TOML)).toEqual(["el desplegador de la red principal en src/llave/fila-principal.ts"]);
+    const sinPortero = faltaParaLaLlave(PRENDIDA, FILA(G), '[vars]\nLLAVE = "1"\nLLAVE_MAINNET = "1"\nLLAVE_AVISO_CORREO = "1"\n\n[env.mainnet.vars]\nALTAS = "1"\n');
+    expect(sinPortero).toHaveLength(3);
+    expect(sinPortero.join(" ")).toContain("LLAVE_AVISO_CORREO");
+    expect(faltaParaLaLlave(PRENDIDA, "", "")).toHaveLength(4);
+  });
+
+  it("con la fila en otro valor, o sin la fila, no mira nada", () => {
+    expect(faltaParaLaLlave([{ variable: "VITE_LLAVE", produccion: "sin definir" }], FILA("null"), "")).toEqual([]);
+    expect(faltaParaLaLlave([], FILA("null"), "")).toEqual([]);
   });
 });
