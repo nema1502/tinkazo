@@ -16,6 +16,7 @@ import {
   fuentesPara,
   guionesEnLinea,
   hashDeGuion,
+  LO_QUE_LLEGA_CON_LOS_DATOS,
   LO_QUE_PIDEN_LOS_GUIONES_DE_AFUERA,
   leerVercel,
   ORIGENES_QUE_NO_SE_CARGAN,
@@ -42,7 +43,6 @@ const LO_DE_GOOGLE = {
   "style-src": ["https://accounts.google.com/gsi/style"],
   "connect-src": ["https://accounts.google.com/gsi/"],
   "frame-src": ["https://accounts.google.com/gsi/"],
-  "frame-ancestors": ["'self'"],
 };
 const PAGINAS_DE_LAS_CAMPANAS = ["/participar.html", "/crear-campana.html"];
 
@@ -195,6 +195,8 @@ describe("la política de vercel.json", () => {
       expect(d.get("base-uri"), source).toEqual(["'self'"]);
       expect(d.get("form-action"), source).toEqual(["'self'"]);
       expect(d.get("worker-src"), source).toEqual(["'self'"]);
+      // Nadie de afuera mete una página del sitio en un marco: ni la portada, donde se entra y se firma.
+      expect(d.get("frame-ancestors"), source).toEqual(["'self'"]);
       for (const nombre of ["script-src", "style-src", "img-src", "media-src", "font-src", "connect-src", "frame-src", "manifest-src"]) {
         expect(d.get(nombre)?.[0], `${source} ${nombre}`).toBe("'self'");
       }
@@ -224,9 +226,8 @@ describe("la política de vercel.json", () => {
     for (const { source, politica } of todasLasPoliticas(vercel)) expect(directivas(politica).get("script-src"), source).toContain(hash);
   });
 
-  it("las páginas de las campañas repiten la general, suman lo del botón de Google y no se dejan meter en un marco de otro sitio", () => {
+  it("las páginas de las campañas repiten la general y suman solo lo del botón de Google", () => {
     const general = directivas(politicasDe(vercel, "/")[0]);
-    expect(general.has("frame-ancestors")).toBe(false);
     for (const r of PAGINAS_DE_LAS_CAMPANAS) {
       const campana = directivas(politicasDe(vercel, r)[0]);
       const esperadas = new Set([...general.keys(), ...Object.keys(LO_DE_GOOGLE)]);
@@ -289,7 +290,7 @@ function archivosDelCodigo() {
     for (const e of readdirSync(join(raiz, dir), { withFileTypes: true })) {
       const ruta = `${dir}/${e.name}`;
       if (e.isDirectory()) recorrer(ruta);
-      else if (/\.(?:ts|tsx|mts|js|mjs|json|css|html)$/.test(e.name) && !/\.test\.[a-z]+$/.test(e.name)) salida.push(ruta);
+      else if (/\.(?:ts|tsx|mts|js|mjs|json|css|html|svg)$/.test(e.name) && !/\.test\.[a-z]+$/.test(e.name)) salida.push(ruta);
     }
   };
   recorrer("src");
@@ -340,11 +341,22 @@ describe("los orígenes del código y la política", () => {
     const sobrantes = [];
     for (const { source, politica } of todasLasPoliticas(vercel)) {
       for (const fuente of fuentesConNombre(politica)) {
-        if (LO_QUE_PIDEN_LOS_GUIONES_DE_AFUERA.has(fuente)) continue;
+        if (LO_QUE_PIDEN_LOS_GUIONES_DE_AFUERA.has(fuente) || LO_QUE_LLEGA_CON_LOS_DATOS.has(fuente)) continue;
         if (!direcciones.some((d) => permite([fuente], d))) sobrantes.push(`${source}: ${fuente}`);
       }
     }
     expect(sobrantes, "La política deja cargar algo que ya nadie usa: sacalo de vercel.json.").toEqual([]);
+  });
+
+  it("la foto de la cuenta de Google se ve: su dirección llega con la sesión, no está en el código", () => {
+    expect(leer("src/ui/cuenta-chip.ts")).toContain("img.src = e.foto");
+    for (const { source, politica } of todasLasPoliticas(vercel)) {
+      const imagenes = fuentesPara(directivas(politica), "img-src");
+      expect(permite(imagenes, "https://lh3.googleusercontent.com/a/ejemplo=s96-c"), source).toBe(true);
+      for (const fuente of LO_QUE_LLEGA_CON_LOS_DATOS.keys()) expect(fuentesConNombre(politica), source).toContain(fuente);
+      // Solo como imagen: de ahí no corre ningún guion ni se abre ninguna conexión.
+      for (const nombre of DIRECTIVAS_DE_CARGA.filter((d) => d !== "img-src")) expect(permite(fuentesPara(directivas(politica), nombre), "https://lh3.googleusercontent.com/a/ejemplo"), `${source} ${nombre}`).toBe(false);
+    }
   });
 
   it("lo que no se carga no está también en la política, y lo que piden los guiones de afuera sí", () => {

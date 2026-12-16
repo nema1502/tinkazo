@@ -45,6 +45,7 @@ describe("servirComoVercel", () => {
     expect(r.texto).toBe("<p>portada</p>");
     expect(r.tipo).toMatch(/^text\/html/);
     expect(r.politica).toMatch(/^default-src 'self'; script-src 'self' 'sha256-/);
+    expect(r.politica).toContain("frame-ancestors 'self'");
     expect(r.politica).not.toContain("accounts.google.com");
   });
 

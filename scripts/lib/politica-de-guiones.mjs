@@ -3,9 +3,10 @@
  * navegador.
  *
  * La política dice de dónde puede venir cada cosa que carga una página: guiones, estilos, imágenes, audio, marcos,
- * trabajadores y conexiones. Vive en `vercel.json`, en dos reglas que no se pisan (cada ruta cae en una sola): la general
- * y la de las dos páginas de las campañas (`/participar.html` y `/crear-campana.html`), que suma lo del botón de Google
- * y no deja que otro sitio las meta en un marco (`frame-ancestors 'self'`).
+ * trabajadores y conexiones. Dice también quién puede meter una página en un marco: solo el sitio mismo
+ * (`frame-ancestors 'self'`), para que nadie ponga la página donde se entra y se firma dentro de otra. Vive en
+ * `vercel.json`, en dos reglas que no se pisan (cada ruta cae en una sola): la general y la de las dos páginas de las
+ * campañas (`/participar.html` y `/crear-campana.html`), que suma lo del botón de Google.
  *
  * Este archivo no decide nada de la política: la lee y dice si deja pasar algo. Lo usan el armado
  * (`politicaDeGuiones` en `vite.config.ts`, que frena si un guion en línea no tiene su hash), la prueba
@@ -68,6 +69,7 @@ export const ORIGENES_QUE_NO_SE_CARGAN = new Map([
   ["https://www.lostiempos.com", "fuentes de las tarjetas de historia"],
   ["https://gdg.community.dev", "enlace a la comunidad del evento"],
   ["https://www.spaceappschallenge.org", "enlace a la comunidad del evento"],
+  ["https://creativecommons.org", "licencia de los emblemas de las personas: el crédito que va en un comentario de su hoja"],
   ["https://gsap.com", "texto de GSAP: enlace a su documentación"],
   ["http://www.pixijs.com", "texto de PixiJS: enlace a su sitio"],
   ["http://byteblacksmith.com", "texto de una biblioteca: crédito de un algoritmo"],
@@ -82,6 +84,15 @@ export const ORIGENES_QUE_NO_SE_CARGAN = new Map([
 export const LO_QUE_PIDEN_LOS_GUIONES_DE_AFUERA = new Map([
   ["https://accounts.google.com/gsi/style", "la hoja de estilos que agrega el botón de Google"],
   ["https://accounts.google.com/gsi/", "el marco del botón de Google y sus consultas"],
+]);
+
+/**
+ * Lo que el sitio carga de una dirección que no está escrita en el código porque llega con los datos: ninguna búsqueda en
+ * el código la encuentra, y sin estar acá la daría por sobrante. Si un servicio empieza a mandar una dirección nueva que el
+ * sitio dibuja o pide, va acá y en la política.
+ */
+export const LO_QUE_LLEGA_CON_LOS_DATOS = new Map([
+  ["https://lh3.googleusercontent.com", "la foto de la cuenta de Google de quien entró, en la cabecera y en el panel de la cuenta"],
 ]);
 
 /** Nombres que nunca son un servicio de verdad: los de ejemplo de las pruebas y los de esta compu (`wrangler dev`). */
