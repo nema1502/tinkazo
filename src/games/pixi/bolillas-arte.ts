@@ -1,7 +1,9 @@
+import { planNombres } from "../nombres";
 import { hashDe, sembrar } from "./kit/azar";
 import { escalaChipLegible } from "./letra";
 import {
   CANICA_R,
+  CANICAS_MAX,
   CIRCULO_R,
   trayectoriaDe,
   type Datos,
@@ -1082,4 +1084,42 @@ export function nombreCorto(nombre: string): string {
   if (!primero) return "";
   const iniciales = partes.slice(1).map((p) => (p[0] ?? "").toUpperCase()).join("");
   return iniciales ? `${primero} ${iniciales}` : primero;
+}
+
+/** Una misma etiqueta desde la presentación hasta la última canica, aunque el homónimo ya haya salido. */
+export function etiquetasDe(nombres: readonly string[], acortar: (s: string, max: number) => string): string[] {
+  const clave = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/gu, " ").trim();
+  const { formas, ordinal } = planNombres(nombres);
+  const cortos = nombres.map((s) => acortar(nombreCorto(s.normalize("NFC")), 20));
+  const veces = new Map<string, number>();
+  for (const s of cortos) veces.set(clave(s), (veces.get(clave(s)) ?? 0) + 1);
+  const etiquetas = formas.map((f, i) => {
+    const corto = cortos[i] as string;
+    // Conservar las iniciales si distinguen y evitan agrandar otro nombre por un choque ajeno.
+    const preferirCorto = nombres.length <= CANICAS_MAX || f[2].length > 20;
+    if (preferirCorto && ordinal[i] === 1 && veces.get(clave(corto)) === 1 && !/\s[^\p{L}]/u.test(corto)) return corto;
+    return acortar(f[2], 20);
+  });
+
+  // Reservar primero lo que se lee de verdad en S.chip. Un sufijo escrito a mano no desplaza un ordinal.
+  const puestos = new Map<string, number>();
+  etiquetas.forEach((s, i) => {
+    const anterior = puestos.get(clave(s));
+    if (anterior === undefined || ((ordinal[i] ?? 1) > 1 && ordinal[anterior] === 1)) puestos.set(clave(s), i);
+  });
+  return etiquetas.map((s, i) => {
+    if (puestos.get(clave(s)) === i) return s;
+    // Reservar espacio para el ordinal y la posición incluso si otro nombre ya trae esa marca.
+    const repeticion = (ordinal[i] ?? 1) > 1 ? ` (${ordinal[i]})` : "";
+    const base = s.slice(0, s.length - repeticion.length);
+    let intento = 0;
+    let visible: string;
+    do {
+      const marca = `${repeticion} #${i + 1}${intento ? "." + intento : ""}`;
+      visible = acortar(base, 20 - marca.length) + marca;
+      intento++;
+    } while (puestos.has(clave(visible)));
+    puestos.set(clave(visible), i);
+    return visible;
+  });
 }
