@@ -306,8 +306,8 @@ describe("el cliente de la sala", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("el QR lleva la página del celular y la clave después del #", () => {
-    expect(enlaceDeSala(sala)).toBe(`http://sala.test/AbCd1234#${"c".repeat(22)}`);
+  it("el QR lleva la página del celular, la marca de los nombres de 60 letras y la clave después del #", () => {
+    expect(enlaceDeSala(sala)).toBe(`http://sala.test/AbCd1234?t=60#${"c".repeat(22)}`);
   });
 
   it("crear la sala devuelve id y token del servicio, y una clave que se genera acá", async () => {

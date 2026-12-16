@@ -194,6 +194,7 @@ function letras(s){return SEG?Array.from(SEG.segment(s),function(x){return x.seg
 function entra(s){var l=letras(s);if(l.length>60||new TextEncoder().encode(s).length>227)return false;for(var i=0;i<l.length;i++)if(Array.from(l[i]).length>8)return false;return true}
 function sobra(s){return letras(s).length>60?X.tope:X.pesado}
 function acortar(s){if(entra(s))return s;var p=s.split(" "),c="";for(var i=0;i<p.length;i++){var n=c?c+" "+p[i]:p[i];if(!entra(n))break;c=n}if(c)return c;var l=letras(s);while(l.length&&!entra(l.join("")))l.pop();return l.join("").replace(/\\s+$/,"")}
+if(!/[?&]t=60(&|$)/.test(location.search))$("n").maxLength=40;
 function conEnlace(s){return /https?:|www\\.|\\w\\.(com|net|org|app|io|bo|me|ly|co)\\b|@\\w+\\.\\w/i.test(s)}
 var CLAVE_LOCAL="tk-sala:"+id;
 var recuerdo=null;

@@ -728,7 +728,8 @@ describe("la vista del participante", () => {
     document.body.innerHTML = "";
   });
 
-  const PARTICIPANTE = { id: "AbCd1234", clave: "c".repeat(22) };
+  // El enlace de una pantalla de ahora, que lleva la marca de los nombres de 60 letras.
+  const PARTICIPANTE = { id: "AbCd1234", clave: "c".repeat(22), largos: true };
   /** La escucha que la vista dejó registrada en seguirVivo (los callbacks que el falso puede disparar). */
   type EscuchaDeVista = Parameters<typeof import("../sala/participante").seguirVivo>[3];
   const vista = (): HTMLElement => document.querySelector(".participante") as HTMLElement;
@@ -781,6 +782,11 @@ describe("la vista del participante", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(h.anotarseEnSala).not.toHaveBeenCalled();
     expect(vista().textContent).toContain(T.es.jiPNombreMalo);
+  });
+
+  it("con el enlace de una pantalla anterior el campo corta en 40, como siempre: esa pantalla borraría lo más largo", () => {
+    abrirParticipante({ id: PARTICIPANTE.id, clave: PARTICIPANTE.clave }, "es");
+    expect(input().maxLength).toBe(40);
   });
 
   it("un nombre de 54 letras se manda entero", async () => {

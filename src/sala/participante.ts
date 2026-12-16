@@ -302,6 +302,8 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
 export interface DatosParticipante {
   id: string;
   clave: string;
+  /** El enlace lo armó una pantalla que lee nombres de hasta 60 letras. Sin esto, es de una pantalla anterior, que borra lo de más de 40. */
+  largos?: true;
 }
 
 const VERSION_ENLACE = 1;
@@ -324,7 +326,7 @@ function deB64url(s: string): string {
  * QR del stand: con ella el celular descifra los nombres de la lista.
  */
 export function enlaceDeParticipante(d: DatosParticipante, origen = location.origin): string {
-  return `${origen}/#participante=${aB64url(JSON.stringify({ v: VERSION_ENLACE, ...d }))}`;
+  return `${origen}/#participante=${aB64url(JSON.stringify({ v: VERSION_ENLACE, id: d.id, clave: d.clave, t: 60 }))}`;
 }
 
 /** Los datos que trae el fragmento `#participante=…`, o `null` si no es ese enlace o está roto. */
@@ -332,11 +334,11 @@ export function datosDeParticipante(hash: string = location.hash): DatosParticip
   const m = /^#participante=([A-Za-z0-9_-]+)$/.exec(hash);
   if (!m?.[1]) return null;
   try {
-    const j = JSON.parse(deB64url(m[1])) as Partial<DatosParticipante> & { v?: unknown };
+    const j = JSON.parse(deB64url(m[1])) as Partial<DatosParticipante> & { v?: unknown; t?: unknown };
     if (j.v !== VERSION_ENLACE) return null;
     if (typeof j.id !== "string" || !/^[0-9A-Za-z]{8}$/.test(j.id)) return null;
     if (typeof j.clave !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(j.clave)) return null;
-    return { id: j.id, clave: j.clave };
+    return j.t === 60 ? { id: j.id, clave: j.clave, largos: true } : { id: j.id, clave: j.clave };
   } catch {
     return null;
   }

@@ -1032,7 +1032,8 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
     input.className = "ji-p-nombre";
     // El campo no corta nada por su cuenta: contar letras de las que se ven (una familia de emojis es una) y avisar es cosa
     // de acá abajo, y `maxLength` cuenta unidades de texto. Es solo un freno para un pegado enorme.
-    input.maxLength = 200;
+    // Con el enlace de una pantalla anterior (sin la marca) esa pantalla borra de la sala lo de más de 40: el campo corta ahí, como siempre.
+    input.maxLength = d.largos ? 200 : 40;
     input.autocomplete = "off";
     input.placeholder = t("jiPNombrePh");
     label.append(input);

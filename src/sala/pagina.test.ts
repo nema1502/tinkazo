@@ -63,8 +63,9 @@ function respuesta(status: number, cuerpo: unknown = {}): Response {
   return { status, json: async () => cuerpo } as Response;
 }
 
-function montar(almacen: Storage, fetchFalso: typeof fetch, idioma: "es" | "en" = "es"): void {
-  window.history.replaceState({}, "", `/${ID}?lang=${idioma}#${CLAVE}`);
+function montar(almacen: Storage, fetchFalso: typeof fetch, idioma: "es" | "en" = "es", marca = "&t=60"): void {
+  // El QR de una pantalla de ahora lleva `t=60`: nombres de hasta 60 letras. Sin esa marca es el de una pantalla anterior.
+  window.history.replaceState({}, "", `/${ID}?lang=${idioma}${marca}#${CLAVE}`);
   const html = paginaCelular();
   const js = /<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -284,6 +285,15 @@ describe("nombres de hasta 60 letras", () => {
     montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
     await enviar(nombre);
     expect((await lasAltas(pedir)).map((a) => a.nombre)).toEqual([nombre]);
+  });
+
+  it("con el QR de una pantalla anterior (sin la marca) el campo corta en 40, como siempre: esa pantalla borraría lo más largo", async () => {
+    const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch, "es", "");
+    expect(el<HTMLInputElement>("n").maxLength).toBe(40);
+    // Con la marca el campo deja escribir más de 60 para poder avisar.
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    expect(el<HTMLInputElement>("n").maxLength).toBeGreaterThanOrEqual(100);
   });
 
   it("el campo no corta nada por su cuenta: deja escribir más de 60 para poder avisar", () => {
