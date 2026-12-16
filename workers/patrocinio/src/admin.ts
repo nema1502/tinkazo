@@ -34,6 +34,10 @@
  *          409 no-fallo | no-pendiente | en-prueba | sin-consumo
  *          (devuelve a su persona lo que gastó un sello tardío con la llave que no volvió solo: `llave/devolver-a-mano.ts`. Solo con
  *          la llave prendida: apagada, esta ruta no existe)
+ *     POST /v1/admin/llave/cuentas    {correo}             200 {cuentas:[{cuenta, estado, preparada, ultimoSello, perdida}]}
+ *     POST /v1/admin/llave/perdida    {cuenta, correo}     200 {ok, repetido}   404 cuenta   409 otro-correo | creando
+ *          (un aparato perdido: las cuentas de sellar de quien escribe desde ese correo, y marcar perdida una suya:
+ *          `llave/perdida-a-mano.ts`. También solo con la llave prendida)
  *
  * La clave de operar no crea cupones ni da sorteos (devolver un sello con la llave solo repone lo que ese sello gastó, una vez), y
  * la de cupones no apaga ni pausa nada. Sin la clave de una ruta
@@ -98,7 +102,9 @@ export type AccionAdmin =
   | "pagos-reanudar"
   | "pagos-tope"
   | "regalos-huellas"
-  | "llave-devolver";
+  | "llave-devolver"
+  | "llave-cuentas"
+  | "llave-perdida";
 
 /** El id de una operación de Horizon: un entero más grande que uno seguro de JavaScript, siempre en texto. */
 const OPERACION = /^\d{1,30}$/;
@@ -549,6 +555,9 @@ const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Reco
   "/v1/admin/regalos/huellas": { clave: "operar", metodos: { POST: "regalos-huellas" } },
   // Un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`): también lo atiende el objeto.
   "/v1/admin/llave/devolver": { clave: "operar", metodos: { POST: "llave-devolver" }, soloConLlave: true },
+  // Un aparato perdido que su dueña no puede marcar (`llave/perdida-a-mano.ts`). Las dos por POST: el correo no va en la dirección.
+  "/v1/admin/llave/cuentas": { clave: "operar", metodos: { POST: "llave-cuentas" }, soloConLlave: true },
+  "/v1/admin/llave/perdida": { clave: "operar", metodos: { POST: "llave-perdida" }, soloConLlave: true },
 };
 
 /**
