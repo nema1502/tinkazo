@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * El panel de quien organiza con una campaña de personas y premios en dólares: la gente se anotó con Google sin recibir ninguna
  * cuenta, y quien organiza le manda su premio a cada persona que gana. Antes de cobrar comprueba que la campaña se va a poder
- * activar y pide cargar también el envío de cada premio. Después del sorteo dice a quién mandarle cuánto, con el nombre, el código
- * y el monto siempre a la vista, y cada fila con su código lleva un botón para mandarlo. Mandar entra de mentira: acá no se abre
+ * activar y pide cargar también el envío de cada premio. Después del sorteo dice a quién mandarle cuánto, con el nombre y el
+ * monto siempre a la vista y el código tapado (se mira de a uno), y cada fila con su código lleva un botón para mandarlo. Mandar entra de mentira: acá no se abre
  * ninguna ventana ni se mueve plata. Con premio en mano y en cuentas todo queda como estaba.
  */
 
@@ -194,7 +194,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     expect(p.raiz.textContent).not.toContain("p1:");
   });
 
-  it("con todos los códigos, la línea dice que se mire el código, y cada fila lleva su código, su monto y Mandar", async () => {
+  it("con todos los códigos, la línea dice que se mire el código, y cada fila lleva su código tapado, su monto y Mandar", async () => {
     const m = mundo();
     conMandar(m);
     const p = await enSorteada(m);
@@ -202,21 +202,22 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     await suelta(3);
     expect(texto(p, "#cpo-linea")).toBe(CON_CODIGOS);
     const filas = filasDelResultado(p);
-    expect(partes(filas[0] as HTMLLIElement)).toEqual(["Ana P.", "Código 0421", "40,00 dólares digitales", "Mandar 40,00"]);
-    expect(partes(filas[1] as HTMLLIElement)).toEqual(["Ganadora 2", "Avisar a Ganadora 2", "Código 7310", "40,00 dólares digitales", "Mandar 40,00"]);
-    expect(partes(filas[2] as HTMLLIElement)).toEqual(["Beto R.", "Avisar a Beto R.", "Código 0042", "40,00 dólares digitales", "Mandar 40,00"]);
+    expect(partes(filas[0] as HTMLLIElement)).toEqual(["Ana P.", "Ver código", "40,00 dólares digitales", "Mandar 40,00"]);
+    expect(partes(filas[1] as HTMLLIElement)).toEqual(["Ganadora 2", "Avisar a Ganadora 2", "Ver código", "40,00 dólares digitales", "Mandar 40,00"]);
+    expect(partes(filas[2] as HTMLLIElement)).toEqual(["Beto R.", "Avisar a Beto R.", "Ver código", "40,00 dólares digitales", "Mandar 40,00"]);
     // Mandar es un botón de apoyo: la acción principal sigue siendo una sola, avisarle a quien todavía no sabe.
     expect(principales(p).map((b) => b.textContent)).toEqual(["Avisar a Ana P."]);
     expect(botonDeLaFila(p, 0, "Mandar 40,00").className).toBe("ghost");
     expect(botonDeLaFila(p, 0, "Mandar 40,00").type).toBe("button");
   });
 
-  it("el monto de la fila es un texto con la misma clase que el código, sin estilo nuevo", async () => {
+  it("el monto de la fila es un texto con la misma clase que el código abierto, sin estilo nuevo", async () => {
     const m = mundo();
     conMandar(m);
     const p = await enSorteada(m);
     ponerPaso(resultado(TRES_CON_CODIGO()));
     await suelta(3);
+    botonDeLaFila(p, 0, "Ver código").click();
     const marcas = [...(filasDelResultado(p)[0]?.querySelectorAll("span.cpo-marca") ?? [])].map((x) => x.textContent);
     expect(marcas).toEqual(["Código 0421", "40,00 dólares digitales"]);
   });
@@ -229,7 +230,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     await suelta(3);
     expect(texto(p, "#cpo-linea")).toBe(SIN_CODIGOS);
     const filas = filasDelResultado(p);
-    expect(partes(filas[0] as HTMLLIElement)).toEqual(["Ana P.", "Código 0421", "40,00 dólares digitales", "Mandar 40,00"]);
+    expect(partes(filas[0] as HTMLLIElement)).toEqual(["Ana P.", "Ver código", "40,00 dólares digitales", "Mandar 40,00"]);
     expect(partes(filas[1] as HTMLLIElement)).toEqual(["Ganadora 2", "Avisar a Ganadora 2", "40,00 dólares digitales"]);
     expect(deMandar(p)).toEqual(["Mandar 40,00"]);
   });
@@ -243,7 +244,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     expect(mandar.preguntas).toBeGreaterThan(0);
     expect(texto(p, "#cpo-linea")).toBe(CON_CODIGOS);
     expect(deMandar(p)).toEqual([]);
-    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Código 0421", "40,00 dólares digitales"]);
+    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Ver código", "40,00 dólares digitales"]);
   });
 
   it("sin la forma de mandar conectada tampoco hay botón: el panel no ofrece lo que no puede hacer", async () => {
@@ -252,7 +253,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     ponerPaso(resultado(TRES_CON_CODIGO()));
     await suelta(3);
     expect(deMandar(p)).toEqual([]);
-    expect(partes(filasDelResultado(p)[2] as HTMLLIElement)).toEqual(["Beto R.", "Avisar a Beto R.", "Código 0042", "40,00 dólares digitales"]);
+    expect(partes(filasDelResultado(p)[2] as HTMLLIElement)).toEqual(["Beto R.", "Avisar a Beto R.", "Ver código", "40,00 dólares digitales"]);
   });
 
   it("Mandar abre con el premio de ese puesto, y el nombre y el código de esa fila", async () => {
@@ -300,7 +301,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     await suelta(3);
     expect(texto(p, "#cpo-aviso")).toBe("Hay otro pago en camino. Probá en unos minutos.");
     // Las filas siguen como estaban: nombre, código y monto a la vista, y el botón para probar más tarde.
-    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Código 0421", "40,00 dólares digitales", "Mandar 40,00"]);
+    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Ver código", "40,00 dólares digitales", "Mandar 40,00"]);
     // Cuando después se abre bien, el aviso de antes se va.
     botonDeLaFila(p, 0, "Mandar 40,00").click();
     await suelta(3);
@@ -341,7 +342,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     // Se volvió a preguntar, y con un no los botones de mandar se van. El código y el monto siguen a la vista.
     expect(mandar.preguntas).toBeGreaterThan(antes);
     expect(deMandar(p)).toEqual([]);
-    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Código 0421", "40,00 dólares digitales"]);
+    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Ver código", "40,00 dólares digitales"]);
     expect(mandar.abiertas).toHaveLength(1);
   });
 
@@ -404,7 +405,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     ponerPaso(resultado(TRES_CON_CODIGO().map((f) => ({ ...f, avisada: true }))));
     await suelta(3);
     expect(principales(p)).toHaveLength(0);
-    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Marcada como avisada.", "Código 0421", "40,00 dólares digitales", "Mandar 40,00"]);
+    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Marcada como avisada.", "Ver código", "40,00 dólares digitales", "Mandar 40,00"]);
     expect(texto(p, "#cpo-linea")).toBe(CON_CODIGOS);
   });
 
@@ -447,7 +448,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     ponerPaso(resultado([fila(L1, "Ana P.", { codigo: "0421", avisada: true }), fila(L2, "Winner 2", { codigo: "7310" })]));
     await suelta(3);
     expect(texto(p, "#cpo-linea")).toBe("Check the code on the winner's phone and send their prize to the address they give you.");
-    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Marked as notified.", "Code 0421", "40.00 digital dollars", "Send 40.00"]);
+    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Marked as notified.", "Show code", "40.00 digital dollars", "Send 40.00"]);
     botonDeLaFila(p, 1, "Send 40.00").click();
     await suelta(3);
     expect(mandar.abiertas).toEqual([{ llega: 400_000_000n, para: "Winner 2, code 7310" }]);
@@ -500,7 +501,7 @@ describe("si esta sesión puede mandar se pregunta al entrar al resultado y cuan
     await suelta(4);
     expect(deMandar(p)).toEqual([]);
     // El nombre, el código y el monto no dependen de la sesión.
-    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Código 0421", "40,00 dólares digitales"]);
+    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Ver código", "40,00 dólares digitales"]);
   });
 
   it("un aviso de sesión con la misma cuenta no hace parpadear los botones mientras se vuelve a preguntar", async () => {
@@ -641,7 +642,7 @@ describe("con premio en mano todo queda como estaba", () => {
     ponerPaso(resultado(TRES_CON_CODIGO()));
     await suelta(3);
     expect(texto(p, "#cpo-linea")).toBe("Entregá cada premio a quien te muestre su código.");
-    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Código 0421"]);
+    expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Ver código"]);
     expect(deMandar(p)).toEqual([]);
     expect(p.raiz.textContent).not.toMatch(/dólares|Mandar/u);
     expect(mandar.preguntas).toBe(0);

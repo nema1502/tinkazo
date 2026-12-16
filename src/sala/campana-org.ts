@@ -347,6 +347,46 @@ export async function quitarConMotivo(
   return fallaConMotivo(r.status, error);
 }
 
+/** Una persona quitada, como la dice la sala. Sin `n` ni `d` si se la quitó antes de que la sala guardara su nombre cifrado. */
+export interface PersonaQuitada {
+  cuenta: string;
+  motivo: MotivoDeSalida;
+  n?: number;
+  d?: string;
+}
+
+/**
+ * A quiénes se quitó, la última arriba. `null` si no se pudo saber: sin respuesta, o una sala de antes, que no tiene la ruta y
+ * contesta lo mismo que si no existiera. Por eso acá un 404 nunca quiere decir que la sala se borró.
+ */
+export async function leerQuitadas(s: Sala, dep: DependenciasOrg = {}): Promise<PersonaQuitada[] | null> {
+  const r = await llamar(dep, rutaDe(s, "/campana/quitadas"), { headers: auth(s), cache: "no-store" });
+  if (!r || r.status !== 200) return null;
+  const x = (await r.json().catch(() => null)) as { quitadas?: unknown } | null;
+  if (!x || !Array.isArray(x.quitadas)) return null;
+  const lista: PersonaQuitada[] = [];
+  for (const q of x.quitadas as unknown[]) {
+    if (!esObjeto(q) || typeof q.cuenta !== "string") continue;
+    const motivo = MOTIVOS.find((m) => m === q.motivo) ?? "otro";
+    lista.push({ cuenta: q.cuenta, motivo, ...(esEntero(q.n) && typeof q.d === "string" ? { n: q.n, d: q.d } : {}) });
+  }
+  return lista;
+}
+
+/** Cómo terminó el pedido de dejar volver a alguien: `cerrada` es que la lista ya no recibe gente. */
+export type RespuestaDeVolver = true | "cerrada" | FallaDeSala;
+
+/** Deja que una persona quitada se anote de nuevo. Quien ya no estaba quitada cuenta como hecha: repetirlo es lo mismo que una vez. */
+export async function dejarVolver(s: Sala, cuenta: string, dep: DependenciasOrg = {}): Promise<RespuestaDeVolver> {
+  const r = await llamar(dep, rutaDe(s, "/campana/volver"), { method: "POST", headers: conCuerpo(s), body: JSON.stringify({ cuenta }) });
+  if (!r) return "red";
+  if (r.status === 204) return true;
+  const error = await motivoDe(r);
+  if (r.status === 404 && error === "no-esta") return true;
+  if (r.status === 409 && error === "cerrada") return "cerrada";
+  return fallaConMotivo(r.status, error);
+}
+
 const FASES: readonly string[] = ["lista", "abierta", "cerrada", "sellada", "sorteada"];
 const esFase = (x: unknown): x is FaseDeSala => typeof x === "string" && FASES.includes(x);
 
@@ -954,7 +994,7 @@ export function olvidarIntentoDeArchivo(a: Almacen | null, evento: string, cuent
   if (quedan.length !== lista.length) escribirIntentos(a, quedan);
 }
 
-/** Una persona que se está por quitar: se manda a la sala a los 5 segundos, y hasta entonces se puede deshacer. */
+/** Una persona que se está por quitar: se manda a la sala a los 30 segundos, y hasta entonces se puede deshacer. */
 export interface QuitaPendiente {
   n: number;
   motivo: MotivoDeSalida;
@@ -976,7 +1016,7 @@ export interface MemoriaDeOrg {
   recuperada?: boolean;
   /** Las filas que quien organiza ya miró y dejó mostrar (Mostrar), para no volver a esconderlas al recargar. */
   mostradas?: number[];
-  /** Las quitas con Deshacer en curso: si se recarga en esos 5 segundos, igual se mandan al volver. */
+  /** Las quitas con Deshacer en curso: si se recarga en esos 30 segundos, igual se mandan al volver. */
   pendientes?: QuitaPendiente[];
 }
 type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem">;

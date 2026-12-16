@@ -52,6 +52,10 @@
  *                                           en una de cuentas y 409 fase antes del sorteo). Se calcula en cada pedido, no se guarda y nunca
  *                                           se recuerda en el borde: Cache-Control: no-store
  *   POST   /v1/sala/<id>/campana/quitar    Authorization: Bearer <token> JSON {"n","motivo"} → 204
+ *   GET    /v1/sala/<id>/campana/quitadas  Authorization: Bearer <token>, contesta 200 {"quitadas":[{"cuenta","motivo","n"?,"d"?}]}, la
+ *                                           última arriba. "d" es su nombre cifrado. Cache-Control: no-store
+ *   POST   /v1/sala/<id>/campana/volver    Authorization: Bearer <token> JSON {"cuenta"}: contesta 204 y esa persona se puede anotar de
+ *                                           nuevo desde su celular. Con la lista cerrada 409 cerrada, y 404 no-esta si no se la quitó
  *   POST   /v1/sala/<id>/campana/avisar    Authorization: Bearer <token> JSON {"cuenta"} → 204
  *   POST   /v1/sala/<id>/campana/alta      JSON {"token","d","llave","p"?} → 201 {"cuenta"} o 200 {"cuenta","ya"}
  *   POST   /v1/sala/<id>/campana/alta      JSON {"google","d","llave","p"?,"perfil"?}: contesta 201 {"anotada":true} o 200 {"anotada":true,"ya":true}
@@ -183,6 +187,7 @@ import {
   modoSoloGoogle,
   paseDe,
   paseValido,
+  pasoLaHora,
   prealtaDeCampana,
   quitarPersona as quitarDeCampana,
   quitadasPorMotivo,
@@ -201,6 +206,8 @@ import {
 } from "./campana";
 import type { CampanaFirmada, EstadoDeCelular, Fase, MotivoDeSalida, ReemplazoDeSala, ReservaDeEvento } from "./campana";
 import { activacionesDeCampana, anotarAltaDeCampana } from "./vigilancia-campana";
+import { dejarVolver as dejarVolverACampana, personasQuitadas } from "./volver";
+import type { PersonaQuitada } from "./volver";
 import { leerSorteoEnLaRed } from "./cadena";
 import { CABECERA_DE_CACHE, esCacheable, esSinResultado, guardar as guardarEnLaCache, leerGuardada } from "./cache";
 import {
@@ -1082,8 +1089,8 @@ export class Sala extends DurableObject<Env> {
     this.fichasVerificadas.recordar(ficha, persona, ahora, alta.vence);
     if (!r.ya) {
       // La vigilancia de firmas: cada alta nueva es una activación explicada del día. Lo que se guarda es la cantidad,
-      // nunca el token, el id de la persona, la cuenta ni el nombre.
-      anotarAltaDeCampana(this.sql, diaUtc(ahora));
+      // nunca el token, el id de la persona, la cuenta ni el nombre. Quien se dejó volver ya se había contado.
+      if (!r.vuelve) anotarAltaDeCampana(this.sql, diaUtc(ahora));
       this.avisar({ t: "equipo", v: r.v, n: r.n, cuenta: r.cuenta, d: alta.d, estado: "aceptado" });
     } else if (r.nombre) this.avisarNombre(r.cuenta, { n: r.n, v: r.v, ...r.nombre });
     return { ok: true, cuenta: r.cuenta, ya: r.ya, v: r.v, n: r.n };
@@ -1180,7 +1187,7 @@ export class Sala extends DurableObject<Env> {
     exigirPase: boolean;
     token: string;
     vence: number;
-  }): Promise<Resultado<{ ya: boolean }>> {
+  }): Promise<Resultado<{ ya: boolean; vuelve?: true }>> {
     const no = this.sinPersonas();
     if (no) return no;
     const ahora = Date.now();
@@ -1201,10 +1208,10 @@ export class Sala extends DurableObject<Env> {
     if (!r.ok) return r;
     this.fichasVerificadas.recordar(ficha, persona, ahora, alta.vence);
     if (!r.ya) {
-      anotarAltaDeCampana(this.sql, diaUtc(ahora));
+      if (!r.vuelve) anotarAltaDeCampana(this.sql, diaUtc(ahora));
       this.avisar({ t: "equipo", v: r.v, n: r.n, cuenta: r.cuenta, d: alta.d, estado: "aceptado" });
     } else if (r.nombre) this.avisarNombre(r.cuenta, { n: r.n, v: r.v, ...r.nombre });
-    return { ok: true, ya: r.ya };
+    return { ok: true, ya: r.ya, ...(r.vuelve ? { vuelve: true as const } : {}) };
   }
 
   /** Saca a una persona antes del sello y avisa a la pantalla con el mensaje que ya entiende. */
@@ -1215,6 +1222,20 @@ export class Sala extends DurableObject<Env> {
     if (!r.ok) return r;
     this.avisar({ t: "equipo-quitado", n });
     return { ok: true };
+  }
+
+  /** A quiénes se quitó, para quien organiza. */
+  async personasQuitadas(token: string): Promise<Resultado<{ quitadas: PersonaQuitada[] }>> {
+    if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
+    if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    return { ok: true, quitadas: personasQuitadas(this.sql) };
+  }
+
+  /** Deja que una persona quitada se anote de nuevo, con la lista abierta. A la pantalla no le avisa nada: le llega su alta. */
+  async dejarVolver(token: string, cuenta: string): Promise<Resultado> {
+    if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
+    if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    return dejarVolverACampana(this.sql, cuenta, this.dato("fase") === "abierta" && !pasoLaHora(this.sql, Date.now()));
   }
 
   /** Marca el aviso para una ganadora. El celular lo consulta con su propia llave. */
@@ -2058,8 +2079,9 @@ async function altaDePersona(
   const r = await sala.anotarPersonaDeGoogle({ usuario: quien.usuario, d, llave, ip, p, exigirPase, token: google, vence });
   if (!r.ok) return falla(r, h);
   medirAzp(quien.azp);
-  // Solo el alta nueva cuenta una vez más: el reintento del celular y la vuelta desde otro celular contestan `ya`.
-  dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, !r.ya, enSegundoPlano);
+  // Solo el alta nueva cuenta una vez más: el reintento del celular y la vuelta desde otro celular contestan `ya`, y a quien se
+  // quitó y se dejó volver ya se le contó esta campaña.
+  dejarPerfil(env, cuerpo.perfil, antes.perfil === true, quien, !r.ya && r.vuelve !== true, enSegundoPlano);
   return r.ya ? json({ anotada: true, ya: true }, 200, h) : json({ anotada: true }, 201, h);
 }
 
@@ -2562,6 +2584,19 @@ const rutas = {
           return json({ error: "forma" }, 400, h);
         }
         const r = await salaDe(id).quitarPersona(bearer(req), cuerpo.n, cuerpo.motivo);
+        return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
+      }
+      // La vuelta de quitar: a quiénes se quitó, y dejar que una se anote de nuevo. Las dos piden el mismo token.
+      if (partes[3] === "campana" && partes[4] === "quitadas" && partes.length === 5 && req.method === "GET") {
+        const sinGuardar = { ...h, "Cache-Control": "no-store" };
+        const r = await salaDe(id).personasQuitadas(bearer(req));
+        return r.ok ? json({ quitadas: r.quitadas }, 200, sinGuardar) : falla(r, sinGuardar);
+      }
+      if (partes[3] === "campana" && partes[4] === "volver" && partes.length === 5 && req.method === "POST") {
+        const cuerpo = (await leerJson(req, 200)) as { cuenta?: unknown } | null;
+        const cuenta = cuerpo?.cuenta;
+        if (!esCuentaValida(cuenta) && !esLineaDePersona(cuenta)) return json({ error: "forma" }, 400, h);
+        const r = await salaDe(id).dejarVolver(bearer(req), cuenta);
         return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
       }
       if (partes[3] === "campana" && partes[4] === "avisar" && partes.length === 5 && req.method === "POST") {

@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AHORA, CUENTA, SESION, prepararCelular, propio, publico } from "./celular-falso";
+import type { BotonDeGoogle, EstadoPropio } from "./celular";
+import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
+import { SIN_CUENTA, guardarMemoria, leerMemoria } from "./memoria";
+
+/**
+ * Lo que ve en su celular quien organiza quitó de la lista y después dejó volver: deja de leer que salió, se puede anotar otra vez
+ * y nunca lee que está en la lista sin estarlo.
+ */
+const SALA = "evento-ejemplo";
+const QUITADA: EstadoPropio = { ...propio(), anotada: false, quitada: "evento" };
+const LIBRE: EstadoPropio = { ...propio(), anotada: false };
+
+const almacen = (): Storage => {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+    clear: () => m.clear(),
+    key: () => null,
+    length: 0,
+  };
+};
+const recuerdo = (cuenta = CUENTA): Storage => {
+  const a = almacen();
+  guardarMemoria(a, SALA, { cuenta, fase: "abierta", resultado: null, comprobante: null, guardado: AHORA });
+  return a;
+};
+const google: BotonDeGoogle = { montar: () => () => undefined };
+const titulo = (raiz: HTMLElement): string => [...raiz.querySelectorAll<HTMLElement>("section:not([hidden]) h1")].map((h) => h.textContent ?? "").join(" | ");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(AHORA);
+});
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+  document.body.innerHTML = "";
+});
+
+describe("el celular de quien se quitó y se dejó volver", () => {
+  it("con la pantalla abierta pasa sola a poder anotarse, y al hacerlo queda adentro", async () => {
+    let yo = QUITADA;
+    const anotar = vi.fn(async () => ({ ok: true as const, ya: false }));
+    const m = await prepararCelular({ memoria: recuerdo(), sesion: async () => SESION, yo: async () => yo, anotar });
+    expect(titulo(m.raiz)).toContain("Saliste de la lista");
+    yo = LIBRE;
+    await m.disparar(60_000);
+    expect(titulo(m.raiz)).toBe("Hola, Ana P.");
+    m.raiz.querySelector<HTMLButtonElement>("#cmp-hola button.primary")?.click();
+    await m.disparar(0);
+    expect(anotar).toHaveBeenCalledTimes(1);
+    expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);
+    expect(leerMemoria(m.deps.memoria, SALA, AHORA)).toMatchObject({ cuenta: CUENTA, fase: "abierta" });
+  });
+
+  it("al volver a la pestaña lo mira enseguida", async () => {
+    let yo = QUITADA;
+    const m = await prepararCelular({ memoria: recuerdo(), sesion: async () => SESION, yo: async () => yo });
+    yo = LIBRE;
+    await m.volver();
+    expect(titulo(m.raiz)).toBe("Hola, Ana P.");
+  });
+
+  it("si recarga después de que la dejaron volver, no lee que está en la lista: se puede anotar", async () => {
+    const memoria = recuerdo();
+    await prepararCelular({ memoria, yo: async () => QUITADA });
+    const m = await prepararCelular({ memoria, sesion: async () => SESION, yo: async () => LIBRE });
+    expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).not.toBe(false);
+    expect(titulo(m.raiz)).toBe("Hola, Ana P.");
+  });
+
+  it("si recarga y todavía no la dejaron volver, sigue leyendo que salió y por qué", async () => {
+    const memoria = recuerdo();
+    await prepararCelular({ memoria, yo: async () => QUITADA });
+    const m = await prepararCelular({ memoria, yo: async () => QUITADA });
+    expect(titulo(m.raiz)).toBe("Saliste de la lista");
+    expect(m.raiz.querySelector("#cmp-estado")?.textContent).toContain("no estás en el evento");
+  });
+
+  it("en una campaña de personas vuelve a la pantalla de entrar con Google", async () => {
+    let yo = QUITADA;
+    const m = await prepararCelular({ persona: { google, pantallas: PANTALLAS_DE_PERSONA }, memoria: recuerdo(SIN_CUENTA), yo: async () => yo });
+    expect(titulo(m.raiz)).toBe("Saliste de la lista");
+    yo = LIBRE;
+    await m.disparar(60_000);
+    expect(titulo(m.raiz)).not.toContain("Saliste");
+    expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).not.toBe(false);
+    expect(m.raiz.querySelector<HTMLElement>("#cmp-estado")?.hidden).not.toBe(false);
+  });
+
+  it("si la lista cerró antes de que se anotara, lee que cerró y no que está adentro", async () => {
+    let yo = QUITADA;
+    let fase: "abierta" | "cerrada" = "abierta";
+    const m = await prepararCelular({ memoria: recuerdo(), yo: async () => yo, publico: async () => ({ ...publico(), fase }) });
+    yo = { ...LIBRE, fase: "cerrada" };
+    fase = "cerrada";
+    await m.disparar(60_000);
+    expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).not.toBe(false);
+    expect(titulo(m.raiz)).not.toContain("Saliste");
+  });
+
+  it("quien pasó su lugar a otro celular sigue en la espera: no salió de la lista", async () => {
+    const m = await prepararCelular({ memoria: recuerdo(), yo: async () => LIBRE });
+    expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);
+  });
+});

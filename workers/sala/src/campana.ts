@@ -9,6 +9,7 @@ import { diaUtc, esCuentaValida, grupoDeIp, iguales } from "./logica";
 import { crearTablasDeEquipos, siguienteVersion } from "./registro";
 import type { Ejecutar } from "./registro";
 import { crearTablasDeVigilancia } from "./vigilancia-campana";
+import { crearTablasDeVuelta, esVuelta, olvidarNombresQuitados, recordarQuitada } from "./volver";
 import { deHex, esPedidoLocal, verificarFirma } from "./firma";
 import type { VariablesDePrueba } from "./firma";
 import type { SelloEnLaRed } from "./cadena";
@@ -411,6 +412,7 @@ export function sellar(
     JSON.stringify(lista),
     String(sello.ronda),
   );
+  olvidarNombresQuitados(sql);
   return { ok: true };
 }
 
@@ -680,6 +682,8 @@ export function crearTablasDeCampana(sql: Ejecutar): void {
     "CREATE TABLE IF NOT EXISTS campana_quitadas " +
       "(cuenta TEXT PRIMARY KEY, persona TEXT NOT NULL, llave TEXT NOT NULL, motivo TEXT NOT NULL)",
   );
+  // A quiénes se quitó y quiénes volvieron (`volver.ts`).
+  crearTablasDeVuelta(sql);
   // Un aviso por cuenta ganadora. Repetir el pedido no agrega otra fila.
   sql("CREATE TABLE IF NOT EXISTS campana_avisos (cuenta TEXT PRIMARY KEY)");
 }
@@ -1164,7 +1168,7 @@ export interface AltaDePersona extends Reingreso {
 }
 
 export type ResultadoDeAltaDePersona =
-  | { ok: true; cuenta: string; ya: boolean; v: number; n: number; nombre?: { d: string; estado: string } }
+  | { ok: true; cuenta: string; ya: boolean; v: number; n: number; nombre?: { d: string; estado: string }; vuelve?: true }
   | { ok: false; motivo: "cerrada" | "quitada" | "ajena" | "rapido" | "llena" }
   | TopeDeEnvios;
 
@@ -1229,6 +1233,8 @@ export function anotarPersona(
   if (typeof n !== "number") throw new Error("el alta no devolvió su número");
   sql("INSERT INTO personas (persona, cuenta) VALUES (?, ?)", alta.persona, alta.cuenta);
   contarEnvio(sql, alta.grupo, ritmo.ventana, true);
+  // Quien se quitó y se dejó volver ya se contó la primera vez.
+  if (esVuelta(sql, alta.persona)) return { ok: true, cuenta: alta.cuenta, ya: false, v, n, vuelve: true };
   sql(
     "INSERT INTO sala (k, v) VALUES (?, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1",
     alta.via === "google" ? "via-google" : "via-sin-dato",
@@ -1239,7 +1245,8 @@ export function anotarPersona(
 /**
  * Saca a una persona de la lista con su motivo. Sus filas de `equipos` y `personas` pasan a `campana_quitadas`,
  * con la huella de la llave de su celular para que ese celular sepa el motivo. No puede volver a entrar con esa
- * persona ni con esa cuenta. Solo antes de sellar: después del sello nadie sale de la lista.
+ * persona ni con esa cuenta, salvo que quien organiza la deje volver con la lista abierta (`volver.ts`, que para eso recuerda su
+ * nombre cifrado). Solo antes de sellar: después del sello nadie sale de la lista.
  */
 export function quitarPersona(
   sql: Ejecutar,
@@ -1248,8 +1255,8 @@ export function quitarPersona(
 ): { ok: true; cuenta: string } | { ok: false; motivo: "fase" | "no-esta" } {
   const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   if (fase !== "abierta" && fase !== "cerrada") return { ok: false, motivo: "fase" };
-  const equipo = sql<{ cuenta: string; llave: string }>(
-    "SELECT cuenta, llave FROM equipos WHERE n = ?",
+  const equipo = sql<{ cuenta: string; llave: string; d: string }>(
+    "SELECT cuenta, llave, d FROM equipos WHERE n = ?",
     n,
   )[0];
   if (!equipo) return { ok: false, motivo: "no-esta" };
@@ -1265,6 +1272,7 @@ export function quitarPersona(
     equipo.llave,
     motivo,
   );
+  recordarQuitada(sql, { cuenta: equipo.cuenta, n, d: equipo.d });
   sql("DELETE FROM equipos WHERE n = ?", n);
   sql("DELETE FROM personas WHERE cuenta = ?", equipo.cuenta);
   return { ok: true, cuenta: equipo.cuenta };
