@@ -28,8 +28,8 @@ import {
 import { sqlDePrueba, sqlQueFallaEn } from "./sqlite-prueba";
 
 const AHORA = 1_790_000_000_000;
-/** Lo que vale la oferta del envoltorio de un premio y de un retiro, en stroops: los dos llevan dos pagos y el envoltorio. */
-const OFERTA_PREMIO = 30_000;
+/** Lo que vale la oferta del envoltorio de un premio y de un retiro, en stroops. */
+const OFERTA_PREMIO = 20_000;
 const OFERTA_RETIRO = 30_000;
 const COSTO = 5_000_000;
 const LIM: LimitesDePagos = { topePagos: 20_000_000, rechazosPorDia: 20 };
@@ -81,7 +81,7 @@ function premio(o: OpcionesDePremio = {}): PedidoDePago {
       destino: o.destino ?? cuenta(),
       ganadores: o.ganadores ?? 300,
     },
-    costo: COSTO,
+    costo: null,
   };
 }
 
@@ -173,13 +173,11 @@ describe("el puesto de un premio", () => {
     expect(uso.enElAire()).toBe(1);
   });
 
-  it("un premio sin sorteo, o un premio o un retiro sin costo, es un error de quien llama y lanza", () => {
+  it("un premio sin sorteo o un retiro sin costo es un error de quien llama y lanza", () => {
     const { uso } = nueva();
     expect(() => uso.reservar({ ...premio(), premio: null }, AHORA, LIM)).toThrow("pago-forma");
-    expect(() => uso.reservar({ ...premio(), costo: null }, AHORA, LIM)).toThrow("pago-forma");
     expect(() => uso.reservar({ ...retiro(), costo: null }, AHORA, LIM)).toThrow("pago-forma");
     expect(uso.enElAire()).toBe(0);
-    expect(uso.exportar().retiros_cobrados).toEqual([]);
   });
 });
 
@@ -232,10 +230,9 @@ describe("lo que se exige de quien llama: un número que no es un número no dej
     expect(uso.exportar()).toEqual({ pagos_portero: [], retiros_cobrados: [] });
   });
 
-  it("un premio con un costo que no es un número o en cero, o una forma que no es ninguna de las dos, lanza", () => {
+  it("un premio con costo, o una forma que no es ninguna de las dos, lanza", () => {
     const { uso } = nueva();
-    expect(() => uso.reservar({ ...premio(), costo: Number.NaN }, AHORA, LIM)).toThrow("pago-forma");
-    expect(() => uso.reservar({ ...premio(), costo: 0 }, AHORA, LIM)).toThrow("pago-forma");
+    expect(() => uso.reservar({ ...premio(), costo: COSTO }, AHORA, LIM)).toThrow("pago-forma");
     const rara = { ...retiro(), forma: "otra" } as unknown as PedidoDePago;
     expect(() => uso.reservar(rara, AHORA, LIM)).toThrow("pago-forma");
   });
@@ -895,21 +892,10 @@ describe("lo que guarda un retiro para reconocer su costo", () => {
     expect(uso.gastoDeLaVentana(AHORA)).toBe(0);
   });
 
-  it("un premio también escribe su fila, con su costo: la cuenta de cobros lo reconoce por la transacción", () => {
+  it("un premio no escribe nada en retiros_cobrados", () => {
     const { uso } = nueva();
-    const p = premio();
-    uso.reservar(p, AHORA, LIM);
-    expect(uso.exportar().retiros_cobrados).toEqual([{ hash: p.hash, envuelta: p.envuelta, cuenta: p.cuenta, costo: COSTO, ms: AHORA }]);
-    expect(uso.costoDeRetiro([p.envuelta as string], p.cuenta, COSTO)).toBe(true);
-    expect(uso.costoDeRetiro([p.hash], p.cuenta, COSTO - 1)).toBe(false);
-  });
-
-  it("(ataque) si no se puede escribir la fila del costo de un premio, tampoco queda el premio ni ocupa su puesto", () => {
-    const uso = new UsoDePagos(sqlQueFallaEn(/INTO retiros_cobrados/));
-    const p = premio({ puesto: 9 });
-    expect(() => uso.reservar(p, AHORA, LIM)).toThrow();
-    expect(uso.buscar(p.hash)).toBeNull();
-    expect(uso.puestoUsado(CONTRATO, "5", 9)).toBeNull();
+    uso.reservar(premio(), AHORA, LIM);
+    expect(uso.exportar().retiros_cobrados).toEqual([]);
   });
 
   it("la purga borra lo cerrado de hace más de 35 días, salvo los premios que entraron bien, y deja lo que está en el aire", () => {
@@ -983,13 +969,12 @@ describe("costoDeRetiro reconoce el pago del costo de un retiro", () => {
     }
   });
 
-  it("el costo de un premio se reconoce como el de un retiro: por su transacción, su cuenta y el costo exacto", () => {
+  it("un premio no es el costo de ningún retiro", () => {
     const { uso } = nueva();
     const p = premio();
     uso.reservar(p, AHORA, LIM);
-    expect(uso.costoDeRetiro([p.hash], p.cuenta, COSTO)).toBe(true);
     expect(uso.costoDeRetiro([p.hash], p.cuenta, OFERTA_PREMIO)).toBe(false);
-    expect(uso.costoDeRetiro([p.hash], cuenta(), COSTO)).toBe(false);
+    expect(uso.costoDeRetiro([p.hash], p.cuenta, COSTO)).toBe(false);
   });
 
   it("con la tabla rota da false sin lanzar y lo anota una sola vez", () => {
@@ -1127,8 +1112,7 @@ describe("las tablas, cada una con su propio try/catch", () => {
     const exporte = uso.exportar();
     expect(Object.keys(exporte)).toEqual(["pagos_portero", "retiros_cobrados"]);
     expect(exporte.pagos_portero).toHaveLength(2);
-    // Los dos llevan su costo: el premio y el retiro.
-    expect(exporte.retiros_cobrados).toHaveLength(2);
+    expect(exporte.retiros_cobrados).toHaveLength(1);
     expect(JSON.stringify(exporte)).not.toContain(destino);
     expect(JSON.stringify(exporte)).toContain(huellaDeDestino(destino));
     expect(huellaDeDestino(destino)).toMatch(/^[0-9a-f]{32}$/);

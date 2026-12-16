@@ -537,20 +537,16 @@ describe("la vigilancia y lo que falta con los pagos de premios y retiros", () =
       forma,
       cuenta: Keypair.random().publicKey(),
       delLibro,
-      estimado: 30_000,
+      estimado: forma === "premio" ? 20_000 : 30_000,
       vence: 1,
       premio:
         forma === "premio"
           ? { contrato: CONTRATO, sorteo: "5", puesto: contador % 300, destino: Keypair.random().publicKey(), ganadores: 300 }
           : null,
-      // Los dos llevan su costo: el premio y el retiro.
-      costo: 5_000_000,
+      costo: forma === "retiro" ? 5_000_000 : null,
     };
     expect(uso.reservar(pedido, cuando, LIM)).toEqual({ ok: true, yaContado: false });
   }
-
-  /** El pago de un premio prendido de verdad: con la cuenta de cobros y el costo, que pide como el retiro. */
-  const PREMIO_CON_COSTO = { PAGOS_PREMIO: "1", CUENTA_COBROS: Keypair.random().publicKey(), COSTO_RETIRO: "0.50" };
 
   /** Las rutas de siempre, con las tablas de los pagos del mismo SQLite. */
   function conPagos(env: Parameters<typeof montarAltas>[0] = {}, opciones: Parameters<typeof montarAltas>[1] = {}) {
@@ -662,13 +658,13 @@ describe("la vigilancia y lo que falta con los pagos de premios y retiros", () =
   });
 
   it("con alguna forma prendida aparece firmasPagos aunque no haya nada: así quien opera lo ve en cero", async () => {
-    const { puerta } = conPagos(PREMIO_CON_COSTO);
+    const { puerta } = conPagos({ PAGOS_PREMIO: "1" });
     expect(await puerta.vigilancia()).toMatchObject({ firmasPagos: { premios: 0, retiros: 0 } });
   });
 
   it("sin las tablas la vigilancia no falla: firmasPagos en cero y el resto igual", async () => {
     const roto = sqlQueFallaEn(/CREATE TABLE IF NOT EXISTS pagos_portero/);
-    const { uso, puerta } = conPagos(PREMIO_CON_COSTO, { sql: roto });
+    const { uso, puerta } = conPagos({ PAGOS_PREMIO: "1" }, { sql: roto });
     expect(uso.disponible()).toBe(false);
     expect(await puerta.vigilancia()).toMatchObject({ firmasSinExplicar: 0, firmasPagos: { premios: 0, retiros: 0 } });
   });

@@ -177,7 +177,13 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const use = q<HTMLButtonElement>(".imp-use");
   const need = q<HTMLSpanElement>(".imp-need");
 
-  colSel.innerHTML = tb.columns.map((c, i) => `<option value="${i}">${esc(c)}</option>`).join("");
+  // Sin encabezado las columnas no tienen nombre propio: se las llama por su número, en el idioma de la página.
+  const nombreDeColumna = (i: number): string =>
+    tb.headerDetected ? (tb.columns[i] ?? "")
+      : i === tb.unida && tb.partes
+        ? t("impJuntas").replace("{a}", String((tb.partes[0] ?? 0) + 1)).replace("{b}", String((tb.partes[1] ?? 0) + 1))
+        : t("impColumna").replace("{n}", String(i + 1));
+  colSel.innerHTML = tb.columns.map((_, i) => `<option value="${i}">${esc(nombreDeColumna(i))}</option>`).join("");
   colSel.value = String(s.nameCol);
 
   /* ------------------------------------------------ quiénes entran */
@@ -198,7 +204,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const fillChoices = (): void => {
     choices = filterChoices(tb, s.nameCol);
     const lbl = (f: RowFilter): string => {
-      const col = tb.columns[f.column] ?? "";
+      const col = nombreDeColumna(f.column);
       const n = filterRows(tb, f).rows.length;
       return f.value === null ? L.csvHas(col, n) : L.csvIs(col, f.value, n);
     };

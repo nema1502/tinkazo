@@ -149,7 +149,7 @@
       <div class="paso-media paso-lista" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><rect x="7" y="8" width="50" height="48" fill="var(--card)" stroke="var(--ink)" stroke-width="3"/><circle cx="19" cy="21" r="4.5" fill="var(--magenta)" stroke="var(--ink)" stroke-width="2"/><rect x="28" y="18" width="22" height="6" fill="var(--ink)"/><circle cx="19" cy="33" r="4.5" fill="var(--yellow)" stroke="var(--ink)" stroke-width="2"/><rect x="28" y="30" width="16" height="6" fill="var(--ink)"/><circle cx="19" cy="45" r="4.5" fill="var(--teal)" stroke="var(--ink)" stroke-width="2"/><rect x="28" y="42" width="20" height="6" fill="var(--ink)"/></svg></div>
       <div class="paso-txt">
         <span class="num">01</span><h3 data-i="s1t">Traé tu lista</h3><p data-i="s1c">Pegá los nombres o subí el CSV de Luma.</p>
-        <details class="paso-mas"><summary data-i="pasoMas">Más detalle</summary><p data-i="s1b">Pegás los nombres, o subís el CSV de Luma o de una hoja de cálculo. Tu gente no instala nada ni crea cuenta, y para comprobar el resultado tampoco hace falta nada. Solamente piden entrar con Google el registro de equipos de un evento con cupón (el cupón va a esa cuenta) y la campaña de una empresa (cada persona entra una sola vez).</p></details>
+        <details class="paso-mas"><summary data-i="pasoMas">Más detalle</summary><p data-i="s1b">Pegás los nombres, o subís el CSV de Luma o de una hoja de cálculo. Tu gente no instala nada ni crea cuenta, y para comprobar el resultado tampoco hace falta nada. Solamente el registro de equipos de un evento con cupón pide una cuenta: quien anota a su equipo entra con Google, porque el cupón va a esa cuenta.</p></details>
       </div>
     </article>
     <article>
@@ -223,7 +223,7 @@
     <h2 class="sec-t" data-i="faqT">Lo que todos preguntan.</h2>
     <div class="faq">
       <details><summary data-i="faq1q">¿Alguien paga por participar?</summary><p data-i="faq1a">No. Nunca le cobramos a quien participa, y los términos prohíben usar Tinkazo para sorteos con entrada paga: no es una apuesta ni una rifa con boletos.</p></details>
-      <details><summary data-i="faq2q">¿Mi gente tiene que instalar algo?</summary><p data-i="faq2a">No. Solo quien organiza entra con una cuenta, con Google y en dos pasos. En el sorteo, los participantes no instalan nada ni se registran, y para comprobar el resultado tampoco hace falta nada: el enlace alcanza. Solamente piden entrar con Google el registro de equipos de un evento con cupón (el cupón va a esa cuenta) y la campaña de una empresa (cada persona entra una sola vez).</p></details>
+      <details><summary data-i="faq2q">¿Mi gente tiene que instalar algo?</summary><p data-i="faq2a">No. Solo quien organiza entra con una cuenta, con Google y en dos pasos. En el sorteo, los participantes no instalan nada ni se registran, y para comprobar el resultado tampoco hace falta nada: el enlace alcanza. Solamente el registro de equipos de un evento con cupón pide una cuenta: quien anota a su equipo entra con Google, porque el cupón va a esa cuenta.</p></details>
       <details><summary data-i="faq3q">¿Cuánto cuesta?</summary><p data-i="faq3a">Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y 50 centavos por cada premio que se manda desde Tinkazo a quien gana. Participar, comprobar y recibir un premio son gratis siempre. Retirar cuesta 50 centavos.</p></details>
       <details><summary data-i="faq5q">¿Qué queda guardado y dónde?</summary><p data-i-html="faq5a">Los nombres nunca se publican: quedan en tu equipo y en el comprobante que compartís. De cada sorteo solo queda un registro público, a nombre de tu cuenta y sin nombres. <a href="/como-funciona.html#que-se-guarda">Qué se guarda, en Cómo funciona</a>.</p></details>
     </div>
@@ -447,6 +447,14 @@
       <!-- Con la lista vacía, cómo se hace (participants.ts). Va como pie del cuadro (Otro nombre no se ve con la lista
            vacía): arriba de él lo dejaba fuera de la pantalla en un celular de 360 x 780. -->
       <p class="note pegar-ayuda" id="pegar-ayuda" data-i="pegarAyuda" style="display:none">Pegá tu lista o escribí un nombre.</p>
+      <!-- Lo que la lista deja afuera, dicho antes de sellar (participants.ts, pintarCuidado): las comas que pasaron a ser un
+           espacio, los nombres repetidos y los renglones muy cortos. Con una lista limpia no se ve nunca. -->
+      <div class="part-pregunta" id="lista-cuidado" role="status" hidden>
+        <p id="lista-cuidado-texto"></p>
+        <div class="part-pregunta-btns">
+          <button class="mini" type="button" id="lista-cuidado-ceros" hidden></button>
+        </div>
+      </div>
       <!-- Si una lista pegada ya trae un número al lado de los nombres, se pregunta y no se toca nada hasta que
            la persona responde (src/participaciones.ts). Solo con la bandera de los modos nuevos o con ?modo=
            en la dirección (src/modos/bandera.ts). -->
@@ -500,12 +508,13 @@
              cuadro, «1.er premio», lo pone src/ui/premios.ts y con un solo ganador queda escondido. -->
         <div class="premio-fila">
           <span class="premio-lugar-n" id="prize-n1" aria-hidden="true" hidden></span>
-          <input id="prize" type="text" maxlength="60" autocomplete="off" placeholder="O escribí el tuyo…" data-i-ph="prizePh" />
+          <input id="prize" type="text" maxlength="60" autocomplete="off" placeholder="O escribí el tuyo…" data-i-ph="prizePh" aria-describedby="prize-publico" />
         </div>
         <!-- Con más de un ganador, un campo por lugar (1.er premio, 2.º premio y así): los arma src/ui/premios.ts
              y los rearma cuando cambia la cantidad de ganadores o el idioma. El cuadro de arriba queda como el del
              1.er premio, y con un solo ganador esta caja queda vacía y escondida. -->
         <div class="premio-lugares" id="prize-lugares" hidden></div>
+        <p class="note premio-publico" id="prize-publico" data-i="premioPublico">Esto queda a la vista de todos. No pongas nombres ni direcciones.</p>
         <!-- Si lo escrito no entra entero en lo que se sella, lo dice acá y Sellar la lista no sigue hasta que se acorte. -->
         <p class="note aviso-premio" id="prize-largo" role="status" hidden></p>
         <!-- Un premio escrito como monto (50 USD) avisa que una campaña de empresa se lo paga a quien gana (src/ui/premio-plata.ts).

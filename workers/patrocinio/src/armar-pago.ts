@@ -29,9 +29,9 @@ export const USDC_DE_CIRCLE = new Asset("USDC", EMISOR_USDC);
 export interface VariantePago {
   /** Quién manda: es el origen del pago y, por defecto, quien lo firma. */
   firmante: Keypair;
-  /** Qué se arma: un premio o un retiro. Los dos llevan dos pagos: la persona y el costo. */
+  /** Qué se arma: un premio (un pago) o un retiro (dos pagos: la persona y el costo). */
   forma: FormaDePago;
-  /** La cuenta de cobros, adonde va el costo. */
+  /** La cuenta de cobros, adonde va el costo del retiro. */
   cobros: string;
   /** La red; por defecto la principal. */
   passphrase?: string;
@@ -40,7 +40,7 @@ export interface VariantePago {
   persona?: string;
   /** Lo que llega, con siete decimales; por defecto 3 en el premio y 1 en el retiro. */
   monto?: string;
-  /** El costo, con siete decimales; por defecto 0,50, en el premio y en el retiro. */
+  /** El costo del retiro, con siete decimales; por defecto 0,50. */
   costo?: string;
   /** El sorteo y el puesto de la nota del premio. */
   sorteo?: string;
@@ -87,8 +87,10 @@ function operacionesDe(v: VariantePago): xdr.Operation[] {
     return v.operaciones;
   }
   const persona = v.persona ?? Keypair.random().publicKey();
-  const monto = v.monto ?? (v.forma === "premio" ? "3.0000000" : "1.0000000");
-  return [pagoUsdc(persona, monto), pagoUsdc(v.cobros, v.costo ?? "0.5000000")];
+  if (v.forma === "premio") {
+    return [pagoUsdc(persona, v.monto ?? "3.0000000")];
+  }
+  return [pagoUsdc(persona, v.monto ?? "1.0000000"), pagoUsdc(v.cobros, v.costo ?? "0.5000000")];
 }
 
 /**

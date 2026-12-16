@@ -77,16 +77,14 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgVolverAMirar: "Volver a mirar",
     pgYaPagado: "Este premio ya estaba pagado. No se pagó de nuevo.",
     pgSinConsultaPrevia: "No pudimos mirar en la red si este premio ya está pagado, así que no armamos el pago. Probá otra vez en un momento.",
-    // Pagar desde la cuenta de Google de Tinkazo, con botones: el monto sale del premio o se elige de a un dólar. Cada premio
-    // lleva el costo del envío, el mismo que en una campaña: se dice con el total antes de pagar, y el premio llega entero.
-    pgGoogleVas: "Pagás a {quien}, más {costo} del envío: {total} en total. Te quedan {resto}.",
-    pgGoogleVasSinSaldo: "Pagás a {quien}, más {costo} del envío: {total} en total.",
-    pgGooglePremioChico: "Este premio es menor a 1 dólar digital, lo menos que se manda desde tu cuenta. Podés pagarlo desde otra billetera.",
+    // Pagar desde la cuenta de Google de Tinkazo, con botones: el monto sale del premio o se elige de a un dólar.
+    pgGoogleVas: "Pagás a {quien} y te quedan {resto}.",
+    pgGoogleVasSinSaldo: "Pagás a {quien}",
     pgGooglePagar: "Pagar",
     pgGoogleOtroMonto: "Otro monto",
     pgGoogleMirando: "Revisando que el premio no esté pagado…",
     pgGooglePagando: "Pagando…",
-    pgGoogleNoAlcanza: "Con el envío son {total}. Te faltan {falta} dólares digitales. Tenés {saldo}.",
+    pgGoogleNoAlcanza: "Te faltan {falta} dólares digitales. Tenés {saldo}.",
     pgGoogleCargar: "Cargar dólares digitales",
     pgGoogleNoSalio: "No se pudo pagar. Tus dólares digitales siguen en tu cuenta.",
     pgGoogleNoCoincide: "No se pagó nada: lo que había que aprobar no era este pago. Tus dólares digitales siguen en tu cuenta.",
@@ -172,16 +170,13 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgYaPagado: "This prize was already paid. Nothing was paid again.",
     pgSinConsultaPrevia: "We couldn't check the network to see whether this prize is already paid, so we didn't prepare the payment. Try again in a moment.",
     // Paying from the Tinkazo Google account, with buttons: the amount comes from the prize or is picked one dollar at a time.
-    // Each prize carries the cost of sending it, the same as in a campaign: the total shows before paying, and the prize
-    // arrives whole.
-    pgGoogleVas: "You pay {quien}, plus {costo} to send it: {total} in total. You'll have {resto} left.",
-    pgGoogleVasSinSaldo: "You pay {quien}, plus {costo} to send it: {total} in total.",
-    pgGooglePremioChico: "This prize is under 1 digital dollar, the least your account can send. You can pay it from another wallet.",
+    pgGoogleVas: "You pay {quien} and you'll have {resto} left.",
+    pgGoogleVasSinSaldo: "You pay {quien}",
     pgGooglePagar: "Pay",
     pgGoogleOtroMonto: "Another amount",
     pgGoogleMirando: "Checking the prize isn't paid yet…",
     pgGooglePagando: "Paying…",
-    pgGoogleNoAlcanza: "With sending it comes to {total}. You're {falta} digital dollars short. You have {saldo}.",
+    pgGoogleNoAlcanza: "You're {falta} digital dollars short. You have {saldo}.",
     pgGoogleCargar: "Add digital dollars",
     pgGoogleNoSalio: "The payment didn't go through. Your digital dollars are still in your account.",
     pgGoogleNoCoincide: "Nothing was paid: what came back to approve wasn't this payment. Your digital dollars are still in your account.",

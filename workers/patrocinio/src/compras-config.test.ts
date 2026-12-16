@@ -113,7 +113,7 @@ describe("las variables de la compra con QR", () => {
     expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", PATROCINIO_PERMITIDO: permitido }).patrocinioPermitido).toEqual([]);
     expect(cfg.faltaAltas).toEqual([]);
     // Con la venta cerrada y un pago prendido (los premios en dólares), la lista vale: paga la línea del USDC de las cuentas de Google.
-    expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", ALTAS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido }).patrocinioPermitido).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
+    expect(leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app_1", PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido }).patrocinioPermitido).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
     // Con todas las variables del archivo: la venta por unidad (desde el 13 de diciembre de 2026), y nada se carga ni
     // empieza ninguna compra con QR.
     const fin = mainnet.indexOf("\n[", 1);

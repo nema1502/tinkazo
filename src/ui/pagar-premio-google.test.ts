@@ -37,17 +37,13 @@ vi.mock("./saldo", () => ({ abrirSaldo }));
  */
 
 const cuentaNueva = (): string => Keypair.random().publicKey();
-const [ORG, GANA, OTRA, PAGA, COBROS] = [cuentaNueva(), cuentaNueva(), cuentaNueva(), cuentaNueva(), cuentaNueva()];
+const [ORG, GANA, OTRA, PAGA] = [cuentaNueva(), cuentaNueva(), cuentaNueva(), cuentaNueva()];
 const ACTIVO = { code: "USDC", issuer: Keypair.random().publicKey() };
 const HASH = "ab".repeat(32);
 const XDR = "AAAAAgAAAAArmado";
 const DESDE = 1_800_000_000;
 const NOTA = "tk:premio:777:2";
 const dolares = (n: number): bigint => BigInt(Math.round(n * 10_000_000));
-/** El costo de cada envío de la cuenta que paga sola, el mismo que en una campaña: 0,50 a la cuenta de cobros. */
-const COSTO_ENVIO = { stroops: dolares(0.5), destino: COBROS };
-/** El costo, para las cuentas del contador. */
-const C = COSTO_ENVIO.stroops;
 
 const PEDIDO: PedidoDePago = { red: "mainnet", raffleId: "777", puesto: 2, destino: GANA, activo: ACTIVO, monto: "50", desde: DESDE };
 const PAGADO: LecturaDePago = { tipo: "pagado", hash: HASH, monto: "50.0000000", cuando: DESDE + 60, de: ORG };
@@ -93,7 +89,7 @@ function armar(o: Opciones = {}): Armado {
     return o.saldo === undefined ? dolares(100) : o.saldo;
   });
   const cargar = vi.fn();
-  const sola: PagoSolo = { costo: COSTO_ENVIO, saldo, pagar, ...(o.enCamino ? { enCamino: o.enCamino } : {}) };
+  const sola: PagoSolo = { saldo, pagar, ...(o.enCamino ? { enCamino: o.enCamino } : {}) };
   const billetera: Billetera = {
     direccion: ORG,
     firmaAdentro: o.firmaAdentro ?? true,
@@ -138,40 +134,36 @@ describe("el monto con botones", () => {
     expect(montoFijoDelPremio("Beca de 12.25 USDC")).toBe(dolares(12.25));
   });
 
-  it("el contador no baja de un dólar ni pasa de lo que alcanza pagando también el costo del envío", () => {
-    expect(deAUnDolarSolo(dolares(1), -1, dolares(10), C)).toBe(dolares(1));
-    expect(deAUnDolarSolo(dolares(1), 1, dolares(10), C)).toBe(dolares(2));
-    expect(deAUnDolarSolo(dolares(9), 1, dolares(10), C)).toBe(dolares(9.5));
-    expect(deAUnDolarSolo(dolares(9.5), 1, dolares(10), C)).toBe(dolares(9.5));
-    expect(limitesDelContador(dolares(10), C)).toEqual({ piso: dolares(1), techo: dolares(9.5) });
+  it("el contador no baja de un dólar ni pasa del saldo", () => {
+    expect(deAUnDolarSolo(dolares(1), -1, dolares(10))).toBe(dolares(1));
+    expect(deAUnDolarSolo(dolares(1), 1, dolares(10))).toBe(dolares(2));
+    expect(deAUnDolarSolo(dolares(9.5), 1, dolares(10))).toBe(dolares(10));
+    expect(deAUnDolarSolo(dolares(10), 1, dolares(10))).toBe(dolares(10));
   });
 
-  it("con menos de un dólar más el costo en la cuenta, el contador queda en un dólar, lo menos que llega con un envío", () => {
-    expect(limitesDelContador(dolares(1.4), C)).toEqual({ piso: dolares(1), techo: dolares(1) });
-    expect(limitesDelContador(dolares(0.4), C)).toEqual({ piso: dolares(1), techo: dolares(1) });
-    expect(deAUnDolarSolo(dolares(1), -1, dolares(0.4), C)).toBe(dolares(1));
-    expect(acotarMonto(dolares(5), dolares(0.4), C)).toBe(dolares(1));
-    // Con un dólar y el costo justos, el dólar se puede pagar.
-    expect(limitesDelContador(dolares(1.5), C)).toEqual({ piso: dolares(1), techo: dolares(1) });
+  it("con menos de un dólar en la cuenta, el contador marca lo que hay", () => {
+    expect(limitesDelContador(dolares(0.4))).toEqual({ piso: dolares(0.4), techo: dolares(0.4) });
+    expect(deAUnDolarSolo(dolares(1), -1, dolares(0.4))).toBe(dolares(0.4));
+    expect(acotarMonto(dolares(5), dolares(0.4))).toBe(dolares(0.4));
   });
 
   it("con la cuenta vacía, el contador queda en un dólar para poder decir cuánto falta", () => {
-    expect(limitesDelContador(0n, C)).toEqual({ piso: dolares(1), techo: dolares(1) });
-    expect(deAUnDolarSolo(dolares(1), 1, 0n, C)).toBe(dolares(1));
+    expect(limitesDelContador(0n)).toEqual({ piso: dolares(1), techo: dolares(1) });
+    expect(deAUnDolarSolo(dolares(1), 1, 0n)).toBe(dolares(1));
   });
 
   it("sin saber el saldo, el contador sube sin pasar de un tope", () => {
-    expect(deAUnDolarSolo(dolares(1), 1, null, C)).toBe(dolares(2));
-    expect(limitesDelContador(null, C).techo).toBe(dolares(1_000_000));
-    expect(acotarMonto(dolares(2_000_000), null, C)).toBe(dolares(1_000_000));
+    expect(deAUnDolarSolo(dolares(1), 1, null)).toBe(dolares(2));
+    expect(limitesDelContador(null).techo).toBe(dolares(1_000_000));
+    expect(acotarMonto(dolares(2_000_000), null)).toBe(dolares(1_000_000));
   });
 
-  it("al pasar a otro monto, el contador arranca en los dólares enteros del monto fijo, o en uno, sin pasar de lo que alcanza", () => {
-    expect(arranqueDelContador(dolares(50), dolares(100), C)).toBe(dolares(50));
-    expect(arranqueDelContador(dolares(12.5), dolares(100), C)).toBe(dolares(12));
-    expect(arranqueDelContador(dolares(50), dolares(20), C)).toBe(dolares(19.5));
-    expect(arranqueDelContador(dolares(0.5), dolares(100), C)).toBe(dolares(1));
-    expect(arranqueDelContador(null, dolares(100), C)).toBe(dolares(1));
+  it("al pasar a otro monto, el contador arranca en los dólares enteros del monto fijo, o en uno", () => {
+    expect(arranqueDelContador(dolares(50), dolares(100))).toBe(dolares(50));
+    expect(arranqueDelContador(dolares(12.5), dolares(100))).toBe(dolares(12));
+    expect(arranqueDelContador(dolares(50), dolares(20))).toBe(dolares(20));
+    expect(arranqueDelContador(dolares(0.5), dolares(100))).toBe(dolares(1));
+    expect(arranqueDelContador(null, dolares(100))).toBe(dolares(1));
   });
 
   it("el monto sale con siete decimales y se lee con el idioma de ahora", () => {
@@ -198,7 +190,6 @@ describe("los pasos de un pago con la cuenta que paga sola", () => {
       monto: "50.0000000",
       raffleId: "777",
       puesto: 2,
-      costo: COSTO_ENVIO,
     });
     expect(a.pagar).toHaveBeenCalledWith(XDR, { cuenta: ORG, destino: GANA, monto: "50.0000000", nota: NOTA });
     expect(a.firmar).not.toHaveBeenCalled();
@@ -253,26 +244,6 @@ describe("los pasos de un pago con la cuenta que paga sola", () => {
     expect(await pagarUnPremio(lanza.deps, PEDIDO)).toMatchObject({ tipo: "sin-respuesta", busqueda: busca });
   });
 
-  it("con la cuenta, un premio de menos de 1 dólar digital no se arma ni se mira la red: lo menos que llega con un envío", async () => {
-    for (const monto of ["0.5", "0.9999999"]) {
-      const a = armar();
-      expect(await pagarUnPremio(a.deps, { ...PEDIDO, monto }), monto).toEqual({ tipo: "premio-chico" });
-      expect(a.buscar).not.toHaveBeenCalled();
-      expect(a.preparar).not.toHaveBeenCalled();
-      expect(a.pagar).not.toHaveBeenCalled();
-    }
-    // Un dólar justo sí.
-    expect((await pagarUnPremio(armar().deps, { ...PEDIDO, monto: "1" })).tipo).toBe("listo");
-  });
-
-  it("un premio chico se puede pagar desde otra billetera, sin costo", async () => {
-    const a = armar();
-    const r = await pagarUnPremio(a.deps, { ...PEDIDO, monto: "0.5", afuera: true, cuentaQuePaga: PAGA });
-    expect(r).toMatchObject({ tipo: "afuera", origen: PAGA });
-    expect(a.preparar.mock.calls[0]?.[0]).toMatchObject({ monto: "0.5000000" });
-    expect(a.preparar.mock.calls[0]?.[0].costo).toBeUndefined();
-  });
-
   it("un monto que no vale no llega a la red", async () => {
     for (const monto of ["", "0", "abc", "1.23456789"]) {
       const a = armar();
@@ -281,12 +252,11 @@ describe("los pasos de un pago con la cuenta que paga sola", () => {
     }
   });
 
-  it("con otra billetera arma el pago para aprobarlo afuera, de la cuenta que se eligió, sin costo, y no paga con la cuenta que paga sola", async () => {
+  it("con otra billetera arma el pago para aprobarlo afuera, de la cuenta que se eligió, y no paga con la cuenta que paga sola", async () => {
     const a = armar();
     const r = await pagarUnPremio(a.deps, { ...PEDIDO, afuera: true, cuentaQuePaga: PAGA });
     expect(r).toEqual({ tipo: "afuera", xdr: XDR, nota: NOTA, origen: PAGA });
     expect(a.preparar.mock.calls[0]?.[0].origen).toBe(PAGA);
-    expect(a.preparar.mock.calls[0]?.[0].costo).toBeUndefined();
     expect(a.pagar).not.toHaveBeenCalled();
     expect(a.firmar).not.toHaveBeenCalled();
   });
@@ -319,8 +289,6 @@ describe("lo que se le dice a la persona", () => {
     { tipo: "no-firmado" },
     { tipo: "sin-respuesta", busqueda },
     { tipo: "no-se-puede", motivo: "origen-sin-saldo", saldo: "12.5000000" },
-    { tipo: "no-se-puede", motivo: "sin-cobro" },
-    { tipo: "premio-chico" },
   ];
 
   it("cada resultado tiene su texto en español y en inglés, con la cuenta que paga sola y sin ella, sin variables sin reemplazar", () => {
@@ -353,20 +321,10 @@ describe("lo que se le dice a la persona", () => {
     expect(m.clave).toBe("pgGoogleNoAlcanza");
     expect(m.vars).toMatchObject({ saldo: "12,50", monto: "50,00", falta: "37,50" });
     expect(m.cargar).toBe(true);
-    // Con el costo del envío, lo que falta es sobre el total: el premio más el costo.
-    const conCosto = mensajeDe(sin, { quien: "x", red: "mainnet", monto: "50", google: true, costo: C });
-    expect(conCosto.vars).toMatchObject({ saldo: "12,50", monto: "50,00", costo: "0,50", total: "50,50", falta: "38,00" });
     // Sin la cuenta que paga sola, el texto de siempre y sin cargar.
     const otra = mensajeDe(sin, { quien: "x", red: "mainnet", monto: "50" });
     expect(otra.clave).toBe("pgSinSaldo");
     expect(otra.cargar).toBe(false);
-  });
-
-  it("si la cuenta del costo no puede recibirlo, ahora no se puede pagar con la cuenta, y no se ofrece cargar", () => {
-    const m = mensajeDe({ tipo: "no-se-puede", motivo: "sin-cobro" }, { quien: "x", red: "mainnet", monto: "50", google: true });
-    expect(m.clave).toBe("pgGoogleAhoraNo");
-    expect(m.cargar).toBe(false);
-    expect(mensajeDe({ tipo: "premio-chico" }, { quien: "x", red: "mainnet", monto: "0.5", google: true }).clave).toBe("pgGooglePremioChico");
   });
 
   it("cargar se ofrece cuando falta algo de la cuenta que paga, no cuando falta de quien ganó", () => {
@@ -454,8 +412,8 @@ const vaciar = async (): Promise<void> => {
 /** Espera a que el formulario se arme para la cuenta que paga sola y lea su saldo. */
 const lista = async (caja: HTMLElement): Promise<void> => {
   // Con un pago de este premio en camino, el aviso ocupa el lugar de la línea de la plata.
-  await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toMatch(/Pagás a|en camino|menor a 1 dólar/));
-  await vi.waitFor(() => expect(texto(caja, ".gan-explica") + falta(caja)).toMatch(/Te quedan|Te faltan|en camino|menor a 1 dólar/));
+  await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toMatch(/Pagás a|en camino/));
+  await vi.waitFor(() => expect(texto(caja, ".gan-explica") + falta(caja)).toMatch(/te quedan|Te faltan|en camino/));
 };
 
 describe("sin la cuenta que paga sola", () => {
@@ -488,7 +446,7 @@ describe("con un monto claro en el texto del premio", () => {
     const { caja } = abrir(armar());
     await lista(caja);
     expect(texto(caja, ".gan-monto-grande")).toBe("50,00 dólares digitales");
-    expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete, más 0,50 del envío: 50,50 en total. Te quedan 49,50 dólares digitales.");
+    expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete y te quedan 50,00 dólares digitales.");
     expect(visible(q(caja, ".gan-contador"))).toBe(false);
     // El único campo de texto es el de otra billetera, plegado: el monto no se escribe.
     const campos = [...caja.querySelectorAll("input")];
@@ -606,7 +564,7 @@ describe("sin un monto claro en el texto del premio", () => {
     mas.click();
     mas.click();
     expect(contador(caja)).toBe("3,00 dólares digitales");
-    expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete, más 0,50 del envío: 3,50 en total. Te quedan 96,50 dólares digitales.");
+    expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete y te quedan 97,00 dólares digitales.");
     menos.click();
     expect(contador(caja)).toBe("2,00 dólares digitales");
     menos.click();
@@ -618,7 +576,7 @@ describe("sin un monto claro en el texto del premio", () => {
     expect(dep.pagar.mock.calls[0]?.[1].monto).toBe("2.0000000");
   });
 
-  it("no pasa de lo que alcanza con el costo: con 3 dólares, el último es 2,50, y el total son los 3", async () => {
+  it("no pasa del saldo: con 3 dólares, el tercero es el último", async () => {
     const dep = armar({ saldo: dolares(3) });
     const { caja, form } = abrir(dep, sinMonto);
     await lista(caja);
@@ -626,22 +584,19 @@ describe("sin un monto claro en el texto del premio", () => {
     mas.click();
     mas.click();
     mas.click();
-    expect(contador(caja)).toBe("2,50 dólares digitales");
+    expect(contador(caja)).toBe("3,00 dólares digitales");
     expect(mas.disabled).toBe(true);
-    expect(texto(caja, ".gan-explica")).toContain("3,00 en total. Te quedan 0,00 dólares digitales.");
+    expect(texto(caja, ".gan-explica")).toContain("te quedan 0,00 dólares digitales.");
     enviar(form);
     await vi.waitFor(() => expect(mensaje(caja)).toBe("Listo, el pago salió."));
-    expect(dep.pagar.mock.calls[0]?.[1].monto).toBe("2.5000000");
+    expect(dep.pagar.mock.calls[0]?.[1].monto).toBe("3.0000000");
   });
 
-  it("con menos de un dólar más el costo en la cuenta, el contador queda en un dólar y dice cuánto falta", async () => {
+  it("con menos de un dólar en la cuenta, el contador marca lo que hay", async () => {
     const { caja } = abrir(armar({ saldo: dolares(0.4) }), sinMonto);
-    await vi.waitFor(() => expect(falta(caja)).toBe("Con el envío son 1,50. Te faltan 1,10 dólares digitales. Tenés 0,40."));
-    expect(contador(caja)).toBe("1,00 dólares digitales");
+    await vi.waitFor(() => expect(contador(caja)).toBe("0,40 dólares digitales"));
     expect((botonCon(caja, "Un dólar más") as HTMLButtonElement).disabled).toBe(true);
     expect((botonCon(caja, "Un dólar menos") as HTMLButtonElement).disabled).toBe(true);
-    expect(visible(principal(caja))).toBe(false);
-    expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(true);
   });
 });
 
@@ -673,37 +628,6 @@ describe("con un premio por lugar", () => {
   });
 });
 
-describe("un premio de menos de 1 dólar digital", () => {
-  it("se ve, dice que con la cuenta no se manda y deja pagarlo desde otra billetera: sin Pagar, sin Cargar y sin pagar nada", async () => {
-    const dep = armar();
-    const { caja, form } = abrir(dep, { premio: "Beca de 0,50 USDC" });
-    await lista(caja);
-    expect(texto(caja, ".gan-monto-grande")).toBe("0,50 dólares digitales");
-    expect(texto(caja, ".gan-explica")).toBe(TEXTOS_PAGOS.es.pgGooglePremioChico);
-    expect(visible(principal(caja))).toBe(false);
-    expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(false);
-    expect(visible(q(caja, ".gan-falta"))).toBe(false);
-    expect(visible(q(caja, ".gan-otra"))).toBe(true);
-    // Un Enter igual no paga: lo frena la regla de la cuenta antes de mirar la red.
-    enviar(form);
-    await vi.waitFor(() => expect(mensaje(caja)).toBe(TEXTOS_PAGOS.es.pgGooglePremioChico));
-    expect(dep.buscar).not.toHaveBeenCalled();
-    expect(dep.pagar).not.toHaveBeenCalled();
-  });
-
-  it("desde otra billetera se arma por ese monto y sin costo", async () => {
-    const dep = armar();
-    const { caja } = abrir(dep, { premio: "Beca de 0,50 USDC" });
-    await lista(caja);
-    q<HTMLInputElement>(caja, "details.gan-otra input").value = PAGA;
-    q<HTMLButtonElement>(caja, "details.gan-otra button").click();
-    await vi.waitFor(() => expect(dep.preparar).toHaveBeenCalledTimes(1));
-    expect(dep.preparar.mock.calls[0]?.[0]).toMatchObject({ origen: PAGA, monto: "0.5000000" });
-    expect(dep.preparar.mock.calls[0]?.[0].costo).toBeUndefined();
-    expect(dep.pagar).not.toHaveBeenCalled();
-  });
-});
-
 describe("Otro monto", () => {
   it("pasa del monto fijo al contador, desde los dólares enteros del monto, por si el texto del premio se leyó mal", async () => {
     const dep = armar();
@@ -721,11 +645,11 @@ describe("Otro monto", () => {
     expect(dep.pagar.mock.calls[0]?.[1].monto).toBe("49.0000000");
   });
 
-  it("si el monto del premio es más que el saldo, el contador arranca en lo que alcanza con el costo y deja pagar", async () => {
+  it("si el monto del premio es más que el saldo, el contador arranca en lo que hay y deja pagar", async () => {
     const { caja } = abrir(armar({ saldo: dolares(20) }));
     await vi.waitFor(() => expect(falta(caja)).toContain("Tenés 20,00."));
     (botonCon(caja, "Otro monto") as HTMLButtonElement).click();
-    expect(contador(caja)).toBe("19,50 dólares digitales");
+    expect(contador(caja)).toBe("20,00 dólares digitales");
     expect(visible(principal(caja))).toBe(true);
     expect(visible(q(caja, ".gan-falta"))).toBe(false);
     expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(false);
@@ -735,7 +659,7 @@ describe("Otro monto", () => {
 describe("el saldo y lo que falta", () => {
   it("si no alcanza, dice cuánto falta, esconde Pagar y deja una sola principal: cargar dólares digitales", async () => {
     const { caja } = abrir(armar({ saldo: dolares(12.5) }));
-    await vi.waitFor(() => expect(falta(caja)).toBe("Con el envío son 50,50. Te faltan 38,00 dólares digitales. Tenés 12,50."));
+    await vi.waitFor(() => expect(falta(caja)).toBe("Te faltan 37,50 dólares digitales. Tenés 12,50."));
     expect(visible(principal(caja))).toBe(false);
     expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(true);
     expect(visible(q(caja, ".gan-explica"))).toBe(false);
@@ -755,7 +679,7 @@ describe("el saldo y lo que falta", () => {
     await vi.waitFor(() => expect(visible(principal(caja))).toBe(true));
     expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(false);
     expect(visible(q(caja, ".gan-falta"))).toBe(false);
-    expect(texto(caja, ".gan-explica")).toContain("Te quedan 49,50 dólares digitales.");
+    expect(texto(caja, ".gan-explica")).toContain("te quedan 50,00 dólares digitales.");
     expect(dep.saldo).toHaveBeenCalledTimes(2);
   });
 
@@ -766,17 +690,17 @@ describe("el saldo y lo que falta", () => {
     expect(abrirSaldo).toHaveBeenCalledWith({ address: ORG }, {}, { vista: "traer", alCerrar, vigilar: true });
   });
 
-  it("con la cuenta en cero y sin monto claro, dice que falta un dólar y el costo", async () => {
+  it("con la cuenta en cero y sin monto claro, dice que falta un dólar", async () => {
     const { caja } = abrir(armar({ saldo: 0n }), { premio: "Una polera" });
-    await vi.waitFor(() => expect(falta(caja)).toBe("Con el envío son 1,50. Te faltan 1,50 dólares digitales. Tenés 0,00."));
+    await vi.waitFor(() => expect(falta(caja)).toBe("Te faltan 1,00 dólares digitales. Tenés 0,00."));
     expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(true);
     expect(visible(principal(caja))).toBe(false);
   });
 
-  it("con el saldo justo para el monto y el costo, deja pagar y dice que quedan cero", async () => {
-    const dep = armar({ saldo: dolares(50.5) });
+  it("con el saldo justo para el monto, deja pagar y dice que quedan cero", async () => {
+    const dep = armar({ saldo: dolares(50) });
     const { caja, form } = abrir(dep);
-    await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toContain("Te quedan 0,00 dólares digitales."));
+    await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toContain("te quedan 0,00 dólares digitales."));
     expect(visible(principal(caja))).toBe(true);
     expect(visible(q(caja, ".gan-falta"))).toBe(false);
     expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(false);
@@ -785,35 +709,35 @@ describe("el saldo y lo que falta", () => {
     expect(dep.pagar.mock.calls[0]?.[1].monto).toBe("50.0000000");
   });
 
-  it("con un stroop menos que el monto y el costo, no deja pagar y dice cuánto falta, sin redondear", async () => {
-    const dep = armar({ saldo: dolares(50.5) - 1n });
+  it("con un stroop menos que el monto, no deja pagar y dice cuánto falta, sin redondear", async () => {
+    const dep = armar({ saldo: dolares(50) - 1n });
     const { caja } = abrir(dep);
-    const dice = "Con el envío son 50,50. Te faltan 0,0000001 dólares digitales. Tenés 50,4999999.";
+    const dice = "Te faltan 0,0000001 dólares digitales. Tenés 49,9999999.";
     await vi.waitFor(() => expect(falta(caja)).toBe(dice));
     expect(visible(principal(caja))).toBe(false);
     expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(true);
     expect(dep.pagar).not.toHaveBeenCalled();
   });
 
-  it("con un saldo que no es de dólares enteros, el contador llega justo a lo que alcanza con el costo y paga exactamente eso", async () => {
-    const dep = armar({ saldo: dolares(2.75) });
+  it("con un saldo que no es de dólares enteros, el contador llega justo al saldo y paga exactamente eso", async () => {
+    const dep = armar({ saldo: dolares(2.5) });
     const { caja, form } = abrir(dep, { premio: "Una polera" });
     await lista(caja);
     const mas = botonCon(caja, "Un dólar más") as HTMLButtonElement;
     mas.click();
     mas.click();
-    expect(contador(caja)).toBe("2,25 dólares digitales");
+    expect(contador(caja)).toBe("2,50 dólares digitales");
     expect(mas.disabled).toBe(true);
-    expect(texto(caja, ".gan-explica")).toContain("2,75 en total. Te quedan 0,00 dólares digitales.");
+    expect(texto(caja, ".gan-explica")).toContain("te quedan 0,00 dólares digitales.");
     enviar(form);
     await vi.waitFor(() => expect(mensaje(caja)).toBe("Listo, el pago salió."));
-    expect(dep.pagar.mock.calls[0]?.[1].monto).toBe("2.2500000");
+    expect(dep.pagar.mock.calls[0]?.[1].monto).toBe("2.5000000");
   });
 
   it("si no se puede leer el saldo, no inventa lo que queda: deja pagar y la red revisa", async () => {
     const dep = armar({ saldo: null });
     const { caja, form } = abrir(dep);
-    await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete, más 0,50 del envío: 50,50 en total."));
+    await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete"));
     await vi.waitFor(() => expect(dep.saldo).toHaveBeenCalled());
     expect(visible(principal(caja))).toBe(true);
     enviar(form);
@@ -824,7 +748,7 @@ describe("el saldo y lo que falta", () => {
     const dep = armar({ saldo: () => Promise.reject(new Error("sin red")) });
     const { caja } = abrir(dep);
     await vi.waitFor(() => expect(dep.saldo).toHaveBeenCalled());
-    await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete, más 0,50 del envío: 50,50 en total."));
+    await vi.waitFor(() => expect(texto(caja, ".gan-explica")).toBe("Pagás a Equipo Cohete"));
     expect(visible(principal(caja))).toBe(true);
   });
 
@@ -833,7 +757,7 @@ describe("el saldo y lo que falta", () => {
     const { caja, form } = abrir(dep);
     await lista(caja);
     enviar(form);
-    await vi.waitFor(() => expect(falta(caja)).toBe("Con el envío son 50,50. Te faltan 40,50 dólares digitales. Tenés 10,00."));
+    await vi.waitFor(() => expect(falta(caja)).toBe("Te faltan 40,00 dólares digitales. Tenés 10,00."));
     expect(visible(botonCon(caja, "Cargar dólares digitales"))).toBe(true);
     expect(visible(principal(caja))).toBe(false);
     expect(dep.pagar).not.toHaveBeenCalled();
@@ -1213,7 +1137,7 @@ describe("en inglés", () => {
     (botonCon(caja, "Un dólar más") as HTMLButtonElement).click();
     setLang("en");
     expect(contador(caja)).toBe("51.00 digital dollars");
-    expect(texto(caja, ".gan-explica")).toBe("You pay Equipo Cohete, plus 0.50 to send it: 51.50 in total. You'll have 48.50 digital dollars left.");
+    expect(texto(caja, ".gan-explica")).toBe("You pay Equipo Cohete and you'll have 49.00 digital dollars left.");
     expect(principal(caja).textContent).toBe("Pay");
     expect(botonCon(caja, "One dollar more")).toBeDefined();
     expect(caja.querySelector("details.gan-otra summary")?.textContent).toBe("Pay from another wallet");
@@ -1222,7 +1146,7 @@ describe("en inglés", () => {
   it("si no alcanza, lo dice en inglés con los números como se leen allá", async () => {
     setLang("en");
     const { caja } = abrir(armar({ saldo: dolares(12.5) }));
-    await vi.waitFor(() => expect(falta(caja)).toBe("With sending it comes to 50.50. You're 38.00 digital dollars short. You have 12.50."));
+    await vi.waitFor(() => expect(falta(caja)).toBe("You're 37.50 digital dollars short. You have 12.50."));
     expect(visible(botonCon(caja, "Add digital dollars"))).toBe(true);
   });
 

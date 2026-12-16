@@ -4,7 +4,7 @@
  * El portero paga la comisión de un premio y de un retiro sin simular nada: el RPC simula contratos y no pagos clásicos. En su
  * lugar mira las cuentas en Horizon y comprueba lo que haría fallar a la red: que la cuenta que paga tenga la línea del USDC
  * de Circle, autorizada y con saldo libre para todo lo que sale, y que cada destino exista, tenga su línea autorizada y lugar
- * para lo que recibe. Un pago que la red rechaza al aplicarlo le cuesta la comisión al portero y no trae su costo.
+ * para lo que recibe. Un pago que la red rechaza al aplicarlo le cuesta la comisión al portero y no trae el costo del retiro.
  *
  * Falla cerrada: si Horizon no contesta bien (un 5xx, un 429, el tiempo agotado, una respuesta sin saldos, una redirección o
  * una cuenta mal escrita), no se afirma nada y quien llama no paga ni reserva. Lo que Horizon dice que fallaría (`fallaria`)
@@ -22,7 +22,7 @@ export type PedirHorizon = (ruta: string, init?: RequestInit) => Promise<Respons
 
 /** Lo más que se espera a Horizon por cada cuenta, en ms. */
 export const ESPERA_CUENTA_MS = 8_000;
-/** Cuánto se guarda la lectura de la cuenta de cobros, en ms: todos los premios y retiros la miran y no hay que pedirla cada vez. */
+/** Cuánto se guarda la lectura de la cuenta de cobros, en ms: todos los retiros la miran y no hay que pedirla cada vez. */
 export const GUARDA_COBROS_MS = 60_000;
 /** La nota que lleva un retiro cuando la persona no pidió ninguna. Un destino que pide nota no la acepta como suya. */
 export const NOTA_FIJA_DE_RETIRO = "tkz-retiro";
@@ -83,16 +83,16 @@ interface CuentaMirada {
 type LecturaDeCuenta = { tipo: "existe"; cuenta: CuentaMirada } | { tipo: "no-existe" } | { tipo: "red" };
 
 /**
- * Lo que recuerda la mirada entre un pedido y otro: la lectura de la cuenta de cobros, que está en todos los premios y los
- * retiros. La guarda `GUARDA_COBROS_MS`, así un pago hace dos pedidos a Horizon y no tres, y no compite con la lectura de
- * los cobros por el límite de Horizon sobre la misma cuenta. Una lectura que falló no se guarda. Vive en la memoria del objeto.
+ * Lo que recuerda la mirada entre un pedido y otro: la lectura de la cuenta de cobros, que está en todos los retiros. La
+ * guarda `GUARDA_COBROS_MS`, así un retiro hace dos pedidos a Horizon y no tres, y no compite con la lectura de los cobros por
+ * el límite de Horizon sobre la misma cuenta. Una lectura que falló no se guarda. Vive en la memoria del objeto.
  */
 export interface MemoriaDeHorizon {
   /** La cuenta que se guarda, o null si no hay (un portero sin cuenta de cobros). */
   readonly cuentaGuardada: string | null;
   readonly reloj: () => number;
   guardada: { ms: number; cuenta: CuentaMirada } | null;
-  /** La lectura que está en camino: dos pagos a la vez esperan la misma. */
+  /** La lectura que está en camino: dos retiros a la vez esperan la misma. */
   enCurso: Promise<LecturaDeCuenta> | null;
 }
 

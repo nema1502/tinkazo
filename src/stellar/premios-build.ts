@@ -134,29 +134,14 @@ export function problemasDelRetiro(env: Record<string, string | undefined>, opci
 }
 
 /**
- * Lo que el build avisa y no frena, sin los valores de las variables:
- *
- * - El costo puesto sin la cuenta. El sitio sale y no cobra nada ni dice nada del costo, que es lo que se pidió, pero queda
- *   dicho en la bitácora para que no pase por olvido.
- * - Pagar con Google (`VITE_PAGAR_CON_GOOGLE=1`) sin el costo cobrado de verdad. El pago de un premio con la cuenta de
- *   Google lleva el mismo costo que el retiro, y el portero no paga un premio sin él: la cuenta no paga premios sola y queda
- *   el pago desde otra billetera. No frena porque el sitio sigue andando, y queda dicho.
+ * Lo que el build avisa y no frena: el costo puesto sin la cuenta. El sitio sale y no cobra nada ni dice nada del costo,
+ * que es lo que se pidió, pero queda dicho en la bitácora para que no pase por olvido. Sin los valores de las variables.
  */
 export function avisosDelRetiro(env: Record<string, string | undefined>): string[] {
-  const avisos: string[] = [];
   const costo = leerElCosto(env.VITE_RETIRO_COSTO);
-  const cuenta = leerLaCuenta(env.VITE_RETIRO_CUENTA);
-  const seCobra = costo.tipo === "valido" && costo.stroops > 0n;
-  if (seCobra && cuenta.tipo === "vacia") {
-    avisos.push("VITE_RETIRO_COSTO está puesta sin VITE_RETIRO_CUENTA: no se cobra nada y el sitio no dice nada del costo.");
-  }
-  if (env.VITE_PAGAR_CON_GOOGLE === "1" && !(seCobra && cuenta.tipo === "valida")) {
-    avisos.push(
-      "VITE_PAGAR_CON_GOOGLE=1 sin VITE_RETIRO_COSTO y VITE_RETIRO_CUENTA: el pago de un premio lleva el costo del envío y el " +
-        "portero no lo paga sin él, así que la cuenta de Google no paga premios sola. Queda el pago desde otra billetera.",
-    );
-  }
-  return avisos;
+  const sinCuenta = leerLaCuenta(env.VITE_RETIRO_CUENTA).tipo === "vacia";
+  if (costo.tipo !== "valido" || costo.stroops === 0n || !sinCuenta) return [];
+  return ["VITE_RETIRO_COSTO está puesta sin VITE_RETIRO_CUENTA: no se cobra nada y el sitio no dice nada del costo."];
 }
 
 /**

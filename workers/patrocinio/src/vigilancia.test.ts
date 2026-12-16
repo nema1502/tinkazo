@@ -25,9 +25,6 @@ function pollarCon(responder: (url: URL) => Response) {
   return { p, llamadas, anotado };
 }
 
-/** El pago de un premio prendido de verdad: con la cuenta de cobros y el costo, que pide como el retiro. */
-const premioConCosto = () => ({ PAGOS_PREMIO: "1", CUENTA_COBROS: Keypair.random().publicKey(), COSTO_RETIRO: "0.50" });
-
 describe("contarFirmas: las firmas cobradas en los movimientos", () => {
   const desde = T0 - DIA_MS;
 
@@ -176,7 +173,7 @@ describe("PuertaAltas.vigilancia, para /v1/patrocinio/estado", () => {
 
   it("con la venta cerrada y los pagos prendidos, la vigilancia acepta la lista; con todo cerrado, espera todo apagado", async () => {
     const permitido = "sponsor_trustlines,sponsor_transfer_cosigned";
-    const conPagos = montarAltas({ ...premioConCosto(), PATROCINIO_PERMITIDO: permitido });
+    const conPagos = montarAltas({ PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido });
     conPagos.pm.patrocinio = { sponsor_trustlines: true, sponsor_transfer_cosigned: false, sponsor_all_contracts: false };
     expect(await conPagos.puerta.vigilancia()).toMatchObject({
       patrocinioPollar: {
@@ -209,7 +206,7 @@ describe("PuertaAltas.vigilancia, para /v1/patrocinio/estado", () => {
       patrocinioPollar: { esperado: true, prendidos: [], aceptados: ["sponsor_trustlines"], motivo: "venta" },
     });
     // Venta y pagos, con las dos banderas permitidas prendidas.
-    const ambos = montarAltas({ CARGAS: "1", ...premioConCosto(), PATROCINIO_PERMITIDO: permitido });
+    const ambos = montarAltas({ CARGAS: "1", PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido });
     ambos.pm.patrocinio = { sponsor_trustlines: true, sponsor_transfer_cosigned: true, sponsor_all_contracts: false };
     expect(await ambos.puerta.vigilancia()).toMatchObject({
       patrocinioPollar: {
@@ -221,7 +218,7 @@ describe("PuertaAltas.vigilancia, para /v1/patrocinio/estado", () => {
     });
     expect(ambos.anotado.filter(([e]) => e === "error-patrocinio")).toEqual([]);
     // Permitidas, pero todas apagadas: los dos campos no salen.
-    const apagadas = montarAltas({ CARGAS: "1", ...premioConCosto(), PATROCINIO_PERMITIDO: permitido });
+    const apagadas = montarAltas({ CARGAS: "1", PAGOS_PREMIO: "1", PATROCINIO_PERMITIDO: permitido });
     apagadas.pm.patrocinio = { sponsor_trustlines: false, sponsor_transfer_cosigned: false, sponsor_all_contracts: false };
     const vigilancia = await apagadas.puerta.vigilancia();
     expect(vigilancia.patrocinioPollar).toEqual({ esperado: true, prendidos: [] });

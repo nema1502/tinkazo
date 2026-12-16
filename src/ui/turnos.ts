@@ -3,7 +3,7 @@ import { modesVisible, requestedMode } from "../modos/bandera";
 import { isSecretSantaPrize, noHaySecreto, secretPrize } from "../modos/amigo";
 import { isTurnPrize, turnPrize } from "../modos/turnos";
 import { repetidos } from "../buscar";
-import { canonicalList } from "../protocol/canonical";
+import { nombresSinJuntar } from "./cuidado-lista";
 import { nombreDePersona } from "../participaciones";
 import { topeDeGanadores } from "../stellar/config";
 import { fijarGanadores, ponerGanadores } from "./ganadores";
@@ -90,7 +90,9 @@ export function amigoRepetido(names: readonly string[]): string | null {
  */
 export function amigoRepetidoEnElCuadro(): string | null {
   const cuadro = $id<HTMLTextAreaElement>("ta");
-  return cuadro ? amigoRepetido(canonicalList(cuadro.value)) : null;
+  // Sin juntar los que están escritos exactamente igual: la lista canónica deja uno solo, y la otra persona se quedaba sin
+  // enlace y sin quien le regale.
+  return cuadro ? amigoRepetido(nombresSinJuntar(cuadro.value)) : null;
 }
 
 /** El nombre por defecto del modo elegido, en el idioma de ahora. */

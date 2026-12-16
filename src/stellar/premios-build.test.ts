@@ -219,19 +219,6 @@ describe("el costo del retiro: lo que el build avisa y no frena", () => {
     expect(avisosDelRetiro(COMPLETO)).toEqual([]);
     expect(avisosDelRetiro({ VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: "hola" })).toEqual([]);
   });
-
-  it("pagar con Google sin el costo cobrado de verdad avisa que la cuenta no paga premios sola, sin valores", () => {
-    for (const env of [{}, { VITE_RETIRO_COSTO: "0" }, { VITE_RETIRO_COSTO: "0.50" }, { VITE_RETIRO_CUENTA: COBROS }]) {
-      const avisos = avisosDelRetiro({ ...env, VITE_PAGAR_CON_GOOGLE: "1" });
-      const delPremio = avisos.filter((a) => a.includes("VITE_PAGAR_CON_GOOGLE=1"));
-      expect(delPremio, JSON.stringify(env)).toHaveLength(1);
-      expect(delPremio[0]).toContain("la cuenta de Google no paga premios sola");
-      expect(delPremio[0]).not.toMatch(/0[.,]50|GDALL/);
-    }
-    // Con el costo y la cuenta, o sin pagar con Google, no avisa nada del premio.
-    expect(avisosDelRetiro({ ...COMPLETO, VITE_PAGAR_CON_GOOGLE: "1" })).toEqual([]);
-    expect(avisosDelRetiro({ VITE_PAGAR_CON_GOOGLE: "0" })).toEqual([]);
-  });
 });
 
 /**

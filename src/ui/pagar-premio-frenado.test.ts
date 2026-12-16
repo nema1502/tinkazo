@@ -23,8 +23,6 @@ const NOTA = "tk:premio:777:0";
 const SORTEO = 1_793_000_000;
 const FILA = { puesto: 0, cuenta: GANA, nombre: "Equipo Cohete", nota: NOTA };
 const PAGADO: LecturaDePago = { tipo: "pagado", hash: HASH, monto: "50.0000000", cuando: DESDE + 60, de: ORG };
-/** El costo de cada envío de la cuenta que paga sola: 0,50 a la cuenta de cobros. */
-const COSTO_ENVIO = { stroops: 5_000_000n, destino: cuentaNueva() };
 
 interface Opciones {
   pago?: ResultadoDelPremio;
@@ -48,7 +46,7 @@ function armar(o: Opciones = {}): {
   const mandar = vi.fn(async () => ({ ok: false as const, rechazo: "sin-respuesta" as const, codigos: [] }));
   const firmar = vi.fn(async () => "firmado");
   const pagar = vi.fn(async (): Promise<ResultadoDelPremio> => o.pago ?? { estado: "incierto" });
-  const sola: PagoSolo = { costo: COSTO_ENVIO, saldo: async () => 100n * 10_000_000n, pagar, ...(o.enCamino ? { enCamino: o.enCamino } : {}) };
+  const sola: PagoSolo = { saldo: async () => 100n * 10_000_000n, pagar, ...(o.enCamino ? { enCamino: o.enCamino } : {}) };
   const billetera: Billetera = {
     direccion: ORG,
     firmaAdentro: true,

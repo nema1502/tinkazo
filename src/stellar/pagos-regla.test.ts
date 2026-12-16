@@ -101,8 +101,6 @@ function armar(ops: Pago[], nota: Memo | null, c: Cambios): string {
 
 /** El pago del premio, tal cual lo arma la página: 50 dólares digitales a quien ganó, con la nota del puesto. */
 const premio = (c: Cambios = {}): string => armar([pagar(GANADORA, "50")], Memo.text(NOTA_PREMIO), c);
-/** El premio con su costo, como lo arma la cuenta de Google: los 50 enteros a quien ganó y después 0,5 a la cuenta del costo. */
-const premioConCosto = (c: Cambios = {}): string => armar([pagar(GANADORA, "50"), pagar(COBROS, "0.5")], Memo.text(NOTA_PREMIO), c);
 /** El retiro con costo: 12,5 a la persona y 0,5 a la cuenta del costo, en ese orden. */
 const retiro = (c: Cambios = {}): string => armar([pagar(AMIGA, "12.5"), pagar(COBROS, "0.5")], Memo.text("hola"), c);
 /** El retiro sin costo: un solo pago. */
@@ -142,7 +140,7 @@ const conMarca = (texto: string): Memo => Memo.text(Buffer.concat([Buffer.from([
 
 /* ----------------------------------------------------------------------- los pedidos */
 
-const PEDIDO_PREMIO: PedidoDelPremio = { cuenta: PERSONA, destino: GANADORA, monto: "50.0000000", nota: NOTA_PREMIO, costo: null };
+const PEDIDO_PREMIO: PedidoDelPremio = { cuenta: PERSONA, destino: GANADORA, monto: "50.0000000", nota: NOTA_PREMIO };
 const LLEGA = 125_000_000n;
 const COSTO = 5_000_000n;
 const PEDIDO_RETIRO: PedidoDelRetiro = {
@@ -153,7 +151,6 @@ const PEDIDO_RETIRO: PedidoDelRetiro = {
   costo: { stroops: COSTO, destino: COBROS },
 };
 const PEDIDO_SIN_COSTO: PedidoDelRetiro = { ...PEDIDO_RETIRO, costo: null };
-const PEDIDO_PREMIO_CON_COSTO: PedidoDelPremio = { ...PEDIDO_PREMIO, costo: { stroops: COSTO, destino: COBROS } };
 
 const leida = (armada: string, red: string = RED): Promise<PagoArmado | null> => leerPagoArmado(armada, red);
 const contraElPremio = async (armada: string, p: PedidoDelPremio = PEDIDO_PREMIO, ahora = AHORA): Promise<MotivoDeLaRegla | null> =>
@@ -408,54 +405,6 @@ describe("motivoContraElPremio: el pago de un premio y solo ese", () => {
   it("una hora en cero no deja pasar nada", async () => {
     expect(await contraElPremio(premio(), PEDIDO_PREMIO, 0)).toBe("pedido");
   });
-});
-
-describe("motivoContraElPremio con el costo del envío: el premio entero y después el costo, y nada más", () => {
-  it("el premio con su costo pasa: dos pagos, primero los 50 a quien ganó y después 0,5 a la cuenta del costo", async () => {
-    expect(await contraElPremio(premioConCosto(), PEDIDO_PREMIO_CON_COSTO)).toBeNull();
-  });
-
-  it("el premio con costo vence como el retiro: a los 300 segundos como mucho", async () => {
-    expect(await contraElPremio(premioConCosto({ vence: AHORA + VIDA_MAXIMA_DEL_PAGO_S }), PEDIDO_PREMIO_CON_COSTO)).toBeNull();
-    expect(await contraElPremio(premioConCosto({ vence: AHORA + 600 }), PEDIDO_PREMIO_CON_COSTO)).toBe("vence tarde");
-  });
-
-  const ataques: Array<[string, () => string, MotivoDeLaRegla]> = [
-    ["sin el costo: un solo pago, como el de antes", () => premio(), "operaciones de menos"],
-    ["el costo primero y el premio después", () => premioConCosto({ ops: [pagar(COBROS, "0.5"), pagar(GANADORA, "50")] }), "orden al revés"],
-    ["un costo de más, por un stroop", () => premioConCosto({ ops: [pagar(GANADORA, "50"), pagar(COBROS, "0.5000001")] }), "otro monto del costo"],
-    ["un costo de menos", () => premioConCosto({ ops: [pagar(GANADORA, "50"), pagar(COBROS, "0.4")] }), "otro monto del costo"],
-    ["el costo a otra cuenta", () => premioConCosto({ ops: [pagar(GANADORA, "50"), pagar(OTRA, "0.5")] }), "otro destino del costo"],
-    ["el costo a quien ganó: le pagaría de más", () => premioConCosto({ ops: [pagar(GANADORA, "50"), pagar(GANADORA, "0.5")] }), "otro destino del costo"],
-    ["el costo en la moneda nativa", () => premioConCosto({ ops: [pagar(GANADORA, "50"), pagar(COBROS, "0.5", { activo: Asset.native() })] }), "otro activo del costo"],
-    ["el premio con el costo descontado: no llega entero", () => premioConCosto({ ops: [pagar(GANADORA, "49.5"), pagar(COBROS, "0.5")] }), "otro monto"],
-    ["dos costos: el del premio y el del retiro", () => premioConCosto({ ops: [pagar(GANADORA, "50"), pagar(COBROS, "0.5"), pagar(COBROS, "0.5")] }), "operaciones de más"],
-    ["el costo con una operación de otra cuenta", () => premioConCosto({ ops: [pagar(GANADORA, "50"), pagar(COBROS, "0.5", { origen: OTRA })] }), "origen en la operación del costo"],
-    ["la comisión de una sola operación", () => premioConCosto({ comision: "500" }), "comisión"],
-    ["otra nota", () => premioConCosto({ nota: Memo.text(notaDelPremio(7, 1)) }), "otra nota"],
-  ];
-  for (const [que, armada, motivo] of ataques) {
-    it(`no pasa: ${que}`, async () => {
-      expect(await contraElPremio(armada(), PEDIDO_PREMIO_CON_COSTO)).toBe(motivo);
-    });
-  }
-
-  it("un pedido sin costo no acepta lo armado con costo: lo que se aprueba es exactamente lo pedido", async () => {
-    expect(await contraElPremio(premioConCosto(), PEDIDO_PREMIO)).toBe("operaciones de más");
-  });
-
-  const costosSinForma: Array<[string, PedidoDelPremio["costo"]]> = [
-    ["un costo en cero", { stroops: 0n, destino: COBROS }],
-    ["un costo por encima del tope", { stroops: TOPE_DEL_COSTO + 1n, destino: COBROS }],
-    ["un costo a la cuenta que paga", { stroops: COSTO, destino: PERSONA }],
-    ["un costo a quien ganó", { stroops: COSTO, destino: GANADORA }],
-    ["un costo a una dirección que no es una cuenta", { stroops: COSTO, destino: "no es una cuenta" }],
-  ];
-  for (const [que, costo] of costosSinForma) {
-    it(`un pedido con un costo sin forma no se aprueba nunca: ${que}`, async () => {
-      expect(await contraElPremio(premioConCosto(), { ...PEDIDO_PREMIO, costo })).toBe("pedido");
-    });
-  }
 });
 
 /* ------------------------------------------------------------------------ el retiro */

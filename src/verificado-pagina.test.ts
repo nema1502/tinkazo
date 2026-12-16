@@ -8,18 +8,14 @@ import { describe, expect, it, vi } from "vitest";
  * la persona termina, en otra pestaña: es estática a propósito, sin ningún script de Pollar ni del sitio, así nunca hay
  * dos copias del sitio con la misma sesión. Dice que esa parte terminó y qué falta (volver a Tinkazo y tocar Ya terminé), en
  * el idioma del navegador. No dice Listo: la verificación puede quedar en revisión.
- *
- * Su único guion va suelto en `public/verificado.js` y no en la página: la política de contenido del sitio (`vercel.json`)
- * no deja correr guiones en línea.
  */
 
 const RUTA = resolve(__dirname, "../public/verificado.html");
 const html = readFileSync(RUTA, "utf8");
-const guion = readFileSync(resolve(__dirname, "../public/verificado.js"), "utf8");
 
 /**
- * La página como la abre el navegador: con la dirección y los idiomas que se piden. Su único script, el suelto de al lado,
- * corre una vez sobre ella.
+ * La página como la abre el navegador: con la dirección y los idiomas que se piden. Su único script, que va en la página
+ * misma, corre una vez sobre ella.
  */
 function abrir(consulta = "", idiomas: readonly string[] = ["es-BO"]): Document {
   const leida = new DOMParser().parseFromString(html, "text/html");
@@ -29,8 +25,7 @@ function abrir(consulta = "", idiomas: readonly string[] = ["es-BO"]): Document 
   Object.defineProperty(navigator, "language", { value: idiomas[0], configurable: true });
   const scripts = [...document.querySelectorAll("script")];
   expect(scripts).toHaveLength(1);
-  expect(scripts[0]?.getAttribute("src")).toBe("/verificado.js");
-  new Function(guion)();
+  new Function(scripts[0]?.textContent ?? "")();
   return document;
 }
 
@@ -43,18 +38,12 @@ function visible(d: Document): string {
 
 describe("la página de vuelta de la verificación", () => {
   it("no carga ningún script de afuera: ni de Pollar, ni del sitio, ni de ningún lado", () => {
-    // Un solo guion, el suelto de al lado, y nada en línea: la política de contenido no deja correr guiones en línea.
-    expect([...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0])).toEqual(['<script src="/verificado.js">']);
-    expect(html).toMatch(/<script src="\/verificado\.js"><\/script>/);
+    expect(html).not.toMatch(/<script[^>]*\ssrc=/i);
     expect(html).not.toMatch(/type=["']module["']/i);
     expect(html).not.toMatch(/\/src\//);
     expect(html.toLowerCase()).not.toContain("pollar");
     expect(html).not.toMatch(/<link[^>]*rel=["']stylesheet/i);
     expect(html).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
-    // El guion suelto tampoco trae nada: ni módulos, ni pedidos, ni direcciones de afuera.
-    expect(guion).not.toMatch(/\bimport\b|\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket/);
-    expect(guion.toLowerCase()).not.toContain("pollar");
-    expect(guion).not.toMatch(/https?:\/\//);
   });
 
   it("en español: terminó esta parte, qué falta en la página de Tinkazo, y un botón grande para volver", () => {

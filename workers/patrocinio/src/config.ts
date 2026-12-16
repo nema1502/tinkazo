@@ -124,19 +124,15 @@ export interface Env {
   RECARGO_QR?: string;
 
   // ---------- los pagos de premios, los retiros y el alta de quien ganó: solo en mainnet, y solo con un `1` ----------
-  /**
-   * Con `1` (y con `ALTAS`, el contrato, la cuenta de cobros y `COSTO_RETIRO`), el portero paga la comisión del pago de un premio
-   * con su costo. Apagada por defecto.
-   */
+  /** Con `1` (y con `ALTAS` y el contrato), el portero paga la comisión del pago de un premio. Apagada por defecto. */
   PAGOS_PREMIO?: string;
   /** Con `1` (y con `ALTAS`, la cuenta de cobros y `COSTO_RETIRO`), el portero paga la comisión de un retiro con su costo. Apagada por defecto. */
   RETIROS?: string;
   /** Con `1` (y con `ALTAS` y el contrato), quien organiza puede dar de alta la cuenta de quien ganó. Apagada por defecto. */
   ALTAS_PREMIO?: string;
   /**
-   * El costo exacto de cada envío, en USDC con punto (`0.50`), de 0,01 a 5: el del retiro y el del pago de un premio, que son el
-   * mismo. Es la segunda operación del pago, a la cuenta de cobros, y manda sobre la del sitio. Vacía: no hay costo y ni el
-   * retiro ni el premio se prenden. Mal escrita: se anota y no se prenden.
+   * El costo exacto de un retiro, en USDC con punto (`0.50`), de 0,01 a 5. Es la segunda operación del retiro, a la cuenta de
+   * cobros, y manda sobre la del sitio. Vacía: no hay costo y el retiro no se prende. Mal escrita: se anota y el retiro no se prende.
    */
   COSTO_RETIRO?: string;
   /** El presupuesto de las comisiones de los pagos en 24 horas, en stroops, aparte del de los sellos. Solo dígitos, hasta 10 XLM. */
@@ -315,8 +311,8 @@ export interface Config {
 
   // ---------- los pagos de premios, los retiros y el alta de quien ganó (siempre apagados fuera de mainnet) ----------
   /**
-   * El portero paga la comisión del pago de un premio con su costo: solo en mainnet con `ALTAS=1`, el contrato oficial, la cuenta
-   * de cobros propia, el costo bien escrito y los topes de los pagos bien escritos. Nace apagada: solo `PAGOS_PREMIO=1` la prende.
+   * El portero paga la comisión del pago de un premio: solo en mainnet con `ALTAS=1`, el contrato oficial y los topes de los
+   * pagos bien escritos. Nace apagada: solo `PAGOS_PREMIO=1` la prende.
    */
   pagosPremio: boolean;
   /**
@@ -326,10 +322,7 @@ export interface Config {
   retiros: boolean;
   /** Quien organiza da de alta la cuenta de quien ganó: solo en mainnet con `ALTAS=1`, el contrato y el tope del día bien escrito. */
   altasPremio: boolean;
-  /**
-   * El costo de cada envío (el del retiro y el del premio), o null si `COSTO_RETIRO` está vacío o mal escrito: sin costo no se
-   * prenden ni el retiro ni el premio.
-   */
+  /** El costo del retiro, o null si `COSTO_RETIRO` está vacío o mal escrito: sin costo el retiro no se prende. */
   costoRetiro: CostoRetiro | null;
   /** El presupuesto de las comisiones de los pagos en 24 horas, en stroops. Mal escrito, vale el de por defecto y los pagos no se prenden. */
   topePagos: number;
@@ -766,19 +759,17 @@ export function leerConfig(env: Partial<Env>): Config {
   const orgDias = enRango(env.ORGANIZADORA_DIAS, ORGANIZADORA_DIAS_POR_DEFECTO, 1, TECHO_ORGANIZADORA_DIAS);
   const orgPorDia = enRango(env.ORGANIZADORAS_DIA, ORGANIZADORAS_DIA_POR_DEFECTO, 1, TECHO_ORGANIZADORAS_DIA);
   const organizadorasMal = orgSorteos.mal || orgDias.mal || orgPorDia.mal;
-  // El premio y el retiro cobran el mismo costo, a la misma cuenta de cobros: sin los dos no se prende ninguno.
-  const conCosto = cuentaCobros !== null && costoRetiro !== null;
-  const pagosPremio = altas && pidePremio && contractId !== null && conCosto && pagosBienEscritos;
-  const retiros = altas && pideRetiros && conCosto && pagosBienEscritos;
+  const pagosPremio = altas && pidePremio && contractId !== null && pagosBienEscritos;
+  const retiros = altas && pideRetiros && cuentaCobros !== null && costoRetiro !== null && pagosBienEscritos;
   const altasPremio = altas && pideAltaPremio && contractId !== null && !altasDia.mal;
   const anotar = (cuando: boolean, nombre: string): void => {
     if (cuando) {
       faltaAltas.push(nombre);
     }
   };
-  anotar(pidePremio && (!altas || contractId === null || cuentaCobros === null), "pagos-premio");
+  anotar(pidePremio && (!altas || contractId === null), "pagos-premio");
   anotar(pideRetiros && (!altas || cuentaCobros === null), "retiros");
-  anotar(altas && (costoMal || ((pideRetiros || pidePremio) && costoRetiro === null)), "costo-retiro");
+  anotar(altas && (costoMal || (pideRetiros && costoRetiro === null)), "costo-retiro");
   anotar(pideAltaPremio && (!altas || contractId === null), "alta-premio");
   anotar(altas && topePagos.mal, "tope-pagos");
   anotar(altas && rechazosDia.mal, "pagos-rechazos");

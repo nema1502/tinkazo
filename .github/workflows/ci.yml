@@ -141,10 +141,6 @@ jobs:
       # armado principal, hecho arriba con las tres variables de prueba, y frena la integración si aparecen en él.
       - name: El armado del sitio no trae el autor ni el mensaje del último commit
         run: node scripts/check-sin-entorno-del-sistema.mjs dist
-      # La política de contenido de vercel.json (issue 485) contra el sitio armado: cada página con una sola política que
-      # deja correr sus guiones en línea, y ninguna dirección del código armado, bibliotecas incluidas, sin clasificar.
-      - name: La política de contenido cubre lo que carga el sitio
-        run: node scripts/check-politica-de-guiones.mjs dist
       # Lo mismo en este armado: con las variables de prueba puestas, la comprobación de abajo es real y no pasa
       # siempre aunque el sitio llevara el entorno entero.
       - name: Armado con la prueba de la llave

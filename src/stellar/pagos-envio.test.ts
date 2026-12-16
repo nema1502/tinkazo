@@ -1,4 +1,4 @@
-import { Keypair, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import cuentaGanadora from "./fixtures/horizon-cuenta-con-linea.json";
 import { armarPago, mandarPago, prepararPago, type DatosDelPago } from "./pagos-envio";
@@ -155,94 +155,6 @@ describe("preparar el pago: mirar la red antes de pedir la firma", () => {
   it("no se paga a la misma cuenta ni a algo que no es una cuenta", async () => {
     expect(await prepararPago({ ...DATOS, destino: ORG }, { fetch: horizon({}).fetch })).toEqual({ ok: false, motivo: "datos-invalidos" });
     expect(await prepararPago({ ...DATOS, destino: "Ana" }, { fetch: horizon({}).fetch })).toEqual({ ok: false, motivo: "datos-invalidos" });
-  });
-});
-
-describe("el pago de un premio con el costo del envío, como lo paga la cuenta de Google", () => {
-  const COBROS = Keypair.random().publicKey();
-  const COSTO = { stroops: 5_000_000n, destino: COBROS };
-  const CON_COSTO: DatosDelPago = { ...DATOS, costo: COSTO };
-  /** La cuenta del costo, con su línea de la misma moneda y lugar de sobra. */
-  const cuentaDeCobros = {
-    sequence: "7",
-    balances: [{ balance: "1.5000000", limit: "922337203685.4775807", asset_type: "credit_alphanum12", asset_code: "TKUSD", asset_issuer: EMISOR, is_authorized: true }],
-  };
-  /** Los pagos de una transacción armada: a quién y cuánto, en orden. */
-  const pagosDe = (xdr: string): Array<[string, string]> => {
-    const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
-    if ("innerTransaction" in tx) throw new Error("no debía ser un fee-bump");
-    return tx.operations.map((op) => (op.type === "payment" ? [op.destination, op.amount] : ["no es un pago", ""]));
-  };
-
-  it("lleva dos pagos en la misma transacción, el premio entero y después el costo exacto, con la nota del premio, y vence a los 240 segundos", async () => {
-    const antes = Math.floor(Date.now() / 1000);
-    const { xdr, nota } = await armarPago(CON_COSTO, "1000");
-    expect(nota).toBe("tk:premio:777:0");
-    expect(pagosDe(xdr)).toEqual([
-      [GANA, "50.0000000"],
-      [COBROS, "0.5000000"],
-    ]);
-    const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
-    if ("innerTransaction" in tx) throw new Error("no debía ser un fee-bump");
-    expect(tx.fee).toBe("2000");
-    expect(new TextDecoder().decode(tx.memo.value as Uint8Array)).toBe("tk:premio:777:0");
-    const vida = Number(tx.timeBounds?.maxTime) - antes;
-    expect(vida).toBeGreaterThanOrEqual(239);
-    expect(vida).toBeLessThanOrEqual(241);
-  });
-
-  it("sin costo es el pago de siempre: uno solo, que vale 600 segundos para firmarlo con calma", async () => {
-    const antes = Math.floor(Date.now() / 1000);
-    const { xdr } = await armarPago({ ...DATOS, costo: null }, "1000");
-    expect(pagosDe(xdr)).toEqual([[GANA, "50.0000000"]]);
-    const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
-    if ("innerTransaction" in tx) throw new Error("no debía ser un fee-bump");
-    const vida = Number(tx.timeBounds?.maxTime) - antes;
-    expect(vida).toBeGreaterThanOrEqual(599);
-    expect(vida).toBeLessThanOrEqual(601);
-  });
-
-  it("lanza con un costo sin forma: en cero, por encima del tope, a la cuenta que paga, a quien ganó o a algo que no es una cuenta", async () => {
-    for (const costo of [
-      { stroops: 0n, destino: COBROS },
-      { stroops: 50_000_001n, destino: COBROS },
-      { stroops: 5_000_000n, destino: ORG },
-      { stroops: 5_000_000n, destino: GANA },
-      { stroops: 5_000_000n, destino: "Ana" },
-    ]) {
-      await expect(armarPago({ ...DATOS, costo }, "1"), JSON.stringify(costo, (_k, v) => (typeof v === "bigint" ? String(v) : v))).rejects.toThrow();
-      expect(await prepararPago({ ...DATOS, costo }, { fetch: horizon({}).fetch })).toEqual({ ok: false, motivo: "datos-invalidos" });
-    }
-  });
-
-  it("la cuenta que paga tiene que tener el premio más el costo: con el premio justo, o un stroop menos, no alcanza", async () => {
-    const h = (saldo: string): typeof fetch => horizon({ [ORG]: cuentaQuePaga(saldo), [GANA]: cuentaGanadora, [COBROS]: cuentaDeCobros }).fetch;
-    expect(await prepararPago(CON_COSTO, { fetch: h("50.0000000") })).toEqual({ ok: false, motivo: "origen-sin-saldo", saldo: "50.0000000" });
-    expect(await prepararPago(CON_COSTO, { fetch: h("50.4999999") })).toEqual({ ok: false, motivo: "origen-sin-saldo", saldo: "50.4999999" });
-    const p = await prepararPago(CON_COSTO, { fetch: h("50.5000000") });
-    expect(p.ok).toBe(true);
-    if (!p.ok) return;
-    expect(pagosDe(p.xdr)).toEqual([
-      [GANA, "50.0000000"],
-      [COBROS, "0.5000000"],
-    ]);
-  });
-
-  it("si la cuenta del costo no puede recibirlo, no se arma nada: sin-cobro, y sin poder leerla, sin-red", async () => {
-    const sinLinea = { sequence: "7", balances: [{ balance: "1.0000000", asset_type: "native" }] };
-    const llena = { sequence: "7", balances: [{ ...cuentaDeCobros.balances[0], balance: "999.8000000", limit: "1000.0000000" }] };
-    const base = { [ORG]: cuentaQuePaga("100.0000000"), [GANA]: cuentaGanadora };
-    expect(await prepararPago(CON_COSTO, { fetch: horizon({ ...base, [COBROS]: sinLinea }).fetch })).toEqual({ ok: false, motivo: "sin-cobro" });
-    expect(await prepararPago(CON_COSTO, { fetch: horizon({ ...base, [COBROS]: llena }).fetch })).toEqual({ ok: false, motivo: "sin-cobro" });
-    expect(await prepararPago(CON_COSTO, { fetch: horizon(base).fetch })).toEqual({ ok: false, motivo: "sin-cobro" });
-    expect(await prepararPago(CON_COSTO, { fetch: horizon({ ...base, [COBROS]: 503 }).fetch })).toEqual({ ok: false, motivo: "sin-red" });
-  });
-
-  it("lee las tres cuentas y no manda nada", async () => {
-    const h = horizon({ [ORG]: cuentaQuePaga("100.0000000"), [GANA]: cuentaGanadora, [COBROS]: cuentaDeCobros });
-    expect((await prepararPago(CON_COSTO, { fetch: h.fetch })).ok).toBe(true);
-    expect(h.pedidos).toHaveLength(3);
-    expect(h.pedidos.every((u) => u.includes("/accounts/"))).toBe(true);
   });
 });
 

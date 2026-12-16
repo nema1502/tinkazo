@@ -269,14 +269,7 @@ describe("los bloques de /cupo y /estado", () => {
     await correr(m, pedido("/v1/patrocinio/pago", { cuerpo: { forma: "retiro", xdr: t.xdr } }));
     const cupo = await m.objeto.cupo(org.publicKey());
     expect(cupo.cuerpo).toMatchObject({
-      pagos: {
-        premio: true,
-        retiro: true,
-        altaPremio: false,
-        costoRetiro: { usdc: "0.50", monto: 5_000_000 },
-        costoPremio: { usdc: "0.50", monto: 5_000_000 },
-        enCurso: { hash: t.hash, forma: "retiro", vence: AHORA_DE_PRUEBA + 240 },
-      },
+      pagos: { premio: true, retiro: true, altaPremio: false, costoRetiro: { usdc: "0.50", monto: 5_000_000 }, enCurso: { hash: t.hash, forma: "retiro", vence: AHORA_DE_PRUEBA + 240 } },
     });
     const estado = await estadoDe(m);
     expect(estado).toMatchObject({
@@ -288,7 +281,7 @@ describe("los bloques de /cupo y /estado", () => {
   it("con solo el alta de quien ganó prendida, /cupo suma el bloque pagos con ella en true y las otras dos formas en false", async () => {
     const m = montar({ PAGOS_PREMIO: "0", RETIROS: "0", ALTAS_PREMIO: "1", ...CON_SESION });
     const cupo = await m.objeto.cupo(Keypair.random().publicKey());
-    expect(cupo.cuerpo).toMatchObject({ pagos: { premio: false, retiro: false, altaPremio: true, costoRetiro: null, costoPremio: null, enCurso: null } });
+    expect(cupo.cuerpo).toMatchObject({ pagos: { premio: false, retiro: false, altaPremio: true, costoRetiro: null, enCurso: null } });
     expect(await estadoDe(m)).toMatchObject({ pagos: { altaPremio: { prendido: true, pausado: false, hoy: 0 } } });
   });
 

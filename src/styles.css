@@ -1291,6 +1291,8 @@
   .part-pregunta p { margin: 0; }
   .part-pregunta-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
   .part-pregunta-btns .mini { min-height: 44px; padding: 6px 16px; }
+  /* El mismo recuadro, para lo que la lista deja afuera (participants.ts). Sin botón no deja el hueco de la fila. */
+  .part-pregunta[hidden], .part-pregunta-btns:not(:has(button:not([hidden]))) { display: none; }
   /* El enlace que abre el panel de contadores: chico, como el del stand que viene después, con el blanco de toque de
      todo enlace (`.enlace`). Oculto no ocupa nada, así que ahí no se mueve nada. En su propia línea también en
      escritorio: en línea compartía el renglón con el del stand. */

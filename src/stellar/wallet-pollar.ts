@@ -6,7 +6,7 @@ import { PUERTA_DEL_PREMIO_EN, modoDeRampa, pagarConGoogle, votoPorContenido } f
 import type { DesenlaceDelPago, FormaDelPago } from "./pago-portero";
 import type { NotaDelPago, PagoArmado } from "./pagos-regla";
 import { configDelPortero } from "./patrocinio-config";
-import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, costoDelRetiro, cuentaDelRetiro } from "./retiro-config";
+import { STROOPS_POR_DOLAR, costoDelRetiro, cuentaDelRetiro } from "./retiro-config";
 import { entornoDelBuild } from "./venta-piloto";
 import { errorKey, esDeRed } from "./errores";
 import { ACTIVACION_TARDA, type FinDelIntento, IntentoDeActivar, VOTO_EN_VUELO_MS, relojDelNavegador } from "./activacion-intento";
@@ -361,8 +361,7 @@ export interface PedidoDeRetiro {
 
 /**
  * El pago de un premio que se pide: la cuenta que paga, el destino releído de la lista sellada, el monto con siete
- * decimales y la nota del premio. Tiene la misma forma que `PedidoDeLaCuenta` de `ui/pagar-premio.ts`. El costo del envío no
- * viene acá: lo pone la billetera con lo que dice la configuración del build, como en el retiro.
+ * decimales y la nota del premio. Tiene la misma forma que `PedidoDeLaCuenta` de `ui/pagar-premio.ts`.
  */
 export interface PedidoDelPremioConLaCuenta {
   cuenta: string;
@@ -3041,9 +3040,7 @@ class PollarWallet implements SubmittingWallet {
 
   /**
    * Paga el premio de un sorteo desde esta cuenta de Google. `xdr` es el pago que armó la página y `pedido` lo que la
-   * persona vio: la cuenta, el destino releído de la lista sellada, el monto y la nota del premio. Lo armado lleva, después del
-   * premio entero, el costo del envío de la configuración del build: sin él no hay pago, porque el servicio de comisiones no
-   * paga un premio sin su costo. Solo en la red principal
+   * persona vio: la cuenta, el destino releído de la lista sellada, el monto y la nota del premio. Solo en la red principal
    * y con la bandera de pagar con Google (que pide el modo premios y el voto por contenido): si no, no arma el cliente ni
    * llama a nada. Un mismo premio se paga una sola vez: la marca por su nota frena otro pago en esta pestaña, en otra o
    * después de recargar, mientras el primero pueda entrar. Nunca lanza.
@@ -3149,11 +3146,9 @@ class PollarWallet implements SubmittingWallet {
   }
 
   /**
-   * La regla de este pago, con lo que rige por configuración. Las dos formas cobran el mismo costo, a la misma cuenta, y sin
-   * ellos no hay pago: el servicio de comisiones no paga ninguna forma sin su costo. Del premio: la cuenta del pedido es la de
-   * la sesión, el destino no es la cuenta de cobros, el premio es de 1 dólar digital o más (lo menos que llega con un envío,
-   * como en una campaña) y lo armado es el premio entero y después el costo. Del retiro: el destino no es la cuenta de cobros,
-   * llega al menos 1 dólar digital y, sin nota pedida, lleva la nota fija del retiro.
+   * La regla de este pago, con lo que rige por configuración. Del premio: la cuenta del pedido es la de la sesión y el
+   * destino no es la cuenta de cobros. Del retiro: el costo y su cuenta de la configuración (sin ellos no hay retiro), el
+   * destino no es la cuenta de cobros, llega al menos 1 dólar digital y, sin nota pedida, lleva la nota fija del retiro.
    */
   #reglaDelPago(
     regla: typeof import("./pagos-regla"),
@@ -3162,24 +3157,18 @@ class PollarWallet implements SubmittingWallet {
   ): { revisar: (leido: PagoArmado | null, ahora: number) => string | null; costo: bigint | null } | { no: ResultadoDelRetiro } {
     const entorno = entornoDelBuild();
     const cobros = cuentaDelRetiro(entorno);
-    const stroops = costoDelRetiro(entorno);
     if (p.forma === "premio") {
       const { destino, monto, nota } = p.pedido;
       if (p.pedido.cuenta !== cuenta) return { no: porLaRegla("otra cuenta") };
       if (cobros !== null && destino === cobros) return { no: porLaRegla("destino de cobros") };
-      if (stroops === null || cobros === null) return { no: ahoraNo("sin el costo del envío") };
-      const m = typeof monto === "string" ? /^(\d{1,13})(?:\.(\d{1,7}))?$/.exec(monto) : null;
-      if (m === null) return { no: porLaRegla("pedido") };
-      const delPremio = BigInt(m[1] as string) * STROOPS_POR_DOLAR + BigInt((m[2] ?? "").padEnd(7, "0"));
-      if (delPremio < LLEGA_MINIMO_DEL_RETIRO) return { no: porLaRegla("premio chico") };
-      const pedido = { cuenta, destino, monto, nota, costo: { stroops, destino: cobros } };
-      return { revisar: (leido, ahora) => regla.motivoContraElPremio(leido, pedido, { ahora }), costo: stroops };
+      return { revisar: (leido, ahora) => regla.motivoContraElPremio(leido, { cuenta, destino, monto, nota }, { ahora }), costo: null };
     }
+    const stroops = costoDelRetiro(entorno);
     if (stroops === null || cobros === null) return { no: ahoraNo("sin el costo del retiro") };
     const { destino, sale, nota } = p.pedido;
     if (typeof destino !== "string" || typeof sale !== "bigint" || destino === cobros) return { no: porLaRegla("pedido") };
     const llega = sale - stroops;
-    if (llega < LLEGA_MINIMO_DEL_RETIRO) return { no: porLaRegla("llega poco") };
+    if (llega < STROOPS_POR_DOLAR) return { no: porLaRegla("llega poco") };
     const conNota: NotaDelPago = nota.tipo === "ninguna" ? { tipo: "texto", valor: regla.NOTA_DEL_RETIRO } : nota;
     const pedido = { cuenta, destino, llega, nota: conNota, costo: { stroops, destino: cobros } };
     return { revisar: (leido, ahora) => regla.motivoContraElRetiro(leido, pedido, { ahora }), costo: stroops };
@@ -3187,9 +3176,8 @@ class PollarWallet implements SubmittingWallet {
 
   /**
    * Lo que se pregunta al servicio de comisiones antes de pedir la firma (cada firma le cuesta a Tinkazo): que atienda esta
-   * forma, que el costo que exige en ella sea el de la configuración y que la cuenta no tenga otro pago en el aire (uno que
-   * la red ya cerró no cuenta). Un servicio de antes no dice el costo del premio (lo pagaba sin costo): con él no se pide la
-   * firma de un premio con costo, que rechazaría. `null` si se puede seguir. Sin respuesta, no se pide nada.
+   * forma, que el costo del retiro que exige sea el de la configuración y que la cuenta no tenga otro pago en el aire (uno
+   * que la red ya cerró no cuenta). `null` si se puede seguir. Sin respuesta, no se pide nada.
    */
   async #antesDePagar(
     portero: typeof import("./pago-portero"),
@@ -3204,7 +3192,6 @@ class PollarWallet implements SubmittingWallet {
     const { pagos } = lectura;
     if (!pagos[forma]) return ahoraNo("el servicio no atiende esta forma");
     if (forma === "retiro" && pagos.costoRetiro !== costo) return ahoraNo("otro costo del retiro");
-    if (forma === "premio" && pagos.costoPremio !== costo) return ahoraNo("otro costo del premio");
     if (pagos.enCurso !== null) {
       const e = await portero.estadoEnLaRed("mainnet", pagos.enCurso.hash);
       if (e !== "entro" && e !== "fallo") return ahoraNo("otro pago en camino");

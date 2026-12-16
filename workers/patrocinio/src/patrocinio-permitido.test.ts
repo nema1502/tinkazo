@@ -33,8 +33,7 @@ describe("PATROCINIO_PERMITIDO y la venta", () => {
 
   it("con la venta cerrada y alguna forma de pago prendida, la lista vale: sponsor_trustlines paga la línea del USDC de las cuentas de Google", () => {
     const cobros = Keypair.random().publicKey();
-    const conCosto = { CUENTA_COBROS: cobros, COSTO_RETIRO: "0.50" };
-    for (const env of [{ PAGOS_PREMIO: "1", ...conCosto }, { RETIROS: "1", ...conCosto }, { ALTAS_PREMIO: "1" }]) {
+    for (const env of [{ PAGOS_PREMIO: "1" }, { RETIROS: "1", CUENTA_COBROS: cobros, COSTO_RETIRO: "0.50" }, { ALTAS_PREMIO: "1" }]) {
       const cfg = leerConfig({ ...BASE, PATROCINIO_PERMITIDO: LISTA, ...env });
       expect(cfg.cargas || cfg.comprasQr, JSON.stringify(env)).toBe(false);
       expect(cfg.patrocinioPermitido, JSON.stringify(env)).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
@@ -46,7 +45,7 @@ describe("PATROCINIO_PERMITIDO y la venta", () => {
   });
 
   it("con la venta cerrada y los pagos apagados o sin prender de verdad, la lista queda vacía y sponsor_trustlines prendido es un problema", () => {
-    for (const env of [{ PAGOS_PREMIO: "0", RETIROS: "0", ALTAS_PREMIO: "0" }, { PAGOS_PREMIO: "true" }, { RETIROS: "1" }, { PAGOS_PREMIO: "1" }, { ALTAS: "0", PAGOS_PREMIO: "1", ALTAS_PREMIO: "1" }]) {
+    for (const env of [{ PAGOS_PREMIO: "0", RETIROS: "0", ALTAS_PREMIO: "0" }, { PAGOS_PREMIO: "true" }, { RETIROS: "1" }, { ALTAS: "0", PAGOS_PREMIO: "1", ALTAS_PREMIO: "1" }]) {
       const cfg = leerConfig({ ...BASE, PATROCINIO_PERMITIDO: LISTA, ...env });
       expect(cfg.patrocinioPermitido, JSON.stringify(env)).toEqual([]);
       expect(patrocinioEsperado({ sponsor_trustlines: true }, cfg.patrocinioPermitido), JSON.stringify(env)).toEqual({ esperado: false, prendidos: ["sponsor_trustlines"] });
@@ -57,13 +56,12 @@ describe("PATROCINIO_PERMITIDO y la venta", () => {
   it("un pago prendido con un número mal escrito queda apagado y la lista no vale: sponsor_trustlines prendido es un problema", () => {
     const cobros = Keypair.random().publicKey();
     const retiro: Partial<Env> = { RETIROS: "1", CUENTA_COBROS: cobros, COSTO_RETIRO: "0.50" };
-    const premio: Partial<Env> = { PAGOS_PREMIO: "1", CUENTA_COBROS: cobros, COSTO_RETIRO: "0.50" };
     // Cada caso: la configuración, la variable que se anota como mal escrita y por qué está mal.
     const casos: Array<[Partial<Env>, string]> = [
-      [{ ...premio, TOPE_PAGOS_STROOPS: "20.000.000" }, "tope-pagos"],
-      [{ ...premio, TOPE_PAGOS_STROOPS: "100000001" }, "tope-pagos"],
-      [{ ...premio, PAGOS_RECHAZADOS_DIA: "veinte" }, "pagos-rechazos"],
-      [{ ...premio, PAGOS_RECHAZADOS_DIA: "101" }, "pagos-rechazos"],
+      [{ PAGOS_PREMIO: "1", TOPE_PAGOS_STROOPS: "20.000.000" }, "tope-pagos"],
+      [{ PAGOS_PREMIO: "1", TOPE_PAGOS_STROOPS: "100000001" }, "tope-pagos"],
+      [{ PAGOS_PREMIO: "1", PAGOS_RECHAZADOS_DIA: "veinte" }, "pagos-rechazos"],
+      [{ PAGOS_PREMIO: "1", PAGOS_RECHAZADOS_DIA: "101" }, "pagos-rechazos"],
       [{ ...retiro, TOPE_PAGOS_STROOPS: "20.000.000" }, "tope-pagos"],
       [{ ...retiro, PAGOS_RECHAZADOS_DIA: "2 0" }, "pagos-rechazos"],
     ];
@@ -79,7 +77,7 @@ describe("PATROCINIO_PERMITIDO y la venta", () => {
       });
     }
     // Control: con los mismos números bien escritos, el pago se prende y la lista vale.
-    const bien = leerConfig({ ...BASE, PATROCINIO_PERMITIDO: LISTA, ...premio, TOPE_PAGOS_STROOPS: "20000000", PAGOS_RECHAZADOS_DIA: "20" });
+    const bien = leerConfig({ ...BASE, PATROCINIO_PERMITIDO: LISTA, PAGOS_PREMIO: "1", TOPE_PAGOS_STROOPS: "20000000", PAGOS_RECHAZADOS_DIA: "20" });
     expect(bien.pagosPremio).toBe(true);
     expect(bien.patrocinioPermitido).toEqual(["sponsor_transfer_cosigned", "sponsor_trustlines"]);
     expect(bien.faltaAltas).toEqual([]);

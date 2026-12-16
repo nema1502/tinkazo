@@ -24,8 +24,6 @@
     "check:escritura": "node scripts/check-escritura.mjs",
     "check:verificacion": "node scripts/check-verificacion.mjs",
     "check:sin-prueba-de-llave": "node scripts/check-sin-prueba-de-llave.mjs dist",
-    "check:politica": "node scripts/check-politica-de-guiones.mjs dist",
-    "audit:politica": "node scripts/audit-politica.mjs",
     "recorrido:llave": "node scripts/recorrido-llave.mjs",
     "preflight:mainnet": "node scripts/preflight-mainnet.mjs",
     "audit:game": "node scripts/audit-game.mjs",

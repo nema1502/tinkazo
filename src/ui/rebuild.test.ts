@@ -50,6 +50,20 @@ describe("rearmar el comprobante", () => {
     expect(r).toEqual({ ok: false, motivo: "huella" });
   });
 
+  it("con la planilla de siempre, de apellido, coma y nombre, encuentra la lista que se selló sin las comas", async () => {
+    const sellada = ["Mamani Quispe Juan", "Mamani Quispe Rosa"];
+    const r = await rearmar(fila({ listHash: bytesToHex(listHash(sellada)), count: 2 }), "Mamani Quispe, Juan\nMamani Quispe, Rosa", BASE);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(sellada);
+  });
+
+  it("una lista con comas sellada antes de ese cambio se sigue encontrando", async () => {
+    const texto = "Ana, La Paz\nBeto, Oruro";
+    const r = await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(texto))), count: 2 }), texto, BASE);
+    expect(r.ok).toBe(true);
+  });
+
   it("las líneas vacías y los espacios de más no rompen nada", async () => {
     const r = await rearmar(fila(), `  María Quispe  \n\nJorge Mamani\n  Lucía Flores\n\n`, BASE);
     expect(r.ok).toBe(true);

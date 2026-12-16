@@ -4,9 +4,8 @@ import { resolve } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { conElCostoDelRetiro, costoDelRetiroTexto, minimoDelRetiroTexto, montoDelRetiro, pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { T, onLangChange, setLang } from "./i18n";
-import { STROOPS_POR_DOLAR, montoEnTexto } from "./stellar/retiro-config";
+import { montoEnTexto } from "./stellar/retiro-config";
 import { minimoParaRetirar } from "./ui/mandar-usdc";
-import { PREMIO_MINIMO_CON_LA_CUENTA } from "./ui/pagar-premio";
 
 /**
  * El costo de retirar dicho donde corresponde: los términos, la página de precios y el plegado de la ventana del saldo
@@ -26,7 +25,7 @@ const leer = (f: string): string => readFileSync(resolve(process.cwd(), f), "utf
 const cuerpo = (f: string): string => /<body>([\s\S]*)<\/body>/.exec(leer(f))?.[1]?.replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
 const dicho = (el: Element | null): string => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
-const CLAVES = ["prRetiroT", "prRetiro", "tmRetiroT", "tmRetiroB", "saldoRetiroPorQue", "prEnvioT", "prEnvio", "tmEnvioT", "tmEnvioB"];
+const CLAVES = ["prRetiroT", "prRetiro", "tmRetiroT", "tmRetiroB", "saldoRetiroPorQue"];
 
 /**
  * Lo que hace `pagina.ts`: después de cada cambio de idioma, abre los moldes y pone el monto que dice la configuración
@@ -178,43 +177,27 @@ describe("los moldes de una página", () => {
   });
 });
 
-describe.each(["terminos.html", "precios.html"])("%s", (pagina) => {
-  it("trae dos moldes del costo, el del retiro y el de mandar un premio, cada uno con un bloque de título y texto", () => {
-    document.body.innerHTML = cuerpo(pagina);
-    const moldes = [...document.querySelectorAll<HTMLTemplateElement>("template[data-con-retiro]")];
-    expect(moldes).toHaveLength(2);
-    for (const molde of moldes) expect(molde.content.querySelectorAll("[data-retiro]")).toHaveLength(1);
-    const claves = moldes.map((molde) => [...molde.content.querySelectorAll<HTMLElement>("[data-i]")].map((el) => el.dataset.i));
-    expect(claves).toEqual(
-      pagina === "terminos.html"
-        ? [
-            ["tmRetiroT", "tmRetiroB"],
-            ["tmEnvioT", "tmEnvioB"],
-          ]
-        : [
-            ["prRetiroT", "prRetiro"],
-            ["prEnvioT", "prEnvio"],
-          ],
-    );
-  });
-});
-
 describe.each([
-  { pagina: "terminos.html", titulo: "tmRetiroT", texto: "tmRetiroB", es: "cuesta 0,50 dólares digitales por retiro", en: "costs 0.50 digital dollars per withdrawal" },
-  { pagina: "precios.html", titulo: "prRetiroT", texto: "prRetiro", es: "cuesta 0,50 dólares digitales por retiro", en: "costs 0.50 digital dollars per withdrawal" },
-  { pagina: "terminos.html", titulo: "tmEnvioT", texto: "tmEnvioB", es: "cuesta 0,50 dólares digitales por premio", en: "costs 0.50 digital dollars per prize" },
-  { pagina: "precios.html", titulo: "prEnvioT", texto: "prEnvio", es: "cuesta 0,50 dólares digitales por premio", en: "costs 0.50 digital dollars per prize" },
-])("$pagina, $titulo", ({ pagina, titulo, texto, es, en }) => {
+  { pagina: "terminos.html", titulo: "tmRetiroT", texto: "tmRetiroB" },
+  { pagina: "precios.html", titulo: "prRetiroT", texto: "prRetiro" },
+])("$pagina", ({ pagina, titulo, texto }) => {
   const montar = (): void => {
     document.body.innerHTML = cuerpo(pagina);
   };
-  /** El molde de este bloque: el que trae su título. */
-  const suMolde = (): HTMLTemplateElement | undefined =>
-    [...document.querySelectorAll<HTMLTemplateElement>("template[data-con-retiro]")].find((m) => m.content.querySelector(`[data-i="${titulo}"]`));
+
+  it("trae un solo molde del costo de retirar, con un bloque de título y texto", () => {
+    montar();
+    const moldes = document.querySelectorAll<HTMLTemplateElement>("template[data-con-retiro]");
+    expect(moldes).toHaveLength(1);
+    const bloque = moldes[0]?.content.querySelectorAll("[data-retiro]");
+    expect(bloque).toHaveLength(1);
+    const claves = [...(moldes[0]?.content.querySelectorAll<HTMLElement>("[data-i]") ?? [])].map((el) => el.dataset.i);
+    expect(claves).toEqual([titulo, texto]);
+  });
 
   it("el molde trae el texto en español del diccionario, con el marcador y sin ningún número escrito", () => {
     montar();
-    const molde = suMolde();
+    const molde = document.querySelector<HTMLTemplateElement>("template[data-con-retiro]");
     expect(dicho(molde?.content.querySelector(`[data-i="${texto}"]`) ?? null)).toBe(T.es[texto]);
     expect(dicho(molde?.content.querySelector(`[data-i="${titulo}"]`) ?? null)).toBe(T.es[titulo]);
     expect(molde?.innerHTML ?? "").not.toMatch(/0[,.]50/);
@@ -232,7 +215,7 @@ describe.each([
     montar();
     costoPrendido = true;
     setLang("es");
-    expect(dicho(document.querySelector(`[data-i="${texto}"]`))).toContain(es);
+    expect(dicho(document.querySelector(`[data-i="${texto}"]`))).toContain("cuesta 0,50 dólares digitales por retiro");
     expect(document.body.textContent).not.toContain("{c}");
   });
 
@@ -240,7 +223,7 @@ describe.each([
     montar();
     costoPrendido = true;
     setLang("en");
-    expect(dicho(document.querySelector(`[data-i="${texto}"]`))).toContain(en);
+    expect(dicho(document.querySelector(`[data-i="${texto}"]`))).toContain("costs 0.50 digital dollars per withdrawal");
     expect(document.body.textContent).not.toContain("{c}");
   });
 
@@ -259,7 +242,7 @@ describe("lo que dicen los textos del costo", () => {
     expect(typeof T.en[clave], `en.${clave}`).toBe("string");
   });
 
-  it.each(["prRetiro", "tmRetiroB", "saldoRetiroPorQue", "prEnvio", "tmEnvioB"])("%s lleva el marcador del monto y ningún número escrito", (clave) => {
+  it.each(["prRetiro", "tmRetiroB", "saldoRetiroPorQue"])("%s lleva el marcador del monto y ningún número escrito", (clave) => {
     for (const idioma of ["es", "en"] as const) {
       const texto = T[idioma][clave] as string;
       expect(texto, `${idioma}.${clave}`).toContain("{c}");
@@ -282,27 +265,6 @@ describe("lo que dicen los textos del costo", () => {
   it("los términos dicen que el costo se ve antes de confirmar", () => {
     expect(T.es.tmRetiroB).toContain("lo ves antes de confirmar");
     expect(T.en.tmRetiroB).toContain("you see it before you confirm");
-    expect(T.es.tmEnvioB).toContain("Lo ves antes de confirmar");
-    expect(T.en.tmEnvioB).toContain("You see it before you confirm");
-  });
-
-  it("mandar un premio cuesta lo mismo dentro o fuera de una campaña, lo paga quien organiza en el mismo pago y quien gana lo recibe entero", () => {
-    expect(T.es.tmEnvioB).toContain("por premio, dentro o fuera de una campaña");
-    expect(T.es.tmEnvioB).toContain("Lo paga quien organiza, en el mismo pago que el premio: si el premio no sale, no se cobra nada");
-    expect(T.es.tmEnvioB).toContain("quien gana lo recibe entero");
-    expect(T.en.tmEnvioB).toContain("per prize, inside or outside a campaign");
-    expect(T.en.tmEnvioB).toContain("The organizer pays it, in the same payment as the prize: if the prize does not go out, nothing is charged");
-    expect(T.en.tmEnvioB).toContain("the winner gets the whole prize");
-    expect(T.es.prEnvio).toContain("también fuera de una campaña");
-    expect(T.es.prEnvio).toContain("quien gana recibe el premio entero");
-    expect(T.en.prEnvio).toContain("outside a campaign too");
-    expect(T.en.prEnvio).toContain("the winner gets the whole prize");
-  });
-
-  it.each(["prEnvio", "tmEnvioB"])("%s dice cuál es el premio más chico que se manda, con el mismo número que exige el panel", (clave) => {
-    expect(conElCostoDelRetiro(T.es[clave] as string, "0,50")).toContain("El premio más chico que se manda es de 1 dólar digital.");
-    expect(conElCostoDelRetiro(T.en[clave] as string, "0.50")).toContain("The smallest prize you can send is 1 digital dollar.");
-    expect(PREMIO_MINIMO_CON_LA_CUENTA).toBe(STROOPS_POR_DOLAR);
   });
 
   it.each(CLAVES)("%s sin comillas angulares, punto y coma, punto medio, raya larga ni signos de exclamación", (clave) => {
