@@ -191,7 +191,8 @@ async function puertoOcupado(port) {
   }
 }
 
-export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900 } = {}) {
+/** `extra`: argumentos de más para Chrome (el recorrido de la política de contenido apunta un nombre a esta compu). */
+export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900, extra = [] } = {}) {
   limpiarViejos();
   // Con el puerto ya tomado (otra auditoría, o un Chrome que quedó suelto), la
   // espera de abajo se enganchaba a ese Chrome, que no es nuestro: cualquier
@@ -237,6 +238,7 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profile}`,
       `--window-size=${width},${height}`,
+      ...extra,
       "about:blank",
     ],
     { stdio: "ignore" },
@@ -293,6 +295,8 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
 
   const sockets = [];
   return {
+    /** El proceso de este Chrome: para cerrarlo con todos sus hijos por su número, nunca por su nombre. */
+    pid: proc.pid,
     async open(url) {
       const target = await (
         await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })

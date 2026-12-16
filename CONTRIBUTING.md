@@ -1,6 +1,6 @@
 # Cómo se trabaja en Tinkazo
 
-Gracias por querer ayudar. Esta guía dice cómo se propone un cambio, cómo se revisa y qué no se sube nunca. El reparto del trabajo entre quienes tienen permiso de escritura está fijado en el [issue 277](https://github.com/nema1502/tinkazo/issues/277).
+Gracias por querer ayudar. Esta guía dice cómo se propone un cambio, cómo se revisa y qué no se sube nunca. El reparto del trabajo entre quienes tienen permiso de escritura está en [Las zonas](#las-zonas), más abajo.
 
 Si lo que encontraste es una falla de seguridad, no abras un issue. Seguí [SECURITY.md](SECURITY.md).
 
@@ -13,15 +13,15 @@ Si lo que encontraste es una falla de seguridad, no abras un issue. Seguí [SECU
 
 ## Las zonas
 
-Quienes tienen escritura se reparten el trabajo por zonas. La dirección pone en cada issue la etiqueta de su zona (`zona:frente`, `zona:servicios` o `zona:dirección`) al clasificarlo, así que un issue nuevo puede esperarla un tiempo.
+Somos tres con permiso de escritura: [@nema1502](https://github.com/nema1502) lleva la dirección, [@GuidoSV7](https://github.com/GuidoSV7) el frente y [@muimui69](https://github.com/muimui69) los servicios. La dirección pone en cada issue la etiqueta de su zona (`zona:frente`, `zona:servicios` o `zona:dirección`) al clasificarlo, así que un issue nuevo puede esperarla un tiempo.
 
-| Zona | Qué incluye | Se pregunta antes de tocar |
-|---|---|---|
-| Frente | Las páginas de lectura y de sorteo, la portada, los juegos de `src/games/`, la interfaz de `src/ui/`, el armado de campañas, las imágenes de `public/juegos/` y lo que suena | Ningún audio nuevo se prende sin que alguien lo escuche. `public/marca/coleccion` no se toca |
-| Servicios | Los servicios de `workers/`, la integración continua, las dependencias, los datos de la cadena y los guiones de datos de `scripts/` | El despliegue de un servicio, los flujos con secretos y `release.yml` |
-| Dirección | El protocolo y el contrato, lo que se sella, el ingreso con cuenta, los pagos, los secretos, `vercel.json` y la producción | Todo esto se pregunta antes en el issue |
+| Zona | Quién la lleva | Carpetas y archivos | Se pregunta antes de tocar |
+|---|---|---|---|
+| Frente | [@GuidoSV7](https://github.com/GuidoSV7) | Las páginas de lectura (`juegos.html`, `precios.html`, `como-funciona.html`, `historia.html`, `seguridad.html`, `terminos.html` y `marca.html`) y las páginas de sorteo para cada uso (`sorteo-en-clase.html`, `sorteo-para-eventos.html`, `sorteo-para-meetup.html`, `sorteo-verificable.html` y `ruleta-de-nombres.html`), la portada y la cabecera (`index.html`, `src/styles.css`), los juegos (`src/games/`), la interfaz de `src/ui/` salvo lo de la dirección, el armado de campañas (`crear-campana.html`, `src/campana/crear/`), las imágenes de `public/juegos/` y lo que suena (`src/sound.ts`, `src/music.ts` y los instrumentos de `src/sonidos/`) | Ningún audio nuevo se prende sin que alguien lo escuche. `public/marca/coleccion` no se toca |
+| Servicios | [@muimui69](https://github.com/muimui69) | Los servicios de `workers/` (con cómo baja el sitio los archivos del servicio de música), la integración continua (`.github/workflows/` y `.github/dependabot.yml`), las dependencias, los datos de la cadena (`scripts/metricas-cadena.mjs`, `docs/metricas/`) y los guiones de datos de `scripts/` | El despliegue de cualquier servicio, los flujos con secretos y `.github/workflows/release.yml` |
+| Dirección | [@nema1502](https://github.com/nema1502) | El protocolo y el contrato (`contracts/`, `src/protocol/`, `docs/protocolo.md`, `docs/vectors.json`), lo que se sella, la espera y el sello (`src/ui/freeze.ts`, `src/ui/espera.ts`, `src/ui/sello-seguro.ts`, `src/ui/anchor.ts`), el ingreso con cuenta (`src/stellar/wallet-pollar.ts`, `src/ui/wallet-ui.ts`), el dinero (pagos, premios, retiros y lo que paga el servicio de comisiones), los secretos, `vercel.json`, la operación de producción, el auditor de flujo (`scripts/audit-flujo.mjs`) y la integración de pedidos | Todo lo de esta fila se pregunta antes en el issue |
 
-La lista completa de carpetas y archivos de cada zona está en el issue 277.
+Lo que no figura en la tabla se pregunta en el issue antes de tocarlo. Un issue con la etiqueta `espera otra rama` depende de un trabajo que todavía no entró a `main`: no se empieza hasta que el issue avise que esa rama entró.
 
 ## Ramas
 
@@ -42,7 +42,7 @@ La lista completa de carpetas y archivos de cada zona está en el issue 277.
 - Apunta a `main` y trae la plantilla completa: qué cambia, por qué, a qué issue se refiere, cómo se comprobó y qué despliega o configura al unirse.
 - Cada pedido trae sus pruebas.
 - Si el pedido no cumple todo el issue, escribí `Refs #N`. Escribí `Closes #N` solo cuando el issue queda hecho entero.
-- Si cambia algo que se ve, traé capturas en escritorio y en celular, en los dos temas.
+- Si cambia algo que se ve, traé capturas en escritorio y en celular, en los dos temas, y la salida de `node scripts/audit-ui.mjs` y de `pnpm check:paginas` cuando corresponda. Si toca un juego, la batería de ese juego.
 - Unir un pedido a `main` publica el sitio en tinkazo.app de inmediato, así que se revisa como si ya estuviera en vivo. Los servicios de `workers/` y el contrato no se despliegan solos. Lo que despliega un servicio, cambia un secreto o toca producción se coordina antes con la dirección, en el issue.
 
 ## Qué se corre antes de pedir la revisión

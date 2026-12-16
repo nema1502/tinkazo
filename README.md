@@ -37,7 +37,7 @@ Tinkazo selects who receives something that is already being given away. Nobody 
 - **Nobody puts money in.** The prize comes from the organizer or a sponsor, never from the participants, so nobody's winnings come out of other participants' pockets.
 - **The contract holds no funds.** It stores the list's fingerprint, the draw's details and the result, never the names on the list.
 - **Tinkazo never touches what is shared out.** The organizer hands it over, as always, and Tinkazo takes no cut of it. A company campaign with prizes in digital dollars (USDC) pays Tinkazo a service fee from the company's own account, on top of the prizes and never out of them ([Costs](#costs)). Taking part stays free, and the winner receives the full prize ([docs/premios.md](docs/premios.md)).
-- **Receiving a prize is free.** That includes a prize sent to a Tinkazo Google account. Only withdrawing from that account to another one has a fee ([Costs](#costs)).
+- **Receiving a prize is free.** That includes a prize sent to a Tinkazo Google account. The winner pays only to withdraw it later to another account ([Costs](#costs)).
 
 Joining a draw is free, always, with nothing to buy. The legal framework, country by country, is in [docs/legal.md](docs/legal.md). A few identifiers in the contract still say *raffle* (`tinkazo-raffle`, `raffle_id`), from before the name settled. They are part of the deployed contract's interface, so they stay.
 
@@ -75,6 +75,7 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 
 <div align="center">
 <img src="docs/capturas/readme/resultado-celular.webp" alt="The result of a draw on a phone: the winner's card and the button to show it big" width="250">
+<img src="docs/capturas/readme/verificar.webp" alt="The verification page: a sample Test mode draw recomputed in the browser, with a green verdict and the winner" width="560">
 </div>
 
 ## Why Stellar
@@ -208,6 +209,7 @@ The projections hold while the network's live state stays under 2,000 MB (it was
 - **Live draws.** Organizers who sign in with Google can get 5 free Live draws every month, while there's room. The first 5 last 60 days, and the ones for each later month last until that month ends. A coupon adds more, and a draw with more than 50 winners uses two.
 - **Company campaigns.** A campaign with prizes in digital dollars (USDC) pays Tinkazo 2% of the prize total, at least 1.50 digital dollars, plus 0.50 for each prize sent to a winner from the campaign panel. The company pays the service fee from its own account before sign-up opens, and all of it is added on top of the prizes, never taken out of them: to give away 120 in three prizes of 40, it puts in 123.90.
 - **Withdrawals.** Moving digital dollars from a Tinkazo Google account to another account costs 0.50 per withdrawal, and the least you can withdraw is 1.50.
+- **Sending prizes outside a campaign.** Paying a winner from a Tinkazo Google account, with prizes of 1 digital dollar or more, costs the same as in a campaign: 0.50 per prize. It is added on top of the prize, which arrives in full, and the screen shows the total before paying.
 
 Two more paid options for organizers are on the way: more Live draws, and phone sign-up for events with a prize handed over in person. Their prices are in [What comes next](#what-comes-next), and the current numbers are always on the [pricing page](https://tinkazo.app/precios.html) ([design](docs/premios.md)).
 
@@ -277,7 +279,7 @@ In English: the [protocol](docs/protocol.en.md) and a [threat model summary](doc
 
 ## Team
 
-Tinkazo was created in Bolivia by **Nicolas Emir Mejia Agreda** ([@nema1502](https://github.com/nema1502)), founder and lead developer, with **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), frontend developer. Who looks after each part of the code is pinned in [issue #277](https://github.com/nema1502/tinkazo/issues/277) (in Spanish).
+Tinkazo was created in Bolivia by **Nicolas Emir Mejia Agreda** ([@nema1502](https://github.com/nema1502)), founder and lead developer, with **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), frontend developer. Who looks after each part of the code is written in [CONTRIBUTING.md](CONTRIBUTING.md#las-zonas) (in Spanish).
 
 The name is Bolivian: a *tinkazo* is a hunch, a gut feeling.
 

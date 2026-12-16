@@ -8,6 +8,8 @@ import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, prob
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
+import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
+import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
 import {
   aplicarGratisMes,
   conGratisMesEnLaPagina,
@@ -531,20 +533,59 @@ function pruebaDeLlave(): Plugin {
 /**
  * Las páginas de lectura se adelantan: cuando el mouse se posa 200 ms sobre un
  * enlace a otra (o al tocarlo, en el celular), Chrome la prerenderiza y al
- * hacer clic se muestra al instante. Solo esas once: son livianas y no tienen
- * efectos. Las tres de sorteo (meetup, clase y verificable) son de lectura como
- * las demás. La herramienta no, que arranca audio, sesiones y miniaturas, y el
- * contador de visitas espera a que la página se muestre (`analytics.ts`). Los
- * navegadores sin speculation rules ignoran el bloque.
+ * hacer clic se muestra al instante. Solo esas once
+ * (`scripts/lib/adelantar-lectura.mjs`): son livianas y no tienen efectos. Las
+ * tres de sorteo (meetup, clase y verificable) son de lectura como las demás.
+ * La herramienta no, que arranca audio, sesiones y miniaturas, y el contador de
+ * visitas espera a que la página se muestre (`analytics.ts`). Los navegadores
+ * sin speculation rules ignoran el bloque. Es el único guion en línea del sitio:
+ * la política de `vercel.json` lleva el hash de su texto, y `politicaDeGuiones`
+ * frena el armado si no coinciden.
  */
 function adelantarLectura(): Plugin {
-  const paginas = ["juegos", "como-funciona", "historia", "seguridad", "precios", "terminos", "sorteo-para-meetup", "sorteo-en-clase", "sorteo-verificable", "ruleta-de-nombres", "sorteo-para-eventos"];
-  const reglas = {
-    prerender: [{ where: { href_matches: paginas.map((p) => `/${p}.html`) }, eagerness: "moderate" }],
-  };
   return {
     name: "tinkazo:adelantar-lectura",
-    transformIndexHtml: () => [{ tag: "script", attrs: { type: "speculationrules" }, children: JSON.stringify(reglas), injectTo: "head" }],
+    transformIndexHtml: () => [{ tag: "script", attrs: { type: "speculationrules" }, children: textoDeLasReglas(), injectTo: "head" }],
+  };
+}
+
+/**
+ * Cada página que sale del armado tiene una sola política de contenido en `vercel.json` (la cabecera
+ * `Content-Security-Policy`, ver `scripts/lib/politica-de-guiones.mjs`), y esa política deja correr cada guion en línea
+ * de la página: su `script-src` trae el hash del texto. La política no deja correr ningún guion en línea sin su hash,
+ * así que uno nuevo, o uno que cambió, se apagaría en producción sin avisar: acá el armado se frena y dice qué hash falta.
+ * Mira el HTML tal como queda escrito, después de todo lo que le agregan los demás complementos.
+ *
+ * Antes de armar mira también si una variable que trae la dirección de un servicio (`VITE_CUENTA_URL`, el portero, los
+ * enlaces cortos) apunta a uno que la política no deja usar: la prueba mira el código, no el entorno de cada publicación.
+ * La publicación de producción (`VERCEL_ENV=production`) no sale así. Las vistas previas y los armados de esta compu
+ * salen con un aviso en el registro del armado: ahí ese servicio queda frenado. El mensaje nombra la variable y nunca su
+ * valor.
+ */
+function politicaDeGuiones(): Plugin {
+  let avisos: string[] = [];
+  return {
+    name: "tinkazo:politica-de-guiones",
+    apply: "build",
+    enforce: "post",
+    config(_config, { mode }) {
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
+      avisos = variablesQueLaPoliticaNoDeja(leerVercel(resolve(__dirname, "vercel.json")), env);
+      if (avisos.length && env.VERCEL_ENV === "production") {
+        throw new Error(`La política de contenido de vercel.json no deja usar lo que pide el entorno:\n- ${avisos.join("\n- ")}`);
+      }
+    },
+    buildStart() {
+      for (const aviso of avisos) this.warn(aviso);
+    },
+    writeBundle(_salida, bundle) {
+      const vercel = leerVercel(resolve(__dirname, "vercel.json"));
+      const paginas = Object.values(bundle).filter((a) => a.type === "asset" && a.fileName.endsWith(".html"));
+      if (paginas.length === 0) this.error("La política de guiones no encontró ninguna página en el armado: no se pudo comprobar nada.");
+      const texto = (fuente: string | Uint8Array): string => (typeof fuente === "string" ? fuente : new TextDecoder().decode(fuente));
+      const problemas = paginas.flatMap((a) => (a.type === "asset" ? problemasDeLaPagina(vercel, `/${a.fileName}`, texto(a.source)) : []));
+      if (problemas.length) this.error(`La política de guiones de vercel.json no deja correr lo que el armado puso en las páginas:\n- ${problemas.join("\n- ")}`);
+    },
   };
 }
 
@@ -655,6 +696,7 @@ export default defineConfig({
     adelantarLectura(),
     enlacesCortos(),
     avisoDeTrozosGrandes(),
+    politicaDeGuiones(),
   ],
   build: {
     target: "es2022",
