@@ -1,0 +1,123 @@
+/* La pantalla de compartir (pantalla-compartir.ts): la foto lo más grande que entra, un botón y tres íconos iguales. En el celular
+   ocupa la pantalla entera, con los botones abajo, donde llega el pulgar. Desde la tablet es una ventana, y en la compu o con el
+   celular acostado van lado a lado. Las superficies son las de la ficha del sorteo: tono, sin marcos, y el magenta solo en la
+   acción principal. Las variables van acá porque también la abren páginas que no traen esa hoja. */
+.cmp-dlg {
+  --pco-tono: #f4ead9; --pco-tono2: #ebdfc9; --pco-canto: #9c1f63; --pco-filo: #d9cbb2;
+  position: fixed; inset: 0; width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0;
+  overflow: auto; overscroll-behavior: contain; background: var(--paper); color: var(--ink);
+}
+:root[data-theme="dark"] .cmp-dlg { --pco-tono: #322843; --pco-tono2: #403353; --pco-canto: #a52f6e; --pco-filo: #5a4c7c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cmp-dlg { --pco-tono: #322843; --pco-tono2: #403353; --pco-canto: #a52f6e; --pco-filo: #5a4c7c; }
+}
+.cmp-dlg::backdrop { background: rgb(10 6 18 / 0.72); }
+.cmp-dlg [hidden] { display: none; }
+.pco-caja {
+  position: relative; box-sizing: border-box; display: flex; flex-direction: column; min-height: 100%; height: 100%;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 16px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.pco-x, .pco-volver {
+  display: grid; place-items: center; flex: none; width: 48px; height: 48px; padding: 0; cursor: pointer;
+  background: none; color: var(--ink); border: 0; border-radius: 14px;
+}
+.pco-x { align-self: flex-end; margin-right: -8px; --ico-lado: 26px; }
+.pco-x:hover { background: var(--pco-tono); }
+
+/* La foto: cuadrada o vertical, entera y centrada en el lugar que queda. El filo la separa del fondo, que es casi del color de su pie. */
+.pco-foto { position: relative; flex: 1 1 auto; min-height: 150px; margin: 4px 0 16px; }
+.pco-png {
+  position: absolute; inset: 0; margin: auto; box-sizing: border-box; max-width: 100%; max-height: 100%; width: auto; height: auto;
+  border: 2px solid var(--pco-filo); border-radius: 10px;
+}
+.pco-png-vertical { visibility: hidden; }
+.pco-vertical-a-la-vista .pco-png { visibility: hidden; }
+.pco-vertical-a-la-vista .pco-png-vertical { visibility: visible; }
+/* Mientras dice que se bajó, se ve la que se bajó: la que no lleva QR. */
+.pco-png-bajar { visibility: hidden; }
+.pco-bajar-a-la-vista .pco-png { visibility: hidden; }
+.pco-bajar-a-la-vista .pco-png-bajar { visibility: visible; }
+.pco-espera {
+  position: absolute; inset: 0; margin: auto; box-sizing: border-box; width: 100%; max-height: 100%; aspect-ratio: 1; display: grid; place-content: center;
+  background: var(--pco-tono); border-radius: 10px; font-size: 18px; font-weight: 800;
+}
+
+/* Lo que pasó recién, sobre la foto: queda al lado de lo que hay que hacer y no mueve nada. */
+.pco-aviso { position: absolute; left: 16px; right: 16px; top: calc(16px + env(safe-area-inset-top, 0px)); display: grid; justify-items: center; pointer-events: none; }
+.pco-cartel {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 20px; box-sizing: border-box;
+  background: var(--ink); color: var(--paper); border-radius: 14px; font-size: 20px; font-weight: 900;
+}
+
+.pco-lado { flex: none; display: grid; gap: 14px; }
+.pco-acciones { display: grid; gap: 22px; }
+.cmp-dlg button.pco-mandar {
+  display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 60px; margin: 0 0 5px; padding: 8px 14px;
+  border: 0; border-radius: 14px; box-shadow: 0 5px 0 var(--pco-canto); font-size: 21px; font-weight: 900; transform: none;
+}
+.cmp-dlg button.pco-mandar:hover:not(:disabled) { transform: none; box-shadow: 0 5px 0 var(--pco-canto); filter: brightness(1.05); }
+.cmp-dlg button.pco-mandar:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 var(--pco-canto); }
+.cmp-dlg button.pco-mandar:disabled { background: var(--pco-tono); color: var(--ink2); box-shadow: none; }
+
+/* Los tres íconos: la misma medida, el dibujo en su cuadro y el nombre debajo. Todo el bloque se toca. */
+.pco-tres { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.pco-op {
+  display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; min-height: 106px; padding: 0 2px; cursor: pointer;
+  background: none; color: var(--ink); border: 0; border-radius: 14px; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.15;
+}
+.pco-op i { display: grid; place-items: center; width: 58px; height: 58px; background: var(--pco-tono); border-radius: 14px; --ico-lado: 26px; }
+.pco-op span { max-width: 7.4em; text-align: center; text-wrap: balance; }
+.pco-op:hover:not(:disabled) i { background: var(--pco-tono2); }
+.pco-op[data-hecho] i { background: var(--ink); color: var(--paper); }
+.pco-op:disabled { color: var(--muted); cursor: default; }
+
+/* El paso de antes: ocupa el lugar de los botones, así la foto no se corre. */
+.pco-paso { display: grid; align-content: center; gap: 14px; min-height: 193px; }
+.pco-ve { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; font-size: 19px; font-weight: 800; line-height: 1.25; text-wrap: balance; --ico-lado: 30px; }
+.pco-paso-fila { display: flex; align-items: center; gap: 10px; }
+.pco-volver { width: 58px; height: 60px; margin-bottom: 5px; background: var(--pco-tono); --ico-lado: 26px; }
+.pco-volver:hover { background: var(--pco-tono2); }
+.pco-a-mano { width: 100%; box-sizing: border-box; min-height: 48px; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--ink2); border-radius: 12px; }
+
+.cmp-dlg :is(button, input):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: none; }
+.pco-op:focus-visible { outline-offset: 2px; }
+
+/* En el celular, la vertical ocupa la pantalla entera mientras se abre la hoja: es lo que se va a mandar. */
+@media (max-width: 640px) and (min-height: 521px) {
+  .pco-vertical-a-la-vista .pco-foto { position: absolute; inset: 12px 16px; margin: 0; }
+  .pco-vertical-a-la-vista :is(.pco-lado, .pco-x) { visibility: hidden; }
+}
+
+/* Desde la tablet, una ventana en el medio. */
+@media (min-width: 641px) and (min-height: 521px) {
+  .cmp-dlg { inset: 0; width: min(600px, calc(100vw - 64px)); height: min(860px, calc(100vh - 48px)); height: min(860px, calc(100dvh - 48px)); margin: auto; border-radius: 22px; }
+  .pco-caja { padding: 12px 28px 26px; }
+  .pco-foto { margin: 0 0 20px; }
+}
+
+/* Con ancho de sobra o el celular acostado: la foto a un lado y los botones al otro. */
+@media (min-width: 1000px), (min-width: 560px) and (max-height: 520px) {
+  .pco-caja { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); gap: 36px; align-items: center; }
+  .pco-x { position: absolute; top: 14px; right: 18px; margin: 0; }
+  .pco-foto { align-self: stretch; margin: 0; }
+  .pco-espera { width: auto; height: 100%; }
+  /* El cartel, arriba de los botones y no sobre la foto. */
+  .pco-aviso { left: auto; right: 16px; top: 12px; width: 300px; justify-items: start; }
+}
+@media (min-width: 1000px) and (min-height: 521px) {
+  .cmp-dlg { width: min(1040px, calc(100vw - 80px)); height: min(656px, calc(100vh - 64px)); height: min(656px, calc(100dvh - 64px)); }
+  .pco-caja { padding: 32px 44px 32px 32px; gap: 44px; }
+  .pco-aviso { right: 44px; top: 112px; width: 340px; justify-items: center; }
+}
+@media (max-height: 520px) {
+  .pco-caja { padding-top: calc(12px + env(safe-area-inset-top, 0px)); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); gap: 24px; }
+  .pco-acciones { gap: 14px; }
+}
+/* Un celular angosto o muy bajo: la foto conserva su tamaño antes que el aire. */
+@media (max-width: 359px) and (min-height: 521px) {
+  .pco-caja { padding-left: 12px; padding-right: 12px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .pco-acciones { gap: 16px; }
+  .pco-op { font-size: 16px; min-height: 102px; }
+}
+@media (prefers-reduced-motion: reduce) { .pco-espera .cortina-puntos i { animation: none; } }

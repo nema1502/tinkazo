@@ -31,19 +31,12 @@ describe("el nombre de un Amigo secreto", () => {
   });
 });
 
-describe("el tope de la red ya al elegir el modo (issue #95)", () => {
-  it("turnosCap y amigoCap están en los dos idiomas, con la redacción aprobada", () => {
-    expect(T.es.turnsCap).toBe("El orden llega hasta {n} turnos.");
-    expect(T.en.turnsCap).toBe("The order goes up to {n} turns.");
-    expect(T.es.amigoCap).toBe("Hasta {n} personas pueden participar.");
-    expect(T.en.amigoCap).toBe("Up to {n} people can join.");
-  });
-  // La cifra ({n}) la pone quien dibuja la nota (`src/ui/turnos.ts`), con el tope de la red de ahora
-  // (`topeDeGanadores`): por eso el texto lleva el hueco y no un número.
-  it("las dos llevan el hueco de la cifra, en los dos idiomas", () => {
-    for (const clave of ["turnsCap", "amigoCap"] as const) {
-      expect(String(T.es[clave]), `es.${clave}`).toContain("{n}");
-      expect(String(T.en[clave]), `en.${clave}`).toContain("{n}");
+describe("el tope de la red se dice cuando la lista lo pasa, no antes", () => {
+  it("la frase lleva el hueco de la cifra en los dos idiomas, y no quedan las que lo adelantaban", () => {
+    for (const l of ["es", "en"] as const) {
+      expect(String(T[l].turnsLimit), l).toContain("{n}");
+      expect(T[l].turnsCap, l).toBeUndefined();
+      expect(T[l].amigoCap, l).toBeUndefined();
     }
   });
 });

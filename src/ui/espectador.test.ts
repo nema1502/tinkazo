@@ -53,7 +53,10 @@ vi.mock("../enlace-corto", () => ({
 }));
 vi.mock("../sala/cliente", () => ({ servicioDeSala: () => "http://sala.test" }));
 // El diálogo de compartir (`compartir.ts`) pinta la foto: en la prueba, un PNG que no toca el canvas.
-vi.mock("./foto", () => ({ fotoPng: async () => new Blob(["png"], { type: "image/png" }), fotoDelJuegoPng: async () => null }));
+vi.mock("./foto", () => {
+  const png = async (): Promise<Blob> => new Blob(["png"], { type: "image/png" });
+  return { fotoParaMandar: png, fotoParaBajar: png, fotoParaHistoria: png };
+});
 vi.mock("../sala/participante", async (orig) => ({
   ...(await orig<typeof import("../sala/participante")>()),
   anotarseEnSala: (...a: unknown[]) => h.anotarseEnSala(...a),
@@ -72,7 +75,7 @@ import { T, type Lang } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
 import { abrirEspectador, abrirPanelQrEspectador, abrirParticipante, avisarEnlaceRoto, datosDelEnlace, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 import { decodeProof } from "../protocol/proof";
-import { mensajeDeSorteo } from "./compartir";
+import { mensajeDeSorteo } from "../modos/mensajes";
 import { LARGA_IGUAL_TRAS_MS, MARGEN_DEL_FINAL_PARTE, MARGEN_DE_LA_CADENA_S, RETRASO_TRAS_LO_GRABADO_MS } from "./espectador-regla";
 import { LECTURA_DE_LA_TARJETA_S } from "../arranque-del-show";
 
@@ -167,6 +170,8 @@ afterEach(() => {
 /** La capa del espectador, si está. */
 const capa = (): HTMLElement => document.querySelector(".espectador") as HTMLElement;
 const reloj = (): string => capa().querySelector<HTMLElement>(".espera-reloj")?.textContent ?? "";
+/** Cuántos segundos faltan: no se ven, la capa los deja anotados. */
+const faltan = (): number => Number(capa().querySelector<HTMLElement>(".espera-reloj")?.dataset.faltan);
 
 describe("el enlace del espectador", () => {
   it("ida y vuelta: el enlace guarda ronda, juego, ritmo, premios, premio y nombres", () => {
@@ -225,7 +230,7 @@ describe("el enlace del espectador", () => {
 });
 
 describe("la espera del espectador", () => {
-  it("abre para mirar, con el rótulo, el premio y la misma cuenta regresiva", async () => {
+  it("abre para mirar, con el rótulo, el premio y la misma espera, sin reloj a la vista", async () => {
     abrir(datos());
     expect(capa()).toBeTruthy();
     expect(capa().textContent).toContain(T.es.espVistaEspectador);
@@ -233,9 +238,10 @@ describe("la espera del espectador", () => {
     expect(capa().textContent).toContain("Se sortea");
     expect(capa().textContent).toContain("Una polera");
     expect(capa().textContent).toContain(T.es.espNadie);
-    expect(reloj()).toBe("0:30");
+    expect(faltan()).toBe(30);
+    expect(reloj()).toBe(T.es.espMomento);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(reloj()).toBe("0:29");
+    expect(faltan()).toBe(29);
     // Mientras cuenta, nadie va a buscar el número: todavía no existe.
     expect(h.fetchRound).not.toHaveBeenCalled();
   });
@@ -399,7 +405,7 @@ describe("el reloj del celular", () => {
   it("si el teléfono va atrasado, la cuenta dice lo mismo que la de la sala", async () => {
     abrir(datos(), { desfase: async () => 20 });
     await vi.advanceTimersByTimeAsync(300);
-    expect(reloj()).toBe("0:10");
+    expect(faltan()).toBe(10);
   });
 
   it("hasta saber si el reloj está corrido, la cuenta no llega a cero y no busca el número", async () => {
@@ -417,7 +423,7 @@ describe("un sorteo sellado en Stellar", () => {
   it("la cuenta termina con la de la sala, que ya no suma margen", () => {
     // Que la sala no sume margen lo prueba espectador-regla.test.ts, que lee freeze.ts.
     abrir(sellado(), { leer: async () => registro() });
-    expect(reloj()).toBe("0:30");
+    expect(faltan()).toBe(30);
     // El número del sorteo, escrito como en la página de quien organiza.
     expect(capa().querySelector(".espera-id")?.textContent).toBe((T.es.waitIdPagina as string).replace("{n}", "42"));
     // En Prueba la sala ve el modo, y el celular también.
@@ -953,6 +959,19 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     vi.unstubAllGlobals();
   });
 
+  /** El mensaje que sale al tocar Mandar, que la pantalla no muestra: se lee de lo que recibe la hoja de compartir. */
+  const mensajeQueSeManda = async (): Promise<string> => {
+    const share = vi.fn(async (_d: ShareData) => undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { canShare: () => true, share }));
+    const mandar = dialogo().querySelector<HTMLButtonElement>("[data-mandar]");
+    await vi.waitFor(() => expect(mandar?.disabled).toBe(false));
+    mandar?.click();
+    // La primera vez en un equipo, el paso que dice cuántos nombres muestra el enlace.
+    if (!dialogo().querySelector<HTMLElement>(".pco-paso")?.hidden) dialogo().querySelector<HTMLButtonElement>("[data-seguir]")?.click();
+    await vi.waitFor(() => expect(share).toHaveBeenCalled());
+    return (share.mock.calls[0]?.[0] as ShareData).text ?? "";
+  };
+
   /** El camino de todos, hasta ver Lo que salió en la vista del espectador. */
   const hastaElFin = async (op: OpcionesDeLaVista = {}): Promise<void> => {
     abrir(datos(), op);
@@ -969,23 +988,22 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     b?.click();
     await vi.waitFor(() => expect(dialogo()).toBeTruthy());
     expect(dialogo().querySelector("h2")?.textContent).toBe(T.es.cmpSorteo);
-    // La vista completa: la acción principal y las dos formas de ir a mano, listas, con la foto a la vista.
-    const wa = dialogo().querySelector<HTMLButtonElement>("[data-whatsapp]");
-    expect(wa?.textContent).toBe(T.es.cmpWa);
-    expect(wa?.disabled).toBe(false);
+    // La pantalla completa: la acción principal y lo demás, listo, con la foto a la vista.
+    const mandar = dialogo().querySelector<HTMLButtonElement>("[data-mandar]");
+    expect(mandar?.textContent).toBe(T.es.cmpMandar);
+    await vi.waitFor(() => expect(mandar?.disabled).toBe(false));
     expect(dialogo().querySelector<HTMLButtonElement>("[data-bajar]")?.disabled).toBe(false);
     expect(dialogo().querySelector<HTMLButtonElement>("[data-copiar]")?.disabled).toBe(false);
-    expect(dialogo().querySelector(".cmp-png")).toBeTruthy();
+    expect(dialogo().querySelector(".pco-png")).toBeTruthy();
   });
 
   it("el mensaje y el comprobante son los del sorteo de la sala, no una variante nueva", async () => {
     await hastaElFin();
     capa().querySelector<HTMLButtonElement>("[data-compartir]")?.click();
     await vi.waitFor(() => expect(dialogo()).toBeTruthy());
-    const txt = dialogo().querySelector<HTMLTextAreaElement>(".cmp-txt");
-    expect(txt?.value).toBeTruthy();
+    const txt = await mensajeQueSeManda();
     // El enlace de verificación lleva el mismo comprobante que arma la sala: la lista, la ronda, la firma y el número.
-    const pieza = txt?.value.match(/https?:\/\/\S+\/verificar\.html#\S+/)?.[0] ?? "";
+    const pieza = txt.match(/https?:\/\/\S+\/verificar\.html#\S+/)?.[0] ?? "";
     expect(pieza).not.toBe("");
     const comprobante = await decodeProof("#" + new URL(pieza).hash.slice(1));
     expect(comprobante).toMatchObject({
@@ -1006,10 +1024,9 @@ describe("compartir el sorteo desde la vista en vivo", () => {
       personas: NOMBRES.length,
       premio: "Una polera",
       fecha: roundTime(R),
-      numero: "42",
       red: "testnet",
     });
-    expect(txt?.value).toBe(esperado);
+    expect(txt).toBe(esperado);
   });
 
   it("con quién ganó cada premio, el mensaje nombra a los que ya salieron y nada de lo que falta", async () => {
@@ -1022,9 +1039,9 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     capa().querySelector<HTMLButtonElement>("[data-compartir]")?.click();
     await vi.waitFor(() => expect(dialogo()).toBeTruthy());
     const esperados = ganadores(NOMBRES, 2).map((i) => NOMBRES[i] ?? "");
-    const txt = dialogo().querySelector<HTMLTextAreaElement>(".cmp-txt")?.value ?? "";
+    const txt = await mensajeQueSeManda();
     for (const nombre of esperados) expect(txt).toContain(nombre);
-    expect(txt).toContain(T.es.cmpNadieVarios);
+    expect(txt).toMatch(/ganaron /);
   });
 
   it("al cerrar el diálogo se vuelve a la vista con su estado: Lo que salió y «otro premio? escaneá el QR nuevo»", async () => {
@@ -1170,13 +1187,10 @@ describe("compartir el sorteo desde la vista en vivo", () => {
     await hastaElFin();
     capa().querySelector<HTMLButtonElement>("[data-compartir]")?.click();
     await vi.waitFor(() => expect(dialogo()).toBeTruthy());
-    await vi.waitFor(() => expect(dialogo().querySelector<HTMLTextAreaElement>(".cmp-txt")?.value).toBeTruthy());
+    const txt = await mensajeQueSeManda();
     // Ni un pedido de enlace corto: la lista cifrada tampoco se guarda en ningún servidor por un toque de quien mira.
     expect(h.acortar).not.toHaveBeenCalled();
-    const txt = dialogo().querySelector<HTMLTextAreaElement>(".cmp-txt")?.value ?? "";
     expect(txt).toMatch(/https?:\/\/\S+\/verificar\.html#\S+/);
-    // Y el aviso de privacidad no promete una copia que no existe.
-    expect(dialogo().querySelector(".cmp-priv")?.textContent).not.toContain(T.es.cmpPrivCorto);
   });
 
   describe("quién va en el mensaje según de quién son las etiquetas", () => {
@@ -1191,8 +1205,7 @@ describe("compartir el sorteo desde la vista en vivo", () => {
       await vi.advanceTimersByTimeAsync(paceSeconds("normal") * 1000 + 10_000);
       capa().querySelector<HTMLButtonElement>("[data-compartir]")?.click();
       await vi.waitFor(() => expect(dialogo()).toBeTruthy());
-      await vi.waitFor(() => expect(dialogo().querySelector<HTMLTextAreaElement>(".cmp-txt")?.value).toBeTruthy());
-      return dialogo().querySelector<HTMLTextAreaElement>(".cmp-txt")?.value ?? "";
+      return mensajeQueSeManda();
     };
 
     it("en una campaña de empresa viajan las cuentas acortadas y nunca los nombres de las personas", async () => {
@@ -1217,7 +1230,6 @@ describe("compartir el sorteo desde la vista en vivo", () => {
         personas: 3,
         premio: "Una polera",
         fecha: roundTime(R),
-        numero: "42",
         red: "testnet",
       });
       expect(txt).toBe(esperado);

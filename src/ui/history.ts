@@ -1086,7 +1086,7 @@ function enlazarEventos(): void {
 // hola@tinkazo.app y lo borra Tinkazo (workers/enlaces/README.md).
 
 /**
- * La línea que dice que los sorteos del otro modo están en el otro modo, con el botón para pasar. Sin modo Oficial
+ * El botón que lleva a los sorteos del otro modo, que se guardan aparte. Sin modo Oficial
  * queda escondida, como hoy. La pasan por la misma guarda que la hoja del modo (`modo-ui.ts`, que la página ya tiene
  * cargado): con un sorteo sellado esperando su número, o mientras se sella, no cambia y dice por qué.
  */
@@ -1098,11 +1098,11 @@ function pintarOtroModo(otroModo: HTMLElement | null): void {
   }
   const enOficial = network.name === "mainnet";
   otroModo.style.display = "";
-  otroModo.textContent = `${t(enOficial ? "historyOtherModeTest" : "historyOtherModeOfficial")} `;
+  otroModo.textContent = "";
   const pasar = document.createElement("button");
   pasar.type = "button";
   pasar.className = "mini ghost";
-  pasar.textContent = t(enOficial ? "historySwitchToTest" : "historySwitchToOfficial");
+  pasar.textContent = t(enOficial ? "historyOtherModeTest" : "historyOtherModeOfficial");
   pasar.addEventListener("click", () => {
     void import("./modo-ui").then((m) => {
       if (m.pasarAModo(enOficial ? "testnet" : "mainnet") || otroModo.querySelector(".modo-bloqueo")) return;
@@ -1134,9 +1134,7 @@ function paint(organizer: string | null): void {
     return;
   }
 
-  // Los sorteos de la cuenta, vengan de este equipo o de la cadena. Quien ya
-  // tiene sorteos no necesita la bienvenida de la primera vez (onboarding.ts).
-  if (list.length) document.dispatchEvent(new CustomEvent("tinkazo:con-sorteos"));
+  // Los sorteos de la cuenta, vengan de este equipo o de la cadena.
   $("hist-count").textContent = t("histCount").replace("{n}", String(list.length));
   // Si algún contrato tiene más sorteos de los que se leen, se dice: sin el
   // aviso parecería que esta lista es todo lo que hay. Sin recorte, no se avisa.

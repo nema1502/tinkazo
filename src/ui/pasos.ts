@@ -144,13 +144,20 @@ export function premioQueEntra(premio: string, entra: (premio: string) => boolea
 /** El premio cortado entre palabras para que no pase de `max` letras (los puntos suspensivos cuentan). Vacío si ni la primera entra. */
 export const acortarPremio = (premio: string, max: number): string => premioQueEntra(premio, (texto) => Array.from(texto).length <= max);
 
-/** "0:25", "1:05": la cuenta regresiva tal como la escribe el botón de sortear. */
-export const relojDe = (segundos: number): string => `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, "0")}`;
+/** Los últimos segundos de la espera, cuando la pantalla dice Ya casi: los mismos cinco que suenan. */
+export const CASI_S = 5;
 
 /**
- * La línea de la barra, como una frase: "Paso 3 de 4: esperando el número, 0:25".
+ * Lo que se lee mientras falta para sortear, sin números: la espera no lleva reloj (16 de diciembre de 2026). La usan el
+ * botón de la página, la espera en grande y el celular de quien mira, así los tres dicen lo mismo al mismo tiempo. La
+ * cuenta sigue por dentro: decide cuándo arranca el show.
+ */
+export const claveDeLaEspera = (segundos: number): "espMomento" | "cortinaNumero" => (segundos > CASI_S ? "espMomento" : "cortinaNumero");
+
+/**
+ * La línea de la barra, como una frase: "Paso 3 de 4: la lista ya está cerrada".
  * `pasoTexto` ya viene traducido ("Paso 3 de 4"); el detalle sigue a los dos
  * puntos, así que empieza en minúscula (los números y los premios quedan como
- * están); el reloj va solo mientras corre.
+ * están).
  */
-export const lineaDelPaso = (pasoTexto: string, detalle: string, reloj = ""): string => `${pasoTexto}: ${detalle.replace(/^\p{Lu}/u, (c) => c.toLowerCase())}${reloj ? `, ${reloj}` : ""}`;
+export const lineaDelPaso = (pasoTexto: string, detalle: string): string => `${pasoTexto}: ${detalle.replace(/^\p{Lu}/u, (c) => c.toLowerCase())}`;

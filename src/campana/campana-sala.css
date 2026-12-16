@@ -9,7 +9,7 @@
 .campana-grande [hidden] { display: none !important; }
 
 /* Con el panel de la campaña en pantalla, el cuadro de la lista de siempre no estorba: queda solo el panel y su principal. */
-body:has(#cpo-panel) :is(#origenes, #pegar-ayuda, #ta, #lista-cuenta, #lista-cuenta-nota) { display: none !important; }
+body:has(#cpo-panel) :is(#origenes, #mas-formas, #lista-cab, #ta, #lista-cuenta, #lista-cuenta-nota) { display: none !important; }
 /* Sin el cuadro tampoco va Otro nombre, que baja de renglón en él. */
 body:has(#cpo-panel) #btn-otro-nombre { display: none !important; }
 /* Elegir, vista previa, inscripción abierta y confirmar: lo único que hay para tocar es el panel. Sin el editor de la lista debajo
@@ -20,8 +20,8 @@ body:has(#cpo-panel:is([data-vista="elegir"], [data-vista="previa"], [data-vista
     [data-vista="cargando"], [data-vista="sin-red"], [data-vista="olvidar"], [data-vista="otra-pestana"],
     [data-vista="tus"], [data-vista="seguir"], [data-vista="tomada"]
   )) :is(
-    #btn-stand, #mas-opciones, #logo-fila, #ganadores-control, .sellar-acciones, #sellar-modo, #sellar-oficial, #freeze-hint, #free-rule,
-    #sellar-sin-cuenta, #sec-participants > .head
+    #btn-stand, #mas-opciones, #premio-campo, #logo-fila, #ganadores-control, .sellar-acciones, #sellar-modo, #sellar-oficial, #freeze-hint,
+    #sec-participants > .head
   ) { display: none !important; }
 /* Con la inscripción abierta o por confirmar tampoco van los otros caminos de la herramienta: el ejemplo, los juegos interactivos
    (otra sala, con su propio cierre y su propio sello), la puerta de la cuenta y las ayudas del primer sorteo. Lo mismo mientras el
@@ -29,7 +29,7 @@ body:has(#cpo-panel:is([data-vista="elegir"], [data-vista="previa"], [data-vista
 body:has(#cpo-panel:is([data-vista="abierta"], [data-vista="confirmar"],
     [data-vista="cargando"], [data-vista="sin-red"], [data-vista="olvidar"], [data-vista="otra-pestana"]
   )) :is(
-    #btn-ensayo, #btn-interactivos, #cupo-linea, #primera-vez, #gate, #turnos-opcion, #como-panel
+    #btn-ensayo, #btn-interactivos, #cupo-linea, #gate, #turnos-opcion, #como-panel
   ) {
   display: none !important;
 }
@@ -37,14 +37,14 @@ body:has(#cpo-panel:is([data-vista="abierta"], [data-vista="confirmar"],
    el recuadro de primera vez, el selector de modo ni la ayuda de cómo se usa, que le ofrecían a quien organiza otros tres caminos.
    La puerta de la cuenta se queda: es lo que deja entrar para abrir la inscripción. */
 body:has(#cpo-panel:is([data-vista="elegir"], [data-vista="previa"])) :is(
-    #btn-ensayo, #btn-interactivos, #primera-vez, #turnos-opcion, #como-panel
+    #btn-ensayo, #btn-interactivos, #turnos-opcion, #como-panel
   ) {
   display: none !important;
 }
 /* Lo mismo en Tus campañas, en la pregunta de si se usa la campaña en esta compu y en el aviso de que sigue en otra compu: el panel
    tiene su acción principal. La puerta de la cuenta también se queda: es la cuenta la que deja usar la campaña acá. */
 body:has(#cpo-panel:is([data-vista="tus"], [data-vista="seguir"], [data-vista="tomada"])) :is(
-    #btn-ensayo, #btn-interactivos, #primera-vez, #turnos-opcion, #como-panel
+    #btn-ensayo, #btn-interactivos, #turnos-opcion, #como-panel
   ) {
   display: none !important;
 }
@@ -52,9 +52,9 @@ body:has(#cpo-panel:is([data-vista="tus"], [data-vista="seguir"], [data-vista="t
    cuanto sabe que el panel se va a montar (`ui/campana-arranque.ts`) y lo saca cuando el panel ya está o no se pudo montar.
    Es lo mismo que se esconde mientras el panel carga. */
 html[data-campana] body:not(:has(#cpo-panel)) :is(
-    #origenes, #pegar-ayuda, #ta, #lista-cuenta, #lista-cuenta-nota, #btn-otro-nombre, #btn-stand, #mas-opciones, #logo-fila,
-    #ganadores-control, .sellar-acciones, #sellar-modo, #sellar-oficial, #freeze-hint, #free-rule, #sellar-sin-cuenta, #sec-participants > .head,
-    #btn-ensayo, #btn-interactivos, #cupo-linea, #primera-vez, #gate, #turnos-opcion, #como-panel, #siguiente
+    #origenes, #mas-formas, #lista-cab, #ta, #lista-cuenta, #lista-cuenta-nota, #btn-otro-nombre, #btn-stand, #mas-opciones, #premio-campo, #logo-fila,
+    #ganadores-control, .sellar-acciones, #sellar-modo, #sellar-oficial, #freeze-hint, #sec-participants > .head,
+    #btn-ensayo, #btn-interactivos, #cupo-linea, #gate, #turnos-opcion, #como-panel, #siguiente
   ) {
   display: none !important;
 }
@@ -62,14 +62,14 @@ html[data-campana] body:not(:has(#cpo-panel)) :is(
    estado del sello y la aceptación de los términos, que llevan los errores). Sin los nombres, el stand, el ejemplo, los juegos
    interactivos, la lista en grande, las bases, el selector de modo ni el título Participantes: la acción principal es una sola. */
 body:has(#cpo-panel:is([data-vista="cerrada"], [data-vista="sellada"], [data-vista="sorteada"])) :is(
-    #btn-stand, #mas-opciones, #logo-fila, #ganadores-control, #btn-sala, #btn-ensayo, #btn-interactivos, #freeze-hint,
-    #sellar-sin-cuenta, #names, #rules-pre-row, #turnos-opcion, #primera-vez, #btn-varias, #como-panel, #sec-participants > .head
+    #btn-stand, #mas-opciones, #premio-campo, #logo-fila, #ganadores-control, #btn-sala, #btn-ensayo, #btn-interactivos, #freeze-hint,
+    #names, #rules-pre-row, #turnos-opcion, #btn-varias, #como-panel, #sec-participants > .head
   ) {
   display: none !important;
 }
 /* Con la lista sellada o sorteada el sello ya está hecho: el botón de sellar del editor, la nota de su modo y la de los términos
    serían otra acción que contradice al panel, y apretarlo sellaría una lista vacía. Lo que sigue lo dice el panel. */
-body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) :is(#btn-freeze, #sellar-modo, #sellar-oficial, #free-rule) {
+body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) :is(#btn-freeze, #sellar-modo, #sellar-oficial) {
   display: none !important;
 }
 /* Y la barra de abajo tampoco ofrece Entrar para sellar (el paso 2) ahí: ya sellada, lo que sigue es la espera de la ronda (paso 3). */
@@ -77,7 +77,7 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #siguie
 /* La campaña por activar que dejó crear-campana.html: sin el título Tu sorteo, los pasos, la puerta de la cuenta ni el
    selector de modos, que competían con su botón principal. Con o sin sesión, la acción es la del panel. */
 body:has(#cpo-panel[data-borrador][data-vista="previa"]) :is(
-    .appbar, #gate, #primera-vez, #turnos-opcion, #pendiente, #como-panel, #btn-ensayo, #btn-interactivos, #cupo-linea
+    .appbar, #gate, #turnos-opcion, #pendiente, #como-panel, #btn-ensayo, #btn-interactivos, #cupo-linea
   ) {
   display: none !important;
 }

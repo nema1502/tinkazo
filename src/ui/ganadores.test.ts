@@ -54,31 +54,42 @@ describe("el contador en index.html", () => {
       expect(b.getAttribute("data-i-aria")).toBe(id === "nw-menos" ? "winnersMenos" : "winnersMas");
     }
     // El rótulo nombra también al grupo de botones para el lector de pantalla.
-    expect(document.querySelector('label[for="nw"]')?.getAttribute("data-i")).toBe("winners");
-    expect(document.querySelector(".nw-contador")?.getAttribute("aria-labelledby")).toBe("nw-etiqueta");
+    expect(document.querySelector('label[for="nw"]')?.getAttribute("data-i")).toBe("winnersUno");
+    expect(document.querySelector(".nw-contador")?.getAttribute("data-i-aria")).toBe("winnersGrupo");
   });
 
-  it("está fuera del pliegue, inmediatamente antes de la única acción principal", () => {
+  it("está fuera del pliegue, y hasta la única acción principal solo hay lo que se va a sellar", () => {
     const doc = new DOMParser().parseFromString(html, "text/html");
     const ganadores = doc.getElementById("ganadores-control") as HTMLElement;
     const sellar = doc.getElementById("btn-freeze") as HTMLButtonElement;
     expect(doc.getElementById("mas-opciones")?.contains(ganadores)).toBe(false);
-    expect(ganadores.nextElementSibling).toBe(sellar.parentElement);
+    const entre: string[] = [];
+    // Pegada a cuántos ganan va la tecla. Arriba de ella, lo que sale solo si algo falla o hay que decidirlo, y nace escondido.
+    const tecla = doc.getElementById("tecla") as HTMLElement;
+    expect(ganadores.nextElementSibling).toBe(tecla);
+    for (let e = tecla.firstElementChild; e && e !== sellar.parentElement; e = e.nextElementSibling) {
+      const linea = (e.matches(".tecla-cupo") ? e.firstElementChild : e) as HTMLElement;
+      entre.push(linea.id);
+      expect(linea.style.display, linea.id).toBe("none");
+    }
+    expect(entre).toEqual(["seal-status", "red-estado", "sellar-modo", "cupo-linea", "sellar-resumen"]);
+    // Y debajo no hay nada a la vista: solo lo que nace escondido.
+    for (let e = sellar.parentElement?.nextElementSibling; e; e = e.nextElementSibling) expect((e as HTMLElement).style.display, e.id).toBe("none");
     expect(sellar.parentElement?.querySelectorAll(".primary")).toHaveLength(1);
     expect(sellar.classList.contains("primary")).toBe(true);
   });
 
-  it("trae los atajos de lo común: 1, 2, 3, 5 y 10, en ese orden, y ninguno pasa del tope", () => {
+  it("trae los atajos de lo común: 3, 5 y 10, en ese orden, escondidos de entrada, y ninguno pasa del tope", () => {
     const enHtml = [...document.querySelectorAll<HTMLButtonElement>("#nw-atajos button")].map((b) => Number(b.dataset.n));
     expect(enHtml).toEqual([...ATAJOS]);
-    expect(ATAJOS).toEqual([1, 2, 3, 5, 10]);
+    expect(ATAJOS).toEqual([3, 5, 10]);
     expect(Math.max(...enHtml)).toBeLessThanOrEqual(MAX_WINNERS);
     for (const b of document.querySelectorAll<HTMLButtonElement>("#nw-atajos button")) {
       expect(b.type).toBe("button");
       expect(b.textContent).toBe(b.dataset.n);
     }
-    // El del 1 empieza elegido, como el campo.
-    expect(chip(1).getAttribute("aria-pressed")).toBe("true");
+    // Quien sortea uno no los ve nunca.
+    expect((document.getElementById("nw-atajos") as HTMLElement).hidden).toBe(true);
     expect(chip(5).getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -122,10 +133,10 @@ describe("acotar: el número que queda", () => {
   });
 
   it("los atajos que caben en un tope", () => {
-    expect(atajosHasta(300)).toEqual([1, 2, 3, 5, 10]);
-    expect(atajosHasta(32)).toEqual([1, 2, 3, 5, 10]);
-    expect(atajosHasta(4)).toEqual([1, 2, 3]);
-    expect(atajosHasta(1)).toEqual([1]);
+    expect(atajosHasta(300)).toEqual([3, 5, 10]);
+    expect(atajosHasta(32)).toEqual([3, 5, 10]);
+    expect(atajosHasta(4)).toEqual([3]);
+    expect(atajosHasta(1)).toEqual([]);
   });
 });
 
@@ -184,7 +195,7 @@ describe("montado en la página", () => {
     expect(campo().value).toBe("");
     salir();
     expect(campo().value).toBe("1");
-    expect(chip(1).getAttribute("aria-pressed")).toBe("true");
+    expect(document.getElementById("nw-valor")?.textContent).toBe("1");
   });
 
   it("al confirmar un valor por código queda un entero válido", async () => {
@@ -218,6 +229,32 @@ describe("montado en la página", () => {
     expect(avisos).toHaveBeenCalledTimes(4);
   });
 
+  it("los atajos salen después del primer toque en más, y no se van al volver a uno", async () => {
+    await montar();
+    const grupo = document.getElementById("nw-atajos") as HTMLElement;
+    expect(grupo.hidden).toBe(true);
+    (document.getElementById("nw-mas") as HTMLButtonElement).click();
+    expect(grupo.hidden).toBe(false);
+    (document.getElementById("nw-menos") as HTMLButtonElement).click();
+    expect(campo().value).toBe("1");
+    expect(grupo.hidden).toBe(false);
+  });
+
+  it("dice Gana 1 y Ganan 3, en los dos idiomas", async () => {
+    const { setLang } = await import("../i18n");
+    setLang("es");
+    const m = await montar();
+    const rotulo = document.getElementById("nw-etiqueta") as HTMLElement;
+    expect(rotulo.textContent).toBe("Gana");
+    m.ponerGanadores(3);
+    expect(rotulo.textContent).toBe("Ganan");
+    setLang("en");
+    expect(rotulo.textContent).toBe("winners");
+    m.ponerGanadores(1);
+    expect(rotulo.textContent).toBe("winner");
+    setLang("es");
+  });
+
   it("más se apaga en el tope de la red y los atajos siguen eligiendo de un toque", async () => {
     h.tope = 4;
     const m = await montar();
@@ -227,15 +264,14 @@ describe("montado en la página", () => {
     expect(document.getElementById("nw-valor")?.textContent).toBe("4");
     mas.click();
     expect(campo().value).toBe("4");
-    chip(2).click();
-    expect(campo().value).toBe("2");
-    expect(mas.disabled).toBe(false);
-    expect(chip(2).getAttribute("aria-pressed")).toBe("true");
-    expect(chip(1).getAttribute("aria-pressed")).toBe("false");
+    // 5 y 10 no entran en el tope: no se ofrecen.
+    expect(chip(5).hidden).toBe(true);
+    expect(chip(10).hidden).toBe(true);
     chip(3).click();
+    expect(mas.disabled).toBe(false);
     expect(campo().value).toBe("3");
     expect(chip(3).getAttribute("aria-pressed")).toBe("true");
-    expect(chip(2).getAttribute("aria-pressed")).toBe("false");
+    expect(chip(5).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("un valor sin atajo desmarca los que no coinciden", async () => {
@@ -330,16 +366,16 @@ describe("el contador en el modo stand", () => {
     return { m, i18n };
   };
 
-  it("se llama Cuántos salen y How many are picked, también el aria de los atajos, y arranca en 1", async () => {
+  it("dice Sale 1 y Salen 3, también el aria de los atajos, y arranca en 1", async () => {
     const { i18n } = await entrar(8);
-    expect(rotulo().dataset.i).toBe("standSalen");
-    expect(rotulo().textContent).toBe("Cuántos salen");
+    expect(rotulo().dataset.i).toBe("standSaleUno");
+    expect(rotulo().textContent).toBe("Sale");
     expect(atajos_().dataset.iAria).toBe("standSalenAtajos");
     expect(atajos_().getAttribute("aria-label")).toBe("Atajos para cuántos salen");
     expect(campo().value).toBe("1");
     expect(valor()).toBe("1");
     i18n.setLang("en");
-    expect(rotulo().textContent).toBe("How many are picked");
+    expect(rotulo().textContent).toBe("picked");
     expect(atajos_().getAttribute("aria-label")).toBe("Shortcuts for how many are picked");
     // Ni el rótulo ni el aria del stand hablan de ganar.
     for (const l of ["es", "en"] as const) {
@@ -362,18 +398,19 @@ describe("el contador en el modo stand", () => {
 
   it("el tope es la lista de la ronda: con 3 nombres no se ofrece 5 ni 10, y más se apaga en 3", async () => {
     const { m } = await entrar(3);
-    expect(visibles()).toEqual([1, 2, 3]);
+    expect(visibles()).toEqual([3]);
     m.ponerGanadores(3);
+    expect(rotulo().dataset.i).toBe("standSalen");
     expect(mas().disabled).toBe(true);
     m.lineasDeLaLista(8);
-    expect(visibles()).toEqual([1, 2, 3, 5]);
+    expect(visibles()).toEqual([3, 5]);
     expect(mas().disabled).toBe(false);
   });
 
   it("nunca pasa del tope de la red: con el de la red en 4 y diez nombres el tope es 4", async () => {
     h.tope = 4;
     const { m } = await entrar(10);
-    expect(visibles()).toEqual([1, 2, 3]);
+    expect(visibles()).toEqual([3]);
     m.ponerGanadores(4);
     expect(valor()).toBe("4");
     expect(mas().disabled).toBe(true);
@@ -420,9 +457,11 @@ describe("el contador en el modo stand", () => {
     mas().click();
     expect(campo().value).toBe("3");
     expect(avisos).toHaveBeenCalledTimes(2);
-    chip(2).click();
+    menos().click();
     expect(campo().value).toBe("2");
-    expect(chip(2).getAttribute("aria-pressed")).toBe("true");
+    chip(3).click();
+    expect(campo().value).toBe("3");
+    expect(chip(3).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("el aviso del tope de la red no aparece nunca en el stand", async () => {
@@ -441,7 +480,7 @@ describe("el contador en el modo stand", () => {
     expect(control_().hidden).toBe(false);
     expect(mas().disabled).toBe(true);
     for (const n of ATAJOS) expect(chip(n).disabled, `atajo ${n}`).toBe(true);
-    chip(2).click();
+    chip(5).click();
     expect(campo().value).toBe("3");
     m.bloquearGanadores(false);
     expect(mas().disabled).toBe(false);
@@ -460,8 +499,8 @@ describe("el contador en el modo stand", () => {
     m.montarGanadores();
     m.lineasDeLaLista(2);
     expect(control_().hidden).toBe(false);
-    expect(visibles()).toEqual([1, 2, 3, 5, 10]);
-    expect(rotulo().dataset.i).toBe("winners");
+    expect(visibles()).toEqual([3, 5, 10]);
+    expect(rotulo().dataset.i).toBe("winnersUno");
     mas().click();
     mas().click();
     mas().click();

@@ -120,10 +120,10 @@ describe("un orden de turnos sin sello no ofrece verificación", () => {
 
   it("lo que se pega en el grupo y el aviso a cada persona no llevan enlace de verificación", async () => {
     await resultado(orden);
-    expect(mensaje()).toContain("Este orden no se selló antes del sorteo, así que no se puede comprobar.");
+    expect(mensaje()).toMatch(/^Orden de los turnos, sin sello: 1\. /);
     expect(mensaje()).not.toContain("verificar.html");
     expect(mensaje()).not.toContain("wa.me");
-    expect(aviso(0)).toBe("Te tocó el turno 1 de 12. Este orden no se selló antes del sorteo, así que no se puede comprobar.\n\nSorteado con Tinkazo: https://tinkazo.app");
+    expect(aviso(0)).toBe("Te toca el turno 1 de 12, sin sello");
     expect(aviso(0)).not.toContain("verificar.html");
     expect(($("btn-email") as HTMLAnchorElement).href).not.toContain("verificar.html");
   });

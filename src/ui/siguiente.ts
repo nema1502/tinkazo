@@ -6,7 +6,7 @@ import { premioDelCuadroEnIdioma } from "../campana/formato";
 import { fijoPorCampana } from "./ganadores";
 import { app } from "../state";
 import { mantenerDespierta, soltarDespierta } from "./despierta";
-import { type Paso, acortarPremio, claveDelPaso, claveEnElStand, detalleDeLista, lineaDelPaso, pasoDe, premioLimpio, premioQueEntra, relojDe, unirDetalle } from "./pasos";
+import { type Paso, acortarPremio, claveDelPaso, claveEnElStand, detalleDeLista, lineaDelPaso, pasoDe, premioLimpio, premioQueEntra, unirDetalle } from "./pasos";
 import { esResultadoDeTurnos } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { modesVisible } from "../modos/bandera";
@@ -44,13 +44,11 @@ interface Toca {
   paso: Paso;
   /** El botón de verdad. Sin botón (la lista todavía no alcanza, o falta la cuenta) no hay barra. */
   boton: HTMLButtonElement | null;
-  /** De qué se trata el paso. Cambia con el paso y no con el reloj: es lo que se anuncia. */
+  /** De qué se trata el paso: es lo que se anuncia. */
   clave: string;
   detalle: string;
   /** La línea lleva las dos cuentas (personas y participaciones o turnos): en el celular vale hasta dos renglones. */
   doble: boolean;
-  /** "0:25" mientras corre la cuenta regresiva de la ronda; si no, vacío. */
-  reloj: string;
   /**
    * Solo en el paso 2 y con premio: el premio entero y cómo queda el detalle con otra versión suya (cortada, o vacía
    * para dejar solo la lista). La barra mide cuál entra en su renglón (`lineaQueEntra`). `detalle` lleva el entero.
@@ -139,8 +137,8 @@ export const barraActiva = (): boolean => listo && activa();
 
 /**
  * El botón de verdad que hace avanzar cada paso. En el 1, "Pegar lista". En el
- * 4, "Siguiente premio" si queda con quién sortear y, si no, el del comprobante
- * (`draw.ts` esconde uno y muestra el otro); en el ensayo, "Probar otro juego",
+ * 4, "Siguiente premio" si quedan lugares de este sorteo y, si no, "Compartir el
+ * resultado" (`draw.ts` le pone a uno el color de la principal); en el ensayo, "Probar otro juego",
  * que es su final.
  *
  * Sin cuenta también: "Sellar la lista" abre la ventana para entrar, con su
@@ -158,14 +156,19 @@ function botonDe(paso: Paso): HTMLButtonElement | null {
       const f = app.frozen;
       if (f && app.drawn && isSecretSanta(f.names.length, app.drawn.winners.length, f.prize)) return null;
       const sin = $<HTMLButtonElement>("btn-again-sin");
+      const comprobante = $<HTMLButtonElement>("btn-proof");
+      // Compartir primero si ya salieron todos: `draw.ts` (`showAgain`) le pone el color de la acción principal.
+      if (comprobante.classList.contains("primary")) return comprobante;
       const sigue = $("again-row").style.display !== "none" && sin.style.display !== "none";
-      return sigue ? sin : $<HTMLButtonElement>("btn-proof");
+      return sigue ? sin : comprobante;
     }
     case 3:
       return $<HTMLButtonElement>("btn-draw");
     case 2:
       return $<HTMLButtonElement>("btn-freeze");
     default: {
+      // Con el registro de equipos a la vista, lo que sigue está en ese panel: no se ofrece pegar una lista.
+      if (document.getElementById("equipos-panel")?.hidden === false) return null;
       const pegar = $<HTMLButtonElement>("btn-pegar");
       return pegar.disabled ? null : pegar;
     }
@@ -276,7 +279,7 @@ function calcular(): Toca {
     detalle = detalleDeLista(lista, texto, enEnsayo() ? null : t("sigSinPremio"), Infinity);
     if (texto) premio = { texto, detalleCon: (p) => unirDetalle(lista, varios && p !== texto ? null : p) };
   }
-  return { paso, boton, clave, detalle, doble, reloj: restan > 0 ? relojDe(restan) : "", premio };
+  return { paso, boton, clave, detalle, doble, premio };
 }
 
 /**
@@ -313,8 +316,8 @@ function pintarPasos(paso: Paso): void {
   }
 }
 
-/** La línea de la barra: "Paso 3 de 4: esperando el número, 0:25". */
-const linea = (s: Toca, detalle = s.detalle): string => enStand() ? detalle.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : lineaDelPaso(t("sigPaso").replace("{n}", String(s.paso)), detalle, s.reloj);
+/** La línea de la barra: "Paso 3 de 4: la lista ya está cerrada". */
+const linea = (s: Toca, detalle = s.detalle): string => enStand() ? detalle.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : lineaDelPaso(t("sigPaso").replace("{n}", String(s.paso)), detalle);
 
 /** Sin medidas (una prueba sin pantalla, o la barra sin ancho) el premio se corta en las letras que entran en un celular de 320 px. */
 const PREMIO_SIN_MEDIDAS = 18;
@@ -409,6 +412,8 @@ function render(): void {
   if (app.frozen) mantenerDespierta("sorteo");
   else soltarDespierta("sorteo");
   const s = calcular();
+  // El paso, a la vista de la hoja de estilos: con la lista cerrada la ficha se va, y con el resultado, la espera (ficha.css).
+  document.body.dataset.paso = String(s.paso);
   pintarPasos(s.paso);
   anunciar(s);
   avisarPaso(s);

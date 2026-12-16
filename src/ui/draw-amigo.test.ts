@@ -178,7 +178,7 @@ describe("el resultado de un Amigo secreto no muestra el reparto", () => {
     await resultado();
     botonDe("Ana").click();
     await vi.waitFor(() => expect(h.escribir).toHaveBeenCalled());
-    expect(copiado().startsWith("Tu amigo secreto: http")).toBe(true);
+    expect(copiado().startsWith("Tu amigo secreto\nhttp")).toBe(true);
     expect(copiado()).toContain("/confirmar.html#");
   });
 

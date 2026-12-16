@@ -1,5 +1,6 @@
 import { $, esc } from "../dom";
 import { sorteoDeCampana } from "./sorteo-de-campana";
+import { esSorteoDeCampana } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
 import { CUENTA_SECONDS, LCOLORS, WHEEL_MAX, app, conCuenta, currentPace, params, playableGame, avatar, forceMotion, hayCadenaEnElShow, setCardSeconds, setLugarDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Game } from "../state";
@@ -36,14 +37,15 @@ import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
 import * as premiosModulo from "./premios";
 import { premioDeLugarEn, premiosDeLosLugares } from "./lugares-de-meta";
 import { ganadoresPedidos, ponerGanadores } from "./ganadores";
-import { turnMessage, turnNotice, amigoMessage } from "../modos/mensajes";
+import { amigoMessage, lineaParaQuienGano, mensajeDeSorteo, mensajeParaQuienGano, turnNotice } from "../modos/mensajes";
+import type { DatosSorteo } from "./compartir";
+import type { CampanaEnLaFoto } from "./campana-en-la-foto";
 import { isTurnOrder, modoDelComprobante, ordenSinComprobante, setResultadoDeTurnos, turnOrderDisplayNames } from "../modos/turnos";
 import { amigoSinComprobante, isSecretSanta } from "../modos/amigo";
 import { contar as contarPersonas, cuentaParaMostrar, nombreDePersona, seCuentaPorPersona, sinLasPersonasQueSalieron } from "../participaciones";
 import { modesVisible, withMode } from "../modos/bandera";
 import { alCopiarOrden } from "./lista-de-turnos";
 import { alTocarAusente, htmlDeGanadores } from "./resultado-ganadores";
-import { withRepeatCounts } from "./repeated-names";
 import { acortar, alAcortar, cortoGuardado, ponerLogoDeRuta, rutaDe } from "../enlace-corto";
 import { logoPorHuella } from "../logo-guardado";
 import { pintarLogoEnElResultado, quitarLogoDelResultado } from "./logo-sorteo";
@@ -252,7 +254,11 @@ async function sortear(adelantado = false): Promise<void> {
         const falta = enStand() ? 0 : msHasta(roundTime(sello.round), horaDeLaRonda() * 1000);
         if (falta > 0) await new Promise((r) => setTimeout(r, falta));
         beacon = await resolveBeacon(sello.round, (attempt, total) => {
-          if (attempt > 1) status.textContent = T[getLang()].drandTry(attempt, total);
+          if (attempt <= 1) return;
+          const tarda = T[getLang()].drandTry(attempt, total);
+          status.textContent = tarda;
+          // Con la espera en grande abierta, la sala también lo lee (`espera.ts`).
+          document.dispatchEvent(new CustomEvent("tinkazo:numero-tarda", { detail: tarda }));
         });
         llegada = performance.now();
         status.style.display = "none";
@@ -731,8 +737,8 @@ function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string, tras
   a.target = "_blank";
   a.rel = "noopener";
   a.dataset.sorteoGrabado = "1";
-  const texto = t("onChain");
-  a.textContent = (trasUnPunto ? texto.charAt(0).toUpperCase() + texto.slice(1) : texto) + " ↗";
+  // Junto a Guardado va corto: Ver registro.
+  a.textContent = trasUnPunto ? t("grabVer") : `${t("onChain")} ↗`;
   linea.appendChild(a);
 }
 
@@ -1033,7 +1039,7 @@ function playGame(
   ponerNombresEnteros(hayEtiquetas() ? nombresDeLosEquipos() : []);
   const pixi = usePixi();
   const game = juegoDe(names.length, winners.length, names, winners);
-  // El juego que cuenta este resultado: la foto para compartir lleva su fondo (y el último, si se ve de nuevo con otro).
+  // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
   if (app.drawn) app.drawn.juego = game;
   // Los archivos de sonido del juego bajan mientras la sala lee la tarjeta de "cómo se juega".
   sonidoDelJuego(game);
@@ -1707,9 +1713,11 @@ export function siguientePremio(): void {
 
 /**
  * Lo que sigue después del ganador, pegado al ganador: cuántos quedan sin
- * premio y qué se hace ahora. Hay una sola acción principal. Si queda con quién
- * sortear, "Siguiente premio" (con cuántas personas quedan); si no, "Compartir
- * el comprobante". Lo demás, secundario. Hasta el 19 de octubre de 2026 esto
+ * premio y qué se hace ahora. Hay una sola acción principal. Con lugares de este
+ * mismo sorteo por mostrar, "Siguiente premio". Si ya salieron todos, primero
+ * Compartir el resultado, y "Otro premio", que es otro sorteo, queda al lado
+ * (desde el 16 de diciembre de 2026: quien sorteó un premio terminó, y lo que
+ * quiere es contarlo). Hasta el 19 de octubre de 2026 esto
  * estaba debajo de la verificación, el QR y la historia, a más de una pantalla
  * de distancia, y "Sortear entre los que quedan" no decía "siguiente".
  *
@@ -1739,15 +1747,21 @@ function showAgain(): HTMLButtonElement {
   sin.style.display = amigo ? "none" : alcanza || pendiente ? "" : "none";
   comprobante.style.display = amigo ? "none" : "";
   // Con lugares por mostrar el botón no promete el cuadro de personas: sin contador, que todavía no se sella.
-  sin.textContent = amigo || !pendiente ? L.againSin(mostrar) : L.againLugarBoton;
-  comprobante.className = alcanza || pendiente || amigo ? "ghost" : "primary";
+  sin.textContent = amigo || !pendiente ? t("againSin") : L.againLugarBoton;
+  // Otro premio es otro sorteo, y lo dice la ayuda del botón. Con lugares por mostrar es el mismo, y no lleva ayuda.
+  if (pendiente) delete sin.dataset.iTitle;
+  else sin.dataset.iTitle = "againSinTip";
+  sin.title = pendiente ? "" : t("againSinTip");
+  // Las dos clases se ponen siempre, en los dos sentidos: la misma pestaña sigue con otro sorteo.
+  comprobante.className = pendiente || amigo ? "ghost" : "primary";
+  sin.className = pendiente ? "primary" : "ghost";
   const otra = $<HTMLButtonElement>("btn-again-nueva");
   otra.className = "ghost";
   // La principal va primero, también en el orden del teclado y del lector. Solo
   // si no lo está: sacarla y volverla a poner le quita el foco, y esto también
   // corre al cambiar de idioma. En un Amigo secreto «Usar otra lista» sale del pliegue de lo que se usa poco
   // (`plegable.ts`), que trae copiar el mensaje y el correo y acá no va. Con otro sorteo vuelve a su lugar en el pliegue.
-  const principal = amigo ? otra : alcanza || pendiente ? sin : comprobante;
+  const principal = amigo ? otra : pendiente ? sin : comprobante;
   const acciones = $("again-acciones");
   if (acciones.firstElementChild !== principal) acciones.prepend(principal);
   const pliegue = document.getElementById("mas-resultado");
@@ -1758,7 +1772,7 @@ function showAgain(): HTMLButtonElement {
   }
   const titulo = $("again-t");
   titulo.style.display = amigo ? "none" : "";
-  titulo.dataset.i = alcanza || pendiente ? "againTitle" : "againTitleFin";
+  titulo.dataset.i = pendiente ? "againTitle" : "againTitleFin";
   titulo.textContent = t(titulo.dataset.i);
   // En un orden de turnos no queda nadie por sortear, y no se habla de ganar ni de premios.
   const linea = $("again-left");
@@ -1772,15 +1786,13 @@ function showAgain(): HTMLButtonElement {
         : esDeTurnos()
           ? t("turnsAgainFew")
           : L.againFew(mostrar, selladaEsDeEquipos());
-  // Qué sigue, para la sala y para quien organiza: una línea, sin botón (los botones son los de arriba y el pliegue).
-  // En un Amigo secreto no se muestra en grande ni se comparte la foto: el resultado ya está a la vista, sin reparto.
+  // Con una lista que vino de Luma, dónde pegar el mensaje: una línea adentro de Más, junto a Copiar el mensaje
+  // (`plegable.ts`). Lo demás lo dicen los botones.
   const sigue = $("again-sigue");
-  if (amigo) {
-    sigue.hidden = true;
-  } else {
-    sigue.hidden = false;
-    sigue.dataset.i = listaVinoDeLuma() ? "againSigueLuma" : "againSigue";
-    sigue.textContent = t(sigue.dataset.i);
+  sigue.hidden = amigo || !listaVinoDeLuma();
+  if (!sigue.hidden) {
+    sigue.dataset.i = "againSigueLuma";
+    sigue.textContent = t("againSigueLuma");
   }
   $("again-row").style.display = "block";
   // En Prueba, terminado un sorteo que graba, se ofrece pasar a Oficial, como debajo de Sellar. No en el Ensayo, la demo
@@ -2184,32 +2196,58 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   return sinComprobante ? "" : link;
 }
 
+/** La empresa de la campaña de este sorteo, con su premio en el idioma de la página, cuando la sala ya contestó. */
+let deLaCampana: { id: bigint; lang: string; campana: CampanaEnLaFoto } | null = null;
+const campanaYaLeida = (id: bigint | undefined): CampanaEnLaFoto | null => (deLaCampana && deLaCampana.id === id && deLaCampana.lang === getLang() ? deLaCampana.campana : null);
+
+/** Busca la empresa, si este sorteo es el de su campaña: los mensajes la nombran. */
+async function buscarLaCampana(id: bigint, premio: string): Promise<CampanaEnLaFoto | null> {
+  const lang = getLang();
+  const campana = await (await import("./campana-en-la-foto")).campanaEnLaFoto(id, premio, lang);
+  if (campana) deLaCampana = { id, lang, campana };
+  return campana;
+}
+
 /**
- * Lo que se pega en el grupo: quién ganó, entre cuántos, el premio y el enlace
- * para verificarlo. Era un bloque técnico, sin el premio ni el comprobante
- * (revisión del 16 de octubre de 2026). Lo técnico sigue en "Detalles técnicos"
- * y en el comprobante.
+ * Lo que se cuenta del sorteo de la pantalla hacia afuera: lo usan el mensaje para el grupo, el aviso a quien ganó y la pantalla de
+ * compartir. `enlace` es el que toca en cada uno. Null sin resultado.
  */
-function mensajeDelSorteo(): string {
-  if (!app.frozen || !app.drawn) return "";
-  const { names, prize } = app.frozen;
-  const { beacon, winners } = app.drawn;
+function loQueSeComparte(enlace: string): DatosSorteo | null {
+  const f = app.frozen;
+  const d = app.drawn;
+  if (!f || !d) return null;
   // Quien salió, por persona cuando la lista se lee por persona: la marca (k/m) es interna, la sala lee el nombre.
-  const porPersona = seCuentaPorPersona(names, modesVisible());
+  const porPersona = seCuentaPorPersona(f.names, modesVisible());
   const mostrar = (linea: string): string => (porPersona ? nombreDePersona(linea) : linea);
-  const lista = winners.map((i) => mostrar(etiquetaDe(names[i] ?? "")));
-  // Sin sello: que lo diga también lo que se pega en el grupo, y que no prometa lo que no se puede comprobar.
-  const sinSello = !!app.frozen.sinSello && app.frozen.raffleId === undefined;
-  const enlace = cortoLink || proofLink || roundUrl(beacon.round);
-  // Un orden de turnos dice el orden, y que nadie lo eligió, y no quién ganó (src/modos/mensajes.ts).
-  if (isTurnOrder(names.length, winners.length, prize)) return turnMessage(getLang(), { orden: lista, enlace, ...(sinSello ? { sinSello: true } : {}) });
-  // Un Amigo secreto no dice el orden ni lleva el enlace del comprobante: el orden es el reparto (issue #99, S5).
-  if (isSecretSanta(names.length, winners.length, prize)) return amigoMessage(getLang(), { prize: prize || undefined });
-  // Quien salió más de una vez va una sola vez, con su cuenta: no «Ana y Ana». Singular o plural según los nombres ya juntos.
-  const juntos = porPersona ? withRepeatCounts(getLang(), lista) : lista;
-  const quienes = new Intl.ListFormat(getLang() === "es" ? "es" : "en", { type: "conjunction" }).format(juntos);
-  // Con varias participaciones por persona, el mensaje dice las dos cuentas y no solo las líneas de la lista.
-  return T[getLang()].summary(quienes, names.length, prize, enlace, juntos.length > 1, sinSello, personasDeLaLista(names), esListaDeEquipos(names));
+  const logo = logoPorHuella(f.logo);
+  return {
+    enlace,
+    ganadores: d.winners.map((i) => mostrar(etiquetaDe(f.names[i] ?? ""))),
+    total: f.names.length,
+    // Con varias participaciones por persona, se cuentan personas, con la misma regla que la espera, las bases y la
+    // verificación (`seCuentaPorPersona`).
+    personas: personasDeLaLista(f.names),
+    // Con una lista de equipos, el mensaje y la foto cuentan equipos y no personas (lo dice la lista sellada).
+    ...(esListaDeEquipos(f.names) ? { equipos: true } : {}),
+    premio: f.prize,
+    fecha: f.ts,
+    ...(f.raffleId !== undefined ? { numero: String(f.raffleId), red: network.name } : {}),
+    ref: refDelSorteo(),
+    // Sin sello: que lo diga también lo que se pega en el grupo.
+    ...(f.sinSello && f.raffleId === undefined ? { sinSello: true } : {}),
+    // El logo con el que se selló, no el de ahora (src/logo.ts).
+    ...(logo ? { logo } : {}),
+    ...campanaYaLeida(f.raffleId),
+  };
+}
+
+/** Lo que se pega en el grupo: una línea y el enlace. Un Amigo secreto no dice el orden ni lleva el enlace del comprobante: el orden es el reparto (issue #99, S5). */
+function mensajeDelSorteo(): string {
+  const f = app.frozen;
+  const d = app.drawn;
+  const datos = f && d ? loQueSeComparte(cortoLink || proofLink || roundUrl(d.beacon.round)) : null;
+  if (!f || !d || !datos) return "";
+  return isSecretSanta(f.names.length, d.winners.length, f.prize) ? amigoMessage(getLang(), { prize: f.prize || undefined }) : mensajeDeSorteo(getLang(), datos);
 }
 
 /**
@@ -2234,8 +2272,8 @@ async function copiarMensaje(btn: HTMLButtonElement, texto: string, aviso: "copi
 }
 
 /**
- * "Compartir el resultado": el diálogo de compartir (compartir.ts), con la foto
- * de quién ganó y el QR, y el mensaje. Intenta el enlace corto, salvo en la demo.
+ * "Compartir": la pantalla de compartir (compartir.ts), con la foto
+ * de quién ganó y el mensaje. Intenta el enlace corto, salvo en la demo.
  */
 export function shareProof(): void {
   // Una ronda de ejemplo no tiene comprobante que compartir: su número no es público. Uno en duda, hasta revisarlo, tampoco.
@@ -2246,28 +2284,12 @@ export function shareProof(): void {
   if (!f || !d) return;
   // Un orden de turnos sin sello no tiene comprobante: se comparte sin enlace (`buildProof`).
   const sinEnlace = ordenSinComprobante(f.names.length, d.winners.length, f.prize, !!f.sinSello && f.raffleId === undefined);
-  const enlace = sinEnlace ? "" : proofLink || roundUrl(d.beacon.round);
-  const mostrar = (linea: string): string => (seCuentaPorPersona(f.names, modesVisible()) ? nombreDePersona(linea) : linea);
-  const datos = {
-    enlace,
-    ganadores: d.winners.map((i) => mostrar(etiquetaDe(f.names[i] ?? ""))),
-    total: f.names.length,
-    // Con varias participaciones por persona, el mensaje y la foto dicen las dos cuentas, con la misma regla
-    // que la espera, las bases y la verificación (`seCuentaPorPersona`).
-    personas: personasDeLaLista(f.names),
-    // Con una lista de equipos, el mensaje y la foto cuentan equipos y no personas (lo dice la lista sellada).
-    ...(esListaDeEquipos(f.names) ? { equipos: true } : {}),
-    premio: f.prize,
-    fecha: f.ts,
-    ...(f.raffleId !== undefined ? { numero: String(f.raffleId), red: network.name } : {}),
-    ref: refDelSorteo(),
-    ...(f.sinSello && f.raffleId === undefined ? { sinSello: true } : {}),
-    // El logo con el que se selló, no el de ahora (src/logo.ts).
-    ...(logoPorHuella(f.logo) ? { logo: logoPorHuella(f.logo) as NonNullable<ReturnType<typeof logoPorHuella>> } : {}),
-    // El juego que contó el resultado (el último, si se vio de nuevo con otro): la segunda foto lleva su fondo.
-    ...(d.juego ? { juego: d.juego } : {}),
-  };
-  void import("./compartir").then((m) => m.abrirSorteo(datos, getLang(), { corto: puedeAcortar() }));
+  const datos = loQueSeComparte(sinEnlace ? "" : proofLink || roundUrl(d.beacon.round));
+  if (!datos) return;
+  // El sorteo de una campaña lleva la marca de la empresa: si la sala todavía no contestó, se espera ahí mismo.
+  const { raffleId, prize } = f;
+  const campana = raffleId !== undefined && !datos.empresa && esSorteoDeCampana(raffleId) ? () => buscarLaCampana(raffleId, prize) : undefined;
+  void import("./compartir").then((m) => m.abrirSorteo(datos, getLang(), { corto: puedeAcortar(), ...(campana ? { campana } : {}) }));
 }
 
 /**
@@ -2289,12 +2311,6 @@ function setNotifyLinks(names: string[], winners: number[], url: string): void {
   }
   if (sinAvisos) return;
   const prize = app.frozen?.prize ?? "";
-  // "Ana, Beto y Carla", no "Ana, Beto, Carla"; y en plural si son varios. Cuando la lista se lee por persona, el nombre
-  // de la persona, sin la marca de la línea.
-  const porPersona = seCuentaPorPersona(names, modesVisible());
-  const mostrar = (linea: string): string => (porPersona ? nombreDePersona(linea) : linea);
-  const lista = winners.map((i) => mostrar(etiquetaDe(names[i] ?? "")));
-  // Al ganador de un sorteo sin sello tampoco se le dice que nadie lo eligió a dedo ni que lo revise: no se puede comprobar.
   const sinSello = !!app.frozen?.sinSello && app.frozen.raffleId === undefined;
   // Un orden de turnos: los botones de abajo mandan el orden entero, y cada renglón de la lista tiene su «Avisarle» con
   // «Te tocó el turno 3 de 12». Nadie «ganó» nada: las frases de ganar no se usan (src/modos/mensajes.ts).
@@ -2308,16 +2324,21 @@ function setNotifyLinks(names: string[], winners: number[], url: string): void {
       `mailto:?subject=${encodeURIComponent(prize || t("amigoPrize"))}&body=${encodeURIComponent(aviso)}`;
     return;
   }
-  // En un sorteo común, quien salió más de una vez va una sola vez, con su cuenta; en un orden de turnos no se junta a nadie.
-  // Singular o plural según los nombres ya juntos: a quien se lleva todo se le habla de vos.
-  const juntos = porPersona && !turnos ? withRepeatCounts(getLang(), lista) : lista;
-  const who = new Intl.ListFormat(getLang() === "es" ? "es" : "en", { type: "conjunction" }).format(juntos);
-  const body = turnos
-    ? turnMessage(getLang(), { orden: lista, enlace: url, ...(sinSello ? { sinSello: true } : {}) })
-    : T[getLang()].tellBody(who, prize, names.length, url, juntos.length > 1, sinSello, personasDeLaLista(names), esListaDeEquipos(names));
+  const datos = loQueSeComparte(url);
+  if (!datos) return;
+  // Por WhatsApp, el mensaje. Por correo, lo mismo, y el asunto dice de qué sorteo es.
+  const lang = getLang();
+  const body = turnos ? mensajeDeSorteo(lang, datos) : mensajeParaQuienGano(lang, datos);
+  const asunto = turnos ? t("turnsResultTitle") : lineaParaQuienGano(lang, datos);
   $<HTMLAnchorElement>("btn-whatsapp").href = `https://wa.me/?text=${encodeURIComponent(body)}`;
-  $<HTMLAnchorElement>("btn-email").href =
-    `mailto:?subject=${encodeURIComponent(t(turnos ? "turnsResultTitle" : "tellSubject"))}&body=${encodeURIComponent(body)}`;
+  $<HTMLAnchorElement>("btn-email").href = `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(body)}`;
+  // El sorteo de una campaña nombra a la empresa: cuando la sala contesta, el aviso se vuelve a armar.
+  const id = app.frozen?.raffleId;
+  if (id !== undefined && !campanaYaLeida(id) && esSorteoDeCampana(id)) {
+    void buscarLaCampana(id, prize).then((c) => {
+      if (campanaYaLeida(id) && c && app.frozen?.raffleId === id && app.drawn && !enDuda()) setNotifyLinks(names, winners, url);
+    }).catch(() => undefined);
+  }
   if (!turnos) return;
   for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-turno]")) {
     const aviso = turnNotice(getLang(), { turn: Number(a.dataset.turno) + 1, of: names.length, enlace: url, ...(sinSello ? { sinSello: true } : {}) });

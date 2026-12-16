@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
 import { T } from "./i18n";
+import { mensajeParaQuienGano } from "./modos/mensajes";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { metasDePagina } from "./idioma";
 
@@ -647,6 +648,24 @@ describe("el enlace corto (tinkazo.app/c/<id>) se sirve, no se indexa y se revis
     expect(T.en.cTitulo).not.toBe(T.es.cTitulo);
   });
 
+  it.each(["evento.html", "crear-campana.html"])("%s tiene su tarjeta para el chat: título, texto y la imagen general", (archivo) => {
+    const html = leer(archivo);
+    for (const p of ["og:title", "og:description", "og:image:alt"]) expect(html.match(new RegExp(`<meta property="${p}" content="([^"]+)"`))?.[1], p).toBeTruthy();
+    expect(html).toContain(`<meta property="og:image" content="${BASE}/og.jpg" />`);
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
+  });
+
+  it.each(["c.html", "verificar.html", "evento.html", "lista.html", "equipos.html", "confirmar.html", "participar.html", "crear-campana.html"])(
+    "%s no declara og:url: una aplicación que abra esa dirección perdería lo que va en el enlace",
+    (archivo) => {
+      expect(leer(archivo)).not.toContain("og:url");
+    },
+  );
+
+  it("la imagen general pesa poco: un chat no muestra una imagen pesada", () => {
+    expect(leerPublico("og.jpg").length).toBeLessThan(60 * 1024);
+  });
+
   it("robots.txt no bloquea /c/: así los que arman la vista previa leen sus etiquetas", () => {
     const bloqueos = leer("public/robots.txt")
       .split(/\r?\n/)
@@ -919,8 +938,8 @@ describe("el sorteo no se llama faro de azar", () => {
   it("ni los términos ni el mensaje al ganador lo dicen, en ninguno de sus casos", () => {
     expect(leer("terminos.html")).not.toMatch(/faro de azar/i);
     for (const idioma of ["es", "en"] as const) {
-      for (const varios of [false, true]) {
-        expect(T[idioma].tellBody("Ana", "", 8, "https://tinkazo.app/x", varios)).not.toMatch(/faro de azar/i);
+      for (const ganadores of [["Ana"], ["Ana", "Beto"]]) {
+        expect(mensajeParaQuienGano(idioma, { ganadores, total: 8, premio: "", enlace: "https://tinkazo.app/x" })).not.toMatch(/faro de azar/i);
       }
     }
   });

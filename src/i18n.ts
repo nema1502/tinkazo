@@ -97,18 +97,8 @@ export interface Dict {
   cLead: (n: string) => string;
   /** El anuncio del ganador; `many` con varios premios, para el plural ("¡GANAN…!"). */
   cWin: (n: string, many?: boolean) => string;
-  /**
-   * "Copiar el mensaje": lo que se pega en el grupo. Quién ganó, entre cuántos, el premio, el enlace para verificarlo y el pie con la marca.
-   * `sinSello`: se siguió sin sello. El mensaje lo dice y no promete nada que no se pueda comprobar ("Nadie eligió…", "verificarlo").
-   */
-  summary: (w: string, n: number, premio: string, enlace: string, varios: boolean, sinSello?: boolean, personas?: number, equipos?: boolean) => string;
-  /** "Compartir el evento" en Mis sorteos: lo que se pega en el grupo, con quién ganó qué (un renglón por sorteo) y el enlace a evento.html. */
-  summaryEvento: (fecha: string, n: number, enlace: string, lineas?: string[]) => string;
-  drawIn: (mmss: string) => string;
   /** Debajo del resultado: cuántos quedan en la lista sin los ganadores. Con equipos (`equipos`), dice cuántos equipos quedan; sin el parámetro, la palabra la pone la lista del cuadro. */
   againLeft: (n: number, equipos?: boolean) => string;
-  /** El botón de seguir con la misma lista: empieza por lo que lo distingue. */
-  againSin: (n: number) => string;
   /** Por qué no hay otro sorteo con esta lista, cuando quedan menos de dos. Con equipos (`equipos`), dice un solo equipo. */
   againFew: (n: number, equipos?: boolean) => string;
   /** Arriba del cuadro, después de "sin los ganadores": quién salió y cuántos quedan. */
@@ -367,8 +357,6 @@ export interface Dict {
   pegParecidos: (a: string, b: string, mas: number) => string;
   impSkipped: (n: number, lines: string) => string;
   impSkippedShort: (n: number) => string;
-  /** El mensaje para quien ganó; con `varios`, para todos los que ganaron juntos. `sinSello`: no promete que se pueda comprobar. */
-  tellBody: (w: string, prize: string, n: number, u: string, varios?: boolean, sinSello?: boolean, personas?: number, equipos?: boolean) => string;
   /** Trompo: la rival del mano a mano se queda sin cuerda y cae. */
   cTroSpent: (n: string) => string;
   // Constelación, sapo y ¿Quién es? (7 de octubre de 2026).
@@ -489,14 +477,10 @@ export const T: Record<Lang, Dict> = {
     s3b: "Siete juegos para el show: todos dan el mismo ganador.",
     s1c: "Pegá los nombres o subí el CSV de Luma.",
     pasoMas: "Más detalle",
-    p1: "Participantes", p2: "Lista sellada", p3: "El sorteo",
+    p1: "Participantes", p2: "Lista cerrada", p3: "El sorteo",
     // Se siguió sin sello (la red no dejó sellar): ni el título ni la línea de la espera dicen "sellada" (ui/sin-sello-textos.ts).
     p2SinSello: "Lista cerrada, sin sello",
-    srcPaste: "Pegar lista", srcCsv: "Subir CSV", srcLuma: "Desde Luma",
-    // Debajo del botón de sellar cuando no hay cuenta (que dice "Entrar para sellar"): lo que tranquiliza a quien organiza.
-    sellarSinCuenta: "Tu gente no necesita crear cuenta, salvo en una campaña con premio: ahí cada persona entra con su cuenta de Google.",
-    // Con una lista de equipos, cada uno ya se anotó con la cuenta de su encargado (src/equipos/textos.ts, eqB).
-    sellarSinCuentaEquipos: "Cada equipo ya se anotó con la cuenta de su encargado.",
+    srcPaste: "Pegar lista", srcCsv: "Subir archivo", srcLuma: "Luma",
     // Junto al cuadro, solo con una lista de equipos: lo que se ve en cada renglón.
     listaCuentaNotaEquipos: "Cada renglón es la cuenta de un equipo. Sus nombres están abajo.",
     histTitle: "Mis sorteos",
@@ -529,9 +513,9 @@ export const T: Record<Lang, Dict> = {
     netMainHint: "Estás en la red de verdad.",
     modeSheetTitle: "¿En qué modo sorteás?",
     modeOfficial: "Oficial",
-    modeOfficialBody: "Para los sorteos que cuentan. El sello queda registrado en Stellar y cualquiera puede rehacer la cuenta con el comprobante.",
+    modeOfficialBody: "Queda registrado y cualquiera lo comprueba.",
     modeTest: "Prueba",
-    modeTestBody: "Para practicar. Funciona igual, pero Stellar borra esa red cada tanto.",
+    modeTestBody: "Sale igual de justo, pero el registro se borra cada tanto.",
     modeCurrent: "Estás en este modo",
     modeSwitchToOfficial: "Pasar a Oficial",
     modeSwitchToTest: "Pasar a Prueba",
@@ -544,8 +528,6 @@ export const T: Record<Lang, Dict> = {
     modeSwitchGuestAccount: "La Cuenta de prueba es solo de Prueba. En Oficial entrás con Google.",
     modeHaveCoupon: "Tengo un cupón",
     modeSwitchBlocked: "Terminá este sorteo antes de cambiar de modo.",
-    sealModeOfficial: "Modo Oficial: este sorteo queda registrado en Stellar.",
-    sealModeTest: "Modo Prueba: Stellar borra esa red cada tanto. Para tu evento, pasá a Oficial.",
     sealModeOtraRed: "Tu billetera está en otra red: así no se puede sellar en {modo}.",
     otraRedComoCambiar: "En tu billetera elegí {etiqueta} y volvé a tocar Sellar la lista.",
     walletNetLabelMain: "Main Net",
@@ -553,11 +535,9 @@ export const T: Record<Lang, Dict> = {
     firstOfficialTitle: "Este sorteo cuenta",
     firstOfficialBody: "Queda guardado y cualquiera lo puede comprobar. Los nombres no se publican.",
     firstOfficialSeal: "Sellar",
-    firstOfficialToTest: "Practicar en Prueba",
-    historyOtherModeTest: "Tus sorteos de Prueba están en el modo Prueba.",
-    historyOtherModeOfficial: "Tus sorteos de Oficial están en el modo Oficial.",
-    historySwitchToTest: "Pasar a Prueba",
-    historySwitchToOfficial: "Pasar a Oficial",
+    firstOfficialToTest: "Sortear en Prueba",
+    historyOtherModeTest: "Ver los de Prueba",
+    historyOtherModeOfficial: "Ver los de Oficial",
     fundTag: "Modo prueba",
     fundTitle: "Tu cuenta todavía no tiene saldo",
     fundBody: "Para sellar hace falta un poco de saldo. En testnet es dinero de prueba: pedila acá y seguís.",
@@ -573,10 +553,17 @@ export const T: Record<Lang, Dict> = {
     fundFoot: "No vale nada: solo sirve en testnet, para probar.",
     musicYes: "Música: sí",
     musicNo: "Música: no",
-    freezeHint: "Hacen falta al menos dos nombres.",
-    freezeHintPersonas: "Hacen falta al menos dos personas.",
-    freeRule: 'Participar es gratis, siempre. No es para entrada paga ni apuestas. Al sellar aceptás los <a href="/terminos.html">términos</a>.',
-    frozenOk: "Lista sellada ✓",
+    freezeHint: "Poné 2 nombres",
+    freezeHintUno: "Falta 1 nombre",
+    // La tecla dice cuántos (src/ui/boton-de-sellar.ts).
+    teclaNombres: "Sellar los {n} nombres", teclaParticipaciones: "Sellar {n} participaciones", teclaTurnos: "Sellar los {n} turnos", teclaEquipos: "Sellar los {n} equipos",
+    teclaEntrar: "Entrar y sellar {n}",
+    // La ficha del sorteo: lo que se lee en ella (index.html, src/ui/ficha.ts).
+    laLista: "La lista", masFormas: "Más formas", lumaSubir: "Elegir el archivo", basesCorto: "Las bases", comoCorto: "Cómo se usa",
+    prizeDistintos: "Premios distintos", plBoton: "Pagar con campaña", winnersUno: "Gana", winnersGrupo: "Cuántos ganan",
+    freezeHintPersonas: "Falta otra persona",
+    entrarTerminos: 'Al entrar aceptás los <a href="/terminos.html">términos</a>.',
+    frozenOk: "Lista cerrada ✓",
     csvHas: (col, n) => `Con algo en la columna ${col} (${n})`,
     csvIs: (col, v, n) => `${col}: ${v} (${n})`,
     impLuma: "Export de Luma",
@@ -656,7 +643,7 @@ export const T: Record<Lang, Dict> = {
     borradorRepuesto: "Recuperamos la lista que tenías en esta pestaña.",
     impMailSame: "mismo correo",
     impMailOther: "otro correo",
-    sample: "Cargar ejemplo", freeze: "Sellar la lista", draw: "Lanzar el sorteo", winners: "Cuántos ganan",
+    sample: "Cargar ejemplo", freeze: "Sellar la lista", draw: "Lanzar el sorteo", winners: "Ganan",
     // El contador de Cuántos ganan (src/ui/ganadores.ts): menos, más, atajos y el aviso del tope.
     winnersMenos: "Restar uno", winnersMas: "Sumar uno",
     winnersAtajos: "Atajos para cuántos ganan", winnersTope: "Hasta {n} ganadores por sorteo.",
@@ -1111,13 +1098,13 @@ export const T: Record<Lang, Dict> = {
     "rec.toborochi.alto": "Con tanta gente, los nombres llegan de a ocho y el surazo se lleva las flores de a poco.",
     "rec.toborochi.largo": (n: number, _min: number, max: number) => `Con ${n}, no se ofrece: llega a ${max}.`,
     "rec.toborochi.corto": "Con una sola persona no hay Toborochi.",
-    prizeLabel: "¿Qué sorteás? (opcional)", prizePh: "O escribí el tuyo…",
+    prizeLabel: "¿Qué se sortea?", prizePh: "Premio",
     // Los que más se sortean en un evento, en el orden en que se ofrecen.
     prizeSugeridos: ["Polera", "Libro", "Entrada", "Stickers", "Termo", "Kit de bienvenida", "Tarjeta de regalo", "Licencia"],
     prizeRecent: "Lo usaste antes", prizeUsed: "ya salió",
     // Un premio por lugar cuando ganan varios: primero y tercero van con "er", los demás con "º".
     prizeLugar: (k) => `${k}.${k === 1 || k === 3 ? "er" : "º"} premio`,
-    prizeLugarPh: "Lo que se lleva este lugar…",
+    prizeLugarPh: "¿Qué se lleva?",
     prizeNoEntran: (varios) =>
       varios ? "No entran todos los premios. Acortá alguno para poder sellar." : "El premio es muy largo. Acortalo para poder sellar.",
     prizeCuantos: (n) => `${n} premios`,
@@ -1125,23 +1112,22 @@ export const T: Record<Lang, Dict> = {
     // La etiqueta de la cuenta sellada cuando las participaciones no son una por persona (freeze.ts).
     kEntriesDe: (n) => `participaciones de ${n === 1 ? "1 persona" : `${n} personas`}`,
     // Sin "ronda" ni "faro": eran las dudas de quien sorteaba por primera vez (diseño del onboarding, 22 de octubre de 2026).
-    waitTitle: "Empieza en",
-    waitLine: "Con la lista sellada, nadie elige quién gana.",
+    waitLine: "Con la lista cerrada, nadie elige quién gana.",
     waitLineSinSello: "Sin sello: este sorteo no se puede comprobar.",
-    volAviso: "Subí el volumen: el show tiene música.",
     waitNow: "Ya se puede sortear.",
     // El contador de números públicos que van naciendo mientras se espera (issue #79, freeze.ts).
     espFaltanN: (n) => (n === 1 ? "falta 1 número" : `faltan ${n} números`),
     espSticker: "Todavía nadie sabe quién gana",
     espStickerOrden: "Todavía nadie sabe el orden",
-    espFaltan: "para que empiece",
+    // Lo que se lee mientras falta para sortear, sin reloj. Los últimos segundos dicen Ya casi (`cortinaNumero`).
+    espMomento: "Falta un momento",
     // La presentación de la lista sellada durante la cuenta (issue #78): quiénes participan y el lugar de cada uno. Habla solo de lo sellado, nunca del resultado.
     espTeaserT: "Quienes participan",
     espTeaserDe: (i, n) => `${i} de ${n}`,
     espVolver: "Volver a la página",
-    espQrT: "Escaneá y miralo en tu celular",
+    espQrT: "Miralo en tu celular",
     espQrBoton: "QR para ver en vivo",
-    espQrSub: "La misma cuenta regresiva y el mismo show, en vivo en tu teléfono.",
+    espQrSub: "El mismo show, en vivo en tu teléfono.",
     espVistaEspectador: "En vivo",
     espLectura: "Solo lectura: el sorteo lo maneja quien organiza.",
     // Los casos de No llegó (main): cuando el número del sorteo tarda o no coincide.
@@ -1165,9 +1151,9 @@ export const T: Record<Lang, Dict> = {
     espMiraLaSala: "El show sigue en la pantalla de la sala. Cuando termine, acá vas a ver quién salió.",
     espMiraLaSalaOrden: "El show sigue en la pantalla de la sala. Cuando termine, acá vas a ver el orden de los turnos.",
     espVolverCorto: "Volver",
-    espVer: "Mostrar la espera en grande",
+    espVer: "En grande",
     // Los juegos interactivos (juegos-interactivos): la sala donde cada persona vive el sorteo desde su celular.
-    jiLink: "Juegos interactivos: que cada quien viva el sorteo desde su celular",
+    jiLink: "Con su celular",
     jiT: "Juegos interactivos",
     jiB: "Abrí la sala y mostrá el QR: cada persona entra desde su celular, ve la lista en vivo y, en esta ronda de ejemplo, ve si le tocó.",
     jiAbrir: "Abrir la sala",
@@ -1203,12 +1189,12 @@ export const T: Record<Lang, Dict> = {
     jiPErrRepetido: "Ese nombre ya está en la lista. Probá con otro.",
     jiPNombreMalo: "Probá con tu nombre o apodo, sin enlaces.",
     jiPEjemplo: "Ronda de ejemplo: no queda comprobante y no se entrega nada.",
-    masOpciones: "Premio y subir CSV",
-    masAjustes: "Sonido, duración y más",
+    masOpciones: "Más opciones",
+    masAjustes: "Más ajustes",
     recRangoAria: "Para {r} personas",
-    espPie: (n) => `Lista sellada con ${n}. Nadie elige quién gana.`,
+    espPie: (n) => `Lista cerrada: ${n}`,
     espPieSinSello: (n) => `Lista cerrada con ${n}, sin sello: no se puede comprobar.`,
-    espPieSinGanador: (n) => `${n} en la lista, sellada: ya nadie la puede cambiar.`,
+    espPieSinGanador: (n) => `${n} en la lista, cerrada: ya nadie la puede cambiar.`,
     // La espera que desemboca en el show (21 de octubre de 2026): cuando nace el número.
     espStickerYa: "Ya se puede sortear",
     espAprobar: "Aprobalo en tu billetera.",
@@ -1262,30 +1248,8 @@ export const T: Record<Lang, Dict> = {
         `Para comprobarlo: ${p.verifyUrl}`,
       ].join("\n");
     },
-    tellWhatsapp: "Avisarle por WhatsApp", tellEmail: "Avisarle por correo",
-    tellSubject: "Ganaste el sorteo 🦙",
-    tellBody: (w, prize, n, u, varios, sinSello, personas, eq = cuadroEsDeEquipos()) => {
-      // Con varias participaciones por persona, se dicen las dos cuentas.
-      const entre = personas && personas !== n ? `entre ${n} participaciones de ${personas} personas` : `entre ${n} ${eq ? "equipos" : "personas"}`;
-      // Sin sello no se promete lo que no se puede comprobar: ni "nadie los eligió" ni "revisalo".
-      return sinSello
-        ? `${varios ? `¡Ganaron, ${w}! Se llevan` : `¡Ganaste, ${w}! Te llevás`}${prize ? " " + prize : " el sorteo"}.\n\n` +
-          `${varios ? "Salieron" : "Saliste"} ${entre}.\n\n` +
-          `Sin sello: no se puede comprobar. Si ${varios ? "quieren" : "querés"} ver la lista y la cuenta: ${u}\n\n` +
-          `Sorteado con Tinkazo: https://tinkazo.app`
-        : varios
-        ? `¡Ganaron, ${w}! Se llevan${prize ? " " + prize : " el sorteo"}.\n\n` +
-          `Salieron ${entre} y nadie los eligió a dedo. La lista se cerró antes de que existiera el número que los sacó, ` +
-          `y ese número lo publica una red abierta de organizaciones independientes, que no controlan ni quien organiza ni Tinkazo.\n\n` +
-          `Revísenlo ustedes mismos, toma diez segundos: ${u}\n\n` +
-          `Sorteado con Tinkazo: https://tinkazo.app`
-        : `¡Ganaste, ${w}! Te llevás${prize ? " " + prize : " el sorteo"}.\n\n` +
-          `Saliste ${entre} y nadie te eligió a dedo. La lista se cerró antes de que existiera el número que te sacó, ` +
-          `y ese número lo publica una red abierta de organizaciones independientes, que no controlan ni quien organiza ni Tinkazo.\n\n` +
-          `Revisalo vos mismo, te toma diez segundos: ${u}\n\n` +
-          `Sorteado con Tinkazo: https://tinkazo.app`;
-    },
-    qrCaption: "Escaneá para comprobar",
+    tellWhatsapp: "WhatsApp", tellEmail: "Correo",
+    qrCaption: "Comprobalo",
     qrCaptionSinSello: "Sin sello: escaneá para ver la lista y la cuenta",
     detalleT: "Para quien quiera el detalle",
     prPayCripto: "También pensamos aceptar cripto (USDC o XLM) desde una wallet, desde cualquier lugar.",
@@ -1306,7 +1270,7 @@ export const T: Record<Lang, Dict> = {
     drawCuentaSinLista: "Tu lista sigue sellada y el ganador va a ser el mismo. Para sortear en modo Oficial, primero dejá tu cuenta lista.",
     drawnDone: "Ya se sorteó",
     gcCuenta: "¡Cuenten conmigo!",
-    pantallaBtn: "Mostrar en grande",
+    pantallaBtn: "En grande",
     pantallaT: "Lo que salió",
     pantallaLlevan: "Se llevan:",
     pantallaQr: "Escaneá y comprobalo vos",
@@ -1315,10 +1279,11 @@ export const T: Record<Lang, Dict> = {
     againTitle: "¿Pasamos al siguiente premio?",
     againLeft: (n, eq = cuadroEsDeEquipos()) => {
       const p = eq ? "equipo" : "persona";
-      return n === 1 ? `Queda 1 ${p} sin premio.` : `Quedan ${n} ${p}s sin premio.`;
+      return `${n === 1 ? `Queda 1 ${p}` : `Quedan ${n} ${p}s`} sin premio.`;
     },
-    // El espacio no separable: si el botón se parte (un celular angosto), queda "Siguiente premio" y debajo "(quedan 16)", nunca "16)" solo.
-    againSin: (n) => `Siguiente premio (quedan\xa0${n})`,
+    // Seguir con la misma lista, sin quienes ya ganaron: es otro sorteo, y la ayuda del botón lo dice.
+    againSinTip: "Es otro sorteo, sin quienes ya ganaron",
+    againSin: "Otro premio",
     againNueva: "Usar otra lista",
     againFew: (n, eq = cuadroEsDeEquipos()) => (n === 1 ? `Queda ${eq ? "un solo equipo" : "una sola persona"} sin premio: para otro sorteo, usá otra lista.` : "Ya ganaron todos los de la lista: para otro premio, usá otra lista."),
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron y no están en esta lista. Quedan ${n}.` : nombres.length === 1 ? `${nombres[0]} ya ganó y no está en esta lista. Quedan ${n}.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron y no están en esta lista. Quedan ${n}.`),
@@ -1333,14 +1298,14 @@ export const T: Record<Lang, Dict> = {
     cortinaSin: "Ya sale el sorteo",
     cortinaGraba: "Grabando el sorteo para que nadie lo pueda cambiar…",
     cortinaNumero: "Ya casi",
-    grabGuardando: "Guardando el sorteo para que nadie lo pueda cambiar…",
-    grabGuardado: "Sorteo guardado. Ya nadie lo puede cambiar.",
+    grabGuardando: "Guardando…",
+    grabGuardado: "Guardado", grabVer: "Ver registro",
     grabReintentar: "Guardar el sorteo",
     grabNoCoincide: "Algo falló en Tinkazo: lo que quedó guardado no coincide con el resultado de la pantalla. No compartas este resultado todavía y escribinos a hola@tinkazo.app.",
     // La pantalla grande no ofrece lo que se lleva el proyector a otra página: lo dice y se sigue desde la página.
     grabSigueEnLaPagina: "Lo que sigue se hace desde la página: tocá Cerrar.",
     // Suelto, "No está" se leía en el proyector como que la persona no estaba (evaluación crítica de experiencia, hallazgo 8).
-    ausenteBtn: "¿No está? Sortear de nuevo",
+    ausenteBtn: "¿No está?",
     ausenteBtnCorto: "No está",
     // Con más de seis ganadores (src/ui/resultado-ganadores.ts): el primero en su tarjeta y los demás en una lista.
     winnersOtros: "Los otros {n} ganadores, en orden", winnersCadaUno: "Cada quien se lleva:",
@@ -1356,10 +1321,8 @@ export const T: Record<Lang, Dict> = {
     },
     repetidoVeces: "{nombre} ({n} veces)",
     salioVeces: "{nombre} salió {n} veces.",
-    imgKicker: "Resultado del sorteo",
     imgGano: "Ganó",
     imgGanaron: "Ganaron",
-    imgPremio: "Premio:",
     imgPieVarios: "Nadie eligió estos nombres: la lista se cerró antes de que existiera el número que los decidió.",
     // --- El primer sorteo, "¿Cómo se usa?" y el ensayo (onboarding, 22 de octubre
     //     de 2026; la regla, en docs/ux.md, "El primer sorteo y el tutorial"). Sin
@@ -1367,32 +1330,24 @@ export const T: Record<Lang, Dict> = {
     ctaGoogle: "Entrar con Google y sortear gratis",
     ctaOtras: "Otras formas de entrar",
     ctaEnsayo: "Probar con un ejemplo",
-    ctaStand: "Tengo un stand",
+    ctaStand: "Probarlo en mi stand",
     comoBtn: "¿Cómo se usa?",
     navComoUsa: "Cómo se usa",
-    pvPrimera: "¿Primera vez?",
-    pvEnsayo: "Probalo con un ejemplo",
-    pvCerrar: "No mostrar más",
     gateRetomando: "Retomando tu cuenta…",
-    // La palabra la pone la lista del cuadro: si es de equipos con cupón, dice equipos (src/equipos/etiquetas.ts).
-    get yaEntraste() {
-      return cuadroEsDeEquipos() ? "Ya entraste. Sellá tu lista de {n} equipos." : "Ya entraste. Sellá tu lista de {n} personas.";
-    },
-    // Con la lista vacía, una sola línea: que va un nombre por renglón ya lo muestran los ejemplos del cuadro.
-    pegarAyuda: "Pegá tu lista o escribí un nombre.",
+    yaEntraste: "Ya entraste.",
     // El botón de debajo del cuadro que baja de renglón: para quien no sabe que cada nombre va en su renglón.
     otroNombre: "Otro nombre",
     // Sola, junto al cuadro: va con mayúscula. La de la barra (sigLista) va en medio de la línea.
     get listaCuenta() {
-      return cuadroEsDeEquipos() ? "Lista de {n} equipos" : "Lista de {n} personas";
+      return cuadroEsDeEquipos() ? "{n} equipos" : "{n} nombres";
     },
     get listaCuentaUna() {
-      return cuadroEsDeEquipos() ? "Lista de 1 equipo" : "Lista de 1 persona";
+      return cuadroEsDeEquipos() ? "1 equipo" : "1 nombre";
     },
     // Con varias participaciones por persona, la cuenta de junto al cuadro dice las dos cosas.
-    listaCuentaPart: (n, k) => `Lista de ${n === 1 ? "1 persona" : `${n} personas`}, ${k} participaciones`,
+    listaCuentaPart: (n, k) => `${n === 1 ? "1 persona" : `${n} personas`}, ${k} participaciones`,
     // En un orden de turnos repartido, junto al cuadro se cuentan personas y turnos, no participaciones.
-    listaCuentaTurnos: (n, k) => `Lista de ${n === 1 ? "1 persona" : `${n} personas`}, ${k} turnos`,
+    listaCuentaTurnos: (n, k) => `${n === 1 ? "1 persona" : `${n} personas`}, ${k} turnos`,
     sigPegar: "Pegá la lista",
     sellarResumen: (n, k, premio, participaciones, eq = cuadroEsDeEquipos()) => {
       const varias = typeof participaciones === "number" && participaciones !== n;
@@ -1414,10 +1369,10 @@ export const T: Record<Lang, Dict> = {
     // Junto al aviso de arriba: copia la dirección de la página para pegarla en el navegador (src/ui/wallet-ui.ts).
     loginCopiarEnlace: "Copiar el enlace",
     // En Oficial, debajo de las formas de entrar: pasa a Prueba y entra solo con la cuenta de prueba (practicarEnPrueba).
-    loginPracticar: "Practicar sin cuenta",
+    loginPracticar: "Sortear en Prueba",
     // En Oficial, un ingreso que falló por el proveedor ofrece practicar en Prueba (src/ui/ingreso-plan-b.ts).
-    ingresoPracticar: "Practicar en Prueba",
-    ingresoPracticarLinea: "En Prueba funciona igual, pero no cuenta y esa red se borra cada tanto.",
+    ingresoPracticar: "Sortear en Prueba",
+    ingresoPracticarLinea: "En Prueba sale igual de justo, pero el registro se borra cada tanto.",
     comoT: "Cómo se usa, en 4 pasos",
     comoAca: "Estás acá",
     como1T: "Pegá la lista",
@@ -1427,33 +1382,33 @@ export const T: Record<Lang, Dict> = {
     como2N: "Para sellar entrás con tu cuenta. Tu gente no necesita crear cuenta. Solamente piden una cuenta el registro de equipos de un evento con cupón (quien anota a su equipo entra con Google, porque el cupón va a esa cuenta) y la campaña con premio (cada persona entra una sola vez con su cuenta de Google, y el premio le llega a ella).",
     como3T: "Esperá cerca de un minuto y lanzá",
     como3B: "Sale un número que nadie conoce, ni vos.",
-    como3N: "¿Hay proyector? Tocá Mostrar la espera en grande.",
+    como3N: "¿Hay proyector? Tocá En grande.",
     como4T: "Compartí el resultado",
     como4B: "Cualquiera lo comprueba desde su celular, con el QR o el enlace.",
-    como4N: "¿Hay más premios? Tocá Siguiente premio para seguir con los que quedan.",
+    como4N: "¿Hay más premios? Tocá Otro premio para seguir con los que quedan.",
     comoAnt: "Anterior",
     comoSig: "Siguiente",
     comoDe: "{i} de 4",
     comoCerrar: "Cerrar",
     comoEnsayo: "Probar con un ejemplo",
-    ensayoLink: "o probá con un ejemplo, sin grabar nada",
-    ensBanda: "Ensayo: nada de esto se graba.",
-    ensSalir: "Salir del ensayo",
+    ensayoLink: "Un ejemplo",
+    ensBanda: "Ejemplo: nada de esto se graba.",
+    ensSalir: "Salir del ejemplo",
     ensSalirBanda: "Salir",
-    ensSalirAria: "Salir del ensayo",
+    ensSalirAria: "Salir del ejemplo",
     ensGuia1: "Sellar cierra la lista antes de que salga el número: ni vos la podés cambiar.",
-    ensGuia2: "Sellada. El número sale en {s} s. Mientras, elegí el juego.",
-    ensGuia3: "Ya salió el número. Tocá Lanzar el sorteo.",
-    ensFinT: "Era un ensayo. Quien salió no vale.",
+    ensGuia2: "Lista cerrada. Mientras falta un momento, elegí el juego.",
+    ensGuia3: "Ya se puede. Tocá Lanzar el sorteo.",
+    ensFinT: "Era un ejemplo. Quien salió no vale.",
     ensFinB: "En un sorteo de verdad, se espera cerca de un minuto.",
     ensFinCta: "Sortear con mi lista",
     ensOtroJuego: "Probar otro juego",
-    otroJuegoBtn: "Ver de nuevo con otro juego",
+    otroJuegoBtn: "Otro juego",
     juegoEnShow: "Mientras corre el sorteo no se cambia de juego.",
     juegoVerDeNuevo: "Tocá un juego y ves este mismo resultado de nuevo con él.",
-    feedbackFin: "¿Algo para mejorar? Contanos en 30 segundos",
-    ensEstadio: "ENSAYO: no se graba",
-    standLink: "Tengo un stand",
+    feedbackFin: "Contanos qué mejorar",
+    ensEstadio: "EJEMPLO: no se graba",
+    standLink: "En un stand",
     standNoSorteo: "Hay un sorteo en curso. Terminalo antes de abrir el stand.",
     standNoEjemplo: "Salí del ejemplo para abrir el stand.",
     campanaNoPisa: "Hay una campaña en curso. Terminala antes de abrir el stand o el ejemplo.",
@@ -1482,7 +1437,7 @@ export const T: Record<Lang, Dict> = {
     standOtros: "Los otros {n} que salieron, en orden",
     standSalio: "Ya se ve quién salió",
     standSalieron: "Ya se ve quiénes salieron",
-    standSalen: "Cuántos salen",
+    standSalen: "Salen", standSaleUno: "Sale",
     standSalenAtajos: "Atajos para cuántos salen",
     standArranca: "Arranca en {s}",
     standGuia1: "Mostrá el QR o escribí los nombres. Con dos personas ya podés empezar.",
@@ -1535,11 +1490,10 @@ export const T: Record<Lang, Dict> = {
     standSalaErrQuitar: "No pudimos quitar el nombre porque no hay conexión. Volvió a la lista. Probá de nuevo.",
     standSalaQrAlt: "QR para sumarse a la ronda",
     standSalaListaAria: "Quiénes se sumaron",
-    espNadie: "Con la lista sellada, nadie elige quién gana.",
+    espNadie: "Con la lista cerrada, nadie elige quién gana.",
     // En un orden de turnos o un Amigo secreto nadie gana: la línea de siempre, sin hablar de ganar.
     espNadieSinGanador: "Nadie puede elegir el número: tampoco quien organiza.",
     badSig: "No pudimos confirmar el número del sorteo. Probá de nuevo.",
-    drawIn: (mmss) => `Se habilita en ${mmss}`,
     backHome: "Volver a sortear",
     // --- Las páginas de lectura: juegos, historia y seguridad. Viven aparte de
     //     la herramienta: quien entra a sortear no tiene que leer nada antes.
@@ -1634,7 +1588,7 @@ export const T: Record<Lang, Dict> = {
     sorEvImgCap: "La carrera de llamas en pantalla grande: se lee desde el fondo de la sala.",
     sorEvQueT: "Lo que necesita un evento",
     sorEvU1T: "Pantalla grande",
-    sorEvU1B: "Tocá Mostrar en grande y el premio, la cuenta regresiva y el juego se leen desde el fondo de la sala, en un proyector o en un televisor.",
+    sorEvU1B: "Tocá En grande y el premio, los nombres y el juego se leen desde el fondo de la sala, en un proyector o en un televisor.",
     sorEvU2T: "Lista de Luma o pegada",
     sorEvU2B: "Subís el CSV de invitados de Luma y elegís quiénes entran, los que vinieron o los aprobados. Sin Luma, pegás los nombres, uno por línea.",
     sorEvU3T: "QR para que cada uno se busque",
@@ -1806,12 +1760,10 @@ export const T: Record<Lang, Dict> = {
     pePremioM: "40 dólares digitales",
     peEstado: "Abierta",
     peGente: "Participar es gratis",
-    plEnlace: "¿El premio es en dólares digitales? Armá una campaña.",
-    plAviso: "¿El premio es dinero? Con una campaña, quien gana lo recibe en dólares digitales.",
     plCerrar: "Cerrar aviso",
     appTitle: "Tu sorteo",
-    histNoAcct: "Entrá con tu cuenta para ver tus sorteos. Los que registraste aparecen en cualquier equipo donde entres.",
-    histNone: "Todavía no hay sorteos con esta cuenta. El primero aparece acá en cuanto sellás una lista.",
+    histNoAcct: "Entrá para ver tus sorteos.",
+    histNone: "Todavía no hay sorteos.",
     histDraw: "Sorteo",
     histResume: "Sortear ahora",
     histSeeProof: "Ver comprobante",
@@ -1829,11 +1781,11 @@ export const T: Record<Lang, Dict> = {
     histWon: "ganó",
     histWonMany: "ganaron",
     histOtherDevice: "La lista quedó en el equipo donde se selló.",
-    histWhyT: "¿Qué se guarda y dónde?",
+    histWhyT: "Qué se guarda",
     histWhyMas: "Todo, en Cómo funciona →",
     histEnter: "Entrar",
     navCuenta: "Mi cuenta",
-    salaBtn: "Mostrar la lista en grande",
+    salaBtn: "Ver la lista en grande",
     salaT: "La lista, antes de sellar",
     salaN: "{n} personas",
     // La sala de la lista, cuando tiene varias participaciones por persona (lista.ts, sala.ts).
@@ -1847,9 +1799,9 @@ export const T: Record<Lang, Dict> = {
     vSealsEjemplo: "Es la lista de ejemplo del sitio: la sella cualquiera que lo prueba con su cuenta, así que verla repetida no dice nada.",
     salaPie: "¿Falta alguien o se repite? Después de sellar no cambia.",
     // La lista ya sellada, en el proyector y en el celular (21 de octubre de 2026).
-    salaTSellada: "La lista sellada",
-    salaPieSellada: "La lista está sellada y ya no cambia. Buscate mientras sale el número.",
-    listaNotaSellada: "Esta es la lista sellada: ya no cambia, y entre estos nombres sale quien gana. Buscate. La huella del sorteo empieza con estas letras.",
+    salaTSellada: "La lista, ya cerrada",
+    salaPieSellada: "La lista está cerrada y ya no cambia. Buscate.",
+    listaNotaSellada: "Esta es la lista, ya cerrada: no cambia más, y entre estos nombres sale quien gana. Buscate. La huella del sorteo empieza con estas letras.",
     // Sin sello (la red no dejó sellar): la lista está cerrada en la herramienta, pero nadie atestigua que lo esté.
     salaTCerrada: "Lista cerrada, sin sello",
     salaPieCerrada: "Lista cerrada, sin sello: este sorteo no se puede comprobar. Buscate mientras sale el número.",
@@ -2618,7 +2570,7 @@ export const T: Record<Lang, Dict> = {
       "La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código. " +
       "Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala.",
     prDuraLink: "Qué queda de tu sorteo y por cuánto tiempo →",
-    sealed: "Lista sellada ✓", defaultMeta: "Sorteo de comunidad",
+    sealed: "Lista cerrada ✓", defaultMeta: "Sorteo de comunidad",
     noAnchor: "sin registrar", onChain: "verlo en el registro público",
     txStarting: "Preparando el sello…",
     txSimulating: "Armando el sello…", txSimulatingSorteo: "Armando el sorteo…", txSigning: "Aprobá la operación en tu billetera…",
@@ -2807,7 +2759,7 @@ export const T: Record<Lang, Dict> = {
     vTechHistorialOtroContrato: "La transacción {tx} es un sello del contrato {a}, pero el enlace dice {b}.",
     vTechHistorialContratoAjeno: "La transacción {tx} llama a seal en un contrato que no es de Tinkazo.",
     vTechHistorialRetirado: "La transacción {tx} se selló en el contrato {c} después de su último sello oficial (ledger {u}).",
-    shareProof: "Compartir el resultado",
+    shareProof: "Compartir",
     // Enlace de evento (evento.html): varios sorteos del mismo evento, en un solo enlace.
     evKickerRevisando: "Revisando", evTituloRevisando: "Revisando los sorteos", evProgreso: "Van {i} de {n}.",
     evKickerOk: "Todo cuadra", evTituloOk: "Los sorteos cuadran",
@@ -2862,8 +2814,8 @@ export const T: Record<Lang, Dict> = {
     // La palabra la pone la lista del cuadro: si es de equipos con cupón, dice equipos (src/equipos/etiquetas.ts).
     get loginParaSellar() {
       return cuadroEsDeEquipos()
-        ? "Para sellar tu lista de {n} equipos, entrá o creá tu cuenta. La lista te espera acá."
-        : "Para sellar tu lista de {n} personas, entrá o creá tu cuenta. La lista te espera acá.";
+        ? "Entrá para sellar tus {n} equipos."
+        : "Entrá para sellar tus {n} nombres.";
     },
     loginMailLabel: "Tu correo",
     loginMailPh: "Tu correo",
@@ -2909,7 +2861,7 @@ export const T: Record<Lang, Dict> = {
     loginWhoKey: "¿Quién guarda la llave?",
     guestWallet: "Cuenta de prueba",
     guestHint: "El navegador te arma una cuenta de testnet y le pone fondos. No instalás nada.",
-    guestReady: "Cuenta de prueba lista y con fondos en testnet.",
+    guestReady: "Cuenta de prueba lista",
     guestTestnetOnly: "La cuenta de prueba solo vive en testnet.",
     walletRejected: "Cancelaste la conexión en la billetera.",
     walletUnknown: "No pudimos entrar. Volvé a intentarlo o elegí otra forma de entrar.",
@@ -2923,43 +2875,17 @@ export const T: Record<Lang, Dict> = {
     cLead: (n) => pick([`¡${n} pasa adelante!`, `¡${n} se pone primero!`, `¡Adelante va ${n}!`, `¡${n} se escapa!`, `¡${n} los pasa a todos!`]),
     // En una ronda de stand nadie gana nada: «salió», nunca «ganó».
     cWin: (n, many) => esDeTurnos() ? "¡El orden quedó listo!" : enStand() ? (many ? `¡SALIERON ${n}!` : `¡SALIÓ ${n}!`) : pick(many ? [`¡GANAN ${n}!`, `¡SE LO LLEVAN ${n}!`, `¡ES PARA ${n}!`, `¡EL TINKAZO ES PARA ${n}!`] : [`¡GANA ${n}!`, `¡SE LO LLEVA ${n}!`, `¡ES PARA ${n}!`, `¡EL TINKAZO ES PARA ${n}!`]),
-    summary: (w, n, premio, enlace, varios, sinSello, personas, equipos = false) =>
-      `${premio ? `Sorteo de ${premio}: ${varios ? "ganaron" : "ganó"}` : varios ? "Ganaron" : "Ganó"} ${w}, ${personas && personas !== n ? `entre ${n} participaciones de ${personas} personas` : `entre ${n} ${equipos ? "equipos" : "personas"}`}.\n` +
-      // Sin sello no se promete lo que no se puede comprobar: ni "nadie eligió" ni "verificarlo".
-      (sinSello
-        ? `Sin sello: no se puede comprobar.\nPara ver la lista y la cuenta, entrá acá: ${enlace}`
-        : `Nadie eligió ${varios ? "estos nombres" : "este nombre"}.\nSi querés verificarlo, entrá acá: ${enlace}`) +
-      `\n\nSorteado con Tinkazo: https://tinkazo.app`,
-    summaryEvento: (f, n, enlace, lineas = []) =>
-      `Sorteos del ${f} (${n === 1 ? "1 sorteo), verificable" : `${n} sorteos), todos verificables`}.\n${lineas.map((l) => `${l}\n`).join("")}Si querés ${n === 1 ? "verificarlo" : "verificarlos"}, entrá acá:\n${enlace}\n\nSorteado con Tinkazo: https://tinkazo.app`,
     histGrupoT: "Sorteos del {f}", histGrupoCompartir: "Compartir el evento",
-    evAvisoPartes: "El evento va en {n} enlaces, para que ninguno se corte al pegarlo.",
     evParte: "Parte {i} de {n}",
-    // --- Compartir un comprobante otra vez, y eventos con nombre (20 de octubre de 2026).
-    // Los mensajes repiten la forma de T.es.summary y summaryEvento: un test los compara.
-    cmpSorteo: "Compartir el sorteo", cmpBtn: "Compartir", cmpMensaje: "Mensaje para el grupo",
-    cmpCabPremioUno: "Sorteo de {premio}: ganó {w}, entre {n} personas.",
-    cmpCabPremioVarios: "Sorteo de {premio}: ganaron {w}, entre {n} personas.",
-    cmpCabUno: "Ganó {w}, entre {n} personas.", cmpCabVarios: "Ganaron {w}, entre {n} personas.",
-    // Con una lista de equipos (`DatosSorteo.equipos`): la misma frase, contando equipos.
-    cmpCabPremioUnoEquipos: "Sorteo de {premio}: ganó {w}, entre {n} equipos.",
-    cmpCabPremioVariosEquipos: "Sorteo de {premio}: ganaron {w}, entre {n} equipos.",
-    cmpCabUnoEquipos: "Ganó {w}, entre {n} equipos.", cmpCabVariosEquipos: "Ganaron {w}, entre {n} equipos.",
-    // Con varias participaciones por persona, la cabeza dice las dos cuentas ({n} participaciones, {k} personas).
-    cmpCabPremioUnoPart: "Sorteo de {premio}: ganó {w}, entre {n} participaciones de {k} personas.",
-    cmpCabPremioVariosPart: "Sorteo de {premio}: ganaron {w}, entre {n} participaciones de {k} personas.",
-    cmpCabUnoPart: "Ganó {w}, entre {n} participaciones de {k} personas.", cmpCabVariosPart: "Ganaron {w}, entre {n} participaciones de {k} personas.",
-    cmpNadieUno: "Nadie eligió este nombre.", cmpNadieVarios: "Nadie eligió estos nombres.",
-    cmpVerificarUno: "Si querés verificarlo, entrá acá: {enlace}",
-    cmpVerificarEv: "Si querés verificarlos, entrá acá:\n{enlace}",
-    cmpPie: "Sorteado con Tinkazo: https://tinkazo.app",
-    cmpEvUno: "{t} (1 sorteo), verificable.", cmpEvVarios: "{t} ({n} sorteos), todos verificables.",
-    cmpEvPrueba: "Estos sorteos son del modo Prueba, que Stellar borra cada tanto.",
-    // Sin sello (26 de octubre de 2026): si algún sorteo del evento se siguió sin sello, el mensaje no dice
-    // "verificable" de ninguno ni "verificarlos", y el renglón de cada uno lleva `redSinSelloEtiqueta`.
-    cmpVerSinSello: "Para ver la lista y la cuenta, entrá acá: {enlace}",
-    cmpEvUnoSin: "{t} (1 sorteo), sin sello.", cmpEvMezcla: "{t} ({n} sorteos), {s} sin sello.",
-    cmpVerEvUnoSin: "Para ver el sorteo, entrá acá:\n{enlace}", cmpVerEvSin: "Para ver cada sorteo, entrá acá:\n{enlace}",
+    // Los mensajes que salen hacia un chat (src/modos/mensajes.ts): una línea y el enlace en el renglón de abajo.
+    msgGano: "Ganó {w}", msgGanaron: "Ganaron {w}", msgSinSello: "{m}, sin sello",
+    msgEvSinSello: "sin sello", msgEvAlgunosSin: "{s} sin sello",
+    // El aviso a quien ganó dice siempre de qué sorteo es: de la empresa, o del día.
+    msgDeEmpresa: "de {e}", msgDelDia: "del {f}", msgElSorteo: "el sorteo {de}", msgElSorteoSin: "el sorteo sin sello {de}",
+    msgTell: "{w}, ganaste {sorteo}", msgTellPremio: "{w}, ganaste en {sorteo}: {premio}", msgTellPremioAdentro: "{w}, ganaste {premio} en {sorteo}",
+    msgTellVarios: "{w}, ganaron {sorteo}", msgTellVariosPremio: "{w}, ganaron en {sorteo}: {premio}",
+    msgTellMuchos: "{cuantos} en {sorteo}", msgTellMuchosPremio: "{cuantos} en {sorteo}: {premio}",
+    cmpSorteo: "Compartir el sorteo", cmpBtn: "Compartir",
     // --- La página del enlace corto, c.html (21 de octubre de 2026).
     cTitulo: "Comprobante de un sorteo en Tinkazo",
     // Neutro para cualquier resultado: un orden de turnos no dice quién ganó.
@@ -2970,38 +2896,22 @@ export const T: Record<Lang, Dict> = {
     cNoExisteT: "Este enlace ya no existe", cNoExisteB: "Se borró a pedido de alguien, o se copió mal. Pedile a quien te lo mandó que lo comparta de nuevo.",
     cRotoT: "Este enlace no se puede abrir", cRotoB: "Puede que se haya copiado mal o le falte un pedazo. Pedile a quien te lo mandó que lo comparta de nuevo.",
     cOtraVez: "Probar de nuevo", cPortada: "Ir a la portada",
-    cmpVerificarEvUno: "Si querés verificarlo, entrá acá:\n{enlace}",
-    // --- El enlace corto y la foto con el QR (21 de octubre de 2026).
-    cmpWa: "Compartir por WhatsApp", cmpPreparando: "Preparando la foto…",
-    cmpFb: "Compartir en Facebook", cmpIg: "Compartir en Instagram",
-    cmpIgAviso: "La foto se descargó: subila desde Instagram.",
-    cmpBajarFoto: "Descargar la foto", cmpBajarFotos: "Descargar las fotos",
-    cmpPegaLaFoto: "Copiamos la foto: pegala en el chat de WhatsApp.",
-    cmpAdjuntaLaFoto: "La foto se descargó: adjuntala en el chat de WhatsApp.",
-    cmpAdjuntaLasFotos: "Las fotos se descargaron: adjuntalas en el chat de WhatsApp.",
-    cmpNoAparece: "¿No estaba WhatsApp? Descargá la foto y copiá el mensaje para pegarlos en el chat.",
-    cmpFotoAlt: "La foto con el resultado y el QR para comprobarlo",
-    // --- La foto con el fondo del juego, junto a la de siempre (5 de noviembre de 2026).
-    cmpFotoJuego: "Foto con el juego", cmpFotoClasica: "Foto clásica",
-    cmpSinFoto: "No se pudo armar la foto: el mensaje trae el enlace igual.",
-    cmpPrivLista: "Quien tenga la foto o el enlace puede ver la lista entera.",
-    cmpPrivCorto: "El enlace corto guarda una copia que solo se abre con el enlace, para que el sorteo se pueda volver a comprobar. Tinkazo no la puede leer.",
-    cmpPrivBorrar: "Si hace falta borrarla, escribinos a hola@tinkazo.app.",
-    fotoEscanear: "Escaneá para comprobarlo",
-    fotoSinQr: "Para comprobarlo, abrí el enlace que va con esta foto.",
-    // La foto de un sorteo sin sello no dice "comprobarlo" junto al QR: lo que el QR muestra es la lista y la cuenta.
-    fotoEscanearSinSello: "Escaneá para ver la lista y la cuenta",
-    fotoSinQrSinSello: "Para ver la lista y la cuenta, abrí el enlace que va con esta foto.",
-    fotoNumero: "Sorteo #{n}", fotoPrueba: "modo prueba", fotoEvento: "Evento",
-    fotoEntreUno: "Salió entre {n} personas", fotoEntreVarios: "Salieron entre {n} personas",
-    fotoEntreUnoEquipos: "Salió entre {n} equipos", fotoEntreVariosEquipos: "Salieron entre {n} equipos",
-    // Las dos cuentas ({n} participaciones, {k} personas) cuando no es una por persona.
-    fotoEntreUnoPart: "Salió entre {n} participaciones de {k} personas", fotoEntreVariosPart: "Salieron entre {n} participaciones de {k} personas",
-    fotoMas: "y {n} más", fotoMasNombres: "{n} más",
-    // La foto del juego con muchos ganadores: dónde está la lista completa. Con sello, en el QR. Sin él, el QR rehace un solo
-    // ganador, así que dice que está en el mensaje, que nombra a todos.
-    fotoListaEnQr: "La lista completa está en el QR.", fotoOrdenEnQr: "El orden completo está en el QR.",
-    fotoListaEnMensaje: "La lista completa está en el mensaje.", fotoOrdenEnMensaje: "El orden completo está en el mensaje.",
+    // --- La pantalla de compartir (src/ui/pantalla-compartir.ts): la foto, un botón y tres íconos, sin ninguna frase.
+    cmpMandar: "Mandar", cmpCopiarEnlace: "Copiar enlace", cmpHistoria: "Historia", cmpBajarFoto: "Bajar la foto",
+    cmpPega: "Pegá la foto", cmpAdjunta: "Adjuntá la foto", cmpBajada: "¡Lista!",
+    cmpPreparando: "Preparando la foto", cmpFotoAlt: "Foto: {m}", cmpSinFoto: "La foto no salió",
+    // La primera vez que sale cada lista, al mandar o copiar un enlace que la abre.
+    cmpVeLista: "El enlace muestra los {n} nombres", cmpVolver: "Volver",
+    // La foto: quién ganó, qué se lleva, y al pie cuándo y entre cuántos.
+    fotoGanaron: "Ganaron {n} personas", fotoGanaronEquipos: "Ganaron {n} equipos",
+    fotoSeLleva: "Se lleva {premio}", fotoParaCadaUno: "{premio} para cada uno", fotoPremioSinSello: "{premio}, sin sello",
+    fotoEntre: "entre {n} personas", fotoEntreEquipos: "entre {n} equipos",
+    fotoPrueba: "Prueba", fotoSinSello: "Sin sello",
+    fotoMas: "y {n} más",
+    // En la de un evento, lo que falta son sorteos: se nombran, así no se confunden con personas.
+    fotoEvMas: "y {n} sorteos más", fotoEvMasUno: "y 1 sorteo más",
+    // Una persona que salió más de una vez: la cuenta va en el rótulo y el nombre queda limpio.
+    fotoGanoDos: "Ganó 2 veces", fotoGanoVeces: "Ganó {n} veces",
     evnT: "Mis eventos",
     evnLead: "Un evento junta sorteos bajo un nombre, para mandarlos juntos. Sumale sorteos desde cada uno de tus sorteos.",
     evnNombre: "Nombre del evento", evnCrear: "Crear evento", evnGuardar: "Guardar el nombre",
@@ -3213,7 +3123,7 @@ export const T: Record<Lang, Dict> = {
     planI1: "30 días de plan en tu cuenta.",
     planISorteos: "50 sorteos propios por 30 días.",
     planI2: "50 monedas de regalo, una sola vez.",
-    planI3: "Tu logo en el show: ya lo podés poner con el botón Poner logo, y es gratis para todos.",
+    planI3: "Tu logo en el show: ya lo podés poner con el botón Tu logo, y es gratis para todos.",
     planPronto: "Próximamente: el nombre del equipo en el show.",
     planPaga: "Pagá 5 USDC a esta cuenta, con esta nota",
     planCuenta: "Cuenta de planes",
@@ -3263,8 +3173,8 @@ export const T: Record<Lang, Dict> = {
     sigSellando: "Sellando la lista",
     // Un orden de turnos más largo de lo que admite la red: el botón está apagado y la barra dice por qué.
     sigTope: "no se puede sellar, el orden llega hasta {tope} turnos",
-    sigEspera: "Esperando el número",
-    sigRonda: "El número ya salió",
+    sigEspera: "La lista ya está cerrada",
+    sigRonda: "Ya se puede sortear",
     sigSorteando: "Sorteando",
     sigGano: "Ya salió el ganador",
     sigGanaron: "Ya salieron los ganadores",
@@ -3273,7 +3183,7 @@ export const T: Record<Lang, Dict> = {
     sigTurnos: "Ya salió el orden de los turnos",
     sigAvisoRonda: "El número ya salió. Podés lanzar el sorteo.",
     juegoElegido: "Juego elegido",
-    cambiarJuego: "Cambiar de juego",
+    cambiarJuego: "Cambiar",
     againTitleFin: "Sorteo hecho",
     // UX 19-oct: fondos 2
     grifoOffTag: "sin grifo",
@@ -3285,7 +3195,7 @@ export const T: Record<Lang, Dict> = {
     txPreparing: "Preparando tu cuenta…",
     "errAnchor.accountNotReady": "Tu cuenta todavía no está lista. Probá de nuevo en un minuto.",
     // La red antes de sellar (25-oct): una frase y una sola acción. Sin RPC, fee ni XLM a la vista.
-    redBtn: "¿La red está bien?",
+    redBtn: "Revisar la red",
     redBtnBusy: "Mirando la red…",
     redRegion: "Estado de la red",
     redVerde: "La red está bien: podés sellar.",
@@ -3372,18 +3282,18 @@ export const T: Record<Lang, Dict> = {
     sigEntrarSellar: "Entrar para sellar",
     cuentaSalio: "Cerraste tu sesión.",
     // Textos del 26 de octubre de 2026
-    masResultado: "Otra lista, copiar el mensaje y más",
+    masResultado: "Más",
     // Bases antes de sellar (1 de noviembre de 2026)
     rulesNotePre: "Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.",
     ctaGoogleCorto: "Entrar con Google",
     // El logo de la comunidad (2 de noviembre de 2026): src/logo.ts, src/ui/logo-ui.ts
     logoHecho: "Hecho con Tinkazo",
     logoAlt: "Logo de quien organiza el sorteo",
-    logoPoner: "Poner logo",
+    logoPoner: "Tu logo",
     logoCambiar: "Cambiar",
     logoQuitar: "Quitar",
     logoFondo: "Cambiar el fondo",
-    logoVista: "Va a salir en el sorteo, en la foto y en el enlace para comprobar. Queda en este navegador: en otro equipo, volvé a subirlo. Usá solo el logo de tu comunidad u organización. El de un sponsor no va en el sorteo.",
+    logoVista: "Sale en el sorteo, en la foto y en el enlace. Solo el de tu comunidad, no el de un sponsor.",
     logoNoAbre: "No pudimos abrir esa imagen. Probá con PNG o JPG.",
     logoPesa: "No pudimos achicar esa imagen lo suficiente. Probá con una más simple.",
     logoGrande: "Esa imagen pesa más de 10 MB. Probá con una más chica.",
@@ -3549,38 +3459,24 @@ export const T: Record<Lang, Dict> = {
     loreAmigoA: "Borrador: todavía no tiene su historia ni su fuente, y no sale en ningún sorteo hasta que se escriba.",
     // --- /amigo
     // <<< kit:i18n-es
-    // Luma a la vista y qué sigue después del resultado (2 de noviembre de 2026): el "?" que enseña a bajar el CSV y la línea de "qué sigue".
-    lumaQ: "Cómo bajar tu lista de Luma",
-    lumaT: "Tu lista de Luma, en tres pasos",
-    lumaP1: "En Luma, desde la compu o desde el navegador del celular, abrí tu evento, entrá a Manage y después a la pestaña Guests.",
-    lumaP2: "Tocá Download CSV. Si te pregunta, elegí la lista completa. Se guarda en Descargas.",
-    lumaP3: "Volvé acá, tocá Desde Luma y elegí ese archivo. Marcás quiénes entran: los que vinieron o los aprobados.",
-    lumaNota: "El archivo se lee en tu navegador y no se sube a ningún lado.",
-    againSigue: "Para la sala, tocá Mostrar en grande. Para quien no estuvo, tocá Avisarle por WhatsApp.",
-    againSigueLuma: "Para la sala, tocá Mostrar en grande. Para tus invitados, copiá el mensaje de acá abajo y pegalo en Luma.",
+    // Los pasos para bajar la lista de Luma, que salen al elegir Luma en Más formas, y qué sigue después del resultado.
+    lumaP1: "En Luma abrí tu evento, entrá a Manage y después a Guests.",
+    lumaP2: "Tocá Download CSV y elegí la lista completa.",
+    lumaP3: "Subí ese archivo acá. No sale de tu navegador.",
+    againSigueLuma: "Copiá el mensaje y pegalo en Luma para tus invitados.",
     // --- El modo «Orden de turnos» (src/ui/turnos.ts, src/modos/): sortea a todas las personas de la lista, en orden.
-    //     Ahí no se habla de ganadores: la palabra es «turno». «Pasanaku» solo está en el ejemplo (`turnsExample`), que desde
-    //     el 13 de noviembre de 2026 va debajo del nombre, en el botón del selector de modo, con otro uso al lado.
-    turnsOption: "Orden de turnos",
-    turnsHelp: "Salen todos, en orden. Ese orden son los turnos.",
-    turnsExample: "Para un pasanaku o exposiciones",
+    //     Ahí no se habla de ganadores: la palabra es «turno». La pestaña del modo dice
+    //     solo modoTurnos; el nombre entero es el título de la foto y de lo que se comparte.
+    turnsOption: "Orden de turnos", modoTurnos: "Turnos",
+    turnsHelp: "Salen todos, en orden.",
     // El título del paso de la lista con el orden elegido: dice lo que va a pasar.
     turnsTitulo: "Quiénes tienen turno",
-    turnsCount: "Cuántos turnos",
-    turnsPrizeLabel: "Nombre de los turnos (opcional)",
+    turnsPrizeLabel: "Nombre de los turnos",
     turnsPrize: "Turnos",
-    turnsMas: "Nombre de los turnos y subir CSV",
-    // El selector de modo, arriba de la lista (src/ui/turnos.ts): la otra opción y la ayuda que cambia con el modo. La
-    // ayuda va plegada detrás de la i de debajo del selector, y modoInfo es el nombre de esa i para el lector de pantalla.
-    modoRotulo: "¿Qué vas a hacer?",
-    modoSorteo: "Sortear premios",
-    modoSorteoSub: "Gana una persona o varias",
-    modoSorteoAyuda: "De la lista salen quienes ganan. Vos elegís cuántos.",
-    modoInfo: "Qué hace esta opción",
+    // Las pestañas del modo, arriba de la lista (src/ui/turnos.ts). Lo que hace cada uno (turnsHelp, amigoHelp) sale recién al elegirlo.
+    modoRotulo: "Qué sortear",
+    modoSorteo: "Premios",
     turnsLimit: "El orden llega hasta {n} turnos en este modo. Achicá la lista para poder sellar.",
-    // Issue #95: el tope de la red se ve ya al elegir el modo (la nota del selector), no solo cuando la lista lo pasó.
-    // La cifra la pone quien dibuja la nota (src/ui/turnos.ts), con el tope de esta red.
-    turnsCap: "El orden llega hasta {n} turnos.",
     turnsWord: "Turno",
     turnsResultTitle: "El orden de los turnos",
     turnsCopy: "Copiar el orden",
@@ -3628,30 +3524,25 @@ export const T: Record<Lang, Dict> = {
       `Para comprobarlo: ${p.verifyUrl}`,
     ].join("\n"),
     // El mensaje para el grupo y el aviso a cada persona (src/modos/mensajes.ts).
-    turnsMsgCab: "Orden de los turnos: {orden}",
-    turnsTell: "Te tocó el turno {k} de {n}. Revisalo vos: {enlace}",
-    turnsTellSin: "Te tocó el turno {k} de {n}. Este orden no se selló antes del sorteo, así que no se puede comprobar.",
+    turnsMsgCab: "Orden de los turnos",
+    // Sin sello no hay enlace que muestre el orden: va entero en el mensaje.
+    turnsMsgSin: "Orden de los turnos, sin sello: {orden}",
+    turnsTell: "Te toca el turno {k} de {n}",
+    turnsTellSin: "Te toca el turno {k} de {n}, sin sello",
     // Un orden de turnos sin sello no tiene comprobante: la verificación mostraría un solo turno. No se ofrece enlace.
     turnsSinComprobante: "Este orden no se selló antes del sorteo, así que no se puede comprobar.",
     turnsTellSubject: "Tu turno 🦙",
     turnsNotify: "Avisarle",
     turnsRulesNote: "Pegalas en Luma, en WhatsApp o donde avisaste del sorteo. Dicen cómo se elige el orden antes de que se sepa, y dejan anotado cuál es el sorteo que vale.",
-    turnsFotoLinea: "{n} personas, turnos del 1 al {n}",
-    turnsFotoLineaPart: "{k} personas, {n} turnos, turnos del 1 al {n}",
     // --- El modo «Amigo secreto» (issue #99, src/ui/turnos.ts y src/modos/amigo.ts): salen todos y cada uno le
     //     regala a una persona. Ninguna pantalla muestra el reparto, salvo el comprobante: cada persona recibe su enlace
     //     (confirmar.html), y la línea de privacidad dice lo que el modo no protege.
     //     Sin palabras de ganar ni de premio, como en el orden de turnos.
     amigoOption: "Amigo secreto",
-    amigoSub: "Cada uno regala a otro",
     amigoTitulo: "Quiénes participan",
-    amigoCount: "Cuántos participan",
-    amigoPrizeLabel: "Nombre del amigo secreto (opcional)",
+    amigoPrizeLabel: "Nombre del amigo secreto",
     amigoPrize: "Amigo secreto",
-    amigoMas: "Nombre del amigo secreto y subir CSV",
-    // Issue #95: el tope de participantes de esta red, a la vista ya al elegir el Amigo secreto.
-    amigoCap: "Hasta {n} personas pueden participar.",
-    amigoHelp: "Cada uno recibe un enlace que dice solo a quién le regala.",
+    amigoHelp: "Cada quien le regala a otra persona. Vos ves el reparto.",
     amigoRulesNote: "Pegalas en Luma, en WhatsApp o donde avisaste del sorteo. Dicen cómo se elige quién regala a quién antes de que se sepa, y dejan anotado cuál es el sorteo que vale.",
     // Las bases que se copian (`copyRules` y `copyRulesPre` de freeze.ts): cómo sale quién regala a quién, sin ganadores ni
     // premio. Sin el punto del juego en pantalla, porque en este modo no se juega nada.
@@ -3685,10 +3576,6 @@ export const T: Record<Lang, Dict> = {
     ].join("\n"),
     // Debajo de Sellar (participants.ts): cuántas personas y que la lista se cierra. Sin ganadores ni premio.
     amigoSellarResumen: "{n} personas. Al sellar, la lista queda cerrada.",
-    // Lo que el modo no protege, sin esconder nada: quien organiza ve el reparto, y con la lista y el número del sorteo
-    // (va a la vista en la espera y dentro de cada enlace) se calcula. Va en el pliegue de la i, junto a amigoHelp. Con
-    // 2 o 3 personas no hay secreto: ese aviso no se pliega, sale a la vista debajo del selector.
-    amigoPrivacidad: "Quien organiza ve todo el reparto, y quien tenga la lista y el número del sorteo lo puede calcular.",
     amigoPrivacidadPoca: "Con 2 o 3 personas no hay secreto: cada uno puede adivinar el reparto.",
     // Alguien dos veces en la lista se podría regalar a sí mismo: no se sella. Va junto a Sellar (participants.ts), y la
     // barra de lo que sigue lo dice corto (`sigRepetido`), como el tope de los turnos.
@@ -3703,15 +3590,14 @@ export const T: Record<Lang, Dict> = {
     // Mis sorteos vuelve a armar los enlaces de cada persona (history.ts), si la pestaña se cerró mientras se mandaban.
     amigoHistEnlaces: "Ver los enlaces",
     // Lo que queda en el portapapeles al tocar Copiar enlace: una línea que dice qué es, para que no parezca un enlace suelto.
-    amigoEnlaceMsg: "Tu amigo secreto: {enlace}",
+    amigoEnlaceMsg: "Tu amigo secreto\n{enlace}",
     // El comprobante completo, ofrecido aparte y chico: lleva el orden entero. Se copia, no se abre en la pantalla.
-    amigoAvisoComprobante: "El comprobante muestra todo el reparto. Compartilo después del intercambio.",
+    amigoAvisoComprobante: "Con la lista y el número del sorteo se puede calcular el reparto. Compartí el comprobante después del intercambio.",
     amigoVerComprobante: "Copiar el comprobante",
     // El mensaje para el grupo, sin el reparto y sin enlace de verificación: el comprobante lo revela. Con nombre
     // propio, `amigoMsgNombre`; sin él, `amigoMsgCab`.
-    amigoMsgCab: "Ya salió el amigo secreto: cada quien va a recibir su enlace con a quién le toca regalar.",
-    amigoMsgNombre: "Ya salió {nombre}: cada quien va a recibir su enlace con a quién le toca regalar.",
-    amigoMsgPie: "Que nadie comparta su enlace antes del intercambio.",
+    amigoMsgCab: "Ya salió el amigo secreto: cada quien recibe su enlace y no se lo muestra a nadie",
+    amigoMsgNombre: "Ya salió {nombre}: cada quien recibe su enlace y no se lo muestra a nadie",
     amigoSinComprobante: "Sin sello: este amigo secreto no se puede comprobar.",
     // La espera en grande de un Amigo secreto (espera.ts, sin QR ni juegos) y el celular con un enlace viejo (espectador.ts).
     espStickerAmigo: "Todavía nadie sabe a quién le toca",
@@ -3728,8 +3614,8 @@ export const T: Record<Lang, Dict> = {
     confirmarIr: "Ir a Tinkazo",
     // --- Varias participaciones por persona: se eligen tocando, en el panel de la lista. Solo se ve con la
     //     bandera de los modos o con ?modo= en la dirección (src/modos/bandera.ts).
-    partAbrir: "Alguien participa más de una vez",
-    partAbrirTurnos: "Alguien tiene más de un turno",
+    partAbrir: "Participar más veces",
+    partAbrirTurnos: "Más de un turno",
     partTitulo: "Cuántas veces participa cada persona",
     partTituloTurnos: "Cuántos turnos tiene cada persona",
     partListo: "Listo",
@@ -3799,13 +3685,10 @@ export const T: Record<Lang, Dict> = {
     s3b: "Seven games for the show: they all give the same winner.",
     s1c: "Paste the names or upload the Luma CSV.",
     pasoMas: "More detail",
-    p1: "Participants", p2: "Sealed list", p3: "The draw",
+    p1: "Participants", p2: "List closed", p3: "The draw",
     // Continued without a seal (the network wouldn't let it seal): neither the title nor the wait line say "sealed" (ui/sin-sello-textos.ts).
     p2SinSello: "List closed, no seal",
-    srcPaste: "Paste list", srcCsv: "Upload CSV", srcLuma: "From Luma",
-    // Under the seal button when there is no account: it says what is missing, and the button is aria-disabled.
-    sellarSinCuenta: "Your people don't need an account, except in a campaign with a prize: there each person signs in with their Google account.",
-    sellarSinCuentaEquipos: "Each team already signed up with its lead's account.",
+    srcPaste: "Paste list", srcCsv: "Upload file", srcLuma: "Luma",
     listaCuentaNotaEquipos: "Each line is one team's account. Their names are below.",
     histTitle: "My draws",
     histCount: "{n} on your account",
@@ -3837,9 +3720,9 @@ export const T: Record<Lang, Dict> = {
     netMainHint: "You are on the real network.",
     modeSheetTitle: "Which mode are you drawing in?",
     modeOfficial: "Live",
-    modeOfficialBody: "For the draws that count. The seal stays recorded on Stellar and anyone can redo the math with the receipt.",
+    modeOfficialBody: "It stays on record and anyone can check it.",
     modeTest: "Test",
-    modeTestBody: "To practice. It works the same, but Stellar wipes that network from time to time.",
+    modeTestBody: "Just as fair, but the record gets wiped from time to time.",
     modeCurrent: "You are in this mode",
     modeSwitchToOfficial: "Switch to Live",
     modeSwitchToTest: "Switch to Test",
@@ -3852,8 +3735,6 @@ export const T: Record<Lang, Dict> = {
     modeSwitchGuestAccount: "The test account only works in Test. In Live, sign in with Google.",
     modeHaveCoupon: "I have a coupon",
     modeSwitchBlocked: "Finish this draw before switching modes.",
-    sealModeOfficial: "Live mode: this draw stays recorded on Stellar.",
-    sealModeTest: "Test mode: Stellar wipes that network from time to time. For your event, switch to Live.",
     sealModeOtraRed: "Your wallet is on another network: you can't seal in {modo} like this.",
     otraRedComoCambiar: "In your wallet, pick {etiqueta} and tap Seal the list again.",
     walletNetLabelMain: "Main Net",
@@ -3861,11 +3742,9 @@ export const T: Record<Lang, Dict> = {
     firstOfficialTitle: "This draw counts",
     firstOfficialBody: "It stays on record and anyone can check it. Names are never published.",
     firstOfficialSeal: "Seal",
-    firstOfficialToTest: "Practice in Test",
-    historyOtherModeTest: "Your Test draws are in Test mode.",
-    historyOtherModeOfficial: "Your Live draws are in Live mode.",
-    historySwitchToTest: "Switch to Test",
-    historySwitchToOfficial: "Switch to Live",
+    firstOfficialToTest: "Run it in Test",
+    historyOtherModeTest: "See Test draws",
+    historyOtherModeOfficial: "See Live draws",
     fundTag: "Test mode",
     fundTitle: "Your account has no balance yet",
     fundBody: "Sealing costs a little. On testnet it's test money: ask for it here and carry on.",
@@ -3881,10 +3760,15 @@ export const T: Record<Lang, Dict> = {
     fundFoot: "It's worth nothing: it only works on testnet, for trying things out.",
     musicYes: "Music: on",
     musicNo: "Music: off",
-    freezeHint: "At least two names are needed.",
-    freezeHintPersonas: "At least two people are needed.",
-    freeRule: 'Taking part is always free. No paid entry, no gambling. Sealing means you accept the <a href="/terminos.html">terms</a>.',
-    frozenOk: "List sealed ✓",
+    freezeHint: "Add 2 names",
+    freezeHintUno: "Add 1 more name",
+    teclaNombres: "Seal the {n} names", teclaParticipaciones: "Seal {n} entries", teclaTurnos: "Seal the {n} turns", teclaEquipos: "Seal the {n} teams",
+    teclaEntrar: "Sign in, seal {n}",
+    laLista: "The list", masFormas: "More ways", lumaSubir: "Choose the file", basesCorto: "The rules", comoCorto: "How it works",
+    prizeDistintos: "Different prizes", plBoton: "Pay by campaign", winnersUno: "winner", winnersGrupo: "How many win",
+    freezeHintPersonas: "Add another person",
+    entrarTerminos: 'By signing in you accept the <a href="/terminos.html">terms</a>.',
+    frozenOk: "List closed ✓",
     csvHas: (col, n) => `Something in the ${col} column (${n})`,
     csvIs: (col, v, n) => `${col}: ${v} (${n})`,
     impLuma: "Luma export",
@@ -3962,7 +3846,7 @@ export const T: Record<Lang, Dict> = {
     borradorRepuesto: "We brought back the list you had in this tab.",
     impMailSame: "same email",
     impMailOther: "different email",
-    sample: "Load sample", freeze: "Seal the list", draw: "Run the draw", winners: "How many win",
+    sample: "Load sample", freeze: "Seal the list", draw: "Run the draw", winners: "winners",
     winnersMenos: "Decrease by one", winnersMas: "Increase by one",
     winnersAtajos: "Shortcuts for how many win", winnersTope: "Up to {n} winners per draw.",
     cWheelBuild: ["Building the wheel!", "Slices lining up!", "Here comes the wheel!"],
@@ -4395,34 +4279,33 @@ export const T: Record<Lang, Dict> = {
     "rec.toborochi.alto": "With this many people, names arrive eight at a time and the south wind carries the flowers off little by little.",
     "rec.toborochi.largo": (n: number, _min: number, max: number) => `With ${n}, it isn't offered: it goes up to ${max}.`,
     "rec.toborochi.corto": "With just one person, there's no Toborochi.",
-    prizeLabel: "What are you giving away? (optional)", prizePh: "Or type your own…",
+    prizeLabel: "What is the prize?", prizePh: "Prize",
     prizeSugeridos: ["T-shirt", "Book", "Event pass", "Stickers", "Water bottle", "Welcome kit", "Gift card", "License"],
     prizeRecent: "You used it before", prizeUsed: "already drawn",
     // One prize field per place when several win: 1st, 2nd, 3rd, then -th (and 11th to 13th).
     prizeLugar: (k) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : ["st", "nd", "rd"][k % 10 - 1] ?? "th"} prize`,
-    prizeLugarPh: "What this place takes home…",
+    prizeLugarPh: "Their prize",
     prizeNoEntran: (varios) => (varios ? "Not all the prizes fit. Shorten one to seal." : "The prize is too long. Shorten it to seal."),
     prizeCuantos: (n) => `${n} prizes`,
     kEntries: "entries", kDigest: "list fingerprint", kStatus: "draw status",
     // The sealed-count label when entries are not one per person (freeze.ts).
     kEntriesDe: (n) => `entries from ${n === 1 ? "1 person" : `${n} people`}`,
-    waitTitle: "Starts in",
-    waitLine: "Once sealed, nobody picks who wins.",
+    waitLine: "Once the list is closed, nobody picks who wins.",
     waitLineSinSello: "No seal: this draw can't be checked.",
-    volAviso: "Turn the volume up: the show has music.",
     waitNow: "Ready to draw.",
     // The counter of public numbers being born while waiting (issue #79, freeze.ts).
     espFaltanN: (n) => (n === 1 ? "1 number to go" : `${n} numbers to go`),
     espSticker: "Nobody knows who wins yet",
     espStickerOrden: "Nobody knows the order yet",
-    espFaltan: "until it starts",
+    // What people read while the draw is not ready yet, with no clock. The last seconds say Almost there (`cortinaNumero`).
+    espMomento: "Just a moment",
     // The presentation of the sealed list during the countdown (issue #78): who takes part and each one's place. Spoken from the sealed list only, never the result.
     espTeaserT: "Who is taking part",
     espTeaserDe: (i, n) => `${i} of ${n}`,
     espVolver: "Back to the page",
-    espQrT: "Scan to watch on your phone",
+    espQrT: "Watch on your phone",
     espQrBoton: "QR to watch live",
-    espQrSub: "The same countdown and the same show, live on your phone.",
+    espQrSub: "The same show, live on your phone.",
     espVistaEspectador: "Live",
     espLectura: "Read-only: the organizer runs the draw.",
     espProbar: "Try again",
@@ -4445,9 +4328,9 @@ export const T: Record<Lang, Dict> = {
     espMiraLaSala: "The show is still on the screen in the room. When it ends, you'll see who won here.",
     espMiraLaSalaOrden: "The show is still on the screen in the room. When it ends, you'll see the turn order here.",
     espVolverCorto: "Back",
-    espVer: "Show the wait on the big screen",
+    espVer: "Full screen",
     // Interactive games: the room where everyone lives the draw from their own phone.
-    jiLink: "Interactive games: let everyone live the draw from their phone",
+    jiLink: "On their phones",
     jiT: "Interactive games",
     jiB: "Open the room and show the QR: everyone joins from their phone, watches the list live and, in this sample round, sees whether they made it.",
     jiAbrir: "Open the room",
@@ -4483,12 +4366,12 @@ export const T: Record<Lang, Dict> = {
     jiPErrRepetido: "That name is already on the list. Try another one.",
     jiPNombreMalo: "Try your name or nickname, no links.",
     jiPEjemplo: "Sample round: no receipt is kept and nothing is given out.",
-    masOpciones: "Prize and CSV upload",
-    masAjustes: "Sound, length and more",
+    masOpciones: "More options",
+    masAjustes: "More settings",
     recRangoAria: "For {r} people",
-    espPie: (n) => `List sealed with ${n}. Nobody picks who wins.`,
+    espPie: (n) => `List closed: ${n}`,
     espPieSinSello: (n) => `List closed with ${n}, no seal: it can't be checked.`,
-    espPieSinGanador: (n) => `${n} on the list, sealed: nobody can change it now.`,
+    espPieSinGanador: (n) => `${n} on the list, closed: nobody can change it now.`,
     // The wait that flows into the show (Oct 21, 2026): once the number is out.
     espStickerYa: "Ready to draw",
     espAprobar: "Approve it in your wallet.",
@@ -4542,26 +4425,8 @@ export const T: Record<Lang, Dict> = {
         `To check it: ${p.verifyUrl}`,
       ].join("\n");
     },
-    tellWhatsapp: "Tell them on WhatsApp", tellEmail: "Tell them by email",
-    tellSubject: "You won the draw 🦙",
-    tellBody: (w, prize, n, u, varios, sinSello, personas, eq = cuadroEsDeEquipos()) => {
-      // With several entries per person, both counts are given.
-      const of = personas && personas !== n ? `${n} entries from ${personas} people` : `${n} ${eq ? "teams" : "people"}`;
-      // With a prize it says what they take home. Without one it says they won the draw.
-      const gano = prize ? `You won, ${w}! You're taking home ${prize}.` : `You won the draw, ${w}!`;
-      return sinSello
-        ? // Without a seal it promises nothing that can't be checked: neither "nobody hand-picked you" nor "check it".
-          `${gano}\n\n` +
-          `You were drawn from ${of}.\n\n` +
-          `No seal: it can't be checked. To see the list and the math: ${u}\n\n` +
-          `Drawn with Tinkazo: https://tinkazo.app`
-        : `${gano}\n\n` +
-          `You were drawn from ${of}, and no one hand-picked you. The list was locked before the number that drew you existed, ` +
-          `and that number is published by an open network of independent organizations that neither the organizer nor Tinkazo controls.\n\n` +
-          `Check it ${varios ? "for yourselves" : "yourself"}, it takes ten seconds: ${u}\n\n` +
-          `Drawn with Tinkazo: https://tinkazo.app`;
-    },
-    qrCaption: "Scan to check",
+    tellWhatsapp: "WhatsApp", tellEmail: "Email",
+    qrCaption: "Check it",
     qrCaptionSinSello: "No seal: scan to see the list and the math",
     detalleT: "For those who want the detail",
     prPayCripto: "We also plan to accept crypto (USDC or XLM) from a wallet, from anywhere.",
@@ -4578,15 +4443,16 @@ export const T: Record<Lang, Dict> = {
     drawCuentaSinLista: "Your list stays sealed and the winner will be the same. To draw in Official mode, get your account ready first.",
     drawnDone: "Already drawn",
     gcCuenta: "Count with me!",
-    pantallaBtn: "Show it big",
+    pantallaBtn: "Full screen",
     pantallaT: "The result",
     pantallaLlevan: "They take home:",
     pantallaQr: "Scan it and check it yourself",
     pantallaQrSinSello: "Scan it to see the list and the math",
     pantallaPie: "Nobody picked this name: the list was locked before the number that decided it existed.",
     againTitle: "On to the next prize?",
-    againLeft: (n, eq = cuadroEsDeEquipos()) => (n === 1 ? `1 ${eq ? "team" : "person"} is left without a prize.` : `${n} ${eq ? "teams" : "people"} are left without a prize.`),
-    againSin: (n) => `Next prize (${n}\xa0left)`,
+    againLeft: (n, eq = cuadroEsDeEquipos()) => `${n === 1 ? `1 ${eq ? "team" : "person"} is` : `${n} ${eq ? "teams" : "people"} are`} left without a prize.`,
+    againSinTip: "A new draw, without those who already won",
+    againSin: "Another prize",
     againNueva: "Use another list",
     againFew: (n, eq = cuadroEsDeEquipos()) => (n === 1 ? `Only one ${eq ? "team" : "person"} is left without a prize: for another draw, use another list.` : "Everyone on the list has already won: for another prize, use another list."),
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are off this list. ${n} left.` : nombres.length === 1 ? `${nombres[0]} already won and is off this list. ${n} left.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are off this list. ${n} left.`),
@@ -4601,12 +4467,12 @@ export const T: Record<Lang, Dict> = {
     cortinaSin: "The draw is coming",
     cortinaGraba: "Recording the draw so nobody can change it…",
     cortinaNumero: "Almost there",
-    grabGuardando: "Saving the draw so nobody can change it…",
-    grabGuardado: "Draw saved. Nobody can change it now.",
+    grabGuardando: "Saving…",
+    grabGuardado: "Saved", grabVer: "See record",
     grabReintentar: "Save the draw",
     grabNoCoincide: "Something went wrong in Tinkazo: what was saved doesn't match the result on screen. Please don't share this result yet, and write to us at hola@tinkazo.app.",
     grabSigueEnLaPagina: "The next step is on the page: tap Close.",
-    ausenteBtn: "Not here? Draw again",
+    ausenteBtn: "Not here?",
     ausenteBtnCorto: "Not here",
     winnersOtros: "The other {n} winners, in order", winnersCadaUno: "Each one takes home:",
     ausenteQ: "Draw this prize again?",
@@ -4621,41 +4487,32 @@ export const T: Record<Lang, Dict> = {
     },
     repetidoVeces: "{nombre} ({n} times)",
     salioVeces: "{nombre} was drawn {n} times.",
-    imgKicker: "Draw result",
     imgGano: "Winner",
     imgGanaron: "Winners",
-    imgPremio: "Prize:",
     imgPieVarios: "Nobody picked these names: the list was locked before the number that decided them existed.",
     // --- The first draw, "How to use it" and the rehearsal (onboarding, October 22, 2026).
     ctaGoogle: "Sign in with Google and draw for free",
     ctaOtras: "Other ways to sign in",
     ctaEnsayo: "Try it with a sample",
-    ctaStand: "I run a booth",
+    ctaStand: "Try it at my booth",
     comoBtn: "How to use it",
     navComoUsa: "How to use it",
-    pvPrimera: "First time?",
-    pvEnsayo: "Try it with a sample",
-    pvCerrar: "Don't show again",
     gateRetomando: "Getting your account back…",
     // The word follows the list in the box: a list of coupon teams says teams (src/equipos/etiquetas.ts).
-    get yaEntraste() {
-      return cuadroEsDeEquipos() ? "You're in. Seal your list of {n} teams." : "You're in. Seal your list of {n} people.";
-    },
-    // With the list empty, a single line: the samples in the box already show one name per line.
-    pegarAyuda: "Paste your list or type a name.",
+    yaEntraste: "You are signed in.",
     // The button under the box that starts a new line: for whoever doesn't know each name goes on its own line.
     otroNombre: "Another name",
     // On its own, next to the box: capitalized. The bar's one (sigLista) sits mid-line.
     get listaCuenta() {
-      return cuadroEsDeEquipos() ? "List of {n} teams" : "List of {n} people";
+      return cuadroEsDeEquipos() ? "{n} teams" : "{n} names";
     },
     get listaCuentaUna() {
-      return cuadroEsDeEquipos() ? "List of 1 team" : "List of 1 person";
+      return cuadroEsDeEquipos() ? "1 team" : "1 name";
     },
     // With several entries per person, the count next to the box gives both.
-    listaCuentaPart: (n, k) => `List of ${n === 1 ? "1 person" : `${n} people`}, ${k} entries`,
+    listaCuentaPart: (n, k) => `${n === 1 ? "1 person" : `${n} people`}, ${k} entries`,
     // In a split turn order, the count next to the box gives people and turns, not entries.
-    listaCuentaTurnos: (n, k) => `List of ${n === 1 ? "1 person" : `${n} people`}, ${k} turns`,
+    listaCuentaTurnos: (n, k) => `${n === 1 ? "1 person" : `${n} people`}, ${k} turns`,
     sigPegar: "Paste the list",
     sellarResumen: (n, k, premio, participaciones, eq = cuadroEsDeEquipos()) => {
       const varias = typeof participaciones === "number" && participaciones !== n;
@@ -4674,9 +4531,9 @@ export const T: Record<Lang, Dict> = {
     loginOtras: "Other ways to sign in",
     loginEnApp: "Google sign-in doesn't work inside this app. Use your email, or open the page in your browser.",
     loginCopiarEnlace: "Copy the link",
-    loginPracticar: "Practice without an account",
-    ingresoPracticar: "Practice in Test",
-    ingresoPracticarLinea: "In Test it works the same, but it doesn't count and that network gets wiped from time to time.",
+    loginPracticar: "Run it in Test",
+    ingresoPracticar: "Run it in Test",
+    ingresoPracticarLinea: "In Test it is just as fair, but the record gets wiped from time to time.",
     comoT: "How to use it, in 4 steps",
     comoAca: "You are here",
     como1T: "Paste the list",
@@ -4686,33 +4543,33 @@ export const T: Record<Lang, Dict> = {
     como2N: "To seal, you sign in. Your people don't need an account. Only an event's team registration with a coupon (whoever signs up their team signs in with Google, because the coupon goes to that account) and a campaign with a prize (each person signs in once with their Google account, and the prize goes to them) need an account.",
     como3T: "Wait about a minute and run it",
     como3B: "A number nobody knows comes out, not even you.",
-    como3N: "Have a projector? Tap Show the wait on the big screen.",
+    como3N: "Have a projector? Tap Full screen.",
     como4T: "Share the result",
     como4B: "Anyone can check it from their phone, with the QR code or the link.",
-    como4N: "More prizes? Tap Next prize to continue with the people left.",
+    como4N: "More prizes? Tap Another prize to continue with the people left.",
     comoAnt: "Back",
     comoSig: "Next",
     comoDe: "{i} of 4",
     comoCerrar: "Close",
     comoEnsayo: "Try it with a sample",
-    ensayoLink: "or try it with a sample, nothing gets recorded",
-    ensBanda: "Rehearsal: nothing here gets recorded.",
-    ensSalir: "Leave the rehearsal",
+    ensayoLink: "An example",
+    ensBanda: "Sample: nothing here gets recorded.",
+    ensSalir: "Leave the sample",
     ensSalirBanda: "Exit",
-    ensSalirAria: "Exit the rehearsal",
+    ensSalirAria: "Leave the sample",
     ensGuia1: "Sealing closes the list before the number exists: not even you can change it.",
-    ensGuia2: "Sealed. The number comes out in {s} s. Meanwhile, choose the game.",
-    ensGuia3: "The number is out. Tap Run the draw.",
-    ensFinT: "That was a rehearsal. Whoever came up doesn't count.",
+    ensGuia2: "List closed. While you wait a moment, choose the game.",
+    ensGuia3: "It is ready. Tap Run the draw.",
+    ensFinT: "That was a sample. Whoever came up doesn't count.",
     ensFinB: "In a real draw, the wait is about a minute.",
     ensFinCta: "Draw with my list",
     ensOtroJuego: "Try another game",
-    otroJuegoBtn: "Watch again with another game",
+    otroJuegoBtn: "Another game",
     juegoEnShow: "The game can't be changed while the draw is running.",
     juegoVerDeNuevo: "Tap a game to watch this same result again with it.",
-    feedbackFin: "Anything to improve? Tell us in 30 seconds",
-    ensEstadio: "REHEARSAL: not recorded",
-    standLink: "I run a booth",
+    feedbackFin: "Tell us what to improve",
+    ensEstadio: "SAMPLE: not recorded",
+    standLink: "At a booth",
     standNoSorteo: "A draw is in progress. Finish it before opening booth mode.",
     standNoEjemplo: "Leave the example to open booth mode.",
     campanaNoPisa: "A campaign is in progress. Finish it before opening booth mode or the example.",
@@ -4741,7 +4598,7 @@ export const T: Record<Lang, Dict> = {
     standOtros: "The other {n} picked, in order",
     standSalio: "Now showing who was picked",
     standSalieron: "Now showing everyone who was picked",
-    standSalen: "How many are picked",
+    standSalen: "picked", standSaleUno: "picked",
     standSalenAtajos: "Shortcuts for how many are picked",
     standArranca: "Starting in {s}",
     standGuia1: "Show the QR or type the names. Two people are enough to start.",
@@ -4794,11 +4651,10 @@ export const T: Record<Lang, Dict> = {
     standSalaErrQuitar: "We could not remove the name because there is no connection. It is back on the list. Try again.",
     standSalaQrAlt: "QR to join the round",
     standSalaListaAria: "Who joined",
-    espNadie: "Once sealed, nobody picks who wins.",
+    espNadie: "Once the list is closed, nobody picks who wins.",
     // En un orden de turnos o un Amigo secreto nadie gana: la línea de siempre, sin hablar de ganar.
     espNadieSinGanador: "Nobody can pick the number: not even the organizer.",
     badSig: "We couldn't confirm the draw's number. Try again.",
-    drawIn: (mmss) => `Unlocks in ${mmss}`,
     backHome: "Back to the draw",
     masTitle: "More about it",
     masJuegosT: "The seven reveals",
@@ -4892,7 +4748,7 @@ export const T: Record<Lang, Dict> = {
     sorEvImgCap: "The llama race on the big screen: you can read it from the back of the room.",
     sorEvQueT: "What an event needs",
     sorEvU1T: "Big screen",
-    sorEvU1B: "Tap Show it big and the prize, the countdown and the game can be read from the back of the room, on a projector or a TV.",
+    sorEvU1B: "Tap Full screen and the prize, the names and the game can be read from the back of the room, on a projector or a TV.",
     sorEvU2T: "A Luma list or a pasted one",
     sorEvU2B: "Upload the Luma guest CSV and choose who gets in, those who came or the approved ones. Without Luma, paste the names, one per line.",
     sorEvU3T: "A QR so everyone can find their name",
@@ -5064,12 +4920,10 @@ export const T: Record<Lang, Dict> = {
     pePremioM: "40 digital dollars",
     peEstado: "Open",
     peGente: "Joining is free",
-    plEnlace: "Is the prize in digital dollars? Build a campaign.",
-    plAviso: "Is the prize money? With a campaign, the winner gets it in digital dollars.",
     plCerrar: "Close notice",
     appTitle: "Your draw",
-    histNoAcct: "Sign in to see your draws. The ones you recorded show up on any device you sign in from.",
-    histNone: "No draws with this account yet. The first one shows up here as soon as you seal a list.",
+    histNoAcct: "Sign in to see your draws.",
+    histNone: "No draws yet.",
     histDraw: "Draw",
     histResume: "Draw now",
     histSeeProof: "See the receipt",
@@ -5087,11 +4941,11 @@ export const T: Record<Lang, Dict> = {
     histWon: "won by",
     histWonMany: "won by",
     histOtherDevice: "The list stayed on the device where it was sealed.",
-    histWhyT: "What gets saved, and where?",
+    histWhyT: "What gets saved",
     histWhyMas: "All of it, in How it works →",
     histEnter: "Sign in",
     navCuenta: "My account",
-    salaBtn: "Show the list on the big screen",
+    salaBtn: "Show the list full screen",
     salaT: "The list, before sealing",
     salaN: "{n} people",
     // The list room, when it has several entries per person (lista.ts, sala.ts).
@@ -5105,9 +4959,9 @@ export const T: Record<Lang, Dict> = {
     vSealsEjemplo: "This is the site's sample list: anyone trying the site with an account seals it, so seeing it repeated means nothing.",
     salaPie: "Someone missing or repeated? After sealing, nothing changes.",
     // The list once sealed, on the projector and on the phone (Oct 21, 2026).
-    salaTSellada: "The sealed list",
-    salaPieSellada: "The list is sealed and can't change. Find yourself while the number comes out.",
-    listaNotaSellada: "This is the sealed list: it won't change, and the winner comes from these names. Find yourself. The draw's fingerprint starts with these characters.",
+    salaTSellada: "The list, now closed",
+    salaPieSellada: "The list is closed and can't change. Find yourself.",
+    listaNotaSellada: "This is the list, now closed: it won't change, and the winner comes from these names. Find yourself. The draw's fingerprint starts with these characters.",
     // No seal (the network wouldn't let it seal): the list is closed in the tool, but nobody attests that it is.
     salaTCerrada: "List closed, no seal",
     salaPieCerrada: "List closed, no seal: this draw can't be checked. Find yourself while the number comes out.",
@@ -5869,7 +5723,7 @@ export const T: Record<Lang, Dict> = {
       "The campaign room lives 24 hours at most: after that it can no longer give you your code. " +
       "If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room.",
     prDuraLink: "What is left of your draw, and for how long →",
-    sealed: "List sealed ✓", defaultMeta: "Community draw",
+    sealed: "List closed ✓", defaultMeta: "Community draw",
     noAnchor: "not recorded", onChain: "see it in the public record",
     txStarting: "Getting the seal ready…",
     txSimulating: "Building the seal…", txSimulatingSorteo: "Building the draw…", txSigning: "Approve the operation in your wallet…",
@@ -6050,7 +5904,7 @@ export const T: Record<Lang, Dict> = {
     vTechHistorialOtroContrato: "Transaction {tx} is a seal of contract {a}, but the link says {b}.",
     vTechHistorialContratoAjeno: "Transaction {tx} calls seal on a contract that isn't Tinkazo's.",
     vTechHistorialRetirado: "Transaction {tx} sealed on contract {c} after its last official seal (ledger {u}).",
-    shareProof: "Share the result",
+    shareProof: "Share",
     // Event link (evento.html): several draws from the same event, in one link.
     evKickerRevisando: "Checking", evTituloRevisando: "Checking the draws", evProgreso: "{i} of {n} done.",
     evKickerOk: "It all adds up", evTituloOk: "The draws add up",
@@ -6104,8 +5958,8 @@ export const T: Record<Lang, Dict> = {
     // The word follows the list in the box: a list of coupon teams says teams (src/equipos/etiquetas.ts).
     get loginParaSellar() {
       return cuadroEsDeEquipos()
-        ? "To seal your list of {n} teams, sign in or create your account. Your list will be waiting here."
-        : "To seal your list of {n} people, sign in or create your account. Your list will be waiting here.";
+        ? "Sign in to seal your {n} teams."
+        : "Sign in to seal your {n} names.";
     },
     loginMailLabel: "Your email",
     loginMailPh: "Your email",
@@ -6150,7 +6004,7 @@ export const T: Record<Lang, Dict> = {
     loginWhoKey: "Who holds the key?",
     guestWallet: "Test account",
     guestHint: "The browser makes you a testnet account and funds it. Nothing to install.",
-    guestReady: "Test account ready and funded on testnet.",
+    guestReady: "Test account ready",
     guestTestnetOnly: "The test account only lives on testnet.",
     walletRejected: "You cancelled the connection in the wallet.",
     walletUnknown: "We couldn't sign you in. Try again or choose another way to sign in.",
@@ -6163,43 +6017,17 @@ export const T: Record<Lang, Dict> = {
     cLast: ["FINAL STRETCH!", "LAST FEW METERS!", "THE FINISH IS IN SIGHT!", "THERE'S THE FINISH!"],
     cLead: (n) => pick([`${n} takes the lead!`, `${n} is gone!`, `${n} out in front!`, `${n} pushes past everyone!`, `It's ${n} now!`]),
     cWin: (n, many) => esDeTurnos() ? "The order is set!" : enStand() ? (many ? `${n} ARE PICKED!` : `${n} IS PICKED!`) : pick(many ? [`${n} WIN!`, `${n} TAKE IT!`, `IT'S ${n}!`, `THE TINKAZO GOES TO ${n}!`] : [`${n} WINS!`, `${n} TAKES IT!`, `IT'S ${n}!`, `THE TINKAZO GOES TO ${n}!`]),
-    summary: (w, n, premio, enlace, varios, sinSello, personas, equipos = false) =>
-      `${premio ? `${premio} draw: ${varios ? "the winners are" : "the winner is"}` : varios ? "The winners are" : "The winner is"} ${w}, ${personas && personas !== n ? `out of ${n} entries from ${personas} people` : `out of ${n} ${equipos ? "teams" : "people"}`}.\n` +
-      // Without a seal it promises nothing that can't be checked: neither "nobody picked" nor "verify it".
-      (sinSello
-        ? `No seal: it can't be checked.\nTo see the list and the math, open this link: ${enlace}`
-        : `Nobody picked ${varios ? "these names" : "this name"}.\nIf you want to verify it, open this link: ${enlace}`) +
-      `\n\nDrawn with Tinkazo: https://tinkazo.app`,
-    summaryEvento: (f, n, enlace, lineas = []) =>
-      `Draws from ${f} (${n === 1 ? "1 draw), verifiable" : `${n} draws), all verifiable`}.\n${lineas.map((l) => `${l}\n`).join("")}If you want to verify ${n === 1 ? "it" : "them"}, open this link:\n${enlace}\n\nDrawn with Tinkazo: https://tinkazo.app`,
     histGrupoT: "Draws from {f}", histGrupoCompartir: "Share the event",
-    evAvisoPartes: "The event goes in {n} links, so none gets cut when pasted.",
     evParte: "Part {i} of {n}",
-    // --- Sharing a receipt again, and named events (20 October 2026).
-    // The messages repeat the shape of T.en.summary and summaryEvento: a test compares them.
-    cmpSorteo: "Share the draw", cmpBtn: "Share", cmpMensaje: "Message for the group",
-    cmpCabPremioUno: "{premio} draw: the winner is {w}, out of {n} people.",
-    cmpCabPremioVarios: "{premio} draw: the winners are {w}, out of {n} people.",
-    cmpCabUno: "The winner is {w}, out of {n} people.", cmpCabVarios: "The winners are {w}, out of {n} people.",
-    // With a list of teams (`DatosSorteo.equipos`): the same sentence, counting teams.
-    cmpCabPremioUnoEquipos: "{premio} draw: the winner is {w}, out of {n} teams.",
-    cmpCabPremioVariosEquipos: "{premio} draw: the winners are {w}, out of {n} teams.",
-    cmpCabUnoEquipos: "The winner is {w}, out of {n} teams.", cmpCabVariosEquipos: "The winners are {w}, out of {n} teams.",
-    // With several entries per person, the heading gives both counts ({n} entries, {k} people).
-    cmpCabPremioUnoPart: "{premio} draw: the winner is {w}, out of {n} entries from {k} people.",
-    cmpCabPremioVariosPart: "{premio} draw: the winners are {w}, out of {n} entries from {k} people.",
-    cmpCabUnoPart: "The winner is {w}, out of {n} entries from {k} people.", cmpCabVariosPart: "The winners are {w}, out of {n} entries from {k} people.",
-    cmpNadieUno: "Nobody picked this name.", cmpNadieVarios: "Nobody picked these names.",
-    cmpVerificarUno: "If you want to verify it, open this link: {enlace}",
-    cmpVerificarEv: "If you want to verify them, open this link:\n{enlace}",
-    cmpPie: "Drawn with Tinkazo: https://tinkazo.app",
-    cmpEvUno: "{t} (1 draw), verifiable.", cmpEvVarios: "{t} ({n} draws), all verifiable.",
-    cmpEvPrueba: "These draws are from Test mode, which Stellar wipes from time to time.",
-    // Without a seal (26 October 2026): if any draw of the event went on without a seal, the message says
-    // neither "verifiable" of any of them nor "verify them", and each one's line carries `redSinSelloEtiqueta`.
-    cmpVerSinSello: "To see the list and the math, open this link: {enlace}",
-    cmpEvUnoSin: "{t} (1 draw), no seal.", cmpEvMezcla: "{t} ({n} draws), {s} without a seal.",
-    cmpVerEvUnoSin: "To see the draw, open this link:\n{enlace}", cmpVerEvSin: "To see each draw, open this link:\n{enlace}",
+    // The messages that go out to a chat (src/modos/mensajes.ts): one line, and the link on the line below.
+    msgGano: "{w} won", msgGanaron: "{w} won", msgSinSello: "{m}, unsealed draw",
+    msgEvSinSello: "unsealed", msgEvAlgunosSin: "{s} unsealed",
+    // The note to whoever won always says which draw it was: the company's, or the date's.
+    msgDeEmpresa: "{e}", msgDelDia: "{f}", msgElSorteo: "the {de} draw", msgElSorteoSin: "the unsealed {de} draw",
+    msgTell: "{w}, you won {sorteo}", msgTellPremio: "{w}, you won in {sorteo}: {premio}", msgTellPremioAdentro: "{w}, you won in {sorteo}: {premio}",
+    msgTellVarios: "{w}, you won {sorteo}", msgTellVariosPremio: "{w}, you won in {sorteo}: {premio}",
+    msgTellMuchos: "{cuantos} in {sorteo}", msgTellMuchosPremio: "{cuantos} in {sorteo}: {premio}",
+    cmpSorteo: "Share the draw", cmpBtn: "Share",
     // --- The short link page, c.html (21 October 2026).
     cTitulo: "A draw's receipt on Tinkazo",
     // Neutral for any result: a turn order does not say who won.
@@ -6210,37 +6038,20 @@ export const T: Record<Lang, Dict> = {
     cNoExisteT: "This link no longer exists", cNoExisteB: "It was deleted at someone's request, or it was copied wrong. Ask whoever sent it to share it again.",
     cRotoT: "This link can't be opened", cRotoB: "It may have been copied wrong or be missing a piece. Ask whoever sent it to share it again.",
     cOtraVez: "Try again", cPortada: "Go to the home page",
-    cmpVerificarEvUno: "If you want to verify it, open this link:\n{enlace}",
-    // --- The short link and the photo with the QR code (21 October 2026).
-    cmpWa: "Share on WhatsApp", cmpPreparando: "Getting the photo ready…",
-    cmpFb: "Share on Facebook", cmpIg: "Share on Instagram",
-    cmpIgAviso: "The photo was downloaded: post it from Instagram.",
-    cmpBajarFoto: "Download the photo", cmpBajarFotos: "Download the photos",
-    cmpPegaLaFoto: "We copied the photo: paste it into the WhatsApp chat.",
-    cmpAdjuntaLaFoto: "The photo was downloaded: attach it in the WhatsApp chat.",
-    cmpAdjuntaLasFotos: "The photos were downloaded: attach them in the WhatsApp chat.",
-    cmpNoAparece: "Don't see WhatsApp? Download the photo and copy the message to paste them in the chat.",
-    cmpFotoAlt: "The photo with the result and the QR code to check it",
-    cmpFotoJuego: "Photo with the game", cmpFotoClasica: "Classic photo",
-    cmpSinFoto: "The photo couldn't be made: the message still has the link.",
-    cmpPrivLista: "Anyone with the photo or the link can see the whole list.",
-    cmpPrivCorto: "The short link keeps a copy that only opens with the link, so the draw can be checked again. Tinkazo can't read it.",
-    cmpPrivBorrar: "If it needs to be deleted, write to hola@tinkazo.app.",
-    fotoEscanear: "Scan to check it",
-    fotoSinQr: "To check it, open the link that comes with this photo.",
-    // The photo of a draw without a seal doesn't say "check it" next to the QR: what the QR shows is the list and the math.
-    fotoEscanearSinSello: "Scan to see the list and the math",
-    fotoSinQrSinSello: "To see the list and the math, open the link that comes with this photo.",
-    fotoNumero: "Draw #{n}", fotoPrueba: "test mode", fotoEvento: "Event",
-    fotoEntreUno: "Drawn from {n} people", fotoEntreVarios: "Drawn from {n} people",
-    fotoEntreUnoEquipos: "Drawn from {n} teams", fotoEntreVariosEquipos: "Drawn from {n} teams",
-    // Both counts ({n} entries, {k} people) when it is not one per person.
-    fotoEntreUnoPart: "Drawn from {n} entries from {k} people", fotoEntreVariosPart: "Drawn from {n} entries from {k} people",
-    fotoMas: "and {n} more", fotoMasNombres: "{n} more",
-    // The game photo with many winners: where the full list is. With a seal, in the QR code. Without one the QR code redoes a
-    // single winner, so it says the list is in the message, which names everyone.
-    fotoListaEnQr: "The full list is in the QR code.", fotoOrdenEnQr: "The full order is in the QR code.",
-    fotoListaEnMensaje: "The full list is in the message.", fotoOrdenEnMensaje: "The full order is in the message.",
+    // --- The share screen (src/ui/pantalla-compartir.ts): the photo, one button and three icons, with no sentences.
+    cmpMandar: "Send", cmpCopiarEnlace: "Copy link", cmpHistoria: "Story", cmpBajarFoto: "Save photo",
+    cmpPega: "Paste the photo", cmpAdjunta: "Attach the photo", cmpBajada: "Saved!",
+    cmpPreparando: "Getting the photo ready", cmpFotoAlt: "Photo: {m}", cmpSinFoto: "The photo didn't come out",
+    // The first time each list goes out, when sending or copying a link that opens it.
+    cmpVeLista: "The link shows all {n} names", cmpVolver: "Back",
+    // The photo: who won, what they take home, and at the bottom when and out of how many.
+    fotoGanaron: "{n} people won", fotoGanaronEquipos: "{n} teams won",
+    fotoSeLleva: "{premio}", fotoParaCadaUno: "{premio} each", fotoPremioSinSello: "{premio}, no seal",
+    fotoEntre: "out of {n} people", fotoEntreEquipos: "out of {n} teams",
+    fotoPrueba: "Test", fotoSinSello: "No seal",
+    fotoMas: "and {n} more",
+    fotoEvMas: "and {n} more draws", fotoEvMasUno: "and 1 more draw",
+    fotoGanoDos: "Won twice", fotoGanoVeces: "Won {n} times",
     evnT: "My events",
     evnLead: "An event groups draws under one name so you can send them together. Add a draw to an event from the draw itself.",
     evnNombre: "Event name", evnCrear: "Create event", evnGuardar: "Save the name",
@@ -6451,7 +6262,7 @@ export const T: Record<Lang, Dict> = {
     planI1: "30 days of the plan on your account.",
     planISorteos: "50 draws of your own for 30 days.",
     planI2: "50 coins as a gift, one time only.",
-    planI3: "Your logo on the show: you can already add it with the Add logo button, and it's free for everyone.",
+    planI3: "Your logo on the show: you can already add it with the Your logo button, and it's free for everyone.",
     planPronto: "Coming soon: the team name on the show.",
     planPaga: "Pay 5 USDC to this account, with this note",
     planCuenta: "Plan account",
@@ -6501,8 +6312,8 @@ export const T: Record<Lang, Dict> = {
     sigSellando: "Sealing the list",
     // A turn order longer than the network allows: the button is off and the bar says why.
     sigTope: "can't seal, the order goes up to {tope} turns",
-    sigEspera: "Waiting for the number",
-    sigRonda: "The number is out",
+    sigEspera: "The list is now closed",
+    sigRonda: "Ready to draw",
     sigSorteando: "Drawing",
     sigGano: "The winner is out",
     sigGanaron: "The winners are out",
@@ -6510,7 +6321,7 @@ export const T: Record<Lang, Dict> = {
     sigTurnos: "The turn order is out",
     sigAvisoRonda: "The number is out. You can run the draw.",
     juegoElegido: "Chosen game",
-    cambiarJuego: "Change game",
+    cambiarJuego: "Change",
     againTitleFin: "Draw done",
     // UX 19-oct: fondos 2
     grifoOffTag: "no faucet",
@@ -6522,7 +6333,7 @@ export const T: Record<Lang, Dict> = {
     txPreparing: "Setting up your account…",
     "errAnchor.accountNotReady": "Your account isn't ready yet. Try again in a minute.",
     // The network before sealing (Oct 25): one sentence and a single action. No RPC, fee or XLM on screen.
-    redBtn: "Is the network OK?",
+    redBtn: "Check the network",
     redBtnBusy: "Checking the network…",
     redRegion: "Network status",
     redVerde: "The network is fine: you can seal.",
@@ -6605,18 +6416,18 @@ export const T: Record<Lang, Dict> = {
     sigEntrarSellar: "Sign in to seal",
     cuentaSalio: "You signed out.",
     // Textos del 26 de octubre de 2026
-    masResultado: "Another list, copy the message and more",
+    masResultado: "More",
     // Rules before sealing (November 1, 2026)
     rulesNotePre: "Paste them on Luma, WhatsApp or wherever you announce the draw before you start. They say how the winner is chosen and when the draw's number is published.",
     ctaGoogleCorto: "Sign in with Google",
     // The community logo (November 2, 2026): src/logo.ts, src/ui/logo-ui.ts
     logoHecho: "Made with Tinkazo",
     logoAlt: "Logo of whoever runs the draw",
-    logoPoner: "Add logo",
+    logoPoner: "Your logo",
     logoCambiar: "Change",
     logoQuitar: "Remove",
     logoFondo: "Change the background",
-    logoVista: "It will show in the draw, in the image and on the link to check it. It stays in this browser: on another device, upload it again. Use only your own community or organization's logo. A sponsor's logo does not go in the draw.",
+    logoVista: "Shown in the draw, the photo and the link. Only your community's logo, not a sponsor's.",
     logoNoAbre: "We couldn't open that image. Try a PNG or JPG.",
     logoPesa: "We couldn't shrink that image enough. Try a simpler one.",
     logoGrande: "That image is over 10 MB. Try a smaller one.",
@@ -6781,34 +6592,22 @@ export const T: Record<Lang, Dict> = {
     loreAmigoA: "Draft: it has no story or source yet, and it does not show in any draw until one is written.",
     // --- /amigo
     // <<< kit:i18n-en
-    // Luma in plain sight and what comes after the result (November 2, 2026): the "?" that teaches how to get the CSV, and the "what's next" line.
-    lumaQ: "How to get your list from Luma",
-    lumaT: "Your Luma list, in three steps",
-    lumaP1: "In Luma, on your computer or in your phone's browser, open your event, go to Manage and then to the Guests tab.",
-    lumaP2: "Tap Download CSV. If it asks, pick the full list. It's saved in Downloads.",
-    lumaP3: "Come back here, tap From Luma and pick that file. You choose who's in: those who came or the approved ones.",
-    lumaNota: "The file is read in your browser and isn't uploaded anywhere.",
-    againSigue: "For the room, tap Show it big. For whoever wasn't there, tap Tell them on WhatsApp.",
-    againSigueLuma: "For the room, tap Show it big. For your guests, copy the message below and paste it in Luma.",
+    // The steps to get the list out of Luma, shown when Luma is picked in More ways, and what comes after the result.
+    lumaP1: "In Luma open your event, go to Manage and then Guests.",
+    lumaP2: "Tap Download CSV and pick the full list.",
+    lumaP3: "Upload that file here. It never leaves your browser.",
+    againSigueLuma: "Copy the message and paste it in Luma for your guests.",
     // --- The “Turn order” mode (src/ui/turnos.ts, src/modos/): draws everyone on the list, in order.
-    //     It never talks about winners: the word is “turn”. “Pasanaku” only shows in the example (`turnsExample`), which since
-    //     13 November 2026 sits under the name, in the mode picker button, next to another use.
-    turnsOption: "Turn order",
-    turnsHelp: "Everyone is drawn, in order. That order sets the turns.",
-    turnsExample: "For a pasanaku or presentations",
+    //     It never talks about winners: the word is “turn”. The mode tab only says modoTurnos,
+    //     and the full name is the title of the photo and of what gets shared.
+    turnsOption: "Turn order", modoTurnos: "Turns",
+    turnsHelp: "Everyone is drawn, in order.",
     turnsTitulo: "Who gets a turn",
-    turnsCount: "How many turns",
-    turnsPrizeLabel: "Name for the turns (optional)",
+    turnsPrizeLabel: "Name of the turns",
     turnsPrize: "Turns",
-    turnsMas: "Name for the turns and CSV upload",
-    modoRotulo: "What do you want to do?",
-    modoSorteo: "Draw prizes",
-    modoSorteoSub: "One or more people win",
-    modoSorteoAyuda: "The winners come out of the list. You choose how many.",
-    modoInfo: "What this option does",
+    modoRotulo: "What to draw",
+    modoSorteo: "Prizes",
     turnsLimit: "The order goes up to {n} turns in this mode. Shorten the list to seal it.",
-    // Issue #95: the network cap is visible as soon as the mode is picked (the selector's note), see the es block.
-    turnsCap: "The order goes up to {n} turns.",
     turnsWord: "Turn",
     turnsResultTitle: "The turn order",
     turnsCopy: "Copy the order",
@@ -6856,30 +6655,25 @@ export const T: Record<Lang, Dict> = {
       `To check it: ${p.verifyUrl}`,
     ].join("\n"),
     // The message for the group and the notice to each person (src/modos/mensajes.ts).
-    turnsMsgCab: "Turn order: {orden}",
-    turnsTell: "You got turn {k} of {n}. Check it yourself: {enlace}",
-    turnsTellSin: "You got turn {k} of {n}. This order was not sealed before the draw, so it can't be checked.",
+    turnsMsgCab: "Turn order",
+    // Without a seal there is no link to show the order: the message carries it whole.
+    turnsMsgSin: "Turn order, unsealed draw: {orden}",
+    turnsTell: "Your turn is {k} of {n}",
+    turnsTellSin: "Your turn is {k} of {n}, unsealed draw",
     // A turn order with no seal has no proof: the check would show a single turn. No link is offered.
     turnsSinComprobante: "This order was not sealed before the draw, so it can't be checked.",
     turnsTellSubject: "Your turn 🦙",
     turnsNotify: "Tell them",
     turnsRulesNote: "Paste them on Luma, WhatsApp or wherever you announced the draw. They say how the order is chosen before anyone knows it, and put on record which draw counts.",
-    turnsFotoLinea: "{n} people, turns 1 to {n}",
-    turnsFotoLineaPart: "{k} people, {n} turns, turns 1 to {n}",
     // --- The Secret Santa mode (issue #99, src/ui/turnos.ts and src/modos/amigo.ts): everyone is drawn and each
     //     person gives a gift to one other person. No screen shows the exchange except the proof: each person gets their
     //     own link (confirmar.html), and the privacy line says what the mode doesn't protect. No winning or prize words,
     //     like the turn order.
     amigoOption: "Secret Santa",
-    amigoSub: "Everyone gives to someone",
     amigoTitulo: "Who takes part",
-    amigoCount: "How many take part",
-    amigoPrizeLabel: "Name for the Secret Santa (optional)",
+    amigoPrizeLabel: "Name of the exchange",
     amigoPrize: "Secret Santa",
-    amigoMas: "Name for the Secret Santa and CSV upload",
-    // Issue #95: this network's participation cap, visible as soon as Secret Santa is picked.
-    amigoCap: "Up to {n} people can join.",
-    amigoHelp: "Each person gets a link that says only who they give to.",
+    amigoHelp: "Each person gives to another one. You see all the pairs.",
     amigoRulesNote: "Paste them on Luma, WhatsApp or wherever you announced the draw. They say how the gift exchange is chosen before anyone knows it, and put on record which draw counts.",
     // The rules that get copied (`copyRules` and `copyRulesPre` in freeze.ts): who gives to whom, no winners or prize.
     // No point about the game on screen, since nothing is played in this mode.
@@ -6913,9 +6707,6 @@ export const T: Record<Lang, Dict> = {
     ].join("\n"),
     // Under Seal (participants.ts): how many people and that the list gets locked. No winners or prize.
     amigoSellarResumen: "{n} people. Sealing locks the list.",
-    // What the mode does not protect, hiding nothing: the organizer sees the exchange, and with the list and the draw
-    // number (shown during the wait and inside every link) it can be worked out. It goes behind the i, with amigoHelp.
-    amigoPrivacidad: "The organizer sees the whole exchange, and anyone with the list and the draw number can work it out.",
     amigoPrivacidadPoca: "With 2 or 3 people there is no secret: everyone can guess the exchange.",
     amigoRepetido: "{nombre} is on the list twice. If they're two people, add an initial.",
     sigRepetido: "can't seal, a name is on the list twice",
@@ -6927,15 +6718,14 @@ export const T: Record<Lang, Dict> = {
     amigoCopiar: "Copy link",
     amigoHistEnlaces: "See the links",
     // What lands on the clipboard on Copy link: a line that says what it is, so it doesn't look like a stray link.
-    amigoEnlaceMsg: "Your Secret Santa: {enlace}",
+    amigoEnlaceMsg: "Your secret friend\n{enlace}",
     // The full proof, offered separately and small: it carries the whole order. It is copied, not opened on screen.
-    amigoAvisoComprobante: "The proof shows the whole exchange. Share it after the gift exchange.",
+    amigoAvisoComprobante: "Anyone with the list and the draw number can work out the pairs. Share the proof after the exchange.",
     amigoVerComprobante: "Copy the proof",
     // The message for the group, without the exchange and without a verification link: the proof reveals it.
     // With a custom name, `amigoMsgNombre`; without one, `amigoMsgCab`.
-    amigoMsgCab: "The Secret Santa is drawn: each person will get their own link saying who they give to.",
-    amigoMsgNombre: "{nombre} is drawn: each person will get their own link saying who they give to.",
-    amigoMsgPie: "Nobody should share their link before the exchange.",
+    amigoMsgCab: "The Secret Santa is drawn: everyone gets their own link and keeps it secret",
+    amigoMsgNombre: "{nombre} is drawn: everyone gets their own link and keeps it secret",
     amigoSinComprobante: "No seal: this Secret Santa can't be checked.",
     // The big wait of a Secret Santa (espera.ts, no QR or games) and the phone with an old link (espectador.ts).
     espStickerAmigo: "Nobody knows who gets whom yet",
@@ -6952,8 +6742,8 @@ export const T: Record<Lang, Dict> = {
     confirmarIr: "Go to Tinkazo",
     // --- Several entries per person: chosen by tapping, in the list panel. Only shown with the modes flag
     //     or with ?modo= in the address (src/modos/bandera.ts).
-    partAbrir: "Someone takes part more than once",
-    partAbrirTurnos: "Someone has more than one turn",
+    partAbrir: "Extra entries",
+    partAbrirTurnos: "Extra turns",
     partTitulo: "How many times each person takes part",
     partTituloTurnos: "How many turns each person has",
     partListo: "Done",

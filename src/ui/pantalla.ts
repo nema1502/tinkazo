@@ -44,7 +44,9 @@ export const MAX_CON_CARA = 12;
  * cuando está. Las dos con el enlace corto, salvo en la demo: desde ese día
  * mostrar en grande arme el corto, y el final del show desde la
  * espera es mostrarlo en grande. `volverA` es lo que queda con el foco
- * al cerrar: "Siguiente premio", que es lo que sigue. Salir de la pantalla
+ * al cerrar, que es lo que sigue en la página: "Siguiente premio" si quedan
+ * lugares de este sorteo o, si ya salieron todos, "Compartir el resultado", con
+ * "Otro premio" al lado. Acá van los mismos botones. Salir de la pantalla
  * completa también la cierra, como a la espera: Escape la suelta el navegador
  * sin avisarle a la página, y quedaba la vista en grande dentro de la ventana.
  */
@@ -87,9 +89,12 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   // Un sorteo que se siguió sin sello no promete lo que no se puede comprobar: ni "comprobalo vos" ni "nadie eligió".
   const sinSello = sinSelloAhora(frozen);
 
-  // "Siguiente premio (quedan 11)", si es lo que sigue: el mismo botón de la página, con su texto.
-  const sig = op.volverA?.id === "btn-again-sin" && op.volverA.offsetParent !== null ? op.volverA : null;
-  const siguiente = sig ? (sig.textContent ?? "").replace(/\s+/g, " ").trim() : "";
+  // Lo que sigue, con los mismos botones de la página y su texto: Siguiente premio, o Compartir con Otro premio al lado.
+  const aLaVista = (el: HTMLElement | null | undefined): HTMLElement | null => (el && el.offsetParent !== null ? el : null);
+  const textoDe = (el: HTMLElement | null): string => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+  const compartir = op.volverA?.id === "btn-proof" ? aLaVista(op.volverA) : null;
+  const sig = op.volverA?.id === "btn-again-sin" ? aLaVista(op.volverA) : compartir ? aLaVista(document.getElementById("btn-again-sin")) : null;
+  const siguiente = textoDe(sig);
 
   const back = document.createElement("div");
   back.className = `sala pantalla${varios ? " varios" : ""}${muchos ? " muchos" : ""}${lista ? " lista" : ""}${turnos ? " turnos" : ""}`;
@@ -101,8 +106,9 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     // El QR del espectador (ui/espectador.ts): quien llegó tarde escanea y ve el mismo show.
     // Solo en un sorteo real, como el QR de la espera: la demo y el ensayo no comparten nada.
     (!sinGrabar() ? `<button class="ghost" type="button" data-espectador>${esc(t("espQrBoton"))}</button>` : "") +
-    // Lo que sigue, a un toque desde la sala: con gente sin premio, "Siguiente premio" es el botón grande.
-    (siguiente ? `<button class="primary pantalla-sig" type="button" data-siguiente>${esc(siguiente)}</button>` : "") +
+    // Lo que sigue, a un toque desde la sala. Uno solo es el grande.
+    (compartir ? `<button class="primary pantalla-sig" type="button" data-compartir>${esc(textoDe(compartir))}</button>` : "") +
+    (siguiente ? `<button class="${compartir ? "ghost" : "primary pantalla-sig"}" type="button" data-siguiente>${esc(siguiente)}</button>` : "") +
     `<button class="ghost" type="button" data-cerrar>${esc(t("salaCerrar"))}</button></div>` +
     `<div class="pantalla-body">` +
     `<div class="pantalla-ganadores">` +
@@ -184,10 +190,12 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   addEventListener("keydown", tecla);
   document.addEventListener("fullscreenchange", pantalla);
   back.querySelector<HTMLButtonElement>("[data-cerrar]")?.addEventListener("click", cerrar);
-  back.querySelector<HTMLButtonElement>("[data-siguiente]")?.addEventListener("click", () => {
-    cerrar();
-    sig?.click();
-  });
+  for (const [marca, real] of [["[data-siguiente]", sig], ["[data-compartir]", compartir]] as const) {
+    back.querySelector<HTMLButtonElement>(marca)?.addEventListener("click", () => {
+      cerrar();
+      real?.click();
+    });
+  }
   // El mismo panel de QR que la espera: con la ronda ya nacida, el espectador arranca el show enseguida.
   // TODO(merge-115): en guido/final este botón armaba el enlace con la ronda y la lista; al integrar el
   // espectador de origin/main, el enlace exige un sorteo sellado en un contrato oficial (datosDelEnlace lo

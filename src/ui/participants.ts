@@ -16,6 +16,7 @@ import { isSecretSanta } from "../modos/amigo";
 import { modesVisible, modoVigente, recordarModo } from "../modos/bandera";
 import { TOPE_POR_PERSONA, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
 import { bloquearGanadores, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
+import { AVISO_ALCANZAN, anotarLaCuenta, claveDeLoQueFalta, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoTurnos, seguirLaLista } from "./turnos";
 import { contarUnaVez } from "../contar";
 import { cuadroEsDeEquipos, etiquetaDe } from "../equipos/etiquetas";
@@ -36,7 +37,7 @@ const listaCerrada = (): boolean => cerrada || !!app.frozen;
 export const listaBloqueada = (): boolean => listaCerrada();
 
 /**
- * "Lista de 20 personas", junto al cuadro. Con varias participaciones por persona, dice las dos cuentas; en un
+ * "20 nombres", junto a La lista. Con varias participaciones por persona, dice las dos cuentas; en un
  * orden de turnos repartido, personas y turnos, como el resumen y la barra.
  */
 const cuentaDeLista = (n: number, k = n): string =>
@@ -49,8 +50,8 @@ const cuentaDeLista = (n: number, k = n): string =>
       : T[getLang()].listaCuentaPart(n, k);
 
 /**
- * Escribe la cuenta de junto al cuadro con el número en grande: en Lista de 18 personas el 18 se lee de un vistazo, sin
- * leer la frase. Solo el primer grupo de cifras va en grande. El texto no cambia: lo leen las pruebas y la lista en grande.
+ * Escribe la cuenta de junto a La lista con el número en negrita: en 18 nombres el 18 se lee de un vistazo. Solo el primer
+ * grupo de cifras. El texto no cambia: lo leen las pruebas y la lista en grande.
  */
 function pintarCuenta(el: HTMLElement, texto: string): void {
   const cifras = /\d+/.exec(texto);
@@ -118,16 +119,24 @@ export function renderNames(): void {
   lineasDeLaLista(names.length);
   // En un Amigo secreto, alguien dos veces en la lista se podría regalar a sí mismo: no se sella (`amigoRepetido`).
   $<HTMLButtonElement>("btn-freeze").disabled = personas < 2 || listaCerrada() || ordenNoCabe(names.length) || !!amigoRepetido(names);
-  // Un boton apagado sin explicacion es lo que mas frena a quien recien llega.
-  const hint = $("freeze-hint");
-  hint.style.display = personas < 2 && !app.frozen ? "block" : "none";
-  // Con los modos a la vista se cuentan personas, no renglones: tres participaciones de Ana son tres nombres y una persona.
-  const claveHint = modesVisible() ? "freezeHintPersonas" : "freezeHint";
-  if (hint.dataset.i !== claveHint) {
-    hint.dataset.i = claveHint;
-    hint.textContent = t(claveHint);
+  const equipos = cuadroEsDeEquipos();
+  anotarLaCuenta(names.length, equipos ? "equipos" : cuentaParaMostrar(names).personas === names.length ? "nombres" : modoTurnosActivo() ? "turnos" : "participaciones");
+  // Un botón apagado sin explicación es lo que más frena a quien recién llega: el propio botón dice qué falta.
+  const boton = $("btn-freeze");
+  if (personas < 2 && !listaCerrada()) {
+    // Tres participaciones de Ana son tres renglones y una persona: ahí falta otra persona, no un nombre.
+    const falta = claveDeLoQueFalta(names.length);
+    boton.dataset.i = falta;
+    const texto = t(falta);
+    if (boton.textContent !== texto) boton.textContent = texto;
+  } else if (diceLoQueFalta(boton)) {
+    boton.dataset.i = "freeze";
+    boton.textContent = textoDeLaTecla("freeze");
+    document.dispatchEvent(new CustomEvent(AVISO_ALCANZAN));
+  } else if (boton.dataset.i === "freeze" || boton.dataset.i === "sigEntrarSellar") {
+    // La tecla dice cuántos: sigue a la lista. Con otra cosa escrita (un paso del sello, la acción de la red) no se toca.
+    boton.textContent = textoDeLaTecla(boton.dataset.i);
   }
-  $("free-rule").style.display = app.frozen ? "none" : "block";
   // Las bases de antes de sellar: con lista y sin sellar. Después las reemplazan las de siempre.
   $("rules-pre-row").style.display = personas >= 2 && !listaCerrada() ? "" : "none";
   const vacia = names.length === 0 && !listaCerrada();
@@ -150,8 +159,8 @@ export function renderNames(): void {
   const alcanza = personas >= 2 || listaCerrada();
   sellar.classList.toggle("primary", alcanza);
   sellar.classList.toggle("ghost", !alcanza);
-  const ayuda = document.getElementById("pegar-ayuda");
-  if (ayuda) ayuda.style.display = vacia && !enEnsayo() ? "" : "none";
+  // Verla en grande, junto a La lista: sin nombres no hay nada que mostrar.
+  $("btn-sala").hidden = names.length === 0;
   // Otro nombre, debajo del cuadro: desde el primer nombre y mientras el cuadro se pueda escribir. Con la lista cerrada,
   // en el ensayo (el cuadro es de solo lectura) o con una lista de equipos (cada renglón es una cuenta), no hay nombre que sumar.
   const otro = document.getElementById("btn-otro-nombre");
@@ -179,7 +188,7 @@ export function renderNames(): void {
  * - cada cuenta, de 56 letras, ocupa un solo renglón del cuadro. Partidas en dos, en el celular se veían diez renglones
  *   de letras sueltas para cinco equipos, y el cuadro no decía que eran los equipos;
  * - una nota junto a la cuenta dice qué es cada renglón y dónde están los nombres;
- * - debajo del resumen, en vez de que la gente no necesita cuenta, dice que cada equipo ya se anotó con la de su encargado.
+ * - las fichas de abajo se ven, que es donde están esos nombres. Con otra lista repiten lo que ya dice el cuadro y no se ven.
  * Con otra lista, todo queda como siempre. Se decide por lo que hay en el cuadro, no por la memoria.
  */
 function pintarListaDeEquipos(): void {
@@ -194,19 +203,13 @@ function pintarListaDeEquipos(): void {
     nota.textContent = equipos ? t("listaCuentaNotaEquipos") : "";
     nota.style.display = equipos ? "" : "none";
   }
-  const sinCuenta = document.getElementById("sellar-sin-cuenta");
-  if (sinCuenta) {
-    const clave = equipos ? "sellarSinCuentaEquipos" : "sellarSinCuenta";
-    sinCuenta.dataset.i = clave;
-    sinCuenta.textContent = t(clave);
-  }
+  document.getElementById("sec-participants")?.classList.toggle("con-equipos", equipos);
 }
 
 /**
- * Debajo de "Sellar la lista", lo que se va a sellar: "20 personas, 1 ganador,
- * Termo. Al sellar, la lista queda cerrada." Sellar es público y no se
- * deshace: que se lea antes (diseño del onboarding, pantalla 3). Lo vuelven a
- * escribir el premio, "Cuántos ganan" y el idioma.
+ * Lo que se va a sellar, atado a la tecla para el lector de pantalla: "20 personas, 1 ganador, Termo. Al sellar, la lista
+ * queda cerrada." En la pantalla eso ya se ve (la cuenta, el premio, cuántos ganan), así que la línea no se muestra. Solo
+ * cuando dice por qué no se puede sellar un Amigo secreto (alguien está dos veces) sale a la vista. La vuelven a escribir el premio, "Cuántos ganan" y el idioma.
  */
 function pintarResumen(): void {
   const el = document.getElementById("sellar-resumen");
@@ -214,6 +217,7 @@ function pintarResumen(): void {
   // Se muestra cuando se puede sellar (la cuenta de siempre) y dice las personas con la regla de la cuenta.
   const nombres = parseNames();
   const n = cuentaParaMostrar(nombres).personas;
+  el.classList.add("sr-only");
   // En el stand no hay sello, premio ni ganador: la cuenta de esta ronda y cuántas personas salen. Salen las que se
   // pidieron sin pasar de la lista: la misma cuenta del sello (`freeze.ts`).
   if (enStand()) {
@@ -249,6 +253,8 @@ function pintarResumen(): void {
   // Sin repetidos, un Amigo secreto dice cuántas personas y que la lista se cierra: nadie gana nada. El nombre entra como
   // función para que un $$ o un $& escrito en la lista no se lea como patrón del reemplazo.
   const repetido = amigoRepetido(nombres);
+  // El tope lo dice a la vista la nota del modo (`turnos.ts`): acá no se repite.
+  el.classList.toggle("sr-only", !repetido);
   el.textContent = repetido
     ? t("amigoRepetido").replace("{nombre}", () => repetido)
     : ordenNoCabe(entradas)
@@ -355,6 +361,9 @@ export function bindParticipants(): void {
     pintarResumen();
     pintarVarias();
     pintarListaDeEquipos();
+    // El cambio de idioma escribe la clave tal cual: la tecla vuelve a decir cuántos.
+    const tecla = document.getElementById("btn-freeze");
+    if (tecla?.dataset.i === "freeze" || tecla?.dataset.i === "sigEntrarSellar") tecla.textContent = textoDeLaTecla(tecla.dataset.i);
     const cuenta = document.getElementById("lista-cuenta");
     const { personas, participaciones } = cuentaParaMostrar(parseNames());
     if (cuenta && participaciones) pintarCuenta(cuenta, cuentaDeLista(personas, participaciones));
@@ -880,6 +889,9 @@ function usarNumerosDeLaLista(): void {
     .join("\n");
   const repartido = repartir(ajustado);
   panelAbierto = true;
+  // El panel vive en Más opciones: se abre para que se vea cómo quedó.
+  const opciones = document.getElementById("mas-opciones");
+  if (opciones instanceof HTMLDetailsElement) opciones.open = true;
   if (repartido !== null && repartido !== ta.value) reemplazar(ta, repartido);
   else pintarVarias();
   // Aplicados, los parecidos se siguen diciendo: «ana quispe» y «Ana Quispe» quedan como dos personas.

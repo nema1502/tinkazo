@@ -139,12 +139,12 @@ export function depsDelNavegador(): DepsDelLogo<CanvasImageSource> {
 const LADO_DE_LECTURA = 64;
 
 /**
- * Si el logo es claro sobre transparente y por eso va sobre la placa oscura, con la misma decisión de la tarjeta para compartir
- * (`logoClaro`). Si no se puede leer, no lo es: va sobre la placa blanca. El módulo de la tarjeta se trae recién ahora.
+ * Si el logo es claro sobre transparente y por eso va sobre la placa oscura, con la misma decisión de la foto para compartir
+ * (`logoClaro`). Si no se puede leer, no lo es: va sobre la placa blanca. Ese módulo se trae recién ahora.
  */
 export async function logoEsClaro(logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> {
   try {
-    const { logoClaro } = await import("../tarjeta-para-compartir");
+    const { logoClaro } = await import("../../foto/marca");
     const imagen = new Image();
     imagen.src = ["data:", logo.tipo, ";base64,", logo.datos].join("");
     await imagen.decode();

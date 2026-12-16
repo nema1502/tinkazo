@@ -1,48 +1,42 @@
-import { esc } from "../dom";
 import { getLang, textos, type Lang } from "../idioma";
 import { acortar, ponerLogoDeRuta, rutaDe } from "../enlace-corto";
-import { turnMessage } from "../modos/mensajes";
+import { mensajeDeEvento, mensajeDeSorteo, premioConArticulo, type SorteoDelMensaje } from "../modos/mensajes";
 import { isTurnOrder, ordenSinComprobante } from "../modos/turnos";
 import type { Logo } from "../logo";
 import { decodeProof, esSinSello, type Proof } from "../protocol/proof";
 import { eventoUrl, partirEvento, type SorteoDelEvento } from "../protocol/evento";
-import { fotoDelJuegoEntra, fotoDelJuegoPng, fotoPng, type Foto } from "./foto";
-import { fotoDelJuegoPara } from "./foto-juego-bandera";
+import { esLineaDePersona } from "../campana/forma-persona";
+import { ES_CUENTA } from "../equipos/modelo";
+import { nombresBreves } from "../foto/nombres";
+import type { Fila } from "../foto/resultado";
+import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar } from "./foto";
+import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
+import { abrirPantallaDeCompartir, type Canal, type ParaCompartir } from "./pantalla-compartir";
 import { withRepeatCounts } from "./repeated-names";
+import type { CampanaEnLaFoto } from "./campana-en-la-foto";
 import { type ConOrden, enOrdenDeSalida } from "./agrupar";
 import { contar, refDe } from "../contar";
 import { contar as contarPersonas, nombreDePersona, seCuentaPorPersona } from "../participaciones";
 import { modesFlagOn, requestedMode } from "../modos/bandera";
 import { hayModoOficial } from "../stellar/config";
 import { eventoEsDePrueba } from "../evento-modo";
-import type { PropsDe, Ref } from "../../workers/enlaces/src/conteo";
+import type { Ref } from "../../workers/enlaces/src/conteo";
 
 /**
- * Compartir un sorteo o un evento: la foto con quién ganó y el QR para
- * comprobarlo, y el mensaje para el grupo. Una acción principal, "Compartir por
- * WhatsApp"; a mano siempre, "Descargar la foto" y "Copiar el mensaje".
+ * Lo que se comparte de un sorteo o de un evento: su mensaje (`modos/mensajes.ts`) y sus fotos, para la pantalla de compartir
+ * (`pantalla-compartir.ts`).
  *
- * Al abrirse, el diálogo intenta el enlace corto (`enlace-corto.ts`): el
- * mensaje y el QR de la foto lo usan si sale, y el enlace largo si no. Nunca
- * frena compartir: si el servicio no contesta en unos segundos, sigue con el
- * largo. Un evento va primero entero en un solo enlace corto, con una sola
- * foto; si no sale, en las partes de siempre, cada una con su enlace largo.
+ * Al abrirse, intenta el enlace corto (`enlace-corto.ts`): el mensaje y el QR de la foto lo usan si sale, y el enlace largo si no.
+ * Nunca frena compartir: si el servicio no contesta en unos segundos, sigue con el largo, y ahí la foto va sin QR, porque no se
+ * leería. Un evento va entero en un solo enlace corto. Si no sale, en las partes de siempre, cada una con su enlace largo en el
+ * mensaje. La foto es una sola en los dos casos.
  *
- * Justo después del sorteo (`draw.ts`, con el juego que se jugó), si ese juego
- * tiene ilustración (`foto-fondos.ts`), está entre los que pasaron la mirada y
- * la bandera `VITE_FOTO_JUEGO` no la apaga (`foto-juego-bandera.ts`, prendida
- * por defecto), van dos fotos lado a lado, con cualquier cantidad de ganadores: la del juego, elegida, y la de
- * siempre. Tocar una la elige, y se comparte, se descarga o se copia solo esa. Mis sorteos, la página de
- * verificación y los eventos no saben el juego: la foto de siempre, sola.
+ * Son tres fotos con los mismos datos (`foto.ts`): la que se manda, con el QR; la que se baja, sin QR, porque termina donde la ve
+ * cualquiera y el enlace abre la lista entera; y la vertical para historias, también sin QR.
  *
- * Lo usan el resultado del sorteo (`draw.ts`), Mis sorteos (con la lista del
- * historial) y la página de verificación (con lo que ella misma rehizo). Por
- * eso no importa `i18n.ts`: los textos salen de `textos(lang)`, el diccionario
- * de la página, y las claves que se usan acá aparecen entre comillas en este
- * archivo, para que `vite.config.ts` las incluya en las páginas de lectura.
- *
- * El mensaje repite la forma de `T.es.summary` y `summaryEvento` (los del
- * resultado y los de evento), y una prueba compara las dos cosas.
+ * Lo usan el resultado del sorteo (`draw.ts`), Mis sorteos (con la lista del historial) y la página de verificación (con lo que
+ * ella misma rehizo). Por eso no importa `i18n.ts`: los textos salen de `textos(lang)`, el diccionario de la página, y las claves
+ * que se usan acá aparecen entre comillas en este archivo, para que `vite.config.ts` las incluya en las páginas de lectura.
  */
 
 /** El texto de una clave en el idioma pedido. Si falta, la clave misma. */
@@ -62,105 +56,26 @@ function lista(lang: Lang, nombres: string[]): string {
 }
 
 /**
- * La misma lista cada vez con un nombre menos y "N más" al final ("Ana, Beto
- * y 2 más"), de la más larga a la más corta: la foto de un evento la usa si
- * no entran todos, para no cortar un nombre por la mitad.
+ * Hasta cuántas personas se nombran en el renglón de un sorteo de un evento: dos se leen sin coma (Ana y Beto). Con más, dice
+ * cuántas ganaron.
  */
-function listasCortas(lang: Lang, nombres: string[]): string[] {
-  const out: string[] = [];
-  for (let k = nombres.length - 1; k >= 1; k--) {
-    out.push(lista(lang, [...nombres.slice(0, k), rellenar(cad(lang, "fotoMasNombres"), { n: nombres.length - k })]));
-  }
-  return out;
-}
+const NOMBRES_EN_UN_SORTEO_DEL_EVENTO = 2;
 
-/* ------------------------------------------------------------------ mensajes */
+/* ------------------------------------------------------------------- los datos */
 
-export interface DatosSorteo {
-  /** El enlace de verificación del sorteo: el comprobante, tal como quedó. */
-  enlace: string;
-  /**
-   * Quienes salieron, en orden, con el nombre que se muestra: quien llama ya le quitó la marca de la línea sellada
-   * si la lista se lee por persona. Acá no se vuelve a quitar: un nombre que termina en «(1/2)» la perdería dos veces.
-   */
-  ganadores: string[];
-  /** Cuántas participaciones había en la lista (una línea cada una). */
-  total: number;
-  /** Cuántas personas había cuando no es una participación por persona: el mensaje y la foto dicen las dos cuentas. */
-  personas?: number;
-  /** El premio, o "" si no hubo. */
-  premio: string;
-  /** Cuándo se selló, en segundos. */
-  fecha?: number;
+/** Lo que se sabe de un sorteo: lo del mensaje, y lo que suma la foto. */
+export interface DatosSorteo extends SorteoDelMensaje {
   /** El número del sorteo en Stellar, si se ancló. */
   numero?: string;
-  /** La red donde se ancló: "testnet" o "mainnet". */
-  red?: string;
   /** La referencia pública del sorteo, si se ancló: solo para el contador (`src/contar.ts`). */
   ref?: Ref | undefined;
-  /** Se siguió sin sello: el mensaje y la foto lo dicen, para que nadie crea que se puede comprobar. */
-  sinSello?: boolean;
   /**
    * El logo de la comunidad con el que se selló (`logo.ts`): va en la foto y,
    * cifrado, en el enlace corto. No cambia el mensaje ni el comprobante.
    */
   logo?: Logo;
-  /**
-   * El juego que contó el resultado, solo desde la pantalla del sorteo: suma
-   * la foto con su fondo, si tiene ilustración. No cambia el mensaje, la foto
-   * de siempre ni el comprobante.
-   */
-  juego?: string;
-  /**
-   * La lista sellada es de equipos: el mensaje y la foto cuentan equipos y no personas. Quien llama lo sabe por la
-   * lista sellada (`shareProof`). Sin este dato, o con varias participaciones por persona, se cuentan personas.
-   */
-  equipos?: boolean;
-}
-
-/**
- * El mensaje de un sorteo: quién ganó, entre cuántos, el enlace y el pie. Sin
- * sello no promete lo que no se puede comprobar: dice "Sin sello: no se puede
- * comprobar." y ofrece el enlace para ver la lista y la cuenta, sin "nadie eligió"
- * ni "verificarlo". Palabra por palabra igual a `T.summary` (una prueba lo compara).
- */
-export function mensajeDeSorteo(lang: Lang, d: DatosSorteo): string {
-  // Con varias participaciones por persona, el mensaje dice las dos cuentas y junta a quien se repite. Los nombres
-  // ya llegan sin la marca de la línea sellada (`DatosSorteo.ganadores`).
-  const part = d.personas !== undefined && d.personas !== d.total;
-  // Con una lista de equipos la cuenta es de equipos (las claves con sufijo Equipos, citadas enteras para que el build las incluya).
-  const eq = !!d.equipos && !part;
-  const porPersona = d.ganadores;
-  // Un orden de turnos dice el orden, no quién ganó (src/modos/mensajes.ts): ahí no se junta a nadie.
-  if (isTurnOrder(d.total, porPersona.length, d.premio)) return turnMessage(lang, { orden: porPersona, enlace: d.enlace, ...(d.sinSello ? { sinSello: true } : {}) });
-  // Quien salió más de una vez va una sola vez, con su cuenta: no «Ana y Ana».
-  const ganadores = part ? withRepeatCounts(lang, porPersona) : porPersona;
-  // Singular o plural según los nombres que nombra la frase, ya juntos: «Ganó Ana (2 veces)», como la tarjeta del evento.
-  const varios = ganadores.length > 1;
-  const w = lista(lang, ganadores);
-  const cabeza = d.premio
-    ? rellenar(
-        cad(
-          lang,
-          varios
-            ? part ? "cmpCabPremioVariosPart" : eq ? "cmpCabPremioVariosEquipos" : "cmpCabPremioVarios"
-            : part ? "cmpCabPremioUnoPart" : eq ? "cmpCabPremioUnoEquipos" : "cmpCabPremioUno",
-        ),
-        { premio: d.premio, w, n: d.total, ...(part ? { k: d.personas } : {}) },
-      )
-    : rellenar(cad(lang, varios ? (part ? "cmpCabVariosPart" : eq ? "cmpCabVariosEquipos" : "cmpCabVarios") : part ? "cmpCabUnoPart" : eq ? "cmpCabUnoEquipos" : "cmpCabUno"), {
-        w,
-        n: d.total,
-        ...(part ? { k: d.personas } : {}),
-      });
-  return [
-    cabeza,
-    ...(d.sinSello
-      ? [cad(lang, "redSinSelloEtiqueta"), rellenar(cad(lang, "cmpVerSinSello"), { enlace: d.enlace })]
-      : [cad(lang, varios ? "cmpNadieVarios" : "cmpNadieUno"), rellenar(cad(lang, "cmpVerificarUno"), { enlace: d.enlace })]),
-    "",
-    cad(lang, "cmpPie"),
-  ].join("\n");
+  /** La empresa que sorteó, si es el sorteo de su campaña: el mensaje la nombra y la foto va con su marca y su color. */
+  empresa?: Empresa;
 }
 
 /** Lo que hace falta de un sorteo del evento para saber si se hizo sin sello (`esSinSello`). */
@@ -176,50 +91,6 @@ function personasDelOrden(s: { prize?: string; ganadores: readonly string[]; nam
   return s.names && isTurnOrder(s.names.length, s.ganadores.length, s.prize?.trim() ?? "") ? s.names.length : null;
 }
 
-/**
- * Un renglón por sorteo del evento: el premio (o "Sorteo") y quién ganó.
- * "Polera: Gabriela Flores". En el orden en que salieron (`enOrdenDeSalida`).
- * Un sorteo hecho sin sello lo dice en su renglón: "Polera: Gabriela Flores.
- * Sin sello: no se puede comprobar."
- * Un orden de turnos no lista a nadie: dice cuántas personas hay en el orden
- * ("Turnos de limpieza: 3 personas"), como la tarjeta de la página del evento.
- */
-export function lineasDeEvento(lang: Lang, sorteos: Array<{ prize?: string; ganadores: string[]; names?: readonly string[] } & ConOrden & ConMarca>): string[] {
-  return enOrdenDeSalida(sorteos).map((s) => {
-    const personas = personasDelOrden(s);
-    // La tarjeta del evento nombra a la persona, sin la marca de la línea sellada, solo cuando la lista se cuenta por persona.
-    const porPersona = !!(s.names && seCuentaPorPersona(s.names, requestedMode() === "varias" || modesFlagOn()));
-    const ganadores = porPersona ? s.ganadores.map(nombreDePersona) : s.ganadores;
-    // Quien salió más de una vez en este sorteo va una sola vez, con su cuenta (en un orden de turnos no se lista a nadie).
-    const quien = personas !== null ? rellenar(cad(lang, "evPersonas"), { n: personas }) : lista(lang, porPersona ? withRepeatCounts(lang, ganadores) : ganadores);
-    const linea = `${s.prize?.trim() || cad(lang, "histDraw")}: ${quien}`;
-    return esSinSello(s) ? `${linea}. ${cad(lang, "redSinSelloEtiqueta")}` : linea;
-  });
-}
-
-/**
- * El mensaje de un evento: cuántos sorteos hay, quién ganó qué, el o los
- * enlaces y el pie. `titulo` es el nombre, o la fecha por defecto. `sinSello`:
- * cuántos de esos sorteos se hicieron sin sello. Con alguno, el mensaje no dice
- * "verificable" ni "verificarlos" de ninguno (el renglón de cada uno ya dice cuál
- * no se puede comprobar) y el enlace se ofrece para ver cada sorteo.
- */
-export function mensajeDeEvento(
-  lang: Lang,
-  d: { titulo: string; sorteos: number; enlaces: string; lineas?: string[]; sinSello?: number; prueba?: boolean },
-): string {
-  const uno = d.sorteos === 1;
-  const sin = d.sinSello ?? 0;
-  const cabeza =
-    sin > 0
-      ? rellenar(cad(lang, uno ? "cmpEvUnoSin" : "cmpEvMezcla"), { t: d.titulo, n: d.sorteos, s: sin })
-      : rellenar(cad(lang, uno ? "cmpEvUno" : "cmpEvVarios"), { t: d.titulo, n: d.sorteos });
-  const ver = sin > 0 ? (uno ? "cmpVerEvUnoSin" : "cmpVerEvSin") : uno ? "cmpVerificarEvUno" : "cmpVerificarEv";
-  // Con los dos modos a la vista, un evento de Prueba lo dice: esos sorteos se borran y quien lo recibe tiene que saberlo.
-  const prueba = d.prueba ? [cad(lang, "cmpEvPrueba")] : [];
-  return [cabeza, ...(d.lineas ?? []), ...prueba, rellenar(cad(lang, ver), { enlace: d.enlaces }), "", cad(lang, "cmpPie")].join("\n");
-}
-
 /** Si el evento lleva la marca de Prueba: solo con el modo Oficial a la vista (sin él, todo es de Prueba y no hay qué distinguir). */
 const marcaDePrueba = (sorteos: readonly { net?: string | undefined }[]): boolean => hayModoOficial && eventoEsDePrueba(sorteos);
 
@@ -228,119 +99,121 @@ const cuantosSinSello = (sorteos: readonly ConMarca[]): number => sorteos.filter
 
 /* --------------------------------------------------------------------- la foto */
 
-/** "21 de octubre de 2026" / "October 21, 2026". */
-function fechaLarga(lang: Lang, segundos?: number): string {
+/** "16 dic 2026" / "Dec 16, 2026". Con el año: una foto reenviada dentro de un mes tiene que decir de cuándo es. */
+function fechaCorta(lang: Lang, segundos?: number): string {
   if (!segundos) return "";
-  return new Intl.DateTimeFormat(lang === "es" ? "es-BO" : "en-US", { day: "numeric", month: "long", year: "numeric" }).format(
-    new Date(segundos * 1000),
-  );
+  const en = (o: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat(lang === "es" ? "es" : "en-US", o).format(new Date(segundos * 1000));
+  if (lang === "en") return en({ day: "numeric", month: "short", year: "numeric" });
+  // Tres letras siempre: hay navegadores que escriben "sept" o "dic.".
+  return `${en({ day: "numeric" })} ${en({ month: "long" }).slice(0, 3)} ${en({ year: "numeric" })}`;
 }
 
-/** El rótulo de arriba: "Sorteo #278, red de prueba, 21 de octubre de 2026", o "Resultado del sorteo" si no se ancló. */
-function rotuloDeSorteo(lang: Lang, d: DatosSorteo): string {
-  return [
-    d.numero ? rellenar(cad(lang, "fotoNumero"), { n: d.numero }) : cad(lang, "imgKicker"),
-    // La marca de prueba no depende del número: un sorteo comprobado con el historial de Stellar
-    // (el contrato ya no lo guarda) no trae número, y sigue siendo de la red de prueba.
-    d.red === "testnet" ? cad(lang, "fotoPrueba") : "",
-    fechaLarga(lang, d.fecha),
-  ]
-    .filter(Boolean)
-    .join(", ");
+/** "Se lleva una mochila": solo en español y si el premio empieza con un artículo o un número. Si no, como se escribió, para no romper una marca. */
+function seLleva(lang: Lang, premio: string): string {
+  const enLaFrase = lang === "es" ? premioConArticulo(premio) : null;
+  return enLaFrase ? rellenar(cad(lang, "fotoSeLleva"), { premio: enLaFrase }) : premio;
 }
 
-/** Los números de premio de una persona, en orden: «#1 #3». Con más de tres, los tres primeros y «…». */
-function numerosDePremio(ganadores: readonly string[], persona: string): string {
-  const numeros = ganadores.flatMap((g, i) => (g === persona ? [`#${i + 1}`] : []));
-  return numeros.length > 3 ? `${numeros.slice(0, 3).join(" ")} …` : numeros.join(" ");
+/** "Una mochila para cada uno", salvo que quien organiza ya lo haya escrito. */
+const paraCadaUno = (lang: Lang, premio: string): string => (/(?:para cada un[oa]|\beach)\s*$/i.test(premio) ? premio : rellenar(cad(lang, "fotoParaCadaUno"), { premio }));
+
+/** Cada persona en su renglón, con la cuenta de las veces que salió («Ana (2 veces)») y su forma breve para cuando no entra. */
+function filasDe(lang: Lang, ganadores: readonly string[], juntar: boolean, cortar: boolean): Fila[] {
+  const limpios = juntar ? [...new Set(ganadores)] : [...ganadores];
+  const breves = cortar ? nombresBreves(limpios) : limpios;
+  const conCuenta = juntar ? withRepeatCounts(lang, ganadores) : limpios;
+  return limpios.map((nombre, i) => {
+    const visto = conCuenta[i] ?? nombre;
+    const cuenta = visto.startsWith(nombre) ? visto.slice(nombre.length) : "";
+    const breve = `${breves[i] ?? nombre}${cuenta}`;
+    return { nombre: visto, breves: breve === visto ? [] : [breve] };
+  });
 }
 
 /**
- * Dónde está la lista completa, para la foto del juego cuando no se ven todos los nombres: el QR (`qr`) o el mensaje
- * (`mensaje`), y «orden» en lugar de «lista» en un orden de turnos. El QR lleva la lista entera solo si el sorteo está
- * anclado: sin sello (modo libre, demo, un sorteo que siguió sin sello), el comprobante rehace un solo ganador, y la frase
- * del QR sería falsa. Ahí dice que está en el mensaje, que nombra a todos.
+ * Quién ganó y qué se lleva cada uno:
+ *
+ * - una persona: el premio al pie. Si el sorteo tenía un premio por lugar, los suyos;
+ * - varias con un premio distinto por lugar: el de cada una debajo de su nombre;
+ * - varias con el mismo premio en cada lugar: una vez, para cada uno;
+ * - varias y un solo texto que no dice de quién es: los nombres con su número de lugar y el texto como se escribió. En el sorteo de
+ *   una empresa sí se sabe: todos los premios son iguales.
  */
-function completaDe(lang: Lang, turnos: boolean, anclado: boolean): { qr: string; mensaje: string } {
-  const mensaje = cad(lang, turnos ? "fotoOrdenEnMensaje" : "fotoListaEnMensaje");
-  return { qr: anclado ? cad(lang, turnos ? "fotoOrdenEnQr" : "fotoListaEnQr") : mensaje, mensaje };
+function quienYQue(lang: Lang, d: DatosSorteo, juntar: boolean): Pick<DatosDeFoto, "filas" | "premio" | "numeradas"> {
+  const filas = filasDe(lang, d.ganadores, juntar, !d.equipos);
+  const lugares = lugaresDeMeta(d.premio);
+  const deLugar = lugares ? d.ganadores.map((_, i) => premioDeLugarEn(d.premio, i + 1) ?? "") : null;
+  if (filas.length === 1) return { filas, premio: seLleva(lang, deLugar ? lista(lang, [...new Set(deLugar.filter(Boolean))]) : d.premio) };
+  if (!d.premio) return { filas };
+  if (!deLugar) {
+    if (d.empresa) return { filas, premio: paraCadaUno(lang, d.premio) };
+    return { filas: filasDe(lang, d.ganadores, false, !d.equipos), premio: d.premio, numeradas: true };
+  }
+  const [primero = ""] = deLugar;
+  if (primero && deLugar.every((p) => p === primero)) return { filas, premio: paraCadaUno(lang, primero) };
+  const personas = juntar ? [...new Set(d.ganadores)] : null;
+  return {
+    filas: filas.map((fila, i) => {
+      const suyos = personas ? deLugar.filter((p, k) => p && d.ganadores[k] === personas[i]) : [deLugar[i] ?? ""];
+      const premio = lista(lang, suyos.filter(Boolean));
+      return premio ? { ...fila, premio } : fila;
+    }),
+  };
 }
 
-/** Lo que va en la foto de un sorteo, con el enlace que toca (el corto si salió). */
-export function fotoDeSorteo(lang: Lang, d: DatosSorteo, enlace: string): Foto {
+/** Lo que va en la foto de un sorteo. */
+export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
   // Los nombres ya llegan sin la marca de la línea sellada cuando la lista se lee por persona (`DatosSorteo.ganadores`).
-  const parte = d.personas !== undefined && d.personas !== d.total;
-  const ganadores = d.ganadores;
-  // Un orden de turnos: «Orden de turnos» arriba, las personas en el orden del sorteo (la foto muestra las primeras y «N más»)
-  // y debajo cuántas son, sin «Premio:» ni «Entre N personas».
-  const turnos = isTurnOrder(d.total, ganadores.length, d.premio);
-  // Un orden de turnos sin sello no tiene comprobante: la foto no lleva QR y dice por qué.
-  const sinComprobante = ordenSinComprobante(d.total, ganadores.length, d.premio, !!d.sinSello);
-  // Las dos cuentas cuando no es una participación por persona.
-  const part = !turnos && parte;
-  // Quien salió más de una vez va en un solo renglón: «Ganó» o «Ganaron» según las personas que quedan, como el mensaje.
-  const caras = part ? [...new Set(ganadores)] : null;
-  const varios = (caras ?? ganadores).length > 1;
-  return {
-    // El logo, y el "Hecho con Tinkazo" que va siempre a su lado. Sin logo, la foto es la de siempre, píxel por píxel.
-    ...(d.logo ? { logo: d.logo, hecho: cad(lang, "logoHecho") } : {}),
-    rotulo: rotuloDeSorteo(lang, d),
-    titulo: cad(lang, turnos ? "turnsOption" : varios ? "imgGanaron" : "imgGano"),
-    // Quien salió más de una vez va en un solo renglón, con su cuenta; su cara sale del nombre limpio (`caras`).
-    // En un orden de turnos no se junta a nadie: cada turno es su renglón.
-    // Cada renglón lleva los números de sus premios («#1 #3»), los mismos de la herramienta y la verificación.
-    personas: part ? withRepeatCounts(lang, ganadores) : ganadores,
-    ...(caras ? { caras, numeros: caras.map((p) => numerosDePremio(ganadores, p)) } : {}),
-    lineas: turnos
-      ? [
-          // El nombre que le puso quien organiza, si es más que la palabra «Turnos».
-          /^\s*(turnos|turns)\s*$/i.test(d.premio) ? "" : d.premio,
-          // Con varias participaciones por persona hay más turnos que personas: las dos cuentas, como las bases.
-          d.personas !== undefined && d.personas !== d.total
-            ? rellenar(cad(lang, "turnsFotoLineaPart"), { n: d.total, k: d.personas })
-            : rellenar(cad(lang, "turnsFotoLinea"), { n: d.total }),
-          d.sinSello ? cad(lang, "redSinSelloEtiqueta") : "",
-        ].filter(Boolean)
-      : [
-          d.premio ? `${cad(lang, varios ? "imgPremio" : "winsPrize")} ${d.premio}` : "",
-          // Con varias participaciones por persona, la foto dice las dos cuentas.
-          rellenar(
-            cad(
-              lang,
-              varios
-                ? part ? "fotoEntreVariosPart" : d.equipos ? "fotoEntreVariosEquipos" : "fotoEntreVarios"
-                : part ? "fotoEntreUnoPart" : d.equipos ? "fotoEntreUnoEquipos" : "fotoEntreUno",
-            ),
-            { n: d.total, ...(part ? { k: d.personas } : {}) },
-          ),
-          d.sinSello ? cad(lang, "redSinSelloEtiqueta") : "",
-        ].filter(Boolean),
+  const personas = d.personas ?? d.total;
+  const comun = {
     mas: cad(lang, "fotoMas"),
-    completa: completaDe(lang, turnos, !d.sinSello && d.numero !== undefined),
-    enlace: sinComprobante ? "" : enlace,
-    // Sin sello, junto al QR no dice "comprobarlo": lo que el QR muestra es la lista y la cuenta.
-    escanear: cad(lang, d.sinSello ? "fotoEscanearSinSello" : "fotoEscanear"),
-    sinQr: cad(lang, sinComprobante ? "turnsSinComprobante" : d.sinSello ? "fotoSinQrSinSello" : "fotoSinQr"),
+    fecha: fechaCorta(lang, d.fecha),
+    ...(d.sinSello ? { etiqueta: cad(lang, "fotoSinSello") } : d.red === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {}),
+    ...(d.empresa ? { empresa: d.empresa } : d.logo ? { logo: d.logo } : {}),
+  };
+  if (isTurnOrder(d.total, d.ganadores.length, d.premio)) {
+    return {
+      ...comun,
+      // El nombre que le puso quien organiza, si es más que la palabra Turnos: ya empieza con ella.
+      titulo: /^\s*(?:turnos|turns)\s*$/i.test(d.premio) ? cad(lang, "turnsOption") : d.premio.trim(),
+      // Cada turno es su renglón, también si una persona tiene varios.
+      filas: filasDe(lang, d.ganadores, false, !d.equipos),
+      numeradas: true,
+      entre: rellenar(cad(lang, "evPersonas"), { n: personas }),
+    };
+  }
+  const juntar = personas !== d.total;
+  // Con varias participaciones por persona se cuentan personas. Con una lista de equipos, equipos.
+  const equipos = !!d.equipos && !juntar;
+  const quien = quienYQue(lang, d, juntar);
+  const cuantos = juntar ? new Set(d.ganadores).size : d.ganadores.length;
+  // Una sola persona que salió varias veces: la cuenta va en el rótulo (Ganó 2 veces) y el nombre queda limpio, en grande.
+  const veces = cuantos === 1 ? d.ganadores.length : 1;
+  return {
+    ...comun,
+    ...quien,
+    ...(veces > 1 ? { filas: filasDe(lang, d.ganadores.slice(0, 1), false, false) } : {}),
+    titulo: veces > 1 ? rellenar(cad(lang, veces === 2 ? "fotoGanoDos" : "fotoGanoVeces"), { n: veces }) : cad(lang, cuantos > 1 ? "imgGanaron" : "imgGano"),
+    ...(cuantos > 1 ? { tituloDeMuchos: rellenar(cad(lang, equipos ? "fotoGanaronEquipos" : "fotoGanaron"), { n: cuantos }) } : {}),
+    entre: rellenar(cad(lang, equipos ? "fotoEntreEquipos" : "fotoEntre"), { n: personas }),
   };
 }
 
 /**
- * Lo que va en la foto de un evento: su nombre, un renglón por sorteo (en el
- * orden en que salieron) y el QR. El sorteo hecho sin sello lleva en su renglón
- * "Sin sello: no se puede comprobar."; con alguno, junto al QR tampoco dice
- * "comprobarlo" (el QR abre la página del evento, que dice cuál es cuál).
+ * Lo que va en la foto de un evento: su nombre y un renglón por sorteo, en el orden en que salieron: quién ganó y debajo qué. El
+ * sorteo hecho sin sello lo dice al lado de su premio. Si todos se hicieron sin sello, lo dice el título.
+ *
+ * Un sorteo con una o dos personas las nombra. Con más dice cuántas ganaron, como la foto de un sorteo solo: una ristra de
+ * nombres con comas no se lee en chiquito, y achica a todos los renglones. Los sorteos que no entran se cuentan al pie como sorteos: y 6 sorteos más.
  */
-export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvento[], enlace: string, logo?: Logo | null, prueba = false): Foto {
+export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvento[], logo?: Logo | null, prueba = false): DatosDeFoto {
   const n = sorteos.length;
   const enOrden = enOrdenDeSalida(sorteos);
-  const fecha = enOrden.map((s) => s.sealedAt ?? 0).find((x) => x > 0);
-  const hayUnoSinSello = cuantosSinSello(sorteos) > 0;
+  const ningunoSellado = n > 0 && cuantosSinSello(sorteos) === n;
   return {
-    ...(logo ? { logo, hecho: cad(lang, "logoHecho") } : {}),
-    // Igual que la foto de un sorteo suelto: si es de Prueba, el rótulo lo dice.
-    rotulo: [cad(lang, "fotoEvento"), prueba ? cad(lang, "fotoPrueba") : "", fechaLarga(lang, fecha)].filter(Boolean).join(", "),
     titulo,
-    sub: rellenar(cad(lang, n === 1 ? "evUnSorteo" : "evNSorteos"), { n }),
+    ...(ningunoSellado ? { etiqueta: cad(lang, "fotoSinSello") } : prueba ? { etiqueta: cad(lang, "fotoPrueba") } : {}),
+    ...(logo ? { logo } : {}),
     filas: enOrden.map((s) => {
       // Un orden de turnos no lista a nadie: dice cuántas personas hay, como el mensaje del evento.
       const personas = personasDelOrden(s);
@@ -348,322 +221,67 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       const ganadores = porPersona ? s.ganadores.map(nombreDePersona) : s.ganadores;
       // Quien salió más de una vez va una sola vez, con su cuenta, como en el mensaje del evento.
       const mostrados = porPersona && personas === null ? withRepeatCounts(lang, ganadores) : ganadores;
+      const cuantas = mostrados.length;
+      const muchas = personas === null && cuantas > NOMBRES_EN_UN_SORTEO_DEL_EVENTO;
+      const nombre =
+        personas !== null ? rellenar(cad(lang, "evPersonas"), { n: personas }) : muchas ? rellenar(cad(lang, "fotoGanaron"), { n: cuantas }) : lista(lang, mostrados);
+      const premio = s.prize?.trim() || cad(lang, "histDraw");
+      // Si no entran enteros: el primer nombre y el primer apellido de cada uno, y si tampoco, cuántas ganaron.
+      // Una sola persona va siempre con el nombre como se anotó.
+      const breves = personas !== null || muchas || cuantas < 2 ? [] : [lista(lang, nombresBreves(mostrados)), rellenar(cad(lang, "fotoGanaron"), { n: cuantas })];
       return {
-        premio: s.prize?.trim() || cad(lang, "histDraw"),
-        ganadores: personas !== null ? rellenar(cad(lang, "evPersonas"), { n: personas }) : lista(lang, mostrados),
-        cortos: personas !== null ? [] : listasCortas(lang, mostrados),
-        ...(esSinSello(s) ? { nota: cad(lang, "redSinSelloEtiqueta") } : {}),
+        nombre,
+        breves: breves.filter((b, i) => b !== nombre && breves.indexOf(b) === i),
+        premio: esSinSello(s) && !ningunoSellado ? rellenar(cad(lang, "fotoPremioSinSello"), { premio }) : premio,
       };
     }),
-    lineas: [],
-    mas: cad(lang, "fotoMas"),
-    enlace,
-    escanear: cad(lang, hayUnoSinSello ? "fotoEscanearSinSello" : "fotoEscanear"),
-    sinQr: cad(lang, hayUnoSinSello ? "fotoSinQrSinSello" : "fotoSinQr"),
+    mas: cad(lang, "fotoEvMas"),
+    masDeUno: cad(lang, "fotoEvMasUno"),
+    fecha: fechaCorta(lang, enOrden.map((s) => s.sealedAt ?? 0).find((x) => x > 0)),
+    entre: rellenar(cad(lang, n === 1 ? "evUnSorteo" : "evNSorteos"), { n }),
   };
 }
 
-/* -------------------------------------------------------------------- diálogo */
+/* ----------------------------------------------------------------- a la pantalla */
 
 /** Lo que se comparte, ya con el enlace que toca. */
 export interface Listo {
   mensaje: string;
-  /** Una foto por enlace: una sola, o una por parte del evento. */
-  fotos: Foto[];
-  /**
-   * La foto con el fondo del juego, para elegir entre ella (primero, elegida) y
-   * la de siempre. Si el juego no tiene ilustración, no se ofrece.
-   */
-  juego?: Foto;
-  /** Una nota arriba, por ejemplo que el evento va en varios enlaces. */
-  nota?: string;
+  foto: DatosDeFoto;
+  /** El enlace del comprobante, el corto si salió. Vacío si no hay qué comprobar. */
+  enlace: string;
+  /** Lo que copia Copiar enlace, si no es ese: los de todas las partes de un evento. */
+  enlaces?: string;
+  /** Si la foto que se manda lleva el QR de ese enlace: la de un sorteo sin sello, no. */
+  conQr: boolean;
+  /** Cuántos nombres de personas muestra la lista que abre el enlace. */
+  nombres: number;
   /** El nombre de los archivos, sin la extensión. */
   archivo: string;
-  /** Si salió el enlace corto: el diálogo lo cuenta en su nota de privacidad. */
-  corto: boolean;
 }
-
-export interface Paquete {
-  titulo: string;
-  /** Arma lo que se comparte: intenta el enlace corto y, si no sale, usa el largo. No falla. */
-  preparar: () => Promise<Listo>;
-  /**
-   * Lo que sabe el contador (`src/contar.ts`) de lo que se comparte: un evento
-   * (sin referencia) o el sorteo anclado, con su referencia pública.
-   */
-  medir?: { evento?: boolean; ref?: Ref | undefined };
-}
-
-type Canal = PropsDe<"share">["channel"];
-
-/** Se compartió, por `canal`: un evento cuenta como `event`, sea por donde sea. */
-function contarCompartido(p: Paquete, canal: Canal): void {
-  if (p.medir?.evento) contar("share", { channel: "event" });
-  else contar("share", { channel: canal }, p.medir?.ref);
-}
-
-let abierto: HTMLDialogElement | null = null;
-
-/** Baja un archivo, como enlace temporal. */
-function descargar(f: File): void {
-  const enlace = document.createElement("a");
-  enlace.href = URL.createObjectURL(f);
-  enlace.download = f.name;
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  setTimeout(() => URL.revokeObjectURL(enlace.href), 30_000);
-}
-
-/** Lo que se le dice a quien comparte, abajo del botón. */
-type Aviso = (texto: string) => void;
 
 /**
- * "Compartir por WhatsApp". Si el navegador puede compartir archivos (el
- * celular, y también Windows, macOS y ChromeOS), la hoja del sistema con la
- * foto y el mensaje: WhatsApp recibe las dos cosas. Si no, la foto va al
- * portapapeles (o se baja, si no se puede) y se abre WhatsApp con el mensaje
- * escrito, avisando que hay que pegar la foto.
+ * Cuántas personas nombra una lista sellada a quien la abre. En una campaña cada línea es una cuenta o un código que no dice quién
+ * es: ahí no hay ningún nombre que avisar. Con varias participaciones por persona se cuenta a cada persona una vez, con la regla
+ * de todos (`seCuentaPorPersona`).
  */
-async function compartirPorWhatsapp(archivos: File[], mensaje: string, avisar: Aviso, lang: Lang): Promise<"native" | "whatsapp" | null> {
-  const datos: ShareData = archivos.length ? { files: archivos, text: mensaje } : { text: mensaje };
-  if (typeof navigator.canShare === "function" && navigator.canShare(datos)) {
-    try {
-      await navigator.share(datos);
-      avisar("");
-      return "native";
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") {
-        // En la computadora, la hoja del sistema puede no tener WhatsApp: se dice qué hacer, sin insistir.
-        if (!matchMedia("(pointer: coarse)").matches) avisar(cad(lang, "cmpNoAparece"));
-        return null;
-      }
-      // Si el navegador no deja (por ejemplo, porque se venció el toque), sigue como en la computadora.
-    }
-  }
-  const celular = matchMedia("(pointer: coarse)").matches;
-  let copiada = false;
-  const primera = archivos[0];
-  if (archivos.length === 1 && primera && !celular && typeof ClipboardItem === "function" && navigator.clipboard?.write) {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": primera })]);
-      copiada = true;
-    } catch {
-      /* sin permiso para la imagen: se baja */
-    }
-  }
-  if (!copiada) archivos.forEach(descargar);
-  const texto = encodeURIComponent(mensaje);
-  window.open(celular ? `https://wa.me/?text=${texto}` : `https://web.whatsapp.com/send?text=${texto}`, "_blank", "noopener");
-  if (copiada) avisar(cad(lang, "cmpPegaLaFoto"));
-  else if (archivos.length) avisar(cad(lang, archivos.length > 1 ? "cmpAdjuntaLasFotos" : "cmpAdjuntaLaFoto"));
-  else avisar("");
-  return "whatsapp";
-}
+export const nombresALaVista = (lineas: readonly string[]): number => {
+  const conNombre = lineas.filter((l) => !esLineaDePersona(l) && !ES_CUENTA.test(l));
+  return contarPersonas(conNombre, seCuentaPorPersona(conNombre, true)).personas;
+};
 
-/** Abre el diálogo de compartir y prepara la foto y el mensaje. Reemplaza al que estuviera abierto. */
-export function abrirCompartir(p: Paquete, lang: Lang = getLang()): void {
-  abierto?.close();
-  const dlg = document.createElement("dialog");
-  dlg.className = "cmp-dlg";
-  dlg.setAttribute("aria-labelledby", "cmp-t");
-  dlg.innerHTML =
-    `<div class="cmp-cuerpo">` +
-    `<div class="cmp-top"><h2 id="cmp-t">${esc(p.titulo)}</h2>` +
-    `<button class="ghost" type="button" data-cerrar>${esc(cad(lang, "salaCerrar"))}</button></div>` +
-    `<div class="cmp-main">` +
-    `<div class="cmp-fotos" aria-busy="true"><div class="cmp-espera"><div class="cortina-puntos" aria-hidden="true"><i></i><i></i><i></i></div>` +
-    `<p>${esc(cad(lang, "cmpPreparando"))}</p></div></div>` +
-    `<div class="cmp-lado">` +
-    `<p class="note cmp-nota" style="display:none"></p>` +
-    `<button class="primary cmp-wa" type="button" data-whatsapp disabled>${esc(cad(lang, "cmpPreparando"))}</button>` +
-    `<div class="cmp-mas">` +
-    `<button class="ghost cmp-fb" type="button" data-facebook disabled hidden>${esc(cad(lang, "cmpFb"))}</button>` +
-    `<button class="ghost cmp-ig" type="button" data-instagram disabled hidden>${esc(cad(lang, "cmpIg"))}</button>` +
-    `</div>` +
-    `<p class="cmp-aviso" role="status" aria-live="polite"></p>` +
-    `<div class="cmp-acc">` +
-    `<button class="ghost" type="button" data-bajar disabled>${esc(cad(lang, "cmpBajarFoto"))}</button>` +
-    `<button class="ghost" type="button" data-copiar disabled>${esc(cad(lang, "copySummary"))}</button>` +
-    `</div>` +
-    `<label class="kicker" for="cmp-txt">${esc(cad(lang, "cmpMensaje"))}</label>` +
-    `<textarea id="cmp-txt" class="cmp-txt" readonly></textarea>` +
-    `<p class="note cmp-priv"></p>` +
-    `</div></div></div>`;
-
-  const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector(sel) as T;
-  const fotos = q<HTMLElement>(".cmp-fotos");
-  const wa = q<HTMLButtonElement>("[data-whatsapp]");
-  const fb = q<HTMLButtonElement>("[data-facebook]");
-  const ig = q<HTMLButtonElement>("[data-instagram]");
-  const bajar = q<HTMLButtonElement>("[data-bajar]");
-  const copiar = q<HTMLButtonElement>("[data-copiar]");
-  const txt = q<HTMLTextAreaElement>("#cmp-txt");
-  const aviso = q<HTMLElement>(".cmp-aviso");
-  const priv = q<HTMLElement>(".cmp-priv");
-  const nota = q<HTMLElement>(".cmp-nota");
-  const urls: string[] = [];
-  let archivos: File[] = [];
-  let mensaje = "";
-  /** El enlace que se publica en Facebook: el del comprobante (el corto si salió). Sin comprobante, no hay. */
-  let enlaceParaPublicar = "";
-  /** Dos fotos para elegir (la del juego y la de siempre): se comparte solo la elegida. */
-  let elegir = false;
-  let elegida = 0;
-  /** Lo que se comparte, se descarga o se copia: la elegida, o todas si no hay que elegir. */
-  const elegidos = (): File[] => (elegir ? archivos.slice(elegida, elegida + 1) : archivos);
-
-  const avisar: Aviso = (texto) => {
-    aviso.textContent = texto;
+/** Las tres fotos de lo que se comparte. */
+function aLaPantalla(l: Listo): ParaCompartir {
+  return {
+    mensaje: l.mensaje,
+    enlace: l.enlaces ?? l.enlace,
+    archivo: l.archivo,
+    nombres: l.nombres,
+    fotos: async () => {
+      const [mandar, bajar, historia] = await Promise.all([fotoParaMandar(l.foto, l.conQr ? l.enlace : ""), fotoParaBajar(l.foto), fotoParaHistoria(l.foto)]);
+      return { mandar, bajar, historia };
+    },
   };
-
-  void (async () => {
-    let listo: Listo;
-    try {
-      listo = await p.preparar();
-    } catch {
-      // `preparar` no falla; si igual pasa, no hay nada que compartir y se dice.
-      if (dlg.isConnected) fotos.innerHTML = `<p class="note">${esc(cad(lang, "cmpSinFoto"))}</p>`;
-      return;
-    }
-    const [pngs, delJuego] = await Promise.all([
-      Promise.all(listo.fotos.map((f) => fotoPng(f))),
-      listo.juego ? fotoDelJuegoPng(listo.juego) : Promise.resolve(null),
-    ]);
-    // Si se cerró mientras tanto, no hay nada que pintar.
-    if (!dlg.isConnected) return;
-    mensaje = listo.mensaje;
-    txt.value = mensaje;
-    enlaceParaPublicar = listo.fotos.find((f) => f.enlace)?.enlace ?? "";
-    const ext = listo.fotos.length > 1;
-    archivos = pngs.flatMap((png, i) =>
-      png ? [new File([png], `${listo.archivo}${ext ? `-${i + 1}` : ""}.png`, { type: "image/png" })] : [],
-    );
-    // La del juego y la de siempre, para elegir: solo con una foto de siempre (un sorteo, nunca las partes de un evento).
-    elegir = !!delJuego && archivos.length === 1;
-    if (delJuego && elegir) archivos = [new File([delJuego], `${listo.archivo}-juego.png`, { type: "image/png" }), ...archivos];
-    elegida = 0;
-    fotos.innerHTML = "";
-    fotos.removeAttribute("aria-busy");
-    fotos.classList.toggle("varias", archivos.length > 1);
-    const opciones: HTMLButtonElement[] = [];
-    archivos.forEach((f, i) => {
-      const url = URL.createObjectURL(f);
-      urls.push(url);
-      const img = document.createElement("img");
-      img.src = url;
-      img.alt = cad(lang, "cmpFotoAlt");
-      img.className = "cmp-png";
-      if (!elegir) {
-        fotos.appendChild(img);
-        return;
-      }
-      // Cada foto es un botón: se elige con un toque, con Enter o con espacio, y dice cuál está elegida.
-      const op = document.createElement("button");
-      op.type = "button";
-      op.className = "cmp-elegir";
-      op.setAttribute("aria-label", cad(lang, i === 0 ? "cmpFotoJuego" : "cmpFotoClasica"));
-      op.setAttribute("aria-pressed", String(i === elegida));
-      img.alt = "";
-      op.appendChild(img);
-      op.addEventListener("click", () => {
-        elegida = i;
-        opciones.forEach((o, k) => o.setAttribute("aria-pressed", String(k === elegida)));
-        avisar("");
-      });
-      opciones.push(op);
-      fotos.appendChild(op);
-    });
-    if (!archivos.length) fotos.innerHTML = `<p class="note">${esc(cad(lang, "cmpSinFoto"))}</p>`;
-    if (listo.nota) {
-      nota.textContent = listo.nota;
-      nota.style.display = "";
-    }
-    // Lo que se comparte, dicho: la foto y el enlace abren la lista entera; el
-    // corto deja guardada una copia que no vence, y si hace falta borrarla se
-    // pide a Tinkazo (la interfaz no la borra: cortaría la verificación de todos).
-    priv.textContent = [
-      cad(lang, "cmpPrivLista"),
-      listo.corto ? cad(lang, "cmpPrivCorto") : "",
-      listo.corto ? cad(lang, "cmpPrivBorrar") : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-    wa.textContent = cad(lang, "cmpWa");
-    wa.disabled = false;
-    // Facebook siempre puede (abre el publicador con el enlace); Instagram solo
-    // en móvil, donde su app toma la foto: en computadora no hay camino y no se muestra.
-    // El publicador de Facebook recibe un enlace, no un mensaje: sin enlace (un sorteo sin sello) no se ofrece.
-    fb.disabled = !enlaceParaPublicar;
-    fb.hidden = !enlaceParaPublicar;
-    const celular = matchMedia("(pointer: coarse)").matches;
-    ig.disabled = !celular || !archivos.length;
-    ig.hidden = !celular;
-    bajar.disabled = !archivos.length;
-    bajar.textContent = cad(lang, elegidos().length > 1 ? "cmpBajarFotos" : "cmpBajarFoto");
-    copiar.disabled = false;
-    // Si nadie movió el foco, va a la acción principal.
-    const a = document.activeElement;
-    if (a === dlg || a === q("[data-cerrar]") || a === document.body) wa.focus({ preventScroll: true });
-  })();
-
-  // Un segundo toque mientras la hoja del sistema está abierta haría fallar al
-  // primero y abriría WhatsApp Web encima: se espera a que termine.
-  let compartiendo = false;
-  // Facebook: el publicador de la web con el enlace del sorteo (la foto va aparte, copiada o bajada).
-  fb.addEventListener("click", () => {
-    if (!enlaceParaPublicar) return;
-    window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(enlaceParaPublicar)}`, "_blank", "noopener,width=640,height=560");
-    contarCompartido(p, "copy");
-  });
-  // Instagram: en móvil, la foto elegida se baja y se abre Instagram, donde se sube.
-  ig.addEventListener("click", () => {
-    const primera = elegidos()[0];
-    if (primera) descargar(primera);
-    window.open("https://www.instagram.com/", "_blank", "noopener");
-    avisar(cad(lang, "cmpIgAviso"));
-    contarCompartido(p, "copy");
-  });
-  wa.addEventListener("click", () => {
-    if (compartiendo) return;
-    compartiendo = true;
-    void compartirPorWhatsapp(elegidos(), mensaje, avisar, lang)
-      .then((canal) => {
-        if (canal) contarCompartido(p, canal);
-      })
-      .finally(() => {
-        compartiendo = false;
-      });
-  });
-  bajar.addEventListener("click", () => {
-    elegidos().forEach(descargar);
-    avisar("");
-  });
-  copiar.addEventListener("click", async () => {
-    const orig = copiar.textContent;
-    try {
-      await navigator.clipboard.writeText(mensaje);
-      copiar.textContent = cad(lang, "copied");
-      contarCompartido(p, "copy");
-    } catch {
-      // Sin portapapeles: el mensaje queda seleccionado para copiarlo a mano.
-      txt.select();
-    }
-    setTimeout(() => (copiar.textContent = orig), 1600);
-  });
-  q<HTMLButtonElement>("[data-cerrar]").addEventListener("click", () => dlg.close());
-  // Un clic en el fondo, fuera del cuerpo, cierra.
-  dlg.addEventListener("click", (e) => {
-    if (e.target === dlg) dlg.close();
-  });
-  dlg.addEventListener("close", () => {
-    dlg.remove();
-    urls.forEach((u) => URL.revokeObjectURL(u));
-    if (abierto === dlg) abierto = null;
-  });
-  document.body.appendChild(dlg);
-  abierto = dlg;
-  dlg.showModal();
 }
 
 /* --------------------------------------------------------------------- sorteo */
@@ -674,33 +292,46 @@ function archivoDe(numero?: string, fecha?: number): string {
   return `tinkazo-${new Date((fecha ?? Date.now() / 1000) * 1000).toISOString().slice(0, 10)}`;
 }
 
-/**
- * Compartir un sorteo con lo que ya se sabe de él. `corto: false` comparte el
- * enlace largo sin intentar el corto (la demo no guarda nada en ningún lado).
- */
-export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: { corto?: boolean } = {}): void {
-  abrirCompartir(
+/** Los nombres que abre el enlace de un sorteo. Uno que no trae comprobante (el de la ronda) no abre ninguna lista. */
+async function nombresDelEnlace(enlace: string): Promise<number> {
+  const comprobante = await decodeProof(enlace.slice(enlace.indexOf("#"))).catch(() => null);
+  return comprobante ? nombresALaVista(comprobante.names) : 0;
+}
+
+/** Cómo se comparte un sorteo, además de sus datos. */
+interface OpcionesDelSorteo {
+  /** `false` comparte el enlace largo sin intentar el corto: la demo no guarda nada en ningún lado. */
+  corto?: boolean;
+  /** Busca la marca de la empresa, si el sorteo es de su campaña. Si no sale, el mensaje y la foto van sin ella. */
+  campana?: () => Promise<CampanaEnLaFoto | null>;
+}
+
+/** Lo que se comparte de un sorteo: intenta el enlace corto y, si no sale, usa el largo. */
+export async function prepararSorteo(d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): Promise<Listo> {
+  // El logo va dentro del enlace corto, cifrado; el largo y el comprobante no lo llevan.
+  // Sin logo también: uno que se quitó después de sellar no puede seguir viajando en el corto.
+  ponerLogoDeRuta(rutaDe(d.enlace), d.logo);
+  // Un orden de turnos sin sello no tiene enlace que acortar.
+  const sinComprobante = ordenSinComprobante(d.total, d.ganadores.length, d.premio, !!d.sinSello);
+  // En un orden de turnos la lista es lo que se quiere mandar: no hay nada que avisar.
+  const deTurnos = isTurnOrder(d.total, d.ganadores.length, d.premio);
+  const [c, campana, nombres] = await Promise.all([
+    op.corto === false || sinComprobante ? null : acortar(d.enlace),
+    op.campana?.().catch(() => null) ?? null,
+    deTurnos ? 0 : nombresDelEnlace(d.enlace),
+  ]);
+  const enlace = sinComprobante ? "" : (c?.corto ?? d.enlace);
+  const datos = { ...d, ...campana, enlace };
+  return { mensaje: mensajeDeSorteo(lang, datos), foto: fotoDeSorteo(lang, datos), enlace, conQr: !d.sinSello, nombres, archivo: archivoDe(d.numero, d.fecha) };
+}
+
+/** Compartir un sorteo con lo que ya se sabe de él. */
+export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): void {
+  abrirPantallaDeCompartir(
     {
       titulo: cad(lang, "cmpSorteo"),
-      preparar: async () => {
-        // El logo va dentro del enlace corto, cifrado; el largo y el comprobante no lo llevan.
-        // Sin logo también: uno que se quitó después de sellar no puede seguir viajando en el corto.
-        ponerLogoDeRuta(rutaDe(d.enlace), d.logo);
-        // Un orden de turnos sin sello no tiene enlace que acortar.
-        const c = op.corto === false || ordenSinComprobante(d.total, d.ganadores.length, d.premio, !!d.sinSello) ? null : await acortar(d.enlace);
-        const enlace = c?.corto ?? d.enlace;
-        const foto = fotoDeSorteo(lang, d, enlace);
-        return {
-          mensaje: mensajeDeSorteo(lang, { ...d, enlace }),
-          fotos: [foto],
-          // La misma foto sobre el fondo del juego que se jugó: con la bandera prendida, si el juego está en la lista y tiene
-          // ilustración, con cualquier cantidad de ganadores.
-          ...(d.juego && fotoDelJuegoPara(d.juego) && fotoDelJuegoEntra(foto) ? { juego: { ...foto, fondo: d.juego } } : {}),
-          archivo: archivoDe(d.numero, d.fecha),
-          corto: !!c,
-        };
-      },
-      medir: { ref: d.ref },
+      preparar: async () => aLaPantalla(await prepararSorteo(d, lang, op)),
+      alCompartir: (canal: Canal) => contar("share", { channel: canal }, d.ref),
     },
     lang,
   );
@@ -762,9 +393,9 @@ export async function paqueteDeEvento(
   sorteos: SorteoDelEvento[],
   lang: Lang = getLang(),
   base?: string,
-): Promise<{ partes: Array<{ titulo: string; enlace: string; sorteos: SorteoDelEvento[] }>; mensaje: string } | null> {
+): Promise<{ partes: Array<{ titulo: string; enlace: string; sorteos: SorteoDelEvento[] }>; enlaces: string; mensaje: string } | null> {
   if (!sorteos.length) return null;
-  // En el orden en que salieron: el enlace, sus partes y la página de evento cuentan lo mismo que el mensaje.
+  // En el orden en que salieron: el enlace, sus partes y la página de evento cuentan lo mismo que la foto.
   sorteos = enOrdenDeSalida(sorteos);
   const grupos = await partirEvento(titulo, sorteos);
   const n = grupos.length;
@@ -776,22 +407,15 @@ export async function paqueteDeEvento(
     }),
   );
   const enlaces = n > 1 ? partes.map((p, i) => `${parte(i + 1)}: ${p.enlace}`).join("\n") : (partes[0]?.enlace ?? "");
-  return {
-    partes,
-    mensaje: mensajeDeEvento(lang, {
-      titulo,
-      sorteos: sorteos.length,
-      enlaces,
-      lineas: lineasDeEvento(lang, sorteos),
-      sinSello: cuantosSinSello(sorteos),
-      prueba: marcaDePrueba(sorteos),
-    }),
-  };
+  return { partes, enlaces, mensaje: mensajeDelEvento(lang, titulo, sorteos, enlaces) };
 }
 
+const mensajeDelEvento = (lang: Lang, titulo: string, sorteos: SorteoDelEvento[], enlaces: string): string =>
+  mensajeDeEvento(lang, { titulo, sorteos: sorteos.length, enlaces, sinSello: cuantosSinSello(sorteos), prueba: marcaDePrueba(sorteos) });
+
 /**
- * Lo que se comparte de un evento: primero entero, en un solo enlace corto y
- * una sola foto; si el corto no sale, en las partes de siempre. `base` se pasa
+ * Lo que se comparte de un evento, con una sola foto: primero entero, en un solo
+ * enlace corto; si el corto no sale, en las partes de siempre. `base` se pasa
  * en las pruebas.
  */
 export async function prepararEvento(
@@ -801,38 +425,40 @@ export async function prepararEvento(
   op: { corto?: boolean; base?: string; logo?: Logo | null } = {},
 ): Promise<Listo> {
   sorteos = enOrdenDeSalida(sorteos);
-  const lineas = lineasDeEvento(lang, sorteos);
-  const sinSello = cuantosSinSello(sorteos);
-  const prueba = marcaDePrueba(sorteos);
-  const fecha = sorteos.map((s) => s.sealedAt ?? 0).find((x) => x > 0);
-  const archivo = archivoDe(undefined, fecha);
+  const comun = {
+    foto: fotoDeEvento(lang, titulo, sorteos, op.logo, marcaDePrueba(sorteos)),
+    nombres: nombresALaVista([...new Set(sorteos.flatMap((s) => s.names))]),
+    archivo: archivoDe(undefined, sorteos.map((s) => s.sealedAt ?? 0).find((x) => x > 0)),
+  };
+  const conQr = cuantosSinSello(sorteos) < sorteos.length;
   if (op.corto !== false) {
     const largo = await eventoUrl(titulo, sorteos, op.base);
     // El logo del evento (el de todos sus sorteos, si es el mismo) va solo dentro del enlace corto.
     ponerLogoDeRuta(rutaDe(largo), op.logo);
     const c = await acortar(largo);
-    if (c) {
-      return {
-        mensaje: mensajeDeEvento(lang, { titulo, sorteos: sorteos.length, enlaces: c.corto, lineas, sinSello, prueba }),
-        fotos: [fotoDeEvento(lang, titulo, sorteos, c.corto, op.logo, prueba)],
-        archivo,
-        corto: true,
-      };
-    }
+    if (c) return { ...comun, mensaje: mensajeDelEvento(lang, titulo, sorteos, c.corto), enlace: c.corto, conQr };
   }
   const r = await paqueteDeEvento(titulo, sorteos, lang, op.base);
   const partes = r?.partes ?? [];
   return {
+    ...comun,
     mensaje: r?.mensaje ?? "",
-    fotos: partes.map((p) => fotoDeEvento(lang, p.titulo, p.sorteos, p.enlace, op.logo, marcaDePrueba(p.sorteos))),
-    ...(partes.length > 1 ? { nota: rellenar(cad(lang, "evAvisoPartes"), { n: partes.length }) } : {}),
-    archivo,
-    corto: false,
+    enlace: partes[0]?.enlace ?? "",
+    ...(partes.length > 1 ? { enlaces: r?.enlaces ?? "" } : {}),
+    // El QR abre un solo enlace: con el evento en partes mostraría algunos sorteos y no todos.
+    conQr: conQr && partes.length === 1,
   };
 }
 
-/** Compartir un evento: la foto (o una por parte) y el mensaje con quién ganó qué. */
+/** Compartir un evento: la foto con quién ganó qué, y su mensaje. Cuenta como evento, sea por donde sea. */
 export async function compartirEvento(titulo: string, sorteos: SorteoDelEvento[], lang: Lang = getLang(), logo?: Logo | null): Promise<void> {
   if (!sorteos.length) return;
-  abrirCompartir({ titulo: cad(lang, "histGrupoCompartir"), preparar: () => prepararEvento(titulo, sorteos, lang, { logo }), medir: { evento: true } }, lang);
+  abrirPantallaDeCompartir(
+    {
+      titulo: cad(lang, "histGrupoCompartir"),
+      preparar: async () => aLaPantalla(await prepararEvento(titulo, sorteos, lang, { logo })),
+      alCompartir: () => contar("share", { channel: "event" }),
+    },
+    lang,
+  );
 }

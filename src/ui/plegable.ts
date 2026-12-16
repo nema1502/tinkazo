@@ -1,47 +1,22 @@
 import { t } from "../i18n";
 
 /**
- * Lo plegado de la lista (Premio y subir CSV, o con el orden de turnos elegido Nombre de los turnos y subir CSV,
- * `#mas-opciones`): se abre solo si la persona ya eligió algo ahí adentro, para que lo que eligió no quede escondido.
- * Cuántos ganan quedó afuera, junto al botón de sellar: cambiarlo no abre este pliegue.
- *
- * Con el orden de turnos elegido en el selector de arriba (`src/ui/turnos.ts`), el nombre Turnos lo pone la herramienta:
- * eso no es algo elegido ahí adentro y no abre el pliegue. Un nombre escrito por la persona, sí. Lo mismo con el Amigo
- * secreto (la marca `data-modo-lista="amigo"` en `<html>`, que pone `src/ui/turnos.ts`) y su nombre de siempre.
- *
- * Y lo plegado del resultado (`#mas-resultado`, ver `plegarElResultado`).
+ * Lo plegado del resultado (`#mas-resultado`, ver `plegarElResultado`). Más opciones (`#mas-opciones`), en la ficha, no se
+ * abre solo: el premio y cuántos ganan están siempre a la vista, y lo que guarda no es parte de lo que se sella.
  */
 export function initPlegables(): void {
   plegarElResultado();
-  const mas = document.getElementById("mas-opciones") as HTMLDetailsElement | null;
-  if (!mas) return;
-  const prize = document.getElementById("prize") as HTMLInputElement | null;
-  const enOrden = (): boolean => document.getElementById("btn-turnos")?.getAttribute("aria-pressed") === "true";
-  const enAmigo = (): boolean => document.documentElement.dataset.modoLista === "amigo";
-  const revisar = (): void => {
-    const premio = prize?.value.trim() ?? "";
-    const delModo =
-      (enOrden() && ["Turnos", "Turns"].includes(premio)) || (enAmigo() && ["Amigo secreto", "Secret Santa"].includes(premio));
-    const premioElegido = premio !== "" && !delModo;
-    if (premioElegido) mas.open = true;
-  };
-  prize?.addEventListener("input", revisar);
-  // Un premio que se pone por código (los chips, "Siguiente premio") no avisa con un evento: se mira al tocar.
-  mas.parentElement?.addEventListener("click", () => setTimeout(revisar, 0));
-  window.addEventListener("pageshow", revisar);
-  revisar();
 }
 
 /**
- * El resultado, con una sola acción principal y lo demás detrás de un pliegue (regla de letra, 26 de octubre de
- * 2026): después del ganador queda "Siguiente premio" (o "Compartir el
- * resultado" si no queda con quién sortear), "Mostrar en grande" y "Avisarle por WhatsApp". "Usar otra lista",
- * "Copiar el mensaje" y "Avisarle por correo" se usan poco y estaban todos a la vista: eran siete botones en una
- * pantalla donde se pide uno. Se pliegan en "Otra lista, copiar el mensaje y más", debajo de la acción principal.
+ * El resultado, con una sola acción principal y lo demás detrás de un pliegue: después del ganador queda Compartir con Otro
+ * premio al lado (o Siguiente premio si quedan lugares de este sorteo) y una fila chica con En grande, Otro juego y WhatsApp.
+ * Todo lo que se usa poco va en Más: usar otra lista, copiar el mensaje, el correo, pasar a Oficial, la historia y
+ * contarnos qué mejorar.
  *
  * Los botones son los de siempre, con sus ids y sus manejadores: solo cambian de lugar, así que nada de lo que los
- * usa se entera. Se arma acá y no en `index.html` para no repetir el markup de tres controles que otro código ya
- * escribe (el href del correo, el texto de copiado) y que cada auditor busca por su id.
+ * usa se entera. Se arma acá y no en `index.html` para no repetir el markup de controles que otro código ya escribe (el
+ * href del correo, el texto de copiado) y que cada auditor busca por su id.
  */
 function plegarElResultado(): void {
   const fila = document.getElementById("again-acciones");
@@ -58,7 +33,19 @@ function plegarElResultado(): void {
   const botones = document.createElement("div");
   botones.className = "row";
   botones.append(otra, copiar, correo);
+  const oficial = document.getElementById("btn-pasar-oficial");
+  if (oficial) botones.append(oficial);
   det.append(resumen, botones);
-  // Debajo de la línea de "qué sigue" si está: primero lo que se dice, después lo que se usa poco.
-  (document.getElementById("again-sigue") ?? fila).after(det);
+  // La línea de Luma (dónde pegar el mensaje), las historias y la opinión, cada una con su propia lógica de cuándo va.
+  // En la demostración no hay Más: la historia se queda a la vista, en su lugar.
+  const demo = new URLSearchParams(location.search).has("demo");
+  for (const id of demo ? [] : ["again-sigue", "lore-box", "leyenda-box", "feedback-fin"]) {
+    const el = document.getElementById(id);
+    if (el) det.append(el);
+  }
+  const whatsapp = document.getElementById("btn-whatsapp");
+  const chicos = document.querySelector(".grande-row");
+  if (whatsapp && chicos) chicos.append(whatsapp);
+  // Al final de todo, debajo del QR.
+  (document.querySelector("#winner-box .verify") ?? fila).after(det);
 }

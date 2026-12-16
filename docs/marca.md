@@ -97,6 +97,28 @@ Neobrutalismo: bordes gruesos de tinta, sombras duras sin desenfoque, colores pl
 
 **La sombra nunca lleva desenfoque.** Si una diapositiva tiene una sombra difuminada, no es de Tinkazo.
 
+### La herramienta y lo que se proyecta
+
+Desde el 16 de diciembre de 2026 ese estilo queda para lo que se ve de lejos: el estadio, la espera y la sala, el cartel de quien gana y las piezas impresas. La herramienta de quien organiza es tranquila (`src/herramienta.css`): superficies de tono, esquinas de 10 a 18 px y bordes de un píxel. La tecla, el botón de la acción principal, es lo único con canto. Y la franja de cinco colores de arriba salió de todas las páginas: el color aparece donde significa algo, nunca de adorno.
+
+**Un color, un significado**, en la herramienta:
+
+| Color | Qué quiere decir |
+|---|---|
+| Magenta | La única acción principal de la pantalla |
+| Tinta | Lo elegido, con borde o fondo de tinta, o con fondo de tono. Nada va en azul ni en violeta |
+| Turquesa | Cerrado, Oficial y comprobado |
+| Amarillo | Quien ganó, y nada más |
+| Naranja | Prueba y Ejemplo. Un error también lleva su raya naranja, hasta que tenga un color propio |
+
+Lo único nuevo en la paleta son unos tonos, con su contraste medido:
+
+| Para qué | Claro | Oscuro |
+|---|---|---|
+| Borde de los campos y de los botones secundarios (mínimo 3) | `#8a8172`: 3,84 sobre la tarjeta y 3,50 sobre el campo | `#8d84a0`: 4,70 y 4,23 |
+| Fondo de tono de los botones y de lo elegido, con tinta encima | `#f4ead9`: 14,75 | `#322843`: 12,08 |
+| Canto de la tecla, decorativo | `#9c1f63` | `#a52f6e` |
+
 ## Las ventanas
 
 El panel de la cuenta, el ingreso, el paso de fondos, el importador de listas y el rearmado de un comprobante son ventanas, y todas cumplen una regla: **una ventana siempre entra en la pantalla o se recorre. Nunca queda cortada, y nada de lo que se toca queda fuera de alcance.**
@@ -268,7 +290,7 @@ La segunda vuelta del kit suma, todo generado por el mismo script y también den
 - **Afiches y cartel**: `afiche-evento-a4-…` y `afiche-evento-a3-…` («Hoy sorteamos con Tinkazo», QR grande a https://tinkazo.app, tres líneas de qué es y una franja para escribir el premio) y `cartel-mesa-a5-…` (QR a https://tinkazo.app/sorteo-para-meetup.html#comprobacion), en SVG y PDF.
 - **Portada del kit** `kit-portada.png` (español) y `kit-portada-en.png`, 1600×900, con miniaturas de las piezas, para mandar junto al enlace.
 
-**Cómo se dibuja.** Todo son formas planas (sin degradados, brillos ni desenfoque) en los cinco acentos de la paleta, con bordes gruesos de tinta, sombras duras, la franja de cinco colores de la cabecera, banderines de papel picado, confeti y rayas de velocidad. El código está en `scripts/marca/`: `base.mjs` (letras en trazos, geometría, rasterizador de PNG, PDF y ZIP), `dibujo.mjs` (el lienzo y sus piezas), `qr.mjs` (el QR con `qrcode-generator`, nivel Q y zona tranquila de 4 módulos), `logos.mjs`, `stickers.mjs`, `redes.mjs`, `afiches.mjs`, `portada.mjs` y `piezas.mjs`, que las junta. El confeti usa un generador con semilla fija: el mismo dibujo en cada corrida. Las pruebas decodifican los QR de los SVG con `jsqr`.
+**Cómo se dibuja.** Todo son formas planas (sin degradados, brillos ni desenfoque) en los cinco acentos de la paleta, con bordes gruesos de tinta, sombras duras, la franja de cinco colores que la cabecera llevó hasta diciembre de 2026, banderines de papel picado, confeti y rayas de velocidad. El código está en `scripts/marca/`: `base.mjs` (letras en trazos, geometría, rasterizador de PNG, PDF y ZIP), `dibujo.mjs` (el lienzo y sus piezas), `qr.mjs` (el QR con `qrcode-generator`, nivel Q y zona tranquila de 4 módulos), `logos.mjs`, `stickers.mjs`, `redes.mjs`, `afiches.mjs`, `portada.mjs` y `piezas.mjs`, que las junta. El confeti usa un generador con semilla fija: el mismo dibujo en cada corrida. Las pruebas decodifican los QR de los SVG con `jsqr`.
 
 El PNG y el ZIP dependen de la versión de zlib de cada equipo: la prueba de reproducibilidad compara una corrida con otra en el mismo equipo, y los SVG (texto) contra los del commit.
 

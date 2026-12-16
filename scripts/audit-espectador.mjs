@@ -123,7 +123,7 @@ async function sinSello(browser) {
         const r = c.querySelector('.espera-reloj').getBoundingClientRect();
         return { reloj: c.querySelector('.espera-reloj').textContent, arriba: Math.round(r.top), abajo: Math.round(r.bottom), alto: innerHeight, botones: c.querySelectorAll('button.primary').length };
       })())`));
-      check(`${quien}: la cuenta se ve sin scroll`, m.abajo <= m.alto && m.arriba >= 0, `${m.reloj} en ${m.arriba}-${m.abajo} de ${m.alto}`);
+      check(`${quien}: la frase de la espera se ve sin scroll y sin reloj`, m.abajo <= m.alto && m.arriba >= 0 && /^(Falta un momento|Ya casi)$/.test(m.reloj), `${m.reloj} en ${m.arriba}-${m.abajo} de ${m.alto}`);
       check(`${quien}: mientras espera no hay ninguna acción que compita`, m.botones === 0, `${m.botones} principales`);
       if (ancho === 390 || ancho === 320) await page.screenshot(join(outDir, `espectador-espera-${ancho}-${tema}.png`));
       await cerrar(page);
@@ -174,12 +174,6 @@ async function conectarCuentaDePrueba(page) {
   }
   await sleep(900);
 }
-
-/** Los segundos de una cuenta `m:ss`. */
-const segundosDe = (txt) => {
-  const m = /(\d+):(\d\d)/.exec(txt || "");
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-};
 
 /** La ronda de quicknet `r`: cuándo nace, en ms. */
 const nace = (r) => (GENESIS + (r - 1) * 3) * 1000;
@@ -266,8 +260,8 @@ async function deVerdad(browser, escenario, n) {
   info(`el celular ${conRef ? "trae" : "no trae"} la referencia del enlace que puede cambiar`);
   const N = nace(datos.r);
   await sleep(1000);
-  const [rs, rc] = await Promise.all([sala.eval("(document.querySelector('.espera .espera-reloj') || {}).textContent || ''"), cel.eval("(document.querySelector('.espectador .espera-reloj') || {}).textContent || ''")]);
-  check(`${nombre}: la cuenta del celular dice lo mismo que la de la sala`, Math.abs((segundosDe(rs) ?? -99) - (segundosDe(rc) ?? 99)) <= 1, `sala ${rs}, celular ${rc}`);
+  const [rs, rc] = await Promise.all([sala.eval("(document.querySelector('.espera .espera-reloj') || { dataset: {} }).dataset.faltan || ''"), cel.eval("(document.querySelector('.espectador .espera-reloj') || { dataset: {} }).dataset.faltan || ''")]);
+  check(`${nombre}: la espera del celular va a la par de la de la sala`, rs !== "" && rc !== "" && Math.abs(Number(rs) - Number(rc)) <= 1, `faltan ${rs} s en la sala y ${rc} s en el celular`);
   await cel.screenshot(join(outDir, `${nombre}-cel-1-cuenta-390.png`));
 
   // El cambio de juego con el QR a la vista, con el celular ya abierto.

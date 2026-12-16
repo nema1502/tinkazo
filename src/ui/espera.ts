@@ -8,6 +8,7 @@ import { entradaDe } from "../games/pixi/kit/catalogo";
 import { QUEDA_MS, elegirAlAzar, enRueda, posiblesDe, type JuegoAzar } from "./azar";
 import { enEnsayo, sinGrabar } from "../ensayo-modo";
 import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos";
+import { claveDeLaEspera } from "./pasos";
 import { rechazarGrande } from "./vista-grande";
 import { soltarPantallaCompleta } from "./pantalla-completa";
 import { etiquetasSonDePersonas, nombreDelEquipo, paraMostrar } from "../equipos/etiquetas";
@@ -218,7 +219,7 @@ function juegoHtml(juegos: OpcionDeJuego[], lugar: "barra" | "flujo"): string {
   const actual = juegos.find((j) => j.elegido) ?? juegos[0];
   return (
     `<div class="espera-juego en-${lugar}">` +
-    `<span class="espera-juego-n">${esc(t("espJuego"))} <b>${esc(actual?.nombre ?? "")}</b></span>` +
+    `<span class="espera-juego-n"><b>${esc(actual?.nombre ?? "")}</b></span>` +
     `<button class="ghost" type="button" data-juego aria-haspopup="true" aria-expanded="false">${esc(t("cambiarJuego"))}</button>` +
     `</div>`
   );
@@ -577,12 +578,11 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
         ? `<p class="espera-premio">${esc(t("cortinaSeOrden"))}</p>`
         : `<p class="espera-premio">${esc(t("cortinaSe"))} <b>${esc(f.prize)}</b></p>`
       : "") +
-    `<div class="espera-reloj mono">0:00</div>` +
-    // Lo que pasa cuando nace el número: la línea de la cortina, la acción grande o el error. Va pegado al reloj, igual
-    // que la línea de la cuenta: con el QR en el medio, la leyenda del QR y esta línea se leían como una sola frase
-    // (Escaneá y miralo en tu celular para que empiece), y al nacer el número el QR subía al lugar del reloj.
+    // Lo que falta, con palabras y sin reloj (`claveDeLaEspera`): lo escribe el tic de más abajo.
+    `<div class="espera-reloj"></div>` +
+    // Lo que pasa cuando nace el número: la línea de la cortina, la acción grande o el error. Va pegado a la frase de
+    // la espera: con el QR en el medio, al nacer el número el QR subía a su lugar.
     `<div class="espera-sigue" hidden></div>` +
-    `<p class="espera-t">${esc(t("espFaltan"))}</p>` +
     // Los números públicos que van naciendo mientras se espera, con el contador de faltantes (issue #79, en freeze.ts).
     `<div class="espera-feed" hidden></div>` +
     // El QR del espectador (ui/espectador.ts): quien lo escanea ve la misma cuenta y el mismo show. Lleva solo el
@@ -672,7 +672,6 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
 
   const sticker = back.querySelector<HTMLElement>(".sticker");
   const reloj = back.querySelector<HTMLElement>(".espera-reloj");
-  const debajo = back.querySelector<HTMLElement>(".espera-t");
   const sigue = back.querySelector<HTMLElement>(".espera-sigue");
   const volver = back.querySelector<HTMLButtonElement>("[data-volver]");
   const filasJuego = [...back.querySelectorAll<HTMLElement>(".espera-juego")];
@@ -713,6 +712,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     removeEventListener("resize", medirBarra);
     removeEventListener("keydown", tecla);
     document.removeEventListener("tinkazo:error", alError);
+    document.removeEventListener("tinkazo:numero-tarda", alTardar);
     document.removeEventListener("tinkazo:sello", alSello);
     document.removeEventListener("tinkazo:cambio-con-qr", alCambiar);
     document.removeEventListener("tinkazo:ritmo", alCambiar);
@@ -1014,7 +1014,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   addEventListener("keydown", tecla);
   volver?.addEventListener("click", salir);
 
-  /** Pasa a otra fase: la cuenta y su línea dejan su lugar a lo que sigue, con el mismo alto (los nombres no saltan). */
+  /** Pasa a otra fase: la frase de la espera deja su lugar a lo que sigue, con el mismo alto (los nombres no saltan). */
   const pasar = (a: Fase, html: string): void => {
     fase = a;
     if (a === "lanzar") {
@@ -1029,10 +1029,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     }
     if (!sigue) return;
     if (reloj && !reloj.hidden) {
-      const hueco = parseFloat(getComputedStyle(back).rowGap) || 0;
-      sigue.style.minHeight = `${reloj.offsetHeight + (debajo?.offsetHeight ?? 0) + hueco}px`;
+      sigue.style.minHeight = `${reloj.offsetHeight}px`;
       reloj.hidden = true;
-      if (debajo) debajo.hidden = true;
       // Con el número en camino, la fila de números que nacen y su contador dejan su lugar.
       back.querySelector<HTMLElement>(".espera-feed")?.setAttribute("hidden", "");
     }
@@ -1080,6 +1078,13 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     accion("fallo", String(evento.detail ?? ""), evento.accion?.texto ?? t("drawRetry"), evento.accion?.ejecutar ?? sortear, evento.segunda);
   };
   document.addEventListener("tinkazo:error", alError);
+  // El número tarda más de un intento (`draw.ts`): la sala lo lee en lugar de Ya casi. Sin reloj a la vista, es la única
+  // señal de que algo demora.
+  const alTardar = (e: Event): void => {
+    const p = fase === "sorteando" ? sigue?.querySelector<HTMLElement>(".cortina-t") : null;
+    if (p) p.textContent = String((e as CustomEvent<string>).detail ?? "");
+  };
+  document.addEventListener("tinkazo:numero-tarda", alTardar);
   // El sello entró tarde (el reintento de "Seguir sin sello", `freeze.ts`): el pie deja de decir que no se puede comprobar.
   const alSello = (): void => {
     const pie = back.querySelector<HTMLElement>(".espera-pie");
@@ -1115,7 +1120,10 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     }
     if (fase !== "cuenta" || !reloj) return;
     const s = Math.max(0, segundos());
-    reloj.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    const texto = t(claveDeLaEspera(s));
+    if (reloj.textContent !== texto) reloj.textContent = texto;
+    // Los segundos no se ven: los lee el auditor para comparar la sala con los celulares.
+    reloj.dataset.faltan = String(s);
     // Los últimos cinco segundos suben de tono, uno por uno: el pre-show sube hasta el show.
     if (s <= 5 && s !== ultimoTic) {
       ultimoTic = s;

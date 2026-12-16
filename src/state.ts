@@ -79,7 +79,7 @@ export interface Drawn {
   /**
    * El juego que de verdad contó este resultado la última vez (`playGame` en
    * src/ui/draw.ts): el elegido, o el que lo reemplazó por la cantidad de gente
-   * o por el motor de respaldo. Va a la foto para compartir (su fondo). No es
+   * o por el motor de respaldo. Es el que ve quien mira desde su celular. No es
    * parte del sorteo: no entra en el comprobante ni en el historial.
    */
   juego?: Game;

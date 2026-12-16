@@ -11,13 +11,13 @@ const normalizar = (texto) => String(texto ?? "").replace(/\s+/g, " ").trim();
 const TEXTOS = {
   es: {
     boton: /^Siguiente premio$/,
-    botonConQuedan: /^Siguiente premio \(quedan \d+\)$/,
+    botonOtroSorteo: /^Otro premio$/,
     linea: /^Sigue el lugar (\d+) de (\d+)\.$/,
     contador: /^Lugar (\d+) de (\d+)(?:\s*:|$)/,
   },
   en: {
     boton: /^Next prize$/,
-    botonConQuedan: /^Next prize \(\d+ left\)$/,
+    botonOtroSorteo: /^Another prize$/,
     linea: /^Place (\d+) of (\d+) is next\.$/,
     contador: /^Place (\d+) of (\d+)(?:\s*:|$)/,
   },
@@ -32,35 +32,35 @@ function textosDe(lang) {
 /**
  * Devuelve el lugar visible, el total y si falta mostrar alguno del mismo sello.
  * Sin contador y sin botón de lugares devuelve null. Un contador con texto que no se entiende
- * nunca da null: devuelve `ilegible: true`. Un botón sin conteo también indica que falta un lugar,
+ * nunca da null: devuelve `ilegible: true`. El botón Siguiente premio también indica que falta un lugar,
  * para no depender de que el contador se haya podido leer.
  */
 export function leerLugaresDelResultado({ contador = "", boton = "", lang } = {}) {
   const t = textosDe(lang);
   const texto = normalizar(contador);
-  const botonSinConteo = t.boton.test(normalizar(boton));
+  const botonDeLugar = t.boton.test(normalizar(boton));
   if (texto) {
     const m = t.contador.exec(texto);
     const actual = m ? Number(m[1]) : null;
     const total = m ? Number(m[2]) : null;
     const valido = actual !== null && total !== null && actual >= 1 && total >= 2 && actual <= total;
-    if (!valido) return { actual: null, total: null, pendientes: botonSinConteo, ilegible: true };
-    return { actual, total, pendientes: botonSinConteo || actual < total, ilegible: false };
+    if (!valido) return { actual: null, total: null, pendientes: botonDeLugar, ilegible: true };
+    return { actual, total, pendientes: botonDeLugar || actual < total, ilegible: false };
   }
-  if (!botonSinConteo) return null;
+  if (!botonDeLugar) return null;
   return { actual: null, total: null, pendientes: true, ilegible: false };
 }
 
 /**
- * Con lugares pendientes, el botón no lleva cuántas personas quedan y la línea anuncia
- * el siguiente lugar. Al terminar, o sin progresión, vuelve el botón con ese conteo.
+ * Con lugares pendientes, el botón dice Siguiente premio y la línea anuncia el lugar que
+ * sigue. Al terminar, o sin progresión, dice Otro premio: es otro sorteo.
  */
 export function accionDeLugaresCorrecta({ lugares, boton = "", linea = "", lang }) {
   const t = textosDe(lang);
   const b = normalizar(boton);
   const l = normalizar(linea);
   if (lugares?.ilegible) return false;
-  if (!lugares?.pendientes) return t.botonConQuedan.test(b);
+  if (!lugares?.pendientes) return t.botonOtroSorteo.test(b);
   if (!t.boton.test(b)) return false;
   const m = t.linea.exec(l);
   if (!m) return false;

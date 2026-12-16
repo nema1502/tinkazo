@@ -135,13 +135,13 @@ afterEach(() => {
 });
 
 describe("entrar al stand", () => {
-  it("el control se llama Cuántos salen, empieza en 1 y aparece cuando hay dos nombres", async () => {
+  it("el control dice Sale 1 y Salen 3, empieza en 1 y aparece cuando hay dos nombres", async () => {
     const pg = await cargar();
     arrancar(pg);
     pg.stand.entrarAlStand();
     expect(pg.modo.enStand()).toBe(true);
-    expect(el("nw-etiqueta").dataset.i).toBe("standSalen");
-    expect(el("nw-etiqueta").textContent).toBe("Cuántos salen");
+    expect(el("nw-etiqueta").dataset.i).toBe("standSaleUno");
+    expect(el("nw-etiqueta").textContent).toBe("Sale");
     expect(campo().value).toBe("1");
     // Con el cuadro vacío no hay ronda que empezar ni un control sin uso.
     expect(control().hidden).toBe(true);
@@ -175,7 +175,7 @@ describe("entrar al stand", () => {
     expect(control().hidden).toBe(false);
     expect((el("nw-mas") as HTMLButtonElement).disabled).toBe(false);
     expect(premio().value).toBe("");
-    expect(el("nw-etiqueta").dataset.i).toBe("standSalen");
+    expect(el("nw-etiqueta").dataset.i).toMatch(/^standSale/);
     // Y lo del sorteo de verdad quedó guardado tal cual.
     expect(guardado()).toEqual({ texto: OCHO, premio: "Turnos", nw: 8, modo: "turnos" });
     // El botón de empezar no se apaga por un tope de turnos: el stand no tiene orden.
@@ -232,7 +232,7 @@ describe("entrar al stand", () => {
     arrancar(pg);
     expect(pg.modo.enStand()).toBe(true);
     expect(pg.tu.modoTurnosActivo()).toBe(false);
-    expect(el("nw-etiqueta").dataset.i).toBe("standSalen");
+    expect(el("nw-etiqueta").dataset.i).toMatch(/^standSale/);
     expect(campo().value).toBe("1");
     expect(campo().disabled).toBe(false);
   });
@@ -259,11 +259,11 @@ describe("Cambiar la lista durante la cuenta", () => {
 });
 
 describe("las entradas al stand", () => {
-  it("Tengo un stand en la portada entra al modo", async () => {
+  it("Probarlo en mi stand, en la portada, entra al modo", async () => {
     const pg = await cargar("", "");
     arrancar(pg);
     const boton = document.querySelector<HTMLButtonElement>(".hero [data-entrar-stand]");
-    expect(boton?.textContent).toBe("Tengo un stand");
+    expect(boton?.textContent).toBe("Probarlo en mi stand");
     boton?.click();
     expect(pg.modo.enStand()).toBe(true);
     expect(document.body.dataset.stand).toBe("1");
@@ -377,7 +377,7 @@ describe("salir del stand con la página de verdad", () => {
     pg.g.ponerGanadores(3);
     pg.stand.entrarAlStand();
     poner(pg, OCHO);
-    (document.querySelector('#nw-atajos button[data-n="2"]') as HTMLButtonElement).click();
+    (document.querySelector('#nw-atajos button[data-n="5"]') as HTMLButtonElement).click();
     await salir(pg, false);
 
     const nueva = await cargar();
@@ -386,8 +386,8 @@ describe("salir del stand con la página de verdad", () => {
     expect(cuadro().value).toBe(CINCO);
     expect(premio().value).toBe("Termo");
     expect(campo().value).toBe("3");
-    expect(el("nw-etiqueta").dataset.i).toBe("winners");
-    expect(el("nw-etiqueta").textContent).toBe("Cuántos ganan");
+    expect(el("nw-etiqueta").dataset.i).toMatch(/^winners/);
+    expect(el("nw-etiqueta").textContent).toMatch(/^Ganan?$/);
     expect(el("nw-valor").textContent).toBe("3");
   });
 
@@ -402,7 +402,7 @@ describe("salir del stand con la página de verdad", () => {
     const nueva = await cargar();
     arrancar(nueva);
     expect(campo().value).toBe("3");
-    expect(el("nw-etiqueta").dataset.i).toBe("winners");
+    expect(el("nw-etiqueta").dataset.i).toMatch(/^winners/);
     expect(cuadro().value).toBe("");
   });
 
@@ -422,7 +422,7 @@ describe("salir del stand con la página de verdad", () => {
     expect(cuadro().value).toBe(CINCO);
     expect(campo().value).toBe("5");
     expect(campo().disabled).toBe(true);
-    expect(el("nw-etiqueta").dataset.i).toBe("turnsCount");
+    expect(el("ganadores-control").style.display).toBe("none");
   });
 
   it("con Llevar esta lista: la lista es la del stand y el premio y Cuántos ganan son los de siempre", async () => {
@@ -433,7 +433,7 @@ describe("salir del stand con la página de verdad", () => {
     pg.g.ponerGanadores(3);
     pg.stand.entrarAlStand();
     poner(pg, OCHO);
-    (document.querySelector('#nw-atajos button[data-n="2"]') as HTMLButtonElement).click();
+    (document.querySelector('#nw-atajos button[data-n="5"]') as HTMLButtonElement).click();
     await salir(pg, true);
     expect(sessionStorage.getItem(CLAVE_LISTA)).toBe(OCHO);
 
@@ -443,7 +443,7 @@ describe("salir del stand con la página de verdad", () => {
     expect(cuadro().value).toBe(OCHO);
     expect(premio().value).toBe("Termo");
     expect(campo().value).toBe("3");
-    expect(el("nw-etiqueta").dataset.i).toBe("winners");
+    expect(el("nw-etiqueta").dataset.i).toMatch(/^winners/);
     expect(sessionStorage.getItem(CLAVE_LISTA)).toBeNull();
   });
 

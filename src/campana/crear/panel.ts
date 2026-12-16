@@ -4,6 +4,7 @@
  * en un servidor: lo cargado vive en este navegador, y la activación es de Tinkazo.
  */
 
+import { equiposActivo } from "../../equipos/bandera";
 import type { Lang } from "../../idioma";
 import { network } from "../../stellar/config";
 import type { ValidacionDeCampana } from "../../sala/validar-campana";
@@ -12,7 +13,7 @@ import { fechaTexto, horaTexto, premiosTexto, textoDelPremio } from "../formato"
 import type { Bilingue, ColorDeCampana, TipoDePaso } from "../modelo";
 import { direccionDelPanel } from "../direccion-del-panel";
 import { sustituir } from "../sustituir";
-import type { TarjetaDeCampana } from "../tarjeta-para-compartir";
+import type { DatosDeLaFotoDeCampana } from "../foto-de-campana";
 import { PANTALLAS, VISTA_LISTA, VISTA_PREVIA, type MensajeDeVista, type PantallaDeVista } from "../vista-protocolo";
 import {
   armarCampana,
@@ -62,6 +63,7 @@ import {
 } from "./modo";
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
 import { textosDeLaTarjeta } from "./tarjeta";
+import type { ParaCompartir } from "../../ui/pantalla-compartir";
 
 /** Lo que la página necesita de afuera: todo se inyecta para probarla sin navegador de verdad. */
 export interface DepsDelCreador {
@@ -85,14 +87,13 @@ export interface DepsDelCreador {
   /** Compartir un archivo con la hoja del sistema, si el navegador sabe hacerlo. */
   compartir: { puede: (archivo: File) => boolean; enviar: (archivo: File) => Promise<boolean> } | null;
   /**
-   * La tarjeta para compartir la campaña en redes antes del evento (`../tarjeta-para-compartir.ts`): la dibuja como imagen, o
-   * null si el navegador no puede, y la baja cuando el navegador no comparte. `enLaCompu` dice si la página está en una compu
-   * (`esCompu`): ahí el botón dice Bajar tarjeta y la baja directo. Sin esto, el último paso no la ofrece.
+   * La foto para anunciar la campaña antes del evento (`../foto-de-campana.ts`): `dibujar` la arma, cuadrada para el chat o vertical
+   * para historias (null si el navegador no puede), y `abrir` muestra la pantalla de compartir, la misma del resultado de un sorteo.
+   * Sin esto, el último paso no la ofrece.
    */
-  tarjeta?: {
-    dibujar: (datos: TarjetaDeCampana) => Promise<Blob | null>;
-    bajar: (nombre: string, imagen: Blob) => void;
-    enLaCompu?: () => boolean;
+  foto?: {
+    dibujar: (datos: DatosDeLaFotoDeCampana, forma: "cuadrada" | "vertical") => Promise<Blob | null>;
+    abrir: (c: { titulo: string } & ParaCompartir) => Promise<void>;
   };
   costo: (idioma: Lang) => string | null;
   /**
@@ -245,15 +246,6 @@ const CORREO_DE_CONTACTO = "hola@tinkazo.app";
 /** El panel de quien organiza en el modo oficial, donde está Tus campañas: la misma dirección a la que lleva Activar mi campaña. */
 export const DIRECCION_DE_TUS_CAMPANAS = "/?campana&red=oficial";
 const MS_DE_ESPERA_PARA_GUARDAR = 300;
-/** Lo que dura el aviso de la tarjeta recién bajada en la barra de abajo. */
-const MS_DEL_AVISO_DE_LA_TARJETA = 4000;
-/** Lo más que queda ocupado el botón de la tarjeta con la hoja de compartir abierta: después se suelta. */
-const MS_TOPE_DE_LA_HOJA = 20_000;
-/**
- * Lo más que se espera el dibujo de la tarjeta: tarda menos de un segundo, y unos pocos la primera vez en un celular lento. Si no
- * llega en este tiempo, la barra dice que algo no salió y el botón se suelta.
- */
-const MS_TOPE_DEL_DIBUJO = 60_000;
 const FONDO_CLARO = "#ffffff";
 const FONDO_OSCURO = "#1b1530";
 
@@ -271,17 +263,6 @@ function leerDelAlmacen(almacen: Storage | null): FormularioDeCampana | null {
   } catch {
     return null;
   }
-}
-
-/**
- * Si, cuando compartir falla, la tarjeta se baja igual: sí, salvo que la persona haya cerrado la hoja (AbortError) o que ya
- * hubiera una hoja abierta (InvalidStateError, que el candado del botón evita). Con cualquier otro error se baja: el navegador
- * no deja (NotAllowedError), no puede con el archivo (TypeError), el destino falló (DataError, en Chrome de Android) o un
- * navegador de una app tira un error con otro nombre.
- */
-export function seBajaTrasFallar(e: unknown): boolean {
-  const nombre = typeof e === "object" && e !== null ? (e as { name?: unknown }).name : undefined;
-  return nombre !== "AbortError" && nombre !== "InvalidStateError";
 }
 
 export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador {
@@ -378,32 +359,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let pendienteDeGuardar = false;
   let desmontado = false;
   /**
-   * La tarjeta para compartir ya pedida, con los textos que la dibujaron: se empieza a dibujar al llegar al último paso, y
-   * Compartir tarjeta usa esa misma mientras nada cambie. Así la hoja de compartir sale enseguida del toque, que el navegador
-   * exige para abrirla.
+   * La foto cuadrada ya pedida, con los textos que la dibujaron: se empieza a dibujar al llegar al último paso, y Compartir usa esa
+   * misma mientras nada cambie. Así la pantalla abre con la foto puesta.
    */
-  let tarjetaPedida: { clave: string; png: Promise<Blob | null> } | null = null;
-  /** Si el botón de Compartir tarjeta (o Bajar tarjeta) está ocupado: mientras tanto otro toque no hace nada. */
-  let compartiendoTarjeta = false;
-  /**
-   * Los intentos de compartir la tarjeta: cuántos empezaron (el número del último) y cuáles siguen en curso. Un intento sigue en
-   * curso hasta que termina, aunque su botón ya se haya soltado: con la hoja de compartir abierta, el resultado llega cuando llega.
-   */
-  let intentosDeLaTarjeta = 0;
-  const intentosEnCurso = new Set<number>();
-  /**
-   * El número del último intento que entregó la tarjeta, compartiéndola o bajándola. Un intento que la entregó no la baja otra
-   * vez, y uno más viejo que falla después tampoco.
-   */
-  let ultimaEntrega = 0;
-  /** Cómo soltar el botón del intento que lo tiene ocupado: al desmontar se suelta, con sus relojes y su oyente. */
-  let soltarIntento: (() => void) | null = null;
-  /**
-   * Si la barra dice que la tarjeta se bajó: es la línea de la barra durante unos segundos, como un error, y después vuelve la de
-   * siempre. Cualquier cambio la saca antes.
-   */
-  let tarjetaBajada = false;
-  let cancelarAvisoDeLaTarjeta: (() => void) | null = null;
+  let fotoPedida: { clave: string; png: Promise<Blob | null> } | null = null;
   /** Si los enlaces a Tus campañas se muestran: desde el principio, o cuando la sala dice que tiene la función. */
   let tusHay = deps.tusDisponible === undefined;
 
@@ -821,6 +780,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     b.append(colores);
     if (f.nombre === "" && f.logo === null && f.monto === null && f.pasos.length === 0 && f.origen === null) {
       b.append(boton(tx("ccYaTenes"), "ccp-enlace ccp-ya-tengo", () => entradaDeArchivo.click(), "ccp-ya-tengo"));
+      // El registro de equipos con cupón no es una campaña: abre la herramienta con su panel a la vista (ui/equipos-sala.ts).
+      if (equiposActivo()) {
+        const equipos = el("a", "ccp-secundario ccp-equipos", tx("ccEquipos"));
+        equipos.id = "btn-equipos";
+        equipos.href = "/?equipos#sortear";
+        b.append(equipos);
+      }
       // Quien llega a otra compu: sus campañas ya activadas se piden desde el panel, con la misma cuenta.
       if (tusHay) b.append(enlaceDeTusCampanas("ccp-enlace ccp-tus", "ccp-tus"));
     }
@@ -1153,7 +1119,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const idioma = deps.idioma();
     const t = instantesDe(f);
     const nombre = el("div", "ccp-resumen ccp-resumen-marca");
-    // El logo y el nombre van juntos: si al lado no entra el botón de la tarjeta, el que pasa abajo es el botón.
+    // El logo y el nombre van juntos: si al lado no entra el botón de compartir, el que pasa abajo es el botón.
     const marca = el("span", "ccp-marca");
     if (f.logo) {
       const logo = el("img", "ccp-logo-chico");
@@ -1163,17 +1129,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
     marca.append(el("strong", "", f.nombre.trim()));
     nombre.append(marca);
-    // La tarjeta para anunciar la campaña en redes, secundaria y en el renglón de la marca: se ve sin bajar, también en una laptop
-    // de 768 de alto, y la barra de abajo sigue con su única acción principal. Se empieza a dibujar ya, para que el toque la comparta.
-    // En una compu se baja directo y el botón lo dice: se decide al pintar el paso, y el toque hace lo que dice el botón.
-    if (deps.tarjeta) {
-      const bajar = deps.tarjeta.enLaCompu?.() === true;
-      const rotulo = tx(bajar ? "ccBajarTarjeta" : "ccCompartirTarjeta");
-      const botonDeLaTarjeta = boton(rotulo, "ccp-secundario ccp-tarjeta", () => void compartirTarjeta(bajar), "ccp-tarjeta");
-      ponerOcupado(botonDeLaTarjeta, compartiendoTarjeta);
-      nombre.append(botonDeLaTarjeta);
-      const datos = datosDeLaTarjeta();
-      if (datos) void pngDeLaTarjeta(datos);
+    // Compartir la campaña para anunciarla, secundario y en el renglón de la marca: se ve sin bajar, también en una laptop de 768 de
+    // alto, y la barra de abajo sigue con su única acción principal. La foto se empieza a dibujar ya.
+    if (deps.foto) {
+      nombre.append(boton(tx("ccCompartirFoto"), "ccp-secundario ccp-foto", () => void compartirLaCampana(), "ccp-foto"));
+      const datos = datosDeLaFoto();
+      if (datos) void fotoCuadrada(datos);
     }
     const premio = el("div", "ccp-resumen");
     if (f.premioEnMano !== undefined) {
@@ -1263,7 +1224,6 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function mostrar(falta: Falta): void {
     if (falta.paso !== f.paso) cambiar({ t: "ir", paso: falta.paso });
     faltaVisible = falta;
-    sacarAvisoDeLaTarjeta();
     if (falta.paso === 4) revisados = new Set(f.pasos.map((_, i) => i));
     pintarPaso();
     pintarAccion();
@@ -1320,7 +1280,6 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     deps.descargar(nombre, contenidoDelArchivo(hecho.archivo));
     descargada = nombre;
     faltaVisible = null;
-    sacarAvisoDeLaTarjeta();
     pintarAccion();
   }
 
@@ -1336,13 +1295,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
   }
 
-  /* --- la tarjeta para compartir --- */
+  /* --- la foto para anunciarla --- */
 
   /**
-   * Lo que dice la tarjeta, en el idioma de la página: la campaña tal como se activa (el lugar y el premio escrito en ese idioma,
+   * Lo que dice la foto, en el idioma de la página: la campaña tal como se activa (el lugar y el premio escrito en ese idioma,
    * como los ve la gente al escanear). Null si todavía falta algo.
    */
-  function datosDeLaTarjeta(hecho = armadoDeAhora()): TarjetaDeCampana | null {
+  function datosDeLaFoto(hecho = armadoDeAhora()): DatosDeLaFotoDeCampana | null {
     const t = instantesDe(f);
     if (!hecho || !t) return null;
     const { lugar, premio_en_mano: premioEnMano } = hecho.archivo as { lugar: Bilingue; premio_en_mano?: Bilingue };
@@ -1351,169 +1310,51 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   /**
-   * La imagen de la tarjeta con estos textos: la que ya se pidió si no cambió nada, o una nueva. Null si no salió, y lo que no
-   * salió no se recuerda: el próximo toque la vuelve a pedir.
+   * La cuadrada con estos textos: la que ya se pidió si no cambió nada, o una nueva. Null si no salió, y lo que no salió no se
+   * recuerda: el próximo toque la vuelve a pedir.
    */
-  function pngDeLaTarjeta(datos: TarjetaDeCampana): Promise<Blob | null> {
+  function fotoCuadrada(datos: DatosDeLaFotoDeCampana): Promise<Blob | null> {
     const clave = JSON.stringify(datos);
-    if (tarjetaPedida?.clave === clave) return tarjetaPedida.png;
+    if (fotoPedida?.clave === clave) return fotoPedida.png;
     const pedida: { clave: string; png: Promise<Blob | null> } = { clave, png: Promise.resolve(null) };
-    pedida.png = (deps.tarjeta?.dibujar(datos) ?? Promise.resolve(null))
+    pedida.png = (deps.foto?.dibujar(datos, "cuadrada") ?? Promise.resolve(null))
       .catch(() => null)
       .then((png) => {
-        if (!png && tarjetaPedida === pedida) tarjetaPedida = null;
+        if (!png && fotoPedida === pedida) fotoPedida = null;
         return png;
       });
-    tarjetaPedida = pedida;
+    fotoPedida = pedida;
     return pedida.png;
   }
 
-  /** El botón de la tarjeta ocupado (con aria-busy) y apagado, o libre. */
-  function ponerOcupado(b: HTMLButtonElement, ocupado: boolean): void {
-    b.disabled = ocupado;
-    if (ocupado) b.setAttribute("aria-busy", "true");
-    else b.removeAttribute("aria-busy");
-  }
-
   /**
-   * Compartir tarjeta (o Bajar tarjeta): mientras corre, el botón queda ocupado y apagado y otro toque no hace nada, así un toque
-   * doble no comparte ni baja dos veces. Primero se espera la imagen: si no sale, o si no llega en 60 segundos, la barra dice que
-   * algo no salió. Con la imagen, se comparte con la hoja del sistema, o se baja si el navegador no comparte imágenes, en una compu
-   * (`bajar`, Bajar tarjeta), o si compartir falla con un error que no sea cerrar la hoja (`seBajaTrasFallar`). Con la hoja
-   * abierta, el botón se suelta a los 20 segundos o cuando la página vuelve a la vista, lo que pase primero: así no queda trabado
-   * si compartir no termina nunca. Soltar el botón solo lo deja tocable de nuevo: si compartir falla después, la tarjeta se baja
-   * igual, salvo que este intento u otro más nuevo ya la haya entregado (`ultimaEntrega`), que haya uno más nuevo en curso o que
-   * la página ya no esté. El botón se suelta también al terminar, y con él vuelve el foco, si estaba ahí.
+   * Compartir la campaña: abre la pantalla de compartir con sus dos fotos y su línea. No lleva enlace: el del lugar vence a los pocos
+   * minutos a propósito, y mandarlo sería prometer que desde ahí alguien se puede anotar. Con algo que falta, lleva a ese paso.
    */
-  async function compartirTarjeta(bajar: boolean): Promise<void> {
-    if (compartiendoTarjeta) return;
+  async function compartirLaCampana(): Promise<void> {
     const primera = faltasDe()[0];
     if (primera) return mostrar(primera);
     const hecho = armadoDeAhora();
-    const datos = datosDeLaTarjeta(hecho);
+    const datos = datosDeLaFoto(hecho);
     const evento = hecho?.archivo.evento;
-    const tarjeta = deps.tarjeta;
-    if (!datos || !tarjeta || typeof evento !== "string") return;
-    // El botón se busca siempre dentro de este armador: nunca el de otro montado en la misma página.
-    const botonDeLaTarjeta = (): HTMLButtonElement | null => (desmontado ? null : raiz.querySelector<HTMLButtonElement>("#ccp-tarjeta"));
-    const conFoco = document.activeElement !== null && document.activeElement === botonDeLaTarjeta();
-    const ocupar = (ocupado: boolean): void => {
-      compartiendoTarjeta = ocupado;
-      const b = botonDeLaTarjeta();
-      if (b) ponerOcupado(b, ocupado);
-    };
-    const intento = ++intentosDeLaTarjeta;
-    intentosEnCurso.add(intento);
-    // Si el botón de este intento ya se soltó. Sus relojes se cancelan al soltarlo.
-    let suelto = false;
-    const relojes: Array<() => void> = [];
-    const alVolver = (): void => {
-      if (document.visibilityState === "visible") soltar();
-    };
-    function soltar(): void {
-      if (suelto) return;
-      suelto = true;
-      if (soltarIntento === soltar) soltarIntento = null;
-      for (const cancelar of relojes) cancelar();
-      document.removeEventListener("visibilitychange", alVolver);
-      ocupar(false);
-      if (conFoco) botonDeLaTarjeta()?.focus();
-    }
-    /** Marca que este intento entregó la tarjeta. */
-    const entregada = (): void => {
-      ultimaEntrega = Math.max(ultimaEntrega, intento);
-    };
-    /**
-     * Baja la tarjeta y avisa. No si este intento u otro más nuevo ya la entregó, si hay uno más nuevo en curso o si la página ya
-     * no está.
-     */
-    const entregar = (archivo: File): void => {
-      if (ultimaEntrega >= intento || desmontado || [...intentosEnCurso].some((otro) => otro > intento)) return;
-      if (bajarLaTarjeta(tarjeta, archivo)) entregada();
-    };
-    ocupar(true);
-    soltarIntento = soltar;
+    const foto = deps.foto;
+    if (!datos || !foto || typeof evento !== "string") return;
+    const cuadrada = fotoCuadrada(datos);
     try {
-      const png = await new Promise<Blob | null>((resolver) => {
-        const enEspera = pngDeLaTarjeta(datos);
-        const cancelar = deps.esperar(() => {
-          // El dibujo quedó colgado: se olvida, así Probá de nuevo lo pide otra vez de verdad y no espera el mismo.
-          if (tarjetaPedida?.png === enEspera) tarjetaPedida = null;
-          resolver(null);
-        }, MS_TOPE_DEL_DIBUJO);
-        relojes.push(cancelar);
-        enEspera.then(
-          (imagen) => {
-            cancelar();
-            resolver(imagen);
-          },
-          () => {
-            cancelar();
-            resolver(null);
-          },
-        );
+      await foto.abrir({
+        titulo: tx("ccCompartirFoto"),
+        mensaje: fmt("ccMensaje", { marca: datos.empresa.nombre }),
+        enlace: "",
+        archivo: evento,
+        // La que se manda y la que se baja son la misma: ninguna lleva QR.
+        fotos: async () => {
+          const [png, historia] = await Promise.all([cuadrada, foto.dibujar(datos, "vertical").catch(() => null)]);
+          return { mandar: png, bajar: png, historia };
+        },
       });
-      if (desmontado) return;
-      if (!png) return mostrar({ paso: 6, clave: "ccNoSalio" });
-      const archivo = new File([png], `${evento}.png`, { type: "image/png" });
-      let puede = false;
-      try {
-        puede = !bajar && deps.compartir?.puede(archivo) === true;
-      } catch {
-        puede = false;
-      }
-      if (!puede || !deps.compartir) return entregar(archivo);
-      // La hoja de compartir: desde que se abre corren el tope de 20 segundos y la vuelta a la vista.
-      relojes.push(deps.esperar(soltar, MS_TOPE_DE_LA_HOJA));
-      document.addEventListener("visibilitychange", alVolver);
-      try {
-        await deps.compartir.enviar(archivo);
-        entregada();
-      } catch (e) {
-        if (seBajaTrasFallar(e)) entregar(archivo);
-      }
-    } finally {
-      intentosEnCurso.delete(intento);
-      soltar();
-    }
-  }
-
-  /**
-   * Baja la tarjeta y la barra lo dice. Si bajarla falla, la barra dice el error de siempre, así nadie queda sin tarjeta y sin
-   * señal. Devuelve si se bajó.
-   */
-  function bajarLaTarjeta(tarjeta: NonNullable<DepsDelCreador["tarjeta"]>, archivo: File): boolean {
-    try {
-      tarjeta.bajar(archivo.name, archivo);
     } catch {
       if (!desmontado) mostrar({ paso: 6, clave: "ccNoSalio" });
-      return false;
     }
-    if (!desmontado) avisarTarjetaBajada();
-    return true;
-  }
-
-  /**
-   * La barra dice que la tarjeta se bajó, unos segundos: al compartirla no hace falta, la hoja del sistema ya es la señal. El
-   * error que hubiera de antes se va, así no conviven un error y el aviso.
-   */
-  function avisarTarjetaBajada(): void {
-    sacarAvisoDeLaTarjeta();
-    faltaVisible = null;
-    tarjetaBajada = true;
-    pintarAccion();
-    cancelarAvisoDeLaTarjeta = deps.esperar(() => {
-      cancelarAvisoDeLaTarjeta = null;
-      tarjetaBajada = false;
-      if (!desmontado) pintarAccion();
-    }, MS_DEL_AVISO_DE_LA_TARJETA);
-  }
-
-  /** Saca el aviso de la tarjeta bajada sin dibujar nada: quien llama dibuja después. */
-  function sacarAvisoDeLaTarjeta(): void {
-    cancelarAvisoDeLaTarjeta?.();
-    cancelarAvisoDeLaTarjeta = null;
-    tarjetaBajada = false;
   }
 
   function enlaceDeCorreo(): string {
@@ -1626,14 +1467,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     }
     if (ajustoGanan) dicho.push({ texto: tx("ccAjustoGananDolares"), error: false });
     if (aviso) dicho.push({ texto: aviso, error: false });
-    if (tarjetaBajada) dicho.push({ texto: tx("ccTarjetaBajada"), error: false });
     if (f.paso === 6) {
       const armado = armadoDeAhora();
       const t = instantesDe(f);
       if (armado && cambioUnaActivada(f, armado.archivo)) dicho.push({ texto: tx("ccCambiaste"), error: false });
       // Una sola línea en el último paso: qué falta para que esté activa, y después de bajarla qué hacer con ella.
-      // Si hay un error a la vista, o el aviso de la tarjeta recién bajada, esa es la línea: no se le suma otra.
-      const hayError = dicho.some((d) => d.error) || tarjetaBajada;
+      // Si hay un error a la vista, esa es la línea: no se le suma otra.
+      const hayError = dicho.some((d) => d.error);
       if (!hayError && descargada) dicho.push({ texto: tx("ccDescargada"), error: false });
       else if (!hayError && t) {
         const clave = puedeActivar() ? "ccListoLineaActivar" : "ccListoLinea";
@@ -1913,7 +1753,6 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (a.t !== "seguir" && a.t !== "ir") descargada = null;
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;
     faltaVisible = null;
-    sacarAvisoDeLaTarjeta();
     aviso = a.t === "fecha" && f.abre !== antes.abre ? fmt("ccHoraAjustada", { hora: f.abre }) : "";
     if (a.t !== "ir") guardarPronto();
     agendarEnvio();
@@ -1955,8 +1794,6 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     desmontar: () => {
       guardarYa();
       desmontado = true;
-      sacarAvisoDeLaTarjeta();
-      soltarIntento?.();
       window.removeEventListener("pagehide", guardarYa);
       document.removeEventListener("visibilitychange", alOcultar);
       document.removeEventListener("keydown", alTocarTecla);

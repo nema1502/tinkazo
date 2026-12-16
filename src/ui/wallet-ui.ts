@@ -1559,8 +1559,7 @@ function showModal(
   const foot = document.createElement("div");
   foot.className = "login-foot";
   foot.innerHTML =
-    `<span class="login-by">${SHIELD}${esc(t("loginProtected"))} <b>Pollar</b></span>` +
-    `<details><summary>${esc(t("loginWhoKey"))}</summary><p>${esc(t("byPollar"))}</p></details>`;
+    `<details><summary><span class="login-by">${SHIELD}${esc(t("loginProtected"))} <b>Pollar</b></span></summary><p>${esc(t("byPollar"))}</p></details>`;
 
   card.append(close, body, foot);
   back.appendChild(card);
@@ -1574,9 +1573,12 @@ function showModal(
     h.innerHTML = `<span class="login-logo">${LLAMA}</span>`;
     const h3 = document.createElement("h3");
     h3.textContent = title;
-    const p = document.createElement("p");
-    p.append(...lead);
-    h.append(h3, p);
+    h.append(h3);
+    if (lead.length) {
+      const p = document.createElement("p");
+      p.append(...lead);
+      h.append(p);
+    }
     body.appendChild(h);
   }
 
@@ -1609,11 +1611,20 @@ function showModal(
    */
   function home(mail = "", otrasAbiertas = pedido.otras === true): void {
     body.replaceChildren();
-    head("Tinkazo", [pedido.motivo ?? t("loginTitle")]);
+    head(pedido.motivo ?? t("loginTitle"), []);
     const conGoogle = options.find((o) => o.pick === "google");
     const otras = options.filter((o) => o !== conGoogle);
     if (conGoogle && !enNavegadorDeApp()) googlePrimero(conGoogle, otras, mail, otrasAbiertas);
     else comoAntes(conGoogle, otras, mail);
+    // Los términos se aceptan una sola vez, acá: debajo del botón de Google o, sin él, al final. En Prueba no hay nada que aceptar.
+    if (network.name === "mainnet") {
+      const terminos = document.createElement("p");
+      terminos.className = "login-terminos";
+      terminos.innerHTML = t("entrarTerminos");
+      const google = body.querySelector(".login-google");
+      if (google) google.after(terminos);
+      else body.appendChild(terminos);
+    }
     if (extras.practicar) body.appendChild(practicarSinCuenta());
   }
 

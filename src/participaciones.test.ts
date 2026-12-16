@@ -543,8 +543,6 @@ describe("los textos no mienten: personas y participaciones", () => {
 
   it("una lista común se lee como siempre: con las participaciones iguales, nada nuevo se agrega", () => {
     expect(T.es.sellarResumen(150, 100, "Termo", 150)).toBe(T.es.sellarResumen(150, 100, "Termo"));
-    expect(T.es.summary("Ana", 12, "Pizza", "https://tinkazo.app/x", false, undefined, 12)).toBe(T.es.summary("Ana", 12, "Pizza", "https://tinkazo.app/x", false));
-    expect(T.es.tellBody("Ana", "Pizza", 12, "https://tinkazo.app/x", false, false, 12)).toBe(T.es.tellBody("Ana", "Pizza", 12, "https://tinkazo.app/x", false, false));
     const deSiempre = T.es.rules({ ...base, raffleId: "12" });
     expect(T.es.rules({ ...base, raffleId: "12", entries: base.count })).toBe(deSiempre);
     expect(T.en.rules({ ...base, entries: base.count })).toBe(T.en.rules(base));
@@ -570,17 +568,10 @@ describe("los textos no mienten: personas y participaciones", () => {
     expect(T.en.rules({ ...base, entries: 5 })).toContain("Entries are not sold");
   });
 
-  it("los mensajes dicen las dos cuentas: «entre 5 participaciones de 2 personas»", () => {
-    expect(T.es.summary("Ana", 5, "Pizza", "https://tinkazo.app/x", false, false, 2)).toContain("entre 5 participaciones de 2 personas");
-    expect(T.es.tellBody("Ana", "Pizza", 5, "https://tinkazo.app/x", false, false, 2)).toContain("entre 5 participaciones de 2 personas");
-    expect(T.en.summary("Ana", 5, "Pizza", "https://tinkazo.app/x", false, false, 2)).toContain("out of 5 entries from 2 people");
-    expect(T.en.tellBody("Ana", "Pizza", 5, "https://tinkazo.app/x", false, false, 2)).toContain("5 entries from 2 people");
-  });
-
   it("las cuentas de la lista y del sello dicen las dos cosas", () => {
-    expect(T.es.listaCuentaPart(2, 5)).toBe("Lista de 2 personas, 5 participaciones");
-    expect(T.es.listaCuentaPart(1, 3)).toBe("Lista de 1 persona, 3 participaciones");
-    expect(T.en.listaCuentaPart(2, 5)).toBe("List of 2 people, 5 entries");
+    expect(T.es.listaCuentaPart(2, 5)).toBe("2 personas, 5 participaciones");
+    expect(T.es.listaCuentaPart(1, 3)).toBe("1 persona, 3 participaciones");
+    expect(T.en.listaCuentaPart(2, 5)).toBe("2 people, 5 entries");
     expect(T.es.kEntriesDe(2)).toBe("participaciones de 2 personas");
     expect(T.en.kEntriesDe(1)).toBe("entries from 1 person");
   });
