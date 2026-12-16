@@ -40,7 +40,7 @@ export const CODIGOS = {
   "SELLO-01": { clase: "grave", claves: ["grabNoCoincide"] },
   "SELLO-02": { clase: "grave", claves: ["invalidSignature", "badSig"] },
   "SELLO-03": { clase: "nuestro", claves: ["notFound"] },
-  "SELLO-04": { clase: "nuestro", claves: ["roundTooSoon", "roundTooFar", "selloTarde"] },
+  "SELLO-04": { clase: "nuestro", claves: ["roundTooSoon", "roundTooSoonHora", "roundTooFar", "selloTarde"] },
   "SELLO-05": { clase: "pasajero", claves: ["unconfirmed", "drawSinConfirmar"] },
   "SELLO-06": { clase: "pasajero", claves: ["roundNotReady", "drandDown"] },
   "SELLO-07": { clase: "nuestro", claves: ["metaTooLong", "tooFewEntries", "badWinnerCount", "badWinnerCountViejo"] },
