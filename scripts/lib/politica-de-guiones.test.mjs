@@ -37,14 +37,15 @@ const leer = (ruta) => readFileSync(join(raiz, ruta), "utf8");
 const PAGINAS_DE_LA_RAIZ = readdirSync(raiz).filter((f) => f.endsWith(".html"));
 const PAGINAS_DE_PUBLIC = readdirSync(join(raiz, "public")).filter((f) => f.endsWith(".html"));
 
-/** Lo que el botón de Google suma a la política general, solo en las páginas de las campañas. */
+/** Lo que el botón de Google suma a la política general, solo en las páginas que lo muestran. */
 const LO_DE_GOOGLE = {
   "script-src": ["https://accounts.google.com/gsi/client"],
   "style-src": ["https://accounts.google.com/gsi/style"],
   "connect-src": ["https://accounts.google.com/gsi/"],
   "frame-src": ["https://accounts.google.com/gsi/"],
 };
-const PAGINAS_DE_LAS_CAMPANAS = ["/participar.html", "/crear-campana.html"];
+/** La herramienta, donde quien organiza confirma su cuenta para preparar su aparato, y las dos páginas de las campañas. */
+const PAGINAS_CON_GOOGLE = ["/", "/index.html", "/participar.html", "/crear-campana.html"];
 
 describe("rutaDeVercel: el source de vercel.json como lo compila Vercel", () => {
   it("texto, grupos y parámetros, estricto y sin barra opcional al final", () => {
@@ -59,9 +60,9 @@ describe("rutaDeVercel: el source de vercel.json como lo compila Vercel", () => 
   });
 
   it("las miradas adelante dejan afuera las rutas que nombran", () => {
-    const general = rutaDeVercel("/((?!(?:participar|crear-campana)\\.html$).*)");
-    for (const r of ["/", "/index.html", "/juegos.html", "/c/abc", "/assets/a.js", "/participar.html.map"]) expect(general.test(r), r).toBe(true);
-    for (const r of ["/participar.html", "/crear-campana.html"]) expect(general.test(r), r).toBe(false);
+    const general = rutaDeVercel("/((?!$|(?:index|participar|crear-campana)\\.html$).*)");
+    for (const r of ["/juegos.html", "/c/abc", "/prueba/llave/index.html", "/assets/a.js", "/participar.html.map"]) expect(general.test(r), r).toBe(true);
+    for (const r of ["/", "/index.html", "/participar.html", "/crear-campana.html"]) expect(general.test(r), r).toBe(false);
   });
 
   it("lo que esta lectura no entiende lanza, en lugar de adivinar", () => {
@@ -226,21 +227,27 @@ describe("la política de vercel.json", () => {
     for (const { source, politica } of todasLasPoliticas(vercel)) expect(directivas(politica).get("script-src"), source).toContain(hash);
   });
 
-  it("las páginas de las campañas repiten la general y suman solo lo del botón de Google", () => {
-    const general = directivas(politicasDe(vercel, "/")[0]);
-    for (const r of PAGINAS_DE_LAS_CAMPANAS) {
-      const campana = directivas(politicasDe(vercel, r)[0]);
+  it("la herramienta y las páginas de las campañas repiten la general y suman solo lo del botón de Google", () => {
+    const general = directivas(politicasDe(vercel, "/juegos.html")[0]);
+    for (const r of PAGINAS_CON_GOOGLE) {
+      const conGoogle = directivas(politicasDe(vercel, r)[0]);
       const esperadas = new Set([...general.keys(), ...Object.keys(LO_DE_GOOGLE)]);
-      expect([...campana.keys()].sort(), r).toEqual([...esperadas].sort());
-      for (const nombre of esperadas) expect(campana.get(nombre), `${r} ${nombre}`).toEqual([...(general.get(nombre) ?? []), ...(LO_DE_GOOGLE[nombre] ?? [])]);
+      expect([...conGoogle.keys()].sort(), r).toEqual([...esperadas].sort());
+      for (const nombre of esperadas) expect(conGoogle.get(nombre), `${r} ${nombre}`).toEqual([...(general.get(nombre) ?? []), ...(LO_DE_GOOGLE[nombre] ?? [])]);
     }
   });
 
-  it("Google solo entra en las páginas de las campañas, que son las que bajan su botón", () => {
+  it("Google solo entra en la herramienta y en las páginas de las campañas, que son las que bajan su botón", () => {
     for (const r of rutas) {
       const conGoogle = politicasDe(vercel, r)[0].includes("accounts.google.com");
-      expect(conGoogle, r).toBe(PAGINAS_DE_LAS_CAMPANAS.includes(r));
+      expect(conGoogle, r).toBe(PAGINAS_CON_GOOGLE.includes(r));
     }
+  });
+
+  it("la llave de quien organiza vive solo en la herramienta: ninguna otra página sin Google arma la cuenta", () => {
+    // La herramienta es index.html con src/main.ts. Si otra página pasa a traerlo, tiene que sumar el botón de Google.
+    for (const f of PAGINAS_DE_LA_RAIZ) if (leer(f).includes('src="/src/main.ts"')) expect(PAGINAS_CON_GOOGLE, f).toContain(`/${f}`);
+    expect(leer("src/llave/ingreso.ts")).toContain("cargarElGuionDeGoogle");
   });
 
   it("una variable del armado con la dirección de un servicio que la política no deja usar frena el armado, sin decir su valor", () => {
@@ -331,9 +338,16 @@ describe("los orígenes del código y la política", () => {
     expect(
       nuevas,
       "Un origen nuevo apareció en el código. Si el sitio lo carga (fetch, WebSocket, <img>, un guion, un marco), sumalo a la " +
-        "directiva que corresponde de las dos políticas de vercel.json. Si es solo un enlace o un texto, sumalo a " +
+        "directiva que corresponde de cada política de vercel.json. Si es solo un enlace o un texto, sumalo a " +
         "ORIGENES_QUE_NO_SE_CARGAN en scripts/lib/politica-de-guiones.mjs, con el motivo.",
     ).toEqual([]);
+  });
+
+  it("el control de las direcciones no cuenta las políticas de vercel.json: son más de dos y las nombra todas", () => {
+    expect(todasLasPoliticas(vercel).length).toBeGreaterThan(2);
+    const control = leer("scripts/check-politica-de-guiones.mjs");
+    expect(control).not.toMatch(/las dos políticas/);
+    expect(control).toContain("de cada política de vercel.json (la general y las dos con el botón de Google)");
   });
 
   it("cada lugar que nombra la política lo usa algo: el código, el kit de cuentas o el botón de Google", () => {

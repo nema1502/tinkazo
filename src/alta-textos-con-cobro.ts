@@ -185,8 +185,8 @@ export const VIGENCIA_SOLO_OFICIAL: { es: string; en: string } = {
 
 /** Lo que sigue a la frase del modo Oficial en la fecha de los términos con la compra, que no cambia con las fechas. */
 const COLA_DE_LA_VIGENCIA: { es: string; en: string } = {
-  es: " en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. Antes se habían sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, el conteo sin saber quién es de los pasos del sorteo, el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
-  en: " in that mode, the key of accounts that sign in with Google became protected by Turnkey. Before that came the service that covers the network charge and counts each account's seals, counting the steps of a draw without knowing who takes them, the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
+  es: " en ese modo, la llave de las cuentas que entran con Google pasó a protegerla Turnkey. Antes se habían sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, el conteo sin saber quién es de los pasos del sorteo, el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. El 16 de diciembre de 2026 también sumamos preparar tu celular o tu compu para sellar. Si cambian, cambia esta página, con su fecha.",
+  en: " in that mode, the key of accounts that sign in with Google became protected by Turnkey. Before that came the service that covers the network charge and counts each account's seals, counting the steps of a draw without knowing who takes them, the community logo, the feedback form and the sample rounds for booths. On December 16, 2026 we also added setting up your phone or computer to seal. If they change, this page changes, with its date.",
 };
 
 /** Una cosa sumada y su día (AAAA-MM-DD). */
@@ -644,7 +644,18 @@ export function cambiosDelGratisMes(n: number): Cambios {
         "Los 3 sorteos oficiales gratis se dan una sola vez por persona y valen 60 días desde que los recibís.",
         `La primera vez, tus ${n} sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir ${n} más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.`,
       ],
+      // Quien prepara su aparato recibe los de cada mes por ese camino, y nunca también por la cuenta de siempre (un solo camino
+      // por persona, `docs/operacion.md`, El gratis por mes).
+      [
+        "Los sorteos oficiales gratis te llegan por un solo camino, al preparar tu aparato o con tu cuenta de siempre, nunca por los dos.",
+        "Los sorteos oficiales gratis te llegan por un solo camino, al preparar tu aparato o con tu cuenta de siempre, nunca por los dos, y los de cada mes los pedís por ese mismo camino, con un botón, mientras haya lugar.",
+      ],
       ["Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio", `Para darte tus ${n} sorteos oficiales gratis de cada mes, ese servicio`],
+      // Con el gratis por mes la misma persona los recibe cada mes: lo que se evita es darlos dos veces en el mismo mes. El freno de
+      // la conexión cuenta solo los primeros (las renovaciones no lo gastan, `Personas.darRegalo`).
+      ["Para no darlos dos veces a la misma persona", "Para no darlos dos veces en el mismo mes a la misma persona"],
+      ["evita dar dos veces los sorteos gratis", "evita dar los sorteos gratis dos veces en el mismo mes"],
+      ["cuántas veces se dan los sorteos gratis por día", "cuántas veces se dan por día los primeros sorteos gratis"],
       // La descripción de Precios con la compra, como en inglés: en español la frase general ya cabe en los 160 caracteres.
       [
         "Quien organiza tiene sus primeros 3 sorteos oficiales gratis. Para más, paga cada uno que organiza.",
@@ -668,7 +679,14 @@ export function cambiosDelGratisMes(n: number): Cambios {
         "The 3 free Live draws are given only once per person and last 60 days from when you get them.",
         `Your first ${n} free Live draws last 60 days. After that, each month, while there's room, you can get ${n} more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.`,
       ],
+      [
+        "Your free Live draws come through one path only, when you set up your device or with your usual account, never both.",
+        "Your free Live draws come through one path only, when you set up your device or with your usual account, never both, and you ask for the monthly ones that same way, with a button, while there's room.",
+      ],
       ["To give you your 3 free Live draws only once, that service", `To give you your ${n} free Live draws each month, that service`],
+      ["To avoid giving them twice to the same person", "To avoid giving them twice in the same month to the same person"],
+      ["avoid giving the free draws twice.", "avoid giving the free draws twice in the same month."],
+      ["how many times the free draws are given per day", "how many times the first free draws are given per day"],
       // La descripción de Precios con la compra (`CON_COBRO.descPrecios`), antes que la frase general: con ella pasaría de 160
       // caracteres con 10 sorteos. Esta frase está solo ahí, así que sin la compra nada cambia.
       [

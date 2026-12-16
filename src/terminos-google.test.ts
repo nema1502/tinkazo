@@ -269,8 +269,8 @@ describe("los Términos: la nota de los servicios remite al recuadro de quienes 
   it("empieza con el texto nuevo en el diccionario del modo Oficial, y lo demás sigue como estaba", () => {
     expect(TEXTOS_MODO_OFICIAL.es.tmMore1?.startsWith(`${INICIO_ES} Durante un sorteo el sitio pide afuera el número que publica un faro público`)).toBe(true);
     expect(TEXTOS_MODO_OFICIAL.en.tmMore1?.startsWith(`${INICIO_EN} During a draw the site fetches the number a public beacon publishes`)).toBe(true);
-    expect(TEXTOS_MODO_OFICIAL.es.tmMore1).toMatch(/Los topes por dirección IP se cuentan en memoria, y la dirección nunca se escribe en disco ni en registros\.$/u);
-    expect(TEXTOS_MODO_OFICIAL.en.tmMore1).toMatch(/The limits per IP address are counted in memory, and the address is never written to disk or to logs\.$/u);
+    expect(TEXTOS_MODO_OFICIAL.es.tmMore1).toMatch(/Los topes por dirección IP se cuentan en memoria, menos los de preparar aparatos y los de los sorteos gratis que recibís al prepararlos, que guardan un código de la conexión\. La dirección nunca se escribe en disco ni en registros\.$/u);
+    expect(TEXTOS_MODO_OFICIAL.en.tmMore1).toMatch(/The limits per IP address are counted in memory, except the ones for setting up devices and for the free draws you get when you set them up, which store a code for the connection\. The address is never written to disk or to logs\.$/u);
   });
 
   it("empieza con el texto nuevo también en el diccionario de siempre, en los dos idiomas", () => {

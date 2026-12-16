@@ -96,7 +96,9 @@ describe("lo que se le dice si no llegaron", () => {
     vi.stubEnv("VITE_GRATIS_MES", "1");
     vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
     expect(avisoDelRegalo({ recibo: "ya", sumados: 0 })).toBe("ya");
-    expect(avisoDelRegalo({ recibo: "lleno", sumados: 0, otroCamino: true })).toBe("otro");
+    // Con el gratis por mes, el de otra cuenta dice que los de cada mes se piden por esa cuenta.
+    expect(avisoDelRegalo({ recibo: "lleno", sumados: 0, otroCamino: true })).toBe("otro-mes");
+    expect(avisoDelRegalo({ recibo: "lleno-con-sorteos", sumados: 0, otroCamino: true })).toBe("otro-mes");
   });
 });
 

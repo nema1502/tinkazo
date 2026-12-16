@@ -1324,4 +1324,4 @@ Actualización (2026-10-22): esa propuesta se pospuso. Hoy Tinkazo decide a qui�
 
 ## Fuera de alcance (v2)
 
-Importación desde Luma y Eventbrite · lista opcional en la cadena · sponsor mode · avatares generados · passkeys (cuando Pollar soporte `signAuthEntry` con C-addresses).
+Importación desde Luma y Eventbrite · lista opcional en la cadena · sponsor mode · avatares generados · firmar con la passkey de Pollar (cuando soporte `signAuthEntry` con C-addresses). Sellar con una passkey propia ya está hecho, sin Pollar (D-32 en [architecture.md](architecture.md)).

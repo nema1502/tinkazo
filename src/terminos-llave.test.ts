@@ -1,0 +1,335 @@
+import { readFileSync } from "node:fs";
+import { p256 } from "@noble/curves/nist.js";
+import { describe, expect, it } from "vitest";
+import { SESION_MS } from "../workers/patrocinio/src/llave/sesion";
+import { conGratisMes } from "./alta-textos-con-cobro";
+import { T } from "./i18n";
+import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
+import { caminoDeSello, type DatosDelCamino } from "./llave/camino";
+import { opcionesDeRegistro } from "./llave/ceremonia";
+import { aBase64url } from "./llave/contrato-portero";
+import { type AlmacenLocal, VIDA_DE_LA_CREACION_MS, claveDe, creacionGuardada, guardarCreacion, huerfanaAnotada } from "./llave/estado";
+import { nombreVisible } from "./llave/nombre-visible";
+import { textoDeLaLlave } from "./llave/textos";
+import { variablesDelPorteroEnElToml } from "./stellar/comision-config";
+
+/**
+ * Los Términos de quien prepara su aparato para sellar (la llave de quien organiza). Lo que el recuadro afirma y se puede
+ * comprobar contra el código se comprueba acá: si el servicio guarda una columna más, cambia lo que vive una sesión o gana una
+ * forma de borrar, esta prueba falla hasta que el texto lo diga.
+ */
+
+const IDIOMAS = ["es", "en"] as const;
+type Idioma = (typeof IDIOMAS)[number];
+const texto = (idioma: Idioma, clave: string): string => String(T[idioma][clave] ?? "");
+const leer = (ruta: string): string => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
+
+/** Si alguna ruta de quien opera marca perdida la cuenta de un aparato. */
+const alguienLoMarca = (admin: string): boolean => /\/v1\/admin\/llave\/perdida/u.test(admin);
+/** Si el correo de aviso ofrece ayuda para marcar un aparato como perdido. */
+const loPromete = (correo: string): boolean => /marcar ese aparato como perdido|mark that device as lost/iu.test(correo);
+/** El aviso prendido promete marcar un aparato y nadie lo puede marcar por la persona. */
+const prometeSinPoder = (toml: string, admin: string, correo: string): boolean =>
+  variablesDelPorteroEnElToml(toml, ["LLAVE_AVISO_CORREO"]).LLAVE_AVISO_CORREO === "1" && loPromete(correo) && !alguienLoMarca(admin);
+
+const A_LA_VISTA = ["tmLlaveA", "tmLlaveB", "tmLlavePerdido", "tmLlaveOtro", "tmLlaveBorraste"];
+/** Los que nombran un botón van con su nombre en negrita, así que en el HTML llevan `data-i-html`. */
+const CON_UN_BOTON = ["tmLlavePerdido", "tmLlaveBorraste"];
+const atributo = (k: string): string => `${CON_UN_BOTON.includes(k) ? "data-i-html" : "data-i"}="${k}"`;
+const EN_EL_PLEGADO = ["tmLlaveTopes", "tmLlaveDatos", "tmLlaveGuarda", "tmLlaveCorreo", "tmLlaveSesion", "tmLlaveBorrar"];
+const CLAVES = ["tmLlaveT", ...A_LA_VISTA, "tmLlaveMas", ...EN_EL_PLEGADO];
+/** Lo que el recuadro dice de los sorteos gratis: llegan por un solo camino por persona. */
+const UN_CAMINO = {
+  es: "Los sorteos oficiales gratis te llegan por un solo camino, al preparar tu aparato o con tu cuenta de siempre, nunca por los dos.",
+  en: "Your free Live draws come through one path only, when you set up your device or with your usual account, never both.",
+} as const;
+/** Lo que decían los textos cuando los sorteos gratis del aparato eran una sola vez y nunca los de cada mes. */
+const SOLO_UNA_VEZ = /para sellar (son|se dan) una sola vez|para sellar, es una sola vez|recibís sorteos oficiales gratis, es una sola vez|to seal (come|are given) only once|to seal, that happens only once|set it up, that happens only once|no cada mes|not every month/u;
+
+/**
+ * Las columnas de una tabla de la llave, por su nombre. Se leen del texto del archivo: traerlo acá arrastra los tipos del Worker,
+ * que el sitio no tiene.
+ */
+function columnas(tabla: string): string[] {
+  const fuente = leer("workers/patrocinio/src/llave/tablas-llave.ts").replace(/",\s*"/gu, " ");
+  const desde = fuente.indexOf(`CREATE TABLE IF NOT EXISTS ${tabla} (`);
+  expect(desde, tabla).toBeGreaterThan(-1);
+  const cuerpo = fuente.slice(fuente.indexOf("(", desde) + 1, fuente.indexOf('"', desde)).replace(/PRIMARY KEY \([^)]*\)/u, "").replace(/\)\s*$/u, "");
+  return cuerpo
+    .split(",")
+    .map((c) => c.trim().split(/\s+/u)[0] ?? "")
+    .filter((c) => c !== "");
+}
+
+describe("los Términos: el recuadro de quien prepara su aparato para sellar", () => {
+  it("terminos.html trae el recuadro con el texto en español del diccionario, y lo que importa a la vista", () => {
+    const html = leer("terminos.html");
+    const recuadro = /<article class="nota" id="sellar-con-tu-aparato">[\s\S]*?<\/article>/u.exec(html)?.[0] ?? "";
+    for (const k of CLAVES) expect(recuadro.includes(`${atributo(k)}>${texto("es", k)}</`), k).toBe(true);
+    const sinPlegado = recuadro.replace(/<details\b[\s\S]*?<\/details>/gu, "");
+    for (const k of A_LA_VISTA) expect(sinPlegado.includes(atributo(k)), k).toBe(true);
+    for (const k of EN_EL_PLEGADO) expect(sinPlegado.includes(atributo(k)), k).toBe(false);
+  });
+
+  it("con las reglas de escritura: el inglés en ASCII, y sin palabras técnicas más que la marca una vez", () => {
+    const tecnicas = /\b(webauthn|contratos?|contracts?|hash(es)?|firma criptogr[aá]fica|smart accounts?|tokens?|servidor(es)?|servers?|blockchain)\b/iu;
+    for (const l of IDIOMAS) {
+      const todo = CLAVES.map((k) => texto(l, k)).join(" ");
+      expect(todo.match(/passkey/giu), l).toHaveLength(1);
+      expect(todo, l).not.toMatch(tecnicas);
+      expect(todo, l).not.toMatch(/[;«»–—·→]|100\s*%|garantiza|guarantee|imposible|impossible/iu);
+    }
+    for (const k of CLAVES) expect(texto("en", k), k).toMatch(/^[\x20-\x7e]+$/u);
+  });
+
+  it("la huella y la cara se quedan en el aparato: el registro pide el desbloqueo ahí mismo y sin un informe del aparato", () => {
+    const o = opcionesDeRegistro({
+      rp: { rpId: "tinkazo.app" } as never,
+      nombreVisible: "Sorteos de Ana",
+      excluir: [],
+      desafio: new Uint8Array(32),
+      idDeUsuario: new Uint8Array(32),
+      tiempoMs: 60_000,
+    });
+    expect(o.authenticatorSelection?.userVerification).toBe("required");
+    expect(o.authenticatorSelection?.authenticatorAttachment).toBe("platform");
+    expect(o.attestation).toBe("none");
+    expect(texto("es", "tmLlaveA")).toContain("La huella de tu dedo, tu cara y tu PIN nunca salen de tu aparato.");
+    expect(texto("en", "tmLlaveA")).toContain("Your fingerprint, face and PIN never leave your device.");
+  });
+
+  it("dice lo que guarda el servicio: si una tabla suma una columna, el recuadro tiene que decir lo nuevo en el mismo cambio", () => {
+    expect(columnas("personas")).toEqual(["persona", "huella_correo", "creada", "ultimo", "sesion_desde", "bloqueada"]);
+    expect(columnas("cuentas_llave")).toEqual([
+      "credencial", "cuenta", "persona", "pub", "rp_id", "estado", "etiqueta", "gastada", "hash_interno", "hash_externo", "ledger_nacimiento",
+      "sobre", "huella_args", "claves", "ultimo_sello", "creada", "actualizada", "grupo_ip", "perdida_a_mano",
+    ]);
+    expect(columnas("regalos_unicos")).toEqual(["huella", "camino", "quien", "ref", "creado"]);
+    expect(columnas("frenos_ip")).toEqual(["grupo", "dia", "creaciones", "entradas", "regalos"]);
+    expect(texto("es", "tmLlaveDatos")).toContain("En su lugar guarda dos códigos, uno de tu identificador y otro de tu correo, hechos con claves nuestras.");
+    expect(texto("es", "tmLlaveGuarda")).toContain("cuándo entraste por primera y por última vez");
+    expect(texto("es", "tmLlaveGuarda")).toContain(
+      "De cada aparato guarda su cuenta, los datos públicos de su llave, si es un celular o una compu, cuándo lo preparaste, cuándo selló por última vez, cuándo se marcó que ya no lo usás y si lo marcamos nosotros.",
+    );
+    expect(texto("en", "tmLlaveGuarda")).toContain("For each device it keeps its account, the public data of its key,");
+    expect(texto("es", "tmLlaveGuarda")).toContain("cuenta cuántos aparatos se preparan y cuántas veces se dan los sorteos gratis por día desde una misma conexión, con un código y nunca con tu dirección IP");
+    expect(texto("en", "tmLlaveGuarda")).toContain("how many devices are set up and how many times the free draws are given per day from the same connection");
+    expect(texto("en", "tmLlaveDatos")).toContain("Instead it keeps two codes, one for your identifier and one for your email");
+    expect(texto("en", "tmLlaveGuarda")).toContain("when you signed in for the first and the last time");
+  });
+
+  it("los plazos son los del código: 12 horas la confirmación, 35 días el registro de los sellos, y los topes de aparatos", () => {
+    expect(SESION_MS).toBe(12 * 3_600_000);
+    expect(leer("workers/patrocinio/src/llave/sellar.ts")).toContain("export const PURGA_SELLOS_MS = 35 * DIA_MS;");
+    expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_DIA = 1;");
+    expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_30_DIAS = 3;");
+    expect(texto("es", "tmLlaveSesion")).toContain("queda solo en esa pestaña y vale 12 horas como máximo");
+    expect(texto("en", "tmLlaveSesion")).toContain("stays only in that tab and lasts 12 hours at most");
+    expect(texto("es", "tmLlaveBorrar")).toContain("se borra de nuestro servicio a los 35 días");
+    expect(texto("en", "tmLlaveBorrar")).toContain("is deleted from our service after 35 days");
+    expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const MAX_ACTIVAS = 4;");
+    expect(texto("es", "tmLlaveTopes")).toContain("Podés preparar un aparato por día y 3 cada 30 días, o alguno más si marcaste uno que ya no usás. Podés tener hasta 4 a la vez.");
+    expect(texto("en", "tmLlaveTopes")).toContain("You can set up one device a day and 3 every 30 days, or a few more if you marked one you don't use anymore. You can have up to 4 at a time.");
+    // Entre las 4 cuentan solo las activas y las que se están creando: una perdida deja su lugar, y la marca la persona o quien
+    // opera. El perdido y el que quedó sin los datos del navegador lo ocupan hasta que se marcan. Se lee del texto: traer el
+    // archivo acá arrastra los tipos del Worker.
+    expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain('const activas = filas.filter((f) => f.estado === "creando" || f.estado === "activa").length;');
+    expect(texto("es", "tmLlaveTopes")).toContain("los que quedaron sin los datos del navegador, hasta que los marcás o nos escribís para que los marquemos.");
+    expect(texto("en", "tmLlaveTopes")).toContain("devices whose browser data was cleared, until you mark them or write to us so we mark them.");
+    expect(texto("es", "tmLlaveBorraste")).toContain("hay que preparar el aparato de nuevo, con las mismas condiciones que otro aparato. Se crea otra llave con otra cuenta, y ocupa un lugar más");
+    expect(texto("en", "tmLlaveBorraste")).toContain("under the same conditions as another device");
+  });
+
+  it("el código de la cuenta de Google de un aparato a medias no tiene un plazo: pasada su semana sigue en el navegador, y el texto no promete uno", () => {
+    const datos = new Map<string, string>();
+    const almacen: AlmacenLocal = { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => void datos.set(k, v), removeItem: (k) => void datos.delete(k) };
+    const DIA = 24 * 3_600_000;
+    const inicio = Date.UTC(2026, 11, 1);
+    const sujeto = "a".repeat(64);
+    guardarCreacion(
+      "mainnet",
+      { credentialId: aBase64url(new Uint8Array(20).fill(9)), publicKey: aBase64url(p256.getPublicKey(new Uint8Array(32).fill(7), false)), etiqueta: "celular", clientDataJSON: aBase64url(new Uint8Array(20).fill(3)), authenticatorData: aBase64url(new Uint8Array(37).fill(5)), hora: inicio, sujeto },
+      almacen,
+    );
+    expect(datos.get(claveDe("mainnet", "creacion"))).toContain(sujeto);
+    // Medio día después de vencer, al volver a prepararlo, el código pasa a otra anotación con la hora de ese momento.
+    expect(creacionGuardada("mainnet", almacen, inicio + VIDA_DE_LA_CREACION_MS + DIA / 2)).toBeNull();
+    expect(huerfanaAnotada("mainnet", almacen, inicio + 10 * DIA, sujeto)?.sujeto).toBe(sujeto);
+    expect([...datos.values()].join(" ")).toContain(sujeto);
+    expect(texto("es", "tmLlaveSesion")).toContain("queda también un código de tu cuenta de Google, hasta que lo prepares de nuevo o borres los datos del navegador.");
+    expect(texto("en", "tmLlaveSesion")).toContain("it also keeps a code for your Google account until you set it up again or clear your browser's data.");
+    for (const l of IDIOMAS) expect(texto(l, "tmLlaveSesion"), l).not.toMatch(/7 d[ií]as|7 days/u);
+  });
+
+  it("no promete un borrado que el servicio no hace: hoy no hay una ruta que borre a una persona", () => {
+    for (const archivo of ["personas.ts", "rutas-identidad.ts", "index-llave.ts", "crear.ts", "sellar.ts"]) {
+      expect(leer(`workers/patrocinio/src/llave/${archivo}`).includes("DELETE FROM personas"), archivo).toBe(false);
+    }
+    expect(texto("es", "tmLlaveBorrar")).toContain("El sitio todavía no tiene un botón para borrar lo tuyo.");
+    expect(texto("es", "tmLlaveBorrar")).toContain("escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y te decimos qué podemos borrar");
+    expect(texto("en", "tmLlaveBorrar")).toContain("The site doesn't have a button to delete your data yet.");
+  });
+
+  it("nombra el botón del panel como se lee en el panel, en los dos idiomas", () => {
+    // Se lee del texto: traer esa pantalla acá arrastra la página entera.
+    const historia = leer("src/ui/llave-historia.ts");
+    const buscarlo = { es: "Buscarlo", en: "Find it" };
+    for (const l of IDIOMAS) {
+      expect(historia).toContain(`  boton: "${buscarlo[l]}",`);
+      expect(texto(l, "tmLlavePerdido"), l).toContain(`<strong>${textoDeLaLlave("llYaNoUso", l)}</strong>`);
+      expect(texto(l, "tmLlaveBorraste"), l).toContain(`<strong>${buscarlo[l]}</strong>`);
+    }
+  });
+
+  it("otro aparato se ofrece preparar mientras la persona no activó su cuenta de siempre ni selló con ella", () => {
+    const nuevo: DatosDelCamino = {
+      redDeLaLlave: "mainnet",
+      seOfreceAca: true,
+      redDeLaPagina: "mainnet",
+      ingreso: "google",
+      cuentaEnEsteAparato: false,
+      aparato: { enApp: false, puedeSellar: true } as DatosDelCamino["aparato"],
+      cuentaDelProveedorActiva: false,
+      yaSello: false,
+      ahoraNo: false,
+    };
+    expect(caminoDeSello(nuevo)).toBe("pedir-aparato");
+    expect(caminoDeSello({ ...nuevo, cuentaDelProveedorActiva: true })).toBe("proveedor");
+    expect(caminoDeSello({ ...nuevo, yaSello: true })).toBe("proveedor");
+    expect(texto("es", "tmLlaveOtro")).toContain("No lo ofrece si ya activaste tu cuenta de siempre: ahí sellás con esa.");
+    // Ya selló quien selló con la cuenta del proveedor: lo que trajo Buscarlo de otro aparato preparado no cuenta, así que el
+    // texto no pide prepararlo antes de buscarlos. El día que vuelvan a contar, la frase vuelve en el mismo cambio.
+    expect(leer("src/ui/llave-sello.ts")).toContain("historia.historyOf(quien).some(selladaConElProveedor)");
+    expect(leer("src/ui/llave-sello.ts")).toContain("!e.sinSello && !filaDeLaLlave(e)");
+    for (const l of IDIOMAS) expect(texto(l, "tmLlaveOtro"), l).not.toMatch(/Buscarlo|Find it/u);
+    expect(texto("en", "tmLlaveOtro")).toContain("It doesn't if you already activated your usual account");
+  });
+
+  it("si no tenés el aparato, lo marca quien opera: la ruta existe, pide la clave de operar, y el texto lo dice", () => {
+    const admin = leer("workers/patrocinio/src/admin.ts");
+    expect(alguienLoMarca(admin)).toBe(true);
+    expect(admin).toContain('"/v1/admin/llave/perdida": { clave: "operar", metodos: { POST: "llave-perdida" }, soloConLlave: true },');
+    // Solo marca la cuenta si el correo desde el que escribió es el de su dueña: por eso el texto pide escribir desde ese.
+    expect(leer("workers/patrocinio/src/llave/perdida-a-mano.ts")).toContain('if (resultado === "otro-correo" || resultado === "creando") return r(409, { motivo: resultado });');
+    expect(texto("es", "tmLlavePerdido")).toContain(
+      "Si no lo tenés a mano, escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y lo marcamos por vos.",
+    );
+    expect(texto("en", "tmLlavePerdido")).toContain(
+      "If you don't have it with you, write to us at hola@tinkazo.app from the email of your Google account and we'll mark it for you.",
+    );
+  });
+
+  it("el correo de aviso no se prende mientras prometa marcar un aparato que nadie puede marcar por la persona", () => {
+    const toml = leer("workers/patrocinio/wrangler.toml");
+    const admin = leer("workers/patrocinio/src/admin.ts");
+    const correo = leer("workers/patrocinio/src/llave/aviso-correo.ts");
+    expect(prometeSinPoder(toml, admin, correo)).toBe(false);
+    // Lo que hay hoy: el correo lo promete y la ruta lo hace.
+    expect(loPromete(correo)).toBe(true);
+    // Si la ruta se fuera con el aviso prendido, falla. Sin la ruta y con el aviso apagado, o sin la promesa, pasa.
+    const sinRuta = admin.replaceAll("/v1/admin/llave/perdida", "/v1/admin/llave/otra");
+    const prendido = `${toml}\n[env.mainnet.vars]\nLLAVE_AVISO_CORREO = "1"\n`;
+    expect(variablesDelPorteroEnElToml(prendido, ["LLAVE_AVISO_CORREO"]).LLAVE_AVISO_CORREO).toBe("1");
+    expect(prometeSinPoder(prendido, sinRuta, correo)).toBe(true);
+    expect(prometeSinPoder(prendido, admin, correo)).toBe(false);
+    expect(prometeSinPoder(prendido, sinRuta, correo.replace(/marcar ese aparato como perdido|mark that device as lost/giu, "revisarlo"))).toBe(false);
+  });
+
+  it("los sorteos gratis llegan por un solo camino, el aparato o la cuenta de siempre, y ningún texto dice que los del aparato son una sola vez", () => {
+    // El camino de siempre no le da a un correo que ya tomó la llave: un solo camino por persona.
+    expect(leer("workers/patrocinio/src/altas.ts")).toContain('return f !== undefined && !(f.camino === "proveedor" && f.quien === usuario);');
+    expect(texto("es", "tmLlaveB")).toContain(UN_CAMINO.es);
+    expect(texto("en", "tmLlaveB")).toContain(UN_CAMINO.en);
+    // Sin el gratis por mes no dice nada de cada mes: el regalo es uno por persona, por cualquiera de los dos caminos.
+    for (const l of IDIOMAS) expect(texto(l, "tmLlaveB"), l).not.toMatch(/cada mes|each month|every month/u);
+    for (const pagina of ["terminos.html"]) expect(leer(pagina), pagina).toContain(`data-i="tmLlaveB">${texto("es", "tmLlaveB")}<`);
+    for (const k of ["faq3a", "cfCostoB", "rulF3B", "prNote", "prNoteComision", "nextBody", "tmPatrocinio"]) {
+      for (const l of IDIOMAS) {
+        for (const de of [texto(l, k), String(TEXTOS_MODO_OFICIAL[l][k] ?? "")]) {
+          for (const t of [de, conGratisMes(de, l, 5)]) expect(t, `${l} ${k}`).not.toMatch(SOLO_UNA_VEZ);
+        }
+        expect(texto(l, k), `${l} ${k}`).not.toBe("");
+      }
+    }
+    for (const l of IDIOMAS) expect(conGratisMes(texto(l, "tmLlaveB"), l, 5), l).not.toMatch(SOLO_UNA_VEZ);
+    for (const pagina of ["index.html", "como-funciona.html", "ruleta-de-nombres.html", "precios.html", "terminos.html"]) {
+      expect(leer(pagina), pagina).not.toMatch(SOLO_UNA_VEZ);
+      expect(conGratisMes(leer(pagina), "es", 5), pagina).not.toMatch(SOLO_UNA_VEZ);
+    }
+  });
+
+  it("con el gratis de cada mes, quien preparó su aparato pide los de cada mes por ese camino, con un botón", () => {
+    const mes = (l: Idioma): string => conGratisMes(texto(l, "tmLlaveB"), l, 5);
+    expect(mes("es")).toContain(`${UN_CAMINO.es.replace(/\.$/u, "")}, y los de cada mes los pedís por ese mismo camino, con un botón, mientras haya lugar.`);
+    expect(mes("en")).toContain(`${UN_CAMINO.en.replace(/\.$/u, "")}, and you ask for the monthly ones that same way, with a button, while there's room.`);
+    expect(conGratisMes(leer("terminos.html"), "es", 5)).toContain(`data-i="tmLlaveB">${mes("es")}<`);
+    for (const l of IDIOMAS) expect(mes(l), l).not.toMatch(/tampoco con tu cuenta de siempre|not even with your usual account|no recibís los de cada mes|don't get the monthly/u);
+  });
+
+  it("con el gratis de cada mes, ningún texto dice que los sorteos gratis no se dan dos veces, ni que el freno de la conexión cuenta los de cada mes", () => {
+    // Con el gratis por mes la misma persona los recibe cada mes: lo que se evita es darlos dos veces en el mismo mes.
+    const DOS_VECES = /dos veces (a la misma persona|los sorteos gratis)|twice to the same person|free draws twice\b(?! in the same month)/u;
+    // Las renovaciones no gastan el freno de la conexión: solo los primeros (`Personas.darRegalo`).
+    expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("if (p.conexion && !r.renovado) {");
+    const FRENO_DE_TODOS = /cuántas veces se dan los sorteos gratis|how many times the free draws are given/u;
+    for (const l of IDIOMAS) {
+      for (const k of ["tmMore1", "tmLlaveDatos", "tmLlaveGuarda"]) {
+        for (const de of [texto(l, k), String(TEXTOS_MODO_OFICIAL[l][k] ?? "")]) {
+          const t = conGratisMes(de, l, 5);
+          expect(t, `${l} ${k}`).not.toMatch(DOS_VECES);
+          expect(t, `${l} ${k}`).not.toMatch(FRENO_DE_TODOS);
+          expect(conGratisMes(t, l, 5), `${l} ${k} dos veces`).toBe(t);
+        }
+      }
+    }
+    expect(conGratisMes(leer("terminos.html"), "es", 5)).not.toMatch(DOS_VECES);
+    expect(conGratisMes(leer("terminos.html"), "es", 5)).not.toMatch(FRENO_DE_TODOS);
+    // Sin el gratis por mes los textos siguen diciendo que no se dan dos veces.
+    expect(String(TEXTOS_MODO_OFICIAL.es.tmMore1)).toMatch(DOS_VECES);
+    expect(texto("en", "tmLlaveDatos")).toMatch(DOS_VECES);
+  });
+
+  it("los sorteos que quedan se usan desde un aparato preparado solo si se preparó uno: con la cuenta de siempre se quedan en ella", () => {
+    for (const l of IDIOMAS) expect(texto(l, "tmLlaveOtro"), l).not.toMatch(/se usan solo desde un aparato preparado|only work from a device you set up/u);
+    expect(texto("es", "tmLlaveOtro")).toContain("Si preparaste un aparato, los sorteos oficiales que te quedan siguen con tu cuenta de Google y se usan desde los aparatos que prepares con ella. Si sellás con tu cuenta de siempre, se quedan en esa cuenta.");
+    expect(texto("en", "tmLlaveOtro")).toContain("If you set up a device, the Live draws you have left stay with your Google account and work from the devices you set up with it. If you seal with your usual account, they stay in that account.");
+    expect(leer("terminos.html")).toContain(`data-i="tmLlaveOtro">${texto("es", "tmLlaveOtro")}<`);
+  });
+
+  it("la llave lleva el primer nombre de la persona entre las contraseñas del aparato, y el texto lo dice", () => {
+    expect(nombreVisible("es", "Ana Flores")).toBe("Sorteos de Ana");
+    expect(texto("es", "tmLlaveSesion")).toContain("con tu primer nombre para que la reconozcas");
+    expect(texto("en", "tmLlaveSesion")).toContain("with your first name so you can recognize it");
+  });
+
+  it("lo que se borra a los 35 días también va en el exporte: el texto dice que puede seguir en las copias", () => {
+    expect(leer("workers/patrocinio/src/llave/tablas-llave.ts")).toContain('["sellos_llave", "SELECT * FROM sellos_llave ORDER BY creado, cuenta, nonce"]');
+    expect(texto("es", "tmLlaveBorrar")).toContain("Todo puede seguir en nuestras copias de respaldo, también lo borrado.");
+    expect(texto("en", "tmLlaveBorrar")).toContain("All of it may still be in our backups, including what was deleted.");
+  });
+});
+
+describe("lo demás que dice el sitio de quién guarda tu llave", () => {
+  it("la nota de los servicios y la tabla de Cómo funciona cuentan el aparato preparado, y remiten al recuadro por su título", () => {
+    for (const l of IDIOMAS) expect(TEXTOS_MODO_OFICIAL[l].tmMore1, l).toContain(texto(l, "tmLlaveT"));
+    expect(TEXTOS_MODO_OFICIAL.es.cfG4b).toContain("Si preparaste tu celular o tu compu para sellar, la llave de esos sellos queda entre las contraseñas de ese aparato.");
+    expect(TEXTOS_MODO_OFICIAL.en.cfG4b).toContain("If you set up your phone or computer to seal, the key for those seals stays among that device's passwords.");
+    expect(TEXTOS_MODO_OFICIAL.es.tmQ4B).toContain("Si sellás con un aparato que preparaste, queda la dirección de la cuenta de ese aparato.");
+  });
+
+  it("Mis sorteos no promete que lo sellado con otro aparato llega solo: nombra Buscarlo", () => {
+    expect(texto("es", "histWhy")).toContain("Si los sellaste con otro aparato preparado, tocá Buscarlo.");
+    expect(texto("en", "histWhy")).toContain("If you sealed them with another device you set up, tap Find it.");
+    expect(texto("es", "cfGuardaB")).not.toContain("lo ves desde cualquier equipo");
+    expect(texto("es", "byPollar")).toContain("esa llave queda entre sus contraseñas");
+    expect(texto("en", "byPollar")).toContain("that key stays among its passwords");
+  });
+
+  it("las páginas traen en el HTML los textos que cambiaron", () => {
+    expect(leer("index.html").includes(`data-i="histWhy">${texto("es", "histWhy")}<`)).toBe(true);
+    expect(leer("seguridad.html").includes(texto("es", "sgOpenD"))).toBe(true);
+    expect(leer("como-funciona.html").includes(`data-i="cfGuardaB">${texto("es", "cfGuardaB")}<`)).toBe(true);
+    expect(leer("index.html").includes(`data-i="histNoAcct">${texto("es", "histNoAcct")}<`)).toBe(true);
+    expect(leer("como-funciona.html").includes(`data-i="cfG2b">${texto("es", "cfG2b")}<`)).toBe(true);
+  });
+});
