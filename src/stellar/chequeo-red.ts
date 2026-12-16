@@ -99,6 +99,8 @@ export interface FuentesDelChequeo {
   /** Hubo un `TRY_AGAIN_LATER` hace poco: la red no tomó una transacción por estar llena. */
   saturacionReciente?(): boolean;
   ahora?(): number;
+  /** La hora de la red en milisegundos, si el reloj de acá está corrido (`hora-de-la-red.ts`): con ella se mira si el ledger es viejo. */
+  horaDeLaRed?(): number;
   umbrales?: Umbrales;
   /** El RPC elegido no es el vigente: que pase a serlo. */
   elegir?(url: string, motivo: string): void;
@@ -211,8 +213,9 @@ async function sondear(f: FuentesDelChequeo, url: string, u: Umbrales, ahora: ()
   const protocolo = numero(net.value.protocolVersion) ?? numero(led.value.protocolVersion);
   const inclusion = fee.status === "fulfilled" ? (fee.value.sorobanInclusionFee as { p90?: unknown } | undefined) : undefined;
   const p90 = numero(inclusion?.p90);
-  // El ledger más nuevo que conoce ese RPC, contra el reloj de acá. Un reloj corrido da amarillo y nada más.
-  const viejo = cierre !== undefined && ahora() / 1000 - cierre > u.comun.ledgerViejoS;
+  // El ledger más nuevo que conoce ese RPC, contra la hora de la red. Un reloj corrido que nadie pudo confirmar da amarillo y nada más.
+  const enLaRed = (f.horaDeLaRed ?? ahora)();
+  const viejo = cierre !== undefined && enLaRed / 1000 - cierre > u.comun.ledgerViejoS;
   return {
     url,
     salud: viejo ? "viejo" : "ok",
@@ -222,7 +225,7 @@ async function sondear(f: FuentesDelChequeo, url: string, u: Umbrales, ahora: ()
     ...(protocolo !== undefined ? { protocolo } : {}),
     ...(p90 !== undefined ? { p90 } : {}),
     muestra: sim.value,
-    ...(viejo ? { razon: `ledger de hace ${Math.round(ahora() / 1000 - (cierre as number))} s` } : {}),
+    ...(viejo ? { razon: `ledger de hace ${Math.round(enLaRed / 1000 - (cierre as number))} s` } : {}),
   };
 }
 

@@ -514,6 +514,28 @@ describe("con aPedido: sorteo, las reglas sobre toda la matriz", () => {
     expect(vistos).toBeGreaterThan(0);
   });
 
+  it("el título no cambia a mitad de la preparación: con la cuenta recién creada y el regalo o el cupón en camino", () => {
+    let vistos = 0;
+    for (const { s, v } of todas()) {
+      // Para un premio o un pago la opción no cambia nada (la regla de arriba).
+      if (s.e.para === "premio" || s.e.para === "pago") continue;
+      if (s.e.activacion !== "lista" || s.e.acceso?.cadena !== true) continue;
+      const antes = v.cajas.map((c) => c.titulo);
+      if (!antes.includes("altaTituloSorteos")) continue;
+      const con = (o: Partial<EntradaVista>): string[] => vistaDe({ ...s.e, aPedido: "sorteo", ...o }).cajas.map((c) => c.titulo);
+      const estrena = con({ estrenaCuenta: true });
+      vistos++;
+      expect(estrena, `${s.grupo} ${s.nombre}`).toContain("csTitulo");
+      expect(estrena, `${s.grupo} ${s.nombre}`).not.toContain("altaTituloSorteos");
+      // Con una cuenta que ya existía, el cupón es de una cuenta con historia: Tus sorteos oficiales, como siempre.
+      expect(con({ estrenaCuenta: false }), `${s.grupo} ${s.nombre}`).toEqual(antes);
+      // Cuando la cadena termina, el título es el que toca.
+      const acceso = { ...s.e.acceso, cadena: false };
+      expect(con({ acceso, estrenaCuenta: true }), `${s.grupo} ${s.nombre}`).toEqual(con({ acceso }));
+    }
+    expect(vistos).toBeGreaterThan(0);
+  });
+
   it("la línea y el botón que preparan la cuenta, solo si no se sabe que ya está en la red", () => {
     let vistos = 0;
     for (const { s, v } of todas()) {

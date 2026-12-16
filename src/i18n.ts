@@ -117,6 +117,8 @@ export interface Dict {
   lugarDe: (n: number, total: number) => string;
   /** Issue #102: la verdad a la sala en el resultado: los lugares no se eligen después del número. */
   lugaresFijos: string;
+  /** Issue 529: la misma línea mientras quedan lugares sin mostrar. Hasta verlos todos no hay No está ni Usar otra lista. */
+  lugaresPrimero: string;
   /** Issue #102: la misma verdad antes de sellar, cuando el sello trae varios lugares de una. */
   fijosAlNacer: string;
   /** Issue #102: el botón «Siguiente premio» mientras quedan lugares del mismo sello por mostrar. */
@@ -482,7 +484,7 @@ export const T: Record<Lang, Dict> = {
     ctaGo: "Ir a sortear",
     howTitle: "¿Cómo funciona?",
     s1t: "Traé tu lista",
-    s1b: "Pegás los nombres, o subís el CSV de Luma o de una hoja de cálculo. Tu gente no instala nada ni crea cuenta, y para comprobar el resultado tampoco hace falta nada. Solamente el registro de equipos de un evento con cupón pide una cuenta: quien anota a su equipo entra con Google, porque el cupón va a esa cuenta.",
+    s1b: "Pegás los nombres, o subís el CSV de Luma o de una hoja de cálculo. Tu gente no instala nada ni crea cuenta, y para comprobar el resultado tampoco hace falta nada. Solamente piden entrar con Google el registro de equipos de un evento con cupón (el cupón va a esa cuenta) y la campaña de una empresa (cada persona entra una sola vez).",
     s2t: "Sellá la lista",
     s2b: "Queda cerrada antes del sorteo: nadie la puede cambiar sin que se note.",
     s3t: "Elegí el juego",
@@ -607,7 +609,7 @@ export const T: Record<Lang, Dict> = {
     impStWaitlist: "en espera",
     impRepeated: "repetido",
     impWas: (raw) => `antes: ${raw}`,
-    impEmpty: "Ningún nombre coincide.",
+    impEmpty: "Ningún nombre coincide. Probá solo con el apellido.",
     impNoneOut: "Entran todas las filas del archivo.",
     impOut: (n) => (n === 1 ? "Queda afuera 1:" : `Quedan afuera ${n}:`),
     impOutNoShow: (n) => (n === 1 ? "1 inscrito que no vino" : `${n} inscritos que no vinieron`),
@@ -1324,6 +1326,7 @@ export const T: Record<Lang, Dict> = {
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron y no están en esta lista. Quedan ${n}.` : nombres.length === 1 ? `${nombres[0]} ya ganó y no está en esta lista. Quedan ${n}.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron y no están en esta lista. Quedan ${n}.`),
     lugarDe: (n, total) => `Lugar ${n} de ${total}`,
     lugaresFijos: "Todos los lugares ya están decididos.",
+    lugaresPrimero: "Todos los lugares ya están decididos. Primero se muestran los que faltan.",
     fijosAlNacer: "El número elige todos los lugares de una vez: cuando nazca quedan fijos, y desde ese momento cualquiera los puede calcular.",
     againLugarBoton: "Siguiente premio",
     againLugar: (n, total) => `Sigue el lugar ${n} de ${total}.`,
@@ -1783,7 +1786,7 @@ export const T: Record<Lang, Dict> = {
     faq1q: "¿Alguien paga por participar?",
     faq1a: "No. Nunca le cobramos a quien participa, y los términos prohíben usar Tinkazo para sorteos con entrada paga: no es una apuesta ni una rifa con boletos.",
     faq2q: "¿Mi gente tiene que instalar algo?",
-    faq2a: "No. Solo quien organiza entra con una cuenta, con Google y en dos pasos. En el sorteo, los participantes no instalan nada ni se registran, y para comprobar el resultado tampoco hace falta nada: el enlace alcanza. Solamente el registro de equipos de un evento con cupón pide una cuenta: quien anota a su equipo entra con Google, porque el cupón va a esa cuenta.",
+    faq2a: "No. Solo quien organiza entra con una cuenta, con Google y en dos pasos. En el sorteo, los participantes no instalan nada ni se registran, y para comprobar el resultado tampoco hace falta nada: el enlace alcanza. Solamente piden entrar con Google el registro de equipos de un evento con cupón (el cupón va a esa cuenta) y la campaña de una empresa (cada persona entra una sola vez).",
     faq3q: "¿Cuánto cuesta?",
     faq3a: "Hoy es gratis para todos. Muy pronto publicamos los precios para quien organiza, y te avisamos antes de cobrar. Participar y comprobar son gratis siempre.",
     faq4q: "¿Cómo sé que no hiciste trampa?",
@@ -1858,7 +1861,7 @@ export const T: Record<Lang, Dict> = {
     buscatePh: "Escribí tu nombre",
     buscateUno: "Estás en el puesto {p} de {n}.",
     buscateVarios: "Hay {k} coincidencias: puestos {p}.",
-    buscateNada: "No aparece nadie con ese nombre.",
+    buscateNada: "No aparece nadie con ese nombre. Probá solo con el apellido.",
     buscateDos: " Ojo: ese nombre aparece {k} veces.",
     listaNota: "Esta es la lista que se va a sellar. Buscate: si falta alguien o hay repetidos, avisale a quien organiza antes del sello. Cuando se selle, la huella del sorteo tiene que empezar con estas letras.",
     listaHuellaL: "Huella de esta lista:",
@@ -2321,7 +2324,7 @@ export const T: Record<Lang, Dict> = {
     jgOruN: "La Entrada",
     jgOruB: "El Carnaval de Oruro, por fraternidades: cada grupo de la lista baila lo suyo (Diablada, Morenada, Caporales, Tinkus o Llamerada) y pasa frente al palco con el nombre de cada uno. En cada cuadra se queda una fraternidad entera, y en la última se quedan de a varios hasta el contrapunto frente al Socavón. Hasta doscientas.",
     jgSapoN: "Sapo",
-    jgSapoB: "El juego de las ferias y los patios: una rana en el medio del cajón y un agujero con el nombre de cada uno. Las argollas pegan en la madera, bailan en el borde de un vecino y salen, y la última cae en el agujero de quien gana. Con más de doce, los nombres se tachan en oleadas hasta que quedan doce. Hasta doscientas, con hasta doce ganadores.",
+    jgSapoB: "El juego de las ferias y los patios: una rana en el medio del cajón y un agujero con el nombre de cada uno. Las argollas pegan en la madera, bailan en el borde de un vecino y salen, y la última cae en el agujero de quien gana. Con más de doce, los nombres se tachan en oleadas hasta que quedan doce. Hasta cuarenta, con hasta doce ganadores.",
     jgQuienN: "De pie",
     loreOruroQ: "¿Cuánta gente baila en Oruro?",
     loreOruroA: "Más de 28.000 bailarines y 10.000 músicos, en unos cincuenta conjuntos, según la UNESCO, que lo declaró patrimonio en 2001. La entrada recorre cuatro kilómetros y dura veinte horas sin parar.",
@@ -2410,7 +2413,7 @@ export const T: Record<Lang, Dict> = {
     tmQ3Lista: "Los nombres nunca suben a la cadena. Suben la huella de la lista, la cantidad de entradas, cuántos ganadores, la ronda, la hora del sello y su número de bloque, el premio o título que escribiste, la dirección de quien organiza y el número del sorteo. Al sortear se suman la prueba que publicó la ronda, el número que decidió la ronda, la hora del sorteo, si ya se sorteó, su número de bloque y las posiciones de los ganadores.",
     tmQ3C: "El comprobante lleva los nombres en la parte de la dirección que el navegador no le manda a ningún servidor. Por eso quien comparte el enlace comparte la lista, y si avisás por WhatsApp, el enlace con la lista pasa por WhatsApp. El QR y las caras se dibujan acá mismo. Al compartir o al mostrar el resultado en grande, además, queda una copia en Cloudflare para el enlace corto: lo contamos abajo, en la sección El enlace corto.",
     tmQ4T: "Lo que queda guardado",
-    tmQ4B: "Si conectás una cuenta, su dirección pública queda registrada como la de quien organizó el sorteo: es pública a propósito, para que cada sorteo tenga dueño. Si entrás con Google, Pollar recibe tu nombre, tu correo y tu foto, y guarda la llave. Tinkazo nunca la ve. En este navegador quedan tus preferencias, como el idioma, el sonido y el ritmo del show. También quedan el historial de tus sorteos con sus listas, que se borra desde el sitio, y la lista que estás armando, solo en esa pestaña y hasta que la sellás. Por último, quedan los enlaces cortos que armaste o abriste acá, tu logo, si subiste uno, la campaña que estás armando en la página para armar campañas, que se borra con Empezar de nuevo, y la llave de la cuenta de prueba si la usás.",
+    tmQ4B: "Si conectás una cuenta, su dirección pública queda registrada como la de quien organizó el sorteo: es pública a propósito, para que cada sorteo tenga dueño. Si entrás con Google, Pollar recibe tu nombre, tu correo y tu foto, y guarda la llave. Tinkazo nunca la ve. En este navegador quedan tus preferencias, como el idioma, el sonido y el ritmo del show. También quedan el historial de tus sorteos con sus listas, que se borra desde el sitio, y la lista que estás armando, solo en esa pestaña y hasta que la sellás. Por último, quedan los enlaces cortos que armaste o abriste acá, tu logo, si subiste uno, la campaña que estás armando en la página para armar campañas, que se borra con Empezar de nuevo, la marca de qué sorteos ya respondiste en la pregunta de si confiaste en el resultado, sin tu respuesta, y la llave de la cuenta de prueba si la usás.",
     tmCortoT: "El enlace corto",
     tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto, fácil de mandar y con un QR que se lee desde lejos. Para eso queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no tiene esa clave y no la puede leer, y la abre quien tenga el enlace o su QR. La copia no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Borrarla hace que el enlace corto deje de abrir para todos los que lo recibieron, y no le quita la lista a quien ya la abrió.",
     tmMoreT: "Y además",
@@ -2421,7 +2424,7 @@ export const T: Record<Lang, Dict> = {
     tmMoreCampanas: "Si organizás una campaña de una empresa con tu cuenta, para que la encuentres desde otra compu guardamos en Cloudflare, junto a tu cuenta, el texto firmado de tu campaña, su firma y si su evento ya se selló. Se guardan hasta 30 días después de la hora del sorteo, también antes de que se abra la inscripción, y como mucho 50 campañas por cuenta. Tu cuenta es pública a propósito, porque ya figura en el archivo de la campaña. No guardamos tu sesión de Google, ni cuándo ni desde dónde mirás tus campañas, ni la clave que abre los nombres de quienes se anotan: esa clave nunca llega a nuestros servidores.",
     tmMore3: "Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. Hoy funciona en modo prueba: guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.",
     tmMoreFeedback: "Si querés opinar, abrís un formulario de Tally, un servicio aparte: ahí queda lo que escribas y tu correo, si lo dejás, y Tally ve tu dirección IP y tu navegador, como cualquier sitio que visitás. Lo usamos solo para mejorar Tinkazo y contestarte. El enlace dice de qué parte venís y qué juego usaste. Nunca lleva la lista ni un nombre.",
-    tmMore4: "Vigentes desde el 4 de noviembre de 2026, cuando sumamos el servicio que cubre la comisión y cuenta los sellos de cada cuenta, y empezamos a contar, sin saber quién es, los pasos del sorteo. Antes se habían sumado el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
+    tmMore4: "Vigentes desde el 16 de diciembre de 2026, cuando sumamos la pregunta de si confiaste en el resultado, después de comprobarlo. El 4 de noviembre de 2026 habíamos sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, y empezado a contar, sin saber quién es, los pasos del sorteo. Antes se habían sumado el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
     tmMore5: '¿Dudas, o algo que corregir? Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.',
     tmLinkLegal: "Lo que averiguamos de las leyes, país por país ↗",
     // El aviso de marca de Stellar: va al final de terminos.html y no en el pie de la portada (docs/marca.md, "Marcas de otros").
@@ -2542,6 +2545,17 @@ export const T: Record<Lang, Dict> = {
     prNoteComision:
       "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. " +
       "Las campañas de empresa con premios pagan un porcentaje. Participar y comprobar es gratis, siempre.",
+    // El costo de mandar un premio desde la cuenta de Google: el mismo que el del retiro y que el del envío de cada premio de
+    // una campaña, con el mismo marcador {c}. Dicho en precios y en los términos.
+    prEnvioT: "Lo que cuesta mandar un premio",
+    prEnvio:
+      "Mandar un premio en dólares digitales desde tu cuenta de Tinkazo cuesta {c} dólares digitales por premio, también fuera de una campaña. " +
+      "Se suma al premio y lo ves antes de pagar: quien gana recibe el premio entero. El premio más chico que se manda es de {l} dólar digital.",
+    tmEnvioT: "Si mandás un premio desde tu cuenta",
+    tmEnvioB:
+      "Mandar un premio en dólares digitales desde tu cuenta de Google de Tinkazo cuesta {c} dólares digitales por premio, " +
+      "dentro o fuera de una campaña. Lo paga quien organiza, en el mismo pago que el premio: si el premio no sale, no se cobra nada, " +
+      "y quien gana lo recibe entero. Lo ves antes de confirmar. El premio más chico que se manda es de {l} dólar digital.",
     // La inscripción en tu evento, dicha en precios, en los términos y en la tarjeta de la campaña de empresa. {chico} y {grande}
     // son los precios hasta 150 y hasta 300 personas, y {x} lo que se pone para repartir 120 en 3 premios de 40
     // (src/evento-texto.ts). Solo entran con el cobro del evento prendido. Con solo el primer cobro (premio en mano) valen los textos
@@ -2618,6 +2632,7 @@ export const T: Record<Lang, Dict> = {
     "errAnchor.badWinnerCount": "Esa cantidad de ganadores no va. Elegí menos que las personas de la lista.",
     "errAnchor.badWinnerCountViejo": "Esta red todavía admite hasta {tope} ganadores por sorteo. Elegí {tope} o menos y probá de nuevo.",
     "errAnchor.roundTooSoon": "El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.",
+    "errAnchor.roundTooSoonHora": "No se pudo sellar. Revisá que la hora de tu celular o tu compu esté bien y tocá Sellar la lista otra vez.",
     // Después de un sello pagado por el portero que entró a la cadena y falló ahí (`ui/sello-tarde-aviso.ts`). Los dos
     // primeros, solo si el portero anunció en /cupo que devuelve ese sorteo (`devuelve`, la promesa para el próximo sello
     // tardío: con un tope lleno o con un sorteo de la cuenta devuelto en los últimos tres días no la hace). Hay casos en
@@ -2666,14 +2681,16 @@ export const T: Record<Lang, Dict> = {
     vCheckWitness: "Un tercero atestigua la lista",
     vNoWitnessShort: "no, este sorteo no quedó en la cadena",
     trustQuestion: "¿Confiaste en el resultado?",
-    trustOptional: "Opcional. Tu respuesta no cambia la comprobación ni el resultado. Se contará una respuesta, no una persona única.",
+    trustOptional: "Opcional. Tu respuesta no cambia la comprobación ni el resultado. Se cuenta una respuesta, no una persona distinta.",
     trustYes: "Sí", trustNo: "No", trustUnsure: "No sé",
     trustSend: "Enviar respuesta", trustSending: "Enviando…",
     trustReceived: "Respuesta recibida. Gracias",
     trustUnknown: "No sabemos si se guardó tu respuesta. Si reintentás, podría contar dos veces.",
     trustRetry: "Reintentar: podría contar dos veces",
     trustBlocked: "El servicio no está disponible. No enviamos tu respuesta.",
-    tmTrust: "El servicio opcional de respuestas de confianza está apagado. Cuando se active, después de comprobar un resultado vas a poder responder Sí, No o No sé. Se guardarán solo totales por día, con la respuesta y el sorteo al que se refiere (su número público, que ya está en Stellar), sin nombres, lista, cuenta, dirección de la página ni la hora en que respondiste. Cloudflare recibe el pedido, y la dirección IP se usa solo para limitar cuántos llegan por hora, sin guardarla. Si tu navegador pide que no te sigan, no se manda nada, y tampoco desde la demo ni desde un ensayo. Este navegador recuerda que ya respondiste ese sorteo, sin mandar esa marca a ningún lado. Se cuenta una respuesta, no una persona distinta. Si no llega la confirmación, la respuesta podría haberse guardado igual, y reintentar la contaría dos veces. Cuando se active, esta página lo dirá, con su fecha.",
+    trustRejected: "No se guardó tu respuesta. Podés probar más tarde.",
+    trustNoStorage: "Este navegador no nos deja recordar que respondiste, así que no enviamos tu respuesta.",
+    tmTrust: "Desde el 16 de diciembre de 2026, después de comprobar un resultado, el sitio te pregunta si confiaste en el resultado. Responder es opcional, y podés elegir Sí, No o No sé. Se guardan solo totales por día, con la respuesta y el sorteo al que se refiere (la red, el contrato y el número del sorteo), sin nombres, lista, cuenta, dirección de la página ni la hora en que respondiste. Esos totales por día y por sorteo son públicos. Cloudflare recibe el pedido, y la dirección IP se usa solo para limitar cuántos llegan por hora, sin guardarla. Si tu navegador pide que no te sigan, no se manda nada, y tampoco desde la demo ni desde un ensayo. Este navegador recuerda qué sorteos ya respondiste, y si una respuesta salió sin confirmación, sin guardar la respuesta ni mandar esa marca a ningún lado. Mientras una respuesta está sin confirmar, este navegador guarda también la hora en que salió, para saber si sigue en camino, y nada de eso sale del navegador. Si el navegador no deja guardar esa marca, la pregunta no aparece, y si deja de hacerlo con la pregunta a la vista, el sitio te lo dice y no manda nada. Se cuenta una respuesta, no una persona distinta. Si no llega la confirmación, la respuesta podría haberse guardado igual: el sitio te avisa, también si recargás o la abrís en otra ventana, y reintentar la contaría dos veces. Si el servicio contesta que no la guardó, el sitio te lo dice y podés probar más tarde.",
     vQuieroComprobar: "Quiero comprobarlo", vChecks: "Lo que se comprobó", vResult: "Quién ganó", vList: "La lista sellada",
     vCuentaPart: "{n} personas, {k} participaciones", vEntriesDe: "{k} participaciones",
     vHow: "Rehacelo con tus herramientas",
@@ -3360,6 +3377,7 @@ export const T: Record<Lang, Dict> = {
     cuentaSalio: "Cerraste tu sesión.",
     // Textos del 26 de octubre de 2026
     masResultado: "Otra lista, copiar el mensaje y más",
+    masResultadoSinLista: "Copiar el mensaje y más",
     // Bases antes de sellar (1 de noviembre de 2026)
     rulesNotePre: "Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.",
     ctaGoogleCorto: "Entrar con Google",
@@ -3722,7 +3740,7 @@ export const T: Record<Lang, Dict> = {
     partListo: "Listo",
     partBuscar: "Buscar un nombre",
     partMax: "máximo",
-    partSinResultados: "No hay nadie con ese nombre.",
+    partSinResultados: "No hay nadie con ese nombre. Probá solo con el apellido.",
     partSumar: "Sumar una participación a {nombre}",
     partQuitar: "Quitar una participación a {nombre}",
     partSumarTurno: "Sumar un turno a {nombre}",
@@ -3779,7 +3797,7 @@ export const T: Record<Lang, Dict> = {
     ctaGo: "Go to the draw",
     howTitle: "How it works",
     s1t: "Bring your list",
-    s1b: "Paste the names, or upload a CSV from Luma or a spreadsheet. Your people install nothing and sign up for nothing, and checking the result needs nothing either: the link is enough. Only an event's team registration with a coupon needs an account: whoever signs up their team signs in with Google, because the coupon goes to that account.",
+    s1b: "Paste the names, or upload a CSV from Luma or a spreadsheet. Your people install nothing and sign up for nothing, and checking the result needs nothing either: the link is enough. Only an event's team registration with a coupon (the coupon goes to that account) and a company's campaign (each person signs in once) ask people to sign in with Google.",
     s2t: "Seal the list",
     s2b: "It is locked before the draw: nobody can change it without it showing.",
     s3t: "Pick a game",
@@ -3901,7 +3919,7 @@ export const T: Record<Lang, Dict> = {
     impStWaitlist: "waitlist",
     impRepeated: "repeated",
     impWas: (raw) => `before: ${raw}`,
-    impEmpty: "No name matches.",
+    impEmpty: "No name matches. Try just the last name.",
     impNoneOut: "Every row in the file gets in.",
     impOut: (n) => `${n} left out:`,
     impOutNoShow: (n) => (n === 1 ? "1 who signed up but didn't come" : `${n} who signed up but didn't come`),
@@ -4579,6 +4597,7 @@ export const T: Record<Lang, Dict> = {
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are off this list. ${n} left.` : nombres.length === 1 ? `${nombres[0]} already won and is off this list. ${n} left.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are off this list. ${n} left.`),
     lugarDe: (n, total) => `Place ${n} of ${total}`,
     lugaresFijos: "Every place is already decided.",
+    lugaresPrimero: "Every place is already decided. The ones left are shown first.",
     fijosAlNacer: "The number picks every place at once: they're fixed the moment it is born, and anyone can compute them from then on.",
     againLugarBoton: "Next prize",
     againLugar: (n, total) => `Place ${n} of ${total} is next.`,
@@ -5028,7 +5047,7 @@ export const T: Record<Lang, Dict> = {
     faq1q: "Does anyone pay to take part?",
     faq1a: "No. We never charge anyone to take part, and the terms forbid using Tinkazo for draws with paid entry.",
     faq2q: "Do my people have to install anything?",
-    faq2a: "No. Only the organizer signs in, with Google and in two taps. In the draw, participants don't install anything or sign up, and checking the result needs nothing either: the link is enough. Only an event's team registration with a coupon needs an account: whoever signs up their team signs in with Google, because the coupon goes to that account.",
+    faq2a: "No. Only the organizer signs in, with Google and in two taps. In the draw, participants don't install anything or sign up, and checking the result needs nothing either: the link is enough. Only an event's team registration with a coupon (the coupon goes to that account) and a company's campaign (each person signs in once) ask people to sign in with Google.",
     faq3q: "How much does it cost?",
     faq3a: "It's free for everyone today. We'll publish pricing for organizers very soon, and we'll tell you before we charge. Taking part and checking are always free.",
     faq4q: "How do I know you didn't cheat?",
@@ -5103,7 +5122,7 @@ export const T: Record<Lang, Dict> = {
     buscatePh: "Type your name",
     buscateUno: "You are number {p} of {n}.",
     buscateVarios: "{k} matches: numbers {p}.",
-    buscateNada: "Nobody by that name.",
+    buscateNada: "Nobody by that name. Try just the last name.",
     buscateDos: " Heads up: that name appears {k} times.",
     listaNota: "This is the list about to be sealed. Find yourself: if someone is missing or listed twice, tell the organizer before the seal. Once sealed, the draw's fingerprint has to start with these characters.",
     listaHuellaL: "This list's fingerprint:",
@@ -5564,7 +5583,7 @@ export const T: Record<Lang, Dict> = {
     jgOruN: "La Entrada",
     jgOruB: "The Oruro Carnival, crew by crew: each crew on the list dances its own dance (Diablada, Morenada, Caporales, Tinkus or Llamerada) and passes the reviewing stand with everyone's name. A whole crew stays behind at every block, and in the last one a few stay at a time, until the face-off in front of the Socavón. Up to two hundred.",
     jgSapoN: "Sapo",
-    jgSapoB: "The game of fairs and patios: a frog in the middle of a wooden box and one hole with each name. Rings hit the wood, dance on a neighbor's rim and roll out, and the last one drops into the winner's hole. With more than twelve, names are crossed out in waves until twelve are left. Up to two hundred, with up to twelve winners.",
+    jgSapoB: "The game of fairs and patios: a frog in the middle of a wooden box and one hole with each name. Rings hit the wood, dance on a neighbor's rim and roll out, and the last one drops into the winner's hole. With more than twelve, names are crossed out in waves until twelve are left. Up to forty, with up to twelve winners.",
     jgQuienN: "Stand up",
     loreOruroQ: "How many people dance in Oruro?",
     loreOruroA: "More than 28,000 dancers and 10,000 musicians, in about fifty crews, according to UNESCO, which proclaimed it heritage in 2001. The entrada covers four kilometers and lasts twenty hours without a break.",
@@ -5651,7 +5670,7 @@ export const T: Record<Lang, Dict> = {
     tmQ3Lista: "Names never go on chain. What goes on chain is the list's fingerprint, the number of entries, how many winners, the round, the seal's time and block number, the prize or title you wrote, the organizer's address and the draw's number. Running the draw adds the proof the round published, the number the round decided, the draw's time, whether it has been drawn, its block number and the winners' positions.",
     tmQ3C: "The receipt carries the names in the part of the address the browser never sends to any server. That is why sharing the link shares the list, and if you notify by WhatsApp, the link with the list goes through WhatsApp. The QR code and the faces are drawn right here. Sharing or showing the result big also keeps a copy on Cloudflare for the short link: more below, under The short link.",
     tmQ4T: "What gets stored",
-    tmQ4B: "If you connect an account, its public address is recorded as the organizer of the draw: public on purpose, so every draw has an owner. If you sign in with Google, Pollar receives your name, email and photo, and holds the key. Tinkazo never sees it. This browser keeps your preferences, like language, sound and the show's pace. It also keeps the history of your draws with their lists, which you can delete from the site, and the list you're putting together, only in that tab and until you seal it. Finally, it keeps the short links you made or opened here, your logo, if you uploaded one, the campaign you are putting together on the campaign page, which is cleared with Start over, and the key of the test account if you use it.",
+    tmQ4B: "If you connect an account, its public address is recorded as the organizer of the draw: public on purpose, so every draw has an owner. If you sign in with Google, Pollar receives your name, email and photo, and holds the key. Tinkazo never sees it. This browser keeps your preferences, like language, sound and the show's pace. It also keeps the history of your draws with their lists, which you can delete from the site, and the list you're putting together, only in that tab and until you seal it. Finally, it keeps the short links you made or opened here, your logo, if you uploaded one, the campaign you are putting together on the campaign page, which is cleared with Start over, the mark of which draws you already answered in the question about whether you trusted the result, without your answer, and the key of the test account if you use it.",
     tmCortoT: "The short link",
     tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link, easy to send and with a QR code that scans from a distance. For that, Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo doesn't have that key and can't read it, and anyone with the link or its QR code can open it. The copy doesn't expire, so the draw can be checked again. If it needs to be deleted, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. The part before the # is enough, and without the rest not even we can open it. Deleting it makes the short link stop opening for everyone who got it, and doesn't take the list back from those who already opened it.",
     tmMoreT: "Also",
@@ -5662,7 +5681,7 @@ export const T: Record<Lang, Dict> = {
     tmMoreCampanas: "If you run a company campaign with your account, so you can find it from another computer we keep on Cloudflare, next to your account, the signed text of your campaign, its signature and whether its event was already sealed. They are kept for up to 30 days after the draw time, also before sign-ups open, and for at most 50 campaigns per account. Your account is public on purpose, because it is already written in the campaign file. We don't keep your Google session, when or from where you look at your campaigns, or the key that opens the names of the people who sign up: that key never reaches our servers.",
     tmMore3: "Tinkazo is open source (MIT) and provided as is, without warranty. It runs in test mode today: keep the receipt of your draws, because it lets anyone check them again even if the test network gets wiped, which happens from time to time. If something breaks in the middle of a draw, anyone can run it again with the list and the draw number: that is what the written, step-by-step rules are for.",
     tmMoreFeedback: "If you want to give feedback, you open a Tally form, a separate service: it keeps what you write and your email, if you leave it, and Tally sees your IP address and browser, like any site you visit. We only use it to improve Tinkazo and reply to you. The link says which part you came from and which game you used. It never carries the list or a name.",
-    tmMore4: "In effect since November 4, 2026, when we added the service that covers the network charge and counts each account's seals, and started counting the steps of a draw without knowing who takes them. Before that came the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
+    tmMore4: "In effect since December 16, 2026, when we added the question about whether you trusted the result, after checking it. On November 4, 2026 we had added the service that covers the network charge and counts each account's seals, and started counting the steps of a draw without knowing who takes them. Before that came the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
     tmMore5: 'Questions, or something to fix? Write to <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.',
     tmLinkLegal: "What we found about the law, country by country ↗",
     tmStellarMarca: '"Stellar" is a trademark of the Stellar Development Foundation. All rights reserved. Tinkazo is an independent project, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.',
@@ -5782,6 +5801,17 @@ export const T: Record<Lang, Dict> = {
     prNoteComision:
       "Run your first 3 Live draws for free. For more, use a coupon. " +
       "Company campaigns with prizes pay a percentage. Taking part and checking are always free.",
+    // The cost of sending a prize from the Google account: the same as withdrawing and as sending each prize of a campaign,
+    // with the same {c} placeholder. Said on pricing and in the terms.
+    prEnvioT: "What sending a prize costs",
+    prEnvio:
+      "Sending a prize in digital dollars from your Tinkazo account costs {c} digital dollars per prize, outside a campaign too. " +
+      "It is added to the prize and you see it before paying: the winner gets the whole prize. The smallest prize you can send is {l} digital dollar.",
+    tmEnvioT: "If you send a prize from your account",
+    tmEnvioB:
+      "Sending a prize in digital dollars from your Tinkazo Google account costs {c} digital dollars per prize, " +
+      "inside or outside a campaign. The organizer pays it, in the same payment as the prize: if the prize does not go out, nothing is charged, " +
+      "and the winner gets the whole prize. You see it before you confirm. The smallest prize you can send is {l} digital dollar.",
     // The sign-up for your event, said on pricing, in the terms and on the company campaign card. {chico} and {grande} are the
     // prices for up to 150 and up to 300 people, and {x} what you put in to give away 120 in 3 prizes of 40
     // (src/evento-texto.ts). They only appear with the event charge on. With only the first charge (prize handed over in person) the
@@ -5856,6 +5886,7 @@ export const T: Record<Lang, Dict> = {
     "errAnchor.badWinnerCount": "That number of winners doesn't work. Pick fewer winners than people.",
     "errAnchor.badWinnerCountViejo": "This network still allows up to {tope} winners per draw. Pick {tope} or fewer and try again.",
     "errAnchor.roundTooSoon": "Sealing took longer than expected. Tap Seal the list again.",
+    "errAnchor.roundTooSoonHora": "We couldn't seal your list. Check that the time on your phone or computer is right, then tap Seal the list again.",
     selloTardeSinSorteos:
       "Your list wasn't sealed in time, and it wasn't your fault. That attempt used a Live draw. If it failed because it arrived late, it comes back in a few minutes. Then tap Seal the list again. If you don't see it back, write to us at hola@tinkazo.app.",
     selloTardeAviso: "It wasn't your fault. If an attempt used a Live draw, it comes back on its own in a few minutes. If you don't see it back, write to us at hola@tinkazo.app.",
@@ -5897,14 +5928,16 @@ export const T: Record<Lang, Dict> = {
     vCheckWitness: "A third party vouches for the list",
     vNoWitnessShort: "no, this draw is not on chain",
     trustQuestion: "Did you trust the result?",
-    trustOptional: "Optional. Your response does not change the checks or the result. This counts a response, not a unique person.",
+    trustOptional: "Optional. Your response does not change the checks or the result. This counts a response, not a distinct person.",
     trustYes: "Yes", trustNo: "No", trustUnsure: "Not sure",
     trustSend: "Send response", trustSending: "Sending…",
     trustReceived: "Response received. Thank you",
     trustUnknown: "We do not know whether your response was saved. Retrying could count it twice.",
     trustRetry: "Retry: could count twice",
     trustBlocked: "The service is unavailable. We did not send your response.",
-    tmTrust: "The optional trust-response service is off. When it is turned on, after checking a result you will be able to answer Yes, No or Not sure. Only totals per day will be stored, with the answer and the draw it refers to (its public number, which is already on Stellar), with no names, list, account, page address or the time you answered. Cloudflare receives the request, and the IP address is only used to limit how many arrive per hour, without storing it. If your browser asks not to be tracked, nothing is sent, and nothing is sent from the demo or a rehearsal either. This browser remembers that you already answered that draw, without sending that mark anywhere. One answer is counted, not one distinct person. If the confirmation does not arrive, the answer may have been saved anyway, and retrying would count it twice. When it is turned on, this page will say so, with its date.",
+    trustRejected: "Your response was not saved. You can try again later.",
+    trustNoStorage: "This browser does not let us remember that you answered, so we did not send your response.",
+    tmTrust: "Since December 16, 2026, after you check a result, the site asks whether you trusted the result. Answering is optional, and you can pick Yes, No or Not sure. Only totals per day are stored, with the answer and the draw it refers to (the network, the contract and the draw number), with no names, list, account, page address or the time you answered. Those totals per day and per draw are public. Cloudflare receives the request, and the IP address is only used to limit how many arrive per hour, without storing it. If your browser asks not to be tracked, nothing is sent, and nothing is sent from the demo or a rehearsal either. This browser remembers which draws you already answered, and whether an answer went out without a confirmation, without storing the answer or sending that mark anywhere. While an answer is unconfirmed, this browser also keeps the time it went out, to know whether it is still on its way, and none of that leaves the browser. If the browser does not let the site keep that mark, the question does not appear, and if it stops allowing it with the question on screen, the site tells you and sends nothing. One answer is counted, not one distinct person. If the confirmation does not arrive, the answer may have been saved anyway: the site tells you, also if you reload or open it in another window, and retrying would count it twice. If the service replies that it did not save it, the site tells you and you can try again later.",
     vQuieroComprobar: "I want to check it", vChecks: "What was checked", vResult: "Who won", vList: "The sealed list",
     vCuentaPart: "{n} people, {k} entries", vEntriesDe: "{k} entries",
     vHow: "Run it again with your own tools",
@@ -6580,6 +6613,7 @@ export const T: Record<Lang, Dict> = {
     cuentaSalio: "You signed out.",
     // Textos del 26 de octubre de 2026
     masResultado: "Another list, copy the message and more",
+    masResultadoSinLista: "Copy the message and more",
     // Rules before sealing (November 1, 2026)
     rulesNotePre: "Paste them on Luma, WhatsApp or wherever you announce the draw before you start. They say how the winner is chosen and when the draw's number is published.",
     ctaGoogleCorto: "Sign in with Google",
@@ -6933,7 +6967,7 @@ export const T: Record<Lang, Dict> = {
     partListo: "Done",
     partBuscar: "Search for a name",
     partMax: "max",
-    partSinResultados: "No one has that name.",
+    partSinResultados: "No one has that name. Try just the last name.",
     partSumar: "Add one entry for {nombre}",
     partQuitar: "Remove one entry from {nombre}",
     partSumarTurno: "Add one turn for {nombre}",

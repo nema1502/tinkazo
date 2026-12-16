@@ -179,6 +179,7 @@ describe("las tarjetas de precios", () => {
     pintarElCostoDelRetiro(document, costoDelRetiroTexto("es", configured));
     expect(document.querySelector("template[data-con-retiro]")).toBeNull();
     expect(text('[data-i="prRetiro"]')).toBe(conElCostoDelRetiro(String(T.es.prRetiro), "0,50"));
+    expect(text('[data-i="prEnvio"]')).toBe(conElCostoDelRetiro(String(T.es.prEnvio), "0,50"));
     expect(document.querySelectorAll(".precios-tarjetas > .precios-tarjeta")).toHaveLength(commission ? 3 : 2);
     expect(document.querySelector(".precios-tarjetas [data-retiro]")).toBeNull();
   });
@@ -314,7 +315,14 @@ describe("las tarjetas de precios", () => {
     expect(document.querySelector("main [style]")).toBeNull();
     // querySelector no entra en el contenido de un <template>: se mira cada molde, y el HTML crudo de main entero.
     const moldes = [...document.querySelectorAll("main template")];
-    expect(moldes.map((m) => [...m.attributes].map((a) => a.name).join(" "))).toEqual(["data-con-comision", "data-con-evento", "data-con-cobro", "data-con-retiro", "data-con-comision"]);
+    expect(moldes.map((m) => [...m.attributes].map((a) => a.name).join(" "))).toEqual([
+      "data-con-comision",
+      "data-con-evento",
+      "data-con-cobro",
+      "data-con-retiro",
+      "data-con-comision",
+      "data-con-retiro",
+    ]);
     for (const m of moldes) expect((m as HTMLTemplateElement).content.querySelector("[style]")).toBeNull();
     const main = /<main>([\s\S]*)<\/main>/.exec(html)?.[1] ?? "";
     expect(main).toContain("<template data-con-cobro>");

@@ -2,6 +2,7 @@ import { getLang, t } from "../i18n";
 import { roundTime } from "../protocol/quicknet";
 import { modeNameKey, network, txUrl } from "../stellar/config";
 import type { IntentoDeSello, Resolucion } from "../stellar/envio";
+import { ahoraEnLaRed, correccionDelReloj, seSabeLaHora } from "../stellar/hora-de-la-red";
 import type { TxArmada } from "./envio-sdk";
 import { grifoApagado, grifoDisponible, hayAyudaDeFondos } from "../stellar/grifo";
 import { conAyudaDeFondos, conCuentaLista, conTope, dormirCancelable, esperarCuenta, esperarHasta } from "./reintento";
@@ -227,6 +228,10 @@ export async function pagaElPortero(
  *
  * El SDK fija el vencimiento al firmar (Freighter: cuando aparece la ventana), así
  * que con aprobación a mano queda un poco más tarde, nunca antes.
+ *
+ * Se resta el reloj del aparato y no la hora de la red (`hora-de-la-red.ts`): el SDK le suma ese mismo reloj, así que el
+ * vencimiento cae donde tiene que caer aunque atrase. Si adelanta no alcanza (no hay vidas negativas) y lo corrige
+ * `vencerEnHora`.
  */
 export function vidaDelSello(round: number, ahoraS = Date.now() / 1000): number {
   return Math.max(20, Math.round(roundTime(round) - 15 - ahoraS));
@@ -240,6 +245,14 @@ export function vidaDelSello(round: number, ahoraS = Date.now() / 1000): number 
  */
 async function vidaDelSorteo(): Promise<number> {
   return (await apruebaAMano()) ? 180 : 60;
+}
+
+/** Lo mismo para el SDK, que cuenta desde el reloj del aparato: si atrasa, la diferencia va sumada, o la red la daba por vencida. */
+const vidaEnEsteReloj = (vidaS: number): number => Math.ceil(vidaS + Math.max(0, correccionDelReloj()));
+
+/** Con el reloj adelantado, el vencimiento que puso el SDK queda lejos: se pone en la hora de la red. Con el reloj bien, nada. */
+async function vencerEnHora(tx: TxArmada, hastaS: number): Promise<void> {
+  if (correccionDelReloj() < 0) await (await sdk()).ponerVencimiento(tx, hastaS);
 }
 
 /**
@@ -347,7 +360,7 @@ async function revisarCosto(tx: TxArmada, opciones: OpcionesDeSello): Promise<vo
 async function sellarEnUnRpc(args: SealArgs, onStep: OnStep, opciones: OpcionesDeSello): Promise<SealResult> {
   const [{ getClient }, { armar, submitElsewhere, firmarYConfirmar, valorNativo, errorDelDesenlace }] = await Promise.all([import("../stellar/contract"), sdk()]);
   const client = await armar(() => getClient());
-  const faltan = roundTime(args.round) - Date.now() / 1000;
+  const faltan = roundTime(args.round) - ahoraEnLaRed();
   if (faltan < MARGEN_DE_RONDA_S) throw new RondaMuyCerca(faltan);
   onStep("simulating");
   const tx: TxArmada = await armar(() =>
@@ -363,6 +376,7 @@ async function sellarEnUnRpc(args: SealArgs, onStep: OnStep, opciones: OpcionesD
       { timeoutInSeconds: vidaDelSello(args.round) },
     ),
   );
+  await vencerEnHora(tx, roundTime(args.round) - 15);
   // Con el costo de la simulación de verdad, antes de firmar nada.
   await revisarCosto(tx, opciones);
   onStep("signing", await costoVisible(tx));
@@ -374,7 +388,7 @@ async function sellarEnUnRpc(args: SealArgs, onStep: OnStep, opciones: OpcionesD
     count: args.count,
     numWinners: args.numWinners,
     meta: args.meta.slice(0, 160),
-    desde: Math.floor(Date.now() / 1000),
+    desde: Math.floor(ahoraEnLaRed()),
   };
 
   const delegated = await submitElsewhere(tx, onStep, SIN_RED_SELLO_MS, intento, {
@@ -382,12 +396,12 @@ async function sellarEnUnRpc(args: SealArgs, onStep: OnStep, opciones: OpcionesD
     // Recién firmada por Pollar, que puede tardar: si la ronda ya no alcanza para pasar por el portero, no se le entrega.
     // Entraría a un ledger y fallaría, y el sorteo oficial quedaría gastado.
     antesDeMandar: () => {
-      const quedan = roundTime(args.round) - Date.now() / 1000;
+      const quedan = roundTime(args.round) - ahoraEnLaRed();
       if (quedan < MARGEN_AL_ENTREGAR_AL_PORTERO_S) throw new RondaMuyCerca(quedan);
     },
     // Con Pollar pagando, la puerta del premio lee la red justo antes de firmar y gasta margen: se vuelve a mirar después.
     antesDeFirmar: () => {
-      const quedan = roundTime(args.round) - Date.now() / 1000;
+      const quedan = roundTime(args.round) - ahoraEnLaRed();
       if (quedan < MARGEN_AL_MANDAR_S) throw new RondaMuyCerca(quedan);
     },
   });
@@ -398,7 +412,7 @@ async function sellarEnUnRpc(args: SealArgs, onStep: OnStep, opciones: OpcionesD
   const { hash, desenlace } = await firmarYConfirmar(tx, onStep, SIN_RED_SELLO_MS, () => {
     // Recién aprobado (con Freighter puede haber pasado un rato): si la ronda ya
     // no alcanza, no se manda. Entraría y fallaría, con la comisión cobrada.
-    const quedan = roundTime(args.round) - Date.now() / 1000;
+    const quedan = roundTime(args.round) - ahoraEnLaRed();
     if (quedan < MARGEN_AL_MANDAR_S) throw new RondaMuyCerca(quedan);
   });
   if (desenlace.estado === "entro") {
@@ -619,9 +633,10 @@ async function sortearEnUnRpc(raffleId: bigint, signature96: Uint8Array, onStep:
         raffle_id: raffleId,
         signature: signature96 as unknown as Buffer,
       },
-      { timeoutInSeconds: vida },
+      { timeoutInSeconds: vidaEnEsteReloj(vida) },
     ),
   );
+  await vencerEnHora(tx, ahoraEnLaRed() + vida);
   onStep("signing", await costoVisible(tx));
 
   // Desde acá, lo que falla lo anota quien manda: si la transacción pudo llegar a la red o no.
@@ -813,6 +828,8 @@ export async function anchorErrorText(e: unknown, paso?: "sello" | "sorteo", gan
     // El error de cantidad con más ganadores de los que admitían los contratos viejos: no sobran ganadores, la red todavía no llega.
     // La clave del error (para el contador y el detalle) sigue siendo la del contrato; solo cambia lo que se lee.
     if (tipo === "badWinnerCount" && (ganadores ?? 0) > TOPE_DE_LOS_CONTRATOS_VIEJOS) tipo = "badWinnerCountViejo";
+    // La ronda quedó cerca y no se pudo saber la hora de la red: lo más probable es un reloj atrasado, y reintentar no lo arregla.
+    if (tipo === "roundTooSoon" && paso === "sello" && !seSabeLaHora()) tipo = "roundTooSoonHora";
     const clave = "errAnchor." + tipo;
     let texto = t(clave);
     if (!texto || texto === clave) return t("errAnchor.unknown");

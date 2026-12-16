@@ -68,6 +68,40 @@ describe("la cabina de la lista para buscarse", () => {
   });
 });
 
+describe("buscarse en la lista por palabras (#528)", () => {
+  beforeEach(() => {
+    // jsdom no trae scrollIntoView, que la lista usa para llevar la vista al primer resultado.
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+  const buscarCon = async (q: string): Promise<string> => {
+    const campo = document.getElementById("l-buscar") as HTMLInputElement;
+    campo.value = q;
+    campo.dispatchEvent(new Event("input"));
+    return document.getElementById("l-buscar-out")?.textContent ?? "";
+  };
+  const marcadas = (): string[] => [...document.querySelectorAll("#l-lista li.match")].map((li) => li.textContent ?? "");
+
+  it("María Gutiérrez encuentra a María Fernanda Gutiérrez Villarroel", async () => {
+    h.names = ["Ana", "María Fernanda Gutiérrez Villarroel", "Sean O'Brien"];
+    await montar();
+    expect(await buscarCon("María Gutiérrez")).toBe("Estás en el puesto 2 de 3");
+    expect(marcadas()).toEqual(["María Fernanda Gutiérrez Villarroel"]);
+    expect(await buscarCon("Villarroel Maria")).toBe("Estás en el puesto 2 de 3");
+    expect(await buscarCon("OBrien")).toBe("Estás en el puesto 3 de 3");
+    expect(marcadas()).toEqual(["Sean O'Brien"]);
+  });
+
+  it("sin coincidencias sugiere probar solo con el apellido, en los dos idiomas", async () => {
+    h.names = ["Ana Quispe", "Beto"];
+    await montar();
+    const { setLang } = await import("./idioma");
+    expect(await buscarCon("Ana Mamani")).toBe("No estás en la lista");
+    expect(marcadas()).toEqual([]);
+    setLang("en");
+    expect(await buscarCon("Ana Mamani")).toBe("You are not on the list");
+  });
+});
+
 /** Dos líneas de persona con la forma de la sala: prefijo, 25 letras y una de cierre. */
 const LINEA_A = `p1:${"a".repeat(25)}a`;
 const LINEA_B = `p1:${"b".repeat(25)}q`;

@@ -233,6 +233,16 @@ export function anclaVirtual(round: number): number | null {
   return p.llegada - (p.hora - roundTime(round)) * 1000;
 }
 
+/**
+ * Lo que ya se sabe del reloj de este aparato antes de medirlo (`hora-de-la-red.ts`, al sellar). Con un reloj corrido
+ * minutos u horas, la cuenta regresiva arrancaba diciendo cualquier cosa, o terminada, hasta que llegaba la medida de
+ * `medirElReloj`, que la reemplaza. Una diferencia chica no toca nada: la medida de acá es más fina.
+ */
+export function partirDelDesfase(desfase: number | null): void {
+  if (desfase === null || Math.abs(desfase - medida.desfase) <= 15) return;
+  medida = { ...medida, desfase, comprobado: false };
+}
+
 /** Para las pruebas: el reloj sin medir, y sin anclas pedidas. */
 export function olvidarElReloj(): void {
   medida = { desfase: 0, comprobado: false, piso: null };
