@@ -161,7 +161,7 @@ describe("sin ninguna cuenta conectada la sala se maneja con su token", () => {
     botonDeFila(p, 1, "Quitar").click();
     expect(botonesDeMotivo(p)).toBe(1);
     botonDeFila(p, 1, "Cuenta repetida").click();
-    await m.correr(5_000);
+    await m.correr(30_000);
     expect(m.quitadas).toEqual([[1, "repetida"]]);
     expect(entradas()).toBe(0);
   });

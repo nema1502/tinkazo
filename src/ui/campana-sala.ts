@@ -2,6 +2,7 @@ import "../campana/campana-sala.css";
 import { campanasActivo } from "../campana/bandera";
 import { esLineaDePersona } from "../campana/forma-persona";
 import {
+  type FilaDeGanadora,
   accionesDelPuente,
   alCambiarElPuente,
   avisosPendientes,
@@ -50,8 +51,10 @@ import {
   type MotivoDeRecuperar,
   type MotivoDeSalida,
   type PaseDeSala,
+  type PersonaQuitada,
   type QuitaPendiente,
   type RedDeCampana,
+  type RespuestaDeVolver,
   type ResultadoDeActivar,
   type ResultadoDeMisCampanas,
   type ResultadoDeRecuperar,
@@ -60,6 +63,7 @@ import {
   borrarOrg,
   borrarSalaVacia,
   crearCampanaEnSala,
+  dejarVolver,
   estadoConToken,
   guardarOrg,
   guardarIntentoDeArchivo,
@@ -68,6 +72,7 @@ import {
   leerCampanaDeSala,
   leerOrg,
   leerOrganizadora,
+  leerQuitadas,
   olvidarIntentoDeArchivo,
   pedirPase,
   personasSePuedenAbrir,
@@ -87,6 +92,8 @@ import { cambiarDeCuentaReal, depsDeComisionReales, entrarConGoogleReal } from "
 import { type DepsDeDeposito, type EstadoDelDeposito, depsDeDepositoReales, estadoDelDeposito } from "./campana-deposito";
 import { depsDeTusReales } from "./campana-tus-real";
 import { crearFilaViva } from "./fila-viva";
+import { crearCodigosTapados } from "./campana-codigos";
+import { crearListaDeQuitadas } from "./campana-quitadas";
 import type { ContextoDelPaso, FilaParaReponer } from "./campana-pasar";
 import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, listaPasadaReal, listaTrabadaReal, reponerEtiquetasReal } from "./campana-pasar-real";
 import { claveDeSellar, entraConGoogle as entraConGoogleDeLaPagina, openPicker } from "./wallet-ui";
@@ -185,6 +192,9 @@ export interface DepsDelPanelDeCampana {
   pase: (s: SalaDeCampana) => Promise<PaseDeSala | FallaDeSala>;
   fase: (s: SalaDeCampana, fase: "abierta" | "cerrada", cierraMs: number | null) => Promise<true | FallaDeSala>;
   quitar: (s: SalaDeCampana, n: number, motivo: MotivoDeSalida) => Promise<true | FallaDeSala>;
+  /** A quiénes se quitó (`null` si la sala no lo sabe decir) y dejar que una se anote de nuevo. Sin las dos, el panel no muestra esa lista. */
+  quitadas?: (s: SalaDeCampana) => Promise<PersonaQuitada[] | null>;
+  dejarVolver?: (s: SalaDeCampana, cuenta: string) => Promise<RespuestaDeVolver>;
   estado: (s: SalaDeCampana) => Promise<EstadoDeSala | FallaDeSala>;
   campanaDeSala: (s: SalaDeCampana) => Promise<Campana | FallaDeSala>;
   /** Cierra y borra una sala que no llegó a abrirse, para que el archivo sirva otra vez. */
@@ -316,6 +326,8 @@ export function depsReales(): DepsDelPanelDeCampana {
     pase: (s) => pedirPase(s),
     fase: (s, fase, cierraMs) => ponerFase(s, fase, cierraMs),
     quitar: (s, n, motivo) => quitarConMotivo(s, n, motivo),
+    quitadas: (s) => leerQuitadas(s),
+    dejarVolver: (s, cuenta) => dejarVolver(s, cuenta),
     estado: (s) => estadoConToken(s),
     campanaDeSala: (s) => leerCampanaDeSala(s),
     borrarVacia: (s) => borrarSalaVacia(s),
@@ -550,7 +562,10 @@ const REINTENTO_DEL_DEPOSITO_MS = 5_000;
  * nunca se afirma una lectura que parece del futuro.
  */
 const vigenteElDeposito = (edadMs: number): boolean => edadMs >= 0 && edadMs < VIDA_DE_LA_LECTURA_DEL_DEPOSITO_MS;
-const DESHACER_MS = 5_000;
+/** Cuánto hay para arrepentirse de una quita antes de que la sala se entere. */
+const DESHACER_MS = 30_000;
+/** Con la lista cerrada el sorteo espera a la quita: se puede deshacer menos tiempo, y si hace falta la lista se vuelve a abrir. */
+const DESHACER_CERRADA_MS = 5_000;
 /** Si una quita no llegó a la sala, se vuelve a mandar sola: quitar dos veces es lo mismo que una. */
 const REINTENTO_QUITA_MS = 3_000;
 /** Si el pase no llega, se prueba otra vez a los 10 s y el QR de antes sigue. */
@@ -983,6 +998,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     quitadas.clear();
     vuelo.clear();
     preguntando.clear();
+    salidas?.vaciar();
     pintadas = [];
     firmaDeLista = "";
   }
@@ -1027,6 +1043,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (filas.delete(n)) {
       recordar();
       alCambiarLasFilas();
+      mirarLasQuitadas();
     }
   }
 
@@ -2509,6 +2526,52 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     return { ok: false };
   }
 
+  /* --- la vuelta de quitar, y los códigos tapados --- */
+
+  const pedirQuitadas = deps.quitadas;
+  const pedirLaVuelta = deps.dejarVolver;
+  const salidas =
+    pedirQuitadas && pedirLaVuelta
+      ? crearListaDeQuitadas({
+          tx,
+          fmt,
+          idioma: () => deps.idioma(),
+          leer: (s) => pedirQuitadas(s),
+          volver: (s, cuenta) => pedirLaVuelta(s, cuenta),
+          nombre: async (s, q) => {
+            const datos = q.d === undefined ? null : await deps.descifrar(s.clave, q.d);
+            const rev = datos ? revisarEquipo(datos) : null;
+            if (!rev || rev.equipo.nombre.trim() === "" || (rev.revisar && !(q.n !== undefined && mostradas.has(q.n)))) return null;
+            return rev.equipo.nombre;
+          },
+          motivo: (m, cuenta) => tx(textoDelMotivo(m, esLineaDePersona(cuenta))),
+          alCambiar: () => pintar(),
+          alPerderLaSala: (s, falla) => (falla === "token" ? tomada() : void sospechaDeBorrada(s)),
+        })
+      : null;
+  if (salidas) ulEl.before(...salidas.partes);
+
+  /** Con la lista abierta, le vuelve a preguntar a la sala a quiénes se quitó. */
+  function mirarLasQuitadas(): void {
+    if (sala && vista === "abierta") void salidas?.mirar(sala);
+  }
+
+  const codigos = crearCodigosTapados({ tx, fmt, esperar: (f, ms) => deps.esperar(f, ms), alCambiar: () => pintar() });
+  /** Pide no mostrar los códigos en la sala. Se arma recién cuando hay alguno: en las demás campañas el panel es el de siempre. */
+  let notaDeCodigosEl: HTMLElement | null = null;
+
+  function pintarNotaDeCodigos(ver: boolean): void {
+    if (!notaDeCodigosEl) {
+      if (!ver) return;
+      notaDeCodigosEl = document.createElement("p");
+      notaDeCodigosEl.id = "cpo-codigos-nota";
+      notaDeCodigosEl.className = "cpo-nota";
+      ganadorasEl.before(notaDeCodigosEl);
+    }
+    notaDeCodigosEl.hidden = !ver;
+    notaDeCodigosEl.textContent = tx("cpoNoLosMuestres");
+  }
+
   /** Pone la pantalla en la fase que tiene la sala, con lo que cada una necesita andando. */
   function irA(fase: FaseDeSala, cierra: number | null): void {
     faseSala = fase;
@@ -2525,6 +2588,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       armarDespertar();
       asegurarPase();
       programarCierre();
+      mirarLasQuitadas();
     } else if (fase === "cerrada") {
       vista = "cerrada";
       // Si la sala ya estaba cerrada (otra pestaña, una recarga) la lista todavía no se pasó: hay que tocar Pasar la lista.
@@ -2580,6 +2644,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       quitadas.add(n);
       recordar();
       alCambiarLasFilas();
+      mirarLasQuitadas();
       return true;
     }
     if (r === "no-existe") {
@@ -2613,8 +2678,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
 
   function elegirMotivo(n: number, motivo: MotivoDeSalida): void {
     preguntando.delete(n);
-    // La sala recién se entera a los 5 s: hasta entonces Deshacer no deja rastro.
-    const parar = deps.esperar(() => void mandarQuitar(n), DESHACER_MS);
+    // La sala recién se entera cuando pasa ese tiempo: hasta entonces Deshacer no deja rastro.
+    const parar = deps.esperar(() => void mandarQuitar(n), vista === "cerrada" ? DESHACER_CERRADA_MS : DESHACER_MS);
     pendientes.set(n, { motivo, parar });
     recordar();
     alCambiarLasFilas();
@@ -2819,7 +2884,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     pasada = false;
     sinLeer = false;
     faseSala = e.fase;
-    // Las quitas que quedaron a medias (se recargó en los 5 segundos de Deshacer) salen antes de pintar la lista. Con la lista
+    // Las quitas que quedaron a medias (se recargó en los 30 segundos de Deshacer) salen antes de pintar la lista. Con la lista
     // sellada, o con su sorteo sin resolver, no salen: la sala ya no deja quitar y una quita no puede cambiar lo sellado.
     const aMandar = listaTrabada() ? [] : (g.pendientes ?? []);
     for (const p of aMandar) enviando.set(p.n, p.motivo);
@@ -3012,7 +3077,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (vista === "cerrada" || vista === "sellada" || vista === "sorteada") {
       // Lo que la herramienta hace por detrás (pasar la lista, avisar a los celulares, guardar el resultado) no queda mudo.
       const paso = pasoDelPuente().paso;
-      if (paso === "leyendo") return dice("cpoLeyendo");
+      // Mientras se puede deshacer una quita, la lista del sorteo espera: no está leyendo nada.
+      if (paso === "leyendo") return dice(pendientes.size > 0 ? "cpoQuitando" : "cpoLeyendo");
       if (paso === "avisando") return dice("cpoAvisando");
       if (paso === "comprobando") return dice("cpoComprobando");
       if (paso === "mandando") return dice("cpoFvGuardando");
@@ -3325,7 +3391,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     }
     const delPaso = vista === "cerrada" || vista === "sellada" || vista === "sorteada" ? lineaDelPaso(pasoDelPuente()) : null;
     // Lo que la fila viva ya dice no se repite en la línea: la fila ocupa su lugar.
-    if (delPaso) linea = enLaFila()?.texto === tx(delPaso.clave) ? "" : fmt(delPaso.clave, { ...delPaso.vars, boton: deps.botonDeSellar?.() ?? t("freeze") });
+    if (delPaso) linea = enLaFila()?.texto === tx(delPaso.clave) || enLaFila()?.texto === tx("cpoQuitando") ? "" : fmt(delPaso.clave, { ...delPaso.vars, boton: deps.botonDeSellar?.() ?? t("freeze") });
     // En una campaña de personas con premios en dólares el premio no se entrega en mano: la línea dice que se mande, y mientras
     // falte un código, que se espere.
     const pasoDeAhora = pasoDelPuente();
@@ -3451,6 +3517,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const mandar = deps.mandarPremio;
     if (!mandar || abriendoMandar) return;
     const s = sala;
+    // La ventana cambia lo que se ve en la pantalla: el código que estaba a la vista se tapa, como con el show.
+    codigos.tapar();
     abriendoMandar = true;
     const r = await Promise.resolve()
       .then(() => mandar.abrir({ llega, para }))
@@ -3469,11 +3537,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   }
 
   /**
-   * Lo que suma una fila del resultado en dólares: el monto de su puesto, siempre, y con su código a la vista el botón de
+   * Lo que suma una fila del resultado en dólares: el monto de su puesto, siempre, y con su código en el panel el botón de
    * mandarlo, si esta sesión puede. El código es lo que dice a quién se le manda el premio: sin él no hay botón. La ventana
-   * de Mandar tapa la lista, así que dice de quién es el premio con el nombre y el código: dos nombres iguales no se confunden.
+   * de Mandar tapa la lista, así que dice de quién es el premio con el nombre y su lugar: dos nombres iguales no se confunden, y
+   * sus filas dicen el suyo. El código no lo dice: la ventana se ve en la sala igual que el panel, y queda abierta sin límite de tiempo.
    */
-  function premioDeLaFila(puesto: number, nombre: string, codigo: string | undefined): HTMLElement[] {
+  function premioDeLaFila(puesto: number, { cuenta, nombre, codigo }: FilaDeGanadora): HTMLElement[] {
     const monto = montoDelPuesto(campana, puesto);
     if (monto === null) return [];
     const idioma = deps.idioma();
@@ -3481,8 +3550,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     dicho.className = "cpo-marca";
     dicho.textContent = premiosTexto([monto], idioma, true);
     if (codigo === undefined || !puedeMandar || !deps.mandarPremio) return [dicho];
-    const para = fmt("cpoMandarPara", { nombre, codigo });
-    return [dicho, boton(fmt("cpoMandarMonto", { monto: montoConCentavos(monto, idioma) }), "ghost", () => void mandarElPremio(monto, para))];
+    const para = fmt("cpoMandarPara", { nombre, n: puesto + 1 });
+    const mandar = boton(fmt("cpoMandarMonto", { monto: montoConCentavos(monto, idioma) }), "ghost", () => void mandarElPremio(monto, para));
+    mandar.dataset.mandarDe = cuenta;
+    return [dicho, mandar];
   }
 
   /** Cada ganadora con su botón de Avisar a y lo que dijo el servicio del acceso. Solo con el resultado en la sala. */
@@ -3490,7 +3561,11 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const paso = pasoDelPuente();
     const ver = vista === "sorteada" && paso.paso === "resultado";
     ganadorasEl.hidden = !ver;
-    if (!ver || paso.paso !== "resultado") return ganadorasEl.replaceChildren();
+    pintarNotaDeCodigos(ver && paso.enMano === true && paso.filas.some((g) => g.codigo !== undefined));
+    if (!ver || paso.paso !== "resultado") {
+      ganadorasEl.replaceChildren();
+      return codigos.tapar();
+    }
     // Quien ganó y todavía no sabe: avisarle es lo que sigue, y es el botón principal del panel, que va arriba de la lista
     // (pintarAcciones): su fila no lo repite. Las demás quedan con su botón de apoyo.
     const primeraPorAvisar = paso.filas.findIndex((g) => !g.avisada);
@@ -3503,7 +3578,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       li.className = "cpo-fila";
       const nombre = document.createElement("span");
       nombre.className = "cpo-nombre";
-      nombre.textContent = g.nombre;
+      // Dos que se llaman igual dicen su lugar, con las mismas palabras que la ventana de Mandar.
+      const seRepite = enDolares && paso.filas.some((otra) => otra !== g && otra.nombre === g.nombre);
+      nombre.textContent = seRepite ? fmt("cpoMandarPara", { nombre: g.nombre, n: i + 1 }) : g.nombre;
       li.append(nombre);
       if (g.avisada) {
         const dicho = document.createElement("p");
@@ -3516,13 +3593,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       }
       if (enMano) {
         // Sin servicio del acceso no hay nada que preparar ni que recibir: de la fila sale solo el código, si se tiene.
-        if (g.codigo !== undefined) {
-          const codigo = document.createElement("span");
-          codigo.className = "cpo-marca";
-          codigo.textContent = fmt("cpoCodigoDeEntrega", { codigo: g.codigo });
-          li.append(codigo);
-        }
-        if (enDolares) li.append(...premioDeLaFila(i, g.nombre, g.codigo));
+        // Sale tapado, y se mira de a uno.
+        if (g.codigo !== undefined) li.append(...codigos.fila({ cuenta: g.cuenta, nombre: g.nombre, codigo: g.codigo }));
+        if (enDolares) li.append(...premioDeLaFila(i, g));
         return li;
       }
       if (g.alta !== "esperando" && g.alta.estado === "puede") {
@@ -3559,7 +3632,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       li.append(dicho);
       filasDeGanadoras.unshift(li);
     }
-    ganadorasEl.replaceChildren(...filasDeGanadoras);
+    codigos.conElFoco(ganadorasEl, () => ganadorasEl.replaceChildren(...filasDeGanadoras));
   }
 
   /**
@@ -3820,6 +3893,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       // La consecuencia dicha en simple: la lista queda a la vista, sin palabras que asusten.
       pieEl.textContent = fmt("cpoSeBorra", { fecha, hora: horaTexto(sala.vence, campana.zona, deps.idioma()) });
     }
+    salidas?.pintar(vista === "abierta" && !pasoLaHora() && !listaTrabada());
     pintarElPieDelResultado();
     pintarPlegado();
   }
@@ -3929,6 +4003,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       p.textContent = fmt("cpoSalio", { nombre: dicho, motivo });
       li.append(p);
       if (pendientes.has(f.n)) li.append(botonDeFila("cpoDeshacer", "deshacer", f.n, "ghost"));
+      // Con la lista cerrada el sorteo espera a la quita: quien ya está seguro no espera ni los 5 segundos.
+      if (pendientes.has(f.n) && vista === "cerrada") li.append(botonDeFila("cpoQuitarAhora", "quitar-ahora", f.n, "ghost"));
       return li;
     }
     const span = document.createElement("span");
@@ -3983,6 +4059,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const firma = JSON.stringify([
       deps.idioma(),
       listaTrabada(),
+      vista === "cerrada",
       dibujar.map((f) => [f.n, f.nombre, f.revisar, preguntando.has(f.n), pendientes.get(f.n)?.motivo, enviando.get(f.n)]),
     ]);
     notaEl.hidden = !visibles().some((f) => f.revisar);
@@ -4038,6 +4115,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       if (motivo) return elegirMotivo(n, motivo);
     } else if (accion === "deshacer") {
       return deshacer(n);
+    } else if (accion === "quitar-ahora") {
+      void mandarQuitar(n);
     } else if (accion === "mostrar") {
       return mostrar(n);
     }
@@ -4178,6 +4257,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     pararDespertar?.();
     pararTemprano?.();
     pararTemprano = null;
+    codigos.detener();
     dejarElPuente?.();
     dejarLaSesion?.();
     dejarElQr();
