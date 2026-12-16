@@ -253,17 +253,23 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   };
 
   // Cancelar el temporizador no basta: una consulta en vuelo podría volver a programarlo.
-  let pollGeneration = 0;
+  let pollChain = 0;
   const cancelPolling = (): void => {
-    pollGeneration++;
+    pollChain++;
     sacar(sondeo);
   };
+  /**
+   * Cambia al quedar en vivo. Lo que se consultó antes ya no vale: desde ahí el socket avisa quién sale de la lista, y una
+   * respuesta vieja lo volvería a poner. Un corte no la cambia: con la red muy lenta, una consulta que tarda más que un
+   * reintento sigue siendo la única que trae los nombres.
+   */
+  let liveEpoch = 0;
 
   /** Pide lo que falta. Sirve para recargar la pantalla, para el sondeo y para ponerse al día al reconectar. */
   const consultar = async (): Promise<void> => {
     if (parado) return;
-    const generation = pollGeneration;
-    const stale = (): boolean => generation !== pollGeneration;
+    const epoch = liveEpoch;
+    const stale = (): boolean => parado || epoch !== liveEpoch;
     try {
       const r = await f(`${s.servicio}/v1/sala/${s.id}/nombres?desde=${ultimo}`, { headers: auth(s) });
       if (stale()) return;
@@ -293,22 +299,22 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   };
 
   /**
-   * La consulta que pide la pantalla. Si la conexión cambió mientras volaba, su respuesta se descartó y se pide otra vez:
+   * La consulta que pide la pantalla. Si la sala quedó en vivo mientras volaba, su respuesta se descartó y se pide otra vez:
    * quien la espera cuenta con que la lista quedó al día.
    */
   const ponerseAlDia = async (): Promise<void> => {
-    let generation: number;
+    let epoch: number;
     do {
-      generation = pollGeneration;
+      epoch = liveEpoch;
       await consultar();
-    } while (generation !== pollGeneration);
+    } while (epoch !== liveEpoch);
   };
 
   const sondear = (): void => {
     if (parado || estado === "en-vivo") return;
-    const generation = pollGeneration;
+    const chain = pollChain;
     void consultar().finally(() => {
-      if (generation === pollGeneration) sondeo = poner(sondear, otraPantalla ? SONDEO_DE_OTRA_PANTALLA_MS : SONDEO_MS);
+      if (chain === pollChain) sondeo = poner(sondear, otraPantalla ? SONDEO_DE_OTRA_PANTALLA_MS : SONDEO_MS);
     });
   };
 
@@ -361,6 +367,7 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
       if (m.t === "listo") {
         sacar(openTimeout);
         cancelPolling();
+        liveEpoch++;
         cambiar("en-vivo");
         if (parado) return;
         // Al presentarse, la sala dice el estado de la lista y la ronda compartida (si ya se mandó): la pantalla que se

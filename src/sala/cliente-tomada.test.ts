@@ -132,7 +132,7 @@ describe("el plazo para quedar en vivo", () => {
     escucha.parar();
   });
 
-  it("un sondeo anterior al segundo plazo no entrega datos ni deja otra cadena de consultas", async () => {
+  it("con la red muy lenta, un sondeo que termina después del segundo plazo entrega sus nombres y no deja otra cadena de consultas", async () => {
     vi.setSystemTime(0);
     const segundoPlazo = OPEN_TIMEOUT_MS + REINTENTO_MS + OPEN_TIMEOUT_MS;
     const primera = cadena(OPEN_TIMEOUT_MS, segundoPlazo);
@@ -144,7 +144,7 @@ describe("el plazo para quedar en vivo", () => {
       calls.push(Date.now());
       if (Date.now() === lenta) {
         await new Promise((resolve) => setTimeout(resolve, segundoPlazo - lenta + 1_000));
-        return respuesta([{ n: 1, d: "viejo" }]);
+        return respuesta([{ n: 1, d: "Ana" }]);
       }
       return respuesta([]);
     };
@@ -152,7 +152,7 @@ describe("el plazo para quedar en vivo", () => {
     await vi.advanceTimersByTimeAsync(fin);
     escucha.parar();
     expect.soft(calls).toEqual([0, ...primera, ...cadena(segundoPlazo, fin)]);
-    expect.soft(alNombre).not.toHaveBeenCalled();
+    expect.soft(alNombre.mock.calls).toEqual([[1, "Ana"]]);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -192,19 +192,37 @@ describe("el plazo para quedar en vivo", () => {
 });
 
 describe("una consulta en vuelo cuando cambia la conexión", () => {
+  const quedarEnVivo = (): void => {
+    (SocketFalso.ultimo as SocketFalso).emitir("open");
+    (SocketFalso.ultimo as SocketFalso).emitir("message", { data: '{"t":"listo"}' });
+  };
+
+  it("lo que se pidió antes de quedar en vivo no vuelve a poner a quien ya salió de la lista", async () => {
+    const alNombre = vi.fn();
+    const red = fetchEnVuelo();
+    const escucha = escucharSala(sala, { alNombre, alQuitado: vi.fn() }, { fetch: red.fetch, socket });
+    quedarEnVivo();
+    (SocketFalso.ultimo as SocketFalso).emitir("message", { data: '{"t":"quitado","n":1}' });
+    await red.contestar(0, respuesta([{ n: 1, d: "vieja" }]));
+    expect(alNombre).not.toHaveBeenCalled();
+    await red.contestar(1, respuesta([{ n: 2, d: "Ana" }]));
+    expect(alNombre.mock.calls).toEqual([[2, "Ana"]]);
+    escucha.parar();
+  });
+
   it.each([
     ["un 404", () => new Response(null, { status: 404 })],
     ["un 403 de token", () => respuesta({ error: "token" }, 403)],
-  ])("%s de antes del corte no cierra la sala ni la da por tomada", async (_, vieja) => {
+  ])("%s de antes de quedar en vivo no cierra la sala ni la da por tomada", async (_, vieja) => {
     const alCerrada = vi.fn();
     const alTomada = vi.fn();
     const red = fetchEnVuelo();
     const escucha = escucharSala(sala, { alNombre: vi.fn(), alCerrada, alTomada }, { fetch: red.fetch, socket });
-    (SocketFalso.ultimo as SocketFalso).emitir("close", { code: 1006 });
+    quedarEnVivo();
     await red.contestar(0, vieja());
     expect(alCerrada).not.toHaveBeenCalled();
     expect(alTomada).not.toHaveBeenCalled();
-    // La consulta de después del corte sí cuenta: la sala que de verdad ya no está se sabe enseguida.
+    // La que sale al quedar en vivo sí cuenta: la sala que de verdad ya no está se sabe enseguida.
     await red.contestar(1, vieja());
     expect(alCerrada.mock.calls.length + alTomada.mock.calls.length).toBe(1);
     escucha.parar();
@@ -217,12 +235,25 @@ describe("una consulta en vuelo cuando cambia la conexión", () => {
     (SocketFalso.ultimo as SocketFalso).emitir("open");
     (SocketFalso.ultimo as SocketFalso).emitir("close", { code: 4000 });
     expect(red.pedidos()).toBe(2);
-    await red.contestar(0, respuesta([{ n: 1, d: "vieja" }]));
-    expect(alNombre).not.toHaveBeenCalled();
+    await red.contestar(0, respuesta([{ n: 1, d: "Ana" }]));
     await red.contestar(1, respuesta([{ n: 1, d: "Ana" }]));
     expect(alNombre.mock.calls).toEqual([[1, "Ana"]]);
     await vi.advanceTimersByTimeAsync(SONDEO_DE_OTRA_PANTALLA_MS);
     expect(red.pedidos()).toBe(3);
+    escucha.parar();
+  });
+
+  it("con el relevo (4000) en medio de un reintento, la cadena anterior no sigue por su lado", async () => {
+    const fetch = vi.fn(async () => respuesta([]));
+    const escucha = escucharSala(sala, { alNombre: vi.fn() }, { fetch, socket });
+    (SocketFalso.ultimo as SocketFalso).emitir("close", { code: 1006 });
+    await vi.advanceTimersByTimeAsync(REINTENTO_MS);
+    expect(SocketFalso.creados).toBe(2);
+    (SocketFalso.ultimo as SocketFalso).emitir("open");
+    (SocketFalso.ultimo as SocketFalso).emitir("close", { code: 4000 });
+    const antes = fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3 * SONDEO_DE_OTRA_PANTALLA_MS);
+    expect(fetch.mock.calls.length - antes).toBe(3);
     escucha.parar();
   });
 
@@ -233,11 +264,11 @@ describe("una consulta en vuelo cuando cambia la conexión", () => {
     const termino = vi.fn();
     void escucha.consultar().then(termino);
     expect(red.pedidos()).toBe(2);
-    (SocketFalso.ultimo as SocketFalso).emitir("close", { code: 1006 });
+    quedarEnVivo();
     await red.contestar(1, respuesta([{ n: 1, d: "vieja" }]));
     expect(alNombre).not.toHaveBeenCalled();
     expect(termino).not.toHaveBeenCalled();
-    // Van la del sondeo, que arrancó con el corte, y la repetida.
+    // Van la que sale al quedar en vivo y la repetida.
     expect(red.pedidos()).toBe(4);
     await red.contestar(3, respuesta([{ n: 1, d: "Ana" }]));
     expect(alNombre.mock.calls).toEqual([[1, "Ana"]]);
