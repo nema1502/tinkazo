@@ -277,7 +277,7 @@ Documentación: [protocolo](docs/protocolo.md), [arquitectura](docs/architecture
 
 ## Quién lo hace
 
-Tinkazo lo creó en Bolivia **Nicolás Emir Mejía Agreda** ([@nema1502](https://github.com/nema1502)), fundador y desarrollador principal, con **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), desarrollador frontend. Quién lleva cada parte del código está fijado en el [issue #277](https://github.com/nema1502/tinkazo/issues/277).
+Tinkazo lo creó en Bolivia **Nicolás Emir Mejía Agreda** ([@nema1502](https://github.com/nema1502)), fundador y desarrollador principal, con **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), desarrollador frontend. Quién lleva cada parte del código está en [CONTRIBUTING.md](CONTRIBUTING.md#las-zonas).
 
 El nombre es boliviano: un *tinkazo* es un presentimiento, una corazonada.
 
