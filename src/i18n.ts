@@ -363,6 +363,14 @@ export interface Dict {
   pegSueltas: (n: number, ej: string) => string;
   /** Nombres escritos dos veces exactamente igual: entran una sola vez. */
   pegIguales: (n: number) => string;
+  /** La coma de «Apellido, Nombre» pasó a ser un espacio: en cuántos renglones, y cómo quedó el primero. */
+  pegComas: (n: number, ej: string) => string;
+  /** Un nombre en renglones que cambian después de la coma: queda uno. `mas`: cuántos nombres más así. */
+  pegDistintos: (nombre: string, renglones: number, mas: number) => string;
+  /** Renglones con dos comas o más: lo único que entra del primero. */
+  pegVariasComas: (n: number, ej: string) => string;
+  /** Renglones de un solo carácter, que no entran. `letras`: alguno no es un número. */
+  pegCortas: (n: number, cuales: string, letras: boolean) => string;
   /** Dos nombres que parecen la misma persona escrita distinto, y cuántos pares más. */
   pegParecidos: (a: string, b: string, mas: number) => string;
   impSkipped: (n: number, lines: string) => string;
@@ -647,6 +655,19 @@ export const T: Record<Lang, Dict> = {
     pegNumeracion: (n, _antes, despues) => (n === 1 ? `Sacamos la numeración de la línea de ${despues}.` : `Sacamos la numeración de ${n} líneas, como la de ${despues}.`),
     pegSueltas: (n, ej) => (n === 1 ? `La línea “${ej}” no tenía número. Si no es una persona, borrala.` : `${n} líneas no tenían número, como “${ej}”. Si no son personas, borralas.`),
     pegIguales: (n) => (n === 1 ? "Un nombre estaba dos veces igual: entra una sola vez." : `${n} nombres estaban repetidos igual: cada uno entra una sola vez.`),
+    // Lo que la lista deja afuera, dicho antes de sellar (16 de diciembre de 2026, src/ui/cuidado-lista.ts).
+    pegComas: (n, ej) => (n === 1 ? `Cambiamos una coma por un espacio: ${ej}.` : `Cambiamos ${n} comas por espacios, como en ${ej}.`),
+    pegDistintos: (nombre, r, mas) =>
+      `${nombre} está en ${r} renglones distintos y entra una sola vez. Si no es la misma persona, agregá una inicial.${mas ? ` Hay ${mas === 1 ? "otro nombre" : `${mas} nombres más`} así.` : ""}`,
+    pegVariasComas: (n, ej) =>
+      `${n === 1 ? `Un renglón tiene varias comas: entra solo ${ej}.` : `${n} renglones tienen varias comas: entra solo lo de antes de la primera, como ${ej}.`} Dejá un nombre por renglón.`,
+    pegCortas: (n, cuales, letras) =>
+      `${n === 1 ? "Un renglón es muy corto y no entra" : `${n} renglones son muy cortos y no entran`}: ${cuales}.${letras ? " Escribí el nombre completo." : ""}`,
+    pegCeros: "Escribirlos como {n}",
+    pegCero: "Escribirlo como {n}",
+    impColumna: "Columna {n}",
+    impJuntas: "Columnas {a} y {b} juntas",
+    premioPublico: "Esto queda a la vista de todos. No pongas nombres ni direcciones.",
     pegParecidos: (a, b, mas) => `${a} y ${b} parecen la misma persona. Si lo son, borrá uno.${mas ? ` Hay ${mas === 1 ? "otro par" : `${mas} pares más`} así.` : ""}`,
     impSkipped: (n, lines) => (n === 1 ? `No se pudo leer 1 fila (línea ${lines}): quedó afuera.` : `No se pudieron leer ${n} filas (líneas ${lines}): quedaron afuera.`),
     impSkippedHint: "Suele ser una coma sin comillas. Corregila en el archivo y subilo de nuevo, o agregá ese nombre a mano.",
@@ -3940,6 +3961,19 @@ export const T: Record<Lang, Dict> = {
     pegNumeracion: (n, _antes, despues) => (n === 1 ? `We removed the numbering from the line with ${despues}.` : `We removed the numbering from ${n} lines, like the one with ${despues}.`),
     pegSueltas: (n, ej) => (n === 1 ? `The line “${ej}” had no number. If it isn't a person, delete it.` : `${n} lines had no number, like “${ej}”. If they aren't people, delete them.`),
     pegIguales: (n) => (n === 1 ? "One name was there twice, exactly the same: it goes in once." : `${n} names were repeated exactly: each goes in once.`),
+    // What the list leaves out, said before sealing (Dec 16, 2026, src/ui/cuidado-lista.ts).
+    pegComas: (n, ej) => (n === 1 ? `We changed a comma to a space: ${ej}.` : `We changed ${n} commas to spaces, as in ${ej}.`),
+    pegDistintos: (nombre, r, mas) =>
+      `${nombre} is on ${r} different lines and goes in once. If it isn't the same person, add an initial.${mas ? ` There ${mas === 1 ? "is one more name" : `are ${mas} more names`} like that.` : ""}`,
+    pegVariasComas: (n, ej) =>
+      `${n === 1 ? `One line has several commas: only ${ej} goes in.` : `${n} lines have several commas: only what comes before the first one goes in, like ${ej}.`} Leave one name per line.`,
+    pegCortas: (n, cuales, letras) =>
+      `${n === 1 ? "One line is too short and stays out" : `${n} lines are too short and stay out`}: ${cuales}.${letras ? " Write the full name." : ""}`,
+    pegCeros: "Write them as {n}",
+    pegCero: "Write it as {n}",
+    impColumna: "Column {n}",
+    impJuntas: "Columns {a} and {b} together",
+    premioPublico: "Everyone can see this. Don't write names or addresses.",
     pegParecidos: (a, b, mas) => `${a} and ${b} look like the same person. If they are, delete one.${mas ? ` There ${mas === 1 ? "is one more pair" : `are ${mas} more pairs`} like that.` : ""}`,
     impSkipped: (n, lines) => (n === 1 ? `1 row couldn't be read (line ${lines}) and was left out.` : `${n} rows couldn't be read (lines ${lines}) and were left out.`),
     impSkippedHint: "It's usually a comma without quotes. Fix it in the file and upload it again, or add that name by hand.",

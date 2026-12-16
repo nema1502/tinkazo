@@ -67,14 +67,14 @@ vi.mock("./wallet-ui", () => ({
   frenarPorOtraRed: async () => false,
 }));
 vi.mock("./participants", async () => {
-  const { canonicalList } = await import("../protocol/canonical");
+  const { arreglarComas, leerLista } = await import("./cuidado-lista");
   const caja = (): HTMLTextAreaElement => document.getElementById("ta") as HTMLTextAreaElement;
   return {
     cerrarLista: () => undefined,
     olvidarBorrador: () => undefined,
-    parseNames: () => canonicalList(caja().value),
+    parseNames: () => leerLista(caja().value),
     setList: (texto: string) => {
-      caja().value = texto;
+      caja().value = arreglarComas(texto).texto;
     },
   };
 });
@@ -156,5 +156,40 @@ describe("sellar un reparto al que le borraron una línea a mano", () => {
     const [sello] = h.sealOnChain.mock.calls[0] as [{ listHash: Uint8Array; count: number }];
     expect(sello.count).toBe(3);
     expect(bytesToHex(sello.listHash)).toBe(bytesToHex(listHash(["Ana (1/3)", "Ana (3/3)", "Beto"])));
+  });
+});
+
+describe("sellar sin haber salido del cuadro, con el apellido y una coma", () => {
+  it("el cuadro queda sin las comas y lo sellado es lo que se ve: las dos personas", async () => {
+    ta().value = "Mamani Quispe, Juan\nMamani Quispe, Rosa";
+    h.sealOnChain.mockRejectedValue(new Error("boom"));
+    const { freeze } = await import("./freeze");
+    await freeze();
+    expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
+    const [sello] = h.sealOnChain.mock.calls[0] as [{ listHash: Uint8Array; count: number }];
+    expect(sello.count).toBe(2);
+    expect(bytesToHex(sello.listHash)).toBe(bytesToHex(listHash(["Mamani Quispe Juan", "Mamani Quispe Rosa"])));
+  });
+
+  it("con un dato privado después de la coma, se sella solo el nombre y el cuadro no cambia", async () => {
+    ta().value = "Ana, ana@example.org\nBeto, 70012345";
+    h.sealOnChain.mockRejectedValue(new Error("boom"));
+    const { freeze } = await import("./freeze");
+    await freeze();
+    expect(ta().value).toBe("Ana, ana@example.org\nBeto, 70012345");
+    const [sello] = h.sealOnChain.mock.calls[0] as [{ listHash: Uint8Array }];
+    expect(bytesToHex(sello.listHash)).toBe(bytesToHex(listHash(["Ana", "Beto"])));
+  });
+});
+
+describe("un Amigo secreto con dos nombres escritos igual", () => {
+  it("no llega a sellarse, aunque se toque el botón", async () => {
+    ta().value = "Nora\nBeto\nNora\nCarla";
+    // La lista que se sella ya juntó a las dos: quien las ve es el cuadro.
+    vi.doMock("./turnos", async (orig) => ({ ...(await orig<typeof import("./turnos")>()), amigoRepetidoEnElCuadro: () => "Nora" }));
+    const { freeze } = await import("./freeze");
+    await freeze();
+    vi.doUnmock("./turnos");
+    expect(h.sealOnChain).not.toHaveBeenCalled();
   });
 });

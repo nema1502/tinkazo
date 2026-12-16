@@ -528,6 +528,17 @@ En el sorteo de una empresa por QR hay tres pantallas distintas y cada una tiene
 
 **La regla de pantalla** (18 de noviembre de 2026). Un título, una línea y un botón por estado, y la pantalla aprovechada: lo que importa ocupa toda la pantalla, en el celular y en la laptop. En el celular parado la página es una columna con el botón al pie. Desde 900 px de ancho, o apaisado desde 640, pasa a dos columnas (lo que se dice a la izquierda, lo que se hace a la derecha) y el panel y la pantalla grande hacen lo mismo, sin dejar espacio muerto. Se mira a mano con la demostración, `participar.html?demo=campana` y `&estado=` con cada una de las pantallas (`hola`, `sinforma`, `adentro`, `sinforma-adentro`, `libre`, `naciendo`, `confirmar`, `limite`, `cerrada`, `sellada`, `empieza`, `empieza-tarjeta`, `ganaste`, `ganaste-listo`, `ganaste-otro`, `ganaste-desbloqueo`, `ganaste-sinforma`, `avisado`, `otra`, `quitada`, `termino`, `sin-red`, `pase` y `app`), que no graba nada y no necesita sala ni Google.
 
+## La lista cuida a cada persona (16 de diciembre de 2026)
+
+La lista que se sella toma de cada renglón lo que va antes de la primera coma, descarta lo que tiene un solo carácter y junta lo que es igual ([protocolo.md](protocolo.md) §1). Eso no se toca. Lo que cambia es lo que le llega: `src/ui/cuidado-lista.ts` arregla el texto antes, a la vista en el cuadro, y dice lo que no va a entrar. Con una lista limpia no sale nada y no hay ningún toque más.
+
+- **Apellido, Nombre.** Si el renglón trae una sola coma y después viene una letra, la coma pasa a ser un espacio. La cuenta lo lee así desde la primera tecla. El cuadro cambia al pegar, al subir un archivo, al salir de él y al sellar, nunca mientras se escribe. Un número después de la coma sigue siendo cuántas veces participa. Un correo, un enlace, un teléfono, un documento o una dirección se quedan detrás de la coma, para no publicarlos. Con dos comas o más no se adivina: se dice qué es lo único que entra.
+- **Dos columnas de nombres sin encabezado.** La ventana de importar propone las dos juntas y deja elegir otra.
+- **Repetidos.** Se dicen también al escribir a mano, cuando se deja de teclear. Que estaban iguales se dice solo si lo estaban. En un Amigo secreto, dos nombres iguales frenan el sello con la misma línea que los parecidos.
+- **Un solo carácter.** Los renglones que no entran se cuentan y se nombran. Si son números, un toque los escribe como 01, 02 y 03.
+- **Un archivo encima de una lista escrita** deja a la vista Recuperar la lista anterior, hasta que la lista cambia.
+- **El premio** lleva debajo una línea: queda a la vista de todos.
+
 ## La lista de comprobación
 
 Es lo que mira `audit-flujo.mjs` en cada paso (lista cargada, sellada y esperando, ronda lista, resultado, siguiente premio) y en cada pantalla. En el resultado recorre lugar por lugar: sella dos lugares y en cada uno exige el contador legible en el idioma de la vista ("Lugar N de 2"), tantas tarjetas como el lugar, la tarjeta nueva sin repetir a la anterior y la acción que toca (sin conteo mientras quedan lugares, con cuántos quedan en el último); un contador ausente, ilegible o con otro total es una falla (la lectura pura está en `scripts/lib/flujo-lugares.mjs`, y su prueba compara contra los textos de `src/i18n.ts`):

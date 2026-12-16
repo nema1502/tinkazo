@@ -50,7 +50,8 @@ import { ponerPremio, recordarPremio } from "./premios";
 import * as premiosModulo from "./premios";
 import { fijarPorCampana, fijoPorCampana, ganadoresPedidos, ponerGanadores } from "./ganadores";
 import { isTurnOrder } from "../modos/turnos";
-import { ajustarPremioDeTurnos, amigoRepetido, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
+import { arreglarComas } from "./cuidado-lista";
+import { ajustarPremioDeTurnos, amigoRepetido, amigoRepetidoEnElCuadro, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
 import { sinCuentaElegido } from "./sin-cuenta";
@@ -1121,6 +1122,7 @@ function puedeSellar(): boolean {
     !ordenNoCabe(names.length) &&
     !premiosNoEntran() &&
     !amigoRepetido(names) &&
+    !amigoRepetidoEnElCuadro() &&
     performance.now() - soltadoEn >= GUARDA_DESPUES_DE_SOLTAR_MS
   );
 }
@@ -1323,7 +1325,17 @@ async function siSeAcabaronLosSorteos(e: unknown, btn: HTMLButtonElement): Promi
   }
 }
 
+/**
+ * «Apellido, Nombre»: la coma pasa a ser un espacio en el cuadro también al sellar, por si se tocó Sellar la lista sin
+ * salir de él. La cuenta ya lo leía así (`leerLista`), y lo que se sella es lo que el cuadro muestra.
+ */
+function sacarLasComas(): void {
+  const ta = document.getElementById("ta") as HTMLTextAreaElement | null;
+  if (ta && arreglarComas(ta.value).n) setList(ta.value, false);
+}
+
 async function sellar(opciones: OpcionesDeSellado): Promise<void> {
+  sacarLasComas();
   renumerarLaLista();
   const names = parseNames();
   if (!puedeSellar()) {
