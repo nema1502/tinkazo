@@ -198,11 +198,12 @@ describe("los textos del regalo de las páginas de lectura", () => {
     for (const l of IDIOMAS) expect(texto(l, "tmMore1"), l).not.toMatch(/\bfondo\b|\bfund\b/);
     expect(texto("es", "tmMore1")).toContain(
       "Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio confirma tu sesión con Pollar y guarda el identificador que Pollar " +
-        "le da a tu cuenta, tu dirección pública, cuándo los recibiste y cuántos te quedan. No guarda tu correo ni tu nombre. " +
+        "le da a tu cuenta, tu dirección pública, cuándo los recibiste y cuántos te quedan. Para no darlos dos veces a la misma persona, guarda también un código hecho con tu correo. " +
+        "No guarda tu correo ni tu nombre. Si los recibís al preparar un aparato, lo que guarda está en el recuadro Si sellás con tu huella, tu cara o tu PIN, más arriba. " +
         "Si canjeás un cupón de evento,",
     );
     expect(texto("es", "tmMore1")).toMatch(
-      /Si canjeás un cupón de evento, ese servicio confirma tu sesión con Pollar y guarda el identificador que Pollar le da a tu cuenta, tu dirección pública, el evento y una huella del cupón, la hora del canje y cuántos sorteos oficiales te quedan\. No guarda tu correo, tu nombre, la llave de tu sesión ni el código del cupón\. Los topes por dirección IP se cuentan en memoria, y la dirección nunca se escribe en disco ni en registros\.$/,
+      /Si canjeás un cupón de evento, ese servicio confirma tu sesión con Pollar y guarda el identificador que Pollar le da a tu cuenta, tu dirección pública, el evento y una huella del cupón, la hora del canje y cuántos sorteos oficiales te quedan\. No guarda tu correo, tu nombre, la llave de tu sesión ni el código del cupón\. Los topes por dirección IP se cuentan en memoria, menos los de preparar aparatos y los de los sorteos gratis que recibís al prepararlos, que guardan un código de la conexión\. La dirección nunca se escribe en disco ni en registros\.$/,
     );
     expect(texto("en", "tmMore1")).toMatch(/^No ads and no trackers that follow you from site to site\./);
     // La nota ya no dice que no hay ninguna base de participantes: remite al recuadro de quien se anota con Google, sin decir que es la única.
@@ -210,11 +211,12 @@ describe("los textos del regalo de las páginas de lectura", () => {
     expect(texto("en", "tmMore1")).toContain("If you sign up with your Google account and the screen says so, we keep your email, name and photo");
     expect(texto("en", "tmMore1")).toContain(
       "To give you your 3 free Live draws only once, that service checks your session with Pollar and stores the identifier Pollar gives " +
-        "your account, your public address, when you got them and how many you have left. It doesn't store your email or your name. " +
+        "your account, your public address, when you got them and how many you have left. To avoid giving them twice to the same person, it also stores a code made from your email. " +
+        "It doesn't store your email or your name. If you get them when you set up a device, what it stores is in the box If you seal with your fingerprint, face or PIN above. " +
         "If you redeem an event coupon,",
     );
     expect(texto("en", "tmMore1")).toMatch(
-      /If you redeem an event coupon, that service checks your session with Pollar and stores the identifier Pollar gives your account, your public address, the event and a fingerprint of the coupon, the time you redeemed it and how many Live draws you have left\. It doesn't store your email, your name, your session key or the coupon code\. The limits per IP address are counted in memory, and the address is never written to disk or to logs\.$/,
+      /If you redeem an event coupon, that service checks your session with Pollar and stores the identifier Pollar gives your account, your public address, the event and a fingerprint of the coupon, the time you redeemed it and how many Live draws you have left\. It doesn't store your email, your name, your session key or the coupon code\. The limits per IP address are counted in memory, except the ones for setting up devices and for the free draws you get when you set them up, which store a code for the connection\. The address is never written to disk or to logs\.$/,
     );
   });
 

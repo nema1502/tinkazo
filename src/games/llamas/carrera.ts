@@ -2,20 +2,21 @@ import { temporadaDe } from "../temporada";
 import { guirnaldas } from "../navidad-pixi";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { auditaCon, paceFactor, params } from "../../state";
+import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
 import { colorDeNombre } from "../pixi/foco-vista";
-import { crearJuego, minimoPx, nivelPorCantidad, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type Nivel, type Zona } from "../pixi/kit";
+import { crearJuego, minimoPx, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type Nivel, type Zona } from "../pixi/kit";
 import { anfitrionTinkazo } from "../pixi/kit/anfitrion";
 import { CREAM, INK, YELLOW, contorno, hash, mountPixi } from "../pixi/stage";
 import { TAM3D, ZC, camara3D, type Borla3D, type Corredora3D, type Efecto3D, type Fabrica3D, type Geometria3D, type SolidoDibujado, type Valla3D, type Vista3D, type ZonaSuelo } from "./carrera-3d-mapa";
 import { cambiosDeCara, caraEn, cuantoCara, ponerCaras, quienDeCara } from "./carrera-cara";
 import { armarEtiqueta, olvidarEtiqueta, ponerEtiqueta as ponerFicha, type AspectoFicha, type Etiqueta, type EstiloFicha } from "./carrera-etiqueta";
-import { formaEn, nivelesDe } from "./carrera-nombre-nivel";
+import { formaEn, nivelesDe, type NivelesCarrera } from "./carrera-nombre-nivel";
 import { finalChipDecision, startChipShows } from "./carrera-final-fichas";
 import { cajaDe3D, carreraCuerpoGanador, carreraEstadoGanador } from "./carrera-cierre-auditor";
 import { brincoEnPantalla, despejarEnCierre, escalaDeCapa, reservaDeNombre, saltoActualEn, saltoFestejoEn, type Brinco } from "./carrera-zoom-final";
 import { LLEGADA_ANTES, cajaFinal2D, crearCamara3D, grupoFinal2D, zoomDeCaja, zoomFinal2D, type Camara3D, type Puesto } from "./carrera-camara";
 import { unir } from "../pixi/encuadre";
-import { tarjetaRetrato, type DisenoTarjeta } from "./carrera-tarjeta";
+import { INTERLINEA, tarjetaApaisada, tarjetaRetrato, type DisenoTarjeta } from "./carrera-tarjeta";
 import { tiemposFoco } from "../pixi/foco";
 import { ECHADA_DUR, FONDO_CARTEL, arribaDelCartel, carrilesDe, hudDe, type Carriles, type Forma, type Pantalla } from "./carrera-forma";
 import { formaDelGrupo } from "./carrera-filas";
@@ -158,9 +159,25 @@ const MARGEN_LETRERO_Y = 0.5;
     }
     return v;
   };
+  /** En el cartel de la salida cada una va como va a correr: la sala busca ese mismo nombre en la pista. */
+  const enCartel = (i: number): string => formasN[i]?.[2] ?? "";
   // El nivel de los nombres de todas cambia solo cuando cambia cuántas siguen en carrera: horas que el plan ya conoce (`carrera-nombre-nivel.ts`).
-  const niveles = nivelesDe(d);
-  const textoDe = (i: number, nivel: Nivel): string => (formasN[i] as readonly string[])[nivel - 1] ?? names[i] ?? "";
+  // Con cada pantalla se mide además cuál es el más largo que entra: el nombre típico de la lista en `lugarFicha`.
+  let niveles: NivelesCarrera = nivelesDe(d);
+  /** Lo más ancha que puede ser la letra de una ficha: en un celular, dos quintos de la pantalla; en el proyector, una ficha de veintitantas letras. */
+  const lugarFicha = (): number => (P.retrato ? 0.4 * P.w : 13.5 * nombrePx());
+  const enRenglones = new Map<string, string>();
+  /** El nombre de la persona `i` en un nivel. Uno larguísimo va en dos renglones: no baja a los demás. */
+  const textoDe = (i: number, nivel: Nivel): string => {
+    const s = formasN[i]?.[nivel - 1] ?? "", lugar = lugarFicha();
+    const clave = `${lugar.toFixed(0)}|${s}`;
+    let v = enRenglones.get(clave);
+    if (v === undefined) {
+      v = ajustarEnRenglones(s, lugar, (x) => ancho(x, nombrePx()), 1).lineas.join("\n");
+      enRenglones.set(clave, v);
+    }
+    return v;
+  };
 
   let forma: Forma;
   /** La fila de cada lugar del grupo según el carril, de `formaDelGrupo`: se renueva con la forma en cada geometría. */
@@ -179,9 +196,9 @@ const MARGEN_LETRERO_Y = 0.5;
     P = pant();
     const px = nombrePx();
     nombreW = 0;
-    // El ancho de las fichas: el del nivel con que arrancan (con ocho o menos, el nombre entero), con un poco de aire para la ficha amarilla, que es más grande.
-    const nivelInicial: Nivel = d.gente.length <= 8 ? 4 : 3;
-    for (const g of d.gente) nombreW = Math.max(nombreW, ancho(textoDe(g, nivelInicial), px) * 1.15);
+    niveles = nivelesDe(d, Math.max(2, nivelDeTodos(formasN, lugarFicha(), (s) => ancho(s, px))) as Nivel);
+    // El ancho de las fichas, con un poco de aire para la ficha amarilla, que es más grande.
+    for (const g of d.gente) nombreW = Math.max(nombreW, ancho(textoDe(g, niveles.tope), px) * 1.15);
     const grupo = formaDelGrupo({ P, d, nombrePx: px, nombreW, cuerpoPx: cuerpoPx() });
     forma = grupo.forma;
     filaDeLugar = grupo.filaDeLugar;
@@ -341,7 +358,7 @@ const MARGEN_LETRERO_Y = 0.5;
     tinta: INK, amarillo: YELLOW, crema: CREAM, echada: FICHA_ECHADA, fichaAlfa: luz.fichaAlfa, fichaEchadaAlfa: luz.fichaEchadaAlfa, contorno: (fs) => contorno(fs),
   };
   function crearEtiqueta(): Etiqueta {
-    const nombre = (): Text => S.text("", { fontSize: 20, fontWeight: "800", fill: CREAM, stroke: contorno(20) });
+    const nombre = (): Text => S.text("", { fontSize: 20, fontWeight: "800", fill: CREAM, stroke: contorno(20), align: "center" });
     return armarEtiqueta({
       raiz: new Container(),
       fondo: new Graphics(),
@@ -846,8 +863,8 @@ const MARGEN_LETRERO_Y = 0.5;
   function disenoTarjetaRetrato(ordenados: readonly number[]): DisenoTarjeta {
     const minimo = minimoPx("nombre", P.w, P.h);
     return tarjetaRetrato({
-      textos: ordenados.map((i) => names[i] ?? ""),
-      cortos: ordenados.map((i) => textoDe(i, 3)),
+      textos: ordenados.map(enCartel),
+      cortos: ordenados.map((i) => formasN[i]?.[1] ?? ""),
       medir: (s2, px) => ancho(s2, px),
       w: P.w, h: P.h, u: P.u, pxNominal: Math.max(nombrePx(), minimo), pxMinimo: minimo,
     });
@@ -869,7 +886,7 @@ const MARGEN_LETRERO_Y = 0.5;
       for (let r = 0; r < dis.filas; r++) {
         const j = c * dis.filas + r;
         if (j >= ordenados.length) break;
-        const lineas = dis.dosLineas[j] ? 2 : 1;
+        const lineas = dis.renglones[j] ?? 1;
         const t = cartelTextos[j] as Text;
         t.visible = true;
         t.alpha = 1;
@@ -877,7 +894,7 @@ const MARGEN_LETRERO_Y = 0.5;
         t.style.fontSize = dis.px;
         t.style.stroke = contorno(dis.px);
         t.style.align = "left";
-        // El texto tal como lo midió el diseño: entero, partido o, si es un nombre que ni así entra, cortado.
+        // El texto tal como lo midió el diseño, en un renglón o en varios.
         t.text = dis.rotulos[j] ?? "";
         t.position.set(x, y + (lineas * dis.lineaH) / 2);
         y += lineas * dis.lineaH;
@@ -913,43 +930,22 @@ const MARGEN_LETRERO_Y = 0.5;
       ? { x: P.w * 0.02 + 22 * u, y: arriba, w: P.w * 0.34 - 44 * u, h: alto }
       : { x: P.w * 0.04, y: arriba, w: P.w * 0.92, h: alto };
     const minimo = minimoPx("nombre", P.w, P.h);
-    let px = Math.max(nombrePx(), minimo);
-    let diseno: { cols: number; filas: number; anchoCol: number; dosLineas: boolean[] } | null = null;
-    for (let intento = 0; intento < 6 && !diseno; intento++) {
-      const lineaH = px * 1.4;
-      for (let cols = 1; cols <= 6 && !diseno; cols++) {
-        const anchoCol = area.w / cols - 14 * u;
-        const dos = ordenados.map((i) => ancho(names[i] ?? "", px) > anchoCol);
-        const filasN = Math.ceil(ordenados.length / cols);
-        let alto = 0;
-        for (let c = 0; c < cols; c++) {
-          let h = 0;
-          for (let r = 0; r < filasN; r++) h += (dos[c * filasN + r] ? 2 : 1) * lineaH;
-          alto = Math.max(alto, h);
-        }
-        if (alto <= area.h && dos.every((x, j) => !x || Math.max(...partirEn2(names[ordenados[j] as number] ?? "").map((l) => ancho(l, px))) <= anchoCol)) diseno = { cols, filas: filasN, anchoCol, dosLineas: dos };
-      }
-      if (!diseno) px = Math.max(minimo, px * 0.9);
-    }
-    // Si no entra de ninguna manera, en dos columnas (celular) o cuatro con los nombres partidos: nunca encimados.
-    const colsRes = P.retrato ? 2 : 4;
-    const dis = diseno ?? {
-      cols: colsRes, filas: Math.ceil(ordenados.length / colsRes), anchoCol: area.w / colsRes - 14 * u,
-      dosLineas: ordenados.map((i) => ancho(names[i] ?? "", px) > area.w / colsRes - 14 * u),
-    };
-    let maxW = 0;
-    ordenados.forEach((i, j) => {
-      const nm = names[i] ?? "";
-      maxW = Math.max(maxW, dis.dosLineas[j] ? Math.max(...partirEn2(nm).map((s) => ancho(s, px))) : ancho(nm, px));
+    const hueco = 14 * u;
+    const dis = tarjetaApaisada({
+      textos: ordenados.map(enCartel),
+      cortos: ordenados.map((i) => formasN[i]?.[1] ?? ""),
+      medir: (s, letra) => ancho(s, letra),
+      w: area.w, h: area.h, hueco, pxNominal: nombrePx(), pxMinimo: minimo,
     });
-    dis.anchoCol = Math.min(dis.anchoCol, maxW + 18 * u);
+    const px = dis.px;
+    const anchoCol = Math.min(dis.anchoCol, Math.max(...dis.lineas.flat().map((s) => ancho(s, px))) + 4 * u);
     while (cartelTextos.length < ordenados.length) {
       const t = S.text("", { fontSize: 20, fontWeight: "800", fill: CREAM, stroke: contorno(20) });
       t.anchor.set(0, 0.5);
       cartel.addChild(t);
       cartelTextos.push(t);
     }
-    const lineaH = px * 1.4;
+    const lineaH = px * INTERLINEA;
     let altoMax = 0;
     const ys: number[] = [];
     for (let c = 0; c < dis.cols; c++) {
@@ -957,13 +953,13 @@ const MARGEN_LETRERO_Y = 0.5;
       for (let r = 0; r < dis.filas; r++) {
         const j = c * dis.filas + r;
         if (j >= ordenados.length) break;
-        const lineas = dis.dosLineas[j] ? 2 : 1;
+        const lineas = (dis.lineas[j] as string[]).length;
         ys[j] = y + (lineas * lineaH) / 2;
         y += lineas * lineaH;
       }
       altoMax = Math.max(altoMax, y);
     }
-    const ancho2 = dis.cols * dis.anchoCol + (dis.cols - 1) * 14 * u;
+    const ancho2 = dis.cols * anchoCol + (dis.cols - 1) * hueco;
     const x0 = izq ? area.x : (P.w - ancho2) / 2;
     const y0 = izq ? area.y : area.y + (area.h - altoMax) / 2;
     cartelTextos.forEach((t, j) => {
@@ -971,13 +967,12 @@ const MARGEN_LETRERO_Y = 0.5;
       t.alpha = 1;
       t.style.fill = CREAM;
       if (!t.visible) return;
-      const nombre = names[ordenados[j] as number] ?? "";
       t.style.fontSize = px;
       t.style.stroke = contorno(px);
       t.style.align = "left";
-      t.text = dis.dosLineas[j] ? partirEn2(nombre).join("\n") : nombre;
+      t.text = (dis.lineas[j] as string[]).join("\n");
       const c = Math.floor(j / dis.filas);
-      t.position.set(x0 + c * (dis.anchoCol + 14 * u), y0 + (ys[j] as number));
+      t.position.set(x0 + c * (anchoCol + hueco), y0 + (ys[j] as number));
     });
     cartelFondo.clear().roundRect(x0 - 22 * u, y0 - FONDO_CARTEL * u, ancho2 + 44 * u, altoMax + 2 * FONDO_CARTEL * u, 18 * u).fill({ color: INK, alpha: 1 }).stroke({ width: 3 * u, color: YELLOW });
   }
@@ -1055,7 +1050,7 @@ const MARGEN_LETRERO_Y = 0.5;
     const w = LLAMA_LARGO * p.esc;
     const h = LLAMA_ALTO * p.esc + (conNombre ? forma.altoNombre : 0);
     // Con el nombre a la izquierda (celular), la caja también lo incluye: la cámara no lo corta.
-    const izq = conNombre && quien !== undefined && p.esc === carr.esc && !carr.arriba ? (ancho(textoDe(quien, 4), nombrePx()) * 1.25 + nombrePx()) * 1.12 : 0;
+    const izq = conNombre && quien !== undefined && p.esc === carr.esc && !carr.arriba ? (ancho(textoDe(quien, niveles.tope), nombrePx()) * 1.25 + nombrePx()) * 1.12 : 0;
     return { x: p.x + LLAMA_COLA * p.esc - izq, y: p.y - h, w: w + 6 * p.esc + izq, h };
   };
 
@@ -2058,21 +2053,6 @@ const MARGEN_LETRERO_Y = 0.5;
     puntoDelFrente,
   };
   return escena;
-}
-
-/** Parte un nombre en dos líneas por el espacio más cercano al medio. */
-function partirEn2(nombre: string): string[] {
-  const p = nombre.split(" ");
-  if (p.length < 2) return [nombre];
-  let mejor = 1, dif = Infinity;
-  for (let i = 1; i < p.length; i++) {
-    const a = p.slice(0, i).join(" ").length, b = p.slice(i).join(" ").length;
-    if (Math.abs(a - b) < dif) {
-      dif = Math.abs(a - b);
-      mejor = i;
-    }
-  }
-  return [p.slice(0, mejor).join(" "), p.slice(mejor).join(" ")];
 }
 
 export type Escena = ReturnType<typeof crearEscena>;

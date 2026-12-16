@@ -6,7 +6,8 @@ import { CHO_BPM, musicHold, musicTempo } from "../../music";
 import { avatarColor } from "../../avatar";
 import { enOrden, writeStory } from "../drama";
 import { generoDe } from "../genero";
-import { WINNER_HOLD, clamp, ease, shorten, winnersLabel } from "../overlay";
+import { nombreEnCaja, nivelDeTodos, planNombres, type Formas } from "../nombres";
+import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { tiemposFoco } from "./foco";
 import { exponerNino } from "./nino";
 import { lugarDe } from "./kit/respuestas";
@@ -687,7 +688,9 @@ export async function chovenaPixi(names: string[], winners: readonly number[], b
     fn();
   };
   const L = (): (typeof T)["es"] => T[getLang()];
-  const nm = (i: number): string => names[i] ?? "";
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const formas = planNombres(names).formas;
+  const nm = (i: number): string => formas[i]?.[2] ?? "";
 
   function crown(): void {
     if (crowned) return;
@@ -1832,7 +1835,7 @@ export async function chovenaPixi(names: string[], winners: readonly number[], b
     // el nombre no va: pegado al borde de la pantalla engañaba.
     if (head.x < -10 * k || head.x > W + 10 * k || head.y < S.top() - 30 * k || head.y > H - S.bottom() + 40 * k) return;
     const arriba = P3 ? { x: P3.x, y: P3.y - (alto - 1.08) * u3 } : cam.toScreen(p.x, p.y - p.s * alto, W, H);
-    const chip = (d.chip ??= chips.addChild(S.chip(nm(d.idx), G.portrait ? 0.9 : 1)));
+    const chip = (d.chip ??= chips.addChild(S.chip(nm(d.idx), G.portrait ? 0.9 : 1, names[d.idx] ?? "")));
     chip.scale.set(scale);
     chip.visible = true;
     // El alto de verdad del chip, con la sombra: con los 24 de antes escritos a
@@ -1952,17 +1955,25 @@ export async function chovenaPixi(names: string[], winners: readonly number[], b
     const MAX = 2 * filas;
     const shown = v.length > MAX ? v.slice(0, MAX - 1) : v;
     const extra = v.length - shown.length;
-    const cells = shown.map((i) => ({ i, label: shorten(nm(i), 18) }));
+    const r = fs * 0.36;
+    const x0 = 20 * k + 2 * r;
+    const tail = (star: boolean): number => (star ? 2.6 * r + 18 * k : 12 * k);
+    const prueba = S.text("", { fontSize: fs, fontWeight: "800", fill: INK });
+    const mide = (s: string): number => {
+      prueba.text = s;
+      return prueba.width;
+    };
+    const libre = Math.min(250 * k, (W - 40 * k) / 2) - x0;
+    const nivel = nivelDeTodos(formas, libre - tail(false), mide);
+    const cells = shown.map((i) => ({ i, label: nombreEnCaja(formas[i] as Formas, nivel, libre - tail(prized.has(i)), mide).texto }));
+    prueba.destroy();
     if (extra > 0) cells.push({ i: -1, label: `+${extra}` });
     const porCol = portrait && cells.length > 6 ? Math.ceil(cells.length / 2) : filas;
     const left = cells.slice(0, porCol), right = cells.slice(porCol);
-    const r = fs * 0.36;
-    const x0 = 20 * k + 2 * r;
     const headStyle = { fontFamily: MONO, fontSize: fs, fontWeight: "900", fill: INK, letterSpacing: 2 * k } as const;
     const headText = `${t("cChoOutT")}: ${v.length}`;
     const labels = cells.map((cell) => S.text(cell.label, { fontSize: fs, fontWeight: "800", fill: INK }));
     const starred = (cell: (typeof cells)[number]): boolean => cell.i >= 0 && prized.has(cell.i);
-    const tail = (star: boolean): number => (star ? 2.6 * r + 18 * k : 12 * k);
     // Tan ancha como el nombre más largo, hasta 250 px en 720: fija en 250, con
     // la letra grande tapaba a los bailarines de la orilla de la rueda.
     const probe = S.text(headText, headStyle);
@@ -2290,7 +2301,7 @@ export async function chovenaPixi(names: string[], winners: readonly number[], b
       const rc = aqui(rivalIdx, q);
       rival = { x: rc.x, y: rc.y, r: rc.u * 0.6 };
     }
-    return { arco: story.arc, x: c.x, y: c.y, r: c.u * 0.62, color: colorDeNombre(nm(winnerIdx)), rival };
+    return { arco: story.arc, x: c.x, y: c.y, r: c.u * 0.62, color: colorDeNombre(names[winnerIdx] ?? ""), rival };
   }
 
   /** Con el 3D: de 0 a 1, cuánto es chica la rueda (de tres a seis). Cambia de a poco, en un segundo y medio, cuando se cierra la rueda. */

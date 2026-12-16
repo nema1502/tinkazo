@@ -59,8 +59,8 @@ export function altoTarjetaTandas(d: Datos, P: Pantalla, medir: (texto: string, 
   return Math.max(...d.tandas.map((h) => {
     const ordenados = alfabetico(d.names, h.miembros);
     return tarjetaRetrato({
-      textos: ordenados.map((i) => d.names[i] ?? ""),
-      cortos: ordenados.map((i) => (formas[i] as readonly string[] | undefined)?.[2] ?? d.names[i] ?? ""),
+      textos: ordenados.map((i) => formas[i]?.[2] ?? ""),
+      cortos: ordenados.map((i) => formas[i]?.[1] ?? ""),
       medir,
       w: P.w, h: P.h, u: P.u, pxNominal: Math.max(tamanoLetra("nombre", P.u), minimo), pxMinimo: minimo,
     }).h;

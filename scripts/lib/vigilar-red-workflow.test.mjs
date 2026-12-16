@@ -103,6 +103,16 @@ describe("vigilar-red.yml: la comprobación de las banderas del sitio", () => {
     expect(texto).toMatch(/sparse-checkout: \|[\s\S]*?docs\/operacion\.md/);
   });
 
+  it("baja cada archivo del repositorio que lee el guion: uno que falta se leería como vacío y la alarma sonaría todos los días", () => {
+    const bloque = /sparse-checkout: \|\r?\n((?:[ \t]+\S.*\r?\n)+)/.exec(texto)?.[1] ?? "";
+    const bajados = bloque.split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
+    expect(bajados.length).toBeGreaterThan(0);
+    const guion = readFileSync(resolve(aqui, "..", "check-banderas.mjs"), "utf8");
+    const leidos = [...guion.matchAll(/join\(RAIZ,\s*"([^"]+)"\)/g)].map((m) => m[1]);
+    expect(leidos).toContain("src/llave/fila-principal.ts");
+    for (const ruta of leidos) expect(bajados.some((b) => ruta === b || ruta.startsWith(`${b}/`)), ruta).toBe(true);
+  });
+
   it("no corre en la revisión de cada pedido: depende de producción", () => {
     const ci = readFileSync(resolve(aqui, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
     expect(ci).not.toContain("check-banderas");

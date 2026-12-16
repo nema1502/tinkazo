@@ -39,14 +39,15 @@ const pedir = async (ruta) => {
 };
 
 describe("servirComoVercel", () => {
-  it("la portada en /, con la política general", async () => {
+  it("la portada en /, con la política que deja el botón de Google", async () => {
     const r = await pedir("/");
     expect(r.estado).toBe(200);
     expect(r.texto).toBe("<p>portada</p>");
     expect(r.tipo).toMatch(/^text\/html/);
     expect(r.politica).toMatch(/^default-src 'self'; script-src 'self' 'sha256-/);
     expect(r.politica).toContain("frame-ancestors 'self'");
-    expect(r.politica).not.toContain("accounts.google.com");
+    expect(r.politica).toContain("https://accounts.google.com/gsi/client");
+    expect(r.politica?.match(/default-src/g)).toHaveLength(1);
   });
 
   it("la página del celular, con la política de las campañas y una sola cabecera", async () => {
@@ -61,6 +62,7 @@ describe("servirComoVercel", () => {
     const r = await pedir("/c/abc123");
     expect(r.estado).toBe(200);
     expect(r.texto).toBe("<p>enlace corto</p>");
+    expect(r.politica).not.toContain("accounts.google.com");
     expect(r.robots).toBe("noindex");
   });
 

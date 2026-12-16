@@ -3,6 +3,7 @@ import { T, getLang, t } from "../../i18n";
 import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { writeStory } from "../drama";
+import { nombresDelJuego } from "../nombres";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { CREAM, INK, MONO, YELLOW, mountPixi, type PixiStage } from "./stage";
 
@@ -68,6 +69,8 @@ export async function constellationPixi(names: string[], winners: readonly numbe
   /** En qué punto del último salto se nombra la estrella del amague, y en cuál se desvía. */
   let HEAD_AT = 2, DECOY_AT = 2;
   let hops: Hop[] = [];
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   const story = writeStory(rng, Math.max(2, names.length), winnerIdx % Math.max(2, names.length));
   const casi = story.arc === "susto" && names.length >= 2;
   const CASI = 13;
@@ -196,7 +199,7 @@ export async function constellationPixi(names: string[], winners: readonly numbe
       // Ni en el roce ni en el penúltimo salto: un cuadro después arranca el
       // último con su propia línea, y se pisaban.
       if ((hops[hopI] as Hop).dur > 0.3 && nd.idx !== winnerIdx && !(casi && hopI === CASI) && hopI !== K - 2) {
-        S.say(T[getLang()].cConstPass(names[nd.idx] ?? ""), 0.25 + 0.4 * (hopI / K));
+        S.say(T[getLang()].cConstPass(cortos[nd.idx] ?? ""), 0.25 + 0.4 * (hopI / K));
       }
       cam.punch(0.015 + 0.03 * (hopI / K));
     } else beep(note(2 + Math.round(hopI * 0.4)), 0.1, "sine", 0.03);
@@ -277,7 +280,7 @@ export async function constellationPixi(names: string[], winners: readonly numbe
         // Con su nombre al lado: el relator decía "¡Uy, fulano!" y la estrella
         // destellaba sin chip, así que nadie sabía cuál era.
         chipLife.set(WIN_NODE, 1);
-        S.say(T[getLang()].cConstNear(names[winnerIdx] ?? ""), 0.6);
+        S.say(T[getLang()].cConstNear(cortos[winnerIdx] ?? ""), 0.6);
         // Una subida corta: el roce no suena como una llegada cualquiera.
         beep(note(12), 0.08, "triangle", 0.045);
         setTimeout(() => beep(note(14), 0.08, "triangle", 0.045), 80);
@@ -288,7 +291,7 @@ export async function constellationPixi(names: string[], winners: readonly numbe
         // sala lee a alguien, cree que gana y lo ve perder.
         saidHeading = true;
         chipLife.set(DECOY, 1);
-        S.say(T[getLang()].cConstHeading(names[(nodes[DECOY] as Node).idx] ?? ""), 0.9);
+        S.say(T[getLang()].cConstHeading(cortos[(nodes[DECOY] as Node).idx] ?? ""), 0.9);
       }
       if (hopI === K - 1 && DECOY !== WIN_NODE && !saidDecoy && hopT >= DECOY_AT) {
         (nodes[DECOY] as Node).flare = 1;
@@ -647,7 +650,7 @@ export async function constellationPixi(names: string[], winners: readonly numbe
       const key = ni * 2 + (big ? 1 : 0);
       let c = chipOf.get(key);
       if (!c) {
-        c = S.chip(names[nd.idx] ?? "", big ? (S.portrait() ? 1.2 : 1.7) : names.length <= 4 ? (S.portrait() ? 1.1 : 1.6) : 1);
+        c = S.chip(cortos[nd.idx] ?? "", big ? (S.portrait() ? 1.2 : 1.7) : names.length <= 4 ? (S.portrait() ? 1.1 : 1.6) : 1, names[nd.idx] ?? "");
         chipOf.set(key, c);
         chipsLayer.addChild(c);
       }

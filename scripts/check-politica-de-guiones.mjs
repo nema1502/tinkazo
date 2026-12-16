@@ -71,8 +71,8 @@ if (problemas.length) {
   for (const p of problemas) console.error(`- ${p}`);
   if (origenesNuevos) {
     console.error(
-      "\nUn origen nuevo: si el sitio lo carga, va en la directiva que corresponde de las dos políticas de vercel.json; si es solo " +
-        "un enlace o un texto, en ORIGENES_QUE_NO_SE_CARGAN de scripts/lib/politica-de-guiones.mjs, con el motivo.",
+      "\nUn origen nuevo: si el sitio lo carga, va en la directiva que corresponde de cada política de vercel.json (la general y las dos con el botón de Google). Si es " +
+        "solo un enlace o un texto, en ORIGENES_QUE_NO_SE_CARGAN de scripts/lib/politica-de-guiones.mjs, con el motivo.",
     );
   }
   process.exit(1);

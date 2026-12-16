@@ -77,11 +77,16 @@ export function olvidarEtiqueta(e: Etiqueta): void {
   e.mezcla = -1;
 }
 
+/** Del pie de un renglón al del otro, en letras, cuando un nombre larguísimo va en dos. */
+const ENTRE_RENGLONES = 1.12;
+const renglonesDe = (s: string): number => s.split("\n").length;
+
 /** El tamaño de la letra de la ficha: la amarilla es más grande. */
 const letraDe = (px: number, estilo: EstiloFicha): number => (estilo === "lider" ? px * 1.25 : px);
 
 function darEstilo(tx: Text, fs: number, estilo: EstiloFicha, a: AspectoFicha): void {
   tx.style.fontSize = fs;
+  tx.style.lineHeight = fs * ENTRE_RENGLONES;
   tx.style.fill = estilo === "lider" ? a.tinta : a.crema;
   // La ficha amarilla lleva letra de tinta sin borde oscuro, en las dos carreras: tinta sobre amarillo ya tiene contraste
   // de sobra, y un borde de tinta sobre la tinta engorda las letras hasta que el nombre se vuelve una mancha que no se lee.
@@ -118,7 +123,8 @@ export function ponerEtiqueta(e: Etiqueta, s: string, sale: string, mezcla: numb
     }
     e.sale.visible = funde;
     // La ficha amarilla tiene más aire arriba y abajo: la letra queda rodeada de amarillo y no del borde de tinta.
-    e.h = fs * (estilo === "lider" ? 1.6 : 1.28);
+    const demas = Math.max(renglonesDe(s), funde ? renglonesDe(sale) : 1) - 1;
+    e.h = fs * ((estilo === "lider" ? 1.6 : 1.28) + demas * ENTRE_RENGLONES);
     // En el celular las llamas son chicas y las filas se apilan: la de adelante lleva la palabra pegada a su ficha, además de la raya y la manta.
     e.rotulo.visible = rotulo !== null;
     e.rotuloW = e.rw = 0;

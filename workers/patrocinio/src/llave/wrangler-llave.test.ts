@@ -66,6 +66,10 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     const texto = comentario.join(" ");
     expect(texto).toMatch(/nace apagada/);
     expect(texto).toMatch(/al desplegar/);
+    // Y avisa que un despliegue con wrangler directo la apagaría: el portero de la red principal se despliega solo con su herramienta.
+    const llano = comentario.map((l) => l.replace(/^\s*#\s?/, "").trim()).join(" ");
+    expect(llano).toMatch(/un despliegue con wrangler directo la apagaría/);
+    expect(llano).toMatch(/se despliega solo con su herramienta/);
   });
 
   it("el desplegador es el escrito en la fila de la red principal", () => {

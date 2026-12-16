@@ -50,7 +50,7 @@ describe("el tope de nombres del cartel", () => {
     const stage = readFileSync(new URL("./stage.ts", import.meta.url), "utf8");
     expect(stage).not.toMatch(/\[\.\.\.all\.slice\(0, 3\)/);
     expect(stage).toMatch(/nombresEnCartel\(all\.length/);
-    expect(stage).toMatch(/filasCorona\(filasEnCartel\(/);
+    expect(stage).toMatch(/filasCorona\(lines\.length/);
   });
 });
 

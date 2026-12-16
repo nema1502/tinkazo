@@ -3,6 +3,7 @@ import { T, getLang, t } from "../../i18n";
 import { auditaCon, paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { enOrden, writeStory } from "../drama";
+import { nombresDelJuego } from "../nombres";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { medidasContador, CREAM, INK, MONO, YELLOW, hash, mountPixi, type PixiStage } from "./stage";
 
@@ -85,6 +86,8 @@ export async function luzPixi(names: string[], winners: readonly number[], beaco
   const S: PixiStage = st;
   const { rng, cam } = S;
   const n = names.length;
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   const story = writeStory(rng, Math.max(2, n), winnerIdx % Math.max(2, n));
   S.mark("arco", story.arc);
   const rivalIdx = n >= 2 ? (story.rival === winnerIdx ? (winnerIdx + 1) % n : story.rival % n) : winnerIdx;
@@ -283,9 +286,9 @@ export async function luzPixi(names: string[], winners: readonly number[], beaco
     }
     const c = cycles[cycleI] as Cycle;
     const left = c.victims.filter((v) => (runners[v] as Runner).caught < 0).length;
-    if (r === riv) say(T[getLang()].cLuzCaught(names[r.idx] ?? ""), 0.9);
+    if (r === riv) say(T[getLang()].cLuzCaught(cortos[r.idx] ?? ""), 0.9);
     else if (left === 0 && c.victims.length > 3) say(T[getLang()].cLuzMany(c.victims.length), 0.6);
-    else if (c.victims.length <= 3) say(T[getLang()].cLuzCaught(names[r.idx] ?? ""), 0.55 + 0.2 * (1 - alive().length / n));
+    else if (c.victims.length <= 3) say(T[getLang()].cLuzCaught(cortos[r.idx] ?? ""), 0.55 + 0.2 * (1 - alive().length / n));
   }
 
   function crown(): void {
@@ -323,7 +326,7 @@ export async function luzPixi(names: string[], winners: readonly number[], beaco
         // rojo. La línea se decía después, con la rival ya sentada; y "¡Último
         // verde!" sonaba acá y otra vez en el verde final de verdad.
         if (cycleI === NC - 1 && duo && n > 2 && story.arc !== "tapada") {
-          say(T[getLang()].cLuzLast(...enOrden(names[winnerIdx] ?? "", names[rivalIdx] ?? "")), 0.8);
+          say(T[getLang()].cLuzLast(...enOrden(cortos[winnerIdx] ?? "", cortos[rivalIdx] ?? "")), 0.8);
         } else say(t("cLuzGreen"), 0.3 + 0.1 * cycleI);
         beep(note(9), 0.1, "triangle", 0.05);
         setTimeout(() => beep(note(12), 0.14, "triangle", 0.05), 90);
@@ -350,13 +353,13 @@ export async function luzPixi(names: string[], winners: readonly number[], beaco
       if (c.hold > 0 && tAll >= c.r0 + ((win.x + 1.05) / 2.1) * (RED - 0.2) - 0.05) {
         once("wobble", () => {
           saidWobble = true;
-          say(T[getLang()].cLuzWobble(names[winnerIdx] ?? ""), 0.85);
+          say(T[getLang()].cLuzWobble(cortos[winnerIdx] ?? ""), 0.85);
           beep(note(13), 0.1, "square", 0.05);
         });
       }
       if (saidWobble && !saidSaved && tAll >= c.r1 - 0.5) {
         saidSaved = true;
-        say(T[getLang()].cLuzSaved(names[winnerIdx] ?? ""), 0.9);
+        say(T[getLang()].cLuzSaved(cortos[winnerIdx] ?? ""), 0.9);
         beep(note(10), 0.14, "triangle", 0.05);
       }
     }
@@ -779,7 +782,7 @@ export async function luzPixi(names: string[], winners: readonly number[], beaco
       const pila: { chip: Container; x: number; y: number }[] = [];
       let prev = -Infinity;
       for (const { r, p } of at) {
-        const chip = (r.chip ??= chips.addChild(S.chip(names[r.idx] ?? "", S.portrait() ? 0.8 : 1)));
+        const chip = (r.chip ??= chips.addChild(S.chip(cortos[r.idx] ?? "", S.portrait() ? 0.8 : 1, names[r.idx] ?? "")));
         chip.visible = true;
         // Apilados por su alto de verdad: con los 21 y 26 de antes, los chips de
         // letra legible se encimaban (16 de octubre de 2026).

@@ -20,10 +20,10 @@
  *   esperar el número público, el show y el resultado). Deja un sello en la red de pruebas;
  * - la ventana para entrar, con todas sus formas a la vista, y la foto de una cuenta de Google;
  * - el ingreso con Google hasta que se abre la ventana del proveedor (no se entra: no hay cuenta);
- * - el botón de Google como lo pone una campaña de personas (su guion, su marco y su hoja de estilos), en la página del
- *   celular;
+ * - el botón de Google (su guion, su marco y su hoja de estilos) en la página del celular, como lo pone una campaña de
+ *   personas, y en la herramienta, donde quien organiza confirma su cuenta al preparar su aparato;
  * - y lo que la política tiene que frenar: un guion en línea agregado a la página, uno de un origen cualquiera y el de
- *   Google en una página que no es de campañas. Esos bloqueos se esperan: si no aparecen, la política no frena. Y otro
+ *   Google en una página que no lo usa. Esos bloqueos se esperan: si no aparecen, la política no frena. Y otro
  *   sitio que mete la portada, la del celular o la verificación en un marco: tiene que quedar vacío.
  *
  * Anota también a qué orígenes de afuera habló cada recorrido, que es el inventario visto desde el navegador.
@@ -459,29 +459,27 @@ async function principal() {
         }
         return null;
       })();
-      await recorrer(browser, "el botón de Google de una campaña de personas", `${base}/participar.html?demo=campana`, {
-        celular: true,
-        espera: 6000,
-        pasos: async (page, notas) => {
-          const r = await page.eval(`new Promise((listo) => {
-            const s = document.createElement("script");
-            s.src = "https://accounts.google.com/gsi/client";
-            s.async = true;
-            s.onload = () => {
-              try {
-                const caja = document.createElement("div");
-                document.body.prepend(caja);
-                google.accounts.id.initialize({ client_id: ${JSON.stringify(cliente ?? "000000000000-ejemplo.apps.googleusercontent.com")}, callback: () => {} });
-                google.accounts.id.renderButton(caja, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "pill", width: 300 });
-                setTimeout(() => listo("botón: " + (caja.querySelector("iframe") ? "con su marco" : "sin marco")), 4000);
-              } catch (e) { listo("falló: " + e.message); }
-            };
-            s.onerror = () => listo("el guion de Google no bajó");
-            document.head.append(s);
-          })`);
-          notas.push(String(r));
-        },
-      });
+      const conElBoton = async (page, notas) => {
+        const r = await page.eval(`new Promise((listo) => {
+          const s = document.createElement("script");
+          s.src = "https://accounts.google.com/gsi/client";
+          s.async = true;
+          s.onload = () => {
+            try {
+              const caja = document.createElement("div");
+              document.body.prepend(caja);
+              google.accounts.id.initialize({ client_id: ${JSON.stringify(cliente ?? "000000000000-ejemplo.apps.googleusercontent.com")}, callback: () => {} });
+              google.accounts.id.renderButton(caja, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "pill", width: 300 });
+              setTimeout(() => listo("botón: " + (caja.querySelector("iframe") ? "con su marco" : "sin marco")), 4000);
+            } catch (e) { listo("falló: " + e.message); }
+          };
+          s.onerror = () => listo("el guion de Google no bajó");
+          document.head.append(s);
+        })`);
+        notas.push(String(r));
+      };
+      await recorrer(browser, "el botón de Google de una campaña de personas", `${base}/participar.html?demo=campana`, { celular: true, espera: 6000, pasos: conElBoton });
+      await recorrer(browser, "el botón de Google en la herramienta, donde se prepara el aparato", `${base}/`, { espera: 6000, pasos: conElBoton });
     }
 
     if (solo.has("cuenta")) {
@@ -549,7 +547,7 @@ async function principal() {
         pasos: inyectar,
         esperados: [/script-src(-elem)? inline/, /script-src(-elem)? https:\/\/ejemplo-de-afuera\.example\.org/],
       });
-      await recorrer(browser, "frena el guion de Google fuera de las campañas", `${base}/juegos.html`, {
+      await recorrer(browser, "frena el guion de Google en una página que no lo usa", `${base}/juegos.html`, {
         pasos: async (page) => {
           await page.eval(`(() => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; document.head.append(s); return true; })()`);
           await sleep(2000);

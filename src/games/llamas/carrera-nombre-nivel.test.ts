@@ -42,11 +42,11 @@ describe("el nivel de los nombres, por hora", () => {
     }
   }
 
-  it("con 18 personas el nombre pasa del de pila a la inicial del apellido y después al entero: dos cambios, fundidos", () => {
+  it("con 18 personas el nombre pasa de la inicial al apellido una sola vez, fundido, y nunca llega al entero", () => {
     for (const s of SEMILLAS) {
       const niv = nivelesDe(datosDe(18, s));
       expect(niv.inicial).toBe(2);
-      expect(niv.cambios.map((c) => [c.de, c.a])).toEqual([[2, 3], [3, 4]]);
+      expect(niv.cambios.map((c) => [c.de, c.a])).toEqual([[2, 3]]);
       for (const c of niv.cambios) {
         expect(formaEn(niv, c.t - 1 / FPS)).toEqual({ de: c.de, a: c.de, mezcla: 1 });
         expect(formaEn(niv, c.t)).toEqual({ de: c.de, a: c.a, mezcla: 0 });
@@ -58,16 +58,21 @@ describe("el nivel de los nombres, por hora", () => {
   });
 
   it("la que se echa funde su nombre desde la hora en que se echa, aunque en esa hora cambie el de todas", () => {
-    const niv = { inicial: 2 as const, cambios: [{ t: 10, de: 2 as const, a: 3 as const }, { t: 20, de: 3 as const, a: 4 as const }] };
-    // Se echa en la misma hora en que cambia el de todas: su nombre va del de pila al suyo de echada.
+    const niv = { inicial: 2 as const, cambios: [{ t: 10, de: 2 as const, a: 3 as const }], tope: 3 as const };
+    // Se echa en la misma hora en que cambia el de todas: va del que tenía al suyo de echada.
     expect(formaEn(niv, 10, 10)).toEqual({ de: 2, a: NIVEL_ECHADA, mezcla: 0 });
+    // Se echa antes: pasa al suyo fundiéndose.
+    const f = formaEn(niv, 5 + FUNDIDO_NOMBRE / 2, 5);
+    expect([f.de, f.a]).toEqual([2, NIVEL_ECHADA]);
+    expect(f.mezcla).toBeCloseTo(0.5, 9);
     // Se echa con el nivel de todas igual al suyo: no cambia nada.
     expect(formaEn(niv, 15, 15)).toEqual({ de: 3, a: 3, mezcla: 1 });
-    // Echada, no sigue al de todas.
-    expect(formaEn(niv, 20.1, 15)).toEqual({ de: 3, a: 3, mezcla: 1 });
-    // Se echa con el nombre entero: va al suyo de echada fundiéndose.
-    const f = formaEn(niv, 30 + FUNDIDO_NOMBRE / 2, 30);
-    expect([f.de, f.a]).toEqual([4, NIVEL_ECHADA]);
-    expect(f.mezcla).toBeCloseTo(0.5, 9);
+  });
+
+  it("si en la pantalla no entra el apellido, nadie lo lleva: ni al final ni al echarse", () => {
+    const niv = nivelesDe(datosDe(18, 1), 2);
+    expect(niv).toEqual({ inicial: 2, cambios: [], tope: 2 });
+    expect(formaEn(niv, 1e6)).toEqual({ de: 2, a: 2, mezcla: 1 });
+    expect(formaEn(niv, 15, 15)).toEqual({ de: 2, a: 2, mezcla: 1 });
   });
 });
