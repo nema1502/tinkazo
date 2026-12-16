@@ -250,7 +250,7 @@ async function recorridoDelPanel(cobro: "sin" | "con"): Promise<{ lineas: string
   ver("pidiendo el motivo de quitar a Beto");
   botonDeFila(p, 3, "Cuenta repetida").click();
   ver("con Beto en Deshacer");
-  await m.correr(5_100);
+  await m.correr(30_100);
   await vi.waitFor(() => expect(m.quitadas).toHaveLength(1));
   ver("con Beto quitado");
 

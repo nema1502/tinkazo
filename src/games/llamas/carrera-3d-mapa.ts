@@ -262,6 +262,7 @@ export interface Vista3D {
 }
 
 export interface OpcionesFabrica3D {
+  navidad?: boolean;
   /** El lienzo de PixiJS: el 3D va justo debajo. */
   lienzoPixi: HTMLCanvasElement;
   geometria: () => Geometria3D;

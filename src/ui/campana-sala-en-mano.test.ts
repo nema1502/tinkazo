@@ -129,14 +129,14 @@ describe("el resultado en mano en el panel", () => {
     expect(principales(p)).toHaveLength(0);
   });
 
-  it("con los códigos a la vista, cada fila lleva el suyo y la línea dice que se entrega a quien lo muestre", async () => {
+  it("con los códigos, cada fila lleva el suyo tapado y la línea dice que se entrega a quien lo muestre", async () => {
     const m = mundo();
     const p = await enSorteada(m);
     ponerPaso(enMano([fila(L1, "Ana", { codigo: "0042" }), fila(L2, "Beto", { codigo: "7310" })]));
     expect(texto(p, "#cpo-linea")).toBe("Entregá cada premio a quien te muestre su código.");
     const filas = filasDelResultado();
-    expect(filas[0]).toContain("Código 0042");
-    expect(filas[1]).toContain("Código 7310");
+    expect(filas[0]).toContain("Ver código");
+    expect(filas[1]).toContain("Ver código");
   });
 
   it("con un código que falta, la línea sigue siendo la de en mano", async () => {
@@ -184,7 +184,7 @@ describe("el resultado en mano en el panel", () => {
     ponerPaso(enMano([fila(L1, "Ana", { codigo: "0042", avisada: true }), fila(L2, "Winner 2", { codigo: "7310" })]));
     expect(texto(p, "#cpo-linea")).toBe("Hand each prize to whoever shows you their code.");
     expect(filasDelResultado()[0]).toContain("Marked as notified.");
-    expect(filasDelResultado()[0]).toContain("Code 0042");
+    expect(filasDelResultado()[0]).toContain("Show code");
     expect(principales(p).map((b) => b.textContent)).toEqual(["Let Winner 2 know"]);
     ponerPaso(enMano([fila(L1, "Ana"), fila(L2, "Winner 2")], false, true));
     expect(p.raiz.querySelector("#cpo-ganadoras [role=alert]")?.textContent).toBe("Couldn't mark it. Try again or go on with the handover.");
@@ -244,7 +244,7 @@ describe("quitar a una persona anotada", () => {
     expect(rotulos).not.toContain("Cuenta repetida");
     botonDeFila(p, 1, "Persona repetida").click();
     expect(filasDe(p)).toEqual(["Ana salió: persona repetida."]);
-    await m.correr(5_000);
+    await m.correr(30_000);
     expect(m.quitadas).toEqual([[1, "repetida"]]);
   });
 

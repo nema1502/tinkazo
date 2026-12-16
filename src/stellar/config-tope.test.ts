@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import deployments from "./deployments.json";
 import { MAX_WINNERS } from "../protocol/select";
-import { network, topeDeGanadores, topeDeLaRed } from "./config";
+import { TOPE_DEL_PROTOCOLO, network, topeDeGanadores, topeDeLaRed } from "./config";
 
 /** La entrada de mainnet de la lista, leída como lo que será: hoy es `null` y el tipo del JSON no deja leerle campos. */
 const mainnetEnLista = (deployments as unknown as { mainnet: { contractId?: string; maxWinners?: unknown } | null }).mainnet;
@@ -35,6 +35,7 @@ describe("el tope de ganadores de una red", () => {
 
   it("un despliegue nuevo sin declararlo admite lo del protocolo: es el contrato de este repositorio, con 300", () => {
     expect(MAX_WINNERS).toBe(300);
+    expect(TOPE_DEL_PROTOCOLO).toBe(MAX_WINNERS);
     expect(topeDeLaRed({})).toBe(MAX_WINNERS);
     expect(topeDeLaRed({ maxWinners: 300 })).toBe(300);
     expect(topeDeLaRed(null)).toBe(MAX_WINNERS);

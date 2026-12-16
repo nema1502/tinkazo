@@ -6,7 +6,8 @@ import { t } from "../i18n";
  * El sorteo cuando Pollar pide proteger la cuenta (`SDK_WALLET_RECOVERY_REQUIRED`, `draw.ts`). Antes la ventana solo se
  * abría desde el sello y, en el sorteo, el mensaje mandaba a un botón de sellar que ya no está. Ahora:
  *
- * - se abre "Protegé tu cuenta" y, si la persona la protege, se sortea de nuevo UNA vez;
+ * - el primer intento corre durante el show: lo dice, con Guardar el sorteo, y no abre nada encima de la sala;
+ * - ese toque abre "Protegé tu cuenta" y, si la persona la protege, se graba de nuevo UNA vez;
  * - si no la protege, queda el botón para volver a intentar y el mensaje, sin contarlo dos veces;
  * - si vuelve a pedirla después de protegida, no hay bucle.
  */
@@ -85,16 +86,32 @@ beforeEach(() => {
 const cuentas = (evento: string): number => h.contar.mock.calls.filter(([e]) => e === evento).length;
 
 describe("sortear cuando la cuenta pide protección", () => {
-  it("protegida: se sortea de nuevo una vez, y si vuelve a pedirla no hay bucle", async () => {
+  it("el primer intento, durante el show, no abre la ventana: lo dice, con Guardar el sorteo", async () => {
+    h.sortear.mockResolvedValue({ ok: false, error: recuperacion() });
+    await prepararEstado();
+    const { draw } = await import("./draw");
+    await draw();
+    expect(h.proteger).not.toHaveBeenCalled();
+    expect(h.sortear).toHaveBeenCalledTimes(1);
+    expect(cuentas("draw_failed")).toBe(1);
+    expect((document.getElementById("btn-draw") as HTMLButtonElement).disabled).toBe(false);
+    expect(document.getElementById("btn-draw")?.textContent).toBe(t("grabReintentar"));
+  });
+
+  it("protegida: se graba de nuevo una vez, y si vuelve a pedirla no hay bucle", async () => {
     h.sortear.mockResolvedValue({ ok: false, error: recuperacion() });
     h.proteger.mockResolvedValue(true);
     await prepararEstado();
     const { draw } = await import("./draw");
     await draw();
+    h.sortear.mockClear();
+    h.contar.mockClear();
+    h.orden = [];
+    await draw();
     expect(h.proteger).toHaveBeenCalledTimes(1);
     expect(h.sortear).toHaveBeenCalledTimes(2);
     expect(h.orden.filter((x) => x === "escribirError")).toHaveLength(1);
-    // Un solo fallo contado: el del final, no el que abrió la ventana.
+    // Un solo fallo contado por el toque: el del final, no el que abrió la ventana.
     expect(cuentas("draw_failed")).toBe(1);
     // El show ya se jugó con el resultado calculado: lo que se vuelve a probar es guardarlo.
     expect(document.getElementById("btn-draw")?.textContent).toBe(t("grabReintentar"));
@@ -106,6 +123,7 @@ describe("sortear cuando la cuenta pide protección", () => {
     await prepararEstado();
     const { draw } = await import("./draw");
     await draw();
+    await draw();
     expect(h.proteger).toHaveBeenCalledWith(document.getElementById("btn-draw"), "draw-status");
   });
 
@@ -115,6 +133,11 @@ describe("sortear cuando la cuenta pide protección", () => {
     await prepararEstado();
     const { draw } = await import("./draw");
     await draw();
+    h.sortear.mockClear();
+    h.contar.mockClear();
+    h.orden = [];
+    await draw();
+    expect(h.proteger).toHaveBeenCalledTimes(1);
     expect(h.sortear).toHaveBeenCalledTimes(1);
     expect(h.orden).toContain("escribirError");
     expect(cuentas("draw_failed")).toBe(1);

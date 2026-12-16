@@ -8,10 +8,10 @@ import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
  * El sorteo que la espera en grande lanza unos segundos antes de que nazca el número (`freeze.ts`, `draw.ts`), con la
  * cuenta regresiva, la espera y el sorteo de verdad, y el reloj de verdad: la ronda nace a los pocos segundos.
  *
- * En el modo Oficial el sorteo pasa antes por sus compuertas (la cuenta sin activar, el acceso que no contesta, sin
- * acceso). Si una corta, la pantalla nunca puede quedar sin una acción para seguir: la espera ofrece volver a probar,
- * ese toque vuelve a pasar por la compuerta (antes y después de que nazca el número) y el botón de la página se
- * enciende cuando nace. Con la cuenta de prueba el sorteo sale solo y una sola vez. Con la billetera propia no se
+ * En el modo Oficial las dos preguntas (la cuenta sin activar, el acceso que no contesta o que falta) van con la grabación
+ * desde el 13 de diciembre de 2026 (issue 482): el show sale igual cuando nace el número, sin pedir ninguna firma hasta
+ * que el portero diga que sí, y ningún paso se abre solo encima de la sala. El número que tarda se sigue pidiendo solo, y
+ * la espera lo dice sin botón. Con la cuenta de prueba el sorteo sale solo y una sola vez. Con la billetera propia no se
  * adelanta: cuando nace, la espera ofrece lanzarlo.
  */
 
@@ -32,6 +32,9 @@ const h = vi.hoisted(() => ({
   fetchRound: vi.fn(),
   drawOnChain: vi.fn(),
   verError: vi.fn(),
+  /** La ronda del sorteo y cuántas veces más no llega su número (`fetchRound`). */
+  ronda: 0,
+  noLlega: 0,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -43,7 +46,7 @@ vi.mock("../stellar/config", async (orig) => {
     },
   };
 });
-vi.mock("../stellar/cobro-oficial", async (orig) => ({ ...(await orig<typeof import("../stellar/cobro-oficial")>()), cobroPorUso: () => h.cobro }));
+vi.mock("../stellar/cobro-oficial", async (orig) => ({ ...(await orig<typeof import("../stellar/cobro-oficial")>()), cobroPorUso: () => h.cobro, redPrincipalConPollar: () => h.cobro }));
 vi.mock("./cuenta-lista-flujo", () => ({ faltaEnLaMemoria: () => h.falta, cuentaListaParaGrabar: (...a: unknown[]) => h.gate(...a) }));
 vi.mock("./sin-sorteos", () => ({ accesoParaSortear: (...a: unknown[]) => h.acceso(...a) }));
 vi.mock("./anchor", () => ({
@@ -101,9 +104,9 @@ vi.mock("./siguiente", async () => {
   return {
     actualizarPaso: () => undefined,
     barraActiva: () => false,
-    verError: (m: HTMLElement, a?: unknown, s?: unknown) => {
+    verError: (m: HTMLElement, a?: unknown, s?: unknown, o?: { sigueSolo?: boolean }) => {
       h.verError(m.textContent);
-      document.dispatchEvent(eventoError(m.textContent?.trim() ?? "", a as never, s as never));
+      document.dispatchEvent(eventoError(m.textContent?.trim() ?? "", a as never, s as never, o));
     },
   };
 });
@@ -190,72 +193,106 @@ beforeEach(() => {
   h.falta = false;
   h.aMano = false;
   h.gate.mockReset().mockResolvedValue(true);
-  h.acceso.mockReset().mockResolvedValue({ sigue: true });
+  h.acceso.mockReset().mockResolvedValue({ que: "sigue" });
   h.juego.mockReset();
   h.verError.mockReset();
   h.drawOnChain.mockReset().mockReturnValue(new Promise(() => undefined));
-  h.fetchRound.mockReset().mockResolvedValue({ round: V.quicknet.round, signature: V.quicknet.signature });
+  h.ronda = 0;
+  h.noLlega = 0;
+  h.fetchRound.mockReset().mockImplementation(async (r: number) => {
+    if (r === h.ronda && h.noLlega > 0) {
+      h.noLlega--;
+      throw new Error("relay 404");
+    }
+    return { round: V.quicknet.round, signature: V.quicknet.signature };
+  });
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   quitar();
   // La espera se cierra, y con ella sus escuchas: no puede quedar escuchando los errores de la prueba siguiente.
   document.querySelector<HTMLButtonElement>(".espera [data-volver]")?.click();
   history.replaceState(null, "", "/");
 });
 
-describe("el sorteo adelantado que corta en una compuerta del modo Oficial", () => {
-  it("el acceso que no contesta: la espera ofrece volver a probar, y probar antes de que nazca el número vuelve a preguntar", async () => {
+describe("el sorteo adelantado en el modo Oficial: las preguntas van con la grabación", () => {
+  it("el acceso que no contesta: el show sale igual cuando nace el número, sin pedir ninguna firma, y el sorteo queda por guardar", async () => {
+    // El reintento solo de cada minuto queda esperando: con el reloj de mentira (que corre solo) no sale en otra prueba.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     h.cobro = true;
-    h.acceso.mockResolvedValue({ sigue: false, clave: "errAnchor.porteroFondoSorteo" });
-    const { faltaParaNacer, ronda } = await montar();
-    await vi.waitFor(() => expect(accionDeLaEspera()).not.toBeNull(), { timeout: 9000, interval: 50 });
-    expect(faltaParaNacer()).toBeGreaterThan(0);
-    expect(h.acceso).toHaveBeenCalledTimes(1);
-    accionDeLaEspera()?.click();
-    // El toque de la espera no queda sin efecto: el sorteo vuelve a pasar por la compuerta.
-    await vi.waitFor(() => expect(h.acceso).toHaveBeenCalledTimes(2), { timeout: 2000 });
-    await dormir(faltaParaNacer() + 700);
-    // Nació el número: el botón de la página se puede tocar, y la espera sigue con su acción.
-    expect(boton().disabled).toBe(false);
-    expect(accionDeLaEspera()).not.toBeNull();
-    // La ronda elegida nadie la pidió antes de nacer: el feed de números (issue #79) pide las anteriores,
-    // la elegida es del sorteo, y el sorteo no arrancó.
-    expect(h.fetchRound.mock.calls.filter(([r]) => r === ronda)).toHaveLength(0);
-    expect(h.juego).not.toHaveBeenCalled();
+    h.acceso.mockResolvedValue({ que: "cerrado", motivo: "sin-respuesta" });
+    const { t } = await montar();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 12000, interval: 50 });
+    await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("pendiente"), { timeout: 4000 });
+    expect($("grab-estado").textContent).toBe(t("grabPendiente"));
+    // Se le preguntó al portero sin abrir nada, y no se pidió ninguna firma.
+    expect(h.acceso).toHaveBeenCalledWith(expect.objectContaining({ conPaso: false }));
+    expect(h.drawOnChain).not.toHaveBeenCalled();
   }, 20000);
 
-  it("sin acceso: cuando nace el número el botón queda encendido y volver a probar desde la espera vuelve a preguntar", async () => {
+  it("sin acceso: el show sale igual, el paso no se abre solo y la grabación lo dice con Guardar el sorteo", async () => {
     h.cobro = true;
-    h.acceso.mockResolvedValue({ sigue: false, clave: "errAnchor.porteroSinAlta" });
-    const { faltaParaNacer, t } = await montar();
-    await vi.waitFor(() => expect(accionDeLaEspera()).not.toBeNull(), { timeout: 9000, interval: 50 });
-    await dormir(faltaParaNacer() + 700);
+    h.acceso.mockResolvedValue({ que: "sin-acceso" });
+    const { t } = await montar();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 12000, interval: 50 });
+    await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("error"), { timeout: 4000 });
+    expect(h.acceso).toHaveBeenCalledWith(expect.objectContaining({ conPaso: false }));
+    // La grabación falló apenas nació el número, y el último tic de la cuenta regresiva llega hasta 250 ms después: el
+    // botón es de la grabación y no se lo apaga.
+    await dormir(600);
     expect(boton().disabled).toBe(false);
-    expect($("draw-status").textContent).toBe(t("errAnchor.porteroSinAlta"));
-    accionDeLaEspera()?.click();
-    await vi.waitFor(() => expect(h.acceso).toHaveBeenCalledTimes(2), { timeout: 2000 });
-    expect(h.juego).not.toHaveBeenCalled();
+    expect(boton().textContent).toBe(t("grabReintentar"));
+    expect(h.drawOnChain).not.toHaveBeenCalled();
   }, 20000);
 
-  it("la cuenta sin activar: si la persona sale del paso, se dice por qué y la espera y el botón ofrecen volver a probar", async () => {
+  it("la cuenta sin activar: el show sale igual, el paso no se abre solo y no se pide la firma", async () => {
     h.falta = true;
-    const { faltaParaNacer, t } = await montar();
-    // La persona tarda en el paso de la cuenta y sale sin activarla cuando el número ya nació.
-    h.gate.mockImplementation(() => dormir(faltaParaNacer() + 300).then(() => false));
-    await dormir(faltaParaNacer() + 1200);
-    expect(h.gate).toHaveBeenCalledTimes(1);
-    expect(h.gate.mock.calls[0]?.[0]).toBe("sorteo");
-    expect(accionDeLaEspera()).not.toBeNull();
-    expect(boton().disabled).toBe(false);
-    expect($("draw-status").textContent).toBe(t("drawCuentaSinLista"));
-    expect(h.verError).toHaveBeenCalled();
-    h.gate.mockResolvedValue(true);
-    accionDeLaEspera()?.click();
-    await vi.waitFor(() => expect(h.gate).toHaveBeenCalledTimes(2), { timeout: 2000 });
-    // Con la cuenta lista, esta vez el sorteo sale.
-    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    await montar();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 12000, interval: 50 });
+    await vi.waitFor(() => expect($("grab-estado").dataset.grabacion).toBe("error"), { timeout: 4000 });
+    expect(h.gate).not.toHaveBeenCalled();
+    expect(h.drawOnChain).not.toHaveBeenCalled();
   }, 20000);
+
+  it("el número que tarda: la espera dice que sigue probando, sin botón, y el show sale solo cuando llega", async () => {
+    h.red = "testnet";
+    h.noLlega = 1;
+    const { ronda, t } = await montar();
+    h.ronda = ronda;
+    await vi.waitFor(() => expect(document.querySelector(".espera .cortina-t")?.textContent).toBe(t("drandSigo")), { timeout: 12000, interval: 50 });
+    // Nada que tocar: ni el botón de la espera ni el de la página.
+    expect(accionDeLaEspera()).toBeNull();
+    expect(boton().disabled).toBe(true);
+    expect(h.juego).not.toHaveBeenCalled();
+    // Lo vuelve a pedir solo y, cuando llega, el show sale con el mismo ganador.
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 12000, interval: 100 });
+    expect(h.fetchRound.mock.calls.filter(([r]) => r === ronda)).toHaveLength(2);
+  }, 30000);
+});
+
+describe("el número que no llega en cinco minutos, con la espera en grande", () => {
+  it("la espera ofrece Reintentar; al tocarlo vuelve a decir que sigue probando, y el show sale cuando llega", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    h.red = "testnet";
+    h.noLlega = 100_000;
+    const { ronda, t } = await montar();
+    h.ronda = ronda;
+    const linea = (): string | null | undefined => document.querySelector(".espera .cortina-t")?.textContent;
+    await vi.waitFor(() => expect(linea()).toBe(t("drandSigo")), { timeout: 12000, interval: 50 });
+    const { AVISO_DEL_NUMERO_MS } = await import("./draw");
+    await vi.advanceTimersByTimeAsync(AVISO_DEL_NUMERO_MS + 1_000);
+    expect(accionDeLaEspera()?.textContent).toBe(t("drawRetry"));
+    expect(document.querySelector(".espera .espera-motivo")?.textContent).toBe(t("drandDown"));
+    accionDeLaEspera()?.click();
+    // Sin otro sorteo en marcha: la línea de que sigue probando, otra vez sin botón.
+    expect(linea()).toBe(t("drandSigo"));
+    expect(accionDeLaEspera()).toBeNull();
+    expect(h.juego).not.toHaveBeenCalled();
+    h.noLlega = 0;
+    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 8000, interval: 50 });
+  }, 30000);
 });
 
 describe("los otros caminos del lanzamiento adelantado", () => {

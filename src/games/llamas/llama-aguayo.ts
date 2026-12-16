@@ -1,4 +1,5 @@
 import { posturaObstaculo } from "./llama-obstaculos";
+import { gorro } from "../navidad-pixi";
 import { Container, Graphics } from "pixi.js";
 import type { Estadio } from "../pixi/kit/anfitrion";
 import { CREAM, INK, YELLOW } from "../pixi/stage";
@@ -41,7 +42,7 @@ function franja(g: Graphics, x0: number, x1: number, y: number, h: number, fondo
   }
 }
 
-export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number }): Llama {
+export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number; navidad?: boolean }): Llama {
   const fur = o.pelaje;
   const oscuro = oscurecer(fur, 0.74);
   const root = new Container();
@@ -146,6 +147,7 @@ export function crearLlamaAguayo(S: Estadio, o: { pelaje: number; manta: number 
   const sonrisa = new Graphics();
   sonrisa.rect(...(H([60, -124]) as [number, number]), 6, 2).fill(INK).rect(...(H([66, -126]) as [number, number]), 2, 2).fill(INK);
   cuello.addChild(orejaD, cuelloG, orejaI, ojoAbierto, ojoCerrado, sonrisa);
+  if (o.navidad) cuello.addChild(gorro(0, -48, 1.65));
   rig.addChild(cuello);
 
   const marca = S.text("!", { fontSize: 26, fontWeight: "900", fill: YELLOW, stroke: { color: INK, width: 5 } });

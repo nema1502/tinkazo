@@ -27,7 +27,7 @@ vi.mock("./anchor", async () => {
   return {
     cuentaPatrocinada: async () => true,
     drawOnChain: async () => undefined,
-    escribirError: async (status: HTMLElement, e: unknown, paso: "sello" | "sorteo") => {
+    escribirError: async (status: HTMLElement, e: unknown, paso: import("./anchor").PasoDelError) => {
       h.orden.push("escribirError");
       status.textContent = await real.anchorErrorText(e, paso);
     },
@@ -159,7 +159,8 @@ describe("el sorteo frenado por la puerta del premio", () => {
     await prepararEstado();
     const { draw } = await import("./draw");
     await draw();
-    expect(h.pide).toHaveBeenCalledTimes(1);
+    // El primer intento ni lo pregunta: el paso de la cuenta se abre solo con Guardar el sorteo, que acá no se ofrece.
+    expect(h.pide).not.toHaveBeenCalled();
     expect(h.proteger).not.toHaveBeenCalled();
     // El sorteo no reintenta solo: la regla de verdad (sorteoReintentable) dice que no.
     const { sorteoReintentable } = await import("./sorteo-seguro");

@@ -1,10 +1,11 @@
 import { anotarEquipoEnSala, leerEstadoDeEquipo, leerPublico } from "../sala/equipos";
-import { revisarNombre } from "../sala/filtro";
+import { revisarTexto } from "../sala/filtro";
 import type { NetworkName } from "../stellar/config";
 import { guardarEquipoLocal, leerEquipoLocal, llaveDelCelular, prepararPrimerSorteo, sorteoPropioLocal } from "./celular";
 import { cifrarEquipo } from "./datos";
 import type { SalaDeRegistro } from "./enlace";
 import { type ConfigEquipos, type DatosDeEquipo, type EstadoEquipo, ES_CUENTA, MAX_INTEGRANTES, cuentaCorta, esCuenta, limpiarEquipo } from "./modelo";
+import { avisarError } from "../errores/aviso";
 
 /**
  * La página de registro del celular (`equipos.html`): el encargado de un equipo lo anota con su cuenta.
@@ -229,7 +230,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     if (!hecho.ok) return mensaje(hecho.motivo === "nombre" ? "eqpErrNombre" : hecho.motivo === "pocos" ? "eqpErrPocos" : "eqpErrLargo");
     // Un enlace no se muestra en la pantalla: se avisa acá y no después, cuando ya no se puede arreglar.
     const conEnlace = [hecho.equipo.nombre, ...hecho.equipo.integrantes].some((s) => {
-      const v = revisarNombre(s);
+      const v = revisarTexto(s);
       return v.estado === "descartar";
     });
     if (conEnlace) return mensaje("eqpErrEnlace");
@@ -240,6 +241,8 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       llave ??= llaveDelCelular(sala.id, deps.local);
       const r = await deps.anotar(sala.servicio, sala.id, cuenta, await deps.cifrar(sala.clave, hecho.equipo), llave, {}, cuentaAnterior ?? undefined);
       if (!r.ok) {
+        if (r.motivo === "cupo-conexion") avisarError("eqpErrCupoConexion", "anotarse", undefined, "#eqp-msg");
+        if (r.motivo === "origen" || r.motivo === "forma") avisarError("eqpErrOtro", "anotarse", r, "#eqp-msg");
         if (r.motivo === "ajena") return mensaje("eqpErrAjena");
         if (r.motivo === "cupo-conexion") return mensaje("eqpErrCupoConexion");
         if (r.motivo === "cupon") return mensaje("eqpErrCupon");

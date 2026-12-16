@@ -168,7 +168,9 @@ describe("las métricas del cupón y de salir a Prueba", () => {
     enviados.length = 0;
     vi.stubGlobal("location", { hostname: "tinkazo.app", search: "", pathname: "/", hash: "" });
     vi.stubGlobal("navigator", { doNotTrack: null });
-    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      // El mismo fetch lleva los conteos y los avisos de error: acá se miran los conteos.
+      if (!url.endsWith("/v1/contar")) return { status: 204 };
       enviados.push(JSON.parse(String(init.body)));
       return { status: 204 };
     }));

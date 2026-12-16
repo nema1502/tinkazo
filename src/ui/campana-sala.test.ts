@@ -547,7 +547,7 @@ describe("la lista", () => {
     await vi.waitFor(() => expect(filasDe(p)).toEqual(["Nora", "Ana"]));
     botonDeFila(p, 1, "Quitar").click();
     botonDeFila(p, 1, "Cuenta repetida").click();
-    await m.correr(5_000);
+    await m.correr(30_000);
     expect(m.quitadas).toEqual([[1, "repetida"]]);
     expect(filasDe(p)).toEqual(["Nora"]);
     m.escucha().alEquipo?.(await equipoDe(m, 1, "Ana"));
@@ -600,13 +600,13 @@ describe("la lista", () => {
     botonDeFila(p, 2, "Cuenta repetida").click();
     m.escucha().alEquipoQuitado?.(2);
     expect(filasDe(p)).toEqual(["Ana"]);
-    await m.correr(5_000);
+    await m.correr(30_000);
     expect(m.quitadas).toHaveLength(0);
   });
 });
 
 describe("quitar a alguien con su motivo", () => {
-  it("espera 5 segundos y recién entonces se lo cuenta a la sala", async () => {
+  it("espera 30 segundos y recién entonces se lo cuenta a la sala", async () => {
     const m = mundo();
     const p = nuevoPanel(m);
     await abrirInscripcion(m, p);
@@ -617,14 +617,14 @@ describe("quitar a alguien con su motivo", () => {
     botonDeFila(p, 1, "Cuenta repetida").click();
     expect(filasDe(p)).toEqual(["Ana salió: cuenta repetida."]);
     expect(texto(p, "#cpo-n")).toBe("0");
-    await m.correr(4_999);
+    await m.correr(29_999);
     expect(m.quitadas).toHaveLength(0);
     await m.correr(1);
     expect(m.quitadas).toEqual([[1, "repetida"]]);
     expect(filasDe(p)).toEqual([]);
   });
 
-  it("Deshacer antes de los 5 segundos no manda nada y la fila vuelve", async () => {
+  it("Deshacer antes de los 30 segundos no manda nada y la fila vuelve", async () => {
     const m = mundo();
     const p = nuevoPanel(m);
     await abrirInscripcion(m, p);
@@ -632,9 +632,10 @@ describe("quitar a alguien con su motivo", () => {
     await vi.waitFor(() => expect(filasDe(p)).toEqual(["Ana"]));
     botonDeFila(p, 1, "Quitar").click();
     botonDeFila(p, 1, "No está en el evento").click();
+    await m.correr(29_000);
     botonDeFila(p, 1, "Deshacer").click();
     expect(filasDe(p)).toEqual(["Ana"]);
-    await m.correr(10_000);
+    await m.correr(60_000);
     expect(m.quitadas).toHaveLength(0);
   });
 
@@ -664,7 +665,7 @@ describe("quitar a alguien con su motivo", () => {
     expect(filasDe(p)).toEqual(["Nora", "Ana"]);
     expect(filaDe(p, 2).querySelector(".cpo-motivos")).not.toBeNull();
     botonDeFila(p, 2, "Cuenta repetida").click();
-    await m.correr(5_000);
+    await m.correr(30_000);
     expect(m.quitadas).toEqual([[2, "repetida"]]);
     expect(filasDe(p)).toEqual(["Nora dos", "Ana dos", "Beto", "Ana"]);
   });
@@ -679,7 +680,7 @@ describe("quitar a alguien con su motivo", () => {
     m.respuestasAQuitar.push({ falla: "red", llega: true });
     botonDeFila(p, 2, "Quitar").click();
     botonDeFila(p, 2, "Lo pidió").click();
-    await m.correr(5_000);
+    await m.correr(30_000);
     expect(texto(p, "#cpo-aviso")).toBe("Sin conexión. Probá de nuevo.");
     expect(filasDe(p)).toEqual(["Nora salió: lo pidió.", "Ana"]);
     expect(botones(p).some((b) => b.textContent === "Deshacer")).toBe(false);
@@ -1036,7 +1037,7 @@ describe("cerrar la lista", () => {
     await vi.waitFor(() => expect(m.cerradas).toHaveLength(1));
     botonDeFila(p, 1, "Quitar").click();
     botonDeFila(p, 1, "Otro").click();
-    await m.correr(5_000);
+    await m.correr(30_000);
     expect(m.cerradas).toHaveLength(3);
     expect(m.cerradas[m.cerradas.length - 1]?.filas.map((f) => f.n)).toEqual([2]);
   });

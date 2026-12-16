@@ -101,7 +101,7 @@ describe("cómo se entera el panel de que la tomaron", () => {
     m.respuestasAQuitar.push({ falla: "token", llega: false });
     botonDeFila(p, 1, "Quitar").click();
     botonDeFila(p, 1, "Otro").click();
-    await m.correr(5_000);
+    await m.correr(30_000);
     await vi.waitFor(() => expect(vistaDe(p)).toBe("tomada"));
     dicePantallaTomada(p);
   });

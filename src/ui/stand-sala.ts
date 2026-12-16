@@ -5,7 +5,9 @@ import { enStand } from "../ensayo-modo";
 import { descifrarNombre } from "../sala/cifra";
 import { type EstadoDeConexion, type Sala, cerrarSala, crearSala, enlaceDeSala, escucharSala, quitarNombreEnSala } from "../sala/cliente";
 import { revisarNombre } from "../sala/filtro";
+import { HOLGURA_DE_LA_PANTALLA } from "../sala/nombre-de-sala";
 import { pintarQr, precargarQr } from "./qr";
+import { hayNombresSinLlevar, preguntarAntesDeSalir } from "./stand-sala-salida";
 import { parseNames, setList } from "./participants";
 import {
   alAvisarEnStand,
@@ -16,6 +18,7 @@ import {
   repintarGuia,
   soltarResultadoDelStand,
 } from "./stand";
+import { avisarError } from "../errores/aviso";
 
 /**
  * La sala por QR, en la pantalla del stand: la gente escanea, escribe su nombre
@@ -183,9 +186,9 @@ async function llego(n: number, dato: string): Promise<void> {
     if (ilegibles.size > TOPE_ILEGIBLES) pintar();
     return;
   }
-  const v = revisarNombre(claro);
+  const v = revisarNombre(claro, HOLGURA_DE_LA_PANTALLA);
   if (v.estado === "descartar") {
-    // Un enlace, un nombre vacío o de más de 40 caracteres: no se muestra, y tampoco queda en el objeto.
+    // Un enlace, un nombre vacío o que no entra (más de 60 letras y el margen): no se muestra, y tampoco queda en el objeto.
     void quitarNombreEnSala(s, n);
     return;
   }
@@ -255,6 +258,7 @@ async function quitarDeVerdad(s: Sala, n: number, e: Entrada, dejado: boolean): 
   if (sala !== s) return;
   reponer(n, e, dejado);
   mensaje = t("standSalaErrQuitar");
+  avisarError("standSalaErrQuitar", "sala", undefined, "#sala-error");
   pintar();
 }
 
@@ -405,7 +409,9 @@ async function crear(): Promise<void> {
     ponerGrande(true);
   } catch (e) {
     const motivo = e instanceof Error ? e.message : "otro";
-    mensaje = t(motivo === "red" ? "standSalaErrRed" : motivo === "cupo-ip" ? "standSalaErrCupoIp" : motivo === "cupo-dia" ? "standSalaErrCupoDia" : "standSalaErrOtro");
+    const clave = motivo === "red" ? "standSalaErrRed" : motivo === "cupo-ip" ? "standSalaErrCupoIp" : motivo === "cupo-dia" ? "standSalaErrCupoDia" : "standSalaErrOtro";
+    mensaje = t(clave);
+    avisarError(clave, "sala", e, "#sala-error");
   }
   boton.disabled = false;
   pintar();
@@ -503,6 +509,7 @@ async function cerrarDeVerdad(s: Sala): Promise<void> {
   if (bien || sala) return;
   seguirConLaSala(s);
   mensaje = t("standSalaErrCerrar");
+  avisarError("standSalaErrCerrar", "sala", undefined, "#sala-error");
   pintar();
 }
 
@@ -756,6 +763,8 @@ export function initStandSala(): void {
   });
   // La guía de arriba pregunta si hay un QR abierto.
   alPreguntarPorElQr(() => sala !== null);
+  // Con el QR abierto y alguien anotada, cerrar la pestaña pierde la clave de los nombres: el navegador pregunta antes.
+  preguntarAntesDeSalir(() => sala !== null && hayNombresSinLlevar(entradas.values(), Boolean(app.frozen && app.drawn)));
   // El botón de color sigue a la lista: al escribir, al cambiar de paso y al entrar al stand.
   document.addEventListener("tinkazo:paso", pintarSegunLaLista);
   document.addEventListener("tinkazo:stand", pintarSegunLaLista);

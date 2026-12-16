@@ -1227,7 +1227,7 @@
   .ji-p-form label { display: grid; gap: 6px; justify-items: center; font-weight: 700; }
   .ji-p-nombre { min-height: 48px; min-width: min(72vw, 320px); padding: 0 14px; border: var(--bw) solid var(--ink); background: var(--card); color: var(--ink); font-size: 18px; text-align: center; }
   .ji-p-lista { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 100vw; margin: 0; padding: 0; list-style: none; }
-  .ji-p-lista li { padding: 5px 12px; border: 2px solid var(--ink); background: var(--card); font-weight: 800; font-size: clamp(14px, 1.7vw, 24px); box-shadow: var(--sh-sm); }
+  .ji-p-lista li { padding: 5px 12px; border: 2px solid var(--ink); background: var(--card); font-weight: 800; font-size: clamp(14px, 1.7vw, 24px); box-shadow: var(--sh-sm); overflow-wrap: anywhere; }
   .ji-p-resultado { font-size: clamp(40px, 9vmin, 96px); font-weight: 900; line-height: 1; margin: 0; max-width: 24ch; text-wrap: balance; }
   .ji-p-resultado { background: var(--yellow); color: #191919; padding: 0.15em 0.3em; }
   .ji-p-ganadores-t { font-weight: 800; color: var(--ink2); margin: 0; }
@@ -2054,6 +2054,8 @@
   .cards3 .conf-unica .ico { grid-row: 1 / span 2; margin-top: 2px; }
   .cards3 .conf-unica h3 { margin-top: 0; }
   .cards3 .conf-unica p { font-size: clamp(16px, 1.5vw, 19px); max-width: 78ch; }
+  /* "Hecho con" y el logo, al pie de la tarjeta y en la columna del texto: con la marca de la izquierda en dos filas, sin esto caería debajo de ella. */
+  .cards3 .conf-unica .built-on { grid-column: 2; margin-top: 8px; }
   @media (max-width: 560px) { .cards3 .conf-unica { display: block; } .cards3 .conf-unica h3 { margin-top: 12px; } }
   /* Sin una palabra sola en el último renglón de los títulos y de los textos de lectura (portada y páginas de lectura; la herramienta no). */
   body:not([data-vista="app"]) main :is(h2, h3, summary) { text-wrap: balance; }
@@ -2692,7 +2694,7 @@
   .sala-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; }
   /* La letra la ajusta sala.ts para que entren todos; las columnas crecen con ella. */
   .sala-nombres { margin: 0; padding: 0 0 0 2.2em; column-width: 10.5em; column-gap: 2.6em; overflow-y: auto; font-size: 20px; font-weight: 700; line-height: 1.45; }
-  .sala-nombres li { break-inside: avoid; }
+  .sala-nombres li { break-inside: avoid; overflow-wrap: anywhere; }
   .sala-nombres li.rep, .lista-nombres li.rep { color: var(--magenta-ink); }
   .sala-nombres li em, .lista-nombres li em { font-style: normal; font-size: max(14px, 0.72em); text-transform: uppercase; letter-spacing: 0.08em; border: 2px solid currentColor; padding: 0 4px; margin-left: 4px; }
   .sala-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; align-self: start; background: var(--card); border: var(--bw) solid var(--ink); box-shadow: var(--sh); padding: 14px; }
@@ -2707,6 +2709,13 @@
   .pantalla-grab[hidden] { display: none; }
   .pantalla-grab[data-grabacion="guardado"] { border-left-color: var(--teal); }
   .pantalla-grab[data-grabacion="error"], .pantalla-grab[data-grabacion="recuperar"], .pantalla-grab[data-grabacion="no-coincide"] { border-left-color: var(--orange); color: var(--ink); }
+  /* El motivo de no haber podido guardar es una línea larga. En horizontal va al lado de su botón y no arriba, y la dirección
+     de debajo del QR se va mientras tanto: sin esto, en 1280 x 720 pisaba el QR y achicaba el nombre de quien ganó. */
+  @media (min-width: 701px) {
+    .pantalla-grab[data-grabacion="error"] > span { flex: 1 1 0; min-width: 0; }
+    .pantalla-grab[data-grabacion="error"] > button { flex: none; }
+    .pantalla.con-aviso .pantalla-qr .mono { display: none; }
+  }
   /* La letra la ajusta pantalla.ts (--letra) para que entren todos sin partir
      palabras; la cara, el relleno y el premio van en em y crecen con ella. */
   .pantalla-ganadores { font-size: var(--letra, 64px); display: flex; flex-direction: column; gap: max(10px, 0.24em); align-items: flex-start; min-width: 0; }

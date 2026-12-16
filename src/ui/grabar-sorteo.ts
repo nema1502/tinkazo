@@ -1,7 +1,7 @@
 import { arranqueDelShow, msHasta } from "../arranque-del-show";
 import { anotarSelladoConLlave, esCuentaDeContrato, seSelloConLaLlave as anotadoConLaLlave } from "../llave/sin-resolver";
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
-import { drawOnChain, readDraw, type AnchorStep } from "./anchor";
+import { drawOnChain, existenciaDelSorteo, readDraw, type AnchorStep } from "./anchor";
 import { unaGrabacionALaVez } from "./grabacion-en-curso";
 import { fichaDelIntento, type FichaDelIntento } from "./marca-del-camino";
 
@@ -166,20 +166,29 @@ let preguntando: Map<bigint, Promise<boolean>> | null = null;
 /**
  * Le pregunta a la cadena quién selló el sorteo `raffleId`, con la llave de quien organiza detrás de `VITE_LLAVE`: si quien organiza es
  * una cuenta de contrato, se selló con la llave, y queda anotado. Es una lectura con lo mismo que baja el camino de siempre, sin firma
- * ni costo, y sin bajar nada de la llave. Lanza si la red no contesta: quien pregunta no supone que no.
+ * ni costo, y sin bajar nada de la llave. Lanza si la red no contesta (también a los `TOPE_DE_LO_QUE_YA_QUEDO_MS`): quien pregunta no
+ * supone que no. Un sorteo que la red no encuentra tampoco es un no: un servidor atrasado todavía no lo ve. Es como que no contestó,
+ * salvo que el contador del contrato diga que ese número nunca se asignó, y entonces es que no está (`existenciaDelSorteo`).
  */
 export function esDeLaLlaveSegunLaRed(raffleId: bigint): Promise<boolean> {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return Promise.resolve(false);
   preguntando ??= new Map();
   const enCamino = preguntando.get(raffleId);
   if (enCamino) return enCamino;
-  const pregunta = (async () => {
+  const leer = async (): Promise<boolean> => {
     const { getClient } = await import("../stellar/contract");
     const guardado: unknown = (await (await getClient()).get_raffle({ raffle_id: raffleId })).result;
-    const si = !!guardado && typeof guardado === "object" && esCuentaDeContrato((guardado as { organizer?: unknown }).organizer);
+    const quien: unknown = guardado && typeof guardado === "object" ? (guardado as { organizer?: unknown }).organizer : undefined;
+    if (typeof quien !== "string") throw new Error((await existenciaDelSorteo(raffleId)) === "ausente" ? "Error(Contract, #1)" : "rpc-sin-respuesta");
+    const si = esCuentaDeContrato(quien);
     if (si) await anotarQueEsDeLaLlave(raffleId);
     return si;
-  })();
+  };
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const tope = new Promise<never>((_, no) => {
+    reloj = setTimeout(() => no(new Error("rpc-sin-respuesta")), TOPE_DE_LO_QUE_YA_QUEDO_MS);
+  });
+  const pregunta = Promise.race([leer(), tope]).finally(() => clearTimeout(reloj));
   preguntando.set(raffleId, pregunta);
   void pregunta.catch(() => undefined).then(() => preguntando?.delete(raffleId));
   return pregunta;
@@ -383,6 +392,32 @@ async function sinCubrirPorAhora(e: unknown): Promise<unknown> {
     return new ErrorPortero("fondo", 503, { detalle: "reserva-del-servicio" });
   } catch {
     return e;
+  }
+}
+
+/** Cuánto se espera leer lo grabado (`loQueYaQuedo`): una lectura que no vuelve no puede dejar la pantalla en que se está guardando. */
+export const TOPE_DE_LO_QUE_YA_QUEDO_MS = 8_000;
+
+/**
+ * Si el sorteo ya quedó grabado (lo grabó un intento anterior cuya respuesta se perdió, Mis sorteos u otra persona: el
+ * contrato no pide firma para sortear), cómo quedó comparado con lo que vio la sala. Con los mismos ganadores, guardado;
+ * con otros, el error grave de siempre. `null` si todavía no está, o el contrato no se deja leer o no contesta a tiempo. Solo lee: no manda nada,
+ * no pide ninguna firma ni le pregunta nada al portero.
+ */
+export async function loQueYaQuedo(raffleId: bigint, esperados: readonly number[]): Promise<FinDeLaGrabacion | null> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const grabado = await Promise.race([
+      readDraw(raffleId),
+      new Promise<null>((r) => {
+        reloj = setTimeout(() => r(null), TOPE_DE_LO_QUE_YA_QUEDO_MS);
+      }),
+    ]);
+    return grabado ? comparar(esperados, grabado, true) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(reloj);
   }
 }
 

@@ -91,6 +91,42 @@ ADMIN_TOKEN=<el secreto> node probar.mjs https://c.tinkazo.app
 
 La dirección `c.tinkazo.app` es un registro AAAA a `100::` con el proxy de Cloudflare, creado el 21 de octubre de 2026; el sitio sigue en Vercel y su DNS no cambió.
 
+## Los errores de la gente
+
+Cuando algo falla en el sitio, la página avisa sola (issue 525): qué código, en qué página, en qué paso y en qué guion, sin ningún dato de la persona. Este servicio junta los iguales, y el [vigilante](../vigilante/README.md) manda los correos. Qué quiere decir cada código está en [docs/errores.md](../../docs/errores.md).
+
+| Pedido | Qué hace |
+| --- | --- |
+| `POST /v1/errores` con `{"c", "p", "s", "v", "l", "m", "o", "t", "k"?, "u"?}`, hasta 700 bytes | Suma uno a lo de hoy y responde `204`. Solo desde `https://tinkazo.app` (y `www`). `400` si algo no está en las listas, `413` si es largo, `429` pasado un tope. El aviso de prueba (`SITIO-99`) pide además la clave |
+| `GET /v1/errores?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` con `Authorization: Bearer <ERRORES_TOKEN>` | `{"filas", "horas", "cortes"}`. No es público: diría dónde fallamos. Sin el secreto cargado, o con menos de 32 caracteres, contesta `401` siempre |
+
+**Qué lleva un aviso.** Todo sale de las listas de [`src/errores.ts`](src/errores.ts), que el sitio comparte: `c` el código, `p` la página, `s` el paso, `v` la versión publicada, `l` el idioma, `m` el modo, `o` si había conexión, `t` el tipo del error, `k` una pista (una palabra de la lista, nunca el texto del error) y `u` hasta tres lugares del código publicado. El navegador y el sistema los lee el servicio de la cabecera que ya llega y guarda solo la familia, el número mayor y el sistema. Nunca el mensaje del error, ni nombres, listas, correos, cuentas, cupones, enlaces o la dirección IP. Un campo de más y se rechaza entero.
+
+**Qué guarda.** Un renglón por día (UTC) de los iguales, con cuántos y con qué navegadores, y aparte cuántos de cada código hubo en cada hora. Se borra a los 30 días, también si no llega ningún error nuevo: leer borra lo vencido, y el vigilante lee cada diez minutos. Vive en la misma clase `Contador`, en otro objeto (`errores`) y con sus propias tablas. Sin una clase nueva, este servicio puede volver a una versión anterior.
+
+**Lo inventado no pasa por publicado.** El sitio publica en cada armado `errores.json`, con su versión y los nombres de sus guiones. El servicio lo mira cuando llega una versión que no conoce, cada cinco minutos como mucho, y recuerda las últimas doce. Una versión que no existe queda como `otra`, y un guion que no es de esa versión se descarta. El aviso entra igual, con topes propios por día para que no le saque lugar a ninguno de verdad, y el vigilante no le gasta sus correos.
+
+**Los topes**, pensados para que nadie calle un aviso de verdad con avisos inventados (`TOPES` en [`src/libro-errores.ts`](src/libro-errores.ts)):
+
+- Por conexión y por hora: 300 comunes y, aparte, 20 urgentes de cada código (lo grave, lo que toca dinero y lo que pasa en pleno sorteo oficial). Un salón entero sale por una sola conexión, y quien organiza también: por eso un error que no para no tapa a otro, y el primero urgente del día de cada código entra siempre. En IPv6 cuenta el /48.
+- Por código y por día: 300 comunes y 60 urgentes, cada código con su cuenta. Llenar uno no tapa a otro. Lo común tiene además 1.500 por día entre todos, y 200 iguales. Lo que dice una versión que no existe tiene los suyos: 60 comunes y 20 urgentes por código, 300 comunes entre todos y 60 renglones con detalle.
+- 300 renglones con detalle por día, y diez nuevos por conexión y por hora. Pasado eso, un error nuevo no se pierde: se suma al renglón general de su código, que siempre tiene lugar y dice `varias` en la versión.
+- Lo que un tope corta se cuenta y sale en el correo.
+
+**Los números del plan gratis.** Cada aviso escribe dos filas. El peor día posible, con todos los códigos llenos y miles de conexiones, escribe menos de 15.000 de las 100.000 filas por día (una prueba lo comprueba). El vigilante hace 144 lecturas por día. Un pedido rechazado también cuenta como un pedido, igual que en el contador.
+
+**Lo que no puede evitar, y se dice:** cualquiera puede mandar avisos inventados con un guion, y quien copia la versión publicada no se distingue de una pestaña de verdad. Son señal y no prueba, y los correos lo dicen.
+
+**Del lado del sitio** (`src/errores/`): el oyente va en `version-nueva.ts`, que ya cargan todas las páginas, y lo demás baja solo si algo falla. Cada error sale una vez por pestaña, con cinco avisos por pestaña como mucho. Antes de armar uno se mira si ya hubo otro igual, y cada código tiene ocho intentos por página: un error que se repite en cada cuadro del show no la traba. Rigen las mismas reglas que en el contador para quién avisa (solo `tinkazo.app`, sin navegadores automatizados y sin quien pide que no lo sigan). Si el sitio sale antes que este servicio, el de antes contesta `404` y la página no insiste. Para apagarlo: `ERRORES_URL = ""` en `src/errores/avisar.ts` y sacar `tmErrores` de los Términos en el mismo cambio.
+
+### Desplegarlo
+
+Espera la palabra de quien mantiene el proyecto. El servicio va antes que el vigilante. El sitio puede salir antes que los dos: mientras tanto muestra el código de cada error y, con el `404` del servicio de antes, no insiste.
+
+1. **Este servicio**, con su secreto nuevo: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`, `npx wrangler@4 deploy` y `npx wrangler@4 secret put ERRORES_TOKEN`. Comprobar que un enlace de antes abre, que `curl -s -o /dev/null -w "%{http_code}" https://c.tinkazo.app/v1/errores` da `401` y que `node probar.mjs` pasa.
+2. **El vigilante**, con el mismo secreto ([docs/operacion.md](../../docs/operacion.md), El vigilante). Después, `ERRORES_TOKEN=<el secreto> node scripts/errores.mjs --probar`: el correo tiene que llegar en diez minutos.
+3. **El sitio**, con los Términos en la misma publicación. Si sube otro día que el 16 de diciembre de 2026, se cambia `FECHA_DEL_AVISO_DE_ERRORES` (`src/errores/fecha.ts`), la fecha en `tmErrores` y `tmMore4` (`src/i18n.ts`, `src/i18n-modo-oficial.ts` y `terminos.html`, una prueba dice cuál falta) y el `lastmod` de `public/sitemap.xml`.
+
 ## El contador anónimo del embudo
 
 Para medir el recorrido del organizador sin datos personales: sin nombres y sin rastreadores de terceros. Es la sección 4.8 de la arquitectura de métricas del proyecto; los eventos y sus propiedades son los de la 4.5, con los agregados del onboarding que aceptó la 4.9.

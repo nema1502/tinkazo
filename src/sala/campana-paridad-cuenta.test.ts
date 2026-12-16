@@ -41,6 +41,10 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
  * JSON, `content-security-policy`, con los valores de ese archivo; ninguna otra cabecera, ningún estado y ningún cuerpo
  * cambian, y las otras 9 líneas quedan iguales. SHA-256 del archivo nuevo, con fines de línea LF:
  * 4127aa3189d3ff4145249a48f14430d294eb3ebd0b5db9602d03693ad49c07c5.
+ *
+ * El 16 de diciembre de 2026 (issue 530, nombres de hasta 60 letras) cambió a propósito el cuerpo de la página del celular
+ * (`paginaCelular`): el tope, sus tres avisos nuevos, el tope de marcas por letra, la coma y el tope de 40 sin la marca `t=60` del QR. Se cambiaron en este archivo solo las dos entradas de la página del
+ * celular, una por recorrido, poniendo el cuerpo nuevo donde estaba el viejo. Ninguna otra respuesta ni cabecera cambia.
  */
 const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const RONDA = 40_000_000;
@@ -104,12 +108,15 @@ class Rastro {
   }
 }
 
+/** Las tablas que se sumaron después de grabar la foto (`workers/sala/src/volver.ts`): no cambian ninguna de las de antes. */
+const TABLAS_SUMADAS = ["campana_quitadas_nombres"];
+
 /** Lo que la sala guarda por dentro y no depende del azar: tablas, claves y valores fijos. */
 function foto(mundo: MundoDeSala, id: string): unknown {
   const sala = `sala:${id}`;
   const q = (consulta: string) => mundo.ejecutar(sala, consulta);
   return {
-    tablas: q("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"),
+    tablas: q("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").filter((t) => !TABLAS_SUMADAS.includes(String(t.name))),
     claves: q("SELECT k FROM sala ORDER BY k").map((f) => f.k),
     datos: q(
       "SELECT k, v FROM sala WHERE k IN ('fase','cierra','premios','sorteo','lista','ganadoras','comprobante'," +

@@ -1,13 +1,24 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * La compuerta del sorteo en modo Oficial (`draw.ts`, «Dejá tu cuenta lista»). Mira solo la memoria, sin red: el sorteo
- * se lanza solo desde la espera. Si la memoria dice que falta activar la cuenta, el paso se abre antes de sortear, y si
- * la persona sale, no se sortea. Si no dice nada, se sortea como siempre. En Prueba la compuerta ni se baja.
+ * La pregunta de la cuenta en modo Oficial (`draw.ts`, «Dejá tu cuenta lista»). Mira solo la memoria, sin red. Desde el
+ * 13 de diciembre de 2026 (issue 482) la hace la grabación y no el show: el show sale con el resultado calculado aunque a
+ * la cuenta le falte un paso. Si la memoria dice que falta activarla, no se pide la firma ni se abre el paso solo encima de
+ * la sala: se dice, con Guardar el sorteo, y ese toque abre el paso. Si no dice nada, se graba como siempre. En Prueba la
+ * pregunta ni se baja.
  */
 
+const V = JSON.parse(readFileSync(join(process.cwd(), "docs/vectors.json"), "utf8")) as {
+  list: string[];
+  list_hash: string;
+  quicknet: { round: number; signature: string };
+};
+
 const h = vi.hoisted(() => ({
+  juego: vi.fn(),
   orden: [] as string[],
   sortear: vi.fn(),
   pide: vi.fn(),
@@ -72,7 +83,7 @@ vi.mock("./sorteo-seguro", () => ({
 vi.mock("../protocol/drand", () => ({ decompressG1: (s: string) => s }));
 vi.mock("../protocol/quicknet", async (orig) => ({
   ...(await orig<typeof import("../protocol/quicknet")>()),
-  fetchRound: async () => ({ signature: "01".repeat(48) }),
+  fetchRound: async () => ({ round: V.quicknet.round, signature: V.quicknet.signature }),
 }));
 vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => true }));
 vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: (...a: unknown[]) => h.pide(...a), protegerLaCuenta: (...a: unknown[]) => h.proteger(...a) }));
@@ -84,20 +95,37 @@ vi.mock("./gamecard", () => ({ CARD_SECONDS: 5, showGameCard: () => null }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
 vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => undefined }));
 vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
-vi.mock("./participants", () => ({ setList: () => undefined }));
+vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
-vi.mock("../games/engine", () => ({ usePixi: () => false }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaParaLaSala: () => null }));
+vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
+vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
+vi.mock("./pantalla", () => ({ mostrarResultado: async () => undefined }));
+vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
+vi.mock("../games/engine", () => ({ usePixi: () => true }));
+vi.mock("../games/pixi", () => ({
+  playPixi: async (_g: unknown, _n: unknown, winners: number[], _b: unknown, fin: () => void) => {
+    h.juego([...winners]);
+    fin();
+    return true;
+  },
+}));
 vi.mock("../games/lore", () => ({ loreFor: () => null }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
-vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined }));
-vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, rutaDe: () => "" }));
+vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
+vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, ponerLogoDeRuta: () => undefined, rutaDe: () => "" }));
+
+const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
 
 async function prepararEstado(): Promise<void> {
   const { app } = await import("../state");
   app.drawn = null;
-  app.frozen = { names: ["Ana", "Beto"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 1, raffleId: 1n } as never;
+  app.frozen = { names: [...V.list], listHash: V.list_hash, ts: 1, at: "", prize: "Una pizza", round: V.quicknet.round, numWinners: 1, raffleId: 1n } as never;
 }
+
+const grab = (): HTMLElement => document.getElementById("grab-estado") as HTMLElement;
+const boton = (): HTMLButtonElement => document.getElementById("btn-draw") as HTMLButtonElement;
 
 beforeEach(() => {
   vi.resetModules();
@@ -111,14 +139,18 @@ beforeEach(() => {
   h.cargoFlujo = false;
   h.flujoRoto = false;
   h.gate.mockReset();
+  h.juego.mockReset();
   h.sortear.mockResolvedValue({ ok: false, error: new Error("boom") });
-  document.body.innerHTML = `<button id="btn-draw"></button><div id="draw-status"></div><input id="nw" type="number" value="1">`;
+  history.replaceState(null, "", "/");
+  sessionStorage.clear();
+  Element.prototype.scrollIntoView = () => undefined;
+  document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
   h.pide.mockImplementation(async (e: unknown) => e instanceof Error && /RECOVERY_REQUIRED/.test(e.message));
 });
 
 
-describe("la compuerta del sorteo en modo Oficial", () => {
-  it("si la memoria no dice que falte algo, se sortea sin abrir nada", async () => {
+describe("la pregunta de la cuenta va con la grabación", () => {
+  it("si la memoria no dice que falte algo, se graba sin abrir nada", async () => {
     await prepararEstado();
     const { draw } = await import("./draw");
     await draw();
@@ -126,27 +158,45 @@ describe("la compuerta del sorteo en modo Oficial", () => {
     expect(h.sortear).toHaveBeenCalledTimes(1);
   });
 
-  it("si falta activar la cuenta, el paso antes de sortear; si la persona sale, no se sortea", async () => {
+  it("si falta activar la cuenta, el show sale igual, y la grabación no pide la firma ni abre el paso sola", async () => {
     h.falta = true;
     h.gate.mockResolvedValue(false);
     await prepararEstado();
     const { draw } = await import("./draw");
+    const { t } = await import("../i18n");
+    await draw();
+    expect(h.juego).toHaveBeenCalledTimes(1);
+    expect(h.gate).not.toHaveBeenCalled();
+    expect(h.sortear).not.toHaveBeenCalled();
+    // Lo dice, con Guardar el sorteo para seguir.
+    expect(grab().dataset.grabacion).toBe("error");
+    expect(boton().disabled).toBe(false);
+    expect(boton().textContent).toBe(t("grabReintentar"));
+  });
+
+  it("al tocar Guardar el sorteo se abre el paso; si la persona sale, no se pide la firma", async () => {
+    h.falta = true;
+    h.gate.mockResolvedValue(false);
+    await prepararEstado();
+    const { draw } = await import("./draw");
+    await draw();
     await draw();
     expect(h.gate).toHaveBeenCalledTimes(1);
     expect(h.gate.mock.calls[0]?.[0]).toBe("sorteo");
     expect(h.sortear).not.toHaveBeenCalled();
   });
 
-  it("si la deja lista, se sortea", async () => {
+  it("si la deja lista, se graba", async () => {
     h.falta = true;
     h.gate.mockResolvedValue(true);
     await prepararEstado();
     const { draw } = await import("./draw");
     await draw();
+    await draw();
     expect(h.sortear).toHaveBeenCalledTimes(1);
   });
 
-  it("en Prueba la compuerta ni se baja", async () => {
+  it("en Prueba la pregunta ni se baja", async () => {
     h.red = "testnet";
     h.falta = true;
     await prepararEstado();
@@ -156,7 +206,7 @@ describe("la compuerta del sorteo en modo Oficial", () => {
     expect(h.sortear).toHaveBeenCalledTimes(1);
   });
 
-  it("si el flujo del paso no se pudo bajar, el sorteo sellado sigue: no queda muerto hasta recargar", async () => {
+  it("si el flujo del paso no se pudo bajar, el sorteo sellado se graba igual: no queda sin guardar hasta recargar", async () => {
     h.flujoRoto = true;
     h.falta = true;
     await prepararEstado();

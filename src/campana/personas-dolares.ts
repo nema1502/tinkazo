@@ -6,7 +6,7 @@
  *
  * Una campaña de cuentas y una de premio en mano no son de este modo: para ellas todo lo de este archivo dice que no, o cero.
  */
-import { LLEGA_MINIMO_DEL_RETIRO } from "./comision";
+import { LLEGA_MINIMO_DEL_RETIRO } from "./comision-cuenta";
 import type { Campana } from "./modelo";
 import type { PasoDelPuente } from "./puente";
 

@@ -1,0 +1,38 @@
+/**
+ * Los textos que dicen que algo no salió y no llevan código ni avisan (issue 525), cada uno con su motivo. Una prueba frena
+ * si aparece un texto de error que no está acá ni en el catálogo (`workers/enlaces/src/errores.ts`).
+ *
+ * Ninguna página carga este archivo.
+ */
+const PERSONA = "Lo que falta o hay que corregir es de la persona: no es una falla.";
+const NEGOCIO = "Es una regla del servicio y funciona como tiene que funcionar.";
+const RED = "El texto dice sin conexión, y con el aparato sin internet el aviso no podría salir.";
+const ACOMPANA = "Acompaña a otro mensaje de la misma pantalla, que ya avisa.";
+const ESPERA = "Es una espera o un reintento que sigue solo: si se agota, avisa el texto del final.";
+const APARATO = "Es un límite del navegador o del aparato: la persona sigue por otro camino a la vista.";
+const VERIFICACION = "Es lo que encontró la comprobación, no una falla del sitio.";
+const EXPLICA = "Es una explicación de una página de lectura, no un mensaje de error.";
+const PRUEBA_INTERNA = "Es de la página de prueba interna, que no se publica.";
+const OTRO_SERVICIO = "Todavía no avisa: la pantalla es de poco uso y su servicio tiene su propio registro.";
+
+const con = (motivo: string, claves: string): Record<string, string> => Object.fromEntries(claves.trim().split(/\s+/).map((k) => [k, motivo]));
+
+export const SIN_CODIGO: Readonly<Record<string, string>> = {
+  ...con(
+    PERSONA,
+    `alreadyDrawn noFunds userRejected recoveryRequired deviceNotEnrolled porteroAjenaPropia premioGuardado premioGuardadoSorteo porteroSinAlta porteroSinSorteos
+     jiPErrRepetido logoNoAbre logoPesa altaErrForma altaErrNoExiste altaErrVencido altaErrAnulado altaErrUsado altaErrLote
+     cpErrVentana cpErrCerrada cpErrPase cpErrSesion cpErrSoloGoogle eqErrCuenta eqErrCuentaCopiada eqErrEvento eqErrCuentaEvento eqErrSinSaldo eqErrSinDestino eqErrOtraRed eqErrCancelada
+     eqpErrCuenta eqpErrCuentaCopiada eqpErrVentana eqpErrCerroVentana eqpErrNombre eqpErrPocos eqpErrLargo eqpErrEnlace eqpErrAjena eqpErrCupon
+     clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo`,
+  ),
+  ...con(NEGOCIO, `porteroCupoSellos porteroCupoSorteos cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido`),
+  ...con(RED, `jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT`),
+  ...con(ACOMPANA, `grabNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
+  ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
+  ...con(APARATO, `llEnlaceNoCopiado espCompartirFallo maError crNoCopio canjeCamara cmpSinFoto maCopiado`),
+  ...con(VERIFICACION, `vTechSelloFallo`),
+  ...con(EXPLICA, `tmMore2 tmErrores tmCompraDevolver sgLimit4`),
+  ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
+  ...con(OTRO_SERVICIO, `modeSwitchFail espQrFallo jiErrRonda jiPNoSePudo jiPErrOtro standLlevarError monNoLeer canjeError eqSorteosNoLeidos eqPagosNoLeidos eqpErrGoogle cpoCmNoSalio`),
+};

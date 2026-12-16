@@ -40,6 +40,7 @@ import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
 // Solo la bandera: el panel de ganadores y sus textos se cargan únicamente si está prendida.
 import { pagosActivos } from "./stellar/pagos-bandera";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
+import { avisarError } from "./errores/aviso";
 
 /**
  * Página de verificación.
@@ -354,10 +355,12 @@ export function pintarComprobaciones(proof: Proof, r: Revision): void {
       // No es que el sorteo no esté anclado: es que no llegamos a leerlo.
       // Confundir las dos cosas acusaría al organizador por culpa del wifi.
       set("vCheckChain", "pending", () => t("vChainUnreachable"));
+      avisarError("VER-01", "verificar");
     } else if (tiene("numero-inexistente")) set("vCheckChain", "bad", () => t("vChainNever"));
     else if (r.falta === "sin-historial") {
       // El contrato ya no guarda el sorteo y el historial no pudo confirmarlo: no es "no está", es "no se pudo".
       set("vCheckChain", "pending", () => t("vChainNotConfirmed"));
+      avisarError("vChainNotConfirmed", "verificar");
     } else if (r.falta === "sin-contrato" || r.falta === "sin-sello" || r.falta === "sin-resultado") {
       // Una red de pruebas borrada, un registro archivado: el contrato contestó, y no lo tiene.
       set("vCheckChain", "bad", () => t("vChainMissing"));

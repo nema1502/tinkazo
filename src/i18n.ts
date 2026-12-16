@@ -117,6 +117,8 @@ export interface Dict {
   lugarDe: (n: number, total: number) => string;
   /** Issue #102: la verdad a la sala en el resultado: los lugares no se eligen después del número. */
   lugaresFijos: string;
+  /** Issue 529: la misma línea mientras quedan lugares sin mostrar. Hasta verlos todos no hay No está ni Usar otra lista. */
+  lugaresPrimero: string;
   /** Issue #102: la misma verdad antes de sellar, cuando el sello trae varios lugares de una. */
   fijosAlNacer: string;
   /** Issue #102: el botón «Siguiente premio» mientras quedan lugares del mismo sello por mostrar. */
@@ -1202,6 +1204,9 @@ export const T: Record<Lang, Dict> = {
     jiPErrOtro: "No entró. Probá otra vez.",
     jiPErrRepetido: "Ese nombre ya está en la lista. Probá con otro.",
     jiPNombreMalo: "Probá con tu nombre o apodo, sin enlaces.",
+    jiPNombreTope: "Entran hasta 60 letras.",
+    jiPNombreAcortado: "Lo dejamos hasta la última palabra que entra. Tocá Sumarme para entrar así.",
+    jiPNombrePesado: "Ese nombre no entra. Probá con uno más corto.",
     jiPEjemplo: "Ronda de ejemplo: no queda comprobante y no se entrega nada.",
     masOpciones: "Premio y subir CSV",
     masAjustes: "Sonido, duración y más",
@@ -1303,7 +1308,6 @@ export const T: Record<Lang, Dict> = {
     drandTry: (i, n) => `Todavía no llega el número del sorteo. Intento ${i} de ${n}…`,
     drawTry: (i, n) => `La red todavía no ve ese número. Reintento ${i} de ${n}…`,
     drawRetry: "Reintentar el sorteo",
-    drawCuentaSinLista: "Tu lista sigue sellada y el ganador va a ser el mismo. Para sortear en modo Oficial, primero dejá tu cuenta lista.",
     drawnDone: "Ya se sorteó",
     gcCuenta: "¡Cuenten conmigo!",
     pantallaBtn: "Mostrar en grande",
@@ -1324,6 +1328,7 @@ export const T: Record<Lang, Dict> = {
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron y no están en esta lista. Quedan ${n}.` : nombres.length === 1 ? `${nombres[0]} ya ganó y no está en esta lista. Quedan ${n}.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron y no están en esta lista. Quedan ${n}.`),
     lugarDe: (n, total) => `Lugar ${n} de ${total}`,
     lugaresFijos: "Todos los lugares ya están decididos.",
+    lugaresPrimero: "Todos los lugares ya están decididos. Primero se muestran los que faltan.",
     fijosAlNacer: "El número elige todos los lugares de una vez: cuando nazca quedan fijos, y desde ese momento cualquiera los puede calcular.",
     againLugarBoton: "Siguiente premio",
     againLugar: (n, total) => `Sigue el lugar ${n} de ${total}.`,
@@ -1335,6 +1340,11 @@ export const T: Record<Lang, Dict> = {
     cortinaNumero: "Ya casi",
     grabGuardando: "Guardando el sorteo para que nadie lo pueda cambiar…",
     grabGuardado: "Sorteo guardado. Ya nadie lo puede cambiar.",
+    // No se pudo guardar ahora por algo que se arregla solo (el servicio de Tinkazo o la red no contestaron): la línea calma,
+    // y la página vuelve a probar sola cada minuto (`draw.ts`, `alQuedarPorGuardar`).
+    grabPendiente: "El ganador ya salió y no cambia. Se guarda solo en cuanto se pueda.",
+    // Delante del motivo cuando no se pudo guardar y hace falta alguien (`anchorErrorText`, paso `guardar`).
+    grabFaltaGuardar: "El ganador ya salió y no cambia. Falta guardar el sorteo.",
     grabReintentar: "Guardar el sorteo",
     grabNoCoincide: "Algo falló en Tinkazo: lo que quedó guardado no coincide con el resultado de la pantalla. No compartas este resultado todavía y escribinos a hola@tinkazo.app.",
     // La pantalla grande no ofrece lo que se lleva el proyector a otra página: lo dice y se sigue desde la página.
@@ -2416,12 +2426,13 @@ export const T: Record<Lang, Dict> = {
     tmMoreT: "Y además",
     tmMasDet: "Servicios que usamos, estadísticas y cambios",
     tmMore1: "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la clave del enlace no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba. Durante un sorteo el sitio pide afuera el número que publica un faro público y, si tenés cuenta, lo que hace falta de la red Stellar, de Pollar y de nuestro servicio que cubre la comisión, que corre en Cloudflare: para cuidar el saldo con que Tinkazo la paga, cuenta cuántos sellos hizo cada cuenta y no guarda nombres, listas ni direcciones IP. Al compartir o mostrar en grande, guarda en Cloudflare la copia del enlace corto. En una campaña de empresa, lo que se guarda de cada persona (una huella, la cuenta y el nombre cifrado hasta que se cierran los premios) está en el recuadro Lo que se guarda en una campaña, más arriba, y Tinkazo cobra un costo del servicio, que paga la empresa antes de abrir la inscripción y que nunca sale de quien participa.",
-    tmMore2: "El sitio está en Vercel, que como todo alojamiento anota las visitas: dirección IP y navegador. También contamos visitas con la analítica de Vercel: qué página se abrió, desde qué país y en qué tipo de equipo, sin cookies y sin guardar quién sos. Si tu navegador pide que no te sigan, no te contamos. Los nombres no llegan a ninguno de los dos: van después del # de la dirección, que el navegador no le manda al servidor, y esa parte se corta antes de contar. El enlace corto pasa por Cloudflare, que también ve la dirección IP y el navegador de quien lo arma o lo abre. Nosotros usamos la dirección solo para contar cuántos enlaces arma cada una por hora, y no la guardamos. Desde el 4 de noviembre de 2026 contamos, sin saber quién es, cuántas veces se usa cada paso (abrir la ayuda, entrar, abrir el enlace de un cupón, armar la lista, mostrarla, sellar, sortear, compartir, y abrir o comprobar un resultado), con unos pocos datos de una lista cerrada: por dónde se entró, en cuál de los dos modos (Oficial o Prueba) y, si el enlace trae esa marca, de qué página llegaste (la portada, el aula, un encuentro, la ruleta, los eventos, la tarjeta de un cupón, o el comprobante o el video de otra persona), si el enlace del cupón se abrió en un navegador común o en el de una aplicación (una red social, por ejemplo), de dónde salió la lista y su tamaño aproximado, por qué falló algo, qué etapa del paso para dejar la cuenta lista del modo Oficial se alcanzó (abrirlo, canjear un cupón, activar la cuenta, protegerla, dejarla lista y pasar a Prueba), por dónde se compartió y, al compartir, abrir o comprobar, el número público del sorteo, que ya está en Stellar. Canjear dos veces el mismo cupón cuenta una sola vez. Nunca nombres, la lista, tu cuenta ni la hora: se guarda solo el total de cada día, y esos totales son públicos. Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse. Si tu navegador pide que no te sigan, tampoco lo contamos. De la demo o de un ensayo, solo contamos que llegó al ganador y si se abrió la ayuda. Cuando sumemos un paso nuevo, esta nota lo va a nombrar.",
+    tmMore2: "El sitio está en Vercel, que como todo alojamiento anota las visitas: dirección IP y navegador. También contamos visitas con la analítica de Vercel: qué página se abrió, desde qué país y en qué tipo de equipo, sin cookies y sin guardar quién sos. Si tu navegador pide que no te sigan, no te contamos. Los nombres no llegan a ninguno de los dos: van después del # de la dirección, que el navegador no le manda al servidor, y esa parte se corta antes de contar. El enlace corto pasa por Cloudflare, que también ve la dirección IP y el navegador de quien lo arma o lo abre. Nosotros usamos la dirección solo para contar cuántos enlaces arma cada una por hora, y no la guardamos. Desde el 4 de noviembre de 2026 contamos, sin saber quién es, cuántas veces se usa cada paso (abrir la ayuda, entrar, abrir el enlace de un cupón, armar la lista, mostrarla, sellar, sortear, compartir, y abrir o comprobar un resultado), con unos pocos datos de una lista cerrada: por dónde se entró, en cuál de los dos modos (Oficial o Prueba) y, si el enlace trae esa marca, de qué página llegaste (la portada, el aula, un encuentro, la ruleta, los eventos, la tarjeta de un cupón, o el comprobante o el video de otra persona), si el enlace del cupón se abrió en un navegador común o en el de una aplicación (una red social, por ejemplo), de dónde salió la lista y su tamaño aproximado, por qué falló algo, qué etapa del paso para dejar la cuenta lista del modo Oficial se alcanzó (abrirlo, canjear un cupón, activar la cuenta, protegerla, dejarla lista y pasar a Prueba), por dónde se compartió y, al compartir, abrir o comprobar, el número público del sorteo, que ya está en Stellar. Canjear dos veces el mismo cupón cuenta una sola vez. Nunca nombres, la lista, tu cuenta ni la hora: se guarda solo el total de cada día, y esos totales son públicos. Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse. Si tu navegador pide que no te sigan, tampoco lo contamos. De la demo o de un ensayo, contamos que llegó al ganador y si se abrió la ayuda, y si algo falla sale también el aviso del error, que se explica acá abajo. Cuando sumemos un paso nuevo, esta nota lo va a nombrar.",
+    tmErrores: "Desde el 16 de diciembre de 2026, si algo falla, la página nos avisa sola para que lo arreglemos. El aviso lleva el código y la clase del error, una pista de la causa sacada de una lista fija, en qué página y en qué paso pasó, en qué parte del sitio, la versión publicada, el idioma, el modo (Oficial, Prueba o ensayo) y si había conexión. El servicio que lo recibe anota además qué navegador y qué sistema usás, y si abriste la página adentro de otra aplicación. Nunca van nombres, la lista, tu correo, tu cuenta ni el enlace. El aviso pasa por Cloudflare, y la dirección IP solo sirve para un tope por hora, sin guardarse. Guardamos el día y, de cada código, a qué hora pasó. Estos avisos no son públicos: los vemos nosotros, y nos llegan por correo, a veces a los pocos minutos. En el servicio se borran a los 30 días, y los correos los guardamos para arreglar lo que falló. Si tu navegador pide que no te sigan, no sale ningún aviso.",
     tmMoreSala: "En un stand, quien atiende puede mostrar un código QR para que la gente sume su nombre o apodo a una ronda de ejemplo. El nombre se cifra en tu celular con una clave que va solo en el QR, después del #, y que nunca llega a nuestro servicio: Cloudflare guarda los bytes cifrados, sin poder leerlos, hasta que quien atiende cierra la sala o pasan 10 horas, lo que ocurra primero, y después se borran. Solo se ven en la pantalla del stand y sirven para rondas de ejemplo que no se pueden comprobar: nunca entran a un sorteo sellado ni a un comprobante. Nosotros no guardamos tu dirección ni tu navegador junto al nombre, y de la dirección guardamos solo una huella, una hora, para contar cuántas salas se arman. Cloudflare, que presta el servicio, ve la dirección de cada pedido como cualquier proveedor de internet. Quien atiende puede quitar un nombre en cualquier momento. Si preferís no salir en la pantalla, no escribas tu nombre: participar en un sorteo es gratis y no depende de esto.",
     tmMoreCampanas: "Si organizás una campaña de una empresa con tu cuenta, para que la encuentres desde otra compu guardamos en Cloudflare, junto a tu cuenta, el texto firmado de tu campaña, su firma y si su evento ya se selló. Se guardan hasta 30 días después de la hora del sorteo, también antes de que se abra la inscripción, y como mucho 50 campañas por cuenta. Tu cuenta es pública a propósito, porque ya figura en el archivo de la campaña. No guardamos tu sesión de Google, ni cuándo ni desde dónde mirás tus campañas, ni la clave que abre los nombres de quienes se anotan: esa clave nunca llega a nuestros servidores.",
     tmMore3: "Tinkazo es código abierto (MIT) y se ofrece tal cual, sin garantías. Hoy funciona en modo prueba: guardá el comprobante de tus sorteos, que sirve para volver a comprobarlos aunque la red de prueba se borre, cosa que pasa cada tanto. Si algo falla a mitad de un sorteo, cualquiera lo rehace con la lista y el número del sorteo: para eso están las reglas, escritas paso a paso.",
     tmMoreFeedback: "Si querés opinar, abrís un formulario de Tally, un servicio aparte: ahí queda lo que escribas y tu correo, si lo dejás, y Tally ve tu dirección IP y tu navegador, como cualquier sitio que visitás. Lo usamos solo para mejorar Tinkazo y contestarte. El enlace dice de qué parte venís y qué juego usaste. Nunca lleva la lista ni un nombre.",
-    tmMore4: "Vigentes desde el 16 de diciembre de 2026, cuando sumamos la pregunta de si confiaste en el resultado, después de comprobarlo. El 4 de noviembre de 2026 habíamos sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, y empezado a contar, sin saber quién es, los pasos del sorteo. Antes se habían sumado el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
+    tmMore4: "Vigentes desde el 16 de diciembre de 2026, cuando sumamos la pregunta de si confiaste en el resultado, después de comprobarlo. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla. El 4 de noviembre de 2026 habíamos sumado el servicio que cubre la comisión y cuenta los sellos de cada cuenta, y empezado a contar, sin saber quién es, los pasos del sorteo. Antes se habían sumado el logo de la comunidad, el formulario para opinar y las rondas de ejemplo de los stands. Si cambian, cambia esta página, con su fecha.",
     tmMore5: '¿Dudas, o algo que corregir? Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.',
     tmLinkLegal: "Lo que averiguamos de las leyes, país por país ↗",
     // El aviso de marca de Stellar: va al final de terminos.html y no en el pie de la portada (docs/marca.md, "Marcas de otros").
@@ -2629,6 +2640,7 @@ export const T: Record<Lang, Dict> = {
     "errAnchor.badWinnerCount": "Esa cantidad de ganadores no va. Elegí menos que las personas de la lista.",
     "errAnchor.badWinnerCountViejo": "Esta red todavía admite hasta {tope} ganadores por sorteo. Elegí {tope} o menos y probá de nuevo.",
     "errAnchor.roundTooSoon": "El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.",
+    "errAnchor.roundTooSoonHora": "No se pudo sellar. Revisá que la hora de tu celular o tu compu esté bien y tocá Sellar la lista otra vez.",
     // Después de un sello pagado por el portero que entró a la cadena y falló ahí (`ui/sello-tarde-aviso.ts`). Los dos
     // primeros, solo si el portero anunció en /cupo que devuelve ese sorteo (`devuelve`, la promesa para el próximo sello
     // tardío: con un tope lleno o con un sorteo de la cuenta devuelto en los últimos tres días no la hace). Hay casos en
@@ -2916,6 +2928,8 @@ export const T: Record<Lang, Dict> = {
     friendbotFailed: "No pude ponerle fondos a la cuenta de prueba. Probá en unos minutos.",
     wrongNetwork: "Tu billetera está en otra red. Pasala a {red} para sellar.",
     drandDown: "Todavía no llegó el número del sorteo. La lista no cambia y el ganador va a ser el mismo. Tocá Reintentar el sorteo.",
+    // El número tarda y la página lo sigue pidiendo sola cada 5 a 10 segundos (`draw.ts`, `seguirPidiendoElNumero`).
+    drandSigo: "Todavía no llegó el número del sorteo. Sigo probando solo: la lista no cambia y el ganador va a ser el mismo.",
     cReady: ["¡Llamas en la salida!", "¡Cada llama en su carril!", "¡Atentos, que ya salen!", "¡Todas listas!"],
     cReadyStellar: ["¡Cohetes en la rampa!", "¡Motores prendidos!", "¡Cuenta regresiva!", "¡Listos para despegar!"],
     cStart: ["¡ALLÁ VAN!", "¡Y SALIERON!", "¡ARRANCÓ!", "¡YA ESTÁN EN CARRERA!"],
@@ -3373,6 +3387,7 @@ export const T: Record<Lang, Dict> = {
     cuentaSalio: "Cerraste tu sesión.",
     // Textos del 26 de octubre de 2026
     masResultado: "Otra lista, copiar el mensaje y más",
+    masResultadoSinLista: "Copiar el mensaje y más",
     // Bases antes de sellar (1 de noviembre de 2026)
     rulesNotePre: "Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.",
     ctaGoogleCorto: "Entrar con Google",
@@ -3754,10 +3769,11 @@ export const T: Record<Lang, Dict> = {
       varios ? `El máximo es 10 por persona: ${quienes} quedaron en 10.` : `El máximo es 10 por persona: ${quienes} quedó en 10.`,
     // --- patrocinio
     "errAnchor.porteroCupoSellos": "Ya usaste los sorteos gratis de este mes. Podés sortear de nuevo el {fecha}.",
-    "errAnchor.porteroCupoSorteos": "Tu lista sigue sellada y nadie la puede cambiar. Ya usaste los sorteos gratis de este mes: podés sortearla de nuevo el {fecha}.",
+    "errAnchor.porteroCupoSorteos": "Ya usaste los sorteos gratis de este mes: podés guardarlo desde Mis sorteos el {fecha}.",
     "errAnchor.porteroFondo": "Ahora no podemos cubrir el costo de la red por vos. Probá en unos minutos, o escribinos a hola@tinkazo.app.",
-    "errAnchor.porteroFondoSorteo": "Tu lista sigue sellada y el ganador va a ser el mismo. No pudimos cubrir el costo de sortear.",
+    "errAnchor.porteroFondoSorteo": "Ahora no pudimos cubrir el costo de la red.",
     "errAnchor.porteroAjena": "Esta cuenta no puede sortear gratis desde acá. Entrá con otra cuenta de Google o de correo.",
+    "errAnchor.porteroAjenaSorteo": "Con esta cuenta no se puede guardar gratis desde acá.",
     "errAnchor.porteroAjenaPropia": "Esta cuenta no puede sortear gratis desde acá. Podés sellar pagando con tu cuenta.",
     // La puerta del premio (VITE_RAMPA=premios): una cuenta de Google o de correo que puede guardar dinero no sella ni sortea
     "errAnchor.premioGuardado": "Esta cuenta ya puede guardar dinero, como un premio. Para cuidarlo, por ahora no sella ni sortea. Para seguir, usá otra cuenta o tu billetera.",
@@ -3775,7 +3791,7 @@ export const T: Record<Lang, Dict> = {
     tmPatrocinio: "Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas.",
     prPatrocinioNota: "Tinkazo cubre el costo de la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva.",
     sortearPropio: "Sortear pagando con mi cuenta",
-    sorteoMasTarde: "Tu sorteo queda en Mis sorteos: podés retomarlo desde ahí más tarde.",
+    sorteoMasTarde: "Queda en Mis sorteos para guardarlo más tarde.",
     txCubriendo: "Estamos cubriendo el costo de la red por vos…",
     // Las campañas de personas: el comprobante, el show y el espectador de una lista de líneas de persona.
     vListaDePersonas: "No se puede mostrar el nombre de algunas personas. Se muestran como su lugar en la lista.",
@@ -4482,6 +4498,9 @@ export const T: Record<Lang, Dict> = {
     jiPErrOtro: "Didn't get in. Try again.",
     jiPErrRepetido: "That name is already on the list. Try another one.",
     jiPNombreMalo: "Try your name or nickname, no links.",
+    jiPNombreTope: "Up to 60 letters fit.",
+    jiPNombreAcortado: "We kept every whole word that fits. Tap Join to go in like this.",
+    jiPNombrePesado: "That name does not fit. Try a shorter one.",
     jiPEjemplo: "Sample round: no receipt is kept and nothing is given out.",
     masOpciones: "Prize and CSV upload",
     masAjustes: "Sound, length and more",
@@ -4575,7 +4594,6 @@ export const T: Record<Lang, Dict> = {
     drandTry: (i, n) => `The draw's number hasn't arrived yet. Attempt ${i} of ${n}…`,
     drawTry: (i, n) => `The network doesn't see that number yet. Retry ${i} of ${n}…`,
     drawRetry: "Try the draw again",
-    drawCuentaSinLista: "Your list stays sealed and the winner will be the same. To draw in Official mode, get your account ready first.",
     drawnDone: "Already drawn",
     gcCuenta: "Count with me!",
     pantallaBtn: "Show it big",
@@ -4592,6 +4610,7 @@ export const T: Record<Lang, Dict> = {
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are off this list. ${n} left.` : nombres.length === 1 ? `${nombres[0]} already won and is off this list. ${n} left.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are off this list. ${n} left.`),
     lugarDe: (n, total) => `Place ${n} of ${total}`,
     lugaresFijos: "Every place is already decided.",
+    lugaresPrimero: "Every place is already decided. The ones left are shown first.",
     fijosAlNacer: "The number picks every place at once: they're fixed the moment it is born, and anyone can compute them from then on.",
     againLugarBoton: "Next prize",
     againLugar: (n, total) => `Place ${n} of ${total} is next.`,
@@ -4603,6 +4622,8 @@ export const T: Record<Lang, Dict> = {
     cortinaNumero: "Almost there",
     grabGuardando: "Saving the draw so nobody can change it…",
     grabGuardado: "Draw saved. Nobody can change it now.",
+    grabPendiente: "The winner is out and won't change. It gets saved automatically as soon as possible.",
+    grabFaltaGuardar: "The winner is out and won't change. The draw still needs to be saved.",
     grabReintentar: "Save the draw",
     grabNoCoincide: "Something went wrong in Tinkazo: what was saved doesn't match the result on screen. Please don't share this result yet, and write to us at hola@tinkazo.app.",
     grabSigueEnLaPagina: "The next step is on the page: tap Close.",
@@ -5670,12 +5691,13 @@ export const T: Record<Lang, Dict> = {
     tmMoreT: "Also",
     tmMasDet: "Services we use, statistics and changes",
     tmMore1: "No ads and no trackers that follow you from site to site. In a regular draw, the list and the names that travel encrypted with the link's key are not kept in any database we can read. If you sign up with your Google account and the screen says so, we keep your email, name and photo, as the box If you sign up with your Google account above explains. During a draw the site fetches the number a public beacon publishes and, if you have an account, what it needs from the Stellar network, from Pollar and from our service that covers the network charge, which runs on Cloudflare: to protect the balance Tinkazo pays it from, it counts how many seals each account has made and stores no names, lists or IP addresses. When you share or show it big, it stores the short link's copy on Cloudflare. In a company campaign, what is kept about each person (a fingerprint, the account and the name encrypted until the prizes are closed) is in the box What a campaign keeps above, and Tinkazo charges a service fee: the company pays it before sign-up opens and it never comes out of the people taking part.",
-    tmMore2: "The site is hosted on Vercel, which like any host logs visits: IP address and browser. We also count visits with Vercel's analytics: which page was opened, from which country and on what kind of device, with no cookies and without keeping who you are. If your browser asks not to be tracked, we don't count you. Names reach neither: they go after the # in the address, which the browser does not send to the server, and that part is cut off before counting. The short link goes through Cloudflare, which also sees the IP address and browser of whoever makes or opens one. We use the address only to count how many links each one makes per hour, and we don't store it. Since November 4, 2026 we count, without knowing who anyone is, how often each step is used (opening the help, signing in, opening a coupon link, putting the list together, showing it, sealing, drawing, sharing, and opening or checking a result), with a few details from a closed list: how someone signed in, in which of the two modes (Live or Test) and, if the link carries that mark, which page they came from (the home page, the classroom, a meetup, the wheel, events, a coupon card, or someone else's proof or video), whether the coupon link was opened in a regular browser or in an app's built-in browser (a social network, for example), where the list came from and its rough size, why something failed, which stage of the get-your-account-ready step in Live mode was reached (opening it, redeeming a coupon, activating the account, protecting it, getting it ready and switching to Test), how it was shared and, when sharing, opening or checking, the draw's public number, which is already on Stellar. Redeeming the same coupon twice counts once. Never names, the list, your account or the time: only each day's total is kept, and those totals are public. This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored. If your browser asks not to be tracked, we don't count this either. From the demo or a rehearsal, we only count that it reached the winner and whether the help was opened. When we add a new step, this note will name it.",
+    tmMore2: "The site is hosted on Vercel, which like any host logs visits: IP address and browser. We also count visits with Vercel's analytics: which page was opened, from which country and on what kind of device, with no cookies and without keeping who you are. If your browser asks not to be tracked, we don't count you. Names reach neither: they go after the # in the address, which the browser does not send to the server, and that part is cut off before counting. The short link goes through Cloudflare, which also sees the IP address and browser of whoever makes or opens one. We use the address only to count how many links each one makes per hour, and we don't store it. Since November 4, 2026 we count, without knowing who anyone is, how often each step is used (opening the help, signing in, opening a coupon link, putting the list together, showing it, sealing, drawing, sharing, and opening or checking a result), with a few details from a closed list: how someone signed in, in which of the two modes (Live or Test) and, if the link carries that mark, which page they came from (the home page, the classroom, a meetup, the wheel, events, a coupon card, or someone else's proof or video), whether the coupon link was opened in a regular browser or in an app's built-in browser (a social network, for example), where the list came from and its rough size, why something failed, which stage of the get-your-account-ready step in Live mode was reached (opening it, redeeming a coupon, activating the account, protecting it, getting it ready and switching to Test), how it was shared and, when sharing, opening or checking, the draw's public number, which is already on Stellar. Redeeming the same coupon twice counts once. Never names, the list, your account or the time: only each day's total is kept, and those totals are public. This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored. If your browser asks not to be tracked, we don't count this either. From the demo or a rehearsal, we count that it reached the winner and whether the help was opened, and if something fails the error report explained below is sent too. When we add a new step, this note will name it.",
+    tmErrores: "Since December 16, 2026, if something fails, the page lets us know by itself so we can fix it. The report carries the error code and type, a hint of the cause taken from a fixed list, on which page and at which step it happened, in which part of the site, the published version, the language, the mode (Live, Test or rehearsal) and whether there was a connection. The service that receives it also notes which browser and which system you use, and whether you opened the page inside another app. It never includes names, the list, your email, your account or the link. The report goes through Cloudflare, and the IP address is only used for an hourly cap, without being stored. We keep the day and, for each code, the hour it happened. These reports are not public: only we see them, and they reach us by email, sometimes within a few minutes. The service deletes them after 30 days, and we keep the emails to fix what failed. If your browser asks not to be tracked, no report is sent.",
     tmMoreSala: "At a booth, whoever is running it can show a QR code so people can add their name or nickname to a sample round. The name is encrypted on your phone with a key that travels only in the QR, after the #, and never reaches our service: Cloudflare keeps the encrypted bytes, unable to read them, until whoever runs the booth closes the room or 10 hours pass, whichever comes first, and then they are deleted. They only show on the booth screen and are used for sample rounds that cannot be checked: they never go into a sealed draw or a proof. We do not keep your address or browser next to the name, and from the address we keep only a fingerprint, for one hour, to count how many rooms are set up. Cloudflare, which provides the service, sees the address of each request like any internet provider does. Whoever runs the booth can remove a name at any time. If you would rather not appear on the screen, do not type your name: taking part in a draw is free and does not depend on this.",
     tmMoreCampanas: "If you run a company campaign with your account, so you can find it from another computer we keep on Cloudflare, next to your account, the signed text of your campaign, its signature and whether its event was already sealed. They are kept for up to 30 days after the draw time, also before sign-ups open, and for at most 50 campaigns per account. Your account is public on purpose, because it is already written in the campaign file. We don't keep your Google session, when or from where you look at your campaigns, or the key that opens the names of the people who sign up: that key never reaches our servers.",
     tmMore3: "Tinkazo is open source (MIT) and provided as is, without warranty. It runs in test mode today: keep the receipt of your draws, because it lets anyone check them again even if the test network gets wiped, which happens from time to time. If something breaks in the middle of a draw, anyone can run it again with the list and the draw number: that is what the written, step-by-step rules are for.",
     tmMoreFeedback: "If you want to give feedback, you open a Tally form, a separate service: it keeps what you write and your email, if you leave it, and Tally sees your IP address and browser, like any site you visit. We only use it to improve Tinkazo and reply to you. The link says which part you came from and which game you used. It never carries the list or a name.",
-    tmMore4: "In effect since December 16, 2026, when we added the question about whether you trusted the result, after checking it. On November 4, 2026 we had added the service that covers the network charge and counts each account's seals, and started counting the steps of a draw without knowing who takes them. Before that came the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
+    tmMore4: "In effect since December 16, 2026, when we added the question about whether you trusted the result, after checking it. On December 16, 2026 we had added the report the page sends us by itself when something fails. On November 4, 2026 we had added the service that covers the network charge and counts each account's seals, and started counting the steps of a draw without knowing who takes them. Before that came the community logo, the feedback form and the sample rounds for booths. If they change, this page changes, with its date.",
     tmMore5: 'Questions, or something to fix? Write to <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a>.',
     tmLinkLegal: "What we found about the law, country by country ↗",
     tmStellarMarca: '"Stellar" is a trademark of the Stellar Development Foundation. All rights reserved. Tinkazo is an independent project, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.',
@@ -5880,6 +5902,7 @@ export const T: Record<Lang, Dict> = {
     "errAnchor.badWinnerCount": "That number of winners doesn't work. Pick fewer winners than people.",
     "errAnchor.badWinnerCountViejo": "This network still allows up to {tope} winners per draw. Pick {tope} or fewer and try again.",
     "errAnchor.roundTooSoon": "Sealing took longer than expected. Tap Seal the list again.",
+    "errAnchor.roundTooSoonHora": "We couldn't seal your list. Check that the time on your phone or computer is right, then tap Seal the list again.",
     selloTardeSinSorteos:
       "Your list wasn't sealed in time, and it wasn't your fault. That attempt used a Live draw. If it failed because it arrived late, it comes back in a few minutes. Then tap Seal the list again. If you don't see it back, write to us at hola@tinkazo.app.",
     selloTardeAviso: "It wasn't your fault. If an attempt used a Live draw, it comes back on its own in a few minutes. If you don't see it back, write to us at hola@tinkazo.app.",
@@ -6157,6 +6180,7 @@ export const T: Record<Lang, Dict> = {
     friendbotFailed: "Couldn't fund the test account. Try again in a minute.",
     wrongNetwork: "Your wallet is on another network. Switch it to {red} to seal.",
     drandDown: "The draw's number hasn't arrived yet. The list doesn't change and the winner will be the same. Tap Try the draw again.",
+    drandSigo: "The draw's number hasn't arrived yet. I keep trying on my own: the list doesn't change and the winner will be the same.",
     cReady: ["Llamas on your marks!", "Llamas lining up!", "Quiet down, here we go!", "Eyes on the screen!"],
     cReadyStellar: ["Rockets on the launchpad!", "Engines lit!", "Countdown!", "Hold on, they're lifting off!"],
     cStart: ["AND THEY'RE OFF!", "HERE WE GO!", "THERE THEY GO!", "GO GO GO!"],
@@ -6606,6 +6630,7 @@ export const T: Record<Lang, Dict> = {
     cuentaSalio: "You signed out.",
     // Textos del 26 de octubre de 2026
     masResultado: "Another list, copy the message and more",
+    masResultadoSinLista: "Copy the message and more",
     // Rules before sealing (November 1, 2026)
     rulesNotePre: "Paste them on Luma, WhatsApp or wherever you announce the draw before you start. They say how the winner is chosen and when the draw's number is published.",
     ctaGoogleCorto: "Sign in with Google",
@@ -6978,10 +7003,11 @@ export const T: Record<Lang, Dict> = {
       varios ? `The maximum is 10 per person. ${quienes} were kept at 10.` : `The maximum is 10 per person. ${quienes} was kept at 10.`,
     // --- patrocinio
     "errAnchor.porteroCupoSellos": "You've used this month's free draws. You can draw again on {fecha}.",
-    "errAnchor.porteroCupoSorteos": "Your list stays sealed and nobody can change it. You've used this month's free draws: you can run it again on {fecha}.",
+    "errAnchor.porteroCupoSorteos": "You've used this month's free draws: you can save it from My draws on {fecha}.",
     "errAnchor.porteroFondo": "We can't cover the network cost for you right now. Try again in a while, or write to hola@tinkazo.app.",
-    "errAnchor.porteroFondoSorteo": "Your list stays sealed and the winner will be the same. We couldn't cover the cost of the draw.",
+    "errAnchor.porteroFondoSorteo": "We couldn't cover the network cost just now.",
     "errAnchor.porteroAjena": "This account can't draw for free from here. Sign in with another Google or email account.",
+    "errAnchor.porteroAjenaSorteo": "It can't be saved for free with this account from here.",
     "errAnchor.porteroAjenaPropia": "This account can't draw for free from here. You can seal by paying with your account.",
     // The prize gate (VITE_RAMPA=premios): a Google or email account that can hold money doesn't seal or draw
     "errAnchor.premioGuardado": "This account can already hold money, like a prize. To keep it safe, for now it doesn't seal or draw. To continue, use another account or your wallet.",
@@ -6999,7 +7025,7 @@ export const T: Record<Lang, Dict> = {
     tmPatrocinio: "Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists.",
     prPatrocinioNota: "Tinkazo covers the network cost of sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back.",
     sortearPropio: "Draw paying with my account",
-    sorteoMasTarde: "Your draw stays in My draws: you can pick it up from there later.",
+    sorteoMasTarde: "It stays in My draws so you can save it later.",
     txCubriendo: "We're covering the network cost for you…",
     // People campaigns: the receipt, the show and the viewer of a list of person lines.
     vListaDePersonas: "Some people's names can't be shown. They appear as their spot on the list.",

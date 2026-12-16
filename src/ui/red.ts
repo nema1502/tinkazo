@@ -5,6 +5,7 @@ import { app } from "../state";
 import { type DetalleDelPatrocinio, type Diagnostico, type FuentesDelChequeo, chequearRed, crearChequeo, llamarRpc, simularConRpc, umbralesDe } from "../stellar/chequeo-red";
 import { network } from "../stellar/config";
 import { esNoQueBloquea } from "../stellar/errores";
+import { ahoraEnLaRed, anotarLaHora, elRelojSalto, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, fechaOCercana } from "../stellar/patrocinador";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
@@ -15,6 +16,7 @@ import { type AccionRed, type ContextoDelPanel, NOMBRE_DE_ACCION, type Panel, TE
 import { verError } from "./siguiente";
 import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { canAnchor, claveDeSellar, currentSession } from "./wallet-ui";
+import { avisarError } from "../errores/aviso";
 
 /**
  * La red, a la vista antes de sellar.
@@ -83,15 +85,27 @@ async function fuentes(): Promise<FuentesDelChequeo> {
   const vigente = rpc.actual();
   const propio = !submitsItself(w);
   const origen = w?.address ?? (await sdk.cuentaDeMuestra());
-  const muestra = await sdk.armarSelloDeMuestra({ origen, contractId: network.contractId ?? "", passphrase: network.networkPassphrase });
+  const armar = async (ahoraS: number): Promise<string> => (await sdk.armarSelloDeMuestra({ origen, contractId: network.contractId ?? "", passphrase: network.networkPassphrase, ahoraS })).xdr;
+  const muestra = await armar(Math.floor(ahoraEnLaRed()));
   const direccion = w?.address ?? null;
+  // La hora del último ledger, contra el reloj del aparato: con ella se elige la ronda del sello (`hora-de-la-red.ts`).
+  let horaLeida: Promise<unknown> = Promise.resolve();
+  const leerElLedger = (url: string): Promise<Record<string, unknown>> => {
+    const r = llamarRpc(url, "getLatestLedger").then(async (led) => {
+      await anotarLaHora(Number(led.closeTime));
+      return led;
+    });
+    horaLeida = r.catch(() => undefined);
+    return r;
+  };
   return {
     red: network.name,
     passphrase: network.networkPassphrase,
     rpcs: [vigente, ...rpc.lista().filter((u) => u !== vigente)],
     pagador: propio ? "propio" : "patrocinado",
-    llamar: (url, metodo) => llamarRpc(url, metodo),
-    simular: (url) => simularConRpc(url, muestra.xdr),
+    llamar: (url, metodo) => (metodo === "getLatestLedger" ? leerElLedger(url) : llamarRpc(url, metodo)),
+    simular: (url) => simularConLaHora(muestra, { armar, simular: (xdr) => simularConRpc(url, xdr), horaLeida }),
+    horaDeLaRed: () => ahoraEnLaRed() * 1000,
     ...(propio && direccion ? { saldo: () => lite.xlmBalance(direccion) } : {}),
     sinInternet: () => typeof navigator !== "undefined" && navigator.onLine === false,
     saturacionReciente: () => saturacionReciente(),
@@ -303,6 +317,8 @@ function pintar(): void {
     case "respuesta": {
       nivel = vista.p.nivel === "verde" ? "verde" : vista.p.nivel;
       texto.textContent = vista.p.nivel === "verde" && vista.tipo === "respuesta" ? t("redVerde") : frase(vista.p, vista.d, vista.tipo);
+      // En rojo no se puede sellar: si la causa es nuestra o de la red, lleva su código. Repintar no repite el aviso.
+      if (vista.p.nivel === "rojo") avisarError(vista.p.frase.replace("errAnchor.", ""), "sellar", undefined, texto);
       if (vista.p.frase === "redSinRpc") ponerCuenta(texto);
       // Lo secundario va en chiquito. "Seguir sin sello" nunca es la principal si hay otra cosa que hacer.
       for (const a of vista.p.secundarias) sub(a);
@@ -564,7 +580,8 @@ export async function chequearAntesDeSellar(): Promise<boolean> {
   queriaSellar();
   let d: Diagnostico;
   try {
-    d = await chequeo.verificar();
+    // Lo medido hace menos de un minuto alcanza, salvo que el reloj del aparato haya cambiado en el medio.
+    d = await chequeo.verificar({ forzar: elRelojSalto() });
   } catch {
     return true;
   }
