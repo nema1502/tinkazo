@@ -22,8 +22,8 @@ export const SERVICIO = "https://s.tinkazo.app";
 export const SONDEO_MS = 3_000;
 /** Cada cuánto se intenta reabrir el WebSocket cuando se cortó. */
 export const REINTENTO_MS = 8_000;
-/** Plazo para que el WebSocket abra, antes de pasar al sondeo. */
-const OPEN_TIMEOUT_MS = 10_000;
+/** Plazo de cada paso para quedar en vivo, que el WebSocket abra y que la sala conteste "listo". Vencido, se pasa al sondeo. */
+export const OPEN_TIMEOUT_MS = 10_000;
 /**
  * Cada cuánto se consulta de respaldo con el WebSocket «en vivo»: un socket que quedó medio muerto (un cambio de wifi, un
  * celular que se durmió) no avisa que se cortó, y sin esto la lista no subía hasta que algo la repintara. Cada consulta son
@@ -184,8 +184,9 @@ export interface EquipoDeSala {
 }
 
 /**
- * Escucha la sala. Abre el WebSocket y, si se corta o no abre, consulta cada
- * 3 s lo que falta y vuelve a intentarlo cada 8 s. Al reconectar pide todo lo
+ * Escucha la sala. Abre el WebSocket y, si se corta, no abre o la sala no
+ * contesta, consulta cada 3 s lo que falta y vuelve a intentarlo cada 8 s (mientras
+ * tanto el estado sigue siendo "sondeo"). Al reconectar pide todo lo
  * que no vio, así que no se pierde ningún nombre. Con el socket en vivo consulta
  * además cada 20 s, y con la pestaña oculta no: un socket medio muerto no avisa.
  * Si otra pantalla de la misma sala toma el relevo (cierre 4000), no reabre el
@@ -291,6 +292,18 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
     }
   };
 
+  /**
+   * La consulta que pide la pantalla. Si la conexión cambió mientras volaba, su respuesta se descartó y se pide otra vez:
+   * quien la espera cuenta con que la lista quedó al día.
+   */
+  const ponerseAlDia = async (): Promise<void> => {
+    let generation: number;
+    do {
+      generation = pollGeneration;
+      await consultar();
+    } while (generation !== pollGeneration);
+  };
+
   const sondear = (): void => {
     if (parado || estado === "en-vivo") return;
     const generation = pollGeneration;
@@ -311,8 +324,6 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
 
   const conectar = (): void => {
     if (parado) return;
-    cambiar("conectando");
-    if (parado) return;
     let abierto = false;
     let socket: WebSocket;
     try {
@@ -321,16 +332,21 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
       return caer();
     }
     ws = socket;
-    openTimeout = poner(() => {
-      if (ws !== socket || abierto) return;
-      // Descartarlo antes de cerrar: el evento de cierre puede llegar después del reintento.
-      ws = null;
-      socket.close();
-      caer();
-    }, OPEN_TIMEOUT_MS);
+    const startTimeout = (): void => {
+      sacar(openTimeout);
+      openTimeout = poner(() => {
+        if (ws !== socket) return;
+        // Descartarlo antes de cerrar: el evento de cierre puede llegar después del reintento.
+        ws = null;
+        socket.close();
+        caer();
+      }, OPEN_TIMEOUT_MS);
+    };
+    startTimeout();
     socket.addEventListener("open", () => {
       if (ws !== socket) return;
-      sacar(openTimeout);
+      // El plazo vuelve a empezar y termina recién con "listo": un socket que abre y queda mudo no avisa que no sirve.
+      startTimeout();
       abierto = true;
       socket.send(JSON.stringify({ t: "hola", token: s.token }));
     });
@@ -343,8 +359,10 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
         return;
       }
       if (m.t === "listo") {
+        sacar(openTimeout);
         cancelPolling();
         cambiar("en-vivo");
+        if (parado) return;
         // Al presentarse, la sala dice el estado de la lista y la ronda compartida (si ya se mandó): la pantalla que se
         // recarga se pone al día sin pedir nada más.
         if (m.estado === "cerrada") e.alCierreLista?.();
@@ -414,5 +432,5 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
   void consultar();
   conectar();
   respaldar();
-  return { parar, consultar };
+  return { parar, consultar: ponerseAlDia };
 }
