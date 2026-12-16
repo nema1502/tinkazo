@@ -1,6 +1,6 @@
 # Las ramas
 
-Cómo se nombra, se trabaja y se sube una rama en Tinkazo. Lo demás del pedido (qué trae, cómo se revisa y quién une) está en [CONTRIBUTING.md](../../CONTRIBUTING.md), y el reparto de zonas en el [issue 277](https://github.com/nema1502/tinkazo/issues/277).
+Cómo se nombra, se trabaja y se sube una rama en Tinkazo. Lo demás del pedido (qué trae, cómo se revisa y quién une) y el reparto de zonas están en [CONTRIBUTING.md](../../CONTRIBUTING.md#las-zonas).
 
 Lo esencial: una rama por issue, que nace de `main` al día, y un pedido que apunta a `main`. Nada se sube directo a `main`, y unir un pedido a `main` publica tinkazo.app de inmediato.
 

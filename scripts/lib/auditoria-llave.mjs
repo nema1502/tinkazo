@@ -400,7 +400,7 @@ export async function auditarLaLlave(o) {
 
   // Con `servir`, el sitio armado lo sirve este mismo proceso en el puerto de `base` (se cierra al terminar).
   const servidor = o.servir ? await servirCarpeta(o.servir, new URL(o.base)) : null;
-  const browser = await launch({ port: o.cdpPort, width: 1280, height: 800, flags: ["--disable-web-security"] });
+  const browser = await launch({ port: o.cdpPort, width: 1280, height: 800, extra: ["--disable-web-security"] });
   try {
     /** Abre una página con su mundo, su autenticador y lo que haga falta, y espera a que la llave esté lista para el toque. */
     async function abrir(vista, tema, caso) {
