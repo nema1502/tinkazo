@@ -16,7 +16,7 @@ import { documentoDeErrores } from "./lib/errores-documento.mjs";
 const destino = resolve(import.meta.dirname, "../docs/errores.md");
 const texto = documentoDeErrores(CODIGOS, CATALOGO);
 if (process.argv.includes("--comprobar")) {
-  const bien = readFileSync(destino, "utf8") === texto;
+  const bien = readFileSync(destino, "utf8").replace(/\r\n/g, "\n") === texto;
   console.log(bien ? "docs/errores.md está al día." : "docs/errores.md no coincide con el catálogo: corré node scripts/errores-tabla.mjs");
   process.exit(bien ? 0 : 1);
 }

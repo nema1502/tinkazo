@@ -2,7 +2,7 @@
  * Los motivos con que cada parte del sitio dice por qué algo no salió, traducidos a la clave de su código (issue 525), o
  * `null` si no se avisa. Cada tabla está atada al tipo de su módulo: un motivo nuevo sin decidir no compila.
  *
- * Solo importa tipos: lo usa `avisar.ts` a pedido y sus pruebas.
+ * Solo importa tipos y ninguna página lo carga: lo miran el control de tipos y `tabla.test.ts`.
  */
 import type { EstadoDeCarga } from "../campana/previa";
 import type { FallaDeEntrada, MotivoDeAlta as MotivoDelCelular } from "../campana/celular";

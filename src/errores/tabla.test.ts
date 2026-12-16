@@ -43,7 +43,7 @@ describe("los códigos", () => {
   });
 
   it("docs/errores.md es el que sale del catálogo", () => {
-    expect(readFileSync("docs/errores.md", "utf8"), "corré node scripts/errores-tabla.mjs").toBe(documentoDeErrores(CODIGOS, CATALOGO));
+    expect(readFileSync("docs/errores.md", "utf8").replace(/\r\n/g, "\n"), "corré node scripts/errores-tabla.mjs").toBe(documentoDeErrores(CODIGOS, CATALOGO));
   });
 });
 
