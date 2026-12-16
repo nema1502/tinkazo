@@ -26,12 +26,31 @@ export type Rearmado =
   | { ok: false; motivo: "cantidad"; cuantos: number }
   | { ok: false; motivo: "huella" };
 
+/** Con hasta tantos renglones distintos con coma se prueba cada mezcla de sí y no. Con más, todos juntos o ninguno. */
+const MEZCLAS_HASTA = 10;
+
+/**
+ * Cómo pudo quedar sellada una planilla con «Apellido, Nombre»: todos esos renglones juntados, ninguno y, si son pocos,
+ * cada mezcla. Quien selló pudo decir que no a unos y después que sí a otros, y lo que se respondió va por renglón.
+ */
+function formasDeLaPlanilla(texto: string): string[][] {
+  const { texto: juntado, renglones } = comasPorJuntar(texto);
+  const formas = [canonicalList(juntado), canonicalList(texto)];
+  const distintos = [...new Set(renglones.map((r) => r.trim()))];
+  if (distintos.length < 2 || distintos.length > MEZCLAS_HASTA) return formas;
+  const [tal, juntos] = [texto.split(/\r?\n/), juntado.split(/\r?\n/)];
+  for (let mezcla = 1; mezcla < (1 << distintos.length) - 1; mezcla++) {
+    const si = new Set(distintos.filter((_, i) => mezcla & (1 << i)));
+    formas.push(canonicalList(tal.map((r, i) => (si.has(r.trim()) ? (juntos[i] ?? r) : r)).join("\n")));
+  }
+  return formas;
+}
+
 export async function rearmar(entry: Entry, texto: string, base?: string): Promise<Rearmado> {
   // La planilla con la que se vuelve puede traer «Apellido, Nombre», y quien selló pudo decir que iban juntos o que no: se
-  // prueban las dos formas, y la huella dice cuál es.
+  // prueban las formas, y la huella dice cuál es.
   const esLaSellada = (l: string[]): boolean => l.length === entry.count && bytesToHex(listHash(l)) === entry.listHash;
-  const juntos = canonicalList(comasPorJuntar(texto).texto);
-  const names = esLaSellada(juntos) ? juntos : canonicalList(texto);
+  const names = formasDeLaPlanilla(texto).find(esLaSellada) ?? canonicalList(texto);
   if (names.length !== entry.count) {
     return { ok: false, motivo: "cantidad", cuantos: names.length };
   }
