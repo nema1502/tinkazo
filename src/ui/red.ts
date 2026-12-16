@@ -538,6 +538,13 @@ export function alApretarSellar(): boolean {
 /** El botón de sellar lleva la acción de un caso: `refreshFreezeLabel` no lo pisa. */
 export const hayAccionDeRed = (): boolean => alApretar !== null || vista.tipo === "ocupado" || vista.tipo === "confirmar";
 
+/**
+ * La caja la puso la revisión previa, sola, sin que nadie tocara Sellar la lista. Con el camino de la llave esa caja sobra y se va:
+ * habla de la comisión del camino de hoy. La que salió después de un toque (un sello que no entró, la red que no dejó) cuenta algo
+ * que la persona está esperando saber, y se queda con su acción.
+ */
+export const cajaDeLaRevisionPrevia = (): boolean => hayAccionDeRed() && origen === "chequeo";
+
 /** `freeze.ts` está sellando de verdad: el botón es suyo. Al terminar sin sellar (un error), vuelve a pintarse. */
 export function marcarSellado(v: boolean): void {
   sellando = v;

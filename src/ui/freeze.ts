@@ -56,7 +56,7 @@ import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from ".
 import { sinCuentaElegido } from "./sin-cuenta";
 import { logoParaSellar } from "../logo-guardado";
 import { contar, errorContable, origenActual } from "../contar";
-import { type OpcionesDeSellado, chequearAntesDeSellar, hayAccionDeRed, limpiarRed, marcarSellado, mostrarCostoAlto, mostrarSinPatrocinio, mostrarSinSaldo, patrocinioDelError, verLaRedTrasFallar, verSinSello } from "./red";
+import { type OpcionesDeSellado, cajaDeLaRevisionPrevia, chequearAntesDeSellar, hayAccionDeRed, limpiarRed, marcarSellado, mostrarCostoAlto, mostrarSinPatrocinio, mostrarSinSaldo, patrocinioDelError, verLaRedTrasFallar, verSinSello } from "./red";
 import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { viaDe } from "./cuenta-estado";
@@ -957,10 +957,11 @@ export function refreshFreezeLabel(): void {
   pintarLineaDelModo();
   if (app.frozen) return;
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): su camino y lo de fondo. Con su camino, la
-  // caja de la red de hoy no toma el botón, y mientras corre la revisión previa al sello el botón dice Revisando….
+  // caja que puso sola la revisión de la red no toma el botón (la de un sello que no entró se queda: la persona la está leyendo), y
+  // mientras corre la revisión previa al sello el botón dice Revisando….
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
     if (llaveDelSello) {
-      if (llaveDelSello.caminoDelBoton($<HTMLButtonElement>("btn-freeze"), refreshFreezeLabel) && hayAccionDeRed()) limpiarRed();
+      if (llaveDelSello.caminoDelBoton($<HTMLButtonElement>("btn-freeze"), refreshFreezeLabel) && cajaDeLaRevisionPrevia()) limpiarRed();
     } else if (puedeSellarConLaLlave()) void bajarLaLlaveDelSello(false);
   }
   // Si la red no deja sellar, el botón lleva la acción del caso (`red.ts`): no se pisa.

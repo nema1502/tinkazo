@@ -19,10 +19,16 @@ const h = vi.hoisted(() => {
     recordarPremio: vi.fn(),
     sealOnChain: vi.fn(),
     esperar: vi.fn(),
+    /** La caja de la red: la que puso sola la revisión previa, y la que salió después de un toque (un sello que no entró). */
+    cajaPrevia: false,
+    cajaDelToque: false,
+    limpiarRed: vi.fn(),
+    /** El camino del botón es el de la llave. */
+    tomaElBoton: false,
     conLlave,
     /** La llave del botón: el toque sella enseguida, con la cuenta de este aparato (una C) como organizadora en el contrato. */
     moduloDeLaLlave: () => ({
-      caminoDelBoton: () => false,
+      caminoDelBoton: (): boolean => h.tomaElBoton,
       pintarElBoton: () => undefined,
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
@@ -77,9 +83,10 @@ vi.mock("./wallet-ui", () => ({
 vi.mock("./modo-ui", () => ({ confirmarPrimerSelloOficial: async () => true, marcarSellandoAhora: () => undefined }));
 vi.mock("./participants", () => ({ cerrarLista: () => undefined, olvidarBorrador: () => undefined, parseNames: () => ["Ana", "Beto"], setList: () => undefined }));
 vi.mock("./red", () => ({
+  cajaDeLaRevisionPrevia: () => h.cajaPrevia,
   chequearAntesDeSellar: async () => true,
-  hayAccionDeRed: () => false,
-  limpiarRed: () => undefined,
+  hayAccionDeRed: () => h.cajaPrevia || h.cajaDelToque,
+  limpiarRed: () => h.limpiarRed(),
   marcarSellado: () => undefined,
   mostrarCostoAlto: async () => undefined,
   mostrarSinPatrocinio: async () => undefined,
@@ -130,6 +137,10 @@ beforeEach(() => {
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
   h.conLlave.mockReset();
   h.esperar.mockReset();
+  h.cajaPrevia = false;
+  h.cajaDelToque = false;
+  h.tomaElBoton = false;
+  h.limpiarRed.mockReset();
   localStorage.clear();
   armarPagina();
   vi.stubEnv("VITE_LLAVE", "1");
@@ -167,6 +178,37 @@ describe("la lista sellada con la llave", () => {
     await sellarConLaLlave();
     expect(h.remember).not.toHaveBeenCalled();
     expect(h.recordarPremio).not.toHaveBeenCalled();
+  });
+});
+
+describe("la caja de la red con el camino de la llave", () => {
+  /** Baja lo de la llave con la primera pintada y vuelve a pintar el botón, ya con su camino. */
+  async function pintarConSuCamino(): Promise<void> {
+    const f = await import("./freeze");
+    f.refreshFreezeLabel();
+    await new Promise((r) => setTimeout(r, 0));
+    h.limpiarRed.mockReset();
+    f.refreshFreezeLabel();
+  }
+
+  it("la que puso sola la revisión previa se va: habla de la comisión de hoy, y el botón es de la llave", async () => {
+    h.tomaElBoton = true;
+    h.cajaPrevia = true;
+    await pintarConSuCamino();
+    expect(h.limpiarRed).toHaveBeenCalledTimes(1);
+  });
+
+  it("la de un sello que no entró se queda: la persona está leyendo por qué", async () => {
+    h.tomaElBoton = true;
+    h.cajaDelToque = true;
+    await pintarConSuCamino();
+    expect(h.limpiarRed).not.toHaveBeenCalled();
+  });
+
+  it("sin el camino de la llave, ninguna se toca", async () => {
+    h.cajaPrevia = true;
+    await pintarConSuCamino();
+    expect(h.limpiarRed).not.toHaveBeenCalled();
   });
 });
 
