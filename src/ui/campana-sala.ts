@@ -98,6 +98,7 @@ import type { ContextoDelPaso, FilaParaReponer } from "./campana-pasar";
 import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, listaPasadaReal, listaTrabadaReal, reponerEtiquetasReal } from "./campana-pasar-real";
 import { claveDeSellar, entraConGoogle as entraConGoogleDeLaPagina, openPicker } from "./wallet-ui";
 import { pintarQr } from "./qr";
+import { avisarError } from "../errores/aviso";
 
 /**
  * El panel de una campaña de empresa, solo con `?campana` (y la bandera `VITE_CAMPANAS`), arriba del cuadro del sorteo.
@@ -1374,6 +1375,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       tusDeCuenta = null;
       if (vista === "tus") vista = "elegir";
       if (explicita) mensaje = tx(clave);
+      avisarError(clave, "sala", r, "#cpo-aviso");
       pintar();
     };
     // Una lista vacía y una falla no se dicen igual: quien toca Ver tus campañas con su campaña en otra compu no puede leer que no hay.
@@ -1527,7 +1529,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // Sin vista previa: la campaña ya está pagada. Mientras se crea la sala no se muestra nada de lo que cobra.
     vista = "cargando";
     pintar();
-    const falla = await crearLaSala().catch(() => tx("cpoSeguirNoL"));
+    const falla = await crearLaSala().catch((e: unknown) => {
+      avisarError("cpoSeguirNoL", "sala", e, "#cpo-aviso");
+      return tx("cpoSeguirNoL");
+    });
     if (falla !== null || !sala || !campana) {
       soltarElArchivo();
       return terminarFallo(evento, desde, "red", falla ?? tx("cpoSeguirNoL"));

@@ -1,6 +1,7 @@
 import { parseModeValue } from "./stellar/modo-valor";
 import { banderasDeVenta, entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
+import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
 
 /**
  * Lo que dicen las páginas públicas con la compra de sorteos oficiales abierta (`VITE_ALTA_PAGO=1` con
@@ -145,27 +146,30 @@ export const PARA_MAS_CON_COBRO: { es: readonly [string, string]; en: readonly [
 /**
  * Lo que dice la fecha de los términos (`tmMore4`), con las cosas que se fueron sumando y el día de cada una. Arriba va
  * la más nueva y las demás quedan como lo que se había sumado antes, hasta el modo Oficial del 11 de noviembre de 2026,
- * que es el piso de la frase. Son tres: la pregunta de si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`, ya en el
- * texto de hoy), el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
+ * que es el piso de la frase. Son cuatro: la pregunta de si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`) y el aviso
+ * de que algo falló (`FECHA_DEL_AVISO_DE_ERRORES`), las dos ya en el texto de hoy, el gratis por mes
+ * (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
  */
-export type Sumado = "pregunta" | "gratis" | "compra";
+export type Sumado = "pregunta" | "errores" | "gratis" | "compra";
 
 /** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
 const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
     pregunta: "la pregunta de si confiaste en el resultado, después de comprobarlo",
+    errores: "el aviso que la página nos manda sola cuando algo falla",
     gratis: "los sorteos oficiales gratis de cada mes",
     compra: "la compra de sorteos oficiales",
   },
   en: {
     pregunta: "the question about whether you trusted the result, after checking it",
+    errores: "the report the page sends us by itself when something fails",
     gratis: "free Live draws each month",
     compra: "buying Live draws",
   },
 };
 
 /** Si dos cosas se suman el mismo día, va arriba la primera de la lista. */
-const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["gratis", "compra", "pregunta"];
+const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["gratis", "compra", "pregunta", "errores"];
 
 /** El día del modo Oficial y cómo lo dice la frase, para que lo que se sumó después quede arriba. */
 const OFICIAL = {
@@ -248,15 +252,20 @@ function hechosDeLaFrase(idioma: "es" | "en", frase: string): HechoDeLaVigencia[
 
 /**
  * Las claves que cambian con la compra prendida, para ponerlas encima del diccionario. Con `fecha` (AAAA-MM-DD) suma la
- * fecha de los términos, con la compra y la pregunta de si confiaste en el resultado, cada una con su día y la más nueva
- * arriba (`vigenciaDeLosTerminos`). Sin `fecha`, los términos siguen con la de hoy. `fechaDeLaPregunta` es el día de la pregunta, para probar
- * el orden con otro día.
+ * fecha de los términos, con la compra, la pregunta de si confiaste en el resultado y el aviso de que algo falló, cada una
+ * con su día y la más nueva arriba (`vigenciaDeLosTerminos`). Sin `fecha`, los términos siguen con la de hoy.
+ * `fechaDeLaPregunta` y `fechaDelAviso` son los días de las otras dos, para probar el orden con otros.
  */
-export function textosConCobro(fecha: string | null = FECHA_DEL_COBRO, fechaDeLaPregunta: string = FECHA_DE_LA_PREGUNTA): Textos {
+export function textosConCobro(
+  fecha: string | null = FECHA_DEL_COBRO,
+  fechaDeLaPregunta: string = FECHA_DE_LA_PREGUNTA,
+  fechaDelAviso: string = FECHA_DEL_AVISO_DE_ERRORES,
+): Textos {
   const f = fechaDeLosTerminos(fecha);
   const vigencia = (idioma: "es" | "en"): string =>
     vigenciaDeLosTerminos(idioma, [
       { sumado: "pregunta", fecha: fechaDeLaPregunta },
+      { sumado: "errores", fecha: fechaDelAviso },
       { sumado: "compra", fecha: fecha as string },
     ]) + COLA_DE_LA_VIGENCIA[idioma];
   return {

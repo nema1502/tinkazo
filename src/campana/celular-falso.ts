@@ -23,7 +23,8 @@ usarTextos(TEXTOS_CAMPANA);
 const main = /<main[\s\S]*<\/main>/.exec(readFileSync("participar.html", "utf8"))?.[0] ?? "";
 
 export const asentar = async (): Promise<void> => {
-  for (let vuelta = 0; vuelta < 10; vuelta += 1) await Promise.resolve();
+  // Alcanza para un arranque que empieza de nuevo (salió, la dejaron volver y la página vuelve a preguntar todo).
+  for (let vuelta = 0; vuelta < 20; vuelta += 1) await Promise.resolve();
 };
 
 /** Deja pasar el tiempo del reloj falso, también para las promesas que se resuelven en el camino. */

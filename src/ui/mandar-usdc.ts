@@ -22,6 +22,7 @@ import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { SubmittingWallet } from "../stellar/wallet-pollar";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import { con } from "./monedas-vista";
+import { avisarError } from "../errores/aviso";
 
 /**
  * Mandar mis dólares digitales: de la cuenta de la persona a otra cuenta de Stellar (otra suya, o una app que los
@@ -773,7 +774,9 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
       // Si el destino ya no puede recibir, se vuelve a mirar: Mandar queda apagado hasta que pueda.
       if (p.motivo === "no-recibe") estado.lectura = await deps.mirar(datos.destino).catch(() => "sin-red" as const);
       if (!estado.abierta) return;
-      decir(t(claveDeQueNoSePudo(p.motivo)), true);
+      const clave = claveDeQueNoSePudo(p.motivo);
+      decir(t(clave), true);
+      avisarError(clave, "premio", p, linea);
       return;
     }
     // El envío se cuenta mientras dura, también si la ventana se cierra antes de saber cómo terminó.
@@ -800,9 +803,12 @@ export function abrirMandar(o: { address: string; saldo: bigint; llega?: bigint;
         boton.textContent = t("acctClose");
       }
       decir(`${t("saldoMandarNoCoincide")} ${t(r === "no-coincide" ? "cofirmaOtraVez" : "cofirmaEscribinos")}`, true);
+      avisarError("saldoMandarNoCoincide", "premio", undefined, linea);
       return;
     }
-    decir(t(r === "no-aprobado" ? "saldoActivarNoAprobado" : "saldoMandarNoSalio"), true);
+    const clave = r === "no-aprobado" ? "saldoActivarNoAprobado" : "saldoMandarNoSalio";
+    decir(t(clave), true);
+    avisarError(clave, "premio", undefined, linea);
   }
 
   pintar();

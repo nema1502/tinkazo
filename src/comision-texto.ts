@@ -1,4 +1,4 @@
-import { DOLAR, comisionDe, dolaresEnTexto, porcentajeEnTexto, totalConEnvios } from "./campana/comision";
+import { DOLAR, comisionDe, dolaresEnTexto, porcentajeEnTexto, totalConEnvios } from "./campana/comision-cuenta";
 import { type Lang, getLang, textos } from "./idioma";
 import { comisionDelBuild } from "./stellar/comision-config";
 import { entornoDelBuild } from "./stellar/venta-piloto";
