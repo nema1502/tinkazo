@@ -22,7 +22,7 @@
  *   POST /v1/sorteo {"sorteo","firma"}   el `draw` de un sello del portero, mandado desde la cuenta sorteadora
  *
  * Solo en mainnet con ALTAS=1 y PAGOS_PREMIO=1 o RETIROS=1, abierta desde el sitio y sin sesión, ver `pagos-ruta.ts`:
- *   POST /v1/patrocinio/pago {"forma":"premio"|"retiro","xdr"}   la comisión de un pago de premio o de un retiro con su costo
+ *   POST /v1/patrocinio/pago {"forma":"premio"|"retiro","xdr"}   la comisión de un pago de premio o de un retiro, cada uno con su costo
  *        200 {hash, forma, vence, status, estado}   Sus errores traen `pudoSalir`. Lo que paga y lo que mira: `pagos-servicio.ts`.
  *   Con alguna de las dos prendida, `GET /v1/patrocinio/cupo` suma el bloque `pagos` y `/estado` el suyo.
  *
