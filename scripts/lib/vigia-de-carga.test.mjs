@@ -22,7 +22,7 @@ const PAGINA = `<!doctype html><html lang="es"><head><meta charset="utf-8"><titl
 const unTurno = () => new Promise((listo) => setTimeout(listo, 0));
 
 /** Abre la página con el vigía. `red` dice qué contesta cada pedido de `fetch`; `segundos` hace correr el reloj de la red quieta. */
-async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", html = PAGINA, idioma = "es-BO", guardado = null, oscuro = false, red = () => new Promise(() => {}) } = {}) {
+async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", html = PAGINA, idioma = "es-BO", guardado = null, oscuro = false, mide = true, red = () => new Promise(() => {}) } = {}) {
   const pedidos = [];
   const cuadros = [];
   let reloj = null;
@@ -47,11 +47,17 @@ async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", htm
         constructor(f) {
           alAvanzar = f;
         }
-        observe() {}
+        observe() {
+          // Un navegador viejo, o uno que no sabe mirar la red.
+          if (!mide) throw new TypeError("resource");
+        }
         disconnect() {
           alAvanzar = null;
         }
       };
+      // Las respuestas de verdad, para leer un cuerpo que llega de a trozos.
+      w.Response = Response;
+      w.TransformStream = TransformStream;
       w.fetch = (u, opciones = {}) => {
         pedidos.push(`${opciones.cache} ${u.replace("https://tinkazo.app", "")}`);
         return red(u.replace("https://tinkazo.app", ""), opciones.cache);
@@ -98,6 +104,20 @@ async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", htm
 }
 
 const css = (texto) => Promise.resolve({ ok: true, headers: new Map([["content-type", "text/css"]]), text: () => Promise.resolve(texto) });
+/** Una hoja que baja de a poco: cada `trozo()` llega con la red, y `fin()` la termina. */
+function goteo() {
+  let canal;
+  const cuerpo = new ReadableStream({ start: (c) => (canal = c) });
+  const bytes = new TextEncoder();
+  return {
+    respuesta: () => Promise.resolve(new Response(cuerpo, { headers: { "content-type": "text/css" } })),
+    trozo: (t = ".z{}") => canal.enqueue(bytes.encode(t)),
+    fin: () => canal.close(),
+  };
+}
+const muchosTurnos = async () => {
+  for (let i = 0; i < 6; i++) await unTurno();
+};
 const no = () => Promise.resolve({ ok: false, headers: new Map([["content-type", "text/html"]]), text: () => Promise.resolve("<h1>404</h1>") });
 
 describe("el vigía de la carga", () => {
@@ -117,7 +137,7 @@ describe("el vigía de la carga", () => {
 
   it("el texto que viaja no trae comentarios, retornos de Windows ni el cierre de un guion", () => {
     expect(textoDelVigia()).not.toMatch(/\r|<\/script|^\s*\/[/*]|^\s*\*/m);
-    expect(new TextEncoder().encode(textoDelVigia()).length).toBeLessThan(7000);
+    expect(new TextEncoder().encode(textoDelVigia()).length).toBeLessThan(7500);
   });
 
   it("la página del celular de quien participa queda como estaba, y las de lectura se leen aunque falte su JavaScript", () => {
@@ -210,7 +230,7 @@ describe("el vigía de la carga", () => {
       p.avanza();
     }
     expect(p.aviso()).toBeNull();
-    await p.segundos(12);
+    await p.segundos(25);
     expect(p.aviso()).not.toBeNull();
     let medidas = 0;
     p.w.addEventListener("resize", () => medidas++);
@@ -221,6 +241,63 @@ describe("el vigía de la carga", () => {
     expect(p.d.body.inert).toBe(false);
     expect(medidas).toBe(1);
     expect(p.apagado()).toBe(true);
+  });
+
+  it("con la página a la vista, un archivo que tarda sin fallar es una tarjeta abajo, más tarde, y no tapa nada", async () => {
+    // Un trozo grande de JavaScript que baja despacio no cuenta como avance hasta que termina.
+    const p = await abrir();
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    await p.segundos(24);
+    expect(p.aviso()).toBeNull();
+    expect(p.pedidos).toEqual([]);
+    await p.segundos(1);
+    expect(p.aviso()?.className).toBe("abajo");
+    expect(p.d.body.inert).toBe(false);
+    expect(p.carga()).toBeUndefined();
+    // Si después algo falla de verdad, ahí sí tapa la portada sin vida.
+    await p.falla("index.js");
+    expect(p.aviso()?.className).toBe("");
+    expect(p.d.body.inert).toBe(true);
+  });
+
+  it("una hoja que todavía baja cuenta como red que avanza: no avisa ni se corta la primera", async () => {
+    const g = goteo();
+    const p = await abrir({ red: g.respuesta });
+    await p.llega("menu", "logo");
+    await p.segundos(6);
+    expect(p.pedidos).toEqual(["reload /assets/index.css"]);
+    for (let i = 0; i < 6; i++) {
+      await p.segundos(5);
+      g.trozo();
+      await muchosTurnos();
+    }
+    expect(p.aviso()).toBeNull();
+    expect(p.de("index.css").hasAttribute("disabled")).toBe(false);
+    g.fin();
+    await muchosTurnos();
+    expect(p.carga()).toBeUndefined();
+    expect(p.aviso()).toBeNull();
+    expect(p.de("index.css").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("si el navegador no sabe mirar la red, no avisa por tiempo, y un fallo sí avisa", async () => {
+    const p = await abrir({ mide: false });
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    await p.segundos(60);
+    expect(p.aviso()).toBeNull();
+    await p.falla("index.js");
+    expect(p.aviso()).not.toBeNull();
+  });
+
+  it("en una página de lectura, un módulo que falla no corta la hoja que todavía baja", async () => {
+    const html = PAGINA.replace(' class="app-only"', "");
+    const p = await abrir({ html, pagina: "/juegos.html" });
+    await p.llega("menu", "logo");
+    await p.falla("index.js");
+    expect(p.de("index.css").hasAttribute("disabled")).toBe(false);
+    await p.llega("index.css");
+    expect(p.aviso()?.className).toBe("abajo");
+    expect(p.carga()).toBeUndefined();
   });
 
   it("si la herramienta corre pero se corta antes de elegir qué mostrar, también avisa", async () => {

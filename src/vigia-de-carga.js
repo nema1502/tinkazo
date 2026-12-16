@@ -7,10 +7,13 @@
 //
 // - Mientras falte una hoja de estilos, el cuerpo no se ve: la página cruda no aparece ni un cuadro.
 // - Una hoja que falla, o que tarda con la red quieta, se pide una vez más sola. Si entra, la página sale bien y nadie se
-//   entera. Si tampoco llega, sale el aviso con Recargar sobre un fondo limpio.
+//   entera. Si tampoco llega, sale el aviso con Recargar sobre un fondo limpio. La primera no se corta mientras la red se
+//   mueva: solo cuando la segunda ya entró, o con el aviso y la red quieta del todo.
 // - Un módulo que falla no se vuelve a pedir: el navegador recuerda el fallo hasta recargar. El aviso sale en el acto.
-// - Lo que no falla ni llega se mide con la red quieta: segundos seguidos sin que termine de bajar ningún archivo. Una
-//   red lenta que avanza no lo despierta, y un teléfono dormido no suma segundos.
+// - Lo que no falla ni llega se mide con la red quieta: segundos seguidos sin que termine de bajar ningún archivo y sin
+//   que llegue un trozo de la hoja que se pidió de nuevo. Un archivo grande que baja despacio no se ve hasta que termina:
+//   por eso, con la página a la vista, el aviso espera más y es una tarjeta abajo que no tapa nada. Un teléfono dormido no
+//   suma segundos, y un navegador que no sabe mirar la red no avisa por tiempo, solo por un fallo.
 // - Cuando al final llega todo, el aviso se va solo y el vigía se apaga. Nunca recarga por su cuenta.
 (() => {
   const d = document;
@@ -21,9 +24,11 @@
   const GUION = "script[type=module][src]";
   // Segundos con la red quieta: a los primeros se vuelve a pedir la hoja que falta, a los segundos sale el aviso. Medido en un
   // celular justo (procesador seis veces más lento): el hueco más largo de una carga sana es de 1,1 s a 750 kb/s, de 3,2 s a
-  // 400 kb/s y de 5,7 s a 200 kb/s. El aviso espera el doble del peor.
+  // 400 kb/s y de 5,7 s a 200 kb/s. Con la página en blanco, el aviso espera el doble del peor. Con la página a la vista
+  // puede faltar solo el trozo más grande de JavaScript, que tarda unos 15 s por su cuenta a 100 kb/s: la tarjeta espera más.
   const REPETIR = 6;
   const AVISAR = 12;
+  const AVISAR_ABAJO = 25;
 
   // El tema y el idioma, con las mismas reglas que la página (`tema-forzado.ts` e `initialLang` en `idioma.ts`).
   const pide = new URLSearchParams(location.search);
@@ -98,7 +103,12 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     pedidas[u] = d.createElement("style");
     l.after(pedidas[u]);
     fetch(u, { cache: "reload" })
-      .then((r) => (r.ok && /css/.test(r.headers.get("content-type")) ? r.text() : Promise.reject()))
+      .then((r) => {
+        if (!r.ok || !/css/.test(r.headers.get("content-type"))) return Promise.reject();
+        // Cada trozo que llega es red que se mueve, aunque la hoja todavía no termine.
+        const T = window.TransformStream;
+        return r.body && T ? new Response(r.body.pipeThrough(new T({ transform: (c, s) => { quieta = 0; s.enqueue(c); } }))).text() : r.text();
+      })
       .then((css) => {
         if (va[u] !== 1) {
           va[u] = 1;
@@ -113,12 +123,12 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
       })
       .then(paso);
   };
-  /** Una hoja colgada no deja pintar nada: se cambia por su etiqueta apagada, que no se pide ni frena. */
+  /** Una hoja colgada no deja pintar nada: se cambia por su etiqueta apagada, que no se pide ni frena. Una que avanza, no. */
   const soltar = () => {
     hojas = hojas.map((l) => {
       const v = va[l.href];
       const pendiente = !l.sheet && !l.hasAttribute("disabled") && v !== 2 && v !== 3;
-      if (!pendiente || (v !== 1 && !aviso)) return l;
+      if (!pendiente || (v !== 1 && !(aviso && quieta >= AVISAR))) return l;
       const apagada = l.cloneNode();
       apagada.setAttribute("disabled", "");
       l.replaceWith(apagada);
@@ -153,7 +163,6 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     boton.onclick = () => recargar(boton);
     aviso.append(frase, boton);
     raiz.insertBefore(aviso, d.body);
-    soltar();
   };
 
   const paso = () => {
@@ -164,9 +173,13 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     // La herramienta corrió pero no llegó a elegir qué mostrar: se cortó a mitad de camino.
     const trunca = corrio && d.querySelector(".app-only") && !d.body.dataset.vista;
     if (vestida && corrio && !trunca) return cerrar();
-    if (trunca || quieta >= AVISAR || hojas.some((l) => va[l.href] === 3) || guiones.some((g) => va[g.src] === 2)) avisar();
-    const tapa = aviso && !(vestida && lectura);
+    // Un fallo avisa en el acto. Lo que solo tarda espera la red quieta, y más si la página ya se ve.
+    const grave = trunca || hojas.some((l) => va[l.href] === 3) || guiones.some((g) => va[g.src] === 2);
+    if (grave || quieta >= (vestida ? AVISAR_ABAJO : AVISAR)) avisar();
+    // Tapa si no hay nada que mirar, o si la herramienta ya no va a arrancar. Si solo tarda, es una tarjeta abajo.
+    const tapa = aviso && !(vestida && (lectura || !grave));
     if (aviso) {
+      soltar();
       aviso.className = tapa ? "" : "abajo";
       if (d.body) d.body.inert = tapa;
     }
@@ -179,7 +192,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
 
   const oir = (e) => {
     const t = e.target;
-    if (!t.matches(`${HOJA},${GUION}`)) return;
+    if (!t.matches || !t.matches(`${HOJA},${GUION}`)) return;
     const u = t.href || t.src;
     contar();
     if (!hojas.includes(t) && !guiones.includes(t)) return;
@@ -190,16 +203,22 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     }
     paso();
   };
+  // Sin forma de mirar la red, la cuenta no corre: avisa solo un fallo.
+  let red = null;
+  try {
+    red = new PerformanceObserver(() => {
+      quieta = 0;
+    });
+    red.observe({ entryTypes: ["resource"] });
+  } catch {
+    red = null;
+  }
   const reloj = setInterval(() => {
-    quieta++;
+    if (red) quieta++;
     contar();
     if (quieta >= REPETIR) hojas.forEach((l) => puesta(l) || repetir(l));
     paso();
   }, 1000);
-  const red = new PerformanceObserver(() => {
-    quieta = 0;
-  });
-  red.observe({ type: "resource" });
   // En el documento y no en la ventana, adonde el `load` de un archivo no llega.
   d.addEventListener("load", oir, true);
   d.addEventListener("error", oir, true);
@@ -209,7 +228,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   const cerrar = () => {
     fin = true;
     clearInterval(reloj);
-    red.disconnect();
+    if (red) red.disconnect();
     d.removeEventListener("load", oir, true);
     d.removeEventListener("error", oir, true);
     delete raiz.dataset.carga;
