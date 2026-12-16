@@ -3,6 +3,7 @@ import {
   Euler, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Texture, Vector3, WebGLRenderer,
 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { guirnalda } from "../navidad";
 import { LLAMA_ALTO } from "./carrera-forma";
 import {
@@ -108,6 +109,16 @@ function formaDelGorro(b: Basura): ConeGeometry {
   return cono;
 }
 
+/** El borde y el pompón del gorro, en una sola pieza: un dibujo menos por llama. */
+function bordeYPompon(b: Basura, cilindro: CylinderGeometry, esfera: SphereGeometry): BufferGeometry {
+  const borde = cilindro.clone().scale(11.6, 4.5, 9.2).rotateZ(0.14).translate(4, 46, 0);
+  const pompon = esfera.clone().scale(4.5, 4.5, 4.5).translate(-19, 43, 0);
+  const junto = b.add(mergeGeometries([borde, pompon]));
+  borde.dispose();
+  pompon.dispose();
+  return junto;
+}
+
 function tejido(b: Basura): MeshBasicMaterial {
   const c = lienzo(256, 64);
   if (!c) return b.add(new MeshBasicMaterial({ color: 0xf3328f }));
@@ -122,7 +133,7 @@ function tejido(b: Basura): MeshBasicMaterial {
 }
 
 interface Piezas {
-  gorro: { forma: ConeGeometry; lana: MeshBasicMaterial; crema: MeshLambertMaterial } | null;
+  gorro: { forma: ConeGeometry; lana: MeshBasicMaterial; borde: BufferGeometry; crema: MeshLambertMaterial } | null;
   esfera: SphereGeometry;
   cilindro: CylinderGeometry;
   caja: BoxGeometry;
@@ -138,6 +149,7 @@ function crearPiezas(b: Basura, navidad = false): Piezas {
   const sombra = b.add(new CircleGeometry(1, 18));
   sombra.rotateX(-Math.PI / 2);
   const cilindro = b.add(new CylinderGeometry(1, 1, 1, 7, 1));
+  const esfera = b.add(new SphereGeometry(1, 10, 8));
   const cono = b.add(new ConeGeometry(1, 1, 5, 1));
   cono.translate(0, 0.5, 0);
   const aviso = (txt: string, fondo: number): Texture | null => {
@@ -155,8 +167,10 @@ function crearPiezas(b: Basura, navidad = false): Piezas {
     return texturaDe(cx, b);
   };
   return {
-    gorro: navidad ? { forma: formaDelGorro(b), lana: tejido(b), crema: b.add(new MeshLambertMaterial({ color: 0xfff6e9 })) } : null,
-    esfera: b.add(new SphereGeometry(1, 10, 8)),
+    gorro: navidad ? {
+      forma: formaDelGorro(b), lana: tejido(b), borde: bordeYPompon(b, cilindro, esfera), crema: b.add(new MeshLambertMaterial({ color: 0xfff6e9 })),
+    } : null,
+    esfera,
     cilindro,
     caja: b.add(new BoxGeometry(1, 1, 1)),
     cono,
@@ -249,11 +263,10 @@ function crearLlama3D(P: Piezas, b: Basura, color: { pelaje: number; manta: numb
     orejas.push(o);
   }
   if (P.gorro) {
-    const { lana, crema } = P.gorro;
-    const punta = pieza(P.gorro.forma, lana, 4, 46, 0, 1, 1, 1);
-    const borde = pieza(P.cilindro, crema, 4, 46, 0, 11, 4.5, 8.5);
-    borde.rotation.z = 0.14;
-    cuello.add(punta, borde, pieza(P.esfera, crema, -19, 43, 0, 4.5, 4.5, 4.5));
+    const { forma, lana, borde, crema } = P.gorro;
+    // Las orejas quedan adentro del gorro: no se dibujan, y así la llama con gorro cuesta lo mismo que sin él.
+    for (const o of orejas) o.visible = false;
+    cuello.add(pieza(forma, lana, 4, 46, 0, 1, 1, 1), pieza(borde, crema, 0, 0, 0, 1, 1, 1));
   }
   cuerpo.add(cuello);
 
