@@ -699,7 +699,8 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "**/worktrees/**"],
     // Las pruebas corren siempre con el sitio abriendo en Prueba: un `.env.local` traído de Vercel con
     // `VITE_STELLAR_NETWORK=mainnet` no puede cambiar la red de cientos de pruebas que hoy dan Prueba por sentado.
-    env: { VITE_STELLAR_NETWORK: "" },
+    // Lo mismo con la cuenta al primer sorteo, que en producción está prendida: cada prueba la prende cuando la mira.
+    env: { VITE_STELLAR_NETWORK: "", VITE_CUENTA_AL_SORTEO: "" },
     // Con la máquina cargada, las pruebas que verifican firmas reales o cargan el SDK de Stellar pasan de 5 segundos,
     // y las que simulan cientos de carreras enteras pasan de 30 cuando el procesador trabaja en modo silencioso o
     // hay otras tareas al lado. Subir el margen no esconde fallas: deja de confundir la carga con un error.
