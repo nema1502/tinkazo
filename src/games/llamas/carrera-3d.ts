@@ -679,9 +679,12 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
           guirnalda(c);
           const mapa = texturaDe(c, B);
           mapa.wrapS = RepeatWrapping;
-          mapa.repeat.x = 9;
-          const ramas = new Mesh(B.add(new PlaneGeometry(x1 - x0, 4.8)), B.add(new MeshBasicMaterial({ map: mapa, alphaTest: 0.4 })));
-          ramas.position.set((x0 + x1) / 2, 3, baseZ + 0.1);
+          // Sobre el frente de la primera grada, que mide 1,6 de alto: más grande tapaba a la gente y, en el primer plano del final,
+          // ponía una estrella más grande que la cabeza de quien gana justo detrás de ella.
+          const alto = 1.5;
+          mapa.repeat.x = Math.round((x1 - x0) / (alto * 2.5));
+          const ramas = new Mesh(B.add(new PlaneGeometry(x1 - x0, alto)), B.add(new MeshBasicMaterial({ map: mapa, alphaTest: 0.4 })));
+          ramas.position.set((x0 + x1) / 2, 0.85, baseZ + 0.1);
           fijo.add(ramas);
         }
       }

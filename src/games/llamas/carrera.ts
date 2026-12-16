@@ -752,7 +752,7 @@ const MARGEN_LETRERO_Y = 0.5;
   cursor.addChild(cursorAro, cursorCaras, cursorMascara);
   cinta.addChild(cintaG, cursor);
   const ramas = navidad ? guirnaldas() : null;
-  if (ramas) hud.addChild(ramas);
+  if (ramas) hud.addChild(ramas.root);
   hud.addChild(cinta);
   let hudG = hudDe(P);
   // De quién es la cara en cada hora y cuándo puede cambiar (cuando pasa la marca): `carrera-cara.ts`.
@@ -764,11 +764,7 @@ const MARGEN_LETRERO_Y = 0.5;
     hudG = hudDe(P);
     const c = hudG.cinta;
     const u = P.u;
-    if (ramas) {
-      ramas.width = Math.min(P.w * 0.62, 620 * u);
-      ramas.height = Math.min(ramas.width * 0.13, P.top * 0.8);
-      ramas.x = (P.w - ramas.width) / 2;
-    }
+    ramas?.colocar(P.w, u, P.top * 0.8);
     cintaG.clear();
     cintaG.roundRect(c.x0 - 4 * u, c.y - 4 * u, c.x1 - c.x0 + 8 * u, c.h + 8 * u, 10 * u).fill(INK);
     const r = c.h * 0.72;
