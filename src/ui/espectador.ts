@@ -14,7 +14,7 @@ import { acortar, enlaceParaElQr } from "../enlace-corto";
 import { pintarQr } from "./qr";
 import { servicioDeSala } from "../sala/cliente";
 import { nombreLimpio, revisarNombre } from "../sala/filtro";
-import { acortarSinCortarPalabras, entraEnLaSala, pasaDeLetras } from "../sala/nombre-de-sala";
+import { acortarSinCortarPalabras, entraEnLaSala, pasaDeLetras, sinSeparadores } from "../sala/nombre-de-sala";
 import {
   anotarseEnSala,
   seguirVivo,
@@ -953,7 +953,8 @@ export function abrirParticipante(d: DatosParticipante, lang: Lang = getLang()):
     ol.setAttribute("aria-label", t("jiPListaAria"));
     for (const nombre of listaEnOrden(nombres)) {
       const li = document.createElement("li");
-      li.textContent = nombre;
+      // Uno que llegó con coma de una página de antes se lee como en la pantalla.
+      li.textContent = sinSeparadores(nombre);
       ol.append(li);
     }
     nodo.replaceChildren(ol);

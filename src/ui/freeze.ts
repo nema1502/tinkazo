@@ -51,7 +51,8 @@ import { ponerPremio, recordarPremio } from "./premios";
 import * as premiosModulo from "./premios";
 import { fijarPorCampana, fijoPorCampana, ganadoresPedidos, ponerGanadores } from "./ganadores";
 import { isTurnOrder } from "../modos/turnos";
-import { ajustarPremioDeTurnos, amigoRepetido, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
+import { faltaResponderLasComas } from "./pregunta-comas";
+import { ajustarPremioDeTurnos, amigoRepetido, amigoRepetidoEnElCuadro, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
 import { sinCuentaElegido } from "./sin-cuenta";
@@ -1111,6 +1112,9 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // red a la billetera, y un doble toque en ese momento sellaba dos veces la misma lista (y el segundo, al terminar,
   // soltaba el bloqueo del cambio de modo mientras el primero seguía sellando).
   if (sellandoYa) return;
+  // «Mamani, Juan» y «Mamani, Rosa» entran como una sola persona: antes de sellar, que no se deshace, se responde si lo de
+  // después de la coma es parte del nombre. La pregunta queda a la vista, debajo del cuadro.
+  if (faltaResponderLasComas()) return;
   sellandoYa = true;
   // Empezar cualquier sello (por la cuenta, el acceso o el error): el aviso de que el paso carga o cargó ya no vale.
   quitarAvisosDeLaCuenta();
@@ -1431,6 +1435,7 @@ function puedeSellar(): boolean {
     !ordenNoCabe(names.length) &&
     !premiosNoEntran() &&
     !amigoRepetido(names) &&
+    !amigoRepetidoEnElCuadro() &&
     performance.now() - soltadoEn >= GUARDA_DESPUES_DE_SOLTAR_MS
   );
 }

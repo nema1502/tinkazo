@@ -306,6 +306,40 @@ describe("el panel del organizador", () => {
     expect([...panel.raiz.querySelectorAll(".ji-nombres .ji-nombre")].map((li) => li.textContent)).toEqual(["Ana", "Ana"]);
   });
 
+  it("dos personas con el apellido primero y una coma son dos, en la pantalla y en los celulares", async () => {
+    const sala = salaDeMentira();
+    const { panel, clave } = panelDe(sala);
+    panel.abrir();
+    boton(panel.raiz, ".ji-abrir").click();
+    await vi.advanceTimersByTimeAsync(0);
+    const socket = sala.sockets.at(-1) as InstanceType<typeof sala.SocketDeMentira>;
+    socket.emitir("open");
+    await vi.advanceTimersByTimeAsync(0);
+    const escritos = ["Mamani, Rosa", "Mamani, Juan", "Ana Quispe"];
+    for (const [i, nombre] of escritos.entries()) await anotarseEnSala(sala.st.id, clave(), nombre, SERVICIO, celular(sala, i + 1));
+    await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === 3);
+    expect([...panel.raiz.querySelectorAll(".ji-nombres .ji-nombre")].map((li) => li.textContent)).toEqual(["Mamani Rosa", "Mamani Juan", "Ana Quispe"]);
+    boton(panel.raiz, ".ji-cerrar-lista").click();
+    await hasta(() => sala.st.estado === "cerrada" && !boton(panel.raiz, ".ji-sellar").disabled);
+    boton(panel.raiz, ".ji-sellar").click();
+    await hasta(() => sala.st.ronda !== null);
+    const ronda = sala.st.ronda as NonNullable<typeof sala.st.ronda>;
+    expect(ronda.listHash).toBe(bytesToHex(listHash(["Mamani Rosa", "Mamani Juan", "Ana Quispe"])));
+    // El celular arma la misma lista con lo que escribió cada uno, y exactamente uno lee que le tocó.
+    const enElCelular = listaEnOrden(new Map(escritos.map((n, i) => [i + 1, n])));
+    const resultados = escritos.map((mio) => resultadoPersonal(enElCelular, ronda, mio));
+    expect(resultados.filter((r) => r === "te-toco")).toHaveLength(1);
+    expect(resultados.filter((r) => r === "no-gano")).toHaveLength(2);
+    // Una pantalla abierta desde antes cortaba en la coma: el celular reconoce esa lista, y a quien quedó junto con otro no
+    // le afirma nada.
+    const { listHash: _, ...resto } = ronda;
+    const deAntes = { ...resto, k: 1, listHash: bytesToHex(listHash(["Mamani", "Ana Quispe", "Beto"])) };
+    const conBeto = [...enElCelular, "Beto"];
+    expect(ganadoresDe(conBeto, deAntes)).toHaveLength(1);
+    expect(resultadoPersonal(conBeto, deAntes, "Mamani, Rosa")).toBe("lista-distinta");
+    expect(["te-toco", "no-gano"]).toContain(resultadoPersonal(conBeto, deAntes, "Beto"));
+  });
+
   it("un nombre con enlace se descarta y se quita de la sala solo", async () => {
     const sala = salaDeMentira();
     const { panel, clave } = panelDe(sala);

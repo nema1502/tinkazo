@@ -48,6 +48,8 @@ export interface ImportState {
   filter: RowFilter | null;
   hand: number;
   fixCase: boolean;
+  /** Con dos columnas de nombres sin encabezado (`Table.partes`): ya dijo si van juntas. */
+  juntasDicho?: boolean;
   /** Los nombres repetidos (por `nameKey`) que son personas distintas y se numeran. */
   distinct: string[];
 }
@@ -178,7 +180,13 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const use = q<HTMLButtonElement>(".imp-use");
   const need = q<HTMLSpanElement>(".imp-need");
 
-  colSel.innerHTML = tb.columns.map((c, i) => `<option value="${i}">${esc(c)}</option>`).join("");
+  // Sin encabezado las columnas no tienen nombre propio: se las llama por su número, en el idioma de la página.
+  const nombreDeColumna = (i: number): string =>
+    tb.headerDetected ? (tb.columns[i] ?? "")
+      : i === tb.unida && tb.partes
+        ? t("impJuntas").replace("{a}", String((tb.partes[0] ?? 0) + 1)).replace("{b}", String((tb.partes[1] ?? 0) + 1))
+        : t("impColumna").replace("{n}", String(i + 1));
+  colSel.innerHTML = tb.columns.map((_, i) => `<option value="${i}">${esc(nombreDeColumna(i))}</option>`).join("");
   colSel.value = String(s.nameCol);
 
   /* ------------------------------------------------ quiénes entran */
@@ -199,7 +207,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const fillChoices = (): void => {
     choices = filterChoices(tb, s.nameCol);
     const lbl = (f: RowFilter): string => {
-      const col = tb.columns[f.column] ?? "";
+      const col = nombreDeColumna(f.column);
       const n = filterRows(tb, f).rows.length;
       return f.value === null ? L.csvHas(col, n) : L.csvIs(col, f.value, n);
     };
@@ -332,9 +340,31 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
       keys.map((k) => `<li>${esc(line(k, groups.get(k) ?? 0))}</li>`).join("") + `</ul>`;
   };
 
+  /* ------------------------------------------------ dos columnas de nombres */
+  const partes = tb.partes ?? [];
+  /** La que se usaría sola, y la otra, por la que se pregunta. */
+  const sola = partes.includes(s.nameCol) ? s.nameCol : (partes[0] ?? -1);
+  const otra = partes.find((c) => c !== sola) ?? -1;
+  const unida = tb.unida ?? -1;
+  /**
+   * Un apellido al lado de un nombre se lee igual que un nombre al lado de un estado o de un grupo. Elegir mal deja gente
+   * afuera o publica un dato que no es el nombre: se pregunta, con un ejemplo, y hasta que responda no se usa la lista.
+   */
+  const faltaLaOtra = (): boolean => otra >= 0 && !s.juntasDicho;
+  const preguntaDeColumnas = (): string => {
+    if (otra < 0) return "";
+    const fila = tb.rows.find((r) => partes.every((c) => (r[c] ?? "").trim())) ?? [];
+    const pregunta = t("impJuntar").replace("{n}", String(otra + 1));
+    const opt = (si: boolean, label: string): string =>
+      `<label class="imp-check"><input type="radio" class="imp-junta" name="imp-junta" value="${si ? "si" : "no"}"` +
+      `${s.juntasDicho && (s.nameCol === unida) === si ? " checked" : ""} /><span>${esc(label)}</span></label>`;
+    return `<div class="imp-dupes" role="radiogroup" aria-label="${esc(pregunta)}"><b>${esc(pregunta)}</b>` +
+      `<small>${esc(L.impFixCaseEx(cleanName(fila[sola] ?? ""), cleanName(fila[unida] ?? "")))}</small>${opt(true, t("pegSi"))}${opt(false, t("pegNo"))}</div>`;
+  };
+
   /* ------------------------------------------------ arreglos */
   const renderFix = (): void => {
-    const parts: string[] = [];
+    const parts: string[] = [preguntaDeColumnas()].filter(Boolean);
     // Cuántos cambiaría el arreglo de mayúsculas, aunque esté apagado.
     const withCase = buildList(tb, s.nameCol, s.picked, { ...listOpts(s), fixCase: true });
     if (withCase.cased > 0) {
@@ -346,7 +376,8 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
         `<span><b>${esc(L.impFixCase(withCase.cased))}</b>${ex >= 0 ? `<small>${esc(L.impFixCaseEx(before, after))}</small>` : ""}</span></label>`,
       );
     }
-    if (built.dupes.length) {
+    // Con la pregunta de las columnas sin responder, dos apellidos iguales todavía no son un nombre repetido.
+    if (built.dupes.length && !faltaLaOtra()) {
       // Cada nombre se decide aparte: dos "Diego Rojas" pueden ser dos personas
       // y, en el mismo archivo, "Ana Quispe" inscrita dos veces una sola. Con
       // una opción para toda la lista, separar a los Diegos duplicaba a Ana.
@@ -373,8 +404,8 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     const marked = s.picked.filter(Boolean).length;
     count.textContent = L.impCount(marked, tb.rows.length) + (s.hand ? `, ${L.impHand(s.hand)}` : "");
     use.textContent = L.impUse(n);
-    use.disabled = n < 2;
-    need.textContent = n < 2 ? t("impNeed") : "";
+    use.disabled = n < 2 || faltaLaOtra();
+    need.textContent = faltaLaOtra() ? t("impFaltaJuntar").replace("{n}", String(otra + 1)) : n < 2 ? t("impNeed") : "";
   };
 
   function render(): void {
@@ -387,12 +418,16 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   }
 
   /* ------------------------------------------------ eventos */
-  colSel.addEventListener("change", () => {
-    s.nameCol = Number(colSel.value);
-    if (s.filter?.column === s.nameCol) applyFilter("all", null);
+  const usarColumna = (n: number): void => {
+    s.nameCol = n;
+    s.juntasDicho = true;
+    colSel.value = String(n);
+    const f = s.filter?.column;
+    if (f !== undefined && (f === n || (n === unida && partes.includes(f)))) applyFilter("all", null);
     fillChoices();
     render();
-  });
+  };
+  colSel.addEventListener("change", () => usarColumna(Number(colSel.value)));
   opts.addEventListener("change", (e) => {
     const v = (e.target as HTMLInputElement).value as Preset["id"];
     const p = ps.find((x) => x.id === v);
@@ -419,6 +454,11 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   });
   fix.addEventListener("change", (e) => {
     const el = e.target as HTMLInputElement;
+    if (el.classList.contains("imp-junta")) {
+      usarColumna(el.value === "si" ? unida : sola);
+      fix.querySelector<HTMLInputElement>(".imp-junta:checked")?.focus();
+      return;
+    }
     if (el.classList.contains("imp-case")) s.fixCase = el.checked;
     const key = el.classList.contains("imp-dup") ? (el.dataset.key ?? "") : null;
     if (key !== null) {
@@ -480,7 +520,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     if (e.target === back) close();
   });
   use.addEventListener("click", () => {
-    if (built.names.length < 2) return;
+    if (built.names.length < 2 || faltaLaOtra()) return;
     onApply({
       names: built.names,
       picked: built.names.length,

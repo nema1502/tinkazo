@@ -4,9 +4,10 @@ import { $ } from "./dom";
 import { chooseLang, initialLang, onLangChange, setLang, t } from "./i18n";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
-import { bindParticipants, loadSample, parseNames, renderNames, reponerBorrador, setList } from "./ui/participants";
+import { bindParticipants, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
 import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, freeze, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
+import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
 import { crearBotonesDelKit } from "./ui/botones-kit";
 import { JUEGOS } from "./games/pixi/kit/catalogo";
@@ -86,6 +87,8 @@ $("btn-sample").addEventListener("click", loadSample);
 // el clic abre la ventana para elegir una, que es lo que falta. Antes no hacía
 // nada, y parecía un botón roto (revisión visual, 21 de octubre de 2026).
 $("btn-freeze").addEventListener("click", () => {
+  // Antes que la ventana para entrar: cuánta gente hay depende de esta respuesta (src/ui/pregunta-comas.ts).
+  if (faltaResponderLasComas()) return;
   if ($("btn-freeze").getAttribute("aria-disabled") === "true") {
     // La ventana dice para qué: sellar esta lista, que la espera acá. Al entrar, el foco vuelve a "Sellar la lista".
     const motivo = t("loginParaSellar").replace("{n}", String(parseNames().length));
@@ -162,7 +165,10 @@ $("btn-replay").addEventListener("click", replayAnimation);
 $("btn-otro-juego").addEventListener("click", elegirOtroJuegoParaVer);
 $("btn-again-sin").addEventListener("click", () => siguientePremio());
 $("btn-again-nueva").addEventListener("click", () => newDraw("otraLista"));
-$("btn-recuperar").addEventListener("click", recuperarLista);
+$("btn-recuperar").addEventListener("click", () => {
+  // Primero la lista que pisó un archivo, y si no hay, la del sorteo anterior.
+  if (!recuperarLaPisada()) recuperarLista();
+});
 $("btn-grande").addEventListener("click", mostrarGrande);
 // Al apoyar el dedo o el mouse en compartir o en grande, el enlace corto ya sale: para el clic suele estar listo.
 $("btn-grande").addEventListener("pointerdown", adelantarCorto);
