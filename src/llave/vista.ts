@@ -151,6 +151,7 @@ export const TEXTO_DEL_AVISO: Readonly<Record<AvisoDelRegalo, ClaveDeLaLlave>> =
   ya: "llRegaloYa",
   "ya-uno": "llRegaloYaUno",
   otro: "llRegaloOtro",
+  "otro-mes": "llRegaloOtroMes",
 };
 
 /**
