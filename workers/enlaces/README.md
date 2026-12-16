@@ -173,7 +173,7 @@ Hay una marca por sorteo en el navegador, que nunca guarda la respuesta ni viaja
 
 La vista (`src/ui/confianza.ts`) decide con lo que mostró: si la marca cambió entre el último repintado y el clic, repinta y no manda nada en ese clic. Cuando otra pestaña confirma, manda o deshace su marca, se entera por el evento `storage` y se repinta, y cuando vence el plazo de un envío en camino de otra pestaña, se repinta sola.
 
-El POST existente espera `Contador.sumar` y devuelve 204 solo con `ok`, sin cambiar SQL ni desactivar output gates. La [documentación de SQLite Durable Objects](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) describe que las salidas de red esperan las escrituras anteriores; un fallo reinicia el objeto y descarta salidas. No se usa `allowUnconfirmed`. El booleano de beacon no prueba almacenamiento.
+El POST existente espera `Contador.sumar` y devuelve 204 solo con `ok`, sin cambiar SQL ni desactivar output gates. La [documentación de SQLite Durable Objects](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/) describe que las salidas de red esperan las escrituras anteriores; un fallo hace que el objeto arranque de nuevo y descarta salidas. No se usa `allowUnconfirmed`. El booleano de beacon no prueba almacenamiento.
 
 `SERVICIO_CONFIANZA` en `src/confianza-activacion.ts` apunta a `https://c.tinkazo.app/v1/contar` desde el 16 de diciembre de 2026, independiente de `CONTADOR`, que se enciende aparte. Los términos ES/EN lo describen en presente, con esa vigencia. La condición de la cuota se cumplió con Workers Paid (arriba).
 
