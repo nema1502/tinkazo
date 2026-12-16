@@ -252,9 +252,10 @@ ORGANIZADORAS_DIA = "30"
 CORREO_BIENVENIDA = "0"
 CORREO_DE = "hola@tinkazo.app"
 # La llave de quien organiza (la passkey para sellar). Está prendida en la red principal desde el 16 de diciembre de 2026, y
-# los interruptores van escritos acá para que un despliegue desde el repositorio no la apague (README, El orden para prender
-# la llave). Para apagarla, primero el sitio y después estos tres en "0", con la palabra de quien mantiene el proyecto. El
-# desplegador es el escrito en src/llave/fila-principal.ts. Las selladoras y la cuenta de la renta se completan al desplegar.
+# los interruptores lo dicen acá (README, El orden para prender la llave). El archivo solo no la prende: SORTEO_SERVIDOR va en
+# "0" y CUENTA_SORTEADORA vacía (arriba), y las selladoras y la cuenta de la renta van vacías. Todo eso se pasa al desplegar,
+# así que un despliegue con el archivo tal cual la deja apagada, como al sorteo del servidor. Para apagarla, primero el sitio
+# y después estos tres en "0", con la palabra de quien mantiene el proyecto. El desplegador es el de src/llave/fila-principal.ts.
 LLAVE = "1"
 LLAVE_MAINNET = "1"
 GOOGLE_CLIENT_ID = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com"

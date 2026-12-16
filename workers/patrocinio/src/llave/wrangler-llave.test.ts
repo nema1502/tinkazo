@@ -59,7 +59,7 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     for (const [n] of LAS_NUEVE) expect(nombres.filter((x) => x === n), n).toHaveLength(1);
   });
 
-  it("con un comentario encima que dice que está prendida, por qué va escrita acá y cómo se apaga", () => {
+  it("con un comentario encima que dice que está prendida, que el archivo solo no la prende y cómo se apaga", () => {
     const lineas = portero.split(/\r?\n/);
     const i = lineas.findIndex((l) => l.trim() === 'LLAVE = "1"');
     expect(i).toBeGreaterThan(-1);
@@ -67,7 +67,10 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     for (let j = i - 1; j >= 0 && (lineas[j] ?? "").trim().startsWith("#"); j--) comentario.unshift(lineas[j] ?? "");
     const texto = comentario.join(" ");
     expect(texto).toMatch(/Está prendida en la red principal/);
-    expect(texto).toMatch(/un despliegue desde el repositorio no la apague/);
+    // Un despliegue con el archivo tal cual la deja apagada: el comentario no promete lo contrario y nombra lo que falta.
+    expect(texto).not.toMatch(/no la apague/);
+    expect(texto).toMatch(/con el archivo tal cual la deja apagada/);
+    for (const falta of ["SORTEO_SERVIDOR", "CUENTA_SORTEADORA", "selladoras", "renta"]) expect(texto, falta).toContain(falta);
     expect(texto).toMatch(/primero el sitio/);
     expect(texto).not.toMatch(/nace apagada/);
   });
@@ -98,6 +101,11 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
     // Sin las claves ni las selladoras, que se cargan en el Worker al desplegar, sigue apagada.
     expect(cfg.activa).toBe(false);
     expect(cfg.falta).toEqual(expect.arrayContaining(["cuentas-selladoras", "clave-desplegador"]));
+    // Lo que dice el comentario: aunque se escribieran las selladoras, el sorteo del servidor va apagado en el archivo y la apaga igual.
+    expect(cfg.falta).toEqual(expect.arrayContaining(["sorteo-servidor", "cuenta-sorteadora"]));
+    const conSelladoras = leerConfigLlave({ ...Object.fromEntries(deMainnet), CUENTAS_SELLADORAS: `G${"A".repeat(55)}` });
+    expect(conSelladoras.activa).toBe(false);
+    expect(conSelladoras.falta).toEqual(expect.arrayContaining(["sorteo-servidor", "cuenta-sorteadora"]));
     expect(cfg.googleClientId).toBe(CLIENTE_DE_GOOGLE);
     expect(cfg.rpId).toBe("tinkazo.app");
     expect(cfg.origenes).toEqual(["https://tinkazo.app"]);
