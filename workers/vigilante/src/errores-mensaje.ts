@@ -16,6 +16,7 @@ const SE_SABE = 3;
 
 const avisos = (n: number): string => (n === 1 ? "1 aviso" : `${n} avisos`);
 const pagina = (p: string): string => NOMBRE_DE_LA_PAGINA[p] ?? `la página ${p}`;
+const version = (v: string): string => (v === "varias" ? "varias versiones" : v === "otra" ? "versión sin confirmar" : `versión ${v}`);
 const mayuscula = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const PIE = [
   "Son una señal y no una prueba: cada aviso es una pestaña, no una persona, y cualquiera puede mandar uno inventado. Antes de actuar por algo grave, confirmalo en la red o en el portero.",
@@ -72,7 +73,8 @@ function bloque(x: Suceso, l: Listado): string[] {
     `${POR_QUE[x.motivo]}: ${ficha.titulo} (${codigoALaVista(x.c)})`,
     `En esta vuelta: ${x.ahora}. Hoy: ${x.hoy}.${enQueHoras(l, x.c) ? ` Por hora, en Bolivia: ${enQueHoras(l, x.c)}.` : ""}`,
     `Qué ven: ${ficha.ve}`,
-    `Dónde: ${lugares.slice(0, 3).map(mayuscula).join(". ")}${lugares.length > 3 ? ", y en otros lugares" : ""}. Versión ${f.v}.`,
+    `Dónde: ${lugares.slice(0, 3).map(mayuscula).join(". ")}${lugares.length > 3 ? ", y en otros lugares" : ""}. ${mayuscula(version(f.v))}.`,
+    ...(x.dudoso ? ["Ojo: dice una versión que no es ninguna de las publicadas. Puede ser inventado, o de una pestaña muy vieja. Hoy no sale otro así de este código, y si llega uno de una versión publicada, ese sale igual."] : []),
     `Con qué: ${conQue(x.filas)}`,
     ...(pistas.length ? [`Pista: ${pistas.join(", ")}`] : []),
     ...(guiones.length ? [`Lugar: ${guiones.join(", ")}`] : []),
@@ -86,7 +88,7 @@ const MAX_BLOQUES = 6;
 export function mensajeDeSucesos(xs: readonly Suceso[], l: Listado, embudo: Embudo | null): Mensaje {
   const primero = xs[0] as Suceso;
   const titulo = CATALOGO[primero.c].titulo;
-  const deQue = primero.motivo === "urgente" ? "Error urgente" : primero.motivo === "nuevo" ? "Error nuevo" : primero.motivo === "muchos" ? "Error que se repite" : "Prueba del aviso de errores";
+  const deQue = primero.dudoso ? "Puede ser inventado" : primero.motivo === "urgente" ? "Error urgente" : primero.motivo === "nuevo" ? "Error nuevo" : primero.motivo === "muchos" ? "Error que se repite" : "Prueba del aviso de errores";
   const asunto = `${deQue}: ${titulo} (${codigoALaVista(primero.c)}, ${avisos(primero.ahora)})${xs.length > 1 ? ` y ${xs.length - 1} más` : ""}`;
   const texto = xs.slice(0, MAX_BLOQUES).flatMap((x) => [...bloque(x, l), ""]);
   if (xs.length > MAX_BLOQUES) texto.push(`Y otros ${xs.length - MAX_BLOQUES}: ${xs.slice(MAX_BLOQUES).map((x) => codigoALaVista(x.c)).join(", ")}.`, "");
@@ -108,7 +110,7 @@ export function mensajeDelDia(e: EstadoDeErrores, embudo: Embudo | null): Mensaj
     `${mayuscula(avisos(total))} desde el resumen anterior${antes ? `, que tuvo ${antes.total}` : ""}.`,
     "",
     ...orden.flatMap(({ c, xs, n }) => {
-      const lugares = xs.slice(0, 3).map((x) => `${pagina(x.p)}, ${NOMBRE_DEL_PASO[x.s] ?? ""}, en ${NOMBRE_DEL_MODO[x.m] ?? ""} (${x.n}, versión ${x.v})`);
+      const lugares = xs.slice(0, 3).map((x) => `${pagina(x.p)}, ${NOMBRE_DEL_PASO[x.s] ?? ""}, en ${NOMBRE_DEL_MODO[x.m] ?? ""} (${x.n}, ${version(x.v)})`);
       return [`${codigoALaVista(c)}: ${n}. ${mayuscula(CATALOGO[c].titulo)}.`, `  ${lugares.map(mayuscula).join(". ")}.`];
     }),
     "",

@@ -1,7 +1,8 @@
 // Los correos de los errores de la gente (issue 525), con un servicio de enlaces, un KV, un correo y un reloj de mentira.
 import { describe, expect, it, vi } from "vitest";
 import worker from "./index";
-import { type Codigo, type FilaDeError, type HoraDeError, MOTIVOS_DE_CORTE } from "../../enlaces/src/errores";
+import { CODIGOS, type Codigo, type FilaDeError, type HoraDeError, MOTIVOS_DE_CORTE, esUrgente } from "../../enlaces/src/errores";
+import { CATALOGO } from "../../enlaces/src/errores-catalogo";
 import { CORREOS, familia } from "./errores";
 import { HORA, MINUTO, T0, mundoFalso } from "./mundo-falso";
 import { CLAVE_ERRORES, SIN_LEER_MAX, pasoErrores } from "./vuelta-errores";
@@ -68,9 +69,15 @@ describe("lo urgente", () => {
     }
     const urgentes = () => m.asuntos().filter((a) => a.startsWith("Error urgente"));
     expect(urgentes()).toHaveLength(3);
+    for (let i = 0; i < 40; i++) {
+      m.llegan("PAGO-02", 1, { s: "pagar" });
+      await m.paso();
+    }
+    // Con tope: una falla de toda la noche no llena la casilla, y lo demás va en el resumen.
+    expect(urgentes()).toHaveLength(1 + CORREOS.porCodigo);
     await m.paso();
     await m.paso(120);
-    expect(urgentes()).toHaveLength(3);
+    expect(urgentes()).toHaveLength(1 + CORREOS.porCodigo);
   });
 
   it("lo que pasa en pleno sorteo oficial avisa con uno solo, aunque sea de la red", async () => {
@@ -83,14 +90,19 @@ describe("lo urgente", () => {
     expect(m.asuntos()).toEqual(["Error urgente: el registro no contesta (RED 01, 1 aviso)"]);
   });
 
-  it("con los topes gastados por avisos inventados, otro código grave igual llega en esa vuelta", async () => {
+  it("con los topes gastados por avisos que copian la versión, otro código igual llega en esa vuelta, también el segundo del día", async () => {
     const m = mundo();
+    m.llegan("PAGO-02", 1, { s: "pagar" });
     for (let i = 0; i < 80; i++) {
       m.llegan("SELLO-01", 50);
       m.llegan("SITIO-01", 60, { u: `a${i}-Ab12Cd34.js:1:1` });
       await m.paso();
     }
-    expect(m.estado().correos.repetidos).toBe(CORREOS.repetidos);
+    expect(m.estado().correos.porCodigo).toEqual({ "SELLO-01": CORREOS.porCodigo, "SITIO-01": CORREOS.porCodigo });
+    const segundo = m.correo.enviados.length;
+    m.llegan("PAGO-02", 1, { s: "pagar" });
+    await m.paso();
+    expect(m.correo.enviados).toHaveLength(segundo + 1);
     const antes = m.correo.enviados.length;
     m.llegan("CUENTA-01", 1, { s: "cuenta" });
     await m.paso();
@@ -121,14 +133,13 @@ describe("lo nuevo y lo que se repite", () => {
     expect(m.asuntos()).toHaveLength(2);
   });
 
-  it("lo nuevo tiene tres correos por día: inventar lugares no llena la casilla", async () => {
+  it("inventar lugares no llena la casilla", async () => {
     const m = mundo();
     for (let i = 0; i < 40; i++) {
       m.llegan("SITIO-01", 2, { u: `a${i}-Ab12Cd34.js:1:1` });
       await m.paso();
     }
-    expect(m.asuntos().length).toBeLessThanOrEqual(CORREOS.nuevos + CORREOS.disparos);
-    expect(m.asuntos().filter((a) => a.startsWith("Error nuevo"))).toHaveLength(CORREOS.nuevos);
+    expect(m.asuntos().filter((a) => a.startsWith("Error"))).toHaveLength(1 + CORREOS.porCodigo);
   });
 
   it("lo pasajero sale solo si son muchos en una vuelta, una vez cada seis horas", async () => {
@@ -150,6 +161,80 @@ describe("lo nuevo y lo que se repite", () => {
     m.llegan("ENLACE-01");
     await m.paso();
     expect(m.asuntos()).toEqual(["Error urgente: la campaña está apagada en el sitio (CEL 03, 1 aviso) y 2 más"]);
+  });
+});
+
+describe("los avisos inventados no callan a los de verdad", () => {
+  const INVENTADO = { v: "otra", u: "" };
+
+  it("no gastan correos ni marcan un código como visto: el de verdad sale después, en su vuelta", async () => {
+    const m = mundo();
+    const nuestros = (Object.keys(CODIGOS) as Codigo[]).filter((c) => CODIGOS[c].clase === "nuestro" && !esUrgente({ c, s: "otro", m: "prueba" }));
+    for (let i = 0; i < 30; i++) {
+      for (const c of nuestros) m.llegan(c, 50, INVENTADO);
+      m.llegan("RED-01", 50, INVENTADO);
+      await m.paso();
+    }
+    // Esperan al resumen: ningún correo enseguida.
+    expect(m.asuntos().filter((a) => !a.startsWith("Resumen"))).toEqual([]);
+    expect(m.estado().correos).toMatchObject({ total: 0, porCodigo: {} });
+    expect(m.estado().codigos).toEqual({});
+    expect(m.estado().familias).toEqual({});
+    m.llegan("SALA-01", 1, { p: "equipos", s: "sala" });
+    await m.paso();
+    expect(m.asuntos().at(-1)).toBe("Error nuevo: no se pudo armar el QR de la sala (SALA 01, 1 aviso)");
+  });
+
+  it("uno urgente sale una vez por día y dice que puede ser inventado, y el de verdad sale igual y sin esperar", async () => {
+    const m = mundo();
+    for (let i = 0; i < 12; i++) {
+      m.llegan("PAGO-02", 5, { s: "pagar", ...INVENTADO });
+      await m.paso();
+    }
+    expect(m.asuntos()).toEqual([`Puede ser inventado: ${CATALOGO["PAGO-02"].titulo} (PAGO 02, 5 avisos)`]);
+    expect(m.correo.enviados[0]?.text).toContain("Versión sin confirmar");
+    m.llegan("PAGO-02", 1, { s: "pagar" });
+    await m.paso();
+    expect(m.asuntos()).toHaveLength(2);
+    expect(m.asuntos().at(-1)).toBe(`Error urgente: ${CATALOGO["PAGO-02"].titulo} (PAGO 02, 1 aviso)`);
+    expect(m.correo.enviados.at(-1)?.text).toContain("En esta vuelta: 1. Hoy: 1.");
+  });
+
+  it("muchos códigos que copian la versión a la vez gastan un correo y no los de todos", async () => {
+    const m = mundo();
+    const graves: Codigo[] = ["SELLO-01", "SELLO-02", "RED-04", "CUENTA-01", "CUENTA-02", "CUENTA-05", "CEL-03", "PAGO-01", "PAGO-03", "PREMIO-01", "PREMIO-02", "PREMIO-03", "PREMIO-04"];
+    for (let i = 0; i < 12; i++) {
+      for (const c of graves) m.llegan(c);
+      await m.paso();
+    }
+    expect(m.estado().correos.total).toBe(1);
+  });
+
+  it("lo que el servicio juntó sin detalle es de versiones publicadas: cuenta como los demás", async () => {
+    const m = mundo();
+    m.llegan("PAGO-02", 1, { p: "otra", s: "pagar", v: "varias", t: "otro" });
+    await m.paso();
+    expect(m.asuntos()).toEqual([`Error urgente: ${CATALOGO["PAGO-02"].titulo} (PAGO 02, 1 aviso)`]);
+    expect(m.correo.enviados[0]?.text).toContain("Varias versiones");
+  });
+});
+
+describe("un rechazo sin traza, de una extensión o de la app que abrió la página", () => {
+  it("no manda correo, ni siendo muchos ni en pleno sorteo oficial, y sale en el resumen", async () => {
+    const m = mundo();
+    await m.paso();
+    for (let i = 0; i < 6; i++) {
+      m.llegan("SITIO-02", 30, { con: { "app 0 android es 1": 1, "chrome 143 windows es 1": 1 } });
+      m.llegan("SITIO-02", 2, { m: "oficial", s: "show" });
+      await m.paso();
+    }
+    expect(m.asuntos()).toEqual([]);
+    await m.paso(170);
+    expect(m.asuntos()).toEqual(["Resumen de errores: 192 avisos, 1 código"]);
+    // Uno que sí dice en qué guion del sitio fue sigue siendo nuevo.
+    m.llegan("SITIO-02", 1, { u: "freeze-Ab12Cd34.js:1:1" });
+    await m.paso();
+    expect(m.asuntos().at(-1)).toMatch(/^Error nuevo: .*SITIO 02, 1 aviso/);
   });
 });
 

@@ -56,9 +56,12 @@ Con la variable `RESUMEN_CADA_HORAS` se pide el resumen cada N horas (de 1 a 24)
 
 Antes de mirar al portero, cada vuelta lee los avisos de error que juntó el servicio de enlaces (`GET /v1/errores`, por el enlace entre servicios `ENLACES` y con la clave `ERRORES_TOKEN`) y decide qué merece un correo ya (`src/errores.ts`). Todo lo de una vuelta va en un solo correo:
 
-- **Urgente**, con un solo caso: lo grave, lo que toca dinero y lo que pasa en pleno sorteo oficial. El primero del día de cada código sale siempre, por afuera de cualquier tope, así que avisos inventados de un código no callan a otro. Después, uno por hora y doce por día.
-- **Nuevo**: un código nuestro que no se vio en 30 días, o uno conocido en otro lugar o en otra versión, con dos casos. Tres por día.
-- **Se repite**: 5 o más en una vuelta si es nuestro, 20 si es de la red o de otro servicio. Para lo inesperado del código hacen falta 10 y dos navegadores distintos. Seis por día.
+- **Urgente**, con un solo caso: lo grave, lo que toca dinero y lo que pasa en pleno sorteo oficial. El primero del día de cada código sale siempre, por afuera de cualquier tope, así que avisos inventados de un código no callan a otro. Después, uno por hora.
+- **Nuevo**: un código nuestro que no se vio en 30 días, o uno conocido en otro lugar o en otra versión, con dos casos. Un código que no se conocía sale siempre.
+- **Se repite**: 5 o más en una vuelta si es nuestro, 20 si es de la red o de otro servicio. Para lo inesperado del código hacen falta 10 y dos navegadores distintos.
+- **Los topes** de lo que no sale siempre son por código: cuatro correos de más por día de cada uno, y 24 entre todos. Gastar los de un código no calla a otro.
+- **Puede ser inventado**: un aviso que dice una versión que no es ninguna publicada no gasta esos correos ni marca nada como visto. Si es urgente sale una vez por día, con ese asunto, y lo demás espera al resumen. Cuando llega uno de una versión publicada, sale igual. Quien copia la versión publicada no se distingue.
+- **Un rechazo sin traza** (`SITIO-02` sin lugar) suele ser de una extensión o de la aplicación que abrió la página: va al resumen y nunca manda un correo.
 - **Lo demás** va en un resumen a las 12:00 UTC, con lo juntado desde el anterior. Sin errores no hay correo.
 
 El correo llega entre cero y diez minutos después, más lo que tarde el envío: sirve para arreglar, no para rescatar a quien está en el escenario. Para eso está el código a la vista y la columna Qué hacer ahora de [docs/errores.md](../../docs/errores.md).
