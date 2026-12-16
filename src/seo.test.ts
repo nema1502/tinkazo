@@ -8,7 +8,7 @@ import { T as TDelSitio } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { metasDePagina } from "./idioma";
 
-/** El diccionario del sitio y, aparte, el de la página de costos, que todavía no se publica: el armado los une al armar esa página. */
+/** El diccionario del sitio y, aparte, el de la página de costos, que se publica solo con la llave prendida: el armado los une al armar esa página. */
 const T = { es: { ...TDelSitio.es, ...TEXTOS_COSTOS.es }, en: { ...TDelSitio.en, ...TEXTOS_COSTOS.en } };
 
 /**

@@ -93,7 +93,7 @@ El flujo `.github/workflows/metricas-cadena.yml` es solo manual. Para correrlo u
 
 ## Cuánto cuesta cada sorteo y por qué camino salió
 
-`costos-<red>.json` (hoy `costos-mainnet.json`) lista, por sorteo, lo que costó: el número, el camino, los hashes de la transacción del sello y de la del sorteo, las comisiones que cobró la red en stroops, los créditos del proveedor de billeteras y la hora, y trae la mediana por camino. Es lo que lee la página de costos. No lleva cuentas, listas ni nombres.
+`costos-<red>.json` (hoy `costos-mainnet.json`) lista, por sorteo, lo que costó: el número, el camino, los hashes de la transacción del sello y de la del sorteo, las comisiones que cobró la red en stroops, los créditos del proveedor de billeteras y la hora, y trae la mediana por camino. Es lo que lee la página de costos, que entra al sitio solo con la llave de quien organiza prendida (`VITE_LLAVE`). No lleva cuentas, listas ni nombres.
 
 ```bash
 pnpm metricas:costos                                    # escribe docs/metricas/costos-mainnet.json

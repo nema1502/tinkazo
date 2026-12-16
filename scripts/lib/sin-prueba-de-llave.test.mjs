@@ -236,6 +236,19 @@ describe("una carpeta construida con la llave de quien organiza (VITE_LLAVE)", (
     expect(revisarCarpeta(mezclado, { conLlave: "1" }).ok).toBe(false);
   });
 
+  it("la página de costos, que cuenta el camino con la llave, viaja solo con la llave", () => {
+    const pagina = "<!doctype html><title>Costos</title>";
+    const conLlave = distConLlave();
+    escribir(conLlave, "costos.html", pagina);
+    expect(revisarCarpeta(conLlave, { conLlave: "1" }).problemas).toEqual([]);
+    for (const [d, o] of [[distLimpio(), {}], [distConLaPrueba(), { presente: true }]]) {
+      escribir(d, "costos.html", pagina);
+      const r = revisarCarpeta(d, o);
+      expect(r.ok).toBe(false);
+      expect(r.problemas.join("\n")).toContain("costos.html");
+    }
+  });
+
   it("con --con-llave y sin el módulo, la revisión no tiene qué revisar", () => {
     const r = revisarCarpeta(distLimpio(), { conLlave: "1" });
     expect(r.ok).toBe(false);

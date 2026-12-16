@@ -170,6 +170,12 @@ jobs:
         run: VITE_LLAVE=1 pnpm exec vite build --outDir dist-con-llave
       - name: El armado con la llave trae su módulo y nada de la red de prueba
         run: node scripts/check-sin-prueba-de-llave.mjs dist-con-llave --con-llave
+      # La página de costos entra al sitio solo con la llave prendida: se mira en ese armado, y las demás más abajo.
+      - name: La página de costos, en el armado con la llave
+        run: |
+          pnpm exec vite preview --outDir dist-con-llave --port 4174 &
+          npx wait-on@9.5.1 http://localhost:4174 --timeout 60000
+          node scripts/check-paginas.mjs --base http://localhost:4174 --sin-enlace
       - name: Armado con la llave de quien organiza, en la red de prueba (el de la corrida local)
         run: VITE_LLAVE=prueba VITE_LLAVE_RP_ID=localhost pnpm exec vite build --outDir dist-llave-local
       - name: El armado local con la llave trae su módulo y nada de la red principal

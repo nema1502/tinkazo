@@ -127,6 +127,7 @@ function fuentesDelArchivo(ruta) {
  *
  * - Sin opciones: no puede traer nada de la prueba ni del módulo de la llave (solo los archivos de su puerta pueden figurar en
  *   un mapa), ni ninguno de los textos de la prueba, ni el verificador de la red principal.
+ * - Sin `conLlave`, con la prueba o sin ella: tampoco la página de costos (`costos.html`), que cuenta el camino con la llave.
  * - `conLlave` (`"1"` o `"prueba"`, el valor de `VITE_LLAVE`): lo mismo, salvo que los textos de `TEXTOS_DE_LA_LLAVE` se toleran
  *   dentro de los trozos del módulo de la llave, que además tiene que estar (si no, la revisión no tiene qué revisar). Los
  *   mapas nombran la fila de la red del armado y nunca la de la otra (`FILAS_DE_LA_LLAVE`).
@@ -185,6 +186,7 @@ export function revisarCarpeta(dir, o = {}) {
   hallado.filas = [...filas.keys()].sort();
 
   for (const m of [...deLasCorridasLocales].slice(0, 10)) problemas.push(m);
+  if (!conLlave && existsSync(join(dir, "costos.html"))) problemas.push("sin la llave: la carpeta trae costos.html, que cuenta un camino que todavía no se puede usar");
   if (!presente) {
     if (archivosDeLaPrueba > 0) problemas.push("la carpeta trae la carpeta prueba/");
     for (const m of [...marcasHalladas].slice(0, 10)) problemas.push(m);

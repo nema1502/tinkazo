@@ -548,6 +548,7 @@ function pruebaDeLlave(): Plugin {
  * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/llave/`, ni por imports estáticos ni por `import()`:
  *   participar, verificar, crear-campana, c.html, las páginas de lectura y la página de prueba quedan como están.
  * - Prendida, lo que `index.html` baja al abrir no trae el módulo: se baja con `import()` desde `carga.ts`.
+ * - Prendida, se suma la página de costos (`costos.html`), que cuenta ese camino. Apagada, el sitio no la trae.
  * - Los archivos de la llave que viven en `src/ui/` (el botón, `llave-sello.ts`, y la grabación, `llave-grabar.ts`) cuentan como el
  *   módulo en las tres: viven fuera de la carpeta, pero son de la llave.
  *
@@ -567,6 +568,8 @@ function llaveDelSitio(): Plugin {
       if (problemas.length) throw new Error(`La llave de quien organiza está mal puesta:\n- ${problemas.join("\n- ")}`);
       prendida = llaveEnElArmado(env);
       avisos = avisosDeLaLlave(env, FILA_PRINCIPAL.desplegador);
+      // La página de costos cuenta cómo se sella con la llave: entra al sitio con ella, sin enlaces, fuera del mapa y con noindex.
+      if (prendida) return { build: { rollupOptions: { input: { costos: resolve(__dirname, "costos.html") } } } };
     },
     buildStart() {
       for (const aviso of avisos) this.warn(aviso);
@@ -813,8 +816,6 @@ export default defineConfig({
         c: resolve(__dirname, "c.html"),
         terminos: resolve(__dirname, "terminos.html"),
         escucha: resolve(__dirname, "escucha.html"),
-        // Se publica con el sitio, sin enlaces desde ninguna página, fuera del mapa y con noindex (ver su comentario).
-        costos: resolve(__dirname, "costos.html"),
       },
     },
   },

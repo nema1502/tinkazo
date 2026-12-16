@@ -7,8 +7,8 @@ import { TEXTOS_COSTOS } from "./costos-textos";
 import { T } from "./i18n";
 
 /**
- * La página de costos (costos.html), que se publica con el sitio sin enlaces y sin que los buscadores la muestren: que no se
- * enlace ni se indexe sin querer, que lea su archivo y no la red, que sus textos cumplan las reglas de lo visible y que esté en
+ * La página de costos (costos.html), que entra al sitio solo con la llave de quien organiza prendida (`VITE_LLAVE`), sin enlaces y
+ * sin que los buscadores la muestren: que no se publique antes, que no se enlace ni se indexe sin querer, que lea su archivo y no la red, que sus textos cumplan las reglas de lo visible y que esté en
  * los dos idiomas. Al mostrarla, esta prueba se reemplaza por la de las páginas públicas (ver el comentario del HTML).
  */
 const RAIZ = fileURLToPath(new URL("..", import.meta.url));
@@ -24,7 +24,7 @@ const archivosDe = (carpeta: string): string[] =>
     .map((r) => join(carpeta, r).replace(/\\/g, "/"))
     .filter((r) => statSync(join(RAIZ, r)).isFile());
 
-describe("costos.html se publica sin enlaces y sin que los buscadores la muestren", () => {
+describe("costos.html entra al sitio solo con la llave, sin enlaces y sin que los buscadores la muestren", () => {
   it("lleva noindex, nofollow, y su encabezado en vercel.json", () => {
     expect(html).toMatch(/<meta name="robots" content="noindex, nofollow"/);
     const vercel = JSON.parse(leer("vercel.json")) as { headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }> };
@@ -55,10 +55,19 @@ describe("costos.html se publica sin enlaces y sin que los buscadores la muestre
     expect(nombran).toEqual([]);
   });
 
-  it("entra al armado como las otras", () => {
-    expect(leer("vite.config.ts")).toMatch(/costos: resolve\(__dirname, "costos\.html"\)/);
+  it("no está entre las entradas de siempre: la suma el armado con la llave prendida, y ahí se mira como las otras", () => {
+    // Cuenta un camino que con la llave apagada no existe: sin ella, el sitio no la trae. La carpeta armada la mira
+    // `scripts/check-sin-prueba-de-llave.mjs`.
+    const config = leer("vite.config.ts");
+    expect(config.match(/resolve\(__dirname, "costos\.html"\)/g)).toHaveLength(1);
+    const deSiempre = config.slice(config.indexOf('index: resolve(__dirname, "index.html")'));
+    expect(deSiempre).toContain('terminos: resolve(__dirname, "terminos.html")');
+    expect(deSiempre).not.toContain("costos.html");
+    expect(config).toMatch(/if \(prendida\) return \{ build: \{ rollupOptions: \{ input: \{ costos: resolve\(__dirname, "costos\.html"\) \} \} \} \};/);
     expect(leer("scripts/check-paginas.mjs")).toMatch(/SIN_ENLACE = \["costos"\]/);
-    expect(leer("scripts/check-paginas.mjs")).toContain("for (const p of [...PAGINAS, ...SIN_ENLACE])");
+    const ci = leer(".github/workflows/ci.yml");
+    expect(ci).toMatch(/vite preview --outDir dist-con-llave --port 4174/);
+    expect(ci).toMatch(/check-paginas\.mjs --base http:\/\/localhost:4174 --sin-enlace/);
     expect(html).toContain('<script type="module" src="/src/costos.ts"></script>');
   });
 
@@ -87,7 +96,8 @@ describe("costos.html se publica sin enlaces y sin que los buscadores la muestre
   });
 
   it("el título y la descripción piden su clave, y miden lo que muestra un buscador en los dos idiomas", () => {
-    expect(html).toMatch(/<html lang="es" data-titulo-clave="titCostos" data-desc-clave="descCostos">/);
+    // Con la marca de las campañas, como las demás: sin ella la cabecera y el pie mostrarían la entrada de las empresas aunque estén cerradas.
+    expect(html).toMatch(/<html lang="es" data-campanas="%VITE_CAMPANAS%" data-titulo-clave="titCostos" data-desc-clave="descCostos">/);
     expect(html.match(/<title>([^<]*)<\/title>/)?.[1]).toBe(D.es.titCostos);
     expect(html.match(/<meta name="description" content="([^"]*)"/)?.[1]).toBe(D.es.descCostos);
     for (const l of ["es", "en"] as const) {

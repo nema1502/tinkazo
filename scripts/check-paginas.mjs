@@ -26,6 +26,7 @@
  * Uso:
  *   pnpm preview &                     # sirve dist/ en :4173
  *   node scripts/check-paginas.mjs     # o: pnpm check:paginas
+ *   node scripts/check-paginas.mjs --sin-enlace --base <url del armado con la llave>   # solo la de costos
  *   node scripts/check-paginas.mjs --base http://localhost:5173
  */
 
@@ -42,12 +43,14 @@ const base = (() => {
 
 const PAGINAS = ["juegos", "como-funciona", "historia", "seguridad", "precios", "terminos", "sorteo-para-meetup", "sorteo-en-clase", "sorteo-verificable", "ruleta-de-nombres", "sorteo-para-eventos", "marca"];
 /**
- * Las de lectura que se publican sin enlaces y sin que los buscadores las muestren: se miran igual que las otras (imágenes, traducciones, celular,
+ * Las de lectura que se publican sin enlaces y sin que los buscadores las muestren, y solo en el armado con la llave de quien organiza
+ * (`VITE_LLAVE`): con `--sin-enlace` se miran ellas y nada más, contra ese armado. Se miran igual que las otras (imágenes, traducciones, celular,
  * temas, blancos de toque y el pie, que tiene que ser el completo, con el enlace a cada página de PAGINAS), pero ninguna otra
  * página las enlaza: su nombre no está en PAGINAS, así que no se les pide a los pies. Al mostrarla, pasa a PAGINAS junto con
  * su enlace en el pie de todas (ver el comentario de su HTML).
  */
 const SIN_ENLACE = ["costos"];
+const SOLO_SIN_ENLACE = args.includes("--sin-enlace");
 const VISTAS = [
   { tema: "dark", ancho: 1280, alto: 900, como: "escritorio" },
   { tema: "light", ancho: 1280, alto: 900, como: "escritorio" },
@@ -158,7 +161,7 @@ const mirarElPieEnIngles = async (page) => {
 
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width: 1280, height: 900 });
 try {
-  for (const p of [...PAGINAS, ...SIN_ENLACE]) {
+  for (const p of SOLO_SIN_ENLACE ? SIN_ENLACE : PAGINAS) {
     console.log(`\n${p}.html`);
     for (const { tema, ancho, alto, como } of VISTAS_LECTURA) {
       const page = await browser.open(`${base}/${p}.html?theme=${tema}`);
@@ -254,7 +257,7 @@ try {
     await en.send("Page.close").catch(() => {});
   }
 
-  for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "" } of HERRAMIENTAS) {
+  for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "" } of SOLO_SIN_ENLACE ? [] : HERRAMIENTAS) {
     // Dos filas de la misma página (el enlace bueno y el roto) se distinguen por el principio del fragmento.
     console.log(`\n${p}.html${hash ? ` ${hash.slice(0, 12)}` : ""}`);
     let titular = "";

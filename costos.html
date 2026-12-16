@@ -1,14 +1,15 @@
 <!doctype html>
-<html lang="es" data-titulo-clave="titCostos" data-desc-clave="descCostos">
+<html lang="es" data-campanas="%VITE_CAMPANAS%" data-titulo-clave="titCostos" data-desc-clave="descCostos">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Cuánto cuesta un sorteo en Tinkazo, medido en la red</title>
 <meta name="description" content="Lo que cobró la red por cada sorteo hecho con Tinkazo, contado de la cadena pública y con su fecha. Dos caminos lado a lado, sin precio fijo prometido." />
 <!--
-  La página de costos se publica con el sitio, sin enlaces y sin que los buscadores la muestren: lleva noindex, no está en el mapa
-  del sitio, ninguna página la enlaza (ni el pie ni el menú) y no se adelanta al pasar el mouse. Cualquiera que abra /costos.html a
-  mano la ve: no es un secreto, y todo lo que dice tiene que ser verdad hoy.
+  La página de costos entra al sitio solo con la llave de quien organiza prendida (VITE_LLAVE), porque cuenta ese camino: con la
+  llave apagada, /costos.html no existe. Prendida, se publica sin enlaces y sin que los buscadores la muestren: lleva noindex, no
+  está en el mapa del sitio, ninguna página la enlaza (ni el pie ni el menú) y no se adelanta al pasar el mouse. Cualquiera que abra
+  /costos.html a mano la ve: no es un secreto, y todo lo que dice tiene que ser verdad ese día.
   Lee lo que genera `pnpm metricas:costos` (docs/metricas/costos-mainnet.json) y no pide nada a la red.
   Para mostrarla en el sitio y a los buscadores, con la palabra de quien mantiene el proyecto, en el mismo cambio:
     1. quitar esta etiqueta noindex y el encabezado de /costos.html en vercel.json;
@@ -16,7 +17,8 @@
     3. sumar su enlace al pie de cada página HTML (con su clave navCostos y su texto en es y en) y a PAGINAS de scripts/check-paginas.mjs,
        y pasarla de SIN_ENLACE a PAGINAS;
     4. pasarla de INTERNAS a PUBLICAS en src/seo.test.ts, sumarla a PAGINAS de src/seo-paginas.test.ts y sacarla de src/costos-pagina.test.ts;
-    5. sumarla a la lista de `adelantarLectura` de vite.config.ts;
+    5. sumarla a la lista de `adelantarLectura` de vite.config.ts y, si no depende más de la llave, a las entradas de siempre (y sacar
+       su aviso de scripts/lib/sin-prueba-de-llave.mjs);
     6. antes, cargar en docs/metricas/caminos.json las selladoras y el código reales de la cuenta de la llave, y regenerar el archivo.
 -->
 <meta name="robots" content="noindex, nofollow" />
