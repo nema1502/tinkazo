@@ -75,6 +75,7 @@ The full selection algorithm is a normative spec, [Protocol v2](docs/protocolo.m
 
 <div align="center">
 <img src="docs/capturas/readme/resultado-celular.webp" alt="The result of a draw on a phone: the winner's card and the button to show it big" width="250">
+<img src="docs/capturas/readme/verificar.webp" alt="The verification page: a sample Test mode draw recomputed in the browser, with a green verdict and the winner" width="560">
 </div>
 
 ## Why Stellar
@@ -278,7 +279,7 @@ In English: the [protocol](docs/protocol.en.md) and a [threat model summary](doc
 
 ## Team
 
-Tinkazo was created in Bolivia by **Nicolas Emir Mejia Agreda** ([@nema1502](https://github.com/nema1502)), founder and lead developer, with **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), frontend developer. Who looks after each part of the code is pinned in [issue #277](https://github.com/nema1502/tinkazo/issues/277) (in Spanish).
+Tinkazo was created in Bolivia by **Nicolas Emir Mejia Agreda** ([@nema1502](https://github.com/nema1502)), founder and lead developer, with **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), frontend developer. Who looks after each part of the code is written in [CONTRIBUTING.md](CONTRIBUTING.md#las-zonas) (in Spanish).
 
 The name is Bolivian: a *tinkazo* is a hunch, a gut feeling.
 

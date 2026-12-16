@@ -2,9 +2,11 @@
 // tiene que estar contada, en los dos idiomas y en la página. Si se apaga, la nota se va en el mismo cambio.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { fechaDeLosTerminos, textosConCobro, vigenciaDeLosTerminos } from "../alta-textos-con-cobro";
 import { T } from "../i18n";
 import { DIAS } from "../../workers/enlaces/src/libro-errores";
 import { ERRORES_URL } from "./avisar";
+import { FECHA_DEL_AVISO_DE_ERRORES } from "./fecha";
 
 const html = readFileSync("terminos.html", "utf8");
 const es = String(T.es.tmErrores ?? "");
@@ -48,9 +50,22 @@ describe("los Términos y el aviso de errores", () => {
     expect(String(T.en.tmMore2)).toMatch(/if something fails the error report explained below is sent too/);
   });
 
-  it("la fecha nueva está en lo que se ve de verdad, ya con el modo Oficial encima, y en la página", () => {
-    expect(String(T.es.tmMore4)).toContain("Desde el 16 de diciembre de 2026, la página también nos avisa sola cuando algo falla.");
-    expect(String(T.en.tmMore4)).toContain("Since December 16, 2026, the page also lets us know by itself when something fails.");
-    expect(html).toContain("Desde el 16 de diciembre de 2026, la página también nos avisa sola cuando algo falla.");
+  it("la fecha de los términos nombra el aviso como una cosa sumada más, con su día, en cada lugar donde está escrita", () => {
+    const dia = fechaDeLosTerminos(FECHA_DEL_AVISO_DE_ERRORES) as { es: string; en: string };
+    const frase = {
+      es: `El ${dia.es} habíamos sumado el aviso que la página nos manda sola cuando algo falla.`,
+      en: `On ${dia.en} we had added the report the page sends us by itself when something fails.`,
+    };
+    const fuente = readFileSync("src/i18n.ts", "utf8");
+    for (const l of ["es", "en"] as const) {
+      // La frase es la que arma el sitio con la compra prendida, para que las dos digan lo mismo.
+      expect(vigenciaDeLosTerminos(l, [{ sumado: "pregunta", fecha: "2030-01-01" }, { sumado: "errores", fecha: FECHA_DEL_AVISO_DE_ERRORES }])).toContain(frase[l]);
+      expect(String(T[l].tmMore4)).toContain(frase[l]);
+      expect(fuente).toContain(frase[l]);
+      expect(String(textosConCobro("2030-01-01")[l].tmMore4)).toContain(frase[l]);
+    }
+    expect(html).toContain(frase.es);
+    expect(es.startsWith(`Desde el ${dia.es}, si algo falla`)).toBe(true);
+    expect(en.startsWith(`Since ${dia.en}, if something fails`)).toBe(true);
   });
 });
