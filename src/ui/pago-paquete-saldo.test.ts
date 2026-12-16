@@ -91,6 +91,9 @@ describe("cuándo se ofrece pagar con el saldo", () => {
     expect(cuerpo()).toContain("Tenés 12,50 dólares digitales en tu cuenta.");
     expect(principal().textContent).toBe(t("pagoMedioSaldo"));
     expect(boton("medio-app")?.textContent).toBe(t("pagoMedioApp"));
+    // Dentro de la hoja, la otra app es un botón de tono con su ícono, no el secundario de antes.
+    expect(boton("medio-app")?.className).toBe("hoja-tono");
+    expect(boton("medio-app")?.dataset.ico).toBe("celular");
     expect(srv.compra.orden).not.toHaveBeenCalled();
     expect(srv.pagar).not.toHaveBeenCalled();
     expect(panel()).toBeNull();

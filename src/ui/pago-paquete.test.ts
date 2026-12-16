@@ -1387,6 +1387,15 @@ describe("abierta desde la hoja Sumar sorteos", () => {
     expect(principal().dataset.ico).toBe("listo");
   });
 
+  it("los otros paquetes, al lado de la principal, también son botones de tono con su ícono", async () => {
+    const srv = servidorFalso([P10, P50]);
+    await abrir(srv);
+    const otro = boton("elegir");
+    expect(otro?.className).toBe("hoja-tono");
+    expect(otro?.dataset.ico).toBe("pago");
+    expect(card()?.querySelector(".cl-secundario")).toBeNull();
+  });
+
   it("sin conPrueba no hay Prueba en el pie, y Más detalles es un botón de tono con ícono", async () => {
     const srv = servidorFalso([UNO]);
     void abrirSumarSorteos(srv.compra, { correo: "a•••@gmail.com", cantidad: 1 });

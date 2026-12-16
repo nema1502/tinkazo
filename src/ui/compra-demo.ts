@@ -586,7 +586,13 @@ async function abrirEscenarioDeSumar(e: EscenarioDeSumar, nota: HTMLElement, rel
   }
   if (e === "se-acabaron") {
     const { abrirSeAcabaron } = await import("./sin-sorteos");
-    void abrirSeAcabaron({ oferta: async () => ({ alta: null, paquetes: [] }), regalo: async () => null, nuncaTuvo: async () => null });
+    // Prueba no cambia el modo de verdad: solo lo dice la nota.
+    void abrirSeAcabaron({
+      oferta: async () => ({ alta: null, paquetes: [] }),
+      regalo: async () => null,
+      nuncaTuvo: async () => null,
+      prueba: { puede: () => true, pasar: () => (nota.textContent = `${tx(TEXTOS.afuera)} ${t("pagoSortearEnPrueba")}.`) },
+    });
     return;
   }
   const { abrirHojaDeSumar } = await import("./sumar-sorteos");

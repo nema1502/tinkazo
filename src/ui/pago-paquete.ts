@@ -496,8 +496,19 @@ export interface OpcionesDeSumar {
   conPrueba?: () => void;
 }
 
-/** El ícono de cada acción secundaria que era un texto chico: ahora es un botón de tono con su ícono. */
-const ICONO_DE_ACCION: Partial<Record<AccionDelPaquete, string>> = { "ya-pague": "listo", "mirar-ya": "listo", "no-llego": "cerrar", "saldo-otro-medio": "celular" };
+/**
+ * El ícono de cada acción secundaria: en la hoja todas son botones de tono con su ícono, las que eran texto chico y las
+ * que eran botones de al lado (otro paquete, la otra forma de pagar).
+ */
+const ICONO_DE_ACCION: Partial<Record<AccionDelPaquete, string>> = {
+  "ya-pague": "listo",
+  "mirar-ya": "listo",
+  "no-llego": "cerrar",
+  "saldo-otro-medio": "celular",
+  "medio-app": "celular",
+  "medio-saldo": "pago",
+  elegir: "pago",
+};
 /** El ícono de la tecla principal, por lo que dice: pagar lleva el celular y Ya pagué el tilde. Las demás, sin ícono. */
 const ICONO_DE_LA_PRINCIPAL: Readonly<Record<string, string>> = { pagoSeguirTotal: "celular", pagoYaPague: "listo" };
 
@@ -612,9 +623,9 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     for (const s of v.secundarios) {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = s.forma === "texto" ? "hoja-tono" : "cl-secundario";
+      b.className = "hoja-tono";
       b.dataset.accion = s.accion;
-      const icono = s.forma === "texto" ? ICONO_DE_ACCION[s.accion] : undefined;
+      const icono = ICONO_DE_ACCION[s.accion];
       if (icono) b.dataset.ico = icono;
       if (s.producto) b.dataset.producto = s.producto;
       b.textContent = poner(s);
@@ -640,6 +651,8 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
     estado.textContent = v.estado ? poner(v.estado) : "";
     if (prueba) {
       prueba.textContent = t("pagoSortearEnPrueba");
+      // Con poco alto queda solo el ícono (hoja.css): el nombre se lee al pasar por encima.
+      prueba.title = t("pagoSortearEnPrueba");
       prueba.hidden = e.fase === "listo";
     }
     // Lo mismo que dice la principal apagada se oye, no se ve dos veces.

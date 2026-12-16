@@ -164,6 +164,7 @@
 .dlg-card.hoja details.mas.pago-mas > summary::-webkit-details-marker { display: none; }
 .hoja .hoja-tono:hover, .dlg-card.hoja details.mas.pago-mas > summary:hover { background: var(--f-tono2); }
 .hoja .hoja-tono:disabled { color: var(--ink2); cursor: default; }
+.hoja .hoja-tono[hidden] { display: none; }
 /* La nota de lo que pasó con el pago: sin la raya amarilla (el amarillo es de quien ganó). Fondo de tono y tinta. */
 .dlg-card.hoja .pago-nota, .dlg-card.hoja .cl-nota-caja { border-left: 0; padding: 10px 12px; border-radius: var(--t-esquina); background: var(--f-tono); color: var(--ink); }
 .dlg-card.hoja .pago-valor[data-dato="nota"] { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
@@ -171,6 +172,15 @@
 /* Letra de 16 o más en toda la hoja: los rótulos de los datos del panel también. */
 .dlg-card.hoja .pago-et { font-size: 16px; }
 .dlg-card.hoja .dlg-pie > .hoja-tono { width: 100%; }
+/* Con poco alto (un celular acostado o 200 % de zoom), el pie del paso de pagar es una sola fila: Sortear en Prueba
+   pasa a un cuadro con su ícono al lado de la tecla, y los datos para pagar quedan a la vista. El nombre sigue en el
+   botón para quien no ve. */
+@media (max-height: 480px) {
+  .dlg-card.hoja.pago-paquete > .dlg-pie:has(> .hoja-tono[data-accion="prueba"]:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 8px; align-items: start; }
+  .dlg-card.hoja.pago-paquete > .dlg-pie > * { grid-column: 1 / -1; }
+  .dlg-card.hoja.pago-paquete > .dlg-pie > .dlg-main { grid-column: 1; }
+  .dlg-card.hoja.pago-paquete > .dlg-pie > .hoja-tono[data-accion="prueba"] { grid-column: 2; width: 60px; min-height: 60px; padding: 0; gap: 0; font-size: 0; --ico-lado: 26px; }
+}
 
 /* ------------------------------------------------------------------ Tu cuenta */
 

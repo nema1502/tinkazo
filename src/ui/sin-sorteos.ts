@@ -75,6 +75,11 @@ export interface OpcionesDeSeAcabaron {
   regalo?: () => Promise<number | null>;
   nuncaTuvo?: () => Promise<boolean | null>;
   aviso?: string;
+  /**
+   * Quién pasa a Prueba y si se puede (la demo, que no cambia de modo de verdad). Sin esto, `practicarEnPrueba` y
+   * `puedeCambiarDeModo` de siempre.
+   */
+  prueba?: { puede: () => boolean; pasar: () => void };
 }
 
 /** Lo que no se sabe del regalo: ni regalo disponible ni si la cuenta tuvo sorteos. */
@@ -189,12 +194,13 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
       despues?.();
     };
     let prueba: HTMLButtonElement | null = null;
-    if (puedeCambiarDeModo()) {
+    const aPrueba = o.prueba ?? { puede: puedeCambiarDeModo, pasar: () => void practicarEnPrueba() };
+    if (aPrueba.puede()) {
       prueba = document.createElement("button");
       prueba.type = "button";
       prueba.dataset.accion = "prueba";
       prueba.textContent = t("pagoSortearEnPrueba");
-      prueba.addEventListener("click", elegir("prueba", () => void practicarEnPrueba()));
+      prueba.addEventListener("click", elegir("prueba", () => aPrueba.pasar()));
     }
     const cupon = botonDelCupon(t("altaTengoCupon"), "cupon");
     cupon.addEventListener("click", elegir("cupon"));

@@ -4,6 +4,8 @@ import { setLang, t } from "../i18n";
 import { ESCENARIOS, ESCENARIOS_DE_SUMAR, type Escenario, type EscenarioDeSumar, montarDemoDeCompra } from "./compra-demo";
 
 vi.mock("./qr", () => ({ qrDataUrl: vi.fn(async () => null), pintarQr: vi.fn(async () => false) }));
+const modo = vi.hoisted(() => ({ practicar: vi.fn(() => true) }));
+vi.mock("./modo-ui", async (orig) => ({ ...(await orig<typeof import("./modo-ui")>()), practicarEnPrueba: modo.practicar }));
 
 /**
  * La demo de la compra (`compra-demo.ts`): solo en la máquina de quien prueba y con `VITE_RAMPA_DEMO`, con órdenes
@@ -181,6 +183,20 @@ describe("los escenarios de la hoja Sumar sorteos", () => {
     red.mockRestore();
     (abierto?.querySelector('[data-dlg="x"]') as HTMLButtonElement | null)?.click();
     await pasar(50);
+  });
+
+  it("Se te acabaron: Sortear en Prueba no pasa a Prueba de verdad ni toca el modo guardado, lo dice la nota", async () => {
+    modo.practicar.mockClear();
+    expect(montarDemoDeCompra({ entorno: LOCAL, confiar: () => true, reloj: () => ahora })).toBe(true);
+    document.querySelector<HTMLButtonElement>('.cq-demo [data-hoja-demo="se-acabaron"]')?.click();
+    await vi.waitFor(() => expect(document.querySelector(".dlg-card.sin-sorteos")).not.toBeNull(), { timeout: 10_000 });
+    await pasar(1_500);
+    const prueba = document.querySelector<HTMLButtonElement>('.dlg-card.sin-sorteos [data-accion="prueba"]');
+    expect(prueba?.textContent).toBe(t("pagoSortearEnPrueba"));
+    prueba?.click();
+    await pasar(50);
+    expect(modo.practicar).not.toHaveBeenCalled();
+    expect(document.querySelector(".cq-demo-nota")?.textContent).toContain(t("pagoSortearEnPrueba"));
   });
 
   it("los siete, en la lista de la demo y en orden", () => {
