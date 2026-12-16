@@ -1400,6 +1400,19 @@ describe("POST /v1/sorteo: los topes del organizador", () => {
     expect(draws()).toHaveLength(0);
   });
 
+  it("con el tope lleno por el propio sorteo en camino, pedirlo otra vez da el repetido y no el tope", async () => {
+    await montar({ MAX_SELLOS_MES: "1" });
+    const org = admitida();
+    await selloDelPortero(org, 1n);
+    const a = await p.sortear("1", FIRMA);
+    expect(a).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    await sor!.libre();
+    // Su reserva ya ocupa el único lugar del mes. El sitio cuenta con esto: un tope después de un pedido que se cortó no es por él.
+    expect(usados(org.publicKey()).sorteos).toBe(1);
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { hash: (a.cuerpo as { hash: string }).hash, status: "DUPLICATE" } });
+    expect(draws()).toHaveLength(1);
+  });
+
   it("apagado, devuelto a Pollar o sin la bandera: 503 apagado", async () => {
     const org = admitida();
     await selloDelPortero(org, 1n);

@@ -5,7 +5,7 @@
 
 import { sinNadaQueSeVea, sinSustitutosSueltos, stripInvisibles } from "../invisibles";
 import { network } from "../stellar/config";
-import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_DEL_PREMIO } from "./textos-del-premio";
 
 /** Tipos de pasos que una empresa puede pedir. */
 export type TipoDePaso = "instagram" | "tiktok" | "x" | "youtube" | "facebook" | "whatsapp" | "enlace" | "texto";
@@ -225,7 +225,7 @@ export const CLAVES_DE_PASO: Record<TipoDePaso, string> = {
 };
 
 function textoPorTipo(tipo: TipoDePaso, idioma: "es" | "en"): string {
-  return TEXTOS_CAMPANA[idioma][CLAVES_DE_PASO[tipo]] ?? "";
+  return TEXTOS_DEL_PREMIO[idioma][CLAVES_DE_PASO[tipo]] ?? "";
 }
 
 function leerTextoDePaso(x: unknown, tipo: TipoDePaso): Bilingue | FalloDeCampana {

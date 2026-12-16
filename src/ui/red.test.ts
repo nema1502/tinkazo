@@ -524,6 +524,33 @@ describe("caso 2: el registro no contesta", () => {
     expect(boton().textContent).toBe("Sellar la lista");
   });
 
+  it("la caja que puso sola la revisión previa se distingue de la que salió después de un toque", async () => {
+    red(caidos());
+    const { r } = await cargar();
+    expect(r.cajaDeLaRevisionPrevia()).toBe(false);
+    hayLista();
+    await esperar(() => expect(frase()).toContain("El registro no contesta"));
+    expect(r.hayAccionDeRed()).toBe(true);
+    expect(r.cajaDeLaRevisionPrevia()).toBe(true);
+    r.limpiarRed();
+    // Tocó Sellar la lista y la red no dejó: esa caja contesta su toque.
+    expect(await r.chequearAntesDeSellar()).toBe(false);
+    expect(r.hayAccionDeRed()).toBe(true);
+    expect(r.cajaDeLaRevisionPrevia()).toBe(false);
+  });
+
+  it("la caja de un sello que no entró nunca es de la revisión previa: ni por el costo, ni sin saldo, ni sin quien pague", async () => {
+    red(bien());
+    const { r } = await cargar();
+    for (const mostrar of [() => r.mostrarCostoAlto(69.2, false), () => r.mostrarSinSaldo(), () => r.mostrarSinPatrocinio({ motivo: "cerrado" })]) {
+      r.limpiarRed();
+      await mostrar();
+      expect(visible()).toBe(true);
+      expect(r.hayAccionDeRed()).toBe(true);
+      expect(r.cajaDeLaRevisionPrevia()).toBe(false);
+    }
+  });
+
   it("un sello que falla por un corte, con la red 'bien' de hace un momento: se mira de nuevo y se dice con su acción", async () => {
     red(bien());
     const { r } = await cargar();

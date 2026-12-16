@@ -1,5 +1,6 @@
 import { esDeCargaOpcional } from "./carga-opcional";
 import { onLangChange, texto } from "./idioma";
+import { avisarError } from "./errores/aviso";
 
 export { cargaOpcional } from "./carga-opcional";
 
@@ -78,7 +79,6 @@ function avisar(): void {
 const STALE_PATTERNS = [
   "dynamically imported module",
   "importing a module script failed",
-  "error loading dynamically imported module",
 ];
 
 /** Si el motivo de un rechazo es el trozo viejo de una versión anterior. */
@@ -123,7 +123,7 @@ export async function hayVersionNueva(): Promise<boolean> {
 }
 
 /** Un fallo de carga: comprueba (una vez a la vez) y, si hay otra versión, muestra la cinta. */
-function revisar(): void {
+function revisar(motivo?: unknown): void {
   if (cerrada) return;
   if (confirmada) {
     avisar();
@@ -133,11 +133,19 @@ function revisar(): void {
   consultando = hayVersionNueva();
   void consultando.then((nueva) => {
     consultando = null;
-    if (!nueva) return;
+    if (!nueva) {
+      // Una parte del sitio no bajó y no es por una versión nueva. Sin conexión no se avisa (`errores/avisar.ts`).
+      avisarError("SITIO-04", "", motivo);
+      return;
+    }
     confirmada = true;
     avisar();
   });
 }
+
+/** Los estilos que se repiten, escritos una vez: esta cinta la bajan todas las páginas, también la del celular. */
+const EN_FILA = "display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;";
+const DE_BOTON = "min-height:44px;font-size:16px;color:#191919;border:3px solid #191919;cursor:pointer;";
 
 /**
  * Muestra la cinta, una sola vez por página aunque se llame más veces. Los
@@ -152,46 +160,19 @@ export function showVersionNotice(): HTMLElement {
   bar.setAttribute("role", "alert");
   // En el flujo: empuja la página en vez de taparla, y las capas a pantalla
   // completa (z-index 40 a 80) quedan siempre encima. Dónde va, en `colocar`.
-  bar.style.display = "flex";
-  bar.style.flexWrap = "wrap";
-  bar.style.alignItems = "center";
-  bar.style.justifyContent = "center";
-  bar.style.gap = "8px 16px";
-  bar.style.padding = "10px 16px";
   // Amarillo con tinta encima: el par más fuerte de la marca (11,19 a 1 en
   // docs/marca.md) y vale igual en los dos temas, porque la cinta es opaca.
-  bar.style.backgroundColor = "#ffc629";
-  bar.style.color = "#191919";
-  bar.style.borderBottom = "3px solid #191919";
-  bar.style.fontSize = "16px";
-  bar.style.lineHeight = "1.4";
-  bar.style.textAlign = "center";
+  bar.style.cssText = `${EN_FILA}padding:10px 16px;background-color:#ffc629;color:#191919;border-bottom:3px solid #191919;font-size:16px;line-height:1.4;text-align:center`;
   const message = document.createElement("span");
-  message.style.fontWeight = "700";
+  message.style.cssText = "font-weight:700";
   const button = document.createElement("button");
   button.type = "button";
-  button.style.minHeight = "44px";
-  button.style.padding = "0 20px";
-  button.style.fontSize = "16px";
-  button.style.fontWeight = "800";
-  button.style.color = "#191919";
-  button.style.backgroundColor = "#ffffff";
-  button.style.border = "3px solid #191919";
-  button.style.boxShadow = "3px 3px 0 #191919";
-  button.style.cursor = "pointer";
+  button.style.cssText = `${DE_BOTON}padding:0 20px;font-weight:800;background-color:#ffffff;box-shadow:3px 3px 0 #191919`;
   // "Ahora no": sin relleno ni sombra, para que la acción principal siga siendo recargar.
   const close = document.createElement("button");
   close.type = "button";
   close.dataset.cerrar = "";
-  close.style.minHeight = "44px";
-  close.style.minWidth = "44px";
-  close.style.padding = "0 16px";
-  close.style.fontSize = "16px";
-  close.style.fontWeight = "700";
-  close.style.color = "#191919";
-  close.style.backgroundColor = "transparent";
-  close.style.border = "3px solid #191919";
-  close.style.cursor = "pointer";
+  close.style.cssText = `${DE_BOTON}min-width:44px;padding:0 16px;font-weight:700;background-color:transparent`;
   const paint = (): void => {
     // Las claves van entre comillas: así entran en los textos de cada página.
     message.textContent = texto("nuevaVersionAviso");
@@ -220,11 +201,7 @@ export function showVersionNotice(): HTMLElement {
   // separación es la de siempre entre ellos; solo en un ancho que no los deja
   // ni de a dos se apilan.
   const botones = document.createElement("div");
-  botones.style.display = "flex";
-  botones.style.flexWrap = "wrap";
-  botones.style.alignItems = "center";
-  botones.style.justifyContent = "center";
-  botones.style.gap = "8px 16px";
+  botones.style.cssText = EN_FILA;
   botones.append(button, close);
   bar.append(message, botones);
   colocar(bar);
@@ -367,15 +344,17 @@ export function installVersionNotice(options: { reload?: () => void } = {}): voi
     // Un turno después: `cargaOpcional` atrapa el error cuando el evento ya salió.
     window.setTimeout(() => {
       if (esDeCargaOpcional(motivo)) return;
-      revisar();
+      revisar(motivo);
     }, 0);
   });
   window.addEventListener("unhandledrejection", (event) => {
     if (isStaleChunkError(event.reason)) {
       event.preventDefault();
-      revisar();
-    }
+      revisar(event.reason);
+    } else avisarError("SITIO-02", "", event.reason);
   });
+  // Lo que nadie esperaba (issue 525). Los errores de una imagen o de un guion que no bajó no llegan hasta acá.
+  window.addEventListener("error", (event) => avisarError("SITIO-01", "", event.error));
 }
 
 /** Vuelve a cero: sin cinta, sin comprobación confirmada ni en curso. Para las pruebas. */

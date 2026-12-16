@@ -1,4 +1,4 @@
-import { CENTAVO, DOLAR } from "./comision";
+import { CENTAVO, DOLAR } from "./comision-cuenta";
 
 /**
  * Las reglas de una campaña que se activa sola al pagar, además de las del lector de siempre. Las usan la sala, que no firma lo

@@ -31,6 +31,8 @@ import {
 } from "./config";
 import { type Cupo, type Cupos, type FilaUso, type Limites } from "./cupos";
 import { type Autoridad, esCuenta, evaluar } from "./lista-blanca";
+import { archivadasDe } from "./llave/red-llave";
+import { ajusteDeLlaveValido, esAjusteDeLlave, limitesDeTitular } from "./llave/topes-llave";
 import type { Planes } from "./plan";
 import { type Consulta, type CuentaEnRed, ErrorDeRed, type Red } from "./red";
 import { selloQueEntroTarde } from "./sello-tarde";
@@ -83,12 +85,18 @@ export const DEVOLUCIONES_POR_DIA = 1;
  * de esa noche cobró 5.478 stroops, así que cinco son unos 27.000 stroops por día.
  */
 export const DEVOLUCIONES_POR_DIA_EN_TOTAL = 5;
-/** Los dos topes de arriba, como los piden `Cupos.devolverSelloTardio` y `Cupos.topeDeDevoluciones`. */
-const TOPES_DE_DEVOLUCION = { tope: DEVOLUCIONES_POR_DIA, topeGeneral: DEVOLUCIONES_POR_DIA_EN_TOTAL } as const;
+/**
+ * Lo mismo, para las personas de la llave de quien organiza, en su propia bolsa: sus devoluciones no cuentan en el tope de
+ * todas las cuentas G (`DEVOLUCIONES_POR_DIA_EN_TOTAL`) ni al revés. El mismo número, por la misma razón: una noche mala.
+ */
+export const DEVOLUCIONES_POR_DIA_EN_TOTAL_PERSONAS = 5;
+/** Los topes de arriba, como los piden `Cupos.devolverSelloTardio` y `Cupos.topeDeDevoluciones`. */
+export const TOPES_DE_DEVOLUCION = { tope: DEVOLUCIONES_POR_DIA, topeGeneral: DEVOLUCIONES_POR_DIA_EN_TOTAL, topePersonas: DEVOLUCIONES_POR_DIA_EN_TOTAL_PERSONAS } as const;
 /**
  * Cuántas veces se prueba un sello fallido cuando el RPC no trajo lo necesario para comprobar por qué falló (`sin-datos`
  * en `sello-tarde.ts`: sin el sobre, sin el resultado o sin la hora), y cuánto se espera entre una y otra. Con eso se
- * cubre un RPC que contestó a medias unos minutos. Pasados los intentos, el sello queda para devolverlo a mano.
+ * cubre un RPC que contestó a medias unos minutos. Pasados los intentos, el sello queda para devolverlo a mano. Un sello con la
+ * llave sin los eventos de diagnóstico que lo prueben (`sin-diagnosticos`) se prueba igual, cada vez con otro RPC de la lista.
  */
 export const INTENTOS_DE_PRUEBA = 6;
 export const ESPERA_ENTRE_PRUEBAS_MS = 60_000;
@@ -138,6 +146,16 @@ export class Portero {
     private readonly planes: Planes | null = null,
     /** La cuenta sorteadora, para el sorteo del servidor (`/v1/sorteo`). Sin ella, esa ruta da `503 apagado`. */
     private readonly sorteadora: Sorteadora | null = null,
+    /**
+     * La persona dueña de una cuenta de contrato de la llave (una C con fila en `cuentas_llave`, en cualquier estado), o null
+     * (paquete D). Sin la llave nunca hubo una: entonces una organizadora C se trata como hoy.
+     */
+    private readonly duenoDeLlave: (cuenta: string) => string | null = () => null,
+    /**
+     * Un lector por cada RPC de la lista, solo (paquete D): para volver a probar un sello con la llave que entró tarde y cuyo RPC
+     * no trajo los eventos de diagnóstico, cada vez con otro. Sin ellos, con la red de siempre.
+     */
+    private readonly redesSueltas: ReadonlyArray<Pick<Red, "consultar">> = [],
   ) {}
 
   // ---------- estado ----------
@@ -179,6 +197,14 @@ export class Portero {
     const maxSellos = Math.max(lim.maxSellos, plan.sellos);
     // En mainnet los sorteos del mes no pasan de los sellos, tampoco con el plan.
     return { ...lim, maxSellos, maxSorteos: this.cfg.red === "mainnet" ? maxSellos : Math.max(lim.maxSorteos, plan.sorteos) };
+  }
+
+  /**
+   * Los topes de una persona de la llave (`Cupos.reservar` con titular): los suyos y la bolsa de sellos, sin preguntar por el
+   * plan del equipo ni mirar las cuentas verificadas (`llave/topes-llave.ts`). Síncrono: no espera a nadie.
+   */
+  limitesDeTitular(): Limites {
+    return limitesDeTitular(this.cfg, (clave) => this.cupos.ajuste(clave));
   }
 
   /** Lo más que se acepta que declare una transacción de recursos, dada la simulación: 1,5 veces más un margen fijo. */
@@ -311,13 +337,18 @@ export class Portero {
         if (!(await this.laAbrioNuestraApp(tx.cuenta, ahora, leer))) return r(403, { motivo: "cuenta-ajena" });
         // En mainnet con las altas, un `draw` se paga solo si su sello lo pagó el portero (con o sin el sorteo del servidor):
         // así nadie sella con Freighter y nos pasa el sorteo. Se mira antes de simular, con una lectura de `get_raffle` que
-        // no cuesta nada; si la red no deja leer, 502 red y no se paga.
-        if (this.cfg.soloSellosDelPortero && tx.metodo === "draw") {
+        // no cuesta nada; si la red no deja leer, 502 red y no se paga. Con la llave prendida se lee también (paquete D): el
+        // sorteo de una organizadora que no es una cuenta G sale siempre por el servicio (`/v1/sorteo`), nunca por acá. Con la
+        // llave apagada, lo mismo para una cuenta de la llave que quedó de antes; sin ninguna, es lo de siempre.
+        if (tx.metodo === "draw" && (this.cfg.soloSellosDelPortero || this.cfg.llave.activa)) {
           const id = tx.sorteo === null ? null : leerNumeroDeSorteo(tx.sorteo);
           sorteoDelDraw = id;
           const s = id === null ? null : await leerSorteo(this.red, { passphrase: this.cfg.passphrase, contractId: this.cfg.contractId, origen: tx.cuenta }, id);
-          selloHash = s ? this.cupos.selloDelPortero(s.organizador, s.huellaLista, s.ronda) : null;
-          if (!selloHash) return r(403, { motivo: "no-es-nuestro" });
+          if (s && StrKey.isValidContract(s.organizador) && (this.cfg.llave.activa || this.duenoDeLlave(s.organizador) !== null)) return r(403, { motivo: "solo-por-servicio" });
+          if (this.cfg.soloSellosDelPortero) {
+            selloHash = s ? this.cupos.selloDelPortero(s.organizador, s.huellaLista, s.ronda) : null;
+            if (!selloHash) return r(403, { motivo: "no-es-nuestro" });
+          }
         }
         const sim = await this.red.simular(xdrBase64);
         if (!sim.ok) return sim.motivo === "restaurar" ? r(400, { motivo: "no-permitida", razon: "restaurar", detalle: sim.detalle }) : r(400, { motivo: "fallaria", detalle: sim.detalle });
@@ -497,10 +528,15 @@ export class Portero {
     if (tomada && tomada.sorteo !== id.toString() && !this.loConoce(id)) return this.ocupadoAhora(s);
     let selloHash: string;
     let organizador: string;
+    /** La persona de la llave dueña de la organizadora (una cuenta de contrato con fila en `cuentas_llave`), o null. */
+    let titular: string | null;
     let sim;
     try {
       const enRed = await s.leer(id);
-      if (!enRed || !this.cupos.estaEnElLibro(enRed.organizador)) return r(403, { motivo: "no-es-nuestro" });
+      // Una organizadora de la llave (paquete D) entra por su fila en `cuentas_llave`, en cualquier estado: lo ya sellado se
+      // sortea aunque la cuenta se haya marcado perdida. Las de hoy, por el libro.
+      titular = enRed && StrKey.isValidContract(enRed.organizador) ? this.duenoDeLlave(enRed.organizador) : null;
+      if (!enRed || (titular === null && !this.cupos.estaEnElLibro(enRed.organizador))) return r(403, { motivo: "no-es-nuestro" });
       organizador = enRed.organizador;
       const sello = this.cupos.selloDelPortero(enRed.organizador, enRed.huellaLista, enRed.ronda);
       if (!sello) return r(403, { motivo: "no-es-nuestro" });
@@ -522,9 +558,23 @@ export class Portero {
     if (!sim.datos) return r(502, { motivo: "red", detalle: "simulacion" });
     if (sim.minResourceFee > this.topeTx()) return r(400, { motivo: "fee-alta", detalle: "simulacion" });
     const datos = sim.datos;
+    // El sorteo de un sello con la llave no paga restauraciones (decisión 15 del diseño): algo archivado da 503 sin pagar nada.
+    if (titular !== null) {
+      let archivadas: string[];
+      try {
+        archivadas = archivadasDe(datos);
+      } catch {
+        return r(502, { motivo: "red", detalle: "simulacion" });
+      }
+      if (archivadas.length > 0) {
+        this.registrar("error-archivado", { donde: "sorteo-llave" });
+        return r(503, { motivo: "archivado" });
+      }
+    }
     const estimado = this.techoDeRecursos(sim.minResourceFee) + 2 * this.cfg.inclusionBump;
     // Los topes del organizador se piden antes de tomar la sorteadora: ahí puede haber una espera corta (el plan del equipo).
-    const lim = await this.limitesDe(organizador);
+    // Los de una persona de la llave son los suyos (`limitesDeTitular`), sin esperar a nadie.
+    const lim = titular !== null ? this.limitesDeTitular() : await this.limitesDe(organizador);
 
     // La admisión, sin await hasta tomar la sorteadora: un pedido que ya lleva demasiado no se empieza (`tarde`). Si la sorteadora
     // está con otro sorteo, mandándolo o esperando que entre, ocupado, sin reservar, firmar ni mandar nada. El ocupado de un
@@ -551,7 +601,7 @@ export class Portero {
         // Otro pedido del mismo sorteo pudo pasar mientras simulábamos.
         const previo = this.yaPedido(selloHash);
         if (previo) return previo;
-        const res = this.cupos.reservar({ hash: firmada.hash, cuenta: organizador, metodo: "draw", estimado, vence: venceS, selloHash }, ahora, lim);
+        const res = this.cupos.reservar({ hash: firmada.hash, cuenta: organizador, metodo: "draw", estimado, vence: venceS, selloHash, ...(titular !== null ? { titular } : {}) }, ahora, lim);
         if (!res.ok) {
           if (res.motivo === "cupo-cuenta") return r(429, { motivo: "cupo-cuenta", que: res.que, liberaEn: res.liberaEn, max: res.max });
           return r(503, { motivo: "fondo" });
@@ -705,12 +755,8 @@ export class Portero {
 
   /** El fee-bump de la transacción, firmado con la llave del Worker. La cuenta que paga es la patrocinadora. */
   private async envolver(xdrBase64: string): Promise<string> {
-    const interna = TransactionBuilder.fromXDR(xdrBase64, this.cfg.passphrase) as Transaction;
     // La oferta de inclusión es la nuestra: la lista blanca ya exigió que la interna no declare más.
-    const bump = TransactionBuilder.buildFeeBumpTransaction(this.cuentaPatrocinadora as string, String(this.cfg.inclusionBump), interna, this.cfg.passphrase);
-    const firma = await (this.firmante as Firmante).firmar(bump.hash());
-    bump.addSignature((this.firmante as Firmante).clavePublica, btoa(String.fromCharCode(...firma)));
-    return bump.toXDR();
+    return envolverConPatrocinadora(xdrBase64, { cuentaPatrocinadora: this.cuentaPatrocinadora as string, firmante: this.firmante as Firmante, inclusionBump: this.cfg.inclusionBump, passphrase: this.cfg.passphrase });
   }
 
   // ---------- lo que quedó en el aire ----------
@@ -722,7 +768,9 @@ export class Portero {
    */
   async reconciliar(): Promise<boolean> {
     const ahora = this.reloj();
-    for (const f of this.cupos.pendientes(ahora - ESPERA_RECONCILIAR_MS)) {
+    // Los sellos con la llave no: los cierra su propia parte de la alarma (`llave/sellar.ts`), que pregunta a todos los RPC y
+    // decide que no entró con la hora de cierre de la red. Sin la llave, no hay ninguno y esto es lo de siempre.
+    for (const f of this.cupos.pendientes(ahora - ESPERA_RECONCILIAR_MS, true)) {
       try {
         const c = await this.red.consultar(f.hash);
         if (c.status === "SUCCESS" || c.status === "FAILED") {
@@ -739,7 +787,7 @@ export class Portero {
     // Los sellos fallidos que no se pudieron probar: se vuelve a preguntar, a lo sumo `INTENTOS_DE_PRUEBA` veces.
     for (const hash of this.cupos.porProbar(ahora - ESPERA_ENTRE_PRUEBAS_MS)) {
       try {
-        const c = await this.red.consultar(hash);
+        const c = await this.redParaProbar(hash).consultar(hash);
         if (c.status === "FAILED") this.devolverSiEntroTarde(hash, c);
         else this.anotarSinProbar(hash);
       } catch (e) {
@@ -755,12 +803,31 @@ export class Portero {
     return quedan > 0 || porProbar > 0;
   }
 
-  /** Un intento más de probar un sello fallido (`Cupos.anotarSinProbar`). Si fue el último, queda en el registro. */
-  private anotarSinProbar(hash: string): void {
+  /**
+   * Con qué se vuelve a probar un sello fallido. Uno con la llave (con titular), cuya devolución pide los eventos de diagnóstico
+   * que muchos RPC no traen, cada vez con otro RPC de la lista (`redesSueltas`, el que sigue según los intentos, dando la vuelta).
+   * Los demás, con la red de siempre, como hoy.
+   */
+  private redParaProbar(hash: string): Pick<Red, "consultar"> {
+    const n = this.redesSueltas.length;
+    const f = n > 0 ? this.cupos.buscar(hash) : null;
+    if (!f || f.titular === null || f.titular === undefined) return this.red;
+    return this.redesSueltas[this.cupos.intentosDePrueba(hash) % n] ?? this.red;
+  }
+
+  /**
+   * Un intento más de probar un sello fallido (`Cupos.anotarSinProbar`). Si fue el último, queda en el registro. Si el último no
+   * se pudo probar por los eventos de diagnóstico (`sin-diagnosticos`, solo con la llave), queda para mirarlo a mano con ese motivo.
+   */
+  private anotarSinProbar(hash: string, motivo?: "sin-diagnosticos"): void {
     const f = this.cupos.buscar(hash);
     if (!f) return this.cupos.soltarPendiente(hash);
     const n = this.cupos.anotarSinProbar(hash, f.cuenta, this.reloj(), INTENTOS_DE_PRUEBA);
-    if (n.agotado) this.registrar("sello-sin-probar", { hash: corto(hash), intentos: n.intentos });
+    if (!n.agotado) return;
+    if (motivo === "sin-diagnosticos") {
+      this.cupos.anotarPorDevolver(hash, f.cuenta, this.reloj(), "sin-diagnosticos");
+      this.registrar("sello-sin-probar", { hash: corto(hash), intentos: n.intentos, motivo });
+    } else this.registrar("sello-sin-probar", { hash: corto(hash), intentos: n.intentos });
   }
 
   /**
@@ -786,11 +853,16 @@ export class Portero {
   private devolverSiEntroTarde(hash: string, c: Consulta): boolean {
     const f = this.cupos.buscar(hash);
     if (!f || f.metodo !== "seal" || f.estado !== "fallo" || !this.cfg.contractId) return false;
-    const t = selloQueEntroTarde(hash, c, { passphrase: this.cfg.passphrase, contractId: this.cfg.contractId });
+    // Un sello con la llave (con titular) se devuelve solo si los diagnósticos nombran el error 5 del contrato (`sello-tarde.ts`).
+    const conLlave = f.titular !== null && f.titular !== undefined;
+    const t = selloQueEntroTarde(hash, c, { passphrase: this.cfg.passphrase, contractId: this.cfg.contractId, ...(conLlave ? { exigirDiagnostico: true } : {}) });
     if (!t.ok) {
       this.registrar("sello-fallido", { hash: corto(hash), motivo: t.motivo });
-      // Sin los datos para probarlo no se da por perdido: la alarma vuelve a preguntar. Lo demás es definitivo.
+      // Sin los datos para probarlo no se da por perdido: la alarma vuelve a preguntar. Sin diagnósticos (solo con la llave),
+      // también, cada vez a otro RPC de la lista: muchos no los traen. Agotados los intentos, queda para mirarlo a mano. Lo demás
+      // es definitivo.
       if (t.motivo === "sin-datos") this.anotarSinProbar(hash);
+      else if (t.motivo === "sin-diagnosticos") this.anotarSinProbar(hash, "sin-diagnosticos");
       else this.cupos.soltarPendiente(hash);
       return false;
     }
@@ -897,7 +969,12 @@ export class Portero {
     const deCorreo = clave === AJUSTE_CORREO_CERRADO || clave === AJUSTE_CORREO_DIA;
     const techoCorreo = clave === AJUSTE_CORREO_CERRADO ? 1 : TECHO_CORREO_DIA;
     if (deCorreo && !(Number.isInteger(valor) && valor >= 0 && valor <= techoCorreo)) return false;
-    if (!deBienvenida && !esReserva && !esTopeMes && !deCorreo && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    // Los de la llave de quien organiza: la pausa, sus bolsas, sus frenos y el cupo del mes de una persona, cada uno de 0 a
+    // su techo en el código (`llave/topes-llave.ts`). Solo con la llave prendida: apagada, una clave `llave_*` es una clave que
+    // no existe y da 400, como antes de la llave.
+    const deLlave = this.cfg.llave.activa && esAjusteDeLlave(clave);
+    if (deLlave && !ajusteDeLlaveValido(clave, valor)) return false;
+    if (!deBienvenida && !esReserva && !esTopeMes && !deCorreo && !deLlave && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
     if (clave === "tope_general_stroops" && valor > TECHO_TOPE_GENERAL_STROOPS) return false;
@@ -942,6 +1019,18 @@ export class Portero {
       ventanaMs: DIA_MS,
     });
   }
+}
+
+/**
+ * El fee-bump de una interna firmada: la patrocinadora paga con la oferta de inclusión del portero y lo firma la llave del
+ * Worker. Es el `envolver()` del portero, y lo usa también la creación de cuentas de la llave (`llave/crear.ts`).
+ */
+export async function envolverConPatrocinadora(xdrInterna: string, o: { cuentaPatrocinadora: string; firmante: Firmante; inclusionBump: number; passphrase: string }): Promise<string> {
+  const interna = TransactionBuilder.fromXDR(xdrInterna, o.passphrase) as Transaction;
+  const bump = TransactionBuilder.buildFeeBumpTransaction(o.cuentaPatrocinadora, String(o.inclusionBump), interna, o.passphrase);
+  const firma = await o.firmante.firmar(bump.hash());
+  bump.addSignature(o.firmante.clavePublica, btoa(String.fromCharCode(...firma)));
+  return bump.toXDR();
 }
 
 /** Los firmantes y el umbral medio de una cuenta leída de la cadena, o null si no se leyó (entonces vale solo su llave, con peso 1). */

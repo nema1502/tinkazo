@@ -452,6 +452,20 @@
       <!-- Si una lista pegada ya trae un número al lado de los nombres, se pregunta y no se toca nada hasta que
            la persona responde (src/participaciones.ts). Solo con la bandera de los modos nuevos o con ?modo=
            en la dirección (src/modos/bandera.ts). -->
+      <!-- Antes que esa pregunta, lo que la lista deja afuera, dicho antes de sellar (participants.ts, pintarCuidado): una sola
+           cosa por vez. La región está siempre, para que el lector de pantalla diga lo que aparece en ella. Con una lista
+           limpia no se ve nada. -->
+      <div id="lista-cuidado-voz" role="status">
+        <div class="part-pregunta" id="lista-cuidado" tabindex="-1" hidden>
+          <p id="lista-cuidado-texto"></p>
+          <div class="part-pregunta-btns">
+            <button class="mini" type="button" id="lista-cuidado-si" hidden></button>
+            <button class="mini" type="button" id="lista-cuidado-no" data-i="pegNo" hidden>No</button>
+            <button class="mini" type="button" id="lista-cuidado-ceros" hidden></button>
+            <button class="mini" type="button" id="lista-cuidado-deshacer" data-ico="volver" data-i="standDeshacer" hidden>Deshacer</button>
+          </div>
+        </div>
+      </div>
       <div class="part-pregunta" id="participaciones-aviso" style="display:none" role="status">
         <p id="part-pregunta-texto"></p>
         <div class="part-pregunta-btns">

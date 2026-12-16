@@ -40,6 +40,7 @@ import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
 // Solo la bandera: el panel de ganadores y sus textos se cargan únicamente si está prendida.
 import { pagosActivos } from "./stellar/pagos-bandera";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
+import { avisarError } from "./errores/aviso";
 
 /**
  * Página de verificación.
@@ -349,15 +350,19 @@ export function pintarComprobaciones(proof: Proof, r: Revision): void {
     else if (delHistorial) set("vCheckOfficial", "ok", () => `${contrato}, ${t("vOfficialAddress")}`);
     else set("vCheckOfficial", "pending", () => `${contrato}, ${t(r.falta === "sin-cadena" ? "vChainUnreachable" : "vChainMissing")}`);
 
+    // El código va junto al veredicto, salvo que además haya algo que no cuadra: ahí el veredicto habla de eso.
+    const donde = r.veredicto === "sin-red" ? "#verdict-detail" : null;
     if (r.ancla.tipo !== "oficial" || tiene("codigo-ajeno")) set("vCheckChain", "bad", () => t("vNotOfficialShort"));
     else if (r.falta === "sin-cadena") {
       // No es que el sorteo no esté anclado: es que no llegamos a leerlo.
       // Confundir las dos cosas acusaría al organizador por culpa del wifi.
       set("vCheckChain", "pending", () => t("vChainUnreachable"));
+      avisarError("VER-01", "verificar", undefined, donde);
     } else if (tiene("numero-inexistente")) set("vCheckChain", "bad", () => t("vChainNever"));
     else if (r.falta === "sin-historial") {
       // El contrato ya no guarda el sorteo y el historial no pudo confirmarlo: no es "no está", es "no se pudo".
       set("vCheckChain", "pending", () => t("vChainNotConfirmed"));
+      avisarError("vChainNotConfirmed", "verificar", undefined, donde);
     } else if (r.falta === "sin-contrato" || r.falta === "sin-sello" || r.falta === "sin-resultado") {
       // Una red de pruebas borrada, un registro archivado: el contrato contestó, y no lo tiene.
       set("vCheckChain", "bad", () => t("vChainMissing"));
@@ -510,6 +515,7 @@ function contar(proof: Proof, r: Revision): void {
         if (primeraVez) contarFin("yellow");
       } else {
         verdict("working", "vCannotFinish", t("vRoundUnreachable"));
+        avisarError("drandDown", "verificar", undefined, "#verdict-detail");
         if (primeraVez) contarFin("error");
       }
       return;

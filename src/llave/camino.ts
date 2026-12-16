@@ -1,0 +1,74 @@
+/**
+ * Por qué camino sella esta persona, decidido antes de cualquier compuerta de `freeze.ts` (decisión 12 del diseño): con la
+ * llave, por el proveedor como hoy, o pidiendo preparar el aparato (P0). Pura y sin importar nada.
+ *
+ * Quién ve la oferta (decisión 18):
+ * - la llave tiene que estar en el armado, ofrecerse en esta página (`rp.ts`) y sellar en la red de la página;
+ * - la persona entró con Google: quien entró con Varial, con la cuenta de prueba o con el correo del proveedor nunca la ve;
+ * - si este aparato ya tiene su cuenta sembrada: dentro del navegador de una app gana la salida de la app (F2a, copiar el
+ *   enlace y abrirlo en el navegador, donde vive la llave); en un aparato que sirve, sella con la llave; si el aparato ya no
+ *   puede sellar o todavía no se miró, el camino de hoy;
+ * - si no, se pide preparar el aparato solo a quien no usa la cuenta del proveedor (sin activarla y sin sorteos sellados con
+ *   ella: los que selló con la llave en otro aparato no cuentan), en un aparato que puede (no el navegador de una app, no sin
+ *   bloqueo de pantalla) y que no eligió Ahora no en los últimos 30 días. Quien ya sella con la cuenta del proveedor sigue como
+ *   hoy (en la primera entrega, solo un enlace en el panel).
+ *
+ * Que el aparato sirve lo decide `aparatoSirveParaLaLlave`, la misma función que mira la precarga (`carga.ts`): el camino
+ * nunca queda en la llave en un aparato donde el módulo no se baja.
+ *
+ * Las pantallas (paquete F) la llaman con lo que saben de la sesión; esta función no lee nada por su cuenta.
+ */
+import type { Aparato } from "./dispositivo";
+
+/**
+ * - `llave`: sella con la cuenta de este aparato.
+ * - `proveedor`: el camino de hoy.
+ * - `pedir-aparato`: se le ofrece preparar este aparato (P0).
+ * - `salir-de-la-app`: tiene su cuenta en este aparato pero la página está abierta dentro de una app, donde la llave no
+ *   anda: la pantalla F2a, copiar el enlace y abrirlo en el navegador.
+ */
+export type Camino = "llave" | "proveedor" | "pedir-aparato" | "salir-de-la-app";
+
+/** Cómo entró la persona. */
+export type Ingreso = "google" | "correo" | "varial" | "prueba" | null;
+
+export interface DatosDelCamino {
+  /** La red de la llave en el armado (`bandera.ts`), o null apagada. */
+  redDeLaLlave: "mainnet" | "testnet" | null;
+  /** Si la llave se ofrece en esta página (`rpDeLaLlave` no es null). */
+  seOfreceAca: boolean;
+  /** La red en la que está la página. */
+  redDeLaPagina: "mainnet" | "testnet";
+  ingreso: Ingreso;
+  /** Este aparato ya tiene una cuenta sembrada para esta red. */
+  cuentaEnEsteAparato: boolean;
+  /** Lo que se sabe del aparato, o null si todavía no se miró. */
+  aparato: Aparato | null;
+  /** La cuenta del proveedor ya está activada (sella hoy sin pedir nada). */
+  cuentaDelProveedorActiva: boolean;
+  /** La persona ya selló algún sorteo con la cuenta del proveedor. Los que selló con la llave, en cualquier aparato, no cuentan. */
+  yaSello: boolean;
+  /** Eligió Ahora no hace menos de 30 días en este aparato. */
+  ahoraNo: boolean;
+}
+
+/**
+ * Si este aparato sirve para la llave: ya se miró (`revisarAparato`), no es el navegador de una app y puede sellar. La
+ * misma condición para el camino de sello y para la precarga del módulo.
+ */
+export function aparatoSirveParaLaLlave(aparato: Aparato | null | undefined): aparato is Aparato {
+  return aparato !== null && aparato !== undefined && !aparato.enApp && aparato.puedeSellar;
+}
+
+export function caminoDeSello(d: DatosDelCamino): Camino {
+  if (d.redDeLaLlave === null || !d.seOfreceAca || d.redDeLaPagina !== d.redDeLaLlave) return "proveedor";
+  if (d.ingreso !== "google") return "proveedor";
+  if (d.cuentaEnEsteAparato) {
+    // Dentro de una app gana su salida (F2a): la cuenta de este aparato vive en el navegador, no en la app.
+    if (d.aparato?.enApp) return "salir-de-la-app";
+    return aparatoSirveParaLaLlave(d.aparato) ? "llave" : "proveedor";
+  }
+  if (!aparatoSirveParaLaLlave(d.aparato)) return "proveedor";
+  if (d.cuentaDelProveedorActiva || d.yaSello || d.ahoraNo) return "proveedor";
+  return "pedir-aparato";
+}

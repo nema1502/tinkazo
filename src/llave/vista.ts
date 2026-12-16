@@ -1,0 +1,276 @@
+/**
+ * Qué se ve en cada pantalla de la parte del aparato (paquete F), sin DOM: el título, las líneas, qué se dice de la lista, la
+ * acción principal y una de texto. La pinta `pantalla.ts` en el armazón de la cuenta (las clases `cl-*`), con sus salidas de
+ * siempre en el pie (Volver, Pasar a Prueba y Cerrar sesión).
+ *
+ * Reglas (decisión 18 y docs/ux.md): un título, una línea y una sola acción principal por estado. La principal es el botón
+ * `.cl-principal`, o el botón de Google cuando la pantalla es P0a (`google`). Todo fallo dice si la lista se selló
+ * (`lista`). Nada técnico a la vista: los textos viven en `textos.ts` y su prueba los vigila.
+ */
+import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
+import type { Proposito } from "./contrato-portero";
+import type { TipoDeAparato } from "./dispositivo";
+import { FALLOS, principalDelFallo, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
+import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+
+/** En qué está la parte del aparato. */
+export type Pantalla =
+  /** P0a: confirmar con Google. `otraVez`: la sesión o el token ya no sirven (F7). */
+  | { p: "P0a"; proposito: Proposito; otraVez?: boolean }
+  /** P0: preparar este aparato. */
+  | { p: "P0" }
+  /** P2: preparando. `fase`: corre (girando), probar (pasaron 45 s), casi-listo (falta comprobar) u otra-pestana. */
+  | { p: "P2"; fase: "corre" | "probar" | "casi-listo" | "otra-pestana" }
+  /** P2b: este aparato ya tiene la llave de la persona. */
+  | { p: "P2b"; corre?: boolean }
+  /** P3: listo. `sorteos`: la cifra que dio el portero, o null si no se sabe. `revision`: el sello todavía se revisa o ya está. */
+  | { p: "P3"; sorteos: number | null; revision: "revisando" | "listo" }
+  /** Una llave que quedó en el aparato sin cuenta: hay que borrarla antes de preparar otra. */
+  | { p: "huerfana"; aviso: AvisoDeHuerfana }
+  /**
+   * Un fallo, con si es el segundo seguido de lo mismo. `copiado`: se probó copiar el enlace (F2a), y si se pudo. Si no,
+   * `enlace` es el enlace que la pantalla muestra para copiarlo a mano. `faltaMs` (F3-incierto): cuánto falta para poder saber
+   * en qué quedó el sello (hasta que su ronda ya no lo acepta), si se sabe. `tope` (F4a): cuál tope frenó la preparación, y en
+   * `faltaMs` cuánto falta para poder preparar otro, si se sabe.
+   */
+  | { p: "fallo"; fallo: Fallo; repetido: boolean; copiado?: boolean; enlace?: string; faltaMs?: number; tope?: TopeDePreparar["que"] }
+  /**
+   * Buscar los sorteos sellados con otro aparato, desde Mis sorteos: confirmar con Google (P0a para entrar), buscando, y lo que
+   * salió mal (no conectó y se prueba de nuevo, o escribirnos). Sin ninguna lista de por medio.
+   */
+  | { p: "buscar"; fase: "confirmar" | "corre" | "sin-conexion" | "ayuda" }
+  /**
+   * Ya no uso este aparato (el panel de la cuenta): confirmar con Google, hecho, o lo que salió mal (sin lista de por medio:
+   * no conectó y se prueba de nuevo, o escribirnos).
+   */
+  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda" };
+
+/** Lo que hace cada botón. */
+export type Accion =
+  | AccionDelFallo
+  | "ahora-no"
+  | "preparar"
+  | "seguir-creacion"
+  | "volver-a-comprobar"
+  | "usar-llave"
+  | "sellar"
+  | "ya-la-borre"
+  | "buscar-otra-vez";
+
+export interface Boton {
+  accion: Accion;
+  texto: string;
+  /** Corre algo: la ruedita (`aria-busy`). */
+  ocupado?: boolean;
+  /** Apagado: se ve, pero no se toca. */
+  apagado?: boolean;
+}
+
+export interface Vista {
+  /** Para quien opera y para el auditor (`data-pantalla`): P0a, P0, P2, P2b, P3, huerfana o el fallo (F1, F3...). */
+  pantalla: string;
+  /** El título, o null cuando lo pinta P0a (hoy siempre lo pone el armazón: P0a va sin cabeza). */
+  titulo: string | null;
+  lineas: string[];
+  /** Lo que se dice de la lista (`data-sello`), o null fuera de un fallo. */
+  lista: LaLista | null;
+  /** El botón de Google en el lugar de la principal (P0a), con su propósito. */
+  google: Proposito | null;
+  principal: Boton | null;
+  /** Una acción de texto, debajo de la principal. */
+  secundario: Boton | null;
+  /** La línea de estado del pie (`role=status`). */
+  estado: string | null;
+}
+
+type Idioma = "es" | "en";
+
+const DE_APARATO: Record<string, { celular: ClaveDeLaLlave; compu: ClaveDeLaLlave }> = {
+  p0Titulo: { celular: "llP0TituloCelular", compu: "llP0TituloCompu" },
+  p0Linea: { celular: "llP0LineaCelular", compu: "llP0LineaCompu" },
+  p0Boton: { celular: "llP0BotonCelular", compu: "llP0BotonCompu" },
+  p2Titulo: { celular: "llP2TituloCelular", compu: "llP2TituloCompu" },
+  p2bTitulo: { celular: "llP2bTituloCelular", compu: "llP2bTituloCompu" },
+  p3Titulo: { celular: "llP3TituloCelular", compu: "llP3TituloCompu" },
+  f2bTitulo: { celular: "llF2bTituloCelular", compu: "llF2bTituloCompu" },
+  f2cTitulo: { celular: "llF2cTituloCelular", compu: "llF2cTituloCompu" },
+  f5Titulo: { celular: "llF5TituloCelular", compu: "llF5TituloCompu" },
+  f5bTitulo: { celular: "llF5bTituloCelular", compu: "llF5bTituloCompu" },
+};
+
+/** El título y la línea de cada fallo (la línea sin lo que se dice de la lista, que va adelante). */
+const TEXTOS_DEL_FALLO: Readonly<Record<Fallo, { titulo: ClaveDeLaLlave | keyof typeof DE_APARATO; linea: ClaveDeLaLlave | null }>> = {
+  F1: { titulo: "llF1Titulo", linea: "llF1Linea" },
+  F2a: { titulo: "llF2aTitulo", linea: "llF2aLinea" },
+  F2b: { titulo: "f2bTitulo", linea: "llF2bLinea" },
+  F2c: { titulo: "f2cTitulo", linea: "llF2cLinea" },
+  F3: { titulo: "llF3Titulo", linea: "llF3Linea" },
+  "F3-incierto": { titulo: "llF3InciertoTitulo", linea: "llF3InciertoLinea" },
+  "F3-no-entro": { titulo: "llNoSePudoTitulo", linea: "llF3NoEntroLinea" },
+  F4a: { titulo: "llF4aTitulo", linea: "llF4aLinea" },
+  F4b: { titulo: "llF4bTitulo", linea: "llF4bLinea" },
+  "F4b-mes": { titulo: "llF4bMesTitulo", linea: "llF4bLinea" },
+  F4c: { titulo: "llF4cTitulo", linea: "llF4cLinea" },
+  F5: { titulo: "f5Titulo", linea: "llF5Linea" },
+  F5b: { titulo: "f5bTitulo", linea: "llF5bLinea" },
+  "F5b-perdida": { titulo: "f5bTitulo", linea: "llF5bPerdidaLinea" },
+  F6: { titulo: "llF6Titulo", linea: "llF6Linea" },
+  // F7 es P0a otra vez: su línea la dice la vista de P0a.
+  F7: { titulo: "llP0aTitulo", linea: "llErrOtraVez" },
+  F8: { titulo: "llF8Titulo", linea: "llF8Linea" },
+  ajeno: { titulo: "llAjenoTitulo", linea: "llAjenoLinea" },
+  "no-se-pudo": { titulo: "llNoSePudoTitulo", linea: "llNoSePudoLinea" },
+  apagada: { titulo: "llApagadaTitulo", linea: "llApagadaLinea" },
+  ayuda: { titulo: "llAyudaTitulo", linea: "llAyudaLinea" },
+  "sin-almacen": { titulo: "llSinAlmacenTitulo", linea: "llSinAlmacenLinea" },
+  "otra-cuenta": { titulo: "llOtraCuentaTitulo", linea: "llOtraCuentaLinea" },
+};
+
+/** El texto del botón de cada acción de un fallo. */
+const TEXTO_DE_LA_ACCION: Readonly<Record<Exclude<AccionDelFallo, "google">, ClaveDeLaLlave>> = {
+  "probar-de-nuevo": "llProbarDeNuevo",
+  preguntar: "llProbarDeNuevo",
+  "otra-forma": "llOtraForma",
+  cupon: "llUsarCupon",
+  "copiar-enlace": "llCopiarEnlace",
+  // Con el texto de cada aparato (Preparar este celular o esta compu): `vistaDelFallo` lo cambia.
+  "preparar-aparato": "llP0BotonCelular",
+  "volver-a-la-lista": "llVolverALaLista",
+};
+
+/**
+ * Cuánto falta, en palabras simples (unos segundos, un minuto, 3 minutos, 20 horas, 12 días), o null si ya no falta nada. Se lee una vez, al pintar:
+ * por eso nunca dice segundos exactos.
+ */
+export function tiempoQueFalta(faltaMs: number | undefined, idioma: Idioma): string | null {
+  if (faltaMs === undefined || !Number.isFinite(faltaMs) || faltaMs <= 0) return null;
+  const s = Math.ceil(faltaMs / 1000);
+  if (s < 50) return textoDeLaLlave("llTiempoSegundos", idioma);
+  if (s < 110) return textoDeLaLlave("llTiempoUnMinuto", idioma);
+  if (s < 90 * 60) return textoDeLaLlave("llTiempoMinutos", idioma).replace("{n}", String(Math.ceil(s / 60)));
+  if (s < 36 * 3600) return textoDeLaLlave("llTiempoHoras", idioma).replace("{n}", String(Math.ceil(s / 3600)));
+  return textoDeLaLlave("llTiempoDias", idioma).replace("{n}", String(Math.ceil(s / 86_400)));
+}
+
+/** El título y la línea de F4a con la causa de verdad: el tope que fue y, en los de la persona, cuánto falta. */
+function textosDelTope(tope: TopeDePreparar["que"] | undefined, faltaMs: number | undefined, idioma: Idioma): { titulo: ClaveDeLaLlave; linea: string } {
+  if (tope === "hora") return { titulo: "llF4aHoraTitulo", linea: textoDeLaLlave("llF4aHoraLinea", idioma) };
+  if (tope === "ip") return { titulo: "llF4aConexionTitulo", linea: textoDeLaLlave("llF4aConexionLinea", idioma) };
+  const tiempo = tiempoQueFalta(faltaMs, idioma);
+  const linea = tiempo === null ? textoDeLaLlave("llF4aLinea", idioma) : textoDeLaLlave("llF4aFalta", idioma).replace("{tiempo}", tiempo);
+  return { titulo: tope === "dia" ? "llF4aDiaTitulo" : tope === "30d" ? "llF4aMesTitulo" : "llF4aTitulo", linea };
+}
+
+/**
+ * La línea de F3-incierto (no se sabe si se selló): con cuánto falta para poder saberlo, si se sabe, y si no, que espere un
+ * momento. Siempre dice que no se va a sellar dos veces. La usan la pantalla y la línea de la página (`lineaSinResolver`).
+ */
+export function lineaDelIncierto(faltaMs: number | undefined, idioma: Idioma): string {
+  const tiempo = tiempoQueFalta(faltaMs, idioma);
+  return tiempo === null ? textoDeLaLlave("llF3InciertoLinea", idioma) : textoDeLaLlave("llF3InciertoFalta", idioma).replace("{tiempo}", tiempo);
+}
+
+/** Una hora corta (10:42) en el idioma de la página, o null si no se sabe. */
+function horaCorta(ms: number | undefined, idioma: Idioma): string | null {
+  if (ms === undefined || !Number.isFinite(ms)) return null;
+  try {
+    return new Date(ms).toLocaleTimeString(idioma === "es" ? "es-BO" : "en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  } catch {
+    return null;
+  }
+}
+
+/** La vista de una pantalla, en un idioma y para un celular o una compu. */
+export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeAparato): Vista {
+  const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlave(clave, idioma);
+  const deAparato = (clave: keyof typeof DE_APARATO): string => tx(DE_APARATO[clave]?.[aparato] ?? DE_APARATO[clave]?.celular ?? "llP0TituloCelular");
+  const base: Vista = { pantalla: pantalla.p, titulo: null, lineas: [], lista: null, google: null, principal: null, secundario: null, estado: null };
+  switch (pantalla.p) {
+    case "P0a":
+      // F7: el título de P0a con la línea de por qué, y el botón de Google con el propósito que hace falta.
+      if (pantalla.otraVez) return { ...vistaDelFallo("F7", false, undefined, undefined, tx, deAparato), google: pantalla.proposito };
+      // El título y la línea de P0a van en la cabeza del armazón (a la izquierda con dos columnas); P0a pinta su nota, su error y
+      // el botón de Google. Ahora no, solo en la oferta.
+      return { ...base, titulo: tx("llP0aTitulo"), lineas: [tx("llP0aLinea")], google: pantalla.proposito, secundario: pantalla.proposito === "crear" ? { accion: "ahora-no", texto: tx("llAhoraNo") } : null };
+    case "P0":
+      return { ...base, titulo: deAparato("p0Titulo"), lineas: [deAparato("p0Linea")], principal: { accion: "preparar", texto: deAparato("p0Boton") }, secundario: { accion: "ahora-no", texto: tx("llAhoraNo") } };
+    case "P2": {
+      const titulo = deAparato("p2Titulo");
+      if (pantalla.fase === "corre") return { ...base, titulo, lineas: [tx("llP2Linea")], principal: { accion: "seguir-creacion", texto: tx("llP2Ocupado"), ocupado: true, apagado: true } };
+      if (pantalla.fase === "casi-listo") return { ...base, titulo, lineas: [tx("llP2CasiListo")], principal: { accion: "volver-a-comprobar", texto: tx("llProbarDeNuevo") } };
+      if (pantalla.fase === "otra-pestana") return { ...base, pantalla: "P2-otra-pestana", titulo, lineas: [tx("llP2OtraPestana")], principal: { accion: "preparar", texto: tx("llProbarDeNuevo") } };
+      return { ...base, titulo, lineas: [tx("llP2Linea")], principal: { accion: "seguir-creacion", texto: tx("llProbarDeNuevo") } };
+    }
+    case "P2b":
+      return {
+        ...base,
+        titulo: deAparato("p2bTitulo"),
+        lineas: [tx("llP2bLinea")],
+        principal: { accion: "usar-llave", texto: tx("llP2bBoton"), ...(pantalla.corre ? { ocupado: true, apagado: true } : {}) },
+        secundario: { accion: "ahora-no", texto: tx("llAhoraNo") },
+      };
+    case "P3": {
+      const n = pantalla.sorteos;
+      const lineas = n === null || n < 1 ? [] : [n === 1 ? tx("llP3Sorteos1") : tx("llP3SorteosN").replace("{n}", String(n))];
+      const principal: Boton = pantalla.revision === "listo" ? { accion: "sellar", texto: tx("llSellarLaLista") } : { accion: "sellar", texto: tx("llRevisando"), ocupado: true, apagado: true };
+      return { ...base, titulo: deAparato("p3Titulo"), lineas, principal };
+    }
+    case "huerfana": {
+      const a = pantalla.aviso;
+      const lineas = [tx("llHuerfanaLinea").replace("{nombre}", a.nombreVisible)];
+      const hora = horaCorta(a.creada, idioma);
+      if (hora && a.fin) lineas.push(tx("llHuerfanaDetalle").replace("{hora}", hora).replace("{fin}", a.fin));
+      return { ...base, titulo: tx("llHuerfanaTitulo"), lineas, principal: { accion: "ya-la-borre", texto: tx("llHuerfanaBoton") } };
+    }
+    case "fallo": {
+      const v = vistaDelFallo(pantalla.fallo, pantalla.repetido, pantalla.copiado, pantalla.enlace, tx, deAparato);
+      // F4a con su causa y, si se sabe, cuánto falta.
+      if (pantalla.fallo === "F4a") {
+        const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);
+        return { ...v, titulo: tx(t.titulo), lineas: [`${tx("llNoSeSello")} ${t.linea}`] };
+      }
+      // F3-incierto con lo que falta para poder saberlo, en palabras simples.
+      return pantalla.fallo === "F3-incierto" && pantalla.faltaMs !== undefined ? { ...v, lineas: [lineaDelIncierto(pantalla.faltaMs, idioma)] } : v;
+    }
+    case "buscar":
+      if (pantalla.fase === "confirmar") return { ...base, pantalla: "buscar", titulo: tx("llP0aTitulo"), lineas: [tx("llP0aLinea")], google: "entrar" };
+      if (pantalla.fase === "corre") return { ...base, pantalla: "buscar", titulo: tx("llBuscando"), principal: { accion: "buscar-otra-vez", texto: tx("llBuscando"), ocupado: true, apagado: true } };
+      if (pantalla.fase === "sin-conexion")
+        return { ...base, pantalla: "buscar-sin-conexion", titulo: tx("llF3Titulo"), lineas: [tx("llF3Linea")], principal: { accion: "buscar-otra-vez", texto: tx("llProbarDeNuevo") } };
+      return { ...base, pantalla: "buscar-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
+    case "ya-no-usa":
+      if (pantalla.fase === "confirmar") return { ...base, pantalla: "ya-no-usa", titulo: tx("llYaNoUsoTitulo"), lineas: [tx("llYaNoUsoLinea")], google: "perdida" };
+      if (pantalla.fase === "sin-conexion")
+        return { ...base, pantalla: "ya-no-usa-sin-conexion", titulo: tx("llF3Titulo"), lineas: [tx("llF3Linea")], principal: { accion: "probar-de-nuevo", texto: tx("llProbarDeNuevo") } };
+      if (pantalla.fase === "ayuda")
+        return { ...base, pantalla: "ya-no-usa-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
+      return { ...base, pantalla: "ya-no-usa-hecho", titulo: tx("llYaNoUsoHecho"), principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
+  }
+}
+
+function vistaDelFallo(f: Fallo, repetido: boolean, copiado: boolean | undefined, enlace: string | undefined, tx: (c: ClaveDeLaLlave) => string, deAparato: (c: keyof typeof DE_APARATO) => string): Vista {
+  const def = FALLOS[f];
+  const textos = TEXTOS_DEL_FALLO[f];
+  const titulo = textos.titulo in DE_APARATO ? deAparato(textos.titulo as keyof typeof DE_APARATO) : tx(textos.titulo as ClaveDeLaLlave);
+  const linea = textos.linea ? tx(textos.linea) : "";
+  // Lo que se dice de la lista va primero cuando no se selló. Lo que no se sabe y lo que pudo quedar ya lo dice su línea.
+  const lineas = def.lista === "no-sellada" ? [`${tx("llNoSeSello")} ${linea}`.trim()] : [linea];
+  const accion = principalDelFallo(f, repetido);
+  const base: Vista = { pantalla: f, titulo, lineas, lista: def.lista, google: null, principal: null, secundario: null, estado: null };
+  if (accion === "google") return { ...base, google: "crear" };
+  const principal: Boton = { accion, texto: accion === "preparar-aparato" ? deAparato("p0Boton") : tx(TEXTO_DE_LA_ACCION[accion]) };
+  // Si al segundo seguido la principal pasó a Sellar de otra forma, lo de antes queda como acción de texto.
+  const antes = def.principal;
+  // F3-no-entro: Sellar de otra forma es la principal, y probar de nuevo con la llave queda de texto.
+  const secundario: Boton | null =
+    accion !== antes && antes !== "google"
+      ? { accion: antes, texto: tx(TEXTO_DE_LA_ACCION[antes]) }
+      : f === "F2a" || f === "F5b-perdida"
+        ? { accion: "otra-forma", texto: tx("llOtraForma") }
+        : f === "F3-no-entro"
+          ? { accion: "probar-de-nuevo", texto: tx("llProbarDeNuevo") }
+          : null;
+  // F2a: lo que pasó al copiar. Si no se pudo (el portapapeles de la app), el enlace a la vista para copiarlo a mano.
+  const estado = f !== "F2a" || copiado === undefined ? null : copiado ? tx("llEnlaceCopiado") : tx("llEnlaceNoCopiado").replace("{enlace}", enlace ?? "");
+  return { ...base, principal, secundario, estado };
+}

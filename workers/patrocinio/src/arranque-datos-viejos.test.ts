@@ -94,6 +94,23 @@ const EXPORTACION = {
   } as Record<string, Array<Record<string, unknown>>>,
 };
 
+/**
+ * Las columnas que el código nuevo suma a tablas de antes, con el valor con que aparecen en las filas que ya estaban: siempre
+ * nulo. `ordenes.reemplazada` la suma la venta. Una fila de antes sale en la exportación nueva con todas sus columnas y sus
+ * valores de siempre, más estas en nulo: nada se pierde ni cambia de valor. `uso.titular` y `derechos.pagador`, las de la llave
+ * de quien organiza (su propia lista, `COLUMNAS_DE_LLAVE`), están en la tabla pero salen en la exportación solo con la llave
+ * prendida o con filas suyas (`conLlave`): sin ella, la exportación es exactamente la de siempre.
+ */
+const COLUMNAS_SUMADAS: Record<string, Record<string, null>> = {
+  ordenes: { reemplazada: null },
+};
+const COLUMNAS_DE_LA_LLAVE: Record<string, Record<string, null>> = {
+  uso: { titular: null },
+  derechos: { pagador: null },
+};
+const conLasSumadas = (tabla: string, filas: Array<Record<string, unknown>>, conLlave = false) =>
+  filas.map((f) => ({ ...f, ...(COLUMNAS_SUMADAS[tabla] ?? {}), ...(conLlave ? (COLUMNAS_DE_LA_LLAVE[tabla] ?? {}) : {}) }));
+
 /** Un SQLite con el esquema de antes y la exportación cargada, como el objeto desplegado hoy. */
 function objetoDeAntes(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
@@ -117,18 +134,22 @@ describe("el arranque del objeto con la venta, sobre los datos del portero de an
     expect(columnas(db, "ordenes")).not.toContain("reemplazada");
   });
 
-  it("el constructor suma lo nuevo sin tocar una fila: cada tabla de antes sale igual en la exportación nueva", () => {
+  it("el constructor suma lo nuevo sin tocar una fila: cada tabla de antes sale igual en la exportación nueva, con las columnas nuevas en nulo", () => {
     const db = objetoDeAntes();
     const cupos = new Cupos(sqlDePrueba(db));
     const despues = cupos.exportar(true);
     for (const [tabla, filas] of Object.entries(EXPORTACION.tablas)) {
-      const esperadas = tabla === "ordenes" ? filas.map((f) => ({ ...f, reemplazada: null })) : filas;
-      expect(despues[tabla], tabla).toEqual(esperadas);
+      expect(despues[tabla], tabla).toEqual(conLasSumadas(tabla, filas));
     }
-    // Lo nuevo: las tres tablas, vacías, y las columnas que suman las compras y los reemplazos.
+    // Lo nuevo: las tres tablas, vacías, y las columnas que suman las compras, los reemplazos y la llave.
     for (const nueva of ["compras_qr", "compras_qr_ordenes", "compras_piloto", "compras_anulaciones"]) expect(despues[nueva], nueva).toEqual([]);
     expect(columnas(db, "ordenes")).toContain("reemplazada");
     expect(columnas(db, "compras_qr")).toContain("avisada");
+    expect(columnas(db, "uso")).toContain("titular");
+    expect(columnas(db, "derechos")).toContain("pagador");
+    // Las de la llave van en su lista aparte: ni falta nada, ni cierran la venta.
+    expect(cupos.columnasDeLlaveQueFaltan()).toEqual([]);
+    expect(cupos.columnasQueFaltan()).toEqual([]);
   });
 
   it("arrancar dos veces (un reinicio del objeto) no cambia nada ni falla", () => {
@@ -175,6 +196,32 @@ describe("el arranque del objeto con la venta, sobre los datos del portero de an
   });
 });
 
+describe("la llave de quien organiza sobre los datos del portero de antes", () => {
+  const PERSONA = `v1:${"7".repeat(64)}`;
+  const C = StrKey.encodeContract(Buffer.alloc(32, 9));
+  const LIM = { maxSellos: 20, maxSorteos: 20, topeGeneral: 80_000_000, reservaSorteo: 82_000, porSorteos: true };
+
+  it("una persona sella con sus derechos del portero y lo de antes no se mueve: el piso, los sorteos de cada G y su exportación", () => {
+    const sql = sqlDePrueba(objetoDeAntes());
+    const cupos = new Cupos(sql);
+    cupos.otorgar({ usuario: PERSONA, cuenta: null, origen: "gratis", ref: `llave-gratis:${PERSONA}`, sorteos: 3, dias: 60, pagador: "portero" }, T);
+    expect(cupos.reservar({ hash: hex("7"), cuenta: C, metodo: "seal", estimado: 900_000, vence: 1, ganadores: 1, titular: PERSONA }, T, LIM)).toMatchObject({ ok: true });
+    // Lo de antes, como estaba: el piso no ve los sorteos de la persona y las G tienen los suyos.
+    expect(cupos.prometido(T)).toEqual({ sorteos: 5, altas: 0 });
+    expect(cupos.quedan({ cuenta: ANA }, T).quedan).toBe(2);
+    expect(cupos.quedan({ cuenta: BETO }, T).quedan).toBe(3);
+    expect(cupos.quedan({ usuario: PERSONA }, T, "portero").quedan).toBe(2);
+    // Las filas de antes salen igual; las nuevas, aparte. Con filas de la llave, con sus dos columnas (en nulo en las de antes).
+    const despues = cupos.exportar(true);
+    expect(despues.derechos?.slice(0, 2)).toEqual(conLasSumadas("derechos", EXPORTACION.tablas.derechos ?? [], true));
+    expect(despues.uso?.slice(0, 1)).toEqual(conLasSumadas("uso", EXPORTACION.tablas.uso ?? [], true));
+    expect(despues.uso?.[1]).toMatchObject({ cuenta: C, titular: PERSONA });
+    // Y el gasto de las G sigue siendo el suyo: el sello de la persona va en la bolsa de la llave.
+    expect(cupos.gastoDeLaVentana(T)).toBe(824_000);
+    expect(cupos.gastoDeBolsa("sello", T)).toBe(900_000 + 82_000);
+  });
+});
+
 describe("el arranque del objeto con los pagos de premios y retiros, sobre los datos del portero de antes", () => {
   it("suma sus dos tablas vacías y cada tabla de antes sale igual en la exportación", () => {
     const db = objetoDeAntes();
@@ -185,8 +232,7 @@ describe("el arranque del objeto con los pagos de premios y retiros, sobre los d
     expect(uso.exportar()).toEqual({ pagos_portero: [], retiros_cobrados: [] });
     const despues = cupos.exportar(true);
     for (const [tabla, filas] of Object.entries(EXPORTACION.tablas)) {
-      const esperadas = tabla === "ordenes" ? filas.map((f) => ({ ...f, reemplazada: null })) : filas;
-      expect(despues[tabla], tabla).toEqual(esperadas);
+      expect(despues[tabla], tabla).toEqual(conLasSumadas(tabla, filas));
     }
     // La exportación del libro y los sellos no cambia: las tablas de los pagos van en la suya.
     expect(Object.keys(despues)).not.toContain("pagos_portero");

@@ -1,0 +1,45 @@
+/**
+ * La línea de un toque de Sellar que llegó antes que lo de la llave: qué está pasando, si hace falta otro toque, o que se sella como
+ * siempre. Va pegada debajo del botón, en su propio lugar: la línea de estado del sello (`#seal-status`) queda más abajo y en un
+ * celular no se ve desde el botón.
+ *
+ * De la puerta, sin dependencias: la escriben `src/ui/freeze.ts`, cuando todavía no bajó nada, y `src/ui/llave-sello.ts`. Los textos
+ * van acá por lo mismo: sin el módulo no hay de dónde leerlos. `espera.test.ts` los mira con las reglas de los demás.
+ */
+
+const ID = "llave-espera";
+
+export function textosDeLaEspera(): Record<"preparando" | "otraVez" | "comoSiempre", { es: string; en: string }> {
+  return {
+    preparando: { es: "Preparando tu desbloqueo. Un momento…", en: "Getting your unlock ready. One moment..." },
+    otraVez: { es: "Ya está. Tocá Sellar la lista otra vez.", en: "Ready. Tap Seal the list again." },
+    comoSiempre: { es: "No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.", en: "We couldn't get your unlock ready. Tap Seal the list to seal as usual." },
+  };
+}
+
+/** Escribe la línea debajo del botón de sellar, o la saca con null. */
+export function lineaDeLaEspera(cual: "preparando" | "otraVez" | "comoSiempre" | null, idioma: "es" | "en"): void {
+  let linea = document.getElementById(ID);
+  if (cual === null) {
+    linea?.remove();
+    return;
+  }
+  const boton = document.getElementById("btn-freeze");
+  if (!boton) return;
+  if (!linea) {
+    linea = document.createElement("p");
+    linea.id = ID;
+    linea.className = "txstatus";
+    linea.setAttribute("role", "status");
+    linea.style.display = "block";
+    (boton.closest(".sellar-acciones") ?? boton).after(linea);
+  }
+  linea.textContent = textosDeLaEspera()[cual][idioma];
+}
+
+/** Si la línea que se ve es esa. */
+export const diceLaEspera = (cual: "preparando" | "otraVez" | "comoSiempre"): boolean => {
+  const texto = document.getElementById(ID)?.textContent;
+  const t = textosDeLaEspera()[cual];
+  return !!texto && (texto === t.es || texto === t.en);
+};

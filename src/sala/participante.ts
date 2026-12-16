@@ -362,6 +362,7 @@ function bytesDeHex(hex: string): Uint8Array | null {
  * Los nombres que ve el celular en el orden en que entraron a la sala (por su número), que es el orden con el que la
  * pantalla sella. El celular los junta de a pedazos: su propio nombre lo pone apenas la sala lo acepta, antes de que el
  * sondeo traiga a quienes entraron un instante antes. La huella depende del orden, así que el de llegada no sirve.
+ * Van tal como se escribieron: la coma la resuelve `ganadoresDe`.
  */
 export function listaEnOrden(nombres: ReadonlyMap<number, string>): string[] {
   return [...nombres.entries()].sort((a, b) => a[0] - b[0]).map(([, nombre]) => nombre);
@@ -370,19 +371,31 @@ export function listaEnOrden(nombres: ReadonlyMap<number, string>): string[] {
 export type ResultadoPersonal = "te-toco" | "no-gano" | "lista-distinta";
 
 /**
+ * La lista que se selló, o `null` si la del celular no es esa. La pantalla lee cada nombre sin coma, sin punto y coma y sin
+ * tabulador (`revisarNombre`), y un nombre que llegó con coma de una página del celular de antes se lee igual acá. Una
+ * pantalla abierta desde antes de ese cambio selló los nombres tal cual (`tal`): el celular prueba también esa, y la huella
+ * dice cuál es.
+ */
+function listaSellada(nombres: string[], ronda: RondaViva): { lista: string[]; hash: Uint8Array; tal: boolean } | null {
+  for (const tal of [false, true]) {
+    const lista = canonicalList((tal ? nombres : nombres.map(sinSeparadores)).join("\n"));
+    if (lista.length < 2) continue;
+    const hash = listHash(lista);
+    if (Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") === ronda.listHash) return { lista, hash, tal };
+  }
+  return null;
+}
+
+/**
  * Quienes salieron, con el mismo select del protocolo, o `null` si la lista del celular (los nombres
  * que descifró de la sala, en el orden en que entraron) no es exactamente la que se selló — la huella
  * compartida lo comprueba. Si no cuadra, o la ronda está mal formada, no hay ganadores que mostrar:
  * la vista nunca inventa un resultado.
  */
 export function ganadoresDe(nombres: string[], ronda: RondaViva): string[] | null {
-  // La pantalla lee cada nombre sin coma, sin punto y coma y sin tabulador (`revisarNombre`) y sella esa lista. Un nombre que
-  // llegó con coma de una página del celular de antes se lee igual acá, o la lista del celular no sería la sellada.
-  const lista = canonicalList(nombres.map(sinSeparadores).join("\n"));
-  if (lista.length < 2) return null;
-  const hash = listHash(lista);
-  const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
-  if (hashHex !== ronda.listHash) return null;
+  const sellada = listaSellada(nombres, ronda);
+  if (!sellada) return null;
+  const { lista, hash } = sellada;
   const randomness = bytesDeHex(ronda.randomness);
   if (!randomness || ronda.k < 1 || ronda.k > lista.length) return null;
   let idx: number[];
@@ -402,5 +415,11 @@ export function resultadoPersonal(nombres: string[], ronda: RondaViva, miNombre:
   const ganadores = ganadoresDe(nombres, ronda);
   if (!ganadores) return "lista-distinta";
   const mios = claveDe(miNombre);
+  // Con la lista tal cual, un nombre con coma quedó cortado en la coma y pudo quedar junto con otro: ni quien lo escribió
+  // ni quien se llama como lo que quedó antes de la coma pueden saber si el nombre que salió es el suyo.
+  if (listaSellada(nombres, ronda)?.tal) {
+    const cortados = nombres.filter((n) => n.includes(",")).map((n) => claveDe(n.split(",")[0] ?? ""));
+    if (miNombre.includes(",") || cortados.includes(mios)) return "lista-distinta";
+  }
   return ganadores.some((g) => claveDe(g) === mios) ? "te-toco" : "no-gano";
 }

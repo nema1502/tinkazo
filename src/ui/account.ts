@@ -1,6 +1,7 @@
 import { avatar } from "../avatar";
 import { esc } from "../dom";
 import { type Lang, chooseLang, getLang, onLangChange, t } from "../i18n";
+import { hayCuentaGuardada } from "../llave/sin-resolver";
 import { accountUrl, hayModoOficial, network } from "../stellar/config";
 import { grifoApagado, grifoDisponible } from "../stellar/grifo";
 import { PACES, currentPace, paceSeconds, setPace, type Pace } from "../state";
@@ -411,6 +412,16 @@ function paceName(p: Pace): string {
   return t(p === "rapido" ? "paceFast" : p === "normal" ? "paceNormal" : "paceEpic");
 }
 
+/** Si este aparato guarda una cuenta de sellar de la llave de quien está adentro (detrás de `VITE_LLAVE`). Nunca lanza. */
+function esteAparatoSella(persona: string): boolean {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  try {
+    return hayCuentaGuardada(network.name === "mainnet" ? "mainnet" : "testnet", localStorage, persona);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Arma todo el contenido de la tarjeta. Se llama al abrir, cuando llega el
  * historial y cuando cambia el idioma: conserva dónde estaba el scroll y qué
@@ -493,6 +504,9 @@ function paint(s: Open): void {
     `<div class="acct-foot"><button type="button" class="acct-out" data-k="out">${SIGN_OUT}<span>${esc(t("acctSignOut"))}</span></button></div>`;
 
   const newBody = card.querySelector<HTMLElement>(".acct-body");
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): Sellás con este celular y sus aparatos. Sin
+  // una cuenta de sellar guardada en este aparato esa parte no sale, así que tampoco se baja.
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && newBody && esteAparatoSella(view.address)) void import("./llave-sello").then((m) => m.llaveEnElPanel(newBody)).catch(() => undefined);
   if (newBody) newBody.scrollTop = scroll;
   // El código de la tiendita: la cuenta, en QR, para mostrarla en el stand.
   const qr = card.querySelector<HTMLImageElement>("img.tienda-qr");

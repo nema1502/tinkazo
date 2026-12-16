@@ -18,6 +18,7 @@ import { type Dialogo, abrirDialogo, copiar, lineaDeEstado } from "./dialogo";
 import { type Acompanamiento, type PantallaDeCompra as PantallaDeLaLlama, acompanar, enPantalla } from "./llama-guia";
 import { avanceDeEtapa } from "./llama-guia-estado";
 import { pintarQr } from "./qr";
+import { avisarError } from "../errores/aviso";
 
 /**
  * La ventana Tu compra: pinta la pantalla que da la máquina de la compra con QR (`compra-qr-estado.ts`) y corre cada
@@ -336,6 +337,7 @@ function pintar(v: Ventana): void {
   if (p.id === "qr") vioElQr(v);
   const cambio = v.p?.id !== p.id;
   v.p = p;
+  if (cambio && p.linea) avisarError(p.linea.clave, "pagar", undefined, ".cq-card .llg-globo");
   v.d.card.dataset.pantalla = p.id;
   if (cambio) {
     v.masAbierto = false;

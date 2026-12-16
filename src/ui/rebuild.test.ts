@@ -50,6 +50,29 @@ describe("rearmar el comprobante", () => {
     expect(r).toEqual({ ok: false, motivo: "huella" });
   });
 
+  it("con la planilla de siempre, de apellido, coma y nombre, encuentra la lista que se selló sin las comas", async () => {
+    const sellada = ["Mamani Quispe Juan", "Mamani Quispe Rosa"];
+    const r = await rearmar(fila({ listHash: bytesToHex(listHash(sellada)), count: 2 }), "Mamani Quispe, Juan\nMamani Quispe, Rosa", BASE);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(sellada);
+  });
+
+  it("con la misma planilla, si quien selló dijo que no iban juntos, también la encuentra", async () => {
+    const texto = "Ana Quispe, Entregado\nBeto Rojas, Listo";
+    const r = await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(texto))), count: 2 }), texto, BASE);
+    expect(r.ok).toBe(true);
+  });
+
+  it("si a unos renglones se les dijo que sí y a otros que no, también la encuentra", async () => {
+    const texto = "Mamani Quispe, Juan\nMamani Quispe, Rosa\nAna Quispe, Entregado\nBeto Rojas, Listo";
+    const sellada = canonicalList("Mamani Quispe Juan\nMamani Quispe Rosa\nAna Quispe, Entregado\nBeto Rojas, Listo");
+    const r = await rearmar(fila({ listHash: bytesToHex(listHash(sellada)), count: sellada.length }), texto, BASE);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await decodeProof(r.url.slice(r.url.indexOf("#")))).names).toEqual(sellada);
+  });
+
   it("las líneas vacías y los espacios de más no rompen nada", async () => {
     const r = await rearmar(fila(), `  María Quispe  \n\nJorge Mamani\n  Lucía Flores\n\n`, BASE);
     expect(r.ok).toBe(true);

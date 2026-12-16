@@ -463,6 +463,8 @@ export interface DatosDeResumen {
   problemas: string[];
   /** Cada cuántas horas sale el resumen. */
   horas: number;
+  /** Si los errores de la gente se están leyendo (issue 525), en una línea. */
+  errores?: string;
 }
 
 /** El resumen: todo bien o no, con las cifras. Es la señal de vida del vigilante. */
@@ -482,7 +484,7 @@ export function mensajeDeResumen(a: DatosDeResumen, c: Contexto): Mensaje {
   }
   const cuando = a.horas === 24 ? "todos los días a las 8 de la mañana (hora de Bolivia)" : `cada ${a.horas} horas`;
   const vida = a.horas === 24 ? "Si un día no llega, el vigilante se cayó." : "Si deja de llegar a su hora, el vigilante se cayó.";
-  texto.push("", `Este resumen llega ${cuando}. Es la señal de vida del vigilante. ${vida}`, "", horaDeBolivia(c.ahora), PIE);
+  texto.push("", `Este resumen llega ${cuando}. Es la señal de vida del vigilante. ${vida}`, ...(a.errores ? ["", a.errores] : []), "", horaDeBolivia(c.ahora), PIE);
   return { asunto, texto: texto.join("\n") };
 }
 

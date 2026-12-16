@@ -22,6 +22,7 @@ import { montoConCentavos } from "../campana/formato";
 import { crearFilaViva } from "./fila-viva";
 import { type ManejadorDePagar, alCambiarDeIdioma, el, textoDePagos as tx } from "./panel-ganadores";
 import { premioDeLugarEn } from "./lugares-de-meta";
+import { avisarError } from "../errores/aviso";
 
 /**
  * "Pagar premio": el pago en USDC de quien organiza a quien ganó, armado acá y firmado en la billetera de quien organiza.
@@ -743,6 +744,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       msg.classList.toggle("bad", error);
       if (clave) escribirClave(clave, tx(clave, vars));
       else escribir("", "texto");
+      if (clave && error) avisarError(clave, "premio", undefined, msg);
     };
 
     /**

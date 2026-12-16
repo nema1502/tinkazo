@@ -713,6 +713,11 @@ export class UsoDePagos {
     return this.numero(`SELECT COUNT(*) AS n FROM pagos_portero WHERE estado IN ${EN_EL_AIRE}`);
   }
 
+  /** Cuántos hay en el aire creados después de `desde` (ms): uno más viejo, trabado, no cuenta como un pago en curso. */
+  enElAireDesde(desde: number): number {
+    return this.numero(`SELECT COUNT(*) AS n FROM pagos_portero WHERE estado IN ${EN_EL_AIRE} AND creado > ?`, desde);
+  }
+
   // ---------- la vigilancia ----------
 
   /**

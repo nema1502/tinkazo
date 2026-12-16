@@ -96,7 +96,7 @@ export function textoDelCupo(estado: EstadoDelPatrocinio | null, idioma: string,
  * red principal con el cobro por uso, `sin-sorteos` (402: a la cuenta no le quedan sorteos oficiales que alcancen) y
  * `sin-alta`, que no viene del Worker: lo dice el sitio antes de pedir la firma de una cuenta sin acceso al modo Oficial.
  */
-export type MotivoDelPortero = "cupo-cuenta" | "cupo-ip" | "fondo" | "apagado" | "cerrado" | "no-permitida" | "cuenta-ajena" | "origen" | "fallaria" | "fee-alta" | "rechazada" | "red" | "interno" | "sin-sorteos" | "sin-alta" | "desconocido";
+export type MotivoDelPortero = "cupo-cuenta" | "cupo-ip" | "fondo" | "apagado" | "cerrado" | "no-permitida" | "cuenta-ajena" | "origen" | "fallaria" | "fee-alta" | "rechazada" | "red" | "interno" | "sin-sorteos" | "sin-alta" | "solo-por-servicio" | "desconocido";
 
 /**
  * El portero no pagó. Lo que importa de su respuesta, sin el XDR ni la cuenta. `errorKey` lo traduce a
@@ -468,6 +468,9 @@ export function errorDeRespuesta(estado: number, cuerpo: unknown): ErrorPortero 
     // 402: a la cuenta no le quedan sorteos oficiales que alcancen (la red principal con el cobro por uso).
     "sin-sorteos": "sin-sorteos",
   };
+  // El sorteo de una lista sellada con la llave de quien organiza lo manda solo el servicio (detrás de VITE_LLAVE, apagada: el armado
+  // borra esta línea): `grabar-sorteo.ts` lo sigue por ahí.
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && motivo === "solo-por-servicio") return new ErrorPortero("solo-por-servicio", estado, extra);
   const m = (motivo && conocido[motivo]) || (estado === 502 ? "red" : estado >= 500 ? "interno" : "desconocido");
   return new ErrorPortero(m, estado, extra);
 }

@@ -12,7 +12,7 @@ import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
-import { type FinDeLaGrabacion, grabarElSorteo, loQueYaQuedo } from "./grabar-sorteo";
+import { esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo, loQueYaQuedo } from "./grabar-sorteo";
 import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
@@ -64,8 +64,10 @@ import { esListaDeEquipos, etiquetaConCuenta, etiquetaDe, hayEtiquetas, nombresD
 const selladaEsDeEquipos = (): boolean | undefined => (app.frozen ? esListaDeEquipos(app.frozen.names) : undefined);
 import { ponerNombresEnteros } from "../games/nombres-enteros";
 import { pagosActivos } from "../stellar/pagos-bandera";
-import { cobroPorUso } from "../stellar/cobro-oficial";
+import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
+import { avisarError } from "../errores/aviso";
+import { seSelloConLaLlave } from "../llave/sin-resolver";
 
 /**
  * Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). `pedidos`: cuántas veces se le pide a los
@@ -326,6 +328,7 @@ async function sortear(adelantado = false): Promise<void> {
               btn.textContent = accion.texto;
               status.className = "txstatus bad";
               status.textContent = t("drandDown");
+              avisarError("drandDown", "sortear", undefined, status);
               verError(status, accion);
             });
           } finally {
@@ -357,7 +360,9 @@ async function sortear(adelantado = false): Promise<void> {
       btn.classList.add("lista");
       btn.textContent = t("drawRetry");
       status.className = "txstatus bad";
-      status.textContent = t(e instanceof Error && e.message === "bad-signature" ? "badSig" : "drandDown");
+      const clave = e instanceof Error && e.message === "bad-signature" ? "badSig" : "drandDown";
+      status.textContent = t(clave);
+      avisarError(clave, "sortear", e, status);
       verError(status);
       return;
     }
@@ -477,10 +482,12 @@ async function sortear(adelantado = false): Promise<void> {
     // la grabación se iba a pedir al terminar el show, así que se pide ahora. Hasta el 16 de noviembre de 2026 ese
     // sorteo quedaba sin grabar, sin resultado a la vista y con un botón que no hacía nada.
     if (fijado && app.frozen === sello && app.drawn?.beacon === fijado.beacon) {
+      avisarError("SITIO-03", "show", e);
       try {
         reveal(names, fijado.winners, fijado.beacon, listHash);
       } catch (r) {
         console.warn("[tinkazo] el resultado no se pudo mostrar", r);
+        avisarError("SITIO-06", "resultado", r);
       }
       // El resultado ya está a la vista: si la grabación esperaba eso, ya puede salir.
       coronar();
@@ -620,7 +627,9 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
       // atrasado que no lo ve dejaría pasar la simulación, y sería otra firma del mismo sorteo.
       if (o.solo && espera.yaGrabado !== null) return { estado: "fallo", error: espera.yaGrabado };
       if (esDeOtraCuenta(g)) return { estado: "otra-cuenta" };
-      const no = await preguntarAntesDeGrabar(o.aPedido === true);
+      // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esa mitad): lo sellado con ella lo graba el servicio
+      // sin pedir ninguna firma, y no hay nada que preguntarle a la cuenta del proveedor. Si no se sabe quién lo selló, no se sigue.
+      const no = (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && (await loGrabaElServicio(g, caja)) ? null : await preguntarAntesDeGrabar(o.aPedido === true);
       if (no) return (primero ? await loQueYaQuedo(raffleId, g.winners) : null) ?? { estado: "fallo", error: no.error };
       return grabarElSorteo({
         raffleId,
@@ -658,6 +667,7 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
     else await alNoGuardar(g, fin.error, o, firmas);
   } catch (e) {
     console.warn("[tinkazo] no se pudo decir cómo terminó la grabación", e);
+    avisarError("SITIO-07", "resultado", e);
   }
 }
 
@@ -872,6 +882,8 @@ function alGuardar(g: PorGrabar, txHash: string | undefined): void {
 function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): void {
   console.error("[tinkazo] error grave: el sorteo grabado no coincide con el resultado de la pantalla", { esperados, grabados });
   contar("draw_failed", { network: network.name, error: errorContable("unknown") });
+  // Es lo más grave que puede pasar: sale siempre, también si la pantalla ya pasó a otro sorteo.
+  avisarError("grabNoCoincide", "resultado");
   anotarEnMisSorteos(g, { porGrabar: false, noCoincide: true });
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
@@ -885,6 +897,7 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   caja.dataset.grabacion = "no-coincide";
   caja.setAttribute("role", "alert");
   caja.textContent = t("grabNoCoincide");
+  avisarError("grabNoCoincide", "resultado", undefined, caja);
   // El reintento solo deja Guardar el sorteo encendido: acá ya no hay nada que guardar.
   const btn = $<HTMLButtonElement>("btn-draw");
   btn.disabled = true;
@@ -1013,6 +1026,7 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
   }
   esperas.delete(g.sello);
   if (!sigueEnPantalla(g)) {
+    avisarError(errorKey(error, { patrocinada: await cuentaPatrocinada() }), "sortear", error);
     anotarEnMisSorteos(g, { porGrabar: true });
     return;
   }
@@ -1027,6 +1041,8 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
   // ganador todavía en grande.
   caja.dataset.grabacion = recupera ? "recuperar" : "error";
   await escribirError(caja, error, "guardar");
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta línea): lo archivado tiene su texto.
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") await textoDeLaLlaveAlNoGuardar(caja, g, error);
   ofrecerGuardar();
   if (recupera) {
     await ofrecerRecuperacion(caja, recupera, g.beacon);
@@ -1040,6 +1056,58 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
   const segunda = (conSegunda ?? (await sePuedeSortearPagando(error))) ? accionDePagarConMiCuenta() : undefined;
   verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() }, segunda);
   if (segunda) ponerSegundaAccion(caja, segunda);
+}
+
+/**
+ * El texto propio del sorteo de una lista sellada con la llave que no se pudo guardar (`llave-grabar.ts`): lo archivado en la red, que
+ * el servicio no paga, se dice en palabras simples en lugar del de siempre. Nunca lanza: si no baja, queda el de siempre.
+ */
+async function textoDeLaLlaveAlNoGuardar(caja: HTMLElement, g: PorGrabar, error: unknown): Promise<void> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  if (!selladaConLlave(g.sello)) return;
+  try {
+    const texto = await (await import("./llave-grabar")).textoAlNoGuardar(error, getLang() === "en" ? "en" : "es");
+    if (!texto) return;
+    caja.textContent = texto;
+    avisarError("LLAVE-04", "sortear", error, caja);
+  } catch {
+    // Queda el texto de siempre.
+  }
+}
+
+/**
+ * Mientras el servicio graba el sorteo de una lista sellada con la llave (`llave-grabar.ts`): si pasa el primer minuto, la caja de la
+ * grabación suma una sola línea tranquila, sin contador de intentos (`llGrabarTarda`, por la puerta del módulo), y la línea se va
+ * cuando termina. Va como texto, así la pantalla grande, que repite el texto de la caja, la dice también. Nunca lanza.
+ */
+async function lineaSiTardaConLlave(g: PorGrabar, caja: HTMLElement): Promise<void> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  const raffleId = g.sello.raffleId;
+  if (raffleId === undefined || !selladaConLlave(g.sello)) return;
+  try {
+    const llave = await import("./llave-grabar");
+    let terminada = false;
+    let linea: ChildNode[] = [];
+    llave.escucharLaTardanza(raffleId, (tarda) => {
+      if (!tarda) {
+        terminada = true;
+        for (const n of linea) n.remove();
+        linea = [];
+        return;
+      }
+      void llave.textoDeLaTardanza(getLang() === "en" ? "en" : "es").then((texto) => {
+        // Una sola vez, y solo si la caja sigue diciendo que guarda este sorteo.
+        if (!texto || terminada || linea.length > 0 || !sigueEnPantalla(g) || caja.dataset.grabacion !== "guardando") return;
+        // El espacio va en el texto: la pantalla grande junta solo los textos de la caja, sin el salto, y sin él las frases se pegan.
+        linea = [document.createElement("br"), document.createTextNode(` ${texto}`)];
+        caja.append(...linea);
+      });
+    });
+  } catch {
+    // Sin la línea: la caja sigue en Guardando.
+  }
 }
 
 /**
@@ -1114,6 +1182,43 @@ function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string, tras
   const texto = t("onChain");
   a.textContent = (trasUnPunto ? texto.charAt(0).toUpperCase() + texto.slice(1) : texto) + " ↗";
   linea.appendChild(a);
+}
+
+/**
+ * Si este sorteo lo graba el servicio porque se selló con la llave de quien organiza (detrás de `VITE_LLAVE`). En un sorteo retomado
+ * del que nada en este navegador dice quién lo selló, lo dice la cadena (`grabar-sorteo.ts` lo deja anotado en la lista sellada). Si la
+ * cadena no contesta, lanza como un corte de la red: mientras no se sepa, no se afirma nada, no se abre ningún paso de la cuenta del
+ * proveedor ni se le pide una firma. Queda por guardar, con la línea calma, y se vuelve a probar solo (`alQuedarPorGuardar`).
+ */
+async function loGrabaElServicio(g: PorGrabar, caja: HTMLElement): Promise<boolean> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") || g.sello.raffleId === undefined) return false;
+  if (!selladaConLlave(g.sello)) {
+    // El sellado en esta página por el camino de siempre se sabe. Con otra cuenta (la billetera propia) la firma sirve igual.
+    if (!g.sello.retomada || !redPrincipalConPollar()) return false;
+    if (!(await esDeLaLlaveSegunLaRed(g.sello.raffleId))) return false;
+    g.sello.selladaConLlave = true;
+  }
+  void lineaSiTardaConLlave(g, caja);
+  return true;
+}
+
+/**
+ * Si la lista sellada se selló con la llave de quien organiza (detrás de `VITE_LLAVE`): lo dice la lista sellada de esta página o,
+ * en un sorteo retomado (después de recargar, o sellado en otra pestaña), lo que la llave anotó en este navegador o su fila de Mis
+ * sorteos (`seSelloConLaLlave` en `src/llave/sin-resolver.ts`). Quien organiza en el contrato es la cuenta del aparato, y el sorteo no pide su
+ * firma: no hay nada que la cuenta del proveedor tenga que tener lista ni acceso que mirarle. Nunca lanza.
+ */
+function selladaConLlave(sello: NonNullable<typeof app.frozen>): boolean {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  if (sello.selladaConLlave === true) return true;
+  if (sello.raffleId === undefined || !network.contractId) return false;
+  try {
+    return seSelloConLaLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId, String(sello.raffleId), Date.now(), localStorage);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1436,7 +1541,10 @@ function playGame(
         respaldo,
       )
       // Un error con el juego a medio armar: sin show, pero con ganador.
-      .catch(() => fin());
+      .catch((e: unknown) => {
+        avisarError("SITIO-03", "show", e);
+        fin();
+      });
     return;
   }
   respaldo();

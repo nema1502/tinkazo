@@ -36,6 +36,7 @@ import { esDeRed } from "../stellar/errores";
 import { CLASE_NO_CARGO, avisarQueNoCargo, soltarElCicloDeLaCuenta } from "./aviso-no-cargo";
 import { animarEntradaIngreso, animarSalidaIngreso } from "../estilos-atencion";
 import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
+import { avisarError } from "../errores/aviso";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -1297,6 +1298,12 @@ function spanDe(clase: string, texto: string): HTMLSpanElement {
   return s;
 }
 
+/** La salida reemplaza la frase del error: el código que la persona ya tenía a la vista (`errores/avisar.ts`) pasa al texto nuevo. */
+function pasarCodigo(de: Element, a: Element): void {
+  const codigo = de.getAttribute("data-codigo-de-error");
+  if (codigo) a.setAttribute("data-codigo-de-error", codigo);
+}
+
 /** Saca la salida que acompañaba al error de un formulario de ingreso. */
 function quitarSalida(err: HTMLElement): void {
   const caja = err.nextElementSibling;
@@ -1331,6 +1338,7 @@ function sumarSalidaAlAviso(aviso: HTMLElement, e: unknown, paso: PasoDelIngreso
     const linea = document.createElement("p");
     linea.className = "ingreso-salida-l";
     linea.textContent = lineaDeSalida(salida);
+    pasarCodigo(frase, linea);
     frase.replaceWith(titulo, linea);
     acciones.insertBefore(botonDeSalida(salida), acciones.lastElementChild);
   });
@@ -1342,7 +1350,9 @@ async function sumarSalidaAlError(err: HTMLElement, e: unknown, paso: PasoDelIng
   const salida = await salidaDe(e, paso, cerrarVentana);
   if (!salida || versionDe(err) !== version || err.hidden || !err.isConnected || session || sinCuentaElegido()) return;
   quitarSalida(err);
-  err.replaceChildren(spanDe("ingreso-salida-t", t(salida.titulo)), spanDe("ingreso-salida-l", lineaDeSalida(salida)));
+  const linea = spanDe("ingreso-salida-l", lineaDeSalida(salida));
+  pasarCodigo(err, linea);
+  err.replaceChildren(spanDe("ingreso-salida-t", t(salida.titulo)), linea);
   const caja = document.createElement("div");
   caja.className = "login-salida";
   caja.append(botonDeSalida(salida));
@@ -1425,7 +1435,8 @@ export async function openPicker(pedido: Pedido = {}): Promise<void> {
   abriendo = true;
   try {
     await abrirPicker(pedido);
-  } catch {
+  } catch (e) {
+    avisarError("loginAbrirFallo", "entrar", e, ".wallet-notice.bad p");
     // El navegador conserva los import fallidos durante esta carga: repetir el
     // mismo import no lo recupera aunque vuelva la red. Se usa la vuelta de
     // ingreso existente, con el borrador guardado y otro gesto para recargar.
@@ -1800,7 +1811,7 @@ function showModal(
       go.disabled = false;
       go.textContent = label;
       // El error de siempre, al instante. La salida se suma cuando contesta el chequeo de internet.
-      say(err, errorDeCodigo(e, "enviar"));
+      say(err, errorDeCodigo(e, "enviar", err));
       void sumarSalidaAlError(err, e, "enviar", shut);
     }
   }
@@ -1849,7 +1860,7 @@ function showModal(
       } catch (e) {
         go.disabled = false;
         go.textContent = t("loginCodeGo");
-        say(err, errorDeCodigo(e, "verificar"));
+        say(err, errorDeCodigo(e, "verificar", err));
         void sumarSalidaAlError(err, e, "verificar", shut);
         input.select();
       }
@@ -1869,7 +1880,7 @@ function showModal(
         await pollarWallet.sendEmailCode(mail);
         say(err, t("loginResent"), true);
       } catch (e) {
-        say(err, errorDeCodigo(e, "enviar"));
+        say(err, errorDeCodigo(e, "enviar", err));
         void sumarSalidaAlError(err, e, "enviar", shut);
       }
       again.disabled = false;
@@ -2090,17 +2101,22 @@ async function disconnect(): Promise<void> {
 async function walletErrorText(e: unknown, soloGoogle = false): Promise<string> {
   // El clasificador tampoco puede depender de que la descarga que falló vuelva a funcionar.
   const WALLET_ERRORS = await lite().then((w) => w.WALLET_ERRORS).catch(() => null);
-  if (!WALLET_ERRORS) return t("walletUnknown");
+  /** La frase, y el aviso con su misma clave. El código va en el aviso que se pinta enseguida. */
+  const decir = (clave: string): string => {
+    avisarError(clave, "entrar", e, ".wallet-notice.bad p");
+    return t(clave);
+  };
+  if (!WALLET_ERRORS) return decir("walletUnknown");
   const msg = e instanceof Error ? e.message : String(e);
   if (msg === WALLET_ERRORS.notInstalled) return t("freighterInstall");
   if (msg === WALLET_ERRORS.rejected) return t("walletRejected");
-  if (msg === WALLET_ERRORS.friendbot) return t("friendbotFailed");
+  if (msg === WALLET_ERRORS.friendbot) return decir("friendbotFailed");
   if (msg === WALLET_ERRORS.guestTestnetOnly) return t("guestTestnetOnly");
   // La ventana de Google que el navegador no dejó abrir, o que la persona cerró antes de entrar (wallet-pollar.ts).
-  if (msg === WALLET_ERRORS.popupBlocked) return t(soloGoogle ? "cuentaBloqueadaSoloGoogle" : "cuentaBloqueada");
+  if (msg === WALLET_ERRORS.popupBlocked) return decir(soloGoogle ? "cuentaBloqueadaSoloGoogle" : "cuentaBloqueada");
   if (msg === WALLET_ERRORS.popupClosed) return t("cuentaCerrada");
-  if (msg === WALLET_ERRORS.popupNoSession) return t(soloGoogle ? "cuentaSinSesionSoloGoogle" : "cuentaSinSesion");
-  return t(esDeRed(e) ? "loginConexion" : "walletUnknown");
+  if (msg === WALLET_ERRORS.popupNoSession) return decir(soloGoogle ? "cuentaSinSesionSoloGoogle" : "cuentaSinSesion");
+  return decir(esDeRed(e) ? "loginConexion" : "walletUnknown");
 }
 
 /**
