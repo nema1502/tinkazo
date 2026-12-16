@@ -27,7 +27,6 @@ const etiquetas = (): Map<string, string> =>
 
 const resumen = (): string => document.getElementById("sellar-resumen")?.textContent ?? "";
 const cuenta = (): string => document.getElementById("lista-cuenta")?.textContent ?? "";
-const sinCuenta = (): string => document.getElementById("sellar-sin-cuenta")?.textContent ?? "";
 const nota = (): HTMLElement => document.getElementById("lista-cuenta-nota") as HTMLElement;
 const cuadro = (): HTMLTextAreaElement => document.getElementById("ta") as HTMLTextAreaElement;
 
@@ -63,7 +62,7 @@ describe("la lista de los equipos con cupón", () => {
     p.setList([CONDORES, VICUNAS, ZORROS].join("\n"));
     expect(resumen()).toContain("3 equipos, 1 ganador");
     expect(resumen()).not.toContain("personas");
-    expect(cuenta()).toBe("Lista de 3 equipos");
+    expect(cuenta()).toBe("3 equipos");
   });
 
   it("el mismo resumen y la misma cuenta, en inglés", async () => {
@@ -73,14 +72,14 @@ describe("la lista de los equipos con cupón", () => {
     i.setLang("en");
     expect(resumen()).toContain("3 teams, 1 winner");
     expect(resumen()).not.toContain("people");
-    expect(cuenta()).toBe("List of 3 teams");
+    expect(cuenta()).toBe("3 teams");
   });
 
   it("con un solo equipo en el cuadro, la cuenta dice un equipo", async () => {
     const { p, e } = await montar();
     e.ponerEtiquetas(etiquetas());
     p.setList(CONDORES);
-    expect(cuenta()).toBe("Lista de 1 equipo");
+    expect(cuenta()).toBe("1 equipo");
   });
 
   it("con etiquetas de un sorteo anterior y una lista de personas, todo habla de personas", async () => {
@@ -89,7 +88,7 @@ describe("la lista de los equipos con cupón", () => {
     p.setList(["Ana", "Beto", "Carla"].join("\n"));
     expect(resumen()).toContain("3 personas, 1 ganador");
     expect(resumen()).not.toContain("equipo");
-    expect(cuenta()).toBe("Lista de 3 personas");
+    expect(cuenta()).toBe("3 nombres");
   });
 
   it("al pasar de la lista de equipos a otra de personas, la palabra cambia con el cuadro", async () => {
@@ -103,7 +102,7 @@ describe("la lista de los equipos con cupón", () => {
     ta.dispatchEvent(new Event("input", { bubbles: true }));
     expect(resumen()).toContain("2 personas");
     expect(resumen()).not.toContain("equipo");
-    expect(cuenta()).toBe("Lista de 2 personas");
+    expect(cuenta()).toBe("2 nombres");
   });
 
   it("una lista con un equipo y una persona suelta se cuenta como de personas", async () => {
@@ -111,43 +110,36 @@ describe("la lista de los equipos con cupón", () => {
     e.ponerEtiquetas(etiquetas());
     p.setList([CONDORES, "Beto"].join("\n"));
     expect(resumen()).toContain("2 personas");
-    expect(cuenta()).toBe("Lista de 2 personas");
+    expect(cuenta()).toBe("2 nombres");
   });
 
   it("los textos que se leen al apretar un botón también siguen al cuadro", async () => {
     const { p, e, i } = await montar();
     e.ponerEtiquetas(etiquetas());
     p.setList([CONDORES, VICUNAS].join("\n"));
-    // Lo que main.ts lee al entrar con la lista ya armada y al tocar Sellar sin cuenta.
-    expect(i.t("yaEntraste").replace("{n}", "2")).toBe("Ya entraste. Sellá tu lista de 2 equipos.");
-    expect(i.t("loginParaSellar").replace("{n}", "2")).toContain("lista de 2 equipos");
+    // Lo que main.ts lee al tocar la tecla sin cuenta, y lo que dice la propia tecla.
+    expect(i.t("loginParaSellar").replace("{n}", "2")).toBe("Entrá para sellar tus 2 equipos");
+    expect(document.getElementById("btn-freeze")?.textContent).toBe("Sellar los 2 equipos");
     p.setList(["Ana", "Beto"].join("\n"));
-    expect(i.t("yaEntraste").replace("{n}", "2")).toBe("Ya entraste. Sellá tu lista de 2 personas.");
+    expect(i.t("loginParaSellar").replace("{n}", "2")).toBe("Entrá para sellar tus 2 nombres");
+    expect(document.getElementById("btn-freeze")?.textContent).toBe("Sellar los 2 nombres");
   });
 });
 
 describe("lo que se lee junto al cuadro cuando la lista es de equipos", () => {
-  it("debajo del resumen ya no dice que la gente no necesita cuenta: cada equipo se anotó con la de su encargado", async () => {
+  it("los nombres se ven debajo, que el cuadro trae cuentas; con una lista de personas no se repiten", async () => {
     const { p, e } = await montar();
-    // Con una lista de personas, el texto de siempre.
+    const ficha = document.getElementById("sec-participants") as HTMLElement;
     p.setList(["Ana", "Beto"].join("\n"));
-    expect(sinCuenta()).toBe(T.es.sellarSinCuenta);
+    expect(ficha.classList.contains("con-equipos")).toBe(false);
     e.ponerEtiquetas(etiquetas());
     p.setList([CONDORES, VICUNAS].join("\n"));
-    expect(sinCuenta()).toBe("Cada equipo ya se anotó con la cuenta de su encargado.");
-    expect(sinCuenta()).not.toContain("no necesita");
-  });
-
-  it("el mismo cambio sigue al idioma y vuelve al de siempre con otra lista", async () => {
-    const { p, e, i } = await montar();
-    e.ponerEtiquetas(etiquetas());
-    p.setList([CONDORES, VICUNAS].join("\n"));
-    i.setLang("en");
-    expect(sinCuenta()).toBe("Each team already signed up with its lead's account.");
+    expect(ficha.classList.contains("con-equipos")).toBe(true);
+    expect(document.getElementById("names")?.childElementCount).toBe(2);
+    const hoja = readFileSync(join(process.cwd(), "src/ficha.css"), "utf8");
+    expect(hoja).toContain("#sec-participants:not(.con-equipos) .names { display: none; }");
     p.setList(["Ana", "Beto"].join("\n"));
-    expect(sinCuenta()).toBe(T.en.sellarSinCuenta);
-    i.setLang("es");
-    expect(sinCuenta()).toBe(T.es.sellarSinCuenta);
+    expect(ficha.classList.contains("con-equipos")).toBe(false);
   });
 
   it("cada cuenta ocupa un solo renglón del cuadro y una nota dice que cada renglón es un equipo", async () => {
@@ -197,7 +189,7 @@ describe("la lista de una campaña de empresa, con los nombres de las personas c
     expect(e.esListaDeEquipos([CONDORES, VICUNAS, ZORROS])).toBe(false);
     expect(resumen()).toContain("3 personas, 1 ganador");
     expect(resumen()).not.toContain("equipo");
-    expect(cuenta()).toBe("Lista de 3 personas");
+    expect(cuenta()).toBe("3 nombres");
     expect(i.T.es.sigLista).toBe("lista de {n} personas");
     i.setLang("en");
     expect(resumen()).toContain("3 people, 1 winner");
@@ -229,7 +221,7 @@ describe("la lista de una campaña de empresa, con los nombres de las personas c
     e.ponerEtiquetas(etiquetas(), "personas");
     e.ponerEtiquetas(etiquetas());
     p.setList([CONDORES, VICUNAS, ZORROS].join("\n"));
-    expect(cuenta()).toBe("Lista de 3 equipos");
+    expect(cuenta()).toBe("3 equipos");
     e.ponerEtiquetas(new Map());
     expect(e.esListaDeEquipos([CONDORES])).toBe(false);
   });

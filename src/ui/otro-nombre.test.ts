@@ -40,22 +40,23 @@ beforeEach(() => {
 });
 
 describe("el botón en el markup", () => {
-  it("va justo debajo del cuadro, es un botón blanco y nace escondido", async () => {
+  it("va en la esquina del cuadro, es un botón con solo su ícono y nace escondido", async () => {
     await montar();
     expect(ta().nextElementSibling).toBe(boton());
     expect(boton().type).toBe("button");
-    expect(boton().classList.contains("ghost")).toBe(true);
-    expect(boton().classList.contains("mini")).toBe(true);
+    expect(boton().classList.contains("solo-ico")).toBe(true);
     expect(boton().classList.contains("primary")).toBe(false);
     expect(/id="btn-otro-nombre"[^>]*\shidden/.test(pagina)).toBe(true);
   });
 
-  it("el más es un dibujo que el lector de pantalla no lee y el texto va en su span traducible", async () => {
+  it("el más es un dibujo, y el nombre va para el lector de pantalla y para el mouse, en los dos idiomas", async () => {
     await montar();
-    expect(boton().querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    const texto = boton().querySelector("span[data-i]");
-    expect(texto?.getAttribute("data-i")).toBe("otroNombre");
-    expect(texto?.textContent).toBe("Otro nombre");
+    expect(boton().dataset.ico).toBe("mas");
+    expect(boton().textContent).toBe("");
+    expect(boton().getAttribute("aria-label")).toBe("Otro nombre");
+    expect(boton().title).toBe("Otro nombre");
+    expect(boton().dataset.iAria).toBe("otroNombre");
+    expect(boton().dataset.iTitle).toBe("otroNombre");
   });
 });
 
@@ -102,7 +103,7 @@ describe("cuándo se ve", () => {
   });
 
   it("mide 48 px de alto, para el pulgar", () => {
-    expect(css).toMatch(/\.otro-nombre \{[^}]*min-height: 48px/);
+    expect(readFileSync(join(process.cwd(), "src/ficha.css"), "utf8")).toMatch(/\.solo-ico \{[^}]*height: 48px/);
   });
 });
 
@@ -145,7 +146,7 @@ describe("al tocarlo", () => {
     const antes = p.parseNames();
     boton().click();
     expect(p.parseNames()).toEqual(antes);
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 3 personas");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("3 nombres");
   });
 
   it("avisa con el input de siempre cuando suma el renglón, para que sigan el borrador y el resumen", async () => {

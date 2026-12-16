@@ -283,18 +283,17 @@ function haySesionGuardada(): boolean {
  * cuando abre en ese modo.
  */
 function cuentaEnElOtroModo(): NetworkName | null {
-  // Quien llegó con ganas de entrar (pasó de modo para entrar, o terminó la demo) viene a entrar acá: el aviso del otro
-  // modo le ponía el foco en "Ir a…" y lo mandaba de vuelta al modo del que venía.
+  // Quien llegó con ganas de entrar (pasó de modo para entrar, o terminó la demo) viene a entrar acá: la cabecera no le
+  // habla del modo del que venía.
   if (session || retomando || conectando || pidiendoEntrar) return null;
+  return modoConCuentaGuardada();
+}
+
+/** El otro modo, si en este navegador quedó una cuenta de él y se puede ir. */
+function modoConCuentaGuardada(): NetworkName | null {
   const destino: NetworkName = network.name === "mainnet" ? "testnet" : "mainnet";
   if (destino === "mainnet" && !hayModoOficial) return null;
   return hayCuentaGuardada(destino) ? destino : null;
-}
-
-/** El nombre visible del otro modo, con la frase de la cuenta abierta y la del botón para ir. */
-function textoDelOtroModo(destino: NetworkName): { linea: string; boton: string } {
-  const modo = t(modeNameKey(destino));
-  return { linea: t("cuentaOtroModo").replace("{modo}", modo), boton: t("cuentaOtroModoIr").replace("{modo}", modo) };
 }
 
 /** El navegador de una app, donde Google no deja entrar (src/navegador.ts). */
@@ -985,13 +984,9 @@ function applyGate(): void {
     if (!(sellar as HTMLButtonElement).disabled) refreshFreezeLabel();
   }
   // La línea que pedía entrar encima de "Pegar lista" ya no va: el botón de la cabecera y el de sellar lo piden. Queda
-  // solo para lo que pasa ahora: retomar la sesión, conectar, pedir el toque que el navegador exige... o decir en qué
-  // modo quedó la cuenta, con el botón para llegar hasta ella (nema1502/tinkazo#90).
-  const destino = !retomando && !conectando ? cuentaEnElOtroModo() : null;
-  // Con la puerta diciendo que la cuenta ya está abierta en el otro modo, la invitación de primera vez de abajo se
-  // contradice: la esconde styles.css con esta marca.
-  gate.classList.toggle("otro-modo", !!destino);
-  if (!locked || !(retomando || conectando || pidiendoEntrar || destino)) {
+  // solo para lo que pasa ahora: retomar la sesión, conectar o pedir el toque que el navegador exige.
+  // En qué otro modo quedó la cuenta ya no lo dice una línea acá: lo ofrece la ventana de entrar, con su botón (`irAlOtroModo`).
+  if (!locked || !(retomando || conectando || pidiendoEntrar)) {
     gate.style.display = "none";
     return;
   }
@@ -1006,12 +1001,9 @@ function applyGate(): void {
   const teniaElFoco = gate.contains(document.activeElement);
   gate.replaceChildren();
   const p = document.createElement("p");
-  // Retomando o conectando no se ofrece nada; y si la cuenta quedó abierta en el otro modo, la puerta lo dice en su
-  // línea: Entrar sigue primero, con el foco, y el botón para ir al otro modo queda segundo, como un enlace.
+  // Retomando o conectando no se ofrece nada.
   const ocupada = retomando || conectando;
-  p.textContent = destino
-    ? textoDelOtroModo(destino).linea
-    : t(retomando ? "gateRetomando" : conectando ? (cancelarEntrada ? "loginTerminando" : "connecting") : "cuentaPideGoogle");
+  p.textContent = t(retomando ? "gateRetomando" : conectando ? (cancelarEntrada ? "loginTerminando" : "connecting") : "cuentaPideGoogle");
   gate.appendChild(p);
   gate.classList.toggle("retomando", ocupada);
   // Terminando de entrar, lo único que se puede hacer es cancelar: le pide al SDK que pare y la puerta vuelve a como estaba.
@@ -1027,17 +1019,14 @@ function applyGate(): void {
     const ir = button(t("cuentaPideEntrar"), "ghost", () => void entrar());
     ir.type = "button";
     gate.appendChild(ir);
-    if (destino) {
-      // El segundo botón, secundario: lleva al otro modo, y la página de allá retoma la sesión sola.
-      const otro = document.createElement("button");
-      otro.type = "button";
-      otro.className = "enlace";
-      otro.textContent = textoDelOtroModo(destino).boton;
-      otro.addEventListener("click", () => void import("./modo-ui").then((m) => m.pasarAModo(destino)));
-      gate.appendChild(otro);
+    // Este botón va directo a Google, sin la ventana de entrar: los términos que se aceptan al entrar van con él.
+    if (network.name === "mainnet") {
+      const terminos = document.createElement("p");
+      terminos.className = "login-terminos";
+      terminos.innerHTML = t("entrarTerminos");
+      gate.appendChild(terminos);
     }
-    // Con la cuenta en el otro modo, Entrar toma el foco si nadie lo tiene: es lo primero que se ofrece.
-    if (teniaElFoco || (destino && sinFoco())) ir.focus({ preventScroll: true });
+    if (teniaElFoco) ir.focus({ preventScroll: true });
   }
   gate.style.display = "";
 }
@@ -1478,7 +1467,7 @@ async function abrirPicker(pedido: Pedido): Promise<void> {
   } else {
     options.push({
       label: t("loginWallet"),
-      small: `Varial, ${t("loginInstall")} ↗`,
+      small: `Varial, ${t("loginInstall")}`,
       hint: t("freighterInstall"),
       icon: "wallet",
       pick: null,
@@ -1492,7 +1481,7 @@ async function abrirPicker(pedido: Pedido): Promise<void> {
   // El correo también es de Pollar: va solo si Pollar está configurado. En Oficial no hay cuenta de prueba: va el enlace
   // chico para practicar en Prueba.
   const recordadas = await formasRecordadas(w, pollar, conFreighter);
-  showModal(options, pollar, pedido, { practicar: await sePuedePracticar(), recordadas });
+  showModal(options, pollar, pedido, { practicar: await sePuedePracticar(), recordadas, otroModo: modoConCuentaGuardada() });
 }
 
 /** Una forma de entrar que no es Google: la que se pliega detrás de Otras formas de entrar. */
@@ -1522,8 +1511,10 @@ async function formasRecordadas(w: LiteModule, pollar: boolean, conFreighter: bo
 
 /** Lo que la ventana de ingreso suma debajo de las formas de entrar. */
 interface ExtrasDeLaVentana {
-  /** El enlace chico Practicar sin cuenta (solo en Oficial, `sePuedePracticar`). */
+  /** El botón Sortear en Prueba (solo en Oficial, `sePuedePracticar`). */
   practicar: boolean;
+  /** El otro modo, si la cuenta quedó abierta ahí: se ofrece ir. */
+  otroModo?: NetworkName | null;
   /** Lo que este navegador ya usa: queda a la vista aunque Google vaya primero (`formasRecordadas`). */
   recordadas: Set<FormaRecordable>;
 }
@@ -1570,8 +1561,7 @@ function showModal(
   const foot = document.createElement("div");
   foot.className = "login-foot";
   foot.innerHTML =
-    `<span class="login-by">${SHIELD}${esc(t("loginProtected"))} <b>Pollar</b></span>` +
-    `<details><summary>${esc(t("loginWhoKey"))}</summary><p>${esc(t("byPollar"))}</p></details>`;
+    `<details><summary><span class="login-by">${SHIELD}${esc(t("loginProtected"))} <b>Pollar</b></span></summary><p>${esc(t("byPollar"))}</p></details>`;
 
   card.append(close, body, foot);
   back.appendChild(card);
@@ -1585,9 +1575,12 @@ function showModal(
     h.innerHTML = `<span class="login-logo">${LLAMA}</span>`;
     const h3 = document.createElement("h3");
     h3.textContent = title;
-    const p = document.createElement("p");
-    p.append(...lead);
-    h.append(h3, p);
+    h.append(h3);
+    if (lead.length) {
+      const p = document.createElement("p");
+      p.append(...lead);
+      h.append(p);
+    }
     body.appendChild(h);
   }
 
@@ -1620,12 +1613,21 @@ function showModal(
    */
   function home(mail = "", otrasAbiertas = pedido.otras === true): void {
     body.replaceChildren();
-    head("Tinkazo", [pedido.motivo ?? t("loginTitle")]);
+    head(pedido.motivo ?? t("loginTitle"), []);
     const conGoogle = options.find((o) => o.pick === "google");
     const otras = options.filter((o) => o !== conGoogle);
     if (conGoogle && !enNavegadorDeApp()) googlePrimero(conGoogle, otras, mail, otrasAbiertas);
     else comoAntes(conGoogle, otras, mail);
-    if (extras.practicar) body.appendChild(practicarSinCuenta());
+    // Los términos se aceptan una sola vez, acá: debajo del botón de Google o, sin él, al final. En Prueba no hay nada que aceptar.
+    if (network.name === "mainnet") {
+      const terminos = document.createElement("p");
+      terminos.className = "login-terminos";
+      terminos.innerHTML = t("entrarTerminos");
+      const google = body.querySelector(".login-google");
+      if (google) google.after(terminos);
+      else body.appendChild(terminos);
+    }
+    if (extras.practicar || extras.otroModo) body.appendChild(irAlOtroModo());
   }
 
   /** Google a la vista, lo que ya se usa debajo y el resto detrás de Otras formas de entrar. */
@@ -1729,15 +1731,22 @@ function showModal(
     return fila;
   }
 
-  /** El enlace chico de Oficial: pasa a Prueba y entra solo con la cuenta de prueba, con la lista que se estaba armando. */
-  function practicarSinCuenta(): HTMLElement {
+  /**
+   * La salida de quien no quiere entrar acá: en Oficial, Sortear en Prueba, y en Prueba con la cuenta abierta en Oficial, Ir a
+   * Oficial. Un botón secundario del ancho de los de arriba. Si la cuenta de Prueba ya existe se va a ella, y si no, Prueba
+   * abre con la cuenta de prueba.
+   */
+  function irAlOtroModo(): HTMLElement {
     const fila = document.createElement("p");
     fila.className = "login-practicar";
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "login-link";
-    b.textContent = t("loginPracticar");
-    b.addEventListener("click", () => irAPracticar(shut));
+    const aPrueba = network.name === "mainnet";
+    b.className = "login-modo";
+    b.dataset.ico = aPrueba ? "ver" : "oficial";
+    b.textContent = aPrueba ? t("loginPracticar") : t("cuentaOtroModoIr").replace("{modo}", t("netMain"));
+    const destino = extras.otroModo;
+    b.addEventListener("click", () => (destino ? void import("./modo-ui").then((m) => m.pasarAModo(destino)) : irAPracticar(shut)));
     fila.appendChild(b);
     return fila;
   }
@@ -2035,7 +2044,7 @@ async function afterConnect(
   // La red va con la entrada: Google en Prueba y Google en Oficial se suman por separado (issue #83).
   contarEntradaConRed(pick === "guest" ? "test" : pick === "freighter" ? "freighter" : wallet.label === "Email" ? "email" : "google", network.name);
   // Con `?grifo=0` la cuenta de prueba nace vacía: no se dice que tiene fondos.
-  if (wallet.kind === "guest") notice(t(grifoApagado ? "guestReadyOff" : "guestReady"), false);
+  if (wallet.kind === "guest") notice(t(grifoApagado ? "guestReadyOff" : "guestReady"), false, undefined, true, undefined, grifoApagado);
   // El diálogo no se cierra hasta saber si la cuenta puede pagar. Cerrarlo y
   // dejar el aviso más abajo en la página hacía que nadie lo viera: la
   // persona seguía con su lista y se enteraba recién al intentar sellar.
@@ -2123,15 +2132,13 @@ async function walletErrorText(e: unknown, soloGoogle = false): Promise<string> 
  * El aviso de error persiste con una acción y un cierre explícito; con la
  * ventana de ingreso abierta se dibuja dentro de su tarjeta, sin tapar la X.
  *
- * El de que algo salió bien ("Cuenta de prueba lista…") va dentro de la página,
- * arriba de la lista, donde estaba el botón para entrar, así que no tapa nada:
- * flotando abajo tapaba "Entendido" en el celular y el cuadro de la lista en
- * escritorio, justo al entrar (evaluación crítica de experiencia, hallazgo 4).
- * Sin la lista a la vista, va debajo de la cabecera. Se va con el primer toque
- * o tecla, después de que el toque llegó a su botón (si la página se moviera
- * antes, el toque caería en otro lado), o a los diez segundos.
+ * El de que algo salió bien ("Cuenta de prueba lista") se arma arriba de la lista, pero en la herramienta flota un momento
+ * abajo, encima de todo y sin recibir toques (ficha.css): no empuja la pantalla ni tapa la cabecera, donde se ve el modo. Se va
+ * con el primer toque o tecla, después de que el toque llegó a su botón (si la página se moviera antes, el toque caería en otro
+ * lado), o a los cuatro segundos. Con `seQueda` (avisa un problema, como la cuenta de prueba sin saldo) no se va solo: solo con
+ * el primer toque o tecla.
  */
-function notice(text: string, bad: boolean, reintentar?: () => void, otraVia = true, rotuloDeReintento?: string): HTMLElement {
+function notice(text: string, bad: boolean, reintentar?: () => void, otraVia = true, rotuloDeReintento?: string, seQueda = false): HTMLElement {
   document.querySelector(".wallet-notice")?.remove();
   const el = document.createElement("div");
   el.className = `wallet-notice${bad ? " bad" : " arriba"}`;
@@ -2178,7 +2185,7 @@ function notice(text: string, bad: boolean, reintentar?: () => void, otraVia = t
     document.removeEventListener("keydown", irse);
     el.remove();
   };
-  const reloj = setTimeout(irse, 10000);
+  const reloj = seQueda ? undefined : setTimeout(irse, 4000);
   // Desde el próximo toque: el que abrió la sesión ya pasó.
   setTimeout(() => {
     if (!el.isConnected) return;

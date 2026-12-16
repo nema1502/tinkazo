@@ -42,7 +42,7 @@ describe("la leyenda de la estrella del selector", () => {
     // jsdom 26 entiende :has() en querySelector, así que se prueba el selector de verdad y no solo su texto.
     // Lo que no mide es el dibujo (la hoja no se aplica en jsdom): eso lo mira el auditor de interfaz en el navegador.
     const armar = (conEstrella: boolean) => {
-      const leyenda = /<p class="note rec-leyenda"[\s\S]*?<\/p>/.exec(html)![0];
+      const leyenda = /<p class="note rec-leyenda[^"]*"[\s\S]*?<\/p>/.exec(html)![0];
       document.body.innerHTML =
         `<section id="sec-frozen"><p id="pick-label">Juego</p>${leyenda}` +
         `<div id="gamepick"><button><span>Carrera</span>${conEstrella ? '<em class="rec-tag" aria-label="Recomendado">★</em>' : ""}</button></div></section>`;

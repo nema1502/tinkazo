@@ -7,9 +7,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * La sesión se guarda por red: quien ya entró en Oficial y llega a Prueba sin
  * sesión (una pestaña nueva, un cupón, el celular de un equipo) ve "Entrar"
  * como si no hubiera entrado nunca. Si no hay sesión en este modo pero queda
- * cuenta guardada del otro, la puerta del sorteo lo dice en su línea: Entrar
- * sigue primero y con el foco, y el botón para ir al otro modo va segundo. La
- * cabecera abre la entrada, como siempre.
+ * cuenta guardada del otro, la ventana de entrar lo ofrece con un botón debajo
+ * de Google: Ir a Oficial, o Sortear en Prueba. Desde el 16 de diciembre de 2026
+ * la ficha ya no lo dice con una línea arriba de la lista. La cabecera abre la
+ * entrada, como siempre.
  *
  * Solo se lee si existe la marca: nunca se abre acá la sesión de la otra red.
  */
@@ -119,46 +120,39 @@ const conMarcaDelOtroModo = (): void => {
   localStorage.setItem("tinkazo.pollar.intent.mainnet", "google");
 };
 
-describe("la puerta del sorteo con la cuenta abierta en el otro modo", () => {
-  it("en Prueba con la cuenta de Oficial guardada, dice dónde está, con Entrar primero y con el foco", async () => {
+/** La ventana de entrar, abierta desde el chip de la cabecera: el botón para ir al otro modo, si lo hay. */
+async function ventanaDesdeElChip(): Promise<HTMLButtonElement | null> {
+  document.querySelector<HTMLButtonElement>('#wallet-box [data-estado="fuera"]')?.click();
+  await vi.waitFor(() => expect(document.querySelector(".modal-card.login")).not.toBeNull());
+  return document.querySelector<HTMLButtonElement>(".modal-card.login .login-modo");
+}
+
+describe("la cuenta abierta en el otro modo: la ofrece la ventana de entrar, no una línea en la ficha", () => {
+  it("en Prueba con la cuenta de Oficial guardada, la ficha no dice nada y la ventana ofrece Ir a Oficial", async () => {
     conMarcaDelOtroModo();
     const { t } = await alAbrir();
-    const p = puerta();
-    expect(p.texto).toContain(t("cuentaOtroModo").replace("{modo}", t("netMain")));
-    expect(p.botones).toEqual([t("cuentaPideEntrar"), t("cuentaOtroModoIr").replace("{modo}", t("netMain"))]);
-    expect(document.activeElement?.textContent).toBe(t("cuentaPideEntrar"));
-  });
-
-  it("en Prueba con la cuenta de Oficial guardada, el segundo botón es secundario y manda a Oficial", async () => {
-    conMarcaDelOtroModo();
-    await alAbrir();
-    const segundo = document.querySelectorAll<HTMLButtonElement>("#gate button")[1];
-    expect(segundo?.className).toBe("enlace");
-    segundo?.click();
+    expect(puerta().texto).toBe("");
+    expect(puerta().botones).toEqual([]);
+    const ir = await ventanaDesdeElChip();
+    expect(ir?.textContent).toBe(t("cuentaOtroModoIr").replace("{modo}", t("netMain")));
+    ir?.click();
     await vi.waitFor(() => expect(h.pasar).toHaveBeenCalledWith("mainnet"));
   });
 
   it("también vale la marca de sesión guardada del otro modo, sin importar de qué vía era", async () => {
     localStorage.setItem("tinkazo.session.kind.mainnet", "guest");
     const { t } = await alAbrir();
-    expect(puerta().texto).toContain(t("cuentaOtroModo").replace("{modo}", t("netMain")));
+    expect((await ventanaDesdeElChip())?.textContent).toBe(t("cuentaOtroModoIr").replace("{modo}", t("netMain")));
   });
 
-  it("en Oficial con la cuenta de Prueba guardada, dice dónde está, con Entrar primero y con el foco", async () => {
+  it("en Oficial con la cuenta de Prueba guardada, la ventana ofrece Sortear en Prueba, que manda de vuelta a Prueba", async () => {
     h.red = "mainnet";
     localStorage.setItem("tinkazo.session.kind.testnet", "guest");
     const { t } = await alAbrir();
-    const p = puerta();
-    expect(p.texto).toContain(t("cuentaOtroModo").replace("{modo}", t("netTest")));
-    expect(p.botones).toEqual([t("cuentaPideEntrar"), t("cuentaOtroModoIr").replace("{modo}", t("netTest"))]);
-    expect(document.activeElement?.textContent).toBe(t("cuentaPideEntrar"));
-  });
-
-  it("en Oficial con la cuenta de Prueba guardada, el segundo botón manda de vuelta a Prueba", async () => {
-    h.red = "mainnet";
-    localStorage.setItem("tinkazo.session.kind.testnet", "guest");
-    await alAbrir();
-    document.querySelectorAll<HTMLButtonElement>("#gate button")[1]?.click();
+    expect(puerta().texto).toBe("");
+    const ir = await ventanaDesdeElChip();
+    expect(ir?.textContent).toBe(t("loginPracticar"));
+    ir?.click();
     await vi.waitFor(() => expect(h.pasar).toHaveBeenCalledWith("testnet"));
   });
 
@@ -176,6 +170,15 @@ describe("la puerta del sorteo con la cuenta abierta en el otro modo", () => {
     expect(chip().texto).not.toContain(t("netTest"));
   });
 
+  it("en Oficial, la puerta que va directo a Google lleva los términos que se aceptan al entrar", async () => {
+    h.red = "mainnet";
+    h.pollar = true;
+    const { ui, t } = await alAbrir();
+    ui.pedirEntrar();
+    await vi.waitFor(() => expect(puerta().botones).toEqual([t("cuentaPideEntrar")]));
+    expect(document.querySelector("#gate .login-terminos a")?.getAttribute("href")).toBe("/terminos.html");
+  });
+
   it("sin cuenta guardada en el otro modo, la puerta no aparece y la cabecera pide entrar, como siempre", async () => {
     const { t } = await alAbrir();
     expect(puerta().texto).toBe("");
@@ -183,15 +186,9 @@ describe("la puerta del sorteo con la cuenta abierta en el otro modo", () => {
     expect(chip().texto).toContain(t("cuentaEntrar"));
   });
 
-  it("con la cuenta en el otro modo, la puerta lleva la marca que esconde la invitación de primera vez", async () => {
-    conMarcaDelOtroModo();
+  it("sin cuenta en el otro modo, la ventana no ofrece ir a ninguno", async () => {
     await alAbrir();
-    expect(document.getElementById("gate")?.classList.contains("otro-modo")).toBe(true);
-  });
-
-  it("sin cuenta en el otro modo, la puerta no lleva esa marca y la invitación sigue como siempre", async () => {
-    await alAbrir();
-    expect(document.getElementById("gate")?.classList.contains("otro-modo")).toBe(false);
+    expect(await ventanaDesdeElChip()).toBeNull();
   });
 
   it("sin modo Oficial para ofrecer, la puerta y la cabecera se quedan como siempre", async () => {
@@ -262,19 +259,18 @@ describe("la cabecera con la cuenta abierta en el otro modo", () => {
     expect(h.pasar).not.toHaveBeenCalled();
   });
 
-  it("en los dos idiomas, la puerta dice dónde está la cuenta con Entrar primero", async () => {
+  it("en los dos idiomas, la ventana ofrece ir al modo donde quedó la cuenta", async () => {
     conMarcaDelOtroModo();
     await alAbrir();
     // En español (el de la carga).
-    expect(puerta().texto).toContain("Tu cuenta está abierta en el modo Oficial.");
-    expect(puerta().botones).toEqual(["Entrar con Google", "Ir a Oficial"]);
+    expect((await ventanaDesdeElChip())?.textContent).toBe("Ir a Oficial");
     // En inglés, la página se repinta entera.
     vi.resetModules();
     document.body.innerHTML = `<div><div id="gate"></div></div><div id="wallet-box"></div><div id="fund-box"></div><button id="btn-freeze"></button><div id="cuenta-aviso"></div><section id="sec-history"></section>`;
     const i18n = await import("../i18n");
     i18n.setLang("en");
     await alAbrir();
-    expect(puerta().texto).toContain("Your account is open in Live.");
-    expect(puerta().botones).toEqual(["Sign in with Google", "Go to Live"]);
+    expect((await ventanaDesdeElChip())?.textContent).toBe("Go to Live");
   });
+
 });

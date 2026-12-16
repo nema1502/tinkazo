@@ -315,48 +315,6 @@ const sinScrollX = async (page) => Number(await page.eval("document.documentElem
 /** Ninguna tarjeta ni fila del resultado trae la marca de la línea sellada («(2/3)»: es interna, para sellar). */
 const sinMarcaDeLinea = (nombres) => nombres.every((t) => !/\(\d+\s*\/\s*\d+\)/.test(t));
 
-/** La frase de la barra entra en su caja: ni cortada a lo ancho ni a lo alto (con reparto vale hasta dos renglones). */
-const barraEntra = (page) =>
-  page.eval(`(() => {
-    const el = document.getElementById('sig-paso');
-    if (!el) return 'no esta';
-    const entra = el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1;
-    return entra ? 'entra' : 'ancho ' + el.scrollWidth + '/' + el.clientWidth + ' alto ' + el.scrollHeight + '/' + el.clientHeight;
-  })()`);
-
-/** El aire entre el botón de más de un turno y el pliegue de opciones, en píxeles (u oculto si no se ve). */
-const aireBotonEnlace = (page) =>
-  page.eval(`(() => {
-    const b = document.getElementById('btn-varias');
-    const s = document.getElementById('mas-opciones');
-    if (!b || !s) return 'falta';
-    if (getComputedStyle(b).display === 'none') return 'oculto';
-    return String(Math.round(s.getBoundingClientRect().top - b.getBoundingClientRect().bottom));
-  })()`);
-
-/**
- * Las medidas del botón de más de un turno, su panel y el pliegue de opciones, en coordenadas de la página (no se
- * mueven si la página se desplaza): el borde de abajo del botón, el de arriba del panel, el alto del panel y el
- * borde de arriba del pliegue. El panel cerrado da null.
- */
-const medidasDelPanel = async (page) =>
-  JSON.parse(
-    await page.eval(`JSON.stringify((() => {
-      const y = (el) => el.getBoundingClientRect().top + scrollY;
-      const b = document.getElementById('btn-varias');
-      const p = document.getElementById('varias-panel');
-      const s = document.getElementById('mas-opciones');
-      if (!b || !p || !s) return null;
-      const abierto = getComputedStyle(p).display !== 'none';
-      return {
-        botonAbajo: b.getBoundingClientRect().bottom + scrollY,
-        panelArriba: abierto ? y(p) : null,
-        panelAlto: abierto ? p.getBoundingClientRect().height : null,
-        enlaceArriba: y(s),
-      };
-    })())`),
-  );
-
 /**
  * Cuántos rectángulos da un rango sobre cada palabra de los elementos que elige el selector: una palabra partida
  * entre dos renglones da dos. Devuelve las palabras partidas, como «Valeria (2)». El texto se recorre nodo por
@@ -899,10 +857,6 @@ async function casoC(browser, vista, tema, ctx) {
     const dice = [cuentas.cuadro, cuentas.resumen, cuentas.barra].filter((t) => /4 personas/i.test(t) && /7 participaciones/i.test(t));
     check(`${quien}: la cuenta dice 4 personas, 7 participaciones`, dice.length >= 2, [cuentas.cuadro, cuentas.resumen].map((t) => `"${t.trim().slice(0, 60)}"`).join(" / "));
     checkCuentasCoinciden(quien, cuentas);
-    if (vista.movil) {
-      const barraC = await barraEntra(page);
-      check(`${quien}: la frase de la barra entra en su caja`, barraC === "entra", barraC);
-    }
     await page.screenshot(join(outDir, `c-repartida-${vista.etiqueta}-${tema}.png`));
 
     await ponerGanadores(page, 3);
@@ -1006,26 +960,13 @@ async function casoD(browser, vista, tema, ctx) {
     await escribirLista(page, "Ana Quispe\nBeto Rojas\nCarla Suarez");
     const abrio = await page.waitFor("document.getElementById('btn-varias') && getComputedStyle(document.getElementById('btn-varias')).display !== 'none'", 10000);
     check(`${quien}: se ve el boton para poner mas de una participacion`, abrio.ok);
-    const aire = await aireBotonEnlace(page);
-    check(
-      `${quien}: entre el boton y el pliegue de opciones hay 12 px o mas`,
-      aire === "oculto" || (/^\d+$/.test(aire) && Number(aire) >= 12),
-      `${aire}px`,
-    );
-    const cerrado = await medidasDelPanel(page);
+    // Participar más veces es un cuadro de Más opciones: se abre el pliegue, como lo hace una persona.
+    await page.eval("document.getElementById('mas-opciones').open = true; true");
     await page.eval("document.getElementById('btn-varias').click(); true");
     const panel = await page.waitFor("document.querySelectorAll('.varias-mas').length === 3", 10000);
     check(`${quien}: el panel trae una fila por persona`, panel.ok);
-    // Con el panel abierto: 12 px entre el botón y el panel (no 24, sumando los dos márgenes), y lo de abajo no baja
-    // más de lo que mide el panel (con los márgenes sumados bajaría 12 px de más).
     await sleep(400);
-    const abierto = await medidasDelPanel(page);
-    if (cerrado && abierto && abierto.panelArriba !== null) {
-      const aireAbierto = Math.round(abierto.panelArriba - abierto.botonAbajo);
-      check(`${quien}: con el panel abierto, entre el boton y el panel hay 12 px`, Math.abs(aireAbierto - 12) <= 1, `${aireAbierto}px`);
-      const salto = Math.round(abierto.enlaceArriba - cerrado.enlaceArriba);
-      const mide = Math.round(abierto.panelAlto);
-      check(`${quien}: al abrir el panel, lo de abajo no baja mas de lo que mide el panel`, salto <= mide + 1, `bajo ${salto}px, el panel mide ${mide}px`);
+    if (panel.ok) {
       await page.eval("document.getElementById('btn-varias').scrollIntoView({ block: 'start' }); scrollBy(0, -90); true");
       await sleep(300);
       await page.screenshot(join(outDir, `d-panel-abierto-${vista.etiqueta}-${tema}.png`));
@@ -1054,7 +995,7 @@ async function casoD(browser, vista, tema, ctx) {
         await anchoDeCelular(page, vista, vista.ancho);
       }
     } else {
-      check(`${quien}: con el panel abierto, entre el boton y el panel hay 12 px`, false, "no se pudo medir el panel");
+      check(`${quien}: el panel de participaciones se puede medir`, false, "no se abrio");
     }
     for (const fila of [0, 0, 2]) {
       await page.eval(`document.querySelectorAll('.varias-mas')[${fila}].click(); true`);
@@ -1065,10 +1006,6 @@ async function casoD(browser, vista, tema, ctx) {
     const cuentas = await leerCuentas(page);
     check(`${quien}: la cuenta dice 3 personas, 6 participaciones`, /3 personas/i.test(cuentas.cuadro) && /6 participaciones/i.test(cuentas.cuadro), cuentas.cuadro.trim());
     checkCuentasCoinciden(quien, cuentas);
-    if (vista.movil) {
-      const barraD = await barraEntra(page);
-      check(`${quien}: la frase de la barra entra en su caja`, barraD === "entra", barraD);
-    }
     const cuadro = String(await page.eval("document.getElementById('ta').value"));
     const esperado = ["Ana Quispe (1/3)", "Ana Quispe (2/3)", "Ana Quispe (3/3)", "Beto Rojas", "Carla Suarez (1/2)", "Carla Suarez (2/2)"];
     check(`${quien}: el cuadro quedo reescrito con las participaciones`, JSON.stringify(cuadro.split("\n")) === JSON.stringify(esperado), cuadro.replaceAll("\n", " / "));

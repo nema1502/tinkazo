@@ -67,10 +67,16 @@ describe("hasta seis ganadores: una tarjeta cada uno, como siempre", () => {
     expect(c.querySelector('.ausente[data-k="0"] button')?.getAttribute("data-i")).toBe("ausenteBtn");
   });
 
-  it("con un solo ganador no lleva número; con varios, sí, junto al premio", () => {
+  it("con un solo ganador no lleva número; con varios, cada tarjeta lleva su lugar delante y el premio va una vez arriba", () => {
     expect(pintar(1, { prize: "Termo" }).querySelector(".winner-prize")?.textContent).toBe("Se lleva: Termo");
-    expect(pintar(3, { prize: "Termo" }).querySelectorAll(".winner-prize")[2]?.textContent).toBe("Se lleva: Termo #3");
-    expect(pintar(3).querySelectorAll(".winner-prize")[1]?.textContent).toBe("#2");
+    expect(pintar(1, { prize: "Termo" }).querySelector(".winner-lugar")).toBeNull();
+    const tres = pintar(3, { prize: "Termo" });
+    expect([...tres.querySelectorAll(".winner-lugar")].map((e) => e.textContent)).toEqual(["1", "2", "3"]);
+    expect(tres.querySelectorAll(".winner-lista-premio")).toHaveLength(1);
+    expect(tres.querySelector(".winner-lista-premio")?.textContent).toBe("Cada quien se lleva: Termo");
+    // El número va delante del nombre, nunca pegado al premio: «Termo #2» se leía como el termo número dos.
+    expect(tres.textContent).not.toMatch(/Termo #\d/);
+    expect(pintar(3).querySelectorAll(".winner-lugar")[1]?.textContent).toBe("2");
   });
 });
 
@@ -274,8 +280,10 @@ describe("con un premio por lugar", () => {
     expect(premios(pintar(3, { prize: TRES })).some((p) => /#\d/.test(p))).toBe(false);
   });
 
-  it("un lugar sin premio escrito se muestra como siempre, solo con su número", () => {
-    expect(premios(pintar(3, { prize: "1.er premio: Bici, 3.er premio: Libro" }))).toEqual(["1.er premio: Bici", "#2", "3.er premio: Libro"]);
+  it("un lugar sin premio escrito se muestra solo con su número, delante del nombre", () => {
+    const c = pintar(3, { prize: "1.er premio: Bici, 3.er premio: Libro" });
+    expect(premios(c)).toEqual(["1.er premio: Bici", "3.er premio: Libro"]);
+    expect([...c.querySelectorAll(".winner-lugar")].map((e) => e.textContent)).toEqual(["1", "2", "3"]);
   });
 
   it("con un solo lugar a la vista, la tarjeta dice el premio del primero y no los de todos", () => {
@@ -286,8 +294,10 @@ describe("con un premio por lugar", () => {
     expect(premios(pintar(2, { prize: "1st prize: Bike, 2nd prize: Mug" }))).toEqual(["1.er premio: Bike", "2.º premio: Mug"]);
   });
 
-  it("sin lugares, todas las tarjetas dicen el premio de siempre", () => {
-    expect(premios(pintar(2, { prize: "Termo" }))).toEqual(["Se lleva: Termo #1", "Se lleva: Termo #2"]);
+  it("sin lugares, el premio de todos va una sola vez, arriba de las tarjetas", () => {
+    const c = pintar(2, { prize: "Termo" });
+    expect(c.querySelectorAll(".winner-card .winner-prize")).toHaveLength(0);
+    expect(c.querySelector(".winner-lista-premio")?.textContent).toBe("Cada quien se lleva: Termo");
   });
 
   it("con más de seis, la lista no dice que todos se llevan lo mismo y cada renglón dice el suyo", () => {

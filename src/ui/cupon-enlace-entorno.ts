@@ -1,4 +1,5 @@
 import { altaActiva } from "../stellar/alta-config";
+import { network } from "../stellar/config";
 import { copiarTexto } from "./copiar-texto";
 import { type EntornoDelCupon, iniciarCuponDelEnlace } from "./cupon-enlace";
 import { currentSession, enNavegadorDeApp, entraConGoogle, entrar, estadoDeLaCuenta } from "./wallet-ui";
@@ -33,6 +34,7 @@ export function entornoDelCupon(): EntornoDelCupon {
       return e === "retomando" || e === "conectando";
     },
     entrar: () => void entrar(),
+    conTerminos: () => network.name === "mainnet",
     claveDeEntrar: () => (entraConGoogle() ? "ctaGoogle" : "ctaHero"),
     copiar: copiarTexto,
     insertar: (el) => {

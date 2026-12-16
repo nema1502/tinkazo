@@ -11,14 +11,18 @@ function regla(selector: string): string {
   return m?.[1] ?? "";
 }
 
-describe("Practicar sin cuenta no se confunde con Otras formas de entrar", () => {
+describe("Sortear en Prueba no se confunde con Otras formas de entrar, y nada va subrayado", () => {
   it("va apartado, con más aire que el renglón de arriba", () => {
     expect(regla(".login-practicar")).toMatch(/margin-top: 20px;/);
   });
 
-  it("va sin negrita, mientras Otras formas de entrar sigue en negrita", () => {
-    expect(regla(".login-practicar .login-link")).toMatch(/font-weight: 400;/);
-    expect(regla(".login-otras")).toMatch(/font-weight: 700;/);
+  it("es un botón de tono del ancho de los de arriba, y Otras formas de entrar es un renglón que se abre, con su flecha", () => {
+    expect(regla(".login-modo")).toMatch(/width: 100%;/);
+    expect(regla(".login-modo")).toMatch(/min-height: 52px;/);
+    expect(regla(".login-modo")).toMatch(/background: var\(--field\);/);
+    expect(regla(".login-otras")).toMatch(/text-decoration: none;/);
+    expect(regla(".login-otras::after")).toMatch(/rotate\(45deg\)/);
+    expect(regla(".login-link")).toMatch(/text-decoration: none;/);
   });
 });
 

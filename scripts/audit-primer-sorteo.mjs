@@ -82,7 +82,7 @@ const SONDA = `JSON.stringify((() => {
   const vh = innerHeight, vw = innerWidth;
   const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.05; };
-  // Las principales a la vista, también la apagada que dice cuánto falta ("Se habilita en 0:38"): es la del paso.
+  // Las principales a la vista, también la apagada que dice que falta un momento: es la del paso.
   // "A la vista" como en audit-flujo: entera, sin la cabecera fija y sin quedar detrás de la barra de lo que sigue
   // (la barra sale justo cuando el botón de verdad no entra entero, y lo tapa).
   const cab = document.querySelector('header');
@@ -299,7 +299,7 @@ async function flujoCuenta(browser, vista, tema) {
     if (!sellada.ok) throw new Error("no se selló: " + (await page.eval("document.getElementById('seal-status').textContent")));
     await sleep(1500);
     const esperando = await m.foto("esperando");
-    unaPrincipal(esperando, `${nombre} · esperando`, /Se habilita|Available/);
+    unaPrincipal(esperando, `${nombre} · esperando`, /Falta un momento|Ya casi|Just a moment|Almost there/);
     sinJergaBasica(esperando, `${nombre} · esperando`);
     const nacio = await page.waitFor("!document.getElementById('btn-draw').disabled", 180000);
     if (!nacio.ok) throw new Error("el número no salió");
@@ -335,20 +335,20 @@ async function flujoSinCuenta(browser, vista, tema) {
     const puerta = await m.foto("herramienta");
     unaPrincipal(puerta, `${nombre} · la herramienta sin cuenta`, /Pegar lista|Paste list/);
     // Desde la segunda vuelta de ux-simple (1 de noviembre de 2026) no hay línea de la cuenta encima de "Pegar lista": la
-    // cuenta se pide con el chip "Entrar" de la cabecera (secundario) y, con la lista armada, con "Entrar para sellar".
+    // cuenta se pide con el chip "Entrar" de la cabecera (secundario) y, con la lista armada, con la tecla, que dice Entrar y sellar.
     const gate = await page.eval(`JSON.stringify({ alto: Math.round(document.getElementById('gate').getBoundingClientRect().height), visible: getComputedStyle(document.getElementById('gate')).display !== 'none', chip: (() => { const b = document.querySelector(${JSON.stringify(SELECTOR_CHIP_ENTRAR)}); const r = b ? b.getBoundingClientRect() : null; return !!r && r.width > 0 && r.bottom > 0 && !b.classList.contains('primary'); })() })`);
     const g = JSON.parse(gate);
     check(`${nombre} · nada pide entrar encima de "Pegar lista", y la cabecera ofrece Entrar sin color de la casa`, !g.visible && g.alto === 0 && g.chip, `puerta ${g.visible ? "visible" : "escondida"}, chip ${g.chip}`);
-    const oferta = await page.eval("getComputedStyle(document.getElementById('primera-vez')).display !== 'none'");
-    check(`${nombre} · la oferta de primera vez está, sin botones de color`, oferta && !(await page.eval("!!document.querySelector('#primera-vez .primary')")));
+    const ejemplo = await page.eval("(() => { const e = document.getElementById('btn-ensayo'); return !!e && e.getClientRects().length > 0 && !e.classList.contains('primary'); })()");
+    check(`${nombre} · Un ejemplo está junto a Pegar lista, sin el color de la casa`, ejemplo);
     await pegar(m, page);
     const pegada = await m.foto("pegada");
-    unaPrincipal(pegada, `${nombre} · lista pegada sin cuenta`, /Entrar para sellar|Sign in to seal/);
+    unaPrincipal(pegada, `${nombre} · lista pegada sin cuenta`, /Entrar y sellar \d+|Sign in, seal \d+/);
     const via = await m.tocar("#btn-freeze", "Sellar la lista (sin cuenta)", { barra: true });
     await page.waitFor("document.querySelector('.login-opt')", 20000);
     await sleep(600);
     const ventana = await m.foto("ventana-motivo");
-    const motivo = await page.eval("document.querySelector('.login-head p')?.textContent || ''");
+    const motivo = await page.eval("document.querySelector('.login-head h3')?.textContent || ''");
     check(`${nombre} · la ventana dice para qué`, /20/.test(motivo), motivo);
     const enfoco = await page.eval("document.activeElement && (document.activeElement.id || document.activeElement.className)");
     check(`${nombre} · la ventana no deja el foco en el correo`, !/login-mail/.test(String(enfoco)), String(enfoco));
@@ -356,8 +356,8 @@ async function flujoSinCuenta(browser, vista, tema) {
     await cuentaDePrueba(m, page);
     await sleep(1500);
     const vuelta = await m.foto("ya-entraste");
-    const ya = JSON.parse(await page.eval("JSON.stringify({ ve: getComputedStyle(document.getElementById('ya-entraste')).display !== 'none', texto: document.getElementById('ya-entraste').textContent, foco: document.activeElement && document.activeElement.id, sellada: !!document.getElementById('sec-frozen') && getComputedStyle(document.getElementById('sec-frozen')).display !== 'none' })"));
-    check(`${nombre} · al entrar: "Ya entraste" y el foco en "Sellar la lista", sin sellar solo`, ya.ve && /20/.test(ya.texto) && ya.foco === "btn-freeze" && !ya.sellada, JSON.stringify(ya));
+    const ya = JSON.parse(await page.eval("JSON.stringify({ ve: getComputedStyle(document.getElementById('ya-entraste')).display !== 'none', tecla: document.getElementById('btn-freeze').textContent, texto: document.getElementById('ya-entraste').textContent, foco: document.activeElement && document.activeElement.id, sellada: !!document.getElementById('sec-frozen') && getComputedStyle(document.getElementById('sec-frozen')).display !== 'none' })"));
+    check(`${nombre} · al entrar, el lector de pantalla dice que ya entraste, la tecla dice cuántos y tiene el foco, sin sellar solo`, ya.ve && /20/.test(ya.tecla) && ya.foco === "btn-freeze" && !ya.sellada, JSON.stringify(ya));
     unaPrincipal(vuelta, `${nombre} · ya entró`, /Sellar|Seal/);
     resultados.push({ flujo: nombre, ok: true, toques: m.toques, scrolls: m.scrolls, segundos: m.t(), via, pasos: m.pasos });
   } catch (e) {
@@ -386,12 +386,8 @@ async function flujoEnsayo(browser, vista, tema, conCuenta) {
       await cuentaDePrueba(m, page);
       await sleep(1500);
       historiaAntes = await page.eval("localStorage.getItem('tinkazo.history.testnet') || '[]'");
-      // El ensayo, desde su única puerta a la vista: "Probalo con un ejemplo" de "¿Primera vez?" o, si esa ya se cerró,
-      // el enlace de debajo del cuadro vacío (desde el 1 de noviembre de 2026 nunca se ven los dos a la vez).
-      const puerta = (await page.eval("getComputedStyle(document.getElementById('primera-vez')).display !== 'none'")) ? "#pv-ensayo" : "#btn-ensayo";
-      await m.tocar(puerta, puerta === "#pv-ensayo" ? "Probalo con un ejemplo" : "o probá con un ejemplo");
-      const dos = await page.eval("['pv-ensayo','btn-ensayo'].filter((id) => { const e = document.getElementById(id); return e && e.getClientRects().length && getComputedStyle(e).display !== 'none'; }).length");
-      check(`${nombre} · una sola puerta al ensayo a la vista`, dos <= 1, `${dos} después de tocar`);
+      // El ensayo, desde su única puerta a la vista: Un ejemplo, junto a Pegar lista.
+      await m.tocar("#btn-ensayo", "Un ejemplo");
     } else {
       await m.tocar(".hero [data-entrar-ensayo]", "Probar con un ejemplo");
     }
@@ -416,7 +412,7 @@ async function flujoEnsayo(browser, vista, tema, conCuenta) {
     if (estadio.ok) {
       await sleep(2500);
       const rotulo = await page.eval("getComputedStyle(document.getElementById('st-round'), '::after').content");
-      check(`${nombre} · el estadio dice que es un ensayo`, /ENSAYO|REHEARSAL/.test(rotulo), rotulo);
+      check(`${nombre} · el estadio dice que es un ejemplo`, /EJEMPLO|SAMPLE/.test(rotulo), rotulo);
       await m.foto("ensayo-estadio");
     }
     const fin = await page.waitFor("document.getElementById('stadium').style.display !== 'block' && document.querySelector('#winner-cards')?.children.length > 0 && !document.querySelector('.game-card')", 180000);

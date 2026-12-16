@@ -115,16 +115,22 @@ afterEach(() => {
 /** El aparato va `corrido` segundos adelantado (negativo, atrasado), y el chequeo lee un ledger de hace tres segundos. */
 async function conElReloj(corrido: number) {
   vi.useFakeTimers({ toFake: ["Date"], now: (VERDAD + corrido) * 1000 });
-  const [hora, { freeze }, { app }, { roundTime }] = await Promise.all([import("../stellar/hora-de-la-red"), import("./freeze"), import("../state"), import("../protocol/quicknet")]);
+  const [hora, { freeze, secondsToRound }, { app }, { roundTime }] = await Promise.all([import("../stellar/hora-de-la-red"), import("./freeze"), import("../state"), import("../protocol/quicknet")]);
+  segundosDeLaPantalla = secondsToRound;
   const leer = (): Promise<void> => hora.anotarLaHora(VERDAD - 3, { numero: async () => (Math.abs(corrido) > 4.5 ? -corrido : 0) });
   h.chequeo.mockImplementation(leer);
   return { freeze, app, leer, falta: (ronda: number): number => roundTime(ronda) - VERDAD };
 }
 
 /** Lo que dice la cuenta de la pantalla, en segundos. */
+/**
+ * Lo que la pantalla cuenta hasta el número, en segundos: la misma cuenta que decide la línea de la espera, que desde el 16 de
+ * diciembre de 2026 no muestra un reloj (dice Falta un momento). Ya nacido, no hay cuenta.
+ */
+let segundosDeLaPantalla: () => number = () => 0;
 function cuenta(): number {
-  const m = /^(\d+):(\d\d)$/.exec(document.getElementById("wait-left")?.textContent ?? "");
-  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
+  const s = segundosDeLaPantalla();
+  return s > 0 ? s : Number.NaN;
 }
 
 const CORRIDOS: [string, number][] = [
@@ -193,11 +199,12 @@ describe("un sello retomado después de recargar, con el reloj adelantado", () =
     vi.useFakeTimers({ toFake: ["Date"], now: (VERDAD + 300) * 1000 });
     // Primero el reemplazado, solo: pedido a la vez que `freeze.ts`, este se quedaba con el original.
     const { partirDelDesfase } = await import("../reloj-de-la-ronda");
-    const [{ resumeFrozen }, { listHash }, { bytesToHex, targetRound }] = await Promise.all([import("./freeze"), import("../protocol/canonical"), import("../protocol/quicknet")]);
+    const [{ resumeFrozen, secondsToRound }, { listHash }, { bytesToHex, targetRound }] = await Promise.all([import("./freeze"), import("../protocol/canonical"), import("../protocol/quicknet")]);
     h.medir.mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 20));
       partirDelDesfase(-300);
     });
+    segundosDeLaPantalla = secondsToRound;
     const names = ["Nora", "Beto"];
     resumeFrozen({ names, listHash: bytesToHex(listHash(names)), sealedAt: VERDAD - 10, prize: "Una pizza", round: targetRound(VERDAD, 30), numWinners: 1, id: "7" });
     expect(cuenta()).toBeNaN();

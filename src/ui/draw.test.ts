@@ -279,8 +279,10 @@ describe("un sello con tres lugares", () => {
     await vi.waitFor(() => expect(h.juego).toHaveBeenLastCalledWith([P3]));
     expect(h.unfreeze).not.toHaveBeenCalled();
     h.fin?.();
-    await vi.waitFor(() => expect(document.getElementById("lugar-actual")?.textContent).toMatch(/3 de 3/));
-    expect(app.drawn?.revelados).toBe(3);
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    // Con el último a la vista ya no falta ninguno: cada tarjeta lleva su número y la línea del lugar se va.
+    await vi.waitFor(() => expect(document.getElementById("lugar-actual")?.style.display).toBe("none"));
+    expect(cards()).toContain(N3);
 
     // Al terminar los tres: vuelve a lo de hoy, sellar entre quienes quedan.
     siguientePremio();

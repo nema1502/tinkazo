@@ -267,6 +267,15 @@ describe("la red está bien", () => {
     expect((els["red-fila"] as El).style.display).toBe("none");
   });
 
+  it("con cuenta y lista la caja no dice nada, y Revisar la red está en Más opciones", async () => {
+    red(bien());
+    await cargar();
+    hayLista();
+    await esperar(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    expect((els["red-fila"] as El).style.display).toBe("");
+    expect(visible()).toBe(false);
+  });
+
   it("el botón de un toque dice 'La red está bien: podés sellar.' y se va solo", async () => {
     red(bien());
     await cargar();

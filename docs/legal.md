@@ -103,7 +103,7 @@ Para los correos de Luma el plan de [premios.md](premios.md) sigue la misma lín
 5. **No es de apuestas, y tiene que notarse desde afuera.** Los programas de fondos de ecosistemas y las tiendas de aplicaciones dejan fuera a los proyectos que "involve, facilitate, or promote gambling". Tinkazo no lo hace, pero en inglés un sorteo se lee *raffle*, y en Estados Unidos una *raffle* casi siempre es con boletos pagados. Por eso, desde el 28 de septiembre de 2026:
    - la interfaz en inglés dice *draw*, como el *free prize draw* británico;
    - la primera cláusula de los términos dice que no es para apuestas ni para sorteos con entrada paga, y que usarlo así va contra los términos;
-   - debajo del botón para congelar la lista, una línea recuerda que participar tiene que ser gratis y enlaza los términos;
+   - los términos se aceptan al entrar: una línea debajo del botón de Google, en la ventana de entrar y en la portada, los enlaza (hasta el 16 de diciembre de 2026 iba debajo del botón para cerrar la lista). Que participar es gratis lo dicen las bases, la página de quien participa y los términos;
    - el README abre con una sección que lo explica.
 
    Los identificadores del contrato (`tinkazo-raffle`, `raffle_id`, el tipo `Raffle`) siguen igual, porque son la interfaz del contrato desplegado. Lo que más se puede leer como apuesta son los premios en dinero de la hoja de ruta (USDC como saldo reclamable): nadie pone plata para participar, así que no es una apuesta. Se mantienen, y el README aclara que el premio lo pone quien organiza y que los participantes no pagan nada.

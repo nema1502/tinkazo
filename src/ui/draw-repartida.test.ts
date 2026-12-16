@@ -263,14 +263,14 @@ describe("sin modos a la vista, la lectura por persona es la de la cuenta", () =
     expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ ganadores: ["Mesa 1", "Mesa 2"] });
   });
 
-  it("«Siguiente premio» cuenta lo que queda como el cuadro: quedan 2 personas, no 4 líneas", async () => {
+  it("junto a «Otro premio», la línea cuenta lo que queda como el cuadro: quedan 2 personas, no 4 líneas", async () => {
     // Salió Mesa 1 entera: quedan «Mesa 2 (1/2)» a «Mesa 3 (2/2)», que el cuadro cuenta como 2 personas y 4 participaciones.
     const names = ["Mesa 1 (1/2)", "Mesa 1 (2/2)", "Mesa 2 (1/2)", "Mesa 2 (2/2)", "Mesa 3 (1/2)", "Mesa 3 (2/2)"];
     await sinModos(names, [0, 1]);
     const { reveal, newDraw } = await import("./draw");
     reveal(names, [0, 1], { round: 1, randomness: "00", signature: "00" }, "00".repeat(32));
-    expect(document.getElementById("btn-again-sin")?.textContent).toBe("Siguiente premio (quedan\xa02)");
-    expect(document.getElementById("again-left")?.textContent).toContain("2");
+    expect(document.getElementById("btn-again-sin")?.textContent).toBe("Otro premio");
+    expect(document.getElementById("again-left")?.textContent).toContain("Quedan 2 personas");
     expect(document.getElementById("again-left")?.textContent).not.toContain("4");
     newDraw("sinGanadores");
     // Se saca por línea, como siempre sin los modos, y la nota dice el número del cuadro.

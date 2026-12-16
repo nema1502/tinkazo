@@ -6,7 +6,7 @@ import { canonicalList } from "../protocol/canonical";
 import { MAX_WINNERS } from "../protocol/select";
 import { type Dict, T, getLang, onLangChange, t } from "../i18n";
 import { type Table, cleanName, decodeText, dropListHeader, parseTable, quitarNumeracion } from "./csv";
-import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
+import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresIguales, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
 import { amigoRepetidoEnElCuadro } from "./turnos";
 import { comasPorJuntar } from "../comas";
 import { PREGUNTAR_POR_LAS_COMAS, dejarLasComas, faltaResponderLasComas, preguntaDeComas, sinLosDejados } from "./pregunta-comas";
@@ -21,9 +21,11 @@ import { isSecretSanta } from "../modos/amigo";
 import { modesVisible, modoVigente, recordarModo } from "../modos/bandera";
 import { TOPE_POR_PERSONA, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
 import { bloquearGanadores, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
+import { AVISO_ALCANZAN, anotarLaCuenta, claveDeLoQueFalta, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoTurnos, seguirLaLista } from "./turnos";
 import { contarUnaVez } from "../contar";
 import { cuadroEsDeEquipos, etiquetaDe } from "../equipos/etiquetas";
+import { alTocarColumnas, pintarColumnas } from "./columnas";
 import { tamanoDe } from "../../workers/enlaces/src/conteo";
 import { avisarError } from "../errores/aviso";
 
@@ -42,7 +44,7 @@ const listaCerrada = (): boolean => cerrada || !!app.frozen;
 export const listaBloqueada = (): boolean => listaCerrada();
 
 /**
- * "Lista de 20 personas", junto al cuadro. Con varias participaciones por persona, dice las dos cuentas; en un
+ * "20 nombres", junto a La lista. Con varias participaciones por persona, dice las dos cuentas; en un
  * orden de turnos repartido, personas y turnos, como el resumen y la barra.
  */
 const cuentaDeLista = (n: number, k = n): string =>
@@ -55,8 +57,8 @@ const cuentaDeLista = (n: number, k = n): string =>
       : T[getLang()].listaCuentaPart(n, k);
 
 /**
- * Escribe la cuenta de junto al cuadro con el número en grande: en Lista de 18 personas el 18 se lee de un vistazo, sin
- * leer la frase. Solo el primer grupo de cifras va en grande. El texto no cambia: lo leen las pruebas y la lista en grande.
+ * Escribe la cuenta de junto a La lista con el número en negrita: en 18 nombres el 18 se lee de un vistazo. Solo el primer
+ * grupo de cifras. El texto no cambia: lo leen las pruebas y la lista en grande.
  */
 function pintarCuenta(el: HTMLElement, texto: string): void {
   const cifras = /\d+/.exec(texto);
@@ -90,7 +92,8 @@ export function cerrarLista(si: boolean): void {
   $<HTMLInputElement>("prize").disabled = si;
   bloquearGanadores(si);
   bloquearTurnos(si);
-  for (const id of ["csv", "csv-luma", "btn-pegar"]) $<HTMLInputElement>(id).disabled = si;
+  // Más formas también: mientras se guarda el sello no abre nada que cambie la lista.
+  for (const id of ["csv", "csv-luma", "btn-pegar", "btn-mas-formas"]) $<HTMLInputElement>(id).disabled = si;
   $<HTMLButtonElement>("btn-recuperar").disabled = si;
   $<HTMLButtonElement>("btn-varias").disabled = si;
   // Los orígenes se ven apagados: ya no cargan nada (styles.css).
@@ -124,16 +127,24 @@ export function renderNames(): void {
   lineasDeLaLista(names.length);
   // En un Amigo secreto, alguien dos veces en la lista se podría regalar a sí mismo: no se sella (`amigoRepetido`).
   $<HTMLButtonElement>("btn-freeze").disabled = personas < 2 || listaCerrada() || ordenNoCabe(names.length) || !!amigoRepetido(names);
-  // Un boton apagado sin explicacion es lo que mas frena a quien recien llega.
-  const hint = $("freeze-hint");
-  hint.style.display = personas < 2 && !app.frozen ? "block" : "none";
-  // Con los modos a la vista se cuentan personas, no renglones: tres participaciones de Ana son tres nombres y una persona.
-  const claveHint = modesVisible() ? "freezeHintPersonas" : "freezeHint";
-  if (hint.dataset.i !== claveHint) {
-    hint.dataset.i = claveHint;
-    hint.textContent = t(claveHint);
+  const equipos = cuadroEsDeEquipos();
+  anotarLaCuenta(names.length, equipos ? "equipos" : modoAmigoActivo() ? "amigos" : modoTurnosActivo() ? "turnos" : cuentaParaMostrar(names).personas === names.length ? "nombres" : "participaciones");
+  // Un botón apagado sin explicación es lo que más frena a quien recién llega: el propio botón dice qué falta.
+  const boton = $("btn-freeze");
+  if (personas < 2 && !listaCerrada()) {
+    // Tres participaciones de Ana son tres renglones y una persona: ahí falta otra persona, no un nombre.
+    const falta = claveDeLoQueFalta(names.length);
+    boton.dataset.i = falta;
+    const texto = t(falta);
+    if (boton.textContent !== texto) boton.textContent = texto;
+  } else if (diceLoQueFalta(boton)) {
+    boton.dataset.i = "freeze";
+    boton.textContent = textoDeLaTecla("freeze");
+    document.dispatchEvent(new CustomEvent(AVISO_ALCANZAN));
+  } else if (boton.dataset.i === "freeze" || boton.dataset.i === "sigEntrarSellar") {
+    // La tecla dice cuántos: sigue a la lista. Con otra cosa escrita (un paso del sello, la acción de la red) no se toca.
+    boton.textContent = textoDeLaTecla(boton.dataset.i);
   }
-  $("free-rule").style.display = app.frozen ? "none" : "block";
   // Las bases de antes de sellar: con lista y sin sellar. Después las reemplazan las de siempre.
   $("rules-pre-row").style.display = personas >= 2 && !listaCerrada() ? "" : "none";
   const vacia = names.length === 0 && !listaCerrada();
@@ -156,8 +167,8 @@ export function renderNames(): void {
   const alcanza = personas >= 2 || listaCerrada();
   sellar.classList.toggle("primary", alcanza);
   sellar.classList.toggle("ghost", !alcanza);
-  const ayuda = document.getElementById("pegar-ayuda");
-  if (ayuda) ayuda.style.display = vacia && !enEnsayo() ? "" : "none";
+  // Verla en grande, junto a La lista: sin nombres no hay nada que mostrar.
+  $("btn-sala").hidden = names.length === 0;
   // Otro nombre, debajo del cuadro: desde el primer nombre y mientras el cuadro se pueda escribir. Con la lista cerrada,
   // en el ensayo (el cuadro es de solo lectura) o con una lista de equipos (cada renglón es una cuenta), no hay nombre que sumar.
   const otro = document.getElementById("btn-otro-nombre");
@@ -178,6 +189,7 @@ export function renderNames(): void {
   pintarResumen();
   pintarVarias();
   pintarListaDeEquipos();
+  pintarColumnas($<HTMLTextAreaElement>("ta"), equipos ? [] : names);
   // Dos nombres escritos exactamente igual, que la lista canónica ya juntó: en un Amigo secreto tampoco se sella.
   if (amigoRepetidoEnElCuadro()) $<HTMLButtonElement>("btn-freeze").disabled = true;
   pintarCuidado();
@@ -190,7 +202,7 @@ export function renderNames(): void {
  * - cada cuenta, de 56 letras, ocupa un solo renglón del cuadro. Partidas en dos, en el celular se veían diez renglones
  *   de letras sueltas para cinco equipos, y el cuadro no decía que eran los equipos;
  * - una nota junto a la cuenta dice qué es cada renglón y dónde están los nombres;
- * - debajo del resumen, en vez de que la gente no necesita cuenta, dice que cada equipo ya se anotó con la de su encargado.
+ * - las fichas de abajo se ven, que es donde están esos nombres. Con otra lista repiten lo que ya dice el cuadro y no se ven.
  * Con otra lista, todo queda como siempre. Se decide por lo que hay en el cuadro, no por la memoria.
  */
 function pintarListaDeEquipos(): void {
@@ -205,27 +217,21 @@ function pintarListaDeEquipos(): void {
     nota.textContent = equipos ? t("listaCuentaNotaEquipos") : "";
     nota.style.display = equipos ? "" : "none";
   }
-  const sinCuenta = document.getElementById("sellar-sin-cuenta");
-  if (sinCuenta) {
-    const clave = equipos ? "sellarSinCuentaEquipos" : "sellarSinCuenta";
-    sinCuenta.dataset.i = clave;
-    sinCuenta.textContent = t(clave);
-  }
+  document.getElementById("sec-participants")?.classList.toggle("con-equipos", equipos);
 }
 
 /**
- * Debajo de "Sellar la lista", lo que se va a sellar: "20 personas, 1 ganador,
- * Termo. Al sellar, la lista queda cerrada." Sellar es público y no se
- * deshace: que se lea antes (diseño del onboarding, pantalla 3). Lo vuelven a
- * escribir el premio, "Cuántos ganan" y el idioma.
+ * Lo que se va a sellar, atado a la tecla para el lector de pantalla: "20 personas, 1 ganador, Termo. Al sellar, la lista
+ * queda cerrada." En la pantalla eso ya se ve (la cuenta, el premio, cuántos ganan), así que la línea no se muestra. Solo
+ * cuando dice por qué no se puede sellar un Amigo secreto (alguien está dos veces) sale a la vista. La vuelven a escribir el premio, "Cuántos ganan" y el idioma.
  */
 function pintarResumen(): void {
   const el = document.getElementById("sellar-resumen");
   if (!el) return;
-  el.classList.remove("sr-only");
   // Se muestra cuando se puede sellar (la cuenta de siempre) y dice las personas con la regla de la cuenta.
   const nombres = parseNames();
   const n = cuentaParaMostrar(nombres).personas;
+  el.classList.add("sr-only");
   // En el stand no hay sello, premio ni ganador: la cuenta de esta ronda y cuántas personas salen. Salen las que se
   // pidieron sin pasar de la lista: la misma cuenta del sello (`freeze.ts`).
   if (enStand()) {
@@ -261,9 +267,10 @@ function pintarResumen(): void {
   // Sin repetidos, un Amigo secreto dice cuántas personas y que la lista se cierra: nadie gana nada. El nombre entra como
   // función para que un $$ o un $& escrito en la lista no se lea como patrón del reemplazo.
   const repetido = amigoRepetidoEnElCuadro();
-  // Cuando la línea de debajo del cuadro ya lo dice, al lado de la lista (`pintarCuidado`), esta queda para el lector de
+  // El tope lo dice a la vista la nota del modo (`turnos.ts`): acá no se repite. Cuando la línea de debajo del cuadro ya dice
+  // que alguien está dos veces en el Amigo secreto, al lado de la lista (`pintarCuidado`), esta queda para el lector de
   // pantalla, atada al botón. Mientras esa línea todavía no lo dice, se ve esta: Sellar nunca queda apagado sin su motivo.
-  if (repetido && loDiceElCuadro(repetido)) el.classList.add("sr-only");
+  el.classList.toggle("sr-only", !repetido || loDiceElCuadro(repetido));
   el.textContent = repetido
     ? t("amigoRepetido").replace("{nombre}", () => repetido)
     : ordenNoCabe(entradas)
@@ -329,6 +336,7 @@ export function bindParticipants(): void {
     // Para el contador, solo lo que hizo la persona: una lista puesta por el código (el ejemplo, el borrador, la demo) no cuenta.
     if (e.isTrusted) anotarOrigen(pegado ? "paste" : "typed", pegado);
   });
+  alTocarColumnas(ta);
   ta.addEventListener("blur", () => window.setTimeout(alSalirDelCuadro, TRAS_SALIR_MS));
   $("lista-cuidado-ceros").addEventListener("click", () => corregirCuadro(conCeros(ta.value)));
   // Sí y No valen para los renglones por los que se preguntó, y no para uno que se escribió después.
@@ -383,11 +391,19 @@ export function bindParticipants(): void {
     botonVarias.addEventListener("click", () => {
       panelAbierto = !panelAbierto;
       pintarVarias();
+      // Abierto, ocupa el lugar de la lista: Más opciones se cierra y el foco va al panel.
+      const opciones = document.getElementById("mas-opciones");
+      if (panelAbierto && opciones instanceof HTMLDetailsElement) {
+        opciones.open = false;
+        $("btn-varias-listo").focus({ preventScroll: true });
+      }
     });
     $("btn-varias-listo").addEventListener("click", () => {
       panelAbierto = false;
       pintarVarias();
-      (botonVarias as HTMLButtonElement).focus();
+      // El botón quedó adentro de Más opciones, cerrado: el foco va a su renglón.
+      if (botonVarias.offsetParent !== null) (botonVarias as HTMLButtonElement).focus();
+      else document.querySelector<HTMLElement>("#mas-opciones > summary")?.focus();
     });
     $("btn-part-si").addEventListener("click", usarNumerosDeLaLista);
     $("btn-part-no").addEventListener("click", () => {
@@ -403,6 +419,9 @@ export function bindParticipants(): void {
     pintarResumen();
     pintarVarias();
     pintarListaDeEquipos();
+    // El cambio de idioma escribe la clave tal cual: la tecla vuelve a decir cuántos.
+    const tecla = document.getElementById("btn-freeze");
+    if (tecla?.dataset.i === "freeze" || tecla?.dataset.i === "sigEntrarSellar") tecla.textContent = textoDeLaTecla(tecla.dataset.i);
     const cuenta = document.getElementById("lista-cuenta");
     const { personas, participaciones } = cuentaParaMostrar(parseNames());
     if (cuenta && participaciones) pintarCuenta(cuenta, cuentaDeLista(personas, participaciones));
@@ -477,6 +496,7 @@ export function bindParticipants(): void {
   nota.id = "csv-aviso";
   // El mismo recuadro con que "otro premio" dice quién salió de la lista.
   nota.className = "again-note";
+  nota.dataset.ico = "info";
   nota.setAttribute("role", "status");
   nota.style.display = "none";
   $("again-note").before(nota);
@@ -682,7 +702,10 @@ const corto = (s: string): string => (Array.from(s).length > 48 ? `${Array.from(
 function avisosDeRepetidos(texto: string, deAUno = false): Array<(L: Dict) => string> {
   const { iguales } = repetidosDeLaLista(texto);
   const [par] = parecidos(canonicalList(texto));
-  const losIguales = iguales ? (L: Dict) => (modoAmigoActivo() && amigoRepetidoEnElCuadro() ? "" : L.pegIguales(iguales)) : null;
+  // Con un solo nombre repetido, se dice cuál: así se sabe qué se juntó sin tener que buscarlo en la lista.
+  const [solo, otro] = iguales ? nombresIguales(texto) : [];
+  const cual = solo && !otro ? corto(solo) : undefined;
+  const losIguales = iguales ? (L: Dict) => (modoAmigoActivo() && amigoRepetidoEnElCuadro() ? "" : L.pegIguales(iguales, cual)) : null;
   const losParecidos = par ? (L: Dict) => L.pegParecidos(corto(par[0]), corto(par[1])) : null;
   return (deAUno ? [losParecidos ?? losIguales] : [losIguales, losParecidos]).filter((a): a is (L: Dict) => string => a !== null);
 }
@@ -803,11 +826,11 @@ function pintarCuidado(por: "tecla" | "nuevo" | "palabras" = "tecla"): void {
   const texto = listaCerrada() || falla ? "" : renglones.join("\n");
   const pregunta = preguntaDeComas(texto);
   const cuantos = pregunta?.renglones.length ?? 0;
-  const si = !pregunta ? "" : cuantos > 1 ? t("pegSiVarios").replace("{n}", String(cuantos)) : t("pegSi");
+  const si = !pregunta ? "" : cuantos > 2 ? t("pegSiVarios").replace("{n}", String(cuantos)) : t(cuantos === 2 ? "pegSiDos" : "pegSi");
   const numeros = document.getElementById("participaciones-aviso");
   const botonSi = $("lista-cuidado-si");
   const afuera = pregunta ? "" : loQueQuedaAfuera(texto, L);
-  let dice = pregunta ? L.pegPregunta(corto(pregunta.despues)) : afuera || loDemas(texto, L);
+  let dice = pregunta ? L.pegPregunta(corto(pregunta.despues), corto(pregunta.antes)) : afuera || loDemas(texto, L);
   if (por === "tecla") {
     // La pregunta se queda solo si sigue siendo esa: con el ejemplo o la cuenta de antes, el toque respondería otra cosa.
     const sigue = preguntados.length ? dice === linea.textContent && si === botonSi.textContent : linea.textContent && dice && numeros?.style.display === "none";
@@ -973,13 +996,17 @@ function pintarVarias(): void {
   boton.textContent = t(turnos ? "partAbrirTurnos" : "partAbrir");
   boton.setAttribute("aria-expanded", String(puede && panelAbierto));
   panel.hidden = !(puede && panelAbierto);
+  // Mientras está abierto ocupa el lugar de la lista (ficha.css).
+  document.getElementById("sec-participants")?.classList.toggle("viendo-veces", puede && panelAbierto);
   if (!puede || !panelAbierto) return;
   const titulo = document.getElementById("varias-titulo");
   if (titulo) titulo.textContent = t(turnos ? "partTituloTurnos" : "partTitulo");
   const personas = personasDelCuadro($<HTMLTextAreaElement>("ta").value);
   const cuenta = contar(parseNames());
   const elCuenta = document.getElementById("varias-cuenta");
-  if (elCuenta) elCuenta.textContent = turnos ? T[getLang()].partCuentaTurnos(cuenta.personas, cuenta.participaciones) : T[getLang()].partCuenta(cuenta.personas, cuenta.participaciones);
+  // Con todos en una, los dos números son iguales y no dicen nada: la cuenta sale cuando alguien tiene más.
+  if (elCuenta) elCuenta.hidden = cuenta.participaciones <= cuenta.personas;
+  if (elCuenta) elCuenta.textContent = cuenta.participaciones <= cuenta.personas ? "" : turnos ? T[getLang()].partCuentaTurnos(cuenta.personas, cuenta.participaciones) : T[getLang()].partCuenta(cuenta.personas, cuenta.participaciones);
   const elTope = document.getElementById("varias-tope");
   if (elTope) {
     const enElTope = quedaronEnElTope.filter((nombre) => personas.some((p) => p.nombre === nombre && p.veces >= TOPE_POR_PERSONA));
@@ -1013,7 +1040,7 @@ function pintarFilasDelPanel(personas = personasDelCuadro($<HTMLTextAreaElement>
     const menos = document.createElement("button");
     menos.type = "button";
     menos.className = "varias-menos";
-    menos.textContent = "−";
+    menos.dataset.ico = "menos";
     menos.dataset.persona = p.nombre;
     menos.setAttribute("aria-label", t(turnos ? "partQuitarTurno" : "partQuitar").replace("{nombre}", p.nombre));
     menos.disabled = p.veces <= 1 || listaCerrada();
@@ -1031,7 +1058,7 @@ function pintarFilasDelPanel(personas = personasDelCuadro($<HTMLTextAreaElement>
     const mas = document.createElement("button");
     mas.type = "button";
     mas.className = "varias-mas";
-    mas.textContent = "+";
+    mas.dataset.ico = "mas";
     mas.dataset.persona = p.nombre;
     mas.setAttribute("aria-label", t(turnos ? "partSumarTurno" : "partSumar").replace("{nombre}", p.nombre));
     mas.disabled = p.veces >= TOPE_POR_PERSONA || listaCerrada();
@@ -1102,6 +1129,9 @@ function usarNumerosDeLaLista(): void {
     .join("\n");
   const repartido = repartir(ajustado);
   panelAbierto = true;
+  // El panel vive en Más opciones: se abre para que se vea cómo quedó.
+  const opciones = document.getElementById("mas-opciones");
+  if (opciones instanceof HTMLDetailsElement) opciones.open = true;
   if (repartido !== null && repartido !== ta.value) reemplazar(ta, repartido);
   else pintarVarias();
   // Aplicados, los parecidos se siguen diciendo: «ana quispe» y «Ana Quispe» quedan como dos personas.

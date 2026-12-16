@@ -9,6 +9,7 @@ import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
 import { listHash } from "../protocol/canonical";
 import { cintas } from "./espera";
+import { claveDeLaEspera } from "./pasos";
 // La vista del participante (juegos interactivos) y el panel del QR en la pantalla del resultado: solo lectura.
 import { acortar, enlaceParaElQr } from "../enlace-corto";
 import { pintarQr } from "./qr";
@@ -306,8 +307,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     `</div>` +
     `<p class="espera-lectura">${esc(t("espLectura"))}</p>` +
     (datos.z ? `<p class="espera-premio">${orden ? esc(t("cortinaSeOrden")) : `${esc(t("cortinaSe"))} <b>${esc(datos.z)}</b>`}</p>` : "") +
-    `<div class="espera-reloj mono">0:00</div>` +
-    `<p class="espera-t">${esc(t("espFaltan"))}</p>` +
+    `<div class="espera-reloj"></div>` +
     // Lo que pasa cuando nace el número: la línea de lo que se espera, el error con su reintento o el resultado.
     `<div class="espera-sigue" hidden></div>` +
     `<div class="espera-nombres">${cintas(datos.n)}</div>` +
@@ -319,7 +319,6 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
 
   const sticker = capa.querySelector<HTMLElement>(".sticker");
   const reloj = capa.querySelector<HTMLElement>(".espera-reloj");
-  const debajo = capa.querySelector<HTMLElement>(".espera-t");
   const sigue = capa.querySelector<HTMLElement>(".espera-sigue");
   type Fase = "cuenta" | "numero" | "grabando" | "show" | "fin" | "fallo";
   let fase: Fase = "cuenta";
@@ -331,7 +330,6 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   /** Lo que se ve en el lugar de la cuenta. */
   const pasar = (html: string): void => {
     if (reloj) reloj.hidden = true;
-    if (debajo) debajo.hidden = true;
     if (!sigue) return;
     sigue.innerHTML = html;
     sigue.hidden = false;
@@ -803,7 +801,12 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     if (fase !== "cuenta") return;
     const ahora = hora();
     const s = Math.max(0, objetivo - Math.floor(ahora));
-    if (reloj) reloj.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    // Lo mismo que la espera de la sala. Los segundos quedan en la capa, sin verse: los leen las pruebas y el auditor.
+    if (reloj) {
+      const texto = t(claveDeLaEspera(s));
+      if (reloj.textContent !== texto) reloj.textContent = texto;
+      reloj.dataset.faltan = String(s);
+    }
     // Los mismos tonos de la espera de la sala: la cuenta se oye igual.
     if (s <= 5 && s > 0 && s !== ultimoTic) {
       ultimoTic = s;

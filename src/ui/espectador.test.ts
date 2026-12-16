@@ -168,6 +168,8 @@ afterEach(() => {
 /** La capa del espectador, si está. */
 const capa = (): HTMLElement => document.querySelector(".espectador") as HTMLElement;
 const reloj = (): string => capa().querySelector<HTMLElement>(".espera-reloj")?.textContent ?? "";
+/** Cuántos segundos faltan: no se ven, la capa los deja anotados. */
+const faltan = (): number => Number(capa().querySelector<HTMLElement>(".espera-reloj")?.dataset.faltan);
 
 describe("el enlace del espectador", () => {
   it("ida y vuelta: el enlace guarda ronda, juego, ritmo, premios, premio y nombres", () => {
@@ -226,7 +228,7 @@ describe("el enlace del espectador", () => {
 });
 
 describe("la espera del espectador", () => {
-  it("abre para mirar, con el rótulo, el premio y la misma cuenta regresiva", async () => {
+  it("abre para mirar, con el rótulo, el premio y la misma espera, sin reloj a la vista", async () => {
     abrir(datos());
     expect(capa()).toBeTruthy();
     expect(capa().textContent).toContain(T.es.espVistaEspectador);
@@ -234,9 +236,10 @@ describe("la espera del espectador", () => {
     expect(capa().textContent).toContain("Se sortea");
     expect(capa().textContent).toContain("Una polera");
     expect(capa().textContent).toContain(T.es.espNadie);
-    expect(reloj()).toBe("0:30");
+    expect(faltan()).toBe(30);
+    expect(reloj()).toBe(T.es.espMomento);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(reloj()).toBe("0:29");
+    expect(faltan()).toBe(29);
     // Mientras cuenta, nadie va a buscar el número: todavía no existe.
     expect(h.fetchRound).not.toHaveBeenCalled();
   });
@@ -400,7 +403,7 @@ describe("el reloj del celular", () => {
   it("si el teléfono va atrasado, la cuenta dice lo mismo que la de la sala", async () => {
     abrir(datos(), { desfase: async () => 20 });
     await vi.advanceTimersByTimeAsync(300);
-    expect(reloj()).toBe("0:10");
+    expect(faltan()).toBe(10);
   });
 
   it("hasta saber si el reloj está corrido, la cuenta no llega a cero y no busca el número", async () => {
@@ -418,7 +421,7 @@ describe("un sorteo sellado en Stellar", () => {
   it("la cuenta termina con la de la sala, que ya no suma margen", () => {
     // Que la sala no sume margen lo prueba espectador-regla.test.ts, que lee freeze.ts.
     abrir(sellado(), { leer: async () => registro() });
-    expect(reloj()).toBe("0:30");
+    expect(faltan()).toBe(30);
     // El número del sorteo, escrito como en la página de quien organiza.
     expect(capa().querySelector(".espera-id")?.textContent).toBe((T.es.waitIdPagina as string).replace("{n}", "42"));
     // En Prueba la sala ve el modo, y el celular también.

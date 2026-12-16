@@ -4,7 +4,6 @@ import { params } from "../state";
 import { enPractica } from "../ensayo-modo";
 import { contar } from "../contar";
 import { pasoActual } from "./siguiente";
-import { marcarOfertaVista } from "./onboarding";
 
 /**
  * "¿Cómo se usa?": el tutorial siempre a mano.
@@ -13,9 +12,8 @@ import { marcarOfertaVista } from "./onboarding";
  * revisar; claro, bonito, de pocos pasos y directo a la acción. Hasta ese día la
  * bienvenida se veía una vez y no volvía.
  *
- * - **Dónde:** un botón secundario en la fila del título de la herramienta, en
- *   todos los pasos, y "Cómo se usa" en el menú "Más" de todas las páginas
- *   (`/#como-se-usa`, menu.ts). Nunca flotando ni en la barra de abajo: esa zona
+ * - **Dónde:** un cuadro en Más opciones de la ficha y "Cómo se usa" en el menú
+ *   "Más" de todas las páginas (`/#como-se-usa`, menu.ts). Nunca flotando ni en la barra de abajo: esa zona
  *   es de la acción principal. Nunca en la demo, el ensayo, la espera en
  *   grande, el estadio ni el resultado en grande: esas son de la sala.
  * - **Qué es:** un panel en el lugar, debajo del título, que empuja la página y
@@ -89,14 +87,19 @@ export function abrirTutorial(desde: "offer" | "button" | "menu" | "end" = "butt
   boton().setAttribute("aria-expanded", "true");
   pintarTarjetas();
   pintarMapa();
-  marcarOfertaVista();
   const titulo = $("como-titulo");
   titulo.focus({ preventScroll: true });
   panel().scrollIntoView({ block: "nearest" });
   contar("tutorial_open", { step: String(paso) as "1" | "2" | "3" | "4", from: desde });
 }
 
-/** Lo cierra, y el foco vuelve al botón (si se ve: con el panel abierto desde el menú, también). */
+/** El botón, o la fila Más opciones si está cerrada con el botón adentro: el foco nunca vuelve a algo que no se ve. */
+function aDondeVuelve(): HTMLElement {
+  const pliegue = boton().closest("details");
+  return (pliegue && !pliegue.open ? pliegue.querySelector<HTMLElement>("summary") : null) ?? boton();
+}
+
+/** Lo cierra, y el foco vuelve a donde se abrió. */
 export function cerrarTutorial(): void {
   if (!abierto) return;
   const conFoco = panel().contains(document.activeElement);
@@ -104,7 +107,7 @@ export function cerrarTutorial(): void {
   panel().hidden = true;
   boton().setAttribute("aria-expanded", "false");
   pintarMapa();
-  if (conFoco) boton().focus({ preventScroll: true });
+  if (conFoco) aDondeVuelve().focus({ preventScroll: true });
 }
 
 /** Se llama una vez, con la herramienta y los pasos ya armados. */

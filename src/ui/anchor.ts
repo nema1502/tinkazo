@@ -745,7 +745,9 @@ export function showTxStatus(containerId: string, step: AnchorStep, detail?: str
   host.className = step === "confirmed" ? "txstatus ok" : "txstatus";
   host.textContent = stepLabel(step, containerId === "draw-status" ? "sorteo" : "sello");
   if (step === "signing" && detail && !firmaSinVentana) {
-    // El costo antes de firmar, no después. Solo a quien aprueba en su billetera.
+    // El costo antes de firmar, no después. Solo a quien aprueba en su billetera. Los demás pasos ya los dice la tecla: en la
+    // ficha la línea sin costo queda para el lector de pantalla (ficha.css).
+    host.className = "txstatus con-costo";
     host.textContent = `${stepLabel(step)} ${t("txCost")} ${detail}`;
     return;
   }
