@@ -75,6 +75,7 @@ La selección completa es una especificación normativa, el [protocolo v2](docs/
 
 <div align="center">
 <img src="docs/capturas/readme/resultado-celular-es.webp" alt="El resultado de un sorteo en un celular: la tarjeta de quien ganó y el botón para mostrarlo en grande" width="250">
+<img src="docs/capturas/readme/verificar-es.webp" alt="La página de verificación: un sorteo de ejemplo del modo Prueba rehecho en el navegador, con el veredicto en verde y quien ganó" width="560">
 </div>
 
 ## Por qué Stellar
@@ -278,7 +279,7 @@ Documentación: [protocolo](docs/protocolo.md), [arquitectura](docs/architecture
 
 ## Quién lo hace
 
-Tinkazo lo creó en Bolivia **Nicolás Emir Mejía Agreda** ([@nema1502](https://github.com/nema1502)), fundador y desarrollador principal, con **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), desarrollador frontend. Quién lleva cada parte del código está fijado en el [issue #277](https://github.com/nema1502/tinkazo/issues/277).
+Tinkazo lo creó en Bolivia **Nicolás Emir Mejía Agreda** ([@nema1502](https://github.com/nema1502)), fundador y desarrollador principal, con **Guido Salazar** ([@GuidoSV7](https://github.com/GuidoSV7)), desarrollador frontend. Quién lleva cada parte del código está en [CONTRIBUTING.md](CONTRIBUTING.md#las-zonas).
 
 El nombre es boliviano: un *tinkazo* es un presentimiento, una corazonada.
 
