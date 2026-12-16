@@ -136,6 +136,16 @@ describe("la ruta /v1/errores", () => {
     expect((await mundo().pedir({ headers: { Authorization: `Bearer ${CLAVE}` } }, "/v1/errores?desde=ayer")).status).toBe(400);
   });
 
+  it("si no se pudo guardar contesta 503 y el sitio lo puede leer: sin el permiso, el navegador lo daría por un corte de la red", async () => {
+    const registro = vi.spyOn(console, "error").mockImplementation(() => {});
+    const env = { CONTADOR: { idFromName: (n: string) => n, get: () => ({ sumarError: async () => Promise.reject(new Error("x")) }) } } as never;
+    const body = JSON.stringify(BIEN);
+    const r = await enlaces.fetch(new Request("https://c.tinkazo.app/v1/errores", { method: "POST", body, headers: { ...SITIO, "Content-Length": String(body.length) } }), env);
+    expect([r.status, r.headers.get("Access-Control-Allow-Origin")]).toEqual([503, "https://tinkazo.app"]);
+    expect(registro).toHaveBeenCalledTimes(1);
+    registro.mockRestore();
+  });
+
   it("un tope contesta 429", async () => {
     expect((await mundo("codigo").pedir({ method: "POST", body: JSON.stringify(BIEN), headers: SITIO })).status).toBe(429);
   });

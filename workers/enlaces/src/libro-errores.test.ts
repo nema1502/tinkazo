@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { type Aviso, type Codigo, CODIGOS, esUrgente } from "./errores";
-import { type Base, DIAS, LibroDeErrores, MIRAR_CADA_MS, TOPES, conexionDe } from "./libro-errores";
+import { type Base, DIAS, LibroDeErrores, MIRAR_CADA_MS, MIRAR_OTRA_VEZ_MS, TOPES, conexionDe } from "./libro-errores";
 
 const T0 = Date.UTC(2026, 11, 16, 22, 30);
 const DIA = 86_400_000;
@@ -103,6 +103,34 @@ describe("lo inventado no pasa por publicado", () => {
     // La anterior se sigue conociendo: hay pestañas abiertas de antes.
     await m.sumar();
     expect(m.leer().filas.map((f) => `${f.v} ${f.u}`)).toEqual(expect.arrayContaining(["def5678 draw-Zz99Yy88.js:2:9", `abc1234 ${GUION}:1:500`]));
+  });
+
+  it("los que llegan juntos, con la publicación recién salida, esperan la misma lectura", async () => {
+    let contestar: (x: unknown) => void = () => undefined;
+    const m = mundo(() => new Promise((ok) => (contestar = ok)));
+    const juntos = [m.sumar(), m.sumar({}, "2.2.2.2"), m.sumar({ c: "SELLO-01" }, "3.3.3.3")];
+    await Promise.resolve();
+    contestar({ v: "abc1234", guiones: [GUION] });
+    expect(await Promise.all(juntos)).toEqual(["ok", "ok", "ok"]);
+    expect(m.miradas()).toBe(1);
+    expect(m.leer().filas.map((f) => [f.c, f.v, f.u, f.n])).toEqual([["SITIO-01", "abc1234", `${GUION}:1:500`, 2], ["SELLO-01", "abc1234", `${GUION}:1:500`, 1]]);
+  });
+
+  it("una lectura que falló se vuelve a intentar pronto, y no con cada aviso", async () => {
+    let anda = false;
+    const m = mundo(async () => (anda ? { v: "abc1234", guiones: [GUION] } : null));
+    for (let i = 0; i < 20; i++) await m.sumar();
+    expect(m.miradas()).toBe(1);
+    anda = true;
+    m.reloj.ahora += MIRAR_OTRA_VEZ_MS;
+    expect(MIRAR_OTRA_VEZ_MS).toBeLessThanOrEqual(30_000);
+    await m.sumar();
+    expect(m.miradas()).toBe(2);
+    expect(m.leer().filas.find((f) => f.v === "abc1234")).toMatchObject({ u: `${GUION}:1:500`, n: 1 });
+    // Con una que salió bien se vuelve a los cinco minutos.
+    m.reloj.ahora += MIRAR_OTRA_VEZ_MS;
+    await m.sumar({ v: "fffffff" });
+    expect(m.miradas()).toBe(2);
   });
 
   it("si lo publicado no contesta o viene mal, el aviso entra igual", async () => {

@@ -129,6 +129,9 @@ export function guionesCargados(origen: string): Set<string> {
   return new Set(direcciones.filter((d) => d.startsWith(base)).map((d) => d.slice(base.length)).filter((g) => FORMA_DEL_GUION.test(g)));
 }
 
+/** Si el error dice por dónde pasó. Un rechazo con un texto suelto no, y no se puede saber de quién es. */
+export const conTraza = (e: unknown): boolean => textoDe(campo(e, "stack")) !== "";
+
 /** Para saber si un error ya pasó en esta página, sin analizarlo. Se compara en memoria: no sale ni se guarda. */
 export function firmaDe(e: unknown): string {
   return `${textoDe(campo(e, "name"))} ${(textoDe(campo(e, "stack")) || textoDe(campo(e, "message")) || textoDe(e)).slice(0, 1000)}`;
