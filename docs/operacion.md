@@ -4,7 +4,7 @@ El portero de mainnet (`https://pm.tinkazo.app`) paga las comisiones de sellar y
 
 Hay dos claves, distintas entre sí, y ninguna va en el repositorio, en un chat, en un comando ni en una captura:
 
-- **La clave de operar** (`ADMIN_TOKEN`): mirar el estado, pausar y reanudar las altas, apagar y encender, cambiar el tope, exportar, anular una compra con QR que no se pagó y, con la llave de quien organiza prendida, devolver un sello suyo que entró tarde. En los ejemplos es `$T`.
+- **La clave de operar** (`ADMIN_TOKEN`): mirar el estado, pausar y reanudar las altas, apagar y encender, cambiar el tope, exportar, anular una compra con QR que no se pagó y, con la llave de quien organiza prendida, devolver un sello suyo que entró tarde y marcar como perdido un aparato. En los ejemplos es `$T`.
 - **La clave de cupones** (`CUPONES_TOKEN`): crear y anular cupones y admitir cuentas. `scripts/cupones.mjs` la toma de `TINKAZO_CUPONES_TOKEN`.
 
 ```bash
@@ -1196,6 +1196,66 @@ curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/js
 ```
 
 Contesta `{"ok":true,"repetido":false,"devueltos":1,"sorteos":{...}}`, con los que le quedan ahora a esa persona. Si su lote ya había vencido, vuelve en uno nuevo que dura un día: avisarle. Repetirlo no suma nada (`"repetido":true`). Un `409` dice por qué no: `no-fallo` (no entró y falló, o esa lista quedó sellada por otro envío), `no-pendiente` (falló por otra cosa, o no está en la lista), `en-prueba` (el servicio todavía está preguntando, unos 6 minutos) o `sin-consumo` (no gastó nada). Las pendientes se borran a los 35 días. Lo que se devuelve a mano no ocupa el lugar de las devoluciones que salen solas ese día.
+
+### Marcar como perdido un aparato
+
+Cada aparato que alguien prepara tiene su cuenta de sellar (empieza con C). La persona marca la suya desde ese mismo aparato, en el panel de su cuenta, con Ya no uso este aparato. Si lo perdió, o si le llegó el aviso de un aparato que no preparó ella, escribe a `hola@tinkazo.app` (los avisos le dicen que responda ese correo) y lo marca quien opera. Hace falta el correo desde el que escribió: el servicio solo marca una cuenta si ese correo es el de su dueña, así que no se puede apagar la de otra persona por equivocación.
+
+**1. Ver sus aparatos.** El correo se escribe cuando lo pide, para que no quede en el historial de la terminal:
+
+```bash
+read -rp "Correo: " CORREO
+curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d "{\"correo\":\"$CORREO\"}" $P/v1/admin/llave/cuentas
+```
+
+Contesta `{"cuentas":[...]}`, de la más vieja a la más nueva, cada una con su `cuenta`, su `estado` (`activa`, `creando`, `perdida` o `alterada`), cuándo se preparó (`preparada`), el último sello que pidió (`ultimoSello`, o `null` si nunca selló) y desde cuándo está perdida (`perdida`). Las horas son universales: en Bolivia son cuatro menos. No dice si es un celular o una compu.
+
+Si la lista sale vacía, ese correo no preparó ningún aparato. Se le contesta:
+
+> Hola. Con este correo no encontramos ningún aparato preparado. Escribinos desde el correo de la cuenta de Google con la que entrás a Tinkazo. Si cambiaste el correo de esa cuenta, cerrá sesión en Tinkazo, volvé a entrar, abrí Mis sorteos, tocá Buscarlo y confirmá con Google. Después escribinos de nuevo.
+
+**2. Elegir cuál es, y confirmar que es ella.** Siempre se le contesta a ese correo y se espera su respuesta antes de marcar: el remitente de un correo se puede falsificar, pero la respuesta le llega solo a la dueña. La única excepción es quien respondió nuestro aviso de que se está preparando un aparato: es la cuenta con la misma hora de ese aviso, y se marca directo.
+
+> Hola. Para marcarlo como perdido necesitamos saber cuál es. Con tu cuenta se prepararon estos: uno el 11 de diciembre, que selló por última vez el 14, y otro el 13 de diciembre, que todavía no selló. ¿Cuál perdiste?
+
+Si no sabe cuál es, ayudan estas preguntas:
+
+- ¿Qué día lo preparaste? Le llegó un correo nuestro ese día: se compara con `preparada`.
+- ¿Cuándo sellaste un sorteo con ese aparato por última vez? Se compara con `ultimoSello`. Uno que selló después de que lo perdió, y ella no fue, también es ese.
+- ¿Tenés los otros a mano? En Mis sorteos están los que selló, con su fecha: los que selló con el que tiene descartan esa cuenta.
+
+Si ni así se sabe, se le ofrece marcar todos los que no reconoce. El que tenga con ella lo prepara otra vez, uno por día.
+
+**3. Marcarlo**, con el mismo correo y la cuenta elegida:
+
+```bash
+curl -sS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d "{\"cuenta\":\"<la cuenta C entera>\",\"correo\":\"$CORREO\"}" $P/v1/admin/llave/perdida
+```
+
+| Contesta | Qué quiere decir | Qué se hace |
+| --- | --- | --- |
+| `{"ok":true,"repetido":false}` | Quedó marcado. Ese aparato ya no sella, y a la persona le sale el mismo aviso que cuando lo marca ella | Contestarle (abajo) |
+| `{"ok":true,"repetido":true}` | Ya estaba marcado, por ella o por nosotros. No cambió nada ni sale otro aviso | Decirle desde cuándo (`perdida` en la lista) |
+| `404 cuenta` | Esa cuenta no existe | Copiarla de nuevo de la lista, entera |
+| `409 otro-correo` | Existe, pero su dueña tiene otro correo. No se tocó nada | El mismo texto que con la lista vacía |
+| `409 creando` | Todavía se está creando | Esperar unos minutos, volver a ver la lista y repetirlo cuando diga `activa`. Si desapareció de la lista, nunca llegó a crearse y no hay nada que marcar |
+| `400 cuerpo` | El correo o la cuenta están mal escritos | Corregirlos |
+| `503 apagado` | Faltan las tablas de la llave | Mirar el registro del servicio |
+
+**4. Contestarle:**
+
+> Listo. Ese aparato ya no puede sellar sorteos oficiales con tu cuenta. Los sorteos que ya sellaste y los que te quedan siguen siendo tuyos. Si lo encontrás, podés prepararlo otra vez: abrí Tinkazo en ese aparato, tocá Sellar la lista y después Preparar.
+
+**Lo que no hace.** No deshace lo que ese aparato ya selló: si algo lo selló otra persona, se le dice cuál es y que no lo anuncie. Tampoco cierra la sesión del sitio que haya quedado abierta en ese aparato: la cuida el bloqueo del aparato. Y una cuenta perdida no vuelve a activa: no hay una ruta para deshacerlo.
+
+**Si alguien se hace pasar por otra persona.** Lo peor que puede pasar es que se apague un aparato ajeno: molesta, sobre todo en un evento, y no roba nada. Nadie ve listas ni nombres, no se mueve ningún sorteo ni premio y no se gana acceso a la cuenta. Por eso se espera la respuesta en el paso 2, y por eso el aviso le llega siempre a la dueña. Para deshacerlo, la persona prepara ese aparato otra vez: al tocar Sellar la lista, el aparato le dice que ya no puede sellar y le ofrece prepararlo. Se puede preparar uno por día y tres cada 30 días, y mientras tanto tiene Sellar de otra forma. Conviene prepararlo antes: quien sella de otra forma pasa a usar la cuenta de siempre, y el sitio ya no le ofrece preparar aparatos.
+
+Si responde el aviso diciendo que no fue ella, se mira cómo se marcó: en el exporte, en `cuentas_llave`, la fila de esa cuenta.
+
+- **`perdida_a_mano` con una hora** (en milisegundos): la marcamos nosotros, por un pedido que no era de ella. Se le explica cómo prepararlo otra vez, y para esa persona no se marca nada más sin su respuesta, tampoco si parece responder un aviso.
+- **`perdida_a_mano` vacía**: se marcó confirmando con su cuenta de Google, así que alguien entró a esa cuenta. Se le dice que cambie la contraseña de Google y cierre ahí las sesiones que no reconoce, y se marcan los aparatos que no preparó ella.
+
+El correo no queda guardado en el servicio ni en su registro, que anota solo el resultado (`admin-llave-perdida` y `admin-llave-cuentas`).
 
 ## El vigilante
 
