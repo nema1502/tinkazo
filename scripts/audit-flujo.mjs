@@ -217,12 +217,9 @@ const MEDIR = (selReal) => `JSON.stringify((() => {
   const barra = document.getElementById('siguiente');
   const sigBtn = document.getElementById('sig-btn');
   const pasos = [...document.querySelectorAll('#pasos li')].map((li) => ({ n: Number(li.dataset.paso), actual: li.classList.contains('actual'), hecho: li.classList.contains('hecho'), aria: li.getAttribute('aria-current'), marca: (li.querySelector('.p-n') || {}).textContent || '', texto: (li.querySelector('.p-t') || {}).textContent || '' }));
-  // La geometría del indicador, para saber si entra en una sola línea y sin cortarse: no importa si se ve ahora.
-  const lis = [...document.querySelectorAll('#pasos li')].map((li) => li.getBoundingClientRect());
-  const pasosGeo = lis.length ? { arriba: Math.round(Math.min(...lis.map((r) => r.top))), abajo: Math.round(Math.max(...lis.map((r) => r.bottom))), alto: Math.round(Math.max(...lis.map((r) => r.height))), izq: Math.round(Math.min(...lis.map((r) => r.left))), der: Math.round(Math.max(...lis.map((r) => r.right))), lineas: new Set(lis.map((r) => Math.round(r.top / 4))).size } : null;
-  // "Pegar lista" es la principal con la lista vacía y vuelve a ser un origen con la lista cargada; "¿Cómo se usa?"
-  // y la oferta de primera vez no tienen nunca el color de la casa (diseño del onboarding, 22 de octubre de 2026).
-  const principales = ['#btn-freeze', '#btn-draw', '#btn-again-sin', '#btn-proof', '#btn-again-nueva', '#sig-btn', '#btn-pegar', '#btn-como', '#primera-vez button', '#como-panel button']
+  // "Pegar lista" es la principal con la lista vacía y vuelve a ser un origen con la lista cargada; "Cómo se usa" no tiene
+  // nunca el color de la casa.
+  const principales = ['#btn-freeze', '#btn-draw', '#btn-again-sin', '#btn-proof', '#btn-again-nueva', '#sig-btn', '#btn-pegar', '#btn-como', '#como-panel button']
     .map((s) => document.querySelector(s))
     .filter((e) => e && e.classList.contains('primary'))
     .map((e) => ({ id: e.id, caja: caja(e), off: !!e.disabled }))
@@ -241,7 +238,6 @@ const MEDIR = (selReal) => `JSON.stringify((() => {
     aviso: (document.getElementById('sig-aviso') || {}).textContent || null,
     avisoVivo: document.getElementById('sig-aviso') ? { rol: document.getElementById('sig-aviso').getAttribute('role'), live: document.getElementById('sig-aviso').getAttribute('aria-live') } : null,
     pasos,
-    pasosGeo,
     principales,
     pie: caja(pie),
     scrollX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -377,20 +373,13 @@ async function paso(page, ctx, n, nombre, esperado) {
   if (elVisible) check(`${quien} · ${n} ${nombre}: la acción a la vista se puede tocar`, elVisible.dentro && elVisible.ok, elVisible.ok ? "" : `encima hay ${elVisible.quien}`);
   // 5. Sin scroll de costado.
   check(`${quien} · ${n} ${nombre}: sin scroll horizontal`, m.scrollX <= 1, `${m.scrollX}px`);
-  // 6. El indicador de pasos.
+  // 6. El paso, para el lector de pantalla: el indicador ya no se ve (docs/ux.md, "La ficha del sorteo").
   const cur = m.pasos.filter((p) => p.actual);
   const okPasos = m.pasos.length === 4 && cur.length === 1 && cur[0].n === esperado.paso && cur[0].aria === "step" && m.pasos.filter((p) => p.hecho).length === esperado.paso - 1;
   check(
     `${quien} · ${n} ${nombre}: el indicador marca el paso ${esperado.paso}`,
     okPasos,
     m.pasos.length === 0 ? "no hay indicador de pasos" : okPasos ? m.pasos.map((p) => (p.hecho ? "✓" : p.actual ? `[${p.n}]` : p.n)).join(" ") : `marca ${cur.map((p) => p.n).join(",") || "ninguno"} y ${m.pasos.filter((p) => p.hecho).length} hechos`,
-  );
-  // 6b. Y entra en una sola línea, sin cortarse por los costados de la pantalla (el celular parado es el justo).
-  const pg = m.pasosGeo;
-  check(
-    `${quien} · ${n} ${nombre}: el indicador entra en una sola línea`,
-    !!pg && pg.lineas === 1 && pg.izq >= -1 && pg.der <= m.vp.w + 1,
-    pg ? `${pg.lineas} línea, de ${pg.izq} a ${pg.der} de ${m.vp.w}` : "no hay indicador",
   );
   // 6c. La cuenta se ve: la cuenta de prueba, adentro, en todos los pasos. Con la cabecera fija (más de 1100 px) está a la
   //     vista arriba a la derecha; con la suelta, en su lugar de arriba de la página (se baja a verla).
@@ -734,7 +723,7 @@ async function primerRpcCortado(browser, vista, tema) {
 
 /**
  * En Oficial, el ingreso cortado: el proveedor de cuentas no contesta. Pedir el código del correo falla y, junto al error,
- * se ofrece Practicar en Prueba (y nunca seguir sin cuenta, que es solo de Prueba). Tocarlo pasa a Prueba y entra solo con
+ * se ofrece Sortear en Prueba (y nunca seguir sin cuenta, que es solo de Prueba). Tocarlo pasa a Prueba y entra solo con
  * la cuenta de prueba, sin la ventana de entrar. No graba nada en Oficial; la cuenta de prueba pide fondos a la testnet,
  * por eso va en una sola pantalla. Sin modo Oficial o sin la llave del proveedor en este build, se anota y se saltea.
  */
@@ -771,10 +760,10 @@ async function ingresoCortadoEnOficial(browser, vista, tema) {
       return true;
     })()`);
     const ofrece = await page.waitFor("!!document.querySelector('button[data-salida=\"practicar\"]')", 45000);
-    check(`${quien}: junto al error ofrece Practicar en Prueba`, ofrece.ok, ofrece.ok ? "" : "no apareció en 45 s");
+    check(`${quien}: junto al error ofrece Sortear en Prueba`, ofrece.ok, ofrece.ok ? "" : "no apareció en 45 s");
     if (!ofrece.ok) return;
     const texto = await page.eval("String(document.querySelector('button[data-salida=\"practicar\"]').textContent || '').trim()");
-    check(`${quien}: el botón dice Practicar en Prueba`, /^(Practicar en Prueba|Practice in Test)$/.test(texto), `dice "${texto}"`);
+    check(`${quien}: el botón dice Sortear en Prueba`, /^(Sortear en Prueba|Run it in Test)$/.test(texto), `dice "${texto}"`);
     const sinCuenta = await page.eval("String(!!document.querySelector('button[data-salida=\"sin-cuenta\"]'))");
     check(`${quien}: no ofrece seguir sin cuenta`, sinCuenta === "false", "");
     await page.screenshot(join(outDir, `flujo-${etiqueta}-${tema}-7-ingreso-cortado-en-oficial.png`));
@@ -1205,10 +1194,10 @@ async function recorrer(browser, vista, tema, caso) {
     info(`sellada en ${(selladaEn.elapsed / 1000).toFixed(1)} s`);
     await quieto(page);
     const espera = await paso(page, ctx, 2, "sellada y esperando", { paso: 3, real: REAL.espera, importante: ["la espera"] });
-    check(`${quien} · 2 sellada y esperando: el botón dice cuánto falta`, !!espera.m.real && /\d+:\d\d/.test(espera.m.real.texto) && espera.m.real.off, espera.m.real ? `"${espera.m.real.texto}"` : "");
+    check(`${quien} · 2 sellada y esperando: el botón, apagado, dice que falta un momento y no lleva reloj`, !!espera.m.real && /^(Falta un momento|Ya casi|Just a moment|Almost there)$/.test(espera.m.real.texto) && espera.m.real.off, espera.m.real ? `"${espera.m.real.texto}"` : "");
     check(
-      `${quien} · 2 sellada y esperando: la línea de paso nombra el paso y la cuenta`,
-      !espera.m.barra.existe || !espera.m.barra.on || /3.*4/.test(espera.m.barra.paso) && /\d+:\d\d/.test(espera.m.barra.paso),
+      `${quien} · 2 sellada y esperando: la línea de paso nombra el paso, sin reloj`,
+      !espera.m.barra.existe || !espera.m.barra.on || (/3.*4/.test(espera.m.barra.paso) && !/\d+:\d\d/.test(espera.m.barra.paso)),
       espera.m.barra.on ? espera.m.barra.paso : "",
     );
     check(`${quien} · 2 sellada y esperando: el aviso del cambio de paso es un lector de pantalla amable`, !!espera.m.avisoVivo && espera.m.avisoVivo.live === "polite" && espera.m.avisoVivo.rol === "status", espera.m.avisoVivo ? "" : "no hay #sig-aviso");
@@ -1250,11 +1239,11 @@ async function recorrer(browser, vista, tema, caso) {
     hayFalla(!sale.ok, "no apareció el resultado");
     await sleep(900);
     await quieto(page, 1200, 6000);
-    /** La acción de "no queda nadie" cambia recién al terminar los lugares del mismo sello. */
+    /** Al terminar los lugares del mismo sello, la acción principal pasa a ser compartir. */
     const medirPasoResultado = async (lugar) => {
       const visible = await medir(page, REAL.resultado);
       const estado = leerLugaresDelResultado({ contador: visible.lugarActual ? visible.lugarTexto : "", boton: visible.real?.texto, lang });
-      const real = caso === "sin-resto" && !estado?.pendientes ? REAL.comprobante : REAL.resultado;
+      const real = estado?.pendientes ? REAL.resultado : REAL.comprobante;
       const base = caso === "sin-resto" ? "resultado, no queda nadie" : "resultado";
       // Cada lugar lleva su número en el nombre: así su captura no pisa la del anterior.
       return paso(page, ctx, 4, lugar === 1 ? base : `${base}, lugar ${lugar}`, { paso: 4, real, importante: ["el primer ganador"] });
@@ -1304,16 +1293,12 @@ async function recorrer(browser, vista, tema, caso) {
       );
       const accionEsperada = lugares?.pendientes
         ? '"Siguiente premio" con el lugar que sigue'
-        : caso === "sin-resto"
-          ? '"Compartir el resultado"'
-          : '"Siguiente premio" con cuántos quedan';
+        : '"Compartir"';
       check(
         `${quien} · 4 resultado${sufijo}: la acción principal es ${accionEsperada}`,
         lugares?.pendientes
           ? accionDeLugaresCorrecta({ lugares, boton: t4, linea: actual.m.againLeft, lang })
-          : caso === "sin-resto"
-            ? /Compartir el resultado|Share the result/.test(t4)
-            : accionDeLugaresCorrecta({ lugares, boton: t4, linea: actual.m.againLeft, lang }),
+          : /^(Compartir|Share)$/.test(t4),
         `"${t4}" / "${actual.m.againLeft}"`,
       );
       // Lo demás es secundario: el comprobante y "usar otra lista" no llevan el color de la acción principal.
@@ -1325,8 +1310,8 @@ async function recorrer(browser, vista, tema, caso) {
       const esPrimario = (c) => /\bprimary\b/.test(c);
       check(
         `${quien} · 4 resultado${sufijo}: lo demás es secundario`,
-        caso === "sin-resto" && !lugares?.pendientes
-          ? esPrimario(clases.prueba) && !esPrimario(clases.otra)
+        !lugares?.pendientes
+          ? esPrimario(clases.prueba) && !esPrimario(clases.sin) && !esPrimario(clases.otra)
           : esPrimario(clases.sin) && !esPrimario(clases.prueba) && !esPrimario(clases.otra),
         `siguiente: ${clases.sin || "sin clase"} | comprobante: ${clases.prueba || "sin clase"} | otra lista: ${clases.otra || "sin clase"}`,
       );
@@ -1340,7 +1325,7 @@ async function recorrer(browser, vista, tema, caso) {
     let lugares = revision.lugares;
 
     // Mientras la pantalla anuncie otro lugar del mismo sello, se muestra ese lugar y se vuelve a comprobar.
-    // La vuelta a la lista se espera recién cuando el último contador y el botón con cuántos quedan lo indican.
+    // La vuelta a la lista se espera recién cuando el último contador y el botón Otro premio lo indican.
     let lugaresMostrados = 1;
     while (lugares.pendientes) {
       // El sello tiene LUGARES_DEL_SELLO lugares: si después del último la pantalla anuncia otro, está rota.
@@ -1373,10 +1358,12 @@ async function recorrer(browser, vista, tema, caso) {
       return { ok: true, page };
     }
 
-    // 5. Siguiente premio, ya sin lugares del mismo sello.
-    await pulsar(page, ctx, REAL.resultado, "siguiente premio");
+    // 5. Otro premio, ya sin lugares del mismo sello: es el botón de al lado, no el principal, así que la barra no lo repite.
+    const textoOtro = await page.eval("(document.getElementById('btn-again-sin').textContent || '').trim()");
+    check(`${quien} · 4 resultado: al lado queda Otro premio, que es otro sorteo`, accionDeLugaresCorrecta({ lugares, boton: textoOtro, linea: res.m.againLeft, lang }), `"${textoOtro}" / "${res.m.againLeft}"`);
+    await page.eval("document.getElementById('btn-again-sin').click(); true");
     const volvio = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display === 'none' && getComputedStyle(document.getElementById('again-note')).display !== 'none'", 20000);
-    hayFalla(!volvio.ok, "'Siguiente premio' no devolvió a la lista");
+    hayFalla(!volvio.ok, "Otro premio no devolvió a la lista");
     await sleep(500);
     await quieto(page, 900, 5000);
     await paso(page, ctx, 5, "siguiente premio", { paso: 2, real: REAL.siguiente });
@@ -1412,11 +1399,9 @@ const MEDIR_ANCHO = `JSON.stringify((() => {
     if (cs.display === 'none' || cs.visibility === 'hidden' || !el.getBoundingClientRect().width) continue;
     cajas.push({ id, sw: el.scrollWidth, cw: el.clientWidth, desborda: el.scrollWidth > el.clientWidth + 1 });
   }
-  const lis = [...document.querySelectorAll('#pasos li')].map((li) => li.getBoundingClientRect());
   return {
     vp: document.documentElement.clientWidth,
     scrollX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    pasos: lis.length ? { lineas: new Set(lis.map((r) => Math.round(r.top / 4))).size, izq: Math.round(Math.min(...lis.map((r) => r.left))), der: Math.round(Math.max(...lis.map((r) => r.right))) } : null,
     botones,
     cajas,
   };
@@ -1425,7 +1410,7 @@ const MEDIR_ANCHO = `JSON.stringify((() => {
 /**
  * Los anchos de celular que el flujo largo no cubre (360 y 375 px son los más comunes y no están entre las cinco
  * pantallas). Es rápido: no graba nada en Stellar (modo libre, con ?lead=3) y no mira la barra ni la acción principal,
- * que ya mira el flujo largo, sino lo que el ancho rompe: scroll de costado, el indicador de pasos y el texto de los botones.
+ * que ya mira el flujo largo, sino lo que el ancho rompe: scroll de costado y el texto de los botones.
  * El 20 de octubre de 2026 esto encontró "Siguiente premio" partido con un punto suelto a 360 y 375 px, y el
  * indicador pegado al borde a 320.
  */
@@ -1443,12 +1428,6 @@ async function anchosDeCelular(browser, ancho) {
     const mirar = async (nombre) => {
       const m = JSON.parse(await page.eval(MEDIR_ANCHO));
       check(`${quien} · ${nombre}: sin scroll horizontal`, m.scrollX <= 1, `${m.scrollX}px`);
-      const p = m.pasos;
-      check(
-        `${quien} · ${nombre}: el indicador entra en una sola línea, con margen a los dos lados`,
-        !!p && p.lineas === 1 && p.izq >= 8 && p.der <= m.vp - 8,
-        p ? `${p.lineas} línea, de ${p.izq} a ${p.der} de ${m.vp}` : "no hay indicador",
-      );
       const cortados = m.botones.filter((b) => b.corta || b.der > m.vp);
       check(`${quien} · ${nombre}: ningún botón corta su texto ni se sale de la pantalla`, cortados.length === 0, cortados.slice(0, 3).map((b) => `#${b.id} (texto ${b.sw}, caja ${b.cw})`).join(" | "));
       const desbordan = m.cajas.filter((c) => c.desborda);

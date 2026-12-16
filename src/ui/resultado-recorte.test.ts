@@ -33,8 +33,8 @@ describe("las cadenas del resultado, más cortas", () => {
   });
 
   it("el título del final del ensayo conserva que quien salió no vale", () => {
-    expect(T.es.ensFinT).toBe("Era un ensayo. Quien salió no vale.");
-    expect(T.en.ensFinT).toBe("That was a rehearsal. Whoever came up doesn't count.");
+    expect(T.es.ensFinT).toBe("Era un ejemplo. Quien salió no vale.");
+    expect(T.en.ensFinT).toBe("That was a sample. Whoever came up doesn't count.");
     // En el ensayo no hay premio: nadie gana, sale.
     expect(T.es.ensFinT).not.toMatch(/gan/i);
     expect(T.en.ensFinT).not.toMatch(/win|won/i);
@@ -126,11 +126,11 @@ describe("lo que se esconde del resultado", () => {
     );
   });
 
-  it("la línea de qué sigue para la sala se esconde, salvo la de la lista de Luma", () => {
+  it("la única línea de qué sigue es la de la lista de Luma, adentro de Más", () => {
     expect(regla('#again-sigue:not([data-i="againSigueLuma"])')).toMatch(/display:\s*none/);
     expect(etiqueta("again-sigue")).toContain('class="note again-sigue"');
     for (const l of ["es", "en"] as const) {
-      expect(typeof T[l].againSigue).toBe("string");
+      expect(T[l].againSigue).toBeUndefined();
       expect(typeof T[l].againSigueLuma).toBe("string");
     }
   });
@@ -147,7 +147,7 @@ describe("lo que se esconde del resultado", () => {
 
   it("ninguna clave que dejó de verse salió del diccionario", () => {
     for (const l of ["es", "en"] as const) {
-      for (const clave of ["winnerLabel", "againTitle", "againTitleFin", "againSigue", "againSigueLuma", "gcPrizesNote", "espFinSiguiente", "ensFinT", "ensFinB"]) {
+      for (const clave of ["winnerLabel", "againTitle", "againTitleFin", "againSigueLuma", "gcPrizesNote", "espFinSiguiente", "ensFinT", "ensFinB"]) {
         expect(T[l][clave], `${l}.${clave}`).toBeDefined();
       }
     }

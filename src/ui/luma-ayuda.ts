@@ -1,3 +1,5 @@
+import { actualizarPaso } from "./siguiente";
+
 /**
  * "Desde Luma" a la vista y su "?": enseña en tres pasos cómo bajar la lista
  * de invitados de Luma como CSV (el 31 de octubre de 2026: "Luma es una
@@ -17,6 +19,8 @@ export function initLumaAyuda(): void {
   const poner = (abierto: boolean): void => {
     panel.hidden = !abierto;
     q.setAttribute("aria-expanded", String(abierto));
+    // Con los pasos a la vista lo que sigue es elegir el archivo: la barra de abajo deja de ofrecer Pegar lista.
+    actualizarPaso();
   };
   q.addEventListener("click", () => poner(panel.hasAttribute("hidden")));
   // Escape cierra el panel esté el foco donde esté; si estaba adentro o en el "?", el foco queda en el "?".

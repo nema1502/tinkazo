@@ -173,41 +173,25 @@ describe("la billetera en la otra red, con el modo Oficial a la vista", () => {
   it("la línea bajo el botón no dice que queda registrado: dice que la billetera está en otra red", async () => {
     const { refreshFreezeLabel } = await import("./freeze");
     refreshFreezeLabel();
-    expect(linea().textContent).not.toContain(T.es.sealModeOfficial);
     expect(linea().textContent).toBe(String(T.es.sealModeOtraRed).replace("{modo}", String(T.es.netMain)));
     expect(linea().style.display).toBe("");
   });
 
-  it("con la cuenta en su red, la línea dice que queda registrado y se sella en la cadena", async () => {
+  it("con la cuenta en su red, en Oficial no hay línea que leer y se sella en la cadena", async () => {
     h.canAnchor = true;
     h.otraRed = false;
     // Lo que viene después de un sello que entra no es de esta prueba: el sello falla y se mira que se intentó.
     h.sealOnChain.mockRejectedValue(new Error("boom"));
     const { refreshFreezeLabel, freeze } = await import("./freeze");
     refreshFreezeLabel();
-    expect(linea().textContent).toBe(T.es.sealModeOfficial);
+    expect(linea().textContent).toBe("");
+    expect(linea().style.display).toBe("none");
     await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("la línea de debajo de Sellar la lista sigue al idioma", () => {
-  it("con la página abierta en inglés la línea sale en inglés: main.ts la arma en español y después aplica el idioma", async () => {
-    h.canAnchor = true;
-    h.otraRed = false;
-    const { refreshFreezeLabel } = await import("./freeze");
-    const { setLang } = await import("../i18n");
-    setLang("es");
-    // Lo que hace main.ts al armar la herramienta, todavía con el idioma de arranque.
-    refreshFreezeLabel();
-    expect(linea().textContent).toBe(T.es.sealModeOfficial);
-    // Y lo que hace al final, con ?lang=en o con el navegador en inglés: sin que nadie vuelva a pedir la línea.
-    setLang("en");
-    expect(linea().textContent).toBe(T.en.sealModeOfficial);
-    setLang("es");
-    expect(linea().textContent).toBe(T.es.sealModeOfficial);
-  });
-
   it("con la billetera en la otra red el cambio de idioma conserva ese aviso, en el idioma nuevo", async () => {
     const { refreshFreezeLabel } = await import("./freeze");
     const { setLang } = await import("../i18n");
@@ -252,7 +236,7 @@ describe("el Ensayo y la demo no graban nada", () => {
     const { refreshFreezeLabel } = await import("./freeze");
     refreshFreezeLabel();
     expect(linea().style.display).toBe("none");
-    expect(linea().textContent).not.toContain(T.es.sealModeOfficial);
+    expect(linea().textContent).toBe("");
   });
 });
 

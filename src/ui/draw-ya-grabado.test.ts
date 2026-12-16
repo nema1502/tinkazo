@@ -199,7 +199,7 @@ describe("un sorteo ya grabado por otro", () => {
     await vi.advanceTimersByTimeAsync(REINTENTO_DE_LA_GRABACION_MS - 5_000);
     expect(grab().dataset.grabacion).toBe("pendiente");
     await hastaQue(() => expect(grab().dataset.grabacion).toBe("guardado"));
-    expect(grab().textContent).toMatch(/Sorteo guardado/);
+    expect(grab().textContent).toContain(String(T.es.grabGuardado));
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
     expect(boton().textContent).toBe(T.es.drawnDone);
     await vi.waitFor(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ id: "7", porGrabar: false })), ESPERA);

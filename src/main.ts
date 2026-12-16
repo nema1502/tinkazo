@@ -1,4 +1,7 @@
 import "./styles.css";
+import "./herramienta.css";
+import "./iconos.css";
+import "./ficha.css";
 import { cargaOpcional } from "./version-nueva";
 import { $ } from "./dom";
 import { chooseLang, initialLang, onLangChange, setLang, t } from "./i18n";
@@ -28,7 +31,7 @@ import { skipGame } from "./games/overlay";
 import { usePixi } from "./games/engine";
 import { MARCA_INGRESAR, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
-import { initOnboarding } from "./ui/onboarding";
+import { iniciarFicha } from "./ui/ficha";
 import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
@@ -156,6 +159,7 @@ $("btn-draw").addEventListener("click", () => void draw());
 // La espera en grande lanza el sorteo unos segundos antes de que nazca el número, para leer la tarjeta mientras tanto (freeze.ts).
 document.addEventListener("tinkazo:adelantar", () => void draw({ adelantado: true }));
 // La lista a la vista de la sala, antes de sellar: el blindaje contra inflarla.
+$("btn-ver-en-vivo").addEventListener("click", () => void import("./ui/pantalla").then((m) => m.abrirQrDelEspectador()));
 $("btn-sala").addEventListener("click", () => void import("./ui/sala").then((m) => m.mostrarLista()));
 // Precargada con la página quieta: si se publica una versión nueva con la
 // pestaña abierta, o se corta el wifi, el botón igual abre (QA, 16 de octubre).
@@ -278,9 +282,9 @@ iniciarFeedback(
 refreshFreezeLabel();
 // Los pasos de arriba y la barra de "lo que sigue", con la herramienta ya armada.
 initSiguiente({ segundos: secondsToRound });
-// "¿Cómo se usa?" y la oferta de la primera vez, que miran en qué paso se está.
+// "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
-initOnboarding();
+iniciarFicha();
 initLumaAyuda();
 // La demo de la compra con QR (`?compra-demo`): solo en la máquina de quien prueba y con VITE_RAMPA_DEMO=1, con datos
 // inventados y sin red (`ui/compra-demo.ts`). Se baja aparte, y nada se abre hasta tocar una compra de la lista.
@@ -302,7 +306,8 @@ function initVistas(): void {
   type Tab = "nuevo" | "historial";
   const body = document.body;
   // `?modo=turnos` y `?modo=varias` abren la herramienta directo: es el enlace que se publica en un grupo (src/modos/bandera.ts).
-  const deApp = ["demo", "pose", "instant"].some((k) => params.has(k)) || abreLaHerramienta();
+  // `?equipos` también: es el botón de Para empresas y de Sorteo para eventos (src/ui/equipos-sala.ts).
+  const deApp = ["demo", "pose", "instant", "equipos"].some((k) => params.has(k)) || abreLaHerramienta();
   const marcar = (): void => {
     const hist = body.dataset.tab === "historial";
     // En el menú, la página actual: Sortear o Mis sorteos, según la pestaña.

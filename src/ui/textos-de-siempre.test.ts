@@ -10,8 +10,8 @@ import { T } from "../i18n";
 
 describe("el botón de la lista en grande", () => {
   it("dice que la muestra en grande, en español y en inglés", () => {
-    expect(T.es.salaBtn).toBe("Mostrar la lista en grande");
-    expect(T.en.salaBtn).toBe("Show the list on the big screen");
+    expect(T.es.salaBtn).toBe("Ver la lista en grande");
+    expect(T.en.salaBtn).toBe("Show the list full screen");
   });
 
   it("la guía del meetup lo nombra con el texto exacto del botón en cada idioma", () => {
@@ -19,7 +19,7 @@ describe("el botón de la lista en grande", () => {
     expect(guia).toContain(`<strong>${T.es.salaBtn}</strong>`);
     expect(guia).toContain(`<strong>${T.en.salaBtn}</strong>`);
     // Ningún nombre viejo del botón queda en la guía.
-    for (const viejo of ["Mostrar la lista a la pantalla", "Mostrar la lista a la sala", "Show the list on the screen", "Show the list big", "Show the list to the room"]) {
+    for (const viejo of ["Mostrar la lista en grande", "Show the list on the big screen", "Mostrar la lista a la pantalla", "Mostrar la lista a la sala", "Show the list on the screen", "Show the list big", "Show the list to the room"]) {
       expect(guia).not.toContain(viejo);
     }
   });

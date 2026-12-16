@@ -111,7 +111,7 @@ describe("diccionario", () => {
     expect(conModo("en").netTest).toBe("Test");
     expect(conModo("en").netMain).toBe("Live");
     for (const l of ["es", "en"] as const) {
-      for (const k of ["netTest", "netMain", "netTestHint", "netMainHint", "modeOfficialBody", "modeTestBody", "sealModeOfficial", "sealModeTest", "firstOfficialBody", "acctNetTest", "acctNetMain", "wrongNetwork", "loginTestnet", "guestHint", "guestReady", "guestTestnetOnly", "cfDura3"] as const) {
+      for (const k of ["netTest", "netMain", "netTestHint", "netMainHint", "modeOfficialBody", "modeTestBody", "firstOfficialBody", "acctNetTest", "acctNetMain", "wrongNetwork", "loginTestnet", "guestHint", "guestReady", "guestTestnetOnly", "cfDura3"] as const) {
         const v = conModo(l)[k] as string;
         expect(v, `${l}.${k}`).not.toMatch(/testnet|mainnet/i);
         expect(v, `${l}.${k}`).not.toMatch(/para siempre|no se borra|never deleted|forever/i);
@@ -236,24 +236,25 @@ describe("diccionario", () => {
     expect(sueltas).toEqual([]);
   });
 
-  it("la línea de \"gratis\" junto a \"Sellar la lista\" dice que no es para entrada paga ni para apuestas, y enlaza los términos (docs/legal.md, medida 5)", () => {
-    expect(T.es.freeRule).toMatch(/gratis/i);
-    expect(T.es.freeRule).toMatch(/entrada paga/i);
-    expect(T.es.freeRule).toMatch(/apuestas/i);
-    expect(T.es.freeRule).toContain("/terminos.html");
-    expect(T.en.freeRule).toMatch(/free/i);
-    expect(T.en.freeRule).toMatch(/paid entry/i);
-    expect(T.en.freeRule).toMatch(/gambling/i);
-    expect(T.en.freeRule).toContain("/terminos.html");
+  it("los términos se aceptan al entrar, en una línea con su enlace, y dicen que es gratis y que no es para apuestas (docs/legal.md, medida 5)", () => {
+    expect(T.es.entrarTerminos).toBe('Al entrar aceptás los <a href="/terminos.html">términos</a>.');
+    expect(T.en.entrarTerminos).toBe('By signing in you accept the <a href="/terminos.html">terms</a>.');
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    // Está en los dos lugares por donde se entra: la portada y la ventana.
+    expect(html).toContain(`<p class="hero-terminos" data-i-html="entrarTerminos">${T.es.entrarTerminos}</p>`);
+    expect(readFileSync(new URL("./ui/wallet-ui.ts", import.meta.url), "utf8")).toContain('terminos.innerHTML = t("entrarTerminos");');
+    // En la pantalla de trabajo no hay ninguna línea legal.
+    expect(html).not.toContain('id="free-rule"');
+    // Que participar es gratis lo dicen las bases. Que no es para entrada paga ni para apuestas, los términos, en los dos idiomas.
+    expect(T.es.tmQ1B).toMatch(/entrada paga/i);
+    expect(T.es.tmQ1B).toMatch(/apuestas/i);
+    expect(`${String(T.en.tmQ1T)} ${String(T.en.tmQ1B)}`).toMatch(/paid/i);
+    expect(`${String(T.en.tmQ1T)} ${String(T.en.tmQ1B)}`).toMatch(/gambling|betting|\bbets?\b/i);
   });
 
-  it("el rótulo del pliegue nombra el premio y el CSV, no la cantidad que quedó afuera", () => {
-    expect(T.es.masOpciones).toMatch(/premio/i);
-    expect(T.es.masOpciones).not.toMatch(/ganan/i);
-    expect(T.es.masOpciones).toMatch(/CSV/);
-    expect(T.en.masOpciones).toMatch(/prize/i);
-    expect(T.en.masOpciones).not.toMatch(/win/i);
-    expect(T.en.masOpciones).toMatch(/CSV/);
+  it("el pliegue de la ficha se llama Más opciones: el premio, cuántos ganan y subir un archivo están afuera", () => {
+    expect(T.es.masOpciones).toBe("Opciones");
+    expect(T.en.masOpciones).toBe("Options");
   });
 
   it("Sapo: what gets thrown is a ring, never a chip or a token", () => {
@@ -461,7 +462,7 @@ describe("el amigo secreto (la mesa de sobres)", () => {
   });
 
   it("la descripción del juego no promete un tope de personas que no es el de la red", () => {
-    // El tope del modo sale de `topeDeGanadores` y la interfaz lo muestra con `amigoCap`.
+    // El tope del modo sale de `topeDeGanadores` y la interfaz lo muestra cuando la lista lo pasa.
     expect(String(T.es.jgAmigoB), "es.jgAmigoB").not.toMatch(/hasta (doscientas|\d+)/i);
     expect(String(T.en.jgAmigoB), "en.jgAmigoB").not.toMatch(/up to (two hundred|\d+)/i);
   });
@@ -484,7 +485,7 @@ describe("el amigo secreto (la mesa de sobres)", () => {
     // Si alguien renombra o suma claves del modo y la recorrida no las ve, el chequeo de arriba no cubre nada.
     const claves = new Set(textosDelModo().map((x) => x.clave));
     for (const k of [
-      "jgAmigoB", "gcAmigo", "gcAmigoMany", "amigoCap", "amigoHelp", "amigoRulesNote", "amigoRules", "amigoRulesPre",
+      "jgAmigoB", "gcAmigo", "gcAmigoMany", "amigoHelp", "amigoRulesNote", "amigoRules", "amigoRulesPre",
       "espAmigoT", "espAmigoB", "espStickerAmigo", "sigAmigo", "sigRepetido", "confirmarNota", "show.ultimo",
     ]) {
       expect(claves.has(`es.${k}`), `es.${k}`).toBe(true);
@@ -561,8 +562,8 @@ describe("la excepción del registro de equipos con cupón, donde se dice que no
 
 describe("el modo Amigo secreto (issue #99)", () => {
   const CLAVES = [
-    "amigoOption", "amigoSub", "amigoTitulo", "amigoCount", "amigoPrizeLabel", "amigoPrize", "amigoMas",
-    "amigoHelp", "amigoRulesNote", "amigoPrivacidad", "amigoPrivacidadPoca", "amigoResultadoT", "amigoResultadoNota",
+    "amigoOption", "amigoTitulo", "amigoPrizeLabel", "amigoPrize",
+    "amigoHelp", "amigoRulesNote", "amigoAvisoComprobante", "amigoPrivacidadPoca", "amigoResultadoT", "amigoResultadoNota",
     "amigoCopiar", "amigoAvisoComprobante", "amigoVerComprobante", "amigoMsgCab", "amigoMsgNombre", "amigoMsgPie",
     "amigoSinComprobante", "amigoEnlaceMsg", "espStickerAmigo", "espAmigoT", "espAmigoB", "amigoHistEnlaces",
     "amigoRepetido", "sigRepetido", "amigoSellarResumen", "sigAmigo",
@@ -590,8 +591,11 @@ describe("el modo Amigo secreto (issue #99)", () => {
   });
 
   it("la línea de privacidad dice lo que se decidió, y con 2 o 3 personas que no hay secreto", () => {
-    expect(T.es.amigoPrivacidad).toMatch(/calcular/i);
-    expect(T.en.amigoPrivacidad).toMatch(/work (it )?out|calculate|figure out/i);
+    // Al elegir el modo, que quien organiza ve el reparto. Al mandar los enlaces, que se puede calcular.
+    expect(T.es.amigoHelp).toMatch(/vos ves el reparto/i);
+    expect(T.en.amigoHelp).toMatch(/you see all the pairs/i);
+    expect(T.es.amigoAvisoComprobante).toMatch(/calcular/i);
+    expect(T.en.amigoAvisoComprobante).toMatch(/work (it )?out|calculate|figure out/i);
     expect(T.es.amigoPrivacidadPoca).toMatch(/no hay secreto/i);
     expect(T.en.amigoPrivacidadPoca).toMatch(/no secret|not a secret/i);
   });

@@ -84,10 +84,11 @@ describe("el resultado de un orden de turnos", () => {
     }
   });
 
-  it("3 poleras entre 3 personas no es turnos: tarjetas con «Se lleva», como siempre", () => {
+  it("3 poleras entre 3 personas no es turnos: tarjetas con su lugar y el premio una vez arriba, como siempre", () => {
     const c = pintar(nombres(3), ganadoresDe(3), "3 poleras");
     expect(c.querySelectorAll(".winner-card")).toHaveLength(3);
-    expect(c.querySelector(".winner-prize")?.textContent).toBe("Se lleva: 3 poleras #1");
+    expect(c.querySelector(".winner-lista-premio")?.textContent).toBe("Cada quien se lleva: 3 poleras");
+    expect([...c.querySelectorAll(".winner-lugar")].map((e) => e.textContent)).toEqual(["1", "2", "3"]);
     expect(c.querySelector("[data-copiar-orden]")).toBeNull();
     expect(c.querySelectorAll(".ausente")).toHaveLength(3);
   });
@@ -96,7 +97,7 @@ describe("el resultado de un orden de turnos", () => {
     const c = pintar(nombres(12), ganadoresDe(12).slice(0, 3), "Turnos de limpieza");
     expect(c.querySelectorAll(".winner-card")).toHaveLength(3);
     expect(c.querySelector("[data-copiar-orden]")).toBeNull();
-    expect(c.querySelector(".winner-prize")?.textContent).toContain("Se lleva: Turnos de limpieza");
+    expect(c.querySelector(".winner-prize")?.textContent).toContain("Turnos de limpieza");
   });
 });
 

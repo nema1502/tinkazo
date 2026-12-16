@@ -62,7 +62,6 @@
   .kicker { font-family: ui-monospace, Consolas, monospace; font-size: 14px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--muted); font-weight: 600; }
   .kicker.marca-prueba { background: var(--orange); color: var(--on-accent); padding: 3px 8px; }
   header { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: var(--bw) solid var(--ink); }
-  .stripe { height: 10px; background: repeating-linear-gradient(90deg, var(--magenta) 0 44px, var(--orange) 44px 88px, var(--yellow) 88px 132px, var(--teal) 132px 176px, var(--purple) 176px 220px); }
   .bar { max-width: 1060px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   /* El logo: la llama de la casa en un sello amarillo, torcido como una
      estampilla, y la palabra con su sombra de color. La llama da un salto
@@ -342,8 +341,10 @@
   .login-otras {
     display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-top: 18px; padding: 0;
     background: none; border: 0; cursor: pointer; font-family: inherit;
-    color: var(--ink2); font-size: 16px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px;
+    color: var(--ink2); font-size: 16px; font-weight: 700; text-decoration: none;
   }
+  .login-otras::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); }
+  .login-otras[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
   .login-otras[aria-expanded="true"] { margin-bottom: 10px; }
   .login-otras-lista { display: flex; flex-direction: column; gap: 10px; }
   .login-otras-lista[hidden] { display: none; }
@@ -353,25 +354,29 @@
   .login-app { margin: 0 0 14px; padding: 10px 12px; border-left: 6px solid var(--orange); background: var(--field); font-size: 16px; font-weight: 600; color: var(--ink); line-height: 1.45; }
   .login-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 18px; margin-top: 8px; }
   .login-link {
-    min-height: 48px; padding: 0 4px; background: none; border: 0; cursor: pointer;
-    color: var(--ink2); font-family: inherit; font-size: 16px; font-weight: 700; text-decoration: underline;
+    min-height: 48px; padding: 0 14px; background: var(--field); border: 0; border-radius: 12px; cursor: pointer;
+    color: var(--ink); font-family: inherit; font-size: 16px; font-weight: 700; text-decoration: none;
   }
+  .login-link:hover:not(:disabled) { background: var(--line); }
   .login-link:disabled { opacity: 0.5; cursor: default; }
   /* Copiar el enlace, pegado al aviso del navegador de una app, y Practicar sin cuenta, debajo de las formas de entrar. */
   .login-copiar { display: flex; justify-content: center; margin: -8px 0 6px; }
-  /* Practicar sin cuenta no es otra forma de entrar: lleva a Prueba. Más aire arriba y letra sin negrita (de 16 px, el
-     piso de la ventana de ingreso) para que no se lea como un par de Otras formas de entrar. */
+  /* Ir al otro modo (Sortear en Prueba) es la salida de quien no entra acá: un botón de tono, del ancho de los de arriba. */
   .login-practicar { display: flex; justify-content: center; margin-top: 20px; }
-  .login-practicar .login-link { font-weight: 400; }
+  .login-modo {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; box-sizing: border-box; min-height: 52px; padding: 0 16px;
+    background: var(--field); color: var(--ink); border: 1px solid transparent; border-radius: 12px; font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  .login-modo:hover { border-color: var(--ink2); }
   /* Si un fallo ya ofrece el botón Practicar en Prueba, el enlace hace lo mismo: se va mientras el botón está y vuelve con él. */
   .modal-card.login:has([data-salida="practicar"]) .login-practicar { display: none; }
   /* Tengo un cupón, el enlace chico de Se te acabaron: centrado debajo de los botones del pie. */
   .dlg-pie > .sin-sorteos-enlace { align-self: center; }
   .login-foot { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; color: var(--muted); }
   .login-by { display: inline-flex; align-items: center; gap: 6px; }
-  .login-by svg { width: 15px; height: 15px; color: var(--purple-ink); }
+  .login-by svg { width: 15px; height: 15px; color: currentColor; }
   .login-by b { color: var(--ink); font-weight: 800; }
-  .login-foot summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; color: var(--ink2); text-decoration: underline; }
+  .login-foot summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; color: var(--ink2); }
   .login-foot details p { color: var(--ink2); line-height: 1.5; padding-bottom: 6px; }
   @media (max-width: 420px) {
     .modal-card.login { padding: 30px 20px 12px; border-radius: 18px; }
@@ -527,31 +532,16 @@
      celular, sin una palabra sola abajo. */
   .feedback-fin { margin-top: 18px; font-weight: 500; text-wrap: balance; }
   .feedback-fin[hidden] { display: none; }
-  /* La espera de la ronda.
-     Son los diez segundos en que la lista ya está cerrada y el número que la
-     va a decidir todavía no existe: es el momento en que este producto es
-     distinto de cualquier ruleta, y vivía como una etiqueta en un botón gris. */
-  .wait {
-    display: block; margin-top: 18px; padding: 16px 20px;
-    border: var(--bw) solid var(--ink); background: var(--purple); color: var(--on-purple);
-    box-shadow: var(--sh);
-  }
-  /* Sin opacidad: al 0,85 el contraste daba 4,53 contra el 4,5 que hace falta,
-     o sea aprobado por tres centésimas. Eso no es un margen, es suerte. */
-  .wait .kicker { color: var(--on-purple); }
+  /* La espera de la ronda: la lista ya está cerrada y el número que la va a
+     decidir todavía no existe. Una frase, sin reloj ni cuenta regresiva (los
+     colores los pone herramienta.css). */
   .wait-num { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin: 6px 0 8px; }
   .wait-num b { font-size: clamp(26px, 5vw, 40px); font-weight: 900; letter-spacing: -0.01em; }
   /* El número de la ronda ("#33290446") no va en la página: era una de las dudas
      de quien sorteaba por primera vez (diseño del onboarding). Sigue en los
-     detalles técnicos y en el comprobante. La cuenta regresiva queda. */
+     detalles técnicos y en el comprobante. */
   #wait-round { display: none; }
-  .wait-num span {
-    font-size: clamp(30px, 6vw, 48px); font-weight: 900; font-variant-numeric: tabular-nums;
-    background: var(--yellow); color: #191919; border: 2px solid var(--ink); padding: 0 12px;
-    animation: latido 1s ease-in-out infinite;
-  }
-  @keyframes latido { 50% { transform: scale(1.06); } }
-  @media (prefers-reduced-motion: reduce) { .wait-num span { animation: none; } }
+  .wait-num span { font-size: var(--letra-prin); font-weight: 900; line-height: 1.25; text-wrap: balance; }
   .wait-line { font-size: 16px; line-height: 1.55; max-width: 62ch; }
   .rules-row { margin: 4px 0 14px; }
   #csv-pick .pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
@@ -742,7 +732,7 @@
   /* Con el Amigo secreto elegido o sellado (data-modo-lista en <html>, src/ui/turnos.ts), el paso 2 no ofrece juegos: en
      este modo no se juega nada. Quedan la caja del número, Lanzar el sorteo y Mostrar la espera en grande. */
   html[data-modo-lista="amigo"] :is(
-    #pick-label, #rec-leyenda, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual, #wait-box .wait-vol
+    #pick-label, #rec-leyenda, #rec-head, #rec-sel-nota, #juego-nota, #gamepick, #wheel-cap, #ver3d-row, #lanzar .juego-actual
   ) {
     display: none !important;
   }
@@ -760,8 +750,8 @@
      el pliegue del sonido y la duración del show, ni el enlace de los juegos interactivos (acá no se juega nada). Cada
      regla esconde algo que existe: sin la marca, todo sigue igual. */
   html[data-modo-lista="amigo"] #btn-stand,
-  html[data-modo-lista="amigo"] #btn-equipos,
   html[data-modo-lista="amigo"] #logo-fila,
+  html[data-modo-lista="amigo"] #logo-poner,
   html[data-modo-lista="amigo"] #ganadores-control,
   html[data-modo-lista="amigo"] #mas-ajustes,
   html[data-modo-lista="amigo"] #btn-interactivos {
@@ -818,10 +808,6 @@
     position: fixed; inset: 0; z-index: 66; display: grid; place-items: center; overflow: hidden; cursor: pointer;
     padding: clamp(56px, 9vh, 96px) clamp(16px, 5vw, 64px); background: #10101c; color: #f6efe2;
     animation: gc-entra 0.28s cubic-bezier(.34,1.56,.64,1);
-  }
-  .game-card::before {
-    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px;
-    background: repeating-linear-gradient(90deg, var(--magenta) 0 48px, var(--orange) 48px 96px, var(--yellow) 96px 144px, var(--teal) 144px 192px, var(--purple) 192px 240px);
   }
   /* La captura del juego, apenas: más fuerte se leían sus subtítulos detrás de la regla. */
   /* Con 6 px de difuminado todavía se adivinaba el subtítulo de la captura. */
@@ -989,10 +975,6 @@
     background: var(--card); color: var(--ink);
     border: 2px solid var(--ink); border-left: 8px solid var(--yellow);
   }
-  /* "¿Primera vez?" ya ofrece el ensayo: con ella a la vista, "o probá con un ejemplo" de más abajo sobra. */
-  #primera-vez:not([style*="none"]) ~ #btn-ensayo { display: none !important; }
-  /* Con la puerta diciendo que la cuenta está abierta en el otro modo (wallet-ui.ts), "¿Primera vez?" se contradice. */
-  .gate.otro-modo:not([style*="none"]) ~ #primera-vez { display: none !important; }
   .gate p { flex: 1 1 220px; font-size: 16px; font-weight: 700; line-height: 1.45; padding: 4px 0; }
   .gate button { min-height: 44px; }
   /* "Ir a Oficial", el segundo botón de la puerta: sin el margen desparejo de los enlaces, que lo dejaba 2 px más arriba
@@ -1001,10 +983,8 @@
   .gate.retomando p { color: var(--ink2); }
   /* Sin cuenta, la lista, los premios y sus etiquetas se leen igual: se puede
      armar la lista antes de conectar. El botón de sellar sigue con el color de la
-     casa y dice "Entrar para sellar" (`aria-disabled` es la marca de que abre la
-     entrada y no sella); esta línea de abajo tranquiliza: la gente no necesita cuenta. */
-  .sellar-sin-cuenta { display: none; margin: 10px 0 0; font-size: 16px; font-weight: 700; color: var(--ink2); }
-  .body.locked .sellar-sin-cuenta { display: block; }
+     casa y dice "Entrar para sellar los 25" (`aria-disabled` es la marca de que abre
+     la entrada y no sella). */
 
   /* El panel del grifo. Aparece cuando la cuenta conectada no tiene con qué
      pagar la comisión, que es lo primero que le pasa a todo el mundo. */
@@ -1083,7 +1063,8 @@
   }
   .espera-premio { font-size: calc(clamp(24px, 3.2vw, 56px) * var(--ajuste, 1)); font-weight: 800; max-width: 30ch; text-wrap: balance; overflow-wrap: anywhere; }
   .espera-premio b { background: var(--yellow); color: #191919; padding: 0 0.2em; }
-  .espera-reloj { font-size: calc(clamp(88px, 26vmin, 340px) * var(--ajuste, 1)); font-weight: 900; line-height: 0.95; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+  /* Falta un momento y, en los últimos cinco segundos, Ya casi: en un renglón siempre, para que los nombres no salten al cambiar. */
+  .espera-reloj { font-size: calc(clamp(34px, min(7.4vw, 16vh), 150px) * var(--ajuste, 1)); font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
   .espera-t { font-size: clamp(16px, 2.3vw, 30px); font-weight: 700; color: var(--ink2); max-width: 34ch; text-wrap: balance; }
   .espera-nombres {
     width: 100vw; display: grid; gap: calc(10px * var(--ajuste, 1)); margin: calc(clamp(4px, 1.6vh, 18px) * var(--ajuste, 1)) 0;
@@ -1318,133 +1299,6 @@
   .varias-buscar label { display: block; font-size: 16px; font-weight: 800; margin-bottom: 6px; }
   .varias-buscar input { min-height: 48px; font-size: 16px; }
 
-  /* El modo, a la vista (src/ui/turnos.ts, 13 de noviembre de 2026): dos botones grandes arriba de la lista, Sortear premios
-     y Orden de turnos. Es una elección previa: no lleva el magenta de la acción principal ni el amarillo de la cabecera, y
-     queda chico frente a Pegar lista y a Sellar la lista. El elegido lleva el morado del juego elegido en el selector de
-     juegos, y la marca se desliza de uno al otro en 200 ms. Con la lista cerrada los botones se apagan, el borde pasa a
-     punteado como el de los orígenes, y nada se mueve. */
-  .modo-elegir { margin: 0 0 18px; max-width: 640px; }
-  .modo-elegir[hidden] { display: none; }
-  /* El rótulo es un .kicker, como los de los campos: la letra de máquina en mayúsculas que acompaña a un control. */
-  .modo-rotulo { margin: 0 0 6px; }
-  .modo-botones {
-    position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 6px; padding: 5px;
-    background: var(--paper); border: 2px solid var(--ink);
-  }
-  /* Con el tercer botón armado (la clase con-amigo la pone src/ui/turnos.ts apenas existe #btn-amigo) hay tres columnas
-     desde que carga la página, elija lo que se elija: con la regla atada al Amigo secreto elegido, el tercero caía a una
-     segunda fila y la marca morada se estiraba detrás de los dos. La marca mide un tercio (el ancho menos el relleno y
-     los dos huecos) y desliza a turnos (un lugar) y a amigo (dos). Sin el tercer botón, nada cambia: dos columnas. */
-  .modo-botones.con-amigo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .modo-botones.con-amigo::before { width: calc((100% - 22px) / 3); }
-  .modo-botones::before {
-    content: ""; position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 16px) / 2); box-sizing: border-box;
-    background: var(--purple); border: 2px solid var(--ink); box-shadow: var(--sh-sm);
-    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  .modo-botones[data-modo="turnos"]::before { transform: translateX(calc(100% + 6px)); }
-  .modo-botones[data-modo="amigo"]::before { transform: translateX(calc(200% + 12px)); }
-  .modo-op {
-    position: relative; z-index: 1; min-height: 56px; display: grid; grid-template-columns: auto 1fr;
-    grid-template-areas: "ico tit" "ico sub"; align-items: center; column-gap: 10px; row-gap: 2px;
-    padding: 8px 12px; text-align: left; font: inherit; color: var(--ink2);
-    background: transparent; border: 2px solid transparent; cursor: pointer;
-    /* La letra cambia de color mientras la marca llega, no de golpe antes. El que se deja pierde su fondo enseguida. */
-    transition: color 200ms ease, background-color 0s, border-color 0s;
-  }
-  .modo-op:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--card); border-color: var(--ink); }
-  /* El elegido lleva también su propio fondo, que aparece cuando la marca termina de llegar: el mismo morado en el mismo
-     lugar, así que no se nota, y lo que mide el contraste lee el fondo de verdad y no el de la caja. */
-  .modo-op[aria-pressed="true"] {
-    color: var(--on-purple); background-color: var(--purple); border-color: var(--ink); cursor: default;
-    transition: color 200ms ease, background-color 0s linear 200ms, border-color 0s linear 200ms;
-  }
-  .modo-op:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .modo-op:disabled { cursor: default; }
-  .modo-op:disabled[aria-pressed="false"] { color: var(--muted); }
-  /* Con tres botones, los títulos van arriba y no centrados: con un renglón menos, el de Amigo secreto quedaba más
-     abajo que los otros dos. */
-  .modo-botones.con-amigo .modo-op { align-content: start; }
-  .modo-ico { grid-area: ico; width: 28px; height: 28px; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .modo-op[aria-pressed="true"] .modo-ico { transform: rotate(-8deg) scale(1.12); }
-  .modo-tit { grid-area: tit; font-size: 18px; font-weight: 800; line-height: 1.2; }
-  .modo-sub { grid-area: sub; font-size: 16px; font-weight: 600; line-height: 1.25; }
-  /* La i (src/ui/turnos.ts, 20 de noviembre de 2026): lo que hace el modo elegido va plegado detrás de ella, y debajo de
-     los tres botones no queda ningún párrafo a la vista. Va pegada al marco, abajo a la derecha: al costado le quitaba
-     ancho a los tres botones en el celular, y arriba, junto al rótulo, el panel abría lejos de ella o corría los botones.
-     Así el panel abre justo debajo y nada de lo que se toca se mueve. El blanco de toque es de 48 px y el dibujo de 24,
-     con el borde del círculo alineado con el del marco. Abierta, el círculo se llena.
-     Su renglón no ocupa alto (.modo-pie mide 0): la i cuelga en el aire de debajo del marco, sobre el costado derecho de
-     Pegar lista, que le deja ese lado libre. En su propio renglón se comía 48 px, y a 360 x 780 los nombres de ejemplo
-     del cuadro quedaban debajo de la pantalla. El panel abierto empieza donde termina la i. */
-  .modo-pie { display: flex; justify-content: flex-end; align-items: flex-start; height: 0; }
-  .modo-i {
-    position: relative; z-index: 2; width: 48px; height: 48px; margin: -4px -12px 0 0; padding: 0; display: grid;
-    place-items: center; color: var(--ink2); background: transparent; border: 0; cursor: pointer;
-  }
-  /* Lo que va debajo del selector con el panel cerrado deja libre el costado de la i: la nota de los avisos y los
-     orígenes, que además no pasan del ancho del selector (en el escritorio la i queda a 640 px, en medio del renglón). */
-  .modo-info[hidden] + .nw-nota { padding-right: 40px; }
-  .modo-elegir:not([hidden]) ~ #origenes { max-width: 640px; padding-right: 40px; box-sizing: border-box; }
-  .modo-i svg { width: 24px; height: 24px; overflow: visible; }
-  .modo-i-aro { fill: none; }
-  .modo-i-letra { stroke: currentColor; }
-  .modo-i-punto { fill: currentColor; }
-  .modo-i:hover .modo-i-aro { fill: var(--card); }
-  .modo-i[aria-expanded="true"] { color: var(--ink); }
-  .modo-i[aria-expanded="true"] .modo-i-aro { fill: currentColor; }
-  .modo-i[aria-expanded="true"] .modo-i-letra { stroke: var(--paper); }
-  .modo-i[aria-expanded="true"] .modo-i-punto { fill: var(--paper); }
-  .modo-i:focus-visible { outline: 3px solid var(--ink); outline-offset: -4px; }
-  /* Al abrirlo, turnos.ts lo lleva a la vista lo justo: abajo deja el alto de la barra de lo que sigue y un poco de aire,
-     que si no lo tapaba entero a 320 px. */
-  .modo-info {
-    margin-top: 44px; padding: 10px 14px; background: var(--card); border: 2px dashed var(--ink2);
-    scroll-margin-bottom: calc(var(--sig-alto, 0px) + 12px);
-  }
-  .modo-info[hidden] { display: none; }
-  .modo-info .note { margin: 0; color: var(--ink2); text-wrap: pretty; }
-  .modo-info .note + .note:not([hidden]) { margin-top: 6px; }
-  .lista-cerrada .modo-botones { border-style: dashed; }
-  /* El título del paso y la ayuda entran con un movimiento corto cada vez que cambia el modo. */
-  .modo-cambia { animation: modo-entra 200ms ease-out; }
-  span.modo-cambia { display: inline-block; }
-  @keyframes modo-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-  /* En el celular el selector va compacto: los dos botones lado a lado, cada uno con su dibujo y su nombre (que puede ir
-     en dos renglones), sin el rótulo y sin para qué sirve. Lo que hace cada modo lo dice el pliegue de la i, que cambia
-     con él. Uno debajo del otro y con todo medía 231 px (271 a 360 px de ancho), y con las barras del navegador
-     (390 x 664) sacaba Pegar lista de la pantalla. Así mide 109. */
-  @media (max-width: 460px) {
-    .modo-elegir { margin-bottom: 12px; }
-    .modo-rotulo, .modo-sub { display: none; }
-    .modo-botones { gap: 4px; padding: 4px; }
-    .modo-botones::before { top: 4px; bottom: 4px; left: 4px; width: calc((100% - 12px) / 2); }
-    .modo-botones[data-modo="turnos"]::before { transform: translateX(calc(100% + 4px)); }
-    .modo-botones[data-modo="amigo"]::before { transform: translateX(calc(200% + 8px)); }
-    .modo-op { min-height: 48px; grid-template-areas: "ico tit"; column-gap: 6px; padding: 4px 8px; }
-    .modo-ico { width: 20px; height: 20px; }
-    .modo-tit { font-size: 16px; line-height: 1.1; }
-    .modo-info .note { line-height: 1.35; }
-    /* Con tres botones, cada uno mide un tercio: el nombre va solo, sin el dibujo, centrado y en dos renglones si hace
-       falta. Con el dibujo al lado, a 360 px a «premios» le quedaban unos 60 px. Las columnas son parejas aunque una
-       palabra sea más larga (minmax(0, 1fr)): con 1fr, a 320 px medían 76, 64 y 70. */
-    .modo-botones.con-amigo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .modo-botones.con-amigo::before { width: calc((100% - 16px) / 3); }
-    .con-amigo .modo-ico { display: none; }
-    .con-amigo .modo-op { grid-template-columns: 1fr; grid-template-areas: "tit"; padding: 4px 2px; text-align: center; }
-    .modo-botones.con-amigo .modo-op { align-content: center; }
-  }
-  /* En los más angostos (320 px) el nombre no entra al lado del dibujo: va solo. Con tres botones, la letra baja a 15 px:
-     en castellano «Orden de turnos» va en tres renglones, sin cortarse, y Pegar lista sigue a la vista. */
-  @media (max-width: 359px) {
-    .modo-ico { display: none; }
-    .modo-op { grid-template-columns: 1fr; grid-template-areas: "tit"; }
-    .con-amigo .modo-tit { font-size: 15px; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .modo-botones::before, .modo-ico, .modo-op, .modo-op[aria-pressed="true"] { transition: none; }
-    .modo-cambia { animation: none; }
-  }
   /* La barra del scroll propio va en su lugar y no encima del «+». */
   .varias-lista { margin-top: 10px; max-height: 320px; overflow-y: auto; padding-right: 6px; scrollbar-gutter: stable; }
   .varias-fila {
@@ -1514,6 +1368,10 @@
     background: #fff var(--g-de-google) center / 16px 16px no-repeat;
   }
   .hero-ctas button.ghost { min-height: 52px; font-size: 16px; padding: 0 22px; }
+  /* Los términos se aceptan al entrar: una línea chica en gris, debajo del botón de la portada y del de la ventana. */
+  .hero-terminos, .login-terminos { margin: 10px 0 0; font-size: 16px; line-height: 1.4; color: var(--muted); }
+  .login-terminos { text-align: center; }
+  .hero-terminos a, .login-terminos a { display: inline-block; padding: 10px 0; margin: -10px 0; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
   .hero-otras { margin-top: 2px; }
   /* Con la sesión abierta no hay otra forma de entrar que ofrecer. */
   body[data-sesion="si"] .hero-otras { display: none; }
@@ -1522,33 +1380,6 @@
   .demo-fin .hero-ctas .enlace:hover, .portada-fin .enlace:hover { color: var(--on-purple); }
   .demo-fin .cta-entrar { padding-inline: 20px; }
 
-  /* La primera vez, una línea sin botones de color (onboarding.ts). */
-  .primera-vez {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px 10px;
-    margin: 0 0 14px; padding: 2px 2px 2px 14px; background: var(--card);
-    border: 2px dashed var(--ink2);
-  }
-  .primera-vez p { flex: 1 1 auto; font-size: 16px; line-height: 1.45; padding: 4px 0; }
-  /* En el renglón, pero con su blanco de toque de 44 px. */
-  .primera-vez .enlace { display: inline-flex; min-height: 44px; padding: 0 2px; margin: 0; font-size: 16px; vertical-align: middle; }
-  .pv-x {
-    flex: 0 0 auto; width: 44px; height: 44px; display: grid; place-items: center;
-    background: none; border: 0; color: var(--ink2); font: inherit; font-size: 18px; font-weight: 800; cursor: pointer;
-  }
-  .pv-x:hover { color: var(--ink); }
-  /* En un celular entra en una línea: "¿Primera vez? Probalo con un ejemplo" y su X (390 px). */
-  @media (max-width: 480px) {
-    .primera-vez { padding-left: 10px; gap: 0; }
-    .primera-vez p, .primera-vez .enlace { font-size: 14px; }
-    /* La X está centrada en sus 44 px: el texto puede entrar en la parte vacía de su izquierda. */
-    .primera-vez p { margin-right: -20px; }
-  }
-  /* Va debajo del cuadro, como su pie: arriba, entre los orígenes y el stand, sumaba 30 px y a 360 x 780 los nombres de
-     ejemplo quedaban fuera de la pantalla. Solo con la lista vacía, así que nunca está junto a Otro nombre. */
-  .pegar-ayuda { margin: 8px 0 0; }
-  /* Otro nombre, pegado debajo del cuadro y a la izquierda: un botón blanco con su más dibujado (participants.ts). */
-  .otro-nombre { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin-top: 8px; }
-  .otro-nombre svg { width: 18px; height: 18px; flex: none; }
   /* En el stand la pantalla lleva solo lo de la ronda, con una acción por paso: los nombres llegan por el QR. */
   body[data-stand="1"] #btn-otro-nombre { display: none !important; }
   .lista-cuenta { margin: 8px 0 2px; font-size: 20px; font-weight: 900; color: var(--ink); text-wrap: balance; }
@@ -1558,8 +1389,6 @@
   .lista-cuenta-nota { margin: 2px 0 8px; }
   /* Lo que se va a sellar, debajo del botón; y al volver de entrar, lo que sigue. */
   .sellar-resumen { margin: 10px 0 0; font-size: 16px; color: var(--ink2); }
-  /* El botón de pasar a Oficial, pegado a la línea del modo debajo de Sellar (freeze.ts). */
-  #sellar-oficial { margin-top: 10px; }
   #sellar-oficial-aviso { margin: 8px 0 0; }
   .ya-entraste {
     margin: 14px 0 0; padding: 10px 14px; background: var(--card); color: var(--ink);
@@ -2486,24 +2315,24 @@
   body[data-stand="1"] .winner-card .winner-name { font-size: clamp(36px, 7vw, 72px); }
   /* Lo que el ensayo no tiene: la cuenta, los orígenes (la lista no se cambia),
      las bases, compartir, el QR, el siguiente premio, el resultado en grande. */
-  body[data-ensayo="1"] #gate, body[data-ensayo="1"] #origenes, body[data-ensayo="1"] .mas-origenes, body[data-ensayo="1"] #btn-ensayo, body[data-ensayo="1"] #btn-sample,
+  body[data-ensayo="1"] #gate, body[data-ensayo="1"] #origenes, body[data-ensayo="1"] #mas-formas, body[data-ensayo="1"] #mas-opciones, body[data-ensayo="1"] #btn-ensayo, body[data-ensayo="1"] #btn-sample,
   body[data-ensayo="1"] #pendiente, body[data-ensayo="1"] .rules-row, body[data-ensayo="1"] #again-row, body[data-ensayo="1"] .grande-row,
   body[data-ensayo="1"] .verify, body[data-ensayo="1"] #lore-box, body[data-ensayo="1"] .ausente,
-  body[data-ensayo="1"] #primera-vez, body[data-ensayo="1"] #btn-como, body[data-ensayo="1"] #como-panel, body[data-ensayo="1"] #btn-stand { display: none !important; }
+  body[data-ensayo="1"] #btn-como, body[data-ensayo="1"] #como-panel, body[data-ensayo="1"] #btn-stand { display: none !important; }
   /* El modo stand (src/ui/stand.ts): la lista se escribe, pero no hay premio, cuenta, bases, compartir, QR de comprobación ni foto.
      Tampoco orden de turnos ni participaciones por persona: una ronda de ejemplo no se reparte ni se ordena. La cantidad sí
      está: es el contador de siempre, que ahí se llama Cuántos salen (src/ui/ganadores.ts). */
   body[data-stand="1"] #gate, body[data-stand="1"] #seed-label, body[data-stand="1"] #btn-ensayo, body[data-stand="1"] #btn-stand, body[data-stand="1"] #btn-sample,
   body[data-stand="1"] #pendiente, body[data-stand="1"] .rules-row, body[data-stand="1"] #again-row, body[data-stand="1"] .grande-row,
   body[data-stand="1"] .verify, body[data-stand="1"] #lore-box, body[data-stand="1"] .ausente, body[data-stand="1"] .field:has(#prize),
-  body[data-stand="1"] #primera-vez, body[data-stand="1"] #btn-como, body[data-stand="1"] #como-panel, body[data-stand="1"] #btn-recuperar,
-  body[data-stand="1"] #free-rule, body[data-stand="1"] #sellar-sin-cuenta, body[data-stand="1"] #turnos-opcion,
+  body[data-stand="1"] #btn-como, body[data-stand="1"] #como-panel, body[data-stand="1"] #btn-recuperar,
+  body[data-stand="1"] #turnos-opcion,
   body[data-stand="1"] #btn-varias, body[data-stand="1"] #varias-panel, body[data-stand="1"] #participaciones-aviso,
   body[data-stand="1"] #pasos, body[data-stand="1"] #wait-box, body[data-stand="1"] .wait-line, body[data-stand="1"] #wait-round, body[data-stand="1"] #btn-espera, body[data-stand="1"] #wait-id, body[data-stand="1"] #qr-box, body[data-stand="1"] #leyenda-box { display: none !important; }
   /* Lo que en el stand sobra a la vista: pegar o traer una lista, el logo, la lista en grande, los equipos con cupón y
      la cuenta de junto al cuadro (la dice el resumen de junto a Empezar la ronda). En el stand no se suben archivos. */
-  body[data-stand="1"] #origenes, body[data-stand="1"] #pegar-ayuda, body[data-stand="1"] #luma-ayuda,
-  body[data-stand="1"] #logo-fila, body[data-stand="1"] #btn-sala, body[data-stand="1"] #btn-equipos,
+  body[data-stand="1"] #origenes, body[data-stand="1"] #mas-formas, body[data-stand="1"] #lista-cab, body[data-stand="1"] #luma-ayuda,
+  body[data-stand="1"] #logo-fila, body[data-stand="1"] #btn-sala,
   body[data-stand="1"] #equipos-panel, body[data-stand="1"] #lista-cuenta { display: none !important; }
   /* Poco texto y una sola acción por paso: sin el pliegue, la opinión, el título repetido ni la explicación del 3D. */
   body[data-stand="1"] #mas-opciones, body[data-stand="1"] #feedback-fin,
@@ -3101,18 +2930,16 @@
      para la sala está en grande en esa ventana, no hace falta acá. */
   .wait {
     margin: 0; padding: 14px 18px; display: grid; align-items: start; gap: 4px 18px;
-    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "k b" "n b" "i i" "l l" "v v";
+    grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "k b" "n b" "i i" "l l";
   }
   .wait-main, .wait-row { display: contents; }
-  .wait .kicker { grid-area: k; }
   .wait-num { grid-area: n; margin: 2px 0 0; gap: 14px; }
   .wait-num b { font-size: clamp(22px, 3.2vw, 34px); }
-  .wait-num span { font-size: clamp(26px, 4.4vw, 40px); padding: 0 10px; }
   .wait-id { grid-area: i; justify-self: start; margin: 4px 0 2px; font-size: clamp(14px, 1.4vw, 17px); padding: 5px 10px; max-width: 100%; }
   .wait-line { grid-area: l; max-width: 92ch; font-size: 16px; line-height: 1.45; }
   #btn-espera { grid-area: b; align-self: start; }
   @media (max-width: 560px) {
-    .wait { grid-template-columns: minmax(0, 1fr); grid-template-areas: "k" "n" "i" "l" "b" "v"; padding: 12px 14px; }
+    .wait { grid-template-columns: minmax(0, 1fr); grid-template-areas: "k" "n" "i" "l" "b"; padding: 12px 14px; }
     #btn-espera { justify-self: start; margin-top: 6px; }
   }
 
@@ -3268,10 +3095,6 @@
   .aviso-plata .enlace { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
   .aviso-plata-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); font-size: 26px; line-height: 1; cursor: pointer; }
   .aviso-plata-x:hover { background: var(--line); }
-  /* El enlace discreto de siempre se va mientras el aviso dice lo mismo. */
-  .aviso-plata:not([hidden]) ~ .premio-campana { display: none; }
-  .premio-campana { margin-top: 6px; }
-  .premio-campana a { display: inline-flex; align-items: center; min-height: 44px; color: var(--purple-ink); }
   #prize[aria-invalid="true"], .premio-lugares input[aria-invalid="true"] { box-shadow: 0 0 0 3px var(--orange); }
 
   /* Cuántos ganan (src/ui/ganadores.ts), a la vista junto a Sellar la lista. Todo son botones: menos, más y los atajos
@@ -3323,8 +3146,6 @@
   .solo-verificar { display: none !important; }
   .head #src-label, .head #frozen-ts, .head #seed-label { display: none; }
 
-  /* La espera de la página: un título de verdad, no un rótulo de 11 px. */
-  .wait .kicker { font-size: 18px; font-weight: 800; letter-spacing: 0; text-transform: none; }
   .wait-line { font-size: 17px; }
   #wait-box #btn-espera { min-height: 48px; font-size: 16px; }
 
@@ -3600,7 +3421,7 @@
     .espera-top .ghost { min-height: 44px; white-space: nowrap; }
     .espera-premio { font-size: clamp(18px, 6vh, 30px); }
     .espera-ensayo { font-size: clamp(14px, 3.4vh, 20px); padding: 2px 10px; }
-    .espera-reloj { font-size: clamp(52px, 20vmin, 340px); }
+    .espera-reloj { font-size: clamp(34px, min(9vw, 18vh), 120px); }
     .espera-t { font-size: clamp(16px, 4vh, 28px); }
     .espera-cinta span { font-size: clamp(16px, 4.4vh, 28px); padding: 2px 12px; }
     .espera-nombres { gap: 6px; margin: 2px 0; }
@@ -3711,8 +3532,6 @@
 
   /* El volumen: el navegador no sabe si el celular está en silencio, así que, solo en pantallas táctiles, se recuerda.
      Tiene su fila al final de la caja: sin ella, al esconderse Empieza en el aviso subía a ese lugar, arriba de todo. */
-  .wait-vol { grid-area: v; display: none; margin-top: 8px; font-size: 17px; font-weight: 800; }
-  @media (pointer: coarse) { .wait-vol { display: block; } }
 
   /* La cinta de la espera: cada nombre con su cara. */
   .espera-cinta span { display: inline-flex; align-items: center; gap: 0.5em; }

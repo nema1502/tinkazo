@@ -34,7 +34,7 @@ import { anotar } from "../stellar/registro-red";
 import { pideProtegerLaCuenta, protegerLaCuenta } from "./proteger-flujo";
 import { type AnchorStep, clienteListo, cuentaPatrocinada, escribirError, hideTxStatus, margenParaAprobar, pagaElPortero, precargarParaElSorteo, resolverSelloEnLaRed, sealOnChain, selloSinGrabar, showTxStatus, stepLabel } from "./anchor";
 import { precargarQr } from "./qr";
-import { juegoPorDefecto, juegoSiguiente, rangoParaLeer, rangoVisible, recomendar } from "./recomendar";
+import { juegoPorDefecto, juegoSiguiente, limiteVisible, rangoParaLeer, rangoVisible, recomendar } from "./recomendar";
 import { entornoDeAhora, grandeAlSellar } from "./vista-grande";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
 import type { OpcionDeJuego } from "./espera";
@@ -46,6 +46,8 @@ import { modesVisible } from "../modos/bandera";
 import { preloadGame } from "../games/engine";
 import { claveNombre } from "./gamecard";
 import { JUEGOS } from "../games/pixi/kit/catalogo";
+import { claveDeLaEspera } from "./pasos";
+import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { actualizarPaso, barraActiva, verError } from "./siguiente";
 import { ponerPremio, recordarPremio } from "./premios";
 import * as premiosModulo from "./premios";
@@ -204,18 +206,13 @@ export function pintarNotaDelJuego(): void {
 }
 
 /**
- * Lleva al selector y deja el foco en el primer juego que no es el de ahora, para verlo de nuevo con otro: "Probar
- * otro juego" y "Ver de nuevo con otro juego".
+ * Lleva al selector y deja el foco en el juego elegido, para ver el resultado de nuevo con otro: Otro juego y Probar otro
+ * juego. Los juegos están arriba del resultado, así que se lleva su bloque al borde de arriba de la pantalla. Hasta el 16 de
+ * diciembre de 2026 se iba a una nota que la ficha esconde: la página no se movía y en un celular bajo no se veía ninguno.
  */
 export function irAlSelectorParaOtro(): void {
-  const nota = document.getElementById("juego-nota");
-  // Con la nota puesta ("tocá un juego…"), se lleva ella a la vista y el selector queda debajo, entero; si no, como "Cambiar de juego".
-  if (nota && !nota.hidden) {
-    const reducido = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    nota.scrollIntoView({ behavior: reducido ? "auto" : "smooth", block: "start" });
-  } else cambiarJuego();
-  const otro = GAME_BUTTONS.map(([id]) => document.getElementById(id) as HTMLButtonElement | null).find((b) => b && !b.hidden && !b.classList.contains("on"));
-  otro?.focus({ preventScroll: true });
+  document.getElementById("sec-frozen")?.scrollIntoView?.({ behavior: "instant", block: "start" });
+  document.getElementById(`g-${app.game}`)?.focus({ preventScroll: true });
 }
 
 /**
@@ -281,6 +278,14 @@ function claveDeLaLinea(): string {
   const ganadores = f ? (f.numWinners ?? premiosElegidos(f.names.length)) : 0;
   const sinGanador = !!f && (isTurnOrder(f.names.length, ganadores, f.prize) || isSecretSanta(f.names.length, ganadores, f.prize));
   return sinGanador && !sinSelloAhora(f) ? "espNadieSinGanador" : claveDelSello("lineaDeLaEspera", sinSelloAhora(app.frozen));
+}
+
+/** El título de la caja de la espera, el mismo de la espera en grande: nadie sabe quién gana, el orden o a quién le toca. */
+function claveDelTitulo(): string {
+  const f = app.frozen;
+  const ganadores = f ? (f.numWinners ?? premiosElegidos(f.names.length)) : 0;
+  if (f && isTurnOrder(f.names.length, ganadores, f.prize)) return "espStickerOrden";
+  return f && isSecretSanta(f.names.length, ganadores, f.prize) ? "espStickerAmigo" : "espSticker";
 }
 
 /**
@@ -356,13 +361,14 @@ export function pintarRecomendacion(names: readonly string[]): void {
       etiqueta.title = t("recBadge");
       el.appendChild(etiqueta);
     }
-    // El rango de personas, a la vista: miniatura, nombre y rango (regla de letra, 26 de octubre de 2026).
+    // El que no sirve para esta cantidad dice hasta cuántas personas anda (o desde cuántas). El que sirve no dice nada: va
+    // primero y lleva su estrella. El tramo entero queda para el lector de pantalla.
     const rango = rangoVisible(r.game);
     if (rango) {
       const em = document.createElement("em");
-      em.className = "rec-rango";
-      em.textContent = rango;
-      em.setAttribute("aria-label", rangoParaLeer(rango, t("recRangoAria"), t("recRangoUnion")));
+      const limite = r.fits === false ? limiteVisible(r.game, n) : null;
+      em.className = limite ? "rec-rango" : "rec-rango sr-only";
+      em.textContent = limite ? t(limite.clave).replace("{n}", String(limite.n)) : rangoParaLeer(rango, t("recRangoAria"), t("recRangoUnion"));
       el.appendChild(em);
     }
     if (r.note) {
@@ -517,7 +523,9 @@ function juegosParaElegir(): OpcionDeJuego[] {
       const b = document.getElementById(`g-${r.game}`) as HTMLButtonElement | null;
       return !!b && !b.hidden && !b.disabled;
     })
+    .map((r) => ({ ...r, tope: r.fits === false ? limiteVisible(r.game, f.names.length) : null }))
     .map((r) => ({
+      ...(r.tope ? { limite: t(r.tope.clave).replace("{n}", String(r.tope.n)) } : {}),
       game: r.game,
       nombre: nombreDeJuego(r.game),
       rango: rangoVisible(r.game) ?? "",
@@ -808,14 +816,13 @@ onLangChange(() => {
 });
 
 /**
- * El botón de sortear muestra la cuenta regresiva y se habilita cuando la
- * ronda existe. Y arriba, el panel que pone la espera en escena.
+ * El botón de sortear se habilita cuando la ronda existe. Y arriba, el panel
+ * que dice en qué está la espera.
  *
  * Esos segundos son el corazón del producto: la lista ya está cerrada y el
- * número que la va a decidir **todavía no existe**. Es el único momento en que
- * esto es distinto de cualquier ruleta, y vivía como una etiqueta chica en un
- * botón gris, en silencio. Ahora se ve el número de la ronda que falta nacer y
- * los segundos que le quedan.
+ * número que la va a decidir **todavía no existe**. Desde el 16 de diciembre de
+ * 2026 no se ve ningún reloj: el panel dice que todavía nadie sabe quién gana y,
+ * en los últimos cinco segundos, Ya casi. La cuenta sigue corriendo por dentro.
  */
 function startCountdown(): void {
   // Si se retoma un sorteo con otro ya sellado en pantalla (`resumeFrozen` no pasa por `unfreeze`), la cuenta anterior
@@ -831,8 +838,6 @@ function startCountdown(): void {
   // El "Ya se sorteó" del sorteo anterior (draw.ts) no sigue: ahora escribe la cuenta.
   if (left) delete left.dataset.i;
   const line = box?.querySelector(".wait-line");
-  // Empieza en: a la vista mientras falta, escondido cuando el número ya salió (ahí cualquiera podría calcularlo).
-  const rotulo = box?.querySelector<HTMLElement>('[data-i="waitTitle"]');
   const grande = document.getElementById("btn-espera");
   if (grande) {
     grande.onclick = () => abrirEspera();
@@ -897,19 +902,20 @@ function startCountdown(): void {
           espera.nacioElNumero();
         }
       }
-      const reloj = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      const falta = claveDeLaEspera(s);
       // Mientras el sorteo lanzado por adelantado está en marcha, el botón es de él (`sorteo-en-marcha.ts`). Y ya sorteado
       // también: con el reloj de la compu atrasado, el show puede haber arrancado antes de que esta cuenta termine.
       if (!app.drawn && !sorteoEnMarcha(app.frozen)) {
         btn.disabled = true;
         btn.classList.remove("lista");
-        // El modo stand no espera ningún número: «Arranca en 3».
-        btn.textContent = enStand() ? t("standArranca").replace("{s}", String(s)) : T[getLang()].drawIn(reloj);
+        // El modo stand no espera ningún número: «Arranca en 3», la cuenta corta del juego. Solo se escribe si cambió: la
+        // barra de lo que sigue se vuelve a pintar con cada cambio de este texto.
+        const texto = enStand() ? t("standArranca").replace("{s}", String(s)) : t(falta);
+        if (btn.textContent !== texto) btn.textContent = texto;
       }
       // Sin `block` en línea: el CSS decide cómo se ve la caja de la espera.
       if (box) box.style.display = "";
-      if (rotulo) rotulo.hidden = false;
-      if (left) left.textContent = reloj;
+      if (left) left.textContent = t(falta === "cortinaNumero" ? falta : claveDelTitulo());
       // Sin sello no dice "nadie puede elegirlo" como si hubiera algo sellado: dice que no se puede comprobar.
       if (line) line.textContent = t(claveDeLaLinea());
       // El tic del feed de números: pregunta por la ronda que toca, junta la que nació y redibuja.
@@ -934,7 +940,6 @@ function startCountdown(): void {
       // El panel no desaparece de golpe: dice que la ronda ya nació, que es la
       // otra mitad de la idea.
       if (left) left.textContent = t("waitNow");
-      if (rotulo) rotulo.hidden = true;
       if (line) line.textContent = "";
       if (grande) grande.style.display = "none";
       terminada = true;
@@ -987,15 +992,18 @@ export function refreshFreezeLabel(): void {
   // Si la red no deja sellar, el botón lleva la acción del caso (`red.ts`): no se pisa.
   if (hayAccionDeRed()) return;
   const btn = $("btn-freeze");
+  // Faltan nombres: el botón apagado dice qué falta (`participants.ts`), y tampoco se pisa.
+  if (diceLoQueFalta(btn)) return;
   btn.dataset.i = enStand() ? "standEmpezar" : claveDeSellar();
-  btn.textContent = t(btn.dataset.i);
+  btn.textContent = textoDeLaTecla(btn.dataset.i);
   if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") llaveDelSello?.pintarElBoton(btn as HTMLButtonElement);
 }
+document.addEventListener(AVISO_ALCANZAN, refreshFreezeLabel);
 
 /**
- * La línea del modo va debajo del botón de sellar, en los dos modos, solo cuando existe el modo Oficial. Dice lo
- * mismo que hace `sellar()`: el Ensayo y la demo no graban nada, así que no la llevan; y con la billetera en la otra
- * red, en vez de prometer el registro dice que así no se puede sellar (el botón frena con el aviso de cómo seguir).
+ * El modo, junto a la tecla, solo cuando existe el modo Oficial. En Prueba la tecla lleva una etiqueta con su nombre y nada
+ * más lo explica ahí: la cabecera ya dice el modo. La línea sale solo con la billetera en la otra red, que así no se puede
+ * sellar (el botón frena con el aviso de cómo seguir). El Ensayo y la demo no graban nada, así que no llevan ninguna de las dos.
  *
  * No lleva `data-i`: la escribe esta función. Por eso también la vuelve a escribir el cambio de idioma, y con él el
  * primero de la página: `main.ts` arma la herramienta en español y recién al final aplica `?lang=en` o el idioma del
@@ -1005,22 +1013,29 @@ export function pintarLineaDelModo(): void {
   const lineaModo = document.getElementById("sellar-modo");
   if (!lineaModo) return;
   const verLinea = hayModoOficial && !sinGrabar();
-  // Quien siguió sin cuenta (plan B del ingreso) tampoco la ve: no hay nada que se registre, y su propia línea lo dice.
-  const seMuestra = verLinea && !sinCuentaElegido();
   const otraRed = billeteraEnOtraRed();
-  lineaModo.textContent = !seMuestra
-    ? ""
-    : otraRed
-      ? t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name)))
-      : t(network.name === "mainnet" ? "sealModeOfficial" : "sealModeTest");
+  // Quien siguió sin cuenta (plan B del ingreso) tampoco la ve: no hay nada que se registre, y su propia línea lo dice.
+  const seMuestra = verLinea && !sinCuentaElegido() && otraRed;
+  lineaModo.textContent = seMuestra ? t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name))) : "";
   lineaModo.style.display = seMuestra ? "" : "none";
-  // El botón de pasar a Oficial va pegado a la línea de Prueba, solo cuando esa línea está a la vista y no la tapa el
-  // aviso de la billetera en otra red. Es un elemento aparte de `#sellar-modo`, que se reescribe con `textContent`.
+  // En Prueba, la tecla lleva la etiqueta adentro (src/ficha.css la escribe desde `data-modo`, así el texto de la tecla no cambia).
+  const enPrueba = verLinea && !sinCuentaElegido() && !otraRed && network.name === "testnet";
+  const tecla = document.getElementById("btn-freeze");
+  if (tecla) {
+    if (enPrueba) tecla.dataset.modo = t(modeNameKey(network.name));
+    else delete tecla.dataset.modo;
+  }
+  // Pasar a Oficial está en Más opciones, solo en Prueba. Sin la billetera en otra red, que tiene su propio aviso.
   const boton = document.getElementById("sellar-oficial");
   if (boton) {
-    const mostrar = seMuestra && !otraRed && network.name === "testnet";
+    const mostrar = enPrueba;
     boton.style.display = mostrar ? "" : "none";
-    if (mostrar) boton.textContent = t("switchToLive");
+    // Es un cuadro con el escudo: a la vista, el nombre del modo. Lo que hace lo dicen su nombre accesible y su ayuda.
+    if (mostrar) {
+      boton.textContent = t("netMain");
+      boton.setAttribute("aria-label", t("switchToLive"));
+      boton.title = t("switchToLive");
+    }
   }
   // Esta función corre con cada cambio de sesión: no borra el aviso del toque anterior mientras el botón siga a la vista.
   // Sin botón, el aviso no tiene a qué explicar.
@@ -1475,7 +1490,7 @@ async function cuentaListaParaSellar(btn: HTMLButtonElement, conCupon = false): 
       if (revisando) btn.textContent = t("clRevisando");
       else {
         btn.dataset.i = claveDeSellar();
-        btn.textContent = t(btn.dataset.i);
+        btn.textContent = textoDeLaTecla(btn.dataset.i);
       }
     },
     alAbrir: () => soltarLoPedido(),
@@ -1509,7 +1524,7 @@ async function accesoOficialParaSellar(btn: HTMLButtonElement, ganadores: number
       if (revisando) btn.textContent = t("clRevisando");
       else {
         btn.dataset.i = claveDeSellar();
-        btn.textContent = t(btn.dataset.i);
+        btn.textContent = textoDeLaTecla(btn.dataset.i);
       }
     },
   });
@@ -1542,7 +1557,7 @@ async function frenarPorElPremio(names: string[], btn: HTMLButtonElement): Promi
   } finally {
     btn.disabled = false;
     btn.dataset.i = claveDeSellar();
-    btn.textContent = t(btn.dataset.i);
+    btn.textContent = textoDeLaTecla(btn.dataset.i);
   }
   if (puerta === "libre" || puerta === "no-existe") return false;
   const { PremioGuardado } = await import("../stellar/usdc-cuenta");
@@ -1914,7 +1929,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
       // guardado no aparecería y saldría un segundo sello. Con la misma lista, el próximo toque averigua primero.
       cerrarLista(esSelloSinConfirmar(e));
       btn.dataset.i = claveDeSellar();
-      btn.textContent = t(btn.dataset.i);
+      btn.textContent = textoDeLaTecla(btn.dataset.i);
       marcarSellado(false);
       // Para el contador, la clave del motivo (la misma del mensaje), nunca el detalle. Se cuenta
       // antes de cualquier camino de la red: un sello que empezó y no entró es un fallo siempre.
@@ -2435,8 +2450,22 @@ export function pintarCuentaSellada(names: readonly string[]): void {
   etiqueta.textContent = T[getLang()].kEntriesDe(personas);
 }
 
+/**
+ * El número del sorteo en la lista cerrada, en el idioma que se está viendo. En la página, solo el número: «anotalo o sacale una
+ * foto» es para la sala, en la espera en grande. Si después aparece otro sello, todos tienen el número del bueno. Sin sello, nada.
+ */
+export function pintarNumeroDelSorteo(): void {
+  const wid = document.getElementById("wait-id");
+  if (!wid) return;
+  const n = app.frozen?.raffleId;
+  wid.textContent = n !== undefined ? t("waitIdPagina").replace("{n}", String(n)) : "";
+  wid.style.display = n !== undefined ? "block" : "none";
+}
+
 onLangChange(() => {
-  if (app.frozen) pintarCuentaSellada(app.frozen.names);
+  if (!app.frozen) return;
+  pintarCuentaSellada(app.frozen.names);
+  pintarNumeroDelSorteo();
 });
 
 /** Lo que se ve con la lista ya sellada: los datos del sello, la espera y el selector de juego. */
@@ -2452,22 +2481,13 @@ function showFrozen(names: string[], hash: string, raffleId: bigint | undefined)
   // Sin sello (la red no dejó): no dice "sellada", que es lo que se espera de la cadena.
   btn.dataset.i = raffleId !== undefined ? "sealed" : f.sinSello ? "redSinSelloBoton" : enStand() ? "standEnMarcha" : "frozenOk";
   btn.textContent = t(btn.dataset.i);
-  $("freeze-hint").style.display = "none";
-  $("free-rule").style.display = "none";
   $("sec-frozen").style.display = "block";
   textosDelSello();
   pintarCuentaSellada(names);
   $("k-digest").textContent = hash.slice(0, 16) + "…";
   $("k-status").textContent = raffleId !== undefined ? `Stellar #${raffleId}` : "local";
-  // El número del sorteo bien grande durante la espera: queda en las fotos de
-  // la sala antes de que exista el número que decide. Si después aparece otro
-  // sello, todos tienen el número del bueno.
-  const wid = document.getElementById("wait-id");
-  if (wid) {
-    // En la página, solo el número: "anotalo o sacale una foto" es para la sala, en la espera en grande.
-    wid.textContent = raffleId !== undefined ? t("waitIdPagina").replace("{n}", String(raffleId)) : "";
-    wid.style.display = raffleId !== undefined ? "block" : "none";
-  }
+  // Bien grande durante la espera: queda en las fotos de la sala antes de que exista el número que decide.
+  pintarNumeroDelSorteo();
   $("frozen-ts").textContent = t("frozenAt") + " " + f.at;
   renderSealSummary();
   // Antes de la ruleta: si el juego cambia por la cantidad, el selector ya está ordenado.
@@ -2608,7 +2628,7 @@ export async function copyRulesPre(btn: HTMLButtonElement): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
     btn.textContent = t("copied");
-    setTimeout(() => { btn.textContent = t("copyRules"); }, 1600);
+    setTimeout(() => { btn.textContent = t("basesCorto"); }, 1600);
   } catch {
     const pre = $("rules-pre-text");
     pre.textContent = text;

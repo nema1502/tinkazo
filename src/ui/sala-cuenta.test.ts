@@ -53,7 +53,7 @@ describe("la sala antes de sellar cuenta como el cuadro", () => {
     vi.stubEnv("VITE_MODOS", "0");
     await montar("/?lang=es");
     escribir(MESA);
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 2 personas, 5 participaciones");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("2 personas, 5 participaciones");
     expect(await tituloDeLaSala()).toBe("2 personas, 5 participaciones");
   });
 
@@ -61,7 +61,7 @@ describe("la sala antes de sellar cuenta como el cuadro", () => {
     vi.stubEnv("VITE_MODOS", "0");
     await montar("/?lang=es");
     escribir("Grupo 4 (1/2)\nGrupo 4 (2/2)\nAna\nBeto");
-    expect(document.getElementById("lista-cuenta")?.textContent).toBe("Lista de 4 personas");
+    expect(document.getElementById("lista-cuenta")?.textContent).toBe("4 nombres");
     expect(await tituloDeLaSala()).toBe("4 personas");
   });
 

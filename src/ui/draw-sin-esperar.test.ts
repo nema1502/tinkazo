@@ -131,12 +131,12 @@ describe("el juego arranca cuando nace el número", () => {
     expect(h.juego).toHaveBeenCalledWith([ESPERADOS[0]]);
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1));
     expect(grab().dataset.grabacion).toBe("guardando");
-    expect(grab().textContent).toMatch(/Guardando el sorteo/);
+    expect(grab().textContent).toMatch(/Guardando/);
     expect(app.drawn?.guardado).not.toBe(true);
     soltar({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
     await sorteo;
     expect(grab().dataset.grabacion).toBe("guardado");
-    expect(grab().textContent).toMatch(/Sorteo guardado/);
+    expect(grab().textContent).toMatch(/Guardado/);
     expect(app.drawn?.drawTx).toBe(TX);
     expect(app.drawn?.winners).toEqual(ESPERADOS);
   });

@@ -239,15 +239,16 @@ describe("los dibujos de Para quién", () => {
   });
 
   it("el trazo es el de los íconos de los modos de Sortear, y ninguna pieza lo cambia", () => {
-    const modo = document.querySelector("#btn-modo-sorteo svg.modo-ico");
-    const trazo = modo?.querySelector("[stroke-width]")?.getAttribute("stroke-width");
+    // Los íconos de la herramienta viven en src/iconos.css, en un solo lugar, todos con el mismo trazo y la misma grilla.
+    const iconos = readFileSync("src/iconos.css", "utf8");
+    const trazo = /\[data-ico="regalo"\][^}]*stroke-width='(\d)'/.exec(iconos)?.[1];
     expect(trazo).toBe("2");
     for (const t of tarjetas()) {
       const svg = t.querySelector(".ico svg");
-      expect(svg?.getAttribute("viewBox")).toBe(modo?.getAttribute("viewBox"));
+      expect(svg?.getAttribute("viewBox")).toBe("0 0 24 24");
       expect(svg?.getAttribute("fill")).toBe("none");
       expect(svg?.getAttribute("stroke")).toBe("currentColor");
-      expect(svg?.getAttribute("stroke-width")).toBe(trazo);
+      expect(svg?.getAttribute("stroke-width")).toBe("2");
       expect(svg?.getAttribute("stroke-linejoin")).toBe("round");
       // El mismo grosor en los cuatro: así se ven como una familia.
       expect(svg?.querySelector("[stroke-width]"), t.querySelector("h3")?.textContent ?? "").toBeNull();

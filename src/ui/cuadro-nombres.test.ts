@@ -14,20 +14,13 @@ const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 const cuadro = (): string => /<textarea id="ta"[^>]*>/.exec(html)?.[0] ?? "";
 
 describe("el texto gris del cuadro vacío", () => {
-  it("son tres nombres, uno por renglón, sin ninguna frase al lado", () => {
-    for (const l of ["es", "en"] as const) {
-      const renglones = String(T[l].placeholder).split("\n");
-      expect(renglones, l).toHaveLength(3);
-      for (const r of renglones) expect(r, l).toMatch(/^\p{Lu}\p{Ll}+ \p{Lu}\p{Ll}+$/u);
-    }
+  it("es una sola pista en el primer renglón, sin nombres de gente: con tres nombres el cuadro vacío parecía lleno", () => {
+    expect(T.es.placeholder).toBe("Un nombre");
+    expect(T.en.placeholder).toBe("One name");
+    for (const l of ["es", "en"] as const) expect(String(T[l].placeholder), l).not.toContain("\n");
   });
 
-  it("los dos idiomas usan los mismos nombres salvo el del medio", () => {
-    expect(T.es.placeholder).toBe("Ana Quispe\nBeto Mamani\nCarla Flores");
-    expect(T.en.placeholder).toBe("Ana Quispe\nBen Miller\nCarla Flores");
-  });
-
-  it("el markup trae los mismos tres renglones que el diccionario en español", () => {
+  it("el markup trae la misma pista que el diccionario en español", () => {
     const ph = /\splaceholder="([^"]*)"/.exec(cuadro())?.[1] ?? "";
     expect(ph.replace(/&#10;/g, "\n")).toBe(T.es.placeholder);
   });
@@ -37,36 +30,34 @@ describe("el texto gris del cuadro vacío", () => {
   });
 });
 
-describe("la ayuda de la lista vacía", () => {
-  it("es una línea corta en los dos idiomas", () => {
-    expect(T.es.pegarAyuda).toBe("Pegá tu lista o escribí un nombre.");
-    expect(T.en.pegarAyuda).toBe("Paste your list or type a name.");
+describe("la lista vacía no se explica", () => {
+  it("la pista está en el propio cuadro, en su primer renglón, y no hay una frase que diga cómo se hace", () => {
+    expect(T.es.placeholder).toBe("Un nombre");
+    expect(html).not.toContain("pegar-ayuda");
+    expect(T.es.pegarAyuda).toBeUndefined();
   });
 
-  it("no explica el renglón: eso ya lo muestran los ejemplos del cuadro", () => {
-    expect(T.es.pegarAyuda).not.toMatch(/rengl|l[ií]nea/i);
-    expect(T.en.pegarAyuda).not.toMatch(/per line|each line/i);
-  });
-
-  it("el markup dice lo mismo que el diccionario en español", () => {
-    expect(html).toContain('data-i="pegarAyuda" style="display:none">Pegá tu lista o escribí un nombre.</p>');
-  });
-
-  it("va debajo del cuadro, como su pie, justo después de Otro nombre (que con la lista vacía no se ve)", () => {
-    // Del cierre del botón al párrafo de la ayuda no hay ningún otro elemento: solo su comentario.
-    const despues = html.slice(html.indexOf("</button>", html.indexOf('id="btn-otro-nombre"')) + "</button>".length);
-    const sinComentarios = despues.replace(/<!--[\s\S]*?-->/g, "").trimStart();
-    expect(sinComentarios.startsWith('<p class="note pegar-ayuda" id="pegar-ayuda"')).toBe(true);
-    expect(html.indexOf('id="pegar-ayuda"')).toBeGreaterThan(html.indexOf('<textarea id="ta"'));
-    expect(css).toContain(".pegar-ayuda { margin: 8px 0 0; }");
+  it("el cuadro se ve como una hoja rayada, un renglón por nombre", () => {
+    const ficha = readFileSync(new URL("../ficha.css", import.meta.url), "utf8");
+    expect(ficha).toMatch(/#ta \{[^}]*line-height: 36px;[^}]*repeating-linear-gradient\(transparent 0 35px, var\(--f-linea\) 35px 36px\) local/);
   });
 });
 
 describe("las líneas de alrededor de la lista, cortas", () => {
-  it("el enlace del stand dice solo Tengo un stand", () => {
-    expect(T.es.standLink).toBe("Tengo un stand");
-    expect(T.en.standLink).toBe("I run a booth");
-    expect(html).toContain('data-i="standLink">Tengo un stand</button>');
+  it("el cuadro del stand dice Stand y nada más: que es una ronda de ejemplo lo dice el stand al abrirse", () => {
+    expect(T.es.standLink).toBe("Stand");
+    expect(T.en.standLink).toBe("Booth");
+    expect(html).toContain('<span data-i="standLink">Stand</span></button>');
+    expect(html).not.toContain('class="etq"');
+  });
+
+  it("el juego desde el celular no se llama como un modo: En vivo y Live ya nombran otras cosas", () => {
+    expect(T.es.jiLink).toBe("Con su celular");
+    expect(T.en.jiLink).toBe("From their phone");
+    for (const l of ["es", "en"] as const) {
+      for (const k of ["modeOfficial", "modeTest", "espQrBoton"]) expect(String(T[l].jiLink), `${l}.${k}`).not.toBe(String(T[l][k as keyof typeof T.es]));
+      expect(String(T[l].jiLink)).not.toMatch(/^(En vivo|Live)$/);
+    }
   });
 
   it("el pie de la lista en grande pregunta y avisa en dos frases cortas", () => {
@@ -74,16 +65,8 @@ describe("las líneas de alrededor de la lista, cortas", () => {
     expect(T.en.salaPie).toBe("Someone missing or repeated? After sealing, nothing changes.");
   });
 
-  it("la línea de gratis conserva lo que dice y el enlace a los términos", () => {
-    expect(T.es.freeRule).toBe(
-      'Participar es gratis, siempre. No es para entrada paga ni apuestas. Al sellar aceptás los <a href="/terminos.html">términos</a>.',
-    );
-    expect(T.en.freeRule).toBe('Taking part is always free. No paid entry, no gambling. Sealing means you accept the <a href="/terminos.html">terms</a>.');
-    expect(html).toContain(`data-i-html="freeRule">${T.es.freeRule}</p>`);
-  });
-
   it("ninguna lleva punto y coma, comillas angulares, raya larga, punto medio ni signos de exclamación", () => {
-    const claves = ["placeholder", "otroNombre", "pegarAyuda", "standLink", "salaPie", "freeRule"];
+    const claves = ["placeholder", "otroNombre", "standLink", "salaPie"];
     for (const l of ["es", "en"] as const) {
       for (const k of claves) expect(String(T[l][k]), `${l}.${k}`).not.toMatch(/[;«»—·!¡]/u);
     }

@@ -508,3 +508,12 @@ a.ccp-enlace { display: inline-flex; align-items: center; }
 @media (prefers-reduced-motion: reduce) {
   .ccp * { transition: none !important; animation: none !important; }
 }
+/* Las salidas del primer paso, para quien no viene a armar una campaña nueva: cuadros parejos con su ícono y el mismo borde de
+   tinta que el resto de esta página, separados del formulario por una línea, para que no se lean como parte de la marca. */
+.ccp-cuadros { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; margin-top: 22px; padding-top: 18px; border-top: 2px solid var(--ink); }
+.ccp .ccp-cuadro {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 76px; padding: 8px 6px; cursor: pointer; --ico-lado: 24px;
+  background: var(--card); color: var(--ink); border: 2px solid var(--ink); border-radius: 0; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.2; text-align: center; text-decoration: none;
+}
+.ccp .ccp-cuadro:hover { background: var(--field); }
+.ccp .ccp-cuadro:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }

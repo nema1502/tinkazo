@@ -1,7 +1,7 @@
 import { $ } from "../dom";
 import { onLangChange, t } from "../i18n";
 import { app, currentPace, forzarRitmo, params, setPremiosEnShow } from "../state";
-import { ENSAYO_ESPERA_S, LISTA_ENSAYO, enEnsayo, enStand, marcarEnsayo } from "../ensayo-modo";
+import { LISTA_ENSAYO, enEnsayo, enStand, marcarEnsayo } from "../ensayo-modo";
 import { guardarBorrador, renderNames, setList } from "./participants";
 import { MARCA_INGRESAR, currentSession, refrescarPuerta } from "./wallet-ui";
 import { actualizarPaso } from "./siguiente";
@@ -91,7 +91,7 @@ function guiar(clave = claveDelPaso): void {
   let texto = "";
   if (enEnsayo() && !app.drawn) {
     if (!app.frozen) texto = t("ensGuia1");
-    else if (clave === "sigEspera") texto = t("ensGuia2").replace("{s}", String(ENSAYO_ESPERA_S));
+    else if (clave === "sigEspera") texto = t("ensGuia2");
     else texto = t("ensGuia3");
   }
   if (el.textContent !== texto) el.textContent = texto;

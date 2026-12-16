@@ -40,7 +40,6 @@
 </head>
 <body>
 <header>
-  <div class="stripe"></div>
   <div class="bar">
     <a class="wordmark" href="/" aria-label="Tinkazo"><span class="wm-llama" aria-hidden="true"><svg viewBox="-1 -3 24 28"><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></svg></span><span class="wm-text">Tinka<b>zo</b></span></a>
     <nav class="topnav" aria-label="páginas">
@@ -82,6 +81,7 @@
         <a class="primary cta cta-entrar" href="#sortear" data-cta-entrar><span class="g-ico" aria-hidden="true"></span><span class="cta-t" data-i="ctaHero">Entrar y sortear gratis</span></a>
       </div>
       <p class="hero-otras"><button class="enlace" type="button" data-otras-formas data-i="ctaOtras">Otras formas de entrar</button></p>
+      <p class="hero-terminos" data-i-html="entrarTerminos">Al entrar aceptás los <a href="/terminos.html">términos</a>.</p>
       <p class="hero-note"><a class="enlace" href="#confiar" data-i="ctaJusto">¿Cómo sé que es justo?</a></p>
       <!-- La firma de la red: "Hecho con" y el logo oficial de Stellar, sin alterar, uno por tema (negro en claro, blanco en oscuro; styles.css, .built-on-logo).
            Va debajo de los botones para no empujarlos fuera de la primera pantalla. docs/marca.md, "Marcas de otros". -->
@@ -113,7 +113,7 @@
         <h2 class="puerta-t" data-i="ptStandT">Para tu stand o tu feria</h2>
         <p class="puerta-b" data-i="ptStandB">La gente se suma con el celular y mira la ronda.</p>
         <!-- El modo stand (src/ui/stand.ts): rondas de ejemplo con quienes pasan. No graba nada ni pide cuenta. -->
-        <button class="ghost puerta-a" type="button" data-entrar-stand data-i="ctaStand">Tengo un stand</button>
+        <button class="ghost puerta-a" type="button" data-entrar-stand data-i="ctaStand">Probarlo en mi stand</button>
       </article>
       <article class="puerta puerta-empresa" data-campana-enlace>
         <div class="puerta-media">
@@ -244,20 +244,18 @@
   <p class="demo-banner app-only" data-i="demoBanner">Demo con una lista de ejemplo: no se registra nada.</p>
   <!-- El ensayo (src/ui/ensayo.ts): solo se ve con body[data-ensayo="1"]. -->
   <div class="ensayo-banda app-only tab-nuevo" id="ensayo-banda">
-    <p data-i="ensBanda">Ensayo: nada de esto se graba.</p>
-    <button class="ghost mini" id="ens-salir-banda" type="button" data-i="ensSalirBanda" data-i-aria="ensSalirAria" aria-label="Salir del ensayo">Salir</button>
+    <p data-i="ensBanda">Ejemplo: nada de esto se graba.</p>
+    <button class="ghost mini" id="ens-salir-banda" type="button" data-i="ensSalirBanda" data-i-aria="ensSalirAria" aria-label="Salir del ejemplo">Salir</button>
   </div>
   <!-- El modo stand (src/ui/stand.ts): solo se ve con body[data-stand="1"]. -->
   <div class="stand-banda app-only tab-nuevo" id="stand-banda">
-    <p data-i="standBandaModo">Modo stand: rondas de ejemplo</p>
-    <button class="ghost mini" id="stand-salir-banda" type="button" data-i="standSalirBanda">Salir del stand</button>
+    <p data-ico="puesto" data-i="standBandaModo">Stand</p>
+    <button class="ghost mini" id="stand-salir-banda" type="button" data-ico="cerrar" data-i="standSalirBanda">Salir</button>
   </div>
   <div class="appbar app-only">
     <div class="appbar-t">
       <h2 class="tab-nuevo" data-i="appTitle">Tu sorteo</h2>
       <h2 class="tab-hist" data-i="histTitle">Mis sorteos</h2>
-      <!-- "¿Cómo se usa?", siempre a mano (src/ui/tutorial.ts): secundario, nunca flotando ni en la barra de abajo. -->
-      <button class="ghost mini btn-como tab-nuevo" id="btn-como" type="button" aria-expanded="false" aria-controls="como-panel" aria-label="¿Cómo se usa?" data-i-aria="comoBtn"><span class="como-q" aria-hidden="true">?</span><span class="como-bt" data-i="comoBtn">¿Cómo se usa?</span></button>
     </div>
     <!-- Dónde estás y qué falta: lo arma `src/ui/siguiente.ts`. -->
     <ol class="pasos app-only tab-nuevo" id="pasos" role="list" aria-label="Pasos del sorteo" data-i-aria="pasosAria">
@@ -295,7 +293,7 @@
         <p class="como-aca" data-i="comoAca">Estás acá</p>
         <h4 data-i="como3T">Esperá cerca de un minuto y lanzá</h4>
         <p data-i="como3B">Sale un número que nadie conoce, ni vos.</p>
-        <p class="como-nota" data-i="como3N">¿Hay proyector? Tocá Mostrar la espera en grande.</p>
+        <p class="como-nota" data-i="como3N">¿Hay proyector? Tocá En grande.</p>
         <span class="como-boton" aria-hidden="true" data-i="draw">Lanzar el sorteo</span>
       </li>
       <li class="como-tarjeta" data-paso="4">
@@ -303,8 +301,8 @@
         <p class="como-aca" data-i="comoAca">Estás acá</p>
         <h4 data-i="como4T">Compartí el resultado</h4>
         <p data-i="como4B">Cualquiera lo comprueba desde su celular, con el QR o el enlace.</p>
-        <p class="como-nota" data-i="como4N">¿Hay más premios? Tocá Siguiente premio para seguir con los que quedan.</p>
-        <span class="como-boton" aria-hidden="true" data-i="shareProof">Compartir el resultado</span>
+        <p class="como-nota" data-i="como4N">¿Hay más premios? Tocá Otro premio para seguir con los que quedan.</p>
+        <span class="como-boton" aria-hidden="true" data-i="shareProof">Compartir</span>
       </li>
     </ol>
     <div class="como-nav">
@@ -322,63 +320,41 @@
   <!-- Fuera del stand, el motivo por el que no se pudo entrar. Lo escribe stand.ts, sin abrir una ventana. -->
   <p class="note app-only tab-nuevo" id="stand-aviso" role="status" aria-live="polite" hidden></p>
 
-  <!-- 01 Participantes -->
-  <section class="block app-only tab-nuevo" id="sec-participants">
-    <div class="head"><h2><span id="p1-titulo" data-i="p1">Participantes</span></h2><span class="kicker" id="src-label">fuente: pegado / csv</span></div>
+  <!-- 01 La ficha del sorteo (src/ui/ficha.ts y src/ficha.css): el modo, la lista, el premio, cuántos ganan y la tecla, y nada más
+       se lee. Un aviso nace cuando pasa lo que avisa, al lado de lo que lo causó (docs/ux.md). Los íconos salen de src/iconos.css. -->
+  <section class="block app-only tab-nuevo ficha" id="sec-participants" aria-labelledby="p1-titulo">
+    <div class="head sr-only"><h2><span id="p1-titulo" data-i="p1">Participantes</span></h2><span class="kicker" id="src-label" hidden>fuente: pegado / csv</span></div>
     <div class="body">
       <!-- La cuenta, en una línea con su botón (wallet-ui.ts, applyGate). -->
       <aside class="gate" id="gate" style="display:none"></aside>
-      <!-- La primera vez, una línea sin botones de color, una sola vez por equipo (onboarding.ts): una sola puerta al ensayo,
-           y mientras se ve, "o probá con un ejemplo" de más abajo se esconde (styles.css). "¿Cómo se usa?" ya está arriba. -->
-      <aside class="primera-vez" id="primera-vez" style="display:none">
-        <p><b data-i="pvPrimera">¿Primera vez?</b> <button class="enlace" type="button" id="pv-ensayo" data-entrar-ensayo data-i="pvEnsayo">Probalo con un ejemplo</button></p>
-        <button class="pv-x" type="button" id="pv-cerrar" aria-label="No mostrar más" data-i-aria="pvCerrar" data-i-title="pvCerrar" title="No mostrar más">✕</button>
-      </aside>
       <!-- Un sorteo sellado en este navegador que quedó sin sortear (una recarga en la espera): se ofrece retomarlo. Lo arma history.ts. -->
       <aside class="again-note pendiente" id="pendiente" role="status" style="display:none"></aside>
-      <!-- El modo, a la vista (src/ui/turnos.ts): Sortear premios o Orden de turnos, con dos botones grandes. Es una elección
-           previa, chica frente a Pegar lista y a Sellar la lista, y con la lista cerrada se queda quieta. A la vista con
-           la bandera VITE_MODOS, prendida por defecto desde el cambio 7e414660, o con ?modo= en la dirección (src/modos/bandera.ts). Varias participaciones por persona no es
-           un modo: vale en los dos y se marca debajo de la lista. -->
+      <!-- El modo (src/ui/turnos.ts): tres pestañas con ícono y una palabra. El tercero, Amigo secreto, lo arma turnos.ts. Lo que hace
+           cada uno lo dice su ayuda al pasar el mouse, y el lector de pantalla al elegirlo. A la vista con la bandera
+           VITE_MODOS, prendida por defecto, o con ?modo= en la dirección (src/modos/bandera.ts). -->
       <div class="modo-elegir turnos-opcion" id="turnos-opcion" hidden>
-        <p class="kicker modo-rotulo" id="modo-rotulo" data-i="modoRotulo">¿Qué vas a hacer?</p>
-        <div class="modo-botones" id="modo-botones" role="group" aria-labelledby="modo-rotulo" data-modo="sorteo">
-          <button type="button" class="modo-op" id="btn-modo-sorteo" aria-pressed="true" aria-describedby="turnos-ayuda">
-            <svg class="modo-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C10.5 4 6.5 3.5 6.5 6S12 7 12 7zm0 0c1.5-3 5.5-3.5 5.5-1S12 7 12 7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
-            <span class="modo-tit" data-i="modoSorteo">Sortear premios</span>
-            <span class="modo-sub" data-i="modoSorteoSub">Gana una persona o varias</span>
-          </button>
-          <button type="button" class="modo-op" id="btn-turnos" aria-pressed="false" aria-describedby="turnos-ayuda">
-            <svg class="modo-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 6h11M10 12h11M10 18h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><circle cx="4.5" cy="6" r="2.2" fill="currentColor" /><circle cx="4.5" cy="12" r="2.2" fill="currentColor" /><circle cx="4.5" cy="18" r="2.2" fill="currentColor" /></svg>
-            <span class="modo-tit" data-i="turnsOption">Orden de turnos</span>
-            <span class="modo-sub" data-i="turnsExample">Para un pasanaku o exposiciones</span>
-          </button>
+        <div class="modo-botones" id="modo-botones" role="group" aria-label="Qué sortear" data-i-aria="modoRotulo" data-modo="sorteo">
+          <button type="button" class="modo-op" id="btn-modo-sorteo" data-ico="regalo" aria-pressed="true"><span class="modo-tit" data-i="modoSorteo">Premios</span></button>
+          <button type="button" class="modo-op" id="btn-turnos" data-ico="turnos" aria-pressed="false" aria-describedby="turnos-ayuda" title="Salen todos, en orden." data-i-title="turnsHelp"><span class="modo-tit" data-i="modoTurnos">Turnos</span></button>
         </div>
-        <!-- Lo que hace el modo elegido va plegado detrás de una i, pegada al marco y a la derecha (src/ui/turnos.ts): debajo de
-             los tres botones no queda ningún párrafo a la vista. El panel se abre debajo de la i, así nada de lo que se toca
-             se corre. El aviso que frena algo (#turnos-nota) no se pliega: sale a la vista cuando pasa. -->
-        <div class="modo-pie">
-          <button type="button" class="modo-i" id="btn-modo-info" aria-expanded="false" aria-controls="modo-info"
-            aria-label="Qué hace esta opción" data-i-aria="modoInfo" data-i-title="modoInfo" title="Qué hace esta opción">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <circle class="modo-i-aro" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" />
-              <path class="modo-i-letra" d="M12 11v6" stroke-width="2.4" stroke-linecap="round" />
-              <circle class="modo-i-punto" cx="12" cy="7.3" r="1.5" />
-            </svg>
-          </button>
-        </div>
-        <div class="modo-info" id="modo-info" hidden>
-          <p class="note modo-ayuda" id="turnos-ayuda" data-i="modoSorteoAyuda">De la lista salen quienes ganan. Vos elegís cuántos.</p>
-        </div>
-        <p class="note nw-nota" id="turnos-nota" role="status" hidden></p>
+      </div>
+      <div class="ficha-hoja">
+      <div class="ficha-lista">
+      <p class="sr-only" id="turnos-ayuda" hidden></p>
+      <p class="note nw-nota" id="turnos-nota" role="status" hidden></p>
+      <div class="lista-cab" id="lista-cab">
+        <h3 data-i="laLista">La lista</h3>
+        <!-- Cuántos nombres hay: que pegó se ve de un vistazo (participants.ts). -->
+        <p class="lista-cuenta" id="lista-cuenta" style="display:none"></p>
+        <button class="solo-ico" type="button" id="btn-sala" data-ico="ampliar" aria-label="Ver la lista en grande" data-i-aria="salaBtn" title="Ver la lista en grande" data-i-title="salaBtn" hidden></button>
       </div>
       <!-- La sala por QR del modo stand (src/ui/stand-sala.ts): solo se ve con body[data-stand="1"]. Alimenta rondas de ejemplo, nunca un sorteo sellado. -->
       <section class="stand-sala" id="stand-sala" aria-labelledby="sala-t">
-        <h3 id="sala-t" data-i="standSalaT">Que se sumen con el celular</h3>
+        <h3 id="sala-t" data-i="standSalaT">Con el celular</h3>
         <div id="sala-cerrada">
-          <button class="ghost" type="button" id="sala-crear" data-i="standSalaCrear">Mostrar el QR</button>
+          <button class="ghost" type="button" id="sala-crear" data-ico="celular" data-i="standSalaCrear">Mostrar el QR</button>
           <!-- Sin señal, o para quien prefiere escribir: lleva al cuadro de la lista (stand-sala.ts). -->
-          <button class="enlace" type="button" id="stand-a-mano" data-i="standAMano">Escribir los nombres a mano</button>
+          <button class="enlace" type="button" id="stand-a-mano" data-ico="lapiz" data-i="standAMano">Escribir a mano</button>
         </div>
         <p class="ss-error" id="sala-error" role="status" hidden></p>
         <!-- Deshacer lo último por 5 segundos (stand-sala.ts). -->
@@ -417,38 +393,21 @@
           <button class="enlace ss-cerrar" type="button" id="sala-cerrar" data-i="standSalaCerrar">Cerrar el QR</button>
         </div>
       </section>
-      <div class="row origenes" id="origenes" style="margin: 0 0 14px">
-        <button class="chip live" type="button" id="btn-pegar" data-i="srcPaste">Pegar lista</button>
-        <!-- Luma a la vista, sin abrir nada, y su "?" que enseña a bajar el CSV (src/ui/luma-ayuda.ts). Es un origen más: no lleva el color de la casa. -->
-        <label class="chip live luma-chip" id="luma-chip"><span data-i="srcLuma">Desde Luma</span><input id="csv-luma" type="file" accept=".csv" class="sr-only" /></label>
-        <button class="chip live luma-q" type="button" id="luma-q" aria-expanded="false" aria-controls="luma-ayuda" aria-label="Cómo bajar tu lista de Luma" data-i-aria="lumaQ" data-i-title="lumaQ" title="Cómo bajar tu lista de Luma">?</button>
-        <button class="mini" type="button" id="btn-recuperar" style="display:none" data-i="recuperarLista">Recuperar la lista anterior</button>
-      </div>
-      <div class="luma-ayuda" id="luma-ayuda" hidden>
-        <p class="luma-t" data-i="lumaT">Tu lista de Luma, en tres pasos</p>
-        <ol>
-          <li data-i="lumaP1">En Luma, desde la compu o desde el navegador del celular, abrí tu evento, entrá a Manage y después a la pestaña Guests.</li>
-          <li data-i="lumaP2">Tocá Download CSV. Si te pregunta, elegí la lista completa. Se guarda en Descargas.</li>
-          <li data-i="lumaP3">Volvé acá, tocá Desde Luma y elegí ese archivo. Marcás quiénes entran: los que vinieron o los aprobados.</li>
-        </ol>
-        <p class="note" data-i="lumaNota">El archivo se lee en tu navegador y no se sube a ningún lado.</p>
-      </div>
-      <!-- El modo stand (src/ui/stand.ts): rondas de ejemplo con los nombres de quienes pasan por un stand. No graba nada. -->
-      <button class="enlace" type="button" id="btn-stand" data-i="standLink">Tengo un stand</button>
-      <div class="row csv-sum" id="csv-pick" style="display:none; margin: 0 0 12px">
+      <div class="row csv-sum" id="csv-pick" style="display:none">
         <span class="note" id="csv-note"></span>
         <button class="mini" type="button" id="csv-edit" data-i="impEdit">Editar selección</button>
       </div>
       <p class="again-note" id="again-note" style="display:none" aria-live="polite"></p>
-      <!-- El teclado del celular: mayúscula en cada palabra, sin corregir apellidos y con la tecla de bajar de renglón. -->
-      <textarea id="ta" spellcheck="false" autocapitalize="words" autocorrect="off" enterkeyhint="enter" placeholder="Ana Quispe&#10;Beto Mamani&#10;Carla Flores"></textarea>
-      <!-- Otro nombre (participants.ts): baja de renglón y deja el cursor listo para escribir el siguiente. Se ve desde el
-           primer nombre, mientras el cuadro se puede escribir, y nunca es el botón de color. El texto va en su span para
-           que la traducción no borre el dibujo. -->
-      <button class="ghost mini otro-nombre" type="button" id="btn-otro-nombre" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span data-i="otroNombre">Otro nombre</span></button>
-      <!-- Con la lista vacía, cómo se hace (participants.ts). Va como pie del cuadro (Otro nombre no se ve con la lista
-           vacía): arriba de él lo dejaba fuera de la pantalla en un celular de 360 x 780. -->
-      <p class="note pegar-ayuda" id="pegar-ayuda" data-i="pegarAyuda" style="display:none">Pegá tu lista o escribí un nombre.</p>
+      <div class="cuadro">
+        <!-- El teclado del celular: mayúscula en cada palabra, sin corregir apellidos y con la tecla de bajar de renglón. -->
+        <textarea id="ta" spellcheck="false" autocapitalize="words" autocorrect="off" enterkeyhint="enter" aria-label="La lista" data-i-aria="laLista" placeholder="Un nombre"></textarea>
+        <!-- En la compu, los nombres en columnas mientras no se escribe (src/ui/columnas.ts). Repite el cuadro, así que el lector de pantalla no lo lee. -->
+        <!-- Otro nombre (participants.ts): baja de renglón y deja el cursor listo para escribir el siguiente. Se ve desde el
+             primer nombre, mientras el cuadro se puede escribir, y nunca es el botón de color. -->
+        <button class="solo-ico otro-nombre" type="button" id="btn-otro-nombre" data-ico="mas" aria-label="Otro nombre" data-i-aria="otroNombre" title="Otro nombre" data-i-title="otroNombre" hidden></button>
+        <!-- En la compu, los nombres en columnas mientras no se escribe (src/ui/columnas.ts). Repite el cuadro, así que el lector de pantalla no lo lee. -->
+        <div class="cuadro-columnas" id="ta-columnas" aria-hidden="true" hidden></div>
+      </div>
       <!-- Si una lista pegada ya trae un número al lado de los nombres, se pregunta y no se toca nada hasta que
            la persona responde (src/participaciones.ts). Solo con la bandera de los modos nuevos o con ?modo=
            en la dirección (src/modos/bandera.ts). -->
@@ -457,7 +416,7 @@
            limpia no se ve nada. -->
       <div id="lista-cuidado-voz" role="status">
         <div class="part-pregunta" id="lista-cuidado" tabindex="-1" hidden>
-          <p id="lista-cuidado-texto"></p>
+          <p id="lista-cuidado-texto" data-ico="info"></p>
           <div class="part-pregunta-btns">
             <button class="mini" type="button" id="lista-cuidado-si" hidden></button>
             <button class="mini" type="button" id="lista-cuidado-no" data-i="pegNo" hidden>No</button>
@@ -467,82 +426,130 @@
         </div>
       </div>
       <div class="part-pregunta" id="participaciones-aviso" style="display:none" role="status">
-        <p id="part-pregunta-texto"></p>
+        <p id="part-pregunta-texto" data-ico="info"></p>
         <div class="part-pregunta-btns">
           <button class="mini" type="button" id="btn-part-si" data-i="partSi">Sí, usarlos</button>
           <button class="mini" type="button" id="btn-part-no" data-i="partNo">No</button>
         </div>
       </div>
-      <!-- Cuántas personas hay, en grande junto al cuadro: que pegó se ve de un vistazo (participants.ts). -->
-      <p class="lista-cuenta" id="lista-cuenta" style="display:none"></p>
       <!-- Solo con una lista de equipos: qué es cada renglón del cuadro (participants.ts, pintarListaDeEquipos). -->
       <p class="note lista-cuenta-nota" id="lista-cuenta-nota" style="display:none"></p>
-      <!-- Varias participaciones, tocando: el enlace abre el panel de contadores y cada toque reescribe el cuadro.
-           Cerca de la lista, chico como el del stand, y solo con los modos a la vista y con dos nombres o más. -->
-      <button class="enlace part-abrir" type="button" id="btn-varias" hidden aria-expanded="false" aria-controls="varias-panel" data-i="partAbrir">Alguien participa más de una vez</button>
+      <!-- De dónde sale la lista: pegarla, y lo demás en Más formas. Con la lista vacía, también un ejemplo, que no graba nada. -->
+      <div class="origenes" id="origenes">
+        <button class="chip live" type="button" id="btn-pegar" data-ico="pegar" data-i="srcPaste">Pegar lista</button>
+        <button class="ghost" type="button" id="btn-mas-formas" data-ico="formas" aria-expanded="false" aria-controls="mas-formas" data-i="masFormas">Más formas</button>
+        <button class="ghost" type="button" id="btn-ensayo" data-ico="ver" data-entrar-ensayo data-i="ensayoLink" style="display:none">Un ejemplo</button>
+        <button class="ghost" type="button" id="btn-sample" data-ico="ver" data-i="sample">Cargar ejemplo</button>
+        <button class="ghost" type="button" id="btn-recuperar" data-ico="volver" style="display:none" data-i="recuperarLista">Recuperar la lista anterior</button>
+      </div>
+      <!-- Las otras formas de traer gente, en cuadros (src/ui/ficha.ts). Lo que hay que explicar sale al elegir cada una. -->
+      <div class="mas-formas" id="mas-formas" role="group" aria-labelledby="btn-mas-formas" hidden>
+        <div class="cuadros">
+          <label class="cuadro-op" id="csv-op" data-ico="archivo"><span data-i="srcCsv">Subir archivo</span><input id="csv" type="file" accept=".csv,.txt" class="sr-only" /></label>
+          <button class="cuadro-op" type="button" id="luma-q" data-ico="evento" aria-expanded="false" aria-controls="luma-ayuda" data-i="srcLuma">Luma</button>
+          <!-- Estos dos no traen nombres a la lista: abren su propia pantalla, que dice al entrar que es una ronda de ejemplo. El modo
+               stand (src/ui/stand.ts) es para quienes pasan por un puesto, y el juego desde el celular (src/sala/organizador.ts), la sala
+               donde cada quien juega desde el suyo. -->
+          <button class="cuadro-op" type="button" id="btn-stand" data-ico="puesto"><span data-i="standLink">Stand</span></button>
+          <button class="cuadro-op" type="button" id="btn-interactivos" data-ico="celular"><span data-i="jiLink">Con su celular</span></button>
+        </div>
+        <!-- Luma: sus pasos salen recién al elegirlo (src/ui/luma-ayuda.ts), con el botón del archivo al final. -->
+        <div class="luma-ayuda" id="luma-ayuda" role="group" aria-labelledby="luma-q" hidden>
+          <ol>
+            <li data-i="lumaP1">Manage, Guests</li>
+            <li data-i="lumaP2">Download CSV</li>
+          </ol>
+          <label class="ghost" id="luma-chip" data-ico="archivo" data-i-title="lumaP3" title="El archivo no sale de tu navegador."><span data-i="lumaSubir">Elegir el archivo</span><input id="csv-luma" type="file" accept=".csv" class="sr-only" /></label>
+        </div>
+      </div>
+      <!-- Veces por persona: ocupa el lugar de la lista mientras está abierto, con un solo lugar para bajar (participants.ts). -->
       <section class="varias-panel" id="varias-panel" hidden aria-labelledby="varias-titulo">
         <div class="varias-cab">
-          <h3 id="varias-titulo" data-i="partTitulo">Cuántas veces participa cada persona</h3>
-          <button class="mini" type="button" id="btn-varias-listo" data-i="partListo">Listo</button>
+          <h3 id="varias-titulo" data-i="partTitulo">Veces por persona</h3>
+          <button class="mini" type="button" id="btn-varias-listo" data-ico="listo" data-i="partListo">Listo</button>
         </div>
         <p class="varias-cuenta" id="varias-cuenta" role="status" aria-live="polite"></p>
         <p class="varias-tope" id="varias-tope" role="status" hidden></p>
-        <div class="varias-buscar" id="varias-buscar-fila" hidden>
-          <label for="varias-buscar" data-i="partBuscar">Buscar un nombre</label>
-          <input id="varias-buscar" type="text" autocomplete="off" />
+        <div class="varias-buscar" id="varias-buscar-fila" data-ico="lupa" hidden>
+          <label for="varias-buscar" class="sr-only" data-i="partBuscar">Buscar un nombre</label>
+          <input id="varias-buscar" type="text" autocomplete="off" placeholder="Buscar un nombre" data-i-ph="partBuscar" />
         </div>
         <div class="varias-lista" id="varias-lista"></div>
         <p class="note varias-sin" id="varias-sin" hidden data-i="partSinResultados">No hay nadie con ese nombre. Probá solo con el apellido.</p>
       </section>
-      <!-- Con el cuadro vacío y en una red con contrato, en lugar de "Cargar ejemplo": el ensayo, que no graba nada. -->
-      <button class="enlace" type="button" id="btn-ensayo" data-entrar-ensayo data-i="ensayoLink" style="display:none">o probá con un ejemplo, sin grabar nada</button>
-      <!-- Los juegos interactivos (src/sala/organizador.ts): la sala donde cada quien vive el sorteo desde su celular,
-           con el QR, la lista en vivo y su resultado personal. Ronda de ejemplo, como el stand: no graba nada. -->
-      <button class="enlace" type="button" id="btn-interactivos" data-i="jiLink">Juegos interactivos: que cada quien viva el sorteo desde su celular</button>
-      <!-- Al volver de entrar con una lista lista: lo que sigue, con el foco en "Sellar la lista". Nunca sella solo. -->
-      <p class="ya-entraste" id="ya-entraste" role="status" style="display:none"></p>
-      <!-- El premio y el CSV van plegados. Cuántos ganan queda a la vista junto a Sellar la lista y el resumen repite
-           lo que se va a sellar. src/ui/plegable.ts abre el pliegue si ya hay un premio elegido. -->
-      <details class="mas" id="mas-opciones">
-        <summary data-i="masOpciones">Premio y subir CSV</summary>
-        <div class="row mas-origenes">
-          <label class="chip live"><span data-i="srcCsv">Subir CSV</span><input id="csv" type="file" accept=".csv,.txt" class="sr-only" /></label>
-        </div>
-      <div class="field">
-        <label for="prize" id="prize-etiqueta" data-i="prizeLabel">¿Qué sorteás? (opcional)</label>
-        <!-- Los que más se sortean y los últimos que usaste: se arman en premios.ts. El cuadro de abajo sigue siendo lo que se sella. -->
-        <div class="premio-chips" id="prize-chips" role="group" aria-labelledby="prize-etiqueta"></div>
-        <!-- Con más de un ganador, cada campo lleva su lugar a la izquierda, a la vista aunque se escriba: el de este
-             cuadro, «1.er premio», lo pone src/ui/premios.ts y con un solo ganador queda escondido. -->
-        <div class="premio-fila">
+      </div>
+      <div class="ficha-lado">
+      <!-- Al volver de entrar con una lista lista: lo que sigue, con el foco en la tecla. Nunca sella solo. -->
+      <p class="ya-entraste sr-only" id="ya-entraste" role="status" style="display:none"></p>
+      <!-- El premio, siempre a la vista (src/ui/premios.ts). Las sugerencias salen al tocar el campo vacío y se van al elegir. -->
+      <div class="field premio-campo" id="premio-campo">
+        <label for="prize" id="prize-etiqueta" class="sr-only" data-i="prizeLabel">¿Qué se sortea?</label>
+        <!-- Con más de un premio escrito, cada campo lleva su lugar a la izquierda: el de este cuadro, «1.er premio», lo pone
+             src/ui/premios.ts y con un solo premio queda escondido. -->
+        <div class="premio-fila" data-ico="regalo">
           <span class="premio-lugar-n" id="prize-n1" aria-hidden="true" hidden></span>
-          <input id="prize" type="text" maxlength="60" autocomplete="off" placeholder="O escribí el tuyo…" data-i-ph="prizePh" />
+          <input id="prize" type="text" maxlength="60" autocomplete="off" placeholder="Premio" data-i-ph="prizePh" />
         </div>
-        <!-- Con más de un ganador, un campo por lugar (1.er premio, 2.º premio y así): los arma src/ui/premios.ts
-             y los rearma cuando cambia la cantidad de ganadores o el idioma. El cuadro de arriba queda como el del
-             1.er premio, y con un solo ganador esta caja queda vacía y escondida. -->
-        <div class="premio-lugares" id="prize-lugares" hidden></div>
-        <!-- Si lo escrito no entra entero en lo que se sella, lo dice acá y Sellar la lista no sigue hasta que se acorte. -->
-        <p class="note aviso-premio" id="prize-largo" role="status" hidden></p>
-        <!-- Un premio escrito como monto (50 USD) avisa que una campaña de empresa se lo paga a quien gana (src/ui/premio-plata.ts).
-             Se cierra y no frena Sellar la lista. El enlace de abajo se ve solo con las campañas abiertas. -->
+        <div class="premio-chips" id="prize-chips" role="group" aria-labelledby="prize-etiqueta"></div>
+        <!-- Si lo escrito no entra entero en lo que se sella, lo dice acá y la tecla no sigue hasta que se acorte. -->
+        <p class="note aviso-premio" id="prize-largo" data-ico="info" role="status" hidden></p>
+        <!-- Un premio escrito como monto (50 USD) avisa que una campaña se lo paga a quien gana (src/ui/premio-plata.ts). Se cierra y no frena la tecla. -->
         <div class="aviso-plata" id="prize-plata" role="status" hidden>
-          <p data-i="plAviso">¿El premio es dinero? Con una campaña, quien gana lo recibe en dólares digitales.</p>
-          <a class="enlace" href="/crear-campana.html" target="_blank" rel="noopener" data-i="ptEmpresaA">Armar una campaña</a>
-          <button class="aviso-plata-x" id="prize-plata-x" type="button" aria-label="Cerrar aviso" data-i-aria="plCerrar"><span aria-hidden="true">&times;</span></button>
+          <a class="ghost" href="/crear-campana.html" target="_blank" rel="noopener" data-ico="campana" data-i-aria="plAyuda" aria-label="Que llegue solo. Una campaña le paga el premio a quien gana. Se arma en otra pestaña." data-i-title="plAyuda" title="Que llegue solo. Una campaña le paga el premio a quien gana. Se arma en otra pestaña." data-i="plBoton">Que llegue solo</a>
+          <button class="solo-ico" id="prize-plata-x" type="button" data-ico="cerrar" aria-label="Cerrar aviso" data-i-aria="plCerrar" title="Cerrar aviso" data-i-title="plCerrar"></button>
         </div>
-        <p class="note premio-campana" data-campana-enlace><a class="enlace" href="/crear-campana.html" target="_blank" rel="noopener" data-i="plEnlace">¿El premio es en dólares digitales? Armá una campaña.</a></p>
       </div>
-      <div class="row mas-fila">
-        <button class="ghost" id="btn-sample" data-i="sample">Cargar ejemplo</button>
+      <!-- Cuántos ganan (src/ui/ganadores.ts): solo botones, nunca un número para escribir. El campo escondido conserva
+           el valor que leen el sello, el borrador y el resumen. El tope de la red lo pone el código al cargar; el del HTML
+           es el del protocolo, MAX_WINNERS, y ganadores.test.ts lo compara. Los atajos salen después del primer toque en más.
+           En el modo stand es el mismo control con otro rótulo, Salen: su tope es la lista de la ronda y solo se ve con dos nombres o más. -->
+      <div class="sellar-ganadores" id="ganadores-control">
+        <div class="nw-grupo">
+          <input id="nw" type="hidden" min="1" max="300" step="1" value="1" autocomplete="off" aria-describedby="nw-nota" />
+          <div class="nw-contador" role="group" aria-label="Cuántos ganan" data-i-aria="winnersGrupo" id="nw-contador">
+            <button class="nw-paso" type="button" id="nw-menos" data-ico="menos" data-i-aria="winnersMenos" aria-label="Restar uno" data-i-title="winnersMenos" title="Restar uno" disabled></button>
+            <span class="nw-dice"><label id="nw-etiqueta" for="nw" data-i="winnersUno">Gana</label> <output id="nw-valor" for="nw" aria-live="polite">1</output></span>
+            <button class="nw-paso" type="button" id="nw-mas" data-ico="mas" data-i-aria="winnersMas" aria-label="Sumar uno" data-i-title="winnersMas" title="Sumar uno"></button>
+          </div>
+          <div class="premio-chips nw-atajos" id="nw-atajos" role="group" data-i-aria="winnersAtajos" aria-label="Atajos para cuántos ganan" hidden>
+            <button type="button" data-n="3" aria-pressed="false" aria-label="Ganan 3" data-i-aria="winnersAtajo3">3</button><button type="button" data-n="5" aria-pressed="false" aria-label="Ganan 5" data-i-aria="winnersAtajo5">5</button><button type="button" data-n="10" aria-pressed="false" aria-label="Ganan 10" data-i-aria="winnersAtajo10">10</button>
+          </div>
+        </div>
+        <p class="note nw-nota" id="nw-nota" role="status" hidden></p>
+        <!-- Con más de un ganador, un campo por lugar (1.er premio, 2.º premio y así): los arma src/ui/premios.ts y los rearma
+             cuando cambia la cantidad de ganadores o el idioma. Se abren con su botón, o solos si alguno ya tiene algo escrito. -->
+        <button class="ghost" type="button" id="btn-premios-lugar" data-ico="premios" aria-expanded="false" aria-controls="prize-lugares" data-i="prizeDistintos" hidden>Premios distintos</button>
+        <div class="premio-lugares" id="prize-lugares" hidden></div>
       </div>
-      </details>
-      <!-- El logo de la comunidad (src/ui/logo-ui.ts): dos toques, sin confirmar. No es parte del sorteo. Se esconde con la lista cerrada. -->
-      <div class="logo-fila" id="logo-fila">
-        <label class="chip live" id="logo-poner" for="logo-input"><span data-i="logoPoner">Poner logo</span><input id="logo-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" /></label>
-        <div class="logo-vista" id="logo-vista" hidden>
+      <!-- Lo que va a verse: la escena del juego, solo donde sobra lugar (la compu). Es un dibujo y no dice nada. -->
+      <div class="ficha-escena" id="ficha-escena" aria-hidden="true"></div>
+      <!-- Lo que se usa poco, en cuadros con ícono (src/ui/ficha.ts). Lo que necesita explicación la da al prenderlo. -->
+      <details class="mas" id="mas-opciones">
+        <summary data-ico="ajustes" data-i="masOpciones">Opciones</summary>
+        <div class="cuadros">
+          <!-- Varias participaciones, tocando: abre el panel de contadores y cada toque reescribe el cuadro. Con dos nombres o más. -->
+          <button class="cuadro-op" type="button" id="btn-varias" data-ico="veces" hidden aria-expanded="false" aria-controls="varias-panel" data-i="partAbrir">Participaciones</button>
+          <!-- En Turnos y en Amigo secreto no hay premio: el nombre de ese sorteo se cambia acá (src/ui/turnos.ts). -->
+          <button class="cuadro-op" type="button" id="btn-nombre-sorteo" data-ico="etiqueta" hidden aria-expanded="false" aria-controls="premio-campo" data-i="nombreDelSorteo">Nombre</button>
+          <!-- El logo de la comunidad (src/ui/logo-ui.ts): dos toques, sin confirmar. No es parte del sorteo. -->
+          <label class="cuadro-op" id="logo-poner" data-ico="imagen" for="logo-input"><span data-i="logoPoner">Logo</span><input id="logo-input" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" /></label>
+          <div class="rules-pre-row" id="rules-pre-row" style="display:none">
+            <button class="cuadro-op" id="btn-rules-pre" type="button" data-ico="bases" data-i="basesCorto" data-i-title="rulesNotePre" title="Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.">Bases</button>
+          </div>
+          <div class="red-fila" id="red-fila">
+            <button class="cuadro-op" type="button" id="btn-red" data-ico="red"><span id="btn-red-txt" data-i="redBtn">Revisar la red</span></button>
+          </div>
+          <!-- Pasar a Oficial desde Prueba (src/ui/freeze.ts). Nace escondido. -->
+          <button class="cuadro-op" id="sellar-oficial" type="button" data-ico="oficial" style="display:none">Pasar a Oficial</button>
+          <!-- Con un registro de equipos abierto en esta pestaña, la vuelta a su panel (src/ui/equipos-sala.ts). Nace escondido. -->
+          <button class="cuadro-op" id="btn-volver-equipos" type="button" data-ico="equipos" data-i="equiposCorto" hidden>Equipos</button>
+          <!-- "¿Cómo se usa?", siempre a mano (src/ui/tutorial.ts): secundario, nunca flotando ni en la barra de abajo. -->
+          <button class="cuadro-op btn-como" id="btn-como" type="button" data-ico="ayuda" aria-expanded="false" aria-controls="como-panel" data-i="comoCorto">Ayuda</button>
+        </div>
+        <div class="logo-fila" id="logo-fila">
+          <div class="logo-vista" id="logo-vista" hidden>
           <div class="logo-muestras" id="logo-muestras"></div>
-          <p class="note" data-i="logoVista">Va a salir en el sorteo, en la foto y en el enlace para comprobar. Queda en este navegador: en otro equipo, volvé a subirlo. Usá solo el logo de tu comunidad u organización. El de un sponsor no va en el sorteo.</p>
+          <p class="note" data-i="logoVista">Sale en el sorteo, en la foto y en el enlace. Solo el de tu comunidad, no el de un sponsor.</p>
           <div class="row logo-acciones">
             <button class="mini" type="button" id="logo-cambiar" data-i="logoCambiar">Cambiar</button>
             <button class="mini" type="button" id="logo-quitar" data-i="logoQuitar">Quitar</button>
@@ -550,53 +557,32 @@
           </div>
         </div>
         <p class="note logo-error" id="logo-error" role="alert" hidden></p>
-      </div>
-      <!-- Cuántos ganan (src/ui/ganadores.ts): solo botones, nunca un número para escribir. El campo escondido conserva
-           el valor que leen el sello, el borrador y el resumen. El tope de la red lo pone el código al cargar; el del HTML
-           es el del protocolo, MAX_WINNERS, y ganadores.test.ts lo compara. En el modo stand es el mismo control con otro
-           rótulo, Cuántos salen: su tope es la lista de la ronda y solo se ve con dos nombres o más. -->
-      <div class="sellar-ganadores" id="ganadores-control">
-        <div class="nw-grupo">
-          <label class="kicker" id="nw-etiqueta" for="nw" data-i="winners">Cuántos ganan</label>
-          <input id="nw" type="hidden" min="1" max="300" step="1" value="1" autocomplete="off" aria-describedby="nw-nota" />
-          <div class="nw-contador" role="group" aria-labelledby="nw-etiqueta">
-            <button class="nw-paso" type="button" id="nw-menos" data-i-aria="winnersMenos" aria-label="Restar uno" disabled><span aria-hidden="true">−</span></button>
-            <output class="mono" id="nw-valor" for="nw" aria-live="polite">1</output>
-            <button class="nw-paso" type="button" id="nw-mas" data-i-aria="winnersMas" aria-label="Sumar uno"><span aria-hidden="true">+</span></button>
-          </div>
-          <div class="premio-chips nw-atajos" id="nw-atajos" role="group" data-i-aria="winnersAtajos" aria-label="Atajos para cuántos ganan">
-            <button type="button" data-n="1" aria-pressed="true">1</button><button type="button" data-n="2" aria-pressed="false">2</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="5" aria-pressed="false">5</button><button type="button" data-n="10" aria-pressed="false">10</button>
-          </div>
         </div>
-        <p class="note nw-nota" id="nw-nota" role="status" hidden></p>
+        <pre class="entity rules-text" id="rules-pre-text" style="display:none"></pre>
+      </details>
+      <!-- La tecla: en el celular queda pegada abajo, siempre a la vista (src/ficha.css). Arriba de ella, solo lo que hay que decidir o lo que falló. Debajo, nada: los
+           términos se aceptan una vez, al entrar (wallet-ui.ts y la portada). -->
+      <div class="tecla" id="tecla">
+        <p class="txstatus" id="seal-status" style="display:none"></p>
+        <!-- La red (src/ui/red.ts): una frase, una acción, el detalle plegado. Nace escondida y sale solo si falla, o al pedir Revisar la red. -->
+        <aside class="red-estado" id="red-estado" role="status" aria-live="polite" data-i-aria="redRegion" aria-label="Estado de la red" style="display:none"></aside>
+        <!-- Con la billetera en la otra red no se puede sellar, y lo dice acá (src/ui/freeze.ts). El modo ya lo dicen la cabecera y la etiqueta de la tecla. -->
+        <p class="note sellar-modo" id="sellar-modo" style="display:none"></p>
+        <!-- Lo que le queda a la cuenta (src/ui/cupo-patrocinio.ts): solo con uno o ninguno, en una etiqueta corta. Nace escondida. -->
+        <div class="tecla-cupo"><p class="note cupo-linea" id="cupo-linea" style="display:none"></p></div>
+        <!-- Lo que se va a sellar, para el lector de pantalla, atado a la tecla (participants.ts). A la vista solo si dice por qué no se puede sellar. -->
+        <p class="note sellar-resumen sr-only" id="sellar-resumen" style="display:none"></p>
+        <div class="sellar-acciones">
+          <button class="primary" id="btn-freeze" data-ico="candado" data-i="freeze" aria-describedby="sellar-resumen">Sellar la lista</button>
+        </div>
+        <!-- Cuántos nombres faltan lo dice la propia tecla apagada (src/ui/boton-de-sellar.ts). Esta línea queda escondida. -->
+        <p class="note" id="freeze-hint" style="display:none"></p>
+        <aside class="fund" id="fund-box" style="display:none"></aside>
       </div>
-      <div class="row sellar-acciones">
-        <button class="primary" id="btn-freeze" data-i="freeze" aria-describedby="sellar-sin-cuenta sellar-resumen">Sellar la lista</button>
-        <button class="ghost" id="btn-sala" data-i="salaBtn">Mostrar la lista en grande</button>
       </div>
-      <!-- En qué modo se sella (src/ui/freeze.ts): solo cuando existe el modo Oficial. Nace escondida. -->
-      <p class="note sellar-modo" id="sellar-modo" style="display:none"></p>
-      <!-- Pasar a Oficial desde Prueba (src/ui/freeze.ts): un botón aparte de la línea, para que la reescritura de la línea no lo borre. Nace escondido. -->
-      <button class="ghost mini" id="sellar-oficial" type="button" style="display:none">Pasar a Oficial</button>
-      <!-- La red antes de sellar (src/ui/red.ts): una frase, una acción, el detalle plegado. Nace escondida. Va pegada a los botones: explica la acción que reemplaza a "Sellar la lista". -->
-      <aside class="red-estado" id="red-estado" role="status" aria-live="polite" data-i-aria="redRegion" aria-label="Estado de la red" style="display:none"></aside>
-      <!-- Lo que le queda a la cuenta con el patrocinio de Tinkazo (src/ui/cupo-patrocinio.ts): solo cuando paga el servicio y hay cuenta. Nace escondida. -->
-      <p class="note cupo-linea" id="cupo-linea" style="display:none"></p>
-      <!-- Lo que se va a sellar, antes de sellar (participants.ts): "20 personas, 1 ganador, Termo. Al sellar, la lista queda cerrada." -->
-      <p class="note sellar-resumen" id="sellar-resumen" style="display:none"></p>
-      <p class="note sellar-sin-cuenta" id="sellar-sin-cuenta" data-i="sellarSinCuenta">Tu gente no necesita crear cuenta, salvo en una campaña con premio: ahí cada persona entra con su cuenta de Google.</p>
-      <div class="row rules-row rules-pre-row" id="rules-pre-row" style="display:none">
-        <button class="ghost mini" id="btn-rules-pre" type="button" data-i="copyRules" data-i-title="rulesNotePre" title="Pegalas en Luma, en WhatsApp o donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.">Copiar las bases</button>
       </div>
-      <pre class="entity rules-text" id="rules-pre-text" style="display:none"></pre>
-      <p class="note" id="freeze-hint" data-i="freezeHint">Hacen falta al menos dos nombres.</p>
-      <p class="note" id="free-rule" data-i-html="freeRule">Participar es gratis, siempre. No es para entrada paga ni apuestas. Al sellar aceptás los <a href="/terminos.html">términos</a>.</p>
-      <!-- "¿La red está bien?": un toque antes de empezar un evento; dice verde, amarillo o rojo con la razón. Solo con cuenta. -->
-      <div class="red-fila" id="red-fila" style="display:none">
-        <button class="ghost mini" type="button" id="btn-red"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-8 4 16 3-8h6"/></svg><span id="btn-red-txt" data-i="redBtn">¿La red está bien?</span></button>
-      </div>
-      <aside class="fund" id="fund-box" style="display:none"></aside>
-      <p class="txstatus" id="seal-status" style="display:none"></p>
+      <!-- Las fichas repiten lo que ya muestra el cuadro: se ven solo con una lista de equipos, donde cada renglón es una cuenta y el
+           nombre está acá. Escondidas siguen contando: los pasos, la red y el cupo miran cuántas hay. -->
       <div class="names" id="names"></div>
     </div>
   </section>
@@ -607,27 +593,29 @@
        adentro, y la cuenta cambia varias veces por segundo. Los pasos se
        anuncian desde `#sig-aviso`. -->
   <section class="block app-only tab-nuevo" id="sec-frozen" style="display:none">
-    <div class="head"><h2><span data-i="p2">Lista sellada</span></h2><span class="kicker" id="frozen-ts"></span></div>
+    <!-- Con el resultado puesto, Otro juego abre esta hoja: los juegos y nada más (src/ui/ficha.ts y src/ficha.css). -->
+    <div class="juegos-cab" id="juegos-cab" hidden>
+      <h2 data-i="juegosRepetir" tabindex="-1" id="juegos-t">Verlo con otro juego</h2>
+      <button class="ghost solo-ico" type="button" id="juegos-cerrar" data-ico="cerrar" aria-label="Volver al resultado" data-i-aria="juegosVolver" title="Volver al resultado" data-i-title="juegosVolver"></button>
+    </div>
+    <div class="head"><h2 data-ico="candado"><span data-i="p2">Lista cerrada</span></h2><span class="kicker" id="frozen-ts"></span></div>
     <div class="body">
       <aside class="wait" id="wait-box" style="display:none">
         <div class="wait-main">
-          <p class="kicker" data-i="waitTitle">Empieza en</p>
           <div class="wait-row">
-            <p class="wait-num mono"><b id="wait-round">…</b><span id="wait-left">0:00</span></p>
+            <p class="wait-num"><b id="wait-round">…</b><span id="wait-left"></span></p>
             <p class="wait-id" id="wait-id" style="display:none"></p>
           </div>
-          <p class="wait-line" data-i="waitLine">Con la lista sellada, nadie elige quién gana.</p>
-          <!-- Solo en pantallas táctiles: el navegador no puede saber si el celular está en silencio. -->
-          <p class="wait-vol" data-i="volAviso">Subí el volumen: el show tiene música.</p>
+          <p class="wait-line" data-i="waitLine">Con la lista cerrada, nadie elige quién gana.</p>
         </div>
-        <button class="ghost mini" id="btn-espera" type="button" data-i="espVer">Mostrar la espera en grande</button>
+        <button class="ghost mini" id="btn-espera" type="button" data-ico="ampliar" data-i="espVer">En grande</button>
       </aside>
       <div class="lanzar" id="lanzar">
         <button class="primary" id="btn-draw" data-i="draw">Lanzar el sorteo</button>
         <div class="juego-actual">
           <span class="kicker" data-i="juegoElegido">Juego elegido</span>
           <b id="juego-actual">Carrera de llamas</b>
-          <button class="ghost mini" id="btn-cambiar" type="button" data-i="cambiarJuego">Cambiar de juego</button>
+          <button class="ghost mini" id="btn-cambiar" type="button" data-ico="juego" aria-controls="gamepick" data-i="cambiarJuego">Cambiar</button>
         </div>
         <!-- Solo en el modo stand, mientras corre Arranca en 3 (src/ui/stand.ts): frena la ronda y vuelve al cuadro. -->
         <button class="ghost" id="stand-cambiar" type="button" data-i="standCambiarLista" hidden>Cambiar la lista</button>
@@ -636,7 +624,7 @@
       <p class="kicker pick-label" id="pick-label" data-i="gameLabel">Juego</p>
       <!-- Qué quiere decir la estrella de los juegos recomendados: una línea bajo el título, visible solo
            cuando hay alguna tarjeta con estrella (styles.css, .rec-leyenda). -->
-      <p class="note rec-leyenda" id="rec-leyenda"><em class="rec-tag" aria-hidden="true">★</em>
+      <p class="note rec-leyenda sr-only" id="rec-leyenda"><em class="rec-tag" aria-hidden="true">★</em>
         <span data-i="recLeyenda">Los que mejor andan con esta cantidad de personas</span></p>
       <p class="note" id="rec-head" style="display:none"></p>
       <p class="note rec-sel-nota" id="rec-sel-nota" aria-live="polite"></p>
@@ -664,7 +652,7 @@
         <span class="note" data-i="ver3dNota">Si se traba, tocá para verlo en 2D.</span>
       </div>
       <details class="mas" id="mas-ajustes">
-        <summary data-i="masAjustes">Sonido, duración y más</summary>
+        <summary data-ico="ajustes" data-i="masAjustes">Más ajustes</summary>
       <div class="row ajustes">
         <button class="ghost" id="btn-sound" data-i="soundOn">Sonido: sí</button>
         <button class="ghost" id="btn-music">Música: no</button>
@@ -716,17 +704,17 @@
         <!-- Issue #102: la verdad a la sala, en corto: todos los lugares ya están decididos (quedaron
              fijos al nacer el número y nadie los elige después). Nace escondida. -->
         <p class="note lugares-fijos" id="lugares-fijos" data-i="lugaresFijos" style="display:none">Todos los lugares ya están decididos.</p>
-        <!-- Lo que sigue, pegado al ganador: el siguiente premio si queda con quién
-             sortear, y si no, compartir el comprobante. Lo demás, más abajo. -->
+        <!-- Lo que sigue, pegado al ganador: el siguiente premio si quedan lugares de este
+             sorteo, y si ya salieron todos, compartir el resultado. Lo demás, más abajo. -->
         <section class="again" id="again-row" style="display:none" aria-labelledby="again-t">
           <h3 id="again-t" class="sr-only" data-i="againTitle">¿Pasamos al siguiente premio?</h3>
-          <p class="again-left" id="again-left"></p>
+          <p class="again-left sr-only" id="again-left"></p>
           <div class="row" id="again-acciones">
-            <button class="primary" id="btn-again-sin">Siguiente premio</button>
-            <button class="ghost" id="btn-proof" data-i="shareProof">Compartir el resultado</button>
-            <button class="ghost" id="btn-again-nueva" data-i="againNueva">Usar otra lista</button>
+            <button class="primary" id="btn-again-sin" data-ico="regalo" data-i-title="againSinTip" title="Es otro sorteo, sin quienes ya ganaron">Siguiente premio</button>
+            <button class="ghost" id="btn-proof" data-ico="compartir" data-i="shareProof">Compartir</button>
+            <button class="ghost" id="btn-again-nueva" data-ico="turnos" data-i="againNueva">Usar otra lista</button>
             <!-- Pasar a Oficial al terminar un sorteo de Prueba (src/ui/draw.ts). Nace escondido. -->
-            <button class="ghost" id="btn-pasar-oficial" type="button" style="display:none">Pasar a Oficial</button>
+            <button class="ghost" id="btn-pasar-oficial" type="button" data-ico="oficial" style="display:none">Pasar a Oficial</button>
           </div>
           <!-- Qué sigue para la sala y para quien organiza: una línea, sin botón (draw.ts, showAgain). -->
           <p class="note again-sigue" id="again-sigue"></p>
@@ -742,12 +730,12 @@
         </div>
         <!-- El final del ensayo (src/ui/ensayo.ts): nada se sorteó, y lo que sigue es sortear con la lista propia. -->
         <div class="ensayo-fin" id="ensayo-fin">
-          <h3 data-i="ensFinT">Era un ensayo. Quien salió no vale.</h3>
+          <h3 data-i="ensFinT">Era un ejemplo. Quien salió no vale.</h3>
           <p data-i="ensFinB">En un sorteo de verdad, se espera cerca de un minuto.</p>
           <div class="row">
             <button class="primary" id="ens-otro" type="button" data-i="ensOtroJuego">Probar otro juego</button>
             <button class="ghost" id="ens-mio" type="button" data-i="ensFinCta">Sortear con mi lista</button>
-            <button class="ghost" id="ens-salir" type="button" data-i="ensSalir">Salir del ensayo</button>
+            <button class="ghost" id="ens-salir" type="button" data-i="ensSalir">Salir del ejemplo</button>
             <button class="enlace" id="ens-como" type="button" data-i="comoBtn">¿Cómo se usa?</button>
           </div>
         </div>
@@ -763,7 +751,7 @@
           <p class="stand-fin-nota" data-i="standBanda">Ronda de ejemplo: no se puede comprobar</p>
           <button class="enlace" id="stand-salir" type="button" data-i="standSalir">Hacer un sorteo de verdad</button>
         </div>
-        <div class="row grande-row"><button class="ghost" id="btn-grande" data-i="pantallaBtn">Mostrar en grande</button><button class="ghost" id="btn-otro-juego" type="button" data-i="otroJuegoBtn">Ver de nuevo con otro juego</button></div>
+        <div class="row grande-row"><button class="ghost" id="btn-grande" data-ico="ampliar" data-i="pantallaBtn">En grande</button><button class="ghost" id="btn-otro-juego" type="button" data-ico="juego" data-i="otroJuegoBtn">Otro juego</button></div>
         <p class="note" id="motion-note" style="display:none"><span data-i="motionNote">Tu sistema tiene las animaciones reducidas, por eso el sorteo se muestra directo.</span> <button class="ghost" id="btn-replay" data-i="motionReplay">Ver la animación igual</button></p>
         <div class="verify">
           <div>
@@ -777,19 +765,21 @@
             </details>
             <div class="row">
               <button class="ghost solo-verificar" id="btn-reverify" data-i="reverify">Rehacelo acá mismo</button>
-              <button class="ghost" id="btn-copy" data-i="copySummary">Copiar el mensaje</button>
-              <a class="ghost" id="btn-whatsapp" target="_blank" rel="noopener" data-i="tellWhatsapp">Avisarle por WhatsApp</a>
-              <a class="ghost" id="btn-email" data-i="tellEmail">Avisarle por correo</a>
+              <button class="ghost" id="btn-copy" data-ico="copiar" data-i="copySummary">Copiar el mensaje</button>
+              <a class="ghost" id="btn-whatsapp" target="_blank" rel="noopener" data-ico="mensaje" data-i="tellWhatsapp">WhatsApp</a>
+              <a class="ghost" id="btn-email" data-ico="correo" data-i="tellEmail">Correo</a>
+              <a class="ghost" id="btn-registro" target="_blank" rel="noopener" data-ico="registro" data-i="grabVer" hidden>Ver registro</a>
+              <button class="ghost" id="btn-ver-en-vivo" type="button" data-ico="celular" data-i="espQrBoton" hidden>QR para ver en vivo</button>
             </div>
             <p class="ok solo-verificar" id="reverify-out" style="display:none"></p>
           </div>
           <div class="qr" id="qr-box" style="display:none">
             <img id="qr-img" alt="QR para revisar el sorteo" />
-            <p class="kicker" data-i="qrCaption">Escaneá para comprobar</p>
+            <p class="kicker" data-i="qrCaption">Comprobalo</p>
           </div>
         </div>
         <aside class="lore" id="lore-box" style="display:none"></aside>
-        <a class="enlace feedback-fin" id="feedback-fin" href="https://tally.so/r/KpzoAA" target="_blank" rel="noopener" data-feedback="resultado" data-i="feedbackFin">¿Algo para mejorar? Contanos en 30 segundos</a>
+        <a class="ghost feedback-fin" id="feedback-fin" href="https://tally.so/r/KpzoAA" target="_blank" rel="noopener" data-feedback="resultado" data-ico="opinar" data-i="feedbackFin">Opinar</a>
         <aside class="lore leyenda" id="leyenda-box" style="display:none"></aside>
       </div>
     </div>
@@ -808,7 +798,7 @@
       <p class="note hist-otro-modo" id="hist-otro-modo" style="display:none"></p>
       <div id="hist-eventos" class="hist-eventos" style="display:none"></div>
       <details class="hist-why">
-        <summary data-i="histWhyT">¿Qué se guarda y dónde?</summary>
+        <summary data-i="histWhyT">Qué se guarda</summary>
         <p class="note" data-i="histWhy">Este navegador se acuerda de los sorteos que hiciste acá, con los nombres. Los que registraste desde otro equipo se traen del registro público: ahí están la fecha, el premio y qué puesto de la lista ganó, pero no los nombres, que nunca se publican. Si borrás los datos del sitio se pierde la lista de este navegador, no los sorteos, y con el comprobante la cuenta se puede rehacer siempre. Si compartiste un sorteo o lo mostraste en grande, queda además una copia para su enlace corto, que solo se abre con el enlace: Tinkazo no la puede leer, y no vence, para que el sorteo se pueda volver a comprobar. Si hace falta borrarla, escribinos a hola@tinkazo.app.</p>
         <a class="sec-link" href="/como-funciona.html" data-i="histWhyMas">Todo, en Cómo funciona →</a>
       </details>
@@ -820,9 +810,10 @@
   </section>
   <section class="block app-only tab-hist" id="hist-vacio">
     <div class="body">
-      <p class="sin-sesion" data-i="histNoAcct">Entrá con tu cuenta para ver tus sorteos. Los que registraste aparecen en cualquier equipo donde entres.</p>
+      <span class="vacio-ico" data-ico="historial" aria-hidden="true"></span>
+      <p class="sin-sesion sr-only" data-i="histNoAcct">Entrá para ver tus sorteos.</p>
       <div class="row sin-sesion"><button class="primary" id="hist-entrar" data-i="histEnter">Entrar</button></div>
-      <p class="con-sesion" data-i="histNone">Todavía no hay sorteos con esta cuenta. El primero aparece acá en cuanto sellás una lista.</p>
+      <p class="con-sesion" data-i="histNone">Todavía no hay sorteos.</p>
       <p class="con-sesion"><a class="enlace" href="/#como-se-usa" data-i="navComoUsa">Cómo se usa</a></p>
       <!-- Lo mismo que el pie de Mis sorteos, para la cuenta vacía (src/ui/history.ts): solo con modo Oficial. Nace escondido. -->
       <p class="note con-sesion hist-otro-modo" id="hist-vacio-otro-modo" style="display:none"></p>

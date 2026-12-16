@@ -87,7 +87,7 @@ describe("el apellido primero, con una coma", () => {
     boton("si").click();
     expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
     expect(p.parseNames()).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa"]);
-    expect(cuenta()).toBe("Lista de 2 personas");
+    expect(cuenta()).toBe("2 nombres");
     expect(cuidado()).toBe("");
     expect([boton("si").hidden, boton("no").hidden]).toEqual([true, true]);
   });
@@ -360,7 +360,7 @@ describe("los nombres repetidos", () => {
     escribir("Ana\nBeto\nAna\n");
     expect(cuidado()).toBe("");
     dejarDeTeclear();
-    expect(cuidado()).toBe("Un nombre repetido: entra una vez.");
+    expect(cuidado()).toBe("Ana se repite: entra una vez.");
     escribir("Ana\nBeto\nAna Flores");
     expect(cuidado()).toBe("");
   });
@@ -371,7 +371,7 @@ describe("los nombres repetidos", () => {
     dejarDeTeclear();
     expect(cuidado()).toBe("");
     salir();
-    expect(cuidado()).toBe("Un nombre repetido: entra una vez.");
+    expect(cuidado()).toBe("Ana se repite: entra una vez.");
   });
 
   it("no dice que estaban iguales si no lo estaban: dos contactos distintos con el mismo nombre", async () => {
@@ -415,7 +415,7 @@ describe("los nombres repetidos", () => {
     p.setList(`${PADRON}\nAna\nAna`);
     expect(cuidado()).toBe(PREGUNTA);
     boton("si").click();
-    expect(cuidado()).toBe("Un nombre repetido: entra una vez.");
+    expect(cuidado()).toBe("Ana se repite: entra una vez.");
   });
 
   it("un renglón con varias comas dice qué es lo único que entra", async () => {
@@ -429,7 +429,7 @@ describe("los nombres repetidos", () => {
   it("pegada con un nombre dos veces igual y otro escrito distinto, la nota de arriba dice las dos cosas", async () => {
     await montar();
     pegar("Ana Quispe\nLuis Mamani\nAna Quispe\nana quispe");
-    expect(aviso()).toContain("Un nombre repetido: entra una vez.");
+    expect(aviso()).toContain("Ana Quispe se repite: entra una vez.");
     expect(aviso()).toContain("parecen la misma persona");
   });
 
@@ -440,7 +440,7 @@ describe("los nombres repetidos", () => {
     expect(cuidado()).toMatch(/parecen la misma persona/);
     escribir("Ana Quispe\nLuis Mamani\nAna Quispe\n");
     salir();
-    expect(cuidado()).toBe("Un nombre repetido: entra una vez.");
+    expect(cuidado()).toBe("Ana Quispe se repite: entra una vez.");
   });
 });
 
@@ -459,7 +459,9 @@ describe("un Amigo secreto con dos nombres escritos exactamente igual", () => {
     expect($("sellar-resumen").classList.contains("sr-only")).toBe(true);
     escribir("Nora\nBeto\nNora P\nCarla");
     expect(sellar().disabled).toBe(false);
-    expect($("sellar-resumen").classList.contains("sr-only")).toBe(false);
+    // Arreglado, lo que se va a sellar vuelve a ser solo para el lector de pantalla: la ficha ya lo muestra.
+    expect($("sellar-resumen").textContent).not.toContain("dos veces");
+    expect($("sellar-resumen").classList.contains("sr-only")).toBe(true);
   });
 
   it("con el repetido en el renglón que se está escribiendo, se dice al dejar de teclear sin salir del cuadro", async () => {
@@ -478,11 +480,11 @@ describe("un Amigo secreto con dos nombres escritos exactamente igual", () => {
     await montar("/?modo=turnos");
     const turnos = await import("./turnos");
     pegar("Nora\nBeto\nNora\nCarla");
-    expect(aviso()).toBe("Un nombre repetido: entra una vez.");
+    expect(aviso()).toBe("Nora se repite: entra una vez.");
     turnos.ponerModoAmigo(true);
     expect([aviso(), cuidado()]).toEqual(["", "Nora está dos veces. Agregá una inicial."]);
     turnos.ponerModoAmigo(false);
-    expect([aviso(), cuidado()]).toEqual(["Un nombre repetido: entra una vez.", ""]);
+    expect([aviso(), cuidado()]).toEqual(["Nora se repite: entra una vez.", ""]);
   });
 
   it("con la pregunta por la coma sin responder, primero se responde", async () => {
@@ -572,7 +574,7 @@ describe("los renglones de un solo carácter", () => {
     ($("lista-cuidado-ceros") as HTMLButtonElement).click();
     expect(ta().value).toBe("01\n02\nAna Quispe\nBeto Rojas\nAna Quispe");
     expect(ta().selectionStart).toBe(9);
-    expect(aviso()).toBe("Un nombre repetido: entra una vez.");
+    expect(aviso()).toBe("Ana Quispe se repite: entra una vez.");
   });
 });
 

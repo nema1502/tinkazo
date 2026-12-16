@@ -10,9 +10,9 @@ import { lineaDelCampo, mirarPremioPronto } from "./premio-publico";
  *
  * Quien organiza un evento rara vez sortea algo raro: una polera, un libro, una
  * entrada. Escribirlo cada vez, con el teclado del celular y frente a la sala,
- * era lo que más se repetía. Ahora arriba del cuadro hay botones con lo que
+ * era lo que más se repetía. Al tocar el campo vacío salen botones con lo que
  * más se sortea, y primero los últimos premios que esta persona usó; tocar uno
- * lo pone en el cuadro, y el cuadro sigue ahí para escribir el que sea.
+ * lo pone en el cuadro y se van. El cuadro sigue ahí para escribir el que sea.
  *
  * El cuadro (`#prize`) sigue siendo la única fuente de verdad: el sello, la
  * imagen y las bases lo leen de ahí, como siempre. Los botones solo lo escriben
@@ -231,6 +231,8 @@ function rotuloDeLugar(lugar: number): HTMLSpanElement {
 function rotularElPrimero(): void {
   const caja = cajaLugares();
   const varios = !!caja && !caja.hidden && camposDeLugares().some((i) => i.value.trim() !== "");
+  if (varios) lugaresAbiertos = true;
+  mostrarLugares();
   const rotulo = document.getElementById("prize-n1");
   if (rotulo) {
     rotulo.hidden = !varios;
@@ -240,6 +242,29 @@ function rotularElPrimero(): void {
   if (!campo) return;
   if (varios) campo.setAttribute("aria-label", etiquetaDeLugar(1, getLang()));
   else campo.removeAttribute("aria-label");
+}
+
+/** Los campos por lugar están a la vista: se tocó Premios distintos, o alguno ya tiene algo escrito. */
+let lugaresAbiertos = false;
+
+/**
+ * Con más de un ganador, los campos por lugar no salen solos: se ofrecen con el botón Premios distintos, porque casi siempre
+ * todos se llevan lo mismo. Abiertos, el botón se va. Lo escrito nunca queda escondido.
+ */
+function mostrarLugares(): void {
+  const caja = cajaLugares();
+  const boton = document.getElementById("btn-premios-lugar");
+  if (!caja || !boton) return;
+  const hay = !caja.hidden;
+  if (!hay) lugaresAbiertos = false;
+  caja.classList.toggle("plegados", hay && !lugaresAbiertos);
+  boton.hidden = !hay || lugaresAbiertos;
+  boton.setAttribute("aria-expanded", String(lugaresAbiertos));
+}
+
+/** Las sugerencias salen con el campo vacío y enfocado, y se van al escribir, al elegir o al salir de él. */
+function sugerir(si: boolean): void {
+  document.getElementById("premio-campo")?.classList.toggle("sugiere", si);
 }
 
 /** Arma `cuantos - 1` campos por lugar, conservando lo que ya estaba escrito. */
@@ -261,13 +286,16 @@ function armarCampos(cuantos: number): void {
       input.maxLength = 60;
       input.autocomplete = "off";
       input.dataset.lugar = String(i + 2);
-      input.placeholder = t("prizeLugarPh");
+      // Su rótulo de la izquierda ya dice qué va: el campo vacío no repite una frase en cada lugar.
+      input.placeholder = "";
       input.setAttribute("aria-label", etiquetaDeLugar(i + 2, getLang()));
       input.value = valores[i] ?? "";
       input.disabled = campo instanceof HTMLInputElement ? campo.disabled : false;
       // Cada lugar en su renglón, con su rótulo a la izquierda, como el cuadro de arriba.
       const fila = document.createElement("div");
       fila.className = "premio-fila";
+      // El mismo regalo que el campo de arriba: los campos de cada lugar son iguales (ficha.css).
+      fila.dataset.ico = "regalo";
       fila.append(rotuloDeLugar(i + 2), input);
       return [fila, lineaDelCampo(input)];
     }),
@@ -484,6 +512,26 @@ export function montarPremios(): void {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-premio]");
     if (!b || p.campo.disabled) return;
     ponerPremio(alternar(p.campo.value, b.dataset.premio ?? ""));
+    sugerir(false);
+    // Elegido: en un celular el teclado se va, que taparía la tecla.
+    if (document.activeElement === p.campo) p.campo.blur();
+  });
+  // Apretar una sugerencia no le saca el foco al campo: si se lo sacara, se irían antes de recibir el toque.
+  p.caja.addEventListener("mousedown", (e) => e.preventDefault());
+  const mirar = (): void => sugerir(document.activeElement === p.campo && !p.campo.value.trim() && !p.campo.disabled);
+  p.campo.addEventListener("focus", mirar);
+  p.campo.addEventListener("click", mirar);
+  p.campo.addEventListener("input", mirar);
+  document.getElementById("premio-campo")?.addEventListener("focusout", (e) => {
+    if (!(e.relatedTarget instanceof Node) || !p.caja.contains(e.relatedTarget)) sugerir(false);
+  });
+  document.getElementById("premio-campo")?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") sugerir(false);
+  });
+  document.getElementById("btn-premios-lugar")?.addEventListener("click", () => {
+    lugaresAbiertos = true;
+    mostrarLugares();
+    camposDeLugares()[0]?.focus();
   });
   p.campo.addEventListener("input", sincronizarPremios);
   // Al escribir, en el cuadro o en un lugar, se ve enseguida si lo escrito ya no entra en lo que se sella.
@@ -504,5 +552,6 @@ export function montarPremios(): void {
 export function reiniciarPremios(): void {
   salieron = [];
   montado = false;
+  lugaresAbiertos = false;
 }
 

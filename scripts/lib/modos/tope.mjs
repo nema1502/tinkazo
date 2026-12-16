@@ -52,10 +52,8 @@ export function pedidoDeSello(request) {
  * cuele en esos lugares la sigue viendo `checkSinGanador`. Que sean las de `src/i18n.ts` lo prueba `tope.test.mjs`.
  */
 export const FRASES_DE_OTROS_MODOS = [
-  "Sortear premios",
-  "Gana una persona o varias",
+  "Premios",
   "Este juego es para premios.",
-  "Draw prizes",
-  "One or more people win",
+  "Prizes",
   "This game is for prizes.",
 ];
