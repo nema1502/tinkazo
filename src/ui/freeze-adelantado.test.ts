@@ -268,6 +268,30 @@ describe("el sorteo adelantado en el modo Oficial: las preguntas van con la grab
   }, 30000);
 });
 
+describe("el número que no llega en cinco minutos, con la espera en grande", () => {
+  it("la espera ofrece Reintentar; al tocarlo vuelve a decir que sigue probando, y el show sale cuando llega", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    h.red = "testnet";
+    h.noLlega = 100_000;
+    const { ronda, t } = await montar();
+    h.ronda = ronda;
+    const linea = (): string | null | undefined => document.querySelector(".espera .cortina-t")?.textContent;
+    await vi.waitFor(() => expect(linea()).toBe(t("drandSigo")), { timeout: 12000, interval: 50 });
+    const { AVISO_DEL_NUMERO_MS } = await import("./draw");
+    await vi.advanceTimersByTimeAsync(AVISO_DEL_NUMERO_MS + 1_000);
+    expect(accionDeLaEspera()?.textContent).toBe(t("drawRetry"));
+    expect(document.querySelector(".espera .espera-motivo")?.textContent).toBe(t("drandDown"));
+    accionDeLaEspera()?.click();
+    // Sin otro sorteo en marcha: la línea de que sigue probando, otra vez sin botón.
+    expect(linea()).toBe(t("drandSigo"));
+    expect(accionDeLaEspera()).toBeNull();
+    expect(h.juego).not.toHaveBeenCalled();
+    h.noLlega = 0;
+    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 8000, interval: 50 });
+  }, 30000);
+});
+
 describe("los otros caminos del lanzamiento adelantado", () => {
   it("con la cuenta de prueba el sorteo sale solo cuando nace el número, una sola vez, y el botón no lanza otro", async () => {
     h.red = "testnet";

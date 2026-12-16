@@ -164,6 +164,53 @@ describe("el número del sorteo que tarda", () => {
     expect(h.juego).not.toHaveBeenCalled();
   });
 
+  it("a los cinco minutos lo dice con Reintentar, lo sigue pidiendo igual, y el toque lo pide en el momento", async () => {
+    h.fetchRound.mockImplementation(noLlega);
+    const { draw, AVISO_DEL_NUMERO_MS } = await sellar();
+    expect(AVISO_DEL_NUMERO_MS).toBe(5 * 60_000);
+    void draw();
+    await vi.waitFor(() => expect(estado().textContent).toBe(T.es.drandSigo), ESPERA);
+    await vi.advanceTimersByTimeAsync(AVISO_DEL_NUMERO_MS - 20_000);
+    expect(estado().textContent).toBe(T.es.drandSigo);
+    expect(boton().disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(estado().textContent).toBe(T.es.drandDown);
+    expect(estado().className).toMatch(/\bbad\b/);
+    expect(boton().disabled).toBe(false);
+    expect(boton().textContent).toBe(T.es.drawRetry);
+    // La espera en grande recibe el mismo motivo, con su acción.
+    expect(h.verError).toHaveBeenLastCalledWith(T.es.drandDown, expect.objectContaining({ texto: T.es.drawRetry }), undefined, undefined);
+    // Mientras tanto lo sigue pidiendo solo.
+    const pedidos = h.fetchRound.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.fetchRound.mock.calls.length).toBeGreaterThan(pedidos);
+    expect(estado().textContent).toBe(T.es.drandDown);
+    // El toque no espera los 10 segundos ni lanza otro sorteo.
+    h.fetchRound.mockImplementation(llega);
+    void draw();
+    expect(estado().textContent).toBe(T.es.drandSigo);
+    expect(boton().disabled).toBe(true);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), { timeout: 1500 });
+    expect(h.juego).toHaveBeenCalledTimes(1);
+    expect(boton().disabled).toBe(true);
+    expect(boton().classList.contains("lista")).toBe(false);
+  });
+
+  it("si llega con el motivo a la vista, el show sale solo y el botón deja de ofrecer Reintentar", async () => {
+    h.fetchRound.mockImplementation(noLlega);
+    const { draw, AVISO_DEL_NUMERO_MS } = await sellar();
+    void draw();
+    await vi.waitFor(() => expect(estado().textContent).toBe(T.es.drandSigo), ESPERA);
+    await vi.advanceTimersByTimeAsync(AVISO_DEL_NUMERO_MS + 1_000);
+    expect(boton().textContent).toBe(T.es.drawRetry);
+    h.fetchRound.mockImplementation(llega);
+    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
+    expect(boton().disabled).toBe(true);
+    expect(boton().textContent).toBe(T.es.drawnDone);
+    expect(estado().style.display).toBe("none");
+  });
+
   it("una firma que no cuadra corta como siempre: lo dice, con el botón para volver a probar", async () => {
     h.fetchRound.mockImplementation(llega);
     h.verifica = false;

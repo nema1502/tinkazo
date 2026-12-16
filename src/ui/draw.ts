@@ -92,22 +92,54 @@ async function resolveBeacon(
 export const ESPERAS_DEL_NUMERO_MS = [5_000, 7_500, 10_000] as const;
 
 /**
+ * Cuánto se pide el número solo antes de devolverle a la sala un botón. Un corte corto pasa antes; si la red de ese lugar
+ * no deja llegar al número, quien organiza tiene que enterarse y poder hacer algo (cambiar de red, o empezar de nuevo).
+ */
+export const AVISO_DEL_NUMERO_MS = 5 * 60_000;
+
+/**
  * El número del sorteo no llegó con los doce intentos de `resolveBeacon`: se lo sigue pidiendo solo, sin que nadie toque
  * Reintentar, a los cuatro relays de una vez y cada 5 a 10 segundos (`ESPERAS_DEL_NUMERO_MS`), mientras el sello siga en
  * pantalla sin sortear. La lista no cambia y el ganador va a ser el mismo: el número ya está elegido por el sello. Devuelve
  * el número comprobado, o `null` si el sello se soltó o ya se sorteó. Una firma que no cuadra corta como siempre
  * (`bad-signature`). Hasta el 13 de diciembre de 2026 la sala miraba "Tocá Reintentar el sorteo" y no seguía sola.
+ *
+ * Si pasan cinco minutos (`AVISO_DEL_NUMERO_MS`) se llama a `alTardar`, que lo dice con su botón, y se lo sigue pidiendo
+ * igual. Recibe `pedirYa`, que corta la espera en curso y vuelve a contar los cinco minutos.
  */
-async function seguirPidiendoElNumero(sello: NonNullable<typeof app.frozen>): Promise<Beacon | null> {
-  for (let i = 0; ; i++) {
-    const espera = ESPERAS_DEL_NUMERO_MS[Math.min(i, ESPERAS_DEL_NUMERO_MS.length - 1)];
-    await new Promise((r) => setTimeout(r, espera));
-    if (app.frozen !== sello || app.drawn) return null;
-    try {
-      return await resolveBeacon(sello.round, () => undefined, { attempts: QUICKNET.relays.length, delayMs: 0 });
-    } catch (e) {
-      if (e instanceof Error && e.message === "bad-signature") throw e;
+async function seguirPidiendoElNumero(sello: NonNullable<typeof app.frozen>, alTardar: (pedirYa: () => void) => void): Promise<Beacon | null> {
+  let cortarLaEspera: () => void = () => undefined;
+  let aviso: ReturnType<typeof setTimeout> | undefined;
+  const armarElAviso = (): void => {
+    clearTimeout(aviso);
+    aviso = setTimeout(() => {
+      if (app.frozen !== sello || app.drawn) return;
+      alTardar(() => {
+        armarElAviso();
+        cortarLaEspera();
+      });
+    }, AVISO_DEL_NUMERO_MS);
+  };
+  armarElAviso();
+  try {
+    for (let i = 0; ; i++) {
+      const espera = ESPERAS_DEL_NUMERO_MS[Math.min(i, ESPERAS_DEL_NUMERO_MS.length - 1)];
+      await new Promise<void>((r) => {
+        const reloj = setTimeout(r, espera);
+        cortarLaEspera = () => {
+          clearTimeout(reloj);
+          r();
+        };
+      });
+      if (app.frozen !== sello || app.drawn) return null;
+      try {
+        return await resolveBeacon(sello.round, () => undefined, { attempts: QUICKNET.relays.length, delayMs: 0 });
+      } catch (e) {
+        if (e instanceof Error && e.message === "bad-signature") throw e;
+      }
     }
+  } finally {
+    clearTimeout(aviso);
   }
 }
 
@@ -266,10 +298,47 @@ async function sortear(adelantado = false): Promise<void> {
           tarjeta?.card.hide();
           tarjeta = null;
           cortina?.cerrar();
-          status.className = "txstatus";
-          status.textContent = t("drandSigo");
-          verError(status, undefined, undefined, { sigueSolo: true });
-          beacon = await seguirPidiendoElNumero(sello);
+          const sigueProbando = (): void => {
+            status.className = "txstatus";
+            status.textContent = t("drandSigo");
+            verError(status, undefined, undefined, { sigueSolo: true });
+          };
+          sigueProbando();
+          try {
+            beacon = await seguirPidiendoElNumero(sello, (pedirYa) => {
+              // Ya pasó demasiado para una línea calma: el motivo y Reintentar, en la página y en la espera en grande. El
+              // sorteo sigue en marcha y el número se sigue pidiendo: el toque lo pide en el momento, no lanza otro sorteo.
+              const accion: AccionError = {
+                texto: t("drawRetry"),
+                ejecutar: () => {
+                  if (recuperacion?.accion !== accion) return;
+                  recuperacion = null;
+                  btn.disabled = true;
+                  btn.classList.remove("lista");
+                  btn.textContent = t("fetching");
+                  sigueProbando();
+                  pedirYa();
+                },
+              };
+              recuperacion = { sello, accion };
+              btn.disabled = false;
+              btn.classList.add("lista");
+              btn.textContent = accion.texto;
+              status.className = "txstatus bad";
+              status.textContent = t("drandDown");
+              verError(status, accion);
+            });
+          } finally {
+            // Llegó, se soltó el sello o la firma no cuadra: el botón ya no pide el número.
+            if (recuperacion?.sello === sello) {
+              recuperacion = null;
+              // Con el sello soltado, el botón ya es de otro sorteo: no se lo apaga.
+              if (app.frozen === sello) {
+                btn.disabled = true;
+                btn.classList.remove("lista");
+              }
+            }
+          }
           if (!beacon) {
             sinShow();
             return;

@@ -1074,7 +1074,9 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
    * hasta él: con la espera abierta se ve en grande, con la acción para reintentar.
    */
   const alError = (e: Event): void => {
-    if (fase !== "sorteando") return;
+    // También con el motivo ya a la vista (`fallo`): el número que tarda vuelve a su línea al tocar Reintentar, y si después
+    // pasa otra cosa, el motivo es el nuevo.
+    if (fase !== "sorteando" && fase !== "fallo") return;
     e.preventDefault();
     const evento = e as EventoError;
     // El número que tarda: la página lo sigue pidiendo sola. La línea va en lugar de "Ya casi", sin botón, y la espera
