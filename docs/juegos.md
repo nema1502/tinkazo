@@ -111,13 +111,36 @@ El juego nace **apagado**: `?demo=<id>` y `?pose=<id>` lo abren, su botón exist
 |---|---|
 | `director.ts` | Los cinco arcos: **presentación** (plano entero que respira un 1 %, nunca cuatro segundos quieto), **tensión** (`tension`, un 12 % hacia lo que decide, nunca sobre quien gana solo), **silencio** (la música se corta 0,4 s antes y, coronado, el foco y sus latidos), **golpe** (`golpe`, un 20 % sostenido 0,5 s, con sacudón y fanfarria, a la hora del foco) y **foco** (la luz sobre quien gana, y la cámara lo protege debajo del cartel). `SABOR[arco]` da el ritmo de cada arco de la historia (remontada, susto, duelo, tapada). Anota `data-momento` y `data-golpe` para los auditores. |
 | `guion.ts` | Subtítulos con cola: nunca dos a menos de 0,3 s; ninguno pisa a otro más importante antes de 1,2 s; lo que espera más de 1,5 s se tira; quien gana pisa todo; al saltar, lo pendiente se tira. Una línea también puede ser una acción (un sonido, un sacudón). |
-| `nombres.ts` | La regla de letra: el nombre mide **al menos el 2,6 % del alto** en un proyector (28,5 px en 1080p) y **16 px** en un celular; el apoyo, 14; el cartel, el 4,5 %. Con más gente se acorta el texto, nunca la letra (`nombreLegible`: de nombre entero a pila a inicial, dos líneas, nunca "…"), y `compensarZoom` evita que la cámara los baje del mínimo. |
+| `nombres.ts` | La regla de letra: el nombre mide **al menos el 2,6 % del alto** en un proyector (28,5 px en 1080p) y **16 px** en un celular; el apoyo, 14; el cartel, el 4,5 %. Con más gente se acorta el texto, nunca la letra (`nombreLegible`: del nombre y el apellido a la inicial, en dos líneas si hace falta, nunca "…"; la regla entera, en [Los nombres](#los-nombres)), y `compensarZoom` evita que la cámara los baje del mínimo. |
 | `figuras.ts` | La cara de siempre o un emblema por persona, sin azar y sin repetir hasta 32 (hasta 256 con el color). Si la hoja no carga, la cara. |
 | `sonido.ts` | La paleta sobre los osciladores de siempre: grados de 0 a 20, volumen por categoría (fondo 0,02–0,03, evento 0,04–0,06, clímax 0,08–0,12), `una(clave)` contra redisparos, `tic`, `latido`, `escalera` y `fanfarria`. Son las reglas de `audit-sound`, en la firma. |
 | `crear.ts` | `crearJuego`: monta (con `?instant=1`, cierra sin dibujar), pide el plan, declara la duración con lo que se sostiene el foco, lleva el guion y la cámara, corona con foco, **saltar va directo al golpe** y vuelve a armar la escena si cambia el tamaño. |
 | `catalogo.ts` | Lo que el sitio sabe de cada juego: id, rango, si está en el selector, captura, historia, leyenda. El botón, la tarjeta de "cómo se juega", las recomendaciones y la historia se arman desde acá, con las claves de texto por convención: `game<Id>`, `jg<Id>N`, `gc<Id>` y `gc<Id>Many`. |
 
-Los parámetros de la URL funcionan solos: `?instant` lo resuelve el estadio, y `?pose`, `?n`, `?nw`, `?semilla` y `?ganador` llegan por `playPixi`. Con el kit entran gratis a `audit-emocion` (`data-golpe`, `data-zoomPico`), a `audit-identidad` (los nombres son `Text`) y a `audit-rigor` (el cartel anotado).
+Los parámetros de la URL funcionan solos: `?instant` lo resuelve el estadio, y `?pose`, `?n`, `?nw`, `?nombres`, `?semilla` y `?ganador` llegan por `playPixi`. Con el kit entran gratis a `audit-emocion` (`data-golpe`, `data-zoomPico`), a `audit-identidad` (los nombres son `Text`) y a `audit-rigor` (el cartel anotado).
+
+### Los nombres
+
+Desde el 16 de diciembre de 2026 (issue 532): **en el juego, el primer nombre y el primer apellido. Cuando gana, completo.** Lo que alguien escribió se sella tal cual, y acortar es solo para dibujar. Una sola función acorta en todo el sitio: `formasDeNombres` (`src/games/formas-de-nombre.ts`), pura y sin dependencias. Mira la lista entera una vez, antes del show, y da cuatro formas:
+
+| Forma | Ejemplo | Dónde va |
+|---|---|---|
+| Entero | María Fernanda Gutiérrez Villarroel | El cartel de quien gana y el de varios, el relator al ganar, y todo lo que no es el juego |
+| Nombre y dos apellidos | María Gutiérrez Villarroel | Donde sobra lugar, y para separar a dos que se leen igual |
+| **Nombre y primer apellido** | María Gutiérrez | Los juegos, el relator y las cintas de la espera |
+| Nombre e inicial | María G. | Los juegos, cuando la de arriba no entra a la letra mínima |
+
+Si ni la inicial entra, va el emblema y se nombra a menos gente a la vez.
+
+**El primer apellido** sale solo del texto: es la penúltima parte (con tres palabras, la del medio; con dos, la última), salvo que esa sea un nombre de pila que casi nunca es apellido («Ana María Pérez» es Ana Pérez). «De la Vega», «van der Berg», «San Martín» y «Pérez-Castro» son un solo apellido; «del Carmen» y «de los Ángeles», parte del nombre; el apellido de casada, los tratamientos, los emojis, los números y lo que va entre paréntesis no cuentan. Una palabra sola, un grupo, una empresa y un nombre en otro alfabeto no se acortan. El nombre de un equipo, tampoco (`nombres-enteros.ts`).
+
+**Dos que se leerían igual** se separan con el primer paso que los separa a todos: la inicial del segundo apellido, el segundo apellido, el segundo nombre, el nombre entero y, si son idénticos, un número a cada uno.
+
+**La forma no delata.** Todos cambian a la vez, por cuántos quedan y cuánto lugar hay (`nivelDeTodos` mira el nombre típico de la lista), nunca por quién. A un nombre larguísimo lo acomoda `nombreEnCaja` a él solo: un renglón achicado, dos renglones o, recién entonces, la forma que sigue.
+
+**Nunca** van puntos suspensivos, una palabra cortada por el medio ni un renglón que termine en «de», «la» o «y». La única que se parte es una palabra sola más ancha que su lugar, por sílabas y con guion. En el cartel la forma no baja: si tres nombres larguísimos no entran, se muestran menos y se dice cuántos más.
+
+Para mirarlo, `?pose=<juego>&nombres=dificiles` carga los cuarenta nombres difíciles de `src/games/nombres-dificiles.ts`, con `&n=` para usar los primeros y `&ganador=` para cambiar quién gana. Cada uno tiene su forma esperada en la prueba. «¿Quién es?» es la excepción: pregunta por las letras del nombre, así que sus cartas lo muestran entero.
 
 ### La regla del niño, en el kit
 
@@ -129,7 +152,7 @@ Desde el 26 de octubre de 2026 los juegos se piensan, como la tele, con una sola
 | **El nombre pegado al cuerpo** y, cuando alguien sale, su nombre legible donde pasó; nunca una fila aparte de emblemas | `nombres.ts`: `pegarAlCuerpo`, `estaPegado` (a lo sumo un cuarto del alto del cuerpo), `nombreDeSalida` y `enFilaAparte` |
 | **La persona es una figura con cara y nombre**, no un emblema de 30 px | `figuras.ts`: cada `Figura` lleva su `nombre`; `tamanoMinimoFigura` (56 px de diseño, nunca menos de 40) y `cuantasCaben` (con más gente, por tandas); `Kit.escalaDeFigura()` da la escala del chip del estadio |
 | **Un solo sentido** de avance, **la meta en todo cuadro** y el cartel nunca encima del ganador | `director.ts`: `plan.sentido`; `momentos.meta` y `guardarMeta` no dejan que ninguna toma la suelte; con el golpe la cámara protege a quien gana debajo del cartel (`tapaAlGanador`, `cajaDelFoco`) aunque el plan no lo pida |
-| **El relator, de seis palabras o menos**, un nombre, ningún número | `guion.ts`: `validarGuion(líneas, duración, { nino: true, nombres })` y `problemasDeLinea` |
+| **El relator, de seis palabras o menos**, un nombre (que cuenta como dos palabras, aunque el apellido tenga más), ningún número fuera de él | `guion.ts`: `validarGuion(líneas, duración, { nino: true, nombres })` y `problemasDeLinea` |
 | **Cada hecho se ve en el cuerpo a los 0,3 s de su línea**, dos salidas van a 1 s o más, y salir no suena a fracaso | `LineaGuion.hecho`, `POSE_MAX` y `SALIDAS_APARTE` (en `respuestas.ts`); `sonido.salida()`, un solo tono suave igual en todos |
 | **Las respuestas, en cada instante**: lo propio de la forma (`adelante.quienes`), adónde mirar (`adelante.lugar`), cuánto falta y qué acaba de pasar | `plan.respuestas(t)`, obligatorio: sin él `crearJuego` no compila. `problemasDeRespuestas` lo recorre; con `?auditar=nino` el juego deja `window.__nino.forma` y `window.__nino.verdad()` (y, si su pantalla muestra grupos y no personas, `window.__nino.grupos`) para `audit-nino`, que saca una foto y una tira de tres cuadros sin subtítulo (al 25 %, al 60 % y al final) y las compara con esto |
 
@@ -181,7 +204,7 @@ node scripts/audit-sound.mjs <juego>
 node scripts/audit-identidad.mjs <juego>
 ```
 
-**El auditor de identificación** (desde el 4 de octubre de 2026) mide si cada participante llega a leer su nombre en pantalla antes de que salga el ganador, con 8, 18 y 50 personas: con `?auditar=identidad`, el estadio anota la primera vez que se ve cada nombre entero, legible (un alto de al menos 2,6 % de la pantalla, la regla de la letra; hasta el 26 de octubre de 2026 era 1,6 %) y sin confundirse con otro. Pide que con 8 se vean todos, y con 18 nueve de cada diez, en los juegos que prometen esas cantidades; con 50, informa. Nació de la tómbola, donde salía el número de la bola ganadora y nadie sabía de quién era.
+**El auditor de identificación** (desde el 4 de octubre de 2026) mide si cada participante llega a leer su nombre en pantalla antes de que salga el ganador, con 8, 18 y 50 personas: con `?auditar=identidad`, el estadio anota la primera vez que se ve cada nombre, con su apellido (la forma del juego, desde el 16 de diciembre de 2026) o con la inicial, legible (un alto de al menos 2,6 % de la pantalla, la regla de la letra; hasta el 26 de octubre de 2026 era 1,6 %) y sin confundirse con otro. Pide que con 8 se vean todos, y con 18 nueve de cada diez, en los juegos que prometen esas cantidades; con 50, informa. Nació de la tómbola, donde salía el número de la bola ganadora y nadie sabía de quién era.
 
 Donde `<juego>` es el valor de `?demo=`: uno de los siete del selector (`race`, `sapo`, `trompo`, `pinata`, `wheel`, `guajojo`, `toborochi`) o uno de los que salieron de él (al final de esta página; entre ellos `chovena`, `teleferico`, `oruro`, `quien` y `trueque`). El auditor abre Chrome, corre un sorteo real contra drand y comprueba veinte cosas:
 

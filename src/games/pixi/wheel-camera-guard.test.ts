@@ -83,7 +83,7 @@ describe("la ruleta que gira una vez por premio", () => {
     expect(fila).not.toMatch(/numero|hgt \* 0\.75/);
     expect(sinComentarios).toMatch(/fila\.nm\.scale\.set\(Math\.min\(1, \(gano \? fila\.maxWm : fila\.maxW\) \/ fila\.ancho\)\)/);
     expect(sinComentarios).toMatch(/panelRows\.push\(\{[^}]*maxW, maxWm: m \? maxW - rh \* 0\.8 : maxW/);
-    expect(cuerpo("setPanel")).toContain("pr.maxW / pr.txt.width");
+    expect(cuerpo("setPanel")).toContain("nombreEnCaja(formas[idx] as Formas, nivelPanel, pr.maxW, mide, piso)");
     expect(cuerpo("setPanel")).not.toContain("maxWm");
     expect(cuerpo("medallasDelPanel")).toMatch(/\(ve \? pr\.maxWm : pr\.maxW\)/);
     // Y el renglón apagado queda como con un premio hasta la primera medalla.

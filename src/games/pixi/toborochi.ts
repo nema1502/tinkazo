@@ -78,7 +78,7 @@ interface Escena {
   ramaFin: number[];
   /** Ya se apagó el desenfoque de la cámara (desde «quedan dos»). */
   sinBlur: boolean;
-  /** El nombre que va en la alfombra y en vuelo (nivel 1 a 4), el ancho de su casilla y su rejilla. */
+  /** El nombre que va en la alfombra y en vuelo (nivel 1 a 3), el ancho de su casilla y su rejilla. */
   formas: PlanNombres;
   nivel: Nivel;
   rejilla: Rejilla;
@@ -456,7 +456,7 @@ function chipDe(k: Kit, e: Escena, i: number): Container {
   const lado = e.rejilla.colW - 4 * k.pantalla().k;
   // El nivel del nombre baja hasta que entra: menos texto, nunca letra más chica.
   let nivel: number = e.nivel;
-  c = S.chip(e.formas.formas[i]?.[nivel - 1] ?? k.nombres[i] ?? "", 1, k.nombres[i], null, false);
+  c = S.chip(e.formas.formas[i]?.[nivel - 1] ?? "", 1, k.nombres[i], null, false);
   while (c.width > lado && nivel > 1) {
     c.destroy({ children: true });
     nivel--;
@@ -501,7 +501,7 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     const esc: Escena = {
       raiz, g, suelo, ramas, flores: [], aire, remolino, colibri, alas, capaChips: new Container(), chips: new Map(),
       tCorona: previa?.tCorona ?? null, sacudidas: previa?.sacudidas ?? new Set(), musica: previa?.musica ?? false, ramaFin: [], sinBlur: previa?.sinBlur ?? false,
-      formas: planNombres(k.nombres as string[]), nivel: 4, rejilla: { cols: 1, rows: 1, cap: 1, colW: 100, rowH: 30, x: 0, y: 0 }, puesto: [], nubes,
+      formas: planNombres(k.nombres as string[]), nivel: 3, rejilla: { cols: 1, rows: 1, cap: 1, colW: 100, rowH: 30, x: 0, y: 0 }, puesto: [], nubes,
       v3: null, entrada3: null, capaCaras: null, caras: [], et3: null,
     };
     esc.ramaFin = Array.from({ length: d.dis.ramas }, (_, r) => Math.max(...d.lugar.map((l, i) => (l.rama === r ? (d.tCae[i] as number) : -Infinity))));
@@ -868,7 +868,7 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, p
     const finales = fase === "quedan" || fase === "colibri";
     const caras: number[] = d.n <= 64 ? Array.from({ length: d.n }, (_, i) => i).filter((i) => (d.tCae[i] as number) > t) : [];
     for (let j = 0; j < falsas.length; j++) caras.push(FALSA + j);
-    e.et3.poner(quienes.map((i) => ({ id: i, nombre: k.nombres[i] ?? "", prioridad: finales ? PRIORIDAD_SIEMPRE : 0 })), pantallaChip, caras);
+    e.et3.poner(quienes.map((i) => ({ id: i, nombre: e.formas.formas[i]?.[2] ?? "", entero: k.nombres[i] ?? "", prioridad: finales ? PRIORIDAD_SIEMPRE : 0 })), pantallaChip, caras);
   } else S.tags(k.nombres as string[], quienes, alto, [contador]);
 
   /* Los nombres de las que caen y los de la alfombra. */

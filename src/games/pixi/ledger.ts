@@ -3,7 +3,8 @@ import { T, getLang, t } from "../../i18n";
 import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { writeStory } from "../drama";
-import { WINNER_HOLD, clamp, ease, shorten, winnersLabel } from "../overlay";
+import { nombreEnCaja, planNombres, type Formas } from "../nombres";
+import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { CREAM, INK, MONO, YELLOW, hash, mountPixi, type PixiStage } from "./stage";
 
 /**
@@ -50,6 +51,9 @@ export async function ledgerPixi(names: string[], winners: readonly number[], be
   const S: PixiStage = st;
   const { rng, cam } = S;
   const n = names.length;
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const formas = planNombres(names).formas;
+  const cortos = formas.map((f) => f[2]);
   const FINAL = Math.min(3, Math.max(1, n - 1));
   const SWEEPS = sweepPlan(n, FINAL);
   const story = writeStory(rng, Math.max(2, n), winnerIdx % Math.max(2, n));
@@ -212,7 +216,7 @@ export async function ledgerPixi(names: string[], winners: readonly number[], be
         if (dir === "top" ? sweepY >= cy : sweepY <= cy) {
           saidSusto = true;
           win.susto = 1;
-          S.say(T[getLang()].cLedgerClose(names[winnerIdx] ?? ""), 0.75);
+          S.say(T[getLang()].cLedgerClose(cortos[winnerIdx] ?? ""), 0.75);
           beep(note(1), 0.1, "square", 0.05);
           setTimeout(() => beep(note(0), 0.14, "sine", 0.045), 90);
           cam.shake(10 * S.u()).punch(0.05);
@@ -236,10 +240,10 @@ export async function ledgerPixi(names: string[], winners: readonly number[], be
       const dudaDesde = stampAt(losers.length - 1) - DUDA;
       if (duda && !saidDuda && tPhase >= dudaDesde) {
         saidDuda = true;
-        S.say(T[getLang()].cLedgerHover(names[winnerIdx] ?? ""), 0.85);
+        S.say(T[getLang()].cLedgerHover(cortos[winnerIdx] ?? ""), 0.85);
       }
       while (stampI < losers.length && tPhase >= stampAt(stampI)) {
-        if (duda && stampI === losers.length - 1) S.say(T[getLang()].cLedgerNope(names[(losers[stampI] as Card).idx] ?? ""), 0.9);
+        if (duda && stampI === losers.length - 1) S.say(T[getLang()].cLedgerNope(cortos[(losers[stampI] as Card).idx] ?? ""), 0.9);
         (losers[stampI] as Card).stamp = 0.001;
         (losers[stampI] as Card).stampAt = tPhase;
         beep(note(0), 0.1, "square", 0.07);
@@ -287,19 +291,16 @@ export async function ledgerPixi(names: string[], winners: readonly number[], be
     const av = new Sprite(S.face(names[q.idx] ?? ""));
     av.width = av.height = 24 * 1.3;
     av.position.set(16, (REF_H - av.height) / 2);
-    const name = S.text(names[q.idx] ?? "", { fontSize: Math.min(46, REF_H * 0.34), fontWeight: "700", fill: S.dark ? CREAM : INK });
+    const name = S.text(cortos[q.idx] ?? "", { fontSize: Math.min(46, REF_H * 0.34), fontWeight: "700", fill: S.dark ? CREAM : INK });
     name.anchor.set(0, 0.5);
     name.position.set(16 + av.width + 10, REF_H / 2);
-    // Primero se achica la letra, hasta un tercio; recién después se recorta.
-    const room = REF_W - 12 - name.x;
-    if (name.width > room) {
-      name.scale.set(Math.max(0.68, room / name.width));
-      let cut = (names[q.idx] ?? "").length;
-      while (cut > 4 && name.width > room) {
-        cut--;
-        name.text = shorten(names[q.idx] ?? "", cut);
-      }
-    }
+    // Primero se achica la letra, hasta un tercio; recién después va la forma que sigue.
+    const en = nombreEnCaja(formas[q.idx] as Formas, 3, REF_W - 12 - name.x, (s) => {
+      name.text = s;
+      return name.width;
+    }, 0.68);
+    name.text = en.texto;
+    name.scale.set(en.escala);
     big.addChild(av, name);
     const small = new Graphics()
       .rect(16, REF_H * 0.33, REF_W - 26, 3).fill({ color: S.dark ? CREAM : INK, alpha: S.dark ? 0.32 : 0.22 })

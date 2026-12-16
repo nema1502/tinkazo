@@ -4,7 +4,8 @@ import { auditaCon, paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { musicHold } from "../../music";
 import { writeStory } from "../drama";
-import { WINNER_HOLD, clamp, ease, shorten, winnersLabel } from "../overlay";
+import { nombreEnCaja, nivelDeTodos, planNombres, type Formas, type Nivel } from "../nombres";
+import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { CREAM, INK, MONO, YELLOW, mountPixi, type PixiStage } from "./stage";
 
 /**
@@ -599,7 +600,8 @@ export async function tombolaPixi(names: string[], winners: readonly number[], b
     legendTitle = S.text("", { fontFamily: MONO, fontSize: 13 * k, fontWeight: "800", fill: YELLOW, letterSpacing: 2 * k });
     legendTitle.position.set(x0, y0);
     legend.addChild(legendTitle);
-    const chars = Math.max(8, Math.floor((colW - 40 * k) / (8.2 * k)));
+    const formas = planNombres(names).formas;
+    let nivel: Nivel | null = null;
     for (let p = 0; p < pages; p++) {
       const page = new Container();
       const chunk = orden.slice(p * per, (p + 1) * per);
@@ -613,7 +615,15 @@ export async function tombolaPixi(names: string[], winners: readonly number[], b
         const nt = S.text(lab, { fontSize: (lab.length > 2 ? 9 : 11) * k, fontWeight: "900", fill: INK });
         nt.anchor.set(0.5);
         nt.position.set(x + 12 * k, y);
-        const nm = S.text(shorten(e.nm, chars), { fontSize: 14 * k, fontWeight: "800", fill: CREAM });
+        const nm = S.text("", { fontSize: 14 * k, fontWeight: "800", fill: CREAM });
+        const mide = (s: string): number => {
+          nm.text = s;
+          return nm.width;
+        };
+        nivel ??= nivelDeTodos(formas, colW - 40 * k, mide);
+        const en = nombreEnCaja(formas[e.i] as Formas, nivel, colW - 40 * k, mide);
+        nm.text = en.texto;
+        nm.scale.set(en.escala);
         nm.anchor.set(0, 0.5);
         nm.position.set(x + 30 * k, y);
         page.addChild(disc, nt, nm);

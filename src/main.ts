@@ -542,7 +542,10 @@ async function poseScene(): Promise<void> {
   // numerados, para medir cada juego con dos personas y con doscientas sin
   // tocar la red. Es solo para la escena fija: no sella ni sortea nada.
   const cantidad = Math.max(0, Math.min(2000, Math.floor(Number(params.get("n")) || 0)));
-  const base = cantidad ? nombresDeEjemplo(cantidad) : SAMPLE;
+  // `?nombres=dificiles`: la lista de los cuarenta nombres difíciles (las `n` primeras personas, con `?n=`), para mirar en cada
+  // juego cómo queda cada forma. Se carga aparte: quien entra a sortear no la baja.
+  const dificiles = params.get("nombres") === "dificiles" ? (await import("./games/nombres-dificiles")).NOMBRES_DIFICILES.map(([nm]) => nm) : null;
+  const base = dificiles ? dificiles.slice(0, Math.max(2, cantidad || dificiles.length)) : cantidad ? nombresDeEjemplo(cantidad) : SAMPLE;
   // `?extremos=1`: los nombres difíciles (de 1 y de 40 caracteres, con acentos,
   // con emojis, sin espacios) en lugar de otros tantos de la lista, para ver
   // que se leen enteros sin cortarse. El ganador (el puesto 3) no se toca.

@@ -1,10 +1,7 @@
 /**
  * Lo que comparten el plan, las tandas, la escena y las pruebas de la carrera:
- * las medidas del show y dos ayudas con nombres. Puro, sin Pixi ni DOM.
+ * las medidas del show y el orden de los nombres. Puro, sin Pixi ni DOM.
  */
-
-import { formasDe, palabras } from "../nombres";
-import { esNombreEntero } from "../nombres-enteros";
 
 /**
  * La marcha pareja de la carrera de siempre (13 de noviembre de 2026): hasta tres segundos antes de la meta la ganadora es una llama más. En la
@@ -21,7 +18,7 @@ export const PELOTON_MAX = 30;
 /** El vuelo de la cámara, de la meta a la salida. */
 export const T_VUELO = 3;
 /**
- * El cartel con todos los nombres, enteros y en orden alfabético, antes de la salida (hasta 30 personas). En Rápido el
+ * El cartel con todos los nombres, como corren y en orden alfabético, antes de la salida (hasta 30 personas). En Rápido el
  * show se comprime hasta 0,82 (con 2 personas; 0,86 con 9 o más): 3,7 s del plan son 3 s de verdad, lo que hace falta para leer.
  */
 export const T_NOMBRES = 3.7;
@@ -35,18 +32,6 @@ export const FIJOS = 6;
 export const TARJETA = 3.5;
 /** Lo que más dura un show con cualquier cantidad de gente, en segundos (de 9 a 200 personas; ver docs/juegos/carrera.md). */
 export const TOPE_NORMAL = 90;
-
-/**
- * El nombre corto de la línea del relator: el mismo que escribe la ficha de la llama (`formasDe`, nivel 3: el de pila
- * y la inicial del último apellido, "María Quispe Mamani" es "María M."), con dos palabras como mucho. El nombre de un
- * equipo (`nombres-enteros.ts`) no se acorta.
- */
-export function corto(nombre: string): string {
-  if (!nombre.trim()) return "";
-  // El de un equipo va entero: «¡Vamos, Las Wawas!», nunca «¡Vamos, Las W.!» (ensayo del 6 de noviembre de 2026).
-  if (esNombreEntero(nombre)) return palabras(nombre).join(" ");
-  return palabras(formasDe(nombre)[2]).slice(0, 2).join(" ");
-}
 
 /** Los nombres en orden alfabético (el de los carteles): sin tildes ni mayúsculas, estable. */
 export function alfabetico(nombres: readonly string[], quienes: readonly number[]): number[] {

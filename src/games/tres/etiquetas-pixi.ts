@@ -22,7 +22,9 @@ export interface EstadioEtiquetas {
 
 export interface QuienEtiqueta {
   id: number;
+  /** Como va escrito en el juego, y el nombre entero, del que sale la cara. */
   nombre: string;
+  entero: string;
   /** Más alto, más manda. `PRIORIDAD_SIEMPRE` o más: se ve siempre (quien nombra el relator, quien gana). */
   prioridad?: number;
 }
@@ -54,7 +56,7 @@ export class Etiquetas3D {
       if (!p || p.x < -20 || p.x > W + 20 || p.y < S.top() - 20 || p.y > H) continue;
       let f = this.fichas.get(q.id);
       if (!f) {
-        f = S.chip(q.nombre, 1);
+        f = S.chip(q.nombre, 1, q.entero);
         this.fichas.set(q.id, f);
         this.capa.addChild(f);
       }
