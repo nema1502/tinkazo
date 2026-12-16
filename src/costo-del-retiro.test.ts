@@ -4,8 +4,9 @@ import { resolve } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { conElCostoDelRetiro, costoDelRetiroTexto, minimoDelRetiroTexto, montoDelRetiro, pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { T, onLangChange, setLang } from "./i18n";
-import { montoEnTexto } from "./stellar/retiro-config";
+import { STROOPS_POR_DOLAR, montoEnTexto } from "./stellar/retiro-config";
 import { minimoParaRetirar } from "./ui/mandar-usdc";
+import { PREMIO_MINIMO_CON_LA_CUENTA } from "./ui/pagar-premio";
 
 /**
  * El costo de retirar dicho donde corresponde: los términos, la página de precios y el plegado de la ventana del saldo
@@ -296,6 +297,12 @@ describe("lo que dicen los textos del costo", () => {
     expect(T.es.prEnvio).toContain("quien gana recibe el premio entero");
     expect(T.en.prEnvio).toContain("outside a campaign too");
     expect(T.en.prEnvio).toContain("the winner gets the whole prize");
+  });
+
+  it.each(["prEnvio", "tmEnvioB"])("%s dice cuál es el premio más chico que se manda, con el mismo número que exige el panel", (clave) => {
+    expect(conElCostoDelRetiro(T.es[clave] as string, "0,50")).toContain("El premio más chico que se manda es de 1 dólar digital.");
+    expect(conElCostoDelRetiro(T.en[clave] as string, "0.50")).toContain("The smallest prize you can send is 1 digital dollar.");
+    expect(PREMIO_MINIMO_CON_LA_CUENTA).toBe(STROOPS_POR_DOLAR);
   });
 
   it.each(CLAVES)("%s sin comillas angulares, punto y coma, punto medio, raya larga ni signos de exclamación", (clave) => {

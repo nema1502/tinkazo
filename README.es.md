@@ -37,7 +37,7 @@ Tinkazo decide quién se lleva algo que ya se está regalando. Nadie paga por pa
 - **Nadie pone plata.** El premio lo pone quien organiza o un patrocinador, nunca los participantes, así que nadie gana con la plata de otros participantes.
 - **El contrato no guarda fondos.** Guarda la huella de la lista, los datos del sorteo y el resultado, nunca los nombres de la lista.
 - **Tinkazo nunca toca lo que se reparte.** Lo entrega quien organiza, como siempre, y Tinkazo no se queda con ninguna parte. Una campaña de empresa con premios en dólares digitales (USDC) le paga a Tinkazo el costo del servicio desde la cuenta de la empresa, aparte de los premios y nunca de ellos ([Qué cuesta](#qué-cuesta)). Participar sigue gratis, y quien ganó recibe el premio entero ([docs/premios.md](docs/premios.md)).
-- **Recibir un premio es gratis.** También si llega a una cuenta de Google de Tinkazo. Solo retirar de esa cuenta a otra tiene un costo ([Qué cuesta](#qué-cuesta)).
+- **Recibir un premio es gratis.** También si llega a una cuenta de Google de Tinkazo. Quien lo recibe paga solo si después lo retira a otra cuenta ([Qué cuesta](#qué-cuesta)).
 
 Entrar a un sorteo es gratis, siempre, sin nada que comprar. El marco legal, país por país, está en [docs/legal.md](docs/legal.md). Algunos identificadores del contrato todavía dicen *raffle* (`tinkazo-raffle`, `raffle_id`), de antes de que el nombre se asentara. Son parte de la interfaz del contrato desplegado, así que quedan como están.
 

@@ -37,7 +37,7 @@ Tinkazo selects who receives something that is already being given away. Nobody 
 - **Nobody puts money in.** The prize comes from the organizer or a sponsor, never from the participants, so nobody's winnings come out of other participants' pockets.
 - **The contract holds no funds.** It stores the list's fingerprint, the draw's details and the result, never the names on the list.
 - **Tinkazo never touches what is shared out.** The organizer hands it over, as always, and Tinkazo takes no cut of it. A company campaign with prizes in digital dollars (USDC) pays Tinkazo a service fee from the company's own account, on top of the prizes and never out of them ([Costs](#costs)). Taking part stays free, and the winner receives the full prize ([docs/premios.md](docs/premios.md)).
-- **Receiving a prize is free.** That includes a prize sent to a Tinkazo Google account. Only withdrawing from that account to another one has a fee ([Costs](#costs)).
+- **Receiving a prize is free.** That includes a prize sent to a Tinkazo Google account. The winner pays only to withdraw it later to another account ([Costs](#costs)).
 
 Joining a draw is free, always, with nothing to buy. The legal framework, country by country, is in [docs/legal.md](docs/legal.md). A few identifiers in the contract still say *raffle* (`tinkazo-raffle`, `raffle_id`), from before the name settled. They are part of the deployed contract's interface, so they stay.
 
