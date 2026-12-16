@@ -8,7 +8,8 @@ import { hayPeloton, normalCarrera } from "../../duraciones";
 import { cabe, centrar, crecer, dentro, unir, type Vista, type Zona } from "../pixi/encuadre";
 import { beep, beepFor, fanfare, isMuted, audio, note } from "../../sound";
 import { enOrden, tension } from "../drama";
-import { WINNER_HOLD, clamp, shorten, winnersLabel } from "../overlay";
+import { nombresDelJuego } from "../nombres";
+import { WINNER_HOLD, clamp, winnersLabel } from "../overlay";
 import { wavesAround } from "../pixi/qualifier";
 import { CREAM, INK, MONO, YELLOW, contorno, hash, mountPixi, seeded, type PixiStage } from "../pixi/stage";
 import { lugarDe } from "../pixi/kit/respuestas";
@@ -207,6 +208,9 @@ export async function llamasPixi(
   S.mark("clasificatoria", `${N}/${names.length}`);
   S.mark("peloton", peloton ? `${peloton.eventos.length}` : "0");
   const nameOf = (k: number): string => names[lanes[k] as number] ?? "";
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
+  const cortoDe = (k: number): string => cortos[lanes[k] as number] ?? "";
   /** Los carriles de los que ganan algo: en la corona no se apagan. */
   const prizedLanes = new Set(winners.map((w) => lanes.indexOf(w)).filter((k) => k >= 0));
   const deco = seeded(parseInt(beacon.randomness.slice(24, 32), 16));
@@ -347,7 +351,7 @@ export async function llamasPixi(
     root.addChild(mark);
     root.scale.set(sc);
     return {
-      root, mark, tag: pelo ? new Container() : S.chip(nameOf(k), 1, nameOf(k), emblemaCara?.(lanes[k] as number, 64) ?? null),
+      root, mark, tag: pelo ? new Container() : S.chip(cortoDe(k), 1, nameOf(k), emblemaCara?.(lanes[k] as number, 64) ?? null),
       pose(ph, speed, beat) {
         const sw = 0.55;
         let lean = speed > 1.25 ? 0.07 : 0;
@@ -430,7 +434,7 @@ export async function llamasPixi(
     root.addChild(mark);
     root.scale.set(sc);
     return {
-      root, mark, tag: S.chip(nameOf(k), 1, nameOf(k), emblemaCara?.(lanes[k] as number, 64) ?? null),
+      root, mark, tag: S.chip(cortoDe(k), 1, nameOf(k), emblemaCara?.(lanes[k] as number, 64) ?? null),
       pose(ph, speed, beat, now) {
         // La llama del motor: larga cuando acelera, corta y roja cuando se apaga.
         const off = beat?.kind === "plantada";
@@ -507,7 +511,7 @@ export async function llamasPixi(
     root.addChild(mark);
     root.scale.set(sc);
     return {
-      root, mark, tag: S.chip(nameOf(k), 1, nameOf(k), emblemaCara?.(lanes[k] as number, 64) ?? null),
+      root, mark, tag: S.chip(cortoDe(k), 1, nameOf(k), emblemaCara?.(lanes[k] as number, 64) ?? null),
       pose(ph, speed, beat, now) {
         // El remo va y viene con el paso; sin viento se queda quieto.
         let rot = Math.sin(ph * 0.5 + k) * 0.03;
@@ -779,8 +783,10 @@ export async function llamasPixi(
       const av = new Sprite(emblemaCara?.(lanes[k] as number, 64) ?? S.face(nameOf(k)));
       av.width = av.height = 14 * u;
       av.position.set(24 * u, 6.5 * u);
-      const nm = S.text(shorten(nameOf(k), 16), { fontSize: S.letra(LEGIBLE.sec), fontWeight: "700", fill: CREAM });
+      const nm = S.text(cortoDe(k), { fontSize: S.letra(LEGIBLE.sec), fontWeight: "700", fill: CREAM });
       nm.position.set(42 * u, 3.5 * u);
+      // Un nombre larguísimo se achica él solo, sin cambiar a los demás.
+      nm.scale.set(Math.min(1, (182 * u) / nm.width));
       r.addChild(bgr, num, pos, av, nm);
       board.addChild(r);
       rows.push(r);
@@ -915,7 +921,7 @@ export async function llamasPixi(
       const cell = new Container();
       const icon = llamaIcon(FUR[i % FUR.length] ?? 0xf3ead8);
       icon.scale.set(u);
-      const c = S.chip(shorten(nm, 18), 1, nm);
+      const c = S.chip(cortos[i] ?? "", 1, nm);
       c.position.set(dx, 0);
       cell.addChild(icon, c);
       return { cell, w: lead + dx + c.width + gapX, end: dx + c.width };
@@ -1132,7 +1138,7 @@ export async function llamasPixi(
       const id = `b${n}`;
       if (prog < bt.at || fired.has(id)) return;
       fired.add(id);
-      const quien = nameOf(bt.actor);
+      const quien = cortoDe(bt.actor);
       // La cámara se mete en cada momento de la historia.
       shot = { k: bt.target ?? bt.actor, until: prog + 0.06, zoom: bt.kind === "tropiezo" ? 1.7 : 1.5 };
       const contar = (msg: string, heat: number): void => {
@@ -1154,7 +1160,7 @@ export async function llamasPixi(
         [10, 12, 14].forEach((g, i) => setTimeout(() => beep(note(g), 0.08, "triangle", 0.04), i * 60));
       } else if (bt.kind === "escupida" && bt.target !== undefined) {
         const tapada = story.arc === "tapada" && bt.actor === story.rival;
-        contar((L_[key("cEscupida")] as (a: string, b: string) => string)(quien, nameOf(bt.target)), tapada ? 0.8 : calor);
+        contar((L_[key("cEscupida")] as (a: string, b: string) => string)(quien, cortoDe(bt.target)), tapada ? 0.8 : calor);
         beep(note(16), 0.05, "square", 0.035);
         setTimeout(() => beep(note(11), 0.07, "triangle", 0.035), 50);
         cam.punch(0.04);
@@ -1180,13 +1186,13 @@ export async function llamasPixi(
       }
       return false;
     };
-    const ganadora = nameOf(story.winner);
-    const rival = nameOf(story.rival);
+    const ganadora = cortoDe(story.winner);
+    const rival = cortoDe(story.rival);
     // La remontada nombra a las dos que vienen de atrás, en orden alfabético:
     // nombrando solo a la ganadora, "¡X viene de atrás!" la anunciaba en todas
     // las remontadas (auditor de delatores, 21 de octubre de 2026).
     if (story.arc === "remontada") {
-      const dicho = arco("arco", 0.74, 0.8, () => (plan.decoy >= 0 ? L_.cRemonta2(...enOrden(ganadora, nameOf(plan.decoy))) : L_.cRemonta(ganadora)));
+      const dicho = arco("arco", 0.74, 0.8, () => (plan.decoy >= 0 ? L_.cRemonta2(...enOrden(ganadora, cortoDe(plan.decoy))) : L_.cRemonta(ganadora)));
       // Y la cámara va a una de las dos, sorteada.
       if (dicho && plan.decoy >= 0) shot = { k: plan.foco, until: Math.max(prog + 0.05, 0.79), zoom: 1.5 };
     }
@@ -1204,7 +1210,7 @@ export async function llamasPixi(
     if (story.arc === "tapada") arco("arco", 0.88, 0.9, () => t("cCuelaAnon"));
     // En la recta final la tribuna grita por una, sorteada entre todas: la
     // última que se nombra sola ya no es siempre la que gana ni la que pierde.
-    arco("hinchada", 0.84, 0.75, () => L_.cHinchada(nameOf(plan.hinchada)));
+    arco("hinchada", 0.84, 0.75, () => L_.cHinchada(cortoDe(plan.hinchada)));
     // El latido del mano a mano: dos golpes con armónicos (un seno solo en el
     // piso del registro no pasaba por el parlante de un proyector), que se
     // apuran en la recta y siguen en la foto. Cuenta en tiempo de juego, así
@@ -1471,7 +1477,7 @@ export async function llamasPixi(
     const enDuelo = story.arc === "duelo" && prog >= 0.52;
     if (leader !== lastLeader && tRace > 1 && !saidLast && !momento && !enDuelo && tReal - lastSayAt >= 2.5) {
       lastLeader = leader;
-      if (sayIf(T[getLang()].cLead(nameOf(leader)), 0.3 + 0.4 * prog)) {
+      if (sayIf(T[getLang()].cLead(cortoDe(leader)), 0.3 + 0.4 * prog)) {
         beep(note(12), 0.12, "triangle", 0.05);
         setTimeout(() => beep(note(15), 0.1, "triangle", 0.04), 70);
         // La cámara se acerca un momento a la que pasa adelante, como a los

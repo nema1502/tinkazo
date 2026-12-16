@@ -1,3 +1,5 @@
+import { envolverConAviso } from "../nombres";
+
 /**
  * La tarjeta de nombres de la carrera en un celular parado, pura: cuántas columnas, de qué tamaño de letra y cuánto mide, para que ocupe
  * el 25 % de la pantalla como mucho (sección 4 de la dirección de la carrera, "El celular").
@@ -5,18 +7,17 @@
  * Hoy la tarjeta era una lista en una o dos columnas centrada en la pantalla: con 18 personas tapaba el 28 % y el corral entero; con 30, más
  * de un tercio. Acá se elige, de las formas que entran a lo ancho de la pantalla, la que menos área ocupa:
  *
- * 1. Con los nombres enteros y la letra de siempre. Más columnas es una tarjeta más baja y más ancha; una columna de más no entra.
+ * 1. Con el nombre y el primer apellido, como corren, y la letra de siempre. Más columnas es una tarjeta más baja y más ancha; una columna de más no entra.
  * 2. Si ninguna llega al tope, la letra baja de a un 8 % hasta el mínimo que se lee (`pxMinimo`, 16 px en un celular).
- * 3. Si todavía no, los nombres cortos ("María M."), los mismos de las fichas de las llamas.
+ * 3. Si todavía no, todos con el nombre y la inicial ("María G.").
  *
- * Un nombre más ancho que su columna se parte en dos renglones por el espacio más cercano al medio, nunca se corta con «…». Si ni así entra
- * (una sola palabra larguísima, o un nombre de decenas de letras), la tarjeta no falla: primero se prueba partir ese nombre por las letras y,
- * solo si todavía no cabe, se le corta lo que sobra con «…». Eso se hace con ese nombre y no con los demás: los otros siguen enteros. Sin DOM
+ * Un nombre más ancho que su columna se parte en dos renglones por el espacio más cercano al medio. Si ni así entra (una sola palabra
+ * larguísima), va en los renglones que haga falta, partido por sílabas y con guion, solo ese y no los demás. Nunca se corta. Sin DOM
  * ni Pixi: el ancho de un texto lo da quien llama (`medir`).
  */
 
 export interface EntradaTarjeta {
-  /** Los nombres, en el orden en que van a leerse, enteros y en su forma corta. */
+  /** Los nombres, en el orden en que van a leerse: con el primer apellido y con la inicial. */
   textos: readonly string[];
   cortos: readonly string[];
   /** El ancho de un texto en píxeles a un tamaño de letra. */
@@ -38,10 +39,10 @@ export interface DisenoTarjeta {
   px: number;
   /** Se usan los nombres cortos. */
   corto: boolean;
-  /** El ancho de cada columna y qué nombres van en dos renglones. */
+  /** El ancho de cada columna y cuántos renglones lleva cada nombre. */
   anchoCol: number[];
-  dosLineas: boolean[];
-  /** El texto de cada nombre tal como se dibuja: con un salto de renglón (`\n`) si va en dos y, de ser necesario, cortado. Es lo que hay que poner en pantalla. */
+  renglones: number[];
+  /** El texto de cada nombre tal como se dibuja, con sus saltos de renglón (`\n`). Es lo que hay que poner en pantalla. */
   rotulos: string[];
   /** El alto de cada renglón y el relleno de la tarjeta. */
   lineaH: number;
@@ -54,12 +55,16 @@ export interface DisenoTarjeta {
   parte: number;
 }
 
-/** Parte un nombre en dos líneas por el espacio más cercano al medio. */
+/** Las palabras que no pueden quedar al final de un renglón. */
+const CUELGA = /^(de|del|la|las|los|y|e|da|do|dos|van|von|der|san|santa)$/iu;
+
+/** Parte un nombre en dos líneas por el espacio más cercano al medio, nunca después de «de», «la» o «y». */
 export function partirEnDos(nombre: string): string[] {
   const p = nombre.split(" ");
   if (p.length < 2) return [nombre];
   let mejor = 1, dif = Infinity;
   for (let i = 1; i < p.length; i++) {
+    if (CUELGA.test(p[i - 1] as string)) continue;
     const a = p.slice(0, i).join(" ").length, b = p.slice(i).join(" ").length;
     if (Math.abs(a - b) < dif) {
       dif = Math.abs(a - b);
@@ -75,56 +80,19 @@ const COLUMNAS_MAX = 4;
 const ANCHO_MAX = 0.96;
 const BAJA_LETRA = 0.92;
 
-/**
- * Qué se le permite a un nombre que no entra en su columna: nada (se descarta la forma), partirse por las letras, o además cortarse con «…».
- * Cada modo admite todo lo del anterior.
- */
-type Corte = "no" | "letras" | "puntos";
-
-const PUNTOS = "…";
-
-/** El mayor número de letras, de `minimo` a `n`, para el que `cabe` es verdad (el ancho crece con las letras: se busca por la mitad). */
-function mayorQueCabe(n: number, minimo: number, cabe: (m: number) => boolean): number {
-  let lo = minimo, hi = n;
-  while (lo < hi) {
-    const medio = Math.ceil((lo + hi) / 2);
-    if (cabe(medio)) lo = medio;
-    else hi = medio - 1;
-  }
-  return lo;
-}
-
-/**
- * Los renglones de un nombre que no entra en `maxCol` ni partido en dos por un espacio. Por la mitad de las letras si cada mitad cabe; si no, el
- * primer renglón lleno hasta donde entra y el segundo con lo que sigue, cortado con «…» si tampoco cabe (`null` si no se permite cortar).
- * Se cuentan las letras como las ve el ojo (un emoji es una sola), nunca una mitad de un par sustituto.
- */
-function partirPorLetras(e: EntradaTarjeta, t: string, px: number, maxCol: number, corte: Corte): string[] | null {
-  const letras = Array.from(t);
-  const junta = (desde: number, hasta: number): string => letras.slice(desde, hasta).join("");
-  const cabe = (s: string): boolean => e.medir(s, px) <= maxCol;
-  const mitad = Math.ceil(letras.length / 2);
-  if (cabe(junta(0, mitad)) && cabe(junta(mitad, letras.length))) return [junta(0, mitad), junta(mitad, letras.length)];
-  if (corte !== "puntos") return null;
-  const n1 = mayorQueCabe(letras.length, 1, (m) => cabe(junta(0, m)));
-  if (cabe(junta(n1, letras.length))) return [junta(0, n1), junta(n1, letras.length)];
-  const n2 = mayorQueCabe(letras.length - n1, 0, (m) => cabe(junta(n1, n1 + m) + PUNTOS));
-  return [junta(0, n1), junta(n1, n1 + n2) + PUNTOS];
-}
-
-/** Los renglones de un nombre en una columna de `maxCol`: entero, partido por un espacio, y con `corte` partido por las letras o cortado. */
-function renglonesDe(e: EntradaTarjeta, t: string, px: number, maxCol: number, corte: Corte): string[] | null {
-  if (e.medir(t, px) <= maxCol) return [t];
+/** Los renglones de un nombre en una columna de `maxCol`: uno, dos por un espacio y, con `partiendo`, los que haga falta por sílabas. `null` si no entra. */
+function renglonesDe(e: EntradaTarjeta, t: string, px: number, maxCol: number, partiendo: boolean): string[] | null {
+  const medir = (s: string): number => e.medir(s, px);
+  if (medir(t) <= maxCol) return [t];
   const mitades = partirEnDos(t);
-  if (mitades.length === 2 && Math.max(...mitades.map((s) => e.medir(s, px))) <= maxCol) return mitades;
-  // Más ancho que su columna y sin un espacio que lo parta bien: solo se sigue si se permite cortarlo.
-  return corte === "no" ? null : partirPorLetras(e, t, px, maxCol, corte);
+  if (mitades.length === 2 && Math.max(...mitades.map(medir)) <= maxCol) return mitades;
+  return partiendo ? envolverConAviso(t, maxCol, medir, true).lineas : null;
 }
 
-/** La tarjeta en `cols` columnas con la letra `px`. Con `corte: "puntos"` siempre se arma; con los demás, `null` si un nombre no entra. */
-function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols: number, corto: boolean, corte: "puntos"): DisenoTarjeta;
-function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols: number, corto: boolean, corte: Corte): DisenoTarjeta | null;
-function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols: number, corto: boolean, corte: Corte): DisenoTarjeta | null {
+/** La tarjeta en `cols` columnas con la letra `px`. Con `partiendo` siempre se arma; si no, `null` si un nombre no entra. */
+function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols: number, corto: boolean, partiendo: true): DisenoTarjeta;
+function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols: number, corto: boolean, partiendo: boolean): DisenoTarjeta | null;
+function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols: number, corto: boolean, partiendo: boolean): DisenoTarjeta | null {
   const n = textos.length;
   const gap = 10 * e.u, padX = 12 * e.u, padY = 10 * e.u;
   const lineaH = px * 1.4;
@@ -132,7 +100,7 @@ function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols:
   const disponible = e.w * ANCHO_MAX - 2 * padX - (cols - 1) * gap;
   const maxCol = disponible / cols;
   const anchoCol: number[] = [];
-  const dosLineas: boolean[] = new Array<boolean>(n).fill(false);
+  const renglones: number[] = new Array<number>(n).fill(1);
   const rotulos: string[] = new Array<string>(n).fill("");
   let altoMax = 0;
   for (let c = 0; c < cols; c++) {
@@ -141,10 +109,10 @@ function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols:
       const j = c * filas + r;
       if (j >= n) break;
       const t = textos[j] as string;
-      // Más ancho que su columna: en dos renglones; si ni así entra, esta forma no sirve (salvo que se permita cortar el nombre).
-      const lineas = renglonesDe(e, t, px, maxCol, corte);
+      // Más ancho que su columna: en dos renglones; si ni así entra, esta forma no sirve (salvo que se permita partir una palabra).
+      const lineas = renglonesDe(e, t, px, maxCol, partiendo);
       if (!lineas) return null;
-      dosLineas[j] = lineas.length > 1;
+      renglones[j] = lineas.length;
       rotulos[j] = lineas.join("\n");
       ancho = Math.max(ancho, ...lineas.map((s) => e.medir(s, px)));
       alto += lineas.length * lineaH;
@@ -154,14 +122,14 @@ function disenar(e: EntradaTarjeta, textos: readonly string[], px: number, cols:
   }
   const w = anchoCol.reduce((a, b) => a + b, 0) + (cols - 1) * gap + 2 * padX;
   const h = altoMax + 2 * padY;
-  return { cols, filas, px, corto, anchoCol, dosLineas, rotulos, lineaH, padX, padY, gap, w, h, parte: (w * h) / (e.w * e.h) };
+  return { cols, filas, px, corto, anchoCol, renglones, rotulos, lineaH, padX, padY, gap, w, h, parte: (w * h) / (e.w * e.h) };
 }
 
 /**
- * La búsqueda de siempre con un modo de corte: la letra más grande que deje la tarjeta bajo el tope, con los nombres enteros y después con
- * los cortos. La primera que llega al tope; si ninguna, la más chica que se pudo armar (`null` si con este modo no se pudo armar ninguna).
+ * La letra más grande que deje la tarjeta bajo el tope, con el apellido de todos y después con la inicial de todos. La primera que llega
+ * al tope; si ninguna, la más chica que se pudo armar (`null` si no se pudo armar ninguna sin partir una palabra).
  */
-function buscar(e: EntradaTarjeta, tope: number, corte: Corte): DisenoTarjeta | null {
+function buscar(e: EntradaTarjeta, tope: number, partiendo: boolean): DisenoTarjeta | null {
   let mejorDeTodas: DisenoTarjeta | null = null;
   for (const corto of [false, true]) {
     const textos = corto ? e.cortos : e.textos;
@@ -169,7 +137,7 @@ function buscar(e: EntradaTarjeta, tope: number, corte: Corte): DisenoTarjeta | 
     for (let intento = 0; intento < 12; intento++) {
       let mejor: DisenoTarjeta | null = null;
       for (let cols = 1; cols <= Math.min(COLUMNAS_MAX, Math.max(1, textos.length)); cols++) {
-        const d = disenar(e, textos, px, cols, corto, corte);
+        const d = disenar(e, textos, px, cols, corto, partiendo);
         if (d && (!mejor || d.parte < mejor.parte - 1e-9)) mejor = d;
       }
       if (mejor) {
@@ -185,18 +153,78 @@ function buscar(e: EntradaTarjeta, tope: number, corte: Corte): DisenoTarjeta | 
 
 /**
  * La tarjeta del celular: la que menos pantalla ocupa de las que entran, con la letra más grande que deje bajo el tope. Si algún nombre no
- * entra ni partido en dos por un espacio, se prueba partirlo por las letras y, en último caso, cortarlo con «…»: siempre devuelve una tarjeta.
+ * entra ni partido en dos por un espacio, se prueba partirlo por sílabas: siempre devuelve una tarjeta.
  */
 export function tarjetaRetrato(e: EntradaTarjeta): DisenoTarjeta {
   const tope = (e.tope ?? 0.25) * 0.97;
   let masChica: DisenoTarjeta | null = null;
-  for (const corte of ["no", "letras", "puntos"] as const) {
-    const d = buscar(e, tope, corte);
+  for (const partiendo of [false, true]) {
+    const d = buscar(e, tope, partiendo);
     if (!d) continue;
     if (d.parte <= tope) return d;
-    // Ninguna llega al tope con este modo: la más chica que se pudo armar, y se sigue por si cortando ese nombre sí llega.
+    // Ninguna llega al tope: la más chica que se pudo armar, y se sigue por si partiendo una palabra sí llega.
     if (!masChica || d.parte < masChica.parte) masChica = d;
   }
-  // Una columna a la letra mínima, con los nombres cortos cortados donde haga falta: lo único que no puede fallar.
-  return masChica ?? disenar(e, e.cortos, e.pxMinimo, 1, true, "puntos");
+  // Una columna a la letra mínima: lo único que no puede fallar.
+  return masChica ?? disenar(e, e.cortos, e.pxMinimo, 1, true, true);
+}
+
+export interface EntradaApaisada extends Pick<EntradaTarjeta, "textos" | "cortos" | "medir" | "pxNominal" | "pxMinimo"> {
+  /** Lo que tiene la tarjeta para los nombres, sin su relleno, y el aire entre columnas. */
+  w: number;
+  h: number;
+  hueco: number;
+}
+
+export interface DisenoApaisado {
+  cols: number;
+  filas: number;
+  px: number;
+  anchoCol: number;
+  /** Los renglones de cada nombre, en el orden en que van a leerse: por columnas. */
+  lineas: string[][];
+}
+
+/** Del pie de un renglón al del otro, en letras. */
+export const INTERLINEA = 1.4;
+/** Qué se prueba, en orden: todos con el apellido en uno o dos renglones, en hasta tres, todos con la inicial y, al final, partiendo una palabra. */
+const INTENTOS: readonly { corto: boolean; max: number; partiendo: boolean }[] = [
+  { corto: false, max: 2, partiendo: false },
+  { corto: false, max: 3, partiendo: false },
+  { corto: true, max: 3, partiendo: false },
+  { corto: true, max: Infinity, partiendo: true },
+];
+
+/**
+ * La tarjeta de nombres en una pantalla apaisada: las columnas, la letra y los renglones con que entran todos sin pisarse. Las menos
+ * columnas y la letra más grande que se pueda, sin bajar de `pxMinimo`. Si ni así entra a lo alto, la más baja que se pudo armar.
+ */
+export function tarjetaApaisada(e: EntradaApaisada): DisenoApaisado {
+  const n = e.textos.length;
+  let masBaja: { alto: number; d: DisenoApaisado } | null = null;
+  for (const { corto, max, partiendo } of INTENTOS) {
+    const textos = corto ? e.cortos : e.textos;
+    for (let px = Math.max(e.pxNominal, e.pxMinimo), v = 0; v < 6; v++, px = Math.max(e.pxMinimo, px * 0.9)) {
+      const medir = (s: string): number => e.medir(s, px);
+      for (let cols = 1; cols <= Math.min(6, Math.max(1, n)); cols++) {
+        const anchoCol = (e.w - (cols - 1) * e.hueco) / cols;
+        const filas = Math.ceil(n / cols);
+        const lineas = textos.map((t) => {
+          if (medir(t) <= anchoCol) return [t];
+          const dos = partirEnDos(t);
+          if (dos.every((s) => medir(s) <= anchoCol)) return dos;
+          const r = envolverConAviso(t, anchoCol, medir, true);
+          return r.lineas.length > max || (r.partioPalabra && !partiendo) ? null : r.lineas;
+        });
+        if (lineas.some((l) => l === null)) continue;
+        const ls = lineas as string[][];
+        const alto = Math.max(...Array.from({ length: cols }, (_, c) => ls.slice(c * filas, (c + 1) * filas).reduce((a, l) => a + l.length, 0))) * px * INTERLINEA;
+        const d: DisenoApaisado = { cols, filas, px, anchoCol, lineas: ls };
+        if (alto <= e.h) return d;
+        if (!masBaja || alto < masBaja.alto) masBaja = { alto, d };
+      }
+      if (px <= e.pxMinimo + 1e-9) break;
+    }
+  }
+  return (masBaja as { d: DisenoApaisado }).d;
 }

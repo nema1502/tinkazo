@@ -1,4 +1,4 @@
-import { ajustar, mediana, nivelBase, nivelPorCantidad, nivelesDe, planNombres, type Nivel, type PlanNombres } from "../../nombres";
+import { ajustar, mediana, nivelBase, nivelPorCantidad, planNombres, type Nivel, type PlanNombres } from "../../nombres";
 
 /**
  * Los nombres legibles: la regla de letra del kit.
@@ -18,14 +18,14 @@ import { ajustar, mediana, nivelBase, nivelPorCantidad, nivelesDe, planNombres, 
  * - **cartel**: la pregunta o el aviso que lee toda la sala. 33 de diseño: el
  *   4,6 % del alto.
  *
- * Se achica el **texto**, no la letra: los niveles de `games/nombres.ts` (la
- * inicial con más de 20, el nombre de pila hasta 20, con la inicial del apellido
- * hasta 12, entero hasta 8, todos a la vez y nunca por quién) y, si no entra,
+ * Se achica el **texto**, no la letra: los niveles de `games/nombres.ts` (el
+ * emblema con más de 20, el nombre y la inicial hasta 20, el nombre y el primer
+ * apellido hasta 12, todos a la vez y nunca por quién) y, si no entra,
  * dos líneas. Nunca "…" y nunca una palabra cortada a la mitad.
  *
  * Puro, sin DOM: se prueba en Node a 390, 720 y 1080.
  */
-export { nivelBase as nivelParaLugar, nivelPorCantidad, nivelesDe, planNombres, mediana };
+export { nivelBase as nivelParaLugar, nivelPorCantidad, planNombres, mediana };
 export type { Nivel, PlanNombres };
 
 export type Rol = "nombre" | "apoyo" | "cartel";

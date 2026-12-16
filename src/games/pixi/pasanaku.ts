@@ -3,6 +3,7 @@ import { T, getLang, t } from "../../i18n";
 import { auditaCon, paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, beepFor, fanfare, note } from "../../sound";
 import { writeStory } from "../drama";
+import { nombresDelJuego } from "../nombres";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { CREAM, INK, MONO, YELLOW, mountPixi, type PixiStage } from "./stage";
 
@@ -72,6 +73,8 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
   const S: PixiStage = st;
   const { rng, cam } = S;
   const n = names.length;
+  /** Cómo se llama cada uno en las fichas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   const story = writeStory(rng, Math.max(2, n), winnerIdx % Math.max(2, n));
   const susto = story.arc === "susto" && n >= 3;
   S.mark("arco", story.arc);
@@ -298,7 +301,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
       }
     }
   }
-  const nm = (i: number): string => names[i] ?? "";
+  const nm = (i: number): string => cortos[i] ?? "";
   /** Todo lo que dice el relator pasa por acá, para saber cuándo habló por última vez. */
   const say = (msg: string, heat: number): void => {
     lastLine = tAll;
@@ -398,7 +401,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
     if (phase === "cinch") {
       if (susto && !saidSusto && tAll >= SUSTO + 0.25) {
         saidSusto = true;
-        say(T[getLang()].cPasClose(names[winnerIdx] ?? ""), 0.8);
+        say(T[getLang()].cPasClose(cortos[winnerIdx] ?? ""), 0.8);
         beep(note(1), 0.1, "square", 0.05);
         setTimeout(() => beep(note(8), 0.12, "triangle", 0.045), 80);
         cam.shake(10 * S.u()).punch(0.05);
@@ -786,7 +789,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
         // sobre el de abajo.
         const sc = knotChip(live.length);
         live.slice().sort((a, b) => a.x - b.x || a.idx - b.idx).forEach((q) => {
-          const chip = (q.chip ??= chips.addChild(S.chip(names[q.idx] ?? "")));
+          const chip = (q.chip ??= chips.addChild(S.chip(nm(q.idx), 1, names[q.idx] ?? "")));
           chip.scale.set(1);
           chip.scale.set(Math.min(sc, (W - 20 * u) / chip.width));
           const w = chip.width, h = chip.height, paso = h + 4 * u;
@@ -809,7 +812,7 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
         const at = live.map((q) => ({ q, p: cam.toScreen(q.x + r, q.y - r * 1.6 - lift, W, H) })).sort((a, b) => a.p.y - b.p.y);
         let prev = -Infinity;
         for (const { q, p } of at) {
-          const chip = (q.chip ??= chips.addChild(S.chip(names[q.idx] ?? "")));
+          const chip = (q.chip ??= chips.addChild(S.chip(nm(q.idx), 1, names[q.idx] ?? "")));
           chip.scale.set(1);
           const w = chip.width, h = chip.height;
           // Cada nombre queda a su alto de verdad debajo del anterior: el chip
@@ -841,8 +844,8 @@ export async function pasanakuPixi(names: string[], winners: readonly number[], 
       const salen = bundles.filter((q) => !q.alive && q.out < OUT_LIFE).sort((a, b) => a.out - b.out || b.slot - a.slot).slice(0, OUT_MAX);
       for (const q of salen) {
         const v = q.view as Container;
-        const nm = names[q.idx] ?? "";
-        const chip = (q.outChip ??= chips.addChild(S.chip(winners.indexOf(q.idx) > 0 ? `★ ${nm}` : nm, 1, nm)));
+        const corto = nm(q.idx);
+        const chip = (q.outChip ??= chips.addChild(S.chip(winners.indexOf(q.idx) > 0 ? `★ ${corto}` : corto, 1, names[q.idx] ?? "")));
         // Del tamaño que tenía en el nudo al del resto, mientras el bulto se achica.
         const b = ease.inOutCubic(clamp(q.out / 0.7, 0, 1));
         chip.scale.set(1);

@@ -3,12 +3,13 @@ import { planoSobre } from "../pixi/kit/director";
 import { PRIORIDAD, PROTECCION, crearGuion } from "../pixi/kit/guion";
 import type { Caja, Contexto, FocoPunto, Kit, LineaGuion, Momentos, Plan, Respuestas, TipoPaso, Toma, Vista, Zona } from "../pixi/kit/tipos";
 import { crearOrden, type Orden } from "./carrera-orden";
-import { DUR_FINAL, FIJOS, FINALISTAS, PELOTON_MAX, RECTA, SENUELOS, TARJETA, T_NOMBRES, T_VUELO, alfabetico, barajar, corto } from "./carrera-base";
+import { nombresDelJuego } from "../nombres";
+import { DUR_FINAL, FIJOS, FINALISTAS, PELOTON_MAX, RECTA, SENUELOS, TARJETA, T_NOMBRES, T_VUELO, alfabetico, barajar } from "./carrera-base";
 import { CIERRE_TRAMO, ESP_MIN, armarTiempos, duracionGrupo, type Terreno, type Tiempos, type Tramo } from "./carrera-tiempos";
 import { ENTRE_FINAL, LLEGADA_TARDE, MARCA_PORTON, armarTandas, grupoDeTandas, tandasPara, type Tanda } from "./carrera-tandas";
 import { duracionNominal, grupoDe, normalDe, tSalidaDe } from "./carrera-duracion";
 
-export { DUR_FINAL, FIJOS, FINALISTAS, PELOTON_MAX, RECTA, TARJETA, T_NOMBRES, T_VUELO, alfabetico, corto, duracionNominal, grupoDe, normalDe, tSalidaDe };
+export { DUR_FINAL, FIJOS, FINALISTAS, PELOTON_MAX, RECTA, TARJETA, T_NOMBRES, T_VUELO, alfabetico, duracionNominal, grupoDe, normalDe, tSalidaDe };
 import { planRace, type Plan as PlanFinal } from "./plan";
 import { carrilesDe, planRecta } from "./carrera-recta";
 import { conCierre } from "./carrera-cierre";
@@ -327,7 +328,7 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
   const { entradaLanes, final } = capasDeLaRecta(ctx, op);
   const lanes = final.lanes;
   const arco = final.story.arc;
-  const cortos = names.map(corto);
+  const cortos = nombresDelJuego(names);
   const rngGrupo = sembrar(Math.floor(ctx.azar("carrera:grupo") * 4294967296));
 
   /* ------------------------------------------------------- quién corre el grupo */

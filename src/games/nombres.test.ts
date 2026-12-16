@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
 import {
-  acomodarGanador, ajustar, ajustarEnRenglones, envolver, envolverConAviso, formaQueEntra, formasDe, grafemas, inicialDe, mediana, nivelBase, nivelPorCantidad, nivelQueCabe, nivelesDe, palabras, planNombres, silabas,
+  acomodarGanador, ajustar, ajustarEnRenglones, envolver, envolverConAviso, formasDe, grafemas, inicialDe, mediana, nivelBase, nivelPorCantidad, nivelQueCabe, nivelDeTodos, nombreEnCaja, nombresDelJuego, palabras, pideCara, planNombres, silabas,
   type Nivel,
 } from "./nombres";
+import { NOMBRES_DIFICILES } from "./nombres-dificiles";
 
 /** Los de la escena fija (`SAMPLE` en state.ts, que no se puede importar en Node: lee `location`). */
 const SAMPLE = [
@@ -53,135 +55,85 @@ describe("inicialDe", () => {
   });
 });
 
-describe("formasDe", () => {
-  it("las cuatro formas de un nombre con apellido", () => {
-    expect(formasDe("María Quispe")).toEqual(["M", "María", "María Q.", "María Quispe"]);
-  });
-  it("con varios apellidos toma la inicial del último", () => {
-    expect(formasDe("María Fernanda Guadalupe Quispe Mamani Zu")).toEqual([
-      "M", "María", "María Z.", "María Fernanda Guadalupe Quispe Mamani Zu",
-    ]);
-  });
-  it("una sola palabra: la misma forma en los tres niveles de arriba", () => {
-    expect(formasDe("Álvaro")).toEqual(["Á", "Álvaro", "Álvaro", "Álvaro"]);
-    expect(formasDe("Maximiliano_Alexander_Constantino_Rosario")[3]).toBe("Maximiliano_Alexander_Constantino_Rosario");
-  });
-  it("un emoji delante se queda con el nombre de pila", () => {
-    // El último "apellido" es otro emoji, sin letra: el nivel 3 no inventa una inicial.
-    expect(formasDe("🌸 Ana 🌸")).toEqual(["A", "🌸 Ana", "🌸 Ana", "🌸 Ana 🌸"]);
-    expect(formasDe("👨🏽‍🚀 Jorge Mamani")[1]).toBe("👨🏽‍🚀 Jorge");
-  });
-  it("un número al final es el ordinal de un nombre repetido, no un apellido", () => {
-    expect(formasDe("Valeria Torrez 2")).toEqual(["V", "Valeria", "Valeria T.", "Valeria Torrez 2"]);
-    expect(formasDe("María 2")).toEqual(["M", "María", "María", "María 2"]);
+describe("planNombres: las formas numeradas por nivel", () => {
+  it("el emblema, el nombre y la inicial, el nombre y el primer apellido, y el entero", () => {
+    expect(formasDe("María Fernanda Gutiérrez Villarroel")).toEqual(["M", "María G.", "María Gutiérrez", "María Fernanda Gutiérrez Villarroel", "María G."]);
+    expect(formasDe("Álvaro")).toEqual(["Á", "Álvaro", "Álvaro", "Álvaro", "Álvaro"]);
+    expect(formasDe("")).toEqual(["?", "?", "?", "?", "?"]);
   });
   it("espacios de más y distinta normalización dan lo mismo", () => {
     expect(formasDe("  María   Quispe  ")).toEqual(formasDe("María Quispe"));
-    expect(formasDe("élisa Mamani")[3]).toBe("élisa Mamani");
+    expect(formasDe("e\u0301lisa Mamani")[2]).toBe("élisa Mamani");
   });
-  it("cada forma es un corte por palabras del nombre: nunca la mitad de una palabra ni de un carácter", () => {
-    for (const nombre of FIXTURES) {
-      const ws = palabras(nombre);
-      const [ini, pila, conApellido, completo] = formasDe(nombre);
-      // El nivel 4 es el nombre entero.
-      expect(completo).toBe(ws.join(" "));
-      // La inicial es un carácter entero del nombre (o su mayúscula).
-      expect(grafemas(ini).length).toBe(1);
-      // El nombre de pila son las primeras palabras, completas.
-      expect(ws.join(" ").startsWith(pila)).toBe(true);
-      const palabrasPila = palabras(pila);
-      expect(palabrasPila).toEqual(ws.slice(0, palabrasPila.length));
-      // Con apellido: las palabras de la pila y una inicial con punto, o el nombre entero.
-      if (conApellido !== pila && conApellido !== completo) {
-        expect(conApellido.startsWith(`${pila} `)).toBe(true);
-        expect(conApellido).toMatch(/ \S\.$/u);
-      }
-      // Nada de "…" en ninguna forma.
-      for (const f of [ini, pila, conApellido, completo]) expect(f).not.toContain("…");
+  it("con la lista entera nadie comparte texto en los niveles 2 y 3, ni con 200 iguales", () => {
+    const de60 = Array.from({ length: 60 }, (_, i) => `${SAMPLE[i % SAMPLE.length]}${i >= SAMPLE.length ? ` ${Math.floor(i / SAMPLE.length) + 1}` : ""}`);
+    for (const lista of [de60, Array.from({ length: 200 }, (_, i) => `María Pérez ${i + 1}`)]) {
+      const p = planNombres(lista);
+      for (const nivel of [1, 2]) expect(new Set(p.formas.map((f) => f[nivel])).size).toBe(lista.length);
+    }
+  });
+  it("nombresDelJuego es el nivel 3 de cada uno", () => {
+    expect(nombresDelJuego(["Ana María Pérez", "Wara"])).toEqual(["Ana Pérez", "Wara"]);
+  });
+});
+
+describe("pideCara: lo que no alcanza para saber de quién es va con la cara", () => {
+  const { formas } = planNombres(["María Gutiérrez Villarroel", "María Gutiérrez Vargas", "Maximiliano Santisteban", "Li", "Compañía Distribuidora Pérez y Asociados"]);
+  it("la letra suelta y la forma que otra persona también tiene", () => {
+    expect([pideCara(formas[0]!, "María G."), pideCara(formas[1]!, "María G."), pideCara(formas[2]!, "M"), pideCara(formas[4]!, "Compañía")]).toEqual([true, true, true, true]);
+  });
+  it("con el nombre que la separa, con su inicial propia o con una sola palabra, no hace falta", () => {
+    expect([pideCara(formas[0]!, "María Gutiérrez Villarroel"), pideCara(formas[0]!, "María Gutiérrez\nVillarroel"), pideCara(formas[2]!, "Maximiliano S."), pideCara(formas[3]!, "Li")]).toEqual([false, false, false, false]);
+  });
+  it("con los nombres difíciles, dos que se escriben igual en una caja chica la piden los dos", () => {
+    const dif = planNombres(NOMBRES_DIFICILES.map(([nm]) => nm)).formas;
+    for (const ancho of [6, 9, 12, 16, 20]) {
+      const textos = dif.map((f) => nombreEnCaja(f, nivelDeTodos(dif, ancho * 8, (s) => s.length * 8), ancho * 8, (s) => s.length * 8).texto);
+      textos.forEach((s, i) => {
+        if (textos.some((o, j) => j !== i && o === s)) expect(pideCara(dif[i]!, s), `${s} en ${ancho}`).toBe(true);
+      });
     }
   });
 });
 
-describe("planNombres", () => {
-  it("los nombres repetidos tienen ordinal desde el segundo, en los niveles 3 y 4", () => {
-    const p = planNombres(["Juan Pérez", "Ana Ruiz", "Juan Pérez", "Juan  Pérez"]);
-    expect(p.ordinal).toEqual([1, 1, 2, 3]);
-    expect(p.formas[0]).toEqual(["J", "Juan", "Juan P.", "Juan Pérez"]);
-    expect(p.formas[2]).toEqual(["J", "Juan", "Juan P. (2)", "Juan Pérez (2)"]);
-    expect(p.formas[3]?.[3]).toBe("Juan Pérez (3)");
-    expect(p.formas[1]?.[3]).toBe("Ana Ruiz");
+describe("nombreEnCaja: todos en el mismo nivel, y el larguísimo se acomoda solo", () => {
+  const u = (s: string): number => grafemas(s).length * 8;
+  const formas = planNombres(["María Quispe", "Jorge Mamani", "Ana Vargas", "Maximiliano Santisteban"]).formas;
+  it("el nivel lo decide el nombre típico, no el más largo", () => {
+    expect(nivelDeTodos(formas, 13 * 8, u)).toBe(3);
+    expect(nivelDeTodos(formas, 9 * 8, u)).toBe(2);
+    expect(nivelDeTodos(formas, 3 * 8, u)).toBe(1);
+    // Los que chocan y quedan con una forma larga no mandan a todos a la inicial suelta.
+    const parientes = planNombres(["María Gutiérrez Villarroel", "María Gutiérrez Vargas", "Juan Quispe"]).formas;
+    expect(nivelDeTodos(parientes, 9 * 8, u)).toBe(2);
   });
-  it("la lista de la escena fija de 30 sale sin repetir nombres enteros", () => {
-    const lista = Array.from({ length: 30 }, (_, i) => `${SAMPLE[i % SAMPLE.length]}${i >= SAMPLE.length ? ` ${Math.floor(i / SAMPLE.length) + 1}` : ""}`);
-    const p = planNombres(lista);
-    expect(new Set(p.formas.map((f) => f[3])).size).toBe(30);
+  it("entra en un renglón, achicado, en dos, o baja solo él", () => {
+    expect(nombreEnCaja(formas[0]!, 3, 12 * 8, u)).toEqual({ texto: "María Quispe", escala: 1 });
+    expect(nombreEnCaja(formas[3]!, 3, 13 * 8, u, 0.85, 2)).toEqual({ texto: "Maximiliano\nSantisteban", escala: 1 });
+    expect(nombreEnCaja(formas[3]!, 3, 20 * 8, u, 0.8).escala).toBeCloseTo(20 / 23, 6);
+    expect(nombreEnCaja(formas[3]!, 3, 15 * 8, u)).toEqual({ texto: "Maximiliano S.", escala: 1 });
+    expect(nombreEnCaja(formas[3]!, 3, 5 * 8, u)).toEqual({ texto: "M", escala: 1 });
+  });
+  it("si la forma que lo separa de otro no entra, va con la inicial y su emblema, no con una letra suelta", () => {
+    const [a, b] = planNombres(["María Gutiérrez Villarroel", "María Gutiérrez Vargas"]).formas;
+    expect([a, b].map((f) => nombreEnCaja(f!, 2, 12 * 8, u).texto)).toEqual(["María G.", "María G."]);
+  });
+  it("nunca termina en puntos suspensivos ni pasa del ancho", () => {
+    for (const nombre of [...SAMPLE, ...FIXTURES]) for (const ancho of [8, 24, 48, 64, 96, 200]) for (const r of [1, 2] as const) {
+      const e = nombreEnCaja(formasDe(nombre), 3, ancho, u, 0.8, r);
+      expect(e.texto).not.toContain("…");
+      for (const l of e.texto.split("\n")) expect(u(l) * e.escala).toBeLessThanOrEqual(ancho + 1e-6);
+    }
   });
 });
 
-describe("planNombres: dos personas distintas no escriben lo mismo en el nivel 3", () => {
-  const nivel3 = (p: ReturnType<typeof planNombres>): string[] => p.formas.map((f) => f[2]);
-  it("«Elena Condori» y «Elena Condori 3» ya no son las dos «Elena C.»", () => {
-    const p = planNombres(["Elena Condori", "Jorge Mamani", "Elena Condori 3"]);
-    expect(nivel3(p)).toEqual(["Elena C.", "Jorge M.", "Elena C. 3"]);
-    // Los demás niveles siguen siendo los de siempre.
-    expect(p.formas[0]).toEqual(["E", "Elena", "Elena C.", "Elena Condori"]);
-    expect(p.formas[2]).toEqual(["E", "Elena", "Elena C. 3", "Elena Condori 3"]);
-  });
-  it("«Sofía Aguilar», «Sofía Aguilar 2» y «Sofía Aguilar 3»: cada una con lo suyo", () => {
-    const p = planNombres(["Sofía Aguilar 3", "Sofía Aguilar", "Sofía Aguilar 2"]);
-    expect(nivel3(p)).toEqual(["Sofía A. 3", "Sofía A.", "Sofía A. 2"]);
-  });
-  it("«María Pérez» y «María Paz» se distinguen con las letras del apellido", () => {
-    const p = planNombres(["María Pérez", "María Paz", "Jorge Mamani"]);
-    expect(nivel3(p)).toEqual(["María Pé.", "María Pa.", "Jorge M."]);
-    expect(p.formas[0]?.[3]).toBe("María Pérez");
-    expect(p.formas[1]?.[3]).toBe("María Paz");
-  });
-  it("sube de a una letra hasta distinguirse y, si hace falta, escribe el apellido o el nombre entero", () => {
-    expect(nivel3(planNombres(["Ana Quispe", "Ana Quiroga"]))).toEqual(["Ana Quis.", "Ana Quir."]);
-    // Mismo último apellido: el nivel 3 pasa a ser el nombre entero.
-    expect(nivel3(planNombres(["María Quispe Mamani", "María Soto Mamani"]))).toEqual(["María Quispe Mamani", "María Soto Mamani"]);
-    // Uno es el principio del otro.
-    expect(nivel3(planNombres(["Luis Paz", "Luis Pazos"]))).toEqual(["Luis Paz", "Luis Pazo."]);
-  });
-  it("un nombre repetido sigue con su ordinal, también cuando además choca con otro", () => {
-    const p = planNombres(["María Pérez", "María Paz", "María Pérez"]);
-    expect(nivel3(p)).toEqual(["María Pé.", "María Pa.", "María Pé. (2)"]);
-    expect(p.formas[2]?.[3]).toBe("María Pérez (2)");
-  });
-  it("un nombre de una sola palabra y el mismo con un número se distinguen", () => {
-    expect(nivel3(planNombres(["Elena", "Elena 3"]))).toEqual(["Elena", "Elena 3"]);
-  });
-  it("con 60 personas armadas como las del auditor (los 18 de la escena fija repetidos con un número) nadie comparte el nivel 3", () => {
-    const lista = Array.from({ length: 60 }, (_, i) => `${SAMPLE[i % SAMPLE.length]}${i >= SAMPLE.length ? ` ${Math.floor(i / SAMPLE.length) + 1}` : ""}`);
-    const p = planNombres(lista);
-    expect(new Set(nivel3(p).map((x) => x.toLocaleLowerCase("es"))).size).toBe(60);
-    const e = lista.indexOf("Elena Condori 3");
-    expect(p.formas[e]?.[2]).toBe("Elena C. 3");
-    expect(p.formas[lista.indexOf("Elena Condori")]?.[2]).toBe("Elena C.");
-    expect(p.formas[lista.indexOf("Sofía Aguilar 3")]?.[2]).toBe("Sofía A. 3");
-  });
-  it("una lista de 60 sin choques sale exactamente igual que antes: la forma de cada nombre, sola", () => {
-    const pilas = ["María", "Jorge", "Lucía", "Carlos", "Ana", "Diego", "Elena", "Pablo", "Sofía", "Rodrigo", "Valeria", "Miguel"];
-    const apellidos = ["Quispe", "Mamani", "Flores", "Choque", "Vargas"];
-    const lista = Array.from({ length: 60 }, (_, i) => `${pilas[i % 12]} ${apellidos[Math.floor(i / 12)]}`);
-    const p = planNombres(lista);
-    expect(new Set(lista).size).toBe(60);
-    expect(p.formas).toEqual(lista.map((nm) => formasDe(nm)));
-    expect(p.ordinal).toEqual(lista.map(() => 1));
-    // Y la de la escena fija, que no tiene choques.
-    expect(planNombres(SAMPLE).formas).toEqual(SAMPLE.map((nm) => formasDe(nm)));
-  });
-  it("no cambia con el orden de la lista (sale de los nombres, no de quién gana)", () => {
-    const lista = ["Elena Condori", "María Pérez", "Elena Condori 3", "María Paz", "Jorge Mamani"];
-    const a = planNombres(lista);
-    const b = planNombres([...lista].reverse());
-    lista.forEach((_, i) => expect(a.formas[i]).toEqual(b.formas[lista.length - 1 - i]));
-  });
-  it("con 200 personas que comparten nombre de pila y apellido termina y nadie queda igual", () => {
-    const lista = Array.from({ length: 200 }, (_, i) => `María Pérez ${i + 1}`);
-    const p = planNombres(lista);
-    expect(new Set(nivel3(p)).size).toBe(200);
+describe("un renglón no termina en «de», «la» ni «y»", () => {
+  const u = (s: string): number => grafemas(s).length * 8;
+  it("ni al partir en dos ni al partir en varios", () => {
+    expect(ajustar("Juan de la Vega", 11 * 8, u).lineas).toEqual(["Juan", "de la Vega"]);
+    expect(envolver("María Fernández de Córdova y Villarroel", 18 * 8, u)).toEqual(["María Fernández", "de Córdova", "y Villarroel"]);
+    // Con una caja más angosta que el apellido entero no hay otra: se parte donde se pueda.
+    expect(envolver("Ana de la Vega", 5 * 8, u).join(" ")).toBe("Ana de la Vega");
   });
 });
 
@@ -194,57 +146,22 @@ describe("nivelPorCantidad y nivelBase", () => {
     expect(nivelPorCantidad(13)).toBe(2);
     expect(nivelPorCantidad(12)).toBe(3);
     expect(nivelPorCantidad(9)).toBe(3);
-    expect(nivelPorCantidad(8)).toBe(4);
-    expect(nivelPorCantidad(1)).toBe(4);
+    expect(nivelPorCantidad(1)).toBe(3);
   });
-  it("el lugar manda: un celular no llega al nombre entero con los mismos que un proyector", () => {
+  it("el lugar manda: un celular no llega al apellido con los mismos que un proyector", () => {
     const anchos: Record<Nivel, number> = { 1: 20, 2: 60, 3: 90, 4: 130 };
     const ancho = (n: Nivel): number => anchos[n];
-    expect(nivelQueCabe(500, ancho)).toBe(4);
+    expect(nivelQueCabe(500, ancho)).toBe(3);
     expect(nivelQueCabe(100, ancho)).toBe(3);
     expect(nivelQueCabe(70, ancho)).toBe(2);
     expect(nivelQueCabe(10, ancho)).toBe(1);
-    expect(nivelBase(6, 500, ancho)).toBe(4);
+    expect(nivelBase(6, 500, ancho)).toBe(3);
     expect(nivelBase(6, 70, ancho)).toBe(2);
     expect(nivelBase(30, 500, ancho)).toBe(1);
   });
   it("la mediana no la mueve un nombre larguísimo", () => {
     expect(mediana([60, 62, 64, 66, 400])).toBe(64);
     expect(mediana([])).toBe(0);
-  });
-});
-
-describe("nivelesDe: los que siguen suben juntos; los que se confunden, un poco más", () => {
-  const lista = ["María Quispe", "María Mendoza", "Jorge Mamani", "Lucía Flores", "Ana Vargas", "María Quispe", "Óscar Limachi"];
-  const plan = planNombres(lista);
-  const todos = lista.map((_, i) => i);
-  it("sin choques todos quedan en el nivel base", () => {
-    const sin = [2, 3, 4, 6];
-    expect(nivelesDe(plan, sin, 2)).toEqual([2, 2, 2, 2]);
-    expect(nivelesDe(plan, sin, 4)).toEqual([4, 4, 4, 4]);
-  });
-  it("el nivel 1 no separa a nadie: la inicial se repite y el emblema los distingue", () => {
-    expect(nivelesDe(plan, todos, 1)).toEqual([1, 1, 1, 1, 1, 1, 1]);
-  });
-  it("tres María en el nivel 2 suben hasta distinguirse", () => {
-    const n = nivelesDe(plan, todos, 2);
-    // "María" x3 sube a "María Q.", "María M." y "María Q. (2)": con el ordinal ya se distinguen.
-    expect(n[0]).toBe(3);
-    expect(n[5]).toBe(3);
-    expect(n[1]).toBe(3);
-    expect(n[2]).toBe(2);
-    expect(n[3]).toBe(2);
-    expect(n[4]).toBe(2);
-    expect(n[6]).toBe(2);
-    // El texto que queda en pantalla es único entre los que están a la vez.
-    const textos = todos.map((p, k) => (plan.formas[p] as readonly string[])[(n[k] as number) - 1]);
-    const iguales = textos.filter((x, i) => textos.indexOf(x) !== i);
-    expect(iguales).toEqual([]);
-  });
-  it("es una función de quiénes siguen y del nivel: el orden de la lista y el ganador no cambian nada", () => {
-    const a = nivelesDe(plan, [0, 1, 2, 3], 2);
-    const b = nivelesDe(plan, [3, 2, 1, 0], 2);
-    expect(a).toEqual([b[3], b[2], b[1], b[0]]);
   });
 });
 
@@ -429,29 +346,16 @@ describe("ajustarEnRenglones: el nombre del cartel entero, en los renglones que 
   });
 });
 
-describe("formaQueEntra: la letra no se achica, se muestra menos del nombre", () => {
-  it("el nombre entero si entra, y si no el más largo que sí entra, siempre por palabras", () => {
-    const u = (s: string): number => grafemas(s).length * 8;
-    expect(formaQueEntra("María Quispe", 12 * 8, u)).toBe("María Quispe");
-    expect(formaQueEntra("María Quispe", 11 * 8, u)).toBe("María Q.");
-    expect(formaQueEntra("María Quispe", 7 * 8, u)).toBe("María");
-    expect(formaQueEntra("María Quispe", 3 * 8, u)).toBe("M");
-    // Un solo nombre de pila largo: la inicial, nunca la mitad del nombre ni "…".
-    expect(formaQueEntra("Maximiliano", 5 * 8, u)).toBe("M");
-    expect(formaQueEntra("Maximiliano", 11 * 8, u)).toBe("Maximiliano");
-  });
-  it("nunca devuelve un texto más ancho que la caja salvo la inicial, y nunca termina en puntos suspensivos", () => {
-    const u = (s: string): number => grafemas(s).length * 8;
-    for (const nombre of [...SAMPLE, ...FIXTURES]) {
-      for (const ancho of [8, 24, 48, 64, 96, 200]) {
-        const f = formaQueEntra(nombre, ancho, u);
-        expect(f.endsWith("…")).toBe(false);
-        if (f !== inicialDe(nombre)) expect(u(f)).toBeLessThanOrEqual(ancho);
-      }
-    }
-  });
-  it("es una de las formas del nombre", () => {
-    for (const nombre of SAMPLE) expect(formasDe(nombre)).toContain(formaQueEntra(nombre, 80, medir));
+describe("una sola función acorta los nombres", () => {
+  it("ningún juego corta un texto y le pone puntos suspensivos", () => {
+    const raiz = new URL(".", import.meta.url);
+    const archivos = readdirSync(raiz, { recursive: true, encoding: "utf8" }).filter((a) => a.endsWith(".ts") && !a.endsWith(".test.ts"));
+    expect(archivos.length).toBeGreaterThan(100);
+    const cortan = archivos.filter((a) => {
+      const codigo = readFileSync(new URL(a.replaceAll("\\", "/"), raiz), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/gu, "");
+      return /\}…`|["'`]…["'`]/u.test(codigo);
+    });
+    expect(cortan).toEqual([]);
   });
 });
 
@@ -460,7 +364,7 @@ describe("determinismo", () => {
     const espia = vi.spyOn(Math, "random");
     const lista = [...FIXTURES, ...SAMPLE];
     const plan = planNombres(lista);
-    nivelesDe(plan, lista.map((_, i) => i), 2);
+    nivelDeTodos(plan.formas, 90, medir);
     for (const nombre of lista) ajustar(nombre, 150, medir);
     expect(espia).not.toHaveBeenCalled();
     espia.mockRestore();

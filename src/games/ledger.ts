@@ -1,7 +1,8 @@
 import { T, getLang, t } from "../i18n";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { drawAvatar, paceFactor, setGameLength, type Beacon } from "../state";
-import { INK, WINNER_HOLD, chrome, clamp, ease, mount, drawWinnerPlate, flashScreen, markPlate, shorten, winnerNames, winnersLabel } from "./overlay";
+import { INK, WINNER_HOLD, chrome, clamp, ease, mount, drawWinnerPlate, flashScreen, markPlate, winnerNames, winnersLabel } from "./overlay";
+import { ajustarEnRenglones, nombreEnCaja, planNombres, type Formas } from "./nombres";
 import { writeStory } from "./drama";
 
 /**
@@ -91,6 +92,8 @@ export function ledgerClose(
   // La animación se centra en el primero; el cartel y el narrador cantan
   // a todos. Con tres premios sorteados, la sala tiene que oír tres nombres.
   const winnerIdx = winners[0] ?? 0;
+  /** Cómo se llama cada uno en las tarjetas y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const formas = planNombres(names).formas;
   const st = mount(beacon, done, () => skip());
   if (!st) {
     done();
@@ -122,19 +125,6 @@ export function ledgerClose(
     WINNER_HOLD,
   );
 
-
-  /**
-   * Recorta el nombre a lo que entra.
-   *
-   * Por el medio, no por el final: dos personas con el mismo nombre de pila y
-   * distinto apellido tienen que seguir viéndose distintas.
-   */
-  function fit(name: string, room: number): string {
-    if (c.measureText(name).width <= room) return name;
-    let cut = name.length;
-    while (cut > 4 && c.measureText(shorten(name, cut)).width > room) cut--;
-    return shorten(name, cut);
-  }
 
   let phase: Phase = "fall";
   let tPhase = 0;
@@ -367,7 +357,7 @@ export function ledgerClose(
         if (dir === "top" ? sweepY >= cy : sweepY <= cy) {
           saidSusto = true;
           win.susto = 1;
-          say(T[getLang()].cLedgerClose(names[winnerIdx] ?? ""), 0.75);
+          say(T[getLang()].cLedgerClose(formas[winnerIdx]?.[2] ?? ""), 0.75);
           beep(note(1), 0.1, "square", 0.05);
           setTimeout(() => beep(note(0), 0.14, "sine", 0.045), 90);
         }
@@ -401,10 +391,10 @@ export function ledgerClose(
       const dudaDesde = stampAt(losers.length - 1) - DUDA;
       if (duda && !saidDuda && tPhase >= dudaDesde) {
         saidDuda = true;
-        say(T[getLang()].cLedgerHover(names[winnerIdx] ?? ""), 0.85);
+        say(T[getLang()].cLedgerHover(formas[winnerIdx]?.[2] ?? ""), 0.85);
       }
       while (stampI < losers.length && tPhase >= stampAt(stampI)) {
-        if (duda && stampI === losers.length - 1) say(T[getLang()].cLedgerNope((losers[stampI] as Card) ? names[(losers[stampI] as Card).idx] ?? "" : ""), 0.9);
+        if (duda && stampI === losers.length - 1) say(T[getLang()].cLedgerNope((losers[stampI] as Card) ? formas[(losers[stampI] as Card).idx]?.[2] ?? "" : ""), 0.9);
         const q = losers[stampI] as Card;
         q.stamp = 0.001;
         // 140 Hz es un do sostenido fuera de escala, y además era el golpe más
@@ -499,7 +489,6 @@ export function ledgerClose(
     if (w > 110 * k) {
       const av = Math.min(h * 0.62, 24 * k);
       drawAvatar(c, names[q.idx] ?? "", q.x + 16 * k, q.y + (h - av) / 2, av);
-      const name = names[q.idx] ?? "";
       const tx = q.x + 16 * k + av + 8 * k;
       const room = q.x + w - 12 * k - tx;
       // El tercer tope es por el sitio que queda para el nombre. Sin él la
@@ -509,7 +498,7 @@ export function ledgerClose(
       c.textAlign = "left";
       c.textBaseline = "middle";
       c.fillStyle = dark ? "#f6efe2" : INK;
-      c.fillText(fit(name, room), tx, q.y + h / 2);
+      c.fillText(nombreEnCaja(formas[q.idx] as Formas, 3, room, (s) => c.measureText(s).width).texto, tx, q.y + h / 2, room);
       c.textBaseline = "alphabetic";
     } else {
       c.fillStyle = dark ? "rgba(246,239,226,0.32)" : "rgba(25,25,25,0.22)";
@@ -649,12 +638,16 @@ export function ledgerClose(
     const name = names[winnerIdx] ?? "";
     const av = ch * 0.62;
     drawAvatar(c, name, cx + 20 * k, cy + (ch - av) / 2, av);
-    c.font = `900 ${Math.min(52 * k, ch * 0.5)}px system-ui, sans-serif`;
+    const letra = Math.min(52 * k, ch * 0.5);
+    c.font = `900 ${letra}px system-ui, sans-serif`;
     c.textAlign = "left";
     c.textBaseline = "middle";
     c.fillStyle = INK;
     const tx = cx + 20 * k + av + 14 * k;
-    c.fillText(fit(name, cx + cw - 20 * k - tx), tx, cy + ch / 2);
+    // El nombre de quien gana va entero: en dos renglones si hace falta, y a la letra que entre.
+    const a = ajustarEnRenglones(name, cx + cw - 20 * k - tx, (s) => c.measureText(s).width, 0.45, 2);
+    c.font = `900 ${letra * a.escala}px system-ui, sans-serif`;
+    a.lineas.forEach((l, i) => c.fillText(l, tx, cy + ch / 2 + (i - (a.lineas.length - 1) / 2) * letra * a.escala * 1.08, cx + cw - 20 * k - tx));
     c.textBaseline = "alphabetic";
 
     const label = t("cLedgerOk");

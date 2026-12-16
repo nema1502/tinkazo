@@ -4,8 +4,8 @@ import { crearGuion, validarGuion } from "../pixi/kit/guion";
 import { problemasDeMarcador } from "../pixi/kit/marcador";
 import { problemasDeRespuestas } from "../pixi/kit/respuestas";
 import { segundosDe } from "../../duraciones";
-import { formasDe } from "../nombres";
-import { planCarrera, corto, alfabetico, duracionNominal, AVISO_PIEDRAS, AVISO_REMOLINO, AVISO_VALLA, CINTA_SIN_SENALAR, FINALISTAS, FIJOS, TARJETA, T_VUELO, type Datos } from "./carrera-show";
+import { nombresDelJuego } from "../nombres";
+import { planCarrera, alfabetico, duracionNominal, AVISO_PIEDRAS, AVISO_REMOLINO, AVISO_VALLA, CINTA_SIN_SENALAR, FINALISTAS, FIJOS, TARJETA, T_VUELO, type Datos } from "./carrera-show";
 import { ctxDe } from "./carrera-prueba";
 import { TEXTOS_CARRERA } from "./carrera-textos";
 import { ESP_MIN } from "./carrera-tiempos";
@@ -82,20 +82,9 @@ describe("la carrera: el plan es puro y cumple la regla del niño", () => {
     }
   });
 
-  it("los nombres cortos son de dos palabras como mucho y alfabético ignora tildes", () => {
-    // El mismo corto que escribe la ficha de la llama (nombres.ts, nivel 3): la inicial del ÚLTIMO apellido.
-    expect(corto("María Fernanda Quispe")).toBe("María Q.");
-    expect(corto("María Quispe Mamani")).toBe("María M.");
-    expect(corto("María Fernanda Guadalupe Quispe Mamani Zu")).toBe("María Z.");
-    expect(corto("Valeria Torrez 2")).toBe("Valeria T.");
-    expect(corto("Ana")).toBe("Ana");
-    expect(corto("  ")).toBe("");
-    // Dos palabras como mucho, también con un emoji delante.
-    expect(corto("🌸 Ana Mamani").split(" ")).toHaveLength(2);
-    for (const nm of ["María Quispe Mamani", "Jorge Mamani", "Álvaro Toledo Paz", "Óscar Limachi Condori Apaza", "Ana"]) {
-      expect(corto(nm), nm).toBe(formasDe(nm)[2]);
-      expect(corto(nm).split(" ").length, nm).toBeLessThanOrEqual(2);
-    }
+  it("el relator llama a cada una como corre (el nombre y el primer apellido, ya separadas en la lista), y alfabético ignora tildes", () => {
+    const ctx = { ...ctxDe(3, 1), nombres: ["María Fernanda Gutiérrez Villarroel", "María Elena Gutiérrez Peredo", "Juan Quispe Mamani"] };
+    expect(planCarrera(ctx).datos.cortos).toEqual(["María Gutiérrez V.", "María Gutiérrez P.", "Juan Quispe"]);
     const n = ["Óscar", "Ana", "álvaro", "Beatriz"];
     expect(alfabetico(n, [0, 1, 2, 3]).map((i) => n[i])).toEqual(["álvaro", "Ana", "Beatriz", "Óscar"]);
   });
@@ -122,15 +111,15 @@ describe("la carrera: el plan es puro y cumple la regla del niño", () => {
         const plan = planCarrera(ctx);
         const d = plan.datos;
         const gritan = TEXTOS_CARRERA.es.carHinchada as (n: string) => string;
-        const hinchadas = ctx.nombres.map((nm) => gritan(corto(nm)));
+        const hinchadas = d.cortos.map((nm) => gritan(nm));
         const deObstaculo = new Set<string>();
         for (const o of d.final.obstaculos ?? []) {
-          if (o.tipo === "piedras") deObstaculo.add((TEXTOS_CARRERA.es.carCuidadoPiedras as (n: string) => string)(corto(ctx.nombres[d.lanes[o.carriles[0] as number] as number] as string)));
-          if (o.tipo === "escupida") deObstaculo.add((TEXTOS_CARRERA.es.carEscupen as (n: string) => string)(corto(ctx.nombres[d.lanes[o.carriles[0] as number] as number] as string)));
-          if (o.tipo === "salto") for (const m of o.malas) deObstaculo.add((TEXTOS_CARRERA.es.carTumbaValla as (n: string) => string)(corto(ctx.nombres[d.lanes[m] as number] as string)));
+          if (o.tipo === "piedras") deObstaculo.add((TEXTOS_CARRERA.es.carCuidadoPiedras as (n: string) => string)((d.cortos[d.lanes[o.carriles[0] as number] as number] as string)));
+          if (o.tipo === "escupida") deObstaculo.add((TEXTOS_CARRERA.es.carEscupen as (n: string) => string)((d.cortos[d.lanes[o.carriles[0] as number] as number] as string)));
+          if (o.tipo === "salto") for (const m of o.malas) deObstaculo.add((TEXTOS_CARRERA.es.carTumbaValla as (n: string) => string)((d.cortos[d.lanes[m] as number] as string)));
         }
         const enLaFinal = plan.guion.filter((l) => l.texto !== undefined && l.t >= d.tAbre - 1e-9).map((l) => (typeof l.texto === "function" ? l.texto() : (l.texto as string)));
-        const nombran = enLaFinal.filter((t) => ctx.nombres.some((nm) => t.includes(corto(nm))));
+        const nombran = enLaFinal.filter((t) => d.cortos.some((nm) => t.includes(nm)));
         for (const t of nombran) expect(hinchadas.includes(t) || deObstaculo.has(t), `n=${n} s=${s}: "${t}"`).toBe(true);
         // La tribuna: hasta cuatro, de a una, y todas distintas.
         const deLaTribuna = nombran.filter((t) => hinchadas.includes(t));
@@ -148,7 +137,7 @@ describe("la carrera: el plan es puro y cumple la regla del niño", () => {
           const plan = planCarrera(ctx, { nueva });
           const T = plan.datos.tCrown;
           const desde = T - CINTA_SIN_SENALAR;
-          const cortos = ctx.nombres.map((nm) => corto(nm));
+          const cortos = plan.datos.cortos;
           const nombra = (x: string): boolean => cortos.some((c) => x.includes(c));
           const caso = `${nueva ? "nueva" : "de siempre"}, n=${n} s=${s}`;
           for (const l of plan.guion) {
@@ -183,7 +172,7 @@ describe("la carrera: el plan es puro y cumple la regla del niño", () => {
         expect(d.tandas.length, `n=${n} s=${s}`).toBeGreaterThan(0);
         const ultimaSalida = Math.max(...d.tandas.flatMap((tn) => tn.salidas));
         expect(ultimaSalida + MARCA_PORTON, `n=${n} s=${s}: la marca del portón se apaga antes de abrir la final`).toBeLessThanOrEqual(d.tAbre);
-        const nombres = ctx.nombres.map((nm) => corto(nm));
+        const nombres = d.cortos;
         for (const l of plan.guion) {
           if (l.texto === undefined) continue;
           const texto = typeof l.texto === "function" ? l.texto() : (l.texto as string);
@@ -203,13 +192,13 @@ describe("la carrera: el plan es puro y cumple la regla del niño", () => {
       const plan = planCarrera(ctx);
       const d = plan.datos;
       const textos = plan.guion.filter((l) => l.texto !== undefined && l.t >= d.tAbre - 1e-9).map((l) => (typeof l.texto === "function" ? l.texto() : (l.texto as string)));
-      const nombradas = d.lanes.filter((i) => textos.some((t) => t.includes(corto(ctx.nombres[i] as string))));
+      const nombradas = d.lanes.filter((i) => textos.some((t) => t.includes((d.cortos[i] as string))));
       const k = nombradas.length;
       esperada += k / FINALISTAS;
       varianza += (k / FINALISTAS) * (1 - k / FINALISTAS);
       if (nombradas.includes(d.campeona)) ganadoraNombrada++;
       // En el orden en que se dicen.
-      const orden = textos.map((t) => d.lanes.find((i) => t.includes(corto(ctx.nombres[i] as string)))).filter((i): i is number => i !== undefined);
+      const orden = textos.map((t) => d.lanes.find((i) => t.includes((d.cortos[i] as string)))).filter((i): i is number => i !== undefined);
       if (orden.length) {
         hayPrimera++;
         if (orden[0] === d.campeona) primeraEsGanadora++;
@@ -416,7 +405,7 @@ describe("el relator nombra a quien le pasa un obstáculo", () => {
         const plan = planCarrera(ctx);
         const d = plan.datos;
         const lineas = lineasDe(plan);
-        const nombreDe = (persona: number): string => corto(ctx.nombres[persona] as string);
+        const nombreDe = (persona: number): string => (d.cortos[persona] as string);
         for (const o of d.final.obstaculos ?? []) {
           if (o.tipo === "piedras") {
             const quien = d.lanes[o.carriles[0] as number] as number;
