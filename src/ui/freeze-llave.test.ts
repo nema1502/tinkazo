@@ -10,24 +10,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const conLlave = vi.fn();
-  return {
+  const h = {
     sinGrabar: false,
+    /** Quién pidió el sello, si ya no es quien está adentro. */
+    quien: undefined as string | undefined,
     sesion: { address: "GSESION", label: "Google" } as { address: string; label: string } | null,
     remember: vi.fn(),
     recordarPremio: vi.fn(),
     sealOnChain: vi.fn(),
+    esperar: vi.fn(),
     conLlave,
     /** La llave del botón: el toque sella enseguida, con la cuenta de este aparato (una C) como organizadora en el contrato. */
     moduloDeLaLlave: () => ({
       caminoDelBoton: () => false,
       pintarElBoton: () => undefined,
+      esperarElToque: (seguir: () => void) => h.esperar(seguir),
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
         conLlave();
-        p.alQuedarSellada({ names: ["Ana", "Beto"], hash: "07".repeat(32), prize: "Una mochila", numWinners: 1, round: 123, ts: 1_800_000_000, raffleId: 42n, sealTx: "ab".repeat(32), organizador: "CLLAVEDEESTEAPARATO" });
+        p.alQuedarSellada({ ...(h.quien ? { quien: h.quien } : {}), names: ["Ana", "Beto"], hash: "07".repeat(32), prize: "Una mochila", numWinners: 1, round: 123, ts: 1_800_000_000, raffleId: 42n, sealTx: "ab".repeat(32), cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" });
         return Promise.resolve();
       },
     }),
   };
+  return h;
 });
 
 vi.mock("../stellar/config", async (orig) => {
@@ -117,12 +122,14 @@ async function sellarConLaLlave(): Promise<void> {
 beforeEach(() => {
   vi.resetModules();
   h.sinGrabar = false;
+  h.quien = undefined;
   h.sesion = { address: "GSESION", label: "Google" };
   h.remember.mockReset();
   h.recordarPremio.mockReset();
   h.sealOnChain.mockReset();
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
   h.conLlave.mockReset();
+  h.esperar.mockReset();
   localStorage.clear();
   armarPagina();
   vi.stubEnv("VITE_LLAVE", "1");
@@ -136,8 +143,14 @@ describe("la lista sellada con la llave", () => {
   it("se anota en Mis sorteos a nombre de la sesión, como todo sello, con su número y su contrato", async () => {
     await sellarConLaLlave();
     expect(h.remember).toHaveBeenCalledTimes(1);
-    expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ organizer: "GSESION", id: "42", contract: "CREAL", listHash: "07".repeat(32), round: 123, names: ["Ana", "Beto"] });
+    expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ organizer: "GSESION", id: "42", contract: "CREAL", listHash: "07".repeat(32), round: 123, names: ["Ana", "Beto"], llave: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" });
     expect(h.recordarPremio).toHaveBeenCalledWith("Una mochila");
+  });
+
+  it("si mientras se mandaba entró otra persona, queda a nombre de quien lo pidió", async () => {
+    h.quien = "GOTRA";
+    await sellarConLaLlave();
+    expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ organizer: "GOTRA", id: "42" });
   });
 
   it("suelta la traba de la cantidad de ganadoras de una campaña, como el final del sello de hoy", async () => {
@@ -209,6 +222,8 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
   const filaDelSello = (huella: string, desde: number): Record<string, unknown> => ({ cuenta: C_DE_PRUEBA, huella, cantidad: 2, ganadores: 1, meta: "Una mochila", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde });
   const estado = (): string => document.getElementById("seal-status")?.textContent ?? "";
   const boton = (): string => document.getElementById("btn-freeze")?.textContent ?? "";
+  /** La línea pegada al botón de un toque que espera. */
+  const linea = (): string => document.getElementById("llave-espera")?.textContent ?? "";
 
   afterEach(() => {
     vi.useRealTimers();
@@ -219,16 +234,20 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
 
   it("con una cuenta de sellar de la llave en este aparato, un toque apurado no sella con la cuenta del proveedor: espera, y el siguiente sigue con la llave", async () => {
     const { claveDe } = await import("../llave/estado");
-    localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA }]));
+    const { marcaPara } = await import("../llave/dueno");
+    localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA, dueno: marcaPara("GSESION") }]));
     const { freeze } = await import("./freeze");
     // Lo de la llave del botón todavía no bajó (ninguna pintada antes del toque).
     await freeze().catch(() => undefined);
     expect(h.sealOnChain).not.toHaveBeenCalled();
     expect(h.conLlave).not.toHaveBeenCalled();
     expect(boton()).toBe("Revisando…");
-    // Bajó: el botón vuelve, y el toque siguiente sigue con la llave.
+    // El toque no queda mudo: la línea dice qué está pasando.
+    expect(linea()).toBe("Preparando tu desbloqueo. Un momento…");
+    // Bajó: el botón vuelve, la llave se queda con ese toque para seguirlo, y uno nuevo sigue con la llave.
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
     expect(boton()).not.toBe("Revisando…");
+    expect(h.esperar).toHaveBeenCalledTimes(1);
     await freeze().catch(() => undefined);
     expect(h.conLlave).toHaveBeenCalledTimes(1);
     expect(h.sealOnChain).not.toHaveBeenCalled();
@@ -239,7 +258,8 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     // La conexión se colgó: lo de la llave del botón no baja nunca.
     vi.doMock("./llave-sello", () => new Promise(() => undefined));
     const { claveDe } = await import("../llave/estado");
-    localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA }]));
+    const { marcaPara } = await import("../llave/dueno");
+    localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA, dueno: marcaPara("GSESION") }]));
     const { freeze } = await import("./freeze");
     void freeze().catch(() => undefined);
     await vi.advanceTimersByTimeAsync(0);
@@ -247,9 +267,27 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     expect(h.sealOnChain).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(10_010);
     expect(boton()).not.toBe("Revisando…");
+    // Se pasa a la forma de siempre, y lo dice.
+    expect(linea()).toBe("No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.");
     vi.useRealTimers();
     await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
+    expect(linea()).toBe("");
+  });
+
+  it("con la cuenta de sellar de otra persona en este aparato, sella como siempre: ni espera ni usa esa cuenta", async () => {
+    const { claveDe } = await import("../llave/estado");
+    const { marcaPara } = await import("../llave/dueno");
+    for (const dueno of [marcaPara("GOTRAPERSONA"), undefined]) {
+      localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA, dueno }]));
+      h.sealOnChain.mockClear();
+      vi.resetModules();
+      armarPagina();
+      const { freeze } = await import("./freeze");
+      await freeze().catch(() => undefined);
+      expect(h.sealOnChain, String(dueno)).toHaveBeenCalledTimes(1);
+      expect(h.conLlave).not.toHaveBeenCalled();
+    }
   });
 
   it("con algo sin resolver, si lo de la llave del botón llega después del tope, la línea de que todavía no se sabe se va", async () => {

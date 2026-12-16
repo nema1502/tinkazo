@@ -1,18 +1,27 @@
 /**
- * Lo que la llave dejó en el almacén y se lee sin el módulo de la llave (paquete F, vueltas 2 a 4 de la revisión). Archivo chico
- * y sin dependencias, en la puerta: lo lee también el botón de sellar (`src/ui/llave-sello.ts`).
+ * Lo que la llave dejó en el almacén y se lee sin el módulo de la llave (paquete F, vueltas 2 a 4 de la revisión). Archivo chico,
+ * en la puerta, que solo importa `dueno.ts`: lo lee también el botón de sellar (`src/ui/llave-sello.ts`).
+ *
+ * En un navegador que usan varias personas, cada una ve solo lo suyo: todo lo que se pregunta acá recibe a la persona que está
+ * adentro (la dirección de su sesión) y mira la marca de cada cosa guardada (`dueno.ts`). Una cuenta de sellar sin marca, de antes
+ * de que existiera, no es de nadie. Un sello sin resolver sin marca sí cuenta, para no sellar dos veces la misma lista.
  *
  * - Lo que quedó sin resolver de una lista: un sello guardado que pudo haber salido (`pendiente.ts`) o una marca de que alguna
  *   pestaña lo está firmando. Las filas se validan acá con las mismas reglas con que las lee el módulo (`esFilaDePendiente` y
  *   `esFilaDeMarca`, que usa también `pendiente.ts`): una fila que el módulo no tomaría no traba la lista ni salta las guardas
  *   del sello. `src/ui/freeze.ts` lo pregunta con `hayAlgoSinResolver` antes de cualquier camino que selle.
- * - Los sorteos que se sellaron con la llave en este navegador (`anotarSelladoConLlave`): el sorteo de una lista sellada así no
- *   pasa por las compuertas de la cuenta del proveedor (`src/ui/draw.ts`) y lo graba solo el servicio (`src/ui/grabar-sorteo.ts`).
- * - Si este aparato guarda una cuenta de sellar (`hayCuentaGuardada`), para no bajar lo de la llave cuando no hace falta.
+ * - Los sorteos que se sellaron con la llave (`seSelloConLaLlave`): los que se anotaron en este navegador al sellar
+ *   (`anotarSelladoConLlave`) y los que Mis sorteos sabe que son de una cuenta de sellar. El sorteo de una lista sellada así no pasa
+ *   por las compuertas de la cuenta del proveedor (`src/ui/draw.ts`) y lo graba solo el servicio (`src/ui/grabar-sorteo.ts`).
+ * - Si este aparato guarda una cuenta de sellar de quien está adentro (`hayCuentaGuardada`), para no bajar lo de la llave cuando no
+ *   hace falta.
+ * - Las cuentas de sellar que se sabe que son de cada persona (`anotarMisCuentas` y `misCuentas`), también las de sus otros
+ *   aparatos: con ellas Mis sorteos le pregunta a la cadena (`src/ui/llave-historia.ts`).
  *
  * `freeze.ts`, `draw.ts`, `grabar-sorteo.ts` y `account.ts` lo importan fijo y lo usan solo detrás del literal de la bandera: viaja
  * con ellos, así que no hay nada que esperar a que baje, y apagada, como acá nada corre al cargar, el armado no lo lleva.
  */
+import { esDe, esDeOtra, esMarca, marcaPara } from "./dueno";
 
 /**
  * Cuánto vive un sello guardado que pudo haber salido: más que las 24 horas en que el portero decide un sello ajeno sin número
@@ -35,6 +44,10 @@ export const CLAVE_DE_LA_PESTANA = "tinkazo.llave.pestana";
 
 /** Las cuentas de sellar de este aparato: la clave de `claveDe` en `estado.ts` (`sin-resolver.test.ts` las ata). */
 export const claveDeLasCuentas = (red: string): string => `tinkazo.llave.${red}.cuentas`;
+/** Las cuentas de sellar que se sabe que son de cada persona de este navegador, con las de sus otros aparatos. */
+export const claveDeMisCuentas = (red: string): string => `tinkazo.llave.${red}.mis-cuentas`;
+/** Mis sorteos de este navegador: la clave de `history.ts` (`sin-resolver.test.ts` las ata). */
+export const claveDeMisSorteos = (red: string): string => `tinkazo.history.${red}`;
 
 /** Lo mínimo de un almacén: el del navegador, o uno de mentira en las pruebas. */
 interface SoloLeer {
@@ -141,24 +154,64 @@ export function pestanaGuardada(pestana: SoloLeer | null): string | null {
 /**
  * Si de esta lista (por su huella) quedó algo de la llave sin resolver: un sello guardado vivo, de cualquier cuenta, o una
  * marca de firmando viva de otra pestaña (la de esta pestaña, `miPestana`, no cuenta: la deja una recarga en medio del
- * desbloqueo, y el módulo la suelta al volver). Solo las filas que el módulo toma: una fila rara no traba nada. Nunca lanza: sin
+ * desbloqueo, y el módulo la suelta al volver). Solo las filas que el módulo toma: una fila rara no traba nada. Lo que dejó otra
+ * persona en este navegador (`persona` es la que está adentro) no cuenta: es su sello, y solo ella lo sigue. Nunca lanza: sin
  * almacén no hay nada.
  */
-export function hayAlgoSinResolver(red: string, huella: string, ahora: number, almacen: SoloLeer | null, miPestana: string | null = null): boolean {
-  const pendiente = filas(almacen, claveDelPendiente(red)).some((x) => esFilaDePendiente(x) && x.huella === huella && vivo(x.desde, ahora, VIDA_DEL_PENDIENTE_MS));
+export function hayAlgoSinResolver(red: string, huella: string, ahora: number, almacen: SoloLeer | null, miPestana: string | null = null, persona: string | null = null): boolean {
+  const pendiente = filas(almacen, claveDelPendiente(red)).some((x) => esFilaDePendiente(x) && x.huella === huella && vivo(x.desde, ahora, VIDA_DEL_PENDIENTE_MS) && !esDeOtra(x.dueno, persona));
   return (
     pendiente ||
-    filas(almacen, claveDeLaMarca(red)).some((x) => esFilaDeMarca(x) && x.huella === huella && vivo(x.desde, ahora, VIDA_DE_LA_MARCA_MS) && (miPestana === null || x.pestana !== miPestana))
+    filas(almacen, claveDeLaMarca(red)).some(
+      (x) => esFilaDeMarca(x) && x.huella === huella && vivo(x.desde, ahora, VIDA_DE_LA_MARCA_MS) && (miPestana === null || x.pestana !== miPestana) && !esDeOtra(x.dueno, persona),
+    )
   );
 }
 
-/** Si este aparato guarda alguna cuenta de sellar de la llave para esa red, sin leerla entera (eso lo hace el módulo). Nunca lanza. */
-export function hayCuentaGuardada(red: string, almacen: SoloLeer | null): boolean {
+/**
+ * Si este aparato guarda una cuenta de sellar de `persona` (la que está adentro) para esa red, sin leerla entera (eso lo hace el
+ * módulo, que elige con la misma marca). La de otra persona, o una sin marca, es como ninguna. Nunca lanza.
+ */
+export function hayCuentaGuardada(red: string, almacen: SoloLeer | null, persona: string | null): boolean {
+  return filas(almacen, claveDeLasCuentas(red)).some((x) => esDe(x.dueno, persona));
+}
+
+/* ------------------------------------------------ las cuentas de sellar de cada persona */
+
+/** Cuántas cuentas de sellar se recuerdan por persona, y de cuántas personas, como mucho. */
+export const MAX_MIS_CUENTAS = 40;
+export const MAX_PERSONAS = 12;
+
+/** Lo que se sabe de las cuentas de sellar de una persona, y cuándo lo confirmó el servicio por última vez (null: nunca). */
+export interface MisCuentas {
+  cuentas: string[];
+  confirmadas: number | null;
+}
+
+/** Las cuentas de sellar que este navegador sabe que son de `persona`: las de este aparato y las que dijo el servicio. Nunca lanza. */
+export function misCuentas(red: string, persona: string | null, almacen: SoloLeer | null): MisCuentas {
+  const deEsteAparato = filas(almacen, claveDeLasCuentas(red)).filter((x) => esDe(x.dueno, persona)).map((x) => x.cuenta);
+  const fila = filas(almacen, claveDeMisCuentas(red)).find((x) => esDe(x.dueno, persona));
+  const anotadas: unknown[] = Array.isArray(fila?.cuentas) ? fila.cuentas : [];
+  return {
+    cuentas: [...new Set([...anotadas, ...deEsteAparato].filter(esCuentaDeContrato))],
+    confirmadas: typeof fila?.confirmadas === "number" && Number.isFinite(fila.confirmadas) ? fila.confirmadas : null,
+  };
+}
+
+/**
+ * Suma cuentas de sellar a las que se sabe que son de `persona`. Con `confirmadas`, las acaba de decir el servicio (todas las de
+ * esa persona), y se anota cuándo. Se guardan con la marca de la persona, nunca con su dirección. Nunca lanza.
+ */
+export function anotarMisCuentas(red: string, persona: string | null, cuentas: readonly string[], almacen: LeerYEscribir | null, confirmadas?: number): void {
+  if (!persona || !almacen) return;
+  const suyas = misCuentas(red, persona, almacen);
+  const todas = [...new Set([...suyas.cuentas, ...cuentas.filter(esCuentaDeContrato)])].slice(-MAX_MIS_CUENTAS);
+  const otras = filas(almacen, claveDeMisCuentas(red)).filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona));
   try {
-    const texto = almacen?.getItem(claveDeLasCuentas(red));
-    return !!texto && texto !== "[]";
+    almacen.setItem(claveDeMisCuentas(red), JSON.stringify([...otras, { dueno: marcaPara(persona), cuentas: todas, confirmadas: confirmadas ?? suyas.confirmadas }].slice(-MAX_PERSONAS)));
   } catch {
-    return false;
+    /* sin almacén o lleno: Mis sorteos sigue con lo que hay en este navegador */
   }
 }
 
@@ -180,6 +233,18 @@ export function anotarSelladoConLlave(red: string, contrato: string, id: string,
   } catch {
     return false;
   }
+}
+
+/** Si lo que dice una fila de Mis sorteos es que ese sorteo es de una cuenta de sellar: la anotó al sellar, o la trajo la cadena. */
+export const filaDeLaLlave = (x: { llave?: unknown; organizer?: unknown }): boolean => esCuentaDeContrato(x.llave) || esCuentaDeContrato(x.organizer);
+
+/**
+ * Si se sabe, sin preguntarle a nadie, que el sorteo `id` del contrato `contrato` se selló con la llave: lo anotó la llave al sellar,
+ * o lo dice su fila de Mis sorteos. Que no se sepa no quiere decir que no: la última palabra la tiene la cadena
+ * (`esDeLaLlaveSegunLaRed` en `src/ui/grabar-sorteo.ts`).
+ */
+export function seSelloConLaLlave(red: string, contrato: string, id: string, ahora: number, almacen: SoloLeer | null): boolean {
+  return selladoConLlave(red, contrato, id, ahora, almacen) || filas(almacen, claveDeMisSorteos(red)).some((x) => x.id === id && x.contract === contrato && filaDeLaLlave(x));
 }
 
 /** Si el sorteo `id` del contrato `contrato` se selló con la llave en este navegador (y se anotó hace menos de su vida). */

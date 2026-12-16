@@ -2,7 +2,8 @@
  * La sesión propia del portero en este aparato (decisión 5 del diseño): `tk1.{carga}.{mac}`, de 12 horas, que dan entrar,
  * crear y marcar perdida. Vive solo en el almacén de la pestaña (`sessionStorage`), nunca en `localStorage`: otra pestaña o el
  * navegador cerrado no la tienen, y para lo que la pide se vuelve a entrar con Google (F7). Una por red, con su vencimiento y
- * el resumen de la cuenta de Google que la abrió (`sujetoDelToken`, nunca el `sub` en claro).
+ * el resumen de la cuenta de Google que la abrió (`sujetoDelToken`, nunca el `sub` en claro). Lleva también de quién es
+ * (`dueno.ts`): si en esta pestaña cierra sesión una persona y entra otra, la de la primera no le sirve a la segunda.
  *
  * Qué pide cada acción: el estado y el regalo, la sesión. Crear y marcar perdida, un token de Google fresco con su desafío.
  * Sellar y preguntar por un sello, nada más que la firma de la passkey: el sello no lee nada de esto, así que una sesión
@@ -11,6 +12,7 @@
  */
 import type { SesionDelPortero } from "./aparato";
 import { esInstante, esSesion, type RespuestaEstado } from "./contrato-portero";
+import { esDe, esMarca, marcaPara } from "./dueno";
 import { claveDe, pestanaEnUso, type AlmacenLocal } from "./estado";
 import type { ClientePortero } from "./portero-llave";
 import { NOMBRES_DE_RED, type NombreDeRed } from "./red-base";
@@ -21,6 +23,8 @@ export interface SesionGuardada {
   vence: number;
   /** El resumen de la cuenta de Google que la abrió (`sujetoDelToken`), o null si no se supo. */
   sujeto: string | null;
+  /** Quién estaba adentro del sitio al pedirla (`marcaPara` de `dueno.ts`). */
+  dueno?: string;
 }
 
 /**
@@ -68,22 +72,22 @@ function escrita(red: NombreDeRed, almacen: AlmacenLocal | null): SesionGuardada
     return null;
   }
   if (typeof o !== "object" || o === null || Array.isArray(o)) return null;
-  const { sesion, vence, sujeto } = o as Record<string, unknown>;
+  const { sesion, vence, sujeto, dueno } = o as Record<string, unknown>;
   if (!esSesion(sesion) || !esInstante(vence) || !(sujeto === null || esSujeto(sujeto))) return null;
-  return { sesion, vence, sujeto };
+  return { sesion, vence, sujeto, ...(esMarca(dueno) ? { dueno } : {}) };
 }
 
 /**
  * Guarda la sesión de `red` en el almacén de la pestaña (por defecto `sessionStorage`), con la cuenta de Google que la abrió.
  * Reemplaza a la que hubiera. `desde` es el número de cierre de cuando empezó el pedido que la trajo (`cierreDeAhora`): si la
- * sesión del sitio se cerró después, no se guarda. Dice si se guardó: tampoco una sesión sin su forma, sin vencimiento o con
- * el almacén bloqueado.
+ * sesión del sitio se cerró después, no se guarda. `persona` es quien estaba adentro al empezar ese pedido. Dice si se guardó:
+ * tampoco una sesión sin su forma, sin vencimiento o con el almacén bloqueado.
  */
-export function guardarSesion(red: NombreDeRed, s: { sesion: string; vence: number }, sujeto: string | null, desde: number, pestana?: AlmacenLocal | null): boolean {
+export function guardarSesion(red: NombreDeRed, s: { sesion: string; vence: number }, sujeto: string | null, desde: number, pestana?: AlmacenLocal | null, persona?: string | null): boolean {
   if (desde !== cierres) return false;
   if (!esSesion(s.sesion) || !esInstante(s.vence)) return false;
   if (!(sujeto === null || esSujeto(sujeto))) return false;
-  return escribir(pestanaEnUso(pestana), claveDe(red, "sesion"), JSON.stringify({ sesion: s.sesion, vence: s.vence, sujeto }));
+  return escribir(pestanaEnUso(pestana), claveDe(red, "sesion"), JSON.stringify({ sesion: s.sesion, vence: s.vence, sujeto, dueno: marcaPara(persona) }));
 }
 
 /**
@@ -91,20 +95,20 @@ export function guardarSesion(red: NombreDeRed, s: { sesion: string; vence: numb
  * primera creación sigue preguntando el estado sin otra entrada con Google. `desde` es `cierreDeAhora()` tomado antes de
  * mandar ese pedido. Dice si guardó.
  */
-export function recordarSesion(red: NombreDeRed, s: SesionDelPortero | null | undefined, sujeto: string | null, desde: number, pestana?: AlmacenLocal | null): boolean {
+export function recordarSesion(red: NombreDeRed, s: SesionDelPortero | null | undefined, sujeto: string | null, desde: number, pestana?: AlmacenLocal | null, persona?: string | null): boolean {
   if (!s || typeof s.vence !== "number") return false;
-  return guardarSesion(red, { sesion: s.sesion, vence: s.vence }, sujeto, desde, pestana);
+  return guardarSesion(red, { sesion: s.sesion, vence: s.vence }, sujeto, desde, pestana, persona);
 }
 
 /**
  * La sesión de `red` que sirve ahora, o null. La que vence en menos de un minuto (`MARGEN_DE_LA_SESION_MS`), la que no tiene
  * la forma y, si se pasa `sujeto`, la de otra cuenta de Google (o la que no dice de cuál es) se borran: quien usa la página
- * vuelve a entrar con la suya.
+ * vuelve a entrar con la suya. Lo mismo con `persona` (la que está adentro) y la sesión de otra persona.
  */
-export function sesionGuardada(red: NombreDeRed, ahora: number, sujeto?: string | null, pestana?: AlmacenLocal | null): SesionGuardada | null {
+export function sesionGuardada(red: NombreDeRed, ahora: number, sujeto?: string | null, pestana?: AlmacenLocal | null, persona?: string | null): SesionGuardada | null {
   const almacen = pestanaEnUso(pestana);
   const s = escrita(red, almacen);
-  const deOtraCuenta = s !== null && sujeto !== undefined && (sujeto === null || s.sujeto !== sujeto);
+  const deOtraCuenta = s !== null && ((sujeto !== undefined && (sujeto === null || s.sujeto !== sujeto)) || (persona !== undefined && !esDe(s.dueno, persona)));
   if (s === null || s.vence - MARGEN_DE_LA_SESION_MS <= ahora || deOtraCuenta) {
     olvidarSesion(red, almacen);
     return null;
@@ -135,8 +139,8 @@ export function olvidarSesiones(pestana?: AlmacenLocal | null): void {
  */
 export type EstadoConSesion = { tipo: "estado"; estado: RespuestaEstado; sesion: SesionGuardada } | { tipo: "entrar" } | { tipo: "sin-respuesta" };
 
-export async function estadoConSesion(cliente: Pick<ClientePortero, "estado">, red: NombreDeRed, ahora: number, sujeto?: string | null, pestana?: AlmacenLocal | null): Promise<EstadoConSesion> {
-  const s = sesionGuardada(red, ahora, sujeto, pestana);
+export async function estadoConSesion(cliente: Pick<ClientePortero, "estado">, red: NombreDeRed, ahora: number, sujeto?: string | null, pestana?: AlmacenLocal | null, persona?: string | null): Promise<EstadoConSesion> {
+  const s = sesionGuardada(red, ahora, sujeto, pestana, persona);
   if (!s) return { tipo: "entrar" };
   const r = await cliente.estado(s.sesion);
   if (r.tipo === "ok") return { tipo: "estado", estado: r.cuerpo, sesion: s };

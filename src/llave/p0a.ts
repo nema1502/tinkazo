@@ -23,6 +23,7 @@ export const CLAVE_DE_LA_FALLA: Readonly<Record<FallaDelIngreso, ClaveDeLaLlave>
   apagado: "llErrApagado",
   "otra-vez": "llErrOtraVez",
   cuenta: "llErrCuenta",
+  "otra-persona": "llErrOtraPersona",
   bloqueada: "llErrBloqueada",
 };
 

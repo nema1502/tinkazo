@@ -33,9 +33,9 @@ export type Fallo =
    * su ronda sin que el sorteo esté). La lista no se selló, y recién ahora se ofrece sellarla de otra forma.
    */
   | "F3-no-entro"
-  /** Tope de preparar aparatos (del día, de los 30 días, por hora o por conexión, o la bolsa de crear). */
+  /** Tope de preparar aparatos (del día, de los 30 días, por hora o por conexión, o la bolsa de crear): cuál lo dice la vista. */
   | "F4a"
-  /** Tope de sellos con la llave por hoy (la bolsa del día). */
+  /** Tope de sellos con la llave por ahora (la bolsa de las últimas 24 horas). */
   | "F4b"
   /** Tope de sellos del mes de la persona. */
   | "F4b-mes"
@@ -216,7 +216,7 @@ export function falloDePreparar(r: ResultadoDePreparar): Fallo | null {
       if (r.motivo === "token") return r.salida === "entrar" ? "F7" : "apagada";
       // Crear en la bolsa del día es un tope de preparar, no de sellar.
       if (r.motivo === "bolsa") return "F4a";
-      return falloDelMotivo(r.motivo, { que: r.que });
+      return falloDelMotivo(r.motivo, { que: r.tope?.que });
     case "no-se-comprobo":
       return "F5";
     case "alterada":

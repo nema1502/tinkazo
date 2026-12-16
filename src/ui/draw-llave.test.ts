@@ -150,6 +150,26 @@ describe("el sorteo de una lista sellada con la llave", () => {
     expect(h.sortear).not.toHaveBeenCalled();
   });
 
+  it("retomado sin nada que lo diga en este navegador: se lo pregunta a la cadena antes de las compuertas de la cuenta del proveedor", async () => {
+    const f = porteroSinAcceso();
+    const leer = vi.fn(async () => ({ result: { id: 1n, organizer: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" } }));
+    vi.doMock("../stellar/contract", () => ({ getClient: async () => ({ get_raffle: leer }) }));
+    try {
+      await sellada();
+      const { app } = await import("../state");
+      if (app.frozen) app.frozen.retomada = true;
+      const { draw } = await import("./draw");
+      await draw();
+      expect(leer).toHaveBeenCalledTimes(1);
+      expect(h.cuentaLista).not.toHaveBeenCalled();
+      expect(f).not.toHaveBeenCalled();
+      expect(h.servicio).toHaveBeenCalledTimes(1);
+      expect(h.sortear).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("../stellar/contract");
+    }
+  });
+
   it("sin la marca, las compuertas de siempre: la cuenta sin activar no sortea y lo dice", async () => {
     porteroSinAcceso();
     await sellada();

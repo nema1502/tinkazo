@@ -55,9 +55,15 @@ export interface Frozen {
   /**
    * Se selló con la llave de quien organiza (detrás de `VITE_LLAVE`): quien organiza en el contrato es la cuenta de su aparato, no
    * la del proveedor de cuentas, y el sorteo no pide su firma. Por eso no pasa por las compuertas de esa cuenta (`draw.ts`). Un
-   * sorteo retomado no lo trae: lo dice lo que la llave anotó en este navegador (`selladoConLlave` de `llave/sin-resolver.ts`).
+   * sorteo retomado lo trae si lo dice su fila de Mis sorteos, y si no, lo dice lo que la llave anotó en este navegador
+   * (`seSelloConLaLlave` de `llave/sin-resolver.ts`) o, en última instancia, la cadena (`ui/grabar-sorteo.ts`).
    */
   selladaConLlave?: true;
+  /**
+   * Se retomó desde Mis sorteos sin que nada diga si se selló con la llave (detrás de `VITE_LLAVE`): antes de pedirle algo a la
+   * cuenta del proveedor se lo pregunta a la cadena. Un sorteo recién sellado en esta página no lo lleva: se sabe.
+   */
+  retomada?: true;
   /**
    * La huella del logo de la comunidad de este sorteo (`logo.ts`), leída al
    * sellar: así volver a compartir un sorteo de septiembre no le pone el logo de

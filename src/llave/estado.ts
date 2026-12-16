@@ -4,7 +4,8 @@
  *
  * - `tinkazo.llave.<red>.cuentas`: las cuentas de sellar sembradas en este aparato, cada una ya comprobada
  *   (`comprobarCreacion`, la confirmación fuera del portero y el control en vivo). Todo dato público de la cadena: la
- *   credencial, la llave pública, la C, el RP ID y el nacimiento. Ni nombre, ni correo, ni sesión.
+ *   credencial, la llave pública, la C, el RP ID y el nacimiento. Y de quién es (`dueno`), con una marca que no deja leer a la
+ *   persona (`dueno.ts`): la página usa solo la de quien está adentro. Ni nombre, ni correo, ni sesión.
  * - `tinkazo.llave.<red>.desbloqueo`: cuánto tardó el último desbloqueo, en milisegundos (decisión 9: si pasó de 20 s, la
  *   ronda siguiente suma 45 s de margen). Solo el tiempo.
  * - `tinkazo.llave.<red>.ahora-no`: cuándo se eligió Ahora no (se recuerda 30 días).
@@ -33,6 +34,7 @@
  * argumento (por defecto `localStorage`) y todo lo que se lee se valida: una entrada rota se ignora, no tumba nada.
  */
 import { ETIQUETAS, LARGO_LLAVE, MAX_CREDENCIAL_BYTES, deBase64url, esBase64url, esCuentaC, esHash, type Etiqueta } from "./contrato-portero";
+import { esDe, esMarca } from "./dueno";
 import { esPuntoP256 } from "./firma";
 import type { NombreDeRed } from "./red-base";
 
@@ -58,10 +60,12 @@ export interface LlaveDelAparato {
   nacimiento: { hash: string; ledger: number; confianza: ConfianzaGuardada };
   /** Cuándo se sembró, en milisegundos. */
   sembrada: number;
+  /** De quién es (`marcaPara` de `dueno.ts`). Sin ella (una de antes) no es de nadie, y la página no la usa. */
+  dueno?: string;
 }
 
-/** Cuántas cuentas por red se guardan como mucho: el portero deja 4 activas por persona, y un aparato tiene una. */
-export const MAX_CUENTAS_GUARDADAS = 4;
+/** Cuántas cuentas por red se guardan como mucho: una por persona, y en una compu compartida entran varias. */
+export const MAX_CUENTAS_GUARDADAS = 12;
 /** Desde cuántos milisegundos un desbloqueo cuenta como lento. */
 export const DESBLOQUEO_LENTO_MS = 20_000;
 /** Cuánto se recuerda Ahora no. */
@@ -127,6 +131,7 @@ export function cuentaValida(x: unknown): LlaveDelAparato | null {
     etiqueta: o.etiqueta as Etiqueta,
     nacimiento: { hash: nac.hash, ledger: nac.ledger, confianza: nac.confianza },
     sembrada: o.sembrada,
+    ...(esMarca(o.dueno) ? { dueno: o.dueno } : {}),
   };
 }
 
@@ -143,6 +148,12 @@ export function cuentasDelAparato(red: NombreDeRed, almacen: AlmacenLocal | null
   if (!Array.isArray(lista)) return [];
   return lista.map(cuentaValida).filter((c): c is LlaveDelAparato => c !== null);
 }
+
+/**
+ * Las cuentas sembradas en este aparato que son de `persona` (la dirección de la sesión de quien está adentro). Las de otra persona
+ * y las que no dicen de quién son quedan afuera: nadie sella con la cuenta de otra persona ni gasta sus sorteos.
+ */
+export const cuentasDe = (red: NombreDeRed, persona: string | null, almacen: AlmacenLocal | null = almacenDelNavegador()): LlaveDelAparato[] => cuentasDelAparato(red, almacen).filter((c) => esDe(c.dueno, persona));
 
 /** La cuenta de este aparato para un par credencial y llave, si está sembrada. */
 export function cuentaDeLaLlave(red: NombreDeRed, credentialId: string, publicKey: string, almacen: AlmacenLocal | null = almacenDelNavegador()): LlaveDelAparato | null {
@@ -186,6 +197,8 @@ export interface CreacionGuardada {
    * la página: si no coincide, o si falta (una creación de antes), es de otra persona y no se sigue.
    */
   sujeto?: string;
+  /** Quién estaba adentro del sitio al empezarla (`marcaPara` de `dueno.ts`): la cuenta se siembra a su nombre, y solo esa persona la sigue. */
+  dueno?: string;
 }
 
 /** Un resumen del sujeto con su forma: 32 bytes en hex minúscula. */
@@ -213,6 +226,7 @@ export function creacionValida(x: unknown): CreacionGuardada | null {
     authenticatorData: o.authenticatorData,
     hora: o.hora,
     ...(esSujeto(o.sujeto) ? { sujeto: o.sujeto } : {}),
+    ...(esMarca(o.dueno) ? { dueno: o.dueno } : {}),
   };
 }
 

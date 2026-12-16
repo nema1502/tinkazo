@@ -12,7 +12,7 @@ import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
-import { type FinDeLaGrabacion, grabarElSorteo } from "./grabar-sorteo";
+import { esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo } from "./grabar-sorteo";
 import { marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
@@ -66,7 +66,7 @@ import { ponerNombresEnteros } from "../games/nombres-enteros";
 import { pagosActivos } from "../stellar/pagos-bandera";
 import { cobroPorUso } from "../stellar/cobro-oficial";
 import { PLAZO_DEL_RELAY_MS, conPlazo } from "../pedido-con-plazo";
-import { selladoConLlave } from "../llave/sin-resolver";
+import { seSelloConLaLlave } from "../llave/sin-resolver";
 
 /** Obtiene la ronda objetivo, verifica su firma y selecciona (protocolo §2, §5). */
 async function resolveBeacon(
@@ -130,6 +130,19 @@ export async function draw(opciones: { adelantado?: boolean } = {}): Promise<voi
  */
 async function sortear(adelantado = false): Promise<void> {
   if (!app.frozen) return;
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque). Un sorteo retomado del que nada en este
+  // navegador dice si se selló con ella: se espera la respuesta de la cadena, que arrancó al retomarlo. Sin ella, quien nunca activó la
+  // cuenta del proveedor se quedaba en sus compuertas.
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && app.frozen.retomada && network.name === "mainnet" && !selladaConLlave(app.frozen)) {
+    if (enLasCompuertas) return;
+    enLasCompuertas = true;
+    try {
+      await quienSelloSegunLaRed(app.frozen.raffleId);
+    } finally {
+      enLasCompuertas = false;
+    }
+    if (!app.frozen) return;
+  }
   // En modo Oficial, si la memoria dice que a la cuenta le falta activarse, el paso «Dejá tu cuenta lista» antes de
   // sortear. Solo la memoria y sin red: el sorteo se lanza solo desde la espera. Fuera del modo Oficial no se baja nada.
   // Una lista sellada con la llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esta condición) no pasa
@@ -793,10 +806,24 @@ function enlaceDelSorteo(linea: HTMLElement, txHash: string, antes: string, tras
   linea.appendChild(a);
 }
 
+/** Lo más que el toque de sortear espera a que la cadena diga quién selló un sorteo retomado. */
+const TOPE_DE_QUIEN_SELLO_MS = 4_000;
+
+/**
+ * Le pregunta a la cadena si un sorteo retomado se selló con la llave (`grabar-sorteo.ts` lo deja anotado en la lista sellada). Si no
+ * contesta a tiempo, el sorteo sigue y la grabación vuelve a preguntar antes de pedir ninguna firma. Nunca lanza.
+ */
+async function quienSelloSegunLaRed(raffleId: bigint | undefined): Promise<void> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta función.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") || raffleId === undefined) return;
+  const pregunta = esDeLaLlaveSegunLaRed(raffleId).catch(() => false);
+  await Promise.race([pregunta, new Promise((r) => setTimeout(r, TOPE_DE_QUIEN_SELLO_MS))]);
+}
+
 /**
  * Si la lista sellada se selló con la llave de quien organiza (detrás de `VITE_LLAVE`): lo dice la lista sellada de esta página o,
- * en un sorteo retomado (después de recargar, o sellado en otra pestaña), lo que la llave anotó en este navegador
- * (`selladoConLlave` en `src/llave/sin-resolver.ts`). Quien organiza en el contrato es la cuenta del aparato, y el sorteo no pide su
+ * en un sorteo retomado (después de recargar, o sellado en otra pestaña), lo que la llave anotó en este navegador o su fila de Mis
+ * sorteos (`seSelloConLaLlave` en `src/llave/sin-resolver.ts`). Quien organiza en el contrato es la cuenta del aparato, y el sorteo no pide su
  * firma: no hay nada que la cuenta del proveedor tenga que tener lista ni acceso que mirarle. Nunca lanza.
  */
 function selladaConLlave(sello: NonNullable<typeof app.frozen>): boolean {
@@ -805,7 +832,7 @@ function selladaConLlave(sello: NonNullable<typeof app.frozen>): boolean {
   if (sello.selladaConLlave === true) return true;
   if (sello.raffleId === undefined || !network.contractId) return false;
   try {
-    return selladoConLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId, String(sello.raffleId), Date.now(), localStorage);
+    return seSelloConLaLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId, String(sello.raffleId), Date.now(), localStorage);
   } catch {
     return false;
   }

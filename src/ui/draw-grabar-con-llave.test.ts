@@ -11,11 +11,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const CONTRATO = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
 const GANADORES = [1, 0];
+/** Quien organiza en el contrato: una cuenta de siempre, o la cuenta de sellar de un aparato. */
+const DE_SIEMPRE = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
+const DE_SELLAR = "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW";
 
 const h = vi.hoisted(() => ({
   servicio: vi.fn(),
   caminoDeHoy: vi.fn(),
   cargar: vi.fn(),
+  leerSorteo: vi.fn(),
   billetera: { submitsItself: true, address: "GAAA" } as unknown,
 }));
 
@@ -24,6 +28,8 @@ vi.mock("../stellar/config", async (orig) => {
   return { ...o, network: { ...o.network, name: "mainnet", contractId: "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A" } };
 });
 vi.mock("../stellar/wallet-lite", async (orig) => ({ ...(await orig<typeof import("../stellar/wallet-lite")>()), activeWallet: () => h.billetera }));
+// La cadena dice quién selló el sorteo: una cuenta de siempre, salvo que la prueba diga otra cosa.
+vi.mock("../stellar/contract", () => ({ getClient: async () => ({ get_raffle: (...a: unknown[]) => h.leerSorteo(...a) }) }));
 // El camino de siempre: la cuenta del proveedor firma el sorteo.
 vi.mock("./anchor", () => ({ drawOnChain: (...a: unknown[]) => h.caminoDeHoy(...a), readDraw: async () => null }));
 // La regla de reintento es la de verdad (`sorteoReintentable`): lo archivado le parece pasajero, y solo la guarda de
@@ -63,6 +69,8 @@ beforeEach(() => {
   h.servicio.mockResolvedValue(listo);
   h.caminoDeHoy.mockReset();
   h.caminoDeHoy.mockResolvedValue({ winners: GANADORES, randomness: "ab", txHash: "ef".repeat(32) });
+  h.leerSorteo.mockReset();
+  h.leerSorteo.mockResolvedValue({ result: { id: 7n, organizer: DE_SIEMPRE } });
   h.cargar.mockReset();
   h.cargar.mockImplementation(() => import("../llave/textos"));
   h.billetera = { submitsItself: true, address: "GAAA" };
@@ -272,5 +280,70 @@ describe("lo que sigue por el camino de siempre, como hoy", () => {
     expect(await grabar()).toMatchObject({ estado: "guardado" });
     expect(h.caminoDeHoy).toHaveBeenCalledTimes(1);
     expect(h.servicio).not.toHaveBeenCalled();
+  });
+});
+
+describe("una lista sellada con la llave que este navegador no recuerda", () => {
+  const CONTRATO_HOY = CONTRATO;
+
+  it("la reconoce por su fila de Mis sorteos, sin preguntarle a nadie", async () => {
+    localStorage.setItem("tinkazo.history.mainnet", JSON.stringify([{ id: "7", contract: CONTRATO_HOY, organizer: DE_SIEMPRE, llave: DE_SELLAR }]));
+    expect(await grabar()).toMatchObject({ estado: "guardado" });
+    expect(h.servicio).toHaveBeenCalledTimes(1);
+    expect(h.leerSorteo).not.toHaveBeenCalled();
+    expect(h.caminoDeHoy).not.toHaveBeenCalled();
+  });
+
+  it("sin nada en el navegador, se lo dice la cadena antes de pedir la firma: lo graba el servicio y queda anotado", async () => {
+    h.leerSorteo.mockResolvedValue({ result: { id: 7n, organizer: DE_SELLAR } });
+    expect(await grabar()).toMatchObject({ estado: "guardado" });
+    expect(h.leerSorteo).toHaveBeenCalledWith({ raffle_id: 7n });
+    expect(h.caminoDeHoy).not.toHaveBeenCalled();
+    expect(h.servicio).toHaveBeenCalledTimes(1);
+    const { selladoConLlave } = await import("../llave/sin-resolver");
+    expect(selladoConLlave("mainnet", CONTRATO_HOY, "7", Date.now(), localStorage)).toBe(true);
+  });
+
+  it("si la red no contesta quién la selló, no se pide ninguna firma: es una falla de la red, que se vuelve a probar", async () => {
+    h.leerSorteo.mockRejectedValue(new TypeError("Failed to fetch"));
+    const fin = await grabar();
+    expect(fin.estado).toBe("fallo");
+    expect(h.caminoDeHoy).not.toHaveBeenCalled();
+    const { sorteoReintentable } = await import("./sorteo-seguro");
+    expect(sorteoReintentable((fin as { error: unknown }).error)).toBe(true);
+  });
+
+  it("si igual le llega al portero y dice solo-por-servicio, sigue por el servicio en ese mismo pedido", async () => {
+    const { errorDeRespuesta } = await import("../stellar/patrocinador");
+    const no = errorDeRespuesta(403, { motivo: "solo-por-servicio" });
+    expect(no).toMatchObject({ name: "ErrorPortero", motivo: "solo-por-servicio", estado: 403 });
+    h.caminoDeHoy.mockRejectedValue(no);
+    expect(await grabar()).toMatchObject({ estado: "guardado" });
+    expect(h.caminoDeHoy).toHaveBeenCalledTimes(1);
+    expect(h.servicio).toHaveBeenCalledTimes(1);
+    // Y si el servicio tampoco pudiera, ese no tiene su texto y su salida.
+    const { textoAlNoGuardar } = await import("./llave-grabar");
+    expect(await textoAlNoGuardar(no, "es")).toBe("Este sorteo lo guarda Tinkazo, sin pedirte nada. Probá de nuevo en un momento. El resultado no cambia.");
+  });
+
+  it("sin la bandera, ese no es el de siempre y la cadena no se pregunta", async () => {
+    vi.stubEnv("VITE_LLAVE", "");
+    const { errorDeRespuesta } = await import("../stellar/patrocinador");
+    expect(errorDeRespuesta(403, { motivo: "solo-por-servicio" })).toMatchObject({ motivo: "desconocido" });
+    expect(await grabar()).toMatchObject({ estado: "guardado" });
+    expect(h.leerSorteo).not.toHaveBeenCalled();
+    expect(h.caminoDeHoy).toHaveBeenCalledTimes(1);
+  });
+
+  it("recién sellada en esta página por el camino de siempre, no hace falta preguntar", async () => {
+    const { app } = await import("../state");
+    app.frozen = { names: ["Ana", "Beto"], listHash: "00".repeat(32), ts: 1, at: "", prize: "", round: 1, raffleId: 7n };
+    try {
+      expect(await grabar()).toMatchObject({ estado: "guardado" });
+      expect(h.leerSorteo).not.toHaveBeenCalled();
+      expect(h.caminoDeHoy).toHaveBeenCalledTimes(1);
+    } finally {
+      app.frozen = null;
+    }
   });
 });

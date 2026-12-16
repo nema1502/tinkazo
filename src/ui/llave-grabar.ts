@@ -21,7 +21,7 @@
  * Con otra cuenta (la de la red de prueba, que firma y paga lo suyo), el camino de siempre anda y este archivo no toma nada.
  */
 import { cargarLlave } from "../llave/carga";
-import { selladoConLlave } from "../llave/sin-resolver";
+import { seSelloConLaLlave } from "../llave/sin-resolver";
 import { app } from "../state";
 import { redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { network } from "../stellar/config";
@@ -57,21 +57,32 @@ export interface DeLaGrabacion {
   descomprimir(firma: string): Uint8Array;
   reintentable(e: unknown): boolean;
   dormir(ms: number): Promise<void>;
+  /** La cadena o el portero dijeron que es de la llave: no hace falta que además esté anotado en este navegador. */
+  deLaLlave?: boolean;
 }
 
 /**
- * Si el sorteo `raffleId` se selló con la llave en este navegador: lo dice la lista sellada de la página o, si se retomó (después
- * de recargar, desde otra pestaña o desde Mis sorteos), lo que la llave anotó al sellar.
+ * Si se sabe que el sorteo `raffleId` se selló con la llave: lo dice la lista sellada de la página o, si se retomó (después de
+ * recargar, desde otra pestaña o desde Mis sorteos), lo que la llave anotó al sellar, su fila de Mis sorteos o la cadena, si ya se le
+ * preguntó (`esDeLaLlaveSegunLaRed` de `grabar-sorteo.ts`, que lo deja anotado).
  */
 export function selladoConLaLlave(raffleId: bigint): boolean {
   if (app.frozen?.raffleId === raffleId && app.frozen.selladaConLlave === true) return true;
   try {
-    const almacen = typeof localStorage === "undefined" ? null : localStorage;
-    return selladoConLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId ?? "", String(raffleId), Date.now(), almacen);
+    return seSelloConLaLlave(redDeLaPagina(), network.contractId ?? "", String(raffleId), Date.now(), almacenDelNavegador());
   } catch {
     return false;
   }
 }
+
+const redDeLaPagina = (): "mainnet" | "testnet" => (network.name === "mainnet" ? "mainnet" : "testnet");
+const almacenDelNavegador = (): Storage | null => {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
 
 /** Si lo graba solo el servicio: una lista sellada con la llave, cuando grabaría la cuenta del proveedor (la red principal). */
 export function loGrabaSoloElServicio(raffleId: bigint): boolean {
@@ -130,7 +141,7 @@ const TOPE_DE_LA_MIRADA_MS = 5_000;
  * servicio (sigue lo de siempre). Nunca lanza.
  */
 export async function grabarConLlave(p: PedidoDeGrabacion, d: DeLaGrabacion): Promise<FinDeLaGrabacion | null> {
-  if (!loGrabaSoloElServicio(p.raffleId)) return null;
+  if (!(d.deLaLlave ? redPrincipalConPollar() : loGrabaSoloElServicio(p.raffleId))) return null;
   let modulos: [typeof import("./sorteo-del-servicio"), typeof import("../stellar/sorteo-servidor-api"), typeof import("../stellar/patrocinio-config"), typeof import("../stellar/patrocinador")];
   try {
     modulos = await Promise.all([import("./sorteo-del-servicio"), import("../stellar/sorteo-servidor-api"), import("../stellar/patrocinio-config"), import("../stellar/patrocinador")]);
@@ -237,12 +248,13 @@ const DE_NUESTRO_LADO: ReadonlySet<unknown> = new Set(["desconocido", "origen"])
 const PARA_MAS_TARDE: ReadonlySet<unknown> = new Set(["apagado", "cupo-ip", "fee-alta", "rechazada"]);
 
 /** La clave del texto propio de un sorteo de la llave que no se pudo guardar, o null si el de siempre dice la verdad. */
-function claveAlNoGuardar(e: unknown): "llGrabarArchivado" | "llGrabarMasTarde" | null {
+function claveAlNoGuardar(e: unknown): "llGrabarArchivado" | "llGrabarMasTarde" | "llGrabarPorServicio" | null {
   if (esArchivado(e)) return "llGrabarArchivado";
   const x = e as { name?: unknown; message?: unknown; motivo?: unknown; detalle?: unknown } | null;
   if (!x || typeof x !== "object") return null;
   if (x.message === SIN_TOMAR) return "llGrabarMasTarde";
   if (x.name !== "ErrorPortero") return null;
+  if (x.motivo === "solo-por-servicio") return "llGrabarPorServicio";
   // Un error del contrato que no es del número ni de que ya se sorteó (esos tienen su texto y su salida).
   if (x.motivo === "fallaria") return /Error\(Contract,\s*#[12]\)/.test(String(x.detalle)) ? null : "llGrabarArchivado";
   return DE_NUESTRO_LADO.has(x.motivo) ? "llGrabarArchivado" : PARA_MAS_TARDE.has(x.motivo) ? "llGrabarMasTarde" : null;
@@ -253,8 +265,8 @@ export const TOPE_DEL_TEXTO_MS = 2_000;
 
 /**
  * El texto de un sorteo de la llave que no se pudo guardar, si tiene uno propio, o null (el de siempre), en palabras simples y sin
- * decir una causa que no es: `llGrabarArchivado` (falta un paso de Tinkazo, el resultado no cambia y se puede escribir) o
- * `llGrabarMasTarde` (todavía no se guardó y queda en Mis sorteos), de `src/llave/textos.ts`, con sus reglas. Lo da el módulo de la
+ * decir una causa que no es: `llGrabarArchivado` (falta un paso de Tinkazo, el resultado no cambia y se puede escribir),
+ * `llGrabarPorServicio` (lo guarda Tinkazo, con otro toque) o `llGrabarMasTarde` (todavía no se guardó y queda en Mis sorteos), de `src/llave/textos.ts`, con sus reglas. Lo da el módulo de la
  * llave, que en una sesión con la llave ya suele estar bajado. Si no baja, o no llega en `TOPE_DEL_TEXTO_MS`, null. Nunca lanza.
  */
 export async function textoAlNoGuardar(e: unknown, idioma: "es" | "en"): Promise<string | null> {

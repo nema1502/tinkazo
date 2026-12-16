@@ -1,5 +1,5 @@
 import { arranqueDelShow, msHasta } from "../arranque-del-show";
-import { selladoConLlave } from "../llave/sin-resolver";
+import { anotarSelladoConLlave, esCuentaDeContrato, seSelloConLaLlave as anotadoConLaLlave } from "../llave/sin-resolver";
 import { horaDeLaRonda } from "../reloj-de-la-ronda";
 import { drawOnChain, readDraw, type AnchorStep } from "./anchor";
 import { unaGrabacionALaVez } from "./grabacion-en-curso";
@@ -117,8 +117,8 @@ export function grabarElSorteo(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> 
 }
 
 /**
- * Si el sorteo se selló con la llave de quien organiza (detrás de `VITE_LLAVE`), sin bajar nada suyo: lo dice la lista sellada de esta
- * página o, si se retomó, lo que la llave anotó en este navegador al sellar. El estado y la red son de la página, que ya los tiene:
+ * Si se sabe que el sorteo se selló con la llave de quien organiza (detrás de `VITE_LLAVE`), sin bajar nada suyo: lo dice la lista
+ * sellada de esta página, lo que la llave anotó en este navegador al sellar o su fila de Mis sorteos. El estado y la red son de la página, que ya los tiene:
  * con `import()` solo para que este archivo se pueda usar sin una página. Nunca lanza.
  */
 async function seSelloConLaLlave(raffleId: bigint): Promise<boolean> {
@@ -127,10 +127,67 @@ async function seSelloConLaLlave(raffleId: bigint): Promise<boolean> {
   try {
     const [{ app }, { network }] = await Promise.all([import("../state"), import("../stellar/config")]);
     if (app.frozen?.raffleId === raffleId && app.frozen.selladaConLlave === true) return true;
-    return selladoConLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId ?? "", String(raffleId), Date.now(), localStorage);
+    return anotadoConLaLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId ?? "", String(raffleId), Date.now(), localStorage);
   } catch {
     return false;
   }
+}
+
+/**
+ * Si antes de pedirle una firma a la cuenta del proveedor hay que preguntarle a la cadena quién selló este sorteo (detrás de
+ * `VITE_LLAVE`). Solo con esa cuenta en la red principal, que es donde la firma cuesta y no sirve para un sorteo de la llave, y solo si
+ * no se sabe: el que se selló recién en esta página por el camino de siempre se sabe que no es de la llave. Nunca lanza.
+ */
+async function faltaSaberQuienSello(raffleId: bigint): Promise<boolean> {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  try {
+    const [{ app }, { redPrincipalConPollar }] = await Promise.all([import("../state"), import("../stellar/cobro-oficial")]);
+    return redPrincipalConPollar() && !(app.frozen?.raffleId === raffleId && !app.frozen.retomada);
+  } catch {
+    return true;
+  }
+}
+
+/** Deja anotado que el sorteo es de la llave: en la lista sellada de la página y en este navegador. Nunca lanza. */
+async function anotarQueEsDeLaLlave(raffleId: bigint): Promise<void> {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  try {
+    const [{ app }, { network }] = await Promise.all([import("../state"), import("../stellar/config")]);
+    if (app.frozen?.raffleId === raffleId) app.frozen.selladaConLlave = true;
+    anotarSelladoConLlave(network.name === "mainnet" ? "mainnet" : "testnet", network.contractId ?? "", String(raffleId), Date.now(), localStorage);
+  } catch {
+    /* sin almacén: la lista sellada de la página ya lo sabe */
+  }
+}
+
+/** Las preguntas a la cadena en camino, por sorteo: la que arrancó al retomarlo le sirve al toque de sortear. */
+let preguntando: Map<bigint, Promise<boolean>> | null = null;
+
+/**
+ * Le pregunta a la cadena quién selló el sorteo `raffleId`, con la llave de quien organiza detrás de `VITE_LLAVE`: si quien organiza es
+ * una cuenta de contrato, se selló con la llave, y queda anotado. Es una lectura con lo mismo que baja el camino de siempre, sin firma
+ * ni costo, y sin bajar nada de la llave. Lanza si la red no contesta: quien pregunta no supone que no.
+ */
+export function esDeLaLlaveSegunLaRed(raffleId: bigint): Promise<boolean> {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return Promise.resolve(false);
+  preguntando ??= new Map();
+  const enCamino = preguntando.get(raffleId);
+  if (enCamino) return enCamino;
+  const pregunta = (async () => {
+    const { getClient } = await import("../stellar/contract");
+    const guardado: unknown = (await (await getClient()).get_raffle({ raffle_id: raffleId })).result;
+    const si = !!guardado && typeof guardado === "object" && esCuentaDeContrato((guardado as { organizer?: unknown }).organizer);
+    if (si) await anotarQueEsDeLaLlave(raffleId);
+    return si;
+  })();
+  preguntando.set(raffleId, pregunta);
+  void pregunta.catch(() => undefined).then(() => preguntando?.delete(raffleId));
+  return pregunta;
+}
+
+/** El no del portero a un sorteo de la llave que le llegó por el camino de siempre (`solo-por-servicio`). Por la forma, como los demás. */
+function esSoloPorServicio(e: unknown): boolean {
+  return !!e && typeof e === "object" && (e as { name?: unknown }).name === "ErrorPortero" && (e as { motivo?: unknown }).motivo === "solo-por-servicio";
 }
 
 async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
@@ -144,15 +201,14 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   // solo el servicio cuando grabaría la cuenta del proveedor: nunca el camino de siempre, que le contestaría que no y gastaría una
   // firma (`llave-grabar.ts`). Si lo de la llave no baja, una lista suya no se graba por el camino de siempre: se dice como
   // cualquier falla y Reintentar lo vuelve a bajar. Una lista que no se selló con la llave no baja nada ni depende de eso.
-  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && (await seSelloConLaLlave(p.raffleId))) {
-    let llave: typeof import("./llave-grabar");
-    try {
-      llave = await import("./llave-grabar");
-    } catch (e) {
-      return { estado: "fallo", error: e };
-    }
-    const conLlave = await llave.grabarConLlave(p, { comparar: (valor, yaEstaba) => comparar(p.esperados, valor, yaEstaba), descomprimir: decompressG1, reintentable: sorteoReintentable, dormir });
-    if (conLlave) return conLlave;
+  // Y si nada en este navegador dice quién la selló (se borraron los datos, o se selló con otro aparato), se lo pregunta a la cadena
+  // justo antes de pedirle la firma al proveedor, en cada intento hasta saberlo (`intentar`, más abajo).
+  let quienSello: "se-sabe" | "falta" | "la-llave" = "se-sabe";
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
+    if (await seSelloConLaLlave(p.raffleId)) {
+      const conLlave = await grabarPorLaLlave(p, decompressG1, sorteoReintentable, dormir);
+      if (conLlave) return conLlave;
+    } else if (await faltaSaberQuienSello(p.raffleId)) quienSello = "falta";
   }
   // Apagado en el build, la condición es una constante falsa y todo este bloque desaparece: el camino de siempre, sin
   // cargar nada de más. Prendido, el servicio de comisiones manda el sorteo de una cuenta de Google en la red principal
@@ -218,6 +274,15 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   const fin = await sortearConReintentos<{ winners: number[]; randomness: string; txHash?: string }>({
     intentar: async () => {
       if (esperandoAlServicio) throw esperandoAlServicio;
+      // Sin la bandera no hay llave: con el literal acá, el armado borra también esta pregunta. Si la red no contesta, es una falla de
+      // la red como las demás y se vuelve a intentar: nunca se pide la firma sin saberlo.
+      if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && quienSello === "falta") {
+        if (await esDeLaLlaveSegunLaRed(p.raffleId)) {
+          quienSello = "la-llave";
+          throw new Error("sello-de-la-llave");
+        }
+        quienSello = "se-sabe";
+      }
       // Apagado en el build, los pasos van tal cual y no se escribe nada, como siempre.
       const ficha = import.meta.env.VITE_SORTEO_SERVIDOR === "1" ? fichaDelIntento(p.raffleId, p.ahora) : null;
       if (ficha) intentos.push(ficha);
@@ -235,6 +300,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
         );
       } catch (e) {
         ficha?.alFallar(e);
+        if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esSoloPorServicio(e)) quienSello = "la-llave";
         if (reservaPosible && esTopeDeSorteos(e)) esperandoAlServicio = e;
         throw e;
       }
@@ -246,6 +312,11 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     ...(yaGastadoMs !== undefined ? { yaGastadoMs } : {}),
     dormir,
   });
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && !fin.ok && (quienSello as string) === "la-llave") {
+    // La cadena, o el portero, dijeron que es de la llave: queda anotado y lo graba el servicio, sin pedir ninguna firma más.
+    await anotarQueEsDeLaLlave(p.raffleId);
+    return (await grabarPorLaLlave(p, decompressG1, sorteoReintentable, dormir, true)) ?? { estado: "fallo", error: fin.error };
+  }
   if (!fin.ok) {
     // El servicio estaba con otro sorteo y el camino de siempre se frenó en la puerta del premio sin mandar nada: esta cuenta no
     // firma el sorteo, pero el servicio no firma con ella y sí puede mandarlo. Se le pide otra vez, una sola, con la entrada del
@@ -272,6 +343,21 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     return { estado: "fallo", error: fin.error };
   }
   return comparar(p.esperados, fin.valor, fin.yaEstaba);
+}
+
+/**
+ * Graba por el servicio un sorteo de la llave de quien organiza (`llave-grabar.ts`, detrás de `VITE_LLAVE`), o null si con la cuenta de
+ * ahora el camino de siempre anda. Si lo suyo no baja, es una falla como cualquier otra: nunca sigue por el camino de siempre.
+ */
+async function grabarPorLaLlave(p: PedidoDeGrabacion, descomprimir: (firma: string) => Uint8Array, reintentable: (e: unknown) => boolean, dormir: (ms: number) => Promise<void>, deLaLlave = false): Promise<FinDeLaGrabacion | null> {
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return null;
+  let llave: typeof import("./llave-grabar");
+  try {
+    llave = await import("./llave-grabar");
+  } catch (e) {
+    return { estado: "fallo", error: e };
+  }
+  return llave.grabarConLlave(p, { comparar: (valor, yaEstaba) => comparar(p.esperados, valor, yaEstaba), descomprimir, reintentable, dormir, deLaLlave });
 }
 
 /**

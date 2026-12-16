@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { marcaPara } from "../llave/dueno";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "../llave/textos";
 import { lineaDelIncierto } from "../llave/vista";
 
@@ -17,6 +18,10 @@ const h = vi.hoisted(() => ({
   campanaCambiada: false,
   pendienteDeHoy: false,
   contados: [] as Array<[string, Record<string, unknown>]>,
+  /** Quién está adentro del sitio. */
+  quien: "GAAA",
+  /** Lo que tarda en mirarse el aparato. */
+  aparato: (async () => ({ enApp: false, puedeSellar: true, tipo: "celular" })) as () => Promise<unknown>,
 }));
 
 /** La cuenta de sellar de este aparato: una C de verdad (la forma que toma el módulo). */
@@ -33,7 +38,7 @@ vi.mock("../llave/carga", () => ({
   llaveCargada: () => (h.lp ? { laLlaveDeLaPagina: () => h.lp, contextoDelArmado: () => null } : null),
   precargarLlave: () => undefined,
 }));
-vi.mock("../llave/dispositivo", () => ({ revisarAparato: async () => ({ enApp: false, puedeSellar: true, tipo: "celular" }) }));
+vi.mock("../llave/dispositivo", () => ({ revisarAparato: () => h.aparato() }));
 vi.mock("../campana/en-curso", () => ({ esListaDeCampana: () => false, listaCambiadaDeLaCampana: () => h.campanaCambiada }));
 vi.mock("./sello-seguro", () => ({ leerPendiente: () => (h.pendienteDeHoy ? { intento: { round: 1 }, premio: "" } : null) }));
 vi.mock("../contar", () => ({
@@ -51,7 +56,7 @@ vi.mock("./modo-ui", () => ({
   yaConfirmoPrimerOficial: () => localStorage.getItem("tinkazo.oficial.confirmado") !== null,
   marcarPrimerOficial: () => localStorage.setItem("tinkazo.oficial.confirmado", "1"),
 }));
-vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => ({ address: "GAAA", label: "google" }) }));
+vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => ({ address: h.quien, label: "google" }) }));
 vi.mock("./participants", () => ({ listaBloqueada: () => false, parseNames: () => h.nombres }));
 vi.mock("./turnos", () => ({ amigoRepetido: () => null, ordenNoCabe: () => false }));
 vi.mock("../modos/bandera", () => ({ modesVisible: () => false }));
@@ -113,6 +118,7 @@ function llaveFalsa(
     meta: (t: string) => t,
     mostrarFallo: (f: string, _a: unknown, op?: unknown) => void o.fallos?.push([f, op]),
     abrirAparato: o.abrir ?? (() => undefined),
+    cuentaDeEsteAparato: () => (localStorage.getItem("tinkazo.llave.testnet.cuentas") ? { cuenta: C_DE_PRUEBA } : null),
   };
 }
 
@@ -125,10 +131,12 @@ beforeEach(() => {
   h.campanaCambiada = false;
   h.pendienteDeHoy = false;
   h.contados = [];
+  h.quien = "GAAA";
+  h.aparato = async () => ({ enApp: false, puedeSellar: true, tipo: "celular" });
   document.body.innerHTML = `<button id="btn-freeze">Sellar la lista</button><div id="seal-status"></div>`;
   localStorage.clear();
   // Este aparato tiene una cuenta de sellar guardada: el camino preliminar es la llave.
-  localStorage.setItem("tinkazo.llave.testnet.cuentas", JSON.stringify([{ cuenta: "C" }]));
+  localStorage.setItem("tinkazo.llave.testnet.cuentas", JSON.stringify([{ cuenta: "C", dueno: marcaPara("GAAA") }]));
 });
 
 afterEach(() => {
@@ -821,5 +829,166 @@ describe("el botón de sellar con la llave, vuelta 4 de la revisión", () => {
     } finally {
       (network as { contractId: string | null }).contractId = antes;
     }
+  });
+});
+
+describe("el primer toque nunca queda mudo", () => {
+  /** La línea pegada al botón: lo siguiente en la página es ella. */
+  const estado = (): string => (document.getElementById("btn-freeze")?.nextElementSibling as HTMLElement | null)?.id === "llave-espera" ? (document.getElementById("llave-espera")?.textContent ?? "") : "";
+  const PREPARANDO = "Preparando tu desbloqueo. Un momento…";
+  const OTRA_VEZ = "Ya está. Tocá Sellar la lista otra vez.";
+  const COMO_SIEMPRE = "No pudimos preparar tu desbloqueo. Tocá Sellar la lista y sellás como siempre.";
+  /** El gesto de la persona, vivo o ya gastado. */
+  function gesto(activo: boolean): void {
+    Object.defineProperty(navigator, "userActivation", { value: { isActive: activo }, configurable: true });
+  }
+  afterEach(() => void Reflect.deleteProperty(navigator, "userActivation"));
+  const calma = async (): Promise<void> => {
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+
+  /** Un toque con el módulo todavía sin bajar. Devuelve cómo hacer que llegue, y cuántas veces siguió solo ese toque. */
+  async function toqueApurado() {
+    let llegar: () => void = () => undefined;
+    h.cargar = () => new Promise<unknown>((r) => (llegar = () => r({})));
+    const m = await import("./llave-sello");
+    const pintar = (): void => {
+      m.caminoDelBoton(boton(), pintar);
+      m.pintarElBoton(boton());
+    };
+    pintar();
+    await calma();
+    const p = { ...paginaFalsa(), siguio: 0, sellar: () => void p.siguio++ };
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    const llega = async (lp: unknown): Promise<void> => {
+      h.lp = lp;
+      llegar();
+      await calma();
+    };
+    return { m, p, pintar, llega };
+  }
+
+  it("dice qué está pasando, y cuando llega sigue solo si el toque todavía vale", async () => {
+    const { p, llega } = await toqueApurado();
+    expect(boton().textContent).toBe("Revisando…");
+    expect(estado()).toBe(PREPARANDO);
+    gesto(true);
+    await llega(llaveFalsa());
+    expect(p.siguio).toBe(1);
+    expect(estado()).toBe("");
+    expect(boton().disabled).toBe(false);
+  });
+
+  it("si el toque ya no vale, pide otro; y mientras corre la revisión previa la línea sigue diciendo que espere", async () => {
+    let revision: "revisando" | "listo" = "revisando";
+    const { p, pintar, llega } = await toqueApurado();
+    gesto(false);
+    await llega(llaveFalsa({ estado: () => revision }));
+    expect(estado()).toBe(PREPARANDO);
+    revision = "listo";
+    pintar();
+    await calma();
+    expect(estado()).toBe(OTRA_VEZ);
+    expect(p.siguio).toBe(0);
+    expect(boton().disabled).toBe(false);
+  });
+
+  it("si mientras tanto la persona tocó otra cosa, no se le pide la huella de golpe: pide otro toque", async () => {
+    const { p, llega } = await toqueApurado();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    gesto(true);
+    await llega(llaveFalsa());
+    expect(p.siguio).toBe(0);
+    expect(estado()).toBe(OTRA_VEZ);
+  });
+
+  it("si hay que preparar el aparato, sigue solo aunque el toque ya no valga: eso no pide la huella", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    const { p, llega } = await toqueApurado();
+    gesto(false);
+    await llega(llaveFalsa({ camino: () => "pedir-aparato" }));
+    expect(p.siguio).toBe(1);
+  });
+
+  it("si por la conexión no baja, lo dice, y el toque siguiente sella como siempre", async () => {
+    vi.useFakeTimers();
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(estado()).toBe(PREPARANDO);
+    await vi.advanceTimersByTimeAsync(m.TOPE_DEL_MODULO_MS + 10);
+    expect(estado()).toBe(COMO_SIEMPRE);
+    expect(boton().disabled).toBe(false);
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    expect(estado()).toBe("");
+  });
+
+  it("un toque antes de saber si el aparato puede no se va callado a la cuenta de siempre: espera y sigue", async () => {
+    let mirado: (a: unknown) => void = () => undefined;
+    h.aparato = () => new Promise((r) => (mirado = r));
+    h.lp = llaveFalsa();
+    gesto(true);
+    const m = await import("./llave-sello");
+    const pintar = (): void => {
+      m.caminoDelBoton(boton(), pintar);
+      m.pintarElBoton(boton());
+    };
+    pintar();
+    const p = { ...paginaFalsa(), siguio: 0, sellar: () => void p.siguio++ };
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(estado()).toBe(PREPARANDO);
+    mirado({ enApp: false, puedeSellar: true, tipo: "celular" });
+    await calma();
+    expect(p.siguio).toBe(1);
+  });
+});
+
+describe("en una compu compartida", () => {
+  it("con la cuenta de sellar de otra persona guardada, quien entra no baja ni espera nada: sella como siempre", async () => {
+    h.quien = "GBBB";
+    h.historia = [{ id: "1" }];
+    let bajadas = 0;
+    h.cargar = () => (bajadas++, new Promise(() => undefined));
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 5));
+    m.caminoDelBoton(boton(), () => undefined);
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    expect(bajadas).toBe(0);
+  });
+
+  it("un sello que termina cuando ya entró otra persona queda para quien lo pidió, con su cuenta de sellar", async () => {
+    let terminar: (r: unknown) => void = () => undefined;
+    h.lp = llaveFalsa({ tocar: () => Promise.resolve({ tipo: "enviado" }), seguir: () => new Promise((r) => (terminar = r)) });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = paginaFalsa();
+    const fin = m.sellarConLlave({}, p);
+    await new Promise((r) => setTimeout(r, 0));
+    h.quien = "GBBB";
+    terminar({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: C_DE_PRUEBA } });
+    await fin;
+    expect(p.sellada[0]).toMatchObject({ quien: "GAAA", cuenta: C_DE_PRUEBA });
+    const { misCuentas } = await import("../llave/sin-resolver");
+    expect(misCuentas("testnet", "GBBB", localStorage).cuentas).toEqual([]);
+    expect(misCuentas("testnet", "GAAA", localStorage).cuentas).toContain(C_DE_PRUEBA);
+  });
+
+  it("el sello que dejó sin resolver otra persona no frena su lista", async () => {
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    const huella = bytesToHex(listHash(h.nombres));
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([{ ...filaDelSello(huella), dueno: marcaPara("GAAA") }]));
+    h.quien = "GBBB";
+    h.historia = [{ id: "1" }];
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(m.sellarConLlave({}, paginaFalsa())).toBeNull();
+    h.quien = "GAAA";
+    expect(m.sellarConLlave({}, paginaFalsa())).not.toBeNull();
+    expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
   });
 });

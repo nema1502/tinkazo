@@ -116,8 +116,10 @@ export const esModuloDeLaLlave = (id: string): boolean => /\/src\/llave\/[^/]+$/
  * La puerta: los archivos chicos de la carpeta que la herramienta puede importar sin el módulo. No traen el SDK, ni el código
  * de la cuenta, ni ninguna fila de red (lo vigila `aislamiento.test.ts`). `sin-resolver.ts` lee del almacén si una lista quedó
  * con algo de la llave sin resolver, para que el botón no la selle por el camino de hoy cuando el módulo no bajó.
+ * `dueno.ts` dice de quién es cada cosa guardada, y lo usa `sin-resolver.ts` dentro del toque.
+ * `espera.ts` es la línea de un toque que llegó antes que todo eso.
  */
-export const PUERTA_DE_LA_LLAVE: readonly string[] = ["carga.ts", "bandera.ts", "rp.ts", "camino.ts", "dispositivo.ts", "sin-resolver.ts"];
+export const PUERTA_DE_LA_LLAVE: readonly string[] = ["carga.ts", "bandera.ts", "rp.ts", "camino.ts", "dispositivo.ts", "sin-resolver.ts", "dueno.ts", "espera.ts"];
 
 export const esPuertaDeLaLlave = (id: string): boolean => {
   const ruta = rutaNormal(id).replace(/\?.*$/, "");
@@ -130,8 +132,8 @@ export const esDelModuloDeLaLlave = (id: string): boolean => esModuloDeLaLlave(i
 /**
  * Los archivos de la llave que viven fuera de la carpeta: el botón (`src/ui/llave-sello.ts`, que bajan `freeze.ts` y `account.ts`) y
  * la grabación del sorteo de una lista sellada con la llave (`src/ui/llave-grabar.ts`, que bajan `grabar-sorteo.ts`, `draw.ts` y
- * `history.ts`).
+ * `history.ts`), y los sorteos de la llave en Mis sorteos (`src/ui/llave-historia.ts`, que baja `history.ts`).
  * Solo los baja la herramienta, con `import()` y detrás del literal de la bandera. El armado los vigila como al módulo: apagada,
  * ningún trozo los trae, ninguna otra entrada los alcanza, y la herramienta no los baja al abrir.
  */
-export const esDeLaLlaveFueraDeLaCarpeta = (id: string): boolean => /\/src\/ui\/llave-(?:sello|grabar)\.ts$/.test(rutaNormal(id).replace(/\?.*$/, ""));
+export const esDeLaLlaveFueraDeLaCarpeta = (id: string): boolean => /\/src\/ui\/llave-(?:sello|grabar|historia)\.ts$/.test(rutaNormal(id).replace(/\?.*$/, ""));

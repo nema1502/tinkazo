@@ -285,8 +285,7 @@ describe("lo de las corridas locales del portero, en ningún armado del sitio", 
   });
 });
 
-describe("la marca del auditor de la llave, solo en el armado local de la llave", () => {
-  const MARCA = "tinkazo.llave.prueba.ingreso";
+describe.each(["tinkazo.llave.prueba.ingreso", "tinkazo.llave.prueba.correo"])("la marca del auditor de la llave %s, solo en el armado local de la llave", (MARCA) => {
   const CODIGO = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
   const conLlave = (red) => {
     const d = distLimpio();

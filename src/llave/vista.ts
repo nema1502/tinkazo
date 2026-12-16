@@ -7,7 +7,7 @@
  * `.cl-principal`, o el botón de Google cuando la pantalla es P0a (`google`). Todo fallo dice si la lista se selló
  * (`lista`). Nada técnico a la vista: los textos viven en `textos.ts` y su prueba los vigila.
  */
-import type { AvisoDeHuerfana } from "./aparato";
+import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
 import { FALLOS, principalDelFallo, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
@@ -30,9 +30,15 @@ export type Pantalla =
   /**
    * Un fallo, con si es el segundo seguido de lo mismo. `copiado`: se probó copiar el enlace (F2a), y si se pudo. Si no,
    * `enlace` es el enlace que la pantalla muestra para copiarlo a mano. `faltaMs` (F3-incierto): cuánto falta para poder saber
-   * en qué quedó el sello (hasta que su ronda ya no lo acepta), si se sabe.
+   * en qué quedó el sello (hasta que su ronda ya no lo acepta), si se sabe. `tope` (F4a): cuál tope frenó la preparación, y en
+   * `faltaMs` cuánto falta para poder preparar otro, si se sabe.
    */
-  | { p: "fallo"; fallo: Fallo; repetido: boolean; copiado?: boolean; enlace?: string; faltaMs?: number }
+  | { p: "fallo"; fallo: Fallo; repetido: boolean; copiado?: boolean; enlace?: string; faltaMs?: number; tope?: TopeDePreparar["que"] }
+  /**
+   * Buscar los sorteos sellados con otro aparato, desde Mis sorteos: confirmar con Google (P0a para entrar), buscando, y lo que
+   * salió mal (no conectó y se prueba de nuevo, o escribirnos). Sin ninguna lista de por medio.
+   */
+  | { p: "buscar"; fase: "confirmar" | "corre" | "sin-conexion" | "ayuda" }
   /**
    * Ya no uso este aparato (el panel de la cuenta): confirmar con Google, hecho, o lo que salió mal (sin lista de por medio:
    * no conectó y se prueba de nuevo, o escribirnos).
@@ -48,7 +54,8 @@ export type Accion =
   | "volver-a-comprobar"
   | "usar-llave"
   | "sellar"
-  | "ya-la-borre";
+  | "ya-la-borre"
+  | "buscar-otra-vez";
 
 export interface Boton {
   accion: Accion;
@@ -132,7 +139,7 @@ const TEXTO_DE_LA_ACCION: Readonly<Record<Exclude<AccionDelFallo, "google">, Cla
 };
 
 /**
- * Cuánto falta, en palabras simples (unos segundos, un minuto, 3 minutos), o null si ya no falta nada. Se lee una vez, al pintar:
+ * Cuánto falta, en palabras simples (unos segundos, un minuto, 3 minutos, 20 horas, 12 días), o null si ya no falta nada. Se lee una vez, al pintar:
  * por eso nunca dice segundos exactos.
  */
 export function tiempoQueFalta(faltaMs: number | undefined, idioma: Idioma): string | null {
@@ -140,7 +147,18 @@ export function tiempoQueFalta(faltaMs: number | undefined, idioma: Idioma): str
   const s = Math.ceil(faltaMs / 1000);
   if (s < 50) return textoDeLaLlave("llTiempoSegundos", idioma);
   if (s < 110) return textoDeLaLlave("llTiempoUnMinuto", idioma);
-  return textoDeLaLlave("llTiempoMinutos", idioma).replace("{n}", String(Math.ceil(s / 60)));
+  if (s < 90 * 60) return textoDeLaLlave("llTiempoMinutos", idioma).replace("{n}", String(Math.ceil(s / 60)));
+  if (s < 36 * 3600) return textoDeLaLlave("llTiempoHoras", idioma).replace("{n}", String(Math.ceil(s / 3600)));
+  return textoDeLaLlave("llTiempoDias", idioma).replace("{n}", String(Math.ceil(s / 86_400)));
+}
+
+/** El título y la línea de F4a con la causa de verdad: el tope que fue y, en los de la persona, cuánto falta. */
+function textosDelTope(tope: TopeDePreparar["que"] | undefined, faltaMs: number | undefined, idioma: Idioma): { titulo: ClaveDeLaLlave; linea: string } {
+  if (tope === "hora") return { titulo: "llF4aHoraTitulo", linea: textoDeLaLlave("llF4aHoraLinea", idioma) };
+  if (tope === "ip") return { titulo: "llF4aConexionTitulo", linea: textoDeLaLlave("llF4aConexionLinea", idioma) };
+  const tiempo = tiempoQueFalta(faltaMs, idioma);
+  const linea = tiempo === null ? textoDeLaLlave("llF4aLinea", idioma) : textoDeLaLlave("llF4aFalta", idioma).replace("{tiempo}", tiempo);
+  return { titulo: tope === "dia" ? "llF4aDiaTitulo" : tope === "30d" ? "llF4aMesTitulo" : "llF4aTitulo", linea };
 }
 
 /**
@@ -206,9 +224,20 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
     }
     case "fallo": {
       const v = vistaDelFallo(pantalla.fallo, pantalla.repetido, pantalla.copiado, pantalla.enlace, tx, deAparato);
+      // F4a con su causa y, si se sabe, cuánto falta.
+      if (pantalla.fallo === "F4a") {
+        const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);
+        return { ...v, titulo: tx(t.titulo), lineas: [`${tx("llNoSeSello")} ${t.linea}`] };
+      }
       // F3-incierto con lo que falta para poder saberlo, en palabras simples.
       return pantalla.fallo === "F3-incierto" && pantalla.faltaMs !== undefined ? { ...v, lineas: [lineaDelIncierto(pantalla.faltaMs, idioma)] } : v;
     }
+    case "buscar":
+      if (pantalla.fase === "confirmar") return { ...base, pantalla: "buscar", titulo: tx("llP0aTitulo"), lineas: [tx("llP0aLinea")], google: "entrar" };
+      if (pantalla.fase === "corre") return { ...base, pantalla: "buscar", titulo: tx("llBuscando"), principal: { accion: "buscar-otra-vez", texto: tx("llBuscando"), ocupado: true, apagado: true } };
+      if (pantalla.fase === "sin-conexion")
+        return { ...base, pantalla: "buscar-sin-conexion", titulo: tx("llF3Titulo"), lineas: [tx("llF3Linea")], principal: { accion: "buscar-otra-vez", texto: tx("llProbarDeNuevo") } };
+      return { ...base, pantalla: "buscar-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
     case "ya-no-usa":
       if (pantalla.fase === "confirmar") return { ...base, pantalla: "ya-no-usa", titulo: tx("llYaNoUsoTitulo"), lineas: [tx("llYaNoUsoLinea")], google: "perdida" };
       if (pantalla.fase === "sin-conexion")

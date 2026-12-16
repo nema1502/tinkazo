@@ -499,7 +499,7 @@ describe("preparar el aparato", () => {
       const autenticador = autenticadorDePrograma({ semilla: `ana-${paso}`, rpId: RP.rpId, origen: RP.origenes[0] as string });
       const a = almacen();
       // El tope de la persona dice cuál (las activas, el del día o el de 30 días): la pantalla dice uno u otro.
-      const esperado = paso === "tope" ? { tipo: "rechazada", motivo, salida, que: "dia" } : { tipo: "rechazada", motivo, salida };
+      const esperado = paso === "tope" ? { tipo: "rechazada", motivo, salida, tope: { que: "dia", liberaEn: T0 + 3600_000 } } : { tipo: "rechazada", motivo, salida };
       expect(await prepararAparato(contexto(red, porteroDeCreacion(red, [paso]), a, autenticador), PEDIDO), paso).toEqual(esperado);
       expect(creacionGuardada("testnet", a, T0) === null, paso).toBe(seOlvida);
       // Solo el par olvidado deja anotada su passkey sin cuenta, con el motivo.

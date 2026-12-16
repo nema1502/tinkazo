@@ -63,7 +63,8 @@ import { viaDe } from "./cuenta-estado";
 import { pintarVer3D } from "./ver3d";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import type { PaginaDelSello } from "./llave-sello";
-import { hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
+import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
+import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
 import { frenarSinElPaso, quitarAvisosDeLaCuenta } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
@@ -1108,9 +1109,11 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
       // conexión lenta): este toque espera, con Revisando… y su tope, en vez de sellar con la cuenta del proveedor. Si no baja a
       // tiempo, el toque siguiente sigue por el camino de hoy, como la llave misma cuando su módulo no baja.
       if (!llaveDelSello && !llaveDelSelloNoLlego && hayCuentaDeLaLlave()) {
-        esperarLaLlaveDelSello(false);
+        esperarLaLlaveDelSello(false, opciones);
         return;
       }
+      // Desde acá cada camino dice lo suyo: la línea de un toque de antes se va.
+      lineaDeLaEspera(null, "es");
       const conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, paginaDelSello()) ?? null;
       if (conLlave) {
         await conLlave;
@@ -1210,14 +1213,14 @@ function laListaQuedoSinResolver(): boolean {
     } catch {
       mia = null;
     }
-    return hayAlgoSinResolver(redDeLaPagina(), bytesToHex(listHash(parseNames())), Date.now(), localStorage, mia);
+    return hayAlgoSinResolver(redDeLaPagina(), bytesToHex(listHash(parseNames())), Date.now(), localStorage, mia, currentSession()?.address ?? null);
   } catch {
     return false;
   }
 }
 
 /**
- * Si este aparato guarda una cuenta de sellar de la llave para la red de la página. Solo con la sesión de Google, la lista lista para
+ * Si este aparato guarda una cuenta de sellar de la llave de quien está adentro para la red de la página. Solo con la sesión de Google, la lista lista para
  * sellar y fuera de la demo y el ensayo: donde la llave puede tomar el toque. Nunca lanza.
  */
 function hayCuentaDeLaLlave(): boolean {
@@ -1225,7 +1228,7 @@ function hayCuentaDeLaLlave(): boolean {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   if (!puedeSellarConLaLlave() || !puedeSellar()) return false;
   try {
-    return hayCuentaGuardada(redDeLaPagina(), localStorage);
+    return hayCuentaGuardada(redDeLaPagina(), localStorage, currentSession()?.address ?? null);
   } catch {
     return false;
   }
@@ -1237,8 +1240,11 @@ function hayCuentaDeLaLlave(): boolean {
  * sin resolver, pregunta por la ruta 9). Si no llega: con algo sin resolver, la línea de que todavía no se sabe, y cada toque
  * vuelve a probar (nunca un sello por otro lado); sin eso, el toque siguiente sigue por el camino de hoy. Nunca trabado. Si llega
  * después del tope, la línea de que todavía no se sabe se va (ya no dice la verdad: el toque siguiente pregunta).
+ *
+ * El toque nunca queda mudo: sin nada por resolver, la línea dice que se está preparando el desbloqueo. Si llega, la llave sigue con
+ * ese toque (`esperarElToque`: sola si el gesto todavía vale, o pidiendo otro), y si no, dice que el siguiente sella como siempre.
  */
-function esperarLaLlaveDelSello(sinResolver: boolean): void {
+function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellado = {}): void {
   const btn = $<HTMLButtonElement>("btn-freeze");
   const estado = document.getElementById("seal-status");
   const en = getLang() === "en";
@@ -1246,14 +1252,18 @@ function esperarLaLlaveDelSello(sinResolver: boolean): void {
   delete btn.dataset.i;
   btn.disabled = true;
   btn.textContent = en ? "Checking..." : "Revisando…";
-  if (estado && sinResolver) {
+  const comprobando = en ? "Checking if the list was already sealed" : "Comprobando si la lista ya se selló";
+  if (!sinResolver) lineaDeLaEspera("preparando", en ? "en" : "es");
+  else if (estado) {
     estado.style.display = "block";
     estado.className = "txstatus";
-    estado.textContent = en ? "Checking if the list was already sealed" : "Comprobando si la lista ya se selló";
+    estado.textContent = comprobando;
   }
   let hecho = false;
   const terminar = (m: typeof import("./llave-sello") | null): void => {
     if (hecho) {
+      // Llegó tarde: la línea de que se sella como siempre tampoco dice ya la verdad.
+      if (m && diceLaEspera("comoSiempre")) lineaDeLaEspera(null, "es");
       if (m && estado && estado.textContent === todaviaNo) {
         estado.textContent = "";
         estado.style.display = "none";
@@ -1265,7 +1275,10 @@ function esperarLaLlaveDelSello(sinResolver: boolean): void {
     btn.dataset.i = claveDeSellar();
     btn.textContent = t(btn.dataset.i);
     if (!m && !sinResolver) llaveDelSelloNoLlego = true;
-    if (estado && sinResolver) {
+    if (!sinResolver) {
+      if (m) m.esperarElToque(() => void freeze(opciones));
+      else lineaDeLaEspera("comoSiempre", en ? "en" : "es");
+    } else if (estado) {
       if (m) estado.style.display = "none";
       else estado.textContent = todaviaNo;
     }
@@ -1343,7 +1356,7 @@ function paginaDelSello(): PaginaDelSello {
       // Mis sorteos: a nombre de la sesión, como todo sello. Así el aviso de lo pendiente, Guardarlo ahora y el archivo lo tratan
       // como a los demás, y no depende de la cuenta de este aparato (Ya no uso este aparato no lo esconde). La cuenta que figura
       // en el contrato está en el sorteo mismo.
-      const quien = sinGrabar() ? undefined : currentSession()?.address;
+      const quien = sinGrabar() ? undefined : (d.quien ?? currentSession()?.address);
       if (quien) void import("./history").then((h) => {
         h.remember({
           organizer: quien,
@@ -1358,8 +1371,11 @@ function paginaDelSello(): PaginaDelSello {
           ...(network.contractId ? { contract: network.contractId } : {}),
           ...(d.sealTx ? { sealTx: d.sealTx } : {}),
           ...(logo ? { logo } : {}),
+          // La cuenta de sellar que figura en el contrato: con ella se sabe que se selló con la llave, aunque se pierda lo demás.
+          ...(d.cuenta ? { llave: d.cuenta } : {}),
         });
-        h.renderHistory(quien);
+        // Si mientras se mandaba entró otra persona, la fila queda para quien lo pidió y no se muestra acá.
+        if (currentSession()?.address === quien) h.renderHistory(quien);
       });
       showFrozen(d.names, d.hash, d.raffleId);
     },
@@ -2236,6 +2252,9 @@ export function resumeFrozen(e: {
   sinSello?: boolean;
   /** El logo con el que se selló: la huella (`logo.ts`). */
   logo?: string;
+  /** La cuenta de sellar de la llave con que se selló, si fue con ella, y quien organiza (`history.ts`). */
+  llave?: string;
+  organizer?: string;
 }): void {
   if (bytesToHex(listHash(e.names)) !== e.listHash || app.drawn) return;
   const ta = $<HTMLTextAreaElement>("ta");
@@ -2271,6 +2290,16 @@ export function resumeFrozen(e: {
     ...(e.sinSello && raffleId === undefined ? { sinSello: true } : {}),
     ...(e.logo ? { logo: e.logo } : {}),
   };
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque). Si la fila dice que se selló con ella, su
+  // sorteo lo graba el servicio. Si no lo dice nadie en este navegador, se lo pregunta a la cadena mientras llega la ronda, antes de
+  // pedirle nada a la cuenta del proveedor (`draw.ts`).
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && raffleId !== undefined) {
+    if (filaDeLaLlave(e)) app.frozen.selladaConLlave = true;
+    else {
+      app.frozen.retomada = true;
+      if (network.name === "mainnet") void import("./grabar-sorteo").then((m) => m.esDeLaLlaveSegunLaRed(raffleId)).catch(() => undefined);
+    }
+  }
   history.replaceState(null, "", "#sortear");
   dispatchEvent(new HashChangeEvent("hashchange"));
   showFrozen(e.names, e.listHash, raffleId);

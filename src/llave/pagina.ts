@@ -13,14 +13,19 @@
  *
  * Lo asíncrono (si el aparato puede, la cuenta del proveedor, la revisión) se calcula de fondo con `vigilar`, y el toque
  * decide con lo que ya se sabe.
+ *
+ * La cuenta de este aparato es la de quien está adentro (`persona`, y `dueno.ts`): en una compu compartida, la que preparó otra
+ * persona es como si no estuviera. Se mira de nuevo cada vez, así que si cambia la sesión sin recargar, lo revisado para una no
+ * sirve para la otra, y una firma a medias no sale.
  */
-import { RAZONES_DEL_SITIO, credencialesQueExcluir, creacionPendiente, prepararAparato, seguirCreacion, usarLlaveExistente, volverAComprobar, type ComprobacionPendiente, type ContextoDelAparato, type CreacionPedida, type ResultadoDePreparar, type SesionDelPortero } from "./aparato";
+import { RAZONES_DEL_SITIO, credencialesQueExcluir, creacionPendiente, prepararAparato, seguirCreacion, usarLlaveExistente, volverAComprobar, type ComprobacionPendiente, type ContextoDelAparato, type CreacionPedida, type ResultadoDePreparar, type SesionDelPortero, type TopeDePreparar } from "./aparato";
 import { caminoDeSello, type Camino, type Ingreso } from "./camino";
 import type { LlaveDeEstado } from "./contrato-portero";
 import { OTRA_PESTANA, PAGINA_SE_FUE, alTocarSellar, mandarSello, type ListaParaSellar, type ResultadoDelEnvio, type ResultadoDelToque, type SelloFirmado } from "./desbloqueo";
 import { revisarAparato, type Aparato, type TipoDeAparato } from "./dispositivo";
+import { marcaPara } from "./dueno";
 import { recortarMeta } from "./entrada";
-import { ahoraNoVigente, almacenEnUso, anotarAhoraNo, cuentasDelAparato, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
+import { ahoraNoVigente, almacenEnUso, anotarAhoraNo, cuentasDe, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
 import { falloDePreparar, falloDelToque, type Fallo } from "./fallos";
 import { getLang } from "../i18n";
 import { tokenParaElToque, tokenParaMandar, type IngresoListo, type TokenDeGoogle } from "./ingreso";
@@ -32,7 +37,8 @@ import { firmandoEnOtraPestana, guardarPendiente, idDeLaPestana, marcarFirmando,
 import { resolverSelloIncierto } from "./portero-llave";
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
 import { leerUltimoLedger } from "./rpc-llave";
-import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada } from "./sesion";
+import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
+import { anotarMisCuentas } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { lineaDelIncierto, type Accion, type Pantalla } from "./vista";
 import { roundTime } from "../protocol/quicknet";
@@ -89,6 +95,13 @@ export type ResolverDelSello = (intento: {
 }) => Promise<{ estado: "entro"; raffleId: string; hash?: string } | { estado: "no-entro" } | { estado: "no-se-sabe"; error: unknown }>;
 
 export interface OpcionesDeLaLlave {
+  /**
+   * Quién está adentro del sitio ahora (la dirección de su sesión), o null sin nadie. Sin esta función no hay ninguna cuenta de este
+   * aparato que usar: falla cerrado.
+   */
+  persona?: () => string | null;
+  /** El correo de la cuenta de Google con la que entró, o null si todavía no se sabe: con él se mira que confirme con la misma. */
+  correoDeLaSesion?: () => string | null;
   almacen?: AlmacenLocal | null;
   pestana?: AlmacenLocal | null;
   ahora?: () => number;
@@ -138,13 +151,26 @@ export interface LlaveDeLaPagina {
   texto(clave: ClaveDeLaLlave): string;
   /** El nombre del premio como se sella con la llave: hasta 160 bytes, sin partir un carácter. */
   meta(texto: string): string;
-  /** La cuenta de este aparato para la red, si hay una. */
+  /** La cuenta de este aparato para la red, si hay una de quien está adentro. */
   cuentaDeEsteAparato(): LlaveDelAparato | null;
+  /**
+   * Pregunta al servicio por las cuentas de sellar de quien está adentro, también las de sus otros aparatos, y las deja anotadas para
+   * Mis sorteos (`misCuentas` de `sin-resolver.ts`). Con la sesión del portero en la pestaña, sin pedir nada: devuelve si las supo.
+   */
+  refrescarMisCuentas(): Promise<boolean>;
+  /** Lo mismo con Google de por medio (la pantalla de confirmar, para entrar). `alSaber` se llama cuando ya están anotadas. */
+  buscarMisCuentas(acciones: AccionesDeLaPagina, alSaber: () => void): void;
   /**
    * La parte de la llave en el panel de la cuenta: Sellás con este celular, Tus sorteos oficiales, los premios en dólares,
    * Tus aparatos y Ya no uso este aparato (pide Google otra vez). Solo si este aparato sella con la llave.
    */
   panel(lugar: HTMLElement, acciones: AccionesDeLaPagina): void;
+}
+
+/** Cuándo empezó un pedido que puede traer una sesión del portero: el número de cierre y quién estaba adentro. */
+interface DesdeCuando {
+  cierre: number;
+  persona: string | null;
 }
 
 /** El tiempo entre lecturas del ledger con la pantalla a la vista. */
@@ -197,6 +223,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   const almacen = (): AlmacenLocal | null => almacenEnUso(o.almacen);
   const idioma = o.idioma ?? ((): "es" | "en" => (getLang() === "en" ? "en" : "es"));
   const tx = (c: ClaveDeLaLlave): string => textoDeLaLlave(c, idioma());
+  const persona = (): string | null => o.persona?.() ?? null;
   const contextoDelAparato: ContextoDelAparato = {
     fila: ctx.fila,
     rp: ctx.rp,
@@ -206,6 +233,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     fuentes: { rpc: ctx.rpcUrls, horizon: ctx.horizon },
     ...(o.almacen !== undefined ? { almacen: o.almacen } : {}),
     ...(o.pestana !== undefined ? { pestana: o.pestana } : {}),
+    persona,
     ...(o.extra ?? {}),
   };
 
@@ -262,8 +290,22 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
   const tipo = (): TipoDeAparato => aparato?.tipo ?? "celular";
 
+  /** Para quién valen la revisión, la alteración y las fallas de ahora: si entra otra persona, empiezan de cero. */
+  let deQuien: string | null = persona();
+  function mirarLaPersona(): void {
+    const ahoraEs = persona();
+    if (ahoraEs === deQuien) return;
+    deQuien = ahoraEs;
+    preparado = null;
+    alterada = null;
+    fallasDeRevision = 0;
+    sinRevisionDesde = null;
+    ultimoFallo = null;
+  }
+
   function cuentaDeEsteAparato(): LlaveDelAparato | null {
-    return cuentasDelAparato(red, almacen()).find((c) => c.rpId === ctx.rp.rpId) ?? null;
+    mirarLaPersona();
+    return cuentasDe(red, persona(), almacen()).find((c) => c.rpId === ctx.rp.rpId) ?? null;
   }
 
   function camino(d: DatosDeLaPagina): Camino {
@@ -319,6 +361,13 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     void prepararSello({ fila: ctx.fila, rp: ctx.rp, cuenta, rpc: ctx.rpc, ahora }).then(
       (r) => {
         revisando = false;
+        // Mientras se revisaba entró otra persona: lo que se supo es de la cuenta de la anterior.
+        const ahoraEs = cuentaDeEsteAparato();
+        if (ahoraEs?.cuenta !== cuenta.cuenta) {
+          if (ahoraEs) revisar();
+          avisar();
+          return;
+        }
         if ("listo" in r) {
           preparado = r.listo;
           fallasDeRevision = 0;
@@ -421,6 +470,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   }
 
   function estadoDelBoton(): EstadoDelBoton {
+    mirarLaPersona();
     if (preparado && sigueListo(preparado, ahora())) return "listo";
     // Sin una revisión vigente (ninguna todavía, o la lectura vieja): cuenta el tope desde ahí.
     faltaRevision();
@@ -433,14 +483,14 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     const cuenta = cuentaDeEsteAparato();
     // Un sello de esta lista que pudo haber salido: se pregunta antes de firmar otro. El de la cuenta de este aparato, o el de
     // cualquier cuenta de este aparato para esta lista (la cuenta pudo olvidarse después): nunca dos sellos de la misma lista.
-    const previo = (cuenta ? pendienteDe(red, cuenta.cuenta, lista.huellaHex, ahora(), almacen()) : null) ?? pendienteDeLaLista(red, lista.huellaHex, ahora(), almacen());
+    const previo = (cuenta ? pendienteDe(red, cuenta.cuenta, lista.huellaHex, ahora(), almacen()) : null) ?? pendienteDeLaLista(red, lista.huellaHex, ahora(), almacen(), persona());
     if (previo) {
       alPreguntar?.();
       return preguntarPorElPendiente(previo);
     }
     // Otra pestaña está firmando esta misma lista (su desbloqueo está abierto): no se firma otra. Todavía no se sabe en qué
     // queda, y el toque siguiente pregunta por lo que esa pestaña haya guardado.
-    if (firmandoEnOtraPestana(red, null, lista.huellaHex, ahora(), almacen(), pestanaId)) {
+    if (firmandoEnOtraPestana(red, null, lista.huellaHex, ahora(), almacen(), pestanaId, persona())) {
       alPreguntar?.();
       return Promise.resolve({ tipo: "incierto", sello: selloVacio(cuenta?.cuenta ?? "") });
     }
@@ -448,7 +498,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     // Una alteración probada no se firma: F5b, sin pedir nada.
     if (alterada !== null) return Promise.resolve({ tipo: "rechazado", motivo: "cuenta-alterada", salida: "otra-forma", sello: selloVacio(cuenta.cuenta) });
     // Una lectura vieja es como ninguna: se revisa de nuevo (y pasado el tope, F3).
-    const p = preparado && sigueListo(preparado, ahora()) ? preparado : null;
+    const p = preparado && preparado.cuenta.cuenta === cuenta.cuenta && sigueListo(preparado, ahora()) ? preparado : null;
     if (!p) {
       // Dos revisiones que no contestaron, o la revisión se pasó de su tope: sin ella no se firma. El servicio no contesta (F3,
       // con Probar de nuevo y al segundo Sellar de otra forma).
@@ -461,8 +511,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     }
     // La marca de firmando, sin esperar nada (es el almacén, sincrónico): otra pestaña que toque ahora la ve y no firma. Releída en
     // el mismo turno: si otra pestaña escribió la suya a la vez, esta se retira (a lo sumo se retiran las dos y nadie firma).
-    marcarFirmando(red, cuenta.cuenta, lista.huellaHex, ahora(), almacen(), pestanaId);
-    if (firmandoEnOtraPestana(red, null, lista.huellaHex, ahora(), almacen(), pestanaId)) {
+    const quienSella = persona();
+    const dueno = marcaPara(quienSella);
+    marcarFirmando(red, cuenta.cuenta, lista.huellaHex, ahora(), almacen(), pestanaId, dueno);
+    if (firmandoEnOtraPestana(red, null, lista.huellaHex, ahora(), almacen(), pestanaId, quienSella)) {
       soltarFirmando(red, cuenta.cuenta, lista.huellaHex, almacen(), pestanaId);
       alPreguntar?.();
       return Promise.resolve({ tipo: "incierto", sello: selloVacio(cuenta.cuenta) });
@@ -490,8 +542,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       antesDeMandar: (s) => {
         // Otra pestaña tiene el candado de esta lista o ya guardó su sello, o esta página se fue en el medio: esta firma no sale
         // (nunca dos envíos de la misma lista). Todavía no se sabe en qué queda: el toque siguiente pregunta.
-        if (deEstaVez !== generacion) {
-          // La página se fue en el medio y volvió (la memoria del navegador al ir atrás): no sale nada, y no es incierto.
+        if (deEstaVez !== generacion || persona() !== quienSella) {
+          // La página se fue en el medio y volvió (la memoria del navegador al ir atrás), o quien la pidió ya no es quien está
+          // adentro: no sale nada, y no es incierto.
           soltar();
           throw new Error(PAGINA_SE_FUE);
         }
@@ -499,7 +552,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           soltar();
           throw new Error(OTRA_PESTANA);
         }
-        const guardado: SelloPendiente = { ...s, huella: lista.huellaHex, cantidad: lista.cantidad, ganadores: lista.ganadores, meta: lista.meta, ...(lista.premio !== undefined ? { premio: lista.premio } : {}), desde: ahora() };
+        const guardado: SelloPendiente = { ...s, huella: lista.huellaHex, cantidad: lista.cantidad, ganadores: lista.ganadores, meta: lista.meta, ...(lista.premio !== undefined ? { premio: lista.premio } : {}), desde: ahora(), ...(dueno !== undefined ? { dueno } : {}) };
         const guardo = guardarPendiente(red, guardado, ahora(), almacen());
         // Con el sello guardado, la marca ya no hace falta: el toque de otra pestaña pregunta por él.
         soltar();
@@ -606,7 +659,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (busca.estado === "entro") return sellado(s, busca.raffleId, busca.hash);
     if (busca.estado === "no-entro") {
       olvidarPendiente(red, s.cuenta, s.nonce, almacen());
-      if (pendienteDeLaLista(red, guardado.huella, ahora(), almacen()) || firmandoEnOtraPestana(red, null, guardado.huella, ahora(), almacen(), pestanaId)) return { tipo: "fallo", fallo: "F3-incierto" };
+      if (pendienteDeLaLista(red, guardado.huella, ahora(), almacen(), persona()) || firmandoEnOtraPestana(red, null, guardado.huella, ahora(), almacen(), pestanaId, persona())) return { tipo: "fallo", fallo: "F3-incierto" };
       return { tipo: "fallo", fallo: "F3-no-entro" };
     }
     return { tipo: "fallo", fallo: "F3-incierto", hasta: hastaQuePuedeEntrar(guardado.ronda) };
@@ -657,11 +710,15 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           idioma,
           oscuro: temaOscuro,
           sinCabeza,
+          persona,
+          ...(o.correoDeLaSesion ? { correoDeLaSesion: o.correoDeLaSesion } : {}),
           alListo: (r) => alGoogle?.(r),
           alFallar: (f) => {
             if (f.rearmado || (f.salida !== "otra-forma" && f.salida !== "ayuda")) return;
             // En Ya no uso este aparato no hay lista ni otra forma de sellar: escribirnos, con Volver a la lista.
             if (montada?.actual.p === "ya-no-usa") montada.pintar({ p: "ya-no-usa", fase: "ayuda" });
+            // Buscando los sorteos de otro aparato tampoco.
+            else if (montada?.actual.p === "buscar") montada.pintar({ p: "buscar", fase: "ayuda" });
             // Lo que P0a no arregla con su botón (la llave apagada, una persona bloqueada) es un fallo con su salida.
             else montada?.pintar({ p: "fallo", fallo: f.salida === "otra-forma" ? "apagada" : "ayuda", repetido: false });
           },
@@ -681,9 +738,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   /** Lo que P0a entrega (un token o una sesión): lo atiende la pantalla que está abierta. */
   let alGoogle: ((r: IngresoListo) => void) | null = null;
 
-  function fallo(f: Fallo, hasta?: number): Pantalla {
+  function fallo(f: Fallo, hasta?: number, tope?: TopeDePreparar): Pantalla {
     const repetido = ultimoFallo === f;
     ultimoFallo = f;
+    if (f === "F4a" && tope) return { p: "fallo", fallo: f, repetido, tope: tope.que, ...(tope.liberaEn !== undefined ? { faltaMs: tope.liberaEn - ahora() } : {}) };
     return { p: "fallo", fallo: f, repetido, ...(f === "F3-incierto" && hasta !== undefined ? { faltaMs: hasta - ahora() } : {}) };
   }
 
@@ -743,10 +801,51 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     });
   }
 
+  /** El estado de quien está adentro, con su sesión del portero. Las cuentas que trae quedan anotadas para Mis sorteos. */
+  async function leerEstadoDeLaPersona(): Promise<EstadoConSesion> {
+    const quien = persona();
+    const r = await estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana, quien);
+    // Las que llegaron a existir, en cualquier estado: lo que selló una marcada perdida sigue siendo de la persona.
+    if (r.tipo === "estado" && quien !== null) {
+      const suyas = r.estado.llaves.filter((l) => l.estado !== "creando" && l.estado !== "rechazada").map((l) => l.cuenta);
+      anotarMisCuentas(red, quien, suyas, almacen(), ahora());
+    }
+    return r;
+  }
+
+  const refrescarMisCuentas = (): Promise<boolean> => leerEstadoDeLaPersona().then((r) => r.tipo === "estado", () => false);
+
+  /** Buscar los sorteos de los otros aparatos de la persona: Google para entrar, el estado, y listo. No toca ninguna lista. */
+  function buscarMisCuentas(acciones: AccionesDeLaPagina, alSaber: () => void): void {
+    const m = abrir({ p: "buscar", fase: "confirmar" }, acciones, (a, _ev, mm) => {
+      if (a === "buscar-otra-vez") buscar();
+      else if (a === "volver-a-la-lista") mm.cerrar();
+    });
+    function buscar(): void {
+      m.pintar({ p: "buscar", fase: "corre" });
+      void leerEstadoDeLaPersona().then(
+        (r) => {
+          if (!m.abierta) return;
+          if (r.tipo === "estado") {
+            m.cerrar();
+            alSaber();
+          } else m.pintar({ p: "buscar", fase: r.tipo === "entrar" ? "confirmar" : "sin-conexion" });
+        },
+        () => {
+          if (m.abierta) m.pintar({ p: "buscar", fase: "sin-conexion" });
+        },
+      );
+    }
+    alGoogle = (r) => {
+      if (m.abierta && r.tipo === "sesion") buscar();
+    };
+  }
+
   function abrirAparato(acciones: AccionesDeLaPagina): void {
     let token: TokenDeGoogle | null = null;
     let sesion: SesionDelPortero | null = guardadaDeAhora();
-    let excluir: string[] = cuentasDelAparato(red, almacen()).map((c) => c.credentialId);
+    // Solo las de quien está adentro: con la de otra persona excluida, el aparato diría que ya tiene una llave y no dejaría preparar.
+    let excluir: string[] = cuentasDe(red, persona(), almacen()).map((c) => c.credentialId);
     let llaves: LlaveDeEstado[] = [];
     let creacion: CreacionPedida | null = null;
     let pendiente: ComprobacionPendiente | null = null;
@@ -760,13 +859,13 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     let sobraPorElAlmacen = false;
 
     function guardadaDeAhora(): SesionDelPortero | null {
-      const s = sesionGuardada(red, ahora(), undefined, o.pestana);
+      const s = sesionGuardada(red, ahora(), undefined, o.pestana, persona());
       return s ? { sesion: s.sesion, vence: s.vence } : null;
     }
 
     /** Con una sesión, lo que el portero sabe de la persona: las llaves que no se registran de nuevo y cuántos sorteos tiene. */
     async function leerEstado(): Promise<{ quedan: number | null; regalo: string | null }> {
-      const r = await estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana);
+      const r = await leerEstadoDeLaPersona();
       if (r.tipo !== "estado") return { quedan: null, regalo: null };
       llaves = r.estado.llaves;
       excluir = [...new Set([...excluir, ...credencialesQueExcluir(r.estado.llaves, ctx.rp.rpId)])];
@@ -800,7 +899,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
             return;
           }
           const aviso = mm.actual.p === "huerfana" ? mm.actual.aviso.id : undefined;
-          const desde = cierreDeAhora();
+          const desde = { cierre: cierreDeAhora(), persona: persona() };
           const promesa = prepararAparato(contextoDelAparato, {
             token: jwt,
             ...(sesion ? { sesion: sesion.sesion } : {}),
@@ -813,14 +912,14 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           return;
         }
         case "seguir-creacion":
-          if (creacion) correr(mm, seguirCreacion(contextoDelAparato, creacion, sesion ?? undefined), cierreDeAhora());
+          if (creacion) correr(mm, seguirCreacion(contextoDelAparato, creacion, sesion ?? undefined), { cierre: cierreDeAhora(), persona: persona() });
           return;
         case "volver-a-comprobar":
-          if (pendiente) correr(mm, volverAComprobar(contextoDelAparato, pendiente), cierreDeAhora());
+          if (pendiente) correr(mm, volverAComprobar(contextoDelAparato, pendiente), { cierre: cierreDeAhora(), persona: persona() });
           return;
         case "usar-llave": {
           mm.pintar({ p: "P2b", corre: true });
-          correr(mm, usarLlaveExistente(contextoDelAparato, llaves), cierreDeAhora());
+          correr(mm, usarLlaveExistente(contextoDelAparato, llaves), { cierre: cierreDeAhora(), persona: persona() });
           return;
         }
         case "sellar":
@@ -842,7 +941,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         sesion = { sesion: r.sesion.sesion, vence: r.sesion.vence };
         void leerEstado().catch(() => undefined);
         // Entró para seguir una creación a medias.
-        if (creacion) correr(m, seguirCreacion(contextoDelAparato, creacion, sesion), cierreDeAhora());
+        if (creacion) correr(m, seguirCreacion(contextoDelAparato, creacion, sesion), { cierre: cierreDeAhora(), persona: persona() });
         else m.pintar({ p: "P0" });
       }
     };
@@ -853,7 +952,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     // Una creación a medias de una recarga se retoma con el próximo Preparar (no registra otra passkey).
     creacion = creacionPendiente(contextoDelAparato);
 
-    function correr(mm: PantallaMontada, promesa: Promise<ResultadoDePreparar>, desde: number): void {
+    /** `desde`: el número de cierre y quién estaba adentro al empezar, que es a nombre de quien queda la sesión que llegue. */
+    function correr(mm: PantallaMontada, promesa: Promise<ResultadoDePreparar>, desde: DesdeCuando): void {
       if (corriendo) return;
       corriendo = true;
       if (mm.actual.p !== "P2b") mm.pintar({ p: "P2", fase: "corre" });
@@ -869,10 +969,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       );
     }
 
-    async function despues(mm: PantallaMontada, r: ResultadoDePreparar, desde: number): Promise<void> {
+    async function despues(mm: PantallaMontada, r: ResultadoDePreparar, desde: DesdeCuando): Promise<void> {
       if ("sesion" in r && r.sesion) {
         sesion = r.sesion;
-        recordarSesion(red, r.sesion, token?.sujeto ?? null, desde, o.pestana);
+        recordarSesion(red, r.sesion, token?.sujeto ?? null, desde.cierre, o.pestana, desde.persona);
       }
       // El token rechazado por la firma, seguido. Pedir entrar o un token nuevo en el medio (sin un rechazo) no corta la cuenta;
       // otro rechazo del token, o cualquier otro resultado, sí.
@@ -934,7 +1034,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           break;
       }
       const f = falloDePreparar(r);
-      mm.pintar(fallo(f ?? "F3"));
+      mm.pintar(fallo(f ?? "F3", undefined, r.tipo === "rechazada" ? r.tope : undefined));
     }
 
     /** P3: la cifra del portero (con el regalo, si está para dar) y la revisión del sello antes de ofrecer Sellar. */
@@ -998,7 +1098,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     seccion.append(titulo, sorteos, premios, aparatos, boton);
     lugar.append(seccion);
     // Con la sesión del portero en la pestaña: cuántos sorteos oficiales quedan para sellar así y los aparatos de la persona.
-    void estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana).then(
+    void leerEstadoDeLaPersona().then(
       (r) => {
         if (r.tipo !== "estado" || !seccion.isConnected) return;
         const n = r.estado.sorteos.quedan;
@@ -1040,6 +1140,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         return;
       }
       const desde = cierreDeAhora();
+      const quien = persona();
       const sujeto = r.token.sujeto;
       void ctx.cliente.perdida(jwt, cuenta.cuenta).then(
         (res) => {
@@ -1048,7 +1149,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
             return;
           }
           if (res.tipo === "ok") {
-            recordarSesion(red, { sesion: res.cuerpo.sesion, vence: res.cuerpo.vence }, sujeto, desde, o.pestana);
+            recordarSesion(red, { sesion: res.cuerpo.sesion, vence: res.cuerpo.vence }, sujeto, desde, o.pestana, quien);
             dejarDeUsarla();
             m.pintar({ p: "ya-no-usa", fase: "hecho" });
             return;
@@ -1102,6 +1203,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     texto: tx,
     meta: (texto) => recortarMeta(texto),
     cuentaDeEsteAparato,
+    refrescarMisCuentas,
+    buscarMisCuentas,
     panel,
   };
 }

@@ -16,8 +16,12 @@
  * las suyas al volver (si su sello alcanzó a guardarse, el toque siguiente pregunta por él), y al irse (`pagehide`). La marca se
  * va al guardar el sello o al terminar el desbloqueo sin firma, y si nada la suelta, a los 2 minutos. Y un sello guardado nunca
  * pisa a otro vivo de la misma lista con otro nonce: quedan los dos, y se pregunta por cada uno.
+ *
+ * En un navegador que usan varias personas, el sello guardado y la marca dicen de quién son (`dueno.ts`). Lo de otra persona no
+ * frena a quien está adentro ni se pregunta, se reenvía o se anota a su nombre. Lo que no lo dice (de antes) cuenta para todas.
  */
 import type { SelloFirmado } from "./desbloqueo";
+import { esDeOtra, esMarca } from "./dueno";
 import { almacenEnUso, type AlmacenLocal } from "./estado";
 import type { NombreDeRed } from "./red-base";
 import { CLAVE_DE_LA_PESTANA, VIDA_DE_LA_MARCA_MS, VIDA_DEL_PENDIENTE_MS, claveDeLaMarca, claveDelPendiente, esFilaDeMarca, esFilaDePendiente } from "./sin-resolver";
@@ -37,6 +41,8 @@ export interface SelloPendiente extends SelloFirmado {
   premio?: string;
   /** Cuándo se guardó, en milisegundos. */
   desde: number;
+  /** De quién es (`marcaPara` de `dueno.ts`). */
+  dueno?: string;
 }
 
 export const MAX_PENDIENTES = 8;
@@ -62,6 +68,7 @@ function valido(x: unknown): SelloPendiente | null {
     auth: o.auth as string,
     desde: o.desde as number,
     ...(typeof o.premio === "string" ? { premio: o.premio } : {}),
+    ...(esMarca(o.dueno) ? { dueno: o.dueno } : {}),
   };
 }
 
@@ -110,11 +117,11 @@ export function pendienteDe(red: NombreDeRed, cuenta: string, huella: string, ah
 
 /**
  * Un sello guardado vivo de esta lista, de cualquier cuenta (el más viejo primero): lo que pregunta el toque aunque la cuenta
- * de este aparato ya no esté (se olvidó, o se marcó perdida desde otro aparato).
+ * de este aparato ya no esté (se olvidó, o se marcó perdida desde otro aparato). Con `persona`, sin los de otra persona.
  */
-export function pendienteDeLaLista(red: NombreDeRed, huella: string, ahora: number, almacen?: AlmacenLocal | null): SelloPendiente | null {
+export function pendienteDeLaLista(red: NombreDeRed, huella: string, ahora: number, almacen?: AlmacenLocal | null, persona: string | null = null): SelloPendiente | null {
   const a = almacenEnUso(almacen);
-  return leer(red, a).find((x) => x.huella === huella && ahora - x.desde < VIDA_DEL_PENDIENTE_MS && x.desde - ahora < VIDA_DEL_PENDIENTE_MS) ?? null;
+  return leer(red, a).find((x) => x.huella === huella && ahora - x.desde < VIDA_DEL_PENDIENTE_MS && x.desde - ahora < VIDA_DEL_PENDIENTE_MS && !esDeOtra(x.dueno, persona)) ?? null;
 }
 
 /**
@@ -146,8 +153,10 @@ interface Marca {
   cuenta: string;
   huella: string;
   desde: number;
-  /** El id de la pestaña que la puso (`idDeLaPestana`). Una marca sin dueño (de antes) es de otra. */
+  /** El id de la pestaña que la puso (`idDeLaPestana`). Una marca sin él (de antes) es de otra. */
   pestana: string;
+  /** Quién estaba adentro (`marcaPara` de `dueno.ts`). */
+  dueno?: string;
 }
 
 function leerMarcas(red: NombreDeRed, almacen: AlmacenLocal | null): Marca[] {
@@ -157,7 +166,7 @@ function leerMarcas(red: NombreDeRed, almacen: AlmacenLocal | null): Marca[] {
     const lista: unknown = JSON.parse(texto);
     if (!Array.isArray(lista)) return [];
     // La forma de `sin-resolver.ts` (`esFilaDeMarca`): la misma con que el botón la mira sin el módulo.
-    return lista.filter((x): x is Marca => esFilaDeMarca(x)).map((m) => ({ cuenta: m.cuenta, huella: m.huella, desde: m.desde, pestana: typeof m.pestana === "string" ? m.pestana : "" }));
+    return lista.filter((x): x is Marca => esFilaDeMarca(x)).map((m) => ({ cuenta: m.cuenta, huella: m.huella, desde: m.desde, pestana: typeof m.pestana === "string" ? m.pestana : "", ...(esMarca(m.dueno) ? { dueno: m.dueno } : {}) }));
   } catch {
     return [];
   }
@@ -177,20 +186,20 @@ const vivaLaMarca = (m: Marca, ahora: number): boolean => ahora - m.desde < VIDA
 
 /**
  * Si otra pestaña está firmando esta lista ahora mismo (su marca está viva). Con `cuenta`, solo la de esa cuenta. La marca de
- * esta pestaña (`pestana`) no cuenta.
+ * esta pestaña (`pestana`) no cuenta, y con `persona`, tampoco la de otra persona.
  */
-export function firmandoEnOtraPestana(red: NombreDeRed, cuenta: string | null, huella: string, ahora: number, almacen: AlmacenLocal | null | undefined, pestana: string): boolean {
-  return leerMarcas(red, almacenEnUso(almacen)).some((m) => (cuenta === null || m.cuenta === cuenta) && m.huella === huella && m.pestana !== pestana && vivaLaMarca(m, ahora));
+export function firmandoEnOtraPestana(red: NombreDeRed, cuenta: string | null, huella: string, ahora: number, almacen: AlmacenLocal | null | undefined, pestana: string, persona: string | null = null): boolean {
+  return leerMarcas(red, almacenEnUso(almacen)).some((m) => (cuenta === null || m.cuenta === cuenta) && m.huella === huella && m.pestana !== pestana && vivaLaMarca(m, ahora) && !esDeOtra(m.dueno, persona));
 }
 
 /**
  * Deja la marca de esta pestaña: esta cuenta está firmando esta lista. Sincrónico: va antes del pedido del desbloqueo. Las de
  * otras pestañas quedan como estaban.
  */
-export function marcarFirmando(red: NombreDeRed, cuenta: string, huella: string, ahora: number, almacen: AlmacenLocal | null | undefined, pestana: string): void {
+export function marcarFirmando(red: NombreDeRed, cuenta: string, huella: string, ahora: number, almacen: AlmacenLocal | null | undefined, pestana: string, dueno?: string): void {
   const a = almacenEnUso(almacen);
   const otras = leerMarcas(red, a).filter((m) => vivaLaMarca(m, ahora) && !(m.cuenta === cuenta && m.huella === huella && m.pestana === pestana));
-  escribirMarcas(red, [...otras, { cuenta, huella, desde: ahora, pestana }].slice(-MAX_PENDIENTES), a);
+  escribirMarcas(red, [...otras, { cuenta, huella, desde: ahora, pestana, ...(dueno ? { dueno } : {}) }].slice(-MAX_PENDIENTES), a);
 }
 
 /** Saca la marca de esta pestaña para esta cuenta y esta lista (el sello ya quedó guardado, o el toque terminó). */

@@ -15,7 +15,9 @@
  *    del último `initialize`). Mientras la pantalla está a la vista, el desafío se renueva antes de ponerse viejo
  *    (`RENOVAR_DESAFIO_MS`), salvo justo después de un toque en el botón, con la ventana de Google abierta.
  * 3. Cuando Google entrega el token, se mira que traiga uno de los desafíos que pidió esta pantalla y que le quede vida para
- *    su uso. Si no, se descarta sin mandarlo y el botón se arma otra vez con otro desafío (`otra-vez`).
+ *    su uso. Si no, se descarta sin mandarlo y el botón se arma otra vez con otro desafío (`otra-vez`). Y que la cuenta elegida sea
+ *    la misma con la que la persona entró al sitio (`correoDeLaSesion`): en una compu compartida, Google ofrece las cuentas de
+ *    todas, y con la de otra persona se usarían sus sorteos oficiales (`otra-persona`, que tampoco se manda).
  *    - `entrar`: se cambia por la sesión del portero (ruta 2), que queda en el almacén de la pestaña (`sesion.ts`).
  *    - `crear` y `perdida`: se entrega como `TokenDeGoogle`, que NO trae el token. El de crear sale solo con
  *      `tokenParaElToque`, dentro de un toque aparte de la persona que llega después del token: el botón de Google y el pedido
@@ -26,7 +28,7 @@
  * (el `nonce`, el nombre y el resumen del `sub`) es para esta página. Lo que vale lo decide el portero.
  */
 import type { GoogleId } from "../campana/google";
-import { sujetoDelToken } from "./aparato";
+import { correoDelToken, sujetoDelToken } from "./aparato";
 import { RAZONES_TOKEN, deBase64url, type Proposito, type Salida } from "./contrato-portero";
 import type { AlmacenLocal } from "./estado";
 import type { ClientePortero, RespuestaDelPortero } from "./portero-llave";
@@ -174,9 +176,11 @@ export function conNonce(google: GoogleId, nonce: string): GoogleId {
  *   viejo. El botón ya quedó armado con otro desafío: la persona elige su cuenta de nuevo (reintentar);
  * - `cuenta`: el portero no acepta esa cuenta de Google porque su correo no está confirmado. El botón ya quedó armado: puede
  *   probar con otra (ayuda);
+ * - `otra-persona`: eligió una cuenta de Google que no es la de su sesión. No se manda nada, y el botón ya quedó armado para
+ *   elegir la suya (reintentar);
  * - `bloqueada`: la persona está bloqueada (ayuda).
  */
-export type FallaDelIngreso = "google" | "sin-cliente" | "servicio" | "espera" | "apagado" | "otra-vez" | "cuenta" | "bloqueada";
+export type FallaDelIngreso = "google" | "sin-cliente" | "servicio" | "espera" | "apagado" | "otra-vez" | "cuenta" | "otra-persona" | "bloqueada";
 
 export interface FallaConSalida {
   motivo: FallaDelIngreso;
@@ -198,6 +202,7 @@ export const SALIDA_DE_LA_FALLA: Readonly<Record<FallaDelIngreso, Salida>> = {
   apagado: "otra-forma",
   "otra-vez": "reintentar",
   cuenta: "ayuda",
+  "otra-persona": "reintentar",
   bloqueada: "ayuda",
 };
 
@@ -294,6 +299,13 @@ export interface OpcionesDelIngreso {
   documento?: DocumentoDelIngreso | null;
   /** El almacén de la pestaña para la sesión (por defecto `sessionStorage`). */
   pestana?: AlmacenLocal | null;
+  /** Quién está adentro del sitio (la dirección de su sesión): la sesión del portero queda a su nombre. */
+  persona?: () => string | null;
+  /**
+   * El correo de la cuenta de Google con la que la persona entró al sitio, o null si todavía no se sabe. Con esto, un token de otra
+   * cuenta no se usa, y mientras no se sepa tampoco (se prueba de nuevo en un momento). Sin esta función no se compara.
+   */
+  correoDeLaSesion?: () => string | null;
 }
 
 export interface IngresoMontado {
@@ -505,6 +517,18 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
       fallar("otra-vez", true, suyo ? "poca-vida" : "desafio-ajeno");
       return;
     }
+    // La cuenta elegida tiene que ser la de quien está adentro. Si no se puede comparar (el correo de la sesión todavía no llegó), no
+    // se supone que sí.
+    if (o.correoDeLaSesion) {
+      const elegido = correoDelToken(jwt);
+      const suyoDeLaSesion = o.correoDeLaSesion()?.trim().toLowerCase() || null;
+      if (elegido === null || suyoDeLaSesion === null || elegido !== suyoDeLaSesion) {
+        armar(false);
+        const sinSaber = elegido === null || suyoDeLaSesion === null;
+        fallar(sinSaber ? "servicio" : "otra-persona", true, sinSaber ? "sin-comparar" : "otra-cuenta");
+        return;
+      }
+    }
     const nombre = campanas?.nombreDeLaCredencial(jwt) ?? null;
     const sujeto = sujetoDelToken(jwt);
     if (o.proposito === "entrar") {
@@ -531,6 +555,7 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
    */
   function entrar(jwt: string, nombre: string | null, sujeto: string | null): void {
     const desde = cierreDeAhora();
+    const persona = o.persona?.();
     entrando = true;
     // Ni una renovación que ya salió ni un desafío guardado vuelven a armar el botón mientras se entra.
     pedidoVivo++;
@@ -545,7 +570,7 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
       if (r.tipo === "ok") {
         // La sesión es de la persona aunque la pantalla ya no esté: se guarda igual, salvo que en el medio se haya cerrado la
         // sesión del sitio.
-        const guardada = guardarSesion(o.red, r.cuerpo, sujeto, desde, o.pestana);
+        const guardada = guardarSesion(o.red, r.cuerpo, sujeto, desde, o.pestana, persona);
         if (!vivo) return;
         o.alCambiar?.("listo");
         o.alListo({ tipo: "sesion", sesion: { sesion: r.cuerpo.sesion, vence: r.cuerpo.vence, sujeto }, nombre, guardada });

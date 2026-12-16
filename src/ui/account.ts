@@ -412,11 +412,11 @@ function paceName(p: Pace): string {
   return t(p === "rapido" ? "paceFast" : p === "normal" ? "paceNormal" : "paceEpic");
 }
 
-/** Si este aparato guarda una cuenta de sellar de la llave (detrás de `VITE_LLAVE`). Nunca lanza. */
-function esteAparatoSella(): boolean {
+/** Si este aparato guarda una cuenta de sellar de la llave de quien está adentro (detrás de `VITE_LLAVE`). Nunca lanza. */
+function esteAparatoSella(persona: string): boolean {
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
   try {
-    return hayCuentaGuardada(network.name === "mainnet" ? "mainnet" : "testnet", localStorage);
+    return hayCuentaGuardada(network.name === "mainnet" ? "mainnet" : "testnet", localStorage, persona);
   } catch {
     return false;
   }
@@ -506,7 +506,7 @@ function paint(s: Open): void {
   const newBody = card.querySelector<HTMLElement>(".acct-body");
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): Sellás con este celular y sus aparatos. Sin
   // una cuenta de sellar guardada en este aparato esa parte no sale, así que tampoco se baja.
-  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && newBody && esteAparatoSella()) void import("./llave-sello").then((m) => m.llaveEnElPanel(newBody)).catch(() => undefined);
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && newBody && esteAparatoSella(view.address)) void import("./llave-sello").then((m) => m.llaveEnElPanel(newBody)).catch(() => undefined);
   if (newBody) newBody.scrollTop = scroll;
   // El código de la tiendita: la cuenta, en QR, para mostrarla en el stand.
   const qr = card.querySelector<HTMLImageElement>("img.tienda-qr");

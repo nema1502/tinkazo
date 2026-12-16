@@ -26,11 +26,15 @@
  * La creación guardada lleva el resumen de la cuenta de Google que la empezó (`sujeto`). Antes de seguirla se compara con
  * la de quien está usando la página: si es de otra persona (o no lo tiene), no se sigue, no se manda crear, no se borra y
  * no se pide borrar ninguna passkey (`otro-camino` con motivo `otra-cuenta`).
+ *
+ * Y lleva quién estaba adentro del sitio (`dueno`, `dueno.ts`): la cuenta se siembra a su nombre, y si al terminar hay otra persona
+ * adentro tampoco se sigue. Una cuenta sembrada la usa solo la persona de su marca.
  */
 import { hash } from "@stellar/stellar-sdk/base";
 import { CODIGOS_DE_CEREMONIA, ErrorDeCeremonia, pedirDesbloqueo, registrarLlave, type CodigoDeCeremonia, type Credenciales, type DesbloqueoLeido, type RegistroDeLlave } from "./ceremonia";
 import { ERRORES, aBase64url, deBase64url, type Etiqueta, type LlaveDeEstado, type Motivo, type Nacimiento, type PedidoCrear, type RAZONES_TOKEN, type Salida } from "./contrato-portero";
 import { controlEnVivo } from "./control-vivo";
+import { esDe, marcaPara } from "./dueno";
 import {
   almacenEnUso,
   anotarHuerfana,
@@ -82,6 +86,11 @@ export interface ContextoDelAparato {
   subtle?: SubtleCrypto;
   ahora?: () => number;
   dormir?: (ms: number) => Promise<void>;
+  /**
+   * Quién está adentro del sitio (la dirección de su sesión), o null sin nadie: a su nombre queda lo que se prepara. Sin esta
+   * función (una prueba), lo sembrado no dice de quién es.
+   */
+  persona?: () => string | null;
 }
 
 /** Lo que se usa de la ventana: oír y dejar de oír `pagehide`. */
@@ -123,6 +132,18 @@ export interface ComprobacionPendiente {
   cuenta: string;
   nacimiento: Nacimiento;
   sesion?: SesionDelPortero;
+  /** A nombre de quién se siembra (`marcaPara` de `dueno.ts`). */
+  dueno?: string;
+}
+
+/**
+ * El tope que frenó la preparación, para decir la verdad: `activas` (ya tiene 4 aparatos), `dia` (uno por día), `30d` (varios en 30
+ * días), `hora` (muchas personas a la vez, en todo Tinkazo), `ip` (varios desde la misma conexión en el día) o `bolsa` (lo que
+ * Tinkazo paga por día). `liberaEn`: cuándo se puede de nuevo, si el servicio lo dijo (los de la persona).
+ */
+export interface TopeDePreparar {
+  que: "activas" | "dia" | "30d" | "hora" | "ip" | "bolsa";
+  liberaEn?: number;
 }
 
 export type ResultadoDePreparar =
@@ -154,8 +175,8 @@ export type ResultadoDePreparar =
    * sesión. Nunca es un rechazo: la cuenta puede estar creada.
    */
   | { tipo: "incierta"; creacion: CreacionPedida; sesion?: SesionDelPortero; salida?: "entrar"; falta?: "sesion" | "token"; razon?: string }
-  /** El portero dijo que no, con su motivo y su salida (F4a, F4c, F7...). Con el tope de la persona, cuál (`que`). */
-  | { tipo: "rechazada"; motivo: Motivo | "perdida" | "alterada" | "rechazada"; salida: Salida; que?: "activas" | "dia" | "30d" }
+  /** El portero dijo que no, con su motivo y su salida (F4a, F4c, F7...). Con un tope, cuál es y hasta cuándo (`tope`). */
+  | { tipo: "rechazada"; motivo: Motivo | "perdida" | "alterada" | "rechazada"; salida: Salida; tope?: TopeDePreparar }
   /**
    * Lo que dijo el portero no cierra: el sobre, la fuente de afuera o la respuesta de otro par. Nunca se siembra (F5), y la
    * creación a medias se olvida: volver a comprobar lo mismo da lo mismo.
@@ -297,17 +318,38 @@ export function sujetoDelToken(token: string | null | undefined): string | null 
 }
 
 /**
+ * El correo de un token de Google, en minúsculas y sin espacios, o null si no lo trae. Se lee sin verificar y vive solo en memoria:
+ * sirve para mirar que la persona confirma con la misma cuenta con la que entró al sitio, y nunca se guarda ni se muestra.
+ */
+export function correoDelToken(token: string): string | null {
+  const bytes = deBase64url(token.split(".")[1]);
+  if (!bytes) return null;
+  try {
+    const carga: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const correo = typeof carga === "object" && carga !== null ? (carga as { email?: unknown }).email : undefined;
+    return typeof correo === "string" && correo.trim() !== "" ? correo.trim().toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * La creación, si es de quien está usando la página; null si es de otra persona: sin el resumen de quién la empezó (una de
  * antes), o con un token de otra cuenta de Google. Sin token no se puede comparar: se sigue preguntando el estado (solo
  * lectura), y la ruta 5 pide un token, que pasa por esta misma comparación. Un token cuyo `sub` no se lee no sirve para
  * comparar ni para crear: se deja afuera, como si no hubiera.
  */
-function deEstaCuenta(creacion: CreacionPedida): CreacionPedida | null {
+function deEstaCuenta(creacion: CreacionPedida, persona: string | null | undefined): CreacionPedida | null {
   if (!creacion.guardada.sujeto) return null;
+  // La empezó otra persona de este navegador: con la sesión de quien está adentro ahora no se sigue, ni para preguntar.
+  if (persona !== undefined && creacion.guardada.dueno !== undefined && !esDe(creacion.guardada.dueno, persona)) return null;
   if (creacion.token === null) return creacion;
   const deEste = sujetoDelToken(creacion.token);
   if (deEste === null) return { ...creacion, token: null };
-  return deEste === creacion.guardada.sujeto ? creacion : null;
+  if (deEste !== creacion.guardada.sujeto) return null;
+  // Una de antes, sin decir quién estaba adentro, y con el token de la misma cuenta de Google: es de quien está ahora.
+  const dueno = creacion.guardada.dueno ?? marcaPara(persona);
+  return dueno === undefined ? creacion : { ...creacion, guardada: { ...creacion.guardada, dueno } };
 }
 
 /** El pedido de la ruta 5 para una creación, si tiene token. */
@@ -491,6 +533,8 @@ function prepararUnaVez(c: ContextoDelAparato, p: PedidoDePreparar): Promise<Res
     const hora = ahora();
     anotarHuerfana(c.fila.nombre, { hora, codigo: "tarde", creada: hora, ...(credentialId ? { fin: credentialId.slice(-4) } : {}), sujeto }, c.almacen);
   };
+  // Quién está adentro ahora, en el toque: si cambia mientras se prepara, la cuenta sigue siendo de quien la empezó.
+  const dueno = marcaPara(c.persona?.());
   const registro = registrarLlave({
     rp: c.rp,
     nombreVisible: p.nombreVisible,
@@ -499,10 +543,10 @@ function prepararUnaVez(c: ContextoDelAparato, p: PedidoDePreparar): Promise<Res
     ...(c.credenciales ? { credenciales: c.credenciales } : {}),
     ...(c.azar ? { azar: c.azar } : {}),
   });
-  return despuesDelRegistro(registro, c, p, sujeto);
+  return despuesDelRegistro(registro, c, p, sujeto, dueno);
 }
 
-async function despuesDelRegistro(registro: Promise<RegistroDeLlave>, c: ContextoDelAparato, p: PedidoDePreparar, sujeto: string): Promise<ResultadoDePreparar> {
+async function despuesDelRegistro(registro: Promise<RegistroDeLlave>, c: ContextoDelAparato, p: PedidoDePreparar, sujeto: string, dueno: string | undefined): Promise<ResultadoDePreparar> {
   const ahora = c.ahora ?? Date.now;
   let r: RegistroDeLlave;
   try {
@@ -527,6 +571,7 @@ async function despuesDelRegistro(registro: Promise<RegistroDeLlave>, c: Context
     authenticatorData: aBase64url(r.authenticatorData),
     hora: ahora(),
     sujeto,
+    ...(dueno !== undefined ? { dueno } : {}),
   };
   // La marca entre pestañas es de mejor esfuerzo. Si otra pestaña la pasó a la vez y guardó su creación mientras esta
   // registraba, sigue la de esa pestaña: la passkey de esta no va al portero, queda anotada como huérfana y se avisa. Las
@@ -560,6 +605,16 @@ async function despuesDelRegistro(registro: Promise<RegistroDeLlave>, c: Context
   return d.tipo === "creando" ? seguirCreacion(c, d.creacion, d.sesion ?? previa, ESPERA_DE_CREACION_MS, true) : d;
 }
 
+/** Los topes que dice la ruta 5 con cada motivo. */
+const TOPES: Readonly<Record<string, readonly string[]>> = { "tope-persona": ["activas", "dia", "30d"], "tope-crear": ["hora", "ip"] };
+
+/** El tope de un no de la ruta 5, o null si no es un tope. */
+function topeDe(motivo: string, cuerpo: Record<string, unknown>): TopeDePreparar | null {
+  if (motivo === "bolsa") return { que: "bolsa" };
+  if (typeof cuerpo.que !== "string" || !TOPES[motivo]?.includes(cuerpo.que)) return null;
+  return { que: cuerpo.que as TopeDePreparar["que"], ...(typeof cuerpo.liberaEn === "number" ? { liberaEn: cuerpo.liberaEn } : {}) };
+}
+
 /** Lo que contestó la ruta 5, ya leído. */
 async function despuesDeCrear(r: RespuestaDelPortero<"crear">, creacion: CreacionPedida, c: ContextoDelAparato, previa?: SesionDelPortero): Promise<ResultadoDePreparar> {
   if (r.tipo === "ok") {
@@ -571,7 +626,7 @@ async function despuesDeCrear(r: RespuestaDelPortero<"crear">, creacion: Creacio
     if (cuerpo.credentialId !== creacion.guardada.credentialId) return noSeComprobo(c, parDe(creacion), "otra-credencial");
     if (cuerpo.estado === "activa") {
       if (cuerpo.publicKey !== creacion.guardada.publicKey) return noSeComprobo(c, parDe(creacion), "otra-llave");
-      return terminar(c, parDe(creacion), cuerpo.cuenta, cuerpo.nacimiento, sesion);
+      return terminar(c, parDe(creacion), cuerpo.cuenta, cuerpo.nacimiento, sesion, creacion.guardada.dueno);
     }
     return { tipo: "creando", creacion, ...(sesion ? { sesion } : {}) };
   }
@@ -588,9 +643,8 @@ async function despuesDeCrear(r: RespuestaDelPortero<"crear">, creacion: Creacio
   }
   if (r.tipo === "error" && !r.pudoSalir) {
     if (RECHAZAN_EL_PAR.has(r.motivo)) olvidarSinCuenta(c, creacion.guardada, r.motivo);
-    // El tope de la persona dice cuál: las 4 activas (F4c) o el del día y el de 30 días (F4a).
-    const que = r.motivo === "tope-persona" && (r.cuerpo.que === "activas" || r.cuerpo.que === "dia" || r.cuerpo.que === "30d") ? r.cuerpo.que : undefined;
-    return { tipo: "rechazada", motivo: r.motivo, salida: r.fila.salida, ...(que ? { que } : {}) };
+    const tope = topeDe(r.motivo, r.cuerpo);
+    return { tipo: "rechazada", motivo: r.motivo, salida: r.fila.salida, ...(tope ? { tope } : {}) };
   }
   // Un corte, un 500, un 502 sin saber o algo fuera del contrato: pudo haber salido. Se pregunta antes de nada.
   return { tipo: "incierta", creacion, ...(previa ? { sesion: previa } : {}) };
@@ -622,7 +676,7 @@ export async function seguirCreacion(
   const dormir = c.dormir ?? dormirDeVerdad;
   const limite = ahora() + hastaMs;
   // La creación de otra persona no se sigue: ni la ruta 3 ni la 5, no se borra y no se pide borrar nada.
-  const propia = deEstaCuenta(creacion);
+  const propia = deEstaCuenta(creacion, c.persona?.());
   if (!propia) return { tipo: "otro-camino", motivo: "otra-cuenta" };
   let vigente: SesionDelPortero | undefined = typeof sesion === "string" ? { sesion, vence: null } : sesion;
   // Sin sesión no se pregunta nada: pide entrar. Si un 202 ya confirmó que la está creando, eso se dice (`creando`).
@@ -635,7 +689,7 @@ export async function seguirCreacion(
     if (saber.saber === "sesion") return { tipo: "incierta", creacion: actual, salida: "entrar", falta: "sesion" };
     if (saber.saber === "esta") {
       const l = saber.llave;
-      if (l.estado === "activa" && l.nacimiento) return terminar(c, parDe(actual), l.cuenta, l.nacimiento, vigente);
+      if (l.estado === "activa" && l.nacimiento) return terminar(c, parDe(actual), l.cuenta, l.nacimiento, vigente, actual.guardada.dueno);
       if (l.estado === "perdida" || l.estado === "alterada" || l.estado === "rechazada") {
         olvidarSinCuenta(c, actual.guardada, l.estado);
         return { tipo: "rechazada", motivo: l.estado, salida: l.estado === "rechazada" ? "reintentar" : "ayuda" };
@@ -687,9 +741,9 @@ function noSeComprobo(c: ContextoDelAparato, par: ParDeLaLlave, motivo: string):
  * que no se comprueba o prueba una alteración también la olvida. Solo un silencio de la red la conserva, con lo necesario
  * para volver a comprobar.
  */
-async function terminar(c: ContextoDelAparato, par: ParDeLaLlave, cuenta: string, nacimiento: Nacimiento, sesion?: SesionDelPortero): Promise<ResultadoDePreparar> {
+async function terminar(c: ContextoDelAparato, par: ParDeLaLlave, cuenta: string, nacimiento: Nacimiento, sesion?: SesionDelPortero, dueno?: string): Promise<ResultadoDePreparar> {
   const ahora = c.ahora ?? Date.now;
-  const pendiente: ComprobacionPendiente = { par, cuenta, nacimiento, ...(sesion ? { sesion } : {}) };
+  const pendiente: ComprobacionPendiente = { par, cuenta, nacimiento, ...(sesion ? { sesion } : {}), ...(dueno !== undefined ? { dueno } : {}) };
   const comprobada = comprobarCreacion(nacimiento.sobre, { hash: nacimiento.hash, fila: c.fila, desplegador: c.desplegador, cuenta, credencial: par.credencial, llave: par.llave });
   if (!comprobada.ok) return noSeComprobo(c, par, `creacion-${comprobada.motivo}`);
   if (comprobada.hashInterno !== nacimiento.hashInterno) return noSeComprobo(c, par, "creacion-hash-interno");
@@ -712,6 +766,7 @@ async function terminar(c: ContextoDelAparato, par: ParDeLaLlave, cuenta: string
     etiqueta: par.etiqueta,
     nacimiento: { hash: nacimiento.hash, ledger: nacimiento.ledger, confianza },
     sembrada: ahora(),
+    ...(dueno !== undefined ? { dueno } : {}),
   };
   // Si el almacén no la deja escribir, no está lista: la creación a medias queda, y un Preparar siguiente la retoma.
   if (!sembrarCuenta(c.fila.nombre, sembrada, c.almacen)) return { tipo: "otro-camino", motivo: "sin-almacen", ...(sesion ? { sesion } : {}) };
@@ -724,7 +779,7 @@ async function terminar(c: ContextoDelAparato, par: ParDeLaLlave, cuenta: string
  * la red): sin registrar, sin crear y sin desbloquear de nuevo.
  */
 export function volverAComprobar(c: ContextoDelAparato, pendiente: ComprobacionPendiente): Promise<ResultadoDePreparar> {
-  return terminar(c, pendiente.par, pendiente.cuenta, pendiente.nacimiento, pendiente.sesion);
+  return terminar(c, pendiente.par, pendiente.cuenta, pendiente.nacimiento, pendiente.sesion, pendiente.dueno);
 }
 
 /**
@@ -738,10 +793,10 @@ export function usarLlaveExistente(c: ContextoDelAparato, llaves: readonly Llave
   if (permitidas.length === 0) return Promise.resolve({ tipo: "no-se-registro", codigo: "otra-credencial" });
   const desafio = (c.azar ?? globalThis.crypto).getRandomValues(new Uint8Array(32));
   const desbloqueo = pedirDesbloqueo({ rpId: c.rp.rpId, permitidas, desafio, tiempoMs: 60_000, ...(c.credenciales ? { credenciales: c.credenciales } : {}) });
-  return despuesDeUsar(desbloqueo, desafio, candidatas, c);
+  return despuesDeUsar(desbloqueo, desafio, candidatas, c, marcaPara(c.persona?.()));
 }
 
-async function despuesDeUsar(desbloqueo: Promise<DesbloqueoLeido>, desafio: Uint8Array, candidatas: readonly LlaveDeEstado[], c: ContextoDelAparato): Promise<ResultadoDePreparar> {
+async function despuesDeUsar(desbloqueo: Promise<DesbloqueoLeido>, desafio: Uint8Array, candidatas: readonly LlaveDeEstado[], c: ContextoDelAparato, dueno: string | undefined): Promise<ResultadoDePreparar> {
   let d: DesbloqueoLeido;
   try {
     d = await desbloqueo;
@@ -761,5 +816,5 @@ async function despuesDeUsar(desbloqueo: Promise<DesbloqueoLeido>, desafio: Uint
   const posesion = await comprobarAsercion({ authenticatorData: d.authenticatorData, clientDataJSON: d.clientDataJSON, firma }, { desafio, rpId: c.rp.rpId, origenes: c.rp.origenes, llave }, c.subtle);
   if (!posesion.ok) return { tipo: "no-se-comprobo", motivo: posesion.motivo };
   const par: ParDeLaLlave = { credentialId: elegida.credentialId, publicKey: elegida.publicKey, etiqueta: elegida.etiqueta ?? "celular", credencial: d.credencial, llave };
-  return terminar(c, par, elegida.cuenta, elegida.nacimiento);
+  return terminar(c, par, elegida.cuenta, elegida.nacimiento, undefined, dueno);
 }

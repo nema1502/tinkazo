@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { esCuentaC, esNonce } from "./contrato-portero";
+import { marcaPara } from "./dueno";
 import { claveDe, type AlmacenLocal } from "./estado";
 import { firmandoEnOtraPestana, pendienteDeLaLista, type SelloPendiente } from "./pendiente";
 import {
@@ -9,15 +11,19 @@ import {
   VIDA_DE_LA_MARCA_MS,
   VIDA_DE_LOS_SELLADOS_MS,
   VIDA_DEL_PENDIENTE_MS,
+  anotarMisCuentas,
   anotarSelladoConLlave,
   claveDeLaMarca,
   claveDeLosSellados,
   claveDeLasCuentas,
+  claveDeMisSorteos,
   claveDelPendiente,
   esCuentaDeContrato,
   esNonceDeEntrada,
   hayAlgoSinResolver,
   hayCuentaGuardada,
+  misCuentas,
+  seSelloConLaLlave,
   selladoConLlave,
 } from "./sin-resolver";
 
@@ -28,7 +34,14 @@ import {
  */
 
 const C = StrKey.encodeContract(createHash("sha256").update("sin-resolver:c").digest());
+const C2 = StrKey.encodeContract(createHash("sha256").update("sin-resolver:c2").digest());
+const OTRA_C = StrKey.encodeContract(createHash("sha256").update("sin-resolver:c3").digest());
+/** Dos personas que entran en el mismo navegador: la dirección de la sesión de cada una. */
+const ANA = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
+const BETO = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
 const HUELLA = "ab".repeat(32);
+/** Un contrato de sorteos cualquiera. */
+const CONTRATO_DE_SORTEOS = StrKey.encodeContract(createHash("sha256").update("sin-resolver:sorteos").digest());
 const T0 = 1_800_000_000_000;
 
 function almacen(): AlmacenLocal & { datos: Map<string, string> } {
@@ -42,13 +55,85 @@ describe("las cuentas de sellar de este aparato, sin el módulo", () => {
   it("mira la misma clave que el módulo, por red, y sin nada, con la lista vacía o sin almacén dice que no", () => {
     for (const red of ["mainnet", "testnet"] as const) expect(claveDeLasCuentas(red)).toBe(claveDe(red, "cuentas"));
     const a = almacen();
-    expect(hayCuentaGuardada("testnet", a)).toBe(false);
+    expect(hayCuentaGuardada("testnet", a, ANA)).toBe(false);
     a.datos.set(claveDe("testnet", "cuentas"), "[]");
-    expect(hayCuentaGuardada("testnet", a)).toBe(false);
+    expect(hayCuentaGuardada("testnet", a, ANA)).toBe(false);
+    a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C, dueno: marcaPara(ANA) }]));
+    expect(hayCuentaGuardada("testnet", a, ANA)).toBe(true);
+    expect(hayCuentaGuardada("mainnet", a, ANA)).toBe(false);
+    expect(hayCuentaGuardada("testnet", null, ANA)).toBe(false);
+  });
+
+  it("la de otra persona, y la de antes que no dice de quién es, son como ninguna", () => {
+    const a = almacen();
+    a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C, dueno: marcaPara(ANA) }, { cuenta: C }]));
+    expect(hayCuentaGuardada("testnet", a, BETO)).toBe(false);
+    expect(hayCuentaGuardada("testnet", a, null)).toBe(false);
     a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C }]));
-    expect(hayCuentaGuardada("testnet", a)).toBe(true);
-    expect(hayCuentaGuardada("mainnet", a)).toBe(false);
-    expect(hayCuentaGuardada("testnet", null)).toBe(false);
+    expect(hayCuentaGuardada("testnet", a, ANA)).toBe(false);
+  });
+});
+
+describe("lo que quedó sin resolver es de quien lo dejó", () => {
+  it("el sello guardado y la marca de otra persona no traban a quien está adentro; los de antes, sin marca, sí", () => {
+    const a = almacen();
+    a.datos.set(claveDelPendiente("testnet"), JSON.stringify([sello({ dueno: marcaPara(ANA) })]));
+    expect(hayAlgoSinResolver("testnet", HUELLA, T0, a, null, ANA)).toBe(true);
+    expect(hayAlgoSinResolver("testnet", HUELLA, T0, a, null, BETO)).toBe(false);
+    a.datos.set(claveDelPendiente("testnet"), JSON.stringify([sello()]));
+    expect(hayAlgoSinResolver("testnet", HUELLA, T0, a, null, BETO)).toBe(true);
+    a.datos.delete(claveDelPendiente("testnet"));
+    a.datos.set(claveDeLaMarca("testnet"), JSON.stringify([{ cuenta: C, huella: HUELLA, desde: T0, pestana: "otra-pestana", dueno: marcaPara(ANA) }]));
+    expect(hayAlgoSinResolver("testnet", HUELLA, T0, a, null, ANA)).toBe(true);
+    expect(hayAlgoSinResolver("testnet", HUELLA, T0, a, null, BETO)).toBe(false);
+  });
+});
+
+describe("las cuentas de sellar de cada persona", () => {
+  it("suma las de este aparato y las que dijo el servicio, cada persona las suyas, sin guardar su dirección", () => {
+    const a = almacen();
+    a.datos.set(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C, dueno: marcaPara(ANA) }]));
+    expect(misCuentas("testnet", ANA, a)).toEqual({ cuentas: [C], confirmadas: null });
+    anotarMisCuentas("testnet", ANA, [C2, "no-es-una-cuenta"], a, T0);
+    anotarMisCuentas("testnet", BETO, [OTRA_C], a);
+    expect(misCuentas("testnet", ANA, a).cuentas.sort()).toEqual([C, C2].sort());
+    expect(misCuentas("testnet", ANA, a).confirmadas).toBe(T0);
+    expect(misCuentas("testnet", BETO, a)).toEqual({ cuentas: [OTRA_C], confirmadas: null });
+    // Otra cuenta que se suma sin el servicio no cambia cuándo se confirmó.
+    anotarMisCuentas("testnet", ANA, [OTRA_C], a);
+    expect(misCuentas("testnet", ANA, a).confirmadas).toBe(T0);
+    expect([...a.datos.values()].join(" ")).not.toContain(ANA);
+    expect(misCuentas("testnet", null, a)).toEqual({ cuentas: [], confirmadas: null });
+    expect(misCuentas("mainnet", ANA, a)).toEqual({ cuentas: [], confirmadas: null });
+  });
+});
+
+describe("un sorteo de la llave se reconoce también por su fila de Mis sorteos", () => {
+  const fila = (o: Record<string, unknown>): string => JSON.stringify([{ id: "42", contract: CONTRATO_DE_SORTEOS, organizer: ANA, ...o }]);
+
+  it("por la cuenta de sellar que anotó el sello, o porque quien organiza es una cuenta de contrato", () => {
+    const a = almacen();
+    expect(seSelloConLaLlave("mainnet", CONTRATO_DE_SORTEOS, "42", T0, a)).toBe(false);
+    a.datos.set(claveDeMisSorteos("mainnet"), fila({}));
+    expect(seSelloConLaLlave("mainnet", CONTRATO_DE_SORTEOS, "42", T0, a)).toBe(false);
+    for (const suya of [{ llave: C }, { organizer: C }]) {
+      a.datos.set(claveDeMisSorteos("mainnet"), fila(suya));
+      expect(seSelloConLaLlave("mainnet", CONTRATO_DE_SORTEOS, "42", T0, a), JSON.stringify(suya)).toBe(true);
+      expect(seSelloConLaLlave("mainnet", CONTRATO_DE_SORTEOS, "43", T0, a)).toBe(false);
+      expect(seSelloConLaLlave("mainnet", C, "42", T0, a)).toBe(false);
+      expect(seSelloConLaLlave("testnet", CONTRATO_DE_SORTEOS, "42", T0, a)).toBe(false);
+    }
+  });
+
+  it("y por lo que anotó la llave al sellar, sin ninguna fila", () => {
+    const a = almacen();
+    anotarSelladoConLlave("mainnet", CONTRATO_DE_SORTEOS, "42", T0, a);
+    expect(seSelloConLaLlave("mainnet", CONTRATO_DE_SORTEOS, "42", T0, a)).toBe(true);
+  });
+
+  it("la clave de Mis sorteos es la de history.ts", () => {
+    expect(readFileSync("src/ui/history.ts", "utf8")).toContain("`tinkazo.history.${network.name}`");
+    expect(claveDeMisSorteos("mainnet")).toBe("tinkazo.history.mainnet");
   });
 });
 

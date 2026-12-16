@@ -6,6 +6,7 @@ import { esLineaDePersona } from "../campana/forma-persona";
 import { etiquetaDe, lugarEnLaLista, nombreDeLaLinea } from "../equipos/etiquetas";
 import type { SorteoDelEvento } from "../protocol/evento";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
+import { filaDeLaLlave } from "../llave/sin-resolver";
 import { logoComun, logoPorHuella } from "../logo-guardado";
 import { contratosOficiales } from "../stellar/oficiales";
 import type { ChainRaffle } from "../stellar/seals";
@@ -126,6 +127,12 @@ export interface Entry {
    * nada da error. Los sorteos de antes no la traen.
    */
   logo?: string;
+  /**
+   * La cuenta de sellar de la llave de quien organiza con que se selló (detrás de `VITE_LLAVE`): es la que figura en el contrato,
+   * aunque la fila quede a nombre de la sesión. Con ella se sabe que lo graba el servicio, y se le pregunta a la cadena por las demás
+   * de esa cuenta. Un sorteo sellado por el camino de siempre no la trae.
+   */
+  llave?: string;
 }
 
 /**
@@ -313,14 +320,66 @@ export async function askChain(organizer: string): Promise<void> {
   if (!contratos.length || chain?.who === organizer || asking === organizer) return;
   asking = organizer;
   const { sealsOfAccount } = await import("../stellar/seals");
-  const got = await sealsOfAccount(organizer, contratos);
+  // Con la llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esa rama), también los de sus cuentas de sellar.
+  const got = import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba" ? await sellosTambienDeLaLlave(organizer, contratos) : await sealsOfAccount(organizer, contratos);
   if (asking === organizer) asking = null;
   if (!got) return;
+  // Mientras se preguntaba, la persona buscó los de sus otros aparatos y esa respuesta, más completa, ya está.
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && chain?.who === organizer) return;
   chain = { who: organizer, raffles: got.raffles, truncated: got.truncated };
   // Si mientras tanto se cambió de cuenta, esta respuesta ya no es de nadie
   // en pantalla y no se dibuja.
   if (shown === organizer) paint(organizer);
 }
+
+/**
+ * Los sorteos de la cuenta y los de las cuentas de sellar que se sabe que son de la misma persona (`llave-historia.ts`): quien organiza
+ * en el contrato es la cuenta del aparato con que se selló, y preguntar solo por la de la sesión los dejaba afuera. Si lo de la llave no
+ * baja, los de siempre.
+ */
+async function sellosTambienDeLaLlave(organizer: string, contratos: ReturnType<typeof contratosOficiales>): Promise<{ raffles: ChainRaffle[]; truncated: boolean } | null> {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también el `import()`.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return null;
+  const { sealsOfAccount } = await import("../stellar/seals");
+  let llave: typeof import("./llave-historia");
+  try {
+    llave = await import("./llave-historia");
+  } catch {
+    return sealsOfAccount(organizer, contratos);
+  }
+  return llave.sellosDeLaPersona(organizer, contratos, cuentasDeLasFilas(organizer));
+}
+
+/** Las cuentas de sellar que dicen las filas de este equipo. */
+const cuentasDeLasFilas = (organizer: string): string[] => readAll().flatMap((e) => (e.organizer === organizer && e.llave ? [e.llave] : []));
+
+/**
+ * La línea de Mis sorteos que ofrece buscar los que se sellaron con otro aparato (`llave-historia.ts`), solo para quien puede sellar
+ * con la llave. Va en el pie de la lista, o en la cuenta vacía. Nunca lanza.
+ */
+function ofrecerLosDeOtroAparato(organizer: string, vacia: boolean): void {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también el `import()`.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
+  void import("./llave-historia")
+    .then((m) =>
+      m.pintarLaOferta({
+        organizer,
+        antesDe: document.getElementById(vacia ? "hist-vacio-otro-modo" : "hist-otro-modo"),
+        sigue: () => shown === organizer,
+        cuantos: () => historyOf(organizer).length,
+        preguntar: () => sellosTambienDeLaLlave(organizer, contratosOficiales(network.name)),
+        poner: (got) => {
+          chain = { who: organizer, raffles: got.raffles, truncated: got.truncated };
+          if (shown === organizer) paint(organizer);
+        },
+      }),
+    )
+    .catch(() => undefined);
+}
+
+/** Un sorteo de la llave sellado en otro aparato y sin sortear, en el contrato de ahora: con su lista se retoma acá. */
+const seRetomaConSuLista = (e: Entry): boolean =>
+  (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && !!e.id && !!e.contract && e.contract === network.contractId && !e.names?.length && filaDeLaLlave(e);
 
 /* ----------------------------------------------------------------- pantalla */
 
@@ -695,6 +754,24 @@ function enlazarRearmado(): void {
       const fila = pintadas[Number(r.dataset.retomar)];
       if (fila?.names?.length) void retomar(fila as Entry & { names: string[] });
       return;
+    }
+    // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque): se trae la lista y se retoma.
+    if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
+      const trae = el.closest<HTMLElement>("[data-traer-lista]");
+      const fila = trae ? pintadas[Number(trae.dataset.traerLista)] : undefined;
+      if (fila && shown) {
+        const quien = shown;
+        void import("./llave-historia").then((m) =>
+          m.traerLaLista(fila, (names) => {
+            // Queda en este equipo con sus nombres, a nombre de la sesión y con su cuenta de sellar: una recarga también la retoma.
+            const { fromChain: _deLaCadena, ...lo } = fila;
+            const entera = { ...lo, organizer: quien, names, ...(fila.llave ? {} : { llave: fila.organizer }) };
+            remember(entera);
+            void retomar(entera);
+          }),
+        );
+        return;
+      }
     }
     const ver = el.closest<HTMLButtonElement>("[data-amigo-enlaces]");
     if (ver) {
@@ -1148,6 +1225,7 @@ function paint(organizer: string | null): void {
     box.style.display = "none";
     // En Oficial la cuenta empieza vacía: quien venía de Prueba tiene que ver dónde quedaron sus sorteos.
     pintarOtroModo(document.getElementById("hist-vacio-otro-modo"));
+    if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") ofrecerLosDeOtroAparato(organizer, true);
     return;
   }
 
@@ -1195,6 +1273,7 @@ function paint(organizer: string | null): void {
   pintarOtroModo(document.getElementById("hist-otro-modo"));
   const sinLista = document.getElementById("hist-vacio-otro-modo");
   if (sinLista) sinLista.style.display = "none";
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") ofrecerLosDeOtroAparato(organizer, false);
   box.style.display = "block";
 }
 
@@ -1285,6 +1364,7 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
   const enCadena = e.drawTx ?? e.sealTx;
   const acciones: string[] = [];
   if (!hecho && e.names?.length) acciones.push(`<button ${comoPrincipal(`retomar:${i}`)} data-retomar="${i}">${esc(t("histResume"))}</button>`);
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && !hecho && seRetomaConSuLista(e)) acciones.push(`<button class="ghost mini" type="button" data-traer-lista="${i}">${esc(t("histResume"))}</button>`);
   // Ya se vio el resultado y falta guardarlo: lo primero es terminarlo.
   const falta = falteGrabar(e);
   // Si ya se está grabando (el show, con la billetera propia, lo pide al terminar), apagado y diciéndolo: un toque más no

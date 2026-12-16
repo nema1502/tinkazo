@@ -186,8 +186,8 @@ describe("de qué resultado sale cada fallo", () => {
       [{ tipo: "no-se-registro", codigo: "registro" }, "F2c"],
       [{ tipo: "no-se-registro", codigo: "otra-credencial" }, "F1"],
       [{ tipo: "no-se-registro", codigo: "rp" }, "apagada"],
-      [{ tipo: "rechazada", motivo: "tope-persona", salida: "otra-forma", que: "activas" }, "F4c"],
-      [{ tipo: "rechazada", motivo: "tope-persona", salida: "otra-forma", que: "dia" }, "F4a"],
+      [{ tipo: "rechazada", motivo: "tope-persona", salida: "otra-forma", tope: { que: "activas" } }, "F4c"],
+      [{ tipo: "rechazada", motivo: "tope-persona", salida: "otra-forma", tope: { que: "dia" } }, "F4a"],
       [{ tipo: "rechazada", motivo: "tope-crear", salida: "otra-forma" }, "F4a"],
       [{ tipo: "rechazada", motivo: "bolsa", salida: "otra-forma" }, "F4a"],
       [{ tipo: "rechazada", motivo: "token", salida: "entrar" }, "F7"],
@@ -296,5 +296,39 @@ describe("lo que dice la página cuando el servicio no contesta (vuelta 4 de la 
       expect(v.lista).toBe("no-se-sabe");
       expect([v.principal?.accion, v.secundario?.accion]).toEqual(["preguntar", undefined]);
     }
+  });
+});
+
+describe("el tope de preparar aparatos dice la verdad según la causa y lo que falta", () => {
+  const HORA = 3600_000;
+  const casos: Array<[string, Extract<Pantalla, { p: "fallo" }>, string, string]> = [
+    ["uno por día, con cuánto falta", { p: "fallo", fallo: "F4a", repetido: false, tope: "dia", faltaMs: 19.5 * HORA }, "Ya preparaste un aparato hace poco", "La lista no se selló. Vas a poder preparar otro en 20 horas. Mientras tanto podés sellar de otra forma."],
+    ["los de 30 días, con cuántos días faltan", { p: "fallo", fallo: "F4a", repetido: false, tope: "30d", faltaMs: 11.2 * 24 * HORA }, "Ya preparaste varios aparatos este último mes", "La lista no se selló. Vas a poder preparar otro en 12 días. Mientras tanto podés sellar de otra forma."],
+    ["por hora, entre todas las personas", { p: "fallo", fallo: "F4a", repetido: false, tope: "hora" }, "Hay mucha gente preparando su aparato", "La lista no se selló. Probá de nuevo en una hora. Mientras tanto podés sellar de otra forma."],
+    ["por conexión", { p: "fallo", fallo: "F4a", repetido: false, tope: "ip" }, "Ya se prepararon varios aparatos con esta conexión", "La lista no se selló. Probá mañana, o con otra conexión a internet. Mientras tanto podés sellar de otra forma."],
+    ["sin saber cuánto", { p: "fallo", fallo: "F4a", repetido: false, tope: "bolsa" }, "Por ahora no podemos preparar más aparatos", "La lista no se selló. Probá más tarde. Mientras tanto podés sellar de otra forma."],
+  ];
+  it.each(casos)("%s", (_nombre, pantalla, titulo, linea) => {
+    const v = vistaDe(pantalla, "es", "celular");
+    expect(v.pantalla).toBe("F4a");
+    expect(v.titulo).toBe(titulo);
+    expect(v.lineas).toEqual([linea]);
+    expect(v.principal?.accion).toBe("otra-forma");
+    // Y en inglés no queda ningún hueco sin llenar.
+    expect(vistaDe(pantalla, "en", "celular").lineas.join(" ")).not.toMatch(/[{}]/);
+  });
+
+  it("solo el de la conexión dice mañana: los demás no prometen un día que no es", () => {
+    for (const [nombre, pantalla] of casos) if (pantalla.tope !== "ip") expect(vistaDe(pantalla, "es", "compu").lineas.join(" "), nombre).not.toMatch(/mañana|por hoy/iu);
+  });
+});
+
+describe("buscar los sorteos de otro aparato", () => {
+  it("cada fase con una sola acción, y ninguna habla de una lista que se selló o no", () => {
+    expect(vistaDe({ p: "buscar", fase: "confirmar" }, "es", "compu")).toMatchObject({ google: "entrar", principal: null, secundario: null });
+    expect(vistaDe({ p: "buscar", fase: "corre" }, "es", "compu").principal).toMatchObject({ apagado: true, ocupado: true });
+    expect(vistaDe({ p: "buscar", fase: "sin-conexion" }, "es", "compu").principal?.accion).toBe("buscar-otra-vez");
+    expect(vistaDe({ p: "buscar", fase: "ayuda" }, "es", "compu").principal?.accion).toBe("volver-a-la-lista");
+    for (const fase of ["confirmar", "corre", "sin-conexion", "ayuda"] as const) expect(vistaDe({ p: "buscar", fase }, "es", "compu").lista, fase).toBeNull();
   });
 });

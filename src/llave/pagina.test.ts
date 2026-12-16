@@ -7,7 +7,8 @@ import { DESPLEGADOR_DE_PRUEBA, HORIZON_DE_MENTIRA, RPC_DE_MENTIRA, autenticador
 import type { Camino } from "./camino";
 import { aBase64url, deBase64url, type LlaveDeEstado } from "./contrato-portero";
 import type { Aparato } from "./dispositivo";
-import type { AlmacenLocal } from "./estado";
+import { marcaPara } from "./dueno";
+import { sembrarCuenta, type AlmacenLocal } from "./estado";
 import type { ContextoDeLaLlave } from "./modulo";
 import { crearLlaveDeLaPagina, type AccionesDeLaPagina, type DatosDeLaPagina, type LlaveDeLaPagina } from "./pagina";
 import { guardarPendiente, pendienteDe, pendienteDeLaLista } from "./pendiente";
@@ -15,6 +16,7 @@ import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
 import { crearLlamadorRpc } from "./rpc-llave";
+import { misCuentas } from "./sin-resolver";
 
 /**
  * La llave en la página (paquete F), de punta a punta y sin red de verdad: un portero y una red de mentira, un autenticador
@@ -35,6 +37,9 @@ const BASE = "http://127.0.0.1:8793";
 const T0 = 1_800_000_000_000;
 const SESION = `tk1.${aBase64url(new TextEncoder().encode('{"v":1}'))}.${"m".repeat(43)}`;
 const SUB_ANA = "108843210987654321098";
+/** Dos personas que entran en el mismo navegador: la dirección de la sesión de cada una y el correo de su cuenta de Google. */
+const ANA = { direccion: "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY", correo: "ana@example.org", sub: SUB_ANA };
+const BETO = { direccion: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7", correo: "beto@example.org", sub: "115500000000000000002" };
 const HASH = "ab".repeat(32);
 const APARATO: Aparato = { enApp: false, puedeSellar: true, tipo: "celular" };
 
@@ -216,7 +221,7 @@ function mundo(o: OpcionesDelMundo = {}) {
       }
       case "crear": {
         if (caso === "tope-activas") return json({ motivo: "tope-persona", que: "activas", liberaEn: T0 + 1 }, 429);
-        if (caso === "tope-dia") return json({ motivo: "tope-persona", que: "dia", liberaEn: T0 + 1 }, 429);
+        if (caso === "tope-dia") return json({ motivo: "tope-persona", que: "dia", liberaEn: T0 + 20 * 3600_000 }, 429);
         if (caso === "token-viejo") return json({ motivo: "token", razon: "viejo" }, 401);
         if (caso === "token-firma") return json({ motivo: "token", razon: "firma" }, 401);
         if (caso === "nacimiento-falso") {
@@ -299,6 +304,8 @@ function mundo(o: OpcionesDelMundo = {}) {
   const reloj = { t: T0 };
   const a = almacen(o.noGuarda);
   const pestana = almacen();
+  /** Quién está adentro del sitio ahora, o null. */
+  const adentro: { quien: { direccion: string; correo: string | null } | null } = { quien: ANA };
   const ctx: ContextoDeLaLlave = {
     fila,
     rp: RP,
@@ -316,6 +323,8 @@ function mundo(o: OpcionesDelMundo = {}) {
     aparato: APARATO,
     idioma: () => "es",
     confiar: () => true,
+    persona: () => adentro.quien?.direccion ?? null,
+    correoDeLaSesion: () => adentro.quien?.correo ?? null,
     extra: {
       fuentes: { rpc: [RPC_DE_MENTIRA], horizon: HORIZON_DE_MENTIRA, fetch: redContada },
       credenciales,
@@ -350,11 +359,11 @@ function mundo(o: OpcionesDelMundo = {}) {
     salidas: { cerrarSesion: () => undefined },
   };
   /** Google entrega el token de crear: la persona eligió su cuenta. */
-  const entregar = (sub = SUB_ANA): void => {
+  const entregar = (sub = SUB_ANA, email = ANA.correo): void => {
     marca.t = 2_000;
-    inicios.at(-1)?.callback({ credential: jwtCon({ nonce: desafios.at(-1), sub, name: "Ana Pérez" }) });
+    inicios.at(-1)?.callback({ credential: jwtCon({ nonce: desafios.at(-1), sub, name: "Ana Pérez", email }) });
   };
-  return { autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada };
+  return { autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
 }
 
 type Mundo = ReturnType<typeof mundo>;
@@ -431,9 +440,9 @@ describe("el camino de sello para cada tipo de persona", () => {
   it("dentro de una app con la cuenta sembrada: salir de la app (F2a); y un aparato que no puede no la ve", async () => {
     const m = mundo();
     await hastaP3(m);
-    const enApp = crearLlaveDeLaPagina(m.ctx, { almacen: m.almacen, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } });
+    const enApp = crearLlaveDeLaPagina(m.ctx, { persona: () => ANA.direccion, almacen: m.almacen, aparato: { enApp: true, puedeSellar: false, tipo: "celular" } });
     expect(enApp.camino(base)).toBe("salir-de-la-app");
-    const noPuede = crearLlaveDeLaPagina(m.ctx, { almacen: almacen(), aparato: { enApp: false, puedeSellar: false, tipo: "compu" } });
+    const noPuede = crearLlaveDeLaPagina(m.ctx, { persona: () => ANA.direccion, almacen: almacen(), aparato: { enApp: false, puedeSellar: false, tipo: "compu" } });
     expect(noPuede.camino(base)).toBe("proveedor");
   });
 });
@@ -645,6 +654,8 @@ describe("los fallos al preparar el aparato", () => {
     ] as const) {
       const m = await prepararCon({ guion: { crear: [caso] }, semilla: caso });
       expect(pantalla(), caso).toBe(fallo);
+      // El del día dice la causa y cuánto falta, con la hora que dio el servicio.
+      if (caso === "tope-dia") expect(armazon()?.textContent).toContain("Vas a poder preparar otro en 20 horas.");
       expect(principal()?.textContent, caso).toBe("Sellar de otra forma");
       principal()?.dispatchEvent(clic());
       expect(m.otras, caso).toEqual([undefined]);
@@ -1350,6 +1361,195 @@ describe("la vuelta 4 de la revisión", () => {
     expect(m.lp.lineaSinResolver("F3-incierto", m.reloj.t + 95_000)).toBe(`${titulo} En un minuto vamos a poder saberlo. Probá de nuevo entonces. No vamos a sellar dos veces.`);
     expect(m.lp.lineaSinResolver("F3-incierto", m.reloj.t + 300_000)).toBe(`${titulo} En 5 minutos vamos a poder saberlo. Probá de nuevo entonces. No vamos a sellar dos veces.`);
     for (const hasta of [m.reloj.t - 1, undefined]) expect(m.lp.lineaSinResolver("F3-incierto", hasta)).toBe(`${titulo} Esperá un momento y probá de nuevo. No vamos a sellar dos veces.`);
-    expect(m.lp.lineaSinResolver("ajeno")).toBe("La lista pudo quedar sellada. Si se selló, la vas a ver en Mis sorteos. Si no, te devolvemos tu sorteo oficial. Si tarda más de un día, escribinos a hola@tinkazo.app.");
+    expect(m.lp.lineaSinResolver("ajeno")).toBe("La lista pudo quedar sellada. Si se selló, aparece en Mis sorteos cuando vuelvas a abrir la página. Si no, te devolvemos tu sorteo oficial. Si tarda más de un día, escribinos a hola@tinkazo.app.");
+  });
+});
+
+describe("en una compu compartida, cada persona sella solo con la cuenta que preparó ella", () => {
+  /** La lista de la página de Ana lista para sellar con su cuenta de este aparato. */
+  async function conLaCuentaDeAna(o: OpcionesDelMundo = {}) {
+    const m = mundo(o);
+    await hastaP3(m);
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("llave");
+    expect(m.lp.estadoDelBoton()).toBe("listo");
+    return m;
+  }
+
+  it("Beto entra con su Google: no hay cuenta suya acá, se le ofrece preparar la suya o sella como hoy, y nunca se pide la huella de Ana", async () => {
+    const m = await conLaCuentaDeAna();
+    m.adentro.quien = BETO;
+    expect(m.lp.cuentaDeEsteAparato()).toBeNull();
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("pedir-aparato");
+    expect(m.lp.camino({ ...DATOS_LLAVE, yaSello: true })).toBe("proveedor");
+    expect(m.lp.tocarSellar(LISTA, () => undefined)).toBeNull();
+    expect(m.enElPedido.filter((p) => p.que === "get")).toHaveLength(0);
+    expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(0);
+    // Y el panel de su cuenta no muestra los aparatos de ella.
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.body.append(lugar);
+    m.lp.panel(lugar, m.acciones);
+    expect(lugar.children).toHaveLength(0);
+    // Vuelve Ana: su cuenta sigue acá, con su revisión de nuevo.
+    m.adentro.quien = ANA;
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("llave");
+  });
+
+  it("no guarda a la vista de quién es: ni la dirección, ni el correo, ni el identificador de Google", async () => {
+    const m = await conLaCuentaDeAna();
+    const todo = [...m.almacen.datos.values(), ...m.pestana.datos.values()].join(" ");
+    for (const suyo of [ANA.direccion, ANA.correo, ANA.sub]) expect(todo).not.toContain(suyo);
+    const [cuenta] = JSON.parse(m.almacen.datos.get("tinkazo.llave.testnet.cuentas") ?? "[]") as Array<{ dueno?: string }>;
+    expect(cuenta?.dueno).toMatch(/^[0-9a-f]{32}\.[0-9a-f]{64}$/);
+  });
+
+  it("una cuenta de antes, sin decir de quién es, no la usa nadie: se ofrece preparar el aparato", async () => {
+    const m = await conLaCuentaDeAna();
+    const clave = "tinkazo.llave.testnet.cuentas";
+    const sinMarca = (JSON.parse(m.almacen.datos.get(clave) ?? "[]") as Array<Record<string, unknown>>).map(({ dueno: _d, ...c }) => c);
+    m.almacen.datos.set(clave, JSON.stringify(sinMarca));
+    for (const quien of [ANA, BETO]) {
+      m.adentro.quien = quien;
+      expect(m.lp.cuentaDeEsteAparato()).toBeNull();
+      expect(m.lp.camino(DATOS_LLAVE)).toBe("pedir-aparato");
+    }
+  });
+
+  it("las dos con su cuenta en el mismo aparato: cada una ve la suya, y preparar la de Beto no choca con la llave de Ana", async () => {
+    const m = mundo({ semilla: "beto" });
+    // La cuenta de Ana ya estaba en este aparato, de otro día.
+    const deAna = autenticadorDePrograma({ semilla: "ana", rpId: RP.rpId, origen: RP.origenes[0] as string });
+    const nacida = cuentaNacida(fila, deAna.llave, deAna.credencial);
+    sembrarCuenta("testnet", { credentialId: aBase64url(deAna.credencial), publicKey: aBase64url(deAna.llave), cuenta: nacida.cuenta, rpId: RP.rpId, etiqueta: "compu", nacimiento: { hash: nacida.hash, ledger: nacida.ledger, confianza: "plena" }, sembrada: T0, dueno: marcaPara(ANA.direccion) as string }, m.almacen);
+    expect(m.lp.cuentaDeEsteAparato()?.cuenta).toBe(nacida.cuenta);
+    m.adentro.quien = BETO;
+    m.lp.abrirAparato(m.acciones);
+    await calma();
+    m.entregar(BETO.sub, BETO.correo);
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("P3");
+    // La llave de Ana no va entre las que el aparato no puede volver a registrar: con ella ahí, diría que ya tiene una y no dejaría.
+    const registro = m.autenticador.pedidos.find((p) => p.que === "create")?.opciones as CredentialCreationOptions;
+    expect(registro.publicKey?.excludeCredentials).toEqual([]);
+    const deBeto = m.lp.cuentaDeEsteAparato()?.cuenta;
+    expect(deBeto).toBeDefined();
+    expect(deBeto).not.toBe(nacida.cuenta);
+    m.adentro.quien = ANA;
+    expect(m.lp.cuentaDeEsteAparato()?.cuenta).toBe(nacida.cuenta);
+  });
+
+  it("si cambia la sesión con la huella a medias, esa firma no sale", async () => {
+    const m = await conLaCuentaDeAna();
+    m.colgar.get = true;
+    const toque = m.lp.tocarSellar(LISTA, () => undefined);
+    expect(toque).not.toBeNull();
+    m.adentro.quien = BETO;
+    m.soltarColgados();
+    const r = await toque;
+    expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(0);
+    const fin = await m.lp.seguirSello(r as never, LISTA, async () => ({ estado: "no-se-sabe", error: null }));
+    expect(fin).toMatchObject({ tipo: "fallo", fallo: "F1" });
+  });
+
+  it("un sello de Ana que quedó sin saberse no lo sigue Beto: ni se pregunta, ni se reenvía, ni queda a su nombre", async () => {
+    const m = await conLaCuentaDeAna({ guion: { sellar: ["sin-saber"], sello: ["corte-sello"] } });
+    const r = await m.lp.tocarSellar(LISTA, () => undefined);
+    await m.lp.seguirSello(r as never, LISTA, async () => ({ estado: "no-se-sabe", error: null }));
+    const antes = m.pedidos.length;
+    m.adentro.quien = BETO;
+    let preguntas = 0;
+    expect(m.lp.tocarSellar(LISTA, () => undefined, () => void preguntas++)).toBeNull();
+    await calma();
+    expect(preguntas).toBe(0);
+    expect(m.pedidos).toHaveLength(antes);
+    // A Ana sí se le pregunta.
+    m.adentro.quien = ANA;
+    const otro = await m.lp.tocarSellar(LISTA, () => undefined, () => void preguntas++);
+    expect(preguntas).toBe(1);
+    expect(otro).toMatchObject({ tipo: "sellado" });
+  });
+
+  it("en la confirmación elige la cuenta de Google de otra persona: no se usa ni se manda, y el botón vuelve para elegir la suya", async () => {
+    const m = mundo();
+    m.adentro.quien = BETO;
+    m.lp.abrirAparato(m.acciones);
+    await calma();
+    m.entregar(ANA.sub, ANA.correo);
+    await calma();
+    expect(pantalla()).toBe("P0a");
+    expect(armazon()?.querySelector(".cl-error-texto")?.textContent).toBe("Esa no es la cuenta con la que entraste. Elegí la misma.");
+    expect(armazon()?.querySelector(".boton-de-google")).not.toBeNull();
+    // Con la suya (aunque el correo venga con otras mayúsculas), sigue.
+    m.entregar(BETO.sub, "Beto@Example.org");
+    await calma();
+    expect(pantalla()).toBe("P0");
+  });
+
+  it("si la sesión todavía no dice su correo, no se supone que es la misma: se prueba de nuevo en un momento", async () => {
+    const m = mundo();
+    m.adentro.quien = { ...ANA, correo: null };
+    m.lp.abrirAparato(m.acciones);
+    await calma();
+    m.entregar();
+    await calma();
+    expect(pantalla()).toBe("P0a");
+    expect(armazon()?.querySelector(".cl-error-texto")?.textContent).toBe("Ahora no pudimos confirmar que sos vos. Probá de nuevo en un momento.");
+    m.adentro.quien = ANA;
+    m.entregar();
+    await calma();
+    expect(pantalla()).toBe("P0");
+  });
+
+  it("quien cambia el correo de su cuenta de Google sigue sellando con la cuenta de su aparato", async () => {
+    const m = await conLaCuentaDeAna();
+    m.adentro.quien = { ...ANA, correo: "ana.nueva@example.org" };
+    expect(m.lp.camino(DATOS_LLAVE)).toBe("llave");
+    expect((await m.lp.tocarSellar(LISTA, () => undefined))?.tipo).toBe("enviado");
+  });
+
+  it("la sesión del servicio que dejó Ana en la pestaña no le sirve a Beto", async () => {
+    const m = await conLaCuentaDeAna();
+    expect(await m.lp.refrescarMisCuentas()).toBe(true);
+    const antes = m.pedidos.filter((p) => p.ruta === "estado").length;
+    m.adentro.quien = BETO;
+    expect(await m.lp.refrescarMisCuentas()).toBe(false);
+    expect(m.pedidos.filter((p) => p.ruta === "estado")).toHaveLength(antes);
+    expect(misCuentas("testnet", BETO.direccion, m.almacen).cuentas).toEqual([]);
+  });
+});
+
+describe("las cuentas de los otros aparatos, para Mis sorteos", () => {
+  it("buscar pide confirmar con Google, pregunta el estado y deja anotadas las cuentas de la persona, también la marcada perdida", async () => {
+    const m = mundo();
+    const otro = cuentaNacida(fila, m.autenticador.llave, m.autenticador.credencial);
+    const base = { publicKey: aBase64url(m.autenticador.llave), rpId: RP.rpId, etiqueta: "celular" as const, creada: T0, nacimiento: { hash: otro.hash, hashInterno: otro.hashInterno, ledger: otro.ledger, sobre: otro.sobre } };
+    m.llaves.set("a", { ...base, credentialId: aBase64url(m.autenticador.credencial), cuenta: otro.cuenta, estado: "perdida" });
+    let supo = 0;
+    m.lp.buscarMisCuentas(m.acciones, () => void supo++);
+    await calma();
+    expect(pantalla()).toBe("buscar");
+    expect(armazon()?.dataset.principal).toBe("google");
+    m.entregar();
+    await calma();
+    expect(supo).toBe(1);
+    expect(armazon()).toBeNull();
+    expect(misCuentas("testnet", ANA.direccion, m.almacen)).toEqual({ cuentas: [otro.cuenta], confirmadas: T0 });
+    expect(m.enElPedido).toHaveLength(0);
+  });
+
+  it("si el servicio no contesta, lo dice y deja probar de nuevo, sin otra confirmación", async () => {
+    const m = mundo({ guion: { estado: ["corte", "corte", "corte"] } });
+    let supo = 0;
+    m.lp.buscarMisCuentas(m.acciones, () => void supo++);
+    await calma();
+    m.entregar();
+    await calma();
+    expect(pantalla()).toBe("buscar-sin-conexion");
+    m.guion.estado = [];
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(supo).toBe(1);
   });
 });
