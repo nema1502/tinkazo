@@ -1,8 +1,9 @@
 import {
   BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide,
   ExtrudeGeometry, Float32BufferAttribute, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
-  Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, type Material,
+  PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, type Material,
 } from "three";
+import { BAJA_CON_GORRO, GORRO_DEL_CUBO, colorDeLuz, coronaDeRamas, foquitoTapado } from "../navidad";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { perfil, type Pose3D } from "./camara";
 import { crearAmbiente, esparcirPorHash, Rafagas, type Ambiente } from "./escena";
@@ -35,6 +36,7 @@ export interface GajoEntrada {
 }
 
 export interface EntradaRueda extends EntradaBase {
+  navidad?: boolean;
   /** El radio de la rueda en píxeles del mundo 2D. */
   R: number;
   /** Cambia cada vez que el 2D rearma los gajos (otro tamaño de pantalla): la textura del disco se vuelve a pintar. */
@@ -383,16 +385,37 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
   // La llama de la marca en relieve: las mismas cajas que dibuja el 2D, en un solo cuerpo.
   const sc = (0.2 * 1.25) / 26;
   const trozosLlama: [number, number, number, number][] = [[2, 11, 16, 7], [15, 3, 4, 10], [14, 0, 8, 4], [20, -2, 2, 3], [0, 9, 3, 4], [3, 18, 2.5, 6], [8, 18, 2.5, 6], [12.5, 18, 2.5, 6], [16, 18, 2.5, 6]];
-  const formas = trozosLlama.map(([rx, ry, rw, rh]) => {
-    const x0 = (rx - 11) * sc, y0 = -(ry - 11) * sc, x1 = (rx - 11 + rw) * sc, y1 = -(ry - 11 + rh) * sc;
-    const f = new Shape();
-    f.moveTo(x0, y0).lineTo(x1, y0).lineTo(x1, y1).lineTo(x0, y1).closePath();
-    return f;
-  });
-  const llamaGeo = B.add(new ExtrudeGeometry(formas, { depth: 0.022, bevelEnabled: false }));
+  const enRelieve = (trozos: readonly (readonly [number, number, number, number])[]): ExtrudeGeometry => {
+    const formas = trozos.map(([rx, ry, rw, rh]) => {
+      const x0 = (rx - 11) * sc, y0 = -(ry - 11) * sc, x1 = (rx - 11 + rw) * sc, y1 = -(ry - 11 + rh) * sc;
+      const f = new Shape();
+      f.moveTo(x0, y0).lineTo(x1, y0).lineTo(x1, y1).lineTo(x0, y1).closePath();
+      return f;
+    });
+    return B.add(new ExtrudeGeometry(formas, { depth: 0.022, bevelEnabled: false }));
+  };
+  const llamaGeo = enRelieve(trozosLlama);
   const llama = new Mesh(llamaGeo, lambert(ACENTOS[0] as number));
   llama.position.z = 0.07;
   cubo.add(llama);
+
+  let navidad = false;
+  /** Una sola vez, en el primer cuadro: la corona de ramas en el aro y el gorro de la llama del cubo. */
+  const vestirDeNavidad = (): void => {
+    navidad = true;
+    for (const { color, cajas } of GORRO_DEL_CUBO) llama.add(new Mesh(enRelieve(cajas), lambert(color)));
+    llama.position.y = -BAJA_CON_GORRO * sc;
+    const fondo = document.createElement("canvas");
+    fondo.width = fondo.height = 1024;
+    const c = fondo.getContext("2d");
+    if (!c) return;
+    coronaDeRamas(c);
+    const mapa = B.add(new CanvasTexture(fondo));
+    mapa.colorSpace = SRGBColorSpace;
+    const ramas = new Mesh(B.add(new PlaneGeometry(2, 2)), B.add(new MeshBasicMaterial({ map: mapa, alphaTest: 0.4 })));
+    ramas.position.z = 0.07;
+    rueda.add(ramas);
+  };
   inclina.add(cubo);
 
   // La flecha: un prisma triangular amarillo con el contorno de tinta, que cuelga del brazo y se dobla contra los pernos.
@@ -509,7 +532,8 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
     const A = TAU / segs;
     for (let j = 0; j < segs; j++) {
       const [x, y] = en3D(j * A - Math.PI / 2, 0.905);
-      objeto.position.set(x, y, 0.07);
+      // Sobre la corona de ramas, enteros: a la altura de siempre la corona los cortaba por la mitad.
+      objeto.position.set(x, y, navidad ? 0.115 : 0.07);
       objeto.rotation.set(0, 0, 0);
       objeto.scale.set(1, 1, 1);
       objeto.updateMatrix();
@@ -529,17 +553,17 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
     foquitos.count = cuantos;
     for (let i = 0; i < cuantos; i++) {
       const a = (i / 64) * TAU - Math.PI / 2;
-      const [x, y] = en3D(a, 0.968);
+      const [x, y] = en3D(a, navidad ? 0.95 : 0.968);
       const on = encendidos > 0 && i % 2 === encendidos - 1;
-      objeto.position.set(x, y, 0.062);
+      objeto.position.set(x, y, navidad ? 0.074 : 0.062);
       objeto.rotation.set(0, 0, -a + Math.PI / 2);
-      const r = (on ? 0.027 : 0.021);
+      const r = navidad && foquitoTapado(i) ? 0 : on ? 0.027 : 0.021;
       objeto.scale.set(r * (1 + estira), r, r);
       objeto.updateMatrix();
       foquitos.setMatrixAt(i, objeto.matrix);
-      color.setHex(on ? YELLOW : CREAM);
+      color.setHex(on ? YELLOW : navidad ? colorDeLuz(i) : CREAM);
       if (!on && encendidos > 0) color.lerp(colorTinta, 0.65);
-      else if (!on) color.lerp(colorTinta, 0.25);
+      else if (!on && !navidad) color.lerp(colorTinta, 0.25);
       foquitos.setColorAt(i, color);
     }
     foquitos.instanceMatrix.needsUpdate = true;
@@ -559,6 +583,7 @@ const fabrica: Fabrica3D<EntradaRueda> = (motor, o) => {
         const segs = e.gajos.length;
         const k = mapa.s * e.R;
         mundo.scale.setScalar(k);
+        if (version === -1 && e.navidad) vestirDeNavidad();
         if (version !== e.version) pintarDisco(e);
         if (pernosPara !== segs) armarPernos(segs);
 
