@@ -65,7 +65,7 @@ describe("un Amigo secreto con alguien dos veces no se sella", () => {
   it("la línea pegada a Sellar dice quién está dos veces y cómo seguir", async () => {
     await montar("amigo", ["Ana", "Beto", "ana", "Carla"]);
     expect($("sellar-resumen").style.display).toBe("");
-    expect(resumen()).toBe("Ana está dos veces. Si son dos personas, agregá una inicial.");
+    expect(resumen()).toBe("Ana está dos veces. Agregá una inicial.");
   });
 
   it("la barra no dice que se está sellando", async () => {
@@ -96,13 +96,13 @@ describe("un Amigo secreto con alguien dos veces no se sella", () => {
     const { setLang } = await import("../i18n");
     setLang("en");
     siguiente.actualizarPaso();
-    expect(resumen()).toBe("Ana is on the list twice. If they're two people, add an initial.");
+    expect(resumen()).toBe("Ana is there twice. Add an initial.");
     expect(barra()).toBe("Step 2 of 4: can't seal, a name is on the list twice");
   });
 
   it("un nombre con $ sale tal cual en la línea: no se lee como un patrón del reemplazo", async () => {
     await montar("amigo", ["Mica $$", "Beto", "mica $$", "Carla"]);
-    expect(resumen()).toBe("Mica $$ está dos veces. Si son dos personas, agregá una inicial.");
+    expect(resumen()).toBe("Mica $$ está dos veces. Agregá una inicial.");
   });
 
   it("un orden de turnos con un nombre dos veces se sigue sellando: ahí nadie le regala a nadie", async () => {

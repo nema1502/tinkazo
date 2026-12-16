@@ -13,7 +13,7 @@ import { modesVisible } from "../modos/bandera";
 import { contar, seCuentaPorPersona } from "../participaciones";
 import { canonicalList } from "../protocol/canonical";
 import { topeDeGanadores } from "../stellar/config";
-import { amigoRepetido, ordenNoCabe } from "./turnos";
+import { amigoRepetidoEnElCuadro, ordenNoCabe } from "./turnos";
 import { premioDelResumen, premiosEscritos } from "./premios-escritos";
 
 /**
@@ -214,8 +214,8 @@ function calcular(): Toca {
   // Un orden de turnos más largo de lo que admite la red también deja el botón apagado, y tampoco es sellar: no se puede,
   // y la barra lo dice con el tope. Se cuenta con la misma regla que apaga el botón (`ordenNoCabe`, participants.ts).
   const noCabe = paso === 2 && ordenNoCabe(n);
-  // Un Amigo secreto con alguien dos veces tampoco se sella (`amigoRepetido`, participants.ts): no es que se esté sellando.
-  const repetido = paso === 2 && !!ta2 && !!amigoRepetido(canonicalList(ta2.value));
+  // Un Amigo secreto con alguien dos veces tampoco se sella (`amigoRepetidoEnElCuadro`, participants.ts): no es que se esté sellando.
+  const repetido = paso === 2 && !!ta2 && !!amigoRepetidoEnElCuadro();
   const apagado = (boton?.disabled ?? false) && !faltaOtraPersona && !noCabe && !repetido;
   // Los lugares de a uno (`revelados`, draw.ts): mientras la sala no vio todos, no salieron los ganadores, salió un lugar.
   const total = app.drawn?.winners.length ?? 1;

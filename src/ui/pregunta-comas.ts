@@ -1,0 +1,85 @@
+import { type PorJuntar, comasPorJuntar } from "../comas";
+import { canonicalList } from "../protocol/canonical";
+
+/**
+ * La pregunta por la coma: ¿lo que va después es parte del nombre?
+ *
+ * «Mamani Quispe, Juan» y «Ana Quispe, Entregado» se escriben igual, y equivocarse sale caro para los dos lados: sin juntar,
+ * alguien queda afuera; juntando, se publica un dato que no es el nombre y una persona pasa a ser dos. Lo sabe quien trajo
+ * la lista, así que se le pregunta una vez, debajo del cuadro y con un nombre de ejemplo. Nada cambia hasta que responde.
+ *
+ * Solo frena si hay alguien que quedaría afuera (`faltaResponderLasComas`): al sellar, y antes de repartir participaciones.
+ */
+
+/**
+ * Los renglones por los que ya se dijo que no, en esta pestaña. Uno nuevo se vuelve a preguntar. Se guardan como el
+ * borrador del cuadro (`participants.ts`): con una recarga vuelve la lista, y la respuesta tiene que volver con ella.
+ */
+const CLAVE = "tinkazo.comas-no";
+const dejados = new Set<string>(leerDejados());
+
+function leerDejados(): string[] {
+  try {
+    const guardado: unknown = JSON.parse(sessionStorage.getItem(CLAVE) ?? "[]");
+    return Array.isArray(guardado) ? guardado.filter((r): r is string => typeof r === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+const yaDijoQueNo = (renglon: string): boolean => dejados.has(renglon.trim());
+
+const RENGLON = /\r?\n/;
+
+/** Lo que hay que preguntar de ese texto, o null si no trae nada así o ya se respondió por todos esos renglones. */
+export function preguntaDeComas(texto: string): PorJuntar | null {
+  const p = comasPorJuntar(texto, yaDijoQueNo);
+  return p.renglones.length ? p : null;
+}
+
+/** «No»: lo de después de la coma no es el nombre. Esos renglones, por los que se preguntó, quedan como están. */
+export function dejarLasComas(renglones: readonly string[]): void {
+  for (const r of renglones) dejados.add(r.trim());
+  try {
+    sessionStorage.setItem(CLAVE, JSON.stringify([...dejados]));
+  } catch {
+    /* sin almacenamiento, vale hasta recargar */
+  }
+}
+
+/** El texto sin los renglones por los que ya se dijo que no: de esos no hace falta avisar que entra solo lo de antes. */
+export const sinLosDejados = (texto: string): string => texto.split(RENGLON).filter((r) => !yaDijoQueNo(r)).join("\n");
+
+/** El aviso que recibe el cuadro para mostrar la pregunta (participants.ts). */
+export const PREGUNTAR_POR_LAS_COMAS = "tinkazo:comas";
+
+/**
+ * ¿Alguien se queda sin participar si no se junta? Se mira quién es cada renglón y no cuántos entran: con «Mamani Juan»,
+ * «Mamani, Juan» y «Mamani, Rosa» entran dos de las dos formas, y sin juntar Rosa no es ninguna.
+ */
+function alguienQuedaAfuera(texto: string, junto: string): boolean {
+  const [hoy, juntos] = [texto.split(RENGLON), junto.split(RENGLON)];
+  /** Cada nombre como entra hoy, y quién es si se junta. */
+  const por = new Map<string, string>();
+  return hoy.some((renglon, i) => {
+    const [quien] = canonicalList(juntos[i] ?? "");
+    if (!quien) return false;
+    const [entra] = canonicalList(renglon);
+    if (!entra) return true;
+    const otro = por.get(entra);
+    por.set(entra, quien);
+    return otro !== undefined && otro !== quien;
+  });
+}
+
+/**
+ * ¿Hay que responder antes de seguir? Solo si alguien quedaría afuera: sellar no se deshace. Si falta, la pregunta queda a
+ * la vista con el foco.
+ */
+export function faltaResponderLasComas(): boolean {
+  const ta = typeof document === "undefined" ? null : (document.getElementById("ta") as HTMLTextAreaElement | null);
+  const p = ta?.value ? preguntaDeComas(ta.value) : null;
+  if (!ta || !p || !alguienQuedaAfuera(ta.value, p.texto)) return false;
+  ta.dispatchEvent(new Event(PREGUNTAR_POR_LAS_COMAS));
+  return true;
+}

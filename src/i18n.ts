@@ -365,8 +365,18 @@ export interface Dict {
   pegSueltas: (n: number, ej: string) => string;
   /** Nombres escritos dos veces exactamente igual: entran una sola vez. */
   pegIguales: (n: number) => string;
-  /** Dos nombres que parecen la misma persona escrita distinto, y cuántos pares más. */
-  pegParecidos: (a: string, b: string, mas: number) => string;
+  /** ¿Lo de después de la coma es parte del nombre? Con uno de ejemplo. */
+  pegPregunta: (despues: string) => string;
+  /** Un nombre en renglones que cambian después de la coma: queda uno. */
+  pegDistintos: (nombre: string, renglones: number) => string;
+  /** Un renglón con dos comas o más: lo único que entra. */
+  pegVariasComas: (ej: string) => string;
+  /** Renglones de un solo carácter, que no entran: cuántos y cuáles. */
+  pegCortas: (n: number, cuales: string) => string;
+  /** Lo escrito en el premio trae un dato de una persona, y el premio lo ven todos. */
+  premioPublico: (que: "correo" | "numero" | "direccion" | "nombre") => string;
+  /** Dos nombres que parecen la misma persona escrita distinto. */
+  pegParecidos: (a: string, b: string) => string;
   impSkipped: (n: number, lines: string) => string;
   impSkippedShort: (n: number) => string;
   /** El mensaje para quien ganó; con `varios`, para todos los que ganaron juntos. `sinSello`: no promete que se pueda comprobar. */
@@ -648,8 +658,23 @@ export const T: Record<Lang, Dict> = {
     // Una lista pegada de WhatsApp, numerada (21 de octubre de 2026, D09).
     pegNumeracion: (n, _antes, despues) => (n === 1 ? `Sacamos la numeración de la línea de ${despues}.` : `Sacamos la numeración de ${n} líneas, como la de ${despues}.`),
     pegSueltas: (n, ej) => (n === 1 ? `La línea “${ej}” no tenía número. Si no es una persona, borrala.` : `${n} líneas no tenían número, como “${ej}”. Si no son personas, borralas.`),
-    pegIguales: (n) => (n === 1 ? "Un nombre estaba dos veces igual: entra una sola vez." : `${n} nombres estaban repetidos igual: cada uno entra una sola vez.`),
-    pegParecidos: (a, b, mas) => `${a} y ${b} parecen la misma persona. Si lo son, borrá uno.${mas ? ` Hay ${mas === 1 ? "otro par" : `${mas} pares más`} así.` : ""}`,
+    pegIguales: (n) => (n === 1 ? "Un nombre repetido: entra una vez." : `${n} nombres repetidos: entran una vez.`),
+    // Lo que la lista deja afuera, dicho antes de sellar (16 de diciembre de 2026, src/ui/cuidado-lista.ts).
+    pegPregunta: (despues) => `¿${despues} es parte del nombre?`,
+    pegSi: "Sí, juntar",
+    pegSiVarios: "Sí, en {n} renglones",
+    pegNo: "No",
+    pegDistintos: (nombre, r) => `${nombre} está en ${r} renglones: entra una vez.`,
+    pegVariasComas: (ej) => `Entra solo ${ej}. Poné un nombre por renglón.`,
+    pegCortas: (n, cuales) => `${n === 1 ? "No entra por corto" : "No entran por cortos"}: ${cuales}.`,
+    pegTrasComa: "Entra solo lo de antes de la coma.",
+    pegCeros: "Usar {n}",
+    impColumna: "Columna {n}",
+    impJuntas: "Columnas {a} y {b} juntas",
+    impJuntar: "¿La columna {n} es parte del nombre?",
+    impFaltaJuntar: "Falta responder por la columna {n}.",
+    premioPublico: (que) => `Todos van a ver ${{ correo: "ese correo", numero: "ese número", direccion: "esa dirección", nombre: "ese nombre" }[que]}.`,
+    pegParecidos: (a, b) => `${a} y ${b} parecen la misma persona.`,
     impSkipped: (n, lines) => (n === 1 ? `No se pudo leer 1 fila (línea ${lines}): quedó afuera.` : `No se pudieron leer ${n} filas (líneas ${lines}): quedaron afuera.`),
     impSkippedHint: "Suele ser una coma sin comillas. Corregila en el archivo y subilo de nuevo, o agregá ese nombre a mano.",
     impSkippedShort: (n) => (n === 1 ? "1 fila no se pudo leer" : `${n} filas no se pudieron leer`),
@@ -3707,7 +3732,7 @@ export const T: Record<Lang, Dict> = {
     amigoPrivacidadPoca: "Con 2 o 3 personas no hay secreto: cada uno puede adivinar el reparto.",
     // Alguien dos veces en la lista se podría regalar a sí mismo: no se sella. Va junto a Sellar (participants.ts), y la
     // barra de lo que sigue lo dice corto (`sigRepetido`), como el tope de los turnos.
-    amigoRepetido: "{nombre} está dos veces. Si son dos personas, agregá una inicial.",
+    amigoRepetido: "{nombre} está dos veces. Agregá una inicial.",
     sigRepetido: "no se puede sellar, hay un nombre dos veces",
     // Lo que se anuncia al lector de pantalla al llegar al resultado (`claveDelPaso`, pasos.ts): sin ganadores.
     sigAmigo: "Ya salió el amigo secreto",
@@ -3968,8 +3993,23 @@ export const T: Record<Lang, Dict> = {
     // A numbered list pasted from WhatsApp (Oct 21, 2026, D09).
     pegNumeracion: (n, _antes, despues) => (n === 1 ? `We removed the numbering from the line with ${despues}.` : `We removed the numbering from ${n} lines, like the one with ${despues}.`),
     pegSueltas: (n, ej) => (n === 1 ? `The line “${ej}” had no number. If it isn't a person, delete it.` : `${n} lines had no number, like “${ej}”. If they aren't people, delete them.`),
-    pegIguales: (n) => (n === 1 ? "One name was there twice, exactly the same: it goes in once." : `${n} names were repeated exactly: each goes in once.`),
-    pegParecidos: (a, b, mas) => `${a} and ${b} look like the same person. If they are, delete one.${mas ? ` There ${mas === 1 ? "is one more pair" : `are ${mas} more pairs`} like that.` : ""}`,
+    pegIguales: (n) => (n === 1 ? "One repeated name: it goes in once." : `${n} repeated names: they go in once.`),
+    // What the list leaves out, said before sealing (Dec 16, 2026, src/ui/cuidado-lista.ts).
+    pegPregunta: (despues) => `Is ${despues} part of the name?`,
+    pegSi: "Yes, join",
+    pegSiVarios: "Yes, on {n} lines",
+    pegNo: "No",
+    pegDistintos: (nombre, r) => `${nombre} is on ${r} lines: counts once.`,
+    pegVariasComas: (ej) => `Only ${ej} goes in. One name per line.`,
+    pegCortas: (_n, cuales) => `Too short to go in: ${cuales}.`,
+    pegTrasComa: "Only what comes before the comma goes in.",
+    pegCeros: "Use {n}",
+    impColumna: "Column {n}",
+    impJuntas: "Columns {a} and {b} together",
+    impJuntar: "Is column {n} part of the name?",
+    impFaltaJuntar: "Answer about column {n} first.",
+    premioPublico: (que) => `Everyone will see that ${{ correo: "email", numero: "number", direccion: "address", nombre: "name" }[que]}.`,
+    pegParecidos: (a, b) => `${a} and ${b} look like the same person.`,
     impSkipped: (n, lines) => (n === 1 ? `1 row couldn't be read (line ${lines}) and was left out.` : `${n} rows couldn't be read (lines ${lines}) and were left out.`),
     impSkippedHint: "It's usually a comma without quotes. Fix it in the file and upload it again, or add that name by hand.",
     impSkippedShort: (n) => (n === 1 ? "1 row couldn't be read" : `${n} rows couldn't be read`),
@@ -6942,7 +6982,7 @@ export const T: Record<Lang, Dict> = {
     // number (shown during the wait and inside every link) it can be worked out. It goes behind the i, with amigoHelp.
     amigoPrivacidad: "The organizer sees the whole exchange, and anyone with the list and the draw number can work it out.",
     amigoPrivacidadPoca: "With 2 or 3 people there is no secret: everyone can guess the exchange.",
-    amigoRepetido: "{nombre} is on the list twice. If they're two people, add an initial.",
+    amigoRepetido: "{nombre} is there twice. Add an initial.",
     sigRepetido: "can't seal, a name is on the list twice",
     // What the screen reader hears on reaching the result (`claveDelPaso`, pasos.ts): no winners.
     sigAmigo: "The Secret Santa is drawn",

@@ -372,6 +372,10 @@ describe("una lista numerada de WhatsApp entra sin los números (D09)", () => {
     expect(quitarNumeracion("1. Ana").lineas).toBe(0);
   });
 
+  it("una lista que son solo números con un espacio al final no es una numeración", () => {
+    expect(quitarNumeracion("1 \n2 \n10 ")).toMatchObject({ text: "1 \n2 \n10 ", lineas: 0 });
+  });
+
   it("la negrita de WhatsApp («*Ana*») no es una viñeta", () => {
     expect(quitarNumeracion("*Ana Quispe*\n*Luis Mamani*").lineas).toBe(0);
   });
@@ -457,6 +461,50 @@ describe("una fila que no encaja no descarta la tabla", () => {
 
   it("una lista con alguna coma suelta sigue siendo una lista", () => {
     expect(looksTabular("Rojas, Mateo\nAna Vargas\nLuis Choque")).toBe(false);
+  });
+
+  it("dos columnas de nombres sin encabezado: se ofrece la unión de las dos, en el orden del archivo, sin proponerla", () => {
+    const t = parseTable("Mamani Quispe, Juan\nMamani Quispe, Rosa\nRojas, Beto")!;
+    expect(t.headerDetected).toBe(false);
+    expect(t.unida).toBe(2);
+    expect(t.suggested).not.toBe(2);
+    expect(t.partes).toEqual([0, 1]);
+    expect(t.rows.map((r) => r[2])).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa", "Rojas Beto"]);
+  });
+
+  it("con el número de orden, el correo o el teléfono al lado, se unen igual solo las dos de nombres", () => {
+    const t = parseTable("1;Mamani;Juan;juan@example.org;70012345\n2;Mamani;Rosa;rosa@example.org;70012346")!;
+    expect(t.partes).toEqual([1, 2]);
+    expect(t.rows.map((r) => r[5])).toEqual(["Mamani Juan", "Mamani Rosa"]);
+  });
+
+  it("una columna de estado, de correos o de números no es una segunda columna de nombres", () => {
+    for (const texto of ["Ana Quispe;presente\nBeto Rojas;ausente", "Ana Quispe,ana@example.org\nBeto Rojas,beto@example.org", "Ana Quispe,3\nBeto Rojas,2"]) {
+      expect(parseTable(texto)!.unida, texto).toBeUndefined();
+    }
+  });
+
+  it("tres columnas de texto no se unen solas: la persona elige", () => {
+    expect(parseTable("Mamani;Quispe;Juan\nRojas;Flores;Rosa")!.unida).toBeUndefined();
+    // Una ciudad no es una tercera columna de nombres.
+    expect(parseTable("Mamani;Juan;La Paz\nRojas;Rosa;Oruro")!.partes).toEqual([0, 1]);
+  });
+
+  it("una columna de ciudades, de cargos o de estados distintos no se une: se propone el nombre solo", () => {
+    for (const texto of ["Ana Quispe;La Paz\nBeto Rojas;Oruro\nCarla Flores;Sucre", "Ana Quispe;Gerencia\nBeto Rojas;Contador", "Ana Quispe;Pagado\nBeto Rojas;Pendiente"]) {
+      const t = parseTable(texto)!;
+      expect(t.unida, texto).toBeUndefined();
+      expect(t.suggested, texto).toBe(0);
+    }
+  });
+
+  it("si la segunda columna puede ser un grupo, se puede filtrar por ella", () => {
+    const t = parseTable("Ana Quispe;Aymaras\nBeto Rojas;Quechuas\nCarla Flores;Aymaras\nNora Vargas;Quechuas")!;
+    expect(t.suggested).toBe(0);
+    expect(t.unida).toBe(2);
+    expect(filterChoices(t, 0)).toContainEqual({ column: 1, value: "Aymaras" });
+    // Con la unión elegida, sus dos partes son el nombre y no un filtro.
+    expect(filterChoices(t, 2)).toEqual([]);
   });
 
   it("el punto y coma de Excel en español gana aunque los nombres tengan comas", () => {
