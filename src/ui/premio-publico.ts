@@ -35,17 +35,28 @@ const esTelefono = (s: string): boolean => {
   return s.replace(/\D/g, "").length === 8 && !/^\d{1,3}(?:\.\d{3})+$/.test(s);
 };
 
+/** Antes de un nombre de una sola palabra, dicen que el premio es de esa persona o para ella. */
+const PARA = /^(?:para|for|to)$/i;
+const DE = /^(?:de|del|con|from|with|by)$/i;
+const MAYUSCULA = /^\p{Lu}/u;
+
 /**
  * ¿Lo escrito nombra a alguien de la lista? Con dos palabras de su nombre alcanza (María Gutiérrez por María Fernanda
- * Gutiérrez Villarroel). Quien está anotado con una sola palabra cuenta si va con mayúscula o detrás de «para»: «Luz» en
- * «Lámpara de luz» no es la persona, y la primera palabra de un premio siempre lleva mayúscula.
+ * Gutiérrez Villarroel). Quien está anotado con una sola palabra cuenta si el premio es solo esa palabra, si va detrás de
+ * «para», o con mayúscula detrás de «de» o «con» y sin otro nombre propio después: «Luz» en «Lámpara de luz» no es la
+ * persona, y «Juan» en «Libro de Juan Rulfo» o en «Café Juan Valdez» tampoco.
  */
 function nombraAAlguien(premio: string, nombres: readonly string[]): boolean {
   const escritas = premio.match(PALABRA) ?? [];
   if (!escritas.length) return false;
   const todas = new Set(escritas.map(clave));
   const sueltas = new Set(
-    escritas.filter((p, i) => (i > 0 && (/^\p{Lu}/u.test(p) || /^(?:para|for)$/i.test(escritas[i - 1] ?? ""))) || escritas.length === 1).map(clave),
+    escritas
+      .filter((p, i) => {
+        const antes = escritas[i - 1] ?? "";
+        return escritas.length === 1 || PARA.test(antes) || (DE.test(antes) && MAYUSCULA.test(p) && !MAYUSCULA.test(escritas[i + 1] ?? ""));
+      })
+      .map(clave),
   );
   return nombres.some((nombre) => {
     const limpio = nombre.replace(/\s*\(\d+\/\d+\)$/, "");

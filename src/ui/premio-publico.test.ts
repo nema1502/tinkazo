@@ -38,6 +38,18 @@ describe("qué dato de una persona trae el premio", () => {
     expect(datoDePersona(premio, LISTA)).toBeNull();
   });
 
+  describe("quien está anotado con una sola palabra", () => {
+    const SUELTOS = ["Juan", "Frida", "Ana", "Beto Rojas"];
+
+    it.each(["Libro de Juan Rulfo", "Cuadro de Frida Kahlo", "Café Juan Valdez", "Disco de Ana Belén y Víctor Manuel"])("no lo nombra un premio común con un nombre propio adentro: %s", (premio) => {
+      expect(datoDePersona(premio, SUELTOS)).toBeNull();
+    });
+
+    it.each(["Torta para Juan", "torta para juan", "Un regalo de Juan", "Regalo de Ana y Beto", "Juan", "Gift for Frida"])("sí lo nombra: %s", (premio) => {
+      expect(datoDePersona(premio, SUELTOS)).toBe("nombre");
+    });
+  });
+
   it("con una lista de dos mil personas alcanza con una pasada corta", () => {
     const grande = Array.from({ length: 2000 }, (_, i) => `Persona Apellido${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26) % 26)} Otro`);
     const desde = performance.now();
