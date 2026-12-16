@@ -30,7 +30,7 @@ import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
-import { avisosDeLaLlave, esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
+import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
 import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 
@@ -564,8 +564,8 @@ function pruebaDeLlave(): Plugin {
  * El módulo de la llave de quien organiza (`src/llave/`, issue 301) viaja solo con `VITE_LLAVE` (`1` o `prueba`), y solo
  * para la herramienta (`src/llave/en-el-build.ts`):
  *
- * - Una bandera mal puesta frena el armado antes de armar nada (`problemasDeLaLlave`). Con `1` y el desplegador de la red
- *   principal todavía en hueco, el armado sigue con un aviso en el registro (`avisosDeLaLlave`): la llave viaja apagada.
+ * - Una bandera mal puesta frena el armado antes de armar nada (`problemasDeLaLlave`). Con `1`, también el desplegador de la
+ *   red principal en hueco (`src/llave/fila-principal.ts`): la llave viajaría apagada.
  * - Apagada, ningún trozo trae un módulo de `src/llave/` fuera de la puerta (`carga.ts` lee el literal de la bandera y el
  *   armado borra su `import()`).
  * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/llave/`, ni por imports estáticos ni por `import()`:
@@ -579,7 +579,6 @@ function pruebaDeLlave(): Plugin {
  */
 function llaveDelSitio(): Plugin {
   let prendida = false;
-  let avisos: string[] = [];
   const herramienta = rutaNormal(resolve(__dirname, "index.html")).toLowerCase();
   const esLaHerramienta = (id: string | null | undefined): boolean => !!id && rutaNormal(id).toLowerCase() === herramienta;
   return {
@@ -590,12 +589,8 @@ function llaveDelSitio(): Plugin {
       const problemas = problemasDeLaLlave(env, FILA_PRINCIPAL.desplegador);
       if (problemas.length) throw new Error(`La llave de quien organiza está mal puesta:\n- ${problemas.join("\n- ")}`);
       prendida = llaveEnElArmado(env);
-      avisos = avisosDeLaLlave(env, FILA_PRINCIPAL.desplegador);
       // La página de costos cuenta cómo se sella con la llave: entra al sitio con ella, sin enlaces, fuera del mapa y con noindex.
       if (prendida) return { build: { rollupOptions: { input: { costos: resolve(__dirname, "costos.html") } } } };
-    },
-    buildStart() {
-      for (const aviso of avisos) this.warn(aviso);
     },
     generateBundle(_salida, bundle) {
       const trozos = Object.values(bundle).filter((t) => t.type === "chunk");

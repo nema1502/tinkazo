@@ -14,6 +14,8 @@ export const FILA_PRINCIPAL: Readonly<RedDeLlave> = /* @__PURE__ */ Object.freez
   // El verificador WebAuthn de la red principal, comprobado en la red el 2 de diciembre de 2026: corre el código
   // e63a030d0f1a1481e36059a4837c433083b33e704c1f9625b7314795b6d72b76, inmutable y sin dueño.
   verificador: "CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR",
-  // Hueco: la cuenta todavía no existe. Se escribe acá el día que se crea, con la palabra de quien mantiene el proyecto.
-  desplegador: null,
+  // El desplegador propio de la red principal, creado el 16 de diciembre de 2026 con la palabra de quien mantiene el proyecto.
+  // Su maestra la tiene el portero (`CLAVE_DESPLEGADOR`), y la cuenta fría de quien mantiene el proyecto firma con peso 2. De
+  // esta cuenta salen las direcciones de todas las cuentas de sellar: una vez que alguien prepara un aparato, no se cambia nunca.
+  desplegador: "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66",
 });

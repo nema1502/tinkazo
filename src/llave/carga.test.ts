@@ -194,9 +194,31 @@ describe("el contexto del armado", () => {
     expect(principal.contextoDelArmado(local)).toBeNull();
     vi.stubEnv("VITE_PATROCINIO_URL_TESTNET", "");
     expect(deLaPrueba.contextoDelArmado(local)).toBeNull();
-    // La red principal, en su anfitrión y con portero: el desplegador todavía es un hueco.
+    // La red principal, en su anfitrión y con portero, con una variable del desplegador que no es la escrita en su fila: nada.
     vi.stubEnv("VITE_LLAVE", "1");
     vi.stubEnv("VITE_PATROCINIO_URL_MAINNET", "https://pm.tinkazo.app");
-    expect(principal.contextoDelArmado({ host: "tinkazo.app", origen: "https://tinkazo.app" })).toBeNull();
+    const enSuAnfitrion = { host: "tinkazo.app", origen: "https://tinkazo.app" };
+    expect(principal.contextoDelArmado(enSuAnfitrion)).toBeNull();
+    // Sin portero de la red principal, tampoco.
+    vi.stubEnv("VITE_LLAVE_DESPLEGADOR", "");
+    vi.stubEnv("VITE_PATROCINIO_URL_MAINNET", "");
+    expect(principal.contextoDelArmado(enSuAnfitrion)).toBeNull();
+  });
+
+  it("en la red principal, con portero y en su anfitrión, el desplegador es el escrito en su fila", async () => {
+    const DESPLEGADOR_PRINCIPAL = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66";
+    vi.stubEnv("VITE_LLAVE", "1");
+    vi.stubEnv("VITE_PATROCINIO_URL_MAINNET", "https://pm.tinkazo.app");
+    const principal = await import("./modulo-principal");
+    const enSuAnfitrion = { host: "tinkazo.app", origen: "https://tinkazo.app" };
+    for (const variable of ["", DESPLEGADOR_PRINCIPAL]) {
+      vi.stubEnv("VITE_LLAVE_DESPLEGADOR", variable);
+      const c = principal.contextoDelArmado(enSuAnfitrion);
+      expect(c?.fila.nombre, variable).toBe("mainnet");
+      expect(c?.rp, variable).toEqual({ rpId: "tinkazo.app", origenes: ["https://tinkazo.app"], red: "mainnet" });
+      expect(c?.desplegador, variable).toBe(DESPLEGADOR_PRINCIPAL);
+    }
+    // Fuera de su anfitrión, nada.
+    expect(principal.contextoDelArmado({ host: "localhost", origen: "http://localhost:4173" })).toBeNull();
   });
 });

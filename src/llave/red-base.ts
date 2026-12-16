@@ -25,7 +25,7 @@ export interface RedDeLlave {
   codigoCuenta: string;
   /** El verificador WebAuthn: la cuenta nace con un solo firmante `External(verificador, llave y credencial)`. */
   verificador: string;
-  /** El desplegador propio de la red, o null mientras sea un hueco (ver `desplegadorDe` en `desplegador.ts`). */
+  /** El desplegador propio de la red, o null si es un hueco, como en la de prueba (ver `desplegadorDe` en `desplegador.ts`). */
   desplegador: string | null;
 }
 

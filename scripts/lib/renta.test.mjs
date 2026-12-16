@@ -181,6 +181,12 @@ describe("lo de la passkey, según la llave esté prendida en la red", () => {
       expect(desplegadorDeLaFila(texto)).toBe(REDES_DE_LLAVE[red].desplegador);
       expect(llavePrendidaEn(texto)).toBe(REDES_DE_LLAVE[red].desplegador !== null);
     }
+    // Desde el 16 de diciembre de 2026 la red principal tiene su desplegador escrito: lo de la passkey alarma ahí. La de prueba
+    // sigue en hueco: ahí es información.
+    const principal = readFileSync(resolve(aqui, "..", "..", FILAS_DE_LA_LLAVE.mainnet), "utf8");
+    expect(desplegadorDeLaFila(principal)).toBe("GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66");
+    expect(llavePrendidaEn(principal)).toBe(true);
+    expect(llavePrendidaEn(readFileSync(resolve(aqui, "..", "..", FILAS_DE_LA_LLAVE.testnet), "utf8"))).toBe(false);
     const cuenta = "GAAN5UTEJNKSUUL5PAOSXQOCCFG5ES6KWI5SKI3K3CGRPBCRUUS6X4OE";
     expect(desplegadorDeLaFila(`  verificador: "C",\n  desplegador: "${cuenta}",\n});`)).toBe(cuenta);
     expect(llavePrendidaEn(`  desplegador: "${cuenta}",`)).toBe(true);

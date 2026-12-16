@@ -8,9 +8,9 @@
  * - Prendida, `VITE_LLAVE_RP_ID`, si se pone, tiene que ser el de su red: `tinkazo.app` con `1` y `localhost` con `prueba`.
  *   `VITE_LLAVE_DESPLEGADOR`, si se pone, tiene que ser una cuenta G con su suma de control, nunca el desplegador compartido
  *   del kit, cuya llave es pública (quien la usara podría ocupar de antemano la dirección de cualquier cuenta), y con `1` y
- *   la cuenta ya escrita en la fila de la red principal, esa misma (en ejecución, otra deja la llave apagada).
- * - Con `1` y el desplegador de la red principal todavía en hueco (`fila-principal.ts`), el armado sale con un aviso y sin
- *   frenar: el módulo viaja, pero la llave queda apagada (`contextoPara` falla cerrado) hasta que se escriba la cuenta.
+ *   la cuenta escrita en la fila de la red principal, esa misma (en ejecución, otra deja la llave apagada).
+ * - Con `1`, el desplegador de la red principal tiene que estar escrito en su fila (`fila-principal.ts`, desde el 16 de
+ *   diciembre de 2026). Si alguien la vuelve a dejar en hueco, el armado frena: el módulo viajaría con la llave apagada.
  * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/llave/`, ni con `import()`.
  * - Con la llave apagada ningún trozo trae un módulo de `src/llave/` que no sea de la puerta (los archivos chicos que la
  *   herramienta puede importar sin el módulo). Prendida, lo que `index.html` baja al abrir tampoco: el módulo se baja con
@@ -64,7 +64,7 @@ export function esCuentaG(texto: string): boolean {
 
 /**
  * Lo que frena el armado, en texto. Vacío si todo está bien. `desplegadorPrincipal` es el de la fila de la red principal
- * (`FILA_PRINCIPAL.desplegador`, null mientras sea un hueco).
+ * (`FILA_PRINCIPAL.desplegador`, null si fuera un hueco).
  */
 export function problemasDeLaLlave(env: EntornoDelArmado, desplegadorPrincipal: string | null): string[] {
   const problemas: string[] = [];
@@ -82,6 +82,9 @@ export function problemasDeLaLlave(env: EntornoDelArmado, desplegadorPrincipal: 
     if (llave === "1" && rpId !== "tinkazo.app") problemas.push("VITE_LLAVE_RP_ID con VITE_LLAVE=1 tiene que ser tinkazo.app: la passkey queda atada a ese nombre y el portero exige el mismo.");
     if (llave === "prueba" && rpId !== "localhost") problemas.push("VITE_LLAVE_RP_ID con VITE_LLAVE=prueba tiene que ser localhost.");
   }
+  if (llave === "1" && desplegadorPrincipal === null) {
+    problemas.push("VITE_LLAVE=1 con el desplegador de la red principal en hueco (src/llave/fila-principal.ts): la llave quedaría apagada. Esa cuenta va escrita en la fila.");
+  }
   const desplegador = (env["VITE_LLAVE_DESPLEGADOR"] ?? "").trim();
   if (desplegador !== "") {
     if (!/^G[A-Z2-7]{55}$/.test(desplegador)) problemas.push("VITE_LLAVE_DESPLEGADOR no tiene la forma de una cuenta G.");
@@ -92,15 +95,6 @@ export function problemasDeLaLlave(env: EntornoDelArmado, desplegadorPrincipal: 
     }
   }
   return problemas;
-}
-
-/**
- * Lo que el armado avisa en el registro sin frenar. `desplegadorPrincipal` es el de la fila de la red principal
- * (`FILA_PRINCIPAL.desplegador`, null mientras sea un hueco): con `VITE_LLAVE=1` y el hueco, el módulo viaja apagado.
- */
-export function avisosDeLaLlave(env: EntornoDelArmado, desplegadorPrincipal: string | null): string[] {
-  if (env["VITE_LLAVE"] !== "1" || desplegadorPrincipal !== null) return [];
-  return ["VITE_LLAVE=1 con el desplegador de la red principal todavía en hueco (src/llave/fila-principal.ts): el módulo viaja, pero la llave queda apagada hasta que se escriba esa cuenta."];
 }
 
 /** Si la llave está en este armado. */

@@ -7,10 +7,10 @@
  * Son constantes en el código y no variables a propósito: una variable se podría cambiar para aceptar otro código de
  * cuenta o firmar contra otro verificador. Cada fila vive en su archivo (`fila-de-prueba.ts`, `fila-principal.ts`).
  *
- * Lo que todavía no existe es un hueco explícito que falla cerrado. El desplegador propio no está creado en ninguna red:
- * en la principal lo crea quien mantiene el proyecto, con su palabra, y recién ahí se escribe en su fila; en la de prueba lo
- * crea cada corrida local (la red de prueba se reinicia) y llega por su variable. Nunca se completa con una cuenta inventada
- * ni con el desplegador compartido del kit, cuya llave es pública.
+ * Lo que no existe es un hueco explícito que falla cerrado. El desplegador propio de la red principal está escrito en su fila
+ * (`fila-principal.ts`, con el día en que se creó). En la de prueba es un hueco: lo crea cada corrida local (la red de
+ * prueba se reinicia) y llega por su variable. Nunca se completa con una cuenta inventada ni con el desplegador compartido del
+ * kit, cuya llave es pública.
  */
 import { desplegadorDeFila } from "./desplegador";
 import { FILA_DE_PRUEBA } from "./fila-de-prueba";

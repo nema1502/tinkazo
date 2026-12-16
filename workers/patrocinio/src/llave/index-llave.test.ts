@@ -23,7 +23,8 @@ vi.mock("cloudflare:workers", () => ({
   },
 }));
 
-// El desplegador de la red principal es un hueco en el código: para ver la llave atender en su dominio, la prueba le pone uno.
+// El desplegador de la red principal está escrito en el código y su maestra no está acá: para ver la llave atender en su
+// dominio, la prueba le pone uno con su semilla.
 const fila = vi.hoisted(() => ({ desplegadorPrincipal: null as string | null }));
 vi.mock("./redes", async (importOriginal) => {
   const o = await importOriginal<typeof import("./redes")>();
@@ -128,7 +129,7 @@ describe("con la llave apagada, /v1/llave/* contesta lo de hoy", () => {
     ["prendida en la red de prueba pero sin el RP ID", { ...PRUEBA_LOCAL, LLAVE_RP_ID: "" }, "127.0.0.1"],
     ["prendida en la red de prueba pero sin el desplegador", { ...PRUEBA_LOCAL, CUENTA_DESPLEGADOR: "" }, "127.0.0.1"],
     [
-      "en la red principal, con todo menos el desplegador (hoy un hueco)",
+      "en la red principal, con todo menos la maestra del desplegador y el sorteo por el servicio",
       { RED: "mainnet", LLAVE: "1", LLAVE_MAINNET: "1", GOOGLE_CLIENT_ID: "123-abc.apps.googleusercontent.com", LLAVE_RP_ID: "tinkazo.app", LLAVE_ORIGENES: "https://tinkazo.app", CUENTAS_SELLADORAS: SELLADORAS, SORTEO_SERVIDOR: "1", ...claves() },
       "pm.tinkazo.app",
     ],
