@@ -58,11 +58,15 @@ import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from ".
 import { sinCuentaElegido } from "./sin-cuenta";
 import { logoParaSellar } from "../logo-guardado";
 import { contar, errorContable, origenActual } from "../contar";
-import { type OpcionesDeSellado, chequearAntesDeSellar, hayAccionDeRed, limpiarRed, marcarSellado, mostrarCostoAlto, mostrarSinPatrocinio, mostrarSinSaldo, patrocinioDelError, verLaRedTrasFallar, verSinSello } from "./red";
+import { type OpcionesDeSellado, cajaDeLaRevisionPrevia, chequearAntesDeSellar, hayAccionDeRed, limpiarRed, marcarSellado, mostrarCostoAlto, mostrarSinPatrocinio, mostrarSinSaldo, patrocinioDelError, verLaRedTrasFallar, verSinSello } from "./red";
 import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
+import { viaDe } from "./cuenta-estado";
 import { pintarVer3D } from "./ver3d";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
+import type { PaginaDelSello } from "./llave-sello";
+import { diceLaEspera, lineaDeLaEspera } from "../llave/espera";
+import { filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada } from "../llave/sin-resolver";
 import { frenarSinElPaso, quitarAvisosDeLaCuenta } from "./aviso-no-cargo";
 import { cobroPorUso, redPrincipalConPollar } from "../stellar/cobro-oficial";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
@@ -972,11 +976,20 @@ function startCountdown(): void {
 export function refreshFreezeLabel(): void {
   pintarLineaDelModo();
   if (app.frozen) return;
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra esto): su camino y lo de fondo. Con su camino, la
+  // caja que puso sola la revisión de la red no toma el botón (la de un sello que no entró se queda: la persona la está leyendo), y
+  // mientras corre la revisión previa al sello el botón dice Revisando….
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
+    if (llaveDelSello) {
+      if (llaveDelSello.caminoDelBoton($<HTMLButtonElement>("btn-freeze"), refreshFreezeLabel) && cajaDeLaRevisionPrevia()) limpiarRed();
+    } else if (puedeSellarConLaLlave()) void bajarLaLlaveDelSello(false);
+  }
   // Si la red no deja sellar, el botón lleva la acción del caso (`red.ts`): no se pisa.
   if (hayAccionDeRed()) return;
   const btn = $("btn-freeze");
   btn.dataset.i = enStand() ? "standEmpezar" : claveDeSellar();
   btn.textContent = t(btn.dataset.i);
+  if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") llaveDelSello?.pintarElBoton(btn as HTMLButtonElement);
 }
 
 /**
@@ -1106,6 +1119,31 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // Empezar cualquier sello (por la cuenta, el acceso o el error): el aviso de que el paso carga o cargó ya no vale.
   quitarAvisosDeLaCuenta();
   try {
+    // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque). Con su camino, el desbloqueo
+    // se pide en este mismo toque, antes de la pantalla completa (que gastaría el gesto) y antes de cualquier espera.
+    if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
+      // Algo de esta lista quedó sin resolver con la llave y lo de la llave del botón todavía no bajó: ningún camino la sella (ni
+      // el de hoy, ni Sellar de otra forma) hasta que la ruta 9 diga en qué quedó. Se lee del almacén acá mismo, sin esperar
+      // nada que baje: es justo después de recargar, con un sello guardado, cuando la persona vuelve a tocar.
+      if (!llaveDelSello && laListaQuedoSinResolver()) {
+        esperarLaLlaveDelSello(true);
+        return;
+      }
+      // Con una cuenta de sellar de la llave en este aparato y lo de la llave del botón todavía sin bajar (un toque apurado, o la
+      // conexión lenta): este toque espera, con Revisando… y su tope, en vez de sellar con la cuenta del proveedor. Si no baja a
+      // tiempo, el toque siguiente sigue por el camino de hoy, como la llave misma cuando su módulo no baja.
+      if (!llaveDelSello && !llaveDelSelloNoLlego && hayCuentaDeLaLlave()) {
+        esperarLaLlaveDelSello(false, opciones);
+        return;
+      }
+      // Desde acá cada camino dice lo suyo: la línea de un toque de antes se va.
+      lineaDeLaEspera(null, "es");
+      const conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, paginaDelSello()) ?? null;
+      if (conLlave) {
+        await conLlave;
+        return;
+      }
+    }
     // El clic de "Sellar la lista" es el gesto que el navegador exige para la pantalla completa: se pide acá,
     // sincrónica y antes de cualquier `await` (la firma con Pollar o con Freighter abre después, y para entonces
     // el gesto ya no vale). Si la niega o no la ofrece (el iPhone), la vista grande se abre igual cuando el sello
@@ -1125,6 +1163,259 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     marcarMandandoElSello(false);
     sellandoYa = false;
   }
+}
+
+/**
+ * Lo de la llave en el botón de sellar (`llave-sello.ts`), cuando ya bajó. Se baja con la primera pintada del botón de quien puede
+ * sellar con ella (`puedeSellarConLaLlave`), detrás del literal de la bandera: sin la bandera no hay ni el `import()` ni esta
+ * variable, y el armado queda igual.
+ */
+let llaveDelSello: typeof import("./llave-sello") | null = null;
+/** La bajada en curso de lo de la llave del botón, y cuándo falló la última (no se reintenta en cada pintada del botón). */
+let bajandoLaLlaveDelSello: Promise<typeof import("./llave-sello") | null> | null = null;
+let fallaDeLaLlaveDelSello = 0;
+/** Un toque esperó lo de la llave del botón por la cuenta de este aparato y no llegó a tiempo: el siguiente, por el camino de hoy. */
+let llaveDelSelloNoLlego = false;
+
+/**
+ * Baja lo de la llave del botón (`llave-sello.ts`). Si falla, se vuelve a probar recién a los 30 s, o en un toque que lo
+ * necesita (`forzar`): nunca un pedido por cada pintada del botón. Nunca lanza.
+ */
+function bajarLaLlaveDelSello(forzar: boolean): Promise<typeof import("./llave-sello") | null> {
+  // Sin la bandera no hay nada que bajar: con el literal acá, el armado borra también el `import()` aunque la función quedara.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return Promise.resolve(null);
+  if (llaveDelSello) return Promise.resolve(llaveDelSello);
+  if (bajandoLaLlaveDelSello) return bajandoLaLlaveDelSello;
+  if (!forzar && Date.now() - fallaDeLaLlaveDelSello < 30_000) return Promise.resolve(null);
+  const pedido = import("./llave-sello").then(
+    (m) => {
+      llaveDelSello = m;
+      bajandoLaLlaveDelSello = null;
+      refreshFreezeLabel();
+      return m;
+    },
+    () => {
+      fallaDeLaLlaveDelSello = Date.now();
+      bajandoLaLlaveDelSello = null;
+      return null;
+    },
+  );
+  bajandoLaLlaveDelSello = pedido;
+  return pedido;
+}
+
+/**
+ * Si quien entró puede llegar a sellar con la llave: solo con Google (`caminoDeSello` en `src/llave/camino.ts`), y fuera de la demo y
+ * el ensayo. Con otra cuenta, o sin ninguna, lo de la llave no hace falta y no se baja: al entrar, el botón se vuelve a pintar y se
+ * mira de nuevo. Lo que haya quedado sin resolver lo baja el toque, entre quien entre (`laListaQuedoSinResolver`).
+ */
+function puedeSellarConLaLlave(): boolean {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  const s = currentSession();
+  if (!s || sinGrabar()) return false;
+  // El armado local del auditor usa la cuenta de prueba como si fuera de Google (`ingresoDe` en `llave-sello.ts`).
+  return import.meta.env.VITE_LLAVE === "prueba" || viaDe(s.label) === "google";
+}
+
+/** La red de la página, como la nombra el almacén de la llave. */
+const redDeLaPagina = (): "mainnet" | "testnet" => (network.name === "mainnet" ? "mainnet" : "testnet");
+
+/**
+ * Si de la lista de ahora quedó algo de la llave sin resolver: un sello guardado que pudo salir, o una marca viva de otra pestaña
+ * que la está firmando. Es la misma regla que usa lo de la llave (`hayAlgoSinResolver` en `src/llave/sin-resolver.ts`), que viaja
+ * con este archivo: anda aunque lo demás de la llave no haya bajado. Nunca lanza.
+ */
+function laListaQuedoSinResolver(): boolean {
+  // Sin la bandera no hay llave ni nada suyo que mirar: con el literal acá, el armado borra también esta lectura.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  try {
+    renumerarLaLista();
+    let mia: string | null = null;
+    try {
+      mia = pestanaGuardada(sessionStorage);
+    } catch {
+      mia = null;
+    }
+    return hayAlgoSinResolver(redDeLaPagina(), bytesToHex(listHash(parseNames())), Date.now(), localStorage, mia, currentSession()?.address ?? null);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Si este aparato guarda una cuenta de sellar de la llave de quien está adentro para la red de la página. Solo con la sesión de Google, la lista lista para
+ * sellar y fuera de la demo y el ensayo: donde la llave puede tomar el toque. Nunca lanza.
+ */
+function hayCuentaDeLaLlave(): boolean {
+  // Sin la bandera no hay llave: con el literal acá, el armado borra también esta lectura.
+  if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return false;
+  if (!puedeSellarConLaLlave() || !puedeSellar()) return false;
+  try {
+    return hayCuentaGuardada(redDeLaPagina(), localStorage, currentSession()?.address ?? null);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lo de la llave del botón no bajó y el toque lo necesita: Revisando…, y se baja (con tope). `sinResolver`: la lista quedó sin
+ * resolver con la llave, con la línea Comprobando. Si llega, el botón vuelve y el toque siguiente sigue con la llave (con algo
+ * sin resolver, pregunta por la ruta 9). Si no llega: con algo sin resolver, la línea de que todavía no se sabe, y cada toque
+ * vuelve a probar (nunca un sello por otro lado); sin eso, el toque siguiente sigue por el camino de hoy. Nunca trabado. Si llega
+ * después del tope, la línea de que todavía no se sabe se va (ya no dice la verdad: el toque siguiente pregunta).
+ *
+ * El toque nunca queda mudo: sin nada por resolver, la línea dice que se está preparando el desbloqueo. Si llega, la llave sigue con
+ * ese toque (`esperarElToque`: sola si el gesto todavía vale, o pidiendo otro), y si no, dice que el siguiente sella como siempre.
+ */
+function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellado = {}): void {
+  const btn = $<HTMLButtonElement>("btn-freeze");
+  const estado = document.getElementById("seal-status");
+  const en = getLang() === "en";
+  const todaviaNo = en ? "We don't know yet if it was sealed. Try again in a moment." : "Todavía no sabemos si se selló. Probá de nuevo en un momento.";
+  delete btn.dataset.i;
+  btn.disabled = true;
+  btn.textContent = en ? "Checking..." : "Revisando…";
+  const comprobando = en ? "Checking if the list was already sealed" : "Comprobando si la lista ya se selló";
+  if (!sinResolver) lineaDeLaEspera("preparando", en ? "en" : "es");
+  else if (estado) {
+    estado.style.display = "block";
+    estado.className = "txstatus";
+    estado.textContent = comprobando;
+  }
+  let hecho = false;
+  const terminar = (m: typeof import("./llave-sello") | null): void => {
+    if (hecho) {
+      // Llegó tarde: la línea de que se sella como siempre tampoco dice ya la verdad.
+      if (m && diceLaEspera("comoSiempre")) lineaDeLaEspera(null, "es");
+      if (m && estado && estado.textContent === todaviaNo) {
+        estado.textContent = "";
+        estado.style.display = "none";
+      }
+      return;
+    }
+    hecho = true;
+    btn.disabled = false;
+    btn.dataset.i = claveDeSellar();
+    btn.textContent = t(btn.dataset.i);
+    if (!m && !sinResolver) llaveDelSelloNoLlego = true;
+    if (!sinResolver) {
+      if (m) m.esperarElToque(() => void freeze(opciones));
+      else {
+        lineaDeLaEspera("comoSiempre", en ? "en" : "es");
+        avisarError("SITIO-04", "sellar", undefined, "#llave-espera");
+      }
+    } else if (estado) {
+      if (m) estado.style.display = "none";
+      else estado.textContent = todaviaNo;
+    }
+    // Con lo de la llave ya bajado, el botón lo pinta ella (su Revisando, si su revisión sigue corriendo).
+    if (m) refreshFreezeLabel();
+  };
+  setTimeout(() => terminar(null), 10_000);
+  void bajarLaLlaveDelSello(true).then(terminar);
+}
+
+/**
+ * Lo que la llave de quien organiza (`llave-sello.ts`, detrás de VITE_LLAVE) necesita de este archivo: la lista, el premio,
+ * cerrarla, la espera en grande y lo mismo que hace `sellar` al final cuando la lista queda sellada. Solo la llaman los
+ * bloques de la llave: sin la bandera, el armado la borra con ellos.
+ */
+function paginaDelSello(): PaginaDelSello {
+  return {
+    puedeSellar,
+    nombres: () => {
+      renumerarLaLista();
+      return parseNames();
+    },
+    premio: () => (modoTurnosActivo() ? ajustarPremioDeTurnos() : premioLeido()),
+    ganadores: (cuantos) => Math.min(ganadoresPedidos(), cuantos),
+    cerrarLista: (cerrada) => cerrarLista(cerrada),
+    marcarSellado: (v) => marcarSellado(v),
+    marcarMandando: (v) => marcarMandandoElSello(v),
+    soltarLoPedido,
+    pedirLaGrande: (conActivacion) => {
+      if (!(puedeSellar() && !enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora()))) return false;
+      // La pantalla completa solo si el toque todavía vale (se pide justo después de pedir el desbloqueo, y otra vez después de
+      // desbloquear si no quedó puesta); la espera en grande se abre igual.
+      if (conActivacion) pedirPantallaCompleta();
+      grandePendiente = true;
+      return true;
+    },
+    sellar: (o) => void freeze({ ...(o?.sinLlave ? { sinLlave: true } : {}), ...(o?.cupon ? { conCupon: true } : {}) } as OpcionesDeSellado),
+    // Como el camino de hoy con un sello retomado: los campos vuelven al premio y a la cantidad de ganadores que se sellaron.
+    reponerCampos: (premio, ganadores) => {
+      ponerPremio(premio);
+      ponerGanadores(ganadores);
+    },
+    // La lista quedó sellada en otra pestaña y sin sortear: como Mis sorteos, se retoma ese sorteo en vez de sellar otro.
+    retomarSellada: (e) => resumeFrozen(e),
+    alQuedarSellada: (d) => {
+      const logo = logoParaSellar();
+      const anotar = (): void => {
+        // Mis sorteos: a nombre de la sesión, como todo sello. Así el aviso de lo pendiente, Guardarlo ahora y el archivo lo tratan
+        // como a los demás, y no depende de la cuenta de este aparato (Ya no uso este aparato no lo esconde). La cuenta que figura
+        // en el contrato está en el sorteo mismo.
+        const quien = sinGrabar() ? undefined : (d.quien ?? currentSession()?.address);
+        if (quien) void import("./history").then((h) => {
+          h.remember({
+            organizer: quien,
+            listHash: d.hash,
+            count: d.names.length,
+            numWinners: d.numWinners,
+            round: d.round,
+            sealedAt: d.ts,
+            prize: d.prize,
+            names: d.names,
+            id: String(d.raffleId),
+            ...(network.contractId ? { contract: network.contractId } : {}),
+            ...(d.sealTx ? { sealTx: d.sealTx } : {}),
+            ...(logo ? { logo } : {}),
+            // La cuenta de sellar que figura en el contrato: con ella se sabe que se selló con la llave, aunque se pierda lo demás.
+            ...(d.cuenta ? { llave: d.cuenta } : {}),
+          });
+          // Si mientras se mandaba entró otra persona, la fila queda para quien lo pidió y no se muestra acá.
+          if (currentSession()?.address === quien) h.renderHistory(quien);
+        });
+      };
+      // En esta página ya está otra persona: lo sellado queda anotado para quien lo pidió, y acá no se muestra ni cambia nada.
+      if (d.soloAnotar) {
+        contar("seal_confirmed", { network: network.name, from: origenActual() });
+        anotar();
+        return;
+      }
+      void precargarQr();
+      void import("./pantalla").catch(() => undefined);
+      void import("./compartir").catch(() => undefined);
+      precargarParaElSorteo();
+      contar("seal_confirmed", { network: network.name, from: origenActual() });
+      app.frozen = {
+        names: d.names,
+        listHash: d.hash,
+        ts: d.ts,
+        at: new Date(ahoraEnLaRed() * 1000).toLocaleString(getLang() === "es" ? "es-BO" : "en-US"),
+        prize: d.prize,
+        round: d.round,
+        numWinners: d.numWinners,
+        raffleId: d.raffleId,
+        // Sellada con la llave: su sorteo no pasa por las compuertas de la cuenta del proveedor (`draw.ts`).
+        selladaConLlave: true,
+        ...(d.sealTx ? { sealTx: d.sealTx } : {}),
+        ...(logo ? { logo } : {}),
+      };
+      // Lo mismo que el final de `sellar`: la cantidad de ganadoras de una campaña ya quedó sellada (la traba del contador no
+      // sobrevive a este sorteo), y la demo y el ensayo no cuentan ni se anotan.
+      if (fijoPorCampana()) fijarPorCampana(false);
+      marcarSellado(false);
+      limpiarRed();
+      if (!sinGrabar()) {
+        recordarPremio(d.prize);
+        document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+      }
+      anotar();
+      showFrozen(d.names, d.hash, d.raffleId);
+    },
+  };
 }
 
 /** Hay con qué sellar ahora: dos personas distintas o más, y no se acaba de soltar el sorteo anterior. */
@@ -2007,6 +2298,9 @@ export function resumeFrozen(e: {
   sinSello?: boolean;
   /** El logo con el que se selló: la huella (`logo.ts`). */
   logo?: string;
+  /** La cuenta de sellar de la llave con que se selló, si fue con ella, y quien organiza (`history.ts`). */
+  llave?: string;
+  organizer?: string;
 }): void {
   if (bytesToHex(listHash(e.names)) !== e.listHash || app.drawn) return;
   const ta = $<HTMLTextAreaElement>("ta");
@@ -2042,6 +2336,16 @@ export function resumeFrozen(e: {
     ...(e.sinSello && raffleId === undefined ? { sinSello: true } : {}),
     ...(e.logo ? { logo: e.logo } : {}),
   };
+  // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque). Si la fila dice que se selló con ella, su
+  // sorteo lo graba el servicio. Si no lo dice nadie en este navegador, se lo pregunta a la cadena mientras llega la ronda, antes de
+  // pedirle nada a la cuenta del proveedor (`draw.ts`).
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && raffleId !== undefined) {
+    if (filaDeLaLlave(e)) app.frozen.selladaConLlave = true;
+    else {
+      app.frozen.retomada = true;
+      if (network.name === "mainnet") void import("./grabar-sorteo").then((m) => m.esDeLaLlaveSegunLaRed(raffleId)).catch(() => undefined);
+    }
+  }
   history.replaceState(null, "", "#sortear");
   dispatchEvent(new HashChangeEvent("hashchange"));
   showFrozen(e.names, e.listHash, raffleId);

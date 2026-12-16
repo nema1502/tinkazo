@@ -41,7 +41,7 @@ export const CODIGOS = {
   "SELLO-02": { clase: "grave", claves: ["invalidSignature", "badSig"] },
   "SELLO-03": { clase: "nuestro", claves: ["notFound"] },
   "SELLO-04": { clase: "nuestro", claves: ["roundTooSoon", "roundTooSoonHora", "roundTooFar", "selloTarde"] },
-  "SELLO-05": { clase: "pasajero", claves: ["unconfirmed", "drawSinConfirmar"] },
+  "SELLO-05": { clase: "pasajero", claves: ["unconfirmed", "drawSinConfirmar", "llF3InciertoTitulo", "llAjenoTitulo"] },
   "SELLO-06": { clase: "pasajero", claves: ["roundNotReady", "drandDown"] },
   "SELLO-07": { clase: "nuestro", claves: ["metaTooLong", "tooFewEntries", "badWinnerCount", "badWinnerCountViejo"] },
   "SELLO-08": { clase: "nuestro", claves: ["costo-alto"] },
@@ -64,7 +64,7 @@ export const CODIGOS = {
   "CUENTA-12": { clase: "pasajero", claves: ["clNoCargo"] },
   "ENTRAR-01": { clase: "nuestro", claves: ["cuentaSinSesion", "cuentaSinSesionSoloGoogle"] },
   "ENTRAR-02": { clase: "pasajero", claves: ["cuentaBloqueada", "cuentaBloqueadaSoloGoogle"] },
-  "ENTRAR-03": { clase: "pasajero", claves: ["loginConexion"] },
+  "ENTRAR-03": { clase: "pasajero", claves: ["loginConexion", "llErrGoogle"] },
   "ENTRAR-04": { clase: "nuestro", claves: ["loginSendFailed", "loginFailed"] },
   "ENTRAR-05": { clase: "pasajero", claves: ["loginAbrirFallo"] },
   "ENTRAR-06": { clase: "pasajero", claves: ["friendbotFailed"] },
@@ -94,6 +94,13 @@ export const CODIGOS = {
   "CREAR-01": { clase: "nuestro", claves: ["ccNoSalio", "ccFalla"] },
   "ENLACE-01": { clase: "nuestro", claves: ["corto-no-salio"] },
   "ENLACE-02": { clase: "nuestro", claves: ["corto-no-abrio"] },
+  "LLAVE-01": { clase: "nuestro", claves: ["llF2cTituloCelular", "llF2cTituloCompu"] },
+  "LLAVE-02": { clase: "pasajero", claves: ["llF3Titulo", "llErrServicio"] },
+  "LLAVE-03": { clase: "nuestro", claves: ["llNoSePudoTitulo"] },
+  "LLAVE-04": { clase: "nuestro", claves: ["llGrabarArchivado", "llGrabarPorServicio", "llGrabarMasTarde"] },
+  "LLAVE-05": { clase: "nuestro", claves: ["llApagadaTitulo", "llErrApagado", "llF4bTitulo"] },
+  "LLAVE-06": { clase: "grave", claves: ["llF5TituloCelular", "llF5TituloCompu"] },
+  "LLAVE-07": { clase: "nuestro", claves: ["llAyudaTitulo", "llErrCuenta"] },
   "VER-01": { clase: "pasajero", claves: ["vChainNotConfirmed", "evTituloSinRed"] },
   "SITIO-01": { clase: "nuestro", claves: [] },
   "SITIO-02": { clase: "nuestro", claves: [] },
@@ -106,7 +113,7 @@ export const CODIGOS = {
 } as const satisfies Readonly<Record<string, Regla>>;
 
 export type Codigo = keyof typeof CODIGOS;
-export const FORMA_DEL_CODIGO = /^(?:RED|SELLO|CUENTA|ENTRAR|CUPON|PAGO|PREMIO|SALA|CEL|EQUIPO|CREAR|ENLACE|VER|SITIO)-\d{2}$/;
+export const FORMA_DEL_CODIGO = /^(?:RED|SELLO|CUENTA|ENTRAR|CUPON|PAGO|PREMIO|SALA|CEL|EQUIPO|CREAR|ENLACE|LLAVE|VER|SITIO)-\d{2}$/;
 export const PRUEBA: Codigo = "SITIO-99";
 
 const reglaDe = (c: Codigo): Regla => CODIGOS[c];
@@ -125,7 +132,7 @@ export function codigoDeLaClave(clave: string): Codigo | null {
 export const PAGINAS = [
   "index", "verificar", "precios", "juegos", "historia", "marca", "seguridad", "como-funciona", "sorteo-para-meetup", "sorteo-en-clase",
   "sorteo-verificable", "ruleta-de-nombres", "sorteo-para-eventos", "lista", "equipos", "participar", "crear-campana", "evento", "confirmar",
-  "c", "terminos", "escucha", "otra",
+  "c", "terminos", "escucha", "costos", "otra",
 ] as const;
 export const PASOS = [
   "abrir", "entrar", "cuenta", "cupon", "lista", "sellar", "esperar", "sortear", "show", "resultado", "compartir", "pagar", "premio", "sala",
@@ -151,7 +158,7 @@ export const PISTAS = [
   // Los motivos de un alta, de un pago y de un premio.
   ...["sesion", "otra-app", "cuenta-de-otro", "sin-acceso", "sin-sortear", "altas-pausadas", "pollar", "intentos", "regla", "sin-patrocinio", "destino", "rechazado", "sin-cuenta", "sin-linea", "sin-cobro", "sin-recibir", "sin-retiro", "secuencia", "vencido", "firma", "otro", "proveedor", "google", "cuentas", "wifi", "wifi-conexion", "ocupado", "forma", "tiempo"],
   // Los errores propios del sitio, por su palabra (`new Error("palabra")`): una prueba compara esta lista con el código.
-  ...["account-check-network", "account-not-ready", "account-wait-cancelled", "amigo-malformed", "bad-signature", "bls-worker-timeout", "clave", "corto-espera", "corto-formato", "costo-alto", "creacion-sin-confirmar", "cuenta-espera", "cupon-forma", "entrada-ajena", "entrada-sin-direccion", "estado", "evento-malformed", "evento-version", "grande", "historial-espera", "limite", "no-contract-on-network", "pagador-sin-cuenta", "pago-sin-firma-aca", "pagos-espera", "passkey-cancelada", "pollar-activacion-fallo", "pollar-activacion-rara", "pollar-activacion-tarda", "pollar-activacion-tope", "pollar-not-configured", "pollar-patrocino-no-se-quito", "pollar-pending", "pollar-sin-cuenta", "pollar-sin-pago-propio", "pollar-submits-itself", "pollar-timeout", "preview-malformed", "proof-empty", "proof-malformed", "proof-no-decompression", "proof-unknown-format", "proteccion-sin-respuesta", "registro-sin-respuesta", "rpc-sin-respuesta", "sal-de-largo-malo", "sin-conexion", "sin-confirmar", "sin-correo", "sin-entradas", "sin-ganadores", "sin-invocacion", "sin-payload-de-creacion", "sin-pedido", "sin-portapapeles", "sin-registro", "sin-saldo", "sin-show", "tarda", "tinkazo-cofirma-distinta", "tinkazo-pago-sin-voto", "tope", "tx-sin-firma", "ultimo-id-invalido", "popup-blocked", "popup-nosession"],
+  ...["account-check-network", "account-not-ready", "account-wait-cancelled", "amigo-malformed", "bad-signature", "bls-worker-timeout", "clave", "corto-espera", "corto-formato", "costo-alto", "creacion-sin-confirmar", "cuenta-espera", "cupon-forma", "entrada-ajena", "entrada-sin-direccion", "estado", "evento-malformed", "evento-version", "grande", "historial-espera", "limite", "llave-apagada", "llave-creacion-mal-formada", "llave-cuenta-mal-formada", "no-contract-on-network", "pagador-sin-cuenta", "pago-sin-firma-aca", "pagos-espera", "passkey-cancelada", "plazo-vencido", "pollar-activacion-fallo", "pollar-activacion-rara", "pollar-activacion-tarda", "pollar-activacion-tope", "pollar-not-configured", "pollar-patrocino-no-se-quito", "pollar-pending", "pollar-sin-cuenta", "pollar-sin-pago-propio", "pollar-submits-itself", "pollar-timeout", "portero-base", "preview-malformed", "proof-empty", "proof-malformed", "proof-no-decompression", "proof-unknown-format", "proteccion-sin-respuesta", "registro-sin-respuesta", "rpc-sin-direcciones", "rpc-sin-respuesta", "sal-de-largo-malo", "sello-cantidad", "sello-cuenta", "sello-de-la-llave", "sello-ganadores", "sello-huella", "sello-meta", "sello-nonce", "sello-ronda", "sin-almacen", "sin-conexion", "sin-confirmar", "sin-correo", "sin-entradas", "sin-ganadores", "sin-invocacion", "sin-modulo", "sin-payload-de-creacion", "sin-pedido", "sin-portapapeles", "sin-registro", "sin-saldo", "sin-show", "tarda", "tinkazo-cofirma-distinta", "tinkazo-pago-sin-voto", "tope", "tx-sin-firma", "ultimo-id-invalido", "popup-blocked", "popup-nosession"],
   "otra",
 ] as readonly string[];
 

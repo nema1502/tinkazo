@@ -138,6 +138,18 @@ Cualquiera de ellos, si pasa en pleno sorteo oficial (al sellar, en la espera, a
 | `ENLACE-01` | Nuestro | no salió el enlace corto | Nada: el QR sale con el enlace largo, que se lee peor de lejos. | El servicio de enlaces no lo tomó. | Acercar el QR o compartir por mensaje. | Mirar la pista: puede ser el tope por hora. Nace en `src/enlace-corto.ts`. |
 | `ENLACE-02` | Nuestro | no abrió un enlace corto | No pudimos abrir el comprobante. | El servicio de enlaces contestó con un error. | Probar de nuevo en un momento. | Ver el registro del servicio de enlaces. Nace en `src/enlace-corto.ts`. |
 
+## LLAVE
+
+| Código | Clase | Qué falla | Qué ve la persona | Qué lo causa | Qué hacer ahora | Dónde se arregla |
+|---|---|---|---|---|---|---|
+| `LLAVE-01` | Nuestro | el aparato no sirve para sellar con la llave | No pudimos usar este celular para sellar. | El aparato hizo la llave, pero lo que dio no se puede usar. | Tocar Sellar de otra forma: la lista no se pierde. | Anotar el aparato y el navegador, y probarlo con uno igual. Nace en `src/llave/textos.ts`. |
+| `LLAVE-02` | Pasajero | el servicio de la llave no contesta | No pudimos conectarnos. | El portero de la llave o los servidores de la red no respondieron. | Probar de nuevo. Si sigue, tocar Sellar de otra forma. | Ver el estado del portero y los servidores de la red. Nace en `src/llave/textos.ts`. |
+| `LLAVE-03` | Nuestro | un sello con la llave no entró | No se pudo sellar. | El sello salió y la red no lo tomó, o no llegó a entrar. | Nada. Con el mismo botón se prueba otra vez y la lista no se pierde. | Ver el registro del portero en esa hora. Nace en `src/llave/textos.ts`. |
+| `LLAVE-04` | Nuestro | un sorteo de la llave no se pudo guardar | El ganador ya salió y no cambia. Todavía no pudimos guardar el sorteo. | El servicio no lo tomó: está ocupado o sin fondo, o hay algo archivado en la red. | Nada: el ganador no cambia. Guardarlo después desde Mis sorteos. | Ver el registro del portero. Si hay algo archivado, restaurarlo. Nace en `src/ui/draw.ts`. |
+| `LLAVE-05` | Nuestro | la llave está apagada o en su tope del día | Esta forma de sellar no está disponible ahora. | La llave está en pausa, o se llenó lo que se puede gastar en un día. | Tocar Sellar de otra forma: la lista no se pierde. | Mirar la pausa y la bolsa de la llave en el portero. Nace en `src/llave/textos.ts`. |
+| `LLAVE-06` | Grave | no se pudo comprobar el aparato | No pudimos comprobar tu celular. Por cuidado no seguimos. | Lo que firmó el aparato, o la cuenta que sella, no es lo que esperábamos. | Tocar Sellar de otra forma: la lista no se pierde. | Buscar la causa antes que nada: puede ser un cambio en la cuenta. Nace en `src/llave/textos.ts`. |
+| `LLAVE-07` | Nuestro | la persona no puede seguir con la llave | No podemos seguir por acá. | El portero rechazó la cuenta o el pedido. | Tocar Sellar de otra forma: la lista no se pierde. | Buscar el motivo en el registro del portero. Nace en `src/llave/textos.ts`. |
+
 ## VER
 
 | Código | Clase | Qué falla | Qué ve la persona | Qué lo causa | Qué hacer ahora | Dónde se arregla |

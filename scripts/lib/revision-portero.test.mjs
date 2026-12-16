@@ -104,6 +104,62 @@ describe("las devoluciones de sellos a mano (devolucionesAMano)", () => {
   });
 });
 
+describe("la renta de las cuentas de la llave (passkey.renta)", () => {
+  const bien = { red: "mainnet", modo: "portero", alerta: false, creditos: 99_000, piso: 2000, firmasSinExplicar: 0, patrocinioPollar: { esperado: true, prendidos: [] } };
+  const conRenta = (renta) => puro.revisarPortero({ ...bien, passkey: { renta } });
+
+  it("sin el bloque passkey (la llave apagada), nada; con la renta mirando sus cuentas, nada", () => {
+    expect(puro.revisarPortero(bien).claves).toEqual([]);
+    expect(conRenta({ mantenidas: 3, miradas24h: 3 }).claves).toEqual([]);
+    expect(conRenta({ mantenidas: 0, miradas24h: 0 }).claves).toEqual([]);
+  });
+
+  it("apagada sin su tabla o sin su cuenta avisa, con su motivo y sin cifras", () => {
+    for (const [apagada, clave] of [
+      ["tabla", "renta-apagada:tabla"],
+      ["tablas", "renta-apagada:tablas"],
+      ["error", "renta-apagada:error"],
+      ["sin-cuenta", "renta-apagada:sin-cuenta"],
+      ["cuenta-inexistente", "renta-apagada:cuenta-inexistente"],
+      ["sin-patrocinadora", "renta-apagada:sin-patrocinadora"],
+      ["sin-firmante", "renta-apagada:sin-firmante"],
+      ["firmante-renta", "renta-apagada:firmante-renta"],
+      ["rara\n", "renta-apagada:otro"],
+    ]) {
+      const r = conRenta({ apagada, mantenidas: 2, miradas24h: 0 });
+      expect(r.claves).toEqual([clave]);
+      expect(r.problemas[0]).toMatch(/apagada/);
+      expect(r.problemas[0]).not.toMatch(/\d/);
+      expect(puro.grupoDeClave(clave)).toBe("renta");
+    }
+  });
+
+  it("un día sin mirar ninguna de las cuentas que mantiene avisa; sin poder leer la renta, también", () => {
+    expect(conRenta({ mantenidas: 2, miradas24h: 0 }).claves).toEqual(["renta-sin-mirar"]);
+    for (const renta of [null, "x", undefined]) expect(conRenta(renta).claves, JSON.stringify(renta)).toEqual(["renta-sin-leer"]);
+  });
+
+  it("con la llave en pausa, un día sin mirar no es una traba: la pausa la frena a propósito", () => {
+    expect(puro.revisarPortero({ ...bien, passkey: { pausa: true, renta: { mantenidas: 2, miradas24h: 0 } } }).claves).toEqual([]);
+    expect(puro.revisarPortero({ ...bien, passkey: { pausa: false, renta: { mantenidas: 2, miradas24h: 0 } } }).claves).toEqual(["renta-sin-mirar"]);
+  });
+
+  it("cuentas que la renta no pudo pagar (sin lugar en la bolsa o sin su cuenta en la red) avisan, sin cifras", () => {
+    for (const renta of [
+      { mantenidas: 3, miradas24h: 1, sinBolsa: 2, sinCuentaEnLaRed: 0 },
+      { mantenidas: 3, miradas24h: 1, sinBolsa: 0, sinCuentaEnLaRed: 2 },
+    ]) {
+      const r = conRenta(renta);
+      expect(r.claves, JSON.stringify(renta)).toEqual(["renta-sin-pagar"]);
+      expect(r.problemas[0]).not.toMatch(/\d/);
+      expect(puro.grupoDeClave("renta-sin-pagar")).toBe("renta");
+    }
+    expect(conRenta({ mantenidas: 3, miradas24h: 3, sinBolsa: 0, sinCuentaEnLaRed: 0 }).claves).toEqual([]);
+    // Sin la cuenta en la red, el estado dice apagada: cuenta-inexistente, y eso es lo que avisa.
+    expect(conRenta({ apagada: "cuenta-inexistente", mantenidas: 3, miradas24h: 0, sinCuentaEnLaRed: 3 }).claves).toEqual(["renta-apagada:cuenta-inexistente"]);
+  });
+});
+
 describe("prendidosLimpios: las banderas del patrocinio, como entran a la clave y al correo", () => {
   it("limpia, ordena y acota: caracteres de control a un espacio, 70 por bandera y diez como mucho", () => {
     expect(puro.prendidosLimpios(["sponsor_b", "sponsor_a"])).toEqual(["sponsor_a", "sponsor_b"]);

@@ -120,6 +120,8 @@ export const DEL_PORTERO = {
   interno: "rpcDown",
   "sin-sorteos": null,
   "sin-alta": null,
+  // Lo que dice el portero si un sorteo de la llave le llega por el camino de siempre: lo graba el servicio.
+  "solo-por-servicio": "llGrabarPorServicio",
   desconocido: "unknown",
 } satisfies Claves<MotivoDelPortero>;
 

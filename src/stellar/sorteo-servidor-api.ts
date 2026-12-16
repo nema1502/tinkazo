@@ -16,6 +16,8 @@ import { ErrorPortero, errorDeRespuesta } from "./patrocinador";
  * - **Los noes seguros.** `503 ocupado` (el servicio está con otro sorteo), `503 tarde` (sus llamadas a la red tardaron
  *   demasiado) y el `500 interno` con `detalle: "sin-mandar"` aseguran que no mandó ni va a mandar este sorteo: se sigue por
  *   el camino de siempre en el acto. Un servicio que no los conoce nunca los contesta, y lo suyo cae en las reglas de siempre.
+ *   `503 archivado` (el sorteo de un sello con la llave pide restaurar algo de la red, y el servicio no lo paga) también asegura
+ *   que no reservó ni mandó nada, pero el camino de siempre no puede sortear esa lista: es un no que se muestra, con ayuda.
  */
 
 /** Qué hacer con una respuesta del servicio. */
@@ -105,6 +107,11 @@ export function leerRespuestaDelSorteo(estado: number, cuerpo: unknown): Respues
     if (motivo === "ocupado") return hoy({ ocupado: true });
     // Su red anduvo tan lenta que no empezó a mandar: tampoco lo va a mandar, y el siguiente sorteo pagaría la misma espera.
     if (motivo === "tarde") return delServicio();
+    // El sorteo de un sello con la llave pide restaurar algo archivado y el servicio no lo paga: no reservó ni mandó nada, y
+    // pedirlo otra vez da lo mismo hasta que se restaure. Lo archivado no es de la cuenta (el mismo no que da el portero por algo
+    // que pide restaurar): se muestra, sin reintentar y sin el camino de siempre, que no sortea esa lista. Detrás de VITE_LLAVE:
+    // apagada, el armado borra esta línea.
+    if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && motivo === "archivado") return { accion: "error", error: new ErrorPortero("no-permitida", 503, { razon: "restaurar" }) };
     return { accion: "incierto" };
   }
   // Falló al envolver, antes de mandar, y ya devolvió lo reservado. Cualquier otro 500 puede haber mandado.

@@ -1,0 +1,37 @@
+{
+  "$comment": "Cómo se reconoce, en la cadena, por cuál camino salió cada sorteo (scripts/lib/caminos.mjs). Solo direcciones públicas: ninguna llave. Todo lo que dice `prueba: true` son valores de MENTIRA que están para que el clasificador y sus pruebas corran: el guion (scripts/metricas-cadena.mjs --costos) los ignora y deja esos sorteos como sin clasificar. El código de la cuenta de la llave ya es el real (paquete D). Cuando existan las selladoras en la red principal, se reemplaza su bloque marcado de prueba por sus direcciones reales, se quita `prueba` y se vuelve a generar docs/metricas/costos-mainnet.json. Un valor de prueba nunca debe llegar a un archivo generado.",
+  "regla": {
+    "$comment": "Lo que cobra el proveedor de billeteras por cada confirmación de una cuenta con su cofirma. No está en la cadena: sale de esta regla, la misma que dicen workers/patrocinio/README.md (Antes de pedir una firma, /cupo) y docs/operacion.md (Límites conocidos). Si el proveedor cambia su lista, se cambia acá y se vuelve a generar.",
+    "creditosPorConfirmacionConCofirma": 20,
+    "creditosPorDolar": 100,
+    "fuentes": ["workers/patrocinio/README.md", "docs/operacion.md"]
+  },
+  "redes": {
+    "mainnet": {
+      "cuentaDeComisiones": "GAFEWZYBN2UNAEL7CSGEH24NCWUQLFTYM4YFWHNV5GISN7DJW36QLRYK",
+      "sorteadoras": ["GA3BYBWZ7NA23EV4G7DJBVYAN7DRLLW6PGHRSHSLHGHNBR4U7E2T7S4U"],
+      "selladoras": {
+        "$comment": "De prueba hasta que existan las selladoras de la red principal: se crean y se fondean con la palabra de quien mantiene el proyecto, y ahí van sus direcciones (las de CUENTAS_SELLADORAS del portero) sin prueba.",
+        "prueba": true,
+        "direcciones": ["GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR", "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U"]
+      },
+      "codigoDeLaCuenta": {
+        "$comment": "El código de la cuenta de sellar de la llave (stellar-accounts v0.8.0), el mismo en las dos redes: CODIGO_CUENTA de src/llave/red-base.ts. Real desde el paquete D (9 de diciembre de 2026).",
+        "hash": "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1"
+      }
+    },
+    "testnet": {
+      "cuentaDeComisiones": "GALXYDWHICOPBU5PYAVKNFOT7EDSHUAKJPQPPV5OUAVRDTCVHXBPIPOH",
+      "sorteadoras": [],
+      "selladoras": {
+        "$comment": "La red de prueba se reinicia y cada corrida local crea las suyas (workers/patrocinio/preparar-testnet.mjs --llave, en .prueba.json, que no se versiona): acá quedan de prueba.",
+        "prueba": true,
+        "direcciones": ["GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR", "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U"]
+      },
+      "codigoDeLaCuenta": {
+        "$comment": "El código de la cuenta de sellar de la llave (stellar-accounts v0.8.0), el mismo en las dos redes: CODIGO_CUENTA de src/llave/red-base.ts. Real desde el paquete D (9 de diciembre de 2026).",
+        "hash": "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1"
+      }
+    }
+  }
+}
