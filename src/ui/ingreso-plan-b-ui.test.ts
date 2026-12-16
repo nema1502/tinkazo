@@ -299,6 +299,74 @@ describe("con la bandera apagada, nada cambia", () => {
   });
 });
 
+/** El código que se ve en un error: el renglón que lo lleva y cuántos hay. */
+const conCodigo = (de: Element | null): (string | null)[] => (de ? [de, ...de.querySelectorAll("*")].filter((x) => x.hasAttribute("data-codigo-de-error")).map((x) => x.getAttribute("data-codigo-de-error")) : []);
+
+describe.each(["", "1"])("el ingreso por correo muestra el código del error, para poder pasarlo (plan B: %j)", (plan) => {
+  beforeEach(() => vi.stubEnv("VITE_INGRESO_PLAN_B", plan));
+  /** Con la salida sumada el texto cambia entero: el código tiene que seguir. */
+  const seVe = async (err: HTMLElement): Promise<void> => {
+    await esperarError(err);
+    if (plan) await esperarSalida();
+    await vi.waitFor(() => expect(conCodigo(err), volcado()).toEqual(["Código ENTRAR 04"]), esperar);
+    await asentar();
+    expect(conCodigo(err), volcado()).toEqual(["Código ENTRAR 04"]);
+  };
+
+  it("al pedir el código", async () => {
+    h.alEnviar = "SESSION_CREATE_FAILED";
+    const { ui } = await cargar();
+    await seVe(await pedirCodigo(ui));
+  });
+
+  it("al comprobarlo", async () => {
+    h.alVerificar = "EMAIL_VERIFY_FAILED";
+    const { ui } = await cargar();
+    await pedirCodigo(ui);
+    await seVe(await mandarCodigo());
+  });
+
+  it("al pedir otro, y se va cuando el siguiente sale bien", async () => {
+    const { ui, t } = await cargar();
+    await pedirCodigo(ui);
+    await vi.waitFor(() => expect(document.querySelector("#login-code"), volcado()).not.toBeNull(), esperar);
+    h.alEnviar = "EMAIL_SEND_FAILED";
+    const otro = document.querySelectorAll<HTMLButtonElement>(".login-link")[0] as HTMLButtonElement;
+    otro.click();
+    const err = document.querySelector(".login-err") as HTMLElement;
+    await seVe(err);
+    h.alEnviar = "ok";
+    await vi.waitFor(() => expect(otro.disabled).toBe(false), esperar);
+    otro.click();
+    await vi.waitFor(() => expect(err.textContent).toBe(t("loginResent")), esperar);
+    await asentar();
+    expect(conCodigo(err), volcado()).toEqual([]);
+  });
+
+  it("un código mal escrito es de la persona y no lleva ninguno", async () => {
+    h.alVerificar = "EMAIL_CODE_INVALID";
+    const { ui, t } = await cargar();
+    await pedirCodigo(ui);
+    const err = await mandarCodigo();
+    await esperarError(err);
+    await asentar();
+    expect(err.textContent).toBe(t("loginBadCode"));
+    expect(conCodigo(err)).toEqual([]);
+  });
+
+  it("y el de Google tampoco lo pierde cuando se suma la salida", async () => {
+    h.google = "sin-sesion";
+    const { ui } = await cargar();
+    // Ya bajado por un error de antes: el código llega primero que la salida.
+    await import("../errores/avisar");
+    await ui.entrar();
+    if (plan) await esperarSalida();
+    await vi.waitFor(() => expect(conCodigo(aviso()), volcado()).toEqual(["Código ENTRAR 01"]), esperar);
+    await asentar();
+    expect(conCodigo(aviso()), volcado()).toEqual(["Código ENTRAR 01"]);
+  });
+});
+
 describe("con la bandera prendida, en Prueba, una falla del proveedor ofrece seguir sin cuenta", () => {
   beforeEach(() => vi.stubEnv("VITE_INGRESO_PLAN_B", "1"));
 

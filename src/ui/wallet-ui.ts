@@ -1298,6 +1298,12 @@ function spanDe(clase: string, texto: string): HTMLSpanElement {
   return s;
 }
 
+/** La salida reemplaza la frase del error: el código que la persona ya tenía a la vista (`errores/avisar.ts`) pasa al texto nuevo. */
+function pasarCodigo(de: Element, a: Element): void {
+  const codigo = de.getAttribute("data-codigo-de-error");
+  if (codigo) a.setAttribute("data-codigo-de-error", codigo);
+}
+
 /** Saca la salida que acompañaba al error de un formulario de ingreso. */
 function quitarSalida(err: HTMLElement): void {
   const caja = err.nextElementSibling;
@@ -1332,6 +1338,7 @@ function sumarSalidaAlAviso(aviso: HTMLElement, e: unknown, paso: PasoDelIngreso
     const linea = document.createElement("p");
     linea.className = "ingreso-salida-l";
     linea.textContent = lineaDeSalida(salida);
+    pasarCodigo(frase, linea);
     frase.replaceWith(titulo, linea);
     acciones.insertBefore(botonDeSalida(salida), acciones.lastElementChild);
   });
@@ -1343,7 +1350,9 @@ async function sumarSalidaAlError(err: HTMLElement, e: unknown, paso: PasoDelIng
   const salida = await salidaDe(e, paso, cerrarVentana);
   if (!salida || versionDe(err) !== version || err.hidden || !err.isConnected || session || sinCuentaElegido()) return;
   quitarSalida(err);
-  err.replaceChildren(spanDe("ingreso-salida-t", t(salida.titulo)), spanDe("ingreso-salida-l", lineaDeSalida(salida)));
+  const linea = spanDe("ingreso-salida-l", lineaDeSalida(salida));
+  pasarCodigo(err, linea);
+  err.replaceChildren(spanDe("ingreso-salida-t", t(salida.titulo)), linea);
   const caja = document.createElement("div");
   caja.className = "login-salida";
   caja.append(botonDeSalida(salida));
@@ -1802,7 +1811,7 @@ function showModal(
       go.disabled = false;
       go.textContent = label;
       // El error de siempre, al instante. La salida se suma cuando contesta el chequeo de internet.
-      say(err, errorDeCodigo(e, "enviar"));
+      say(err, errorDeCodigo(e, "enviar", err));
       void sumarSalidaAlError(err, e, "enviar", shut);
     }
   }
@@ -1851,7 +1860,7 @@ function showModal(
       } catch (e) {
         go.disabled = false;
         go.textContent = t("loginCodeGo");
-        say(err, errorDeCodigo(e, "verificar"));
+        say(err, errorDeCodigo(e, "verificar", err));
         void sumarSalidaAlError(err, e, "verificar", shut);
         input.select();
       }
@@ -1871,7 +1880,7 @@ function showModal(
         await pollarWallet.sendEmailCode(mail);
         say(err, t("loginResent"), true);
       } catch (e) {
-        say(err, errorDeCodigo(e, "enviar"));
+        say(err, errorDeCodigo(e, "enviar", err));
         void sumarSalidaAlError(err, e, "enviar", shut);
       }
       again.disabled = false;
