@@ -20,6 +20,11 @@
  *   POST   /v1/contar    {"e", "p"?, "ref"?}, hasta 512 bytes → 204
  *   GET    /v1/conteos?desde=AAAA-MM-DD&hasta=AAAA-MM-DD      → 200 [{dia, e, p, ref?, n}]
  *
+ * Y los avisos de error, sin ningún dato de nadie (ver `errores.ts` y README.md):
+ *
+ *   POST   /v1/errores   {"c", "p", "s", "v", "l", "m", "o", "t", "k"?, "u"?}, hasta 700 bytes: 204
+ *   GET    /v1/errores?desde=AAAA-MM-DD&hasta=AAAA-MM-DD, Authorization: Bearer <ERRORES_TOKEN>: 200 {filas, horas, cortes}
+ *
  * Un enlace no vence: queda para que el sorteo se pueda volver a comprobar. La
  * interfaz no ofrece borrarlo (cortaba la verificación de todos los que ya lo
  * tenían); si alguien necesita que se borre, por ejemplo porque alguien de la
@@ -35,6 +40,8 @@ import { DurableObject } from "cloudflare:workers";
 import { conSeguridad } from "../../cabeceras";
 import { origenPermitido } from "../../origenes";
 import { CONTEOS_POR_IP_POR_HORA, type ConteoValido, type Fila, MAX_CUERPO, claveDeProps, claveDeRef, diaUtc, filaDe, grupoDeIp, rangoDeDias, validarConteo } from "./conteo";
+import { type Aviso, type Listado, MAX_AVISO, PRUEBA, aparatoDe, validarAviso } from "./errores";
+import { type Base, LibroDeErrores, type Recibo } from "./libro-errores";
 import { type Decision, decidirReescritura, etiqueta } from "./reescribir";
 
 export interface Env {
@@ -47,6 +54,11 @@ export interface Env {
    * tiene menos de 32 caracteres, ese camino no existe.
    */
   ADMIN_TOKEN?: string;
+  /**
+   * La clave para leer los avisos de error, que no son públicos: dirían dónde fallamos. La tienen el vigilante y el guion
+   * `scripts/errores.mjs`. Sin cargar, o con menos de 32 caracteres, no se lee nada.
+   */
+  ERRORES_TOKEN?: string;
 }
 
 const SITIO = "https://tinkazo.app";
@@ -114,18 +126,21 @@ async function sha256Hex(texto: string): Promise<string> {
 }
 
 /**
- * Si `dado` es el secreto de administración. En tiempo constante: se comparan
+ * Si `dado` es el secreto. En tiempo constante: se comparan
  * las huellas SHA-256 de los dos, que siempre miden lo mismo, con la comparación
  * de Workers que no corta en la primera diferencia. Sin el secreto cargado (o con
  * uno de menos de 32 caracteres) siempre da false.
  */
-async function esAdmin(dado: string, env: Env): Promise<boolean> {
-  const secreto = env.ADMIN_TOKEN ?? "";
+async function esElSecreto(dado: string, cargado: string | undefined): Promise<boolean> {
+  const secreto = cargado ?? "";
   if (secreto.length < ADMIN_MINIMO || !dado) return false;
   const huella = (s: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   const [a, b] = await Promise.all([huella(dado), huella(secreto)]);
   return crypto.subtle.timingSafeEqual(a, b);
 }
+/** Si `dado` es el secreto de administración. */
+const esAdmin = (dado: string, env: Env): Promise<boolean> => esElSecreto(dado, env.ADMIN_TOKEN);
+const permisoDe = (req: Request): string => (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
 
 type Permiso = { ok: true } | { ok: false; motivo: "cupo-ip" | "cupo-dia" };
 
@@ -348,6 +363,22 @@ export class Contador extends DurableObject<Env> {
     return "ok";
   }
 
+  /**
+   * Los avisos de error viven en esta misma clase, en otro objeto ("errores") y con sus propias tablas, que se crean solo
+   * ahí. Una clase nueva de objeto no deja volver a una versión anterior del servicio, y este abre los comprobantes.
+   */
+  private libro: LibroDeErrores | null = null;
+  private errores(): LibroDeErrores {
+    this.libro ??= new LibroDeErrores(this.ctx.storage.sql as unknown as Base, loPublicado);
+    return this.libro;
+  }
+  sumarError(a: Aviso, aparato: string, ip: string): Promise<Recibo> {
+    return this.errores().sumar(a, aparato, ip, Date.now());
+  }
+  async leerErrores(desde: string, hasta: string): Promise<Listado> {
+    return this.errores().leer(desde, hasta, Date.now());
+  }
+
   /** Las sumas de `desde` a `hasta`, inclusive, en orden. */
   async leer(desde: string, hasta: string, ip: string): Promise<Consulta> {
     const ahora = Date.now();
@@ -372,6 +403,13 @@ export class Contador extends DurableObject<Env> {
     this.recientes.set(clave, { vence: ahora + CONSULTA_VIVE_MS, filas: publicadas });
     return { ok: true, filas: publicadas };
   }
+}
+
+/** Lo que publica el sitio en cada armado: su versión y los nombres de sus guiones (`vite.config.ts`). */
+const PUBLICADO = `${SITIO}/errores.json`;
+async function loPublicado(): Promise<unknown> {
+  const r = await fetch(PUBLICADO, { signal: AbortSignal.timeout(5_000), redirect: "manual" });
+  return r.ok ? await r.json() : null;
 }
 
 /** Desde dónde se cuenta: solo el sitio. El sitio tampoco cuenta desde otro lado (`src/contar.ts`). */
@@ -428,6 +466,44 @@ async function publicarConteos(req: Request, env: Env, url: URL): Promise<Respon
   return json(r.filas, 200, { ...h, "Cache-Control": "public, max-age=300" });
 }
 
+/**
+ * `POST` y `GET /v1/errores`. El cuerpo es de texto, como el de los conteos, para que el navegador no consulte antes. Un
+ * campo de más o un valor fuera de su lista y se rechaza entero. El aviso de prueba pide la clave: sin ella, cualquiera nos
+ * podría mandar correos. Leer pide la clave siempre.
+ */
+async function atenderErrores(req: Request, env: Env, origen: string | null, url: URL): Promise<Response> {
+  const h = cors(origenDelSitio(origen) ? origen : null, "POST, OPTIONS");
+  const libro = () => env.CONTADOR.get(env.CONTADOR.idFromName("errores"));
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
+  if (req.method === "GET") {
+    const sinCache = { "Cache-Control": "no-store" };
+    if (!(await esElSecreto(permisoDe(req), env.ERRORES_TOKEN))) return json({ error: "token" }, 401, sinCache);
+    const rango = rangoDeDias(url.searchParams.get("desde"), url.searchParams.get("hasta"), Date.now());
+    if (!rango) return json({ error: "rango" }, 400, sinCache);
+    return json(await libro().leerErrores(rango.desde, rango.hasta), 200, sinCache);
+  }
+  if (req.method !== "POST") return json({ error: "metodo" }, 405, { ...h, Allow: "GET, POST, OPTIONS" });
+  const conClave = permisoDe(req) !== "" && (await esElSecreto(permisoDe(req), env.ERRORES_TOKEN));
+  if (!conClave && !origenDelSitio(origen)) return json({ error: "origen" }, 403, h);
+  const largo = Number(req.headers.get("Content-Length") ?? "NaN");
+  if (!Number.isFinite(largo)) return json({ error: "largo" }, 411, h);
+  if (largo <= 0 || largo > MAX_AVISO) return json({ error: "tamaño" }, 413, h);
+  const bytes = await req.arrayBuffer();
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_AVISO) return json({ error: "tamaño" }, 413, h);
+  let cuerpo: unknown;
+  try {
+    cuerpo = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return json({ error: "json" }, 400, h);
+  }
+  const v = validarAviso(cuerpo);
+  if (!v.ok) return json({ error: v.motivo }, 400, h);
+  if ((v.aviso.c === PRUEBA) !== conClave) return json({ error: "codigo" }, 400, h);
+  const r = await libro().sumarError(v.aviso, aparatoDe(req.headers.get("User-Agent")), req.headers.get("CF-Connecting-IP") ?? "sin-ip");
+  if (r !== "ok") return json({ error: r }, 429, { ...h, "Retry-After": "3600" });
+  return new Response(null, { status: 204, headers: h });
+}
+
 /** Las rutas del servicio, sin las cabeceras de seguridad: las pone el `fetch` que exporta el Worker. */
 const rutas = {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -440,6 +516,8 @@ const rutas = {
     // El contador: sus nombres no tienen 8 caracteres, así que no se cruzan con un enlace.
     if (partes[0] === "v1" && partes.length === 2 && partes[1] === "contar") return recibirConteo(req, env, origen);
     if (partes[0] === "v1" && partes.length === 2 && partes[1] === "conteos") return publicarConteos(req, env, url);
+
+    if (partes[0] === "v1" && partes.length === 2 && partes[1] === "errores") return atenderErrores(req, env, origen, url);
 
     if (partes[0] === "v1") {
       const id = partes[1];

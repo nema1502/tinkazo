@@ -18,6 +18,7 @@ import { activeWallet } from "../stellar/wallet-lite";
 import { type DatosDePantalla, type DepsDePantalla, type PantallaDelStand, crearPantallaDelStand } from "./pantalla-stand";
 import { pintarQr, precargarQr } from "./qr";
 import { listaBloqueada, setList } from "./participants";
+import { avisarError } from "../errores/aviso";
 
 /**
  * Los equipos con cupón, en la pantalla de quien organiza (Space Apps y parecidos). Detrás de la bandera
@@ -489,11 +490,14 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       if (!(await deps.configurar(creada, nuevo))) {
         void deps.cerrarSala(creada);
         mensaje = tx("eqErrConfigurar");
+        avisarError("eqErrConfigurar", "sala", undefined, "#eq-error");
         creada = null;
       }
     } catch (e) {
       const motivo = e instanceof Error ? e.message : "otro";
-      mensaje = tx(motivo === "red" ? "eqErrRedCrear" : motivo === "cupo-ip" ? "eqErrCupoIp" : motivo === "cupo-dia" ? "eqErrCupoDia" : "eqErrCrear");
+      const clave = motivo === "red" ? "eqErrRedCrear" : motivo === "cupo-ip" ? "eqErrCupoIp" : motivo === "cupo-dia" ? "eqErrCupoDia" : "eqErrCrear";
+      mensaje = tx(clave);
+      avisarError(clave, "sala", e, "#eq-error");
     }
     q<HTMLButtonElement>("eq-abrir").disabled = false;
     if (!creada) return pintar();
@@ -561,7 +565,10 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     q<HTMLButtonElement>("eq-cerrar").disabled = true;
     const bien = await deps.cerrarSala(s);
     q<HTMLButtonElement>("eq-cerrar").disabled = false;
-    if (!bien) return aviso(tx("eqErrCerrar"));
+    if (!bien) {
+      avisarError("eqErrCerrar", "sala", undefined, "#eq-error");
+      return aviso(tx("eqErrCerrar"));
+    }
     olvidar();
     aviso(tx("eqCerradaMsg"));
   }
@@ -582,6 +589,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       }),
     );
     mensaje = falla.length ? tx("eqErrAceptar") : "";
+    if (falla.length) avisarError("eqErrAceptar", "sala", undefined, "#eq-error");
     pintar();
     // Un equipo que ya sorteó antes pasa enseguida a «ya sorteó»: sin esperar a la próxima mirada.
     if (!falla.length) void revisar();
@@ -595,6 +603,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     if (!(await deps.quitar(s, n)) && sala === s) {
       equipos.set(n, e);
       mensaje = tx("eqErrQuitar");
+      avisarError("eqErrQuitar", "sala", undefined, "#eq-error");
       pintar();
     }
   }
@@ -674,7 +683,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       }
       if (r.tipo === "fallo") {
         progreso = "";
-        return aviso(tx(MOTIVOS_DE_ENVIO[r.motivo] ?? "eqErrRechazada"));
+        const clave = MOTIVOS_DE_ENVIO[r.motivo] ?? "eqErrRechazada";
+        avisarError(clave, "pagar", r, "#eq-error");
+        return aviso(tx(clave));
       }
       ultimaTransaccion = r.hash;
       // Horizon tarda unos segundos en mostrar el pago: se mira hasta tres veces.
@@ -688,7 +699,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
       progreso = notaMalas ? `${resultado} ${notaMalas}` : resultado;
     } catch (e) {
       progreso = "";
-      mensaje = tx(e instanceof Error && e.message.startsWith("cupones:") ? "eqErrRechazada" : esErrorDeRed(e) ? "eqErrRed" : "eqErrInesperado");
+      const clave = e instanceof Error && e.message.startsWith("cupones:") ? "eqErrRechazada" : esErrorDeRed(e) ? "eqErrRed" : "eqErrInesperado";
+      mensaje = tx(clave);
+      avisarError(clave, "pagar", e, "#eq-error");
     } finally {
       ocupado = "";
       pintar();

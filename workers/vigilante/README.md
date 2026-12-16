@@ -52,6 +52,24 @@ A las **12:00 UTC (las 8 de la mañana en Bolivia)** llega un resumen: todo bien
 
 Con la variable `RESUMEN_CADA_HORAS` se pide el resumen cada N horas (de 1 a 24), contadas desde las 12:00 UTC: con `6`, a las 12, 18, 0 y 6 UTC. Un valor raro vale 24.
 
+## Los errores de la gente (issue 525)
+
+Antes de mirar al portero, cada vuelta lee los avisos de error que juntó el servicio de enlaces (`GET /v1/errores`, por el enlace entre servicios `ENLACES` y con la clave `ERRORES_TOKEN`) y decide qué merece un correo ya (`src/errores.ts`). Todo lo de una vuelta va en un solo correo:
+
+- **Urgente**, con un solo caso: lo grave, lo que toca dinero y lo que pasa en pleno sorteo oficial. El primero del día de cada código sale siempre, por afuera de cualquier tope, así que avisos inventados de un código no callan a otro. Después, uno por hora.
+- **Nuevo**: un código nuestro que no se vio en 30 días, o uno conocido en otro lugar o en otra versión, con dos casos. Un código que no se conocía sale siempre.
+- **Se repite**: 5 o más en una vuelta si es nuestro, 20 si es de la red o de otro servicio. Para lo inesperado del código hacen falta 10 y dos navegadores distintos.
+- **Los topes** de lo que no sale siempre son por código: cuatro correos de más por día de cada uno, y 24 entre todos. Gastar los de un código no calla a otro.
+- **Puede ser inventado**: un aviso que dice una versión que no es ninguna publicada no gasta esos correos ni marca nada como visto. Si es urgente sale una vez por día, con ese asunto, y lo demás espera al resumen. Cuando llega uno de una versión publicada, sale igual. Quien copia la versión publicada no se distingue.
+- **Un rechazo sin traza** (`SITIO-02` sin lugar) suele ser de una extensión o de la aplicación que abrió la página: va al resumen y nunca manda un correo.
+- **Lo demás** va en un resumen a las 12:00 UTC, con lo juntado desde el anterior. Sin errores no hay correo.
+
+El correo llega entre cero y diez minutos después, más lo que tarde el envío: sirve para arreglar, no para rescatar a quien está en el escenario. Para eso está el código a la vista y la columna Qué hacer ahora de [docs/errores.md](../../docs/errores.md).
+
+Si no puede leer tres vueltas seguidas, avisa, y avisa al volver. El resumen del portero dice además si los errores se están leyendo: así, que no lleguen correos quiere decir algo. Si un correo no sale, no se da nada por avisado y la vuelta siguiente lo reintenta con todo lo que llegó.
+
+Lo recordado va en la clave `errores` del mismo KV, con tope de tamaño, vence a los 30 días y se escribe solo si cambió algo o una vez por hora. Al registro del Worker van solo cuentas, nunca códigos ni lugares, para que no se puedan cruzar con otros registros. Sin el enlace o sin la clave, este paso no hace nada y lo demás sigue igual.
+
 ## La memoria
 
 La vuelta del portero usa una entrada del KV (`MEMORIA`, clave `memoria`), escrita una vez por vuelta. El paso de la red usa la clave `protocolo` en ese mismo espacio, sin un almacén nuevo:
@@ -97,6 +115,7 @@ Lo demás es `404`, y un método que no corresponde, `405`. Ninguna ruta manda c
 | `PORTERO_ADMIN_TOKEN` | secreto | La clave de operar del portero de mainnet: el mismo valor que su `ADMIN_TOKEN`, el que el flujo de GitHub guarda como `PORTERO_MAINNET_ADMIN_TOKEN` |
 | `AVISAR_A` | secreto | La dirección (o varias, separadas por comas) a la que llega el aviso. Tiene que estar verificada en la cuenta de Cloudflare |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | secretos, opcionales | Un bot de Telegram propio y el chat al que escribe. Sin los dos, Telegram está apagado |
+| `ERRORES_TOKEN` | secreto | La clave con que se leen los errores de la gente: el mismo valor que tiene el servicio de enlaces (`workers/enlaces`). Sin ella, ese paso no hace nada |
 | `PORTERO_URL` | variable | `https://pm.tinkazo.app` |
 | `CORREO_USUARIO`, `CORREO_DOMINIO` | variables | Desde qué dirección sale el correo (`avisos` en `tinkazo.app`). La dirección entera no se escribe en el repositorio |
 | `RESUMEN_CADA_HORAS` | variable | `24` por defecto |
@@ -104,6 +123,7 @@ Lo demás es `404`, y un método que no corresponde, `405`. Ninguna ruta manda c
 | `CUENTAS_EVENTO_CUPO` | variable | El cupo de cuentas del evento: con la variable puesta, ese cupo toma el lugar del umbral. Vacía, no hay evento y vale el umbral de siempre |
 | `MEMORIA` | KV | Se crea con `npx wrangler@4 kv namespace create MEMORIA` |
 | `CORREO` | `send_email` | El binding de correo de Cloudflare |
+| `ENLACES` | enlace entre servicios | El servicio de enlaces, que junta los errores. Tiene que estar desplegado antes |
 
 La clave de operar es la más poderosa del portero (apaga, sube el tope, exporta las tablas). El vigilante la usa solo para leer `estado` y para calcular la clave de prueba con la que reconoce a quien pide `POST /prueba`. Nunca va al registro, a una respuesta ni a un correo.
 

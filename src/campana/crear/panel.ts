@@ -62,6 +62,7 @@ import {
 } from "./modo";
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
 import { textosDeLaTarjeta } from "./tarjeta";
+import { avisarError } from "../../errores/aviso";
 
 /** Lo que la página necesita de afuera: todo se inyecta para probarla sin navegador de verdad. */
 export interface DepsDelCreador {
@@ -1310,7 +1311,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (!hecho || desmontado) return;
     const pesada = faltaDeTamanoParaActivar(hecho.texto);
     if (pesada) return mostrar(pesada);
-    if (deps.activar?.(hecho.texto) !== true) mostrar({ paso: 6, clave: "ccNoSalio" });
+    if (deps.activar?.(hecho.texto) !== true) {
+      avisarError("ccNoSalio", "cuenta", undefined, ".ccp-error");
+      mostrar({ paso: 6, clave: "ccNoSalio" });
+    }
   }
 
   async function descargarCampana(): Promise<void> {
@@ -1454,7 +1458,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         );
       });
       if (desmontado) return;
-      if (!png) return mostrar({ paso: 6, clave: "ccNoSalio" });
+      if (!png) {
+        avisarError("ccNoSalio", "compartir", undefined, ".ccp-error");
+        return mostrar({ paso: 6, clave: "ccNoSalio" });
+      }
       const archivo = new File([png], `${evento}.png`, { type: "image/png" });
       let puede = false;
       try {
@@ -1485,7 +1492,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function bajarLaTarjeta(tarjeta: NonNullable<DepsDelCreador["tarjeta"]>, archivo: File): boolean {
     try {
       tarjeta.bajar(archivo.name, archivo);
-    } catch {
+    } catch (e) {
+      avisarError("ccNoSalio", "compartir", e, ".ccp-error");
       if (!desmontado) mostrar({ paso: 6, clave: "ccNoSalio" });
       return false;
     }

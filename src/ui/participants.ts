@@ -25,6 +25,7 @@ import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, orden
 import { contarUnaVez } from "../contar";
 import { cuadroEsDeEquipos, etiquetaDe } from "../equipos/etiquetas";
 import { tamanoDe } from "../../workers/enlaces/src/conteo";
+import { avisarError } from "../errores/aviso";
 
 /** Lista canónica a partir del textarea (protocolo §1). */
 export function parseNames(): string[] {
@@ -484,7 +485,11 @@ export function bindParticipants(): void {
     // Los bytes y no `file.text()`, que lee todo como UTF-8: un CSV de Excel
     // en Windows llegaba con "Mar�a".
     const text = decodeText(new Uint8Array(await file.arrayBuffer()));
-    if (text === null) avisarFalla((L) => L.impNotText(file.name));
+    if (text === null) {
+      avisarFalla((L) => L.impNotText(file.name));
+      // Nunca el archivo ni su nombre: solo que hubo uno que no supimos leer.
+      avisarError("impNotText", "lista", undefined, nota);
+    }
     else {
       origenArchivo = origen;
       loadFile(text, file.name);

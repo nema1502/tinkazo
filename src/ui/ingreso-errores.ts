@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import { esDeRed } from "../stellar/errores";
+import { avisarError } from "../errores/aviso";
 
 /**
  * Los nombres con que el proveedor de cuentas (`@pollar/core`) dice «ese código no es» y «ese código venció» al verificar el
@@ -33,5 +34,7 @@ export function errorDeCodigo(e: unknown, paso: "enviar" | "verificar"): string 
   const delCodigo = paso === "verificar" ? codigoDeLaPersona(e) : null;
   if (delCodigo === "equivocado") return t("loginBadCode");
   if (delCodigo === "vencido") return t("loginExpired");
-  return t(esDeRed(e) ? "loginConexion" : paso === "enviar" ? "loginSendFailed" : "loginFailed");
+  const clave = esDeRed(e) ? "loginConexion" : paso === "enviar" ? "loginSendFailed" : "loginFailed";
+  avisarError(clave, "entrar", e);
+  return t(clave);
 }

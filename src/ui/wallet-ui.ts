@@ -36,6 +36,7 @@ import { esDeRed } from "../stellar/errores";
 import { CLASE_NO_CARGO, avisarQueNoCargo, soltarElCicloDeLaCuenta } from "./aviso-no-cargo";
 import { animarEntradaIngreso, animarSalidaIngreso } from "../estilos-atencion";
 import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
+import { avisarError } from "../errores/aviso";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -1425,7 +1426,8 @@ export async function openPicker(pedido: Pedido = {}): Promise<void> {
   abriendo = true;
   try {
     await abrirPicker(pedido);
-  } catch {
+  } catch (e) {
+    avisarError("loginAbrirFallo", "entrar", e, ".wallet-notice.bad p");
     // El navegador conserva los import fallidos durante esta carga: repetir el
     // mismo import no lo recupera aunque vuelva la red. Se usa la vuelta de
     // ingreso existente, con el borrador guardado y otro gesto para recargar.
@@ -2090,17 +2092,22 @@ async function disconnect(): Promise<void> {
 async function walletErrorText(e: unknown, soloGoogle = false): Promise<string> {
   // El clasificador tampoco puede depender de que la descarga que falló vuelva a funcionar.
   const WALLET_ERRORS = await lite().then((w) => w.WALLET_ERRORS).catch(() => null);
-  if (!WALLET_ERRORS) return t("walletUnknown");
+  /** La frase, y el aviso con su misma clave. El código va en el aviso que se pinta enseguida. */
+  const decir = (clave: string): string => {
+    avisarError(clave, "entrar", e, ".wallet-notice.bad p");
+    return t(clave);
+  };
+  if (!WALLET_ERRORS) return decir("walletUnknown");
   const msg = e instanceof Error ? e.message : String(e);
   if (msg === WALLET_ERRORS.notInstalled) return t("freighterInstall");
   if (msg === WALLET_ERRORS.rejected) return t("walletRejected");
-  if (msg === WALLET_ERRORS.friendbot) return t("friendbotFailed");
+  if (msg === WALLET_ERRORS.friendbot) return decir("friendbotFailed");
   if (msg === WALLET_ERRORS.guestTestnetOnly) return t("guestTestnetOnly");
   // La ventana de Google que el navegador no dejó abrir, o que la persona cerró antes de entrar (wallet-pollar.ts).
-  if (msg === WALLET_ERRORS.popupBlocked) return t(soloGoogle ? "cuentaBloqueadaSoloGoogle" : "cuentaBloqueada");
+  if (msg === WALLET_ERRORS.popupBlocked) return decir(soloGoogle ? "cuentaBloqueadaSoloGoogle" : "cuentaBloqueada");
   if (msg === WALLET_ERRORS.popupClosed) return t("cuentaCerrada");
-  if (msg === WALLET_ERRORS.popupNoSession) return t(soloGoogle ? "cuentaSinSesionSoloGoogle" : "cuentaSinSesion");
-  return t(esDeRed(e) ? "loginConexion" : "walletUnknown");
+  if (msg === WALLET_ERRORS.popupNoSession) return decir(soloGoogle ? "cuentaSinSesionSoloGoogle" : "cuentaSinSesion");
+  return decir(esDeRed(e) ? "loginConexion" : "walletUnknown");
 }
 
 /**

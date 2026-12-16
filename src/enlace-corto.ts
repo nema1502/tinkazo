@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { huellaLogo, validarLogo, type Logo } from "./logo";
 import { requestedMode } from "./modos/bandera";
+import { avisarError } from "./errores/aviso";
 
 /**
  * El enlace corto de un comprobante: `tinkazo.app/c/<id>#<clave>`.
@@ -301,7 +302,15 @@ export function acortar(enlaceLargo: string, op: Opciones = {}): Promise<Corto |
   const pendiente = enCurso.get(k);
   if (pendiente) return pendiente;
   const p = crear(ruta, op)
-    .catch(() => null)
+    .then((c) => {
+      if (!c) avisarError("corto-no-salio", "compartir");
+      return c;
+    })
+    .catch((e: unknown) => {
+      // Sin el corto, el QR sale con el enlace largo y se lee peor de lejos: se comparte igual, pero se avisa.
+      avisarError("corto-no-salio", "compartir", e);
+      return null;
+    })
     .finally(() => enCurso.delete(k));
   enCurso.set(k, p);
   return p;
@@ -352,7 +361,8 @@ async function crear(ruta: string, op: Opciones): Promise<Corto | null> {
   // Sin Content-Type: así el pedido es "simple" y no hace falta la consulta previa de CORS.
   const j = await conEspera(op.espera ?? ESPERA_CREAR_MS, async (signal) => {
     const r = await f(`${op.servicio ?? SERVICIO}/v1`, { method: "POST", body: cuerpo, signal });
-    return r.status === 201 ? ((await r.json()) as { id?: unknown; borrar?: unknown }) : null;
+    if (r.status !== 201) throw new Error(`corto-${r.status}`);
+    return (await r.json()) as { id?: unknown; borrar?: unknown };
   });
   if (!j || typeof j.id !== "string" || !ES_ID.test(j.id) || typeof j.borrar !== "string" || !j.borrar) return null;
   const c: Corto = { corto: `${origen}/c/${j.id}#${b64url(secreto)}`, id: j.id, borrar: j.borrar };
@@ -378,7 +388,8 @@ export async function abrir(id: string, secreto: string, op: Opciones = {}): Pro
       cambia = r.headers.get("X-Enlace-Cambia") === "1";
       return new Uint8Array(await r.arrayBuffer());
     });
-  } catch {
+  } catch (e) {
+    avisarError("corto-no-abrio", "abrir", e);
     return { error: "red" };
   }
   if (!bytes) return { error: "no-existe" };

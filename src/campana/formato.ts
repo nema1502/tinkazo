@@ -5,7 +5,7 @@
 
 import type { Lang } from "../idioma";
 import type { Campana } from "./modelo";
-import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_DEL_PREMIO } from "./textos-del-premio";
 
 /** Convierte unidades de siete decimales a un monto visible, truncado a centavos. */
 export function montoTexto(unidades: bigint, idioma: Lang): string {
@@ -49,7 +49,7 @@ export function premioParaElCuadro(unidades: bigint): string {
   const entero = unidades / 10000000n;
   const centavos = (unidades % 10000000n) / 100000n;
   const monto = centavos > 0n ? `${entero},${String(centavos).padStart(2, "0")}` : String(entero);
-  return (TEXTOS_CAMPANA.es.cpPremio1 ?? "").replace("{monto}", monto);
+  return (TEXTOS_DEL_PREMIO.es.cpPremio1 ?? "").replace("{monto}", monto);
 }
 
 /**
@@ -58,14 +58,14 @@ export function premioParaElCuadro(unidades: bigint): string {
  */
 export function premioDelCuadroEnIdioma(texto: string, idioma: Lang): string {
   if (idioma === "es") return texto;
-  const molde = (TEXTOS_CAMPANA.es.cpPremio1 ?? "").split("{monto}");
+  const molde = (TEXTOS_DEL_PREMIO.es.cpPremio1 ?? "").split("{monto}");
   if (molde.length !== 2) return texto;
   const [antes = "", despues = ""] = molde;
   const t = texto.trim();
   if (!t.startsWith(antes) || !t.endsWith(despues) || t.length < antes.length + despues.length) return texto;
   const monto = t.slice(antes.length, t.length - despues.length);
   if (!/^[0-9]+(,[0-9]{2})?$/.test(monto)) return texto;
-  return (TEXTOS_CAMPANA[idioma].cpPremio1 ?? "").replace("{monto}", monto.replace(",", "."));
+  return (TEXTOS_DEL_PREMIO[idioma].cpPremio1 ?? "").replace("{monto}", monto.replace(",", "."));
 }
 
 /** Junta montos sin coma de serie en inglés y sin ambigüedad entre decimales en español. */
@@ -89,7 +89,7 @@ export function premiosTexto(premios: readonly bigint[], idioma: Lang, conCentav
     : premios.every((premio) => premio === premios[0])
       ? "cpPremioIguales"
       : "cpPremioDistintos";
-  const texto = TEXTOS_CAMPANA[idioma][clave] ?? "";
+  const texto = TEXTOS_DEL_PREMIO[idioma][clave] ?? "";
   const monto = montos[0] ?? "";
   return texto.replace("{monto}", monto).replace("{montos}", lista).replace("{n}", String(premios.length));
 }
@@ -101,7 +101,7 @@ export function premiosTexto(premios: readonly bigint[], idioma: Lang, conCentav
  */
 export function textoDelPremio(c: Pick<Campana, "premios" | "premioEnMano">, idioma: Lang, conCentavos = false): string {
   if (c.premioEnMano === undefined) return premiosTexto(c.premios, idioma, conCentavos);
-  const texto = TEXTOS_CAMPANA[idioma][c.premios.length === 1 ? "cpPremioMano1" : "cpPremioManoVarios"] ?? "";
+  const texto = TEXTOS_DEL_PREMIO[idioma][c.premios.length === 1 ? "cpPremioMano1" : "cpPremioManoVarios"] ?? "";
   const valores: Record<string, string> = { premio: c.premioEnMano[idioma], n: String(c.premios.length) };
   return texto.replace(/\{(premio|n)\}/gu, (_, clave: string) => valores[clave] ?? "");
 }

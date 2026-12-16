@@ -26,6 +26,8 @@ import {
 import { type Canal, canalesActivos, faltaConfigurar, horasDeResumen, secreto, urlDelPortero } from "./config";
 import { MOTIVOS_CUENTAS, type RecordadoDeCuentas, cuentasDelEstado, umbralDeCuentas, vigilarCuentas } from "./cuentas";
 import { codigoDe, enviarPor, motivoDe } from "./envio";
+import { estadoDe } from "./errores";
+import { pulso } from "./errores-mensaje";
 import { olvidarMemoriaDeLaRuta } from "./memoria-ruta";
 import { type Contexto, type Mensaje, mensajeDeAlerta, mensajeDeArreglo, mensajeDeCuentas, mensajeDeResumen } from "./mensaje";
 import type { Registrar } from "./registro";
@@ -64,6 +66,9 @@ export interface Entorno {
   AVISAR_A?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
+  /** El enlace al servicio que junta los errores de la gente (issue 525) y la clave con que se leen. */
+  ENLACES?: { fetch(pedido: Request): Promise<Response> };
+  ERRORES_TOKEN?: string;
 }
 
 export interface Dependencias {
@@ -265,6 +270,15 @@ const unicas = (xs: string[]): string[] => [...new Set(xs)];
  */
 const SIN_DATOS = new Set<string>([SIN_LECTURA, SIN_CLAVE, "respuesta-invalida"]);
 
+/** Si los errores de la gente se están leyendo, para el resumen: que no lleguen correos de errores tiene que querer decir algo. */
+async function pulsoDeErrores(env: Entorno, ahora: number): Promise<string> {
+  try {
+    return pulso(estadoDe(await env.MEMORIA.get("errores")), !!env.ENLACES && secreto(env.ERRORES_TOKEN) !== "", ahora);
+  } catch {
+    return "Errores de la gente: sin leer.";
+  }
+}
+
 export async function vuelta(env: Entorno, dep: Dependencias): Promise<ResultadoDeVuelta> {
   const { registrar } = dep;
   const ahora = new Date(dep.ahora());
@@ -372,7 +386,8 @@ export async function vuelta(env: Entorno, dep: Dependencias): Promise<Resultado
       : sinAcceso
         ? { leyo: true, claves: [SIN_CLAVE], problemas }
         : { leyo: false, claves: [] as string[], problemas: [] as string[] };
-    nuevos.push({ tipo: "resumen", mensaje: mensajeDeResumen({ ...datos, horas }, contexto) });
+    const errores = await pulsoDeErrores(env, ahora.getTime());
+    nuevos.push({ tipo: "resumen", mensaje: mensajeDeResumen({ ...datos, horas, errores }, contexto) });
   }
 
   // 4. Mandar: primero lo que quedó pendiente, y después lo de ahora.

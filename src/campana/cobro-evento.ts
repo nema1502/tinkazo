@@ -1,4 +1,4 @@
-import { comisionDe } from "./comision";
+import { comisionDe } from "./comision-cuenta";
 
 /**
  * El costo del evento de una campaña de personas: hasta cuántas personas se anotan (el `aforo` del texto firmado) y lo que se
