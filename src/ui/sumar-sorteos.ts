@@ -163,6 +163,7 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
   /** La tecla: trabajando mientras lee, la de la forma elegida, el motivo, Listo o nada. */
   function pintarTecla(v: VistaDeLaHoja | null): void {
     tecla.hidden = false;
+    dlg.pie.hidden = false;
     tecla.removeAttribute("aria-busy");
     tecla.removeAttribute("aria-disabled");
     tecla.classList.remove("tecla-motivo");
@@ -190,7 +191,9 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     }
     const k = v?.tecla ?? null;
     if (!k) {
+      // Sin ninguna forma no hay tecla, ni el pie con su línea: la hoja queda con el cupón y el QR.
       tecla.hidden = true;
+      dlg.pie.hidden = true;
       tecla.dataset.accion = "ninguna";
       return;
     }
@@ -360,12 +363,8 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       cabeza.prepend(volver);
     }
     volver.setAttribute("aria-label", q.volver);
-    let marca = cabeza.querySelector<HTMLElement>(".hoja-marca");
-    if (!marca) {
-      marca = span("hoja-marca");
-      h2.after(marca);
-    }
-    marca.textContent = q.marca;
+    // La marca va arriba, pegada debajo del título: en un celular de 320 no entra al lado sin partir el título.
+    const marca = span("hoja-marca hoja-marca-qr", q.marca);
     const lista = document.createElement("ul");
     lista.className = "hoja-datos";
     for (const d of q.datos) {
@@ -376,7 +375,7 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       li.append(icono, span("hoja-dato-texto", d.texto));
       lista.append(li);
     }
-    dlg.cuerpo.replaceChildren(lista);
+    dlg.cuerpo.replaceChildren(marca, lista);
     tecla.hidden = true;
     dlg.pie.hidden = true;
   }
@@ -392,7 +391,6 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     if (listo) return;
     enQr = false;
     cabeza.querySelector(".hoja-volver")?.remove();
-    cabeza.querySelector(".hoja-marca")?.remove();
     dlg.pie.hidden = false;
     pintar();
     dlg.card.querySelector<HTMLElement>(".hoja-qr")?.focus({ preventScroll: true });

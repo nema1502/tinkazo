@@ -91,6 +91,7 @@ describe("mientras lee", () => {
     expect(acceso).not.toHaveBeenCalled();
     // Sin ninguna forma no hay tecla: el cupón y el QR.
     expect(tecla().hidden).toBe(true);
+    expect((hoja()?.querySelector(".dlg-pie") as HTMLElement).hidden).toBe(true);
     expect(accion("cupon")?.textContent).toBe("Tengo un cupón");
     expect(accion("qr")).not.toBeNull();
   });
@@ -199,7 +200,7 @@ describe("la fila del QR", () => {
     fila.click();
     await pasa();
     expect(hoja()?.querySelector(".dlg-h")?.textContent).toBe("QR de tu banco");
-    expect(hoja()?.querySelector(".acct-head .hoja-marca")?.textContent).toBe("Muy pronto");
+    expect(hoja()?.querySelector(".hoja-marca-qr")?.textContent).toBe("Muy pronto");
     expect([...(hoja()?.querySelectorAll(".hoja-dato") ?? [])].map((x) => x.textContent)).toEqual([
       "Tu identidad, una vez",
       "Primera vez: 4 dólares más y 2 sorteos de regalo",
