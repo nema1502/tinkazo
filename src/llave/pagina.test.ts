@@ -1,6 +1,6 @@
 import { webcrypto } from "node:crypto";
 import { Address, xdr } from "@stellar/stellar-sdk/base";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as botonDeLasCampanas from "../campana/google";
 import type { GoogleId } from "../campana/google";
 import { DESPLEGADOR_DE_PRUEBA, HORIZON_DE_MENTIRA, RPC_DE_MENTIRA, autenticadorDePrograma, cuentaNacida, redDeMentira, type Autenticador, type OpcionesDelAutenticador } from "./ayuda-de-pruebas";
@@ -157,6 +157,8 @@ interface OpcionesDelMundo {
   guion?: Partial<Record<string, string[]>>;
   quedan?: number;
   regalo?: string;
+  /** Lo que le toca es el de un mes siguiente al primero. */
+  renovacion?: boolean;
   /** Cada cuánto se relee el ledger y cuánto se espera para revisar otra vez (para no esperar 20 s de verdad). */
   tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number };
   /** Claves que el almacén no deja guardar. */
@@ -180,6 +182,8 @@ function mundo(o: OpcionesDelMundo = {}) {
   const desafios: string[] = [];
   const llaves = new Map<string, LlaveDeEstado>();
   const guion: Partial<Record<string, string[]>> = o.guion ?? {};
+  /** Los sorteos oficiales de la persona y sus gratis, que cambian cuando los pide. */
+  const libro = { quedan: o.quedan ?? 3, regalo: o.regalo ?? "dado", renovacion: o.renovacion === true };
   const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado });
   const portero = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
     red2.n++;
@@ -202,13 +206,19 @@ function mundo(o: OpcionesDelMundo = {}) {
         const lista = [...llaves.values()];
         return json({
           llaves: lista,
-          sorteos: { quedan: o.quedan ?? 3, venceProximo: null },
+          sorteos: { quedan: libro.quedan, venceProximo: null },
           cupoMes: { sellos: 0, max: 20, liberaEn: T0 },
-          regalo: { estado: o.regalo ?? "dado" },
+          regalo: { estado: libro.regalo, ...(libro.renovacion ? { renovacion: true } : {}) },
           topes: { activas: lista.length, maxActivas: 4, puedeCrear: true, proximaEn: null },
         });
       }
       case "regalo":
+        if (caso === "ya") return json({ dado: false, motivo: "ya" });
+        if (caso === "otro-camino") return json({ dado: false, motivo: "otro-camino" });
+        if (caso === "freno") return json({ motivo: "freno", que: "mes" }, 429);
+        if (caso === "sesion") return json({ motivo: "sesion", razon: "cortada" }, 401);
+        libro.quedan += 3;
+        libro.regalo = "dado";
         return json({ dado: true, sorteos: 3, vence: T0 + 1_000_000 });
       case "perdida": {
         if (caso === "ajena") return json({ motivo: "ajena" }, 403);
@@ -241,6 +251,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         const nonce = nonceDe(p.auth);
         if (caso === "ronda-cerca") return json({ motivo: "ronda-cerca" }, 409);
         if (caso === "sin-sorteos") return json({ motivo: "sin-sorteos", vencieron: 0 }, 402);
+        if (caso === "sin-sorteos-con-regalo") return json({ motivo: "sin-sorteos", vencieron: 0, regalo: true }, 402);
         if (caso === "bolsa") return json({ motivo: "bolsa" }, 503);
         if (caso === "cupo-mes") return json({ motivo: "cupo-mes", liberaEn: T0 + 1, max: 20 }, 429);
         if (caso === "llave-perdida") return json({ motivo: "llave-perdida" }, 403);
@@ -363,7 +374,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     marca.t = 2_000;
     inicios.at(-1)?.callback({ credential: jwtCon({ nonce: desafios.at(-1), sub, name: "Ana Pérez", email }) });
   };
-  return { autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
+  return { libro, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
 }
 
 type Mundo = ReturnType<typeof mundo>;
@@ -1552,5 +1563,255 @@ describe("las cuentas de los otros aparatos, para Mis sorteos", () => {
     principal()?.dispatchEvent(clic());
     await calma();
     expect(supo).toBe(1);
+  });
+});
+
+describe("los sorteos gratis, los primeros y los de cada mes", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const conElMes = (): void => {
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+  };
+  const regalos = (m: Mundo): number => m.pedidos.filter((p) => p.ruta === "regalo").length;
+  const estado = (): string | null | undefined => armazon()?.querySelector(".cl-estado")?.textContent;
+
+  /** Con el aparato preparado y P3 cerrado, sella sin sorteos: el portero dice que los gratis están para pedir. */
+  async function sinSorteos(o: OpcionesDelMundo = {}) {
+    const m = mundo({ quedan: 1, ...o, guion: { sellar: ["sin-sorteos-con-regalo"], ...(o.guion ?? {}) } });
+    await hastaP3(m);
+    await calma(100);
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    m.libro.quedan = 0;
+    m.libro.regalo = "disponible";
+    m.libro.renovacion = true;
+    const toque = await m.lp.tocarSellar(LISTA, () => undefined);
+    const fin = await m.lp.seguirSello(toque as never, LISTA, async () => ({ estado: "no-se-sabe", error: null }));
+    return { m, fin };
+  }
+
+  it("al quedarse sin sorteos, un botón los pide y después ofrece Sellar la lista, que sella en ese toque", async () => {
+    conElMes();
+    const { m, fin } = await sinSorteos();
+    expect(fin).toEqual({ tipo: "fallo", fallo: "F8", regalo: true });
+    let sellos = 0;
+    m.sellados.push(() => void sellos++);
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    expect(pantalla()).toBe("F8");
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("La lista no se selló.");
+    expect(principal()?.textContent).toBe("Recibir mis sorteos gratis");
+    // El cupón de siempre queda como acción de texto.
+    expect(armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.textContent).toBe("Usar un cupón");
+    principal()?.dispatchEvent(clic());
+    // Mientras se piden, otro toque no hace nada.
+    expect(principal()?.disabled).toBe(true);
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(regalos(m)).toBe(1);
+    expect(pantalla()).toBe("recibido");
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Listo, ya podés sellar");
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Tenés 3 sorteos oficiales.");
+    principal()?.dispatchEvent(clic());
+    expect(sellos).toBe(1);
+    expect(armazon()).toBeNull();
+  });
+
+  it("sin el gratis por mes en el sitio, aunque el servicio lo diga, la pantalla es la del cupón", async () => {
+    const { fin } = await sinSorteos();
+    expect(fin).toEqual({ tipo: "fallo", fallo: "F8" });
+  });
+
+  it("otro día, sin la sesión en la pestaña: primero Google, y al entrar se piden solos", async () => {
+    conElMes();
+    const { m } = await sinSorteos();
+    m.pestana.datos.clear();
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(pantalla()).toBe("P0a");
+    expect(regalos(m)).toBe(0);
+    m.entregar();
+    await calma();
+    expect(regalos(m)).toBe(1);
+    expect(pantalla()).toBe("recibido");
+  });
+
+  it("si el servicio ya no acepta la sesión, pide Google una vez y sigue", async () => {
+    conElMes();
+    const { m } = await sinSorteos({ guion: { regalo: ["sesion"] } });
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(pantalla()).toBe("P0a");
+    m.entregar();
+    await calma();
+    expect(pantalla()).toBe("recibido");
+    expect(regalos(m)).toBe(2);
+  });
+
+  it("sin conexión deja probar de nuevo; si ya no hay o ya los recibió, lo dice y queda el cupón", async () => {
+    conElMes();
+    const { m } = await sinSorteos({ guion: { regalo: ["corte", "freno"] } });
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(estado()).toBe("No pudimos darte tus sorteos gratis. Probá de nuevo.");
+    expect(principal()?.textContent).toBe("Recibir mis sorteos gratis");
+    const secundario = armazon()?.querySelector<HTMLButtonElement>(".ll-secundario");
+    expect(secundario?.hidden).toBe(false);
+    expect(secundario?.textContent).toBe("Usar un cupón");
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(estado()).toBe("Ahora no hay sorteos gratis para dar.");
+    expect(principal()?.textContent).toBe("Usar un cupón");
+    principal()?.dispatchEvent(clic());
+    expect(m.otras.at(-1)).toEqual({ cupon: true });
+    m.guion.regalo = ["ya"];
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(estado()).toBe("Los sorteos gratis de este mes ya los recibiste.");
+    expect(principal()?.textContent).toBe("Usar un cupón");
+  });
+
+  it("si los recibió con otra cuenta lo dice así, no como un ahora no hay; y sin el gratis por mes, ya recibidos no habla del mes", async () => {
+    conElMes();
+    const { m } = await sinSorteos({ guion: { regalo: ["otro-camino"] } });
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(estado()).toBe("Tus sorteos gratis ya los recibiste con otra cuenta.");
+    expect(principal()?.textContent).toBe("Usar un cupón");
+    vi.unstubAllEnvs();
+    m.guion.regalo = ["ya"];
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(estado()).toBe("Tus sorteos gratis ya los recibiste.");
+  });
+
+  /** Prepara el aparato hasta que se ve lo que sigue a P3: la persona no toca nada después de preparar. */
+  async function prepararAparato(m: Mundo): Promise<void> {
+    m.lp.abrirAparato(m.acciones);
+    await calma();
+    m.entregar();
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+  }
+
+  it("al terminar de preparar un aparato, los del mes no se piden solos: con sorteos sigue a sellar, y sin ninguno los ofrece con su botón", async () => {
+    conElMes();
+    const con = mundo({ quedan: 2, regalo: "disponible", renovacion: true });
+    await prepararAparato(con);
+    expect(pantalla()).toBe("P3");
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Tenés 2 sorteos oficiales.");
+    expect(regalos(con)).toBe(0);
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    const sin = mundo({ semilla: "sin", quedan: 0, regalo: "disponible", renovacion: true });
+    await prepararAparato(sin);
+    expect(pantalla()).toBe("F8");
+    expect(regalos(sin)).toBe(0);
+    expect(principal()?.textContent).toBe("Recibir mis sorteos gratis");
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(regalos(sin)).toBe(1);
+    expect(pantalla()).toBe("recibido");
+  });
+
+  it("al terminar de preparar un aparato, los primeros llegan solos; si la conexión falla, se vuelven a ofrecer", async () => {
+    conElMes();
+    const m = mundo({ quedan: 0, regalo: "disponible" });
+    await hastaP3(m);
+    expect(armazon()?.querySelector(".cl-bajada")?.textContent).toBe("Tenés 3 sorteos oficiales.");
+    expect(regalos(m)).toBe(1);
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    const otro = mundo({ semilla: "otra", quedan: 0, regalo: "disponible", guion: { regalo: ["corte"] } });
+    otro.lp.abrirAparato(otro.acciones);
+    await calma();
+    otro.entregar();
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("F8");
+    expect(principal()?.textContent).toBe("Recibir mis sorteos gratis");
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(pantalla()).toBe("recibido");
+  });
+
+  it("recibirRegalo contesta lo mismo que el de la cuenta de Google, para cualquier pantalla que lo llame", async () => {
+    const { m } = await sinSorteos({ guion: { regalo: ["ya", "freno", "corte"] } });
+    expect(await m.lp.recibirRegalo()).toBe("ya");
+    expect(await m.lp.recibirRegalo()).toBe("lleno");
+    expect(await m.lp.recibirRegalo()).toBe("error");
+    expect(await m.lp.recibirRegalo()).toBe("dado");
+  });
+
+  describe("en el panel de la cuenta", () => {
+    async function conPanel(o: OpcionesDelMundo, antesDelPanel: (m: Mundo) => void = () => undefined) {
+      conElMes();
+      const m = mundo({ quedan: 1, ...o });
+      await hastaP3(m);
+      armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+      antesDelPanel(m);
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.getElementById("pagina")?.append(lugar);
+      m.lp.panel(lugar, m.acciones);
+      await calma();
+      const ver = <T extends HTMLElement>(sel: string): T | null => {
+        const x = lugar.querySelector<T>(sel);
+        return x && !x.hidden ? x : null;
+      };
+      return { m, lugar, ver };
+    }
+    const delMes = (m: Mundo): void => {
+      m.libro.regalo = "disponible";
+      m.libro.renovacion = true;
+    };
+
+    it("con los del mes para pedir, un toque los suma y el botón se va", async () => {
+      const { m, lugar, ver } = await conPanel({}, delMes);
+      expect(ver(".ll-panel-sorteos")?.textContent).toBe("Tenés 1 sorteo oficial para sellar así.");
+      expect(ver(".ll-ver-sorteos")).toBeNull();
+      ver<HTMLButtonElement>(".ll-recibir")?.dispatchEvent(clic());
+      await calma();
+      expect(regalos(m)).toBe(1);
+      expect(ver(".ll-panel-sorteos")?.textContent).toBe("Tenés 4 sorteos oficiales para sellar así.");
+      expect(ver(".ll-recibir")).toBeNull();
+      expect(ver(".ll-panel-aviso")).toBeNull();
+      lugar.remove();
+    });
+
+    it("si no hay para pedir, ni el botón; y si falla, lo dice y queda para probar de nuevo", async () => {
+      const sin = await conPanel({});
+      expect(sin.ver(".ll-recibir")).toBeNull();
+      sin.lugar.remove();
+      const { ver, lugar } = await conPanel({ semilla: "dos", guion: { regalo: ["corte"] } }, delMes);
+      ver<HTMLButtonElement>(".ll-recibir")?.dispatchEvent(clic());
+      await calma();
+      expect(ver(".ll-panel-aviso")?.textContent).toBe("No pudimos darte tus sorteos gratis. Probá de nuevo.");
+      // Es nuestro: lleva su código junto al aviso.
+      await vi.waitFor(() => expect(ver(".ll-panel-aviso")?.getAttribute("data-codigo-de-error")).toBe("Código LLAVE 08"));
+      expect(ver<HTMLButtonElement>(".ll-recibir")?.disabled).toBe(false);
+      lugar.remove();
+    });
+
+    it("otro día, sin la sesión en la pestaña: Ver mis sorteos oficiales pide Google y muestra los del mes para pedir", async () => {
+      const { m, ver, lugar } = await conPanel({}, (x) => {
+        delMes(x);
+        x.pestana.datos.clear();
+      });
+      expect(ver(".ll-recibir")).toBeNull();
+      ver<HTMLButtonElement>(".ll-ver-sorteos")?.dispatchEvent(clic());
+      await calma();
+      expect(armazon()?.dataset.principal).toBe("google");
+      m.entregar();
+      await calma();
+      expect(armazon()).toBeNull();
+      expect(ver(".ll-ver-sorteos")).toBeNull();
+      expect(ver(".ll-panel-sorteos")?.textContent).toBe("Tenés 1 sorteo oficial para sellar así.");
+      expect(ver(".ll-recibir")?.textContent).toBe("Recibir mis sorteos gratis");
+      lugar.remove();
+    });
   });
 });

@@ -11,6 +11,7 @@ import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
 import { FALLOS, principalDelFallo, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
+import type { AvisoDelRegalo } from "./regalo";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 
 /** En qué está la parte del aparato. */
@@ -31,9 +32,13 @@ export type Pantalla =
    * Un fallo, con si es el segundo seguido de lo mismo. `copiado`: se probó copiar el enlace (F2a), y si se pudo. Si no,
    * `enlace` es el enlace que la pantalla muestra para copiarlo a mano. `faltaMs` (F3-incierto): cuánto falta para poder saber
    * en qué quedó el sello (hasta que su ronda ya no lo acepta), si se sabe. `tope` (F4a): cuál tope frenó la preparación, y en
-   * `faltaMs` cuánto falta para poder preparar otro, si se sabe.
+   * `faltaMs` cuánto falta para poder preparar otro, si se sabe. `regalo` (F8): los sorteos gratis están para pedir (`listo`),
+   * se están pidiendo (`corre`) o no llegaron: no se supo y se prueba de nuevo (`error`), ahora no hay (`lleno`), ya los
+   * recibió (`ya` los de este mes, `ya-uno` sin el gratis por mes) o los recibió con otra cuenta (`otro`).
    */
-  | { p: "fallo"; fallo: Fallo; repetido: boolean; copiado?: boolean; enlace?: string; faltaMs?: number; tope?: TopeDePreparar["que"] }
+  | { p: "fallo"; fallo: Fallo; repetido: boolean; copiado?: boolean; enlace?: string; faltaMs?: number; tope?: TopeDePreparar["que"]; regalo?: "listo" | "corre" | AvisoDelRegalo }
+  /** Llegaron los sorteos gratis: sellar es otro toque. `sorteos`: cuántos le quedan, o null si no se sabe. */
+  | { p: "recibido"; sorteos: number | null }
   /**
    * Buscar los sorteos sellados con otro aparato, desde Mis sorteos: confirmar con Google (P0a para entrar), buscando, y lo que
    * salió mal (no conectó y se prueba de nuevo, o escribirnos). Sin ninguna lista de por medio.
@@ -54,6 +59,7 @@ export type Accion =
   | "volver-a-comprobar"
   | "usar-llave"
   | "sellar"
+  | "recibir"
   | "ya-la-borre"
   | "buscar-otra-vez";
 
@@ -138,6 +144,21 @@ const TEXTO_DE_LA_ACCION: Readonly<Record<Exclude<AccionDelFallo, "google">, Cla
   "volver-a-la-lista": "llVolverALaLista",
 };
 
+/** Lo que se dice cuando los sorteos gratis no llegaron: en F8 y en el panel de la cuenta. */
+export const TEXTO_DEL_AVISO: Readonly<Record<AvisoDelRegalo, ClaveDeLaLlave>> = {
+  error: "llRegaloError",
+  lleno: "llRegaloLleno",
+  ya: "llRegaloYa",
+  "ya-uno": "llRegaloYaUno",
+  otro: "llRegaloOtro",
+};
+
+/**
+ * El código que acompaña a ese aviso y que nos llega (docs/errores.md). Solo cuando no se pudieron dar: lleno, ya y otra cuenta
+ * son reglas del servicio y no llevan.
+ */
+export const CODIGO_DEL_AVISO: Readonly<Partial<Record<AvisoDelRegalo, string>>> = { error: "LLAVE-08" };
+
 /**
  * Cuánto falta, en palabras simples (unos segundos, un minuto, 3 minutos, 20 horas, 12 días), o null si ya no falta nada. Se lee una vez, al pintar:
  * por eso nunca dice segundos exactos.
@@ -185,6 +206,8 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
   const tx = (clave: ClaveDeLaLlave): string => textoDeLaLlave(clave, idioma);
   const deAparato = (clave: keyof typeof DE_APARATO): string => tx(DE_APARATO[clave]?.[aparato] ?? DE_APARATO[clave]?.celular ?? "llP0TituloCelular");
   const base: Vista = { pantalla: pantalla.p, titulo: null, lineas: [], lista: null, google: null, principal: null, secundario: null, estado: null };
+  /** Cuántos sorteos oficiales tiene, o nada si no se sabe o no le quedan. */
+  const lineaDeSorteos = (n: number | null): string[] => (n === null || n < 1 ? [] : [n === 1 ? tx("llP3Sorteos1") : tx("llP3SorteosN").replace("{n}", String(n))]);
   switch (pantalla.p) {
     case "P0a":
       // F7: el título de P0a con la línea de por qué, y el botón de Google con el propósito que hace falta.
@@ -210,11 +233,12 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
         secundario: { accion: "ahora-no", texto: tx("llAhoraNo") },
       };
     case "P3": {
-      const n = pantalla.sorteos;
-      const lineas = n === null || n < 1 ? [] : [n === 1 ? tx("llP3Sorteos1") : tx("llP3SorteosN").replace("{n}", String(n))];
+      const lineas = lineaDeSorteos(pantalla.sorteos);
       const principal: Boton = pantalla.revision === "listo" ? { accion: "sellar", texto: tx("llSellarLaLista") } : { accion: "sellar", texto: tx("llRevisando"), ocupado: true, apagado: true };
       return { ...base, titulo: deAparato("p3Titulo"), lineas, principal };
     }
+    case "recibido":
+      return { ...base, titulo: tx("llRecibidoTitulo"), lineas: lineaDeSorteos(pantalla.sorteos), principal: { accion: "sellar", texto: tx("llSellarLaLista") } };
     case "huerfana": {
       const a = pantalla.aviso;
       const lineas = [tx("llHuerfanaLinea").replace("{nombre}", a.nombreVisible)];
@@ -228,6 +252,20 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       if (pantalla.fallo === "F4a") {
         const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);
         return { ...v, titulo: tx(t.titulo), lineas: [`${tx("llNoSeSello")} ${t.linea}`] };
+      }
+      // F8 con los sorteos gratis para pedir: el botón es ese, y el cupón de siempre queda de texto (si pedirlos falla, se puede
+      // probar de nuevo sin perder esa salida). Si no llegaron y no hay otra vuelta, el cupón vuelve a ser el botón.
+      if (pantalla.fallo === "F8" && pantalla.regalo) {
+        const r = pantalla.regalo;
+        if (r !== "listo" && r !== "corre" && r !== "error") return { ...v, estado: tx(TEXTO_DEL_AVISO[r]) };
+        const corre = r === "corre" ? { ocupado: true, apagado: true } : {};
+        return {
+          ...v,
+          lineas: [tx("llNoSeSello")],
+          principal: { accion: "recibir", texto: tx("llRecibir"), ...corre },
+          secundario: { accion: "cupon", texto: tx(TEXTO_DE_LA_ACCION.cupon) },
+          estado: r === "error" ? tx("llRegaloError") : null,
+        };
       }
       // F3-incierto con lo que falta para poder saberlo, en palabras simples.
       return pantalla.fallo === "F3-incierto" && pantalla.faltaMs !== undefined ? { ...v, lineas: [lineaDelIncierto(pantalla.faltaMs, idioma)] } : v;

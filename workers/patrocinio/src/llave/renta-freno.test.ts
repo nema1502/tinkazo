@@ -357,7 +357,7 @@ describe("las cifras del estado", () => {
   it("si la renta no puede correr, el bloque passkey lo dice (sin su tabla, sin su resumen o con el motivo del objeto): nunca queda apagada en silencio", async () => {
     const m = await montarRenta();
     m.cuentaDe(ANA, { vida: { hasta: m.red.ledger + 30 * 17_280 } });
-    const base = { sql: m.sql, cupos: m.cupos, ahora: m.ahora(), selladorasConfiguradas: 2 };
+    const base = { sql: m.sql, cupos: m.cupos, cfg: { gratisMes: false, gratisMesTope: 0 }, ahora: m.ahora(), selladorasConfiguradas: 2 };
     expect(estadoDeLaLlave({ ...base, rentaLista: false, rentaApagada: null })).toMatchObject({ renta: { apagada: "tabla" }, archivado: null });
     for (const motivo of ["sin-cuenta", "sin-patrocinadora", "sin-firmante", "firmante-renta"])
       expect(estadoDeLaLlave({ ...base, rentaLista: true, rentaApagada: motivo })).toMatchObject({ renta: { apagada: motivo, mantenidas: 1 }, archivado: { cuentas: 0 } });

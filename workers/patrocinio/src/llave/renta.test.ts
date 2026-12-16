@@ -784,7 +784,7 @@ describe("lo que la renta no puede pagar se ve", () => {
     expect(r.proxima).toBe(m.ahora() + REINTENTAR_MS);
     expect(m.eventos).toContainEqual(["error-config", { faltaLlave: "renta-sin-cuenta-en-la-red" }]);
     // El estado: cuántas no se pudieron pagar, ninguna mirada que salió bien, y la renta apagada con su motivo.
-    const estado = () => estadoDeLaLlave({ sql: m.sql, cupos: m.cupos, ahora: m.ahora(), rentaLista: true, rentaApagada: null, selladorasConfiguradas: 2 }).renta;
+    const estado = () => estadoDeLaLlave({ sql: m.sql, cupos: m.cupos, cfg: { gratisMes: false, gratisMesTope: 0 }, ahora: m.ahora(), rentaLista: true, rentaApagada: null, selladorasConfiguradas: 2 }).renta;
     expect(resumenDeRenta(m.sql, m.cupos, m.ahora())).toMatchObject({ sinCuentaEnLaRed: 2, miradas24h: 0, mantenidas: 2 });
     expect(estado()).toMatchObject({ apagada: "cuenta-inexistente", sinCuentaEnLaRed: 2 });
     // Con la cuenta creada, la vuelta de la hora siguiente paga, y la renta ya no está apagada.

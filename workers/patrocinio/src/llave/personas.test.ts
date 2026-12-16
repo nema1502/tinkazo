@@ -153,9 +153,9 @@ describe("el regalo de la persona", () => {
     sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'proveedor', 'usr_x', 'gratis:usr_x', ?)", h(8), T);
     expect(personas.darRegalo({ persona: p(3), huella: h(8), sorteos: 3, dias: 60, frenos: FRENOS, cerrado: false }, T)).toEqual({ dado: false, motivo: "otro-camino" });
     expect(personas.darRegalo({ persona: p(4), huella: null, sorteos: 3, dias: 60, frenos: FRENOS, cerrado: false }, T)).toEqual({ dado: false, motivo: "otro-camino" });
-    expect(personas.estadoDelRegalo(p(1), h(7), FRENOS, T, false)).toBe("dado");
-    expect(personas.estadoDelRegalo(p(2), h(7), FRENOS, T, false)).toBe("otro-camino");
-    expect(personas.estadoDelRegalo(p(5), h(9), FRENOS, T, false)).toBe("disponible");
+    expect(personas.estadoDelRegalo({ persona: p(1), huella: h(7), frenos: FRENOS, cerrado: false }, T)).toBe("dado");
+    expect(personas.estadoDelRegalo({ persona: p(2), huella: h(7), frenos: FRENOS, cerrado: false }, T)).toBe("otro-camino");
+    expect(personas.estadoDelRegalo({ persona: p(5), huella: h(9), frenos: FRENOS, cerrado: false }, T)).toBe("disponible");
   });
 
   it("cerrado: no se da ni se escribe nada; ya y otro-camino van antes, como en el del proveedor; el estado dice lo mismo", () => {
@@ -166,9 +166,9 @@ describe("el regalo de la persona", () => {
     expect(personas.darRegalo({ persona: p(1), huella: h(1), ...base, cerrado: true }, T)).toEqual({ dado: false, motivo: "ya" });
     expect(personas.darRegalo({ persona: p(3), huella: h(1), ...base, cerrado: true }, T)).toEqual({ dado: false, motivo: "otro-camino" });
     expect(sql.exec("SELECT COUNT(*) AS n FROM derechos").toArray()).toEqual([{ n: 1 }]);
-    expect(personas.estadoDelRegalo(p(2), h(2), FRENOS, T, true)).toBe("cerrado");
-    expect(personas.estadoDelRegalo(p(1), h(1), FRENOS, T, true)).toBe("dado");
-    expect(personas.estadoDelRegalo(p(3), h(1), FRENOS, T, true)).toBe("otro-camino");
+    expect(personas.estadoDelRegalo({ persona: p(2), huella: h(2), frenos: FRENOS, cerrado: true }, T)).toBe("cerrado");
+    expect(personas.estadoDelRegalo({ persona: p(1), huella: h(1), frenos: FRENOS, cerrado: true }, T)).toBe("dado");
+    expect(personas.estadoDelRegalo({ persona: p(3), huella: h(1), frenos: FRENOS, cerrado: true }, T)).toBe("otro-camino");
     // Cerrado gana al freno lleno: no es un 429.
     expect(personas.darRegalo({ persona: p(2), huella: h(2), sorteos: 3, dias: 60, frenos: { dia: 1, hora: 1 }, cerrado: true }, T)).toEqual({ dado: false, motivo: "cerrado" });
   });
@@ -192,7 +192,7 @@ describe("el regalo de la persona", () => {
     expect(personas.regalosSinHuella()).toBe(2);
     expect(personas.hayRegalosSinConciliar()).toBe(true);
     expect(darle(1)).toEqual({ dado: false, motivo: "cerrado" });
-    expect(personas.estadoDelRegalo(p(1), h(1), FRENOS, T, false)).toBe("cerrado");
+    expect(personas.estadoDelRegalo({ persona: p(1), huella: h(1), frenos: FRENOS, cerrado: false }, T)).toBe("cerrado");
     // Con su fila, como la deja el relleno o el conciliador: la escribe y lo saca de los pendientes.
     sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'proveedor', 'usr_1', 'gratis:usr_1', ?)", h(9), T);
     quitarPendiente(sql, "gratis:usr_1");
@@ -201,7 +201,7 @@ describe("el regalo de la persona", () => {
     sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES ('sin-correo|gratis:usr_2', 'proveedor-sin-correo', 'usr_2', 'gratis:usr_2', ?)", T);
     quitarPendiente(sql, "gratis:usr_2");
     expect(personas.hayRegalosSinConciliar()).toBe(false);
-    expect(personas.estadoDelRegalo(p(1), h(1), FRENOS, T, false)).toBe("disponible");
+    expect(personas.estadoDelRegalo({ persona: p(1), huella: h(1), frenos: FRENOS, cerrado: false }, T)).toBe("disponible");
     expect(darle(1)).toMatchObject({ dado: true });
     // El regalo de la llave tampoco cuenta como uno sin conciliar.
     expect(personas.hayRegalosSinConciliar()).toBe(false);
@@ -212,7 +212,7 @@ describe("el regalo de la persona", () => {
     sql.exec("DROP TABLE conciliacion");
     expect(personas.hayRegalosSinConciliar()).toBe(true);
     expect(personas.darRegalo({ persona: p(1), huella: h(1), sorteos: 3, dias: 60, frenos: FRENOS, cerrado: false }, T)).toEqual({ dado: false, motivo: "cerrado" });
-    expect(personas.estadoDelRegalo(p(1), h(1), FRENOS, T, false)).toBe("cerrado");
+    expect(personas.estadoDelRegalo({ persona: p(1), huella: h(1), frenos: FRENOS, cerrado: false }, T)).toBe("cerrado");
   });
 
   it("los frenos: por hora y por día, contando solo los regalos de la llave", () => {
@@ -224,7 +224,7 @@ describe("el regalo de la persona", () => {
     expect(personas.darRegalo({ persona: p(1), huella: h(1), sorteos: 3, dias: 60, frenos, cerrado: false }, T)).toMatchObject({ dado: true });
     expect(personas.darRegalo({ persona: p(2), huella: h(2), sorteos: 3, dias: 60, frenos, cerrado: false }, T)).toMatchObject({ dado: true });
     expect(personas.darRegalo({ persona: p(3), huella: h(3), sorteos: 3, dias: 60, frenos, cerrado: false }, T)).toEqual({ freno: "hora" });
-    expect(personas.estadoDelRegalo(p(3), h(3), frenos, T, false)).toBe("freno");
+    expect(personas.estadoDelRegalo({ persona: p(3), huella: h(3), frenos, cerrado: false }, T)).toBe("freno");
     expect(personas.darRegalo({ persona: p(3), huella: h(3), sorteos: 3, dias: 60, frenos, cerrado: false }, T + HORA)).toMatchObject({ dado: true });
     expect(personas.darRegalo({ persona: p(4), huella: h(4), sorteos: 3, dias: 60, frenos, cerrado: false }, T + HORA)).toEqual({ freno: "dia" });
     expect(personas.darRegalo({ persona: p(4), huella: h(4), sorteos: 3, dias: 60, frenos, cerrado: false }, T + DIA_MS + 1)).toMatchObject({ dado: true });
