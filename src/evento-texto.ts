@@ -1,5 +1,5 @@
 import { servicioDeLaCampana } from "./campana/cobro-evento";
-import { DOLAR, dolaresEnTexto, totalConEnvios } from "./campana/comision";
+import { DOLAR, dolaresEnTexto, totalConEnvios } from "./campana/comision-cuenta";
 import { type TextoDeLaComision, comisionTexto, conLaComision, premiosDelEjemplo } from "./comision-texto";
 import { type Lang, getLang, textos } from "./idioma";
 import { comisionDelBuild } from "./stellar/comision-config";

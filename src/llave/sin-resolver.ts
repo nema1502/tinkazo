@@ -1,0 +1,279 @@
+/**
+ * Lo que la llave dejó en el almacén y se lee sin el módulo de la llave (paquete F, vueltas 2 a 4 de la revisión). Archivo chico,
+ * en la puerta, que solo importa `dueno.ts`: lo lee también el botón de sellar (`src/ui/llave-sello.ts`).
+ *
+ * En un navegador que usan varias personas, cada una ve solo lo suyo: todo lo que se pregunta acá recibe a la persona que está
+ * adentro (la dirección de su sesión) y mira la marca de cada cosa guardada (`dueno.ts`). Una cuenta de sellar sin marca, de antes
+ * de que existiera, no es de nadie. Un sello sin resolver sin marca sí cuenta, para no sellar dos veces la misma lista.
+ *
+ * - Lo que quedó sin resolver de una lista: un sello guardado que pudo haber salido (`pendiente.ts`) o una marca de que alguna
+ *   pestaña lo está firmando. Las filas se validan acá con las mismas reglas con que las lee el módulo (`esFilaDePendiente` y
+ *   `esFilaDeMarca`, que usa también `pendiente.ts`): una fila que el módulo no tomaría no traba la lista ni salta las guardas
+ *   del sello. `src/ui/freeze.ts` lo pregunta con `hayAlgoSinResolver` antes de cualquier camino que selle.
+ * - Los sorteos que se sellaron con la llave (`seSelloConLaLlave`): los que se anotaron en este navegador al sellar
+ *   (`anotarSelladoConLlave`) y los que Mis sorteos sabe que son de una cuenta de sellar. El sorteo de una lista sellada así no pasa
+ *   por las compuertas de la cuenta del proveedor (`src/ui/draw.ts`) y lo graba solo el servicio (`src/ui/grabar-sorteo.ts`).
+ * - Si este aparato guarda una cuenta de sellar de quien está adentro (`hayCuentaGuardada`), para no bajar lo de la llave cuando no
+ *   hace falta.
+ * - Las cuentas de sellar que se sabe que son de cada persona (`anotarMisCuentas` y `misCuentas`), también las de sus otros
+ *   aparatos: con ellas Mis sorteos le pregunta a la cadena (`src/ui/llave-historia.ts`).
+ * - Quién eligió Ahora no en la oferta de preparar el aparato (`anotarAhoraNo` y `ahoraNoVigente`): vale para esa persona, y a las
+ *   demás de este navegador se les sigue ofreciendo.
+ *
+ * `freeze.ts`, `draw.ts`, `grabar-sorteo.ts` y `account.ts` lo importan fijo y lo usan solo detrás del literal de la bandera: viaja
+ * con ellos, así que no hay nada que esperar a que baje, y apagada, como acá nada corre al cargar, el armado no lo lleva.
+ */
+import { esDe, esDeOtra, esMarca, marcaPara } from "./dueno";
+
+/**
+ * Cuánto vive un sello guardado que pudo haber salido: más que las 24 horas en que el portero decide un sello ajeno sin número
+ * (`AJENO_POR_VER_MS` del paquete D: a las 24 horas lee el contrato y, si el sorteo no está, devuelve el derecho). Hasta que la
+ * ruta 9 o la red digan en qué quedó, esa lista no se sella de ninguna otra forma.
+ */
+export const VIDA_DEL_PENDIENTE_MS = 30 * 3600_000;
+/** Cuánto vale la marca de firmando: más que el tope del desbloqueo más lento (75 s y su margen). */
+export const VIDA_DE_LA_MARCA_MS = 2 * 60_000;
+/** Cuánto se recuerda que un sorteo se selló con la llave: lo que el portero guarda sus sellos (35 días). */
+export const VIDA_DE_LOS_SELLADOS_MS = 35 * 24 * 3600_000;
+/** Cuántos sorteos sellados con la llave se recuerdan por red, como mucho (los más nuevos). */
+export const MAX_SELLADOS = 50;
+
+export const claveDelPendiente = (red: string): string => `tinkazo.llave.${red}.pendiente`;
+export const claveDeLaMarca = (red: string): string => `tinkazo.llave.${red}.firmando`;
+export const claveDeLosSellados = (red: string): string => `tinkazo.llave.${red}.sellados`;
+/** La clave del id de esta pestaña en el almacén de la pestaña (`sessionStorage`): dura lo que dura la pestaña, con sus recargas. */
+export const CLAVE_DE_LA_PESTANA = "tinkazo.llave.pestana";
+
+/** Las cuentas de sellar de este aparato: la clave de `claveDe` en `estado.ts` (`sin-resolver.test.ts` las ata). */
+export const claveDeLasCuentas = (red: string): string => `tinkazo.llave.${red}.cuentas`;
+/** Las cuentas de sellar que se sabe que son de cada persona de este navegador, con las de sus otros aparatos. */
+export const claveDeMisCuentas = (red: string): string => `tinkazo.llave.${red}.mis-cuentas`;
+/** Mis sorteos de este navegador: la clave de `history.ts` (`sin-resolver.test.ts` las ata). */
+export const claveDeMisSorteos = (red: string): string => `tinkazo.history.${red}`;
+
+/** Lo mínimo de un almacén: el del navegador, o uno de mentira en las pruebas. */
+interface SoloLeer {
+  getItem(clave: string): string | null;
+}
+interface LeerYEscribir extends SoloLeer {
+  setItem(clave: string, valor: string): void;
+}
+
+/** Los objetos de una lista guardada, o ninguno si no se puede leer. */
+function filas(almacen: SoloLeer | null, clave: string): Array<Record<string, unknown>> {
+  try {
+    const texto = almacen?.getItem(clave);
+    if (!texto) return [];
+    const lista: unknown = JSON.parse(texto);
+    return Array.isArray(lista) ? lista.filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x)) : [];
+  } catch {
+    return [];
+  }
+}
+
+const vivo = (desde: unknown, ahora: number, vida: number): boolean => typeof desde === "number" && Number.isFinite(desde) && ahora - desde < vida && desde - ahora < vida;
+
+/* ------------------------------------------------ la forma de lo guardado (la misma que lee el módulo) */
+
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+/** El byte de versión de una dirección de contrato (la C): 2 << 3. */
+const VERSION_DE_CONTRATO = 16;
+
+/**
+ * Una dirección de contrato (una C) con su suma de control, sin el SDK: lo mismo que `StrKey.isValidContract`
+ * (`esCuentaC` de `contrato-portero.ts`). 56 letras de base32 que dan 35 bytes: la versión, los 32 de la dirección y la suma
+ * (CRC16-XModem de los 33 primeros, el byte bajo primero). `sin-resolver.test.ts` la compara con la del SDK.
+ */
+export function esCuentaDeContrato(s: unknown): s is string {
+  if (typeof s !== "string" || s.length !== 56 || s[0] !== "C") return false;
+  const bytes = new Uint8Array(35);
+  let acumulado = 0;
+  let bits = 0;
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const v = BASE32.indexOf(s.charAt(i));
+    if (v < 0) return false;
+    acumulado = ((acumulado << 5) | v) & 0xffff;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes[n++] = (acumulado >> bits) & 0xff;
+    }
+  }
+  if (n !== 35 || bytes[0] !== VERSION_DE_CONTRATO) return false;
+  let crc = 0;
+  for (let i = 0; i < 33; i++) {
+    crc ^= (bytes[i] as number) << 8;
+    for (let k = 0; k < 8; k++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return bytes[33] === (crc & 0xff) && bytes[34] === crc >> 8;
+}
+
+// Los topes de un entero de 64 bits con signo, escritos enteros: una cuenta acá correría al cargar el archivo.
+const MIN_I64 = -9223372036854775808n;
+const MAX_I64 = 9223372036854775807n;
+/** El nonce de una entrada: el texto decimal de un entero de 64 bits con signo (lo mismo que `esNonce` de `contrato-portero.ts`). */
+export function esNonceDeEntrada(s: unknown): s is string {
+  if (typeof s !== "string" || !/^(0|-?[1-9]\d{0,18})$/.test(s)) return false;
+  const n = BigInt(s);
+  return n >= MIN_I64 && n <= MAX_I64;
+}
+
+const esEnteroPositivo = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+/**
+ * Si una fila del sello guardado tiene la forma que lee el módulo (`valido` de `pendiente.ts` la usa): la C, la huella de la
+ * lista, el nonce, lo firmado, lo que se selló y desde cuándo.
+ */
+export function esFilaDePendiente(x: unknown): boolean {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
+  const o = x as Record<string, unknown>;
+  if (!esCuentaDeContrato(o.cuenta) || typeof o.huella !== "string" || !/^[0-9a-f]{64}$/.test(o.huella)) return false;
+  if (!esNonceDeEntrada(o.nonce) || typeof o.func !== "string" || typeof o.auth !== "string" || typeof o.meta !== "string") return false;
+  if (![o.cantidad, o.ganadores, o.ronda, o.vence, o.desde].every(esEnteroPositivo)) return false;
+  return o.premio === undefined || (typeof o.premio === "string" && o.premio.length <= 2000);
+}
+
+/** Si una marca de firmando tiene la forma que lee el módulo (`leerMarcas` de `pendiente.ts` la usa): la C, la huella y la hora. */
+export function esFilaDeMarca(x: unknown): boolean {
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
+  const o = x as Record<string, unknown>;
+  return esCuentaDeContrato(o.cuenta) && typeof o.huella === "string" && esEnteroPositivo(o.desde);
+}
+
+/* ------------------------------------------------ lo que quedó sin resolver */
+
+/** El id de esta pestaña si ya tiene uno (sin crearlo), o null. */
+export function pestanaGuardada(pestana: SoloLeer | null): string | null {
+  try {
+    const id = pestana?.getItem(CLAVE_DE_LA_PESTANA);
+    return id && /^[0-9a-z-]{8,64}$/u.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Si de esta lista (por su huella) quedó algo de la llave sin resolver: un sello guardado vivo, de cualquier cuenta, o una
+ * marca de firmando viva de otra pestaña (la de esta pestaña, `miPestana`, no cuenta: la deja una recarga en medio del
+ * desbloqueo, y el módulo la suelta al volver). Solo las filas que el módulo toma: una fila rara no traba nada. Lo que dejó otra
+ * persona en este navegador (`persona` es la que está adentro) no cuenta: es su sello, y solo ella lo sigue. Nunca lanza: sin
+ * almacén no hay nada.
+ */
+export function hayAlgoSinResolver(red: string, huella: string, ahora: number, almacen: SoloLeer | null, miPestana: string | null = null, persona: string | null = null): boolean {
+  const pendiente = filas(almacen, claveDelPendiente(red)).some((x) => esFilaDePendiente(x) && x.huella === huella && vivo(x.desde, ahora, VIDA_DEL_PENDIENTE_MS) && !esDeOtra(x.dueno, persona));
+  return (
+    pendiente ||
+    filas(almacen, claveDeLaMarca(red)).some(
+      (x) => esFilaDeMarca(x) && x.huella === huella && vivo(x.desde, ahora, VIDA_DE_LA_MARCA_MS) && (miPestana === null || x.pestana !== miPestana) && !esDeOtra(x.dueno, persona),
+    )
+  );
+}
+
+/**
+ * Si este aparato guarda una cuenta de sellar de `persona` (la que está adentro) para esa red, sin leerla entera (eso lo hace el
+ * módulo, que elige con la misma marca). La de otra persona, o una sin marca, es como ninguna. Nunca lanza.
+ */
+export function hayCuentaGuardada(red: string, almacen: SoloLeer | null, persona: string | null): boolean {
+  return filas(almacen, claveDeLasCuentas(red)).some((x) => esDe(x.dueno, persona));
+}
+
+/* ------------------------------------------------ las cuentas de sellar de cada persona */
+
+/** Cuántas cuentas de sellar se recuerdan por persona, y de cuántas personas, como mucho. */
+export const MAX_MIS_CUENTAS = 40;
+export const MAX_PERSONAS = 12;
+
+/** Lo que se sabe de las cuentas de sellar de una persona, y cuándo Mis sorteos terminó de buscar los de todas (null: nunca). */
+export interface MisCuentas {
+  cuentas: string[];
+  confirmadas: number | null;
+}
+
+/** Las cuentas de sellar que este navegador sabe que son de `persona`: las de este aparato y las que dijo el servicio. Nunca lanza. */
+export function misCuentas(red: string, persona: string | null, almacen: SoloLeer | null): MisCuentas {
+  const deEsteAparato = filas(almacen, claveDeLasCuentas(red)).filter((x) => esDe(x.dueno, persona)).map((x) => x.cuenta);
+  const fila = filas(almacen, claveDeMisCuentas(red)).find((x) => esDe(x.dueno, persona));
+  const anotadas: unknown[] = Array.isArray(fila?.cuentas) ? fila.cuentas : [];
+  return {
+    cuentas: [...new Set([...anotadas, ...deEsteAparato].filter(esCuentaDeContrato))],
+    confirmadas: typeof fila?.confirmadas === "number" && Number.isFinite(fila.confirmadas) ? fila.confirmadas : null,
+  };
+}
+
+/**
+ * Suma cuentas de sellar a las que se sabe que son de `persona`. Con `confirmadas`, Mis sorteos acaba de traer los sorteos de todas
+ * las que dijo el servicio, y se anota cuándo (`llave-historia.ts`). Se guardan con la marca de la persona, nunca con su dirección. Nunca lanza.
+ */
+export function anotarMisCuentas(red: string, persona: string | null, cuentas: readonly string[], almacen: LeerYEscribir | null, confirmadas?: number): void {
+  if (!persona || !almacen) return;
+  const suyas = misCuentas(red, persona, almacen);
+  const todas = [...new Set([...suyas.cuentas, ...cuentas.filter(esCuentaDeContrato)])].slice(-MAX_MIS_CUENTAS);
+  const otras = filas(almacen, claveDeMisCuentas(red)).filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona));
+  try {
+    almacen.setItem(claveDeMisCuentas(red), JSON.stringify([...otras, { dueno: marcaPara(persona), cuentas: todas, confirmadas: confirmadas ?? suyas.confirmadas }].slice(-MAX_PERSONAS)));
+  } catch {
+    /* sin almacén o lleno: Mis sorteos sigue con lo que hay en este navegador */
+  }
+}
+
+/* ------------------------------------------------ Ahora no */
+
+/** Cuánto se recuerda Ahora no. */
+export const AHORA_NO_MS = 30 * 24 * 3600_000;
+/** La clave de Ahora no: la de `claveDe` en `estado.ts` (`sin-resolver.test.ts` las ata). */
+export const claveDeAhoraNo = (red: string): string => `tinkazo.llave.${red}.ahora-no`;
+
+/** Si `persona` eligió Ahora no hace menos de 30 días. Lo que eligió otra persona de este navegador no cuenta. Nunca lanza. */
+export function ahoraNoVigente(red: string, ahora: number, persona: string | null, almacen: SoloLeer | null): boolean {
+  return filas(almacen, claveDeAhoraNo(red)).some((x) => esEnteroPositivo(x.desde) && x.desde <= ahora && ahora - x.desde < AHORA_NO_MS && esDe(x.dueno, persona));
+}
+
+/** Anota que `persona` eligió Ahora no. Sin nadie adentro no se anota nada. Nunca lanza. */
+export function anotarAhoraNo(red: string, ahora: number, persona: string | null, almacen: LeerYEscribir | null): void {
+  const dueno = marcaPara(persona);
+  if (!dueno || !almacen) return;
+  const otras = filas(almacen, claveDeAhoraNo(red)).filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona) && vivo(x.desde, ahora, AHORA_NO_MS));
+  try {
+    almacen.setItem(claveDeAhoraNo(red), JSON.stringify([...otras, { dueno, desde: Math.floor(ahora) }].slice(-MAX_PERSONAS)));
+  } catch {
+    /* sin almacén o lleno: la oferta vuelve a salir */
+  }
+}
+
+/* ------------------------------------------------ los sorteos sellados con la llave */
+
+const esFilaDeSellado = (x: Record<string, unknown>): boolean => typeof x.id === "string" && /^[1-9]\d{0,19}$/.test(x.id) && typeof x.contrato === "string" && esEnteroPositivo(x.desde);
+
+/**
+ * Anota que el sorteo `id` del contrato `contrato` se selló con la llave en este navegador (lo lee `src/ui/draw.ts` al sortear,
+ * también después de recargar y desde otra pestaña). Los más viejos que su vida se van, y quedan los más nuevos. Dice si se pudo
+ * escribir (sin almacén, no: el sorteo de esta página lo sabe igual por su lista sellada).
+ */
+export function anotarSelladoConLlave(red: string, contrato: string, id: string, ahora: number, almacen: LeerYEscribir | null): boolean {
+  if (!almacen || !contrato || !/^[1-9]\d{0,19}$/.test(id)) return false;
+  try {
+    const otros = filas(almacen, claveDeLosSellados(red)).filter((x) => esFilaDeSellado(x) && vivo(x.desde, ahora, VIDA_DE_LOS_SELLADOS_MS) && !(x.id === id && x.contrato === contrato));
+    almacen.setItem(claveDeLosSellados(red), JSON.stringify([...otros, { id, contrato, desde: ahora }].slice(-MAX_SELLADOS)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Si lo que dice una fila de Mis sorteos es que ese sorteo es de una cuenta de sellar: la anotó al sellar, o la trajo la cadena. */
+export const filaDeLaLlave = (x: { llave?: unknown; organizer?: unknown }): boolean => esCuentaDeContrato(x.llave) || esCuentaDeContrato(x.organizer);
+
+/**
+ * Si se sabe, sin preguntarle a nadie, que el sorteo `id` del contrato `contrato` se selló con la llave: lo anotó la llave al sellar,
+ * o lo dice su fila de Mis sorteos. Que no se sepa no quiere decir que no: la última palabra la tiene la cadena
+ * (`esDeLaLlaveSegunLaRed` en `src/ui/grabar-sorteo.ts`).
+ */
+export function seSelloConLaLlave(red: string, contrato: string, id: string, ahora: number, almacen: SoloLeer | null): boolean {
+  return selladoConLlave(red, contrato, id, ahora, almacen) || filas(almacen, claveDeMisSorteos(red)).some((x) => x.id === id && x.contract === contrato && filaDeLaLlave(x));
+}
+
+/** Si el sorteo `id` del contrato `contrato` se selló con la llave en este navegador (y se anotó hace menos de su vida). */
+export function selladoConLlave(red: string, contrato: string, id: string, ahora: number, almacen: SoloLeer | null): boolean {
+  return filas(almacen, claveDeLosSellados(red)).some((x) => esFilaDeSellado(x) && x.id === id && x.contrato === contrato && vivo(x.desde, ahora, VIDA_DE_LOS_SELLADOS_MS));
+}

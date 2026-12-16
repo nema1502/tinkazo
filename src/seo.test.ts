@@ -3,9 +3,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { textoDeLaPortadaConRetiro } from "./costo-del-retiro-portada";
-import { T } from "./i18n";
+import { TEXTOS_COSTOS } from "./costos-textos";
+import { T as TDelSitio } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { metasDePagina } from "./idioma";
+
+/** El diccionario del sitio y, aparte, el de la página de costos, que se publica solo con la llave prendida: el armado los une al armar esa página. */
+const T = { es: { ...TDelSitio.es, ...TEXTOS_COSTOS.es }, en: { ...TDelSitio.en, ...TEXTOS_COSTOS.en } };
 
 /**
  * Lo que los buscadores leen del sitio: etiquetas canónicas, idiomas, datos
@@ -34,7 +38,7 @@ const PUBLICAS: Record<string, string> = {
 };
 
 /** Las de uso interno: no van al mapa del sitio y llevan noindex. */
-const INTERNAS = ["lista.html", "evento.html", "verificar.html", "c.html", "crear-campana.html", "confirmar.html", "escucha.html"];
+const INTERNAS = ["lista.html", "evento.html", "verificar.html", "c.html", "crear-campana.html", "confirmar.html", "escucha.html", "costos.html"];
 
 /** Las páginas nuevas, con el título y el h1 que se pidieron para cada una. */
 const NUEVAS: Record<string, { titulo: string; h1: string }> = {

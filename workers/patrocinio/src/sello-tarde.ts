@@ -20,6 +20,12 @@
  * Con 4 cumplido, el contrato tuvo que devolver `RoundTooSoon`: lo que mira antes (la cantidad de la lista, los
  * ganadores y el largo del texto) depende solo de los argumentos, que la simulación del portero ya había aceptado, y la
  * autorización es la de la cuenta de origen (`lista-blanca.ts`), que firmó la transacción.
+ *
+ * Un sello con la llave (paquete D, `exigirDiagnostico`) no se apoya en eso: su autorización es la de una cuenta de contrato
+ * (la firma de la passkey, que comprueba la cuenta en la cadena) y puede fallar por su cuenta (una firma vencida, una cuenta
+ * cambiada), también atrapada. Ahí se devuelve solo si los eventos de diagnóstico nombran el error 5 del contrato y ningún
+ * otro error. Sin diagnósticos, `sin-diagnosticos`: queda para mirar a mano. Un fallo de la autorización (una firma vencida, una
+ * ronda que ya pasó para la cuenta) nombra otro error y no se devuelve.
  */
 import { TransactionBuilder, StrKey, xdr, type FeeBumpTransaction, type Transaction } from "@stellar/stellar-sdk/base";
 import type { Consulta } from "./red";
@@ -38,7 +44,7 @@ export function horaDeLaRonda(ronda: number): number {
 }
 
 /** Por qué un sello fallido no se devuelve. Nombres fijos, para el registro del portero. */
-export type SinDevolucion = "no-fallo" | "sin-datos" | "otro-sobre" | "no-es-sello" | "otra-falla" | "otro-error" | "a-tiempo";
+export type SinDevolucion = "no-fallo" | "sin-datos" | "otro-sobre" | "no-es-sello" | "otra-falla" | "otro-error" | "a-tiempo" | "sin-diagnosticos";
 
 /**
  * `huellaLista` es la huella de la lista del sello (el argumento 1, en hexadecimal y en minúsculas): con la cuenta, dice
@@ -108,6 +114,32 @@ function atrapada(resultado: string): boolean {
   return !!op && op.type === "opInner" && op.value.type === "invokeHostFunction" && op.value.value.type === "invokeHostFunctionTrapped";
 }
 
+/**
+ * Lo que nombran los eventos de diagnóstico que se pueden leer: si alguno nombra el error 5 del contrato, y si alguno nombra
+ * cualquier otro error (de un contrato o del anfitrión: la autorización, el presupuesto). Lo que no se lee no cuenta.
+ */
+function erroresNombrados(diagnosticos: readonly string[]): { cinco: boolean; otro: boolean; leidos: number } {
+  let cinco = false;
+  let otro = false;
+  let leidos = 0;
+  for (const d of diagnosticos) {
+    let topicos: readonly xdr.ScVal[];
+    try {
+      const e = xdr.DiagnosticEvent.fromXDR(d, "base64");
+      topicos = e.event.body.value.topics;
+    } catch {
+      continue;
+    }
+    leidos++;
+    for (const t of topicos) {
+      if (t.type !== "scvError") continue;
+      if (t.value.type === "sceContract" && t.value.contractCode === CODIGO_RONDA_MUY_CERCA) cinco = true;
+      else otro = true;
+    }
+  }
+  return { cinco, otro, leidos };
+}
+
 /** Si algún evento de diagnóstico nombra un error del contrato que no es el de la ronda muy cerca. Lo que no se lee no cuenta. */
 function nombraOtroError(diagnosticos: readonly string[]): boolean {
   for (const d of diagnosticos) {
@@ -130,7 +162,7 @@ function nombraOtroError(diagnosticos: readonly string[]): boolean {
  * cierre de su ledger y cuántos segundos le faltaban a la ronda (menos de 30, o negativo si ya había nacido). Si no se
  * puede comprobar con lo que trae la consulta, no: ante la duda no se devuelve nada.
  */
-export function selloQueEntroTarde(hash: string, c: Consulta, o: { passphrase: string; contractId: string }): Tarde {
+export function selloQueEntroTarde(hash: string, c: Consulta, o: { passphrase: string; contractId: string; exigirDiagnostico?: boolean }): Tarde {
   if (c.status !== "FAILED") return no("no-fallo");
   if (!c.sobre || !c.resultado || typeof c.cierreS !== "number" || !Number.isFinite(c.cierreS) || c.cierreS <= 0) return no("sin-datos");
   let leido: { ronda: number; huellaLista: string } | "otro-sobre" | "no-es-sello";
@@ -147,5 +179,11 @@ export function selloQueEntroTarde(hash: string, c: Consulta, o: { passphrase: s
   const { ronda, huellaLista } = leido;
   const faltaban = horaDeLaRonda(ronda) - Math.floor(c.cierreS);
   if (faltaban >= MARGEN_DEL_CONTRATO_S) return no("a-tiempo");
+  // Con la llave, además, los diagnósticos tienen que nombrar el error 5 y ningún otro (ver el comentario del archivo).
+  if (o.exigirDiagnostico) {
+    const n = erroresNombrados(c.diagnosticos ?? []);
+    if (n.leidos === 0) return no("sin-diagnosticos");
+    if (n.otro || !n.cinco) return no("otro-error");
+  }
   return { ok: true, ronda, huellaLista, cierreS: Math.floor(c.cierreS), faltaban };
 }

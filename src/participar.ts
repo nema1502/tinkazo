@@ -21,6 +21,7 @@ import type { Campana } from "./campana/modelo";
 import { servicioDeSala } from "./sala/cliente";
 import { network } from "./stellar/config";
 import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
+import { avisarError } from "./errores/aviso";
 
 const raiz = document.querySelector<HTMLElement>(".cmp");
 const estado = document.querySelector<HTMLElement>("#cmp-estado");
@@ -82,7 +83,7 @@ function pintarUltimoAviso(): void {
 }
 
 /** `reintentar` es lo que hace Probar de nuevo: solo lo lleva sin-red. */
-function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void): void {
+function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void, error?: unknown): void {
   repintarAviso = () => {
     if (!estado) return;
     if (tipo !== "cargando") {
@@ -92,6 +93,8 @@ function mostrarCarga(tipo: EstadoDeCarga | "cargando", reintentar?: () => void)
     pintarAviso(estado, texto("cpCargando"));
   };
   pintarUltimoAviso();
+  // Lo inesperado se lee como falta de conexión y no siempre lo es: con el error, el código dice cuál fue.
+  if (tipo !== "cargando") avisarError(error ? "CEL-01" : `cel-carga-${tipo}`, "", error);
 }
 
 /**
@@ -204,8 +207,8 @@ async function montarDePersona(
   let persona: typeof import("./campana/conectar-persona");
   try {
     persona = await import("./campana/conectar-persona");
-  } catch {
-    mostrarCarga("sin-red", () => void cargar());
+  } catch (e) {
+    mostrarCarga("sin-red", () => void cargar(), e);
     return;
   }
   if (!raiz || montaje !== montajes) return;
@@ -272,5 +275,5 @@ onLangChange(() => {
 });
 
 // Si algo inesperado corta la carga, la pantalla no se queda esperando para siempre: lo dice y deja probar de nuevo.
-const cargarConRed = (): void => void cargar().catch(() => mostrarCarga("sin-red", cargarConRed));
+const cargarConRed = (): void => void cargar().catch((e: unknown) => mostrarCarga("sin-red", cargarConRed, e));
 cargarConRed();

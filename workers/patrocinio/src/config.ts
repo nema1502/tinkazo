@@ -11,6 +11,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import deployments from "../../../src/stellar/deployments.json";
 import { esCorreo } from "./correo-bienvenida";
+import { type ConfigLlave, leerConfigLlave } from "./llave/config-llave";
 import { leerCuentaUrl } from "./plan";
 
 export interface Env {
@@ -246,7 +247,10 @@ export interface Config {
    * y las compras del día bien escritas (`RESERVA_CARGA_CREDITOS` y `COMPRAS_QR_DIA`, solo dígitos).
    */
   altasPago: boolean;
-  /** El sorteo del servidor: con `altas`, `SORTEO_SERVIDOR=1` y la cuenta sorteadora. */
+  /**
+   * El sorteo del servidor: con `altas`, `SORTEO_SERVIDOR=1` y la cuenta sorteadora. En testnet, con la llave prendida (la
+   * corrida local), `SORTEO_SERVIDOR=1` y la cuenta sorteadora (paquete D); sin la llave, nunca.
+   */
   sorteoServidor: boolean;
   /**
    * El portero paga un `draw` (lo mande la persona o la sorteadora) solo si su sello lo pagó él: con `altas`, con o sin
@@ -377,6 +381,8 @@ export interface Config {
   correoDe: string | null;
   /** Lo que falta para lo que se prendió, con nombres fijos y sin valores (para la bitácora). Vacío fuera de mainnet. */
   faltaAltas: string[];
+  /** La llave de quien organiza (`llave/config-llave.ts`), ajena a las altas y al proveedor: apagada salvo `LLAVE = "1"`. */
+  llave: ConfigLlave;
 }
 
 /** Lo que se da a quien organiza una campaña cuando su comisión ya está pagada. */
@@ -548,6 +554,11 @@ export const TECHO_BIENVENIDA_DIAS = 365;
 export const TECHO_BIENVENIDA_TOPE = 100_000;
 /** Los ajustes en caliente del regalo (`PUT /v1/patrocinio/ajustes`). Con `1`, `bienvenida_cerrada` cierra el regalo sin desplegar. */
 export const AJUSTE_BIENVENIDA_CERRADA = "bienvenida_cerrada";
+/**
+ * El ajuste con el que se pausan las altas a mano (`"1"`). Vive acá, con los del regalo, porque lo leen también el regalo de
+ * la llave de quien organiza (`llave/topes-llave.ts`) y las altas (`rutas-altas.ts`, que lo vuelve a exportar).
+ */
+export const AJUSTE_PAUSA = "altas_pausadas";
 /** Los frenos en caliente: un número desde 1 es el tope; `0` lo saca y vuelve a valer el de la variable. */
 export const AJUSTES_BIENVENIDA_TOPE = { dia: "bienvenida_dia", hora: "bienvenida_hora", ip: "bienvenida_ip" } as const;
 /**
@@ -697,7 +708,12 @@ export function leerConfig(env: Partial<Env>): Config {
   const fondeo = (env.POLLAR_FONDEO ?? "").trim();
   const pollarFondeo: Fondeo | null = !enMainnet || fondeo === "" || fondeo === "inmediato" ? "inmediato" : fondeo === "diferido" ? "diferido" : null;
   const precios = leerPrecios((env.PRECIOS ?? "").trim() || PRECIOS_POR_DEFECTO);
-  const cuentaSorteadora = enMainnet ? cuentaG(env.CUENTA_SORTEADORA) : null;
+  // La llave de quien organiza. En testnet, con la llave prendida (solo la corrida local) y `SORTEO_SERVIDOR` en 1, el sorteo
+  // por el servicio existe también, con la sorteadora de la corrida (paquete D: el sorteo de un sello con la llave sale
+  // siempre por el servicio). Sin la llave, en testnet no hay sorteadora, como siempre.
+  const llave = leerConfigLlave(env);
+  const sorteoDeLlave = !enMainnet && llave.activa && env.SORTEO_SERVIDOR === "1";
+  const cuentaSorteadora = enMainnet || sorteoDeLlave ? cuentaG(env.CUENTA_SORTEADORA) : null;
   // La cuenta de cobros es propia: si repite la que paga las comisiones o la sorteadora, sus pagos se mezclarían con las
   // cargas de esas cuentas y una devolución saldría de la cuenta equivocada. No se toma, y se anota.
   const cobrosLeida = enMainnet ? cuentaG(env.CUENTA_COBROS) : null;
@@ -833,7 +849,7 @@ export function leerConfig(env: Partial<Env>): Config {
     apagadoPorVariable: env.APAGADO === "1",
     altas,
     altasPago,
-    sorteoServidor: pideSorteo && cuentaSorteadora !== null,
+    sorteoServidor: (pideSorteo || sorteoDeLlave) && cuentaSorteadora !== null,
     soloSellosDelPortero: altas && (env.SOLO_SELLOS_PORTERO ?? "").trim() !== "0",
     pollarAppId,
     pollarFondeo,
@@ -875,6 +891,7 @@ export function leerConfig(env: Partial<Env>): Config {
     correoBienvenida: pideCorreo && correoDe !== null,
     correoDe,
     faltaAltas,
+    llave,
   };
 }
 
@@ -949,4 +966,14 @@ export const ANTICIPO_GRATIS_MES_MS = 24 * 3_600_000;
  */
 export function instanteDelGratisMes(ms: number): number {
   return inicioDelMesQueVieneBolivia(ms) - ms < ANTICIPO_GRATIS_MES_MS ? ms + ANTICIPO_GRATIS_MES_MS : ms;
+}
+
+/**
+ * El mes del gratis por mes para el portero (`AAAA-MM`, de Bolivia, con el mismo reloj que el regalo) y cuántos ms faltan hasta
+ * que el portero cambie de mes. Es lo que dice el estado de los dos caminos (`/v1/alta/estado` y `/v1/llave/estado`): el sitio
+ * guarda lo que sabe del regalo con este mes y vuelve a preguntar cuando se cumple ese plazo, sin depender del reloj del aparato.
+ */
+export function mesDelGratis(ahora: number): { mes: string; faltaMs: number } {
+  const delMes = instanteDelGratisMes(ahora);
+  return { mes: mesBolivia(delMes), faltaMs: Math.max(0, inicioDelMesQueVieneBolivia(delMes) - ANTICIPO_GRATIS_MES_MS - ahora) };
 }

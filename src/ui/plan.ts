@@ -7,6 +7,7 @@ import { planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
 import { botonPrincipal, abrirDialogo, copiar, lineaDeEstado } from "./dialogo";
 import { con, fechaLarga } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { avisarError } from "../errores/aviso";
 
 /**
  * El plan del equipo: 5 USDC, 30 días, 50 monedas de regalo. Detrás de `VITE_PLAN_EQUIPO` (apagada por defecto).
@@ -80,7 +81,10 @@ export function abrirPlan(o: { address: string; vence?: number | null; onActivo?
     void activarPlan(base, o.address).then((r) => {
       ya.disabled = false;
       if (r === "apagado") estado.textContent = t("planApagado");
-      else if (!r) estado.textContent = t("planError");
+      else if (!r) {
+        estado.textContent = t("planError");
+        avisarError("planError", "pagar", undefined, estado);
+      }
       else if (r.activado && r.plan) {
         activo(r.plan.vence, r.plan.tx, r.monedas ?? 0);
         o.onActivo?.();

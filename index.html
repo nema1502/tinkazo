@@ -187,7 +187,9 @@
     <span class="kicker" data-i="confKicker">Por qué creerle</span>
     <h2 class="sec-t" data-i="confT">No hace falta creerme: cada paso se puede comprobar.</h2>
     <div class="cards3">
-      <article class="conf-unica"><span class="ico" aria-hidden="true">&#10003;</span><h3 data-i="conf1t">Cualquiera puede comprobarlo</h3><p data-i="conf1b">La lista se cierra antes de sortear y el ganador sale de un número que ni quien organiza ni Tinkazo pueden elegir. Desde un celular, cualquiera rehace el sorteo y le tiene que salir el mismo ganador.</p></article>
+      <article class="conf-unica"><span class="ico" aria-hidden="true">&#10003;</span><h3 data-i="conf1t">Cualquiera puede comprobarlo</h3><p data-i="conf1b">La lista se cierra antes de sortear y el ganador sale de un número que ni quien organiza ni Tinkazo pueden elegir. Desde un celular, cualquiera rehace el sorteo y le tiene que salir el mismo ganador.</p>
+        <!-- La misma firma de la primera pantalla, otra vez donde se explica por qué se puede confiar. docs/marca.md, "Dónde se usa". -->
+        <p class="built-on"><a class="built-on-link" href="https://stellar.org" target="_blank" rel="noopener"><span class="built-on-text" data-i="builtOn">Hecho con</span><img class="built-on-logo built-on-logo-light" src="/terceros/stellar/stellar-logo-negro-511x128.webp" width="80" height="20" alt="Stellar" loading="lazy" decoding="async" /><img class="built-on-logo built-on-logo-dark" src="/terceros/stellar/stellar-logo-blanco-511x128.webp" width="80" height="20" alt="Stellar" loading="lazy" decoding="async" /></a></p></article>
     </div>
     <figure class="conf-video">
       <video controls preload="none" poster="/videos/llamita-poster.jpg" width="640" height="360" playsinline>
@@ -450,6 +452,20 @@
       <!-- Si una lista pegada ya trae un número al lado de los nombres, se pregunta y no se toca nada hasta que
            la persona responde (src/participaciones.ts). Solo con la bandera de los modos nuevos o con ?modo=
            en la dirección (src/modos/bandera.ts). -->
+      <!-- Antes que esa pregunta, lo que la lista deja afuera, dicho antes de sellar (participants.ts, pintarCuidado): una sola
+           cosa por vez. La región está siempre, para que el lector de pantalla diga lo que aparece en ella. Con una lista
+           limpia no se ve nada. -->
+      <div id="lista-cuidado-voz" role="status">
+        <div class="part-pregunta" id="lista-cuidado" tabindex="-1" hidden>
+          <p id="lista-cuidado-texto"></p>
+          <div class="part-pregunta-btns">
+            <button class="mini" type="button" id="lista-cuidado-si" hidden></button>
+            <button class="mini" type="button" id="lista-cuidado-no" data-i="pegNo" hidden>No</button>
+            <button class="mini" type="button" id="lista-cuidado-ceros" hidden></button>
+            <button class="mini" type="button" id="lista-cuidado-deshacer" data-ico="volver" data-i="standDeshacer" hidden>Deshacer</button>
+          </div>
+        </div>
+      </div>
       <div class="part-pregunta" id="participaciones-aviso" style="display:none" role="status">
         <p id="part-pregunta-texto"></p>
         <div class="part-pregunta-btns">

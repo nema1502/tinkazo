@@ -7,6 +7,7 @@ import type { TxArmada } from "./envio-sdk";
 import { grifoApagado, grifoDisponible, hayAyudaDeFondos } from "../stellar/grifo";
 import { conAyudaDeFondos, conCuentaLista, conTope, dormirCancelable, esperarCuenta, esperarHasta } from "./reintento";
 import { sinGrabar } from "../ensayo-modo";
+import { avisarError } from "../errores/aviso";
 
 export type { IntentoDeSello, Resolucion } from "../stellar/envio";
 
@@ -821,6 +822,11 @@ const SIN_LA_FRASE_DE_GUARDAR = new Set(["premioGuardadoSorteo", "premioSinSaber
  * de ganadores dice si la red todavía admite menos de lo pedido (`errores.ts`).
  */
 export async function anchorErrorText(e: unknown, paso?: PasoDelError, ganadores?: number): Promise<string> {
+  return (await errorDelAncla(e, paso, ganadores)).texto;
+}
+
+/** El mensaje y su clave, de la misma decisión: con la clave se busca el código que la persona ve y que nos llega. */
+async function errorDelAncla(e: unknown, paso?: PasoDelError, ganadores?: number): Promise<{ texto: string; clave: string }> {
   const alGuardar = paso === "guardar";
   const sellado = alGuardar || paso === "sorteo";
   try {
@@ -831,7 +837,7 @@ export async function anchorErrorText(e: unknown, paso?: PasoDelError, ganadores
     // se invita a probar de nuevo. El conteo sigue diciendo `cofirmaDistinta`: las variantes son solo de lo que se lee.
     if (tipo === "cofirmaDistinta") {
       const base = t(sellado ? "errAnchor.cofirmaDistintaSorteo" : "errAnchor.cofirmaDistinta");
-      return `${base} ${t(/tinkazo-cofirma-distinta-tope/.test(textoDelError(e)) ? "cofirmaEscribinos" : "cofirmaOtraVez")}`;
+      return { texto: `${base} ${t(/tinkazo-cofirma-distinta-tope/.test(textoDelError(e)) ? "cofirmaEscribinos" : "cofirmaOtraVez")}`, clave: tipo };
     }
     // Con el sorteo ya sellado la frase cambia. Vale igual cuando el que no puede pagar es el portero (`porteroFondo`) que
     // cuando es el patrocinio de Pollar (`sponsorEmpty`, cuyo texto habla de "sellar" y al sortear confundía).
@@ -848,7 +854,7 @@ export async function anchorErrorText(e: unknown, paso?: PasoDelError, ganadores
     const clave = "errAnchor." + tipo;
     let texto = t(clave);
     // Sin una causa que decir, al guardar alcanza con la frase de Mis sorteos, que ya dice que el ganador no cambia.
-    if (!texto || texto === clave || (alGuardar && tipo === "unknown")) return t(alGuardar ? "grabNoSePudo" : "errAnchor.unknown");
+    if (!texto || texto === clave || (alGuardar && tipo === "unknown")) return { texto: t(alGuardar ? "grabNoSePudo" : "errAnchor.unknown"), clave: tipo };
     // El cupo dice cuándo vuelve; si el día no es uno que se pueda decir, "primero del mes que viene".
     if (esNoDelPortero(e) && texto.includes("{fecha}")) {
       const { fechaOCercana } = await import("../stellar/patrocinador");
@@ -857,9 +863,9 @@ export async function anchorErrorText(e: unknown, paso?: PasoDelError, ganadores
     const dicho = texto.split("{fecha}").join(t("errAnchor.cupoPronto")).split("{tope}").join(String(TOPE_DE_LOS_CONTRATOS_VIEJOS));
     // Con el sorteo sin guardar, no se pierde: queda en Mis sorteos para guardarlo después (el del tope del mes ya lo dice).
     const entero = tipo === "porteroFondoSorteo" ? `${dicho} ${t("sorteoMasTarde")}` : dicho;
-    return alGuardar && !SIN_LA_FRASE_DE_GUARDAR.has(tipo) ? `${t("grabFaltaGuardar")} ${entero}` : entero;
+    return { texto: alGuardar && !SIN_LA_FRASE_DE_GUARDAR.has(tipo) ? `${t("grabFaltaGuardar")} ${entero}` : entero, clave: tipo };
   } catch {
-    return alGuardar ? `${t("grabFaltaGuardar")} ${sinConexion()}` : sinConexion();
+    return { texto: alGuardar ? `${t("grabFaltaGuardar")} ${sinConexion()}` : sinConexion(), clave: "unknown" };
   }
 }
 
@@ -907,6 +913,8 @@ export async function escribirError(status: HTMLElement, e: unknown, paso: PasoD
     limpiarDetalle(status.id);
     status.textContent = await anchorErrorText(e, paso, ganadores);
   }
+  // Nada espera al aviso: se arma aparte, y si no sale no pasa nada.
+  void errorDelAncla(e, paso, ganadores).then(({ clave }) => avisarError(clave, paso === "sello" ? "sellar" : "sortear", e, status));
 }
 
 /**

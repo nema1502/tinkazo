@@ -95,6 +95,18 @@ const PRENDIDOS_MAX = 10;
  */
 export const prendidosLimpios = (prendidos) => (Array.isArray(prendidos) ? prendidos.map((p) => textoLimpio(p)).sort().slice(0, PRENDIDOS_MAX) : []);
 
+/** Por qué la renta de las cuentas de la llave puede estar apagada, como lo dice su bloque (`passkey.renta.apagada`). */
+const MOTIVOS_RENTA_APAGADA = new Map([
+  ["tabla", "sin su tabla"],
+  ["tablas", "sin las tablas o las columnas de la llave"],
+  ["error", "su resumen no se pudo leer"],
+  ["sin-cuenta", "sin la cuenta de la renta en la configuración"],
+  ["cuenta-inexistente", "la cuenta de la renta no está en la red: hay que crearla con su reserva"],
+  ["sin-patrocinadora", "sin la cuenta patrocinadora"],
+  ["sin-firmante", "sin la llave del Worker"],
+  ["firmante-renta", "la semilla de la cuenta de la renta no se pudo leer"],
+]);
+
 /** Cómo se dice cada tramo de firmas, con palabras: el registro es público y no lleva cifras. */
 const TEXTO_FIRMAS = new Map([
   [TRAMOS_SIN_EXPLICAR[0], "hay firmas de cuentas de Google sin explicar en el último día, por encima del tope: alguien firma por fuera del sitio"],
@@ -161,6 +173,24 @@ export function revisarPortero(e) {
   if (e.devolucionesAMano === true) {
     hay("devoluciones-a-mano", "la tabla del tope de cada sorteo no se pudo crear: los sellos que entran tarde ya no se devuelven solos y quedan anotados para devolverlos a mano");
   }
+  // La renta de las cuentas de la llave, solo con la llave prendida (cuando el estado trae el bloque `passkey`): apagada (con su
+  // motivo), cuentas que no pudo pagar por falta de bolsa o de su cuenta en la red, o un día entero sin mirar bien ninguna de las
+  // cuentas que mantiene (salvo con la llave en pausa, que la frena a propósito). Así nunca queda apagada en silencio. Sin el
+  // bloque, nada.
+  const pk = e.passkey;
+  if (pk && typeof pk === "object") {
+    const r = pk.renta;
+    if (!r || typeof r !== "object") hay("renta-sin-leer", "no se pudo leer la renta de las cuentas de la llave: nadie confirma que se mantengan vivas");
+    else if (typeof r.apagada === "string") {
+      const motivo = MOTIVOS_RENTA_APAGADA.has(r.apagada) ? r.apagada : "otro";
+      hay(`renta-apagada:${motivo}`, `la renta de las cuentas de la llave está apagada (${MOTIVOS_RENTA_APAGADA.get(motivo) ?? "por un motivo desconocido"}): nadie mantiene vivas las cuentas`);
+    } else {
+      if ((esNumero(r.sinBolsa) && r.sinBolsa > 0) || (esNumero(r.sinCuentaEnLaRed) && r.sinCuentaEnLaRed > 0))
+        hay("renta-sin-pagar", "la renta tiene cuentas de la llave que no pudo pagar, sin lugar en su bolsa o sin su cuenta en la red: esperan para extenderse o restaurarse");
+      if (pk.pausa !== true && esNumero(r.mantenidas) && r.mantenidas > 0 && esNumero(r.miradas24h) && r.miradas24h === 0)
+        hay("renta-sin-mirar", "la renta no miró bien ninguna de las cuentas de la llave que mantiene en el último día: puede estar trabada");
+    }
+  }
   return { problemas, claves };
 }
 
@@ -223,6 +253,7 @@ export function grupoDeClave(clave) {
   if (clave.startsWith("patrocinadora-")) return "patrocinadora";
   if (clave.startsWith("firmas-")) return "firmas";
   if (clave.startsWith("patrocinio-")) return "patrocinio";
+  if (clave.startsWith("renta-")) return "renta";
   return clave.split(":")[0];
 }
 

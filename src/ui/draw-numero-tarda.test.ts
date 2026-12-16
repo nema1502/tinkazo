@@ -26,7 +26,10 @@ const h = vi.hoisted(() => ({
   juego: vi.fn(),
   verError: vi.fn(),
   drawOnChain: vi.fn(),
+  avisarError: vi.fn(),
 }));
+
+vi.mock("../errores/aviso", () => ({ avisarError: h.avisarError }));
 
 vi.mock("./anchor", () => ({
   cuentaPatrocinada: async () => true,
@@ -111,6 +114,7 @@ beforeEach(() => {
   h.verifica = true;
   h.juego.mockReset();
   h.verError.mockReset();
+  h.avisarError.mockReset();
   h.drawOnChain.mockReset().mockReturnValue(new Promise(() => undefined));
   Element.prototype.scrollIntoView = () => undefined;
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
@@ -173,7 +177,10 @@ describe("el número del sorteo que tarda", () => {
     await vi.advanceTimersByTimeAsync(AVISO_DEL_NUMERO_MS - 20_000);
     expect(estado().textContent).toBe(T.es.drandSigo);
     expect(boton().disabled).toBe(true);
+    // Mientras sigue solo no es un error: el código sale, y nos llega, recién cuando la espera se hizo larga.
+    expect(h.avisarError).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.avisarError.mock.calls).toEqual([["drandDown", "sortear", undefined, estado()]]);
     expect(estado().textContent).toBe(T.es.drandDown);
     expect(estado().className).toMatch(/\bbad\b/);
     expect(boton().disabled).toBe(false);

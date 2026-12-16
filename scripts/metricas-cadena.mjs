@@ -28,6 +28,13 @@
  *       [--desde-crudos carpeta] recalcula sin red, de los crudos guardados por una corrida anterior
  *       [--sin-escribir]        solo imprime
  *       [--concurrencia N]      pedidos a Horizon a la vez (4)
+ *       [--costos]              en vez de los totales, genera lo que costó cada sorteo y por qué camino salió,
+ *                               solo desde Horizon y el RPC (sin el índice de terceros, que ya cobra en la red
+ *                               principal): docs/metricas/costos-<red>.json. Ver docs/metricas/README.md
+ *       [--archivo-costos ruta] dónde escribir ese archivo. Con una comprobación en mal no se pisa: sale con 1 y escribe al
+ *                               lado, con .fallido.json. --costos pide --red explícita y rechaza --desde-crudos, --crudos,
+ *                               --totales y --concurrencia, que no usa. El corte reproducible (--hasta-ledger) solo vale
+ *                               mientras no haya sellos nuevos: el next_id de hoy no cuadra con los sellos de un día anterior
  *
  * Sale con 1 si una comprobación falla (huecos en los números de sorteo, un total que no
  * cuadra con `next_id`, un evento que no coincide con su transacción).
@@ -55,6 +62,8 @@ import {
   mezclarFuentes,
   datosDesde,
 } from "./lib/metricas-cadena.mjs";
+import { configDeUnaRed } from "./lib/caminos.mjs";
+import { destinoDelArchivoDeCostos, generarCostos } from "./lib/costos-cadena.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -104,7 +113,10 @@ async function enParalelo(items, n, hacer) {
   await Promise.all(trabajadores);
 }
 
-function argumentos(argv) {
+/** Lo que `--costos` no usa: lo rechaza en vez de ignorarlo, para que nadie crea que cambió algo. */
+const BANDERAS_QUE_COSTOS_IGNORA = ["--desde-crudos", "--crudos", "--totales", "--concurrencia"];
+
+export function argumentos(argv) {
   const a = { red: "testnet", concurrencia: 4, escribir: true };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
@@ -116,9 +128,18 @@ function argumentos(argv) {
     else if (k === "--desde-crudos") a.desdeCrudos = v();
     else if (k === "--concurrencia") a.concurrencia = Number(v());
     else if (k === "--sin-escribir") a.escribir = false;
+    else if (k === "--costos") a.costos = true;
+    else if (k === "--archivo-costos") a.archivoCostos = v();
     else throw new Error(`argumento desconocido: ${k}`);
   }
   if (!REDES[a.red]) throw new Error(`red desconocida: ${a.red}`);
+  if (a.costos) {
+    const ignoradas = BANDERAS_QUE_COSTOS_IGNORA.filter((b) => argv.includes(b));
+    if (ignoradas.length) throw new Error(`--costos no usa ${ignoradas.join(", ")}: se quita`);
+    if (!argv.includes("--red")) throw new Error("--costos pide la red de forma explícita: --red mainnet o --red testnet");
+  } else if (a.archivoCostos) {
+    throw new Error("--archivo-costos solo va con --costos");
+  }
   return a;
 }
 
@@ -142,6 +163,36 @@ async function principal() {
     process.exit(2);
   }
   const log = (...x) => console.error(...x);
+
+  if (a.costos) {
+    const caminos = leerJson(join(RAIZ, "docs/metricas/caminos.json"));
+    const { archivo, ok } = await generarCostos({
+      contratos,
+      config: configDeUnaRed(caminos, a.red),
+      red: { ...red, nombre: a.red },
+      hastaLedger: a.hastaLedger ?? null,
+      log,
+    });
+    console.log(archivo.comprobaciones.detalle.join("\n"));
+    for (const [camino, m] of Object.entries(archivo.porCamino)) {
+      console.log(`  ${camino}: ${m.sorteos} sorteos`);
+      for (const [quien, g] of Object.entries(m.regimenes)) {
+        if (g.sorteos) console.log(`    sorteo por ${quien}: ${g.sorteos} sorteos, comisión del sello ${g.medianaComisionSelloStroops} stroops, del sorteo ${g.medianaComisionSorteoStroops ?? "sin datos"}, créditos ${g.medianaCreditos ?? "sin datos"}`);
+      }
+    }
+    if (a.escribir) {
+      // Con una comprobación en mal, el archivo bueno que ya está versionado no se pisa: lo que salió va al lado, con .fallido.
+      const pedida = resolve(a.archivoCostos ?? join(RAIZ, "docs/metricas", `costos-${a.red}.json`));
+      const salida = destinoDelArchivoDeCostos(pedida, ok);
+      escribirJson(salida, archivo);
+      log(ok ? `Costos: ${salida}` : `Costos con una comprobación en mal, guardados aparte para mirarlos: ${salida}. El archivo ${pedida} no se tocó.`);
+    }
+    if (!ok) {
+      console.error("\nUna comprobación falló: los números no se pueden dar por buenos.");
+      process.exit(1);
+    }
+    return;
+  }
 
   let registrosEventos;
   let transacciones;

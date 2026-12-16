@@ -62,7 +62,7 @@
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
 import type { PedidoDeOrganizadora } from "./acceso-organizadora";
-import { type Altas, type CausaRegalo, huella, normalizar, SECRETO_MINIMO } from "./altas";
+import { type Altas, type CausaRegalo, type CorreoDelRegalo, huella, normalizar, SECRETO_MINIMO } from "./altas";
 import { type AltasPorPremio, type PedidoDeAltaPorPremio, cercaDelTope } from "./altas-premio";
 import {
   AJUSTE_VENTA_PAUSADA,
@@ -82,9 +82,9 @@ import { AVISOS_POR_COMPRA, COMPRAS_POR_PERSONA_DIA, type ComprasQr, FIRMAS_POR_
 import {
   AJUSTE_BIENVENIDA_CERRADA,
   AJUSTE_GRATIS_MES_TOPE,
+  AJUSTE_PAUSA,
   AJUSTE_RESERVA_REGALO,
   AJUSTES_BIENVENIDA_TOPE,
-  ANTICIPO_GRATIS_MES_MS,
   type Config,
   DIA_MS,
   type Producto,
@@ -96,9 +96,7 @@ import {
   UNIDAD_MINIMO,
   UNIDAD_PASO,
   grupoDeIp,
-  inicioDelMesQueVieneBolivia,
-  instanteDelGratisMes,
-  mesBolivia,
+  mesDelGratis,
   unidadDe,
 } from "./config";
 import { type Cupos, type FilaAlta, type Quedan } from "./cupos";
@@ -107,6 +105,7 @@ import { PUESTO_MAXIMO } from "./pagos-lista";
 import { pagosPrendidos } from "./pagos-servicio";
 import { AJUSTE_ALTAS_PREMIO_DIA, AJUSTES_DE_PAUSA, type UsoDePagos, topeEnCaliente } from "./pagos-uso";
 import { type Creditos, type MemoriaCreditos, type Pollar, type Sesion, formaDeToken } from "./pollar";
+import { TurnoDeFichas } from "./fichas-proveedor";
 import { type PorIp, cupoPorHora } from "./por-ip";
 import { ErrorDeRed, type Red } from "./red";
 import type { Respuesta } from "./servicio";
@@ -116,6 +115,29 @@ import { VENTANA_CUENTAS_MINUTOS } from "./lectura-cuentas";
 
 /** Códigos fallidos por persona y por hora. Pasado esto, 429 hasta que pase la hora. */
 export const FALLIDOS_POR_USUARIO_HORA = 5;
+/**
+ * Con la llave de quien organiza prendida: cuánto se recuerda lo que se supo del correo de una persona para su primer regalo
+ * (su huella, o que no tiene correo; nunca el correo), así quien vuelve a pedir el regalo no hace pedir otra ficha.
+ */
+export const MEMORIA_CORREO_REGALO_MS = 5 * 60_000;
+/**
+ * Cuánto se recuerda que el correo de una persona ya tuvo su regalo por otro camino (la llave, u otra persona del proveedor): es
+ * para siempre, así que ni se vuelve a pedir su ficha ni `/v1/alta/estado` se lo vuelve a ofrecer mientras se recuerde.
+ */
+export const MEMORIA_OTRO_CAMINO_MS = 24 * 3_600_000;
+/** Cuántas personas recuerda esa memoria como mucho: pasado esto, olvida la más vieja. */
+export const MAX_CORREOS_REGALO = 2_000;
+
+/** Guarda `valor` al final de `mapa` (lo más nuevo); si ya tiene `max`, antes saca lo más viejo (lo primero que entró). */
+export function recordarConTope<K, V>(mapa: Map<K, V>, clave: K, valor: V, max: number): void {
+  mapa.delete(clave);
+  while (mapa.size >= max) {
+    const masVieja = mapa.keys().next();
+    if (masVieja.done) break;
+    mapa.delete(masVieja.value);
+  }
+  mapa.set(clave, valor);
+}
 /**
  * Códigos fallidos por dirección y por hora (en un evento casi todos salen por la misma). Los suma solo un código que no
  * vale en `/v1/alta/cupon`, y frena solo el canje: `/v1/alta/estado` no adivina nada y nunca se traba por dirección.
@@ -141,8 +163,8 @@ export const PISO_BASE = 300;
  * afuera a las pocas personas. Se cuenta a `CREDITOS_POR_ALTA` cada una: con `CREDITOS_POR_ALTA` en "0" no guarda nada.
  */
 export const ALTAS_PREMIO_GUARDADAS = 10;
-/** El ajuste con el que se pausan las altas a mano (`"1"`). */
-export const AJUSTE_PAUSA = "altas_pausadas";
+/** El ajuste con el que se pausan las altas a mano (`"1"`): vive en `config.ts`, con los del regalo. */
+export { AJUSTE_PAUSA };
 /** El ajuste donde vive el último saldo de créditos leído, para que sobreviva a un reinicio del objeto. */
 export const AJUSTE_CREDITOS = "creditos_ultimo";
 /** Cada cuánto se le puede pedir a Pollar que abra la cuenta de una misma persona (`/v1/alta/abrir`). */
@@ -299,6 +321,19 @@ export interface DependenciasAltas {
    * existe con la venta por unidad. No cambia la respuesta y lo que lance se ataja.
    */
   alCrearOrden?: () => void;
+  /**
+   * La huella del correo de una persona (`llave/personas.ts`, con `CORREO_SECRETO_V1`), para que el regalo sea uno por correo
+   * entre este camino y el de la llave. Solo existe con la llave prendida y sus tablas: sin esto, `/v1/alta/gratis` es la de
+   * siempre y ni pide la ficha.
+   */
+  huellaDeCorreo?: (correo: string) => Promise<string | null>;
+  /** El turno de las fichas del proveedor, compartido con el relleno y el conciliador de las huellas. Sin esto, uno propio. */
+  turnoDeFichas?: TurnoDeFichas;
+  /**
+   * Se llama cada vez que `/v1/alta/gratis` da un regalo pendiente de conciliar (con la llave prendida, sin la ficha leída), para
+   * que el objeto pida la alarma del conciliador de fondo. No cambia la respuesta y lo que lance se ataja.
+   */
+  alPendiente?: () => void;
 }
 
 /** Las rutas de la compra con QR (`/v1/compra/empezar`, `/v1/compra/cargar` y `/v1/compra/anular`). */
@@ -382,9 +417,22 @@ export class PuertaAltas {
   private readonly regalosPorConexion = new Map<string, { desde: number; n: number }>();
   /** Las causas por las que el regalo ya no pasó hoy (UTC), para anotarlo una sola vez por día y por causa. */
   private readonly regaloLlenoAnotado = new Set<string>();
+  /**
+   * Con la llave prendida, lo que se supo hace poco del correo de cada persona para su primer regalo (`MEMORIA_CORREO_REGALO_MS`):
+   * su huella o que no tiene correo, nunca el correo. En el orden en que se supo: lo más viejo sale primero.
+   */
+  private readonly correosDelRegalo = new Map<string, { hasta: number; correo: CorreoDelRegalo }>();
+  /** Lo del correo de cada persona que se está leyendo ahora (ficha y huella): se comparte hasta que queda en la memoria. */
+  private readonly correosEnVuelo = new Map<string, Promise<CorreoDelRegalo>>();
+  /**
+   * El turno de las fichas del proveedor (`fichas-proveedor.ts`): la ficha en vuelo de cada persona, el tope de fichas en vuelo
+   * y la pausa tras una que el proveedor no pudo dar. El objeto lo comparte con el relleno de las huellas.
+   */
+  private readonly turnoDeFichas: TurnoDeFichas;
 
   constructor(private readonly d: DependenciasAltas) {
     this.reloj = d.reloj ?? (() => Date.now());
+    this.turnoDeFichas = d.turnoDeFichas ?? new TurnoDeFichas(this.reloj);
     this.registrar = d.registrar ?? (() => {});
     this.porUsuario = new Intentos(FALLIDOS_POR_USUARIO_HORA, this.reloj);
     this.codigosPorIp = new Intentos(FALLIDOS_POR_IP_HORA, this.reloj);
@@ -418,7 +466,8 @@ export class PuertaAltas {
       if (trabada !== null) return { ok: false, r: r(429, { motivo: "intentos", reintentarEn: trabada }) };
     }
     const s = await pollar.verificar(token);
-    if (s.ok && !s.usuario.startsWith("cuenta:")) return { ok: true, s };
+    // Ni `cuenta:` (las altas a mano) ni `v1:` (las personas de la llave): un usuario del proveedor nunca es uno de esos.
+    if (s.ok && !s.usuario.startsWith("cuenta:") && !s.usuario.startsWith("v1:")) return { ok: true, s };
     if (s.ok || s.motivo === "pollar") return { ok: false, r: r(502, { motivo: "pollar" }) };
     if (!conocida) this.tokensPorIp.fallo(grupo);
     return { ok: false, r: s.motivo === "otra-app" ? r(403, { motivo: "otra-app" }) : r(401, { motivo: "sesion" }) };
@@ -814,18 +863,8 @@ export class PuertaAltas {
       ...(conCompra ? { compraQr: this.compraQrDe(usuario, cuenta, creditos, ahora) } : {}),
       bienvenida: this.bienvenidaDe(usuario, cuenta, grupoDeIp(p.ip), creditosRegalo, ahora),
       // El mes del gratis por mes con el reloj del portero, solo prendido: el sitio no depende del reloj del aparato.
-      ...(this.d.cfg.gratisMes ? { gratisMes: this.mesDelGratis(ahora) } : {}),
+      ...(this.d.cfg.gratisMes ? { gratisMes: mesDelGratis(ahora) } : {}),
     });
-  }
-
-  /**
-   * El mes del gratis por mes para el portero (`AAAA-MM`, de Bolivia, con el mismo reloj que el regalo) y cuántos ms faltan
-   * hasta que el portero cambie de mes. El sitio guarda lo que sabe del regalo con este mes y vuelve a preguntar cuando se cumple
-   * ese plazo.
-   */
-  private mesDelGratis(ahora: number): { mes: string; faltaMs: number } {
-    const delMes = instanteDelGratisMes(ahora);
-    return { mes: mesBolivia(delMes), faltaMs: Math.max(0, inicioDelMesQueVieneBolivia(delMes) - ANTICIPO_GRATIS_MES_MS - ahora) };
   }
 
   // ---------- la bienvenida ----------
@@ -935,10 +974,81 @@ export class PuertaAltas {
     if (!this.regaloAbierto() || this.d.cupos.ajuste(AJUSTE_PAUSA) === "1") return vista("llena");
     // Una renovación sin un alta donde ir (`/gratis` daría `lleno` con `sin-alta`): no se ofrece.
     if (renovado && this.d.altas.renovacionSinAlta(usuario, cuenta)) return vista("llena");
+    // Con la llave prendida, los de cada mes de quien empezó con la llave salen solo por la llave: acá no se ofrecen.
+    if (renovado && this.d.huellaDeCorreo !== undefined && this.d.altas.renuevaConLaLlave(usuario)) return vista("llena");
+    // Con la llave prendida, un primer regalo cuyo correo ya se sabe que lo tuvo por otro camino nunca va a salir: no se ofrece.
+    if (!renovado && this.otroCaminoSabido(usuario, ahora)) return vista("llena");
     // Una renovación nunca crea un alta (`Altas.darBienvenida`): no suma su costo.
     const costoAlta = renovado || this.altaQueVale(usuario, cuenta) ? 0 : this.d.cfg.creditosPorAlta;
     const freno = this.frenoDelRegalo(creditos, grupo, ahora, costoAlta, renovado);
     return vista(freno === null ? "lista" : "llena");
+  }
+
+  /**
+   * Si el primer regalo saldría ahora, por lo que se mira sin esperas (`frenoDelRegalo`: cerrado, la pausa a mano, los frenos
+   * por día, hora y conexión, el piso y el margen), con el mismo costo que mira la jugada que escribe (`regalar`, sin sumar el
+   * alta que nacería). Nunca más estricto que esa jugada: si dice que no, la jugada frena por lo mismo y con su causa; si dice
+   * que sí y después la jugada frena (el alta que nace la cuenta el piso), también con su causa real. Síncrono.
+   */
+  private regaloSaldria(grupo: string, creditos: Creditos): boolean {
+    return this.frenoDelRegalo(creditos, grupo, this.reloj(), 0) === null;
+  }
+
+  /**
+   * Lo que se sabe del correo de la persona para su primer regalo, con la llave prendida (`huellaDeCorreo` en las dependencias):
+   * su huella; `sin-correo` si su ficha no tiene un correo que leer (sin su fila, con dos o sin correo con forma de correo); o
+   * `pendiente` si ahora no se pudo leer sin esperar (429, lenta, 5xx, otra respuesta o algo que falló acá). Lo que se supo se
+   * recuerda unos minutos por persona (`correosDelRegalo`). La ficha la da el turno compartido (`TurnoDeFichas`): la de una
+   * persona en vuelo se comparte; si ahora el turno no tiene lugar para una alta (la pausa tras una que el proveedor no pudo
+   * dar, el tope de fichas en vuelo o el del minuto), `pendiente` enseguida, sin pedir nada ni esperar un lugar. El correo no
+   * sale de acá: se recuerda la huella. Nunca lanza.
+   */
+  private correoDelRegalo(usuario: string): Promise<CorreoDelRegalo> {
+    const sabido = this.correosDelRegalo.get(usuario);
+    if (sabido && sabido.hasta > this.reloj()) return Promise.resolve(sabido.correo);
+    // Lo de una persona que ya se está leyendo se comparte, hasta que queda en la memoria: dos pedidos a la vez, una ficha.
+    const enCurso = this.correosEnVuelo.get(usuario);
+    if (enCurso) return enCurso;
+    const lectura = this.leerCorreoDelRegalo(usuario).finally(() => this.correosEnVuelo.delete(usuario));
+    this.correosEnVuelo.set(usuario, lectura);
+    return lectura;
+  }
+
+  /** Lee la ficha por el turno, calcula la huella y la deja en la memoria antes de terminar. Nunca lanza. */
+  private async leerCorreoDelRegalo(usuario: string): Promise<CorreoDelRegalo> {
+    const huellaDe = this.d.huellaDeCorreo;
+    const pollar = this.d.pollar;
+    if (!huellaDe || !pollar) return "pendiente";
+    const enVuelo = this.turnoDeFichas.ficha(usuario, () => pollar.fichaDelRegalo(usuario, "regalo-huella"), "alta");
+    if (!enVuelo) return "pendiente";
+    let correo: CorreoDelRegalo;
+    try {
+      const f = await enVuelo;
+      if (!f.ok) correo = f.falla === "definitiva" ? "sin-correo" : "pendiente";
+      else {
+        const h = await huellaDe(f.correo);
+        correo = h === null ? "sin-correo" : { huella: h };
+      }
+    } catch (e) {
+      this.registrar("error-interno", { donde: "regalo-huella", error: e instanceof Error ? e.name : "desconocido" });
+      return "pendiente";
+    }
+    if (correo !== "pendiente") this.recordarCorreoDelRegalo(usuario, correo, this.reloj());
+    return correo;
+  }
+
+  private recordarCorreoDelRegalo(usuario: string, correo: CorreoDelRegalo, ahora: number, vida = MEMORIA_CORREO_REGALO_MS): void {
+    recordarConTope(this.correosDelRegalo, usuario, { hasta: ahora + vida, correo }, MAX_CORREOS_REGALO);
+  }
+
+  /**
+   * Si ya se sabe que el correo de esta persona tuvo su regalo por otro camino: su huella está en la memoria (de una ficha leída
+   * para ella) y `regalos_unicos` dice que ese correo ya lo tuvo, por la llave o con otra persona. Sin su huella en la memoria
+   * no se sabe, y nunca se pide una ficha solo para esto. Solo lee.
+   */
+  private otroCaminoSabido(usuario: string, ahora: number): boolean {
+    const sabido = this.correosDelRegalo.get(usuario);
+    return !!sabido && sabido.hasta > ahora && typeof sabido.correo === "object" && this.d.altas.huellaDeOtro(sabido.correo.huella, usuario);
   }
 
   /** Le avisa al objeto que se dio un regalo, para el correo de bienvenida. Lo que lance queda anotado y la respuesta sigue igual. */
@@ -947,6 +1057,15 @@ export class PuertaAltas {
       this.d.alRegalar?.();
     } catch (e) {
       this.registrar("error-interno", { donde: "al-regalar", error: e instanceof Error ? e.name : "desconocido" });
+    }
+  }
+
+  /** Le avisa al objeto que quedó un regalo pendiente de conciliar. Lo que lance queda anotado y la respuesta sigue igual. */
+  private avisarPendiente(): void {
+    try {
+      this.d.alPendiente?.();
+    } catch (e) {
+      this.registrar("error-interno", { donde: "al-pendiente", error: e instanceof Error ? e.name : "desconocido" });
     }
   }
 
@@ -980,11 +1099,19 @@ export class PuertaAltas {
     const cuenta = c.cuenta;
     const abierta = await this.abierta(cuenta, suya ?? (cuenta ? this.d.cupos.altaDe(`cuenta:${cuenta}`) : null));
     // El saldo se lee antes (con su memoria de 60 s); si ya recibió el regalo, ni se mira.
+    // Una sola hora para todo lo que decide el mes, tomada antes de la primera decisión (como en `/v1/alta/estado`).
     const ahora = this.reloj();
-    const creditos = this.yaLoRecibio(usuario, ahora) ? ({ ok: false } as const) : await (this.d.pollar as Pollar).creditos();
+    const yaLoTiene = this.yaLoRecibio(usuario, ahora);
+    const creditos = yaLoTiene ? ({ ok: false } as const) : await (this.d.pollar as Pollar).creditos();
+    const grupo = grupoDeIp(p.ip);
+    // Con la llave prendida, lo que se sabe del correo de un primer regalo, también antes: así el regalo es uno por correo entre
+    // los dos caminos. La ficha se pide solo si el regalo saldría ahora (los frenos baratos primero); si no, no hay ninguna
+    // espera entre esta mirada y la jugada que escribe, que frena por lo mismo. Sin la ficha leída (sin lugar en el turno o una
+    // ficha que no se pudo leer), el regalo sale igual, como sin la llave, y queda pendiente de conciliar.
+    const primero = !yaLoTiene && !this.esRenovacion(usuario) && this.d.huellaDeCorreo !== undefined;
+    const correo: CorreoDelRegalo | undefined = !primero ? undefined : this.regaloSaldria(grupo, creditos) ? await this.correoDelRegalo(usuario) : "pendiente";
 
     // Desde acá, sin await, con la misma hora de arriba: mirar los frenos y el piso, activar y regalar es una sola jugada.
-    const grupo = grupoDeIp(p.ip);
     const { cfg } = this.d;
     // Activar sin cupón pide su alta por encima del piso (que cuenta los sorteos sin usar y las altas sin abrir de quienes
     // ya están a `CREDITOS_POR_SORTEO` y `CREDITOS_POR_ALTA`), más el lugar de unas pocas altas de premio que todavía no se
@@ -1002,6 +1129,8 @@ export class PuertaAltas {
         mensual: cfg.gratisMes,
         activar: () => this.pausa(creditos, cfg.creditosPorAlta, ahora, reserva) === null,
         regalar: ({ renovado }) => this.frenoDelRegalo(creditos, grupo, ahora, 0, renovado),
+        ...(correo === undefined ? {} : { correo }),
+        conLlave: this.d.huellaDeCorreo !== undefined,
       },
       ahora,
     );
@@ -1014,7 +1143,17 @@ export class PuertaAltas {
     // El freno por conexión y el correo de bienvenida cuentan solo personas nuevas: una renovación del mes no los toca.
     if (res.regalo === "dado" && !res.renovado) this.contarRegaloDeConexion(grupo, ahora);
     if (res.regalo === "dado" && !res.renovado) this.avisarRegalo();
+    // Un regalo que salió sin huella porque su ficha no tiene correo: es el límite del diseño, y queda anotado.
+    if (res.regalo === "dado" && correo === "sin-correo") this.registrar("regalo-sin-huella", { motivo: "sin-correo" });
+    // Uno que salió sin la ficha leída: queda pendiente y lo concilia el conciliador de fondo, que el objeto pone en marcha.
+    if (res.regalo === "dado" && correo === "pendiente") {
+      this.registrar("regalo-pendiente", { motivo: "sin-ficha" });
+      this.avisarPendiente();
+    }
     if (res.causa) this.anotarRegaloLleno(res.causa, ahora);
+    // Su correo ya tuvo el regalo por otro camino: se recuerda más tiempo (es para siempre), así no se pide otra ficha para ella y
+    // el estado ya no se lo ofrece.
+    if (res.causa === "otro-camino" && typeof correo === "object") this.recordarCorreoDelRegalo(usuario, correo, ahora, MEMORIA_OTRO_CAMINO_MS);
     const alta = this.altaQueVale(usuario, cuenta);
     if (abierta && alta) this.d.cupos.marcarAbierta(alta.usuario, ahora);
     // Cuando se activó o se regaló algo, solo cifras: ni la persona ni la cuenta.

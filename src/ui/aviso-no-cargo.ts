@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { avisarError } from "../errores/aviso";
 
 /**
  * El paso «Dejá tu cuenta lista» no se pudo bajar (el wifi de un evento cortó justo esa descarga). Sin esto, en modo
@@ -101,6 +102,7 @@ export function avisarQueNoCargo(recargar: () => void = () => location.reload())
   otraVez.addEventListener("click", () => recargar());
   conCerrar(el, t("clNoCargo"), [otraVez]);
   document.body.append(el);
+  avisarError("clNoCargo", "cuenta", undefined, el.querySelector("p") ?? el);
 }
 
 /**

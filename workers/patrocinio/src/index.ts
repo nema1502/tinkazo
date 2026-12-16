@@ -50,6 +50,15 @@
  *   POST /v1/admin/ventas/pausar | reanudar   POST /v1/admin/compras/cerrar (con ADMIN_TOKEN)
  *   POST /v1/admin/pagos/pausar | reanudar {"forma"}   POST /v1/admin/pagos/tope   (con ADMIN_TOKEN, también con los pagos apagados)
  *
+ * La llave de quien organiza (`llave/`), solo con `cfg.llave.activa` (apagada, 404 como cualquier ruta que no existe):
+ *   POST /v1/llave/desafio | entrar | regalo | crear | perdida | cerrar-sesiones | sellar   GET /v1/llave/estado | sello
+ *   (contrato: `src/llave/contrato-portero.ts`). El sorteo de un sello con la llave sale siempre por `/v1/sorteo`, que en testnet
+ *   existe solo con la llave prendida (la corrida local).
+ * Con la clave de administración y solo en mainnet, aunque la llave esté apagada:
+ *   POST /v1/admin/regalos/huellas {despues, cuantos}   la huella del correo de los regalos de antes (`llave/relleno-huellas.ts`)
+ * Con la clave de administración, solo en mainnet y solo con la llave prendida:
+ *   POST /v1/admin/llave/devolver {hash, ref}   devuelve un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`)
+ *
  * Solo en mainnet con ALTAS=1 y CORREO_BIENVENIDA=1 (nace en 0): el correo de bienvenida, unos 20 minutos después del regalo,
  * desde la alarma y después de los sellos y los pagos (`correo-envios.ts`). La dirección se lee de la ficha y no se guarda.
  *
@@ -68,7 +77,7 @@ import { registrador } from "./registrador";
 import { Cobros, type Conversion, LectorDeCobros, VIGILAR_DESPUES_MS, VigilanteDeCobros } from "./cobros";
 import { ComprasQr } from "./compras";
 import { AJUSTE_CORREO_CERRADO, AJUSTE_CORREO_DIA, type Config, type Env, leerConfig, unidadDe } from "./config";
-import { esEnlaceDeCorreo, mensajeroDeCloudflare } from "./correo-bienvenida";
+import { esCorreo, esEnlaceDeCorreo, mensajeroDeCloudflare } from "./correo-bienvenida";
 import { EnviosDeBienvenida } from "./correo-envios";
 import { Cupos, type Sql } from "./cupos";
 import { cors, json, origenPermitido } from "./http";
@@ -81,9 +90,30 @@ import { type Pollar, pollarDe } from "./pollar";
 import { PorIp, cupoPorHora } from "./por-ip";
 import { RpcRed } from "./red";
 import { type AccionAlta, type AccionCompra, type AccionPago, type PedidoAlta, PuertaAltas, atenderAlta, atenderCarga, memoriaEnAjustes } from "./rutas-altas";
-import { type Firmante, Portero, type Respuesta, firmanteDe } from "./servicio";
+import { type Firmante, Portero, type Respuesta, envolverConPatrocinadora, firmanteDe } from "./servicio";
 import { haciaHorizon } from "./servidores";
 import { atenderLineaBase, RUTA_LINEA_BASE } from "./linea-base";
+import { type EnvLlave, secretoDeCorreo } from "./llave/config-llave";
+import { type EstadoDeTablasLlave, type PedidoLlave, atenderLlave, atenderLlaveEnElObjeto, crearTablasDeLlave } from "./llave/index-llave";
+import { huellaDeCorreo } from "./llave/personas";
+import { TABLAS_DEL_RELLENO, rellenarHuellas } from "./llave/relleno-huellas";
+import { type DependenciasConciliador, PASO_CONCILIADOR_MS, esperaTrasFallas, ponerAlDia, vueltaDelConciliador } from "./llave/conciliacion";
+import { cuentaPatrocinadoraDe } from "./cuentas-portero";
+import { exportarTablasDeLlave } from "./llave/tablas-llave";
+import { desafiosPorHora } from "./llave/topes-llave";
+import { type Aviso, avisoPorCorreo } from "./llave/aviso-correo";
+import { type DependenciasDeCrear, creacionEnElAire, hayCreaciones, terminarCreaciones } from "./llave/crear";
+import { Cerrojo, Desplegador } from "./llave/desplegador";
+import { RpcRedLlave } from "./llave/red-llave";
+import { type DependenciasDeSellar, duenoDeLaCuenta, haySellosPendientes, sellosSinDecidir, terminarSellos } from "./llave/sellar";
+import { FrenoDeSellar } from "./llave/freno-por-hora";
+import { devolverSelloAMano } from "./llave/devolver-a-mano";
+import { cuentasDelCorreo, marcarPerdidaAMano } from "./llave/perdida-a-mano";
+import { GrupoDeSelladoras, asegurarSelladoras } from "./llave/selladoras";
+import { EVENTO_EN_EL_AIRE_MS, crearTablaDeRenta, eventoEnCurso, proximaEnElAire, proximaRenta, rentaEnElAire, vueltaDeRenta } from "./llave/renta";
+import { estadoDeLaLlave } from "./llave/estado-llave";
+import { AJUSTES_LLAVE } from "./llave/topes-llave";
+import { TurnoDeFichas } from "./fichas-proveedor";
 import { Sorteadora, atenderSorteo, leerSorteo } from "./sorteadora";
 
 /**
@@ -97,7 +127,10 @@ const MAX_CUERPO = 8 * 1024;
 const ADMIN_MINIMO = 32;
 const ALARMA_MS = 20_000;
 
-interface EnvPortero extends Env {
+/** La más temprana de dos horas (ms), cualquiera de las dos null si no hay. */
+const masTemprana = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b));
+
+interface EnvPortero extends Env, EnvLlave {
   /** La cuenta patrocinadora (G…): la que paga y reparte el peso de sus llaves. Pública. */
   CUENTA_PATROCINADORA?: string;
   /** El enlace de envío de correo de Cloudflare (`[[env.mainnet.send_email]]`), para el correo de bienvenida. */
@@ -142,6 +175,57 @@ export class Patrocinio extends DurableObject<EnvPortero> {
    * `/estado` hacen nada distinto.
    */
   private vigilante: VigilanteDeCobros | null = null;
+  /** Las tablas de la llave de quien organiza (`llave/tablas-llave.ts`): nacen aparte y, si fallan, solo la llave queda en 503. */
+  private readonly tablasLlave: EstadoDeTablasLlave;
+  /**
+   * Si la tabla de la renta de la llave está (`llave/renta.ts`): nace aparte, con su try/catch, y si falla solo la renta queda
+   * apagada. Las rutas y la alarma de los sellos siguen.
+   */
+  private readonly rentaLista: boolean;
+  /** El proveedor de cuentas y las altas (solo mainnet): el relleno de las huellas de los regalos de antes los necesita. */
+  private pollar: Pollar | null = null;
+  private altas: Altas | null = null;
+  /**
+   * El turno de las fichas del proveedor (`fichas-proveedor.ts`): lo comparten el regalo de las altas y el relleno de las huellas,
+   * con la misma pausa y el mismo tope de fichas en vuelo, y un solo relleno a la vez.
+   */
+  private readonly turnoDeFichas = new TurnoDeFichas(() => Date.now());
+  /**
+   * El conciliador de fondo de los regalos del proveedor sin conciliar (`llave/conciliacion.ts`): solo con la llave prendida,
+   * sus tablas y el proveedor. Null si no: entonces la alarma no hace nada distinto.
+   */
+  private conciliador: DependenciasConciliador | null = null;
+  /** Cuántas veces seguidas no se pudo leer la cuenta de los pendientes: de acá sale la espera para volver a mirarla. */
+  private fallasDelConciliador = 0;
+  /**
+   * La alarma del conciliador que no se pudo pedir (su espera, en ms), o null: el próximo pedido que pasa por el objeto la vuelve
+   * a pedir (`reintentarAlarmaDelConciliador`).
+   */
+  private alarmaDelConciliadorPorPedir: number | null = null;
+  /**
+   * La próxima hora del conciliador (ms), o null si no pidió ninguna: la alarma despierta también por los sellos, los pagos, los
+   * cobros o el correo, y antes de esta hora el conciliador no corre ni suma fallas (`vueltaDeConciliacion`).
+   */
+  private horaDelConciliador: number | null = null;
+  /**
+   * El cerrojo del desplegador de la llave (`llave/desplegador.ts`): uno por objeto, para que dos creaciones nunca usen la misma
+   * secuencia. Se arma al primer pedido de crear con la llave prendida, como una promesa que se guarda sin esperas entre mirar y
+   * guardar: dos primeros pedidos a la vez reciben el mismo cerrojo. Si armarlo falla, la promesa se borra y el pedido siguiente
+   * lo vuelve a intentar.
+   */
+  private desplegadorDeLlave: { cuenta: string; listo: Promise<Desplegador> } | null = null;
+  /** El cerrojo de la cuenta propia de la renta (`CUENTA_RENTA`), armado una vez: nunca el del desplegador. */
+  private cerrojoDeRenta: { cuenta: string; listo: Promise<Cerrojo> } | null = null;
+  /** Si la última vez que se quiso armar el cerrojo de la renta lanzó (su semilla no se pudo leer): el estado lo dice. */
+  private rentaSinCerrojo = false;
+  /**
+   * Las selladoras de la llave (`llave/selladoras.ts`, paquete D): un grupo por objeto, con el cerrojo de cada una, para que dos
+   * sellos nunca usen la misma secuencia. Se arma al primer pedido de sellar con la llave prendida, como el desplegador: una
+   * promesa guardada sin esperas entre mirar y guardar, que se borra si armarla falla.
+   */
+  private selladorasDeLlave: { clave: string; listo: Promise<GrupoDeSelladoras> } | null = null;
+  /** El freno de sellar con la llave, por persona y por conexión (`llave/freno-por-hora.ts`): vive en la memoria del objeto. */
+  private readonly frenoDeSellar = new FrenoDeSellar();
 
   constructor(ctx: DurableObjectState, env: EnvPortero) {
     super(ctx, env);
@@ -149,10 +233,322 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // Lo que vale plata se escribe todo o nada: `transactionSync` del objeto.
     this.sql = { exec: (consulta, ...enlaces) => sql.exec(consulta, ...enlaces), transaccion: (fn) => ctx.storage.transactionSync(fn) };
     this.cupos = new Cupos(this.sql);
+    // Con el contrato del sorteo de la configuración: las filas vivas sin contrato (de antes de `sellos_llave.contrato`) lo toman.
+    this.tablasLlave = crearTablasDeLlave(this.sql, { contrato: leerConfig(env).contractId, registrar });
+    this.rentaLista = crearTablaDeRenta(this.sql, registrar);
+  }
+
+  /**
+   * Las rutas de la llave (`llave/index-llave.ts`): con la llave apagada no llega ningún pedido acá. Las claves de la identidad se
+   * leen de las variables en cada pedido y no se guardan (la configuración ya miró que estén y sean distintas).
+   */
+  async llave(pedido: PedidoLlave): Promise<Respuesta> {
+    await this.reintentarAlarmaDelConciliador();
+    const claves ={ sesion: this.env.SESION_SECRETO ?? "", persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+    const cfg = leerConfig(this.env);
+    // Lo de la creación, el sello y el aviso por correo, solo con la llave prendida (apagada, el pedido no llega a ningún manejador).
+    const crear = cfg.llave.activa && pedido.ruta === "crear" ? await this.dependenciasDeCrear(cfg) : null;
+    const sellar = cfg.llave.activa && pedido.ruta === "sellar" ? await this.dependenciasDeSellar(cfg) : null;
+    const aviso = cfg.llave.activa ? this.avisoDeLlave(cfg) : null;
+    return atenderLlaveEnElObjeto(pedido, {
+      sql: this.sql,
+      tablas: this.tablasLlave,
+      cfg,
+      reloj: () => Date.now(),
+      cupos: this.cupos,
+      claves,
+      registrar,
+      ...(crear ? { crear } : {}),
+      ...(sellar ? { sellar } : {}),
+      ...(aviso ? { aviso } : {}),
+    });
+  }
+
+  /**
+   * Lo que el sello con la llave necesita del objeto (paquete D): la red de la llave, las selladoras de la configuración con la
+   * llave del Worker que firma en todas (`CLAVE_SELLADORAS`), y el sobre de la patrocinadora con la llave del Worker, como en los
+   * sellos de hoy. Las filas de las selladoras se anotan en la base (sin pisar su pendiente). Null si falta algo: sellar contesta
+   * 500 `interno` y lo anota. Nunca lanza.
+   */
+  private async dependenciasDeSellar(cfg: Config): Promise<DependenciasDeSellar | null> {
+    try {
+      const cuentas = cfg.llave.selladoras;
+      const semilla = this.env.CLAVE_SELLADORAS;
+      if (!cuentas.length || !semilla) return null;
+      await this.obtener();
+      const firmante = this.firmante;
+      const patrocinadora = cuentaPatrocinadoraDe(this.env);
+      if (!firmante || !patrocinadora) return null;
+      const clave = cuentas.join(",");
+      // Mirar y guardar, sin esperas en el medio: el firmante se espera después, sobre la promesa ya guardada.
+      if (this.selladorasDeLlave?.clave !== clave) {
+        const listo = firmanteDe(semilla).then((f) => {
+          asegurarSelladoras(this.sql, cuentas, Date.now());
+          return new GrupoDeSelladoras({ cuentas, firmante: f, sql: this.sql, reloj: () => Date.now() });
+        });
+        this.selladorasDeLlave = { clave, listo };
+        listo.catch(() => {
+          if (this.selladorasDeLlave?.listo === listo) this.selladorasDeLlave = null;
+        });
+      }
+      const selladoras = await this.selladorasDeLlave.listo;
+      return {
+        red: new RpcRedLlave(cfg.rpcUrls),
+        selladoras,
+        freno: this.frenoDeSellar,
+        envolver: (xdr) => envolverConPatrocinadora(xdr, { cuentaPatrocinadora: patrocinadora, firmante, inclusionBump: cfg.inclusionBump, passphrase: cfg.passphrase }),
+        alQuedarEnElAire: () => void this.programar(),
+      };
+    } catch (e) {
+      registrar("error-interno", { donde: "sellar-dependencias", error: e instanceof Error ? e.name : "desconocido" });
+      return null;
+    }
+  }
+
+  /**
+   * Lo que la creación de cuentas necesita del objeto: la red de la llave, el cerrojo del desplegador (con su llave,
+   * `CLAVE_DESPLEGADOR`, que tiene que ser la del desplegador de la red) y el sobre de la patrocinadora con la llave del Worker,
+   * como en los sellos. Null si falta algo: crear contesta 500 `interno` y lo anota. Nunca lanza.
+   */
+  private async dependenciasDeCrear(cfg: Config): Promise<DependenciasDeCrear | null> {
+    try {
+      const d = await this.desplegadorYSobre(cfg);
+      if (!d) return null;
+      return { red: new RpcRedLlave(cfg.rpcUrls), desplegador: d.desplegador, envolver: d.envolver, alQuedarEnElAire: () => void this.programar() };
+    } catch (e) {
+      registrar("error-interno", { donde: "crear-dependencias", error: e instanceof Error ? e.name : "desconocido" });
+      return null;
+    }
+  }
+
+  /**
+   * El cerrojo del desplegador (con su llave, `CLAVE_DESPLEGADOR`, que tiene que ser la del desplegador de la red) y el sobre de la
+   * patrocinadora con la llave del Worker: solo para la creación de cuentas. El cerrojo mira en la base una creación que todavía
+   * puede entrar. La renta tiene su propia cuenta y su propio cerrojo (`rentaYSobre`): una creación nunca espera por ella. Null si
+   * falta algo. Lanza si armar el firmante falla (quien llama lo anota).
+   */
+  private async desplegadorYSobre(cfg: Config): Promise<{ desplegador: Desplegador; envolver: (xdr: string) => Promise<string> } | null> {
+    const cuenta = cfg.llave.desplegador;
+    const semilla = this.env.CLAVE_DESPLEGADOR;
+    if (!cuenta || !semilla) return null;
+    await this.obtener();
+    const firmante = this.firmante;
+    const patrocinadora = cuentaPatrocinadoraDe(this.env);
+    if (!firmante || !patrocinadora) return null;
+    // Mirar y guardar, sin esperas en el medio: el firmante se espera después, sobre la promesa ya guardada.
+    if (this.desplegadorDeLlave?.cuenta !== cuenta) {
+      const ocupadoEnLaBase = () => creacionEnElAire(this.sql, Date.now());
+      const listo = firmanteDe(semilla).then((firmante) => new Desplegador({ cuenta, firmante, ocupadoEnLaBase }));
+      this.desplegadorDeLlave = { cuenta, listo };
+      listo.catch(() => {
+        if (this.desplegadorDeLlave?.listo === listo) this.desplegadorDeLlave = null;
+      });
+    }
+    const desplegador = await this.desplegadorDeLlave.listo;
+    return { desplegador, envolver: (xdr) => envolverConPatrocinadora(xdr, { cuentaPatrocinadora: patrocinadora, firmante, inclusionBump: cfg.inclusionBump, passphrase: cfg.passphrase }) };
+  }
+
+  /**
+   * El cerrojo de la cuenta propia de la renta (`CUENTA_RENTA`, con su semilla `CLAVE_RENTA`) y el sobre de la patrocinadora con la
+   * llave del Worker. Es otra cuenta que la del desplegador, con su propia secuencia: una renta en el aire nunca le hace esperar a una
+   * creación de cuenta. El cerrojo mira en la base una renta suya que todavía puede entrar, así después de un reinicio tampoco manda
+   * otra con la misma secuencia. Null si falta algo. Lanza si armar el firmante falla (quien llama lo anota).
+   */
+  private async rentaYSobre(cfg: Config): Promise<{ cerrojo: Cerrojo; envolver: (xdr: string) => Promise<string> } | null> {
+    const cuenta = cfg.llave.renta;
+    const semilla = this.env.CLAVE_RENTA;
+    if (!cuenta || !semilla) return null;
+    await this.obtener();
+    const firmante = this.firmante;
+    const patrocinadora = cuentaPatrocinadoraDe(this.env);
+    if (!firmante || !patrocinadora) return null;
+    if (this.cerrojoDeRenta?.cuenta !== cuenta) {
+      const ocupadoEnLaBase = () => rentaEnElAire(this.sql, Date.now());
+      const listo = firmanteDe(semilla).then((f) => {
+        if (f.clavePublica !== cuenta) throw new Error("renta-firmante");
+        return new Cerrojo({ cuenta, firmante: f, ocupadoEnLaBase });
+      });
+      this.cerrojoDeRenta = { cuenta, listo };
+      listo.catch(() => {
+        if (this.cerrojoDeRenta?.listo === listo) this.cerrojoDeRenta = null;
+      });
+    }
+    const cerrojo = await this.cerrojoDeRenta.listo;
+    return { cerrojo, envolver: (xdr) => envolverConPatrocinadora(xdr, { cuentaPatrocinadora: patrocinadora, firmante, inclusionBump: cfg.inclusionBump, passphrase: cfg.passphrase }) };
+  }
+
+  /**
+   * Si la renta puede correr con estas tablas: la suya, las de la llave que el cierre necesita y las columnas de la llave en `uso` y
+   * `derechos` (la bolsa y los sorteos de la persona). Sin alguna, la renta no hace nada.
+   */
+  private rentaPuede(): boolean {
+    return this.rentaLista && !this.tablasLlave.sinCierre && this.cupos.columnasDeLlaveQueFaltan().length === 0;
+  }
+
+  /**
+   * Cuándo tiene trabajo la renta (ms), sin red, o null: con la llave prendida, la próxima cuenta que toca o lo que está en el aire.
+   * Con la llave apagada, solo lo que quedó en el aire, a su ritmo (cada vez más espaciado: nunca hace girar la alarma). Nunca lanza.
+   */
+  private proximaDeRenta(cfg: Config): number | null {
+    if (!this.rentaPuede()) return null;
+    const ahora = Date.now();
+    if (cfg.llave.activa) return proximaRenta(this.sql, ahora);
+    try {
+      return proximaEnElAire(this.sql, ahora);
+    } catch {
+      return ahora + 3_600_000;
+    }
+  }
+
+  /** Si hay una renta de la llave en el aire. Nunca lanza. */
+  private rentaEnCurso(): boolean {
+    try {
+      return this.sql.exec("SELECT 1 AS n FROM renta_llave WHERE nota IN ('extendiendo','restaurando') LIMIT 1").toArray().length > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * La parte de la alarma que mantiene vivas las cuentas de la llave (`vueltaDeRenta`): con la llave prendida, la tanda del día; con
+   * la llave apagada, solo termina lo que quedó en el aire. Devuelve cuándo vuelve a tener trabajo (ms), o null.
+   */
+  private async vueltaDeRentaDeLlave(): Promise<number | null> {
+    if (!this.rentaPuede()) return null;
+    const cfg = leerConfig(this.env);
+    const prendida = cfg.llave.activa;
+    if (!prendida && !this.rentaEnCurso()) return null;
+    let d: { cerrojo: Cerrojo; envolver: (xdr: string) => Promise<string> } | null = null;
+    if (prendida) {
+      try {
+        d = await this.rentaYSobre(cfg);
+        this.rentaSinCerrojo = false;
+      } catch (e) {
+        this.rentaSinCerrojo = true;
+        registrar("error-interno", { donde: "renta-dependencias", error: e instanceof Error ? e.name : "desconocido" });
+      }
+    }
+    const r = await vueltaDeRenta({
+      sql: this.sql,
+      cupos: this.cupos,
+      red: new RpcRedLlave(cfg.rpcUrls),
+      reloj: () => Date.now(),
+      cfg: { red: cfg.red, passphrase: cfg.passphrase, inclusionBump: cfg.inclusionBump },
+      origen: d?.cerrojo ?? null,
+      envolver: d?.envolver ?? null,
+      prendida,
+      // El evento manda: con sellos, sorteos o creaciones de cuenta recientes o en el aire, o con un pago de premio en el aire de las
+      // últimas dos horas (uno más viejo está trabado, no en curso), la renta espera a la vuelta siguiente. Se mira al empezar, antes
+      // de leer las cuentas, antes de cada control en vivo y antes de cada envío.
+      evento: () => eventoEnCurso(this.sql, Date.now()) || this.pagosRecientesEnElAire(Date.now()) > 0,
+      registrar,
+    });
+    if (r.miradas > 0) registrar("llave-renta", { resultado: "vuelta", miradas: r.miradas, extendidas: r.extendidas, restauradas: r.restauradas });
+    return r.proxima;
+  }
+
+  /**
+   * El aviso por correo de la llave (crear y perdida): con `LLAVE_AVISO_CORREO`, el remitente de `CORREO_DE` y el enlace de envío
+   * (en la red principal, como el correo de bienvenida). Null si falta algo: no se avisa y la acción sigue.
+   */
+  private avisoDeLlave(cfg: Config): Aviso | null {
+    if (!cfg.llave.avisoCorreo) return null;
+    const enlace = this.env.CORREO;
+    const de = (this.env.CORREO_DE ?? "").trim();
+    if (!esEnlaceDeCorreo(enlace) || !esCorreo(de)) {
+      registrar("llave-aviso", { resultado: "sin-correo-config" });
+      return null;
+    }
+    return avisoPorCorreo(mensajeroDeCloudflare(enlace, de), registrar);
+  }
+
+  /**
+   * La parte de la alarma que termina las creaciones de cuentas de la llave (`terminarCreaciones`): solo con la llave prendida,
+   * sus tablas y las columnas que el cierre necesita (`sinCierre`: sin una opcional las rutas se apagan y esto sigue), y alguna
+   * `creando`. Si no, no hace nada.
+   */
+  private async vueltaDeCreaciones(): Promise<boolean> {
+    const cfg = leerConfig(this.env);
+    if (!cfg.llave.activa || this.tablasLlave.sinCierre || this.cupos.columnasDeLlaveQueFaltan().length > 0 || !hayCreaciones(this.sql)) return false;
+    return terminarCreaciones({ sql: this.sql, cupos: this.cupos, red: new RpcRedLlave(cfg.rpcUrls), reloj: () => Date.now(), passphrase: cfg.passphrase, registrar });
+  }
+
+  /**
+   * La parte de la alarma que termina los sellos con la llave (`terminarSellos`): con sus tablas, las columnas que el cierre
+   * necesita (`sinCierre`: sin una opcional, como `contrato`, las rutas se apagan pero lo ya reservado se cierra igual y la columna
+   * se lee vacía) y algún sello en el aire o esperando su sorteo, aunque la llave se haya apagado después (lo ya mandado se termina
+   * igual; sus filas de `uso` no las cierra la parte de los sellos de hoy). Sin la llave nunca hubo uno y no hace nada. Devuelve
+   * cuándo volver (ms), o null.
+   */
+  private async vueltaDeSellos(): Promise<number | null> {
+    if (this.tablasLlave.sinCierre || this.cupos.columnasDeLlaveQueFaltan().length > 0 || !haySellosPendientes(this.sql)) return null;
+    const cfg = leerConfig(this.env);
+    // Los turnos de los sobres del grupo de la ruta, si en este objeto ya se armó: sin grupo, ninguna ruta está decidiendo nada.
+    const grupo = this.selladorasDeLlave ? await this.selladorasDeLlave.listo.catch(() => null) : null;
+    return terminarSellos({ sql: this.sql, cupos: this.cupos, red: new RpcRedLlave(cfg.rpcUrls), reloj: () => Date.now(), registrar, ...(grupo ? { turnos: grupo.turnos } : {}) });
+  }
+
+  /**
+   * El tope en caliente de los desafíos de la llave por hora y por grupo de dirección (`llave_desafio_hora`), para el freno del
+   * Worker, que lo recuerda un minuto por nodo. Solo lee.
+   */
+  async topeDeDesafios(): Promise<number> {
+    return desafiosPorHora((clave) => this.cupos.ajuste(clave));
+  }
+
+  /**
+   * `POST /v1/admin/llave/devolver` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): devuelve a su persona lo
+   * que gastó un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`).
+   */
+  private devolverDeLlave(datos: unknown): Respuesta {
+    if (!leerConfig(this.env).llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
+    if (this.tablasLlave.sinCierre || this.cupos.columnasDeLlaveQueFaltan().length > 0) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    return devolverSelloAMano({ sql: this.sql, cupos: this.cupos, registrar }, datos);
+  }
+
+  /**
+   * `POST /v1/admin/llave/cuentas` y `/perdida` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): las cuentas de
+   * sellar de quien escribe desde un correo, y marcar perdida una suya (`llave/perdida-a-mano.ts`).
+   */
+  private async aparatoPerdido(accion: "llave-cuentas" | "llave-perdida", datos: unknown): Promise<Respuesta> {
+    const cfg = leerConfig(this.env);
+    if (!cfg.llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
+    if (this.tablasLlave.sinLlaves) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    const aviso = accion === "llave-perdida" ? this.avisoDeLlave(cfg) : null;
+    const d = { sql: this.sql, cupos: this.cupos, secretoDelCorreo: this.env.CORREO_SECRETO_V1 ?? "", registrar, ...(aviso ? { aviso } : {}) };
+    return accion === "llave-cuentas" ? cuentasDelCorreo(d, datos) : marcarPerdidaAMano(d, datos);
+  }
+
+  /**
+   * `POST /v1/admin/regalos/huellas` (solo mainnet, la clave ya la miró el Worker): la huella del correo de los regalos de antes
+   * (`llave/relleno-huellas.ts`). Pide el proveedor y `CORREO_SECRETO_V1`, no la llave prendida: se corre antes de prenderla.
+   */
+  private async rellenarHuellas(datos: unknown): Promise<Respuesta> {
+    const secreto = secretoDeCorreo(this.env);
+    const pollar = this.pollar;
+    const altas = this.altas;
+    if (!pollar || !altas) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "pollar" } };
+    if (!secreto) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "correo-secreto" } };
+    // Solo sus tablas: una de la llave que el relleno no usa y no se pudo crear no lo frena.
+    if (this.tablasLlave.faltan.some((t) => TABLAS_DEL_RELLENO.includes(t))) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    return rellenarHuellas(
+      {
+        sql: this.sql,
+        altas,
+        ficha: (usuario) => pollar.fichaDelRegalo(usuario, "relleno-huellas"),
+        huellaDe: (correo) => huellaDeCorreo(correo, secreto),
+        turno: this.turnoDeFichas,
+        registrar,
+      },
+      datos,
+    );
   }
 
   private async obtener(): Promise<Portero> {
-    if (this.portero) return this.portero;
+    if (this.portero) {
+      await this.reintentarAlarmaDelConciliador();
+      return this.portero;
+    }
     if (this.env.CLAVE_PATROCINADOR && !this.firmante) {
       try {
         this.firmante = await firmanteDe(this.env.CLAVE_PATROCINADOR);
@@ -180,11 +576,25 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       }
       if (!sorteadora) console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["clave-sorteadora"] }));
     }
-    this.portero = new Portero(cfg, this.cupos, red, this.firmante, this.env.CUENTA_PATROCINADORA || null, () => Date.now(), () => void this.programar(), registrar, planes, sorteadora);
+    // La persona dueña de una cuenta de la llave (paquete D), para el sorteo por el servicio. Sin sus tablas, ninguna. Sin una
+    // columna opcional (rutas apagadas), lo ya sellado se sigue sorteando.
+    const duenoDeLlave = (cuenta: string): string | null => (this.tablasLlave.sinCierre ? null : duenoDeLaCuenta(this.sql, cuenta));
+    // Un lector por RPC, para volver a probar un sello con la llave que entró tarde con otro RPC de la lista (paquete D).
+    const redesSueltas = cfg.rpcUrls.map((url) => new RpcRed([url]));
+    this.portero = new Portero(cfg, this.cupos, red, this.firmante, cuentaPatrocinadoraDe(this.env), () => Date.now(), () => void this.programar(), registrar, planes, sorteadora, duenoDeLlave, redesSueltas);
     if (cfg.red === "mainnet") {
       // El último saldo de créditos vive en los ajustes: si el objeto arranca de nuevo con Pollar caído, sigue valiendo sus 10 minutos.
       const pollar = pollarDe({ secreto: this.env.POLLAR_SECRETO, appId: cfg.pollarAppId, fetch: (u, i) => fetch(u, i), registrar, memoriaCreditos: memoriaEnAjustes(this.cupos) });
       const altas = new Altas(this.sql, this.cupos);
+      this.pollar = pollar;
+      this.altas = altas;
+      // Con la llave prendida y sus tablas, el regalo del proveedor mira la huella del correo: uno por correo entre los dos caminos.
+      const secretoCorreo = cfg.llave.activa && !this.tablasLlave.sinLlaves ? secretoDeCorreo(this.env) : null;
+      // Y los regalos que esa bienvenida da sin poder leer la ficha (y los de antes) los concilia la alarma, de a uno.
+      this.conciliador =
+        secretoCorreo && pollar
+          ? { sql: this.sql, ficha: (u) => pollar.fichaDelRegalo(u, "conciliar-huella"), huellaDe: (c) => huellaDeCorreo(c, secretoCorreo), turno: this.turnoDeFichas, reloj: () => Date.now(), registrar }
+          : null;
       // Los pagos de premios y los retiros: sus tablas y su portero, cada uno con su try/catch (lo nuevo no tumba a los sellos).
       this.armarPagos(cfg, red, this.portero);
       // La tabla del alta de quien ganó, igual: apagada o no, se crea sin poder tumbar nada.
@@ -240,11 +650,14 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         compras,
         pagos: this.usoPagos,
         altasPremio: this.altasPremio,
-        cuentaPatrocinadora: this.env.CUENTA_PATROCINADORA || null,
+        cuentaPatrocinadora: cuentaPatrocinadoraDe(this.env),
         ...(leerElSorteo ? { leerSorteo: leerElSorteo } : {}),
         ...(this.correo ? { alRegalar: () => void this.programarCorreo("regalo") } : {}),
         // Con la alarma de cobros, crear una orden la pide: el pago se acredita aunque la persona cierre la pantalla.
         ...(this.vigilante ? { alCrearOrden: () => void this.programar() } : {}),
+        ...(secretoCorreo ? { huellaDeCorreo: (correo: string) => huellaDeCorreo(correo, secretoCorreo) } : {}),
+        turnoDeFichas: this.turnoDeFichas,
+        ...(this.conciliador ? { alPendiente: () => void this.programarConciliador() } : {}),
       });
       this.administracion = new Administracion({ cfg, cupos: this.cupos, altas, cuponSecreto: this.env.CUPON_SECRETO ?? null, red, registrar, cobros, lector, compras });
       this.exportaAltas = true;
@@ -264,6 +677,13 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // Una columna nueva que no se pudo sumar al arrancar: el objeto sigue (sellos, sorteos y cupones) y la venta queda cerrada.
     const columnas = this.cupos.columnasQueFaltan();
     if (columnas.length) console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["columnas-nuevas"], columnas, error: this.cupos.errorDeColumnas() }));
+    // La llave de quien organiza pedida (`LLAVE = "1"`) sin algo de lo que necesita, o sin sus tablas o sus columnas: queda apagada
+    // o en 503, y se anota con nombres fijos. Sin `LLAVE`, nada.
+    const faltaLlave = [...cfg.llave.falta, ...(cfg.llave.activa ? this.cupos.columnasDeLlaveQueFaltan() : []), ...(cfg.llave.activa ? this.tablasLlave.faltan : [])];
+    if (faltaLlave.length) console.error(JSON.stringify({ evento: "error-config", faltaLlave }));
+    // Con la llave prendida y sin la cuenta de la renta: la llave sigue, pero nadie mantiene vivas las cuentas. Se anota, y el estado
+    // lo dice (`passkey.renta.apagada`).
+    if (cfg.llave.activa && cfg.llave.faltaRenta.length) console.error(JSON.stringify({ evento: "error-config", faltaRenta: cfg.llave.faltaRenta }));
     // La tabla del tope de cada sorteo que no se pudo crear al arrancar: el objeto sigue y ningún sello tardío vuelve solo.
     if (this.cupos.faltaSorteosDevueltos()) {
       const error = this.cupos.errorDeSorteosDevueltos();
@@ -276,8 +696,95 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       console.error(JSON.stringify({ evento: "error-config", tabla: "sorteos_conocidos", error }));
     }
     // Un objeto que arranca con cosas en el aire (se reinició o se desplegó entre reservar y mandar) vuelve a armar su alarma.
-    if (this.cupos.enElAire() > 0 || this.pagosEnElAire() > 0 || this.cobrosVivos()) await this.programar();
+    // Con la llave prendida, también una creación de cuenta sin terminar. Sin una columna opcional de la llave las rutas quedan
+    // apagadas, pero lo que ya está en el aire se cierra igual (`sinCierre`).
+    const creaciones = cfg.llave.activa && !this.tablasLlave.sinCierre && hayCreaciones(this.sql);
+    // Y un sello con la llave en el aire o esperando su sorteo (sin la llave nunca hubo uno).
+    const sellos = !this.tablasLlave.sinCierre && haySellosPendientes(this.sql);
+    if (this.cupos.enElAire() > 0 || this.pagosEnElAire() > 0 || this.cobrosVivos() || creaciones || sellos) await this.programar();
+    // La renta de las cuentas de la llave: con la llave prendida y alguna cuenta que mantener, su próxima vuelta (una por día),
+    // y lo que quedó en el aire. Así la tarea diaria no depende de que algo más pida la alarma.
+    const renta = this.proximaDeRenta(cfg);
+    if (renta !== null) await this.adelantarAlarma(Math.max(renta, Date.now() + ALARMA_MS));
+    // Con la llave prendida, la cuenta de los regalos sin conciliar al día (lo que se dio con la llave apagada) y, si queda
+    // alguno, la alarma del conciliador. Si la cuenta no se pudo leer, puede haber pendientes: se vuelve a mirar más tarde.
+    if (this.conciliador) {
+      const quedan = this.quedanSinConciliar();
+      if (quedan === null) await this.programarConciliador(this.esperaTrasFalla());
+      else if (quedan > 0) await this.programarConciliador();
+    }
     return this.portero;
+  }
+
+  /**
+   * Cuántos regalos del proveedor quedan sin conciliar, con la cuenta al día, o null si no se pudo leer (puede haber). Nunca
+   * lanza: si falla, se anota.
+   */
+  private quedanSinConciliar(): number | null {
+    try {
+      const quedan = ponerAlDia(this.sql);
+      this.fallasDelConciliador = 0;
+      return quedan;
+    } catch (e) {
+      registrar("error-interno", { donde: "cuenta-sin-conciliar", error: e instanceof Error ? e.name : "desconocido" });
+      return null;
+    }
+  }
+
+  /** Una falla más seguida de la cuenta: la espera para volver a mirarla, cada vez el doble, hasta el tope (`esperaTrasFallas`). */
+  private esperaTrasFalla(): number {
+    this.fallasDelConciliador++;
+    return esperaTrasFallas(this.fallasDelConciliador);
+  }
+
+  /**
+   * La alarma del conciliador, para dentro de `espera` (al quedar un regalo pendiente, `PASO_CONCILIADOR_MS`). Nunca atrasa una
+   * alarma que ya está antes. Nunca lanza: si falla, se anota y queda por pedir, y el próximo pedido que pasa por el objeto la
+   * vuelve a pedir (`reintentarAlarmaDelConciliador`).
+   */
+  private async programarConciliador(espera: number = PASO_CONCILIADOR_MS): Promise<void> {
+    const cuando = Date.now() + espera;
+    // Su hora: nunca más tarde que una que ya tenía.
+    this.horaDelConciliador = masTemprana(this.horaDelConciliador, cuando);
+    try {
+      const actual = await this.ctx.storage.getAlarm();
+      if (actual === null || actual > cuando) await this.ctx.storage.setAlarm(cuando);
+      this.alarmaDelConciliadorPorPedir = null;
+    } catch (e) {
+      this.alarmaDelConciliadorPorPedir = espera;
+      registrar("error-interno", { donde: "programar-conciliador", error: e instanceof Error ? e.name : "desconocido" });
+    }
+  }
+
+  /** La alarma del conciliador que quedó por pedir, si hay una: se vuelve a pedir. Sin ninguna, no hace nada. Nunca lanza. */
+  private async reintentarAlarmaDelConciliador(): Promise<void> {
+    const espera = this.alarmaDelConciliadorPorPedir;
+    if (espera !== null && this.conciliador) await this.programarConciliador(espera);
+  }
+
+  /**
+   * La parte del conciliador de la alarma, con su propio try/catch: cuándo vuelve a hacer falta (ms), o null sin pendientes o
+   * con la llave apagada. Si la alarma despertó por otra cosa antes de la hora del conciliador (`horaDelConciliador`), no corre
+   * ni suma fallas: devuelve esa hora, para que la alarma la tenga en cuenta. Si falla, se anota y se vuelve a mirar más tarde,
+   * cada vez más espaciado y hasta el tope (`esperaTrasFalla`): nunca pide la alarma a cada rato y nunca deja de mirar.
+   */
+  private async vueltaDeConciliacion(): Promise<number | null> {
+    const conciliador = this.conciliador;
+    if (!conciliador) return null;
+    const hora = this.horaDelConciliador;
+    if (hora !== null && Date.now() < hora) return hora;
+    // Lo que se pida mientras corre (un regalo que queda pendiente) se suma a la hora que deja esta vuelta.
+    this.horaDelConciliador = null;
+    let vuelta: number | null;
+    try {
+      vuelta = await vueltaDelConciliador(conciliador);
+      this.fallasDelConciliador = 0;
+    } catch (e) {
+      registrar("error-interno", { donde: "alarma-conciliar", error: e instanceof Error ? e.name : "desconocido" });
+      vuelta = Date.now() + this.esperaTrasFalla();
+    }
+    this.horaDelConciliador = masTemprana(this.horaDelConciliador, vuelta);
+    return this.horaDelConciliador;
   }
 
   /** Si la alarma de cobros tiene órdenes vivas que mirar. Sin la venta por unidad, nunca. Nunca lanza. */
@@ -351,7 +858,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         redesSueltas: cfg.rpcUrls.map((url) => new RpcRed([url])),
         pedirHorizon: haciaHorizon((u, i) => fetch(u, i)),
         firmante: this.firmante,
-        cuentaPatrocinadora: this.env.CUENTA_PATROCINADORA || null,
+        cuentaPatrocinadora: cuentaPatrocinadoraDe(this.env),
         modo: () => portero.modo(),
         alQuedarEnElAire: () => void this.programar(),
         registrar,
@@ -377,6 +884,15 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   private pagosEnElAire(): number {
     try {
       return this.usoPagos?.disponible() ? this.usoPagos.enElAire() : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** Los pagos de premios en el aire creados en las últimas dos horas (`EVENTO_EN_EL_AIRE_MS`), como un sello en el aire. Nunca lanza. */
+  private pagosRecientesEnElAire(ahora: number): number {
+    try {
+      return this.usoPagos?.disponible() ? this.usoPagos.enElAireDesde(ahora - EVENTO_EN_EL_AIRE_MS) : 0;
     } catch {
       return 0;
     }
@@ -475,6 +991,39 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       registrar,
     );
     const cobros = await this.vueltaDeCobros();
+    await this.pedirLaVuelta(hayQueVolver, cobros);
+    // Con la llave prendida, un regalo pendiente por vuelta, aparte y al final: la alarma de lo que quedó en el aire ya está
+    // pedida, así que esperar la ficha del proveedor no la demora. Su vuelta solo adelanta la alarma si llega antes.
+    const conciliar = await this.vueltaDeConciliacion();
+    if (conciliar !== null) await this.adelantarAlarma(Math.max(conciliar, Date.now() + 1_000));
+    // Las creaciones de cuentas de la llave sin terminar, al final y con su presupuesto de tiempo (`terminarCreaciones`): nunca
+    // demoran a los sellos, los pagos, los cobros, el correo ni el conciliador. Con la llave apagada no hace nada.
+    const creaciones = await vueltaDeAlarma([{ donde: "alarma-creaciones", correr: () => this.vueltaDeCreaciones() }], registrar);
+    if (creaciones) await this.adelantarAlarma(Date.now() + ALARMA_MS);
+    // Los sellos con la llave, después de todo lo demás y con su propio presupuesto de tiempo (`terminarSellos`), en su try/catch:
+    // si falla, se anota y se vuelve a mirar en la vuelta siguiente. Sin la llave, no hace nada.
+    let sellos: number | null;
+    try {
+      sellos = await this.vueltaDeSellos();
+    } catch (e) {
+      registrar("error-interno", { donde: "alarma-sellos-llave", error: e instanceof Error ? e.name : "desconocido" });
+      sellos = Date.now();
+    }
+    if (sellos !== null) await this.adelantarAlarma(Math.max(sellos, Date.now() + ALARMA_MS));
+    // La renta de las cuentas de la llave, al final y con su propio presupuesto de tiempo (`vueltaDeRenta`), en su try/catch: nunca
+    // demora a lo demás. Si falla, se anota y se vuelve a mirar en una hora. Sin la llave y sin nada en el aire, no hace nada.
+    let renta: number | null;
+    try {
+      renta = await this.vueltaDeRentaDeLlave();
+    } catch (e) {
+      registrar("error-interno", { donde: "alarma-renta", error: e instanceof Error ? e.name : "desconocido" });
+      renta = Date.now() + 3_600_000;
+    }
+    if (renta !== null) await this.adelantarAlarma(Math.max(renta, Date.now() + ALARMA_MS));
+  }
+
+  /** Lo de siempre de la alarma: con el correo y los cobros, cuándo volver por lo que quedó en el aire, y lo pide. */
+  private async pedirLaVuelta(hayQueVolver: boolean, cobros: number | null): Promise<void> {
     if (!this.correo && cobros === null) {
       // Sin el correo y sin órdenes que mirar, lo de siempre.
       if (hayQueVolver) await this.ctx.storage.setAlarm(Date.now() + ALARMA_MS);
@@ -487,10 +1036,14 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       ...(correo === null ? [] : [Math.max(correo, ahora + 1_000)]),
       ...(cobros === null ? [] : [Math.max(cobros, ahora + 1_000)]),
     ];
-    if (!vueltas.length) return;
-    // Mientras el correo esperaba, un sello o un pago pudo pedir la alarma: si quedó antes, se respeta. Una que ya pasó es esta.
+    if (vueltas.length) await this.adelantarAlarma(Math.min(...vueltas));
+  }
+
+  /** Pide la alarma para `objetivo`, salvo que ya haya una antes. Una que ya pasó es la que está corriendo. */
+  private async adelantarAlarma(objetivo: number): Promise<void> {
+    // Mientras se esperaba, un sello o un pago pudo pedir la alarma: si quedó antes, se respeta.
+    const ahora = Date.now();
     const actual = await this.ctx.storage.getAlarm();
-    const objetivo = Math.min(...vueltas);
     if (actual === null || actual <= ahora || actual > objetivo) await this.ctx.storage.setAlarm(objetivo);
   }
 
@@ -629,6 +1182,9 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     await this.obtener();
     if (!this.administracion) return { estado: 503, cuerpo: { motivo: "apagado" } };
     try {
+      if (accion === "regalos-huellas") return await this.rellenarHuellas(datos);
+      if (accion === "llave-devolver") return this.devolverDeLlave(datos);
+      if (accion === "llave-cuentas" || accion === "llave-perdida") return await this.aparatoPerdido(accion, datos);
       return await this.administracion.atender(accion, datos);
     } catch (e) {
       registrar("error-interno", { donde: "admin", error: e instanceof Error ? e.name : "desconocido" });
@@ -685,6 +1241,41 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     }
   }
 
+  /**
+   * El bloque `passkey` de `/estado`: solo con la llave prendida, sus tablas para el cierre y sus columnas. Null si no (el estado es
+   * el de siempre). Cada parte con su try/catch adentro: nunca tumba el estado.
+   */
+  private estadoPasskey(): Record<string, unknown> | null {
+    const cfg = leerConfig(this.env);
+    if (!cfg.llave.activa) return null;
+    // Con la llave prendida pero sin sus tablas o sus columnas, ni la renta ni el resto de la llave pueden correr: el bloque lo dice,
+    // y la revisión del portero lo avisa.
+    if (this.tablasLlave.sinCierre || this.cupos.columnasDeLlaveQueFaltan().length > 0) return { renta: { apagada: "tablas" } };
+    return estadoDeLaLlave({
+      sql: this.sql,
+      cupos: this.cupos,
+      cfg,
+      ahora: Date.now(),
+      rentaLista: this.rentaLista,
+      rentaApagada: this.motivoRentaApagada(cfg),
+      selladorasConfiguradas: cfg.llave.selladoras.length,
+      registrar,
+    });
+  }
+
+  /**
+   * Por qué la renta no puede mandar nada con esta configuración, o null si puede: lo mismo que mira `rentaYSobre`. Sin la cuenta de
+   * la renta (`sin-cuenta`), sin la patrocinadora (`sin-patrocinadora`), sin el firmante del Worker (`sin-firmante`), o con la
+   * semilla de la renta que no se pudo leer la última vez (`firmante-renta`).
+   */
+  private motivoRentaApagada(cfg: Config): string | null {
+    if (!cfg.llave.renta || !this.env.CLAVE_RENTA) return "sin-cuenta";
+    if (!cuentaPatrocinadoraDe(this.env)) return "sin-patrocinadora";
+    if (!this.firmante) return "sin-firmante";
+    if (this.rentaSinCerrojo) return "firmante-renta";
+    return null;
+  }
+
   /** El bloque del correo de bienvenida en `/estado`: lo de `EnviosDeBienvenida.resumen` o, si no se pudo armar, qué falta. Solo cifras. */
   private estadoDelCorreo(): Record<string, unknown> {
     try {
@@ -712,13 +1303,25 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         if (!p.ajustar(clave, Number(datos?.valor))) return { estado: 400, cuerpo: { motivo: "ajuste" } };
         // Reabrir el correo o moverle el tope: lo que esperaba sale en la vuelta siguiente, sin esperar otro regalo.
         if (clave === AJUSTE_CORREO_CERRADO || clave === AJUSTE_CORREO_DIA) await this.programarCorreo("ajuste");
+        // Sacar la pausa de la llave o moverle la bolsa a la renta: lo que esperaba se mira en la vuelta siguiente.
+        if (clave === AJUSTES_LLAVE.pausa || clave === AJUSTES_LLAVE.bolsaRenta) {
+          const renta = this.proximaDeRenta(leerConfig(this.env));
+          if (renta !== null) await this.adelantarAlarma(Math.max(renta, Date.now() + ALARMA_MS));
+        }
         return { estado: 200, cuerpo: { ok: true } };
       }
       case "estado": {
         // En mainnet con las altas, también el saldo de créditos de Pollar y el piso.
         // Y las altas de 24 horas y los cupones de hoy, y la vigilancia de firmas: firmasSinExplicar y patrocinioPollar.
         // Y, con los pagos de premios y retiros prendidos, con algún pago en el día o con alguna pausa puesta, el bloque `pagos`.
-        const e = await p.estado();
+        // Con alguna fila de la llave en el aire de más de tres días sin poder decidirse, cuántas (`sellosSinDecidir`): sin ninguna,
+        // el estado es el de siempre. Con la llave prendida, el bloque `passkey` (`llave/estado-llave.ts`), con lo gastado de sus
+        // bolsas y la renta: apagada, el estado es el de siempre.
+        const base = await p.estado();
+        const sinDecidir = this.tablasLlave.sinCierre ? 0 : sellosSinDecidir(this.sql, Date.now());
+        const passkey = this.estadoPasskey();
+        const extra = { ...(sinDecidir > 0 ? { sellosSinDecidir: sinDecidir } : {}), ...(passkey ? { passkey } : {}) };
+        const e = Object.keys(extra).length > 0 ? { ...base, cuerpo: { ...base.cuerpo, ...extra } } : base;
         if (!this.puerta) return e;
         const pagos = this.estadoDePagos();
         const cobros = this.estadoDeCobros();
@@ -738,9 +1341,15 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         };
       }
       case "exportar": {
-        // En mainnet, también las tablas de las altas, las de los pagos de premios y retiros y la del alta de quien ganó.
-        const tablas = { ...this.cupos.exportar(this.exportaAltas), ...this.tablasDePagos(), ...this.tablaDeAltaPremio() };
-        return { estado: 200, cuerpo: { exportado: Date.now(), tablas } };
+        // En mainnet, también las tablas de las altas, las de los pagos de premios y retiros y la del alta de quien ganó. Las de la
+        // llave, con la llave prendida o con algo guardado.
+        // Las tablas de la llave, cada una con su try/catch: las que no se pudieron leer van por nombre en `incompleto`, y el
+        // exporte incompleto queda en la bitácora. `uso` y `derechos` suman `titular` y `pagador` solo con la llave.
+        const llavePrendida = leerConfig(this.env).llave.activa;
+        const llave = exportarTablasDeLlave(this.sql, llavePrendida, registrar);
+        if (llave.incompleto.length) registrar("exporte-incompleto", { tablas: llave.incompleto.join(",") });
+        const tablas = { ...this.cupos.exportar(this.exportaAltas, llavePrendida), ...this.tablasDePagos(), ...this.tablaDeAltaPremio(), ...llave.tablas };
+        return { estado: 200, cuerpo: { exportado: Date.now(), tablas, ...(llave.incompleto.length ? { incompleto: llave.incompleto } : {}) } };
       }
       default:
         return { estado: 404, cuerpo: { motivo: "accion" } };
@@ -790,10 +1399,14 @@ async function esLectura(dado: string, env: EnvPortero): Promise<boolean> {
 }
 
 export default {
-  async fetch(request: Request, env: EnvPortero): Promise<Response> {
+  async fetch(request: Request, env: EnvPortero, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const origen = request.headers.get("Origin");
     const objeto = env.PATROCINIO.get(env.PATROCINIO.idFromName(env.RED === "mainnet" ? "mainnet" : "testnet")) as unknown as DurableObjectStub<Patrocinio>;
+
+    // La llave de quien organiza (`/v1/llave/*`): apagada, no atiende nada y el pedido sigue hasta el 404 de siempre.
+    const llave = await atenderLlave(request, env, () => (pedido) => objeto.llave(pedido), undefined, () => objeto.topeDeDesafios(), (p) => ctx?.waitUntil(p));
+    if (llave) return llave;
 
     // El acceso de quien organiza una campaña, también solo en mainnet y con el secreto de la sala: va antes del resto de `/v1/alta/`
     // porque no es una ruta del navegador (sin origen, sin sesión de Pollar), y si no atiende, sigue de largo al 404 de siempre.
@@ -827,8 +1440,9 @@ export default {
       if (r) return r;
     }
 
-    // El sorteo del servidor, también solo en mainnet: en testnet `/v1/sorteo` sigue sin existir.
-    if (url.pathname === "/v1/sorteo" && env.RED === "mainnet") {
+    // El sorteo del servidor: en mainnet, y en testnet solo con la llave prendida (`atenderSorteo` decide). Si no, `/v1/sorteo`
+    // sigue sin existir.
+    if (url.pathname === "/v1/sorteo") {
       const r = await atenderSorteo(request, leerConfig(env), sorteoPorIp, (sorteo, firma) => objeto.sortear(sorteo, firma));
       if (r) return r;
     }

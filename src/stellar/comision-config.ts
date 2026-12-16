@@ -1,4 +1,4 @@
-import { CENTAVO, DOLAR, LLEGA_MINIMO_DEL_RETIRO } from "../campana/comision";
+import { CENTAVO, DOLAR, LLEGA_MINIMO_DEL_RETIRO } from "../campana/comision-cuenta";
 import { costoDelRetiro, cuentaDelRetiro, leerLaCuenta } from "./retiro-config";
 
 /**

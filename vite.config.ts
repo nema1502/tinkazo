@@ -10,6 +10,7 @@ import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
 import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
 import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
+import { conVigia } from "./scripts/lib/vigia-de-carga.mjs";
 import {
   aplicarGratisMes,
   conGratisMesEnLaPagina,
@@ -29,6 +30,8 @@ import { problemasDeLaPortadaConRetiro } from "./src/costo-del-retiro-portada";
 import { sinLaComisionEnLaPagina } from "./src/comision-en-textos";
 import { aplicarCobroAlDiccionario, paginaConCobro, paginasConCobro, textosDeLasPaginasConCobro } from "./src/paginas-con-cobro-build";
 import { esModuloDeLaPrueba, esModuloQueTraeElKit, incluirPruebaDeLlave, problemasDePruebaDeLlave, rutaNormal } from "./src/prueba-llave/en-el-build";
+import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./src/llave/en-el-build";
+import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 
 type Dict = Record<string, unknown>;
@@ -59,6 +62,9 @@ type Dict = Record<string, unknown>;
 function textosPorPagina(): Plugin {
   const raiz = __dirname;
   const i18n = resolve(raiz, "src/i18n.ts");
+  // Los textos de páginas que todavía no se publican viven aparte del diccionario grande, para no sumarle peso a la herramienta.
+  // Acá se suman al diccionario con que se arman las páginas: solo viajan al HTML de la página que los usa.
+  const textosDeCostos = resolve(raiz, "src/costos-textos.ts");
   let cache: { cuando: number; T: Record<"es" | "en", Dict> } | null = null;
   /**
    * El gratis por mes en este build (`VITE_GRATIS_MES=1`), con su número (`VITE_GRATIS_MES_SORTEOS`), o `null`: los textos de
@@ -69,9 +75,11 @@ function textosPorPagina(): Plugin {
   let entorno: Record<string, string> = {};
 
   const diccionario = async (): Promise<Record<"es" | "en", Dict>> => {
-    const cuando = Math.max(statSync(i18n).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
+    const cuando = Math.max(statSync(i18n).mtimeMs, statSync(textosDeCostos).mtimeMs, statSync(resolve(raiz, "src/idioma.ts")).mtimeMs);
     if (cache?.cuando !== cuando) {
       const { module } = await runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
+      const extra = await runnerImport<{ TEXTOS_COSTOS: Record<"es" | "en", Dict> }>(textosDeCostos, { configFile: false, logLevel: "silent" });
+      for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l]);
       // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
@@ -440,6 +448,28 @@ function publicarBanderas(): Plugin {
   };
 }
 
+/**
+ * La versión publicada y el nombre de la página, en el HTML (`<meta name="version" content="abc1234 precios">`), y
+ * `errores.json`, con la versión y los nombres de los guiones de ese armado (issue 525). Con la etiqueta, un aviso de error
+ * dice de qué publicación y de qué página viene sin mirar la dirección. Con el archivo, el servicio que junta los avisos
+ * comprueba que lo que dicen existe de verdad (`workers/enlaces/src/libro-errores.ts`).
+ *
+ * Van afuera del código a propósito: una versión adentro cambiaría el nombre de los guiones en cada publicación, y la
+ * cinta de versión nueva saldría siempre. Son los siete primeros del commit, que ya es público.
+ */
+function versionEnLasPaginas(): Plugin {
+  const commit = (process.env.VERCEL_GIT_COMMIT_SHA ?? "").toLowerCase();
+  const version = /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 7) : "local";
+  return {
+    name: "tinkazo:version-en-las-paginas",
+    transformIndexHtml: (_html, ctx) => [{ tag: "meta", attrs: { name: "version", content: `${version} ${basename(ctx.filename, ".html")}` }, injectTo: "head" }],
+    generateBundle(_salida, bundle) {
+      const guiones = Object.keys(bundle).filter((f) => f.startsWith("assets/") && f.endsWith(".js")).map((f) => f.slice("assets/".length)).sort();
+      this.emitFile({ type: "asset", fileName: "errores.json", source: `${JSON.stringify({ v: version, guiones })}\n` });
+    },
+  };
+}
+
 /** El módulo que reemplaza al par opcional del kit (`@creit-tech/stellar-wallets-kit`), que la prueba nunca usa. */
 const SIN_WALLETS_KIT = "\0tinkazo-sin-wallets-kit";
 
@@ -531,6 +561,80 @@ function pruebaDeLlave(): Plugin {
 }
 
 /**
+ * El módulo de la llave de quien organiza (`src/llave/`, issue 301) viaja solo con `VITE_LLAVE` (`1` o `prueba`), y solo
+ * para la herramienta (`src/llave/en-el-build.ts`):
+ *
+ * - Una bandera mal puesta frena el armado antes de armar nada (`problemasDeLaLlave`). Con `1`, también el desplegador de la
+ *   red principal en hueco (`src/llave/fila-principal.ts`): la llave viajaría apagada.
+ * - Apagada, ningún trozo trae un módulo de `src/llave/` fuera de la puerta (`carga.ts` lee el literal de la bandera y el
+ *   armado borra su `import()`).
+ * - Ninguna entrada que no sea `index.html` alcanza un módulo de `src/llave/`, ni por imports estáticos ni por `import()`:
+ *   participar, verificar, crear-campana, c.html, las páginas de lectura y la página de prueba quedan como están.
+ * - Prendida, lo que `index.html` baja al abrir no trae el módulo: se baja con `import()` desde `carga.ts`.
+ * - Prendida, se suma la página de costos (`costos.html`), que cuenta ese camino. Apagada, el sitio no la trae.
+ * - Los archivos de la llave que viven en `src/ui/` (el botón, `llave-sello.ts`, y la grabación, `llave-grabar.ts`) cuentan como el
+ *   módulo en las tres: viven fuera de la carpeta, pero son de la llave.
+ *
+ * La revisión de `dist` (`scripts/check-sin-prueba-de-llave.mjs`, con `--con-llave`) mira además los textos.
+ */
+function llaveDelSitio(): Plugin {
+  let prendida = false;
+  const herramienta = rutaNormal(resolve(__dirname, "index.html")).toLowerCase();
+  const esLaHerramienta = (id: string | null | undefined): boolean => !!id && rutaNormal(id).toLowerCase() === herramienta;
+  return {
+    name: "tinkazo:llave-del-sitio",
+    apply: "build",
+    config(_config, { mode }) {
+      const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
+      const problemas = problemasDeLaLlave(env, FILA_PRINCIPAL.desplegador);
+      if (problemas.length) throw new Error(`La llave de quien organiza está mal puesta:\n- ${problemas.join("\n- ")}`);
+      prendida = llaveEnElArmado(env);
+      // La página de costos cuenta cómo se sella con la llave: entra al sitio con ella, sin enlaces, fuera del mapa y con noindex.
+      if (prendida) return { build: { rollupOptions: { input: { costos: resolve(__dirname, "costos.html") } } } };
+    },
+    generateBundle(_salida, bundle) {
+      const trozos = Object.values(bundle).filter((t) => t.type === "chunk");
+      const porNombre = new Map(trozos.map((t) => [t.fileName, t]));
+      const modulos = (t: (typeof trozos)[number], cual: (id: string) => boolean): string[] => (t.type === "chunk" ? Object.keys(t.modules).filter(cual) : []);
+      /** Los trozos que alcanza una entrada: por imports estáticos y, si se pide, también por `import()`. */
+      const alcanzados = (desde: string, conImport: boolean): Array<(typeof trozos)[number]> => {
+        const vistos = new Set<string>();
+        const salida: Array<(typeof trozos)[number]> = [];
+        const pendientes = [desde];
+        while (pendientes.length) {
+          const nombre = pendientes.pop() as string;
+          if (vistos.has(nombre)) continue;
+          vistos.add(nombre);
+          const t = porNombre.get(nombre);
+          if (!t || t.type !== "chunk") continue;
+          salida.push(t);
+          pendientes.push(...t.imports, ...(conImport ? t.dynamicImports : []));
+        }
+        return salida;
+      };
+      if (!prendida) {
+        const sueltos = trozos.flatMap((t) => modulos(t, (id) => esDelModuloDeLaLlave(id) || esDeLaLlaveFueraDeLaCarpeta(id)));
+        if (sueltos.length) this.error(`La llave viajó en un armado sin VITE_LLAVE: ${sueltos.slice(0, 3).map((m) => rutaNormal(m).split("/src/")[1] ?? m).join(", ")}`);
+      }
+      for (const entrada of trozos) {
+        if (entrada.type !== "chunk" || !entrada.isEntry || esLaHerramienta(entrada.facadeModuleId)) continue;
+        for (const t of alcanzados(entrada.fileName, true)) {
+          const deLaLlave = modulos(t, (id) => esModuloDeLaLlave(id) || esDeLaLlaveFueraDeLaCarpeta(id));
+          if (deLaLlave.length) this.error(`La entrada ${entrada.fileName} alcanza la llave (${rutaNormal(deLaLlave[0] ?? "").split("/src/")[1] ?? ""}): solo la herramienta puede.`);
+        }
+      }
+      const deLaHerramienta = trozos.find((t) => t.type === "chunk" && t.isEntry && esLaHerramienta(t.facadeModuleId));
+      if (deLaHerramienta) {
+        for (const t of alcanzados(deLaHerramienta.fileName, false)) {
+          const alAbrir = modulos(t, (id) => esDelModuloDeLaLlave(id) || esDeLaLlaveFueraDeLaCarpeta(id));
+          if (alAbrir.length) this.error(`La herramienta baja el módulo de la llave al abrirse (${rutaNormal(alAbrir[0] ?? "").split("/src/")[1] ?? ""}): tiene que bajarse con import() desde src/llave/carga.ts.`);
+        }
+      }
+    },
+  };
+}
+
+/**
  * Las páginas de lectura se adelantan: cuando el mouse se posa 200 ms sobre un
  * enlace a otra (o al tocarlo, en el celular), Chrome la prerenderiza y al
  * hacer clic se muestra al instante. Solo esas once
@@ -538,7 +642,7 @@ function pruebaDeLlave(): Plugin {
  * tres de sorteo (meetup, clase y verificable) son de lectura como las demás.
  * La herramienta no, que arranca audio, sesiones y miniaturas, y el contador de
  * visitas espera a que la página se muestre (`analytics.ts`). Los navegadores
- * sin speculation rules ignoran el bloque. Es el único guion en línea del sitio:
+ * sin speculation rules ignoran el bloque. Va en línea, como el vigía de la carga:
  * la política de `vercel.json` lleva el hash de su texto, y `politicaDeGuiones`
  * frena el armado si no coinciden.
  */
@@ -546,6 +650,21 @@ function adelantarLectura(): Plugin {
   return {
     name: "tinkazo:adelantar-lectura",
     transformIndexHtml: () => [{ tag: "script", attrs: { type: "speculationrules" }, children: textoDeLasReglas(), injectTo: "head" }],
+  };
+}
+
+/**
+ * El vigía de la carga (`src/vigia-de-carga.js`): si una hoja de estilos o un módulo no baja, la página lo dice con un
+ * aviso y Recargar, y nunca se ve cruda. Va en línea y antes del primer archivo de cada página armada, menos la del celular
+ * de quien participa. Solo al construir: en `pnpm dev` los estilos llegan con el JavaScript y no hay hojas que vigilar.
+ */
+function vigiaDeCarga(): Plugin {
+  return {
+    name: "tinkazo:vigia-de-carga",
+    apply: "build",
+    // Después de los demás: las hojas y los módulos ya están en la página con su nombre final.
+    enforce: "post",
+    transformIndexHtml: { order: "post", handler: (html, ctx) => conVigia(html, ctx.path) },
   };
 }
 
@@ -683,6 +802,7 @@ function avisoDeTrozosGrandes(limiteKb = 500): Plugin {
 export default defineConfig({
   plugins: [
     pruebaDeLlave(),
+    llaveDelSitio(),
     validarBanderasDeAlta(),
     validarModoPremios(),
     validarCostoDelRetiro(),
@@ -693,7 +813,9 @@ export default defineConfig({
     sinLaComisionEnLasPaginas(),
     gratisPorMesEnLasPaginas(),
     textosPorPagina(),
+    versionEnLasPaginas(),
     adelantarLectura(),
+    vigiaDeCarga(),
     enlacesCortos(),
     avisoDeTrozosGrandes(),
     politicaDeGuiones(),

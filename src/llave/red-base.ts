@@ -1,0 +1,42 @@
+/**
+ * Lo que comparten las dos filas de la llave (`fila-de-prueba.ts` y `fila-principal.ts`): el código de la cuenta, la forma
+ * de una fila y el hueco que falla cerrado. Sin la fila de ninguna red: así el módulo del sitio importa solo la fila de su
+ * armado (`red-del-armado.ts`) y el armado deja afuera la otra, con su verificador.
+ *
+ * `redes.ts` junta las dos filas para el portero y las pruebas, y reexporta todo esto.
+ */
+
+export type NombreDeRed = "testnet" | "mainnet";
+export const NOMBRES_DE_RED: readonly NombreDeRed[] = ["testnet", "mainnet"];
+
+/**
+ * El código de la cuenta de sellar: stellar-accounts v0.8.0, el mismo en las dos redes. Su resumen de firma es el
+ * esquema preimage-v1 (`firma.ts`).
+ */
+export const CODIGO_CUENTA = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
+
+export interface RedDeLlave {
+  nombre: NombreDeRed;
+  passphrase: string;
+  rpc: string;
+  /** El contrato del sorteo vigente de la red: el de `deployments.json`, donde sella la cuenta. */
+  contrato: string;
+  /** El código que tiene que correr la cuenta, en hex. */
+  codigoCuenta: string;
+  /** El verificador WebAuthn: la cuenta nace con un solo firmante `External(verificador, llave y credencial)`. */
+  verificador: string;
+  /** El desplegador propio de la red, o null si es un hueco, como en la de prueba (ver `desplegadorDe` en `desplegador.ts`). */
+  desplegador: string | null;
+}
+
+/** Lo que falta para usar la llave en una red, con un nombre fijo. */
+export class HuecoDeRed extends Error {
+  readonly hueco: "desplegador";
+  readonly red: NombreDeRed;
+  constructor(hueco: "desplegador", red: NombreDeRed) {
+    super(`hueco-${hueco}-${red}`);
+    this.name = "HuecoDeRed";
+    this.hueco = hueco;
+    this.red = red;
+  }
+}

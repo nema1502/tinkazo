@@ -91,6 +91,41 @@ describe("quitar un nombre de la pantalla del stand", () => {
   });
 });
 
+describe("un nombre con coma que llega desde un celular", () => {
+  it("entra al cuadro y a la pantalla como se va a leer, y al quitarlo sale de los dos", async () => {
+    armarPagina();
+    sessionStorage.setItem("tinkazo.sala", JSON.stringify({ sala: SALA, dejados: [] }));
+    initStandSala();
+    document.dispatchEvent(new Event("tinkazo:stand"));
+    const escucha = h.escucha as Escucha;
+    const esperar = async (): Promise<void> => {
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    };
+    escucha.alNombre(1, "dato");
+    h.resolver?.("Mamani, Rosa");
+    await esperar();
+    escucha.alNombre(2, "dato");
+    h.resolver?.("Mamani, Luis");
+    await esperar();
+    const cuadro = document.getElementById("ta") as HTMLTextAreaElement;
+    expect(cuadro.value).toBe("Mamani Rosa\nMamani Luis");
+    expect(document.getElementById("sala-nombres")?.textContent).toContain("Mamani Luis");
+    escucha.alQuitado?.(1);
+    expect(cuadro.value).toBe("Mamani Luis");
+  });
+
+  it("un número después de la coma no le da más participaciones", async () => {
+    armarPagina();
+    sessionStorage.setItem("tinkazo.sala", JSON.stringify({ sala: SALA, dejados: [] }));
+    initStandSala();
+    document.dispatchEvent(new Event("tinkazo:stand"));
+    (h.escucha as Escucha).alNombre(11, "dato");
+    h.resolver?.("Luis Rojas, 9");
+    for (let v = 0; v < 4; v++) await Promise.resolve();
+    expect((document.getElementById("ta") as HTMLTextAreaElement).value).toBe("Luis Rojas 9");
+  });
+});
+
 describe("el botón de color del stand", () => {
   it("con menos de dos personas, Mostrar el QR es el de color", () => {
     armarPagina();

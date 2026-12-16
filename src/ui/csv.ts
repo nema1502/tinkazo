@@ -15,6 +15,7 @@
  * en la coma.
  */
 
+import { pareceNombre } from "../comas";
 import { stripInvisibles, withoutInvisibles } from "../invisibles";
 
 export interface Table {
@@ -37,6 +38,8 @@ export interface Table {
    * filtro ni cuenta como columna del archivo.
    */
   unida?: number;
+  /** Las columnas que junta `unida` cuando el archivo no trae encabezado: la ventana dice cuáles son. */
+  partes?: readonly number[];
 }
 
 /** Separadores que usan las herramientas más comunes, en orden de probabilidad. */
@@ -132,7 +135,7 @@ export function parseTable(text: string): Table | null {
   const columns = Array.from({ length: width }, (_, i) =>
     (headerDetected ? first.cells[i]?.trim() : "") || `Columna ${i + 1}`);
   const table: Table = { columns, rows, headerDetected, suggested: suggestColumn(columns, rows, headerDetected), skipped };
-  return headerDetected ? unirNombreYApellido(table) : table;
+  return headerDetected ? unirNombreYApellido(table) : unirDosDeNombres(table);
 }
 
 /** Encabezados del nombre de pila, del apellido y del nombre completo, como los compara `headerKey`. */
@@ -175,6 +178,30 @@ export function unirNombreYApellido(table: Table): Table {
     rows: table.rows.map((r) => [...r, unir(r)]),
     suggested: unida,
     unida,
+  };
+}
+
+/**
+ * Un padrón sin encabezado, con el apellido en una columna y el nombre en la otra: la ventana proponía una sola y se
+ * perdía la otra mitad. Si hay exactamente dos columnas que se leen como nombres (`pareceNombre`), se agrega al final una
+ * que las une en el orden del archivo. La segunda también puede ser un estado o un grupo, y eso no se adivina: la ventana
+ * pregunta si van juntas (`importer.ts`). Con tres columnas así no se ofrece.
+ */
+function unirDosDeNombres(table: Table): Table {
+  const deNombres = table.columns.flatMap((_, c) => {
+    const valores = table.rows.map((r) => stripInvisibles(r[c] ?? "").trim()).filter(Boolean);
+    const nombres = valores.filter(pareceNombre).length;
+    return valores.length && valores.length * 2 >= table.rows.length && nombres >= valores.length * 0.8 ? [c] : [];
+  });
+  const [a, b] = deNombres;
+  if (table.rows.length < 2 || deNombres.length !== 2 || a === undefined || b === undefined) return table;
+  const unida = table.columns.length;
+  return {
+    ...table,
+    columns: [...table.columns, `${table.columns[a]} + ${table.columns[b]}`],
+    rows: table.rows.map((r) => [...r, [r[a], r[b]].map((v) => (v ?? "").trim()).filter(Boolean).join(" ")]),
+    unida,
+    partes: [a, b],
   };
 }
 
@@ -268,7 +295,7 @@ const NOT_FILTER = /^(first|last|full|display|guest|attendee)?[ _]?name$|^nombre
 export function filterChoices(table: Table, except: number): RowFilter[] {
   const out: RowFilter[] = [];
   table.columns.forEach((name, c) => {
-    if (c === except || c === table.unida || (table.headerDetected && NOT_FILTER.test(name.trim()))) return;
+    if (c === except || c === table.unida || (except === table.unida && table.partes?.includes(c)) || (table.headerDetected && NOT_FILTER.test(name.trim()))) return;
     const vals = table.rows.map((r) => cell(r, c));
     const empties = vals.filter((v) => v === "").length;
     if (empties > 0 && empties < vals.length) out.push({ column: c, value: null });
@@ -592,6 +619,8 @@ export function quitarNumeracion(text: string): { text: string; lineas: number; 
   const lines = text.split(/\r\n?|\n/);
   const llenas = lines.filter((l) => l.trim() !== "");
   const marcadas = llenas.filter((l) => MARCA.test(l));
+  // Solo números, del 1 al 100 por ejemplo, con un espacio al final: no es la numeración de nadie, son los participantes.
+  if (llenas.every((l) => /^\s*\d+\s*$/.test(l))) return { text, lineas: 0, antes: "", despues: "", sueltas: [] };
   if (marcadas.length < 2 || marcadas.length * 2 <= llenas.length) return { text, lineas: 0, antes: "", despues: "", sueltas: [] };
   const sin = (l: string): string => l.replace(MARCA, "").trim();
   const primera = marcadas.find((l) => sin(l) !== "") ?? "";

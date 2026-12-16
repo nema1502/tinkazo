@@ -191,7 +191,11 @@ async function puertoOcupado(port) {
   }
 }
 
-/** `extra`: argumentos de más para Chrome (el recorrido de la política de contenido apunta un nombre a esta compu). */
+/**
+ * `extra`: argumentos de más para Chrome. El recorrido de la política de contenido apunta un nombre a esta compu, y el auditor de
+ * la llave (`--llave` de audit-flujo.mjs) lo abre sin la política del mismo origen, para contestar él los pedidos a otros
+ * servidores sin que el navegador pregunte antes.
+ */
 export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900, extra = [] } = {}) {
   limpiarViejos();
   // Con el puerto ya tomado (otra auditoría, o un Chrome que quedó suelto), la

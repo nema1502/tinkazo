@@ -3,7 +3,7 @@ import { modesVisible, requestedMode } from "../modos/bandera";
 import { isSecretSantaPrize, noHaySecreto, secretPrize } from "../modos/amigo";
 import { isTurnPrize, turnPrize } from "../modos/turnos";
 import { repetidos } from "../buscar";
-import { canonicalList } from "../protocol/canonical";
+import { nombresSinJuntar } from "./cuidado-lista";
 import { nombreDePersona } from "../participaciones";
 import { topeDeGanadores } from "../stellar/config";
 import { fijarGanadores, ponerGanadores } from "./ganadores";
@@ -75,7 +75,7 @@ export const ordenNoCabe = (n: number = personas): boolean => encendido && n > t
  * En un Amigo secreto, la primera persona que está dos veces en la lista, o null. El reparto va de renglón en renglón:
  * con dos renglones de la misma persona, uno puede caer justo antes del otro y esa persona se regala a sí misma. Se
  * compara sin tildes ni mayúsculas y sin la marca de una participación («Ana (1/2)» es Ana). Con una, no se sella
- * (`participants.ts` y `freeze.ts`) y la línea de junto a Sellar dice cuál. En los otros modos nunca.
+ * (`participants.ts` y `freeze.ts`) y la línea de debajo del cuadro dice cuál. En los otros modos nunca.
  */
 export function amigoRepetido(names: readonly string[]): string | null {
   if (!encendido || !amigo) return null;
@@ -90,7 +90,9 @@ export function amigoRepetido(names: readonly string[]): string | null {
  */
 export function amigoRepetidoEnElCuadro(): string | null {
   const cuadro = $id<HTMLTextAreaElement>("ta");
-  return cuadro ? amigoRepetido(canonicalList(cuadro.value)) : null;
+  // Sin juntar los que están escritos exactamente igual: la lista canónica deja uno solo, y la otra persona se quedaba sin
+  // enlace y sin quien le regale.
+  return cuadro ? amigoRepetido(nombresSinJuntar(cuadro.value)) : null;
 }
 
 /** El nombre por defecto del modo elegido, en el idioma de ahora. */

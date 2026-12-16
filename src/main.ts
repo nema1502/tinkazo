@@ -4,9 +4,10 @@ import { $ } from "./dom";
 import { chooseLang, initialLang, onLangChange, setLang, t } from "./i18n";
 import { SAMPLE, app, cantidadDeLaDemo, currentPace, nombresDeEjemplo, paceSeconds, paraCompartir, params, setPace, setParaCompartir, type Game, type Pace } from "./state";
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
-import { bindParticipants, loadSample, parseNames, renderNames, reponerBorrador, setList } from "./ui/participants";
+import { bindParticipants, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
 import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, freeze, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
+import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
 import { crearBotonesDelKit } from "./ui/botones-kit";
 import { JUEGOS } from "./games/pixi/kit/catalogo";
@@ -38,6 +39,7 @@ import { equiposActivo } from "./equipos/bandera";
 import { abreLaHerramienta } from "./modos/bandera";
 import { reponerEtiquetas } from "./equipos/etiquetas";
 import { fijarElTema } from "./tema-forzado";
+import { precargarLlave } from "./llave/carga";
 import { abrirTutorial, initTutorial } from "./ui/tutorial";
 import { cerrarSalidaDelStand, enEnsayo, enPractica, enStand } from "./ensayo-modo";
 import { musicOn, toggleMusic } from "./music";
@@ -85,6 +87,8 @@ $("btn-sample").addEventListener("click", loadSample);
 // el clic abre la ventana para elegir una, que es lo que falta. Antes no hacía
 // nada, y parecía un botón roto (revisión visual, 21 de octubre de 2026).
 $("btn-freeze").addEventListener("click", () => {
+  // Antes que la ventana para entrar: cuánta gente hay depende de esta respuesta (src/ui/pregunta-comas.ts).
+  if (faltaResponderLasComas()) return;
   if ($("btn-freeze").getAttribute("aria-disabled") === "true") {
     // La ventana dice para qué: sellar esta lista, que la espera acá. Al entrar, el foco vuelve a "Sellar la lista".
     const motivo = t("loginParaSellar").replace("{n}", String(parseNames().length));
@@ -161,7 +165,10 @@ $("btn-replay").addEventListener("click", replayAnimation);
 $("btn-otro-juego").addEventListener("click", elegirOtroJuegoParaVer);
 $("btn-again-sin").addEventListener("click", () => siguientePremio());
 $("btn-again-nueva").addEventListener("click", () => newDraw("otraLista"));
-$("btn-recuperar").addEventListener("click", recuperarLista);
+$("btn-recuperar").addEventListener("click", () => {
+  // Primero la lista que pisó un archivo, y si no hay, la del sorteo anterior.
+  if (!recuperarLaPisada()) recuperarLista();
+});
 $("btn-grande").addEventListener("click", mostrarGrande);
 // Al apoyar el dedo o el mouse en compartir o en grande, el enlace corto ya sale: para el clic suele estar listo.
 $("btn-grande").addEventListener("pointerdown", adelantarCorto);
@@ -646,6 +653,11 @@ if (location.hash.startsWith("#participante=")) {
     if (datos) m.abrirParticipante(datos, initialLang());
   });
 }
+// La llave de quien organiza (detrás de VITE_LLAVE, apagada): su módulo se baja con la página quieta, porque el toque de
+// Sellar no puede esperar a bajarlo, y solo cuando va a hacer falta. Al abrir todavía no se sabe la sesión ni el camino de
+// sello, así que esta llamada no baja nada: la pantalla de la cuenta vuelve a llamar con lo que sabe. Apagada, el armado
+// borra la llamada y el módulo no viaja (`src/llave/carga.ts`).
+precargarLlave();
 // Las campañas de empresas (detrás de VITE_CAMPANAS): la entrada de quien ganó y la pestaña que deja la ventana de Google.
 if (campanasActivo()) {
   // Los enlaces a armar la campaña de una empresa los muestra o esconde el atributo data-campanas de html (index.html y styles.css) desde
