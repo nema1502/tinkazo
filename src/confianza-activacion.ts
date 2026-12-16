@@ -11,7 +11,7 @@
  *
  * El día de prenderla se cambia esta fecha y esos textos, y la prueba dice cuál falta.
  */
-export const FECHA_DE_LA_PREGUNTA: string = "2026-11-30";
+export const FECHA_DE_LA_PREGUNTA: string = "2026-12-16";
 
 /**
  * Adónde van las respuestas a la pregunta ¿Confiaste en el resultado? de verificar.html: el servicio de conteos de
