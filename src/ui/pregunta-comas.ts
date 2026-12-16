@@ -6,7 +6,7 @@ import { canonicalList } from "../protocol/canonical";
  *
  * «Mamani Quispe, Juan» y «Ana Quispe, Entregado» se escriben igual, y equivocarse sale caro para los dos lados: sin juntar,
  * alguien queda afuera; juntando, se publica un dato que no es el nombre y una persona pasa a ser dos. Lo sabe quien trajo
- * la lista, así que se le pregunta una vez, debajo del cuadro y con un ejemplo. Nada cambia hasta que responde.
+ * la lista, así que se le pregunta una vez, debajo del cuadro y con un nombre de ejemplo. Nada cambia hasta que responde.
  *
  * Solo frena si hay alguien que quedaría afuera (`faltaResponderLasComas`): al sellar, y antes de repartir participaciones.
  */
@@ -24,9 +24,9 @@ export function preguntaDeComas(texto: string): PorJuntar | null {
   return p.renglones.length ? p : null;
 }
 
-/** «No»: lo de después de la coma no es el nombre. Esos renglones quedan como están. */
-export function dejarLasComas(texto: string): void {
-  for (const r of comasPorJuntar(texto).renglones) dejados.add(r.trim());
+/** «No»: lo de después de la coma no es el nombre. Esos renglones, por los que se preguntó, quedan como están. */
+export function dejarLasComas(renglones: readonly string[]): void {
+  for (const r of renglones) dejados.add(r.trim());
 }
 
 /** El texto sin los renglones por los que ya se dijo que no: de esos no hace falta avisar que entra solo lo de antes. */
@@ -36,13 +36,32 @@ export const sinLosDejados = (texto: string): string => texto.split(RENGLON).fil
 export const PREGUNTAR_POR_LAS_COMAS = "tinkazo:comas";
 
 /**
- * ¿Hay que responder antes de seguir? Solo si juntando entra más gente que sin juntar: sellar no se deshace, y esa persona
- * se quedaría sin participar. Si falta, la pregunta queda a la vista con el foco.
+ * ¿Alguien se queda sin participar si no se junta? Se mira quién es cada renglón y no cuántos entran: con «Mamani Juan»,
+ * «Mamani, Juan» y «Mamani, Rosa» entran dos de las dos formas, y sin juntar Rosa no es ninguna.
+ */
+function alguienQuedaAfuera(texto: string, junto: string): boolean {
+  const [hoy, juntos] = [texto.split(RENGLON), junto.split(RENGLON)];
+  /** Cada nombre como entra hoy, y quién es si se junta. */
+  const por = new Map<string, string>();
+  return hoy.some((renglon, i) => {
+    const [quien] = canonicalList(juntos[i] ?? "");
+    if (!quien) return false;
+    const [entra] = canonicalList(renglon);
+    if (!entra) return true;
+    const otro = por.get(entra);
+    por.set(entra, quien);
+    return otro !== undefined && otro !== quien;
+  });
+}
+
+/**
+ * ¿Hay que responder antes de seguir? Solo si alguien quedaría afuera: sellar no se deshace. Si falta, la pregunta queda a
+ * la vista con el foco.
  */
 export function faltaResponderLasComas(): boolean {
   const ta = typeof document === "undefined" ? null : (document.getElementById("ta") as HTMLTextAreaElement | null);
   const p = ta?.value ? preguntaDeComas(ta.value) : null;
-  if (!ta || !p || canonicalList(p.texto).length <= canonicalList(ta.value).length) return false;
+  if (!ta || !p || !alguienQuedaAfuera(ta.value, p.texto)) return false;
   ta.dispatchEvent(new Event(PREGUNTAR_POR_LAS_COMAS));
   return true;
 }

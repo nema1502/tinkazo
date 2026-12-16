@@ -452,6 +452,20 @@
       <!-- Si una lista pegada ya trae un número al lado de los nombres, se pregunta y no se toca nada hasta que
            la persona responde (src/participaciones.ts). Solo con la bandera de los modos nuevos o con ?modo=
            en la dirección (src/modos/bandera.ts). -->
+      <!-- Antes que esa pregunta, lo que la lista deja afuera, dicho antes de sellar (participants.ts, pintarCuidado): una sola
+           cosa por vez. La región está siempre, para que el lector de pantalla diga lo que aparece en ella. Con una lista
+           limpia no se ve nada. -->
+      <div id="lista-cuidado-voz" role="status">
+        <div class="part-pregunta" id="lista-cuidado" tabindex="-1" hidden>
+          <p id="lista-cuidado-texto"></p>
+          <div class="part-pregunta-btns">
+            <button class="mini" type="button" id="lista-cuidado-si" hidden></button>
+            <button class="mini" type="button" id="lista-cuidado-no" data-i="pegNo" hidden>No</button>
+            <button class="mini" type="button" id="lista-cuidado-ceros" hidden></button>
+            <button class="mini" type="button" id="lista-cuidado-deshacer" data-ico="volver" data-i="standDeshacer" hidden>Deshacer</button>
+          </div>
+        </div>
+      </div>
       <div class="part-pregunta" id="participaciones-aviso" style="display:none" role="status">
         <p id="part-pregunta-texto"></p>
         <div class="part-pregunta-btns">
@@ -463,17 +477,6 @@
       <p class="lista-cuenta" id="lista-cuenta" style="display:none"></p>
       <!-- Solo con una lista de equipos: qué es cada renglón del cuadro (participants.ts, pintarListaDeEquipos). -->
       <p class="note lista-cuenta-nota" id="lista-cuenta-nota" style="display:none"></p>
-      <!-- Lo que la lista deja afuera, dicho antes de sellar (participants.ts, pintarCuidado): la pregunta por la coma de
-           Apellido, Nombre, los nombres repetidos y los renglones muy cortos. Va debajo de la cuenta, que es lo que explica. Con una
-           lista limpia no se ve nunca. -->
-      <div class="part-pregunta" id="lista-cuidado" role="status" tabindex="-1" hidden>
-        <p id="lista-cuidado-texto"></p>
-        <div class="part-pregunta-btns">
-          <button class="mini" type="button" id="lista-cuidado-si" data-i="pegSi" hidden>Sí, juntar</button>
-          <button class="mini" type="button" id="lista-cuidado-no" data-i="pegNo" hidden>No</button>
-          <button class="mini" type="button" id="lista-cuidado-ceros" hidden></button>
-        </div>
-      </div>
       <!-- Varias participaciones, tocando: el enlace abre el panel de contadores y cada toque reescribe el cuadro.
            Cerca de la lista, chico como el del stand, y solo con los modos a la vista y con dos nombres o más. -->
       <button class="enlace part-abrir" type="button" id="btn-varias" hidden aria-expanded="false" aria-controls="varias-panel" data-i="partAbrir">Alguien participa más de una vez</button>
@@ -513,13 +516,12 @@
              cuadro, «1.er premio», lo pone src/ui/premios.ts y con un solo ganador queda escondido. -->
         <div class="premio-fila">
           <span class="premio-lugar-n" id="prize-n1" aria-hidden="true" hidden></span>
-          <input id="prize" type="text" maxlength="60" autocomplete="off" placeholder="O escribí el tuyo…" data-i-ph="prizePh" aria-describedby="prize-publico" />
+          <input id="prize" type="text" maxlength="60" autocomplete="off" placeholder="O escribí el tuyo…" data-i-ph="prizePh" />
         </div>
         <!-- Con más de un ganador, un campo por lugar (1.er premio, 2.º premio y así): los arma src/ui/premios.ts
              y los rearma cuando cambia la cantidad de ganadores o el idioma. El cuadro de arriba queda como el del
              1.er premio, y con un solo ganador esta caja queda vacía y escondida. -->
         <div class="premio-lugares" id="prize-lugares" hidden></div>
-        <p class="note premio-publico" id="prize-publico" data-i="premioPublico">El premio queda a la vista de todos. No pongas nombres ni direcciones.</p>
         <!-- Si lo escrito no entra entero en lo que se sella, lo dice acá y Sellar la lista no sigue hasta que se acorte. -->
         <p class="note aviso-premio" id="prize-largo" role="status" hidden></p>
         <!-- Un premio escrito como monto (50 USD) avisa que una campaña de empresa se lo paga a quien gana (src/ui/premio-plata.ts).

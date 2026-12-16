@@ -6,19 +6,22 @@ import { canonicalList } from "../protocol/canonical";
 import { MAX_WINNERS } from "../protocol/select";
 import { type Dict, T, getLang, onLangChange, t } from "../i18n";
 import { type Table, cleanName, decodeText, dropListHeader, parseTable, quitarNumeracion } from "./csv";
-import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, repetidosDeLaLista } from "./cuidado-lista";
+import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
+import { amigoRepetidoEnElCuadro } from "./turnos";
+import { comasPorJuntar } from "../comas";
 import { PREGUNTAR_POR_LAS_COMAS, dejarLasComas, faltaResponderLasComas, preguntaDeComas, sinLosDejados } from "./pregunta-comas";
 import { type ImportResult, type ImportState, initialState, openImporter } from "./importer";
 import { stripInvisibles, stripInvisiblesByLine } from "../invisibles";
 import { filtroDeBusqueda, parecidos } from "../buscar";
 import { ponerPremio, premiosDeLosCampos, reponerLugares, sincronizarPremios } from "./premios";
 import { premioDelResumen } from "./premios-escritos";
+import { mirarPremioPronto } from "./premio-publico";
 import { isTurnOrder } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { modesVisible, modoVigente, recordarModo } from "../modos/bandera";
 import { TOPE_POR_PERSONA, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
 import { bloquearGanadores, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
-import { amigoRepetidoEnElCuadro, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoTurnos, seguirLaLista } from "./turnos";
+import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoTurnos, seguirLaLista } from "./turnos";
 import { contarUnaVez } from "../contar";
 import { cuadroEsDeEquipos, etiquetaDe } from "../equipos/etiquetas";
 import { tamanoDe } from "../../workers/enlaces/src/conteo";
@@ -118,8 +121,8 @@ export function renderNames(): void {
   seguirLaLista(names.length);
   // En el stand, Cuántos salen tiene de tope la lista de la ronda (`ganadores.ts`).
   lineasDeLaLista(names.length);
-  // En un Amigo secreto, alguien dos veces en la lista se podría regalar a sí mismo: no se sella (`amigoRepetidoEnElCuadro`).
-  $<HTMLButtonElement>("btn-freeze").disabled = personas < 2 || listaCerrada() || ordenNoCabe(names.length) || !!amigoRepetidoEnElCuadro();
+  // En un Amigo secreto, alguien dos veces en la lista se podría regalar a sí mismo: no se sella (`amigoRepetido`).
+  $<HTMLButtonElement>("btn-freeze").disabled = personas < 2 || listaCerrada() || ordenNoCabe(names.length) || !!amigoRepetido(names);
   // Un boton apagado sin explicacion es lo que mas frena a quien recien llega.
   const hint = $("freeze-hint");
   hint.style.display = personas < 2 && !app.frozen ? "block" : "none";
@@ -174,7 +177,11 @@ export function renderNames(): void {
   pintarResumen();
   pintarVarias();
   pintarListaDeEquipos();
+  // Dos nombres escritos exactamente igual, que la lista canónica ya juntó: en un Amigo secreto tampoco se sella.
+  if (amigoRepetidoEnElCuadro()) $<HTMLButtonElement>("btn-freeze").disabled = true;
   pintarCuidado();
+  // Si el premio nombra a alguien de la lista, depende de las dos cosas.
+  mirarPremioPronto();
 }
 
 /**
@@ -214,6 +221,7 @@ function pintarListaDeEquipos(): void {
 function pintarResumen(): void {
   const el = document.getElementById("sellar-resumen");
   if (!el) return;
+  el.classList.remove("sr-only");
   // Se muestra cuando se puede sellar (la cuenta de siempre) y dice las personas con la regla de la cuenta.
   const nombres = parseNames();
   const n = cuentaParaMostrar(nombres).personas;
@@ -252,6 +260,8 @@ function pintarResumen(): void {
   // Sin repetidos, un Amigo secreto dice cuántas personas y que la lista se cierra: nadie gana nada. El nombre entra como
   // función para que un $$ o un $& escrito en la lista no se lea como patrón del reemplazo.
   const repetido = amigoRepetidoEnElCuadro();
+  // A la vista lo dice la línea de debajo del cuadro, al lado de la lista (`pintarCuidado`). Acá queda para el lector de pantalla, atado al botón.
+  if (repetido) el.classList.add("sr-only");
   el.textContent = repetido
     ? t("amigoRepetido").replace("{nombre}", () => repetido)
     : ordenNoCabe(entradas)
@@ -319,9 +329,13 @@ export function bindParticipants(): void {
   });
   ta.addEventListener("blur", () => window.setTimeout(alSalirDelCuadro, TRAS_SALIR_MS));
   $("lista-cuidado-ceros").addEventListener("click", () => corregirCuadro(conCeros(ta.value)));
-  $("lista-cuidado-si").addEventListener("click", () => corregirCuadro(preguntaDeComas(ta.value)?.texto ?? ta.value));
+  // Sí y No valen para los renglones por los que se preguntó, y no para uno que se escribió después.
+  $("lista-cuidado-si").addEventListener("click", () => corregirCuadro(comasPorJuntar(ta.value, (r) => !preguntados.includes(r)).texto));
+  // En un celular no hay Ctrl+Z: el mismo lugar ofrece volver a lo de antes.
+  $("lista-cuidado-deshacer").addEventListener("click", () => corregirCuadro(deshacer ?? ta.value, true));
   $("lista-cuidado-no").addEventListener("click", () => {
-    dejarLasComas(ta.value);
+    dejarLasComas(preguntados);
+    tecleando = false;
     pintarCuidado("nuevo");
     // El botón se fue: con teclado, el foco vuelve a la lista. En el celular no, que abriría el teclado.
     if (!tactil()) ta.focus({ preventScroll: true });
@@ -357,8 +371,8 @@ export function bindParticipants(): void {
     renderNames();
     guardarPronto();
     refreshPlaceholder();
-    // En un Amigo secreto no vale el aviso de que un repetido entra una sola vez: ahí frena el sello.
-    reescribirAviso();
+    // En un Amigo secreto no vale el aviso de que un repetido entra una sola vez: ahí frena el sello, y se dice otra cosa.
+    pintarCuidado("nuevo");
   });
   // El botón que abre el panel de contadores, el «Listo» que lo pliega, la pregunta por los números que ya
   // trae una lista pegada y el buscador del panel. Todo se pinta en `pintarVarias`, al cambiar la lista.
@@ -377,6 +391,8 @@ export function bindParticipants(): void {
     $("btn-part-no").addEventListener("click", () => {
       listaSinUsarNumeros = $<HTMLTextAreaElement>("ta").value;
       pintarVarias();
+      tecleando = false;
+      pintarCuidado("nuevo");
     });
     $("varias-buscar").addEventListener("input", () => pintarFilasDelPanel());
   }
@@ -468,7 +484,7 @@ export function bindParticipants(): void {
     // Los bytes y no `file.text()`, que lee todo como UTF-8: un CSV de Excel
     // en Windows llegaba con "Mar�a".
     const text = decodeText(new Uint8Array(await file.arrayBuffer()));
-    if (text === null) avisar((L) => L.impNotText(file.name));
+    if (text === null) avisarFalla((L) => L.impNotText(file.name));
     else {
       origenArchivo = origen;
       loadFile(text, file.name);
@@ -586,7 +602,7 @@ export function loadFile(raw: string, fileName = "lista.csv"): void {
   const parsed = parseTable(raw);
   if (parsed && parsed.columns.length > 1) {
     if (parsed.rows.length === 0) {
-      avisar((L) => L.impNoNames(fileName));
+      avisarFalla((L) => L.impNoNames(fileName));
       return;
     }
     // La tabla de dos columnas con números enteros al final es una oferta, no un cambio: la persona decide con el
@@ -607,7 +623,7 @@ export function loadFile(raw: string, fileName = "lista.csv"): void {
   const num = quitarNumeracion(limpio.text);
   // Los números del 1 al 9, solos, son una lista: todavía no entran, y el aviso de debajo del cuadro ofrece el arreglo.
   if (canonicalList(num.text).length === 0 && !muyCortos(num.text).n) {
-    avisar((L) => L.impNoNames(fileName));
+    avisarFalla((L) => L.impNoNames(fileName));
     return;
   }
   setListGuardando(num.text);
@@ -640,7 +656,7 @@ function avisosDeNumeracion(num: ReturnType<typeof quitarNumeracion>): Array<(L:
 function avisarCarga(partes: Array<(L: Dict) => string>): void {
   const todo = [...partes, ...avisosDeRepetidos($<HTMLTextAreaElement>("ta").value)];
   tecleando = false;
-  if (todo.length) avisar((L) => juntar(todo, L), true);
+  if (todo.length) avisar((L) => juntar(todo, L));
   pintarCuidado("nuevo");
 }
 
@@ -652,35 +668,30 @@ const juntar = (partes: ReadonlyArray<(L: Dict) => string>, L: Dict): string =>
 const corto = (s: string): string => (Array.from(s).length > 48 ? `${Array.from(s).slice(0, 47).join("").trimEnd()}…` : s);
 
 /**
- * Los nombres que la lista junta porque estaban escritos igual, y los que parecen la misma persona. En un Amigo secreto los
- * primeros callan: ahí no entran una sola vez, se frena el sello y la línea de junto a Sellar dice quién es
- * (`amigoRepetidoEnElCuadro`).
+ * Los nombres que la lista junta porque estaban escritos igual o, si no hay, los que parecen la misma persona. En un Amigo
+ * secreto que por eso no se sella callan: `loQueQuedaAfuera` ya dice quién es.
  */
 function avisosDeRepetidos(texto: string): Array<(L: Dict) => string> {
   const { iguales } = repetidosDeLaLista(texto);
-  const pares = parecidos(canonicalList(texto));
-  const [par] = pares;
-  return [
-    ...(iguales ? [(L: Dict) => (modoAmigoActivo() ? "" : L.pegIguales(iguales))] : []),
-    ...(par ? [(L: Dict) => L.pegParecidos(par[0], par[1], pares.length - 1)] : []),
-  ];
+  const [par] = parecidos(canonicalList(texto));
+  const dice = iguales ? (L: Dict) => L.pegIguales(iguales) : par ? (L: Dict) => L.pegParecidos(corto(par[0]), corto(par[1])) : null;
+  return dice ? [(L) => (modoAmigoActivo() && amigoRepetidoEnElCuadro() ? "" : dice(L))] : [];
 }
 
 /**
- * Lo que queda afuera por una coma: los que solo cambian después de ella y, si no hay ninguno así, de cuáles entra solo lo
- * de antes. En un Amigo secreto los primeros callan, como los repetidos.
+ * Lo que hay que arreglar, de a una cosa: alguien dos veces en un Amigo secreto, que no se puede sellar, los renglones de un
+ * solo carácter, dos renglones distintos con el mismo nombre antes de la coma y los que tienen varias comas.
  */
-function avisosDeComas(texto: string): Array<(L: Dict) => string> {
-  const { distintos } = repetidosDeLaLista(texto);
-  // Con la pregunta por los números a la vista, esos renglones se suman: todavía no se sabe si alguno queda afuera.
-  const [d] = document.getElementById("participaciones-aviso")?.style.display === "none" ? distintos : [];
-  const varias = conVariasComas(texto);
-  const [primera] = varias;
-  const sueltas = conTextoTrasLaComa(sinLosDejados(texto));
-  const [suelta] = sueltas;
-  if (d) return [(L) => (modoAmigoActivo() ? "" : L.pegDistintos(corto(d.nombre), d.renglones, distintos.length - 1))];
-  if (primera) return [(L) => L.pegVariasComas(varias.length, corto(primera))];
-  return suelta ? [(L) => L.pegTrasComa(sueltas.length, corto(suelta))] : [];
+function loQueQuedaAfuera(texto: string, L: Dict): string {
+  const repetido = amigoRepetido(nombresSinJuntar(texto));
+  // Como función: un $$ o un $& escrito en la lista no se lee como patrón del reemplazo.
+  if (repetido) return t("amigoRepetido").replace("{nombre}", () => corto(repetido));
+  const cortos = muyCortos(texto);
+  if (cortos.n) return L.pegCortas(cortos.n, listaDeNombres(cortos.cuales));
+  const [d] = repetidosDeLaLista(texto).distintos;
+  if (d) return L.pegDistintos(corto(d.nombre), d.renglones);
+  const [primera] = conVariasComas(texto);
+  return primera ? L.pegVariasComas(corto(primera)) : "";
 }
 
 /* ------------------------------------------------ el aviso de debajo del cuadro */
@@ -694,6 +705,14 @@ let mirarLuego = 0;
 let tecleando = false;
 /** El cambio que está entrando al cuadro es un arreglo nuestro, no otra lista. */
 let corrigiendo = false;
+/** Los renglones de la pregunta por la coma que está a la vista. Vacío si no hay pregunta. */
+let preguntados: string[] = [];
+/** Cómo estaba la lista antes del último arreglo de un toque, hasta que cambia. */
+let deshacer: string | null = null;
+/** Un archivo no se pudo leer: eso se dice solo, hasta que pase algo más. */
+let falla = false;
+/** Lo de debajo del cuadro puede dejar a alguien afuera: la nota de arriba espera a que se resuelva. */
+let urge = false;
 
 /** Al escribir a mano: cuando se deja de teclear. */
 function mirarAlDejarDeTeclear(): void {
@@ -712,10 +731,12 @@ function alSalirDelCuadro(): void {
 
 /**
  * Un toque en el aviso: escribe en el cuadro un arreglo de lo mismo que ya estaba (los ceros de 01 y 02, o la coma de
- * «Apellido, Nombre»). No es otra lista: no se va la nota de arriba ni la oferta de recuperar la anterior.
+ * «Apellido, Nombre»). No es otra lista: no se va la nota de arriba ni la oferta de recuperar la anterior. Con `volver` se
+ * deshace el último.
  */
-function corregirCuadro(nuevo: string): void {
+function corregirCuadro(nuevo: string, volver = false): void {
   if (listaCerrada()) return;
+  tecleando = false;
   const ta = $<HTMLTextAreaElement>("ta");
   const antes = ta.value;
   const arriba = ta.scrollTop;
@@ -737,49 +758,67 @@ function corregirCuadro(nuevo: string): void {
     ta.setSelectionRange(moverCursor(antes, nuevo, desde), moverCursor(antes, nuevo, hasta));
   }
   ta.scrollTop = arriba;
+  deshacer = volver || nuevo === antes ? null : antes;
   pintarCuidado("nuevo");
 }
 
 /**
- * El aviso de debajo del cuadro: la pregunta por la coma de «Apellido, Nombre» (`pregunta-comas.ts`) y, sin ella, lo que no
- * va a entrar: los repetidos que se escribieron a mano, lo que va después de una coma y los renglones de un solo carácter.
+ * El aviso de debajo del cuadro: una línea corta, y nunca dos a la vez. Primero la pregunta por la coma de «Apellido,
+ * Nombre» (`pregunta-comas.ts`), después lo que deja a alguien afuera y al final lo que no cambia quién entra, que calla si
+ * la nota de arriba del cuadro ya dice algo.
  * Aparece y cambia solo con algo `nuevo` (dejó de teclear, salió del cuadro o cargó algo). Con cada `tecla` únicamente se va
- * si ya no hay nada que decir: es una región que el lector de pantalla lee entera cada vez que cambia, y el cuadro no se le
- * corre a quien escribe. Con otras `palabras` (el idioma, el modo) se vuelve a escribir.
+ * si ya no vale: es una región que el lector de pantalla lee entera cada vez que cambia, y el cuadro no se le corre a quien
+ * escribe. Con otras `palabras` (el idioma, el modo) se vuelve a escribir.
  */
 function pintarCuidado(por: "tecla" | "nuevo" | "palabras" = "tecla"): void {
   const caja = document.getElementById("lista-cuidado");
   const linea = document.getElementById("lista-cuidado-texto");
-  const ceros = document.getElementById("lista-cuidado-ceros");
-  if (!caja || !linea || !ceros || (por !== "nuevo" && caja.hidden)) return;
+  if (!caja || !linea) return;
+  if (por === "nuevo") falla = false;
+  if (por !== "nuevo" && caja.hidden) return;
   const ta = $<HTMLTextAreaElement>("ta");
   const L = T[getLang()];
+  if (listaCerrada()) deshacer = null;
+  $("lista-cuidado-deshacer").hidden = deshacer === null;
   // El renglón que se está escribiendo espera: un nombre a medias no es uno repetido, ni uno corto, ni uno con coma.
   const renglones = ta.value.split("\n");
   if (tecleando && document.activeElement === ta) renglones[ta.value.slice(0, ta.selectionStart).split("\n").length - 1] = "";
-  const texto = listaCerrada() ? "" : renglones.join("\n");
-  // Una sola cosa por vez: con la pregunta a la vista, lo demás se dice después de responderla.
+  const texto = listaCerrada() || falla ? "" : renglones.join("\n");
   const pregunta = preguntaDeComas(texto);
-  const cortos = muyCortos(texto);
-  const cifras = pregunta ? [] : cortos.cuales.filter((c) => /^\d$/.test(c));
-  const dice = pregunta
-    ? L.pegPregunta(pregunta.renglones.length, pregunta.antes.length < 2 ? "" : corto(pregunta.antes), corto(pregunta.despues))
-    : juntar(
-        [
-          // Los repetidos de lo que se cargó ya los dice la nota de arriba del cuadro, si es de esas.
-          ...(aviso && avisoConRepetidos ? [] : avisosDeRepetidos(texto)),
-          ...avisosDeComas(texto),
-          ...(cortos.n ? [(D: Dict) => D.pegCortas(cortos.n, listaDeNombres(cortos.cuales), cifras.length < cortos.cuales.length)] : []),
-        ],
-        L,
-      );
-  if (por === "tecla" && dice) return;
+  const cuantos = pregunta?.renglones.length ?? 0;
+  const si = !pregunta ? "" : cuantos > 1 ? t("pegSiVarios").replace("{n}", String(cuantos)) : t("pegSi");
+  const numeros = document.getElementById("participaciones-aviso");
+  const botonSi = $("lista-cuidado-si");
+  const afuera = pregunta ? "" : loQueQuedaAfuera(texto, L);
+  let dice = pregunta ? L.pegPregunta(corto(pregunta.despues)) : afuera || loDemas(texto, L);
+  if (por === "tecla") {
+    // La pregunta se queda solo si sigue siendo esa: con el ejemplo o la cuenta de antes, el toque respondería otra cosa.
+    const sigue = preguntados.length ? dice === linea.textContent && si === botonSi.textContent : linea.textContent && dice && numeros?.style.display === "none";
+    if (sigue) return;
+    dice = "";
+  }
+  preguntados = dice && pregunta ? pregunta.renglones : [];
+  // Mientras se pregunta por la coma, la pregunta por los números espera. Con esa a la vista, espera lo demás.
+  pintarPreguntaDeNumeros();
+  if (!preguntados.length && numeros && numeros.style.display !== "none") dice = "";
+  urge = !!dice && (!!pregunta || !!afuera);
   if (linea.textContent !== dice) linea.textContent = dice;
-  caja.hidden = !dice;
-  for (const id of ["lista-cuidado-si", "lista-cuidado-no"]) $(id).hidden = !pregunta;
+  caja.hidden = !dice && deshacer === null;
+  botonSi.hidden = $("lista-cuidado-no").hidden = !preguntados.length;
+  // Los botones escondidos quedan sin texto: la región se lee entera.
+  botonSi.textContent = preguntados.length ? si : "";
+  const cifras = dice && dice === afuera && !amigoRepetido(nombresSinJuntar(texto)) ? muyCortos(texto).cuales.filter((c) => /^\d$/.test(c)) : [];
+  const ceros = $("lista-cuidado-ceros");
   ceros.hidden = !cifras.length;
-  // Escondido queda sin texto: la caja es una región que el lector de pantalla lee entera.
-  ceros.textContent = ceros.hidden ? "" : t(cifras.length === 1 ? "pegCero" : "pegCeros").replace("{n}", listaDeNombres(cifras.slice(0, 3).map((c) => `0${c}`)));
+  ceros.textContent = ceros.hidden ? "" : t("pegCeros").replace("{n}", listaDeNombres(cifras.slice(0, 3).map((c) => `0${c}`)));
+  ponerAviso();
+  pintarResumen();
+}
+
+/** Lo que no cambia quién entra: un repetido o, si no hay, lo que sigue a una coma. Calla si la nota de arriba ya dice algo. */
+function loDemas(texto: string, L: Dict): string {
+  if (aviso?.(L)) return "";
+  return juntar(avisosDeRepetidos(texto), L) || (conTextoTrasLaComa(sinLosDejados(texto)).length ? t("pegTrasComa") : "");
 }
 
 /** ¿Lo pegado es una tabla o trae el encabezado de la columna? Si no, se pega como siempre. */
@@ -1012,8 +1051,9 @@ function pintarPreguntaDeNumeros(): void {
   const aviso = document.getElementById("participaciones-aviso");
   if (!aviso) return;
   const texto = $<HTMLTextAreaElement>("ta").value;
+  // Mientras se pregunta por la coma tampoco: se responde de a una.
   // En un Amigo secreto tampoco se pregunta: un número al lado del nombre no puede ser cuántas veces participa.
-  const sePregunta = variasALaVista() && !listaCerrada() && !modoAmigoActivo() && texto !== listaSinUsarNumeros;
+  const sePregunta = !preguntados.length && variasALaVista() && !listaCerrada() && !modoAmigoActivo() && texto !== listaSinUsarNumeros;
   const numeros = sePregunta && sonVecesQueParticipa(texto) ? numerosDeLaLista(texto) : [];
   aviso.style.display = numeros.length ? "" : "none";
   if (!numeros.length) return;
@@ -1048,9 +1088,8 @@ function usarNumerosDeLaLista(): void {
   if (repartido !== null && repartido !== ta.value) reemplazar(ta, repartido);
   else pintarVarias();
   // Aplicados, los parecidos se siguen diciendo: «ana quispe» y «Ana Quispe» quedan como dos personas.
-  const pares = parecidos([...new Set(parseNames().map(nombreDePersona))]);
-  const [par] = pares;
-  if (par) avisar((L) => L.pegParecidos(par[0], par[1], pares.length - 1));
+  const [par] = parecidos([...new Set(parseNames().map(nombreDePersona))]);
+  if (par) avisar((L) => L.pegParecidos(par[0], par[1]));
 }
 
 /**
@@ -1128,13 +1167,28 @@ function showSummary(): void {
  * función del idioma para volver a escribirlo si cambia.
  */
 let aviso: ((L: Dict) => string) | null = null;
-/** Ese aviso ya trae los repetidos: el de debajo del cuadro no los dice otra vez. */
-let avisoConRepetidos = false;
 
-function avisar(texto: (L: Dict) => string, conRepetidos = false): void {
+function avisar(texto: (L: Dict) => string): void {
   aviso = texto;
-  avisoConRepetidos = conRepetidos;
-  reescribirAviso();
+  ponerAviso();
+}
+
+/** Lo que se quiso cargar no entró, y la lista es la de antes: lo de debajo del cuadro calla para que se lea esto. */
+function avisarFalla(texto: (L: Dict) => string): void {
+  aviso = texto;
+  falla = true;
+  urge = false;
+  pintarCuidado("palabras");
+  ponerAviso();
+}
+
+/** Escribe el aviso de arriba del cuadro con las palabras de ahora. No sale si no dice nada o si lo de debajo urge. */
+function ponerAviso(): void {
+  const el = document.getElementById("csv-aviso");
+  if (!el || !aviso) return;
+  const dice = aviso(T[getLang()]);
+  if (el.textContent !== dice) el.textContent = dice;
+  el.style.display = dice && !urge ? "" : "none";
 }
 
 function callarAviso(): void {
@@ -1143,13 +1197,9 @@ function callarAviso(): void {
   if (el) el.style.display = "none";
 }
 
-/** El aviso de arriba del cuadro, con las palabras de ahora: cambió el idioma o el modo. Si ya no dice nada, se va. */
+/** Cambió el idioma o el modo: los avisos, con las palabras de ahora. */
 function reescribirAviso(): void {
-  if (aviso) {
-    const el = $("csv-aviso");
-    el.textContent = aviso(T[getLang()]);
-    el.style.display = el.textContent ? "" : "none";
-  }
+  ponerAviso();
   pintarCuidado("palabras");
 }
 
@@ -1167,6 +1217,7 @@ onLangChange(() => {
 function quitarAvisos(): void {
   callarAviso();
   pisada = null;
+  deshacer = null;
   for (const id of ["again-note", "btn-recuperar"]) {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";

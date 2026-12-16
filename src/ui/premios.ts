@@ -3,6 +3,7 @@ import { getLang, onLangChange, t, T } from "../i18n";
 import { fijoPorCampana, ganadoresPedidos } from "./ganadores";
 import { lugaresDeMeta, pareceRotulo } from "./lugares-de-meta";
 import { refrescarAvisoDePlata } from "./premio-plata";
+import { lineaDelCampo, mirarPremioPronto } from "./premio-publico";
 
 /**
  * "¿Qué sorteás?", con opciones.
@@ -254,7 +255,7 @@ function armarCampos(cuantos: number): void {
     return;
   }
   caja.replaceChildren(
-    ...Array.from({ length: cuantos - 1 }, (_, i) => {
+    ...Array.from({ length: cuantos - 1 }, (_, i) => i).flatMap((i) => {
       const input = document.createElement("input");
       input.type = "text";
       input.maxLength = 60;
@@ -262,15 +263,13 @@ function armarCampos(cuantos: number): void {
       input.dataset.lugar = String(i + 2);
       input.placeholder = t("prizeLugarPh");
       input.setAttribute("aria-label", etiquetaDeLugar(i + 2, getLang()));
-      // La línea de debajo de los campos, que dice que el premio queda a la vista de todos, vale para cada uno.
-      input.setAttribute("aria-describedby", "prize-publico");
       input.value = valores[i] ?? "";
       input.disabled = campo instanceof HTMLInputElement ? campo.disabled : false;
       // Cada lugar en su renglón, con su rótulo a la izquierda, como el cuadro de arriba.
       const fila = document.createElement("div");
       fila.className = "premio-fila";
       fila.append(rotuloDeLugar(i + 2), input);
-      return fila;
+      return [fila, lineaDelCampo(input)];
     }),
   );
   pintarLargo();
@@ -332,6 +331,7 @@ export const premiosNoEntran = (): boolean => lugarQueNoEntra() !== null;
 function pintarLargo(): void {
   rotularElPrimero();
   refrescarAvisoDePlata();
+  mirarPremioPronto();
   const linea = document.getElementById("prize-largo");
   if (!linea) return;
   const fuera = lugarQueNoEntra();
@@ -478,6 +478,8 @@ export function montarPremios(): void {
   const p = partes();
   if (!p || montado) return;
   montado = true;
+  // Debajo del cuadro, la línea que dice que lo escrito lo ven todos, si trae un dato de una persona (premio-publico.ts).
+  (p.campo.closest(".premio-fila") ?? p.campo).after(lineaDelCampo(p.campo));
   p.caja.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-premio]");
     if (!b || p.campo.disabled) return;

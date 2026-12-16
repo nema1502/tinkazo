@@ -72,13 +72,6 @@ describe("cada campo dice de qué lugar es", () => {
     expect(lugar(1).getAttribute("aria-label")).toBe("1.er premio");
   });
 
-  it("cada campo de un lugar lleva la descripción de que el premio queda a la vista de todos", async () => {
-    armarPagina(3);
-    const { montarPremios } = await import("./premios");
-    montarPremios();
-    for (const n of [2, 3]) expect(lugar(n).getAttribute("aria-describedby")).toBe("prize-publico");
-  });
-
   it("con tres ganadores y solo el cuadro de arriba escrito, ese no dice 1.er premio: se lo llevan todos", async () => {
     armarPagina(3);
     const { montarPremios } = await import("./premios");

@@ -1293,6 +1293,9 @@
   .part-pregunta-btns .mini { min-height: 44px; padding: 6px 16px; }
   /* El mismo recuadro, para lo que la lista deja afuera (participants.ts). Sin botón no deja el hueco de la fila. */
   .part-pregunta[hidden], .part-pregunta-btns:not(:has(button:not([hidden]))) { display: none; }
+  /* Sin nada que decir, solo Deshacer: el botón, sin recuadro. */
+  .part-pregunta:has(> p:empty) { padding: 0; background: none; border: 0; box-shadow: none; }
+  .part-pregunta > p:empty + .part-pregunta-btns { margin-top: 0; }
   /* El enlace que abre el panel de contadores: chico, como el del stand que viene después, con el blanco de toque de
      todo enlace (`.enlace`). Oculto no ocupa nada, así que ahí no se mueve nada. En su propia línea también en
      escritorio: en línea compartía el renglón con el del stand. */
@@ -3253,6 +3256,10 @@
   .premio-lugares[hidden] { display: none; }
   /* Los premios no entran en lo que se sella: es un aviso, no una ayuda gris, y el campo que no entra queda marcado. */
   .note.aviso-premio { color: var(--ink); font-weight: 700; border-left: 4px solid var(--orange); padding-left: 10px; }
+  /* Que el premio lo ven todos (premio-publico.ts): la región está siempre para el lector de pantalla, y vacía no ocupa lugar. */
+  .note.premio-publico:empty { position: absolute; margin: 0; padding: 0; border: 0; }
+  .premio-lugares > .premio-publico { margin: 0; }
+  #sec-participants:has(.premio-publico:not(:empty)) .aviso-plata { display: none; }
   /* El aviso del premio en plata: una pista que se cierra, con el enlace a la campaña. Va en tinta y papel, sin color de acción:
      la acción principal del paso sigue siendo Sellar la lista. */
   .aviso-plata { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; padding: 6px 4px 6px 12px; border-left: 4px solid var(--teal); background: var(--field); }

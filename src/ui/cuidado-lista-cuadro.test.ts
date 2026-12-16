@@ -21,8 +21,8 @@ const aviso = (): string => ($("csv-aviso").style.display === "none" ? "" : ($("
 /** Lo que dice el aviso de debajo del cuadro, o vacío si no se ve. */
 const cuidado = (): string => ($("lista-cuidado")?.hidden === false ? ($("lista-cuidado-texto").textContent ?? "") : "");
 
-const boton = (cual: "si" | "no" | "ceros"): HTMLButtonElement => $(`lista-cuidado-${cual}`) as HTMLButtonElement;
-const PREGUNTA = "¿Juan es parte del nombre? Ahora entra solo Mamani Quispe. Hay 2 renglones así.";
+const boton = (cual: "si" | "no" | "ceros" | "deshacer"): HTMLButtonElement => $(`lista-cuidado-${cual}`) as HTMLButtonElement;
+const PREGUNTA = "¿Juan es parte del nombre?";
 
 type Participantes = typeof import("./participants");
 
@@ -81,7 +81,8 @@ describe("el apellido primero, con una coma", () => {
     expect(cuidado()).toBe("");
     salir();
     expect(cuidado()).toBe(PREGUNTA);
-    expect([boton("si").hidden, boton("no").hidden, boton("ceros").hidden]).toEqual([false, false, true]);
+    expect(boton("si").textContent).toBe("Sí, en 2 renglones");
+    expect([boton("si").hidden, boton("no").hidden, boton("ceros").hidden, boton("deshacer").hidden]).toEqual([false, false, true, true]);
     expect(ta().value).toBe(PADRON);
     boton("si").click();
     expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa");
@@ -112,7 +113,7 @@ describe("el apellido primero, con una coma", () => {
     const lista = "Ana Quispe, Entregado\nBeto Rojas, Listo\nCarla Flores, Yacuiba";
     escribir(lista);
     salir();
-    expect(cuidado()).toBe("¿Entregado es parte del nombre? Ahora entra solo Ana Quispe. Hay 3 renglones así.");
+    expect(cuidado()).toBe("¿Entregado es parte del nombre?");
     boton("no").click();
     expect(cuidado()).toBe("");
     expect(ta().value).toBe(lista);
@@ -122,7 +123,8 @@ describe("el apellido primero, con una coma", () => {
     // Uno nuevo se pregunta solo, y juntar no toca a los otros.
     escribir(`${lista}\nMamani, Juan`);
     salir();
-    expect(cuidado()).toBe("¿Juan es parte del nombre? Ahora entra solo Mamani.");
+    expect(cuidado()).toBe(PREGUNTA);
+    expect(boton("si").textContent).toBe("Sí, juntar");
     boton("si").click();
     expect(ta().value).toBe(`${lista}\nMamani Juan`);
   });
@@ -133,7 +135,86 @@ describe("el apellido primero, con una coma", () => {
     salir();
     boton("no").click();
     expect(p.parseNames()).toEqual(["Ana Quispe", "Beto Rojas"]);
-    expect(cuidado()).toBe("Ana Quispe está en 2 renglones distintos y entra una sola vez. Si no es la misma persona, agregá una inicial.");
+    expect(cuidado()).toBe("Ana Quispe está en 2 renglones: entra una vez.");
+  });
+
+  it("después de juntar, un toque vuelve atrás, también en un celular, y la pregunta vuelve", async () => {
+    for (const celular of [false, true]) {
+      vi.stubGlobal("matchMedia", (q: string) => ({ matches: celular && q.includes("coarse"), addEventListener: () => undefined }));
+      await montar();
+      escribir(`${PADRON}\nBeto Rojas`);
+      salir();
+      boton("si").click();
+      expect(cuidado()).toBe("");
+      expect([$("lista-cuidado").hidden, boton("deshacer").hidden, boton("si").textContent]).toEqual([false, false, ""]);
+      boton("deshacer").click();
+      expect(ta().value).toBe(`${PADRON}\nBeto Rojas`);
+      expect(cuidado()).toBe(PREGUNTA);
+      expect(boton("deshacer").hidden).toBe(true);
+      // Si la lista cambia, ya no hay a qué volver.
+      boton("si").click();
+      escribir(`${ta().value}\nNora Paz`);
+      expect($("lista-cuidado").hidden).toBe(true);
+    }
+    vi.unstubAllGlobals();
+  });
+
+  it("la pregunta se va en el acto si lo que se escribe la deja vieja, y sigue si no tiene que ver", async () => {
+    await montar();
+    escribir(PADRON);
+    salir();
+    escribir(`${PADRON}\nBeto`);
+    expect(cuidado()).toBe(PREGUNTA);
+    escribir("Mamani Quispe, Juan\nMamani Quispe, Rosa Elena");
+    expect(cuidado()).toBe("");
+    salir();
+    expect(cuidado()).toBe(PREGUNTA);
+  });
+
+  it("Sí junta solo los renglones por los que se preguntó", async () => {
+    await montar();
+    escribir(PADRON);
+    salir();
+    escribir(`${PADRON}\nRojas, Nora`);
+    expect(boton("si").textContent).toBe("Sí, en 2 renglones");
+    boton("si").click();
+    expect(ta().value).toBe("Mamani Quispe Juan\nMamani Quispe Rosa\nRojas, Nora");
+    expect(cuidado()).toBe("¿Nora es parte del nombre?");
+  });
+
+  it("frena el sello cuando alguien queda afuera aunque entren los mismos, y no cuando nadie queda afuera", async () => {
+    await montar();
+    const { faltaResponderLasComas } = await import("./pregunta-comas");
+    ta().value = "Mamani Juan\nMamani, Juan\nMamani, Rosa";
+    expect(faltaResponderLasComas()).toBe(true);
+    ta().value = "1, Ana Quispe\nBeto Rojas";
+    expect(faltaResponderLasComas()).toBe(true);
+    for (const lista of ["Mamani, Juan\nRojas, Rosa", "Mamani, Juan\nMamani, Juan\nBeto Rojas"]) {
+      ta().value = lista;
+      expect(faltaResponderLasComas()).toBe(false);
+    }
+  });
+
+  it("la pregunta vive en una región que está siempre, para que se anuncie al aparecer", async () => {
+    await montar();
+    const region = $("lista-cuidado").closest('[role="status"]') as HTMLElement;
+    expect(region.id).toBe("lista-cuidado-voz");
+    expect(region.hidden).toBe(false);
+    expect($("lista-cuidado").hidden).toBe(true);
+  });
+
+  it("con la pregunta por los números, una cosa por vez: primero la coma", async () => {
+    await montar("/?modo=varias");
+    escribir(`Ana Quispe, 2\n${PADRON}\nA`);
+    salir();
+    expect(cuidado()).toBe(PREGUNTA);
+    expect($("participaciones-aviso").style.display).toBe("none");
+    boton("no").click();
+    expect($("participaciones-aviso").style.display).toBe("");
+    expect(cuidado()).toBe("");
+    ($("btn-part-no") as HTMLButtonElement).click();
+    expect($("participaciones-aviso").style.display).toBe("none");
+    expect(cuidado()).toBe("No entra por corto: A.");
   });
 
   it("no se pregunta por el renglón que se está escribiendo", async () => {
@@ -142,7 +223,7 @@ describe("el apellido primero, con una coma", () => {
     dejarDeTeclear();
     expect(cuidado()).toBe("");
     salir();
-    expect(cuidado()).toBe("¿Jua es parte del nombre? Ahora entra solo Mamani.");
+    expect(cuidado()).toBe("¿Jua es parte del nombre?");
   });
 
   it("al tocar Sellar la lista con alguien que quedaría afuera, la pregunta toma el foco", async () => {
@@ -204,7 +285,8 @@ describe("el apellido primero, con una coma", () => {
     const p = await montar();
     escribir("Nora Rojas");
     pegar(Array.from({ length: 30 }, (_, i) => `Mamani Quispe, Persona ${String.fromCharCode(65 + (i % 26))}${i < 26 ? "a" : "b"}`).join("\n"));
-    expect(cuidado()).toBe("¿Persona Aa es parte del nombre? Ahora entra solo Mamani Quispe. Hay 30 renglones así.");
+    expect(cuidado()).toBe("¿Persona Aa es parte del nombre?");
+    expect(boton("si").textContent).toBe("Sí, en 30 renglones");
     boton("si").click();
     expect(p.parseNames()).toHaveLength(31);
     expect(ta().value).not.toContain(",");
@@ -215,15 +297,18 @@ describe("el apellido primero, con una coma", () => {
     const p = await montar();
     p.reponerBorrador();
     expect(ta().value).toBe(PADRON);
-    expect(aviso()).toBe("Recuperamos la lista que tenías en esta pestaña.");
+    // Una cosa por vez: la nota de arriba espera la respuesta.
+    expect(aviso()).toBe("");
     expect(cuidado()).toBe(PREGUNTA);
+    boton("si").click();
+    expect(aviso()).toBe("Recuperamos la lista que tenías en esta pestaña.");
   });
 
-  it("con un número antes de la coma, dice que el renglón no entra", async () => {
+  it("con un número antes de la coma, también se pregunta", async () => {
     await montar();
     escribir("Nora Rojas\n1, Ana Quispe");
     salir();
-    expect(cuidado()).toBe("¿Ana Quispe es parte del nombre? Ahora ese renglón no entra.");
+    expect(cuidado()).toBe("¿Ana Quispe es parte del nombre?");
   });
 
   it("con un número después de la coma, la pregunta de siempre y el cuadro sin tocar", async () => {
@@ -250,7 +335,8 @@ describe("el apellido primero, con una coma", () => {
     escribir(PADRON);
     salir();
     (await import("../i18n")).setLang("en");
-    expect(cuidado()).toBe("Is Juan part of the name? Right now only Mamani Quispe goes in. 2 lines are like that.");
+    expect(cuidado()).toBe("Is Juan part of the name?");
+    expect(boton("si").textContent).toBe("Yes, on 2 lines");
   });
 });
 
@@ -260,7 +346,7 @@ describe("los nombres repetidos", () => {
     escribir("Ana\nBeto\nAna\n");
     expect(cuidado()).toBe("");
     dejarDeTeclear();
-    expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
+    expect(cuidado()).toBe("Un nombre repetido: entra una vez.");
     escribir("Ana\nBeto\nAna Flores");
     expect(cuidado()).toBe("");
   });
@@ -271,15 +357,14 @@ describe("los nombres repetidos", () => {
     dejarDeTeclear();
     expect(cuidado()).toBe("");
     salir();
-    expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
+    expect(cuidado()).toBe("Un nombre repetido: entra una vez.");
   });
 
   it("no dice que estaban iguales si no lo estaban: dos contactos distintos con el mismo nombre", async () => {
     await montar();
     escribir("Ana, ana.uno@example.org\nBeto\nAna, ana.dos@example.org");
     salir();
-    expect(cuidado()).toBe("Ana está en 2 renglones distintos y entra una sola vez. Si no es la misma persona, agregá una inicial.");
-    expect(cuidado()).not.toContain("igual:");
+    expect(cuidado()).toBe("Ana está en 2 renglones: entra una vez.");
   });
 
   it("una persona con dos estados entra una sola vez, sin publicar el estado, y se dice", async () => {
@@ -289,14 +374,14 @@ describe("los nombres repetidos", () => {
     salir();
     expect(p.parseNames()).toEqual(["Ana Quispe", "Beto Rojas"]);
     expect(ta().value).toBe(lista);
-    expect(cuidado()).toBe("Ana Quispe está en 2 renglones distintos y entra una sola vez. Si no es la misma persona, agregá una inicial.");
+    expect(cuidado()).toBe("Ana Quispe está en 2 renglones: entra una vez.");
   });
 
   it("lo que queda detrás de la coma se dice, para que nadie crea que entra", async () => {
     await montar();
     escribir("Ana Quispe, La Paz\nBeto Rojas, Oruro\nCarla Flores");
     salir();
-    expect(cuidado()).toBe("De 2 renglones entra solo lo que va antes de la coma, como Ana Quispe.");
+    expect(cuidado()).toBe("Entra solo lo de antes de la coma.");
   });
 
   it("mientras se sigue escribiendo, el aviso que ya está no cambia con cada tecla: espera a que se deje de teclear", async () => {
@@ -308,7 +393,7 @@ describe("los nombres repetidos", () => {
     escribir("Ana\nBeto\nAna\nBeto\n");
     expect(cuidado()).toBe(antes);
     dejarDeTeclear();
-    expect(cuidado()).toBe("2 nombres estaban repetidos igual: cada uno entra una sola vez.");
+    expect(cuidado()).toBe("2 nombres repetidos: entran una vez.");
   });
 
   it("con la pregunta por la coma y con repetidos, una cosa por vez", async () => {
@@ -316,14 +401,14 @@ describe("los nombres repetidos", () => {
     p.setList(`${PADRON}\nAna\nAna`);
     expect(cuidado()).toBe(PREGUNTA);
     boton("si").click();
-    expect(cuidado()).toBe("Un nombre estaba dos veces igual: entra una sola vez.");
+    expect(cuidado()).toBe("Un nombre repetido: entra una vez.");
   });
 
   it("un renglón con varias comas dice qué es lo único que entra", async () => {
     await montar();
     escribir("Ana, Nora, Beto\nCarla Flores");
     salir();
-    expect(cuidado()).toBe("Un renglón tiene varias comas: entra solo Ana. Dejá un nombre por renglón.");
+    expect(cuidado()).toBe("Entra solo Ana. Poné un nombre por renglón.");
     expect(ta().value).toBe("Ana, Nora, Beto\nCarla Flores");
   });
 });
@@ -335,13 +420,37 @@ describe("un Amigo secreto con dos nombres escritos exactamente igual", () => {
     turnos.ponerModoAmigo(true);
     escribir("Nora\nBeto\nNora\nCarla");
     expect(sellar().disabled).toBe(true);
-    expect($("sellar-resumen").textContent).toBe("Nora está dos veces. Si son dos personas, agregá una inicial.");
+    expect($("sellar-resumen").textContent).toBe("Nora está dos veces. Agregá una inicial.");
     expect(turnos.amigoRepetidoEnElCuadro()).toBe("Nora");
     dejarDeTeclear();
-    // No se contradice con otro aviso que diga que entra una sola vez.
-    expect(cuidado()).toBe("");
+    // Se lee al lado de la lista, una sola vez: la línea de junto a Sellar queda para el lector de pantalla.
+    expect(cuidado()).toBe("Nora está dos veces. Agregá una inicial.");
+    expect($("sellar-resumen").classList.contains("sr-only")).toBe(true);
     escribir("Nora\nBeto\nNora P\nCarla");
     expect(sellar().disabled).toBe(false);
+    expect($("sellar-resumen").classList.contains("sr-only")).toBe(false);
+  });
+
+  it("al pasar a Amigo secreto con la lista ya escrita, se dice en el acto, y al volver se va", async () => {
+    await montar("/?modo=turnos");
+    const turnos = await import("./turnos");
+    pegar("Nora\nBeto\nNora\nCarla");
+    expect(aviso()).toBe("Un nombre repetido: entra una vez.");
+    turnos.ponerModoAmigo(true);
+    expect([aviso(), cuidado()]).toEqual(["", "Nora está dos veces. Agregá una inicial."]);
+    turnos.ponerModoAmigo(false);
+    expect([aviso(), cuidado()]).toEqual(["Un nombre repetido: entra una vez.", ""]);
+  });
+
+  it("con la pregunta por la coma sin responder, primero se responde", async () => {
+    await montar("/?modo=turnos");
+    (await import("./turnos")).ponerModoAmigo(true);
+    escribir(`${PADRON}\nCarla`);
+    salir();
+    expect(cuidado()).toBe(PREGUNTA);
+    expect(sellar().disabled).toBe(true);
+    boton("no").click();
+    expect(cuidado()).toBe("Mamani Quispe está dos veces. Agregá una inicial.");
   });
 
   it("pegada, el aviso de arriba tampoco dice que entra una sola vez", async () => {
@@ -349,6 +458,7 @@ describe("un Amigo secreto con dos nombres escritos exactamente igual", () => {
     (await import("./turnos")).ponerModoAmigo(true);
     pegar("Nora\nBeto\nNora\nCarla");
     expect(aviso()).toBe("");
+    expect(cuidado()).toBe("Nora está dos veces. Agregá una inicial.");
     expect(sellar().disabled).toBe(true);
   });
 });
@@ -360,10 +470,10 @@ describe("los renglones de un solo carácter", () => {
     const p = await montar();
     pegar(CIEN);
     expect(p.parseNames()).toHaveLength(91);
-    expect(cuidado()).toBe("9 renglones son muy cortos y no entran: 1, 2, 3 y 6 más.");
+    expect(cuidado()).toBe("No entran por cortos: 1, 2, 3 y 6 más.");
     const boton = $("lista-cuidado-ceros") as HTMLButtonElement;
     expect(boton.hidden).toBe(false);
-    expect(boton.textContent).toBe("Escribirlos como 01, 02 y 03");
+    expect(boton.textContent).toBe("Usar 01, 02 y 03");
     boton.click();
     expect(p.parseNames()).toHaveLength(100);
     expect(ta().value.split("\n").slice(0, 11)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"]);
@@ -374,13 +484,13 @@ describe("los renglones de un solo carácter", () => {
     const p = await montar();
     pegar("1 \n2 \n10 \n11 ");
     expect(p.parseNames()).toEqual(["10", "11"]);
-    expect(cuidado()).toContain("2 renglones son muy cortos");
+    expect(cuidado()).toBe("No entran por cortos: 1 y 2.");
   });
 
   it("un archivo con los números del 1 al 9 entra al cuadro en vez de decir que no trae nombres", async () => {
     const p = await montar();
     p.loadFile("1\n2\n3\n4\n5\n6\n7\n8\n9", "mesas.txt");
-    expect(cuidado()).toContain("9 renglones son muy cortos");
+    expect(cuidado()).toContain("No entran por cortos: 1, 2, 3");
     ($("lista-cuidado-ceros") as HTMLButtonElement).click();
     expect(p.parseNames()).toHaveLength(9);
   });
@@ -389,7 +499,7 @@ describe("los renglones de un solo carácter", () => {
     await montar();
     escribir("A\nBeto\nCarla");
     dejarDeTeclear();
-    expect(cuidado()).toBe("Un renglón es muy corto y no entra: A. Escribí el nombre completo.");
+    expect(cuidado()).toBe("No entra por corto: A.");
     expect($("lista-cuidado-ceros").hidden).toBe(true);
   });
 
@@ -404,21 +514,22 @@ describe("los renglones de un solo carácter", () => {
     await montar();
     escribir("B\nCarla\nNora\nA");
     dejarDeTeclear();
-    expect(cuidado()).toBe("Un renglón es muy corto y no entra: B. Escribí el nombre completo.");
+    expect(cuidado()).toBe("No entra por corto: B.");
     salir();
-    expect(cuidado()).toContain("2 renglones son muy cortos y no entran: B y A.");
+    expect(cuidado()).toBe("No entran por cortos: B y A.");
   });
 
   it("al escribir los ceros, el cursor sigue donde estaba y la nota de arriba no se va", async () => {
     await montar();
     pegar("1\n2\nAna Quispe\nBeto Rojas\nAna Quispe");
-    const nota = aviso();
-    expect(nota).toContain("dos veces igual");
+    // Primero lo que deja a alguien afuera, y la nota de los repetidos después.
+    expect(aviso()).toBe("");
+    expect(cuidado()).toBe("No entran por cortos: 1 y 2.");
     ta().setSelectionRange(7, 7);
     ($("lista-cuidado-ceros") as HTMLButtonElement).click();
     expect(ta().value).toBe("01\n02\nAna Quispe\nBeto Rojas\nAna Quispe");
     expect(ta().selectionStart).toBe(9);
-    expect(aviso()).toBe(nota);
+    expect(aviso()).toBe("Un nombre repetido: entra una vez.");
   });
 });
 
@@ -464,6 +575,23 @@ describe("subir un archivo encima de una lista escrita", () => {
   });
 });
 
+describe("un archivo que no trae nombres", () => {
+  it("lo dice solo, sin otro aviso a la vez", async () => {
+    const p = await montar();
+    escribir(PADRON);
+    salir();
+    p.loadFile("Nombre\n", "vacio.csv");
+    expect(aviso()).toContain("vacio.csv");
+    expect(cuidado()).toBe("");
+    expect(ta().value).toBe(PADRON);
+    salir();
+    ta().focus();
+    salir();
+    expect(cuidado()).toBe(PREGUNTA);
+    expect(aviso()).toBe("");
+  });
+});
+
 describe("dos columnas de nombres sin encabezado", () => {
   const q = <E extends HTMLElement>(sel: string): E => document.querySelector(sel) as E;
   const responder = (valor: "si" | "no"): void => q<HTMLInputElement>(`.imp-junta[value="${valor}"]`).click();
@@ -473,7 +601,7 @@ describe("dos columnas de nombres sin encabezado", () => {
     const p = await montar();
     pegar("Mamani Quispe, Juan\nMamani Quispe, Rosa\nRojas, Juan");
     expect(usar().disabled).toBe(true);
-    expect(q(".imp-need").textContent).toMatch(/^Falta decir si la columna [12] es parte del nombre\.$/);
+    expect(q(".imp-need").textContent).toMatch(/^Falta responder por la columna [12]\.$/);
     expect(document.querySelector(".imp-junta:checked")).toBeNull();
     expect(document.querySelector(".imp-dup")).toBeNull();
     responder("si");
@@ -539,30 +667,20 @@ describe("una lista limpia", () => {
   });
 });
 
-describe("el premio queda a la vista de todos", () => {
-  it("lo dice una línea debajo del campo, en los dos idiomas, atada al campo", async () => {
-    await montar();
-    const linea = $("prize-publico");
-    expect(linea.textContent).toBe("El premio queda a la vista de todos. No pongas nombres ni direcciones.");
-    expect(linea.dataset.i).toBe("premioPublico");
-    expect($("prize").compareDocumentPosition(linea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect($("prize").getAttribute("aria-describedby")).toBe("prize-publico");
-    expect(T.en.premioPublico).toBe("Everyone can see the prize. Don't write names or addresses.");
-  });
-});
-
 describe("los textos nuevos", () => {
   it("van en los dos idiomas, sin signos prohibidos, y el inglés en ASCII", () => {
     for (const l of ["es", "en"] as const) {
       const D = T[l];
       const textos = [
-        D.pegPregunta(1, "Rojas", "Ana"), D.pegPregunta(3, "Rojas", "Ana"), D.pegPregunta(1, "", "Ana"), D.pegDistintos("Ana", 2, 0), D.pegDistintos("Ana", 2, 1), D.pegDistintos("Ana", 2, 3),
-        D.pegVariasComas(1, "Ana"), D.pegVariasComas(2, "Ana"), D.pegTrasComa(1, "Ana"), D.pegTrasComa(2, "Ana"), D.pegCortas(1, "A", true), D.pegCortas(9, "1, 2", false),
-        D.pegCeros, D.pegCero, D.pegSi, D.pegNo, D.impColumna, D.impJuntas, D.impJuntar, D.impFaltaJuntar, D.premioPublico,
+        D.pegPregunta("Ana"), D.pegDistintos("Ana", 2), D.pegVariasComas("Ana"), D.pegTrasComa, D.pegCortas(1, "A"), D.pegCortas(9, "1, 2"),
+        D.pegIguales(1), D.pegIguales(3), D.pegParecidos("Ana", "ana"), D.pegCeros, D.pegSi, D.pegSiVarios, D.pegNo, D.impColumna, D.impJuntas, D.impJuntar,
+        D.impFaltaJuntar, D.premioPublico("correo"), D.premioPublico("numero"), D.premioPublico("direccion"), D.premioPublico("nombre"),
       ].map(String);
       for (const s of textos) {
         expect(s, s).not.toMatch(/[;«»—·!¡→]/u);
         expect(s, s).not.toMatch(/undefined/);
+        // Una línea corta cada uno.
+        expect(s.split(/\s+/).length, s).toBeLessThanOrEqual(8);
         if (l === "en") expect(s, s).toMatch(/^[\x20-\x7e]+$/);
       }
     }

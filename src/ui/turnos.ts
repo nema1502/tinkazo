@@ -75,7 +75,7 @@ export const ordenNoCabe = (n: number = personas): boolean => encendido && n > t
  * En un Amigo secreto, la primera persona que está dos veces en la lista, o null. El reparto va de renglón en renglón:
  * con dos renglones de la misma persona, uno puede caer justo antes del otro y esa persona se regala a sí misma. Se
  * compara sin tildes ni mayúsculas y sin la marca de una participación («Ana (1/2)» es Ana). Con una, no se sella
- * (`participants.ts` y `freeze.ts`) y la línea de junto a Sellar dice cuál. En los otros modos nunca.
+ * (`participants.ts` y `freeze.ts`) y la línea de debajo del cuadro dice cuál. En los otros modos nunca.
  */
 export function amigoRepetido(names: readonly string[]): string | null {
   if (!encendido || !amigo) return null;

@@ -175,7 +175,7 @@ describe("sellar con una coma que puede ser de Apellido, Nombre", () => {
   it("dicho que no, se sella solo lo de antes de la coma y el dato no se publica", async () => {
     const { dejarLasComas } = await import("./pregunta-comas");
     ta().value = "Ana Quispe, Entregado\nAna Quispe, Listo\nBeto Rojas, Nuevo";
-    dejarLasComas(ta().value);
+    dejarLasComas(ta().value.split("\n"));
     h.sealOnChain.mockRejectedValue(new Error("boom"));
     const { freeze } = await import("./freeze");
     await freeze();

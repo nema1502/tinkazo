@@ -426,7 +426,7 @@ const DETALLES = {
         check(`${quien} · los nombres entran sin el número, y "9. Ana Quispe" no es otra persona`, conNumero.length === 0 && st.chips.length === 6, `${st.chips.length} nombres: ${st.chips.join(" · ")}`);
         check(
           `${quien} · el aviso dice qué se sacó, la línea sin número y los repetidos`,
-          st.visible && /numeración de 6 líneas/.test(st.aviso) && /no tenía número/.test(st.aviso) && /dos veces igual/.test(st.aviso) && /parecen la misma persona/.test(st.aviso),
+          st.visible && /numeración de 6 líneas/.test(st.aviso) && /no tenía número/.test(st.aviso) && /nombres? repetidos?/.test(st.aviso),
           `"${st.aviso}"`,
         );
         await page.eval("document.getElementById('csv-aviso').scrollIntoView({ block: 'center' }); true");
@@ -440,7 +440,7 @@ const DETALLES = {
         // Una lista sin numerar se pega como siempre, y los repetidos también se dicen.
         await pegar(page, "Ana Quispe\nLuis Mamani\nAna Quispe\nana quispe");
         const st2 = JSON.parse(await page.eval("JSON.stringify({ ta: document.getElementById('ta').value, aviso: document.getElementById('csv-aviso').textContent })"));
-        check(`${quien} · una lista sin numerar entra tal cual, con el aviso de los repetidos`, st2.ta === "Ana Quispe\nLuis Mamani\nAna Quispe\nana quispe" && /dos veces igual/.test(st2.aviso) && /parecen la misma persona/.test(st2.aviso), `"${st2.aviso}"`);
+        check(`${quien} · una lista sin numerar entra tal cual, con el aviso de los repetidos`, st2.ta === "Ana Quispe\nLuis Mamani\nAna Quispe\nana quispe" && /nombres? repetidos?/.test(st2.aviso), `"${st2.aviso}"`);
       } finally {
         await page.send("Page.close").catch(() => undefined);
       }
