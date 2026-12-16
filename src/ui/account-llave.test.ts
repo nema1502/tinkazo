@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * La parte de la llave en el panel de la cuenta (`account.ts`, detrás de `VITE_LLAVE`): solo sale en un aparato que guarda una cuenta
- * de sellar, así que sin ella lo de la llave no se baja.
+ * de sellar de quien está adentro, así que sin ella lo de la llave no se baja.
  */
 
 const h = vi.hoisted(() => ({ enElPanel: vi.fn() }));
@@ -43,9 +43,22 @@ describe("la llave en el panel de la cuenta", () => {
     expect(bajadas).toBe(0);
   });
 
-  it("con una guardada, sí, y arma su parte", async () => {
-    const [{ claveDeLasCuentas }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../stellar/config")]);
-    localStorage.setItem(claveDeLasCuentas(network.name), JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" }]));
+  /** Este aparato guarda una cuenta de sellar que es de `dueno` (la dirección de su sesión), o que no dice de quién es. */
+  async function guardarLaDe(dueno: string | null): Promise<void> {
+    const [{ claveDeLasCuentas }, { marcaPara }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../llave/dueno"), import("../stellar/config")]);
+    localStorage.setItem(claveDeLasCuentas(network.name), JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", dueno: marcaPara(dueno) }]));
+  }
+
+  it("con la de otra persona, o una que no dice de quién es, tampoco", async () => {
+    for (const dueno of ["GBBB", null]) {
+      await guardarLaDe(dueno);
+      await abrirElPanel();
+      expect(bajadas, String(dueno)).toBe(0);
+    }
+  });
+
+  it("con una suya guardada, sí, y arma su parte", async () => {
+    await guardarLaDe("GAAA");
     await abrirElPanel();
     await vi.waitFor(() => expect(h.enElPanel).toHaveBeenCalled());
     expect(bajadas).toBe(1);
