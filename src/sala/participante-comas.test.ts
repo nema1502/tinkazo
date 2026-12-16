@@ -52,4 +52,19 @@ describe("el nombre con coma en el celular", () => {
     const ronda = rondaDeLaPantalla(crudos, 1);
     expect(ganadoresDe(limpios, ronda)).toEqual(ganadoresDe(crudos, ronda));
   });
+
+  it("con una pantalla de antes, que cortó un nombre en la coma, nadie lee un resultado que puede ser de otra persona", () => {
+    // Ana entró desde una página nueva y «Ana, Rosa» desde una de antes: la pantalla de antes las selló como una sola.
+    const nombres = ["Ana", "Ana, Rosa", "Beto"];
+    const sellada = canonicalList(nombres.join("\n"));
+    expect(sellada).toEqual(["Ana", "Beto"]);
+    for (const k of [1, 2]) {
+      const ronda: RondaViva = { r: 7, randomness: "ab".repeat(32), listHash: hex(listHash(sellada)), k };
+      expect(ganadoresDe(nombres, ronda)).not.toBeNull();
+      expect(resultadoPersonal(nombres, ronda, "Ana")).toBe("lista-distinta");
+      expect(resultadoPersonal(nombres, ronda, "Ana, Rosa")).toBe("lista-distinta");
+      // Quien no se confunde con nadie sí lee lo suyo.
+      expect(resultadoPersonal(nombres, ronda, "Beto")).not.toBe("lista-distinta");
+    }
+  });
 });

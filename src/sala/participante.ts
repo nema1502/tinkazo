@@ -414,8 +414,12 @@ export function ganadoresDe(nombres: string[], ronda: RondaViva): string[] | nul
 export function resultadoPersonal(nombres: string[], ronda: RondaViva, miNombre: string): ResultadoPersonal {
   const ganadores = ganadoresDe(nombres, ronda);
   if (!ganadores) return "lista-distinta";
-  // Con la lista tal cual, un nombre con coma quedó cortado y pudo quedar junto con otro: no se puede afirmar nada.
-  if (miNombre.includes(",") && listaSellada(nombres, ronda)?.tal) return "lista-distinta";
   const mios = claveDe(miNombre);
+  // Con la lista tal cual, un nombre con coma quedó cortado en la coma y pudo quedar junto con otro: ni quien lo escribió
+  // ni quien se llama como lo que quedó antes de la coma pueden saber si el nombre que salió es el suyo.
+  if (listaSellada(nombres, ronda)?.tal) {
+    const cortados = nombres.filter((n) => n.includes(",")).map((n) => claveDe(n.split(",")[0] ?? ""));
+    if (miNombre.includes(",") || cortados.includes(mios)) return "lista-distinta";
+  }
   return ganadores.some((g) => claveDe(g) === mios) ? "te-toco" : "no-gano";
 }
