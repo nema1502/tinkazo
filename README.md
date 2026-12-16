@@ -208,6 +208,7 @@ The projections hold while the network's live state stays under 2,000 MB (it was
 - **Live draws.** Organizers who sign in with Google can get 5 free Live draws every month, while there's room. The first 5 last 60 days, and the ones for each later month last until that month ends. A coupon adds more, and a draw with more than 50 winners uses two.
 - **Company campaigns.** A campaign with prizes in digital dollars (USDC) pays Tinkazo 2% of the prize total, at least 1.50 digital dollars, plus 0.50 for each prize sent to a winner from the campaign panel. The company pays the service fee from its own account before sign-up opens, and all of it is added on top of the prizes, never taken out of them: to give away 120 in three prizes of 40, it puts in 123.90.
 - **Withdrawals.** Moving digital dollars from a Tinkazo Google account to another account costs 0.50 per withdrawal, and the least you can withdraw is 1.50.
+- **Sending prizes outside a campaign.** Paying a winner from a Tinkazo Google account, with prizes of 1 digital dollar or more, costs the same as in a campaign: 0.50 per prize. It is added on top of the prize, which arrives in full, and the screen shows the total before paying.
 
 Two more paid options for organizers are on the way: more Live draws, and phone sign-up for events with a prize handed over in person. Their prices are in [What comes next](#what-comes-next), and the current numbers are always on the [pricing page](https://tinkazo.app/precios.html) ([design](docs/premios.md)).
 
