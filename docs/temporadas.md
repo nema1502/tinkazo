@@ -1,13 +1,20 @@
 # Temporadas de la carrera y la ruleta
 
-La ventana propuesta para Navidad es **del 1 de diciembre al 6 de enero, ambos inclusive**, todos los años. Falta la confirmación de dirección. Cuenta el día de la ronda sellada en Bolivia (UTC−4), no la fecha del dispositivo. Al repetir el sorteo se conserva ese día. Fuera de la ventana, sin opción explícita, se ve la escena habitual.
+La carrera y la ruleta se visten de Navidad **del 1 de diciembre al 6 de enero, los dos días incluidos**, todos los años. Cuenta el día en Bolivia (UTC-4) de la ronda sellada, no la fecha del aparato: dos personas que miran el mismo sorteo ven lo mismo en cualquier país, y al repetirlo en otra época se conserva la decoración de ese día. Fuera de la ventana se ve la escena de siempre. Los demás juegos no cambian.
+
+Qué se agrega:
+
+- **La carrera.** Las llamas llevan un gorro tejido con pompón, en los colores del aguayo. Una guirnalda con luces cruza el borde de arriba y, en 3D, otra adorna el frente de la tribuna de la meta.
+- **La ruleta.** El aro se cubre con una corona de ramas y estrellas, con los foquitos en colores encima. Con quien gana se prenden en amarillo, de a uno sí y uno no, como siempre. La llama del centro lleva su gorro.
+
+Es solo dibujo: no cambia la lista, la ronda, el resultado, los tiempos ni la cámara. El motor clásico, que es el respaldo de los equipos sin WebGL, no lleva decoración.
 
 Para comparar la misma escena en cualquier fecha:
 
-- `?temporada=navidad&pose=race&n=3` muestra los gorros con pompón y las guirnaldas.
-- `?temporada=navidad&pose=wheel&n=10` muestra la corona de ramas y estrellas.
-- Cambiá `navidad` por `ninguna` para apagar la decoración incluso en diciembre. Quitá `temporada` para volver al calendario.
+- `?temporada=navidad&pose=race` muestra la carrera decorada.
+- `?temporada=navidad&pose=wheel&n=10` muestra la ruleta decorada. Con `&nw=3` se ve con tres premios y sus medallas.
+- `?temporada=ninguna` apaga la decoración incluso en diciembre. Sin `temporada` manda el calendario.
 
-Podés añadir `&motor=pixi` o `&motor=3d` para probar cada vista en equipos compatibles y `&theme=light` o `&theme=dark` para comparar temas. El respaldo clásico sin WebGL no lleva decoración. Las opciones solo cambian la presentación, no la lista, la ronda ni el resultado.
+`&motor=pixi` y `&motor=3d` eligen cómo se dibuja, y `&theme=light` o `&theme=dark`, el tema. Los auditores con navegador suman parámetros a cada página con una variable de entorno, por ejemplo `TINKAZO_EXTRA=temporada=ninguna node scripts/audit-rigor.mjs race`.
 
-El registro anual está en `src/games/temporada.ts`. Cada juego consulta `temporadaDe(beacon.round)` una vez al arrancar y comparte esa decisión entre las vistas, incluso al cambiar el tamaño de pantalla.
+El calendario está en `src/games/temporada.ts`. Cada juego consulta `temporadaDe(beacon.round)` una vez al arrancar y comparte esa decisión entre las vistas, incluso si cambia el tamaño de la pantalla.
