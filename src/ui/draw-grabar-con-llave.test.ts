@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   caminoDeHoy: vi.fn(),
   cargar: vi.fn(),
   leerSorteo: vi.fn(),
+  conReintentos: false,
   billetera: { submitsItself: true, address: "GAAA" } as unknown,
 }));
 
@@ -33,17 +34,22 @@ vi.mock("../stellar/contract", () => ({ getClient: async () => ({ get_raffle: (.
 // El camino de siempre: la cuenta del proveedor firma el sorteo.
 vi.mock("./anchor", () => ({ drawOnChain: (...a: unknown[]) => h.caminoDeHoy(...a), readDraw: async () => null }));
 // La regla de reintento es la de verdad (`sorteoReintentable`): lo archivado le parece pasajero, y solo la guarda de
-// `llave-grabar.ts` lo dice enseguida. El camino de siempre va sin sus reintentos: lo que se mira es si se lo llama.
-vi.mock("./sorteo-seguro", async (orig) => ({
-  ...(await orig<typeof import("./sorteo-seguro")>()),
-  sortearConReintentos: async (o: { intentar: () => Promise<unknown> }) => {
-    try {
-      return { ok: true, valor: await o.intentar(), yaEstaba: false };
-    } catch (error) {
-      return { ok: false, error };
-    }
-  },
-}));
+// `llave-grabar.ts` lo dice enseguida. El camino de siempre va sin sus reintentos (lo que se mira es si se lo llama), salvo donde
+// la prueba los pide (`conReintentos`): ahí son los de verdad.
+vi.mock("./sorteo-seguro", async (orig) => {
+  const deVerdad = await orig<typeof import("./sorteo-seguro")>();
+  return {
+    ...deVerdad,
+    sortearConReintentos: async (o: Parameters<typeof deVerdad.sortearConReintentos>[0]) => {
+      if (h.conReintentos) return deVerdad.sortearConReintentos(o);
+      try {
+        return { ok: true, valor: await o.intentar(), yaEstaba: false };
+      } catch (error) {
+        return { ok: false, error };
+      }
+    },
+  };
+});
 vi.mock("../protocol/drand", () => ({ decompressG1: () => new Uint8Array(96) }));
 vi.mock("./sorteo-del-servicio", () => ({ sortearPorElServicio: (...a: unknown[]) => h.servicio(...a), loTomaElServicio: () => false, reservaDelServicioViva: () => false, fuentesDeVerdad: () => ({}) }));
 // El módulo de la llave, que da los textos por la puerta (`cargarLlave`): acá, solo su catálogo.
@@ -71,6 +77,7 @@ beforeEach(() => {
   h.caminoDeHoy.mockResolvedValue({ winners: GANADORES, randomness: "ab", txHash: "ef".repeat(32) });
   h.leerSorteo.mockReset();
   h.leerSorteo.mockResolvedValue({ result: { id: 7n, organizer: DE_SIEMPRE } });
+  h.conReintentos = false;
   h.cargar.mockReset();
   h.cargar.mockImplementation(() => import("../llave/textos"));
   h.billetera = { submitsItself: true, address: "GAAA" };
@@ -324,6 +331,49 @@ describe("una lista sellada con la llave que este navegador no recuerda", () => 
     // Y si el servicio tampoco pudiera, ese no tiene su texto y su salida.
     const { textoAlNoGuardar } = await import("./llave-grabar");
     expect(await textoAlNoGuardar(no, "es")).toBe("Este sorteo lo guarda Tinkazo, sin pedirte nada. Probá de nuevo en un momento. El resultado no cambia.");
+  });
+
+  describe("con los reintentos de verdad del camino de siempre", () => {
+    beforeEach(() => {
+      h.conReintentos = true;
+    });
+
+    it("cuando la cadena dice que es de la llave, va al servicio enseguida: ni una firma ni una espera", async () => {
+      h.leerSorteo.mockResolvedValue({ result: { id: 7n, organizer: DE_SELLAR } });
+      const esperas: number[] = [];
+      expect(await grabar({ dormir: async (ms) => void esperas.push(ms) })).toEqual({ estado: "guardado", txHash: "cd".repeat(32), yaEstaba: false });
+      expect(h.caminoDeHoy).not.toHaveBeenCalled();
+      expect(h.leerSorteo).toHaveBeenCalledTimes(1);
+      expect(h.servicio).toHaveBeenCalledTimes(1);
+      expect(esperas).toEqual([]);
+    });
+
+    it("cuando el portero dice solo-por-servicio, no se pide una segunda firma", async () => {
+      const { errorDeRespuesta } = await import("../stellar/patrocinador");
+      h.caminoDeHoy.mockRejectedValue(errorDeRespuesta(403, { motivo: "solo-por-servicio" }));
+      const esperas: number[] = [];
+      expect(await grabar({ dormir: async (ms) => void esperas.push(ms) })).toMatchObject({ estado: "guardado", txHash: "cd".repeat(32) });
+      expect(h.caminoDeHoy).toHaveBeenCalledTimes(1);
+      expect(h.servicio).toHaveBeenCalledTimes(1);
+      expect(esperas).toEqual([]);
+    });
+
+    it("si la red no contesta quién la selló se vuelve a preguntar, y recién con la respuesta se sigue por donde corresponde", async () => {
+      const esperas: number[] = [];
+      const dormir = async (ms: number): Promise<void> => void esperas.push(ms);
+      h.leerSorteo.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ result: { id: 7n, organizer: DE_SELLAR } });
+      expect(await grabar({ dormir })).toMatchObject({ estado: "guardado", txHash: "cd".repeat(32) });
+      expect(h.caminoDeHoy).not.toHaveBeenCalled();
+      expect(esperas).toEqual([2_000]);
+      // Y una de siempre, con la red de vuelta, la graba la cuenta de siempre.
+      localStorage.clear();
+      h.servicio.mockClear();
+      h.leerSorteo.mockReset();
+      h.leerSorteo.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ result: { id: 7n, organizer: DE_SIEMPRE } });
+      expect(await grabar({ dormir })).toMatchObject({ estado: "guardado", txHash: "ef".repeat(32) });
+      expect(h.caminoDeHoy).toHaveBeenCalledTimes(1);
+      expect(h.servicio).not.toHaveBeenCalled();
+    });
   });
 
   it("sin la bandera, ese no es el de siempre y la cadena no se pregunta", async () => {

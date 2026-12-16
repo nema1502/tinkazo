@@ -306,7 +306,11 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
       }
     },
     yaEsta: () => readDraw(p.raffleId),
-    reintentable: (e) => (esperandoAlServicio !== null && e === esperandoAlServicio) || sorteoReintentable(e),
+    // Si ya se sabe que es de la llave (lo dijo la cadena, o el portero), este camino termina acá: otro intento le pediría a la cuenta
+    // del proveedor una firma que no sirve. Lo graba el servicio, más abajo.
+    reintentable: (e) =>
+      !((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && quienSello === "la-llave") &&
+      ((esperandoAlServicio !== null && e === esperandoAlServicio) || sorteoReintentable(e)),
     alReintentar: p.alReintentar ?? (() => undefined),
     ...(p.ahora ? { ahora: p.ahora } : {}),
     ...(yaGastadoMs !== undefined ? { yaGastadoMs } : {}),
