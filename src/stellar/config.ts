@@ -1,5 +1,4 @@
 import deployments from "./deployments.json";
-import { MAX_WINNERS } from "../protocol/select";
 import { cuponDelFragmento } from "./cupon-guardado";
 import { parseModeValue, type NetworkName } from "./modo-valor";
 
@@ -75,6 +74,13 @@ export interface NetworkConfig {
 }
 
 /**
+ * `MAX_WINNERS` de `protocol/select.ts`, escrito otra vez acá: este archivo lo cargan todas las páginas, y traerlo de allá
+ * bajaba la selección entera con su librería de huellas en páginas que no sortean nada. `config-tope.test.ts` exige que sean
+ * el mismo número.
+ */
+export const TOPE_DEL_PROTOCOLO = 300;
+
+/**
  * Cuántos ganadores por sorteo admite el contrato vigente de una red.
  *
  * El protocolo permite hasta `MAX_WINNERS` (300), pero cada contrato desplegado es inmutable y trae el tope de su
@@ -86,7 +92,7 @@ export interface NetworkConfig {
  */
 export function topeDeLaRed(despliegue: { maxWinners?: unknown } | null | undefined): number {
   const m = despliegue?.maxWinners;
-  return typeof m === "number" && Number.isInteger(m) && m >= 1 ? Math.min(m, MAX_WINNERS) : MAX_WINNERS;
+  return typeof m === "number" && Number.isInteger(m) && m >= 1 ? Math.min(m, TOPE_DEL_PROTOCOLO) : TOPE_DEL_PROTOCOLO;
 }
 
 /** Mainnet en la lista oficial. Hoy es `null`: el tipo del JSON no deja leerle campos, así que se lee como lo que será. */

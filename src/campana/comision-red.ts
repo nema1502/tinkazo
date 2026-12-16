@@ -1,7 +1,7 @@
 import { HORIZON_URLS, RPC_LISTAS } from "../stellar/config";
 import { type OpcionesDeLectura, pedir } from "../stellar/pagos-red";
 import { USDC_MAINNET } from "../stellar/pagos";
-import { CENTAVO, DOLAR } from "./comision";
+import { CENTAVO, DOLAR } from "./comision-cuenta";
 
 /**
  * Mirar en la red si una campaña ya pagó lo que cobra Tinkazo, desde el navegador y sin guardar nada.

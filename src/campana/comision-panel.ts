@@ -1,4 +1,4 @@
-import { CENTAVO, DOLAR, totalACargar } from "./comision";
+import { CENTAVO, DOLAR, totalACargar } from "./comision-cuenta";
 import type { LecturaDeComision } from "./comision-red";
 
 /**
