@@ -876,6 +876,8 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
   apagarCompartir();
+  // Con lugares sin mostrar, «Usar otra lista» estaba guardada: ahora es la salida (`quedanSinMostrar`).
+  if ($("again-row").style.display !== "none") showAgain();
   const caja = cajaDeLaGrabacion();
   limpiarDetalle(caja.id);
   caja.style.display = "block";
@@ -1638,7 +1640,8 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // En el sorteo de una empresa no hay No está: el premio llega a la cuenta aunque la persona ya no esté en el stand. Una lista
   // de campaña que quedó sin sello (sin número de sorteo) tampoco lo ofrece.
   const deCampana = sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? "");
-  const reemplazo = !deCampana && contarPersonas(sinLasPersonasQueSalieron(names, winners, porPersona), porPersona).personas >= 2;
+  // Tampoco mientras quedan lugares sin mostrar: pediría otro sello y quien ya ganó uno de esos lugares desaparecería.
+  const reemplazo = !deCampana && !quedanSinMostrar() && contarPersonas(sinLasPersonasQueSalieron(names, winners, porPersona), porPersona).personas >= 2;
   // Hasta seis, una tarjeta cada uno; con más, el primero en tarjeta y los demás en una lista (`resultado-ganadores.ts`).
   // Los equipos con cupón se ven por el nombre de su equipo, con la cuenta al lado (`equipos/etiquetas.ts`).
   // A las tarjetas va la lectura por persona, la de la cuenta (`seCuentaPorPersona`): no es la misma variable
@@ -1959,6 +1962,15 @@ export function lugaresSinMostrar(winners: readonly unknown[], revelados: number
   return Math.max(0, winners.length - revelados);
 }
 
+/**
+ * Issue 529: quedan lugares del sello que la sala no vio. Hasta mostrarlos no se ofrece «No está» ni «Usar otra lista»:
+ * las dos sueltan el resultado, y quien ya había ganado uno de esos lugares quedaba solo en el comprobante. Con el
+ * resultado en duda (`enDuda`) esos lugares no se pueden mostrar, así que la salida sigue abierta.
+ */
+function quedanSinMostrar(): boolean {
+  return !!app.drawn && !enDuda() && lugaresSinMostrar(app.drawn.winners, app.drawn.revelados) > 0;
+}
+
 /** El lugar que sigue, si hay: su índice en `winners` (base 0) y su número para la sala (base 1). */
 export interface LugarQueSigue {
   indice: number;
@@ -2069,6 +2081,13 @@ function showAgain(): HTMLButtonElement {
   comprobante.className = alcanza || pendiente || amigo ? "ghost" : "primary";
   const otra = $<HTMLButtonElement>("btn-again-nueva");
   otra.className = "ghost";
+  const faltanLugares = quedanSinMostrar();
+  otra.style.display = faltanLugares ? "none" : "";
+  const fijos = document.getElementById("lugares-fijos");
+  if (fijos) {
+    fijos.dataset.i = faltanLugares ? "lugaresPrimero" : "lugaresFijos";
+    fijos.textContent = t(fijos.dataset.i);
+  }
   // La principal va primero, también en el orden del teclado y del lector. Solo
   // si no lo está: sacarla y volverla a poner le quita el foco, y esto también
   // corre al cambiar de idioma. En un Amigo secreto «Usar otra lista» sale del pliegue de lo que se usa poco
@@ -2081,6 +2100,11 @@ function showAgain(): HTMLButtonElement {
     pliegue.style.display = amigo ? "none" : "";
     const filaDelPliegue = pliegue.querySelector(".row");
     if (!amigo && filaDelPliegue && !filaDelPliegue.contains(otra)) filaDelPliegue.prepend(otra);
+    const resumen = pliegue.querySelector<HTMLElement>("summary");
+    if (resumen) {
+      resumen.dataset.i = faltanLugares ? "masResultadoSinLista" : "masResultado";
+      resumen.textContent = t(resumen.dataset.i);
+    }
   }
   const titulo = $("again-t");
   titulo.style.display = amigo ? "none" : "";
@@ -2161,6 +2185,7 @@ onLangChange(() => {
 export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente", k = -1): void {
   const { frozen, drawn } = app;
   if (!frozen || !drawn || replaying) return;
+  if (quedanSinMostrar()) return;
   const conLista = modo !== "otraLista";
   const quedan = conLista ? sinGanadores() : [];
   // Para seguir hace falta dos personas distintas: una lista repartida puede dejar muchas líneas de una sola.

@@ -20,7 +20,8 @@ import { esLineaDePersona } from "../campana/forma-persona";
 import { ponerPaso } from "../campana/puente";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
 import { avisarCambioConQr } from "./espectadores-de-la-sala";
-import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, horaDeLaRonda, medirElReloj } from "../reloj-de-la-ronda";
+import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, horaDeLaRonda, medirElReloj, partirDelDesfase } from "../reloj-de-la-ronda";
+import { ahoraEnLaRed, anotarLaHoraDeLaRonda, conocerLaHora, correccionDelReloj, desfaseConocido } from "../stellar/hora-de-la-red";
 import { QUICKNET, bytesToHex, fetchRound, roundAt, roundTime, targetRound } from "../protocol/quicknet";
 import { arranqueDelShow, msHasta } from "../arranque-del-show";
 import { sorteoEnMarcha } from "./sorteo-en-marcha";
@@ -853,8 +854,19 @@ function startCountdown(): void {
   // El modo stand no pide ni verifica ningún número: nada que preparar ni conexión que abrir.
   if (!enStand()) prepararFirma();
   // La hora de la ronda, medida con una ronda que nace (`reloj-de-la-ronda.ts`): la cuenta y el lanzamiento desde la
-  // espera la usan. Si no se puede medir, sigue el reloj de la compu.
-  if (!enStand()) void medirElReloj().catch(() => undefined);
+  // espera la usan. Si no se puede medir, sigue el reloj de la compu. Hasta que llegue la medida, lo que ya se supo al
+  // sellar: con el reloj corrido, la cuenta no puede arrancar diciendo horas, ni terminada.
+  if (!enStand()) {
+    partirDelDesfase(desfaseConocido());
+    const sello = app.frozen;
+    void medirElReloj()
+      .then(() => {
+        anotarLaHoraDeLaRonda();
+        // Un sello retomado con el reloj adelantado se daba por nacido antes de medir: si todavía falta, la cuenta vuelve.
+        if (terminada && sello && app.frozen === sello && !app.drawn && !sorteoEnMarcha(sello) && secondsToRound() > 0) startCountdown();
+      })
+      .catch(() => undefined);
+  }
   if (app.frozen?.raffleId !== undefined) void import("../protocol/drand").catch(() => undefined);
   let preconectado = false;
   // La ronda ya nació: la cuenta terminó y no tiene que quedar ningún intervalo armado.
@@ -1307,7 +1319,7 @@ async function hayUnSelloPendiente(names: string[]): Promise<boolean> {
  * el contrato lo encuentra por cuenta, huella y ronda.
  */
 function intentoDeSello(c: { organizer: string; hash: string; count: number; numWinners: number; prize: string }, round: number): IntentoDeSello {
-  return { organizer: c.organizer, listHash: c.hash, round, count: c.count, numWinners: c.numWinners, meta: (c.prize || t("defaultMeta")).slice(0, 160), desde: Math.floor(Date.now() / 1000) };
+  return { organizer: c.organizer, listHash: c.hash, round, count: c.count, numWinners: c.numWinners, meta: (c.prize || t("defaultMeta")).slice(0, 160), desde: Math.floor(ahoraEnLaRed()) };
 }
 
 /** El sello se mandó y no se pudo averiguar si entró (`SelloSinConfirmar` de `sello-seguro.ts`). */
@@ -1427,7 +1439,11 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
     soltarLoPedido();
     return;
   }
-  let ts = Math.floor(Date.now() / 1000);
+  // La hora de la red (`hora-de-la-red.ts`). Sin sello no hubo chequeo que la lea, y se averigua acá: la hora del aparato se
+  // toma antes, así que con el reloj bien la espera termina cuando siempre. El stand no espera ningún número.
+  const enElAparato = Date.now() / 1000;
+  if (!anchoring && !enStand()) await conocerLaHora();
+  let ts = Math.floor(enStand() ? enElAparato : enElAparato + correccionDelReloj());
   // Anclando, el margen no baja de 45 s (65 si la comisión la paga el portero, más abajo) aunque la URL pida menos: por debajo
   // de 30 el contrato rechaza el sello. En el ensayo, 15 s: lo bastante para
   // elegir el juego, y la línea que guía dice que de verdad es cerca de un minuto.
@@ -1697,7 +1713,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
     names,
     listHash: hash,
     ts,
-    at: new Date().toLocaleString(getLang() === "es" ? "es-BO" : "en-US"),
+    at: new Date(ahoraEnLaRed() * 1000).toLocaleString(getLang() === "es" ? "es-BO" : "en-US"),
     prize,
     round,
     // Los ganadores que se sellaron: el resultado se calcula con esto, no con el campo.
@@ -1751,7 +1767,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   // Sin sello pero con cuenta: mientras corre la cuenta regresiva se sigue intentando la misma ronda.
   const quien = currentSession()?.address;
   if (sinSello && quien) {
-    anotar({ red: network.name, paso: "sin-sello", accion: "seguir-sin-sello", final: `la ronda nace en ${Math.max(0, roundTime(round) - Math.floor(Date.now() / 1000))} s` });
+    anotar({ red: network.name, paso: "sin-sello", accion: "seguir-sin-sello", final: `la ronda nace en ${Math.max(0, roundTime(round) - Math.floor(ahoraEnLaRed()))} s` });
     if (sinReintento) {
       // Hay un sello de esta lista sin confirmar: este sorteo queda sin sello y no se manda otro (`averiguarElSelloPendiente`).
       anotar({ red: network.name, paso: "sin-sello", accion: "seguir-sin-sello", final: "sin reintento: hay un sello de esta lista sin confirmar" });

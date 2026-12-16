@@ -345,6 +345,23 @@ describe("el alta de una persona con Google y su perfil", () => {
     expect(delPerfil(registrado(consola))).toEqual([GUARDADO(true), GUARDADO(false), GUARDADO(false), GUARDADO(false)]);
   });
 
+  it("quien se quitó y se dejó volver se anota otra vez con su línea, y su perfil no cuenta dos veces la misma campaña", async () => {
+    const linea = (): unknown => mundo.ejecutar(`sala:${sala.id}`, "SELECT cuenta FROM equipos")[0]?.cuenta;
+    expect((await altaGoogle(mundo, sala, await tokenDeGoogle(1), CON_PERMISO)).status).toBe(201);
+    await mundo.esperarSegundoPlano();
+    const suya = linea();
+    const n = mundo.ejecutar(`sala:${sala.id}`, "SELECT n FROM equipos")[0]?.n;
+    expect((await mundo.pedir(ruta(sala, "/campana/quitar"), { cuerpo: { n, motivo: "repetida" }, cabeceras: auth(sala) })).status).toBe(204);
+    expect((await mundo.pedir(ruta(sala, "/campana/volver"), { cuerpo: { cuenta: suya }, cabeceras: auth(sala) })).status).toBe(204);
+    const r = await altaGoogle(mundo, sala, await tokenDeGoogle(1), CON_PERMISO);
+    expect(r.status).toBe(201);
+    expect(await r.json()).toEqual({ anotada: true });
+    await mundo.esperarSegundoPlano();
+    expect(linea()).toBe(suya);
+    expect(mundo.ejecutar(`sala:${sala.id}`, "SELECT COUNT(*) AS c FROM equipos")).toEqual([{ c: 1 }]);
+    expect(perfiles(mundo)).toMatchObject([{ veces: 1 }]);
+  });
+
   it("si no se puede pedir el segundo plano, el guardado no arranca, el alta contesta igual y queda el código inesperado", async () => {
     mundo.fallas.segundoPlano = "lanza";
     const r = await altaGoogle(mundo, sala, await tokenDeGoogle(1), CON_PERMISO);

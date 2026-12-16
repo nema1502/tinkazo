@@ -1950,3 +1950,100 @@ describe("si el sorteo pudo llegar a la red (entregado)", () => {
     });
   });
 });
+
+describe("el reloj del aparato corrido (issue 529)", () => {
+  const ahora = (): number => Date.now() / 1000;
+  /** El aparato difiere `s` segundos de la red (positivo, atrasado): se anota como lo hace el chequeo de antes de sellar. */
+  async function relojCorrido(s: number): Promise<void> {
+    const { anotarLaHora } = await import("../stellar/hora-de-la-red");
+    await anotarLaHora(ahora() + s - 3, { numero: async () => s });
+  }
+  /** Los argumentos del sello con la ronda que elige `freeze.ts`: con la hora de la red. */
+  const argsEnLaRed = (s: number) => ({ ...argsDeAhora(), round: targetRound(ahora() + s, MARGEN_CON_PORTERO_S) });
+  /** La transacción que arma y simula el SDK de verdad, con su vencimiento contado desde el reloj del aparato. */
+  async function txDeVerdad(timeoutInSeconds: number) {
+    const { Account, Address, Networks, Operation, SorobanDataBuilder, TransactionBuilder } = await import("@stellar/stellar-sdk");
+    const built = new TransactionBuilder(new Account(DIR, "7"), { fee: "100", networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.invokeContractFunction({ contract: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM", function: "seal", args: [new Address(DIR).toScVal()] }))
+      .setSorobanData(new SorobanDataBuilder().setResourceFee("64099").build())
+      .setTimeout(timeoutInSeconds)
+      .build();
+    return {
+      built,
+      simulationData: {},
+      signed: undefined,
+      sign: vi.fn(),
+      toXDR(): string {
+        return this.built.toEnvelope().toXdr("base64");
+      },
+    };
+  }
+  async function leer(xdr: string) {
+    const { Networks, TransactionBuilder } = await import("@stellar/stellar-sdk");
+    const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+    return tx as unknown as { fee: string; sequence: string; timeBounds: { maxTime: string }; operations: unknown[]; toEnvelope(): { value: { tx: { ext: { type: string } } } } };
+  }
+
+  it.each([20, 300, 3 * 3600, 2 * 365 * 86_400])("atrasado %i segundos: el sello se arma, y vence en la hora de la red", async (s) => {
+    h.wallet = pollar();
+    await relojCorrido(s);
+    const args = argsEnLaRed(s);
+    const { r, error } = await sellar(args);
+    expect(error).toBeUndefined();
+    expect(r?.txHash).toBe("deadbeef");
+    const { timeoutInSeconds } = h.seal.mock.calls[0]?.[1] as { timeoutInSeconds: number };
+    // El SDK le suma el reloj del aparato.
+    expect(Math.abs(ahora() + timeoutInSeconds - (roundTime(args.round) - 15))).toBeLessThanOrEqual(3);
+  });
+
+  it.each([300, 3 * 3600, 2 * 365 * 86_400])("adelantado %i segundos: lo que se entrega vence en la hora de la red, con la misma comisión", async (s) => {
+    const entregado = vi.fn(async () => "deadbeef");
+    h.wallet = pollar(entregado);
+    h.seal.mockImplementation(async (_a: unknown, o: { timeoutInSeconds: number }) => txDeVerdad(o.timeoutInSeconds));
+    await relojCorrido(-s);
+    const args = argsEnLaRed(-s);
+    const antes = await leer((await txDeVerdad(60)).toXDR());
+    const { error } = await sellar(args);
+    expect(error).toBeUndefined();
+    const tx = await leer(String((entregado.mock.calls[0] as unknown[])[0]));
+    expect(Number(tx.timeBounds.maxTime)).toBe(roundTime(args.round) - 15);
+    expect(tx.fee).toBe(antes.fee);
+    expect(tx.sequence).toBe(antes.sequence);
+    expect(tx.operations).toEqual(antes.operations);
+    expect(tx.toEnvelope().value.tx.ext).toEqual(antes.toEnvelope().value.tx.ext);
+  });
+
+  it("una ronda elegida con el reloj atrasado se frena antes de armar nada", async () => {
+    h.wallet = pollar();
+    await relojCorrido(300);
+    const { error } = await sellar(argsDeAhora());
+    expect(selloSinGrabar(error)).toBe(true);
+    expect(h.seal).not.toHaveBeenCalled();
+  });
+
+  it("el sorteo vale un minuto de la red, aunque el aparato atrase cinco", async () => {
+    h.wallet = pollar();
+    h.getTx.mockImplementation(async () => resultadoDelSorteo());
+    await relojCorrido(300);
+    const { error } = await sortear();
+    expect(error).toBeUndefined();
+    const { timeoutInSeconds } = h.draw.mock.calls[0]?.[1] as { timeoutInSeconds: number };
+    expect(Math.abs(timeoutInSeconds - 360)).toBeLessThanOrEqual(2);
+  });
+
+  it("si la hora de la red no se pudo leer y la ronda quedó cerca, dice que se revise la hora", async () => {
+    h.wallet = pollar();
+    const cerca = new Error("la ronda quedó cerca antes de mandar el sello (faltan 0 s): Error(Contract, #5)");
+    const { anchorErrorText } = await import("./anchor");
+    // `setLang` también escribe en la página: alcanza con lo que toca.
+    vi.stubGlobal("document", { documentElement: { lang: "", dataset: {} }, title: "", dispatchEvent: () => true, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] });
+    const { setLang } = await import("../i18n");
+    expect(await anchorErrorText(cerca, "sello")).toBe("No se pudo sellar. Revisá que la hora de tu celular o tu compu esté bien y tocá Sellar la lista otra vez.");
+    setLang("en");
+    expect(await anchorErrorText(cerca, "sello")).toBe("We couldn't seal your list. Check that the time on your phone or computer is right, then tap Seal the list again.");
+    setLang("es");
+    // Con la hora sabida, la causa es otra: el mensaje de siempre.
+    await relojCorrido(0);
+    expect(await anchorErrorText(cerca, "sello")).toBe("El sello tardó más de lo previsto. Tocá Sellar la lista otra vez.");
+  });
+});
