@@ -235,6 +235,18 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(prometeSinPoder(prendido, sinRuta, correo.replace(/marcar ese aparato como perdido|mark that device as lost/giu, "revisarlo"))).toBe(false);
   });
 
+  it("el correo de aviso se promete solo con el aviso prendido en el archivo del portero: apagado, el texto dice que no se manda", () => {
+    const prendido = variablesDelPorteroEnElToml(leer("workers/patrocinio/wrangler.toml"), ["LLAVE_AVISO_CORREO"]).LLAVE_AVISO_CORREO === "1";
+    const AFIRMA = { es: /(?<!no )te mandamos un correo/u, en: /(?<!don't )send you an email/u } as const;
+    const NIEGA = { es: /no te mandamos un correo/u, en: /don't send you an email/u } as const;
+    for (const l of IDIOMAS) {
+      expect(AFIRMA[l].test(texto(l, "tmLlaveCorreo")), l).toBe(prendido);
+      expect(NIEGA[l].test(texto(l, "tmLlaveCorreo")), l).toBe(!prendido);
+    }
+    // El día que se prenda, el texto vuelve a afirmarlo en el mismo cambio: esta prueba falla hasta entonces.
+    expect(leer("terminos.html")).toContain(`data-i="tmLlaveCorreo">${texto("es", "tmLlaveCorreo")}<`);
+  });
+
   it("los sorteos gratis llegan por un solo camino, el aparato o la cuenta de siempre, y ningún texto dice que los del aparato son una sola vez", () => {
     // El camino de siempre no le da a un correo que ya tomó la llave: un solo camino por persona.
     expect(leer("workers/patrocinio/src/altas.ts")).toContain('return f !== undefined && !(f.camino === "proveedor" && f.quien === usuario);');

@@ -256,6 +256,14 @@ describe("faltaParaLaLlave", () => {
     expect(faltaParaLaLlave(PRENDIDA, "")).toEqual(["el desplegador de la red principal en src/llave/fila-principal.ts"]);
   });
 
+  it("si el archivo de la fila no se pudo leer, lo dice así y no como un desplegador que falta", () => {
+    const r = faltaParaLaLlave(PRENDIDA, null);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toContain("no se pudo leer src/llave/fila-principal.ts");
+    expect(r[0]).not.toMatch(/^el desplegador/);
+    expect(faltaParaLaLlave(PRENDIDA, undefined)).toEqual(r);
+  });
+
   it("con los archivos del repositorio, a la fila VITE_LLAVE no le falta nada: el desplegador está escrito", () => {
     const raiz = resolve(aqui, "..", "..");
     const leerDe = (ruta) => readFileSync(resolve(raiz, ruta), "utf8");
@@ -308,7 +316,7 @@ describe("la llave en el portero, en vivo", () => {
     expect(leerLlaveDelPortero(undefined).ok).toBe(false);
   });
 
-  it("pide solo con GET, con el origen del sitio, y reintenta solo lo que no contestó o contestó 5xx", async () => {
+  it("pide solo con GET, con el origen del sitio, y reintenta solo lo que no contestó o contestó 429 o 5xx", async () => {
     const pedidos = [];
     const respuestas = [new Error("caída"), { status: 502 }, { status: 401 }];
     const fetchFn = async (url, init) => {
@@ -340,5 +348,32 @@ describe("la llave en el portero, en vivo", () => {
     const caido = await pedirLlaveDelPortero({ fetchFn: async () => ({ status: 500 }), dormir: async () => {}, reintentos: 1 });
     expect(caido.estado).toBe(500);
     expect(leerLlaveDelPortero(caido.estado).motivo).toContain("contestó 500");
+  });
+
+  it("un 429 se reintenta, como un 5xx: el portero frena un rato y después contesta", async () => {
+    const respuestas = [{ status: 429 }, { status: 401 }];
+    let n = 0;
+    const r = await pedirLlaveDelPortero({ fetchFn: async () => (n++, respuestas.shift()), dormir: async () => {}, reintentos: 2 });
+    expect(r).toEqual({ estado: 401, detalle: "" });
+    expect(n).toBe(2);
+  });
+});
+
+describe("check-banderas.mjs: la pregunta al portero no gasta el tiempo de la lectura del sitio", () => {
+  const guion = readFileSync(resolve(aqui, "..", "check-banderas.mjs"), "utf8");
+
+  it("la pregunta sale antes de leer el sitio, sin esperarla, y se espera después", () => {
+    const sale = guion.search(/const\s+preguntaAlPortero\s*=\s*\w*\s*\?\s*pedirLlaveDelPortero\(\)/);
+    const lectura = guion.indexOf("await leerDelSitio(");
+    const espera = guion.search(/await\s+preguntaAlPortero\b/);
+    expect(sale).toBeGreaterThan(-1);
+    expect(lectura).toBeGreaterThan(sale);
+    expect(espera).toBeGreaterThan(lectura);
+    expect(guion).not.toMatch(/await\s+pedirLlaveDelPortero\(/);
+  });
+
+  it("lo más que tarda la pregunta entra en el tope de la lectura, que corre a la vez", async () => {
+    const { REINTENTOS, TIEMPO_POR_INTENTO_MS, ESPERA_ENTRE_INTENTOS_MS, TOPE_TOTAL_MS } = await import("./banderas.mjs");
+    expect((REINTENTOS + 1) * TIEMPO_POR_INTENTO_MS + REINTENTOS * ESPERA_ENTRE_INTENTOS_MS).toBeLessThan(TOPE_TOTAL_MS);
   });
 });

@@ -92,3 +92,39 @@ describe("docs/operacion.md: para apagarla", () => {
     expect(apagar).toMatch(/accounts\.google\.com/);
   });
 });
+
+describe("docs/operacion.md: ningún paso despliega el portero de la red principal con wrangler directo sin decir que apaga la llave", () => {
+  it("cada renglón que lo despliega con wrangler y --env mainnet avisa que así se apaga la llave y nombra la herramienta", () => {
+    const renglones = operacion.split("\n").filter((l) => /wrangler@[\d.]+ deploy[^`]*--env mainnet/u.test(l));
+    expect(renglones.length).toBeGreaterThan(0);
+    for (const l of renglones) {
+      expect(l, l.slice(0, 60)).toMatch(/apaga(ría)? también la llave/u);
+      expect(l, l.slice(0, 60)).toMatch(/herramienta de despliegue del portero/u);
+    }
+  });
+
+  it("Qué no hacer lo dice en su propio punto", () => {
+    expect(renglon(operacion, "- **No desplegar el portero de la red principal con wrangler directo.**")).toMatch(/apaga la llave/u);
+  });
+
+  it("el portero de la venta por unidad se despliega con la herramienta y la llave prendida", () => {
+    const venta = renglon(operacion, "1. **El portero.** Un commit que escribe en `[env.mainnet.vars]`");
+    expect(venta).toMatch(/herramienta de despliegue del portero/u);
+    expect(venta).toContain("`--llave prendida`");
+    expect(venta).not.toMatch(/con `npx wrangler@[\d.]+ deploy --config wrangler\.toml --env mainnet`, con `SORTEO_SERVIDOR/u);
+  });
+
+  it("dice cuál es la herramienta, dónde está y cómo se le pide prender o apagar la llave", () => {
+    const herramienta = parrafo(operacion, "**La herramienta de despliegue del portero.**");
+    expect(herramienta).toMatch(/no está en este repositorio/iu);
+    for (const t of ["`desplegar-cerrado`", "`--llave prendida`", "`--llave apagada`", "sin valor por defecto"]) expect(herramienta, t).toContain(t);
+    expect(parrafo(operacion, "**Para apagarla**")).toContain("`--llave apagada`");
+    expect(renglon(operacion, "4. `LLAVE = \"1\"` y `LLAVE_MAINNET = \"1\"`, solo en el Worker")).toContain("`--llave prendida`");
+  });
+
+  it("el aviso por correo dice que los Términos hoy dicen que no se manda y que vuelven a decirlo en el mismo cambio que lo prende", () => {
+    const aviso = parrafo(operacion, "**El aviso por correo.**");
+    expect(aviso).toContain("`tmLlaveCorreo`");
+    expect(aviso).toMatch(/mismo cambio/u);
+  });
+});

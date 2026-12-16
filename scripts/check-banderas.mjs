@@ -101,13 +101,14 @@ if (tabla.encontrada) {
 }
 
 // VITE_LLAVE en 1 no alcanza para que la llave esté prendida: se mira el desplegador en el repositorio y el portero en vivo.
-if (tabla.filas.some((f) => f.variable === "VITE_LLAVE" && f.produccion === "1")) {
-  const fila = await readFile(join(RAIZ, "src/llave/fila-principal.ts"), "utf8").catch(() => "");
+const llavePrendida = tabla.filas.some((f) => f.variable === "VITE_LLAVE" && f.produccion === "1");
+// La pregunta al portero sale ya y se espera después de leer el sitio: corre a la vez y no gasta el tiempo de esa lectura. Lo más
+// que tarda, con sus reintentos, entra en el tope de la lectura, así que tampoco la corta el último recurso.
+const preguntaAlPortero = llavePrendida ? pedirLlaveDelPortero() : null;
+if (llavePrendida) {
+  const fila = await readFile(join(RAIZ, "src/llave/fila-principal.ts"), "utf8").catch(() => null);
   const faltan = faltaParaLaLlave(tabla.filas, fila);
   check(faltan.length === 0, "la llave que la tabla da por prendida tiene su desplegador", faltan.length ? `falta ${faltan.join(", ")}` : "");
-  const { estado, detalle } = await pedirLlaveDelPortero();
-  const portero = leerLlaveDelPortero(estado, detalle);
-  check(portero.ok, "la llave que la tabla da por prendida está prendida en el portero", portero.motivo);
 }
 
 let sitio = null;
@@ -122,6 +123,11 @@ if (tabla.encontrada && tabla.filas.length) {
   } catch (e) {
     check(false, `se pudo leer el sitio ${base}`, e instanceof Error ? e.message : "sin respuesta");
   }
+}
+if (preguntaAlPortero) {
+  const { estado, detalle } = await preguntaAlPortero;
+  const portero = leerLlaveDelPortero(estado, detalle);
+  check(portero.ok, "la llave que la tabla da por prendida está prendida en el portero", portero.motivo);
 }
 /** Compara la tabla con las variables que salieron del sitio y cuenta cada fila y cada diferencia. */
 function compararConLaTabla(variables) {

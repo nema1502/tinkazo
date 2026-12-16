@@ -573,12 +573,14 @@ export function comparar(tabla, variables) {
 /**
  * Lo que falta en el repositorio para que la fila VITE_LLAVE en `1` sea cierta: el desplegador de la red principal en
  * `src/llave/fila-principal.ts`. Sin él el sitio lleva el módulo y no se lo ofrece a nadie. `filaPrincipal` es el texto de ese
- * archivo. El archivo del portero no se mira: ahí la llave va apagada a propósito y la prende en el Worker su herramienta de
+ * archivo, o `null` si no se pudo leer, y entonces lo dice así. El archivo del portero no se mira: ahí la llave va apagada a propósito y la prende en el Worker su herramienta de
  * despliegue. Que el portero la tenga prendida se pregunta en vivo (`pedirLlaveDelPortero`). Con la fila en otro valor, nada.
  */
 export function faltaParaLaLlave(filas, filaPrincipal) {
   if (filas.find((f) => f.variable === "VITE_LLAVE")?.produccion !== "1") return [];
-  if (/^\s*desplegador:\s*"G[A-Z2-7]{55}"/m.test(filaPrincipal ?? "")) return [];
+  // Un archivo que no se pudo leer (por ejemplo, porque no se bajó con el repositorio) no es un desplegador que falta.
+  if (filaPrincipal === null || filaPrincipal === undefined) return ["leer el desplegador: no se pudo leer src/llave/fila-principal.ts"];
+  if (/^\s*desplegador:\s*"G[A-Z2-7]{55}"/m.test(filaPrincipal)) return [];
   return ["el desplegador de la red principal en src/llave/fila-principal.ts"];
 }
 
@@ -601,7 +603,7 @@ export function leerLlaveDelPortero(estado, detalle = "") {
 
 /**
  * Pregunta al portero por la llave: solo `GET`, sin cuerpo ni sesión, con el origen del sitio. No crea ningún desafío ni escribe
- * nada. Lo que no contestó, o contestó 5xx, se pide de nuevo (`reintentos` veces más); otro código es definitivo. Devuelve
+ * nada. Lo que no contestó, o contestó 429 o 5xx, se pide de nuevo (`reintentos` veces más); otro código es definitivo. Devuelve
  * `{ estado, detalle }`, con `estado` en `null` si no hubo respuesta. Todo lo de afuera se puede reemplazar para probarlo sin red.
  */
 export async function pedirLlaveDelPortero(opciones = {}) {
@@ -619,7 +621,8 @@ export async function pedirLlaveDelPortero(opciones = {}) {
         signal: AbortSignal.timeout(tiempoMs),
       });
       ultimo = res.status;
-      if (res.status < 500) return { estado: res.status, detalle: "" };
+      // Un 429 es el portero frenando un rato: se pide de nuevo, como un 5xx.
+      if (res.status < 500 && res.status !== 429) return { estado: res.status, detalle: "" };
     } catch (e) {
       ultimo = null;
       motivo = e && (e.name === "TimeoutError" || e.name === "AbortError") ? "no contestó a tiempo" : "sin respuesta";
