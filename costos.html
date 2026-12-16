@@ -6,10 +6,11 @@
 <title>Cuánto cuesta un sorteo en Tinkazo, medido en la red</title>
 <meta name="description" content="Lo que cobró la red por cada sorteo hecho con Tinkazo, contado de la cadena pública y con su fecha. Dos caminos lado a lado, sin precio fijo prometido." />
 <!--
-  La página de costos, lista pero todavía sin publicar: lleva noindex, no está en el mapa del sitio, ninguna página del sitio
-  la enlaza (ni el pie ni el menú) y no se adelanta al pasar el mouse. Se ve abriendo /costos.html a mano.
+  La página de costos se publica con el sitio, sin enlaces y sin que los buscadores la muestren: lleva noindex, no está en el mapa
+  del sitio, ninguna página la enlaza (ni el pie ni el menú) y no se adelanta al pasar el mouse. Cualquiera que abra /costos.html a
+  mano la ve: no es un secreto, y todo lo que dice tiene que ser verdad hoy.
   Lee lo que genera `pnpm metricas:costos` (docs/metricas/costos-mainnet.json) y no pide nada a la red.
-  Para publicarla, con la palabra de quien mantiene el proyecto, en el mismo cambio:
+  Para mostrarla en el sitio y a los buscadores, con la palabra de quien mantiene el proyecto, en el mismo cambio:
     1. quitar esta etiqueta noindex y el encabezado de /costos.html en vercel.json;
     2. sumarla a public/sitemap.xml (con sus hreflang, como las demás);
     3. sumar su enlace al pie de cada página HTML (con su clave navCostos y su texto en es y en) y a PAGINAS de scripts/check-paginas.mjs,

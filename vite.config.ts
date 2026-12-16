@@ -771,7 +771,7 @@ export default defineConfig({
         c: resolve(__dirname, "c.html"),
         terminos: resolve(__dirname, "terminos.html"),
         escucha: resolve(__dirname, "escucha.html"),
-        // Lista pero sin publicar: noindex, fuera del mapa del sitio y sin enlace desde ninguna página (ver su comentario).
+        // Se publica con el sitio, sin enlaces desde ninguna página, fuera del mapa y con noindex (ver su comentario).
         costos: resolve(__dirname, "costos.html"),
       },
     },

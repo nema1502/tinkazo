@@ -2,7 +2,7 @@ import type { Lang } from "./idioma";
 
 /**
  * Los textos de la página de costos (costos.html), aparte del diccionario grande de `i18n.ts`: ese lo baja toda la herramienta
- * y esta página todavía no se publica, así que sus claves no le suman nada a quien sortea. El armado (`textosPorPagina` en
+ * y esta página se publica sin enlaces y sin que los buscadores la muestren, así que sus claves no le suman nada a quien sortea. El armado (`textosPorPagina` en
  * `vite.config.ts`) los suma al diccionario que usa para armar el HTML de la página, y de ahí viajan solo a `costos.html`,
  * como los de cualquier página de lectura. En la herramienta no existen.
  *

@@ -66,6 +66,9 @@ workers/musica/camas/
 /public/juegos/vistas-previas/**/*.webm
 /capturas/
 dist-llave/
+# Los armados de la revisión automática con la llave de quien organiza (ci.yml), para quien los repita en su máquina.
+dist-con-llave/
+dist-llave-local/
 medidas-llave.json
 
 # El registro de trabajo de las herramientas de cada quien no se versiona.

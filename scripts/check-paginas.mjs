@@ -42,9 +42,9 @@ const base = (() => {
 
 const PAGINAS = ["juegos", "como-funciona", "historia", "seguridad", "precios", "terminos", "sorteo-para-meetup", "sorteo-en-clase", "sorteo-verificable", "ruleta-de-nombres", "sorteo-para-eventos", "marca"];
 /**
- * Las de lectura que ya existen pero todavía no se publican: se miran igual que las otras (imágenes, traducciones, celular,
+ * Las de lectura que se publican sin enlaces y sin que los buscadores las muestren: se miran igual que las otras (imágenes, traducciones, celular,
  * temas, blancos de toque y el pie, que tiene que ser el completo, con el enlace a cada página de PAGINAS), pero ninguna otra
- * página las enlaza: su nombre no está en PAGINAS, así que no se les pide a los pies. Al publicarla, pasa a PAGINAS junto con
+ * página las enlaza: su nombre no está en PAGINAS, así que no se les pide a los pies. Al mostrarla, pasa a PAGINAS junto con
  * su enlace en el pie de todas (ver el comentario de su HTML).
  */
 const SIN_ENLACE = ["costos"];

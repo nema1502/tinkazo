@@ -6,9 +6,9 @@ import { TEXTOS_COSTOS } from "./costos-textos";
 import { T } from "./i18n";
 
 /**
- * La página de costos (costos.html) mientras está lista y sin publicar: que no se enlace ni se indexe sin querer, que lea su
- * archivo y no la red, que sus textos cumplan las reglas de lo visible y que esté en los dos idiomas. Al publicarla, esta
- * prueba se reemplaza por la de las páginas públicas (ver el comentario del HTML).
+ * La página de costos (costos.html), que se publica con el sitio sin enlaces y sin que los buscadores la muestren: que no se
+ * enlace ni se indexe sin querer, que lea su archivo y no la red, que sus textos cumplan las reglas de lo visible y que esté en
+ * los dos idiomas. Al mostrarla, esta prueba se reemplaza por la de las páginas públicas (ver el comentario del HTML).
  */
 const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 const leer = (ruta: string): string => readFileSync(join(RAIZ, ruta), "utf8").replace(/\r\n/g, "\n");
@@ -23,7 +23,7 @@ const archivosDe = (carpeta: string): string[] =>
     .map((r) => join(carpeta, r).replace(/\\/g, "/"))
     .filter((r) => statSync(join(RAIZ, r)).isFile());
 
-describe("costos.html está lista y sin publicar", () => {
+describe("costos.html se publica sin enlaces y sin que los buscadores la muestren", () => {
   it("lleva noindex, nofollow, y su encabezado en vercel.json", () => {
     expect(html).toMatch(/<meta name="robots" content="noindex, nofollow"/);
     const vercel = JSON.parse(leer("vercel.json")) as { headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }> };
