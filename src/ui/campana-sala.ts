@@ -3534,8 +3534,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   /**
    * Lo que suma una fila del resultado en dólares: el monto de su puesto, siempre, y con su código en el panel el botón de
    * mandarlo, si esta sesión puede. El código es lo que dice a quién se le manda el premio: sin él no hay botón. La ventana
-   * de Mandar tapa la lista, así que dice de quién es el premio con el nombre y su lugar: dos nombres iguales no se confunden. El
-   * código no lo dice: la ventana se ve en la sala igual que el panel, y queda abierta sin límite de tiempo.
+   * de Mandar tapa la lista, así que dice de quién es el premio con el nombre y su lugar: dos nombres iguales no se confunden, y
+   * sus filas dicen el suyo. El código no lo dice: la ventana se ve en la sala igual que el panel, y queda abierta sin límite de tiempo.
    */
   function premioDeLaFila(puesto: number, { cuenta, nombre, codigo }: FilaDeGanadora): HTMLElement[] {
     const monto = montoDelPuesto(campana, puesto);
@@ -3573,7 +3573,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       li.className = "cpo-fila";
       const nombre = document.createElement("span");
       nombre.className = "cpo-nombre";
-      nombre.textContent = g.nombre;
+      // Dos que se llaman igual dicen su lugar, con las mismas palabras que la ventana de Mandar.
+      const seRepite = enDolares && paso.filas.some((otra) => otra !== g && otra.nombre === g.nombre);
+      nombre.textContent = seRepite ? fmt("cpoMandarPara", { nombre: g.nombre, n: i + 1 }) : g.nombre;
       li.append(nombre);
       if (g.avisada) {
         const dicho = document.createElement("p");

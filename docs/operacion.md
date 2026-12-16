@@ -537,7 +537,9 @@ Son dos despliegues sin variables nuevas, y ninguno el día de un evento.
 
 El orden importa por el celular: quien se quitó y se dejó volver solo lo entiende la página nueva. Una página de antes, al recargar, le diría que está en la lista cuando todavía no volvió a anotarse.
 
-Para comprobarlo: `node workers/sala/prueba-local/correr.mjs` antes de publicar, y después una campaña de prueba con dos cuentas propias (quitar a una, dejarla volver, anotarla de nuevo y mirar que el total sea 2). Volver a la sala de antes no rompe nada: la tabla queda sin uso y el panel deja de mostrar la lista. A quien ya se dejó volver no la afecta.
+Para comprobarlo: `node workers/sala/prueba-local/correr.mjs` antes de publicar, y después una campaña de prueba con dos cuentas propias (quitar a una, dejarla volver, anotarla de nuevo y mirar que el total sea 2).
+
+Si hay que volver a la sala de antes, se hace sin ninguna campaña abierta. La tabla nueva queda sin uso, el panel deja de mostrar la lista y quien ya se dejó volver se puede anotar igual. Lo que cambia es la cuenta: la sala de antes no sabe que esa persona ya había entrado, así que, si se anota ahí, la suma otra vez en las vías, en las activaciones del día y en las campañas de su perfil. No cambia quién está en la lista ni el sorteo.
 
 ### Que el sello y el sorteo pasen por el portero
 

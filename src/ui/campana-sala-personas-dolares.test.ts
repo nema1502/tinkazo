@@ -290,6 +290,25 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     ]);
   });
 
+  // Con el mismo nombre y el mismo monto, lo que dice la ventana tiene que estar escrito también en la fila.
+  it("con dos ganadoras del mismo nombre y el mismo monto, cada fila dice su lugar igual que la ventana, y las demás no", async () => {
+    for (const idioma of ["es", "en"] as const) {
+      const m = mundo();
+      m.idioma = idioma;
+      const mandar = conMandar(m);
+      const p = await enSorteada(m);
+      ponerPaso(resultado([fila(L1, "Ana P.", { codigo: "0421" }), fila(L2, "Beto R.", { codigo: "7310" }), fila(L3, "Ana P.", { codigo: "9036" })]));
+      await suelta(3);
+      const nombres = filasDelResultado(p).map((li) => li.querySelector(".cpo-nombre")?.textContent);
+      expect(nombres).toEqual(idioma === "es" ? ["Ana P., lugar 1", "Beto R.", "Ana P., lugar 3"] : ["Ana P., place 1", "Beto R.", "Ana P., place 3"]);
+      botonDeLaFila(p, 2, idioma === "es" ? "Mandar 40,00" : "Send 40.00").click();
+      await suelta(3);
+      expect(mandar.abiertas.map((a) => a.para)).toEqual([nombres[2]]);
+      cerrarTodos();
+      reiniciarElPuente();
+    }
+  });
+
   // La ventana queda abierta sin límite de tiempo y se proyecta igual que el panel: no puede llevar el código.
   it("Mandar no dice ningún código, y tapa el que estaba abierto antes de abrir la ventana", async () => {
     for (const idioma of ["es", "en"] as const) {

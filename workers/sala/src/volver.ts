@@ -56,6 +56,8 @@ export function dejarVolver(
   cuenta: string,
   lista: { abierta: boolean; llena: boolean },
 ): { ok: true } | { ok: false; motivo: "cerrada" | "no-esta" | "llena" } {
+  // Antes que `no-esta`, también al repetir un pedido que ya se hizo: con la lista cerrada ella tampoco se puede anotar, y el panel
+  // toma `no-esta` por hecho y le pediría que escanee el QR.
   if (!lista.abierta) return { ok: false, motivo: "cerrada" };
   const persona = sql<{ persona: string }>("SELECT persona FROM campana_quitadas WHERE cuenta = ?", cuenta)[0]?.persona;
   if (persona === undefined) return { ok: false, motivo: "no-esta" };

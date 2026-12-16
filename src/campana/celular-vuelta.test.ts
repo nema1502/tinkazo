@@ -104,6 +104,50 @@ describe("el celular de quien se quitó y se dejó volver", () => {
     expect(titulo(m.raiz)).not.toContain("Saliste");
   });
 
+  describe("quien salió y prueba con otro celular, del que la sala no sabe que salió", () => {
+    const rechazada = async (yo: () => EstadoPropio, memoria = almacen()) => {
+      const anotar = vi.fn(async () => ({ ok: false as const, motivo: "quitada" as const }));
+      const m = await prepararCelular({ memoria, sesion: async () => SESION, yo: async () => yo(), anotar });
+      m.raiz.querySelector<HTMLButtonElement>("#cmp-hola button.primary")?.click();
+      await m.disparar(0);
+      expect(titulo(m.raiz)).toContain("Saliste de la lista");
+      return m;
+    };
+
+    it.each<[string, EstadoPropio]>([
+      ["con la lista abierta", LIBRE],
+      ["con la lista cerrada", { ...LIBRE, fase: "cerrada" }],
+      ["con el sorteo hecho", { ...LIBRE, fase: "sorteada" }],
+      ["con otra persona anotada desde ese celular", propio()],
+    ])("sigue leyendo que salió, pase lo que pase con las consultas: %s", async (_caso, despues) => {
+      let yo = LIBRE;
+      const m = await rechazada(() => yo);
+      yo = despues;
+      await m.disparar(60_000);
+      expect(titulo(m.raiz)).toContain("Saliste de la lista");
+      await m.volver();
+      expect(titulo(m.raiz)).toContain("Saliste de la lista");
+      expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).not.toBe(false);
+    });
+
+    it("si la sala sí lo sabe por su llave, queda recordado, y al dejarla volver se puede anotar", async () => {
+      let yo = LIBRE;
+      const memoria = almacen();
+      const anotar = vi.fn(async () => {
+        yo = QUITADA;
+        return { ok: false as const, motivo: "quitada" as const };
+      });
+      const m = await prepararCelular({ memoria, sesion: async () => SESION, yo: async () => yo, anotar });
+      m.raiz.querySelector<HTMLButtonElement>("#cmp-hola button.primary")?.click();
+      await m.disparar(0);
+      expect(titulo(m.raiz)).toContain("Saliste de la lista");
+      expect(leerMemoria(memoria, SALA, AHORA)).toMatchObject({ fase: "lista" });
+      yo = LIBRE;
+      await m.disparar(60_000);
+      expect(titulo(m.raiz)).toBe("Hola, Ana P.");
+    });
+  });
+
   it("quien pasó su lugar a otro celular sigue en la espera: no salió de la lista", async () => {
     const m = await prepararCelular({ memoria: recuerdo(), yo: async () => LIBRE });
     expect(m.raiz.querySelector<HTMLElement>("#cmp-adentro")?.hidden).toBe(false);

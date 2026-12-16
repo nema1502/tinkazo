@@ -1503,6 +1503,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
   }
 
+  /** La sala le dijo a la llave de este celular que salió de la lista. */
+  let salioPorSuLlave = false;
+
   async function aplicarPropio(propio: EstadoPropio): Promise<void> {
     if (desmontado) return;
     // Con la lista cerrada el sorteo se acerca: si el trozo de después no llegó, se pide ya, sin esperar a la consulta siguiente.
@@ -1517,12 +1520,16 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       pase: estado.publico?.pase ?? "sin",
     };
     if (propio.quitada) {
+      salioPorSuLlave = true;
       estado.motivoSalida = propio.quitada;
       // Nadie está anotada antes de abrir: con esa fase el recuerdo dice que salió, y al recargar no se muestra la espera.
       guardar({ fase: "lista" });
       ir("salio");
       return;
     }
+    // La sala solo dice `quitada` a la llave de la fila que se quitó. A otro celular de la misma persona le contesta siempre que no
+    // está anotada, también si sigue afuera: sin haberlo dicho antes a este celular no quiere decir que la dejaron volver.
+    if (estado.pantalla === "salio" && !salioPorSuLlave) return;
     // Salió y la dejaron volver: se olvida el recuerdo y se empieza de nuevo, con lo que la campaña permita ahora.
     if (estado.pantalla === "salio" && !propio.anotada) {
       borrarMemoria(deps.memoria, deps.sala);
@@ -1605,6 +1612,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       anotada: true,
     };
     if (memoria.resultado === "gano") estado.festejoGrandeHecho = true;
+    salioPorSuLlave = memoria.fase === "lista";
     ir(memoria.resultado ?? (memoria.fase === "lista" ? "salio" : "adentro"));
   }
 
@@ -1796,9 +1804,9 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
     if (resultado.motivo === "quitada") {
       const propio = await pedirPropio();
-      estado.motivoSalida = propio !== "red" && propio !== "terminada" && propio.quitada
-        ? propio.quitada
-        : "otro";
+      if (propio !== "red" && propio !== "terminada" && propio.quitada) return aplicarPropio(propio);
+      salioPorSuLlave = false;
+      estado.motivoSalida = "otro";
       ir("salio");
       return;
     }

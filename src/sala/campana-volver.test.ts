@@ -150,6 +150,16 @@ describe("quién puede y hasta cuándo", () => {
     expect((await dejarVolver(ana.cuenta)).status).toBe(204);
   });
 
+  // Su marca ya no está, pero con la lista cerrada tampoco se puede anotar: decir que está hecho la mandaría a escanear el QR.
+  it("repetir un pedido que sí se hizo, ya con la lista cerrada, sigue diciendo que cerró", async () => {
+    await quitar(numeroDe(ana));
+    expect((await dejarVolver(ana.cuenta)).status).toBe(204);
+    expect((await fase({ fase: "cerrada" })).status).toBe(204);
+    const r = await dejarVolver(ana.cuenta);
+    expect([r.status, await cuerpoDe(r)]).toEqual([409, { error: "cerrada" }]);
+    expect(await cuerpoDe(await altaDe(mundo, sala.id, ana))).toEqual({ error: "cerrada" });
+  });
+
   it("pasada la hora de cierre tampoco, aunque nadie haya cerrado la lista", async () => {
     await quitar(numeroDe(ana));
     vi.setSystemTime(AHORA + 3_600_000);
