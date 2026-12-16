@@ -5,7 +5,9 @@ import { enStand } from "../ensayo-modo";
 import { descifrarNombre } from "../sala/cifra";
 import { type EstadoDeConexion, type Sala, cerrarSala, crearSala, enlaceDeSala, escucharSala, quitarNombreEnSala } from "../sala/cliente";
 import { revisarNombre } from "../sala/filtro";
+import { HOLGURA_DE_LA_PANTALLA } from "../sala/nombre-de-sala";
 import { pintarQr, precargarQr } from "./qr";
+import { hayNombresSinLlevar, preguntarAntesDeSalir } from "./stand-sala-salida";
 import { parseNames, setList } from "./participants";
 import {
   alAvisarEnStand,
@@ -183,9 +185,9 @@ async function llego(n: number, dato: string): Promise<void> {
     if (ilegibles.size > TOPE_ILEGIBLES) pintar();
     return;
   }
-  const v = revisarNombre(claro);
+  const v = revisarNombre(claro, HOLGURA_DE_LA_PANTALLA);
   if (v.estado === "descartar") {
-    // Un enlace, un nombre vacío o de más de 40 caracteres: no se muestra, y tampoco queda en el objeto.
+    // Un enlace, un nombre vacío o que no entra (más de 60 letras y el margen): no se muestra, y tampoco queda en el objeto.
     void quitarNombreEnSala(s, n);
     return;
   }
@@ -756,6 +758,8 @@ export function initStandSala(): void {
   });
   // La guía de arriba pregunta si hay un QR abierto.
   alPreguntarPorElQr(() => sala !== null);
+  // Con el QR abierto y alguien anotada, cerrar la pestaña pierde la clave de los nombres: el navegador pregunta antes.
+  preguntarAntesDeSalir(() => sala !== null && hayNombresSinLlevar(entradas.values(), Boolean(app.frozen && app.drawn)));
   // El botón de color sigue a la lista: al escribir, al cambiar de paso y al entrar al stand.
   document.addEventListener("tinkazo:paso", pintarSegunLaLista);
   document.addEventListener("tinkazo:stand", pintarSegunLaLista);

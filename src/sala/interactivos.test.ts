@@ -135,7 +135,11 @@ describe("el enlace del participante", () => {
   it("ida y vuelta: el enlace lleva el id de la sala y la clave en el fragmento, que ningún servidor ve", () => {
     const enlace = enlaceDeParticipante({ id: "AbCd1234", clave: "c".repeat(22) }, "https://tinkazo.app");
     expect(enlace).toMatch(/^https:\/\/tinkazo\.app\/#participante=[A-Za-z0-9_-]+$/);
-    expect(datosDeParticipante(new URL(enlace).hash)).toEqual({ id: "AbCd1234", clave: "c".repeat(22) });
+    expect(datosDeParticipante(new URL(enlace).hash)).toEqual({ id: "AbCd1234", clave: "c".repeat(22), largos: true });
+  });
+  it("el enlace de una pantalla anterior, sin la marca, se lee como de nombres de 40 letras", () => {
+    const anterior = `#participante=${btoa(JSON.stringify({ v: 1, id: "AbCd1234", clave: "c".repeat(22) })).replace(/=+$/, "")}`;
+    expect(datosDeParticipante(anterior)).toEqual({ id: "AbCd1234", clave: "c".repeat(22) });
   });
   it("rechaza lo que no es un enlace de participante, o lo está roto", () => {
     expect(datosDeParticipante("#sortear")).toBeNull();
