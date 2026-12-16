@@ -29,12 +29,12 @@ export function codigoDeLaPersona(e: unknown): "equivocado" | "vencido" | null {
   return null;
 }
 
-/** Solo los códigos confirmados atribuyen el fallo al código o a la conexión. */
-export function errorDeCodigo(e: unknown, paso: "enviar" | "verificar"): string {
+/** Solo los códigos confirmados atribuyen el fallo al código o a la conexión. `donde` es el renglón que va a mostrar la frase. */
+export function errorDeCodigo(e: unknown, paso: "enviar" | "verificar", donde: Element | null = null): string {
   const delCodigo = paso === "verificar" ? codigoDeLaPersona(e) : null;
   if (delCodigo === "equivocado") return t("loginBadCode");
   if (delCodigo === "vencido") return t("loginExpired");
   const clave = esDeRed(e) ? "loginConexion" : paso === "enviar" ? "loginSendFailed" : "loginFailed";
-  avisarError(clave, "entrar", e);
+  avisarError(clave, "entrar", e, donde);
   return t(clave);
 }
