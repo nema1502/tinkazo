@@ -191,7 +191,11 @@ async function puertoOcupado(port) {
   }
 }
 
-export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900 } = {}) {
+/**
+ * `flags`: banderas de más para este Chrome (el auditor de la llave, `--llave` de audit-flujo.mjs, lo abre sin la política del
+ * mismo origen para contestar él los pedidos a otros servidores sin que el navegador pregunte antes).
+ */
+export async function launch({ port = Number(process.env.CDP_PORT || 9222), width = 1280, height = 900, flags = [] } = {}) {
   limpiarViejos();
   // Con el puerto ya tomado (otra auditoría, o un Chrome que quedó suelto), la
   // espera de abajo se enganchaba a ese Chrome, que no es nuestro: cualquier
@@ -237,6 +241,7 @@ export async function launch({ port = Number(process.env.CDP_PORT || 9222), widt
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profile}`,
       `--window-size=${width},${height}`,
+      ...flags,
       "about:blank",
     ],
     { stdio: "ignore" },

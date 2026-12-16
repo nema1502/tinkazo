@@ -7,9 +7,10 @@
  * correos, ni listas, ni direcciones IP, ni códigos en claro. Las clases del objeto
  * solo llaman a estas funciones y a las de los archivos que tienen su propio SQL:
  * `altas.ts` (los cupones), `cobros.ts` (las órdenes y los pagos), `compras.ts` (la
- * compra con QR), `pagos-uso.ts` (los pagos de premios y los retiros) y `altas-premio.ts`
- * (el alta de quien ganó). Ningún SQL queda afuera de este archivo y de esos cinco, para
- * poder migrar el día que haga falta (ver README.md).
+ * compra con QR), `pagos-uso.ts` (los pagos de premios y los retiros), `altas-premio.ts`
+ * (el alta de quien ganó) y los de la llave de quien organiza (`llave/tablas-llave.ts`,
+ * `llave/personas.ts` y `llave/relleno-huellas.ts`). Ningún SQL queda afuera de este archivo
+ * y de esos, para poder migrar el día que haga falta (ver README.md).
  *
  * Es código síncrono a propósito: un objeto de Cloudflare atiende de a uno mientras
  * no haya un `await` en el medio, así que comprobar el cupo y reservarlo es una sola
@@ -98,8 +99,36 @@ const COLUMNAS_NUEVAS: ReadonlyArray<readonly [tabla: string, columna: string, a
   ["compras_qr", "avisada", "ALTER TABLE compras_qr ADD COLUMN avisada INTEGER"],
 ];
 
+/**
+ * Las columnas de la llave de quien organiza (`llave/`), en una lista aparte de `COLUMNAS_NUEVAS`: si una no se puede
+ * sumar, la venta NO se cierra (lo que falta va a `faltanLlave`, no a `faltan`) y solo las rutas de la llave quedan en 503.
+ * Aceptan null, así lo de hoy (las cuentas G) sigue escribiendo sin nombrarlas y la versión anterior del código las ignora.
+ *  - `uso.titular`: la persona (`v1:…`) dueña del cupo, de los derechos y de las devoluciones de lo que pidió con su llave.
+ *    NULL en todo lo de hoy.
+ *  - `derechos.pagador`: quién paga los sorteos de un derecho. NULL o `proveedor` es lo de hoy; `portero`, los de la persona
+ *    de la llave, que salen de la patrocinadora y no cuentan en el piso de créditos del proveedor.
+ * Después de su columna, el índice `uso_titular`, con su propio try/catch.
+ */
+const COLUMNAS_DE_LLAVE: ReadonlyArray<readonly [tabla: string, columna: string, alter: string]> = [
+  ["uso", "titular", "ALTER TABLE uso ADD COLUMN titular TEXT"],
+  ["derechos", "pagador", "ALTER TABLE derechos ADD COLUMN pagador TEXT"],
+];
+const INDICE_DE_LLAVE: readonly [nombre: string, consulta: string] = ["uso_titular", "CREATE INDEX IF NOT EXISTS uso_titular ON uso (titular, creado)"];
+
 export type Estado = "reservado" | "enviado" | "ok" | "fallo" | "devuelto";
-export type Metodo = "seal" | "draw";
+/**
+ * Lo que se pagó: un sello o un sorteo (los de siempre, que cuentan en el cupo del mes) y, con la llave, la creación de una
+ * cuenta y la extensión de su renta (`reservarGasto`: una fila en `uso` y nada más).
+ */
+export type Metodo = "seal" | "draw" | "crear" | "extender";
+/** Lo que pasa por `reservar`: lo que cuenta en el cupo del mes. */
+export type MetodoDeSorteo = "seal" | "draw";
+/** Lo que pasa por `reservarGasto`: lo de la llave que no es un sello ni un sorteo. */
+export type MetodoDeGasto = "crear" | "extender";
+/** Quién paga los sorteos de un derecho (`derechos.pagador`). Sin decir nada, el proveedor, como siempre. */
+export type Pagador = "proveedor" | "portero";
+/** Las bolsas de 24 horas de la llave (`gastoDeBolsa`): cada una con su techo en el código (`llave/topes-llave.ts`). */
+export type Bolsa = "crear" | "sello" | "renta";
 
 export interface FilaUso {
   hash: string;
@@ -112,7 +141,12 @@ export interface FilaUso {
   real: number | null;
   /** Hasta cuándo vale la transacción (`maxTime`), en segundos de la red. */
   vence: number;
+  /** La persona de la llave dueña de lo pedido, o null (lo de hoy). Falta si la columna no se pudo sumar. */
+  titular?: string | null;
 }
+
+/** Una persona de la llave (`llave/personas.ts`): `v1:` y 64 letras hex. */
+const ES_PERSONA = /^v1:[0-9a-f]{64}$/;
 
 export interface Limites {
   /** Sellos por mes de esta cuenta. */
@@ -227,8 +261,11 @@ export const PURGA_USO_MS = 35 * DIA_MS;
  */
 export const VENTANA_MISMO_SORTEO_MS = 3 * DIA_MS;
 
-/** Por qué un sello que entró tarde quedó para devolverlo a mano (`anotarPorDevolver`): un tope, o el de cada sorteo sin su tabla. */
-export type MotivoPorDevolver = "tope" | "tope-general" | "mismo-sorteo" | "sin-tope-por-sorteo";
+/**
+ * Por qué un sello que entró tarde quedó para devolverlo a mano (`anotarPorDevolver`): un tope, el de cada sorteo sin su tabla,
+ * o (`sin-diagnosticos`, paquete D) un sello con la llave que pudo entrar tarde sin eventos de diagnóstico que lo prueben.
+ */
+export type MotivoPorDevolver = "tope" | "tope-general" | "mismo-sorteo" | "sin-tope-por-sorteo" | "sin-diagnosticos";
 
 const ESTADOS_QUE_GASTAN = "('reservado','enviado','ok','fallo')";
 
@@ -238,6 +275,11 @@ export class Cupos {
   private errorAlSumar: string | null = null;
   /** Si la tabla `sorteos_de_sellos` no se pudo crear al arrancar: sin ella ningún sello respalda un premio ni un alta. */
   private sinSorteosDeSellos = false;
+  /**
+   * Lo de `COLUMNAS_DE_LLAVE` que no se pudo sumar al arrancar (`tabla.columna`, o el nombre del índice). Aparte de `faltan`:
+   * no cierra la venta, solo deja las rutas de la llave en 503.
+   */
+  private readonly faltanLlave: string[] = [];
   /**
    * Si `sorteos_devueltos` no se creó al arrancar, y el error recortado. Sin ella no se puede mirar el tope de cada sorteo, así
    * que ningún sello que entró tarde se devuelve solo: todos quedan para devolverlos a mano (`sin-tope-por-sorteo`).
@@ -280,6 +322,7 @@ export class Cupos {
       this.sql.exec(q);
     }
     this.sumarColumnas();
+    this.sumarColumnasDeLlave();
     this.crearSorteosDeSellos();
     this.crearSorteosDevueltos();
     this.crearSorteosConocidos();
@@ -394,6 +437,57 @@ export class Cupos {
     }
   }
 
+  /**
+   * Las columnas de la llave (`COLUMNAS_DE_LLAVE`) y su índice, con el mismo molde que `sumarColumnas` pero anotando lo que
+   * falta en `faltanLlave`: la venta sigue abierta y solo las rutas de la llave quedan en 503. Nunca lanza. El índice se crea
+   * solo si su columna está.
+   */
+  private sumarColumnasDeLlave(): void {
+    for (const [tabla, columna, alter] of COLUMNAS_DE_LLAVE) {
+      let hay: Set<string> | null;
+      try {
+        hay = new Set(this.filas(`PRAGMA table_info(${tabla})`).map((f) => String(f.name)));
+      } catch {
+        hay = null;
+      }
+      if (hay?.has(columna)) continue;
+      try {
+        this.sql.exec(alter);
+      } catch (e) {
+        if (hay === null && /duplicate column/i.test(String(e))) continue;
+        this.faltanLlave.push(`${tabla}.${columna}`);
+      }
+    }
+    const [indice, consulta] = INDICE_DE_LLAVE;
+    if (!this.hayTitular) {
+      this.faltanLlave.push(indice);
+      return;
+    }
+    try {
+      this.sql.exec(consulta);
+    } catch {
+      this.faltanLlave.push(indice);
+    }
+  }
+
+  /**
+   * Lo de la llave que no se pudo sumar al arrancar (`uso.titular`, `derechos.pagador` o el índice `uso_titular`). Vacío si
+   * está todo. Con algo acá, las rutas de la llave contestan 503 y la venta sigue como siempre.
+   */
+  columnasDeLlaveQueFaltan(): string[] {
+    return [...this.faltanLlave];
+  }
+
+  /** Si `uso.titular` está: sin ella ningún SQL la nombra y nunca se registra algo de la llave sin su persona. */
+  get hayTitular(): boolean {
+    return !this.faltanLlave.includes("uso.titular");
+  }
+
+  /** Si `derechos.pagador` está: sin ella ningún SQL la nombra y nunca se da un derecho del portero. */
+  get hayPagador(): boolean {
+    return !this.faltanLlave.includes("derechos.pagador");
+  }
+
   /** Las columnas nuevas que no se pudieron sumar al arrancar, como `tabla.columna`. Vacío si está todo. */
   columnasQueFaltan(): string[] {
     return [...this.faltan];
@@ -428,14 +522,44 @@ export class Cupos {
     return this.filas("SELECT * FROM uso WHERE hash = ?", hash)[0] as unknown as FilaUso | undefined;
   }
 
-  /** Lo gastado en las últimas 24 h, en stroops: lo real si se sabe, lo estimado si no. Lo devuelto no cuenta. */
+  /**
+   * Lo gastado en las últimas 24 h por las cuentas G (el tope general), en stroops: lo real si se sabe, lo estimado si no.
+   * Lo devuelto no cuenta. Lo de la llave (con titular, o una creación o una extensión) va en sus bolsas (`gastoDeBolsa`) y
+   * nunca acá: el tope general no lo paga la llave ni al revés.
+   */
   gastoDeLaVentana(ahora: number): number {
-    return this.numero(`SELECT COALESCE(SUM(COALESCE(real, estimado)), 0) AS n FROM uso WHERE creado > ? AND estado IN ${ESTADOS_QUE_GASTAN}`, ahora - DIA_MS);
+    const soloG = this.hayTitular ? " AND titular IS NULL AND metodo IN ('seal','draw')" : "";
+    return this.numero(`SELECT COALESCE(SUM(COALESCE(real, estimado)), 0) AS n FROM uso WHERE creado > ? AND estado IN ${ESTADOS_QUE_GASTAN}${soloG}`, ahora - DIA_MS);
   }
 
-  /** Lo guardado para los sorteos de los sellos que todavía no sortearon. */
+  /**
+   * Lo guardado para los sorteos de los sellos de las cuentas G que todavía no sortearon. Lo guardado para el sorteo de un
+   * sello con llave es de la bolsa de sellos de la llave.
+   */
   reservadoParaSorteos(ahora: number): number {
-    return this.numero("SELECT COALESCE(SUM(stroops), 0) AS n FROM reserva WHERE usada IS NULL AND creado > ?", ahora - RESERVA_SORTEO_MS);
+    if (!this.hayTitular) return this.numero("SELECT COALESCE(SUM(stroops), 0) AS n FROM reserva WHERE usada IS NULL AND creado > ?", ahora - RESERVA_SORTEO_MS);
+    return this.numero(
+      "SELECT COALESCE(SUM(r.stroops), 0) AS n FROM reserva r WHERE r.usada IS NULL AND r.creado > ? AND NOT EXISTS (SELECT 1 FROM uso u WHERE u.hash = r.hash AND u.titular IS NOT NULL)",
+      ahora - RESERVA_SORTEO_MS,
+    );
+  }
+
+  /**
+   * Lo gastado en las últimas 24 h de una bolsa de la llave, en stroops (lo real si se sabe, lo estimado si no; lo devuelto
+   * no cuenta). `crear`: las creaciones. `renta`: las extensiones. `sello`: los sellos y los sorteos con titular, más lo
+   * guardado para el sorteo de cada sello con llave que todavía no sorteó. Sin `uso.titular` no hay nada de la llave: 0.
+   */
+  gastoDeBolsa(bolsa: Bolsa, ahora: number): number {
+    if (!this.hayTitular) return 0;
+    const desde = ahora - DIA_MS;
+    const suma = (donde: string) => this.numero(`SELECT COALESCE(SUM(COALESCE(real, estimado)), 0) AS n FROM uso WHERE creado > ? AND estado IN ${ESTADOS_QUE_GASTAN} AND ${donde}`, desde);
+    if (bolsa === "crear") return suma("metodo = 'crear'");
+    if (bolsa === "renta") return suma("metodo = 'extender'");
+    const guardado = this.numero(
+      "SELECT COALESCE(SUM(r.stroops), 0) AS n FROM reserva r JOIN uso u ON u.hash = r.hash WHERE r.usada IS NULL AND r.creado > ? AND u.titular IS NOT NULL",
+      ahora - RESERVA_SORTEO_MS,
+    );
+    return suma("titular IS NOT NULL AND metodo IN ('seal','draw')") + guardado;
   }
 
   /** El cupo de una cuenta en el mes de `ahora`. */
@@ -477,37 +601,55 @@ export class Cupos {
    * - Un `draw` con `p.selloHash` (el hash del sello del portero que sortea) usa lo guardado para ESE sello y no el primero
    *   de la cuenta, y queda anotado en la fila de `reserva` del sello (`usada`) aunque lo guardado ya haya vencido: así se
    *   sabe qué `draw` se pagó para cada sello (`sorteoDelSello`). Sin `selloHash`, como siempre.
+   * - Con `p.titular` (la persona de la llave, `v1:…`), lo pedido es de esa persona y no de la cuenta: el cupo del mes es el de
+   *   la persona (una persona con cuatro cuentas C tiene un solo cupo), los sorteos oficiales salen de sus derechos del portero
+   *   (`usuario` igual a la persona y `pagador` igual a `portero`, también en la red de prueba) y el gasto se compara con
+   *   `lim.topeGeneral`, que para la persona es su bolsa de sellos (`gastoDeBolsa("sello")`), nunca con el tope de las G.
+   *   `uso.cuenta`, `reserva` y `sellos_portero` siguen guardando la cuenta (la C). Sin titular, nada cambia.
    */
   reservar(
     p: {
       hash: string;
       cuenta: string;
-      metodo: Metodo;
+      metodo: MetodoDeSorteo;
       estimado: number;
       vence: number;
       ganadores?: number | null;
       sello?: { huellaLista: string; ronda: number } | null;
       selloHash?: string | null;
+      titular?: string | null;
     },
     ahora: number,
     lim: Limites,
   ): Reservado {
-    const cupo = this.consultar(p.cuenta, ahora, lim);
+    if (p.metodo !== "seal" && p.metodo !== "draw") throw new Error("reservar-metodo");
+    const titular = p.titular ?? null;
+    // Nunca se registra algo de la llave sin su persona, ni una persona con otra forma.
+    if (titular !== null && (!this.hayTitular || !this.hayPagador || !ES_PERSONA.test(titular))) throw new Error("reservar-titular");
+    // El cupo del mes y las devoluciones son de la persona si hay titular; si no, de la cuenta, como siempre.
+    const clave = titular ?? p.cuenta;
+    const porSorteos = titular !== null || lim.porSorteos === true;
+    const cupo = this.consultar(clave, ahora, lim);
     // Otro pedido del mismo hash llegó antes (hubo un await entre mirar y reservar): ya está contado, no se cuenta dos veces.
     const previa = this.buscar(p.hash);
     if (previa && previa.estado !== "devuelto") return { ok: true, quedan: cupo.quedan, quedanSorteos: cupo.quedanSorteos, yaContado: true };
     // Los sorteos oficiales van antes que el cupo del mes: sin sorteos no se gasta nada más.
     let tomar: Array<{ id: number; cuantos: number }> = [];
-    if (p.metodo === "seal" && lim.porSorteos) {
-      const elegidos = this.elegirDerechos(p.cuenta, sorteosDeUnSello(p.ganadores), ahora);
-      if (!elegidos) return { ok: false, motivo: "sin-sorteos", vencieron: this.quedan({ cuenta: p.cuenta }, ahora).vencieron };
+    if (p.metodo === "seal" && porSorteos) {
+      const cuantos = sorteosDeUnSello(p.ganadores);
+      const elegidos = titular !== null ? this.elegirDerechosDePersona(titular, cuantos, ahora) : this.elegirDerechos(p.cuenta, cuantos, ahora);
+      if (!elegidos) {
+        const vencieron = titular !== null ? this.quedan({ usuario: titular }, ahora, "portero").vencieron : this.quedan({ cuenta: p.cuenta }, ahora).vencieron;
+        return { ok: false, motivo: "sin-sorteos", vencieron };
+      }
       tomar = elegidos;
     }
     const tope = p.metodo === "seal" ? cupo.maxSellos : cupo.maxSorteos;
     const usados = p.metodo === "seal" ? cupo.sellos : cupo.sorteos;
     if (usados >= tope) return { ok: false, motivo: "cupo-cuenta", que: p.metodo === "seal" ? "sellos" : "sorteos", liberaEn: cupo.liberaEn, max: tope };
 
-    const gasto = this.gastoDeLaVentana(ahora) + this.reservadoParaSorteos(ahora);
+    // Lo de la persona sale de su bolsa de sellos; lo de las G, del tope general. Ninguno toca al otro.
+    const gasto = titular !== null ? this.gastoDeBolsa("sello", ahora) : this.gastoDeLaVentana(ahora) + this.reservadoParaSorteos(ahora);
     let guardada: string | null = null;
     if (p.metodo === "draw") {
       const r = p.selloHash
@@ -520,22 +662,36 @@ export class Cupos {
     if (falta > 0 && gasto + falta > lim.topeGeneral) return { ok: false, motivo: "fondo" };
 
     this.sql.transaccion(() => {
-      this.sql.exec(
-        "INSERT INTO uso (hash, cuenta, metodo, mes, creado, estado, estimado, real, vence) VALUES (?, ?, ?, ?, ?, 'reservado', ?, NULL, ?) ON CONFLICT(hash) DO UPDATE SET cuenta = excluded.cuenta, metodo = excluded.metodo, mes = excluded.mes, creado = excluded.creado, estado = 'reservado', estimado = excluded.estimado, real = NULL, vence = excluded.vence",
-        p.hash,
-        p.cuenta,
-        p.metodo,
-        cupo.mes,
-        ahora,
-        p.estimado,
-        p.vence,
-      );
-      this.sql.exec("INSERT OR IGNORE INTO cuentas (cuenta, mes, sellos, sorteos) VALUES (?, ?, 0, 0)", p.cuenta, cupo.mes);
-      this.sql.exec(`UPDATE cuentas SET ${p.metodo === "seal" ? "sellos = sellos + 1" : "sorteos = sorteos + 1"} WHERE cuenta = ? AND mes = ?`, p.cuenta, cupo.mes);
+      if (titular === null) {
+        this.sql.exec(
+          "INSERT INTO uso (hash, cuenta, metodo, mes, creado, estado, estimado, real, vence) VALUES (?, ?, ?, ?, ?, 'reservado', ?, NULL, ?) ON CONFLICT(hash) DO UPDATE SET cuenta = excluded.cuenta, metodo = excluded.metodo, mes = excluded.mes, creado = excluded.creado, estado = 'reservado', estimado = excluded.estimado, real = NULL, vence = excluded.vence",
+          p.hash,
+          p.cuenta,
+          p.metodo,
+          cupo.mes,
+          ahora,
+          p.estimado,
+          p.vence,
+        );
+      } else {
+        this.sql.exec(
+          "INSERT INTO uso (hash, cuenta, metodo, mes, creado, estado, estimado, real, vence, titular) VALUES (?, ?, ?, ?, ?, 'reservado', ?, NULL, ?, ?) ON CONFLICT(hash) DO UPDATE SET cuenta = excluded.cuenta, metodo = excluded.metodo, mes = excluded.mes, creado = excluded.creado, estado = 'reservado', estimado = excluded.estimado, real = NULL, vence = excluded.vence, titular = excluded.titular",
+          p.hash,
+          p.cuenta,
+          p.metodo,
+          cupo.mes,
+          ahora,
+          p.estimado,
+          p.vence,
+          titular,
+        );
+      }
+      this.sql.exec("INSERT OR IGNORE INTO cuentas (cuenta, mes, sellos, sorteos) VALUES (?, ?, 0, 0)", clave, cupo.mes);
+      this.sql.exec(`UPDATE cuentas SET ${p.metodo === "seal" ? "sellos = sellos + 1" : "sorteos = sorteos + 1"} WHERE cuenta = ? AND mes = ?`, clave, cupo.mes);
       if (p.metodo === "seal") this.sql.exec("INSERT OR REPLACE INTO reserva (hash, cuenta, creado, stroops, usada) VALUES (?, ?, ?, ?, NULL)", p.hash, p.cuenta, ahora, lim.reservaSorteo);
       else if (guardada) this.sql.exec("UPDATE reserva SET usada = ? WHERE hash = ?", p.hash, guardada);
       if (p.metodo === "draw" && p.selloHash) this.sql.exec("UPDATE reserva SET usada = ? WHERE hash = ?", p.hash, p.selloHash);
-      if (p.metodo === "seal" && lim.porSorteos && p.sello) {
+      if (p.metodo === "seal" && porSorteos && p.sello) {
         this.sql.exec("INSERT OR REPLACE INTO sellos_portero (hash, organizador, huella_lista, ronda, ms) VALUES (?, ?, ?, ?, ?)", p.hash, p.cuenta, p.sello.huellaLista, p.sello.ronda, ahora);
       }
       for (const t of tomar) {
@@ -543,8 +699,42 @@ export class Cupos {
         this.sql.exec("INSERT INTO consumos (hash, derecho, cuantos) VALUES (?, ?, ?) ON CONFLICT(hash, derecho) DO UPDATE SET cuantos = consumos.cuantos + excluded.cuantos", p.hash, t.id, t.cuantos);
       }
     });
-    const despues = this.consultar(p.cuenta, ahora, lim);
+    const despues = this.consultar(clave, ahora, lim);
     return { ok: true, quedan: despues.quedan, quedanSorteos: despues.quedanSorteos, yaContado: false };
+  }
+
+  /**
+   * El gasto de la llave que no es un sello ni un sorteo: la creación de una cuenta (`crear`, de la bolsa de crear) y la
+   * extensión de su renta (`extender`, de la bolsa de renta). Escribe una sola fila en `uso`, con su titular si lo hay, y no
+   * toca `cuentas`, `reserva` ni `sellos_portero`. `bolsa` es el tope de su bolsa en 24 horas, en stroops: si lo gastado más
+   * este estimado lo pasa, `bolsa` sin escribir nada. Síncrono, como `reservar`. Sin `uso.titular` lanza: lo de la llave
+   * nunca se anota sin poder separarlo del tope de las G. Un hash ya reservado y no devuelto no se cuenta dos veces.
+   */
+  reservarGasto(
+    p: { hash: string; cuenta: string; titular: string | null; metodo: MetodoDeGasto; estimado: number; vence: number },
+    ahora: number,
+    bolsa: number,
+  ): { ok: true; yaContado: boolean } | { ok: false; motivo: "bolsa" } {
+    if (!this.hayTitular) throw new Error("gasto-sin-titular");
+    if (p.metodo !== "crear" && p.metodo !== "extender") throw new Error("gasto-metodo");
+    if (p.titular !== null && !ES_PERSONA.test(p.titular)) throw new Error("gasto-titular");
+    if (!entre(p.estimado, 0, Number.MAX_SAFE_INTEGER) || !entre(bolsa, 0, Number.MAX_SAFE_INTEGER)) throw new Error("gasto-forma");
+    const previa = this.buscar(p.hash);
+    if (previa && previa.estado !== "devuelto") return { ok: true, yaContado: true };
+    const gastado = this.gastoDeBolsa(p.metodo === "crear" ? "crear" : "renta", ahora);
+    if (gastado + p.estimado > bolsa) return { ok: false, motivo: "bolsa" };
+    this.sql.exec(
+      "INSERT INTO uso (hash, cuenta, metodo, mes, creado, estado, estimado, real, vence, titular) VALUES (?, ?, ?, ?, ?, 'reservado', ?, NULL, ?, ?) ON CONFLICT(hash) DO UPDATE SET cuenta = excluded.cuenta, metodo = excluded.metodo, mes = excluded.mes, creado = excluded.creado, estado = 'reservado', estimado = excluded.estimado, real = NULL, vence = excluded.vence, titular = excluded.titular",
+      p.hash,
+      p.cuenta,
+      p.metodo,
+      mesUtc(ahora),
+      ahora,
+      p.estimado,
+      p.vence,
+      p.titular,
+    );
+    return { ok: true, yaContado: false };
   }
 
   marcarEnviado(hash: string): void {
@@ -590,30 +780,24 @@ export class Cupos {
   devolver(hash: string, ahora?: number): void {
     const f = this.buscar(hash);
     if (!f || f.estado === "devuelto") return;
+    // Una creación o una extensión de la llave no tocó el cupo, lo guardado ni los derechos: solo vuelve su fila.
+    if (f.metodo === "crear" || f.metodo === "extender") {
+      this.sql.exec("UPDATE uso SET estado = 'devuelto' WHERE hash = ?", hash);
+      return;
+    }
+    // El cupo del mes es de la persona si el pedido tenía titular, y de la cuenta si no.
+    const clave = f.titular ?? f.cuenta;
     this.sql.transaccion(() => {
       this.sql.exec("UPDATE uso SET estado = 'devuelto' WHERE hash = ?", hash);
-      this.sql.exec(`UPDATE cuentas SET ${f.metodo === "seal" ? "sellos = MAX(0, sellos - 1)" : "sorteos = MAX(0, sorteos - 1)"} WHERE cuenta = ? AND mes = ?`, f.cuenta, f.mes);
+      this.sql.exec(`UPDATE cuentas SET ${f.metodo === "seal" ? "sellos = MAX(0, sellos - 1)" : "sorteos = MAX(0, sorteos - 1)"} WHERE cuenta = ? AND mes = ?`, clave, f.mes);
       if (f.metodo === "seal") {
         this.sql.exec("DELETE FROM reserva WHERE hash = ?", hash);
-        const consumos = this.filas(
-          "SELECT c.derecho AS derecho, c.cuantos AS cuantos, d.vence AS vence, d.usuario AS usuario, d.cuenta AS cuenta, d.origen AS origen, d.ref AS ref FROM consumos c LEFT JOIN derechos d ON d.id = c.derecho WHERE c.hash = ?",
-          hash,
-        );
+        const consumos = this.consumosDe(hash);
         for (const c of consumos) {
           const cuantos = Number(c.cuantos);
           const deUnaRenovacion = typeof c.ref === "string" && c.ref.startsWith("mes:");
           if (ahora !== undefined && deUnaRenovacion && c.vence !== null && c.vence !== undefined && Number(c.vence) - ahora < MINIMO_PARA_USAR_MS) {
-            const origen = ORIGENES.includes(String(c.origen) as OrigenDerecho) ? String(c.origen) : "gratis";
-            this.sql.exec(
-              "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
-              c.usuario === null || c.usuario === undefined ? `cuenta:${f.cuenta}` : String(c.usuario),
-              c.cuenta === null || c.cuenta === undefined ? f.cuenta : String(c.cuenta),
-              origen,
-              `devuelto:${hash}:${Number(c.derecho)}`,
-              cuantos,
-              ahora,
-              ahora + VIGENCIA_DEVUELTO_MS,
-            );
+            this.derechoDevuelto(f, c, hash, cuantos, ahora, "gratis");
             continue;
           }
           this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
@@ -622,6 +806,45 @@ export class Cupos {
         this.sql.exec("DELETE FROM sellos_portero WHERE hash = ?", hash);
       } else this.sql.exec("UPDATE reserva SET usada = NULL WHERE usada = ?", hash);
     });
+  }
+
+  /** Lo que gastó un sello, derecho por derecho, con lo que hace falta para devolverlo (y `pagador`, si la columna está). */
+  private consumosDe(hash: string): Array<Record<string, unknown>> {
+    const pagador = this.hayPagador ? ", d.pagador AS pagador" : "";
+    return this.filas(
+      `SELECT c.derecho AS derecho, c.cuantos AS cuantos, d.vence AS vence, d.usuario AS usuario, d.cuenta AS cuenta, d.origen AS origen, d.ref AS ref${pagador} FROM consumos c LEFT JOIN derechos d ON d.id = c.derecho WHERE c.hash = ?`,
+      hash,
+    );
+  }
+
+  /**
+   * El derecho nuevo de un sorteo devuelto que no puede volver al suyo (vencido o por vencer): del mismo dueño, el mismo origen
+   * y el mismo pagador, que vence `VIGENCIA_DEVUELTO_MS` después. Sin el derecho viejo, el dueño es el titular del pedido o,
+   * sin titular, la cuenta (`cuenta:G…`), como siempre. El de una persona de la llave no lleva cuenta: es de la persona.
+   */
+  private derechoDevuelto(f: FilaUso, c: Record<string, unknown>, hash: string, cuantos: number, ahora: number, origenPorDefecto: OrigenDerecho): void {
+    const origen = ORIGENES.includes(String(c.origen) as OrigenDerecho) ? String(c.origen) : origenPorDefecto;
+    const titular = f.titular ?? null;
+    const usuario = c.usuario === null || c.usuario === undefined ? (titular ?? `cuenta:${f.cuenta}`) : String(c.usuario);
+    const cuentaVieja = c.cuenta === null || c.cuenta === undefined ? null : String(c.cuenta);
+    const cuenta = titular !== null ? cuentaVieja : (cuentaVieja ?? f.cuenta);
+    const pagador = c.pagador === null || c.pagador === undefined ? (titular !== null ? "portero" : null) : String(c.pagador);
+    const ref = `devuelto:${hash}:${Number(c.derecho)}`;
+    if (this.hayPagador && pagador !== null) {
+      this.sql.exec(
+        "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence, pagador) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
+        usuario,
+        cuenta,
+        origen,
+        ref,
+        cuantos,
+        ahora,
+        ahora + VIGENCIA_DEVUELTO_MS,
+        pagador,
+      );
+      return;
+    }
+    this.sql.exec("INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)", usuario, cuenta, origen, ref, cuantos, ahora, ahora + VIGENCIA_DEVUELTO_MS);
   }
 
   /**
@@ -648,7 +871,7 @@ export class Cupos {
   devolverSelloTardio(
     hash: string,
     ahora: number,
-    d: { ronda: number; huellaLista: string; faltaban: number; tope: number; topeGeneral?: number },
+    d: { ronda: number; huellaLista: string; faltaban: number; tope: number; topeGeneral?: number; topePersonas?: number },
   ):
     | { que: "devuelto"; sorteos: number; aNuevo?: number }
     | { que: "repetido" | "mismo-sorteo" | "sin-tope-por-sorteo" | "tope" | "tope-general" | "no-aplica" } {
@@ -657,16 +880,15 @@ export class Cupos {
     if (this.filas("SELECT 1 AS n FROM devoluciones WHERE hash = ?", hash).length) return { que: "repetido" };
     if (this.sinSorteosDevueltos) return { que: "sin-tope-por-sorteo" };
     const huella = d.huellaLista.toLowerCase();
-    if (this.sorteoYaDevuelto(f.cuenta, huella, hash, ahora)) return { que: "mismo-sorteo" };
-    const lleno = this.topeDeDevoluciones(f.cuenta, ahora, d);
+    // Con titular, las devoluciones y sus topes son de la persona, no de cada una de sus cuentas.
+    const clave = f.titular ?? f.cuenta;
+    if (this.sorteoYaDevuelto(clave, huella, hash, ahora)) return { que: "mismo-sorteo" };
+    const lleno = this.topeDeDevoluciones(clave, ahora, d);
     if (lleno) return { que: lleno };
     return this.sql.transaccion(() => {
       let sorteos = 0;
       let aNuevo = 0;
-      const consumos = this.filas(
-        "SELECT c.derecho AS derecho, c.cuantos AS cuantos, d.vence AS vence, d.usuario AS usuario, d.cuenta AS cuenta, d.origen AS origen FROM consumos c LEFT JOIN derechos d ON d.id = c.derecho WHERE c.hash = ?",
-        hash,
-      );
+      const consumos = this.consumosDe(hash);
       for (const c of consumos) {
         const cuantos = Number(c.cuantos);
         sorteos += cuantos;
@@ -674,24 +896,14 @@ export class Cupos {
           this.sql.exec("UPDATE derechos SET usados = MAX(0, usados - ?) WHERE id = ?", cuantos, Number(c.derecho));
           continue;
         }
-        // Vencido o por vencer (o un derecho que ya no está): vuelve en uno nuevo, con el mismo dueño y el mismo origen.
-        const origen = ORIGENES.includes(String(c.origen) as OrigenDerecho) ? String(c.origen) : "admin";
-        this.sql.exec(
-          "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
-          c.usuario === null || c.usuario === undefined ? `cuenta:${f.cuenta}` : String(c.usuario),
-          c.cuenta === null || c.cuenta === undefined ? f.cuenta : String(c.cuenta),
-          origen,
-          `devuelto:${hash}:${Number(c.derecho)}`,
-          cuantos,
-          ahora,
-          ahora + VIGENCIA_DEVUELTO_MS,
-        );
+        // Vencido o por vencer (o un derecho que ya no está): vuelve en uno nuevo, con el mismo dueño, origen y pagador.
+        this.derechoDevuelto(f, c, hash, cuantos, ahora, "admin");
         aNuevo += cuantos;
       }
       this.sql.exec("DELETE FROM consumos WHERE hash = ?", hash);
-      this.sql.exec("UPDATE cuentas SET sellos = MAX(0, sellos - 1) WHERE cuenta = ? AND mes = ?", f.cuenta, f.mes);
-      this.sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, ?, ?, ?)", hash, f.cuenta, ahora, sorteos, d.ronda, Math.round(d.faltaban));
-      this.anotarSorteoDevuelto(f.cuenta, huella, hash, ahora);
+      this.sql.exec("UPDATE cuentas SET sellos = MAX(0, sellos - 1) WHERE cuenta = ? AND mes = ?", clave, f.mes);
+      this.sql.exec("INSERT INTO devoluciones (hash, cuenta, ms, sorteos, ronda, faltaban) VALUES (?, ?, ?, ?, ?, ?)", hash, clave, ahora, sorteos, d.ronda, Math.round(d.faltaban));
+      this.anotarSorteoDevuelto(clave, huella, hash, ahora);
       this.sql.exec("DELETE FROM devoluciones_pendientes WHERE hash = ?", hash);
       return { que: "devuelto" as const, sorteos, ...(aNuevo ? { aNuevo } : {}) };
     });
@@ -721,13 +933,18 @@ export class Cupos {
 
   /**
    * Qué tope de devoluciones está lleno ahora para esta cuenta, o `null` si ninguno: `tope` si la cuenta ya tuvo `tope`
-   * devoluciones en las últimas 24 horas, y `tope-general` si el portero ya hizo `topeGeneral` entre todas las cuentas.
-   * Lo usan `devolverSelloTardio`, para no devolver, y `prometeDevolucion`, para no prometer en `/cupo` lo que no va a pasar.
+   * devoluciones en las últimas 24 horas, y `tope-general` si el portero ya hizo su tope de todas en 24 horas. Ese tope de
+   * todas tiene dos bolsas que no se cruzan: las cuentas G (`topeGeneral`, sin contar a ninguna persona de la llave) y las
+   * personas de la llave (`v1:…`, `topePersonas`). Así las devoluciones de unas nunca frenan las de las otras. Lo usan
+   * `devolverSelloTardio`, para no devolver, y `prometeDevolucion`, para no prometer en `/cupo` lo que no va a pasar.
    */
-  topeDeDevoluciones(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number }): "tope" | "tope-general" | null {
+  topeDeDevoluciones(cuenta: string, ahora: number, d: { tope: number; topeGeneral?: number; topePersonas?: number }): "tope" | "tope-general" | null {
     if (this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE cuenta = ? AND ms > ?", cuenta, ahora - DIA_MS) >= d.tope) return "tope";
-    // Además del de la cuenta, el de todo el portero (`topeGeneral`): muchas cuentas no lo pasan entre todas.
-    if (d.topeGeneral !== undefined && this.numero("SELECT COUNT(*) AS n FROM devoluciones WHERE ms > ?", ahora - DIA_MS) >= d.topeGeneral) return "tope-general";
+    // Además del de la cuenta, el de todo el portero, en la bolsa de su lado: muchas cuentas no lo pasan entre todas.
+    const esPersona = ES_PERSONA.test(cuenta);
+    const deTodas = esPersona ? d.topePersonas : d.topeGeneral;
+    const delLado = esPersona ? "substr(cuenta, 1, 3) = 'v1:'" : "substr(cuenta, 1, 3) <> 'v1:'";
+    if (deTodas !== undefined && this.numero(`SELECT COUNT(*) AS n FROM devoluciones WHERE ${delLado} AND ms > ?`, ahora - DIA_MS) >= deTodas) return "tope-general";
     return null;
   }
 
@@ -778,11 +995,19 @@ export class Cupos {
    * tabla `sorteos_devueltos` no se puede mirar el tope de cada sorteo (`sin-tope-por-sorteo`): queda para devolverlo a mano.
    * Con un tope del día y la huella de su lista, ese sorteo queda además como ya devuelto (`sorteos_devueltos`): su devolución
    * es la que se hace a mano, y si otro sello del mismo sorteo vuelve a entrar tarde no vuelve solo. Con `mismo-sorteo` no se
-   * toca: la ventana sigue contando desde la primera. Sin la tabla, no hay dónde anotarlo.
+   * toca: la ventana sigue contando desde la primera. Sin la tabla, no hay dónde anotarlo. `sin-diagnosticos` (paquete D): un
+   * sello con la llave que pudo entrar tarde pero sin eventos de diagnóstico que lo prueben; queda para mirarlo a mano y no
+   * toca `sorteos_devueltos`, porque todavía no se sabe si hay algo que devolver.
    */
   anotarPorDevolver(hash: string, cuenta: string, ahora: number, motivo: MotivoPorDevolver, huellaLista?: string): void {
     this.sql.exec("INSERT INTO devoluciones_pendientes (hash, cuenta, ms, motivo, intentos, ultimo) VALUES (?, ?, ?, ?, 0, ?) ON CONFLICT(hash) DO UPDATE SET motivo = excluded.motivo, ultimo = excluded.ultimo", hash, cuenta, ahora, motivo, ahora);
-    if (motivo !== "mismo-sorteo" && huellaLista) this.anotarSorteoDevuelto(cuenta, huellaLista.toLowerCase(), hash, ahora);
+    // El sorteo ya devuelto es de la persona si el sello tenía titular (como en `devolverSelloTardio`), y de la cuenta si no.
+    if ((motivo === "tope" || motivo === "tope-general") && huellaLista) this.anotarSorteoDevuelto(this.buscar(hash)?.titular ?? cuenta, huellaLista.toLowerCase(), hash, ahora);
+  }
+
+  /** Cuántas veces se probó ya un sello fallido que espera volver a probarse (`sin-datos`), o 0. */
+  intentosDePrueba(hash: string): number {
+    return this.numero("SELECT COALESCE(MAX(intentos), 0) AS n FROM devoluciones_pendientes WHERE hash = ? AND motivo = 'sin-datos'", hash);
   }
 
   /** Ya no hay nada que devolver de ese sello (se probó que la falla fue otra): sale de lo pendiente. */
@@ -808,9 +1033,14 @@ export class Cupos {
     return this.filas("SELECT * FROM uso WHERE cuenta = ? AND metodo = 'seal' AND estado IN ('reservado','enviado') AND creado > ? ORDER BY creado DESC LIMIT ?", cuenta, desde, max) as unknown as FilaUso[];
   }
 
-  /** Lo que sigue en el aire desde antes de `antes` (ms): para preguntarle a la red qué fue de cada una. */
-  pendientes(antes: number): FilaUso[] {
-    return this.filas("SELECT * FROM uso WHERE estado IN ('reservado','enviado') AND creado < ? ORDER BY creado LIMIT 50", antes) as unknown as FilaUso[];
+  /**
+   * Lo que sigue en el aire desde antes de `antes` (ms): para preguntarle a la red qué fue de cada una. Con `sinSellosDeLlave`,
+   * sin los sellos con titular (los de la llave, que cierra su propia parte de la alarma, `llave/sellar.ts`): así tampoco le
+   * quitan lugar a lo de las cuentas G. Sin `uso.titular` no hay ninguno.
+   */
+  pendientes(antes: number, sinSellosDeLlave = false): FilaUso[] {
+    const sinLlave = sinSellosDeLlave && this.hayTitular ? " AND NOT (titular IS NOT NULL AND metodo = 'seal')" : "";
+    return this.filas(`SELECT * FROM uso WHERE estado IN ('reservado','enviado') AND creado < ?${sinLlave} ORDER BY creado LIMIT 50`, antes) as unknown as FilaUso[];
   }
 
   /** Cuántas hay en el aire, para saber si queda trabajo para la alarma. */
@@ -981,13 +1211,33 @@ export class Cupos {
    * `orden:<id>`, `admin:<ref>`) y es único: el mismo `ref` otra vez no suma nada (`repetido`), aunque lo demás cambie. Con
    * `vence` (un instante en ms, después de `ahora` y a menos de `dias` días), vencen ahí: la renovación del gratis por mes vence a fin de mes.
    */
-  otorgar(d: { usuario: string; cuenta: string | null; origen: OrigenDerecho; ref: string; sorteos: number; dias: number; vence?: number }, ahora: number): { repetido: boolean } {
+  otorgar(
+    d: { usuario: string; cuenta: string | null; origen: OrigenDerecho; ref: string; sorteos: number; dias: number; vence?: number; pagador?: Pagador },
+    ahora: number,
+  ): { repetido: boolean } {
     if (!texto(d.usuario, 200) || !texto(d.ref, 400)) throw new Error("derecho-forma");
     if (d.cuenta !== null && !StrKey.isValidEd25519PublicKey(d.cuenta)) throw new Error("derecho-cuenta");
     if (!ORIGENES.includes(d.origen)) throw new Error("derecho-origen");
     if (!entre(d.sorteos, 1, 1000) || !entre(d.dias, 1, 3650)) throw new Error("derecho-cantidad");
     if (d.vence !== undefined && !entre(d.vence, ahora + 1, ahora + 3650 * DIA_MS)) throw new Error("derecho-vence");
+    // Dos mundos que no se cruzan: un derecho del portero es de una persona de la llave (sin cuenta: la persona tiene varias)
+    // y uno del proveedor nunca es de una persona de la llave.
+    const delPortero = d.pagador === "portero";
+    if (delPortero && (!this.hayPagador || !ES_PERSONA.test(d.usuario) || d.cuenta !== null)) throw new Error("derecho-pagador");
+    if (!delPortero && d.usuario.startsWith("v1:")) throw new Error("derecho-usuario");
     if (this.filas("SELECT 1 AS n FROM derechos WHERE ref = ?", d.ref).length) return { repetido: true };
+    if (delPortero) {
+      this.sql.exec(
+        "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence, pagador) VALUES (?, NULL, ?, ?, ?, 0, ?, ?, 'portero')",
+        d.usuario,
+        d.origen,
+        d.ref,
+        d.sorteos,
+        ahora,
+        d.vence ?? ahora + d.dias * DIA_MS,
+      );
+      return { repetido: false };
+    }
     this.sql.exec(
       "INSERT INTO derechos (usuario, cuenta, origen, ref, sorteos, usados, creado, vence) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
       d.usuario,
@@ -1005,20 +1255,35 @@ export class Cupos {
    * Los sorteos oficiales sin usar y sin vencer, de una cuenta (lo que mira el sello) o de una persona (lo que mira la
    * pantalla antes de saber su cuenta), con el próximo vencimiento y cuántos vencen ese momento.
    */
-  quedan(clave: { cuenta: string } | { usuario: string }, ahora: number): Quedan {
+  quedan(clave: { cuenta: string } | { usuario: string }, ahora: number, pagador: Pagador = "proveedor"): Quedan {
     const [columna, valor] = "cuenta" in clave ? ["cuenta", clave.cuenta] : ["usuario", clave.usuario];
-    const donde = `${columna} = ? AND usados < sorteos`;
+    // Los de un camino nunca cuentan en el otro. Sin la columna no hay derechos del portero: es lo de hoy.
+    const delPagador = this.hayPagador ? (pagador === "portero" ? " AND pagador = 'portero'" : " AND COALESCE(pagador, 'proveedor') = 'proveedor'") : pagador === "portero" ? " AND 0" : "";
+    const donde = `${columna} = ? AND usados < sorteos${delPagador}`;
     const quedan = this.numero(`SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE ${donde} AND vence > ?`, valor, ahora);
     const prox = this.filas(`SELECT vence, SUM(sorteos - usados) AS n FROM derechos WHERE ${donde} AND vence > ? GROUP BY vence ORDER BY vence LIMIT 1`, valor, ahora)[0];
     const vencieron = this.numero(`SELECT COALESCE(SUM(sorteos - usados), 0) AS n FROM derechos WHERE ${donde} AND vence <= ?`, valor, ahora);
     return { quedan, proximoVence: prox ? { fecha: Number(prox.vence), cuantos: Number(prox.n) } : null, vencieron };
   }
 
-  /** De qué derechos salen `cuantos` sorteos de una cuenta: los sin vencer que vencen primero. null si no alcanzan. */
+  /**
+   * De qué derechos salen `cuantos` sorteos de una cuenta: los sin vencer que vencen primero. null si no alcanzan. Solo los
+   * del proveedor: un derecho del portero es de una persona de la llave y no tiene cuenta, pero igual no se mira.
+   */
   private elegirDerechos(cuenta: string, cuantos: number, ahora: number): Array<{ id: number; cuantos: number }> | null {
+    const delProveedor = this.hayPagador ? " AND COALESCE(pagador, 'proveedor') = 'proveedor'" : "";
+    return this.tomarDe(this.filas(`SELECT id, sorteos - usados AS libres FROM derechos WHERE cuenta = ? AND vence > ? AND usados < sorteos${delProveedor} ORDER BY vence, id`, cuenta, ahora), cuantos);
+  }
+
+  /** Lo mismo para una persona de la llave: sus derechos del portero (`usuario` y `pagador`), los que vencen primero. */
+  private elegirDerechosDePersona(persona: string, cuantos: number, ahora: number): Array<{ id: number; cuantos: number }> | null {
+    return this.tomarDe(this.filas("SELECT id, sorteos - usados AS libres FROM derechos WHERE usuario = ? AND pagador = 'portero' AND vence > ? AND usados < sorteos ORDER BY vence, id", persona, ahora), cuantos);
+  }
+
+  private tomarDe(filas: Array<Record<string, unknown>>, cuantos: number): Array<{ id: number; cuantos: number }> | null {
     const elegidos: Array<{ id: number; cuantos: number }> = [];
     let falta = cuantos;
-    for (const f of this.filas("SELECT id, sorteos - usados AS libres FROM derechos WHERE cuenta = ? AND vence > ? AND usados < sorteos ORDER BY vence, id", cuenta, ahora)) {
+    for (const f of filas) {
       const toma = Math.min(falta, Number(f.libres));
       elegidos.push({ id: Number(f.id), cuantos: toma });
       falta -= toma;
@@ -1084,10 +1349,12 @@ export class Cupos {
     const desde = ahora - ALTA_SIN_ABRIR_DIAS * DIA_MS;
     // COALESCE: un derecho sin alta (la unión da NULL) cuenta siempre.
     const dormida = "COALESCE(a.estado IN ('autorizada','pedida') AND a.actualizada <= ?, 0)";
+    // Los derechos del portero (de las personas de la llave) los paga la patrocinadora: no le cuestan créditos al proveedor.
+    const delProveedor = this.hayPagador ? " AND COALESCE(d.pagador, 'proveedor') = 'proveedor'" : "";
     return {
       sorteos: this.numero(
         "SELECT COALESCE(SUM(d.sorteos - d.usados), 0) AS n FROM derechos d LEFT JOIN altas a ON a.usuario = d.usuario " +
-          `WHERE d.vence > ? AND d.usados < d.sorteos AND NOT ${dormida}`,
+          `WHERE d.vence > ? AND d.usados < d.sorteos AND NOT ${dormida}${delProveedor}`,
         ahora,
         desde,
       ),
@@ -1153,13 +1420,44 @@ export class Cupos {
   }
 
   /**
+   * Las filas de `tabla` para el exporte, con sus columnas por nombre y en su orden: las que tiene la tabla (las de siempre y las
+   * que sumó `COLUMNAS_NUEVAS`) y, solo `conLlave`, las de `COLUMNAS_DE_LLAVE`. Así, con la llave apagada, `titular` y
+   * `pagador` no aparecen aunque la tabla las tenga. Si `PRAGMA table_info` falla (o no da columnas), vuelve al exporte de
+   * siempre, `SELECT *`, y con la llave apagada le saca a cada fila las columnas de la llave: el exporte, que es el respaldo de
+   * los cupos y las altas, nunca falla por armar su lista.
+   */
+  private filasDelExporte(tabla: "uso" | "derechos", orden: string, conLlave: boolean): Array<Record<string, unknown>> {
+    const deLlave = new Set(COLUMNAS_DE_LLAVE.filter(([t]) => t === tabla).map(([, c]) => c));
+    let columnas: string[] = [];
+    try {
+      columnas = this.filas(`PRAGMA table_info(${tabla})`)
+        .map((f) => String(f.name))
+        .filter((c) => conLlave || !deLlave.has(c));
+    } catch {
+      columnas = [];
+    }
+    if (columnas.length) return this.filas(`SELECT ${columnas.map((c) => `"${c}"`).join(", ")} FROM ${tabla} ORDER BY ${orden}`);
+    const filas = this.filas(`SELECT * FROM ${tabla} ORDER BY ${orden}`);
+    return conLlave ? filas : filas.map((f) => Object.fromEntries(Object.entries(f).filter(([c]) => !deLlave.has(c))));
+  }
+
+  /** Si hay algo de la llave guardado en `uso` o en `derechos`: un `titular` o un `pagador` puestos. */
+  private hayFilasDeLlave(): boolean {
+    if (this.hayTitular && this.filas("SELECT 1 AS n FROM uso WHERE titular IS NOT NULL LIMIT 1").length > 0) return true;
+    return this.hayPagador && this.filas("SELECT 1 AS n FROM derechos WHERE pagador IS NOT NULL LIMIT 1").length > 0;
+  }
+
+  /**
    * Todo lo que hay, para el exporte semanal (con la clave de administración). Con `conAltas` (el portero de mainnet),
    * también las tablas de las altas: huellas de cupones, canjes, altas, derechos, las inscripciones de campaña devueltas,
-   * consumos, sellos, órdenes y pagos.
+   * consumos, sellos, órdenes y pagos. `uso` y `derechos` salen con su lista de columnas por nombre (`filasDelExporte`):
+   * con la llave apagada y sin nada suyo guardado, exactamente las de siempre; con la llave prendida (`llavePrendida`) o con
+   * filas suyas, además `titular` y `pagador`.
    */
-  exportar(conAltas = false): Record<string, Array<Record<string, unknown>>> {
+  exportar(conAltas = false, llavePrendida = false): Record<string, Array<Record<string, unknown>>> {
+    const conLlave = llavePrendida || this.hayFilasDeLlave();
     return {
-      uso: this.filas("SELECT * FROM uso ORDER BY creado"),
+      uso: this.filasDelExporte("uso", "creado", conLlave),
       cuentas: this.filas("SELECT * FROM cuentas ORDER BY mes, cuenta"),
       reserva: this.filas("SELECT * FROM reserva ORDER BY creado"),
       ajustes: this.filas("SELECT * FROM ajustes ORDER BY clave"),
@@ -1169,7 +1467,7 @@ export class Cupos {
             cupones: this.filas("SELECT * FROM cupones ORDER BY creado, huella"),
             canjes: this.filas("SELECT * FROM canjes ORDER BY creado"),
             altas: this.filas("SELECT * FROM altas ORDER BY creada"),
-            derechos: this.filas("SELECT * FROM derechos ORDER BY id"),
+            derechos: this.filasDelExporte("derechos", "id", conLlave),
             // Las inscripciones de campaña que Tinkazo devolvió (`devolverOrganizadora`): lo que decide que un evento no vuelva a dar acceso.
             campanas_devueltas: this.filas("SELECT * FROM campanas_devueltas ORDER BY ms, evento"),
             consumos: this.filas("SELECT * FROM consumos ORDER BY hash, derecho"),
@@ -1201,7 +1499,9 @@ export class Cupos {
    * devolvieron solos y quedan para devolver a mano (un tope o una falla que nunca se pudo probar).
    */
   resumen(ahora: number): { gasto24h: number; sellos24h: number; sorteos24h: number; reservadoParaSorteos: number; enElAire: number; devueltos24h: number; porDevolver24h: number } {
-    const n = (m: Metodo) => this.numero(`SELECT COUNT(*) AS n FROM uso WHERE creado > ? AND metodo = ? AND estado IN ${ESTADOS_QUE_GASTAN}`, ahora - DIA_MS, m);
+    // Los de las cuentas G: lo de la llave tiene su propio bloque en el estado.
+    const soloG = this.hayTitular ? " AND titular IS NULL" : "";
+    const n = (m: Metodo) => this.numero(`SELECT COUNT(*) AS n FROM uso WHERE creado > ? AND metodo = ? AND estado IN ${ESTADOS_QUE_GASTAN}${soloG}`, ahora - DIA_MS, m);
     return {
       gasto24h: this.gastoDeLaVentana(ahora),
       sellos24h: n("seal"),

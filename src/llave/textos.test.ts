@@ -1,0 +1,101 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { TEXTOS_LLAVE, textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
+
+/**
+ * Los textos de la llave: las reglas de escritura del sitio (docs/marca.md, Cómo se escribe), las palabras que la persona no
+ * tiene que ver y las mismas listas que `pnpm check:glosario` y `pnpm check:escritura`.
+ */
+
+const ES = TEXTOS_LLAVE.es;
+const EN = TEXTOS_LLAVE.en;
+const CLAVES = Object.keys(ES) as ClaveDeLaLlave[];
+const IDIOMAS = ["es", "en"] as const;
+const huecos = (texto: string): string[] => [...texto.matchAll(/\{(\w+)\}/gu)].map((m) => m[1] ?? "").sort();
+
+describe("los textos de la llave", () => {
+  it("las mismas claves en los dos idiomas y en el mismo orden, todas con ll", () => {
+    expect(CLAVES.length).toBeGreaterThan(0);
+    expect(Object.keys(EN)).toEqual(CLAVES);
+    expect(CLAVES.every((k) => /^ll[A-Z]/u.test(k))).toBe(true);
+  });
+
+  it("cada texto lleva los mismos huecos en los dos idiomas, y ninguno está vacío", () => {
+    for (const k of CLAVES) {
+      expect(huecos(EN[k]), k).toEqual(huecos(ES[k]));
+      for (const l of IDIOMAS) expect(TEXTOS_LLAVE[l][k].trim().length, `${l} ${k}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("sin punto y coma, comillas angulares ni dobles, rayas, punto medio, flechas ni exclamaciones", () => {
+    for (const k of CLAVES) for (const l of IDIOMAS) expect(TEXTOS_LLAVE[l][k], `${l} ${k}`).not.toMatch(/[;«»"“”—–·→←↑↓⇒⇐!¡]/u);
+  });
+
+  it("el inglés va solo en ASCII: sin tildes, sin eñes y con tres puntos", () => {
+    for (const k of CLAVES) expect(EN[k], k).toMatch(/^[\x20-\x7e]+$/u);
+  });
+
+  it("sin palabras técnicas a la vista, en los dos idiomas", () => {
+    const tecnicas =
+      /\b(passkeys?|firmas?|firmar|red|redes|llave de acceso|hash|hashes|blockchain|cadena de bloques|tokens?|nonce|desaf[ií]os?|signatures?|network|webauthn|stellar|soroban|contratos?|contracts?)\b/iu;
+    for (const k of CLAVES) for (const l of IDIOMAS) expect(TEXTOS_LLAVE[l][k], `${l} ${k}`).not.toMatch(tecnicas);
+  });
+
+  it("sin palabras de juegos de azar", () => {
+    const azar = /\b(rifa|rifas|loter[ií]a|boletos?|tickets?|apuestas?|raffles?|lottery|bets?)\b/iu;
+    for (const k of CLAVES) for (const l of IDIOMAS) expect(TEXTOS_LLAVE[l][k], `${l} ${k}`).not.toMatch(azar);
+  });
+
+  it("en voseo: nada de las formas de tú en lo que se le pide a la persona", () => {
+    // Las del tú que tendrían su forma de vos en estos textos.
+    const tu = /\b(confirma|elige|prueba|espera|escribe|escríbenos|puedes|eres|tienes|intenta|vuelve)\b/iu;
+    for (const k of CLAVES) expect(ES[k], k).not.toMatch(tu);
+  });
+
+  it("el correo de ayuda es el de Tinkazo y no hay otro", () => {
+    for (const k of CLAVES) for (const l of IDIOMAS) {
+      const correos = TEXTOS_LLAVE[l][k].match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/gu) ?? [];
+      for (const c of correos) expect(c, `${l} ${k}`).toBe("hola@tinkazo.app");
+    }
+  });
+
+  it("el español pasa el glosario de español neutral (la misma lista que pnpm check:glosario)", async () => {
+    const ruta = "../../scripts/lib/glosario.mjs";
+    const lib = (await import(/* @vite-ignore */ ruta)) as {
+      compilar: (g: unknown) => unknown[];
+      buscarFaltas: (t: { texto: string; linea: number }[], e: unknown[], n?: string[]) => { estado: string; encontrada: string }[];
+    };
+    const glosario = JSON.parse(readFileSync("scripts/lib/glosario-neutral.json", "utf8")) as { nombresDeJuegos?: string[] };
+    const entradas = lib.compilar(glosario);
+    const faltas = CLAVES.flatMap((k, i) =>
+      lib
+        .buscarFaltas([{ texto: ES[k], linea: i + 1 }], entradas, glosario.nombresDeJuegos ?? [])
+        .filter((f) => f.estado !== "avisar")
+        .map((f) => `${k}: ${f.encontrada}`),
+    );
+    expect(faltas).toEqual([]);
+  });
+
+  it("pasan la revisión de escritura como diccionario (la misma que pnpm check:escritura)", async () => {
+    const ruta = "../../scripts/lib/escritura.mjs";
+    const lib = (await import(/* @vite-ignore */ ruta)) as {
+      hallazgosEnTexto: (t: string, o?: { diccionario?: boolean }) => unknown[];
+      esArchivoDeTextos: (ruta: string) => boolean;
+    };
+    // La revisión del sitio lee este archivo como un diccionario: cualquier punto y coma cuenta.
+    expect(lib.esArchivoDeTextos("src/llave/textos.ts")).toBe(true);
+    for (const k of CLAVES) for (const l of IDIOMAS) expect(lib.hallazgosEnTexto(TEXTOS_LLAVE[l][k], { diccionario: true }), `${l} ${k}`).toEqual([]);
+  });
+
+  it("lo que pudo quedar sellado no promete un plazo: hay casos que se resuelven a mano, y dice cómo escribirnos", () => {
+    for (const l of IDIOMAS) {
+      expect(TEXTOS_LLAVE[l].llAjenoLinea, l).not.toMatch(/en 24 horas|within 24 hours/iu);
+      expect(TEXTOS_LLAVE[l].llAjenoLinea, l).toContain("hola@tinkazo.app");
+    }
+  });
+
+  it("textoDeLaLlave da el de cada idioma", () => {
+    expect(textoDeLaLlave("llP0aTitulo", "es")).toBe("Confirmá que sos vos");
+    expect(textoDeLaLlave("llP0aTitulo", "en")).toBe("Confirm it's you");
+  });
+});

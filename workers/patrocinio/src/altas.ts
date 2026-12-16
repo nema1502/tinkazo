@@ -16,6 +16,7 @@ import { StrKey } from "@stellar/stellar-sdk/base";
 import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia } from "./config";
 import { MAX_SORTEOS_POR_CUPON, normalizar } from "./cupon-codigo";
 import { type Cupos, type Sql, entre, texto } from "./cupos";
+import { CAMINO_SIN_CORREO, ponerAlDia } from "./llave/conciliacion";
 
 export { ALFABETO, LARGO_CUPON, MAX_SORTEOS_POR_CUPON, mostrar, normalizar } from "./cupon-codigo";
 
@@ -101,9 +102,20 @@ export type Canje =
 /**
  * Por qué no se dio el regalo de bienvenida aunque la cuenta quedó activada: un freno puesto a mano, el piso, el margen del
  * regalo por encima del piso o Pollar sin saldo. `sin-alta`: una renovación del gratis por mes sin un alta donde ponerla (ni la
- * suya, ni la de su cuenta, ni la que recibió su primer regalo): la renovación nunca crea un alta.
+ * suya, ni la de su cuenta, ni la que recibió su primer regalo): la renovación nunca crea un alta. `otro-camino`: el correo de
+ * la persona ya tuvo su regalo por la llave de quien organiza, o con otra cuenta (`regalos_unicos`).
  */
-export type CausaRegalo = "cerrado" | "dia" | "hora" | "conexion" | "mes" | "piso" | "margen" | "creditos" | "sin-alta";
+export type CausaRegalo = "cerrado" | "dia" | "hora" | "conexion" | "mes" | "piso" | "margen" | "creditos" | "sin-alta" | "otro-camino";
+
+/**
+ * Lo que se sabe del correo de la persona para su primer regalo, con la llave de quien organiza prendida: su huella;
+ * `sin-correo` si su ficha no tiene un correo que leer (el regalo sale sin huella, con una fila de marca en `regalos_unicos`:
+ * es el límite del diseño); o `pendiente` si ahora no se pudo leer sin esperar (el turno de las fichas sin lugar, o una ficha
+ * que el proveedor no pudo dar) o no se pidió porque el regalo no saldría igual. Con `pendiente` el regalo sale como sin la
+ * llave, sin fila, y queda pendiente de conciliar (`llave/conciliacion.ts`): nunca se pierde ni espera por la ficha.
+ */
+export type CorreoDelRegalo = { huella: string } | "sin-correo" | "pendiente";
+export { CAMINO_SIN_CORREO };
 
 /**
  * Cómo terminó la bienvenida: `dado` (se sumaron los sorteos), `lleno` (activada, sin regalo) o `ya` (ya los había recibido).
@@ -268,6 +280,14 @@ export class Altas {
    * (su primer regalo fue al alta `cuenta:G…` y hoy llega sin cuenta o con esa misma), a la que recibió su primer regalo. Si hoy
    * llega con otra cuenta, esa alta no sirve: los sorteos irían a una cuenta que ya no usa y no los vería al sellar. Sin
    * ninguna, `lleno` con la causa `sin-alta`, sin escribir nada.
+   *
+   * Con `correo` (solo con la llave de quien organiza prendida, `CorreoDelRegalo`), el primer regalo es uno por correo entre los
+   * dos caminos: si su huella ya tuvo su regalo (por la llave, o con otra persona del proveedor), se activa igual y el regalo sale
+   * `lleno` con la causa `otro-camino`; si se da, la huella queda en `regalos_unicos` en la misma transacción. Sin la ficha leída
+   * (`pendiente`), el regalo sale como sin la llave (con la causa de `regalar` si no sale) y queda pendiente de conciliar: nunca
+   * se pierde ni espera por la ficha. Sin correo que leer (`sin-correo`), sale sin huella y deja su fila de marca. En los tres,
+   * la cuenta de los regalos sin conciliar queda al día en la misma transacción (`ponerAlDia`). Una renovación no mira nada de
+   * esto. Sin `correo`, como siempre.
    */
   darBienvenida(
     p: {
@@ -279,6 +299,7 @@ export class Altas {
       mensual?: boolean;
       activar: () => boolean;
       regalar: (c: { renovado: boolean }) => CausaRegalo | null;
+      correo?: CorreoDelRegalo;
     },
     ahora: number,
   ): Bienvenida {
@@ -322,7 +343,10 @@ export class Altas {
           ahora,
         );
       }
-      const causa = p.regalar({ renovado });
+      // El primer regalo es uno por correo entre los dos caminos: con la huella de un correo que ya lo tuvo, no se da.
+      const correo = renovado ? undefined : p.correo;
+      const huella = typeof correo === "object" ? correo.huella : null;
+      const causa: CausaRegalo | null = huella !== null && this.huellaDeOtro(huella, usuario) ? "otro-camino" : p.regalar({ renovado });
       if (causa === null) {
         // A la de su cuenta (o la de su primer regalo), con esa cuenta (como el alta a mano); a la suya, sin cuenta: la pone
         // `atar`, enseguida.
@@ -331,6 +355,12 @@ export class Altas {
         // La primera vez, `dias`, también con el gratis por mes.
         const vence = renovado ? { vence: inicioDelMesQueVieneBolivia(delMes) - 1 } : {};
         this.cupos.otorgar({ ...dueno, origen: "gratis", ref, sorteos: p.sorteos, dias: p.dias, ...vence }, ahora);
+        if (huella !== null) this.sql.exec("INSERT OR IGNORE INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, 'proveedor', ?, ?, ?)", huella, usuario, ref, ahora);
+        // Sin correo que leer, su fila de marca: así la cuenta de los regalos sin huella llega a cero sin volver a preguntar.
+        if (correo === "sin-correo") this.sql.exec("INSERT OR IGNORE INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, ?, ?, ?, ?)", `sin-correo|${ref}`, CAMINO_SIN_CORREO, usuario, ref, ahora);
+        // Con la llave prendida, la cuenta de los regalos sin conciliar queda al día en la misma jugada: un regalo `pendiente`
+        // (sin su fila) entra a la lista que concilia el conciliador de fondo, y uno con su fila solo mueve hasta dónde se miró.
+        if (correo !== undefined) ponerAlDia(this.sql);
       }
       // Ya se comprobó que no choca: si igual no ata, se deshace todo.
       if (!ajena && cuenta && this.cupos.atar(usuario, cuenta, ahora) !== "ok") throw new Error("bienvenida-atar");
@@ -338,6 +368,15 @@ export class Altas {
       if (causa !== null) return { ok: true, regalo: "lleno", sorteosSumados: 0, altaNueva, causa, ...extra };
       return { ok: true, regalo: "dado", sorteosSumados: p.sorteos, altaNueva, causa: null, ...extra };
     });
+  }
+
+  /**
+   * Si la huella de este correo ya tuvo su regalo por otro lado (`regalos_unicos`): por la llave de quien organiza, o con otra
+   * persona del proveedor. La fila de esta misma persona del proveedor no cuenta. Solo lee: la usa también `/v1/alta/estado`.
+   */
+  huellaDeOtro(huella: string, usuario: string): boolean {
+    const f = this.filas("SELECT camino, quien FROM regalos_unicos WHERE huella = ?", huella)[0];
+    return f !== undefined && !(f.camino === "proveedor" && f.quien === usuario);
   }
 
   /** Si la persona ya recibió el regalo de bienvenida alguna vez. Solo lee. */

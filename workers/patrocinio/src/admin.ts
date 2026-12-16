@@ -27,6 +27,9 @@
  *          las variables de los pagos apagadas: la pausa queda en los ajustes y sobrevive a un despliegue)
  *     POST /v1/admin/pagos/tope  {presupuestoXlm?, rechazosPorDia?, altasPremioDia?}   200 {topeStroops, rechazosPorDia, altasPremioDia}
  *          400 techo (10 XLM, 100 y 300: más hay que desplegar)   (mueve en caliente los topes de los pagos)
+ *     POST /v1/admin/regalos/huellas  {despues, cuantos}   200 {vistos, guardados, sinCorreo, pasajeras, repetidas, faltan, siguiente}
+ *          409 relleno-en-curso
+ *          (la huella del correo de los regalos de antes, para la llave de quien organiza: `llave/relleno-huellas.ts`)
  *
  * La clave de operar no crea cupones ni da sorteos, y la de cupones no apaga ni pausa nada. Sin la clave de una ruta
  * cargada, esa ruta no existe (404, como las de administración de siempre). Solo en mainnet con `ALTAS=1`: en testnet
@@ -88,7 +91,8 @@ export type AccionAdmin =
   | "compras-soltar"
   | "pagos-pausar"
   | "pagos-reanudar"
-  | "pagos-tope";
+  | "pagos-tope"
+  | "regalos-huellas";
 
 /** El id de una operación de Horizon: un entero más grande que uno seguro de JavaScript, siempre en texto. */
 const OPERACION = /^\d{1,30}$/;
@@ -533,6 +537,9 @@ const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Reco
   "/v1/admin/pagos/pausar": { clave: "operar", metodos: { POST: "pagos-pausar" } },
   "/v1/admin/pagos/reanudar": { clave: "operar", metodos: { POST: "pagos-reanudar" } },
   "/v1/admin/pagos/tope": { clave: "operar", metodos: { POST: "pagos-tope" } },
+  // El relleno de las huellas de los regalos de antes, para la llave de quien organiza (`llave/relleno-huellas.ts`): lo atiende el
+  // objeto con el proveedor y el secreto del correo, no `Administracion`.
+  "/v1/admin/regalos/huellas": { clave: "operar", metodos: { POST: "regalos-huellas" } },
 };
 
 /**

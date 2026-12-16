@@ -1029,3 +1029,234 @@ fn peor_semilla_de_la_seleccion_con_el_tope_de_ganadores() {
     );
     assert!(resto + peor < CUARTA_PARTE_INSTRUCCIONES);
 }
+
+// ------------------------------------------- organizadora: cuenta de contrato
+
+/// Pruebas con una cuenta de contrato como organizadora y SIN `mock_all_auths`:
+/// la autorización la resuelve el host llamando a `__check_auth` de la cuenta,
+/// igual que con una cuenta inteligente real. El contrato `seal` no cambia:
+/// solo hace `organizer.require_auth()`.
+mod cuenta_de_contrato {
+    use super::*;
+    use soroban_sdk::{
+        auth::{Context, CustomAccountInterface},
+        contract, contracterror, contractimpl,
+        crypto::Hash,
+        xdr::{
+            InvokeContractArgs, ScAddress, ScVal, SorobanAddressCredentials,
+            SorobanAuthorizationEntry, SorobanAuthorizedFunction,
+            ScErrorType, SorobanAuthorizedInvocation, SorobanCredentials, StringM, VecM,
+        },
+        Env, IntoVal, Symbol, TryFromVal, Val, Vec,
+    };
+
+    /// El valor acordado: la cuenta de prueba acepta la autorización cuando la
+    /// firma que viene en la credencial es exactamente este número.
+    const FIRMA_ACORDADA: u32 = 7_777;
+
+    #[contracterror]
+    #[derive(Copy, Clone, Debug, Eq, PartialEq)]
+    #[repr(u32)]
+    pub enum ErrorDeCuenta {
+        FirmaRechazada = 1,
+    }
+
+    /// Cuenta de contrato mínima, solo para pruebas: no verifica criptografía,
+    /// compara la firma con un valor fijo.
+    #[contract]
+    pub struct CuentaDePrueba;
+
+    #[contractimpl]
+    impl CustomAccountInterface for CuentaDePrueba {
+        type Signature = u32;
+        type Error = ErrorDeCuenta;
+
+        fn __check_auth(
+            _env: Env,
+            _signature_payload: Hash<32>,
+            firma: u32,
+            _auth_contexts: Vec<Context>,
+        ) -> Result<(), ErrorDeCuenta> {
+            if firma == FIRMA_ACORDADA {
+                Ok(())
+            } else {
+                Err(ErrorDeCuenta::FirmaRechazada)
+            }
+        }
+    }
+
+    fn sc(env: &Env, v: impl IntoVal<Env, Val>) -> ScVal {
+        ScVal::try_from_val(env, &v.into_val(env)).unwrap()
+    }
+
+    /// Entrada de autorización como la armaría una billetera: credencial de
+    /// dirección de la cuenta, con la firma dada, para `seal` con estos
+    /// argumentos exactos.
+    fn entrada(
+        env: &Env,
+        contrato: &Address,
+        cuenta: &Address,
+        num_winners: u32,
+        firma: u32,
+    ) -> SorobanAuthorizationEntry {
+        let cuenta_sc: ScAddress = cuenta.clone().try_into().unwrap();
+        let args = std::vec![
+            sc(env, cuenta.clone()),
+            sc(env, list_hash(env)),
+            sc(env, SAMPLE_COUNT),
+            sc(env, num_winners),
+            sc(env, ROUND),
+            sc(env, meta(env)),
+        ];
+        SorobanAuthorizationEntry {
+            credentials: SorobanCredentials::Address(SorobanAddressCredentials {
+                address: cuenta_sc,
+                nonce: 1,
+                signature_expiration_ledger: 2_000,
+                signature: ScVal::U32(firma),
+            }),
+            root_invocation: SorobanAuthorizedInvocation {
+                function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
+                    contract_address: contrato.clone().try_into().unwrap(),
+                    function_name: StringM::try_from("seal").unwrap().into(),
+                    args: args.try_into().unwrap(),
+                }),
+                sub_invocations: VecM::default(),
+            },
+        }
+    }
+
+    /// Sin `mock_all_auths`: el reloj del ledger igual que `setup()`.
+    fn entorno() -> (Env, Address, Address) {
+        let env = Env::default();
+        env.ledger().set_timestamp(ROUND_TIME - 120);
+        env.ledger().set_sequence_number(1_000);
+        let contrato = env.register(TinkazoRaffle, ());
+        let cuenta = env.register(CuentaDePrueba, ());
+        (env, contrato, cuenta)
+    }
+
+    #[test]
+    fn una_cuenta_de_contrato_sella_y_queda_como_organizadora() {
+        let (env, contrato, cuenta) = entorno();
+        let client = TinkazoRaffleClient::new(&env, &contrato);
+
+        env.set_auths(&[entrada(&env, &contrato, &cuenta, 3, FIRMA_ACORDADA)]);
+        let id = client.seal(&cuenta, &list_hash(&env), &SAMPLE_COUNT, &3, &ROUND, &meta(&env));
+        assert_eq!(id, 1);
+
+        // El evento sale con la cuenta de contrato como organizadora (se lee
+        // antes de otra invocación, que reemplaza los eventos).
+        let esperado = Sealed {
+            raffle_id: 1,
+            organizer: cuenta.clone(),
+            list_hash: list_hash(&env),
+            count: SAMPLE_COUNT,
+            num_winners: 3,
+            round: ROUND,
+        };
+        assert_eq!(env.events().all(), std::vec![esperado.to_xdr(&env, &contrato)]);
+
+        // La autorización que consumió `seal` fue la de la cuenta de contrato.
+        assert_eq!(env.auths()[0].0, cuenta);
+
+        let raffle = client.get_raffle(&1).unwrap();
+        assert_eq!(raffle.organizer, cuenta);
+        assert_eq!(raffle.status, Status::Sealed);
+        assert_eq!(raffle.list_hash, list_hash(&env));
+        assert_eq!(raffle.num_winners, 3);
+    }
+
+    /// Llama a `seal` por el camino genérico (el del cliente solo devuelve
+    /// "abortó") y exige que falle por autorización del host y no por uno de los
+    /// `Error` del contrato. Devuelve el rastro de diagnóstico para mirar el
+    /// motivo. Se usa un entorno nuevo por caso: el rastro se acumula.
+    fn exigir_fallo_de_autorizacion(env: &Env, contrato: &Address, cuenta: &Address) -> std::string::String {
+        let args: Vec<Val> = (
+            cuenta.clone(),
+            list_hash(env),
+            SAMPLE_COUNT,
+            3u32,
+            ROUND,
+            meta(env),
+        )
+            .into_val(env);
+        // El camino genérico necesita un contrato que llame: uno cualquiera,
+        // que no autoriza nada por la cuenta.
+        let llamador = env.register(CuentaDePrueba, ());
+        let r = env.as_contract(&llamador, || {
+            env.try_invoke_contract::<u64, soroban_sdk::Error>(
+                contrato,
+                &Symbol::new(env, "seal"),
+                args,
+            )
+        });
+        // Un `Error` del contrato (TooFewEntries, RoundTooSoon...) llegaría
+        // como error de tipo Contract; acá debe fallar el host.
+        match r {
+            Err(Ok(e)) => assert!(!e.is_type(ScErrorType::Contract), "falló con un error del contrato: {e:?}"),
+            otro => panic!("seal debía fallar y dio {otro:?}"),
+        }
+        let rastro = std::format!("{:?}", env.host().get_diagnostic_events());
+        assert!(rastro.contains("Auth("), "el rastro no muestra un error de autorización");
+        rastro
+    }
+
+    fn no_quedo_nada_sellado(env: &Env, contrato: &Address) {
+        let client = TinkazoRaffleClient::new(env, contrato);
+        assert_eq!(client.next_id(), 1);
+        assert!(client.get_raffle(&1).is_none());
+    }
+
+    #[test]
+    fn sin_ninguna_autorizacion_no_se_sella() {
+        let (env, contrato, cuenta) = entorno();
+        env.set_auths(&[]);
+        exigir_fallo_de_autorizacion(&env, &contrato, &cuenta);
+        no_quedo_nada_sellado(&env, &contrato);
+    }
+
+    #[test]
+    fn si_la_cuenta_rechaza_la_firma_no_se_sella() {
+        let (env, contrato, cuenta) = entorno();
+        env.set_auths(&[entrada(&env, &contrato, &cuenta, 3, FIRMA_ACORDADA + 1)]);
+        let rastro = exigir_fallo_de_autorizacion(&env, &contrato, &cuenta);
+        // Llegó a `__check_auth` de la cuenta y ella dijo que no.
+        assert!(rastro.contains("failed account authentication with error"));
+        no_quedo_nada_sellado(&env, &contrato);
+    }
+
+    #[test]
+    fn la_autorizacion_de_otra_llamada_no_cubre_el_sello() {
+        let (env, contrato, cuenta) = entorno();
+        // Firma válida, pero para otra cantidad de ganadores: no es esta llamada.
+        env.set_auths(&[entrada(&env, &contrato, &cuenta, 2, FIRMA_ACORDADA)]);
+        exigir_fallo_de_autorizacion(&env, &contrato, &cuenta);
+        no_quedo_nada_sellado(&env, &contrato);
+    }
+
+    #[test]
+    fn el_sorteo_de_un_sello_de_cuenta_de_contrato_se_completa_sin_autorizacion() {
+        let (env, contrato, cuenta) = entorno();
+        let client = TinkazoRaffleClient::new(&env, &contrato);
+
+        env.set_auths(&[entrada(&env, &contrato, &cuenta, 3, FIRMA_ACORDADA)]);
+        client.seal(&cuenta, &list_hash(&env), &SAMPLE_COUNT, &3, &ROUND, &meta(&env));
+
+        // Después del sello, cualquiera sortea: sin ninguna autorización.
+        env.set_auths(&[]);
+        env.ledger().set_timestamp(ROUND_TIME + 5);
+        env.ledger().set_sequence_number(1_024);
+        let draw = client.draw(&1, &sig_uncompressed(&env));
+        assert!(env.auths().is_empty());
+
+        assert_eq!(draw.round, ROUND);
+        assert_eq!(draw.randomness, expected_randomness(&env));
+        // El mismo vector de referencia que la prueba con una organizadora común.
+        assert_eq!(draw.winners, to_vec(&env, &[4, 11, 3]));
+
+        let raffle = client.get_raffle(&1).unwrap();
+        assert_eq!(raffle.status, Status::Drawn);
+        assert_eq!(raffle.organizer, cuenta);
+    }
+}
