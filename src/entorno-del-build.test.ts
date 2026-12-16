@@ -394,6 +394,10 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "campana/con-google-bandera.ts": ["VITE_CAMPANAS_CON_GOOGLE", "VITE_ANOTARSE_SIN_BILLETERA"],
   // El control del armado de la prueba de la llave, que lee el entorno de `vite.config.ts`.
   "prueba-llave/en-el-build.ts": ["VITE_PRUEBA_LLAVE"],
+  // La llave de quien organiza: la bandera con su entorno inyectable, y el control del armado, que lee el entorno de
+  // `vite.config.ts` y nombra las tres en sus mensajes. La carga del módulo lee el literal (`carga.ts`).
+  "llave/bandera.ts": ["VITE_LLAVE"],
+  "llave/en-el-build.ts": ["VITE_LLAVE", "VITE_LLAVE_RP_ID", "VITE_LLAVE_DESPLEGADOR"],
 };
 
 describe("cada nombre de variable que un archivo trae fuera de una lectura directa está en la lista de ese archivo", () => {

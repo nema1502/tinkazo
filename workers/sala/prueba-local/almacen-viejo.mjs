@@ -56,7 +56,6 @@ const checkDeFormaVieja = (aplica, nombre, ok, detalle = "") => {
   deFormaVieja++;
   check(nombre, ok, detalle);
 };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const carpeta = join(RAIZ, ".wrangler", "prueba-local", `viejo-${Date.now()}`);
 const arbol = join(carpeta, "arbol");
@@ -181,10 +180,14 @@ const crear = async (base, firmado, token, anterior = null) => {
 };
 
 let servidor = null;
+// Espera que wrangler termine de verdad (con tope y corte forzado), y un momento más: en Windows el almacén se suelta poco
+// después de que el proceso termina. Recién entonces se levanta otro sobre el mismo almacén.
 const apagar = async () => {
-  servidor?.apagar();
+  const s = servidor;
   servidor = null;
-  await sleep(1500);
+  if (!s) return;
+  await s.apagar();
+  await new Promise((listo) => setTimeout(listo, 1500));
 };
 // Fuera de Windows wrangler vive en su propio grupo: si este guion muere por cualquiera de estas señales, hay que apagarlo acá.
 for (const senal of ["SIGINT", "SIGTERM", "SIGHUP"]) {

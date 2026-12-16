@@ -683,6 +683,16 @@ function mostrarElBoton(): void {
   if (fila) fila.style.display = canAnchor() && !sinGrabar() && !app.frozen ? "" : "none";
 }
 
+/**
+ * Con la llave de quien organiza (detrás de VITE_LLAVE): el botón de sellar va por la llave (`llave-sello.ts` lo marca con su
+ * camino). Lo que mira esta caja es el camino de hoy (el patrocinio, el saldo de la cuenta): con la llave no aplica, y la caja no
+ * toma el botón. La revisión de la llave mira lo suyo.
+ */
+const sellaConLaLlave = (): boolean => {
+  const camino = document.getElementById("btn-freeze")?.dataset.llaveCamino;
+  return camino === "llave" || camino === "pedir-aparato";
+};
+
 let pendiente: ReturnType<typeof setTimeout> | undefined;
 /** Con la cuenta y la lista a la vista, se mira la red un momento después (cuando la pantalla se quedó quieta). */
 function programar(): void {
@@ -690,6 +700,10 @@ function programar(): void {
   if (pendiente !== undefined) clearTimeout(pendiente);
   pendiente = setTimeout(() => {
     if (sellando || pidiendo || vista.tipo === "confirmar" || vista.tipo === "ocupado" || vista.tipo === "sin-sello") return;
+    if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) {
+      if (vista.tipo !== "nada") ver({ tipo: "nada" });
+      return;
+    }
     if (!puedeMirar()) {
       if (vista.tipo !== "nada") ver({ tipo: "nada" });
       return;
@@ -712,6 +726,7 @@ function vigilar(): void {
   if (vigilando !== undefined) return;
   vigilando = setInterval(() => {
     if (document.visibilityState === "hidden" || !puedeMirar() || sellando || vista.tipo === "ocupado" || vista.tipo === "confirmar") return;
+    if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) return;
     void chequeo.verificar({ forzar: true }).then((nuevo) => {
       if (nuevo.nivel !== "verde") void mostrar(nuevo, "panel");
       else if (vista.tipo === "panel") ver({ tipo: "nada" });

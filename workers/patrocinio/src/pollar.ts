@@ -75,6 +75,17 @@ export const FICHA_PASAJERA = "pasajera";
 const PASAJERAS: ReadonlySet<string> = new Set(["tiempo", "red", "ajeno", "largo"]);
 
 /**
+ * La ficha de una persona para la huella de su correo (la llave de quien organiza): el correo, o por qué no hay. `definitiva`:
+ * la persona no tiene un correo que leer (sin su fila, con dos filas o sin correo con forma de correo), y preguntar otra vez no
+ * cambia nada. `limite`: el proveedor contestó 429. `pasajera`: todo lo demás (lento, sin red, 5xx, otro estado o una respuesta
+ * que no se entiende). Lo que no está claro nunca es definitivo: un regalo no sale sin huella por una falla que no se entiende.
+ */
+export type FichaDelRegalo = { ok: true; correo: string } | { ok: false; falla: "definitiva" | "limite" | "pasajera" };
+
+/** Cómo terminó leer una ficha: sus datos o de qué clase es la falla (`rara`: otro estado o una forma que no se entiende). */
+type LecturaDeFicha = { ok: true; datos: DatosParaCorreo } | { ok: false; clase: "definitiva" | "limite" | "pasajera" | "rara" };
+
+/**
  * El idioma de una fila, solo si alguno de los campos que puede traer (`language`, `locale` o `lang`, por confirmar con
  * una respuesta de verdad) dice español o inglés sin dudas. Lo demás es null, y el correo va en los dos.
  */
@@ -114,12 +125,20 @@ export interface OpcionesPollar {
 }
 
 /**
+ * La sesión propia del portero para la llave de quien organiza (`llave/sesion.ts`) empieza así. Tiene la forma de un JWT,
+ * pero nunca es del proveedor: no se le pregunta por ella.
+ */
+const PREFIJO_SESION_PROPIA = "tk1.";
+
+/**
  * Si `t` tiene forma de token: entre 20 y 4.096 caracteres de letras, números, `-`, `_` y `.`. Si tiene puntos, es un
  * JWT: tres partes, la del medio un objeto JSON y, si trae `exp`, un número en el futuro. La forma real del token de
- * Pollar está por confirmar; esto solo descarta lo que seguro no es, para no llamar a Pollar por cualquier cosa.
+ * Pollar está por confirmar; esto solo descarta lo que seguro no es, para no llamar a Pollar por cualquier cosa. Una sesión
+ * propia del portero (`tk1.…`) no es un token del proveedor: nunca sale hacia él.
  */
 export function formaDeToken(t: unknown, ahora: number): t is string {
   if (typeof t !== "string" || t.length < TOKEN_MIN || t.length > TOKEN_MAX || !/^[A-Za-z0-9\-_.]+$/.test(t)) return false;
+  if (t.startsWith(PREFIJO_SESION_PROPIA)) return false;
   if (!t.includes(".")) return true;
   const partes = t.split(".");
   if (partes.length !== 3 || partes.some((p) => p === "")) return false;
@@ -471,35 +490,50 @@ export class Pollar {
   /**
    * Lo mismo que `datosParaCorreo`, pero dice aparte cuándo la falla es pasajera (`FICHA_PASAJERA`): sin respuesta a tiempo,
    * sin red, con 429 o 5xx, o con algo inesperado. Con eso el correo vuelve a mirar en un rato en lugar de dar por perdida a
-   * esa persona. Sin fila, con dos, sin correo o con una forma que no se entiende sigue siendo null. El registro, igual.
+   * esa persona. Sin fila, con dos, sin correo o con una forma que no se entiende sigue siendo null. El registro, igual, con el
+   * nombre de quien pide la ficha (`correo-bienvenida` por defecto; la huella del regalo de la llave usa el suyo).
    */
-  async fichaParaCorreo(usuario: string): Promise<DatosParaCorreo | typeof FICHA_PASAJERA | null> {
-    const sin = (codigo: string | number): null => {
-      this.registrar("correo-bienvenida", { codigo });
-      return null;
-    };
-    const pasajera = (codigo: string): typeof FICHA_PASAJERA => {
-      this.registrar("correo-bienvenida", { codigo });
-      return FICHA_PASAJERA;
+  async fichaParaCorreo(usuario: string, evento = "correo-bienvenida"): Promise<DatosParaCorreo | typeof FICHA_PASAJERA | null> {
+    const f = await this.leerFicha(usuario, evento);
+    if (f.ok) return f.datos;
+    return f.clase === "pasajera" || f.clase === "limite" ? FICHA_PASAJERA : null;
+  }
+
+  /**
+   * La ficha de la persona para la huella de su correo (`FichaDelRegalo`), con la misma lectura y el mismo registro que
+   * `fichaParaCorreo`. Lo que esa da por perdido sin ser seguro (otro estado, una forma que no se entiende) acá es pasajero.
+   */
+  async fichaDelRegalo(usuario: string, evento: string): Promise<FichaDelRegalo> {
+    const f = await this.leerFicha(usuario, evento);
+    if (f.ok) return { ok: true, correo: f.datos.correo };
+    return { ok: false, falla: f.clase === "rara" ? "pasajera" : f.clase };
+  }
+
+  /** Lee la fila de la persona en `users` y anota cada falla con `evento` y un código fijo. Nunca lanza. */
+  private async leerFicha(usuario: string, evento: string): Promise<LecturaDeFicha> {
+    const falla = (clase: "definitiva" | "limite" | "pasajera" | "rara", codigo: string | number): LecturaDeFicha => {
+      this.registrar(evento, { codigo });
+      return { ok: false, clase };
     };
     try {
-      if (typeof usuario !== "string" || !USUARIO.test(usuario)) return sin("usuario");
+      if (typeof usuario !== "string" || !USUARIO.test(usuario)) return falla("rara", "usuario");
       const ruta = `/v3/users?q=${encodeURIComponent(usuario)}&limit=200`;
       const l = await this.llamar(ruta, { method: "GET" }, Math.min(ESPERA_FICHA_MS, this.esperaMs));
-      if (!l.ok) return PASAJERAS.has(l.codigo) ? pasajera(l.codigo) : sin(l.codigo);
-      if (l.estado === 429 || l.estado >= 500) return pasajera("estado");
-      if (l.estado !== 200) return sin("estado");
+      if (!l.ok) return falla(PASAJERAS.has(l.codigo) ? "pasajera" : "rara", l.codigo);
+      if (l.estado === 429) return falla("limite", "estado");
+      if (l.estado >= 500) return falla("pasajera", "estado");
+      if (l.estado !== 200) return falla("rara", "estado");
       const c = l.cuerpo?.content;
       const items = c && typeof c === "object" && !Array.isArray(c) ? (c as { items?: unknown }).items : undefined;
-      if (l.cuerpo?.success !== true || l.cuerpo.code !== "SERVER_SDK_USERS_LIST" || !Array.isArray(items)) return sin("forma");
+      if (l.cuerpo?.success !== true || l.cuerpo.code !== "SERVER_SDK_USERS_LIST" || !Array.isArray(items)) return falla("rara", "forma");
       const filas = items.filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && (x as { id?: unknown }).id === usuario);
-      if (filas.length !== 1) return sin(filas.length ? "filas-repetidas" : "sin-fila");
+      if (filas.length !== 1) return falla("definitiva", filas.length ? "filas-repetidas" : "sin-fila");
       const fila = filas[0] as Record<string, unknown>;
-      if (!esCorreo(fila.email)) return sin("sin-correo");
+      if (!esCorreo(fila.email)) return falla("definitiva", "sin-correo");
       const nombre = limpiarTexto(fila.first_name, MAX_NOMBRE);
-      return { correo: fila.email, nombre: nombre === "" ? null : nombre, idioma: idiomaDeLaFila(fila) };
+      return { ok: true, datos: { correo: fila.email, nombre: nombre === "" ? null : nombre, idioma: idiomaDeLaFila(fila) } };
     } catch {
-      return pasajera("inesperado");
+      return falla("pasajera", "inesperado");
     }
   }
 

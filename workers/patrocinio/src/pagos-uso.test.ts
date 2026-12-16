@@ -1134,3 +1134,13 @@ describe("las tablas, cada una con su propio try/catch", () => {
     expect(huellaDeDestino(destino)).toMatch(/^[0-9a-f]{32}$/);
   });
 });
+
+describe("los pagos en el aire por su edad", () => {
+  it("enElAireDesde cuenta solo los creados después de `desde`: uno más viejo, trabado, no es un pago en curso para la renta de la llave", () => {
+    const { uso } = nueva();
+    expect(uso.reservar(premio(), AHORA, LIM).ok).toBe(true);
+    expect(uso.enElAire()).toBe(1);
+    expect(uso.enElAireDesde(AHORA - 1)).toBe(1);
+    expect(uso.enElAireDesde(AHORA)).toBe(0);
+  });
+});
