@@ -1,7 +1,7 @@
 // Dónde se juntan los avisos de error (issue 525), con una base SQLite de verdad en memoria y un reloj a mano.
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { type Aviso, type Codigo, CODIGOS } from "./errores";
+import { type Aviso, type Codigo, CODIGOS, esUrgente } from "./errores";
 import { type Base, DIAS, LibroDeErrores, MIRAR_CADA_MS, TOPES, conexionDe } from "./libro-errores";
 
 const T0 = Date.UTC(2026, 11, 16, 22, 30);
@@ -115,6 +115,21 @@ describe("lo inventado no pasa por publicado", () => {
 });
 
 describe("los topes no dejan ciego", () => {
+  it("los que dicen una versión que no existe, aunque sean miles, no le sacan lugar a ninguno de verdad", async () => {
+    const m = mundo();
+    const codigos = Object.keys(CODIGOS) as Codigo[];
+    for (let i = 0; i < 30_000; i++) {
+      const c = codigos[i % codigos.length] as Codigo;
+      const paso = i % 3 ? "show" : "otro";
+      await m.sumar({ c, v: "fffffff", m: i % 2 ? "oficial" : "prueba", s: paso, t: i % 5 ? "Error" : "TypeError", u: "" }, `${i % 200}.${Math.floor(i / 200) % 200}.1.1`);
+    }
+    const inventados = m.leer().filas;
+    expect(inventados.every((f) => f.v === "otra")).toBe(true);
+    expect(inventados.filter((f) => f.p !== "otra").length).toBeLessThanOrEqual(TOPES.dudosos.renglones);
+    for (const c of codigos) expect(await m.sumar({ c }, "250.1.1.1"), c).toBe("ok");
+    expect(m.leer().filas.find((f) => f.v === "abc1234")).toMatchObject({ p: "index", u: `${GUION}:1:500` });
+  });
+
   it("en un salón con una sola conexión, 300 comunes no tapan lo urgente", async () => {
     const m = mundo();
     for (let i = 0; i < 1500; i++) await m.sumar();
@@ -124,6 +139,24 @@ describe("los topes no dejan ciego", () => {
     expect(l.filas.some((f) => f.c === "SELLO-01")).toBe(true);
     // Lo que se cortó se cuenta, para decirlo en el correo.
     expect(l.cortes.reduce((s, c) => s + c.n, 0)).toBeGreaterThan(1000);
+  });
+
+  it("en un salón con una sola conexión, un error urgente que no para no tapa a ningún otro código grave o de plata", async () => {
+    const m = mundo();
+    // Lo inesperado en pleno sorteo oficial también es urgente: es el más ruidoso de todos.
+    for (let i = 0; i < 3000; i++) await m.sumar({ m: "oficial", s: "show" });
+    expect(await m.sumar({ m: "oficial", s: "show" })).toBe("conexion");
+    const deCuidado = (Object.keys(CODIGOS) as Codigo[]).filter((c) => esUrgente({ c, s: "otro", m: "prueba" }));
+    expect(deCuidado).toEqual(expect.arrayContaining(["SELLO-01", "CUENTA-01", "PAGO-01", "PAGO-02", "PREMIO-02"]));
+    for (const c of deCuidado) expect(await m.sumar({ c, s: "otro", u: "" }), c).toBe("ok");
+  });
+
+  it("el primero urgente del día de cada código entra aunque no quede lugar para ninguna conexión nueva", async () => {
+    const m = mundo();
+    for (let i = 0; i < 21_000; i++) await m.sumar({ c: "SELLO-01", u: "" }, `${i % 250}.${Math.floor(i / 250)}.1.1`);
+    expect(await m.sumar({ c: "SELLO-01", u: "" }, "240.240.1.1")).toBe("conexion");
+    expect(await m.sumar({ c: "PAGO-02", s: "pagar", u: "" }, "240.240.1.1")).toBe("ok");
+    expect(await m.sumar({ c: "PAGO-02", s: "pagar", u: "" }, "240.240.1.2")).toBe("conexion");
   });
 
   it("llenar un código urgente no tapa a otro", async () => {
@@ -139,7 +172,14 @@ describe("los topes no dejan ciego", () => {
     const detalle = m.leer().filas.filter((f) => f.p !== "otra").length;
     expect(detalle).toBeLessThanOrEqual(TOPES.renglones);
     expect(await m.sumar({ c: "SALA-01", p: "equipos", u: "" }, "8.8.8.8")).toBe("ok");
-    expect(m.leer().filas.find((f) => f.c === "SALA-01")).toMatchObject({ p: "otra", s: "otro", n: 1 });
+    // El renglón general dice si la versión era una publicada: lo de verdad no pasa por inventado cuando se llena.
+    expect(m.leer().filas.find((f) => f.c === "SALA-01")).toMatchObject({ p: "otra", s: "otro", v: "varias", n: 1 });
+    expect(await m.sumar({ c: "SALA-02", p: "equipos", v: "fffffff", u: "" }, "8.8.8.8")).toBe("ok");
+    expect(m.leer().filas.find((f) => f.c === "SALA-02")).toMatchObject({ v: "otra" });
+    // Después de dormirse se sigue contando igual: los generales no ocupan lugar de detalle.
+    m.dormir();
+    expect(await m.sumar({ c: "SALA-01", p: "equipos", u: "" }, "8.8.8.9")).toBe("ok");
+    expect(m.leer().filas.find((f) => f.c === "SALA-01")?.n).toBe(2);
   });
 
   it("una conexión abre diez renglones por hora: lo demás va al general y no se pierde", async () => {
@@ -156,15 +196,16 @@ describe("los topes no dejan ciego", () => {
     expect(conexionDe("1.2.3.4")).toBe("1.2.3.4");
   });
 
-  it("un día entero de abuso, con todos los códigos y miles de conexiones, escribe menos de la décima parte del plan gratis", async () => {
+  it("un día entero de abuso, con todos los códigos y miles de conexiones, escribe menos de la sexta parte del plan gratis", async () => {
     const m = mundo();
     const codigos = Object.keys(CODIGOS) as Codigo[];
     for (let i = 0; i < 40_000; i++) {
       const c = codigos[i % codigos.length] as Codigo;
-      await m.sumar({ c, m: i % 2 ? "oficial" : "prueba", s: i % 2 ? "show" : "otro", u: "" }, `${i % 200}.${Math.floor(i / 200) % 200}.1.1`);
+      // La mitad copia la versión publicada y la otra mitad inventa una: son topes aparte, y los dos se llenan.
+      await m.sumar({ c, v: Math.floor(i / codigos.length) % 2 ? "abc1234" : "fffffff", m: i % 2 ? "oficial" : "prueba", s: i % 2 ? "show" : "otro", u: "" }, `${i % 200}.${Math.floor(i / 200) % 200}.1.1`);
     }
     m.leer();
-    expect(m.escrituras()).toBeLessThan(11_000);
+    expect(m.escrituras()).toBeLessThan(15_000);
   });
 });
 

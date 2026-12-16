@@ -6,11 +6,14 @@
  * solo en memoria para los topes.
  *
  * Los topes están pensados para que nadie pueda callar un aviso de verdad con avisos inventados:
- * - lo urgente y lo demás tienen topes separados, por conexión y por día;
+ * - lo urgente y lo demás tienen topes separados, por conexión y por día. El de lo urgente es uno por código, y el primer
+ *   aviso urgente del día de cada código entra siempre: en un salón, un error ruidoso no tapa a uno de plata;
  * - cada código tiene su propio tope por día, así que llenar uno no tapa a otro;
  * - cuando ya hay muchos renglones distintos, uno nuevo no se rechaza: se suma al renglón general de su código, que
  *   siempre tiene lugar. Se pierde el detalle y nunca el aviso;
- * - la versión y los guiones se comparan con lo publicado de verdad. Lo inventado queda como `otra`, sin lugar.
+ * - la versión y los guiones se comparan con lo publicado de verdad. Lo que dice una versión que no existe queda como
+ *   `otra`, sin lugar y con sus propios topes por día (`dudosos`), así que no ocupa el de los demás. Con esa marca, el
+ *   vigilante tampoco le gasta sus correos.
  *
  * No importa nada de Cloudflare: recibe la base, el reloj y cómo mirar lo publicado, y sus pruebas corren en Node.
  */
@@ -29,9 +32,9 @@ export interface Publicacion {
 }
 
 export const TOPES = {
-  /** Por conexión y por hora: lo común, y aparte lo urgente. Un salón entero sale por una sola conexión. */
+  /** Por conexión y por hora: lo común entre todos, y lo urgente por código. Un salón entero sale por una sola conexión. */
   conexion: 300,
-  conexionUrgente: 60,
+  conexionUrgente: 20,
   /** Renglones nuevos con su detalle que abre una conexión por hora. En un salón todos fallan igual: es uno solo. */
   renglonesPorConexion: 10,
   /** Iguales por día: pasado eso ya se sabe que es de muchos. */
@@ -43,6 +46,8 @@ export const TOPES = {
   total: 1_500,
   /** Renglones con detalle por día. El general de cada código va aparte y siempre entra. */
   renglones: 300,
+  /** Los mismos topes por día para lo que dice una versión que no es ninguna publicada, aparte de los de arriba. */
+  dudosos: { codigo: 60, codigoUrgente: 20, total: 300, renglones: 60 },
 } as const;
 export const DIAS = 30;
 const PUBLICACIONES = 12;
@@ -89,19 +94,29 @@ interface Hoy {
   dia: string;
   /** Cuántos van de cada renglón. */
   grupos: Map<string, number>;
+  /** De lo que dice una versión publicada y de lo dudoso, cada uno con su cuenta. */
+  cuentas: Record<Cual, Cuenta>;
+}
+type Cual = "ciertos" | "dudosos";
+interface Cuenta {
   /** Renglones con detalle. */
   detalle: number;
   comunes: number;
   porCodigo: Map<string, number>;
 }
+const cuentaVacia = (): Cuenta => ({ detalle: 0, comunes: 0, porCodigo: new Map() });
+const cualDe = (version: string): Cual => (version === "otra" ? "dudosos" : "ciertos");
 
 const SEPARADOR = "\u0000";
 const CAMPOS = ["c", "p", "s", "m", "v", "t", "k", "u"] as const;
 type Renglon = Record<(typeof CAMPOS)[number], string>;
 const claveDe = (r: Renglon): string => CAMPOS.map((k) => r[k]).join(SEPARADOR);
-/** El renglón general de un código: sin página, paso, versión ni lugar. Conserva el modo, que dice si es urgente mirar. */
-const general = (r: Renglon): Renglon => ({ ...r, p: "otra", s: "otro", v: "otra", t: "otro", k: "", u: "" });
-const esGeneral = (r: Pick<Renglon, "p" | "s" | "v">): boolean => r.p === "otra" && r.s === "otro" && r.v === "otra";
+/**
+ * El renglón general de un código: sin página, paso ni lugar. Conserva el modo, que dice si es urgente mirar, y si la versión
+ * era una publicada (`varias`) o no (`otra`): sin eso, llenar los renglones haría pasar lo de verdad por inventado.
+ */
+const general = (r: Renglon): Renglon => ({ ...r, p: "otra", s: "otro", v: r.v === "otra" ? "otra" : "varias", t: "otro", k: "", u: "" });
+const esGeneral = (r: Pick<Renglon, "p" | "s" | "v">): boolean => r.p === "otra" && r.s === "otro" && (r.v === "otra" || r.v === "varias");
 
 export class LibroDeErrores {
   private comunes: Cupos = new Map();
@@ -129,15 +144,16 @@ export class LibroDeErrores {
 
   private delDia(dia: string): Hoy {
     if (this.hoy?.dia === dia) return this.hoy;
-    const hoy: Hoy = { dia, grupos: new Map(), detalle: 0, comunes: 0, porCodigo: new Map() };
+    const hoy: Hoy = { dia, grupos: new Map(), cuentas: { ciertos: cuentaVacia(), dudosos: cuentaVacia() } };
     for (const f of this.sql.exec("SELECT c, p, s, m, v, t, k, u, n FROM errores WHERE dia = ?", dia).toArray()) {
       const r = f as unknown as Renglon & { n: number };
       hoy.grupos.set(claveDe(r), r.n);
-      if (!esGeneral(r)) hoy.detalle += 1;
+      const cuenta = hoy.cuentas[cualDe(r.v)];
+      if (!esGeneral(r)) cuenta.detalle += 1;
       const urgente = esUrgente(r as unknown as Aviso);
-      if (!urgente) hoy.comunes += r.n;
+      if (!urgente) cuenta.comunes += r.n;
       const llave = `${r.c}${urgente ? "!" : ""}`;
-      hoy.porCodigo.set(llave, (hoy.porCodigo.get(llave) ?? 0) + r.n);
+      cuenta.porCodigo.set(llave, (cuenta.porCodigo.get(llave) ?? 0) + r.n);
     }
     this.hoy = hoy;
     return hoy;
@@ -197,19 +213,26 @@ export class LibroDeErrores {
   async sumar(a: Aviso, aparato: string, ip: string, ahora: number): Promise<Recibo> {
     const urgente = esUrgente(a);
     const conexion = conexionDe(ip);
-    if (a.c !== PRUEBA && !cabe(urgente ? this.urgentes : this.comunes, conexion, urgente ? TOPES.conexionUrgente : TOPES.conexion, ahora)) return this.cortar("conexion");
+    const dia = new Date(ahora).toISOString().slice(0, 10);
+    const llave = `${a.c}${urgente ? "!" : ""}`;
+    if (a.c !== PRUEBA) {
+      const entra = urgente ? cabe(this.urgentes, `${conexion} ${a.c}`, TOPES.conexionUrgente, ahora) : cabe(this.comunes, conexion, TOPES.conexion, ahora);
+      // El primero urgente del día de un código entra aunque su conexión no tenga más lugar: nunca se pierde entero.
+      if (!entra && !(urgente && !this.delDia(dia).cuentas.ciertos.porCodigo.get(llave))) return this.cortar("conexion");
+    }
     const conocido = await this.conoce(a.v, guionesDelLugar(a.u) ?? [], ahora);
     const u = conocido.lugar ? a.u : "";
-    const dia = new Date(ahora).toISOString().slice(0, 10);
     // Desde acá no hay esperas: dos avisos no se pisan.
     this.borrarLoVencido(ahora);
     const hoy = this.delDia(dia);
-    const llave = `${a.c}${urgente ? "!" : ""}`;
-    const delCodigo = hoy.porCodigo.get(llave) ?? 0;
-    if (delCodigo >= (urgente ? TOPES.codigoUrgente : TOPES.codigo)) return this.cortar("codigo");
-    if (!urgente && hoy.comunes >= TOPES.total) return this.cortar("total");
-    let r: Renglon = { c: a.c, p: a.p, s: a.s, m: a.m, v: conocido.version ? a.v : "otra", t: a.t, k: a.k, u };
-    if (!hoy.grupos.has(claveDe(r)) && !esGeneral(r) && (hoy.detalle >= TOPES.renglones || !cabe(this.renglones, conexion, TOPES.renglonesPorConexion, ahora))) {
+    const v = conocido.version ? a.v : "otra";
+    const cuenta = hoy.cuentas[cualDe(v)];
+    const topes = cualDe(v) === "ciertos" ? TOPES : TOPES.dudosos;
+    const delCodigo = cuenta.porCodigo.get(llave) ?? 0;
+    if (delCodigo >= (urgente ? topes.codigoUrgente : topes.codigo)) return this.cortar("codigo");
+    if (!urgente && cuenta.comunes >= topes.total) return this.cortar("total");
+    let r: Renglon = { c: a.c, p: a.p, s: a.s, m: a.m, v, t: a.t, k: a.k, u };
+    if (!hoy.grupos.has(claveDe(r)) && !esGeneral(r) && (cuenta.detalle >= topes.renglones || !cabe(this.renglones, conexion, TOPES.renglonesPorConexion, ahora))) {
       // Sin lugar para el detalle: al renglón general. Lo urgente conserva el paso, que es lo que lo hace urgente.
       r = urgente ? { ...general(r), s: a.s } : general(r);
     }
@@ -225,10 +248,10 @@ export class LibroDeErrores {
     if (van === 0) this.sql.exec("INSERT INTO errores (dia, c, p, s, m, v, t, k, u, n, con) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)", ...valores, JSON.stringify(con));
     else this.sql.exec(`UPDATE errores SET n = n + 1, con = ? WHERE ${donde}`, JSON.stringify(con), ...valores);
     this.sql.exec("INSERT INTO errores_horas (dia, h, c, n) VALUES (?, ?, ?, 1) ON CONFLICT (dia, h, c) DO UPDATE SET n = n + 1", dia, new Date(ahora).getUTCHours(), a.c);
-    if (van === 0 && !esGeneral(r)) hoy.detalle += 1;
+    if (van === 0 && !esGeneral(r)) cuenta.detalle += 1;
     hoy.grupos.set(clave, van + 1);
-    hoy.porCodigo.set(llave, delCodigo + 1);
-    if (!urgente) hoy.comunes += 1;
+    cuenta.porCodigo.set(llave, delCodigo + 1);
+    if (!urgente) cuenta.comunes += 1;
     this.anotarCortes(dia);
     return "ok";
   }

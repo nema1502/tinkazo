@@ -158,8 +158,11 @@ export const PISTAS = [
 const CONJUNTO_DE_PISTAS: ReadonlySet<string> = new Set(PISTAS);
 export const esPista = (x: string): boolean => CONJUNTO_DE_PISTAS.has(x);
 
-/** La versión publicada: los siete primeros del commit, o `local`. El servicio guarda `otra` si no es una publicación que conoce. */
-export const FORMA_DE_LA_VERSION = /^(?:[0-9a-f]{7}|local|otra)$/;
+/**
+ * La versión publicada: los siete primeros del commit, o `local`. El servicio guarda `otra` si no es una publicación que
+ * conoce, y `varias` en el renglón general de un código, que junta avisos de publicaciones que sí conoce.
+ */
+export const FORMA_DE_LA_VERSION = /^(?:[0-9a-f]{7}|local|otra|varias)$/;
 /** El nombre de un guion del sitio publicado: la base, un guion y ocho caracteres de huella. Sin puntos ni barras. */
 export const FORMA_DEL_GUION = /^[A-Za-z][A-Za-z0-9_-]{0,39}-[A-Za-z0-9_-]{8}\.js$/;
 /** Un lugar: guion, línea y columna, con topes chicos para que ahí no entre un número de teléfono. */
