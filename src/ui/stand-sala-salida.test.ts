@@ -248,6 +248,28 @@ describe("cerrar o recargar la pestaña con la sala abierta", () => {
     expect(preguntaAlSalir()).toBe(false);
   });
 
+  it("con el sorteo ya hecho y todos en la lista, no pregunta: no se pierde nada", async () => {
+    await cargar();
+    await mostrarQr();
+    h.escucha?.alNombre(1, "Ana");
+    await vi.waitFor(() => expect(preguntaAlSalir()).toBe(true));
+    h.app.frozen = {};
+    h.app.drawn = {};
+    expect(preguntaAlSalir()).toBe(false);
+  });
+
+  it("con el sorteo ya hecho, si llega alguien nuevo para la ronda siguiente, vuelve a preguntar", async () => {
+    await cargar();
+    await mostrarQr();
+    h.escucha?.alNombre(1, "Ana");
+    await vi.waitFor(() => expect(preguntaAlSalir()).toBe(true));
+    h.app.frozen = {};
+    h.app.drawn = {};
+    expect(preguntaAlSalir()).toBe(false);
+    h.escucha?.alNombre(2, "Beto");
+    await vi.waitFor(() => expect(preguntaAlSalir()).toBe(true));
+  });
+
   it("si no se pudo cerrar el QR al salir, sigue preguntando: el QR y su llave se quedan", async () => {
     await cargar();
     await mostrarQr();
