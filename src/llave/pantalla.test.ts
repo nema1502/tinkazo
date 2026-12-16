@@ -34,6 +34,30 @@ async function abrir() {
   );
 }
 
+describe("el código de lo que falló", () => {
+  it("cada fallo nuestro lleva un código que existe, y los que son de la persona no llevan ninguno", async () => {
+    const { CODIGO_DEL_FALLO, FALLOS } = await import("./fallos");
+    const { codigoDeLaClave } = await import("../../workers/enlaces/src/errores");
+    for (const c of Object.values(CODIGO_DEL_FALLO)) expect(codigoDeLaClave(c ?? "")).toBe(c);
+    const sinCodigo = Object.keys(FALLOS).filter((f) => !(f in CODIGO_DEL_FALLO));
+    expect(sinCodigo.sort()).toEqual(["F1", "F2a", "F2b", "F4a", "F4b-mes", "F4c", "F5b-perdida", "F6", "F7", "F8", "otra-cuenta", "sin-almacen"]);
+  });
+
+  it("va junto a la línea del fallo, se queda al cambiar el idioma y se va con la pantalla siguiente", async () => {
+    const { setLang } = await import("../i18n");
+    const m = await abrir();
+    const linea = m.raiz.querySelector("#ll-bajada") as HTMLElement;
+    await vi.waitFor(() => expect(linea.getAttribute("data-codigo-de-error")).toBe("Código LLAVE 02"));
+    setLang("en");
+    await vi.waitFor(() => expect(linea.getAttribute("data-codigo-de-error")).toBe("Code LLAVE 02"));
+    setLang("es");
+    await vi.waitFor(() => expect(linea.getAttribute("data-codigo-de-error")).toBe("Código LLAVE 02"));
+    m.pintar({ p: "fallo", fallo: "F1", repetido: false });
+    await vi.waitFor(() => expect(linea.hasAttribute("data-codigo-de-error")).toBe(false));
+    m.cerrar();
+  });
+});
+
 describe("el idioma en la parte del aparato", () => {
   it("abrir y cerrar muchas veces deja un solo oyente", async () => {
     const { pantallaAbierta } = await import("./pantalla");

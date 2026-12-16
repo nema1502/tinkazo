@@ -44,6 +44,26 @@ describe("prepararSello", () => {
     expect(otra.lectura).toEqual({ ledger: 790, menor: 790, leidoEn: T + 20_000 });
   });
 
+  it("cuenta la hora de cierre del ledger que leyó: con ella se sabe si el reloj del aparato está corrido", async () => {
+    const { nacida, cuenta } = aparato();
+    const red = redDeMentira([nacida], { ultimoLedger: 777 });
+    const base = crearLlamadorRpc([RPC_DE_MENTIRA], { fetch: red.fetch });
+    let cierre: unknown = "1800000123";
+    const rpc: typeof base = { llamar: async (metodo, params, revisar) => ({ ...((await base.llamar(metodo, params, revisar)) as object), ...(metodo === "getLatestLedger" ? { closeTime: cierre } : {}) }) as never };
+    const horas: number[] = [];
+    const r = await prepararSello({ fila, rp: RP, cuenta, rpc, ahora: () => T, alLeerElCierre: async (s) => void horas.push(s) });
+    expect("listo" in r).toBe(true);
+    expect(horas).toEqual([1_800_000_123]);
+    if (!("listo" in r)) return;
+    // Una hora que no es una hora no se cuenta, y si lo de la hora falla, la revisión sigue.
+    cierre = "ayer";
+    await refrescarLectura(r.listo, rpc, () => T, async (s) => void horas.push(s));
+    expect(horas).toHaveLength(1);
+    cierre = 1_800_000_200;
+    const igual = await refrescarLectura(r.listo, rpc, () => T, () => Promise.reject(new Error("no")));
+    expect(igual.lectura).toMatchObject({ ledger: 777, cierre: 1_800_000_200 });
+  });
+
   it("archivada sella igual: el portero la restaura", async () => {
     const { nacida, cuenta } = aparato();
     const red = redDeMentira([nacida], { ultimoLedger: 900, vive: 100 });

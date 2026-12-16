@@ -44,6 +44,15 @@ export interface OpcionesDeLaRevision {
   cuenta: LlaveDelAparato;
   rpc: LlamadorRpc;
   ahora?: () => number;
+  /** La hora de cierre del ledger leído, en segundos: con el reloj del aparato corrido, la ronda se elige con la hora de la red. */
+  alLeerElCierre?: (cierreS: number) => Promise<void>;
+}
+
+/** Lee el último ledger y cuenta su hora de cierre, si el nodo la dio. Lo de la hora nunca hace fallar la lectura. */
+async function leerConLaHora(rpc: LlamadorRpc, ahora?: () => number, alLeerElCierre?: (cierreS: number) => Promise<void>): Promise<Lectura> {
+  const lectura = await leerUltimoLedger(rpc, ahora);
+  if (lectura.cierre !== undefined) await alLeerElCierre?.(lectura.cierre).catch(() => undefined);
+  return lectura;
 }
 
 export async function prepararSello(o: OpcionesDeLaRevision): Promise<ResultadoDeLaRevision> {
@@ -51,7 +60,7 @@ export async function prepararSello(o: OpcionesDeLaRevision): Promise<ResultadoD
   const llave = deBase64url(o.cuenta.publicKey);
   const credencial = deBase64url(o.cuenta.credentialId);
   if (!llave || !credencial) return { falla: "otra-pagina" };
-  const [lectura, control] = await Promise.allSettled([leerUltimoLedger(o.rpc, o.ahora), controlEnVivo({ cuenta: o.cuenta.cuenta, fila: o.fila, llave, credencial }, o.rpc)]);
+  const [lectura, control] = await Promise.allSettled([leerConLaHora(o.rpc, o.ahora, o.alLeerElCierre), controlEnVivo({ cuenta: o.cuenta.cuenta, fila: o.fila, llave, credencial }, o.rpc)]);
   if (control.status === "rejected") return { falla: "sin-respuesta", detalle: "control" };
   const c = control.value;
   // Primero lo que prueba una alteración, aunque el ledger no haya contestado.
@@ -62,8 +71,8 @@ export async function prepararSello(o: OpcionesDeLaRevision): Promise<ResultadoD
 }
 
 /** El mismo sello preparado con el último ledger leído de nuevo (cada 20 s con la pantalla a la vista). */
-export async function refrescarLectura(p: SelloPreparado, rpc: LlamadorRpc, ahora?: () => number): Promise<SelloPreparado> {
-  return { ...p, lectura: await leerUltimoLedger(rpc, ahora) };
+export async function refrescarLectura(p: SelloPreparado, rpc: LlamadorRpc, ahora?: () => number, alLeerElCierre?: (cierreS: number) => Promise<void>): Promise<SelloPreparado> {
+  return { ...p, lectura: await leerConLaHora(rpc, ahora, alLeerElCierre) };
 }
 
 /** Si el sello preparado todavía se puede firmar: la lectura del ledger tiene 60 s o menos. */

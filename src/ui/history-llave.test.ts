@@ -26,7 +26,7 @@ vi.mock("./sortear-propio", () => ({
   },
 }));
 
-const ARCHIVADO_ES = "Para guardar este sorteo falta un paso de nuestro lado. El resultado no cambia. Escribinos a hola@tinkazo.app.";
+const ARCHIVADO_ES = "El ganador ya salió y no cambia. Para guardar el sorteo falta un paso de nuestro lado. Escribinos a hola@tinkazo.app.";
 
 function seccionDeMisSorteos(): string {
   const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");

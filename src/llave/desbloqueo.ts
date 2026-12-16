@@ -2,7 +2,7 @@
  * El toque de Sellar con la llave (`alTocarSellar`), sin ninguna espera de red antes del desbloqueo (decisión 6 del diseño):
  *
  * 1. Sin esperar nada: si la lectura del ledger venció, no pide nada y el botón vuelve a Revisando. Si no, fija la ronda (con
- *    el margen de este aparato), el nonce al azar y el vencimiento, arma la entrada y calcula el resumen.
+ *    la hora de la red y el margen de este aparato), el nonce al azar y el vencimiento, arma la entrada y calcula el resumen.
  * 2. Primera instrucción que espera algo: `navigator.credentials.get` (`pedirDesbloqueo`), con tope duro. Si tarda más de
  *    20 s, salga bien o mal, queda anotado y el próximo toque usa el margen lento.
  * 3. Con el desbloqueo: firma la entrada y la comprueba entera (`comprobarFirma`). Si algo no cierra, la firma no sale.
@@ -83,6 +83,8 @@ export interface DependenciasDelToque {
   subtle?: SubtleCrypto;
   almacen?: AlmacenLocal | null;
   ahora?: () => number;
+  /** Lo que hay que sumarle a ese reloj, en milisegundos, para tener la hora de la red (`hora-de-la-red.ts`). Cero con un reloj sano. */
+  correccionMs?: () => number;
   dormir?: (ms: number) => Promise<void>;
   /**
    * El desbloqueo ya se pidió, en este mismo turno del toque: lo llama `alTocarSellar` justo después de pedirlo (sin esperar
@@ -133,7 +135,7 @@ export function alTocarSellar(p: SelloPreparado, lista: ListaParaSellar, deps: D
   let resumen: Uint8Array;
   try {
     margen = margenDelSello(ultimoDesbloqueoLento(p.fila.nombre, deps.almacen));
-    ronda = rondaDelSello(t0, margen);
+    ronda = rondaDelSello(t0 + (deps.correccionMs?.() ?? 0), margen);
     vence = vencimientoDeLaFirma(p.lectura, t0);
     armado = armarSello(p.fila, { cuenta: p.cuenta.cuenta, ...lista, ronda }, nonceAlAzar(deps.azar));
     resumen = resumenDeEntrada(armado.entrada, vence, p.fila.passphrase).resumen;
@@ -216,7 +218,7 @@ export async function mandarSello(sello: SelloFirmado, deps: DependenciasDelToqu
   let alFinal: ResultadoDelEnvio = { tipo: "incierto", sello };
   let pudoSalir = o.yaPudoSalir === true;
   for (let envio = 0; envio < MAX_ENVIOS_DE_LA_MISMA; envio++) {
-    if (!quedaParaMandar(sello.ronda, ahora())) return pudoSalir ? { tipo: "incierto", sello } : { tipo: "tiempo", sello };
+    if (!quedaParaMandar(sello.ronda, ahora() + (deps.correccionMs?.() ?? 0))) return pudoSalir ? { tipo: "incierto", sello } : { tipo: "tiempo", sello };
     const r = await deps.cliente.sellar({ cuenta: sello.cuenta, func: sello.func, auth: sello.auth });
     if (r.tipo === "ok") {
       const c = r.cuerpo;
@@ -240,7 +242,7 @@ export async function mandarSello(sello: SelloFirmado, deps: DependenciasDelToqu
         // Después del último envío no se espera nada: el rechazo sale enseguida, y Probar de nuevo tiene la ventana entera.
         if (envio === MAX_ENVIOS_DE_LA_MISMA - 1) return alFinal;
         const hasta = Number((r.cuerpo as { reintentarEn?: unknown }).reintentarEn);
-        await dormir(Math.min(MAX_ESPERA_MS, Math.max(500, Number.isFinite(hasta) ? hasta - ahora() : 2000)));
+        await dormir(Math.min(MAX_ESPERA_MS, Math.max(500, Number.isFinite(hasta) ? hasta - ahora() - (deps.correccionMs?.() ?? 0) : 2000)));
         continue;
       }
       if (!r.pudoSalir) return { tipo: "rechazado", motivo: r.motivo, salida: r.fila.salida, sello };

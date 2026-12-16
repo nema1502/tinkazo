@@ -216,6 +216,22 @@ describe("cada desenlace del toque", () => {
     expect(r.sello.vence).toBe(e.red.ultimoLedger + 60);
   });
 
+  it("con la hora del aparato corrida, la ronda y lo que queda para mandar se cuentan con la hora de la red", async () => {
+    // El aparato atrasa diez minutos: con su hora, la ronda ya habría pasado para la red.
+    const e = await escenario(T0);
+    const { deps, portero } = depsCon(e);
+    const r = await alTocarSellar(e.preparado, LISTA, { ...deps, correccionMs: () => 600_000 });
+    expect(r.tipo).toBe("enviado");
+    if (r.tipo !== "enviado") return;
+    expect(roundTime(r.sello.ronda)).toBeGreaterThanOrEqual((T0 + 1000 + 600_000) / 1000 + 90);
+    expect(roundTime(r.sello.ronda)).toBeLessThan((T0 + 1000 + 600_000) / 1000 + 100);
+    expect(sellares(portero)).toHaveLength(1);
+    // Una entrada ya firmada con la hora del aparato no se manda si para la red no queda tiempo.
+    const otra = depsCon(e);
+    expect((await mandarSello({ ...r.sello, ronda: r.sello.ronda - 200 }, { ...otra.deps, correccionMs: () => 600_000 })).tipo).toBe("tiempo");
+    expect(sellares(otra.portero)).toHaveLength(0);
+  });
+
   it("con la lectura del ledger vencida no pide nada: el botón vuelve a Revisando", async () => {
     const e = await escenario(T0);
     const { deps, portero } = depsCon(e, {}, { t: T0 + 60_001 });

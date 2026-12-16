@@ -11,6 +11,7 @@
  * Nunca pide la passkey ni llama a nada de la ceremonia: entrega un `TokenDeGoogle` (crear o marcar perdida) o la sesión
  * (entrar), y preparar el aparato es otro toque de la persona (`tokenParaElToque`).
  */
+import { avisarError } from "../errores/aviso";
 import { montarIngreso, type FallaConSalida, type FallaDelIngreso, type FaseDelIngreso, type IngresoMontado, type OpcionesDelIngreso } from "./ingreso";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 
@@ -135,6 +136,8 @@ export function montarP0a(lugares: LugaresDeP0a, o: OpcionesDeP0a): P0aMontada {
     google.hidden = !f.rearmado;
     probar.hidden = !conProbar;
     pintarTextos();
+    // Con su código si es nuestro. Lo de la persona (otra cuenta, mucho tiempo) no lleva.
+    avisarError(CLAVE_DE_LA_FALLA[f.motivo], "entrar", undefined, errorTexto);
   }
 
   const ingreso: IngresoMontado = montarIngreso(google, {

@@ -1297,7 +1297,10 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
     if (!m && !sinResolver) llaveDelSelloNoLlego = true;
     if (!sinResolver) {
       if (m) m.esperarElToque(() => void freeze(opciones));
-      else lineaDeLaEspera("comoSiempre", en ? "en" : "es");
+      else {
+        lineaDeLaEspera("comoSiempre", en ? "en" : "es");
+        avisarError("SITIO-04", "sellar", undefined, "#llave-espera");
+      }
     } else if (estado) {
       if (m) estado.style.display = "none";
       else estado.textContent = todaviaNo;
@@ -1344,17 +1347,49 @@ function paginaDelSello(): PaginaDelSello {
     // La lista quedó sellada en otra pestaña y sin sortear: como Mis sorteos, se retoma ese sorteo en vez de sellar otro.
     retomarSellada: (e) => resumeFrozen(e),
     alQuedarSellada: (d) => {
+      const logo = logoParaSellar();
+      const anotar = (): void => {
+        // Mis sorteos: a nombre de la sesión, como todo sello. Así el aviso de lo pendiente, Guardarlo ahora y el archivo lo tratan
+        // como a los demás, y no depende de la cuenta de este aparato (Ya no uso este aparato no lo esconde). La cuenta que figura
+        // en el contrato está en el sorteo mismo.
+        const quien = sinGrabar() ? undefined : (d.quien ?? currentSession()?.address);
+        if (quien) void import("./history").then((h) => {
+          h.remember({
+            organizer: quien,
+            listHash: d.hash,
+            count: d.names.length,
+            numWinners: d.numWinners,
+            round: d.round,
+            sealedAt: d.ts,
+            prize: d.prize,
+            names: d.names,
+            id: String(d.raffleId),
+            ...(network.contractId ? { contract: network.contractId } : {}),
+            ...(d.sealTx ? { sealTx: d.sealTx } : {}),
+            ...(logo ? { logo } : {}),
+            // La cuenta de sellar que figura en el contrato: con ella se sabe que se selló con la llave, aunque se pierda lo demás.
+            ...(d.cuenta ? { llave: d.cuenta } : {}),
+          });
+          // Si mientras se mandaba entró otra persona, la fila queda para quien lo pidió y no se muestra acá.
+          if (currentSession()?.address === quien) h.renderHistory(quien);
+        });
+      };
+      // En esta página ya está otra persona: lo sellado queda anotado para quien lo pidió, y acá no se muestra ni cambia nada.
+      if (d.soloAnotar) {
+        contar("seal_confirmed", { network: network.name, from: origenActual() });
+        anotar();
+        return;
+      }
       void precargarQr();
       void import("./pantalla").catch(() => undefined);
       void import("./compartir").catch(() => undefined);
       precargarParaElSorteo();
       contar("seal_confirmed", { network: network.name, from: origenActual() });
-      const logo = logoParaSellar();
       app.frozen = {
         names: d.names,
         listHash: d.hash,
         ts: d.ts,
-        at: new Date().toLocaleString(getLang() === "es" ? "es-BO" : "en-US"),
+        at: new Date(ahoraEnLaRed() * 1000).toLocaleString(getLang() === "es" ? "es-BO" : "en-US"),
         prize: d.prize,
         round: d.round,
         numWinners: d.numWinners,
@@ -1373,30 +1408,7 @@ function paginaDelSello(): PaginaDelSello {
         recordarPremio(d.prize);
         document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
       }
-      // Mis sorteos: a nombre de la sesión, como todo sello. Así el aviso de lo pendiente, Guardarlo ahora y el archivo lo tratan
-      // como a los demás, y no depende de la cuenta de este aparato (Ya no uso este aparato no lo esconde). La cuenta que figura
-      // en el contrato está en el sorteo mismo.
-      const quien = sinGrabar() ? undefined : (d.quien ?? currentSession()?.address);
-      if (quien) void import("./history").then((h) => {
-        h.remember({
-          organizer: quien,
-          listHash: d.hash,
-          count: d.names.length,
-          numWinners: d.numWinners,
-          round: d.round,
-          sealedAt: d.ts,
-          prize: d.prize,
-          names: d.names,
-          id: String(d.raffleId),
-          ...(network.contractId ? { contract: network.contractId } : {}),
-          ...(d.sealTx ? { sealTx: d.sealTx } : {}),
-          ...(logo ? { logo } : {}),
-          // La cuenta de sellar que figura en el contrato: con ella se sabe que se selló con la llave, aunque se pierda lo demás.
-          ...(d.cuenta ? { llave: d.cuenta } : {}),
-        });
-        // Si mientras se mandaba entró otra persona, la fila queda para quien lo pidió y no se muestra acá.
-        if (currentSession()?.address === quien) h.renderHistory(quien);
-      });
+      anotar();
       showFrozen(d.names, d.hash, d.raffleId);
     },
   };

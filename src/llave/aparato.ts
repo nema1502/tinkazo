@@ -39,7 +39,7 @@ import {
   almacenEnUso,
   anotarHuerfana,
   anotarIdDePreparacion,
-  creacionGuardada,
+  creacionesGuardadas,
   guardarCreacion,
   huerfanaAnotada,
   idDeHuerfana,
@@ -287,10 +287,16 @@ export function creacionDeLaGuardada(guardada: CreacionGuardada, token: string |
   return credencial && llave ? { guardada, credencial, llave, token } : null;
 }
 
-/** La creación a medias que este aparato tiene guardada para la red del armado, si hay una vigente (7 días). */
+/**
+ * La creación a medias de quien está usando la página, si este aparato tiene una vigente (7 días) para la red del armado. La que
+ * dejó otra persona no cuenta: queda guardada para cuando vuelva, y quien está ahora prepara el suyo sin esperar.
+ */
 export function creacionPendiente(c: ContextoDelAparato, token: string | null = null): CreacionPedida | null {
-  const guardada = creacionGuardada(c.fila.nombre, c.almacen, (c.ahora ?? Date.now)());
-  return guardada ? creacionDeLaGuardada(guardada, token) : null;
+  for (const guardada of creacionesGuardadas(c.fila.nombre, c.almacen, (c.ahora ?? Date.now)()).reverse()) {
+    const creacion = creacionDeLaGuardada(guardada, token);
+    if (creacion && deEstaCuenta(creacion, c.persona?.())) return creacion;
+  }
+  return null;
 }
 
 /** El prefijo fijo del resumen del sujeto de Google: separa este uso de cualquier otro SHA-256 del mismo `sub`. */
@@ -576,7 +582,8 @@ async function despuesDelRegistro(registro: Promise<RegistroDeLlave>, c: Context
   // La marca entre pestañas es de mejor esfuerzo. Si otra pestaña la pasó a la vez y guardó su creación mientras esta
   // registraba, sigue la de esa pestaña: la passkey de esta no va al portero, queda anotada como huérfana y se avisa. Las
   // dos tienen el mismo nombre visible: el aviso lleva cuándo se creó la sobrante y el final de su credencial.
-  const otra = creacionGuardada(c.fila.nombre, c.almacen, ahora());
+  // La de otra persona no cuenta: cada una tiene la suya.
+  const otra = creacionPendiente(c, p.token)?.guardada;
   if (otra && (otra.credentialId !== guardada.credentialId || otra.publicKey !== guardada.publicKey)) {
     const sobrante: HuerfanaAnotada = { hora: ahora(), codigo: "otra-pestana", creada: guardada.hora, fin: guardada.credentialId.slice(-4), sujeto };
     anotarHuerfana(c.fila.nombre, sobrante, c.almacen);

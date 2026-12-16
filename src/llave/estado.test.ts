@@ -3,13 +3,11 @@ import { StrKey, hash } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import { aBase64url } from "./contrato-portero";
 import {
-  AHORA_NO_MS,
+  MAX_CREACIONES,
   MAX_CUENTAS_GUARDADAS,
   MAX_HUERFANAS,
   MAX_HUERFANAS_POR_PERSONA,
   VIDA_DE_LA_CREACION_MS,
-  ahoraNoVigente,
-  anotarAhoraNo,
   anotarDesbloqueo,
   anotarHuerfana,
   huerfanaAnotada,
@@ -18,6 +16,7 @@ import {
   olvidarHuerfana,
   claveDe,
   creacionGuardada,
+  creacionesGuardadas,
   creacionValida,
   cuentaDeLaLlave,
   cuentasDelAparato,
@@ -266,12 +265,57 @@ describe("la creación a medias, por red", () => {
     const a = almacen();
     guardarCreacion("testnet", { ...creacion(), token: "eyJ.token.x", sesion: "tk1.s.m" } as CreacionGuardada, a);
     const texto = a.datos.get(claveDe("testnet", "creacion")) ?? "";
-    expect(Object.keys(JSON.parse(texto) as object).sort()).toEqual(["authenticatorData", "clientDataJSON", "credentialId", "etiqueta", "hora", "publicKey"]);
+    expect(Object.keys((JSON.parse(texto) as object[])[0] ?? {}).sort()).toEqual(["authenticatorData", "clientDataJSON", "credentialId", "etiqueta", "hora", "publicKey"]);
     // Con el resumen de quién la empezó, solo se suma ese campo.
     guardarCreacion("testnet", { ...creacion({ sujeto: "cd".repeat(32) }), sub: "108843210987654321098", correo: "ana@example.com" } as CreacionGuardada, a);
     const conSujeto = a.datos.get(claveDe("testnet", "creacion")) ?? "";
-    expect(Object.keys(JSON.parse(conSujeto) as object).sort()).toEqual(["authenticatorData", "clientDataJSON", "credentialId", "etiqueta", "hora", "publicKey", "sujeto"]);
+    expect(Object.keys((JSON.parse(conSujeto) as object[])[0] ?? {}).sort()).toEqual(["authenticatorData", "clientDataJSON", "credentialId", "etiqueta", "hora", "publicKey", "sujeto"]);
     for (const nada of ["108843210987654321098", "@"]) expect(conSujeto).not.toContain(nada);
+  });
+});
+
+describe("la creación a medias, una por persona", () => {
+  const de = (n: number, o: Partial<CreacionGuardada> = {}): CreacionGuardada => ({
+    credentialId: aBase64url(hash(texto(`credencial-${n}`)).slice(0, 20)),
+    publicKey: aBase64url(p256.getPublicKey(hash(texto(`llave-${n}`)), false)),
+    etiqueta: "celular",
+    clientDataJSON: aBase64url(texto("{}")),
+    authenticatorData: aBase64url(new Uint8Array(37)),
+    hora: 1_000 + n,
+    sujeto: String(n).padStart(2, "0").repeat(32),
+    ...o,
+  });
+
+  it("la de una persona no pisa la de otra, y la nueva de la misma reemplaza la suya", () => {
+    const a = almacen();
+    guardarCreacion("testnet", de(1), a);
+    guardarCreacion("testnet", de(2), a);
+    expect(creacionesGuardadas("testnet", a, 2_000)).toEqual([de(1), de(2)]);
+    const otraDeUno = de(3, { sujeto: de(1).sujeto as string });
+    guardarCreacion("testnet", otraDeUno, a);
+    expect(creacionesGuardadas("testnet", a, 2_000)).toEqual([de(2), otraDeUno]);
+    // La passkey que se dejó de seguir quedó en el aparato: se le avisa a su persona.
+    expect(huerfanaAnotada("testnet", a, 2_000, de(1).sujeto)).toMatchObject({ codigo: "reemplazada", creada: 1_001 });
+    expect(huerfanaAnotada("testnet", a, 2_000, de(2).sujeto)).toBeNull();
+    // Olvidar la de un par deja las demás.
+    expect(olvidarCreacion("testnet", a, de(2))).toEqual(de(2));
+    expect(creacionesGuardadas("testnet", a, 2_000)).toEqual([otraDeUno]);
+  });
+
+  it("recuerda pocas: con más personas se deja la más vieja, y su passkey queda anotada a su nombre", () => {
+    const a = almacen();
+    for (let i = 1; i <= MAX_CREACIONES + 1; i++) guardarCreacion("testnet", de(i), a);
+    expect(creacionesGuardadas("testnet", a, 2_000)).toHaveLength(MAX_CREACIONES);
+    expect(huerfanaAnotada("testnet", a, 2_000, de(1).sujeto)).toMatchObject({ codigo: "reemplazada" });
+  });
+
+  it("vence cada una por su lado", () => {
+    const a = almacen();
+    guardarCreacion("testnet", de(1), a);
+    guardarCreacion("testnet", de(2, { hora: 1_000 + VIDA_DE_LA_CREACION_MS }), a);
+    const ahora = 1_500 + VIDA_DE_LA_CREACION_MS;
+    expect(creacionesGuardadas("testnet", a, ahora).map((c) => c.sujeto)).toEqual([de(2).sujeto]);
+    expect(huerfanaAnotada("testnet", a, ahora, de(1).sujeto)).toMatchObject({ codigo: "vencida" });
   });
 });
 
@@ -410,7 +454,7 @@ describe("la passkey sin cuenta, por red", () => {
   });
 });
 
-describe("el desbloqueo lento y Ahora no, también por red", () => {
+describe("el desbloqueo lento, también por red", () => {
   it("más de 20 s es lento, y cada red guarda el suyo", () => {
     const a = almacen();
     expect(ultimoDesbloqueoLento("mainnet", a)).toBe(false);
@@ -424,17 +468,5 @@ describe("el desbloqueo lento y Ahora no, también por red", () => {
     // Solo el tiempo, redondeado.
     anotarDesbloqueo("testnet", 21_234, a);
     expect(a.datos.get(claveDe("testnet", "desbloqueo"))).toBe("21200");
-  });
-
-  it("Ahora no vale 30 días, en su red", () => {
-    const a = almacen();
-    const t = 1_800_000_000_000;
-    anotarAhoraNo("testnet", t, a);
-    expect(ahoraNoVigente("testnet", t + 1, a)).toBe(true);
-    expect(ahoraNoVigente("testnet", t + AHORA_NO_MS - 1, a)).toBe(true);
-    expect(ahoraNoVigente("testnet", t + AHORA_NO_MS, a)).toBe(false);
-    expect(ahoraNoVigente("mainnet", t + 1, a)).toBe(false);
-    // Una fecha del futuro (otro reloj) no vale.
-    expect(ahoraNoVigente("testnet", t - 1000, a)).toBe(false);
   });
 });

@@ -21,6 +21,8 @@ const h = vi.hoisted(() => ({
   cargar: vi.fn(),
   leerSorteo: vi.fn(),
   conReintentos: false,
+  /** Lo que dice el contador del contrato de un sorteo que no se encuentra. */
+  existencia: "desconocida" as "desconocida" | "ausente",
   billetera: { submitsItself: true, address: "GAAA" } as unknown,
 }));
 
@@ -32,7 +34,7 @@ vi.mock("../stellar/wallet-lite", async (orig) => ({ ...(await orig<typeof impor
 // La cadena dice quién selló el sorteo: una cuenta de siempre, salvo que la prueba diga otra cosa.
 vi.mock("../stellar/contract", () => ({ getClient: async () => ({ get_raffle: (...a: unknown[]) => h.leerSorteo(...a) }) }));
 // El camino de siempre: la cuenta del proveedor firma el sorteo.
-vi.mock("./anchor", () => ({ drawOnChain: (...a: unknown[]) => h.caminoDeHoy(...a), readDraw: async () => null }));
+vi.mock("./anchor", () => ({ drawOnChain: (...a: unknown[]) => h.caminoDeHoy(...a), readDraw: async () => null, existenciaDelSorteo: async () => h.existencia }));
 // La regla de reintento es la de verdad (`sorteoReintentable`): lo archivado le parece pasajero, y solo la guarda de
 // `llave-grabar.ts` lo dice enseguida. El camino de siempre va sin sus reintentos (lo que se mira es si se lo llama), salvo donde
 // la prueba los pide (`conReintentos`): ahí son los de verdad.
@@ -78,6 +80,7 @@ beforeEach(() => {
   h.leerSorteo.mockReset();
   h.leerSorteo.mockResolvedValue({ result: { id: 7n, organizer: DE_SIEMPRE } });
   h.conReintentos = false;
+  h.existencia = "desconocida";
   h.cargar.mockReset();
   h.cargar.mockImplementation(() => import("../llave/textos"));
   h.billetera = { submitsItself: true, address: "GAAA" };
@@ -146,8 +149,8 @@ describe("la grabación de una lista sellada con la llave", () => {
     const { textoAlNoGuardar } = await import("./llave-grabar");
     const es = (await textoAlNoGuardar(archivado, "es")) ?? "";
     const en = (await textoAlNoGuardar(archivado, "en")) ?? "";
-    expect(es).toBe("Para guardar este sorteo falta un paso de nuestro lado. El resultado no cambia. Escribinos a hola@tinkazo.app.");
-    expect(en).toBe("Saving this draw needs one more step on our side. The result doesn't change. Write to us at hola@tinkazo.app.");
+    expect(es).toBe("El ganador ya salió y no cambia. Para guardar el sorteo falta un paso de nuestro lado. Escribinos a hola@tinkazo.app.");
+    expect(en).toBe("The winner is out and won't change. Saving the draw needs one more step on our side. Write to us at hola@tinkazo.app.");
     expect(en).toMatch(/^[\x20-\x7e]+$/u);
     const tecnicas = /\b(passkeys?|firmas?|firmar|red|redes|archiv\w*|restaur\w*|hash|blockchain|tokens?|nonce|stellar|soroban|contratos?|contracts?|network|ledger|signatures?)\b/iu;
     for (const t of [es, en]) {
@@ -320,6 +323,37 @@ describe("una lista sellada con la llave que este navegador no recuerda", () => 
     expect(sorteoReintentable((fin as { error: unknown }).error)).toBe(true);
   });
 
+  it("si la red todavía no encuentra el sorteo, tampoco se sabe: no se toma por uno de siempre ni se pide ninguna firma", async () => {
+    h.leerSorteo.mockResolvedValue({ result: undefined });
+    const fin = await grabar();
+    expect(fin.estado).toBe("fallo");
+    expect(h.caminoDeHoy).not.toHaveBeenCalled();
+    expect(h.servicio).not.toHaveBeenCalled();
+    const { sorteoReintentable } = await import("./sorteo-seguro");
+    expect(sorteoReintentable((fin as { error: unknown }).error)).toBe(true);
+    // Si el contador del contrato dice que ese número nunca se asignó, es que no está: se dice eso, con su salida de siempre.
+    h.existencia = "ausente";
+    const { errorKey } = await import("../stellar/errores");
+    const ausente = await grabar();
+    expect(errorKey((ausente as { error: unknown }).error)).toBe("notFound");
+    expect(h.caminoDeHoy).not.toHaveBeenCalled();
+  });
+
+  it("si la pregunta a la cadena no vuelve, tiene tope: no deja la grabación colgada, y otro intento pregunta de nuevo", async () => {
+    const { esDeLaLlaveSegunLaRed, TOPE_DE_LO_QUE_YA_QUEDO_MS } = await import("./grabar-sorteo");
+    h.leerSorteo.mockImplementationOnce(() => new Promise(() => undefined)).mockResolvedValue({ result: { id: 7n, organizer: DE_SELLAR } });
+    vi.useFakeTimers();
+    try {
+      const primera = esDeLaLlaveSegunLaRed(7n).catch((e: unknown) => (e as Error).message);
+      await vi.advanceTimersByTimeAsync(TOPE_DE_LO_QUE_YA_QUEDO_MS + 10);
+      expect(await primera).toBe("rpc-sin-respuesta");
+      expect(await esDeLaLlaveSegunLaRed(7n)).toBe(true);
+      expect(h.leerSorteo).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("si igual le llega al portero y dice solo-por-servicio, sigue por el servicio en ese mismo pedido", async () => {
     const { errorDeRespuesta } = await import("../stellar/patrocinador");
     const no = errorDeRespuesta(403, { motivo: "solo-por-servicio" });
@@ -330,7 +364,7 @@ describe("una lista sellada con la llave que este navegador no recuerda", () => 
     expect(h.servicio).toHaveBeenCalledTimes(1);
     // Y si el servicio tampoco pudiera, ese no tiene su texto y su salida.
     const { textoAlNoGuardar } = await import("./llave-grabar");
-    expect(await textoAlNoGuardar(no, "es")).toBe("Este sorteo lo guarda Tinkazo, sin pedirte nada. Probá de nuevo en un momento. El resultado no cambia.");
+    expect(await textoAlNoGuardar(no, "es")).toBe("El ganador ya salió y no cambia. Este sorteo lo guarda Tinkazo, sin pedirte nada. Probá de nuevo en un momento.");
   });
 
   describe("con los reintentos de verdad del camino de siempre", () => {

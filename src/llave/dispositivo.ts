@@ -46,17 +46,29 @@ const delNavegador = (): EntornoDelAparato => ({
   clave: typeof window === "undefined" ? undefined : (window as { PublicKeyCredential?: EntornoDelAparato["clave"] }).PublicKeyCredential,
 });
 
-/** Mira el aparato una vez, antes del toque. Nunca lanza: lo que no se sabe es que no puede. */
+/** Lo más que se espera a que el navegador diga si hay un autenticador: hay navegadores donde esa pregunta no termina nunca. */
+export const TOPE_DEL_APARATO_MS = 5_000;
+
+/**
+ * Mira el aparato una vez, antes del toque. Nunca lanza y siempre termina (a los `TOPE_DEL_APARATO_MS`): lo que no se sabe es que no
+ * puede, y se sella como siempre. Sin el tope, un toque que esperaba esta respuesta dejaba el botón de sellar apagado para siempre.
+ */
 export async function revisarAparato(e: EntornoDelAparato = delNavegador()): Promise<Aparato> {
   const tipo = tipoDeAparato(e.ua, e.toques ?? 0);
   const enApp = enNavegadorDeApp(e.ua, e.pantallaDeInicio === true);
   if (enApp) return { enApp, puedeSellar: false, tipo };
   const pregunta = e.clave?.isUserVerifyingPlatformAuthenticatorAvailable;
   if (typeof pregunta !== "function") return { enApp, puedeSellar: false, tipo };
+  let reloj: ReturnType<typeof setTimeout> | undefined;
   try {
-    const puede = (await pregunta.call(e.clave)) === true;
+    const tope = new Promise<false>((r) => {
+      reloj = setTimeout(() => r(false), TOPE_DEL_APARATO_MS);
+    });
+    const puede = (await Promise.race([pregunta.call(e.clave), tope])) === true;
     return { enApp, puedeSellar: puede, tipo };
   } catch {
     return { enApp, puedeSellar: false, tipo };
+  } finally {
+    clearTimeout(reloj);
   }
 }

@@ -23,11 +23,13 @@ import type { AccionesDeLaPagina, DatosDeLaPagina, LlaveDeLaPagina } from "../ll
 import { bytesToHex } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { esListaDeCampana, listaCambiadaDeLaCampana } from "../campana/en-curso";
+import { avisarError } from "../errores/aviso";
 import { contar as contarEnElEmbudo, errorContable } from "../contar";
 import { leerPendiente as pendienteDelCaminoDeHoy } from "./sello-seguro";
 import { pedirPantallaCompleta } from "./pantalla-completa";
 import { sinGrabar } from "../ensayo-modo";
 import { network } from "../stellar/config";
+import { ahoraEnLaRed, anotarLaHora, correccionDelReloj, seSabeLaHora } from "../stellar/hora-de-la-red";
 import { hideTxStatus, resolverSelloEnLaRed, showTxStatus, stepLabel, type AnchorStep } from "./anchor";
 import { viaDe } from "./cuenta-estado";
 import { haceFaltaConfirmar, marcarPrimerOficial, pasarAModo, puedeCambiarDeModo, yaConfirmoPrimerOficial } from "./modo-ui";
@@ -38,7 +40,7 @@ import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
-import { VIDA_DEL_PENDIENTE_MS, anotarMisCuentas, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { VIDA_DEL_PENDIENTE_MS, ahoraNoVigente, anotarMisCuentas, anotarSelladoConLlave, claveDeMisSorteos, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -66,9 +68,10 @@ export interface PaginaDelSello {
   /**
    * La lista quedó sellada con la llave: lo mismo que el camino de hoy hace al final. `cuenta` es la cuenta de sellar (la C que
    * figura en el contrato): su fila de Mis sorteos la guarda, y con ella se sabe siempre que se selló así. `quien` es quien lo
-   * pidió: si mientras se mandaba cerró sesión y entró otra persona, el sorteo no queda a nombre de la segunda.
+   * pidió: si mientras se mandaba cerró sesión y entró otra persona, el sorteo no queda a nombre de la segunda. Con `soloAnotar` es eso
+   * lo que pasó: se anota en Mis sorteos de quien lo pidió, y la pantalla de la otra persona no cambia.
    */
-  alQuedarSellada(d: { names: string[]; hash: string; prize: string; numWinners: number; round: number; ts: number; raffleId: bigint; sealTx?: string; cuenta?: string; quien?: string }): void;
+  alQuedarSellada(d: { names: string[]; hash: string; prize: string; numWinners: number; round: number; ts: number; raffleId: bigint; sealTx?: string; cuenta?: string; quien?: string; soloAnotar?: boolean }): void;
   /** Esta lista quedó sellada en otra pestaña y sin sortear: la página la retoma como Mis sorteos (`resumeFrozen`). */
   retomarSellada(e: SelladaEnMisSorteos): void;
 }
@@ -215,10 +218,22 @@ function leerDeFondo(alCambiar: () => void): void {
   }
 }
 
+/**
+ * La hora de la red para la llave, la misma del camino de hoy (`hora-de-la-red.ts`): con el reloj del aparato corrido, la ronda de la
+ * lista y lo que falta se cuentan con ella. La revisión lee un ledger cada 20 s: solo el primero, o el de después de que el reloj
+ * saltó, se usa para medir.
+ */
+const horaDeLaRed = {
+  correccionMs: (): number => correccionDelReloj() * 1000,
+  alLeerElCierre: async (cierreS: number): Promise<void> => {
+    if (!seSabeLaHora()) await anotarLaHora(cierreS);
+  },
+};
+
 /** La llave de esta página, si su módulo ya está cargado y se ofrece acá. */
 export function laLlave(): LlaveDeLaPagina | null {
   const m = llaveCargada();
-  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion }) : null;
+  return m ? m.laLlaveDeLaPagina(m.contextoDelArmado, { persona, correoDeLaSesion, horaDeLaRed }) : null;
 }
 
 /** Las salidas de una pantalla de la llave y a dónde vuelve el foco. Sin una lista de por medio, sellar no hace nada. */
@@ -274,13 +289,6 @@ function pintarRevisando(btn: HTMLButtonElement, lp: LlaveDeLaPagina | null): vo
  */
 function caminoPreliminar(datos: DatosDeLaPagina): Camino {
   const red = datos.redDeLaPagina;
-  let ahoraNo = false;
-  try {
-    const cuando = Number(localStorage.getItem(`tinkazo.llave.${red}.ahora-no`));
-    ahoraNo = Number.isSafeInteger(cuando) && cuando > 0 && Date.now() - cuando < 30 * 24 * 3600_000;
-  } catch {
-    /* sin almacén */
-  }
   return caminoDeSello({
     redDeLaLlave: redDeLaLlave(),
     seOfreceAca: seOfreceAca(),
@@ -290,7 +298,7 @@ function caminoPreliminar(datos: DatosDeLaPagina): Camino {
     aparato: cache.aparato,
     cuentaDelProveedorActiva: datos.cuentaDelProveedorActiva,
     yaSello: datos.yaSello,
-    ahoraNo,
+    ahoraNo: ahoraNoVigente(red, Date.now(), persona(), almacenDelNavegador()),
   });
 }
 
@@ -686,6 +694,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
       if (moduloQueNoBajo) {
         toqueEnEspera = null;
         decirDeLaEspera("comoSiempre");
+        avisarError("SITIO-04", "sellar", undefined, "#llave-espera");
       }
       repintarElBoton?.();
     }, true);
@@ -735,8 +744,8 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
     btn.textContent = stepLabel(step);
     showTxStatus("seal-status", step, detalle);
   };
-  // La hora del sello: la del toque, como el camino de hoy (no la de cuando terminó de confirmarse).
-  const ts = Math.floor(Date.now() / 1000);
+  // La hora del sello: la del toque, en la hora de la red como el camino de hoy (no la de cuando terminó de confirmarse).
+  const ts = Math.floor(ahoraEnLaRed());
   // Lo primero que espera algo es el desbloqueo (adentro de `tocarSellar`). Si no hay nada que desbloquear (un sello de esta
   // lista que pudo salir, u otra pestaña firmándola), el toque solo pregunta, y la pantalla dice eso.
   let soloPregunta = false;
@@ -960,16 +969,32 @@ async function seguir(
   } finally {
     selloEnCurso = false;
   }
+  // Mientras se mandaba, en esta página entró otra persona: lo que pasó con ese sello no se le muestra ni le cierra la lista. Si quedó
+  // sellada, queda anotada en Mis sorteos de quien la selló. Si no se sabe, el sello guardado es suyo y lo sigue cuando vuelva.
+  const ahoraEs = persona();
+  const deOtra = quien !== null && ahoraEs !== null && ahoraEs !== quien;
+  if (deOtra) {
+    estadoSinResolver = null;
+    p.marcarMandando(false);
+    p.marcarSellado(false);
+    p.soltarLoPedido();
+    p.cerrarLista(false);
+    hideTxStatus("seal-status");
+    btn.disabled = false;
+    btn.dataset.i = claveDeSellar();
+    btn.textContent = t(btn.dataset.i);
+    repintarElBoton?.();
+  }
   if (fin.tipo === "sellado") {
     estadoSinResolver = null;
-    showTxStatus("seal-status", "confirmed", fin.hash);
+    if (!deOtra) showTxStatus("seal-status", "confirmed", fin.hash);
     // Un sello retomado (uno guardado, de un toque anterior) quedó con SU cantidad de ganadores, SU premio y SU hora, no con el
     // formulario de ahora: se anota así y los campos vuelven a eso, como el camino de hoy con un sello retomado. El premio es el
     // que escribió la persona (la meta es lo sellado, recortado o con el nombre de siempre si estaba vacío).
     const ganadores = fin.retomado ? fin.retomado.ganadores : numWinners;
     const premio = fin.retomado ? (fin.retomado.premio ?? fin.retomado.meta) : prize;
-    const cuando = fin.retomado ? Math.floor(fin.retomado.desde / 1000) : ts;
-    if (fin.retomado && (premio !== prize || ganadores !== numWinners)) p.reponerCampos(premio, ganadores);
+    const cuando = fin.retomado ? Math.floor(fin.retomado.desde / 1000 + correccionDelReloj()) : ts;
+    if (!deOtra && fin.retomado && (premio !== prize || ganadores !== numWinners)) p.reponerCampos(premio, ganadores);
     // Que se selló con la llave: el sorteo de esta lista no pasa por las compuertas de la cuenta del proveedor (`draw.ts`), también
     // después de recargar o desde otra pestaña.
     const red = network.name === "mainnet" ? "mainnet" : "testnet";
@@ -977,11 +1002,12 @@ async function seguir(
     anotarMisCuentas(red, quien, [fin.sello.cuenta], almacenDelNavegador());
     // Un toque que solo preguntaba: ahora que se sabe que quedó sellada, la espera en grande se abre como al sellar, con la pantalla
     // completa si el toque todavía vale (si no, la pide el primer toque en la espera).
-    if (soloPregunta) pedirLaGrandeAhora(p);
-    p.alQuedarSellada({ names, hash: lista.huellaHex, prize: premio, numWinners: ganadores, round: fin.sello.ronda, ts: cuando, raffleId: fin.raffleId, cuenta: fin.sello.cuenta, ...(quien ? { quien } : {}), ...(fin.hash ? { sealTx: fin.hash } : {}) });
-    if (grandeSinGesto) completaAlPrimerToque();
+    if (soloPregunta && !deOtra) pedirLaGrandeAhora(p);
+    p.alQuedarSellada({ names, hash: lista.huellaHex, prize: premio, numWinners: ganadores, round: fin.sello.ronda, ts: cuando, raffleId: fin.raffleId, cuenta: fin.sello.cuenta, ...(quien ? { quien } : {}), ...(fin.hash ? { sealTx: fin.hash } : {}), ...(deOtra ? { soloAnotar: true } : {}) });
+    if (!deOtra && grandeSinGesto) completaAlPrimerToque();
     return;
   }
+  if (deOtra) return;
   // No quedó sellada (o no se sabe): el botón vuelve, y la lista se reabre solo si se sabe que no se selló.
   p.marcarMandando(false);
   p.marcarSellado(false);

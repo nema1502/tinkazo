@@ -25,7 +25,7 @@ import { OTRA_PESTANA, PAGINA_SE_FUE, alTocarSellar, mandarSello, type ListaPara
 import { revisarAparato, type Aparato, type TipoDeAparato } from "./dispositivo";
 import { marcaPara } from "./dueno";
 import { recortarMeta } from "./entrada";
-import { ahoraNoVigente, almacenEnUso, anotarAhoraNo, cuentasDe, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
+import { almacenEnUso, cuentasDe, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
 import { falloDePreparar, falloDelToque, type Fallo } from "./fallos";
 import { getLang } from "../i18n";
 import { tokenParaElToque, tokenParaMandar, type IngresoListo, type TokenDeGoogle } from "./ingreso";
@@ -38,7 +38,7 @@ import { resolverSelloIncierto } from "./portero-llave";
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
 import { leerUltimoLedger } from "./rpc-llave";
 import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
-import { anotarMisCuentas } from "./sin-resolver";
+import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 import { lineaDelIncierto, type Accion, type Pantalla } from "./vista";
 import { roundTime } from "../protocol/quicknet";
@@ -94,6 +94,13 @@ export type ResolverDelSello = (intento: {
   hash?: string;
 }) => Promise<{ estado: "entro"; raffleId: string; hash?: string } | { estado: "no-entro" } | { estado: "no-se-sabe"; error: unknown }>;
 
+/** La hora de la red: cuánto corrige el reloj del aparato (cero si está bien, o si no se sabe) y cómo se entera. */
+export interface HoraDeLaRed {
+  correccionMs(): number;
+  /** La hora de cierre del último ledger, en segundos, recién leída. */
+  alLeerElCierre(cierreS: number): Promise<void>;
+}
+
 export interface OpcionesDeLaLlave {
   /**
    * Quién está adentro del sitio ahora (la dirección de su sesión), o null sin nadie. Sin esta función no hay ninguna cuenta de este
@@ -105,6 +112,11 @@ export interface OpcionesDeLaLlave {
   almacen?: AlmacenLocal | null;
   pestana?: AlmacenLocal | null;
   ahora?: () => number;
+  /**
+   * La hora de la red (`src/stellar/hora-de-la-red.ts`): lo que hay que sumarle al reloj del aparato, y a quién contarle la hora de
+   * cierre del ledger que lee la revisión. Sin esto, vale el reloj del aparato.
+   */
+  horaDeLaRed?: HoraDeLaRed;
   /** Para probar: el aparato ya mirado, sin preguntarle al navegador. */
   aparato?: Aparato;
   /** Para probar: lo que se le pide al contexto del aparato (credenciales, azar, reloj...). */
@@ -215,6 +227,10 @@ export function olvidarLaLlaveDeLaPagina(): void {
 
 export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlave = {}): LlaveDeLaPagina {
   const ahora = o.ahora ?? Date.now;
+  /** La hora de la red: con ella se elige la ronda, se mira si queda tiempo y se dice cuánto falta. Lo guardado va con el reloj del aparato. */
+  const correccionMs = (): number => o.horaDeLaRed?.correccionMs() ?? 0;
+  const enLaRed = (): number => ahora() + correccionMs();
+  const alLeerElCierre = o.horaDeLaRed ? (s: number): Promise<void> => (o.horaDeLaRed as HoraDeLaRed).alLeerElCierre(s) : undefined;
   const releerMs = o.tiempos?.releerMs ?? RELEER_MS;
   const revisarOtraVezMs = o.tiempos?.revisarOtraVezMs ?? REVISAR_OTRA_VEZ_MS;
   const topeDeRevisandoMs = o.tiempos?.topeDeRevisandoMs ?? TOPE_DE_REVISANDO_MS;
@@ -320,7 +336,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       aparato,
       cuentaDelProveedorActiva: d.cuentaDelProveedorActiva,
       yaSello: d.yaSello,
-      ahoraNo: ahoraNoVigente(red, ahora(), almacen()),
+      ahoraNo: ahoraNoVigente(red, ahora(), persona(), almacen()),
     });
   }
 
@@ -358,7 +374,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (!preparado || !sigueListo(preparado, ahora())) faltaRevision();
     if (revisando) return;
     revisando = true;
-    void prepararSello({ fila: ctx.fila, rp: ctx.rp, cuenta, rpc: ctx.rpc, ahora }).then(
+    void prepararSello({ fila: ctx.fila, rp: ctx.rp, cuenta, rpc: ctx.rpc, ahora, ...(alLeerElCierre ? { alLeerElCierre } : {}) }).then(
       (r) => {
         revisando = false;
         // Mientras se revisaba entró otra persona: lo que se supo es de la cuenta de la anterior.
@@ -416,7 +432,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     const p = preparado;
     if (!p) return revisar();
-    void refrescarLectura(p, ctx.rpc, ahora).then(
+    void refrescarLectura(p, ctx.rpc, ahora, alLeerElCierre).then(
       (nuevo) => {
         if (preparado === p) {
           preparado = nuevo;
@@ -533,6 +549,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       rpc: ctx.rpc,
       almacen: almacen(),
       ahora,
+      correccionMs,
       ...(contextoDelAparato.credenciales ? { credenciales: contextoDelAparato.credenciales } : {}),
       ...(contextoDelAparato.azar ? { azar: contextoDelAparato.azar } : {}),
       ...(contextoDelAparato.subtle ? { subtle: contextoDelAparato.subtle } : {}),
@@ -593,7 +610,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         return { tipo: "no-entro", sello: s };
       case "reenviable":
         // La misma entrada, que ya se mandó una vez: sin tiempo para la ronda no es F6 sino incierto (`mandarSello`).
-        return mandarSello(s, { cliente: ctx.cliente, rpc: ctx.rpc, almacen: almacen(), ahora, ...(contextoDelAparato.dormir ? { dormir: contextoDelAparato.dormir } : {}) }, { yaPudoSalir: true });
+        return mandarSello(s, { cliente: ctx.cliente, rpc: ctx.rpc, almacen: almacen(), ahora, correccionMs, ...(contextoDelAparato.dormir ? { dormir: contextoDelAparato.dormir } : {}) }, { yaPudoSalir: true });
       case "sin-respuesta":
         return { tipo: "incierto", sello: s };
     }
@@ -688,8 +705,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
    * cantidad de ganadores, su premio y desde cuándo), no con el formulario de ahora.
    */
   function intentoDe(s: SelloFirmado, lista: ListaParaSellar & { huellaHex: string }) {
-    if (esGuardado(s)) return { organizer: s.cuenta, listHash: s.huella, round: s.ronda, count: s.cantidad, numWinners: s.ganadores, meta: s.meta, desde: Math.floor(s.desde / 1000) };
-    return { organizer: s.cuenta, listHash: lista.huellaHex, round: s.ronda, count: lista.cantidad, numWinners: lista.ganadores, meta: lista.meta, desde: Math.floor(ahora() / 1000) };
+    if (esGuardado(s)) return { organizer: s.cuenta, listHash: s.huella, round: s.ronda, count: s.cantidad, numWinners: s.ganadores, meta: s.meta, desde: Math.floor((s.desde + correccionMs()) / 1000) };
+    return { organizer: s.cuenta, listHash: lista.huellaHex, round: s.ronda, count: lista.cantidad, numWinners: lista.ganadores, meta: lista.meta, desde: Math.floor(enLaRed() / 1000) };
   }
 
   /* ------------------------------------------------ las pantallas */
@@ -741,14 +758,14 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   function fallo(f: Fallo, hasta?: number, tope?: TopeDePreparar): Pantalla {
     const repetido = ultimoFallo === f;
     ultimoFallo = f;
-    if (f === "F4a" && tope) return { p: "fallo", fallo: f, repetido, tope: tope.que, ...(tope.liberaEn !== undefined ? { faltaMs: tope.liberaEn - ahora() } : {}) };
-    return { p: "fallo", fallo: f, repetido, ...(f === "F3-incierto" && hasta !== undefined ? { faltaMs: hasta - ahora() } : {}) };
+    if (f === "F4a" && tope) return { p: "fallo", fallo: f, repetido, tope: tope.que, ...(tope.liberaEn !== undefined ? { faltaMs: tope.liberaEn - enLaRed() } : {}) };
+    return { p: "fallo", fallo: f, repetido, ...(f === "F3-incierto" && hasta !== undefined ? { faltaMs: hasta - enLaRed() } : {}) };
   }
 
   /** La línea de la página con la lista sin resolver (el título y la línea de la pantalla, en una). */
   function lineaSinResolver(f: "F3-incierto" | "ajeno", hasta?: number): string {
     if (f === "ajeno") return `${tx("llAjenoTitulo")}. ${tx("llAjenoLinea")}`;
-    return `${tx("llF3InciertoTitulo")}. ${lineaDelIncierto(hasta === undefined ? undefined : hasta - ahora(), idioma())}`;
+    return `${tx("llF3InciertoTitulo")}. ${lineaDelIncierto(hasta === undefined ? undefined : hasta - enLaRed(), idioma())}`;
   }
 
   /** Lo común de las acciones de un fallo. Devuelve si la atendió. */
@@ -877,11 +894,11 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
     const m = abrir({ p: "P0a", proposito: "crear" }, acciones, (a, ev, mm) => {
       // Sellar de otra forma desde un fallo de preparar: no se vuelve a ofrecer preparar el aparato en el premio siguiente.
-      if (a === "otra-forma" || a === "cupon") anotarAhoraNo(red, ahora(), almacen());
+      if (a === "otra-forma" || a === "cupon") anotarAhoraNo(red, ahora(), persona(), almacen());
       if (accionDeFallo(a, mm, acciones)) return;
       switch (a) {
         case "ahora-no":
-          anotarAhoraNo(red, ahora(), almacen());
+          anotarAhoraNo(red, ahora(), persona(), almacen());
           mm.cerrar();
           acciones.otraForma();
           return;

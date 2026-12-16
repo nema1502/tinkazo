@@ -8,7 +8,7 @@
  *   persona (`dueno.ts`): la página usa solo la de quien está adentro. Ni nombre, ni correo, ni sesión.
  * - `tinkazo.llave.<red>.desbloqueo`: cuánto tardó el último desbloqueo, en milisegundos (decisión 9: si pasó de 20 s, la
  *   ronda siguiente suma 45 s de margen). Solo el tiempo.
- * - `tinkazo.llave.<red>.ahora-no`: cuándo se eligió Ahora no (se recuerda 30 días).
+ * - `tinkazo.llave.<red>.ahora-no`: quién eligió Ahora no y cuándo (se recuerda 30 días). Vive en la puerta (`sin-resolver.ts`).
  * - `tinkazo.llave.<red>.creacion`: una creación a medias. Se guarda al terminar el registro de la passkey y antes de mandar
  *   crear, y se borra al sembrar la cuenta o en un final que reintentar no arregla (el portero rechaza el par, el pedido está
  *   mal formado, o lo que dio el portero no se comprueba). Así una recarga sigue con la MISMA passkey en vez de registrar
@@ -68,8 +68,6 @@ export interface LlaveDelAparato {
 export const MAX_CUENTAS_GUARDADAS = 12;
 /** Desde cuántos milisegundos un desbloqueo cuenta como lento. */
 export const DESBLOQUEO_LENTO_MS = 20_000;
-/** Cuánto se recuerda Ahora no. */
-export const AHORA_NO_MS = 30 * 24 * 60 * 60 * 1000;
 /** Cuánto vale una creación a medias guardada: después se descarta y el aparato se prepara de cero. */
 export const VIDA_DE_LA_CREACION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Cuánto en el futuro puede estar la hora de algo guardado (un reloj que se corrió) antes de tomarlo por roto. */
@@ -230,57 +228,75 @@ export function creacionValida(x: unknown): CreacionGuardada | null {
   };
 }
 
+/** De cuántas personas se guarda su creación a medias, por red: con más, se deja la más vieja. */
+export const MAX_CREACIONES = 6;
+
 /**
- * Guarda la creación a medias de `red` (una por red: la nueva reemplaza a la anterior). Lanza si no tiene la forma. Dice si
- * se pudo escribir: sin almacén, o con el almacén lleno o bloqueado, no, y quien llama no manda crear (una recarga no podría
- * seguir con ese par).
+ * Guarda la creación a medias de `red`, una por persona (su `sujeto`): la nueva reemplaza a la de esa misma persona, y las de
+ * otras quedan como estaban, así la preparación que una dejó a medias no le cierra el aparato a nadie. Lanza si no tiene la
+ * forma. Dice si se pudo escribir: sin almacén, o con el almacén lleno o bloqueado, no, y quien llama no manda crear (una recarga
+ * no podría seguir con ese par).
  */
 export function guardarCreacion(red: NombreDeRed, creacion: CreacionGuardada, almacen: AlmacenLocal | null = almacenDelNavegador()): boolean {
   const valida = creacionValida(creacion);
   if (!valida) throw new Error("llave-creacion-mal-formada");
-  return escribir(almacen, claveDe(red, "creacion"), JSON.stringify(valida));
+  const otras = creacionesEscritas(red, almacen).filter((c) => !(c.credentialId === valida.credentialId && c.publicKey === valida.publicKey));
+  const quedan = [...otras.filter((c) => c.sujeto !== valida.sujeto), valida].slice(-MAX_CREACIONES);
+  const sobran = otras.filter((c) => !quedan.includes(c));
+  if (!escribirCreaciones(red, quedan, almacen)) return false;
+  // La que se deja de guardar tiene su passkey en el aparato, sin cuenta: su persona se entera la próxima vez que prepare.
+  for (const c of sobran) anotarHuerfana(red, { hora: valida.hora, codigo: "reemplazada", creada: c.hora, fin: c.credentialId.slice(-4), ...(c.sujeto ? { sujeto: c.sujeto } : {}) }, almacen);
+  return true;
 }
 
 /**
- * La creación a medias de `red`, si hay una válida y vigente. Una de más de 7 días (o con la hora en el futuro) se descarta:
- * se borra y el aparato se prepara de cero.
+ * Las creaciones a medias de `red`, válidas y vigentes, de la más vieja a la más nueva. Una de más de 7 días (o con la hora en
+ * el futuro) se descarta: se borra y el aparato se prepara de cero.
  */
-export function creacionGuardada(red: NombreDeRed, almacen: AlmacenLocal | null = almacenDelNavegador(), ahora: number = Date.now()): CreacionGuardada | null {
-  const leida = creacionEscrita(red, almacen);
-  if (leida && (ahora - leida.hora > VIDA_DE_LA_CREACION_MS || leida.hora - ahora > ADELANTO_TOLERADO_MS)) {
-    escribir(almacen, claveDe(red, "creacion"), null);
-    // Su passkey sigue en el aparato, sin cuenta: queda anotada, a nombre de quien la empezó, para que la pantalla le pida
-    // borrarla a esa persona.
-    anotarHuerfana(
-      red,
-      { hora: ahora, codigo: leida.hora > ahora ? "hora-futura" : "vencida", creada: leida.hora, fin: leida.credentialId.slice(-4), ...(leida.sujeto ? { sujeto: leida.sujeto } : {}) },
-      almacen,
-    );
-    return null;
-  }
-  return leida;
+export function creacionesGuardadas(red: NombreDeRed, almacen: AlmacenLocal | null = almacenDelNavegador(), ahora: number = Date.now()): CreacionGuardada[] {
+  const leidas = creacionesEscritas(red, almacen);
+  const vence = (c: CreacionGuardada): boolean => ahora - c.hora > VIDA_DE_LA_CREACION_MS || c.hora - ahora > ADELANTO_TOLERADO_MS;
+  const vencidas = leidas.filter(vence);
+  if (vencidas.length === 0) return leidas;
+  const vigentes = leidas.filter((c) => !vence(c));
+  escribirCreaciones(red, vigentes, almacen);
+  // Su passkey sigue en el aparato, sin cuenta: queda anotada, a nombre de quien la empezó, para que la pantalla le pida
+  // borrarla a esa persona.
+  for (const c of vencidas) anotarHuerfana(red, { hora: ahora, codigo: c.hora > ahora ? "hora-futura" : "vencida", creada: c.hora, fin: c.credentialId.slice(-4), ...(c.sujeto ? { sujeto: c.sujeto } : {}) }, almacen);
+  return vigentes;
 }
 
-/** La creación escrita, si tiene la forma, sin mirar su hora. */
-function creacionEscrita(red: NombreDeRed, almacen: AlmacenLocal | null): CreacionGuardada | null {
-  const texto = leer(almacen, claveDe(red, "creacion"));
-  if (!texto) return null;
-  try {
-    return creacionValida(JSON.parse(texto));
-  } catch {
-    return null;
-  }
+/** La última creación a medias que se guardó en `red`, de quien sea, si hay una vigente. */
+export function creacionGuardada(red: NombreDeRed, almacen: AlmacenLocal | null = almacenDelNavegador(), ahora: number = Date.now()): CreacionGuardada | null {
+  return creacionesGuardadas(red, almacen, ahora).at(-1) ?? null;
 }
+
+/** Las creaciones escritas que tienen la forma, sin mirar su hora. Una sola, como se guardaba antes, también vale. */
+function creacionesEscritas(red: NombreDeRed, almacen: AlmacenLocal | null): CreacionGuardada[] {
+  const texto = leer(almacen, claveDe(red, "creacion"));
+  if (!texto) return [];
+  let o: unknown;
+  try {
+    o = JSON.parse(texto);
+  } catch {
+    return [];
+  }
+  return (Array.isArray(o) ? o : [o]).map(creacionValida).filter((c): c is CreacionGuardada => c !== null);
+}
+
+/** Escribe las creaciones de `red` (ninguna, borra la clave). Dice si se pudo. */
+const escribirCreaciones = (red: NombreDeRed, lista: readonly CreacionGuardada[], almacen: AlmacenLocal | null): boolean => escribir(almacen, claveDe(red, "creacion"), lista.length ? JSON.stringify(lista) : null);
 
 /**
- * Borra la creación a medias de `red`; con `par`, solo si es la de ese par credencial y llave. Devuelve la que borró, o null
- * si no había una de ese par: quien llama sabe así si una passkey quedó en el aparato sin cuenta, y de quién es.
+ * Borra la creación a medias de ese par credencial y llave en `red`; sin `par`, todas. Devuelve la que borró, o null si no
+ * había una de ese par: quien llama sabe así si una passkey quedó en el aparato sin cuenta, y de quién es.
  */
 export function olvidarCreacion(red: NombreDeRed, almacen: AlmacenLocal | null = almacenDelNavegador(), par?: { credentialId: string; publicKey: string }): CreacionGuardada | null {
-  const guardada = creacionEscrita(red, almacen);
-  if (par && guardada && (guardada.credentialId !== par.credentialId || guardada.publicKey !== par.publicKey)) return null;
-  escribir(almacen, claveDe(red, "creacion"), null);
-  return guardada;
+  const todas = creacionesEscritas(red, almacen);
+  const es = (c: CreacionGuardada): boolean => !par || (c.credentialId === par.credentialId && c.publicKey === par.publicKey);
+  const borrada = todas.filter(es).at(-1) ?? null;
+  if (borrada) escribirCreaciones(red, todas.filter((c) => !es(c)), almacen);
+  return borrada;
 }
 
 /** El almacén que usan las funciones de este archivo cuando no se pasa ninguno: `localStorage`, si se puede. */
@@ -494,15 +510,4 @@ export function anotarDesbloqueo(red: NombreDeRed, ms: number, almacen: AlmacenL
 export function ultimoDesbloqueoLento(red: NombreDeRed, almacen: AlmacenLocal | null = almacenDelNavegador()): boolean {
   const ms = Number(leer(almacen, claveDe(red, "desbloqueo")));
   return Number.isFinite(ms) && ms > DESBLOQUEO_LENTO_MS;
-}
-
-/** Anota que se eligió Ahora no. */
-export function anotarAhoraNo(red: NombreDeRed, ahora: number, almacen: AlmacenLocal | null = almacenDelNavegador()): void {
-  escribir(almacen, claveDe(red, "ahora-no"), String(Math.floor(ahora)));
-}
-
-/** Si Ahora no sigue valiendo (30 días). */
-export function ahoraNoVigente(red: NombreDeRed, ahora: number, almacen: AlmacenLocal | null = almacenDelNavegador()): boolean {
-  const cuando = Number(leer(almacen, claveDe(red, "ahora-no")));
-  return Number.isSafeInteger(cuando) && cuando > 0 && cuando <= ahora && ahora - cuando < AHORA_NO_MS;
 }

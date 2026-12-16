@@ -157,11 +157,11 @@ const ES = {
   llYaNoUsoHecho: "Listo. Ese aparato ya no sella.",
   // El sorteo de una lista sellada con la llave que no se pudo guardar por algo que solo se arregla de nuestro lado, como lo archivado
   // en la red (`src/ui/llave-grabar.ts`).
-  llGrabarArchivado: "Para guardar este sorteo falta un paso de nuestro lado. El resultado no cambia. Escribinos a hola@tinkazo.app.",
+  llGrabarArchivado: "El ganador ya salió y no cambia. Para guardar el sorteo falta un paso de nuestro lado. Escribinos a hola@tinkazo.app.",
   // El servicio es el único que guarda un sorteo sellado así, y dijo que el otro camino no sirve: otro toque ya va por él.
-  llGrabarPorServicio: "Este sorteo lo guarda Tinkazo, sin pedirte nada. Probá de nuevo en un momento. El resultado no cambia.",
+  llGrabarPorServicio: "El ganador ya salió y no cambia. Este sorteo lo guarda Tinkazo, sin pedirte nada. Probá de nuevo en un momento.",
   // El servicio no lo tomó en todo el rato que se le pidió, o por ahora no toma más: no se dice una causa que no se sabe.
-  llGrabarMasTarde: "Todavía no pudimos guardar el sorteo. El resultado no cambia. Queda en Mis sorteos para guardarlo más tarde.",
+  llGrabarMasTarde: "El ganador ya salió y no cambia. Todavía no pudimos guardar el sorteo. Queda en Mis sorteos para guardarlo más tarde.",
   // La línea tranquila de la caja de la grabación cuando el servicio tarda más de un minuto en grabar ese sorteo, sin contador. Se le
   // vuelve a pedir desde esta página: si se cierra, queda en Mis sorteos para guardarlo después. Por eso pide dejarla abierta.
   llGrabarTarda: "Está tardando más de lo normal. Dejá esta pantalla abierta.",
@@ -295,9 +295,9 @@ const EN: Record<keyof typeof ES, string> = {
   llYaNoUsoTitulo: "Confirm you don't use it anymore",
   llYaNoUsoLinea: "Choose your Google account. This device won't seal anymore.",
   llYaNoUsoHecho: "Done. That device can't seal anymore.",
-  llGrabarArchivado: "Saving this draw needs one more step on our side. The result doesn't change. Write to us at hola@tinkazo.app.",
-  llGrabarPorServicio: "Tinkazo saves this draw without asking you for anything. Try again in a moment. The result doesn't change.",
-  llGrabarMasTarde: "We couldn't save the draw yet. The result doesn't change. It stays in My draws so you can save it later.",
+  llGrabarArchivado: "The winner is out and won't change. Saving the draw needs one more step on our side. Write to us at hola@tinkazo.app.",
+  llGrabarPorServicio: "The winner is out and won't change. Tinkazo saves this draw without asking you for anything. Try again in a moment.",
+  llGrabarMasTarde: "The winner is out and won't change. We couldn't save the draw yet. It stays in My draws so you can save it later.",
   llGrabarTarda: "This is taking longer than usual. Keep this screen open.",
 };
 

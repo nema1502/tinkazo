@@ -11,9 +11,11 @@
  * Marca para quien opera y para el auditor: `data-pantalla` (P0a, P0, P2, P2b, P3, huerfana o el fallo) y `data-sello` (lo
  * que se dice de la lista en un fallo). Nada de eso se lee en pantalla.
  */
+import { avisarError } from "../errores/aviso";
 import { chooseLang, getLang, onLangChange, t } from "../i18n";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
+import { CODIGO_DEL_FALLO } from "./fallos";
 import type { LugaresDeP0a, P0aMontada } from "./p0a";
 import { vistaDe, type Accion, type Pantalla, type Vista } from "./vista";
 
@@ -60,6 +62,13 @@ export interface PantallaMontada {
   otraVezGoogle(): void;
   cerrar(): void;
   readonly abierta: boolean;
+}
+
+/** El código de una pantalla que dice que algo no salió, si lleva uno. */
+function codigoDe(p: Pantalla): string | undefined {
+  if (p.p === "fallo") return CODIGO_DEL_FALLO[p.fallo];
+  if (p.p !== "buscar" && p.p !== "ya-no-usa") return undefined;
+  return p.fase === "sin-conexion" ? CODIGO_DEL_FALLO.F3 : p.fase === "ayuda" ? CODIGO_DEL_FALLO.ayuda : undefined;
 }
 
 /** La que está abierta, si hay una: nunca dos a la vez. */
@@ -164,6 +173,7 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
 
   function pintar(p: Pantalla): void {
     if (cerrada) return;
+    const deNuevo = vista !== null && actual === p;
     actual = p;
     const v = vistaDe(p, idioma(), o.aparato);
     const habiaFoco = raiz.contains(doc.activeElement) ? doc.activeElement : null;
@@ -180,6 +190,9 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     // La primera línea va debajo del título; las demás, como notas.
     bajada.textContent = v.lineas[0] ?? "";
     bajada.hidden = !v.lineas[0];
+    // El código de lo que falló, junto a su línea. Volver a pintar la misma pantalla (otro idioma) no lo avisa otra vez.
+    const codigo = deNuevo ? undefined : codigoDe(p);
+    if (codigo) avisarError(codigo, "sellar", undefined, bajada);
     notas.replaceChildren(
       ...v.lineas.slice(1).map((l) => {
         const n = doc.createElement("p");

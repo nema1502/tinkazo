@@ -17,6 +17,8 @@
  *   hace falta.
  * - Las cuentas de sellar que se sabe que son de cada persona (`anotarMisCuentas` y `misCuentas`), también las de sus otros
  *   aparatos: con ellas Mis sorteos le pregunta a la cadena (`src/ui/llave-historia.ts`).
+ * - Quién eligió Ahora no en la oferta de preparar el aparato (`anotarAhoraNo` y `ahoraNoVigente`): vale para esa persona, y a las
+ *   demás de este navegador se les sigue ofreciendo.
  *
  * `freeze.ts`, `draw.ts`, `grabar-sorteo.ts` y `account.ts` lo importan fijo y lo usan solo detrás del literal de la bandera: viaja
  * con ellos, así que no hay nada que esperar a que baje, y apagada, como acá nada corre al cargar, el armado no lo lleva.
@@ -212,6 +214,30 @@ export function anotarMisCuentas(red: string, persona: string | null, cuentas: r
     almacen.setItem(claveDeMisCuentas(red), JSON.stringify([...otras, { dueno: marcaPara(persona), cuentas: todas, confirmadas: confirmadas ?? suyas.confirmadas }].slice(-MAX_PERSONAS)));
   } catch {
     /* sin almacén o lleno: Mis sorteos sigue con lo que hay en este navegador */
+  }
+}
+
+/* ------------------------------------------------ Ahora no */
+
+/** Cuánto se recuerda Ahora no. */
+export const AHORA_NO_MS = 30 * 24 * 3600_000;
+/** La clave de Ahora no: la de `claveDe` en `estado.ts` (`sin-resolver.test.ts` las ata). */
+export const claveDeAhoraNo = (red: string): string => `tinkazo.llave.${red}.ahora-no`;
+
+/** Si `persona` eligió Ahora no hace menos de 30 días. Lo que eligió otra persona de este navegador no cuenta. Nunca lanza. */
+export function ahoraNoVigente(red: string, ahora: number, persona: string | null, almacen: SoloLeer | null): boolean {
+  return filas(almacen, claveDeAhoraNo(red)).some((x) => esEnteroPositivo(x.desde) && x.desde <= ahora && ahora - x.desde < AHORA_NO_MS && esDe(x.dueno, persona));
+}
+
+/** Anota que `persona` eligió Ahora no. Sin nadie adentro no se anota nada. Nunca lanza. */
+export function anotarAhoraNo(red: string, ahora: number, persona: string | null, almacen: LeerYEscribir | null): void {
+  const dueno = marcaPara(persona);
+  if (!dueno || !almacen) return;
+  const otras = filas(almacen, claveDeAhoraNo(red)).filter((x) => esMarca(x.dueno) && !esDe(x.dueno, persona) && vivo(x.desde, ahora, AHORA_NO_MS));
+  try {
+    almacen.setItem(claveDeAhoraNo(red), JSON.stringify([...otras, { dueno, desde: Math.floor(ahora) }].slice(-MAX_PERSONAS)));
+  } catch {
+    /* sin almacén o lleno: la oferta vuelve a salir */
   }
 }
 

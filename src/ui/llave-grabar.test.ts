@@ -62,8 +62,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const DE_NUESTRO_LADO = "Para guardar este sorteo falta un paso de nuestro lado. El resultado no cambia. Escribinos a hola@tinkazo.app.";
-const MAS_TARDE = "Todavía no pudimos guardar el sorteo. El resultado no cambia. Queda en Mis sorteos para guardarlo más tarde.";
+const DE_NUESTRO_LADO = "El ganador ya salió y no cambia. Para guardar el sorteo falta un paso de nuestro lado. Escribinos a hola@tinkazo.app.";
+const MAS_TARDE = "El ganador ya salió y no cambia. Todavía no pudimos guardar el sorteo. Queda en Mis sorteos para guardarlo más tarde.";
 
 describe("un no que no cambia con otro pedido", () => {
   const casos: Array<[string, Respuesta, string, string | null]> = [
@@ -141,7 +141,7 @@ describe("lo pasajero se vuelve a pedir", () => {
     const { errorKey } = await import("../stellar/errores");
     expect(errorKey((fin as { error: unknown }).error)).toBe("unknown");
     expect(await textoAlNoGuardar((fin as { error: unknown }).error, "es")).toBe(MAS_TARDE);
-    expect(await textoAlNoGuardar((fin as { error: unknown }).error, "en")).toBe("We couldn't save the draw yet. The result doesn't change. It stays in My draws so you can save it later.");
+    expect(await textoAlNoGuardar((fin as { error: unknown }).error, "en")).toBe("The winner is out and won't change. We couldn't save the draw yet. It stays in My draws so you can save it later.");
   });
 });
 

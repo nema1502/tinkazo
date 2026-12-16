@@ -114,6 +114,24 @@ export const FALLOS: Readonly<Record<Fallo, DefinicionDeFallo>> = {
   "otra-cuenta": { lista: "no-sellada", principal: "otra-forma", alSegundoOtraForma: false },
 };
 
+/**
+ * El código que acompaña a la línea de cada fallo y que nos llega (`src/errores/aviso.ts`, la tabla está en docs/errores.md). Los que
+ * no están son de la persona (canceló, se pasó el tiempo, no le quedan sorteos), de su aparato o de una regla del servicio.
+ */
+export const CODIGO_DEL_FALLO: Readonly<Partial<Record<Fallo, string>>> = {
+  F2c: "LLAVE-01",
+  F3: "LLAVE-02",
+  "F3-incierto": "SELLO-05",
+  ajeno: "SELLO-05",
+  "F3-no-entro": "LLAVE-03",
+  "no-se-pudo": "LLAVE-03",
+  F4b: "LLAVE-05",
+  apagada: "LLAVE-05",
+  F5: "LLAVE-06",
+  F5b: "LLAVE-06",
+  ayuda: "LLAVE-07",
+};
+
 /** La principal de un fallo, mirando si es el segundo seguido de lo mismo. */
 export function principalDelFallo(f: Fallo, repetido: boolean): AccionDelFallo {
   const d = FALLOS[f];

@@ -6,6 +6,7 @@ import { esLineaDePersona } from "../campana/forma-persona";
 import { etiquetaDe, lugarEnLaLista, nombreDeLaLinea } from "../equipos/etiquetas";
 import type { SorteoDelEvento } from "../protocol/evento";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
+import { avisarError } from "../errores/aviso";
 import { filaDeLaLlave } from "../llave/sin-resolver";
 import { logoComun, logoPorHuella } from "../logo-guardado";
 import { contratosOficiales } from "../stellar/oficiales";
@@ -738,7 +739,9 @@ async function textoDeLaLlaveEnLaNota(nota: HTMLElement, id: string, error: unkn
   if (!(import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba")) return;
   try {
     const texto = await (await import("./llave-grabar")).textoDelSorteoAlNoGuardar(BigInt(id), error, getLang() === "en" ? "en" : "es");
-    if (texto) nota.textContent = texto;
+    if (!texto) return;
+    nota.textContent = texto;
+    avisarError("LLAVE-04", "resultado", error, nota);
   } catch {
     // Queda el texto de siempre.
   }

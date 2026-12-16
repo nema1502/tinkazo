@@ -159,6 +159,8 @@ export interface LecturaDelLedger {
    */
   menor: number;
   leidoEn: number;
+  /** La hora de cierre del más nuevo, en segundos, si el nodo la dice: con ella se sabe si el reloj del aparato está corrido. */
+  cierre?: number;
 }
 
 /** Un número de ledger: un entero en el JSON, nunca un booleano, un texto ni una lista. */
@@ -180,11 +182,12 @@ export async function leerUltimoLedger(rpc: LlamadorRpc, ahora: () => number = D
     return juicio;
   };
   const lecturas = rpc.llamarEnVarios
-    ? await rpc.llamarEnVarios<{ sequence?: unknown }>("getLatestLedger", {}, 2, revisar)
-    : [await rpc.llamar<{ sequence?: unknown }>("getLatestLedger", {}, revisar)];
+    ? await rpc.llamarEnVarios<{ sequence?: unknown; closeTime?: unknown }>("getLatestLedger", {}, 2, revisar)
+    : [await rpc.llamar<{ sequence?: unknown; closeTime?: unknown }>("getLatestLedger", {}, revisar)];
   const ledgers = lecturas.map((r) => r.sequence).filter(esLedger);
   if (ledgers.length === 0) throw new SinRespuestaDelRpc("ledger-ilegible");
-  return { ledger: Math.max(...ledgers), menor: Math.min(...ledgers), leidoEn: primera ?? ahora() };
+  const cierre = Math.max(0, ...lecturas.map((r) => Number(r.closeTime)).filter((s) => Number.isSafeInteger(s) && s > 0));
+  return { ledger: Math.max(...ledgers), menor: Math.min(...ledgers), leidoEn: primera ?? ahora(), ...(cierre > 0 ? { cierre } : {}) };
 }
 
 /** Lo que devolvió una simulación de solo lectura. */

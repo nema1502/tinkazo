@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * El sorteo de una lista sellada con la llave de quien organiza (`draw.ts`, paquete F, vuelta 4 de la revisión). Quien organiza en
  * el contrato es la cuenta de su aparato y el sorteo no pide su firma: lo manda el servicio, con los topes de la persona dueña.
- * Así que no pasa por las compuertas de la cuenta del proveedor (que la memoria diga que le falta activarse, o el acceso por uso),
- * que en pleno show abrían el paso de la cuenta o cortaban el sorteo. Lo sabe la lista sellada de la página, o lo que la llave
+ * Así que la grabación no hace las preguntas de la cuenta del proveedor (que la memoria diga que le falta activarse, o el acceso por
+ * uso), que le pedirían a quien nunca la activó algo que no hace falta. Lo sabe la lista sellada de la página, o lo que la llave
  * anotó en este navegador (un sorteo retomado). Sin la marca, o sin la bandera, las compuertas de siempre.
  */
 
@@ -42,6 +42,7 @@ vi.mock("./anchor", () => ({
   },
   limpiarDetalle: () => undefined,
   readDraw: async () => null,
+  existenciaDelSorteo: async () => "desconocida",
   showTxStatus: () => undefined,
   stepLabel: (paso: string) => paso,
 }));
@@ -170,24 +171,66 @@ describe("el sorteo de una lista sellada con la llave", () => {
     }
   });
 
-  it("sin la marca, las compuertas de siempre: la cuenta sin activar no sortea y lo dice", async () => {
+  it("retomado y con la cadena sin contestar (o sin encontrar el sorteo): el show sale, no se afirma nada ni se pide una firma, y se vuelve a probar solo", async () => {
+    const f = porteroSinAcceso();
+    const leer = vi.fn<() => Promise<unknown>>();
+    vi.doMock("../stellar/contract", () => ({ getClient: async () => ({ get_raffle: leer, next_id: async () => ({ result: 2n }) }) }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const sinSaber of [async () => Promise.reject(new TypeError("Failed to fetch")), async () => ({ result: undefined })]) {
+        vi.resetModules();
+        leer.mockReset();
+        leer.mockImplementation(sinSaber);
+        h.servicio.mockClear();
+        localStorage.clear();
+        await sellada();
+        const { app } = await import("../state");
+        if (app.frozen) app.frozen.retomada = true;
+        const { draw } = await import("./draw");
+        const { t } = await import("../i18n");
+        await draw();
+        expect(app.drawn).not.toBeNull();
+        expect(h.cuentaLista).not.toHaveBeenCalled();
+        expect(f).not.toHaveBeenCalled();
+        expect(h.sortear).not.toHaveBeenCalled();
+        expect(h.servicio).not.toHaveBeenCalled();
+        expect(document.getElementById("draw-status")?.textContent).toBe(t("grabPendiente"));
+        // Al minuto la cadena ya contesta que es de la llave: la graba el servicio, sin que nadie toque nada.
+        leer.mockImplementation(async () => ({ result: { id: 1n, organizer: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" } }));
+        await vi.advanceTimersByTimeAsync(60_000);
+        await vi.waitFor(() => expect(h.servicio).toHaveBeenCalledTimes(1));
+        expect(h.cuentaLista).not.toHaveBeenCalled();
+        expect(h.sortear).not.toHaveBeenCalled();
+      }
+    } finally {
+      vi.useRealTimers();
+      vi.doUnmock("../stellar/contract");
+    }
+  });
+
+  it("sin la marca, las preguntas de siempre antes de grabar: la cuenta sin activar no graba y lo dice", async () => {
     porteroSinAcceso();
     await sellada();
     const { draw } = await import("./draw");
-    const { t } = await import("../i18n");
+    await draw();
+    expect(h.sortear).not.toHaveBeenCalled();
+    expect(h.servicio).not.toHaveBeenCalled();
+    expect(document.getElementById("draw-status")?.textContent).toBe("account-not-ready");
+    // El paso de la cuenta se abre recién cuando la persona toca Guardar el sorteo.
+    expect(h.cuentaLista).not.toHaveBeenCalled();
     await draw();
     expect(h.cuentaLista).toHaveBeenCalledWith("sorteo", expect.anything());
     expect(h.sortear).not.toHaveBeenCalled();
-    expect(document.getElementById("draw-status")?.textContent).toBe(t("drawCuentaSinLista"));
   });
 
-  it("sin la bandera, aunque la lista diga que se selló con la llave, las compuertas de siempre", async () => {
+  it("sin la bandera, aunque la lista diga que se selló con la llave, las preguntas de siempre", async () => {
     vi.stubEnv("VITE_LLAVE", "");
     porteroSinAcceso();
     await sellada({ conLlave: true });
     const { draw } = await import("./draw");
     await draw();
-    expect(h.cuentaLista).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("draw-status")?.textContent).toBe("account-not-ready");
+    expect(h.servicio).not.toHaveBeenCalled();
     expect(h.sortear).not.toHaveBeenCalled();
   });
 
@@ -215,7 +258,7 @@ describe("el sorteo de una lista sellada con la llave", () => {
       await sellada();
       const { draw } = await import("./draw");
       await draw();
-      expect(h.cuentaLista.mock.calls.length === 0, nombre).toBe(sinCompuertas);
+      expect(document.getElementById("draw-status")?.textContent !== "account-not-ready", nombre).toBe(sinCompuertas);
       expect(h.servicio.mock.calls.length === 1, nombre).toBe(sinCompuertas);
       expect(h.sortear, nombre).not.toHaveBeenCalled();
     }
@@ -230,7 +273,7 @@ describe("el sorteo de una lista sellada con la llave", () => {
     await draw();
     expect(h.servicio).toHaveBeenCalledTimes(1);
     expect(h.sortear).not.toHaveBeenCalled();
-    expect(document.getElementById("draw-status")?.textContent).toBe("Para guardar este sorteo falta un paso de nuestro lado. El resultado no cambia. Escribinos a hola@tinkazo.app.");
+    expect(document.getElementById("draw-status")?.textContent).toBe("El ganador ya salió y no cambia. Para guardar el sorteo falta un paso de nuestro lado. Escribinos a hola@tinkazo.app.");
   });
 
   it("si la grabación con la llave tarda, la caja suma una sola línea tranquila, sin contador, y se va cuando termina", async () => {

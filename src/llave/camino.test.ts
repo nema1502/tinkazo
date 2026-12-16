@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { aparatoSirveParaLaLlave, caminoDeSello, type DatosDelCamino } from "./camino";
-import { revisarAparato, tipoDeAparato, type Aparato } from "./dispositivo";
+import { TOPE_DEL_APARATO_MS, revisarAparato, tipoDeAparato, type Aparato } from "./dispositivo";
 
 /** Si el aparato puede sellar con la llave, y por qué camino sella cada persona. */
 
@@ -45,6 +45,23 @@ describe("el aparato", () => {
     expect(await revisarAparato({ ua: ANDROID_CHROME, clave: conAutenticador("lanza") })).toMatchObject({ puedeSellar: false });
     expect(await revisarAparato({ ua: ANDROID_CHROME, clave: conAutenticador(true) })).toEqual({ enApp: false, puedeSellar: true, tipo: "celular" });
     expect(await revisarAparato({ ua: IPHONE_SAFARI, clave: conAutenticador(true), pantallaDeInicio: true })).toMatchObject({ enApp: false, puedeSellar: true });
+  });
+});
+
+describe("el navegador que no contesta si tiene un autenticador", () => {
+  it("no deja a nadie esperando: pasado el tope, es que no puede y se sella como siempre", async () => {
+    vi.useFakeTimers();
+    try {
+      let r: Aparato | null = null;
+      void revisarAparato({ ua: ANDROID_CHROME, clave: { isUserVerifyingPlatformAuthenticatorAvailable: () => new Promise(() => undefined) } }).then((a) => void (r = a));
+      await vi.advanceTimersByTimeAsync(TOPE_DEL_APARATO_MS - 10);
+      expect(r).toBeNull();
+      await vi.advanceTimersByTimeAsync(20);
+      expect(r).toEqual({ enApp: false, puedeSellar: false, tipo: "celular" });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

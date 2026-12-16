@@ -9,6 +9,7 @@ import {
   SIN_LATIDO_DE_UNA_RECARGA_MS,
   TOPE_DEL_LATIDO_MS,
   VIDA_DE_LA_MARCA_MS,
+  creacionDeLaGuardada,
   creacionPendiente,
   credencialesQueExcluir,
   prepararAparato,
@@ -583,11 +584,11 @@ describe("preparar el aparato", () => {
     }
   });
 
-  it("una creación de otra cuenta de Google no se sigue con la de quien está ahora: ni se manda crear, ni se borra, ni se pide borrar nada", async () => {
+  it("la creación a medias de otra cuenta de Google no se sigue ni se toca, y tampoco frena: quien está ahora prepara el suyo, y la otra sigue con la suya cuando vuelve", async () => {
     // Ana registra su passkey y el pedido de crear se corta antes de llegar: el portero no tiene el par.
     const ana = autenticadorDePrograma({ semilla: "ana-y-bruno", rpId: RP.rpId, origen: RP.origenes[0] as string });
     const red = redDeMentira();
-    const portero = porteroDeCreacion(red, ["corte", "ok"]);
+    const portero = porteroDeCreacion(red, ["corte", "ok", "ok"]);
     const a = almacen();
     const r = await prepararAparato(contexto(red, portero, a, ana), PEDIDO);
     expect(r.tipo).toBe("incierta");
@@ -598,20 +599,24 @@ describe("preparar el aparato", () => {
     const bruno = autenticadorDePrograma({ semilla: "bruno", rpId: RP.rpId, origen: RP.origenes[0] as string });
     const c = contexto(red, portero, a, bruno);
     const DE_BRUNO = { ...PEDIDO, token: TOKEN_BRUNO, nombreVisible: "Sorteos de Bruno", sesion: SESION };
-    expect(await prepararAparato(c, DE_BRUNO)).toEqual({ tipo: "otro-camino", motivo: "otra-cuenta" });
-    // Seguir la creación de Ana con el token de Bruno da lo mismo, aunque la pantalla se lo pase.
+    // Seguir la creación de Ana con el token de Bruno no hace nada, aunque la pantalla se la pase: no sale ningún pedido.
     expect(await seguirCreacion(c, { ...r.creacion, token: DE_BRUNO.token }, SESION)).toEqual({ tipo: "otro-camino", motivo: "otra-cuenta" });
-    // No salió nada al portero, no se registró nada, la creación de Ana sigue y no quedó nada que borrar.
     expect(portero.pedidos.map((p) => p.ruta)).toEqual(["crear"]);
-    expect(bruno.pedidos).toEqual([]);
+    // Preparar el suyo sí: registra su passkey y pide su cuenta, con su par y su token.
+    expect((await prepararAparato(c, DE_BRUNO)).tipo).toBe("lista");
+    expect(bruno.pedidos.map((p) => p.que)).toEqual(["create"]);
+    const deBruno = JSON.parse(portero.pedidos.filter((p) => p.ruta === "crear")[1]?.cuerpo ?? "{}") as Record<string, unknown>;
+    expect(deBruno).toMatchObject({ token: TOKEN_BRUNO, credentialId: aBase64url(bruno.credencial) });
+    // La creación de Ana sigue como estaba, y no quedó nada que borrar.
     expect(creacionGuardada("testnet", a, T0)).toEqual(deAna);
-    expect(huerfanaAnotada("testnet", a, T0)).toBeNull();
+    expect(huerfanasAnotadas("testnet", a, T0)).toEqual([]);
     // Ana vuelve con su cuenta: sigue con su mismo par, sin registrar otra passkey.
     const d = await prepararAparato(contexto(red, portero, a, ana), { ...PEDIDO, token: tokenDe({ sub: SUB_ANA, nonce: "vuelve" }), sesion: SESION });
     expect(d.tipo).toBe("lista");
     expect(ana.pedidos.map((p) => p.que)).toEqual(["create"]);
-    const [primero, segundo] = portero.pedidos.filter((p) => p.ruta === "crear").map((p) => JSON.parse(p.cuerpo) as Record<string, unknown>);
-    expect({ ...segundo, token: null }).toEqual({ ...primero, token: null });
+    const [primero, , tercero] = portero.pedidos.filter((p) => p.ruta === "crear").map((p) => JSON.parse(p.cuerpo) as Record<string, unknown>);
+    expect({ ...tercero, token: null }).toEqual({ ...primero, token: null });
+    expect(creacionGuardada("testnet", a, T0)).toBeNull();
   });
 
   it("una creación guardada sin el resumen de quién la empezó se toma por de otra persona, también sin token", async () => {
@@ -628,10 +633,10 @@ describe("preparar el aparato", () => {
     delete vieja.sujeto;
     a.datos.set(claveDe("testnet", "creacion"), JSON.stringify(vieja));
     const c = contexto(red, portero, a, ana);
-    expect(await prepararAparato(c, { ...PEDIDO, sesion: SESION })).toEqual({ tipo: "otro-camino", motivo: "otra-cuenta" });
-    const sinSujeto = creacionPendiente(c);
-    expect(sinSujeto?.guardada.sujeto).toBeUndefined();
-    if (!sinSujeto) return;
+    // No es la de nadie que esté ahora: no se ofrece seguirla, y si igual se pide, no hace nada.
+    expect(creacionPendiente(c)).toBeNull();
+    const sinSujeto = creacionDeLaGuardada(vieja);
+    if (!sinSujeto) throw new Error("no se lee");
     expect(await seguirCreacion(c, sinSujeto, SESION)).toEqual({ tipo: "otro-camino", motivo: "otra-cuenta" });
     expect(await seguirCreacion(c, sinSujeto, undefined)).toEqual({ tipo: "otro-camino", motivo: "otra-cuenta" });
     expect(portero.pedidos.map((p) => p.ruta)).toEqual(["crear"]);

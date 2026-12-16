@@ -7,12 +7,16 @@ import { marcaPara } from "./dueno";
 import { claveDe, type AlmacenLocal } from "./estado";
 import { firmandoEnOtraPestana, pendienteDeLaLista, type SelloPendiente } from "./pendiente";
 import {
+  AHORA_NO_MS,
   MAX_SELLADOS,
   VIDA_DE_LA_MARCA_MS,
   VIDA_DE_LOS_SELLADOS_MS,
   VIDA_DEL_PENDIENTE_MS,
+  ahoraNoVigente,
+  anotarAhoraNo,
   anotarMisCuentas,
   anotarSelladoConLlave,
+  claveDeAhoraNo,
   claveDeLaMarca,
   claveDeLosSellados,
   claveDeLasCuentas,
@@ -243,5 +247,33 @@ describe("los sorteos sellados con la llave", () => {
     expect(anotarSelladoConLlave("testnet", "", "42", T0, a)).toBe(false);
     a.datos.set(claveDeLosSellados("testnet"), "{roto");
     expect(selladoConLlave("testnet", CONTRATO, "42", T0, a)).toBe(false);
+  });
+});
+
+describe("Ahora no, sin el módulo", () => {
+  it("vale 30 días, en su red y solo para quien lo eligió: a las demás personas del navegador se les sigue ofreciendo", () => {
+    const a = almacen();
+    for (const red of ["mainnet", "testnet"] as const) expect(claveDeAhoraNo(red)).toBe(claveDe(red, "ahora-no"));
+    anotarAhoraNo("testnet", T0, ANA, a);
+    expect(ahoraNoVigente("testnet", T0 + 1, ANA, a)).toBe(true);
+    expect(ahoraNoVigente("testnet", T0 + AHORA_NO_MS - 1, ANA, a)).toBe(true);
+    expect(ahoraNoVigente("testnet", T0 + AHORA_NO_MS, ANA, a)).toBe(false);
+    expect(ahoraNoVigente("mainnet", T0 + 1, ANA, a)).toBe(false);
+    expect(ahoraNoVigente("testnet", T0 + 1, BETO, a)).toBe(false);
+    expect(ahoraNoVigente("testnet", T0 + 1, null, a)).toBe(false);
+    // Una fecha del futuro (otro reloj) no vale.
+    expect(ahoraNoVigente("testnet", T0 - 1000, ANA, a)).toBe(false);
+    // La de otra persona no borra la suya, y elegirlo de nuevo cuenta desde ahí.
+    anotarAhoraNo("testnet", T0 + 5, BETO, a);
+    anotarAhoraNo("testnet", T0 + 10, BETO, a);
+    expect(ahoraNoVigente("testnet", T0 + 20, ANA, a)).toBe(true);
+    expect(ahoraNoVigente("testnet", T0 + 20, BETO, a)).toBe(true);
+    expect(JSON.parse(a.datos.get(claveDeAhoraNo("testnet")) ?? "[]")).toHaveLength(2);
+    // Sin la dirección de nadie a la vista, y sin nadie adentro o sin almacén no se anota ni se rompe nada.
+    for (const quien of [ANA, BETO]) expect(a.datos.get(claveDeAhoraNo("testnet"))).not.toContain(quien);
+    const b = almacen();
+    anotarAhoraNo("testnet", T0, null, b);
+    expect(b.datos.size).toBe(0);
+    expect(() => anotarAhoraNo("testnet", T0, ANA, null)).not.toThrow();
   });
 });

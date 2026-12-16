@@ -942,6 +942,29 @@ describe("el primer toque nunca queda mudo", () => {
     await calma();
     expect(p.siguio).toBe(1);
   });
+
+  it("si el aparato no se puede mirar, el botón no queda en Revisando: vuelve, y el toque sigue como siempre", async () => {
+    let mirado: (a: unknown) => void = () => undefined;
+    h.aparato = () => new Promise((r) => (mirado = r));
+    h.lp = llaveFalsa({ camino: () => "proveedor" });
+    gesto(false);
+    const m = await import("./llave-sello");
+    const pintar = (): void => {
+      m.caminoDelBoton(boton(), pintar);
+      m.pintarElBoton(boton());
+    };
+    pintar();
+    const p = { ...paginaFalsa(), siguio: 0, sellar: () => void p.siguio++ };
+    expect(m.sellarConLlave({}, p)).not.toBeNull();
+    expect(boton().disabled).toBe(true);
+    // Lo que contesta `revisarAparato` pasado su tope.
+    mirado({ enApp: false, puedeSellar: false, tipo: "celular" });
+    await calma();
+    expect(boton().disabled).toBe(false);
+    expect(boton().textContent).not.toBe("Revisando…");
+    expect(p.siguio).toBe(1);
+    expect(m.sellarConLlave({}, p)).toBeNull();
+  });
 });
 
 describe("en una compu compartida", () => {
@@ -964,16 +987,46 @@ describe("en una compu compartida", () => {
     const m = await import("./llave-sello");
     m.caminoDelBoton(boton(), () => undefined);
     await new Promise((r) => setTimeout(r, 0));
-    const p = paginaFalsa();
+    const p = { ...paginaFalsa(), cerrada: null as boolean | null, cerrarLista: (c: boolean) => void (p.cerrada = c) };
     const fin = m.sellarConLlave({}, p);
     await new Promise((r) => setTimeout(r, 0));
+    expect(p.cerrada).toBe(true);
     h.quien = "GBBB";
-    terminar({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: C_DE_PRUEBA } });
+    terminar({ tipo: "sellado", raffleId: 42n, sello: { ronda: 7, cuenta: C_DE_PRUEBA }, retomado: { ganadores: 3, meta: "De Ana", desde: 1 } });
     await fin;
-    expect(p.sellada[0]).toMatchObject({ quien: "GAAA", cuenta: C_DE_PRUEBA });
+    // Solo se anota: la pantalla de quien está ahora queda con su lista abierta, su botón y sus campos.
+    expect(p.sellada[0]).toMatchObject({ quien: "GAAA", cuenta: C_DE_PRUEBA, soloAnotar: true });
+    expect(p.cerrada).toBe(false);
+    expect(p.repuestos).toEqual([]);
+    expect(boton().disabled).toBe(false);
+    expect(boton().dataset.i).toBe("freeze");
     const { misCuentas } = await import("../llave/sin-resolver");
     expect(misCuentas("testnet", "GBBB", localStorage).cuentas).toEqual([]);
     expect(misCuentas("testnet", "GAAA", localStorage).cuentas).toContain(C_DE_PRUEBA);
+  });
+
+  it("un sello que no salió, o del que no se sabe, cuando ya entró otra persona: no se le muestra ni le cierra la lista", async () => {
+    for (const final of [{ tipo: "fallo", fallo: "F3-incierto" }, { tipo: "fallo", fallo: "F1" }, { tipo: "revisando" }]) {
+      vi.resetModules();
+      h.quien = "GAAA";
+      const fallos: Array<[string, unknown]> = [];
+      let terminar: (r: unknown) => void = () => undefined;
+      h.lp = llaveFalsa({ tocar: () => Promise.resolve({ tipo: "enviado" }), seguir: () => new Promise((r) => (terminar = r)), fallos });
+      const m = await import("./llave-sello");
+      m.caminoDelBoton(boton(), () => undefined);
+      await new Promise((r) => setTimeout(r, 0));
+      const p = { ...paginaFalsa(), cerrada: null as boolean | null, cerrarLista: (c: boolean) => void (p.cerrada = c) };
+      const fin = m.sellarConLlave({}, p);
+      await new Promise((r) => setTimeout(r, 0));
+      h.quien = "GBBB";
+      terminar(final);
+      await fin;
+      expect(p.cerrada).toBe(false);
+      expect(fallos).toEqual([]);
+      expect(p.sellada).toEqual([]);
+      expect(boton().disabled).toBe(false);
+      expect(boton().textContent).not.toBe(textoDeLaLlave("llProbarDeNuevo", "es"));
+    }
   });
 
   it("el sello que dejó sin resolver otra persona no frena su lista", async () => {
