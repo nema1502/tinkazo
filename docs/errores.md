@@ -149,6 +149,7 @@ Cualquiera de ellos, si pasa en pleno sorteo oficial (al sellar, en la espera, a
 | `LLAVE-05` | Nuestro | la llave está apagada o en su tope del día | Esta forma de sellar no está disponible ahora. | La llave está en pausa, o se llenó lo que se puede gastar en un día. | Tocar Sellar de otra forma: la lista no se pierde. | Mirar la pausa y la bolsa de la llave en el portero. Nace en `src/llave/textos.ts`. |
 | `LLAVE-06` | Grave | no se pudo comprobar el aparato | No pudimos comprobar tu celular. Por cuidado no seguimos. | Lo que firmó el aparato, o la cuenta que sella, no es lo que esperábamos. | Tocar Sellar de otra forma: la lista no se pierde. | Buscar la causa antes que nada: puede ser un cambio en la cuenta. Nace en `src/llave/textos.ts`. |
 | `LLAVE-07` | Nuestro | la persona no puede seguir con la llave | No podemos seguir por acá. | El portero rechazó la cuenta o el pedido. | Tocar Sellar de otra forma: la lista no se pierde. | Buscar el motivo en el registro del portero. Nace en `src/llave/textos.ts`. |
+| `LLAVE-08` | Nuestro | los sorteos gratis de la llave no se pudieron dar | No pudimos darte tus sorteos gratis. Probá de nuevo. | El portero de la llave no contestó, no aceptó la sesión o no pudo darlos. | Probar de nuevo en un rato. Mientras tanto, sellar con un cupón o de otra forma. | Buscar el pedido del regalo en el registro del portero de esa hora. Nace en `src/llave/textos.ts`. |
 
 ## VER
 

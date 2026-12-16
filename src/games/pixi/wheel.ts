@@ -7,9 +7,10 @@ import { T, getLang, t } from "../../i18n";
 import { hayCadenaEnElShow, lugarDelShow, paceFactor, setGameLength, type Beacon } from "../../state";
 import { enStand } from "../../ensayo-modo";
 import { beep, beepFor, fanfare, note } from "../../sound";
-import { WINNER_HOLD, shorten, winnersLabel } from "../overlay";
-import { formaQueEntra } from "../nombres";
+import { WINNER_HOLD, winnersLabel } from "../overlay";
+import { nivelDeTodos, nombreEnCaja, pideCara, planNombres, soloLetra, type Formas, type Nivel } from "../nombres";
 import { gajoDe } from "../wheel-layout";
+import { casillasDeLista, type Casilla } from "./lista-de-nombres";
 import { LINEA_TRAS_UN_NOMBRE, T_CREEP, T_CROWN, T_SETTLE, T_SPIN, T_WIND, beatFor, lineaTrasElAmague, nombraAlEntrar, sePuedeNombrar, type BeatReason, type TiemposGiro } from "./wheel-beats";
 import { lugarDe } from "./kit/respuestas";
 import { exponerNino } from "./nino";
@@ -56,24 +57,6 @@ import type { EntradaRueda, GajoEntrada } from "../tres/wheel-3d"; // solo el ti
  */
 
 const TAU = Math.PI * 2;
-
-/**
- * El nombre que entra en un gajo: entero si es corto, si no el nombre de pila
- * con la inicial del apellido ("María Q."), y si tampoco entra, el de pila.
- * Antes se cortaba por la mitad ("María…spe"), y eso de lejos no se reconoce.
- */
-function sliceLabel(name: string, max: number): string {
-  const parts = name.trim().split(/\s+/);
-  const first = parts[0] ?? "";
-  const initial = parts.length > 1 ? `${first} ${(parts[parts.length - 1] ?? "").charAt(0)}.` : first;
-  for (const c of [name, initial, first]) if (c.length <= max) return c;
-  return `${first.slice(0, Math.max(1, max - 1))}…`;
-}
-
-/** El primer nombre: para decirlo en voz alta cuando varias personas comparten un gajo. */
-function primerNombre(name: string): string {
-  return name.trim().split(/\s+/)[0] ?? "";
-}
 
 /** La curva del rebote de una medalla: de cero a su tamaño, pasándose un poco. */
 function rebote(x: number): number {
@@ -144,6 +127,9 @@ interface Vuelta {
 export async function wheelPixi(names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tres?: Montaje3D<EntradaRueda>): Promise<void> {
   const winnerIdx = winners[0] ?? 0;
   const n = names.length;
+  /** Cómo se llama cada uno en la rueda y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const formas = planNombres(names).formas;
+  const corto = (i: number): string => formas[i]?.[2] ?? "";
   // Cuántas veces gira: una por premio, del 1.º al 3.º, si todos van en este show (`ruleta-giros.ts`).
   // El celular de quien mira, sin la marca de que la sala muestra todos en un solo show, gira una vez (`hayCadenaEnElShow`).
   const giros = hayCadenaEnElShow() ? girosDeLaRuleta(winners.length, n, enStand()) : 1;
@@ -229,9 +215,9 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
    * nombra por los dos primeros que todavía no.
    */
   const etiqueta = (k: number): string => {
-    if (!grupos) return names[k] ?? "";
+    if (!grupos) return corto(k);
     const libres = (grupos[k] ?? []).filter((i) => !V.plan.tomados.has(i));
-    const ns = libres.slice(0, 2).map((i) => primerNombre(names[i] ?? ""));
+    const ns = libres.slice(0, 2).map(corto);
     return T[getLang()].cWheelGroup(ns, libres.length - ns.length);
   };
 
@@ -274,7 +260,14 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   let ghosts: Container[] = [];
   let segG: Graphics[] = [];
   /** El nombre escrito en cada gajo (si lo lleva), para apagarlo junto con su gajo. */
-  let segNames: (Text | undefined)[] = [];
+  let segNames: (Text | Sprite | undefined)[] = [];
+  /** La cara al lado del nombre, en los gajos de dos que se leerían igual («María G.»). */
+  let segCaras: (Sprite | undefined)[] = [];
+  /** Algún nombre no entra en su gajo (un celular): los gajos llevan la cara, y los nombres van todos en una lista al lado de la rueda. */
+  let nombresAlLado = false;
+  /** Un celular, parado o girado. */
+  const chica = (): boolean => S.portrait() || S.sh() < 520;
+  let lista: Container[] = [];
   let bulbs!: Graphics;
   let bulbKey = -1;
   let stripes!: Graphics;
@@ -310,6 +303,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   let panel: Container | null = null;
   let panelRows: PanelRow[] = [];
   let panelFor = -1;
+  /** La forma de los nombres de la placa, la misma en todos los grupos; `null`: hay que medirla de nuevo. */
+  let nivelPanel: Nivel | null = null;
   let lugarPintado = false;
   /** Dónde empieza la placa de los grupos en el celular: la rueda se encuadra encima. */
   let panelTop = 0;
@@ -333,7 +328,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   function discGraphics(R: number, u: number, withNames: boolean): Container {
     const c = new Container();
     const Rd = R * 0.86;
-    if (withNames) segNames = [];
+    if (withNames) {
+      segNames = [];
+      segCaras = [];
+    }
+    let enGajos: string[] = [];
     for (let j = 0; j < segs; j++) {
       const a0 = j * A - Math.PI / 2;
       const g = new Graphics().moveTo(0, 0).arc(0, 0, Rd, a0, a0 + A).closePath().fill(S.color(personOf(j))).stroke({ width: 2.5 * u, color: INK });
@@ -349,25 +348,53 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         //
         // La letra de la regla (28 px en 1080, 16 en un celular) y nunca menos: hasta el 26 de octubre de 2026 el gajo
         // le ponía tope (13 px con veinticuatro gajos en un celular) y un nombre largo se achicaba para entrar. Ahora lo
-        // que se acorta es el nombre ("Valeria T.", "Valeria"), hasta donde el gajo deja que dos nombres vecinos no se
-        // pisen mucho (la cuerda del gajo, a esa distancia del centro, no baja de seis décimas de la letra).
+        // que se acorta es el nombre, todos a la misma forma ("Valeria T."), hasta donde el gajo deja que dos nombres vecinos
+        // no se pisen mucho (la cuerda del gajo, a esa distancia del centro, no baja de seis décimas de la letra).
         const size = letraMinima(u);
         const nm = S.text("", { fontSize: size, fontWeight: "900", fill: CREAM, stroke: contorno(size) });
         nm.anchor.set(1, 0.5);
         const hastaElCentro = (0.6 * size) / (2 * Math.sin(A / 2));
         const cabe = Math.max(Rd * 0.2, Math.min(Rd * 0.62, Rd * 0.9 - hastaElCentro));
-        const largo = sliceLabel(names[personOf(j)] ?? "", n <= 4 ? 12 : 10);
-        const forma = formaQueEntra(largo, cabe, (s) => {
+        const mide = (s: string): number => {
           nm.text = s;
           return nm.width;
-        });
-        nm.text = forma;
+        };
+        if (!enGajos.length) {
+          const nivel = nivelDeTodos(formas, cabe, mide);
+          enGajos = formas.map((f) => nombreEnCaja(f, nivel, cabe, mide).texto);
+          nombresAlLado = nivel === 1 || (chica() && enGajos.some((s, i) => soloLetra(formas[i] as Formas, s)));
+        }
         const mid = a0 + A / 2;
+        // En una pantalla grande, al que le quedaría la letra suelta le va la cara a él solo.
+        if (nombresAlLado || soloLetra(formas[personOf(j)] as Formas, enGajos[personOf(j)] ?? "")) {
+          nm.destroy();
+          const cara = new Sprite(S.face(names[personOf(j)] ?? ""));
+          cara.anchor.set(0.5);
+          cara.width = cara.height = Math.min(Rd * 0.2, 2 * Rd * 0.78 * Math.sin(A / 2) * 0.78);
+          cara.rotation = mid + Math.PI / 2;
+          cara.position.set(Math.cos(mid) * Rd * 0.8, Math.sin(mid) * Rd * 0.8);
+          c.addChild(cara);
+          segNames[j] = cara;
+          continue;
+        }
+        nm.text = enGajos[personOf(j)] ?? "";
         nm.rotation = mid;
         nm.position.set(Math.cos(mid) * Rd * 0.9, Math.sin(mid) * Rd * 0.9);
         nm.alpha = 0.85;
         c.addChild(nm);
         segNames[j] = nm;
+        // Dos que se leerían igual («María G.»): la cara de cada uno va después de su nombre, hacia el centro.
+        if (pideCara(formas[personOf(j)] as Formas, nm.text)) {
+          const r = Rd * 0.9 - nm.width - size * 0.85;
+          const cara = new Sprite(S.face(names[personOf(j)] ?? ""));
+          cara.anchor.set(0.5);
+          cara.width = cara.height = Math.min(size * 1.15, 2 * r * Math.sin(A / 2) * 0.8);
+          cara.rotation = mid;
+          cara.position.set(Math.cos(mid) * r, Math.sin(mid) * r);
+          cara.alpha = 0.85;
+          c.addChild(cara);
+          segCaras[j] = cara;
+        }
       }
     }
     return c;
@@ -404,6 +431,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     panel.visible = false;
     panelRows = [];
     panelFor = -1;
+    nivelPanel = null;
     lugarPintado = false;
     for (let i = 0; i < tamMax; i++) {
       const row = new Container();
@@ -464,9 +492,20 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       pr.lugar.visible = false;
       pr.txt.style.fill = S.dark ? CREAM : INK;
       if (idx === undefined) return;
-      pr.txt.text = names[idx] ?? "";
       pr.txt.scale.set(1);
-      if (pr.txt.width > pr.maxW) pr.txt.scale.set(pr.maxW / pr.txt.width);
+      const mide = (s: string): number => {
+        pr.txt.text = s;
+        return pr.txt.width;
+      };
+      // La forma es una para toda la rueda, no para cada gajo: con una por gajo, la placa cambiaba de forma al pasar.
+      const piso = Math.min(1, letraMinima(G.u) / Number(pr.txt.style.fontSize));
+      nivelPanel ??= nivelDeTodos(formas, pr.maxW, mide, piso);
+      // Uno larguísimo, en dos renglones si el alto del renglón da: acá no hay un emblema que lo separe de otro.
+      const fs = Number(pr.txt.style.fontSize);
+      pr.txt.style.lineHeight = fs * 0.98;
+      const en = nombreEnCaja(formas[idx] as Formas, nivelPanel, pr.maxW, mide, piso, pr.h * 0.92 >= fs * 1.96 * piso ? 2 : 1);
+      pr.txt.text = en.texto;
+      pr.txt.scale.set(en.texto.includes("\n") ? Math.min(en.escala, (pr.h * 0.92) / (fs * 1.96)) : en.escala);
       pr.bar.clear().rect(0, 0, pr.barW, pr.h).fill(S.color(g));
     });
   }
@@ -481,6 +520,51 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       mediaLuz(pr, !(gana || pr.idx < 0));
     });
     lugarPintado = true;
+  }
+
+  /**
+   * Los nombres al lado de la rueda, cuando en los gajos no entran: todos, cada uno con su color y su cara, que son los de sus
+   * gajos. Debajo de la rueda en un celular parado; a un costado, o a los dos, en uno girado.
+   */
+  function armarLista(): void {
+    lista = [];
+    // En un celular girado va también si los nombres entran en los gajos: en la columna de siempre medían nueve píxeles.
+    if (grupos || !(nombresAlLado || (chica() && G.col))) return;
+    const { R, cx, cy, u } = G;
+    const sw = S.sw(), piso = S.sh() - S.bottom() - 10 * u, techo = S.top() + 8 * u, m = 6 * u;
+    const letra = letraMinima(u);
+    const alto = letra * 1.3, hueco = 2 * u;
+    const izquierda: Casilla = { x: m, y: techo, w: cx - R - 34 * u - m, h: piso - techo };
+    const zonas: Casilla[] = G.alto
+      ? [{ x: m, y: cy + R + 14 * u, w: sw - 2 * m, h: piso - cy - R - 14 * u }]
+      : G.col ? [izquierda] : [izquierda, { ...izquierda, x: cx + R + 34 * u }];
+    const casillas = casillasDeLista(n, zonas, alto, hueco, letra * 5.5);
+    if (!casillas) return;
+    const cara = alto * 0.74, x0 = 8 * u + cara + 4 * u;
+    const prueba = S.text("", { fontSize: letra, fontWeight: "800" });
+    const mide = (s: string): number => {
+      prueba.text = s;
+      return prueba.width;
+    };
+    const libre = (casillas[0] as Casilla).w - x0 - 3 * u;
+    const nivel = nivelDeTodos(formas, libre, mide);
+    casillas.forEach((z, i) => {
+      const c = new Container();
+      const sp = new Sprite(S.face(names[i] ?? ""));
+      sp.width = sp.height = cara;
+      sp.position.set(8 * u, (alto - cara) / 2);
+      const tx = S.text(nombreEnCaja(formas[i] as Formas, nivel, libre, mide).texto, { fontSize: letra, fontWeight: "800", fill: S.dark ? CREAM : INK });
+      tx.anchor.set(0, 0.5);
+      tx.position.set(x0, alto / 2);
+      c.addChild(
+        new Graphics().rect(0, 0, z.w, alto).fill(S.dark ? 0x221a33 : 0xffffff).stroke({ width: 2 * u, color: INK }).rect(0, 0, 6 * u, alto).fill(S.color(i)),
+        sp, tx,
+      );
+      c.position.set(z.x, z.y);
+      S.hud.addChild(c);
+      lista.push(c);
+    });
+    prueba.destroy();
   }
 
   function build(): void {
@@ -617,12 +701,14 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     medallasFila = [];
     nombresFila = [];
     const k = u;
-    if (G.col) {
+    armarLista();
+    if (G.col && !lista.length) {
       const colW = G.cx - R - 90 * k;
       const cnt = Math.min(n, 9);
       const gap = 10 * k;
       const hgt = Math.min(64 * k, (sh * 0.72 - gap * cnt) / cnt);
       const y0 = G.cy - (cnt * (hgt + gap) - gap) / 2;
+      let nivelColumna: Nivel | null = null;
       for (let i = 0; i < cnt; i++) {
         const row = new Container();
         const av = Math.min(hgt * 0.62, 44 * k);
@@ -631,15 +717,24 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         const sp = new Sprite(S.face(names[i] ?? ""));
         sp.width = sp.height = av;
         sp.position.set(36 * k, (hgt - av) / 2);
-        const nm = S.text(shorten(names[i] ?? "", 22), { fontSize: Math.min(26 * k, hgt * 0.36), fontWeight: "800", fill: S.dark ? CREAM : INK });
+        const nm = S.text(corto(i), { fontSize: Math.min(26 * k, hgt * 0.36), fontWeight: "800", fill: S.dark ? CREAM : INK });
         nm.anchor.set(0, 0.5);
         nm.position.set(36 * k + av + 12 * k, hgt / 2);
         // Con la medalla de quien ganó, el nombre deja lugar a la derecha, pero recién cuando la medalla sale (`draw`):
         // `numeroDe` ya trae a quienes ganan los premios que siguen, y una fila más angosta antes de su marca los delataba.
         const numero = conMarcas ? numeroDe.get(i) : undefined;
         const maxW = colW - (36 * k + av + 26 * k);
+        const mide = (s: string): number => {
+          nm.text = s;
+          return nm.width;
+        };
+        // Todas las filas con la misma forma: la que le entra al nombre típico de la columna sin bajar de la letra de la regla.
+        const piso = Math.min(1, letraMinima(k) / Number(nm.style.fontSize));
+        nivelColumna ??= nivelDeTodos(formas, maxW, mide, piso);
+        const en = nombreEnCaja(formas[i] as Formas, nivelColumna, maxW, mide, piso);
+        nm.text = en.texto;
         const ancho = nm.width;
-        if (nm.width > maxW) nm.scale.set(maxW / nm.width);
+        nm.scale.set(en.escala);
         row.addChild(bgr, bar, sp, nm);
         if (numero !== undefined) {
           const m = medalla(numero, hgt * 0.24).cont;
@@ -706,7 +801,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     // Con grupos, la placa grande no sale: la reemplaza la de los renglones, que
     // va a un costado y no tapa la rueda, así que la cámara no le pone límite.
     if (!grupos) plateBox = { x: bigPlate.x, y: bigPlate.y, w: pw, h: ph, mid };
-    bigPlate.visible = rows.length === 0 && !grupos;
+    bigPlate.visible = rows.length + lista.length === 0 && !grupos;
     S.hud.addChild(bigPlate);
     buildPanel();
     if (v3) apagar2D();
@@ -719,9 +814,13 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   }
   /** Lo que el 3D pinta en el disco: el color de cada gajo y el nombre que el 2D escribió en él. */
   let gajos3D: GajoEntrada[] = [];
+  const segNombre = (j: number): string => {
+    const x = segNames[j];
+    return x instanceof Text ? x.text : "";
+  };
   let version3D = 0;
   function refrescarGajos(): void {
-    gajos3D = Array.from({ length: segs }, (_, j) => ({ color: S.color(personOf(j)), nombre: segNames[j]?.text ?? "" }));
+    gajos3D = Array.from({ length: segs }, (_, j) => ({ color: S.color(personOf(j)), nombre: segNombre(j) }));
     version3D++;
   }
   let v3: Vista3D<EntradaRueda> | null = null;
@@ -1286,8 +1385,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         const s = copia.children[j];
         if (s) s.alpha = alfa;
       }
-      const nm = segNames[j];
-      if (nm) nm.alpha = 0.85 * g.alpha;
+      for (const x of [segNames[j], segCaras[j]]) if (x) x.alpha = 0.85 * g.alpha;
     });
     // Las medallas: la de cada premio desde su marca, con un rebote de 0,3 s, encima de la flecha mientras dura su giro;
     // las de antes del show, desde el arranque. El número va siempre derecho: girado con la rueda, un 1 cabeza abajo
@@ -1349,8 +1447,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         g.alpha = mine ? 1 : 1 - 0.55 * e;
         // El nombre se apaga con su gajo: claro, si no, quedaba más prendido
         // que el gajo y le competía al del ganador.
-        const nm = segNames[j];
-        if (nm) nm.alpha = 0.85 * g.alpha;
+        for (const x of [segNames[j], segCaras[j]]) if (x) x.alpha = 0.85 * g.alpha;
       });
     }
     // La columna: la fila del puntero se enciende; en el acercamiento, placa grande.
@@ -1367,6 +1464,16 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       if (fila) fila.nm.scale.set(Math.min(1, (gano ? fila.maxWm : fila.maxW) / fila.ancho));
       r.alpha = (gano ? 0.5 : 1) * (close ? Math.max(0, 1 - (hl - ti.creep) * 2) : 1);
     });
+    // La lista del celular se va cuando la cámara se acerca a la flecha: ahí el nombre que pasa está en la placa.
+    // Y antes, la casilla que la rueda alcanza al moverse la cámara se apaga: la lista no tapa la rueda.
+    if (lista.length) {
+      const centro = cam.toScreen(0, 0, S.sw(), S.sh()), radio = cam.toScreen(G.R, 0, S.sw(), S.sh()).x - centro.x;
+      lista.forEach((c, i) => {
+        const dx = Math.max(c.x - centro.x, 0, centro.x - c.x - c.width), dy = Math.max(c.y - centro.y, 0, centro.y - c.y - c.height);
+        const aire = Math.max(0, Math.min(1, (Math.hypot(dx, dy) - radio) / (12 * u)));
+        c.alpha = (conMarcas && ganoYa(i) ? 0.5 : 1) * (close ? Math.max(0, 1 - (hl - ti.creep) * 2) : 1) * aire;
+      });
+    }
     // La placa, solo cuando se puede leer: girando cambiaba treinta veces por
     // segundo, y de entrada tapaba la rueda. Mientras gira, cada uno busca su
     // nombre en su gajo.
@@ -1384,12 +1491,12 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
         if (conMarcas) medallasDelPanel();
       }
     }
-    const pname = names[cur] ?? "";
+    const pname = corto(cur);
     // Escondida no se reescribe: girando cambiaba treinta veces por segundo, y
     // cada cambio vuelve a dibujar el texto en el hilo principal.
     if (bigPlate.visible && bigName.text !== pname) {
       bigName.text = pname;
-      bigAv.texture = S.face(pname);
+      bigAv.texture = S.face(names[cur] ?? "");
       const maxW = plateBox.w - 130 * u;
       bigName.scale.set(1);
       if (bigName.width > maxW) bigName.scale.set(maxW / bigName.width);

@@ -1,12 +1,12 @@
 /**
  * Qué forma del nombre lleva cada ficha de la carrera, como función de la hora del show. Puro: no importa PixiJS.
  *
- * El nivel del nombre (`games/nombres.ts`: 2 el de pila, 3 con la inicial del apellido, 4 entero) sale de cuántas siguen en carrera
- * (`nivelPorVivas`), todas a la vez y nunca por quién. Esa cuenta solo cambia cuando una se echa (o en la salida, o cuando se abre
+ * El nivel del nombre (`games/nombres.ts`: 2 el nombre y la inicial, 3 el nombre y el primer apellido) sale de cuántas siguen en carrera
+ * (`nivelPorVivas`) y de lo que entra en la pantalla (`tope`), todas a la vez y nunca por quién. El entero es de quien gana. Esa cuenta solo cambia cuando una se echa (o en la salida, o cuando se abre
  * la recta), así que los cambios de nivel son horas que el plan ya conoce: `nivelesDe` las saca una vez. En cada una el nombre
  * de todas pasa de una forma a la otra con un fundido de `FUNDIDO_NOMBRE` segundos, en vez de cambiar de golpe en un cuadro.
  *
- * La que se echa lleva su nombre con la inicial del apellido (`NIVEL_ECHADA`), y su cambio también se funde, desde la hora en que se
+ * La que se echa lleva su nombre con el apellido (`NIVEL_ECHADA`), y su cambio también se funde, desde la hora en que se
  * echa. Nada se guarda entre cuadros: la forma en una hora es la misma llegando cuadro por cuadro, saltando o yendo hacia atrás.
  */
 
@@ -16,11 +16,11 @@ import type { Datos } from "./carrera-show";
 /** Cuánto dura el fundido de una forma del nombre a la siguiente, en segundos. */
 export const FUNDIDO_NOMBRE = 0.4;
 
-/** El nivel de la ficha de una que se echó: el nombre con la inicial del apellido. */
+/** El nivel de la ficha de una que se echó: el nombre y el apellido, si entra. */
 export const NIVEL_ECHADA: Nivel = 3;
 
-/** El nivel de todas según cuántas siguen en carrera: hasta 8, el nombre entero; hasta 14, con la inicial del apellido; con más, el de pila. */
-export const nivelPorVivas = (vivas: number): Nivel => (vivas <= 8 ? 4 : vivas <= 14 ? 3 : 2);
+/** El nivel de todas según cuántas siguen en carrera: hasta 14, el nombre y el primer apellido; con más, el nombre y la inicial. */
+export const nivelPorVivas = (vivas: number): Nivel => (vivas <= 14 ? 3 : 2);
 
 /** Cuántas siguen en carrera en `t`: la cuenta que decide el nivel. */
 export const vivasEn = (d: Datos, t: number): number => (d.tiempos.echadas.length ? d.vivas(t).length : d.lanes.length);
@@ -37,20 +37,22 @@ export interface NivelesCarrera {
   inicial: Nivel;
   /** Los cambios, en orden. */
   cambios: CambioNivel[];
+  /** El nivel más largo que entra en la pantalla: ninguna ficha lo pasa, tampoco la de una que se echó. */
+  tope: Nivel;
 }
 
 const EPS = 1e-6;
 
 /** Las horas en que cambia el nivel de todas, sacadas del plan una vez: la cuenta de las que siguen solo cambia en estas horas. */
-export function nivelesDe(d: Datos): NivelesCarrera {
-  const nivel = (t: number): Nivel => nivelPorVivas(vivasEn(d, t));
+export function nivelesDe(d: Datos, tope: Nivel = 3): NivelesCarrera {
+  const nivel = (t: number): Nivel => Math.min(tope, nivelPorVivas(vivasEn(d, t))) as Nivel;
   const horas = [...new Set([d.tSalida, d.tAbre, ...d.tiempos.echadas.map((e) => e.t)])].filter(Number.isFinite).sort((a, b) => a - b);
   const cambios: CambioNivel[] = [];
   for (const t of horas) {
     const de = nivel(t - EPS), a = nivel(t);
     if (de !== a) cambios.push({ t, de, a });
   }
-  return { inicial: nivel((horas[0] ?? 0) - 1), cambios };
+  return { inicial: nivel((horas[0] ?? 0) - 1), cambios, tope };
 }
 
 /** El nivel de todas en `t`, sin fundido. */
@@ -77,14 +79,14 @@ const suave = (v: number): number => {
 
 /**
  * La forma del nombre de una ficha en la hora `t`. `echadaDesde` es la hora en que se echó (`Infinity` si sigue en carrera): desde
- * ahí su nivel es `NIVEL_ECHADA` y no sigue al de todas. El fundido arranca en la hora del último cambio y dura `dur`.
+ * ahí su nivel es `NIVEL_ECHADA` (sin pasar del tope) y no sigue al de todas. El fundido arranca en la hora del último cambio y dura `dur`.
  */
 export function formaEn(n: NivelesCarrera, t: number, echadaDesde = Infinity, dur = FUNDIDO_NOMBRE): FormaEn {
   let desde: number, de: Nivel, a: Nivel;
   if (t >= echadaDesde) {
     desde = echadaDesde;
     de = nivelGeneral(n, echadaDesde - EPS);
-    a = NIVEL_ECHADA;
+    a = Math.min(n.tope, NIVEL_ECHADA) as Nivel;
   } else {
     let ultimo: CambioNivel | undefined;
     for (const c of n.cambios) {

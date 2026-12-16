@@ -3,7 +3,7 @@
  *
  *   POST /v1/llave/sellar  {cuenta, func, auth}
  *     200 {estado:"enviado", hash, nonce}, o el estado del pedido repetido {estado, hash, nonce, sorteo?} (`sorteo` solo con ok)
- *     400 forma | no-permitida {razon} | vencimiento | firma {razon} | fallaria {codigoContrato}   402 sin-sorteos {vencieron}
+ *     400 forma | no-permitida {razon} | vencimiento | firma {razon} | fallaria {codigoContrato}   402 sin-sorteos {vencieron, regalo?}
  *     403 llave-desconocida | llave-perdida | bloqueada   409 cuenta-alterada | firma-vieja | ronda-cerca | nonce-repetido |
  *     en-curso {nonce, hash, estado}   429 cupo-mes {liberaEn, max} | ip {reintentarEn}   503 bolsa | ocupado {reintentarEn} | archivado {que} |
  *     apagado pausa   502 red {detalle} (con `sin-saber` y el `nonce`, el envío pudo salir)
@@ -113,6 +113,7 @@ import type { ConsultaLlave, EnvioLlave, LecturaDeEntradas, RedLlave, Simulacion
 import { redDelPortero } from "./redes";
 import { type GrupoDeSelladoras, MARGEN_SELLADORA_S, type Selladora, type TurnosDeSobres, anotarPendiente, soltarPendiente } from "./selladoras";
 import { claveDeLaInstancia, clavesDeLaVentana, juzgarHaciaAtras, juzgarVentana, siguienteDelContrato, sorteoDelSobre, ventanaHaciaAtras } from "./sorteo-sellado";
+import { regaloParaElSello } from "./regalo-del-mes";
 import { limitesDeTitular, llaveEnPausa, sellarPorHora } from "./topes-llave";
 import { columnasOpcionalesQueFaltan } from "./tablas-llave";
 
@@ -1108,6 +1109,8 @@ export const sellar: ManejadorLlave = async (p, c) => {
   const mirada = mirarTopes(c, cuenta.persona, s.ganadores, lim);
   if (mirada) {
     anotar(c, { resultado: String(mirada.cuerpo.motivo) });
+    // Sin sorteos y con los gratis para pedir: el rechazo lo dice, así la pantalla se los ofrece.
+    if (mirada.cuerpo.motivo === "sin-sorteos") return { ...mirada, cuerpo: { ...mirada.cuerpo, ...(await regaloParaElSello(c, cuenta.persona, p.ip)) } };
     return mirada;
   }
   // g. El freno por persona y por conexión, en memoria. Con la firma ya comprobada (nadie le gasta el lugar a otra persona) y

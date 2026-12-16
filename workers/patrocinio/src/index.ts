@@ -1254,6 +1254,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     return estadoDeLaLlave({
       sql: this.sql,
       cupos: this.cupos,
+      cfg,
       ahora: Date.now(),
       rentaLista: this.rentaLista,
       rentaApagada: this.motivoRentaApagada(cfg),

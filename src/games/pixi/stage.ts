@@ -12,7 +12,7 @@ import { musicBreath, musicCue, startMusic, stopMusic, type MusicStyle } from ".
 import { beep, callarEfectos, note } from "../../sound";
 import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
 import { finalPropio } from "../../sonidos/carrera-eleccion";
-import { registerSkip, releaseScreen, shorten, takeOverScreen, winnerNames } from "../overlay";
+import { registerSkip, releaseScreen, takeOverScreen, winnerNames } from "../overlay";
 import { Camera } from "./camera";
 import { Gobernador, ajustesDe, aprender, dibujaPorSoftware, esPorPlaca, nivelInicial, nivelMedido, type Nivel } from "./calidad";
 import { guardiaNombre, meter } from "./encuadre";
@@ -23,7 +23,7 @@ import { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel
 import { rotuloDelPanel } from "./rotulo";
 import { CHIP_SCALE, LEGIBLE, escalaChipLegible, letraMinima, seLee } from "./letra";
 import { ajusteGanador, ENTRADA_RELATOR, nombreDeLaFicha, sobrepasoRelator } from "./ganador-altura";
-import { acomodarGanador, ajustarEnRenglones, formaQueEntra } from "../nombres";
+import { acomodarGanador, ajustarEnRenglones, nombresDelJuego, planNombres } from "../nombres";
 import { separarEtiquetas, type Rect as RectNombre } from "./kit/nombres";
 import { estadoFoco, latidosFoco, tiemposFoco } from "./foco";
 import { FocoVista, type FocoPunto } from "./foco-vista";
@@ -335,9 +335,9 @@ interface Identidad {
   /** Segundos desde que arrancó el juego, o -1 si no se leyó antes del ganador. */
   vistos: number[];
   /**
-   * Lo mismo, pero solo cuando se leyó el nombre ENTERO (el texto es igual al
-   * nombre, sin cortes ni iniciales): lo que prometen el pelotón de la carrera
-   * y todo juego que complete los nombres. -1 si no se leyó entero.
+   * Lo mismo, pero solo cuando se leyó con su apellido (la forma del juego, el
+   * nombre y el primer apellido, o el nombre entero): lo que promete la carrera
+   * de hasta 30. Solo con la inicial no cuenta. -1 si no se leyó así.
    */
   completos: number[];
   /** Cuándo salió el cartel del ganador; lo que se lee después no cuenta. */
@@ -355,8 +355,8 @@ interface Identidad {
  * cartel del ganador.
  * Un nombre cuenta si se ve entero en pantalla, con opacidad de 0,6 o más y
  * una letra que llegue a la regla de la sala (`seLee` en `letra.ts`: 28 px de letra en 1080 y 17 en un celular parado: la misma
- * vara de `audit-legible`, no el alto de la caja del texto). Las etiquetas cortas ("María Q.",
- * "Valeria Torr…") cuentan solo si no se confunden con otro nombre.
+ * vara de `audit-legible`, no el alto de la caja del texto). Las formas cortas ("María Gutiérrez", "María G.")
+ * cuentan solo si no se confunden con otro nombre.
  */
 function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Container[], ahora: number, sw: number, sh: number) => void } {
   const norm = (s: string): string => s.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
@@ -369,6 +369,13 @@ function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Cont
   const sinEspacios = (s: string): string => norm(s).replace(/\s+/g, "");
   const enteros = new Map<string, number[]>();
   names.forEach((nm, i) => enteros.set(sinEspacios(nm), [...(enteros.get(sinEspacios(nm)) ?? []), i]));
+  // La forma del juego y la de la inicial, separadas en toda la lista: cada una es de una sola persona.
+  const iniciales = new Map<string, number>();
+  planNombres(names).formas.forEach(([, inicial, apellido], i) => {
+    const k = sinEspacios(apellido);
+    if (!enteros.get(k)?.includes(i)) enteros.set(k, [...(enteros.get(k) ?? []), i]);
+    iniciales.set(sinEspacios(inicial), i);
+  });
   const memo = new Map<string, number>();
   const quien = (txt: string): number => {
     const s = norm(txt);
@@ -380,6 +387,7 @@ function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Cont
     if (ex) hit = ex.length === 1 ? (ex[0] as number) : -1;
     // El nombre partido en dos líneas donde no había un espacio (después de un guion bajo).
     else if (entero) hit = entero.length === 1 ? (entero[0] as number) : -1;
+    else if (iniciales.has(sinEspacios(s))) hit = iniciales.get(sinEspacios(s)) as number;
     else {
       const ts = s.split(" ").map((x) => x.replace(/[.…]+$/, "")).filter(Boolean);
       for (let i = 0; ts.length && i < nombres.length; i++) {
@@ -414,7 +422,7 @@ function identidadDe(names: string[]): { estado: Identidad; mirar: (raices: Cont
           const letraPx = (parseFloat(String(c.style.fontSize)) || 0) * (Number.isFinite(escala) ? escala : 1);
           if (seLee(letraPx, sw, sh) && b.x >= 0 && b.y >= 0 && b.x + b.width <= sw && b.y + b.height <= sh) {
             if ((estado.vistos[i] as number) < 0) estado.vistos[i] = ahora;
-            // Entero: el texto es el nombre, sin cortes (el salto de línea de un nombre partido en dos cuenta como espacio).
+            // Con su apellido: la forma del juego o el nombre entero (el salto de línea de un nombre partido en dos cuenta como espacio).
             const unico = enteros.get(sinEspacios(c.text));
             if (unico?.length === 1 && unico[0] === i && (estado.completos[i] as number) < 0) estado.completos[i] = ahora;
           }
@@ -451,6 +459,9 @@ export function leerZonaSegura(): { top: number; right: number; bottom: number; 
   sonda.remove();
   return z;
 }
+
+/** Hasta dónde crece a lo ancho la ficha de un nombre antes de pasar a dos renglones, en unidades de su letra (12). */
+const ANCHO_FICHA = 168;
 
 /** Lo que un juego pide al montar el estadio. */
 export interface MountOptions {
@@ -723,7 +734,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   const chipsVivos = new Set<Container>();
   const sinDibujar: Container[] = [];
   /** De quién es cada chip (el nombre entero), para darle prioridad al que nombra el relator. */
-  const dueno = new WeakMap<Container, string>();
+  const dueno = new WeakMap<Container, readonly string[]>();
   /** Los juegos del kit piden la pasada de separación avisando dónde está su contador (`reservarContador`). */
   let separarNombres = false;
   let vedaContador: readonly RectNombre[] = [];
@@ -797,8 +808,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     for (const c of chipsVivos) if (!c.destroyed && seDibuja(c)) vivos.push(c);
     const cajas = vivos.map((c) => {
       const b = c.getBounds();
-      const nombre = (dueno.get(c) ?? "").toLowerCase();
-      return { x: b.x, y: b.y, w: b.width, h: b.height, prioridad: (nombre && habla.includes(nombre) ? 100 : 0) + 10 * c.alpha };
+      const loNombra = (dueno.get(c) ?? []).some((nm) => nm !== "" && habla.includes(nm.toLowerCase()));
+      return { x: b.x, y: b.y, w: b.width, h: b.height, prioridad: (loNombra ? 100 : 0) + 10 * c.alpha };
     });
     const res = separarEtiquetas(cajas, { y0, y1 }, [...vedaContador, ...vedasDelCuadro]);
     vedasDelCuadro = [];
@@ -816,16 +827,18 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     const k = u() * scale * CHIP_SCALE * (compartir ? 1.2 : 1);
     const c = new Container();
     chipsVivos.add(c);
-    dueno.set(c, faceOf);
-    const label = text(completo ? name : shorten(name, 20), { fontSize: 12 * k, fontWeight: "800", fill: INK });
+    dueno.set(c, [name, faceOf]);
+    const label = text(name, { fontSize: 12 * k, fontWeight: "800", fill: INK });
     rotulos?.set(label, { rol: completo ? "puente" : "chip", original: faceOf });
-    // El nombre completo (el puente hasta el cartel): en los renglones que haga falta, sin achicar.
-    if (completo) {
-      const a = ajustarEnRenglones(name, sw() - 12 - (conCara ? 32 : 14) * k,
-        s => { label.text = s; return label.width; }, 1);
-      label.text = a.lineas.join("\n"); label.scale.set(a.escala);
-    }
-    const alto = completo ? Math.max(22 * k, label.height + 7 * k) : 22 * k;
+    // En los renglones que haga falta, sin cortar el nombre ni achicarlo. El completo (el puente hasta el cartel) tiene todo el
+    // ancho; el del juego, lo que mide una ficha de unas veinte letras.
+    const anchoMax = sw() - 12 - (conCara ? 32 : 14) * k;
+    const a = ajustarEnRenglones(name, completo ? anchoMax : Math.min(anchoMax, ANCHO_FICHA * k), (s) => {
+      label.text = s;
+      return label.width;
+    }, 1);
+    label.text = a.lineas.join("\n");
+    const alto = a.lineas.length > 1 ? Math.max(22 * k, label.height + 7 * k) : 22 * k;
     const av = new Sprite(textura ?? face(faceOf));
     av.width = av.height = 16 * k;
     av.position.set(5 * k, 3 * k);
@@ -998,6 +1011,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     /** Cuándo entra cada premio después del primero, en segundos de la corona. */
     let entradas: number[] = [];
     const sonados = new Set<number>();
+    /** Cuántos nombres entran enteros en el cartel: baja de a uno si con todos se sale de la pantalla. */
+    let tope = Infinity;
+    /** La letra con que quedó el nombre más achicado del cartel, para saber cuándo ya se lee (`nombreListo`). */
+    let letraDelCartel = 0;
     const build = (): void => {
       plate.removeChildren().forEach((c) => c.destroy({ children: true }));
       nombrePrevio?.destroy({ children: true });
@@ -1013,7 +1030,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // vertical, donde no caben ocho filas — y tres en un sorteo de premios, como siempre. Con más, los primeros y
       // «y N más». El relato no contradice: en un orden no nombra a nadie («El orden quedó listo») y en los premios nombra
       // el mismo tres (`winnersLabel`, `overlay.ts`).
-      const nombres = nombresEnCartel(all.length, deTurnos, portrait());
+      // Van enteros: si con nombres muy largos no entran todos, se muestran menos y se dice cuántos más.
+      const nombres = Math.min(tope, nombresEnCartel(all.length, deTurnos, portrait()));
       const resto = all.length - nombres;
       const lines = resto > 0 ? [...all.slice(0, nombres), getLang() === "es" ? `y ${resto} más` : `and ${resto} more`] : all;
       const big = lines.length === 1;
@@ -1028,7 +1046,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       );
       const cara = (i: number): number => (conCara(i) ? talla(i) * 1.1 : 0);
       const hueco = (i: number): number => (conCara(i) ? cara(i) + 12 * k : 0);
-      const altos = filasCorona(filasEnCartel(all.length, deTurnos, portrait()), k);
+      const altos = filasCorona(lines.length, k);
       // El cartel entra con un rebote (`REBOTE`: la elástica llega a 1,18 de su tamaño) y un poco girado, y a ese tamaño
       // tiene que entrar en la pantalla: en un celular de 390 rebotaba a 414 y se cortaba contra los dos costados. Su ancho
       // máximo sale de ahí (y no del 86 % de la pantalla de antes), descontando su sombra y lo que da el giro.
@@ -1041,6 +1059,9 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // la cara se va arriba, con «GANA», y el nombre usa todo el ancho (unos 100 px más); si aun así no entra, se parte
       // por sílaba, con guion. Solo en vertical y solo si gana el ancho: con un nombre normal el cartel es el de siempre.
       const CARA_ARRIBA = 58;
+      /** Solo si un nombre larguísimo no entra a la letra de siempre (30 px en un celular parado): hasta lo menos que pide la regla, 22. */
+      const pisoChico = (i: number): number => Math.min(1, LEGIBLE.prinPx / talla(i));
+      letraDelCartel = letraMinima(k, true);
       let caraArriba = false;
       if (big && portrait()) {
         const tx0 = nameTexts[0] as Text;
@@ -1051,7 +1072,12 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
           return tx0.width;
         };
         const arribaPh = phAprox + (CARA_ARRIBA - 18) * k;
-        const r = acomodarGanador(nombre0, pwMax - 132 * k, pwMaxDe(arribaPh) - 56 * k, medir0, piso0, true);
+        const acomodar = (piso: number): ReturnType<typeof acomodarGanador> => acomodarGanador(nombre0, pwMax - 132 * k, pwMaxDe(arribaPh) - 56 * k, medir0, piso, true);
+        let r = acomodar(piso0);
+        if (r.ajuste.partida) {
+          const chico = acomodar(pisoChico(0));
+          if (!chico.ajuste.partida) r = chico;
+        }
         if (r.caraArriba) {
           caraArriba = true;
           pwMax = pwMaxDe(arribaPh);
@@ -1070,23 +1096,22 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         };
         if (big) {
           // Un solo ganador: el nombre entero en los renglones que haga falta, a su tamaño antes que achicado; nunca bajo la regla.
-          const a = ajustarEnRenglones(nombre, maxW, medir, piso);
+          let a = ajustarEnRenglones(nombre, maxW, medir, piso);
+          if (a.partida) a = ajustarEnRenglones(nombre, maxW, medir, pisoChico(i));
+          letraDelCartel = Math.min(letraDelCartel, talla(i) * a.escala);
           tx.text = a.lineas.join("\n");
           tx.style.lineHeight = talla(i) * 1.08;
           tx.scale.set(a.escala);
         } else {
-          // Varios premios: hasta dos renglones por premio, a la letra más grande que se pueda y nunca bajo la regla; si ni
-          // así entra, se muestra menos del nombre.
-          const a = ajustarEnRenglones(prefijo + nombre, maxW, (s) => { tx.text = s; return tx.width; }, piso, 2);
-          if (!a.partida) {
-            tx.text = a.lineas.join("\n");
-            tx.style.lineHeight = talla(i) * 1.08;
-            tx.scale.set(a.escala);
-          } else {
-            const forma = formaQueEntra(nombre, maxW / piso, medir);
-            tx.text = prefijo + forma;
-            tx.scale.set(Math.min(1, Math.max(piso, maxW / tx.width)));
-          }
+          // Varios premios: el nombre de cada uno también va entero, en dos renglones a la letra más grande que se pueda y, si
+          // no alcanza, en los que haga falta hasta la letra de la regla. Nunca una forma más corta.
+          const suelto = (s: string): number => { tx.text = s; return tx.width; };
+          const dos = ajustarEnRenglones(prefijo + nombre, maxW, suelto, piso, 2);
+          const a = dos.partida ? ajustarEnRenglones(prefijo + nombre, maxW, suelto, pisoChico(i)) : dos;
+          letraDelCartel = Math.min(letraDelCartel, talla(i) * a.escala);
+          tx.text = a.lineas.join("\n");
+          tx.style.lineHeight = talla(i) * 1.08;
+          tx.scale.set(a.escala);
           altos[i] = Math.max(altos[i] ?? 0, tx.height + 6 * k);
         }
       }
@@ -1102,6 +1127,13 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // «GANA» es lo principal de la sala (48 px en 1080): los nombres arrancan debajo de él, no encima.
       const arriba = 12 * k + (caraArriba ? Math.max(title.height, lado0) : title.height) + 6 * k;
       const ph = arriba + altos.reduce((a, h) => a + h, 0) + 20 * k;
+      // En un celular parado el relator ocupa hasta tres renglones: el cartel le deja ese lugar.
+      if (nombres > 1 && 12 * k + ph > sh() - bottom() - (portrait() ? 110 : 8) * k) {
+        tope = nombres - 1;
+        for (const tx of [title, ...nameTexts]) tx.destroy();
+        build();
+        return;
+      }
       cartelAlto = { m: winners.length, k, ph };
       const dy = arriba / 2 - 18 * k;
       const bgp = new Graphics()
@@ -1163,7 +1195,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       };
       nombreListo = () => !!fondoGanador() && nameTexts.every((tx) => {
         const m = tx.getGlobalTransform();
-        return tx.getGlobalAlpha() > 0 && Number(tx.style.fontSize) * Math.hypot(m.c, m.d) >= letraMinima(u(), true);
+        return tx.getGlobalAlpha() > 0 && Number(tx.style.fontSize) * Math.hypot(m.c, m.d) >= letraDelCartel - 0.5;
       });
       if (A) A.superficieCartel = fondoGanador;
       if (A) A.nombres = () => nameTexts.map((tx, i) => {
@@ -1317,6 +1349,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         lastFoco = foco;
       },
       rebuild() {
+        tope = Infinity;
         build();
         // `build` leaves the plate at scale 0 (the entrance animation starts
         // there): if it was already shown, replay it to the same moment.
@@ -1355,6 +1388,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
    */
   let tagChips = new Map<number, Container>();
   let tagK = 0;
+  let tagNombres: { de: string[]; textos: string[] } | null = null;
   const tags = (names: string[], who: readonly number[], at: (i: number) => { x: number; y: number } | null, avoid: readonly { x: number; y: number; width: number; height: number }[] = []): void => {
     const k = u();
     if (k !== tagK) {
@@ -1371,7 +1405,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       let c = tagChips.get(i);
       if (!c) {
         // Sin el 0,9 de antes en el celular: con él la letra quedaba en 15 px, debajo de la regla (docs/marca.md, "La letra").
-        c = chip(names[i] ?? "", 1);
+        if (tagNombres?.de !== names) tagNombres = { de: names, textos: nombresDelJuego(names) };
+        c = chip(tagNombres.textos[i] ?? "", 1, names[i] ?? "");
         tagChips.set(i, c);
         tagLayer.addChild(c);
       }

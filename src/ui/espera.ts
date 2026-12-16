@@ -10,7 +10,8 @@ import { enEnsayo, sinGrabar } from "../ensayo-modo";
 import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos";
 import { rechazarGrande } from "./vista-grande";
 import { soltarPantallaCompleta } from "./pantalla-completa";
-import { etiquetasSonDePersonas, nombreDelEquipo, paraMostrar } from "../equipos/etiquetas";
+import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
+import { formasDeNombres } from "../games/formas-de-nombre";
 import { hayModoOficial, network } from "../stellar/config";
 import { atencionPrendida } from "../estilos-atencion";
 import { presentarTeaser } from "./games-teaser";
@@ -117,20 +118,23 @@ function vueltas(fila: number): number {
 
 /**
  * Los nombres en una, dos o tres cintas, según cuántos sean. Con equipos con cupón la lista sellada son cuentas: en la
- * cinta va el nombre de cada equipo, como en el show (`paraMostrar`), no la cuenta de 56 letras.
+ * cinta va el nombre de cada equipo, como en el show (`paraMostrar`), no la cuenta de 56 letras. Cada persona va con su
+ * nombre y su primer apellido, la misma forma con la que va a jugar.
  */
 export function cintas(lista: readonly string[]): string {
   const names = paraMostrar(lista);
+  const equipos = new Set(nombresDeLosEquipos());
+  const formas = formasDeNombres(names, (nm) => equipos.has(nm)).map((f, i) => ({ entero: names[i] as string, corto: f.apellido }));
   const filas = names.length <= 12 ? 1 : names.length <= 60 ? 2 : 3;
   const por = Math.ceil(names.length / filas);
   let html = "";
   for (let f = 0; f < filas; f++) {
-    const fila = names.slice(f * por, (f + 1) * por);
+    const fila = formas.slice(f * por, (f + 1) * por);
     if (!fila.length) continue;
     const una = Array.from({ length: vueltas(fila.length) }, () => fila).flat();
     // Dos copias seguidas: la cinta corre media vuelta y empieza de nuevo sin salto.
     // Cada nombre con su cara: la sala se busca en la cinta (el dibujo es el de toda la herramienta).
-    const chips = [...una, ...una].map((n) => `<span><img src="${avatar(n, 56)}" alt="" />${esc(n)}</span>`).join("");
+    const chips = [...una, ...una].map((n) => `<span><img src="${avatar(n.entero, 56)}" alt="" />${esc(n.corto)}</span>`).join("");
     const dur = Math.max(22, una.length * 2.2);
     html += `<div class="espera-cinta${f % 2 ? " al-reves" : ""}" style="--dur:${dur.toFixed(1)}s" aria-hidden="true">${chips}</div>`;
   }

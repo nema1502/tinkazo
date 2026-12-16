@@ -1,3 +1,4 @@
+import { nombresDelJuego } from "../../nombres";
 import type { LineaGuion } from "./tipos";
 
 /**
@@ -101,7 +102,9 @@ export function crearGuion<K>(lineas: readonly LineaGuion<K>[]): Guion<K> {
 /**
  * Lo que dice el relator, para un niño (regla 10): seis palabras o menos, un
  * nombre por línea y ningún número (los números van en el marcador). El ritmo
- * lo llevan el cuerpo y el sonido, no la voz.
+ * lo llevan el cuerpo y el sonido, no la voz. El nombre de una persona cuenta como
+ * dos palabras, aunque su apellido tenga más («Juan de la Vega») o lleve un número
+ * que la separa de otra: lo que se mide es la frase.
  */
 export const REGLA_NINO = { palabras: 6, nombres: 1 } as const;
 
@@ -110,10 +113,17 @@ export const palabrasDe = (texto: string): number => texto.trim().split(/\s+/).f
 /** Lo que una frase rompe de la regla del niño. Vacío si cumple. */
 export function problemasDeLinea(texto: string, nombres: readonly string[] = []): string[] {
   const p: string[] = [];
-  const palabras = palabrasDe(texto);
+  const citados = new Set<string>();
+  let frase = texto;
+  // El más largo primero: «Elena Condori 2» no nombra también a Elena Condori.
+  for (const n of [...new Set(nombres.map((x) => x.trim()).filter(Boolean))].sort((a, b) => b.length - a.length)) {
+    if (!frase.includes(n)) continue;
+    citados.add(n);
+    frase = frase.replaceAll(n, palabrasDe(n) > 1 ? "\u2022 \u2022" : "\u2022");
+  }
+  const palabras = palabrasDe(frase);
   if (palabras > REGLA_NINO.palabras) p.push(`«${texto}» tiene ${palabras} palabras: el máximo son ${REGLA_NINO.palabras}`);
-  if (/\d/.test(texto)) p.push(`«${texto}» trae números: van en el marcador`);
-  const citados = new Set(nombres.filter((n) => n.trim() !== "" && texto.includes(n)));
+  if (/\d/.test(frase)) p.push(`«${texto}» trae números: van en el marcador`);
   if (citados.size > REGLA_NINO.nombres) p.push(`«${texto}» nombra a ${citados.size} personas: una por línea`);
   return p;
 }
@@ -130,6 +140,8 @@ export interface ReporteGuion {
 /** Revisa un guion armado: fuera de rango, sin texto y huecos largos. Para las pruebas de cada juego. */
 export function validarGuion<K>(lineas: readonly LineaGuion<K>[], duracion: number, o: { nino?: boolean; nombres?: readonly string[] } = {}): ReporteGuion {
   const problemas: string[] = [];
+  // El relator llama a cada uno como va en el juego, y entero cuando gana.
+  const citables = o.nino ? [...(o.nombres ?? []), ...nombresDelJuego(o.nombres ?? [])] : [];
   const tiempos: number[] = [];
   lineas.forEach((l, i) => {
     if (!Number.isFinite(l.t) || l.t < 0) problemas.push(`la línea ${i} tiene un tiempo inválido (${l.t})`);
@@ -137,7 +149,7 @@ export function validarGuion<K>(lineas: readonly LineaGuion<K>[], duracion: numb
     if (l.texto !== undefined) {
       const texto = typeof l.texto === "function" ? l.texto() : l.texto;
       if (!texto.trim()) problemas.push(`la línea ${i} tiene el texto vacío`);
-      else if (o.nino) problemas.push(...problemasDeLinea(texto, o.nombres));
+      else if (o.nino) problemas.push(...problemasDeLinea(texto, citables));
       if (Number.isFinite(l.t)) tiempos.push(l.t);
     }
     if (l.texto === undefined && !l.hacer) problemas.push(`la línea ${i} no dice ni hace nada`);

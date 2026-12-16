@@ -1,42 +1,31 @@
 /**
- * Los nombres que se completan.
+ * Los nombres dentro de un juego: qué forma va y cómo entra en su lugar.
  *
- * En un pelotón de treinta no hay lugar para treinta nombres enteros: cada
- * persona sale con su emblema y su inicial, y el nombre se va completando a
- * medida que queda menos gente. Los que siguen suben de nivel **todos a la
- * vez**, por cuántos quedan y nunca por quién: si uno se completara antes que
- * los demás, la sala adivinaría al ganador (auditor de delatores).
+ * Las formas las arma `formas-de-nombre.ts`, la única función que acorta un nombre. Acá se numeran por nivel, de menos a más,
+ * y se elige uno **para todos a la vez**: por cuántos quedan y por el lugar que hay, nunca por quién. Si uno se completara antes
+ * que los demás, la sala adivinaría al ganador (auditor de delatores).
  *
- * Los cuatro niveles, de menos a más nombre:
- *
- * 1. la inicial ("M")
- * 2. el nombre de pila ("María")
- * 3. el nombre y la inicial del último apellido ("María Q.")
- * 4. el nombre entero ("María Quispe")
+ * 1. la inicial con el emblema ("M"): no es otra forma del nombre, es lo que va cuando no entra ninguna
+ * 2. el nombre y la inicial del primer apellido ("María G.")
+ * 3. el nombre y el primer apellido ("María Gutiérrez"), la forma de siempre
+ * 4. el nombre entero ("María Fernanda Gutiérrez Villarroel"), que se guarda para quien gana
  *
  * Reglas que no se rompen:
  *
- * - **Un nombre nunca se corta a la mitad** ni termina en "…". Si no entra
- *   en una línea, se achica la letra o se parte en dos líneas, en un espacio
- *   (o después de un guion o un guion bajo). `shorten()` de `overlay.ts` corta
- *   por el medio y no se usa acá.
- * - **Dos personas con el mismo texto a la vez suben de nivel** hasta
- *   distinguirse ("María Q." y "María M."); los nombres repetidos tienen un
- *   ordinal ("Juan Pérez (2)"). En el nivel 1 la inicial se repite y
- *   no pasa nada: ahí las separa el emblema.
- * - Nada de esto depende de quién gana ni usa el azar: sale solo de los
- *   nombres y de cuántos quedan. Puro, sin DOM, para probarlo en Node.
+ * - **Un nombre nunca se corta a la mitad** ni termina en "…". Si no entra en una línea, se achica la letra o se parte en dos
+ *   líneas, en un espacio (o después de un guion o un guion bajo).
+ * - **Dos personas no se leen igual** en los niveles 2 y 3: vienen separadas de la lista entera. En el nivel 1 la inicial se
+ *   repite y no pasa nada: ahí las separa el emblema.
+ * - Nada de esto depende de quién gana ni usa el azar. Puro, sin DOM, para probarlo en Node.
  */
 
+import { formasDeNombres } from "./formas-de-nombre";
 import { esNombreEntero } from "./nombres-enteros";
 
 export type Nivel = 1 | 2 | 3 | 4;
 
 /** Una letra o un número: lo que cuenta como "empieza con". */
 const LETRA = /[\p{L}\p{N}]/u;
-/** Una letra de verdad: una palabra sin ninguna (un número, un emoji) no es un apellido. */
-const SOLO_LETRA = /\p{L}/u;
-
 const segmentador = new Intl.Segmenter("es", { granularity: "grapheme" });
 
 /** Los caracteres tal como los ve una persona: una "ñ" con tilde combinada o un emoji con modificadores son uno solo. */
@@ -61,82 +50,14 @@ export function inicialDe(nombre: string): string {
   return g ? g.toLocaleUpperCase("es") : "?";
 }
 
-/** Las cuatro formas de un nombre, del nivel 1 al 4. */
-export type Formas = readonly [string, string, string, string];
-
 /**
- * Las cuatro formas de un nombre. Cada una corta por palabras: nunca por el
- * medio de una. Un nombre de una sola palabra tiene la misma forma en varios
- * niveles, y el texto simplemente no cambia.
+ * Lo que se escribe de una persona en cada nivel, del 1 al 4, y al final el nombre y la inicial sin separar de otra persona:
+ * solo para `nombreEnCaja`, donde a cada uno lo separa su emblema.
  */
-export function formasDe(nombre: string): Formas {
-  const p = partesDe(nombre);
-  if (!p) return ["?", "?", "?", "?"];
-  // El nombre de un equipo no tiene nombre de pila ni apellido: entero en todos los niveles menos el de la inicial.
-  if (esNombreEntero(nombre)) return [inicialDe(nombre), p.completo, p.completo, p.completo];
-  const conApellido = p.ultima ? `${p.pila} ${inicialDe(p.ultima)}.` : p.pila;
-  return [inicialDe(nombre), p.pila, conApellido, p.completo];
-}
+export type Formas = readonly [string, string, string, string, string];
 
-/** Las piezas de un nombre con las que se arman sus formas. */
-interface Partes {
-  /** El nombre de pila: hasta la primera palabra que tenga una letra. */
-  pila: string;
-  /** La última palabra que tenga una letra después del nombre de pila (el último apellido), si hay. */
-  ultima: string | undefined;
-  /** Lo que viene después del último apellido (un "3" suelto, un emoji): vacío si no hay nada. */
-  resto: string;
-  completo: string;
-}
-
-function partesDe(nombre: string): Partes | null {
-  const ws = palabras(nombre);
-  if (!ws.length) return null;
-  const completo = ws.join(" ");
-  // El nombre de pila: hasta la primera palabra que tenga una letra (un "🌸"
-  // suelto delante se queda con ella).
-  let iPila = ws.findIndex((w) => LETRA.test(w));
-  if (iPila < 0) iPila = ws.length - 1;
-  const pila = ws.slice(0, iPila + 1).join(" ");
-  // Con apellido: la inicial de la última palabra que tenga una letra (un "2" suelto,
-  // el ordinal de un nombre repetido, no es un apellido), si no es la del nombre.
-  let iUlt = ws.length - 1;
-  while (iUlt > iPila && !SOLO_LETRA.test(ws[iUlt] as string)) iUlt--;
-  const ultima = iUlt > iPila ? ws[iUlt] : undefined;
-  return { pila, ultima, resto: ws.slice((ultima ? iUlt : iPila) + 1).join(" "), completo };
-}
-
-const clave = (s: string): string => s.normalize("NFC").toLocaleLowerCase("es").replace(/\s+/gu, " ").trim();
-
-/** Las letras del apellido desde la primera que es letra o número ("(Mamani)" empieza en la "M"). */
-function letrasDe(palabra: string): string[] {
-  const gs = grafemas(palabra);
-  const i = gs.findIndex((g) => LETRA.test(g));
-  return i < 0 ? gs : gs.slice(i);
-}
-
-/**
- * El nivel 3 de un nombre en el `paso` que hace falta para no confundirlo con otro. El paso 0 es el de siempre
- * ("Elena C."); cada paso agrega algo que distingue y nunca saca nada:
- *
- * 1. lo que viene después del apellido ("Elena C. 3")
- * 2. las dos primeras letras del apellido ("Elena Co. 3"), después tres, y así
- * 3. el apellido entero ("Elena Condori 3")
- * 4. el nombre entero (con segundos apellidos y todo), que ya no se puede confundir con otro
- */
-function conApellidoEn(p: Partes, paso: number): string {
-  if (!p.ultima) return paso === 0 ? p.pila : p.completo;
-  const resto = p.resto ? ` ${p.resto}` : "";
-  if (paso === 0) return `${p.pila} ${inicialDe(p.ultima)}.`;
-  if (paso === 1) return `${p.pila} ${inicialDe(p.ultima)}.${resto}`;
-  const gs = letrasDe(p.ultima);
-  if (paso < gs.length) return `${p.pila} ${((gs[0] as string).toLocaleUpperCase("es") + gs.slice(1, paso).join(""))}.${resto}`;
-  if (paso === gs.length) return `${p.pila} ${p.ultima}${resto}`;
-  return p.completo;
-}
-
-/** El último paso de `conApellidoEn`: el nombre entero. */
-const pasoFinal = (p: Partes): number => (p.ultima ? Math.max(2, letrasDe(p.ultima).length + 1) : 1);
+/** Las formas de un nombre suelto, sin una lista con la que pueda confundirse. */
+export const formasDe = (nombre: string): Formas => planNombres([nombre]).formas[0] as Formas;
 
 export interface PlanNombres {
   n: number;
@@ -144,84 +65,22 @@ export interface PlanNombres {
   inicial: string[];
   /** `formas[i][nivel - 1]`: lo que se escribe de la persona `i` en cada nivel. */
   formas: Formas[];
-  /** Cuántos hay con el mismo nombre, hasta él, contando desde 1 (1 si es único). */
-  ordinal: number[];
 }
 
-/**
- * El paso del nivel 3 de cada nombre distinto de la lista que tuvo que subir; los que no aparecen quedan en el 0,
- * el de siempre ("Elena C."). Sube cuando otra persona con otro nombre lo escribiría igual ("Elena Condori" y
- * "Elena Condori 3", "María Pérez" y "María Paz"): los que chocan suben juntos de paso (`conApellidoEn`) hasta
- * distinguirse. Una lista sin choques queda exactamente como estaba.
- */
-function pasosDistinguidos(partes: ReadonlyMap<string, Partes>): Map<string, number> {
-  const pasos = new Map<string, number>([...partes.keys()].map((k) => [k, 0]));
-  const texto = (k: string): string => conApellidoEn(partes.get(k) as Partes, pasos.get(k) as number);
-  // Cada vuelta sube un paso a todos los que chocan; el último paso (el nombre entero) no choca nunca, así que termina.
-  for (;;) {
-    const grupos = new Map<string, string[]>();
-    for (const k of partes.keys()) {
-      // «Luis Paz» y «Luis Paz.» se leen igual: el punto no los distingue.
-      const t = clave(texto(k)).replace(/\./gu, "");
-      grupos.set(t, [...(grupos.get(t) ?? []), k]);
-    }
-    let subio = false;
-    for (const ks of grupos.values()) {
-      if (ks.length < 2) continue;
-      for (const k of ks) {
-        const p = pasos.get(k) as number;
-        if (p < pasoFinal(partes.get(k) as Partes)) {
-          pasos.set(k, p + 1);
-          subio = true;
-        }
-      }
-    }
-    if (!subio) break;
-  }
-  return new Map([...pasos].filter(([, p]) => p > 0));
-}
-
-/**
- * Arma las formas de toda la lista. Los nombres repetidos reciben un ordinal
- * en los niveles 3 y 4, en el orden de la lista: "Juan Pérez" y "Juan Pérez
- * (2)". El ordinal no depende de quién gana, solo de dónde está cada nombre.
- * Dos nombres distintos que en el nivel 3 se escribirían igual ("Elena C."
- * para "Elena Condori" y "Elena Condori 3") se distinguen ahí mismo.
- */
+/** Las formas de toda la lista, con los que se leerían igual ya separados. El nombre de un equipo va entero en todas. */
 export function planNombres(nombres: readonly string[]): PlanNombres {
-  const vistos = new Map<string, number>();
-  const total = new Map<string, number>();
-  const partes = new Map<string, Partes>();
-  for (const nm of nombres) {
-    const k = clave(nm);
-    total.set(k, (total.get(k) ?? 0) + 1);
-    const p = partesDe(nm);
-    if (p && !partes.has(k) && !esNombreEntero(nm)) partes.set(k, p);
-  }
-  const pasos = pasosDistinguidos(partes);
-  const ordinal: number[] = [];
-  const formas: Formas[] = nombres.map((nm) => {
-    const k = clave(nm);
-    const o = (vistos.get(k) ?? 0) + 1;
-    vistos.set(k, o);
-    ordinal.push(o);
-    const base = formasDe(nm);
-    const paso = pasos.get(k) ?? 0;
-    const propias = paso > 0 ? partesDe(nm) : null;
-    const f: Formas = propias ? [base[0], base[1], conApellidoEn(propias, paso), base[3]] : base;
-    if ((total.get(k) ?? 1) <= 1 || o === 1) return f;
-    return [f[0], f[1], `${f[2]} (${o})`, `${f[3]} (${o})`] as const;
-  });
-  return { n: nombres.length, inicial: formas.map((f) => f[0]), formas, ordinal };
+  const formas = formasDeNombres(nombres, esNombreEntero).map((f, i): Formas => [inicialDe(nombres[i] as string), f.inicial || "?", f.apellido || "?", f.entero || "?", f.conEmblema || "?"]);
+  return { n: nombres.length, inicial: formas.map((f) => f[0]), formas };
 }
 
+/** Cómo se llama cada persona de la lista en el juego y en el relator: el nombre y el primer apellido. */
+export const nombresDelJuego = (nombres: readonly string[]): string[] => planNombres(nombres).formas.map((f) => f[2]);
+
 /**
- * El nivel que le toca a un pelotón de `quedan` personas, solo por cantidad:
- * hasta 8, el nombre entero; hasta 12, nombre e inicial; hasta 20, el nombre
- * de pila; con más, la inicial. No baja nunca cuando queda menos gente.
+ * El nivel que le toca a un pelotón de `quedan` personas, solo por cantidad: hasta 12, el nombre y el primer apellido; hasta
+ * 20, el nombre y la inicial; con más, el emblema. No baja nunca cuando queda menos gente. El entero es de quien gana.
  */
 export function nivelPorCantidad(quedan: number): Nivel {
-  if (quedan <= 8) return 4;
   if (quedan <= 12) return 3;
   if (quedan <= 20) return 2;
   return 1;
@@ -235,11 +94,11 @@ export function nivelPorCantidad(quedan: number): Nivel {
  * parte en dos líneas, ver `ajustar`).
  *
  * `ancho(nivel)` devuelve la mediana de lo que mide el texto de ese nivel, en
- * las mismas unidades que `lugar`. Devuelve al menos 1.
+ * las mismas unidades que `lugar`. Devuelve al menos 1 y nunca el 4, que es de quien gana.
  */
 export function nivelQueCabe(lugar: number, ancho: (nivel: Nivel) => number): Nivel {
   let mejor: Nivel = 1;
-  for (const n of [2, 3, 4] as const) if (ancho(n) <= lugar) mejor = n;
+  for (const n of [2, 3] as const) if (ancho(n) <= lugar) mejor = n;
   return mejor;
 }
 
@@ -248,37 +107,6 @@ export function nivelBase(quedan: number, lugar: number, ancho: (nivel: Nivel) =
   const a = nivelPorCantidad(quedan);
   const b = nivelQueCabe(lugar, ancho);
   return (a < b ? a : b) as Nivel;
-}
-
-/**
- * El nivel de cada uno de los que siguen (`vivos`, índices de la lista), todos
- * en `base` salvo los que comparten texto: esos suben de a un nivel, juntos,
- * hasta que se distinguen o llegan al 4. En el nivel 1 no se separa a nadie
- * (la inicial se repite y el emblema los distingue).
- */
-export function nivelesDe(plan: PlanNombres, vivos: readonly number[], base: Nivel): Nivel[] {
-  const niv: Nivel[] = vivos.map(() => base);
-  for (let vuelta = 0; vuelta < 3; vuelta++) {
-    const grupos = new Map<string, number[]>();
-    vivos.forEach((p, k) => {
-      const nv = niv[k] as Nivel;
-      if (nv < 2) return;
-      const txt = clave((plan.formas[p] as Formas)[nv - 1] as string);
-      grupos.set(`${nv}|${txt}`, [...(grupos.get(`${nv}|${txt}`) ?? []), k]);
-    });
-    let subio = false;
-    for (const ks of grupos.values()) {
-      if (ks.length < 2) continue;
-      for (const k of ks) {
-        if ((niv[k] as Nivel) < 4) {
-          niv[k] = ((niv[k] as number) + 1) as Nivel;
-          subio = true;
-        }
-      }
-    }
-    if (!subio) break;
-  }
-  return niv;
 }
 
 /* ================================================== sílabas */
@@ -340,6 +168,46 @@ export function silabas(palabra: string): string[] {
 
 /* ================================================== entrar en una caja */
 
+/**
+ * El nivel de todos en una caja de `ancho`, con la letra normal (`medir`) o achicada hasta `piso`: la forma más larga que le
+ * entra al nombre típico de la lista (en el 2, sin lo que separa a los que chocan: ver `formasDesde`). Todos llevan ese nivel, y al que tiene un nombre larguísimo lo acomoda `nombreEnCaja`.
+ */
+export const nivelDeTodos = (formas: readonly Formas[], ancho: number, medir: (s: string) => number, piso = 1): Nivel =>
+  nivelQueCabe(ancho / piso, (nv) => mediana(formas.map((f) => medir((nv === 2 ? f[4] : f[nv - 1]) as string))));
+
+/**
+ * Lo que se prueba para uno que no entra en el nivel de todos, en orden: su forma en cada nivel de ahí para abajo, el nombre y la
+ * inicial aunque choque con otro (lo separa su emblema) y la inicial sola.
+ */
+export const formasDesde = (f: Formas, nivel: Nivel): string[] => [...new Set([...f.slice(1, nivel).reverse(), ...(nivel > 1 ? [f[4]] : []), f[0]])];
+
+/** Si de un nombre quedó la letra suelta: sola no dice de quién es, y va con la cara (o en su lugar, la cara). */
+export const soloLetra = (f: Formas, texto: string): boolean => texto === f[0] && f[4] !== f[0];
+
+/**
+ * Si lo que quedó de un nombre no alcanza para saber de quién es: la letra suelta, o «María G.» cuando en la lista hay otra
+ * (`formasDesde` la prueba al final). Donde pasa, va con la cara al lado, que es lo que los separa.
+ */
+export const pideCara = (f: Formas, texto: string): boolean => soloLetra(f, texto) || (texto === f[4] && !f.slice(1, 4).includes(texto));
+
+/**
+ * Un nombre en su caja, en el nivel de todos: entero en un renglón, achicado hasta `piso` o, con `renglones` 2, en dos. Solo si
+ * no entra de ninguna de esas maneras baja él al nivel que sigue; si al 2 le sobra el apellido que lo separa de otro, va sin él,
+ * y lo último es la inicial sola. Esas dos, con su emblema al lado.
+ */
+export function nombreEnCaja(f: Formas, nivel: Nivel, ancho: number, medir: (s: string) => number, piso = 1, renglones: 1 | 2 = 1): { texto: string; escala: number } {
+  for (const s of formasDesde(f, nivel)) {
+    const w = medir(s);
+    if (w <= ancho) return { texto: s, escala: 1 };
+    if (ancho / w >= Math.max(piso, 0.85)) return { texto: s, escala: ancho / w };
+    if (renglones === 2) {
+      const a = ajustar(s, ancho, medir, piso);
+      if (!a.partida && a.escala >= piso - 1e-6) return { texto: a.lineas.join("\n"), escala: a.escala };
+    } else if (ancho / w >= piso) return { texto: s, escala: ancho / w };
+  }
+  return { texto: f[0], escala: Math.min(1, ancho / Math.max(1, medir(f[0]))) };
+}
+
 export interface Ajuste {
   /** Una o dos líneas, nunca cortadas por el medio de una palabra. */
   lineas: string[];
@@ -348,6 +216,13 @@ export interface Ajuste {
   /** Si hubo que bajar de la escala mínima y partir en el medio (una sola palabra que no entra de ninguna forma). */
   partida: boolean;
 }
+
+/** Lo que no puede quedar al final de un renglón: «María de / la Vega» se lee mal, «María / de la Vega» no. Ni el número de un premio. */
+const CUELGA = /(?<=^| )(de|del|la|las|los|el|y|e|da|do|dos|das|van|von|der|san|santa|and|of|the|\d+\.) /giu;
+const PEGADO = "\u00a0";
+/** El texto con esas palabras pegadas a la que sigue, con un espacio que no se parte; y al revés. */
+const pegar = (t: string): string => t.replace(CUELGA, `$1${PEGADO}`);
+const soltar = (t: string): string => t.replaceAll(PEGADO, " ");
 
 /**
  * Dónde puede partirse un texto: en los espacios, y después de un guion o un
@@ -385,10 +260,11 @@ function cortes(texto: string): number[] {
 export function ajustar(texto: string, ancho: number, medir: (s: string) => number, minimo = 0.7): Ajuste {
   const t = texto.normalize("NFC").replace(/\s+/gu, " ").trim();
   const w = medir(t);
+  const junto = pegar(t);
   if (w <= ancho) return { lineas: [t], escala: 1, partida: false };
   const mejorPartida = (): { lineas: string[]; w: number } | null => {
     let mejor: { lineas: string[]; w: number } | null = null;
-    for (const c of cortes(t)) {
+    for (const c of cortes(junto)) {
       const a = t.slice(0, c).trimEnd();
       const b = t.slice(c).trimStart();
       if (!a || !b) continue;
@@ -492,7 +368,8 @@ export function envolverConAviso(
   // Trozos: cada palabra se parte después de un guion o de un guion bajo ("Maximiliano_", "Alexander_"); el primer trozo de
   // cada palabra, menos la primera, va después de un espacio.
   const trozos: { s: string; espacio: boolean }[] = [];
-  t.split(" ").forEach((p, i) => {
+  const palabrasJuntas = pegar(t).split(" ").flatMap((p) => (p.includes(PEGADO) && medir(soltar(p)) > ancho ? p.split(PEGADO) : [soltar(p)]));
+  palabrasJuntas.forEach((p, i) => {
     (p.match(/[^_-]*[_-]|[^_-]+/gu) ?? [p]).forEach((trozo, j) => trozos.push({ s: trozo, espacio: i > 0 && j === 0 }));
   });
   const lineas: string[] = [];
@@ -535,6 +412,21 @@ export function envolverConAviso(
   return { lineas, partioPalabra };
 }
 
+/** Los mismos renglones, lo más parejos que se pueda: ninguno queda con una palabra suelta si no hace falta. */
+function parejos(t: string, ancho: number, medir: (s: string) => number, lineas: string[]): string[] {
+  if (lineas.length < 2) return lineas;
+  let mejor = lineas, lo = 0, hi = ancho;
+  for (let v = 0; v < 12; v++) {
+    const medio = (lo + hi) / 2;
+    const r = envolverConAviso(t, medio, medir);
+    if (r.lineas.length <= lineas.length && !r.partioPalabra) {
+      mejor = r.lineas;
+      hi = medio;
+    } else lo = medio;
+  }
+  return mejor;
+}
+
 /**
  * Como `ajustar`, para un cartel que puede crecer hacia abajo (el de quien gana): el nombre entero en los renglones que
  * hagan falta, a la letra más grande que se pueda y **nunca bajo `piso`** (la regla de la sala: `letraMinima / talla`).
@@ -554,7 +446,7 @@ export function ajustarEnRenglones(texto: string, ancho: number, medir: (s: stri
   for (const [e0, maximo] of orden) {
     const e = Math.min(1, Math.max(p, e0));
     const { lineas, partioPalabra } = envolverConAviso(t, ancho / e, medir);
-    if (lineas.length <= maximo && !partioPalabra) return { lineas, escala: e, partida: false };
+    if (lineas.length <= maximo && !partioPalabra) return { lineas: parejos(t, ancho / e, medir, lineas), escala: e, partida: false };
   }
   // Una palabra no entra ni a la escala del piso: se parte al piso, por sílaba y con guion («Maxi- / miliano Paz»), nunca a
   // mitad de sílaba ni a una letra más grande que la regla (`partida: true`, para que quien llama pruebe otra forma si puede).
@@ -582,21 +474,6 @@ export function acomodarGanador(
     if (alto.escala > lateral.escala + 1e-6 || (lateral.partida && !alto.partida)) return { caraArriba: true, ajuste: alto };
   }
   return { caraArriba: false, ajuste: lateral };
-}
-
-/**
- * La forma más larga de un nombre que entra en `ancho` **sin achicar la letra** (regla de letra, 26 de octubre de
- * 2026): el nombre entero, "María Q.", el de pila y, si ni eso, la inicial. Donde el nombre no entra a la letra de
- * la regla (un celular, un gajo angosto), un juego muestra menos del nombre y no un nombre chico. Cada forma corta
- * por palabras, nunca por el medio de una (`formasDe`). `medir(s)` es el ancho del texto a la letra que se va a dibujar.
- */
-export function formaQueEntra(nombre: string, ancho: number, medir: (s: string) => number): string {
-  const f = formasDe(nombre);
-  for (const nivel of [3, 2, 1] as const) {
-    const forma = f[nivel];
-    if (medir(forma) <= ancho) return forma;
-  }
-  return f[0];
 }
 
 /** La mediana de una lista de números: 0 si está vacía. */

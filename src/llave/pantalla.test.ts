@@ -56,6 +56,20 @@ describe("el código de lo que falló", () => {
     await vi.waitFor(() => expect(linea.hasAttribute("data-codigo-de-error")).toBe(false));
     m.cerrar();
   });
+
+  it("los sorteos gratis que no se pudieron dar llevan el suyo en la línea de estado, y los que son una regla no", async () => {
+    const { CODIGO_DEL_AVISO } = await import("./vista");
+    const { codigoDeLaClave } = await import("../../workers/enlaces/src/errores");
+    expect(CODIGO_DEL_AVISO).toEqual({ error: "LLAVE-08" });
+    expect(codigoDeLaClave("llRegaloError")).toBe("LLAVE-08");
+    const m = await abrir();
+    const estado = m.raiz.querySelector(".cl-estado") as HTMLElement;
+    m.pintar({ p: "fallo", fallo: "F8", repetido: false, regalo: "error" });
+    await vi.waitFor(() => expect(estado.getAttribute("data-codigo-de-error")).toBe("Código LLAVE 08"));
+    m.pintar({ p: "fallo", fallo: "F8", repetido: false, regalo: "lleno" });
+    await vi.waitFor(() => expect(estado.hasAttribute("data-codigo-de-error")).toBe(false));
+    m.cerrar();
+  });
 });
 
 describe("el idioma en la parte del aparato", () => {

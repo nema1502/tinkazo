@@ -35,4 +35,10 @@ describe("la cinta de la espera", () => {
     expect(html).toContain("Los Cóndores");
     expect(html).toContain("Carla");
   });
+
+  it("cada persona va con su nombre y su primer apellido, como va a jugar, y con la cara de su nombre entero", () => {
+    const html = cintas(["María Fernanda Gutiérrez Villarroel", "María Elena Gutiérrez Peredo", "Juan Quispe Mamani"]);
+    for (const va of [">María Gutiérrez V.<", ">María Gutiérrez P.<", ">Juan Quispe<"]) expect(html).toContain(va);
+    expect(html).not.toContain("Fernanda");
+  });
 });

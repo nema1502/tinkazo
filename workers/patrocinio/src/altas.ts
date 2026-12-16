@@ -16,7 +16,7 @@ import { StrKey } from "@stellar/stellar-sdk/base";
 import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia } from "./config";
 import { MAX_SORTEOS_POR_CUPON, normalizar } from "./cupon-codigo";
 import { type Cupos, type Sql, entre, texto } from "./cupos";
-import { CAMINO_SIN_CORREO, ponerAlDia } from "./llave/conciliacion";
+import { CAMINO_SIN_CORREO, empezoConLaLlave, ponerAlDia } from "./llave/conciliacion";
 
 export { ALFABETO, LARGO_CUPON, MAX_SORTEOS_POR_CUPON, mostrar, normalizar } from "./cupon-codigo";
 
@@ -103,7 +103,8 @@ export type Canje =
  * Por qué no se dio el regalo de bienvenida aunque la cuenta quedó activada: un freno puesto a mano, el piso, el margen del
  * regalo por encima del piso o Pollar sin saldo. `sin-alta`: una renovación del gratis por mes sin un alta donde ponerla (ni la
  * suya, ni la de su cuenta, ni la que recibió su primer regalo): la renovación nunca crea un alta. `otro-camino`: el correo de
- * la persona ya tuvo su regalo por la llave de quien organiza, o con otra cuenta (`regalos_unicos`).
+ * la persona ya tuvo su regalo por la llave de quien organiza, o con otra cuenta (`regalos_unicos`), o es una renovación de
+ * quien empezó con la llave, que los renueva solo por ella.
  */
 export type CausaRegalo = "cerrado" | "dia" | "hora" | "conexion" | "mes" | "piso" | "margen" | "creditos" | "sin-alta" | "otro-camino";
 
@@ -288,6 +289,9 @@ export class Altas {
    * se pierde ni espera por la ficha. Sin correo que leer (`sin-correo`), sale sin huella y deja su fila de marca. En los tres,
    * la cuenta de los regalos sin conciliar queda al día en la misma transacción (`ponerAlDia`). Una renovación no mira nada de
    * esto. Sin `correo`, como siempre.
+   *
+   * Con `conLlave` (la llave prendida), una renovación de quien empezó con la llave y recibió acá uno de más sale `lleno` con la
+   * causa `otro-camino`: los de cada mes salen por un solo camino, el de la llave (`renuevaConLaLlave`).
    */
   darBienvenida(
     p: {
@@ -300,6 +304,7 @@ export class Altas {
       activar: () => boolean;
       regalar: (c: { renovado: boolean }) => CausaRegalo | null;
       correo?: CorreoDelRegalo;
+      conLlave?: boolean;
     },
     ahora: number,
   ): Bienvenida {
@@ -346,7 +351,8 @@ export class Altas {
       // El primer regalo es uno por correo entre los dos caminos: con la huella de un correo que ya lo tuvo, no se da.
       const correo = renovado ? undefined : p.correo;
       const huella = typeof correo === "object" ? correo.huella : null;
-      const causa: CausaRegalo | null = huella !== null && this.huellaDeOtro(huella, usuario) ? "otro-camino" : p.regalar({ renovado });
+      const porElOtro = renovado ? p.conLlave === true && this.renuevaConLaLlave(usuario) : huella !== null && this.huellaDeOtro(huella, usuario);
+      const causa: CausaRegalo | null = porElOtro ? "otro-camino" : p.regalar({ renovado });
       if (causa === null) {
         // A la de su cuenta (o la de su primer regalo), con esa cuenta (como el alta a mano); a la suya, sin cuenta: la pone
         // `atar`, enseguida.
@@ -377,6 +383,11 @@ export class Altas {
   huellaDeOtro(huella: string, usuario: string): boolean {
     const f = this.filas("SELECT camino, quien FROM regalos_unicos WHERE huella = ?", huella)[0];
     return f !== undefined && !(f.camino === "proveedor" && f.quien === usuario);
+  }
+
+  /** Si los gratis de cada mes de esta persona del proveedor salen solo por la llave: empezó con ella (`empezoConLaLlave`). Solo lee. */
+  renuevaConLaLlave(usuario: string): boolean {
+    return empezoConLaLlave(this.sql, usuario);
   }
 
   /** Si la persona ya recibió el regalo de bienvenida alguna vez. Solo lee. */
@@ -430,7 +441,8 @@ export class Altas {
 
   /**
    * Las renovaciones del gratis del mes de Bolivia de `ahora` (con el reloj de `instanteDelGratisMes`), entre todas las
-   * personas: cuántas se dieron (`mes:<mes>:`) y cuántos de esos sorteos se usaron. Lo que mira el tope del mes, que acota
+   * personas de los dos caminos (las de la llave llevan la misma referencia, `refDelMes`, con su persona `v1:…`): cuántas se
+   * dieron (`mes:<mes>:`) y cuántos de esos sorteos se usaron. Lo que mira el tope del mes, que acota
    * solo lo que se repite cada mes: los primeros regalos (`gratis:`) no cuentan, tienen sus frenos de siempre. Por el rango de
    * `ref` (el índice de su clave única): se leen solo las filas del mes. Solo lee.
    */

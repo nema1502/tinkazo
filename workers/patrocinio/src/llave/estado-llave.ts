@@ -14,17 +14,22 @@
  * dice que la cuenta de la renta no está). Nunca queda apagada en silencio. Sale solo con la llave prendida: apagada, el estado es
  * el de siempre (y sin las tablas de la llave, el objeto da solo `{ renta: { apagada: "tablas" } }`).
  *
+ * Con el gratis por mes prendido suma `gratisMes`: el mes, cuántas personas renovaron con la llave y cuántos de esos sorteos se
+ * usaron, cuántas entre los dos caminos (lo que cuenta el tope) y el tope.
+ *
  * Cada parte con su try/catch: una que falla sale en null y queda en la bitácora, y nunca tumba el estado entero.
  */
+import type { Config } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { Personas } from "./personas";
 import { resumenDeRenta } from "./renta";
 import { selladorasTomadas } from "./selladoras";
-import { llaveEnPausa, topeDeBolsa } from "./topes-llave";
+import { llaveEnPausa, topeDeBolsa, topeDelGratisMes } from "./topes-llave";
 
 export interface OpcionesDelEstado {
   sql: Sql;
   cupos: Cupos;
+  cfg: Pick<Config, "gratisMes" | "gratisMesTope">;
   ahora: number;
   /** Si la tabla de la renta está (`crearTablaDeRenta`): sin ella, la renta sale como `{ apagada: "tabla" }`. */
   rentaLista: boolean;
@@ -63,8 +68,10 @@ export function estadoDeLaLlave(o: OpcionesDelEstado): Record<string, unknown> {
         : Number(resumen.sinCuentaEnLaRed) > 0
           ? { ...resumen, apagada: "cuenta-inexistente" }
           : resumen;
+  const topeDelMes = topeDelGratisMes(o.cfg, ajuste);
   return {
     ...(personas ?? {}),
+    ...(topeDelMes === null ? {} : { gratisMes: parte("gratis-mes", () => new Personas(o.sql, o.cupos).resumenDelMes(topeDelMes, o.ahora)) }),
     pausa: parte("pausa", () => llaveEnPausa(ajuste)),
     gasto24h: parte("gasto", () => ({ crear: o.cupos.gastoDeBolsa("crear", o.ahora), sello: o.cupos.gastoDeBolsa("sello", o.ahora), renta: o.cupos.gastoDeBolsa("renta", o.ahora) })),
     bolsas: parte("bolsas", () => ({ crear: topeDeBolsa("crear", ajuste), sello: topeDeBolsa("sello", ajuste), renta: topeDeBolsa("renta", ajuste) })),

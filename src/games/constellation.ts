@@ -1,7 +1,8 @@
 import { T, getLang, t } from "../i18n";
 import { beep, beepFor, fanfare, note } from "../sound";
 import { paceFactor, setGameLength, type Beacon } from "../state";
-import { INK, WINNER_HOLD, chrome, clamp, ease, mount, drawWinnerPlate, shorten, winnerNames, winnersLabel } from "./overlay";
+import { INK, WINNER_HOLD, chrome, clamp, ease, mount, drawWinnerPlate, winnerNames, winnersLabel } from "./overlay";
+import { nombresDelJuego } from "./nombres";
 import { writeStory } from "./drama";
 
 /**
@@ -79,6 +80,8 @@ export function stellarConstellation(
   // La animación se centra en el primero; el cartel y el narrador cantan
   // a todos. Con tres premios sorteados, la sala tiene que oír tres nombres.
   const winnerIdx = winners[0] ?? 0;
+  /** Cómo se llama cada uno en el juego y en el relator: el nombre y el primer apellido. El entero es de quien gana. */
+  const cortos = nombresDelJuego(names);
   const st = mount(beacon, done, () => skip());
   if (!st) {
     done();
@@ -303,7 +306,7 @@ export function stellarConstellation(
       // el penúltimo salto tampoco: un cuadro después arranca el último con su
       // propia línea.
       if ((hops[hopI] as Hop).dur > 0.3 && n.idx !== winnerIdx && !(casi && hopI === CASI) && hopI !== K - 2) {
-        say(T[getLang()].cConstPass(names[n.idx] ?? ""), 0.25 + 0.4 * (hopI / K));
+        say(T[getLang()].cConstPass(cortos[n.idx] ?? ""), 0.25 + 0.4 * (hopI / K));
       }
     } else {
       beep(note(2 + Math.round(hopI * 0.4)), 0.1, "sine", 0.03);
@@ -406,7 +409,7 @@ export function stellarConstellation(
       if (casi && hopI === CASI && !saidCasi && hopT >= 0.48) {
         saidCasi = true;
         (nodes[WIN_NODE] as Node).flare = 1;
-        say(T[getLang()].cConstNear(names[winnerIdx] ?? ""), 0.6);
+        say(T[getLang()].cConstNear(cortos[winnerIdx] ?? ""), 0.6);
         beep(note(14), 0.1, "triangle", 0.045);
         setTimeout(() => beep(note(9), 0.12, "sine", 0.04), 110);
       }
@@ -751,7 +754,7 @@ export function stellarConstellation(
     if (names.length <= 4) {
       for (const q of nodes) {
         if (q.idx < 0) continue;
-        chip(names[q.idx] ?? "", q.x + q.r + 6 * k, q.y - q.r - 10 * k, 1, 1.6);
+        chip(cortos[q.idx] ?? "", q.x + q.r + 6 * k, q.y - q.r - 10 * k, 1, 1.6, false, names[q.idx]);
       }
     } else {
       for (const ch of chips) {
@@ -761,11 +764,13 @@ export function stellarConstellation(
         if (q.idx < 0) continue;
         const vivo = ch.node === enMano;
         chip(
-          names[q.idx] ?? "",
+          cortos[q.idx] ?? "",
           q.x + q.r + 6 * k,
           q.y - q.r - 10 * k,
           Math.min(1, ch.a * 3),
           vivo ? 1.7 : 1,
+          false,
+          names[q.idx],
         );
       }
     }

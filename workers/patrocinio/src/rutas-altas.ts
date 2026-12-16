@@ -85,7 +85,6 @@ import {
   AJUSTE_PAUSA,
   AJUSTE_RESERVA_REGALO,
   AJUSTES_BIENVENIDA_TOPE,
-  ANTICIPO_GRATIS_MES_MS,
   type Config,
   DIA_MS,
   type Producto,
@@ -97,9 +96,7 @@ import {
   UNIDAD_MINIMO,
   UNIDAD_PASO,
   grupoDeIp,
-  inicioDelMesQueVieneBolivia,
-  instanteDelGratisMes,
-  mesBolivia,
+  mesDelGratis,
   unidadDe,
 } from "./config";
 import { type Cupos, type FilaAlta, type Quedan } from "./cupos";
@@ -866,18 +863,8 @@ export class PuertaAltas {
       ...(conCompra ? { compraQr: this.compraQrDe(usuario, cuenta, creditos, ahora) } : {}),
       bienvenida: this.bienvenidaDe(usuario, cuenta, grupoDeIp(p.ip), creditosRegalo, ahora),
       // El mes del gratis por mes con el reloj del portero, solo prendido: el sitio no depende del reloj del aparato.
-      ...(this.d.cfg.gratisMes ? { gratisMes: this.mesDelGratis(ahora) } : {}),
+      ...(this.d.cfg.gratisMes ? { gratisMes: mesDelGratis(ahora) } : {}),
     });
-  }
-
-  /**
-   * El mes del gratis por mes para el portero (`AAAA-MM`, de Bolivia, con el mismo reloj que el regalo) y cuántos ms faltan
-   * hasta que el portero cambie de mes. El sitio guarda lo que sabe del regalo con este mes y vuelve a preguntar cuando se cumple
-   * ese plazo.
-   */
-  private mesDelGratis(ahora: number): { mes: string; faltaMs: number } {
-    const delMes = instanteDelGratisMes(ahora);
-    return { mes: mesBolivia(delMes), faltaMs: Math.max(0, inicioDelMesQueVieneBolivia(delMes) - ANTICIPO_GRATIS_MES_MS - ahora) };
   }
 
   // ---------- la bienvenida ----------
@@ -987,6 +974,8 @@ export class PuertaAltas {
     if (!this.regaloAbierto() || this.d.cupos.ajuste(AJUSTE_PAUSA) === "1") return vista("llena");
     // Una renovación sin un alta donde ir (`/gratis` daría `lleno` con `sin-alta`): no se ofrece.
     if (renovado && this.d.altas.renovacionSinAlta(usuario, cuenta)) return vista("llena");
+    // Con la llave prendida, los de cada mes de quien empezó con la llave salen solo por la llave: acá no se ofrecen.
+    if (renovado && this.d.huellaDeCorreo !== undefined && this.d.altas.renuevaConLaLlave(usuario)) return vista("llena");
     // Con la llave prendida, un primer regalo cuyo correo ya se sabe que lo tuvo por otro camino nunca va a salir: no se ofrece.
     if (!renovado && this.otroCaminoSabido(usuario, ahora)) return vista("llena");
     // Una renovación nunca crea un alta (`Altas.darBienvenida`): no suma su costo.
@@ -1141,6 +1130,7 @@ export class PuertaAltas {
         activar: () => this.pausa(creditos, cfg.creditosPorAlta, ahora, reserva) === null,
         regalar: ({ renovado }) => this.frenoDelRegalo(creditos, grupo, ahora, 0, renovado),
         ...(correo === undefined ? {} : { correo }),
+        conLlave: this.d.huellaDeCorreo !== undefined,
       },
       ahora,
     );

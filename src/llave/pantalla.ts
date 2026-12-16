@@ -17,7 +17,7 @@ import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
 import { CODIGO_DEL_FALLO } from "./fallos";
 import type { LugaresDeP0a, P0aMontada } from "./p0a";
-import { vistaDe, type Accion, type Pantalla, type Vista } from "./vista";
+import { CODIGO_DEL_AVISO, vistaDe, type Accion, type Pantalla, type Vista } from "./vista";
 
 const LLAMA =
   '<svg viewBox="-1 -3 24 28" aria-hidden="true"><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></svg>';
@@ -219,6 +219,9 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
     pintarBoton(principal, v.principal);
     pintarBoton(secundario, v.secundario);
     estado.textContent = v.estado ?? "";
+    // Los sorteos gratis que no se pudieron dar llevan su código junto a la línea de estado.
+    const codigoDelEstado = !deNuevo && p.p === "fallo" && p.fallo === "F8" && p.regalo === "error" ? CODIGO_DEL_AVISO.error : undefined;
+    if (codigoDelEstado) avisarError(codigoDelEstado, "sellar", undefined, estado);
     volver.textContent = t("clVolver");
     // Una sola salida: si la principal ya es Volver a la lista, el Volver de texto haría lo mismo y no se muestra.
     volver.hidden = v.principal?.accion === "volver-a-la-lista";

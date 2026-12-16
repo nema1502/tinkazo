@@ -9,8 +9,9 @@
  *
  * Solo funciones puras: lo que se ajustó entra por `ajuste` (la lectura de `Cupos.ajuste`).
  */
-import { AJUSTE_BIENVENIDA_CERRADA, AJUSTE_PAUSA, type Config, sorteosDelMes } from "../config";
+import { AJUSTE_BIENVENIDA_CERRADA, AJUSTE_GRATIS_MES_TOPE, AJUSTE_PAUSA, type Config, TECHO_GRATIS_MES_TOPE, sorteosDelMes } from "../config";
 import type { Bolsa, Limites } from "../cupos";
+import { topeEnCaliente } from "../pagos-uso";
 
 const XLM = 10_000_000;
 
@@ -114,6 +115,14 @@ export function regaloDeLlaveCerrado(cfg: Pick<Config, "red" | "bienvenida" | "b
   if (ajuste(AJUSTE_BIENVENIDA_CERRADA) === "1" || ajuste(AJUSTE_PAUSA) === "1") return true;
   const frenos = frenosDelRegaloDeLlave(ajuste);
   return frenos.dia < 1 || frenos.hora < 1;
+}
+
+/**
+ * Cuántas personas renuevan los gratis en un mes, entre los dos caminos juntos, o null con el gratis por mes apagado
+ * (`GRATIS_MES`): el mismo tope, el mismo ajuste en caliente y la misma cuenta que el del proveedor (`PuertaAltas.topeGratisMes`).
+ */
+export function topeDelGratisMes(cfg: Pick<Config, "gratisMes" | "gratisMesTope">, ajuste: Leer): number | null {
+  return cfg.gratisMes ? topeEnCaliente(ajuste(AJUSTE_GRATIS_MES_TOPE), cfg.gratisMesTope, TECHO_GRATIS_MES_TOPE) : null;
 }
 
 /** Cuántas creaciones de cuentas se aceptan por hora entre todas las personas. */

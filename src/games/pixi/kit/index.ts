@@ -12,7 +12,7 @@
 export { crearJuego } from "./crear";
 export { PRIORIDAD, problemasDeLinea, validarGuion } from "./guion";
 export { SABOR, POR_DEFECTO, avance, cronograma, faseEn, guardarMeta, planoEntero, planoSobre, problemasDeMomentos, resolverToma, tapaAlGanador } from "./director";
-export { compensarZoom, enFilaAparte, estaPegado, minimoPx, nivelParaLugar, nivelPorCantidad, nivelesDe, nombreDeSalida, nombreLegible, pegarAlCuerpo, planNombres, tamanoLetra, unidadDe } from "./nombres";
+export { compensarZoom, enFilaAparte, estaPegado, minimoPx, nivelParaLugar, nivelPorCantidad, nombreDeSalida, nombreLegible, pegarAlCuerpo, planNombres, tamanoLetra, unidadDe } from "./nombres";
 export { MARCAS_MAX, anchoMarcador, disposicionDeMarcas, marcadorPorSalidas, medidasMarcador, problemasDeMarcador, reservaDeMarcas, textoMarcador, type DisposicionMarcas } from "./marcador";
 export { pintarMarcas } from "./marcador-vista";
 export { lugarDe, problemasDeRespuestas } from "./respuestas";

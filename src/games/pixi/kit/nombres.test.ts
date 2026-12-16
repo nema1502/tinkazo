@@ -8,7 +8,6 @@ import {
   minimoPx,
   nivelParaLugar,
   nivelPorCantidad,
-  nivelesDe,
   nombreLegible,
   planNombres,
   separarEtiquetas,
@@ -82,25 +81,20 @@ describe("nombres: el tamaño de letra", () => {
 });
 
 describe("nombres: los niveles por cantidad", () => {
-  it("hasta 8 el nombre entero, hasta 12 con inicial, hasta 20 de pila, más la inicial", () => {
-    expect([1, 8, 9, 12, 13, 20, 21, 200].map(nivelPorCantidad)).toEqual([4, 4, 3, 3, 2, 2, 1, 1]);
+  it("hasta 12 el nombre y el apellido, hasta 20 con la inicial, con más el emblema: el entero nunca", () => {
+    expect([1, 8, 9, 12, 13, 20, 21, 200].map(nivelPorCantidad)).toEqual([3, 3, 3, 3, 2, 2, 1, 1]);
   });
 
   it("el nivel que cabe no pasa del que dice la cantidad ni del lugar que hay", () => {
     const ancho = (n: Nivel): number => [0, 10, 40, 70, 110][n] as number;
-    expect(nivelParaLugar(5, 200, ancho)).toBe(4);
-    expect(nivelParaLugar(5, 80, ancho)).toBe(3);
+    expect(nivelParaLugar(5, 200, ancho)).toBe(3);
+    expect(nivelParaLugar(5, 60, ancho)).toBe(2);
     expect(nivelParaLugar(30, 200, ancho)).toBe(1);
   });
 
-  it("todos los que siguen quedan en el mismo nivel: nunca por quién", () => {
-    const plan = planNombres(["María Quispe", "Jorge Mamani", "Lucía Flores", "Carlos Choque", "Ana Vargas"]);
-    expect(nivelesDe(plan, [0, 1, 2, 3, 4], 2)).toEqual([2, 2, 2, 2, 2]);
-  });
-
-  it("dos personas con el mismo texto suben juntas hasta distinguirse", () => {
-    const plan = planNombres(["María Quispe", "María Mamani", "Jorge Mamani"]);
-    expect(nivelesDe(plan, [0, 1, 2], 2)).toEqual([3, 3, 2]);
+  it("dos personas no comparten texto en ningún nivel salvo el del emblema", () => {
+    const plan = planNombres(["María Quispe", "María Quiroga", "Jorge Mamani"]);
+    expect(plan.formas.map((f) => f[1])).toEqual(["María Quispe", "María Quiroga", "Jorge M."]);
   });
 
   it("la mediana no cambia por un nombre larguísimo", () => {
@@ -134,7 +128,7 @@ describe("nombres: entrar en la caja sin bajar la letra", () => {
     }
   });
 
-  it("baja de nivel antes que de letra: el nombre largo pasa al de pila", () => {
+  it("baja de nivel antes que de letra: el nombre largo pasa a una forma más corta", () => {
     const r = nombreLegible(plan, 0, 4, 200, TAMANO, MINIMO, medir);
     expect(r.nivel).toBeLessThan(4);
     expect(r.px).toBeGreaterThanOrEqual(MINIMO);

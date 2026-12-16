@@ -1,5 +1,6 @@
 import { Container, Graphics } from "pixi.js";
 import { musicHold } from "../../music";
+import { nombresDelJuego } from "../nombres";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
 import type { Montaje3D, Vista3D } from "../tres/tipos";
 import { entradaVacia, type EntradaGuajojo, type PersonaG } from "../tres/guajojo-3d-mapa";
@@ -81,6 +82,8 @@ interface Escena {
   /** Los nombres de los que acaban de sentarse, grandes y pegados a donde pasó. */
   chips: Map<number, Container>;
   capaChips: Container;
+  /** Cómo se llama cada uno en las fichas: el nombre y el primer apellido. */
+  cortos: string[];
   /** La vista 3D de debajo (`src/games/tres/README.md`), o null en el 2D de siempre. */
   v3: Vista3D<EntradaGuajojo> | null;
   entrada3: EntradaGuajojo | null;
@@ -236,7 +239,7 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
     }
     const entrada3 = v3 ? previa?.entrada3 ?? entradaVacia(d.n, completa, Array.from({ length: d.n }, (_, i) => S.color(i))) : null;
     const esc: Escena = {
-      raiz, fijo, cielo, sol, palo, ojos, haz, gente, bichos, ramitas, personas, chips: new Map(), capaChips, v3, entrada3,
+      raiz, fijo, cielo, sol, palo, ojos, haz, gente, bichos, ramitas, personas, chips: new Map(), capaChips, cortos: nombresDelJuego(k.nombres), v3, entrada3,
       tCorona: previa?.tCorona ?? null, craqueados: previa?.craqueados ?? new Set(), musica: previa?.musica ?? false,
     };
     if (!previa) S.onCleanup(() => musicHold(false));
@@ -586,7 +589,7 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
   for (const i of recientes) {
     let c = e.chips.get(i);
     if (!c) {
-      c = S.chip(k.nombres[i] ?? "", 1.25);
+      c = S.chip(e.cortos[i] ?? "", 1.25, k.nombres[i] ?? "");
       e.chips.set(i, c);
       e.capaChips.addChild(c);
     }

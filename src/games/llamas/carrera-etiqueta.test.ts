@@ -215,7 +215,7 @@ describe("la ficha de nombre, pura", () => {
 
   it("con 18 personas el cambio de forma de todas se ve: a mitad del fundido están los dos nombres", () => {
     const sh = showDe(18, 1);
-    expect(sh.niv.cambios.length).toBe(2);
+    expect(sh.niv.cambios.length).toBe(1);
     for (const c of sh.niv.cambios) {
       const t = c.t + FUNDIDO_NOMBRE / 2;
       let ambos = 0;

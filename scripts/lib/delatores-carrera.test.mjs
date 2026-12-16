@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { writeStory } from "../../src/games/drama";
 import { TEXTOS_CARRERA } from "../../src/games/llamas/carrera-textos";
-import { alfabetico, corto, planCarrera, RECTA } from "../../src/games/llamas/carrera-show";
+import { alfabetico, planCarrera, RECTA } from "../../src/games/llamas/carrera-show";
+import { nombresDelJuego } from "../../src/games/nombres";
 import { formaDe } from "../../src/games/llamas/carrera-forma";
 import { filaDeRango } from "../../src/games/llamas/carrera-caminata";
 import { paresDelTropiezo, victimaDelTropiezo } from "../../src/games/llamas/carrera-piedritas";
@@ -40,7 +41,7 @@ describe("la lista y la semilla de la auditoría", () => {
     for (const n of [8, 18, 30, 60, 200]) {
       const nombres = nombresDeAuditoria(n);
       expect(new Set(nombres).size, `n=${n}`).toBe(n);
-      expect(nombres.map(corto), `n=${n}`).toEqual(nombres);
+      expect(nombresDelJuego(nombres), `n=${n}`).toEqual(nombres);
     }
   });
 

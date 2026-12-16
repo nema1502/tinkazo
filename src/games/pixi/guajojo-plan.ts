@@ -1,5 +1,6 @@
 import { esResultadoDeTurnos } from "../../modos/turnos";
 import { normalGuajojo, POR_TANDA, T_AMANECER, T_CANTO, T_CRAC, T_LLAMADA, T_POR_TANDA, T_ULTIMO, TOPE_NORMAL, FIJOS, TARJETA, LISTA_MAX, silencioDe, silenciosPara } from "./guajojo-duracion";
+import { nombresDelJuego } from "../nombres";
 import { acotar } from "./kit/azar";
 import { decisivo as momentoDecisivo, primeraQueDejaSoloPremiados } from "./decisivo";
 import { planoEntero, planoSobre } from "./kit/director";
@@ -578,7 +579,8 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
   eventos.sort((a, b) => a.desde - b.desde);
 
   /* ------------------------------------------------------------- el guion */
-  const nom = (i: number): string => ctx.nombres[i] ?? "";
+  const cortos = nombresDelJuego(ctx.nombres);
+  const nom = (i: number): string => cortos[i] ?? "";
   const guion: LineaGuion[] = [];
   const decir = (tt: number, clave: string, o: Partial<LineaGuion> = {}, ...args: unknown[]): void => {
     guion.push({ t: tt, texto: ctx.txt(clave, ...args), ...o });
