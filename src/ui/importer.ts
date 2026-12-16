@@ -1,3 +1,4 @@
+import { filtroDeBusqueda } from "../buscar";
 import { esc } from "../dom";
 import { T, getLang, t } from "../i18n";
 import { avatar } from "../state";
@@ -236,7 +237,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     const faces = tb.rows.length <= MAX_FACES;
     const rep = dupeRows();
     const notes = mailNotes(tb, ecol, built.dupes);
-    const needle = nameKey(search);
+    const needle = filtroDeBusqueda(search);
     const html: string[] = [];
     // Con un filtro, primero los que lo pasan y después el resto, cada grupo
     // con su título. El orden sale del filtro y no de las casillas: marcar a
@@ -257,7 +258,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
       }
       const raw = cleanName(r[s.nameCol] ?? "");
       const shown = built.final[i] || raw;
-      if (needle && !nameKey(`${raw} ${shown}`).includes(needle)) return;
+      if (needle && !needle(`${raw} ${shown}`)) return;
       const on = !!s.picked[i];
       const badges: string[] = [];
       const c = came(i);
@@ -428,9 +429,9 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     renderRows();
   });
   const setVisible = (on: boolean): void => {
-    const needle = nameKey(search);
+    const needle = filtroDeBusqueda(search);
     tb.rows.forEach((r, i) => {
-      if (needle && !nameKey(cleanName(r[s.nameCol] ?? "")).includes(needle)) return;
+      if (needle && !needle(cleanName(r[s.nameCol] ?? ""))) return;
       if (s.picked[i] !== on) s.hand++;
       s.picked[i] = on;
     });
