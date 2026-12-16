@@ -215,7 +215,7 @@ describe("los pagos de premios, los retiros y el alta de quien ganó", () => {
     const todas = leerConfig({ ...BASE, ...TRES });
     expect(formas(todas)).toEqual([true, true, true]);
     expect(todas.faltaAltas).toEqual([]);
-    expect(formas(leerConfig({ ...BASE, PAGOS_PREMIO: "1" }))).toEqual([true, false, false]);
+    expect(formas(leerConfig({ ...BASE, PAGOS_PREMIO: "1", COSTO_RETIRO: "0.50" }))).toEqual([true, false, false]);
     expect(formas(leerConfig({ ...BASE, RETIROS: "1", COSTO_RETIRO: "0.50" }))).toEqual([false, true, false]);
     expect(formas(leerConfig({ ...BASE, ALTAS_PREMIO: "1" }))).toEqual([false, false, true]);
   });
@@ -233,6 +233,22 @@ describe("los pagos de premios, los retiros y el alta de quien ganó", () => {
     expect(formas(cfg)).toEqual([false, false, false]);
     expect(cfg.costoRetiro).toBeNull();
     expect(cfg.faltaAltas).toEqual([]);
+  });
+
+  it("el premio, como el retiro, pide la cuenta de cobros propia y el costo: sin ellos no se prende y se anota", () => {
+    const sinCosto = leerConfig({ ...BASE, PAGOS_PREMIO: "1" });
+    expect(sinCosto.pagosPremio).toBe(false);
+    expect(sinCosto.faltaAltas).toEqual(["costo-retiro"]);
+    const malEscrito = leerConfig({ ...BASE, PAGOS_PREMIO: "1", COSTO_RETIRO: "0,50" });
+    expect(malEscrito.pagosPremio).toBe(false);
+    expect(malEscrito.faltaAltas).toEqual(["costo-retiro"]);
+    const sinCobros = leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: "app", PAGOS_PREMIO: "1", COSTO_RETIRO: "0.50" });
+    expect(sinCobros.pagosPremio).toBe(false);
+    expect(sinCobros.faltaAltas).toEqual(["pagos-premio"]);
+    const conTodo = leerConfig({ ...BASE, PAGOS_PREMIO: "1", COSTO_RETIRO: "0.50" });
+    expect(conTodo.pagosPremio).toBe(true);
+    expect(conTodo.costoRetiro).toEqual({ usdc: "0.50", monto: 5_000_000 });
+    expect(conTodo.faltaAltas).toEqual([]);
   });
 
   it("el retiro pide una cuenta de cobros propia", () => {
