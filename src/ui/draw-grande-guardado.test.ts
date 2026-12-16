@@ -129,6 +129,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -154,25 +155,65 @@ describe("el guardado del sorteo en la pantalla grande", () => {
     await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/la red no contestó/));
     const otraVez = lineaGrande()?.querySelector("button");
     expect(otraVez?.textContent).toBe("Guardar el sorteo");
+    // La pantalla le hace lugar al motivo, y lo deja al guardarse.
+    expect(document.querySelector(".pantalla.con-aviso")).not.toBeNull();
     otraVez?.click();
     await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Sorteo guardado/));
+    expect(document.querySelector(".pantalla.con-aviso")).toBeNull();
   });
 
-  it("si lo que sigue no es guardar (el sorteo ya estaba grabado), no ofrece botón: dice que se sigue desde la página", async () => {
+  it("si lo hizo otra cuenta, lo dice sin Guardar el sorteo: con la que está entrada ese botón no haría nada", async () => {
+    const { draw } = await sellarEnGrande();
+    h.drawOnChain.mockReturnValue(new Promise(() => undefined));
+    void draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando el sorteo/));
+    const grab = document.getElementById("grab-estado") as HTMLElement;
+    grab.dataset.grabacion = "otra-cuenta";
+    grab.textContent = String(T.es.grabOtraCuenta);
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabOtraCuenta));
+    expect(lineaGrande()?.querySelector("button")).toBeNull();
+  });
+
+  it("si el sorteo ya estaba grabado y todavía no se deja leer, la línea calma y sin botón: el proyector no se va a otra página", async () => {
     // Con el wifi inestable, la primera grabación entra y su respuesta se pierde: el reintento da AlreadyDrawn y leer lo
-    // grabado tampoco contesta. La página ofrece ver el sorteo grabado, que la lleva a otra página.
+    // grabado tampoco contesta. Desde el 13 de diciembre de 2026 (issue 482) el ganador es este: queda por guardar y se
+    // vuelve a leer solo. Antes la página ofrecía ver el sorteo grabado, que la llevaba a otra página.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
     h.drawOnChain.mockRejectedValue(new Error("HostError: Error(Contract, #2)"));
     const { draw } = await sellarEnGrande();
     void draw();
-    await vi.waitFor(() => expect(document.getElementById("btn-draw")?.textContent).toBe(T.es.drawConsultar));
+    await vi.waitFor(() => expect(document.getElementById("grab-estado")?.dataset.grabacion).toBe("pendiente"), { timeout: 5000 });
     h.fin?.();
-    await vi.waitFor(() => expect(lineaGrande()?.textContent).toContain(T.es["errAnchor.alreadyDrawn"]));
-    // En la pantalla grande, Guardar el sorteo solo guarda: acá no hay nada que guardar, así que no hay botón que se
-    // lleve el proyector al comprobante.
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabPendiente), { timeout: 5000 });
+    // En la pantalla grande, sin botón y sin alarma: se guarda solo.
     expect(lineaGrande()?.querySelector("button")).toBeNull();
-    expect(lineaGrande()?.textContent).toContain(T.es.grabSigueEnLaPagina);
+    expect(lineaGrande()?.getAttribute("role")).toBe("status");
+    expect(lineaGrande()?.dataset.grabacion).toBe("pendiente");
+    expect(document.getElementById("btn-draw")?.textContent).not.toBe(T.es.drawConsultar);
     expect(document.querySelector(".pantalla")).not.toBeNull();
+  });
+
+  it("si la red no contesta al guardar, la línea calma y sin botón, y se guarda sola al minuto", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    h.drawOnChain.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    const { draw } = await sellarEnGrande();
+    void draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabPendiente), { timeout: 5000 });
+    expect(lineaGrande()?.querySelector("button")).toBeNull();
+    // El reintento solo de cada minuto queda programado al terminar el intento: se mueve el reloj hasta que guarda.
+    await vi.waitFor(
+      async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(lineaGrande()?.textContent).toMatch(/Sorteo guardado/);
+      },
+      { timeout: 8000, interval: 20 },
+    );
+    expect(h.drawOnChain).toHaveBeenCalledTimes(2);
   });
 
   it("al guardarse, el QR de la pantalla grande pasa al comprobante con el sorteo grabado", async () => {

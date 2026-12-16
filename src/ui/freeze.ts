@@ -892,8 +892,9 @@ function startCountdown(): void {
         }
       }
       const reloj = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-      // Mientras el sorteo lanzado por adelantado pasa por sus compuertas, el botón es de él (`sorteo-en-marcha.ts`).
-      if (!sorteoEnMarcha(app.frozen)) {
+      // Mientras el sorteo lanzado por adelantado está en marcha, el botón es de él (`sorteo-en-marcha.ts`). Y ya sorteado
+      // también: con el reloj de la compu atrasado, el show puede haber arrancado antes de que esta cuenta termine.
+      if (!app.drawn && !sorteoEnMarcha(app.frozen)) {
         btn.disabled = true;
         btn.classList.remove("lista");
         // El modo stand no espera ningún número: «Arranca en 3».
@@ -913,12 +914,17 @@ function startCountdown(): void {
       // Si el sorteo está en marcha (la espera en grande lo lanzó antes de que naciera el número), el botón es de él y
       // no se enciende. Si una compuerta del modo Oficial lo cortó, ya no está en marcha y se enciende para volver a
       // probar: hasta el 16 de noviembre de 2026 quedaba apagado para siempre.
-      const enMarcha = sorteoEnMarcha(app.frozen);
-      btn.disabled = !!app.drawn || enMarcha;
-      if (!enMarcha) btn.textContent = t("draw");
-      // Se enciende con un pulso suave (que se apaga con `prefers-reduced-motion`)
-      // hasta que alguien lo apriete: es lo único que hay que hacer ahora.
-      btn.classList.toggle("lista", !app.drawn && !enMarcha);
+      //
+      // Ya sorteado, el botón es de la grabación (`draw.ts`): si no se pudo guardar enseguida, este tic llega después y le
+      // apagaba Guardar el sorteo, con el nombre de lanzar.
+      if (!app.drawn) {
+        const enMarcha = sorteoEnMarcha(app.frozen);
+        btn.disabled = enMarcha;
+        if (!enMarcha) btn.textContent = t("draw");
+        // Se enciende con un pulso suave (que se apaga con `prefers-reduced-motion`)
+        // hasta que alguien lo apriete: es lo único que hay que hacer ahora.
+        btn.classList.toggle("lista", !enMarcha);
+      }
       // El panel no desaparece de golpe: dice que la ronda ya nació, que es la
       // otra mitad de la idea.
       if (left) left.textContent = t("waitNow");

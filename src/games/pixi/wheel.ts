@@ -1,4 +1,7 @@
 import { LEGIBLE, letraMinima } from "./letra";
+import { BAJA_CON_GORRO, GORRO_DEL_CUBO, colorDeLuz, coronaDeRamas, foquitoTapado } from "../navidad";
+import { adorno } from "../navidad-pixi";
+import { temporadaDe } from "../temporada";
 import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { T, getLang, t } from "../../i18n";
 import { hayCadenaEnElShow, lugarDelShow, paceFactor, setGameLength, type Beacon } from "../../state";
@@ -158,6 +161,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     return;
   }
   const S: PixiStage = st;
+  const navidad = temporadaDe(beacon.round) === "navidad";
   const { rng, cam } = S;
   // Con más de veinticuatro, la rueda sigue con veinticuatro gajos y cada uno
   // reúne a un grupo seguido de la lista (ver `wheel-layout.ts`).
@@ -522,10 +526,18 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     }
     stripes.stroke({ width: 2 * u, color: CREAM, alpha: 0.3 });
     wheel.addChild(stripes);
-    // Los foquitos del aro, como en una rueda de feria. Hasta el 7 de octubre
+    // Los foquitos del aro, como en una rueda de feria (en Navidad, de colores y encima de la corona de ramas). Hasta el 7 de octubre
     // de 2026 eran los 64 dígitos del número del sorteo: en el primer plano del final
     // eran lo más grande después de la flecha, y durante el sorteo no va nada
     // técnico en pantalla. El número del sorteo se comprueba en la tarjeta de después.
+    if (navidad) {
+      const corona = adorno(1024, 1024, coronaDeRamas);
+      if (corona) {
+        corona.anchor.set(0.5);
+        corona.width = corona.height = 2 * R;
+        wheel.addChild(corona);
+      }
+    }
     bulbs = new Graphics();
     bulbKey = -1;
     wheel.addChild(bulbs);
@@ -584,6 +596,13 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     r(2, 11, 16, 7); r(15, 3, 4, 10); r(14, 0, 8, 4); r(20, -2, 2, 3); r(0, 9, 3, 4);
     r(3, 18, 2.5, 6); r(8, 18, 2.5, 6); r(12.5, 18, 2.5, 6); r(16, 18, 2.5, 6);
     llama.fill(0xe93d9c);
+    if (navidad) {
+      for (const { color, cajas } of GORRO_DEL_CUBO) {
+        for (const caja of cajas) r(...caja);
+        llama.fill(color);
+      }
+      llama.y = BAJA_CON_GORRO * sc;
+    }
     hub.addChild(llama);
     S.scene.addChild(hub);
 
@@ -1298,8 +1317,8 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
     const shown = Math.min(64, Math.floor(Math.max(0, Math.min(1, tAll / 0.7)) * 64));
     const R = G.R;
     const rm = (R + R * 0.88) / 2;
-    stripes.visible = w > 12;
-    bulbs.visible = w <= 12;
+    stripes.visible = !navidad && w > 12;
+    bulbs.visible = navidad || w <= 12;
     // Con el ganador, los foquitos se prenden en amarillo, de a uno sí y uno no.
     const lit = tAll >= tCorona ? 1 + (Math.floor((tAll - tCorona) * 5) % 2) : 0;
     const key = shown * 3 + lit;
@@ -1307,9 +1326,11 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       bulbKey = key;
       bulbs.clear();
       for (let i = 0; i < shown; i++) {
+        if (navidad && foquitoTapado(i)) continue;
         const a = (i / 64) * TAU - Math.PI / 2;
         const on = lit > 0 && i % 2 === lit - 1;
-        bulbs.circle(Math.cos(a) * rm, Math.sin(a) * rm, (on ? 3.6 : 2.8) * u).fill({ color: on ? YELLOW : CREAM, alpha: on ? 1 : lit ? 0.35 : 0.6 });
+        const radio = (on ? 3.6 : 2.8) * (navidad ? 1.5 : 1) * u;
+        bulbs.circle(Math.cos(a) * rm, Math.sin(a) * rm, radio).fill({ color: on ? YELLOW : navidad ? colorDeLuz(i) : CREAM, alpha: on ? 1 : lit ? 0.35 : navidad ? 1 : 0.6 });
       }
     }
     hub.rotation = Math.max(-1.2, Math.min(1.2, -rot * 0.25)) * (w > 0 ? 1 : 0);
@@ -1380,7 +1401,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
       if (tAll >= T_CROWN && !gananJ) gananJ = Array.from({ length: segs }, (_, j) => j).filter((j) => personOf(j) === primero.unidad);
       v3.frame({
         ...entradaBase(S, tAll),
-        R, version: version3D, gajos: gajos3D, letra: gajos3D.length ? letraMinima(u) : 0,
+        navidad, R, version: version3D, gajos: gajos3D, letra: gajos3D.length ? letraMinima(u) : 0,
         angulo: rot, velocidad: w, paleta: flapA, golpePaleta: 1 + (flash + bump) * 2.5, cubo: hub.rotation,
         foquitos: shown, encendidos: lit as 0 | 1 | 2, ganan: tAll >= T_CROWN ? gananJ : null,
       });

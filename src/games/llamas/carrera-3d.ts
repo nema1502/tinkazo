@@ -1,8 +1,10 @@
 import {
   BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide,
   Euler, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, Scene, SphereGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Texture, Vector3, WebGLRenderer,
+  Object3D, PerspectiveCamera, PlaneGeometry, Quaternion, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Texture, Vector3, WebGLRenderer,
 } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { guirnalda } from "../navidad";
 import { LLAMA_ALTO } from "./carrera-forma";
 import {
   TAM3D, ZC, altoPostePorton, camara3D, colocar, corrimientoLider, escala3D, escalaMarca, finishPostOpacity, MARCA_ALTO, PUNTOS_LLAMA,
@@ -95,7 +97,43 @@ interface LlamaRig {
   cabeza: number;
 }
 
+function formaDelGorro(b: Basura): ConeGeometry {
+  const cono = b.add(new ConeGeometry(1, 1, 10, 5));
+  const p = cono.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) + 0.5;
+    const giro = Math.PI * t;
+    const ancho = p.getX(i) * 10;
+    p.setXYZ(i, ancho * Math.cos(giro) - 23 * t, (ancho + 10) * Math.sin(giro) - 3 * t, p.getZ(i) * 8);
+  }
+  return cono;
+}
+
+/** El borde y el pompón del gorro, en una sola pieza: un dibujo menos por llama. */
+function bordeYPompon(b: Basura, cilindro: CylinderGeometry, esfera: SphereGeometry): BufferGeometry {
+  const borde = cilindro.clone().scale(11.6, 4.5, 9.2).rotateZ(0.14).translate(4, 46, 0);
+  const pompon = esfera.clone().scale(4.5, 4.5, 4.5).translate(-19, 43, 0);
+  const junto = b.add(mergeGeometries([borde, pompon]));
+  borde.dispose();
+  pompon.dispose();
+  return junto;
+}
+
+function tejido(b: Basura): MeshBasicMaterial {
+  const c = lienzo(256, 64);
+  if (!c) return b.add(new MeshBasicMaterial({ color: 0xf3328f }));
+  c.fillStyle = "#f3328f";
+  c.fillRect(0, 0, 256, 64);
+  c.lineWidth = 7;
+  c.strokeStyle = "#ffd24d";
+  c.beginPath();
+  for (let i = 0; i <= 16; i++) c.lineTo(16 * i, i % 2 ? 48 : 29);
+  c.stroke();
+  return b.add(new MeshBasicMaterial({ map: texturaDe(c, b) }));
+}
+
 interface Piezas {
+  gorro: { forma: ConeGeometry; lana: MeshBasicMaterial; borde: BufferGeometry; crema: MeshLambertMaterial } | null;
   esfera: SphereGeometry;
   cilindro: CylinderGeometry;
   caja: BoxGeometry;
@@ -107,10 +145,11 @@ interface Piezas {
   avisos: { "!": Texture | null; "?!": Texture | null; zZ: Texture | null };
 }
 
-function crearPiezas(b: Basura): Piezas {
+function crearPiezas(b: Basura, navidad = false): Piezas {
   const sombra = b.add(new CircleGeometry(1, 18));
   sombra.rotateX(-Math.PI / 2);
   const cilindro = b.add(new CylinderGeometry(1, 1, 1, 7, 1));
+  const esfera = b.add(new SphereGeometry(1, 10, 8));
   const cono = b.add(new ConeGeometry(1, 1, 5, 1));
   cono.translate(0, 0.5, 0);
   const aviso = (txt: string, fondo: number): Texture | null => {
@@ -128,7 +167,10 @@ function crearPiezas(b: Basura): Piezas {
     return texturaDe(cx, b);
   };
   return {
-    esfera: b.add(new SphereGeometry(1, 10, 8)),
+    gorro: navidad ? {
+      forma: formaDelGorro(b), lana: tejido(b), borde: bordeYPompon(b, cilindro, esfera), crema: b.add(new MeshLambertMaterial({ color: 0xfff6e9 })),
+    } : null,
+    esfera,
     cilindro,
     caja: b.add(new BoxGeometry(1, 1, 1)),
     cono,
@@ -219,6 +261,12 @@ function crearLlama3D(P: Piezas, b: Basura, color: { pelaje: number; manta: numb
     const o = pieza(P.cono, f === 1 ? pelaje : pelajeLejos, x, 43, z, 3.6, 12 * f, 3.4);
     cuello.add(o);
     orejas.push(o);
+  }
+  if (P.gorro) {
+    const { forma, lana, borde, crema } = P.gorro;
+    // Las orejas quedan adentro del gorro: no se dibujan, y así la llama con gorro cuesta lo mismo que sin él.
+    for (const o of orejas) o.visible = false;
+    cuello.add(pieza(forma, lana, 4, 46, 0, 1, 1, 1), pieza(borde, crema, 0, 0, 0, 1, 1, 1));
   }
   cuerpo.add(cuello);
 
@@ -319,7 +367,7 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
   const escena = new Scene();
   const camara = new PerspectiveCamera(36, 1, 0.5, 4000);
   const basura = new Basura();
-  const piezas = crearPiezas(basura);
+  const piezas = crearPiezas(basura, o.navidad);
   // La luz del tema (`carrera-luz.ts`): el día en el claro, el atardecer de siempre en el oscuro.
   const luz = luzDe(o.tema);
   // El color del horizonte: donde el cielo y la niebla se juntan.
@@ -638,6 +686,21 @@ function armarVista3D(o: OpcionesFabrica3D): Vista3D {
       if (malla.instanceColor) malla.instanceColor.needsUpdate = true;
       fijo.add(malla);
       tribuna = { malla, base, dummy };
+      if (o.navidad) {
+        const c = lienzo(400, 160);
+        if (c) {
+          guirnalda(c);
+          const mapa = texturaDe(c, B);
+          mapa.wrapS = RepeatWrapping;
+          // Sobre el frente de la primera grada, que mide 1,6 de alto: más grande tapaba a la gente y, en el primer plano del final,
+          // ponía una estrella más grande que la cabeza de quien gana justo detrás de ella.
+          const alto = 1.5;
+          mapa.repeat.x = Math.round((x1 - x0) / (alto * 2.5));
+          const ramas = new Mesh(B.add(new PlaneGeometry(x1 - x0, alto)), B.add(new MeshBasicMaterial({ map: mapa, alphaTest: 0.4 })));
+          ramas.position.set((x0 + x1) / 2, 0.85, baseZ + 0.1);
+          fijo.add(ramas);
+        }
+      }
     }
 
     // Los cerros del fondo.
