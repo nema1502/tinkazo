@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { T } from "../i18n";
+
+/**
+ * Nunca para (issue 482): un sorteo que ya quedó grabado por otro (un intento anterior cuya respuesta se perdió, Mis
+ * sorteos en otra pestaña, o cualquiera: el contrato no pide firma para sortear) cuenta como guardado si tiene los mismos
+ * ganadores que vio la sala. Hasta el 13 de diciembre de 2026, si el contrato decía que ya estaba sorteado y leerlo no
+ * contestaba en ese momento, la página lo mostraba como error y ofrecía irse a otra página.
+ *
+ * Ahora queda por guardar con la línea calma, y el reintento solo de cada minuto lo vuelve a leer: con los mismos
+ * ganadores queda guardado, sin otra firma; con otros, el error grave de siempre. Y con el portero caído, si otro lo graba
+ * mientras tanto, la página se entera leyendo, sin preguntarle nada al portero.
+ */
+
+const V = JSON.parse(readFileSync(join(process.cwd(), "docs/vectors.json"), "utf8")) as {
+  list: string[];
+  list_hash: string;
+  quicknet: { round: number; signature: string; randomness: string };
+  cases: { k: number; winners: number[] }[];
+};
+
+const PORTERO = "https://pm.ejemplo";
+const ESPERADOS = V.cases.find((c) => c.k === 1)?.winners ?? [];
+const YA_SORTEADO = "HostError: Error(Contract, #2)";
+
+const h = vi.hoisted(() => ({
+  red: "testnet" as "testnet" | "mainnet",
+  drawOnChain: vi.fn(),
+  readDraw: vi.fn(),
+  juego: vi.fn(),
+  fin: null as null | (() => void),
+  remember: vi.fn(),
+  consultas: 0,
+}));
+
+vi.mock("../stellar/config", async (orig) => {
+  const o = await orig<typeof import("../stellar/config")>();
+  return {
+    ...o,
+    get network() {
+      return { ...o.network, name: h.red };
+    },
+  };
+});
+vi.mock("../stellar/wallet-lite", async (orig) => ({ ...(await orig<typeof import("../stellar/wallet-lite")>()), activeWallet: () => ({ submitsItself: true, address: "GAAA" }) }));
+vi.mock("./cuenta-lista-flujo", () => ({ faltaEnLaMemoria: () => false, cuentaListaParaGrabar: async () => true, abrirParaElError: async () => false }));
+vi.mock("./anchor", () => ({
+  cuentaPatrocinada: async () => true,
+  drawOnChain: (...a: unknown[]) => h.drawOnChain(...a),
+  escribirError: async (status: HTMLElement, e: unknown) => {
+    status.textContent = (e as Error).message;
+  },
+  existenciaDelSorteo: async () => "existe",
+  limpiarDetalle: () => undefined,
+  readDraw: (...a: unknown[]) => h.readDraw(...a),
+  showTxStatus: () => undefined,
+  stepLabel: (paso: string) => paso,
+}));
+// Un intento y, si falla, mirar si ya quedó grabado: lo mismo que el de verdad, sin las esperas entre intentos.
+vi.mock("./sorteo-seguro", () => ({
+  sortearConReintentos: async (o: { intentar: () => Promise<unknown>; yaEsta: () => Promise<unknown> }) => {
+    try {
+      return { ok: true, valor: await o.intentar(), yaEstaba: false };
+    } catch (error) {
+      const ya = await o.yaEsta().catch(() => null);
+      return ya ? { ok: true, valor: ya, yaEstaba: true } : { ok: false, error };
+    }
+  },
+  sorteoReintentable: () => false,
+  avisoDelReintento: () => "drawTry",
+}));
+vi.mock("./red", () => ({ mostrarSinPatrocinio: async () => undefined }));
+vi.mock("./modo-ui", () => ({ practicarEnPrueba: () => undefined, puedeCambiarDeModo: () => true }));
+vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => false }));
+vi.mock("../contar", () => ({ contar: () => false, contarPractica: () => undefined, errorContable: (c: string) => c, refDe: () => ({}) }));
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, verError: () => undefined }));
+vi.mock("../protocol/drand", () => ({ decompressG1: (s: string) => s }));
+vi.mock("../protocol/quicknet", async (orig) => ({
+  ...(await orig<typeof import("../protocol/quicknet")>()),
+  fetchRound: async () => ({ round: V.quicknet.round, signature: V.quicknet.signature }),
+}));
+vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async () => true }));
+vi.mock("./freeze", () => ({ rotarJuego: () => undefined, secondsToRound: () => 0, unfreeze: () => undefined, alElegirDespuesDelResultado: () => undefined, irAlSelectorParaOtro: () => undefined, juegoParaVerDeNuevo: () => undefined, marcarShow: () => undefined, pintarNotaDelJuego: () => undefined }));
+vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
+vi.mock("./gamecard", () => ({ CARD_SECONDS: 3.5, showGameCard: () => null }));
+vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
+vi.mock("./qr", () => ({ pintarQrDelComprobante: async () => true }));
+vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
+vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
+vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
+vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined, piezaParaLaSala: () => null }));
+vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined }));
+vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
+vi.mock("./pantalla", () => ({ mostrarResultado: async () => undefined }));
+vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
+vi.mock("../games/engine", () => ({ usePixi: () => true }));
+vi.mock("../games/pixi", () => ({
+  playPixi: async (_g: unknown, _n: unknown, winners: number[], _b: unknown, fin: () => void) => {
+    h.juego([...winners]);
+    h.fin = fin;
+    return true;
+  },
+}));
+vi.mock("../games/lore", () => ({ loreFor: () => null }));
+vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
+vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
+vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
+vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, ponerLogoDeRuta: () => undefined, rutaDe: () => "" }));
+
+const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
+/** Lo que se espera a que algo pase: la primera vez se bajan los módulos de la grabación, y con la máquina cargada tarda. */
+const ESPERA = { timeout: 5000 };
+/**
+ * Mueve el reloj de a 10 segundos hasta que se cumpla `cond`. El reintento solo de cada minuto queda programado cuando
+ * termina el intento de antes, que pasa por módulos que se bajan aparte: no se sabe en qué instante exacto.
+ */
+async function hastaQue(cond: () => void): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+      cond();
+    },
+    { timeout: 8000, interval: 20 },
+  );
+}
+
+async function sellar(): Promise<typeof import("./draw")> {
+  const state = await import("../state");
+  state.app.drawn = null;
+  state.app.frozen = { names: [...V.list], listHash: V.list_hash, ts: 1, at: "", prize: "Una pizza", round: V.quicknet.round, numWinners: 1, raffleId: 7n } as never;
+  return import("./draw");
+}
+
+/** El sorteo, el show hasta el final y la grabación terminada en `estado`. */
+async function sortearHasta(estado: string): Promise<typeof import("./draw")> {
+  const d = await sellar();
+  void d.draw();
+  await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
+  h.fin?.();
+  await vi.waitFor(() => expect(grab().dataset.grabacion).toBe(estado), ESPERA);
+  return d;
+}
+
+const grab = (): HTMLElement => document.getElementById("grab-estado") as HTMLElement;
+const boton = (): HTMLButtonElement => document.getElementById("btn-draw") as HTMLButtonElement;
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  vi.stubEnv("VITE_ALTA", "1");
+  vi.stubEnv("VITE_PATROCINIO_URL_MAINNET", PORTERO);
+  history.replaceState(null, "", "/");
+  sessionStorage.clear();
+  h.red = "testnet";
+  h.drawOnChain.mockReset().mockRejectedValue(new Error(YA_SORTEADO));
+  h.readDraw.mockReset().mockResolvedValue(null);
+  h.juego.mockReset();
+  h.remember.mockReset();
+  h.fin = null;
+  h.consultas = 0;
+  // El portero, si se le pregunta, no contesta.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (entrada: unknown) => {
+      if (String(entrada instanceof Request ? entrada.url : entrada).startsWith(PORTERO)) h.consultas++;
+      throw new TypeError("Failed to fetch");
+    }),
+  );
+  Element.prototype.scrollIntoView = () => undefined;
+  document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("un sorteo ya grabado por otro", () => {
+  it("si leerlo todavía no contesta, queda por guardar con la línea calma, sin error ni otra página", async () => {
+    await sortearHasta("pendiente");
+    expect(grab().textContent).toBe(T.es.grabPendiente);
+    expect(grab().className).not.toMatch(/\bbad\b/);
+    // Ni "Ver este sorteo" ni el aviso de que ya tiene ganador: el ganador es este y se confirma solo.
+    expect(boton().textContent).toBe(T.es.grabReintentar);
+    expect(grab().textContent).not.toContain(T.es["errAnchor.alreadyDrawn"]);
+  });
+
+  it("cuando se deja leer con los mismos ganadores, cuenta como guardado, sin otra firma", async () => {
+    const { REINTENTO_DE_LA_GRABACION_MS } = await sortearHasta("pendiente");
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    // Lo grabado ya se deja leer: es el mismo resultado que vio la sala.
+    h.readDraw.mockResolvedValue({ winners: [...ESPERADOS], randomness: V.quicknet.randomness });
+    await vi.advanceTimersByTimeAsync(REINTENTO_DE_LA_GRABACION_MS - 5_000);
+    expect(grab().dataset.grabacion).toBe("pendiente");
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    expect(grab().textContent).toMatch(/Sorteo guardado/);
+    expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+    expect(boton().textContent).toBe(T.es.drawnDone);
+    await vi.waitFor(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ id: "7", porGrabar: false })), ESPERA);
+  });
+
+  it("si lo grabado tiene otros ganadores, lo dice como error grave y no lo da por guardado", async () => {
+    await sortearHasta("pendiente");
+    const otros = ESPERADOS.map((i) => (i + 1) % V.list.length);
+    h.readDraw.mockResolvedValue({ winners: otros, randomness: V.quicknet.randomness });
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("no-coincide"));
+    expect(grab().textContent).toBe(T.es.grabNoCoincide);
+    await vi.waitFor(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ id: "7", noCoincide: true })), ESPERA);
+  });
+
+  it("con el portero caído, si otro lo graba mientras tanto, la página se entera leyendo, sin preguntarle al portero", async () => {
+    h.red = "mainnet";
+    // El sorteo no está grabado todavía: el portero no contesta y no se pide ninguna firma.
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness });
+    await sortearHasta("pendiente");
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+    // Lo graba otro (el servidor, Mis sorteos en otra pestaña): el reintento solo lo lee antes de preguntar nada.
+    h.readDraw.mockResolvedValue({ winners: [...ESPERADOS], randomness: V.quicknet.randomness });
+    const consultas = h.consultas;
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    expect(h.consultas).toBe(consultas);
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+  });
+});
