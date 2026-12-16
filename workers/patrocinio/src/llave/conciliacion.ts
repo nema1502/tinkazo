@@ -36,6 +36,15 @@ export const CAMINO_SIN_CORREO = "proveedor-sin-correo";
 export const CAMINO_REPETIDO = "proveedor-repetido";
 /** El camino de la fila de marca de un pendiente cuya ficha nunca se pudo leer: su `huella` es `sin-ficha|<ref>`. */
 export const CAMINO_SIN_FICHA = "proveedor-sin-ficha";
+/** El camino de la fila del regalo de la llave: su `huella` es la del correo de la persona cuando lo recibió. */
+export const CAMINO_DE_LA_LLAVE = "llave";
+/**
+ * El camino de la fila de un correo nuevo de una persona de la llave: cambió el correo de su cuenta de Google y lo trajo al
+ * renovar sus gratis. Así ese correo tampoco recibe el regalo por el proveedor. Va aparte de `llave`, que cuenta regalos.
+ */
+export const CAMINO_DEL_CORREO = "llave-correo";
+/** Si la fila de un correo en `regalos_unicos` es de una persona de la llave. */
+export const esDeLaLlave = (camino: unknown): boolean => camino === CAMINO_DE_LA_LLAVE || camino === CAMINO_DEL_CORREO;
 /** Cuántas veces tiene que haber fallado la ficha de un pendiente, como mínimo, para que salga de la cuenta sin ficha. */
 export const MAX_INTENTOS_PENDIENTE = 8;
 /** Y cuánto tiene que haber pasado, como mínimo, desde su primera falla: las dos cosas. */
@@ -204,10 +213,33 @@ function dejarFila(sql: Sql, usuario: string, ref: string, creado: number, huell
   if (previa) {
     // La huella ya tenía fila: este regalo deja la suya aparte, sin pisar la otra.
     sql.exec(ESCRIBIR, `${huella}|${ref}`, CAMINO_REPETIDO, usuario, ref, creado);
-    return previa.quien === usuario ? "misma-persona" : previa.camino === "llave" ? "repetida-con-llave" : "repetida";
+    return previa.quien === usuario ? "misma-persona" : esDeLaLlave(previa.camino) ? "repetida-con-llave" : "repetida";
   }
   sql.exec(ESCRIBIR, huella, "proveedor", usuario, ref, creado);
   return "guardado";
+}
+
+/**
+ * Si el correo de esta persona del proveedor es de una que empezó con la llave: el regalo del proveedor fue uno de más, su fila
+ * es la repetida (`<huella>|<ref>`) y la del correo es de la llave. Sus gratis de cada mes salen solo por la llave. Solo lee.
+ */
+export function empezoConLaLlave(sql: Sql, usuario: string): boolean {
+  const ref = `${PREFIJO}${usuario}`;
+  const suya = sql.exec("SELECT huella FROM regalos_unicos WHERE ref = ? AND camino = ?", ref, CAMINO_REPETIDO).toArray()[0];
+  if (!suya) return false;
+  const correo = String(suya.huella).slice(0, -`|${ref}`.length);
+  return esDeLaLlave(sql.exec("SELECT camino FROM regalos_unicos WHERE huella = ?", correo).toArray()[0]?.camino);
+}
+
+/**
+ * Las personas del proveedor que recibieron uno de más con este correo: las de las filas repetidas de su huella. Por la clave de
+ * la tabla, con el rango de `<huella>|`. Solo lee.
+ */
+export function repetidasDelCorreo(sql: Sql, huella: string): string[] {
+  return sql
+    .exec("SELECT quien FROM regalos_unicos WHERE huella > ? AND huella < ? AND camino = ?", `${huella}|`, `${huella}}`, CAMINO_REPETIDO)
+    .toArray()
+    .map((f) => String(f.quien));
 }
 
 /** Si el regalo salió de la cuenta sin ficha (su fila es la marca `proveedor-sin-ficha`). Solo lee. */

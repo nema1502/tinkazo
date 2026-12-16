@@ -12,6 +12,8 @@ import { FeeBumpTransaction, Keypair, StrKey, TransactionBuilder, hash, xdr, typ
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { horaDeLaRonda } from "../sello-tarde";
 import { sqlDePrueba } from "../sqlite-prueba";
+import { atenderLlaveEnElObjeto } from "./index-llave";
+import { emitirSesion } from "./sesion";
 import { ANA, BETO, DIA, LLAVE_DEL_WORKER, LLAVE_SELLADORAS, PATROCINADORA, SELLADORA_1, SELLADORA_2, T, montarSello } from "./sellar-montaje-prueba";
 import { FILA, RedDeSellarFalsa, cuentaEnLaRed, passkeyDePrueba } from "./sellar-prueba";
 import { AJENO_POR_VER_MS, MARGEN_DEVUELTO_S, PURGA_SELLOS_MS, VENTANA_SELLO_S, claveDelNonce, sellosSinDecidir, terminarSellos } from "./sellar";
@@ -1716,6 +1718,22 @@ describe("nunca el sorteo de otro", () => {
 });
 
 describe("topes, ronda y vencimiento: sin pagar nada", () => {
+  it("sin sorteos y con los gratis del mes para pedir, el 402 lo dice; pedidos o con el gratis por mes apagado, no", async () => {
+    const m = await montarSello();
+    const cuenta = m.cuentaDe(ANA_PASSKEY, ANA);
+    m.sql.exec("UPDATE personas SET huella_correo = ? WHERE persona = ?", `c1:${"a".repeat(64)}`, ANA);
+    const pedir = async () => (await m.llamar(m.cuerpo(m.pedido(ANA_PASSKEY, cuenta)))).cuerpo;
+    expect(await pedir()).toEqual({ motivo: "sin-sorteos", vencieron: 0 });
+    m.contexto.cfg = { ...m.cfg, gratisMes: true, gratisMesTope: 100 };
+    expect(await pedir()).toEqual({ motivo: "sin-sorteos", vencieron: 0, regalo: true });
+    const r = await atenderLlaveEnElObjeto({ ruta: "regalo", pedido: {}, sesion: (await emitirSesion(ANA, m.ahora(), m.contexto.claves.sesion)).sesion, anfitrion: "127.0.0.1", ip: "10.0.0.1" }, m.contexto);
+    expect(r.cuerpo).toMatchObject({ dado: true });
+    // Gastados todos este mes: no hay otros para pedir, y nada salió a la red.
+    m.sql.exec("UPDATE derechos SET usados = sorteos");
+    expect(await pedir()).toEqual({ motivo: "sin-sorteos", vencieron: 0 });
+    expect(m.red.enviados).toHaveLength(0);
+  });
+
   it("ronda-cerca (menos de 50 s entre el cierre del último ledger y la ronda), firma-vieja (menos de 20 ledgers) y vencimiento (más de 120)", async () => {
     const m = await montarSello();
     const cuenta = m.cuentaDe(ANA_PASSKEY, ANA);

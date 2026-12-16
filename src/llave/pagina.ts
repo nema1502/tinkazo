@@ -27,7 +27,9 @@ import { marcaPara } from "./dueno";
 import { recortarMeta } from "./entrada";
 import { almacenEnUso, cuentasDe, olvidarCuenta, type AlmacenLocal, type LlaveDelAparato } from "./estado";
 import { falloDePreparar, falloDelToque, type Fallo } from "./fallos";
+import { avisarError } from "../errores/aviso";
 import { getLang } from "../i18n";
+import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
 import { tokenParaElToque, tokenParaMandar, type IngresoListo, type TokenDeGoogle } from "./ingreso";
 import type { ContextoDeLaLlave } from "./modulo";
 import { nombreVisible } from "./nombre-visible";
@@ -35,13 +37,15 @@ import { montarP0a, type OpcionesDeP0a } from "./p0a";
 import { abrirPantalla, pantallaAbierta, type PantallaMontada, type SalidasDeLaPantalla } from "./pantalla";
 import { firmandoEnOtraPestana, guardarPendiente, idDeLaPestana, marcarFirmando, olvidarPendiente, otroPendienteVivo, pendienteConNonce, pendienteDe, pendienteDeLaLista, soltarFirmando, soltarMarcasDeLaPestana, type SelloPendiente } from "./pendiente";
 import { resolverSelloIncierto } from "./portero-llave";
+import { avisoDelRegalo, pedirElRegalo, regaloParaPedir, type AvisoDelRegalo, type RegaloPedido } from "./regalo";
 import { prepararSello, refrescarLectura, sigueListo, type SelloPreparado } from "./revision";
 import { leerUltimoLedger } from "./rpc-llave";
 import { cierreDeAhora, estadoConSesion, recordarSesion, sesionGuardada, type EstadoConSesion } from "./sesion";
 import { ahoraNoVigente, anotarAhoraNo, anotarMisCuentas } from "./sin-resolver";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
-import { lineaDelIncierto, type Accion, type Pantalla } from "./vista";
+import { CODIGO_DEL_AVISO, TEXTO_DEL_AVISO, lineaDelIncierto, type Accion, type Pantalla } from "./vista";
 import { roundTime } from "../protocol/quicknet";
+import type { ReciboDelRegalo } from "../ui/cuenta-lista-flujo";
 
 /** Lo que sabe la página de quien está adentro, sin bajar nada. */
 export interface DatosDeLaPagina {
@@ -77,8 +81,11 @@ export type DesenlaceDelSello =
    * ganadores y SU premio, no con lo que diga el formulario ahora.
    */
   | { tipo: "sellado"; raffleId: bigint; hash?: string; sello: SelloFirmado; retomado?: { ganadores: number; meta: string; premio?: string; desde: number } }
-  /** `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía puede entrar (la hora límite de su ronda), en ms. */
-  | { tipo: "fallo"; fallo: Fallo; hasta?: number }
+  /**
+   * `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía puede entrar (la hora límite de su ronda), en ms. `regalo`
+   * (F8): se quedó sin sorteos oficiales y los gratis están para pedir.
+   */
+  | { tipo: "fallo"; fallo: Fallo; hasta?: number; regalo?: true }
   /** La lectura venció: el botón vuelve a Revisando y hace falta otro toque. */
   | { tipo: "revisando" };
 
@@ -155,9 +162,15 @@ export interface LlaveDeLaPagina {
   abrirAparato(acciones: AccionesDeLaPagina): void;
   /**
    * Abre la pantalla de un fallo del sello, con su salida. `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía
-   * puede entrar, para decir cuánto falta para poder saberlo.
+   * puede entrar, para decir cuánto falta para poder saberlo. `regalo` (F8): los sorteos gratis están para pedir, y la pantalla
+   * los ofrece con un botón en lugar del cupón.
    */
-  mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, o?: { hasta?: number }): void;
+  mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, o?: { hasta?: number; regalo?: true }): void;
+  /**
+   * Pide los sorteos gratis de quien está adentro (los primeros o los de este mes), con la sesión de la pestaña. La única acción
+   * que los pide, en todas las pantallas de la llave: contesta lo mismo que `recibirRegalo` de la cuenta de Google. Nunca lanza.
+   */
+  recibirRegalo(): Promise<ReciboDelRegalo>;
   /** La línea de la página con la lista sin resolver: qué pasó, y en F3-incierto, cuánto falta para poder saberlo. */
   lineaSinResolver(f: "F3-incierto" | "ajeno", hasta?: number): string;
   texto(clave: ClaveDeLaLlave): string;
@@ -640,7 +653,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         const busca = await resolver(intentoDe(r.sello, lista)).catch((error: unknown) => ({ estado: "no-se-sabe" as const, error }));
         if (busca.estado === "entro") return sellado(r.sello, busca.raffleId, busca.hash);
       }
-      return { tipo: "fallo", fallo };
+      // Con el gratis por mes en el sitio, F8 ofrece los sorteos gratis que el portero dice que están para pedir.
+      const regalo = fallo === "F8" && r.tipo === "rechazado" && r.regalo === true && gratisMesEnElBuild();
+      return { tipo: "fallo", fallo, ...(regalo ? { regalo: true as const } : {}) };
     }
     if (r.tipo === "sellado") return sellado(r.sello, r.sorteo, r.hash);
     // Enviado o en curso: se sigue por el hash de la interna hasta el número del sorteo.
@@ -782,6 +797,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       case "volver-a-la-lista":
         m.cerrar();
         return true;
+      case "recibir":
+        recibirEnLaPantalla(m);
+        return true;
       case "copiar-enlace": {
         // Dentro de una app el portapapeles suele faltar o estar negado: se prueba el de siempre, después el respaldo, y si nada
         // copia, la pantalla muestra el enlace para copiarlo a mano. Nunca un toque sin respuesta.
@@ -800,18 +818,55 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     }
   }
 
-  function mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, extra: { hasta?: number } = {}): void {
+  /** Pide los sorteos gratis con la sesión de la pestaña. La única acción que lo hace: la usan todas las pantallas. */
+  const pedirRegalo = (): Promise<RegaloPedido> => pedirElRegalo({ cliente: ctx.cliente, red, ahora, pestana: o.pestana, persona: persona() });
+  const recibirRegalo = (): Promise<ReciboDelRegalo> => pedirRegalo().then((r) => r.recibo);
+
+  /**
+   * Los sorteos gratis desde Te quedaste sin sorteos oficiales: con la sesión de la pestaña, un toque. Sin ella (o si el servicio
+   * ya no la acepta), primero Google, y al entrar se piden solos. Si llegaron, ofrece Sellar la lista: el desbloqueo necesita su
+   * propio toque.
+   */
+  function recibirEnLaPantalla(m: PantallaMontada, recienEntro = false): void {
+    const conSesion = (): boolean => sesionGuardada(red, ahora(), undefined, o.pestana, persona()) !== null;
+    const pintar = (regalo: "corre" | AvisoDelRegalo): void => m.pintar({ p: "fallo", fallo: "F8", repetido: false, regalo });
+    if (!conSesion()) {
+      // Entró y la sesión no se pudo guardar: no se le pide Google otra vez sin fin.
+      if (recienEntro) return pintar("error");
+      alGoogle = (r) => {
+        if (m.abierta && r.tipo === "sesion") recibirEnLaPantalla(m, true);
+      };
+      m.pintar({ p: "P0a", proposito: "entrar" });
+      return;
+    }
+    pintar("corre");
+    void pedirRegalo().then(async (g) => {
+      const recibo = g.recibo;
+      if (recibo === "dado" || recibo === "ya-con-sorteos" || recibo === "lleno-con-sorteos") {
+        const e = await leerEstadoDeLaPersona().catch(() => null);
+        if (m.abierta) m.pintar({ p: "recibido", sorteos: e?.tipo === "estado" ? e.estado.sorteos.quedan : null });
+        return;
+      }
+      if (!m.abierta) return;
+      if (recibo === "error" && !recienEntro && !conSesion()) recibirEnLaPantalla(m);
+      else pintar(avisoDelRegalo(g) ?? "error");
+    });
+  }
+
+  function mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, extra: { hasta?: number; regalo?: true } = {}): void {
     // Un fallo del sello nunca pide Google (F7 es solo para el estado y para crear): lo que entregue no se usa.
     alGoogle = null;
-    abrir(fallo(f, extra.hasta), acciones, (a, _ev, m) => {
+    const inicial = fallo(f, extra.hasta);
+    abrir(inicial.p === "fallo" && extra.regalo ? { ...inicial, regalo: "listo" } : inicial, acciones, (a, _ev, m) => {
       if (accionDeFallo(a, m, acciones)) return;
       // F5b-perdida: la cuenta de este aparato ya no está. Preparar este celular abre la parte del aparato, desde Google.
       if (a === "preparar-aparato") {
         abrirAparato(acciones);
         return;
       }
-      // Probar de nuevo y preguntar: otro toque de sellar, en este mismo clic (con un pendiente, solo pregunta).
-      if (a === "probar-de-nuevo" || a === "preguntar") {
+      // Probar de nuevo, preguntar y Sellar la lista con los sorteos recién recibidos: otro toque de sellar, en este mismo clic (con
+      // un pendiente, solo pregunta).
+      if (a === "probar-de-nuevo" || a === "preguntar" || a === "sellar") {
         m.cerrar();
         acciones.sellar();
       }
@@ -883,13 +938,16 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       return s ? { sesion: s.sesion, vence: s.vence } : null;
     }
 
-    /** Con una sesión, lo que el portero sabe de la persona: las llaves que no se registran de nuevo y cuántos sorteos tiene. */
-    async function leerEstado(): Promise<{ quedan: number | null; regalo: string | null }> {
+    /**
+     * Con una sesión, lo que el portero sabe de la persona: las llaves que no se registran de nuevo, cuántos sorteos tiene y si sus
+     * sorteos gratis están para pedir (`primero`, los de la primera vez, o `mes`, los de un mes siguiente).
+     */
+    async function leerEstado(): Promise<{ quedan: number | null; regalo: "primero" | "mes" | null }> {
       const r = await leerEstadoDeLaPersona();
       if (r.tipo !== "estado") return { quedan: null, regalo: null };
       llaves = r.estado.llaves;
       excluir = [...new Set([...excluir, ...credencialesQueExcluir(r.estado.llaves, ctx.rp.rpId)])];
-      return { quedan: r.estado.sorteos.quedan, regalo: r.estado.regalo.estado };
+      return { quedan: r.estado.sorteos.quedan, regalo: regaloParaPedir(r.estado) ? (r.estado.regalo.renovacion === true ? "mes" : "primero") : null };
     }
 
     const m = abrir({ p: "P0a", proposito: "crear" }, acciones, (a, ev, mm) => {
@@ -1057,20 +1115,27 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       mm.pintar(fallo(f ?? "F3", undefined, r.tipo === "rechazada" ? r.tope : undefined));
     }
 
-    /** P3: la cifra del portero (con el regalo, si está para dar) y la revisión del sello antes de ofrecer Sellar. */
+    /**
+     * P3: la cifra del portero (con los sorteos gratis de la primera vez, si están para pedir) y la revisión del sello antes de
+     * ofrecer Sellar. Los de un mes siguiente no se piden solos, como con la cuenta de Google: se piden con su botón, en el panel o,
+     * si no le quedan sorteos, en Te quedaste sin sorteos oficiales.
+     */
     async function listo(mm: PantallaMontada): Promise<void> {
       mm.pintar({ p: "P3", sorteos: null, revision: "revisando" });
       let sorteos: number | null = null;
       const e = await leerEstado().catch(() => ({ quedan: null, regalo: null }));
       sorteos = e.quedan;
-      if (e.regalo === "disponible" && sesion) {
-        const g = await ctx.cliente.regalo(sesion.sesion).catch(() => null);
-        if (g && g.tipo === "ok" && g.cuerpo.dado) sorteos = (sorteos ?? 0) + g.cuerpo.sorteos;
-      }
+      const g = e.regalo === "primero" ? await pedirRegalo() : null;
+      if (g?.recibo === "dado") sorteos = (sorteos ?? 0) + g.sumados;
+      // Llegaron por otro lado mientras tanto (otra pestaña): tiene, y no se sabe cuántos.
+      else if (g?.recibo === "ya-con-sorteos" || g?.recibo === "lleno-con-sorteos") sorteos = sorteos || null;
       if (!mm.abierta) return;
-      // Sin sorteos oficiales para sellar así, y nada que los traiga: lo dice antes del toque (F8).
+      // Sin sorteos oficiales para sellar así, y nada que los traiga: lo dice antes del toque (F8). Si los gratis no llegaron por la
+      // conexión, los vuelve a ofrecer, y los del mes los ofrece con su botón.
       if (sorteos === 0) {
-        mm.pintar(fallo("F8"));
+        const f8 = fallo("F8");
+        const regalo = g?.recibo === "error" ? "error" : e.regalo === "mes" ? "listo" : null;
+        mm.pintar(f8.p === "fallo" && regalo ? { ...f8, regalo } : f8);
         return;
       }
       preparado = null;
@@ -1109,18 +1174,29 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     const titulo = el("h3", "kicker", tx(esCompu ? "llPanelCompu" : "llPanelCelular"));
     const sorteos = el("p", "acct-via ll-panel-sorteos");
     sorteos.hidden = true;
+    // Los sorteos gratis para pedir, con un toque. Y sin la sesión del portero en la pestaña (otro día), cómo saberlo: con Google.
+    const recibir = el("button", "mini solid ll-recibir", tx("llRecibir"));
+    const ver = el("button", "mini ghost ll-ver-sorteos", tx("llPanelVer"));
+    const aviso = el("p", "acct-via ll-panel-aviso");
+    for (const x of [recibir, ver]) x.type = "button";
+    for (const x of [recibir, ver, aviso]) x.hidden = true;
+    aviso.setAttribute("role", "status");
     const premios = el("p", "acct-via ll-panel-premios", tx("llPanelPremios"));
     const aparatos = el("p", "acct-via ll-panel-aparatos");
     aparatos.hidden = true;
     const boton = el("button", "mini ghost ll-ya-no-uso", tx("llYaNoUso"));
     boton.type = "button";
     boton.addEventListener("click", () => yaNoUso(cuenta, acciones));
-    seccion.append(titulo, sorteos, premios, aparatos, boton);
+    seccion.append(titulo, sorteos, recibir, ver, aviso, premios, aparatos, boton);
     lugar.append(seccion);
-    // Con la sesión del portero en la pestaña: cuántos sorteos oficiales quedan para sellar así y los aparatos de la persona.
-    void leerEstadoDeLaPersona().then(
+    // Con la sesión del portero en la pestaña: cuántos sorteos oficiales quedan para sellar así, los gratis si están para pedir y
+    // los aparatos de la persona.
+    const leer = (): Promise<void> => leerEstadoDeLaPersona().then(
       (r) => {
-        if (r.tipo !== "estado" || !seccion.isConnected) return;
+        if (!seccion.isConnected) return;
+        ver.hidden = r.tipo !== "entrar" || ctx.clienteDeGoogle === null;
+        recibir.hidden = r.tipo !== "estado" || !regaloParaPedir(r.estado);
+        if (r.tipo !== "estado") return;
         const n = r.estado.sorteos.quedan;
         sorteos.textContent = n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
         sorteos.hidden = false;
@@ -1133,6 +1209,29 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       },
       () => undefined,
     );
+    ver.addEventListener("click", () => buscarMisCuentas({ ...acciones, volverA: ver }, () => void leer()));
+    recibir.addEventListener("click", () => {
+      recibir.disabled = true;
+      recibir.setAttribute("aria-busy", "true");
+      aviso.hidden = true;
+      void pedirRegalo().then(async (g) => {
+        await leer();
+        recibir.disabled = false;
+        recibir.removeAttribute("aria-busy");
+        // El botón se fue: el foco queda en cuántos tiene ahora.
+        if (recibir.hidden && !sorteos.hidden) {
+          sorteos.tabIndex = -1;
+          sorteos.focus({ preventScroll: true });
+        }
+        const a = avisoDelRegalo(g);
+        const texto = a === null ? null : TEXTO_DEL_AVISO[a];
+        aviso.textContent = texto === null ? "" : tx(texto);
+        aviso.hidden = texto === null;
+        const codigo = a === null ? undefined : CODIGO_DEL_AVISO[a];
+        if (codigo) avisarError(codigo, "cuenta", undefined, aviso);
+      });
+    });
+    void leer();
   }
 
   /**
@@ -1219,6 +1318,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     seguirSello,
     abrirAparato,
     mostrarFallo,
+    recibirRegalo,
     lineaSinResolver,
     texto: tx,
     meta: (texto) => recortarMeta(texto),

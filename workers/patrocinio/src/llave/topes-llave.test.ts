@@ -1,11 +1,12 @@
 import { Keypair } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
+import { T0, montarAltas } from "../altas-prueba";
 import { leerConfig } from "../config";
 import { Cupos } from "../cupos";
 import type { Red } from "../red";
 import { Portero, firmanteDe } from "../servicio";
 import { sqlDePrueba } from "../sqlite-prueba";
-import { AJUSTES_LLAVE, TOPES_LLAVE, creacionesPorGrupoDia, creacionesPorHora, desafiosPorHora, frenosDelRegaloDeLlave, limitesDeTitular, llaveEnPausa, regaloDeLlaveCerrado, regalosPorGrupoDia, sellarPorHora, topeDeBolsa } from "./topes-llave";
+import { AJUSTES_LLAVE, TOPES_LLAVE, creacionesPorGrupoDia, creacionesPorHora, desafiosPorHora, frenosDelRegaloDeLlave, limitesDeTitular, llaveEnPausa, regaloDeLlaveCerrado, regalosPorGrupoDia, sellarPorHora, topeDeBolsa, topeDelGratisMes } from "./topes-llave";
 
 /**
  * Los topes de la llave: sus ajustes en caliente con techo en el código (por la ruta de ajustes de siempre), las bolsas, los
@@ -22,6 +23,18 @@ async function portero(env: Parameters<typeof leerConfig>[0] = {}, llave = true)
   const p = new Portero({ ...cfg, llave: { ...cfg.llave, activa: llave } }, cupos, sinRed, await firmanteDe(Keypair.random().secret()), Keypair.random().publicKey(), () => 1_800_000_000_000);
   return { p, cupos, ajuste: (c: string) => cupos.ajuste(c) };
 }
+
+describe("el tope del gratis por mes", () => {
+  it("es el mismo del proveedor: la variable, el ajuste en caliente y 0 mal escrito; apagado, ninguno", () => {
+    for (const env of [{}, { GRATIS_MES_TOPE: "7" }, { GRATIS_MES_TOPE: "cien" }])
+      for (const ajuste of [undefined, "0", "25", "100001", "x"]) {
+        const m = montarAltas({ GRATIS_MES: "1", ...env });
+        if (ajuste !== undefined) m.cupos.fijarAjuste("gratis_mes_tope", ajuste, T0);
+        expect(topeDelGratisMes(m.cfg, (c) => m.cupos.ajuste(c)), `${JSON.stringify(env)} ${ajuste}`).toBe(m.puerta.topeGratisMes());
+      }
+    expect(topeDelGratisMes(leerConfig({ RED: "mainnet", ALTAS: "1", GRATIS_MES: "0" }), () => "25")).toBeNull();
+  });
+});
 
 describe("los ajustes de la llave", () => {
   it("son los trece de la llave, cada uno con su valor por defecto y su techo", () => {
