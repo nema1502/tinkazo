@@ -1337,6 +1337,8 @@ export const T: Record<Lang, Dict> = {
     // No se pudo guardar ahora por algo que se arregla solo (el servicio de Tinkazo o la red no contestaron): la línea calma,
     // y la página vuelve a probar sola cada minuto (`draw.ts`, `alQuedarPorGuardar`).
     grabPendiente: "El ganador ya salió y no cambia. Se guarda solo en cuanto se pueda.",
+    // Delante del motivo cuando no se pudo guardar y hace falta alguien (`anchorErrorText`, paso `guardar`).
+    grabFaltaGuardar: "El ganador ya salió y no cambia. Falta guardar el sorteo.",
     grabReintentar: "Guardar el sorteo",
     grabNoCoincide: "Algo falló en Tinkazo: lo que quedó guardado no coincide con el resultado de la pantalla. No compartas este resultado todavía y escribinos a hola@tinkazo.app.",
     // La pantalla grande no ofrece lo que se lleva el proyector a otra página: lo dice y se sigue desde la página.
@@ -3756,10 +3758,11 @@ export const T: Record<Lang, Dict> = {
       varios ? `El máximo es 10 por persona: ${quienes} quedaron en 10.` : `El máximo es 10 por persona: ${quienes} quedó en 10.`,
     // --- patrocinio
     "errAnchor.porteroCupoSellos": "Ya usaste los sorteos gratis de este mes. Podés sortear de nuevo el {fecha}.",
-    "errAnchor.porteroCupoSorteos": "Tu lista sigue sellada y nadie la puede cambiar. Ya usaste los sorteos gratis de este mes: podés sortearla de nuevo el {fecha}.",
+    "errAnchor.porteroCupoSorteos": "Ya usaste los sorteos gratis de este mes: podés guardarlo desde Mis sorteos el {fecha}.",
     "errAnchor.porteroFondo": "Ahora no podemos cubrir el costo de la red por vos. Probá en unos minutos, o escribinos a hola@tinkazo.app.",
-    "errAnchor.porteroFondoSorteo": "Tu lista sigue sellada y el ganador va a ser el mismo. No pudimos cubrir el costo de sortear.",
+    "errAnchor.porteroFondoSorteo": "Ahora no pudimos cubrir el costo de la red.",
     "errAnchor.porteroAjena": "Esta cuenta no puede sortear gratis desde acá. Entrá con otra cuenta de Google o de correo.",
+    "errAnchor.porteroAjenaSorteo": "Con esta cuenta no se puede guardar gratis desde acá.",
     "errAnchor.porteroAjenaPropia": "Esta cuenta no puede sortear gratis desde acá. Podés sellar pagando con tu cuenta.",
     // La puerta del premio (VITE_RAMPA=premios): una cuenta de Google o de correo que puede guardar dinero no sella ni sortea
     "errAnchor.premioGuardado": "Esta cuenta ya puede guardar dinero, como un premio. Para cuidarlo, por ahora no sella ni sortea. Para seguir, usá otra cuenta o tu billetera.",
@@ -3777,7 +3780,7 @@ export const T: Record<Lang, Dict> = {
     tmPatrocinio: "Tinkazo cubre la comisión que cobra la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva. Si hay tope, para llevar la cuenta el servicio guarda cuántos sellos y sorteos hizo cada cuenta, sin nombres ni listas.",
     prPatrocinioNota: "Tinkazo cubre el costo de la red por sellar y sortear. Puede haber un tope por cuenta y por mes. Si se agota, se puede pagar con la propia cuenta o esperar a que vuelva.",
     sortearPropio: "Sortear pagando con mi cuenta",
-    sorteoMasTarde: "Tu sorteo queda en Mis sorteos: podés retomarlo desde ahí más tarde.",
+    sorteoMasTarde: "Queda en Mis sorteos para guardarlo más tarde.",
     txCubriendo: "Estamos cubriendo el costo de la red por vos…",
     // Las campañas de personas: el comprobante, el show y el espectador de una lista de líneas de persona.
     vListaDePersonas: "No se puede mostrar el nombre de algunas personas. Se muestran como su lugar en la lista.",
@@ -4605,6 +4608,7 @@ export const T: Record<Lang, Dict> = {
     grabGuardando: "Saving the draw so nobody can change it…",
     grabGuardado: "Draw saved. Nobody can change it now.",
     grabPendiente: "The winner is out and won't change. It gets saved automatically as soon as possible.",
+    grabFaltaGuardar: "The winner is out and won't change. The draw still needs to be saved.",
     grabReintentar: "Save the draw",
     grabNoCoincide: "Something went wrong in Tinkazo: what was saved doesn't match the result on screen. Please don't share this result yet, and write to us at hola@tinkazo.app.",
     grabSigueEnLaPagina: "The next step is on the page: tap Close.",
@@ -6979,10 +6983,11 @@ export const T: Record<Lang, Dict> = {
       varios ? `The maximum is 10 per person. ${quienes} were kept at 10.` : `The maximum is 10 per person. ${quienes} was kept at 10.`,
     // --- patrocinio
     "errAnchor.porteroCupoSellos": "You've used this month's free draws. You can draw again on {fecha}.",
-    "errAnchor.porteroCupoSorteos": "Your list stays sealed and nobody can change it. You've used this month's free draws: you can run it again on {fecha}.",
+    "errAnchor.porteroCupoSorteos": "You've used this month's free draws: you can save it from My draws on {fecha}.",
     "errAnchor.porteroFondo": "We can't cover the network cost for you right now. Try again in a while, or write to hola@tinkazo.app.",
-    "errAnchor.porteroFondoSorteo": "Your list stays sealed and the winner will be the same. We couldn't cover the cost of the draw.",
+    "errAnchor.porteroFondoSorteo": "We couldn't cover the network cost just now.",
     "errAnchor.porteroAjena": "This account can't draw for free from here. Sign in with another Google or email account.",
+    "errAnchor.porteroAjenaSorteo": "It can't be saved for free with this account from here.",
     "errAnchor.porteroAjenaPropia": "This account can't draw for free from here. You can seal by paying with your account.",
     // The prize gate (VITE_RAMPA=premios): a Google or email account that can hold money doesn't seal or draw
     "errAnchor.premioGuardado": "This account can already hold money, like a prize. To keep it safe, for now it doesn't seal or draw. To continue, use another account or your wallet.",
@@ -7000,7 +7005,7 @@ export const T: Record<Lang, Dict> = {
     tmPatrocinio: "Tinkazo covers the charge the network makes for sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back. If there is a cap, to keep count the service stores how many seals and draws each account has made, with no names or lists.",
     prPatrocinioNota: "Tinkazo covers the network cost of sealing and drawing. There may be a cap per account per month. If it runs out, you can pay with your own account or wait for it to come back.",
     sortearPropio: "Draw paying with my account",
-    sorteoMasTarde: "Your draw stays in My draws: you can pick it up from there later.",
+    sorteoMasTarde: "It stays in My draws so you can save it later.",
     txCubriendo: "We're covering the network cost for you…",
     // People campaigns: the receipt, the show and the viewer of a list of person lines.
     vListaDePersonas: "Some people's names can't be shown. They appear as their spot on the list.",

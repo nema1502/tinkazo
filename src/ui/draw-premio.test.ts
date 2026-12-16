@@ -27,7 +27,7 @@ vi.mock("./anchor", async () => {
   return {
     cuentaPatrocinada: async () => true,
     drawOnChain: async () => undefined,
-    escribirError: async (status: HTMLElement, e: unknown, paso: "sello" | "sorteo") => {
+    escribirError: async (status: HTMLElement, e: unknown, paso: import("./anchor").PasoDelError) => {
       h.orden.push("escribirError");
       status.textContent = await real.anchorErrorText(e, paso);
     },

@@ -576,8 +576,8 @@ function esDeOtraCuenta(g: PorGrabar): boolean {
  *
  * Antes de pedir ninguna firma, las dos preguntas del modo Oficial (`preguntarAntesDeGrabar`). Un intento que no es el
  * primero mira antes si el sorteo ya quedó grabado (lo grabó otro intento, Mis sorteos u otra persona): con los mismos
- * ganadores cuenta como guardado, sin preguntarle nada al portero. El primero lo mira si esas preguntas no lo dejan seguir:
- * con el portero callado y el sorteo ya grabado, la sala lo lee guardado en el momento y no al minuto.
+ * ganadores cuenta como guardado, sin preguntarle nada al portero. El primero lo mira si algo no lo deja seguir (esas
+ * preguntas, o que ahora haya otra cuenta entrada): la sala lo lee guardado en el momento, y no un error ni al minuto.
  */
 async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = null, o: IntentoDeGrabar = {}): Promise<void> {
   const raffleId = g.sello.raffleId;
@@ -614,7 +614,7 @@ async function grabarAparte(g: PorGrabar, puerta: Promise<Apertura> | null = nul
     if (puerta) await puerta;
     const primero = !o.solo && !o.aPedido;
     const grabar = async (): Promise<typeof fin> => {
-      const ya = primero ? null : await loQueYaQuedo(raffleId, g.winners);
+      const ya = primero && !esDeOtraCuenta(g) ? null : await loQueYaQuedo(raffleId, g.winners);
       if (ya) return ya;
       // La red ya dijo que está grabado y todavía no se deja leer: el reintento solo lee, no vuelve a mandar nada. Un servidor
       // atrasado que no lo ve dejaría pasar la simulación, y sería otra firma del mismo sorteo.
@@ -722,9 +722,10 @@ export const VUELTAS_SOLAS = 15;
 
 /**
  * Cuántas veces seguidas vuelve a leer un sorteo que la red dice que ya está grabado y no se deja leer. Después se ofrece ver
- * el sorteo grabado (`ofrecerRecuperacion`): puede estar archivado, y entonces leerlo de nuevo da lo mismo siempre.
+ * el sorteo grabado (`ofrecerRecuperacion`): puede estar archivado, y entonces leerlo de nuevo da lo mismo siempre. Un
+ * servidor atrasado se pone al día en segundos: con dos lecturas alcanza, y la salida no tarda más de dos minutos.
  */
-export const LECTURAS_DE_LO_GRABADO = 5;
+export const LECTURAS_DE_LO_GRABADO = 2;
 
 /** Lo que lleva esperando un sorteo por guardar: las vueltas solas y, si la red dijo que ya está grabado, ese error. */
 interface EsperaDeLaGrabacion {
@@ -894,7 +895,8 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
 /**
  * El sorteo lo hizo otra cuenta que la que está entrada ahora (`esDeOtraCuenta`): no se pide ninguna firma ni se sigue
  * probando solo. Ya está anotado por guardar en Mis sorteos de la cuenta que lo hizo. Si sigue en pantalla, la línea lo dice
- * con Guardar el sorteo, que lo guarda cuando esa cuenta vuelve a entrar.
+ * sin Guardar el sorteo, que con esta cuenta no puede hacer nada (la pantalla grande tampoco lo pone), y el botón vuelve
+ * cuando entra la que sorteó. No se guarda solo en ese momento: sería una firma que nadie pidió.
  */
 function alSerDeOtraCuenta(g: PorGrabar): void {
   if (!sigueEnPantalla(g)) return;
@@ -902,11 +904,35 @@ function alSerDeOtraCuenta(g: PorGrabar): void {
   limpiarDetalle(caja.id);
   caja.style.display = "block";
   caja.className = "txstatus bad";
-  caja.dataset.grabacion = "error";
+  caja.dataset.grabacion = "otra-cuenta";
   caja.textContent = t("grabOtraCuenta");
-  ofrecerGuardar();
-  verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() });
+  const btn = $<HTMLButtonElement>("btn-draw");
+  btn.disabled = true;
+  btn.classList.remove("lista");
+  btn.dataset.i = "drawnDone";
+  btn.textContent = t("drawnDone");
+  verError(caja);
+  soltarLaVuelta();
+  const alEntrar = (): void => {
+    // Se pasó a otro sorteo, o un intento ya dijo otra cosa: no hay nada que esperar.
+    if (!sigueEnPantalla(g) || caja.dataset.grabacion !== "otra-cuenta") soltarLaVuelta();
+    else if (currentSession()?.address === g.cuenta) {
+      soltarLaVuelta();
+      caja.dataset.grabacion = "error";
+      caja.textContent = t("grabFaltaGuardar");
+      ofrecerGuardar();
+      verError(caja, { texto: t("grabReintentar"), ejecutar: () => void draw() });
+    }
+  };
+  document.addEventListener("tinkazo:sesion", alEntrar);
+  soltarLaVuelta = () => {
+    document.removeEventListener("tinkazo:sesion", alEntrar);
+    soltarLaVuelta = () => undefined;
+  };
 }
+
+/** Deja de esperar que vuelva a entrar la cuenta que sorteó (`alSerDeOtraCuenta`). */
+let soltarLaVuelta: () => void = () => undefined;
 
 /** El botón de sortear vuelve a ofrecer Guardar el sorteo, con el pulso de lo que hay que hacer ahora. */
 function ofrecerGuardar(): void {
@@ -998,7 +1024,7 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
   // Guardar el sorteo ejecutaba la recuperación, que se llevaba el proyector al comprobante o soltaba el sello con el
   // ganador todavía en grande.
   caja.dataset.grabacion = recupera ? "recuperar" : "error";
-  await escribirError(caja, error, "sorteo");
+  await escribirError(caja, error, "guardar");
   ofrecerGuardar();
   if (recupera) {
     await ofrecerRecuperacion(caja, recupera, g.beacon);
@@ -2439,9 +2465,10 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   const f2 = app.frozen;
   const who = sinGrabar() ? undefined : currentSession()?.address;
   // En los de la cuenta que lo sorteó, aunque ahora haya otra entrada (`anotarEnMisSorteos`).
-  const suya = d.cuenta ?? who;
-  // Lo que nació sin cuenta no se anota, aunque la persona haya entrado con una mientras esperaba la ronda.
-  if (f2 && who && suya && !f2.sinCuenta) {
+  const suya = sinGrabar() ? undefined : (d.cuenta ?? who);
+  // Lo que nació sin cuenta no se anota, aunque la persona haya entrado con una mientras esperaba la ronda. Si la sesión se
+  // cayó, igual: sin esto la fila seguía por guardar con el sorteo ya guardado.
+  if (f2 && suya && !f2.sinCuenta) {
     void import("./history").then((h) => {
       h.remember({
         organizer: suya,
@@ -2468,7 +2495,7 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
         // Sin sello (la red no dejó sellar): Mis sorteos lo dice.
         ...(sinSello ? { sinSello: true } : {}),
       });
-      if (suya === who) h.renderHistory(who);
+      if (suya === who) h.renderHistory(suya);
     });
   }
   // Los avisos primero: el QR carga su librería aparte y tarda, y hacer

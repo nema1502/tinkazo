@@ -210,15 +210,21 @@ describe("un sorteo ya grabado por otro", () => {
     // El próximo intento de mandarlo pasaría: ese servidor todavía no ve el sorteo grabado.
     h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness });
     const lecturas = h.readDraw.mock.calls.length;
-    await hastaQue(() => expect(h.readDraw.mock.calls.length).toBeGreaterThan(lecturas + 1));
+    await hastaQue(() => expect(h.readDraw.mock.calls.length).toBeGreaterThan(lecturas));
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
     expect(grab().dataset.grabacion).toBe("pendiente");
   });
 
-  it("si después de cinco lecturas sigue sin dejarse leer, deja de esperar y ofrece ver el sorteo grabado", async () => {
+  it("si después de dos lecturas sigue sin dejarse leer, deja de esperar y ofrece ver el sorteo grabado", async () => {
     const { LECTURAS_DE_LO_GRABADO } = await sortearHasta("pendiente");
-    expect(LECTURAS_DE_LO_GRABADO).toBe(5);
-    await hastaQue(() => expect(grab().dataset.grabacion).toBe("recuperar"));
+    expect(LECTURAS_DE_LO_GRABADO).toBe(2);
+    // La salida (Ver este sorteo) no tarda más que esos dos minutos, con un paso de reloj de holgura.
+    let pasados = 0;
+    await hastaQue(() => {
+      pasados += 10_000;
+      expect(grab().dataset.grabacion).toBe("recuperar");
+    });
+    expect(pasados).toBeLessThanOrEqual(180_000);
     await vi.waitFor(() => expect(boton().textContent).toBe(T.es.drawConsultar), ESPERA);
     expect(grab().textContent).toContain(T.es["errAnchor.alreadyDrawn"]);
     const lecturas = h.readDraw.mock.calls.length;

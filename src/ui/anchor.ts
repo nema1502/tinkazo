@@ -787,13 +787,27 @@ export function selloSinGrabar(e: unknown): boolean {
 }
 
 /**
+ * Qué se estaba haciendo: sellar, sortear antes de que haya ganador, o guardar un sorteo que la sala ya vio. En el último, el
+ * mensaje empieza diciendo que el ganador ya salió y no cambia.
+ */
+export type PasoDelError = "sello" | "sorteo" | "guardar";
+
+/**
+ * Al guardar, los que no llevan delante que falta guardar el sorteo: los que ya dicen que el ganador no cambia, el que no se
+ * sabe si entró y los dos que reemplaza la recuperación (`ofrecerRecuperacion` en `draw.ts`).
+ */
+const SIN_LA_FRASE_DE_GUARDAR = new Set(["premioGuardadoSorteo", "premioSinSaberSorteo", "unconfirmed", "alreadyDrawn", "notFound"]);
+
+/**
  * Mensaje de error de una invocación, ya traducido. Clasifica sin el SDK de
  * Stellar (`errores.ts`): si la red se cayó antes de bajarlo, igual se dice qué
  * pasó. Una clave sin texto cae en el mensaje genérico, nunca en la clave cruda.
  * `ganadores`, si se sabe, es cuántos se pidieron al sellar: con el error de cantidad
  * de ganadores dice si la red todavía admite menos de lo pedido (`errores.ts`).
  */
-export async function anchorErrorText(e: unknown, paso?: "sello" | "sorteo", ganadores?: number): Promise<string> {
+export async function anchorErrorText(e: unknown, paso?: PasoDelError, ganadores?: number): Promise<string> {
+  const alGuardar = paso === "guardar";
+  const sellado = alGuardar || paso === "sorteo";
   try {
     const { errorKey, esNoDelPortero, textoDelError, TOPE_DE_LOS_CONTRATOS_VIEJOS } = await import("../stellar/errores");
     // Con el cobro por uso, una cuenta que el portero no cubre oye lo mismo que en la caja de la red: que todavía no tiene acceso.
@@ -801,31 +815,34 @@ export async function anchorErrorText(e: unknown, paso?: "sello" | "sorteo", gan
     // El voto por contenido no aprobó: lo que pasó, en el sello o en el sorteo, y qué hacer. Con el tope de la pestaña ya no
     // se invita a probar de nuevo. El conteo sigue diciendo `cofirmaDistinta`: las variantes son solo de lo que se lee.
     if (tipo === "cofirmaDistinta") {
-      const base = t(paso === "sorteo" ? "errAnchor.cofirmaDistintaSorteo" : "errAnchor.cofirmaDistinta");
+      const base = t(sellado ? "errAnchor.cofirmaDistintaSorteo" : "errAnchor.cofirmaDistinta");
       return `${base} ${t(/tinkazo-cofirma-distinta-tope/.test(textoDelError(e)) ? "cofirmaEscribinos" : "cofirmaOtraVez")}`;
     }
-    // Con el sorteo ya sellado la frase cambia: la lista no se pierde y el ganador va a ser el mismo. Vale igual cuando el
-    // que no puede pagar es el portero (`porteroFondo`) que cuando es el patrocinio de Pollar (`sponsorEmpty`, cuyo texto
-    // habla de "sellar" y al sortear confundía).
-    if ((tipo === "porteroFondo" || tipo === "sponsorEmpty") && paso === "sorteo") tipo = "porteroFondoSorteo";
+    // Con el sorteo ya sellado la frase cambia. Vale igual cuando el que no puede pagar es el portero (`porteroFondo`) que
+    // cuando es el patrocinio de Pollar (`sponsorEmpty`, cuyo texto habla de "sellar" y al sortear confundía).
+    if ((tipo === "porteroFondo" || tipo === "sponsorEmpty") && sellado) tipo = "porteroFondoSorteo";
+    // Al guardar no se manda a entrar con otra cuenta: solo lo guarda la que sorteó.
+    if (tipo === "porteroAjena" && alGuardar) tipo = "porteroAjenaSorteo";
     // La puerta del premio con el sorteo ya sellado: el ganador no cambia y el sorteo se guarda desde el comprobante o más tarde.
-    if ((tipo === "premioGuardado" || tipo === "premioSinSaber") && paso === "sorteo") tipo = `${tipo}Sorteo`;
+    if ((tipo === "premioGuardado" || tipo === "premioSinSaber") && sellado) tipo = `${tipo}Sorteo`;
     // El error de cantidad con más ganadores de los que admitían los contratos viejos: no sobran ganadores, la red todavía no llega.
     // La clave del error (para el contador y el detalle) sigue siendo la del contrato; solo cambia lo que se lee.
     if (tipo === "badWinnerCount" && (ganadores ?? 0) > TOPE_DE_LOS_CONTRATOS_VIEJOS) tipo = "badWinnerCountViejo";
     const clave = "errAnchor." + tipo;
     let texto = t(clave);
-    if (!texto || texto === clave) return t("errAnchor.unknown");
+    // Sin una causa que decir, al guardar alcanza con la frase de Mis sorteos, que ya dice que el ganador no cambia.
+    if (!texto || texto === clave || (alGuardar && tipo === "unknown")) return t(alGuardar ? "grabNoSePudo" : "errAnchor.unknown");
     // El cupo dice cuándo vuelve; si el día no es uno que se pueda decir, "primero del mes que viene".
     if (esNoDelPortero(e) && texto.includes("{fecha}")) {
       const { fechaOCercana } = await import("../stellar/patrocinador");
       texto = texto.split("{fecha}").join(fechaOCercana((e as unknown as { liberaEn?: unknown }).liberaEn, getLang(), t("errAnchor.cupoPronto")));
     }
     const dicho = texto.split("{fecha}").join(t("errAnchor.cupoPronto")).split("{tope}").join(String(TOPE_DE_LOS_CONTRATOS_VIEJOS));
-    // Con el sorteo sin hacer, no se pierde: queda en Mis sorteos para sortearlo después.
-    return paso === "sorteo" && (tipo === "porteroFondoSorteo" || tipo === "porteroCupoSorteos") ? `${dicho} ${t("sorteoMasTarde")}` : dicho;
+    // Con el sorteo sin guardar, no se pierde: queda en Mis sorteos para guardarlo después (el del tope del mes ya lo dice).
+    const entero = tipo === "porteroFondoSorteo" ? `${dicho} ${t("sorteoMasTarde")}` : dicho;
+    return alGuardar && !SIN_LA_FRASE_DE_GUARDAR.has(tipo) ? `${t("grabFaltaGuardar")} ${entero}` : entero;
   } catch {
-    return sinConexion();
+    return alGuardar ? `${t("grabFaltaGuardar")} ${sinConexion()}` : sinConexion();
   }
 }
 
@@ -866,7 +883,7 @@ const sinConexion = (): string =>
  * igual queda el mensaje: medido el 21 de octubre de 2026 con DevTools sin red,
  * sin esto el sellado terminaba sin decir nada.
  */
-export async function escribirError(status: HTMLElement, e: unknown, paso: "sello" | "sorteo", ganadores?: number): Promise<void> {
+export async function escribirError(status: HTMLElement, e: unknown, paso: PasoDelError, ganadores?: number): Promise<void> {
   try {
     await (await import("./detalle-error")).mostrarError(status, e, paso, ganadores);
   } catch {

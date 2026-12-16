@@ -38,8 +38,10 @@ const h = vi.hoisted(() => ({
    */
   portero: "caido" as "caido" | "con-acceso" | "sin-acceso" | "sin-oficial" | "apagado" | "config" | "fondo" | "colgado",
   soltar: null as null | (() => void),
+  pasos: [] as string[],
+  verError: vi.fn(),
   consultas: 0,
-  sesion: { address: "GAAA" } as { address?: string },
+  sesion: { address: "GAAA" } as { address?: string; aMano?: boolean },
   proteger: vi.fn(),
 }));
 
@@ -53,7 +55,8 @@ vi.mock("./cuenta-lista-flujo", () => ({ faltaEnLaMemoria: () => false, cuentaLi
 vi.mock("./anchor", () => ({
   cuentaPatrocinada: async () => true,
   drawOnChain: (...a: unknown[]) => h.drawOnChain(...a),
-  escribirError: async (status: HTMLElement, e: unknown) => {
+  escribirError: async (status: HTMLElement, e: unknown, paso: string) => {
+    h.pasos.push(paso);
     status.textContent = (e as Error).message;
   },
   existenciaDelSorteo: async () => "existe",
@@ -62,6 +65,8 @@ vi.mock("./anchor", () => ({
   showTxStatus: () => undefined,
   stepLabel: (paso: string) => paso,
 }));
+// El enlace de verdad comprime con lo que jsdom no trae.
+vi.mock("../protocol/proof", async (orig) => ({ ...(await orig<typeof import("../protocol/proof")>()), proofUrl: async () => "https://comprobante.test/#1" }));
 // Un intento y, si falla, mirar si ya quedó grabado: lo mismo que el de verdad, sin las esperas entre intentos.
 vi.mock("./sorteo-seguro", () => ({
   sortearConReintentos: async (o: { intentar: () => Promise<unknown>; yaEsta: () => Promise<unknown> }) => {
@@ -82,7 +87,7 @@ vi.mock("./proteger-flujo", () => ({
   protegerLaCuenta: (...a: unknown[]) => h.proteger(...a),
 }));
 vi.mock("../contar", () => ({ contar: () => false, contarPractica: () => undefined, errorContable: (c: string) => c, refDe: () => ({}) }));
-vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, verError: () => undefined }));
+vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, verError: (...a: unknown[]) => h.verError(...a) }));
 vi.mock("../protocol/drand", () => ({ decompressG1: (s: string) => s }));
 vi.mock("../protocol/quicknet", async (orig) => ({
   ...(await orig<typeof import("../protocol/quicknet")>()),
@@ -188,6 +193,8 @@ beforeEach(() => {
   h.fin = null;
   h.portero = "caido";
   h.soltar = null;
+  h.pasos = [];
+  h.verError.mockReset();
   h.consultas = 0;
   h.sesion = { address: "GAAA" };
   h.proteger.mockReset().mockResolvedValue(false);
@@ -272,6 +279,8 @@ describe("el portero que no contesta al sortear no frena el show", () => {
     // Solo, el paso no se abre encima de la sala: dice que la cuenta no tiene acceso y ofrece Guardar el sorteo.
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("error"), ESPERA);
     expect(h.paso).not.toHaveBeenCalled();
+    // El motivo es el de guardar: la sala ya vio quién ganó.
+    expect(h.pasos).toEqual(["guardar"]);
     expect(boton().textContent).toBe(T.es.grabReintentar);
     void draw();
     await vi.waitFor(() => expect(h.paso).toHaveBeenCalledWith("sorteo", expect.anything()), ESPERA);
@@ -373,19 +382,59 @@ describe("el reintento solo no hace nada que nadie pidió", () => {
     h.portero = "con-acceso";
     h.sesion = { address: "GBBB" };
     const consultas = h.consultas;
-    await hastaQue(() => expect(grab().dataset.grabacion).toBe("error"));
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("otra-cuenta"));
     expect(grab().textContent).toBe(T.es.grabOtraCuenta);
     expect(h.consultas).toBe(consultas);
+    // Guardar el sorteo con esta cuenta no haría nada: no se ofrece, ni en la página ni en la espera en grande.
+    const sinGuardar = (): void => {
+      expect(boton().disabled).toBe(true);
+      expect(boton().textContent).not.toBe(T.es.grabReintentar);
+    };
+    sinGuardar();
+    expect(h.verError).toHaveBeenLastCalledWith(grab());
     await vi.advanceTimersByTimeAsync(3 * 60_000);
-    void draw();
-    await vi.waitFor(() => expect(grab().textContent).toBe(T.es.grabOtraCuenta), ESPERA);
+    // Entra una tercera, o se vuelve a avisar la misma: sigue igual.
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: "GBBB" }));
+    expect(grab().dataset.grabacion).toBe("otra-cuenta");
+    sinGuardar();
     expect(h.drawOnChain).not.toHaveBeenCalled();
+    // Vuelve la que sorteó: se ofrece Guardar el sorteo, y no se firma nada hasta el toque.
     h.sesion = { address: "GAAA" };
-    await vi.waitFor(() => expect(boton().disabled).toBe(false), ESPERA);
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: "GAAA" }));
+    esperaElBoton();
+    expect(grab().textContent).toBe(T.es.grabFaltaGuardar);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(h.drawOnChain).not.toHaveBeenCalled();
     void draw();
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"), ESPERA);
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
     expect(h.remember.mock.calls.map(([fila]) => (fila as { organizer: string }).organizer)).not.toContain("GBBB");
+  });
+
+  it("si pasó al premio siguiente, la vuelta de la cuenta que sorteó no toca la línea ni el botón del sorteo nuevo", async () => {
+    const { newDraw } = await sortearHasta("pendiente");
+    h.sesion = { address: "GBBB" };
+    await hastaQue(() => expect(grab().dataset.grabacion).toBe("otra-cuenta"));
+    newDraw("sinGanadores");
+    h.sesion = { address: "GAAA" };
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: "GAAA" }));
+    expect(grab().style.display).toBe("none");
+    expect(boton().textContent).toBe(T.es.draw);
+  });
+
+  it("si la sesión se cae mientras se guarda, Mis sorteos igual queda sabiendo que se guardó", async () => {
+    h.portero = "con-acceso";
+    let terminar: (v: unknown) => void = () => undefined;
+    h.drawOnChain.mockReturnValue(new Promise((r) => (terminar = r)));
+    await sortearHasta("guardando");
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(1), ESPERA);
+    // Con el resultado ya a la vista y la fila anotada con su comprobante, todavía por guardar.
+    await vi.waitFor(() => expect(document.getElementById("winner-box")?.style.display).toBe("block"), ESPERA);
+    await vi.waitFor(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ organizer: "GAAA", porGrabar: true, proof: expect.any(String) })), ESPERA);
+    h.sesion = {};
+    terminar({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"), ESPERA);
+    await vi.waitFor(() => expect(h.remember).toHaveBeenLastCalledWith(expect.objectContaining({ organizer: "GAAA", id: "7", porGrabar: false, drawTx: TX })), ESPERA);
   });
 
   it("si ya se llegó a pedir la firma y la red se cortó, no pide otra solo: la pide Guardar el sorteo", async () => {
@@ -433,6 +482,25 @@ describe("el primer intento con el portero callado", () => {
     h.readDraw.mockResolvedValue({ winners: [...ESPERADOS], randomness: V.quicknet.randomness });
     await sortearHasta("guardado");
     expect(h.consultas).toBeGreaterThan(0);
+    expect(h.drawOnChain).not.toHaveBeenCalled();
+  });
+
+  it("con otra cuenta entrada y el sorteo ya grabado, lo lee en el momento: guardado, y no que lo hizo otra cuenta", async () => {
+    h.readDraw.mockResolvedValue({ winners: [...ESPERADOS], randomness: V.quicknet.randomness });
+    // Con la billetera propia el primer intento va al terminar el show: la cuenta cambia mientras se juega.
+    h.sesion = { address: "GAAA", aMano: true };
+    const { draw } = await sellar();
+    const avisos: string[] = [];
+    const mira = new MutationObserver(() => avisos.push(grab().dataset.grabacion ?? ""));
+    mira.observe(grab(), { attributes: true, attributeFilter: ["data-grabacion"] });
+    void draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1), ESPERA);
+    h.sesion = { address: "GBBB", aMano: true };
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"), ESPERA);
+    mira.disconnect();
+    expect(avisos).not.toContain("otra-cuenta");
+    expect(h.consultas).toBe(0);
     expect(h.drawOnChain).not.toHaveBeenCalled();
   });
 
