@@ -643,6 +643,35 @@ describe("el costo de un retiro que pagó el portero", () => {
     expect(cobros.sueltosSinResolver()).toBe(0);
   });
 
+  it("el costo de un premio que pagó el portero, con la nota del premio, también queda cobrado y no suelto", async () => {
+    const { m, uso, cobros, lector } = conCostos();
+    const premio: PedidoDePago = {
+      hash: INTERNA,
+      envuelta: EXTERNA,
+      forma: "premio",
+      cuenta: CUENTA_RETIRO,
+      delLibro: true,
+      estimado: 30_000,
+      vence: 1,
+      premio: { contrato: `C${"A".repeat(55)}`, sorteo: "5", puesto: 0, destino: Keypair.random().publicKey(), ganadores: 3 },
+      costo: COSTO,
+    };
+    expect(uso.reservar(premio, m.hora(), LIMITES)).toEqual({ ok: true, yaContado: false });
+    m.h.sumar(elCosto({ tx: EXTERNA, nota: "tk:premio:5:0" }));
+    await lector.leer();
+    expect(m.sueltos().map((s) => [s.motivo, s.estado, s.orden])).toEqual([["costo-retiro", "cobrado", null]]);
+    expect(cobros.sueltosSinResolver()).toBe(0);
+    expect(cobros.costosDeRetiro(0)).toEqual({ cuantos: 1, monto: COSTO });
+  });
+
+  it("sin la fila del portero, el mismo costo con la nota de un premio queda suelto: la fila es lo que lo reconoce", async () => {
+    const { m, cobros, lector } = conCostos();
+    m.h.sumar(elCosto({ tx: EXTERNA, nota: "tk:premio:5:0" }));
+    await lector.leer();
+    expect(m.sueltos().map((s) => [s.motivo, s.estado])).toEqual([["nota-desconocida", "suelto"]]);
+    expect(cobros.sueltosSinResolver()).toBe(1);
+  });
+
   it("un retiro que se devolvió pero entró igual se reconoce: conserva su fila de costo", async () => {
     const { m, uso, lector } = conCostos();
     pagaUnRetiro(uso, m.hora());

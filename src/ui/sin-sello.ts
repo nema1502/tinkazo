@@ -1,5 +1,6 @@
 import { roundTime } from "../protocol/quicknet";
 import type { IntentoDeSello, Resolucion } from "../stellar/envio";
+import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
 import { type SelloHecho, SelloSinConfirmar, sellarSinDuplicar } from "./sello-seguro";
 
 /**
@@ -57,7 +58,7 @@ export interface ParametrosDelReintento {
   cadaMs?: number;
   /** Hasta cuándo, en segundos Unix. Por defecto, 40 s antes de la ronda. */
   hastaS?: number;
-  /** Reloj en milisegundos. */
+  /** Reloj en milisegundos. Por defecto, la hora de la red (`hora-de-la-red.ts`). */
   ahora?: () => number;
   dormir?: (ms: number) => Promise<void>;
   /** "otra-ronda" no llega nunca acá: sin `rondaNueva` la ronda es una sola (`sello-seguro.ts`). */
@@ -79,7 +80,7 @@ export interface Reintento {
 export const hastaDelReintento = (round: number): number => roundTime(round) - MARGEN_DEL_REINTENTO_S;
 
 export function reintentarSello(p: ParametrosDelReintento): Reintento {
-  const ahora = p.ahora ?? Date.now;
+  const ahora = p.ahora ?? ((): number => ahoraEnLaRed() * 1000);
   const dormir = p.dormir ?? dormirDeVerdad;
   const cadaMs = p.cadaMs ?? CADA_REINTENTO_MS;
   const hastaS = p.hastaS ?? hastaDelReintento(p.round);
