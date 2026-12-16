@@ -27,6 +27,16 @@ Una campaña con premio no sella en el contrato del sorteo: llama a `seal` de su
 
 **La tabla está vacía, en mainnet y en testnet.** La designación oficial de los contratos de premios es el issue **#167**, todavía abierto: hasta que se cierre, ninguna red acepta un sello de premios y el comprobante de una campaña lo informa como un contrato ajeno. Los tres ensayos de testnet (CCJGBEFC…, CD3FDTS7… y CD5UZXNV…) sirven como fixtures de las pruebas con la tabla inyectada, no como designación: no se agregan direcciones que el proyecto no haya elegido. Cerrar el #167 es agregar acá la fila del contrato designado de cada red y la entrada en `deployments.json`, en el mismo commit.
 
+## Cuentas de la passkey de quien organiza
+
+Con la passkey, cada persona que organiza sella desde su propia cuenta de sellar, que corre el código c514d35e y firma con el verificador WebAuthn de su red. Esas cuentas las crea el desplegador propio de cada red, y la dirección de cada una sale de él: por eso va escrito en el código (`src/llave/fila-principal.ts`) y no se cambia nunca. Una vez que alguien preparó un aparato, otro desplegador le daría otra dirección.
+
+| Fecha | Red | Cuenta | Qué es | Quién la firma |
+|---|---|---|---|---|
+| 2026-12-16 | mainnet | `GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66` | El desplegador de la passkey: crea las cuentas de sellar. Escrito en `src/llave/fila-principal.ts` y en `CUENTA_DESPLEGADOR` del portero de la red principal (`workers/patrocinio/wrangler.toml`) | Su maestra la tiene el portero (el secreto `CLAVE_DESPLEGADOR`). La cuenta fría de quien mantiene el proyecto firma con peso 2 y es la que puede cambiar sus firmantes |
+
+En la red de prueba no hay desplegador fijo: lo crea cada corrida local, porque esa red se reinicia. Las cuentas selladoras y la de la renta las pone el portero al desplegar (`CUENTAS_SELLADORAS` y `CUENTA_RENTA`) y no van en el repositorio.
+
 ## Versión 0.2.0, la de mainnet
 
 La versión 0.2.0 del paquete (`contracts/raffle/Cargo.toml`) cambia dos cosas respecto del tag `v0.1.0`: el tope de ganadores sube de 32 a 300 (`MAX_WINNERS`) y las entradas del sorteo (`Raffle`, `Draw`) se renuevan con su propio umbral: cuando les quedan menos de 30 días, `seal`, `draw` y `extend` las dejan en 120 (`TTL_ENTRADA_THRESHOLD` y `TTL_ENTRADA_EXTEND_TO`; el `v0.1.0` usaba 60 y 120, y la variante de testnet del 25 de octubre, 2 y 7). El umbral de 30 es lo que queda de los 120 después de los 90 días que el contrato de premios lee un sorteo desde su `draw`: hasta ahí nadie tiene que renovar nada. Una prueba (`las_entradas_del_sorteo_viven_120_dias_y_extend_las_renueva_bajo_los_30`) comprueba que nacen con 120, que a los 89 días `extend` no las toca y que a los 91 las vuelve a dejar en 120.

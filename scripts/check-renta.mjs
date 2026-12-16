@@ -12,7 +12,8 @@
  * opciones están mal escritas: sirve para encadenar en la integración continua o en una tarea programada.
  *
  * Lo de la passkey alarma solo en una red donde la llave está prendida: que su fila (`src/llave/fila-*.ts`) tenga el desplegador
- * escrito. Mientras sea un hueco, se muestra como información y no hace fallar la vigilancia. El sorteo alarma siempre.
+ * escrito, como la red principal. Con un hueco, como la red de prueba, se muestra como información y no hace fallar la
+ * vigilancia. El sorteo alarma siempre.
  *
  * Solo lee. No extiende nada en ninguna red: imprime las órdenes, y en la red principal recuerda que extender pide la palabra de
  * quien mantiene el proyecto. Cuándo vence cada entrada lo dice la lectura de cada corrida: la fecha cambia con cada extensión.

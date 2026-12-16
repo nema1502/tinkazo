@@ -251,3 +251,15 @@ ORGANIZADORAS_DIA = "30"
 # de 1 a 1000; 0 vuelve a 25). El remitente es una dirección del dominio habilitado para el envío, como el de la sala.
 CORREO_BIENVENIDA = "0"
 CORREO_DE = "hola@tinkazo.app"
+# La llave de quien organiza (la passkey para sellar). En este archivo nace apagada: se prende solo en el Worker al desplegar,
+# con la palabra de quien mantiene el proyecto (README, El orden para prender la llave). El desplegador es el escrito en
+# src/llave/fila-principal.ts. Las selladoras y la cuenta de la renta las pone el Worker al desplegar.
+LLAVE = "0"
+LLAVE_MAINNET = "0"
+GOOGLE_CLIENT_ID = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com"
+LLAVE_RP_ID = "tinkazo.app"
+LLAVE_ORIGENES = "https://tinkazo.app"
+CUENTA_DESPLEGADOR = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66"
+CUENTAS_SELLADORAS = ""
+CUENTA_RENTA = ""
+LLAVE_AVISO_CORREO = "0"

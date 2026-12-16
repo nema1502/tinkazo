@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { StrKey } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
-import { PUERTA_DE_LA_LLAVE, avisosDeLaLlave, esCuentaG, esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, esPuertaDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./en-el-build";
+import { PUERTA_DE_LA_LLAVE, esCuentaG, esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, esPuertaDeLaLlave, llaveEnElArmado, problemasDeLaLlave } from "./en-el-build";
 import { FILA_PRINCIPAL } from "./fila-principal";
 
 /**
@@ -222,7 +222,8 @@ describe("cada parte del módulo toma la fila de su armado", () => {
     const conAyuda = archivosTs(join(raiz, "src")).filter((f) => !f.endsWith(".test.ts") && importsDe(leer(f)).some((i) => /ayuda-de-pruebas$/.test(i) && resolver2(f, i).startsWith(carpeta)));
     expect(conAyuda.map(rel)).toEqual([]);
     expect(importsDe(leer(join(carpeta, "en-el-build.ts")))).toEqual([]);
-    // El armado lee las reglas y, para avisar del hueco, la fila de la red principal (que no importa más que sus constantes).
+    // El armado lee las reglas y, para frenar el hueco y comparar la variable, la fila de la red principal (que no importa más
+    // que sus constantes).
     const config = leer(join(raiz, "vite.config.ts"));
     expect([...config.matchAll(/from\s*"\.\/src\/llave\/([^"]+)"/g)].map((m) => m[1])).toEqual(["en-el-build", "fila-principal"]);
     expect(importsDe(leer(join(carpeta, "fila-principal.ts")))).toEqual(["../stellar/deployments.json", "./red-base"]);
@@ -260,9 +261,12 @@ function deOtraVersion(version: number): string {
   return Array.from({ length: bits.length / 5 }, (_, i) => letras[parseInt(bits.slice(i * 5, i * 5 + 5), 2)]).join("");
 }
 
+/** El desplegador de la red principal, escrito a mano: si la fila cambia (otra cuenta o el hueco), estas pruebas fallan. */
+const DESPLEGADOR_PRINCIPAL = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66";
+
 describe("las reglas del armado de la llave", () => {
-  /** Las reglas con la fila de la red principal en hueco, como hoy, salvo que se pase otra. */
-  const reglas = (env: Record<string, string | undefined>, principal: string | null = null): string[] => problemasDeLaLlave(env, principal);
+  /** Las reglas con la fila de la red principal como hoy, con su desplegador escrito, salvo que se pase otra. */
+  const reglas = (env: Record<string, string | undefined>, principal: string | null = DESPLEGADOR_PRINCIPAL): string[] => problemasDeLaLlave(env, principal);
   const cuenta = (n: number): string => StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(n));
 
   it("la bandera: vacía, 0 o false la apagan; 1 o prueba la prenden; otro valor frena", () => {
@@ -306,25 +310,37 @@ describe("las reglas del armado de la llave", () => {
         expect(reglas({ ...base, ...resto }, cuenta(9)), `${String(apagada)} ${JSON.stringify(resto)}`).toEqual([]);
       }
     }
-    // Prendida, sí.
-    expect(reglas({ VITE_LLAVE: "1", VITE_LLAVE_DESPLEGADOR: "C".repeat(56) })).toHaveLength(1);
+    // Prendida, sí: no tiene la forma de una cuenta G, y con 1 además no es la escrita en la fila.
+    const prendida = reglas({ VITE_LLAVE: "1", VITE_LLAVE_DESPLEGADOR: "C".repeat(56) });
+    expect(prendida).toHaveLength(2);
+    expect(prendida[0]).toContain("no tiene la forma de una cuenta G");
+    expect(prendida[1]).toContain("src/llave/fila-principal.ts");
+    expect(reglas({ VITE_LLAVE: "prueba", VITE_LLAVE_DESPLEGADOR: "C".repeat(56) })).toHaveLength(1);
   });
 
-  it("con 1 y el desplegador de la red principal en hueco, el armado avisa sin frenar", () => {
-    expect(avisosDeLaLlave({ VITE_LLAVE: "1" }, null)).toHaveLength(1);
-    expect(avisosDeLaLlave({ VITE_LLAVE: "1" }, null)[0]).toContain("src/llave/fila-principal.ts");
-    expect(reglas({ VITE_LLAVE: "1" })).toEqual([]);
-    // Hoy la fila de la red principal es un hueco (la prueba de las redes lo exige): el armado con 1 avisa.
-    expect(avisosDeLaLlave({ VITE_LLAVE: "1" }, FILA_PRINCIPAL.desplegador)).toHaveLength(1);
-    // Con la cuenta escrita, o en otra red, o apagada, no avisa.
-    expect(avisosDeLaLlave({ VITE_LLAVE: "1" }, cuenta(4))).toEqual([]);
-    for (const otra of ["prueba", "", "0"]) expect(avisosDeLaLlave({ VITE_LLAVE: otra }, null), otra).toEqual([]);
-    // El armado le pasa el de la fila a las reglas y al aviso, y escribe el aviso en el registro al empezar.
+  it("con 1 y la fila de la red principal de hoy, con su desplegador escrito, el armado sale sin frenar ni avisar", () => {
+    expect(FILA_PRINCIPAL.desplegador).toBe(DESPLEGADOR_PRINCIPAL);
+    expect(problemasDeLaLlave({ VITE_LLAVE: "1" }, FILA_PRINCIPAL.desplegador)).toEqual([]);
+    expect(problemasDeLaLlave({ VITE_LLAVE: "1", VITE_LLAVE_DESPLEGADOR: DESPLEGADOR_PRINCIPAL }, FILA_PRINCIPAL.desplegador)).toEqual([]);
+    expect(problemasDeLaLlave({ VITE_LLAVE: "1", VITE_LLAVE_RP_ID: "tinkazo.app", VERCEL_ENV: "production" }, FILA_PRINCIPAL.desplegador)).toEqual([]);
+    // El armado le pasa a las reglas el de la fila, y ya no tiene avisos que escribir en el registro.
     const config = readFileSync(resolve(raiz, "vite.config.ts"), "utf8");
     expect(config).toContain("const problemas = problemasDeLaLlave(env, FILA_PRINCIPAL.desplegador);");
-    expect(config).toContain("avisos = avisosDeLaLlave(env, FILA_PRINCIPAL.desplegador);");
+    expect(config).not.toContain("avisosDeLaLlave");
     const plugin = config.slice(config.indexOf("function llaveDelSitio()"), config.indexOf("generateBundle", config.indexOf("function llaveDelSitio()")));
-    expect(plugin).toMatch(/buildStart\(\) \{\s*for \(const aviso of avisos\) this\.warn\(aviso\);/);
+    expect(plugin).toContain("problemasDeLaLlave(env, FILA_PRINCIPAL.desplegador)");
+    expect(plugin).not.toMatch(/this\.warn\(|avisos/);
+  });
+
+  it("con 1 y la fila de la red principal de vuelta en hueco, el armado frena", () => {
+    for (const env of [{ VITE_LLAVE: "1" }, { VITE_LLAVE: "1", VITE_LLAVE_DESPLEGADOR: DESPLEGADOR_PRINCIPAL }, { VITE_LLAVE: "1", VERCEL_ENV: "production" }]) {
+      const problemas = reglas(env, null);
+      expect(problemas, JSON.stringify(env)).toHaveLength(1);
+      expect(problemas[0], JSON.stringify(env)).toContain("src/llave/fila-principal.ts");
+      expect(problemas[0], JSON.stringify(env)).not.toContain(DESPLEGADOR_PRINCIPAL);
+    }
+    // Con la red de prueba o apagada, la fila de la principal no cuenta.
+    for (const otra of ["prueba", "", "0", "false"]) expect(reglas({ VITE_LLAVE: otra }, null), otra).toEqual([]);
   });
 
   it("con 1 y la cuenta ya escrita en la fila de la red principal, la variable tiene que ser esa misma", () => {
@@ -334,9 +350,13 @@ describe("las reglas del armado de la llave", () => {
     const otra = reglas({ VITE_LLAVE: "1", VITE_LLAVE_DESPLEGADOR: cuenta(6) }, escrita);
     expect(otra).toHaveLength(1);
     expect(otra[0]).toContain("src/llave/fila-principal.ts");
-    // Con la fila en hueco no hay con qué comparar, y con prueba la fila de la principal no cuenta.
-    expect(reglas({ VITE_LLAVE: "1", VITE_LLAVE_DESPLEGADOR: cuenta(6) }, null)).toEqual([]);
+    // Con la fila en hueco frena por el hueco, y con prueba la fila de la principal no cuenta.
+    const enHueco = reglas({ VITE_LLAVE: "1", VITE_LLAVE_DESPLEGADOR: cuenta(6) }, null);
+    expect(enHueco).toHaveLength(1);
+    expect(enHueco[0]).toContain("hueco");
     expect(reglas({ VITE_LLAVE: "prueba", VITE_LLAVE_DESPLEGADOR: cuenta(6) }, escrita)).toEqual([]);
+    // La de hoy: la variable distinta de la escrita frena.
+    expect(reglas({ VITE_LLAVE: "1", VITE_LLAVE_DESPLEGADOR: cuenta(6) })).toHaveLength(1);
   });
 
   it("el desplegador es una cuenta G con su suma de control, como la pide la llave en ejecución", () => {

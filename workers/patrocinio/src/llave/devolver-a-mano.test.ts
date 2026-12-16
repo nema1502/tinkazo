@@ -21,7 +21,8 @@ vi.mock("cloudflare:workers", () => ({
     ) {}
   },
 }));
-// El desplegador de la red principal es un hueco en el código: para ver la llave prendida ahí, la prueba le pone uno.
+// El desplegador de la red principal está escrito en el código y su maestra no está acá: para ver la llave prendida ahí, la
+// prueba le pone uno con su semilla.
 const fila = vi.hoisted(() => ({ desplegadorPrincipal: null as string | null }));
 vi.mock("./redes", async (importOriginal) => {
   const o = await importOriginal<typeof import("./redes")>();

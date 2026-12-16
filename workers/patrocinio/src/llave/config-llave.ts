@@ -8,7 +8,7 @@
  *    (`soloLocal`: lo mira `index-llave.ts`). `LLAVE_PRUEBA` no figura en ningún wrangler.toml: la pone solo el corredor
  *    local, en su toml temporal.
  *  - En las dos: las cinco claves, `GOOGLE_CLIENT_ID` (en la red principal, nunca la audiencia de prueba), `LLAVE_RP_ID`,
- *    `LLAVE_ORIGENES`, el desplegador de la red (en la principal es un hueco hasta que se cree: la llave queda apagada),
+ *    `LLAVE_ORIGENES`, el desplegador de la red (en la principal, el escrito en su fila: otra cuenta la deja apagada),
  *    `CUENTAS_SELLADORAS`, `SORTEO_SERVIDOR = "1"` (el sorteo de un sello con llave sale siempre por el servicio) y una
  *    sorteadora que pueda firmar: una `CUENTA_SORTEADORA` válida y `CLAVE_SORTEADORA`, una semilla cuya cuenta es esa (en la red
  *    de prueba también, desde el 9-dic: sin ella lo sellado no se podría sortear). En la de prueba, la sorteadora y el desplegador
@@ -84,7 +84,7 @@ export interface EnvLlave {
   LLAVE_RP_ID?: string;
   /** Los orígenes desde los que se aceptan la creación y la firma, separados por coma. */
   LLAVE_ORIGENES?: string;
-  /** La cuenta G pública del desplegador. Tiene que ser la de `redes.ts` (en la red principal, hoy un hueco). */
+  /** La cuenta G pública del desplegador. Tiene que ser la de `redes.ts` (en la red principal, la escrita en su fila). */
   CUENTA_DESPLEGADOR?: string;
   /** Las cuentas G que mandan los sellos, separadas por coma. */
   CUENTAS_SELLADORAS?: string;

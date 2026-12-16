@@ -69,7 +69,7 @@ export function opcionesDeLaVigilancia(args) {
 export const FILAS_DE_LA_LLAVE = Object.freeze({ mainnet: "src/llave/fila-principal.ts", testnet: "src/llave/fila-de-prueba.ts" });
 
 /**
- * El desplegador escrito en el texto de una fila de la llave (`src/llave/fila-*.ts`): la cuenta G, null mientras sea un hueco, o
+ * El desplegador escrito en el texto de una fila de la llave (`src/llave/fila-*.ts`): la cuenta G, null si es un hueco, o
  * undefined si no se encuentra (el guion corre en Node sin armar el sitio, y la fila importa un JSON: se lee como texto).
  */
 export function desplegadorDeLaFila(texto) {
@@ -79,7 +79,7 @@ export function desplegadorDeLaFila(texto) {
 }
 
 /**
- * Si la llave está prendida en una red, por su fila: con el desplegador escrito, sí; mientras sea un hueco, no. Si la fila no se
+ * Si la llave está prendida en una red, por su fila: con el desplegador escrito, sí; con un hueco, no. Si la fila no se
  * puede leer, se toma como prendida: así lo de la passkey alarma (lo seguro).
  */
 export function llavePrendidaEn(textoDeLaFila) {

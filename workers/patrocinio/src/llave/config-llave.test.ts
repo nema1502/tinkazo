@@ -14,8 +14,8 @@ import { type EnvLlave, leerConfigLlave, secretoDeCorreo } from "./config-llave"
  * que el contrato pide para prenderla: las cinco claves, el cliente de Google, el RP ID, los orígenes, el desplegador, las
  * selladoras y el sorteo por el servicio. Lo que falte o esté mal la deja apagada, con su nombre en `falta`.
  *
- * El desplegador de la red principal es un hueco en el código (`src/llave/redes.ts`): para ver la llave prendida en la red
- * principal, la prueba le pone uno a esa fila (`conDesplegadorPrincipal`), como el día que se cree.
+ * El desplegador de la red principal está escrito en el código (`src/llave/redes.ts`), y su maestra no está en el repositorio:
+ * para ver la llave prendida en la red principal, la prueba le pone a esa fila uno con su semilla (`conDesplegadorPrincipal`).
  */
 
 const fila = vi.hoisted(() => ({ desplegadorPrincipal: null as string | null }));
@@ -50,7 +50,9 @@ function claves(): Partial<EnvLlave> {
 }
 const SELLADORAS = [Keypair.random().publicKey(), Keypair.random().publicKey()];
 const DESPLEGADOR = Keypair.random().publicKey();
-/** El desplegador de la red principal y su maestra (`CLAVE_DESPLEGADOR`), como en la red de verdad. */
+/** El desplegador escrito en la fila de la red principal, a mano: si la fila cambia, estas pruebas fallan. */
+const DESPLEGADOR_DE_LA_FILA = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66";
+/** Un desplegador de la red principal con su maestra (`CLAVE_DESPLEGADOR`), como en la red de verdad, para verla prendida. */
 const PAR_DESPLEGADOR_PRINCIPAL = Keypair.random();
 const DESPLEGADOR_PRINCIPAL = PAR_DESPLEGADOR_PRINCIPAL.publicKey();
 /**
@@ -120,10 +122,14 @@ describe("las reglas de LLAVE, LLAVE_MAINNET y LLAVE_PRUEBA", () => {
     expect(con).toMatchObject({ activa: true, soloLocal: false, rpId: "tinkazo.app", origenes: ["https://tinkazo.app"], selladoras: SELLADORAS, desplegador: DESPLEGADOR_PRINCIPAL, falta: [] });
   });
 
-  it("red principal de hoy: con todo cargado, el desplegador es un hueco y la llave queda apagada", () => {
+  it("red principal de hoy: el desplegador es el escrito en la fila, y con otra semilla que su maestra la llave queda apagada", () => {
     const cfg = leerConfigLlave(principal({ LLAVE: "1", LLAVE_MAINNET: "1" }));
+    expect(cfg.desplegador).toBe(DESPLEGADOR_DE_LA_FILA);
     expect(cfg.activa).toBe(false);
-    expect(cfg.falta).toEqual(["cuenta-desplegador"]);
+    expect(cfg.falta).toEqual(["clave-desplegador"]);
+    // Con la misma cuenta por variable, igual; con otra, falta la cuenta.
+    expect(leerConfigLlave(principal({ LLAVE: "1", LLAVE_MAINNET: "1", CUENTA_DESPLEGADOR: DESPLEGADOR_DE_LA_FILA }))).toMatchObject({ desplegador: DESPLEGADOR_DE_LA_FILA, falta: ["clave-desplegador"] });
+    expect(leerConfigLlave(principal({ LLAVE: "1", LLAVE_MAINNET: "1", CUENTA_DESPLEGADOR: DESPLEGADOR_PRINCIPAL }))).toMatchObject({ desplegador: null, activa: false, falta: ["cuenta-desplegador"] });
   });
 
   it("red principal: LLAVE_PRUEBA se ignora, no prende ni cambia nada", () => {
@@ -267,12 +273,17 @@ describe("lo demás de la llave", () => {
   const conLlave = (extra: Partial<EnvLlave>, red: "mainnet" | "testnet" = "mainnet") =>
     red === "mainnet" ? leerConfigLlave(principal({ LLAVE: "1", LLAVE_MAINNET: "1", ...extra })) : leerConfigLlave(prueba({ LLAVE: "1", LLAVE_PRUEBA: "1", ...extra }));
 
-  it("el desplegador de la red principal es un hueco: ninguna variable lo llena, y se anota", () => {
-    for (const CUENTA_DESPLEGADOR of [undefined, DESPLEGADOR]) {
+  it("el desplegador de la red principal es el de la fila: una variable distinta no lo cambia, y se anota", () => {
+    for (const CUENTA_DESPLEGADOR of [undefined, "", DESPLEGADOR_DE_LA_FILA, ` ${DESPLEGADOR_DE_LA_FILA} `]) {
       const cfg = conLlave({ CUENTA_DESPLEGADOR });
-      expect(cfg.desplegador).toBeNull();
-      expect(cfg.falta).toContain("cuenta-desplegador");
-      expect(cfg.activa).toBe(false);
+      expect(cfg.desplegador, String(CUENTA_DESPLEGADOR)).toBe(DESPLEGADOR_DE_LA_FILA);
+      expect(cfg.falta, String(CUENTA_DESPLEGADOR)).not.toContain("cuenta-desplegador");
+    }
+    for (const CUENTA_DESPLEGADOR of [DESPLEGADOR, DESPLEGADOR_PRINCIPAL, "G"]) {
+      const cfg = conLlave({ CUENTA_DESPLEGADOR });
+      expect(cfg.desplegador, CUENTA_DESPLEGADOR).toBeNull();
+      expect(cfg.falta, CUENTA_DESPLEGADOR).toContain("cuenta-desplegador");
+      expect(cfg.activa, CUENTA_DESPLEGADOR).toBe(false);
     }
     expect(conLlave({ CUENTA_DESPLEGADOR: "G" }, "testnet")).toMatchObject({ desplegador: null, activa: false, falta: expect.arrayContaining(["cuenta-desplegador"]) });
   });
