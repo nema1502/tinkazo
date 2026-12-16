@@ -18,10 +18,11 @@
  *  b. La cuenta: sin fila o sin crear, 403 `llave-desconocida`; perdida, 403; alterada, 409; la persona bloqueada, 403.
  *  d. La firma de la passkey, con WebCrypto y sin red (`firma-webauthn.ts`).
  *  e. La intención viva: otra fila con los mismos argumentos y otro nonce, 409 `en-curso` con su estado.
- *  f. El freno por persona y por conexión, en la memoria del objeto (`freno-por-hora.ts`): pasado su tope de la hora, 429 `ip`.
- *     Cuenta solo pedidos con una firma buena, y va después de las miradas por el nonce y por la intención: quien ya tiene su
- *     sello en la red recibe siempre su estado, nunca un freno.
- *  g. Una mirada a los derechos, al cupo del mes y a la bolsa de la persona, sin escribir nada. Hasta acá, ninguna llamada a la red.
+ *  f. Una mirada a los derechos, al cupo del mes y a la bolsa de la persona, sin escribir nada.
+ *  g. El freno por persona y por conexión, en la memoria del objeto (`freno-por-hora.ts`): pasado su tope de la hora, 429 `ip`.
+ *     Cuenta solo pedidos con una firma buena que están por llamar a la red. Va después de las miradas por el nonce y por la
+ *     intención (quien ya tiene su sello en la red recibe siempre su estado, nunca un freno) y de la de los topes (a quien no le
+ *     quedan sorteos se le dice eso, y no le gasta lugar a su conexión). Hasta acá, ninguna llamada a la red.
  *  h. El vencimiento y la ronda contra el último ledger: menos de 20 ledgers de vida, 409 `firma-vieja`; más de 120, 400
  *     `vencimiento`; menos de 50 s entre el cierre del último ledger y la ronda, 409 `ronda-cerca`. Nada de esto paga.
  *  i. El control en vivo de la cuenta (`control-vivo.ts`): alterada, se marca y 409; sin respuesta, 502 `red` `control`.
@@ -1101,19 +1102,20 @@ export const sellar: ManejadorLlave = async (p, c) => {
     anotar(c, { resultado: "en-curso" });
     return enCurso(viva);
   }
-  // f. El freno por persona y por conexión, en memoria. Con la firma ya comprobada: nadie le gasta el lugar a otra persona.
-  const frenado = d.freno.toca({ persona: cuenta.persona, ip: p.ip }, sellarPorHora(ajuste), c.reloj());
-  if (frenado) {
-    anotar(c, { resultado: `freno-${frenado.que}` });
-    return error("ip", { reintentarEn: frenado.hasta });
-  }
-  // g. Una mirada a los derechos, el cupo y la bolsa de la persona, solo con la base: un pedido que no puede salir no le cuesta
+  // f. Una mirada a los derechos, el cupo y la bolsa de la persona, solo con la base: un pedido que no puede salir no le cuesta
   // ninguna llamada a la red. Lo que vale se mira de nuevo al reservar.
   const lim = limitesDeTitular(c.cfg, ajuste);
   const mirada = mirarTopes(c, cuenta.persona, s.ganadores, lim);
   if (mirada) {
     anotar(c, { resultado: String(mirada.cuerpo.motivo) });
     return mirada;
+  }
+  // g. El freno por persona y por conexión, en memoria. Con la firma ya comprobada (nadie le gasta el lugar a otra persona) y
+  // después de la mirada: un pedido que se rechaza sin ninguna llamada a la red no cuenta.
+  const frenado = d.freno.toca({ persona: cuenta.persona, ip: p.ip }, sellarPorHora(ajuste), c.reloj());
+  if (frenado) {
+    anotar(c, { resultado: `freno-${frenado.que}` });
+    return error("ip", { reintentarEn: frenado.hasta });
   }
   // h. El vencimiento y la ronda, contra el último ledger: desde acá se llama a la red. Nada de esto paga.
   let ultimo;

@@ -428,7 +428,7 @@ export const RAZONES_NO_PERMITIDA: Partial<Record<RutaLlave, readonly string[]>>
 };
 export const TOPES_PERSONA = ["activas", "dia", "30d"] as const;
 export const TOPES_CREAR = ["hora", "ip"] as const;
-export const FRENOS_REGALO = ["dia", "hora"] as const;
+export const FRENOS_REGALO = ["dia", "hora", "ip"] as const;
 /** El detalle de `red` con que el envío pudo salir: el sitio pregunta antes de ofrecer otra cosa. */
 export const SIN_SABER = "sin-saber";
 

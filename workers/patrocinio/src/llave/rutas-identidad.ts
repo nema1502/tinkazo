@@ -164,8 +164,8 @@ const regalo: ManejadorLlave = async (p, c) => {
   const datos: Record<string, string | number> = { resultado: "freno" in r ? `freno-${r.freno}` : r.dado ? "dado" : r.motivo };
   if (!("freno" in r) && !r.dado && r.motivo === "cerrado" && !cerrado) datos.sinConciliar = 1;
   anotar(c, "llave-regalo", datos);
-  // El de la conexión también se libera con el día: es lo que dice el contrato. La bitácora los distingue.
-  if ("freno" in r) return error("freno", { que: r.freno === "conexion" ? "dia" : r.freno });
+  // El de la conexión se dice aparte (`ip`, como en los topes de crear): mañana, o desde otra conexión, anda.
+  if ("freno" in r) return error("freno", { que: r.freno === "conexion" ? "ip" : r.freno });
   return { estado: 200, cuerpo: { ...r } };
 };
 

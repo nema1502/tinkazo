@@ -487,7 +487,7 @@ describe("la sesión en estado, regalo y cerrar sesiones", () => {
       // Cinco cuentas de Google desde el mismo grupo de direcciones.
       for (let n = 0; n < 5; n++) expect((await m.llamar("regalo", { sesion: await persona(n), ip: `10.0.0.${n + 1}` })).cuerpo, String(n)).toMatchObject({ dado: true });
       const sexta = await persona(6);
-      expect(await m.llamar("regalo", { sesion: sexta, ip: "10.0.0.200" })).toEqual({ estado: 429, cuerpo: { motivo: "freno", que: "dia" } });
+      expect(await m.llamar("regalo", { sesion: sexta, ip: "10.0.0.200" })).toEqual({ estado: 429, cuerpo: { motivo: "freno", que: "ip" } });
       expect(log).toHaveBeenCalledWith(expect.stringContaining('"evento":"llave-regalo","resultado":"freno-conexion"'));
       // El estado dice lo mismo desde esa conexión, y desde otra lo sigue ofreciendo.
       expect((await m.llamar("estado", { sesion: sexta, ip: "10.0.0.200" })).cuerpo).toMatchObject({ regalo: { estado: "freno" } });

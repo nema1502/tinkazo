@@ -3,6 +3,7 @@ import { type PedidoSellar, problemaDeRespuesta } from "../../../../src/llave/co
 import { FrenoDeSellar } from "./freno-por-hora";
 import { atenderLlaveEnElObjeto } from "./index-llave";
 import { ANA, BETO, T, montarSello } from "./sellar-montaje-prueba";
+import { horaDeLaRonda } from "../sello-tarde";
 import { passkeyDePrueba } from "./sellar-prueba";
 import { sellarPorHora } from "./topes-llave";
 
@@ -83,41 +84,69 @@ describe("sellar mira los topes de la persona antes de llamar a la red", () => {
 });
 
 describe("el freno de sellar, por persona y por conexión", () => {
+  /** La red ya va 49 s antes de la ronda: un pedido con todo en orden pregunta el último ledger y se rechaza, sin mandar nada. */
+  function conLaRondaCerca(m: Montaje): () => void {
+    const antes = m.red.cierreS;
+    m.red.cierreS = horaDeLaRonda(m.datos().ronda) - 49;
+    return () => void (m.red.cierreS = antes);
+  }
+
   it("pasado el tope de la persona, 429 con la hora en que se libera y sin llamar a la red; otra persona de la misma conexión sigue", async () => {
     const m = await montarSello();
     const ana = m.cuentaDe(ANA_PASSKEY, ANA);
     const beto = m.cuentaDe(BETO_PASSKEY, BETO);
+    m.darSorteos(ANA);
     m.darSorteos(BETO);
     m.cupos.fijarAjuste("llave_sellar_persona_hora", "3", T);
+    const volver = conLaRondaCerca(m);
     const llamadas = contarRed(m);
     // El mismo cuerpo, con la misma firma, una y otra vez.
     const repetido = m.cuerpo(m.pedido(ANA_PASSKEY, ana));
-    for (let i = 0; i < 3; i++) expect((await desde(m, "10.0.0.1", repetido)).estado).toBe(402);
+    for (let i = 0; i < 3; i++) expect((await desde(m, "10.0.0.1", repetido)).estado).toBe(409);
+    expect(llamadas()).toBe(3);
     expect(await desde(m, "10.0.0.1", repetido)).toEqual({ estado: 429, cuerpo: { motivo: "ip", reintentarEn: T + HORA } });
     // Ni cambiando de conexión.
     expect((await desde(m, "10.9.9.9", repetido)).estado).toBe(429);
-    expect(llamadas()).toBe(0);
+    expect(llamadas()).toBe(3);
     expect(m.eventos).toContainEqual(["llave-sellar", { resultado: "freno-persona" }]);
+    volver();
     expect((await desde(m, "10.0.0.1", m.cuerpo(m.pedido(BETO_PASSKEY, beto)))).estado).toBe(200);
     await m.libres();
-    // Pasada la hora, vuelve a poder.
+    // Pasada la hora, vuelve a poder: ya no es el freno quien contesta.
     m.correr(HORA);
-    expect((await desde(m, "10.0.0.1", m.cuerpo(m.pedido(ANA_PASSKEY, ana)))).estado).toBe(402);
+    expect((await desde(m, "10.0.0.1", m.cuerpo(m.pedido(ANA_PASSKEY, ana)))).cuerpo).not.toMatchObject({ motivo: "ip" });
   });
 
   it("pasado el tope de la conexión, 429 para esa conexión, y lo que ya frenó a una persona no le gasta lugar a las demás", async () => {
     const m = await montarSello();
     const ana = m.cuentaDe(ANA_PASSKEY, ANA);
     const beto = m.cuentaDe(BETO_PASSKEY, BETO);
+    m.darSorteos(ANA);
+    m.darSorteos(BETO);
     m.cupos.fijarAjuste("llave_sellar_persona_hora", "2", T);
     m.cupos.fijarAjuste("llave_sellar_grupo_hora", "3", T);
+    conLaRondaCerca(m);
     const deAna = m.cuerpo(m.pedido(ANA_PASSKEY, ana));
     const deBeto = m.cuerpo(m.pedido(BETO_PASSKEY, beto));
     // Ana insiste de más: solo sus dos primeros pedidos cuentan para la sala.
-    for (const estado of [402, 402, 429, 429, 429]) expect((await desde(m, "10.0.0.1", deAna)).estado).toBe(estado);
-    expect((await desde(m, "10.0.0.1", deBeto)).estado).toBe(402);
+    for (const estado of [409, 409, 429, 429, 429]) expect((await desde(m, "10.0.0.1", deAna)).estado).toBe(estado);
+    expect((await desde(m, "10.0.0.1", deBeto)).estado).toBe(409);
     expect(await desde(m, "10.0.0.1", deBeto)).toEqual({ estado: 429, cuerpo: { motivo: "ip", reintentarEn: T + HORA } });
     expect(m.eventos).toContainEqual(["llave-sellar", { resultado: "freno-conexion" }]);
+  });
+
+  it("un pedido que se rechaza sin costo no cuenta: ni para la persona ni para su conexión", async () => {
+    const m = await montarSello();
+    const ana = m.cuentaDe(ANA_PASSKEY, ANA);
+    const beto = m.cuentaDe(BETO_PASSKEY, BETO);
+    m.darSorteos(BETO);
+    m.cupos.fijarAjuste("llave_sellar_persona_hora", "1", T);
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "1", T);
+    // Ana no tiene sorteos: insiste, y siempre se le dice eso.
+    for (let i = 0; i < 5; i++) expect(await desde(m, "10.0.0.1", m.cuerpo(m.pedido(ANA_PASSKEY, ana)))).toMatchObject({ estado: 402, cuerpo: { motivo: "sin-sorteos" } });
+    // El único lugar de la conexión sigue libre para quien sí puede.
+    expect((await desde(m, "10.0.0.1", m.cuerpo(m.pedido(BETO_PASSKEY, beto)))).estado).toBe(200);
+    await m.libres();
   });
 
   it("un sello que ya salió se contesta siempre, también a quien llegó a su tope", async () => {
