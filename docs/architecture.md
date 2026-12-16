@@ -243,6 +243,28 @@ Dos reglas que valen para todos los juegos:
 - **Ninguno decide nada.** El ganador llega por parámetro desde `playGame()` en `src/ui/draw.ts`. Lo único sembrado es cómo se ve.
 - **Nunca `Math.random()`.** Todo el azar visual sale del PRNG de `overlay.ts`, así que la misma ronda dibuja siempre la misma animación en cualquier navegador. Eso incluye las frases del narrador: `setPickSeed()` le presta ese azar a `src/i18n.ts` mientras hay un juego corriendo.
 
+### Navegadores que soportan cada página
+
+El armado sale con `build.target: "es2022"` (`vite.config.ts`, igual que `target` en `tsconfig.json`). Ese número no dice desde qué navegador anda una página. Dice qué sintaxis deja Vite como está: lo de ES2022 o anterior queda tal cual y lo posterior se baja. Para el CSS, Vite lee `es2022` como Chrome y Edge 94, Firefox 93 y Safari e iOS 16.4, y no baja lo que esos navegadores ya traen. Y ningún método de la biblioteca se rellena: en un navegador que no lo trae, `Object.hasOwn`, `.at(` o `AbortSignal.timeout` lanzan un `TypeError` en el camino donde están. Por eso la versión real sale de mirar lo que el armado y el código usan de verdad, y es más baja que la del target en la sintaxis y más alta en algunos caminos.
+
+Medido el 16 de diciembre de 2026 sobre el armado de `main` (se recorrieron los trozos de cada página con un lector de JavaScript) y sobre el código fuente. No se probó en un teléfono de esas versiones.
+
+| Página y camino | Safari e iOS | Chrome y Edge | Firefox | Qué lo fija |
+|---|---|---|---|---|
+| Celular de quien se anota (`participar.html`): abrir, anotarse y ver el resultado | 15.0 | 91 | 90 | El SDK de Stellar y el cliente de las cuentas de Google, que se bajan después, usan métodos privados y `#x in obj`. Lo que la página carga al abrir llega hasta Safari 14.1 |
+| El mismo celular, al pagar o retirar un premio | 16.0 | 103 | 100 | `AbortSignal.timeout` en `src/stellar/pago-portero.ts` y `src/stellar/patrocinador.ts`. También `.at(` en `src/stellar/cofirma-regla.ts` y `Object.hasOwn` en `pago-portero.ts`, que piden 15.4 |
+| Herramienta de quien organiza (`index.html`): portada, lista, panel y espera | 15.0 | 91 | 90 | La misma sintaxis del SDK y del cliente de cuentas. Esos caminos no usan `Object.hasOwn`, `.at(`, `replaceAll(` ni `AbortSignal.timeout` (los vigila `src/compat-navegadores.test.ts`) |
+| La misma herramienta, el show de los juegos | 15.4 | 92 | 90 | `.at(-1)` en `src/games/`, que la prueba no vigila. Además pide WebGL: sin él cae al motor anterior |
+| La misma herramienta, sellar con el servicio de comisiones y pagar premios | 16.0 | 103 | 100 | `AbortSignal.timeout` en `src/stellar/patrocinador.ts` (el envío del sello), en `src/stellar/pago-portero.ts` y en `src/stellar/wallet-lite.ts` (el saldo) |
+
+Cómo leer la tabla:
+
+- **Las versiones de las pantallas.** Safari 15.0 es la sintaxis que ya trae el armado, así que es el piso de lo que se muestra. Los 15.4 y 16.0 son de caminos puntuales: el resto de la página anda, y el que pasa por ahí lanza un `TypeError`.
+- **Qué falta para bajar todo a 15.0.** Cambiar los usos de esos métodos que quedan, empezando por los de la página del celular, que tiene el peso casi en su tope (`node scripts/peso-participar.mjs`). Los siete archivos de `src/stellar/` que esa página usa quedan afuera de la prueba hasta entonces, y su lista está escrita en ella con la razón.
+- **Las otras páginas.** La de comprobar un sorteo (`verificar.html`) trae los juegos y los mismos archivos de `src/stellar/`, así que pide lo mismo que la herramienta. Las de lectura (`juegos.html`, `precios.html` y las demás) no se midieron una por una.
+- **El CSS.** Usa `:has()`, `dvh` y `accent-color` (Safari 15.4) y `color-mix()` (Safari 16.2). En un navegador que no los trae esas reglas se ignoran y no rompen el JavaScript, pero no se miró cómo queda la pantalla.
+- **Si cambia el `target`**, esta sección se vuelve a medir: `src/compat-navegadores.test.ts` frena el cambio si no se toca este texto.
+
 ### Protocolo 30 (Bell)
 
 Fechas (guía de la SDF, <https://stellar.org/blog/developers/bell-protocol-30-upgrade-guide>, actualizada el 23 de octubre de 2026): la votación es en **testnet el 3 de noviembre de 2026 a las 17:00 UTC (13:00 en Bolivia)** y en **mainnet el 23 de noviembre de 2026 a las 17:00 UTC**; si sale, la actualización es inmediata. Al 25 de octubre de 2026 las dos redes corren el protocolo 29 (`getLatestLedger`).
